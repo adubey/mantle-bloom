@@ -74,7 +74,7 @@ def _call_work(call: dict, key: str) -> int:
     return _body_work_ceiling(call["body_sum_ns"][key], call["solve_wall_ns"])
 
 
-def _baseline_capture_identity(summary: dict, filename: str, data: dict, base_dir: Path) -> str:
+def _baseline_capture_identity(summary: dict, filename: str, data: dict, base_dir: Path) -> tuple[str, bool]:
     runtime = data.get("runtime")
     if runtime is not None:
         if not isinstance(runtime, dict) or runtime.get("profile_enabled") is not False:
@@ -82,13 +82,24 @@ def _baseline_capture_identity(summary: dict, filename: str, data: dict, base_di
         identity = data.get("capture_identity")
         if not isinstance(identity, str) or not identity:
             raise ValueError(f"{summary['name']}: baseline timing is missing capture identity")
-        return identity
+        return identity, False
 
     expected = summary.get("denominator_timing_sha256", {}).get(filename)
     actual = hashlib.sha256((base_dir / filename).read_bytes()).hexdigest()
     if expected != actual or len(data.get("world_step_timings", [])) != 1 or data.get("calls"):
         raise ValueError(f"{summary['name']}: legacy baseline timing lacks verified profile-off provenance")
-    return _digest_capture_identity(data["controls"], steps=1, timing_only=True, seed=None)
+    return _digest_capture_identity(data["controls"], steps=1, timing_only=True, seed=None), True
+
+
+def _validate_timing_matches_profile(summary: dict, filename: str, data: dict, base_dir: Path,
+                                     profile_capture_identity: str | None, controls: dict) -> None:
+    if data.get("controls") != controls:
+        raise ValueError(f"{summary['name']}: baseline and profile controls differ")
+    baseline_identity, is_legacy = _baseline_capture_identity(summary, filename, data, base_dir)
+    if profile_capture_identity is None and not is_legacy:
+        raise ValueError(f"{summary['name']}: fresh profile summary is missing capture identity")
+    if profile_capture_identity is not None and baseline_identity != profile_capture_identity:
+        raise ValueError(f"{summary['name']}: baseline and profile capture identities differ")
 
 
 def _validate_profile_calls(summary: dict) -> None:
@@ -169,15 +180,15 @@ def reduce_workload(summary: dict, base_dir: Path) -> dict:
     baseline, noise, baseline_runs = _timing_group(summary["denominator_timing_files"], base_dir)
     for filename in summary["denominator_timing_files"]:
         data = json.loads((base_dir / filename).read_text())
-        if data.get("controls") != build.get("controls"):
-            raise ValueError(f"{summary['name']}: baseline and profile controls differ")
-        baseline_identity = _baseline_capture_identity(summary, filename, data, base_dir)
-        capture_identity = build.get("capture_identity")
-        if capture_identity is not None and baseline_identity != capture_identity:
-            raise ValueError(f"{summary['name']}: baseline and profile capture identities differ")
+        _validate_timing_matches_profile(summary, filename, data, base_dir,
+                                         build.get("capture_identity"), build.get("controls"))
     repeat_groups = {"denominator": {"median": baseline, "spread": noise, "runs": baseline_runs}}
     for label, files in summary.get("additional_repeat_groups", {}).items():
         median, spread, runs = _timing_group(files, base_dir)
+        for filename in files:
+            data = json.loads((base_dir / filename).read_text())
+            _validate_timing_matches_profile(summary, filename, data, base_dir,
+                                             build.get("capture_identity"), build.get("controls"))
         repeat_groups[label] = {"median": median, "spread": spread, "runs": runs}
     max_noise = max(group["spread"] for group in repeat_groups.values())
     totals = {key: 0 for key, _ in ARMS}

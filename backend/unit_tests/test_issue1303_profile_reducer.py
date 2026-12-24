@@ -473,8 +473,71 @@ def test_digest_disables_ice_profile_during_seed_world_opening(tmp_path, monkeyp
         reducer.reduce_workload(summary, tmp_path)
 
     for filename in baseline_files:
+        baseline_args = SimpleNamespace(
+            arm="baseline", seed=42, steps=1, timing_only=True,
+            step_years=100_000.0, out=str(tmp_path / filename),
+        )
+        parity.cmd_digest(baseline_args)
+    additional_files = [f"seed-extra-{index}.json" for index in range(3)]
+    for filename in additional_files:
+        timing = json.loads((tmp_path / baseline_files[0]).read_text())
+        (tmp_path / filename).write_text(json.dumps(timing))
+    summary["additional_repeat_groups"] = {"secondary": additional_files}
+    assert reducer.reduce_workload(summary, tmp_path)["name"] == "seeded digest"
+
+    missing_profile_identity = {
+        **summary,
+        "profile_run": {**summary["profile_run"], "capture_identity": None},
+    }
+    with pytest.raises(ValueError, match="fresh profile summary is missing capture identity"):
+        reducer.reduce_workload(missing_profile_identity, tmp_path)
+
+    timing = json.loads((tmp_path / additional_files[0]).read_text())
+    timing["runtime"]["profile_enabled"] = True
+    (tmp_path / additional_files[0]).write_text(json.dumps(timing))
+    with pytest.raises(ValueError, match="baseline timing must be profile-off"):
+        reducer.reduce_workload(summary, tmp_path)
+
+    for filename in baseline_files:
         timing = json.loads((tmp_path / filename).read_text())
         timing["runtime"]["profile_enabled"] = True
         (tmp_path / filename).write_text(json.dumps(timing))
     with pytest.raises(ValueError, match="baseline timing must be profile-off"):
         reducer.reduce_workload(summary, tmp_path)
+
+
+def test_reducer_validates_registered_legacy_denominator_hashes_and_shape(tmp_path):
+    import copy
+    import hashlib
+    import json
+
+    reducer = _reducer()
+    summary_path = Path(__file__).resolve().parents[2] / "analysis/issue1303/profile-call-summary.json"
+    registered = json.loads(summary_path.read_text())["workloads"][0]
+    summary = copy.deepcopy(registered)
+    for filename in summary["denominator_timing_files"]:
+        source = summary_path.parent / filename
+        (tmp_path / filename).write_bytes(source.read_bytes())
+
+    reduced = reducer.reduce_workload(summary, tmp_path)
+    assert reduced["name"] == registered["name"]
+
+    first = summary["denominator_timing_files"][0]
+    first_path = tmp_path / first
+    original = first_path.read_bytes()
+    first_path.write_bytes(original + b" ")
+    with pytest.raises(ValueError, match="legacy baseline timing lacks verified profile-off provenance"):
+        reducer.reduce_workload(summary, tmp_path)
+
+    for world_step_count, calls in ((2, []), (1, [{"kind": "step_ice"}])):
+        timing = json.loads(original)
+        timing["world_step_timings"] = [
+            {"wall_seconds": 10.0 + index} for index in range(world_step_count)
+        ]
+        timing["calls"] = calls
+        encoded = json.dumps(timing).encode()
+        first_path.write_bytes(encoded)
+        invalid = copy.deepcopy(summary)
+        invalid["denominator_timing_sha256"][first] = hashlib.sha256(encoded).hexdigest()
+        with pytest.raises(ValueError, match="legacy baseline timing lacks verified profile-off provenance"):
+            reducer.reduce_workload(invalid, tmp_path)

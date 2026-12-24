@@ -421,9 +421,12 @@ Registered full-march baseline timing files predate the runtime/capture-identity
 exact file SHA-256 values are pinned in `profile-call-summary.json`; the reducer accepts these
 legacy files only when each contains exactly one timing-only world step and no profile calls.
 New denominator files must include a producer-generated capture identity matching the digest
-profile and explicitly report `profile_enabled=false`. The reducer tests exercise both the
-legacy checksum path and an independently produced seeded digest timing path, including seed
-mismatch and profile-on rejection.
+profile and explicitly report `profile_enabled=false`. The registered M1 profile summary also
+predates capture identities; it is accepted only with its complete set of pinned legacy files.
+Fresh profile summaries without an identity are rejected, and additional repeat groups use the
+same denominator checks. The reducer tests exercise the registered legacy checksum path and an
+independently produced seeded digest timing path, including seed mismatch and profile-on
+rejection.
 
 The noise-floor denominator and all four full-march parity baselines use reference
 `583406081527`. Captured-kernel replay uses the detached `7045869b` interpreter and extension
