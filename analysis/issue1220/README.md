@@ -337,3 +337,6 @@ schematic positions, not routes. The 0.55 dimming and the 140 px pictures were c
    says to add new ones to it. Run end to end from the cached ETOPO files (347 s, peak RSS 2.7 GB): the rebuilt Earth numbers
    matched the committed dataset to four figures in every row checked, so Earth's file was left as it was.
 5. **The made-up planet is generated at Earth's node density** (above).
+
+**Measured.** The browser walkthrough (`browser_walkthrough.json`) took 120 screenshots on both planets at 1200, 1440 and 420 px,
+with no failed click and no sideways scrolling.
