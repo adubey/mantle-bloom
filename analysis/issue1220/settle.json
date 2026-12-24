@@ -1,0 +1,650 @@
+{
+ "source_save": "earth-etopo2022.bloom",
+ "source_sha256": "44ccb178a25fc5d8d40f6d5a162273e752d7b31fee5ed173d8c34fcd2f971ff6",
+ "settled_save": "earth-etopo2022-settled.bloom",
+ "settled_sha256": "52e4c0c473c6d2a6aaa421fa87677c2e476fb628d17ac68fb1e99ad74cb6377a",
+ "settled": true,
+ "years": 6100.0,
+ "rule": {
+  "tolerance": 0.005,
+  "window_years": 1000.0,
+  "chunk_years": 100.0,
+  "refresh_years": 1000.0,
+  "max_years": 30000.0
+ },
+ "lake_change_over_last_window": 0.0002253737394452718,
+ "ice_change_over_last_window": 0.003572176366635564,
+ "first": {
+  "years": 100.0,
+  "lake_m3": 602475959906387.5,
+  "ice_m3": 1.81629192521782e+16,
+  "ice_outflow_m3_per_year": 45102524566730.72,
+  "ice_capped_m3": 0.0,
+  "sea_level_m": 10.026384402060295,
+  "inventory_residual_m3": 971540652.0,
+  "max_lake_depth_m": 830.1305462477002
+ },
+ "last": {
+  "years": 6100.0,
+  "lake_m3": 1237412519988206.5,
+  "ice_m3": 1.2202362967389762e+16,
+  "ice_outflow_m3_per_year": 10836232626631.85,
+  "ice_capped_m3": 0.0,
+  "sea_level_m": 21.020933215971212,
+  "inventory_residual_m3": -2474177118.0,
+  "max_lake_depth_m": 1798.166
+ },
+ "seconds": 69.8,
+ "history": [
+  {
+   "years": 100.0,
+   "lake_m3": 602475959906387.5,
+   "ice_m3": 1.81629192521782e+16,
+   "ice_outflow_m3_per_year": 45102524566730.72,
+   "ice_capped_m3": 0.0,
+   "sea_level_m": 10.026384402060295,
+   "inventory_residual_m3": 971540652.0,
+   "max_lake_depth_m": 830.1305462477002
+  },
+  {
+   "years": 200.0,
+   "lake_m3": 881214754832574.9,
+   "ice_m3": 1.549017245670026e+16,
+   "ice_outflow_m3_per_year": 35646535926558.22,
+   "ice_capped_m3": 0.0,
+   "sea_level_m": 15.473897061731652,
+   "inventory_residual_m3": 142924032.0,
+   "max_lake_depth_m": 1382.0716078292733
+  },
+  {
+   "years": 300.0,
+   "lake_m3": 1039163356176021.4,
+   "ice_m3": 1.3601723354323224e+16,
+   "ice_outflow_m3_per_year": 27651578265434.32,
+   "ice_capped_m3": 0.0,
+   "sea_level_m": 19.307095170235527,
+   "inventory_residual_m3": 1902024230.0,
+   "max_lake_depth_m": 1653.2677054646917
+  },
+  {
+   "years": 400.0,
+   "lake_m3": 1126555409218250.0,
+   "ice_m3": 1.2345614730804914e+16,
+   "ice_outflow_m3_per_year": 21156129702159.8,
+   "ice_capped_m3": 0.0,
+   "sea_level_m": 21.941523085666994,
+   "inventory_residual_m3": -3244158852.0,
+   "max_lake_depth_m": 1791.021242539095
+  },
+  {
+   "years": 500.0,
+   "lake_m3": 1174558506572799.8,
+   "ice_m3": 1.1535409648326964e+16,
+   "ice_outflow_m3_per_year": 16647238471517.262,
+   "ice_capped_m3": 0.0,
+   "sea_level_m": 23.49965003986254,
+   "inventory_residual_m3": -942594642.0,
+   "max_lake_depth_m": 1798.166
+  },
+  {
+   "years": 600.0,
+   "lake_m3": 1229364505078800.2,
+   "ice_m3": 1.1054856468329406e+16,
+   "ice_outflow_m3_per_year": 13310030066101.742,
+   "ice_capped_m3": 0.0,
+   "sea_level_m": 24.37466508322469,
+   "inventory_residual_m3": -1932393876.0,
+   "max_lake_depth_m": 1798.166
+  },
+  {
+   "years": 700.0,
+   "lake_m3": 1250796316918519.0,
+   "ice_m3": 1.0783567579243918e+16,
+   "ice_outflow_m3_per_year": 11257661553829.508,
+   "ice_capped_m3": 0.0,
+   "sea_level_m": 24.96889207750447,
+   "inventory_residual_m3": -914195136.0,
+   "max_lake_depth_m": 1798.166
+  },
+  {
+   "years": 800.0,
+   "lake_m3": 1248850158083864.2,
+   "ice_m3": 1.0584796233705428e+16,
+   "ice_outflow_m3_per_year": 10525601865074.092,
+   "ice_capped_m3": 0.0,
+   "sea_level_m": 25.452975691159207,
+   "inventory_residual_m3": -3525992930.0,
+   "max_lake_depth_m": 1798.166
+  },
+  {
+   "years": 900.0,
+   "lake_m3": 1247829300114033.8,
+   "ice_m3": 1.0536372432442108e+16,
+   "ice_outflow_m3_per_year": 9074887438644.11,
+   "ice_capped_m3": 0.0,
+   "sea_level_m": 25.536223301751807,
+   "inventory_residual_m3": -3626843906.0,
+   "max_lake_depth_m": 1798.166
+  },
+  {
+   "years": 1000.0,
+   "lake_m3": 1247176478437598.5,
+   "ice_m3": 1.0591150743226428e+16,
+   "ice_outflow_m3_per_year": 8081668965024.683,
+   "ice_capped_m3": 0.0,
+   "sea_level_m": 25.359098008183416,
+   "inventory_residual_m3": 762198602.0,
+   "max_lake_depth_m": 1798.166
+  },
+  {
+   "years": 1100.0,
+   "lake_m3": 1247122703704333.8,
+   "ice_m3": 1.0632470858647516e+16,
+   "ice_outflow_m3_per_year": 9185612965677.867,
+   "ice_capped_m3": 0.0,
+   "sea_level_m": 25.232520385005877,
+   "inventory_residual_m3": 480075750.0,
+   "max_lake_depth_m": 1798.166
+  },
+  {
+   "years": 1200.0,
+   "lake_m3": 1245329930516595.0,
+   "ice_m3": 1.0750111313623912e+16,
+   "ice_outflow_m3_per_year": 8588287212019.027,
+   "ice_capped_m3": 0.0,
+   "sea_level_m": 24.91488788301323,
+   "inventory_residual_m3": 971517442.0,
+   "max_lake_depth_m": 1798.166
+  },
+  {
+   "years": 1300.0,
+   "lake_m3": 1243993225530583.2,
+   "ice_m3": 1.0918995331933456e+16,
+   "ice_outflow_m3_per_year": 8223523083066.315,
+   "ice_capped_m3": 0.0,
+   "sea_level_m": 24.45588456226804,
+   "inventory_residual_m3": 1601973108.0,
+   "max_lake_depth_m": 1798.166
+  },
+  {
+   "years": 1400.0,
+   "lake_m3": 1242366609308225.2,
+   "ice_m3": 1.1076814400343292e+16,
+   "ice_outflow_m3_per_year": 8473930297264.742,
+   "ice_capped_m3": 0.0,
+   "sea_level_m": 24.030119726447946,
+   "inventory_residual_m3": 1075450602.0,
+   "max_lake_depth_m": 1798.166
+  },
+  {
+   "years": 1500.0,
+   "lake_m3": 1238543874819369.5,
+   "ice_m3": 1.1199831095747888e+16,
+   "ice_outflow_m3_per_year": 8935282709761.266,
+   "ice_capped_m3": 0.0,
+   "sea_level_m": 23.710008776588257,
+   "inventory_residual_m3": -172896028.0,
+   "max_lake_depth_m": 1798.166
+  },
+  {
+   "years": 1600.0,
+   "lake_m3": 1237493420535206.8,
+   "ice_m3": 1.1305471769701346e+16,
+   "ice_outflow_m3_per_year": 9210548233656.033,
+   "ice_capped_m3": 0.0,
+   "sea_level_m": 23.428008050171435,
+   "inventory_residual_m3": 1207299902.0,
+   "max_lake_depth_m": 1798.166
+  },
+  {
+   "years": 1700.0,
+   "lake_m3": 1237660898226051.0,
+   "ice_m3": 1.1378006815744018e+16,
+   "ice_outflow_m3_per_year": 9610812003721.361,
+   "ice_capped_m3": 0.0,
+   "sea_level_m": 23.23172089291869,
+   "inventory_residual_m3": -1861708684.0,
+   "max_lake_depth_m": 1798.166
+  },
+  {
+   "years": 1800.0,
+   "lake_m3": 1239143316449709.8,
+   "ice_m3": 1.1462614133261606e+16,
+   "ice_outflow_m3_per_year": 9528904009810.62,
+   "ice_capped_m3": 0.0,
+   "sea_level_m": 22.99478030134838,
+   "inventory_residual_m3": -453399172.0,
+   "max_lake_depth_m": 1798.166
+  },
+  {
+   "years": 1900.0,
+   "lake_m3": 1237891660843878.5,
+   "ice_m3": 1.1517266606579192e+16,
+   "ice_outflow_m3_per_year": 9864730664314.283,
+   "ice_capped_m3": 0.0,
+   "sea_level_m": 22.851586362579077,
+   "inventory_residual_m3": -1107027850.0,
+   "max_lake_depth_m": 1798.166
+  },
+  {
+   "years": 2000.0,
+   "lake_m3": 1239432187118121.8,
+   "ice_m3": 1.1574715894617488e+16,
+   "ice_outflow_m3_per_year": 9876364353316.098,
+   "ice_capped_m3": 0.0,
+   "sea_level_m": 22.693564971912426,
+   "inventory_residual_m3": -1819236020.0,
+   "max_lake_depth_m": 1798.166
+  },
+  {
+   "years": 2100.0,
+   "lake_m3": 1239748128104476.2,
+   "ice_m3": 1.162389529462192e+16,
+   "ice_outflow_m3_per_year": 9940663549525.133,
+   "ice_capped_m3": 0.0,
+   "sea_level_m": 22.561003976409292,
+   "inventory_residual_m3": -1429685166.0,
+   "max_lake_depth_m": 1798.166
+  },
+  {
+   "years": 2200.0,
+   "lake_m3": 1240521235479817.0,
+   "ice_m3": 1.1665348219306102e+16,
+   "ice_outflow_m3_per_year": 10041270271442.12,
+   "ice_capped_m3": 0.0,
+   "sea_level_m": 22.448352175927752,
+   "inventory_residual_m3": -2159943476.0,
+   "max_lake_depth_m": 1798.166
+  },
+  {
+   "years": 2300.0,
+   "lake_m3": 1238041252434952.0,
+   "ice_m3": 1.1699620280047164e+16,
+   "ice_outflow_m3_per_year": 10129623107009.066,
+   "ice_capped_m3": 0.0,
+   "sea_level_m": 22.364602661529517,
+   "inventory_residual_m3": -3051497250.0,
+   "max_lake_depth_m": 1798.166
+  },
+  {
+   "years": 2400.0,
+   "lake_m3": 1238122300183538.0,
+   "ice_m3": 1.1714811527533472e+16,
+   "ice_outflow_m3_per_year": 10338356490750.918,
+   "ice_capped_m3": 0.0,
+   "sea_level_m": 22.324580488401732,
+   "inventory_residual_m3": -1972830998.0,
+   "max_lake_depth_m": 1798.166
+  },
+  {
+   "years": 2500.0,
+   "lake_m3": 1238177767417103.2,
+   "ice_m3": 1.1740130401736188e+16,
+   "ice_outflow_m3_per_year": 10249357007231.967,
+   "ice_capped_m3": 0.0,
+   "sea_level_m": 22.253512794642855,
+   "inventory_residual_m3": 1095480446.0,
+   "max_lake_depth_m": 1798.166
+  },
+  {
+   "years": 2600.0,
+   "lake_m3": 1238242980052219.2,
+   "ice_m3": 1.1756753400061006e+16,
+   "ice_outflow_m3_per_year": 10355555470890.668,
+   "ice_capped_m3": 0.0,
+   "sea_level_m": 22.209342457712353,
+   "inventory_residual_m3": 1554631534.0,
+   "max_lake_depth_m": 1798.166
+  },
+  {
+   "years": 2700.0,
+   "lake_m3": 1238176032360476.2,
+   "ice_m3": 1.1782163048483584e+16,
+   "ice_outflow_m3_per_year": 10270075713211.525,
+   "ice_capped_m3": 0.0,
+   "sea_level_m": 22.142546818417905,
+   "inventory_residual_m3": -2234532052.0,
+   "max_lake_depth_m": 1798.166
+  },
+  {
+   "years": 2800.0,
+   "lake_m3": 1238243511012311.8,
+   "ice_m3": 1.1805230001783844e+16,
+   "ice_outflow_m3_per_year": 10317228614665.516,
+   "ice_capped_m3": 0.0,
+   "sea_level_m": 22.079503490845063,
+   "inventory_residual_m3": 1141819534.0,
+   "max_lake_depth_m": 1798.166
+  },
+  {
+   "years": 2900.0,
+   "lake_m3": 1238774029249846.8,
+   "ice_m3": 1.1837281399918096e+16,
+   "ice_outflow_m3_per_year": 10239677697683.506,
+   "ice_capped_m3": 0.0,
+   "sea_level_m": 21.988641372804835,
+   "inventory_residual_m3": -1892078606.0,
+   "max_lake_depth_m": 1798.166
+  },
+  {
+   "years": 3000.0,
+   "lake_m3": 1238567410749905.5,
+   "ice_m3": 1.1869730247043586e+16,
+   "ice_outflow_m3_per_year": 10256217118001.76,
+   "ice_capped_m3": 0.0,
+   "sea_level_m": 21.902268385439086,
+   "inventory_residual_m3": -1810562950.0,
+   "max_lake_depth_m": 1798.166
+  },
+  {
+   "years": 3100.0,
+   "lake_m3": 1238753413404238.5,
+   "ice_m3": 1.1910049764117422e+16,
+   "ice_outflow_m3_per_year": 10198436052306.016,
+   "ice_capped_m3": 0.0,
+   "sea_level_m": 21.794409779844983,
+   "inventory_residual_m3": -2742042278.0,
+   "max_lake_depth_m": 1798.166
+  },
+  {
+   "years": 3200.0,
+   "lake_m3": 1238339038255393.2,
+   "ice_m3": 1.1939475976687588e+16,
+   "ice_outflow_m3_per_year": 10312240152208.148,
+   "ice_capped_m3": 0.0,
+   "sea_level_m": 21.717510301393958,
+   "inventory_residual_m3": -1576627974.0,
+   "max_lake_depth_m": 1798.166
+  },
+  {
+   "years": 3300.0,
+   "lake_m3": 1237772781907881.5,
+   "ice_m3": 1.1942895249757864e+16,
+   "ice_outflow_m3_per_year": 10593848891475.49,
+   "ice_capped_m3": 0.0,
+   "sea_level_m": 21.716302359611227,
+   "inventory_residual_m3": 357052018.0,
+   "max_lake_depth_m": 1798.166
+  },
+  {
+   "years": 3400.0,
+   "lake_m3": 1238311467607606.2,
+   "ice_m3": 1.1965249684103842e+16,
+   "ice_outflow_m3_per_year": 10415667893668.377,
+   "ice_capped_m3": 0.0,
+   "sea_level_m": 21.65108413959167,
+   "inventory_residual_m3": 3038424056.0,
+   "max_lake_depth_m": 1798.166
+  },
+  {
+   "years": 3500.0,
+   "lake_m3": 1238781676682684.2,
+   "ice_m3": 1.1987696262197742e+16,
+   "ice_outflow_m3_per_year": 10425095622361.855,
+   "ice_capped_m3": 0.0,
+   "sea_level_m": 21.590581429538553,
+   "inventory_residual_m3": 128800582.0,
+   "max_lake_depth_m": 1798.166
+  },
+  {
+   "years": 3600.0,
+   "lake_m3": 1237817075867289.8,
+   "ice_m3": 1.2003753690123772e+16,
+   "ice_outflow_m3_per_year": 10494472352107.553,
+   "ice_capped_m3": 0.0,
+   "sea_level_m": 21.550460289916273,
+   "inventory_residual_m3": -1517434572.0,
+   "max_lake_depth_m": 1798.166
+  },
+  {
+   "years": 3700.0,
+   "lake_m3": 1239056609527652.8,
+   "ice_m3": 1.2010282596483854e+16,
+   "ice_outflow_m3_per_year": 10598665304214.443,
+   "ice_capped_m3": 0.0,
+   "sea_level_m": 21.53196013375781,
+   "inventory_residual_m3": 3484367696.0,
+   "max_lake_depth_m": 1798.166
+  },
+  {
+   "years": 3800.0,
+   "lake_m3": 1237830582605712.0,
+   "ice_m3": 1.2019875676381052e+16,
+   "ice_outflow_m3_per_year": 10575065465506.867,
+   "ice_capped_m3": 0.0,
+   "sea_level_m": 21.510286729968907,
+   "inventory_residual_m3": 1321301058.0,
+   "max_lake_depth_m": 1798.166
+  },
+  {
+   "years": 3900.0,
+   "lake_m3": 1237711361680070.5,
+   "ice_m3": 1.2030951070221546e+16,
+   "ice_outflow_m3_per_year": 10559292046245.922,
+   "ice_capped_m3": 0.0,
+   "sea_level_m": 21.4816856840392,
+   "inventory_residual_m3": 2549862008.0,
+   "max_lake_depth_m": 1798.166
+  },
+  {
+   "years": 4000.0,
+   "lake_m3": 1237822654407791.5,
+   "ice_m3": 1.2033664284294534e+16,
+   "ice_outflow_m3_per_year": 10656048500459.69,
+   "ice_capped_m3": 0.0,
+   "sea_level_m": 21.473142901368583,
+   "inventory_residual_m3": 1486535854.0,
+   "max_lake_depth_m": 1798.166
+  },
+  {
+   "years": 4100.0,
+   "lake_m3": 1237438648678998.5,
+   "ice_m3": 1.2033838931860988e+16,
+   "ice_outflow_m3_per_year": 10665514681562.967,
+   "ice_capped_m3": 0.0,
+   "sea_level_m": 21.4740473201334,
+   "inventory_residual_m3": -674229798.0,
+   "max_lake_depth_m": 1798.166
+  },
+  {
+   "years": 4200.0,
+   "lake_m3": 1238615880754354.2,
+   "ice_m3": 1.205473320487348e+16,
+   "ice_outflow_m3_per_year": 10462954547819.717,
+   "ice_capped_m3": 0.0,
+   "sea_level_m": 21.40986743256083,
+   "inventory_residual_m3": 246065564.0,
+   "max_lake_depth_m": 1798.166
+  },
+  {
+   "years": 4300.0,
+   "lake_m3": 1237603035791970.8,
+   "ice_m3": 1.206881120955045e+16,
+   "ice_outflow_m3_per_year": 10536515212912.264,
+   "ice_capped_m3": 0.0,
+   "sea_level_m": 21.376750551935835,
+   "inventory_residual_m3": -2000998238.0,
+   "max_lake_depth_m": 1798.166
+  },
+  {
+   "years": 4400.0,
+   "lake_m3": 1237266025571950.0,
+   "ice_m3": 1.2081454588385652e+16,
+   "ice_outflow_m3_per_year": 10560397070306.12,
+   "ice_capped_m3": 0.0,
+   "sea_level_m": 21.342667273457124,
+   "inventory_residual_m3": -2001430072.0,
+   "max_lake_depth_m": 1798.166
+  },
+  {
+   "years": 4500.0,
+   "lake_m3": 1238240108038928.2,
+   "ice_m3": 1.2089048454275804e+16,
+   "ice_outflow_m3_per_year": 10619147374933.215,
+   "ice_capped_m3": 0.0,
+   "sea_level_m": 21.320739612751897,
+   "inventory_residual_m3": -1578787726.0,
+   "max_lake_depth_m": 1798.166
+  },
+  {
+   "years": 4600.0,
+   "lake_m3": 1237358035464586.5,
+   "ice_m3": 1.2103229052468008e+16,
+   "ice_outflow_m3_per_year": 10561772737898.32,
+   "ice_capped_m3": 0.0,
+   "sea_level_m": 21.28725231051208,
+   "inventory_residual_m3": -1021194336.0,
+   "max_lake_depth_m": 1798.166
+  },
+  {
+   "years": 4700.0,
+   "lake_m3": 1237268803565900.2,
+   "ice_m3": 1.2105351965826076e+16,
+   "ice_outflow_m3_per_year": 10689364230720.69,
+   "ice_capped_m3": 0.0,
+   "sea_level_m": 21.279475797512774,
+   "inventory_residual_m3": 2467171900.0,
+   "max_lake_depth_m": 1798.166
+  },
+  {
+   "years": 4800.0,
+   "lake_m3": 1238150117022413.8,
+   "ice_m3": 1.212896701696783e+16,
+   "ice_outflow_m3_per_year": 10476730436579.713,
+   "ice_capped_m3": 0.0,
+   "sea_level_m": 21.2110928874481,
+   "inventory_residual_m3": 2370089246.0,
+   "max_lake_depth_m": 1798.166
+  },
+  {
+   "years": 4900.0,
+   "lake_m3": 1237326527171249.0,
+   "ice_m3": 1.2132224288239936e+16,
+   "ice_outflow_m3_per_year": 10694106568283.773,
+   "ice_capped_m3": 0.0,
+   "sea_level_m": 21.21247779192769,
+   "inventory_residual_m3": -713074576.0,
+   "max_lake_depth_m": 1798.166
+  },
+  {
+   "years": 5000.0,
+   "lake_m3": 1237119655303731.0,
+   "ice_m3": 1.2146300783199966e+16,
+   "ice_outflow_m3_per_year": 10595384040560.785,
+   "ice_capped_m3": 0.0,
+   "sea_level_m": 21.168403405124508,
+   "inventory_residual_m3": -205431358.0,
+   "max_lake_depth_m": 1798.166
+  },
+  {
+   "years": 5100.0,
+   "lake_m3": 1237133671123946.0,
+   "ice_m3": 1.215885168975936e+16,
+   "ice_outflow_m3_per_year": 10619105707750.982,
+   "ice_capped_m3": 0.0,
+   "sea_level_m": 21.135589143545047,
+   "inventory_residual_m3": 1276622992.0,
+   "max_lake_depth_m": 1798.166
+  },
+  {
+   "years": 5200.0,
+   "lake_m3": 1237152559894114.0,
+   "ice_m3": 1.2170786094013536e+16,
+   "ice_outflow_m3_per_year": 10630443404993.424,
+   "ice_capped_m3": 0.0,
+   "sea_level_m": 21.102466447770162,
+   "inventory_residual_m3": 1905436674.0,
+   "max_lake_depth_m": 1798.166
+  },
+  {
+   "years": 5300.0,
+   "lake_m3": 1237073624097290.8,
+   "ice_m3": 1.2166977081778996e+16,
+   "ice_outflow_m3_per_year": 10792370168306.44,
+   "ice_capped_m3": 0.0,
+   "sea_level_m": 21.116582901313617,
+   "inventory_residual_m3": 379809434.0,
+   "max_lake_depth_m": 1798.166
+  },
+  {
+   "years": 5400.0,
+   "lake_m3": 1236822214839628.2,
+   "ice_m3": 1.2180168835877976e+16,
+   "ice_outflow_m3_per_year": 10621804163125.8,
+   "ice_capped_m3": 0.0,
+   "sea_level_m": 21.07841701087431,
+   "inventory_residual_m3": -635002186.0,
+   "max_lake_depth_m": 1798.166
+  },
+  {
+   "years": 5500.0,
+   "lake_m3": 1238250407629153.0,
+   "ice_m3": 1.2186717632568416e+16,
+   "ice_outflow_m3_per_year": 10694988496002.414,
+   "ice_capped_m3": 0.0,
+   "sea_level_m": 21.057201937991554,
+   "inventory_residual_m3": 534928524.0,
+   "max_lake_depth_m": 1798.166
+  },
+  {
+   "years": 5600.0,
+   "lake_m3": 1237489619003087.5,
+   "ice_m3": 1.2195963808394486e+16,
+   "ice_outflow_m3_per_year": 10668722124406.627,
+   "ice_capped_m3": 0.0,
+   "sea_level_m": 21.034550134631317,
+   "inventory_residual_m3": -470601822.0,
+   "max_lake_depth_m": 1798.166
+  },
+  {
+   "years": 5700.0,
+   "lake_m3": 1237277368675238.8,
+   "ice_m3": 1.2197390888170122e+16,
+   "ice_outflow_m3_per_year": 10751352832810.709,
+   "ice_capped_m3": 0.0,
+   "sea_level_m": 21.038073165437183,
+   "inventory_residual_m3": -3198717188.0,
+   "max_lake_depth_m": 1798.166
+  },
+  {
+   "years": 5800.0,
+   "lake_m3": 1237197935013455.2,
+   "ice_m3": 1.2208175948795778e+16,
+   "ice_outflow_m3_per_year": 10660292001085.94,
+   "ice_capped_m3": 0.0,
+   "sea_level_m": 21.00540905507349,
+   "inventory_residual_m3": 586707968.0,
+   "max_lake_depth_m": 1798.166
+  },
+  {
+   "years": 5900.0,
+   "lake_m3": 1237363895624529.8,
+   "ice_m3": 1.2213944436919942e+16,
+   "ice_outflow_m3_per_year": 10718254008412.744,
+   "ice_capped_m3": 0.0,
+   "sea_level_m": 20.987133006082075,
+   "inventory_residual_m3": 820416556.0,
+   "max_lake_depth_m": 1798.166
+  },
+  {
+   "years": 6000.0,
+   "lake_m3": 1237547767583386.8,
+   "ice_m3": 1.2207581332186348e+16,
+   "ice_outflow_m3_per_year": 10844546930132.902,
+   "ice_capped_m3": 0.0,
+   "sea_level_m": 21.00686108543507,
+   "inventory_residual_m3": 736726958.0,
+   "max_lake_depth_m": 1798.166
+  },
+  {
+   "years": 6100.0,
+   "lake_m3": 1237412519988206.5,
+   "ice_m3": 1.2202362967389762e+16,
+   "ice_outflow_m3_per_year": 10836232626631.85,
+   "ice_capped_m3": 0.0,
+   "sea_level_m": 21.020933215971212,
+   "inventory_residual_m3": -2474177118.0,
+   "max_lake_depth_m": 1798.166
+  }
+ ]
+}

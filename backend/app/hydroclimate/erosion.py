@@ -855,6 +855,73 @@ def climate_grid_indices(world_xyz: np.ndarray, height: int, width: int) -> tupl
     return climate.grid_cell_indices(np.degrees(lat), np.degrees(lon), (height, width))
 
 
+@dataclass(frozen=True)
+class ClimateAtNodes:
+    """One climate solve read at every terrain node (`sample_climate_at_nodes`), in the node
+    order of the `points` it was sampled with. Units follow `ClimateFields`."""
+
+    precipitation_mm: np.ndarray
+    wind_u: np.ndarray
+    wind_v: np.ndarray
+    wind_speed: np.ndarray
+    humidity_g_kg: np.ndarray
+    is_ocean: np.ndarray
+    temperature_c: np.ndarray
+    air_temperature_c: np.ndarray
+    ocean_temperature_c: np.ndarray
+    air_temperature_elevation_m: np.ndarray
+    seasonal_amplitude_c: np.ndarray
+
+
+def sample_climate_at_nodes(
+    world: "World", fields: "climate.ClimateFields", points: np.ndarray, elevation: np.ndarray
+) -> ClimateAtNodes:
+    """Read a climate solve onto the terrain nodes exactly as `apply_erosion` feeds erosion and
+    `hydrology.compute_hydrology`. It lives here, shared, so an offline caller that must give
+    hydrology the same forcing (the "Where the water is" lesson builder, #1220) cannot drift
+    from the live step: both go through this one function."""
+    height, width = fields.precipitation_mm.shape
+    row, col = climate_grid_indices(points, height, width)
+    precipitation_mm = fields.precipitation_mm[row, col]
+    wind_u = fields.wind_u[row, col]
+    wind_v = fields.wind_v[row, col]
+    wind_speed = np.hypot(wind_u, wind_v)
+    humidity = fields.humidity_g_kg[row, col]
+    # Climate samples the last step's connectivity-aware ocean mask, with an elevation
+    # fallback before the first hydrology solve. Use that same mask here so an enclosed
+    # below-sea-level lake keeps air temperature rather than reading as open ocean (#661).
+    is_ocean_node = fields.is_ocean[row, col]
+    air_c = fields.air_temperature_c[row, col]
+    ocean_c = fields.ocean_temperature_c[row, col]
+    # Use the bed climate for erosion and hydrology. The glacier solver lapses its own
+    # trial surface, and the maps apply their separate surface readout (#1014).
+    temperature = np.where(is_ocean_node, ocean_c, air_c)
+    # Seasons aren't stepped through, but glacier melt imputes them: each node's seasonal
+    # half-amplitude around its annual mean (see hydrology.GLACIER_MELT_THRESHOLD_C).
+    forcing = climate.forcing_for_fields(world, fields)
+    seasonal_amplitude = biomes.seasonal_temp_amplitude(
+        fields.lat_deg[row],
+        biomes.grid_continentality(fields.is_ocean)[row, col],
+        forcing.effective_axial_tilt_deg,
+        relief_m=elevation - world.sea_level_m,
+        pressure_factor=forcing.pressure_factor,
+        year_factor=forcing.year_factor_land,
+    )
+    return ClimateAtNodes(
+        precipitation_mm=precipitation_mm,
+        wind_u=wind_u,
+        wind_v=wind_v,
+        wind_speed=wind_speed,
+        humidity_g_kg=humidity,
+        is_ocean=is_ocean_node,
+        temperature_c=temperature,
+        air_temperature_c=air_c,
+        ocean_temperature_c=ocean_c,
+        air_temperature_elevation_m=fields.elevation_m[row, col],
+        seasonal_amplitude_c=seasonal_amplitude,
+    )
+
+
 def _flatten(
     hydro: "hydrology.HydrologyFields",
     ice_factor: np.ndarray,
@@ -1945,45 +2012,28 @@ def apply_erosion(
         world.hydrology_cache_step = None
         return None
 
-    height, width = fields.precipitation_mm.shape
-    row, col = climate_grid_indices(points, height, width)
-    precipitation_mm = fields.precipitation_mm[row, col]
-    wind_u_at_nodes = fields.wind_u[row, col]
-    wind_v_at_nodes = fields.wind_v[row, col]
-    wind_speed = np.hypot(wind_u_at_nodes, wind_v_at_nodes)
-    humidity = fields.humidity_g_kg[row, col]
-    # Climate samples the last step's connectivity-aware ocean mask, with an elevation
-    # fallback before the first hydrology solve. Use that same mask here so an enclosed
-    # below-sea-level lake keeps air temperature rather than reading as open ocean (#661).
-    is_ocean_node = fields.is_ocean[row, col]
-    # Use the bed climate for erosion and hydrology. The glacier solver lapses its own
-    # trial surface, and the maps apply their separate surface readout (#1014).
-    temperature = np.where(is_ocean_node, fields.ocean_temperature_c[row, col], fields.air_temperature_c[row, col])
+    sampled = sample_climate_at_nodes(world, fields, points, elevation)
+    precipitation_mm = sampled.precipitation_mm
+    wind_u_at_nodes = sampled.wind_u
+    wind_v_at_nodes = sampled.wind_v
+    wind_speed = sampled.wind_speed
+    humidity = sampled.humidity_g_kg
+    is_ocean_node = sampled.is_ocean
+    temperature = sampled.temperature_c
 
     slope, drop_to_lowest_neighbor_m = compute_slope(points, elevation, world=world)
     dt_myr = years / 1_000_000.0
 
-    # Seasons aren't stepped through, but glacier melt imputes them: each node's seasonal
-    # half-amplitude around its annual mean (see hydrology.GLACIER_MELT_THRESHOLD_C).
-    forcing = climate.forcing_for_fields(world, fields)
-    seasonal_amplitude = biomes.seasonal_temp_amplitude(
-        fields.lat_deg[row],
-        biomes.grid_continentality(fields.is_ocean)[row, col],
-        forcing.effective_axial_tilt_deg,
-        relief_m=elevation - world.sea_level_m,
-        pressure_factor=forcing.pressure_factor,
-        year_factor=forcing.year_factor_land,
-    )
     hydro = hydrology.compute_hydrology(
         world,
         precipitation_mm,
         temperature,
         years,
         node_cloud=node_cloud,
-        seasonal_amplitude_at_nodes=seasonal_amplitude,
-        air_temperature_at_nodes=fields.air_temperature_c[row, col],
-        ocean_temperature_at_nodes=fields.ocean_temperature_c[row, col],
-        air_temperature_elevation_at_nodes=fields.elevation_m[row, col],
+        seasonal_amplitude_at_nodes=sampled.seasonal_amplitude_c,
+        air_temperature_at_nodes=sampled.air_temperature_c,
+        ocean_temperature_at_nodes=sampled.ocean_temperature_c,
+        air_temperature_elevation_at_nodes=sampled.air_temperature_elevation_m,
     )
     world.hydrology_cache = hydro
     world.hydrology_cache_step = world.steps_taken

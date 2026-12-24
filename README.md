@@ -41,6 +41,9 @@ real model. They live at [mantle-bloom.com/lessons](https://mantle-bloom.com/les
 - **[How does a glacier answer a changing climate?](https://mantle-bloom.com/lessons/glacier)**
   — Warm or cool a mountain valley and watch the snowline move at once
   while the glacier's end lags behind.
+- **[Where is the water, and how long does it stay?](https://mantle-bloom.com/lessons/water)**
+  — Work out how long water stays in the ocean, the air, rivers, lakes and
+  ice, then see what a sunnier planet changes.
 
 ## Where to look
 

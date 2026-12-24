@@ -1502,3 +1502,54 @@ def test_apply_erosion_with_lake_sediment_capture_still_closes_the_ledgers():
         )
         assert np.isclose(_tracked_continental_m3(world), tracked_before, rtol=1e-12)
     assert continental_ledger.inventories(world)["continental_sediment_on_oceanic_hosts_m3"] >= 0.0
+
+
+def test_sample_climate_at_nodes_matches_the_inline_sampling_it_replaced():
+    """`sample_climate_at_nodes` was cut out of `apply_erosion` so the water-lesson builder (#1220)
+    feeds hydrology the identical forcing. Rebuild each array here with the original inline
+    expressions and require bit-identical values, shapes and dtypes, on a world with both land
+    and ocean nodes and a non-default climate density."""
+    from app.hydroclimate import biomes, climate
+
+    world = generate_world(seed=3, num_plates=8)
+    world.climate_density = 3
+    node_cloud = plates.gather_node_positions(world.plates)
+    points, plates_in_order = node_cloud
+    elevation = plates.collect_all_elevation(plates_in_order)
+    fields = climate.compute_climate(world, *climate.grid_dimensions(world.climate_density), node_cloud=node_cloud)
+
+    sampled = erosion.sample_climate_at_nodes(world, fields, points, elevation)
+
+    height, width = fields.precipitation_mm.shape
+    assert (height, width) == climate.grid_dimensions(3)
+    row, col = erosion.climate_grid_indices(points, height, width)
+    is_ocean = fields.is_ocean[row, col]
+    assert is_ocean.any() and (~is_ocean).any()
+    forcing = climate.forcing_for_fields(world, fields)
+    expected = {
+        "precipitation_mm": fields.precipitation_mm[row, col],
+        "wind_u": fields.wind_u[row, col],
+        "wind_v": fields.wind_v[row, col],
+        "wind_speed": np.hypot(fields.wind_u[row, col], fields.wind_v[row, col]),
+        "humidity_g_kg": fields.humidity_g_kg[row, col],
+        "is_ocean": is_ocean,
+        "temperature_c": np.where(is_ocean, fields.ocean_temperature_c[row, col], fields.air_temperature_c[row, col]),
+        "air_temperature_c": fields.air_temperature_c[row, col],
+        "ocean_temperature_c": fields.ocean_temperature_c[row, col],
+        "air_temperature_elevation_m": fields.elevation_m[row, col],
+        "seasonal_amplitude_c": biomes.seasonal_temp_amplitude(
+            fields.lat_deg[row],
+            biomes.grid_continentality(fields.is_ocean)[row, col],
+            forcing.effective_axial_tilt_deg,
+            relief_m=elevation - world.sea_level_m,
+            pressure_factor=forcing.pressure_factor,
+            year_factor=forcing.year_factor_land,
+        ),
+    }
+    for name, want in expected.items():
+        got = getattr(sampled, name)
+        assert got.shape == want.shape and got.dtype == want.dtype, name
+        assert np.array_equal(got, want), name
+    # Land and ocean nodes read different temperature fields.
+    assert np.array_equal(sampled.temperature_c[is_ocean], sampled.ocean_temperature_c[is_ocean])
+    assert np.array_equal(sampled.temperature_c[~is_ocean], sampled.air_temperature_c[~is_ocean])
