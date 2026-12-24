@@ -15,6 +15,7 @@ gathering is outside solve. Cache rows overlap and must not be added together.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import statistics
 from pathlib import Path
@@ -30,6 +31,12 @@ ARMS = (
     ("speculation_critical_path", "Speculation critical path"),
     ("domain_gather", "Domain band"),
 )
+
+
+def _digest_capture_identity(controls: dict, steps: int, timing_only: bool, seed: int | None) -> str:
+    payload = {"kind": "digest", "controls": controls, "steps": steps,
+               "timing_only": timing_only, "seed": seed}
+    return hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
 def _timing_group(files: list[str], base_dir: Path) -> tuple[float, float, list[float]]:
@@ -65,6 +72,23 @@ def _call_work(call: dict, key: str) -> int:
     if key == "speculation_critical_path":
         return call["speculation_critical_path_ns"]
     return _body_work_ceiling(call["body_sum_ns"][key], call["solve_wall_ns"])
+
+
+def _baseline_capture_identity(summary: dict, filename: str, data: dict, base_dir: Path) -> str:
+    runtime = data.get("runtime")
+    if runtime is not None:
+        if not isinstance(runtime, dict) or runtime.get("profile_enabled") is not False:
+            raise ValueError(f"{summary['name']}: baseline timing must be profile-off")
+        identity = data.get("capture_identity")
+        if not isinstance(identity, str) or not identity:
+            raise ValueError(f"{summary['name']}: baseline timing is missing capture identity")
+        return identity
+
+    expected = summary.get("denominator_timing_sha256", {}).get(filename)
+    actual = hashlib.sha256((base_dir / filename).read_bytes()).hexdigest()
+    if expected != actual or len(data.get("world_step_timings", [])) != 1 or data.get("calls"):
+        raise ValueError(f"{summary['name']}: legacy baseline timing lacks verified profile-off provenance")
+    return _digest_capture_identity(data["controls"], steps=1, timing_only=True, seed=None)
 
 
 def _validate_profile_calls(summary: dict) -> None:
@@ -147,8 +171,9 @@ def reduce_workload(summary: dict, base_dir: Path) -> dict:
         data = json.loads((base_dir / filename).read_text())
         if data.get("controls") != build.get("controls"):
             raise ValueError(f"{summary['name']}: baseline and profile controls differ")
+        baseline_identity = _baseline_capture_identity(summary, filename, data, base_dir)
         capture_identity = build.get("capture_identity")
-        if capture_identity is not None and data.get("capture_identity") != capture_identity:
+        if capture_identity is not None and baseline_identity != capture_identity:
             raise ValueError(f"{summary['name']}: baseline and profile capture identities differ")
     repeat_groups = {"denominator": {"median": baseline, "spread": noise, "runs": baseline_runs}}
     for label, files in summary.get("additional_repeat_groups", {}).items():

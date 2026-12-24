@@ -376,6 +376,7 @@ def test_full_step_digest_profile_round_trips_through_extractor(tmp_path):
                       "selected_arm": "baseline"},
             "controls": run["controls"],
             "capture_identity": run["capture_identity"],
+            "runtime": {"profile_enabled": False, "audit_enabled": False},
             "march_timings": [{"wall_seconds": 10.0 + index}],
         }))
     summary["candidate_arm"] = "C"
@@ -415,7 +416,8 @@ def test_digest_disables_ice_profile_during_seed_world_opening(tmp_path, monkeyp
         return SimpleNamespace()
 
     monkeypatch.setattr(parity, "_open_world", generate_opening_world)
-    monkeypatch.setattr(parity, "_build_identity", lambda _arm: build)
+    monkeypatch.setattr(parity, "_build_identity",
+                        lambda arm: {**build, "selected_arm": arm or "C"})
     monkeypatch.setattr(parity, "_verify_expected_build", lambda _build, _args: None)
     monkeypatch.setattr(parity, "_controls", lambda *_args: {"node_density": 4})
 
@@ -450,27 +452,29 @@ def test_digest_disables_ice_profile_during_seed_world_opening(tmp_path, monkeyp
     for index in range(3):
         filename = f"seed-baseline-{index}.json"
         baseline_files.append(filename)
-        (tmp_path / filename).write_text(json.dumps({
-            "build": {"source_revision": "base", "extension_sha256": "base-sha",
-                      "selected_arm": "baseline"},
-            "controls": run["controls"],
-            "capture_identity": run["capture_identity"],
-            "march_timings": [{"wall_seconds": 10.0 + index}],
-        }))
+        monkeypatch.setenv("MANTLE_BLOOM_ICE_PROFILE", "0")
+        baseline_args = SimpleNamespace(
+            arm="baseline", seed=42, steps=1, timing_only=True,
+            step_years=100_000.0, out=str(tmp_path / filename),
+        )
+        parity.cmd_digest(baseline_args)
     summary["candidate_arm"] = "C"
     summary["denominator_timing_files"] = baseline_files
     summary["profile_run"]["march_timings"] = [{"wall_seconds": 12.0}]
     assert reducer.reduce_workload(summary, tmp_path)["name"] == "seeded digest"
 
-    import hashlib
-    seed_43_identity = hashlib.sha256(json.dumps(
-        {"kind": "digest", "controls": run["controls"], "steps": 1,
-         "timing_only": True, "seed": 43},
-        sort_keys=True, separators=(",", ":"),
-    ).encode()).hexdigest()
+    for filename in baseline_files:
+        baseline_args = SimpleNamespace(
+            arm="baseline", seed=43, steps=1, timing_only=True,
+            step_years=100_000.0, out=str(tmp_path / filename),
+        )
+        parity.cmd_digest(baseline_args)
+    with pytest.raises(ValueError, match="baseline and profile capture identities differ"):
+        reducer.reduce_workload(summary, tmp_path)
+
     for filename in baseline_files:
         timing = json.loads((tmp_path / filename).read_text())
-        timing["capture_identity"] = seed_43_identity
+        timing["runtime"]["profile_enabled"] = True
         (tmp_path / filename).write_text(json.dumps(timing))
-    with pytest.raises(ValueError, match="baseline and profile capture identities differ"):
+    with pytest.raises(ValueError, match="baseline timing must be profile-off"):
         reducer.reduce_workload(summary, tmp_path)

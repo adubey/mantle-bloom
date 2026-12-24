@@ -417,6 +417,14 @@ bodies finish. Domain gather is outside solve and is summed directly.
 Cache rows separate repeated budget requests, allocation/copy/setup, and retention insertion.
 Rows overlap and must not be added together.
 
+Registered full-march baseline timing files predate the runtime/capture-identity fields. Their
+exact file SHA-256 values are pinned in `profile-call-summary.json`; the reducer accepts these
+legacy files only when each contains exactly one timing-only world step and no profile calls.
+New denominator files must include a producer-generated capture identity matching the digest
+profile and explicitly report `profile_enabled=false`. The reducer tests exercise both the
+legacy checksum path and an independently produced seeded digest timing path, including seed
+mismatch and profile-on rejection.
+
 The noise-floor denominator and all four full-march parity baselines use reference
 `583406081527`. Captured-kernel replay uses the detached `7045869b` interpreter and extension
 `8d8313de…`; both baseline builds record Rust source tree `a56016ae…`. The capture replay feeds
