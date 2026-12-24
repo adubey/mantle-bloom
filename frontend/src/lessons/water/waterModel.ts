@@ -10,8 +10,6 @@ export type ReservoirId = (typeof RESERVOIR_IDS)[number];
 // The model year is 365.25 days, the same convention the server's dataset was built with.
 export const DAYS_PER_YEAR = 365.25;
 export const M3_PER_KM3 = 1e9;
-// A typed answer is right when it is within this share of the true quotient (the student rounds as they like).
-export const ANSWER_TOLERANCE = 0.05;
 
 export type RowStatus =
   | "qualified" | "still_filling" | "still_draining" | "interval_sensitive" | "empty" | "no_outflow" | "unavailable";
@@ -243,24 +241,46 @@ export function compareDisplayed(before: Residence, after: Residence): Direction
   return b > a ? "longer" : b < a ? "shorter" : "same";
 }
 
-// Whether a typed answer is the row's quotient, in the unit the row is shown in: within ANSWER_TOLERANCE of the
-// unrounded value, or equal to it rounded to a whole number (for a time of 2 or more), a tenth or a hundredth
-// (a student who writes 4 days for 3.8 has rounded, not erred). Feedback only: the lesson never makes a right answer a condition of going on.
-export function answerMatches(typed: number, row: ReservoirRow): boolean {
-  const years = estimateYears(row);
-  if (years === null || !Number.isFinite(typed) || typed <= 0) return false;
-  const truth = displayResidence(years).unit === "days" ? years * DAYS_PER_YEAR : years;
-  if (Math.abs(typed - truth) <= ANSWER_TOLERANCE * truth) return true;
-  // Rounding to a whole number is only a rounding of a time of a couple of units or more (1 is not 1.45 or 0.6).
-  const places = truth >= 2 ? [0, 1, 2] : [1, 2];
-  return places.some((p) => Math.abs(typed - Number(truth.toFixed(p))) < 1e-9);
+// --- the student's estimate of how long water stays: one of five ranges, not a number ---------------------------------
+// A student who has to divide and convert units is practising arithmetic, not Earth science (and a box that wants a number
+// in days for one reservoir and in years for the next is easy to get stuck on), so the estimate is a range of times.
+
+export const RANGE_IDS = ["days", "years", "decades", "centuries", "millennia"] as const;
+export type RangeId = (typeof RANGE_IDS)[number];
+
+// Where each range ends, in years; the last has no end. A time exactly on a limit belongs to the longer range.
+const RANGE_END_YEARS: Record<Exclude<RangeId, "millennia">, number> = { days: 0.1, years: 10, decades: 100, centuries: 1000 };
+
+export function rangeOfYears(years: number): RangeId {
+  return RANGE_IDS.find((id) => id !== "millennia" && years < RANGE_END_YEARS[id]) ?? "millennia";
 }
 
-// What a student typed into an estimate box: a finite number, else nothing. A box left empty, or holding something a
-// number field would not accept, is not an answer.
+// The range the model's time for a row falls in, or null where the row has no time.
+export function rangeOf(row: ReservoirRow): RangeId | null {
+  const years = estimateYears(row);
+  return years === null ? null : rangeOfYears(years);
+}
+
+// How a picked range compares with the model's: the same range, the next one either side, or further off. Feedback only:
+// the lesson never makes a right pick a condition of going on. Null where the row has no time to compare with.
+export type RangeMatch = "right" | "near" | "far";
+export function judgeRange(picked: RangeId, row: ReservoirRow): RangeMatch | null {
+  const truth = rangeOf(row);
+  if (truth === null) return null;
+  const gap = Math.abs(RANGE_IDS.indexOf(picked) - RANGE_IDS.indexOf(truth));
+  return gap === 0 ? "right" : gap === 1 ? "near" : "far";
+}
+
+export const isRange = (value: unknown): value is RangeId => RANGE_IDS.some((id) => id === value);
+
+// What a student typed into the new-estimate box: a finite number, else nothing. Thousands separators ("2,280") are
+// accepted, because the table itself writes numbers that way and a student copies what they see; a box left empty, or
+// holding anything else, is not an answer.
 export function parseTyped(text: string): number | undefined {
-  if (text.trim() === "") return undefined;
-  const value = Number(text);
+  const trimmed = text.trim();
+  if (trimmed === "") return undefined;
+  const grouped = /^[+-]?\d{1,3}(,\d{3})+(\.\d+)?$/.test(trimmed);
+  const value = Number(grouped ? trimmed.replace(/,/g, "") : trimmed);
   return Number.isFinite(value) ? value : undefined;
 }
 
@@ -277,15 +297,12 @@ export function estimateIds(run: WaterRun): ReservoirId[] {
   return RESERVOIR_IDS.filter((id) => availability(run.rows[id]) === "estimate");
 }
 
-// True when every row that has an estimate has a finite, positive typed answer, except the worked example, which
-// the lesson works for the student. The answer need not be right (the page shows the model's beside it), so a
-// student who divides wrongly can still go on and see the difference. An answer for a row with no estimate is ignored.
-export function answersEntered(run: WaterRun, answers: Partial<Record<ReservoirId, number>>, exampleId?: ReservoirId): boolean {
+// True when every row that has an estimate has a range picked, except the worked example, which the lesson works for the
+// student. The pick need not be right (the page shows the model's beside it), so a student who guesses wrong can still go
+// on and see the difference. A pick for a row with no estimate is ignored.
+export function picksMade(run: WaterRun, picks: Partial<Record<ReservoirId, RangeId>>, exampleId?: ReservoirId): boolean {
   const required = estimateIds(run).filter((id) => id !== exampleId);
-  return required.length > 0 && required.every((id) => {
-    const typed = answers[id];
-    return typed !== undefined && Number.isFinite(typed) && typed > 0;
-  });
+  return required.length > 0 && required.every((id) => isRange(picks[id]));
 }
 
 export interface ComparisonRow {

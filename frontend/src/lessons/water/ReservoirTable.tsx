@@ -5,14 +5,14 @@
 import { useId } from "react";
 import { formatNumber, t } from "../i18n";
 import {
-  answerMatches, availability, compareDisplayed, estimateUnit, flowKm3PerYear, formatSig, parseTyped, residenceOf, RESERVOIR_IDS, stockKm3,
-  type ReservoirId, type ReservoirRow, type WaterRun,
+  availability, compareDisplayed, flowKm3PerYear, formatSig, isRange, judgeRange, RANGE_IDS, residenceOf, RESERVOIR_IDS, stockKm3,
+  type RangeId, type ReservoirId, type ReservoirRow, type WaterRun,
 } from "./waterModel";
-import { DIRECTION_TEXT, flowText, RESERVOIR_NAME, STATUS_TEXT, timeText } from "./waterText";
+import { DIRECTION_TEXT, flowText, RANGE_FEEDBACK, RANGE_TEXT, RESERVOIR_NAME, STATUS_TEXT, timeText } from "./waterText";
 
 export interface TableColumns {
   flow?: boolean;
-  // The student's estimates: boxes to fill in when `onAnswer` is given, else what they typed.
+  // The student's estimates: a choice of range per row when `onAnswer` is given, else the range they picked.
   estimate?: boolean;
   model?: boolean;
   change?: boolean;
@@ -29,8 +29,8 @@ export interface ReservoirTableProps {
   onSelect?: (id: ReservoirId) => void;
   opened: ReadonlySet<ReservoirId>;
   onToggle?: (id: ReservoirId) => void;
-  answers?: Partial<Record<ReservoirId, string>>;
-  onAnswer?: (id: ReservoirId, text: string) => void;
+  answers?: Partial<Record<ReservoirId, RangeId>>;
+  onAnswer?: (id: ReservoirId, range: RangeId) => void;
   // The row whose answer is worked for the student.
   exampleId?: ReservoirId;
 }
@@ -66,24 +66,23 @@ function Breakdown({ row }: { row: ReservoirRow }) {
   );
 }
 
-function Estimate({ row, text, example, onAnswer }: { row: ReservoirRow; text: string; example: boolean; onAnswer?: (text: string) => void }) {
+function Estimate({ row, picked, example, onAnswer }: { row: ReservoirRow; picked?: RangeId; example: boolean; onAnswer?: (range: RangeId) => void }) {
   const kind = availability(row);
   if (kind !== "estimate") return <span>{statusOf(row)}</span>;
-  const unit = t(estimateUnit(row) === "days" ? "water.unit.days" : "water.unit.years");
   const model = residenceOf(row);
   if (example && model) return <span>{t("water.estimate.example", { time: timeText(model) })}</span>;
-  const typed = parseTyped(text);
-  if (!onAnswer) return <span>{typed === undefined ? t("common.dash") : `${formatNumber(typed, 3, 0)} ${unit}`}</span>;
+  if (!onAnswer) return <span>{picked ? t(RANGE_TEXT[picked]) : t("common.dash")}</span>;
+  const match = picked ? judgeRange(picked, row) : null;
   return (
     <>
       <label className="lesson-answer">
-        <span className="lesson-visually-hidden">{t("water.estimate.input", { name: nameOf(row.id), unit })}</span>
-        <input type="number" inputMode="decimal" min="0" step="any" value={text} onChange={(event) => onAnswer(event.target.value)} />
-        <span aria-hidden="true">{unit}</span>
+        <span className="lesson-visually-hidden">{t("water.estimate.input", { name: nameOf(row.id) })}</span>
+        <select value={picked ?? ""} onChange={(event) => { if (isRange(event.target.value)) onAnswer(event.target.value); }}>
+          <option value="" disabled>{t("water.estimate.choose")}</option>
+          {RANGE_IDS.map((id) => <option key={id} value={id}>{t(RANGE_TEXT[id])}</option>)}
+        </select>
       </label>
-      {typed !== undefined && typed > 0 && model && (
-        <small className="lesson-feedback" role="status">{t(answerMatches(typed, row) ? "water.feedback.close" : "water.feedback.check", { time: timeText(model) })}</small>
-      )}
+      {match && model && <small className="lesson-feedback" role="status">{t(RANGE_FEEDBACK[match], { time: timeText(model) })}</small>}
     </>
   );
 }
@@ -160,7 +159,7 @@ function TableRow(props: RowProps) {
         <td><Figure value={stockKm3(row)} before={before ? stockKm3(before) : null} other={other} /></td>
         {columns.flow && <FlowCell id={id} row={row} before={before} other={other} open={opened.has(id)} onToggle={onToggle} />}
         {columns.estimate && (
-          <td><Estimate row={row} text={answers[id] ?? ""} example={id === exampleId} onAnswer={onAnswer && ((text) => onAnswer(id, text))} /></td>
+          <td><Estimate row={row} picked={answers[id]} example={id === exampleId} onAnswer={onAnswer && ((range) => onAnswer(id, range))} /></td>
         )}
         {columns.today && <TodayCell row={before} />}
         <ModelCells columns={columns} row={row} before={other ? before : undefined} />

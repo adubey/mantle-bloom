@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import {
-  ANSWER_TOLERANCE, DAYS_PER_YEAR, RESERVOIR_IDS, answerMatches, answersEntered, availability, buildComparison, compareDisplayed,
-  displayResidence, estimateIds, flowKm3PerYear, stockKm3, estimateYears, formatResidence, formatSig, nearestStop, parseTyped, parseWaterBody, percentChange, predictionOutcome, residenceOf, roundSig,
-  sameDataset, type ReservoirId, type ReservoirRow, type RowStatus, type WaterRun,
+  DAYS_PER_YEAR, RANGE_IDS, RESERVOIR_IDS, availability, buildComparison, compareDisplayed,
+  displayResidence, estimateIds, flowKm3PerYear, stockKm3, estimateYears, formatResidence, formatSig, judgeRange, nearestStop, parseTyped, parseWaterBody, percentChange, picksMade, predictionOutcome, rangeOf, rangeOfYears, residenceOf, roundSig,
+  sameDataset, type RangeId, type ReservoirId, type ReservoirRow, type RowStatus, type WaterRun,
 } from "../src/lessons/water/waterModel";
 
 const DATASET = JSON.parse(readFileSync(new URL("../../backend/app/data/water_lesson.json", import.meta.url), "utf8"));
@@ -160,61 +160,63 @@ describe("the prepared stops", () => {
   });
 });
 
-describe("answers and gates", () => {
+describe("ranges and gates", () => {
   const run = real(0);
 
-  it("accepts a typed answer within the tolerance of the true quotient, in the row's displayed unit", () => {
-    const ocean = run.rows.ocean;
-    const truth = estimateYears(ocean)!;
-    assert.ok(answerMatches(truth, ocean));
-    assert.ok(answerMatches(Math.round(truth / 10) * 10, ocean), "a student who rounds to tens is right");
-    assert.ok(answerMatches(truth * (1 + ANSWER_TOLERANCE * 0.99), ocean));
-    assert.ok(!answerMatches(truth * (1 + ANSWER_TOLERANCE * 1.1), ocean));
-    assert.ok(!answerMatches(truth * 0.5, ocean));
-    const days = estimateYears(run.rows.atmosphere)! * DAYS_PER_YEAR;
-    assert.ok(answerMatches(6, run.rows.atmosphere) && answerMatches(days, run.rows.atmosphere));
-    assert.ok(!answerMatches(estimateYears(run.rows.atmosphere)!, run.rows.atmosphere), "years typed for a days row is wrong");
+  it("puts a time in the range it belongs to, a time on a limit going to the longer range", () => {
+    const cases: [number, RangeId][] = [
+      [3 / DAYS_PER_YEAR, "days"], [0.099, "days"], [0.1, "years"], [1.45, "years"], [9.99, "years"], [10, "decades"], [55.5, "decades"],
+      [99.9, "decades"], [100, "centuries"], [999, "centuries"], [1000, "millennia"], [1049, "millennia"], [2710, "millennia"], [1e6, "millennia"],
+    ];
+    for (const [years, range] of cases) assert.equal(rangeOfYears(years), range, `${years} years`);
+    assert.deepEqual([...RANGE_IDS], ["days", "years", "decades", "centuries", "millennia"], "shortest to longest");
   });
 
-  it("rejects an answer that is not a positive number, and any answer for a row with no estimate", () => {
-    for (const bad of [Number.NaN, 0, -3, Number.POSITIVE_INFINITY]) assert.ok(!answerMatches(bad, run.rows.ocean));
-    assert.ok(!answerMatches(5, real(4).rows.ice), "the ice has no time at +4%");
+  it("gives each settled-planet row the range its model time falls in", () => {
+    assert.deepEqual(
+      Object.fromEntries(RESERVOIR_IDS.map((id) => [id, rangeOf(run.rows[id])])),
+      { atmosphere: "days", ocean: "millennia", rivers: "days", lakes: "decades", ice: "millennia" },
+    );
+    assert.equal(rangeOf(real(4).rows.ice), null, "the ice has no time at +4%");
   });
 
-  it("accepts a student's rounding of the quotient, to a whole number or a tenth", () => {
-    assert.ok(answerMatches(3, run.rows.rivers), "3 days for 2.95 is a rounding, not an error");
-    assert.ok(answerMatches(2.95, run.rows.rivers));
-    assert.ok(answerMatches(6, run.rows.atmosphere));
-    assert.ok(!answerMatches(5, run.rows.rivers));
-    const quick = row("rivers", "qualified", 1.45, 365.25); // 1.45 days: whole-number rounding is not a match
-    assert.ok(!answerMatches(1, quick), "1 is not 1.45");
-    assert.ok(answerMatches(1.4, quick) && answerMatches(1.45, quick));
+  it("judges a pick: the same range is right, the next one either side is near, anything else is far", () => {
+    const ocean = run.rows.ocean; // thousands of years
+    assert.equal(judgeRange("millennia", ocean), "right");
+    assert.equal(judgeRange("centuries", ocean), "near");
+    assert.equal(judgeRange("decades", ocean), "far");
+    assert.equal(judgeRange("days", ocean), "far");
+    const lakes = run.rows.lakes; // decades: near on both sides
+    assert.deepEqual((["years", "centuries"] as const).map((r) => judgeRange(r, lakes)), ["near", "near"]);
+    assert.equal(judgeRange("years", real(4).rows.ice), null, "a row with no time cannot be judged");
   });
 
-  it("needs an answer, right or not, for every row that has an estimate except the worked example", () => {
+  it("is right about ice at 1,049 years even for a student who says centuries: one range off, not wrong", () => {
+    assert.equal(judgeRange("centuries", run.rows.ice), "near");
+  });
+
+  it("needs a pick, right or not, for every row that has an estimate except the worked example", () => {
     assert.deepEqual(estimateIds(run), ["atmosphere", "ocean", "rivers", "lakes", "ice"]);
-    const wrong: Partial<Record<ReservoirId, number>> = { atmosphere: 1, ocean: 1, rivers: 1, lakes: 1, ice: 1 };
-    assert.ok(answersEntered(run, wrong), "a wrong answer does not stop the student going on");
+    const wrong: Partial<Record<ReservoirId, RangeId>> = { atmosphere: "millennia", ocean: "days", rivers: "days", lakes: "days", ice: "days" };
+    assert.ok(picksMade(run, wrong), "a wrong pick does not stop the student going on");
     const guided = real(4); // the ice has no time at +4%
     assert.deepEqual(estimateIds(guided), ["atmosphere", "ocean", "rivers", "lakes"]);
-    assert.ok(answersEntered(guided, { atmosphere: 1, ocean: 1, rivers: 1, lakes: 1 }), "a row without an estimate is not asked for");
-    assert.ok(answersEntered(run, { atmosphere: 5, ocean: 5, lakes: 5, ice: 5 }, "rivers"), "the worked example needs no answer from the student");
-    assert.ok(!answersEntered(run, { ocean: 5 }, "rivers"));
+    assert.ok(picksMade(guided, { atmosphere: "days", ocean: "days", rivers: "days", lakes: "days" }), "a row without an estimate is not asked for");
+    assert.ok(picksMade(run, { atmosphere: "days", ocean: "days", lakes: "days", ice: "days" }, "rivers"), "the worked example needs no pick from the student");
+    assert.ok(!picksMade(run, { ocean: "days" }, "rivers"));
     for (const id of estimateIds(run)) {
       const rest = { ...wrong };
       delete rest[id];
-      assert.ok(!answersEntered(run, rest), `${id} is still needed`);
-      for (const bad of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
-        assert.ok(!answersEntered(run, { ...wrong, [id]: bad }), `${id} must be a finite positive number`);
-      }
+      assert.ok(!picksMade(run, rest), `${id} is still needed`);
+      assert.ok(!picksMade(run, { ...wrong, [id]: "soon" as RangeId }), `${id} must be one of the ranges`);
     }
-    assert.ok(!answersEntered(run, {}));
+    assert.ok(!picksMade(run, {}));
   });
 
   it("asks for nothing when no row has an estimate (it cannot be completed)", () => {
     const none = runWith(0, Object.fromEntries(RESERVOIR_IDS.map((id) => [id, row(id, "unavailable", 1, 1)])));
     assert.deepEqual(estimateIds(none), []);
-    assert.ok(!answersEntered(none, {}));
+    assert.ok(!picksMade(none, {}));
   });
 });
 
@@ -297,6 +299,14 @@ describe("what a student typed", () => {
     assert.equal(parseTyped("   "), undefined);
     assert.equal(parseTyped("abc"), undefined);
     assert.equal(parseTyped("Infinity"), undefined);
+  });
+
+  it("reads a number written the way the table writes it, with thousands separators", () => {
+    assert.equal(parseTyped("2,280"), 2280);
+    assert.equal(parseTyped(" 1,234,567.5 "), 1234567.5);
+    assert.equal(parseTyped("2,28"), undefined, "a comma that is not a thousands separator is not a number");
+    assert.equal(parseTyped("12,34,567"), undefined);
+    assert.equal(parseTyped(",5"), undefined);
   });
 
   it("measures a change in percent, and gives none where there is nothing to measure against", () => {

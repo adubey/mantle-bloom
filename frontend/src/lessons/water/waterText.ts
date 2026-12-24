@@ -2,7 +2,7 @@
 // out in full so the text-catalog check can see that each message is used; nothing here builds a key from a string.
 
 import { t, type MessageKey } from "../i18n";
-import { formatResidence, type Availability, type Direction, type Residence, type ReservoirId, type WaterPlanet } from "./waterModel";
+import { formatResidence, type Availability, type Direction, type RangeId, type RangeMatch, type Residence, type ReservoirId, type WaterPlanet } from "./waterModel";
 
 // A residence time with its unit, as the student reads it.
 export const timeText = (r: Residence): string => t(r.unit === "days" ? "water.time.days" : "water.time.years", { value: formatResidence(r) });
@@ -31,6 +31,21 @@ export const STATUS_TEXT: Record<Exclude<Availability, "estimate">, MessageKey> 
   empty: "water.status.empty",
   no_outflow: "water.status.no_outflow",
   unavailable: "water.status.unavailable",
+};
+
+// The ranges a student picks an estimate from, and what the page says about a pick.
+export const RANGE_TEXT: Record<RangeId, MessageKey> = {
+  days: "water.range.days",
+  years: "water.range.years",
+  decades: "water.range.decades",
+  centuries: "water.range.centuries",
+  millennia: "water.range.millennia",
+};
+
+export const RANGE_FEEDBACK: Record<RangeMatch, MessageKey> = {
+  right: "water.feedback.right",
+  near: "water.feedback.near",
+  far: "water.feedback.far",
 };
 
 const FLOW_TEXT: Record<string, MessageKey> = {

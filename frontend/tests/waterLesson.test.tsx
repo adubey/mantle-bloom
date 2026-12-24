@@ -47,10 +47,10 @@ async function start(use: WaterApi = api) {
 function doSee() { click("Atmosphere"); next(); }
 function doRead() { fireEvent.click(screen.getAllByRole("button", { name: "Where does it go?" })[0]); next(); }
 function doCalculate() {
-  enter(/Your estimate for Atmosphere/, "6");
-  enter(/Your estimate for Liquid ocean/, "2500");
-  enter(/Your estimate for Lakes/, "50");
-  enter(/Your estimate for Glaciers/, "1000");
+  enter(/Your estimate for Atmosphere/, "days");
+  enter(/Your estimate for Liquid ocean/, "millennia");
+  enter(/Your estimate for Lakes/, "decades");
+  enter(/Your estimate for Glaciers/, "millennia");
   next();
 }
 async function doChange(prediction = "Shorter") {
@@ -165,7 +165,7 @@ describe("a dataset change in the middle of the lesson", () => {
     await screen.findByRole("table");
     assert.equal(button("Atmosphere").getAttribute("aria-pressed"), "false");
     doSee(); doRead();
-    assert.equal((screen.getByLabelText(/Your estimate for Atmosphere/) as HTMLInputElement).value, "", "so are the typed estimates");
+    assert.equal((screen.getByLabelText(/Your estimate for Atmosphere/) as HTMLSelectElement).value, "", "so are the picked ranges");
     doCalculate();
     assert.ok(heading("Change the climate"));
     assert.equal(screen.queryAllByText(/\d at today's sunlight/).length, 0, "the +2% numbers (and the notes of what they were) are not shown before the prediction");
@@ -210,29 +210,40 @@ describe("steps 1 and 2: the reservoirs and what leaves them", () => {
   });
 });
 
-describe("step 3: calculating", () => {
-  it("works one row for the student and holds Next until every other estimate has a number", async () => {
+describe("step 3: estimating", () => {
+  it("works one row for the student and holds Next until every other estimate has a range picked", async () => {
     await reach(3);
-    assert.ok(heading("Calculate how long water stays"));
-    assert.ok(screen.getByText(/Worked example, Rivers: .* ÷ .* = .* of a year, which is 3\.0 days/));
-    assert.equal(screen.queryByLabelText(/Your estimate for Rivers/), null, "the worked row has no box");
+    assert.ok(heading("Estimate how long water stays"));
+    assert.ok(screen.getByText(/^Worked example, Rivers: it holds .* km³ and .* km³ leave it each year, so water stays about 3\.0 days\.$/));
+    assert.equal(screen.queryByLabelText(/Your estimate for Rivers/), null, "the worked row has no choice");
     assert.equal(button("Next").disabled, true);
-    enter(/Your estimate for Atmosphere/, "6");
-    assert.equal(button("Next").disabled, true, "the ocean's box is still empty");
-    enter(/Your estimate for Liquid ocean/, "0");
-    assert.equal(button("Next").disabled, true, "zero is not an estimate");
-    enter(/Your estimate for Liquid ocean/, "-5");
-    assert.equal(button("Next").disabled, true);
-    enter(/Your estimate for Liquid ocean/, "100");
-    assert.equal(button("Next").disabled, true, "the lakes' and the glaciers' boxes are still empty");
-    enter(/Your estimate for Lakes/, "55.5");
-    assert.equal(button("Next").disabled, true, "the glaciers' box is still empty");
-    enter(/Your estimate for Glaciers/, "1049");
-    assert.equal(button("Next").disabled, false, "a wrong answer does not hold the student back");
-    assert.ok(screen.getByText(/^Not quite\. The model gets 2,?710 years\. Check your division\.$/), "the model's value is given beside the box that was wrong");
-    enter(/Your estimate for Liquid ocean/, "2710");
-    assert.equal(screen.getAllByText(/^Close\. The model gets /).length, 4, "the air's, ocean's, lakes' and glaciers' answers are all close");
-    assert.ok(screen.getByText(/^Close\. The model gets 6\.1 days\.$/));
+    enter(/Your estimate for Atmosphere/, "days");
+    assert.equal(button("Next").disabled, true, "the ocean's choice is still empty");
+    enter(/Your estimate for Liquid ocean/, "years");
+    assert.equal(button("Next").disabled, true, "the lakes' and the glaciers' choices are still empty");
+    enter(/Your estimate for Lakes/, "years");
+    assert.equal(button("Next").disabled, true, "the glaciers' choice is still empty");
+    enter(/Your estimate for Glaciers/, "days");
+    assert.equal(button("Next").disabled, false, "a wrong pick does not hold the student back");
+    assert.equal(screen.getAllByText(/^Further off\. The model gets /).length, 2, "the ocean's and the glaciers' picks are far off");
+    assert.ok(screen.getByText(/^One range away\. The model gets 55\.5 years\.$/), "years for 55.5 years is the range next to decades");
+    assert.ok(screen.getByText(/^Further off\. The model gets 2,?710 years\.$/), "the model's value is given beside the choice that was wrong");
+    assert.ok(screen.getByText(/^Right range\. The model gets 6\.1 days\.$/));
+    enter(/Your estimate for Liquid ocean/, "centuries");
+    assert.ok(screen.getByText(/^One range away\. The model gets 2,?710 years\.$/));
+    enter(/Your estimate for Liquid ocean/, "millennia");
+    assert.ok(screen.getByText(/^Right range\. The model gets 2,?710 years\.$/));
+  });
+
+  it("offers the five ranges, shortest first, in plain words and no units to convert", async () => {
+    await reach(3);
+    const choice = screen.getByLabelText(/Your estimate for Atmosphere/) as HTMLSelectElement;
+    assert.equal(choice.tagName, "SELECT");
+    assert.deepEqual(
+      [...choice.options].map((o) => o.textContent),
+      ["Choose a range", "Days or weeks", "Months to a few years", "Decades", "Centuries", "Thousands of years"],
+    );
+    assert.equal(screen.queryByText(/divide|365\.25|÷/i), null, "the step does not ask for arithmetic");
   });
 
   it("has nothing to wait for when the worked row is the only one with an estimate", async () => {
@@ -247,11 +258,11 @@ describe("step 3: calculating", () => {
     doSee();
     fireEvent.click(screen.getAllByRole("button", { name: "Where does it go?" })[2]); // rivers: the only row with water to show
     next();
-    assert.ok(heading("Calculate how long water stays"));
+    assert.ok(heading("Estimate how long water stays"));
     assert.equal(button("Next").disabled, false);
   });
 
-  it("gives a store that is still filling or draining no box, and says why in words", async () => {
+  it("gives a store that is still filling or draining no choice, and says why in words", async () => {
     const settling: WaterApi = {
       run: async (stop) => {
         const run = fake(stop);
@@ -264,7 +275,7 @@ describe("step 3: calculating", () => {
     assert.equal(screen.queryByLabelText(/Your estimate for Glaciers/), null);
     assert.equal(screen.getAllByText("Still filling, so no replacement time").length, 1);
     assert.equal(screen.getAllByText("Still draining, so no replacement time").length, 1);
-    assert.ok(screen.getByText(/has no box/));
+    assert.ok(screen.getByText(/has no choice to make/));
   });
 
   it("does not show the model's times while the student is working them out", async () => {
@@ -304,6 +315,10 @@ describe("step 4: change the climate", () => {
     assert.equal(button("Next").disabled, true, "the new estimate is still empty");
     fireEvent.change(revised, { target: { value: "2290" } });
     assert.equal(button("Next").disabled, false);
+    fireEvent.change(revised, { target: { value: "2,280" } });
+    assert.equal(button("Next").disabled, false, "a number written with a thousands separator, as the table writes it, is accepted");
+    assert.equal(revised.getAttribute("type"), "text", "a number box would throw the comma away and read nothing");
+    fireEvent.change(revised, { target: { value: "2290" } });
     click("About the same");
     assert.equal(button("Longer").getAttribute("aria-pressed"), "true", "the prediction is locked in");
     assert.equal(button("About the same").getAttribute("aria-pressed"), "false");
@@ -457,7 +472,7 @@ describe("the planet", () => {
     doSee();
     assert.ok(frame(), "the step that reads the volumes and flows has it too");
     doRead();
-    assert.ok(heading("Calculate how long water stays"));
+    assert.ok(heading("Estimate how long water stays"));
     assert.equal(screen.queryByRole("group", { name: /^The model planet\./ }), null);
     doCalculate();
     assert.ok(frame(), "the sun-changing step has it again");
@@ -634,12 +649,12 @@ describe("choosing a planet", () => {
     await screen.findByRole("table");
     doSee();
     doRead();
-    assert.ok(heading("Calculate how long water stays"));
+    assert.ok(heading("Estimate how long water stays"));
     // The made-up planet's ice is still draining at today's sunlight, so it has no box; the lakes do.
     assert.equal(screen.queryByLabelText(/Your estimate for Glaciers/), null);
-    enter(/Your estimate for Atmosphere/, "6");
-    enter(/Your estimate for Liquid ocean/, "3000");
-    enter(/Your estimate for Lakes/, "70");
+    enter(/Your estimate for Atmosphere/, "days");
+    enter(/Your estimate for Liquid ocean/, "millennia");
+    enter(/Your estimate for Lakes/, "decades");
     next();
     await doChange();
     assert.ok(heading("What you found"));
@@ -686,8 +701,8 @@ describe("step 6, going back and finishing", () => {
   it("keeps what was done when going Back and forward", async () => {
     await reach(4);
     click("Back");
-    assert.equal((screen.getByLabelText(/Your estimate for Atmosphere/) as HTMLInputElement).value, "6");
-    assert.equal((screen.getByLabelText(/Your estimate for Liquid ocean/) as HTMLInputElement).value, "2500");
+    assert.equal((screen.getByLabelText(/Your estimate for Atmosphere/) as HTMLSelectElement).value, "days");
+    assert.equal((screen.getByLabelText(/Your estimate for Liquid ocean/) as HTMLSelectElement).value, "millennia");
     click("Back");
     click("Back");
     assert.equal(button("Atmosphere").getAttribute("aria-pressed"), "true");
@@ -710,7 +725,7 @@ describe("step 6, going back and finishing", () => {
     await reach(5);
     click("Back");
     click("Back");
-    assert.ok(heading("Calculate how long water stays"));
+    assert.ok(heading("Estimate how long water stays"));
     assert.equal(screen.queryAllByText(/at today's sunlight/).length, 0);
   });
 
@@ -748,8 +763,7 @@ describe("reading and keyboard use", () => {
     await reach(3);
     assert.equal(screen.getByRole("table").querySelectorAll("th[scope='col']").length, 4);
     assert.equal(screen.getByRole("table").querySelectorAll("th[scope='row']").length, 5);
-    assert.equal(screen.getByLabelText(/Your estimate for Atmosphere/).tagName, "INPUT");
-    assert.equal(screen.getByLabelText(/Your estimate for Atmosphere/).getAttribute("type"), "number");
+    assert.equal(screen.getByLabelText(/Your estimate for Atmosphere/).tagName, "SELECT");
     assert.ok(screen.getAllByRole("button", { name: "Where does it go?" }).every((b) => b.tagName === "BUTTON" && b.hasAttribute("aria-expanded")));
   });
 });

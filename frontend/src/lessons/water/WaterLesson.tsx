@@ -17,8 +17,8 @@ import { useWater, waterApi, type WaterApi, type WaterView } from "./useWater";
 import { useWaterMap, waterMapApi, type WaterMapApi, type WaterMapView } from "./useWaterMap";
 import { WaterMap } from "./WaterMap";
 import {
-  answersEntered, availability, buildComparison, estimateIds, estimateUnit, formatResidence, formatSig, nearestStop, parseTyped, residenceOf, RESERVOIR_IDS,
-  stockKm3, flowKm3PerYear, DEFAULT_PLANET, type Direction, type ReservoirId, type WaterPlanet, type WaterRun,
+  availability, buildComparison, estimateUnit, formatSig, nearestStop, parseTyped, picksMade, residenceOf, RESERVOIR_IDS,
+  stockKm3, flowKm3PerYear, DEFAULT_PLANET, type Direction, type RangeId, type ReservoirId, type WaterPlanet, type WaterRun,
 } from "./waterModel";
 import { notModelledText, PREDICTIONS, RESERVOIR_NAME, RESERVOIR_WHAT, timeText } from "./waterText";
 import { WaterResult } from "./WaterResult";
@@ -51,7 +51,7 @@ function useWorkbook(water: WaterView) {
   const [expanded, setExpanded] = useState<ReadonlySet<ReservoirId>>(new Set());
   // Set by the student opening a breakdown that has something in it, never by anything the page does.
   const [inspected, setInspected] = useState(false);
-  const [answers, setAnswers] = useState<Partial<Record<ReservoirId, string>>>({});
+  const [answers, setAnswers] = useState<Partial<Record<ReservoirId, RangeId>>>({});
   const [prediction, setPrediction] = useState<Direction | null>(null);
   const [guidedPicked, setGuidedPicked] = useState(false);
   // Set the first time the sunlight leaves today's setting after a prediction: from then on the student has seen a changed
@@ -74,7 +74,7 @@ function useWorkbook(water: WaterView) {
   };
   return {
     index, setIndex, selected, select: setSelected, expanded, toggle, inspected,
-    answers, answer: (id: ReservoirId, text: string) => setAnswers((prev) => ({ ...prev, [id]: text })),
+    answers, answer: (id: ReservoirId, range: RangeId) => setAnswers((prev) => ({ ...prev, [id]: range })),
     prediction,
     // Once a changed result has been seen the prediction is no longer a prediction.
     predict: (value: Direction) => { if (!locked) setPrediction(value); },
@@ -82,15 +82,6 @@ function useWorkbook(water: WaterView) {
   };
 }
 type Workbook = ReturnType<typeof useWorkbook>;
-
-function numbers(answers: Partial<Record<ReservoirId, string>>): Partial<Record<ReservoirId, number>> {
-  const typed: Partial<Record<ReservoirId, number>> = {};
-  for (const id of RESERVOIR_IDS) {
-    const value = parseTyped(answers[id] ?? "");
-    if (value !== undefined) typed[id] = value;
-  }
-  return typed;
-}
 
 // The student's new ocean estimate is asked for only if the model has a time for the ocean at both settings.
 function needsRevised(water: WaterView): boolean {
@@ -134,15 +125,7 @@ function WorkedExample({ run, id }: { run: WaterRun; id: ReservoirId }) {
   const stock = stockKm3(row);
   const flow = flowKm3PerYear(row);
   if (!shown || stock === null || flow === null) return null;
-  const years = stock / flow;
-  const values = { name: nameOf(id), stock: formatSig(stock, 3), flow: formatSig(flow, 3) };
-  return (
-    <p>
-      {shown.unit === "years"
-        ? t("water.example.years", { ...values, time: formatResidence(shown) })
-        : t("water.example.days", { ...values, fraction: formatSig(years, 3), time: formatResidence(shown) })}
-    </p>
-  );
+  return <p>{t("water.example", { name: nameOf(id), stock: formatSig(stock, 3), flow: formatSig(flow, 3), time: timeText(shown) })}</p>;
 }
 
 function CalcBody({ water, work, example }: { water: WaterView; work: Workbook; example?: ReservoirId }) {
@@ -151,20 +134,19 @@ function CalcBody({ water, work, example }: { water: WaterView; work: Workbook; 
   return (
     <>
       {base && example && <WorkedExample run={base} id={example} />}
-      <p>{t("water.step3.convert")}</p>
       {skipped && <p>{t("water.step3.unavailable")}</p>}
       <Hint show={!entered(water, work, example)}>{t("water.hint.estimates")}</Hint>
     </>
   );
 }
 
-// The step-3 gate: every row with an estimate, bar the worked one, has a number typed in. It does not have to be right.
+// The step-3 gate: every row with an estimate, bar the worked one, has a range picked. It does not have to be right.
 // A baseline with no such row (only the worked one) has nothing to wait for.
 function entered(water: WaterView, work: Workbook, example?: ReservoirId): boolean {
   const base = water.baseline;
   if (!base) return false;
-  if (estimateIds(base).filter((id) => id !== example).length === 0) return true;
-  return answersEntered(base, numbers(work.answers), example);
+  if (RESERVOIR_IDS.every((id) => id === example || availability(base.rows[id]) !== "estimate")) return true;
+  return picksMade(base, work.answers, example);
 }
 
 function ChangeBody({ water, work }: { water: WaterView; work: Workbook }) {
@@ -189,7 +171,7 @@ function ChangeBody({ water, work }: { water: WaterView; work: Workbook }) {
       {work.guidedPicked && onGuided(water) && needsRevised(water) && (
         <label className="lesson-answer lesson-revised">
           <span>{t("water.step4.revised", { target, unit: t(oceanUnit === "days" ? "water.unit.days" : "water.unit.years") })}</span>
-          <input type="number" inputMode="decimal" min="0" step="any" value={work.revisedText} onChange={(event) => work.setRevisedText(event.target.value)} />
+          <input type="text" inputMode="decimal" autoComplete="off" value={work.revisedText} onChange={(event) => work.setRevisedText(event.target.value)} />
         </label>
       )}
       <Hint show={!changeDone(water, work)}>{work.prediction === null ? t("water.hint.prediction") : t("water.hint.target", { target })}</Hint>
