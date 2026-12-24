@@ -217,6 +217,18 @@ def test_kernel_comparison_rejects_same_candidate_extension_as_both_arms(harness
         harness._compare_benchmarks(result, result)
 
 
+def test_kernel_comparison_accepts_distinct_arms_in_same_extension(harness):
+    common = {
+        "step_ice": [{"call": "step_ice_0000", "digest": {"depth": "same"}}],
+        "ocean_mask": {"calls": 1, "digest": "same"},
+        "controls": {"opening": "registered"},
+        "capture_identity": "same-inputs",
+    }
+    c = {**common, "build": {"selected_arm": "C", "extension_sha256": "same-binary"}}
+    cl = {**common, "build": {"selected_arm": "CL", "extension_sha256": "same-binary"}}
+    harness._compare_benchmarks(c, cl)
+
+
 def test_build_expectation_rejects_wrong_loaded_extension(harness):
     build = {"selected_arm": "R", "extension_sha256": "candidate"}
     with pytest.raises(SystemExit, match="does not match expected"):
@@ -267,6 +279,11 @@ def test_arm_handshake_rejects_absent_and_unrecognized_arms(harness, monkeypatch
 
 def test_rust_arm_selector_rejects_unsupported_configuration(monkeypatch):
     from app.hydroclimate import _glacier_rust
+
+    monkeypatch.setenv("MANTLE_BLOOM_ICE_ARM", "CL")
+    arms, selected, _ = _glacier_rust._rust.glacier_experiment_capabilities()
+    assert "CL" in arms
+    assert selected == "CL"
 
     monkeypatch.setenv("MANTLE_BLOOM_ICE_ARM", "unregistered")
     with pytest.raises(ValueError, match="unsupported glacier implementation: unregistered"):

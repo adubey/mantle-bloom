@@ -592,8 +592,12 @@ The C follow-up recycles uncached working-shape and displaced endpoint buffers. 
 the selected unscaled budget tuple through the scalar cache; normal and saturated solve tests
 assert one final cache hit and zero final budget reductions.
 
-Validation for this C-only checkpoint: debug and release Rust suites 61/61 each passed;
+Validation for the C-only checkpoint: debug and release Rust suites 61/61 each passed;
 focused Python glacier/profile/parity tests passed 41/41; full Ruff and `quality_check.sh`
-passed. The production selector exposes only C while this experiment is active. The separate
-`C→CL` lazy-rate rung has not started and remains gated on independent review of this updated
-checkpoint.
+passed. The next `C→CL` lazy-rate rung is now implemented in a separate working change. CL
+keeps C's eager path unchanged, defers node-rate evaluation on volume-only trials, and fuses
+the first requested rate evaluation with the ordered compensated budget sums. Current CL
+validation has passed the debug and release Rust suites (63/63 each) and focused Python
+glacier/parity tests (28/28). Clean-source capture benchmarks, profile counters, and the
+separate C-versus-CL whole-march comparison are still pending; no CL performance claim is
+made yet.

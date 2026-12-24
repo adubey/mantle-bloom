@@ -215,10 +215,11 @@ fn solve_one_plastic_body(
     step_m: f64,
     hint: Option<f64>,
     probe: bool,
+    lazy_rates: bool,
 ) -> (BodyOut, Option<PlasticProfile>) {
     let ((shape, acc, sm, bm, excess, saturated), profile):
         ((IceShape, f64, f64, f64, f64, bool), Option<PlasticProfile>) =
-        solve_plastic_body(dom, opening, dt_myr, sea_level_m, step_m, hint, probe);
+        solve_plastic_body(dom, opening, dt_myr, sea_level_m, step_m, hint, probe, lazy_rates);
     let m = dom.nodes.len();
     let dom_thickness = shape.thickness;
     let mut dom_covered = Vec::with_capacity(m);
@@ -365,7 +366,7 @@ fn ice_implementation() -> PyResult<String> {
         Err(std::env::VarError::NotPresent) => "C".to_string(),
         Err(_) => return Err(PyValueError::new_err("invalid glacier implementation selector")),
     };
-    if selected != "C" {
+    if selected != "C" && selected != "CL" {
         return Err(PyValueError::new_err(format!("unsupported glacier implementation: {selected}")));
     }
     Ok(selected)
@@ -373,7 +374,7 @@ fn ice_implementation() -> PyResult<String> {
 
 #[pyfunction]
 pub fn glacier_experiment_capabilities() -> PyResult<(Vec<&'static str>, String, &'static str)> {
-    Ok((vec!["C"], ice_implementation()?, env!("CARGO_PKG_VERSION")))
+    Ok((vec!["C", "CL"], ice_implementation()?, env!("CARGO_PKG_VERSION")))
 }
 
 #[pyfunction]
@@ -458,7 +459,7 @@ pub fn step_ice<'py>(
 
     // Opt-in per-section timing for march profiling (#1041); off by default and
     // read once per call so a probe run can toggle it between steps.
-    let _implementation = ice_implementation()?;
+    let lazy_rates = ice_implementation()? == "CL";
     let probe = std::env::var_os("MANTLE_BLOOM_ICE_PROFILE").is_some_and(|v| v == "1");
     let result = py.detach(|| {
         let t0 = std::time::Instant::now();
@@ -804,6 +805,7 @@ pub fn step_ice<'py>(
                                 rust_graph.step_m,
                                 hint,
                                 probe,
+                                lazy_rates,
                             );
                             (b, out_b)
                         })
@@ -822,6 +824,7 @@ pub fn step_ice<'py>(
                                 rust_graph.step_m,
                                 hint,
                                 probe,
+                                lazy_rates,
                             );
                             (b, out_b)
                         })

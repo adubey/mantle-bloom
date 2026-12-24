@@ -465,7 +465,9 @@ def _require_distinct_builds(build_a: dict | None, build_b: dict | None, label: 
     hash_a, hash_b = build_a.get("extension_sha256"), build_b.get("extension_sha256")
     if not arm_a or not arm_b or not hash_a or not hash_b:
         raise SystemExit(f"{label} require selected arms and extension hashes")
-    if arm_a == arm_b or hash_a == hash_b:
+    # C and CL are runtime-selected implementations in the same extension binary.
+    # A distinct, capability-verified arm is enough to identify the treatment.
+    if arm_a == arm_b:
         raise SystemExit(f"{label} loaded the same implementation for both arms")
 
 

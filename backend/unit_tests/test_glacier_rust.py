@@ -70,7 +70,13 @@ def test_step_ice_rust_matches_python_across_bodies_and_edge_cases(monkeypatch):
     )
     cost = ice_sheet.march_cost("cheap-substep-limited")
 
+    monkeypatch.setenv("MANTLE_BLOOM_ICE_ARM", "C")
     d_rust, m_rust, ice_rust = ice_sheet.step_ice(
+        pts, nb, area, elev, defl, 0.0, prev_depth, climate, mobile, is_ocean, 2_000.0,
+        margin_hint_m=hints, cost=cost,
+    )
+    monkeypatch.setenv("MANTLE_BLOOM_ICE_ARM", "CL")
+    d_cl, m_cl, ice_cl = ice_sheet.step_ice(
         pts, nb, area, elev, defl, 0.0, prev_depth, climate, mobile, is_ocean, 2_000.0,
         margin_hint_m=hints, cost=cost,
     )
@@ -81,28 +87,33 @@ def test_step_ice_rust_matches_python_across_bodies_and_edge_cases(monkeypatch):
         margin_hint_m=hints, cost=cost,
     )
 
-    _assert_close(d_rust, d_py)
-    _assert_close(m_rust, m_py)
-    _assert_close(ice_rust.thickness, ice_py.thickness)
-    _assert_close(ice_rust.covered, ice_py.covered)
-    np.testing.assert_array_equal(ice_rust.warm_based, ice_py.warm_based)
-    _assert_close(ice_rust.balance_flux_m3_per_yr, ice_py.balance_flux_m3_per_yr)
-    _assert_close(ice_rust.sliding_speed_m_per_yr, ice_py.sliding_speed_m_per_yr)
-    _assert_close(ice_rust.calved_m3, ice_py.calved_m3)
-    for field in ("ice_release_depth_m", "surface_melt_depth_m", "bare_snowmelt_depth_m"):
-        _assert_close(getattr(ice_rust, field), getattr(ice_py, field))
+    for other_depth, other_melt, other_ice in ((d_cl, m_cl, ice_cl), (d_py, m_py, ice_py)):
+        _assert_close(d_rust, other_depth)
+        _assert_close(m_rust, other_melt)
+        _assert_close(ice_rust.thickness, other_ice.thickness)
+        _assert_close(ice_rust.covered, other_ice.covered)
+        np.testing.assert_array_equal(ice_rust.warm_based, other_ice.warm_based)
+        _assert_close(ice_rust.balance_flux_m3_per_yr, other_ice.balance_flux_m3_per_yr)
+        _assert_close(ice_rust.sliding_speed_m_per_yr, other_ice.sliding_speed_m_per_yr)
+        _assert_close(ice_rust.calved_m3, other_ice.calved_m3)
+        for field in ("ice_release_depth_m", "surface_melt_depth_m", "bare_snowmelt_depth_m"):
+            _assert_close(getattr(ice_rust, field), getattr(other_ice, field))
+        assert len(ice_rust.bodies) == len(other_ice.bodies)
+        for br, bp in zip(ice_rust.bodies, other_ice.bodies):
+            np.testing.assert_array_equal(br.nodes, bp.nodes)
+            np.testing.assert_array_equal(br.domain_nodes, bp.domain_nodes)
+            assert br.margin_m == pytest.approx(bp.margin_m, rel=1e-12, abs=1e-12)
+            assert br.closing_m3 == pytest.approx(bp.closing_m3, rel=1e-12, abs=1e-6)
+        assert other_ice.ledger.residual_m3 == pytest.approx(
+            0.0, abs=1e-12 * max(other_ice.ledger.closing_m3, 1.0)
+        )
+        assert other_ice.ledger.closing_m3 == pytest.approx(
+            ice_rust.ledger.closing_m3, rel=1e-12, abs=1e-6
+        )
+        assert other_ice.frozen_precipitation.retained_m3 == pytest.approx(
+            ice_rust.frozen_precipitation.retained_m3, rel=1e-12, abs=1e-6
+        )
     _assert_close(m_rust, ice_rust.ice_release_depth_m + ice_rust.bare_snowmelt_depth_m)
-    assert len(ice_rust.bodies) == len(ice_py.bodies)
-    for br, bp in zip(ice_rust.bodies, ice_py.bodies):
-        np.testing.assert_array_equal(br.nodes, bp.nodes)
-        np.testing.assert_array_equal(br.domain_nodes, bp.domain_nodes)
-        assert br.margin_m == pytest.approx(bp.margin_m, rel=1e-12, abs=1e-12)
-        assert br.closing_m3 == pytest.approx(bp.closing_m3, rel=1e-12, abs=1e-6)
-    assert ice_rust.ledger.residual_m3 == pytest.approx(0.0, abs=1e-12 * max(ice_rust.ledger.closing_m3, 1.0))
-    assert ice_rust.ledger.closing_m3 == pytest.approx(ice_py.ledger.closing_m3, rel=1e-12, abs=1e-6)
-    assert ice_rust.frozen_precipitation.retained_m3 == pytest.approx(
-        ice_py.frozen_precipitation.retained_m3, rel=1e-12, abs=1e-6
-    )
 
 
 def test_eustasy_and_ocean_mask_rust_match_python(monkeypatch):
@@ -320,7 +331,13 @@ def test_step_ice_rust_matches_python_with_non_default_ice_contrast(monkeypatch)
     precip = np.full(n, 500.0)
     climate = ice_sheet.SurfaceClimate(precip, temp, amp, temp < 0.0, ice_contrast=1.2)
     kwargs = dict(margin_hint_m=None, cost=ice_sheet.march_cost("cheap-substep-limited"))
+    monkeypatch.setenv("MANTLE_BLOOM_ICE_ARM", "C")
     d_rust, m_rust, ice_rust = ice_sheet.step_ice(
+        pts, nb, area, elev, defl, 0.0, prev_depth, climate, np.zeros(n), np.zeros(n, dtype=bool),
+        2_000.0, **kwargs,
+    )
+    monkeypatch.setenv("MANTLE_BLOOM_ICE_ARM", "CL")
+    d_cl, m_cl, ice_cl = ice_sheet.step_ice(
         pts, nb, area, elev, defl, 0.0, prev_depth, climate, np.zeros(n), np.zeros(n, dtype=bool),
         2_000.0, **kwargs,
     )
@@ -329,6 +346,9 @@ def test_step_ice_rust_matches_python_with_non_default_ice_contrast(monkeypatch)
         pts, nb, area, elev, defl, 0.0, prev_depth, climate, np.zeros(n), np.zeros(n, dtype=bool),
         2_000.0, **kwargs,
     )
+    _assert_close(d_rust, d_cl)
+    _assert_close(m_rust, m_cl)
+    _assert_close(ice_rust.surface_melt_depth_m, ice_cl.surface_melt_depth_m)
     _assert_close(d_rust, d_py)
     _assert_close(m_rust, m_py)
     _assert_close(ice_rust.surface_melt_depth_m, ice_py.surface_melt_depth_m)
