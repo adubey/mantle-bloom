@@ -1,0 +1,297 @@
+{
+  "schema": 1,
+  "comparison": "Plan-v2 G3 M2 C whole-march timing: detached R versus scalar-cache C",
+  "baseline_revision": "7045869bd39c45627a346c3239ee8323646d4ab9",
+  "candidate_revision": "c8b7444e22132e7e6db8f3cc6ef345d39dbb2734",
+  "builds": {
+    "R": {
+      "selected_arm": "baseline",
+      "extension_sha256": "6568e43e3c04a9062e604e5f52497b544d966d277a09db167921a50a2da5d53c"
+    },
+    "C": {
+      "selected_arm": "C",
+      "extension_sha256": "ae39de9aa37636d523d7b8b59ac8e9923cf474ecdda3fa01965e7765003be754"
+    }
+  },
+  "protocol": {
+    "rounds_per_workload": 3,
+    "arm_order_by_round": [
+      "R,C",
+      "C,R",
+      "R,C"
+    ],
+    "profile_enabled": false,
+    "audit_enabled": false,
+    "rayon_num_threads": 10,
+    "timed_interval": "march_timings wall_seconds and cpu_seconds around _march_glacier",
+    "rss_source": "/usr/bin/time -l maximum resident set size",
+    "measured_processes": 24,
+    "all_reported_nonparticipant_sim_pids_stopped": true,
+    "swaps_per_process": 0
+  },
+  "workloads": [
+    {
+      "name": "young-d4",
+      "opening_sha256": "b255f8af73f45f186413fa530d95f2d8eb9adfdb1b72b603a325364e14ec59e2",
+      "paired_rounds": [
+        {
+          "round": 1,
+          "order": [
+            "R",
+            "C"
+          ],
+          "r_wall_seconds": 22.40328879095614,
+          "c_wall_seconds": 23.566005541943014,
+          "wall_speedup_percent": -5.189937789206399,
+          "r_cpu_seconds": 25.642872999999998,
+          "c_cpu_seconds": 26.748826,
+          "cpu_speedup_percent": -4.312905968063731,
+          "r_peak_rss_bytes": 1390379008,
+          "c_peak_rss_bytes": 1468203008
+        },
+        {
+          "round": 2,
+          "order": [
+            "C",
+            "R"
+          ],
+          "r_wall_seconds": 22.747697208076715,
+          "c_wall_seconds": 23.3867134579923,
+          "wall_speedup_percent": -2.8091469834084926,
+          "r_cpu_seconds": 25.931387,
+          "c_cpu_seconds": 26.591074000000003,
+          "cpu_speedup_percent": -2.543971134286036,
+          "r_peak_rss_bytes": 1505607680,
+          "c_peak_rss_bytes": 1467809792
+        },
+        {
+          "round": 3,
+          "order": [
+            "R",
+            "C"
+          ],
+          "r_wall_seconds": 22.75107004190795,
+          "c_wall_seconds": 23.590114874998108,
+          "wall_speedup_percent": -3.6879356950887057,
+          "r_cpu_seconds": 25.921676,
+          "c_cpu_seconds": 26.774764999999995,
+          "cpu_speedup_percent": -3.291025626583688,
+          "r_peak_rss_bytes": 1496989696,
+          "c_peak_rss_bytes": 1458995200
+        }
+      ],
+      "r_wall_median_seconds": 22.747697208076715,
+      "r_wall_range_seconds": [
+        22.40328879095614,
+        22.75107004190795
+      ],
+      "c_wall_median_seconds": 23.566005541943014,
+      "c_wall_range_seconds": [
+        23.3867134579923,
+        23.590114874998108
+      ],
+      "median_paired_wall_speedup_percent": -3.6879356950887057,
+      "median_paired_cpu_speedup_percent": -3.291025626583688,
+      "max_peak_rss_bytes": 1505607680
+    },
+    {
+      "name": "mature-replacement",
+      "opening_sha256": "f0159205445a9a550bb04b45dac97ab11bbfb1b26245b29253f32c86a290f20a",
+      "paired_rounds": [
+        {
+          "round": 1,
+          "order": [
+            "R",
+            "C"
+          ],
+          "r_wall_seconds": 25.167295624967664,
+          "c_wall_seconds": 26.08549920900259,
+          "wall_speedup_percent": -3.6483998826000477,
+          "r_cpu_seconds": 40.860292,
+          "c_cpu_seconds": 42.249027,
+          "cpu_speedup_percent": -3.3987397838468625,
+          "r_peak_rss_bytes": 1310687232,
+          "c_peak_rss_bytes": 1262747648
+        },
+        {
+          "round": 2,
+          "order": [
+            "C",
+            "R"
+          ],
+          "r_wall_seconds": 25.344409917015582,
+          "c_wall_seconds": 26.152486959006637,
+          "wall_speedup_percent": -3.188383728944239,
+          "r_cpu_seconds": 41.081233999999995,
+          "c_cpu_seconds": 42.292076,
+          "cpu_speedup_percent": -2.9474333706723774,
+          "r_peak_rss_bytes": 1293762560,
+          "c_peak_rss_bytes": 1258913792
+        },
+        {
+          "round": 3,
+          "order": [
+            "R",
+            "C"
+          ],
+          "r_wall_seconds": 25.33705562504474,
+          "c_wall_seconds": 26.363525500055403,
+          "wall_speedup_percent": -4.051259507817611,
+          "r_cpu_seconds": 41.08433,
+          "c_cpu_seconds": 42.687141,
+          "cpu_speedup_percent": -3.901270873834368,
+          "r_peak_rss_bytes": 1292288000,
+          "c_peak_rss_bytes": 1255276544
+        }
+      ],
+      "r_wall_median_seconds": 25.33705562504474,
+      "r_wall_range_seconds": [
+        25.167295624967664,
+        25.344409917015582
+      ],
+      "c_wall_median_seconds": 26.152486959006637,
+      "c_wall_range_seconds": [
+        26.08549920900259,
+        26.363525500055403
+      ],
+      "median_paired_wall_speedup_percent": -3.6483998826000477,
+      "median_paired_cpu_speedup_percent": -3.3987397838468625,
+      "max_peak_rss_bytes": 1310687232
+    },
+    {
+      "name": "seed30-historical",
+      "opening_sha256": "5f63509129ce6f97a3dab1a383297cc94105f6018d77cd8f5b97f1ca380881f8",
+      "paired_rounds": [
+        {
+          "round": 1,
+          "order": [
+            "R",
+            "C"
+          ],
+          "r_wall_seconds": 30.375499666901305,
+          "c_wall_seconds": 31.095457833027467,
+          "wall_speedup_percent": -2.370193656141449,
+          "r_cpu_seconds": 32.411436,
+          "c_cpu_seconds": 33.130393,
+          "cpu_speedup_percent": -2.218220136867728,
+          "r_peak_rss_bytes": 1047822336,
+          "c_peak_rss_bytes": 1007550464
+        },
+        {
+          "round": 2,
+          "order": [
+            "C",
+            "R"
+          ],
+          "r_wall_seconds": 30.067989874980412,
+          "c_wall_seconds": 31.02646620804444,
+          "wall_speedup_percent": -3.1876967401188856,
+          "r_cpu_seconds": 32.089423000000004,
+          "c_cpu_seconds": 33.058875,
+          "cpu_speedup_percent": -3.0210951440292235,
+          "r_peak_rss_bytes": 1024770048,
+          "c_peak_rss_bytes": 1007927296
+        },
+        {
+          "round": 3,
+          "order": [
+            "R",
+            "C"
+          ],
+          "r_wall_seconds": 30.04984587500803,
+          "c_wall_seconds": 30.951100958045572,
+          "wall_speedup_percent": -2.9992003512640295,
+          "r_cpu_seconds": 32.073064,
+          "c_cpu_seconds": 32.983441,
+          "cpu_speedup_percent": -2.8384472403384873,
+          "r_peak_rss_bytes": 1023049728,
+          "c_peak_rss_bytes": 1023492096
+        }
+      ],
+      "r_wall_median_seconds": 30.067989874980412,
+      "r_wall_range_seconds": [
+        30.04984587500803,
+        30.375499666901305
+      ],
+      "c_wall_median_seconds": 31.02646620804444,
+      "c_wall_range_seconds": [
+        30.951100958045572,
+        31.095457833027467
+      ],
+      "median_paired_wall_speedup_percent": -2.9992003512640295,
+      "median_paired_cpu_speedup_percent": -2.8384472403384873,
+      "max_peak_rss_bytes": 1047822336
+    },
+    {
+      "name": "seed30-d4",
+      "opening_sha256": "d1563e3f6ab83fd1c09ae924ee0bf75c7e8108dcbe6af45455c3d32f55e4c34c",
+      "paired_rounds": [
+        {
+          "round": 1,
+          "order": [
+            "R",
+            "C"
+          ],
+          "r_wall_seconds": 175.2521325830603,
+          "c_wall_seconds": 180.32817629096098,
+          "wall_speedup_percent": -2.8964233604945737,
+          "r_cpu_seconds": 185.588006,
+          "c_cpu_seconds": 190.63019599999998,
+          "cpu_speedup_percent": -2.7168727703233024,
+          "r_peak_rss_bytes": 1425178624,
+          "c_peak_rss_bytes": 1417609216
+        },
+        {
+          "round": 2,
+          "order": [
+            "C",
+            "R"
+          ],
+          "r_wall_seconds": 174.93568220804445,
+          "c_wall_seconds": 180.2306658339221,
+          "wall_speedup_percent": -3.0268173759888066,
+          "r_cpu_seconds": 185.25729600000003,
+          "c_cpu_seconds": 190.51765600000002,
+          "cpu_speedup_percent": -2.8394887076404216,
+          "r_peak_rss_bytes": 1424261120,
+          "c_peak_rss_bytes": 1397030912
+        },
+        {
+          "round": 3,
+          "order": [
+            "R",
+            "C"
+          ],
+          "r_wall_seconds": 174.7750482079573,
+          "c_wall_seconds": 180.55414316698443,
+          "wall_speedup_percent": -3.306590396216534,
+          "r_cpu_seconds": 185.036559,
+          "c_cpu_seconds": 190.84507599999998,
+          "cpu_speedup_percent": -3.139118578183226,
+          "r_peak_rss_bytes": 1421295616,
+          "c_peak_rss_bytes": 1401569280
+        }
+      ],
+      "r_wall_median_seconds": 174.93568220804445,
+      "r_wall_range_seconds": [
+        174.7750482079573,
+        175.2521325830603
+      ],
+      "c_wall_median_seconds": 180.32817629096098,
+      "c_wall_range_seconds": [
+        180.2306658339221,
+        180.55414316698443
+      ],
+      "median_paired_wall_speedup_percent": -3.0268173759888066,
+      "median_paired_cpu_speedup_percent": -2.8394887076404216,
+      "max_peak_rss_bytes": 1425178624
+    }
+  ],
+  "machine_observation": {
+    "load_average_before_min": 1.537109375,
+    "load_average_before_max": 5.9443359375,
+    "all_other_known_simulations_stopped": true,
+    "evidence": "every per-run process snapshot records the previously listed simulation PIDs in macOS T state; every /usr/bin/time -l log reports zero swaps"
+  },
+  "interpretation": "All 12 paired whole-march comparisons were slower on C by about 2.8\u20135.2% wall. This is not a whole-march speedup. Prior contention-conditioned captured-kernel comparisons showed small wall wins. Per the owner\u2019s explicit instruction, those treatment wins allow M2 C to proceed; do not claim a clean whole-march win."
+}

@@ -559,11 +559,29 @@ and explicit Rust completion body count. It rejects missing completion summaries
 mismatches, including a missing body/setup record paired with a positive Rust plastic-body
 count.
 
-The owner explicitly deferred the clean whole-march G3 timing gate for the R→C checkpoint
-because a contention-free machine is not expected to become available. The captured-kernel
-comparisons contain modest wall-time wins, but CPU changes are inconsistent and do not establish
-a clean whole-march speedup. Keep G3 open and revisit it at M6 with the available paired timing
-evidence; this owner-approved deferral does not block M2 C.
+## Clean whole-march G3 timing: R versus C
+
+After the paused simulation processes were confirmed stopped, the four registered workloads
+were timed in three fresh-process, interleaved R/C rounds. Profiling and audit were disabled,
+both arms used ten Rayon workers, and order alternated R/C, C/R, R/C. The protocol records the
+matching opening SHA-256, loaded extension identity, CPU time, process RSS and `/usr/bin/time -l`
+swap count for each march in `m2-c-whole-march-timing-summary.json`. All 24 runs used clean
+backends, matched their expected arm and extension, and reported zero swaps. The other listed
+simulation processes remained stopped during the timing batch.
+
+| Workload | R wall median (range), s | C wall median (range), s | Paired wall change | Paired CPU change |
+|---|---:|---:|---:|---:|
+| Young Density-4 | 22.748 (22.403–22.751) | 23.566 (23.387–23.590) | +3.69% | +3.29% |
+| Mature replacement | 25.337 (25.167–25.344) | 26.152 (26.085–26.364) | +3.65% | +3.40% |
+| Seed-30 historical | 30.068 (30.050–30.375) | 31.026 (30.951–31.095) | +3.00% | +2.84% |
+| Seed-30 Density-4 | 174.936 (174.775–175.252) | 180.328 (180.231–180.554) | +3.03% | +2.84% |
+
+Positive changes mean C took longer. All 12 paired comparisons were slower on C, so this gate
+does not establish a whole-march speedup. The earlier seven-repeat captured-kernel table had
+small wall wins under contention and inconsistent CPU changes. Per the owner's explicit
+instruction, those treatment-group wins allow the R→C checkpoint to proceed despite the clean
+whole-march result; they do not support a clean whole-march speedup claim. The combined
+candidate still needs its own G3 and held-out evaluation in M6.
 
 C's `requests` and `hits` profile counters count volume lookups only; budget lookups have a
 separate `budget_cache_hits` counter, and final shape retrieval is not counted as a request.
