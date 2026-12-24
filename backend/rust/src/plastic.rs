@@ -1126,8 +1126,9 @@ where
             x = 0.5 * (lo + hi);
         }
         let fx = f(context, x);
-        on_update(context, x, fx > 0.0);
-        if fx <= 0.0 {
+        let lower_endpoint = fx <= 0.0;
+        on_update(context, x, !lower_endpoint);
+        if lower_endpoint {
             lo = x;
             f_lo = fx;
             if side == -1 {
@@ -1822,6 +1823,36 @@ mod tests {
         bfs: Vec<f64>,
         bare_acc: Vec<f64>,
         bare_sm: Vec<f64>,
+    }
+
+    #[test]
+    fn bracketed_root_retains_the_endpoint_selected_by_nan_branch() {
+        let mut endpoint_keys = [0.0, 400.0];
+        let mut retained = Vec::new();
+        let mut evaluations = 0;
+        bracketed_root(
+            &mut endpoint_keys,
+            |_, _| {
+                evaluations += 1;
+                if evaluations == 1 {
+                    f64::NAN
+                } else {
+                    -1.0
+                }
+            },
+            |keys, x, upper| {
+                keys[usize::from(upper)] = x;
+                retained.push(*keys);
+            },
+            0.0,
+            400.0,
+            -1.0,
+            1.0,
+            0.001,
+        );
+
+        assert_eq!(retained[0], [0.0, 200.0]);
+        assert_eq!(retained[1], [100.0, 200.0]);
     }
 
     fn reference_build(

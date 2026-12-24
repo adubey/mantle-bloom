@@ -518,7 +518,8 @@ working-shape capacity peaked at 3.12, 3.68, 1.44 and 5.78 MB. Sweep scratch hea
 beyond its initial reservation peaked at 320 B, 31.2 KB, 1.16 KB and 692 B. These are
 reserved capacities, not process RSS. With reusable working and displaced-endpoint buffers,
 all four workloads had zero scalar geometry rebuilds. The profile counted 723, 1,890,
-501 and 3,792 final-budget cache hits, respectively, and zero final-budget reductions. All
+501 and 3,792 final-budget cache hits, respectively, and zero final-budget reductions.
+
 The original C profile pass used source `85216ad1`, Rust source tree `8db731a2…`, extension
 `c3fc9b46…`, and had zero audit shadow work. It is superseded by the clean review follow-up
 profiles below.
