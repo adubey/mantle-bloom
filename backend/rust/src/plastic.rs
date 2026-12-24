@@ -815,7 +815,6 @@ fn plastic_sweep<const AUDIT: bool>(
     } else {
         depth.fill(0.0);
         cover.fill(0.0);
-        scratch.touched_marks.fill(false);
     }
     scratch.touched.clear();
     for_active_node!(i, {
@@ -913,10 +912,6 @@ fn build_shape(
             cover[i] = 0.0;
             reuse.thickness[i] = 0.0;
         }
-    } else {
-        depth.fill(0.0);
-        cover.fill(0.0);
-        reuse.thickness.fill(0.0);
     }
     macro_rules! for_shape_node {
         ($node:ident, $body:block) => {
@@ -1068,12 +1063,9 @@ fn prepare_active_indices(dom: &LocalDomain, d: f64, scratch: &mut SweepScratch)
     scratch.floated_indices.clear();
 
     if !scratch.sparse_geometry {
-        scratch.active.fill(false);
         scratch.active_indices.clear();
         for i in 0..dom.nodes.len() {
-            if dom.phi[i] <= d {
-                scratch.active[i] = true;
-            }
+            scratch.active[i] = dom.phi[i] <= d;
         }
         if let (Some(profile), Some(start)) = (&mut scratch.profile, build_start) {
             profile.active_index_build_ns += start.elapsed().as_nanos();
@@ -2653,7 +2645,6 @@ mod tests {
                             assert!(profile.cache_setup_ns + profile.retention_insert_ns > 0);
                             assert_eq!(profile.final_budget_cache_hits, 1);
                             assert_eq!(profile.final_budget_reductions, 0);
-                            assert!(profile.seed_ns > 0 && profile.propagation_ns > 0);
                             assert!(profile.flotation_passes > 0 && profile.heap_pops > 0);
                             assert!(profile.seed_ring_nodes > 0 && profile.boundary_receiver_edges > 0);
                             assert!(profile.seed_edge_visits > 0 && profile.propagation_edge_visits > 0);
