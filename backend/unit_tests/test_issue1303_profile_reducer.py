@@ -22,6 +22,14 @@ def _extractor():
     return module
 
 
+def _march_parity():
+    path = Path(__file__).resolve().parents[2] / "bin/debug/march_parity.py"
+    spec = importlib.util.spec_from_file_location("march_parity", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 def _profile_run(arm="C", run_kind="bench", profile_call_count=1):
     build = {
         "source_revision": "candidate-rev",
@@ -144,9 +152,11 @@ def test_capture_reducer_reports_per_call_work_without_inflating_march_ceilings(
     }
     summary = {
         "name": "captured calls",
+        "candidate_arm": "C",
         "profile_mode": {"profile": True, "audit": False},
         "profile_run": {
             "run_kind": "bench", "run_id": "run", "capture_identity": "capture",
+            "selected_arm": "C", "extension_sha256": "extension",
             "source_revision": "source", "profile_call_count": 2,
             "captured_call_count": 1, "profile_repeats": 2,
         },
@@ -163,6 +173,13 @@ def test_capture_reducer_reports_per_call_work_without_inflating_march_ceilings(
     assert second["mean_profiled_work_seconds_per_call"]["repair_later_seed_heap"] == 40e-9
     assert first["captured_calls"] == second["captured_calls"] == 1
     assert "fraction_of_march" not in first
+    wrong_arm = {**summary, "profile_run": {**summary["profile_run"], "selected_arm": "CL"}}
+    with pytest.raises(ValueError, match="missing candidate C profile provenance"):
+        reducer.reduce_capture_workload(wrong_arm)
+    missing_extension = {**summary, "profile_run": {**summary["profile_run"]}}
+    missing_extension["profile_run"].pop("extension_sha256")
+    with pytest.raises(ValueError, match="missing candidate C profile provenance"):
+        reducer.reduce_capture_workload(missing_extension)
     with pytest.raises(ValueError, match="captured-kernel profiles cannot use a whole-march denominator"):
         reducer.reduce_workload(summary, tmp_path)
 
@@ -374,3 +391,55 @@ def test_full_step_digest_profile_round_trips_through_extractor(tmp_path):
     }
     with pytest.raises(ValueError, match="exactly one candidate march"):
         reducer.reduce_workload(two_marches, tmp_path)
+
+
+def test_digest_disables_ice_profile_during_seed_world_opening(tmp_path, monkeypatch, capfd):
+    import json
+    import os
+    import sys
+    from types import SimpleNamespace
+
+    parity = _march_parity()
+    build = {
+        "source_revision": "candidate-rev", "rust_source_tree_sha256": "tree-sha",
+        "extension_sha256": "extension-sha", "selected_arm": "C",
+    }
+    monkeypatch.setenv("MANTLE_BLOOM_ICE_PROFILE", "1")
+    monkeypatch.setenv("MANTLE_BLOOM_ICE_AUDIT", "0")
+
+    def generate_opening_world(_args):
+        if os.environ.get("MANTLE_BLOOM_ICE_PROFILE") == "1":
+            print("MANTLE_BLOOM_ICE_PROFILE call_done plastic_bodies=0 setup_record=false",
+                  file=sys.stderr)
+        return SimpleNamespace()
+
+    monkeypatch.setattr(parity, "_open_world", generate_opening_world)
+    monkeypatch.setattr(parity, "_build_identity", lambda _arm: build)
+    monkeypatch.setattr(parity, "_verify_expected_build", lambda _build, _args: None)
+    monkeypatch.setattr(parity, "_controls", lambda *_args: {"node_density": 4})
+
+    def rust_step():
+        print("MANTLE_BLOOM_ICE_PROFILE call_done plastic_bodies=0 setup_record=false",
+              file=sys.stderr)
+        return None, None, None
+
+    monkeypatch.setattr(parity._glacier_rust, "step_ice", rust_step)
+    monkeypatch.setattr(parity.hydrology, "_march_glacier",
+                        lambda: parity._glacier_rust.step_ice())
+    monkeypatch.setattr(parity.world_mod, "step_world",
+                        lambda *_args: parity.hydrology._march_glacier())
+    run_path = tmp_path / "seeded-digest.json"
+    args = SimpleNamespace(
+        arm="C", seed=42, steps=1, timing_only=True, step_years=100_000.0,
+        out=str(run_path),
+    )
+
+    parity.cmd_digest(args)
+    profile_log = tmp_path / "seeded-digest.log"
+    profile_log.write_text(capfd.readouterr().err)
+    run = json.loads(run_path.read_text())
+    summary = _extractor().extract(profile_log, "seeded digest", [], run_path, "C")
+
+    assert run["runtime"]["profile_call_count"] == 1
+    assert len(summary["calls"]) == 1
+    assert summary["profile_run"]["run_kind"] == "digest"

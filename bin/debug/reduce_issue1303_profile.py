@@ -70,6 +70,9 @@ def _validate_profile_calls(summary: dict) -> None:
     build = summary["profile_run"]
     if build.get("run_kind") != "bench":
         raise ValueError(f"{summary['name']}: expected a captured-kernel bench profile")
+    candidate_arm = summary.get("candidate_arm", "C")
+    if build.get("selected_arm") != candidate_arm or not build.get("extension_sha256"):
+        raise ValueError(f"{summary['name']}: missing candidate {candidate_arm} profile provenance")
     sample_count = build.get("profile_call_count")
     capture_count = build.get("captured_call_count")
     repeats = build.get("profile_repeats")

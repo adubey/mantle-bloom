@@ -590,6 +590,7 @@ pub fn step_ice<'py>(
         let mut in_domain = vec![false; n];
         let mut body_outs: Vec<BodyOut> = Vec::new();
         let mut plastic_body_count = 0;
+        // Keep this bit aligned with the `any_members` guard on the outer setup record below.
         let setup_record_emitted = any_members;
         let mut snow_melted_acc = NeumaierSum::default();
 

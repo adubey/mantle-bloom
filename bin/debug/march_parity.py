@@ -250,12 +250,26 @@ def _open_world(args):
     return world
 
 
+def _open_world_without_ice_profile(args):
+    """Keep seed-time glacier solves outside the measured digest profile stream."""
+    variable = "MANTLE_BLOOM_ICE_PROFILE"
+    previous = os.environ.get(variable)
+    os.environ[variable] = "0"
+    try:
+        return _open_world(args)
+    finally:
+        if previous is None:
+            os.environ.pop(variable, None)
+        else:
+            os.environ[variable] = previous
+
+
 def cmd_inspect(args) -> None:
     """Record opening geometry and controls before running or tuning an experiment."""
     from app.elevation_lines import line_spacing_rad
     from app.plates import collect_all_accounting_areas_m2
 
-    world = _open_world(args)
+    world = _open_world_without_ice_profile(args)
     depth = np.concatenate([np.asarray(p.collect("glacier_depth"), dtype=float) for p in world.plates])
     area = collect_all_accounting_areas_m2(world.plates, line_spacing_rad(world.node_density))
     result = {
@@ -274,7 +288,7 @@ def cmd_digest(args) -> None:
 
     build = _build_identity(getattr(args, "arm", None))
     _verify_expected_build(build, args)
-    world = _open_world(args)
+    world = _open_world_without_ice_profile(args)
     controls = _controls(world, args)
     capture_identity = hashlib.sha256(json.dumps(
         {"kind": "digest", "controls": controls, "steps": args.steps,
