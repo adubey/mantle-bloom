@@ -148,6 +148,7 @@ pub fn compensated_dot_indexed(indices: &[usize], a: &[f64], b: &[f64]) -> f64 {
 /// Exact zero products can be omitted only while every input is finite: `0 * infinity` and
 /// `0 * NaN` must retain the dense reference's non-finite result. The caller keeps contributor
 /// order and includes every index whose product may be nonzero.
+#[cfg(test)]
 pub fn compensated_dot_sparse(indices: &[usize], a: &[f64], b: &[f64]) -> (f64, u64, bool) {
     debug_assert_eq!(a.len(), b.len());
     if a.iter().chain(b).any(|value| !value.is_finite()) {
