@@ -182,6 +182,9 @@ fn compensated_dot_sparse_after_finite_checks(
     for &i in indices {
         let product = a[i] * b[i];
         skipped += u64::from(add_sparse_term(&mut acc, product));
+        if !acc.sum.is_finite() || !acc.c.is_finite() {
+            return (compensated_dot(a, b), 0, true);
+        }
     }
     (acc.finish(), skipped, false)
 }
@@ -506,6 +509,18 @@ mod tests {
         let expected = compensated_dot(&values, &areas);
         let (actual, skipped, fallback) = compensated_dot_sparse(&indices, &values, &areas);
         assert_eq!(actual.is_nan(), expected.is_nan());
+        assert_eq!(skipped, 0);
+        assert!(fallback);
+    }
+
+    #[test]
+    fn sparse_compensated_dot_falls_back_when_finite_inputs_overflow() {
+        let values = [f64::MAX, 0.0];
+        let areas = [2.0, 1.0];
+        let expected = compensated_dot(&values, &areas);
+        let (actual, skipped, fallback) =
+            compensated_dot_sparse_checked_rhs(&[0], &values, &areas, true);
+        assert_eq!(actual.to_bits(), expected.to_bits());
         assert_eq!(skipped, 0);
         assert!(fallback);
     }

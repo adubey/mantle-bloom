@@ -23,7 +23,8 @@
       ]
     ],
     "opening_hashes_verified": true,
-    "swaps": 0
+    "swaps": 0,
+    "timed_interval": "wall_seconds and process cpu_seconds around _march_glacier"
   },
   "positive_speedup_means": "CLS faster",
   "workloads": {
@@ -151,7 +152,8 @@
       "peak_rss_bytes": [
         1098629120,
         1240465408
-      ]
+      ],
+      "step_years": 100000
     },
     "mature": {
       "opening_sha256": "f0159205445a9a550bb04b45dac97ab11bbfb1b26245b29253f32c86a290f20a",
@@ -277,7 +279,8 @@
       "peak_rss_bytes": [
         823443456,
         1122025472
-      ]
+      ],
+      "step_years": 100000
     },
     "historical_seed30": {
       "opening_sha256": "5f63509129ce6f97a3dab1a383297cc94105f6018d77cd8f5b97f1ca380881f8",
@@ -403,7 +406,8 @@
       "peak_rss_bytes": [
         770506752,
         887570432
-      ]
+      ],
+      "step_years": 250000
     },
     "density4_seed30": {
       "opening_sha256": "d1563e3f6ab83fd1c09ae924ee0bf75c7e8108dcbe6af45455c3d32f55e4c34c",
@@ -529,7 +533,8 @@
       "peak_rss_bytes": [
         957661184,
         1228161024
-      ]
+      ],
+      "step_years": 250000
     }
   },
   "full_march_parity": {

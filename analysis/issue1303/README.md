@@ -682,7 +682,10 @@ run identities and output hashes are in `m3-cls-sparse-summary.json`.
 
 Three fresh-process timing pairs per workload used the same final-head extension, ten Rayon
 workers, audit/profile off, and arm order CL/CLS, CLS/CL, CL/CLS. Positive speedup means CLS was
-faster.
+faster. The timed interval is wall and process CPU around `_march_glacier`; young and mature
+steps cover 100,000 years each, while historical seed-30 and Density-4 steps cover 250,000 years
+each. M2 and M3 campaign times come from separate capture sessions and should not be cross-
+subtracted as if they were a controlled before/after pair.
 
 | Workload | CL wall median, s | CLS wall median, s | Paired wall speedup median | Paired range | Paired CPU speedup median |
 |---|---:|---:|---:|---:|---:|

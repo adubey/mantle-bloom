@@ -323,6 +323,7 @@ pub struct IceShape {
     pub cover: Vec<f64>,
     touched_indices: Vec<usize>,
     pub volume: f64,
+    sparse_reductions: bool,
     pub rate_acc: Vec<f64>,
     pub rate_sm: Vec<f64>,
     pub rate_bm: Vec<f64>,
@@ -342,6 +343,7 @@ impl IceShape {
             cover: self.cover.clone(),
             touched_indices: self.touched_indices.clone(),
             volume: self.volume * factor,
+            sparse_reductions: self.sparse_reductions,
             rate_acc: self.rate_acc.clone(),
             rate_sm: self.rate_sm.clone(),
             rate_bm: self.rate_bm.clone(),
@@ -390,10 +392,9 @@ impl IceShape {
         &mut self,
         dom: &LocalDomain,
         keep_acc: bool,
-        skip_zeros: bool,
     ) -> (f64, f64, f64, u64, u64) {
         if self.scatter_rates_ready && self.acc_rates_ready {
-            let (budgets, skipped) = self.budget_rates_sparse(dom, skip_zeros);
+            let (budgets, skipped) = self.budget_rates_sparse(dom);
             return (budgets.0, budgets.1, budgets.2, 0, skipped);
         }
 
@@ -443,7 +444,7 @@ impl IceShape {
             let acc_term = covered * acc;
             let sm_term = covered * sm;
             let bm_term = covered * bm;
-            if skip_zeros {
+            if self.sparse_reductions {
                 zero_terms_skipped += u64::from(add_sparse_term(&mut acc_cov, acc_term));
                 zero_terms_skipped += u64::from(add_sparse_term(&mut sm_cov, sm_term));
                 zero_terms_skipped += u64::from(add_sparse_term(&mut bm_cov, bm_term));
@@ -458,7 +459,7 @@ impl IceShape {
                 let bare = (1.0 - cov.min(1.0)) * area;
                 let acc_term = bare * acc0;
                 let sm_term = bare * sm0;
-                if skip_zeros {
+                if self.sparse_reductions {
                     zero_terms_skipped += u64::from(add_sparse_term(&mut acc_bare, acc_term));
                     zero_terms_skipped += u64::from(add_sparse_term(&mut sm_bare, sm_term));
                 } else {
@@ -508,7 +509,7 @@ impl IceShape {
         )
     }
 
-    fn budget_rates_sparse(&self, dom: &LocalDomain, skip_zeros: bool) -> ((f64, f64, f64), u64) {
+    fn budget_rates_sparse(&self, dom: &LocalDomain) -> ((f64, f64, f64), u64) {
         debug_assert!(self.acc_rates_ready);
         let mut acc_cov = NeumaierSum::default();
         let mut acc_bare = NeumaierSum::default();
@@ -523,7 +524,7 @@ impl IceShape {
             let acc_term = covered * self.rate_acc[i];
             let sm_term = covered * self.rate_sm[i];
             let bm_term = covered * self.rate_bm[i];
-            if skip_zeros {
+            if self.sparse_reductions {
                 zero_terms_skipped += u64::from(add_sparse_term(&mut acc_cov, acc_term));
                 zero_terms_skipped += u64::from(add_sparse_term(&mut sm_cov, sm_term));
                 zero_terms_skipped += u64::from(add_sparse_term(&mut bm_cov, bm_term));
@@ -538,7 +539,7 @@ impl IceShape {
                 let bare = (1.0 - cov.min(1.0)) * area;
                 let acc_term = bare * acc0;
                 let sm_term = bare * sm0;
-                if skip_zeros {
+                if self.sparse_reductions {
                     zero_terms_skipped += u64::from(add_sparse_term(&mut acc_bare, acc_term));
                     zero_terms_skipped += u64::from(add_sparse_term(&mut sm_bare, sm_term));
                 } else {
@@ -897,6 +898,7 @@ fn build_shape(
         cover: vec![0.0; n],
         touched_indices: Vec::new(),
         volume: 0.0,
+        sparse_reductions: scratch.sparse_reductions,
         rate_acc: Vec::new(),
         rate_sm: Vec::new(),
         rate_bm: Vec::new(),
@@ -907,6 +909,7 @@ fn build_shape(
     scratch.phi.copy_from_slice(&dom.phi);
     scratch.sparse_active = prepare_active_indices(dom, d, scratch);
     scratch.sparse_reductions = scratch.sparse_active;
+    reuse.sparse_reductions = scratch.sparse_reductions;
 
     let mut depth = reuse.depth;
     let mut cover = reuse.cover;
@@ -923,10 +926,6 @@ fn build_shape(
                 reuse.thickness[i] = 0.0;
             }
         }
-    } else {
-        depth.fill(0.0);
-        cover.fill(0.0);
-        reuse.thickness.fill(0.0);
     }
     macro_rules! for_shape_node {
         ($node:ident, $body:block) => {
@@ -1062,6 +1061,7 @@ fn build_shape(
         cover,
         touched_indices,
         volume,
+        sparse_reductions: scratch.sparse_reductions,
         rate_acc,
         rate_sm,
         rate_bm,
@@ -1379,10 +1379,9 @@ impl<'a> ShapeCache<'a> {
         let (budgets, zero_terms_skipped) = if self.lazy_rates {
             let rate_start = self.scratch.profile.as_ref().map(|_| std::time::Instant::now());
             let keep_acc = self.keep_acc;
-            let skip_zeros = self.scratch.sparse_reductions;
             let shape = self.shape_mut(d);
             let (acc, sm, bm, covered_rate_calls, zero_terms_skipped) =
-                shape.upgrade_rates_and_budget(dom, keep_acc, skip_zeros);
+                shape.upgrade_rates_and_budget(dom, keep_acc);
             if let (Some(profile), Some(start)) = (&mut self.scratch.profile, rate_start) {
                 let elapsed = start.elapsed().as_nanos();
                 profile.rate_loop_ns += elapsed;
@@ -1400,8 +1399,8 @@ impl<'a> ShapeCache<'a> {
             }
             ((acc, sm, bm), zero_terms_skipped)
         } else {
-            let skip_zeros = self.scratch.sparse_reductions;
-            self.shape(d).budget_rates_sparse(dom, skip_zeros)
+            let shape = self.shape(d);
+            shape.budget_rates_sparse(dom)
         };
         if let Some(profile) = &mut self.scratch.profile {
             profile.zero_budget_terms_skipped += zero_terms_skipped;
@@ -2866,6 +2865,9 @@ mod tests {
             let profile = scratch.profile.unwrap();
             assert!(profile.sparse_active_indices > 0);
             assert!(profile.dense_active_indices > 0);
+            if floating_nodes {
+                assert!(profile.floating_nodes > 0);
+            }
         }
     }
 
@@ -2896,6 +2898,20 @@ mod tests {
         assert!(shape.touched_indices.windows(2).all(|pair| pair[0] < pair[1]));
         assert_eq!(scratch.profile.as_ref().unwrap().sparse_reduction_fallbacks, 0);
         assert!(scratch.profile.as_ref().unwrap().sparse_active_indices > 0);
+    }
+
+    #[test]
+    fn nonfinite_area_uses_dense_volume_reduction() {
+        let mut dom = build_line_domain(20, false);
+        dom.area[0] = f64::INFINITY;
+        dom.area_is_finite = false;
+        let mut scratch = SweepScratch::new(dom.nodes.len());
+        scratch.profile = Some(PlasticProfile::default());
+        let actual = build_shape(&dom, dom.phi_min + 12.0, 0.0, &mut scratch, None);
+        let expected = reference::build_shape(&dom, dom.phi_min + 12.0, 0.0,
+            &mut SweepScratch::new(dom.nodes.len()));
+        assert_eq!(actual.volume.to_bits(), expected.volume.to_bits());
+        assert_eq!(scratch.profile.as_ref().unwrap().sparse_reduction_fallbacks, 1);
     }
 
     #[test]
@@ -3053,7 +3069,7 @@ mod tests {
         let expected = eager.budget_rates(&dom);
 
         let mut lazy = build_shape(&dom, d, 0.0, &mut SweepScratch::new(dom.nodes.len()), None);
-        let first = lazy.upgrade_rates_and_budget(&dom, false, true);
+        let first = lazy.upgrade_rates_and_budget(&dom, false);
         assert!(lazy.rate_acc.is_empty());
         assert!(!lazy.acc_rates_ready);
         assert_eq!(bits(&lazy.rate_sm), bits(&eager.rate_sm));
@@ -3063,7 +3079,7 @@ mod tests {
         assert_eq!(first.2.to_bits(), expected.2.to_bits());
         assert!(lazy.scatter_rates_ready);
 
-        let recovered = lazy.upgrade_rates_and_budget(&dom, true, true);
+        let recovered = lazy.upgrade_rates_and_budget(&dom, true);
         assert_eq!(recovered.0.to_bits(), expected.0.to_bits());
         assert_eq!(recovered.1.to_bits(), expected.1.to_bits());
         assert_eq!(recovered.2.to_bits(), expected.2.to_bits());
@@ -3268,6 +3284,7 @@ mod tests {
             cover: vec![1.0; n],
             touched_indices: (0..n).collect(),
             volume: 0.0,
+            sparse_reductions: false,
             rate_acc: dom.bare_acc.clone(),
             rate_sm: dom.bare_sm.clone(),
             rate_bm: vec![0.0; n],
@@ -3304,6 +3321,7 @@ mod tests {
             cover: vec![0.0; n],
             touched_indices: (0..n).collect(),
             volume: 0.0,
+            sparse_reductions: false,
             rate_acc: vec![0.0; n],
             rate_sm: vec![0.0; n],
             rate_bm: vec![0.0; n],
@@ -3317,7 +3335,8 @@ mod tests {
         shape.rate_sm[7] = 2.0;
         shape.rate_bm[10] = 3.0;
         let dense = shape.budget_rates(&dom);
-        let (sparse, skipped) = shape.budget_rates_sparse(&dom, true);
+        shape.sparse_reductions = true;
+        let (sparse, skipped) = shape.budget_rates_sparse(&dom);
         assert_eq!(sparse.0.to_bits(), dense.0.to_bits());
         assert_eq!(sparse.1.to_bits(), dense.1.to_bits());
         assert_eq!(sparse.2.to_bits(), dense.2.to_bits());
@@ -3326,7 +3345,7 @@ mod tests {
         shape.cover[0] = 0.0;
         shape.rate_acc[0] = f64::INFINITY;
         let dense_nonfinite = shape.budget_rates(&dom);
-        let (sparse_nonfinite, _) = shape.budget_rates_sparse(&dom, true);
+        let (sparse_nonfinite, _) = shape.budget_rates_sparse(&dom);
         assert_eq!(sparse_nonfinite.0.is_nan(), dense_nonfinite.0.is_nan());
     }
 

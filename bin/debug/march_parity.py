@@ -143,8 +143,11 @@ def _file_sha256(path: Path) -> str:
 
 
 def _sparse_density_threshold() -> float:
+    raw = os.environ.get("MANTLE_BLOOM_ICE_SPARSE_THRESHOLD", "0.75")
+    if raw != raw.strip() or "_" in raw:
+        return 0.75
     try:
-        threshold = float(os.environ.get("MANTLE_BLOOM_ICE_SPARSE_THRESHOLD", "0.75"))
+        threshold = float(raw)
     except ValueError:
         return 0.75
     return threshold if math.isfinite(threshold) and 0.0 <= threshold <= 1.0 else 0.75
@@ -401,6 +404,9 @@ def cmd_digest(args) -> None:
             "load_average_before": load_average_before,
             "profile_call_count": profile_call_index,
             "timing_only": args.timing_only,
+            "sparse_density_threshold": (
+                _sparse_density_threshold() if build["selected_arm"] == "CLS" else None
+            ),
         },
         "capture_identity": capture_identity,
         "profile_run": profile_run,

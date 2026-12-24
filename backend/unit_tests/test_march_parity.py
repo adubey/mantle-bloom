@@ -102,7 +102,25 @@ def test_timing_only_records_world_march_and_hydrology_stages(harness, monkeypat
     assert result["runtime"]["profile_call_count"] == 1
     assert result["profile_run"]["run_kind"] == "digest"
     assert result["profile_run"]["capture_identity"] == result["capture_identity"]
+    assert result["runtime"]["sparse_density_threshold"] is None
     assert "MANTLE_BLOOM_ISSUE1303_PROFILE_RUN" in capsys.readouterr().err
+
+    monkeypatch.setattr(harness, "_build_identity", lambda arm: {
+        "source_revision": "test-rev", "rust_source_tree_sha256": "tree-sha",
+        "extension_sha256": "extension-sha", "selected_arm": "CLS",
+    })
+    monkeypatch.setenv("MANTLE_BLOOM_ICE_SPARSE_THRESHOLD", "0.25")
+    harness.cmd_digest(SimpleNamespace(
+        arm="CLS", load="unused", step_years=1, steps=1, out=str(out), timing_only=True,
+        seed=1,
+    ))
+    assert json.loads(out.read_text())["runtime"]["sparse_density_threshold"] == 0.25
+
+
+@pytest.mark.parametrize("raw", [" 0.25", "0.25 ", "2_5e-1"])
+def test_sparse_threshold_rejects_python_only_float_forms(harness, monkeypatch, raw):
+    monkeypatch.setenv("MANTLE_BLOOM_ICE_SPARSE_THRESHOLD", raw)
+    assert harness._sparse_density_threshold() == 0.75
 
 
 def test_nested_water_ledger_digest(harness):
