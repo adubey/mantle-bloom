@@ -128,6 +128,8 @@ def reduce_workload(summary: dict, base_dir: Path) -> dict:
     build = summary["profile_run"]
     if build.get("run_kind") == "bench":
         raise ValueError(f"{summary['name']}: captured-kernel profiles cannot use a whole-march denominator")
+    if not isinstance(build.get("march_timings"), list) or len(build["march_timings"]) != 1:
+        raise ValueError(f"{summary['name']}: whole-march profile must contain exactly one candidate march")
     candidate_arm = summary.get("candidate_arm", "R")
     if build["selected_arm"] != candidate_arm or not build["extension_sha256"]:
         raise ValueError(f"{summary['name']}: missing candidate {candidate_arm} profile provenance")

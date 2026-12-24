@@ -117,7 +117,7 @@ def test_reducer_rejects_audit_shadow_work(tmp_path):
         "name": "audit regression",
         "profile_mode": {"profile": True, "audit": False},
         "profile_run": {"selected_arm": "R", "extension_sha256": "candidate-sha",
-                        "controls": controls},
+                        "controls": controls, "march_timings": [{"wall_seconds": 9.0}]},
         "denominator_timing_files": files,
         "calls": [{"solve_wall_ns": 1, "domain_gather_ns": 0,
                    "body_sum_ns": {key: 0 for key, _ in reducer.ARMS},
@@ -362,5 +362,15 @@ def test_full_step_digest_profile_round_trips_through_extractor(tmp_path):
         }))
     summary["candidate_arm"] = "C"
     summary["denominator_timing_files"] = baseline_files
+    summary["profile_run"]["march_timings"] = [{"wall_seconds": 12.0}]
     reduced = reducer.reduce_workload(summary, tmp_path)
     assert reduced["name"] == "digest"
+
+    two_marches = {
+        **summary,
+        "profile_run": {**summary["profile_run"], "march_timings": [
+            {"wall_seconds": 12.0}, {"wall_seconds": 12.0},
+        ]},
+    }
+    with pytest.raises(ValueError, match="exactly one candidate march"):
+        reducer.reduce_workload(two_marches, tmp_path)
