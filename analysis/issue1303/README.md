@@ -405,50 +405,49 @@ The ceiling evidence uses audit-off profiling, which excludes the optional settl
 traversal from speculation timing. Per-call body fields are extracted with
 `backend/.venv/bin/python bin/debug/extract_issue1303_profile.py ...`; the exact field formulas
 are in that script's docstring and each source log checksum and per-call component is retained
-in `profile-call-summary.json`. Recompute the table with
+in `profile-call-summary.json`. Each numerator carries the `R` source revision, extension hash,
+controls, and profile-run checksum. Recompute the table with
 `backend/.venv/bin/python bin/debug/reduce_issue1303_profile.py analysis/issue1303/profile-call-summary.json`.
-For each body-work arm, the reducer sums the largest `rayon_workers` body efforts per call, caps
-that amount at measured solve wall, then sums calls. This is a worker-aware operation ceiling,
-not measured savings. Domain gather is outside solve and is summed directly. The cache row
-includes budget work and endpoint shape time only; it excludes allocation, zero-fill and copy
-costs, so it is not an upper bound on the complete cache arm.
+For body-work rows, the reducer sums all body effort per call and caps it at measured solve wall,
+then sums calls. This deliberately broad operation ceiling covers sequential worker waves; it is
+not a predicted saving. Speculation is counted only on calls with spare Rayon workers, using the
+largest body's predictable probe effort. Domain gather is outside solve and is summed directly.
+Cache rows separate repeated budget requests, allocation/copy/setup, and retention insertion.
+Rows overlap and must not be added together.
 
-| Optimization | Young D4 | Mature replacement | Seed-30 historical | Seed-30 D4 | Basis |
+| Optimization work | Young D4 | Mature replacement | Seed-30 historical | Seed-30 D4 | Basis |
 |---|---:|---:|---:|---:|---|
-| Cache budget work | 0.240 s (0.60%) | 0.386 s (0.87%) | 0.160 s (0.34%) | 0.625 s (0.21%) | Budget evaluation only; excludes allocation, zero-fill and copy work. Endpoint shape rebuilds measured 0–0.225 ms total. Peak summed-body cache capacity was 40.7, 111.1, 19.6 and 80.0 MB per call. |
-| Lazy rates | 0.123 s (0.31%) | 0.185 s (0.42%) | 0.134 s (0.29%) | 0.738 s (0.25%) | Unupgraded rate-loop work before lazy bookkeeping. |
-| Sparse geometry | 1.089 s (2.72%) | 1.547 s (3.48%) | 1.287 s (2.77%) | 5.742 s (1.92%) | Direct reset, clipping, flotation checks and volume reduction. No inactive-fraction scaling of seed, propagation or integration. |
-| Flotation repair | 18.392 s (45.89%) | 28.590 s (64.25%) | 25.125 s (54.09%) | 178.106 s (59.52%) | Pass-1+ heap effort; certification and rebuilt heaps reduce actual savings. |
-| Speculation | 11.613 s (28.97%) | 20.212 s (45.42%) | 16.731 s (36.02%) | 116.326 s (38.88%) | Audit-off hint, extent and bracket shape work. Prediction eligibility, cache reuse and cost of discarded probes reduce actual savings. |
-| Domain band | 0.898 s (2.24%) | 1.234 s (2.77%) | 0.691 s (1.49%) | 2.487 s (0.83%) | Direct domain-gather time outside solve. Savings must subtract ownership scans, wall checks, coverage and full-domain probes. |
+| Repeated budget requests | 0.046 s (0.12%) | 0.072 s (0.16%) | 0.035 s (0.07%) | 0.146 s (0.05%) | Duplicate bit-key budget evaluations only; first necessary evaluations are excluded. |
+| Allocation, copy and cache setup | 0.321 s (0.82%) | 0.423 s (0.97%) | 0.279 s (0.60%) | 1.445 s (0.48%) | Timed vector allocation/zero-fill, tracked geometry copies, and scratch/cache setup. |
+| Retention insertion | 0.002 s (<0.01%) | 0.005 s (0.02%) | 0.002 s (<0.01%) | 0.024 s (0.01%) | Shape-vector and key-map insertion time. |
+| Lazy rates | 0.145 s (0.37%) | 0.199 s (0.46%) | 0.141 s (0.30%) | 0.811 s (0.27%) | Unupgraded rate-loop work before lazy bookkeeping. |
+| Sparse geometry | 1.155 s (2.94%) | 1.645 s (3.76%) | 1.359 s (2.92%) | 6.160 s (2.06%) | Reset, clipping, flotation checks and volume reduction; no inactive-fraction scaling of other sweep work. |
+| Flotation repair | 20.547 s (52.32%) | 31.371 s (71.76%) | 27.474 s (59.15%) | 198.209 s (66.24%) | Pass-1+ heap effort; certification and rebuilt heaps reduce actual savings. |
+| Speculation with idle workers | 7.608 s (19.37%) | 0 s (0%) | 18.056 s (38.87%) | 13.996 s (4.68%) | Audit-off predictable probe work only when body count is below worker count. |
+| Domain gather | 0.797 s (2.03%) | 0.987 s (2.26%) | 0.651 s (1.40%) | 1.975 s (0.66%) | Direct domain-gather time; savings must subtract ownership scans, wall checks, coverage and full-domain probes. |
 
-The cache row measures budget evaluation and endpoint geometry only. It excludes allocation,
-zero-fill and copy costs, so it is not a complete time ceiling for `C`. The profile found almost
-no `d0` or winner geometry rebuilding to remove. Its clearer measured opportunity is retained
-memory: at the worst observed call, current body caches held up to 111.1 MB of aggregate
-geometry capacity. That is a capacity bound, and the eventual two-geometry design still needs
-two slots.
-
-The largest same-workload repeat ranges now include the later profile-off baseline and R runs:
-4.70% young, 3.09% mature, 1.33% historical seed-30, and 1.10% seed-30 D4. The young and
-mature ranges come from the widest of three groups (583 reference baseline, 704 baseline, and
-candidate R); the seed-30 ranges currently come from three 583 baseline repeats. Cache budget
-and lazy ceilings remain below these widest observed ranges. Domain-band ceilings are below the
-widest observed range on all four workloads. Sparse is marginally above the mature widest range
-and above the seed-30 reference ranges; repair and speculation have larger operation ceilings.
-All ranges are provisional three-run contention-conditioned evidence, not a clean idle-machine
-noise floor. No arm is promoted from these counters alone.
+The profile's maximum summed-body cache capacity per call was 40.7 MB young, 111.1 MB mature,
+19.6 MB historical, and 80.0 MB Density-4. These are reserved-capacity estimates, not peak
+resident memory. The timing denominators are the same three-run baseline groups recorded above;
+their contention-conditioned spreads are 2.39%, 0.22%, 1.33%, and 1.10%. The young, mature,
+historical, and Density-4 profile logs contain 183, 183, 333, and 400 step calls respectively.
+No row is a realized speedup, and overlapping rows are not additive.
 
 ## Registered tuning capture/replay gate
 
-The baseline harness captured three nonoverlapping eight-call windows for each registered
-tuning workload: early, midpoint and late. Baseline and R replayed the same verified files; the
-capture fingerprint includes graph and call-file SHA-256s, windows, controls and warm-up count.
-All 24 selected kernel calls matched exactly for every workload.
+The detached `7045869b` baseline interpreter captured three nonoverlapping eight-call windows
+for each registered tuning workload: early, midpoint and late. Young and mature use 100 kyr
+steps; both seed-30 workloads use the required 250 kyr steps. Baseline and candidate R replayed
+the same files with distinct required extension fingerprints (`8d8313de…` and `e5f1a1aa…`).
+The capture identity includes graph and call-file SHA-256s, windows, controls and warm-up count.
+All 24 selected kernel calls matched exactly for every workload. Earlier records are invalid
+because both purported arms loaded candidate R; they have been replaced with baseline and
+candidate fingerprints checked independently. A full 250 kyr historical seed-30 digest also
+matched all 1,000 ordered calls and the closing world digest.
 
 | Workload | Window starts | `step_ice` / mask calls | Capture identity (prefix) | Replay |
 |---|---|---:|---|---|
-| Young Density-4 | 0, 87, 175 | 183 / 182 | `2f3e5c0e6604` | Exact |
+| Young Density-4 | 0, 87, 175 | 183 / 182 | `f8bd178b21f2` | Exact |
 | Mature replacement | 0, 87, 175 | 183 / 182 | `7ba70e95f72f` | Exact |
 | Seed-30 historical | 0, 162, 325 | 333 / 332 | `9f7494ef922e` | Exact |
 | Seed-30 Density-4 | 0, 196, 392 | 400 / 399 | `5f372d5fc9b1` | Exact |

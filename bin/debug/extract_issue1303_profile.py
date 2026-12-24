@@ -6,17 +6,24 @@ Usage:
       --young /private/captures/young.log --mature /private/captures/mature.log \
       --seed30-historical /private/captures/historical.log \
       --seed30-density4 /private/captures/d4.log \
+      --young-run /private/captures/young.json --mature-run /private/captures/mature.json \
+      --seed30-historical-run /private/captures/historical.json \
+      --seed30-density4-run /private/captures/d4.json \
       --output analysis/issue1303/profile-call-summary.json
 
 Each input is one full-step `MANTLE_BLOOM_ICE_PROFILE=1` run with
 `MANTLE_BLOOM_ICE_AUDIT=0`. It parses every `[ice-profile-body]` record and its matching
-outer `MANTLE_BLOOM_ICE_PROFILE setup_us=...` record. Formulas are explicit below: budget
-work is `budget_ns`; endpoint geometry is phase 2 + 5 shape time; lazy rates are
+outer `MANTLE_BLOOM_ICE_PROFILE setup_us=...` record. Formulas are explicit below: cache
+work separates repeated budget requests, shape-array allocation/copying, and cache retention
+insertion; lazy rates are
 `unupgraded_rate_ns`; sparse linear work is scratch reset + clip + flotation check + volume
 reduction; repair is `later_heap_ns`; speculation is hint + extent + bracket shape time
 (phases 0 + 1 + 3). The audit shadow pass is excluded by the run mode. The summary retains
 body sums and the sum of the largest `rayon_workers` body values per call so the reducer can
-cap the parallel work estimate by measured solve wall time.
+cap total worker effort by measured solve wall time. Speculation is listed separately as
+eligible only when there are fewer plastic bodies than Rayon workers; its per-call value is
+the largest body's hint/extent/bracket shape effort, and is zero when the pool is already
+fully occupied at the start of the solve.
 """
 
 from __future__ import annotations
@@ -51,8 +58,9 @@ def parse_fields(text: str) -> dict:
 def arm_work(body: dict) -> dict[str, int]:
     phases = body["shape_ns_by_phase"]
     return {
-        "cache_budget": body["budget_ns"],
-        "cache_endpoint_shape": phases[2] + phases[5],
+        "cache_duplicate_budget": body["repeated_budget_ns"],
+        "allocation_copy": body["allocation_ns"] + body["copy_ns"] + body["cache_setup_ns"],
+        "cache_retention_insert": body["retention_insert_ns"],
         "lazy_rate": body["unupgraded_rate_ns"],
         "sparse_linear": (body["scratch_reset_ns"] + body["clip_ns"]
                           + body["flotation_check_ns"] + body["volume_reduction_ns"]),
@@ -61,7 +69,15 @@ def arm_work(body: dict) -> dict[str, int]:
     }
 
 
-def extract(path: Path, name: str, timings: list[str]) -> dict:
+def speculation_idle_worker_ceiling(per_body: list[dict], workers: int) -> int:
+    """Count only one body-critical probe when the worker pool starts with spare capacity."""
+    if len(per_body) >= workers:
+        return 0
+    return max((row["speculation_shape"] for row in per_body), default=0)
+
+
+def extract(path: Path, name: str, timings: list[str], run_path: Path) -> dict:
+    run = json.loads(run_path.read_text())
     calls = []
     bodies = []
     def finish_call(outer: dict) -> None:
@@ -77,10 +93,8 @@ def extract(path: Path, name: str, timings: list[str]) -> dict:
             "rayon_workers": workers,
             "body_count": len(bodies),
             "body_sum_ns": {key: sum(row[key] for row in per_body) for key in keys},
-            "worker_upper_ns": {
-                key: sum(sorted((row[key] for row in per_body), reverse=True)[:workers])
-                for key in keys
-            },
+            "max_body_ns": {key: max(row[key] for row in per_body) for key in keys},
+            "speculation_idle_worker_ns": speculation_idle_worker_ceiling(per_body, workers),
             "max_body_cache_capacity_bytes": max(b["peak_shape_capacity_bytes"] for b in bodies),
             "summed_body_cache_capacity_bytes": sum(b["peak_shape_capacity_bytes"] for b in bodies),
             "audit_shadow_ns": sum(b.get("shadow_ns", 0) for b in bodies),
@@ -105,6 +119,15 @@ def extract(path: Path, name: str, timings: list[str]) -> dict:
         "profile_source_sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
         "profile_mode": {"profile": True, "audit": False},
         "baseline_timing_files": timings,
+        "profile_run": {
+            "source_revision": run["build"]["source_revision"],
+            "rust_source_tree_sha256": run["build"]["rust_source_tree_sha256"],
+            "extension_sha256": run["build"]["extension_sha256"],
+            "selected_arm": run["build"]["selected_arm"],
+            "controls": run["controls"],
+            "march_timings": run["march_timings"],
+            "run_json_sha256": hashlib.sha256(run_path.read_bytes()).hexdigest(),
+        },
         "calls": calls,
     }
 
@@ -115,33 +138,25 @@ def main() -> None:
     parser.add_argument("--mature", type=Path, required=True)
     parser.add_argument("--seed30-historical", type=Path, required=True)
     parser.add_argument("--seed30-density4", type=Path, required=True)
+    parser.add_argument("--young-run", type=Path, required=True)
+    parser.add_argument("--mature-run", type=Path, required=True)
+    parser.add_argument("--seed30-historical-run", type=Path, required=True)
+    parser.add_argument("--seed30-density4-run", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     specs = [
-        ("Young Density-4", args.young, "young"),
-        ("Mature replacement", args.mature, "mature"),
-        ("Seed-30 historical", args.seed30_historical, "seed30-original"),
-        ("Seed-30 Density-4", args.seed30_density4, "seed30-d4"),
+        ("Young Density-4", args.young, args.young_run, "young"),
+        ("Mature replacement", args.mature, args.mature_run, "mature"),
+        ("Seed-30 historical", args.seed30_historical, args.seed30_historical_run, "seed30-original"),
+        ("Seed-30 Density-4", args.seed30_density4, args.seed30_density4_run, "seed30-d4"),
     ]
     workloads = []
-    for name, path, key in specs:
+    for name, path, run_path, key in specs:
         timings = [f"reference-noise-{key}-round{i}.json" for i in range(1, 4)]
-        workload = extract(path, name, timings)
-        if key == "seed30-original":
-            workload["baseline_timing_files"] = [f"reference-noise-seed30-original-round{i}.json" for i in range(1, 4)]
-        elif key == "seed30-d4":
-            workload["baseline_timing_files"] = [f"reference-noise-seed30-d4-round{i}.json" for i in range(1, 4)]
-        if key in ("young", "mature"):
-            workload["additional_repeat_groups"] = {
-                "origin-main-583-baseline": [f"reference-noise-{key}-round{i}.json" for i in range(1, 4)],
-                "origin-main-704-baseline": [f"r_vs_baseline-{key}-round{i}-base.json" for i in range(1, 4)],
-                "candidate-R-704": [f"r_vs_baseline-{key}-round{i}-r.json" for i in range(1, 4)],
-            }
-            workload["denominator_timing_files"] = workload["additional_repeat_groups"]["origin-main-704-baseline"]
-        else:
-            workload["denominator_timing_files"] = workload["baseline_timing_files"]
+        workload = extract(path, name, timings, run_path)
+        workload["denominator_timing_files"] = workload["baseline_timing_files"]
         workloads.append(workload)
-    args.output.write_text(json.dumps({"schema": 2, "workloads": workloads}, separators=(",", ":")) + "\n")
+    args.output.write_text(json.dumps({"schema": 3, "workloads": workloads}, separators=(",", ":")) + "\n")
     print(f"wrote {len(workloads)} workloads / {sum(len(w['calls']) for w in workloads)} calls to {args.output}")
 
 

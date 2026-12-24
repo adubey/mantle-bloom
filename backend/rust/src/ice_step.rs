@@ -835,17 +835,6 @@ pub fn step_ice<'py>(
                 ordered_outs[b] = Some(out_b);
             }
             let t_solve = t0.elapsed();
-            if probe {
-                for (body, nodes, profile) in profiles_for_log {
-                    eprintln!("[ice-profile-body] body={body} nodes={nodes} {profile:?}");
-                }
-                eprintln!("[ice-profile-bodies-total] {:?}", profile_total);
-                eprintln!(
-                    "[ice-profile-cache-capacity] largest_body_bytes={} summed_body_peak_bytes={}",
-                    profile_total.peak_shape_capacity_bytes,
-                    profile_total.summed_body_peak_shape_capacity_bytes
-                );
-            }
             for opt_b in ordered_outs {
                 let mut out_b = opt_b.unwrap();
                 for (i, &u_i64) in out_b.domain_nodes.iter().enumerate() {
@@ -904,6 +893,17 @@ pub fn step_ice<'py>(
                 body_outs.push(out_b);
             }
             let t_scatter = t0.elapsed();
+            if probe {
+                for (body, nodes, profile) in profiles_for_log {
+                    eprintln!("[ice-profile-body] body={body} nodes={nodes} {profile:?}");
+                }
+                eprintln!("[ice-profile-bodies-total] {:?}", profile_total);
+                eprintln!(
+                    "[ice-profile-cache-capacity] largest_body_bytes={} summed_body_peak_bytes={}",
+                    profile_total.peak_shape_capacity_bytes,
+                    profile_total.summed_body_peak_shape_capacity_bytes
+                );
+            }
             if probe {
                 eprintln!(
                     "MANTLE_BLOOM_ICE_PROFILE setup_us={} comp_us={} dist_us={} dom_us={} ownership_scan_us={} domain_gather_us={} domain_gather_nodes={} edge_payloads={} domain_builder_declared_vec_sites={} domain_persistent_vecs={} domain_capacity_bytes={} solve_us={} scatter_us={} nbodies={} uniform_bodies={} plastic_bodies={} body_nodes_min={} body_nodes_p50={} body_nodes_p90={} dom_nodes={} logical_edges={} largest_body_nodes={} dominant_body_share_ppm={} rayon_workers={} wall_shadow_checks={} wall_shadow_ns={}",

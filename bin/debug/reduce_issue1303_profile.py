@@ -5,10 +5,13 @@ Usage:
     backend/.venv/bin/python bin/debug/reduce_issue1303_profile.py \
         analysis/issue1303/profile-call-summary.json
 
-The extractor records body effort and the sum of the largest `rayon_workers` body values per
-call. The reducer caps that worker-aware upper bound by measured solve wall. Domain gathering
-is outside the solve and is included directly. These are operation ceilings, not measured
-savings or complete upper bounds for allocation/copy-sensitive arms.
+The reducer caps all body worker effort per call by measured solve wall. That is a deliberately
+broad operation upper bound across sequential worker waves, not a prediction of realized savings.
+Speculation is handled separately: only the largest body's probe work is counted when
+plastic-body count is below Rayon worker count, providing an idle-worker opportunity bound.
+Domain gathering is outside solve and is included directly. Cache rows separate duplicate
+budgets, allocation/copy work, and retained-shape insertion; they overlap with other rows and
+must not be added together.
 """
 
 from __future__ import annotations
@@ -20,8 +23,9 @@ from pathlib import Path
 
 
 ARMS = (
-    ("cache_budget", "Cache budget work"),
-    ("cache_endpoint_shape", "Cache endpoint rebuilds"),
+    ("cache_duplicate_budget", "Repeated cache budget"),
+    ("allocation_copy", "Allocation and copy"),
+    ("cache_retention_insert", "Cache retention insertion"),
     ("lazy_rate", "Lazy rates"),
     ("sparse_linear", "Sparse linear passes"),
     ("repair_later_heap", "Flotation repair"),
@@ -49,7 +53,15 @@ def _timing_group(files: list[str], base_dir: Path) -> tuple[float, float, list[
     return statistics.median(runs), (max(runs) - min(runs)) / statistics.median(runs), runs
 
 
+def _body_work_ceiling(body_effort_ns: int, solve_wall_ns: int) -> int:
+    """Bound total removable body effort by the elapsed solve stage for one call."""
+    return min(body_effort_ns, solve_wall_ns)
+
+
 def reduce_workload(summary: dict, base_dir: Path) -> dict:
+    build = summary["profile_run"]
+    if build["selected_arm"] != "R" or not build["extension_sha256"]:
+        raise ValueError(f"{summary['name']}: missing candidate R profile provenance")
     baseline, noise, baseline_runs = _timing_group(summary["denominator_timing_files"], base_dir)
     repeat_groups = {"denominator": {"median": baseline, "spread": noise, "runs": baseline_runs}}
     for label, files in summary.get("additional_repeat_groups", {}).items():
@@ -60,8 +72,10 @@ def reduce_workload(summary: dict, base_dir: Path) -> dict:
     for call in summary["calls"]:
         solve_wall_ns = call["solve_wall_ns"]
         for key, _ in ARMS:
-            work_ns = call["domain_gather_ns"] if key == "domain_gather" else call["worker_upper_ns"][key]
-            totals[key] += work_ns if key == "domain_gather" else min(work_ns, solve_wall_ns)
+            work_ns = call["domain_gather_ns"] if key == "domain_gather" else call["body_sum_ns"][key]
+            if key == "speculation_shape":
+                work_ns = call["speculation_idle_worker_ns"]
+            totals[key] += work_ns if key == "domain_gather" else _body_work_ceiling(work_ns, solve_wall_ns)
     return {
         "name": summary["name"],
         "baseline_median_wall_seconds": baseline,
@@ -83,14 +97,14 @@ def main() -> None:
     parser.add_argument("--json", action="store_true", help="print machine-readable JSON")
     args = parser.parse_args()
     data = json.loads(args.summary.read_text())
-    if data.get("schema") != 2:
+    if data.get("schema") != 3:
         raise SystemExit("unsupported profile summary schema")
     results = [reduce_workload(workload, args.summary.parent) for workload in data["workloads"]]
     if args.json:
         print(json.dumps(results, indent=2))
         return
-    print("| Workload | Base median (s) | Base spread | Max observed repeat spread | Cache budget | Endpoint builds | Lazy rates | Sparse linear | Repair | Speculation | Band |")
-    print("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
+    print("| Workload | Base median (s) | Base spread | Max observed repeat spread | Repeat budget | Allocation/copy | Retention insert | Lazy rates | Sparse linear | Repair | Speculation with idle workers | Band |")
+    print("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
     for result in results:
         cells = []
         for key, _ in ARMS:

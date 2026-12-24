@@ -112,6 +112,17 @@ def _hash(value) -> str:
     return h.hexdigest()
 
 
+def _verify_expected_build(build: dict, args) -> None:
+    expected_arm = getattr(args, "expect_arm", None)
+    expected_sha = getattr(args, "expect_extension_sha256", None)
+    if expected_arm is not None and build["selected_arm"] != expected_arm:
+        raise SystemExit(
+            f"loaded arm {build['selected_arm']!r} does not match expected {expected_arm!r}"
+        )
+    if expected_sha is not None and build["extension_sha256"] != expected_sha:
+        raise SystemExit("loaded Rust extension does not match expected SHA-256")
+
+
 def _file_sha256(path: Path) -> str:
     with path.open("rb") as handle:
         return hashlib.file_digest(handle, "sha256").hexdigest()
@@ -224,6 +235,7 @@ def cmd_digest(args) -> None:
     from app.hydroclimate import ice_sheet
 
     build = _build_identity(getattr(args, "arm", None))
+    _verify_expected_build(build, args)
     world = _open_world(args)
     controls = _controls(world, args)
     calls: list[dict] = []
@@ -364,6 +376,11 @@ def _compare_benchmarks(a: dict, b: dict) -> None:
         mask = result["ocean_mask"]
         return rows, (mask.get("calls"), mask.get("digest"))
 
+    build_a = a.get("build", {})
+    build_b = b.get("build", {})
+    if (build_a.get("selected_arm") == build_b.get("selected_arm")
+            and build_a.get("extension_sha256") == build_b.get("extension_sha256")):
+        raise SystemExit("baseline and candidate replays loaded the same implementation")
     if (a.get("controls") != b.get("controls")
             or not a.get("capture_identity")
             or a.get("capture_identity") != b.get("capture_identity")
@@ -393,6 +410,7 @@ def cmd_capture(args) -> None:
     world = _open_world(args)
     controls = _controls(world, args)
     build_identity = _build_identity(None)
+    _verify_expected_build(build_identity, args)
     out_dir = Path(args.out_dir).expanduser()
     out_dir.mkdir(parents=True, exist_ok=False)
     state = {"ice": 0, "mask": 0, "graph": 0, "recording": False}
@@ -461,7 +479,10 @@ def cmd_capture(args) -> None:
     captured = sorted(out_dir.glob("step_ice_*.npz"))
     expected_count = sum(count for _, count in windows)
     if not state["graph"] or len(captured) != expected_count:
-        raise SystemExit(f"incomplete capture: graph={state['graph']}, captured={len(captured)}, expected={expected_count}")
+        raise SystemExit(
+            f"incomplete capture: graph={state['graph']}, step_ice_calls={state['ice']}, "
+            f"captured={len(captured)}, expected={expected_count}"
+        )
     files = [out_dir / "graph.npz", *captured, *sorted(out_dir.glob("mask_*.npz"))]
     (out_dir / "manifest.json").write_text(json.dumps({
         "windows": windows, "step_ice_calls": state["ice"],
@@ -567,6 +588,7 @@ def _bench_masks(capture: Path, repeat: int) -> dict:
 
 def cmd_bench(args) -> None:
     build = _build_identity(getattr(args, "arm", None))
+    _verify_expected_build(build, args)
     capture = Path(args.capture_dir).expanduser()
     if args.repeat < 1 or not (capture / "graph.npz").is_file() or not list(capture.glob("step_ice_*.npz")):
         raise SystemExit("benchmark requires a graph, at least one step_ice capture, and a positive repeat count")
@@ -625,10 +647,14 @@ def main() -> None:
     sub.choices["digest"].add_argument("--steps", type=int, default=1)
     sub.choices["digest"].add_argument("--out", required=True)
     sub.choices["digest"].add_argument("--arm")
+    sub.choices["digest"].add_argument("--expect-arm")
+    sub.choices["digest"].add_argument("--expect-extension-sha256")
     sub.choices["digest"].add_argument("--timing-only", action="store_true")
     sub.choices["inspect"].add_argument("--out", required=True)
     cap = sub.choices["capture"]
     cap.add_argument("--warmup", type=int, default=0, help="unrecorded steps before the captured one")
+    cap.add_argument("--expect-arm")
+    cap.add_argument("--expect-extension-sha256")
     cap.add_argument("--first", type=int, default=40)
     cap.add_argument("--count", type=int, default=8)
     cap.add_argument("--window", action="append", help="capture FIRST:COUNT; may be repeated for disjoint windows")
@@ -640,6 +666,8 @@ def main() -> None:
     bench.add_argument("--capture-dir", required=True)
     bench.add_argument("--repeat", type=int, default=5)
     bench.add_argument("--arm")
+    bench.add_argument("--expect-arm")
+    bench.add_argument("--expect-extension-sha256")
     bench.add_argument("--out")
     args = ap.parse_args()
     {"digest": cmd_digest, "compare": cmd_compare, "capture": cmd_capture,

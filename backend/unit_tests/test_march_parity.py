@@ -169,9 +169,11 @@ def test_bench_rejects_changed_capture_bytes(harness, tmp_path):
 
 def test_kernel_comparison_checks_order_counts_and_digests(harness):
     a = {"step_ice": [{"call": "step_ice_0000", "digest": {"depth": "a"}, "median_ms": 1}],
-         "ocean_mask": {"calls": 1, "digest": "b"}, "capture_identity": "same"}
+         "ocean_mask": {"calls": 1, "digest": "b"}, "capture_identity": "same",
+         "build": {"selected_arm": "baseline", "extension_sha256": "base"}}
     b = {"step_ice": [{"call": "step_ice_0000", "digest": {"depth": "a"}, "median_ms": 99}],
-         "ocean_mask": {"calls": 1, "digest": "b"}, "capture_identity": "same"}
+         "ocean_mask": {"calls": 1, "digest": "b"}, "capture_identity": "same",
+         "build": {"selected_arm": "R", "extension_sha256": "candidate"}}
     harness._compare_benchmarks(a, b)
     b["step_ice"][0]["digest"] = {"depth": "changed"}
     with pytest.raises(SystemExit, match="digests differ"):
@@ -181,10 +183,29 @@ def test_kernel_comparison_checks_order_counts_and_digests(harness):
 def test_kernel_comparison_rejects_different_capture_inputs_with_same_outputs(harness):
     result = {"step_ice": [{"call": "step_ice_0000", "digest": {"depth": "same"}}],
               "ocean_mask": {"calls": 1, "digest": "same"}, "controls": {},
-              "capture_identity": "graph-and-input-checksums-a"}
-    other = {**result, "capture_identity": "graph-and-input-checksums-b"}
+              "capture_identity": "graph-and-input-checksums-a",
+              "build": {"selected_arm": "baseline", "extension_sha256": "base"}}
+    other = {**result, "capture_identity": "graph-and-input-checksums-b",
+             "build": {"selected_arm": "R", "extension_sha256": "candidate"}}
     with pytest.raises(SystemExit, match="kernel call identities"):
         harness._compare_benchmarks(result, other)
+
+
+def test_kernel_comparison_rejects_same_candidate_extension_as_both_arms(harness):
+    result = {"step_ice": [{"call": "step_ice_0000", "digest": {"depth": "same"}}],
+              "ocean_mask": {"calls": 1, "digest": "same"}, "controls": {},
+              "capture_identity": "same-inputs",
+              "build": {"selected_arm": "R", "extension_sha256": "candidate"}}
+    with pytest.raises(SystemExit, match="same implementation"):
+        harness._compare_benchmarks(result, result)
+
+
+def test_build_expectation_rejects_wrong_loaded_extension(harness):
+    build = {"selected_arm": "R", "extension_sha256": "candidate"}
+    with pytest.raises(SystemExit, match="does not match expected"):
+        harness._verify_expected_build(
+            build, SimpleNamespace(expect_arm="baseline", expect_extension_sha256="baseline-sha"),
+        )
 
 
 def test_world_comparison_rejects_damaged_counts(harness, tmp_path):
