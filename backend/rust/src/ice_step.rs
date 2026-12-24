@@ -217,12 +217,13 @@ fn solve_one_plastic_body(
     probe: bool,
     lazy_rates: bool,
     sparse_geometry: bool,
+    local_repair: bool,
 ) -> (BodyOut, Option<PlasticProfile>) {
     let ((shape, acc, sm, bm, excess, saturated), profile):
         ((IceShape, f64, f64, f64, f64, bool), Option<PlasticProfile>) =
         solve_plastic_body_with_sparse(
             dom, opening, dt_myr, sea_level_m, step_m, hint, probe, lazy_rates, false,
-            sparse_geometry,
+            sparse_geometry, local_repair,
         );
     let m = dom.nodes.len();
     let dom_thickness = shape.thickness;
@@ -370,7 +371,7 @@ fn ice_implementation() -> PyResult<String> {
         Err(std::env::VarError::NotPresent) => "C".to_string(),
         Err(_) => return Err(PyValueError::new_err("invalid glacier implementation selector")),
     };
-    if selected != "C" && selected != "CL" && selected != "CLS" {
+    if selected != "C" && selected != "CL" && selected != "CLS" && selected != "CLR" && selected != "CLSR" {
         return Err(PyValueError::new_err(format!("unsupported glacier implementation: {selected}")));
     }
     Ok(selected)
@@ -378,7 +379,7 @@ fn ice_implementation() -> PyResult<String> {
 
 #[pyfunction]
 pub fn glacier_experiment_capabilities() -> PyResult<(Vec<&'static str>, String, &'static str)> {
-    Ok((vec!["C", "CL", "CLS"], ice_implementation()?, env!("CARGO_PKG_VERSION")))
+    Ok((vec!["C", "CL", "CLS", "CLR", "CLSR"], ice_implementation()?, env!("CARGO_PKG_VERSION")))
 }
 
 #[pyfunction]
@@ -465,7 +466,8 @@ pub fn step_ice<'py>(
     // read once per call so a probe run can toggle it between steps.
     let implementation = ice_implementation()?;
     let lazy_rates = implementation != "C";
-    let sparse_geometry = implementation == "CLS";
+    let sparse_geometry = implementation == "CLS" || implementation == "CLSR";
+    let local_repair = implementation == "CLR" || implementation == "CLSR";
     let probe = std::env::var_os("MANTLE_BLOOM_ICE_PROFILE").is_some_and(|v| v == "1");
     let result = py.detach(|| {
         let t0 = std::time::Instant::now();
@@ -813,6 +815,7 @@ pub fn step_ice<'py>(
                                 probe,
                                 lazy_rates,
                                 sparse_geometry,
+                                local_repair,
                             );
                             (b, out_b)
                         })
@@ -833,6 +836,7 @@ pub fn step_ice<'py>(
                                 probe,
                                 lazy_rates,
                                 sparse_geometry,
+                                local_repair,
                             );
                             (b, out_b)
                         })

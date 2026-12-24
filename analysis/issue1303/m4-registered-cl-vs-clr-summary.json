@@ -1,0 +1,282 @@
+{
+  "schema": 1,
+  "comparison": "CL vs CLR; profile/audit off timing-only; 10 Rayon workers",
+  "source_revision": "b272ac366ff5d922a81e0adb88dbcf2c01a5dbd8",
+  "backend_dirty": true,
+  "rust_source_tree_sha256": "0ca9609582bfbd70212d951f02409e8593ab536c7d36491bab82533f40b7781c",
+  "extension_sha256": "98586afc23e0282dc218e7a30fbb397a9b8ae1bd755676bf7484953f29f895c5",
+  "timing_status": "quiet-window evidence; not contention-free; one young, one historical, and one Density-4 workload; not full M4 gate",
+  "workloads": {
+    "young-density-4": {
+      "step_years": 100000,
+      "exactness": {
+        "identical": true,
+        "call_counts": {
+          "step_ice": 228,
+          "ocean_mask": 228,
+          "march_sea_level": 227,
+          "march_glacier": 1,
+          "hydrology_ledgers": 1
+        },
+        "calls": 685,
+        "world_steps": 1,
+        "final_world_sha256": "fdbeaec6a98fe046886ed271d539851e36a7b7839cbc7e6c4ab966c624b121f2"
+      },
+      "timing_pairs": [
+        {
+          "cl_run": "01-CL",
+          "clr_run": "02-CLR",
+          "cl_wall_seconds": 6.826567040989175,
+          "clr_wall_seconds": 7.780306208063848,
+          "cl_cpu_seconds": 9.999797,
+          "clr_cpu_seconds": 11.556181,
+          "cl_load_average_before": [
+            1.6318359375,
+            1.8134765625,
+            1.83203125
+          ],
+          "clr_load_average_before": [
+            1.78076171875,
+            1.837890625,
+            1.83984375
+          ],
+          "wall_speedup_pct": -12.258375719019599,
+          "cpu_speedup_pct": -13.467978737958507
+        },
+        {
+          "cl_run": "04-CL",
+          "clr_run": "03-CLR",
+          "cl_wall_seconds": 6.8950391670223325,
+          "clr_wall_seconds": 7.8938667920883745,
+          "cl_cpu_seconds": 10.072867,
+          "clr_cpu_seconds": 11.686834000000001,
+          "cl_load_average_before": [
+            2.0849609375,
+            1.91357421875,
+            1.8662109375
+          ],
+          "clr_load_average_before": [
+            2.11767578125,
+            1.91015625,
+            1.86474609375
+          ],
+          "wall_speedup_pct": -12.653211048191448,
+          "cpu_speedup_pct": -13.810130271380604
+        },
+        {
+          "cl_run": "05-CL",
+          "clr_run": "06-CLR",
+          "cl_wall_seconds": 6.849201582954265,
+          "clr_wall_seconds": 7.868110417039134,
+          "cl_cpu_seconds": 10.013,
+          "clr_cpu_seconds": 11.625284,
+          "cl_load_average_before": [
+            2.06591796875,
+            1.91650390625,
+            1.86767578125
+          ],
+          "clr_load_average_before": [
+            2.05078125,
+            1.91943359375,
+            1.869140625
+          ],
+          "wall_speedup_pct": -12.949854286212425,
+          "cpu_speedup_pct": -13.868770861855939
+        }
+      ],
+      "median_wall_speedup_pct": -12.653211048191448,
+      "paired_wall_speedup_range_pct": [
+        -12.949854286212425,
+        -12.258375719019599
+      ],
+      "median_cpu_speedup_pct": -13.810130271380604,
+      "paired_cpu_speedup_range_pct": [
+        -13.868770861855939,
+        -13.467978737958507
+      ]
+    },
+    "seed30-historical": {
+      "step_years": 250000,
+      "exactness": {
+        "identical": true,
+        "call_counts": {
+          "step_ice": 333,
+          "ocean_mask": 333,
+          "march_sea_level": 332,
+          "march_glacier": 1,
+          "hydrology_ledgers": 1
+        },
+        "calls": 1000,
+        "world_steps": 1,
+        "final_world_sha256": "59a1b9e34df1ba0141742f917e13dfd3ccfac5028d0aaa2647add5ab974ee235"
+      },
+      "timing_pairs": [
+        {
+          "cl_run": "01-CL",
+          "clr_run": "02-CLR",
+          "cl_wall_seconds": 31.839308750000782,
+          "clr_wall_seconds": 32.24177508393768,
+          "cl_cpu_seconds": 33.947609,
+          "clr_cpu_seconds": 34.448254000000006,
+          "cl_load_average_before": [
+            2.05859375,
+            1.935546875,
+            1.88330078125
+          ],
+          "clr_load_average_before": [
+            2.189453125,
+            1.9873046875,
+            1.904296875
+          ],
+          "wall_speedup_pct": -1.248275980119351,
+          "cpu_speedup_pct": -1.453324746154061
+        },
+        {
+          "cl_run": "04-CL",
+          "clr_run": "03-CLR",
+          "cl_wall_seconds": 32.01743395801168,
+          "clr_wall_seconds": 32.32990987505764,
+          "cl_cpu_seconds": 34.067886,
+          "clr_cpu_seconds": 34.539309,
+          "cl_load_average_before": [
+            2.22802734375,
+            2.033203125,
+            1.92724609375
+          ],
+          "clr_load_average_before": [
+            2.10107421875,
+            1.98681640625,
+            1.908203125
+          ],
+          "wall_speedup_pct": -0.9665226975687724,
+          "cpu_speedup_pct": -1.3648883363590159
+        },
+        {
+          "cl_run": "05-CL",
+          "clr_run": "06-CLR",
+          "cl_wall_seconds": 32.37746366695501,
+          "clr_wall_seconds": 32.00887583405711,
+          "cl_cpu_seconds": 34.400538,
+          "clr_cpu_seconds": 34.136424,
+          "cl_load_average_before": [
+            2.36962890625,
+            2.10302734375,
+            1.95654296875
+          ],
+          "clr_load_average_before": [
+            2.1552734375,
+            2.0751953125,
+            1.95068359375
+          ],
+          "wall_speedup_pct": 1.1515175815882017,
+          "cpu_speedup_pct": 0.7737014281284926
+        }
+      ],
+      "median_wall_speedup_pct": -0.9665226975687724,
+      "paired_wall_speedup_range_pct": [
+        -1.248275980119351,
+        1.1515175815882017
+      ],
+      "median_cpu_speedup_pct": -1.3648883363590159,
+      "paired_cpu_speedup_range_pct": [
+        -1.453324746154061,
+        0.7737014281284926
+      ]
+    },
+    "seed30-density-4": {
+      "step_years": 250000,
+      "exactness": {
+        "identical": true,
+        "call_counts": {
+          "step_ice": 400,
+          "ocean_mask": 400,
+          "march_sea_level": 399,
+          "march_glacier": 1,
+          "hydrology_ledgers": 1
+        },
+        "calls": 1201,
+        "world_steps": 1,
+        "final_world_sha256": "a17851092880dde3411a17b9c61af4a89d7cd93ea491510de003b0250f5d0f9a"
+      },
+      "timing_pairs": [
+        {
+          "cl_run": "01-CL",
+          "clr_run": "02-CLR",
+          "cl_wall_seconds": 187.54148670798168,
+          "clr_wall_seconds": 193.6418835829245,
+          "cl_cpu_seconds": 197.537703,
+          "clr_cpu_seconds": 205.909629,
+          "cl_load_average_before": [
+            1.669921875,
+            1.9072265625,
+            1.90625
+          ],
+          "clr_load_average_before": [
+            2.10009765625,
+            1.947265625,
+            1.91943359375
+          ],
+          "wall_speedup_pct": -3.1503498943865615,
+          "cpu_speedup_pct": -4.065825401492029
+        },
+        {
+          "cl_run": "04-CL",
+          "clr_run": "03-CLR",
+          "cl_wall_seconds": 196.01391458290163,
+          "clr_wall_seconds": 190.85487325000577,
+          "cl_cpu_seconds": 206.351307,
+          "clr_cpu_seconds": 203.096336,
+          "cl_load_average_before": [
+            3.140625,
+            2.85302734375,
+            2.35888671875
+          ],
+          "clr_load_average_before": [
+            2.40234375,
+            2.3056640625,
+            2.08642578125
+          ],
+          "wall_speedup_pct": 2.7031226633327243,
+          "cpu_speedup_pct": 1.6026734229218187
+        },
+        {
+          "cl_run": "05-CL",
+          "clr_run": "06-CLR",
+          "cl_wall_seconds": 196.59830624994356,
+          "clr_wall_seconds": 197.67401224991772,
+          "cl_cpu_seconds": 206.85416800000002,
+          "clr_cpu_seconds": 209.90251,
+          "cl_load_average_before": [
+            2.48583984375,
+            2.72021484375,
+            2.41162109375
+          ],
+          "clr_load_average_before": [
+            2.4951171875,
+            2.6142578125,
+            2.423828125
+          ],
+          "wall_speedup_pct": -0.5441818010018196,
+          "cpu_speedup_pct": -1.452265625599236
+        }
+      ],
+      "median_wall_speedup_pct": -0.5441818010018196,
+      "paired_wall_speedup_range_pct": [
+        -3.1503498943865615,
+        2.7031226633327243
+      ],
+      "median_cpu_speedup_pct": -1.452265625599236,
+      "paired_cpu_speedup_range_pct": [
+        -4.065825401492029,
+        1.6026734229218187
+      ]
+    }
+  },
+  "young_clr_profile_audit_off": {
+    "repair_attempts": 12501,
+    "repair_successes": 4742,
+    "repair_full_fallbacks": 7759,
+    "repair_invalidated_nodes": 347420,
+    "repair_boundary_checks": 472012
+  }
+}

@@ -734,3 +734,33 @@ measured density crossover. M3's sparse path is not promoted. The [M3 plan amend
 uses `CL` as M4's production comparison baseline and treats `CLS` as an evaluated negative
 ablation. Keep `CLS` in M4's leave-one-out evidence only if the changed repair combination is
 measured.
+
+## M4 initial certified-repair evidence
+
+The first local repair implementation adds `CLR` (M2 `CL` plus repair) and `CLSR` (the same
+repair combined with M3 sparse geometry). Rust differential fixtures cover a localized successful
+repair, asymmetric-graph fallback, an exterior-improvement fallback and the region-size crossover.
+A deterministic 24-case weighted-line differential test matches the frozen dense reference in
+active geometry, depth, cover, thickness and volume. Python integration checks compare `CL`,
+`CLR` and `CLSR` fields and ledgers.
+
+On the registered Young Density-4, seed-30 historical, and seed-30 Density-4 openings, CL/CLR
+full-step digests matched across 685, 1,000 and 1,201 ordered calls, respectively, including each
+final world state. Three interleaved audit-off, profile-off timing pairs per workload used ten
+Rayon workers. The compact data and exact build identities are in
+`m4-registered-cl-vs-clr-summary.json`.
+
+| Workload | CL median wall, s | CLR median wall, s | Median wall change | Paired range | Median CPU change |
+|---|---:|---:|---:|---:|---:|
+| Young Density-4 | 6.849 | 7.868 | −12.65% | −12.95% to −12.26% | −13.81% |
+| Seed-30 historical | 32.017 | 32.242 | −0.97% | −1.25% to +1.15% | −1.36% |
+| Seed-30 Density-4 | 196.014 | 193.642 | −0.54% | −3.15% to +2.70% | −1.45% |
+
+Positive change means CLR was faster; negative means CLR was slower. Pre-run loads were 1.63–3.14;
+these are quiet-window results, not contention-free measurements. No workload shows a repeatable
+whole-march speedup. A separate audit-off CLR profile over the young march counted 12,501 repair
+attempts, 4,742 accepted local repairs and 7,759 full-sweep fallbacks (347,420 invalidated-node
+visits and 472,012 boundary checks). These counters show the certificate is active, while the
+timings show its bookkeeping currently costs more than it saves. Do not describe M4 as a speedup
+or as complete; plan-v2's broader deterministic adversarial fixture list, held-out data, and CLSR
+V4 gates remain open.
