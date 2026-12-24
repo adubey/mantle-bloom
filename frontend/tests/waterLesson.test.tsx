@@ -53,16 +53,17 @@ function doCalculate() {
   enter(/Your estimate for Glaciers/, "millennia");
   next();
 }
-function predict(direction = "Shorter", size = "10% to 25%") {
-  click(direction);
-  if (direction !== "About the same") click(size);
+// Raise the sunlight as the step asks, then say how much the ocean's time changed, which is only asked afterwards.
+async function measure(size = "10% to 25%") {
+  fireEvent.change(slider(), { target: { value: "4" } });
+  fireEvent.click(await screen.findByRole("button", { name: size }));
+  await arrived();
 }
 // The changed setting's numbers have arrived when the step lets the student go on.
 const arrived = () => waitFor(() => assert.ok(!button("Next").disabled));
 async function doChange(prediction = "Shorter") {
-  predict(prediction);
-  fireEvent.change(slider(), { target: { value: "4" } });
-  await arrived();
+  click(prediction);
+  await measure();
   next();
 }
 async function reach(step: 1 | 2 | 3 | 4 | 5 | 6) {
@@ -159,7 +160,7 @@ describe("a dataset change in the middle of the lesson", () => {
     const changing: WaterApi = { run: async (stop) => fake(stop, swapped && stop === 2 ? "e".repeat(64) : undefined) };
     await start(changing);
     doSee(); doRead(); doCalculate();
-    predict("Longer");
+    click("Longer");
     swapped = true;
     fireEvent.change(slider(), { target: { value: "2" } });
     await screen.findByText(/data changed/);
@@ -174,7 +175,7 @@ describe("a dataset change in the middle of the lesson", () => {
     doCalculate();
     assert.ok(heading("Change the climate"));
     assert.equal(screen.queryAllByText(/\d at today's sunlight/).length, 0, "the +2% numbers (and the notes of what they were) are not shown before the prediction");
-    predict("Longer");
+    click("Longer");
     assert.equal(slider().value, "0", "the control is back at today's sunlight");
     assert.equal(screen.queryByText("You have changed the sunlight, so your prediction is locked in."), null);
   });
@@ -352,48 +353,50 @@ describe("step 4: change the climate", () => {
     assert.ok(screen.getByText(/At today's sunlight the model gives 2,?710 years for the liquid ocean\./));
     assert.ok(screen.getByRole("columnheader", { name: "The model's time at today's sunlight" }));
     assert.ok(screen.getAllByText("6.1 days").length > 0, "the air's time is in the new column");
-    predict("Longer");
-    fireEvent.change(slider(), { target: { value: "4" } });
-    await arrived();
+    click("Longer");
+    await measure();
     assert.ok(screen.getByText(/At today's sunlight the model gives 2,?710 years/), "it stays while the table shows the new setting");
   });
 
-  it("asks for a direction and a size before the control exists, and locks both once the result is seen", async () => {
+  it("asks for a direction before the control exists, and how much only once the sunlight has been raised", async () => {
     await reach(4);
     assert.ok(heading("Change the climate"));
     assert.equal(screen.queryByRole("slider"), null);
     assert.ok(screen.getByText("Answer to unlock the sunlight control."));
-    assert.equal(screen.queryByRole("button", { name: "10% to 25%" }), null, "how much is asked once there is a direction");
     assert.ok(button("Next").disabled);
     click("Longer");
-    assert.equal(screen.queryByRole("slider"), null, "the size is still missing");
-    click("5% to 10%");
     assert.ok(slider());
+    assert.equal(screen.queryByRole("button", { name: "10% to 25%" }), null, "there is no change to measure yet");
+    assert.equal(screen.queryByRole("columnheader", { name: "The model's time" }), null);
     assert.equal(screen.queryAllByRole("textbox").length, 0, "there is no number to type");
-    assert.ok(button("Next").disabled, "the changed result has not been chosen yet");
     fireEvent.change(slider(), { target: { value: "2" } });
-    assert.ok(button("Next").disabled, "a setting other than the guided one is not the experiment");
+    assert.equal(screen.queryByRole("button", { name: "10% to 25%" }), null, "a setting other than the guided one is not the experiment");
     fireEvent.change(slider(), { target: { value: "4" } });
+    fireEvent.click(await screen.findByRole("button", { name: "5% to 10%" }));
     await arrived();
     click("About the same");
-    click("25% or more");
     assert.equal(button("Longer").getAttribute("aria-pressed"), "true", "the prediction is locked in");
-    assert.equal(button("5% to 10%").getAttribute("aria-pressed"), "true");
-    assert.equal(button("25% or more").getAttribute("aria-pressed"), "false");
-    assert.ok(screen.getAllByText(/at today's sunlight/).length > 0, "the new numbers sit beside today's");
+    click("25% or more");
+    assert.equal(button("25% or more").getAttribute("aria-pressed"), "true", "the size is read from the result, so it can be corrected");
+    assert.equal(button("5% to 10%").getAttribute("aria-pressed"), "false");
+    assert.ok(screen.getByRole("columnheader", { name: "The model's time" }), "the new times are there to compare with today's");
+    assert.match(screen.getByRole("table").textContent ?? "", /2,?280 years/);
+    assert.ok(screen.getByText(/Liquid ocean: 2,?710 years at today's sunlight, 2,?280 years at \+4%\./), "both times are beside the question");
   });
 
-  it("asks for no size when the student says the time stays the same", async () => {
+  it("asks how much even of a student who said the time would stay the same", async () => {
     await reach(4);
     click("About the same");
-    assert.equal(screen.queryByRole("button", { name: "Less than 5%" }), null);
     fireEvent.change(slider(), { target: { value: "4" } });
-    await arrived();
+    await screen.findByRole("button", { name: "Less than 5%" });
+    assert.ok(button("Next").disabled);
+    assert.ok(screen.getByText("Choose how much the time changed to continue."));
+    await measure("Less than 5%");
   });
 
   it("locks the prediction the first time the sunlight leaves today's setting, not only at the guided one", async () => {
     await reach(4);
-    predict("Longer");
+    click("Longer");
     fireEvent.change(slider(), { target: { value: "-2" } });
     assert.ok(screen.getByText("You have changed the sunlight, so your prediction is locked in."));
     assert.equal(button("Shorter").disabled, true, "a locked answer says so to the keyboard and screen readers, not only by ignoring clicks");
@@ -407,9 +410,8 @@ describe("step 4: change the climate", () => {
 
   it("holds Next while another setting than the guided one is on screen", async () => {
     await reach(4);
-    predict("Longer");
-    fireEvent.change(slider(), { target: { value: "4" } });
-    await arrived();
+    click("Longer");
+    await measure();
     fireEvent.change(slider(), { target: { value: "2" } });
     await waitFor(() => assert.ok(button("Next").disabled));
     fireEvent.change(slider(), { target: { value: "4" } });
@@ -420,9 +422,13 @@ describe("step 4: change the climate", () => {
     const lost: WaterApi = { run: async (stop) => (stop === 4 ? patched(4, "ocean", "interval_sensitive") : fake(stop)) };
     await start(lost);
     doSee(); doRead(); doCalculate();
-    await doChange();
+    click("Shorter");
+    fireEvent.change(slider(), { target: { value: "4" } });
+    await arrived();
+    assert.equal(screen.queryByRole("button", { name: "Less than 5%" }), null, "there is no change to put a size on");
+    next();
     assert.ok(screen.getByText(/cannot be compared/));
-    assert.equal(screen.queryByText(/The size of the change/), null);
+    assert.equal(screen.queryByText(/size of the change/), null);
   });
 });
 
@@ -433,7 +439,7 @@ describe("step 5: what you found", () => {
     assert.ok(screen.getByText("The model agrees with your prediction."));
     assert.ok(screen.getByText(/Liquid ocean: 2,710 years at today's sunlight, 2,280 years at \+4%\./));
     assert.ok(screen.getByText(/^changed by 1[56]\.\d%$/));
-    assert.ok(screen.getByText("The size of the change is in the range you picked."));
+    assert.ok(screen.getByText("You read the size of the change as “10% to 25%”. That is right."));
     assert.ok(screen.getByText(/Atmosphere: 6\.1 days at today's sunlight, 6\.1 days at \+4%\./));
     assert.equal(screen.getAllByText(/Time is stored water divided by the water leaving each year/).length, 3, "ocean, rivers and air");
     assert.ok(screen.getByText(/Rivers: 3\.0 days at today's sunlight, 2\.\d days at \+4%\./), "the rivers are shown beside the ocean");
@@ -448,11 +454,10 @@ describe("step 5: what you found", () => {
   it("says when the size is outside the range the student picked", async () => {
     await start();
     doSee(); doRead(); doCalculate();
-    predict("Shorter", "Less than 5%");
-    fireEvent.change(slider(), { target: { value: "4" } });
-    await arrived();
+    click("Shorter");
+    await measure("Less than 5%");
     next();
-    assert.ok(screen.getByText("The size of the change is outside the range you picked."));
+    assert.ok(screen.getByText("You read the size of the change as “Less than 5%”. The model's change is outside that range."));
     assert.ok(screen.getByText("The model agrees with your prediction."), "the direction is judged on its own");
   });
 
@@ -496,7 +501,7 @@ describe("the planet", () => {
     assert.deepEqual(selectedRows(), ["Lakes and lake ice"]);
     assert.equal(button("Lakes on the planet").getAttribute("aria-pressed"), "true");
     assert.equal(button("Next").disabled, false, "choosing a feature on the planet counts as selecting a reservoir");
-    assert.match(info(), /^Lakes: the \d+ largest are ringed/, "the button lights every lake, not the largest one");
+    assert.match(info(), /^Lakes: the \d+ largest are lit/, "the button lights every lake, not the largest one");
     assert.match(info(), /Where the water leaving it goes: Spills over \(\d+%\); Evaporates \(\d+%\)/);
     click("Glaciers and ice sheets on the planet");
     assert.deepEqual(selectedRows(), ["Glaciers and ice sheets"]);
@@ -509,9 +514,9 @@ describe("the planet", () => {
   it("shows the planet's feature for a row the student selects in the table", async () => {
     await start();
     click("Rivers");
-    assert.match(info(), /^Rivers: the 30 largest are drawn in gold, thicker where they carry more water\./, "the whole reservoir is lit, so the words are about all of it");
+    assert.match(info(), /^Rivers: the 30 largest are lit on the planet, thicker where they carry more water\./, "the whole reservoir is lit, so the words are about all of it");
     click("Lakes and lake ice");
-    assert.match(info(), /^Lakes: the \d+ largest are ringed on the planet\. Together with the smaller ones they hold about [\d,]+ km³ of water\./);
+    assert.match(info(), /^Lakes: the \d+ largest are lit on the planet\. Together with the smaller ones they hold about [\d,]+ km³ of water\./);
     click("Rivers");
     fireEvent.keyDown(frame(), { key: "ArrowRight" });
     assert.match(info(), /^River 2 of the 30 largest: about [\d,]+ km long\. At this sunlight it carries [\d,]+ m³ of water a second to (the ocean|a lake|a dry basin with no way out to the sea)\./, "a feature the student picks is described on its own");
@@ -519,7 +524,7 @@ describe("the planet", () => {
     assert.match(info(), /^Rivers: the 30 largest/, "the button lights all of them again");
     fireEvent.keyDown(frame(), { key: "ArrowRight" });
     click("Lakes and lake ice");
-    assert.match(info(), /^Lakes: the \d+ largest are ringed/);
+    assert.match(info(), /^Lakes: the \d+ largest are lit/);
     click("Rivers");
     assert.match(info(), /^Rivers: the 30 largest/, "coming back to a row lights its whole reservoir again, not the river picked before");
     click("Atmosphere");
@@ -573,7 +578,7 @@ describe("the planet", () => {
 
   it("shows the rivers at the sunlight on screen, so moving the sun changes what the planet says", async () => {
     await reach(4);
-    predict("Longer");
+    click("Longer");
     click("Rivers on the planet");
     fireEvent.keyDown(frame(), { key: "ArrowRight" });
     fireEvent.keyDown(frame(), { key: "ArrowLeft" });

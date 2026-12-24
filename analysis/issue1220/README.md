@@ -342,3 +342,14 @@ schematic positions, not routes. The 0.55 dimming and the 140 px pictures were c
 
 **Measured.** The browser walkthrough (`browser_walkthrough.json`) took 120 screenshots on both planets at 1200, 1440 and 420 px,
 with no failed click and no sideways scrolling.
+
+## Fourth round of demo notes
+
+- Step 4 asks how much the ocean's time changed only after the sunlight has been raised to +4%, with both times beside the
+  question and the new times in the table. The direction is still predicted first and locked. The size is no longer a
+  prediction, so it can be corrected.
+- "Lakes" and "Rivers" light the features in their own colours. Lit lakes are spread one pixel past their raster cells; the
+  one lake on Earth with no cell gets a dot.
+- With rivers chosen after the sunlight has moved, the page says why one river can shrink while the rivers together carry
+  more (their total rises at every step on both planets).
+- The walkthrough was rerun: 120 screenshots, no failed click.

@@ -18,7 +18,7 @@ import { useWaterMap, waterMapApi, type WaterMapApi, type WaterMapView } from ".
 import { reservoirOf, type Feature } from "./mapModel";
 import { WaterMap } from "./WaterMap";
 import {
-  availability, buildComparison, formatSig, nearestStop, picksMade, residenceOf, RESERVOIR_IDS, stockKm3, flowKm3PerYear,
+  availability, buildComparison, formatSig, nearestStop, picksMade, residenceOf, timeChangePercent, RESERVOIR_IDS, stockKm3, flowKm3PerYear,
   DEFAULT_PLANET, type Direction, type RangeId, type ReservoirId, type SizeId, type WaterPlanet, type WaterRun,
 } from "./waterModel";
 import { notModelledText, PREDICTIONS, RESERVOIR_NAME, RESERVOIR_WHAT, SIZES, timeText } from "./waterText";
@@ -90,9 +90,10 @@ function useWorkbook(water: WaterView) {
     index, setIndex, selected, opened, picked, topRow, show, toggle, showFromPlanet, pick, inspected,
     answers, answer: (id: ReservoirId, range: RangeId) => setAnswers((prev) => ({ ...prev, [id]: range })),
     prediction, size,
-    // Once a changed result has been seen the prediction is no longer a prediction.
+    // Once a changed result has been seen the prediction is no longer a prediction. The size is read from that result,
+    // so it stays open.
     predict: (value: Direction) => { if (!locked) setPrediction(value); },
-    predictSize: (value: SizeId) => { if (!locked) setSize(value); },
+    chooseSize: setSize,
     locked, guidedPicked, choose,
   };
 }
@@ -159,34 +160,36 @@ function entered(water: WaterView, work: Workbook, example?: ReservoirId): boole
   return picksMade(base, work.answers, example);
 }
 
-// Both predictions are in: a direction and, unless the student said the time stays the same, how big the change is.
-const predicted = (work: Workbook): boolean => work.prediction === "same" || (work.prediction !== null && work.size !== null);
-
 function ChangeBody({ water, work }: { water: WaterView; work: Workbook }) {
   const base = water.baseline;
   const target = base ? formatSigned(base.guidedStop) : "";
   // What the student is asked to move from: the ocean's time at today's sunlight.
   const todayOcean = base ? residenceOf(base.rows.ocean) : null;
+  const predicted = work.prediction !== null;
+  // The student has raised the sunlight as asked and its numbers are on screen, so there is a change to measure.
+  const changed = seenChange(water, work);
+  const newOcean = changed && water.guided ? residenceOf(water.guided.rows.ocean) : null;
   return (
     <>
       <p>{t("water.step4.question")}</p>
       {todayOcean && <p>{t("water.step4.today", { time: timeText(todayOcean) })}</p>}
       <Choices options={PREDICTIONS} value={work.prediction} onChange={work.predict} disabled={work.locked} />
-      {(work.prediction === "longer" || work.prediction === "shorter") && (
-        <>
-          <p>{t("water.step4.size")}</p>
-          <Choices options={SIZES} value={work.size} onChange={work.predictSize} disabled={work.locked} />
-        </>
-      )}
-      {!predicted(work) && <p className="lesson-note">{t("water.step4.locked")}</p>}
-      {predicted(work) && base && (
+      {!predicted && <p className="lesson-note">{t("water.step4.locked")}</p>}
+      {predicted && base && (
         <>
           <p>{t("water.step4.target", { target })}</p>
           {work.locked && <p className="lesson-note">{t("water.step4.lockedIn")}</p>}
           <SunlightSlider water={water} work={work} run={base} />
+          {todayOcean && newOcean && (
+            <>
+              <p>{t("water.result.beforeAfter", { name: t(RESERVOIR_NAME.ocean), before: timeText(todayOcean), after: timeText(newOcean), target })}</p>
+              <p>{t("water.step4.size")}</p>
+              <Choices options={SIZES} value={work.size} onChange={work.chooseSize} />
+            </>
+          )}
         </>
       )}
-      <Hint show={!changeDone(water, work)}>{predicted(work) ? t("water.hint.target", { target }) : t("water.hint.prediction")}</Hint>
+      <Hint show={!changeDone(water, work)}>{!predicted ? t("water.hint.prediction") : !changed ? t("water.hint.target", { target }) : t("water.hint.size")}</Hint>
     </>
   );
 }
@@ -194,16 +197,18 @@ function ChangeBody({ water, work }: { water: WaterView; work: Workbook }) {
 // The guided setting's own answer is the one on screen.
 const onGuided = (water: WaterView): boolean => !!water.baseline && water.run?.sunlight === water.baseline.guidedStop;
 
-function changeDone(water: WaterView, work: Workbook): boolean {
-  return predicted(work) && work.guidedPicked && water.guided !== null && onGuided(water);
-}
+const seenChange = (water: WaterView, work: Workbook): boolean => work.prediction !== null && work.guidedPicked && water.guided !== null && onGuided(water);
+
+// There is a size to pick only where the ocean has a time at both settings.
+const measurable = (water: WaterView): boolean => !!water.baseline && !!water.guided && timeChangePercent(water.baseline, water.guided, "ocean") !== null;
+
+const changeDone = (water: WaterView, work: Workbook): boolean => seenChange(water, work) && (work.size !== null || !measurable(water));
 
 function FoundBody({ water, work }: { water: WaterView; work: Workbook }) {
   const { baseline, guided } = water;
   const comparison = useMemo(() => (baseline && guided ? buildComparison(baseline, guided) : null), [baseline, guided]);
   if (!baseline || !guided || !comparison) return <p className="lesson-note" role="status">{t("water.loading")}</p>;
-  const size = work.prediction === "same" ? null : work.size;
-  return <WaterResult baseline={baseline} guided={guided} comparison={comparison} prediction={work.prediction} size={size} />;
+  return <WaterResult baseline={baseline} guided={guided} comparison={comparison} prediction={work.prediction} size={work.size} />;
 }
 
 function ExploreBody({ water, work }: { water: WaterView; work: Workbook }) {
@@ -237,13 +242,14 @@ function Problem({ water }: { water: WaterView }) {
   );
 }
 
-// What each step shows in the table: the model's time stays hidden until the student has made their own.
-function stageFor(index: number): TableColumns {
+// What each step shows in the table: the model's time stays hidden until the student has made their own. Once they have
+// raised the sunlight as step 4 asks, its new times are there to compare with today's.
+function stageFor(index: number, changed: boolean): TableColumns {
   switch (index) {
     case SEE: return {};
     case READ: return { flow: true };
     case CALC: return { flow: true, estimate: true };
-    case CHANGE: return { flow: true, today: true };
+    case CHANGE: return { flow: true, today: true, model: changed };
     case FOUND: return { flow: true, estimate: true, model: true };
     default: return { flow: true, model: true, change: true };
   }
@@ -253,7 +259,8 @@ function stageFor(index: number): TableColumns {
 // version of the data than the numbers) a note that the lesson goes on without it.
 function MapSlot({ view, run, work }: { view: WaterMapView; run: WaterRun; work: Workbook }) {
   if (view.map && view.map.fingerprint === run.dataset.fingerprint) {
-    return <WaterMap map={view.map} run={run} selected={work.selected} picked={work.picked} onSelect={work.showFromPlanet} onPick={work.pick} flow={work.index === SEE ? null : work.opened} />;
+    return <WaterMap map={view.map} run={run} selected={work.selected} picked={work.picked} onSelect={work.showFromPlanet} onPick={work.pick} flow={work.index === SEE ? null : work.opened}
+      riverNote={work.selected === "rivers" && (work.index === EXPLORE || (work.index === CHANGE && work.locked))} />;
   }
   if (view.map || view.failed) {
     return (
@@ -295,7 +302,7 @@ function TableAside({ water, work, example }: { water: WaterView; work: Workbook
   const answering = work.index === CALC;
   return (
     <>
-      <ReservoirTable run={whichRun(water, work)} against={baseline} columns={stageFor(work.index)} selected={work.selected} onSelect={work.show} topRow={work.topRow}
+      <ReservoirTable run={whichRun(water, work)} against={baseline} columns={stageFor(work.index, seenChange(water, work))} selected={work.selected} onSelect={work.show} topRow={work.topRow}
         opened={work.opened} onToggle={work.index >= READ ? work.toggle : undefined} answers={work.answers}
         onAnswer={answering ? work.answer : undefined} exampleId={example} />
       {water.busy && live && <p className="lesson-note" role="status">{t("water.updating")}</p>}

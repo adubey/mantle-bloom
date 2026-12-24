@@ -110,11 +110,10 @@ answers, and `WaterLesson.tsx` is the wizard. The rules that keep it honest are 
   months to a few years, decades, centuries, thousands of years; `RANGE_IDS` and `rangeOfYears` in `waterModel.ts`).
   The model's times stay off screen until the student has picked; the pick is then answered in words ("Right range",
   "One range away", "Further off") with the model's time. Nothing is scored and a wrong pick never holds the student
-  back. A reservoir with no calculated time has no choice and says why in words. The one number the student still types
-  (the new ocean estimate in step 4) is a text box that accepts thousands separators ("2,280"), because the table
-  writes numbers that way and a number box discards a comma, leaving the step unable to be finished.
+  back. A reservoir with no calculated time has no choice and says why in words.
 - **A prediction is made before the changed result is seen**, and is locked the first time the sunlight leaves today's
-  setting. The guided comparison is built from the two fixed answers (today's and the guided stop), so exploring other
+  setting. **The size of the change is asked afterwards:** once the guided setting's numbers are on screen the student
+  picks a range for how much the ocean's time changed, read from the table. The guided comparison is built from the two fixed answers (today's and the guided stop), so exploring other
   stops cannot change it.
 - **A dataset that changes mid-lesson restarts the lesson** (the hook refuses to mix answers from two datasets, and a
   reload clears what the student did against the old one).
@@ -129,10 +128,12 @@ answers, and `WaterLesson.tsx` is the wizard. The rules that keep it honest are 
 - **The planet is a prepared picture, never a live run.** `WaterMap.tsx` draws the dataset's map block as a globe on a
   canvas (`mapModel.ts` holds the pure parts: parsing, picking, painting). The student drags it to turn it and clicks an
   ocean, a lake, a river or an ice sheet; the same selection drives the table's highlighted row and the paragraph that
-  says where the water leaving that place goes. Selecting a reservoir's row lights the whole reservoir (every lake ringed,
-  every river in gold, all the ice or ocean brightened) and dims everything else; picking one feature on the planet
+  says where the water leaving that place goes. Selecting a reservoir's row lights the whole reservoir in its own colour
+  (every lake, spread a little so small ones show, every river, all the ice or ocean) and dims everything else; picking one feature on the planet
   lights that feature alone. Only the rivers' thickness follows the sunlight; lakes and ice are drawn as the settled
-  planet because they take centuries to change, and a note says so.
+  planet because they take centuries to change, and a note says so. Once the student has moved the sunlight, choosing
+  the rivers also explains why one river can shrink while the rivers together carry more: a lake on its way can start
+  or stop spilling.
 - **"Where does it go?" draws arrows on the planet** (`flowArrows.ts`, pure geometry with tests): one arrow per path the
   row's water leaves by, from where that kind of place is in view to where the water goes, thicker for a bigger share
   and named with its share. Only the row opened last is drawn, in the step that reads the flows and in Explore (where the

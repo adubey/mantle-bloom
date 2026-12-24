@@ -24,7 +24,7 @@ export interface WaterResultProps {
   guided: WaterRun;
   comparison: ComparisonRow[];
   prediction: Direction | null;
-  // How big the student said the change in the ocean's time would be; null if they said it would stay the same.
+  // The size of the change in the ocean's time, as the student read it from the changed numbers.
   size: SizeId | null;
 }
 
@@ -38,7 +38,7 @@ function Prediction({ comparison, prediction, size, change, target }: {
   return (
     <>
       <div className="lesson-compare">
-        <div>{t("water.result.mine")}<strong>{mine ? t(mine.label) : t("common.dash")}</strong>{size && <span>{t(SIZE_TEXT[size])}</span>}</div>
+        <div>{t("water.result.mine")}<strong>{mine ? t(mine.label) : t("common.dash")}</strong></div>
         <div>
           {t("water.result.model")}<strong>{measured ? t(DIRECTION_TEXT[measured]) : t("common.dash")}</strong>
           {change !== null && <span>{t("water.result.changedBy", { percent: formatNumber(Math.abs(change), 1) })}</span>}
@@ -48,7 +48,7 @@ function Prediction({ comparison, prediction, size, change, target }: {
         <p>{t("water.result.beforeAfter", { name: t(RESERVOIR_NAME.ocean), before: timeText(ocean.baseline), after: timeText(ocean.guided), target })}</p>
       )}
       <p>{outcome === null ? t("water.result.noOcean") : outcome ? t("water.result.matched") : t("water.result.differed")}</p>
-      {size && change !== null && <p>{sizeOfChange(change) === size ? t("water.result.sizeRight") : t("water.result.sizeWrong")}</p>}
+      {size && change !== null && <p>{t(sizeOfChange(change) === size ? "water.result.sizeRight" : "water.result.sizeWrong", { size: t(SIZE_TEXT[size]) })}</p>}
     </>
   );
 }

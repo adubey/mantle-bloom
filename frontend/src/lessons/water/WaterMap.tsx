@@ -11,7 +11,7 @@ import { ScreenProjector, trueLatLonDegAt } from "../../screenProjector";
 import { formatNumber, t } from "../i18n";
 import { findAnchors, flowArrows, type Arrow } from "./flowArrows";
 import {
-  bestViewCentre, classGrid, defaultFeature, lakeCentre, paintGlobe, pickFeature, riverFlow, riverWeights, stepFeature,
+  CLASS_FIRST_LAKE, DIM, LIT_LAKE_RGB, bestViewCentre, classGrid, defaultFeature, lakeCentre, paintGlobe, pickFeature, riverFlow, riverWeights, stepFeature,
   ICE_RGB, LAKE_RGB, LAND_RGB, OCEAN_RGB, type Feature, type WaterMapData,
 } from "./mapModel";
 import { flowText, MAP_KIND_TEXT, MOUTH_TEXT } from "./waterText";
@@ -146,19 +146,19 @@ function draw(canvas: HTMLCanvasElement | null, map: WaterMapData, run: WaterRun
     const picked = selected?.kind === "river" && (whole || selected.index === index);
     ctx.save();
     ctx.lineCap = "round";
-    traceRiver(ctx, projector, river.segments, picked ? `rgb(${SELECTED_RGB})` : `rgba(${RIVER_RGB}, 0.95)`, base * weights[index] * (picked ? 1.8 : 1));
+    traceRiver(ctx, projector, river.segments, picked ? `rgb(${RIVER_RGB})` : `rgba(${RIVER_RGB}, ${selected === null ? 0.95 : DIM})`, base * weights[index] * (picked ? 1.8 : 1));
     ctx.restore();
   });
   if (selected?.kind === "lake") {
-    // A ring round each lake in view: a lake is often smaller than a pixel of the picture, so its raster cells alone would be missed.
-    ctx.strokeStyle = `rgb(${SELECTED_RGB})`;
-    ctx.lineWidth = whole ? 1.5 : 2.5;
-    for (const lake of whole ? map.lakes : [map.lakes[selected.index]]) {
+    // A lake too small to have a cell of its own in the raster would not be lit at all: it gets a dot of its own colour.
+    ctx.fillStyle = `rgb(${LIT_LAKE_RGB.join(",")})`;
+    map.lakes.forEach((lake, index) => {
+      if ((!whole && selected.index !== index) || map.classes.includes(CLASS_FIRST_LAKE + index)) return;
       const [x, y] = projector.point(lakeCentre(lake));
       ctx.beginPath();
-      ctx.arc(x, y, whole ? 6 : 10, 0, 2 * Math.PI);
-      ctx.stroke();
-    }
+      ctx.arc(x, y, 2.5, 0, 2 * Math.PI);
+      ctx.fill();
+    });
   }
   if (flow !== null) {
     const anchors = findAnchors(map, cells, SIZE, rotation);
@@ -190,9 +190,11 @@ export interface WaterMapProps {
   onPick: (feature: Feature) => void;
   // The reservoir whose "Where does it go?" is open: an arrow is drawn for each path its water leaves by.
   flow?: ReservoirId | null;
+  // Explain under the planet why one river can shrink while the sunlight grows.
+  riverNote?: boolean;
 }
 
-export function WaterMap({ map, run, selected, picked, onSelect, onPick, flow = null }: WaterMapProps) {
+export function WaterMap({ map, run, selected, picked, onSelect, onPick, flow = null, riverNote = false }: WaterMapProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [rotation, setRotation] = useState<Mat3>(() => {
     const [lat, lon] = bestViewCentre(map);
@@ -262,6 +264,7 @@ export function WaterMap({ map, run, selected, picked, onSelect, onPick, flow = 
         <span className="lesson-planet-land"><span className="lesson-planet-swatch" style={{ background: `rgb(${LAND_RGB.join(",")})` }} aria-hidden="true" /> {t(MAP_KIND_TEXT.land)}</span>
       </div>
       <p className="lesson-planet-info" role="status" aria-live="polite"><Info map={map} run={run} feature={active} whole={whole} /></p>
+      {riverNote && <p className="lesson-note">{t("water.map.riversWhy")}</p>}
       {flow !== null && <p className="lesson-note">{t("water.map.arrows")}</p>}
       <p className="lesson-note">{t("water.map.note")}</p>
     </section>

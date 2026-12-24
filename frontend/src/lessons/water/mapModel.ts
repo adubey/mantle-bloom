@@ -258,6 +258,9 @@ export const ICE_RGB: Rgb = [238, 243, 248];
 export const LAKE_RGB: Rgb = [96, 214, 224];
 export const COAST_RGB: Rgb = [222, 226, 214];
 const BRIGHTEN = 70;
+export const LIT_LAKE_RGB: Rgb = [LAKE_RGB[0] + BRIGHTEN, 255, 255];
+// Lit lakes are drawn this many pixels wider than their cells: most are only a few pixels across.
+const LAKE_GROW_PX = 1;
 // What is not selected is darkened to this share of its colour while something is, so the selection stands out whatever its own colour is
 // (brightening white ice, or a thin river, would show nothing).
 export const DIM = 0.55;
@@ -265,7 +268,8 @@ export const DIM = 0.55;
 // Whether a raster cell belongs to the selection: one feature, or with `whole` every feature of its kind (all the lakes). Rivers are
 // strokes drawn over the raster, so no cell is a river's.
 function cellMatches(cell: number, selected: Feature | null, whole: boolean): boolean {
-  if (selected === null) return false;
+  // OUTSIDE is a high code, so without this every pixel off the globe would count as a lake.
+  if (selected === null || cell === OUTSIDE) return false;
   if (selected.kind === "ocean") return cell === CLASS_OCEAN;
   if (selected.kind === "ice") return cell === CLASS_ICE;
   if (selected.kind === "lake") return whole ? cell >= CLASS_FIRST_LAKE : cell === CLASS_FIRST_LAKE + selected.index;
@@ -326,7 +330,23 @@ export function paintGlobe(map: WaterMapData, { size, projection, rotation, sele
       pixels.set([colour[0] * keep + lift, colour[1] * keep + lift, colour[2] * keep + lift, 255], index * 4);
     }
   }
+  if (selected?.kind === "lake") growLakes(pixels, cells, size, selected, whole);
   return pixels;
+}
+
+// Spread each lit lake's colour over the pixels around it, staying on the globe.
+function growLakes(pixels: Uint8ClampedArray, cells: Uint8Array, size: number, selected: Feature, whole: boolean): void {
+  for (let index = 0; index < cells.length; index++) {
+    if (!cellMatches(cells[index], selected, whole)) continue;
+    const px = index % size;
+    const py = (index - px) / size;
+    for (let y = Math.max(0, py - LAKE_GROW_PX); y <= Math.min(size - 1, py + LAKE_GROW_PX); y++) {
+      for (let x = Math.max(0, px - LAKE_GROW_PX); x <= Math.min(size - 1, px + LAKE_GROW_PX); x++) {
+        const near = y * size + x;
+        if (cells[near] !== OUTSIDE) pixels.set([...LIT_LAKE_RGB, 255], near * 4);
+      }
+    }
+  }
 }
 
 // A river's line width (as a multiple of the page's base line width) at one stop: the square root of its share of the biggest

@@ -215,8 +215,10 @@ class Walk:
         self.shot(planet, width, "3-calculate", {"estimateBoxes": boxes})
         self.click("Next")
         self.click("Shorter")
-        self.click("10% to 25%")
         self.b.js("window.__w.set(document.querySelector('input[type=range]'), 4); return true;")
+        # How much the time changed is asked once the changed numbers are on screen.
+        self.wait_for("[...document.querySelectorAll('button')].some((b) => b.textContent.trim() === '10% to 25%')")
+        self.click("10% to 25%")
         self.wait_for("![...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Next').disabled")
         time.sleep(0.5)
         self.shot(planet, width, "4-change")
