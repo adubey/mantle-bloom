@@ -37,7 +37,9 @@ from pathlib import Path
 
 FIELD_RE = re.compile(r"([a-z][a-z0-9_]*): (\[[^\]]*\]|[^,}]+)")
 OUTER_RE = re.compile(r"MANTLE_BLOOM_ICE_PROFILE (setup_us=.*)")
-CALL_DONE_RE = re.compile(r"MANTLE_BLOOM_ICE_PROFILE call_done plastic_bodies=(\d+)")
+CALL_DONE_RE = re.compile(
+    r"^MANTLE_BLOOM_ICE_PROFILE call_done plastic_bodies=(\d+) setup_record=(true|false)$"
+)
 BODY_RE = re.compile(r"\[ice-profile-body\] body=(\d+) nodes=(\d+) PlasticProfile \{(.*)\}")
 OUTER_FIELD_RE = re.compile(r"([a-z][a-z0-9_]*)=(\d+)")
 RUN_RE = re.compile(r"^MANTLE_BLOOM_ISSUE1303_PROFILE_RUN (\{.*\})$")
@@ -127,9 +129,14 @@ def validate_profile_run(run: dict, run_path: Path, expected_arm: str = "R") -> 
 
 def _validate_completed_profile_call(
     path: Path, outer: dict | None, bodies: list[dict], plastic_body_count: int | None,
+    setup_record_emitted: bool | None,
 ) -> None:
     if plastic_body_count is None:
         raise ValueError(f"{path}: Rust call has no explicit completion summary")
+    if setup_record_emitted is None:
+        raise ValueError(f"{path}: Rust completion summary omits setup-record status")
+    if setup_record_emitted != (outer is not None):
+        raise ValueError(f"{path}: Rust setup-record status does not match outer profile")
     if plastic_body_count != len(bodies):
         raise ValueError(f"{path}: Rust completion body count does not match body profiles")
     if outer is not None and outer.get("plastic_bodies") != len(bodies):
@@ -145,6 +152,7 @@ def validate_profile_stream(path: Path, run: dict, run_path: Path) -> list[tuple
     bodies: list[dict] = []
     outer = None
     plastic_body_count = None
+    setup_record_emitted = None
     expected_id = run["profile_run"]["run_id"]
     for line in path.read_text().splitlines():
         match = RUN_RE.match(line)
@@ -164,21 +172,26 @@ def validate_profile_stream(path: Path, run: dict, run_path: Path) -> list[tuple
                 bodies = []
                 outer = None
                 plastic_body_count = None
+                setup_record_emitted = None
             else:
                 if current_index != index:
                     raise ValueError(f"{path}: profile call end has no matching start")
-                _validate_completed_profile_call(path, outer, bodies, plastic_body_count)
+                _validate_completed_profile_call(
+                    path, outer, bodies, plastic_body_count, setup_record_emitted,
+                )
                 records.append((outer, bodies))
                 current_index = None
                 bodies = []
                 outer = None
                 plastic_body_count = None
+                setup_record_emitted = None
             continue
         completion_match = CALL_DONE_RE.search(line)
         if completion_match:
             if current_index is None or plastic_body_count is not None:
                 raise ValueError(f"{path}: Rust completion summary is outside or duplicated")
             plastic_body_count = int(completion_match.group(1))
+            setup_record_emitted = completion_match.group(2) == "true"
             continue
         body_match = BODY_RE.search(line)
         if body_match:

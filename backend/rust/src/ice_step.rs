@@ -590,6 +590,7 @@ pub fn step_ice<'py>(
         let mut in_domain = vec![false; n];
         let mut body_outs: Vec<BodyOut> = Vec::new();
         let mut plastic_body_count = 0;
+        let setup_record_emitted = any_members;
         let mut snow_melted_acc = NeumaierSum::default();
 
         if any_members {
@@ -1101,6 +1102,7 @@ pub fn step_ice<'py>(
             (land_m3, ocean_retained_m3, retained_m3, bare_melted_m3),
             body_outs,
             plastic_body_count,
+            setup_record_emitted,
         )
     });
 
@@ -1120,6 +1122,7 @@ pub fn step_ice<'py>(
         frozen_tuple,
         body_outs,
         plastic_body_count,
+        setup_record_emitted,
     ) = result;
 
     let mut py_bodies = Vec::with_capacity(body_outs.len());
@@ -1165,7 +1168,9 @@ pub fn step_ice<'py>(
     )?;
 
     if probe {
-        eprintln!("MANTLE_BLOOM_ICE_PROFILE call_done plastic_bodies={plastic_body_count}");
+        eprintln!(
+            "MANTLE_BLOOM_ICE_PROFILE call_done plastic_bodies={plastic_body_count} setup_record={setup_record_emitted}"
+        );
     }
 
     Ok(out.into_any().unbind())

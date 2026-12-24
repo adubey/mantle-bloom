@@ -190,7 +190,7 @@ def test_extractor_rejects_missing_c_specific_profile_counters(tmp_path):
         "MANTLE_BLOOM_ISSUE1303_STEP_START run_id=abcdef123456 index=0",
         "[ice-profile-body] body=0 nodes=1 PlasticProfile { shadow_ns: 0, shadow_edges: 0 }",
         "MANTLE_BLOOM_ICE_PROFILE setup_us=0 solve_us=1 domain_gather_us=0 plastic_bodies=1 rayon_workers=1",
-        "MANTLE_BLOOM_ICE_PROFILE call_done plastic_bodies=1",
+        "MANTLE_BLOOM_ICE_PROFILE call_done plastic_bodies=1 setup_record=true",
         "MANTLE_BLOOM_ISSUE1303_STEP_END run_id=abcdef123456 index=0",
     )))
 
@@ -209,7 +209,7 @@ def test_extractor_rejects_matching_profile_stream_with_a_missing_call(tmp_path)
     profile_path.write_text("\n".join((
         _profile_marker(run),
         "MANTLE_BLOOM_ISSUE1303_STEP_START run_id=abcdef123456 index=0",
-        "MANTLE_BLOOM_ICE_PROFILE call_done plastic_bodies=0",
+        "MANTLE_BLOOM_ICE_PROFILE call_done plastic_bodies=0 setup_record=false",
         "MANTLE_BLOOM_ISSUE1303_STEP_END run_id=abcdef123456 index=0",
     )))
 
@@ -235,6 +235,46 @@ def test_extractor_rejects_missing_rust_completion_summary_even_with_call_wrappe
         extractor.extract(profile_path, "missing-rust-summary", [], run_path, "C")
 
 
+def test_extractor_rejects_missing_uniform_body_setup_profile(tmp_path):
+    import json
+
+    extractor = _extractor()
+    run_path = tmp_path / "bench.json"
+    run = _profile_run("C")
+    run_path.write_text(json.dumps(run))
+    profile_path = tmp_path / "profile.log"
+    profile_path.write_text("\n".join((
+        _profile_marker(run),
+        "MANTLE_BLOOM_ISSUE1303_STEP_START run_id=abcdef123456 index=0",
+        "MANTLE_BLOOM_ICE_PROFILE call_done plastic_bodies=0 setup_record=true",
+        "MANTLE_BLOOM_ISSUE1303_STEP_END run_id=abcdef123456 index=0",
+    )))
+
+    with pytest.raises(ValueError, match="setup-record status does not match outer profile"):
+        extractor.extract(profile_path, "missing-uniform-setup", [], run_path, "C")
+
+
+def test_extractor_accepts_uniform_only_call_with_explicit_setup_record(tmp_path):
+    import json
+
+    extractor = _extractor()
+    run_path = tmp_path / "bench.json"
+    run = _profile_run("C")
+    run_path.write_text(json.dumps(run))
+    profile_path = tmp_path / "profile.log"
+    profile_path.write_text("\n".join((
+        _profile_marker(run),
+        "MANTLE_BLOOM_ISSUE1303_STEP_START run_id=abcdef123456 index=0",
+        "MANTLE_BLOOM_ICE_PROFILE setup_us=0 solve_us=1 domain_gather_us=0 plastic_bodies=0 rayon_workers=1",
+        "MANTLE_BLOOM_ICE_PROFILE call_done plastic_bodies=0 setup_record=true",
+        "MANTLE_BLOOM_ISSUE1303_STEP_END run_id=abcdef123456 index=0",
+    )))
+
+    summary = extractor.extract(profile_path, "uniform-only", [], run_path, "C")
+    assert summary["calls"][0]["body_count"] == 0
+    assert summary["calls"][0]["solve_wall_ns"] == 1000
+
+
 def test_full_step_digest_profile_round_trips_through_extractor(tmp_path):
     import json
 
@@ -246,7 +286,7 @@ def test_full_step_digest_profile_round_trips_through_extractor(tmp_path):
     profile_path.write_text("\n".join((
         _profile_marker(run),
         "MANTLE_BLOOM_ISSUE1303_STEP_START run_id=abcdef123456 index=0",
-        "MANTLE_BLOOM_ICE_PROFILE call_done plastic_bodies=0",
+        "MANTLE_BLOOM_ICE_PROFILE call_done plastic_bodies=0 setup_record=false",
         "MANTLE_BLOOM_ISSUE1303_STEP_END run_id=abcdef123456 index=0",
     )))
 
