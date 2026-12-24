@@ -3,7 +3,7 @@ import { afterEach, describe, it } from "node:test";
 import { rotationForCenter } from "../src/rotation";
 import {
   COAST_RGB, ICE_RGB, bestViewCentre, KEYBOARD_LAKES, KEYBOARD_RIVERS, LAKE_RGB, LAND_RGB, OCEAN_RGB, classAt, defaultFeature, featureOrder, parseMapBody,
-  paintGlobe, pickFeature, reservoirOf, riverFlow, riverWeights, sameFeature, stepFeature, type Feature, type WaterMapData,
+  DIM, paintGlobe, pickFeature, reservoirOf, riverFlow, riverWeights, sameFeature, stepFeature, type Feature, type WaterMapData,
 } from "../src/lessons/water/mapModel";
 import { waterMapApi } from "../src/lessons/water/useWaterMap";
 import { DATASETS, DATASET, mapBody } from "./waterFixtures";
@@ -229,6 +229,8 @@ describe("which feature the table and the keyboard stand for", () => {
 describe("painting the planet", () => {
   const SIZE = 64;
   const centred = (lat: number, lon: number) => rotationForCenter((lat * Math.PI) / 180, (lon * Math.PI) / 180);
+  // A colour darkened the way the canvas rounds it (halves go to the even number), which is not Math.round.
+  const dimmed = (rgb: readonly number[]) => Array.from(Uint8ClampedArray.from(rgb.map((v) => v * DIM)));
   const pixel = (pixels: Uint8ClampedArray, x: number, y: number) => Array.from(pixels.slice((y * SIZE + x) * 4, (y * SIZE + x) * 4 + 4));
   const paint = (lat: number, lon: number, selected: Feature | null = null) =>
     paintGlobe(tiny(), { size: SIZE, projection: "globe", rotation: centred(lat, lon), selected });
@@ -264,14 +266,33 @@ describe("painting the planet", () => {
     assert.ok(coastOf(southPole) > 10 && coastOf(southPole) !== coastOf(pixels), "a different view draws a different coast");
   });
 
-  it("brightens only the selected feature, and turning the planet moves what is under the middle", () => {
-    const plain = paint(22.5, -135);
+  it("brightens the selected feature and dims everything else, and turning the planet moves what is under the middle", () => {
     const picked = paint(22.5, -135, { kind: "ocean" });
     assert.deepEqual(pixel(picked, SIZE / 2, SIZE / 2).slice(0, 3), OCEAN_RGB.map((v) => Math.min(255, v + 70)));
     const other = paint(22.5, -135, { kind: "lake", index: 0 });
-    assert.deepEqual(pixel(other, SIZE / 2, SIZE / 2), pixel(plain, SIZE / 2, SIZE / 2), "another feature's selection leaves the ocean as it was");
+    assert.deepEqual(pixel(other, SIZE / 2, SIZE / 2).slice(0, 3), dimmed(OCEAN_RGB), "another feature's selection dims the ocean");
+    assert.deepEqual(pixel(paint(22.5, -135), SIZE / 2, SIZE / 2).slice(0, 3), [...OCEAN_RGB], "with nothing selected nothing is dimmed");
     assert.notDeepEqual(pixel(paint(22.5, -135), SIZE / 2, SIZE / 2), pixel(paint(80, 0), SIZE / 2, SIZE / 2));
     assert.deepEqual(pixel(paint(22.5, 112.5, { kind: "lake", index: 0 }), SIZE / 2, SIZE / 2).slice(0, 3), LAKE_RGB.map((v) => Math.min(255, v + 70)));
+  });
+
+  it("lights every lake when the whole reservoir is selected, but only the one when a single lake is", () => {
+    const second = (selected: Feature, whole: boolean) =>
+      pixel(paintGlobe(tiny(), { size: SIZE, projection: "globe", rotation: centred(22.5, 157.5), selected, whole }), SIZE / 2, SIZE / 2).slice(0, 3);
+    assert.deepEqual(second({ kind: "lake", index: 0 }, true), LAKE_RGB.map((v) => Math.min(255, v + 70)), "the second lake is lit with the first");
+    assert.deepEqual(second({ kind: "lake", index: 0 }, false), dimmed(LAKE_RGB), "and is dimmed when only the first is selected");
+  });
+
+  it("makes the ice stand out by dimming what is round it, because white ice cannot be made brighter", () => {
+    const ice = paint(80, 0, { kind: "ice" });
+    assert.deepEqual(pixel(ice, SIZE / 2, SIZE / 2).slice(0, 3), ICE_RGB.map((v) => Math.min(255, v + 70)));
+    const land = pixel(paint(-80, 0, { kind: "ice" }), SIZE / 2, SIZE / 2).slice(0, 3);
+    assert.deepEqual(land, dimmed(LAND_RGB));
+  });
+
+  it("dims the whole planet while a river is selected, since the river is a stroke drawn over it", () => {
+    const middle = pixel(paint(22.5, -135, { kind: "river", index: 0 }), SIZE / 2, SIZE / 2).slice(0, 3);
+    assert.deepEqual(middle, dimmed(OCEAN_RGB));
   });
 });
 

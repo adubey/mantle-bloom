@@ -406,6 +406,8 @@
   "water.map.kind.land": "Land",
   "water.map.info.ocean": "Ocean: {area} million km² of the planet. It holds almost all of its liquid water.",
   "water.map.info.lake": "Lake {rank} of the {count} largest: {volume} km³ of water, covering about {area} km² and up to {depth} m deep.",
+  "water.map.info.lakes": "Lakes: the {count} largest are ringed on the planet. Together with the smaller ones they hold about {volume} km³ of water.",
+  "water.map.info.rivers": "Rivers: the {count} largest are drawn in gold, thicker where they carry more water. Click one to see how much it carries.",
   "water.map.info.river": "River {rank} of the {count} largest: about {length} km long. At this sunlight it carries {flow} m³ of water a second to {mouth}.",
   "water.map.info.ice": "Glaciers and ice sheets: {area} million km², {thickness} m thick on average and up to {max} m.",
   "water.map.info.none": "Nothing is picked. Click the planet, or choose from the list under it.",

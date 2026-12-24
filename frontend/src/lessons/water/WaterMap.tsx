@@ -36,8 +36,16 @@ function ListedWords({ run, reservoir }: { run: WaterRun; reservoir: ReservoirId
   return <> {t("water.map.goes", { list })}</>;
 }
 
-function Info({ map, run, feature }: { map: WaterMapData; run: WaterRun; feature: Feature | null }) {
+function Info({ map, run, feature, whole }: { map: WaterMapData; run: WaterRun; feature: Feature | null; whole: boolean }) {
   if (!feature) return <>{t("water.map.info.none")}</>;
+  // The table's row is selected and no single feature was picked: say what the whole reservoir is, not about its largest member.
+  if (whole && feature.kind === "lake") {
+    const volume = map.lakes.reduce((sum, lake) => sum + lake.volumeKm3, 0) + map.otherLakesKm3;
+    return <>{t("water.map.info.lakes", { count: map.lakes.length, volume: formatSig(volume, 2) })}<ListedWords run={run} reservoir="lakes" /></>;
+  }
+  if (whole && feature.kind === "river") {
+    return <>{t("water.map.info.rivers", { count: map.rivers.length })}<ListedWords run={run} reservoir="rivers" /></>;
+  }
   const stop = nearestStop(run.sunlight, Object.keys(map.flows).map(Number));
   switch (feature.kind) {
     case "ocean":
@@ -75,29 +83,32 @@ function Info({ map, run, feature }: { map: WaterMapData; run: WaterRun; feature
   }
 }
 
-function draw(canvas: HTMLCanvasElement | null, map: WaterMapData, run: WaterRun, rotation: Mat3, selected: Feature | null) {
+function draw(canvas: HTMLCanvasElement | null, map: WaterMapData, run: WaterRun, rotation: Mat3, selected: Feature | null, whole: boolean) {
   const ctx = canvas?.getContext("2d");
   if (!canvas || !ctx) return;
   ctx.clearRect(0, 0, SIZE, SIZE);
-  ctx.putImageData(new ImageData(paintGlobe(map, { size: SIZE, projection: "globe", rotation, selected }), SIZE, SIZE), 0, 0);
+  ctx.putImageData(new ImageData(paintGlobe(map, { size: SIZE, projection: "globe", rotation, selected, whole }), SIZE, SIZE), 0, 0);
   const projector = new ScreenProjector("globe", rotation, SIZE, SIZE);
   const stop = nearestStop(run.sunlight, Object.keys(map.flows).map(Number));
   const weights = riverWeights(map, stop);
   const base = SIZE / 1100 + 0.6;
   map.rivers.forEach((river, index) => {
-    const picked = selected?.kind === "river" && selected.index === index;
+    const picked = selected?.kind === "river" && (whole || selected.index === index);
     ctx.save();
     ctx.lineCap = "round";
     traceRiver(ctx, projector, river.segments, picked ? `rgb(${SELECTED_RGB})` : `rgba(${RIVER_RGB}, 0.95)`, base * weights[index] * (picked ? 1.8 : 1));
     ctx.restore();
   });
   if (selected?.kind === "lake") {
-    const [x, y] = projector.point(lakeCentre(map.lakes[selected.index]));
+    // A ring round each lake in view: a lake is often smaller than a pixel of the picture, so its raster cells alone would be missed.
     ctx.strokeStyle = `rgb(${SELECTED_RGB})`;
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.arc(x, y, 10, 0, 2 * Math.PI);
-    ctx.stroke();
+    ctx.lineWidth = whole ? 1.5 : 2.5;
+    for (const lake of whole ? map.lakes : [map.lakes[selected.index]]) {
+      const [x, y] = projector.point(lakeCentre(lake));
+      ctx.beginPath();
+      ctx.arc(x, y, whole ? 6 : 10, 0, 2 * Math.PI);
+      ctx.stroke();
+    }
   }
 }
 
@@ -133,9 +144,12 @@ export function WaterMap({ map, run, selected = null, onSelect }: WaterMapProps)
   const frameRef = useRef<HTMLDivElement>(null);
   const sectionRef = useRef<HTMLElement>(null);
   // Where the table selects, the table's reservoir decides what is shown, unless the student picked a feature of that kind.
-  const active = onSelect ? (picked && reservoirOf(picked) === selected ? picked : defaultFeature(map, selected)) : picked;
+  const own = onSelect ? picked && reservoirOf(picked) === selected : true;
+  const active = onSelect ? (own ? picked : defaultFeature(map, selected)) : picked;
+  // The table's row, not a feature the student picked, is what is selected: the whole reservoir is lit (every lake, every river).
+  const whole = !!onSelect && !own && active !== null;
 
-  const redraw = (view: Mat3) => draw(canvasRef.current, map, run, view, active);
+  const redraw = (view: Mat3) => draw(canvasRef.current, map, run, view, active, whole);
   useEffect(() => { redraw(rotation); }); // every render: the selection, the stop and the turn all change the picture
 
   // The picture is as wide as the section it sits in (up to its own size), measured on the section and not on the
@@ -195,7 +209,7 @@ export function WaterMap({ map, run, selected = null, onSelect }: WaterMapProps)
         })}
         <span className="lesson-planet-land"><span className="lesson-planet-swatch" style={{ background: `rgb(${LAND_RGB.join(",")})` }} aria-hidden="true" /> {t(MAP_KIND_TEXT.land)}</span>
       </div>
-      <p className="lesson-planet-info" role="status" aria-live="polite"><Info map={map} run={run} feature={active} /></p>
+      <p className="lesson-planet-info" role="status" aria-live="polite"><Info map={map} run={run} feature={active} whole={whole} /></p>
       <p className="lesson-note">{t("water.map.note")}</p>
     </section>
   );

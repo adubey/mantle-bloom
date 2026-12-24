@@ -438,7 +438,11 @@ describe("the planet", () => {
   it("shows the planet's feature for a row the student selects in the table", async () => {
     await start();
     click("Rivers");
-    assert.match(info(), /^River 1 of the 30 largest: about [\d,]+ km long\. At this sunlight it carries [\d,]+ m³ of water a second to (the ocean|a lake|a dry basin with no way out to the sea)\./);
+    assert.match(info(), /^Rivers: the 30 largest are drawn in gold, thicker where they carry more water\./, "the whole reservoir is lit, so the words are about all of it");
+    click("Lakes and lake ice");
+    assert.match(info(), /^Lakes: the \d+ largest are ringed on the planet\. Together with the smaller ones they hold about [\d,]+ km³ of water\./);
+    click("Rivers on the planet");
+    assert.match(info(), /^River 1 of the 30 largest: about [\d,]+ km long\. At this sunlight it carries [\d,]+ m³ of water a second to (the ocean|a lake|a dry basin with no way out to the sea)\./, "a feature the student picks is described on its own");
     click("Atmosphere");
     assert.match(info(), /Nothing is picked/, "the air has no place on the map");
   });

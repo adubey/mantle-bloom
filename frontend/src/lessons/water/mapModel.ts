@@ -258,12 +258,18 @@ export const ICE_RGB: Rgb = [238, 243, 248];
 export const LAKE_RGB: Rgb = [96, 214, 224];
 export const COAST_RGB: Rgb = [222, 226, 214];
 const BRIGHTEN = 70;
+// What is not selected is darkened to this share of its colour while something is, so the selection stands out whatever its own colour is
+// (brightening white ice, or a thin river, would show nothing).
+export const DIM = 0.55;
 
-function cellMatches(cell: number, selected: Feature | null): boolean {
+// Whether a raster cell belongs to the selection: one feature, or with `whole` every feature of its kind (all the lakes). Rivers are
+// strokes drawn over the raster, so no cell is a river's.
+function cellMatches(cell: number, selected: Feature | null, whole: boolean): boolean {
   if (selected === null) return false;
   if (selected.kind === "ocean") return cell === CLASS_OCEAN;
   if (selected.kind === "ice") return cell === CLASS_ICE;
-  return selected.kind === "lake" && cell === CLASS_FIRST_LAKE + selected.index;
+  if (selected.kind === "lake") return whole ? cell >= CLASS_FIRST_LAKE : cell === CLASS_FIRST_LAKE + selected.index;
+  return false;
 }
 
 function colourOf(cell: number): Rgb {
@@ -277,12 +283,14 @@ export interface PaintOptions {
   projection: Projection;
   rotation: Mat3;
   selected: Feature | null;
+  // The selection is the whole reservoir (every lake, every river), not the one feature named by `selected`.
+  whole?: boolean;
 }
 
 // The planet as RGBA pixels (a size x size square): each pixel on the globe takes the class of the raster cell under it,
-// the coast is a light line where ocean meets anything else, and the selected feature's cells are brightened. Pixels off the
+// the coast is a light line where ocean meets anything else, and the selection's cells are brightened while everything else is dimmed. Pixels off the
 // globe stay transparent. The rivers are stroked over this by the page, because they are thinner than a cell.
-export function paintGlobe(map: WaterMapData, { size, projection, rotation, selected }: PaintOptions): Uint8ClampedArray<ArrayBuffer> {
+export function paintGlobe(map: WaterMapData, { size, projection, rotation, selected, whole = false }: PaintOptions): Uint8ClampedArray<ArrayBuffer> {
   const transform = getRenderTransform(projection, size, size);
   const inverse = matTranspose(rotation);
   const cells = new Uint8Array(size * size).fill(OUTSIDE);
@@ -305,8 +313,10 @@ export function paintGlobe(map: WaterMapData, { size, projection, rotation, sele
       const ocean = cell === CLASS_OCEAN;
       const coast = (right !== OUTSIDE && (right === CLASS_OCEAN) !== ocean) || (below !== OUTSIDE && (below === CLASS_OCEAN) !== ocean);
       const colour = coast ? COAST_RGB : colourOf(cell);
-      const lift = cellMatches(cell, selected) ? BRIGHTEN : 0;
-      pixels.set([colour[0] + lift, colour[1] + lift, colour[2] + lift, 255], index * 4);
+      const matched = cellMatches(cell, selected, whole);
+      const lift = matched ? BRIGHTEN : 0;
+      const keep = selected === null || matched ? 1 : DIM;
+      pixels.set([colour[0] * keep + lift, colour[1] * keep + lift, colour[2] * keep + lift, 255], index * 4);
     }
   }
   return pixels;
