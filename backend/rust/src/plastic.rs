@@ -3241,6 +3241,57 @@ mod tests {
     }
 
     #[test]
+    fn audit_shadow_ignores_inactive_stale_done_entries() {
+        let dom = build_line_domain(20, false);
+        let active_indices: Vec<_> = (0..dom.nodes.len()).step_by(2).collect();
+        let mut fresh = SweepScratch::new(dom.nodes.len());
+        let mut stale = SweepScratch::new(dom.nodes.len());
+        for scratch in [&mut fresh, &mut stale] {
+            scratch.phi.copy_from_slice(&dom.phi);
+            scratch.active_indices.clone_from(&active_indices);
+            for &i in &active_indices {
+                scratch.active[i] = true;
+            }
+            scratch.profile = Some(PlasticProfile::default());
+        }
+        for i in 0..dom.nodes.len() {
+            if !stale.active[i] {
+                stale.done[i] = true;
+                stale.surface[i] = dom.bed[i] + 1.0;
+            }
+        }
+
+        let (mut fresh_depth, mut fresh_cover) = (Vec::new(), Vec::new());
+        let (mut stale_depth, mut stale_cover) = (Vec::new(), Vec::new());
+        plastic_sweep::<true>(
+            &dom,
+            0.0,
+            0.0,
+            GLACIER_MAX_DEPTH_M,
+            &mut fresh,
+            &mut fresh_depth,
+            &mut fresh_cover,
+        );
+        plastic_sweep::<true>(
+            &dom,
+            0.0,
+            0.0,
+            GLACIER_MAX_DEPTH_M,
+            &mut stale,
+            &mut stale_depth,
+            &mut stale_cover,
+        );
+
+        assert_eq!(bits(&fresh_depth), bits(&stale_depth));
+        assert_eq!(bits(&fresh_cover), bits(&stale_cover));
+        let fresh_profile = fresh.profile.unwrap();
+        let stale_profile = stale.profile.unwrap();
+        assert_eq!(fresh_profile.shadow_edges, stale_profile.shadow_edges);
+        assert_eq!(fresh_profile.shadow_noncausal, stale_profile.shadow_noncausal);
+        assert_eq!(fresh_profile.shadow_nonfinite, stale_profile.shadow_nonfinite);
+    }
+
+    #[test]
     fn frozen_reference_covers_flotation_repasses() {
         let mut dom = build_line_domain(20, false);
         dom.bed.fill(-1000.0);
@@ -3262,9 +3313,11 @@ mod tests {
                 assert_eq!(actual.0.acc_rates_ready, !lazy_rates || keep_acc);
                 assert_eq!(actual.0.d.to_bits(), expected.0.d.to_bits());
                 assert_eq!(actual.0.active, expected.0.active);
+                assert_eq!(actual.0.volume.to_bits(), expected.0.volume.to_bits());
                 for (a, b) in [
                     (&actual.0.depth, &expected.0.depth),
                     (&actual.0.cover, &expected.0.cover),
+                    (&actual.0.thickness, &expected.0.thickness),
                     (&actual.0.rate_sm, &expected.0.rate_sm),
                     (&actual.0.rate_bm, &expected.0.rate_bm),
                 ] {
