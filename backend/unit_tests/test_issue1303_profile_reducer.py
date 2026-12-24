@@ -3,6 +3,8 @@
 import importlib.util
 from pathlib import Path
 
+import pytest
+
 
 def _reducer():
     path = Path(__file__).resolve().parents[2] / "bin/debug/reduce_issue1303_profile.py"
@@ -20,7 +22,7 @@ def test_body_effort_ceiling_caps_sequential_worker_waves_by_solve_wall():
     assert reducer._body_work_ceiling(50_000_000, 100_000_000) == 50_000_000
 
 
-def test_speculation_requires_idle_workers_in_profile_summary():
+def test_speculation_ceiling_uses_dominant_body_and_caps_solve_wall():
     extractor_path = Path(__file__).resolve().parents[2] / "bin/debug/extract_issue1303_profile.py"
     spec = importlib.util.spec_from_file_location("extract_issue1303_profile", extractor_path)
     extractor = importlib.util.module_from_spec(spec)
@@ -40,5 +42,51 @@ def test_speculation_requires_idle_workers_in_profile_summary():
         "later_heap_ns": 53,
     }
     row = extractor.arm_work(body)
-    assert extractor.speculation_idle_worker_ceiling([row], 10) == 15
-    assert extractor.speculation_idle_worker_ceiling([row] * 10, 10) == 0
+    assert extractor.speculation_critical_path_ceiling([row], 20) == 15
+    assert extractor.speculation_critical_path_ceiling([row] * 10, 10) == 10
+
+
+def test_reducer_rejects_audit_shadow_work(tmp_path):
+    import json
+
+    reducer = _reducer()
+    controls = {"node_density": 4}
+    files = []
+    for index in range(3):
+        filename = f"baseline-{index}.json"
+        files.append(filename)
+        (tmp_path / filename).write_text(json.dumps({
+            "build": {"source_revision": "base", "extension_sha256": "base-sha",
+                      "selected_arm": "baseline"},
+            "controls": controls,
+            "march_timings": [{"wall_seconds": 10.0 + index}],
+        }))
+    summary = {
+        "name": "audit regression",
+        "profile_mode": {"profile": True, "audit": False},
+        "profile_run": {"selected_arm": "R", "extension_sha256": "candidate-sha",
+                        "controls": controls},
+        "denominator_timing_files": files,
+        "calls": [{"solve_wall_ns": 1, "domain_gather_ns": 0,
+                   "body_sum_ns": {key: 0 for key, _ in reducer.ARMS},
+                   "speculation_idle_worker_ns": 0, "audit_shadow_ns": 1}],
+    }
+    with pytest.raises(ValueError, match="audit shadow work"):
+        reducer.reduce_workload(summary, tmp_path)
+
+
+def test_extractor_rejects_audit_enabled_profile_run(tmp_path):
+    import importlib.util
+    import json
+
+    path = Path(__file__).resolve().parents[2] / "bin/debug/extract_issue1303_profile.py"
+    spec = importlib.util.spec_from_file_location("extract_issue1303_profile", path)
+    extractor = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(extractor)
+    run_path = tmp_path / "run.json"
+    run_path.write_text(json.dumps({
+        "runtime": {"profile_enabled": True, "audit_enabled": True},
+        "build": {"selected_arm": "R"},
+    }))
+    with pytest.raises(ValueError, match="audit disabled"):
+        extractor.extract(tmp_path / "profile.log", "workload", [], run_path)

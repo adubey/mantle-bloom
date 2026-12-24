@@ -219,6 +219,29 @@ def test_world_comparison_rejects_damaged_counts(harness, tmp_path):
         harness.cmd_compare(SimpleNamespace(a=str(a), b=str(b)))
 
 
+def test_world_comparison_rejects_same_implementation(harness, tmp_path):
+    result = {"calls": [{"kind": "step_ice", "depth": "a"}], "counts": {"step_ice": 1},
+              "steps": [{"elevation": "b"}], "controls": {}, "march_logs": [],
+              "build": {"selected_arm": "R", "extension_sha256": "candidate"}}
+    a, b = tmp_path / "a.json", tmp_path / "b.json"
+    a.write_text(json.dumps(result))
+    b.write_text(json.dumps(result))
+    with pytest.raises(SystemExit, match="same implementation"):
+        harness.cmd_compare(SimpleNamespace(a=str(a), b=str(b)))
+
+
+def test_world_comparison_requires_both_build_identities(harness, tmp_path):
+    base = {"calls": [{"kind": "step_ice", "depth": "a"}], "counts": {"step_ice": 1},
+            "steps": [{"elevation": "b"}], "controls": {}, "march_logs": [],
+            "build": {"selected_arm": "baseline", "extension_sha256": "baseline"}}
+    candidate = {**base, "build": None}
+    a, b = tmp_path / "a.json", tmp_path / "b.json"
+    a.write_text(json.dumps(base))
+    b.write_text(json.dumps(candidate))
+    with pytest.raises(SystemExit, match="require build identities"):
+        harness.cmd_compare(SimpleNamespace(a=str(a), b=str(b)))
+
+
 def test_arm_handshake_rejects_absent_and_unrecognized_arms(harness, monkeypatch):
     monkeypatch.setenv("MANTLE_BLOOM_ICE_ARM", "R")
     with pytest.raises(SystemExit, match="does not support|unsupported glacier implementation"):

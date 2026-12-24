@@ -7,8 +7,8 @@ Usage:
 
 The reducer caps all body worker effort per call by measured solve wall. That is a deliberately
 broad operation upper bound across sequential worker waves, not a prediction of realized savings.
-Speculation is handled separately: only the largest body's probe work is counted when
-plastic-body count is below Rayon worker count, providing an idle-worker opportunity bound.
+Speculation is handled separately: dominant-body probe work is capped by solve wall, which bounds
+the critical-path opportunity even after workers finish shorter bodies.
 Domain gathering is outside solve and is included directly. Cache rows separate duplicate
 budgets, allocation/copy work, and retained-shape insertion; they overlap with other rows and
 must not be added together.
@@ -29,7 +29,7 @@ ARMS = (
     ("lazy_rate", "Lazy rates"),
     ("sparse_linear", "Sparse linear passes"),
     ("repair_later_heap", "Flotation repair"),
-    ("speculation_shape", "Speculation"),
+    ("speculation_critical_path", "Speculation critical path"),
     ("domain_gather", "Domain band"),
 )
 
@@ -41,6 +41,8 @@ def _timing_group(files: list[str], base_dir: Path) -> tuple[float, float, list[
     for filename in files:
         data = json.loads((base_dir / filename).read_text())
         build = data["build"]
+        if build.get("selected_arm") != "baseline":
+            raise ValueError(f"{filename}: denominator timing is not from the baseline arm")
         identities.add((build["source_revision"], build["extension_sha256"], build["selected_arm"]))
         controls.add(json.dumps(data["controls"], sort_keys=True))
         if len(data["march_timings"]) != 1:
@@ -62,7 +64,16 @@ def reduce_workload(summary: dict, base_dir: Path) -> dict:
     build = summary["profile_run"]
     if build["selected_arm"] != "R" or not build["extension_sha256"]:
         raise ValueError(f"{summary['name']}: missing candidate R profile provenance")
+    if summary.get("profile_mode") != {"profile": True, "audit": False}:
+        raise ValueError(f"{summary['name']}: profile summary does not prove audit-off mode")
+    for call in summary["calls"]:
+        if call.get("audit_shadow_ns", 0) != 0 or call.get("audit_shadow_edges", 0) != 0:
+            raise ValueError(f"{summary['name']}: audit shadow work is present in a profile call")
     baseline, noise, baseline_runs = _timing_group(summary["denominator_timing_files"], base_dir)
+    for filename in summary["denominator_timing_files"]:
+        data = json.loads((base_dir / filename).read_text())
+        if data.get("controls") != build.get("controls"):
+            raise ValueError(f"{summary['name']}: baseline and profile controls differ")
     repeat_groups = {"denominator": {"median": baseline, "spread": noise, "runs": baseline_runs}}
     for label, files in summary.get("additional_repeat_groups", {}).items():
         median, spread, runs = _timing_group(files, base_dir)
@@ -73,8 +84,8 @@ def reduce_workload(summary: dict, base_dir: Path) -> dict:
         solve_wall_ns = call["solve_wall_ns"]
         for key, _ in ARMS:
             work_ns = call["domain_gather_ns"] if key == "domain_gather" else call["body_sum_ns"][key]
-            if key == "speculation_shape":
-                work_ns = call["speculation_idle_worker_ns"]
+            if key == "speculation_critical_path":
+                work_ns = call["speculation_critical_path_ns"]
             totals[key] += work_ns if key == "domain_gather" else _body_work_ceiling(work_ns, solve_wall_ns)
     return {
         "name": summary["name"],
@@ -103,7 +114,7 @@ def main() -> None:
     if args.json:
         print(json.dumps(results, indent=2))
         return
-    print("| Workload | Base median (s) | Base spread | Max observed repeat spread | Repeat budget | Allocation/copy | Retention insert | Lazy rates | Sparse linear | Repair | Speculation with idle workers | Band |")
+    print("| Workload | Base median (s) | Base spread | Max observed repeat spread | Repeat budget | Allocation/copy | Retention insert | Lazy rates | Sparse linear | Repair | Speculation critical path | Band |")
     print("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
     for result in results:
         cells = []

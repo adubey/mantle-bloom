@@ -69,21 +69,30 @@ def arm_work(body: dict) -> dict[str, int]:
     }
 
 
-def speculation_idle_worker_ceiling(per_body: list[dict], workers: int) -> int:
-    """Count only one body-critical probe when the worker pool starts with spare capacity."""
-    if len(per_body) >= workers:
-        return 0
-    return max((row["speculation_shape"] for row in per_body), default=0)
+def speculation_critical_path_ceiling(per_body: list[dict], solve_wall_ns: int) -> int:
+    """Bound dominant-body probe effort by the elapsed solve wall time."""
+    return min(max((row["speculation_shape"] for row in per_body), default=0), solve_wall_ns)
+
+
+def validate_profile_run(run: dict, run_path: Path) -> None:
+    runtime = run.get("runtime", {})
+    if runtime.get("profile_enabled") is not True or runtime.get("audit_enabled") is not False:
+        raise ValueError(f"{run_path}: expected profile enabled with audit disabled")
+    if run.get("build", {}).get("selected_arm") != "R":
+        raise ValueError(f"{run_path}: expected the R implementation")
 
 
 def extract(path: Path, name: str, timings: list[str], run_path: Path) -> dict:
     run = json.loads(run_path.read_text())
+    validate_profile_run(run, run_path)
     calls = []
     bodies = []
     def finish_call(outer: dict) -> None:
         nonlocal bodies
         if not bodies:
             raise ValueError(f"{path}: outer profile record has no body profiles")
+        if any(body.get("shadow_ns", 0) != 0 or body.get("shadow_edges", 0) != 0 for body in bodies):
+            raise ValueError(f"{path}: audit shadow data present in audit-off profile")
         workers = outer["rayon_workers"]
         per_body = [arm_work(body) for body in bodies]
         keys = per_body[0]
@@ -94,7 +103,9 @@ def extract(path: Path, name: str, timings: list[str], run_path: Path) -> dict:
             "body_count": len(bodies),
             "body_sum_ns": {key: sum(row[key] for row in per_body) for key in keys},
             "max_body_ns": {key: max(row[key] for row in per_body) for key in keys},
-            "speculation_idle_worker_ns": speculation_idle_worker_ceiling(per_body, workers),
+            "speculation_critical_path_ns": speculation_critical_path_ceiling(
+                per_body, outer["solve_us"] * 1000,
+            ),
             "max_body_cache_capacity_bytes": max(b["peak_shape_capacity_bytes"] for b in bodies),
             "summed_body_cache_capacity_bytes": sum(b["peak_shape_capacity_bytes"] for b in bodies),
             "audit_shadow_ns": sum(b.get("shadow_ns", 0) for b in bodies),
@@ -127,6 +138,7 @@ def extract(path: Path, name: str, timings: list[str], run_path: Path) -> dict:
             "controls": run["controls"],
             "march_timings": run["march_timings"],
             "run_json_sha256": hashlib.sha256(run_path.read_bytes()).hexdigest(),
+            "backend_dirty": run["build"].get("backend_dirty"),
         },
         "calls": calls,
     }

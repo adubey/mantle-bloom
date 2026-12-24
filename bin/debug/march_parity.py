@@ -87,6 +87,10 @@ def _build_identity(arm: str | None) -> dict:
     revision = subprocess.run(
         ["git", "-C", str(backend), "rev-parse", "HEAD"], capture_output=True, text=True, check=False,
     )
+    dirty = subprocess.run(
+        ["git", "-C", str(backend), "status", "--porcelain"],
+        capture_output=True, text=True, check=False,
+    )
     rust_root = backend / "rust"
     source_hash = hashlib.sha256()
     for path in sorted((rust_root / "src").rglob("*.rs")) + [rust_root / "Cargo.toml", rust_root / "Cargo.lock"]:
@@ -94,6 +98,7 @@ def _build_identity(arm: str | None) -> dict:
         source_hash.update(bytes.fromhex(_file_sha256(path)))
     return {
         "source_revision": revision.stdout.strip() if revision.returncode == 0 else None,
+        "backend_dirty": bool(dirty.stdout.strip()) if dirty.returncode == 0 else None,
         "rust_source_tree_sha256": source_hash.hexdigest(),
         "extension_sha256": _file_sha256(extension),
         "build_configuration": {
@@ -355,6 +360,7 @@ def cmd_compare(args) -> None:
         raise SystemExit("effective controls differ")
     if a.get("march_logs") != b.get("march_logs"):
         raise SystemExit("march diagnostics differ")
+    _require_distinct_builds(a.get("build"), b.get("build"), "world digests")
     if len(a["calls"]) != len(b["calls"]):
         print(f"call counts differ: {a['counts']} vs {b['counts']}")
     for i, (ca, cb) in enumerate(zip(a["calls"], b["calls"])):
@@ -376,17 +382,24 @@ def _compare_benchmarks(a: dict, b: dict) -> None:
         mask = result["ocean_mask"]
         return rows, (mask.get("calls"), mask.get("digest"))
 
-    build_a = a.get("build", {})
-    build_b = b.get("build", {})
-    if (build_a.get("selected_arm") == build_b.get("selected_arm")
-            and build_a.get("extension_sha256") == build_b.get("extension_sha256")):
-        raise SystemExit("baseline and candidate replays loaded the same implementation")
+    _require_distinct_builds(a.get("build"), b.get("build"), "kernel replays")
     if (a.get("controls") != b.get("controls")
             or not a.get("capture_identity")
             or a.get("capture_identity") != b.get("capture_identity")
             or not a["step_ice"] or numerical(a) != numerical(b)):
         raise SystemExit("kernel call identities, counts, or digests differ")
     print(f"identical: {len(a['step_ice'])} kernel calls")
+
+
+def _require_distinct_builds(build_a: dict | None, build_b: dict | None, label: str) -> None:
+    if not isinstance(build_a, dict) or not isinstance(build_b, dict):
+        raise SystemExit(f"{label} require build identities for both arms")
+    arm_a, arm_b = build_a.get("selected_arm"), build_b.get("selected_arm")
+    hash_a, hash_b = build_a.get("extension_sha256"), build_b.get("extension_sha256")
+    if not arm_a or not arm_b or not hash_a or not hash_b:
+        raise SystemExit(f"{label} require selected arms and extension hashes")
+    if arm_a == arm_b or hash_a == hash_b:
+        raise SystemExit(f"{label} loaded the same implementation for both arms")
 
 
 def _capture_windows(args) -> list[tuple[int, int]]:
