@@ -1,0 +1,175 @@
+{
+  "schema_version": 1,
+  "measurement": "R+S sparse geometry and sparse reductions versus R dense reference",
+  "reference_revision": "583406081527b45a9817021ce9f72273b005be42",
+  "experiment_source_tree_sha256": "3882aea9ccea681aca3f434f5b65854b02b551c25f4880268901c07d5355ec8f",
+  "extension_sha256": "69dd126a180cfc529641648fa7b05cd25c18fd7517d3d2397f593941e304b539",
+  "arm_source": "MANTLE_BLOOM_ICE_ARM",
+  "method": "Three paired fresh-process rounds per workload, R then S in each pair, same immutable capture, profile and audit off, one replay per captured step call; sum of per-call medians. Compare enforces exact output digests.",
+  "host_snapshot_before_campaign": {
+    "memory_gb": 16,
+    "available_gb": 7.4,
+    "load_1m": 1.8,
+    "simulation_processes": 10,
+    "reported_live_rss_gb_approx": 1.9,
+    "budget_status": "WAIT by reservation accounting; run was within user-authorized single-job override"
+  },
+  "findings": [
+    {
+      "workload": "young",
+      "capture_identity": "f8bd178b21f2facb46151a3287c2b1ce0d06e3b06a209e4e1726f927916ffb2e",
+      "step_years": 100000,
+      "median_s_speedup_percent": -4.203,
+      "paired_speedup_range_percent": [
+        -4.7731,
+        -3.371
+      ],
+      "pairs": [
+        {
+          "round": 1,
+          "r_kernel_median_sum_s": 3.442304,
+          "s_kernel_median_sum_s": 3.614843,
+          "s_speedup_percent": -4.7731,
+          "kernel_calls": 24,
+          "r_run_json_sha256": "458e2150c6eb71f63d162c167105a43154f5b2eade1a674ff789180bfff8e00e",
+          "s_run_json_sha256": "cd5819cb4f3b8094fa9872d4c2fd69017b6b57606919da3cb7c5af2a01e4b1ad"
+        },
+        {
+          "round": 2,
+          "r_kernel_median_sum_s": 3.548393,
+          "s_kernel_median_sum_s": 3.704077,
+          "s_speedup_percent": -4.203,
+          "kernel_calls": 24,
+          "r_run_json_sha256": "e3e6fd0486fc48e81bd470398f66627443567a9601d4079189611b00c72bb99e",
+          "s_run_json_sha256": "2a691d4d13d950dceb6afcf18098edaa7f94f32276d86f53713b9c21a957933a"
+        },
+        {
+          "round": 3,
+          "r_kernel_median_sum_s": 3.59927,
+          "s_kernel_median_sum_s": 3.724836,
+          "s_speedup_percent": -3.371,
+          "kernel_calls": 24,
+          "r_run_json_sha256": "d2419d081089ba850512bafa0271b1fa3305011b44ed6a5c5b0ab0142abae098",
+          "s_run_json_sha256": "40137464ecbd79b2942fb890ac0d96fc02522653b064713daee47ae9e6a8b557"
+        }
+      ]
+    },
+    {
+      "workload": "mature",
+      "capture_identity": "7ba70e95f72f70f968fe1b004becca79e3b6d769a7556461f9b911e1d6658af5",
+      "step_years": 100000,
+      "median_s_speedup_percent": -2.9819,
+      "paired_speedup_range_percent": [
+        -3.8399,
+        -2.7821
+      ],
+      "pairs": [
+        {
+          "round": 1,
+          "r_kernel_median_sum_s": 4.904819,
+          "s_kernel_median_sum_s": 5.05557,
+          "s_speedup_percent": -2.9819,
+          "kernel_calls": 24,
+          "r_run_json_sha256": "2d577599b958d5fcd8ac0001f4253cc8f0851ca3c47ea2149f5423698f757445",
+          "s_run_json_sha256": "5a211a8eadc5543704736e392a44b63979d9050a943bc9b74def1954e2eb9e5e"
+        },
+        {
+          "round": 2,
+          "r_kernel_median_sum_s": 4.991451,
+          "s_kernel_median_sum_s": 5.190773,
+          "s_speedup_percent": -3.8399,
+          "kernel_calls": 24,
+          "r_run_json_sha256": "f623225227ec4f89b385f1813a42684bf08fe7added161b758a19e8417c96dbe",
+          "s_run_json_sha256": "2c7ab503933b3653659c9e451a29bf324b029d7d10638365c18dd33decfaeb29"
+        },
+        {
+          "round": 3,
+          "r_kernel_median_sum_s": 5.058864,
+          "s_kernel_median_sum_s": 5.203632,
+          "s_speedup_percent": -2.7821,
+          "kernel_calls": 24,
+          "r_run_json_sha256": "b9c3c44b3b5ef2dafdb533b8537b047c5343754ceb796d0fb9a77446e90371f1",
+          "s_run_json_sha256": "29bc47d34f432f7878c70593eee7f8faa3ed0a69a4752f2d54ac7ba91f6ee20e"
+        }
+      ]
+    },
+    {
+      "workload": "historical",
+      "capture_identity": "9f7494ef922e0292f7571c52ab7f2b49613121af1ac69d6f093824116102b0bb",
+      "step_years": 250000,
+      "median_s_speedup_percent": -5.8239,
+      "paired_speedup_range_percent": [
+        -6.4737,
+        -5.1068
+      ],
+      "pairs": [
+        {
+          "round": 1,
+          "r_kernel_median_sum_s": 2.176267,
+          "s_kernel_median_sum_s": 2.326905,
+          "s_speedup_percent": -6.4737,
+          "kernel_calls": 24,
+          "r_run_json_sha256": "cd7ba1710c755d254465496a08a994c965d1f9687f664e0a6819b2a71034e4e2",
+          "s_run_json_sha256": "76c1eb621a5748fe6af1b0605eca688cf8fd49eef54848d4b422ba373ff50167"
+        },
+        {
+          "round": 2,
+          "r_kernel_median_sum_s": 2.225238,
+          "s_kernel_median_sum_s": 2.362849,
+          "s_speedup_percent": -5.8239,
+          "kernel_calls": 24,
+          "r_run_json_sha256": "12e3d4cc52f3655e69db7d4671e4d5993d39d272c1292499a6ff062b8de7c948",
+          "s_run_json_sha256": "e07eac8c0836f2d3f52e8b53acb9d3b1641d7e94d4fd01b898c0dbecb7545fc7"
+        },
+        {
+          "round": 3,
+          "r_kernel_median_sum_s": 2.238858,
+          "s_kernel_median_sum_s": 2.359344,
+          "s_speedup_percent": -5.1068,
+          "kernel_calls": 24,
+          "r_run_json_sha256": "b47233abea9873babef081c3dabd60f5a8c0e71901d698911a328167b9857367",
+          "s_run_json_sha256": "d87a80e4ffa95c149dad00684eb2d496074c13f267f063768b1fcbfb8d555486"
+        }
+      ]
+    },
+    {
+      "workload": "d4",
+      "capture_identity": "e1a52c56d983c3f02cc3583c6c2f2944f90ca0f7d2b00700ae973dffb0c6bf5a",
+      "step_years": 250000,
+      "median_s_speedup_percent": -2.8204,
+      "paired_speedup_range_percent": [
+        -2.9967,
+        -2.4798
+      ],
+      "pairs": [
+        {
+          "round": 1,
+          "r_kernel_median_sum_s": 6.45021,
+          "s_kernel_median_sum_s": 6.649472,
+          "s_speedup_percent": -2.9967,
+          "kernel_calls": 24,
+          "r_run_json_sha256": "b73b6e00b5fb59efd4b13f6808409dac773338002948ef81182f9b24a4b7692a",
+          "s_run_json_sha256": "f878a561785eec94e5ca1ec535a852a80c6eea5496c11188479fd8ccde760bf5"
+        },
+        {
+          "round": 2,
+          "r_kernel_median_sum_s": 6.468717,
+          "s_kernel_median_sum_s": 6.656456,
+          "s_speedup_percent": -2.8204,
+          "kernel_calls": 24,
+          "r_run_json_sha256": "d36160979c55b90ba7e4b7587cc9d6c3893110c5bff2464345c649910774336c",
+          "s_run_json_sha256": "b1e89051fd4e5df5444dea31180ff18edf476fc8bdcf372cf37b484ee4fc804b"
+        },
+        {
+          "round": 3,
+          "r_kernel_median_sum_s": 6.530604,
+          "s_kernel_median_sum_s": 6.696665,
+          "s_speedup_percent": -2.4798,
+          "kernel_calls": 24,
+          "r_run_json_sha256": "0d94c2b3bfd23c7afdd0604a6bcd2c26c2e3ca3630a241c22cc97d5a044de12f",
+          "s_run_json_sha256": "da57bb60528fa8924bc1c421630a3a6f74d15319c0a5eeeff45736555fa66a9f"
+        }
+      ]
+    }
+  ]
+}

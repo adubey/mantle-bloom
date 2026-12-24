@@ -1,0 +1,286 @@
+{
+  "schema_version": 1,
+  "comparison": "Final-head C+CL versus C+CL+S (CLS) whole-march timing",
+  "source_revision": "20d8d320145ee9dc8d5dcd2cac8a7f0ff6b591c0",
+  "extension_sha256": "9169d63711bf06d8ec8fe8122944985e9d437c1be2f83092972afa9ca5647b31",
+  "timed_interval": "wall_seconds and process cpu_seconds around _march_glacier",
+  "method": "Three fresh-process interleaved rounds per workload; CL/CLS, CLS/CL, CL/CLS; one 100 kyr or 250 kyr world step per process; profile and audit disabled; RAYON_NUM_THREADS=10; arm and extension verified by harness.",
+  "positive_speedup_means": "CLS faster than CL; 100 * (CL / CLS - 1)",
+  "exactness_evidence": {
+    "digest_source_revision": "253b345a5424900b8dd8be51a64d8dee552ca909",
+    "same_release_extension_sha256": "9169d63711bf06d8ec8fe8122944985e9d437c1be2f83092972afa9ca5647b31",
+    "parity": "All four full-step CLS digests match the registered CL outputs including final world state.",
+    "ordered_call_counts": {
+      "young": 550,
+      "mature": 550,
+      "historical": 1000,
+      "d4": 1201
+    }
+  },
+  "workloads": {
+    "young": {
+      "name": "Young Density-4",
+      "step_years": 100000,
+      "capture_identity": "b1caae2a550db6ec94aa684324e90794c695e1e68c31f2a9839add1365dcb1a2",
+      "median_cl_wall_seconds": 22.98962837504223,
+      "median_cls_wall_seconds": 23.988581874989904,
+      "median_wall_speedup_percent": -4.360373135529583,
+      "paired_wall_speedup_range_percent": [
+        -5.479427932064884,
+        -4.164287431218128
+      ],
+      "median_cpu_speedup_percent": -3.8531335369417996,
+      "paired_cpu_speedup_range_percent": [
+        -4.541817737896736,
+        -3.4647184330525826
+      ],
+      "pre_run_load_average_min": 1.5009765625,
+      "pre_run_load_average_max": 2.6796875,
+      "pairs": [
+        {
+          "round": 1,
+          "order": [
+            "CL",
+            "CLS"
+          ],
+          "cl_wall_seconds": 22.02797166700475,
+          "cls_wall_seconds": 23.3049495840678,
+          "cl_cpu_seconds": 25.139422999999997,
+          "cls_cpu_seconds": 26.335535,
+          "wall_speedup_percent": -5.479427932064884,
+          "cpu_speedup_percent": -4.541817737896736,
+          "cl_run_json_sha256": "4509c4e2d9060e95bce2012997c581089c827e8d19bd707f6fa81613d48a99ca",
+          "cls_run_json_sha256": "32365ff939cc7819a04c3bffaff518bb0709e4894ecd5389293b34fa3d946d9e"
+        },
+        {
+          "round": 2,
+          "order": [
+            "CLS",
+            "CL"
+          ],
+          "cl_wall_seconds": 22.98962837504223,
+          "cls_wall_seconds": 23.988581874989904,
+          "cl_cpu_seconds": 26.101304999999996,
+          "cls_cpu_seconds": 27.038099000000003,
+          "wall_speedup_percent": -4.164287431218128,
+          "cpu_speedup_percent": -3.4647184330525826,
+          "cl_run_json_sha256": "160d8d082d4f0d57eeabbc97e551f9c62c653e40411c4a8634e2f89c89aed58b",
+          "cls_run_json_sha256": "c2b81e1c665a8fb6719dce07a050168cba50b6e93c71e40111d6a02ef3a20af6"
+        },
+        {
+          "round": 3,
+          "order": [
+            "CL",
+            "CLS"
+          ],
+          "cl_wall_seconds": 23.740984500036575,
+          "cls_wall_seconds": 24.823376332991756,
+          "cl_cpu_seconds": 26.943296000000004,
+          "cls_cpu_seconds": 28.023061999999996,
+          "wall_speedup_percent": -4.360373135529583,
+          "cpu_speedup_percent": -3.8531335369417996,
+          "cl_run_json_sha256": "83a49dcce7b255d716cfcbd2c21098ed2c859b45fbbf5e785d04bd7a1332e7e8",
+          "cls_run_json_sha256": "018a1ed8a9c106272f21a3e6f045345d4adce25aecaf6c32b1d522ca1bc58b5e"
+        }
+      ]
+    },
+    "mature": {
+      "name": "Mature replacement",
+      "step_years": 100000,
+      "capture_identity": "ee6996f7f8173d863cb8c3129daaa15729137e9dfa71c140ded6873a37bd8bfd",
+      "median_cl_wall_seconds": 25.577133249957114,
+      "median_cls_wall_seconds": 26.520933666964993,
+      "median_wall_speedup_percent": -3.595984965692567,
+      "paired_wall_speedup_range_percent": [
+        -4.362377708060283,
+        -3.5586998137380643
+      ],
+      "median_cpu_speedup_percent": -3.1909713440834264,
+      "paired_cpu_speedup_range_percent": [
+        -3.850510093137316,
+        -3.0527534148945934
+      ],
+      "pre_run_load_average_min": 2.27734375,
+      "pre_run_load_average_max": 2.81005859375,
+      "pairs": [
+        {
+          "round": 1,
+          "order": [
+            "CL",
+            "CLS"
+          ],
+          "cl_wall_seconds": 25.179058209061623,
+          "cls_wall_seconds": 26.327566082938574,
+          "cl_cpu_seconds": 40.816394,
+          "cls_cpu_seconds": 42.450973,
+          "wall_speedup_percent": -4.362377708060283,
+          "cpu_speedup_percent": -3.850510093137316,
+          "cl_run_json_sha256": "77f47a9bfe9dacd784e18f56a1fbb8e4c3e9c8b1dbe8bf48072b816b0fe45ded",
+          "cls_run_json_sha256": "c14ae89ae882a31fa99e29298eb9df80eb7333ce277ee25fe566dbaf741e2906"
+        },
+        {
+          "round": 2,
+          "order": [
+            "CLS",
+            "CL"
+          ],
+          "cl_wall_seconds": 25.577133249957114,
+          "cls_wall_seconds": 26.520933666964993,
+          "cl_cpu_seconds": 41.438562,
+          "cls_cpu_seconds": 42.743413,
+          "wall_speedup_percent": -3.5586998137380643,
+          "cpu_speedup_percent": -3.0527534148945934,
+          "cl_run_json_sha256": "f6b9c758c48458ce22140f8023417ae8670f2dae68251691bbe0f531692fb6e2",
+          "cls_run_json_sha256": "f30fc6077d451af9df0a0f67d963cc87022e55e4a3c7911bb5aa5c80decbca46"
+        },
+        {
+          "round": 3,
+          "order": [
+            "CL",
+            "CLS"
+          ],
+          "cl_wall_seconds": 26.24582133302465,
+          "cls_wall_seconds": 27.22482183307875,
+          "cl_cpu_seconds": 42.424579,
+          "cls_cpu_seconds": 43.822957,
+          "wall_speedup_percent": -3.595984965692567,
+          "cpu_speedup_percent": -3.1909713440834264,
+          "cl_run_json_sha256": "328d10d28f96fb1fffb23043ddd6c9febdb27e24a936ead97f9f903d85bf23cb",
+          "cls_run_json_sha256": "cdc4c923955284277ba2201036b13cd0d79d00cbd0f00b75c051a7e3477fbd0a"
+        }
+      ]
+    },
+    "historical": {
+      "name": "Seed-30 historical",
+      "step_years": 250000,
+      "capture_identity": "cf6532c06c483aeb79cf91d0a8aa5a4f11639817b55aca093bb1a5122d76483f",
+      "median_cl_wall_seconds": 30.838137125014327,
+      "median_cls_wall_seconds": 32.391699375002645,
+      "median_wall_speedup_percent": -5.540685755523167,
+      "paired_wall_speedup_range_percent": [
+        -5.75194882658211,
+        -4.796173958033312
+      ],
+      "median_cpu_speedup_percent": -5.033554543375285,
+      "paired_cpu_speedup_range_percent": [
+        -5.236274139095776,
+        -4.922411951686046
+      ],
+      "pre_run_load_average_min": 2.01416015625,
+      "pre_run_load_average_max": 2.57763671875,
+      "pairs": [
+        {
+          "round": 1,
+          "order": [
+            "CL",
+            "CLS"
+          ],
+          "cl_wall_seconds": 30.216145707992837,
+          "cls_wall_seconds": 32.06023395899683,
+          "cl_cpu_seconds": 32.24433,
+          "cls_cpu_seconds": 34.026026,
+          "wall_speedup_percent": -5.75194882658211,
+          "cpu_speedup_percent": -5.236274139095776,
+          "cl_run_json_sha256": "2fcfbbbcc1d908b1391c2f4b14beb13c81a6308257b6be07782c27063370edcb",
+          "cls_run_json_sha256": "30e39ce0204c7c29197ea28b0a4d114a184f96ad3866853328579d8b2b6da1b3"
+        },
+        {
+          "round": 2,
+          "order": [
+            "CLS",
+            "CL"
+          ],
+          "cl_wall_seconds": 30.838137125014327,
+          "cls_wall_seconds": 32.391699375002645,
+          "cl_cpu_seconds": 32.711177,
+          "cls_cpu_seconds": 34.404719,
+          "wall_speedup_percent": -4.796173958033312,
+          "cpu_speedup_percent": -4.922411951686046,
+          "cl_run_json_sha256": "2502e302b50940e29b2d78475a904797cc3820ba731337414583d0aa5600344a",
+          "cls_run_json_sha256": "5488136b178b95e98c3362aff9d0afcdf6648e9c54a6cee03ce0a7ada0f84cec"
+        },
+        {
+          "round": 3,
+          "order": [
+            "CL",
+            "CLS"
+          ],
+          "cl_wall_seconds": 31.237457458977588,
+          "cls_wall_seconds": 33.06974829197861,
+          "cl_cpu_seconds": 33.349511,
+          "cls_cpu_seconds": 35.117152000000004,
+          "wall_speedup_percent": -5.540685755523167,
+          "cpu_speedup_percent": -5.033554543375285,
+          "cl_run_json_sha256": "c597ec88a5265eb16808d1ff7b0a9f41a7ccbef3890210074b0624e30cc9fc42",
+          "cls_run_json_sha256": "41f0fdb1ef0fea092589fc70d5398adbda3e25b619f072ec0286e52512eb8505"
+        }
+      ]
+    },
+    "d4": {
+      "name": "Seed-30 Density-4",
+      "step_years": 250000,
+      "capture_identity": "7aa8cc28822fce4de7ee38a865f4e07319cfcfb6770a6b2176a1bfd0000a7c42",
+      "median_cl_wall_seconds": 179.55729483405594,
+      "median_cls_wall_seconds": 179.7000722499797,
+      "median_wall_speedup_percent": -0.09957044988591068,
+      "paired_wall_speedup_range_percent": [
+        -0.9830219981924126,
+        -0.07945317669386665
+      ],
+      "median_cpu_speedup_percent": 0.07065180560146267,
+      "paired_cpu_speedup_range_percent": [
+        -0.7740496999320556,
+        0.10631462683259318
+      ],
+      "pre_run_load_average_min": 1.79736328125,
+      "pre_run_load_average_max": 2.87353515625,
+      "pairs": [
+        {
+          "round": 1,
+          "order": [
+            "CL",
+            "CLS"
+          ],
+          "cl_wall_seconds": 176.10637920896988,
+          "cls_wall_seconds": 177.85473033296876,
+          "cl_cpu_seconds": 186.21617799999999,
+          "cls_cpu_seconds": 187.668828,
+          "wall_speedup_percent": -0.9830219981924126,
+          "cpu_speedup_percent": -0.7740496999320556,
+          "cl_run_json_sha256": "fe06f544717a49f029063fde43b2f38930343c31e5cf83d7a84b7f60f96b336c",
+          "cls_run_json_sha256": "3242da92f8b55ae7bc52ecca59cab1444ff523756b438dcd1ee63749c9569e5e"
+        },
+        {
+          "round": 2,
+          "order": [
+            "CLS",
+            "CL"
+          ],
+          "cl_wall_seconds": 185.2784063339932,
+          "cls_wall_seconds": 185.4630727499025,
+          "cl_cpu_seconds": 195.595236,
+          "cls_cpu_seconds": 195.45714199999998,
+          "wall_speedup_percent": -0.09957044988591068,
+          "cpu_speedup_percent": 0.07065180560146267,
+          "cl_run_json_sha256": "866a57896b21628ba976c50707bd5c244aff62f5d035e3f07218313b563b6416",
+          "cls_run_json_sha256": "1b2352f8fe609761a311bfe3ecd12d8eebae9bbc529cee49de766494b09e317b"
+        },
+        {
+          "round": 3,
+          "order": [
+            "CL",
+            "CLS"
+          ],
+          "cl_wall_seconds": 179.55729483405594,
+          "cls_wall_seconds": 179.7000722499797,
+          "cl_cpu_seconds": 189.76811500000002,
+          "cls_cpu_seconds": 189.566578,
+          "wall_speedup_percent": -0.07945317669386665,
+          "cpu_speedup_percent": 0.10631462683259318,
+          "cl_run_json_sha256": "85d50e3e9be914c579803cfea9cf3341df2637e1d44816acf52e9271db366b37",
+          "cls_run_json_sha256": "f03906d2d13a993be77ad0ff27402075dd2831743be6f71762ec904f09981c43"
+        }
+      ]
+    }
+  }
+}

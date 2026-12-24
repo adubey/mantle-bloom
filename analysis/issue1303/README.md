@@ -666,42 +666,46 @@ was higher in 9 of 12 pairs. Process RSS includes allocator effects and is noisy
 cache capacities measured by the solver profiles are only 2.34–9.50 MB. Swap count was zero.
 
 ## M3 sparse geometry gate: CLS versus CL
+## M3 sparse geometry gate: CLS versus CL
 
-M3 keeps `C` and `CL` on dense geometry loops. `CLS` enables sorted active indices, touched-node
-cleanup, and certified exact-zero volume and budget reductions. The dense Rust implementation
-remains the frozen oracle. This serves design principle 2, keeping the planet moving at a useful
-pace; the invariant is bit-identical geometry and reductions, and the performance metric is
-interleaved whole-march time.
+M3 keeps `C` and `CL` on dense geometry loops. `CLS` adds sorted active-index selection,
+touched-node cleanup, sparse flotation checks, and certified exact-zero volume and budget
+reductions. The dense Rust implementation remains the frozen oracle. This serves design
+principle 2, keeping the planet moving at a useful pace; the invariant is bit-identical geometry
+and reductions, and the performance metric is interleaved whole-march time.
 
-On final head `8bc8b98f`, the Rust debug and release suites each pass 78/78, including the frozen
-dense oracle and sparse/dense scratch transitions. The focused glacier Rust dispatch suite passes
-8/8 (one existing Astropy warning). Full march digests on this exact head match the registered
-M2 `e1e6c697` CL outputs for all four workloads: 550 calls each for young and mature, 1,000 for
-historical seed-30, and 1,201 for Density-4 seed-30, including final world state. The compact
-run identities and output hashes are in `m3-cls-sparse-summary.json`.
+Final-head source `253b345a` passed Rust debug and release suites 80/80 each; the final debug-only
+assertion at `20d8d320` passed its focused regression test 1/1. The final release extension
+SHA-256 is `9169d63711bf06d8ec8fe8122944985e9d437c1be2f83092972afa9ca5647b31`. Full-step CLS
+digests match the registered CL outputs for all four workloads, including final world state:
+550 ordered calls each for young and mature, 1,000 for historical seed-30, and 1,201 for
+Density-4 seed-30. The new compact parity and whole-march timing record is
+`m3-final-head-whole-march-summary.json`; it supersedes the older `m3-cls-sparse-summary.json`
+timing rows.
 
-Three fresh-process timing pairs per workload used the same final-head extension, ten Rayon
-workers, audit/profile off, and arm order CL/CLS, CLS/CL, CL/CLS. Positive speedup means CLS was
-faster. The timed interval is wall and process CPU around `_march_glacier`; young and mature
-steps cover 100,000 years each, while historical seed-30 and Density-4 steps cover 250,000 years
-each. M2 and M3 campaign times come from separate capture sessions and should not be cross-
-subtracted as if they were a controlled before/after pair.
+The final-head timing refresh uses three fresh-process pairs per workload, ten Rayon workers,
+profile and audit off, and arm order CL/CLS, CLS/CL, CL/CLS. The harness verifies arm, extension,
+opening and controls on every run. The timed interval is wall and process CPU around
+`_march_glacier`; young and mature steps cover 100,000 years each, while historical seed-30 and
+Density-4 steps cover 250,000 years each. Positive speedup means CLS was faster. One-minute
+pre-run load averages ranged from 1.50 to 2.87 while the other workers' processes remained
+present; these are quiet-window results, not process-free measurements.
 
-| Workload | CL wall median, s | CLS wall median, s | Paired wall speedup median | Paired range | Paired CPU speedup median |
+| Workload | CL wall median, s | CLS wall median, s | Paired wall speedup median | Paired wall range | Paired CPU speedup median |
 |---|---:|---:|---:|---:|---:|
-| Young Density-4 | 36.000 | 38.275 | −5.16% | −6.82% to +3.12% | −3.98% |
-| Mature replacement | 44.613 | 46.022 | −3.16% | −8.25% to −2.52% | −3.04% |
-| Seed-30 historical | 51.300 | 54.128 | −5.20% | −6.91% to −5.19% | −5.21% |
-| Seed-30 Density-4 | 305.227 | 315.059 | −5.66% | −8.52% to +1.91% | −4.90% |
+| Young Density-4 | 22.990 | 23.989 | −4.36% | −5.48% to −4.16% | −3.85% |
+| Mature replacement | 25.577 | 26.521 | −3.60% | −4.36% to −3.56% | −3.19% |
+| Seed-30 historical | 30.838 | 32.392 | −5.54% | −5.75% to −4.80% | −5.03% |
+| Seed-30 Density-4 | 179.557 | 179.700 | −0.10% | −0.98% to −0.08% | +0.07% |
 
-CLS was slower by median in all four groups. The young and Density-4 ranges each include a single
-positive pair; the other eight pairs were slower. Per-run RSS was 0.72–1.24 GB, and all 24 runs
-reported zero swaps. These results do not promote sparse geometry. They also do not show a
-repeatable whole-march crossover. Interleaved same-capture threshold comparisons preserve all
-ordered digests. At thresholds 0.25, 0.50, 0.75 and 0.90, median summed per-call times across
-three interleaved runs were 8.324, 8.553, 8.741 and 8.836 seconds, respectively. Three paired
-runs against dense `CL` at low thresholds found the following captured-kernel wall changes
-(positive means CLS faster):
+CLS was slower in all 12 wall-time pairs. The recent removal of redundant dense initialization
+substantially reduced both arms' elapsed times; it did not produce a sparse whole-march win.
+These measurements supersede the earlier CL/CLS timing table from `8bc8b98f`.
+
+Interleaved same-capture threshold comparisons preserve all ordered digests. At thresholds 0.25,
+0.50, 0.75 and 0.90, median summed per-call times across three interleaved runs were 8.324,
+8.553, 8.741 and 8.836 seconds, respectively. Three paired runs against dense `CL` at low
+thresholds found the following captured-kernel wall changes (positive means CLS faster):
 
 | CLS threshold | Sparse selections / 9,416 | Sparse active nodes | Index build sum, ms | Median paired speedup vs CL | Paired range |
 |---:|---:|---:|---:|---:|---:|
@@ -711,16 +715,22 @@ runs against dense `CL` at low thresholds found the following captured-kernel wa
 
 Threshold 0.00 selects dense geometry for every profiled request, so its small win does not
 measure sparse traversal. The 0.10 and 0.25 paired ranges cross zero. Higher thresholds select
-sparse more often and take more time in this workload. The threshold sweep and per-threshold
+sparse more often and take more time in this workload. No repeatable density crossover was found
+in the tested range on the registered mature capture. The threshold sweep and per-threshold
 profile counters are in `m3-density-threshold-exploration.json` and `m3-cls-profile-summary.json`.
-These captured-kernel measurements do not establish a repeatable density crossover.
 
 Across 685 body profile records from 24 captured calls, raising the threshold from 0.00 to 0.90
 increased sparse active-index selections from 0 to 9,131 and sparse active nodes from 0 to
 6,173,527. At threshold 0.25 it skipped 9,825,826 exact-zero budget terms and 3,438 volume terms,
 with zero sparse-reduction fallbacks and 8.33 ms summed touched scratch reset time. These are
-body-summed diagnostic counters, not march savings. The previous profile from `0f51ef58` is
-superseded. No repeatable density crossover was found in the tested range on the registered
-mature capture. The plan's targeted sparse-only comparison against `R` remains unmeasured and
-must be resolved before M3 closes. M4 must retain the final-head `CLS − CL` results as its
-leave-one-out baseline.
+body-summed diagnostic counters, not march savings.
+
+The plan-v2 targeted sparse-only comparison against `R` is now measured in
+`m3-rs-sparse-only-summary.json`. A temporary exact-reference `R+S` build retained the original
+rate/cache paths and enabled sparse geometry/reductions. Three paired captured-kernel rounds per
+workload were bit-identical, but R+S was slower in all 12 pairs: median changes ranged from
+−2.82% to −5.82%. The standalone and cumulative measurements therefore show no sparse speedup or
+measured density crossover. M3's sparse path is not promoted. The [M3 plan amendment](https://github.com/adubey/mantle-bloom/issues/1303#issuecomment-8043759898)
+uses `CL` as M4's production comparison baseline and treats `CLS` as an evaluated negative
+ablation. Keep `CLS` in M4's leave-one-out evidence only if the changed repair combination is
+measured.
