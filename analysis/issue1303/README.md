@@ -490,9 +490,12 @@ not include lazy-rate savings. Four seven-repeat R/C capture pairs were run on t
 windows. The selected kernel outputs matched exactly for 24/24 calls in young, mature,
 seed-30 historical and seed-30 Density-4. Full-step C digests also matched their recorded R
 candidate digests for 550, 550, 1,000 and 1,201 ordered calls respectively. The refreshed
-`full-step-parity-summary.json` records the clean C source `d5f3de30`, Rust source tree
-`8db731a2…`, extension `c3fc9b46…`, both R/C build identities and the final numerical
-checksums. The fresh detached baseline comparison on young also matched all 24 selected calls.
+`full-step-parity-summary.json` records the clean C source `b38ac6e1`, Rust source tree
+`f3374819…`, extension `ae39de9a…`, both R/C build identities and the final numerical
+checksums. The four current-source G2 digests were rerun after the endpoint-buffer handoff,
+Illinois NaN-side and explicit setup-record changes; every ordered call and final world remains
+bit-identical to the registered R digest. The fresh detached baseline comparison on young also
+matched all 24 selected calls.
 
 The checked-in R/C comparison is `m2-r-vs-c-capture-summary.json`. Across the selected 24
 `step_ice` calls, the sums of per-call medians were:
