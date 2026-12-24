@@ -520,6 +520,10 @@ probing; phases 0, 1, 2, 4 and 5 had zero. The other workloads had zero rebuilds
 selected-root rebuild occurred. All profile runs used committed source `601140d9`, Rust
 source tree `72db2477…`, extension `f4beb0cf…`, and had zero audit shadow work.
 
+C's `requests` and `hits` profile counters count volume lookups only; budget lookups have a
+separate `budget_cache_hits` counter, and final shape retrieval is not counted as a request.
+Do not compare C request or hit totals directly with R's M1 profile counters.
+
 Validation for this C-only checkpoint: debug and release Rust suites 58/58 each passed;
 focused Python glacier/profile/parity tests passed 32/32; full Ruff and `quality_check.sh`
 passed. The production selector exposes only C while this experiment is active. The separate
