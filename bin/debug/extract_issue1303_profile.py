@@ -74,8 +74,12 @@ def speculation_critical_path_ceiling(per_body: list[dict], solve_wall_ns: int) 
 
 
 def validate_profile_run(run: dict, run_path: Path, expected_arm: str = "R") -> None:
-    runtime = run.get("runtime", {})
-    if runtime.get("profile_enabled") is not True or runtime.get("audit_enabled") is not False:
+    runtime = run.get("runtime")
+    # `bench` records body profiles in its paired log, but older output omits a runtime block.
+    # In that schema, the caller's profile log and the zero-shadow check below are the proof.
+    if runtime is not None and (
+        runtime.get("profile_enabled") is not True or runtime.get("audit_enabled") is not False
+    ):
         raise ValueError(f"{run_path}: expected profile enabled with audit disabled")
     if run.get("build", {}).get("selected_arm") != expected_arm:
         raise ValueError(f"{run_path}: expected the {expected_arm} implementation")
@@ -149,7 +153,7 @@ def extract(path: Path, name: str, timings: list[str], run_path: Path, expected_
             "extension_sha256": run["build"]["extension_sha256"],
             "selected_arm": run["build"]["selected_arm"],
             "controls": run["controls"],
-            "march_timings": run["march_timings"],
+            "march_timings": run.get("march_timings", []),
             "run_json_sha256": hashlib.sha256(run_path.read_bytes()).hexdigest(),
             "backend_dirty": run["build"].get("backend_dirty"),
         },

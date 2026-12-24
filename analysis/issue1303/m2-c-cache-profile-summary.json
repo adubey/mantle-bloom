@@ -1,5 +1,5 @@
 {
-  "schema": 2,
+  "schema": 3,
   "workloads": [
     {
       "name": "Young Density-4",
@@ -8,11 +8,11 @@
         "profile": true,
         "audit": false
       },
-      "profile_source_sha256": "3029d99fff75cb53620d3f56ca384b4799b86905f59e65799f96f26a13dacb72",
+      "profile_source_sha256": "a6b991c778ca57ebd34699bab68827005ab91cb834f386347a2e331016697429",
       "profile_run": {
-        "source_revision": "601140d925247eedd1c2b9884ace4accbbddd9b2",
-        "rust_source_tree_sha256": "72db24779602a6056eab3a0cf994187708bd8712a8a6dfe35e6ce09675738b38",
-        "extension_sha256": "f4beb0cf83f0c23a042832882b6bc6eac78511976aae85b6ded26627972e6948",
+        "source_revision": "85216ad196cd5c83a247fe39bb0f357e4787367c",
+        "rust_source_tree_sha256": "8db731a2dc9d9fa68a7a3ea12a83342efaaf0acb833e33bccc3773f49fd45fae",
+        "extension_sha256": "c3fc9b46a4f77047c144c8641fef57f599119b318a42c0967525967dd74b4f51",
         "selected_arm": "C",
         "controls": {
           "simulate_glacier_march": true,
@@ -49,7 +49,7 @@
           "opening_sha256": "b255f8af73f45f186413fa530d95f2d8eb9adfdb1b72b603a325364e14ec59e2"
         },
         "march_timings": [],
-        "run_json_sha256": "c3a690c54fa3de593b522e1591ad86a7dd3ec3faaf317c8158255eb606828a2c",
+        "run_json_sha256": "843c5ecadad5697810ea9cf362a54e564dd992886b8600d2b16dc5a278c8272e",
         "backend_dirty": false
       },
       "capture_identity": "f8bd178b21f2facb46151a3287c2b1ce0d06e3b06a209e4e1726f927916ffb2e",
@@ -69,6 +69,9 @@
       "scalar_geometry_rebuilds_total": 0,
       "max_rebuilds_in_one_call": 0,
       "budget_cache_hits_total": 1407,
+      "budget_reductions_total": 6495,
+      "final_budget_cache_hits_total": 723,
+      "final_budget_reductions_total": 0,
       "audit_shadow_ns_total": 0
     },
     {
@@ -78,11 +81,11 @@
         "profile": true,
         "audit": false
       },
-      "profile_source_sha256": "31262ae7a5e1015eff6715620bc9d0fedbb9b9e993b707322470355d7a60ca98",
+      "profile_source_sha256": "53ed1db82889fe89319b0a0a9117bfbf971225de25da9af4c115a99bd7059f74",
       "profile_run": {
-        "source_revision": "601140d925247eedd1c2b9884ace4accbbddd9b2",
-        "rust_source_tree_sha256": "72db24779602a6056eab3a0cf994187708bd8712a8a6dfe35e6ce09675738b38",
-        "extension_sha256": "f4beb0cf83f0c23a042832882b6bc6eac78511976aae85b6ded26627972e6948",
+        "source_revision": "85216ad196cd5c83a247fe39bb0f357e4787367c",
+        "rust_source_tree_sha256": "8db731a2dc9d9fa68a7a3ea12a83342efaaf0acb833e33bccc3773f49fd45fae",
+        "extension_sha256": "c3fc9b46a4f77047c144c8641fef57f599119b318a42c0967525967dd74b4f51",
         "selected_arm": "C",
         "controls": {
           "simulate_glacier_march": true,
@@ -119,7 +122,7 @@
           "opening_sha256": "f0159205445a9a550bb04b45dac97ab11bbfb1b26245b29253f32c86a290f20a"
         },
         "march_timings": [],
-        "run_json_sha256": "ff1b4261153cd2b324f26c3a9d2d78e89a666393e4211c46ab76ffe6c4f5153d",
+        "run_json_sha256": "5dc7afd3097b1397050646059781a6b5e53aef35ef26eb6b78787c7d436a4711",
         "backend_dirty": false
       },
       "capture_identity": "7ba70e95f72f70f968fe1b004becca79e3b6d769a7556461f9b911e1d6658af5",
@@ -132,13 +135,16 @@
         0,
         0,
         0,
-        45,
+        0,
         0,
         0
       ],
-      "scalar_geometry_rebuilds_total": 45,
-      "max_rebuilds_in_one_call": 4,
+      "scalar_geometry_rebuilds_total": 0,
+      "max_rebuilds_in_one_call": 0,
       "budget_cache_hits_total": 3330,
+      "budget_reductions_total": 22995,
+      "final_budget_cache_hits_total": 1890,
+      "final_budget_reductions_total": 0,
       "audit_shadow_ns_total": 0
     },
     {
@@ -148,11 +154,11 @@
         "profile": true,
         "audit": false
       },
-      "profile_source_sha256": "ce1aaea465a8ffc88d944ffb6a252a83748edd0e588b15db1485844b0b846366",
+      "profile_source_sha256": "dcb89ef8904996d0502b4085a2e9f77d0ed7bdfa3864eaf6c8f9fdfd585637d2",
       "profile_run": {
-        "source_revision": "601140d925247eedd1c2b9884ace4accbbddd9b2",
-        "rust_source_tree_sha256": "72db24779602a6056eab3a0cf994187708bd8712a8a6dfe35e6ce09675738b38",
-        "extension_sha256": "f4beb0cf83f0c23a042832882b6bc6eac78511976aae85b6ded26627972e6948",
+        "source_revision": "85216ad196cd5c83a247fe39bb0f357e4787367c",
+        "rust_source_tree_sha256": "8db731a2dc9d9fa68a7a3ea12a83342efaaf0acb833e33bccc3773f49fd45fae",
+        "extension_sha256": "c3fc9b46a4f77047c144c8641fef57f599119b318a42c0967525967dd74b4f51",
         "selected_arm": "C",
         "controls": {
           "simulate_glacier_march": true,
@@ -189,7 +195,7 @@
           "opening_sha256": "5f63509129ce6f97a3dab1a383297cc94105f6018d77cd8f5b97f1ca380881f8"
         },
         "march_timings": [],
-        "run_json_sha256": "36cb40f696d1e6eef8138a061aa3098e89fefd301013ecd9fecf2cb5b16bb612",
+        "run_json_sha256": "b5f190244d68510c399b03fec8bb0f91e517828a5817c96679a22fc8a59624ef",
         "backend_dirty": false
       },
       "capture_identity": "9f7494ef922e0292f7571c52ab7f2b49613121af1ac69d6f093824116102b0bb",
@@ -209,6 +215,9 @@
       "scalar_geometry_rebuilds_total": 0,
       "max_rebuilds_in_one_call": 0,
       "budget_cache_hits_total": 1002,
+      "budget_reductions_total": 4593,
+      "final_budget_cache_hits_total": 501,
+      "final_budget_reductions_total": 0,
       "audit_shadow_ns_total": 0
     },
     {
@@ -218,11 +227,11 @@
         "profile": true,
         "audit": false
       },
-      "profile_source_sha256": "83b5ead77720e9ccedb89caf2b7760187743ce81ddb99d8ebd0d2be725f32653",
+      "profile_source_sha256": "a1c6e07cf0319dcc7d45e283d0d456f8059e20e77745f75798f0ca1f7045c854",
       "profile_run": {
-        "source_revision": "601140d925247eedd1c2b9884ace4accbbddd9b2",
-        "rust_source_tree_sha256": "72db24779602a6056eab3a0cf994187708bd8712a8a6dfe35e6ce09675738b38",
-        "extension_sha256": "f4beb0cf83f0c23a042832882b6bc6eac78511976aae85b6ded26627972e6948",
+        "source_revision": "85216ad196cd5c83a247fe39bb0f357e4787367c",
+        "rust_source_tree_sha256": "8db731a2dc9d9fa68a7a3ea12a83342efaaf0acb833e33bccc3773f49fd45fae",
+        "extension_sha256": "c3fc9b46a4f77047c144c8641fef57f599119b318a42c0967525967dd74b4f51",
         "selected_arm": "C",
         "controls": {
           "simulate_glacier_march": true,
@@ -259,7 +268,7 @@
           "opening_sha256": "d1563e3f6ab83fd1c09ae924ee0bf75c7e8108dcbe6af45455c3d32f55e4c34c"
         },
         "march_timings": [],
-        "run_json_sha256": "e5cc0a67ecc6bba13e57206f276050fcc06da3da562ae1533799fa043532c9e6",
+        "run_json_sha256": "c5d3316d789e83e58efb692fe999329d10cd7ddbca8cd095e30edcb312d51e30",
         "backend_dirty": false
       },
       "capture_identity": "5f372d5fc9b1baf05ccd5bd2a2e6b06d672bce7b69e6b991baf4362a6713d9ea",
@@ -279,6 +288,9 @@
       "scalar_geometry_rebuilds_total": 0,
       "max_rebuilds_in_one_call": 0,
       "budget_cache_hits_total": 7572,
+      "budget_reductions_total": 52230,
+      "final_budget_cache_hits_total": 3792,
+      "final_budget_reductions_total": 0,
       "audit_shadow_ns_total": 0
     }
   ]

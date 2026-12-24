@@ -108,3 +108,16 @@ def test_extractor_accepts_the_requested_c_profile_arm(tmp_path):
     extractor.validate_profile_run(json.loads(run_path.read_text()), run_path, "C")
     with pytest.raises(ValueError, match="expected the R implementation"):
         extractor.validate_profile_run(json.loads(run_path.read_text()), run_path, "R")
+
+
+def test_extractor_accepts_bench_run_without_runtime_block(tmp_path):
+    import importlib.util
+    import json
+
+    path = Path(__file__).resolve().parents[2] / "bin/debug/extract_issue1303_profile.py"
+    spec = importlib.util.spec_from_file_location("extract_issue1303_profile", path)
+    extractor = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(extractor)
+    run_path = tmp_path / "bench.json"
+    run_path.write_text(json.dumps({"build": {"selected_arm": "C"}, "step_ice": []}))
+    extractor.validate_profile_run(json.loads(run_path.read_text()), run_path, "C")

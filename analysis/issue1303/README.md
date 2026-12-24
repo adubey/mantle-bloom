@@ -498,10 +498,10 @@ The checked-in R/C comparison is `m2-r-vs-c-capture-summary.json`. Across the se
 
 | Workload | Wall change | CPU change |
 |---|---:|---:|
-| Young Density-4 | −5.55% | +0.19% |
-| Mature replacement | −4.35% | +0.74% |
-| Seed-30 historical | +0.44% | +5.46% |
-| Seed-30 Density-4 | −1.99% | +1.48% |
+| Young Density-4 | −3.57% | +1.03% |
+| Mature replacement | −2.01% | +2.18% |
+| Seed-30 historical | +1.26% | +5.29% |
+| Seed-30 Density-4 | −1.12% | +1.99% |
 
 All four pairs used seven repeats, identical capture manifests and exact call digests. The
 timings were collected while other simulations were active, so these small changes are
@@ -514,20 +514,20 @@ workloads cover 72 captured calls. The maximum summed endpoint capacity across b
 call was 7.54 MB young, 12.70 MB mature, 2.93 MB historical and 12.69 MB Density-4. Separate
 working-shape capacity peaked at 3.12, 3.68, 1.44 and 5.78 MB. Sweep scratch heap growth
 beyond its initial reservation peaked at 320 B, 31.2 KB, 1.16 KB and 692 B. These are
-reserved capacities, not process RSS. Mature had 45 scalar-geometry rebuilds across the 72
-profiled calls, all in phase 3 bracket trials that reused volume-only scalars from extent
-probing; phases 0, 1, 2, 4 and 5 had zero. The other workloads had zero rebuilds. No `d0` or
-selected-root rebuild occurred. All profile runs used committed source `601140d9`, Rust
-source tree `72db2477…`, extension `f4beb0cf…`, and had zero audit shadow work.
+reserved capacities, not process RSS. With reusable working and displaced-endpoint buffers,
+all four workloads had zero scalar geometry rebuilds. The profile counted 723, 1,890,
+501 and 3,792 final-budget cache hits, respectively, and zero final-budget reductions. All
+profile runs used committed source `85216ad1`, Rust source tree `8db731a2…`, extension
+`c3fc9b46…`, and had zero audit shadow work.
 
 C's `requests` and `hits` profile counters count volume lookups only; budget lookups have a
 separate `budget_cache_hits` counter, and final shape retrieval is not counted as a request.
 Do not compare C request or hit totals directly with R's M1 profile counters.
-The C follow-up also recycles uncached working-shape and displaced endpoint buffers. It
-retrieves the selected unscaled budget tuple through the scalar cache; normal and saturated
-solve tests assert one final cache hit and zero final budget reductions.
+The C follow-up recycles uncached working-shape and displaced endpoint buffers. It retrieves
+the selected unscaled budget tuple through the scalar cache; normal and saturated solve tests
+assert one final cache hit and zero final budget reductions.
 
 Validation for this C-only checkpoint: debug and release Rust suites 59/59 each passed;
-focused Python glacier/profile/parity tests passed 32/32; full Ruff and `quality_check.sh`
+focused Python glacier/profile/parity tests passed 33/33; full Ruff and `quality_check.sh`
 passed. The production selector exposes only C while this experiment is active. The separate
 `C→CL` lazy-rate rung has not started and must be measured after this checkpoint is reviewed.
