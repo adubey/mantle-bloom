@@ -814,6 +814,9 @@ fn plastic_sweep<const AUDIT: bool>(
             scratch.touched_marks[i] = false;
         }
     } else {
+        for position in 0..scratch.touched.len() {
+            scratch.touched_marks[scratch.touched[position]] = false;
+        }
         depth.fill(0.0);
         cover.fill(0.0);
     }
@@ -869,9 +872,6 @@ fn plastic_sweep<const AUDIT: bool>(
             cover[ju] += 2.0 * (t - 0.5) / degree_j;
         }
     });
-    if !scratch.sparse_active && scratch.sparse_reductions {
-        scratch.touched.extend(0..n);
-    }
     if scratch.sparse_active {
         scratch.touched.sort_unstable();
     }
@@ -906,6 +906,7 @@ fn build_shape(
     reuse.d = d;
     scratch.phi.copy_from_slice(&dom.phi);
     scratch.sparse_active = prepare_active_indices(dom, d, scratch);
+    scratch.sparse_reductions = scratch.sparse_active;
 
     let mut depth = reuse.depth;
     let mut cover = reuse.cover;
@@ -1030,7 +1031,7 @@ fn build_shape(
         };
     });
     let volume_start = scratch.profile.as_ref().map(|_| std::time::Instant::now());
-    let (volume, zero_volume_terms_skipped, sparse_fallback) = if scratch.sparse_reductions {
+    let (volume, zero_volume_terms_skipped, sparse_fallback) = if scratch.sparse_active {
         compensated_dot_sparse_checked_rhs(
             &scratch.touched,
             &depth,
