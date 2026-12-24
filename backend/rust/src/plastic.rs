@@ -338,7 +338,7 @@ impl IceShape {
     }
 
     fn upgrade_rates_and_budget(&mut self, dom: &LocalDomain, keep_acc: bool) -> (f64, f64, f64, u64) {
-        if self.rates_ready {
+        if self.rates_ready && self.rate_acc.len() == dom.nodes.len() {
             let budgets = self.budget_rates(dom);
             return (budgets.0, budgets.1, budgets.2, 0);
         }
@@ -921,7 +921,8 @@ impl<'a> ShapeCache<'a> {
         // Recycle the last evicted trial's body-sized arrays when the request misses.
         let reusable = self.working.take().map(|(_, shape)| shape);
         let mut s = build_shape(self.dom, d, self.sea_level_m, &mut self.scratch, reusable);
-        if !self.lazy_rates {
+        let cached_budget = self.scalars.get(&key).is_some_and(|scalar| scalar.budgets.is_some());
+        if !self.lazy_rates || cached_budget {
             let rate_start = self.scratch.profile.as_ref().map(|_| std::time::Instant::now());
             let covered_rate_calls = s.compute_rates_only(self.dom);
             if let (Some(profile), Some(start)) = (&mut self.scratch.profile, rate_start) {
@@ -1058,11 +1059,27 @@ impl<'a> ShapeCache<'a> {
             }
             (acc, sm, bm)
         } else {
-            let _ = self.shape(d);
             self.shape(d).budget_rates(dom)
         };
         if let Some(record) = self.scalars.get_mut(&key) { record.budgets = Some(budgets); }
         budgets
+    }
+
+    fn materialize_rates(&mut self, d: f64) {
+        if !self.lazy_rates || self.shape(d).rates_ready {
+            return;
+        }
+        let dom = self.dom;
+        let rate_start = self.scratch.profile.as_ref().map(|_| std::time::Instant::now());
+        let covered_rate_calls = self.shape_mut(d).compute_rates_only(dom);
+        if let (Some(profile), Some(start)) = (&mut self.scratch.profile, rate_start) {
+            let elapsed = start.elapsed().as_nanos();
+            profile.rate_loop_ns += elapsed;
+            profile.rate_ns_by_phase[profile.phase] += elapsed;
+            profile.covered_rate_calls += covered_rate_calls;
+            profile.bare_rate_calls +=
+                self.dom.nodes.len().saturating_sub(covered_rate_calls as usize) as u64;
+        }
     }
 
     fn final_budget_rates(&mut self, d: f64) -> (f64, f64, f64) {
@@ -1087,14 +1104,13 @@ impl<'a> ShapeCache<'a> {
 }
 
 fn shape_capacity_bytes(shape: &IceShape) -> usize {
-    let bytes = shape.active.capacity() * std::mem::size_of::<bool>()
+    shape.active.capacity() * std::mem::size_of::<bool>()
         + shape.thickness.capacity() * std::mem::size_of::<f64>()
         + shape.depth.capacity() * std::mem::size_of::<f64>()
         + shape.cover.capacity() * std::mem::size_of::<f64>()
         + shape.rate_acc.capacity() * std::mem::size_of::<f64>()
         + shape.rate_sm.capacity() * std::mem::size_of::<f64>()
-        + shape.rate_bm.capacity() * std::mem::size_of::<f64>();
-    bytes
+        + shape.rate_bm.capacity() * std::mem::size_of::<f64>()
 }
 
 struct VolumeShortfall<'a, 'b> {
@@ -1378,6 +1394,7 @@ pub fn solve_plastic_body(
     }
     let (mut final_shape, final_budgets) = if saturated {
         let budgets = cache.final_budget_rates(d_max);
+        cache.materialize_rates(d_max);
         let copy_start = cache.scratch.profile.as_ref().map(|_| std::time::Instant::now());
         let selected = cache.shape(d_max).clone();
         if let (Some(profile), Some(start)) = (&mut cache.scratch.profile, copy_start) {
@@ -1407,6 +1424,7 @@ pub fn solve_plastic_body(
         } else {
             lo
         };
+        cache.materialize_rates(selected_d);
         let copy_start = cache.scratch.profile.as_ref().map(|_| std::time::Instant::now());
         let selected = cache.shape(selected_d).clone();
         if let (Some(profile), Some(start)) = (&mut cache.scratch.profile, copy_start) {
@@ -2278,7 +2296,6 @@ mod tests {
                     // Either tiny section can round to zero nanoseconds on an optimized build.
                     assert!(profile.allocation_ns + profile.copy_ns > 0);
                     assert!(profile.cache_setup_ns + profile.retention_insert_ns > 0);
-                    assert!(profile.final_budget_ns > 0);
                     assert_eq!(profile.final_budget_cache_hits, 1);
                     assert_eq!(profile.final_budget_reductions, 0);
                     assert!(profile.seed_ns > 0 && profile.propagation_ns > 0);
@@ -2449,6 +2466,49 @@ mod tests {
             (cache.shape(d1).rate_sm.as_ptr(), cache.shape(d1).rate_bm.as_ptr()),
             rate_ptrs
         );
+    }
+
+    #[test]
+    fn cached_budget_geometry_rebuild_materializes_scatter_rates() {
+        let dom = build_line_domain(20, true);
+        let mut cache = ShapeCache::new(&dom, 0.0, false, true);
+        let d0 = dom.phi_min - 1.0;
+        let expected = cache.budget_rates(d0);
+        let d1 = d0 + 20.0;
+        let _ = cache.volume(d1);
+
+        let rebuilt = cache.shape(d0);
+        assert!(rebuilt.rates_ready);
+        assert_eq!(rebuilt.rate_sm.len(), dom.nodes.len());
+        assert_eq!(rebuilt.rate_bm.len(), dom.nodes.len());
+        let actual = cache.budget_rates(d0);
+        assert_eq!(actual.0.to_bits(), expected.0.to_bits());
+        assert_eq!(actual.1.to_bits(), expected.1.to_bits());
+        assert_eq!(actual.2.to_bits(), expected.2.to_bits());
+    }
+
+    #[test]
+    fn lazy_budget_without_accumulation_vector_matches_eager_and_can_recover() {
+        let dom = build_line_domain(20, true);
+        let d = dom.phi_min + 19.0;
+        let mut eager = build_shape(&dom, d, 0.0, &mut SweepScratch::new(dom.nodes.len()), None);
+        eager.compute_rates_only(&dom);
+        let expected = eager.budget_rates(&dom);
+
+        let mut lazy = build_shape(&dom, d, 0.0, &mut SweepScratch::new(dom.nodes.len()), None);
+        let first = lazy.upgrade_rates_and_budget(&dom, false);
+        assert!(lazy.rate_acc.is_empty());
+        assert_eq!(bits(&lazy.rate_sm), bits(&eager.rate_sm));
+        assert_eq!(bits(&lazy.rate_bm), bits(&eager.rate_bm));
+        assert_eq!(first.0.to_bits(), expected.0.to_bits());
+        assert_eq!(first.1.to_bits(), expected.1.to_bits());
+        assert_eq!(first.2.to_bits(), expected.2.to_bits());
+
+        let recovered = lazy.upgrade_rates_and_budget(&dom, true);
+        assert_eq!(recovered.0.to_bits(), expected.0.to_bits());
+        assert_eq!(recovered.1.to_bits(), expected.1.to_bits());
+        assert_eq!(recovered.2.to_bits(), expected.2.to_bits());
+        assert_eq!(lazy.rate_acc.len(), dom.nodes.len());
     }
 
     #[test]

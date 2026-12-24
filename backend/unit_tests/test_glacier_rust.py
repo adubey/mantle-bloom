@@ -32,6 +32,14 @@ def _assert_close(actual: np.ndarray, expected: np.ndarray, rtol: float = 1e-12,
     np.testing.assert_allclose(actual, expected, rtol=rtol, atol=atol, equal_nan=True)
 
 
+def _assert_bit_identical(actual, expected):
+    actual_array = np.ascontiguousarray(np.asarray(actual))
+    expected_array = np.ascontiguousarray(np.asarray(expected))
+    assert actual_array.dtype == expected_array.dtype
+    assert actual_array.shape == expected_array.shape
+    assert actual_array.tobytes() == expected_array.tobytes()
+
+
 def test_rust_extension_is_built_and_available():
     assert _glacier_rust.RUST_AVAILABLE is True
 
@@ -87,32 +95,53 @@ def test_step_ice_rust_matches_python_across_bodies_and_edge_cases(monkeypatch):
         margin_hint_m=hints, cost=cost,
     )
 
-    for other_depth, other_melt, other_ice in ((d_cl, m_cl, ice_cl), (d_py, m_py, ice_py)):
-        _assert_close(d_rust, other_depth)
-        _assert_close(m_rust, other_melt)
-        _assert_close(ice_rust.thickness, other_ice.thickness)
-        _assert_close(ice_rust.covered, other_ice.covered)
-        np.testing.assert_array_equal(ice_rust.warm_based, other_ice.warm_based)
-        _assert_close(ice_rust.balance_flux_m3_per_yr, other_ice.balance_flux_m3_per_yr)
-        _assert_close(ice_rust.sliding_speed_m_per_yr, other_ice.sliding_speed_m_per_yr)
-        _assert_close(ice_rust.calved_m3, other_ice.calved_m3)
-        for field in ("ice_release_depth_m", "surface_melt_depth_m", "bare_snowmelt_depth_m"):
-            _assert_close(getattr(ice_rust, field), getattr(other_ice, field))
-        assert len(ice_rust.bodies) == len(other_ice.bodies)
-        for br, bp in zip(ice_rust.bodies, other_ice.bodies):
-            np.testing.assert_array_equal(br.nodes, bp.nodes)
-            np.testing.assert_array_equal(br.domain_nodes, bp.domain_nodes)
-            assert br.margin_m == pytest.approx(bp.margin_m, rel=1e-12, abs=1e-12)
-            assert br.closing_m3 == pytest.approx(bp.closing_m3, rel=1e-12, abs=1e-6)
-        assert other_ice.ledger.residual_m3 == pytest.approx(
-            0.0, abs=1e-12 * max(other_ice.ledger.closing_m3, 1.0)
-        )
-        assert other_ice.ledger.closing_m3 == pytest.approx(
-            ice_rust.ledger.closing_m3, rel=1e-12, abs=1e-6
-        )
-        assert other_ice.frozen_precipitation.retained_m3 == pytest.approx(
-            ice_rust.frozen_precipitation.retained_m3, rel=1e-12, abs=1e-6
-        )
+    _assert_bit_identical(d_rust, d_cl)
+    _assert_bit_identical(m_rust, m_cl)
+    for field in (
+        "thickness", "covered", "warm_based", "balance_flux_m3_per_yr",
+        "sliding_speed_m_per_yr", "calved_m3", "ice_release_depth_m",
+        "surface_melt_depth_m", "bare_snowmelt_depth_m",
+    ):
+        _assert_bit_identical(getattr(ice_rust, field), getattr(ice_cl, field))
+    for field in ("residual_m3", "closing_m3"):
+        _assert_bit_identical(getattr(ice_rust.ledger, field), getattr(ice_cl.ledger, field))
+    _assert_bit_identical(
+        ice_rust.frozen_precipitation.retained_m3,
+        ice_cl.frozen_precipitation.retained_m3,
+    )
+    assert len(ice_rust.bodies) == len(ice_cl.bodies)
+    for body_c, body_cl in zip(ice_rust.bodies, ice_cl.bodies):
+        np.testing.assert_array_equal(body_c.nodes, body_cl.nodes)
+        np.testing.assert_array_equal(body_c.domain_nodes, body_cl.domain_nodes)
+        _assert_bit_identical(body_c.margin_m, body_cl.margin_m)
+        _assert_bit_identical(body_c.closing_m3, body_cl.closing_m3)
+
+    other_depth, other_melt, other_ice = d_py, m_py, ice_py
+    _assert_close(d_rust, other_depth)
+    _assert_close(m_rust, other_melt)
+    _assert_close(ice_rust.thickness, other_ice.thickness)
+    _assert_close(ice_rust.covered, other_ice.covered)
+    np.testing.assert_array_equal(ice_rust.warm_based, other_ice.warm_based)
+    _assert_close(ice_rust.balance_flux_m3_per_yr, other_ice.balance_flux_m3_per_yr)
+    _assert_close(ice_rust.sliding_speed_m_per_yr, other_ice.sliding_speed_m_per_yr)
+    _assert_close(ice_rust.calved_m3, other_ice.calved_m3)
+    for field in ("ice_release_depth_m", "surface_melt_depth_m", "bare_snowmelt_depth_m"):
+        _assert_close(getattr(ice_rust, field), getattr(other_ice, field))
+    assert len(ice_rust.bodies) == len(other_ice.bodies)
+    for br, bp in zip(ice_rust.bodies, other_ice.bodies):
+        np.testing.assert_array_equal(br.nodes, bp.nodes)
+        np.testing.assert_array_equal(br.domain_nodes, bp.domain_nodes)
+        assert br.margin_m == pytest.approx(bp.margin_m, rel=1e-12, abs=1e-12)
+        assert br.closing_m3 == pytest.approx(bp.closing_m3, rel=1e-12, abs=1e-6)
+    assert other_ice.ledger.residual_m3 == pytest.approx(
+        0.0, abs=1e-12 * max(other_ice.ledger.closing_m3, 1.0)
+    )
+    assert other_ice.ledger.closing_m3 == pytest.approx(
+        ice_rust.ledger.closing_m3, rel=1e-12, abs=1e-6
+    )
+    assert other_ice.frozen_precipitation.retained_m3 == pytest.approx(
+        ice_rust.frozen_precipitation.retained_m3, rel=1e-12, abs=1e-6
+    )
     _assert_close(m_rust, ice_rust.ice_release_depth_m + ice_rust.bare_snowmelt_depth_m)
 
 
@@ -346,9 +375,9 @@ def test_step_ice_rust_matches_python_with_non_default_ice_contrast(monkeypatch)
         pts, nb, area, elev, defl, 0.0, prev_depth, climate, np.zeros(n), np.zeros(n, dtype=bool),
         2_000.0, **kwargs,
     )
-    _assert_close(d_rust, d_cl)
-    _assert_close(m_rust, m_cl)
-    _assert_close(ice_rust.surface_melt_depth_m, ice_cl.surface_melt_depth_m)
+    _assert_bit_identical(d_rust, d_cl)
+    _assert_bit_identical(m_rust, m_cl)
+    _assert_bit_identical(ice_rust.surface_melt_depth_m, ice_cl.surface_melt_depth_m)
     _assert_close(d_rust, d_py)
     _assert_close(m_rust, m_py)
     _assert_close(ice_rust.surface_melt_depth_m, ice_py.surface_melt_depth_m)

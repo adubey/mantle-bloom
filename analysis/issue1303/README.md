@@ -600,4 +600,8 @@ the first requested rate evaluation with the ordered compensated budget sums. Cu
 validation has passed the debug and release Rust suites (63/63 each) and focused Python
 glacier/parity tests (28/28). Clean-source capture benchmarks, profile counters, and the
 separate C-versus-CL whole-march comparison are still pending; no CL performance claim is
-made yet.
+made yet. Claude and Codex reviewed commit `63d0571d` and approved with notes, without
+blocking findings. The follow-up adds a cached-budget geometry-rebuild regression, exercises
+the release upgrade path without an accumulation-rate vector, checks C-versus-CL Python
+outputs bit for bit, and removes redundant eager cache lookups. The updated full debug and
+release Rust suites both pass 65 tests; focused glacier/parity tests pass 28 tests.
