@@ -48,8 +48,8 @@ were active, so its recorded timing is not a performance comparison.
 Across plastic bodies, the diagnostic pass counted 185 requests, 61 cache hits and 124 shape
 builds over 3,746,621 logical node visits; 1,823,499 nodes were active across flotation passes.
 It counted 297 flotation passes and 16,902 floating nodes. Summed body effort was 551.15 ms
-in shape builds, 92.61 ms in edge integration, 67.61 ms in first-pass heaps and 319.66 ms in
-later-pass heaps; rate loops accounted for 10.18 ms. There were zero non-causal or non-finite
+in shape builds, 92.61 ms in edge integration, 67.61 ms in first-pass seed and heap work and
+319.66 ms in later-pass seed and heap work; rate loops accounted for 10.18 ms. There were zero non-causal or non-finite
 candidate relaxations in this workload, and 22,751 equal-valued updates. These are summed
 worker times and counters, not wall-clock stage shares. The current profile also records 6
 real `d_max` builds and 2,361 shadow wall checks in the outer step. This diagnostic scan exits at the first negative neighbor, so it does not measure the cost of a complete edge scan.
@@ -141,7 +141,7 @@ measured lazy-rate opportunity before accounting for its added bookkeeping.
 
 The active-node visits were 55.4% of logical visits across all flotation passes, leaving
 160,577,419 logical visits inactive in this workload. This is a sparse-work upper bound before
-indexing, reset and reduction costs. First-pass heap time summed to 5.40 s and later-pass heap
+indexing, reset and reduction costs. First-pass seed and heap time summed to 5.40 s and later-pass seed and heap
 time to 25.31 s; only the latter is eligible for the repair arm's stated upper bound. Seed work
 was 2.98 s, propagation 27.72 s, clipping 0.54 s, flotation checks 0.55 s and edge integration
 8.55 s. There were zero non-causal or non-finite candidates, 152 equal-valued pops and
@@ -179,7 +179,7 @@ those calls the profile counted 81,781 requests, 21,759 cache hits, 60,022 build
 logical node visits and 194,089,587 active visits over 150,072 flotation passes. It recorded
 zero non-causal/non-finite candidates, 1,739 `d_max` builds and 4,810 bound-only answers.
 Rate-loop worker effort was 1.548 s, including 183.7 ms from unupgraded volume-only profiles;
-first-pass heaps took 10.11 s and later-pass heaps 29.32 s.
+first-pass seed and heap work took 10.11 s and later-pass seed and heap work 29.32 s.
 
 Domain construction gathered 9,559,153 nodes and 78,436,726 edge payloads. Ownership scans
 summed to 80.2 ms and local domain gathers to 962.4 ms. Persistent domain vectors totaled
@@ -201,7 +201,7 @@ Across the candidate's 400 calls, the body profile counted 491,723 requests, 112
 379,682 builds, 1,608,221,435 logical node visits and 1,141,907,776 active visits over
 698,893 flotation passes. It recorded 18,387 `d_max` builds, 4,341 bound-only answers, zero
 non-causal/non-finite candidates, 4.414 s of rate-loop work and 814.7 ms from unupgraded
-volume-only profiles. First-pass heap effort was 33.17 s and later-pass heap effort 180.73 s.
+volume-only profiles. First-pass seed and heap effort was 33.17 s and later-pass seed and heap effort 180.73 s.
 
 Domain gathering covered 32,042,583 nodes and 256,875,582 edge payloads. Ownership scans
 summed to 186.4 ms; local domain construction/gather summed to 2.334 s. Persistent domain
@@ -218,8 +218,8 @@ detached baseline exactly: 550 ordered calls and final world digest. Across 183 
 batches it counted 21,987 requests, 7,432 hits, 14,555 builds, 347,397,294 logical node
 visits and 134,213,729 active visits over 34,470 flotation passes. There were 195 `d_max`
 builds, 1,329 bound-only answers and zero non-causal/non-finite candidates. Rate-loop effort
-was 983.5 ms, with 125.6 ms attributable to unupgraded volume-only profiles; first-pass heaps
-took 4.213 s and later-pass heaps 19.366 s.
+was 983.5 ms, with 125.6 ms attributable to unupgraded volume-only profiles; first-pass seed and heap work
+took 4.213 s and later-pass seed and heap work 19.366 s.
 
 Domain gathering covered 8,085,887 nodes and 64,888,323 edge payloads; ownership scans took
 65.4 ms and domain gathers 761.1 ms. Persistent vectors totaled 28,766 vector fields and
@@ -307,22 +307,23 @@ checkpoint is now documented below using the owner-authorized contention-conditi
 
 ## Cross-workload M1 opportunity summary
 
-The following counters are candidate-`R` diagnostic worker effort on the four tuning workloads.
-They show opportunity distribution before optimization. These early operation totals are not
-wall-time ceilings; the audit-off, worker-aware table below supplies those estimates.
+The following counters are candidate-`R` diagnostic worker effort from the final audit-off
+profile matrix. They show opportunity distribution before optimization. These operation totals
+are not wall-time ceilings; the worker-aware table below supplies those estimates.
 
-| Workload | Cache hits / requests | Active / logical visits | Unupgraded volume-only rate effort | Pass-1+ heap effort | Domain gather effort | Edge payloads |
+| Workload | Cache hits / requests | Active / logical visits | Unupgraded volume-only rate effort | Pass-1+ seed and heap effort | Domain gather effort | Edge payloads |
 |---|---:|---:|---:|---:|---:|---:|
-| Young Density-4 | 33.8% | 38.6% | 130.1 ms | 19.66 s | 661 ms | 64.89 M |
-| Mature replacement | 26.6% | 50.4% | 183.5 ms | 30.44 s | 757 ms | 78.44 M |
-| Seed-30 high ice | 30.6% | 55.4% | 136.6 ms | 26.60 s | 484 ms | 61.03 M |
-| Seed-30 Density-4 | 22.8% | 71.0% | 806.4 ms | 190.90 s | 2.194 s | 256.88 M |
+| Young Density-4 | 33.8% | 38.6% | 121.7 ms | 18.40 s | 814 ms | 64.89 M |
+| Mature replacement | 26.6% | 50.4% | 184.8 ms | 28.88 s | 826 ms | 78.44 M |
+| Seed-30 historical | 30.6% | 55.4% | 138.6 ms | 25.04 s | 540 ms | 61.03 M |
+| Seed-30 Density-4 | 22.8% | 71.0% | 762.2 ms | 178.31 s | 1.875 s | 256.88 M |
 
 The lazy column is the measured `rate_loop_ns` for profiles that never received a budget
 upgrade; it is a direct upper bound on that specific avoidable rate work, before adding the
-lazy bookkeeping cost. Pass-1+ heap effort is the repair arm's relevant solver-local upper
-bound; first-pass heap and edge integration remain required. Domain gather time and edge payload
-counts bound the band arm only before mandatory wall scans, membership coverage, and real
+lazy bookkeeping cost. Pass-1+ seed and heap effort is the repair arm's relevant solver-local
+upper bound; first-pass seed and heap work and edge integration remain required. Domain gather
+time and edge payload counts bound the band arm only before mandatory wall scans, membership
+coverage, and real
 `d_max` materializations. Cache hit rate does not itself imply avoidable work: the existing
 reference already reuses these hits. The later M1 table converts measured opportunities to
 worker-aware whole-march operation ceilings, while the reference spread remains
@@ -410,21 +411,28 @@ controls, and profile-run checksum. Recompute the table with
 `backend/.venv/bin/python bin/debug/reduce_issue1303_profile.py analysis/issue1303/profile-call-summary.json`.
 For body-work rows, the reducer sums all body effort per call and caps it at measured solve wall,
 then sums calls. This deliberately broad operation ceiling covers sequential worker waves; it is
-not a predicted saving. Speculation is counted only on calls with spare Rayon workers, using the
-largest body's predictable probe effort. Domain gather is outside solve and is summed directly.
+not a predicted saving. The speculation row uses the dominant body's hint, extent and bracket
+effort, capped by measured solve wall, so it includes work that can become critical after shorter
+bodies finish. Domain gather is outside solve and is summed directly.
 Cache rows separate repeated budget requests, allocation/copy/setup, and retention insertion.
 Rows overlap and must not be added together.
 
+The noise-floor denominator and all four full-march parity baselines use reference
+`583406081527`. Captured-kernel replay uses the detached `7045869b` interpreter and extension
+`8d8313de…`; both baseline builds record Rust source tree `a56016ae…`. The capture replay feeds
+the same saved Rust inputs to each extension. The final candidate profile source is `f737ee9b`,
+Rust source tree `66296bb5…`, extension `e5f1a1aa…`.
+
 | Optimization work | Young D4 | Mature replacement | Seed-30 historical | Seed-30 D4 | Basis |
 |---|---:|---:|---:|---:|---|
-| Repeated budget requests | 0.046 s (0.12%) | 0.072 s (0.16%) | 0.035 s (0.07%) | 0.146 s (0.05%) | Duplicate bit-key budget evaluations only; first necessary evaluations are excluded. |
-| Allocation, copy and cache setup | 0.321 s (0.82%) | 0.423 s (0.97%) | 0.279 s (0.60%) | 1.445 s (0.48%) | Timed vector allocation/zero-fill, tracked geometry copies, and scratch/cache setup. |
-| Retention insertion | 0.002 s (<0.01%) | 0.005 s (0.02%) | 0.002 s (<0.01%) | 0.024 s (0.01%) | Shape-vector and key-map insertion time. |
-| Lazy rates | 0.145 s (0.37%) | 0.199 s (0.46%) | 0.141 s (0.30%) | 0.811 s (0.27%) | Unupgraded rate-loop work before lazy bookkeeping. |
-| Sparse geometry | 1.155 s (2.94%) | 1.645 s (3.76%) | 1.359 s (2.92%) | 6.160 s (2.06%) | Reset, clipping, flotation checks and volume reduction; no inactive-fraction scaling of other sweep work. |
-| Flotation repair | 20.547 s (52.32%) | 31.371 s (71.76%) | 27.474 s (59.15%) | 198.209 s (66.24%) | Pass-1+ heap effort; certification and rebuilt heaps reduce actual savings. |
-| Speculation with idle workers | 7.608 s (19.37%) | 0 s (0%) | 18.056 s (38.87%) | 13.996 s (4.68%) | Audit-off predictable probe work only when body count is below worker count. |
-| Domain gather | 0.797 s (2.03%) | 0.987 s (2.26%) | 0.651 s (1.40%) | 1.975 s (0.66%) | Direct domain-gather time; savings must subtract ownership scans, wall checks, coverage and full-domain probes. |
+| Repeated budget requests | 0.045 s (0.12%) | 0.067 s (0.15%) | 0.034 s (0.07%) | 0.139 s (0.05%) | Duplicate bit-key budget evaluations only; first necessary evaluations are excluded. |
+| Allocation, copy and cache setup | 0.247 s (0.63%) | 0.319 s (0.73%) | 0.219 s (0.47%) | 1.068 s (0.36%) | Timed vector allocation/zero-fill, tracked geometry copies, and scratch/cache setup. |
+| Retention insertion | 0.001 s (<0.01%) | 0.004 s (0.01%) | 0.002 s (<0.01%) | 0.021 s (0.01%) | Shape-vector and key-map insertion time. |
+| Lazy rates | 0.122 s (0.31%) | 0.185 s (0.42%) | 0.139 s (0.30%) | 0.762 s (0.25%) | Unupgraded rate-loop work before lazy bookkeeping. |
+| Sparse geometry | 1.069 s (2.72%) | 1.572 s (3.60%) | 1.276 s (2.75%) | 5.935 s (1.98%) | Reset, clipping, flotation checks and volume reduction; no inactive-fraction scaling of other sweep work. |
+| Flotation repair | 18.404 s (46.87%) | 28.314 s (64.77%) | 25.041 s (53.91%) | 178.312 s (59.59%) | Pass-1+ seed and heap effort; certification and rebuilt heaps reduce actual savings. |
+| Speculation critical path | 11.386 s (28.99%) | 13.722 s (31.39%) | 16.701 s (35.96%) | 114.569 s (38.29%) | Dominant-body audit-off probe effort capped by solve wall, including probes after short bodies finish. |
+| Domain gather | 0.814 s (2.07%) | 0.826 s (1.89%) | 0.540 s (1.16%) | 1.875 s (0.63%) | Direct domain-gather time; savings must subtract ownership scans, wall checks, coverage and full-domain probes. |
 
 The profile's maximum summed-body cache capacity per call was 40.7 MB young, 111.1 MB mature,
 19.6 MB historical, and 80.0 MB Density-4. These are reserved-capacity estimates, not peak
@@ -453,7 +461,15 @@ matched all 1,000 ordered calls and the closing world digest.
 | Seed-30 Density-4 | 0, 196, 392 | 400 / 399 | `5f372d5fc9b1` | Exact |
 
 Manifest hashes, graph fingerprints and build identities are in
-`capture-replay-summary.json`; private capture files remain outside the repo.
+`capture-replay-summary.json`; private capture files remain outside the repo. The candidate
+records now identify committed revision `f737ee9b` and Rust source tree
+`66296bb5…`; every selected kernel call was repeated seven times before comparison.
+
+The refreshed complete-march comparisons also record both extension hashes and numerical-result
+SHA-256 values in `full-step-parity-summary.json`. The young and mature worlds matched 550 calls
+each, historical seed-30 matched 1,000, and seed-30 Density-4 matched 1,201, including each
+closing world digest. All four candidate runs used committed revision `f737ee9b`, a clean
+backend source tree and extension `e5f1a1aa…`.
 
 ## Domain allocation-site check
 

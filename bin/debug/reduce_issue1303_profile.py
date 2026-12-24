@@ -28,7 +28,7 @@ ARMS = (
     ("cache_retention_insert", "Cache retention insertion"),
     ("lazy_rate", "Lazy rates"),
     ("sparse_linear", "Sparse linear passes"),
-    ("repair_later_heap", "Flotation repair"),
+    ("repair_later_seed_heap", "Flotation repair"),
     ("speculation_critical_path", "Speculation critical path"),
     ("domain_gather", "Domain band"),
 )
@@ -83,9 +83,12 @@ def reduce_workload(summary: dict, base_dir: Path) -> dict:
     for call in summary["calls"]:
         solve_wall_ns = call["solve_wall_ns"]
         for key, _ in ARMS:
-            work_ns = call["domain_gather_ns"] if key == "domain_gather" else call["body_sum_ns"][key]
-            if key == "speculation_critical_path":
+            if key == "domain_gather":
+                work_ns = call["domain_gather_ns"]
+            elif key == "speculation_critical_path":
                 work_ns = call["speculation_critical_path_ns"]
+            else:
+                work_ns = call["body_sum_ns"][key]
             totals[key] += work_ns if key == "domain_gather" else _body_work_ceiling(work_ns, solve_wall_ns)
     return {
         "name": summary["name"],

@@ -1,0 +1,118 @@
+{
+  "schema": 1,
+  "comparison": "ordered call digests plus final world digest",
+  "workloads": [
+    {
+      "workload": "Young Density-4",
+      "baseline": {
+        "source_revision": "583406081527b45a9817021ce9f72273b005be42",
+        "selected_arm": "baseline",
+        "extension_sha256": "fb025181d000699cc4e3e44c11583dada38bff1202989d2917313c83d848eae6",
+        "artifact_sha256": "b9cc512b6064624c6bc3d25245fefcd7252d609abbfeb097cfb98149c4f14f3b",
+        "numerical_result_sha256": "61a5c2bef4751bd70aac74d901e1119996d46ee23e46f25f7089b9559550fd9c"
+      },
+      "candidate": {
+        "source_revision": "f737ee9b3fa3ee4086a00d4dc7c8155722486a2d",
+        "backend_dirty": false,
+        "selected_arm": "R",
+        "extension_sha256": "e5f1a1aa73062a88a2cb1992597eb1b3f72e84f49c1ebeda0f209e39664bce37",
+        "artifact_sha256": "690df3849dc3aa0084b6e02b00abbdfa2b38f029c6151a630cfe051c59f81ea9",
+        "numerical_result_sha256": "61a5c2bef4751bd70aac74d901e1119996d46ee23e46f25f7089b9559550fd9c"
+      },
+      "call_count": 550,
+      "counts": {
+        "step_ice": 183,
+        "ocean_mask": 183,
+        "march_sea_level": 182,
+        "march_glacier": 1,
+        "hydrology_ledgers": 1
+      },
+      "world_steps": 1,
+      "identical": true
+    },
+    {
+      "workload": "Mature replacement",
+      "baseline": {
+        "source_revision": "583406081527b45a9817021ce9f72273b005be42",
+        "selected_arm": "baseline",
+        "extension_sha256": "fb025181d000699cc4e3e44c11583dada38bff1202989d2917313c83d848eae6",
+        "artifact_sha256": "2b8d9ffeeac2b048f631e1924c621368a12cd11b8400b1f13962cfa32123e922",
+        "numerical_result_sha256": "5abf64b1bae96a0fe46895fe66e9dc3cf7346b014e4a1405b5bb196f63b4060e"
+      },
+      "candidate": {
+        "source_revision": "f737ee9b3fa3ee4086a00d4dc7c8155722486a2d",
+        "backend_dirty": false,
+        "selected_arm": "R",
+        "extension_sha256": "e5f1a1aa73062a88a2cb1992597eb1b3f72e84f49c1ebeda0f209e39664bce37",
+        "artifact_sha256": "d190857f7ddcdaee89ab45112ac583e8060d633a9c55d3dfcb9f9ac90db8e397",
+        "numerical_result_sha256": "5abf64b1bae96a0fe46895fe66e9dc3cf7346b014e4a1405b5bb196f63b4060e"
+      },
+      "call_count": 550,
+      "counts": {
+        "step_ice": 183,
+        "ocean_mask": 183,
+        "march_sea_level": 182,
+        "march_glacier": 1,
+        "hydrology_ledgers": 1
+      },
+      "world_steps": 1,
+      "identical": true
+    },
+    {
+      "workload": "Seed-30 historical",
+      "baseline": {
+        "source_revision": "583406081527b45a9817021ce9f72273b005be42",
+        "selected_arm": "baseline",
+        "extension_sha256": "fb025181d000699cc4e3e44c11583dada38bff1202989d2917313c83d848eae6",
+        "artifact_sha256": "0b3ce54639454d16bda151e0a42adca4f5e905a865958cbded7a2b4157d79b2b",
+        "numerical_result_sha256": "1a37fa6bac6d784eb60e37b29c6d31e799aa4b3a70a6cbbaef96a1646007871d"
+      },
+      "candidate": {
+        "source_revision": "f737ee9b3fa3ee4086a00d4dc7c8155722486a2d",
+        "backend_dirty": false,
+        "selected_arm": "R",
+        "extension_sha256": "e5f1a1aa73062a88a2cb1992597eb1b3f72e84f49c1ebeda0f209e39664bce37",
+        "artifact_sha256": "75d102dda4af6dbde1ded81f572cd3b45934b2c5ce874d8a21f4e8cc7bc6b58c",
+        "numerical_result_sha256": "1a37fa6bac6d784eb60e37b29c6d31e799aa4b3a70a6cbbaef96a1646007871d"
+      },
+      "call_count": 1000,
+      "counts": {
+        "step_ice": 333,
+        "ocean_mask": 333,
+        "march_sea_level": 332,
+        "march_glacier": 1,
+        "hydrology_ledgers": 1
+      },
+      "world_steps": 1,
+      "identical": true
+    },
+    {
+      "workload": "Seed-30 Density-4",
+      "baseline": {
+        "source_revision": "583406081527b45a9817021ce9f72273b005be42",
+        "selected_arm": "baseline",
+        "extension_sha256": "fb025181d000699cc4e3e44c11583dada38bff1202989d2917313c83d848eae6",
+        "artifact_sha256": "4156447c00e1c9daad4a48f27386e01af63b0381bccb4c5104eac9225f74c760",
+        "numerical_result_sha256": "278468845616dd8f23e3d91a683fa070b1fee35adaf6db0b536692a6242202a3"
+      },
+      "candidate": {
+        "source_revision": "f737ee9b3fa3ee4086a00d4dc7c8155722486a2d",
+        "backend_dirty": false,
+        "selected_arm": "R",
+        "extension_sha256": "e5f1a1aa73062a88a2cb1992597eb1b3f72e84f49c1ebeda0f209e39664bce37",
+        "artifact_sha256": "44d4057c6db6cf782a7eab186b0803b59a9ed548ea37048a08313672b298f271",
+        "numerical_result_sha256": "278468845616dd8f23e3d91a683fa070b1fee35adaf6db0b536692a6242202a3"
+      },
+      "call_count": 1201,
+      "counts": {
+        "step_ice": 400,
+        "ocean_mask": 400,
+        "march_sea_level": 399,
+        "march_glacier": 1,
+        "hydrology_ledgers": 1
+      },
+      "world_steps": 1,
+      "identical": true
+    }
+  ]
+}

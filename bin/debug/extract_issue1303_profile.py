@@ -17,13 +17,12 @@ outer `MANTLE_BLOOM_ICE_PROFILE setup_us=...` record. Formulas are explicit belo
 work separates repeated budget requests, shape-array allocation/copying, and cache retention
 insertion; lazy rates are
 `unupgraded_rate_ns`; sparse linear work is scratch reset + clip + flotation check + volume
-reduction; repair is `later_heap_ns`; speculation is hint + extent + bracket shape time
+reduction; repair is `later_heap_ns` (pass seed plus heap propagation); speculation is hint + extent + bracket shape time
 (phases 0 + 1 + 3). The audit shadow pass is excluded by the run mode. The summary retains
 body sums and the sum of the largest `rayon_workers` body values per call so the reducer can
-cap total worker effort by measured solve wall time. Speculation is listed separately as
-eligible only when there are fewer plastic bodies than Rayon workers; its per-call value is
-the largest body's hint/extent/bracket shape effort, and is zero when the pool is already
-fully occupied at the start of the solve.
+cap total worker effort by measured solve wall time. Speculation uses the dominant body's
+hint/extent/bracket shape effort, capped by solve wall time, as a conservative critical-path
+opportunity bound even after short bodies release their workers.
 """
 
 from __future__ import annotations
@@ -64,7 +63,7 @@ def arm_work(body: dict) -> dict[str, int]:
         "lazy_rate": body["unupgraded_rate_ns"],
         "sparse_linear": (body["scratch_reset_ns"] + body["clip_ns"]
                           + body["flotation_check_ns"] + body["volume_reduction_ns"]),
-        "repair_later_heap": body["later_heap_ns"],
+        "repair_later_seed_heap": body["later_heap_ns"],
         "speculation_shape": phases[0] + phases[1] + phases[3],
     }
 

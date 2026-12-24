@@ -87,8 +87,13 @@ def _build_identity(arm: str | None) -> dict:
     revision = subprocess.run(
         ["git", "-C", str(backend), "rev-parse", "HEAD"], capture_output=True, text=True, check=False,
     )
+    repo_root = subprocess.run(
+        ["git", "-C", str(backend), "rev-parse", "--show-toplevel"],
+        capture_output=True, text=True, check=False,
+    )
     dirty = subprocess.run(
-        ["git", "-C", str(backend), "status", "--porcelain"],
+        ["git", "-C", repo_root.stdout.strip(), "status", "--porcelain", "--",
+         str(backend.resolve().relative_to(Path(repo_root.stdout.strip()).resolve()))],
         capture_output=True, text=True, check=False,
     )
     rust_root = backend / "rust"

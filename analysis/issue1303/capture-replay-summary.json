@@ -25,16 +25,17 @@
       "baseline_rust_source_tree_sha256": "a56016ae5f2f485dddcc246ac314caa3c898a60d9e6d9475975638372a8fbf05",
       "baseline_arm": "baseline",
       "baseline_extension_sha256": "8d8313de15e20ecdb9218ae57c086f270baa5072982c4f35c68114e58cbd8585",
-      "candidate_revision": "30f79ccdaa3eb148c95b37cf8a564ae1b09c2428",
-      "candidate_rust_source_tree_sha256": "1f47ff5a9e0a970d612935ae33bd059689e6c61bba5705770f8ddc633b4d7022",
+      "candidate_revision": "f737ee9b3fa3ee4086a00d4dc7c8155722486a2d",
+      "candidate_rust_source_tree_sha256": "66296bb54cfe184b1a12882fa9e1ac20966dd5863be029888066c0f04cbf375f",
       "candidate_arm": "R",
       "candidate_extension_sha256": "e5f1a1aa73062a88a2cb1992597eb1b3f72e84f49c1ebeda0f209e39664bce37",
       "capture_manifest_sha256": "86d90b22bfc92043490b03a0dca48bdeeeb79333a864b455f3251175e6958cfd",
       "capture_identity": "f8bd178b21f2facb46151a3287c2b1ce0d06e3b06a209e4e1726f927916ffb2e",
-      "baseline_result_sha256": "9a6afc60f2f4028e91cbb1115ffba18b6bb5156c6d6934c61a2a7a7aeea97d64",
-      "candidate_result_sha256": "57b89cdccccb61632c8bd75798e0a6ac8bfd4d0cc6190c340dcb69b6c5f85cc0",
+      "baseline_result_sha256": "497742dd85a4b34c6db444ca8ddc6a5551551b721c8ea62da79c8bbfadd5fd6d",
+      "candidate_result_sha256": "750acbdcef960ba8013c254eaacf00da95eece46656f4065850dd07ea4449470",
       "compared_step_ice_calls": 24,
-      "identical_kernel_outputs": true
+      "identical_kernel_outputs": true,
+      "repetitions_per_call": 7
     },
     {
       "workload": "Mature replacement",
@@ -60,16 +61,17 @@
       "baseline_rust_source_tree_sha256": "a56016ae5f2f485dddcc246ac314caa3c898a60d9e6d9475975638372a8fbf05",
       "baseline_arm": "baseline",
       "baseline_extension_sha256": "8d8313de15e20ecdb9218ae57c086f270baa5072982c4f35c68114e58cbd8585",
-      "candidate_revision": "30f79ccdaa3eb148c95b37cf8a564ae1b09c2428",
-      "candidate_rust_source_tree_sha256": "1f47ff5a9e0a970d612935ae33bd059689e6c61bba5705770f8ddc633b4d7022",
+      "candidate_revision": "f737ee9b3fa3ee4086a00d4dc7c8155722486a2d",
+      "candidate_rust_source_tree_sha256": "66296bb54cfe184b1a12882fa9e1ac20966dd5863be029888066c0f04cbf375f",
       "candidate_arm": "R",
       "candidate_extension_sha256": "e5f1a1aa73062a88a2cb1992597eb1b3f72e84f49c1ebeda0f209e39664bce37",
       "capture_manifest_sha256": "9f68e29fb10db8cfaaf6f8a7f4f74a18445c2c5baf5e4f2910a1952ca7eefef6",
       "capture_identity": "7ba70e95f72f70f968fe1b004becca79e3b6d769a7556461f9b911e1d6658af5",
-      "baseline_result_sha256": "08c929a136ab3d6a713649a84a2d348a88f7c5f4f5a95f97b7e71400f42388c1",
-      "candidate_result_sha256": "b4e173b9b2f3ee5767a24b4068f9f245266eb0a396ba634f077d781194c69043",
+      "baseline_result_sha256": "eaf326a325540eae5cd24018708afde6366c93a5ec2622b24b755c604454b273",
+      "candidate_result_sha256": "04aeddef8fbcd196d69158710ac2b22545b277596b2382db349c6da2e1b6ce70",
       "compared_step_ice_calls": 24,
-      "identical_kernel_outputs": true
+      "identical_kernel_outputs": true,
+      "repetitions_per_call": 7
     },
     {
       "workload": "Seed-30 historical",
@@ -95,16 +97,17 @@
       "baseline_rust_source_tree_sha256": "a56016ae5f2f485dddcc246ac314caa3c898a60d9e6d9475975638372a8fbf05",
       "baseline_arm": "baseline",
       "baseline_extension_sha256": "8d8313de15e20ecdb9218ae57c086f270baa5072982c4f35c68114e58cbd8585",
-      "candidate_revision": "30f79ccdaa3eb148c95b37cf8a564ae1b09c2428",
-      "candidate_rust_source_tree_sha256": "1f47ff5a9e0a970d612935ae33bd059689e6c61bba5705770f8ddc633b4d7022",
+      "candidate_revision": "f737ee9b3fa3ee4086a00d4dc7c8155722486a2d",
+      "candidate_rust_source_tree_sha256": "66296bb54cfe184b1a12882fa9e1ac20966dd5863be029888066c0f04cbf375f",
       "candidate_arm": "R",
       "candidate_extension_sha256": "e5f1a1aa73062a88a2cb1992597eb1b3f72e84f49c1ebeda0f209e39664bce37",
       "capture_manifest_sha256": "8e985cfd1a537e03671240034acfd4f0d08c6bb746badc91fc138fb789d2a1e6",
       "capture_identity": "9f7494ef922e0292f7571c52ab7f2b49613121af1ac69d6f093824116102b0bb",
-      "baseline_result_sha256": "b4fe7e55fa81005256099c0d9c4e198d00bc94f2cb4d75b96db4cef4c0998b73",
-      "candidate_result_sha256": "2b2d92f324deb567f854b3e44b197a520a6fee511902117468d77b4c650327aa",
+      "baseline_result_sha256": "8272d78f1061dd7e26c3a61250a18d9cd2122a6961ec62e03b41b018dfb897f8",
+      "candidate_result_sha256": "d5e91b0cafffd59fe08be032d963c177e6f7d003fbfd55e8fb08b4b89c9df175",
       "compared_step_ice_calls": 24,
-      "identical_kernel_outputs": true
+      "identical_kernel_outputs": true,
+      "repetitions_per_call": 7
     },
     {
       "workload": "Seed-30 Density-4",
@@ -130,16 +133,17 @@
       "baseline_rust_source_tree_sha256": "a56016ae5f2f485dddcc246ac314caa3c898a60d9e6d9475975638372a8fbf05",
       "baseline_arm": "baseline",
       "baseline_extension_sha256": "8d8313de15e20ecdb9218ae57c086f270baa5072982c4f35c68114e58cbd8585",
-      "candidate_revision": "30f79ccdaa3eb148c95b37cf8a564ae1b09c2428",
-      "candidate_rust_source_tree_sha256": "1f47ff5a9e0a970d612935ae33bd059689e6c61bba5705770f8ddc633b4d7022",
+      "candidate_revision": "f737ee9b3fa3ee4086a00d4dc7c8155722486a2d",
+      "candidate_rust_source_tree_sha256": "66296bb54cfe184b1a12882fa9e1ac20966dd5863be029888066c0f04cbf375f",
       "candidate_arm": "R",
       "candidate_extension_sha256": "e5f1a1aa73062a88a2cb1992597eb1b3f72e84f49c1ebeda0f209e39664bce37",
       "capture_manifest_sha256": "741e5e4aed824f23533c1f51478b8421042593f3696f82a17458ccb7fcaa9807",
       "capture_identity": "5f372d5fc9b1baf05ccd5bd2a2e6b06d672bce7b69e6b991baf4362a6713d9ea",
-      "baseline_result_sha256": "092e72566c9b95fec77b50df0799a8e6eaaba62a9121624a290de3efc09ffa3b",
-      "candidate_result_sha256": "a0cdb1c707fd9d8fe27bc0f2acad06a27ad33e7129a613d36e0079afeebdcc5a",
+      "baseline_result_sha256": "c40a54e33775e964e361bfab750b5c4b05de542447fb33a4fd5443a4a6c1ee42",
+      "candidate_result_sha256": "d04f57940247fbc87538e9d60beda48e6817552a332af4c095ad9738d54534ca",
       "compared_step_ice_calls": 24,
-      "identical_kernel_outputs": true
+      "identical_kernel_outputs": true,
+      "repetitions_per_call": 7
     }
   ]
 }
