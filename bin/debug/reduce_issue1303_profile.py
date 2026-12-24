@@ -41,7 +41,8 @@ def _timing_group(files: list[str], base_dir: Path) -> tuple[float, float, list[
         build = data["build"]
         if build.get("selected_arm") != "baseline":
             raise ValueError(f"{filename}: denominator timing is not from the baseline arm")
-        identities.add((build["source_revision"], build["extension_sha256"], build["selected_arm"]))
+        identities.add((build["source_revision"], build["extension_sha256"], build["selected_arm"],
+                        data.get("capture_identity")))
         controls.add(json.dumps(data["controls"], sort_keys=True))
         if len(data["march_timings"]) != 1:
             raise ValueError(f"{filename}: expected one measured march")
@@ -146,6 +147,9 @@ def reduce_workload(summary: dict, base_dir: Path) -> dict:
         data = json.loads((base_dir / filename).read_text())
         if data.get("controls") != build.get("controls"):
             raise ValueError(f"{summary['name']}: baseline and profile controls differ")
+        capture_identity = build.get("capture_identity")
+        if capture_identity is not None and data.get("capture_identity") != capture_identity:
+            raise ValueError(f"{summary['name']}: baseline and profile capture identities differ")
     repeat_groups = {"denominator": {"median": baseline, "spread": noise, "runs": baseline_runs}}
     for label, files in summary.get("additional_repeat_groups", {}).items():
         median, spread, runs = _timing_group(files, base_dir)

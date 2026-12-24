@@ -375,6 +375,7 @@ def test_full_step_digest_profile_round_trips_through_extractor(tmp_path):
             "build": {"source_revision": "base", "extension_sha256": "base-sha",
                       "selected_arm": "baseline"},
             "controls": run["controls"],
+            "capture_identity": run["capture_identity"],
             "march_timings": [{"wall_seconds": 10.0 + index}],
         }))
     summary["candidate_arm"] = "C"
@@ -443,3 +444,33 @@ def test_digest_disables_ice_profile_during_seed_world_opening(tmp_path, monkeyp
     assert run["runtime"]["profile_call_count"] == 1
     assert len(summary["calls"]) == 1
     assert summary["profile_run"]["run_kind"] == "digest"
+
+    reducer = _reducer()
+    baseline_files = []
+    for index in range(3):
+        filename = f"seed-baseline-{index}.json"
+        baseline_files.append(filename)
+        (tmp_path / filename).write_text(json.dumps({
+            "build": {"source_revision": "base", "extension_sha256": "base-sha",
+                      "selected_arm": "baseline"},
+            "controls": run["controls"],
+            "capture_identity": run["capture_identity"],
+            "march_timings": [{"wall_seconds": 10.0 + index}],
+        }))
+    summary["candidate_arm"] = "C"
+    summary["denominator_timing_files"] = baseline_files
+    summary["profile_run"]["march_timings"] = [{"wall_seconds": 12.0}]
+    assert reducer.reduce_workload(summary, tmp_path)["name"] == "seeded digest"
+
+    import hashlib
+    seed_43_identity = hashlib.sha256(json.dumps(
+        {"kind": "digest", "controls": run["controls"], "steps": 1,
+         "timing_only": True, "seed": 43},
+        sort_keys=True, separators=(",", ":"),
+    ).encode()).hexdigest()
+    for filename in baseline_files:
+        timing = json.loads((tmp_path / filename).read_text())
+        timing["capture_identity"] = seed_43_identity
+        (tmp_path / filename).write_text(json.dumps(timing))
+    with pytest.raises(ValueError, match="baseline and profile capture identities differ"):
+        reducer.reduce_workload(summary, tmp_path)
