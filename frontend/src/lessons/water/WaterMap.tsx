@@ -15,7 +15,7 @@ import {
   ICE_RGB, LAKE_RGB, LAND_RGB, OCEAN_RGB, type Feature, type WaterMapData,
 } from "./mapModel";
 import { flowText, MAP_KIND_TEXT, MOUTH_TEXT } from "./waterText";
-import { formatSig, nearestStop, type ReservoirId, type WaterRun } from "./waterModel";
+import { formatSig, nearestStop, sharesOf, type ReservoirId, type WaterRun } from "./waterModel";
 
 const SIZE = 420; // backing pixels of the canvas
 const RIVER_RGB = "150, 220, 255";
@@ -30,10 +30,9 @@ const KINDS: { id: Extract<ReservoirId, "ocean" | "lakes" | "rivers" | "ice">; s
 const million = (km2: number) => formatNumber(km2 / 1e6, 1);
 
 function ListedWords({ run, reservoir }: { run: WaterRun; reservoir: ReservoirId }) {
-  const parts = Object.entries(run.rows[reservoir].components).filter(([, value]) => value > 0).sort((a, b) => b[1] - a[1]).slice(0, 3);
-  const total = Object.values(run.rows[reservoir].components).reduce((sum, value) => sum + value, 0);
-  if (parts.length === 0 || total <= 0) return null;
-  const list = parts.map(([key, value]) => t("water.map.goesItem", { label: t(flowText(key)), share: formatNumber((100 * value) / total, 0) })).join("; ");
+  const parts = sharesOf(run.rows[reservoir].components).slice(0, 3);
+  if (parts.length === 0) return null;
+  const list = parts.map(({ key, share }) => t("water.map.goesItem", { label: t(flowText(key)), share: formatNumber(100 * share, 0) })).join("; ");
   return <> {t("water.map.goes", { list })}</>;
 }
 

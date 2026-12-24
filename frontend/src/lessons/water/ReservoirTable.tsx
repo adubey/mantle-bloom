@@ -5,7 +5,7 @@
 import { useId, useLayoutEffect, useRef, type RefObject } from "react";
 import { formatNumber, t } from "../i18n";
 import {
-  availability, compareDisplayed, flowKm3PerYear, formatSig, isRange, judgeRange, RANGE_IDS, residenceOf, RESERVOIR_IDS, stockKm3,
+  availability, compareDisplayed, flowKm3PerYear, formatSig, isRange, judgeRange, RANGE_IDS, residenceOf, sharesOf, RESERVOIR_IDS, stockKm3,
   type RangeId, type ReservoirId, type ReservoirRow, type WaterRun,
 } from "./waterModel";
 import { DIRECTION_TEXT, flowText, RANGE_FEEDBACK, RANGE_TEXT, RESERVOIR_NAME, STATUS_TEXT, timeText } from "./waterText";
@@ -51,16 +51,15 @@ function Was({ value }: { value: number | null }) {
 }
 
 function Breakdown({ row }: { row: ReservoirRow }) {
-  const parts = Object.entries(row.components).filter(([, value]) => value > 0).sort((a, b) => b[1] - a[1]);
-  const total = parts.reduce((sum, [, value]) => sum + value, 0);
+  const parts = sharesOf(row.components);
   return (
     <div className="lesson-breakdown">
       <strong>{t("water.breakdown.title", { name: nameOf(row.id) })}</strong>
       {parts.length === 0 ? <p>{t("water.breakdown.none")}</p> : (
         <ul>
-          {parts.map(([key, value]) => (
+          {parts.map(({ key, value, share }) => (
             <li key={key}>
-              {t("water.breakdown.item", { label: t(flowText(key)), value: formatSig(value / 1e9, 3), share: formatNumber((100 * value) / total, 1) })}
+              {t("water.breakdown.item", { label: t(flowText(key)), value: formatSig(value / 1e9, 3), share: formatNumber(100 * share, 1) })}
             </li>
           ))}
         </ul>

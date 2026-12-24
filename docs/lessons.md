@@ -115,6 +115,9 @@ answers, and `WaterLesson.tsx` is the wizard. The rules that keep it honest are 
   setting. **The size of the change is asked afterwards:** once the guided setting's numbers are on screen the student
   picks a range for how much the ocean's time changed, read from the table. The guided comparison is built from the
   two fixed answers (today's and the guided stop), so exploring other stops cannot change it.
+- **One set of numbers.** Percentages, shares, the size of a change and the range a time falls in are all worked from
+  the values as the page shows them (three figures), never from the unrounded ones, so a student who does the sum gets
+  the page's answer (2,710 to 2,280 years is 15.9%, not the 16.2% of the unrounded quotients).
 - **A dataset that changes mid-lesson restarts the lesson** (the hook refuses to mix answers from two datasets, and a
   reload clears what the student did against the old one).
 - **The table sits under the step box.** The wizard's `wideSide` option widens the right-hand column and the lesson

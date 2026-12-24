@@ -306,7 +306,10 @@ describe("how big the change is", () => {
 
   it("measures the change in a row's time, and gives none where either setting has no time", () => {
     const change = timeChangePercent(real(0), real(4), "ocean");
-    assert.ok(change !== null && change < -10 && change > -25, String(change));
+    // From the two times as the page shows them, not from the unrounded quotients (which give 16.2%).
+    assert.equal(formatResidence(residenceOf(real(0).rows.ocean)!), "2,710");
+    assert.equal(formatResidence(residenceOf(real(4).rows.ocean)!), "2,280");
+    assert.ok(change !== null && Math.abs(change - (100 * (2280 - 2710)) / 2710) < 1e-9, String(change));
     const lost = real(4);
     const gone = { ...lost, rows: { ...lost.rows, ocean: { ...lost.rows.ocean, status: "unavailable" as const } } };
     assert.equal(timeChangePercent(real(0), gone, "ocean"), null);

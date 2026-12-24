@@ -456,7 +456,7 @@ describe("step 5: what you found", () => {
     assert.ok(heading("What you found"));
     assert.ok(screen.getByText("The model agrees with your prediction."));
     assert.ok(screen.getByText(/Liquid ocean: 2,710 years at today's sunlight, 2,280 years at \+4%\./));
-    assert.ok(screen.getByText(/^changed by 1[56]\.\d%$/));
+    assert.ok(screen.getByText("changed by 15.9%"), "the change between the two times as shown");
     assert.ok(screen.getByText("You read the size of the change as “10% to 25%”. That is right."));
     assert.ok(screen.getByText(/Atmosphere: 6\.1 days at today's sunlight, 6\.1 days at \+4%\./));
     assert.equal(screen.getAllByText(/Time is stored water divided by the water leaving each year/).length, 3, "ocean, rivers and air");

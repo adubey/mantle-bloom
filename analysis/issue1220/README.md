@@ -353,3 +353,5 @@ with no failed click and no sideways scrolling.
 - With rivers chosen after the sunlight has moved, the page says why one river can shrink while the rivers together carry
   more (their total rises at every step on both planets).
 - The walkthrough was rerun: 120 screenshots, no failed click.
+- Every percentage, share, size verdict and time range is now worked from the values as shown: the guided change reads
+  15.9% on Earth (the unrounded quotients give 16.2%, the figure in the tables above).

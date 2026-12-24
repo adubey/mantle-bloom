@@ -225,6 +225,14 @@ export function residenceOf(row: ReservoirRow): Residence | null {
   return years === null ? null : displayResidence(years);
 }
 
+// The paths a reservoir's water leaves by, biggest first, each with its share of the total. Like every percentage on the
+// page, the shares are worked from the amounts as shown (three figures), so a student who does the sum gets the same answer.
+export function sharesOf(components: Record<string, number>): { key: string; value: number; share: number }[] {
+  const parts = Object.entries(components).filter(([, value]) => value > 0).map(([key, value]) => ({ key, value: roundSig(value) }));
+  const total = parts.reduce((sum, part) => sum + part.value, 0);
+  return parts.sort((a, b) => b.value - a.value).map((part) => ({ ...part, share: part.value / total }));
+}
+
 export type Direction = "longer" | "shorter" | "same";
 
 // Which way the time moved, at the precision the student sees. A change smaller than the display's last digit is
@@ -250,10 +258,10 @@ export function rangeOfYears(years: number): RangeId {
   return RANGE_IDS.find((id) => id !== "millennia" && years < RANGE_END_YEARS[id]) ?? "millennia";
 }
 
-// The range the model's time for a row falls in, or null where the row has no time.
+// The range the model's time for a row falls in, as shown, or null where the row has no time.
 export function rangeOf(row: ReservoirRow): RangeId | null {
-  const years = estimateYears(row);
-  return years === null ? null : rangeOfYears(years);
+  const shown = residenceOf(row);
+  return shown === null ? null : rangeOfYears(inYears(shown));
 }
 
 // How a picked range compares with the model's: the same range, the next one either side, or further off. Feedback only:
@@ -289,10 +297,17 @@ export const sizeOfChange = (percent: number): SizeId => {
   return [...SIZE_IDS].reverse().find((id) => shown >= SIZE_LOWER_PERCENT[id]) ?? "under5";
 };
 
-// The percent by which the model's time for a row differs between two settings; null where either has no time.
+// The percent by which a row's time differs between two settings, worked from the two times as shown (2,710 to 2,280
+// years is 15.9% shorter, whatever the unrounded quotients say); null where either has no time.
 export function timeChangePercent(before: WaterRun, after: WaterRun, id: ReservoirId): number | null {
-  return percentChange(estimateYears(before.rows[id]), estimateYears(after.rows[id]));
+  const a = residenceOf(before.rows[id]);
+  const b = residenceOf(after.rows[id]);
+  return a && b ? percentChange(inYears(a), inYears(b)) : null;
 }
+
+// The same for two amounts shown to three figures (stored water, water leaving each year).
+export const shownChangePercent = (before: number | null, after: number | null): number | null =>
+  percentChange(before === null ? null : roundSig(before), after === null ? null : roundSig(after));
 
 // --- gates and the comparison -------------------------------------------------------------------------------
 

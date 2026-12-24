@@ -6,7 +6,7 @@
 import type { Mat3 } from "../../rotation";
 import { ScreenProjector, type Pixel } from "../../screenProjector";
 import { CLASS_ICE, CLASS_LAND, CLASS_OCEAN, OUTSIDE, lakeCentre, type WaterMapData } from "./mapModel";
-import type { ReservoirId } from "./waterModel";
+import { sharesOf, type ReservoirId } from "./waterModel";
 
 // Where a path ends.
 type Place = "air" | "ocean" | "land" | "rivers" | "ice" | "surface";
@@ -120,20 +120,20 @@ function arrowTarget(place: Place, from: Pixel, anchors: Anchors): Pixel | null 
 // The arrows for one reservoir's open breakdown: one per path that has water, from the reservoir's place to its destination, in the
 // order of the paths' size. A path whose ends are not both in view, or that would be too short to see, gets none.
 export function flowArrows(reservoir: ReservoirId, components: Record<string, number>, anchors: Anchors): Arrow[] {
-  const total = Object.values(components).reduce((sum, value) => sum + value, 0);
-  if (!(total > 0)) return [];
+  const all = sharesOf(components);
+  if (all.length === 0) return [];
   const origin = sourceOf(reservoir);
   const start: Pixel | null = origin === null ? [anchors.centre[0], anchors.centre[1] - 0.8 * anchors.radius] : anchors[origin] as Pixel | null;
   if (!start) return [];
-  const paths = Object.entries(components).filter(([key, value]) => value > 0 && key in DESTINATION[reservoir]).sort((a, b) => b[1] - a[1]);
+  const paths = all.filter((part) => part.key in DESTINATION[reservoir]);
   const arrows: Arrow[] = [];
-  paths.forEach(([key, value], i) => {
+  paths.forEach(({ key, share }, i) => {
     // Paths leaving one place are fanned out sideways at their tails, so two arrows do not start on top of each other. Paths to
     // one place end at that place, and the arrows' names are staggered so they can still be told apart.
     const offset = (i - (paths.length - 1) / 2) * SPREAD;
     const from: Pixel = [start[0] + offset, start[1]];
     const to = arrowTarget(DESTINATION[reservoir][key], from, anchors);
-    if (to && distance(from, to) >= MIN_LENGTH) arrows.push({ key, from, to, share: value / total });
+    if (to && distance(from, to) >= MIN_LENGTH) arrows.push({ key, from, to, share });
   });
   return arrows;
 }

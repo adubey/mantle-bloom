@@ -5,7 +5,7 @@
 import { formatNumber, t } from "../i18n";
 import { formatSigned } from "../stepMath";
 import {
-  flowKm3PerYear, percentChange, predictionOutcome, sizeOfChange, stockKm3, timeChangePercent,
+  flowKm3PerYear, predictionOutcome, shownChangePercent, sizeOfChange, stockKm3, timeChangePercent,
   type ComparisonRow, type Direction, type ReservoirId, type SizeId, type WaterRun,
 } from "./waterModel";
 import { DIRECTION_TEXT, EXPLAIN_TEXT, PREDICTIONS, RESERVOIR_NAME, SIZE_TEXT, timeText } from "./waterText";
@@ -56,8 +56,8 @@ function Prediction({ comparison, prediction, size, change, target }: {
 function Explained({ id, baseline, guided, comparison, target }: { id: ReservoirId; baseline: WaterRun; guided: WaterRun; comparison: ComparisonRow[]; target: string }) {
   const row = comparison.find((r) => r.id === id);
   if (!row?.baseline || !row.guided || !row.direction) return null;
-  const stock = percentChange(stockKm3(baseline.rows[id]), stockKm3(guided.rows[id]));
-  const flow = percentChange(flowKm3PerYear(baseline.rows[id]), flowKm3PerYear(guided.rows[id]));
+  const stock = shownChangePercent(stockKm3(baseline.rows[id]), stockKm3(guided.rows[id]));
+  const flow = shownChangePercent(flowKm3PerYear(baseline.rows[id]), flowKm3PerYear(guided.rows[id]));
   return (
     <li>
       {id !== "ocean" && <p>{t("water.result.beforeAfter", { name: t(RESERVOIR_NAME[id]), before: timeText(row.baseline), after: timeText(row.guided), target })}</p>}
