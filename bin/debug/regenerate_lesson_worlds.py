@@ -20,10 +20,12 @@ What it rebuilds:
 
 The river, glacier and rain-shadow lessons build their worlds in memory from fixed seeds and store nothing, so there
 is nothing of theirs to rebuild. A new lesson that stores a world or numbers adds it here
-(`.claude/skills/lesson-creation/SKILL.md`), and `test_regenerate_lesson_worlds.py` checks that the list is complete.
+(`.agents/skills/lesson-creation/SKILL.md`), and `test_regenerate_lesson_worlds.py` checks that the list is complete.
 
-The datasets record the engine revision, so `backend/` and `bin/` must be committed first. They are written to a
-work directory and copied into the repository only after every build has passed, so a failure leaves it unchanged.
+The datasets record the engine revision, so `backend/` and `bin/` must be committed first. Saves and datasets are
+written to a work directory and moved into the saves directory and the repository only after every build has passed,
+so a failure leaves both unchanged. A successful run replaces saves of the same name: the committed datasets record
+their saves' checksums, so commit the rebuilt datasets, or fetch the old saves back from B2.
 Nothing is uploaded: the script ends by listing what is left to do by hand.
 """
 
@@ -53,35 +55,42 @@ MADE_UP = {"seed": 2095303944, "node_density": 4.0, "land_fraction": 0.3, "groun
 SETTLED_SAVES = {"earth": "earth-etopo2022-settled.bloom", "made_up": f"made-up-seed{MADE_UP['seed']}-d4-settled.bloom"}
 
 
-def source_save(planet: str, saves: Path, work: Path) -> Path:
-    """The save a planet is settled from. Earth's is also the sea-level lesson's, so it is kept with the saves."""
-    if planet == "earth":
-        return saves / lesson_params.LESSON_SAVE_FILES["sea-level"]
-    return work / "made-up-start.bloom"
+def source_save(planet: str) -> str:
+    """The name of the save a planet is settled from. Earth's is also the sea-level lesson's, so it is kept."""
+    return lesson_params.LESSON_SAVE_FILES["sea-level"] if planet == "earth" else "made-up-start.bloom"
 
 
-def plan(planets: list[str], saves: Path, cache: Path, work: Path) -> list[list[str]]:
-    """The commands that build each planet's save and dataset into `work`, in order."""
+def kept_saves(planets: list[str]) -> list[str]:
+    """The saves a run leaves in the saves directory."""
+    sea_level = [source_save("earth")] if "earth" in planets else []
+    return sea_level + [SETTLED_SAVES[planet] for planet in planets]
+
+
+def plan(planets: list[str], cache: Path, work: Path) -> list[list[str]]:
+    """The commands that build each planet's saves and dataset into `work`, in order."""
     python = sys.executable
     commands = []
     for planet in planets:
-        source = source_save(planet, saves, work)
-        settled = saves / SETTLED_SAVES[planet]
+        source = work / source_save(planet)
+        settled = work / SETTLED_SAVES[planet]
         if planet == "earth":
             commands.append([python, str(DEBUG / "build_earth_save.py"), "--out", str(source), "--cache-dir", str(cache)])
         else:
             commands.append([python, str(Path(__file__).resolve()), "--generate-made-up", str(source)])
         commands.append([python, str(DEBUG / "settle_water_world.py"), "--save", str(source), "--out", str(settled),
-                         "--history", str(work / f"settle-{planet}.json")])
+                         "--history", str(work / f"{settled.stem}.settle.json")])
         commands.append([python, str(DEBUG / "build_water_lesson.py"), "--save", str(settled), "--build",
                          "--planet", planet, "--out", str(work / lesson_water.PLANET_FILES[planet])])
     return commands
 
 
 def regenerate(planets: list[str], saves: Path, cache: Path, work: Path, data_dir: Path, run) -> None:
-    """Run the plan, then install the datasets and repaint the pictures. `run(command, cwd)` raises on failure."""
-    for command in plan(planets, saves, cache, work):
+    """Run the plan, then install the saves and datasets and repaint the pictures. `run(command, cwd)` raises on failure."""
+    for command in plan(planets, cache, work):
         run(command, ROOT)
+    saves.mkdir(parents=True, exist_ok=True)
+    for name in kept_saves(planets) + [f"{Path(SETTLED_SAVES[planet]).stem}.settle.json" for planet in planets]:
+        shutil.move(work / name, saves / name)
     for planet in planets:
         shutil.copyfile(work / lesson_water.PLANET_FILES[planet], data_dir / lesson_water.PLANET_FILES[planet])
     run(["node", "--import", "tsx", str(DEBUG / "render_water_planets.ts")], ROOT / "frontend")
@@ -97,9 +106,7 @@ def generate_made_up(out: Path) -> None:
 
 def follow_up(planets: list[str], saves: Path) -> str:
     """What is left to do by hand."""
-    names = [SETTLED_SAVES[planet] for planet in planets]
-    if "earth" in planets:
-        names.insert(0, lesson_params.LESSON_SAVE_FILES["sea-level"])
+    names = kept_saves(planets)
     lines = ["Done. Left to do:"]
     lines += [f'  python3 bin/b2_saves.py push --note "lesson worlds rebuilt" "{saves / name}"' for name in names]
     if "earth" in planets:
@@ -134,7 +141,7 @@ def main() -> int:
         return 0
     planets = [planet for planet in lesson_params.WATER_PLANETS if not args.only or planet in args.only]
     if args.dry_run:
-        for command in plan(planets, args.saves_dir, args.cache_dir, Path("<work>")):
+        for command in plan(planets, args.cache_dir, Path("<work>")):
             print(" ".join(command))
         return 0
     if _dirty():
@@ -143,11 +150,8 @@ def main() -> int:
     if args.new_etopo and "earth" in planets:
         for name in ETOPO_FILES:
             (args.cache_dir / name).unlink(missing_ok=True)
-    args.saves_dir.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="lesson-worlds-") as work:
         regenerate(planets, args.saves_dir, args.cache_dir, Path(work), lesson_water.DATA_DIR, _run)
-        for planet in planets:
-            shutil.copyfile(Path(work) / f"settle-{planet}.json", args.saves_dir / f"{Path(SETTLED_SAVES[planet]).stem}.settle.json")
     print(follow_up(planets, args.saves_dir))
     return 0
 

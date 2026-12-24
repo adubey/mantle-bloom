@@ -738,7 +738,7 @@ describe("choosing a planet", () => {
     assert.equal((document.activeElement as HTMLElement).getAttribute("aria-pressed"), "true");
   });
 
-  it("takes the made-up planet through every step, reading each row's own status: lakes have a time today and not at +4%", async () => {
+  it("takes the made-up planet through every step, reading each row's own status: its ice has no time, so it has no choice to make", async () => {
     const { numbers, maps } = planetApis();
     render(<WaterLesson api={numbers} mapApi={maps} />);
     click("A made-up planet");
@@ -747,7 +747,7 @@ describe("choosing a planet", () => {
     doSee();
     doRead();
     assert.ok(heading("Estimate how long water stays"));
-    // The made-up planet's ice is still draining at today's sunlight, so it has no box; the lakes do.
+    // The made-up planet's ice is still draining, so it has no choice of range; the lakes do.
     assert.equal(screen.queryByLabelText(/Your estimate for Glaciers/), null);
     enter(/Your estimate for Atmosphere/, "days");
     enter(/Your estimate for Liquid ocean/, "millennia");
@@ -757,7 +757,6 @@ describe("choosing a planet", () => {
     assert.ok(heading("What you found"));
     const compared = screen.getAllByText(/at today's sunlight, .* at \+4%\./).map((node) => node.textContent ?? "");
     assert.equal(compared.length, 3, "the air, the ocean and the rivers have a time at both settings");
-    assert.ok(compared.every((line) => !line.startsWith("Lakes")), "the lakes have no time at +4%, so they are not compared as if they had");
     next();
     assert.ok(heading("Explore"));
   });

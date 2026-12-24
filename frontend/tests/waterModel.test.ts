@@ -292,8 +292,16 @@ describe("comparing today's sunlight with the guided one", () => {
 
 describe("how big the change is", () => {
   it("starts each size at its lower bound, whichever way the change goes", () => {
-    assert.deepEqual([0, -4.9, 5, -9.9, -10, 16.2, 24.9, -25, 300].map(sizeOfChange),
-      ["under5", "under5", "from5", "from5", "from10", "from10", "from10", "over25", "over25"]);
+    assert.deepEqual([0, -4.9, -4.96, 5, -9.9, -10, 16.2, 24.9, -25, 300].map(sizeOfChange),
+      ["under5", "under5", "from5", "from5", "from5", "from10", "from10", "from10", "over25", "over25"]);
+  });
+
+  it("measures a change in percent, and gives none where there is nothing to measure against", () => {
+    assert.equal(percentChange(100, 120), 20);
+    assert.equal(percentChange(200, 150), -25);
+    assert.equal(percentChange(0, 5), null);
+    assert.equal(percentChange(null, 5), null);
+    assert.equal(percentChange(5, null), null);
   });
 
   it("measures the change in a row's time, and gives none where either setting has no time", () => {

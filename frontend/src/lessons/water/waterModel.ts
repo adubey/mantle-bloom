@@ -283,18 +283,15 @@ export const SIZE_IDS = ["under5", "from5", "from10", "over25"] as const;
 export type SizeId = (typeof SIZE_IDS)[number];
 const SIZE_LOWER_PERCENT: Record<SizeId, number> = { under5: 0, from5: 5, from10: 10, over25: 25 };
 
-export const sizeOfChange = (percent: number): SizeId =>
-  [...SIZE_IDS].reverse().find((id) => Math.abs(percent) >= SIZE_LOWER_PERCENT[id]) ?? "under5";
+// Judged at the one decimal the page shows, so a change printed as "5.0%" is never called less than 5%.
+export const sizeOfChange = (percent: number): SizeId => {
+  const shown = Math.round(Math.abs(percent) * 10) / 10;
+  return [...SIZE_IDS].reverse().find((id) => shown >= SIZE_LOWER_PERCENT[id]) ?? "under5";
+};
 
 // The percent by which the model's time for a row differs between two settings; null where either has no time.
 export function timeChangePercent(before: WaterRun, after: WaterRun, id: ReservoirId): number | null {
-  if (!residenceOf(before.rows[id]) || !residenceOf(after.rows[id])) return null;
-  const years = (run: WaterRun) => {
-    const stock = stockKm3(run.rows[id]);
-    const flow = flowKm3PerYear(run.rows[id]);
-    return stock !== null && flow !== null && flow > 0 ? stock / flow : null;
-  };
-  return percentChange(years(before), years(after));
+  return percentChange(estimateYears(before.rows[id]), estimateYears(after.rows[id]));
 }
 
 // --- gates and the comparison -------------------------------------------------------------------------------

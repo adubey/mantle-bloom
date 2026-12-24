@@ -21,8 +21,12 @@ def _fake_run(calls, fail_at=None):
         calls.append(command)
         if fail_at is not None and len(calls) == fail_at:
             raise RuntimeError("step failed")
-        if _script(command) == "build_water_lesson.py":
-            Path(command[command.index("--out") + 1]).write_text("new")
+        # Every step writes what its command names.
+        if _script(command) == "regenerate_lesson_worlds.py":
+            Path(command[-1]).write_text("new")
+        for flag in ("--out", "--history"):
+            if flag in command:
+                Path(command[command.index(flag) + 1]).write_text("new")
 
     return run
 
@@ -32,11 +36,12 @@ def test_it_covers_every_stored_lesson_world():
     assert set(lesson_water.PLANET_FILES) == set(lesson_params.WATER_PLANETS)
     # The sea-level lesson's save is the one the Earth steps build.
     assert set(lesson_params.LESSON_SAVE_FILES) == {"sea-level"}
-    assert regen.source_save("earth", Path("saves"), Path("work")) == Path("saves") / lesson_params.LESSON_SAVE_FILES["sea-level"]
+    assert regen.source_save("earth") == lesson_params.LESSON_SAVE_FILES["sea-level"]
+    assert lesson_params.LESSON_SAVE_FILES["sea-level"] in regen.kept_saves(["earth"])
 
 
 def test_each_planet_is_built_settled_then_measured():
-    commands = regen.plan(["earth", "made_up"], Path("saves"), Path("cache"), Path("work"))
+    commands = regen.plan(["earth", "made_up"], Path("cache"), Path("work"))
     assert [_script(command) for command in commands] == [
         "build_earth_save.py", "settle_water_world.py", "build_water_lesson.py",
         "regenerate_lesson_worlds.py", "settle_water_world.py", "build_water_lesson.py",
@@ -47,20 +52,24 @@ def test_each_planet_is_built_settled_then_measured():
         assert measured[measured.index("--save") + 1] == settled[settled.index("--out") + 1]
 
 
-def test_datasets_are_installed_only_after_every_build_passed(tmp_path):
-    work, data = tmp_path / "work", tmp_path / "data"
-    work.mkdir(), data.mkdir()
-    for name in lesson_water.PLANET_FILES.values():
-        (data / name).write_text("old")
+def test_nothing_is_replaced_unless_every_build_passed(tmp_path):
+    work, data, saves = tmp_path / "work", tmp_path / "data", tmp_path / "saves"
+    work.mkdir(), data.mkdir(), saves.mkdir()
+    old_files = [data / name for name in lesson_water.PLANET_FILES.values()]
+    old_files += [saves / name for name in regen.kept_saves(["earth", "made_up"])]
+    for path in old_files:
+        path.write_text("old")
 
     with pytest.raises(RuntimeError):
-        regen.regenerate(["earth", "made_up"], tmp_path, tmp_path, work, data, _fake_run([], fail_at=6))
-    assert {(data / name).read_text() for name in lesson_water.PLANET_FILES.values()} == {"old"}
+        regen.regenerate(["earth", "made_up"], saves, tmp_path, work, data, _fake_run([], fail_at=6))
+    assert {path.read_text() for path in old_files} == {"old"}
 
     calls = []
-    regen.regenerate(["made_up"], tmp_path, tmp_path, work, data, _fake_run(calls))
+    regen.regenerate(["made_up"], saves, tmp_path, work, data, _fake_run(calls))
     assert (data / lesson_water.PLANET_FILES["made_up"]).read_text() == "new"
+    assert (saves / regen.SETTLED_SAVES["made_up"]).read_text() == "new"
     assert (data / lesson_water.PLANET_FILES["earth"]).read_text() == "old"
+    assert (saves / regen.SETTLED_SAVES["earth"]).read_text() == "old"
     assert _script(calls[-1]) == "render_water_planets.ts", "the pictures are repainted from the new datasets"
 
 

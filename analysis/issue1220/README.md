@@ -162,7 +162,9 @@ Rebuilding the dataset with the map reproduced every number of the settled datas
 The page is `frontend/src/lessons/water/` (see `docs/lessons.md`, "The water lesson's page"). Nothing in it simulates:
 every number is read from the committed dataset through `GET /public/lessons/water`.
 
-### What the lesson shows (the committed datasets, engine revision `381384e6f9`, preparation date 2026-12-23)
+### What the lesson shows (the committed datasets)
+
+Earth: engine revision `381384e6f9`, prepared 2026-12-23. Made-up planet: engine revision `107102a252`, prepared 2026-12-24.
 
 Earth (settled; `water_lesson.json`):
 
@@ -178,29 +180,29 @@ The made-up planet (`water_lesson_made_up.json`):
 
 | Reservoir | Today's sunlight | +4% sunlight | Status |
 |---|---:|---:|---|
-| Atmosphere | 5.8 days | 5.8 days | about the same |
-| Liquid ocean (volume held fixed) | 3,140 years | 2,630 years | shorter, -16.2% (the guided prediction) |
-| Rivers | 4.0 days | 3.7 days | shorter |
-| Lakes and lake ice | 73.6 years | no time (still filling) | no comparison |
+| Atmosphere | 5.9 days | 5.9 days | about the same |
+| Liquid ocean (volume held fixed) | 2,910 years | 2,440 years | shorter, -16.2% (the guided prediction) |
+| Rivers | 4.5 days | 4.1 days | shorter |
+| Lakes and lake ice | 41.8 years | 35.9 years | shorter |
 | Glaciers and ice sheets | no time (still draining) | no time (still draining) | no comparison |
 
 The other three stops (-4, -2, +2) are in the same datasets.
 
 ### Hosted measurements (`hosted_measurements.py`: a fresh `app.hosted` process, no worker; Apple A18 Pro, 8 GB, localhost, so not internet latency)
 
-Measured again at milestone 12, with both planets, the larger datasets and the map route (the first six milestones measured a 20 KiB file).
+Measured again after the third round of demo notes, with the new made-up planet (the first six milestones measured a 20 KiB file).
 
 | Metric | Budget | Measured |
 |---|---:|---:|
-| First JSON response after the process was ready (loads and validates Earth's 221 KiB file), three fresh starts | <= 250 ms | 5.4, 7.2, 7.4 ms |
-| First map response, Earth / first made-up numbers / first made-up map | | 1.3 to 1.7 / 3.2 to 3.8 / 0.8 to 1.0 ms |
-| Warm numbers responses, 30 requests over the five stops | p95 <= 50 ms | p50 0.35 ms, p95 0.40 ms, max 0.55 ms |
+| First JSON response after the process was ready (loads and validates Earth's 221 KiB file), three fresh starts | <= 250 ms | 5.6, 6.8, 7.6 ms |
+| First map response, Earth / first made-up numbers / first made-up map | | 1.4 to 1.8 / 3.5 to 4.4 / 0.9 to 1.1 ms |
+| Warm numbers responses, 30 requests over the five stops | p95 <= 50 ms | p50 0.37 ms, p95 0.40 ms, max 0.55 ms |
 | Uncompressed numbers JSON per setting | <= 32 KiB | 3.2 KiB on both planets (1.3 KiB gzip) |
-| Map JSON, Earth | <= 400 KB, 150 KB gzip | 84.3 KiB, 27.9 KiB gzip; warm p50 1.8 ms, p95 2.9 ms |
-| Map JSON, made-up planet | <= 400 KB, 150 KB gzip | 50.0 KiB, 16.4 KiB gzip; warm p50 1.4 ms, p95 2.2 ms |
-| Dataset files | <= 1 MiB each | Earth 221 KiB, made-up 139 KiB |
-| Process memory growth after loading all five stops of Earth | <= 10 MiB | 1.1 MiB (RSS 66.8 to 67.9 MiB) |
-| Process memory growth after both planets, all stops and both maps | <= 10 MiB | 1.2 MiB (RSS 66.8 to 68.0 MiB) |
+| Map JSON, Earth | <= 400 KB, 150 KB gzip | 84.2 KiB, 27.9 KiB gzip; warm p50 1.8 ms, p95 3.4 ms |
+| Map JSON, made-up planet | <= 400 KB, 150 KB gzip | 58.4 KiB, 19.9 KiB gzip; warm p50 1.5 ms, p95 2.4 ms |
+| Dataset files | <= 1 MiB each | Earth 221 KiB, made-up 169 KiB |
+| Process memory growth after loading all five stops of Earth | <= 10 MiB | 1.2 MiB (RSS 66.9 to 68.1 MiB) |
+| Process memory growth after both planets, all stops and both maps | <= 10 MiB | 1.3 MiB (RSS 66.9 to 68.3 MiB) |
 | Worker started by water requests (successful, invalid and rate-limited) | 0 | 0 (no child process after 70 requests) |
 | Request-time simulation solves | 0 | 0 (the hosted process does not import the simulation) |
 
