@@ -527,11 +527,15 @@ Codex's C review found one more endpoint-transfer case where moving a cached end
 an empty slot dropped the in-flight trial buffer. `d494bc84` preserves that buffer and adds a
 pointer-reuse regression for the downward bracket handoff. The profile extractor now also
 requires one stderr run marker tied to the benchmark's source revision, Rust source hash,
-extension hash, selected arm and capture identity. Benchmark JSON records profile/audit mode,
-and C/CL extraction fails when C-specific counters are absent. The mismatch regression rejects
-an R log paired with C benchmark metadata. All four refreshed C profiles contain 72 calls,
-zero scalar geometry rebuilds and zero final-budget reductions; their build identity is source
-`d494bc84`, Rust source tree `01edb893…`, extension `f5a2c7ba…`, with `backend_dirty=false`.
+extension hash, selected arm and capture identity. Benchmark and full-step digest JSON record
+profile/audit mode and expected Rust call counts; both producers emit matching run and per-call
+markers. The extractor rejects truncated streams and accepts completed calls with no plastic
+bodies. C/CL extraction fails when C-specific counters are absent. Regressions cover mismatched
+R/C logs, missing calls, and the full-step digest producer/consumer path. All four refreshed C
+profiles contain 72 calls, zero scalar geometry rebuilds and zero final-budget reductions; their
+build identity is source `b788793d`, Rust source tree `01edb893…`, extension `f5a2c7ba…`, with
+`backend_dirty=false`. The checked-in summary now includes each verified run ID and capture
+identity.
 
 C's `requests` and `hits` profile counters count volume lookups only; budget lookups have a
 separate `budget_cache_hits` counter, and final shape retrieval is not counted as a request.
@@ -541,7 +545,7 @@ the selected unscaled budget tuple through the scalar cache; normal and saturate
 assert one final cache hit and zero final budget reductions.
 
 Validation for this C-only checkpoint: debug and release Rust suites 60/60 each passed;
-focused Python glacier/profile/parity tests passed 35/35; full Ruff and `quality_check.sh`
+focused Python glacier/profile/parity tests passed 37/37; full Ruff and `quality_check.sh`
 passed. The production selector exposes only C while this experiment is active. The separate
 `C→CL` lazy-rate rung has not started and remains gated on independent review of this updated
 checkpoint.
