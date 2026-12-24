@@ -8,8 +8,8 @@ import type { WaterApi } from "../src/lessons/water/useWater";
 import type { WaterMapApi } from "../src/lessons/water/useWaterMap";
 import { LESSON_IDLE_MS } from "../src/lessons/useIdleTimeout";
 import WaterLesson from "../src/lessons/water/WaterLesson";
-import type { ReservoirId, RowStatus, WaterRun } from "../src/lessons/water/waterModel";
-import { DATASET, body, deferred, fake, fakeMap, mapBody } from "./waterFixtures";
+import { formatSig, type ReservoirId, type RowStatus, type WaterPlanet, type WaterRun } from "../src/lessons/water/waterModel";
+import { DATASET, DATASETS, body, deferred, fake, fakeMap, mapBody } from "./waterFixtures";
 
 afterEach(() => {
   cleanup();
@@ -640,9 +640,10 @@ function planetApis() {
   const maps: WaterMapApi = { map: async (_signal, _fresh, planet) => { asked.maps.push(planet); return fakeMap(undefined, planet); } };
   return { asked, numbers, maps };
 }
-// The atmosphere's stored water, to three figures, tells the planets apart: Earth's is 8,390 km³ and the made-up planet's 5,750.
-const EARTH_AIR = "8,390";
-const MADE_UP_AIR = "5,750";
+// The atmosphere's stored water, to three figures, tells the planets apart. Read from the datasets, so a rebuild keeps it.
+const airOf = (planet: WaterPlanet) => formatSig(DATASETS[planet].scenarios["0"].rows.atmosphere.stock_m3 / 1e9, 3);
+const EARTH_AIR = airOf("earth");
+const MADE_UP_AIR = airOf("made_up");
 
 describe("choosing a planet", () => {
   it("offers Earth, already chosen, and a made-up planet that is said not to be a real place", () => {
