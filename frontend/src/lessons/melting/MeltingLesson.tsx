@@ -245,7 +245,13 @@ function Lesson({ data, melting, onEnd }: { data: MeltingData; melting: MeltingV
       }} />
   );
 
-  return <Wizard title={t("lesson.melting.title")} steps={steps} index={index} onIndex={setIndex} stage={stage}
+  // Explore starts on the place chosen at step 1, then keeps its own: its depth and marker belong to that place.
+  const goTo = (next: number) => {
+    if (next === 6) setExploreId(exploreSite.id);
+    setIndex(next);
+  };
+
+  return <Wizard title={t("lesson.melting.title")} steps={steps} index={index} onIndex={goTo} stage={stage}
     finish={{ label: t("nav.done"), onClick: () => onEnd("done") }} />;
 }
 

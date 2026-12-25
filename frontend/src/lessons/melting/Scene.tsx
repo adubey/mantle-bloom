@@ -99,7 +99,7 @@ export function Scene({ site, rock, rise, wet, marker, part }: SceneProps) {
   };
   return (
     <svg className="melting-scene" data-part={part} viewBox={`${left} 0 ${width} ${TOP + DEPTH_KM + (part === "section" ? 46 : 36)}`} role="img"
-      aria-label={t(part === "section" ? "melting.scene.altSlice" : "melting.scene.alt")}>
+      aria-label={t(part ? (part === "section" ? "melting.scene.altSlice" : "melting.scene.altChart") : "melting.scene.alt")}>
       <clipPath id={clip}><rect x={LEFT} y={0} width={SECTION_KM} height={TOP + DEPTH_KM} /></clipPath>
       {/* The sinking plate is drawn from the trench on; before it, the slice already shows that plate, flat. */}
       <clipPath id={slabClip}><rect x={x(0)} y={TOP} width={Math.max(0, LEFT + SECTION_KM - x(0))} height={DEPTH_KM} /></clipPath>

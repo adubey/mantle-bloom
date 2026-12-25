@@ -1,7 +1,7 @@
 import "./domSetup";
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { lessonSlug, LESSONS } from "../src/lessons/lessonCatalog";
 import MeltingLesson from "../src/lessons/melting/MeltingLesson";
 import { guidedSite } from "../src/lessons/melting/meltingModel";
@@ -217,6 +217,28 @@ describe("the melting lesson", () => {
     assert.equal(shows(/plume of extra-hot rock/), true);
   });
 
+  it("keeps the Explore place and its rock depth when step 1 changes", async () => {
+    await start();
+    toStep4();
+    press("Check");
+    press("Next");
+    for (let place = 0; place < 3; place++) {
+      choose(place, 0, "drop");
+      choose(place, 1, "shield");
+    }
+    press("Next");
+    press("Next");
+    const slider = () => (screen.getByLabelText(/Depth of the rock/) as HTMLInputElement).value;
+    const pressed = button("Hotspot").getAttribute("aria-pressed") === "true" ? "Hotspot" : "Spreading ridge";
+    const other = pressed === "Hotspot" ? "Spreading ridge" : "Hotspot";
+    slide("Depth of the rock", 70);
+    for (let back = 0; back < 6; back++) press("Back");
+    press(other);
+    for (let next = 0; next < 6; next++) press("Next");
+    assert.equal(button(pressed).getAttribute("aria-pressed"), "true");
+    assert.equal(slider(), "70");
+  });
+
   it("survives a reloaded dataset whose places have new names", async () => {
     let loads = 0;
     const renamed: MeltingApi = {
@@ -236,8 +258,13 @@ describe("the melting lesson", () => {
     fireEvent.error(screen.getByRole("img", { name: /map of a made-up planet/ }));
     press("Spreading ridge");
     press("Try again");
-    await screen.findByRole("img", { name: /map of a made-up planet/ });
-    for (const place of ["Spreading ridge", "Trench", "Hotspot"]) press(place);
+    // The old picture can still be on screen for a moment: wait for the new planet's.
+    await waitFor(() => assert.equal(
+      /planet-000000000000/.test(screen.getByRole("img", { name: /map of a made-up planet/ }).getAttribute("src") ?? ""), true));
+    for (const place of ["Trench", "Hotspot"]) press(place);
+    // The ridge opened on the old planet does not count on the new one.
+    assert.equal(nextHeld(), true);
+    press("Spreading ridge");
     assert.equal(nextHeld(), false);
   });
 

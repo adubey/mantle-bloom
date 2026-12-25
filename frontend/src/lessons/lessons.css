@@ -327,6 +327,6 @@
   .melting-map { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
   .melting-map .melting-picture { width: 100%; }
   .melting-map .melting-place { position: static; transform: none; }
-  .melting-place::before { content: attr(data-mark); font-weight: 700; margin-right: 5px; }
+  .melting-map .melting-place::before { content: attr(data-mark); font-weight: 700; margin-right: 5px; }
   .melting-dot { display: grid; }
 }
