@@ -1216,5 +1216,9 @@ the counters, it also preserves per-body, largest-body, other-body and call-tota
 fields. The reducer tests verify those breakdowns and legacy behavior; 20/20 pass. The current
 review fixes remove the test-only forcing seam, record pre-flotation depth, and verify positive
 ice exists before the natural final-attempt clear. Codex's parent assertion note is narrowed to
-reachable acyclic chains. Muse review remains unavailable after repeated provider HTTP 402/429
-failures.
+reachable acyclic chains. The follow-up review then found noncontiguous Rust body IDs were
+replaced by profile-row indices. The extractor now preserves logged IDs, with a body-1/body-3
+fixture proving largest-body attribution and per-body first-pass timing survive skipped uniform
+bodies. The cascade asserts all six repair passes succeed without full-sweep fallback. Its final
+volume is zero because all active chain nodes are cleared and the private leaves remain inactive.
+Muse review remains unavailable after repeated provider HTTP 402/429 failures.

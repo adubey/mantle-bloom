@@ -306,8 +306,8 @@ def test_extractor_accepts_clr_and_preserves_domain_size(tmp_path):
     smaller_fields = {
         **fields,
         "profiles": 2,
-        "first_pass_floating_trials": 1, "first_pass_floating_ns": 5,
-        "first_pass_nonfloating_trials": 1, "first_pass_nonfloating_ns": 8,
+        "first_pass_floating_trials": 1, "first_pass_floating_ns": 200,
+        "first_pass_nonfloating_trials": 1, "first_pass_nonfloating_ns": 300,
         "repair_attempts": 1, "repair_successes": 0, "repair_full_fallbacks": 1,
         "repair_fallback_unsafe": 0, "repair_fallback_audit_forced": 0,
         "repair_fallback_mid_sweep": 1,
@@ -344,20 +344,35 @@ def test_extractor_accepts_clr_and_preserves_domain_size(tmp_path):
     assert summary["calls"][0]["repair_largest_domain_body"]["first_pass_nonfloating_ns"] == 70
     assert summary["calls"][0]["repair_other_body_totals"]["repair_attempts"] == 1
     assert summary["calls"][0]["repair_other_body_totals"]["repair_aborted_sweep_ns"] == 5
-    assert summary["calls"][0]["repair_other_body_totals"]["first_pass_nonfloating_ns"] == 8
+    assert summary["calls"][0]["repair_other_body_totals"]["first_pass_nonfloating_ns"] == 300
     assert summary["calls"][0]["repair_totals"]["repair_attempts"] == 4
     assert summary["calls"][0]["repair_totals"]["repair_full_fallbacks"] == 2
     assert summary["calls"][0]["repair_totals"]["repair_unsafe_depth_clip"] == 1
     assert summary["calls"][0]["repair_totals"]["repair_nonpositive_step_observations"] == 4
     assert summary["calls"][0]["repair_totals"]["repair_depth_clipped_nodes"] == 6
     assert summary["calls"][0]["repair_totals"]["first_pass_nonfloating_trials"] == 3
-    assert summary["calls"][0]["repair_totals"]["first_pass_nonfloating_ns"] == 78
+    assert summary["calls"][0]["repair_totals"]["first_pass_nonfloating_ns"] == 370
     assert summary["calls"][0]["first_pass"] == {
         "floating_trials": 3,
-        "floating_ns": 35,
+        "floating_ns": 230,
         "nonfloating_trials": 3,
-        "nonfloating_ns": 78,
+        "nonfloating_ns": 370,
     }
+
+    noncontiguous_profile_log = tmp_path / "clr-profile-noncontiguous-body-ids.log"
+    noncontiguous_profile_log.write_text(
+        profile_log.read_text()
+        .replace("body=0 nodes=7", "body=1 nodes=4")
+        .replace("body=1 nodes=3", "body=3 nodes=12")
+    )
+    noncontiguous_summary = extractor.extract(
+        noncontiguous_profile_log, "clr-noncontiguous", [], run_path, "CLR"
+    )
+    noncontiguous_call = noncontiguous_summary["calls"][0]
+    assert [row["body"] for row in noncontiguous_call["repair_by_body"]] == [1, 3]
+    assert noncontiguous_call["repair_largest_domain_body"]["body"] == 3
+    assert noncontiguous_call["repair_largest_domain_body"]["first_pass_nonfloating_ns"] == 300
+    assert noncontiguous_call["repair_other_body_totals"]["first_pass_nonfloating_ns"] == 70
 
     legacy_profile_log = tmp_path / "clr-profile-before-first-pass-counters.log"
     legacy_text = profile_log.read_text()

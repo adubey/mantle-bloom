@@ -238,6 +238,7 @@ def validate_profile_stream(path: Path, run: dict, run_path: Path) -> list[tuple
             if current_index is None or outer is not None:
                 raise ValueError(f"{path}: body profile is outside its Rust call")
             body = parse_fields(body_match.group(3))
+            body["body"] = int(body_match.group(1))
             body["domain_nodes"] = int(body_match.group(2))
             bodies.append(body)
             continue
@@ -334,9 +335,9 @@ def extract(path: Path, name: str, timings: list[str], run_path: Path, expected_
             | (FIRST_PASS_PROFILE_FIELDS if first_pass_availability and all(first_pass_availability) else set())
         )
         repair_by_body = [
-            {"body": index, "domain_nodes": body["domain_nodes"],
+            {"body": body["body"], "domain_nodes": body["domain_nodes"],
              **{field: body[field] for field in repair_fields}}
-            for index, body in enumerate(bodies)
+            for body in bodies
         ] if expected_arm in REPAIR_ARMS else []
         largest_repair_body = max(repair_by_body, key=lambda row: row["domain_nodes"], default=None)
         other_repair_bodies = [row for row in repair_by_body if row is not largest_repair_body]

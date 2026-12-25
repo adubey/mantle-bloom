@@ -4591,6 +4591,10 @@ mod tests {
             assert_eq!(bits(&actual.rate_acc), bits(&expected.rate_acc));
             assert_eq!(bits(&actual.rate_sm), bits(&expected.rate_sm));
             assert_eq!(bits(&actual.rate_bm), bits(&expected.rate_bm));
+            assert_eq!(
+                expected.volume, 0.0,
+                "the final flotation clears all active chain ice; inactive leaves carry no volume"
+            );
             let actual_budgets = actual.budget_rates(&dom);
             let expected_budgets = expected.budget_rates(&dom);
             for (actual_budget, expected_budget) in [
@@ -4605,7 +4609,8 @@ mod tests {
             }
             let profile = scratch.profile.unwrap();
             assert_eq!(profile.repair_attempts, ICE_FLOTATION_PASSES as u64);
-            assert!(profile.repair_successes > 0, "cascade never accepted local repair");
+            assert_eq!(profile.repair_successes, ICE_FLOTATION_PASSES as u64);
+            assert_eq!(profile.repair_full_fallbacks, 0);
             assert_eq!(
                 profile.repair_attempts,
                 profile.repair_successes + profile.repair_full_fallbacks

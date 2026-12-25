@@ -265,6 +265,9 @@ repair-audit work. Peak cached-shape capacity counts the retained geometry array
 map and allocator overhead. The per-call sum of each body's peak cache capacity is a conservative
 concurrent-cache bound; actual peak depends on body scheduling. Peak scratch growth measures heap
 capacity growth beyond its initial reservation; working-shape capacity is reported separately.
+The issue-1303 profile reducer keeps first-pass floating and nonfloating trial counts and times
+per body when all bodies provide them. Older repair logs without those counters remain readable;
+their call-level `first_pass` value is `null` and per-body first-pass totals are omitted.
 Diagnostic timing runs add instrumentation
 overhead and are not comparative performance results.
 
