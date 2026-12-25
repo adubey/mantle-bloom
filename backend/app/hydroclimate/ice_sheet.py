@@ -108,8 +108,9 @@ class MarchCost:
 
     The defaults are the fixed-250-yr D2 march exactly (RFC 0015, #789). Every other value
     changes results or the cost structure and is an owner decision. The production default is
-    the "trend-1k" preset (#842) and the alternatives are selected by preset (`MARCH_COST_PRESETS`)
-    or by replacing `MARCH_COST`. They compose: a preset is just one combination.
+    the "approx-pred-tight" preset (#1263, PR #1319) and the alternatives are selected by preset
+    (`MARCH_COST_PRESETS`) or by replacing `MARCH_COST`. They compose: a preset is just one
+    combination.
 
     1. `max_substeps` records when the former D2 cost guard would have triggered.
        D3 cannot hold or fill the remainder with one endpoint solve without omitting
@@ -203,9 +204,9 @@ class MarchCost:
             raise ValueError("bed_budget_max_cut_m must be nonnegative")
 
 
-# Named combinations for probes and A/B runs (#822, #1263). "trend-1k" is the production default
-# (#842, RFC 0015 D2); "d2" is the fixed-250 yr march, kept selectable and bit-identical for
-# accuracy and correctness checks.
+# Named combinations for probes and A/B runs (#822, #1263). "approx-pred-tight" is the
+# production default (follow-up to PR #1319); "trend-1k" (#842, RFC 0015 D2) and "d2" (fixed-250 yr)
+# stay selectable and bit-identical for accuracy and correctness checks.
 MARCH_COST_PRESETS: dict[str, MarchCost] = {
     "d2": MarchCost(),
     "cap-hold": MarchCost(max_substeps=200),
@@ -216,12 +217,13 @@ MARCH_COST_PRESETS: dict[str, MarchCost] = {
     "cap-hold-recur": MarchCost(max_substeps=200, recurrence=True),
     "trend-adapt": MarchCost(trend=True),
     "trend-hold": MarchCost(trend=True, trend_grow=False),
-    # The production default (#842): the trend march with a 1 kyr longest substep, as the
+    # Prior production default (#842): the trend march with a 1 kyr longest substep, as the
     # RFC 0015 D2 revision decided (inside #741's 0-of-12-drops range), with the distance
     # search's reach bounded at 2,000 km (#1100, owner decision): about half the cost of a
     # mature world's ice solves, for a 0.25% mean change in ice depth on its probe step.
     "trend-1k": MarchCost(trend=True, trend_max_substep_years=1_000.0, dijkstra_limit_m=2_000_000.0),
-    # #1263 preregistered approximate arms (opt-in investigation presets; not production defaults).
+    # #1263 preregistered approximate arms ("approx-pred-tight" is now the production default;
+    # the remaining arms stay opt-in investigation presets).
     "approx-root-loose": MarchCost(
         trend=True, trend_max_substep_years=1_000.0, dijkstra_limit_m=2_000_000.0,
         root_tolerance_m=2_000.0, trial_flotation_passes=1,
@@ -268,7 +270,7 @@ MARCH_COST_PRESETS: dict[str, MarchCost] = {
         recurrence=True, bed_budget_max_cut_m=5.0, trend_fast_ramp=True,
     ),
 }
-MARCH_COST = MARCH_COST_PRESETS["trend-1k"]
+MARCH_COST = MARCH_COST_PRESETS["approx-pred-tight"]
 
 
 def march_cost(preset: str) -> MarchCost:

@@ -12,10 +12,10 @@
   "id": "sunlight",
   "unit": "percent change in the sun's strength"
  },
- "engine_revision": "12328d81fd8ec02a6530e3982e6015d02c21dcd9",
+ "engine_revision": "cd87b02fae51b4aeeac46d38a437e884df706242",
  "fingerprints": {
-  "content": "e08d69bc3401be4e639d7560b685e15282c7689e325d55171b3bbca04948ec7b",
-  "engine_input": "aded6334b3e61a8607feb6bf0c1ae53a61455e16ab87f0e30e1da7ff1ce9f6a7"
+  "content": "d75069fe4e7b186e74dd250ca22a483f4b8c110b923e220168c020f863864a37",
+  "engine_input": "a1340d210e746d6c1c3c6ecc12a41a10efc5289270880d5405f9754b5f391946"
  },
  "id": "water-sunlight",
  "interval": {
@@ -792,13 +792,13 @@
    "-2": [
     52.42507397726675,
     1758.3396552946192,
-    40594.23808744622,
-    37763.26647450739,
+    40604.279548103965,
+    37776.69362233109,
     26530.129274625204,
-    32466.932164125097,
+    32476.36827084862,
     29173.778379164443,
     28317.66776178482,
-    24940.654910547593,
+    24947.634001505263,
     28062.304124068174,
     23812.261094629117,
     24614.902379857627,
@@ -806,12 +806,12 @@
     22173.340055294324,
     20414.94412279109,
     18573.836120215532,
-    14245.586457929698,
+    14248.215421405546,
     15808.687869882415,
     23.910741314909302,
     51854.173947812356,
-    3256.92370146927,
-    9526.232404831993,
+    3257.4633158689862,
+    9527.590582815792,
     10827.659710281721,
     9653.933900756741,
     10266.794375706168,
@@ -824,13 +824,13 @@
    "-4": [
     270.74037059133013,
     108062.89315657919,
-    31622.806458153416,
-    30540.612592456226,
+    31622.87405286303,
+    30540.69902656753,
     28.207501382617533,
-    23396.871296087513,
+    23397.377060219864,
     25102.741179497465,
     25053.176249364973,
-    17294.953149371617,
+    17295.131614699472,
     23555.91094152295,
     18810.70633789149,
     22248.766993698482,
@@ -838,12 +838,12 @@
     21593.140645775387,
     19580.627156463026,
     19388.532275695314,
-    10990.567034290229,
+    10990.953751343895,
     15220.592689822883,
     13.491881933293474,
     25920.587200541606,
-    5006.2777263203825,
-    8982.370556104945,
+    5006.287914723721,
+    8982.380830241145,
     9941.415238448764,
     8933.972920895409,
     10479.474632657186,
@@ -854,99 +854,99 @@
     8253.838592752852
    ],
    "0": [
-    138491.7712238023,
-    110108.70326043124,
-    51369.56283988076,
-    49271.80507718262,
-    48680.10667925854,
-    44570.55346632232,
-    35916.47902818096,
-    33207.482367646866,
-    32219.65109305077,
-    29509.97016815999,
-    29013.651293616298,
-    25344.816540901204,
-    25045.203859207297,
+    138491.7197032422,
+    110108.71821750118,
+    51371.16170517676,
+    49273.308831776805,
+    48680.11051064043,
+    44572.23384742104,
+    35916.51594426682,
+    33207.49334500945,
+    32220.63030131373,
+    29509.970168230317,
+    29013.67381874685,
+    25344.823124320377,
+    25045.203859874968,
     22757.183146688545,
-    20262.14631356271,
+    20262.14947266762,
     18350.21614658697,
-    16835.174274717636,
+    16835.717165340815,
     16119.584914682759,
-    14722.91145319265,
-    13395.693910312297,
-    13120.602157931095,
-    13223.039356636413,
-    12678.003953136084,
-    10129.631606290957,
+    14722.885853566466,
+    13395.695393875381,
+    13121.014606336543,
+    13223.413135011073,
+    12678.03314769922,
+    10129.63160629849,
     10005.65868399175,
     9880.356959951449,
     9770.556646986202,
-    9455.97821752773,
-    8724.621451888366,
+    9455.978217589522,
+    8724.63445877427,
     8388.523302756423
    ],
    "2": [
-    155299.17916110854,
+    155298.97853871394,
     1682.5708484616005,
-    62176.979966279534,
-    64145.91306712511,
-    66597.45462982947,
-    50936.52834325728,
-    42151.7472165831,
-    37632.12722555487,
-    35024.941640361765,
+    62174.46936903692,
+    64142.74963241532,
+    66597.38205339313,
+    50932.460767238,
+    42151.814471446836,
+    37632.18617931042,
+    35022.561296561355,
     34067.25376274069,
-    34941.75587327862,
-    26250.653875954613,
+    34941.91492565259,
+    26250.699361996423,
     30732.197769092214,
     23233.448599454623,
-    20628.383003364113,
+    20628.404703760287,
     18143.224888471486,
-    20754.500557092208,
+    20753.245150933897,
     15980.757272546476,
     0.0,
-    20832.16091045783,
-    13414.265670224027,
-    17255.016508969496,
-    15383.107469100818,
+    20832.016118472562,
+    13413.843427490221,
+    17253.779906031,
+    15383.08148189321,
     11226.083459203164,
     9985.786686362799,
     10158.572712904397,
     11300.378069622227,
     11711.910897542857,
-    10474.648559640631,
+    10474.756905391612,
     8500.941732356792
    ],
    "4": [
-    149221.81825521003,
-    117769.93795641484,
-    75571.67843511446,
-    80188.18224498625,
-    21817.210978697018,
-    57526.25828081212,
-    46959.0167084055,
-    42937.83206470314,
-    41144.09980079676,
+    149221.84588907266,
+    117769.94170451796,
+    75792.48394029526,
+    80493.80229473911,
+    21817.21615251165,
+    57665.522961437244,
+    46959.02505199619,
+    42937.83572029142,
+    42385.33130517628,
     43677.93913966037,
-    42529.48984028929,
-    26509.50584988737,
+    42529.49519493448,
+    26509.507355806378,
     42019.11743638309,
     23903.958999442784,
-    20733.384712833817,
+    20733.38542808247,
     19441.651941776057,
-    22365.440004444954,
+    22373.579615751358,
     15770.864668261132,
-    100.1538816947303,
-    3718.1194004633116,
-    16170.101037885332,
-    18087.109921471943,
-    18809.60069114649,
+    100.15393653214868,
+    3718.119196277562,
+    16190.538780170296,
+    16930.85760938966,
+    18809.6058510502,
     10761.241370539043,
     10008.701388116793,
     9965.974357156483,
     13277.103005516325,
     16366.97920858146,
-    13012.100328064955,
+    13012.102285879528,
     9137.388073880598
    ]
   },
@@ -16585,7 +16585,7 @@
     "initial_lagged_rain": "saved",
     "node_density": 4.0,
     "plates_lake_water_m3_at_open": 1283799937549976.2,
-    "plates_river_water_m3_at_open": 553826171624.4604,
+    "plates_river_water_m3_at_open": 553833414847.1136,
     "saved_has_moisture_history": true,
     "saved_history_elapsed_years": 0.0,
     "spinup_years": 1.0,
@@ -16614,48 +16614,48 @@
      "storage_change_fraction": null
     },
     "ice": {
-     "annual_outflow_m3": 30065578295098.883,
+     "annual_outflow_m3": 29942684300779.227,
      "components_m3_per_year": {
-      "basal_melt": 1914531939152.0369,
-      "calving": 9160477525344.69,
+      "basal_melt": 1914828201163.3054,
+      "calving": 9160281144600.719,
       "overflow": 0.0,
-      "surface_melt": 18990568830602.156
+      "surface_melt": 18867574955015.203
      },
      "interval_years": 1.0,
      "key": "ice",
      "longer_residence_years": null,
      "notes": {
-      "closing_m3": 2.278219216784489e+16,
+      "closing_m3": 2.278235057399422e+16,
       "guard_loss_m3": 0.0,
-      "opening_m3": 2.2786530291549196e+16
+      "opening_m3": 2.2786565686641316e+16
      },
      "reason": "storage_change",
      "residence_years": null,
      "status": "still_draining",
-     "stock_m3": 2.278436122969704e+16,
-     "storage_change_fraction": 0.14428871654250455
+     "stock_m3": 2.278445813031777e+16,
+     "storage_change_fraction": 0.14077270443606507
     },
     "lakes": {
-     "annual_outflow_m3": 29038422672726.53,
+     "annual_outflow_m3": 29039289330248.094,
      "components_m3_per_year": {
       "evaporation": 15166131770850.867,
-      "overflow": 12012115150275.271,
+      "overflow": 12012981807796.834,
       "sublimation": 1821505289698.9014,
       "to_glacier": 38670461901.49121
      },
      "interval_years": 1.0,
      "key": "lakes",
-     "longer_residence_years": 45.792185454156424,
+     "longer_residence_years": 45.7906256062735,
      "notes": {
       "closing_m3": 1282380989525986.0,
       "guard_loss_m3": 0.0,
       "opening_m3": 1283799937549976.2
      },
      "reason": "steady",
-     "residence_years": 44.185955897084085,
+     "residence_years": 44.184637197766406,
      "status": "qualified",
      "stock_m3": 1283090463537981.0,
-     "storage_change_fraction": 0.04886450066459548
+     "storage_change_fraction": 0.04886304233734247
     },
     "ocean": {
      "annual_outflow_m3": 420157676488481.4,
@@ -16678,25 +16678,25 @@
      "storage_change_fraction": null
     },
     "rivers": {
-     "annual_outflow_m3": 45349658207837.555,
+     "annual_outflow_m3": 45351689129444.695,
      "components_m3_per_year": {
-      "evaporation": 2603911313628.6143,
-      "land_settlement": 20087657779545.027,
-      "ocean_export": 22658089114663.914
+      "evaporation": 2604164203565.782,
+      "land_settlement": 20088524437066.6,
+      "ocean_export": 22659000488812.312
      },
      "interval_years": 1.0,
      "key": "rivers",
-     "longer_residence_years": 0.012661131889667538,
+     "longer_residence_years": 0.01266070180873313,
      "notes": {
-      "closing_m3": 581021527240.7858,
+      "closing_m3": 581032887630.3087,
       "guard_loss_m3": 0.0,
-      "opening_m3": 553826171624.4606
+      "opening_m3": 553833414847.1138
      },
      "reason": "steady",
-     "residence_years": 0.0125121968247725,
+     "residence_years": 0.012511841612318334,
      "status": "qualified",
-     "stock_m3": 567423849432.6232,
-     "storage_change_fraction": 0.0005996816005026728
+     "stock_m3": 567433151238.7112,
+     "storage_change_fraction": 0.0005997455288944381
     }
    },
    "solar_multiplier": 0.98
@@ -16714,7 +16714,7 @@
     "initial_lagged_rain": "saved",
     "node_density": 4.0,
     "plates_lake_water_m3_at_open": 1284205622855925.5,
-    "plates_river_water_m3_at_open": 532595219618.5498,
+    "plates_river_water_m3_at_open": 532595235831.80286,
     "saved_has_moisture_history": true,
     "saved_history_elapsed_years": 0.0,
     "spinup_years": 1.0,
@@ -16743,48 +16743,48 @@
      "storage_change_fraction": null
     },
     "ice": {
-     "annual_outflow_m3": 24612603779190.168,
+     "annual_outflow_m3": 24612469406306.336,
      "components_m3_per_year": {
-      "basal_melt": 1891201937562.7576,
-      "calving": 9207957936474.494,
+      "basal_melt": 1891210622164.4392,
+      "calving": 9207784476348.572,
       "overflow": 0.0,
-      "surface_melt": 13513443905152.918
+      "surface_melt": 13513474307793.326
      },
      "interval_years": 1.0,
      "key": "ice",
      "longer_residence_years": null,
      "notes": {
-      "closing_m3": 2.2789349631170844e+16,
+      "closing_m3": 2.2789349363476664e+16,
       "guard_loss_m3": 0.0,
-      "opening_m3": 2.278997469940369e+16
+      "opening_m3": 2.278997429506809e+16
      },
      "reason": "storage_change",
      "residence_years": null,
      "status": "still_filling",
-     "stock_m3": 2.2789662165287264e+16,
-     "storage_change_fraction": 0.02539626601280162
+     "stock_m3": 2.2789661829272376e+16,
+     "storage_change_fraction": 0.025390852949679108
     },
     "lakes": {
-     "annual_outflow_m3": 26043929918805.082,
+     "annual_outflow_m3": 26043951291434.582,
      "components_m3_per_year": {
       "evaporation": 14036637604956.021,
-      "overflow": 9942748476780.557,
+      "overflow": 9942769849410.057,
       "sublimation": 2025144542861.442,
       "to_glacier": 39399294207.06217
      },
      "interval_years": 1.0,
      "key": "lakes",
-     "longer_residence_years": 50.627649939818845,
+     "longer_residence_years": 50.62764553751275,
      "notes": {
       "closing_m3": 1283550689853109.2,
       "guard_loss_m3": 0.0,
       "opening_m3": 1284205622855925.5
      },
      "reason": "steady",
-     "residence_years": 49.296636888409466,
+     "residence_years": 49.29659643376631,
      "status": "qualified",
      "stock_m3": 1283878156354517.5,
-     "storage_change_fraction": 0.025147241789471798
+     "storage_change_fraction": 0.025147221152715275
     },
     "ocean": {
      "annual_outflow_m3": 382496310381335.5,
@@ -16807,25 +16807,25 @@
      "storage_change_fraction": null
     },
     "rivers": {
-     "annual_outflow_m3": 40591217971142.19,
+     "annual_outflow_m3": 40591262377478.805,
      "components_m3_per_year": {
-      "evaporation": 2039138917689.8564,
-      "land_settlement": 18526409122764.137,
-      "ocean_export": 20025669930688.19
+      "evaporation": 2039142587490.8726,
+      "land_settlement": 18526430495393.65,
+      "ocean_export": 20025689294594.285
      },
      "interval_years": 1.0,
      "key": "rivers",
-     "longer_residence_years": 0.013388597526923016,
+     "longer_residence_years": 0.013388596358409485,
      "notes": {
-      "closing_m3": 544619080939.488,
+      "closing_m3": 544619276308.39264,
       "guard_loss_m3": 0.0,
-      "opening_m3": 532595219618.54987
+      "opening_m3": 532595235831.80286
      },
      "reason": "steady",
-     "residence_years": 0.013269056145640539,
+     "residence_years": 0.013269044235710504,
      "status": "qualified",
-     "stock_m3": 538607150279.0189,
-     "storage_change_fraction": 0.00029621829356010754
+     "stock_m3": 538607256070.0978,
+     "storage_change_fraction": 0.00029622238315162784
     }
    },
    "solar_multiplier": 0.96
@@ -16842,8 +16842,8 @@
     "groundwater_to_ocean_m3": 0.0,
     "initial_lagged_rain": "saved",
     "node_density": 4.0,
-    "plates_lake_water_m3_at_open": 1284041721009798.8,
-    "plates_river_water_m3_at_open": 617003209460.4684,
+    "plates_lake_water_m3_at_open": 1284041721009832.8,
+    "plates_river_water_m3_at_open": 617004694612.3887,
     "saved_has_moisture_history": true,
     "saved_history_elapsed_years": 0.0,
     "spinup_years": 1.0,
@@ -16872,48 +16872,48 @@
      "storage_change_fraction": null
     },
     "ice": {
-     "annual_outflow_m3": 36534638530553.664,
+     "annual_outflow_m3": 36533833040326.086,
      "components_m3_per_year": {
-      "basal_melt": 2025683282476.4553,
-      "calving": 9113895898238.879,
+      "basal_melt": 2025689471068.268,
+      "calving": 9113702043707.084,
       "overflow": 0.0,
-      "surface_melt": 25395059349838.332
+      "surface_melt": 25394441525550.73
      },
      "interval_years": 1.0,
      "key": "ice",
-     "longer_residence_years": 764.9481054526914,
+     "longer_residence_years": 764.9654154786043,
      "notes": {
-      "closing_m3": 2.277262853276683e+16,
+      "closing_m3": 2.2772637831076332e+16,
       "guard_loss_m3": 0.0,
-      "opening_m3": 2.2781691572272884e+16
+      "opening_m3": 2.2781700062021424e+16
      },
      "reason": "storage_change",
      "residence_years": null,
      "status": "still_draining",
-     "stock_m3": 2.2777160052519856e+16,
-     "storage_change_fraction": 0.2480670363954099
+     "stock_m3": 2.277716894654888e+16,
+     "storage_change_fraction": 0.24805037388464274
     },
     "lakes": {
-     "annual_outflow_m3": 30728037351642.047,
+     "annual_outflow_m3": 30728156991167.13,
      "components_m3_per_year": {
-      "evaporation": 16313511360965.36,
-      "overflow": 12752398132609.596,
-      "sublimation": 1662127858067.092,
+      "evaporation": 16313511360965.52,
+      "overflow": 12752517772134.375,
+      "sublimation": 1662127858067.2346,
       "to_glacier": 0.0
      },
      "interval_years": 1.0,
      "key": "lakes",
-     "longer_residence_years": 41.82229717906145,
+     "longer_residence_years": 41.822163571473716,
      "notes": {
-      "closing_m3": 1284042923686101.8,
+      "closing_m3": 1284042923686135.8,
       "guard_loss_m3": 0.0,
-      "opening_m3": 1284041721009798.8
+      "opening_m3": 1284041721009832.8
      },
      "reason": "steady",
-     "residence_years": 41.78731975797125,
+     "residence_years": 41.787157059796485,
      "status": "qualified",
-     "stock_m3": 1284042322347950.2,
-     "storage_change_fraction": 3.913937910309561e-05
+     "stock_m3": 1284042322347984.2,
+     "storage_change_fraction": 3.913922671462892e-05
     },
     "ocean": {
      "annual_outflow_m3": 460439297246893.56,
@@ -16936,25 +16936,25 @@
      "storage_change_fraction": null
     },
     "rivers": {
-     "annual_outflow_m3": 49990234007509.04,
+     "annual_outflow_m3": 49990529694028.836,
      "components_m3_per_year": {
-      "evaporation": 3374237814808.5024,
-      "land_settlement": 22433082627222.516,
-      "ocean_export": 24182913565478.023
+      "evaporation": 3374274726126.6855,
+      "land_settlement": 22433202266746.938,
+      "ocean_export": 24183052701155.215
      },
      "interval_years": 1.0,
      "key": "rivers",
-     "longer_residence_years": 0.012342654973926859,
+     "longer_residence_years": 0.01234262246284261,
      "notes": {
-      "closing_m3": 616695325287.3625,
+      "closing_m3": 616696940094.0586,
       "guard_loss_m3": 0.0,
-      "opening_m3": 617003209460.4684
+      "opening_m3": 617004694612.3887
      },
      "reason": "steady",
-     "residence_years": 0.01233939547634961,
+     "residence_years": 0.012339353496126367,
      "status": "qualified",
-     "stock_m3": 616849267373.9155,
-     "storage_change_fraction": 6.158886414886309e-06
+     "stock_m3": 616850817353.2236,
+     "storage_change_fraction": 6.156256399236317e-06
     }
    },
    "solar_multiplier": 1.0
@@ -16972,7 +16972,7 @@
     "initial_lagged_rain": "saved",
     "node_density": 4.0,
     "plates_lake_water_m3_at_open": 1284588571661282.0,
-    "plates_river_water_m3_at_open": 631346521611.1221,
+    "plates_river_water_m3_at_open": 631344154303.1481,
     "saved_has_moisture_history": true,
     "saved_history_elapsed_years": 0.0,
     "spinup_years": 1.0,
@@ -17001,48 +17001,48 @@
      "storage_change_fraction": null
     },
     "ice": {
-     "annual_outflow_m3": 43709644611884.77,
+     "annual_outflow_m3": 43706713933382.914,
      "components_m3_per_year": {
-      "basal_melt": 1907460872412.301,
-      "calving": 9062941913583.627,
+      "basal_melt": 1907409526287.3193,
+      "calving": 9062680459620.893,
       "overflow": 0.0,
-      "surface_melt": 32739241825888.844
+      "surface_melt": 32736623947474.703
      },
      "interval_years": 1.0,
      "key": "ice",
      "longer_residence_years": null,
      "notes": {
-      "closing_m3": 2.2761714498973496e+16,
+      "closing_m3": 2.2761717303195468e+16,
       "guard_loss_m3": 0.0,
-      "opening_m3": 2.277616571847141e+16
+      "opening_m3": 2.2776165712708744e+16
      },
      "reason": "storage_change",
      "residence_years": null,
      "status": "still_draining",
-     "stock_m3": 2.2768940108722452e+16,
-     "storage_change_fraction": 0.33061855401090756
+     "stock_m3": 2.2768941507952104e+16,
+     "storage_change_fraction": 0.33057643123887187
     },
     "lakes": {
-     "annual_outflow_m3": 34277313574200.24,
+     "annual_outflow_m3": 34277034153965.336,
      "components_m3_per_year": {
       "evaporation": 17453820028597.584,
-      "overflow": 15331555956918.424,
+      "overflow": 15331276536683.523,
       "sublimation": 1491937588684.229,
       "to_glacier": 0.0
      },
      "interval_years": 1.0,
      "key": "lakes",
-     "longer_residence_years": 37.49452438238622,
+     "longer_residence_years": 37.494883835484444,
      "notes": {
       "closing_m3": 1284539862335030.8,
       "guard_loss_m3": 0.0,
       "opening_m3": 1284588571661282.0
      },
      "reason": "steady",
-     "residence_years": 37.47563863829221,
+     "residence_years": 37.475944132977205,
      "status": "qualified",
      "stock_m3": 1284564216998156.5,
-     "storage_change_fraction": 0.001421036865850316
+     "storage_change_fraction": 0.001421048449887986
     },
     "ocean": {
      "annual_outflow_m3": 503446740339535.94,
@@ -17065,25 +17065,25 @@
      "storage_change_fraction": null
     },
     "rivers": {
-     "annual_outflow_m3": 57070755883863.87,
+     "annual_outflow_m3": 57070190284029.73,
      "components_m3_per_year": {
-      "evaporation": 4322102684158.588,
-      "land_settlement": 25132303719647.316,
-      "ocean_export": 27616349480057.96
+      "evaporation": 4322012076658.3154,
+      "land_settlement": 25132024299412.438,
+      "ocean_export": 27616153907958.977
      },
      "interval_years": 1.0,
      "key": "rivers",
-     "longer_residence_years": 0.011071540848740756,
+     "longer_residence_years": 0.011071638361861272,
      "notes": {
-      "closing_m3": 632186066415.2394,
+      "closing_m3": 632183796268.1367,
       "guard_loss_m3": 0.0,
-      "opening_m3": 631346521611.1221
+      "opening_m3": 631344154303.1482
      },
      "reason": "steady",
-     "residence_years": 0.011069877807449991,
+     "residence_years": 0.011069946887183107,
      "status": "qualified",
-     "stock_m3": 631766294013.1807,
-     "storage_change_fraction": 1.4710595490021917e-05
+     "stock_m3": 631763975285.6425,
+     "storage_change_fraction": 1.471244376109058e-05
     }
    },
    "solar_multiplier": 1.02
@@ -17100,8 +17100,8 @@
     "groundwater_to_ocean_m3": 0.0,
     "initial_lagged_rain": "saved",
     "node_density": 4.0,
-    "plates_lake_water_m3_at_open": 1287004264889531.0,
-    "plates_river_water_m3_at_open": 695825090216.1914,
+    "plates_lake_water_m3_at_open": 1287004265306986.8,
+    "plates_river_water_m3_at_open": 695574600479.8782,
     "saved_has_moisture_history": true,
     "saved_history_elapsed_years": 0.0,
     "spinup_years": 1.0,
@@ -17130,48 +17130,48 @@
      "storage_change_fraction": null
     },
     "ice": {
-     "annual_outflow_m3": 73583076901185.97,
+     "annual_outflow_m3": 58109463401314.29,
      "components_m3_per_year": {
-      "basal_melt": 1623595013877.8435,
-      "calving": 27573042882468.758,
+      "basal_melt": 1626397590157.4285,
+      "calving": 12482091722257.947,
       "overflow": 0.0,
-      "surface_melt": 44386439004839.37
+      "surface_melt": 44000974088898.914
      },
      "interval_years": 1.0,
      "key": "ice",
      "longer_residence_years": null,
      "notes": {
-      "closing_m3": 2.2724479546686876e+16,
+      "closing_m3": 2.2740058226605564e+16,
       "guard_loss_m3": 0.0,
-      "opening_m3": 2.276699627363759e+16
+      "opening_m3": 2.276709690676402e+16
      },
      "reason": "storage_change",
      "residence_years": null,
      "status": "still_draining",
-     "stock_m3": 2.274573791016223e+16,
-     "storage_change_fraction": 0.5778057773774712
+     "stock_m3": 2.275357756668479e+16,
+     "storage_change_fraction": 0.4653059686977673
     },
     "lakes": {
-     "annual_outflow_m3": 35881628740223.0,
+     "annual_outflow_m3": 35899005154044.69,
      "components_m3_per_year": {
-      "evaporation": 18623549223671.3,
-      "overflow": 15916848307600.012,
-      "sublimation": 1341231208951.6882,
+      "evaporation": 18623549225560.965,
+      "overflow": 15934224717369.59,
+      "sublimation": 1341231211114.1343,
       "to_glacier": 0.0
      },
      "interval_years": 1.0,
      "key": "lakes",
-     "longer_residence_years": 35.42516982421158,
+     "longer_residence_years": 35.41077346014864,
      "notes": {
-      "closing_m3": 1289073947851178.0,
+      "closing_m3": 1289073949516929.0,
       "guard_loss_m3": 0.0,
-      "opening_m3": 1287004264889531.0
+      "opening_m3": 1287004265306986.8
      },
      "reason": "steady",
-     "residence_years": 35.896896311355945,
+     "residence_years": 35.87952094730504,
      "status": "qualified",
-     "stock_m3": 1288039106370354.5,
-     "storage_change_fraction": 0.05768085324752561
+     "stock_m3": 1288039107411958.0,
+     "storage_change_fraction": 0.057652968405701395
     },
     "ocean": {
      "annual_outflow_m3": 549280453492924.25,
@@ -17194,25 +17194,25 @@
      "storage_change_fraction": null
     },
     "rivers": {
-     "annual_outflow_m3": 62628185559388.16,
+     "annual_outflow_m3": 62668159611783.4,
      "components_m3_per_year": {
-      "evaporation": 5497699098980.445,
-      "land_settlement": 27971002480010.664,
-      "ocean_export": 29159483980397.05
+      "evaporation": 5503950653383.038,
+      "land_settlement": 27988380143699.9,
+      "ocean_export": 29175828814700.46
      },
      "interval_years": 1.0,
      "key": "rivers",
-     "longer_residence_years": 0.011042279696771448,
+     "longer_residence_years": 0.011036430340358915,
      "notes": {
-      "closing_m3": 694221440485.4087,
+      "closing_m3": 694363132629.8182,
       "guard_loss_m3": 0.0,
-      "opening_m3": 695825090216.1914
+      "opening_m3": 695574600479.8782
      },
      "reason": "steady",
-     "residence_years": 0.011097611389231984,
+     "residence_years": 0.011089664525973637,
      "status": "qualified",
-     "stock_m3": 695023265350.8,
-     "storage_change_fraction": 2.560587883010005e-05
+     "stock_m3": 694968866554.8481,
+     "storage_change_fraction": 1.9331473232415557e-05
     }
    },
    "solar_multiplier": 1.04
