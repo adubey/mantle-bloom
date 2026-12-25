@@ -256,6 +256,19 @@ ice ledger and its worst residual; and the share of step time in `ice_sheet.step
 backend/.venv/bin/python bin/debug/measure_ice_sheet.py world.mbworld --myr 10 --out /tmp/branch.json
 ```
 
+### `probe_1263_glacier_approx.py`
+
+Benchmarks opt-in #1263 approximate glacier-march `MarchCost` presets against `trend-1k`,
+`d2`, and 125 yr convergence arms from shared opening saves. Records march, sea-level, and
+whole-step wall time, peak RSS, ice/land ledgers, optional `MANTLE_BLOOM_ICE_PROFILE=1`
+per-stage timings and solver build/predictor counters (`--profile-stages`), and per-node
+downstream fields (`depth`, `sliding`, `abrasion`, `ice_release`, `bare_snowmelt`).
+
+```bash
+PYTHONPATH=backend backend/.venv/bin/python bin/debug/probe_1263_glacier_approx.py \
+    <save> --preset approx-pred-tight --steps 1 --myr 0.1 --out <scratch>/run.json
+```
+
 ### `gate_lake_ice_cap.py`
 
 Runs RFC 0014 gate G5 (#541) on only its three preregistered diagnosis saves. It applies a

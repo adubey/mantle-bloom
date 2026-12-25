@@ -12,10 +12,10 @@
   "id": "sunlight",
   "unit": "percent change in the sun's strength"
  },
- "engine_revision": "107102a25216cc5107afc2cabaa8a61e4af4e1f2",
+ "engine_revision": "12328d81fd8ec02a6530e3982e6015d02c21dcd9",
  "fingerprints": {
-  "content": "a749a6aef9e4814aa93292aa483083b4dc34055423fa0de1028cfefc69b10172",
-  "engine_input": "4aabb73650dc883d0ce1e18bfcdad0de9d021777fb7ab7d76ef4b05acd4a06d4"
+  "content": "e08d69bc3401be4e639d7560b685e15282c7689e325d55171b3bbca04948ec7b",
+  "engine_input": "aded6334b3e61a8607feb6bf0c1ae53a61455e16ab87f0e30e1da7ff1ce9f6a7"
  },
  "id": "water-sunlight",
  "interval": {
@@ -16569,7 +16569,7 @@
  },
  "planet": "made_up",
  "prepared": {
-  "date": "2026-12-24"
+  "date": "2026-12-25"
  },
  "scenarios": {
   "-2": {

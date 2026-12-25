@@ -289,17 +289,85 @@ fn plastic_sweep(
     (depth, cover)
 }
 
-fn build_shape(dom: &LocalDomain, d: f64, sea_level_m: f64, scratch: &mut SweepScratch) -> IceShape {
+/// Opt-in approximation knobs for `solve_plastic_body_with_config` (#1263).
+/// Defaults reproduce the exact production solver bit-for-bit.
+#[derive(Clone, Copy)]
+pub struct PlasticSolverConfig {
+    pub root_tolerance_m: f64,
+    pub trial_flotation_passes: usize,
+    pub predictor_tol: Option<f64>,
+    pub monotone_flotation: bool,
+}
+
+impl Default for PlasticSolverConfig {
+    fn default() -> Self {
+        Self {
+            root_tolerance_m: ICE_ROOT_TOLERANCE_M,
+            trial_flotation_passes: ICE_FLOTATION_PASSES,
+            predictor_tol: None,
+            monotone_flotation: false,
+        }
+    }
+}
+
+/// Previous-substep linearisation state for one plastic body (#1263).
+/// Slopes `(dv_dd, db_dd)` are only updated from two evaluations on the same substep's domain.
+#[derive(Clone, Copy)]
+pub struct BodyPredictor {
+    pub d_prev: f64,
+    pub v_prev: f64,
+    pub b_prev: f64,
+    pub dv_dd: f64,
+    pub db_dd: f64,
+}
+
+#[derive(Clone, Copy, Default)]
+pub struct PlasticSolveStats {
+    pub builds: usize,
+    pub flotation_passes: usize,
+    pub pred_hits: usize,
+    pub secant_hits: usize,
+    pub fallbacks: usize,
+}
+
+pub struct PlasticBodyResult {
+    pub shape: IceShape,
+    pub acc: f64,
+    pub sm: f64,
+    pub bm: f64,
+    pub excess: f64,
+    pub saturated: bool,
+    pub next_predictor: Option<BodyPredictor>,
+    pub stats: PlasticSolveStats,
+}
+
+fn build_shape(
+    dom: &LocalDomain,
+    d: f64,
+    sea_level_m: f64,
+    max_flotation_passes: usize,
+    pre_dropped: Option<&[bool]>,
+    scratch: &mut SweepScratch,
+) -> (IceShape, bool, usize, Vec<bool>) {
     let n = dom.nodes.len();
     scratch.phi.copy_from_slice(&dom.phi);
     for i in 0..n {
-        scratch.active[i] = dom.phi[i] <= d;
+        let act = dom.phi[i] <= d;
+        if act && pre_dropped.is_some_and(|pd| pd[i]) {
+            scratch.active[i] = false;
+            scratch.phi[i] = f64::NEG_INFINITY;
+        } else {
+            scratch.active[i] = act;
+        }
     }
 
     let mut depth = Vec::new();
     let mut cover = Vec::new();
+    let mut converged = false;
+    let mut passes = 0_usize;
 
-    for attempt in 0..=ICE_FLOTATION_PASSES {
+    for attempt in 0..=max_flotation_passes {
+        passes += 1;
         let (mut dep, mut cov) = plastic_sweep(dom, sea_level_m, d, GLACIER_MAX_DEPTH_M, scratch);
         let mut any_floating = false;
         for i in 0..n {
@@ -309,7 +377,7 @@ fn build_shape(dom: &LocalDomain, d: f64, sea_level_m: f64, scratch: &mut SweepS
             {
                 any_floating = true;
                 scratch.active[i] = false;
-                if attempt < ICE_FLOTATION_PASSES {
+                if attempt < max_flotation_passes {
                     scratch.phi[i] = f64::NEG_INFINITY;
                 } else {
                     dep[i] = 0.0;
@@ -320,11 +388,19 @@ fn build_shape(dom: &LocalDomain, d: f64, sea_level_m: f64, scratch: &mut SweepS
         depth = dep;
         cover = cov;
         if !any_floating {
+            converged = true;
             break;
         }
     }
 
     let active = scratch.active.clone();
+    let dropped_floating = if converged {
+        (0..n)
+            .map(|i| dom.phi[i] <= d && scratch.phi[i] == f64::NEG_INFINITY)
+            .collect()
+    } else {
+        Vec::new()
+    };
     let mut thickness = vec![0.0_f64; n];
     let mut rate_acc = Vec::with_capacity(n);
     let mut rate_sm = Vec::with_capacity(n);
@@ -365,37 +441,82 @@ fn build_shape(dom: &LocalDomain, d: f64, sea_level_m: f64, scratch: &mut SweepS
         }
     }
     let volume = compensated_dot(&depth, &dom.area);
+    let exact_flotation = converged || max_flotation_passes >= ICE_FLOTATION_PASSES;
 
-    IceShape {
-        d,
-        active,
-        thickness,
-        depth,
-        cover,
-        volume,
-        rate_acc,
-        rate_sm,
-        rate_bm,
-    }
+    (
+        IceShape {
+            d,
+            active,
+            thickness,
+            depth,
+            cover,
+            volume,
+            rate_acc,
+            rate_sm,
+            rate_bm,
+        },
+        exact_flotation,
+        passes,
+        dropped_floating,
+    )
 }
 
 struct ShapeCache<'a> {
     dom: &'a LocalDomain,
     sea_level_m: f64,
+    trial_flotation_passes: usize,
+    monotone_flotation: bool,
     scratch: SweepScratch,
     map: HashMap<u64, usize>,
     shapes: Vec<IceShape>,
+    exact_flotation: Vec<bool>,
+    dropped_masks: Vec<Vec<bool>>,
+    builds: usize,
+    flotation_passes: usize,
 }
 
 impl<'a> ShapeCache<'a> {
-    fn new(dom: &'a LocalDomain, sea_level_m: f64) -> Self {
+    fn new(
+        dom: &'a LocalDomain,
+        sea_level_m: f64,
+        trial_flotation_passes: usize,
+        monotone_flotation: bool,
+    ) -> Self {
         Self {
             dom,
             sea_level_m,
+            trial_flotation_passes,
+            monotone_flotation,
             scratch: SweepScratch::new(dom.nodes.len()),
             map: HashMap::with_capacity(24),
             shapes: Vec::with_capacity(24),
+            exact_flotation: Vec::with_capacity(24),
+            dropped_masks: Vec::with_capacity(24),
+            builds: 0,
+            flotation_passes: 0,
         }
+    }
+
+    /// Find the tightest already-converged `d_hi >= d` dropped-floating mask.
+    /// Because `plastic_sweep` is monotone in `d`, any node with `dom.phi[i] <= d` that
+    /// floated off at `d_hi >= d` is guaranteed to float at `d` (#1263).
+    fn pre_dropped_for(&self, d: f64) -> Option<usize> {
+        if !self.monotone_flotation {
+            return None;
+        }
+        let mut best_idx: Option<usize> = None;
+        let mut best_d = f64::INFINITY;
+        for (idx, mask) in self.dropped_masks.iter().enumerate() {
+            if mask.is_empty() {
+                continue;
+            }
+            let dh = self.shapes[idx].d;
+            if dh >= d && dh < best_d {
+                best_d = dh;
+                best_idx = Some(idx);
+            }
+        }
+        best_idx
     }
 
     fn get(&mut self, d: f64) -> &IceShape {
@@ -403,11 +524,108 @@ impl<'a> ShapeCache<'a> {
         if let Some(&idx) = self.map.get(&key) {
             return &self.shapes[idx];
         }
-        let s = build_shape(self.dom, d, self.sea_level_m, &mut self.scratch);
+        let pd_idx = self.pre_dropped_for(d);
+        let pd_slice = pd_idx.map(|i| self.dropped_masks[i].as_slice());
+        let (s, exact, passes, dropped) = build_shape(
+            self.dom,
+            d,
+            self.sea_level_m,
+            self.trial_flotation_passes,
+            pd_slice,
+            &mut self.scratch,
+        );
+        self.builds += 1;
+        self.flotation_passes += passes;
         let idx = self.shapes.len();
         self.shapes.push(s);
+        self.exact_flotation.push(exact);
+        self.dropped_masks.push(dropped);
         self.map.insert(key, idx);
         &self.shapes[idx]
+    }
+
+    /// Return a shape guaranteed to have full `ICE_FLOTATION_PASSES` grounding (#1263).
+    fn get_exact(&mut self, d: f64) -> &IceShape {
+        let key = d.to_bits();
+        if let Some(&idx) = self.map.get(&key) {
+            if self.exact_flotation[idx] {
+                return &self.shapes[idx];
+            }
+            let pd_idx = self.pre_dropped_for(d);
+            let pd_slice = pd_idx.map(|i| self.dropped_masks[i].as_slice());
+            let (s, _, passes, dropped) = build_shape(
+                self.dom,
+                d,
+                self.sea_level_m,
+                ICE_FLOTATION_PASSES,
+                pd_slice,
+                &mut self.scratch,
+            );
+            self.builds += 1;
+            self.flotation_passes += passes;
+            self.shapes[idx] = s;
+            self.exact_flotation[idx] = true;
+            self.dropped_masks[idx] = dropped;
+            return &self.shapes[idx];
+        }
+        let pd_idx = self.pre_dropped_for(d);
+        let pd_slice = pd_idx.map(|i| self.dropped_masks[i].as_slice());
+        let (s, _, passes, dropped) = build_shape(
+            self.dom,
+            d,
+            self.sea_level_m,
+            ICE_FLOTATION_PASSES,
+            pd_slice,
+            &mut self.scratch,
+        );
+        self.builds += 1;
+        self.flotation_passes += passes;
+        let idx = self.shapes.len();
+        self.shapes.push(s);
+        self.exact_flotation.push(true);
+        self.dropped_masks.push(dropped);
+        self.map.insert(key, idx);
+        &self.shapes[idx]
+    }
+
+    /// Estimate `(dV/dd, dB/dd)` from two distinct shapes already evaluated on this substep.
+    fn extract_slopes(&self, d_center: f64) -> Option<(f64, f64)> {
+        if self.shapes.len() < 2 {
+            return None;
+        }
+        let mut order: Vec<usize> = (0..self.shapes.len()).collect();
+        order.sort_by(|&a, &b| {
+            (self.shapes[a].d - d_center)
+                .abs()
+                .total_cmp(&(self.shapes[b].d - d_center).abs())
+        });
+        let i0 = order[0];
+        let s0 = &self.shapes[i0];
+        // Prefer a partner at least 10 m away (avoiding finite-difference cancellation),
+        // falling back to >= 1 m if all probes were tighter.
+        let partner = order[1..]
+            .iter()
+            .copied()
+            .find(|&j| (self.shapes[j].d - s0.d).abs() >= 10.0)
+            .or_else(|| {
+                order[1..]
+                    .iter()
+                    .copied()
+                    .find(|&j| (self.shapes[j].d - s0.d).abs() >= 1.0)
+            })?;
+        let s1 = &self.shapes[partner];
+        let dd = s1.d - s0.d;
+        let dv_dd = (s1.volume - s0.volume) / dd;
+        if !(dv_dd > 0.0 && dv_dd.is_finite()) {
+            return None;
+        }
+        let (a0, sm0, bm0) = s0.budget_rates(self.dom);
+        let (a1, sm1, bm1) = s1.budget_rates(self.dom);
+        let db_dd = ((a1 - sm1 - bm1) - (a0 - sm0 - bm0)) / dd;
+        if !db_dd.is_finite() {
+            return None;
+        }
+        Some((dv_dd, db_dd))
     }
 }
 
@@ -552,77 +770,18 @@ fn bracketed_root<F: FnMut(f64) -> f64>(
     (lo, hi)
 }
 
-pub fn solve_plastic_body(
+fn finalize_plastic_shape(
     dom: &LocalDomain,
+    mut final_shape: IceShape,
     opening_m3: f64,
     dt_myr: f64,
-    sea_level_m: f64,
-    step_m: f64,
-    extent_hint: Option<f64>,
-) -> (IceShape, f64, f64, f64, f64, bool) {
-    let mut cache = ShapeCache::new(dom, sea_level_m);
-    let d_min = dom.phi_min - 1.0;
-    let d_max = (dom.phi_max - if dom.has_wall { 0.0 } else { 1.0 }).max(d_min);
-    let d0 = volume_extent(&mut cache, opening_m3, d_min, d_max, step_m, extent_hint);
-
-    let eval_f = |cache: &mut ShapeCache<'_>, d: f64| -> f64 {
-        let s = cache.get(d);
-        let (acc, sm, bm) = s.budget_rates(dom);
-        s.volume - opening_m3 - dt_myr * (acc - sm - bm)
-    };
-
-    let f0 = eval_f(&mut cache, d0);
-    let mut saturated = false;
-    let mut lo;
-    let mut hi;
-    let mut f_lo;
-    let mut f_hi;
-
-    if f0 <= 0.0 {
-        lo = d0;
-        f_lo = f0;
-        loop {
-            hi = (lo + step_m).min(d_max);
-            f_hi = eval_f(&mut cache, hi);
-            if f_hi > 0.0 {
-                break;
-            }
-            lo = hi;
-            f_lo = f_hi;
-            if hi >= d_max {
-                saturated = true;
-                break;
-            }
-        }
-    } else {
-        hi = d0;
-        f_hi = f0;
-        loop {
-            lo = (hi - step_m).max(d_min);
-            f_lo = eval_f(&mut cache, lo);
-            if f_lo <= 0.0 {
-                break;
-            }
-            hi = lo;
-            f_hi = f_lo;
-        }
-    }
-
-    let mut final_shape = if saturated {
-        cache.get(d_max).clone()
-    } else {
-        (lo, hi) = bracketed_root(|x| eval_f(&mut cache, x), lo, hi, f_lo, f_hi, ICE_ROOT_TOLERANCE_M);
-        let flo_final = eval_f(&mut cache, lo);
-        let fhi_final = eval_f(&mut cache, hi);
-        let lo_vol = cache.get(lo).volume;
-        if lo_vol <= 0.0 || fhi_final.abs() < flo_final.abs() {
-            cache.get(hi).clone()
-        } else {
-            cache.get(lo).clone()
-        }
-    };
-
+    saturated: bool,
+    slopes: Option<(f64, f64)>,
+    stats: PlasticSolveStats,
+) -> PlasticBodyResult {
     let (r_acc, r_sm, r_bm) = final_shape.budget_rates(dom);
+    let net_b = r_acc - r_sm - r_bm;
+    let unscaled_v = final_shape.volume;
     let acc = dt_myr * r_acc;
     let mut sm = dt_myr * r_sm;
     let mut bm = dt_myr * r_bm;
@@ -643,8 +802,305 @@ pub fn solve_plastic_body(
         let factor = target / final_shape.volume;
         final_shape = final_shape.scaled(factor);
     }
+    let next_predictor = if !saturated && unscaled_v > 0.0 {
+        slopes.map(|(dv_dd, db_dd)| BodyPredictor {
+            d_prev: final_shape.d,
+            v_prev: unscaled_v,
+            b_prev: net_b,
+            dv_dd,
+            db_dd,
+        })
+    } else {
+        None
+    };
+    PlasticBodyResult {
+        shape: final_shape,
+        acc,
+        sm,
+        bm,
+        excess,
+        saturated,
+        next_predictor,
+        stats,
+    }
+}
 
-    (final_shape, acc, sm, bm, excess, saturated)
+enum PredictorOutcome {
+    Accepted {
+        shape: IceShape,
+        slopes: (f64, f64),
+        is_secant: bool,
+    },
+    Bracketed {
+        lo: f64,
+        hi: f64,
+        f_lo: f64,
+        f_hi: f64,
+    },
+    Fallback,
+}
+
+#[allow(clippy::too_many_arguments)]
+fn try_predictor_corrector(
+    cache: &mut ShapeCache<'_>,
+    dom: &LocalDomain,
+    opening_m3: f64,
+    dt_myr: f64,
+    step_m: f64,
+    d_min: f64,
+    d_max: f64,
+    eps: f64,
+    margin_tol_m: f64,
+    pred: BodyPredictor,
+) -> PredictorOutcome {
+    let denom = pred.dv_dd - dt_myr * pred.db_dd;
+    if !(pred.dv_dd > 0.0 && denom > 0.0 && denom.is_finite()) {
+        return PredictorOutcome::Fallback;
+    }
+    let eval_exact = |cache: &mut ShapeCache<'_>, d: f64| -> (f64, f64, f64, f64) {
+        let s = cache.get_exact(d);
+        let (a, sm, bm) = s.budget_rates(dom);
+        let b = a - sm - bm;
+        let t = opening_m3 + dt_myr * b;
+        (s.volume, b, s.volume - t, t)
+    };
+    let accepts = |d: f64, v: f64, t: f64, f: f64, slope: f64| -> bool {
+        let rel = f.abs() / v.max(t).max(1.0);
+        let est_dd = (f / slope).abs();
+        (d - pred.d_prev).abs() < step_m
+            && d > d_min
+            && d < d_max
+            && v > 0.0
+            && t > 0.0
+            && rel <= eps
+            && est_dd <= margin_tol_m
+    };
+
+    let delta1 = (opening_m3 + dt_myr * pred.b_prev - pred.v_prev) / denom;
+    let clamped1 = !delta1.is_finite() || delta1.abs() >= step_m;
+    let d1 = if delta1.is_finite() {
+        (pred.d_prev + delta1.clamp(-step_m, step_m)).clamp(d_min, d_max)
+    } else {
+        pred.d_prev.clamp(d_min, d_max)
+    };
+    let (v1, b1, f1, t1) = eval_exact(cache, d1);
+    let v_lin1 = pred.v_prev + pred.dv_dd * (d1 - pred.d_prev);
+    let geom_jump = (v1 - v_lin1).abs() / v1.max(1.0) > 0.05;
+    if !clamped1 && !geom_jump && accepts(d1, v1, t1, f1, denom) {
+        return PredictorOutcome::Accepted {
+            shape: cache.get_exact(d1).clone(),
+            slopes: (pred.dv_dd, pred.db_dd),
+            is_secant: false,
+        };
+    }
+
+    let step2 = -f1 / denom;
+    if !step2.is_finite() {
+        return PredictorOutcome::Fallback;
+    }
+    let d2 = (d1 + step2)
+        .clamp(pred.d_prev - step_m, pred.d_prev + step_m)
+        .clamp(d_min, d_max);
+    if (d2 - d1).abs() < 1.0 {
+        return PredictorOutcome::Fallback;
+    }
+    let (v2, b2, f2, t2) = eval_exact(cache, d2);
+    let dd12 = d2 - d1;
+    let raw_dv = (v2 - v1) / dd12;
+    let raw_db = (b2 - b1) / dd12;
+    let fresh_slopes = if raw_dv > 0.0 && raw_dv.is_finite() && raw_db.is_finite() {
+        (raw_dv, raw_db)
+    } else {
+        (pred.dv_dd, pred.db_dd)
+    };
+    let slope12 = (f2 - f1) / dd12;
+    let eff_slope = if slope12 > 0.0 && slope12.is_finite() {
+        slope12
+    } else {
+        denom
+    };
+    if accepts(d2, v2, t2, f2, eff_slope) {
+        return PredictorOutcome::Accepted {
+            shape: cache.get_exact(d2).clone(),
+            slopes: fresh_slopes,
+            is_secant: true,
+        };
+    }
+    if f1 <= 0.0 && f2 > 0.0 && d1 < d2 {
+        return PredictorOutcome::Bracketed { lo: d1, hi: d2, f_lo: f1, f_hi: f2 };
+    }
+    if f2 <= 0.0 && f1 > 0.0 && d2 < d1 {
+        return PredictorOutcome::Bracketed { lo: d2, hi: d1, f_lo: f2, f_hi: f1 };
+    }
+
+    // One true same-substep secant step `d3` before giving up to full fallback (#1263).
+    if !(slope12 > 0.0 && slope12.is_finite()) {
+        return PredictorOutcome::Fallback;
+    }
+    let d3 = (d2 - f2 / slope12)
+        .clamp(pred.d_prev - step_m, pred.d_prev + step_m)
+        .clamp(d_min, d_max);
+    if (d3 - d2).abs() < 1.0 || (d3 - d1).abs() < 1.0 {
+        return PredictorOutcome::Fallback;
+    }
+    let (v3, b3, f3, t3) = eval_exact(cache, d3);
+    let dd23 = d3 - d2;
+    let dv23 = (v3 - v2) / dd23;
+    let db23 = (b3 - b2) / dd23;
+    let slopes23 = if dv23 > 0.0 && dv23.is_finite() && db23.is_finite() {
+        (dv23, db23)
+    } else {
+        fresh_slopes
+    };
+    let slope23 = (f3 - f2) / dd23;
+    let eff23 = if slope23 > 0.0 && slope23.is_finite() { slope23 } else { eff_slope };
+    if accepts(d3, v3, t3, f3, eff23) {
+        return PredictorOutcome::Accepted {
+            shape: cache.get_exact(d3).clone(),
+            slopes: slopes23,
+            is_secant: true,
+        };
+    }
+    if f2 <= 0.0 && f3 > 0.0 && d2 < d3 {
+        return PredictorOutcome::Bracketed { lo: d2, hi: d3, f_lo: f2, f_hi: f3 };
+    }
+    if f3 <= 0.0 && f2 > 0.0 && d3 < d2 {
+        return PredictorOutcome::Bracketed { lo: d3, hi: d2, f_lo: f3, f_hi: f2 };
+    }
+    PredictorOutcome::Fallback
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn solve_plastic_body_with_config(
+    dom: &LocalDomain,
+    opening_m3: f64,
+    dt_myr: f64,
+    sea_level_m: f64,
+    step_m: f64,
+    extent_hint: Option<f64>,
+    cfg: PlasticSolverConfig,
+    predictor: Option<BodyPredictor>,
+) -> PlasticBodyResult {
+    let mut cache = ShapeCache::new(
+        dom,
+        sea_level_m,
+        cfg.trial_flotation_passes,
+        cfg.monotone_flotation,
+    );
+    let d_min = dom.phi_min - 1.0;
+    let d_max = (dom.phi_max - if dom.has_wall { 0.0 } else { 1.0 }).max(d_min);
+
+    let eval_f = |cache: &mut ShapeCache<'_>, d: f64| -> f64 {
+        let s = cache.get(d);
+        let (acc, sm, bm) = s.budget_rates(dom);
+        s.volume - opening_m3 - dt_myr * (acc - sm - bm)
+    };
+
+    let mut stats = PlasticSolveStats::default();
+    let mut pre_bracket: Option<(f64, f64, f64, f64)> = None;
+    if let (Some(eps), Some(pred)) = (cfg.predictor_tol, predictor) {
+        let margin_tol = cfg.root_tolerance_m.max(250.0);
+        match try_predictor_corrector(
+            &mut cache, dom, opening_m3, dt_myr, step_m, d_min, d_max, eps, margin_tol, pred,
+        ) {
+            PredictorOutcome::Accepted {
+                shape,
+                slopes,
+                is_secant,
+            } => {
+                stats.builds = cache.builds;
+                stats.flotation_passes = cache.flotation_passes;
+                if is_secant {
+                    stats.secant_hits = 1;
+                } else {
+                    stats.pred_hits = 1;
+                }
+                return finalize_plastic_shape(
+                    dom, shape, opening_m3, dt_myr, false, Some(slopes), stats,
+                );
+            }
+            PredictorOutcome::Bracketed { lo, hi, f_lo, f_hi } => {
+                stats.secant_hits = 1;
+                pre_bracket = Some((lo, hi, f_lo, f_hi));
+            }
+            PredictorOutcome::Fallback => {
+                stats.fallbacks = 1;
+            }
+        }
+    }
+
+    let (saturated, mut lo, mut hi, f_lo, f_hi) = if let Some(b) = pre_bracket {
+        (false, b.0, b.1, b.2, b.3)
+    } else {
+        let d0 = volume_extent(&mut cache, opening_m3, d_min, d_max, step_m, extent_hint);
+        let f0 = eval_f(&mut cache, d0);
+        let mut sat = false;
+        let mut lo_w;
+        let mut hi_w;
+        let mut flo_w;
+        let mut fhi_w;
+        if f0 <= 0.0 {
+            lo_w = d0;
+            flo_w = f0;
+            loop {
+                hi_w = (lo_w + step_m).min(d_max);
+                fhi_w = eval_f(&mut cache, hi_w);
+                if fhi_w > 0.0 {
+                    break;
+                }
+                lo_w = hi_w;
+                flo_w = fhi_w;
+                if hi_w >= d_max {
+                    sat = true;
+                    break;
+                }
+            }
+        } else {
+            hi_w = d0;
+            fhi_w = f0;
+            loop {
+                lo_w = (hi_w - step_m).max(d_min);
+                flo_w = eval_f(&mut cache, lo_w);
+                if flo_w <= 0.0 {
+                    break;
+                }
+                hi_w = lo_w;
+                fhi_w = flo_w;
+            }
+        }
+        (sat, lo_w, hi_w, flo_w, fhi_w)
+    };
+
+    let final_shape = if saturated {
+        cache.get_exact(d_max).clone()
+    } else {
+        (lo, hi) = bracketed_root(
+            |x| eval_f(&mut cache, x),
+            lo,
+            hi,
+            f_lo,
+            f_hi,
+            cfg.root_tolerance_m,
+        );
+        let flo_final = eval_f(&mut cache, lo);
+        let fhi_final = eval_f(&mut cache, hi);
+        let lo_vol = cache.get(lo).volume;
+        let d_win = if lo_vol <= 0.0 || fhi_final.abs() < flo_final.abs() {
+            hi
+        } else {
+            lo
+        };
+        cache.get_exact(d_win).clone()
+    };
+
+    let slopes = if cfg.predictor_tol.is_some() {
+        cache.extract_slopes(final_shape.d)
+    } else {
+        None
+    };
+    stats.builds = cache.builds;
+    stats.flotation_passes = cache.flotation_passes;
+    finalize_plastic_shape(dom, final_shape, opening_m3, dt_myr, saturated, slopes, stats)
 }
 
 #[allow(clippy::too_many_arguments)]

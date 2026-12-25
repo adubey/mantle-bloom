@@ -36,6 +36,10 @@ def _bool(arr) -> np.ndarray:
     return np.ascontiguousarray(arr, dtype=np.bool_)
 
 
+def _i32(arr) -> np.ndarray:
+    return np.ascontiguousarray(arr, dtype=np.int32)
+
+
 def _i64(arr) -> np.ndarray:
     return np.ascontiguousarray(arr, dtype=np.int64)
 
@@ -76,8 +80,28 @@ def step_ice(
     frozen_cls,
     ice_step_cls,
     gravity_m_s2: float = 9.81,
+    root_tolerance_m: float | None = None,
+    trial_flotation_passes: int | None = None,
+    plastic_predictor_tol: float | None = None,
+    monotone_flotation: bool = False,
+    predictor_state: dict | None = None,
 ):
     """Run `mantle_bloom_rust.step_ice` and wrap outputs into Python `IceStep` dataclasses."""
+    prev_pred = None if predictor_state is None else predictor_state.get("rust_prev")
+    pred_args = (
+        (
+            _i32(prev_pred[0]),
+            _i64(prev_pred[1]),
+            _f64(prev_pred[2]),
+            _f64(prev_pred[3]),
+            _f64(prev_pred[4]),
+            _f64(prev_pred[5]),
+            _f64(prev_pred[6]),
+            _bool(prev_pred[7]),
+        )
+        if prev_pred is not None
+        else (None, None, None, None, None, None, None, None)
+    )
     (
         depth,
         melt_m,
@@ -93,6 +117,7 @@ def step_ice(
         ledger_tuple,
         frozen_tuple,
         body_tuples,
+        next_pred,
     ) = _rust.step_ice(
         rust_graph,
         _f64(area_m2),
@@ -113,7 +138,14 @@ def step_ice(
         None if dijkstra_limit_m is None else float(dijkstra_limit_m),
         float(getattr(climate, "ice_contrast", 1.0)),
         float(gravity_m_s2),
+        None if root_tolerance_m is None else float(root_tolerance_m),
+        None if trial_flotation_passes is None else int(trial_flotation_passes),
+        None if plastic_predictor_tol is None else float(plastic_predictor_tol),
+        bool(monotone_flotation),
+        *pred_args,
     )
+    if predictor_state is not None:
+        predictor_state["rust_prev"] = next_pred
 
     bodies = [
         body_cls(
