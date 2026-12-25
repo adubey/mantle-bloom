@@ -190,7 +190,8 @@ def test_render_keeps_sampled_crust_and_lithosphere_above_schematic_asthenospher
     flow_depth_km += (cross_section.SECTION_DEPTH_KM - flow_depth_km) * 0.5
     flow_y = int(surface_y + flow_depth_km * vertical_scale)
     assert image.getpixel((sample_x + 1, flow_y)) == (71, 236, 210)
-    assert image.getpixel((sample_x, surface_y - 2)) == (14, 20, 34)
+    # With the 2.5D isometric top deck (#1318), sky lies above the oblique deck offset.
+    assert image.getpixel((sample_x, surface_y - 30)) == (14, 20, 34)
     arc_half_angle = cross_section.ARC_LENGTH_KM / (2.0 * cross_section.PLANET_RADIUS_KM)
     # Option A radial geometry: at depth z=20 km, elev=-1 km, the crust edge slopes inward along the radius.
     edge_r = cross_section.PLANET_RADIUS_KM - 21.0
@@ -1080,7 +1081,10 @@ def test_attached_slab_meets_radial_column_at_30_deg_within_1px(monkeypatch):
         for dx in (-1, 0, 1)
         for dy in (-1, 0, 1)
     ]
-    assert cross_section.SLAB_ATTACHED_FILL in nearby
+    # Slab inherits its originating plate's (#1, since attached_side stores plate_id=1) tint (#1318).
+    expected_slab_crust = cross_section._plate_shade_tint(cross_section.CRUST_OCEANIC, 1)
+    expected_slab_body = cross_section._plate_shade_tint(cross_section.SLAB_ATTACHED_FILL, 1)
+    assert expected_slab_crust in nearby or expected_slab_body in nearby
 
 
 def test_inventory_parcels_corridor_shading_monotonic_and_size_cap():
@@ -1202,3 +1206,69 @@ def test_small_planet_cross_section_wedge_stays_monotonic_past_cmb_zoom():
     angles = np.linspace(-frame.half_arc_angle, frame.half_arc_angle, 21)
     xs = [cross_section._project_arc_depth(frame, float(angle), frame.depth_km)[0] for angle in angles]
     assert np.all(np.diff(xs) > 0.0)
+
+
+def test_asthenosphere_and_lower_mantle_are_red_hot():
+    """Issue #1318: asthenosphere and lower mantle use red-hot colors contrasting with slabs."""
+    r, g, b = cross_section.ASTHENOSPHERE
+    assert r > g + 80 and r > b + 80
+    lr, lg, lb = cross_section.LOWER_MANTLE_FILL
+    assert lr > lg + 50 and lr > lb + 50
+
+
+def test_plate_shade_tint_neutral_at_zero_and_distinct_for_neighbors():
+    """Issue #1318: adjacent plates get distinct shades so boundaries stand out."""
+    base = cross_section.CRUST_OCEANIC
+    assert cross_section._plate_shade_tint(base, 0) == base
+    assert cross_section._plate_shade_tint(base, 1) != cross_section._plate_shade_tint(base, 2)
+    assert cross_section._plate_shade_tint(base, 1) != base
+
+
+@pytest.mark.parametrize(
+    ("type_a", "type_b", "attached_side", "expected_upper_cont"),
+    [
+        ("oceanic", "oceanic", 1, False),
+        ("oceanic", "continental", 1, True),
+        ("continental", "oceanic", 2, True),
+        ("continental", "oceanic", 1, False),
+    ],
+)
+def test_unstored_deep_dip_uses_upper_plate_fallback_angle(
+    monkeypatch, type_a, type_b, attached_side, expected_upper_cont,
+):
+    """Issue #1315: attached_side is a plate_id (not 0/1); fallback dip comes from the upper plate."""
+    from app import slabs as slabs_mod
+
+    _mock_flat_ocean(monkeypatch, elev_m=0.0)
+    plate_a = _make_plate(1)
+    plate_b = _make_plate(2)
+    plate_a.crust_type = type_a
+    plate_b.crust_type = type_b
+    front = _straight_front_along_azimuth(0.0, center_xyz=(1.0, 0.0, 0.0), half_span_km=600.0)
+    front.attached_side = attached_side
+    # Two segments (youngest-first descending window) so the older row starts below 125 km with dip_deep_rad=nan.
+    ribbon = _make_ribbon(
+        [1, 1], [1, 0], [300_000.0, 300_000.0],
+        dip_shallow_deg=30.0, dip_deep_deg=float("nan"), hm_m=80_000.0,
+    )
+    world = _slab_test_world([front], ribbon, plates=[plate_a, plate_b])
+    frame = cross_section._build_section_frame(0.0, 0, 1100, 611, 660.0, line=1)
+    segs = cross_section._ribbon_section_segments(world, frame)
+    deep_segs = [s for s in segs if s.z_top_km >= 120.0]
+    assert deep_segs
+    expected_deep_deg = math.degrees(slabs_mod.compute_dips_rad(expected_upper_cont)[1])
+    assert math.degrees(deep_segs[0].dip_app_rad) == pytest.approx(expected_deep_deg, abs=1.0)
+    assert deep_segs[0].source_plate_id == attached_side
+
+
+def test_cmb_zoom_isometric_backing_and_volcano_render_cleanly(monkeypatch):
+    """Issue #1318 review: 2,890 km CMB zoom renders without folding side face or crashing."""
+    _mock_flat_ocean(monkeypatch, elev_m=-1000.0)
+    world = _slab_test_world([], _make_ribbon([], [], []))
+    b64, _ = cross_section.render_png_base64(world, 0.0, 0, 800, 500, depth_km=2890.0, show_boundaries=True)
+    img = Image.open(io.BytesIO(base64.b64decode(b64))).convert("RGB")
+    assert img.size == (800, 500)
+    # 320x180 compact thumbnail must also render cleanly.
+    b64_small, _ = cross_section.render_png_base64(world, 0.0, 0, 320, 180, depth_km=2890.0, show_boundaries=True)
+    img_small = Image.open(io.BytesIO(base64.b64decode(b64_small))).convert("RGB")
+    assert img_small.size == (320, 180)
