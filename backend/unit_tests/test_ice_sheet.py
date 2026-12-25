@@ -715,13 +715,20 @@ def test_d1_frictional_melt_reads_last_step_heat_inside_the_root():
     assert melts[1] - melts[0] >= melts[2] - melts[1] - 1e-9
 
 
-def test_march_cost_default_is_the_trend_1k_march():
-    # #842: the production default is the trend march with a 1 kyr longest substep. The
-    # fixed-250 yr "d2" march stays selectable, and is still the bare MarchCost().
-    assert ice_sheet.MARCH_COST is ice_sheet.march_cost("trend-1k")
+def test_march_cost_default_is_the_approx_pred_tight_march():
+    # #1263 (follow-up to PR #1319): the production default enables the exact-flotation
+    # 3-point secant predictor and monotone flotation inheritance on top of trend-1k.
+    # Both "trend-1k" (#842) and fixed-250 yr "d2" (bare MarchCost()) stay selectable.
+    assert ice_sheet.MARCH_COST is ice_sheet.march_cost("approx-pred-tight")
     assert ice_sheet.MARCH_COST.trend and ice_sheet.MARCH_COST.trend_max_substep_years == 1_000.0
     # #1100: the default march bounds its distance search at 2,000 km.
     assert ice_sheet.MARCH_COST.dijkstra_limit_m == 2_000_000.0
+    assert ice_sheet.MARCH_COST.plastic_predictor_tol == 5.0e-4
+    assert ice_sheet.MARCH_COST.monotone_flotation is True
+    assert ice_sheet.MARCH_COST.root_tolerance_m is None
+    assert ice_sheet.MARCH_COST.trial_flotation_passes is None
+    trend_1k = ice_sheet.march_cost("trend-1k")
+    assert trend_1k.plastic_predictor_tol is None and not trend_1k.monotone_flotation
     d2 = ice_sheet.MarchCost()
     assert ice_sheet.march_cost("d2") == d2
     assert d2.max_substeps is None and not d2.adaptive
