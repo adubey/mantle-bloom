@@ -1314,11 +1314,13 @@ than the guaranteed extent return immediately. Release Rust passed 107/107, the 
 profile reducer and Rust-dispatch tests passed 34/34, Ruff and `quality_check.sh` passed, and
 the extension was rebuilt from the current tree.
 
-Current-source full-world one-step digest parity now covers CL, CLE, CLF and CLEF on all four
-registered openings: young and mature at 100 kyr, historical seed-30 and Density-4 seed-30 at
-250 kyr. All twelve comparisons against CL are identical, including ordered call records and
-final world-step records (685, 550, 1,000 and 1,201 calls respectively). The compact manifest
-is `m5-ef-current-source-parity.json`; the 16 private raw files have verified checksums. The
+Current-source full-world one-step digest parity compares CL, CLE, CLF and CLEF on four inputs.
+The three non-young inputs are the registered mature replacement, historical seed-30 and
+Density-4 seed-30 workloads. The young parity input is the initial save, not the registered
+warmed young opening, so it is supplemental and does not satisfy young workload parity. The
+three registered-input comparisons against CL are identical, including ordered call records
+and final world-step records (550, 1,000 and 1,201 calls respectively). The compact manifest
+is `m5-ef-current-source-parity.json`; the 16 private raw files had verified checksums. The
 Rust source-tree hash is `abbf7190…`, extension hash `7a8c9053…`, and pre-run load averages were
 17.63–22.86. These are correctness-only runs; their elapsed times are excluded from speedup
 claims. The earlier E timing matrix predates the new review fixes and remains stale.
@@ -1342,20 +1344,21 @@ selected for production, no held-out run was made, and the experimental selector
 this closed PR for reproducibility. The owner assessed the overall reduction at about 2%; the
 available evidence does not establish that as a complete or repeatable whole-march result.
 
-The refreshed CLF (F) evidence consists of one paired round for three workloads. Positive
-percentages mean CLF used less time than CL:
+The refreshed CLF (F) evidence consists of one paired round for two registered workloads and
+one supplemental young input. Positive percentages mean CLF used less time than CL:
 
 | Workload | CL wall / CPU, s | CLF wall / CPU, s | Wall reduction | CPU reduction |
 |---|---:|---:|---:|---:|
-| Young Density-4, 100 kyr | 13.49 / 15.01 | 13.33 / 14.66 | +1.17% | +2.32% |
+| Young initial save, 100 kyr (supplemental; not warmed registered opening) | 13.49 / 15.01 | 13.33 / 14.66 | +1.17% | +2.32% |
 | Mature replacement, 100 kyr | 44.43 / 63.37 | 44.33 / 62.39 | +0.21% | +1.55% |
 | Historical seed-30, 250 kyr | 57.04 / 52.90 | 56.32 / 53.16 | +1.27% | −0.49% |
 | Seed-30 Density-4, 250 kyr | 341.98 / 335.96 | incomplete | incomplete | incomplete |
 
-Across the three completed pairs, the simple sum of wall times is 0.85% lower and process CPU
-is 0.82% lower for CLF. This is a partial descriptive calculation, not a registered aggregate
-gate: the D4 pair is missing, only one of three rounds ran, and the observed load averages were
-15.8–23.6. The raw partial record is `m5-ef-current-timing-partial.json`.
+Across the two completed registered pairs, the simple sum of wall times is 0.81% lower and
+process CPU is 0.62% lower for CLF. This is a partial descriptive calculation, not a registered
+aggregate gate: the warmed young and D4 pairs are missing, only one of three rounds ran, and
+the observed load averages were 15.8–23.6. The raw partial record is
+`m5-ef-current-timing-partial.json`.
 
 The separate CLEF samples were also incomplete and under the same high load. They are retained
 in the partial JSON but do not support an interaction or production claim. M5 did not finish its
@@ -1363,3 +1366,22 @@ three-round matrix or the full distance/ownership case matrix. M6's all-six/abla
 candidate freeze, held-out validation, cleanup and production verification were not run. M1–M4
 had already shown mixed or negative march-level results in their recorded comparisons. Taken
 together, the work did not demonstrate a reliable, broad speedup and is closed as unsuccessful.
+
+### Review disposition and closure
+
+The final published head received a Claude Opus 5.5 review (approve with notes) and a Codex
+Astra 6.3 review (request changes). The branch is retained for audit and is not suitable to
+merge. Codex identified unresolved blockers: stale water-lesson dataset fingerprints; use of
+the wrong, unwarmed young opening for registered M5 evidence; an adaptive-band test that does
+not use the solver's exact no-wall `d_max` and lacks a true saturated materialization case;
+profile counters that overstate gathered edge payloads and undercount builder vector allocation
+sites; and E speculation that does not include mass-balance bracket probes. The experimental
+default also selects C, which is acceptable only because this PR is being closed without merge.
+These issues were not corrected because the owner ended the optimization effort; they are
+recorded here to prevent interpretation of the closed PR as production-ready or fully gated.
+
+Claude's non-blocking notes also observed that refreshed E samples were roughly 8–11% slower in
+completed cases, the young result is not registered-workload evidence, and `let _ = source;`
+could be simplified. Muse could not complete review due provider quota/rate limits. The user's
+approximately 2% overall reduction remains an owner assessment; the incomplete, contention-
+conditioned evidence does not independently verify it.

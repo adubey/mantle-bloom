@@ -20,7 +20,8 @@
         "CLE": "identical",
         "CLF": "identical",
         "CLEF": "identical"
-      }
+      },
+      "registered_workload_status": "supplemental only: initial opening used; required warmed opening SHA-256 is b255f8af73f45f186413fa530d95f2d8eb9adfdb1b72b603a325364e14ec59e2"
     },
     {
       "workload": "Mature replacement",
@@ -57,7 +58,7 @@
     }
   ],
   "all_parisons_identical": true,
-  "timing_use": "Correctness only; elapsed times excluded. Load averages were 17.63–22.86.",
+  "timing_use": "Correctness only; elapsed times excluded. Load averages were 17.63\u201322.86.",
   "private_raw_capture_label": "m5-ef-current-parity",
   "raw_run_sha256": {
     "young-CL.json": "68872bc9e46d609dbfd2066d8d68f83a8bbb57fd095901660fef0b75ff1b76ca",
@@ -76,5 +77,9 @@
     "seed30-d4-CLE.json": "461ebbf8973adc6b8a1be571a54546f5b132194711ef4239b57ce851e73c012b",
     "seed30-d4-CLF.json": "0d9076460ee174f5516f4acc4882a9d23c98119a394836b0bdf8cd38a5370090",
     "seed30-d4-CLEF.json": "f0219d0fbc9017b9688130ac122c0466eda53af48f3af7e20cd20757a8fe6e99"
-  }
+  },
+  "registered_workload_comparisons_identical": 9,
+  "notes": [
+    "Young parity used the initial save (228 step_ice calls), not the registered warmed opening (550 calls); it is supplemental and does not satisfy young workload parity."
+  ]
 }

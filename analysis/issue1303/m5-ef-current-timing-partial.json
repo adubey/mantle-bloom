@@ -28,7 +28,8 @@
       "marches": 1,
       "profile_enabled": false,
       "audit_enabled": false,
-      "raw_sha256": "e37f40671122f33b70c5a9ec961266280426709b51c8e7452e39cb66883d52fb"
+      "raw_sha256": "e37f40671122f33b70c5a9ec961266280426709b51c8e7452e39cb66883d52fb",
+      "registered_workload_status": "supplemental only: initial save, not warmed registered opening"
     },
     {
       "workload": "Young Density-4",
@@ -45,7 +46,8 @@
       "marches": 1,
       "profile_enabled": false,
       "audit_enabled": false,
-      "raw_sha256": "0c21b50077af1fd2d3edd7eef101c5f8dba520cdb820a813b6bcc5ae6db28410"
+      "raw_sha256": "0c21b50077af1fd2d3edd7eef101c5f8dba520cdb820a813b6bcc5ae6db28410",
+      "registered_workload_status": "supplemental only: initial save, not warmed registered opening"
     },
     {
       "workload": "Young Density-4",
@@ -62,7 +64,8 @@
       "marches": 1,
       "profile_enabled": false,
       "audit_enabled": false,
-      "raw_sha256": "9929d256038a5db7d5e5f91b56d3052e5c40a7de962b47696191a6625b111342"
+      "raw_sha256": "9929d256038a5db7d5e5f91b56d3052e5c40a7de962b47696191a6625b111342",
+      "registered_workload_status": "supplemental only: initial save, not warmed registered opening"
     },
     {
       "workload": "Young Density-4",
@@ -79,7 +82,8 @@
       "marches": 1,
       "profile_enabled": false,
       "audit_enabled": false,
-      "raw_sha256": "ddeb30b387c2b965cea1f2ee6e7221eb74f2f49aff7c8c3fa5e589418ae8ac85"
+      "raw_sha256": "ddeb30b387c2b965cea1f2ee6e7221eb74f2f49aff7c8c3fa5e589418ae8ac85",
+      "registered_workload_status": "supplemental only: initial save, not warmed registered opening"
     },
     {
       "workload": "Mature replacement",
@@ -237,16 +241,6 @@
   ],
   "clf_vs_cl_by_workload": [
     {
-      "workload": "Young Density-4",
-      "horizon_years": 100000,
-      "cl_wall_seconds": 13.492819917039014,
-      "clf_wall_seconds": 13.33439933299087,
-      "wall_reduction_percent": 1.1741102676993984,
-      "cl_cpu_seconds": 15.005195,
-      "clf_cpu_seconds": 14.656811999999999,
-      "cpu_reduction_percent": 2.3217492341819077
-    },
-    {
       "workload": "Mature replacement",
       "horizon_years": 100000,
       "cl_wall_seconds": 44.42749291600194,
@@ -275,13 +269,23 @@
     ],
     "wall_reduction_percent": 0.851096138043893,
     "cpu_reduction_percent": 0.8166415558879963,
-    "interpretation": "descriptive sum of one paired round across three workloads only; incomplete and contention-conditioned, not a registered aggregate gate"
+    "interpretation": "Deprecated: included the supplemental initial young opening, which is not the registered warmed young workload."
   },
   "limits": [
     "The matrix stopped during round 1 before the Seed-30 Density-4 CLF run.",
     "The process had high concurrent machine load; observed one-minute load averages were approximately 15.8\u201323.6.",
     "These measurements are not clean-machine promotion evidence.",
     "The earlier CLE timing matrix predates review fixes and is stale.",
-    "No held-out candidate evaluation or M6 selection was run."
-  ]
+    "No held-out candidate evaluation or M6 selection was run.",
+    "The Young Density-4 timing pair used the initial, not warmed registered, opening and is supplemental only."
+  ],
+  "partial_registered_two_workload_sum": {
+    "included_workloads": [
+      "Mature replacement",
+      "Seed-30 historical"
+    ],
+    "wall_reduction_percent": 0.8081437520142065,
+    "cpu_reduction_percent": 0.6223921296710048,
+    "interpretation": "descriptive sum of one paired round across two registered workloads only; incomplete and contention-conditioned, not a registered aggregate gate"
+  }
 }
