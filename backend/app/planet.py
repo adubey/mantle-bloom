@@ -40,15 +40,47 @@ WATER_TRIPLE_POINT_BAR = 0.006113
 RADIATIVE_FACTOR_MIN = 0.35
 RADIATIVE_FACTOR_MAX = 1.6
 STAR_SPLIT_WAVELENGTH_M = 700e-9
+PAR_MIN_WAVELENGTH_M = 400e-9
 STAR_SHORT_ABSORB = 0.70
 STAR_LONG_ABSORB = 0.55
 ICE_SHORT_ABSORB = 0.15
 ICE_LONG_ABSORB = 0.45
 SPECTRAL_GAIN_RANGE = (0.75, 1.25)
 ICE_CONTRAST_RANGE = (0.75, 1.25)
+# Defensive guard for the new per-surface melt gains (#1286): snow raw gain reaches ~3.29
+# and exposed-ice ~1.73 at zero albedo, so [0, 3.5] preserves the full [0, 1] slider domain
+# without the RFC 0025 [0.75, 1.25] clip saturating every non-Sun probe star.
+MELT_GAIN_RANGE = (0.0, 3.5)
 PLANCK_H_J_S = 6.62607015e-34
 SPEED_OF_LIGHT_M_S = 299792458.0
 BOLTZMANN_K_J_K = 1.380649e-23
+
+# Per-surface spectral albedos (dimensionless reflectance in [0, 1], issue #1286).
+# Snow inherits RFC 0025's absorption coefficients as reflectance; the others are
+# initial effective model coefficients pending probe sensitivity checks.
+SURFACE_CLASSES: tuple[str, ...] = ("ground", "vegetation", "ocean", "snow", "ice")
+EARTH_SURFACE_ALBEDOS: dict[str, tuple[float, float]] = {
+    "ground": (0.20, 0.30),
+    "vegetation": (0.10, 0.45),
+    "ocean": (0.07, 0.05),
+    "snow": (0.85, 0.55),
+    "ice": (0.55, 0.30),
+}
+
+# Atmospheric composition constants (issue #1286).
+ATMOSPHERE_MODES: tuple[str, ...] = ("manual", "composition")
+EARTH_ATMOSPHERE_MODE = "manual"
+EARTH_CO2_PPM = 400.0
+EARTH_BACKGROUND_PRESSURE_BAR = 1.0128447
+EARTH_CO2_PARTIAL_PRESSURE_BAR = 0.0004053
+# Planck-only response anchor (~1.10474 K per doubling at 288 K with no water-vapor feedback).
+CO2_OPTICAL_DEPTH_PER_DOUBLING = 0.025
+CO2_FERTILIZATION_AMPLITUDE = 0.3
+COMBINED_PRESSURE_BOUNDS_BAR = (0.05, 10.0)
+COMPOSITION_FIELD_BOUNDS: dict[str, tuple[float, float]] = {
+    "co2_ppm": (10.0, 10000.0),
+    "background_pressure_bar": (0.05, 10.0),
+}
 
 # Pressure seasonal-damping proxy (RFC 0025 §2/§10).
 PRESSURE_SEASONAL_DAMPING_EXPONENT = 0.15
@@ -98,6 +130,70 @@ class StarSpectrum:
     rgb: tuple[int, int, int]
     spectral_gain: float
     ice_contrast: float
+    par_fraction: float = 0.0
+
+
+@dataclass(frozen=True)
+class SurfaceSpectralGain:
+    """Absorption and Earth-relative gain for one surface material class (#1286)."""
+
+    surface: str
+    short_albedo: float
+    long_albedo: float
+    absorbed: float
+    reference_absorbed: float
+    raw_gain: float
+    melt_gain: float | None = None
+
+
+@dataclass(frozen=True)
+class SurfaceSpectralGains:
+    """Per-surface spectral gains for a world's star and albedos (#1286)."""
+
+    star_temperature_k: float
+    short_fraction: float
+    long_fraction: float
+    par_fraction: float
+    ground: SurfaceSpectralGain
+    vegetation: SurfaceSpectralGain
+    ocean: SurfaceSpectralGain
+    snow: SurfaceSpectralGain
+    ice: SurfaceSpectralGain
+
+    def by_surface(self, surface: str) -> SurfaceSpectralGain:
+        if surface not in SURFACE_CLASSES:
+            raise ValueError(f"unknown surface {surface!r}; choices are {SURFACE_CLASSES}")
+        return getattr(self, surface)
+
+    @property
+    def is_earth_reference(self) -> bool:
+        return all(
+            self.by_surface(s).raw_gain == 1.0 for s in SURFACE_CLASSES
+        )
+
+
+@dataclass(frozen=True)
+class AtmosphereForcing:
+    """Resolved atmospheric pressure and grey greenhouse optical depth (#1286)."""
+
+    mode: str
+    pressure_bar: float
+    greenhouse_optical_depth: float
+    co2_ppm: float
+    background_pressure_bar: float
+    co2_partial_pressure_bar: float | None
+    is_earth_reference: bool
+
+
+@dataclass(frozen=True)
+class VegetationProductivity:
+    """Dimensionless annual-mean PAR and CO2 productivity modifier (#1286)."""
+
+    light_ratio: float
+    light_factor: float
+    co2_ratio: float
+    co2_factor: float
+    multiplier: float
 
 
 def _field(world: "World | None", name: str, default: float) -> float:
@@ -292,13 +388,15 @@ def radiative_temperature_c(
     return scale_radiative_temperature_c(calibrated_c, factor)
 
 
-@lru_cache(maxsize=64)
-def _blackbody_short_fraction(star_temperature_k: float) -> float:
-    """Fraction of total blackbody power emitted below `STAR_SPLIT_WAVELENGTH_M`."""
+@lru_cache(maxsize=128)
+def _blackbody_fraction_below(star_temperature_k: float, cutoff_m: float) -> float:
+    """Fraction of total blackbody power emitted below `cutoff_m` metres."""
     if not math.isfinite(star_temperature_k) or star_temperature_k <= 0.0:
         raise ValueError(f"star_temperature_k must be finite and positive, got {star_temperature_k}")
+    if not math.isfinite(cutoff_m) or cutoff_m <= 0.0:
+        raise ValueError(f"cutoff_m must be finite and positive, got {cutoff_m}")
     x_split = PLANCK_H_J_S * SPEED_OF_LIGHT_M_S / (
-        STAR_SPLIT_WAVELENGTH_M * BOLTZMANN_K_J_K * star_temperature_k
+        cutoff_m * BOLTZMANN_K_J_K * star_temperature_k
     )
     # ∫_x0^∞ x^3/(e^x - 1) dx / (π^4/15). SciPy is already a backend dependency.
     from scipy.integrate import quad
@@ -310,6 +408,20 @@ def _blackbody_short_fraction(star_temperature_k: float) -> float:
     integral, _ = quad(integrand, x_split, np.inf, epsabs=1e-13, epsrel=1e-12, limit=200)
     total = math.pi**4 / 15.0
     return float(min(max(integral / total, 0.0), 1.0))
+
+
+@lru_cache(maxsize=64)
+def _blackbody_short_fraction(star_temperature_k: float) -> float:
+    """Fraction of total blackbody power emitted below `STAR_SPLIT_WAVELENGTH_M`."""
+    return _blackbody_fraction_below(star_temperature_k, STAR_SPLIT_WAVELENGTH_M)
+
+
+@lru_cache(maxsize=64)
+def _blackbody_par_fraction(star_temperature_k: float) -> float:
+    """Fraction of total blackbody power in the PAR interval [400 nm, 700 nm]."""
+    below_700 = _blackbody_fraction_below(star_temperature_k, STAR_SPLIT_WAVELENGTH_M)
+    below_400 = _blackbody_fraction_below(star_temperature_k, PAR_MIN_WAVELENGTH_M)
+    return float(min(max(below_700 - below_400, 0.0), below_700))
 
 
 def _blackbody_rgb(star_temperature_k: float) -> tuple[int, int, int]:
@@ -359,6 +471,288 @@ def star_spectrum(star_temperature_k: float) -> StarSpectrum:
         rgb=_blackbody_rgb(star_temperature_k),
         spectral_gain=spectral_gain,
         ice_contrast=ice_contrast,
+        par_fraction=_blackbody_par_fraction(star_temperature_k),
+    )
+
+
+def _check_unit_albedo(name: str, value: float) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float, np.integer, np.floating)):
+        raise ValueError(f"{name} must be numeric, got {value!r}")
+    numeric = float(value)
+    if not math.isfinite(numeric) or numeric < 0.0 or numeric > 1.0:
+        raise ValueError(f"{name} must be in [0, 1], got {value!r}")
+    return numeric
+
+
+def _material_gain(
+    surface: str,
+    star_temperature_k: float,
+    short_frac: float,
+    long_frac: float,
+    short_albedo: float,
+    long_albedo: float,
+) -> SurfaceSpectralGain:
+    ref_short, ref_long = EARTH_SURFACE_ALBEDOS[surface]
+    ref_short_frac = _blackbody_short_fraction(EARTH_SOLAR_TEMP_K)
+    ref_long_frac = 1.0 - ref_short_frac
+    ref_absorbed = ref_short_frac * (1.0 - ref_short) + ref_long_frac * (1.0 - ref_long)
+    if (
+        star_temperature_k == EARTH_SOLAR_TEMP_K
+        and short_albedo == ref_short
+        and long_albedo == ref_long
+    ):
+        absorbed = ref_absorbed
+        raw_gain = 1.0
+    else:
+        absorbed = short_frac * (1.0 - short_albedo) + long_frac * (1.0 - long_albedo)
+        absorbed = float(min(max(absorbed, 0.0), 1.0))
+        raw_gain = absorbed / ref_absorbed
+    melt_gain = (
+        _clipped_ratio(raw_gain, MELT_GAIN_RANGE)
+        if surface in ("snow", "ice")
+        else None
+    )
+    return SurfaceSpectralGain(
+        surface=surface,
+        short_albedo=short_albedo,
+        long_albedo=long_albedo,
+        absorbed=absorbed,
+        reference_absorbed=ref_absorbed,
+        raw_gain=raw_gain,
+        melt_gain=melt_gain,
+    )
+
+
+def surface_spectral_gains(
+    world: "World | None" = None,
+    *,
+    star_temperature_k: float | None = None,
+    albedos: dict[str, tuple[float, float]] | None = None,
+) -> SurfaceSpectralGains:
+    """Compute per-surface absorption and fixed-reference Earth-relative gains (#1286)."""
+    temp = (
+        _field(world, "star_temperature_k", EARTH_SOLAR_TEMP_K)
+        if star_temperature_k is None
+        else float(star_temperature_k)
+    )
+    if not math.isfinite(temp) or temp <= 0.0:
+        raise ValueError(f"star_temperature_k must be finite and positive, got {temp}")
+    short_frac = _blackbody_short_fraction(temp)
+    long_frac = 1.0 - short_frac
+    par_frac = _blackbody_par_fraction(temp)
+    results: dict[str, SurfaceSpectralGain] = {}
+    for surface in SURFACE_CLASSES:
+        ref_short, ref_long = EARTH_SURFACE_ALBEDOS[surface]
+        if albedos is not None and surface in albedos:
+            s_alb, l_alb = albedos[surface]
+        else:
+            s_alb = _field(world, f"{surface}_albedo_short", ref_short)
+            l_alb = _field(world, f"{surface}_albedo_long", ref_long)
+        s_alb = _check_unit_albedo(f"{surface}_albedo_short", s_alb)
+        l_alb = _check_unit_albedo(f"{surface}_albedo_long", l_alb)
+        results[surface] = _material_gain(surface, temp, short_frac, long_frac, s_alb, l_alb)
+    return SurfaceSpectralGains(
+        star_temperature_k=temp,
+        short_fraction=short_frac,
+        long_fraction=long_frac,
+        par_fraction=par_frac,
+        ground=results["ground"],
+        vegetation=results["vegetation"],
+        ocean=results["ocean"],
+        snow=results["snow"],
+        ice=results["ice"],
+    )
+
+
+def land_spectral_gain(gains: SurfaceSpectralGains, vegetation_fraction):
+    """Blend ground and vegetation absorption normalized by fixed Earth references (#1286)."""
+    v = np.clip(vegetation_fraction, 0.0, 1.0)
+    num = (1.0 - v) * gains.ground.absorbed + v * gains.vegetation.absorbed
+    den = (1.0 - v) * gains.ground.reference_absorbed + v * gains.vegetation.reference_absorbed
+    return num / den
+
+
+def _check_finite_bounded(name: str, value: float, bounds: tuple[float, float]) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float, np.integer, np.floating)):
+        raise ValueError(f"{name} must be numeric, got {value!r}")
+    numeric = float(value)
+    lo, hi = bounds
+    if not math.isfinite(numeric) or numeric < lo or numeric > hi:
+        raise ValueError(f"{name} must be in [{lo:g}, {hi:g}], got {value!r}")
+    return numeric
+
+
+def validate_atmosphere(
+    mode: str,
+    *,
+    atmosphere_pressure_bar: float = EARTH_ATMOSPHERE_PRESSURE_BAR,
+    greenhouse_optical_depth: float = GREENHOUSE_OPTICAL_DEPTH_EARTH,
+    co2_ppm: float = EARTH_CO2_PPM,
+    background_pressure_bar: float = EARTH_BACKGROUND_PRESSURE_BAR,
+) -> None:
+    """Validate an atmosphere mode and its active/stored parameters (#1286)."""
+    if mode not in ATMOSPHERE_MODES:
+        raise ValueError(f"atmosphere_mode must be one of {ATMOSPHERE_MODES}, got {mode!r}")
+    _check_finite_bounded("atmosphere_pressure_bar", atmosphere_pressure_bar, FIELD_BOUNDS["atmosphere_pressure_bar"])
+    _check_finite_bounded(
+        "greenhouse_optical_depth", greenhouse_optical_depth, FIELD_BOUNDS["greenhouse_optical_depth"]
+    )
+    co2 = _check_finite_bounded("co2_ppm", co2_ppm, COMPOSITION_FIELD_BOUNDS["co2_ppm"])
+    bg = _check_finite_bounded(
+        "background_pressure_bar", background_pressure_bar, COMPOSITION_FIELD_BOUNDS["background_pressure_bar"]
+    )
+    if mode == "composition":
+        x = co2 * 1e-6
+        lo_p, hi_p = COMBINED_PRESSURE_BOUNDS_BAR
+        max_bg = hi_p * (1.0 - x)
+        # Allow one representable ULP at equality (e.g. 9.9 / 0.99 == 10.0) without letting
+        # genuine out-of-range values through.
+        if bg > max_bg + 4.0 * math.ulp(max_bg):
+            raise ValueError(
+                f"combined pressure exceeds {hi_p:g} bar at co2_ppm={co2:g} "
+                f"(background_pressure_bar must be <= {max_bg:.6g} bar, got {bg:g})"
+            )
+        min_bg = lo_p * (1.0 - x)
+        if bg + 4.0 * math.ulp(min_bg) < min_bg:
+            raise ValueError(
+                f"combined pressure below {lo_p:g} bar at co2_ppm={co2:g} "
+                f"(got background_pressure_bar={bg:g})"
+            )
+
+
+def effective_atmosphere(
+    world: "World | None" = None,
+    *,
+    mode: str | None = None,
+    atmosphere_pressure_bar: float | None = None,
+    greenhouse_optical_depth: float | None = None,
+    co2_ppm: float | None = None,
+    background_pressure_bar: float | None = None,
+) -> AtmosphereForcing:
+    """Resolve effective pressure and grey optical depth for manual or composition mode (#1286)."""
+    resolved_mode = (
+        EARTH_ATMOSPHERE_MODE
+        if world is None
+        else getattr(world, "atmosphere_mode", EARTH_ATMOSPHERE_MODE)
+    ) if mode is None else mode
+    manual_p = (
+        _field(world, "atmosphere_pressure_bar", EARTH_ATMOSPHERE_PRESSURE_BAR)
+        if atmosphere_pressure_bar is None
+        else float(atmosphere_pressure_bar)
+    )
+    manual_tau = (
+        _field(world, "greenhouse_optical_depth", GREENHOUSE_OPTICAL_DEPTH_EARTH)
+        if greenhouse_optical_depth is None
+        else float(greenhouse_optical_depth)
+    )
+    co2 = _field(world, "co2_ppm", EARTH_CO2_PPM) if co2_ppm is None else float(co2_ppm)
+    bg = (
+        _field(world, "background_pressure_bar", EARTH_BACKGROUND_PRESSURE_BAR)
+        if background_pressure_bar is None
+        else float(background_pressure_bar)
+    )
+    validate_atmosphere(
+        resolved_mode,
+        atmosphere_pressure_bar=manual_p,
+        greenhouse_optical_depth=manual_tau,
+        co2_ppm=co2,
+        background_pressure_bar=bg,
+    )
+    if resolved_mode == "manual":
+        is_ref = (
+            manual_p == EARTH_ATMOSPHERE_PRESSURE_BAR
+            and manual_tau == GREENHOUSE_OPTICAL_DEPTH_EARTH
+        )
+        return AtmosphereForcing(
+            mode="manual",
+            pressure_bar=manual_p,
+            greenhouse_optical_depth=manual_tau,
+            co2_ppm=co2,
+            background_pressure_bar=bg,
+            co2_partial_pressure_bar=None,
+            is_earth_reference=is_ref,
+        )
+    # Exact input comparison so floating-point division never misses the Earth reference.
+    if co2 == EARTH_CO2_PPM and bg == EARTH_BACKGROUND_PRESSURE_BAR:
+        return AtmosphereForcing(
+            mode="composition",
+            pressure_bar=EARTH_ATMOSPHERE_PRESSURE_BAR,
+            greenhouse_optical_depth=GREENHOUSE_OPTICAL_DEPTH_EARTH,
+            co2_ppm=co2,
+            background_pressure_bar=bg,
+            co2_partial_pressure_bar=EARTH_CO2_PARTIAL_PRESSURE_BAR,
+            is_earth_reference=True,
+        )
+    x = co2 * 1e-6
+    lo_p, hi_p = COMBINED_PRESSURE_BOUNDS_BAR
+    raw_p = bg / (1.0 - x)
+    eff_p = float(hi_p if abs(raw_p - hi_p) <= 4.0 * math.ulp(hi_p) else max(min(raw_p, hi_p), lo_p))
+    p_co2 = x * eff_p
+    raw_tau = GREENHOUSE_OPTICAL_DEPTH_EARTH + CO2_OPTICAL_DEPTH_PER_DOUBLING * math.log2(
+        p_co2 / EARTH_CO2_PARTIAL_PRESSURE_BAR
+    )
+    lo_tau, hi_tau = FIELD_BOUNDS["greenhouse_optical_depth"]
+    eff_tau = float(min(max(raw_tau, lo_tau), hi_tau))
+    return AtmosphereForcing(
+        mode="composition",
+        pressure_bar=eff_p,
+        greenhouse_optical_depth=eff_tau,
+        co2_ppm=co2,
+        background_pressure_bar=bg,
+        co2_partial_pressure_bar=p_co2,
+        is_earth_reference=False,
+    )
+
+
+def vegetation_productivity_factor(
+    world: "World | None" = None,
+    *,
+    solar_multiplier: float | None = None,
+    star_temperature_k: float | None = None,
+    vegetation_albedo_short: float | None = None,
+    atmosphere: AtmosphereForcing | None = None,
+) -> VegetationProductivity:
+    """Bounded annual-mean PAR and CO2 productivity multiplier (#1286)."""
+    solar = _field(world, "solar_multiplier", 1.0) if solar_multiplier is None else float(solar_multiplier)
+    temp = (
+        _field(world, "star_temperature_k", EARTH_SOLAR_TEMP_K)
+        if star_temperature_k is None
+        else float(star_temperature_k)
+    )
+    ref_veg_short = EARTH_SURFACE_ALBEDOS["vegetation"][0]
+    veg_short = (
+        _field(world, "vegetation_albedo_short", ref_veg_short)
+        if vegetation_albedo_short is None
+        else float(vegetation_albedo_short)
+    )
+    veg_short = _check_unit_albedo("vegetation_albedo_short", veg_short)
+    if not math.isfinite(solar) or solar < 0.0:
+        raise ValueError(f"solar_multiplier must be finite and nonnegative, got {solar}")
+    if solar == 1.0 and temp == EARTH_SOLAR_TEMP_K and veg_short == ref_veg_short:
+        light_ratio = 1.0
+        light_factor = 1.0
+    else:
+        par_star = _blackbody_par_fraction(temp)
+        par_sun = _blackbody_par_fraction(EARTH_SOLAR_TEMP_K)
+        light_ratio = solar * (par_star / par_sun) * ((1.0 - veg_short) / (1.0 - ref_veg_short))
+        light_factor = 2.0 * light_ratio / (1.0 + light_ratio)
+    atmo = effective_atmosphere(world) if atmosphere is None else atmosphere
+    if atmo.mode == "manual" or atmo.co2_partial_pressure_bar is None:
+        co2_ratio = 1.0
+        co2_factor = 1.0
+    elif atmo.is_earth_reference:
+        co2_ratio = 1.0
+        co2_factor = 1.0
+    else:
+        co2_ratio = atmo.co2_partial_pressure_bar / EARTH_CO2_PARTIAL_PRESSURE_BAR
+        co2_factor = 1.0 + CO2_FERTILIZATION_AMPLITUDE * (co2_ratio - 1.0) / (co2_ratio + 1.0)
+    multiplier = 1.0 if (light_factor == 1.0 and co2_factor == 1.0) else light_factor * co2_factor
+    return VegetationProductivity(
+        light_ratio=float(light_ratio),
+        light_factor=float(light_factor),
+        co2_ratio=float(co2_ratio),
+        co2_factor=float(co2_factor),
+        multiplier=float(multiplier),
     )
 
 

@@ -119,6 +119,156 @@ def test_pressure_factor_is_monotonic_and_clipped():
         planet.pressure_factor(_world(atmosphere_pressure_bar=float("nan")))
 
 
+# --- Issue #1286: per-surface spectral albedo, PAR, CO2 composition, productivity ---
+
+
+def test_par_fraction_excludes_uv_and_lies_inside_short_band():
+    for temp in (2500.0, 3000.0, 5772.0, 10000.0, 15000.0):
+        spec = planet.star_spectrum(temp)
+        assert spec.short_fraction + spec.long_fraction == pytest.approx(1.0, abs=1e-12)
+        assert 0.0 <= spec.par_fraction <= spec.short_fraction
+    # Hotter stars emit substantially more UV (< 400 nm) so short - PAR grows.
+    sun = planet.star_spectrum(5772.0)
+    hot = planet.star_spectrum(15000.0)
+    assert (hot.short_fraction - hot.par_fraction) > (sun.short_fraction - sun.par_fraction)
+
+
+def test_surface_spectral_gains_defaults_and_fixed_reference_normalization():
+    gains = planet.surface_spectral_gains()
+    assert gains.is_earth_reference is True
+    for surface in planet.SURFACE_CLASSES:
+        entry = gains.by_surface(surface)
+        assert entry.raw_gain == 1.0
+        if surface in ("snow", "ice"):
+            assert entry.melt_gain == 1.0
+        else:
+            assert entry.melt_gain is None
+    # User edits at 5772 K must still move raw gain (denominator stays fixed Earth ref).
+    dark_snow = planet.surface_spectral_gains(albedos={"snow": (0.75, 0.45)})
+    assert dark_snow.snow.raw_gain == pytest.approx(1.329431, rel=1e-4)
+    assert dark_snow.snow.melt_gain == pytest.approx(dark_snow.snow.raw_gain)
+    assert dark_snow.ice.raw_gain == 1.0
+    assert dark_snow.ground.raw_gain == 1.0
+
+
+def test_snow_gains_do_not_saturate_across_star_anchors_or_moderate_edits():
+    expected = {
+        2500.0: 1.449142,
+        3000.0: 1.400356,
+        5772.0: 1.0,
+        10000.0: 0.683824,
+        15000.0: 0.569585,
+    }
+    observed = {}
+    for temp, target in expected.items():
+        g = planet.surface_spectral_gains(star_temperature_k=temp).snow
+        assert g.raw_gain == pytest.approx(target, abs=1e-4)
+        assert g.melt_gain == pytest.approx(g.raw_gain)
+        observed[temp] = g.melt_gain
+    # All five stars must remain strictly distinguishable (no [0.75, 1.25] clip plateau).
+    assert len(set(round(v, 3) for v in observed.values())) == 5
+    # Moderate solar-star edits stay unclipped too.
+    assert planet.surface_spectral_gains(albedos={"ground": (0.45, 0.45)}).ground.raw_gain < 0.75
+    assert planet.surface_spectral_gains(albedos={"ocean": (0.30, 0.30)}).ocean.raw_gain < 0.75
+
+
+def test_surface_albedo_monotonic_and_land_blend_reference():
+    for surface in planet.SURFACE_CLASSES:
+        vals = [
+            planet.surface_spectral_gains(albedos={surface: (a, a)}).by_surface(surface).absorbed
+            for a in (0.0, 0.25, 0.5, 0.75, 1.0)
+        ]
+        assert vals == sorted(vals, reverse=True)
+        assert vals[0] == pytest.approx(1.0)
+        assert vals[-1] == pytest.approx(0.0)
+    with pytest.raises(ValueError):
+        planet.surface_spectral_gains(albedos={"ground": (-0.01, 0.3)})
+    with pytest.raises(ValueError):
+        planet.surface_spectral_gains(albedos={"ocean": (float("nan"), 0.05)})
+    ref = planet.surface_spectral_gains()
+    mixed = planet.land_spectral_gain(ref, np.array([0.0, 0.25, 0.5, 1.0]))
+    assert np.all(mixed == 1.0)
+
+
+def test_effective_atmosphere_reference_short_circuit_and_doubling_anchor():
+    manual = planet.effective_atmosphere(mode="manual")
+    assert manual.is_earth_reference is True
+    assert manual.pressure_bar == planet.EARTH_ATMOSPHERE_PRESSURE_BAR
+    assert manual.greenhouse_optical_depth == planet.GREENHOUSE_OPTICAL_DEPTH_EARTH
+    assert manual.co2_partial_pressure_bar is None
+
+    comp_ref = planet.effective_atmosphere(
+        mode="composition",
+        co2_ppm=planet.EARTH_CO2_PPM,
+        background_pressure_bar=planet.EARTH_BACKGROUND_PRESSURE_BAR,
+    )
+    assert comp_ref.is_earth_reference is True
+    assert comp_ref.pressure_bar == planet.EARTH_ATMOSPHERE_PRESSURE_BAR
+    assert comp_ref.greenhouse_optical_depth == planet.GREENHOUSE_OPTICAL_DEPTH_EARTH
+    assert comp_ref.co2_partial_pressure_bar == planet.EARTH_CO2_PARTIAL_PRESSURE_BAR
+
+    # Isolated Planck-only CO2 doubling response at 288 K must be 1.10 +/- 0.05 K.
+    doubled = planet.effective_atmosphere(
+        mode="composition",
+        co2_ppm=800.0,
+        background_pressure_bar=planet.EARTH_BACKGROUND_PRESSURE_BAR,
+    )
+    ratio = (1.0 + doubled.greenhouse_optical_depth) / (1.0 + planet.GREENHOUSE_OPTICAL_DEPTH_EARTH)
+    dt_k = 288.0 * (ratio**0.25 - 1.0)
+    assert dt_k == pytest.approx(1.10, abs=0.05)
+
+
+def test_effective_atmosphere_boundaries_and_monotonicity():
+    pressures = []
+    p_co2s = []
+    taus = []
+    for co2 in (10.0, 100.0, 400.0, 800.0, 1600.0, 10000.0):
+        atmo = planet.effective_atmosphere(
+            mode="composition",
+            co2_ppm=co2,
+            background_pressure_bar=1.0,
+        )
+        pressures.append(atmo.pressure_bar)
+        p_co2s.append(atmo.co2_partial_pressure_bar)
+        taus.append(atmo.greenhouse_optical_depth)
+    assert pressures == sorted(pressures)
+    assert p_co2s == sorted(p_co2s)
+    assert taus == sorted(taus)
+    assert 0.37 <= min(taus) and max(taus) <= 0.83
+
+    # Exact boundary corners from plan v2 §2.5.
+    assert planet.effective_atmosphere(mode="composition", co2_ppm=10.0, background_pressure_bar=0.05).pressure_bar >= 0.05
+    corner = planet.effective_atmosphere(mode="composition", co2_ppm=10000.0, background_pressure_bar=9.9)
+    assert corner.pressure_bar == 10.0
+    with pytest.raises(ValueError, match="combined pressure exceeds"):
+        planet.effective_atmosphere(mode="composition", co2_ppm=10000.0, background_pressure_bar=9.95)
+    with pytest.raises(ValueError, match="combined pressure exceeds"):
+        planet.effective_atmosphere(mode="composition", co2_ppm=10.0, background_pressure_bar=10.0)
+    with pytest.raises(ValueError, match="atmosphere_mode"):
+        planet.effective_atmosphere(mode="invalid")
+
+
+def test_vegetation_productivity_factor_identity_and_monotonicity():
+    ref = planet.vegetation_productivity_factor()
+    assert ref.light_factor == 1.0
+    assert ref.co2_factor == 1.0
+    assert ref.multiplier == 1.0
+    # Manual mode fixes CO2 factor at 1.0.
+    manual_atmo = planet.effective_atmosphere(mode="manual", greenhouse_optical_depth=1.8)
+    assert planet.vegetation_productivity_factor(atmosphere=manual_atmo).co2_factor == 1.0
+    # Composition mode increases monotonically with CO2 and approaches 0.7 / 1.3 bounds.
+    co2_vals = [
+        planet.vegetation_productivity_factor(
+            atmosphere=planet.effective_atmosphere(
+                mode="composition", co2_ppm=c, background_pressure_bar=1.0
+            )
+        ).co2_factor
+        for c in (10.0, 400.0, 2000.0, 10000.0)
+    ]
+    assert co2_vals == sorted(co2_vals)
+    assert all(0.7 <= v <= 1.3 for v in co2_vals)
+
+
 def test_tidal_index_and_erosion_factor_are_monotonic_with_exact_earth_anchor():
     assert planet.tidal_index(_world(moon_count=0)) == 0.0
     assert planet.tidal_index(_world(moon_count=4, moon_size_earth_moons=2.0)) == 32.0
