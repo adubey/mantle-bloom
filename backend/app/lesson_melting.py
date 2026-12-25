@@ -127,7 +127,10 @@ def _check_site(site: dict) -> None:
     profile = site.get("profile")
     if not isinstance(profile, dict) or not _numbers(profile.get("distance_km")) or len(profile["distance_km"]) < 2:
         raise _fail(f"site {name} has no section")
-    count = len(profile["distance_km"])
+    distance = profile["distance_km"]
+    if any(b <= a for a, b in zip(distance, distance[1:])):
+        raise _fail(f"site {name} has a section that doubles back")
+    count = len(distance)
     if not all(_numbers(profile.get(key), count) for key in PROFILES):
         raise _fail(f"site {name} has section arrays of different lengths")
     if not all(_finite(site.get(key)) for key in ("lat_deg", "lon_deg", "bearing_deg")):
@@ -149,8 +152,12 @@ def _check_kind(name: str, site: dict) -> None:
         raise _fail(f"site {name} has no sinking plate")
     if len(slab["distance_km"]) < 2 or not _numbers(slab.get("top_depth_km"), len(slab["distance_km"])):
         raise _fail(f"site {name} has an incomplete sinking plate")
+    distance = slab["distance_km"]
+    if any(b <= a for a, b in zip(distance, distance[1:])):
+        raise _fail(f"site {name} has a sinking plate that doubles back")
     target, marker = site.get("target_x_km"), site.get("marker_max_km")
-    if not (_positive(target) and _positive(marker) and target <= marker):
+    # The stored path is rounded, so its end may differ from the marker's in the last place.
+    if not (_positive(target) and _positive(marker) and target <= marker <= distance[-1] + 1e-3):
         raise _fail(f"site {name} has no usable marker range")
 
 

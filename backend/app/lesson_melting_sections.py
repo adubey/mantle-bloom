@@ -79,8 +79,9 @@ class SlabPath:
 
     distance_km: np.ndarray
     depth_km: np.ndarray
-    thickness_km: float
+    thickness_km: float  # crust and mantle lid together
     segments: list  # `slabs.RibbonSegmentGeometry`, youngest first
+    bend_km: float = slabs.Z_DIP_TRANSITION_M / 1000.0  # walk depth where the deep angle takes over
 
     def x_at_depth(self, depth_km: float) -> float | None:
         if not len(self.depth_km) or depth_km > self.depth_km[-1]:
@@ -186,8 +187,10 @@ def ownership_change(profile: Profile, lower: int | None = None, upper: int | No
     return float(found[np.argmin(np.abs(found))]) if len(found) else None
 
 
-def slab_path(rows, trench_depth_km: float, planet_radius_m: float = lithosphere.PLANET_RADIUS_M) -> SlabPath:
-    """The plate's top surface below sea level. The walk measures from the trench floor, so its depth is added."""
+def slab_path(rows, trench_depth_km: float, planet_radius_m: float = lithosphere.PLANET_RADIUS_M,
+              crust_km: float = 0.0) -> SlabPath:
+    """The plate's top surface below sea level. The walk measures from the trench floor, so its depth is added.
+    A ribbon records only the mantle lid that went down, so the thickness adds the arriving plate's `crust_km`."""
     # Without the fallback a row with no stored deep angle would bend at the continental one.
     walk = [s for s in slabs.walk_ribbon_geometry(
         rows, fallback_deep_rad=slabs.compute_dips_rad(False)[1], planet_radius_m=planet_radius_m) if s.l_m > 0.0]
@@ -200,7 +203,8 @@ def slab_path(rows, trench_depth_km: float, planet_radius_m: float = lithosphere
         for s in walk
         if float(rows.area_m2[s.row]) > 0.0 and s.z_top_m / 1000.0 + trench_depth_km < MARKER_MAX_DEPTH_KM
     ]
-    return SlabPath(np.array(x), np.array(depth), float(np.mean(thick)) if thick else 0.0, walk)
+    bend = slabs.Z_DIP_TRANSITION_M / 1000.0 * planet_radius_m / lithosphere.PLANET_RADIUS_M
+    return SlabPath(np.array(x), np.array(depth), float(np.mean(thick)) + crust_km if thick else 0.0, walk, bend)
 
 
 # --- the site rules: each returns why a site fails, or None ---------------------------------------
@@ -242,9 +246,17 @@ def check_slab(slab: SlabPath) -> str | None:
         if segment.is_flat:
             return "the sinking plate has a flat stretch"
         steep = math.degrees(segment.dip_shallow_eff_rad)
-        if segment.z_top_m < slabs.Z_DIP_TRANSITION_M and abs(steep - slabs.DIP_SHALLOW_OCEANIC_DEG) > 0.01:
+        if segment.z_top_m / 1000.0 < slab.bend_km and abs(steep - slabs.DIP_SHALLOW_OCEANIC_DEG) > 0.01:
             return "the sinking plate is not at the ocean-floor angle"
     return None
+
+
+def _distance_to_path(slab: SlabPath, x_km: float, depth_km: float) -> float:
+    start = np.stack([slab.distance_km[:-1], slab.depth_km[:-1]], axis=1)
+    step = np.stack([np.diff(slab.distance_km), np.diff(slab.depth_km)], axis=1)
+    point = np.array([x_km, depth_km])
+    along = np.clip(np.sum((point - start) * step, axis=1) / np.maximum(np.sum(step * step, axis=1), 1e-12), 0.0, 1.0)
+    return float(np.min(np.linalg.norm(start + along[:, None] * step - point, axis=1)))
 
 
 def check_gap(profile: Profile, slab: SlabPath) -> str | None:
@@ -254,7 +266,8 @@ def check_gap(profile: Profile, slab: SlabPath) -> str | None:
         return f"the sinking plate does not reach {TARGET_SLAB_DEPTH_KM:g} km"
     if HOT_ROCK_DEPTH_KM - profile.at("plate_base_depth_km", x) < GAP_ABOVE_HOT_ROCK_KM:
         return "no room for hot rock under the upper plate"
-    if TARGET_SLAB_DEPTH_KM - HOT_ROCK_DEPTH_KM < GAP_BELOW_HOT_ROCK_KM:
+    # Across the plate, not straight down: the nearest point of a dipping plate is off to the side.
+    if _distance_to_path(slab, x, HOT_ROCK_DEPTH_KM) < GAP_BELOW_HOT_ROCK_KM:
         return "the hot rock is too close to the sinking plate"
     return None
 
@@ -380,7 +393,9 @@ def trench_candidate(world, front, plate_a, plate_b, rows) -> tuple[dict | None,
         return None, "no trench on the section"
     centre, direction = advance(centre, direction, trench, radius)
     profile = sample(world, centre, direction, TRENCH_WINDOW_KM)
-    slab = slab_path(rows, profile.at("surface_depth_km", 0.0), radius)
+    arriving = TRENCH_LOWER_BAND_KM[1] - 40.0  # on the sinking plate, clear of the trench
+    crust = profile.at("crust_base_depth_km", arriving) - profile.at("surface_depth_km", arriving)
+    slab = slab_path(rows, profile.at("surface_depth_km", 0.0), radius, crust)
     closing = closing_cm_per_yr(by_id[lower], by_id[upper], centre, direction, radius)
     reason = check_trench(profile, slab, closing, lower, upper)
     if reason:
@@ -402,10 +417,14 @@ def trench_candidate(world, front, plate_a, plate_b, rows) -> tuple[dict | None,
     ), None
 
 
+def _host_plate(world, position: np.ndarray):
+    host_id = plumes._center_host(world.plates, position)[1]
+    return next((plate for plate in world.plates if plate.plate_id == host_id), None)
+
+
 def hotspot_direction(world, position: np.ndarray) -> np.ndarray:
     """Across the host plate's motion, so the volcanic trail it leaves does not lie along the section."""
-    host_id = plumes._center_host(world.plates, position)[1]
-    host = next(plate for plate in world.plates if plate.plate_id == host_id)
+    host = _host_plate(world, position)
     velocity = np.cross(host.omega, position) * radius_m(world) * 100.0
     east, north = _east_north(position)
     if float(np.linalg.norm(velocity)) < SLOW_PLATE_CM_PER_YR:
@@ -435,6 +454,8 @@ def tail_is_live(plume, elapsed_years: float) -> bool:
 def hotspot_candidate(world, plume) -> tuple[dict | None, str | None]:
     position = np.asarray(plume.position, dtype=float)
     position = position / np.linalg.norm(position)
+    if _host_plate(world, position) is None:
+        return None, "no plate over the plume"
     direction = hotspot_direction(world, position)
     profile = sample(world, position, direction, OPEN_WINDOW_KM)
     front_km = nearest_front_km(world, position)

@@ -61,6 +61,18 @@ def _pass_every_site(patch):
         None if slab.x_at_depth(sections.MARKER_MAX_DEPTH_KM) is not None else "short"))
 
 
+def test_verify_checks_the_picture_file_it_is_given(builder, built, small_save, monkeypatch, tmp_path):
+    dataset, out = built
+    _pass_every_site(monkeypatch)
+    sha = hashlib.sha256(small_save).hexdigest()
+    args = (persistence.load_world_bytes(small_save), sha, out / "melting_lesson.json", tmp_path, None)
+    copy_of = tmp_path / "elsewhere.jpg"
+    copy_of.write_bytes((out / "pictures" / dataset["picture"]["file"]).read_bytes())
+    assert builder.verify(*args, copy_of) == []
+    copy_of.write_bytes(b"other")
+    assert any("picture" in line for line in builder.verify(*args, copy_of))
+
+
 def test_the_builder_writes_a_dataset_the_loader_accepts(built):
     dataset, out = built
     loaded = lesson_melting.load(out / "melting_lesson.json")
@@ -108,6 +120,9 @@ def _trench_of(dataset):
     (lambda d: d["source"].__setitem__("Melt_fraction", 0.1), "temperature or melting"),
     (lambda d: _trench_of(d).pop("target_x_km"), "marker range"),
     (lambda d: _trench_of(d).__setitem__("marker_max_km", -10.0), "marker range"),
+    (lambda d: _trench_of(d).__setitem__("marker_max_km", 5000.0), "marker range"),
+    (lambda d: _trench_of(d)["slab"]["distance_km"].__setitem__(1, -1.0), "doubles back"),
+    (lambda d: d["sites"][0]["profile"]["distance_km"].__setitem__(1, -999.0), "doubles back"),
     (lambda d: _trench_of(d)["slab"].update(distance_km=[], top_depth_km=[]), "incomplete sinking plate"),
     (lambda d: _trench_of(d)["slab"].__setitem__("thickness_km", 0.0), "no sinking plate"),
 ])
@@ -143,11 +158,14 @@ def test_a_ridge_opens_the_way_the_model_classes_it(small_save, monkeypatch):
         assert site["opening_cm_per_yr"] > 0
 
 
-def test_a_ridge_without_its_own_two_plates_on_the_section_is_refused(small_save):
+def test_a_ridge_without_its_own_two_plates_on_the_section_is_refused(small_save, monkeypatch):
+    # With every other rule off, only the ownership rule can refuse it.
+    monkeypatch.setattr(sections, "check_ridge", lambda *a, **k: None)
     world = persistence.load_world_bytes(small_save)
     front, plate_a, plate_b, _ = next(iter(sections._active_fronts(world, "divergent")))
     stranger = next(p for p in world.plates if p.plate_id not in front.plate_ids and p.node_count())
-    assert sections.ridge_candidate(world, front, stranger, plate_b)[0] is None
+    site, reason = sections.ridge_candidate(world, front, stranger, plate_b)
+    assert site is None and "own two plates" in reason
 
 
 def test_raising_the_sea_and_the_land_together_changes_no_section(small_save, monkeypatch):
@@ -167,9 +185,10 @@ def test_raising_the_sea_and_the_land_together_changes_no_section(small_save, mo
         np.testing.assert_allclose(getattr(after, name), getattr(before, name), atol=1e-9)
 
 
-def test_buttons_fall_within_2_px_of_the_point_on_the_picture(small_save):
-    """The elevation map fits the points it draws, the buttons the whole sphere (#1219 plan v2.1)."""
-    world = persistence.load_world_bytes(small_save)
+def test_buttons_fall_within_2_px_of_the_point_on_the_picture():
+    """The elevation map fits the points it draws, the buttons the whole sphere (#1219 plan v2.1), checked on the
+    lattice the builder's node density draws."""
+    world = generate_world(3, num_plates=8, node_density=4.0, climate_density=0.5, fluid_density=0.5)
     width, height = sections.PICTURE_SIZE
     rotation = np.eye(3)
     projection = sections.PICTURE_PROJECTION

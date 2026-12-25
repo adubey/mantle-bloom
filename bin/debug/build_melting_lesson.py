@@ -117,14 +117,15 @@ def differences(a, b, path: str = "") -> list[str]:
     return [] if type(a) is type(b) and a == b else [f"{path}: differs"]
 
 
-def verify(world, save_sha: str, dataset_path: Path, picture_dir: Path, approved: Path | None) -> list[str]:
+def verify(world, save_sha: str, dataset_path: Path, picture_dir: Path, approved: Path | None,
+           picture_file: Path | None = None) -> list[str]:
     committed = lesson_melting.load(dataset_path)
     found: list[str] = []
     if committed["source"]["sha256"] != save_sha:
         found.append("the save is not the one the dataset was built from")
     rebuilt = {"sites": extract(world), "guide": sections.guide_block()}
     found += differences({key: committed[key] for key in rebuilt}, rebuilt)
-    picture = picture_dir / committed["picture"]["file"]
+    picture = picture_file or picture_dir / committed["picture"]["file"]
     if not picture.is_file() or hashlib.sha256(picture.read_bytes()).hexdigest() != committed["picture"]["sha256"]:
         found.append(f"picture {picture.name} is missing or does not match its checksum")
     if committed["fingerprints"]["engine_input"] != lesson_melting.engine_input_fingerprint(ROOT):
@@ -213,7 +214,9 @@ def _engine_dirty() -> bool:
 
 
 def _args() -> argparse.Namespace:
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    # No abbreviations: `--picture` must never be read as `--picture-dir`.
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
+                                 allow_abbrev=False)
     action = ap.add_mutually_exclusive_group(required=True)
     action.add_argument("--make-world", type=Path, help="generate and step a world, and save it here")
     action.add_argument("--preview", type=Path, help="draw the three guided sections of --save here")
@@ -224,6 +227,7 @@ def _args() -> argparse.Namespace:
     ap.add_argument("--steps", type=int, default=60, help="1 Myr steps for --make-world")
     ap.add_argument("--dataset", type=Path, default=lesson_melting.DATA_PATH)
     ap.add_argument("--picture-dir", type=Path, default=DEFAULT_PICTURE_DIR)
+    ap.add_argument("--picture", type=Path, help="with --verify: this picture file, not the one in --picture-dir")
     ap.add_argument("--approved", type=Path, help="with --verify: the approved sites; with --preview: write them here")
     args = ap.parse_args()
     if args.make_world is None and args.save is None:
@@ -259,7 +263,7 @@ def main() -> int:
         write(dataset, picture, args.dataset, args.picture_dir)
         print(f"wrote {args.dataset} and {dataset['picture']['file']}, peak RSS {_peak_rss_gb():.2f} GB")
         return 0
-    found = verify(world, sha, args.dataset, args.picture_dir, args.approved)
+    found = verify(world, sha, args.dataset, args.picture_dir, args.approved, args.picture)
     for line in found[:40]:
         print("DIFF", line)
     print("reproduced" if not found else f"FAIL: {len(found)} differences")

@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 from app import lesson_melting_sections as sections
-from app import slabs
+from app import plumes, slabs
 
 TRENCH_DEPTH_KM = 5.0
 # (crust, mantle lid) in km for an upper plate: a mature ocean floor, and a continent.
@@ -131,8 +131,24 @@ def test_the_underside_keeps_its_thickness_through_a_bend():
             assert float(np.array([under_x[j] - x[j], under_depth[j] - depth[j]]) @ normal) == pytest.approx(30.0)
 
 
-def test_the_plate_thickness_is_the_mean_of_the_rows():
+def test_the_plate_thickness_is_the_mean_lid_plus_the_crust():
     assert _slab(thickness_km=33.0).thickness_km == pytest.approx(33.0)
+    with_crust = sections.slab_path(_ribbon(42.5, 68.0, thickness_km=33.0), TRENCH_DEPTH_KM, crust_km=11.0)
+    assert with_crust.thickness_km == pytest.approx(44.0)
+
+
+def test_hot_rock_close_beside_the_plate_is_refused():
+    # A plate so steep that the point 20 km above it is only a few kilometres away sideways.
+    steep = sections.SlabPath(np.array([0.0, 20.0, 45.0]), np.array([5.0, 100.0, 200.0]), 40.0, [])
+    assert "too close" in sections.check_gap(_upper(OCEAN), steep)
+
+
+def test_a_plume_counts_only_while_its_tail_lasts():
+    plume = plumes.MantlePlume(born_years=0.0, head_volume_m3=1e15, head_end_years=2e6,
+                               tail_flux_m3_per_yr=1e8, tail_end_years=5e7)
+    assert not sections.tail_is_live(plume, 1e6)
+    assert sections.tail_is_live(plume, 2e6)
+    assert not sections.tail_is_live(plume, 5e7)
 
 
 def test_the_gap_gate_accepts_ocean_and_rejects_continent():
@@ -166,6 +182,8 @@ def _ridge_profile(left_lid=40.0, right_lid=40.0, axis_lid=8.0):
 def test_a_good_ridge_passes_and_each_rule_rejects():
     assert sections.check_ridge(_ridge_profile(), 800.0, 5.0) is None
     assert "short" in sections.check_ridge(_ridge_profile(), 400.0, 5.0)
+    flank = dataclasses.replace(_ridge_profile(), continental=_ridge_profile().distance_km > 100)
+    assert "ocean crust" in sections.check_ridge(flank, 800.0, 5.0)
     assert "speed" in sections.check_ridge(_ridge_profile(), 800.0, -5.0)
     assert "speed" in sections.check_ridge(_ridge_profile(), 800.0, 25.0)
     assert "both sides" in sections.check_ridge(_ridge_profile(right_lid=8.0), 800.0, 5.0)
@@ -183,6 +201,8 @@ def _hotspot_profile(peak=3.0, floor=5.0, trail_side=None, crust=11.0, lid=40.0)
 def test_a_good_hotspot_passes_and_each_rule_rejects():
     assert sections.check_hotspot(_hotspot_profile(), 900.0) is None
     assert "boundary" in sections.check_hotspot(_hotspot_profile(), 600.0)
+    ashore = dataclasses.replace(_hotspot_profile(), continental=np.abs(_hotspot_profile().distance_km) <= 20)
+    assert "ocean crust" in sections.check_hotspot(ashore, 900.0)
     assert "surface" in sections.check_hotspot(_hotspot_profile(peak=-0.2), 900.0)
     # A trail along the section leaves high ground on one side only.
     assert "both sides" in sections.check_hotspot(_hotspot_profile(trail_side=1), 900.0)

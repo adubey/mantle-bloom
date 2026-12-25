@@ -111,15 +111,44 @@ def plan(planets: list[str], cache: Path, work: Path) -> list[list[str]]:
     return commands
 
 
-def _install_melting(work: Path, data_dir: Path, public_dir: Path) -> None:
-    """Picture first, then the dataset that names it, then drop the pictures no dataset names."""
+def _replace_together(files: list[tuple[Path, Path]]) -> None:
+    """Copy each `(source, destination)`, all or none: every old file is kept aside until the last copy has landed,
+    and put back if one fails."""
+    done: list[tuple[Path, Path | None]] = []
+    try:
+        for source, destination in files:
+            staged = destination.with_name(destination.name + ".new")
+            shutil.copyfile(source, staged)
+            kept = destination.with_name(destination.name + ".old") if destination.exists() else None
+            if kept is not None:
+                destination.replace(kept)
+            done.append((destination, kept))
+            staged.replace(destination)
+    except BaseException:
+        for destination, kept in reversed(done):
+            destination.unlink(missing_ok=True)
+            if kept is not None:
+                kept.replace(destination)
+        for _, destination in files:
+            destination.with_name(destination.name + ".new").unlink(missing_ok=True)
+        raise
+    for _, kept in done:
+        if kept is not None:
+            kept.unlink()
+
+
+def _install_melting(work: Path, saves: Path, data_dir: Path, public_dir: Path) -> None:
+    """The save, the picture and the dataset that names both land together; then pictures no dataset names go."""
     pictures = public_dir / "melting-lesson"
     pictures.mkdir(parents=True, exist_ok=True)
     built = list((work / "pictures").glob("planet-*.jpg"))
     if len(built) != 1:
         raise RuntimeError(f"expected one built picture, found {len(built)}")
-    shutil.copyfile(built[0], pictures / built[0].name)
-    shutil.copyfile(work / lesson_melting.DATA_PATH.name, data_dir / lesson_melting.DATA_PATH.name)
+    _replace_together([
+        (work / MELTING_SAVE, saves / MELTING_SAVE),
+        (built[0], pictures / built[0].name),
+        (work / lesson_melting.DATA_PATH.name, data_dir / lesson_melting.DATA_PATH.name),
+    ])
     for old in pictures.glob("planet-*.jpg"):
         if old.name != built[0].name:
             old.unlink()
@@ -136,10 +165,11 @@ def regenerate(planets: list[str], saves: Path, cache: Path, work: Path, data_di
         run(command, ROOT)
     saves.mkdir(parents=True, exist_ok=True)
     water = _water(planets)
-    for name in kept_saves(planets) + [f"{Path(SETTLED_SAVES[planet]).stem}.settle.json" for planet in water]:
-        shutil.move(work / name, saves / name)
     if MELTING in planets:
-        _install_melting(work, data_dir, public_dir)
+        _install_melting(work, saves, data_dir, public_dir)
+    water_saves = [name for name in kept_saves(planets) if name != MELTING_SAVE]
+    for name in water_saves + [f"{Path(SETTLED_SAVES[planet]).stem}.settle.json" for planet in water]:
+        shutil.move(work / name, saves / name)
     for planet in water:
         shutil.copyfile(work / lesson_water.PLANET_FILES[planet], data_dir / lesson_water.PLANET_FILES[planet])
     if water:
