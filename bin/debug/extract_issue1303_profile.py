@@ -319,6 +319,12 @@ def extract(path: Path, name: str, timings: list[str], run_path: Path, expected_
             "domain_gather_ns": outer.get("domain_gather_us", 0) * 1000 if outer else 0,
             "rayon_workers": workers,
             "body_count": len(bodies),
+            "first_pass": {
+                "floating_trials": sum(b.get("first_pass_floating_trials", 0) for b in bodies),
+                "floating_ns": sum(b.get("first_pass_floating_ns", 0) for b in bodies),
+                "nonfloating_trials": sum(b.get("first_pass_nonfloating_trials", 0) for b in bodies),
+                "nonfloating_ns": sum(b.get("first_pass_nonfloating_ns", 0) for b in bodies),
+            },
             "total_domain_nodes": sum(b["domain_nodes"] for b in bodies),
             "max_body_domain_nodes": max((b["domain_nodes"] for b in bodies), default=0),
             "sum_body_repair_invalidated_nodes": sum(b.get("repair_invalidated_nodes", 0) for b in bodies),

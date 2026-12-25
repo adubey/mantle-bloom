@@ -1091,12 +1091,29 @@ release test for the exact zero-cost tie and nonfinite candidate cases passes; t
 release Rust suite passes 97/97 and `test_glacier_rust.py` passes 12/12. Ruff and
 `quality_check.sh` pass.
 
-M4 remains incomplete. The plan-v2 attempt-six cascade fixture and any other uncovered
-deterministic adversarial cases still need exact pass-by-pass tests. Current-source registered
-CL/CLR/CLSR parity and timing must be repeated after the fallback corrections and the new oracle
-test, followed by a fresh independent review. The 36-run timing matrix above predates those
-corrections and is not promotion evidence for the current source. Muse review requests have
-failed with provider HTTP 402; no third retry was made.
+M4 remains incomplete. The plan-v2 attempt-six cascade now has an exact pass-by-pass fixture;
+the remaining deterministic adversarial cases still need a coverage audit. Current-source
+registered CL/CLR/CLSR parity and timing must be repeated after the fallback corrections and the
+new oracle test, followed by a fresh independent review. The 36-run timing matrix above predates
+those corrections and is not promotion evidence for the current source. Muse review requests
+have failed with provider HTTP 402; no third retry was made.
+
+### M4 attempt-six and profiling follow-up
+
+Added a deterministic flotation cascade that drops nodes 82 and 194 on the first pass, then
+nodes 188, 190, 191 and 192 on successive passes, and reaches the seventh sweep for the
+plan's final clearing attempt. The test compares every captured pass (raw and clipped surface,
+reachability, active set, mutable `phi`, depth, cover and dropped nodes) to the frozen dense
+oracle in both dense and sparse geometry modes. It also asserts that node 192's depth and cover
+are cleared on attempt six. The focused attempt-six test and all 46 `plastic::tests` pass.
+
+The profiler now separates first-pass trial count and elapsed time for trials that do and do not
+float. The reducer carries these counters into a per-capture summary, with a parser regression
+test. This isolates the repair's pass-zero overhead in future matched CL/CLR profiles; no
+current-source profile measurement has been collected yet. The full release Rust suite now
+passes 100/100; the focused profile reducer and glacier-dispatch Python tests pass 32/32. Ruff,
+`quality_check.sh` and `git diff --check` pass. Current-source parity and timing, remaining
+adversarial-case audit, and fresh independent review remain before M4 can close.
 
 The interrupted affected-test run mapped 142 files and completed with 3,607 passing and three
 water-lesson fingerprint failures. Both pinned source saves were subsequently recovered from B2.

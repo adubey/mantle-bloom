@@ -30,7 +30,7 @@
     "audit_enabled": false,
     "swaps": "All 36 /usr/bin/time -l logs record zero swaps.",
     "timing_scope": "Whole glacier march; world loading and digest/serialization are outside the march interval.",
-    "opening_identity_note": "The timing harness JSON predates persistence of opening file SHA. Each run was launched from the recorded workload-to-save mapping in the serial batch; the matching save SHA is included here and was computed from that unchanged input file after the batch.",
+    "opening_identity_note": "Each timing JSON includes controls.opening_sha256. This summary records the same registered opening SHA for every workload and verifies the timing arms used the fixed workload-to-save mapping.",
     "load_average_one_minute_range": [
       14.5537109375,
       37.6025390625

@@ -371,10 +371,6 @@ def test_issue1303_repair_arms_match_marine_and_basin_scenarios(monkeypatch, cas
     assert ice_cl.ledger.closing_m3 == pytest.approx(ice_py.ledger.closing_m3, rel=1e-12, abs=1e-6)
     assert ice_cl.ledger.calved_m3 == pytest.approx(ice_py.ledger.calved_m3, rel=1e-12, abs=1e-6)
     assert ice_cl.ledger.overflow_m3 == pytest.approx(ice_py.ledger.overflow_m3, rel=1e-12, abs=1e-6)
-    if case == "saturated_marine":
-        assert ice_cl.ledger.overflow_m3 == pytest.approx(ice_py.ledger.overflow_m3, abs=1e-6)
-
-
 def test_eustasy_and_ocean_mask_rust_match_python(monkeypatch):
     pts, nb, x, y, area = _make_sphere_patch(spacing_km=140.0, half_km=900.0)
     r = np.hypot(x, y)

@@ -106,6 +106,19 @@ def test_speculation_ceiling_uses_dominant_body_and_caps_solve_wall():
     assert extractor.speculation_critical_path_ceiling([row] * 10, 10) == 10
 
 
+def test_profile_parser_keeps_nonfloating_first_pass_counts_and_time():
+    fields = _extractor().parse_fields(
+        "first_pass_floating_trials: 2, first_pass_floating_ns: 300, "
+        "first_pass_nonfloating_trials: 4, first_pass_nonfloating_ns: 700"
+    )
+    assert fields == {
+        "first_pass_floating_trials": 2,
+        "first_pass_floating_ns": 300,
+        "first_pass_nonfloating_trials": 4,
+        "first_pass_nonfloating_ns": 700,
+    }
+
+
 def test_reducer_rejects_audit_shadow_work(tmp_path):
     import json
 
