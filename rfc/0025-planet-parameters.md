@@ -5,7 +5,7 @@
 **Tracking issue:** [#1283](https://github.com/adubey/mantle-bloom/issues/1283)
 **Related:** [RFC 0022](0022-annual-climate-wind-and-lfpm.md) (seasonal wind and moisture),
 [RFC 0015](0015-frozen-water-in-physical-units.md) and
-[RFC 0016](0016-effective-land-water-store.md) (water, ice and sea level),
+[RFC 0016](abandoned/0016-effective-land-water-store.md) (withdrawn; water, ice and sea level),
 [#1275](https://github.com/adubey/mantle-bloom/pull/1275) (latest main); no tracking issue yet.
 
 ## Problem
