@@ -16,7 +16,7 @@ Withdrawn RFCs are archived in [abandoned/](abandoned/).
 | [0002](abandoned/0002-craton-trench-attrition.md) | Cratons resist sinking: margin-dependent attrition and collision sinks | Withdrawn (owner decision) |
 | [0003](abandoned/0003-rifting-around-cratons.md) | Rifts go around cratons | Withdrawn (superseded by 0009, 0010) |
 | [0004](abandoned/0004-proto-cratons.md) | Proto-cratons: restarting craton formation | Withdrawn (superseded by 0009) |
-| [0005](0005-continental-recycling-balance.md) | Balance continental recycling at trenches | Draft |
+| [0005](abandoned/0005-continental-recycling-balance.md) | Balance continental recycling at trenches | Withdrawn (owner decision) |
 | [0006](0006-intra-oceanic-arcs.md) | Intra-oceanic arcs: new continent from the ocean | Draft |
 | [0007](0007-mantle-plumes-and-plateaus.md) | Mantle plumes: oceanic plateaus, flood basalts and hotspot tracks | Accepted |
 | [0008](0008-craton-collision-jamming.md) | Cratons jam collisions: braking and fusion | Accepted |
@@ -26,7 +26,7 @@ Withdrawn RFCs are archived in [abandoned/](abandoned/).
 | [0012](0012-physics-first-simulation.md) | Physics-first simulation | Implemented |
 | [0014](abandoned/0014-lake-water-volume-and-freezing.md) | Lakes conserve their water: in-step fill-spill-merge, seasonal freezing and water-surface temperature (abandoned) | Withdrawn (owner decision; original G7 criterion unmet, G8 incomplete) |
 | [0015](0015-frozen-water-in-physical-units.md) | Frozen water in physical units: glacier mass balance, ice flow and meltwater, freezing lakes and rivers, ocean ice and polar snow | Implemented (2026-11-27) |
-| [0016](0016-effective-land-water-store.md) | Land water: a root-zone store, groundwater loss and exchange, and a river inventory | Accepted (revised 2026-12-09 to generalize the scope after #1208; revised 2026-11-27 after RFC 0015 was implemented; revised 2026-11-01 to bound G0 and G1 to liquid land water until RFC 0015 completes; revised 2026-11-01 to permit the interim ledger implementation while G0 remains blocked; revised 2026-10-31 after G0 full-precipitation ledger blocked) |
+| [0016](abandoned/0016-effective-land-water-store.md) | Land water: a root-zone store, groundwater loss and exchange, and a river inventory | Withdrawn (2026-12-25; owner decision after #1285 / PRs #1293, #1294) |
 | [0018](0018-plates-split-along-weak-open-paths.md) | Plates split along weak paths that are pulling apart | Accepted (revised 2026-11-14: rift lines placed by whole-plate pull replace cell-by-cell damage bands after #894; revised 2026-11-14: damage bands replace the eigensolve candidate search after #848 and #876; gates are D0–D3. Earlier revision 2026-11-09) |
 | [0019](abandoned/0019-conservative-atmospheric-moisture.md) | Conserve atmospheric moisture in diagnostic rain and transport | Withdrawn (superseded by 0022) |
 | [0020](0020-ux-telemetry-and-experiments.md) | Logging & Experimentation | Draft |
@@ -49,9 +49,7 @@ The RFCs are numbered by how directly they act on that loss, not by priority. Th
 refreshed implementation order (subject to each RFC's acceptance and diagnosis gates):
 1. 0001's merge-placement diagnosis and selected fix first. Frequent mergers make
    `delaminated_m3` a leading craton sink on the new baseline; #395 and #403 attribute
-   that account to fusions. Run 0005's broadened sink-ranking measurement alongside it:
-   continental collision-placement loss can rival deep subduction
-   ([#408](https://github.com/adubey/mantle-bloom/issues/408)).
+   that account to fusions.
 2. 0009's gates. G1 (done, #426) found a mosaic inside today's plates doesn't give rifts a
    way around, so 0009 now generates cratons first and places plates around them. G3 (#472)
    initially selected RFC 0010's static minimum cut with a resistance fallback, but #480's
@@ -67,6 +65,10 @@ refreshed implementation order (subject to each RFC's acceptance and diagnosis g
 
 RFC 0002 (margin-dependent trench attrition) was withdrawn on 2026-12-24; its fault-conservation
 fix is [#1312](https://github.com/adubey/mantle-bloom/issues/1312).
+
+RFC 0005 (continental recycling balance at trenches) was withdrawn on 2026-12-25 on the owner's
+decision; its open tracking/diagnosis issues ([#408](https://github.com/adubey/mantle-bloom/issues/408),
+[#412](https://github.com/adubey/mantle-bloom/issues/412)) were closed as not planned.
 
 RFC 0008 came later, from the same craton work. Its gate can run at any time. Its fusion
 lands with or after 0001's merge placement, since it makes craton-bearing merges more
