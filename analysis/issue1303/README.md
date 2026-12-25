@@ -784,7 +784,7 @@ coverage, held-out data, CLSR spread and reviews.
 
 The current data do not show a broad, repeatable whole-march speedup from the M2–M3 rungs. C is slower than detached R on all four clean G3 whole-march comparisons (+3.00% to +3.69% wall; +2.84% to +3.40% CPU). CL versus C is mixed at the recorded horizons: young and mature were 100 kyr and show +3.51% / −0.11% wall; historical and Density-4 were also only 100 kyr (their registered horizons are 250 kyr) and show −1.05% / +0.12%. All paired ranges cross zero. The two seed-30 rows do not establish registered-horizon results and need reruns. CLS is slower in every registered whole-march pair (−0.10% to −5.54% wall), and the standalone R+S captured-kernel build is slower in all 12 pairs (−2.82% to −5.82%). The owner's explicit override allowed M2 C to proceed despite a failed whole-march gate when some treatment-group comparisons showed wins; those results should remain labeled as owner-authorized evidence, not as proof that C is a whole-march win.
 
-M4's repair implementation matches the frozen reference in the exercised paths and does perform accepted local repairs, but its current warmed-young comparison is contended and slower (CLR vs CL: −2.20% to −2.85% wall; −4.67% to −5.50% CPU). Its corrected per-body profile total is 19,915 attempts: 5,682 accepted repairs and 14,233 full fallbacks in the profiled young step. The earlier compact summary double-counted per-body and per-call aggregate profile records; its corrected JSON now sums only per-body records (1,514 body records across 183 calls). There are explicit fallback reasons and regressions for non-finite wall data and non-causal settled edges. A new irregular-graph differential test records and compares raw and clipped surfaces, reachability, active membership, mutable `phi`, depth, cover and dropped nodes after every flotation pass, in dense and sparse geometry modes. The focused release `plastic::tests` suite passes 35/35. This is not yet sufficient to promote M4: current-source registered march comparisons, held-out evidence, CLSR follow-up, broader adversarial fixtures and review remain open. The original registered M4 table is stale and must not be used for a decision.
+M4's repair implementation matches the frozen reference in the exercised paths and does perform accepted local repairs, but its current warmed-young comparison is contended and slower (CLR vs CL: −2.20% to −2.85% wall; −4.67% to −5.50% CPU). Its corrected per-body profile total is 19,915 attempts: 5,682 accepted repairs and 14,233 full fallbacks in the profiled young step. The earlier compact summary double-counted per-body and per-call aggregate profile records; its corrected JSON now sums only per-body records (1,514 body records across 183 calls). There are explicit fallback reasons and regressions for non-finite wall data and non-causal settled edges. A new irregular-graph differential test records and compares raw and clipped surfaces, reachability, active membership, mutable `phi`, depth, cover and dropped nodes after every flotation pass, in dense and sparse geometry modes. The focused release `plastic::tests` suite passes 35/35. This is not yet sufficient to promote M4: current-source registered march comparisons, CLSR follow-up, broader adversarial fixtures and review remain open. Held-out optimization results stay reserved for M6 after candidate freeze. The original registered M4 table is stale and must not be used for a decision.
 
 **Cache lifetime:** the scalar/shape `ShapeCache` is created inside each `solve_plastic_body_with_sparse` invocation. It is local to that plastic-body solve and is dropped when the solve returns. It is not chained across separate ice solves, glacier substeps, sea-level re-solves, or `step_ice` calls. A cache hit only reuses a trial within that one body solve. The separate MarchGraph / domain data have a different lifetime and must not be confused with this solver cache.
 
@@ -862,7 +862,7 @@ Verification after these changes: `cargo test --release --locked -j1` passed 91/
 
 One full step for each registered workload was rerun with both CL and CLR on the rebuilt extension. All 24 paired runs matched the harness's ordered call records, march logs, final world-step records, controls and call counts exactly: 550 records each for young and mature at 100 kyr, 1,000 for historical seed-30 at 250 kyr, and 1,201 for Density-4 seed-30 at 250 kyr. Opening checksums, source and extension hashes, controls and compact paired-record hashes are in `m4-current-source-instrumentation-parity.json`; the eight private run files have a neighboring `SHA256SUMS`. These are correctness runs only. Their elapsed times were not gathered as interleaved comparisons and are excluded from speedup claims.
 
-M4 remains incomplete under plan-v2: the full adversarial matrix (including a surviving higher-cost alternative, overlapping drops, final-attempt clearing and additional randomized graphs), Python scenario coverage, current CLSR and held-out gates, and review are still required. The M5/M6 comparison must still use registered-horizon and frozen-candidate controls.
+M4 remains incomplete under plan-v2: the full adversarial matrix (including a surviving higher-cost alternative, overlapping drops, final-attempt clearing and additional randomized graphs), Python scenario coverage, current CLSR timing and review are still required. Held-out optimization results remain sealed until the M6 candidate freeze. The M5/M6 comparison must still use registered-horizon and frozen-candidate controls.
 
 ### Current-source CLSR parity
 
@@ -899,8 +899,7 @@ omitted sparse-threshold metadata for CLSR. The current worktree addresses these
 Verification after these corrections: release Rust suite 91/91; focused Python glacier, ice-sheet,
 profile-reducer and march-parity tests 103/103 (one existing Astropy warning); Ruff and
 `quality_check.sh` pass. Current-source registered CL/CLSR parity is exact as recorded above.
-M4 still needs quiet interleaved CL/CLR/CLSR timing, held-out evidence, the remaining plan-v2
-adversarial cases, and independent Claude/Muse review. M5 and M6 remain open.
+M4 still needs quiet interleaved CL/CLR/CLSR timing, the remaining plan-v2 adversarial cases, and independent review. Held-out optimization results remain reserved for M6 after candidate freeze. M5 and M6 remain open.
 
 ## M4 current-source exterior-reopen parity
 
@@ -930,8 +929,7 @@ remain low in three workloads and end-to-end timing has not been rerun on this i
 The current profile run metadata records source tree `4c7cd2bd…` and extension `4984184a…`.
 Current release Rust tests pass
 91/91 and the focused Python glacier/Rust plus ice-sheet tests pass 60/60 (one existing Astropy
-warning). Current-source CLSR and held-out gates, remaining M4 adversarial cases and independent
-review are still open.
+warning). Current-source CLSR timing, remaining M4 adversarial cases and independent review are still open. Held-out optimization results remain reserved for M6 after candidate freeze.
 
 ## M4 final-source arm parity and review-fix verification
 
@@ -950,8 +948,7 @@ Density-4 respectively, with fallback counts reconciled by reason and no causal 
 registered worlds. The current branch also has a dense/sparse regression for an unsafe settled
 edge that compares every pass after full-sweep fallback, and a Python integration assertion that
 CLR actually attempted repair. The current-source tests pass: release Rust 91/91, focused Python
-103/103, Ruff and `quality_check.sh` pass. Quiet interleaved CL/CLR/CLSR timing, held-out evidence,
-the remaining plan-v2 adversarial scenarios and independent Claude/Muse reviews remain open.
+103/103, Ruff and `quality_check.sh` pass. Quiet interleaved CL/CLR/CLSR timing, the remaining plan-v2 adversarial scenarios and independent Claude/Muse reviews remain open. Held-out optimization results remain reserved for M6 after candidate freeze.
 
 ### M4 seeded random-graph differential coverage
 
@@ -960,5 +957,4 @@ fixes. It generates 12 reproducible symmetric weighted graphs, runs two candidat
 dense and sparse geometry, and compares active membership, depth, cover, thickness, volume, and
 every captured flotation-pass snapshot to the frozen dense oracle. The focused release test passes
 1/1, and the full release Rust suite now passes 92/92. This closes randomized small-graph
-differential coverage; the other listed M4 adversarial scenarios and performance/held-out gates
-remain open.
+differential coverage; the other listed M4 adversarial scenarios and timing gates remain open. Held-out optimization results remain reserved for M6 after candidate freeze.
