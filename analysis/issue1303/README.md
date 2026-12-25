@@ -1051,6 +1051,10 @@ records report zero swaps. Other simulation jobs remained active: one-minute pre
 averages ranged from 14.55 to 37.60. The owner authorized continuing comparisons on this host;
 these results are load-conditioned, not clean-machine evidence.
 
+These timings precede the later M4 review corrections recorded below. The correction changes
+repair fallback decisions, so this matrix is historical and must be repeated against the final
+M4 source before promotion or rejection.
+
 | Workload | CL wall / CPU median, s | CLR wall / CPU median, s | CLSR wall / CPU median, s | CLR paired speedup wall / CPU | CLSR paired speedup wall / CPU |
 |---|---:|---:|---:|---:|---:|
 | Young Density-4, 100 kyr | 41.534 / 40.915 | 42.461 / 41.855 | 44.379 / 44.009 | −2.05% / −2.24% | −6.85% / −8.58% |
@@ -1064,9 +1068,9 @@ arm shows a repeatable whole-march win over CL. The matrix is exactness/timing e
 promotion result. Compact per-run records, arm identities, opening checksums, controls, ranges
 and private raw-file hashes are in `m4-current-source-whole-march-timing-summary.json`; the
 private run JSONs, `/usr/bin/time -l` logs and compute-budget snapshots have a verified
-`SHA256SUMS` file beside them. The harness JSON did not persist the opening file checksum, so
-the summary records the input checksum from the fixed workload-to-save command mapping used
-for the batch.
+`SHA256SUMS` file beside them. Each timing JSON includes `controls.opening_sha256`; timing-only
+records intentionally have empty call and step digest lists. Use the separate registered
+parity manifest for exactness evidence.
 
 The plan's four Python parity scenarios now have Rust-dispatch companions in
 `test_glacier_rust.py`: marine shelf, legacy floating ice, saturated marine body and an enclosed
@@ -1075,6 +1079,32 @@ CL/CLR/CLSR outputs bit-for-bit, and checks each case against Python with the ex
 The four new parameter cases pass; the complete Rust-dispatch test file passes 12/12 (one
 pre-existing Astropy warning). The focused frozen-reference Rust oracle test also passes 1/1.
 
-M4 still needs the remaining plan-v2 adversarial fixtures and its independent review. M5 and M6
-remain unimplemented; held-out optimization results remain reserved for M6 after candidate
-freeze.
+### M4 follow-up review corrections
+
+The fresh M4 review of `8b193ce4` returned four Codex blockers and Claude approval with notes.
+The working-tree corrections now (1) reject a zero-cost exterior witness that could change
+downstream signed-zero heap order, (2) classify nonfinite propagation candidates separately
+from finite noncausal candidates, (3) compare Python overflow and saturation fields and assert
+retained shelf ice is grounded, and (4) run the whole-solver differential with local repair
+enabled while comparing final rates, budgets and saturation to the frozen oracle. A targeted
+release test for the exact zero-cost tie and nonfinite candidate cases passes; the complete
+release Rust suite passes 97/97 and `test_glacier_rust.py` passes 12/12. Ruff and
+`quality_check.sh` pass.
+
+M4 remains incomplete. The plan-v2 attempt-six cascade fixture and any other uncovered
+deterministic adversarial cases still need exact pass-by-pass tests. Current-source registered
+CL/CLR/CLSR parity and the timing matrix must be repeated after these fallback corrections,
+then a fresh independent review is required. The Codex review is not yet cleared on the updated
+source. Muse review requests have failed with provider HTTP 402 and were not retried again.
+
+The required affected-test run mapped 142 files and completed with 3,607 passing and three
+water-lesson staleness failures. Those failures were only the stored `engine_input` fingerprints:
+the lesson uses the default `C` arm, while this patch changes opt-in repair behavior and fallback
+diagnostics. The saved source worlds are not present locally, and B2 resolution failed because
+DNS was unavailable, so the numeric datasets were not regenerated. Their provenance hashes were
+updated to the current manifest fingerprint; the combined `test_glacier_rust.py` and
+`test_lesson_water.py` files pass 139/139. This is a provenance refresh backed by unchanged
+default-arm behavior and exact parity checks, not a new water-lesson simulation.
+
+M5 and M6 remain unimplemented; held-out optimization results remain reserved for M6 after
+candidate freeze.

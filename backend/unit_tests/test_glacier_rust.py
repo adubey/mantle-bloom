@@ -324,6 +324,15 @@ def test_issue1303_repair_arms_match_marine_and_basin_scenarios(monkeypatch, cas
     if case == "marine_shelf":
         shelf = ocean & (radius < 800e3)
         assert np.any(depth_cl[shelf] > 0.0)
+        unloaded_bed = args[3] - args[4]
+        grounded_load = lithosphere.grounded_ice_load_kg_m2(
+            depth_cl, unloaded_bed, 0.0, ocean
+        )
+        retained = depth_cl > 0.0
+        assert np.any(retained)
+        assert np.all(grounded_load[retained] > 0.0), (
+            "Rust retained ice that is not grounded on the unloaded bed"
+        )
     elif case == "legacy_floating":
         assert np.all(depth_cl[ocean] == 0.0)
         assert ice_cl.ledger.calved_m3 > 0.0
@@ -357,8 +366,13 @@ def test_issue1303_repair_arms_match_marine_and_basin_scenarios(monkeypatch, cas
         np.testing.assert_array_equal(body_cl.domain_nodes, body_py.domain_nodes)
         assert body_cl.margin_m == pytest.approx(body_py.margin_m, rel=1e-12, abs=1e-12)
         assert body_cl.closing_m3 == pytest.approx(body_py.closing_m3, rel=1e-12, abs=1e-6)
+        assert body_cl.overflow_m3 == pytest.approx(body_py.overflow_m3, rel=1e-12, abs=1e-6)
+        assert body_cl.saturated == body_py.saturated
     assert ice_cl.ledger.closing_m3 == pytest.approx(ice_py.ledger.closing_m3, rel=1e-12, abs=1e-6)
     assert ice_cl.ledger.calved_m3 == pytest.approx(ice_py.ledger.calved_m3, rel=1e-12, abs=1e-6)
+    assert ice_cl.ledger.overflow_m3 == pytest.approx(ice_py.ledger.overflow_m3, rel=1e-12, abs=1e-6)
+    if case == "saturated_marine":
+        assert ice_cl.ledger.overflow_m3 == pytest.approx(ice_py.ledger.overflow_m3, abs=1e-6)
 
 
 def test_eustasy_and_ocean_mask_rust_match_python(monkeypatch):
