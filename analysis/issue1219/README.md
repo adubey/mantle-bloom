@@ -32,7 +32,7 @@ Peak memory stayed under 1.8 GB. A fresh 120-step run takes about 10 minutes on 
 
 ## Serving it
 
-Measured through the local app: `GET /public/lessons/melting` returns 16,473 bytes (6,074 gzipped), 13 ms on the first
+Measured through the local app: `GET /public/lessons/melting` returns 16,472 bytes (6,074 gzipped), 13 ms on the first
 request and 1.3 ms after. No simulation runs; a fresh hosted process answers it without importing numpy
 (`test_lesson_melting_routes.py`). The map picture is 92 KB.
 
