@@ -116,6 +116,18 @@ def test_timing_only_records_world_march_and_hydrology_stages(harness, monkeypat
     ))
     assert json.loads(out.read_text())["runtime"]["sparse_density_threshold"] == 0.25
 
+    monkeypatch.setattr(harness, "_build_identity", lambda arm: {
+        "source_revision": "test-rev", "rust_source_tree_sha256": "tree-sha",
+        "extension_sha256": "extension-sha", "selected_arm": "CLSR",
+    })
+    for raw, expected in [("0", 0.0), ("0.75", 0.75)]:
+        monkeypatch.setenv("MANTLE_BLOOM_ICE_SPARSE_THRESHOLD", raw)
+        harness.cmd_digest(SimpleNamespace(
+            arm="CLSR", load="unused", step_years=1, steps=1, out=str(out), timing_only=True,
+            seed=1,
+        ))
+        assert json.loads(out.read_text())["runtime"]["sparse_density_threshold"] == expected
+
 
 @pytest.mark.parametrize("raw", [" 0.25", "0.25 ", "2_5e-1"])
 def test_sparse_threshold_rejects_python_only_float_forms(harness, monkeypatch, raw):

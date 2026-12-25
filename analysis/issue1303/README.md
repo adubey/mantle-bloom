@@ -535,7 +535,8 @@ summed endpoint capacity across bodies in a
 call was 7.54 MB young, 12.70 MB mature, 2.93 MB historical and 12.69 MB Density-4. Separate
 working-shape capacity peaked at 3.12, 3.68, 1.44 and 5.78 MB. Sweep scratch heap growth
 beyond its initial reservation peaked at 320 B, 31.2 KB, 1.16 KB and 692 B. These are
-reserved capacities, not process RSS. With reusable working and displaced-endpoint buffers,
+reserved capacities, not process RSS. The 183/250 CL profile call counts for seed-30 are
+100 kyr diagnostic horizons, not the registered 250 kyr horizons. With reusable working and displaced-endpoint buffers,
 all four workloads had zero scalar geometry rebuilds. The profile counted 723, 1,890,
 501 and 3,792 final-budget cache hits, respectively, and zero final-budget reductions.
 
@@ -614,7 +615,7 @@ readiness is enforced in debug and release builds.
 
 The final clean source is `9b37026f` (Rust source tree
 `2108c31f635f0fa481081a70f7b4c8bf54c7ead29ff28a29db7be1c2e27e0cf5`, release extension
-`3c9da37282f8549bbca05d081f7b6abcbf8b25ff4900f29f7dfbf49d67389a90`). Across the four
+`3c9da37282f8549bbca05d081f7b6abcbf8b25ff4900f29f7dfbf49d67389a90`). Across captures from the four
 registered openings, seven-repeat captured C/CL runs matched every selected kernel digest:
 24/24 calls per workload. Median per-call wall ratios `C / CL` were 1.037× for young Density-4,
 1.009× for the mature replacement, 0.972× for historical seed-30, and 0.991× for seed-30
@@ -622,17 +623,20 @@ Density-4; values above 1 mean CL was faster. The checked-in `m2-c-vs-cl-capture
 records all 24 matched call digests per workload, both build identities, and per-call wall and
 CPU medians. These small mixed deltas are not whole-march speedup evidence.
 
-Four audit-off CL full-step profiles covered 799 calls. Every run used the clean final source,
-CL arm and expected extension. No scalar geometry rebuilds occurred, and the unupgraded
-volume-only rate counter was zero throughout. Maximum retained cache capacity, working shape
-capacity and scratch growth were:
+Four audit-off CL full-step profiles covered 799 calls. The young and mature arms used their
+registered 100 kyr horizon. **The historical and Density-4 seed-30 CL profiles used 100 kyr,
+not the registered 250 kyr horizon, so those two profile rows are diagnostic only and must be
+rerun before they support registered-workload conclusions.** Every run used the CL arm and
+expected extension. No scalar geometry rebuilds occurred, and the unupgraded volume-only rate
+counter was zero throughout. Maximum retained cache capacity, working shape capacity and scratch
+growth were:
 
 | Workload | Profile calls | Retained cache max, MB | Working shape max, MB | Scratch growth max, bytes |
 |---|---:|---:|---:|---:|
 | Young Density-4 | 183 | 5.23 | 2.61 | 384 |
 | Mature replacement | 183 | 6.17 | 3.08 | 31,196 |
-| Seed-30 historical | 183 | 2.34 | 1.17 | 416 |
-| Seed-30 Density-4 | 250 | 9.50 | 4.75 | 944 |
+| Seed-30 historical — 100 kyr diagnostic only | 183 | 2.34 | 1.17 | 416 |
+| Seed-30 Density-4 — 100 kyr diagnostic only | 250 | 9.50 | 4.75 | 944 |
 
 The compact per-call evidence is `m2-cl-profile-call-summary.json`. Its `lazy_rate` counter
 measures rate work attributable to volume-only profiles that were never upgraded; it is zero
@@ -651,12 +655,12 @@ wall times as load-conditioned evidence; CPU times are less sensitive to wall co
 detailed timings and run identities are in
 `m2-cl-whole-march-timing-summary.json`.
 
-| Workload | C wall median, s | CL wall median, s | Paired wall speedup | Paired CPU speedup |
+| Workload and actual horizon | C wall median, s | CL wall median, s | Paired wall speedup | Paired CPU speedup |
 |---|---:|---:|---:|---:|
-| Young Density-4 | 38.713 | 37.450 | +3.51% | +2.49% |
-| Mature replacement | 43.119 | 43.316 | −0.11% | −0.18% |
-| Seed-30 historical | 17.187 | 16.876 | −1.05% | +0.61% |
-| Seed-30 Density-4 | 83.486 | 83.213 | +0.12% | +0.51% |
+| Young Density-4 — 100 kyr | 38.713 | 37.450 | +3.51% | +2.49% |
+| Mature replacement — 100 kyr | 43.119 | 43.316 | −0.11% | −0.18% |
+| Seed-30 historical — 100 kyr (should be 250 kyr) | 17.187 | 16.876 | −1.05% | +0.61% |
+| Seed-30 Density-4 — 100 kyr (should be 250 kyr) | 83.486 | 83.213 | +0.12% | +0.51% |
 
 Positive values mean CL was faster. The young workload had the largest median gain and won in
 two of three pairs; both wins occurred when C ran first, and the third pair was slightly slower
@@ -744,18 +748,207 @@ A deterministic 24-case weighted-line differential test matches the frozen dense
 active geometry, depth, cover, thickness and volume. Python integration checks compare `CL`,
 `CLR` and `CLSR` fields and ledgers.
 
-On the registered warmed Young Density-4 opening, current-source CL/CLR full-step digests
-matched exactly for 183 `step_ice` calls, 182 sea-level resolves, the integrated march and final
-world-step records. The source tree and extension identities are recorded in
+The weighted-line fixture currently proves accepted repair within each tested invocation, but
+does not prove two accepted repair passes within one `build_shape` invocation. A per-invocation
+probe over 512 weighted builds found 510 accepted repairs in total and none with two successes;
+the earlier aggregate assertion pooled two separate `d` builds and was not evidence for the
+single-shape case. A separate deterministic irregular-graph fixture now proves two successful
+repairs within one `build_shape` call and compares every pass with the dense oracle in both dense
+and sparse geometry modes.
+
+On the registered warmed Young Density-4 opening, the measured CL/CLR build at revision
+`843e7f0c` matched exactly for 183 `step_ice` calls, 182 sea-level resolves, the integrated
+march and final world-step records. These artifacts predate the latest source safety changes; see
+the source-hash note below. The source tree and extension identities are recorded in
 `m4-young-warm-postfix-summary.json`. Three profile-off timing pairs used this same warmed opening
-and current source, but pre-run load averages were 19.4–22.1. Their wall speedups (positive means
+and current source, but one-minute pre-run load averages were 22.11–26.34 (the 15-minute values
+were 19.4–21.9). Their wall speedups (positive means
 CLR faster) were −2.83%, −2.85% and −2.20%; median −2.83%. CPU speedups were −5.44%, −5.50% and
-−4.67%; median −5.44%. These are contended diagnostics, not selection-quality measurements.
+−4.67%; median −5.44%. These are contended diagnostics, not selection-quality measurements. The
+digest/timing artifacts used Rust source tree `180ceb73…`; the profile run used `347e3831…`;
+neither matches the current worktree after the latest safety changes (`1d25deaa…`). Rebuild and
+rerun correctness before treating this as current-source evidence.
 
 The earlier M4 timing table in `m4-registered-cl-vs-clr-summary.json` is stale for the young arm:
 it used the cold opening and CL still paid repair-tracking overhead. Historical and D4 entries
 also predate the stripped CL control. Keep those prior numbers exploratory only; rerun affected
-registered comparisons before selecting or rejecting CLR. The separate audit-off CLR profile on
-the cold young opening counted 12,501 repair attempts, 4,742 accepted local repairs and 7,759
-full-sweep fallbacks; do not transfer those counters to the registered warmed opening. M4 remains
-incomplete pending clean timing, full-sweep safety coverage, held-out data, CLSR spread and reviews.
+registered comparisons before selecting or rejecting CLR. The current warmed-opening audit-off
+CLR profile emitted 1,697 total records (1,514 per-body records plus 183 per-call aggregates).
+Counting only per-body records gives 19,915 repair attempts, 5,682 accepted repairs, 14,233
+full-sweep fallbacks, 205,113 invalidated-node visits and 290,174 boundary checks. The compact
+JSON now records the corrected totals and the aggregation rule. The separate cold-opening profile is
+not transferred to this workload. M4 remains incomplete pending clean timing, full-sweep safety
+coverage, held-out data, CLSR spread and reviews.
+
+## Interim synthesis and cache lifetime clarification
+
+The current data do not show a broad, repeatable whole-march speedup from the M2–M3 rungs. C is slower than detached R on all four clean G3 whole-march comparisons (+3.00% to +3.69% wall; +2.84% to +3.40% CPU). CL versus C is mixed at the recorded horizons: young and mature were 100 kyr and show +3.51% / −0.11% wall; historical and Density-4 were also only 100 kyr (their registered horizons are 250 kyr) and show −1.05% / +0.12%. All paired ranges cross zero. The two seed-30 rows do not establish registered-horizon results and need reruns. CLS is slower in every registered whole-march pair (−0.10% to −5.54% wall), and the standalone R+S captured-kernel build is slower in all 12 pairs (−2.82% to −5.82%). The owner's explicit override allowed M2 C to proceed despite a failed whole-march gate when some treatment-group comparisons showed wins; those results should remain labeled as owner-authorized evidence, not as proof that C is a whole-march win.
+
+M4's repair implementation matches the frozen reference in the exercised paths and does perform accepted local repairs, but its current warmed-young comparison is contended and slower (CLR vs CL: −2.20% to −2.85% wall; −4.67% to −5.50% CPU). Its corrected per-body profile total is 19,915 attempts: 5,682 accepted repairs and 14,233 full fallbacks in the profiled young step. The earlier compact summary double-counted per-body and per-call aggregate profile records; its corrected JSON now sums only per-body records (1,514 body records across 183 calls). There are explicit fallback reasons and regressions for non-finite wall data and non-causal settled edges. A new irregular-graph differential test records and compares raw and clipped surfaces, reachability, active membership, mutable `phi`, depth, cover and dropped nodes after every flotation pass, in dense and sparse geometry modes. The focused release `plastic::tests` suite passes 35/35. This is not yet sufficient to promote M4: current-source registered march comparisons, held-out evidence, CLSR follow-up, broader adversarial fixtures and review remain open. The original registered M4 table is stale and must not be used for a decision.
+
+**Cache lifetime:** the scalar/shape `ShapeCache` is created inside each `solve_plastic_body_with_sparse` invocation. It is local to that plastic-body solve and is dropped when the solve returns. It is not chained across separate ice solves, glacier substeps, sea-level re-solves, or `step_ice` calls. A cache hit only reuses a trial within that one body solve. The separate MarchGraph / domain data have a different lifetime and must not be confused with this solver cache.
+
+The M2 detached-baseline-to-C whole-march campaign timed `_march_glacier`, not an isolated `step_ice`: it used three paired fresh-process rounds on each of four workloads (24 marches), with the registered 100 kyr horizons for young/mature and 250 kyr horizons for the two seed-30 workloads. The separate C/CL campaign also timed whole marches, but its seed-30 records and CL profiles used shortened 100 kyr steps; those are diagnostics and are not substitutes for the registered 250 kyr comparison. A march comprises many ice calls and can include sea-level re-solves; a single ice call is therefore not the timing unit in either campaign.
+
+Current recommendation for review: keep the project in investigation, do not promote a losing optimization based on kernel-only wins, and do not abandon the overall issue yet. M5/M6 may show whether the combined compatible subset has a net gain or whether the implementation should be reduced back to R/CL. The plan can then be revised or closed out based on the held-out and final gate, with any re-runs targeted to invalid or underpowered evidence.
+
+
+## Independent higher-model review (M1–M4)
+
+The independent [Astra 6.3 review](astra-review-m1-m4.md) recommends continuing the investigation,
+withholding promotion, and retaining R as the fallback. It found that M3's negative result is
+strong enough to deprioritize sparse geometry, while M2 needs direct R/C/CL comparisons at the
+registered horizons and M4 needed per-attempt differential coverage and cost attribution. The
+profile totals were corrected to count per-body records once. Since that review, the irregular
+graph oracle test now compares the listed state after each flotation attempt, and timing counters
+separate preparation, successful/aborted local sweep and fallback sweep work. These targeted tests
+pass, but registered current-source M4 exactness/performance, mature and held-out evidence, and
+M5/M6 remain open. Request an updated independent review before making the deferred post-M6 plan
+amendment; no plan rewrite is being made now.
+
+The follow-up [Astra 6.3 review](astra-review-followup.md) confirms the lifetime and timing boundary,
+and verifies the M2 horizon/source qualifications and corrected repair totals. It found the new
+reference snapshot was deriving drops from active-to-inactive transitions, while repair mode records
+all flotation-predicate hits, including inactive spill receivers. The reference now records the
+predicate hits directly. The irregular-graph fixture includes an inactive marine spill receiver and
+asserts it is logged as floating, remains inactive, changes `phi` to negative infinity, and triggers
+another flotation pass; the focused release test passes 1/1 after that change. The review also
+now includes an enclosed active component with no seed and checks unreachable/raw-infinity versus
+clipped-bed state on every pass; the focused release test still passes 1/1. At review time, a
+true two-repair single-shape case, broader adversarial repair coverage, current-source registered
+M4 evidence, direct R/C/CL comparisons and denominator fixes remained open. The review does not approve M4
+promotion or close the issue. Its reported source-tree hash (`76d73c92…`) predates the
+oracle/fixture changes above. The four-workload exactness runs used Rust tree
+`cbf71c826a8cc1049a413c40c8f12183426c6bb2db1be768e15df9e990184c76` and extension
+`2e9fb119…`. After adding the deterministic two-repair test, the Rust tree is now
+`667c924e0b7d61fc55dfa76e8ac415da9e65fbb99db7d31b6d9fce1022848551`; rebuilding produced the
+same extension SHA-256 because the intervening Rust edits are test-only. Current-source exactness
+evidence follows.
+
+### Current-source young CL/CLR exactness
+
+After rebuilding the release extension from the current Rust tree, one 100 kyr march from the
+registered warmed young Density-4 opening was run serially with `CL` and `CLR`. The two arms
+match exactly across 550 ordered call digests and the final world-step digest (183 ice solves,
+183 ocean masks, 182 sea-level re-solves, one integrated march and one hydrology ledger).
+Both runs used Rust source tree `cbf71c82…` and extension `2e9fb119…`; timing was not compared.
+The compact record `m4-current-source-registered-cl-clr-parity.json` covers all four registered
+workloads: young and mature at 100 kyr, plus historical and Density-4 seed-30 at 250 kyr. CL and
+CLR match exactly across 550, 550, 1,000 and 1,201 ordered calls, respectively, including each
+final world-step digest. Held-out and CLSR parity and the registered performance gates remain
+open. The profile extractor now accepts CLR/CLSR and retains maximum and total domain nodes per
+call, so later repair attribution can be separated by workload size instead of mixing the small
+diagnostic worlds with mature domains.
+
+The new `local_flotation_repair_accepts_two_cascading_repairs_in_one_shape` fixture uses a
+deterministic irregular graph and checks the exact drop sets (`[0, 8]`, then `[6]`, then empty),
+two repair attempts, two accepted local sweeps, no fallback and three pass snapshots against the
+dense oracle in dense and sparse geometry modes. The full release Rust suite passes 90/90.
+
+## M4 repair profile accounting correction
+
+Astra 6.3's current-source review found that the profile reducer retained only a subset of the new repair counters and that the witness counter counted any settled exterior edge after the improvement check, including a strictly worse candidate. The repair accounting now has these semantics:
+
+- `repair_alternative_witnesses` increments only when the candidate is finite and bit-identical to the retained settled surface. A direct unit test rejects strictly worse values, infinities and signed-zero mismatches; the deterministic two-repair fixture observes at least one exact alternative.
+- `repair_outside_improvements` counts a local boundary candidate that strictly improves an exterior retained value. The implementation adds that node to the growing repair region, clears its settled state, updates its surface and parent, and propagates it through the heap. If the region crosses the 75% crossover, it falls back to a full current-state sweep.
+- `repair_invalidated_settled_nodes` counts already-settled nodes reset inside the initial local invalidation region. `repair_exterior_reopened_nodes` separately counts exterior settled nodes reopened by a strict improvement.
+- `repair_causal_failures` records finite candidates below their upstream surface at the instrumented local-repair checks.
+
+The profile extractor now keeps all repair counts, fallback reasons and repair timers per body. It emits per-call totals, the largest-domain body, and totals for the remaining bodies. It rejects a body profile unless attempts equal successes plus full fallbacks and fallback reasons sum to the full-fallback count. A two-body unequal-domain regression checks those reconciliations and preserves largest-body and remaining-body timing/count attribution.
+
+Verification after these changes: `cargo test --release --locked -j1` passed 91/91 Rust tests; the profile-reducer and march-parity Python files passed 43/43; Ruff on the edited Python files and `git diff --check` passed. The release extension was rebuilt from current Rust source tree `ea87ad1ee5ef150ff72ce1f9e568536c2197ec66be76596c7ac23b2871e63645`; installed extension SHA-256 is `ab1ef727e338804a23988c0496a6f524396b930e837e3bb99b44b2ae65cd21f2`, and CL/CLR capability selection was verified.
+
+### Current-source registered CL/CLR parity refresh
+
+One full step for each registered workload was rerun with both CL and CLR on the rebuilt extension. All 24 paired runs matched the harness's ordered call records, march logs, final world-step records, controls and call counts exactly: 550 records each for young and mature at 100 kyr, 1,000 for historical seed-30 at 250 kyr, and 1,201 for Density-4 seed-30 at 250 kyr. Opening checksums, source and extension hashes, controls and compact paired-record hashes are in `m4-current-source-instrumentation-parity.json`; the eight private run files have a neighboring `SHA256SUMS`. These are correctness runs only. Their elapsed times were not gathered as interleaved comparisons and are excluded from speedup claims.
+
+M4 remains incomplete under plan-v2: the full adversarial matrix (including a surviving higher-cost alternative, overlapping drops, final-attempt clearing and additional randomized graphs), Python scenario coverage, current CLSR and held-out gates, and review are still required. The M5/M6 comparison must still use registered-horizon and frozen-candidate controls.
+
+### Current-source CLSR parity
+
+The rebuilt extension also passed one-step CL/CLSR full-march parity on all four registered
+openings. The young and mature replacement runs used 100 kyr; seed-30 historical and Density-4
+used 250 kyr. All ordered `step_ice`, ocean-mask, sea-level, march and hydrology records plus the
+final world-step record match exactly: 550, 550, 1,000 and 1,201 records. The compact record is
+`m4-current-source-cl-clsr-parity.json`, with per-workload full digest hashes; raw full-digest
+JSONs are kept in the private capture with its `SHA256SUMS`. These
+single runs establish correctness only. They were sequential under unrelated simulations, so
+their elapsed times are excluded from performance conclusions. The source and extension hashes
+match the current CLR profile record; the mature opening checksum matches the documented 67.4
+Myr replacement (the original 67.9 Myr save remains unavailable).
+
+### M4 review corrections
+
+The Codex Astra review identified a NaN wall-edge certification hole, insufficient evidence that
+unsafe fallback preserves later flotation passes, missing fallback-reason/cost attribution, and
+omitted sparse-threshold metadata for CLSR. The current worktree addresses these findings:
+
+- `repair_graph_supported` validates every edge length before skipping wall edges. The NaN-wall
+  regression checks rejection, fallback accounting, and every pass against the frozen oracle in
+  dense and sparse traversal.
+- The causal settled-edge fixture now checks the actual repair path and compares every pass after
+  the unsafe abort/full-sweep fallback. The successful two-repair fixture asserts its two repairs
+  within one shape and its per-pass snapshots.
+- Repair profiles record reason-specific full-fallback counts, unsafe-candidate counts and failed
+  sweep time outside audit mode. The reducer checks attempts = successes + fallbacks and that
+  reason counts sum to fallbacks. Audit-forced runs are excluded from the parity and timing claims.
+- `march_parity.py` records the sparse threshold for both CLS and CLSR; unit coverage includes
+  CLSR at threshold 0 and 0.75. The Python CLR integration test captures the Rust body profile
+  and requires a positive repair-attempt count, so arm parity cannot pass without exercising CLR.
+
+Verification after these corrections: release Rust suite 91/91; focused Python glacier, ice-sheet,
+profile-reducer and march-parity tests 103/103 (one existing Astropy warning); Ruff and
+`quality_check.sh` pass. Current-source registered CL/CLSR parity is exact as recorded above.
+M4 still needs quiet interleaved CL/CLR/CLSR timing, held-out evidence, the remaining plan-v2
+adversarial cases, and independent Claude/Muse review. M5 and M6 remain open.
+
+## M4 current-source exterior-reopen parity
+
+The local-repair sweep now reopens a settled exterior node when a causal candidate strictly improves its retained surface, records the node in the growing repair region, and continues heap propagation. Expansion beyond the existing 75% region crossover aborts to a full current-state sweep. The plan regression `local_flotation_repair_reopens_exterior_improvements_and_propagates` checks the final local-repair result against the dense reference and requires observed outside improvement and exterior reopen counters.
+
+After rebuilding, current source tree `38c83c80cf5a5f0814b82b692ab7223ba0a15b8e5df1097a765ed236a726dd06` and extension `120c22b0f16d4cab3937c2537b72c7330617bd6e996fe06b3cf94dea160f0085` were used for paired CL/CLR full-step correctness runs on all four registered openings. Each pair matched controls, ordered call records, march logs and final world-step records exactly: 550 calls for young and mature at 100 kyr, 1,000 calls for historical seed-30 at 250 kyr, and 1,201 calls for Density-4 seed-30 at 250 kyr. Opening and paired artifact hashes are recorded in `m4-current-source-exterior-reopen-parity.json`; raw run JSON and a `SHA256SUMS` file are in the private capture directory. Timing fields are excluded from this correctness comparison.
+
+### Exterior-reopen CLR profile accounting
+
+Audit-off whole-step CLR profiles were collected for the four registered openings using
+the review-fix extension `4984184a…`. These are instrumentation runs, not timing evidence. The compact
+per-body accounting is in `m4-exterior-reopen-profile-accounting.json`; aggregate per-call
+records are excluded from sums to avoid double counting. Captures contain 183 young calls, 183
+mature calls, 333 historical calls and 400 Density-4 calls.
+
+| Workload | Repair attempts | Accepted | Full fallback | Largest-domain accepted / attempts | Outside improvements and exterior reopens |
+|---|---:|---:|---:|---:|---:|
+| Young Density-4 | 19,915 | 9,730 | 10,185 | 122 / 9,028 | 33,189 |
+| Mature replacement | 90,050 | 60,558 | 29,492 | 0 / 4,407 | 9,680 |
+| Seed-30 historical | 22,946 | 8,286 | 14,660 | 5 / 13,047 | 227 |
+| Seed-30 Density-4 | 319,211 | 245,402 | 73,809 | 679 / 15,285 | 36,397 |
+
+Every full fallback in these captures was classified unsafe; the registered profiles recorded
+zero causal failures. These counts show where repair
+certification is rejecting work, but do not establish net savings; the largest-domain rates
+remain low in three workloads and end-to-end timing has not been rerun on this implementation.
+The current profile run metadata records source tree `4c7cd2bd…` and extension `4984184a…`.
+Current release Rust tests pass
+91/91 and the focused Python glacier/Rust plus ice-sheet tests pass 60/60 (one existing Astropy
+warning). Current-source CLSR and held-out gates, remaining M4 adversarial cases and independent
+review are still open.
+
+## M4 final-source arm parity and review-fix verification
+
+After correcting causal-failure counters, the release extension was rebuilt from source tree
+`4c7cd2bd…` (extension `4984184a…`). Full one-step digests match CL, CLR and CLSR on all four
+registered openings: young and mature replacement at 100 kyr, and both seed-30 worlds at 250
+kyr. The ordered call counts are 550, 550, 1,000 and 1,201; the final world-step digests also
+match. The compact manifest and run hashes are in `m4-final-source-arm-parity.json`; raw full
+digests are kept in the private capture with `SHA256SUMS`. These runs were collected serially
+while unrelated issue-1283 simulations were active; elapsed times are
+correctness-run diagnostics only and do not qualify as fair comparisons.
+
+The final-source CLR audit-off profile refresh uses the same source and extension fingerprints.
+It records 19,915 / 90,050 / 22,946 / 319,211 repair attempts for young, mature, historical and
+Density-4 respectively, with fallback counts reconciled by reason and no causal failures in the
+registered worlds. The current branch also has a dense/sparse regression for an unsafe settled
+edge that compares every pass after full-sweep fallback, and a Python integration assertion that
+CLR actually attempted repair. The current-source tests pass: release Rust 91/91, focused Python
+103/103, Ruff and `quality_check.sh` pass. Quiet interleaved CL/CLR/CLSR timing, held-out evidence,
+the remaining plan-v2 adversarial scenarios and independent Claude/Muse reviews remain open.

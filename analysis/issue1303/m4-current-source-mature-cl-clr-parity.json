@@ -1,0 +1,26 @@
+{
+  "workload": "67.4 Myr mature replacement, one 100 kyr step",
+  "opening_sha256": "f0159205445a9a550bb04b45dac97ab11bbfb1b26245b29253f32c86a290f20a",
+  "source_revision": "8403180d5db19c5e15aa6c0db3406a2ed090b114",
+  "backend_dirty": true,
+  "rust_source_tree_sha256": "cbf71c826a8cc1049a413c40c8f12183426c6bb2db1be768e15df9e990184c76",
+  "extension_sha256": "2e9fb11993a551a9498414121a89bc88bb66122bf90a3f457941cef9327a14e3",
+  "arms": [
+    "CL",
+    "CLR"
+  ],
+  "exact_parity": true,
+  "identical_call_count": 550,
+  "identical_world_step_count": 1,
+  "counts": {
+    "step_ice": 183,
+    "ocean_mask": 183,
+    "march_sea_level": 182,
+    "march_glacier": 1,
+    "hydrology_ledgers": 1
+  },
+  "call_digest_sha256": "6aa5e5dd0e2539ed41bc27d4a7182a7c365ad5ecef743ded6eb5faf5220557a3",
+  "world_step_digest_sha256": "009c49ff775132a19d85de37f6f3b2d71db2915172f4ed8b7fbc96c5b0f6aac3",
+  "march_log_digest_sha256": "36628686f555724fdc942452feabccb56bc9e992afa87ad038f2cf9dc1737bd4",
+  "timing_use": "correctness only; do not compare these single-run durations"
+}

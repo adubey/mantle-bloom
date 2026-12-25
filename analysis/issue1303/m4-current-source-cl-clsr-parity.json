@@ -1,0 +1,82 @@
+{
+  "arm_pair": [
+    "CL",
+    "CLSR"
+  ],
+  "exact_parity": true,
+  "extension_sha256": "120c22b0f16d4cab3937c2537b72c7330617bd6e996fe06b3cf94dea160f0085",
+  "purpose": "current-source CLSR correctness parity against CL; one-step timings are not performance comparisons",
+  "rust_source_tree_sha256": "edb263c0ae13bfddd3c205713d52786f6b829655cb2b502ed868fa08ae65d8e9",
+  "schema": 1,
+  "source_revision": "8403180d5db19c5e15aa6c0db3406a2ed090b114",
+  "workloads": [
+    {
+      "call_counts": {
+        "hydrology_ledgers": 1,
+        "march_glacier": 1,
+        "march_sea_level": 182,
+        "ocean_mask": 183,
+        "step_ice": 183
+      },
+      "cl_run_json_sha256": "6d16440ab2b406ce5a68a5d367974eaf886c3d64282af4f4dabad4430e9ef221",
+      "clsr_artifact": "m4-current-source-young-clsr-parity.json",
+      "clsr_run_json_sha256": "a74eacd69d6334b9137b1373631de635df7441dd8f0490240756b70a02de59f7",
+      "exact_parity": true,
+      "horizon_years": 100000,
+      "opening_sha256": "b255f8af73f45f186413fa530d95f2d8eb9adfdb1b72b603a325364e14ec59e2",
+      "ordered_call_count": 550,
+      "workload": "young Density-4"
+    },
+    {
+      "call_counts": {
+        "hydrology_ledgers": 1,
+        "march_glacier": 1,
+        "march_sea_level": 182,
+        "ocean_mask": 183,
+        "step_ice": 183
+      },
+      "cl_run_json_sha256": "883f2b08c7838d0776c59d334a7227f3185cb425d85adb331d1ba4c693ebb52b",
+      "clsr_artifact": "m4-current-source-mature-clsr-parity.json",
+      "clsr_run_json_sha256": "e82cc6e1f8ebec9d033ba8d703efbdd17814813d6734be288924a29271b3a184",
+      "exact_parity": true,
+      "horizon_years": 100000,
+      "opening_sha256": "f0159205445a9a550bb04b45dac97ab11bbfb1b26245b29253f32c86a290f20a",
+      "ordered_call_count": 550,
+      "workload": "mature replacement"
+    },
+    {
+      "call_counts": {
+        "hydrology_ledgers": 1,
+        "march_glacier": 1,
+        "march_sea_level": 332,
+        "ocean_mask": 333,
+        "step_ice": 333
+      },
+      "cl_run_json_sha256": "841c389f5272595540a28955063e2b676f7fe36dc60ffed726436e852425bd02",
+      "clsr_artifact": "m4-current-source-historical-clsr-parity.json",
+      "clsr_run_json_sha256": "c8b7b31e898ca58614f53339ee3b65c9f7992859f2fa6c9dae696269cd9f56fb",
+      "exact_parity": true,
+      "horizon_years": 250000,
+      "opening_sha256": "5f63509129ce6f97a3dab1a383297cc94105f6018d77cd8f5b97f1ca380881f8",
+      "ordered_call_count": 1000,
+      "workload": "seed-30 historical"
+    },
+    {
+      "call_counts": {
+        "hydrology_ledgers": 1,
+        "march_glacier": 1,
+        "march_sea_level": 399,
+        "ocean_mask": 400,
+        "step_ice": 400
+      },
+      "cl_run_json_sha256": "c7fabc88971940f608c0f4d3ce54c918217c8e2c65bc11ce6eddadc29f5f1728",
+      "clsr_artifact": "m4-current-source-density4-clsr-parity.json",
+      "clsr_run_json_sha256": "126c605afd4752be79ea3062c0b86313bc16892c6fc6d9fadd68ced5eab12abf",
+      "exact_parity": true,
+      "horizon_years": 250000,
+      "opening_sha256": "d1563e3f6ab83fd1c09ae924ee0bf75c7e8108dcbe6af45455c3d32f55e4c34c",
+      "ordered_call_count": 1201,
+      "workload": "seed-30 Density-4"
+    }
+  ]
+}

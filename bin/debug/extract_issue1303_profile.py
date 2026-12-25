@@ -55,6 +55,28 @@ C_PROFILE_FIELDS = {
     "peak_working_shape_capacity_bytes",
     "peak_scratch_growth_bytes",
 }
+OPTIMIZED_CACHE_ARMS = {"C", "CL", "CLS", "CLR", "CLSR"}
+REPAIR_ARMS = {"CLR", "CLSR"}
+REPAIR_PROFILE_FIELDS = {
+    "repair_attempts",
+    "repair_successes",
+    "repair_full_fallbacks",
+    "repair_fallback_unsafe",
+    "repair_fallback_unsupported_graph",
+    "repair_fallback_oversized_region",
+    "repair_fallback_mid_sweep",
+    "repair_prepare_ns",
+    "repair_local_sweep_ns",
+    "repair_aborted_sweep_ns",
+    "repair_fallback_sweep_ns",
+    "repair_invalidated_nodes",
+    "repair_invalidated_settled_nodes",
+    "repair_exterior_reopened_nodes",
+    "repair_boundary_checks",
+    "repair_outside_improvements",
+    "repair_alternative_witnesses",
+    "repair_causal_failures",
+}
 
 
 def parse_fields(text: str) -> dict:
@@ -197,7 +219,9 @@ def validate_profile_stream(path: Path, run: dict, run_path: Path) -> list[tuple
         if body_match:
             if current_index is None or outer is not None:
                 raise ValueError(f"{path}: body profile is outside its Rust call")
-            bodies.append(parse_fields(body_match.group(3)))
+            body = parse_fields(body_match.group(3))
+            body["domain_nodes"] = int(body_match.group(2))
+            bodies.append(body)
             continue
         outer_match = OUTER_RE.search(line)
         if outer_match:
@@ -222,7 +246,7 @@ def extract(path: Path, name: str, timings: list[str], run_path: Path, expected_
     def finish_call(outer: dict | None, bodies: list[dict]) -> None:
         if any(body.get("shadow_ns", 0) != 0 or body.get("shadow_edges", 0) != 0 for body in bodies):
             raise ValueError(f"{path}: audit shadow data present in audit-off profile")
-        if expected_arm in ("C", "CL"):
+        if expected_arm in OPTIMIZED_CACHE_ARMS:
             for index, body in enumerate(bodies):
                 missing = C_PROFILE_FIELDS - body.keys()
                 if missing:
@@ -230,8 +254,34 @@ def extract(path: Path, name: str, timings: list[str], run_path: Path, expected_
                         f"{path}: body {index} is missing {expected_arm}-specific profile counters: "
                         f"{', '.join(sorted(missing))}"
                     )
+        if expected_arm in REPAIR_ARMS:
+            for index, body in enumerate(bodies):
+                missing = REPAIR_PROFILE_FIELDS - body.keys()
+                if missing:
+                    raise ValueError(
+                        f"{path}: body {index} is missing {expected_arm}-specific repair counters: "
+                        f"{', '.join(sorted(missing))}"
+                    )
+                if body["repair_attempts"] != body["repair_successes"] + body["repair_full_fallbacks"]:
+                    raise ValueError(f"{path}: body {index} repair attempt outcomes do not reconcile")
+                reason_total = sum(body[field] for field in (
+                    "repair_fallback_unsafe",
+                    "repair_fallback_unsupported_graph",
+                    "repair_fallback_oversized_region",
+                    "repair_fallback_mid_sweep",
+                ))
+                if reason_total != body["repair_full_fallbacks"]:
+                    raise ValueError(f"{path}: body {index} fallback reasons do not reconcile")
         workers = outer.get("rayon_workers", 0) if outer else 0
         per_body = [arm_work(body) for body in bodies]
+        repair_fields = sorted(REPAIR_PROFILE_FIELDS)
+        repair_by_body = [
+            {"body": index, "domain_nodes": body["domain_nodes"],
+             **{field: body[field] for field in repair_fields}}
+            for index, body in enumerate(bodies)
+        ] if expected_arm in REPAIR_ARMS else []
+        largest_repair_body = max(repair_by_body, key=lambda row: row["domain_nodes"], default=None)
+        other_repair_bodies = [row for row in repair_by_body if row is not largest_repair_body]
         keys = per_body[0] if per_body else {
             "cache_duplicate_budget": 0, "allocation_copy": 0, "cache_retention_insert": 0,
             "lazy_rate": 0, "sparse_linear": 0, "repair_later_seed_heap": 0,
@@ -242,6 +292,32 @@ def extract(path: Path, name: str, timings: list[str], run_path: Path, expected_
             "domain_gather_ns": outer.get("domain_gather_us", 0) * 1000 if outer else 0,
             "rayon_workers": workers,
             "body_count": len(bodies),
+            "total_domain_nodes": sum(b["domain_nodes"] for b in bodies),
+            "max_body_domain_nodes": max((b["domain_nodes"] for b in bodies), default=0),
+            "sum_body_repair_invalidated_nodes": sum(b.get("repair_invalidated_nodes", 0) for b in bodies),
+            "sum_body_repair_invalidated_settled_nodes": sum(
+                b.get("repair_invalidated_settled_nodes", 0) for b in bodies
+            ),
+            "sum_body_repair_exterior_reopened_nodes": sum(
+                b.get("repair_exterior_reopened_nodes", 0) for b in bodies
+            ),
+            "sum_body_repair_boundary_checks": sum(b.get("repair_boundary_checks", 0) for b in bodies),
+            "sum_body_repair_alternative_witnesses": sum(
+                b.get("repair_alternative_witnesses", 0) for b in bodies
+            ),
+            "sum_body_repair_causal_failures": sum(
+                b.get("repair_causal_failures", 0) for b in bodies
+            ),
+            "repair_by_body": repair_by_body,
+            "repair_totals": {
+                field: sum(row[field] for row in repair_by_body)
+                for field in repair_fields
+            } if expected_arm in REPAIR_ARMS else {},
+            "repair_largest_domain_body": largest_repair_body,
+            "repair_other_body_totals": {
+                field: sum(row[field] for row in other_repair_bodies)
+                for field in repair_fields
+            } if expected_arm in REPAIR_ARMS else {},
             "body_sum_ns": {key: sum(row[key] for row in per_body) for key in keys},
             "max_body_ns": {key: max((row[key] for row in per_body), default=0) for key in keys},
             "speculation_critical_path_ns": speculation_critical_path_ceiling(
@@ -250,18 +326,18 @@ def extract(path: Path, name: str, timings: list[str], run_path: Path, expected_
             "max_body_cache_capacity_bytes": max((b["peak_shape_capacity_bytes"] for b in bodies), default=0),
             "summed_body_cache_capacity_bytes": sum(b["peak_shape_capacity_bytes"] for b in bodies),
             "max_body_scalar_geometry_rebuilds": max(b["scalar_geometry_rebuilds"] for b in bodies)
-                if expected_arm in ("C", "CL") and bodies else
+                if expected_arm in OPTIMIZED_CACHE_ARMS and bodies else
                 max((b.get("scalar_geometry_rebuilds", 0) for b in bodies), default=0),
             "sum_body_scalar_geometry_rebuilds": sum(b["scalar_geometry_rebuilds"] for b in bodies)
-                if expected_arm in ("C", "CL") else sum(b.get("scalar_geometry_rebuilds", 0) for b in bodies),
+                if expected_arm in OPTIMIZED_CACHE_ARMS else sum(b.get("scalar_geometry_rebuilds", 0) for b in bodies),
             "sum_body_budget_cache_hits": sum(b["budget_cache_hits"] for b in bodies)
-                if expected_arm in ("C", "CL") else sum(b.get("budget_cache_hits", 0) for b in bodies),
+                if expected_arm in OPTIMIZED_CACHE_ARMS else sum(b.get("budget_cache_hits", 0) for b in bodies),
             "sum_body_budget_reductions": sum(b["budget_reductions"] for b in bodies)
-                if expected_arm in ("C", "CL") else sum(b.get("budget_reductions", 0) for b in bodies),
+                if expected_arm in OPTIMIZED_CACHE_ARMS else sum(b.get("budget_reductions", 0) for b in bodies),
             "sum_body_final_budget_cache_hits": sum(b["final_budget_cache_hits"] for b in bodies)
-                if expected_arm in ("C", "CL") else sum(b.get("final_budget_cache_hits", 0) for b in bodies),
+                if expected_arm in OPTIMIZED_CACHE_ARMS else sum(b.get("final_budget_cache_hits", 0) for b in bodies),
             "sum_body_final_budget_reductions": sum(b["final_budget_reductions"] for b in bodies)
-                if expected_arm in ("C", "CL") else sum(b.get("final_budget_reductions", 0) for b in bodies),
+                if expected_arm in OPTIMIZED_CACHE_ARMS else sum(b.get("final_budget_reductions", 0) for b in bodies),
             "sum_scalar_geometry_rebuilds_by_phase": [
                 sum(b.get("scalar_geometry_rebuilds_by_phase", [0] * 6)[i] for b in bodies)
                 for i in range(6)
@@ -313,7 +389,7 @@ def main() -> None:
     parser.add_argument("--seed30-historical-run", type=Path, required=True)
     parser.add_argument("--seed30-density4-run", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--arm", choices=("R", "C", "CL"), default="R")
+    parser.add_argument("--arm", choices=("R", *sorted(OPTIMIZED_CACHE_ARMS)), default="R")
     args = parser.parse_args()
     specs = [
         ("Young Density-4", args.young, args.young_run, "young"),

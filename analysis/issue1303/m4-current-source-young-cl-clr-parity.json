@@ -1,0 +1,26 @@
+{
+  "workload": "young Density-4 warmed opening, one 100 kyr step",
+  "opening_sha256": "b255f8af73f45f186413fa530d95f2d8eb9adfdb1b72b603a325364e14ec59e2",
+  "source_revision": "8403180d5db19c5e15aa6c0db3406a2ed090b114",
+  "backend_dirty": true,
+  "rust_source_tree_sha256": "cbf71c826a8cc1049a413c40c8f12183426c6bb2db1be768e15df9e990184c76",
+  "extension_sha256": "2e9fb11993a551a9498414121a89bc88bb66122bf90a3f457941cef9327a14e3",
+  "arms": [
+    "CL",
+    "CLR"
+  ],
+  "exact_parity": true,
+  "identical_call_count": 550,
+  "identical_world_step_count": 1,
+  "counts": {
+    "step_ice": 183,
+    "ocean_mask": 183,
+    "march_sea_level": 182,
+    "march_glacier": 1,
+    "hydrology_ledgers": 1
+  },
+  "call_digest_sha256": "dece09ee1c18f673fc95c2a8c497b60f023c1ca3ed5cea9ae71eedf99bb9b419",
+  "world_step_digest_sha256": "b8a22fdf41849591e82bb5b9073e3a06cf2b3aff7c501d9018a419902fd03e7d",
+  "march_log_digest_sha256": "bfbb9699fa654adeea19609bc8ae25c08ff87ae854089a31ea40e7ddfd581d29",
+  "timing_use": "correctness only; do not compare these single-run durations"
+}

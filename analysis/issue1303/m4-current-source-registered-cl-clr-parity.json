@@ -1,0 +1,95 @@
+{
+  "source_revision": "8403180d5db19c5e15aa6c0db3406a2ed090b114",
+  "backend_dirty": true,
+  "rust_source_tree_sha256": "cbf71c826a8cc1049a413c40c8f12183426c6bb2db1be768e15df9e990184c76",
+  "extension_sha256": "2e9fb11993a551a9498414121a89bc88bb66122bf90a3f457941cef9327a14e3",
+  "workloads": [
+    {
+      "workload": "young Density-4 warmed opening, one 100 kyr step",
+      "opening_sha256": "b255f8af73f45f186413fa530d95f2d8eb9adfdb1b72b603a325364e14ec59e2",
+      "arms": [
+        "CL",
+        "CLR"
+      ],
+      "exact_parity": true,
+      "identical_call_count": 550,
+      "identical_world_step_count": 1,
+      "counts": {
+        "step_ice": 183,
+        "ocean_mask": 183,
+        "march_sea_level": 182,
+        "march_glacier": 1,
+        "hydrology_ledgers": 1
+      },
+      "call_digest_sha256": "dece09ee1c18f673fc95c2a8c497b60f023c1ca3ed5cea9ae71eedf99bb9b419",
+      "world_step_digest_sha256": "b8a22fdf41849591e82bb5b9073e3a06cf2b3aff7c501d9018a419902fd03e7d",
+      "march_log_digest_sha256": "bfbb9699fa654adeea19609bc8ae25c08ff87ae854089a31ea40e7ddfd581d29",
+      "horizon_years": 100000
+    },
+    {
+      "workload": "67.4 Myr mature replacement, one 100 kyr step",
+      "opening_sha256": "f0159205445a9a550bb04b45dac97ab11bbfb1b26245b29253f32c86a290f20a",
+      "arms": [
+        "CL",
+        "CLR"
+      ],
+      "exact_parity": true,
+      "identical_call_count": 550,
+      "identical_world_step_count": 1,
+      "counts": {
+        "step_ice": 183,
+        "ocean_mask": 183,
+        "march_sea_level": 182,
+        "march_glacier": 1,
+        "hydrology_ledgers": 1
+      },
+      "call_digest_sha256": "6aa5e5dd0e2539ed41bc27d4a7182a7c365ad5ecef743ded6eb5faf5220557a3",
+      "world_step_digest_sha256": "009c49ff775132a19d85de37f6f3b2d71db2915172f4ed8b7fbc96c5b0f6aac3",
+      "march_log_digest_sha256": "36628686f555724fdc942452feabccb56bc9e992afa87ad038f2cf9dc1737bd4",
+      "horizon_years": 100000
+    },
+    {
+      "workload": "Seed-30 historical",
+      "horizon_years": 250000,
+      "opening_sha256": "5f63509129ce6f97a3dab1a383297cc94105f6018d77cd8f5b97f1ca380881f8",
+      "arms": [
+        "CL",
+        "CLR"
+      ],
+      "exact_parity": true,
+      "identical_call_count": 1000,
+      "identical_world_step_count": 1,
+      "counts": {
+        "step_ice": 333,
+        "ocean_mask": 333,
+        "march_sea_level": 332,
+        "march_glacier": 1,
+        "hydrology_ledgers": 1
+      },
+      "verification": "march_parity.py compare reported identical full call and world-step records; transient raw digests were removed after comparison"
+    },
+    {
+      "workload": "Seed-30 Density-4",
+      "horizon_years": 250000,
+      "opening_sha256": "d1563e3f6ab83fd1c09ae924ee0bf75c7e8108dcbe6af45455c3d32f55e4c34c",
+      "arms": [
+        "CL",
+        "CLR"
+      ],
+      "exact_parity": true,
+      "identical_call_count": 1201,
+      "identical_world_step_count": 1,
+      "counts": {
+        "step_ice": 400,
+        "ocean_mask": 400,
+        "march_sea_level": 399,
+        "march_glacier": 1,
+        "hydrology_ledgers": 1
+      },
+      "verification": "march_parity.py compare reported identical full call and world-step records; transient raw digests were removed after comparison"
+    }
+  ],
+  "timing_use": "correctness only; no performance comparison",
+  "current_rust_source_tree_sha256": "667c924e0b7d61fc55dfa76e8ac415da9e65fbb99db7d31b6d9fce1022848551",
+  "post_run_source_change": "test-only two-repair differential fixture; rebuilding the release extension retained the same SHA-256"
+}

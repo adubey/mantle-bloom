@@ -15,9 +15,13 @@
     "step_records_identical": true
   },
   "extension_sha256": "c9fa0945ad76c2dcc8d2594b798be9c9ed340405bf3cffcb5bbecc39a20d441c",
-  "interpretation": "diagnostic only: load averages were 19.4\u201322.1; timing-only records do not contain ordered-call counts; exactness was checked in separate matched digest runs.",
+  "interpretation": "diagnostic only: one-minute pre-run load averages were 22.11\u201326.34; timing-only records omit ordered-call counts; exactness was checked in separate matched digest runs.",
   "median_cpu_speedup_pct": -5.441061674490088,
   "median_wall_speedup_pct": -2.831606621208882,
+  "one_minute_load_average_range": [
+    22.11083984375,
+    26.3408203125
+  ],
   "opening_sha256": "b255f8af73f45f186413fa530d95f2d8eb9adfdb1b72b603a325364e14ec59e2",
   "paired_cpu_speedup_pct": [
     -5.441061674490088,
@@ -121,6 +125,26 @@
       }
     }
   ],
+  "profile": {
+    "audit_enabled": false,
+    "capture_identity": "c78832c7397a684667fe17e0823a40e59821e8b52bc9071bc78347cdfd2a25ef",
+    "extension_sha256": "c9fa0945ad76c2dcc8d2594b798be9c9ed340405bf3cffcb5bbecc39a20d441c",
+    "opening_sha256": "b255f8af73f45f186413fa530d95f2d8eb9adfdb1b72b603a325364e14ec59e2",
+    "profile_enabled": true,
+    "profile_records": 1697,
+    "profile_records_note": "1697 emitted profile records include 1514 per-body records and 183 per-call aggregate records; repair totals are summed from per-body records only.",
+    "repair_totals": {
+      "repair_attempts": 19915,
+      "repair_boundary_checks": 290174,
+      "repair_full_fallbacks": 14233,
+      "repair_invalidated_nodes": 205113,
+      "repair_successes": 5682
+    },
+    "run_id": "f5892f4dddb148fa8ec26bd44c330de8",
+    "selected_arm": "CLR",
+    "source_revision": "8403180d5db19c5e15aa6c0db3406a2ed090b114",
+    "timing_not_used_for_selection": true
+  },
   "profile_enabled": false,
   "rayon_workers": "default (unset)",
   "rust_source_tree_sha256": "180ceb73f71e3bd05188cbe6b35cb18d76ecf4d75dcfbd0f579fffcd153c7e15",

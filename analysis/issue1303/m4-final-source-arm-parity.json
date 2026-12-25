@@ -1,0 +1,140 @@
+{
+  "arms": [
+    "CL",
+    "CLR",
+    "CLSR"
+  ],
+  "exact_parity": true,
+  "extension_sha256": "4984184a5c2aaa5310a56332f8fd9ad25451e813977113f140b0d491d689e9d9",
+  "purpose": "current-source, one-step correctness parity for all M4 arms; elapsed times are excluded from performance claims",
+  "raw_run_location": "Private issue-1303 capture; full-run JSON filenames and checksums are recorded in this manifest and the capture has a SHA256SUMS file.",
+  "rust_source_tree_sha256": "4c7cd2bdd08de897867c5a082370902a442057de99b5efb39309e9233748c8ab",
+  "schema": 1,
+  "source_revision": "8403180d5db19c5e15aa6c0db3406a2ed090b114",
+  "workloads": [
+    {
+      "call_counts": {
+        "hydrology_ledgers": 1,
+        "march_glacier": 1,
+        "march_sea_level": 182,
+        "ocean_mask": 183,
+        "step_ice": 183
+      },
+      "exact_parity_vs_CL": {
+        "CLR": true,
+        "CLSR": true
+      },
+      "horizon_years": 100000,
+      "opening_sha256": "b255f8af73f45f186413fa530d95f2d8eb9adfdb1b72b603a325364e14ec59e2",
+      "ordered_call_count": 550,
+      "run_json": {
+        "CL": {
+          "artifact": "m4-final-source-young-cl.json",
+          "sha256": "9e64fac77a447ec36445365905112ce86a6d6b7cf0ba89d802094397f2235535"
+        },
+        "CLR": {
+          "artifact": "m4-final-source-young-clr.json",
+          "sha256": "087c7771ff5c3b60e76f9a7cb949b30b377d64602459a0fbc0f6eb30e222c018"
+        },
+        "CLSR": {
+          "artifact": "m4-final-source-young-clsr.json",
+          "sha256": "c4803b3d42b5cd6463acb9475c08bc3a2851050af80c2f92080025f44ff95620"
+        }
+      },
+      "workload": "young Density-4"
+    },
+    {
+      "call_counts": {
+        "hydrology_ledgers": 1,
+        "march_glacier": 1,
+        "march_sea_level": 182,
+        "ocean_mask": 183,
+        "step_ice": 183
+      },
+      "exact_parity_vs_CL": {
+        "CLR": true,
+        "CLSR": true
+      },
+      "horizon_years": 100000,
+      "opening_sha256": "f0159205445a9a550bb04b45dac97ab11bbfb1b26245b29253f32c86a290f20a",
+      "ordered_call_count": 550,
+      "run_json": {
+        "CL": {
+          "artifact": "m4-final-source-mature-cl.json",
+          "sha256": "fba88a92f7d07e8a4159feee127e6b19181a12b841454da04073ff52139a0420"
+        },
+        "CLR": {
+          "artifact": "m4-final-source-mature-clr.json",
+          "sha256": "daa5ac43dece9cbd9c1478a3cf3f6d290c18045aa52b914f6817490567fe7e1c"
+        },
+        "CLSR": {
+          "artifact": "m4-final-source-mature-clsr.json",
+          "sha256": "974fe06f8b9d11aef834879e0c6896ff03639c5510967a97834d9ac63311c177"
+        }
+      },
+      "workload": "mature replacement"
+    },
+    {
+      "call_counts": {
+        "hydrology_ledgers": 1,
+        "march_glacier": 1,
+        "march_sea_level": 332,
+        "ocean_mask": 333,
+        "step_ice": 333
+      },
+      "exact_parity_vs_CL": {
+        "CLR": true,
+        "CLSR": true
+      },
+      "horizon_years": 250000,
+      "opening_sha256": "5f63509129ce6f97a3dab1a383297cc94105f6018d77cd8f5b97f1ca380881f8",
+      "ordered_call_count": 1000,
+      "run_json": {
+        "CL": {
+          "artifact": "m4-final-source-historical-cl.json",
+          "sha256": "b270a5c71910df495475b7767737599c4f614403a20e23ce1c1f176f5dae862b"
+        },
+        "CLR": {
+          "artifact": "m4-final-source-historical-clr.json",
+          "sha256": "4224b7d6cbdf150684aac4d793a3874de15f31b2941c55136ecaf22194138cf8"
+        },
+        "CLSR": {
+          "artifact": "m4-final-source-historical-clsr.json",
+          "sha256": "784e5ce8bd0f05d60963c44ec6891bdf0110656b22014b68e9ac293951a67f13"
+        }
+      },
+      "workload": "seed-30 historical"
+    },
+    {
+      "call_counts": {
+        "hydrology_ledgers": 1,
+        "march_glacier": 1,
+        "march_sea_level": 399,
+        "ocean_mask": 400,
+        "step_ice": 400
+      },
+      "exact_parity_vs_CL": {
+        "CLR": true,
+        "CLSR": true
+      },
+      "horizon_years": 250000,
+      "opening_sha256": "d1563e3f6ab83fd1c09ae924ee0bf75c7e8108dcbe6af45455c3d32f55e4c34c",
+      "ordered_call_count": 1201,
+      "run_json": {
+        "CL": {
+          "artifact": "m4-final-source-density4-cl.json",
+          "sha256": "0f46f63ffc0b995a105a0f13a669db5205f65abd5d6cdb90da42f55f525d7f54"
+        },
+        "CLR": {
+          "artifact": "m4-final-source-density4-clr.json",
+          "sha256": "5b2e571aa9c32f211e8ac3386d7e78a9348741624336f71d2070ceb5e76d348d"
+        },
+        "CLSR": {
+          "artifact": "m4-final-source-density4-clsr.json",
+          "sha256": "f5d201d8721338fd37fb8f42d9dbb0077eb658e05ddd41fb192f84b5fa60a913"
+        }
+      },
+      "workload": "seed-30 Density-4"
+    }
+  ]
+}

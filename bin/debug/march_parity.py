@@ -405,7 +405,8 @@ def cmd_digest(args) -> None:
             "profile_call_count": profile_call_index,
             "timing_only": args.timing_only,
             "sparse_density_threshold": (
-                _sparse_density_threshold() if build["selected_arm"] == "CLS" else None
+                _sparse_density_threshold()
+                if build["selected_arm"] in ("CLS", "CLSR") else None
             ),
         },
         "capture_identity": capture_identity,

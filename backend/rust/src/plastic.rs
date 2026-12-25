@@ -107,6 +107,26 @@ pub struct SweepScratch {
     profile: Option<PlasticProfile>,
     audit_enabled: bool,
     initial_capacity_bytes: usize,
+    #[cfg(test)]
+    capture_passes: bool,
+    #[cfg(test)]
+    raw_surface: Vec<(usize, u64)>,
+    #[cfg(test)]
+    pass_snapshots: Vec<PassSnapshot>,
+}
+
+#[cfg(test)]
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct PassSnapshot {
+    attempt: usize,
+    raw_surface_bits: Vec<(usize, u64)>,
+    clipped_surface_bits: Vec<u64>,
+    reachable: Vec<bool>,
+    active: Vec<bool>,
+    phi_bits: Vec<u64>,
+    depth_bits: Vec<u64>,
+    cover_bits: Vec<u64>,
+    dropped_nodes: Vec<usize>,
 }
 
 /// Per-body diagnostic counters; worker times are summed effort, not elapsed wall time (#1303).
@@ -129,8 +149,21 @@ pub struct PlasticProfile {
     pub repair_attempts: u64,
     pub repair_successes: u64,
     pub repair_full_fallbacks: u64,
+    pub repair_fallback_unsafe: u64,
+    pub repair_fallback_unsupported_graph: u64,
+    pub repair_fallback_oversized_region: u64,
+    pub repair_fallback_mid_sweep: u64,
+    pub repair_prepare_ns: u128,
+    pub repair_local_sweep_ns: u128,
+    pub repair_aborted_sweep_ns: u128,
+    pub repair_fallback_sweep_ns: u128,
     pub repair_invalidated_nodes: u64,
+    pub repair_invalidated_settled_nodes: u64,
+    pub repair_exterior_reopened_nodes: u64,
     pub repair_boundary_checks: u64,
+    pub repair_outside_improvements: u64,
+    pub repair_alternative_witnesses: u64,
+    pub repair_causal_failures: u64,
     pub noncausal_candidates: u64,
     pub nonfinite_candidates: u64,
     pub shadow_noncausal: u64,
@@ -216,8 +249,21 @@ impl PlasticProfile {
         self.repair_attempts += other.repair_attempts;
         self.repair_successes += other.repair_successes;
         self.repair_full_fallbacks += other.repair_full_fallbacks;
+        self.repair_fallback_unsafe += other.repair_fallback_unsafe;
+        self.repair_fallback_unsupported_graph += other.repair_fallback_unsupported_graph;
+        self.repair_fallback_oversized_region += other.repair_fallback_oversized_region;
+        self.repair_fallback_mid_sweep += other.repair_fallback_mid_sweep;
+        self.repair_prepare_ns += other.repair_prepare_ns;
+        self.repair_local_sweep_ns += other.repair_local_sweep_ns;
+        self.repair_aborted_sweep_ns += other.repair_aborted_sweep_ns;
+        self.repair_fallback_sweep_ns += other.repair_fallback_sweep_ns;
         self.repair_invalidated_nodes += other.repair_invalidated_nodes;
+        self.repair_invalidated_settled_nodes += other.repair_invalidated_settled_nodes;
+        self.repair_exterior_reopened_nodes += other.repair_exterior_reopened_nodes;
         self.repair_boundary_checks += other.repair_boundary_checks;
+        self.repair_outside_improvements += other.repair_outside_improvements;
+        self.repair_alternative_witnesses += other.repair_alternative_witnesses;
+        self.repair_causal_failures += other.repair_causal_failures;
         self.noncausal_candidates += other.noncausal_candidates;
         self.nonfinite_candidates += other.nonfinite_candidates;
         self.shadow_noncausal += other.shadow_noncausal;
@@ -320,9 +366,38 @@ impl SweepScratch {
             profile: None,
             audit_enabled: false,
             initial_capacity_bytes: 0,
+            #[cfg(test)]
+            capture_passes: false,
+            #[cfg(test)]
+            raw_surface: Vec::new(),
+            #[cfg(test)]
+            pass_snapshots: Vec::new(),
         };
         scratch.initial_capacity_bytes = scratch.capacity_bytes();
         scratch
+    }
+
+    #[cfg(test)]
+    fn record_pass_snapshot(
+        &mut self,
+        attempt: usize,
+        depth: &[f64],
+        cover: &[f64],
+        dropped_nodes: &[usize],
+    ) {
+        if self.capture_passes {
+            self.pass_snapshots.push(PassSnapshot {
+                attempt,
+                raw_surface_bits: self.raw_surface.clone(),
+                clipped_surface_bits: self.surface.iter().map(|value| value.to_bits()).collect(),
+                reachable: self.done.clone(),
+                active: self.active.clone(),
+                phi_bits: self.phi.iter().map(|value| value.to_bits()).collect(),
+                depth_bits: depth.iter().map(|value| value.to_bits()).collect(),
+                cover_bits: cover.iter().map(|value| value.to_bits()).collect(),
+                dropped_nodes: dropped_nodes.to_vec(),
+            });
+        }
     }
 
     fn enable_local_repair(&mut self) {
@@ -613,6 +688,10 @@ fn is_causal_candidate(candidate: f64, upstream: f64) -> bool {
     candidate.is_finite() && candidate >= upstream
 }
 
+fn is_alternative_witness(candidate: f64, retained: f64) -> bool {
+    candidate.is_finite() && retained.is_finite() && candidate.to_bits() == retained.to_bits()
+}
+
 #[inline]
 fn certify_repair_edge(candidate: f64, upstream: f64, repair_safe: &mut bool) -> bool {
     if !is_causal_candidate(candidate, upstream) {
@@ -713,6 +792,11 @@ fn plastic_sweep<const AUDIT: bool>(
     if local_repair {
         for position in 0..scratch.repair_nodes.len() {
             let i = scratch.repair_nodes[position];
+            if scratch.done[i] {
+                if let Some(profile) = &mut scratch.profile {
+                    profile.repair_invalidated_settled_nodes += 1;
+                }
+            }
             scratch.surface[i] = f64::INFINITY;
             scratch.done[i] = false;
             scratch.repair_parent[i] = u32::MAX;
@@ -743,9 +827,11 @@ fn plastic_sweep<const AUDIT: bool>(
     macro_rules! for_sweep_node {
         ($node:ident, $body:block) => {
             if local_repair {
-                for position in 0..scratch.repair_nodes.len() {
+                let mut position = 0;
+                while position < scratch.repair_nodes.len() {
                     let $node = scratch.repair_nodes[position];
                     $body
+                    position += 1;
                 }
             } else {
                 for_active_node!($node, $body)
@@ -781,6 +867,11 @@ fn plastic_sweep<const AUDIT: bool>(
                     dom.length[e],
                 );
                 if !is_causal_candidate(candidate, source) {
+                    if candidate.is_finite() && candidate < source {
+                        if let Some(profile) = &mut scratch.profile {
+                            profile.repair_causal_failures += 1;
+                        }
+                    }
                     scratch.repair_safe = false;
                     return false;
                 }
@@ -795,7 +886,21 @@ fn plastic_sweep<const AUDIT: bool>(
             }
             let (t, b_m, h_m) = margin_point(dom, i, e, j, phi, sea_level, d);
             let margin_surface = b_m + h_m;
-            let cand = upwind(margin_surface, b_m, dom.bed[i], dom.c[i], t * dom.length[e]);
+            let step_m = t * dom.length[e];
+            if scratch.local_repair_enabled
+                && (!t.is_finite()
+                    || !b_m.is_finite()
+                    || !h_m.is_finite()
+                    || !margin_surface.is_finite()
+                    || !step_m.is_finite()
+                    || step_m <= 0.0)
+            {
+                scratch.repair_safe = false;
+                if local_repair {
+                    return false;
+                }
+            }
+            let cand = upwind(margin_surface, b_m, dom.bed[i], dom.c[i], step_m);
             if !cand.is_finite() {
                 scratch.repair_safe = false;
                 if local_repair {
@@ -803,6 +908,11 @@ fn plastic_sweep<const AUDIT: bool>(
                 }
             }
             if scratch.local_repair_enabled && !is_causal_candidate(cand, margin_surface) {
+                if cand.is_finite() && cand < margin_surface {
+                    if let Some(profile) = &mut scratch.profile {
+                        profile.repair_causal_failures += 1;
+                    }
+                }
                 scratch.repair_safe = false;
                 if local_repair {
                     return false;
@@ -861,7 +971,14 @@ fn plastic_sweep<const AUDIT: bool>(
                 continue;
             }
             let candidate = upwind(s, dom.bed[i], dom.bed[j], dom.c[j], dom.length[e]);
-            if scratch.local_repair_enabled && !certify_repair_edge(candidate, s, &mut scratch.repair_safe) {
+            if scratch.local_repair_enabled
+                && !certify_repair_edge(candidate, s, &mut scratch.repair_safe)
+            {
+                if candidate.is_finite() && candidate < s {
+                    if let Some(profile) = &mut scratch.profile {
+                        profile.repair_causal_failures += 1;
+                    }
+                }
                 if local_repair {
                     return false;
                 }
@@ -871,8 +988,37 @@ fn plastic_sweep<const AUDIT: bool>(
                     profile.repair_boundary_checks += 1;
                 }
                 if !is_causal_candidate(candidate, s) || candidate < scratch.surface[j] {
+                    if candidate.is_finite() && candidate < s {
+                        if let Some(profile) = &mut scratch.profile {
+                            profile.repair_causal_failures += 1;
+                        }
+                    }
+                    if candidate < scratch.surface[j] {
+                        if let Some(profile) = &mut scratch.profile {
+                            profile.repair_outside_improvements += 1;
+                            profile.repair_exterior_reopened_nodes += u64::from(scratch.done[j]);
+                        }
+                        if scratch.repair_nodes.len().saturating_mul(4)
+                            > dom.nodes.len().saturating_mul(3)
+                        {
+                            scratch.repair_safe = false;
+                            return false;
+                        }
+                        scratch.repair_region[j] = true;
+                        scratch.repair_nodes.push(j);
+                        scratch.done[j] = false;
+                        scratch.surface[j] = candidate;
+                        scratch.repair_parent[j] = i as u32;
+                        scratch.heap.push_or_decrease(j as u32, &scratch.surface);
+                        continue;
+                    }
                     scratch.repair_safe = false;
                     return false;
+                }
+                if scratch.done[j] && is_alternative_witness(candidate, scratch.surface[j]) {
+                    if let Some(profile) = &mut scratch.profile {
+                        profile.repair_alternative_witnesses += 1;
+                    }
                 }
                 continue;
             }
@@ -955,6 +1101,26 @@ fn plastic_sweep<const AUDIT: bool>(
     }
     if let (Some(profile), Some(start)) = (&mut scratch.profile, shadow_start) {
         profile.shadow_ns += start.elapsed().as_nanos();
+    }
+
+    #[cfg(test)]
+    if scratch.capture_passes {
+        let surface = &scratch.surface;
+        let active = &scratch.active;
+        let done = &scratch.done;
+        scratch.raw_surface.clear();
+        scratch.raw_surface.extend(
+            surface
+                .iter()
+                .zip(active)
+                .enumerate()
+                .filter_map(|(i, (&value, &is_active))| {
+                    is_active.then_some((
+                        i,
+                        if done[i] { value } else { f64::INFINITY }.to_bits(),
+                    ))
+                }),
+        );
     }
 
     let clip_start = scratch.profile.as_ref().map(|_| std::time::Instant::now());
@@ -1046,6 +1212,16 @@ fn plastic_sweep<const AUDIT: bool>(
         scratch.touched.sort_unstable();
     }
 
+    if scratch.local_repair_enabled {
+        for i in 0..n {
+            if !active[i] {
+                scratch.surface[i] = f64::NAN;
+                scratch.done[i] = false;
+                scratch.repair_parent[i] = u32::MAX;
+            }
+        }
+    }
+
     if let (Some(profile), Some(start)) = (&mut scratch.profile, integration_start) {
         profile.integration_ns += start.elapsed().as_nanos();
     }
@@ -1059,14 +1235,14 @@ fn repair_graph_supported(dom: &LocalDomain) -> bool {
         }
         for edge in dom.indptr[i] as usize..dom.indptr[i + 1] as usize {
             let neighbor = dom.nbr[edge];
-            if neighbor < 0 {
-                continue;
-            }
-            let j = neighbor as usize;
             let length = dom.length[edge];
             if !length.is_finite() || length <= 0.0 {
                 return false;
             }
+            if neighbor < 0 {
+                continue;
+            }
+            let j = neighbor as usize;
             let reverse = (dom.indptr[j] as usize..dom.indptr[j + 1] as usize)
                 .find(|&candidate| dom.nbr[candidate] == i as i32);
             let Some(reverse) = reverse else {
@@ -1080,20 +1256,42 @@ fn repair_graph_supported(dom: &LocalDomain) -> bool {
     true
 }
 
-fn prepare_repair_region(dom: &LocalDomain, scratch: &mut SweepScratch) -> bool {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum RepairFallbackReason {
+    UnsafeCertificate,
+    UnsupportedGraph,
+    OversizedRegion,
+    MidSweepAbort,
+}
+
+fn record_repair_fallback(profile: &mut PlasticProfile, reason: RepairFallbackReason) {
+    profile.repair_full_fallbacks += 1;
+    match reason {
+        RepairFallbackReason::UnsafeCertificate => profile.repair_fallback_unsafe += 1,
+        RepairFallbackReason::UnsupportedGraph => profile.repair_fallback_unsupported_graph += 1,
+        RepairFallbackReason::OversizedRegion => profile.repair_fallback_oversized_region += 1,
+        RepairFallbackReason::MidSweepAbort => profile.repair_fallback_mid_sweep += 1,
+    }
+}
+
+fn prepare_repair_region(
+    dom: &LocalDomain,
+    scratch: &mut SweepScratch,
+) -> Result<(), RepairFallbackReason> {
     for &i in &scratch.repair_nodes {
         scratch.repair_region[i] = false;
     }
     scratch.repair_nodes.clear();
     scratch.repair_frontier.clear();
 
-    if !scratch.local_repair_enabled
-        || !scratch.repair_safe
-        || scratch.audit_enabled
-        || scratch.dropped_nodes.is_empty()
-        || !repair_graph_supported(dom)
-    {
-        return false;
+    if !scratch.repair_safe {
+        return Err(RepairFallbackReason::UnsafeCertificate);
+    }
+    if !scratch.local_repair_enabled || scratch.audit_enabled || scratch.dropped_nodes.is_empty() {
+        return Err(RepairFallbackReason::UnsupportedGraph);
+    }
+    if !repair_graph_supported(dom) {
+        return Err(RepairFallbackReason::UnsupportedGraph);
     }
 
     for &dropped in &scratch.dropped_nodes {
@@ -1138,9 +1336,9 @@ fn prepare_repair_region(dom: &LocalDomain, scratch: &mut SweepScratch) -> bool 
             scratch.repair_region[i] = false;
         }
         scratch.repair_nodes.clear();
-        return false;
+        return Err(RepairFallbackReason::OversizedRegion);
     }
-    true
+    Ok(())
 }
 
 fn build_shape(
@@ -1217,17 +1415,33 @@ fn build_shape(
             };
         }
         let mut use_local_repair = false;
+        let mut initial_repair_region_nodes = 0;
         if attempt > 0 && scratch.local_repair_enabled {
             if let Some(profile) = &mut scratch.profile {
                 profile.repair_attempts += 1;
             }
-            use_local_repair = prepare_repair_region(dom, scratch);
-            if !use_local_repair {
-                if let Some(profile) = &mut scratch.profile {
-                    profile.repair_full_fallbacks += 1;
+            let prepare_start = scratch.profile.as_ref().map(|_| std::time::Instant::now());
+            let prepare_result = prepare_repair_region(dom, scratch);
+            if let (Some(profile), Some(start)) = (&mut scratch.profile, prepare_start) {
+                profile.repair_prepare_ns += start.elapsed().as_nanos();
+            }
+            match prepare_result {
+                Ok(()) => {
+                    use_local_repair = true;
+                    initial_repair_region_nodes = scratch.repair_nodes.len();
+                }
+                Err(reason) => {
+                    if let Some(profile) = &mut scratch.profile {
+                        record_repair_fallback(profile, reason);
+                    }
                 }
             }
         }
+        let attempt_sweep_start = if attempt > 0 && scratch.local_repair_enabled {
+            scratch.profile.as_ref().map(|_| std::time::Instant::now())
+        } else {
+            None
+        };
         let local_sweep_ok = if use_local_repair {
             plastic_sweep::<false>(
                 dom,
@@ -1262,10 +1476,25 @@ fn build_shape(
                 false,
             )
         };
+        if let (Some(profile), Some(start)) = (&mut scratch.profile, attempt_sweep_start) {
+            let elapsed = start.elapsed().as_nanos();
+            if use_local_repair && local_sweep_ok {
+                profile.repair_local_sweep_ns += elapsed;
+            } else if use_local_repair {
+                profile.repair_aborted_sweep_ns += elapsed;
+            } else {
+                profile.repair_fallback_sweep_ns += elapsed;
+            }
+        }
         if use_local_repair && !local_sweep_ok {
             if let Some(profile) = &mut scratch.profile {
-                profile.repair_full_fallbacks += 1;
+                record_repair_fallback(profile, RepairFallbackReason::MidSweepAbort);
             }
+            let fallback_start = if scratch.profile.is_some() {
+                Some(std::time::Instant::now())
+            } else {
+                None
+            };
             if scratch.profile.is_some() && scratch.audit_enabled {
                 plastic_sweep::<true>(
                     dom,
@@ -1289,10 +1518,13 @@ fn build_shape(
                     false,
                 );
             }
+            if let (Some(profile), Some(start)) = (&mut scratch.profile, fallback_start) {
+                profile.repair_fallback_sweep_ns += start.elapsed().as_nanos();
+            }
         } else if use_local_repair {
             if let Some(profile) = &mut scratch.profile {
                 profile.repair_successes += 1;
-                profile.repair_invalidated_nodes += scratch.repair_nodes.len() as u64;
+                profile.repair_invalidated_nodes += initial_repair_region_nodes as u64;
             }
         }
         let flotation_start = scratch.profile.as_ref().map(|_| std::time::Instant::now());
@@ -1326,6 +1558,11 @@ fn build_shape(
         }
         if let (Some(profile), Some(start)) = (&mut scratch.profile, flotation_start) {
             profile.flotation_check_ns += start.elapsed().as_nanos();
+        }
+        #[cfg(test)]
+        if scratch.capture_passes {
+            let dropped_nodes = scratch.dropped_nodes.clone();
+            scratch.record_pass_snapshot(attempt, &depth, &cover, &dropped_nodes);
         }
         if !any_floating {
             break;
@@ -3006,6 +3243,8 @@ mod tests {
         dom.indptr.clear();
         dom.nbr.clear();
         dom.length.clear();
+        dom.nbr_bed.clear();
+        dom.nbr_ocean.clear();
         dom.nodes = (0..adjacency.len()).collect();
         dom.indptr.push(0);
         for (i, neighbors) in adjacency.iter().enumerate() {
@@ -3310,6 +3549,8 @@ mod tests {
         assert!(profile.repair_attempts > 0);
         assert!(profile.repair_successes > 0);
         assert!(profile.repair_invalidated_nodes < dom.nodes.len() as u64);
+        assert!(profile.repair_prepare_ns > 0);
+        assert!(profile.repair_local_sweep_ns > 0);
 
         let mut asymmetric = build_line_domain(100, false);
         asymmetric.phi.fill(-1.0);
@@ -3361,9 +3602,8 @@ mod tests {
             ((state >> 32) as u32) as f64 / u32::MAX as f64
         };
         let mut total_successes = 0_u64;
-        let mut multi_repair_cases = 0_u64;
         for case in 0..24 {
-            let mut dom = build_line_domain(42, false);
+            let mut dom = make_symmetric_irregular_domain();
             for i in 0..dom.nodes.len() {
                 dom.phi[i] = -20.0 + 40.0 * next();
                 dom.bed[i] = -600.0 + 1_200.0 * next();
@@ -3381,7 +3621,7 @@ mod tests {
                     let neighbor = dom.nbr[edge];
                     if neighbor >= 0 {
                         let neighbor = neighbor as usize;
-                        dom.length[edge] = 10.0 + (i.min(neighbor) % 5) as f64;
+                        dom.length[edge] = 5.0 + ((i + neighbor) % 7) as f64 * 0.7;
                         dom.nbr_bed[edge] = dom.bed[neighbor];
                         dom.nbr_ocean[edge] = dom.ocean[neighbor];
                     }
@@ -3390,26 +3630,28 @@ mod tests {
             let mut scratch = SweepScratch::new(dom.nodes.len());
             scratch.enable_local_repair();
             scratch.profile = Some(PlasticProfile::default());
+            scratch.capture_passes = true;
             for d in [0.0, 10.0] {
+                scratch.pass_snapshots.clear();
                 let actual = build_shape(&dom, d, 0.0, &mut scratch, None);
+                let mut expected_scratch = SweepScratch::new(dom.nodes.len());
+                expected_scratch.capture_passes = true;
                 let expected = reference::build_shape(
                     &dom,
                     d,
                     0.0,
-                    &mut SweepScratch::new(dom.nodes.len()),
+                    &mut expected_scratch,
                 );
                 assert_eq!(actual.active, expected.active, "case={case} d={d}");
                 assert_eq!(bits(&actual.depth), bits(&expected.depth), "case={case} d={d}");
                 assert_eq!(bits(&actual.cover), bits(&expected.cover), "case={case} d={d}");
                 assert_eq!(bits(&actual.thickness), bits(&expected.thickness), "case={case} d={d}");
                 assert_eq!(actual.volume.to_bits(), expected.volume.to_bits(), "case={case} d={d}");
+                assert_eq!(scratch.pass_snapshots, expected_scratch.pass_snapshots, "case={case} d={d}");
             }
-            let profile = scratch.profile.as_ref().unwrap();
-            total_successes += profile.repair_successes;
-            multi_repair_cases += u64::from(profile.repair_successes >= 2);
+            total_successes += scratch.profile.as_ref().unwrap().repair_successes;
         }
         assert!(total_successes > 0, "weighted cases never accepted repair");
-        assert!(multi_repair_cases > 0, "no weighted case accepted two repairs");
     }
 
     #[test]
@@ -3473,6 +3715,124 @@ mod tests {
     }
 
     #[test]
+    fn alternative_witness_requires_an_exact_finite_match() {
+        assert!(is_alternative_witness(3.0, 3.0));
+        assert!(!is_alternative_witness(3.0_f64.next_up(), 3.0));
+        assert!(!is_alternative_witness(f64::INFINITY, f64::INFINITY));
+        assert!(!is_alternative_witness(0.0, -0.0));
+    }
+
+    #[test]
+    fn local_flotation_repair_accepts_two_cascading_repairs_in_one_shape() {
+        for sparse_geometry in [false, true] {
+            let mut dom = make_symmetric_irregular_domain();
+            for i in 0..dom.nodes.len() {
+                dom.phi[i] = if i < 8 { -1.0 } else { 1.0 };
+                dom.bed[i] = 0.0;
+                dom.c[i] = 0.1;
+                dom.area[i] = 1.0e6;
+                dom.ocean[i] = false;
+                dom.water_depth[i] = 0.0;
+            }
+            dom.phi[8] = 0.5;
+            for (node, bed) in [(0, 1.0), (6, 800.0), (7, 300.0), (8, 2_000.0)] {
+                dom.ocean[node] = true;
+                dom.bed[node] = -bed;
+                dom.water_depth[node] = bed;
+            }
+            for i in 0..dom.nodes.len() {
+                for edge in dom.indptr[i] as usize..dom.indptr[i + 1] as usize {
+                    let j = dom.nbr[edge];
+                    if j >= 0 {
+                        dom.nbr_bed[edge] = dom.bed[j as usize];
+                        dom.nbr_ocean[edge] = dom.ocean[j as usize];
+                    } else {
+                        dom.nbr_bed[edge] = dom.bed[i];
+                        dom.nbr_ocean[edge] = dom.ocean[i];
+                    }
+                }
+            }
+
+            let mut scratch = SweepScratch::new(dom.nodes.len());
+            scratch.sparse_geometry = sparse_geometry;
+            scratch.enable_local_repair();
+            scratch.profile = Some(PlasticProfile::default());
+            scratch.capture_passes = true;
+            let actual = build_shape(&dom, 0.0, 0.0, &mut scratch, None);
+            let mut expected_scratch = SweepScratch::new(dom.nodes.len());
+            expected_scratch.capture_passes = true;
+            let expected = reference::build_shape(&dom, 0.0, 0.0, &mut expected_scratch);
+
+            assert_eq!(actual.active, expected.active, "sparse={sparse_geometry}");
+            assert_eq!(
+                bits(&actual.depth),
+                bits(&expected.depth),
+                "sparse={sparse_geometry}"
+            );
+            assert_eq!(
+                bits(&actual.cover),
+                bits(&expected.cover),
+                "sparse={sparse_geometry}"
+            );
+            assert_eq!(
+                bits(&actual.thickness),
+                bits(&expected.thickness),
+                "sparse={sparse_geometry}"
+            );
+            assert_eq!(
+                actual.volume.to_bits(),
+                expected.volume.to_bits(),
+                "sparse={sparse_geometry}"
+            );
+            assert_eq!(
+                bits(&scratch.surface),
+                bits(&expected_scratch.surface),
+                "sparse={sparse_geometry}"
+            );
+            assert_eq!(
+                scratch.done, expected_scratch.done,
+                "sparse={sparse_geometry}"
+            );
+            assert_eq!(
+                scratch.active, expected_scratch.active,
+                "sparse={sparse_geometry}"
+            );
+            assert_eq!(
+                bits(&scratch.phi),
+                bits(&expected_scratch.phi),
+                "sparse={sparse_geometry}"
+            );
+            assert_eq!(
+                scratch.pass_snapshots, expected_scratch.pass_snapshots,
+                "sparse={sparse_geometry}"
+            );
+            assert_eq!(scratch.pass_snapshots.len(), 3, "sparse={sparse_geometry}");
+            assert_eq!(
+                scratch.pass_snapshots[0].dropped_nodes,
+                vec![0, 8],
+                "sparse={sparse_geometry}"
+            );
+            assert_eq!(
+                scratch.pass_snapshots[1].dropped_nodes,
+                vec![6],
+                "sparse={sparse_geometry}"
+            );
+            assert_eq!(
+                scratch.pass_snapshots[2].dropped_nodes,
+                Vec::<usize>::new(),
+                "sparse={sparse_geometry}"
+            );
+            let profile = scratch.profile.unwrap();
+            assert_eq!(profile.repair_attempts, 2, "sparse={sparse_geometry}");
+            assert_eq!(profile.repair_successes, 2, "sparse={sparse_geometry}");
+            assert_eq!(profile.repair_full_fallbacks, 0, "sparse={sparse_geometry}");
+            assert!(profile.repair_invalidated_settled_nodes > 0, "sparse={sparse_geometry}");
+            assert!(profile.repair_alternative_witnesses > 0, "sparse={sparse_geometry}");
+            assert_eq!(profile.repair_causal_failures, 0, "sparse={sparse_geometry}");
+        }
+    }
+
+    #[test]
     fn irregular_graph_flotation_matches_reference_dense_and_sparse() {
         let mut dom = make_symmetric_irregular_domain();
         for i in 0..dom.nodes.len() {
@@ -3483,9 +3843,48 @@ mod tests {
             dom.ocean[i] = false;
             dom.water_depth[i] = 0.0;
         }
+        dom.phi[8] = 0.5;
+        // Create an enclosed active component with no margin seed. Its unreachable
+        // raw surface is infinity in the oracle; its clipped output is the bed.
+        let component = 50..60;
+        let old_indptr = dom.indptr.clone();
+        let old_nbr = dom.nbr.clone();
+        let old_length = dom.length.clone();
+        let old_nbr_bed = dom.nbr_bed.clone();
+        let old_nbr_ocean = dom.nbr_ocean.clone();
+        dom.indptr.clear();
+        dom.nbr.clear();
+        dom.length.clear();
+        dom.nbr_bed.clear();
+        dom.nbr_ocean.clear();
+        dom.indptr.push(0);
+        for i in 0..dom.nodes.len() {
+            for edge in old_indptr[i] as usize..old_indptr[i + 1] as usize {
+                let neighbor = old_nbr[edge];
+                if neighbor >= 0
+                    && component.contains(&i) != component.contains(&(neighbor as usize))
+                {
+                    continue;
+                }
+                dom.nbr.push(neighbor);
+                dom.length.push(old_length[edge]);
+                dom.nbr_bed.push(old_nbr_bed[edge]);
+                dom.nbr_ocean.push(old_nbr_ocean[edge]);
+            }
+            dom.indptr.push(dom.nbr.len() as u32);
+        }
+        for i in component.clone() {
+            dom.phi[i] = -1.0;
+        }
         dom.ocean[0] = true;
         dom.bed[0] = -1_000.0;
         dom.water_depth[0] = 100_000.0;
+        // Node 8 starts outside the active extent but receives spill from node 7.
+        // Its deep marine column must be removed by the flotation predicate even
+        // though its active flag was already false (#1303).
+        dom.ocean[8] = true;
+        dom.bed[8] = -2_000.0;
+        dom.water_depth[8] = 2_000.0;
         for i in 0..dom.nodes.len() {
             for e in dom.indptr[i] as usize..dom.indptr[i + 1] as usize {
                 let j = dom.nbr[e];
@@ -3504,24 +3903,185 @@ mod tests {
             scratch.sparse_geometry = sparse_geometry;
             scratch.enable_local_repair();
             scratch.profile = Some(PlasticProfile::default());
+            scratch.capture_passes = true;
             let actual = build_shape(&dom, 0.0, 0.0, &mut scratch, None);
+            let mut expected_scratch = SweepScratch::new(dom.nodes.len());
+            expected_scratch.capture_passes = true;
             let expected = reference::build_shape(
                 &dom,
                 0.0,
                 0.0,
-                &mut SweepScratch::new(dom.nodes.len()),
+                &mut expected_scratch,
             );
             assert_eq!(actual.active, expected.active, "sparse={sparse_geometry}");
             assert_eq!(bits(&actual.depth), bits(&expected.depth), "sparse={sparse_geometry}");
             assert_eq!(bits(&actual.cover), bits(&expected.cover), "sparse={sparse_geometry}");
             assert_eq!(bits(&actual.thickness), bits(&expected.thickness), "sparse={sparse_geometry}");
             assert_eq!(actual.volume.to_bits(), expected.volume.to_bits(), "sparse={sparse_geometry}");
+            assert_eq!(bits(&scratch.surface), bits(&expected_scratch.surface), "raw surface sparse={sparse_geometry}");
+            assert_eq!(scratch.done, expected_scratch.done, "reachability sparse={sparse_geometry}");
+            assert_eq!(scratch.active, expected_scratch.active, "active mask sparse={sparse_geometry}");
+            assert_eq!(bits(&scratch.phi), bits(&expected_scratch.phi), "mutable phi sparse={sparse_geometry}");
+            assert_eq!(scratch.pass_snapshots, expected_scratch.pass_snapshots, "pass snapshots sparse={sparse_geometry}");
+            assert!(
+                scratch.pass_snapshots[0].dropped_nodes.contains(&8),
+                "inactive marine spill receiver was not recorded as floating; sparse={sparse_geometry}"
+            );
+            assert!(!scratch.pass_snapshots[0].active[8]);
+            assert_eq!(
+                scratch.pass_snapshots[0].phi_bits[8],
+                f64::NEG_INFINITY.to_bits(),
+                "floating inactive receiver did not alter phi; sparse={sparse_geometry}"
+            );
+            assert!(
+                scratch.pass_snapshots.len() > 1,
+                "flotation did not trigger a subsequent pass; sparse={sparse_geometry}"
+            );
+            for snapshot in &scratch.pass_snapshots {
+                assert!(snapshot.active[55], "unseeded component lost active membership");
+                assert!(!snapshot.reachable[55], "unseeded component unexpectedly reached");
+                let raw = snapshot
+                    .raw_surface_bits
+                    .iter()
+                    .find_map(|&(node, bits)| (node == 55).then_some(bits))
+                    .expect("active unseeded component missing from raw surface snapshot");
+                assert_eq!(raw, f64::INFINITY.to_bits());
+            }
+            assert_eq!(scratch.surface[55], dom.bed[55]);
             let profile = scratch.profile.unwrap();
             assert!(profile.seed_ring_nodes > 0, "sparse={sparse_geometry}");
             assert!(profile.floating_nodes > 0, "sparse={sparse_geometry}");
             assert!(profile.repair_attempts > 0, "sparse={sparse_geometry}");
             assert!(profile.repair_successes > 0, "sparse={sparse_geometry}");
+        }
 
+        dom.phi[99] = -1.0;
+        let wall = (dom.indptr[99] as usize..dom.indptr[100] as usize)
+            .find(|&edge| dom.nbr[edge] < 0)
+            .expect("irregular fixture has an outer wall edge");
+        dom.length[wall] = f64::NAN;
+        assert!(!repair_graph_supported(&dom));
+        for sparse_geometry in [false, true] {
+            let mut scratch = SweepScratch::new(dom.nodes.len());
+            scratch.sparse_geometry = sparse_geometry;
+            scratch.enable_local_repair();
+            scratch.profile = Some(PlasticProfile::default());
+            scratch.capture_passes = true;
+            let actual = build_shape(&dom, 0.0, 0.0, &mut scratch, None);
+            let mut expected_scratch = SweepScratch::new(dom.nodes.len());
+            expected_scratch.capture_passes = true;
+            let expected = reference::build_shape(
+                &dom,
+                0.0,
+                0.0,
+                &mut expected_scratch,
+            );
+            assert_eq!(actual.active, expected.active, "NaN wall sparse={sparse_geometry}");
+            assert_eq!(bits(&actual.depth), bits(&expected.depth), "NaN wall sparse={sparse_geometry}");
+            assert_eq!(bits(&actual.cover), bits(&expected.cover), "NaN wall sparse={sparse_geometry}");
+            assert_eq!(bits(&actual.thickness), bits(&expected.thickness), "NaN wall sparse={sparse_geometry}");
+            assert_eq!(actual.volume.to_bits(), expected.volume.to_bits(), "NaN wall sparse={sparse_geometry}");
+            assert_eq!(
+                scratch.pass_snapshots,
+                expected_scratch.pass_snapshots,
+                "NaN wall fallback must preserve every flotation pass; sparse={sparse_geometry}"
+            );
+            assert!(scratch.pass_snapshots.len() > 1, "NaN wall fixture must exercise a later pass");
+            let profile = scratch.profile.unwrap();
+            assert!(profile.repair_attempts > 0, "NaN wall sparse={sparse_geometry}");
+            assert_eq!(profile.repair_successes, 0, "NaN wall sparse={sparse_geometry}");
+            assert_eq!(profile.repair_full_fallbacks, profile.repair_attempts, "NaN wall sparse={sparse_geometry}");
+            assert!(
+                profile.repair_fallback_unsafe + profile.repair_fallback_unsupported_graph > 0,
+                "NaN wall was not rejected as unsafe or unsupported"
+            );
+            assert_eq!(
+                profile.repair_fallback_unsafe
+                    + profile.repair_fallback_unsupported_graph
+                    + profile.repair_fallback_oversized_region
+                    + profile.repair_fallback_mid_sweep,
+                profile.repair_full_fallbacks,
+            );
+        }
+    }
+
+    #[test]
+    fn irregular_graph_outside_improvement_on_settled_edge_forces_full_sweep_fallback() {
+        for sparse_geometry in [false, true] {
+            let mut dom = make_symmetric_irregular_domain();
+            for i in 0..dom.nodes.len() {
+                dom.phi[i] = if i < 8 { -1.0 } else { 1.0 };
+                dom.bed[i] = 0.0;
+                dom.c[i] = 0.1;
+                dom.area[i] = 1.0e6;
+                dom.ocean[i] = false;
+                dom.water_depth[i] = 0.0;
+            }
+            dom.ocean[0] = true;
+            dom.bed[0] = -1_000.0;
+            dom.water_depth[0] = 100_000.0;
+            dom.phi[21] = -1.0;
+            dom.phi[22] = -1.0;
+            dom.bed[21] = -0.5;
+            dom.c[21] = 0.0;
+            dom.c[22] = 0.25;
+            for i in 0..dom.nodes.len() {
+                for edge in dom.indptr[i] as usize..dom.indptr[i + 1] as usize {
+                    let j = dom.nbr[edge];
+                    if j >= 0 {
+                        dom.nbr_bed[edge] = dom.bed[j as usize];
+                        dom.nbr_ocean[edge] = dom.ocean[j as usize];
+                    } else {
+                        dom.nbr_bed[edge] = dom.bed[i];
+                        dom.nbr_ocean[edge] = dom.ocean[i];
+                    }
+                }
+            }
+
+            let mut scratch = SweepScratch::new(dom.nodes.len());
+            scratch.sparse_geometry = sparse_geometry;
+            scratch.enable_local_repair();
+            scratch.profile = Some(PlasticProfile::default());
+            scratch.capture_passes = true;
+            let actual = build_shape(&dom, 0.0, 0.0, &mut scratch, None);
+            let mut expected_scratch = SweepScratch::new(dom.nodes.len());
+            expected_scratch.capture_passes = true;
+            let expected = reference::build_shape(
+                &dom,
+                0.0,
+                0.0,
+                &mut expected_scratch,
+            );
+            assert_eq!(actual.active, expected.active, "sparse={sparse_geometry}");
+            assert_eq!(bits(&actual.depth), bits(&expected.depth), "sparse={sparse_geometry}");
+            assert_eq!(bits(&actual.cover), bits(&expected.cover), "sparse={sparse_geometry}");
+            assert_eq!(bits(&actual.thickness), bits(&expected.thickness), "sparse={sparse_geometry}");
+            assert_eq!(actual.volume.to_bits(), expected.volume.to_bits(), "sparse={sparse_geometry}");
+            assert_eq!(
+                scratch.pass_snapshots,
+                expected_scratch.pass_snapshots,
+                "unsafe repair fallback must preserve every flotation pass; sparse={sparse_geometry}"
+            );
+            assert!(scratch.pass_snapshots.len() > 1, "fixture must exercise a later flotation pass");
+            let profile = scratch.profile.unwrap();
+            assert!(profile.repair_attempts > 0, "sparse={sparse_geometry}");
+            assert!(profile.repair_fallback_unsafe > 0, "sparse={sparse_geometry}");
+            assert!(profile.repair_causal_failures > 0, "sparse={sparse_geometry}");
+            assert_eq!(profile.repair_successes, 0, "sparse={sparse_geometry}");
+            assert!(profile.repair_fallback_sweep_ns > 0, "sparse={sparse_geometry}");
+            assert_eq!(
+                profile.repair_attempts,
+                profile.repair_successes + profile.repair_full_fallbacks,
+                "sparse={sparse_geometry}"
+            );
+            assert_eq!(
+                profile.repair_full_fallbacks,
+                profile.repair_fallback_unsafe
+                    + profile.repair_fallback_unsupported_graph
+                    + profile.repair_fallback_oversized_region
+                    + profile.repair_fallback_mid_sweep,
+                "sparse={sparse_geometry}"
+            );
         }
     }
 
@@ -3540,14 +4100,17 @@ mod tests {
             scratch.repair_parent[i] = (i - 1) as u32;
         }
 
-        assert!(!prepare_repair_region(&dom, &mut scratch));
+        assert_eq!(
+            prepare_repair_region(&dom, &mut scratch),
+            Err(RepairFallbackReason::OversizedRegion)
+        );
         assert!(scratch.repair_nodes.is_empty());
         assert!(scratch.repair_region.iter().all(|&in_region| !in_region));
     }
 
     #[test]
-    fn local_flotation_repair_falls_back_on_outside_improvement() {
-        let mut dom = build_line_domain(20, false);
+    fn local_flotation_repair_reopens_exterior_improvements_and_propagates() {
+        let mut dom = build_line_domain(100, false);
         dom.phi.fill(-1.0);
         dom.bed.fill(0.0);
         dom.c.fill(0.1);
@@ -3563,6 +4126,7 @@ mod tests {
         let mut scratch = SweepScratch::new(dom.nodes.len());
         scratch.active.fill(true);
         scratch.phi.copy_from_slice(&dom.phi);
+        scratch.profile = Some(PlasticProfile::default());
         let mut depth = Vec::new();
         let mut cover = Vec::new();
         assert!(plastic_sweep::<false>(
@@ -3589,7 +4153,7 @@ mod tests {
         scratch.enable_local_repair();
         scratch.repair_nodes.push(affected);
         scratch.repair_region[affected] = true;
-        assert!(!plastic_sweep::<false>(
+        assert!(plastic_sweep::<false>(
             &dom,
             0.0,
             0.0,
@@ -3600,19 +4164,14 @@ mod tests {
             true,
         ));
 
-        assert!(plastic_sweep::<false>(
-            &dom,
-            0.0,
-            0.0,
-            GLACIER_MAX_DEPTH_M,
-            &mut scratch,
-            &mut depth,
-            &mut cover,
-            false,
-        ));
-        let expected = reference::build_shape(&dom, 0.0, 0.0, &mut SweepScratch::new(dom.nodes.len()));
+        let mut expected_scratch = SweepScratch::new(dom.nodes.len());
+        let expected = reference::build_shape(&dom, 0.0, 0.0, &mut expected_scratch);
+        assert_eq!(bits(&scratch.surface), bits(&expected_scratch.surface));
         assert_eq!(bits(&depth), bits(&expected.depth));
         assert_eq!(bits(&cover), bits(&expected.cover));
+        let profile = scratch.profile.unwrap();
+        assert!(profile.repair_outside_improvements > 0);
+        assert!(profile.repair_exterior_reopened_nodes > 0);
     }
 
     #[test]

@@ -218,8 +218,102 @@ def test_extractor_accepts_the_requested_c_profile_arm(tmp_path):
     run = _profile_run()
     run_path.write_text(json.dumps(run))
     extractor.validate_profile_run(run, run_path, "C")
+
+
+def test_profile_stream_extractor_counts_body_rows_once_and_ignores_aggregate(tmp_path):
+    import json
+
+    extractor = _extractor()
+    run = _profile_run(arm="C", run_kind="digest")
+    run["runtime"]["timing_only"] = True
+    run_path = tmp_path / "run.json"
+    run_path.write_text(json.dumps(run))
+    stream = tmp_path / "profile.log"
+    stream.write_text("\n".join((
+        _profile_marker(run),
+        "MANTLE_BLOOM_ISSUE1303_STEP_START run_id=abcdef123456 index=0",
+        "[ice-profile-body] body=0 nodes=7 PlasticProfile { shadow_ns: 0, shadow_edges: 0 }",
+        "[ice-profile-bodies-total] PlasticProfile { shadow_ns: 0, shadow_edges: 0 }",
+        "MANTLE_BLOOM_ICE_PROFILE setup_us=1 plastic_bodies=1",
+        "MANTLE_BLOOM_ICE_PROFILE call_done plastic_bodies=1 setup_record=true",
+        "MANTLE_BLOOM_ISSUE1303_STEP_END run_id=abcdef123456 index=0",
+        "",
+    )))
+
+    records = extractor.validate_profile_stream(stream, run, run_path)
+
+    assert len(records) == 1
+    assert len(records[0][1]) == 1
     with pytest.raises(ValueError, match="expected the R implementation"):
         extractor.validate_profile_run(run, run_path, "R")
+
+
+def test_extractor_accepts_clr_and_preserves_domain_size(tmp_path):
+    import json
+
+    extractor = _extractor()
+    run = _profile_run(arm="CLR", run_kind="digest")
+    run_path = tmp_path / "clr-run.json"
+    run_path.write_text(json.dumps(run))
+    fields = {
+        "shadow_ns": 0, "shadow_edges": 0, "shape_ns_by_phase": [0] * 6,
+        "repeated_budget_ns": 0, "allocation_ns": 0, "copy_ns": 0,
+        "cache_setup_ns": 0, "retention_insert_ns": 0, "unupgraded_rate_ns": 0,
+        "scratch_reset_ns": 0, "clip_ns": 0, "flotation_check_ns": 0,
+        "volume_reduction_ns": 0, "later_heap_ns": 0, "profiles_by_phase": [0] * 6,
+        "peak_shape_capacity_bytes": 0, "scalar_geometry_rebuilds": 0,
+        "scalar_geometry_rebuilds_by_phase": [0] * 6, "budget_cache_hits": 0,
+        "budget_reductions": 0, "final_budget_cache_hits": 0,
+        "final_budget_reductions": 0, "peak_working_shape_capacity_bytes": 0,
+        "peak_scratch_growth_bytes": 0,
+        "repair_attempts": 3, "repair_successes": 2, "repair_full_fallbacks": 1,
+        "repair_fallback_unsafe": 1, "repair_fallback_unsupported_graph": 0,
+        "repair_fallback_oversized_region": 0, "repair_fallback_mid_sweep": 0,
+        "repair_prepare_ns": 10, "repair_local_sweep_ns": 20,
+        "repair_aborted_sweep_ns": 30, "repair_fallback_sweep_ns": 40,
+        "repair_invalidated_nodes": 4, "repair_invalidated_settled_nodes": 3,
+        "repair_exterior_reopened_nodes": 1,
+        "repair_boundary_checks": 5, "repair_outside_improvements": 2,
+        "repair_alternative_witnesses": 0,
+        "repair_causal_failures": 1,
+    }
+    profile = ", ".join(f"{key}: {value!r}" for key, value in fields.items())
+    smaller_fields = {
+        **fields,
+        "repair_attempts": 1, "repair_successes": 0, "repair_full_fallbacks": 1,
+        "repair_fallback_unsafe": 0, "repair_fallback_mid_sweep": 1,
+        "repair_prepare_ns": 3, "repair_local_sweep_ns": 0,
+        "repair_aborted_sweep_ns": 5, "repair_fallback_sweep_ns": 7,
+    }
+    smaller_profile = ", ".join(f"{key}: {value!r}" for key, value in smaller_fields.items())
+    profile_log = tmp_path / "clr-profile.log"
+    profile_log.write_text("\n".join((
+        _profile_marker(run),
+        "MANTLE_BLOOM_ISSUE1303_STEP_START run_id=abcdef123456 index=0",
+        f"[ice-profile-body] body=0 nodes=7 PlasticProfile {{ {profile} }}",
+        f"[ice-profile-body] body=1 nodes=3 PlasticProfile {{ {smaller_profile} }}",
+        "MANTLE_BLOOM_ICE_PROFILE setup_us=1 solve_us=10 domain_gather_us=1 "
+        "plastic_bodies=2 rayon_workers=1",
+        "MANTLE_BLOOM_ICE_PROFILE call_done plastic_bodies=2 setup_record=true",
+        "MANTLE_BLOOM_ISSUE1303_STEP_END run_id=abcdef123456 index=0",
+    )))
+
+    summary = extractor.extract(profile_log, "clr", [], run_path, "CLR")
+
+    assert summary["calls"][0]["total_domain_nodes"] == 10
+    assert summary["calls"][0]["max_body_domain_nodes"] == 7
+    assert summary["calls"][0]["sum_body_repair_invalidated_nodes"] == 8
+    assert summary["calls"][0]["sum_body_repair_invalidated_settled_nodes"] == 6
+    assert summary["calls"][0]["sum_body_repair_exterior_reopened_nodes"] == 2
+    assert summary["calls"][0]["sum_body_repair_boundary_checks"] == 10
+    assert summary["calls"][0]["sum_body_repair_alternative_witnesses"] == 0
+    assert summary["calls"][0]["sum_body_repair_causal_failures"] == 2
+    assert summary["calls"][0]["repair_largest_domain_body"]["domain_nodes"] == 7
+    assert summary["calls"][0]["repair_largest_domain_body"]["repair_prepare_ns"] == 10
+    assert summary["calls"][0]["repair_other_body_totals"]["repair_attempts"] == 1
+    assert summary["calls"][0]["repair_other_body_totals"]["repair_aborted_sweep_ns"] == 5
+    assert summary["calls"][0]["repair_totals"]["repair_attempts"] == 4
+    assert summary["calls"][0]["repair_totals"]["repair_full_fallbacks"] == 2
 
 
 def test_extractor_rejects_bench_run_without_runtime_block(tmp_path):

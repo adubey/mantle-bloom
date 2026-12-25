@@ -183,6 +183,24 @@ fn plastic_sweep(
         }
     }
 
+    if scratch.capture_passes {
+        let surface = &scratch.surface;
+        let active = &scratch.active;
+        let done = &scratch.done;
+        scratch.raw_surface.clear();
+        scratch.raw_surface.extend(
+            surface
+                .iter()
+                .zip(active)
+                .enumerate()
+                .filter_map(|(i, (&value, &is_active))| {
+                    is_active.then_some((
+                        i,
+                        if done[i] { value } else { f64::INFINITY }.to_bits(),
+                    ))
+                }),
+        );
+    }
     for i in 0..n {
         if !active[i] {
             scratch.surface[i] = f64::NAN;
@@ -257,12 +275,18 @@ pub(super) fn build_shape(
     for attempt in 0..=ICE_FLOTATION_PASSES {
         let (mut dep, mut cov) = plastic_sweep(dom, sea_level_m, d, GLACIER_MAX_DEPTH_M, scratch);
         let mut any_floating = false;
+        #[cfg(test)]
+        let mut dropped_nodes = Vec::new();
         for i in 0..n {
             if dep[i] > 0.0
                 && dom.water_depth[i] > 0.0
                 && !is_grounded_scalar(dep[i], dom.bed[i], sea_level_m, dom.ocean[i])
             {
                 any_floating = true;
+                #[cfg(test)]
+                if scratch.capture_passes {
+                    dropped_nodes.push(i);
+                }
                 scratch.active[i] = false;
                 if attempt < ICE_FLOTATION_PASSES {
                     scratch.phi[i] = f64::NEG_INFINITY;
@@ -274,6 +298,10 @@ pub(super) fn build_shape(
         }
         depth = dep;
         cover = cov;
+        #[cfg(test)]
+        if scratch.capture_passes {
+            scratch.record_pass_snapshot(attempt, &depth, &cover, &dropped_nodes);
+        }
         if !any_floating {
             break;
         }

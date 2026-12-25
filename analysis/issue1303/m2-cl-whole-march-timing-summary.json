@@ -101,7 +101,9 @@
         1227882496,
         1379713024
       ],
-      "cl_higher_peak_rss_pairs": 3
+      "cl_higher_peak_rss_pairs": 3,
+      "actual_step_years": 100000,
+      "registered_step_years": 100000
     },
     {
       "name": "mature-replacement",
@@ -182,7 +184,9 @@
         1017921536,
         1143422976
       ],
-      "cl_higher_peak_rss_pairs": 1
+      "cl_higher_peak_rss_pairs": 1,
+      "actual_step_years": 100000,
+      "registered_step_years": 100000
     },
     {
       "name": "seed30-historical",
@@ -263,7 +267,9 @@
         1019641856,
         1039351808
       ],
-      "cl_higher_peak_rss_pairs": 2
+      "cl_higher_peak_rss_pairs": 2,
+      "actual_step_years": 100000,
+      "registered_step_years": 250000
     },
     {
       "name": "seed30-d4",
@@ -344,7 +350,10 @@
         1309900800,
         1435336704
       ],
-      "cl_higher_peak_rss_pairs": 3
+      "cl_higher_peak_rss_pairs": 3,
+      "actual_step_years": 100000,
+      "registered_step_years": 250000
     }
-  ]
+  ],
+  "interpretation": "The seed-30 C/CL timing runs used 100 kyr, not their registered 250 kyr horizon. Those two rows are diagnostics only and must be rerun before registered-workload conclusions."
 }

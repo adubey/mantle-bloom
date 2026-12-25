@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import re
 
 import numpy as np
 import pytest
@@ -44,7 +45,7 @@ def test_rust_extension_is_built_and_available():
     assert _glacier_rust.RUST_AVAILABLE is True
 
 
-def test_step_ice_rust_matches_python_across_bodies_and_edge_cases(monkeypatch):
+def test_step_ice_rust_matches_python_across_bodies_and_edge_cases(monkeypatch, capfd):
     pts, nb, x, y, area = _make_sphere_patch(spacing_km=140.0, half_km=1100.0)
     n = len(pts)
     r1 = np.hypot(x + 420e3, y)
@@ -94,10 +95,20 @@ def test_step_ice_rust_matches_python_across_bodies_and_edge_cases(monkeypatch):
         margin_hint_m=hints, cost=cost,
     )
     monkeypatch.setenv("MANTLE_BLOOM_ICE_ARM", "CLR")
+    monkeypatch.setenv("MANTLE_BLOOM_ICE_PROFILE", "1")
+    monkeypatch.setenv("MANTLE_BLOOM_ICE_AUDIT", "0")
     d_clr, m_clr, ice_clr = ice_sheet.step_ice(
         pts, nb, area, elev, defl, 0.0, prev_depth, climate, mobile, is_ocean, 2_000.0,
         margin_hint_m=hints, cost=cost,
     )
+    repair_profile = capfd.readouterr().err
+    body_profiles = [line for line in repair_profile.splitlines() if line.startswith("[ice-profile-body]")]
+    assert body_profiles, "CLR integration fixture did not produce a Rust body profile"
+    assert any(re.search(r"repair_attempts: [1-9][0-9]*", line) for line in body_profiles), (
+        "CLR integration fixture did not exercise a flotation repair"
+    )
+    monkeypatch.delenv("MANTLE_BLOOM_ICE_PROFILE")
+    monkeypatch.delenv("MANTLE_BLOOM_ICE_AUDIT")
     monkeypatch.setenv("MANTLE_BLOOM_ICE_ARM", "CLSR")
     d_clsr, m_clsr, ice_clsr = ice_sheet.step_ice(
         pts, nb, area, elev, defl, 0.0, prev_depth, climate, mobile, is_ocean, 2_000.0,
