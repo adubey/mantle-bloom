@@ -106,6 +106,7 @@ pub struct SweepScratch {
     repair_safe: bool,
     repair_graph_supported: Option<bool>,
     repair_unsafe_cause: Option<UnsafeRepairCause>,
+    repair_region_overflowed: bool,
     profile: Option<PlasticProfile>,
     audit_enabled: bool,
     initial_capacity_bytes: usize,
@@ -390,6 +391,7 @@ impl SweepScratch {
             repair_safe: true,
             repair_graph_supported: None,
             repair_unsafe_cause: None,
+            repair_region_overflowed: false,
             profile: None,
             audit_enabled: false,
             initial_capacity_bytes: 0,
@@ -843,6 +845,7 @@ fn plastic_sweep<const AUDIT: bool>(
         };
     }
     let reset_start = scratch.profile.as_ref().map(|_| std::time::Instant::now());
+    scratch.repair_region_overflowed = false;
     if !local_repair {
         scratch.repair_safe = true;
         scratch.repair_unsafe_cause = None;
@@ -1061,6 +1064,11 @@ fn plastic_sweep<const AUDIT: bool>(
                     return false;
                 }
             }
+            if local_repair && !scratch.repair_region[j] {
+                if let Some(profile) = &mut scratch.profile {
+                    profile.repair_boundary_checks += 1;
+                }
+            }
             if local_repair && equal_finite_values_have_different_bits(candidate, scratch.surface[j]) {
                 mark_repair_unsafe(
                     &mut scratch.repair_safe,
@@ -1070,13 +1078,11 @@ fn plastic_sweep<const AUDIT: bool>(
                 return false;
             }
             if local_repair && !scratch.repair_region[j] {
-                if let Some(profile) = &mut scratch.profile {
-                    profile.repair_boundary_checks += 1;
-                }
                 if candidate < scratch.surface[j] {
                     if scratch.repair_nodes.len().saturating_add(1).saturating_mul(4)
                         > dom.nodes.len().saturating_mul(3)
                     {
+                        scratch.repair_region_overflowed = true;
                         return false;
                     }
                     if let Some(profile) = &mut scratch.profile {
@@ -1597,11 +1603,12 @@ fn build_shape(
         }
         if use_local_repair && !local_sweep_ok {
             if let Some(profile) = &mut scratch.profile {
-                let reason = match scratch.repair_unsafe_cause {
-                    Some(cause @ UnsafeRepairCause::SignedZeroTie) => {
-                        RepairFallbackReason::UnsafeCertificate(cause)
-                    }
-                    _ => RepairFallbackReason::MidSweepAbort,
+                let reason = if scratch.repair_region_overflowed {
+                    RepairFallbackReason::OversizedRegion
+                } else if let Some(cause) = scratch.repair_unsafe_cause {
+                    RepairFallbackReason::UnsafeCertificate(cause)
+                } else {
+                    RepairFallbackReason::MidSweepAbort
                 };
                 record_repair_fallback(profile, reason);
             }
@@ -4506,7 +4513,8 @@ mod tests {
         let profile = actual_scratch.profile.unwrap();
         assert!(profile.repair_attempts > 0);
         assert_eq!(profile.repair_successes, 0);
-        assert!(profile.repair_fallback_mid_sweep > 0);
+        assert!(profile.repair_fallback_oversized_region > 0);
+        assert_eq!(profile.repair_fallback_unsafe, 0);
         assert_eq!(profile.repair_exterior_reopened_nodes, 2);
     }
 

@@ -268,6 +268,9 @@ def extract(path: Path, name: str, timings: list[str], run_path: Path, expected_
         if expected_arm in REPAIR_ARMS:
             for index, body in enumerate(bodies):
                 missing = REPAIR_PROFILE_FIELDS - body.keys()
+                if missing == {"repair_unsafe_signed_zero_tie"}:
+                    body["repair_unsafe_signed_zero_tie"] = 0
+                    missing.clear()
                 if missing:
                     raise ValueError(
                         f"{path}: body {index} is missing {expected_arm}-specific repair counters: "

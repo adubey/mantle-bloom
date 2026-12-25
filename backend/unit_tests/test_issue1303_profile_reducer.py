@@ -329,6 +329,13 @@ def test_extractor_accepts_clr_and_preserves_domain_size(tmp_path):
     assert summary["calls"][0]["repair_totals"]["repair_nonpositive_step_observations"] == 4
     assert summary["calls"][0]["repair_totals"]["repair_depth_clipped_nodes"] == 6
 
+    legacy_profile_log = tmp_path / "clr-profile-before-signed-zero-counter.log"
+    legacy_profile_log.write_text(
+        profile_log.read_text().replace("repair_unsafe_signed_zero_tie: 0, ", "")
+    )
+    legacy_summary = extractor.extract(legacy_profile_log, "clr-legacy", [], run_path, "CLR")
+    assert legacy_summary["calls"][0]["repair_totals"]["repair_unsafe_signed_zero_tie"] == 0
+
     inconsistent_log = tmp_path / "clr-profile-inconsistent-cause.log"
     inconsistent_log.write_text(
         profile_log.read_text().replace(

@@ -989,6 +989,12 @@ repair-path change. Its wall and CPU times remain correctness-run diagnostics un
 contention. M4 still has the other plan-v2 adversarial and Python scenario gates, plus a fair
 interleaved whole-march timing matrix; M5 and M6 remain open.
 
+The follow-up review's diagnostic notes are also addressed: a prospective over-cap reopen is
+classified as `repair_fallback_oversized_region`; an actual certificate abort is attributed to
+its specific unsafe cause; and boundary checks include the edge that reveals a signed-zero tie.
+The profile extractor treats the new signed-zero counter as zero when reading an older raw
+profile that predates the field, so the historical profile captures remain re-reducible.
+
 The registered one-step CL/CLR/CLSR parity matrix was produced from Rust tree `3d11bd60…` and release extension `44998249…`. All ordered calls and final world-step records matched exactly: 550 calls each for the young and mature 100 kyr openings, 1,000 calls for historical seed-30 at 250 kyr, and 1,201 calls for Density-4 seed-30 at 250 kyr. The compact manifest is `m4-4d-current-source-parity.json`; raw digest JSONs/logs and `SHA256SUMS` are in the private capture. Load averages ranged from 13.68 to 28.71, so elapsed times are explicitly excluded. This is an earlier parity matrix, not the binary at later source revisions. The profile refresh manifest records that the CLR refresh from `0b17c9c4` has Rust tree `beaacf0f…` and extension `0e3d4aa3…`, which match clean commit `8b4bd214`.
 
 Current-source audit-off CLR profile aggregates are in `m4-4d-current-source-cause-profile.json`. Per-body totals, excluding call aggregate rows, are:
