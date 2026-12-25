@@ -68,11 +68,10 @@ const GLACIER_COLOR = rgb(255, 255, 255);
 const COASTLINE_COLOR = rgb(235, 235, 235);
 const SYMBOL_COLOR = rgb(200, 205, 215);
 const WIND_ARROW_COLOR = rgb(230, 230, 255);
-// Ocean currents are coloured by direction: warm runs poleward, cold equatorward (#805).
+// Ocean currents are coloured by actual SST along each streamline (#234).
 const WARM_CURRENT_COLOR = rgb(255, 95, 65);
 const COLD_CURRENT_COLOR = rgb(70, 150, 255);
 const MILD_CURRENT_COLOR = rgb(120, 225, 180);
-const NEUTRAL_CURRENT_COLOR = rgb(120, 222, 204);
 // map_overlays.PLATE_BOUNDARY_RGB and ISOLINE_RGB (#1132).
 const PLATE_BOUNDARY_COLOR = rgb(255, 92, 196);
 const ISOLINE_COLOR = rgb(246, 246, 246);
