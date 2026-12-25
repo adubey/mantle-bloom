@@ -835,6 +835,54 @@ def probe_year_length(base: world_mod.World) -> dict:
     }
 
 
+def probe_spectral_composition_helpers() -> dict:
+    """Isolated equation-level #1286 material albedo, PAR, and CO2 composition checks."""
+    stars = [2500.0, 3000.0, 5772.0, 10000.0, 15000.0]
+    star_rows = []
+    for temp in stars:
+        gains = planet.surface_spectral_gains(star_temperature_k=temp)
+        prod = planet.vegetation_productivity_factor(star_temperature_k=temp)
+        star_rows.append({
+            "star_temperature_k": temp,
+            "short_fraction": gains.short_fraction,
+            "long_fraction": gains.long_fraction,
+            "par_fraction": gains.par_fraction,
+            "ground_raw_gain": gains.ground.raw_gain,
+            "vegetation_raw_gain": gains.vegetation.raw_gain,
+            "ocean_raw_gain": gains.ocean.raw_gain,
+            "snow_melt_gain": gains.snow.melt_gain,
+            "ice_melt_gain": gains.ice.melt_gain,
+            "vegetation_light_factor": prod.light_factor,
+        })
+    co2_rows = []
+    for co2 in (10.0, 100.0, 200.0, 400.0, 800.0, 1600.0, 2000.0, 10000.0):
+        atmo = planet.effective_atmosphere(
+            mode="composition",
+            co2_ppm=co2,
+            background_pressure_bar=planet.EARTH_BACKGROUND_PRESSURE_BAR if co2 == 400.0 else 1.0,
+        )
+        prod = planet.vegetation_productivity_factor(atmosphere=atmo)
+        co2_rows.append({
+            "co2_ppm": co2,
+            "pressure_bar": atmo.pressure_bar,
+            "co2_partial_pressure_bar": atmo.co2_partial_pressure_bar,
+            "greenhouse_optical_depth": atmo.greenhouse_optical_depth,
+            "vegetation_co2_factor": prod.co2_factor,
+        })
+    snow_vals = [r["snow_melt_gain"] for r in star_rows]
+    checks = {
+        "distinct_snow_gains_across_stars": len(set(round(v, 4) for v in snow_vals)) == len(stars),
+        "par_inside_short_band": all(0.0 <= r["par_fraction"] <= r["short_fraction"] for r in star_rows),
+        "earth_star_unit_gains": (
+            star_rows[2]["snow_melt_gain"] == 1.0
+            and star_rows[2]["ice_melt_gain"] == 1.0
+            and star_rows[2]["ground_raw_gain"] == 1.0
+        ),
+        "earth_co2_unit_factor": co2_rows[3]["vegetation_co2_factor"] == 1.0,
+    }
+    return {"checks": checks, "pass": all(checks.values()), "stars": star_rows, "co2": co2_rows}
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--seed", type=int, default=11)
@@ -862,6 +910,7 @@ def main() -> int:
     report["moons"] = probe_moons(base)
     report["day_length"] = probe_day_length(base, args.climate_density)
     report["year_length"] = probe_year_length(base)
+    report["spectral_composition_helpers"] = probe_spectral_composition_helpers()
     sections = {
         key: value for key, value in report.items()
         if isinstance(value, dict) and "pass" in value

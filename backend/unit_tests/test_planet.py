@@ -188,6 +188,14 @@ def test_surface_albedo_monotonic_and_land_blend_reference():
     ref = planet.surface_spectral_gains()
     mixed = planet.land_spectral_gain(ref, np.array([0.0, 0.25, 0.5, 1.0]))
     assert np.all(mixed == 1.0)
+    # Non-reference blend interpolates between ground and vegetation absorbed ratios.
+    non_ref = planet.surface_spectral_gains(
+        albedos={"ground": (0.4, 0.4), "vegetation": (0.1, 0.45)}
+    )
+    blended = planet.land_spectral_gain(non_ref, np.array([0.0, 0.5, 1.0]))
+    assert blended[0] == pytest.approx(non_ref.ground.raw_gain)
+    assert blended[2] == pytest.approx(non_ref.vegetation.raw_gain)
+    assert blended[0] < blended[1] < blended[2]
 
 
 def test_effective_atmosphere_reference_short_circuit_and_doubling_anchor():
@@ -196,6 +204,17 @@ def test_effective_atmosphere_reference_short_circuit_and_doubling_anchor():
     assert manual.pressure_bar == planet.EARTH_ATMOSPHERE_PRESSURE_BAR
     assert manual.greenhouse_optical_depth == planet.GREENHOUSE_OPTICAL_DEPTH_EARTH
     assert manual.co2_partial_pressure_bar is None
+    # Manual mode ignores stored/supplied composition inputs.
+    manual_indep = planet.effective_atmosphere(
+        mode="manual",
+        atmosphere_pressure_bar=1.5,
+        greenhouse_optical_depth=0.9,
+        co2_ppm=1600.0,
+        background_pressure_bar=5.0,
+    )
+    assert manual_indep.pressure_bar == 1.5
+    assert manual_indep.greenhouse_optical_depth == 0.9
+    assert manual_indep.co2_partial_pressure_bar is None
 
     comp_ref = planet.effective_atmosphere(
         mode="composition",
@@ -207,15 +226,16 @@ def test_effective_atmosphere_reference_short_circuit_and_doubling_anchor():
     assert comp_ref.greenhouse_optical_depth == planet.GREENHOUSE_OPTICAL_DEPTH_EARTH
     assert comp_ref.co2_partial_pressure_bar == planet.EARTH_CO2_PARTIAL_PRESSURE_BAR
 
-    # Isolated Planck-only CO2 doubling response at 288 K must be 1.10 +/- 0.05 K.
+    # Exact partial-pressure doubling at 800 ppm (fixed total pressure 1.01325 bar).
     doubled = planet.effective_atmosphere(
         mode="composition",
         co2_ppm=800.0,
-        background_pressure_bar=planet.EARTH_BACKGROUND_PRESSURE_BAR,
+        background_pressure_bar=planet.EARTH_ATMOSPHERE_PRESSURE_BAR * (1.0 - 800e-6),
     )
+    assert doubled.co2_partial_pressure_bar / planet.EARTH_CO2_PARTIAL_PRESSURE_BAR == pytest.approx(2.0, rel=1e-12)
     ratio = (1.0 + doubled.greenhouse_optical_depth) / (1.0 + planet.GREENHOUSE_OPTICAL_DEPTH_EARTH)
     dt_k = 288.0 * (ratio**0.25 - 1.0)
-    assert dt_k == pytest.approx(1.10, abs=0.05)
+    assert dt_k == pytest.approx(1.10474, abs=1e-3)
 
 
 def test_effective_atmosphere_boundaries_and_monotonicity():
@@ -231,15 +251,29 @@ def test_effective_atmosphere_boundaries_and_monotonicity():
         pressures.append(atmo.pressure_bar)
         p_co2s.append(atmo.co2_partial_pressure_bar)
         taus.append(atmo.greenhouse_optical_depth)
-    assert pressures == sorted(pressures)
-    assert p_co2s == sorted(p_co2s)
-    assert taus == sorted(taus)
-    assert 0.37 <= min(taus) and max(taus) <= 0.83
+    assert all(a < b for a, b in zip(pressures, pressures[1:]))
+    assert all(a < b for a, b in zip(p_co2s, p_co2s[1:]))
+    assert all(a < b for a, b in zip(taus, taus[1:]))
 
-    # Exact boundary corners from plan v2 §2.5.
-    assert planet.effective_atmosphere(mode="composition", co2_ppm=10.0, background_pressure_bar=0.05).pressure_bar >= 0.05
-    corner = planet.effective_atmosphere(mode="composition", co2_ppm=10000.0, background_pressure_bar=9.9)
-    assert corner.pressure_bar == 10.0
+    # Domain corner optical depths (plan v2 §2.5).
+    low_corner = planet.effective_atmosphere(mode="composition", co2_ppm=10.0, background_pressure_bar=0.05)
+    high_corner = planet.effective_atmosphere(mode="composition", co2_ppm=10000.0, background_pressure_bar=9.9)
+    assert low_corner.greenhouse_optical_depth == pytest.approx(0.37843, abs=1e-4)
+    assert high_corner.greenhouse_optical_depth == pytest.approx(0.81867, abs=1e-4)
+    assert high_corner.pressure_bar == 10.0
+    assert planet.effective_atmosphere(mode="composition", co2_ppm=10000.0, background_pressure_bar=0.05).pressure_bar > 0.05
+
+    # Exact 1-ULP boundary checks at co2_ppm = 10000 (max_bg = 10 * (1 - 0.01)).
+    max_bg = 10.0 * (1.0 - 10000.0 * 1e-6)
+    just_ok = math.nextafter(max_bg, math.inf)
+    two_ulps_over = math.nextafter(just_ok, math.inf)
+    assert planet.effective_atmosphere(mode="composition", co2_ppm=10000.0, background_pressure_bar=just_ok).pressure_bar == 10.0
+    with pytest.raises(ValueError, match="combined pressure exceeds"):
+        planet.effective_atmosphere(mode="composition", co2_ppm=10000.0, background_pressure_bar=two_ulps_over)
+    # Interior valid value below 1-ULP window is NOT rounded up to 10.0.
+    below = math.nextafter(math.nextafter(max_bg, -math.inf), -math.inf)
+    assert planet.effective_atmosphere(mode="composition", co2_ppm=10000.0, background_pressure_bar=below).pressure_bar < 10.0
+
     with pytest.raises(ValueError, match="combined pressure exceeds"):
         planet.effective_atmosphere(mode="composition", co2_ppm=10000.0, background_pressure_bar=9.95)
     with pytest.raises(ValueError, match="combined pressure exceeds"):
@@ -247,16 +281,36 @@ def test_effective_atmosphere_boundaries_and_monotonicity():
     with pytest.raises(ValueError, match="atmosphere_mode"):
         planet.effective_atmosphere(mode="invalid")
 
+    # Raw type & non-finite rejection before float coercion.
+    for bad in (True, False, "1.0", float("nan"), float("inf")):
+        with pytest.raises(ValueError):
+            planet.effective_atmosphere(atmosphere_pressure_bar=bad)
+        with pytest.raises(ValueError):
+            planet.effective_atmosphere(mode="composition", background_pressure_bar=bad)
+        with pytest.raises(ValueError):
+            planet.effective_atmosphere(mode="composition", co2_ppm=bad)
+
 
 def test_vegetation_productivity_factor_identity_and_monotonicity():
     ref = planet.vegetation_productivity_factor()
     assert ref.light_factor == 1.0
     assert ref.co2_factor == 1.0
     assert ref.multiplier == 1.0
+    # Light term response: zero light, q < 1, q > 1, star colour, and albedo=1.
+    assert planet.vegetation_productivity_factor(solar_multiplier=0.0).light_factor == 0.0
+    assert planet.vegetation_productivity_factor(vegetation_albedo_short=1.0).light_factor == 0.0
+    low_q = planet.vegetation_productivity_factor(solar_multiplier=0.5)
+    high_q = planet.vegetation_productivity_factor(solar_multiplier=2.0)
+    assert 0.0 < low_q.light_factor < 1.0
+    assert 1.0 < high_q.light_factor < 2.0
+    cool_par = planet.vegetation_productivity_factor(star_temperature_k=3000.0)
+    hot_par = planet.vegetation_productivity_factor(star_temperature_k=15000.0)
+    assert cool_par.light_factor < 1.0
+    assert hot_par.light_factor < 1.0  # Much of 15000 K output is UV (<400 nm)
     # Manual mode fixes CO2 factor at 1.0.
     manual_atmo = planet.effective_atmosphere(mode="manual", greenhouse_optical_depth=1.8)
     assert planet.vegetation_productivity_factor(atmosphere=manual_atmo).co2_factor == 1.0
-    # Composition mode increases monotonically with CO2 and approaches 0.7 / 1.3 bounds.
+    # Composition mode increases strictly monotonically with CO2 within [0.7, 1.3].
     co2_vals = [
         planet.vegetation_productivity_factor(
             atmosphere=planet.effective_atmosphere(
@@ -265,8 +319,16 @@ def test_vegetation_productivity_factor_identity_and_monotonicity():
         ).co2_factor
         for c in (10.0, 400.0, 2000.0, 10000.0)
     ]
-    assert co2_vals == sorted(co2_vals)
+    assert all(a < b for a, b in zip(co2_vals, co2_vals[1:]))
     assert all(0.7 <= v <= 1.3 for v in co2_vals)
+    # Raw type / non-finite validation.
+    for bad in (True, "1.0", float("nan"), float("inf")):
+        with pytest.raises(ValueError):
+            planet.vegetation_productivity_factor(vegetation_albedo_short=bad)
+        with pytest.raises(ValueError):
+            planet.vegetation_productivity_factor(solar_multiplier=bad)
+        with pytest.raises(ValueError):
+            planet.vegetation_productivity_factor(star_temperature_k=bad)
 
 
 def test_tidal_index_and_erosion_factor_are_monotonic_with_exact_earth_anchor():

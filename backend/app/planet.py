@@ -167,6 +167,7 @@ class SurfaceSpectralGains:
 
     @property
     def is_earth_reference(self) -> bool:
+        """True when every surface has an exact unit normalized gain (M3 bypass key)."""
         return all(
             self.by_surface(s).raw_gain == 1.0 for s in SURFACE_CLASSES
         )
@@ -582,6 +583,11 @@ def _check_finite_bounded(name: str, value: float, bounds: tuple[float, float]) 
     return numeric
 
 
+def _raw_field(world: "World | None", name: str, default: float):
+    """Return a world attribute without coercing booleans or strings to float (#1286)."""
+    return default if world is None else getattr(world, name, default)
+
+
 def validate_atmosphere(
     mode: str,
     *,
@@ -607,13 +613,14 @@ def validate_atmosphere(
         max_bg = hi_p * (1.0 - x)
         # Allow one representable ULP at equality (e.g. 9.9 / 0.99 == 10.0) without letting
         # genuine out-of-range values through.
-        if bg > max_bg + 4.0 * math.ulp(max_bg):
+        if bg > max_bg + math.ulp(max_bg):
             raise ValueError(
                 f"combined pressure exceeds {hi_p:g} bar at co2_ppm={co2:g} "
                 f"(background_pressure_bar must be <= {max_bg:.6g} bar, got {bg:g})"
             )
+        # Defensive lower check: the field bound already enforces bg >= 0.05 >= 0.05 * (1 - x).
         min_bg = lo_p * (1.0 - x)
-        if bg + 4.0 * math.ulp(min_bg) < min_bg:
+        if bg + math.ulp(min_bg) < min_bg:
             raise ValueError(
                 f"combined pressure below {lo_p:g} bar at co2_ppm={co2:g} "
                 f"(got background_pressure_bar={bg:g})"
@@ -635,29 +642,33 @@ def effective_atmosphere(
         if world is None
         else getattr(world, "atmosphere_mode", EARTH_ATMOSPHERE_MODE)
     ) if mode is None else mode
-    manual_p = (
-        _field(world, "atmosphere_pressure_bar", EARTH_ATMOSPHERE_PRESSURE_BAR)
+    raw_manual_p = (
+        _raw_field(world, "atmosphere_pressure_bar", EARTH_ATMOSPHERE_PRESSURE_BAR)
         if atmosphere_pressure_bar is None
-        else float(atmosphere_pressure_bar)
+        else atmosphere_pressure_bar
     )
-    manual_tau = (
-        _field(world, "greenhouse_optical_depth", GREENHOUSE_OPTICAL_DEPTH_EARTH)
+    raw_manual_tau = (
+        _raw_field(world, "greenhouse_optical_depth", GREENHOUSE_OPTICAL_DEPTH_EARTH)
         if greenhouse_optical_depth is None
-        else float(greenhouse_optical_depth)
+        else greenhouse_optical_depth
     )
-    co2 = _field(world, "co2_ppm", EARTH_CO2_PPM) if co2_ppm is None else float(co2_ppm)
-    bg = (
-        _field(world, "background_pressure_bar", EARTH_BACKGROUND_PRESSURE_BAR)
+    raw_co2 = _raw_field(world, "co2_ppm", EARTH_CO2_PPM) if co2_ppm is None else co2_ppm
+    raw_bg = (
+        _raw_field(world, "background_pressure_bar", EARTH_BACKGROUND_PRESSURE_BAR)
         if background_pressure_bar is None
-        else float(background_pressure_bar)
+        else background_pressure_bar
     )
     validate_atmosphere(
         resolved_mode,
-        atmosphere_pressure_bar=manual_p,
-        greenhouse_optical_depth=manual_tau,
-        co2_ppm=co2,
-        background_pressure_bar=bg,
+        atmosphere_pressure_bar=raw_manual_p,
+        greenhouse_optical_depth=raw_manual_tau,
+        co2_ppm=raw_co2,
+        background_pressure_bar=raw_bg,
     )
+    manual_p = float(raw_manual_p)
+    manual_tau = float(raw_manual_tau)
+    co2 = float(raw_co2)
+    bg = float(raw_bg)
     if resolved_mode == "manual":
         is_ref = (
             manual_p == EARTH_ATMOSPHERE_PRESSURE_BAR
@@ -686,7 +697,9 @@ def effective_atmosphere(
     x = co2 * 1e-6
     lo_p, hi_p = COMBINED_PRESSURE_BOUNDS_BAR
     raw_p = bg / (1.0 - x)
-    eff_p = float(hi_p if abs(raw_p - hi_p) <= 4.0 * math.ulp(hi_p) else max(min(raw_p, hi_p), lo_p))
+    # Canonicalize only when bg itself is within 1 ULP of max_bg = hi_p * (1 - x).
+    max_bg = hi_p * (1.0 - x)
+    eff_p = float(hi_p if abs(bg - max_bg) <= math.ulp(max_bg) else max(min(raw_p, hi_p), lo_p))
     p_co2 = x * eff_p
     raw_tau = GREENHOUSE_OPTICAL_DEPTH_EARTH + CO2_OPTICAL_DEPTH_PER_DOUBLING * math.log2(
         p_co2 / EARTH_CO2_PARTIAL_PRESSURE_BAR
@@ -713,21 +726,29 @@ def vegetation_productivity_factor(
     atmosphere: AtmosphereForcing | None = None,
 ) -> VegetationProductivity:
     """Bounded annual-mean PAR and CO2 productivity multiplier (#1286)."""
-    solar = _field(world, "solar_multiplier", 1.0) if solar_multiplier is None else float(solar_multiplier)
-    temp = (
-        _field(world, "star_temperature_k", EARTH_SOLAR_TEMP_K)
+    raw_solar = _raw_field(world, "solar_multiplier", 1.0) if solar_multiplier is None else solar_multiplier
+    raw_temp = (
+        _raw_field(world, "star_temperature_k", EARTH_SOLAR_TEMP_K)
         if star_temperature_k is None
-        else float(star_temperature_k)
+        else star_temperature_k
     )
     ref_veg_short = EARTH_SURFACE_ALBEDOS["vegetation"][0]
-    veg_short = (
-        _field(world, "vegetation_albedo_short", ref_veg_short)
+    raw_veg_short = (
+        _raw_field(world, "vegetation_albedo_short", ref_veg_short)
         if vegetation_albedo_short is None
-        else float(vegetation_albedo_short)
+        else vegetation_albedo_short
     )
-    veg_short = _check_unit_albedo("vegetation_albedo_short", veg_short)
+    if isinstance(raw_solar, bool) or not isinstance(raw_solar, (int, float, np.integer, np.floating)):
+        raise ValueError(f"solar_multiplier must be numeric, got {raw_solar!r}")
+    if isinstance(raw_temp, bool) or not isinstance(raw_temp, (int, float, np.integer, np.floating)):
+        raise ValueError(f"star_temperature_k must be numeric, got {raw_temp!r}")
+    solar = float(raw_solar)
+    temp = float(raw_temp)
+    veg_short = _check_unit_albedo("vegetation_albedo_short", raw_veg_short)
     if not math.isfinite(solar) or solar < 0.0:
         raise ValueError(f"solar_multiplier must be finite and nonnegative, got {solar}")
+    if not math.isfinite(temp) or temp <= 0.0:
+        raise ValueError(f"star_temperature_k must be finite and positive, got {temp}")
     if solar == 1.0 and temp == EARTH_SOLAR_TEMP_K and veg_short == ref_veg_short:
         light_ratio = 1.0
         light_factor = 1.0
