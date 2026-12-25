@@ -4,7 +4,7 @@
 - **Date:** 2026-10-13; evidence refreshed 2026-10-14 (#403)
 - **Related:** #120 (land fraction decline), #177 (margin retreat budget), #276 and #320
   (collision sinks), #297 (mobile cover),
-  [#408](https://github.com/adubey/mantle-bloom/issues/408) (current sink-ranking diagnosis); RFCs [0002](0002-craton-trench-attrition.md),
+  [#408](https://github.com/adubey/mantle-bloom/issues/408) (current sink-ranking diagnosis); RFCs [0002](abandoned/0002-craton-trench-attrition.md) (withdrawn),
   [0006](0006-intra-oceanic-arcs.md)
 
 ## Problem
@@ -188,7 +188,8 @@ excess.
      sedimentation literature and from the model's own shelf geometry; the Earth budget
      above doesn't establish where sediment should settle.
    - Consumption high (S/T near 1 at margins the classification calls accretionary): 3.
-3. **Accretionary prisms.** At contacts RFC 0002 classes as accretionary, transfer
+3. **Accretionary prisms.** At contacts classed as accretionary (by the rule in withdrawn RFC 0002,
+   which this RFC would now have to specify itself), transfer
    `OFFSCRAPE_FRACTION` of the arriving sediment onto the overriding plate's nearest cells
    as continental material instead of subducting it.
 4. **Sediment return through arcs.** Book a fraction of subducted sediment as
@@ -199,8 +200,8 @@ excess.
 **Recommendation:** 1 as a diagnosis gate, starting with the broadened sink ranking in
 [#408](https://github.com/adubey/mantle-bloom/issues/408). Select the branch of 2 only if
 the relevant trench mechanism explains the measured excess; a dominant collision
-remainder instead needs its own placement diagnosis before a recycling fix is chosen. If the gate supports offscraping, do 3 alongside RFC 0002, which needs the
-same contact classification; it only moves a median 17% of trench sediment, but it is cheap
+remainder instead needs its own placement diagnosis before a recycling fix is chosen. If the gate supports offscraping, do 3, which needs that contact
+classification; it only moves a median 17% of trench sediment, but it is cheap
 and grounded. Do 4 only if the budget still fails once the rest is in. The #403 refresh
 does not add collision-placement attribution or the missing channel and G/E/D/T/S/A
 measurements, so it does not select a fix under 2–4 or pass the diagnosis gate.
@@ -215,7 +216,7 @@ in mass are converted at 2.65 t/m³.
 call at the refreshed baseline. Book three ways instead:
 - cells with `~continental` (oceanic hosts) → `sediment_subducted_m3`;
 - continental cells on a continental plate → `margin_subducted_m3`;
-- attrition as RFC 0002 books it.
+- attrition, booked from `cratons.attrite`.
 
 `deeply_subducted_m3` stays as their sum for old saves and dashboards: the new keys are
 sub-accounts, and the balance uses the parent only.
@@ -267,8 +268,8 @@ with f = `OFFSCRAPE_FRACTION`, the parts are:
   continental;
 - C = `continental_material_m − Lc`: consolidated continental sediment.
 
-This is the same disjoint column RFC 0002 uses for classification
-(`torque.contact_trench_sediment_m`).
+This is the same disjoint column withdrawn RFC 0002 proposed for classification
+(`torque.contact_trench_sediment_m`, not implemented).
 
 **Decision: offscraped sediment becomes consolidated prism crust on the upper plate.** An
 accretionary prism is deformed, dewatered sediment, not loose cover, and this matches what

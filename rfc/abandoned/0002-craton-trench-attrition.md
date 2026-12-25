@@ -1,13 +1,36 @@
-# RFC 0002: Cratons resist sinking: margin-dependent attrition and collision sinks
+# RFC 0002 (withdrawn): Cratons resist sinking: margin-dependent attrition and collision sinks
 
-- **Status:** Draft
-- **Date:** 2026-10-13 (revised 2026-10-14 for collision sinks and #403's baseline audit)
+- **Status:** Withdrawn (2026-12-24)
+- **Date:** 2026-10-13 (revised 2026-10-14 for collision sinks and #403's baseline audit); withdrawn 2026-12-24
 - **Related:** #340 (attrition at trenches), #177 (margin retreat budget), #320 (crust
   transfer), #321 and #331 (terrane docking), #299 (fault shear conservation); RFCs
-  [0001](0001-merge-cap-craton-loss.md), [0005](0005-continental-recycling-balance.md),
-  [0008](0008-craton-collision-jamming.md) (buoyant columns resist subduction);
+  [0001](../0001-merge-cap-craton-loss.md), [0005](../0005-continental-recycling-balance.md),
+  [0008](../0008-craton-collision-jamming.md) (buoyant columns resist subduction);
   #403 (post-#358 baseline audit), [#405](https://github.com/adubey/mantle-bloom/issues/405)
   (contact ownership diagnosis before margin classification)
+
+## Outcome
+
+**Withdrawn on 2026-12-24 on the project owner's decision.** The draft was blocked on
+[#405](https://github.com/adubey/mantle-bloom/issues/405) (which plate owns the attrition loss),
+and the model around it has changed since: crust-type retreat rules (#447), the collision brakes
+of [RFC 0008](../0008-craton-collision-jamming.md), persistent boundaries and slabs of
+[RFC 0023](../0023-slabs-and-persistent-boundaries.md), and an Earth-like craton budget with a
+plume sink (#1001). #405 was closed as not planned.
+
+- **The code this RFC describes is still there.** At `7045869b`, `_retreat` calls
+  `cratons.attrite` on a retreating continental margin at 40 km²/Myr, capped by the #177 budget.
+  The ownership mismatch was not fixed.
+- **It is now a small sink, as far as measured.** On seed 7 over 0–50 Myr, attrition took
+  0.54 M km³, 0.46% of all craton lost ([analysis/issue405](../../analysis/issue405/README.md)).
+  One seed over a short window does not give the long-run rate.
+- **The falsification criteria below were not tested.** Phase 1 (the ledger split) never ran.
+- **Nothing from this RFC had landed**, so there is no code to keep or remove.
+- **Carried over:** solution 5, stopping fault relief from destroying craton, is
+  [#1312](https://github.com/adubey/mantle-bloom/issues/1312).
+- **Left open:** margin-dependent subduction erosion. [RFC 0005](../0005-continental-recycling-balance.md)
+  relied on this RFC's margin classification for its accretionary-prism branch; if it takes that
+  branch, it has to specify the classification itself.
 
 ## Problem
 
@@ -103,8 +126,8 @@ had different plate histories and cannot supply a current relative acceptance ba
 `compare_cratons.run_job` with default controls, node density 1, climate enabled,
 5 Myr steps, and the 2 Myr cooldown. The read-only `attrite` tap measures its returned
 craton loss directly; it does not infer attribution from the ledger name. See
-[`analysis/issue403/README.md`](../analysis/issue403/README.md) and
-[`tuning.json`](../analysis/issue403/tuning.json). Rates below divide the interval's
+[`analysis/issue403/README.md`](../../analysis/issue403/README.md) and
+[`tuning.json`](../../analysis/issue403/tuning.json). Rates below divide the interval's
 loss by its starting live craton volume and physical duration.
 
 | Seed, interval | Attrition, M km³ | Attrition, % of window-start live craton/Gyr | Share of `subducted_m3` from `attrite` | Collision reworked, % of start | Genuine continental area at end, M km² |
@@ -125,7 +148,7 @@ The regenerated 3 Gyr seed 456862899 also has a direct `attrite` tap equal to
 `subducted_m3` in each window: 15.45%, 21.69% and 32.82% of window-start live craton
 per Gyr. This shows the sink persists as the inventory declines; it does not establish
 that the measured margin is the overriding forearc assumed by phase 2. The time-window
-rates and remaining sinks are in [the #403 evidence](../analysis/issue403/README.md).
+rates and remaining sinks are in [the #403 evidence](../../analysis/issue403/README.md).
 
 **Contact ownership needs a gate too.** On `2562f63`, `_retreat` calls `attrite` on the
 craton-bearing plate's `ctx.shrinkable & ~(ctx.accrete | terrane)` edge. A continental

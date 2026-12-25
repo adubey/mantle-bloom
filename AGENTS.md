@@ -34,7 +34,7 @@ Run from the repo root (or worktree root).
   stays on `-n auto`. Pass `-n N` to set it yourself.
 - `affected_test.sh` maps changed files to tests through the import graph, and falls back
   to the full suite on its own when that mapping can't be trusted (an `__init__.py`, a data
-  file, a dependency pin).
+  file no app module names, a dependency pin).
 - The affected tests, ruff and `quality_check.sh` are the gate before pushing -- the same
   checks CI (`.github/workflows/test.yml`) runs on every PR, plus the frontend checks. You
   don't need to run the full suite (about 2,000 tests, about 14 minutes) locally: it runs four
