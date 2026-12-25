@@ -184,6 +184,62 @@ def test_gate_trace_counts_actual_topology_events_since_start():
     assert trace["split_events"] == 0 and trace["merge_events"] == 0
 
 
+def _schedule_metrics(land_fraction: float, **overrides) -> dict:
+    metrics = {
+        "global_mean_air_temperature_c": 10.0,
+        "ice_fraction": 0.2,
+        "precipitation_mean_mm": 1000.0,
+        "land_fraction": land_fraction,
+    }
+    metrics.update(overrides)
+    return metrics
+
+
+def _compare_fake_schedules(monkeypatch, first: dict, second: dict):
+    metrics = iter((first, second))
+    monkeypatch.setattr(
+        stepped, "_metrics",
+        lambda world, since_elapsed_years=None: next(metrics),
+    )
+    return stepped._compare_schedules(
+        _FakeWorld(), _FakeWorld(),
+        ("global_mean_air_temperature_c", "ice_fraction", "precipitation_mean_mm", "land_fraction"),
+    )
+
+
+def test_step_size_accepts_small_absolute_land_fraction_difference(monkeypatch):
+    _, _, passed, differences = _compare_fake_schedules(
+        monkeypatch,
+        _schedule_metrics(0.0018025478688249625),
+        _schedule_metrics(0.002257972329664842),
+    )
+    assert passed
+    assert differences["land_fraction"] == pytest.approx(0.20169620985013553)
+
+
+def test_step_size_rejects_land_fraction_above_absolute_floor(monkeypatch):
+    _, _, passed, _ = _compare_fake_schedules(
+        monkeypatch, _schedule_metrics(0.001), _schedule_metrics(0.004),
+    )
+    assert not passed
+
+
+def test_step_size_land_fraction_floor_does_not_relax_ordinary_land(monkeypatch):
+    _, _, passed, _ = _compare_fake_schedules(
+        monkeypatch, _schedule_metrics(0.30), _schedule_metrics(0.34),
+    )
+    assert not passed
+
+
+def test_step_size_absolute_floor_applies_only_to_land_fraction(monkeypatch):
+    _, _, passed, _ = _compare_fake_schedules(
+        monkeypatch,
+        _schedule_metrics(0.3, global_mean_air_temperature_c=0.001),
+        _schedule_metrics(0.3, global_mean_air_temperature_c=0.0012),
+    )
+    assert not passed
+
+
 def test_g7_reports_distinct_fine_and_coarse_schedule_metrics(monkeypatch):
     entry = {"seed": 11, "node_density": 1, "target_myr": 1.0, "filename": ""}
     monkeypatch.setattr(stepped, "cohort_entries", lambda cohort, max_worlds=None: [entry])

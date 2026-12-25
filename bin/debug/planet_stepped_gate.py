@@ -503,6 +503,27 @@ def _relative_difference(a: float | None, b: float | None) -> float | None:
     return abs(float(a) - float(b)) / scale
 
 
+STEP_SIZE_RELATIVE_LIMIT = 0.10
+# Owner-approved absolute floor for near-all-ocean worlds (#1283, 2026-12-25): the failing
+# land_fraction step-size rows differ by at most 0.000455 of the surface, so 0.002 is >3x
+# measured spread while leaving ordinary-land rows on the relative-only rule.
+LAND_FRACTION_ABSOLUTE_LIMIT = 0.002
+
+
+def _step_size_metric_agrees(
+    key: str, first: float | None, second: float | None, relative: float | None,
+) -> bool:
+    if relative is None:
+        return False
+    if relative <= STEP_SIZE_RELATIVE_LIMIT:
+        return True
+    return (
+        key == "land_fraction"
+        and first is not None and second is not None
+        and abs(float(first) - float(second)) <= LAND_FRACTION_ABSOLUTE_LIMIT
+    )
+
+
 def _compare_schedules(
     first: world_mod.World, second: world_mod.World, keys: tuple[str, ...],
     *, since_elapsed_years: float | None = None,
@@ -513,7 +534,12 @@ def _compare_schedules(
         key: _relative_difference(first_metrics[key], second_metrics[key])
         for key in keys
     }
-    passed = all(value is not None and value <= 0.10 for value in differences.values())
+    passed = all(
+        _step_size_metric_agrees(
+            key, first_metrics.get(key), second_metrics.get(key), differences[key],
+        )
+        for key in keys
+    )
     return first_metrics, second_metrics, passed, differences
 
 
