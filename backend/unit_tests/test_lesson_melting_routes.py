@@ -16,16 +16,27 @@ ROUTE = "/public/lessons/melting"
 
 
 @pytest.fixture(autouse=True)
-def fresh_cache(tmp_path, monkeypatch):
-    checkpoint_fixture(tmp_path, monkeypatch)
+def fresh_cache():
     lesson_melting.shared.cache_clear()
     yield
     lesson_melting.shared.cache_clear()
 
 
-def test_both_entry_points_answer_the_committed_dataset():
-    for app in (main.app, hosted.create_app()):
-        with TestClient(app) as client:
+@pytest.fixture
+def hosted_app(tmp_path, monkeypatch):
+    """A function that builds the hosted app over a throwaway volume. The volume is set only then: set any earlier,
+    the local app's per-process world store would pick it up and keep it for later tests."""
+
+    def build():
+        checkpoint_fixture(tmp_path, monkeypatch)
+        return hosted.create_app()
+
+    return build
+
+
+def test_both_entry_points_answer_the_committed_dataset(hosted_app):
+    for build in (lambda: main.app, hosted_app):
+        with TestClient(build()) as client:
             response = client.get(ROUTE)
             assert response.status_code == 200
             assert response.headers["cache-control"] == "public, max-age=3600"
@@ -40,26 +51,27 @@ def test_answering_does_not_modify_the_cached_dataset():
     assert lesson_melting.shared() == before
 
 
-def test_the_limit_applies_before_the_file_is_read(monkeypatch):
+def test_the_limit_applies_before_the_file_is_read(hosted_app, monkeypatch):
     def unreachable():
         raise AssertionError("read the file")
 
-    app = hosted.create_app()
+    app = hosted_app()
     with TestClient(app) as client:
         app.state.lesson_limiter.allow = lambda key: False
         monkeypatch.setattr(lesson_melting, "load", unreachable)
         assert client.get(ROUTE).status_code == 429
 
 
-def test_a_missing_file_answers_503_for_this_route_only(monkeypatch, tmp_path):
+def test_a_missing_file_answers_503_for_this_route_only(hosted_app, monkeypatch, tmp_path):
     monkeypatch.setattr(lesson_melting.load, "__defaults__", (tmp_path / "absent.json",))
-    for app in (main.app, hosted.create_app()):
-        with TestClient(app) as client:
+    for build in (lambda: main.app, hosted_app):
+        with TestClient(build()) as client:
             assert client.get(ROUTE).status_code == 503
             assert client.get("/public/lessons/water").status_code == 200
 
 
-def test_a_fresh_hosted_process_answers_without_numpy():
+def test_a_fresh_hosted_process_answers_without_numpy(tmp_path, monkeypatch):
+    checkpoint_fixture(tmp_path, monkeypatch)
     code = (
         "import sys\n"
         "from fastapi.testclient import TestClient\n"
