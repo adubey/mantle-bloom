@@ -260,4 +260,89 @@ def test_implicit_steady_sst_is_bounded_and_warms_eastern_margin():
     assert float(np.mean(sst[band & (lon_deg >= -20.0)])) > float(np.mean(sst[band & (lon_deg <= -50.0)]))
 
 
+def test_mechanical_energy_stability_on_steep_shelf_break():
+    """With zero wind, drag, and viscosity across a steep 20 m -> 3000 m shelf break,
+    the harmonic-depth skew-symmetric Coriolis operator must not inject mechanical energy."""
+    nside = 16
+    grid = healpix_grid.build(nside)
+    is_ocean = _hemispheric_basin_mask(nside, -60.0, 0.0, 10.0, 60.0)
+    lon_deg = ((np.degrees(grid.lon_rad) + 180.0) % 360.0) - 180.0
+    # Steep shelf break: 20 m shelf next to 3000 m deep ocean (150:1 depth ratio).
+    depth = np.where(lon_deg < -45.0, 20.0, 3000.0)
+    mesh = ocean.build_ocean_mesh(nside, is_ocean, depth_m=depth)
+    params = ocean.OceanParams(
+        gravity_m_s2=0.04,
+        bottom_drag_linear_s=0.0,
+        bottom_drag_quad=0.0,
+        viscosity_m2_s=0.0,
+        advect_sst=False,
+    )
+    solver = ocean.create_ocean_solver(mesh, params)
+    eta0 = 0.5 * np.sin(mesh.lon_rad * 4.0) * np.cos(mesh.lat_rad * 3.0)
+    solver.set_eta(eta0)
+    h_face = 0.5 * (mesh.depth_m[mesh.cell_i] + mesh.depth_m[mesh.cell_j])
+
+    def total_energy() -> float:
+        s = ocean.read_state(solver)
+        pe = 0.5 * np.sum(mesh.area_m2 * params.gravity_m_s2 * s.eta_m ** 2)
+        ke = 0.5 * np.sum(mesh.length_m * mesh.distance_m * h_face * s.u_n ** 2)
+        return float(pe + ke)
+
+    e0 = total_energy()
+    dt_s = solver.max_stable_dt(0.5)
+    solver.step(150, dt_s)
+    e1 = total_energy()
+    assert np.isfinite(e1)
+    assert e1 <= e0 * 1.01
+
+
+def test_isolated_wet_cell_and_input_validation():
+    nside = 16
+    is_ocean = np.zeros(12 * nside * nside, dtype=bool)
+    is_ocean[0] = True
+    mesh = ocean.build_ocean_mesh(nside, is_ocean)
+    assert mesh.n_wet == 1 and mesh.n_faces == 0
+
+    solver = ocean.create_ocean_solver(mesh)
+    solver.step(5, solver.max_stable_dt(0.5))
+    s = ocean.read_state(solver)
+    assert np.all(np.isfinite(s.eta_m))
+
+    sst_eq = np.array([15.0])
+    sst_imp = ocean.solve_steady_sst_implicit(
+        mesh, np.array([0.0]), np.array([0.0]), np.array([5.0]), np.array([0.0]), sst_eq,
+    )
+    assert np.allclose(sst_imp, sst_eq)
+
+    # Reject non-finite inputs and negative physical coefficients.
+    with pytest.raises(ValueError):
+        solver.set_eta(np.array([np.nan]))
+    with pytest.raises(ValueError):
+        ocean.create_ocean_solver(mesh, ocean.OceanParams(gravity_m_s2=-1.0))
+    with pytest.raises(ValueError):
+        ocean.solve_steady_sst_implicit(
+            mesh, np.array([np.nan]), np.array([0.0]), np.array([0.0]), np.array([0.0]), sst_eq,
+        )
+    with pytest.raises(ValueError):
+        ocean.solve_steady_sst_implicit(
+            mesh, np.array([0.0]), np.array([0.0]), np.array([0.0]), np.array([0.0]), sst_eq,
+            diffusivity_m2_s=-1.0,
+        )
+
+
+def test_set_wind_stress_clears_stale_ekman_drift():
+    nside = 16
+    is_ocean = _hemispheric_basin_mask(nside, -60.0, 0.0, 10.0, 60.0)
+    mesh = ocean.build_ocean_mesh(nside, is_ocean, default_depth_m=300.0)
+    solver = ocean.create_ocean_solver(mesh, ocean.OceanParams(ekman_surface_coeff=0.02))
+    solver.set_wind_cells(np.full(mesh.n_wet, 10.0), np.zeros(mesh.n_wet))
+    se1, sn1 = solver.get_surface_velocity()
+    assert float(np.max(np.hypot(se1, sn1))) > 0.05
+
+    solver.set_wind_stress(np.zeros(mesh.n_faces))
+    se2, sn2 = solver.get_surface_velocity()
+    assert float(np.max(np.hypot(se2, sn2))) < 1e-12
+
+
+
 

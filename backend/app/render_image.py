@@ -2021,10 +2021,11 @@ def _current_arrow_colors(
     colors: list[tuple[int, int, int]] = []
     for arrow in arrows:
         lat_rad, lon_rad = geometry.xyz_to_latlon(arrow.points_xyz)
-        lat_deg = np.degrees(lat_rad)
-        lon_deg = np.degrees(lon_rad)
-        rows = np.clip(((90.0 - lat_deg) / 180.0 * h).astype(np.int64), 0, h - 1)
-        cols = np.clip(((lon_deg + 180.0) / 360.0 * w).astype(np.int64), 0, w - 1)
+        valid = np.isfinite(lat_rad) & np.isfinite(lon_rad)
+        if not valid.any():
+            colors.append(NEUTRAL_CURRENT_COLOR)
+            continue
+        rows, cols = climate.grid_cell_indices(np.degrees(lat_rad[valid]), np.degrees(lon_rad[valid]), (h, w))
         samples = ocean_temperature_c[rows, cols]
         finite = samples[np.isfinite(samples)]
         if finite.size == 0:

@@ -100,8 +100,12 @@ def _latlon_to_xyz(lat_deg: np.ndarray, lon_deg: np.ndarray) -> np.ndarray:
     return np.stack((c * np.cos(lon), c * np.sin(lon), np.sin(lat)), axis=-1)
 
 
-def sample_earth_bathymetry(world, grid: healpix_grid.HealpixGrid) -> tuple[np.ndarray, np.ndarray]:
-    """Sample ETOPO-derived elevation from `world` onto HEALPix pixel centers."""
+def sample_earth_bathymetry(world, grid: healpix_grid.HealpixGrid) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Sample ETOPO-derived elevation from `world` onto HEALPix pixel centers.
+
+    Returns `(is_ocean, depth_m, raw_elev_m)` so wind forcing sees real continental
+    orography and the exact `world.sea_level_m` datum.
+    """
     collected = plates.collect_all_points(world.plates)
     if collected is None:
         raise ValueError("world has no plate nodes")
@@ -111,7 +115,7 @@ def sample_earth_bathymetry(world, grid: healpix_grid.HealpixGrid) -> tuple[np.n
     elev = all_elev[idx]
     is_ocean = elev < world.sea_level_m
     depth_m = np.where(is_ocean, np.maximum(world.sea_level_m - elev, 20.0), 0.0)
-    return is_ocean, depth_m
+    return is_ocean, depth_m, elev
 
 
 def _boundary_temp_diff(lon_deg: np.ndarray, lat_deg: np.ndarray, sst: np.ndarray,
@@ -148,20 +152,20 @@ def main() -> None:
     t0 = time.perf_counter()
     world = persistence.load_world_bytes(args.save.read_bytes())
     grid = healpix_grid.build(args.nside)
-    is_ocean, depth_m = sample_earth_bathymetry(world, grid)
+    is_ocean, depth_m, elev = sample_earth_bathymetry(world, grid)
 
-    # Compute RFC 0022 surface wind directly at ocean HEALPix resolution (no equirect round trip).
+    # Compute RFC 0022 surface wind directly at ocean HEALPix resolution with real orography
+    # and the matching world sea-level datum (no equirect round trip).
     shape = climate.grid_dimensions(world.climate_density)
     geom = climate_wind.build_wind_geometry(args.nside, shape)
-    terrain = np.where(is_ocean, -depth_m, 100.0)
     is_land = ~is_ocean
     wind_res = climate_wind.compute_seasonal_winds(
-        terrain, is_land, float(getattr(world, "axial_tilt_deg", 23.44)),
+        elev, is_land, float(getattr(world, "axial_tilt_deg", 23.44)),
         geometry=geom,
         sea_level_m=float(world.sea_level_m),
     )
-    wind_e = 0.5 * (wind_res.seasons[0].u + wind_res.seasons[1].u)
-    wind_n = 0.5 * (wind_res.seasons[0].v + wind_res.seasons[1].v)
+    wind_e = np.mean([s.u for s in wind_res.seasons], axis=0)
+    wind_n = np.mean([s.v for s in wind_res.seasons], axis=0)
 
     # Build compact wet-wet HEALPix ocean mesh.
     active_depth = (
@@ -213,6 +217,11 @@ def main() -> None:
 
     diff_mod = mod_sst - obs_sst
     diff_eq = eq_sst - obs_sst
+    # Zonal-anomaly metrics isolate 2D ocean transport skill from the 1D latitude curve.
+    obs_anom = obs_sst - eq_sst
+    mod_anom = mod_sst - eq_sst
+    anom_rmse = float(np.sqrt(np.mean((mod_anom - obs_anom) ** 2)))
+    anom_corr = float(np.corrcoef(mod_anom, obs_anom)[0, 1]) if np.std(mod_anom) > 1e-9 else 0.0
     speed = np.hypot(state.u_east, state.u_north)
 
     # Secondary: coastline match (ocean-mask IoU between ETOPO HEALPix mask and WOA23 1-deg ocean mask).
@@ -273,6 +282,8 @@ def main() -> None:
         "sst_rmse_zonal_eq_c": float(np.sqrt(np.mean(diff_eq ** 2))),
         "sst_bias_model_c": float(np.mean(diff_mod)),
         "sst_corr_model": float(np.corrcoef(mod_sst, obs_sst)[0, 1]),
+        "sst_zonal_anomaly_rmse_c": anom_rmse,
+        "sst_zonal_anomaly_corr": anom_corr,
         "oscar_currents": oscar_metrics,
         "north_atlantic_west_minus_east_c": {
             "model": _boundary_temp_diff(lon_deg[valid], lat_deg[valid], mod_sst, 30.0, 45.0, (-80.0, -55.0), (-25.0, -5.0)),

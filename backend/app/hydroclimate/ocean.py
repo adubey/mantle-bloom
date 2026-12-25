@@ -335,15 +335,41 @@ def solve_steady_sst_implicit(
     tau_pole_days: float = 240.0,
     diffusivity_m2_s: float = 5.0e3,
     westerly_fetch_coeff: float = 0.04,
+    prograde: bool = True,
 ) -> np.ndarray:
-    """Solve steady-state donor-cell SST advection-diffusion on wet-wet HEALPix faces (#234).
+    """Solve steady-state advective-form donor-cell SST advection-diffusion on wet-wet faces (#234).
 
-    Combines the solved surface ocean current with a mid-latitude westerly storm-track
-    marine heat fetch (`max(wind_east, 0) * sin^2(lat)`) while leaving trade-wind western
-    boundary currents untouched. Uses an exact M-matrix (discrete maximum principle: zero
-    new extrema, exact zero flux across coastlines) and solves in ~15 ms at `nside=32`.
+    Combines the solved surface ocean current with a smooth mid-latitude storm-track
+    marine heat fetch (`sin^2(lat)` weighted, aligned with mid-latitude westerlies on
+    prograde planets or easterlies on retrograde RFC 0025 planets) while leaving
+    trade-wind western boundary currents untouched. Uses an exact M-matrix (discrete
+    maximum principle: zero new extrema, exact zero flux across coastlines).
     """
     n = mesh.n_wet
+    u_se = np.asarray(u_surf_east, dtype=np.float64)
+    u_sn = np.asarray(u_surf_north, dtype=np.float64)
+    we = np.asarray(wind_east, dtype=np.float64)
+    wn = np.asarray(wind_north, dtype=np.float64)
+    eq = np.asarray(sst_eq_c, dtype=np.float64)
+    for name, arr in (
+        ("u_surf_east", u_se), ("u_surf_north", u_sn),
+        ("wind_east", we), ("wind_north", wn), ("sst_eq_c", eq),
+    ):
+        if arr.shape != (n,):
+            raise ValueError(f"{name} must have shape ({n},), got {arr.shape}")
+        if not np.all(np.isfinite(arr)):
+            raise ValueError(f"{name} contains non-finite values")
+    if not np.isfinite(diffusivity_m2_s) or diffusivity_m2_s < 0.0:
+        raise ValueError("diffusivity_m2_s must be finite and >= 0")
+    if not np.isfinite(westerly_fetch_coeff) or westerly_fetch_coeff < 0.0:
+        raise ValueError("westerly_fetch_coeff must be finite and >= 0")
+    if not np.isfinite(tau_equator_days) or tau_equator_days <= 0.0:
+        raise ValueError("tau_equator_days must be finite and > 0")
+    if not np.isfinite(tau_pole_days) or tau_pole_days <= 0.0:
+        raise ValueError("tau_pole_days must be finite and > 0")
+    if mesh.n_faces == 0:
+        return eq.copy()
+
     ci = mesh.cell_i
     cj = mesh.cell_j
     area = mesh.area_m2
@@ -352,10 +378,12 @@ def solve_steady_sst_implicit(
     tau_d = float(tau_equator_days) + (float(tau_pole_days) - float(tau_equator_days)) * sin2
     inv_tau = 1.0 / (np.maximum(tau_d, 1.0) * SECONDS_PER_DAY)
 
-    w_east_pos = np.maximum(np.asarray(wind_east, dtype=np.float64), 0.0)
-    w_north_pol = np.where(np.asarray(wind_east, dtype=np.float64) > 0.0, np.asarray(wind_north, dtype=np.float64), 0.0)
-    u_adv = np.asarray(u_surf_east, dtype=np.float64) + float(westerly_fetch_coeff) * sin2 * w_east_pos
-    v_adv = np.asarray(u_surf_north, dtype=np.float64) + float(westerly_fetch_coeff) * sin2 * w_north_pol
+    # Smooth gate selecting the mid-latitude storm-track wind direction (westerly on prograde planets).
+    dir_sign = 1.0 if prograde else -1.0
+    storm_gate = 0.5 * (1.0 + np.tanh(dir_sign * we / 2.0))
+    fetch = float(westerly_fetch_coeff) * sin2 * storm_gate
+    u_adv = u_se + fetch * we
+    v_adv = u_sn + fetch * wn
 
     vec_i = u_adv[ci, None] * mesh.east_xyz[ci] + v_adv[ci, None] * mesh.north_xyz[ci]
     vec_j = u_adv[cj, None] * mesh.east_xyz[cj] + v_adv[cj, None] * mesh.north_xyz[cj]
@@ -372,5 +400,5 @@ def solve_steady_sst_implicit(
     cols = np.concatenate([diag, cj[pos], ci[pos], ci[~pos], cj[~pos], ci, cj, cj, ci])
     vals = np.concatenate([inv_tau, q_pos, -q_pos, q_neg, -q_neg, df_i, -df_i, df_j, -df_j])
     mat = sparse.coo_matrix((vals, (rows, cols)), shape=(n, n)).tocsc()
-    rhs = inv_tau * np.asarray(sst_eq_c, dtype=np.float64)
+    rhs = inv_tau * eq
     return np.asarray(spla.spsolve(mat, rhs), dtype=np.float64)

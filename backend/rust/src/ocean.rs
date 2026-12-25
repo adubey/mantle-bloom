@@ -4,11 +4,13 @@
 //! normal velocity `u_n` lives on unique wet-wet cell faces. Land-facing edges are
 //! excluded from the active face list so normal flux across coastlines is identically zero.
 //!
-//! Momentum uses explicit pressure gradient + wind stress + tangent-plane Coriolis +
-//! lateral Laplacian viscosity with semi-implicit linear/quadratic bottom drag.
-//! Free-surface continuity updates immediately from the new face velocity (forward-backward
-//! scheme) so mass is conserved to floating-point rounding over closed basins.
-//! Mixed-layer SST advection uses conservative upwind fluxes on the same wet-wet mesh.
+//! Momentum uses explicit pressure gradient + wind stress + energy-conserving
+//! skew-symmetric Coriolis + longitudinal C-grid viscous filter, integrated with
+//! 3-stage SSP-RK3 followed by semi-implicit linear/quadratic bottom drag.
+//! Continuity conserves mass to floating-point rounding over closed basins.
+//! Mixed-layer SST advection uses advective-form donor-cell updates (preserving
+//! uniform `T` and the discrete maximum principle; identical to conservative flux
+//! form when `div(u_s) == 0`) with semi-implicit relaxation and upwelling.
 
 use numpy::{PyArray1, PyReadonlyArray1, PyReadonlyArray2};
 use pyo3::exceptions::PyValueError;
@@ -30,28 +32,6 @@ struct OceanConfig {
     upwelling_coeff: f64,
     ekman_surface_coeff: f64,
     advect_sst: bool,
-}
-
-impl Default for OceanConfig {
-    fn default() -> Self {
-        Self {
-            gravity_m_s2: 9.81,
-            rho_water_kg_m3: 1025.0,
-            rho_air_kg_m3: 1.225,
-            drag_coeff_air: 1.3e-3,
-            // Stommel linear drag ~2e-6 s^-1 sets a realistic western boundary width
-            // on a coarse (~200 km) HEALPix mesh without crushing interior flow.
-            bottom_drag_linear_s: 2.0e-6,
-            bottom_drag_quad: 2.5e-3,
-            viscosity_m2_s: 2.0e4,
-            diffusivity_sst_m2_s: 2.0e3,
-            mixed_layer_depth_m: 60.0,
-            sst_relax_timescale_s: 90.0 * 86400.0,
-            upwelling_coeff: 0.25,
-            ekman_surface_coeff: 0.0,
-            advect_sst: true,
-        }
-    }
 }
 
 /// Precomputed 2x2 symmetric normal-equation inverse for reconstructing a 3D tangent
@@ -258,6 +238,45 @@ impl OceanSolver {
         if !min_depth_m.is_finite() || min_depth_m <= 0.0 {
             return Err(PyValueError::new_err("min_depth_m must be finite and > 0"));
         }
+        if !gravity_m_s2.is_finite() || gravity_m_s2 < 0.0 {
+            return Err(PyValueError::new_err("gravity_m_s2 must be finite and >= 0"));
+        }
+        if !rho_water_kg_m3.is_finite() || rho_water_kg_m3 <= 0.0 {
+            return Err(PyValueError::new_err("rho_water_kg_m3 must be finite and > 0"));
+        }
+        if !rho_air_kg_m3.is_finite() || rho_air_kg_m3 < 0.0 {
+            return Err(PyValueError::new_err("rho_air_kg_m3 must be finite and >= 0"));
+        }
+        if !drag_coeff_air.is_finite() || drag_coeff_air < 0.0 {
+            return Err(PyValueError::new_err("drag_coeff_air must be finite and >= 0"));
+        }
+        if !bottom_drag_linear_s.is_finite() || bottom_drag_linear_s < 0.0 {
+            return Err(PyValueError::new_err("bottom_drag_linear_s must be finite and >= 0"));
+        }
+        if !bottom_drag_quad.is_finite() || bottom_drag_quad < 0.0 {
+            return Err(PyValueError::new_err("bottom_drag_quad must be finite and >= 0"));
+        }
+        if !viscosity_m2_s.is_finite() || viscosity_m2_s < 0.0 {
+            return Err(PyValueError::new_err("viscosity_m2_s must be finite and >= 0"));
+        }
+        if !diffusivity_sst_m2_s.is_finite() || diffusivity_sst_m2_s < 0.0 {
+            return Err(PyValueError::new_err("diffusivity_sst_m2_s must be finite and >= 0"));
+        }
+        if !mixed_layer_depth_m.is_finite() || mixed_layer_depth_m <= 0.0 {
+            return Err(PyValueError::new_err("mixed_layer_depth_m must be finite and > 0"));
+        }
+        if !sst_relax_timescale_s.is_finite() || sst_relax_timescale_s < 0.0 {
+            return Err(PyValueError::new_err("sst_relax_timescale_s must be finite and >= 0"));
+        }
+        if !upwelling_coeff.is_finite() || upwelling_coeff < 0.0 {
+            return Err(PyValueError::new_err("upwelling_coeff must be finite and >= 0"));
+        }
+        if !deep_temp_c.is_finite() || !ekman_surface_coeff.is_finite() {
+            return Err(PyValueError::new_err("deep_temp_c and ekman_surface_coeff must be finite"));
+        }
+        if !f_c.iter().all(|x| x.is_finite()) {
+            return Err(PyValueError::new_err("f_cell contains non-finite values"));
+        }
         let depth: Vec<f64> = depth_raw
             .iter()
             .map(|&d| if d.is_finite() { d.max(min_depth_m) } else { min_depth_m })
@@ -294,6 +313,9 @@ impl OceanSolver {
             }
             let i = i_raw as usize;
             let j = j_raw as usize;
+            if norm3(norm_v[e]) <= 1.0e-12 || norm3(mid_v[e]) <= 1.0e-12 {
+                return Err(PyValueError::new_err("normal_xyz and midpoint_xyz must be non-zero"));
+            }
             let n_hat = unit3(norm_v[e]);
             let r_hat = unit3(mid_v[e]);
             let t_hat = unit3(cross3(r_hat, n_hat));
@@ -367,10 +389,15 @@ impl OceanSolver {
         }
 
         // Build exact energy-conserving skew-symmetric Coriolis matrix (W C = -(W C)^T)
-        // where W_e = length_m[e] * distance_m[e] * h_face[e].
-        // Guarantees u_n^T W (C u_n) == 0 identically across every coastline corner.
+        // where W_e = L_e * d_e * h_e. Factor out the harmonic mean depth h_sym between
+        // paired faces so steep shelf breaks never inflate Coriolis by h_ep / h_e (#1324):
+        //   m = 0.5 * h_sym * (a_e * c_{e,ep} - a_ep * c_{ep,e}),  a_e = L_e * d_e.
+        // Preserves u_n^T W (C u_n) == 0 identically and matches uniform depth exactly.
+        let a_face: Vec<f64> = (0..n_faces)
+            .map(|e| len_m[e] * dist_m[e])
+            .collect();
         let w_face: Vec<f64> = (0..n_faces)
-            .map(|e| len_m[e] * dist_m[e] * h_face[e])
+            .map(|e| a_face[e] * h_face[e])
             .collect();
         let mut cor_adj: Vec<Vec<(usize, f64)>> = vec![Vec::new(); n_faces];
         for i in 0..n_wet {
@@ -394,12 +421,11 @@ impl OceanSolver {
                     let r_nep_e = r.inv_ee * nep_e + r.inv_en * nep_n;
                     let r_nep_n = r.inv_en * nep_e + r.inv_nn * nep_n;
 
-                    // Raw Coriolis coupling from face ep -> e and e -> ep through cell i.
                     let c_e_ep = 0.5 * f_face[e] * (te_e * r_nep_e + te_n * r_nep_n);
                     let c_ep_e = 0.5 * f_face[ep] * (tep_e * r_ne_e + tep_n * r_ne_n);
 
-                    // Energy-weighted skew-symmetrization: m = 0.5 * (w_e * c_{e,ep} - w_ep * c_{ep,e}).
-                    let m = 0.5 * (w_face[e] * c_e_ep - w_face[ep] * c_ep_e);
+                    let h_sym = 2.0 * h_face[e] * h_face[ep] / (h_face[e] + h_face[ep]);
+                    let m = 0.5 * h_sym * (a_face[e] * c_e_ep - a_face[ep] * c_ep_e);
                     if m != 0.0 {
                         cor_adj[e].push((ep, m / w_face[e]));
                         cor_adj[ep].push((e, -m / w_face[ep]));
@@ -499,6 +525,9 @@ impl OceanSolver {
         if s.len() != self.n_wet {
             return Err(PyValueError::new_err("eta_m length mismatch"));
         }
+        if !s.iter().all(|x| x.is_finite()) {
+            return Err(PyValueError::new_err("eta_m contains non-finite values"));
+        }
         self.eta_m.copy_from_slice(s);
         Ok(())
     }
@@ -509,18 +538,25 @@ impl OceanSolver {
         if s.len() != self.n_faces {
             return Err(PyValueError::new_err("u_n length mismatch"));
         }
+        if !s.iter().all(|x| x.is_finite()) {
+            return Err(PyValueError::new_err("u_n contains non-finite values"));
+        }
         self.u_n.copy_from_slice(s);
         self.reconstruct_cell_velocities();
         Ok(())
     }
 
-    /// Set face-normal wind stress `tau_n` [Pa].
+    /// Set face-normal wind stress `tau_n` [Pa] and clear any stale Ekman drift.
     fn set_wind_stress(&mut self, tau_n: PyReadonlyArray1<'_, f64>) -> PyResult<()> {
         let s = tau_n.as_slice()?;
         if s.len() != self.n_faces {
             return Err(PyValueError::new_err("tau_n length mismatch"));
         }
+        if !s.iter().all(|x| x.is_finite()) {
+            return Err(PyValueError::new_err("tau_n contains non-finite values"));
+        }
         self.tau_n.copy_from_slice(s);
+        self.u_n_ekman.fill(0.0);
         Ok(())
     }
 
@@ -535,6 +571,9 @@ impl OceanSolver {
         let wn = wind_north.as_slice()?;
         if we.len() != self.n_wet || wn.len() != self.n_wet {
             return Err(PyValueError::new_err("wind array length mismatch"));
+        }
+        if !we.iter().chain(wn.iter()).all(|x| x.is_finite()) {
+            return Err(PyValueError::new_err("wind arrays contain non-finite values"));
         }
         let coeff = self.config.rho_air_kg_m3 * self.config.drag_coeff_air;
         let ek_c = self.config.ekman_surface_coeff;
@@ -581,6 +620,9 @@ impl OceanSolver {
         if s.len() != self.n_wet {
             return Err(PyValueError::new_err("sst_c length mismatch"));
         }
+        if !s.iter().all(|x| x.is_finite()) {
+            return Err(PyValueError::new_err("sst_c contains non-finite values"));
+        }
         self.sst_c.copy_from_slice(s);
         Ok(())
     }
@@ -591,6 +633,9 @@ impl OceanSolver {
         if s.len() != self.n_wet {
             return Err(PyValueError::new_err("sst_eq_c length mismatch"));
         }
+        if !s.iter().all(|x| x.is_finite()) {
+            return Err(PyValueError::new_err("sst_eq_c contains non-finite values"));
+        }
         self.sst_eq_c.copy_from_slice(s);
         Ok(())
     }
@@ -600,6 +645,9 @@ impl OceanSolver {
         let s = deep_temp_c.as_slice()?;
         if s.len() != self.n_wet {
             return Err(PyValueError::new_err("deep_temp_c length mismatch"));
+        }
+        if !s.iter().all(|x| x.is_finite()) {
+            return Err(PyValueError::new_err("deep_temp_c contains non-finite values"));
         }
         self.deep_temp_cell_c.copy_from_slice(s);
         Ok(())
@@ -632,15 +680,23 @@ impl OceanSolver {
         (PyArray1::from_vec(py, us_e), PyArray1::from_vec(py, us_n))
     }
 
-    /// Recommended stable gravity-wave + Coriolis inertial timestep [s].
+    /// Recommended stable gravity-wave + Coriolis inertial + viscous timestep [s].
+    ///
+    /// On a 2D C-grid the maximum gravity-wave eigenvalue is ~2*sqrt(2)*c/d, so SSP-RK3
+    /// (imaginary-axis limit sqrt(3)) requires `dt <= ~0.61 * d / c`. We cap `cfl_safety`
+    /// accordingly and also bound Coriolis inertial and explicit viscous rates.
     fn max_stable_dt(&self, cfl_safety: f64) -> f64 {
         let g = self.config.gravity_m_s2;
+        let nu = self.config.viscosity_m2_s;
         let mut min_dt = f64::INFINITY;
         for e in 0..self.n_faces {
-            let c = (g * self.h_face_m[e]).sqrt().max(0.1);
-            let dt_e = self.distance_m[e] / c;
-            if dt_e < min_dt {
-                min_dt = dt_e;
+            let d = self.distance_m[e];
+            let c = (g * self.h_face_m[e]).sqrt();
+            if c > 1.0e-6 {
+                let dt_gw = 0.60 * d / c;
+                if dt_gw < min_dt {
+                    min_dt = dt_gw;
+                }
             }
             // SSP-RK3 includes imaginary axis |f * dt| <= sqrt(3) ≈ 1.732.
             let f_abs = self.f_face[e].abs();
@@ -648,6 +704,12 @@ impl OceanSolver {
                 let dt_cor = 1.6 / f_abs;
                 if dt_cor < min_dt {
                     min_dt = dt_cor;
+                }
+            }
+            if nu > 0.0 {
+                let dt_visc = 0.5 * d * d / nu;
+                if dt_visc < min_dt {
+                    min_dt = dt_visc;
                 }
             }
         }
@@ -857,8 +919,12 @@ impl OceanSolver {
             self.u_n[e] = u_new;
         }
         for i in 0..self.n_wet {
-            self.eta_m[i] = one_third * self.eta_0[i]
+            let eta_new = one_third * self.eta_0[i]
                 + two_thirds * (self.eta_m[i] + dt_s * self.eta_rhs[i]);
+            if !eta_new.is_finite() {
+                return Err(PyValueError::new_err("non-finite eta in ocean solver"));
+            }
+            self.eta_m[i] = eta_new;
         }
 
         // Unconditionally stable semi-implicit linear + quadratic bottom drag.
@@ -872,28 +938,39 @@ impl OceanSolver {
             }
         }
 
-        // Refresh cell velocities and divergence diagnostics at the new time level.
-        self.compute_barotropic_rhs()?;
+        // Lightweight diagnostic refresh (cell velocities + divergence/upwelling) without
+        // recomputing the full momentum RHS (#1324).
+        self.refresh_diagnostics();
 
-        // Conservative monotonic upwind SST advection + diffusion + relaxation + upwelling
-        // with automatic CFL subcycling so the maximum principle holds at any dt_s.
+        // Advective-form donor-cell SST transport with per-cell CFL subcycling so the
+        // discrete maximum principle holds across every cell regardless of `dt_s`.
         if self.config.advect_sst {
-            let mut max_rate = 0.0_f64;
             let kappa = self.config.diffusivity_sst_m2_s;
+            self.flux_t.fill(0.0);
             for e in 0..self.n_faces {
                 let i = self.cell_i[e];
                 let j = self.cell_j[e];
-                let u_s = (self.u_n[e] + self.u_n_ekman[e]).abs();
-                let area_min = self.area_m2[i].min(self.area_m2[j]);
-                let adv_rate = self.length_m[e] * u_s / area_min;
-                let diff_rate = 2.0 * kappa * self.length_m[e] / (self.distance_m[e] * area_min);
-                let rate = adv_rate + diff_rate;
+                let len = self.length_m[e];
+                let u_s = self.u_n[e] + self.u_n_ekman[e];
+                let diff_c = kappa * len / self.distance_m[e];
+                // Only incoming advection enters the cell's donor-cell diagonal coefficient.
+                if u_s >= 0.0 {
+                    self.flux_t[j] += len * u_s;
+                } else {
+                    self.flux_t[i] += len * (-u_s);
+                }
+                self.flux_t[i] += diff_c;
+                self.flux_t[j] += diff_c;
+            }
+            let mut max_rate = 0.0_f64;
+            for i in 0..self.n_wet {
+                let rate = self.flux_t[i] / self.area_m2[i];
                 if rate > max_rate {
                     max_rate = rate;
                 }
             }
-            let n_sub = if max_rate * dt_s > 0.15 {
-                ((max_rate * dt_s / 0.15).ceil() as usize).clamp(1, 64)
+            let n_sub = if max_rate * dt_s > 0.45 {
+                ((max_rate * dt_s / 0.45).ceil() as usize).clamp(1, 1024)
             } else {
                 1
             };
@@ -905,6 +982,30 @@ impl OceanSolver {
 
         self.total_time_s += dt_s;
         Ok(())
+    }
+
+    /// Refresh wet-cell velocities and volume-transport divergence/upwelling diagnostics.
+    fn refresh_diagnostics(&mut self) {
+        self.reconstruct_cell_velocities();
+        self.div_s.fill(0.0);
+        self.upwelling_m_s.fill(0.0);
+        let h_ml = self.config.mixed_layer_depth_m;
+        for e in 0..self.n_faces {
+            let i = self.cell_i[e];
+            let j = self.cell_j[e];
+            let q = self.length_m[e] * self.h_face_m[e] * self.u_n[e];
+            self.div_s[i] += q;
+            self.div_s[j] -= q;
+
+            let q_ml = self.length_m[e] * (self.u_n[e] + self.u_n_ekman[e]);
+            self.upwelling_m_s[i] += q_ml;
+            self.upwelling_m_s[j] -= q_ml;
+        }
+        for i in 0..self.n_wet {
+            let area = self.area_m2[i];
+            self.div_s[i] /= area;
+            self.upwelling_m_s[i] = (self.upwelling_m_s[i] / area) * h_ml;
+        }
     }
 
     fn step_sst(&mut self, dt_s: f64) -> PyResult<()> {
@@ -953,21 +1054,18 @@ impl OceanSolver {
 
         for i in 0..self.n_wet {
             let vol = self.area_m2[i] * h_ml;
-            // Note: flux_t already has the incoming (T_nbr - T_i) sign so add directly.
-            let mut dt_c = dt_s * (self.flux_t[i] + self.lap_t[i]) / vol;
-
-            // Radiative relaxation toward atmospheric/insolation equilibrium SST.
-            if inv_tau > 0.0 {
-                dt_c += dt_s * inv_tau * (self.sst_eq_c[i] - self.sst_c[i]);
-            }
-
-            // Upwelling cooling where mixed-layer flow diverges (w > 0).
-            if up_c > 0.0 && self.upwelling_m_s[i] > 0.0 {
-                let up_rate = (up_c * self.upwelling_m_s[i] / h_ml).min(1.0 / (5.0 * 86400.0));
-                dt_c += dt_s * up_rate * (self.deep_temp_cell_c[i] - self.sst_c[i]);
-            }
-
-            let t_new = self.sst_c[i] + dt_c;
+            // Semi-implicit relaxation + upwelling preserves the discrete maximum principle
+            // even for short relaxation timescales or strong coastal divergence (#1324).
+            let t_adv_diff = self.sst_c[i] + dt_s * (self.flux_t[i] + self.lap_t[i]) / vol;
+            let up_rate = if up_c > 0.0 && self.upwelling_m_s[i] > 0.0 {
+                (up_c * self.upwelling_m_s[i] / h_ml).min(1.0 / (5.0 * 86400.0))
+            } else {
+                0.0
+            };
+            let numer = t_adv_diff
+                + dt_s * (inv_tau * self.sst_eq_c[i] + up_rate * self.deep_temp_cell_c[i]);
+            let denom = 1.0 + dt_s * (inv_tau + up_rate);
+            let t_new = numer / denom;
             if !t_new.is_finite() {
                 return Err(PyValueError::new_err("non-finite SST in ocean solver"));
             }
