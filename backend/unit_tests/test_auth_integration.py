@@ -165,6 +165,7 @@ _PUBLIC_ROUTES = {
     # The water lesson's prepared dataset, served from a file without waking the worker (#1220).
     "/public/lessons/water",
     "/public/lessons/water/map",
+    "/public/lessons/melting",
     # The worker's copy of the classroom lesson (#1236); the hosted front process gates it.
     "/classroom/lessons/sea-level",
 }

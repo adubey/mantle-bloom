@@ -20,7 +20,7 @@ Two things are worth noticing in the picture. First, plates come in very differe
 
 ## Where plates push, pull, and slide
 
-When two plates **push together**, the land can crumple up into mountains. If one plate is under the ocean, it usually dives under the other plate instead. That diving can melt rock below, and the melt can rise and build a line of volcanoes.
+When two plates **push together**, the land can crumple up into mountains. If one plate is under the ocean, it usually dives under the other plate instead. The diving plate gives off water, which helps the hot rock above it melt, and the melt can rise and build a line of volcanoes.
 
 When two plates **pull apart**, the ground thins and sinks. A valley can open on land, and if the pulling goes on long enough, a new ocean can fill the gap. New ocean floor is made in the middle of that gap.
 
@@ -46,7 +46,7 @@ A plate is not a solid sheet in the model. It is a crowd of tiles that agree to 
 
 Each tile also knows what kind of crust it holds: young ocean crust, old ocean crust, ordinary land crust, or craton, the old strong core described in [Lithosphere](lithosphere.md). That kind decides how the tile answers a squeeze or a stretch, so two tiles at the same boundary can behave differently.
 
-Geological processes, in this model, are what happens tile by tile at the edges and inside the shell. Collisions thicken columns and raise land. Diving plates melt at depth and feed volcano lines. Rifts thin columns and can tear a plate along its weakest line. Cracks inside a plate slip as faults. Hot plumes thin the shell from below. Erosion then planes down whatever tectonics built. No single process draws the map. The map is the sum of all of them, step after step.
+Geological processes, in this model, are what happens tile by tile at the edges and inside the shell. Collisions thicken columns and raise land. Where an ocean plate dives under a continent, new crust builds up in a band on the continent. Where ocean dives under ocean, the model builds no new volcano crust. Rifts thin columns and can tear a plate along its weakest line. Cracks inside a plate slip as faults. Hot plumes add lava to the plate that passes over them and, while it stays hot, make its old strong core easier to split. Erosion then planes down whatever tectonics built. No single process draws the map. The map is the sum of all of them, step after step.
 
 ## How this compares with other models
 

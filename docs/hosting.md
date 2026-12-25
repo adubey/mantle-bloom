@@ -74,6 +74,10 @@ answers and the one map share its parsed objects). A missing or damaged file ans
 file. The dataset is refreshed by a pull request that rebuilds it offline ([how and when](lessons.md#prepared-engine-scenarios)),
 which needs the ETOPO save; a deploy never creates or changes it.
 
+The melting lesson (`/public/lessons/melting`, #1219) works the same way: a committed
+`backend/app/data/melting_lesson.json` (about 16 KiB) is answered by the hosted public process itself, with the same
+limit, and the map picture is a static file of the frontend. A missing or damaged file answers `503` for this route only.
+
 ## Idle worker and memory
 
 On `/view`, the public process reads the last committed map from the volume. After painting
