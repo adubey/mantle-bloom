@@ -4,7 +4,7 @@
 - **Date:** 2026-10-13 (revised 2026-10-14 for collision sinks and #403's baseline audit); withdrawn 2026-12-24
 - **Related:** #340 (attrition at trenches), #177 (margin retreat budget), #320 (crust
   transfer), #321 and #331 (terrane docking), #299 (fault shear conservation); RFCs
-  [0001](../0001-merge-cap-craton-loss.md), [0005](../0005-continental-recycling-balance.md),
+  [0001](../0001-merge-cap-craton-loss.md), [0005](0005-continental-recycling-balance.md),
   [0008](../0008-craton-collision-jamming.md) (buoyant columns resist subduction);
   #403 (post-#358 baseline audit), [#405](https://github.com/adubey/mantle-bloom/issues/405)
   (contact ownership diagnosis before margin classification)
@@ -28,7 +28,7 @@ plume sink (#1001). #405 was closed as not planned.
 - **Nothing from this RFC had landed**, so there is no code to keep or remove.
 - **Carried over:** solution 5, stopping fault relief from destroying craton, is
   [#1312](https://github.com/adubey/mantle-bloom/issues/1312).
-- **Left open:** margin-dependent subduction erosion. [RFC 0005](../0005-continental-recycling-balance.md)
+- **Left open:** margin-dependent subduction erosion. [RFC 0005](0005-continental-recycling-balance.md)
   relied on this RFC's margin classification for its accretionary-prism branch; if it takes that
   branch, it has to specify the classification itself.
 
