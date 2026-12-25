@@ -354,3 +354,14 @@ def test_the_committed_picture_matches_its_name_and_budget(committed):
     data = (ROOT / "frontend" / "public" / "melting-lesson" / picture["file"]).read_bytes()
     assert hashlib.sha256(data).hexdigest() == picture["sha256"]
     assert len(data) <= 200 * 1024
+
+
+@pytest.mark.parametrize("damage, message", [
+    (lambda d: d["guide"].update(hot_rock_depth_km=120.0), "curve with water"),
+    (lambda d: next(s for s in d["sites"] if s["kind"] == "trench")["slab"]["top_depth_km"].reverse(), "doubles back"),
+])
+def test_the_loader_refuses_what_the_page_could_not_compute(committed, damage, message):
+    dataset = copy.deepcopy(committed)
+    damage(dataset)
+    with pytest.raises(lesson_melting.MeltingDataUnavailable, match=message):
+        lesson_melting.validate(dataset)

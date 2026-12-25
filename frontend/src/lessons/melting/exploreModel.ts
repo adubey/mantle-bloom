@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { formatNumber, t } from "../i18n";
 import { HOT_ROCK_C, dryMeltC, meltStart, risingTempC, wetMeltC, type RisingKind } from "./meltingCurve";
-import { atAxis, type Guide, type Site } from "./meltingModel";
+import { atAxis, waterAboveRockKm, type Guide, type Site } from "./meltingModel";
 import type { SceneProps } from "./Scene";
 
 export interface ExploreState {
@@ -23,7 +23,7 @@ export function useExplore(guide: Guide) {
 export function exploreScene(site: Site, guide: Guide, state: ExploreState): { scene: SceneProps; message: string } {
   if (site.kind === "trench") {
     const depth = guide.hot_rock_depth_km;
-    const water = atAxis(site, "surface_depth_km");
+    const water = waterAboveRockKm(site);
     const temp = HOT_ROCK_C + state.offsetC;
     const curve = state.wet ? wetMeltC(depth, water)! : dryMeltC(depth, water);
     const melting = temp >= curve;

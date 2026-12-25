@@ -46,6 +46,7 @@ export type MeltStart =
 export function meltStart(rock: RisingKind, waterKm: number, topKm: number, startKm: number, offsetC = 0): MeltStart {
   const melts = (depth: number) => risingTempC(rock, depth, offsetC) >= dryMeltC(depth, waterKm);
   if (melts(startKm)) return { kind: "already", depthKm: startKm };
-  for (let depth = startKm - 0.5; depth >= topKm; depth -= 0.5) if (melts(depth)) return { kind: "crosses", depthKm: depth };
+  // Whole kilometres, which are the sliders' stops, so the depth quoted is one the rock can be moved to and be melting.
+  for (let depth = Math.ceil(startKm) - 1; depth >= topKm; depth--) if (melts(depth)) return { kind: "crosses", depthKm: depth };
   return { kind: "solid" };
 }

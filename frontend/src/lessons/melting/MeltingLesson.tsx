@@ -14,7 +14,7 @@ import { ExploreControls } from "./Explore";
 import { exploreScene, useExplore } from "./exploreModel";
 import { Intro } from "./Intro";
 import { dryMeltC, HOT_ROCK_C, meltStart, risingTempC, wetMeltC, type RisingKind } from "./meltingCurve";
-import { atAxis, guidedSite, slabDepthAt, slabDistanceAt, type MeltingData, type Site, type SiteKind } from "./meltingModel";
+import { atAxis, guidedSite, slabDepthAt, slabDistanceAt, waterAboveRockKm, type MeltingData, type Site, type SiteKind } from "./meltingModel";
 import { MeltingResult, ResultNotes, type Checked } from "./MeltingResult";
 import { PlaceMap } from "./PlaceMap";
 import { Scene, SceneKey, type SceneProps } from "./Scene";
@@ -29,23 +29,22 @@ const RISE_CHOICES: { id: RisingKind; label: MessageKey }[] = [
 // The deepest the sinking plate is slid to, below the 100 km the step asks for.
 const PLATE_SLIDER_MAX_KM = 110;
 
-function about(data: MeltingData, id: string): string {
-  const site = data.sites.find((s) => s.id === id)!;
+function about(site: Site): string {
   const rate = site.opening_cm_per_yr ?? site.closing_cm_per_yr ?? site.lava_km3_per_yr!;
   return t(PLACE_ABOUT[site.kind], { rate: formatNumber(rate, site.kind === "hotspot" ? 3 : 1) });
 }
 
-function SinkingControls({ guess, onGuess, plate, plateStart, followed, onPlate, wet, onWet, melting, depthKm }: {
-  guess: Guess | null; onGuess: (guess: Guess) => void; plate: number; plateStart: number; followed: boolean;
+function SinkingControls({ guess, onGuess, locked, plate, plateStart, followed, onPlate, wet, onWet, melting, depthKm }: {
+  guess: Guess | null; onGuess: (guess: Guess) => void; locked: boolean; plate: number; plateStart: number; followed: boolean;
   onPlate: (depthKm: number) => void; wet: boolean; onWet: (on: boolean) => void; melting: boolean; depthKm: number;
 }) {
-  const locked = plate !== plateStart;
   return (
     <>
       <p>{t("melting.step3.question")}</p>
       {/* Once the plate has moved the guess is fixed, and the other answers make room for the next controls. */}
       <Choices options={locked ? GUESS_OPTIONS.filter((o) => o.id === guess) : GUESS_OPTIONS} value={guess} onChange={onGuess} disabled={locked} />
-      {guess !== null && (
+      {/* The slider goes once the plate has been followed: the hot rock and its water are the only controls then. */}
+      {guess !== null && !followed && (
         <LessonSlider label={t("melting.slider.plate")} tip={t("melting.slider.plateTip")} unit="km" signed={false}
           min={plateStart} max={PLATE_SLIDER_MAX_KM} step={1} value={plate} onChange={onPlate} />
       )}
@@ -69,7 +68,17 @@ function Stage({ step, data, scene, mapSites, selected, picks, onSelect, onReloa
   step: number; data: MeltingData; scene: SceneProps; mapSites: Site[]; selected: string | null; picks: Picks;
   onSelect: (id: string) => void; onReload: () => void;
 }) {
-  if (step === 5) return <><ComparisonTable picks={picks} /><ResultNotes /></>;
+  // The answers, then the trench with the student's marker on the model's sinking plate.
+  if (step === 5) {
+    return (
+      <>
+        <ComparisonTable picks={picks} />
+        <div className="melting-wide"><Scene {...scene} part="section" /></div>
+        <div className="melting-narrow"><Scene {...scene} part="section" /></div>
+        <ResultNotes />
+      </>
+    );
+  }
   return (
     <>
       {(step === 0 || step === 4 || step === 6) && (
@@ -98,12 +107,14 @@ function Lesson({ data, melting, onEnd }: { data: MeltingData; melting: MeltingV
 
   const [index, setIndex] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
-  const [opened, setOpened] = useState<string[]>([]);
+  const [opened, setOpened] = useState<SiteKind[]>([]);
+  const [exploreId, setExploreId] = useState<string | null>(null);
   const [riser, setRiser] = useState<RisingKind>("ridge");
   const [depth, setDepth] = useState<Record<RisingKind, number>>({ ridge: guide.rise_start_depth_km, hotspot: guide.rise_start_depth_km });
   const [crossed, setCrossed] = useState<RisingKind[]>([]);
   const [guess, setGuess] = useState<Guess | null>(null);
   const [plate, setPlate] = useState(plateStart);
+  const [locked, setLocked] = useState(false);
   const [followed, setFollowed] = useState(false);
   const [wet, setWet] = useState(false);
   const [watered, setWatered] = useState(false);
@@ -114,9 +125,11 @@ function Lesson({ data, melting, onEnd }: { data: MeltingData; melting: MeltingV
   const [explore, setExplore] = useExplore(guide);
   useIdleTimeout(LESSON_IDLE_MS, () => onEnd("idle"));
 
+  // Places are remembered by kind, not by id: a reloaded dataset may name its sites differently.
   const open = (id: string) => {
+    const kind = data.sites.find((s) => s.id === id)!.kind;
     setSelected(id);
-    setOpened((o) => (o.includes(id) ? o : [...o, id]));
+    setOpened((o) => (o.includes(kind) ? o : [...o, kind]));
   };
   const moveRock = (kind: RisingKind, next: number) => {
     const site = kind === "ridge" ? ridge : hotspot;
@@ -131,11 +144,11 @@ function Lesson({ data, melting, onEnd }: { data: MeltingData; melting: MeltingV
     const temp = risingTempC(kind, at);
     return {
       site, rise: { kind, fromKm: guide.rise_start_depth_km, offsetC: 0 },
-      rock: { xKm: 0, depthKm: at, melting: temp >= dryMeltC(at, atAxis(site, "surface_depth_km")), tempC: temp },
+      rock: { xKm: 0, depthKm: at, melting: temp >= dryMeltC(at, waterAboveRockKm(site)), tempC: temp },
     };
   };
   const hotRock = () => {
-    const water = atAxis(trench, "surface_depth_km");
+    const water = waterAboveRockKm(trench);
     const curve = wet ? wetMeltC(guide.hot_rock_depth_km, water)! : dryMeltC(guide.hot_rock_depth_km, water);
     return { xKm: trench.target_x_km!, depthKm: guide.hot_rock_depth_km, melting: HOT_ROCK_C >= curve, tempC: HOT_ROCK_C };
   };
@@ -143,15 +156,17 @@ function Lesson({ data, melting, onEnd }: { data: MeltingData; melting: MeltingV
     ? { site: trench, wet, rock: hotRock() }
     : { site: trench, rock: { xKm: slabDistanceAt(slab, plate), depthKm: plate, melting: false, tempC: null } };
 
-  const site = data.sites.find((s) => s.id === selected) ?? ridge;
-  const explored = exploreScene(site, guide, explore);
   const guidedSites = [ridge, trench, hotspot];
+  // The place looked at in Explore is kept apart from the guided one, so going Back shows the lesson's own places.
+  const guidedPick = guidedSites.find((s) => s.id === selected);
+  const exploreSite = data.sites.find((s) => s.id === exploreId) ?? guidedPick ?? ridge;
+  const explored = exploreScene(exploreSite, guide, explore);
   const scenes: SceneProps[] = [
-    { site, showPlate: true },
+    { site: guidedPick ?? ridge },
     risingScene(riser),
     trenchScene,
     { site: trench, marker: { xKm: markerKm, label: t("melting.scene.yourVolcano") } },
-    { site: guidedSites.find((s) => s.id === selected) ?? ridge },
+    { site: guidedPick ?? ridge },
     { site: trench, marker: first ? { xKm: first.distanceKm, label: t("melting.scene.yourVolcano") } : null },
     explored.scene,
   ];
@@ -159,8 +174,8 @@ function Lesson({ data, melting, onEnd }: { data: MeltingData; melting: MeltingV
   const steps: WizardStep[] = [
     {
       title: t("melting.step1.title"), prompt: t("melting.step1.prompt"),
-      canContinue: guidedSites.every((s) => opened.includes(s.id)),
-      body: selected ? <p role="status">{about(data, selected)}</p> : null,
+      canContinue: guidedSites.every((s) => opened.includes(s.kind)),
+      body: guidedPick ? <p role="status">{about(guidedPick)}</p> : null,
     },
     {
       title: t("melting.step2.title"), prompt: t("melting.step2.prompt"),
@@ -171,7 +186,8 @@ function Lesson({ data, melting, onEnd }: { data: MeltingData; melting: MeltingV
           <LessonSlider label={t("melting.slider.depth")} tip={t("melting.slider.depthTip")} unit="km" signed={false}
             min={Math.ceil(atAxis(riser === "ridge" ? ridge : hotspot, "plate_base_depth_km"))} max={guide.rise_start_depth_km} step={1}
             value={depth[riser]} onChange={(d) => moveRock(riser, d)} />
-          <p role="status">{t(crossed.includes(riser) ? "melting.step2.melted" : "melting.step2.solid")}</p>
+          {/* What the dot shows now; the Next button remembers that it got there. */}
+          <p role="status">{t(risingScene(riser).rock!.melting ? "melting.step2.melted" : "melting.step2.solid")}</p>
         </>
       ),
     },
@@ -179,8 +195,8 @@ function Lesson({ data, melting, onEnd }: { data: MeltingData; melting: MeltingV
       title: t("melting.step3.title"), prompt: t("melting.step3.prompt"),
       canContinue: guess !== null && followed && watered,
       body: (
-        <SinkingControls guess={guess} onGuess={setGuess} plate={plate} plateStart={plateStart} followed={followed}
-          onPlate={(d) => { setPlate(d); if (d >= guide.target_slab_depth_km) setFollowed(true); }}
+        <SinkingControls guess={guess} onGuess={setGuess} locked={locked} plate={plate} plateStart={plateStart} followed={followed}
+          onPlate={(d) => { setPlate(d); if (d !== plateStart) setLocked(true); if (d >= guide.target_slab_depth_km) setFollowed(true); }}
           wet={wet} onWet={(on) => { setWet(on); if (on) setWatered(true); }} melting={hotRock().melting} depthKm={guide.hot_rock_depth_km} />
       ),
     },
@@ -210,18 +226,22 @@ function Lesson({ data, melting, onEnd }: { data: MeltingData; melting: MeltingV
     {
       title: t("melting.step6.title"), prompt: t("melting.step6.prompt"),
       body: <MeltingResult marker={first} targetKm={slabDistanceAt(slab, guide.target_slab_depth_km)}
-        targetDepthKm={guide.target_slab_depth_km} guess={guess} />,
+        targetDepthKm={guide.target_slab_depth_km} guess={guess} revision={data.engine_revision} date={data.prepared.date} />,
     },
     {
       title: t("melting.step7.title"), prompt: t("melting.step7.prompt"),
-      body: <ExploreControls site={site} guide={guide} state={explore} set={setExplore} message={explored.message} />,
+      body: <ExploreControls site={exploreSite} guide={guide} state={explore} set={setExplore} message={explored.message} />,
     },
   ];
 
   const stage = (
-    <Stage step={index} data={data} scene={scenes[index]} mapSites={index === 6 ? data.sites : guidedSites} selected={selected}
+    <Stage step={index} data={data} scene={scenes[index]} mapSites={index === 6 ? data.sites : guidedSites} selected={index === 6 ? exploreSite.id : selected}
       picks={picks} onReload={melting.reload}
-      onSelect={(id) => { open(id); if (index === 6) setExplore({ depthKm: guide.rise_start_depth_km, markerKm: 0 }); }} />
+      onSelect={(id) => {
+        if (index !== 6) return open(id);
+        setExploreId(id);
+        setExplore({ depthKm: guide.rise_start_depth_km, markerKm: 0 });
+      }} />
   );
 
   return <Wizard title={t("lesson.melting.title")} steps={steps} index={index} onIndex={setIndex} stage={stage}

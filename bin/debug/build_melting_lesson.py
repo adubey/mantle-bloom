@@ -36,7 +36,7 @@ from app import lesson_melting_sections as sections  # noqa: E402
 from app.world import generate_world, step_world  # noqa: E402
 
 DEFAULT_PICTURE_DIR = ROOT / "frontend" / "public" / "melting-lesson"
-# The start world. Its seed is the water lesson's made-up planet (#1220); the fallbacks are 1789257378, 591453549.
+# How every candidate world is generated. The lesson's own seed and step count are in regenerate_lesson_worlds.py.
 WORLD_OPTIONS = {"node_density": 4.0, "land_fraction": 0.3, "climate_density": 0.5, "fluid_density": 0.5}
 JPEG_QUALITY = 82
 TOLERANCE = 1e-9
@@ -236,8 +236,8 @@ def _args() -> argparse.Namespace:
     action.add_argument("--build", action="store_true", help="write the dataset and picture from --save")
     action.add_argument("--verify", action="store_true", help="check the dataset and picture against --save")
     ap.add_argument("--save", type=Path)
-    ap.add_argument("--seed", type=int, default=2095303944)
-    ap.add_argument("--steps", type=int, default=60, help="1 Myr steps for --make-world")
+    ap.add_argument("--seed", type=int, help="with --make-world: the planet's seed")
+    ap.add_argument("--steps", type=int, help="with --make-world: how many 1 Myr steps")
     ap.add_argument("--dataset", type=Path, default=lesson_melting.DATA_PATH)
     ap.add_argument("--picture-dir", type=Path, default=DEFAULT_PICTURE_DIR)
     ap.add_argument("--picture", type=Path, help="with --verify: this picture file, not the one in --picture-dir")
@@ -245,6 +245,8 @@ def _args() -> argparse.Namespace:
     args = ap.parse_args()
     if args.make_world is None and args.save is None:
         ap.error("--save is required")
+    if args.make_world is not None and (args.seed is None or args.steps is None):
+        ap.error("--make-world needs --seed and --steps")
     return args
 
 

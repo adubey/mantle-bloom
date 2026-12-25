@@ -155,8 +155,6 @@ backend/.venv/bin/python bin/debug/regenerate_lesson_worlds.py --new-etopo   # a
   is nothing to rebuild.
 - A stepped world is pinned by seed, step count and save checksum, and the sites a person approved are committed
   (the melting lesson's `analysis/issue1219/approved_sites.json`), so a rebuild that drifts installs nothing.
-- A stepped world is pinned by seed, step count and save checksum, and the sites a person approved are committed
-  (the melting lesson's `analysis/issue1219/approved_sites.json`), so a rebuild that drifts installs nothing.
 - After rebuilding, run the lesson's tests and reread its text: numbers quoted in words may have moved.
 
 ## 6. Check it

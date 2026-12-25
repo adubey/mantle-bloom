@@ -4,7 +4,7 @@
 import { useId } from "react";
 import { formatNumber, t } from "../i18n";
 import { dryMeltC, wetMeltC, risingTempC, type RisingKind } from "./meltingCurve";
-import { atAxis, slabDepthAt, type Site, type Slab } from "./meltingModel";
+import { atAxis, lowerFace, slabDepthAt, waterAboveRockKm, type Site, type Slab } from "./meltingModel";
 
 const DEPTH_KM = 200;
 const TOP = 46;
@@ -57,15 +57,9 @@ function band(xs: number[], upper: number[], lower: number[], x: (km: number) =>
 
 // The sinking plate: its top surface from the model, and the underside one thickness away, measured across it.
 function slabPath(slab: Slab, x: (km: number) => number): string {
-  const pts = slab.distance_km.map((km, i) => [km, slab.top_depth_km[i]] as const);
-  const bottom = pts.map(([km, depth], i): [number, number] => {
-    const a = pts[Math.max(0, i - 1)];
-    const b = pts[Math.min(pts.length - 1, i + 1)];
-    const length = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-    return [x(km - (slab.thickness_km * (b[1] - a[1])) / length), y(depth + (slab.thickness_km * (b[0] - a[0])) / length)];
-  });
-  const top = pts.map(([km, depth]): [number, number] => [x(km), y(depth)]);
-  return `${line([...top, ...bottom.reverse()])} Z`;
+  const top = slab.distance_km.map((km, i): [number, number] => [x(km), y(slab.top_depth_km[i])]);
+  const bottom = lowerFace(slab).map(([km, depth]): [number, number] => [x(km), y(depth)]).reverse();
+  return `${line([...top, ...bottom])} Z`;
 }
 
 export function Scene({ site, rock, rise, wet, marker, showPlate = true, part }: SceneProps) {
@@ -78,7 +72,7 @@ export function Scene({ site, rock, rise, wet, marker, showPlate = true, part }:
   const { profile } = site;
   const start = profile.distance_km[0];
   const x = (km: number) => LEFT + (km - start);
-  const water = atAxis(site, "surface_depth_km");
+  const water = waterAboveRockKm(site);
   const zeros = profile.distance_km.map(() => 0);
   const curve = (at: (d: number) => number | null, from: number, to: number) => {
     const points: [number, number][] = [];

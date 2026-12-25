@@ -3,8 +3,8 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import { dryMeltC, HOT_ROCK_C, meltStart, pressureGPa, wetMeltC, WET_MAX_DEPTH_KM } from "../src/lessons/melting/meltingCurve";
-import { atAxis, guidedSite, parseMelting, slabDepthAt, slabDistanceAt } from "../src/lessons/melting/meltingModel";
+import { dryMeltC, HOT_ROCK_C, meltStart, pressureGPa, risingTempC, wetMeltC, WET_MAX_DEPTH_KM } from "../src/lessons/melting/meltingCurve";
+import { atAxis, guidedSite, lowerFace, parseMelting, slabDepthAt, slabDistanceAt, waterAboveRockKm } from "../src/lessons/melting/meltingModel";
 import { meltingBody, meltingData } from "./meltingFixtures";
 
 describe("textbook curves", () => {
@@ -35,9 +35,44 @@ describe("textbook curves", () => {
     }
   });
 
+  it("quotes a depth the slider can stop on, where the rock is melting and one stop lower is not", () => {
+    for (const water of [3, 3.96, 4.5]) {
+      const found = meltStart("ridge", water, 30, 180);
+      assert.ok(found.kind === "crosses" && Number.isInteger(found.depthKm));
+      assert.ok(risingTempC("ridge", found.depthKm) >= dryMeltC(found.depthKm, water));
+      assert.ok(risingTempC("ridge", found.depthKm + 1) < dryMeltC(found.depthKm + 1, water));
+    }
+  });
+
   it("says when rock never melts, or is already melting", () => {
     assert.equal(meltStart("ridge", 4, 30, 180, -200).kind, "solid");
     assert.equal(meltStart("hotspot", 4, 60, 180, 100).kind, "already");
+  });
+});
+
+describe("the sinking plate's underside", () => {
+  it("is one thickness across the plate on both sides of a sharp bend", () => {
+    const slab = { distance_km: [0, 100, 140], top_depth_km: [0, 100, 250], thickness_km: 50 };
+    const under = lowerFace(slab);
+    for (const stretch of [0, 1]) {
+      const [x0, z0] = [slab.distance_km[stretch], slab.top_depth_km[stretch]];
+      const [x1, z1] = [slab.distance_km[stretch + 1], slab.top_depth_km[stretch + 1]];
+      const length = Math.hypot(x1 - x0, z1 - z0);
+      for (const [x, z] of under.slice(stretch, stretch + 2)) {
+        const across = Math.abs((x1 - x0) * (z - z0) - (z1 - z0) * (x - x0)) / length;
+        assert.ok(Math.abs(across - 50) < 1e-9, `stretch ${stretch}: ${across}`);
+      }
+    }
+  });
+
+  it("takes the water above a trench's hot rock from over that rock, not from the trench axis", () => {
+    const data = meltingData();
+    for (const site of data.sites.filter((s) => s.kind === "trench")) {
+      const i = site.profile.distance_km.findIndex((km) => km >= site.target_x_km!);
+      const near = [site.profile.surface_depth_km[i - 1], site.profile.surface_depth_km[i]];
+      const water = waterAboveRockKm(site);
+      assert.ok(water >= Math.min(...near) && water <= Math.max(...near), site.id);
+    }
   });
 });
 
@@ -72,5 +107,8 @@ describe("the committed dataset", () => {
     const body = JSON.parse(meltingBody()) as { sites: { kind: string; slab?: unknown }[] };
     delete body.sites.find((s) => s.kind === "trench")!.slab;
     assert.throws(() => parseMelting(body));
+    const empty = JSON.parse(meltingBody()) as { sites: { kind: string; slab?: { distance_km: number[]; top_depth_km: number[] } }[] };
+    Object.assign(empty.sites.find((s) => s.kind === "trench")!.slab!, { distance_km: [], top_depth_km: [] });
+    assert.throws(() => parseMelting(empty));
   });
 });

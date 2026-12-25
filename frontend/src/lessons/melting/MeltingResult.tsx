@@ -8,8 +8,8 @@ export interface Checked {
   depthKm: number;
 }
 
-export function MeltingResult({ marker, targetKm, targetDepthKm, guess }: {
-  marker: Checked | null; targetKm: number; targetDepthKm: number; guess: Guess | null;
+export function MeltingResult({ marker, targetKm, targetDepthKm, guess, revision, date }: {
+  marker: Checked | null; targetKm: number; targetDepthKm: number; guess: Guess | null; revision: string; date: string;
 }) {
   const answer = t(GUESS_OPTIONS.find((o) => o.id === GUESS_ANSWER)!.label);
   return (
@@ -21,6 +21,7 @@ export function MeltingResult({ marker, targetKm, targetDepthKm, guess }: {
           target: formatNumber(targetDepthKm), reach: formatNumber(targetKm),
         })}</p>
       )}
+      <p className="lesson-note">{t("melting.result.provenance", { revision: revision.slice(0, 8), date })}</p>
       <h3>{t("melting.result.fromTextbook")}</h3>
       <p>{t(guess === GUESS_ANSWER ? "melting.result.predictionMatches" : "melting.result.predictionDiffers", { answer })}</p>
     </>

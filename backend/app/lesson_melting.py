@@ -24,6 +24,8 @@ DATA_DIR = Path(__file__).resolve().parent / "data"
 DATA_PATH = DATA_DIR / "melting_lesson.json"
 SCHEMA_VERSION = 1
 MAX_BYTES = 64 * 1024
+# `WET_MAX_DEPTH_KM` in the page's `meltingCurve.ts`.
+WET_CURVE_MAX_DEPTH_KM = 110.0
 KINDS = ("ridge", "trench", "hotspot")
 # The answer depends only on the committed file.
 CACHE_HEADERS = {"Cache-Control": "public, max-age=3600"}
@@ -157,7 +159,8 @@ def _check_kind(name: str, site: dict) -> None:
     if len(slab["distance_km"]) < 2 or not _numbers(slab.get("top_depth_km"), len(slab["distance_km"])):
         raise _fail(f"site {name} has an incomplete sinking plate")
     distance = slab["distance_km"]
-    if any(b <= a for a, b in zip(distance, distance[1:])):
+    # The page reads the path both ways: depth at a distance, and distance at a depth.
+    if any(b <= a for values in (distance, slab["top_depth_km"]) for a, b in zip(values, values[1:])):
         raise _fail(f"site {name} has a sinking plate that doubles back")
     target, marker = site.get("target_x_km"), site.get("marker_max_km")
     # The stored path is rounded, so its end may differ from the marker's in the last place.
@@ -190,6 +193,9 @@ def validate(dataset: object) -> None:
     guide = dataset["guide"]
     if guide.get("source") != "lesson" or not all(_positive(guide.get(key)) for key in GUIDE_DEPTHS):
         raise _fail("guide block must be marked as the lesson's own numbers and give all its depths")
+    # The page draws the curve with water at the hot rock's depth, and that curve stops at 110 km.
+    if guide["hot_rock_depth_km"] > WET_CURVE_MAX_DEPTH_KM:
+        raise _fail(f"the hot rock is below the {WET_CURVE_MAX_DEPTH_KM:.0f} km the curve with water is drawn to")
     picture = dataset["picture"]
     if not _is_sha256(picture.get("sha256")) or picture.get("file") != picture_name(picture["sha256"]):
         raise _fail("picture file name does not carry its checksum")

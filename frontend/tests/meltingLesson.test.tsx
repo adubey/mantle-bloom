@@ -168,4 +168,79 @@ describe("the melting lesson", () => {
     await screen.findByRole("img", { name: /map of a made-up planet/ });
     assert.deepEqual(asked, [false, true]);
   });
+
+  it("never unlocks the prediction, even with the sinking plate slid back to its start", async () => {
+    await start();
+    toStep3();
+    press("The plates rub together and the heat melts them.");
+    const plate = screen.getByLabelText("Depth of the sinking plate") as HTMLInputElement;
+    const lowest = Number(plate.min);
+    slide("Depth of the sinking plate", 50);
+    slide("Depth of the sinking plate", lowest);
+    assert.equal(button("The plates rub together and the heat melts them.").disabled, true);
+    assert.equal(screen.queryByRole("button", { name: "Water from the sinking plate helps the hot rock above it melt." }) === null, true);
+    slide("Depth of the sinking plate", 100);
+    assert.equal(screen.queryByLabelText("Depth of the sinking plate") === null, true);
+  });
+
+  it("says what the rising rock is doing now, and still remembers that it melted", async () => {
+    await start();
+    for (const place of ["Spreading ridge", "Trench", "Hotspot"]) press(place);
+    press("Next");
+    slide("Depth of the rock", 60);
+    assert.equal(shows(/has started to melt/), true);
+    slide("Depth of the rock", 180);
+    assert.equal(shows(/still solid/), true);
+    press("Hotspot");
+    slide("Depth of the rock", 100);
+    assert.equal(nextHeld(), false);
+  });
+
+  it("keeps a place chosen in Explore out of the guided steps", async () => {
+    await start();
+    toStep4();
+    press("Check");
+    press("Next");
+    for (let place = 0; place < 3; place++) {
+      choose(place, 0, "drop");
+      choose(place, 1, "shield");
+    }
+    press("Next");
+    assert.equal(shows(/Prepared with model version [0-9a-f]{8} on/), true);
+    press("Next");
+    press("Trench 2");
+    for (let back = 0; back < 6; back++) press("Back");
+    assert.equal(button("Hotspot").getAttribute("aria-pressed"), "true");
+    assert.equal(screen.queryByRole("button", { name: "Trench 2" }) === null, true);
+    assert.equal(shows(/plume of extra-hot rock/), true);
+  });
+
+  it("survives a reloaded dataset whose places have new names", async () => {
+    let loads = 0;
+    const renamed: MeltingApi = {
+      load: async () => {
+        const data = meltingData();
+        if (++loads > 1) {
+          data.picture.file = "planet-000000000000.jpg";
+          data.sites.forEach((site) => (site.id = `${site.id}-again`));
+        }
+        return data;
+      },
+    };
+    render(<MeltingLesson api={renamed} />);
+    press("Start");
+    await screen.findByRole("heading", { name: "Three places" });
+    fireEvent.error(screen.getByRole("img", { name: /map of a made-up planet/ }));
+    press("Spreading ridge");
+    press("Try again");
+    await screen.findByRole("img", { name: /map of a made-up planet/ });
+    for (const place of ["Spreading ridge", "Trench", "Hotspot"]) press(place);
+    assert.equal(nextHeld(), false);
+  });
+
+  it("labels where each picture comes from", async () => {
+    await start();
+    assert.equal(shows(/from the model/), true);
+    assert.equal(shows(/textbook/), true);
+  });
 });
