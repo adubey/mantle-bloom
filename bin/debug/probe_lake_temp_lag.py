@@ -41,16 +41,18 @@ def _extract_world_inputs(world):
     n = len(points)
     neighbor_idx = hydrology._build_neighbor_graph(points, world=world)
     areas = hydrology.collect_all_accounting_areas_m2(plates, hydrology.line_spacing_rad(world.node_density))
-    is_ocean = hydrology.connected_ocean_mask(
-        points, elevation, world.sea_level_m, neighbor_idx,
-        areas_m2=areas,
-        prior_ocean=hydrology.sample_is_ocean(world, points, np.zeros(n, dtype=bool), seed=True),
-        planet_radius_km=planet.radius_km(world),
-    )
-    if getattr(world, "ocean_water_volume_m3", None) is not None and world.ocean_water_volume_m3 <= 0.0:
+    ocean_vol = getattr(world, "ocean_water_volume_m3", None)
+    if ocean_vol is not None and ocean_vol <= 0.0:
         is_ocean = np.zeros(n, dtype=bool)
-    elif world.premade_world_id == "earth":
-        is_ocean = hydrology.force_earth_strait_connections(points, is_ocean, elevation, world.sea_level_m, neighbor_idx)
+    else:
+        prior = hydrology.sample_is_ocean(world, points, np.zeros(n, dtype=bool), seed=True)
+        radius_km = planet.radius_km(world)
+        is_ocean = hydrology.connected_ocean_mask(
+            points, elevation, world.sea_level_m, neighbor_idx,
+            areas_m2=areas, prior_ocean=prior, planet_radius_km=radius_km,
+        )
+        if world.premade_world_id == "earth":
+            is_ocean = hydrology.force_earth_strait_connections(points, is_ocean, elevation, world.sea_level_m, neighbor_idx)
 
     fields = climate.compute_climate(world, *climate.grid_dimensions(world.climate_density))
     sampled = erosion.sample_climate_at_nodes(world, fields, points, elevation)
