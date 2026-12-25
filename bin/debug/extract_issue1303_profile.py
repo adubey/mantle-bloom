@@ -55,9 +55,9 @@ C_PROFILE_FIELDS = {
     "peak_working_shape_capacity_bytes",
     "peak_scratch_growth_bytes",
 }
-OPTIMIZED_CACHE_ARMS = {"C", "CL", "CLE", "CLS", "CLR", "CLSR"}
+OPTIMIZED_CACHE_ARMS = {"C", "CL", "CLE", "CLF", "CLEF", "CLS", "CLR", "CLSR"}
 REPAIR_ARMS = {"CLR", "CLSR"}
-SPECULATIVE_ARMS = {"CLE"}
+SPECULATIVE_ARMS = {"CLE", "CLEF"}
 SPECULATION_PROFILE_FIELDS = {
     "speculative_batches",
     "speculative_predictions",
@@ -65,7 +65,20 @@ SPECULATION_PROFILE_FIELDS = {
     "speculative_wasted",
     "speculative_cache_suppressed",
     "speculative_single_worker_suppressed",
+    "speculative_suppressed_batches",
+    "speculative_shape_builds",
+    "speculative_consumed_rebuilt",
     "speculative_ns",
+}
+BAND_ARMS = {"CLF", "CLEF"}
+BAND_PROFILE_FIELDS = {
+    "speculative_band_suppressed",
+    "band_materialization_requests",
+    "band_materialized_rows",
+    "band_materialized_edges",
+    "band_initial_deferred_edges",
+    "band_full_fallbacks",
+    "band_materialization_ns",
 }
 FIRST_PASS_PROFILE_FIELDS = {
     "first_pass_floating_trials",
@@ -286,6 +299,22 @@ def validate_speculation_profiles(path: Path, bodies: list[dict], expected_arm: 
             raise ValueError(
                 f"{path}: body {body['body']} speculative results do not reconcile"
             )
+        if body["speculative_shape_builds"] != body["speculative_predictions"]:
+            raise ValueError(f"{path}: body {body['body']} speculative build count does not reconcile")
+        if body["speculative_consumed_rebuilt"] > body["speculative_consumed"]:
+            raise ValueError(f"{path}: body {body['body']} speculative rebuild count exceeds consumption")
+
+
+def validate_band_profiles(path: Path, bodies: list[dict], expected_arm: str) -> None:
+    if expected_arm not in BAND_ARMS:
+        return
+    for body in bodies:
+        missing = BAND_PROFILE_FIELDS - body.keys()
+        if missing:
+            raise ValueError(
+                f"{path}: body {body['body']} is missing band profile counters: "
+                f"{', '.join(sorted(missing))}"
+            )
 
 
 def extract(path: Path, name: str, timings: list[str], run_path: Path, expected_arm: str = "R") -> dict:
@@ -306,6 +335,7 @@ def extract(path: Path, name: str, timings: list[str], run_path: Path, expected_
                         f"{', '.join(sorted(missing))}"
                     )
         validate_speculation_profiles(path, bodies, expected_arm)
+        validate_band_profiles(path, bodies, expected_arm)
         first_pass_availability = []
         if expected_arm in REPAIR_ARMS:
             for body in bodies:
@@ -421,6 +451,10 @@ def extract(path: Path, name: str, timings: list[str], run_path: Path, expected_
                 field: sum(body[field] for body in bodies)
                 for field in sorted(SPECULATION_PROFILE_FIELDS)
             } if expected_arm in SPECULATIVE_ARMS else {},
+            "band_totals": {
+                field: sum(body[field] for body in bodies)
+                for field in sorted(BAND_PROFILE_FIELDS)
+            } if expected_arm in BAND_ARMS else {},
             "body_sum_ns": {key: sum(row[key] for row in per_body) for key in keys},
             "max_body_ns": {key: max((row[key] for row in per_body), default=0) for key in keys},
             "speculation_critical_path_ns": speculation_critical_path_ceiling(

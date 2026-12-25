@@ -1,0 +1,287 @@
+{
+  "schema": 1,
+  "purpose": "Partial current-source M5 timing record preserved when the owner ended the experiment.",
+  "owner_outcome": "unsuccessful; no production optimization selected",
+  "owner_assessment": "approximately 2% overall reduction, treated as an owner-level estimate rather than a verified aggregate",
+  "source_revision": "55bab2c7ff41f42c433370b40c6af38e3b562ac3",
+  "rust_source_tree_sha256": "abbf71903f5603549a768042d1a43725a3f5432c2ac8c07eb778d912a919c800",
+  "extension_sha256": "7a8c90534eba90f01fc932427f32b74110f00074a8c60e8682c056750dd84a0a",
+  "workers": 10,
+  "rounds_planned": 3,
+  "rounds_completed": 1,
+  "runs_completed": 13,
+  "runs_expected": 48,
+  "profile_and_audit": false,
+  "runs": [
+    {
+      "workload": "Young Density-4",
+      "horizon_years": 100000,
+      "round": 1,
+      "arm": "CL",
+      "wall_seconds": 13.492819917039014,
+      "process_cpu_seconds": 15.005195,
+      "load_average_before": [
+        15.79248046875,
+        17.9775390625,
+        19.189453125
+      ],
+      "marches": 1,
+      "profile_enabled": false,
+      "audit_enabled": false,
+      "raw_sha256": "e37f40671122f33b70c5a9ec961266280426709b51c8e7452e39cb66883d52fb"
+    },
+    {
+      "workload": "Young Density-4",
+      "horizon_years": 100000,
+      "round": 1,
+      "arm": "CLE",
+      "wall_seconds": 14.686400540987961,
+      "process_cpu_seconds": 15.921267999999998,
+      "load_average_before": [
+        16.93408203125,
+        17.962890625,
+        19.103515625
+      ],
+      "marches": 1,
+      "profile_enabled": false,
+      "audit_enabled": false,
+      "raw_sha256": "0c21b50077af1fd2d3edd7eef101c5f8dba520cdb820a813b6bcc5ae6db28410"
+    },
+    {
+      "workload": "Young Density-4",
+      "horizon_years": 100000,
+      "round": 1,
+      "arm": "CLF",
+      "wall_seconds": 13.33439933299087,
+      "process_cpu_seconds": 14.656811999999999,
+      "load_average_before": [
+        18.09912109375,
+        18.19287109375,
+        19.1484375
+      ],
+      "marches": 1,
+      "profile_enabled": false,
+      "audit_enabled": false,
+      "raw_sha256": "9929d256038a5db7d5e5f91b56d3052e5c40a7de962b47696191a6625b111342"
+    },
+    {
+      "workload": "Young Density-4",
+      "horizon_years": 100000,
+      "round": 1,
+      "arm": "CLEF",
+      "wall_seconds": 14.533466791035607,
+      "process_cpu_seconds": 15.776708,
+      "load_average_before": [
+        17.95263671875,
+        18.158203125,
+        19.1083984375
+      ],
+      "marches": 1,
+      "profile_enabled": false,
+      "audit_enabled": false,
+      "raw_sha256": "ddeb30b387c2b965cea1f2ee6e7221eb74f2f49aff7c8c3fa5e589418ae8ac85"
+    },
+    {
+      "workload": "Mature replacement",
+      "horizon_years": 100000,
+      "round": 1,
+      "arm": "CL",
+      "wall_seconds": 44.42749291600194,
+      "process_cpu_seconds": 63.367006999999994,
+      "load_average_before": [
+        22.90625,
+        19.41357421875,
+        19.53369140625
+      ],
+      "marches": 1,
+      "profile_enabled": false,
+      "audit_enabled": false,
+      "raw_sha256": "92a5968da197ffe564084de827f302402e29201528e4824c5d52b071803bcbad"
+    },
+    {
+      "workload": "Mature replacement",
+      "horizon_years": 100000,
+      "round": 1,
+      "arm": "CLE",
+      "wall_seconds": 44.343745417078026,
+      "process_cpu_seconds": 62.894836000000005,
+      "load_average_before": [
+        21.1484375,
+        19.54541015625,
+        19.57373046875
+      ],
+      "marches": 1,
+      "profile_enabled": false,
+      "audit_enabled": false,
+      "raw_sha256": "3764f216669ee7bcabb9897a5731c74ce72ef83636995c2221bccf4fee98e65f"
+    },
+    {
+      "workload": "Mature replacement",
+      "horizon_years": 100000,
+      "round": 1,
+      "arm": "CLF",
+      "wall_seconds": 44.33445579209365,
+      "process_cpu_seconds": 62.38624200000001,
+      "load_average_before": [
+        20.33642578125,
+        19.6865234375,
+        19.62890625
+      ],
+      "marches": 1,
+      "profile_enabled": false,
+      "audit_enabled": false,
+      "raw_sha256": "9a711a7ba5a965a78c4799399630be8582e04083933ce70a2027bf7ef2fb68cd"
+    },
+    {
+      "workload": "Mature replacement",
+      "horizon_years": 100000,
+      "round": 1,
+      "arm": "CLEF",
+      "wall_seconds": 49.226833958993666,
+      "process_cpu_seconds": 65.509559,
+      "load_average_before": [
+        21.19140625,
+        19.96044921875,
+        19.7275390625
+      ],
+      "marches": 1,
+      "profile_enabled": false,
+      "audit_enabled": false,
+      "raw_sha256": "bffe663c229e3f3284b9b36555e73ce5e21a1b23fad899268c2cb785ec1ac08f"
+    },
+    {
+      "workload": "Seed-30 historical",
+      "horizon_years": 250000,
+      "round": 1,
+      "arm": "CL",
+      "wall_seconds": 57.04234112508129,
+      "process_cpu_seconds": 52.898120000000006,
+      "load_average_before": [
+        23.5849609375,
+        20.9580078125,
+        20.12255859375
+      ],
+      "marches": 1,
+      "profile_enabled": false,
+      "audit_enabled": false,
+      "raw_sha256": "4932a6eaf4fae17d8405c271f6d25c7c4df196e5ec870301aef236c860b670cd"
+    },
+    {
+      "workload": "Seed-30 historical",
+      "horizon_years": 250000,
+      "round": 1,
+      "arm": "CLE",
+      "wall_seconds": 62.221067875041626,
+      "process_cpu_seconds": 60.006971,
+      "load_average_before": [
+        21.625,
+        21.01025390625,
+        20.21337890625
+      ],
+      "marches": 1,
+      "profile_enabled": false,
+      "audit_enabled": false,
+      "raw_sha256": "47a4b1130445729e6d70d570d97147ec859631ecac8c2bb53d8c7e6a7ab93e4b"
+    },
+    {
+      "workload": "Seed-30 historical",
+      "horizon_years": 250000,
+      "round": 1,
+      "arm": "CLF",
+      "wall_seconds": 56.31535612500738,
+      "process_cpu_seconds": 53.155260000000006,
+      "load_average_before": [
+        20.84423828125,
+        21.12939453125,
+        20.33984375
+      ],
+      "marches": 1,
+      "profile_enabled": false,
+      "audit_enabled": false,
+      "raw_sha256": "c674176683e4fb965b866d4120248ed33de3b3b42cc28c507f299ac17212de3f"
+    },
+    {
+      "workload": "Seed-30 historical",
+      "horizon_years": 250000,
+      "round": 1,
+      "arm": "CLEF",
+      "wall_seconds": 63.507366292062216,
+      "process_cpu_seconds": 60.648315,
+      "load_average_before": [
+        22.32861328125,
+        21.658203125,
+        20.60595703125
+      ],
+      "marches": 1,
+      "profile_enabled": false,
+      "audit_enabled": false,
+      "raw_sha256": "f50ebd34849f2aee7aa3b8b6b79147dda1181cdb4bb1d7ec1da276cf16e23c94"
+    },
+    {
+      "workload": "Seed-30 Density-4",
+      "horizon_years": 250000,
+      "round": 1,
+      "arm": "CL",
+      "wall_seconds": 341.9842238749843,
+      "process_cpu_seconds": 335.95710599999995,
+      "load_average_before": [
+        20.35400390625,
+        21.25634765625,
+        20.5439453125
+      ],
+      "marches": 1,
+      "profile_enabled": false,
+      "audit_enabled": false,
+      "raw_sha256": "83d72abf846f50126cd068a573783b468155ce7fac21fe7934b35d7673b4a5df"
+    }
+  ],
+  "clf_vs_cl_by_workload": [
+    {
+      "workload": "Young Density-4",
+      "horizon_years": 100000,
+      "cl_wall_seconds": 13.492819917039014,
+      "clf_wall_seconds": 13.33439933299087,
+      "wall_reduction_percent": 1.1741102676993984,
+      "cl_cpu_seconds": 15.005195,
+      "clf_cpu_seconds": 14.656811999999999,
+      "cpu_reduction_percent": 2.3217492341819077
+    },
+    {
+      "workload": "Mature replacement",
+      "horizon_years": 100000,
+      "cl_wall_seconds": 44.42749291600194,
+      "clf_wall_seconds": 44.33445579209365,
+      "wall_reduction_percent": 0.20941340103118575,
+      "cl_cpu_seconds": 63.367006999999994,
+      "clf_cpu_seconds": 62.38624200000001,
+      "cpu_reduction_percent": 1.547753391603274
+    },
+    {
+      "workload": "Seed-30 historical",
+      "horizon_years": 250000,
+      "cl_wall_seconds": 57.04234112508129,
+      "clf_wall_seconds": 56.31535612500738,
+      "wall_reduction_percent": 1.274465573703912,
+      "cl_cpu_seconds": 52.898120000000006,
+      "clf_cpu_seconds": 53.155260000000006,
+      "cpu_reduction_percent": -0.48610423205966424
+    }
+  ],
+  "partial_three_workload_sum": {
+    "included_workloads": [
+      "Young Density-4",
+      "Mature replacement",
+      "Seed-30 historical"
+    ],
+    "wall_reduction_percent": 0.851096138043893,
+    "cpu_reduction_percent": 0.8166415558879963,
+    "interpretation": "descriptive sum of one paired round across three workloads only; incomplete and contention-conditioned, not a registered aggregate gate"
+  },
+  "limits": [
+    "The matrix stopped during round 1 before the Seed-30 Density-4 CLF run.",
+    "The process had high concurrent machine load; observed one-minute load averages were approximately 15.8\u201323.6.",
+    "These measurements are not clean-machine promotion evidence.",
+    "The earlier CLE timing matrix predates review fixes and is stale.",
+    "No held-out candidate evaluation or M6 selection was run."
+  ]
+}

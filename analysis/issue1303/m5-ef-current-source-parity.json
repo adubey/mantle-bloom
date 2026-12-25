@@ -1,0 +1,80 @@
+{
+  "schema": 1,
+  "purpose": "Current-source correctness-only one-step full-world digest parity for CL, CLE, CLF and CLEF.",
+  "source_revision": "55bab2c7ff41f42c433370b40c6af38e3b562ac3",
+  "rust_source_tree_sha256": "abbf71903f5603549a768042d1a43725a3f5432c2ac8c07eb778d912a919c800",
+  "extension_sha256": "7a8c90534eba90f01fc932427f32b74110f00074a8c60e8682c056750dd84a0a",
+  "arms": [
+    "CL",
+    "CLE",
+    "CLF",
+    "CLEF"
+  ],
+  "workloads": [
+    {
+      "workload": "Young Density-4",
+      "step_years": 100000.0,
+      "opening_sha256": "b530914aaf1e18f8dc5f092c2149ff65d052f86067f56df4721124bb5ffbf931",
+      "calls": 228,
+      "arms_compared_to_CL": {
+        "CLE": "identical",
+        "CLF": "identical",
+        "CLEF": "identical"
+      }
+    },
+    {
+      "workload": "Mature replacement",
+      "step_years": 100000.0,
+      "opening_sha256": "f0159205445a9a550bb04b45dac97ab11bbfb1b26245b29253f32c86a290f20a",
+      "calls": 183,
+      "arms_compared_to_CL": {
+        "CLE": "identical",
+        "CLF": "identical",
+        "CLEF": "identical"
+      }
+    },
+    {
+      "workload": "Seed-30 historical",
+      "step_years": 250000.0,
+      "opening_sha256": "5f63509129ce6f97a3dab1a383297cc94105f6018d77cd8f5b97f1ca380881f8",
+      "calls": 333,
+      "arms_compared_to_CL": {
+        "CLE": "identical",
+        "CLF": "identical",
+        "CLEF": "identical"
+      }
+    },
+    {
+      "workload": "Seed-30 Density-4",
+      "step_years": 250000.0,
+      "opening_sha256": "d1563e3f6ab83fd1c09ae924ee0bf75c7e8108dcbe6af45455c3d32f55e4c34c",
+      "calls": 400,
+      "arms_compared_to_CL": {
+        "CLE": "identical",
+        "CLF": "identical",
+        "CLEF": "identical"
+      }
+    }
+  ],
+  "all_parisons_identical": true,
+  "timing_use": "Correctness only; elapsed times excluded. Load averages were 17.63–22.86.",
+  "private_raw_capture_label": "m5-ef-current-parity",
+  "raw_run_sha256": {
+    "young-CL.json": "68872bc9e46d609dbfd2066d8d68f83a8bbb57fd095901660fef0b75ff1b76ca",
+    "young-CLE.json": "9499f2f8b5724b241749873a5b2be53f07a009ab2d4200a43511334d29fc277a",
+    "young-CLF.json": "2d9c74b3fcac616ec13d407bb3f880f7c24e51febed43b3cc9cfad108d98aa21",
+    "young-CLEF.json": "35810e5689fe6dcbcb826a81a1966c31bbf37a8c38098e781894c1f24857d7cd",
+    "mature-CL.json": "742991e1a90b40dc737b611596e79650725134cd501bc4b0693afc4b39faf434",
+    "mature-CLE.json": "4d387746d6f061e7826298473435889151b099ea9f2ccf5feaf607429e910e1e",
+    "mature-CLF.json": "b504d17401059a73ab2380f4f48200f39b99cec24f8f44903bf126504bb6f5b3",
+    "mature-CLEF.json": "4aeafaa3d44583e612aff832eae0f98f50c9f9d8a44010e346fdc79cf2e749df",
+    "seed30-historical-CL.json": "87c1ebac134ab83544ed9633d5595e3a3643ec6cf9b8125a590dc66950ac19ec",
+    "seed30-historical-CLE.json": "14106e6a5a35e5c2aeb87aedfe09988bd3d86041150f8362629c35dc31febeb0",
+    "seed30-historical-CLF.json": "35147c3c7fc60ffc9d1972c9a43b46eefc2641dc8e1e94c310dbac902547a13a",
+    "seed30-historical-CLEF.json": "b782815a885aa0fe6a881aa812a5e7f8cb76a147a703bd69ad63102278181fa2",
+    "seed30-d4-CL.json": "f965285b855e45c43e753c3a6f456f09baaffa00306518aea2b131ec1483c89e",
+    "seed30-d4-CLE.json": "461ebbf8973adc6b8a1be571a54546f5b132194711ef4239b57ce851e73c012b",
+    "seed30-d4-CLF.json": "0d9076460ee174f5516f4acc4882a9d23c98119a394836b0bdf8cd38a5370090",
+    "seed30-d4-CLEF.json": "f0219d0fbc9017b9688130ac122c0466eda53af48f3af7e20cd20757a8fe6e99"
+  }
+}

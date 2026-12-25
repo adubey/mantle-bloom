@@ -13,7 +13,8 @@ use crate::climate::{
 use crate::distance::signed_distance;
 use crate::graph::{connected_components_masked, MarchGraph};
 use crate::plastic::{
-    balance_flux, build_local_domain, solve_plastic_body_with_sparse_experiments, solve_uniform_body,
+    balance_flux, build_local_domain, solve_plastic_body_with_band_experiments,
+    solve_plastic_body_with_sparse_experiments, solve_uniform_body, DomainExpansionSource,
     IceShape, LocalDomain, PlasticProfile,
 };
 
@@ -207,7 +208,8 @@ fn solve_one_uniform_body(
 #[allow(clippy::too_many_arguments)]
 fn solve_one_plastic_body(
     body_nodes: &[usize],
-    dom: &LocalDomain,
+    dom: &mut LocalDomain,
+    expansion_source: Option<&DomainExpansionSource<'_>>,
     opening: f64,
     area: &[f64],
     dt_myr: f64,
@@ -219,13 +221,46 @@ fn solve_one_plastic_body(
     sparse_geometry: bool,
     local_repair: bool,
     speculative_probes: bool,
+    speculation_allowed: bool,
 ) -> (BodyOut, Option<PlasticProfile>) {
-    let ((shape, acc, sm, bm, excess, saturated), profile):
-        ((IceShape, f64, f64, f64, f64, bool), Option<PlasticProfile>) =
+    let solver_result = if let Some(source) = expansion_source {
+        solve_plastic_body_with_band_experiments(
+            dom,
+            source,
+            opening,
+            dt_myr,
+            sea_level_m,
+            step_m,
+            hint,
+            probe,
+            lazy_rates,
+            false,
+            sparse_geometry,
+            local_repair,
+            speculative_probes,
+            speculation_allowed,
+        )
+    } else {
         solve_plastic_body_with_sparse_experiments(
-            dom, opening, dt_myr, sea_level_m, step_m, hint, probe, lazy_rates, false,
-            sparse_geometry, local_repair, speculative_probes,
-        );
+            dom,
+            opening,
+            dt_myr,
+            sea_level_m,
+            step_m,
+            hint,
+            probe,
+            lazy_rates,
+            false,
+            sparse_geometry,
+            local_repair,
+            speculative_probes,
+            speculation_allowed,
+        )
+    };
+    let ((shape, acc, sm, bm, excess, saturated), profile): (
+        (IceShape, f64, f64, f64, f64, bool),
+        Option<PlasticProfile>,
+    ) = solver_result;
     let m = dom.nodes.len();
     let dom_thickness = shape.thickness;
     let mut dom_covered = Vec::with_capacity(m);
@@ -337,32 +372,35 @@ fn solve_one_plastic_body(
     let (excess_calved, excess_melt, calved_m3, overflow_m3) =
         shed_excess_items(excess, margin, marine, area);
 
-    (BodyOut {
-        nodes: body_nodes.iter().map(|&u| u as i64).collect(),
-        domain_nodes: dom.nodes.iter().map(|&u| u as i64).collect(),
-        opening_m3: opening,
-        accumulation_m3: acc,
-        surface_melt_m3: sm,
-        basal_melt_m3: bm,
-        calved_m3,
-        overflow_m3,
-        closing_m3: 0.0,
-        capped_m3: 0.0,
-        margin_m: shape.d,
-        saturated,
-        dom_thickness,
-        dom_covered,
-        dom_depth: shape.depth,
-        dom_surface,
-        dom_melt_m3,
-        dom_ice_release_m3,
-        dom_surface_melt_m3,
-        dom_bare_snowmelt_m3,
-        dom_retained_snow,
-        excess_calved,
-        excess_melt,
-        extra_bare_snow_melted: extra_bare_snow_melted.finish(),
-    }, profile)
+    (
+        BodyOut {
+            nodes: body_nodes.iter().map(|&u| u as i64).collect(),
+            domain_nodes: dom.nodes.iter().map(|&u| u as i64).collect(),
+            opening_m3: opening,
+            accumulation_m3: acc,
+            surface_melt_m3: sm,
+            basal_melt_m3: bm,
+            calved_m3,
+            overflow_m3,
+            closing_m3: 0.0,
+            capped_m3: 0.0,
+            margin_m: shape.d,
+            saturated,
+            dom_thickness,
+            dom_covered,
+            dom_depth: shape.depth,
+            dom_surface,
+            dom_melt_m3,
+            dom_ice_release_m3,
+            dom_surface_melt_m3,
+            dom_bare_snowmelt_m3,
+            dom_retained_snow,
+            excess_calved,
+            excess_melt,
+            extra_bare_snow_melted: extra_bare_snow_melted.finish(),
+        },
+        profile,
+    )
 }
 
 // Temporary experiment selector: unknown arms must never silently benchmark R (#1303).
@@ -370,23 +408,35 @@ fn ice_implementation() -> PyResult<String> {
     let selected = match std::env::var("MANTLE_BLOOM_ICE_ARM") {
         Ok(value) => value,
         Err(std::env::VarError::NotPresent) => "C".to_string(),
-        Err(_) => return Err(PyValueError::new_err("invalid glacier implementation selector")),
+        Err(_) => {
+            return Err(PyValueError::new_err(
+                "invalid glacier implementation selector",
+            ))
+        }
     };
     if selected != "C"
         && selected != "CL"
         && selected != "CLE"
+        && selected != "CLF"
+        && selected != "CLEF"
         && selected != "CLS"
         && selected != "CLR"
         && selected != "CLSR"
     {
-        return Err(PyValueError::new_err(format!("unsupported glacier implementation: {selected}")));
+        return Err(PyValueError::new_err(format!(
+            "unsupported glacier implementation: {selected}"
+        )));
     }
     Ok(selected)
 }
 
 #[pyfunction]
 pub fn glacier_experiment_capabilities() -> PyResult<(Vec<&'static str>, String, &'static str)> {
-    Ok((vec!["C", "CL", "CLE", "CLS", "CLR", "CLSR"], ice_implementation()?, env!("CARGO_PKG_VERSION")))
+    Ok((
+        vec!["C", "CL", "CLE", "CLF", "CLEF", "CLS", "CLR", "CLSR"],
+        ice_implementation()?,
+        env!("CARGO_PKG_VERSION"),
+    ))
 }
 
 #[pyfunction]
@@ -435,10 +485,14 @@ pub fn step_ice<'py>(
     gravity_m_s2: f64,
 ) -> PyResult<Py<PyAny>> {
     if !ice_contrast.is_finite() || ice_contrast < 0.0 {
-        return Err(PyValueError::new_err("ice_contrast must be finite and nonnegative"));
+        return Err(PyValueError::new_err(
+            "ice_contrast must be finite and nonnegative",
+        ));
     }
     if !gravity_m_s2.is_finite() || gravity_m_s2 <= 0.0 {
-        return Err(PyValueError::new_err("gravity_m_s2 must be finite and positive"));
+        return Err(PyValueError::new_err(
+            "gravity_m_s2 must be finite and positive",
+        ));
     }
     let area = area_m2.as_slice()?;
     let elev = elevation.as_slice()?;
@@ -475,7 +529,8 @@ pub fn step_ice<'py>(
     let lazy_rates = implementation != "C";
     let sparse_geometry = implementation == "CLS" || implementation == "CLSR";
     let local_repair = implementation == "CLR" || implementation == "CLSR";
-    let speculative_probes = implementation == "CLE";
+    let speculative_probes = implementation == "CLE" || implementation == "CLEF";
+    let adaptive_band = implementation == "CLF" || implementation == "CLEF";
     let probe = std::env::var_os("MANTLE_BLOOM_ICE_PROFILE").is_some_and(|v| v == "1");
     let result = py.detach(|| {
         let t0 = std::time::Instant::now();
@@ -707,6 +762,13 @@ pub fn step_ice<'py>(
             let ownership_ns = ownership_start.map_or(0, |start| start.elapsed().as_nanos());
 
             let mut global_to_local = vec![-1_i32; n];
+            let mut domain_owner = vec![-1_i32; n];
+            for (body, body_domain) in dom_nodes_all.iter().enumerate() {
+                for (local_i, &u) in body_domain.iter().enumerate() {
+                    global_to_local[u] = local_i as i32;
+                    domain_owner[u] = body as i32;
+                }
+            }
             let mut plastic_specs: Vec<(usize, LocalDomain, f64, Option<f64>)> = Vec::new();
             let mut uniform_indices: Vec<usize> = Vec::new();
             let mut total_dom_nodes = 0usize;
@@ -725,13 +787,24 @@ pub fn step_ice<'py>(
                 if d_nodes.len() < ICE_BODY_MIN_NODES {
                     uniform_indices.push(b);
                 } else {
-                    for (local_i, &u) in d_nodes.iter().enumerate() {
-                        global_to_local[u] = local_i as i32;
-                    }
                     let gather_start = probe.then(std::time::Instant::now);
+                    let hint = body_margin_hint(hints, b_nodes);
+                    let initial_extent = if adaptive_band {
+                        hint.filter(|value| value.is_finite()).map(|value| {
+                            let member_extent = b_nodes
+                                .iter()
+                                .map(|&node| phi[node])
+                                .fold(f64::NEG_INFINITY, f64::max);
+                            value.max(member_extent) + 2.0 * rust_graph.step_m
+                        })
+                    } else {
+                        None
+                    };
                     let dom = build_local_domain(
                         d_nodes,
                         &global_to_local,
+                        &domain_owner,
+                        b as i32,
                         &rust_graph.indptr,
                         &rust_graph.indices,
                         &rust_graph.lengths,
@@ -749,6 +822,7 @@ pub fn step_ice<'py>(
                         &bare_acc,
                         &bare_sm,
                         ice_contrast,
+                        initial_extent,
                     );
                     if probe {
                         domain_gather_ns += gather_start.unwrap().elapsed().as_nanos();
@@ -766,11 +840,7 @@ pub fn step_ice<'py>(
                         }
                         wall_shadow_ns += start.elapsed().as_nanos();
                     }
-                    for &u in d_nodes {
-                        global_to_local[u] = -1;
-                    }
                     total_dom_nodes += d_nodes.len();
-                    let hint = body_margin_hint(hints, b_nodes);
                     plastic_specs.push((b, dom, opening, hint));
                 }
             }
@@ -795,6 +865,27 @@ pub fn step_ice<'py>(
             };
             let mut ordered_outs: Vec<Option<BodyOut>> = (0..num_bodies).map(|_| None).collect();
 
+            let speculation_body = if speculative_probes {
+                let workers = rayon::current_num_threads();
+                let mut sizes: Vec<(usize, usize)> = plastic_specs
+                    .iter()
+                    .map(|(body, domain, _, _)| (*body, domain.nodes.len()))
+                    .collect();
+                sizes.sort_unstable_by_key(|&(_, size)| std::cmp::Reverse(size));
+                let dominant = sizes.first().is_some_and(|(_, largest)| {
+                    sizes
+                        .get(1)
+                        .is_none_or(|(_, second)| *largest >= second.saturating_mul(2))
+                });
+                if workers > sizes.len() && dominant {
+                    sizes.first().map(|&(body, _)| body)
+                } else {
+                    None
+                }
+            } else {
+                None
+            };
+
             for &b in &uniform_indices {
                 let b_nodes = &body_nodes_all[b];
                 let d_nodes = &dom_nodes_all[b];
@@ -810,10 +901,21 @@ pub fn step_ice<'py>(
                 if plastic_specs.len() >= 2 && total_dom_nodes >= 256 {
                     plastic_specs
                         .into_par_iter()
-                        .map(|(b, dom, opening, hint)| {
+                        .map(|(b, mut dom, opening, hint)| {
+                            let expansion = adaptive_band.then_some(DomainExpansionSource {
+                                owner: &domain_owner,
+                                global_to_local: &global_to_local,
+                                body_label: b as i32,
+                                indptr: &rust_graph.indptr,
+                                indices: &rust_graph.indices,
+                                lengths: &rust_graph.lengths,
+                                bed: &bed,
+                                is_ocean: ocean,
+                            });
                             let out_b = solve_one_plastic_body(
                                 &body_nodes_all[b],
-                                &dom,
+                                &mut dom,
+                                expansion.as_ref(),
                                 opening,
                                 area,
                                 dt_myr,
@@ -825,6 +927,7 @@ pub fn step_ice<'py>(
                                 sparse_geometry,
                                 local_repair,
                                 speculative_probes,
+                                speculation_body == Some(b),
                             );
                             (b, out_b)
                         })
@@ -832,10 +935,21 @@ pub fn step_ice<'py>(
                 } else {
                     plastic_specs
                         .into_iter()
-                        .map(|(b, dom, opening, hint)| {
+                        .map(|(b, mut dom, opening, hint)| {
+                            let expansion = adaptive_band.then_some(DomainExpansionSource {
+                                owner: &domain_owner,
+                                global_to_local: &global_to_local,
+                                body_label: b as i32,
+                                indptr: &rust_graph.indptr,
+                                indices: &rust_graph.indices,
+                                lengths: &rust_graph.lengths,
+                                bed: &bed,
+                                is_ocean: ocean,
+                            });
                             let out_b = solve_one_plastic_body(
                                 &body_nodes_all[b],
-                                &dom,
+                                &mut dom,
+                                expansion.as_ref(),
                                 opening,
                                 area,
                                 dt_myr,
@@ -847,6 +961,7 @@ pub fn step_ice<'py>(
                                 sparse_geometry,
                                 local_repair,
                                 speculative_probes,
+                                speculation_body == Some(b),
                             );
                             (b, out_b)
                         })

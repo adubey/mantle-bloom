@@ -285,7 +285,11 @@ def test_speculation_profile_fields_reconcile_consumed_and_wasted_predictions(tm
         "speculative_batches": 1, "speculative_predictions": 3,
         "speculative_consumed": 2, "speculative_wasted": 1,
         "speculative_cache_suppressed": 0,
-        "speculative_single_worker_suppressed": 0, "speculative_ns": 12,
+        "speculative_single_worker_suppressed": 0,
+        "speculative_suppressed_batches": 0,
+        "speculative_shape_builds": 3,
+        "speculative_consumed_rebuilt": 1,
+        "speculative_ns": 12,
     }
     profile = ", ".join(f"{key}: {value!r}" for key, value in fields.items())
     stream = tmp_path / "cle-profile.log"
@@ -793,3 +797,50 @@ def test_reducer_validates_registered_legacy_denominator_hashes_and_shape(tmp_pa
         invalid["denominator_timing_sha256"][first] = hashlib.sha256(encoded).hexdigest()
         with pytest.raises(ValueError, match="legacy baseline timing lacks verified profile-off provenance"):
             reducer.reduce_workload(invalid, tmp_path)
+
+
+def test_band_profile_counters_are_required_and_aggregated(tmp_path):
+    import json
+
+    extractor = _extractor()
+    run = _profile_run(arm="CLF", run_kind="digest")
+    run_path = tmp_path / "clf-run.json"
+    run_path.write_text(json.dumps(run))
+    fields = {
+        "shadow_ns": 0, "shadow_edges": 0,
+        "unupgraded_rate_ns": 0, "scalar_geometry_rebuilds": 0,
+        "scalar_geometry_rebuilds_by_phase": [0] * 6,
+        "budget_cache_hits": 0, "budget_reductions": 0,
+        "final_budget_cache_hits": 0, "final_budget_reductions": 0,
+        "peak_working_shape_capacity_bytes": 0, "peak_scratch_growth_bytes": 0,
+        "shape_ns_by_phase": [0] * 6, "repeated_budget_ns": 0,
+        "allocation_ns": 0, "copy_ns": 0, "cache_setup_ns": 0,
+        "retention_insert_ns": 0, "scratch_reset_ns": 0, "clip_ns": 0,
+        "flotation_check_ns": 0, "volume_reduction_ns": 0, "later_heap_ns": 0,
+        "profiles_by_phase": [0] * 6, "peak_shape_capacity_bytes": 0,
+        "speculative_band_suppressed": 0,
+        "band_materialization_requests": 4,
+        "band_materialized_rows": 12,
+        "band_materialized_edges": 25,
+        "band_initial_deferred_edges": 50,
+        "band_full_fallbacks": 1,
+        "band_materialization_ns": 75,
+    }
+    profile = ", ".join(f"{key}: {value!r}" for key, value in fields.items())
+    stream = tmp_path / "clf-profile.log"
+    stream.write_text("\n".join((
+        _profile_marker(run),
+        "MANTLE_BLOOM_ISSUE1303_STEP_START run_id=abcdef123456 index=0",
+        f"[ice-profile-body] body=2 nodes=7 PlasticProfile {{ {profile} }}",
+        "MANTLE_BLOOM_ICE_PROFILE setup_us=1 solve_us=10 plastic_bodies=1 rayon_workers=2",
+        "MANTLE_BLOOM_ICE_PROFILE call_done plastic_bodies=1 setup_record=true",
+        "MANTLE_BLOOM_ISSUE1303_STEP_END run_id=abcdef123456 index=0",
+    )))
+
+    result = extractor.extract(stream, "test", [], run_path, expected_arm="CLF")
+
+    assert result["calls"][0]["band_totals"]["band_initial_deferred_edges"] == 50
+    assert result["calls"][0]["band_totals"]["band_materialized_edges"] == 25
+    stream.write_text(stream.read_text().replace("band_full_fallbacks: 1", ""))
+    with pytest.raises(ValueError, match="missing band profile counters"):
+        extractor.extract(stream, "test", [], run_path, expected_arm="CLF")

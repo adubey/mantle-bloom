@@ -1213,12 +1213,153 @@ The profile extractor accepts historical repair profiles where all four newer fi
 counters are absent, returns `first_pass: null` for those records, rejects partial counter sets,
 and requires the `profiles` count used for current-source reconciliation. When all bodies provide
 the counters, it also preserves per-body, largest-body, other-body and call-total first-pass
-fields. The reducer tests verify those breakdowns and legacy behavior; 20/20 pass. The current
-review fixes remove the test-only forcing seam, record pre-flotation depth, and verify positive
-ice exists before the natural final-attempt clear. Codex's parent assertion note is narrowed to
-reachable acyclic chains. The follow-up review then found noncontiguous Rust body IDs were
-replaced by profile-row indices. The extractor now preserves logged IDs, with a body-1/body-3
-fixture proving largest-body attribution and per-body first-pass timing survive skipped uniform
-bodies. The cascade asserts all six repair passes succeed without full-sweep fallback. Its final
-volume is zero because all active chain nodes are cleared and the private leaves remain inactive.
-Muse review remains unavailable after repeated provider HTTP 402/429 failures.
+fields. The M4-era reducer suite passed 20/20; the M5 profile fields and reconciliation tests
+bring it to 21/21. The M4 review fixes remove the test-only forcing seam, record pre-flotation
+depth, and verify positive ice exists before the natural final-attempt clear. Codex's parent
+assertion note is narrowed to reachable acyclic chains. The follow-up review then found
+noncontiguous Rust body IDs were replaced by profile-row indices. The extractor now preserves
+logged IDs, with a body-1/body-3 fixture proving largest-body attribution and per-body first-pass
+timing survive skipped uniform bodies. The cascade asserts all six repair passes succeed without
+full-sweep fallback. Its final volume is zero because all active chain nodes are cleared and the
+private leaves remain inactive. Claude and Codex later approved the fixes at `ff09a65d`; Muse
+review remains unavailable after repeated provider HTTP 402/429 failures.
+
+## M5.1 speculative-probe captured-kernel parity
+
+Added the temporary `CLE` selector for CL plus exact speculative probes. Using the existing
+registered three-window captures, one correctness-only pass compared 24 captured `step_ice`
+calls and the full ocean-mask sequence per workload. CL and CLE match exactly for the warmed
+young opening, mature replacement, historical seed-30 and Density-4 seed-30. The compact result
+is `m5-cle-kernel-parity.json`; raw run records and verified `SHA256SUMS` are in the private
+issue-capture directory `m5-cle-kernel`. The current source-tree and extension
+fingerprints are recorded in the manifest. The benchmark emitted elapsed values, but this single
+pass is parity evidence only and is excluded from performance comparisons. The separate
+whole-march W vs W+E timing gate is still pending.
+
+### M5.1 speculative-probe profile attribution
+
+Profile-only CL and CLE captures were collected from the same four registered workload
+windows (24 calls each, one repeat, ten Rayon workers, audit off). These counters describe
+where CLE spent speculative work; they are not timing comparisons and must not be read as
+whole-march savings. CL recorded zero speculative operations. CLE recorded:
+
+| Workload | Batches | Predictions | Consumed | Wasted | Speculative worker time, ms |
+|---|---:|---:|---:|---:|---:|
+| Young Density-4 | 11 | 18 | 11 | 7 | 255.1 |
+| Mature replacement | 79 | 136 | 83 | 53 | 228.9 |
+| Seed-30 historical | 11 | 21 | 11 | 10 | 188.3 |
+| Seed-30 Density-4 | 44 | 52 | 44 | 8 | 760.3 |
+
+All four used ten workers; cache and single-worker suppressions were zero in these captures.
+The per-call profile summaries are `m5-CL-profile-summary.json` and
+`m5-CLE-profile-summary.json`. Registered whole-march W vs W+E timing is still required
+before judging the CPU cost against wall-time savings.
+
+### M5.1 current-source whole-march W versus W+E
+
+The refreshed CL/CLE timing-only matrix uses current source tree `4478e15c…` and release
+extension `a3dc2f97…`. It contains three interleaved fresh-process pairs per registered
+workload, ten Rayon workers, one whole march per process, profile and audit off, and matched
+opening checksums and controls. The arm order was CL/CLE, CLE/CL, CL/CLE. Other simulations
+were active throughout: pre-run one-minute load averaged from 8.53 to 22.07. All runs recorded
+zero swaps; maximum RSS ranged from 0.845 to 1.507 GB. Treat these as owner-authorized,
+load-conditioned diagnostics, not a clean-machine promotion gate.
+
+| Workload and horizon | CL wall / CPU median, s | CLE wall / CPU median, s | Paired wall speedup, median (range) | Paired CPU speedup, median |
+|---|---:|---:|---:|---:|
+| Young Density-4, 100 kyr | 38.03 / 40.26 | 37.73 / 41.53 | +0.78% (−0.39% to +1.28%) | −2.49% |
+| Mature replacement, 100 kyr | 43.37 / 63.02 | 42.97 / 62.87 | +0.94% (+0.42% to +2.24%) | +0.83% |
+| Seed-30 historical, 250 kyr | 49.33 / 50.72 | 50.03 / 51.61 | −1.02% (−1.65% to −0.40%) | −1.76% |
+| Seed-30 Density-4, 250 kyr | 301.94 / 304.97 | 300.52 / 319.35 | +0.47% (+0.15% to +0.57%) | −4.31% |
+
+Positive speedup means CLE was faster. CLE was wall-faster in all pairs on mature and D4,
+mixed on young, and slower in all historical pairs. The wall gains were small; CPU increased
+on young and D4, especially D4. Given the changing high load and CPU amplification, this is
+not sufficient to promote E. The compact run summary is
+`m5-cle-current-whole-march-timing-summary.json`; private raw runs and resource logs have a
+verified checksum list.
+
+Current-source captured-kernel parity was also refreshed after the owner-qualified lookup
+change. All 24 ordered `step_ice` digests and each workload's complete ocean-mask sequence
+match between CL and CLE. See `m5-cle-current-source-parity.json`; timings from those parity
+passes are excluded.
+
+## M5.2 adaptive margin-band implementation in progress
+
+`step_ice` now builds one durable owner-label and local-index lookup for all logical domains
+before the per-body builds. `DomainBlock::fill` treats a neighbor as local only when its owner
+matches the body being built; a node owned by an adjacent body remains a wall even though its
+local index is present in the shared map. The two-body line-graph regression checks both local
+indices and cross-owner wall edges. The builder now preserves the full logical CSR offsets,
+complete node and ghost-receiver fields, and exact full-domain wall detection while deferring
+edge payload writes (`neighbor`, edge length, neighbor bed and ocean flag) outside a finite
+working extent. The payload vectors still use full logical CSR-sized allocations and are
+zero-initialized at build time, so this version reduces edge gathering and later payload traffic,
+not edge-array capacity or allocation/zeroing cost. Compact payload storage would require changing
+the shared CSR indexing used by sweep, margin, integration, repair and oracle paths, and is not
+claimed by this implementation. Repeated expansion requests at or below the guaranteed extent
+now return without rescanning rows. A committed shape request expands all newly active rows before
+geometry reads them;
+speculative requests outside the materialized extent are suppressed. A `d_max` request and
+local-repair execution force full materialization, while an envelope answer at `d_max` avoids
+materialization. New Rust regressions compare expanded edges and whole-solver geometry/rates/
+budgets with the fully gathered path, cover an exact expansion boundary and both full fallback
+cases. Python Rust-dispatch checks exercise CLF and CLEF with a finite hint, including a
+nonzero initial deferred-edge count.
+
+This remains experimental and is not yet performance evidence. The focused band regression now
+also checks bit-identical node and ghost-receiver fields, full logical degrees, exact `phi`
+extrema and wall detection while rows are deferred. Repeated finite expansion requests no higher
+than the guaranteed extent return immediately. Release Rust passed 107/107, the issue-1303
+profile reducer and Rust-dispatch tests passed 34/34, Ruff and `quality_check.sh` passed, and
+the extension was rebuilt from the current tree.
+
+Current-source full-world one-step digest parity now covers CL, CLE, CLF and CLEF on all four
+registered openings: young and mature at 100 kyr, historical seed-30 and Density-4 seed-30 at
+250 kyr. All twelve comparisons against CL are identical, including ordered call records and
+final world-step records (685, 550, 1,000 and 1,201 calls respectively). The compact manifest
+is `m5-ef-current-source-parity.json`; the 16 private raw files have verified checksums. The
+Rust source-tree hash is `abbf7190…`, extension hash `7a8c9053…`, and pre-run load averages were
+17.63–22.86. These are correctness-only runs; their elapsed times are excluded from speedup
+claims. The earlier E timing matrix predates the new review fixes and remains stale.
+
+M5's registered W+F and W+EF whole-march timing comparisons, the remaining band distance and
+ownership edge matrix, and fresh independent review are still open.
+
+The E path now speculates over hint walks and the next extent-bisection children. It preserves
+the serial branch decisions, filters extent requests to the open shortfall interval, and only
+allows nested work for a dominant plastic body when the Rayon pool has spare workers. Profiles
+separate predicted builds, consumed values that later needed geometry rebuilds, discarded
+values, and schedule/band/one-worker suppressions. `speculative_ns` is elapsed time around a
+nested Rayon join and may include work-stealing time from other body tasks; it is not a
+per-body CPU cost. The existing CLE timings predate these review fixes and cannot be used as
+the final E scorecard.
+
+## Final outcome — unsuccessful experiment
+
+The owner ended the optimization effort before M5 timing and M6 completed. No optimization is
+selected for production, no held-out run was made, and the experimental selector remains only in
+this closed PR for reproducibility. The owner assessed the overall reduction at about 2%; the
+available evidence does not establish that as a complete or repeatable whole-march result.
+
+The refreshed CLF (F) evidence consists of one paired round for three workloads. Positive
+percentages mean CLF used less time than CL:
+
+| Workload | CL wall / CPU, s | CLF wall / CPU, s | Wall reduction | CPU reduction |
+|---|---:|---:|---:|---:|
+| Young Density-4, 100 kyr | 13.49 / 15.01 | 13.33 / 14.66 | +1.17% | +2.32% |
+| Mature replacement, 100 kyr | 44.43 / 63.37 | 44.33 / 62.39 | +0.21% | +1.55% |
+| Historical seed-30, 250 kyr | 57.04 / 52.90 | 56.32 / 53.16 | +1.27% | −0.49% |
+| Seed-30 Density-4, 250 kyr | 341.98 / 335.96 | incomplete | incomplete | incomplete |
+
+Across the three completed pairs, the simple sum of wall times is 0.85% lower and process CPU
+is 0.82% lower for CLF. This is a partial descriptive calculation, not a registered aggregate
+gate: the D4 pair is missing, only one of three rounds ran, and the observed load averages were
+15.8–23.6. The raw partial record is `m5-ef-current-timing-partial.json`.
+
+The separate CLEF samples were also incomplete and under the same high load. They are retained
+in the partial JSON but do not support an interaction or production claim. M5 did not finish its
+three-round matrix or the full distance/ownership case matrix. M6's all-six/ablation selection,
+candidate freeze, held-out validation, cleanup and production verification were not run. M1–M4
+had already shown mixed or negative march-level results in their recorded comparisons. Taken
+together, the work did not demonstrate a reliable, broad speedup and is closed as unsuccessful.
