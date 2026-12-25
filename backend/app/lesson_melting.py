@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import math
+from functools import lru_cache
 from pathlib import Path
 
 from . import lesson_dataset
@@ -24,6 +25,9 @@ DATA_PATH = DATA_DIR / "melting_lesson.json"
 SCHEMA_VERSION = 1
 MAX_BYTES = 64 * 1024
 KINDS = ("ridge", "trench", "hotspot")
+# The answer depends only on the committed file.
+CACHE_HEADERS = {"Cache-Control": "public, max-age=3600"}
+UNAVAILABLE_MESSAGE = "the melting lesson's prepared data is unavailable"
 GUIDE_DEPTHS = ("hot_rock_depth_km", "rise_start_depth_km", "target_slab_depth_km", "marker_max_depth_km")
 # Arrays every section carries, one value per `distance_km` sample.
 PROFILES = ("distance_km", "surface_depth_km", "crust_base_depth_km", "plate_base_depth_km")
@@ -214,3 +218,9 @@ def load(path: Path = DATA_PATH) -> dict:
     if dataset["fingerprints"].get("content") != content_fingerprint(dataset):
         raise _fail("content checksum does not match; the file was edited by hand")
     return dataset
+
+
+@lru_cache(maxsize=1)
+def shared() -> dict:
+    """The committed dataset, read once per process (a failed load is not remembered). Callers must not modify it."""
+    return load()

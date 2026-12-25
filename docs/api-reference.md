@@ -240,6 +240,11 @@ counted toward `MANTLE_BLOOM_MAX_WORLDS`.
   `Cache-Control: public, max-age=3600`. **No simulation runs.** `400` for an unknown `planet`, `429` past the lesson limit,
   `503` as for the numbers route.
 
+- `GET /public/lessons/melting`: the melting lesson's prepared dataset (#1219), returned whole: the planet's picture name
+  and checksum, the lesson's own guide depths, and the sites of each kind with their true-scale cross-sections (depths in
+  km below sea level). At most 64 KB, `Cache-Control: public, max-age=3600`, no simulation. `429` past the lesson limit
+  (checked before the file is read), `503` if the file is missing, unreadable or fails validation (this route only).
+
 ## World registry routes
 
 World identity and management metadata live outside the pickled `World` (#563),

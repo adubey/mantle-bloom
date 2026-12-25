@@ -20,7 +20,7 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from starlette.routing import Route
 
 from . import (
-    auth, billing, body_limit, checkpoint, class_routes, climate_status, lesson_limits, lesson_params, lesson_water, memory_probe, public_view,
+    auth, billing, body_limit, checkpoint, class_routes, climate_status, lesson_limits, lesson_melting, lesson_params, lesson_water, memory_probe, public_view,
     security_headers, users,
 )
 from .frontend_files import mount_frontend
@@ -528,6 +528,18 @@ async def _lesson_water_map(request: Request, planet: str = lesson_params.WATER_
     return JSONResponse(answer, headers=lesson_water.CACHE_HEADERS)
 
 
+async def _lesson_melting(request: Request) -> Response:
+    """The melting lesson's prepared planet (#1219), served here from the committed dataset so it never wakes the
+    worker. The request is counted before the file is read."""
+    if not request.app.state.lesson_limiter.allow(_client_key(request)):
+        raise HTTPException(429, "too many lesson requests; wait a moment")
+    try:
+        answer = lesson_melting.shared()
+    except lesson_melting.MeltingDataUnavailable as exc:
+        raise HTTPException(503, lesson_melting.UNAVAILABLE_MESSAGE) from exc
+    return JSONResponse(answer, headers=lesson_melting.CACHE_HEADERS)
+
+
 async def _lesson_rain_sandbox(request: Request, terrain: str, wind_from: float = 270.0) -> Response:
     """A drawn-range rain answer (#1221). The terrain is checked here, so a malformed or oversized request never wakes the
     simulation; it is counted against the same per-client allowance as every other lesson request."""
@@ -712,6 +724,7 @@ def create_app(dist: str | None = None) -> FastAPI:
     app.add_api_route("/public/lessons/glacier", _lesson_glacier)
     app.add_api_route("/public/lessons/water", _lesson_water)
     app.add_api_route("/public/lessons/water/map", _lesson_water_map)
+    app.add_api_route("/public/lessons/melting", _lesson_melting)
     app.add_api_route("/public/lessons/rain-shadow", _lesson_rain_shadow)
     app.add_api_route("/public/lessons/rain-shadow/sandbox", _lesson_rain_sandbox)
     app.add_api_route("/public/lessons/glacier/custom", _lesson_glacier_custom, methods=["POST"])

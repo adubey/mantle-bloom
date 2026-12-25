@@ -456,7 +456,8 @@ The [hosted entry point](../backend/app/hosted.py) reads the index and snapshots
 importing the simulation. It also answers the water lesson (`/public/lessons/water`) itself from a committed
 dataset read by the standard-library [`lesson_water.py`](../backend/app/lesson_water.py), so that lesson never wakes
 the worker; the same dataset carries the lesson's prepared map (`/public/lessons/water/map`, checked by
-[`lesson_water_map_format.py`](../backend/app/lesson_water_map_format.py)). It forwards simulation requests over a private Unix socket to
+[`lesson_water_map_format.py`](../backend/app/lesson_water_map_format.py)). It answers the melting lesson (`/public/lessons/melting`) the same way, from a dataset read by
+[`lesson_melting.py`](../backend/app/lesson_melting.py). It forwards simulation requests over a private Unix socket to
 one [worker process](../backend/app/hosted_worker.py). The request path is forwarded exactly as
 received; a path the HTTP client would rewrite on the way (one with `.` or `..` segments)
 gets `404` instead, so the worker never routes a path other than the one this process
@@ -853,6 +854,10 @@ hydroclimate/reservoir_run.py     runs the engine for that lesson: climate passe
                      a spin-up and measured hydrology interval whose ledgers become the five reservoirs'
                      rows (atmosphere, ocean, rivers, lakes, ice). Offline use only (the builder and tests);
                      `lesson_water.py` serves what it produced
+lesson_melting.py                 loads and validates the melting lesson's prepared dataset (standard library only)
+lesson_melting_sections.py        picks the melting lesson's ridge, trench and hotspot and extracts their
+                     cross-sections from a stepped world. Builder only (numpy)
+lesson_dataset.py                 the fingerprints both prepared lessons record
 hydroclimate/settle.py            runs a saved world's lakes and ice on to a steady state (the lesson measures a
                      settled planet, not one still filling), committing the stores and floating sea level each
                      chunk. Offline use only (`bin/debug/settle_water_world.py`)

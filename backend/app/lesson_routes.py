@@ -5,7 +5,7 @@ from __future__ import annotations
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
 
-from . import lesson_params, lesson_rain_render, lesson_rain_sandbox, lesson_water, range_model
+from . import lesson_melting, lesson_params, lesson_rain_render, lesson_rain_sandbox, lesson_water, range_model
 from .lesson_params import (
     clamp_glacier_bed, parse_sandbox_terrain, snap_glacier_temp, snap_rain_wind,
     snap_river_change, snap_sandbox_wind, snap_sea_level,
@@ -82,9 +82,27 @@ def _water_router() -> APIRouter:
     return router
 
 
+def _melting_router() -> APIRouter:
+    """The melting lesson (#1219): a prepared dataset, so it needs no store and no simulation."""
+    router = APIRouter()
+
+    @router.get("/public/lessons/melting")
+    def melting_lesson() -> JSONResponse:
+        """The melting lesson's prepared planet: each place's cross-section from the model, and the lesson's own guide
+        depths. A committed dataset, never the simulation; the hosted process answers the same request itself."""
+        try:
+            answer = lesson_melting.shared()
+        except lesson_melting.MeltingDataUnavailable as exc:
+            raise HTTPException(status_code=503, detail=lesson_melting.UNAVAILABLE_MESSAGE) from exc
+        return JSONResponse(answer, headers=lesson_melting.CACHE_HEADERS)
+
+    return router
+
+
 def create_router(store: LessonStore) -> APIRouter:
     router = APIRouter()
     router.include_router(_water_router())
+    router.include_router(_melting_router())
 
     # The same lesson under two prefixes (#1236): /public is open to everyone, and the hosted
     # front process admits /classroom only to students who have joined a class. A lesson that is
