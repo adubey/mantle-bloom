@@ -97,6 +97,15 @@ def test_the_drawn_path_ends_exactly_at_the_deepest_marker():
     assert np.all(np.diff(depth) > 0)
 
 
+def test_no_two_drawn_points_round_to_one():
+    path = sections.SlabPath(np.array([0.0, 100.0, 213.99998, 260.0]), np.array([5.0, 90.0, 199.99998, 260.0]), 40.0, [])
+    x, depth = path.down_to(sections.MARKER_MAX_DEPTH_KM)
+    rounded = np.stack([np.round(x, sections.DECIMALS), np.round(depth, sections.DECIMALS)])
+    assert np.all(np.hypot(*np.diff(rounded, axis=1)) > 0)
+    assert depth[-1] == sections.MARKER_MAX_DEPTH_KM
+    assert np.all(np.isfinite(sections.lower_face(rounded[0], rounded[1], 40.0)))
+
+
 def test_a_short_path_is_not_extended():
     x, depth = _slab(lengths_km=(50.0,)).down_to(sections.MARKER_MAX_DEPTH_KM)
     assert len(x) == 2 and depth[-1] < sections.MARKER_MAX_DEPTH_KM
@@ -230,6 +239,23 @@ def test_a_rebuild_is_held_to_the_approved_sites():
         moved = sections.approval_record(1, 60, _sites("ridge-1", "trench-2"))
         moved["sites"][1].update(change)
         assert sections.approval_differences(approved, moved, 6371.0), change
+
+
+def _trench_record(**changes):
+    slab = {"distance_km": [0.0, 110.0, 165.0], "top_depth_km": [5.0, 107.0, 200.0], "thickness_km": 40.0}
+    marker = changes.pop("marker_max_km", 165.0)
+    site = {**_sites("trench-2")[0], "slab": {**slab, **changes}, "marker_max_km": marker}
+    return sections.approval_record(1, 60, [site])
+
+
+def test_a_moved_sinking_plate_needs_approval_again():
+    approved = _trench_record()
+    same_shape = _trench_record(distance_km=[0.0, 55.0, 110.0, 165.0], top_depth_km=[5.0, 56.0, 107.0, 200.0])
+    assert sections.approval_differences(approved, same_shape, 6371.0) == []
+    for change in ({"top_depth_km": [5.0, 90.0, 200.0]}, {"thickness_km": 15.0}, {"marker_max_km": 200.0},
+                   {"distance_km": [0.0, 110.0, 200.0]}):
+        found = sections.approval_differences(approved, _trench_record(**change), 6371.0)
+        assert any("sinking plate" in line for line in found), change
 
 
 def test_the_strongest_site_of_each_kind_is_guided():

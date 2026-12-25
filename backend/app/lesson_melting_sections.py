@@ -51,6 +51,7 @@ MAX_SITES_PER_KIND = 3
 PICTURE_PROJECTION = "eckert4"
 PICTURE_SIZE = (1200, 622)
 DECIMALS = 4
+MIN_SEGMENT_KM = 0.001
 
 
 @dataclass(frozen=True)
@@ -91,9 +92,13 @@ class SlabPath:
         above = self.depth_km < depth_km
         x, depth = self.distance_km[above], self.depth_km[above]
         crossing = self.x_at_depth(depth_km)
-        if crossing is None:
+        if crossing is not None:
+            x, depth = np.append(x, crossing), np.append(depth, depth_km)
+        if not len(x):
             return x, depth
-        return np.append(x, crossing), np.append(depth, depth_km)
+        # Two points that would round to one give a segment with no direction: keep only the later one.
+        apart = np.append(np.hypot(np.diff(x), np.diff(depth)) > MIN_SEGMENT_KM, True)
+        return x[apart], depth[apart]
 
 
 def lower_face(distance_km: np.ndarray, depth_km: np.ndarray, thickness_km: float) -> tuple[np.ndarray, np.ndarray]:
@@ -415,6 +420,7 @@ def hotspot_direction(world, position: np.ndarray) -> np.ndarray:
 def nearest_front_km(world, position: np.ndarray) -> float:
     by_id = {plate.plate_id: plate for plate in world.plates}
     closest = -1.0
+    # Retired fronts count too: the ground beside a recent suture is not quiet sea floor.
     for front in getattr(world, "contact_fronts", ()) or ():
         for pid, points in zip(front.plate_ids, (front.side_a_points, front.side_b_points)):
             if pid in by_id and len(points):
@@ -496,8 +502,26 @@ def _section_moved(old: dict, new: dict) -> bool:
 
 
 def approval_record(seed: int, steps_myr: int, sites: list[dict]) -> dict:
-    keys = ("id", "lat_deg", "lon_deg", "bearing_deg", "gates", "profile")
-    return {"seed": seed, "steps_myr": steps_myr, "sites": [{k: site[k] for k in keys} for site in sites]}
+    keys = ("id", "lat_deg", "lon_deg", "bearing_deg", "gates", "profile", "slab", "marker_max_km")
+    return {"seed": seed, "steps_myr": steps_myr, "sites": [{k: site[k] for k in keys if k in site} for site in sites]}
+
+
+def _slab_moved(old: dict, new: dict) -> bool:
+    """Whether a trench's sinking plate or marker range changed by more than 1 km. The plates' depths are compared
+    at the same distances, so a path merely cut into different segments does not count."""
+    if ("slab" in old) != ("slab" in new):
+        return True
+    if "slab" not in old:
+        return False
+    a, b = old["slab"], new["slab"]
+    reach = a["distance_km"][-1], b["distance_km"][-1]
+    if (abs(reach[0] - reach[1]) > 1.0 or abs(a["thickness_km"] - b["thickness_km"]) > 1.0
+            or abs(old["marker_max_km"] - new["marker_max_km"]) > 1.0):
+        return True
+    x = np.union1d(a["distance_km"], b["distance_km"])
+    x = x[x <= min(reach)]
+    depths = (np.interp(x, s["distance_km"], s["top_depth_km"]) for s in (a, b))
+    return bool(np.max(np.abs(np.subtract(*depths))) > 1.0)
 
 
 def approval_differences(approved: dict, record: dict, radius_km: float) -> list[str]:
@@ -517,4 +541,6 @@ def approval_differences(approved: dict, record: dict, radius_km: float) -> list
             out.append(f"{old['id']}: a gate value moved by more than 1 km")
         if _section_moved(old["profile"], new["profile"]):
             out.append(f"{old['id']}: the section's shape moved by more than 1 km")
+        if _slab_moved(old, new):
+            out.append(f"{old['id']}: the sinking plate or its marker range moved by more than 1 km")
     return out

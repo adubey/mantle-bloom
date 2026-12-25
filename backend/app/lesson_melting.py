@@ -24,6 +24,7 @@ DATA_PATH = DATA_DIR / "melting_lesson.json"
 SCHEMA_VERSION = 1
 MAX_BYTES = 64 * 1024
 KINDS = ("ridge", "trench", "hotspot")
+GUIDE_DEPTHS = ("hot_rock_depth_km", "rise_start_depth_km", "target_slab_depth_km", "marker_max_depth_km")
 # Arrays every section carries, one value per `distance_km` sample.
 PROFILES = ("distance_km", "surface_depth_km", "crust_base_depth_km", "plate_base_depth_km")
 
@@ -109,12 +110,20 @@ def _keys(value: object):
             yield from _keys(child)
 
 
+def _positive(value: object) -> bool:
+    return _finite(value) and value > 0
+
+
+def _check_no_melting(where: str, block: dict) -> None:
+    if any(word in str(key).lower() for key in _keys(block) for word in ("temperature", "melt")):
+        raise _fail(f"{where} carries a temperature or melting field, which the model does not compute")
+
+
 def _check_site(site: dict) -> None:
     name = site.get("id")
     if not isinstance(name, str) or site.get("kind") not in KINDS or site.get("source") != "model":
         raise _fail(f"site {name!r} needs an id, a known kind and source 'model'")
-    if any("temperature" in key or "melt" in key for key in _keys(site)):
-        raise _fail(f"site {name} carries a temperature or melting field, which the model does not compute")
+    _check_no_melting(f"site {name}", site)
     profile = site.get("profile")
     if not isinstance(profile, dict) or not _numbers(profile.get("distance_km")) or len(profile["distance_km"]) < 2:
         raise _fail(f"site {name} has no section")
@@ -136,10 +145,13 @@ def _check_kind(name: str, site: dict) -> None:
     if site["kind"] != "trench":
         return
     slab = site.get("slab")
-    if not isinstance(slab, dict) or not _numbers(slab.get("distance_km")) or not _finite(slab.get("thickness_km")):
+    if not isinstance(slab, dict) or not _numbers(slab.get("distance_km")) or not _positive(slab.get("thickness_km")):
         raise _fail(f"site {name} has no sinking plate")
-    if not _numbers(slab.get("top_depth_km"), len(slab["distance_km"])) or not _finite(site.get("marker_max_km")):
+    if len(slab["distance_km"]) < 2 or not _numbers(slab.get("top_depth_km"), len(slab["distance_km"])):
         raise _fail(f"site {name} has an incomplete sinking plate")
+    target, marker = site.get("target_x_km"), site.get("marker_max_km")
+    if not (_positive(target) and _positive(marker) and target <= marker):
+        raise _fail(f"site {name} has no usable marker range")
 
 
 def validate(dataset: object) -> None:
@@ -151,11 +163,15 @@ def validate(dataset: object) -> None:
             raise _fail(f"missing {block} block")
     if dataset["source"].get("source") != "model" or not _is_sha256(dataset["source"].get("sha256")):
         raise _fail("source block is not a model save with a checksum")
-    if dataset["guide"].get("source") != "lesson":
-        raise _fail("guide block must be marked as the lesson's own numbers")
+    _check_no_melting("source block", dataset["source"])
+    guide = dataset["guide"]
+    if guide.get("source") != "lesson" or not all(_positive(guide.get(key)) for key in GUIDE_DEPTHS):
+        raise _fail("guide block must be marked as the lesson's own numbers and give all its depths")
     picture = dataset["picture"]
     if not _is_sha256(picture.get("sha256")) or picture.get("file") != picture_name(picture["sha256"]):
         raise _fail("picture file name does not carry its checksum")
+    if not _positive(picture.get("width")) or not _positive(picture.get("height")):
+        raise _fail("picture has no size")
     sites = dataset.get("sites")
     if not isinstance(sites, list) or not all(isinstance(site, dict) for site in sites):
         raise _fail("sites is not a list")

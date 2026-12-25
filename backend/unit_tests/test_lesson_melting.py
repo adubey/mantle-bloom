@@ -91,6 +91,10 @@ def test_verify_reproduces_it_and_reports_a_changed_picture(builder, built, smal
         picture.write_bytes(original)
 
 
+def _trench_of(dataset):
+    return next(site for site in dataset["sites"] if site["kind"] == "trench")
+
+
 @pytest.mark.parametrize("damage,message", [
     (lambda d: d.__setitem__("schema_version", 2), "schema version"),
     (lambda d: d["sites"][0]["profile"].__setitem__("temperature_c", [1.0]), "temperature or melting"),
@@ -99,6 +103,13 @@ def test_verify_reproduces_it_and_reports_a_changed_picture(builder, built, smal
     (lambda d: d["sites"][0]["button"].__setitem__("x_pct", 140.0), "button"),
     (lambda d: d["picture"].__setitem__("file", "planet.jpg"), "checksum"),
     (lambda d: d["guide"].__setitem__("source", "model"), "lesson's own"),
+    (lambda d: d["guide"].pop("hot_rock_depth_km"), "all its depths"),
+    (lambda d: d["picture"].pop("width"), "no size"),
+    (lambda d: d["source"].__setitem__("Melt_fraction", 0.1), "temperature or melting"),
+    (lambda d: _trench_of(d).pop("target_x_km"), "marker range"),
+    (lambda d: _trench_of(d).__setitem__("marker_max_km", -10.0), "marker range"),
+    (lambda d: _trench_of(d)["slab"].update(distance_km=[], top_depth_km=[]), "incomplete sinking plate"),
+    (lambda d: _trench_of(d)["slab"].__setitem__("thickness_km", 0.0), "no sinking plate"),
 ])
 def test_the_loader_refuses_damaged_data(built, damage, message):
     dataset = copy.deepcopy(built[0])
