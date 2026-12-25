@@ -13,7 +13,7 @@ import { loadWorldMapPixels, paintGlobe } from "./globeTexture";
 
 const ARC_POSITION_COUNT = 120;
 const DEEP_PREFETCH_LIMIT = 24;
-const SECTION_STYLE_VERSION = 4;
+const SECTION_STYLE_VERSION = 10;
 const MAX_CACHED_SECTION_FRAMES = ARC_POSITION_COUNT;
 const PREFETCH_CONCURRENCY = 3;
 const PREFETCHED_FRAME_COUNT = MAX_CACHED_SECTION_FRAMES;
@@ -342,7 +342,7 @@ function SectionPlaceholder({
       <rect x="0" y="0" width={viewWidth} height={viewHeight} fill="#0e1422" />
       <text x={marginX} y="17" fill="#ebeff6" fontSize="11">Mantle cross-section · {roundedArc} km arc</text>
       <text x={marginX} y="31" fill="#a8b4c5" fontSize="10">{roundedDepth} km below sea level · vertical relief {Number(geom.verticalExaggeration.toPrecision(2))}× · geotherm illustrative</text>
-      <path d={areaPath} fill="#756C94" />
+      <path d={areaPath} fill="#B02E26" />
       {geom.depthKm >= 660 * scale && (() => {
         const z660 = 660 * scale;
         const y660 = sectionPoint(planetRadiusKm - z660, 0, centerX, centerY, pixelsPerKm, geom.verticalExaggeration, planetRadiusKm).y;
@@ -560,10 +560,10 @@ function OverlayLegendKeys({ showBoundaries, showFaults, showPlumes, showSlabs }
 }) {
   return (
     <>
-      {showSlabs && <LegendKey color="#2E86C1" label="Subducting slab" />}
-      {showSlabs && <LegendKey color="#48A8D6" label="Flat slab" />}
-      {showSlabs && <LegendKey color="#3E84B8" label="Sinking slab (volume symbol)" />}
-      {showBoundaries && <LegendKey color="#58BEFF" label="Plate boundary" line />}
+      {showSlabs && <LegendKey color="#4E564E" label="Subducting slab" />}
+      {showSlabs && <LegendKey color="#6C706C" label="Flat slab" />}
+      {showSlabs && <LegendKey color="#666864" label="Sinking slab (volume symbol)" />}
+      {showBoundaries && <LegendKey color="#706C64" label="Plate shade contrast" />}
       {showFaults && <LegendKey color="#FF7D57" label="Fault line" line />}
       {showPlumes && <LegendKey color="#D65C46" label="Plume tail" />}
     </>
@@ -578,7 +578,7 @@ function OverlayLayerToggles({ showBoundaries, showFaults, showPlumes, showSlabs
     <fieldset style={{ border: 0, padding: 0, margin: "1px 0 0", display: "grid", gap: 4, fontSize: 10 }}>
       <legend style={{ color: "#aeb8ca", padding: 0, marginBottom: 2 }}>Cross-section overlays</legend>
       <label style={{ display: "flex", gap: 6, alignItems: "center" }}><input type="checkbox" checked={showSlabs} onChange={(event) => onLayerToggle("slabs", event.target.checked)} /> Subducting slabs</label>
-      <label style={{ display: "flex", gap: 6, alignItems: "center" }}><input type="checkbox" checked={showBoundaries} onChange={(event) => onLayerToggle("boundaries", event.target.checked)} /> Plate boundaries</label>
+      <label style={{ display: "flex", gap: 6, alignItems: "center" }}><input type="checkbox" checked={showBoundaries} onChange={(event) => onLayerToggle("boundaries", event.target.checked)} /> Plate shading (boundaries)</label>
       <label style={{ display: "flex", gap: 6, alignItems: "center" }}><input type="checkbox" checked={showFaults} onChange={(event) => onLayerToggle("faults", event.target.checked)} /> Fault lines</label>
       <label style={{ display: "flex", gap: 6, alignItems: "center" }}><input type="checkbox" checked={showPlumes} onChange={(event) => onLayerToggle("plumes", event.target.checked)} /> Mantle plumes</label>
     </fieldset>
@@ -923,15 +923,15 @@ export default function MantleCrossSection({
           <LegendKey color="#539FCB" label="Water" />
           <LegendKey color="#E0EDF2" label="Stored glacier" />
           <LegendKey color="#C98F82" label="Continental crust" />
-          <LegendKey color="#526779" label="Oceanic crust" />
-          <LegendKey color="#425A5A" label="Mantle lithosphere" />
-          <LegendKey color="#756C94" label="Schematic asthenosphere" />
+          <LegendKey color="#605E5A" label="Oceanic crust" />
+          <LegendKey color="#4A524A" label="Mantle lithosphere" />
+          <LegendKey color="#B02E26" label="Schematic asthenosphere" />
           <LegendKey color="#F47A3C" label="Magma" />
           <LegendKey color="#FFD278" label="Melt-eligible estimate" />
           <LegendKey color="#47ECD2" label="Mantle flow (schematic depth)" line />
           <OverlayLegendKeys showBoundaries={showBoundaries} showFaults={showFaults} showPlumes={showPlumes} showSlabs={showSlabs} />
           <LegendKey color="#ED7E3C" label="Active vent" />
-          <LegendKey color="#B7BEC1" label="Dormant vent" />
+          <LegendKey color="#545A62" label="Dormant vent" />
         </div>
       </section>
 
