@@ -978,13 +978,16 @@ cause. The seven-node case checks exact pass/final parity and requires a mid-swe
 before the prospective fourth member would take a five-node region above the 75% limit. The
 cascading repair fixture additionally asserts sweep-time reachability/surface for a node that
 floats out during a local-repair pass. Focused release tests pass 9/9. Profile extraction now
-includes and reconciles the signed-zero fallback cause.
+includes and reconciles the signed-zero fallback cause. Current registered exact parity is in
+`m4-post-review-current-source-parity.json`, built from committed source `d6cc13e2`, Rust tree
+`499de9e0…`, and extension `d5b1b558…`.
 
 The M4 CLR profile refresh recorded above predates these two fixes and was generated from
 clean source commit `8b4bd214`; it is retained as a diagnostic profile, not current-source
-evidence. Current-source registered CL/CLR/CLSR parity and the fair whole-march timing matrix
-must be rerun after this repair-path change. M4 still has the other plan-v2 adversarial and
-Python scenario gates; M5 and M6 remain open.
+profile evidence. Current-source registered CL/CLR/CLSR parity was rerun after this
+repair-path change. Its wall and CPU times remain correctness-run diagnostics under high
+contention. M4 still has the other plan-v2 adversarial and Python scenario gates, plus a fair
+interleaved whole-march timing matrix; M5 and M6 remain open.
 
 The registered one-step CL/CLR/CLSR parity matrix was produced from Rust tree `3d11bd60…` and release extension `44998249…`. All ordered calls and final world-step records matched exactly: 550 calls each for the young and mature 100 kyr openings, 1,000 calls for historical seed-30 at 250 kyr, and 1,201 calls for Density-4 seed-30 at 250 kyr. The compact manifest is `m4-4d-current-source-parity.json`; raw digest JSONs/logs and `SHA256SUMS` are in the private capture. Load averages ranged from 13.68 to 28.71, so elapsed times are explicitly excluded. This is an earlier parity matrix, not the binary at later source revisions. The profile refresh manifest records that the CLR refresh from `0b17c9c4` has Rust tree `beaacf0f…` and extension `0e3d4aa3…`, which match clean commit `8b4bd214`.
 

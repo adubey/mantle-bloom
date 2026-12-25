@@ -3,8 +3,11 @@
   "purpose": "Current-source registered CL/CLR/CLSR exact one-step parity after signed-zero and prospective-crossover review fixes. All elapsed times are correctness-run diagnostics and excluded from performance comparisons.",
   "source_revision": "8b4bd214d50cc286fea28f6c40900aa633b5b01f",
   "backend_dirty_during_capture": true,
+  "verified_committed_source_revision": "d6cc13e2eea970e210cecd28a57a1b16b83f08c0",
   "rust_source_tree_sha256": "499de9e0b542364f1e219c0d785d66f3067b883355687739c6d4ec125c8f8646",
   "extension_sha256": "d5b1b558cde381c92d772ee0b49d908b44d80013a65b6f681a1c6d6cdf1a566a",
+  "verified_committed_backend_dirty": false,
+  "provenance_note": "The runs launched from dirty parent 8b4bd214; their Rust source-tree and extension fingerprints match clean commit d6cc13e2.",
   "timing_use": "excluded",
   "workloads": {
     "young-d4-warm": {
