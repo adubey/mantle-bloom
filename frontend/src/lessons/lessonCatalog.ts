@@ -35,6 +35,11 @@ export const LESSONS: LessonEntry[] = [
     title: "lesson.water.title",
     blurb: "lesson.water.blurb",
   },
+  {
+    slug: "melting",
+    title: "lesson.melting.title",
+    blurb: "lesson.melting.blurb",
+  },
 ];
 
 // The lesson slug in a page path, or null for the index. `/lessons` and `/lessons/` are the index.
