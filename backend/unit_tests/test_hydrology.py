@@ -934,3 +934,99 @@ def test_lake_ice_ice_contrast_changes_melt_rate():
     low = hydrology.advance_lake_ice(prior, column, area, mean, amplitude, cover, 100_000.0, ice_contrast=0.75)[0]
     high = hydrology.advance_lake_ice(prior, column, area, mean, amplitude, cover, 100_000.0, ice_contrast=1.25)[0]
     assert high[0] <= low[0]
+
+
+def test_solve_lakes_self_consistent_temp_reduces_deep_basin_lag(monkeypatch):
+    """A deep falling basin warms as its surface drops, so consistent temperature loses more (#769)."""
+    elevation = np.array([-2000.0, 500.0, -5000.0])
+    is_ocean = np.array([False, False, True])
+    neighbors = np.array([[1, 1], [0, 2], [1, 1]], dtype=np.int64)
+    hyps = lakes.CellHypsometry(
+        elevation=elevation,
+        area_m2=np.full(3, 1.0e10),
+        relief_m=np.zeros(3),
+        reference_area_m2=1.0e10,
+    )
+    forest = lakes.build_lake_hierarchy(elevation, is_ocean, neighbors)
+    opening = np.array([1500.0, 0.0, 0.0])
+    air_bed = np.array([18.0, 5.0, 0.0])
+    ocean_t = np.zeros(3)
+    amp = np.array([8.0, 8.0, 0.0])
+    temp0, free0, evap0, sub0 = hydrology._lake_surface_losses(
+        air_bed, ocean_t, is_ocean, elevation, opening, hyps, elevation, amp,
+    )
+    # Supply is far below the warm-bed loss rate, so the deep lake drops steeply.
+    supply = np.array([1.0e9, 0.0, 0.0])
+    climate0 = lakes.LakeClimate(
+        inflow_m3_per_yr=supply,
+        evaporation_m_per_yr=evap0,
+        sublimation_m_per_yr=sub0,
+        external_supply_m3_per_yr=supply,
+    )
+    kwargs = {"substeps": 1, "is_ocean": is_ocean, "planet_radius_km": 6371.0}
+    monkeypatch.setattr(hydrology, "CONSISTENT_LAKE_TEMPERATURE", False)
+    lagged, lagged_temp, _ = hydrology._solve_lakes_self_consistent_temp(
+        forest, elevation, opening, 1000.0, climate0, hyps,
+        air_temp_c=air_bed, ocean_temp_c=ocean_t, is_ocean=is_ocean,
+        elevation_m=elevation, air_temp_elevation_m=elevation,
+        seasonal_amplitude_c=amp, lake_temp_c=temp0, ice_free_fraction=free0,
+        solve_kwargs=kwargs,
+    )
+    monkeypatch.setattr(hydrology, "CONSISTENT_LAKE_TEMPERATURE", True)
+    consistent, cons_temp, _ = hydrology._solve_lakes_self_consistent_temp(
+        forest, elevation, opening, 1000.0, climate0, hyps,
+        air_temp_c=air_bed, ocean_temp_c=ocean_t, is_ocean=is_ocean,
+        elevation_m=elevation, air_temp_elevation_m=elevation,
+        seasonal_amplitude_c=amp, lake_temp_c=temp0, ice_free_fraction=free0,
+        solve_kwargs=kwargs,
+    )
+    assert cons_temp[0] > lagged_temp[0]
+    assert consistent.lake_depth[0] < lagged.lake_depth[0]
+    scale = float(np.dot(opening, hyps.area_m2) + supply.sum() * 1000.0)
+    assert abs(consistent.ledger.residual_m3) / scale <= 1e-12
+
+
+def test_solve_lakes_self_consistent_temp_skips_extra_calls_when_settled(monkeypatch):
+    """A basin already at equilibrium only runs solve_lakes_prognostic once (#769)."""
+    elevation = np.array([-500.0, 500.0, -5000.0])
+    is_ocean = np.array([False, False, True])
+    neighbors = np.array([[1, 1], [0, 2], [1, 1]], dtype=np.int64)
+    hyps = lakes.CellHypsometry(
+        elevation=elevation,
+        area_m2=np.full(3, 1.0e10),
+        relief_m=np.zeros(3),
+        reference_area_m2=1.0e10,
+    )
+    forest = lakes.build_lake_hierarchy(elevation, is_ocean, neighbors)
+    opening = np.array([100.0, 0.0, 0.0])
+    air_bed = np.array([15.0, 5.0, 0.0])
+    ocean_t = np.zeros(3)
+    amp = np.zeros(3)
+    temp0, free0, evap0, sub0 = hydrology._lake_surface_losses(
+        air_bed, ocean_t, is_ocean, elevation, opening, hyps, elevation, amp,
+    )
+    # Match supply exactly to loss at opening level so the lake does not move.
+    supply = np.array([float((evap0[0] + sub0[0]) * hyps.area_m2[0]), 0.0, 0.0])
+    climate0 = lakes.LakeClimate(
+        inflow_m3_per_yr=supply,
+        evaporation_m_per_yr=evap0,
+        sublimation_m_per_yr=sub0,
+        external_supply_m3_per_yr=supply,
+    )
+    calls = 0
+    orig = lakes.solve_lakes_prognostic
+
+    def counting_solve(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        return orig(*args, **kwargs)
+
+    monkeypatch.setattr(lakes, "solve_lakes_prognostic", counting_solve)
+    hydrology._solve_lakes_self_consistent_temp(
+        forest, elevation, opening, 1000.0, climate0, hyps,
+        air_temp_c=air_bed, ocean_temp_c=ocean_t, is_ocean=is_ocean,
+        elevation_m=elevation, air_temp_elevation_m=elevation,
+        seasonal_amplitude_c=amp, lake_temp_c=temp0, ice_free_fraction=free0,
+        solve_kwargs={"substeps": 1, "is_ocean": is_ocean, "planet_radius_km": 6371.0},
+    )
+    assert calls == 1

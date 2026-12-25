@@ -217,6 +217,17 @@ LAKE_MAX_SLICE_YEARS = 1000.0
 LAKE_MIN_SLICE_YEARS = 50.0
 LAKE_MAX_SUBSTEPS = 100
 
+# Self-consistent lake surface temperature (#769, principle 3): the opening pass
+# reads last step's water level, so a deep basin that drops or fills over the
+# step evaluates evaporation and sublimation at a stale air temperature.
+# Re-solving from the same opening column with damped surface-temperature
+# updates reduces the temperature lag without changing external supply, river
+# routing, or land/glacier ledgers.
+CONSISTENT_LAKE_TEMPERATURE = True
+LAKE_TEMP_MAX_ITERS = 6
+LAKE_TEMP_DAMPING = 0.5
+LAKE_TEMP_DELTA_C = 0.5
+
 
 def lake_substeps(years: float, step_years: float | None = None) -> int:
     """Substeps for `years`: when `step_years` is given (#999), honor that slice size
@@ -956,6 +967,89 @@ def _partition_precipitation_sources(
 def _warn_if_stranded_overflow(volume_m3: float, node_idx: int) -> None:
     if volume_m3 > 0.0:
         _logger.warning("Lake overflow stranded on land: %.6g m^3 total; largest settlement at node %d", volume_m3, node_idx)
+
+
+def _lake_surface_losses(
+    air_temp_c: np.ndarray,
+    ocean_temp_c: np.ndarray,
+    is_ocean: np.ndarray,
+    elevation_m: np.ndarray,
+    water_column_m: np.ndarray,
+    hypsometry: "lakes.CellHypsometry",
+    air_temp_elevation_m: np.ndarray | None,
+    seasonal_amplitude_c: np.ndarray,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Return `(lake_temp_c, ice_free_fraction, open_evap_m_per_yr, sublimation_m_per_yr)`."""
+    temp_c = _lake_water_surface_temperature_c(
+        air_temp_c, ocean_temp_c, is_ocean, elevation_m, water_column_m, hypsometry,
+        air_temp_elevation_m,
+    )
+    free_frac = seasonal_fraction_above(temp_c, seasonal_amplitude_c, FREEZE_POINT_C)
+    open_temp_c = seasonal_open_mean_c(temp_c, seasonal_amplitude_c, FREEZE_POINT_C)
+    evap = breaching.open_water_evaporation_mm(open_temp_c) / 1000.0 * free_frac
+    sub = LAKE_ICE_SUBLIMATION_M_PER_YR * (1.0 - free_frac)
+    return temp_c, free_frac, evap, sub
+
+
+def _solve_lakes_self_consistent_temp(
+    forest,
+    lake_elevation: np.ndarray,
+    opening_column: np.ndarray,
+    years: float,
+    lake_climate: "lakes.LakeClimate",
+    hypsometry: "lakes.CellHypsometry",
+    *,
+    air_temp_c: np.ndarray,
+    ocean_temp_c: np.ndarray,
+    is_ocean: np.ndarray,
+    elevation_m: np.ndarray,
+    air_temp_elevation_m: np.ndarray | None,
+    seasonal_amplitude_c: np.ndarray,
+    lake_temp_c: np.ndarray,
+    ice_free_fraction: np.ndarray,
+    solve_kwargs: dict,
+) -> tuple["lakes.LakeSolveResult", np.ndarray, np.ndarray]:
+    """Solve lakes from `opening_column`, iterating surface temperature until consistent (#769)."""
+    result = lakes.solve_lakes_prognostic(
+        forest, lake_elevation, opening_column, years, lake_climate, hypsometry, **solve_kwargs
+    )
+    if not CONSISTENT_LAKE_TEMPERATURE or years <= 0.0 or len(opening_column) == 0:
+        return result, lake_temp_c, ice_free_fraction
+
+    cur_temp = lake_temp_c
+    cur_free = ice_free_fraction
+    guess_col = opening_column
+    for _ in range(LAKE_TEMP_MAX_ITERS - 1):
+        solved_col = result.lake_depth
+        wet_or_changed = ~is_ocean & ((solved_col > 0.0) | (guess_col > 0.0))
+        if not np.any(wet_or_changed):
+            break
+        next_temp, _, _, _ = _lake_surface_losses(
+            air_temp_c, ocean_temp_c, is_ocean, elevation_m, solved_col, hypsometry,
+            air_temp_elevation_m, seasonal_amplitude_c,
+        )
+        max_dt = float(np.max(np.abs(next_temp[wet_or_changed] - cur_temp[wet_or_changed])))
+        if max_dt <= LAKE_TEMP_DELTA_C:
+            break
+        guess_col = (1.0 - LAKE_TEMP_DAMPING) * guess_col + LAKE_TEMP_DAMPING * solved_col
+        cur_temp, cur_free, cur_evap, cur_sub = _lake_surface_losses(
+            air_temp_c, ocean_temp_c, is_ocean, elevation_m, guess_col, hypsometry,
+            air_temp_elevation_m, seasonal_amplitude_c,
+        )
+        iter_climate = lakes.LakeClimate(
+            inflow_m3_per_yr=lake_climate.inflow_m3_per_yr,
+            evaporation_m_per_yr=cur_evap,
+            sublimation_m_per_yr=cur_sub,
+            external_supply_m3_per_yr=lake_climate.external_supply_m3_per_yr,
+            wet_precip_m3_per_yr=lake_climate.wet_precip_m3_per_yr,
+            dry_runoff_m3_per_yr=lake_climate.dry_runoff_m3_per_yr,
+            meltwater_m3_per_yr=lake_climate.meltwater_m3_per_yr,
+            river_storage_m3_per_yr=lake_climate.river_storage_m3_per_yr,
+        )
+        result = lakes.solve_lakes_prognostic(
+            forest, lake_elevation, opening_column, years, iter_climate, hypsometry, **solve_kwargs
+        )
+    return result, cur_temp, cur_free
 
 
 def _lake_water_surface_temperature_c(
@@ -2826,15 +2920,26 @@ def compute_hydrology(
     # `advance_lake_ice` then splits what is left between ice and liquid (#757). Ice on a cell
     # the solve empties goes with its water.
     lake_stop_mode = getattr(world, "lake_stop_mode", "resolve")
-    lake_result = lakes.solve_lakes_prognostic(
+    lake_solve_kwargs = {
+        "substeps": lake_substeps(years, getattr(world, "lake_step_years", None)) if SUBSTEP_LAKES else 1,
+        "stop_on_settle": lake_stop_mode != "exhaust",
+        "max_substeps": getattr(world, "lake_max_substeps", None) if lake_stop_mode == "max" else None,
+        "is_ocean": is_ocean,
+        "diagnostic_trace": diagnostic_trace,
+        "displaced_water_targets": source_targets,
+        "planet_radius_km": planet.radius_km(world),
+    }
+    lake_result, lake_temperature_c, ice_free_fraction = _solve_lakes_self_consistent_temp(
         forest, lake_elevation, lake_opening_column, years, lake_climate, hypsometry,
-        substeps=lake_substeps(years, getattr(world, "lake_step_years", None)) if SUBSTEP_LAKES else 1,
-        stop_on_settle=lake_stop_mode != "exhaust",
-        max_substeps=getattr(world, "lake_max_substeps", None) if lake_stop_mode == "max" else None,
+        air_temp_c=temperature_at_nodes if air_temperature_at_nodes is None else air_temperature_at_nodes,
+        ocean_temp_c=temperature_at_nodes if ocean_temperature_at_nodes is None else ocean_temperature_at_nodes,
         is_ocean=is_ocean,
-        diagnostic_trace=diagnostic_trace,
-        displaced_water_targets=source_targets,
-        planet_radius_km=planet.radius_km(world),
+        elevation_m=elevation,
+        air_temp_elevation_m=air_temperature_elevation_at_nodes,
+        seasonal_amplitude_c=seasonal_amplitude,
+        lake_temp_c=lake_temperature_c,
+        ice_free_fraction=ice_free_fraction,
+        solve_kwargs=lake_solve_kwargs,
     )
     lake_ice_m, lake_depth_after_phase, ice_budget = advance_lake_ice(
         prior_cap, lake_result.lake_depth, areas, lake_temperature_c,
