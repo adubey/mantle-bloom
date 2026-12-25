@@ -629,4 +629,3 @@ pub fn solve_plastic_body(
 
     (final_shape, acc, sm, bm, excess, saturated)
 }
-
