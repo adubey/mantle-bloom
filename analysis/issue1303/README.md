@@ -976,3 +976,35 @@ Current-source audit-off CLR profile aggregates are in `m4-4d-current-source-cau
 | Seed-30 Density-4 | 319,211 | 254,967 | 64,244 | 64,244 | 64,244 | 265 | 0 |
 
 Attempts reconcile to accepted plus fallback; each fallback category reconciles to all fallbacks. Depth-clipped-node events are separately counted and can exceed one per failed attempt. These profiles identify rejection causes and pass-zero overhead, but do not establish net savings.
+
+### M4 profile timer correction and zero-step certificate follow-up
+
+The review follow-up adds an explicit sparse-active traversal assertion to the zero-step
+repair fixture. Pass snapshots now retain the active membership at the start of each
+flotation sweep, so clipped surfaces and reachability for nodes that float during that pass
+remain visible to the oracle comparison. Lazy graph validation is timed only by the enclosing
+repair-preparation timer; the earlier inner timer double-counted that work.
+
+The refreshed current-source CLR profile is `m4-0b-current-source-cause-profile.json`, with
+run identities and exact output-digest parity against the preceding CLR profiles recorded in
+`m4-0b-profile-refresh.json`. Its diagnostic whole-march timings and corrected repair
+preparation totals are:
+
+| Workload | Horizon | Wall (s) | CPU (s) | Repair preparation (s) | Local sweeps (s) | Fallback sweeps (s) |
+|---|---:|---:|---:|---:|---:|---:|
+| Young Density-4 | 100 kyr | 44.513 | 43.097 | 0.225 | 0.313 | 25.682 |
+| Mature replacement | 100 kyr | 55.273 | 69.399 | 0.102 | 0.148 | 40.425 |
+| Seed-30 historical | 250 kyr | 58.107 | 53.526 | 0.049 | 0.100 | 35.987 |
+| Seed-30 Density-4 | 250 kyr | 356.100 | 343.511 | 0.473 | 0.855 | 250.423 |
+
+Each is one profile-enabled CLR run, not a paired timing round. The march wall/CPU fields
+include profiling overhead, and the profile aggregate fields are worker effort summed across
+bodies; none of these values is comparative performance evidence. All four refreshed runs
+match the previous CLR output payload exactly.
+
+The zero-step test now runs both dense and sparse geometry configurations, requires the sparse
+active-index path in the sparse case, and checks that the dropped node was active, reachable,
+and had a finite clipped surface during the sweep before becoming inactive. This closes the
+three latest Codex review blockers in the local diff. M4 still lacks the remaining plan-v2
+adversarial cases and fair interleaved timing; M5/M6 and the final whole-change review remain
+open.

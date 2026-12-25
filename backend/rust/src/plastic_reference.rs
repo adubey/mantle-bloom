@@ -277,6 +277,8 @@ pub(super) fn build_shape(
         let mut any_floating = false;
         #[cfg(test)]
         let mut dropped_nodes = Vec::new();
+        #[cfg(test)]
+        let sweep_active = scratch.capture_passes.then(|| scratch.active.clone());
         for i in 0..n {
             if dep[i] > 0.0
                 && dom.water_depth[i] > 0.0
@@ -300,7 +302,13 @@ pub(super) fn build_shape(
         cover = cov;
         #[cfg(test)]
         if scratch.capture_passes {
-            scratch.record_pass_snapshot(attempt, &depth, &cover, &dropped_nodes);
+            scratch.record_pass_snapshot(
+                attempt,
+                &depth,
+                &cover,
+                &dropped_nodes,
+                sweep_active.as_deref().expect("snapshot captures sweep membership"),
+            );
         }
         if !any_floating {
             break;

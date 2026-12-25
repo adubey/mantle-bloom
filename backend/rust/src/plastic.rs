@@ -124,6 +124,7 @@ struct PassSnapshot {
     raw_surface_bits: Vec<(usize, u64)>,
     clipped_surface_bits: Vec<u64>,
     reachable: Vec<bool>,
+    sweep_active: Vec<bool>,
     active: Vec<bool>,
     phi_bits: Vec<u64>,
     depth_bits: Vec<u64>,
@@ -408,12 +409,13 @@ impl SweepScratch {
         depth: &[f64],
         cover: &[f64],
         dropped_nodes: &[usize],
+        sweep_active: &[bool],
     ) {
         if self.capture_passes {
             let clipped_surface_bits = self
                 .surface
                 .iter()
-                .zip(&self.active)
+                .zip(sweep_active)
                 .map(|(&value, &active)| {
                     if active { value.to_bits() } else { f64::NAN.to_bits() }
                 })
@@ -421,7 +423,7 @@ impl SweepScratch {
             let reachable = self
                 .done
                 .iter()
-                .zip(&self.active)
+                .zip(sweep_active)
                 .map(|(&done, &active)| done && active)
                 .collect();
             self.pass_snapshots.push(PassSnapshot {
@@ -429,6 +431,7 @@ impl SweepScratch {
                 raw_surface_bits: self.raw_surface.clone(),
                 clipped_surface_bits,
                 reachable,
+                sweep_active: sweep_active.to_vec(),
                 active: self.active.clone(),
                 phi_bits: self.phi.iter().map(|value| value.to_bits()).collect(),
                 depth_bits: depth.iter().map(|value| value.to_bits()).collect(),
@@ -1361,11 +1364,7 @@ fn prepare_repair_region(
         return Err(RepairFallbackReason::UnsupportedGraph);
     }
     if scratch.repair_graph_supported.is_none() {
-        let graph_check_start = scratch.profile.as_ref().map(|_| std::time::Instant::now());
         scratch.repair_graph_supported = Some(repair_graph_supported(dom));
-        if let (Some(profile), Some(start)) = (&mut scratch.profile, graph_check_start) {
-            profile.repair_prepare_ns += start.elapsed().as_nanos();
-        }
     }
     if scratch.repair_graph_supported == Some(false) {
         return Err(RepairFallbackReason::UnsupportedGraph);
@@ -1609,6 +1608,8 @@ fn build_shape(
         if scratch.local_repair_enabled {
             scratch.dropped_nodes.clear();
         }
+        #[cfg(test)]
+        let sweep_active = scratch.capture_passes.then(|| scratch.active.clone());
         for_shape_node!(i, {
             if depth[i] > 0.0
                 && dom.water_depth[i] > 0.0
@@ -1639,7 +1640,13 @@ fn build_shape(
         #[cfg(test)]
         if scratch.capture_passes {
             let dropped_nodes = scratch.dropped_nodes.clone();
-            scratch.record_pass_snapshot(attempt, &depth, &cover, &dropped_nodes);
+            scratch.record_pass_snapshot(
+                attempt,
+                &depth,
+                &cover,
+                &dropped_nodes,
+                sweep_active.as_deref().expect("snapshot captures sweep membership"),
+            );
         }
         if !any_floating {
             break;
@@ -3610,31 +3617,49 @@ mod tests {
             }
         }
 
-        let mut scratch = SweepScratch::new(dom.nodes.len());
-        scratch.sparse_geometry = false;
-        scratch.sparse_reductions = false;
-        scratch.enable_local_repair();
-        scratch.profile = Some(PlasticProfile::default());
-        scratch.capture_passes = true;
-        let actual = build_shape(&dom, 0.0, 0.0, &mut scratch, None);
-        let mut expected_scratch = SweepScratch::new(dom.nodes.len());
-        expected_scratch.capture_passes = true;
-        let expected = reference::build_shape(&dom, 0.0, 0.0, &mut expected_scratch);
+        for sparse_geometry in [false, true] {
+            let mut scratch = SweepScratch::new(dom.nodes.len());
+            scratch.sparse_geometry = sparse_geometry;
+            scratch.sparse_density_threshold = 1.0;
+            scratch.enable_local_repair();
+            scratch.profile = Some(PlasticProfile::default());
+            scratch.capture_passes = true;
+            let actual = build_shape(&dom, 0.0, 0.0, &mut scratch, None);
+            let mut expected_scratch = SweepScratch::new(dom.nodes.len());
+            expected_scratch.capture_passes = true;
+            let expected = reference::build_shape(&dom, 0.0, 0.0, &mut expected_scratch);
 
-        assert_eq!(actual.active, expected.active);
-        assert_eq!(bits(&actual.depth), bits(&expected.depth));
-        assert_eq!(bits(&actual.cover), bits(&expected.cover));
-        assert_eq!(bits(&actual.thickness), bits(&expected.thickness));
-        assert_eq!(actual.volume.to_bits(), expected.volume.to_bits());
-        assert_eq!(scratch.pass_snapshots, expected_scratch.pass_snapshots);
-        let profile = scratch.profile.unwrap();
-        assert!(profile.floating_nodes > 0);
-        assert!(profile.repair_attempts > 0);
-        assert!(profile.repair_successes > 0);
-        assert!(profile.repair_invalidated_nodes < dom.nodes.len() as u64);
-        assert!(profile.repair_prepare_ns > 0);
-        assert!(profile.repair_local_sweep_ns > 0);
-        assert!(profile.repair_nonpositive_step_observations > 0);
+            assert_eq!(actual.active, expected.active, "sparse={sparse_geometry}");
+            assert_eq!(bits(&actual.depth), bits(&expected.depth), "sparse={sparse_geometry}");
+            assert_eq!(bits(&actual.cover), bits(&expected.cover), "sparse={sparse_geometry}");
+            assert_eq!(bits(&actual.thickness), bits(&expected.thickness), "sparse={sparse_geometry}");
+            assert_eq!(actual.volume.to_bits(), expected.volume.to_bits(), "sparse={sparse_geometry}");
+            assert_eq!(scratch.pass_snapshots, expected_scratch.pass_snapshots, "sparse={sparse_geometry}");
+            let dropped_pass = scratch
+                .pass_snapshots
+                .iter()
+                .find(|pass| pass.dropped_nodes.contains(&0))
+                .expect("floating node has a captured pass");
+            assert!(dropped_pass.sweep_active[0], "node 0 was active during the sweep");
+            assert!(!dropped_pass.active[0], "node 0 floated out after the sweep");
+            assert!(f64::from_bits(dropped_pass.clipped_surface_bits[0]).is_finite());
+            assert!(dropped_pass.reachable[0], "node 0 was reachable before flotation");
+            let profile = scratch.profile.unwrap();
+            assert!(profile.floating_nodes > 0, "sparse={sparse_geometry}");
+            assert!(profile.repair_attempts > 0, "sparse={sparse_geometry}");
+            assert!(profile.repair_successes > 0, "sparse={sparse_geometry}");
+            assert_eq!(profile.repair_full_fallbacks, 0, "sparse={sparse_geometry}");
+            assert!(profile.repair_invalidated_nodes < dom.nodes.len() as u64, "sparse={sparse_geometry}");
+            assert!(profile.repair_prepare_ns > 0, "sparse={sparse_geometry}");
+            assert!(profile.repair_local_sweep_ns > 0, "sparse={sparse_geometry}");
+            assert!(profile.repair_nonpositive_step_observations > 0, "sparse={sparse_geometry}");
+            if sparse_geometry {
+                assert!(scratch.sparse_active, "sparse mode did not use sparse active traversal");
+                assert!(profile.sparse_active_indices > 0);
+            } else {
+                assert!(!scratch.sparse_active, "dense mode unexpectedly used sparse traversal");
+            }
+        }
 
         let mut asymmetric = build_line_domain(100, false);
         asymmetric.phi.fill(-1.0);

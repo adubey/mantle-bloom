@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "purpose": "Current-source CLR profile refresh after repair_prepare_ns timer de-duplication; output digest payloads match the previous CLR run. Timing is diagnostic only.",
+  "workloads": [
+    {
+      "workload": "young-d4-warm",
+      "artifact": "young-d4-warm-clr.json",
+      "run_sha256": "f5a4d473b0d6ca4df7120f4c71317f009740406b95c3c8b56986f78251897177",
+      "log": "young-d4-warm-clr.log",
+      "log_sha256": "1728b45dd89d3d1d192530adb73e47012a106dfcaeac28b166c28ea518df69e1",
+      "source_revision": "0b17c9c42c88ad2a58ef21b5c012548438ab4425",
+      "backend_dirty": true,
+      "rust_source_tree_sha256": "beaacf0fdb4017ebc42df6e5c4b1da8bcaa1f4792b454adba8291eb29147158d",
+      "extension_sha256": "0e3d4aa339ad901899d92b24fd0ddfcfe52ec274355cd13572ea620dc4b9a00e",
+      "opening_sha256": "b255f8af73f45f186413fa530d95f2d8eb9adfdb1b72b603a325364e14ec59e2",
+      "horizon_years": 100000.0,
+      "exact_parity_vs_previous_CLR": true,
+      "ordered_call_count": 550
+    },
+    {
+      "workload": "mature-replacement",
+      "artifact": "mature-replacement-clr.json",
+      "run_sha256": "0b4bd196d52557197f165c38e454cb90834df0a33c2b227173e54f3bd6ac1848",
+      "log": "mature-replacement-clr.log",
+      "log_sha256": "94fe5e5a0289b99de7cea93575695e681b34e25b81fffecd96a533772e243ec2",
+      "source_revision": "0b17c9c42c88ad2a58ef21b5c012548438ab4425",
+      "backend_dirty": true,
+      "rust_source_tree_sha256": "beaacf0fdb4017ebc42df6e5c4b1da8bcaa1f4792b454adba8291eb29147158d",
+      "extension_sha256": "0e3d4aa339ad901899d92b24fd0ddfcfe52ec274355cd13572ea620dc4b9a00e",
+      "opening_sha256": "f0159205445a9a550bb04b45dac97ab11bbfb1b26245b29253f32c86a290f20a",
+      "horizon_years": 100000.0,
+      "exact_parity_vs_previous_CLR": true,
+      "ordered_call_count": 550
+    },
+    {
+      "workload": "seed30-historical",
+      "artifact": "seed30-historical-clr.json",
+      "run_sha256": "6437e459c9e5885a2280cdf6076ad9b47fd14c2e7bae1a342caf1da39156ef42",
+      "log": "seed30-historical-clr.log",
+      "log_sha256": "8b4726115ca3d8fee2258a6300a080dae51071b5de1adb5f3f5c02c310128816",
+      "source_revision": "0b17c9c42c88ad2a58ef21b5c012548438ab4425",
+      "backend_dirty": true,
+      "rust_source_tree_sha256": "beaacf0fdb4017ebc42df6e5c4b1da8bcaa1f4792b454adba8291eb29147158d",
+      "extension_sha256": "0e3d4aa339ad901899d92b24fd0ddfcfe52ec274355cd13572ea620dc4b9a00e",
+      "opening_sha256": "5f63509129ce6f97a3dab1a383297cc94105f6018d77cd8f5b97f1ca380881f8",
+      "horizon_years": 250000.0,
+      "exact_parity_vs_previous_CLR": true,
+      "ordered_call_count": 1000
+    },
+    {
+      "workload": "seed30-density4",
+      "artifact": "seed30-density4-clr.json",
+      "run_sha256": "d22142f50e322d8221c04c1592f96a08a50243d9246380ac4134066e1e321cdd",
+      "log": "seed30-density4-clr.log",
+      "log_sha256": "a7c4ffb6bf3de10fa2a9195fcd2303631da447d73dfd5109ce4b8fc0f4297814",
+      "source_revision": "0b17c9c42c88ad2a58ef21b5c012548438ab4425",
+      "backend_dirty": true,
+      "rust_source_tree_sha256": "beaacf0fdb4017ebc42df6e5c4b1da8bcaa1f4792b454adba8291eb29147158d",
+      "extension_sha256": "0e3d4aa339ad901899d92b24fd0ddfcfe52ec274355cd13572ea620dc4b9a00e",
+      "opening_sha256": "d1563e3f6ab83fd1c09ae924ee0bf75c7e8108dcbe6af45455c3d32f55e4c34c",
+      "horizon_years": 250000.0,
+      "exact_parity_vs_previous_CLR": true,
+      "ordered_call_count": 1201
+    }
+  ]
+}
