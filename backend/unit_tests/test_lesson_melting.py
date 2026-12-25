@@ -13,7 +13,7 @@ import sys
 import numpy as np
 import pytest
 
-from app import contact_fronts, cross_section, geometry, lesson_melting, persistence, plumes, render_image
+from app import contact_fronts, cross_section, geometry, lesson_melting, persistence, plumes, render_image, slabs
 from app import lesson_melting_sections as sections
 from app.world import generate_world, step_world
 
@@ -307,3 +307,50 @@ def test_the_hotspot_section_runs_across_the_plates_motion(small_save):
     for plate in world.plates:
         plate.set_omega(np.zeros(3))
     assert sections.bearing_deg(equator, sections.hotspot_direction(world, equator)) == pytest.approx(90.0)
+
+
+# --- the committed dataset --------------------------------------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def committed():
+    return lesson_melting.load()
+
+
+def _guided(dataset):
+    return {site["kind"]: site for site in dataset["sites"] if site["guided"]}
+
+
+def test_the_committed_data_was_extracted_by_the_current_code(committed):
+    # A failure here means a fingerprinted file changed: re-extract from the pinned save and commit the result.
+    assert committed["fingerprints"]["engine_input"] == lesson_melting.engine_input_fingerprint(ROOT)
+
+
+def test_the_committed_guided_places_pass_the_site_rules(committed):
+    guided = _guided(committed)
+    ridge, trench, hotspot = guided["ridge"], guided["trench"], guided["hotspot"]
+    assert ridge["gates"]["length_km"] >= sections.RIDGE_MIN_LENGTH_KM
+    assert ridge["gates"]["axis_base_km"] <= sections.RIDGE_MAX_AXIS_BASE_KM
+    low, high = sections.RIDGE_OPENING_CM_PER_YR
+    assert low <= ridge["opening_cm_per_yr"] <= high
+    hot_rock = committed["guide"]["hot_rock_depth_km"]
+    assert hot_rock - trench["gates"]["upper_base_at_target_km"] >= sections.GAP_ABOVE_HOT_ROCK_KM
+    slab = trench["slab"]
+    below = np.interp(trench["target_x_km"], slab["distance_km"], slab["top_depth_km"]) - hot_rock
+    assert below * np.cos(np.radians(45.0)) >= sections.GAP_BELOW_HOT_ROCK_KM
+    assert trench["closing_cm_per_yr"] >= sections.TRENCH_MIN_CLOSING_CM_PER_YR
+    assert hotspot["gates"]["front_km"] >= sections.HOTSPOT_MIN_FRONT_KM
+    assert hotspot["gates"]["peak_depth_km"] > 0.0
+    assert hotspot["gates"]["peak_base_km"] <= sections.HOTSPOT_MAX_BASE_KM
+
+
+def test_the_engine_constants_the_text_relies_on_are_unchanged():
+    # The page says the sinking plate is 100 km down about 105 km from this trench: that is the ocean-floor angle.
+    assert slabs.DIP_SHALLOW_OCEANIC_DEG == 42.5
+
+
+def test_the_committed_picture_matches_its_name_and_budget(committed):
+    picture = committed["picture"]
+    data = (ROOT / "frontend" / "public" / "melting-lesson" / picture["file"]).read_bytes()
+    assert hashlib.sha256(data).hexdigest() == picture["sha256"]
+    assert len(data) <= 200 * 1024
