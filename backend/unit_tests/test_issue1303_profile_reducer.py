@@ -341,13 +341,17 @@ def test_extractor_accepts_clr_and_preserves_domain_size(tmp_path):
     assert summary["calls"][0]["sum_body_repair_causal_failures"] == 2
     assert summary["calls"][0]["repair_largest_domain_body"]["domain_nodes"] == 7
     assert summary["calls"][0]["repair_largest_domain_body"]["repair_prepare_ns"] == 10
+    assert summary["calls"][0]["repair_largest_domain_body"]["first_pass_nonfloating_ns"] == 70
     assert summary["calls"][0]["repair_other_body_totals"]["repair_attempts"] == 1
     assert summary["calls"][0]["repair_other_body_totals"]["repair_aborted_sweep_ns"] == 5
+    assert summary["calls"][0]["repair_other_body_totals"]["first_pass_nonfloating_ns"] == 8
     assert summary["calls"][0]["repair_totals"]["repair_attempts"] == 4
     assert summary["calls"][0]["repair_totals"]["repair_full_fallbacks"] == 2
     assert summary["calls"][0]["repair_totals"]["repair_unsafe_depth_clip"] == 1
     assert summary["calls"][0]["repair_totals"]["repair_nonpositive_step_observations"] == 4
     assert summary["calls"][0]["repair_totals"]["repair_depth_clipped_nodes"] == 6
+    assert summary["calls"][0]["repair_totals"]["first_pass_nonfloating_trials"] == 3
+    assert summary["calls"][0]["repair_totals"]["first_pass_nonfloating_ns"] == 78
     assert summary["calls"][0]["first_pass"] == {
         "floating_trials": 3,
         "floating_ns": 35,
@@ -362,6 +366,7 @@ def test_extractor_accepts_clr_and_preserves_domain_size(tmp_path):
     legacy_profile_log.write_text(legacy_text)
     legacy_summary = extractor.extract(legacy_profile_log, "clr-legacy", [], run_path, "CLR")
     assert legacy_summary["calls"][0]["first_pass"] is None
+    assert "first_pass_nonfloating_ns" not in legacy_summary["calls"][0]["repair_totals"]
 
     partial_profile_log = tmp_path / "clr-profile-partial-first-pass-counters.log"
     partial_profile_log.write_text(

@@ -862,7 +862,7 @@ Verification after these changes: `cargo test --release --locked -j1` passed 91/
 
 One full step for each registered workload was rerun with both CL and CLR on the rebuilt extension. All 24 paired runs matched the harness's ordered call records, march logs, final world-step records, controls and call counts exactly: 550 records each for young and mature at 100 kyr, 1,000 for historical seed-30 at 250 kyr, and 1,201 for Density-4 seed-30 at 250 kyr. Opening checksums, source and extension hashes, controls and compact paired-record hashes are in `m4-current-source-instrumentation-parity.json`; the eight private run files have a neighboring `SHA256SUMS`. These are correctness runs only. Their elapsed times were not gathered as interleaved comparisons and are excluded from speedup claims.
 
-That earlier audit is superseded by the latest adversarial coverage and current-source parity, profile and timing sections below. M4 is still awaiting clean independent review of the review fixes. The test-only final-pass flotation seam is documented below because the deterministic natural cascade still has no emergent attempt-six drop. Held-out optimization results remain sealed until the M6 candidate freeze; M5/M6 comparisons must use registered-horizon and frozen-candidate controls.
+That earlier audit is superseded by the latest adversarial coverage and current-source parity, profile and timing sections below. M4 is still awaiting clean independent review of the review fixes. The natural attempt-six fixture and its pre-drop ice assertion are documented below. Held-out optimization results remain sealed until the M6 candidate freeze; M5/M6 comparisons must use registered-horizon and frozen-candidate controls.
 
 ### Current-source CLSR parity
 
@@ -1184,19 +1184,19 @@ whole-march measurement request; M4's remaining adversarial tests and review are
 Fresh Claude Opus and Codex Astra reviews on `c999063d` found that the randomized differential
 test rebuilt its expected rates, so it could not independently catch a shared rate-input bug.
 That test now compares directly to the frozen oracle's rate vectors and budget totals. The
-attempt-six cascade also compares thickness, all rate vectors and all budgets. A test-only
-final-pass flotation seam makes marine node 193 drop through `build_shape` and the frozen oracle
-on attempt six; it checks that `phi` remains finite while depth and cover are cleared before the
-final volume is produced. The natural cascade still has no new drop on attempt six, so this is
-end-to-end branch coverage under a forced final flotation predicate, not a naturally emergent
-cascade case.
+attempt-six cascade also compares thickness, all rate vectors and all budgets. It uses a natural
+13-node active chain with private inactive leaves. The frozen-reference drops are `[0,12]`,
+`[1,11]`, `[2,10]`, `[3,9]`, `[4,8]`, `[5,7]`, then `[6]` on attempt six. A test-only
+pre-flotation depth snapshot verifies node 6 is active and has positive ice immediately before
+the final drop; post-pass depth and cover are zero. This covers the real final clearing branch in
+both dense and sparse geometry modes without a forced flotation seam.
 
 Pass-parent snapshots prove that nodes 1 and 2 initially depend on dropped node 0 and become
 newly exposed margin seeds. A symmetric three-node region fixture proves that simultaneous drops
 deduplicate a shared repair node. The fixed-seed randomized differential now counts and requires
 at least one invalidated child to switch to a higher-cost surviving parent; for every captured
-pass it also checks that each reachable parent chain terminates at a seed, never an equal-value
-cycle. The focused release `plastic::tests` selection passes 48/48 after these changes.
+pass it also checks that each parent hop remains reachable and the chain is acyclic. The focused
+release `plastic::tests` selection passes 48/48, including the natural attempt-six fixture.
 
 Two proposed transitions are excluded by the accepted-graph invariant. In a symmetric graph
 with finite positive edges and finite margin inputs, every surviving active neighbor of a dropped
@@ -1209,8 +1209,12 @@ every pass to the oracle. The irregular fixture also verifies a permanently unse
 stays unreachable. This is the plan-v2 fallback disposition for seed-loss and unseeded-cycle
 cases; M4 still needs fresh review on the fixes.
 
-The profile extractor now accepts historical repair profiles where all four newer first-pass
+The profile extractor accepts historical repair profiles where all four newer first-pass
 counters are absent, returns `first_pass: null` for those records, rejects partial counter sets,
-and requires the `profiles` count used for current-source reconciliation. Focused profile
-reducer tests pass 20/20 and Ruff passes. Muse review remains outstanding; earlier attempts were
-blocked by provider HTTP 402.
+and requires the `profiles` count used for current-source reconciliation. When all bodies provide
+the counters, it also preserves per-body, largest-body, other-body and call-total first-pass
+fields. The reducer tests verify those breakdowns and legacy behavior; 20/20 pass. The current
+review fixes remove the test-only forcing seam, record pre-flotation depth, and verify positive
+ice exists before the natural final-attempt clear. Codex's parent assertion note is narrowed to
+reachable acyclic chains. Muse review remains unavailable after repeated provider HTTP 402/429
+failures.

@@ -118,8 +118,6 @@ pub struct SweepScratch {
     pass_snapshots: Vec<PassSnapshot>,
     #[cfg(test)]
     repair_parent_snapshots: Vec<Vec<u32>>,
-    #[cfg(test)]
-    forced_final_flotation_node: Option<usize>,
 }
 
 #[cfg(test)]
@@ -130,6 +128,7 @@ struct PassSnapshot {
     clipped_surface_bits: Vec<u64>,
     reachable: Vec<bool>,
     sweep_active: Vec<bool>,
+    sweep_depth_bits: Vec<u64>,
     active: Vec<bool>,
     phi_bits: Vec<u64>,
     depth_bits: Vec<u64>,
@@ -415,8 +414,6 @@ impl SweepScratch {
             pass_snapshots: Vec::new(),
             #[cfg(test)]
             repair_parent_snapshots: Vec::new(),
-            #[cfg(test)]
-            forced_final_flotation_node: None,
         };
         scratch.initial_capacity_bytes = scratch.capacity_bytes();
         scratch
@@ -430,6 +427,7 @@ impl SweepScratch {
         cover: &[f64],
         dropped_nodes: &[usize],
         sweep_active: &[bool],
+        sweep_depth: &[f64],
     ) {
         if self.capture_passes {
             let clipped_surface_bits = self
@@ -452,6 +450,7 @@ impl SweepScratch {
                 clipped_surface_bits,
                 reachable,
                 sweep_active: sweep_active.to_vec(),
+                sweep_depth_bits: sweep_depth.iter().map(|value| value.to_bits()).collect(),
                 active: self.active.clone(),
                 phi_bits: self.phi.iter().map(|value| value.to_bits()).collect(),
                 depth_bits: depth.iter().map(|value| value.to_bits()).collect(),
@@ -1737,16 +1736,13 @@ fn build_shape(
         }
         #[cfg(test)]
         let sweep_active = scratch.capture_passes.then(|| scratch.active.clone());
+        #[cfg(test)]
+        let sweep_depth = scratch.capture_passes.then(|| depth.clone());
         for_shape_node!(i, {
-            let naturally_floating = depth[i] > 0.0
+            if depth[i] > 0.0
                 && dom.water_depth[i] > 0.0
-                && !is_grounded_scalar(depth[i], dom.bed[i], sea_level_m, dom.ocean[i]);
-            #[cfg(test)]
-            let forced_final_floating = attempt == ICE_FLOTATION_PASSES
-                && scratch.forced_final_flotation_node == Some(i);
-            #[cfg(not(test))]
-            let forced_final_floating = false;
-            if naturally_floating || forced_final_floating {
+                && !is_grounded_scalar(depth[i], dom.bed[i], sea_level_m, dom.ocean[i])
+            {
                 any_floating = true;
                 if let Some(profile) = &mut scratch.profile {
                     profile.floating_nodes += 1;
@@ -1778,6 +1774,7 @@ fn build_shape(
                 &cover,
                 &dropped_nodes,
                 sweep_active.as_deref().expect("snapshot captures sweep membership"),
+                sweep_depth.as_deref().expect("snapshot captures pre-flotation depth"),
             );
         }
         if let (Some(profile), Some(start)) = (&mut scratch.profile, first_pass_start) {
@@ -3407,7 +3404,7 @@ mod tests {
         count
     }
 
-    fn parent_forest_reaches_seed(parents: &[u32], reachable: &[bool]) -> bool {
+    fn parent_forest_terminates_at_reachable_root(parents: &[u32], reachable: &[bool]) -> bool {
         for start in 0..parents.len() {
             if !reachable[start] {
                 continue;
@@ -3424,7 +3421,7 @@ mod tests {
                     break;
                 }
                 let parent = parent as usize;
-                if parent >= parents.len() {
+                if parent >= parents.len() || !reachable[parent] {
                     return false;
                 }
                 node = parent;
@@ -4263,8 +4260,8 @@ mod tests {
                         .enumerate()
                     {
                         assert!(
-                            parent_forest_reaches_seed(parents, &snapshot.reachable),
-                            "winning-parent cycle or missing seed at attempt={attempt} seed={seed} d={d} sparse={sparse_geometry}"
+                            parent_forest_terminates_at_reachable_root(parents, &snapshot.reachable),
+                            "winning-parent cycle or stale/unreachable parent at attempt={attempt} seed={seed} d={d} sparse={sparse_geometry}"
                         );
                     }
                     higher_cost_reparents += higher_cost_reparent_count(
@@ -4505,101 +4502,88 @@ mod tests {
         }
     }
 
-    fn make_attempt_six_cascade_domain() -> LocalDomain {
-        // Freeze the deterministic candidate state immediately before the final
-        // case from the search, then place the two terminal marine nodes so they
-        // float on consecutive passes after the initial cascade.
-        let mut state = 0x5f95_8846_7d49_f431_u64;
-        let mut next = || {
-            state ^= state << 13;
-            state ^= state >> 7;
-            state ^= state << 17;
-            state
-        };
-        let mut dom = build_line_domain(302, false);
-        for i in 0..dom.nodes.len() {
-            dom.phi[i] = if i < 270 {
-                -(1.0 + (next() % 1000) as f64)
-            } else {
-                1.0
-            };
-            dom.bed[i] = -1000.0 + (next() % 2001) as f64;
-            dom.c[i] = 0.001 + (next() % 1000) as f64 / 100.0;
-            dom.area[i] = 1.0e6;
-            dom.ocean[i] = false;
-            dom.water_depth[i] = 0.0;
-        }
-        dom.phi[270] = 0.5;
-        for i in 0..270 {
-            if next() % 3 == 0 || i == 0 {
-                let bed = 100.0 + (next() % 50_000) as f64;
-                dom.ocean[i] = true;
-                dom.bed[i] = -bed;
-                dom.water_depth[i] = 100.0 + (next() % 50_000) as f64;
+    fn make_natural_attempt_six_cascade_domain() -> LocalDomain {
+        // The private inactive leaves seed the active chain at t=0.489. Losing
+        // those seeds one pair per pass lowers each chain node below flotation.
+        let node_count = 26;
+        let chain_count = 13;
+        let mut dom = build_line_domain(node_count + 2, false);
+        let mut adjacency = vec![Vec::new(); node_count];
+        for node in 0..chain_count {
+            if node > 0 {
+                adjacency[node].push(node - 1);
             }
-        }
-        dom.ocean[191] = true;
-        dom.bed[191] = -1_015.0;
-        dom.water_depth[191] = 1.0;
-        dom.ocean[192] = true;
-        dom.bed[192] = -870.0;
-        dom.water_depth[192] = 1.0;
-        dom.ocean[193] = true;
-        dom.water_depth[193] = 1.0;
-        dom.phi[220] = 0.5;
-        for i in 221..dom.nodes.len() {
-            dom.phi[i] = 1.0;
-            dom.ocean[i] = false;
-            dom.water_depth[i] = 0.0;
-        }
-        dom.length.fill(10.0);
-        for i in 0..dom.nodes.len() {
-            for edge in dom.indptr[i] as usize..dom.indptr[i + 1] as usize {
-                let j = dom.nbr[edge];
-                if j >= 0 {
-                    dom.nbr_bed[edge] = dom.bed[j as usize];
-                    dom.nbr_ocean[edge] = dom.ocean[j as usize];
-                } else {
-                    dom.nbr_bed[edge] = dom.bed[i];
-                    dom.nbr_ocean[edge] = dom.ocean[i];
-                }
+            if node + 1 < chain_count {
+                adjacency[node].push(node + 1);
             }
+            adjacency[node].push(chain_count + node);
+            adjacency[chain_count + node].push(node);
         }
+        dom.nodes = (0..node_count).collect();
+        dom.indptr.clear();
+        dom.indptr.push(0);
+        dom.nbr.clear();
+        dom.length.clear();
+        dom.nbr_bed.clear();
+        dom.nbr_ocean.clear();
+        for neighbors in &adjacency {
+            for &neighbor in neighbors {
+                dom.nbr.push(neighbor as i32);
+                dom.length.push(2_000.0);
+                dom.nbr_bed.push(-917.0);
+                dom.nbr_ocean.push(true);
+            }
+            dom.indptr.push(dom.nbr.len() as u32);
+        }
+        dom.phi[..chain_count].fill(-978.0);
+        dom.phi[chain_count..].fill(1_022.0);
+        dom.bed.fill(-917.0);
+        dom.c.fill(10.0);
+        dom.ocean.fill(true);
+        dom.water_depth.fill(917.0);
+        dom.has_wall = false;
+        dom.phi_min = -978.0;
+        dom.phi_max = 1_022.0;
         dom
     }
 
     #[test]
     fn local_flotation_repair_matches_reference_through_attempt_six() {
         for sparse_geometry in [false, true] {
-            let dom = make_attempt_six_cascade_domain();
+            let dom = make_natural_attempt_six_cascade_domain();
             let mut scratch = SweepScratch::new(dom.nodes.len());
             scratch.sparse_geometry = sparse_geometry;
             scratch.enable_local_repair();
             scratch.profile = Some(PlasticProfile::default());
             scratch.capture_passes = true;
-            // The physical fixture cascades through attempt five. Force one marine node
-            // to float on the last sweep to exercise final-attempt clearing end to end.
-            scratch.forced_final_flotation_node = Some(193);
             let mut actual = build_shape(&dom, 0.0, 0.0, &mut scratch, None);
             actual.compute_rates_only(&dom);
 
             let mut reference_scratch = SweepScratch::new(dom.nodes.len());
             reference_scratch.capture_passes = true;
-            reference_scratch.forced_final_flotation_node = Some(193);
             let expected = reference::build_shape(&dom, 0.0, 0.0, &mut reference_scratch);
             assert_eq!(scratch.pass_snapshots, reference_scratch.pass_snapshots);
             assert_eq!(scratch.pass_snapshots.len(), ICE_FLOTATION_PASSES + 1);
-            assert_eq!(scratch.pass_snapshots[1].dropped_nodes, vec![82, 194]);
-            assert_eq!(scratch.pass_snapshots[2].dropped_nodes, vec![188]);
-            assert_eq!(scratch.pass_snapshots[3].dropped_nodes, vec![190]);
-            assert_eq!(scratch.pass_snapshots[4].dropped_nodes, vec![191]);
-            assert_eq!(scratch.pass_snapshots[5].dropped_nodes, vec![192]);
-            assert_eq!(scratch.pass_snapshots[6].dropped_nodes, vec![193]);
-            assert!(f64::from_bits(scratch.pass_snapshots[6].phi_bits[193]).is_finite());
-            assert_eq!(scratch.pass_snapshots[6].depth_bits[193], 0.0_f64.to_bits());
-            assert_eq!(scratch.pass_snapshots[6].cover_bits[193], 0.0_f64.to_bits());
-            assert_eq!(scratch.pass_snapshots[6].depth_bits[192], 0.0_f64.to_bits());
-            assert_eq!(scratch.pass_snapshots[6].cover_bits[192], 0.0_f64.to_bits());
+            for attempt in 0..=ICE_FLOTATION_PASSES {
+                let expected_drops = [
+                    vec![0, 12],
+                    vec![1, 11],
+                    vec![2, 10],
+                    vec![3, 9],
+                    vec![4, 8],
+                    vec![5, 7],
+                    vec![6],
+                ];
+                assert_eq!(scratch.pass_snapshots[attempt].dropped_nodes, expected_drops[attempt]);
+            }
+            let final_pass = &scratch.pass_snapshots[ICE_FLOTATION_PASSES];
+            assert!(final_pass.sweep_active[6], "center is swept on the final attempt");
+            assert!(
+                f64::from_bits(final_pass.sweep_depth_bits[6]) > 0.0,
+                "center has ice before final-attempt clearing"
+            );
+            assert_eq!(final_pass.depth_bits[6], 0.0_f64.to_bits());
+            assert_eq!(final_pass.cover_bits[6], 0.0_f64.to_bits());
             assert_eq!(bits(&actual.depth), bits(&expected.depth));
             assert_eq!(bits(&actual.cover), bits(&expected.cover));
             assert_eq!(bits(&actual.thickness), bits(&expected.thickness));

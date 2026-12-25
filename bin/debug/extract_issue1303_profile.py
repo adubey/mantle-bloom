@@ -329,7 +329,10 @@ def extract(path: Path, name: str, timings: list[str], run_path: Path, expected_
                 raise ValueError(f"{path}: first-pass repair counters are present for only some bodies")
         workers = outer.get("rayon_workers", 0) if outer else 0
         per_body = [arm_work(body) for body in bodies]
-        repair_fields = sorted(REPAIR_PROFILE_FIELDS)
+        repair_fields = sorted(
+            REPAIR_PROFILE_FIELDS
+            | (FIRST_PASS_PROFILE_FIELDS if first_pass_availability and all(first_pass_availability) else set())
+        )
         repair_by_body = [
             {"body": index, "domain_nodes": body["domain_nodes"],
              **{field: body[field] for field in repair_fields}}
