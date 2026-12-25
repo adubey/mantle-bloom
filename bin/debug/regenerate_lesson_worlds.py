@@ -61,7 +61,7 @@ SETTLED_SAVES = {"earth": "earth-etopo2022-settled.bloom", "made_up": f"made-up-
 
 # The melting lesson's planet (#1219): its own target, because it is stepped, not settled, and has no water data.
 MELTING = "melting"
-MELTING_WORLD = {"seed": 2095303944, "steps_myr": 60}
+MELTING_WORLD = {"seed": 1789257378, "steps_myr": 120}
 MELTING_SAVE = "melting-lesson.bloom"
 MELTING_APPROVED = ROOT / "analysis" / "issue1219" / "approved_sites.json"
 TARGETS = (MELTING, *lesson_params.WATER_PLANETS)
