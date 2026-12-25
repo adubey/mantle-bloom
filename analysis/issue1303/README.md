@@ -1039,3 +1039,42 @@ and had a finite clipped surface during the sweep before becoming inactive. This
 three latest Codex review blockers in the local diff. M4 still lacks the remaining plan-v2
 adversarial cases and fair interleaved timing; M5/M6 and the final whole-change review remain
 open.
+
+### M4 current-source registered CL/CLR/CLSR whole-march timing
+
+After commit `aa6ab3ac` and rebuilding the release extension, all four registered openings were
+timed in three fresh-process rounds. Orders were CL/CLR/CLSR, CLR/CLSR/CL and CLSR/CL/CLR.
+Each run timed `_march_glacier` wall and process CPU with the harness's timing-only mode, ten
+Rayon workers, profile and audit disabled. Every run matched the expected selected arm and
+extension SHA; controls and horizons matched within each workload. All 36 `/usr/bin/time -l`
+records report zero swaps. Other simulation jobs remained active: one-minute pre-run load
+averages ranged from 14.55 to 37.60. The owner authorized continuing comparisons on this host;
+these results are load-conditioned, not clean-machine evidence.
+
+| Workload | CL wall / CPU median, s | CLR wall / CPU median, s | CLSR wall / CPU median, s | CLR paired speedup wall / CPU | CLSR paired speedup wall / CPU |
+|---|---:|---:|---:|---:|---:|
+| Young Density-4, 100 kyr | 41.534 / 40.915 | 42.461 / 41.855 | 44.379 / 44.009 | −2.05% / −2.24% | −6.85% / −8.58% |
+| Mature replacement, 100 kyr | 47.504 / 63.521 | 49.805 / 64.957 | 51.135 / 68.085 | −4.84% / −2.39% | −6.61% / −9.11% |
+| Seed-30 historical, 250 kyr | 55.168 / 52.080 | 56.200 / 53.449 | 59.977 / 56.480 | −0.75% / −2.31% | −8.72% / −7.60% |
+| Seed-30 Density-4, 250 kyr | 338.516 / 327.069 | 337.780 / 330.172 | 339.698 / 331.681 | −2.18% / −2.15% | −4.02% / −3.84% |
+
+Positive paired speedup means the treatment was faster. Each paired value is the median of its
+three same-round percentage changes; arm medians are likewise over three runs. Neither repair
+arm shows a repeatable whole-march win over CL. The matrix is exactness/timing evidence, not a
+promotion result. Compact per-run records, arm identities, opening checksums, controls, ranges
+and private raw-file hashes are in `m4-current-source-whole-march-timing-summary.json`; the
+private run JSONs, `/usr/bin/time -l` logs and compute-budget snapshots have a verified
+`SHA256SUMS` file beside them. The harness JSON did not persist the opening file checksum, so
+the summary records the input checksum from the fixed workload-to-save command mapping used
+for the batch.
+
+The plan's four Python parity scenarios now have Rust-dispatch companions in
+`test_glacier_rust.py`: marine shelf, legacy floating ice, saturated marine body and an enclosed
+below-sea-level basin. The test verifies the selected extension arm before each call, compares
+CL/CLR/CLSR outputs bit-for-bit, and checks each case against Python with the existing tolerance.
+The four new parameter cases pass; the complete Rust-dispatch test file passes 12/12 (one
+pre-existing Astropy warning). The focused frozen-reference Rust oracle test also passes 1/1.
+
+M4 still needs the remaining plan-v2 adversarial fixtures and its independent review. M5 and M6
+remain unimplemented; held-out optimization results remain reserved for M6 after candidate
+freeze.

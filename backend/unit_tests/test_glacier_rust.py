@@ -41,6 +41,90 @@ def _assert_bit_identical(actual, expected):
     assert actual_array.tobytes() == expected_array.tobytes()
 
 
+def _issue1303_flotation_case(case: str):
+    points, neighbors, x, y, area = _make_sphere_patch(spacing_km=160.0, half_km=1280.0)
+    radius = np.hypot(x, y)
+    n = len(points)
+    depth = np.zeros(n)
+    ocean = np.zeros(n, dtype=bool)
+    years = 1_000.0
+    if case == "marine_shelf":
+        elevation = np.where(radius < 500e3, 500.0, np.where(radius < 800e3, -150.0, -3000.0))
+        depth[radius < 500e3] = 2500.0
+        ocean = elevation < 0.0
+        years = 2_000.0
+    elif case == "legacy_floating":
+        elevation = np.where(radius < 300e3, 500.0, -6000.0)
+        ocean = elevation < 0.0
+        depth[ocean] = 20.0
+    elif case == "saturated_marine":
+        elevation = np.where(radius < 200e3, 500.0, -5000.0)
+        ocean = elevation < 0.0
+        depth[radius < 200e3] = 4000.0
+        years = 1_000_000.0
+    elif case == "enclosed_basin":
+        pit = radius < 250e3
+        land_ring = (radius >= 250e3) & (radius < 900e3)
+        elevation = np.where(pit, -60.0, np.where(land_ring, 500.0, -5000.0))
+        ocean = (elevation < 0.0) & ~pit
+        depth[pit] = 500.0
+    else:
+        raise AssertionError(f"unknown issue-1303 fixture: {case}")
+
+    climate = ice_sheet.SurfaceClimate(
+        np.full(n, 500.0), np.full(n, -30.0), np.zeros(n), np.ones(n, dtype=bool)
+    )
+    args = (
+        points,
+        neighbors,
+        area,
+        elevation,
+        np.zeros(n),
+        0.0,
+        depth,
+        climate,
+        np.zeros(n),
+        ocean,
+        years,
+    )
+    return args, radius, ocean
+
+
+def _assert_issue1303_ice_exact(actual, expected):
+    for field in (
+        "thickness",
+        "covered",
+        "warm_based",
+        "balance_flux_m3_per_yr",
+        "sliding_speed_m_per_yr",
+        "calved_m3",
+        "ice_release_depth_m",
+        "surface_melt_depth_m",
+        "bare_snowmelt_depth_m",
+    ):
+        _assert_bit_identical(getattr(actual, field), getattr(expected, field))
+    for lhs, rhs in ((actual.ledger, expected.ledger),
+                     (actual.frozen_precipitation, expected.frozen_precipitation)):
+        assert vars(lhs).keys() == vars(rhs).keys()
+        for field in vars(lhs):
+            left, right = getattr(lhs, field), getattr(rhs, field)
+            if isinstance(left, (float, np.floating)):
+                _assert_bit_identical(left, right)
+            else:
+                assert left == right, field
+    assert len(actual.bodies) == len(expected.bodies)
+    for lhs, rhs in zip(actual.bodies, expected.bodies):
+        assert vars(lhs).keys() == vars(rhs).keys()
+        for field in vars(lhs):
+            left, right = getattr(lhs, field), getattr(rhs, field)
+            if isinstance(left, np.ndarray):
+                _assert_bit_identical(left, right)
+            elif isinstance(left, (float, np.floating)):
+                _assert_bit_identical(left, right)
+            else:
+                assert left == right, field
+
+
 def test_rust_extension_is_built_and_available():
     assert _glacier_rust.RUST_AVAILABLE is True
 
@@ -211,6 +295,70 @@ def test_step_ice_rust_matches_python_across_bodies_and_edge_cases(monkeypatch, 
         ice_rust.frozen_precipitation.retained_m3, rel=1e-12, abs=1e-6
     )
     _assert_close(m_rust, ice_rust.ice_release_depth_m + ice_rust.bare_snowmelt_depth_m)
+
+
+@pytest.mark.parametrize(
+    "case", ["marine_shelf", "legacy_floating", "saturated_marine", "enclosed_basin"]
+)
+def test_issue1303_repair_arms_match_marine_and_basin_scenarios(monkeypatch, case):
+    assert _glacier_rust.RUST_AVAILABLE is True
+    assert _glacier_rust.has_kernel("glacier_experiment_capabilities")
+    args, radius, ocean = _issue1303_flotation_case(case)
+    extension = _glacier_rust._rust
+
+    outputs = {}
+    for arm in ("CL", "CLR", "CLSR"):
+        monkeypatch.setenv("MANTLE_BLOOM_ICE_ARM", arm)
+        supported, selected, _version = extension.glacier_experiment_capabilities()
+        assert {"CL", "CLR", "CLSR"}.issubset(supported)
+        assert selected == arm
+        outputs[arm] = ice_sheet.step_ice(*args)
+
+    depth_cl, melt_cl, ice_cl = outputs["CL"]
+    for arm in ("CLR", "CLSR"):
+        depth, melt, ice = outputs[arm]
+        _assert_bit_identical(depth, depth_cl)
+        _assert_bit_identical(melt, melt_cl)
+        _assert_issue1303_ice_exact(ice, ice_cl)
+
+    if case == "marine_shelf":
+        shelf = ocean & (radius < 800e3)
+        assert np.any(depth_cl[shelf] > 0.0)
+    elif case == "legacy_floating":
+        assert np.all(depth_cl[ocean] == 0.0)
+        assert ice_cl.ledger.calved_m3 > 0.0
+    elif case == "saturated_marine":
+        assert ice_cl.bodies and any(body.saturated for body in ice_cl.bodies)
+        assert ice_cl.ledger.calved_m3 > 0.0
+    else:
+        pit = radius < 250e3
+        assert np.any(depth_cl[pit] > 0.0)
+        assert ice_cl.ledger.calved_m3 == 0.0
+
+    monkeypatch.setattr(_glacier_rust, "RUST_AVAILABLE", False)
+    depth_py, melt_py, ice_py = ice_sheet.step_ice(*args)
+    _assert_close(depth_cl, depth_py)
+    _assert_close(melt_cl, melt_py)
+    for field in (
+        "thickness",
+        "covered",
+        "balance_flux_m3_per_yr",
+        "sliding_speed_m_per_yr",
+        "calved_m3",
+        "ice_release_depth_m",
+        "surface_melt_depth_m",
+        "bare_snowmelt_depth_m",
+    ):
+        _assert_close(getattr(ice_cl, field), getattr(ice_py, field))
+    np.testing.assert_array_equal(ice_cl.warm_based, ice_py.warm_based)
+    assert len(ice_cl.bodies) == len(ice_py.bodies)
+    for body_cl, body_py in zip(ice_cl.bodies, ice_py.bodies):
+        np.testing.assert_array_equal(body_cl.nodes, body_py.nodes)
+        np.testing.assert_array_equal(body_cl.domain_nodes, body_py.domain_nodes)
+        assert body_cl.margin_m == pytest.approx(body_py.margin_m, rel=1e-12, abs=1e-12)
+        assert body_cl.closing_m3 == pytest.approx(body_py.closing_m3, rel=1e-12, abs=1e-6)
+    assert ice_cl.ledger.closing_m3 == pytest.approx(ice_py.ledger.closing_m3, rel=1e-12, abs=1e-6)
+    assert ice_cl.ledger.calved_m3 == pytest.approx(ice_py.ledger.calved_m3, rel=1e-12, abs=1e-6)
 
 
 def test_eustasy_and_ocean_mask_rust_match_python(monkeypatch):
