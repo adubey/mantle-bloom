@@ -374,6 +374,20 @@ def test_extractor_accepts_clr_and_preserves_domain_size(tmp_path):
     assert noncontiguous_call["repair_largest_domain_body"]["first_pass_nonfloating_ns"] == 300
     assert noncontiguous_call["repair_other_body_totals"]["first_pass_nonfloating_ns"] == 70
 
+    bad_noncontiguous_log = tmp_path / "clr-profile-bad-noncontiguous-body-id.log"
+    bad_noncontiguous_log.write_text(
+        noncontiguous_profile_log.read_text().replace(
+            "first_pass_nonfloating_trials: 1", "first_pass_nonfloating_trials: 0"
+        )
+    )
+    with pytest.raises(ValueError, match="body 3 first-pass trial counters"):
+        extractor.extract(bad_noncontiguous_log, "clr-bad-body-id", [], run_path, "CLR")
+
+    duplicate_body_id_log = tmp_path / "clr-profile-duplicate-body-id.log"
+    duplicate_body_id_log.write_text(profile_log.read_text().replace("body=1 nodes=3", "body=0 nodes=3"))
+    with pytest.raises(ValueError, match="duplicate Rust body ID 0"):
+        extractor.extract(duplicate_body_id_log, "clr-duplicate-body", [], run_path, "CLR")
+
     legacy_profile_log = tmp_path / "clr-profile-before-first-pass-counters.log"
     legacy_text = profile_log.read_text()
     for key in extractor.FIRST_PASS_PROFILE_FIELDS:

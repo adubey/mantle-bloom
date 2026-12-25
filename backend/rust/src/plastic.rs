@@ -4503,8 +4503,8 @@ mod tests {
     }
 
     fn make_natural_attempt_six_cascade_domain() -> LocalDomain {
-        // The private inactive leaves seed the active chain at t=0.489. Losing
-        // those seeds one pair per pass lowers each chain node below flotation.
+        // Each private inactive leaf supplies a t=0.489 margin. Dropped endpoints
+        // become phi=-infinity, t=0.5 margins that thin the next inward nodes.
         let node_count = 26;
         let chain_count = 13;
         let mut dom = build_line_domain(node_count + 2, false);
@@ -4564,16 +4564,16 @@ mod tests {
             let expected = reference::build_shape(&dom, 0.0, 0.0, &mut reference_scratch);
             assert_eq!(scratch.pass_snapshots, reference_scratch.pass_snapshots);
             assert_eq!(scratch.pass_snapshots.len(), ICE_FLOTATION_PASSES + 1);
+            let expected_drops = [
+                vec![0, 12],
+                vec![1, 11],
+                vec![2, 10],
+                vec![3, 9],
+                vec![4, 8],
+                vec![5, 7],
+                vec![6],
+            ];
             for attempt in 0..=ICE_FLOTATION_PASSES {
-                let expected_drops = [
-                    vec![0, 12],
-                    vec![1, 11],
-                    vec![2, 10],
-                    vec![3, 9],
-                    vec![4, 8],
-                    vec![5, 7],
-                    vec![6],
-                ];
                 assert_eq!(scratch.pass_snapshots[attempt].dropped_nodes, expected_drops[attempt]);
             }
             let final_pass = &scratch.pass_snapshots[ICE_FLOTATION_PASSES];

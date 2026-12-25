@@ -237,8 +237,11 @@ def validate_profile_stream(path: Path, run: dict, run_path: Path) -> list[tuple
         if body_match:
             if current_index is None or outer is not None:
                 raise ValueError(f"{path}: body profile is outside its Rust call")
+            body_id = int(body_match.group(1))
+            if any(body["body"] == body_id for body in bodies):
+                raise ValueError(f"{path}: duplicate Rust body ID {body_id} in profile call")
             body = parse_fields(body_match.group(3))
-            body["body"] = int(body_match.group(1))
+            body["body"] = body_id
             body["domain_nodes"] = int(body_match.group(2))
             bodies.append(body)
             continue
@@ -266,16 +269,18 @@ def extract(path: Path, name: str, timings: list[str], run_path: Path, expected_
         if any(body.get("shadow_ns", 0) != 0 or body.get("shadow_edges", 0) != 0 for body in bodies):
             raise ValueError(f"{path}: audit shadow data present in audit-off profile")
         if expected_arm in OPTIMIZED_CACHE_ARMS:
-            for index, body in enumerate(bodies):
+            for body in bodies:
+                body_id = body["body"]
                 missing = C_PROFILE_FIELDS - body.keys()
                 if missing:
                     raise ValueError(
-                        f"{path}: body {index} is missing {expected_arm}-specific profile counters: "
+                        f"{path}: body {body_id} is missing {expected_arm}-specific profile counters: "
                         f"{', '.join(sorted(missing))}"
                     )
         first_pass_availability = []
         if expected_arm in REPAIR_ARMS:
-            for index, body in enumerate(bodies):
+            for body in bodies:
+                body_id = body["body"]
                 missing = REPAIR_PROFILE_FIELDS - body.keys()
                 if missing == {"repair_unsafe_signed_zero_tie"}:
                     body["repair_unsafe_signed_zero_tie"] = 0
@@ -285,25 +290,25 @@ def extract(path: Path, name: str, timings: list[str], run_path: Path, expected_
                     first_pass_availability.append(False)
                 elif first_pass_present != FIRST_PASS_PROFILE_FIELDS:
                     raise ValueError(
-                        f"{path}: body {index} has a partial set of first-pass repair counters: "
+                        f"{path}: body {body_id} has a partial set of first-pass repair counters: "
                         f"{', '.join(sorted(FIRST_PASS_PROFILE_FIELDS - first_pass_present))}"
                     )
                 else:
                     first_pass_availability.append(True)
                 if missing:
                     raise ValueError(
-                        f"{path}: body {index} is missing {expected_arm}-specific repair counters: "
+                        f"{path}: body {body_id} is missing {expected_arm}-specific repair counters: "
                         f"{', '.join(sorted(missing))}"
                     )
                 if body["repair_attempts"] != body["repair_successes"] + body["repair_full_fallbacks"]:
-                    raise ValueError(f"{path}: body {index} repair attempt outcomes do not reconcile")
+                    raise ValueError(f"{path}: body {body_id} repair attempt outcomes do not reconcile")
                 if first_pass_availability[-1]:
                     first_pass_trials = (
                         body["first_pass_floating_trials"] + body["first_pass_nonfloating_trials"]
                     )
                     if first_pass_trials != body["profiles"]:
                         raise ValueError(
-                            f"{path}: body {index} first-pass trial counters do not reconcile with shape builds"
+                            f"{path}: body {body_id} first-pass trial counters do not reconcile with shape builds"
                         )
                 reason_total = sum(body[field] for field in (
                     "repair_fallback_unsafe",
@@ -313,7 +318,7 @@ def extract(path: Path, name: str, timings: list[str], run_path: Path, expected_
                     "repair_fallback_mid_sweep",
                 ))
                 if reason_total != body["repair_full_fallbacks"]:
-                    raise ValueError(f"{path}: body {index} fallback reasons do not reconcile")
+                    raise ValueError(f"{path}: body {body_id} fallback reasons do not reconcile")
                 unsafe_cause_total = sum(body[field] for field in (
                     "repair_unsafe_missing_source",
                     "repair_unsafe_nonfinite_margin",
@@ -325,7 +330,7 @@ def extract(path: Path, name: str, timings: list[str], run_path: Path, expected_
                     "repair_unsafe_depth_clip",
                 ))
                 if unsafe_cause_total != body["repair_fallback_unsafe"]:
-                    raise ValueError(f"{path}: body {index} unsafe causes do not reconcile")
+                    raise ValueError(f"{path}: body {body_id} unsafe causes do not reconcile")
             if first_pass_availability and any(first_pass_availability) and not all(first_pass_availability):
                 raise ValueError(f"{path}: first-pass repair counters are present for only some bodies")
         workers = outer.get("rayon_workers", 0) if outer else 0
