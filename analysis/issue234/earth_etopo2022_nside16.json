@@ -1,0 +1,41 @@
+{
+  "backend": "rust",
+  "nside": 16,
+  "days": 180.0,
+  "gravity_m_s2": 0.04,
+  "upper_depth_m": 300.0,
+  "n_wet": 2224,
+  "n_faces": 4134,
+  "n_land_edges_dropped": 628,
+  "coastline_ocean_iou": 0.9423243712055508,
+  "spinup_wall_s": 1.059,
+  "total_wall_s": 1.518,
+  "eta_min_m": -36.935539143058485,
+  "eta_max_m": 42.1275019940995,
+  "eta_std_m": 11.455313818335442,
+  "speed_mean_m_s": 0.016905270530186596,
+  "speed_p95_m_s": 0.05316557947888369,
+  "speed_max_m_s": 0.22791946711639915,
+  "matched_cells": 2191,
+  "sst_rmse_model_c": 2.333205087725849,
+  "sst_rmse_zonal_eq_c": 2.1957418061506475,
+  "sst_bias_model_c": -0.7142972826462419,
+  "sst_corr_model": 0.9749016471875376,
+  "oscar_currents": {
+    "matched_cells": 2072,
+    "vector_rmse_m_s": 0.2321946942855512,
+    "speed_corr": 0.02464490135481134,
+    "u_corr": 0.23378847589444135,
+    "v_corr": -0.0452765585224378,
+    "obs_speed_mean_m_s": 0.16130603731469947,
+    "mod_speed_mean_m_s": 0.08195250848728614
+  },
+  "north_atlantic_west_minus_east_c": {
+    "model": 1.758519811531528,
+    "woa23": 1.654098214285714
+  },
+  "south_pacific_west_minus_east_c": {
+    "model": 0.3782704964801944,
+    "woa23": 4.865507692307691
+  }
+}

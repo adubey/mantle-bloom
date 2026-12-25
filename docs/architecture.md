@@ -846,6 +846,9 @@ hydroclimate/insolation.py        the annual heating index, the W/m² insolation
                      climate_moisture.py take arrays without importing climate.py (#1184)
 hydroclimate/sea_ice.py           annual floating sea-ice state from the climate grid (RFC 0015 D6)
                      for map renders and the point inspector, with no stored mass
+hydroclimate/ocean.py             Rust-default conservative HEALPix C-grid finite-volume ocean solver (#234):
+                     1.5-layer/barotropic shallow-water + donor-cell mixed-layer SST, skew-symmetric
+                     Coriolis, semi-implicit drag, and surface Ekman velocity (`backend/rust/src/ocean.rs`)
 hydroclimate/reservoirs.py        residence-time arithmetic for the water lesson (#1220): stock, annual outward
                      flow and the fixed rules that say when a quotient is allowed (still filling or
                      draining, interval sensitive, ocean-mask audit). Pure; no world or simulation
