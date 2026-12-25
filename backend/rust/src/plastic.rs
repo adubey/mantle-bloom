@@ -3655,6 +3655,111 @@ mod tests {
     }
 
     #[test]
+    fn local_flotation_repair_matches_reference_on_seeded_random_graphs() {
+        // Exercise graph shapes and edge weights beyond the fixed irregular fixture. Keep
+        // each seed reproducible so a failure can be reduced to a durable regression.
+        for seed in 1..=12_u64 {
+            let mut state = seed;
+            let mut next = || {
+                state = state.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+                state
+            };
+            let mut dom = build_line_domain(42, false);
+            let n = dom.nodes.len();
+            let mut adjacency = vec![Vec::<usize>::new(); n];
+            for i in 0..n {
+                let j = (i + 1) % n;
+                adjacency[i].push(j);
+                adjacency[j].push(i);
+            }
+            for i in 0..n {
+                for j in i + 2..n {
+                    if j == (i + n - 1) % n || next() % 7 != 0 {
+                        continue;
+                    }
+                    adjacency[i].push(j);
+                    adjacency[j].push(i);
+                }
+            }
+            dom.indptr.clear();
+            dom.nbr.clear();
+            dom.length.clear();
+            dom.nbr_bed.clear();
+            dom.nbr_ocean.clear();
+            dom.indptr.push(0);
+            for (i, neighbors) in adjacency.iter_mut().enumerate() {
+                neighbors.sort_unstable();
+                if i == 0 || i + 1 == n {
+                    dom.nbr.push(-1);
+                    dom.length.push(10.0);
+                    dom.nbr_bed.push(0.0);
+                    dom.nbr_ocean.push(false);
+                }
+                for &j in neighbors.iter() {
+                    dom.nbr.push(j as i32);
+                    let edge_key = seed
+                        .wrapping_mul(0x9E37_79B9_7F4A_7C15)
+                        .wrapping_add((i.min(j) * n + i.max(j)) as u64);
+                    dom.length.push(1.0 + (edge_key % 10_000) as f64 / 1_000.0);
+                    dom.nbr_bed.push(0.0);
+                    dom.nbr_ocean.push(false);
+                }
+                dom.indptr.push(dom.nbr.len() as u32);
+            }
+            dom.has_wall = true;
+            for i in 0..n {
+                dom.phi[i] = -4.0 + (next() % 800) as f64 / 100.0;
+                dom.bed[i] = -900.0 + (next() % 1_800) as f64;
+                dom.c[i] = 0.01 + (next() % 30) as f64 / 100.0;
+                dom.area[i] = 1.0e6 + (next() % 2_000_000) as f64;
+                dom.ocean[i] = i == 0 || next() % 9 == 0;
+                dom.water_depth[i] = if dom.ocean[i] {
+                    20_000.0 + (next() % 80_000) as f64
+                } else {
+                    0.0
+                };
+            }
+            for i in 0..n {
+                for edge in dom.indptr[i] as usize..dom.indptr[i + 1] as usize {
+                    let j = dom.nbr[edge];
+                    if j >= 0 {
+                        dom.nbr_bed[edge] = dom.bed[j as usize];
+                        dom.nbr_ocean[edge] = dom.ocean[j as usize];
+                    } else {
+                        dom.nbr_bed[edge] = dom.bed[i];
+                        dom.nbr_ocean[edge] = dom.ocean[i];
+                    }
+                }
+            }
+
+            for sparse_geometry in [false, true] {
+                let mut scratch = SweepScratch::new(n);
+                scratch.sparse_geometry = sparse_geometry;
+                scratch.enable_local_repair();
+                scratch.capture_passes = true;
+                for d in [0.0, 10.0] {
+                    scratch.pass_snapshots.clear();
+                    let actual = build_shape(&dom, d, 0.0, &mut scratch, None);
+                    let mut expected_scratch = SweepScratch::new(n);
+                    expected_scratch.capture_passes = true;
+                    let expected = reference::build_shape(
+                        &dom,
+                        d,
+                        0.0,
+                        &mut expected_scratch,
+                    );
+                    assert_eq!(actual.active, expected.active, "seed={seed} d={d} sparse={sparse_geometry}");
+                    assert_eq!(bits(&actual.depth), bits(&expected.depth), "seed={seed} d={d} sparse={sparse_geometry}");
+                    assert_eq!(bits(&actual.cover), bits(&expected.cover), "seed={seed} d={d} sparse={sparse_geometry}");
+                    assert_eq!(bits(&actual.thickness), bits(&expected.thickness), "seed={seed} d={d} sparse={sparse_geometry}");
+                    assert_eq!(actual.volume.to_bits(), expected.volume.to_bits(), "seed={seed} d={d} sparse={sparse_geometry}");
+                    assert_eq!(scratch.pass_snapshots, expected_scratch.pass_snapshots, "seed={seed} d={d} sparse={sparse_geometry}");
+                }
+            }
+        }
+    }
+
+    #[test]
     fn repair_storage_is_not_allocated_or_written_when_disabled() {
         let dom = build_line_domain(22, false);
         let mut scratch = SweepScratch::new(dom.nodes.len());

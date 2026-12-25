@@ -952,3 +952,13 @@ edge that compares every pass after full-sweep fallback, and a Python integratio
 CLR actually attempted repair. The current-source tests pass: release Rust 91/91, focused Python
 103/103, Ruff and `quality_check.sh` pass. Quiet interleaved CL/CLR/CLSR timing, held-out evidence,
 the remaining plan-v2 adversarial scenarios and independent Claude/Muse reviews remain open.
+
+### M4 seeded random-graph differential coverage
+
+Added `local_flotation_repair_matches_reference_on_seeded_random_graphs` after the latest review
+fixes. It generates 12 reproducible symmetric weighted graphs, runs two candidate extents with
+dense and sparse geometry, and compares active membership, depth, cover, thickness, volume, and
+every captured flotation-pass snapshot to the frozen dense oracle. The focused release test passes
+1/1, and the full release Rust suite now passes 92/92. This closes randomized small-graph
+differential coverage; the other listed M4 adversarial scenarios and performance/held-out gates
+remain open.
