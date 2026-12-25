@@ -295,4 +295,13 @@ describe("the melting lesson", () => {
     const depths = [...container.querySelectorAll(".melting-axis line[data-grid]")].map((line) => Number(line.getAttribute("y1")));
     assert.equal(depths[2] - depths[0], 100);
   });
+
+  it("keeps the whole volcano sketch under its water", () => {
+    const { container } = render(<Scene site={guidedSite(meltingData(), "hotspot")} />);
+    const water = container.querySelector(".melting-drawn rect")!;
+    const surface = Number(water.getAttribute("y"));
+    const heights = [...container.querySelector("path[data-dome]")!.getAttribute("d")!.matchAll(/-?[\d.]+ (-?[\d.]+)/g)].map((m) => Number(m[1]));
+    assert.ok(heights.length > 3 && Math.min(...heights) > surface);
+    assert.ok(Math.max(...heights) <= surface + Number(water.getAttribute("height")));
+  });
 });

@@ -273,7 +273,8 @@
 .melting-crust { fill: #6b4a32; }
 .melting-lid { fill: #9a8f7a; }
 .melting-slab { fill: #4b5563; stroke: #111827; stroke-width: 1; }
-.melting-drawn path { fill: none; stroke: #6b4a32; stroke-width: 2; stroke-dasharray: 4 3; }
+.melting-drawn path { fill: #8b6b52; stroke: var(--ink); stroke-width: 1; }
+.melting-drawn line { stroke: var(--ink); stroke-width: 1; stroke-dasharray: 3 3; }
 .melting-marker path { fill: #b91c1c; }
 .melting-marker line { stroke: #b91c1c; stroke-width: 1.5; stroke-dasharray: 4 3; }
 .melting-rock { fill: #ffffff; stroke: #111827; stroke-width: 2.5; }
@@ -321,6 +322,8 @@
   .melting-narrow { display: block; }
   .melting-narrow .melting-scene { font-size: 18px; }
   .melting-narrow .melting-scene[data-part="chart"] { max-width: 290px; margin: 8px auto 0; font-size: 14px; }
+}
+@media (max-width: 980px) {
   .melting-map { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
   .melting-map .melting-picture { width: 100%; }
   .melting-map .melting-place { position: static; transform: none; }

@@ -1,5 +1,7 @@
 // The melting lesson's data (#1219): the server's prepared sections, checked, and the arithmetic on them.
 
+import { WET_MAX_DEPTH_KM } from "./meltingCurve";
+
 export type SiteKind = "ridge" | "trench" | "hotspot";
 
 export interface Profile {
@@ -73,6 +75,8 @@ export function parseMelting(body: unknown): MeltingData {
   const complete = !!data?.picture?.file && finite(data.picture.width) && finite(data.picture.height) && !!guide &&
     typeof data.engine_revision === "string" && typeof data.prepared?.date === "string" && typeof data.fingerprints?.content === "string" &&
     [guide.hot_rock_depth_km, guide.rise_start_depth_km, guide.target_slab_depth_km, guide.marker_max_depth_km].every(finite) &&
+    // The curve with water is not drawn below this depth.
+    guide.hot_rock_depth_km <= WET_MAX_DEPTH_KM &&
     Array.isArray(data.sites) && data.sites.every(siteOk) &&
     KINDS.every((kind) => data.sites.some((s) => s.kind === kind && s.guided));
   if (!complete) throw new Error("incomplete melting lesson data");

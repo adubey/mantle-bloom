@@ -170,7 +170,8 @@ ocean floor, and an undersea hotspot volcano on one made-up planet, stepped with
   approved (`analysis/issue1219/approved_sites.json`) are still there.
 - **Freshness.** The dataset records the save's checksum and a fingerprint of the files that could change its numbers
   (`lesson_melting.FINGERPRINT_MANIFEST`). A change to one means re-extracting from the pinned save, not building a new
-  world.
+  world. The model version the page shows is the commit checked out at extraction, which after a squash merge is not a
+  commit on `main`.
 - **It needs no worker.** `GET /public/lessons/melting` reads the committed file with the standard library.
 
 ## Where the words live
