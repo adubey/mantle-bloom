@@ -1,6 +1,7 @@
 # RFC 0025: Non-Earth planet parameters: size, atmosphere, water, star, wobble, moons, day and year
 
 **Status:** Accepted (2026-12-20; revised 2026-12-20 after four peer reviews before acceptance)
+**Gate status:** Interim evidence recorded 2026-12-25; all gates remain interim pending the #1321 shoreline-transient fix and rerun on current `main`.
 **Date:** 2026-12-20
 **Tracking issue:** [#1283](https://github.com/adubey/mantle-bloom/issues/1283)
 **Related:** [RFC 0022](0022-annual-climate-wind-and-lfpm.md) (seasonal wind and moisture),
@@ -858,8 +859,11 @@ sets, step sizes, scripts and metrics.
   budget: 3; script `bin/debug/planet_stepped_gate.py`).
   - **Step-size robustness:** `20 × 10 kyr` vs `4 × 50 kyr` (both 200 kyr) on `eval20`;
     global mean temperature, ice fraction, precipitation and land fraction agree within 10%
-    or 3× measured noise floor; fine-phase wobble reference over 8 and 8.25 cycles (with and
-    without intervening renders) is reported and passes the same threshold.
+    or 3× measured noise floor; for `land_fraction` on near-all-ocean worlds an absolute
+    difference ≤0.002 (0.2 percentage points of surface area) is also accepted (owner
+    approval on #1283, 2026-12-25, after the largest failing row differed by 0.000455);
+    fine-phase wobble reference over 8 and 8.25 cycles (with and without intervening renders)
+    is reported and passes the same threshold.
   - **Multi-Myr conservation:** `50 × 1 Myr` vs `10 × 5 Myr` (both 50 Myr) on `eval20` for
     forcing worlds; continental-material/craton/water ledger residuals stay within current
     tolerances; no NaN.

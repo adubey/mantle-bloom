@@ -1,31 +1,48 @@
 # Issue #1283 — RFC 0025 planet parameters gate results
 
-Implementation branch `opencode/rfc-0025-implementation`, PR #1284. The compact JSON files in this
-directory record the checked-in gate scripts' output (plus the scratch seed-11 Earth-parity hash
-probe, whose hashes are recorded verbatim); large worlds and replay outputs stay out of the
-repository.
+Implementation landed in PR #1284; gate tooling and checkpointing landed in PRs #1296 and #1300.
+The compact JSON files in this directory record the checked-in gate scripts' output; large worlds
+and replay outputs stay out of the repository.
 
-## MVS-1 and MVS-2 gate status
+**Status: INTERIM (2026-12-25).** Every gate below is marked **interim**. The G7 and G3 heldout
+gate jobs were stopped before completion, and RFC 0025 remains **Accepted**, not Implemented. The
+only unresolved gate failure class is the transient shoreline-inventory residual tracked in
+[#1321](https://github.com/adubey/mantle-bloom/issues/1321). The gates will be revisited and rerun
+on current `main` after that fix, with the merged faster glacier solve (#1263).
 
-| Gate | Script | Run | Result |
-|---|---|---|---|
-| G0 Earth parity | scratch seed-11 parity probe | density 0.5, generation + 1 Myr step vs baseline `b9999c45` | pass, SHA-256 identical (`g0_earth_parity.json`) |
-| G2 radiation/star/pressure/water/wobble/moons/day/year | `bin/debug/planet_parameters_probe.py` | full probe, seed 11, climate density 0.5 | pass (`g2.json`) |
-| G6 radius/gravity geometry, caches, gravity anchors, parity | `bin/debug/planet_radius_gravity_probe.py` | full probe, seed 11 | pass (`g6.json`) |
-| G3 step-size | `bin/debug/planet_stepped_gate.py --mode step-size` | smoke cohort, 1 world, density 0.3, 200 kyr | pass (`g3_step_size_smoke.json`) |
-| G3 multi-Myr conservation | `bin/debug/planet_stepped_gate.py --mode multimyr` | smoke cohort, 1 world, density 0.3, 50 Myr | pass (`g3_multimyr_smoke.json`) |
-| G3 representative worlds | `bin/debug/planet_stepped_gate.py --mode worlds` | 5 representative worlds, density 0.3, 1 step, renders | pass (`g3_worlds_smoke.json`) |
-| G7 coupled radius/gravity worlds | `bin/debug/planet_stepped_gate.py --mode g7` | smoke cohort, 1 world, density 0.3, 200 kyr fine/coarse schedules, plus non-Earth density sweep (all three labels at 1× and 4×, 1 step 20 kyr) | pass (`g7_smoke.json`): worlds/ledgers/renders valid; fine small high-g plate speed 0.478× Earth, large low-g runtime 1.103×; coarse runtime 1.134× (gate 1.15); relief direction and dynamics bounds checked on both schedules; both schedule metrics and start source/age recorded; density sweep valid with max relative ledger delta 3.2e-15 and actual 1×/4× pairs; actual split/merge events recorded (0 in the 200 kyr smoke) |
-| G4 runtime comparison | `bin/debug/planet_runtime_probe.py --compare` | matched baseline `b9999c45` and current, 1 smoke world, climate density 0.5, 5 repeats | pass (`g4_runtime_smoke.json`) |
+## MVS-1 and MVS-2 gate status (interim)
 
-### Scope and deviations recorded honestly
+| Gate | Status | Run / evidence |
+|---|---|---|
+| G0 Earth parity | **Interim pass** | Seed-11 generation + 1 Myr step vs baseline `b9999c45`; SHA-256 identical (`g0_earth_parity.json`) |
+| G1 controls, validation, API/UI | **Interim pass** | Landed in PR #1284; unit/API/frontend checks recorded on #1283 |
+| G2 radiation/star/pressure/water/wobble/moons/day/year | **Interim pass** | Full probe, seed 11, climate density 0.5 (`g2.json`) |
+| G3 step-size | **Interim pass (owner criterion)** | Full `eval20`: 20/20 rows (`g3_step_size_eval20.json`), using the owner-approved `land_fraction` absolute tolerance ≤0.002; heldout stopped at 18/20 rows, where two land-fraction rows pass under the same criterion and no other row fails |
+| G3 multi-Myr conservation | **Interim fail** | Full `eval20`: 20/20 rows complete (`g3_multimyr_eval20.json`); one intermediate shoreline transient (`seed=779928411`, 200 Myr) under [#1321](https://github.com/adubey/mantle-bloom/issues/1321) |
+| G3 representative worlds | **Interim pass** | Full five representative worlds, density 1/4, renders (`g3_worlds_full.json`) |
+| G4 runtime comparison | **Interim pass (owner accepted/explained)** | Full `eval20` (`g4_eval20.json`): defaults within budget (d1 1.107×, d4 1.077×), active controls 0.565×/0.585×, no new arrays; animation controls snapshot 1.312× (~8 µs absolute) owner-accepted; save-size growth comes from post-RFC 0023/current-main state (post-RFC 0023 baseline 46.09 MB vs old `b9999c45` 28.57 MB and RFC 0025 branch 44.28 MB) |
+| G5 documentation and UI boundaries | **Interim pass** | Landed in PR #1284; revisit against current `main` when gates rerun |
+| G6 radius/gravity geometry, caches, gravity anchors, parity | **Interim pass** | Full probe, seed 11 (`g6.json`) |
+| G7 coupled radius/gravity worlds | **Interim fail** | Jobs stopped early: `eval20` 47/60 and `heldout` 38/60 completed rows (`interim_failures.json`); 24 transient shoreline failures under [#1321](https://github.com/adubey/mantle-bloom/issues/1321) (23 fine, 1 coarse), no other failure category |
 
-- The saved `eval20`/`heldout` evaluation corpus is not present in this checkout. The gate scripts
-  reconstruct cohort starting states from the deterministic corpus plan when saves are absent; a
-  full eval20 run that reconstructs 30–200 Myr ages at cohort densities (1× and 4×) is many hours of
-  simulation per mode and was not run for this iteration. The JSON results above are explicitly
-  smoke-cohort measurements, not full-cohort acceptance evidence. The full eval20/heldout G3/G4/G7
-  runs remain to be recorded before final RFC acceptance.
+Smoke evidence remains available in `g3_step_size_smoke.json`, `g3_multimyr_smoke.json`,
+`g3_worlds_smoke.json`, `g4_runtime_smoke.json`, and `g7_smoke.json` for quick regression runs.
+
+### Scope, failure classes and deviations recorded honestly
+
+- **Failure-class tracking.** [#1321](https://github.com/adubey/mantle-bloom/issues/1321) covers
+  the only unresolved failure class: intermediate `shoreline_matches_budget` residuals that recover
+  by the final step. It affects G7 radius/gravity worlds (density 1 and 4, fine schedule and one
+  coarse row) and one G3 multi-Myr row; final ledgers pass. The other observed issues are resolved
+  or explained, not open bugs: the G3 near-all-ocean `land_fraction` relative threshold is handled
+  by the owner-approved absolute tolerance (`0.002`, >3× the largest failing absolute difference
+  `0.000455`), the G4 animation-frame controls snapshot is owner-accepted (~8 µs), and the G4
+  save-size increase is caused by later `main` changes rather than RFC 0025.
+- **Gate runs are interim and incomplete.** The saved `eval20`/`heldout` evaluation corpus is not
+  present in this checkout, so gate scripts reconstruct planned ages from the deterministic corpus
+  plan. Full G3 step-size, G3 multi-Myr, G3 worlds, and G4 `eval20` runs completed; G3 heldout
+  stopped at 18/20 and G7 stopped at 47/60 `eval20` and 38/60 `heldout` completed rows. Full gate
+  reruns after #1321 use the faster glacier solve now on `main`.
 - Round-8 review fixes snap a non-default generation that lands in a basin-spill gap to the
   nearest representable shoreline budget (updating and logging the resulting multiplier so
   `measured liquid + trapped == multiplier × reference`), keep mature corpus entries that share
@@ -102,6 +119,27 @@ PYTHONPATH=backend backend/.venv/bin/python bin/debug/planet_stepped_gate.py \
     --g7-fine-steps 2 --g7-coarse-steps 1 --world-steps 1 \
     --world-step-years 20000 --render-width 64 --render-height 32 \
     --out analysis/issue1283/g7_smoke.json
+```
+
+Full-cohort interim evidence (reconstructed corpus starts; checkpoint/start-cache paths are
+machine-local and stay out of the repository):
+
+```bash
+PYTHONPATH=backend backend/.venv/bin/python bin/debug/planet_stepped_gate.py \
+    --mode step-size --cohort eval20 --out analysis/issue1283/g3_step_size_eval20.json
+PYTHONPATH=backend backend/.venv/bin/python bin/debug/planet_stepped_gate.py \
+    --mode multimyr --cohort eval20 --out analysis/issue1283/g3_multimyr_eval20.json
+PYTHONPATH=backend backend/.venv/bin/python bin/debug/planet_stepped_gate.py \
+    --mode worlds --out analysis/issue1283/g3_worlds_full.json
+PYTHONPATH=backend backend/.venv/bin/python bin/debug/planet_runtime_probe.py \
+    --compare --baseline <baseline-eval20.json> --current <current-eval20.json> \
+    --out analysis/issue1283/g4_eval20.json
+PYTHONPATH=backend backend/.venv/bin/python bin/debug/planet_stepped_gate.py \
+    --mode g7 --cohort eval20 --g7-workers 3 \
+    --checkpoint <g7_eval20.json> --out analysis/issue1283/g7_eval20.json
+PYTHONPATH=backend backend/.venv/bin/python bin/debug/planet_stepped_gate.py \
+    --mode heldout --cohort heldout \
+    --checkpoint <g3_heldout.json> --out analysis/issue1283/g3_heldout.json
 ```
 
 Runtime baseline/current comparison uses the same probe copied temporarily into the detached

@@ -2,7 +2,7 @@
   "rfc": "0025",
   "gate": "G2",
   "script": "bin/debug/planet_parameters_probe.py",
-  "commit": "b01f3e99ab35953132a48c0ef5e2856e5318c8aa",
+  "commit": "f177dfd37a9aa4f708ffb59b3e4129f85667bbb0",
   "seed": 11,
   "climate_density": 0.5,
   "node_density": 0.3,
@@ -704,5 +704,5 @@
     "year_length": true
   },
   "pass": true,
-  "elapsed_seconds": 12.536443750024773
+  "elapsed_seconds": 19.83553858299274
 }
