@@ -1,11 +1,32 @@
-# RFC 0005: Balance continental recycling at trenches
+# RFC 0005 (withdrawn): Balance continental recycling at trenches
 
-- **Status:** Draft
-- **Date:** 2026-10-13; evidence refreshed 2026-10-14 (#403)
+- **Status:** Withdrawn (2026-12-25)
+- **Date:** 2026-10-13; evidence refreshed 2026-10-14 (#403); withdrawn 2026-12-25
 - **Related:** #120 (land fraction decline), #177 (margin retreat budget), #276 and #320
   (collision sinks), #297 (mobile cover),
-  [#408](https://github.com/adubey/mantle-bloom/issues/408) (current sink-ranking diagnosis); RFCs [0002](abandoned/0002-craton-trench-attrition.md) (withdrawn),
-  [0006](0006-intra-oceanic-arcs.md)
+  [#408](https://github.com/adubey/mantle-bloom/issues/408) (current sink-ranking diagnosis),
+  [#412](https://github.com/adubey/mantle-bloom/issues/412) (gate scope and threshold revisit);
+  RFCs [0002](0002-craton-trench-attrition.md) (withdrawn),
+  [0006](../0006-intra-oceanic-arcs.md)
+
+## Outcome
+
+**Withdrawn on 2026-12-25 on the project owner's decision.** The draft remained blocked on
+its `#408` sink-ranking gate and `#412` threshold revisit, and the owner concluded that the
+underlying continental-loss problem no longer warrants this RFC's implementation plan after
+subsequent model changes (including [RFC 0023](../0023-slabs-and-persistent-boundaries.md)).
+`#408` and `#412` were closed as not planned.
+
+- **Nothing from this RFC landed.** None of the proposed channel splits
+  (`sediment_subducted_m3`, `margin_subducted_m3`, `craton_attrited_m3`), G/E/D/T/S/A/P flux
+  diagnostics, accommodation-limited routing, accretionary-prism offscraping, or arc
+  sediment returns were implemented, so there is no code to keep or remove.
+- **No continental-ledger re-baseline was run after RFC 0023.** The `#403` evidence below
+  remains the last full `continental_ledger` sink measurement on `2562f63`; the acceptance
+  and falsification criteria below were not tested.
+- **Left open:** the pre-existing standalone issue
+  [#304](https://github.com/adubey/mantle-bloom/issues/304) (offshore sediment export and
+  trench subduction rates) predates this RFC and remains independent.
 
 ## Problem
 
@@ -46,8 +67,8 @@ model's continents are Earth-sized. Later windows describe a degenerate world.
 **Current-main baseline, post-#358 (`2562f63`, #403).** The fresh experiments use
 `world.generate_world(seed)` with all other arguments default, density 1, 5 Myr steps,
 100 Myr checkpoints and no control overrides. The split cooldown is a physical 2 Myr.
-[The reproducibility record](../analysis/issue403/README.md) gives commands, controls,
-checksums and definitions; [tuning.json](../analysis/issue403/tuning.json) contains the
+[The reproducibility record](../../analysis/issue403/README.md) gives commands, controls,
+checksums and definitions; [tuning.json](../../analysis/issue403/tuning.json) contains the
 serial tuning-seed results. These are new generated worlds, separate from the historical
 save. Rates below are terminal ledger fluxes, not gross geological production.
 
@@ -83,7 +104,7 @@ Terminal flux falls from 6.784 km³/yr in the first Gyr to 1.870 and 1.554 km³/
 next two as inventory and area collapse. Deep subduction is 5.500, 1.733 and 1.427
 km³/yr; this one seed does not change the sink-ranking gate, and its −9.119 M km³ balance
 residual remains separate from physical fluxes. Full rates are in
-[the #403 evidence](../analysis/issue403/README.md).
+[the #403 evidence](../../analysis/issue403/README.md).
 
 The direct `cratons.attrite` tap bounds its continental contribution: the code removes
 the per-cell minimum of craton loss and available continental material from the tracer.
