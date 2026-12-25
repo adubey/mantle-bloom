@@ -58,38 +58,28 @@ _STAGE_RE = re.compile(
 _FINAL_RE = re.compile(r"MANTLE_BLOOM_ICE_PROFILE\s+final_us=(\d+)")
 
 
-def _parse_override(text: str) -> tuple[str, object]:
-    key, _, raw = text.partition("=")
-    fields = {f.name: f for f in dataclasses.fields(ice_sheet.MarchCost)}
-    if key not in fields:
-        raise SystemExit(f"unknown MarchCost field {key!r}; known: {sorted(fields)}")
-    value = json.loads(raw) if raw not in ("hold", "endpoint") else raw
-    return key, value
+from probe_822_march_cost import _parse_override  # noqa: E402
 
 
 def _load_world_compat(raw: bytes):
-    """Load a save, backfilling `planet_radius_km` on legacy Fault/FaultSystem if absent."""
+    """Load a save, backfilling `planet_radius_km` on legacy v5 Fault/FaultSystem if absent."""
     try:
         return persistence.load_world_bytes(raw)
-    except TypeError as exc:
-        if "planet_radius_km" not in str(exc):
+    except persistence.CorruptSaveError as exc:
+        if "Fault" not in str(exc):
             raise
-        from app import faults
+        from app import npz_save
 
-        def _wrap_init(orig):
-            def _wrapped(self, *args, **kwargs):
-                kwargs.setdefault("planet_radius_km", 6371.0)
-                return orig(self, *args, **kwargs)
-            return _wrapped
-
-        orig_f, orig_fs = faults.Fault.__init__, faults.FaultSystem.__init__
-        faults.Fault.__init__ = _wrap_init(orig_f)
-        faults.FaultSystem.__init__ = _wrap_init(orig_fs)
+        orig = dict(npz_save._BACKFILL_DCLIST_FIELDS)
+        for cls_name in ("app.faults.Fault", "app.faults.FaultSystem"):
+            npz_save._BACKFILL_DCLIST_FIELDS[cls_name] = (
+                npz_save._BACKFILL_DCLIST_FIELDS.get(cls_name, frozenset()) | {"planet_radius_km"}
+            )
         try:
             return persistence.load_world_bytes(raw)
         finally:
-            faults.Fault.__init__ = orig_f
-            faults.FaultSystem.__init__ = orig_fs
+            npz_save._BACKFILL_DCLIST_FIELDS.clear()
+            npz_save._BACKFILL_DCLIST_FIELDS.update(orig)
 
 
 def _generate(spec: str, out: Path, warmup_myr: float | None = None) -> None:
@@ -370,6 +360,8 @@ def main() -> None:
         ice_sheet.MARCH_SUBSTEP_YEARS = ns.substep_years
     raw = ns.save.read_bytes()
     world = _load_world_compat(raw)
+    if ns.substep_years is not None:
+        world.glacier_step_years = ns.substep_years
     ice_sheet.MARCH_LOG.clear()
     clock = _install_timers()
 

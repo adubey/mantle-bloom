@@ -2200,6 +2200,37 @@ def test_default_march_logs_pair_settles_only(monkeypatch):
     assert entry["period"] is None and entry["trend_changes"] == []
 
 
+@pytest.mark.usefixtures("march_glaciers")
+@pytest.mark.parametrize(
+    "preset",
+    ["approx-root-loose", "approx-pred", "approx-bed-jump", "approx-fast-ramp", "approx-semi-2k", "approx-combined"],
+)
+def test_issue1263_approx_presets_cover_step_and_close_ledger(monkeypatch, preset):
+    """#1263 opt-in approximate presets integrate the full step and keep ice/land ledgers closed."""
+    fields, entry = _march_with(monkeypatch, ice_sheet.march_cost(preset), 40_000)
+    assert entry["marched_years"] + entry["held_years"] == pytest.approx(40_000.0)
+    ledger = fields.ice.ledger
+    assert abs(ledger.residual_m3) <= 1e-3 * max(ledger.accumulation_m3, ledger.closing_m3, 1.0)
+
+
+@pytest.mark.usefixtures("march_glaciers")
+def test_bed_budget_jump_holds_settled_time_while_applying_abrasion(monkeypatch):
+    """#1263 Avenue B: bed-budget jumps hold settled D3 time in bounded bed-cut chunks
+    instead of stalling at the 1 cm per-substep threshold, while still abrading the bed."""
+    cost = ice_sheet.MarchCost(
+        trend=True, trend_max_substep_years=1_000.0, recurrence=True,
+        bed_budget_max_cut_m=5.0, trend_fast_ramp=True,
+    )
+    fields, entry = _march_with(monkeypatch, cost, 100_000)
+    assert entry["marched_years"] + entry["held_years"] == pytest.approx(100_000.0)
+    assert entry["bed_budget_jumps"] >= 1
+    assert entry["held_years"] > 0.0
+    assert entry["applied_glacial_abrasion_m3"] > 0.0
+    ledger = fields.ice.ledger
+    assert abs(ledger.residual_m3) <= 1e-3 * max(ledger.accumulation_m3, ledger.closing_m3, 1.0)
+
+
+
 def test_compute_hydrology_pit_with_uphill_spill_and_channel_ridge_has_no_flow_cycles():
     # Issue #1265: minimal pit-with-uphill-spill world where a channeled ridge node (11) has a
     # lower non-channel neighbor to the ocean (15) while channel preference routes it back into

@@ -732,6 +732,14 @@ def test_march_cost_default_is_the_trend_1k_march():
         ice_sheet.MarchCost(cap_fill="extrapolate")
     with pytest.raises(ValueError):
         ice_sheet.MarchCost(max_substeps=1)
+    with pytest.raises(ValueError):
+        ice_sheet.MarchCost(root_tolerance_m=0.0)
+    with pytest.raises(ValueError):
+        ice_sheet.MarchCost(trial_flotation_passes=-1)
+    with pytest.raises(ValueError):
+        ice_sheet.MarchCost(plastic_predictor_tol=0.0)
+    with pytest.raises(ValueError):
+        ice_sheet.MarchCost(bed_budget_max_cut_m=-1.0)
 
 
 def _patchy_positive(points, seed=822):
