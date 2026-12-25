@@ -89,6 +89,39 @@ def test_only_a_flat_stretch_above_200_km_counts():
     assert "flat" in sections.check_slab(_slab(lengths_km=(50.0,) * 14, flat_row=2))
 
 
+def test_the_drawn_path_ends_exactly_at_the_deepest_marker():
+    # A long last segment jumps from well above 200 km to far below it.
+    slab = _slab(lengths_km=(50.0, 50.0, 50.0, 50.0, 180.0))
+    x, depth = slab.down_to(sections.MARKER_MAX_DEPTH_KM)
+    assert depth[-1] == sections.MARKER_MAX_DEPTH_KM and x[-1] == slab.x_at_depth(sections.MARKER_MAX_DEPTH_KM)
+    assert np.all(np.diff(depth) > 0)
+
+
+def test_a_short_path_is_not_extended():
+    x, depth = _slab(lengths_km=(50.0,)).down_to(sections.MARKER_MAX_DEPTH_KM)
+    assert len(x) == 2 and depth[-1] < sections.MARKER_MAX_DEPTH_KM
+
+
+@pytest.mark.parametrize("dip_deg", [42.5, 68.0])
+def test_the_underside_is_the_full_thickness_across_the_plate(dip_deg):
+    along = np.array([0.0, 100.0, 200.0])
+    x, depth = along * math.cos(math.radians(dip_deg)), along * math.sin(math.radians(dip_deg))
+    under_x, under_depth = sections.lower_face(x, depth, 40.0)
+    normal = np.array([-math.sin(math.radians(dip_deg)), math.cos(math.radians(dip_deg))])
+    across = np.stack([under_x - x, under_depth - depth], axis=1) @ normal
+    np.testing.assert_allclose(across, 40.0)
+
+
+def test_the_underside_keeps_its_thickness_through_a_bend():
+    x, depth = np.array([0.0, 100.0, 140.0]), np.array([5.0, 80.0, 180.0])
+    under_x, under_depth = sections.lower_face(x, depth, 30.0)
+    for i in (0, 1):
+        step = np.array([x[i + 1] - x[i], depth[i + 1] - depth[i]])
+        normal = np.array([-step[1], step[0]]) / np.linalg.norm(step)
+        for j in (i, i + 1):
+            assert float(np.array([under_x[j] - x[j], under_depth[j] - depth[j]]) @ normal) == pytest.approx(30.0)
+
+
 def test_the_plate_thickness_is_the_mean_of_the_rows():
     assert _slab(thickness_km=33.0).thickness_km == pytest.approx(33.0)
 
@@ -180,7 +213,8 @@ def test_button_positions_are_percentages_of_the_picture():
 
 
 def _sites(*ids):
-    return [{"id": name, "lat_deg": 10.0, "lon_deg": 20.0, "bearing_deg": 359.8, "gates": {"base": 50.0}} for name in ids]
+    return [{"id": name, "lat_deg": 10.0, "lon_deg": 20.0, "bearing_deg": 359.8, "gates": {"base": 50.0},
+             "profile": {"plate_base_depth_km": [54.0, 30.0]}} for name in ids]
 
 
 def test_a_rebuild_is_held_to_the_approved_sites():
@@ -190,7 +224,9 @@ def test_a_rebuild_is_held_to_the_approved_sites():
     assert sections.approval_differences(approved, same, 6371.0) == []
     assert sections.approval_differences(approved, sections.approval_record(1, 40, _sites("ridge-1", "trench-2")), 6371.0)
     assert "sites" in sections.approval_differences(approved, sections.approval_record(1, 60, _sites("ridge-1")), 6371.0)[0]
-    for change in ({"lat_deg": 10.05}, {"bearing_deg": 2.0}, {"gates": {"base": 52.0}}):
+    # The last change is a flank that thinned while every gate still passed.
+    for change in ({"lat_deg": 10.05}, {"bearing_deg": 2.0}, {"gates": {"base": 52.0}},
+                   {"profile": {"plate_base_depth_km": [24.0, 30.0]}}):
         moved = sections.approval_record(1, 60, _sites("ridge-1", "trench-2"))
         moved["sites"][1].update(change)
         assert sections.approval_differences(approved, moved, 6371.0), change

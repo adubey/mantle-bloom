@@ -86,6 +86,27 @@ class SlabPath:
             return None
         return float(np.interp(depth_km, self.depth_km, self.distance_km))
 
+    def down_to(self, depth_km: float) -> tuple[np.ndarray, np.ndarray]:
+        """The path's points down to `depth_km`, ending exactly there when the plate reaches it."""
+        above = self.depth_km < depth_km
+        x, depth = self.distance_km[above], self.depth_km[above]
+        crossing = self.x_at_depth(depth_km)
+        if crossing is None:
+            return x, depth
+        return np.append(x, crossing), np.append(depth, depth_km)
+
+
+def lower_face(distance_km: np.ndarray, depth_km: np.ndarray, thickness_km: float) -> tuple[np.ndarray, np.ndarray]:
+    """The sinking plate's underside: `thickness_km` from its top, measured across the plate (not straight down).
+    At a bend the two segments' normals are mitred, so both keep that thickness."""
+    step_x, step_z = np.diff(distance_km), np.diff(depth_km)
+    length = np.hypot(step_x, step_z)
+    normals = np.stack([-step_z / length, step_x / length], axis=1)
+    before = np.concatenate([normals[:1], normals])
+    after = np.concatenate([normals, normals[-1:]])
+    mitre = (before + after) / (1.0 + np.sum(before * after, axis=1))[:, None]
+    return distance_km + thickness_km * mitre[:, 0], depth_km + thickness_km * mitre[:, 1]
+
 
 def radius_m(world) -> float:
     return float(getattr(world, "planet_radius_km", lithosphere.PLANET_RADIUS_M / 1000.0)) * 1000.0
@@ -326,9 +347,11 @@ def ridge_candidate(world, front, plate_a, plate_b) -> tuple[dict | None, str | 
     centre, _ = contact_fronts.front_world_midpoint_and_upper_normal(front, {plate_a.plate_id: plate_a, plate_b.plate_id: plate_b})
     # A ridge has no attached side, so no upper normal: cut along the front's own A-to-B normal.
     direction = unit_tangent(centre, front.normal)
-    axis = ownership_change(sample(world, centre, direction, OPEN_WINDOW_KM, SEARCH_STEP_KM))
+    search = sample(world, centre, direction, OPEN_WINDOW_KM, SEARCH_STEP_KM)
+    # A third plate near a junction must not stand in for this front, whose speed the page will quote.
+    axis = ownership_change(search, plate_a.plate_id, plate_b.plate_id)
     if axis is None:
-        return None, "no plate boundary on the section"
+        return None, "the front's own two plates do not meet on the section"
     centre, direction = advance(centre, direction, axis, radius)
     profile = sample(world, centre, direction, OPEN_WINDOW_KM)
     opening = -closing_cm_per_yr(plate_a, plate_b, centre, direction, radius)
@@ -363,13 +386,13 @@ def trench_candidate(world, front, plate_a, plate_b, rows) -> tuple[dict | None,
         "upper_base_at_target_km": profile.at("plate_base_depth_km", target),
         "target_x_km": target,
     }
-    shown = slab.depth_km <= MARKER_MAX_DEPTH_KM + 100.0
+    drawn_x, drawn_depth = slab.down_to(MARKER_MAX_DEPTH_KM)
     return _site(
         "trench", front.front_id, centre, direction, profile, gates,
         closing_cm_per_yr=round(closing, DECIMALS),
         target_x_km=round(target, DECIMALS),
         marker_max_km=round(slab.x_at_depth(MARKER_MAX_DEPTH_KM), DECIMALS),
-        slab={"distance_km": _rounded(slab.distance_km[shown]), "top_depth_km": _rounded(slab.depth_km[shown]),
+        slab={"distance_km": _rounded(drawn_x), "top_depth_km": _rounded(drawn_depth),
               "thickness_km": round(slab.thickness_km, DECIMALS)},
     ), None
 
@@ -467,14 +490,19 @@ def guide_block() -> dict:
 # --- holding a rebuild to the planet the owner approved -------------------------------------------
 
 
+def _section_moved(old: dict, new: dict) -> bool:
+    return old.keys() != new.keys() or any(
+        len(new[key]) != len(values) or np.max(np.abs(np.subtract(new[key], values))) > 1.0 for key, values in old.items())
+
+
 def approval_record(seed: int, steps_myr: int, sites: list[dict]) -> dict:
-    keys = ("id", "lat_deg", "lon_deg", "bearing_deg", "gates")
+    keys = ("id", "lat_deg", "lon_deg", "bearing_deg", "gates", "profile")
     return {"seed": seed, "steps_myr": steps_myr, "sites": [{k: site[k] for k in keys} for site in sites]}
 
 
 def approval_differences(approved: dict, record: dict, radius_km: float) -> list[str]:
-    """How a rebuild differs from the approved sites: ids, seed and steps exactly, positions and depths within
-    1 km, directions within 1 degree."""
+    """How a rebuild differs from the approved sites: ids, seed and steps exactly; positions, gate values and every
+    depth of the section the owner saw within 1 km; directions within 1 degree."""
     out = [f"{key}: approved {approved[key]}, built {record[key]}" for key in ("seed", "steps_myr") if approved[key] != record[key]]
     ids = [site["id"] for site in approved["sites"]], [site["id"] for site in record["sites"]]
     if ids[0] != ids[1]:
@@ -487,4 +515,6 @@ def approval_differences(approved: dict, record: dict, radius_km: float) -> list
             out.append(f"{old['id']}: the section turned more than 1 degree")
         if old["gates"].keys() != new["gates"].keys() or any(abs(new["gates"][k] - v) > 1.0 for k, v in old["gates"].items()):
             out.append(f"{old['id']}: a gate value moved by more than 1 km")
+        if _section_moved(old["profile"], new["profile"]):
+            out.append(f"{old['id']}: the section's shape moved by more than 1 km")
     return out

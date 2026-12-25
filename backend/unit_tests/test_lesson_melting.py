@@ -13,7 +13,7 @@ import sys
 import numpy as np
 import pytest
 
-from app import lesson_melting, persistence, plumes
+from app import contact_fronts, cross_section, geometry, lesson_melting, persistence, plumes, render_image
 from app import lesson_melting_sections as sections
 from app.world import generate_world, step_world
 
@@ -116,6 +116,66 @@ def test_the_loader_refuses_a_hand_edit_and_a_missing_file(built, tmp_path):
         lesson_melting.load(path)
     with pytest.raises(lesson_melting.MeltingDataUnavailable, match="cannot read"):
         lesson_melting.load(tmp_path / "none.json")
+
+
+def test_a_ridge_opens_the_way_the_model_classes_it(small_save, monkeypatch):
+    monkeypatch.setattr(sections, "check_ridge", lambda *a, **k: None)
+    world = persistence.load_world_bytes(small_save)
+    built = [(front, a, b, sections.ridge_candidate(world, front, a, b)[0])
+             for front, a, b, _ in sections._active_fronts(world, "divergent")]
+    sites = [entry for entry in built if entry[3] is not None]
+    assert sites
+    for front, plate_a, plate_b, site in sites:
+        centre = geometry.latlon_to_xyz(np.radians(site["lat_deg"]), np.radians(site["lon_deg"]))
+        direction = sections.unit_tangent(centre, front.normal)
+        assert contact_fronts._boundary_class(plate_a, plate_b, centre, direction) == "divergent"
+        assert site["opening_cm_per_yr"] > 0
+
+
+def test_a_ridge_without_its_own_two_plates_on_the_section_is_refused(small_save):
+    world = persistence.load_world_bytes(small_save)
+    front, plate_a, plate_b, _ = next(iter(sections._active_fronts(world, "divergent")))
+    stranger = next(p for p in world.plates if p.plate_id not in front.plate_ids and p.node_count())
+    assert sections.ridge_candidate(world, front, stranger, plate_b)[0] is None
+
+
+def test_raising_the_sea_and_the_land_together_changes_no_section(small_save, monkeypatch):
+    world = persistence.load_world_bytes(small_save)
+    centre, direction = np.array([1.0, 0.0, 0.0]), np.array([0.0, 1.0, 0.0])
+    before = sections.sample(world, centre, direction, sections.OPEN_WINDOW_KM)
+    real = cross_section._sample_fields
+
+    def raised(world, points):
+        fields, continental, node_xyz = real(world, points)
+        return {**fields, "elevation": fields["elevation"] + 300.0}, continental, node_xyz
+
+    monkeypatch.setattr(cross_section, "_sample_fields", raised)
+    world.sea_level_m += 300.0
+    after = sections.sample(world, centre, direction, sections.OPEN_WINDOW_KM)
+    for name in ("surface_depth_km", "crust_base_depth_km", "plate_base_depth_km"):
+        np.testing.assert_allclose(getattr(after, name), getattr(before, name), atol=1e-9)
+
+
+def test_buttons_fall_within_2_px_of_the_point_on_the_picture(small_save):
+    """The elevation map fits the points it draws, the buttons the whole sphere (#1219 plan v2.1)."""
+    world = persistence.load_world_bytes(small_save)
+    width, height = sections.PICTURE_SIZE
+    rotation = np.eye(3)
+    projection = sections.PICTURE_PROJECTION
+    grid = render_image._render_grid_arrays(world, projection, rotation, False, include_surface_ice=True, smooth_sea_ice=True)
+    drawn = [grid[0]]
+    for plate in world.plates:
+        info = render_image._plate_tectonics(projection, plate, rotation)
+        drawn += [info["boundary"]] if len(info["boundary"]) else []
+        drawn += [info["pole"][None, :]] if info["pole"] is not None else []
+    padding = render_image.PADDING_PX * width / render_image.REFERENCE_WIDTH_PX
+    fit = render_image._fit_view(np.concatenate(drawn), width, height, padding)
+    for lat, lon in ((0.0, 0.0), (80.0, 0.0), (-80.0, 170.0), (45.0, -170.0), (0.0, 179.0)):
+        point = geometry.latlon_to_xyz(np.radians(lat), np.radians(lon))
+        on_map = render_image._to_pixels(*fit, render_image._project_points(projection, point[None, :]))[0]
+        button = sections.button_position(point)
+        assert abs(button["x_pct"] * width / 100.0 - on_map[0]) <= 2.0, (lat, lon)
+        assert abs(button["y_pct"] * height / 100.0 - on_map[1]) <= 2.0, (lat, lon)
 
 
 def test_the_loader_does_not_import_the_simulation():

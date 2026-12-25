@@ -28,6 +28,7 @@ import time
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "backend"))
 
+import numpy as np  # noqa: E402
 from PIL import Image, ImageDraw  # noqa: E402
 
 from app import lesson_melting, persistence, render_image  # noqa: E402
@@ -159,9 +160,8 @@ def _panel(site: dict) -> Image.Image:
     band(profile["surface_depth_km"], profile["crust_base_depth_km"], (96, 112, 128))
     band(profile["crust_base_depth_km"], profile["plate_base_depth_km"], (130, 160, 150))
     if "slab" in site:
-        top = [at(a, d) for a, d in zip(site["slab"]["distance_km"], site["slab"]["top_depth_km"]) if d <= DEPTH_KM]
-        thick = site["slab"]["thickness_km"] * PX_PER_KM
-        draw.polygon(top + [(px, py + thick) for px, py in top[::-1]], fill=(46, 134, 193))
+        _draw_slab(image, site["slab"], at, x)
+        draw = ImageDraw.Draw(image)
         hot_x, hot_y = at(site["target_x_km"], sections.HOT_ROCK_DEPTH_KM)
         draw.ellipse((hot_x - 6, hot_y - 6, hot_x + 6, hot_y + 6), fill=(230, 80, 40))
     else:
@@ -174,6 +174,19 @@ def _panel(site: dict) -> Image.Image:
         draw.text((at(distance, DEPTH_KM)[0] - 8, at(distance, DEPTH_KM)[1] + 8), str(distance), fill=(0, 0, 0))
     draw.text((MARGIN, 8), f"{site['id']} (guided)   depth and distance in km, same scale", fill=(0, 0, 0))
     return image
+
+
+def _draw_slab(image: Image.Image, slab: dict, at, x: list) -> None:
+    """The sinking plate at its true thickness, clipped to the plot."""
+    top_x, top_depth = np.array(slab["distance_km"]), np.array(slab["top_depth_km"])
+    under_x, under_depth = sections.lower_face(top_x, top_depth, slab["thickness_km"])
+    outline = [at(a, d) for a, d in zip(top_x, top_depth)] + [at(a, d) for a, d in zip(under_x[::-1], under_depth[::-1])]
+    layer = image.copy()
+    ImageDraw.Draw(layer).polygon(outline, fill=(46, 134, 193))
+    left, top = (int(v) for v in at(x[0], 0.0))
+    right, bottom = (int(v) for v in at(x[-1], DEPTH_KM))
+    box = (left, top, right + 1, bottom + 1)
+    image.paste(layer.crop(box), box)
 
 
 def preview(sites: list[dict]) -> Image.Image:
