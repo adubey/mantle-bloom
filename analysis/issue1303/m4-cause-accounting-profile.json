@@ -1,0 +1,110 @@
+{
+  "schema": 1,
+  "description": "Compact aggregate of per-body CLR profile counters; aggregate call rows excluded from sums. Profile data is diagnostic, not timing evidence.",
+  "workloads": [
+    {
+      "workload": "Young Density-4",
+      "calls": 183,
+      "body_records": 1514,
+      "rust_source_tree_sha256": "4eeb683fb51eca872f079f71e4104c4fe941b50a4655968a88064c710d5dce08",
+      "extension_sha256": "3cfe17ea3e06654ae0405316fe448e67792214481fe81eae3ad93692b4ba5fe2",
+      "source_revision": "6b2f4920ceb2742ada5cf6986c06622aa0db7307",
+      "backend_dirty": true,
+      "profile_mode": {
+        "profile": true,
+        "audit": false
+      },
+      "repair_attempts": 19915,
+      "repair_successes": 9889,
+      "repair_full_fallbacks": 10026,
+      "repair_fallback_unsafe": 10026,
+      "repair_unsafe_depth_clip": 10026,
+      "repair_nonpositive_step_observations": 1255,
+      "repair_depth_clipped_nodes": 0,
+      "repair_prepare_ns": 594516997,
+      "repair_local_sweep_ns": 358711559,
+      "repair_fallback_sweep_ns": 28957550662,
+      "repair_exterior_reopened_nodes": 33251,
+      "repair_outside_improvements": 33251,
+      "repair_causal_failures": 0
+    },
+    {
+      "workload": "Mature replacement",
+      "calls": 183,
+      "body_records": 4851,
+      "rust_source_tree_sha256": "4eeb683fb51eca872f079f71e4104c4fe941b50a4655968a88064c710d5dce08",
+      "extension_sha256": "3cfe17ea3e06654ae0405316fe448e67792214481fe81eae3ad93692b4ba5fe2",
+      "source_revision": "6b2f4920ceb2742ada5cf6986c06622aa0db7307",
+      "backend_dirty": true,
+      "profile_mode": {
+        "profile": true,
+        "audit": false
+      },
+      "repair_attempts": 90050,
+      "repair_successes": 61939,
+      "repair_full_fallbacks": 28111,
+      "repair_fallback_unsafe": 28111,
+      "repair_unsafe_depth_clip": 28111,
+      "repair_nonpositive_step_observations": 10225,
+      "repair_depth_clipped_nodes": 0,
+      "repair_prepare_ns": 935939454,
+      "repair_local_sweep_ns": 171500523,
+      "repair_fallback_sweep_ns": 44208888336,
+      "repair_exterior_reopened_nodes": 9685,
+      "repair_outside_improvements": 9685,
+      "repair_causal_failures": 0
+    },
+    {
+      "workload": "Seed-30 historical",
+      "calls": 333,
+      "body_records": 1566,
+      "rust_source_tree_sha256": "4eeb683fb51eca872f079f71e4104c4fe941b50a4655968a88064c710d5dce08",
+      "extension_sha256": "3cfe17ea3e06654ae0405316fe448e67792214481fe81eae3ad93692b4ba5fe2",
+      "source_revision": "6b2f4920ceb2742ada5cf6986c06622aa0db7307",
+      "backend_dirty": true,
+      "profile_mode": {
+        "profile": true,
+        "audit": false
+      },
+      "repair_attempts": 22946,
+      "repair_successes": 8435,
+      "repair_full_fallbacks": 14511,
+      "repair_fallback_unsafe": 14511,
+      "repair_unsafe_depth_clip": 14511,
+      "repair_nonpositive_step_observations": 883,
+      "repair_depth_clipped_nodes": 0,
+      "repair_prepare_ns": 533349073,
+      "repair_local_sweep_ns": 107547089,
+      "repair_fallback_sweep_ns": 40719074911,
+      "repair_exterior_reopened_nodes": 462,
+      "repair_outside_improvements": 462,
+      "repair_causal_failures": 0
+    },
+    {
+      "workload": "Seed-30 Density-4",
+      "calls": 400,
+      "body_records": 22469,
+      "rust_source_tree_sha256": "4eeb683fb51eca872f079f71e4104c4fe941b50a4655968a88064c710d5dce08",
+      "extension_sha256": "3cfe17ea3e06654ae0405316fe448e67792214481fe81eae3ad93692b4ba5fe2",
+      "source_revision": "6b2f4920ceb2742ada5cf6986c06622aa0db7307",
+      "backend_dirty": true,
+      "profile_mode": {
+        "profile": true,
+        "audit": false
+      },
+      "repair_attempts": 319211,
+      "repair_successes": 254967,
+      "repair_full_fallbacks": 64244,
+      "repair_fallback_unsafe": 64244,
+      "repair_unsafe_depth_clip": 64244,
+      "repair_nonpositive_step_observations": 97642,
+      "repair_depth_clipped_nodes": 0,
+      "repair_prepare_ns": 2129294825,
+      "repair_local_sweep_ns": 985853222,
+      "repair_fallback_sweep_ns": 256677148912,
+      "repair_exterior_reopened_nodes": 54078,
+      "repair_outside_improvements": 54078,
+      "repair_causal_failures": 0
+    }
+  ]
+}

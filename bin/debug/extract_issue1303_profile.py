@@ -62,6 +62,16 @@ REPAIR_PROFILE_FIELDS = {
     "repair_successes",
     "repair_full_fallbacks",
     "repair_fallback_unsafe",
+    "repair_fallback_audit_forced",
+    "repair_unsafe_missing_source",
+    "repair_unsafe_nonfinite_margin",
+    "repair_nonpositive_step_observations",
+    "repair_unsafe_nonfinite_candidate",
+    "repair_unsafe_noncausal_candidate",
+    "repair_unsafe_settled_improvement",
+    "repair_unsafe_unclassified",
+    "repair_unsafe_depth_clip",
+    "repair_depth_clipped_nodes",
     "repair_fallback_unsupported_graph",
     "repair_fallback_oversized_region",
     "repair_fallback_mid_sweep",
@@ -266,12 +276,24 @@ def extract(path: Path, name: str, timings: list[str], run_path: Path, expected_
                     raise ValueError(f"{path}: body {index} repair attempt outcomes do not reconcile")
                 reason_total = sum(body[field] for field in (
                     "repair_fallback_unsafe",
+                    "repair_fallback_audit_forced",
                     "repair_fallback_unsupported_graph",
                     "repair_fallback_oversized_region",
                     "repair_fallback_mid_sweep",
                 ))
                 if reason_total != body["repair_full_fallbacks"]:
                     raise ValueError(f"{path}: body {index} fallback reasons do not reconcile")
+                unsafe_cause_total = sum(body[field] for field in (
+                    "repair_unsafe_missing_source",
+                    "repair_unsafe_nonfinite_margin",
+                    "repair_unsafe_nonfinite_candidate",
+                    "repair_unsafe_noncausal_candidate",
+                    "repair_unsafe_settled_improvement",
+                    "repair_unsafe_unclassified",
+                    "repair_unsafe_depth_clip",
+                ))
+                if unsafe_cause_total != body["repair_fallback_unsafe"]:
+                    raise ValueError(f"{path}: body {index} unsafe causes do not reconcile")
         workers = outer.get("rayon_workers", 0) if outer else 0
         per_body = [arm_work(body) for body in bodies]
         repair_fields = sorted(REPAIR_PROFILE_FIELDS)

@@ -267,8 +267,15 @@ def test_extractor_accepts_clr_and_preserves_domain_size(tmp_path):
         "final_budget_reductions": 0, "peak_working_shape_capacity_bytes": 0,
         "peak_scratch_growth_bytes": 0,
         "repair_attempts": 3, "repair_successes": 2, "repair_full_fallbacks": 1,
-        "repair_fallback_unsafe": 1, "repair_fallback_unsupported_graph": 0,
+        "repair_fallback_unsafe": 1, "repair_fallback_audit_forced": 0,
+        "repair_fallback_unsupported_graph": 0,
         "repair_fallback_oversized_region": 0, "repair_fallback_mid_sweep": 0,
+        "repair_unsafe_missing_source": 0, "repair_unsafe_nonfinite_margin": 0,
+        "repair_nonpositive_step_observations": 2,
+        "repair_unsafe_nonfinite_candidate": 0, "repair_unsafe_noncausal_candidate": 0,
+        "repair_unsafe_settled_improvement": 0, "repair_unsafe_unclassified": 0,
+        "repair_unsafe_depth_clip": 1,
+        "repair_depth_clipped_nodes": 3,
         "repair_prepare_ns": 10, "repair_local_sweep_ns": 20,
         "repair_aborted_sweep_ns": 30, "repair_fallback_sweep_ns": 40,
         "repair_invalidated_nodes": 4, "repair_invalidated_settled_nodes": 3,
@@ -281,7 +288,9 @@ def test_extractor_accepts_clr_and_preserves_domain_size(tmp_path):
     smaller_fields = {
         **fields,
         "repair_attempts": 1, "repair_successes": 0, "repair_full_fallbacks": 1,
-        "repair_fallback_unsafe": 0, "repair_fallback_mid_sweep": 1,
+        "repair_fallback_unsafe": 0, "repair_fallback_audit_forced": 0,
+        "repair_fallback_mid_sweep": 1,
+        "repair_unsafe_depth_clip": 0,
         "repair_prepare_ns": 3, "repair_local_sweep_ns": 0,
         "repair_aborted_sweep_ns": 5, "repair_fallback_sweep_ns": 7,
     }
@@ -314,6 +323,9 @@ def test_extractor_accepts_clr_and_preserves_domain_size(tmp_path):
     assert summary["calls"][0]["repair_other_body_totals"]["repair_aborted_sweep_ns"] == 5
     assert summary["calls"][0]["repair_totals"]["repair_attempts"] == 4
     assert summary["calls"][0]["repair_totals"]["repair_full_fallbacks"] == 2
+    assert summary["calls"][0]["repair_totals"]["repair_unsafe_depth_clip"] == 1
+    assert summary["calls"][0]["repair_totals"]["repair_nonpositive_step_observations"] == 4
+    assert summary["calls"][0]["repair_totals"]["repair_depth_clipped_nodes"] == 6
 
 
 def test_extractor_rejects_bench_run_without_runtime_block(tmp_path):
