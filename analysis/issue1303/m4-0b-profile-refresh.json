@@ -1,6 +1,10 @@
 {
   "schema": 1,
   "purpose": "Current-source CLR profile refresh after repair_prepare_ns timer de-duplication; output digest payloads match the previous CLR run. Timing is diagnostic only.",
+  "verified_committed_source_revision": "8b4bd214d50cc286fea28f6c40900aa633b5b01f",
+  "verified_committed_rust_source_tree_sha256": "beaacf0fdb4017ebc42df6e5c4b1da8bcaa1f4792b454adba8291eb29147158d",
+  "verified_committed_extension_sha256": "0e3d4aa339ad901899d92b24fd0ddfcfe52ec274355cd13572ea620dc4b9a00e",
+  "provenance_note": "The captured runs were launched from dirty worktree revision 0b17c9c4, but their Rust source-tree and extension fingerprints match clean commit 8b4bd214.",
   "workloads": [
     {
       "workload": "young-d4-warm",

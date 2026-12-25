@@ -69,6 +69,7 @@ REPAIR_PROFILE_FIELDS = {
     "repair_unsafe_nonfinite_candidate",
     "repair_unsafe_noncausal_candidate",
     "repair_unsafe_settled_improvement",
+    "repair_unsafe_signed_zero_tie",
     "repair_unsafe_unclassified",
     "repair_unsafe_depth_clip",
     "repair_depth_clipped_nodes",
@@ -289,6 +290,7 @@ def extract(path: Path, name: str, timings: list[str], run_path: Path, expected_
                     "repair_unsafe_nonfinite_candidate",
                     "repair_unsafe_noncausal_candidate",
                     "repair_unsafe_settled_improvement",
+                    "repair_unsafe_signed_zero_tie",
                     "repair_unsafe_unclassified",
                     "repair_unsafe_depth_clip",
                 ))

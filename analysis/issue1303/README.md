@@ -964,7 +964,29 @@ differential coverage; the other listed M4 adversarial scenarios and timing gate
 
 The zero-step margin path is exercised by `local_flotation_repair_matches_reference_and_uses_a_small_region`: an active repair-region node sits at `phi == d` beside an inactive higher-margin node, producing `step_m == 0`. The fixture observes local zero-step cases and successful repairs, then compares every pass and final geometry against the frozen oracle. It runs both dense and sparse geometry modes through the shared fixture.
 
-After that regression and the review follow-ups, a release extension built from Rust tree `3d11bd60…` (extension `44998249…`) completed registered one-step digests for CL, CLR and CLSR. All ordered calls and final world-step records matched exactly: 550 calls each for the young and mature 100 kyr openings, 1,000 calls for historical seed-30 at 250 kyr, and 1,201 calls for Density-4 seed-30 at 250 kyr. The compact manifest is `m4-4d-current-source-parity.json`; raw digest JSONs/logs and `SHA256SUMS` are in the private capture. Load averages ranged from 13.68 to 28.71, so elapsed times are explicitly excluded. Subsequent changes to test-only snapshot normalization and assertions produced Rust tree `c9f94842…`; rebuilding kept the release extension SHA identical, so the parity result still identifies the same production binary.
+### M4 signed-zero and prospective crossover review fixes
+
+Codex's follow-up found two additional edge cases. Local repair now aborts to the full current-
+state sweep when finite candidate values compare equal but have different IEEE bits, which
+protects the oracle's signed-zero tie order. The prospective size of an exterior reopen is
+checked before adding the node or counting it as a repair, so the growing region cannot cross
+the 75% cutoff and still be reported as a successful local repair.
+
+Two deterministic fixtures use the supplied reproducer geometry. The signed-zero case checks
+dense and sparse repair against every frozen-oracle pass and requires the dedicated fallback
+cause. The seven-node case checks exact pass/final parity and requires a mid-sweep fallback
+before the prospective fourth member would take a five-node region above the 75% limit. The
+cascading repair fixture additionally asserts sweep-time reachability/surface for a node that
+floats out during a local-repair pass. Focused release tests pass 9/9. Profile extraction now
+includes and reconciles the signed-zero fallback cause.
+
+The M4 CLR profile refresh recorded above predates these two fixes and was generated from
+clean source commit `8b4bd214`; it is retained as a diagnostic profile, not current-source
+evidence. Current-source registered CL/CLR/CLSR parity and the fair whole-march timing matrix
+must be rerun after this repair-path change. M4 still has the other plan-v2 adversarial and
+Python scenario gates; M5 and M6 remain open.
+
+The registered one-step CL/CLR/CLSR parity matrix was produced from Rust tree `3d11bd60…` and release extension `44998249…`. All ordered calls and final world-step records matched exactly: 550 calls each for the young and mature 100 kyr openings, 1,000 calls for historical seed-30 at 250 kyr, and 1,201 calls for Density-4 seed-30 at 250 kyr. The compact manifest is `m4-4d-current-source-parity.json`; raw digest JSONs/logs and `SHA256SUMS` are in the private capture. Load averages ranged from 13.68 to 28.71, so elapsed times are explicitly excluded. This is an earlier parity matrix, not the binary at later source revisions. The profile refresh manifest records that the CLR refresh from `0b17c9c4` has Rust tree `beaacf0f…` and extension `0e3d4aa3…`, which match clean commit `8b4bd214`.
 
 Current-source audit-off CLR profile aggregates are in `m4-4d-current-source-cause-profile.json`. Per-body totals, excluding call aggregate rows, are:
 

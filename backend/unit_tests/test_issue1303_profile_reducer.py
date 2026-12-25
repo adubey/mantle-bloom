@@ -273,7 +273,8 @@ def test_extractor_accepts_clr_and_preserves_domain_size(tmp_path):
         "repair_unsafe_missing_source": 0, "repair_unsafe_nonfinite_margin": 0,
         "repair_nonpositive_step_observations": 2,
         "repair_unsafe_nonfinite_candidate": 0, "repair_unsafe_noncausal_candidate": 0,
-        "repair_unsafe_settled_improvement": 0, "repair_unsafe_unclassified": 0,
+        "repair_unsafe_settled_improvement": 0, "repair_unsafe_signed_zero_tie": 0,
+        "repair_unsafe_unclassified": 0,
         "repair_unsafe_depth_clip": 1,
         "repair_depth_clipped_nodes": 3,
         "repair_prepare_ns": 10, "repair_local_sweep_ns": 20,
@@ -291,6 +292,7 @@ def test_extractor_accepts_clr_and_preserves_domain_size(tmp_path):
         "repair_fallback_unsafe": 0, "repair_fallback_audit_forced": 0,
         "repair_fallback_mid_sweep": 1,
         "repair_unsafe_depth_clip": 0,
+        "repair_unsafe_signed_zero_tie": 0,
         "repair_prepare_ns": 3, "repair_local_sweep_ns": 0,
         "repair_aborted_sweep_ns": 5, "repair_fallback_sweep_ns": 7,
     }
