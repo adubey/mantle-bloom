@@ -114,8 +114,9 @@ initialization method unchanged.
 [`planet.effective_wobble`](../../backend/app/planet.py) multiplies both the configured
 amplitude and period by `1 + 0.5 × c × (1 − T)/(1 + T)`. The fraction centres the
 response on Earth and keeps each change within 50%. The proxy does not resolve
-spin resonances. Stronger forcing damps and shortens
-the cycle. Weaker forcing amplifies and lengthens it. T = 1 or c = 0 preserves both
+spin resonances. A tidal index above 1 damps and shortens the cycle. Below 1,
+it amplifies and lengthens the cycle. Doubling planet radius alone quadruples the
+range in metres but leaves the index and wobble unchanged. T = 1 or c = 0 preserves both
 inputs, and zero amplitude always stays zero.
 
 The adjusted amplitude stays within 0–45° and the period within 500–1,500,000 Earth

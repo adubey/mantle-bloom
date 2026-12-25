@@ -699,7 +699,8 @@ Setting `simulate_climate_biomes` `false` drops the world's climate (see
 to a climate forcing (`sea_level_m`, `solar_multiplier`, `ice_age_period_years`, `wind_model`,
 `water_inventory_multiplier` and the RFC 0025 planet fields) on a world whose climate is
 available re-solves it at once, and a queued edit follows the same rule when it is applied.
-Other edits never solve a climate.
+For lunar inputs (count, radius, distance and coupling), only a change in effective tilt
+triggers this solve. Other edits never solve a climate.
 
 RFC 0025 live planet fields: `atmosphere_pressure_bar`, `greenhouse_optical_depth`,
 `water_inventory_multiplier`, `star_temperature_k`, `obliquity_wobble_deg`,

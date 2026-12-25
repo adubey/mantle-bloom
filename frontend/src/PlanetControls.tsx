@@ -67,7 +67,7 @@ function MoonControls({ values, onChange }: {
       <PlanetSlider label="Moon influence on wobble" value={moonWobbleCoupling}
         display={moonWobbleCoupling === 0 ? "Off" : `${+(moonWobbleCoupling * 100).toFixed(1)}%`}
         min={0} max={1} step={0.05} onChange={(v) => onChange("moonWobbleCoupling", v)}
-        note="Off by default. Stronger tides than Earth’s shrink and shorten the wobble. Weaker tides do the reverse. Zero amplitude stays zero." />
+        note="Off by default. A tidal index above 1 shrinks and shortens the wobble. Below 1, it grows and lengthens. Zero amplitude stays zero." />
     </>
   );
 }

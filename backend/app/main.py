@@ -3008,9 +3008,15 @@ def _apply_planet_controls(world: World, req: ControlsRequest) -> None:
 _CLIMATE_FORCING_CONTROLS = (
     "sea_level_m", "solar_multiplier", "ice_age_period_years", "wind_model", "water_inventory_multiplier",
     "atmosphere_pressure_bar", "greenhouse_optical_depth", "star_temperature_k", "obliquity_wobble_deg",
-    "obliquity_wobble_period_years", "moon_count", "moon_size_earth_moons", "moon_distance_km",
-    "moon_wobble_coupling", "day_length_hours", "year_length_earth_years",
+    "obliquity_wobble_period_years", "day_length_hours", "year_length_earth_years",
 )
+
+
+def _climate_forcing_key(world: World) -> tuple:
+    # Lunar edits affect climate only through tilt. In particular, dragging distance
+    # with coupling off must not re-solve the climate on every update (#1289).
+    controls = tuple(getattr(world, name) for name in _CLIMATE_FORCING_CONTROLS)
+    return (*controls, planet.effective_axial_tilt_deg(world))
 
 
 def _apply_controls_locked(
@@ -3024,7 +3030,7 @@ def _apply_controls_locked(
     # Whether the world's climate is current before this edit: only such a world is re-solved
     # after a forcing edit, and a direct and a queued edit follow the same rule (#1295).
     had_current_climate = climate.climate_availability(world) == "available"
-    forcing_before = {name: getattr(world, name) for name in _CLIMATE_FORCING_CONTROLS}
+    forcing_before = _climate_forcing_key(world) if had_current_climate else None
     # Water is applied before sea level; if both are supplied, the level view wins last.
     _apply_planet_controls(world, req)
     if req.sea_level_m is not None:
@@ -3068,10 +3074,7 @@ def _apply_controls_locked(
         world.debug_diagnostics = req.debug_diagnostics
     for name, value in tuning_updates.items():
         setattr(world, name, float(value))
-    if (
-        had_current_climate and world.simulate_climate_biomes
-        and any(getattr(world, name) != forcing_before[name] for name in _CLIMATE_FORCING_CONTROLS)
-    ):
+    if had_current_climate and world.simulate_climate_biomes and _climate_forcing_key(world) != forcing_before:
         climate.publish_climate(world, climate.compute_climate(world, *climate.grid_dimensions(world.climate_density)))
     state = _controls_state(world)
     session.set_controls_snapshot(state)
