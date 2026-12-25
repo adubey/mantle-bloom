@@ -153,6 +153,26 @@ answers, and `WaterLesson.tsx` is the wizard. The rules that keep it honest are 
 - **The map is fail-safe.** If it cannot be fetched or its dataset fingerprint does not match the numbers, the lesson
   shows a short note with a Try again button and carries on with the table alone.
 
+## The melting lesson
+
+"Three ways to melt rock" (`/lessons/melting`, #1219) visits a spreading ridge, a trench where ocean floor sinks under
+ocean floor, and an undersea hotspot volcano on one made-up planet, stepped with plates only.
+
+- **The model and the textbook are kept apart.** The model supplies the places, the plates, the sinking plate and the
+  plume. It has no mantle temperature, water or melting, so the melting curves, rock temperatures, the effect of water
+  and the volcano shapes are textbook values (`frontend/src/lessons/melting/meltingCurve.ts`, after Katz and others,
+  2003, simplified) and the page labels them. The guided volcano is a gentle bulge in the model, so the page draws it
+  as a sketch, labelled as one.
+- **One depth datum.** Every depth is kilometres below the model's sea level, positive downward.
+- **Prepared, not run per request.** `bin/debug/build_melting_lesson.py` steps the planet, picks sites by written rules
+  (`lesson_melting_sections.py`) and writes `backend/app/data/melting_lesson.json` and the map picture.
+  `bin/debug/regenerate_lesson_worlds.py --only melting` does all of it, and installs only if the sites the owner
+  approved (`analysis/issue1219/approved_sites.json`) are still there.
+- **Freshness.** The dataset records the save's checksum and a fingerprint of the files that could change its numbers
+  (`lesson_melting.FINGERPRINT_MANIFEST`). A change to one means re-extracting from the pinned save, not building a new
+  world.
+- **It needs no worker.** `GET /public/lessons/melting` reads the committed file with the standard library.
+
 ## Where the words live
 
 Every sentence a student reads is in `frontend/src/lessons/locales/<language>.json`, one flat
