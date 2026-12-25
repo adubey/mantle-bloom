@@ -58,6 +58,10 @@ C_PROFILE_FIELDS = {
 OPTIMIZED_CACHE_ARMS = {"C", "CL", "CLS", "CLR", "CLSR"}
 REPAIR_ARMS = {"CLR", "CLSR"}
 REPAIR_PROFILE_FIELDS = {
+    "first_pass_floating_trials",
+    "first_pass_floating_ns",
+    "first_pass_nonfloating_trials",
+    "first_pass_nonfloating_ns",
     "repair_attempts",
     "repair_successes",
     "repair_full_fallbacks",
@@ -278,6 +282,13 @@ def extract(path: Path, name: str, timings: list[str], run_path: Path, expected_
                     )
                 if body["repair_attempts"] != body["repair_successes"] + body["repair_full_fallbacks"]:
                     raise ValueError(f"{path}: body {index} repair attempt outcomes do not reconcile")
+                first_pass_trials = (
+                    body["first_pass_floating_trials"] + body["first_pass_nonfloating_trials"]
+                )
+                if first_pass_trials != body["profiles"]:
+                    raise ValueError(
+                        f"{path}: body {index} first-pass trial counters do not reconcile with shape builds"
+                    )
                 reason_total = sum(body[field] for field in (
                     "repair_fallback_unsafe",
                     "repair_fallback_audit_forced",

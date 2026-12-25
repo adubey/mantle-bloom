@@ -269,6 +269,9 @@ def test_extractor_accepts_clr_and_preserves_domain_size(tmp_path):
     run_path = tmp_path / "clr-run.json"
     run_path.write_text(json.dumps(run))
     fields = {
+        "profiles": 4,
+        "first_pass_floating_trials": 2, "first_pass_floating_ns": 30,
+        "first_pass_nonfloating_trials": 2, "first_pass_nonfloating_ns": 70,
         "shadow_ns": 0, "shadow_edges": 0, "shape_ns_by_phase": [0] * 6,
         "repeated_budget_ns": 0, "allocation_ns": 0, "copy_ns": 0,
         "cache_setup_ns": 0, "retention_insert_ns": 0, "unupgraded_rate_ns": 0,
@@ -301,6 +304,9 @@ def test_extractor_accepts_clr_and_preserves_domain_size(tmp_path):
     profile = ", ".join(f"{key}: {value!r}" for key, value in fields.items())
     smaller_fields = {
         **fields,
+        "profiles": 2,
+        "first_pass_floating_trials": 1, "first_pass_floating_ns": 5,
+        "first_pass_nonfloating_trials": 1, "first_pass_nonfloating_ns": 8,
         "repair_attempts": 1, "repair_successes": 0, "repair_full_fallbacks": 1,
         "repair_fallback_unsafe": 0, "repair_fallback_audit_forced": 0,
         "repair_fallback_mid_sweep": 1,
@@ -341,13 +347,26 @@ def test_extractor_accepts_clr_and_preserves_domain_size(tmp_path):
     assert summary["calls"][0]["repair_totals"]["repair_unsafe_depth_clip"] == 1
     assert summary["calls"][0]["repair_totals"]["repair_nonpositive_step_observations"] == 4
     assert summary["calls"][0]["repair_totals"]["repair_depth_clipped_nodes"] == 6
+    assert summary["calls"][0]["first_pass"] == {
+        "floating_trials": 3,
+        "floating_ns": 35,
+        "nonfloating_trials": 3,
+        "nonfloating_ns": 78,
+    }
 
-    legacy_profile_log = tmp_path / "clr-profile-before-signed-zero-counter.log"
+    legacy_profile_log = tmp_path / "clr-profile-before-first-pass-counters.log"
     legacy_profile_log.write_text(
-        profile_log.read_text().replace("repair_unsafe_signed_zero_tie: 0, ", "")
+        profile_log.read_text().replace("first_pass_nonfloating_ns: 70, ", "")
     )
-    legacy_summary = extractor.extract(legacy_profile_log, "clr-legacy", [], run_path, "CLR")
-    assert legacy_summary["calls"][0]["repair_totals"]["repair_unsafe_signed_zero_tie"] == 0
+    with pytest.raises(ValueError, match="missing CLR-specific repair counters"):
+        extractor.extract(legacy_profile_log, "clr-legacy", [], run_path, "CLR")
+
+    inconsistent_trials_log = tmp_path / "clr-profile-inconsistent-first-pass.log"
+    inconsistent_trials_log.write_text(
+        profile_log.read_text().replace("first_pass_nonfloating_trials: 2", "first_pass_nonfloating_trials: 1", 1)
+    )
+    with pytest.raises(ValueError, match="first-pass trial counters do not reconcile"):
+        extractor.extract(inconsistent_trials_log, "clr-inconsistent-trials", [], run_path, "CLR")
 
     inconsistent_log = tmp_path / "clr-profile-inconsistent-cause.log"
     inconsistent_log.write_text(

@@ -1100,20 +1100,23 @@ have failed with provider HTTP 402; no third retry was made.
 
 ### M4 attempt-six and profiling follow-up
 
-Added a deterministic flotation cascade that drops nodes 82 and 194 on the first pass, then
-nodes 188, 190, 191 and 192 on successive passes, and reaches the seventh sweep for the
-plan's final clearing attempt. The test compares every captured pass (raw and clipped surface,
-reachability, active set, mutable `phi`, depth, cover and dropped nodes) to the frozen dense
-oracle in both dense and sparse geometry modes. It also asserts that node 192's depth and cover
-are cleared on attempt six. The focused attempt-six test and all 46 `plastic::tests` pass.
+Added a deterministic flotation cascade that drops nodes 82 and 194 on attempt one, followed
+by nodes 188, 190, 191 and 192 on attempts two through five. The test compares every captured
+pass (raw and clipped surface, reachability, active set, mutable `phi`, depth, cover and dropped
+nodes) to the frozen dense oracle in both dense and sparse geometry modes; the last sweep is
+reached with no newly floating node in this fixture. A separate transition test exercises a
+node first floating on the final attempt and asserts it is dropped, remains finite in `phi`, and
+has depth and cover cleared. The cascade also asserts sparse traversal and accepted local
+repairs. The updated focused attempt-six test and all 47 `plastic::tests` pass.
 
 The profiler now separates first-pass trial count and elapsed time for trials that do and do not
-float. The reducer carries these counters into a per-capture summary, with a parser regression
-test. This isolates the repair's pass-zero overhead in future matched CL/CLR profiles; no
-current-source profile measurement has been collected yet. The full release Rust suite now
-passes 100/100; the focused profile reducer and glacier-dispatch Python tests pass 32/32. Ruff,
-`quality_check.sh` and `git diff --check` pass. Current-source parity and timing, remaining
-adversarial-case audit, and fresh independent review remain before M4 can close.
+float. The extractor requires all four counters for repair arms, sums them across bodies, and
+checks that the trial total equals shape builds; regression coverage rejects partial legacy
+records and inconsistent totals. This isolates the repair's pass-zero overhead in future matched
+CL/CLR profiles; no current-source profile measurement has been collected yet. The focused
+profile reducer tests pass 20/20 and the Rust plastic tests pass 47/47. The full release Rust
+suite, current-source parity and timing, remaining adversarial-case audit, and fresh independent
+review remain before M4 can close.
 
 The interrupted affected-test run mapped 142 files and completed with 3,607 passing and three
 water-lesson fingerprint failures. Both pinned source saves were subsequently recovered from B2.

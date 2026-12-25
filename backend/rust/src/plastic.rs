@@ -1501,6 +1501,28 @@ fn prepare_repair_region(
     Ok(())
 }
 
+fn discard_floating_node(
+    node: usize,
+    attempt: usize,
+    record_drop: bool,
+    active: &mut [bool],
+    phi: &mut [f64],
+    depth: &mut [f64],
+    cover: &mut [f64],
+    dropped_nodes: &mut Vec<usize>,
+) {
+    if record_drop {
+        dropped_nodes.push(node);
+    }
+    active[node] = false;
+    if attempt < ICE_FLOTATION_PASSES {
+        phi[node] = f64::NEG_INFINITY;
+    } else {
+        depth[node] = 0.0;
+        cover[node] = 0.0;
+    }
+}
+
 fn build_shape(
     dom: &LocalDomain,
     d: f64,
@@ -1715,16 +1737,16 @@ fn build_shape(
                 if let Some(profile) = &mut scratch.profile {
                     profile.floating_nodes += 1;
                 }
-                if scratch.local_repair_enabled {
-                    scratch.dropped_nodes.push(i);
-                }
-                scratch.active[i] = false;
-                if attempt < ICE_FLOTATION_PASSES {
-                    scratch.phi[i] = f64::NEG_INFINITY;
-                } else {
-                    depth[i] = 0.0;
-                    cover[i] = 0.0;
-                }
+                discard_floating_node(
+                    i,
+                    attempt,
+                    scratch.local_repair_enabled,
+                    &mut scratch.active,
+                    &mut scratch.phi,
+                    &mut depth,
+                    &mut cover,
+                    &mut scratch.dropped_nodes,
+                );
             }
         });
         if scratch.sparse_active {
@@ -4090,20 +4112,63 @@ mod tests {
                 scratch.capture_passes = true;
                 for d in [0.0, 10.0] {
                     scratch.pass_snapshots.clear();
-                    let actual = build_shape(&dom, d, 0.0, &mut scratch, None);
+                    let mut actual = build_shape(&dom, d, 0.0, &mut scratch, None);
                     let mut expected_scratch = SweepScratch::new(n);
                     expected_scratch.capture_passes = true;
-                    let expected = reference::build_shape(
+                    let mut expected = reference::build_shape(
                         &dom,
                         d,
                         0.0,
                         &mut expected_scratch,
                     );
+                    actual.compute_rates_only(&dom);
+                    expected.rate_acc.clear();
+                    expected.rate_sm.clear();
+                    expected.rate_bm.clear();
+                    for i in 0..dom.nodes.len() {
+                        let mean_t = if expected.cover[i] > 0.0 {
+                            expected.depth[i] / expected.cover[i]
+                        } else {
+                            0.0
+                        };
+                        if mean_t == 0.0 {
+                            expected.rate_acc.push(dom.bare_acc[i]);
+                            expected.rate_sm.push(dom.bare_sm[i]);
+                            expected.rate_bm.push(0.0);
+                        } else {
+                            let fric = dom.frictional.as_ref().map_or(0.0, |v| v[i]);
+                            let bfs = dom.bed_frozen_snow.as_ref().map(|v| v[i]);
+                            let (acc, sm, bm) = node_rates_scalar(
+                                mean_t,
+                                dom.temp_c[i],
+                                dom.amp_c[i],
+                                dom.precip[i],
+                                fric,
+                                bfs,
+                                dom.ice_contrast,
+                            );
+                            expected.rate_acc.push(acc);
+                            expected.rate_sm.push(sm);
+                            expected.rate_bm.push(bm);
+                        }
+                    }
                     assert_eq!(actual.active, expected.active, "seed={seed} d={d} sparse={sparse_geometry}");
                     assert_eq!(bits(&actual.depth), bits(&expected.depth), "seed={seed} d={d} sparse={sparse_geometry}");
                     assert_eq!(bits(&actual.cover), bits(&expected.cover), "seed={seed} d={d} sparse={sparse_geometry}");
                     assert_eq!(bits(&actual.thickness), bits(&expected.thickness), "seed={seed} d={d} sparse={sparse_geometry}");
                     assert_eq!(actual.volume.to_bits(), expected.volume.to_bits(), "seed={seed} d={d} sparse={sparse_geometry}");
+                    assert_eq!(bits(&actual.rate_acc), bits(&expected.rate_acc), "acc rates seed={seed} d={d} sparse={sparse_geometry}");
+                    assert_eq!(bits(&actual.rate_sm), bits(&expected.rate_sm), "surface-melt rates seed={seed} d={d} sparse={sparse_geometry}");
+                    assert_eq!(bits(&actual.rate_bm), bits(&expected.rate_bm), "basal-melt rates seed={seed} d={d} sparse={sparse_geometry}");
+                    let actual_budgets = actual.budget_rates(&dom);
+                    let expected_budgets = expected.budget_rates(&dom);
+                    for (actual_budget, expected_budget) in [
+                        (actual_budgets.0, expected_budgets.0),
+                        (actual_budgets.1, expected_budgets.1),
+                        (actual_budgets.2, expected_budgets.2),
+                    ] {
+                        assert_eq!(actual_budget.to_bits(), expected_budget.to_bits(), "budget seed={seed} d={d} sparse={sparse_geometry}");
+                    }
                     assert_eq!(scratch.pass_snapshots, expected_scratch.pass_snapshots, "seed={seed} d={d} sparse={sparse_geometry}");
                     exterior_reopens += scratch
                         .profile
@@ -4338,6 +4403,13 @@ mod tests {
         dom.ocean[192] = true;
         dom.bed[192] = -870.0;
         dom.water_depth[192] = 1.0;
+        dom.phi[220] = 0.5;
+        for i in 221..dom.nodes.len() {
+            dom.phi[i] = 1.0;
+            dom.ocean[i] = false;
+            dom.water_depth[i] = 0.0;
+        }
+        dom.length.fill(10.0);
         for i in 0..dom.nodes.len() {
             for edge in dom.indptr[i] as usize..dom.indptr[i + 1] as usize {
                 let j = dom.nbr[edge];
@@ -4380,12 +4452,54 @@ mod tests {
             assert_eq!(bits(&actual.depth), bits(&expected.depth));
             assert_eq!(bits(&actual.cover), bits(&expected.cover));
             assert_eq!(actual.volume.to_bits(), expected.volume.to_bits());
+            if sparse_geometry {
+                assert!(scratch.sparse_active, "the default sparse threshold should select sparse traversal");
+            }
             let profile = scratch.profile.unwrap();
             assert_eq!(profile.repair_attempts, ICE_FLOTATION_PASSES as u64);
+            assert!(profile.repair_successes > 0, "cascade never accepted local repair");
             assert_eq!(
                 profile.repair_attempts,
                 profile.repair_successes + profile.repair_full_fallbacks
             );
+        }
+    }
+
+    #[test]
+    fn floating_node_transition_clears_only_on_the_final_attempt() {
+        let dom = build_line_domain(8, false);
+        let node = 2;
+        let original_phi = -3.0;
+        for attempt in 0..=ICE_FLOTATION_PASSES {
+            let mut active = vec![true; dom.nodes.len()];
+            let mut phi = vec![original_phi; dom.nodes.len()];
+            let mut depth = vec![25.0; dom.nodes.len()];
+            let mut cover = vec![0.75; dom.nodes.len()];
+            let mut dropped_nodes = Vec::new();
+
+            discard_floating_node(
+                node,
+                attempt,
+                true,
+                &mut active,
+                &mut phi,
+                &mut depth,
+                &mut cover,
+                &mut dropped_nodes,
+            );
+
+            assert_eq!(dropped_nodes, vec![node], "attempt {attempt}");
+            assert!(!active[node], "attempt {attempt}");
+            if attempt < ICE_FLOTATION_PASSES {
+                assert_eq!(phi[node], f64::NEG_INFINITY, "attempt {attempt}");
+                assert_eq!(depth[node], 25.0, "attempt {attempt}");
+                assert_eq!(cover[node], 0.75, "attempt {attempt}");
+            } else {
+                assert_eq!(phi[node], original_phi, "attempt {attempt}");
+                assert!(phi[node].is_finite(), "attempt {attempt}");
+                assert_eq!(depth[node], 0.0, "attempt {attempt}");
+                assert_eq!(cover[node], 0.0, "attempt {attempt}");
+            }
         }
     }
 
