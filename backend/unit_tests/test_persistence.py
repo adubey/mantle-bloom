@@ -6,7 +6,7 @@ import zipfile
 
 import numpy as np
 import pytest
-from app import legacy_conversion, persistence, sparse_quad_patch
+from app import legacy_conversion, persistence, planet, sparse_quad_patch
 from app.collision_polarity import PlateCollisionMasks, PolarityFrame
 from app.hydroclimate import atmosphere_cfd, biomes, climate, hydrology, ice_sheet
 from app.elevation_lines import line_spacing_rad
@@ -391,15 +391,30 @@ def test_planet_reference_water_backfills_old_saves_and_preserves_existing_refer
     assert legacy_loaded.sea_level_m == 4.0
 
 
+def test_legacy_pickle_keeps_non_earth_moons_and_independent_wobble():
+    world = World(seed=5, moon_count=3, moon_size_earth_moons=1.2,
+                  obliquity_wobble_deg=4, elapsed_years=10250)
+    del world.moon_distance_km, world.moon_wobble_coupling
+    payload = pickle.dumps({
+        "format": persistence.SAVE_FORMAT, "version": 4, "surface": persistence.world_surface(world), "world": world,
+    })
+    loaded = persistence.load_world_bytes(payload)
+    assert loaded.moon_distance_km == 384400
+    assert loaded.moon_wobble_coupling == 0
+    assert planet.tidal_index(loaded) == 3 * 1.2**3
+    assert planet.effective_axial_tilt_deg(loaded) == loaded.axial_tilt_deg + 4
+
+
 def test_old_v5_manifest_without_planet_fields_loads_with_defaults_and_water_backfill():
-    world = World(seed=1)
+    world = World(seed=1, moon_size_earth_moons=1.5, obliquity_wobble_deg=4, elapsed_years=10250)
     world.ocean_water_volume_m3 = 4.0e18
     world.sea_level_m = 7.0
     world.reference_water_volume_m3 = None
     output = io.BytesIO()
     with zipfile.ZipFile(io.BytesIO(persistence.save_world_bytes(world))) as zin, zipfile.ZipFile(output, "w") as zout:
         manifest = json.loads(zin.read("manifest.json"))
-        for key in ("reference_water_volume_m3", "greenhouse_optical_depth", "day_length_hours", "moon_count"):
+        for key in ("reference_water_volume_m3", "greenhouse_optical_depth", "day_length_hours", "moon_count",
+                    "moon_distance_km", "moon_wobble_coupling"):
             manifest["world"].pop(key, None)
         zout.writestr("manifest.json", json.dumps(manifest))
         for item in zin.infolist():
@@ -410,6 +425,10 @@ def test_old_v5_manifest_without_planet_fields_loads_with_defaults_and_water_bac
     assert loaded.greenhouse_optical_depth == 0.62
     assert loaded.day_length_hours == 23.9345
     assert loaded.moon_count == 1
+    assert loaded.moon_distance_km == 384400
+    assert loaded.moon_wobble_coupling == 0
+    assert planet.tidal_index(loaded) == 1.5**3
+    assert planet.effective_axial_tilt_deg(loaded) == loaded.axial_tilt_deg + 4
 
 
 def test_loading_a_line_save_whose_lines_predate_elev_change_reason_still_steps():

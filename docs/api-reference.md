@@ -298,6 +298,8 @@ Request body:
   "obliquity_wobble_period_years": 41000.0,
   "moon_count": 1,
   "moon_size_earth_moons": 1.0,
+  "moon_distance_km": 384400.0,
+  "moon_wobble_coupling": 0.0,
   "day_length_hours": 23.9345,
   "year_length_earth_years": 1.0,
   "num_mantle_centers": 8,
@@ -359,7 +361,9 @@ only `climate.py`'s insolation on future renders (see
 inclusive ranges in `planet.FIELD_BOUNDS`: radius 0.4–2.5 R⊕ (creation-only), surface gravity
 0.2–3.0 g (creation-only), pressure 0.05–10 bar, greenhouse optical depth 0–2, water multiplier
 0–5 (0 is a dry world), solar multiplier 0.25–2, star temperature 2500–15000 K, wobble amplitude
-0–30°, wobble period 1,000–1,000,000 yr, moon count 0–4, moon size 0–2, sidereal day 4–240 h,
+0–30°, wobble period 1,000–1,000,000 Earth yr, moon count 0–4, moon radius 0–2 lunar radii,
+shared centre-to-centre distance 192,200–768,800 km (default 384,400), dimensionless
+moon influence on wobble 0–1 (default 0, off), sidereal day 4–240 h,
 and year length 0.1–20 Earth years. Invalid/non-finite values return `400` before generation. `num_mantle_centers` defaults to
 `world.DEFAULT_MANTLE_CENTERS = 8`. `node_density` is the UI's "point density" choice
 (`plates.NODE_DENSITY_CHOICES = (0.5, 1.0, 2.0, 4.0)`, defaults to
@@ -645,7 +649,7 @@ Request body (all fields optional, independently settable -- the "Controls" wind
 only whichever control the user touched):
 
 ```json
-{ "sea_level_m": 500.0, "solar_multiplier": 1.1, "ice_age_period_years": 300000, "simulate_plate_movement": true, "simulate_climate_biomes": true, "simulate_glacier_march": true, "lake_step_years": 1000.0, "lake_stop_mode": "resolve", "lake_max_substeps": 20, "glacier_step_years": 250.0, "glacier_stop_mode": "resolve", "glacier_max_substeps": 40, "wind_model": "cfd", "fault_deformation_mode": "fault", "split_method": "great_circle", "atmosphere_pressure_bar": 1.0, "greenhouse_optical_depth": 0.8, "water_inventory_multiplier": 1.2, "star_temperature_k": 5000.0, "obliquity_wobble_deg": 1.2, "obliquity_wobble_period_years": 41000.0, "moon_count": 1, "moon_size_earth_moons": 1.0, "day_length_hours": 24.0, "year_length_earth_years": 1.0 }
+{ "sea_level_m": 500.0, "solar_multiplier": 1.1, "ice_age_period_years": 300000, "simulate_plate_movement": true, "simulate_climate_biomes": true, "simulate_glacier_march": true, "lake_step_years": 1000.0, "lake_stop_mode": "resolve", "lake_max_substeps": 20, "glacier_step_years": 250.0, "glacier_stop_mode": "resolve", "glacier_max_substeps": 40, "wind_model": "cfd", "fault_deformation_mode": "fault", "split_method": "great_circle", "atmosphere_pressure_bar": 1.0, "greenhouse_optical_depth": 0.8, "water_inventory_multiplier": 1.2, "star_temperature_k": 5000.0, "obliquity_wobble_deg": 1.2, "obliquity_wobble_period_years": 41000.0, "moon_count": 1, "moon_size_earth_moons": 1.0, "moon_distance_km": 384400.0, "moon_wobble_coupling": 0.0, "day_length_hours": 24.0, "year_length_earth_years": 1.0 }
 ```
 
 Live-adjusts `World.sea_level_m` (default `0.0`), `World.solar_multiplier` (default `1.0`,
@@ -699,7 +703,8 @@ Other edits never solve a climate.
 
 RFC 0025 live planet fields: `atmosphere_pressure_bar`, `greenhouse_optical_depth`,
 `water_inventory_multiplier`, `star_temperature_k`, `obliquity_wobble_deg`,
-`obliquity_wobble_period_years`, `moon_count`, `moon_size_earth_moons`, `day_length_hours`,
+`obliquity_wobble_period_years`, `moon_count`, `moon_size_earth_moons`, `moon_distance_km`,
+`moon_wobble_coupling`, `day_length_hours`,
 `year_length_earth_years` and `solar_multiplier` (validated against the same ranges; `400`
 otherwise). `planet_radius_km` and `surface_gravity_m_s2` are creation-only: sending a value
 different from the world's current one returns `400` without mutating state. A live water edit
@@ -715,6 +720,14 @@ connected-ocean volume at the current shoreline, and `water_inventory_residual_m
 left unrepresented by that single shoreline (normally zero within solver tolerance). Sunlight
 scales the calibrated sea-level temperature through the
 fourth-root radiative helper in Kelvin; `insolation_w_m2` remains the linear physical flux.
+
+The [lunar diagnostics](simulation-model/making-and-tuning.md#moons-tides-and-wobble)
+include `tidal_range_m` (ideal aligned lunar equilibrium range in metres, hypothetical on
+dry worlds), `effective_obliquity_wobble_deg` (amplitude) and
+`effective_obliquity_wobble_period_years` (Earth years). The original wobble fields
+remain the configured values. `validity_warnings` flags an extrapolated tidal index
+above 32, wave saturation from 127, and the phase and model limitations of enabled
+coupling. The raw index and range continue to grow after wave saturation.
 
 The controls route accepts and reports the legacy `wind_model` values `"diagnostic"`
 and `"cfd"`. Both use the seasonal HEALPix climate.

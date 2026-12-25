@@ -53,7 +53,7 @@ default short-circuits to the existing Earth-calibrated behaviour.
   proxy, not a CO₂ or composition model.
 - **Water inventory** (`water_inventory_multiplier`, 0–5): scales the world's reference water
   volume. 0 generates a dry, oceanless world; a live reduction below water currently trapped in
-  ice or lakes is rejected. On non-default planet-parameter worlds, the budget is re-solved
+  ice or lakes is rejected. With non-default original RFC 0025 settings, the budget is re-solved
   against the initialized connected ocean (and any bootstrap ice) before the t=0 snapshot, using
   the bounded spill-gap fallback; `water_inventory_residual_m3` reports any gap left. Default
   Earth worlds keep the pre-RFC path (the same ice is folded in on the first step).
@@ -64,8 +64,8 @@ default short-circuits to the existing Earth-calibrated behaviour.
 - **Wobble** (`obliquity_wobble_deg`, `obliquity_wobble_period_years`): a sinusoidal obliquity
   cycle averaged over each step with complete-period splitting and one effective tilt shared by
   every tilt-dependent process and render; an Earth-like preset is ±1.2° on 41,000 yr.
-- **Moons** (`moon_count`, `moon_size_earth_moons`): a tidal forcing index (`count × size³`) that
-  scales coastal wave erosion only; moons do not orbit, collide, or change obliquity in MVS.
+- **Moons** control wave erosion and the [lunar equilibrium range](#moons-tides-and-wobble).
+  Optionally let them damp or amplify the configured wobble.
 - **Day length** (`day_length_hours`, sidereal): rotation rate enters Coriolis deflection in the
   wind solvers and a bounded Hadley-edge pressure-belt latitude scaling; the diurnal cycle is
   averaged out.
@@ -78,6 +78,51 @@ pressure factors, tidal index, boiling point, water totals and Earth-ocean equiv
 validity warnings (boiling point, triple point, rotational breakup, implausible density). These
 controls are scientifically labelled proxies for exploration, not predictions of real exoplanet
 climates.
+
+### Moons, tides and wobble
+
+Move a moon twice as far away and its tide falls to one eighth. Double its radius
+at the same density and the tide grows eightfold. In **Generate → Advanced** or
+**Controls → Planet**, choose 0–4 identical moons (`moon_count`, default 1), each with
+a radius of 0–2 times the Moon’s (`moon_size_earth_moons`, default 1). They share one
+centre-to-centre distance (`moon_distance_km`), from half to twice the
+[Earth–Moon mean of 384,400 km](https://science.nasa.gov/moon/by-the-numbers/).
+This keeps even the largest planet’s radius below 9% of the separation for the
+leading-order tidal approximation. The model does not check orbital stability.
+
+**Tidal forcing.** [`planet.tidal_index`](../../backend/app/planet.py) adds the
+contributions as if all moons lined up. At fixed density mass scales with radius cubed.
+For radius ratio `s` and distance `d` in km, `T = moon_count × s³ × (384400 / d)³`.
+Earth gives 1, a moonless world gives 0 and the largest setting gives 256.
+The wave part of coastal erosion scales by `min(4, 0.5 + 0.5 log₂(1 + T))`.
+Controls warns above the original range of 0–32 and when the multiplier reaches
+4× at T = 127. Frost shattering and ocean mixing are unchanged.
+
+**Lunar equilibrium range.** The high-to-low difference on a rigid planet with a
+uniform ocean is `tidal_range_m = 1.5 × GM × R² × T / (g × 384400000³)`.
+Use planet radius `R` in metres, surface gravity `g` in m/s² and
+[the Moon’s GM](https://ssd.jpl.nasa.gov/sats/phys_par/) of 4.9028 × 10¹² m³/s².
+The factor 1.5 is the difference between the peak (+1) and trough (−½) of the
+[degree-two tidal potential](https://austides.com/wp-content/uploads/The_Oceanography_of_Tides.pdf#page=13).
+Earth gives about 0.536 m. This diagnostic stays hypothetical on dry worlds.
+It omits solar tides, basin geometry, resonance and orbital phases. It moves no water
+and predicts no local shoreline. Distance and coupling alone leave the water
+initialization method unchanged.
+
+**Moon influence on wobble.** Set a nonzero wobble amplitude to see an effect.
+`moon_wobble_coupling` is a dimensionless strength `c` from 0 (off) to 1 (full).
+[`planet.effective_wobble`](../../backend/app/planet.py) multiplies both the configured
+amplitude and period by `1 + 0.5 × c × (1 − T)/(1 + T)`. The fraction centres the
+response on Earth and keeps each change within 50%. The proxy does not resolve
+spin resonances. Stronger forcing damps and shortens
+the cycle. Weaker forcing amplifies and lengthens it. T = 1 or c = 0 preserves both
+inputs, and zero amplitude always stays zero.
+
+The adjusted amplitude stays within 0–45° and the period within 500–1,500,000 Earth
+years. At full influence without moons, ±4° over 40,000 years becomes ±6° over
+60,000 years. Live edits recompute phase from elapsed Earth years, so the current
+tilt may jump. The solver clips tilt to 0–90° before averaging it over the last step.
+Saves keep the configured inputs, so loading never applies the multiplier twice.
 
 ## Loading and saving a world
 
