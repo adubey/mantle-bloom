@@ -139,6 +139,25 @@ def test_a_failed_install_keeps_every_old_melting_file(tmp_path, monkeypatch, fa
     assert left == sorted(path.name for path in old)
 
 
+@pytest.mark.parametrize("fail", [False, True])
+def test_installing_leaves_files_it_did_not_make(tmp_path, monkeypatch, fail):
+    work, data, saves, public, old = _melting_tree(tmp_path)
+    theirs = [saves / f"{regen.MELTING_SAVE}.old", data / "melting_lesson.json.new"]
+    for path in theirs:
+        path.write_text("theirs")
+    if fail:
+        def copy(source, destination):
+            raise OSError("disk full")
+
+        monkeypatch.setattr(regen.shutil, "copyfile", copy)
+        with pytest.raises(OSError):
+            regen.regenerate(["melting"], saves, tmp_path, work, data, _fake_run([]), public_dir=public)
+    else:
+        regen.regenerate(["melting"], saves, tmp_path, work, data, _fake_run([]), public_dir=public)
+    assert [path.read_text() for path in theirs] == ["theirs", "theirs"]
+    assert not list(tmp_path.rglob("*.install"))
+
+
 def test_melting_needs_a_public_directory_and_builds_first(tmp_path):
     with pytest.raises(ValueError, match="public_dir"):
         regen.regenerate(["melting"], tmp_path, tmp_path, tmp_path, tmp_path, _fake_run([]))

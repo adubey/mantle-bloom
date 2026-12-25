@@ -161,9 +161,20 @@ def _check_kind(name: str, site: dict) -> None:
         raise _fail(f"site {name} has no usable marker range")
 
 
+def _check_provenance(dataset: dict) -> None:
+    source = dataset["source"]
+    if not isinstance(dataset.get("engine_revision"), str) or not dataset["engine_revision"]:
+        raise _fail("missing engine_revision")
+    if not isinstance(dataset["prepared"].get("date"), str) or not _is_sha256(dataset["fingerprints"].get("engine_input")):
+        raise _fail("missing preparation date or engine fingerprint")
+    if type(source.get("seed")) is not int or type(source.get("steps_myr")) is not int:
+        raise _fail("source block does not say the seed and step count")
+
+
 def validate(dataset: object) -> None:
     """Raise `MeltingDataUnavailable` unless `dataset` has the shape the lesson page reads."""
-    if not isinstance(dataset, dict) or dataset.get("schema_version") != SCHEMA_VERSION:
+    version = dataset.get("schema_version") if isinstance(dataset, dict) else None
+    if type(version) is not int or version != SCHEMA_VERSION:
         raise _fail(f"not schema version {SCHEMA_VERSION}")
     for block in ("source", "guide", "picture", "fingerprints", "prepared"):
         if not isinstance(dataset.get(block), dict):
@@ -171,6 +182,7 @@ def validate(dataset: object) -> None:
     if dataset["source"].get("source") != "model" or not _is_sha256(dataset["source"].get("sha256")):
         raise _fail("source block is not a model save with a checksum")
     _check_no_melting("source block", dataset["source"])
+    _check_provenance(dataset)
     guide = dataset["guide"]
     if guide.get("source") != "lesson" or not all(_positive(guide.get(key)) for key in GUIDE_DEPTHS):
         raise _fail("guide block must be marked as the lesson's own numbers and give all its depths")

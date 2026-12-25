@@ -35,6 +35,7 @@ Nothing is uploaded: the script ends by listing what is left to do by hand.
 from __future__ import annotations
 
 import argparse
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -111,16 +112,28 @@ def plan(planets: list[str], cache: Path, work: Path) -> list[list[str]]:
     return commands
 
 
+def _scratch_path(beside: Path) -> Path:
+    """A new, empty file in `beside`'s directory that no one else owns."""
+    handle, name = tempfile.mkstemp(prefix=f"{beside.name}.", suffix=".install", dir=beside.parent)
+    os.close(handle)
+    return Path(name)
+
+
 def _replace_together(files: list[tuple[Path, Path]]) -> None:
     """Copy each `(source, destination)`, all or none: every old file is kept aside until the last copy has landed,
-    and put back if one fails."""
+    and put back if one fails. Only files this call created are ever removed."""
     done: list[tuple[Path, Path | None]] = []
+    scratch: list[Path] = []
     try:
         for source, destination in files:
-            staged = destination.with_name(destination.name + ".new")
+            staged = _scratch_path(destination)
+            scratch.append(staged)
             shutil.copyfile(source, staged)
-            kept = destination.with_name(destination.name + ".old") if destination.exists() else None
-            if kept is not None:
+            staged.chmod(0o644)  # mkstemp makes it private
+            kept = None
+            if destination.exists():
+                kept = _scratch_path(destination)
+                scratch.append(kept)
                 destination.replace(kept)
             done.append((destination, kept))
             staged.replace(destination)
@@ -129,12 +142,11 @@ def _replace_together(files: list[tuple[Path, Path]]) -> None:
             destination.unlink(missing_ok=True)
             if kept is not None:
                 kept.replace(destination)
-        for _, destination in files:
-            destination.with_name(destination.name + ".new").unlink(missing_ok=True)
+        for path in scratch:
+            path.unlink(missing_ok=True)
         raise
-    for _, kept in done:
-        if kept is not None:
-            kept.unlink()
+    for path in scratch:
+        path.unlink(missing_ok=True)
 
 
 def _install_melting(work: Path, saves: Path, data_dir: Path, public_dir: Path) -> None:

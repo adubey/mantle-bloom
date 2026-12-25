@@ -70,6 +70,16 @@ def extract(world) -> list[dict]:
     return sections.select_sites(sections.candidates(world))
 
 
+def provenance(world) -> dict:
+    """The seed and step count a save was made with. Refuses a save off the lesson's schedule: plates only, 1 Myr
+    steps. Elapsed time alone would take 30 steps of 2 Myr for 60 of 1 Myr."""
+    if world.simulate_climate_biomes:
+        raise ValueError("the save was not stepped with plates only")
+    if not math.isclose(world.elapsed_years, world.steps_taken * 1e6):
+        raise ValueError(f"the save took {world.steps_taken} steps over {world.elapsed_years:g} years, not 1 Myr each")
+    return {"seed": int(world.seed), "steps_myr": int(world.steps_taken)}
+
+
 def build_dataset(world, save_name: str, save_sha: str, picture: bytes, revision: str) -> dict:
     digest = hashlib.sha256(picture).hexdigest()
     width, height = sections.PICTURE_SIZE
@@ -79,8 +89,8 @@ def build_dataset(world, save_name: str, save_sha: str, picture: bytes, revision
         "engine_revision": revision,
         "prepared": {"date": datetime.date.today().isoformat()},
         "source": {
-            "source": "model", "save_name": save_name, "sha256": save_sha, "seed": int(world.seed),
-            "steps_myr": int(round(world.elapsed_years / 1e6)), "node_density": float(world.node_density),
+            "source": "model", "save_name": save_name, "sha256": save_sha, **provenance(world),
+            "node_density": float(world.node_density),
             "plates_only": True,
         },
         "guide": sections.guide_block(),
@@ -123,15 +133,18 @@ def verify(world, save_sha: str, dataset_path: Path, picture_dir: Path, approved
     found: list[str] = []
     if committed["source"]["sha256"] != save_sha:
         found.append("the save is not the one the dataset was built from")
-    rebuilt = {"sites": extract(world), "guide": sections.guide_block()}
-    found += differences({key: committed[key] for key in rebuilt}, rebuilt)
+    made = provenance(world)
+    rebuilt = {"sites": extract(world), "guide": sections.guide_block(), **made}
+    found += differences({"sites": committed["sites"], "guide": committed["guide"],
+                          **{key: committed["source"][key] for key in made}}, rebuilt)
     picture = picture_file or picture_dir / committed["picture"]["file"]
     if not picture.is_file() or hashlib.sha256(picture.read_bytes()).hexdigest() != committed["picture"]["sha256"]:
         found.append(f"picture {picture.name} is missing or does not match its checksum")
     if committed["fingerprints"]["engine_input"] != lesson_melting.engine_input_fingerprint(ROOT):
         found.append("engine files changed since the dataset was built: rebuild it from the pinned save")
     if approved is not None:
-        record = sections.approval_record(committed["source"]["seed"], committed["source"]["steps_myr"], committed["sites"])
+        # The seed and step count come from the save itself, not from what the dataset says about it.
+        record = sections.approval_record(made["seed"], made["steps_myr"], committed["sites"])
         found += sections.approval_differences(json.loads(approved.read_text()), record, sections.radius_m(world) / 1000.0)
     return found
 
@@ -239,6 +252,7 @@ def main() -> int:
     args = _args()
     if args.make_world:
         world = make_world(args.seed, args.steps)
+        args.make_world.parent.mkdir(parents=True, exist_ok=True)
         args.make_world.write_bytes(persistence.save_world_bytes(world))
         print(f"wrote {args.make_world} ({args.make_world.stat().st_size / 1e6:.1f} MB)")
         return 0
@@ -251,10 +265,12 @@ def main() -> int:
     print(f"save {args.save.name} sha256 {sha}")
     if args.preview:
         sites = extract(world)
+        args.preview.parent.mkdir(parents=True, exist_ok=True)
         preview(sites).save(args.preview)
         print(json.dumps([{k: site[k] for k in ("id", "guided", "gates")} for site in sites], indent=1))
         if args.approved:
-            record = sections.approval_record(int(world.seed), int(round(world.elapsed_years / 1e6)), sites)
+            record = sections.approval_record(**provenance(world), sites=sites)
+            args.approved.parent.mkdir(parents=True, exist_ok=True)
             args.approved.write_text(json.dumps(record, indent=1, sort_keys=True) + "\n")
         return 0
     if args.build:

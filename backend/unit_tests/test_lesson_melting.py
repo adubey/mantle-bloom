@@ -73,6 +73,32 @@ def test_verify_checks_the_picture_file_it_is_given(builder, built, small_save, 
     assert any("picture" in line for line in builder.verify(*args, copy_of))
 
 
+def test_a_save_off_the_schedule_is_refused(builder, built, small_save):
+    world = persistence.load_world_bytes(small_save)
+    assert builder.provenance(world) == {"seed": 3, "steps_myr": 1}
+    world.steps_taken = 2  # the same elapsed time in two steps
+    with pytest.raises(ValueError, match="not 1 Myr each"):
+        builder.provenance(world)
+    world.steps_taken, world.simulate_climate_biomes = 1, True
+    with pytest.raises(ValueError, match="plates only"):
+        builder.provenance(world)
+
+
+def test_verify_takes_the_step_count_from_the_save(builder, built, small_save, monkeypatch, tmp_path):
+    dataset, out = built
+    _pass_every_site(monkeypatch)
+    edited = copy.deepcopy(dataset)
+    edited["source"]["steps_myr"] = 60
+    edited["fingerprints"]["content"] = lesson_melting.content_fingerprint(edited)
+    path = tmp_path / "edited.json"
+    path.write_text(json.dumps(edited))
+    approved = tmp_path / "approved.json"
+    approved.write_text(json.dumps(sections.approval_record(3, 60, dataset["sites"])))
+    found = builder.verify(persistence.load_world_bytes(small_save), hashlib.sha256(small_save).hexdigest(), path,
+                           out / "pictures", approved)
+    assert any("steps_myr" in line and "approved" in line for line in found)
+
+
 def test_the_builder_writes_a_dataset_the_loader_accepts(built):
     dataset, out = built
     loaded = lesson_melting.load(out / "melting_lesson.json")
@@ -109,6 +135,10 @@ def _trench_of(dataset):
 
 @pytest.mark.parametrize("damage,message", [
     (lambda d: d.__setitem__("schema_version", 2), "schema version"),
+    (lambda d: d.__setitem__("schema_version", True), "schema version"),
+    (lambda d: d.__setitem__("engine_revision", ""), "engine_revision"),
+    (lambda d: d["fingerprints"].pop("engine_input"), "engine fingerprint"),
+    (lambda d: d["source"].pop("steps_myr"), "step count"),
     (lambda d: d["sites"][0]["profile"].__setitem__("temperature_c", [1.0]), "temperature or melting"),
     (lambda d: d["sites"][0]["profile"]["surface_depth_km"].pop(), "different lengths"),
     (lambda d: d["sites"][0].__setitem__("guided", False), "exactly one guided"),
