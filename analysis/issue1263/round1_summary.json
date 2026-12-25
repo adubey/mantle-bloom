@@ -1,0 +1,2560 @@
+[
+ {
+  "world": "gen5-250k",
+  "arm": "d2",
+  "march_s": 3.76,
+  "wall_s": 9.55,
+  "sea_level_s": 0.5,
+  "substeps": [
+   1000
+  ],
+  "held_years": [
+   0.0
+  ],
+  "settled": [
+   false
+  ],
+  "worst_move": 3.456648,
+  "ice_closure_max": 3.606119167002459e-16,
+  "land_closure_max": 4.339365823394525e-17,
+  "peak_rss_gb": 0.74,
+  "vs_trend-1k": {
+   "march_ratio": 4.803,
+   "wall_ratio": 1.595,
+   "ice_rel": -0.07268479835868485,
+   "depth_l1": 0.11624686609156183,
+   "extent_symdiff": 0.04605528384259372,
+   "sea_m": 6.117057209255961,
+   "sliding_l1": 0.3844780915365938,
+   "abrasion_rel": -0.0691424740394156,
+   "abrasion_l1": 0.10621005198320847,
+   "melt_rel": -0.018236793487217205,
+   "frozen_ret_rel": -0.004917347721375297
+  },
+  "vs_d2": {
+   "march_ratio": 1.0,
+   "wall_ratio": 1.0,
+   "ice_rel": 0.0,
+   "depth_l1": 0.0,
+   "extent_symdiff": 0.0,
+   "sea_m": 0.0,
+   "sliding_l1": 0.0,
+   "abrasion_rel": 0.0,
+   "abrasion_l1": 0.0,
+   "melt_rel": 0.0,
+   "frozen_ret_rel": 0.0
+  },
+  "vs_d2-125": {
+   "march_ratio": 0.377,
+   "wall_ratio": 0.55,
+   "ice_rel": 0.010009653981106769,
+   "depth_l1": 0.020518112770479262,
+   "extent_symdiff": 0.009718878923032373,
+   "sea_m": -0.4945129673743125,
+   "sliding_l1": 0.795695460117904,
+   "abrasion_rel": -0.006745094303837564,
+   "abrasion_l1": 0.04235710947675144,
+   "melt_rel": 0.0086779717749221,
+   "frozen_ret_rel": 0.001255613202194942
+  }
+ },
+ {
+  "world": "gen5-250k",
+  "arm": "d2-125",
+  "march_s": 9.96,
+  "wall_s": 17.37,
+  "sea_level_s": 0.78,
+  "substeps": [
+   2000
+  ],
+  "held_years": [
+   0.0
+  ],
+  "settled": [
+   false
+  ],
+  "worst_move": 1.698786,
+  "ice_closure_max": 2.0594415936532767e-15,
+  "land_closure_max": 4.068002961660457e-17,
+  "peak_rss_gb": 0.91,
+  "vs_trend-1k": {
+   "march_ratio": 12.734,
+   "wall_ratio": 2.9,
+   "ice_rel": -0.0818749127930004,
+   "depth_l1": 0.12831481162681488,
+   "extent_symdiff": 0.05526967704630246,
+   "sea_m": 6.6115701766302735,
+   "sliding_l1": 0.8990321577837451,
+   "abrasion_rel": -0.0628211140742812,
+   "abrasion_l1": 0.12843700105180597,
+   "melt_rel": -0.026683209126475406,
+   "frozen_ret_rel": -0.006165219792204713
+  },
+  "vs_d2": {
+   "march_ratio": 2.651,
+   "wall_ratio": 1.818,
+   "ice_rel": -0.009910453768092409,
+   "depth_l1": 0.020314768962458922,
+   "extent_symdiff": 0.009718878923032373,
+   "sea_m": 0.4945129673743125,
+   "sliding_l1": 0.7655521860508556,
+   "abrasion_rel": 0.0067908995617897245,
+   "abrasion_l1": 0.04264475235293579,
+   "melt_rel": -0.008603312472118223,
+   "frozen_ret_rel": -0.0012540386147541945
+  },
+  "vs_d2-125": {
+   "march_ratio": 1.0,
+   "wall_ratio": 1.0,
+   "ice_rel": 0.0,
+   "depth_l1": 0.0,
+   "extent_symdiff": 0.0,
+   "sea_m": 0.0,
+   "sliding_l1": 0.0,
+   "abrasion_rel": 0.0,
+   "abrasion_l1": 0.0,
+   "melt_rel": 0.0,
+   "frozen_ret_rel": 0.0
+  }
+ },
+ {
+  "world": "gen5-250k",
+  "arm": "trend-1k",
+  "march_s": 0.78,
+  "wall_s": 5.99,
+  "sea_level_s": 0.15,
+  "substeps": [
+   370
+  ],
+  "held_years": [
+   0.0
+  ],
+  "settled": [
+   false
+  ],
+  "worst_move": 3.456648,
+  "ice_closure_max": 1.2779961865567903e-15,
+  "land_closure_max": 4.920082336178539e-17,
+  "peak_rss_gb": 0.9,
+  "vs_trend-1k": {
+   "march_ratio": 1.0,
+   "wall_ratio": 1.0,
+   "ice_rel": 0.0,
+   "depth_l1": 0.0,
+   "extent_symdiff": 0.0,
+   "sea_m": 0.0,
+   "sliding_l1": 0.0,
+   "abrasion_rel": 0.0,
+   "abrasion_l1": 0.0,
+   "melt_rel": 0.0,
+   "frozen_ret_rel": 0.0
+  },
+  "vs_d2": {
+   "march_ratio": 0.208,
+   "wall_ratio": 0.627,
+   "ice_rel": 0.07838197651676079,
+   "depth_l1": 0.12535852521969768,
+   "extent_symdiff": 0.04605528384259372,
+   "sea_m": -6.117057209255961,
+   "sliding_l1": 0.42796401652180693,
+   "abrasion_rel": 0.07427825645827493,
+   "abrasion_l1": 0.11409914946286395,
+   "melt_rel": 0.018575551992821352,
+   "frozen_ret_rel": 0.004941647520550315
+  },
+  "vs_d2-125": {
+   "march_ratio": 0.079,
+   "wall_ratio": 0.345,
+   "ice_rel": 0.08917620696115557,
+   "depth_l1": 0.1397574398246294,
+   "extent_symdiff": 0.05526967704630246,
+   "sea_m": -6.6115701766302735,
+   "sliding_l1": 1.0401188394351502,
+   "abrasion_rel": 0.06703214830990167,
+   "abrasion_l1": 0.1370464091547896,
+   "melt_rel": 0.027414721883640754,
+   "frozen_ret_rel": 0.006203465520612654
+  }
+ },
+ {
+  "world": "gen5-250k",
+  "arm": "approx-root-loose",
+  "march_s": 0.71,
+  "wall_s": 5.88,
+  "sea_level_s": 0.12,
+  "substeps": [
+   455
+  ],
+  "held_years": [
+   0.0
+  ],
+  "settled": [
+   false
+  ],
+  "worst_move": 3.456634,
+  "ice_closure_max": 2.8936963785007016e-16,
+  "land_closure_max": 2.9752261612646996e-18,
+  "peak_rss_gb": 0.98,
+  "vs_trend-1k": {
+   "march_ratio": 0.909,
+   "wall_ratio": 0.982,
+   "ice_rel": 0.23548256259556916,
+   "depth_l1": 0.34241921414915294,
+   "extent_symdiff": 0.09421409639666034,
+   "sea_m": -8.339272071079264,
+   "sliding_l1": 0.9083006413928504,
+   "abrasion_rel": 0.016241268329297474,
+   "abrasion_l1": 0.1736598211694137,
+   "melt_rel": 0.010518699451029345,
+   "frozen_ret_rel": 0.008038597951473431
+  },
+  "vs_d2": {
+   "march_ratio": 0.189,
+   "wall_ratio": 0.616,
+   "ice_rel": 0.3323221278038025,
+   "depth_l1": 0.3762529217776056,
+   "extent_symdiff": 0.11481203133816137,
+   "sea_m": -14.456329280335225,
+   "sliding_l1": 0.9012629236136603,
+   "abrasion_rel": 0.09172589788174362,
+   "abrasion_l1": 0.25856478518180803,
+   "melt_rel": 0.029289642092400155,
+   "frozen_ret_rel": 0.013019969389659346
+  },
+  "vs_d2-125": {
+   "march_ratio": 0.071,
+   "wall_ratio": 0.339,
+   "ice_rel": 0.3456582112944905,
+   "depth_l1": 0.3841076852555868,
+   "extent_symdiff": 0.1176864786325334,
+   "sea_m": -14.950842247709538,
+   "sliding_l1": 0.8801872129697369,
+   "abrasion_rel": 0.08436210374658952,
+   "abrasion_l1": 0.27465300376289076,
+   "melt_rel": 0.038221788554697676,
+   "frozen_ret_rel": 0.014291930637312118
+  }
+ },
+ {
+  "world": "gen5-250k",
+  "arm": "approx-pred",
+  "march_s": 0.61,
+  "wall_s": 6.2,
+  "sea_level_s": 0.14,
+  "substeps": [
+   430
+  ],
+  "held_years": [
+   0.0
+  ],
+  "settled": [
+   true
+  ],
+  "worst_move": 3.456634,
+  "ice_closure_max": 2.8679703893294714e-16,
+  "land_closure_max": 1.4003352110064175e-16,
+  "peak_rss_gb": 0.98,
+  "vs_trend-1k": {
+   "march_ratio": 0.779,
+   "wall_ratio": 1.035,
+   "ice_rel": 0.007061060860820381,
+   "depth_l1": 0.09502742328650907,
+   "extent_symdiff": 0.03277524962763038,
+   "sea_m": 1.3439552004276791,
+   "sliding_l1": 0.8214311790062199,
+   "abrasion_rel": -0.0003043976940363646,
+   "abrasion_l1": 0.13458496674782366,
+   "melt_rel": 0.005783823215496034,
+   "frozen_ret_rel": 0.004663202246737434
+  },
+  "vs_d2": {
+   "march_ratio": 0.162,
+   "wall_ratio": 0.649,
+   "ice_rel": 0.08599649728415741,
+   "depth_l1": 0.1305389059605682,
+   "extent_symdiff": 0.05794837289734306,
+   "sea_m": -4.773102008828282,
+   "sliding_l1": 0.7961723822385927,
+   "abrasion_rel": 0.07395124863425563,
+   "abrasion_l1": 0.21216998476617538,
+   "melt_rel": 0.024466812917174122,
+   "frozen_ret_rel": 0.009627893669108163
+  },
+  "vs_d2-125": {
+   "march_ratio": 0.061,
+   "wall_ratio": 0.357,
+   "ice_rel": 0.09686694644666578,
+   "depth_l1": 0.1391281489636081,
+   "extent_symdiff": 0.06097656812602485,
+   "sea_m": -5.267614976202594,
+   "sliding_l1": 0.8057346846429045,
+   "abrasion_rel": 0.06670734618449346,
+   "abrasion_l1": 0.23242829319010913,
+   "melt_rel": 0.03335710700401376,
+   "frozen_ret_rel": 0.010895595781703368
+  }
+ },
+ {
+  "world": "gen5-250k",
+  "arm": "approx-bed-jump",
+  "march_s": 0.87,
+  "wall_s": 6.95,
+  "sea_level_s": 0.16,
+  "substeps": [
+   370
+  ],
+  "held_years": [
+   0.0
+  ],
+  "settled": [
+   false
+  ],
+  "worst_move": 3.456648,
+  "ice_closure_max": 1.2779961865567903e-15,
+  "land_closure_max": 4.920082336178539e-17,
+  "peak_rss_gb": 0.94,
+  "vs_trend-1k": {
+   "march_ratio": 1.107,
+   "wall_ratio": 1.16,
+   "ice_rel": 0.0,
+   "depth_l1": 0.0,
+   "extent_symdiff": 0.0,
+   "sea_m": 0.0,
+   "sliding_l1": 0.0,
+   "abrasion_rel": 0.0,
+   "abrasion_l1": 0.0,
+   "melt_rel": 0.0,
+   "frozen_ret_rel": 0.0
+  },
+  "vs_d2": {
+   "march_ratio": 0.231,
+   "wall_ratio": 0.728,
+   "ice_rel": 0.07838197651676079,
+   "depth_l1": 0.12535852521969768,
+   "extent_symdiff": 0.04605528384259372,
+   "sea_m": -6.117057209255961,
+   "sliding_l1": 0.42796401652180693,
+   "abrasion_rel": 0.07427825645827493,
+   "abrasion_l1": 0.11409914946286395,
+   "melt_rel": 0.018575551992821352,
+   "frozen_ret_rel": 0.004941647520550315
+  },
+  "vs_d2-125": {
+   "march_ratio": 0.087,
+   "wall_ratio": 0.4,
+   "ice_rel": 0.08917620696115557,
+   "depth_l1": 0.1397574398246294,
+   "extent_symdiff": 0.05526967704630246,
+   "sea_m": -6.6115701766302735,
+   "sliding_l1": 1.0401188394351502,
+   "abrasion_rel": 0.06703214830990167,
+   "abrasion_l1": 0.1370464091547896,
+   "melt_rel": 0.027414721883640754,
+   "frozen_ret_rel": 0.006203465520612654
+  }
+ },
+ {
+  "world": "gen5-250k",
+  "arm": "approx-fast-ramp",
+  "march_s": 1.09,
+  "wall_s": 6.71,
+  "sea_level_s": 0.2,
+  "substeps": [
+   448
+  ],
+  "held_years": [
+   0.0
+  ],
+  "settled": [
+   false
+  ],
+  "worst_move": 3.456648,
+  "ice_closure_max": 6.68613497762337e-16,
+  "land_closure_max": 3.500873637840118e-17,
+  "peak_rss_gb": 0.98,
+  "vs_trend-1k": {
+   "march_ratio": 1.396,
+   "wall_ratio": 1.121,
+   "ice_rel": -0.06268273603494513,
+   "depth_l1": 0.0627882754160405,
+   "extent_symdiff": 0.00312568073373363,
+   "sea_m": 4.903718223895325,
+   "sliding_l1": 0.48852747757083137,
+   "abrasion_rel": -0.00434879943322113,
+   "abrasion_l1": 0.019147793443148587,
+   "melt_rel": -0.0003036885132003027,
+   "frozen_ret_rel": 0.0009648086285884788
+  },
+  "vs_d2": {
+   "march_ratio": 0.291,
+   "wall_ratio": 0.703,
+   "ice_rel": 0.010786043737918262,
+   "depth_l1": 0.11453357586510422,
+   "extent_symdiff": 0.04915302043972318,
+   "sea_m": -1.213338985360636,
+   "sliding_l1": 0.6079972117033784,
+   "abrasion_rel": 0.06960643578546741,
+   "abrasion_l1": 0.10935175471122388,
+   "melt_rel": 0.018266222297854476,
+   "frozen_ret_rel": 0.005911223893306063
+  },
+  "vs_d2-125": {
+   "march_ratio": 0.11,
+   "wall_ratio": 0.387,
+   "ice_rel": 0.020903662284666676,
+   "depth_l1": 0.11084734699187722,
+   "extent_symdiff": 0.05234332250277722,
+   "sea_m": -1.7078519527349485,
+   "sliding_l1": 0.8356233119154091,
+   "abrasion_rel": 0.06239183950810285,
+   "abrasion_l1": 0.1334272788981521,
+   "melt_rel": 0.02710270783431181,
+   "frozen_ret_rel": 0.0071742593062625705
+  }
+ },
+ {
+  "world": "gen5-250k",
+  "arm": "approx-semi-2k",
+  "march_s": 1.02,
+  "wall_s": 6.53,
+  "sea_level_s": 0.16,
+  "substeps": [
+   487
+  ],
+  "held_years": [
+   0.0
+  ],
+  "settled": [
+   false
+  ],
+  "worst_move": 3.456648,
+  "ice_closure_max": 4.553053704217013e-16,
+  "land_closure_max": 5.955965242808531e-17,
+  "peak_rss_gb": 0.98,
+  "vs_trend-1k": {
+   "march_ratio": 1.307,
+   "wall_ratio": 1.09,
+   "ice_rel": -0.04071843659901008,
+   "depth_l1": 0.10544362804025531,
+   "extent_symdiff": 0.026454807662955267,
+   "sea_m": 3.53925579319597,
+   "sliding_l1": 0.5390688718944844,
+   "abrasion_rel": -0.030512573388629297,
+   "abrasion_l1": 0.13634706279984127,
+   "melt_rel": 0.003610380028220305,
+   "frozen_ret_rel": 0.002127965625772692
+  },
+  "vs_d2": {
+   "march_ratio": 0.272,
+   "wall_ratio": 0.684,
+   "ice_rel": 0.03447194837644788,
+   "depth_l1": 0.1119387382946187,
+   "extent_symdiff": 0.039041877454402574,
+   "sea_m": -2.577801416059991,
+   "sliding_l1": 0.7347344469852719,
+   "abrasion_rel": 0.041499262318283096,
+   "abrasion_l1": 0.159557683803375,
+   "melt_rel": 0.022252996822969707,
+   "frozen_ret_rel": 0.007080128802381422
+  },
+  "vs_d2-125": {
+   "march_ratio": 0.103,
+   "wall_ratio": 0.376,
+   "ice_rel": 0.044826654632857475,
+   "depth_l1": 0.11548148360508208,
+   "extent_symdiff": 0.04831598488257818,
+   "sea_m": -3.0723143834343034,
+   "sliding_l1": 0.6598750922921859,
+   "abrasion_rel": 0.03447425157656902,
+   "abrasion_l1": 0.18055986950012737,
+   "melt_rel": 0.031124079476228972,
+   "frozen_ret_rel": 0.008344631907773875
+  }
+ },
+ {
+  "world": "gen5-250k",
+  "arm": "approx-combined",
+  "march_s": 0.72,
+  "wall_s": 6.24,
+  "sea_level_s": 0.17,
+  "substeps": [
+   521
+  ],
+  "held_years": [
+   0.0
+  ],
+  "settled": [
+   false
+  ],
+  "worst_move": 3.456634,
+  "ice_closure_max": 1.1498829296108507e-15,
+  "land_closure_max": 4.080939331226025e-17,
+  "peak_rss_gb": 0.99,
+  "vs_trend-1k": {
+   "march_ratio": 0.917,
+   "wall_ratio": 1.042,
+   "ice_rel": 0.016477892557410324,
+   "depth_l1": 0.13089654232634068,
+   "extent_symdiff": 0.05061902735281461,
+   "sea_m": 1.2171245837050009,
+   "sliding_l1": 0.5799828808614923,
+   "abrasion_rel": -0.032262076775087974,
+   "abrasion_l1": 0.09614464152239156,
+   "melt_rel": 0.0060509803875259454,
+   "frozen_ret_rel": 0.0013755592332739923
+  },
+  "vs_d2": {
+   "march_ratio": 0.191,
+   "wall_ratio": 0.653,
+   "ice_rel": 0.09615143886165176,
+   "depth_l1": 0.10051572890762961,
+   "extent_symdiff": 0.03980098739320242,
+   "sea_m": -4.89993262555096,
+   "sliding_l1": 0.7122907067242598,
+   "abrasion_rel": 0.039619808870610417,
+   "abrasion_l1": 0.16457992198572566,
+   "melt_rel": 0.024738932681143327,
+   "frozen_ret_rel": 0.006324004282698786
+  },
+  "vs_d2-125": {
+   "march_ratio": 0.072,
+   "wall_ratio": 0.359,
+   "ice_rel": 0.1071235354755492,
+   "depth_l1": 0.11307742271099777,
+   "extent_symdiff": 0.04292061276507258,
+   "sea_m": -5.394445592925273,
+   "sliding_l1": 0.7469208247535652,
+   "abrasion_rel": 0.032607475219640566,
+   "abrasion_l1": 0.1804923943395182,
+   "melt_rel": 0.033631588215614086,
+   "frozen_ret_rel": 0.0075875579881618214
+  }
+ },
+ {
+  "world": "gen30-250k",
+  "arm": "d2",
+  "march_s": 153.09,
+  "wall_s": 159.43,
+  "sea_level_s": 1.49,
+  "substeps": [
+   1000
+  ],
+  "held_years": [
+   0.0
+  ],
+  "settled": [
+   true
+  ],
+  "worst_move": 3.43932,
+  "ice_closure_max": 5.64349180344259e-17,
+  "land_closure_max": 2.3575741838073404e-16,
+  "peak_rss_gb": 0.86,
+  "vs_trend-1k": {
+   "march_ratio": 3.952,
+   "wall_ratio": 3.499,
+   "ice_rel": 0.0008412102036519462,
+   "depth_l1": 0.008985344946050572,
+   "extent_symdiff": 0.00834428725006188,
+   "sea_m": 14.45753042940737,
+   "sliding_l1": 0.18946874761743063,
+   "abrasion_rel": 0.05708915486855581,
+   "abrasion_l1": 0.20402412387332486,
+   "melt_rel": 0.038764491476386706,
+   "frozen_ret_rel": 0.0076048072981142545
+  },
+  "vs_d2": {
+   "march_ratio": 1.0,
+   "wall_ratio": 1.0,
+   "ice_rel": 0.0,
+   "depth_l1": 0.0,
+   "extent_symdiff": 0.0,
+   "sea_m": 0.0,
+   "sliding_l1": 0.0,
+   "abrasion_rel": 0.0,
+   "abrasion_l1": 0.0,
+   "melt_rel": 0.0,
+   "frozen_ret_rel": 0.0
+  },
+  "vs_d2-125": {
+   "march_ratio": 0.379,
+   "wall_ratio": 0.387,
+   "ice_rel": -0.0002734682095629273,
+   "depth_l1": 0.012539039197582648,
+   "extent_symdiff": 0.011017165872557117,
+   "sea_m": 9.111800098231129,
+   "sliding_l1": 0.28762580133359245,
+   "abrasion_rel": -0.07517889637008525,
+   "abrasion_l1": 0.1945333222155643,
+   "melt_rel": -0.02414052251733936,
+   "frozen_ret_rel": -0.0030610579469580916
+  }
+ },
+ {
+  "world": "gen30-250k",
+  "arm": "d2-125",
+  "march_s": 404.37,
+  "wall_s": 412.46,
+  "sea_level_s": 2.8,
+  "substeps": [
+   2000
+  ],
+  "held_years": [
+   0.0
+  ],
+  "settled": [
+   true
+  ],
+  "worst_move": 1.878301,
+  "ice_closure_max": 8.598063063145629e-17,
+  "land_closure_max": 5.4237305972096154e-17,
+  "peak_rss_gb": 1.06,
+  "vs_trend-1k": {
+   "march_ratio": 10.439,
+   "wall_ratio": 9.052,
+   "ice_rel": 0.0011149833257086477,
+   "depth_l1": 0.0198222117852123,
+   "extent_symdiff": 0.01861051606961627,
+   "sea_m": 5.345730331176242,
+   "sliding_l1": 0.4286776869393421,
+   "abrasion_rel": 0.14302014813404465,
+   "abrasion_l1": 0.35684872879580326,
+   "melt_rel": 0.06446113958538029,
+   "frozen_ret_rel": 0.01069861432346864
+  },
+  "vs_d2": {
+   "march_ratio": 2.641,
+   "wall_ratio": 2.587,
+   "ice_rel": 0.0002735430148814454,
+   "depth_l1": 0.012542469164168471,
+   "extent_symdiff": 0.011017165872557117,
+   "sea_m": -9.111800098231129,
+   "sliding_l1": 0.33086144261212236,
+   "abrasion_rel": 0.08129020420815306,
+   "abrasion_l1": 0.21034697570375796,
+   "melt_rel": 0.024737703608323357,
+   "frozen_ret_rel": 0.00307045679312548
+  },
+  "vs_d2-125": {
+   "march_ratio": 1.0,
+   "wall_ratio": 1.0,
+   "ice_rel": 0.0,
+   "depth_l1": 0.0,
+   "extent_symdiff": 0.0,
+   "sea_m": 0.0,
+   "sliding_l1": 0.0,
+   "abrasion_rel": 0.0,
+   "abrasion_l1": 0.0,
+   "melt_rel": 0.0,
+   "frozen_ret_rel": 0.0
+  }
+ },
+ {
+  "world": "gen30-250k",
+  "arm": "trend-1k",
+  "march_s": 38.73,
+  "wall_s": 45.57,
+  "sea_level_s": 0.91,
+  "substeps": [
+   333
+  ],
+  "held_years": [
+   0.0
+  ],
+  "settled": [
+   true
+  ],
+  "worst_move": 3.439377,
+  "ice_closure_max": 1.3941617551217322e-16,
+  "land_closure_max": 3.4925914954532723e-17,
+  "peak_rss_gb": 1.09,
+  "vs_trend-1k": {
+   "march_ratio": 1.0,
+   "wall_ratio": 1.0,
+   "ice_rel": 0.0,
+   "depth_l1": 0.0,
+   "extent_symdiff": 0.0,
+   "sea_m": 0.0,
+   "sliding_l1": 0.0,
+   "abrasion_rel": 0.0,
+   "abrasion_l1": 0.0,
+   "melt_rel": 0.0,
+   "frozen_ret_rel": 0.0
+  },
+  "vs_d2": {
+   "march_ratio": 0.253,
+   "wall_ratio": 0.286,
+   "ice_rel": -0.0008405031638143439,
+   "depth_l1": 0.008977792735195453,
+   "extent_symdiff": 0.00834428725006188,
+   "sea_m": -14.45753042940737,
+   "sliding_l1": 0.1781307553216129,
+   "abrasion_rel": -0.05400599808031763,
+   "abrasion_l1": 0.1930055974310836,
+   "melt_rel": -0.03731788272940585,
+   "frozen_ret_rel": -0.007547410694185249
+  },
+  "vs_d2-125": {
+   "march_ratio": 0.096,
+   "wall_ratio": 0.11,
+   "ice_rel": -0.0011137415224819309,
+   "depth_l1": 0.01980013496487968,
+   "extent_symdiff": 0.01861051606961627,
+   "sea_m": -5.345730331176242,
+   "sliding_l1": 0.3503594906369923,
+   "abrasion_rel": -0.12512478311735967,
+   "abrasion_l1": 0.3121981089995229,
+   "melt_rel": -0.06055753205841656,
+   "frozen_ret_rel": -0.010585365579658949
+  }
+ },
+ {
+  "world": "gen30-250k",
+  "arm": "approx-root-loose",
+  "march_s": 15.65,
+  "wall_s": 22.32,
+  "sea_level_s": 0.86,
+  "substeps": [
+   333
+  ],
+  "held_years": [
+   0.0
+  ],
+  "settled": [
+   true
+  ],
+  "worst_move": 3.442378,
+  "ice_closure_max": 1.2141201863739e-16,
+  "land_closure_max": 2.0878651615306903e-17,
+  "peak_rss_gb": 0.91,
+  "vs_trend-1k": {
+   "march_ratio": 0.404,
+   "wall_ratio": 0.49,
+   "ice_rel": 0.0034433206167270064,
+   "depth_l1": 0.009613705696500902,
+   "extent_symdiff": 0.00738744776813725,
+   "sea_m": -6.595672787223634,
+   "sliding_l1": 0.17665467370043994,
+   "abrasion_rel": 0.04566279128715209,
+   "abrasion_l1": 0.15081886449289597,
+   "melt_rel": -0.0033444889370944026,
+   "frozen_ret_rel": -0.00216887811425873
+  },
+  "vs_d2": {
+   "march_ratio": 0.102,
+   "wall_ratio": 0.14,
+   "ice_rel": 0.0025999233310402764,
+   "depth_l1": 0.00727331533290196,
+   "extent_symdiff": 0.007480790628253098,
+   "sea_m": -21.053203216631005,
+   "sliding_l1": 0.13720212255261996,
+   "abrasion_rel": -0.010809271411761417,
+   "abrasion_l1": 0.11115162821328657,
+   "melt_rel": -0.04053756242055597,
+   "frozen_ret_rel": -0.009699919394570038
+  },
+  "vs_d2-125": {
+   "march_ratio": 0.039,
+   "wall_ratio": 0.054,
+   "ice_rel": 0.0023257441250990087,
+   "depth_l1": 0.01593824510979273,
+   "extent_symdiff": 0.016526821324714554,
+   "sea_m": -11.941403118399876,
+   "sliding_l1": 0.29394315483432903,
+   "abrasion_rel": -0.08517553868654573,
+   "abrasion_l1": 0.22834372192312605,
+   "melt_rel": -0.06369948699948386,
+   "frozen_ret_rel": -0.012731285326180529
+  }
+ },
+ {
+  "world": "gen30-250k",
+  "arm": "approx-pred",
+  "march_s": 17.19,
+  "wall_s": 23.35,
+  "sea_level_s": 1.3,
+  "substeps": [
+   333
+  ],
+  "held_years": [
+   0.0
+  ],
+  "settled": [
+   true
+  ],
+  "worst_move": 3.442378,
+  "ice_closure_max": 1.0873933641237494e-15,
+  "land_closure_max": 2.6243091509084487e-16,
+  "peak_rss_gb": 1.09,
+  "vs_trend-1k": {
+   "march_ratio": 0.444,
+   "wall_ratio": 0.512,
+   "ice_rel": -0.007837784470478473,
+   "depth_l1": 0.03151595017608784,
+   "extent_symdiff": 0.02981617588414726,
+   "sea_m": -52.90077932769236,
+   "sliding_l1": 0.25342947020648066,
+   "abrasion_rel": 0.02160489151250362,
+   "abrasion_l1": 0.11473137631834707,
+   "melt_rel": -0.03678646085810265,
+   "frozen_ret_rel": 0.001332178249536282
+  },
+  "vs_d2": {
+   "march_ratio": 0.112,
+   "wall_ratio": 0.146,
+   "ice_rel": -0.008671699951648085,
+   "depth_l1": 0.03407230513427336,
+   "extent_symdiff": 0.03352446525799441,
+   "sea_m": -67.35830975709973,
+   "sliding_l1": 0.3177312502674418,
+   "abrasion_rel": -0.03356790029736374,
+   "abrasion_l1": 0.22652345740033952,
+   "melt_rel": -0.07273155075517596,
+   "frozen_ret_rel": -0.0062252869410160784
+  },
+  "vs_d2-125": {
+   "march_ratio": 0.043,
+   "wall_ratio": 0.057,
+   "ice_rel": -0.008942796726951368,
+   "depth_l1": 0.03976321329349579,
+   "extent_symdiff": 0.0378177887434556,
+   "sea_m": -58.246509658868604,
+   "sliding_l1": 0.457615331536436,
+   "abrasion_rel": -0.10622319896963213,
+   "abrasion_l1": 0.3482495779273912,
+   "melt_rel": -0.09511629563378898,
+   "frozen_ret_rel": -0.009267288923911278
+  }
+ },
+ {
+  "world": "gen30-250k",
+  "arm": "approx-bed-jump",
+  "march_s": 39.98,
+  "wall_s": 47.21,
+  "sea_level_s": 0.99,
+  "substeps": [
+   333
+  ],
+  "held_years": [
+   0.0
+  ],
+  "settled": [
+   true
+  ],
+  "worst_move": 3.439377,
+  "ice_closure_max": 1.3941617551217322e-16,
+  "land_closure_max": 3.4925914954532723e-17,
+  "peak_rss_gb": 1.1,
+  "vs_trend-1k": {
+   "march_ratio": 1.032,
+   "wall_ratio": 1.036,
+   "ice_rel": 0.0,
+   "depth_l1": 0.0,
+   "extent_symdiff": 0.0,
+   "sea_m": 0.0,
+   "sliding_l1": 0.0,
+   "abrasion_rel": 0.0,
+   "abrasion_l1": 0.0,
+   "melt_rel": 0.0,
+   "frozen_ret_rel": 0.0
+  },
+  "vs_d2": {
+   "march_ratio": 0.261,
+   "wall_ratio": 0.296,
+   "ice_rel": -0.0008405031638143439,
+   "depth_l1": 0.008977792735195453,
+   "extent_symdiff": 0.00834428725006188,
+   "sea_m": -14.45753042940737,
+   "sliding_l1": 0.1781307553216129,
+   "abrasion_rel": -0.05400599808031763,
+   "abrasion_l1": 0.1930055974310836,
+   "melt_rel": -0.03731788272940585,
+   "frozen_ret_rel": -0.007547410694185249
+  },
+  "vs_d2-125": {
+   "march_ratio": 0.099,
+   "wall_ratio": 0.114,
+   "ice_rel": -0.0011137415224819309,
+   "depth_l1": 0.01980013496487968,
+   "extent_symdiff": 0.01861051606961627,
+   "sea_m": -5.345730331176242,
+   "sliding_l1": 0.3503594906369923,
+   "abrasion_rel": -0.12512478311735967,
+   "abrasion_l1": 0.3121981089995229,
+   "melt_rel": -0.06055753205841656,
+   "frozen_ret_rel": -0.010585365579658949
+  }
+ },
+ {
+  "world": "gen30-250k",
+  "arm": "approx-fast-ramp",
+  "march_s": 39.56,
+  "wall_s": 45.79,
+  "sea_level_s": 0.85,
+  "substeps": [
+   355
+  ],
+  "held_years": [
+   0.0
+  ],
+  "settled": [
+   true
+  ],
+  "worst_move": 3.439377,
+  "ice_closure_max": 6.156783636000506e-16,
+  "land_closure_max": 1.0087182397519859e-16,
+  "peak_rss_gb": 1.16,
+  "vs_trend-1k": {
+   "march_ratio": 1.021,
+   "wall_ratio": 1.005,
+   "ice_rel": 0.0016762135559422906,
+   "depth_l1": 0.005193046305192344,
+   "extent_symdiff": 0.0038473582351634663,
+   "sea_m": -2.8217092932072774,
+   "sliding_l1": 0.13327377813585878,
+   "abrasion_rel": 0.04238338135283513,
+   "abrasion_l1": 0.1571291699088882,
+   "melt_rel": 0.023921697673160238,
+   "frozen_ret_rel": 0.005670973707385358
+  },
+  "vs_d2": {
+   "march_ratio": 0.258,
+   "wall_ratio": 0.287,
+   "ice_rel": 0.0008343015293309488,
+   "depth_l1": 0.0073106239298340635,
+   "extent_symdiff": 0.0069426121941290305,
+   "sea_m": -17.279239722614648,
+   "sliding_l1": 0.1603851719255469,
+   "abrasion_rel": -0.01391157353946108,
+   "abrasion_l1": 0.09023040151223638,
+   "melt_rel": -0.01428889216470091,
+   "frozen_ret_rel": -0.001919238154405455
+  },
+  "vs_d2-125": {
+   "march_ratio": 0.098,
+   "wall_ratio": 0.111,
+   "ice_rel": 0.0005606051648225597,
+   "depth_l1": 0.018894506002103583,
+   "extent_symdiff": 0.017568203209546645,
+   "sea_m": -8.167439624383519,
+   "sliding_l1": 0.3349911686206925,
+   "abrasion_rel": -0.08804461316407837,
+   "abrasion_l1": 0.21821231228856958,
+   "melt_rel": -0.03808447335899047,
+   "frozen_ret_rel": -0.004974421202158899
+  }
+ },
+ {
+  "world": "gen30-250k",
+  "arm": "approx-semi-2k",
+  "march_s": 40.1,
+  "wall_s": 46.24,
+  "sea_level_s": 1.39,
+  "substeps": [
+   389
+  ],
+  "held_years": [
+   0.0
+  ],
+  "settled": [
+   false
+  ],
+  "worst_move": 3.439377,
+  "ice_closure_max": 7.382705562002522e-17,
+  "land_closure_max": 1.9491558351075727e-16,
+  "peak_rss_gb": 1.16,
+  "vs_trend-1k": {
+   "march_ratio": 1.035,
+   "wall_ratio": 1.015,
+   "ice_rel": -0.0770287190148031,
+   "depth_l1": 0.12964440312424794,
+   "extent_symdiff": 0.12155134139041475,
+   "sea_m": 25.46270425626369,
+   "sliding_l1": 0.30254098852321043,
+   "abrasion_rel": 0.010739729163121398,
+   "abrasion_l1": 0.2113954255781771,
+   "melt_rel": -0.07430034125461614,
+   "frozen_ret_rel": 0.0014771848337957773
+  },
+  "vs_d2": {
+   "march_ratio": 0.262,
+   "wall_ratio": 0.29,
+   "ice_rel": -0.07780447929658094,
+   "depth_l1": 0.1287777407134269,
+   "extent_symdiff": 0.11851381974947196,
+   "sea_m": 11.005173826856321,
+   "sliding_l1": 0.3620122911668119,
+   "abrasion_rel": -0.04384627870976289,
+   "abrasion_l1": 0.29144695251205377,
+   "melt_rel": -0.1088454925623274,
+   "frozen_ret_rel": -0.00608137478100135
+  },
+  "vs_d2-125": {
+   "march_ratio": 0.099,
+   "wall_ratio": 0.112,
+   "ice_rel": -0.07805667045449464,
+   "depth_l1": 0.12345464142632895,
+   "extent_symdiff": 0.11318589337996052,
+   "sea_m": 20.11697392508745,
+   "sliding_l1": 0.4519479208564775,
+   "abrasion_rel": -0.115728860236513,
+   "abrasion_l1": 0.37002645742039847,
+   "melt_rel": -0.130358428015555,
+   "frozen_ret_rel": -0.009123817287357627
+  }
+ },
+ {
+  "world": "gen30-250k",
+  "arm": "approx-combined",
+  "march_s": 17.88,
+  "wall_s": 24.05,
+  "sea_level_s": 1.42,
+  "substeps": [
+   358
+  ],
+  "held_years": [
+   0.0
+  ],
+  "settled": [
+   false
+  ],
+  "worst_move": 3.442378,
+  "ice_closure_max": 5.058333226996934e-17,
+  "land_closure_max": 9.586415338765858e-17,
+  "peak_rss_gb": 1.16,
+  "vs_trend-1k": {
+   "march_ratio": 0.462,
+   "wall_ratio": 0.528,
+   "ice_rel": -0.006766211853988055,
+   "depth_l1": 0.0233994954774418,
+   "extent_symdiff": 0.018913998588512938,
+   "sea_m": 50.41070565365976,
+   "sliding_l1": 0.23351025181742038,
+   "abrasion_rel": 0.043126752786337756,
+   "abrasion_l1": 0.16934030912120657,
+   "melt_rel": -0.008212183441204654,
+   "frozen_ret_rel": 0.007297287166064681
+  },
+  "vs_d2": {
+   "march_ratio": 0.117,
+   "wall_ratio": 0.151,
+   "ice_rel": -0.007601027995332084,
+   "depth_l1": 0.02889927572204911,
+   "extent_symdiff": 0.024252890972391618,
+   "sea_m": 35.95317522425239,
+   "sliding_l1": 0.30315569413612553,
+   "abrasion_rel": -0.013208348622169158,
+   "abrasion_l1": 0.14977702053993475,
+   "melt_rel": -0.045223604871999265,
+   "frozen_ret_rel": -0.0003051991513162655
+  },
+  "vs_d2-125": {
+   "march_ratio": 0.044,
+   "wall_ratio": 0.058,
+   "ice_rel": -0.00787241756537829,
+   "depth_l1": 0.035907673384996494,
+   "extent_symdiff": 0.030344904861872347,
+   "sea_m": 45.06497532248352,
+   "sliding_l1": 0.44395244919654653,
+   "abrasion_rel": -0.0873942559199684,
+   "abrasion_l1": 0.2672472209668408,
+   "melt_rel": -0.06827240593761087,
+   "frozen_ret_rel": -0.0033653228659868157
+  }
+ },
+ {
+  "world": "young-d4",
+  "arm": "d2",
+  "march_s": 163.62,
+  "wall_s": 172.65,
+  "sea_level_s": 2.63,
+  "substeps": [
+   400
+  ],
+  "held_years": [
+   0.0
+  ],
+  "settled": [
+   true
+  ],
+  "worst_move": 0.249845,
+  "ice_closure_max": 2.4207518487501945e-16,
+  "land_closure_max": 9.92456836521842e-17,
+  "peak_rss_gb": 1.48,
+  "vs_trend-1k": {
+   "march_ratio": 6.083,
+   "wall_ratio": 4.837,
+   "ice_rel": 0.8824238908747026,
+   "depth_l1": 0.9066496454118045,
+   "extent_symdiff": 0.4521128549023914,
+   "sea_m": -202.99883719862095,
+   "sliding_l1": 0.9702239146898852,
+   "abrasion_rel": 0.05027884538807034,
+   "abrasion_l1": 0.11407869547313958,
+   "melt_rel": 0.8631663315211641,
+   "frozen_ret_rel": 0.059347028746097444
+  },
+  "vs_d2": {
+   "march_ratio": 1.0,
+   "wall_ratio": 1.0,
+   "ice_rel": 0.0,
+   "depth_l1": 0.0,
+   "extent_symdiff": 0.0,
+   "sea_m": 0.0,
+   "sliding_l1": 0.0,
+   "abrasion_rel": 0.0,
+   "abrasion_l1": 0.0,
+   "melt_rel": 0.0,
+   "frozen_ret_rel": 0.0
+  }
+ },
+ {
+  "world": "young-d4",
+  "arm": "trend-1k",
+  "march_s": 26.9,
+  "wall_s": 35.7,
+  "sea_level_s": 1.24,
+  "substeps": [
+   183
+  ],
+  "held_years": [
+   0.0
+  ],
+  "settled": [
+   false
+  ],
+  "worst_move": 0.249305,
+  "ice_closure_max": 9.244487024512426e-18,
+  "land_closure_max": 2.443671049394161e-16,
+  "peak_rss_gb": 1.31,
+  "vs_trend-1k": {
+   "march_ratio": 1.0,
+   "wall_ratio": 1.0,
+   "ice_rel": 0.0,
+   "depth_l1": 0.0,
+   "extent_symdiff": 0.0,
+   "sea_m": 0.0,
+   "sliding_l1": 0.0,
+   "abrasion_rel": 0.0,
+   "abrasion_l1": 0.0,
+   "melt_rel": 0.0,
+   "frozen_ret_rel": 0.0
+  },
+  "vs_d2": {
+   "march_ratio": 0.164,
+   "wall_ratio": 0.207,
+   "ice_rel": -0.4687700231347299,
+   "depth_l1": 0.4816394701570183,
+   "extent_symdiff": 0.4521128549023914,
+   "sea_m": 202.99883719862095,
+   "sliding_l1": 0.5732247789013665,
+   "abrasion_rel": -0.04787190145631532,
+   "abrasion_l1": 0.10861753140518443,
+   "melt_rel": -0.46327926654644963,
+   "frozen_ret_rel": -0.05602227328314114
+  }
+ },
+ {
+  "world": "young-d4",
+  "arm": "approx-root-loose",
+  "march_s": 14.36,
+  "wall_s": 23.3,
+  "sea_level_s": 1.38,
+  "substeps": [
+   190
+  ],
+  "held_years": [
+   0.0
+  ],
+  "settled": [
+   false
+  ],
+  "worst_move": 0.248997,
+  "ice_closure_max": 2.1732016550968286e-05,
+  "land_closure_max": 3.394830557250055e-17,
+  "peak_rss_gb": 1.09,
+  "vs_trend-1k": {
+   "march_ratio": 0.534,
+   "wall_ratio": 0.653,
+   "ice_rel": -0.006188297867554885,
+   "depth_l1": 0.05431251799891437,
+   "extent_symdiff": 0.05273150933940504,
+   "sea_m": 0.26515424667428533,
+   "sliding_l1": 0.1516106160499357,
+   "abrasion_rel": 0.0020397907652973963,
+   "abrasion_l1": 0.05137894767245356,
+   "melt_rel": -0.059600913304153964,
+   "frozen_ret_rel": -0.0033023677232672673
+  },
+  "vs_d2": {
+   "march_ratio": 0.088,
+   "wall_ratio": 0.135,
+   "ice_rel": -0.47205743246774645,
+   "depth_l1": 0.4827152653139079,
+   "extent_symdiff": 0.4550748569466424,
+   "sea_m": 203.26399144529523,
+   "sliding_l1": 0.5916537130250306,
+   "abrasion_rel": -0.045929759353525744,
+   "abrasion_l1": 0.1243872576094658,
+   "melt_rel": -0.4952683124495566,
+   "frozen_ret_rel": -0.0591396348593341
+  }
+ },
+ {
+  "world": "young-d4",
+  "arm": "approx-pred",
+  "march_s": 9.56,
+  "wall_s": 18.32,
+  "sea_level_s": 1.23,
+  "substeps": [
+   183
+  ],
+  "held_years": [
+   0.0
+  ],
+  "settled": [
+   false
+  ],
+  "worst_move": 0.248997,
+  "ice_closure_max": 2.12420161713429e-05,
+  "land_closure_max": 1.5535345473667864e-16,
+  "peak_rss_gb": 1.53,
+  "vs_trend-1k": {
+   "march_ratio": 0.355,
+   "wall_ratio": 0.513,
+   "ice_rel": -0.39484847563125774,
+   "depth_l1": 0.40074239722759936,
+   "extent_symdiff": 0.34642323070421754,
+   "sea_m": 34.948393231330456,
+   "sliding_l1": 0.40052668804525426,
+   "abrasion_rel": 0.016419505350324177,
+   "abrasion_l1": 0.061315094580369614,
+   "melt_rel": -0.1705993798774091,
+   "frozen_ret_rel": -0.00460647246466095
+  },
+  "vs_d2": {
+   "march_ratio": 0.058,
+   "wall_ratio": 0.106,
+   "ice_rel": -0.6785253697096101,
+   "depth_l1": 0.6849229759811333,
+   "extent_symdiff": 0.6366522049823633,
+   "sea_m": 237.9472304299514,
+   "sliding_l1": 0.7081212467914493,
+   "abrasion_rel": -0.03223842904808331,
+   "abrasion_l1": 0.13859016567436555,
+   "melt_rel": -0.5548434908409735,
+   "frozen_ret_rel": -0.06037068068851559
+  }
+ },
+ {
+  "world": "young-d4",
+  "arm": "approx-bed-jump",
+  "march_s": 26.1,
+  "wall_s": 36.72,
+  "sea_level_s": 1.15,
+  "substeps": [
+   183
+  ],
+  "held_years": [
+   0.0
+  ],
+  "settled": [
+   false
+  ],
+  "worst_move": 0.249305,
+  "ice_closure_max": 9.244487024512426e-18,
+  "land_closure_max": 2.443671049394161e-16,
+  "peak_rss_gb": 0.99,
+  "vs_trend-1k": {
+   "march_ratio": 0.97,
+   "wall_ratio": 1.029,
+   "ice_rel": 0.0,
+   "depth_l1": 0.0,
+   "extent_symdiff": 0.0,
+   "sea_m": 0.0,
+   "sliding_l1": 0.0,
+   "abrasion_rel": 0.0,
+   "abrasion_l1": 0.0,
+   "melt_rel": 0.0,
+   "frozen_ret_rel": 0.0
+  },
+  "vs_d2": {
+   "march_ratio": 0.159,
+   "wall_ratio": 0.213,
+   "ice_rel": -0.4687700231347299,
+   "depth_l1": 0.4816394701570183,
+   "extent_symdiff": 0.4521128549023914,
+   "sea_m": 202.99883719862095,
+   "sliding_l1": 0.5732247789013665,
+   "abrasion_rel": -0.04787190145631532,
+   "abrasion_l1": 0.10861753140518443,
+   "melt_rel": -0.46327926654644963,
+   "frozen_ret_rel": -0.05602227328314114
+  }
+ },
+ {
+  "world": "young-d4",
+  "arm": "approx-fast-ramp",
+  "march_s": 53.81,
+  "wall_s": 62.68,
+  "sea_level_s": 1.66,
+  "substeps": [
+   239
+  ],
+  "held_years": [
+   0.0
+  ],
+  "settled": [
+   false
+  ],
+  "worst_move": 0.249305,
+  "ice_closure_max": 1.2980713489232394e-16,
+  "land_closure_max": 2.760407454055842e-17,
+  "peak_rss_gb": 1.22,
+  "vs_trend-1k": {
+   "march_ratio": 2.001,
+   "wall_ratio": 1.756,
+   "ice_rel": 0.8382787852078991,
+   "depth_l1": 0.8604433718425577,
+   "extent_symdiff": 0.4393782141336012,
+   "sea_m": -181.65091832540048,
+   "sliding_l1": 0.9191171826733088,
+   "abrasion_rel": 0.015806608161569435,
+   "abrasion_l1": 0.026833405267674148,
+   "melt_rel": 0.17390659737890776,
+   "frozen_ret_rel": 0.010114454243563015
+  },
+  "vs_d2": {
+   "march_ratio": 0.329,
+   "wall_ratio": 0.363,
+   "ice_rel": -0.0234512034620909,
+   "depth_l1": 0.03527655361610842,
+   "extent_symdiff": 0.03563439621429058,
+   "sea_m": 21.347918873220465,
+   "sliding_l1": 0.10352742874075235,
+   "abrasion_rel": -0.03282198568301513,
+   "abrasion_l1": 0.09410663959980096,
+   "melt_rel": -0.36993999004883094,
+   "frozen_ret_rel": -0.046474453759320834
+  }
+ },
+ {
+  "world": "young-d4",
+  "arm": "approx-semi-2k",
+  "march_s": 2.65,
+  "wall_s": 11.3,
+  "sea_level_s": 0.32,
+  "substeps": [
+   64
+  ],
+  "held_years": [
+   0.0
+  ],
+  "settled": [
+   false
+  ],
+  "worst_move": 0.249305,
+  "ice_closure_max": 4.3246043916589797e-16,
+  "land_closure_max": 8.874554380057045e-17,
+  "peak_rss_gb": 1.74,
+  "vs_trend-1k": {
+   "march_ratio": 0.099,
+   "wall_ratio": 0.317,
+   "ice_rel": -0.9770265162015311,
+   "depth_l1": 0.9784199051101017,
+   "extent_symdiff": 0.8563923995798708,
+   "sea_m": 93.78169363020852,
+   "sliding_l1": 0.8281301131165784,
+   "abrasion_rel": -0.052351088954379565,
+   "abrasion_l1": 0.2782335275107639,
+   "melt_rel": -0.4733122804699062,
+   "frozen_ret_rel": -0.11785188564195252
+  },
+  "vs_d2": {
+   "march_ratio": 0.016,
+   "wall_ratio": 0.065,
+   "ice_rel": -0.9877957967332247,
+   "depth_l1": 0.9883434809547028,
+   "extent_symdiff": 0.9200695229449615,
+   "sea_m": 296.78053082882946,
+   "sliding_l1": 0.9251741663134063,
+   "abrasion_rel": -0.09771684423914004,
+   "abrasion_l1": 0.328220532727448,
+   "melt_rel": -0.7173157808728301,
+   "frozen_ret_rel": -0.1672718283807267
+  }
+ },
+ {
+  "world": "young-d4",
+  "arm": "approx-combined",
+  "march_s": 17.79,
+  "wall_s": 26.57,
+  "sea_level_s": 1.66,
+  "substeps": [
+   240
+  ],
+  "held_years": [
+   0.0
+  ],
+  "settled": [
+   true
+  ],
+  "worst_move": 0.248997,
+  "ice_closure_max": 8.342192826222643e-05,
+  "land_closure_max": 3.406000546859217e-17,
+  "peak_rss_gb": 1.59,
+  "vs_trend-1k": {
+   "march_ratio": 0.662,
+   "wall_ratio": 0.744,
+   "ice_rel": 0.36646182139765676,
+   "depth_l1": 0.38079041387703233,
+   "extent_symdiff": 0.249364223817527,
+   "sea_m": -44.63935808462986,
+   "sliding_l1": 0.3922024274752997,
+   "abrasion_rel": 0.007051953068635344,
+   "abrasion_l1": 0.04183016693417129,
+   "melt_rel": -0.04508010030927754,
+   "frozen_ret_rel": -0.0031542976972439903
+  },
+  "vs_d2": {
+   "march_ratio": 0.109,
+   "wall_ratio": 0.154,
+   "ice_rel": -0.27409451823164793,
+   "depth_l1": 0.292494173407967,
+   "extent_symdiff": 0.28265815000686834,
+   "sea_m": 158.35947911399109,
+   "sliding_l1": 0.46032556966281873,
+   "abrasion_rel": -0.04115753879005625,
+   "abrasion_l1": 0.1190336926849774,
+   "melt_rel": -0.4874746910486047,
+   "frozen_ret_rel": -0.058999860052773745
+  }
+ },
+ {
+  "world": "mature-d4",
+  "arm": "d2",
+  "march_s": 85.89,
+  "wall_s": 101.23,
+  "sea_level_s": 1.3,
+  "substeps": [
+   400
+  ],
+  "held_years": [
+   0.0
+  ],
+  "settled": [
+   false
+  ],
+  "worst_move": 0.792203,
+  "ice_closure_max": 5.997248017969599e-16,
+  "land_closure_max": 1.090914580549987e-17,
+  "peak_rss_gb": 0.78,
+  "vs_trend-1k": {
+   "march_ratio": 2.294,
+   "wall_ratio": 1.924,
+   "ice_rel": 0.0010684752118039717,
+   "depth_l1": 0.012925712684200001,
+   "extent_symdiff": 0.006848133531720006,
+   "sea_m": -0.5658924580930034,
+   "sliding_l1": 0.11051205439531095,
+   "abrasion_rel": 0.028801704467233655,
+   "abrasion_l1": 0.0495081877664878,
+   "melt_rel": -0.0012302689309121708,
+   "frozen_ret_rel": -2.868541752228451e-05
+  },
+  "vs_d2": {
+   "march_ratio": 1.0,
+   "wall_ratio": 1.0,
+   "ice_rel": 0.0,
+   "depth_l1": 0.0,
+   "extent_symdiff": 0.0,
+   "sea_m": 0.0,
+   "sliding_l1": 0.0,
+   "abrasion_rel": 0.0,
+   "abrasion_l1": 0.0,
+   "melt_rel": 0.0,
+   "frozen_ret_rel": 0.0
+  }
+ },
+ {
+  "world": "mature-d4",
+  "arm": "trend-1k",
+  "march_s": 37.44,
+  "wall_s": 52.61,
+  "sea_level_s": 0.62,
+  "substeps": [
+   183
+  ],
+  "held_years": [
+   0.0
+  ],
+  "settled": [
+   true
+  ],
+  "worst_move": 0.792203,
+  "ice_closure_max": 2.969959714503378e-16,
+  "land_closure_max": 1.8663361526211795e-16,
+  "peak_rss_gb": 1.21,
+  "vs_trend-1k": {
+   "march_ratio": 1.0,
+   "wall_ratio": 1.0,
+   "ice_rel": 0.0,
+   "depth_l1": 0.0,
+   "extent_symdiff": 0.0,
+   "sea_m": 0.0,
+   "sliding_l1": 0.0,
+   "abrasion_rel": 0.0,
+   "abrasion_l1": 0.0,
+   "melt_rel": 0.0,
+   "frozen_ret_rel": 0.0
+  },
+  "vs_d2": {
+   "march_ratio": 0.436,
+   "wall_ratio": 0.52,
+   "ice_rel": -0.0010673347910370526,
+   "depth_l1": 0.012911916621353206,
+   "extent_symdiff": 0.006848133531720006,
+   "sea_m": 0.5658924580930034,
+   "sliding_l1": 0.11525618633482039,
+   "abrasion_rel": -0.02799538953150224,
+   "abrasion_l1": 0.04812218676496622,
+   "melt_rel": 0.001231784356936093,
+   "frozen_ret_rel": 2.8686240399067504e-05
+  }
+ },
+ {
+  "world": "mature-d4",
+  "arm": "approx-root-loose",
+  "march_s": 20.21,
+  "wall_s": 33.59,
+  "sea_level_s": 0.63,
+  "substeps": [
+   183
+  ],
+  "held_years": [
+   0.0
+  ],
+  "settled": [
+   false
+  ],
+  "worst_move": 0.795674,
+  "ice_closure_max": 4.360114722814814e-18,
+  "land_closure_max": 1.636185540865843e-16,
+  "peak_rss_gb": 1.25,
+  "vs_trend-1k": {
+   "march_ratio": 0.54,
+   "wall_ratio": 0.639,
+   "ice_rel": -0.024063017533449173,
+   "depth_l1": 0.056008519301926636,
+   "extent_symdiff": 0.038824375204976135,
+   "sea_m": 7.988959176326489,
+   "sliding_l1": 0.36671632499709766,
+   "abrasion_rel": 0.11803729736613836,
+   "abrasion_l1": 0.2618187991262792,
+   "melt_rel": -0.01133486190238993,
+   "frozen_ret_rel": -0.001907451656321994
+  },
+  "vs_d2": {
+   "march_ratio": 0.235,
+   "wall_ratio": 0.332,
+   "ice_rel": -0.02510466902869544,
+   "depth_l1": 0.056658549771896397,
+   "extent_symdiff": 0.039232969114134514,
+   "sea_m": 8.554851634419492,
+   "sliding_l1": 0.41685646633395296,
+   "abrasion_rel": 0.08673740771562531,
+   "abrasion_l1": 0.2917158633468224,
+   "melt_rel": -0.010117039651033232,
+   "frozen_ret_rel": -0.0018788201335396895
+  }
+ },
+ {
+  "world": "mature-d4",
+  "arm": "approx-pred",
+  "march_s": 11.28,
+  "wall_s": 24.31,
+  "sea_level_s": 0.57,
+  "substeps": [
+   183
+  ],
+  "held_years": [
+   0.0
+  ],
+  "settled": [
+   true
+  ],
+  "worst_move": 0.795674,
+  "ice_closure_max": 3.402765812598093e-16,
+  "land_closure_max": 1.1658646364437659e-16,
+  "peak_rss_gb": 1.3,
+  "vs_trend-1k": {
+   "march_ratio": 0.301,
+   "wall_ratio": 0.462,
+   "ice_rel": -0.03150487033968129,
+   "depth_l1": 0.04489901455483388,
+   "extent_symdiff": 0.03343139567433121,
+   "sea_m": 6.17630128173073,
+   "sliding_l1": 0.20398993057677267,
+   "abrasion_rel": -0.03171883104902481,
+   "abrasion_l1": 0.1207346553701055,
+   "melt_rel": -0.015548267404719701,
+   "frozen_ret_rel": -0.0016213270508088665
+  },
+  "vs_d2": {
+   "march_ratio": 0.131,
+   "wall_ratio": 0.24,
+   "ice_rel": -0.032538578886517684,
+   "depth_l1": 0.04587868713758387,
+   "extent_symdiff": 0.032969885998481316,
+   "sea_m": 6.742193739823733,
+   "sliding_l1": 0.25161193109175073,
+   "abrasion_rel": -0.058826239549825694,
+   "abrasion_l1": 0.15395896323487446,
+   "melt_rel": -0.014335635160350201,
+   "frozen_ret_rel": -0.001592687320187344
+  }
+ },
+ {
+  "world": "mature-d4",
+  "arm": "approx-bed-jump",
+  "march_s": 31.74,
+  "wall_s": 43.93,
+  "sea_level_s": 0.59,
+  "substeps": [
+   183
+  ],
+  "held_years": [
+   0.0
+  ],
+  "settled": [
+   true
+  ],
+  "worst_move": 0.792203,
+  "ice_closure_max": 2.969959714503378e-16,
+  "land_closure_max": 1.8663361526211795e-16,
+  "peak_rss_gb": 1.49,
+  "vs_trend-1k": {
+   "march_ratio": 0.848,
+   "wall_ratio": 0.835,
+   "ice_rel": 0.0,
+   "depth_l1": 0.0,
+   "extent_symdiff": 0.0,
+   "sea_m": 0.0,
+   "sliding_l1": 0.0,
+   "abrasion_rel": 0.0,
+   "abrasion_l1": 0.0,
+   "melt_rel": 0.0,
+   "frozen_ret_rel": 0.0
+  },
+  "vs_d2": {
+   "march_ratio": 0.37,
+   "wall_ratio": 0.434,
+   "ice_rel": -0.0010673347910370526,
+   "depth_l1": 0.012911916621353206,
+   "extent_symdiff": 0.006848133531720006,
+   "sea_m": 0.5658924580930034,
+   "sliding_l1": 0.11525618633482039,
+   "abrasion_rel": -0.02799538953150224,
+   "abrasion_l1": 0.04812218676496622,
+   "melt_rel": 0.001231784356936093,
+   "frozen_ret_rel": 2.8686240399067504e-05
+  }
+ },
+ {
+  "world": "mature-d4",
+  "arm": "approx-fast-ramp",
+  "march_s": 42.15,
+  "wall_s": 56.17,
+  "sea_level_s": 0.72,
+  "substeps": [
+   179
+  ],
+  "held_years": [
+   0.0
+  ],
+  "settled": [
+   true
+  ],
+  "worst_move": 0.792203,
+  "ice_closure_max": 5.875373714370858e-16,
+  "land_closure_max": 5.21252069903731e-18,
+  "peak_rss_gb": 1.15,
+  "vs_trend-1k": {
+   "march_ratio": 1.126,
+   "wall_ratio": 1.068,
+   "ice_rel": -0.003826236252021757,
+   "depth_l1": 0.0070388680859595236,
+   "extent_symdiff": 0.0034304344484676814,
+   "sea_m": 1.664955634785656,
+   "sliding_l1": 0.11966624202758948,
+   "abrasion_rel": -0.001099396952922115,
+   "abrasion_l1": 0.002074545349337312,
+   "melt_rel": 0.0003429092772222665,
+   "frozen_ret_rel": -2.5066637590189264e-05
+  },
+  "vs_d2": {
+   "march_ratio": 0.491,
+   "wall_ratio": 0.555,
+   "ice_rel": -0.004889487167988299,
+   "depth_l1": 0.013375168553644557,
+   "extent_symdiff": 0.0070061050158840964,
+   "sea_m": 2.2308480928786594,
+   "sliding_l1": 0.1526799859748475,
+   "abrasion_rel": -0.029064008438477555,
+   "abrasion_l1": 0.04741289263249642,
+   "melt_rel": 0.00157511602444189,
+   "frozen_ret_rel": 3.618883741286333e-06
+  }
+ },
+ {
+  "world": "mature-d4",
+  "arm": "approx-semi-2k",
+  "march_s": 26.36,
+  "wall_s": 39.16,
+  "sea_level_s": 0.52,
+  "substeps": [
+   152
+  ],
+  "held_years": [
+   0.0
+  ],
+  "settled": [
+   false
+  ],
+  "worst_move": 0.822579,
+  "ice_closure_max": 4.098362014638025e-16,
+  "land_closure_max": 6.655760260318964e-17,
+  "peak_rss_gb": 1.57,
+  "vs_trend-1k": {
+   "march_ratio": 0.704,
+   "wall_ratio": 0.744,
+   "ice_rel": -0.03648976445350022,
+   "depth_l1": 0.10267985560538981,
+   "extent_symdiff": 0.06139292862268152,
+   "sea_m": 5.011626505996219,
+   "sliding_l1": 0.22626411746977318,
+   "abrasion_rel": -0.12565323715001314,
+   "abrasion_l1": 0.24600941054071615,
+   "melt_rel": -0.03602295365932343,
+   "frozen_ret_rel": -0.0006829697663118822
+  },
+  "vs_d2": {
+   "march_ratio": 0.307,
+   "wall_ratio": 0.387,
+   "ice_rel": -0.037518152449419306,
+   "depth_l1": 0.1007947025301158,
+   "extent_symdiff": 0.05937189793011313,
+   "sea_m": 5.577518964089222,
+   "sliding_l1": 0.24613199818713413,
+   "abrasion_rel": -0.15013091536160653,
+   "abrasion_l1": 0.23843434573260502,
+   "melt_rel": -0.03483554181319553,
+   "frozen_ret_rel": -0.0006543031177477164
+  }
+ },
+ {
+  "world": "mature-d4",
+  "arm": "approx-combined",
+  "march_s": 11.47,
+  "wall_s": 25.03,
+  "sea_level_s": 0.55,
+  "substeps": [
+   169
+  ],
+  "held_years": [
+   0.0
+  ],
+  "settled": [
+   false
+  ],
+  "worst_move": 0.795674,
+  "ice_closure_max": 8.94253229424591e-16,
+  "land_closure_max": 3.003232016263935e-17,
+  "peak_rss_gb": 1.29,
+  "vs_trend-1k": {
+   "march_ratio": 0.306,
+   "wall_ratio": 0.476,
+   "ice_rel": -0.016702972440815204,
+   "depth_l1": 0.048394176961429086,
+   "extent_symdiff": 0.03562249233568715,
+   "sea_m": 4.634081024163152,
+   "sliding_l1": 0.24808533507175162,
+   "abrasion_rel": 0.061726337289380616,
+   "abrasion_l1": 0.20051666991997244,
+   "melt_rel": -0.01722882543014227,
+   "frozen_ret_rel": -0.0016108945023886963
+  },
+  "vs_d2": {
+   "march_ratio": 0.134,
+   "wall_ratio": 0.247,
+   "ice_rel": -0.017752479568252443,
+   "depth_l1": 0.05135432611901777,
+   "extent_symdiff": 0.03627040861850987,
+   "sea_m": 5.199973482256155,
+   "sliding_l1": 0.2524193181769016,
+   "abrasion_rel": 0.03200289490110927,
+   "abrasion_l1": 0.2334911111651019,
+   "melt_rel": -0.01601826327085941,
+   "frozen_ret_rel": -0.0015822544724965817
+  }
+ },
+ {
+  "world": "s649",
+  "arm": "d2",
+  "march_s": 83.2,
+  "wall_s": 101.61,
+  "sea_level_s": 11.84,
+  "substeps": [
+   1000,
+   1000
+  ],
+  "held_years": [
+   0.0,
+   0.0
+  ],
+  "settled": [
+   false,
+   true
+  ],
+  "worst_move": 0.124862,
+  "ice_closure_max": 2.1778398934854024e-15,
+  "land_closure_max": 1.08858337193947e-16,
+  "peak_rss_gb": 1.02,
+  "vs_trend-1k": {
+   "march_ratio": 2.905,
+   "wall_ratio": 2.144,
+   "ice_rel": -0.009974555285756817,
+   "depth_l1": 0.05608144046675743,
+   "extent_symdiff": 0.01934459284155378,
+   "sea_m": 0.14386376572724657,
+   "sliding_l1": 0.212021556788211,
+   "abrasion_rel": -0.0023478451254008575,
+   "abrasion_l1": 0.06810136495844038,
+   "melt_rel": -0.0004520080897843539,
+   "frozen_ret_rel": -1.6970646960543777e-05
+  },
+  "vs_d2": {
+   "march_ratio": 1.0,
+   "wall_ratio": 1.0,
+   "ice_rel": 0.0,
+   "depth_l1": 0.0,
+   "extent_symdiff": 0.0,
+   "sea_m": 0.0,
+   "sliding_l1": 0.0,
+   "abrasion_rel": 0.0,
+   "abrasion_l1": 0.0,
+   "melt_rel": 0.0,
+   "frozen_ret_rel": 0.0
+  }
+ },
+ {
+  "world": "s649",
+  "arm": "trend-1k",
+  "march_s": 28.64,
+  "wall_s": 47.39,
+  "sea_level_s": 6.0,
+  "substeps": [
+   595,
+   370
+  ],
+  "held_years": [
+   0.0,
+   0.0
+  ],
+  "settled": [
+   true,
+   false
+  ],
+  "worst_move": 0.124862,
+  "ice_closure_max": 1.3955918059709455e-15,
+  "land_closure_max": 2.2549769925966645e-16,
+  "peak_rss_gb": 0.91,
+  "vs_trend-1k": {
+   "march_ratio": 1.0,
+   "wall_ratio": 1.0,
+   "ice_rel": 0.0,
+   "depth_l1": 0.0,
+   "extent_symdiff": 0.0,
+   "sea_m": 0.0,
+   "sliding_l1": 0.0,
+   "abrasion_rel": 0.0,
+   "abrasion_l1": 0.0,
+   "melt_rel": 0.0,
+   "frozen_ret_rel": 0.0
+  },
+  "vs_d2": {
+   "march_ratio": 0.344,
+   "wall_ratio": 0.466,
+   "ice_rel": 0.010075049423235612,
+   "depth_l1": 0.05664646375118625,
+   "extent_symdiff": 0.01934459284155378,
+   "sea_m": -0.14386376572724657,
+   "sliding_l1": 0.20982226693830067,
+   "abrasion_rel": 0.0023533704747983756,
+   "abrasion_l1": 0.06826163270002704,
+   "melt_rel": 0.0004522124934897128,
+   "frozen_ret_rel": 1.6970934968289712e-05
+  }
+ },
+ {
+  "world": "s649",
+  "arm": "approx-root-loose",
+  "march_s": 18.49,
+  "wall_s": 32.5,
+  "sea_level_s": 4.84,
+  "substeps": [
+   573,
+   430
+  ],
+  "held_years": [
+   0.0,
+   0.0
+  ],
+  "settled": [
+   false,
+   false
+  ],
+  "worst_move": 0.124989,
+  "ice_closure_max": 1.8525449646098923e-15,
+  "land_closure_max": 4.9993515629994656e-17,
+  "peak_rss_gb": 1.37,
+  "vs_trend-1k": {
+   "march_ratio": 0.645,
+   "wall_ratio": 0.686,
+   "ice_rel": -0.07063079413747911,
+   "depth_l1": 0.09537371539674629,
+   "extent_symdiff": 0.01888480440390202,
+   "sea_m": 1.1691300156567621,
+   "sliding_l1": 0.7077790527148,
+   "abrasion_rel": 0.03164165244878741,
+   "abrasion_l1": 0.07234853184550612,
+   "melt_rel": -0.00039278685919369433,
+   "frozen_ret_rel": -0.0004763555863257847
+  },
+  "vs_d2": {
+   "march_ratio": 0.222,
+   "wall_ratio": 0.32,
+   "ice_rel": -0.06126735345598098,
+   "depth_l1": 0.10630642102444457,
+   "extent_symdiff": 0.024368798317744186,
+   "sea_m": 1.0252662499295155,
+   "sliding_l1": 0.7715665596823686,
+   "abrasion_rel": 0.03406948745423259,
+   "abrasion_l1": 0.07035695336772252,
+   "melt_rel": 5.924801117101251e-05,
+   "frozen_ret_rel": -0.0004593927355571723
+  }
+ },
+ {
+  "world": "s649",
+  "arm": "approx-pred",
+  "march_s": 16.09,
+  "wall_s": 29.85,
+  "sea_level_s": 5.35,
+  "substeps": [
+   528,
+   505
+  ],
+  "held_years": [
+   0.0,
+   0.0
+  ],
+  "settled": [
+   false,
+   false
+  ],
+  "worst_move": 0.124989,
+  "ice_closure_max": 5.317317165166915e-16,
+  "land_closure_max": 2.2244953392758554e-16,
+  "peak_rss_gb": 1.4,
+  "vs_trend-1k": {
+   "march_ratio": 0.562,
+   "wall_ratio": 0.63,
+   "ice_rel": -0.009982084940449137,
+   "depth_l1": 0.06839611926768432,
+   "extent_symdiff": 0.023435769352018656,
+   "sea_m": 0.15071839748007676,
+   "sliding_l1": 0.2779965669750145,
+   "abrasion_rel": -0.015945551429408615,
+   "abrasion_l1": 0.1465534526903793,
+   "melt_rel": -0.0005431975847449552,
+   "frozen_ret_rel": 2.0129072932760976e-05
+  },
+  "vs_d2": {
+   "march_ratio": 0.193,
+   "wall_ratio": 0.294,
+   "ice_rel": -7.6055163354852185e-06,
+   "depth_l1": 0.0626335521597264,
+   "extent_symdiff": 0.022635220812882162,
+   "sea_m": 0.006854631752830187,
+   "sliding_l1": 0.20120198769259287,
+   "abrasion_rel": -0.013629706744548588,
+   "abrasion_l1": 0.12867431804968005,
+   "melt_rel": -9.123073198949742e-05,
+   "frozen_ret_rel": 3.7100349510238406e-05
+  }
+ },
+ {
+  "world": "s649",
+  "arm": "approx-bed-jump",
+  "march_s": 22.08,
+  "wall_s": 35.75,
+  "sea_level_s": 4.6,
+  "substeps": [
+   595,
+   370
+  ],
+  "held_years": [
+   0.0,
+   0.0
+  ],
+  "settled": [
+   true,
+   false
+  ],
+  "worst_move": 0.124862,
+  "ice_closure_max": 1.3955918059709455e-15,
+  "land_closure_max": 2.2549769925966645e-16,
+  "peak_rss_gb": 1.34,
+  "vs_trend-1k": {
+   "march_ratio": 0.771,
+   "wall_ratio": 0.754,
+   "ice_rel": 0.0,
+   "depth_l1": 0.0,
+   "extent_symdiff": 0.0,
+   "sea_m": 0.0,
+   "sliding_l1": 0.0,
+   "abrasion_rel": 0.0,
+   "abrasion_l1": 0.0,
+   "melt_rel": 0.0,
+   "frozen_ret_rel": 0.0
+  },
+  "vs_d2": {
+   "march_ratio": 0.265,
+   "wall_ratio": 0.352,
+   "ice_rel": 0.010075049423235612,
+   "depth_l1": 0.05664646375118625,
+   "extent_symdiff": 0.01934459284155378,
+   "sea_m": -0.14386376572724657,
+   "sliding_l1": 0.20982226693830067,
+   "abrasion_rel": 0.0023533704747983756,
+   "abrasion_l1": 0.06826163270002704,
+   "melt_rel": 0.0004522124934897128,
+   "frozen_ret_rel": 1.6970934968289712e-05
+  }
+ },
+ {
+  "world": "s649",
+  "arm": "approx-fast-ramp",
+  "march_s": 11.59,
+  "wall_s": 25.37,
+  "sea_level_s": 2.78,
+  "substeps": [
+   266,
+   264
+  ],
+  "held_years": [
+   0.0,
+   0.0
+  ],
+  "settled": [
+   false,
+   false
+  ],
+  "worst_move": 0.124862,
+  "ice_closure_max": 8.657557919476833e-16,
+  "land_closure_max": 1.5055118351533822e-16,
+  "peak_rss_gb": 1.65,
+  "vs_trend-1k": {
+   "march_ratio": 0.405,
+   "wall_ratio": 0.535,
+   "ice_rel": -0.017362305350285528,
+   "depth_l1": 0.062289334859525036,
+   "extent_symdiff": 0.023997085108180483,
+   "sea_m": 0.27679457048284917,
+   "sliding_l1": 0.20739172147608564,
+   "abrasion_rel": 0.013103938053655994,
+   "abrasion_l1": 0.09050854033356853,
+   "melt_rel": -0.0005881666775675393,
+   "frozen_ret_rel": -0.0005387714189464659
+  },
+  "vs_d2": {
+   "march_ratio": 0.139,
+   "wall_ratio": 0.25,
+   "ice_rel": -0.007462182011555349,
+   "depth_l1": 0.04423605053659788,
+   "extent_symdiff": 0.015682514455301676,
+   "sea_m": 0.1329308047556026,
+   "sliding_l1": 0.144962309674466,
+   "abrasion_rel": 0.01548814694937343,
+   "abrasion_l1": 0.0818376045940583,
+   "melt_rel": -0.00013622016039767682,
+   "frozen_ret_rel": -0.0005218096274328899
+  }
+ },
+ {
+  "world": "s649",
+  "arm": "approx-semi-2k",
+  "march_s": 8.42,
+  "wall_s": 22.23,
+  "sea_level_s": 2.0,
+  "substeps": [
+   152,
+   209
+  ],
+  "held_years": [
+   0.0,
+   0.0
+  ],
+  "settled": [
+   false,
+   false
+  ],
+  "worst_move": 0.124862,
+  "ice_closure_max": 2.5665763679996364e-16,
+  "land_closure_max": 1.626867146838174e-16,
+  "peak_rss_gb": 1.59,
+  "vs_trend-1k": {
+   "march_ratio": 0.294,
+   "wall_ratio": 0.469,
+   "ice_rel": -0.017298157133723645,
+   "depth_l1": 0.12246243087200077,
+   "extent_symdiff": 0.07740726732516695,
+   "sea_m": 0.3560902287348142,
+   "sliding_l1": 0.40442478352566735,
+   "abrasion_rel": 0.004893208111819421,
+   "abrasion_l1": 0.20927092470894543,
+   "melt_rel": 0.0013214609632149332,
+   "frozen_ret_rel": 0.022628291457140855
+  },
+  "vs_d2": {
+   "march_ratio": 0.101,
+   "wall_ratio": 0.219,
+   "ice_rel": -0.0073973874985411945,
+   "depth_l1": 0.09448986785834845,
+   "extent_symdiff": 0.06533333959239193,
+   "sea_m": 0.21222646300756765,
+   "sliding_l1": 0.3353328849445573,
+   "abrasion_rel": 0.007258094118115196,
+   "abrasion_l1": 0.1960510645477339,
+   "melt_rel": 0.0017742710378618708,
+   "frozen_ret_rel": 0.022645646415371905
+  }
+ },
+ {
+  "world": "s649",
+  "arm": "approx-combined",
+  "march_s": 8.89,
+  "wall_s": 22.78,
+  "sea_level_s": 2.56,
+  "substeps": [
+   268,
+   268
+  ],
+  "held_years": [
+   0.0,
+   0.0
+  ],
+  "settled": [
+   false,
+   false
+  ],
+  "worst_move": 0.124989,
+  "ice_closure_max": 9.850288004109916e-16,
+  "land_closure_max": 4.3889571719863015e-17,
+  "peak_rss_gb": 1.63,
+  "vs_trend-1k": {
+   "march_ratio": 0.31,
+   "wall_ratio": 0.481,
+   "ice_rel": -0.014034128763128775,
+   "depth_l1": 0.08938352664844235,
+   "extent_symdiff": 0.029194157990988512,
+   "sea_m": 0.2561317937142036,
+   "sliding_l1": 0.297613236701753,
+   "abrasion_rel": -0.0098047489297393,
+   "abrasion_l1": 0.1894119293728775,
+   "melt_rel": -0.0005106568942905262,
+   "frozen_ret_rel": -0.0019505941073825973
+  },
+  "vs_d2": {
+   "march_ratio": 0.107,
+   "wall_ratio": 0.224,
+   "ice_rel": -0.004100473880793738,
+   "depth_l1": 0.06849271387461639,
+   "extent_symdiff": 0.021063679671288072,
+   "sea_m": 0.11226802798695701,
+   "sliding_l1": 0.21408712964594817,
+   "abrasion_rel": -0.007474452661584984,
+   "abrasion_l1": 0.1692884356422744,
+   "melt_rel": -5.8675326228298285e-05,
+   "frozen_ret_rel": -0.0019336562758200536
+  }
+ },
+ {
+  "world": "s997",
+  "arm": "d2",
+  "march_s": 46.88,
+  "wall_s": 58.69,
+  "sea_level_s": 3.97,
+  "substeps": [
+   1000
+  ],
+  "held_years": [
+   0.0
+  ],
+  "settled": [
+   false
+  ],
+  "worst_move": 0.516016,
+  "ice_closure_max": 1.365939849226677e-15,
+  "land_closure_max": 1.542309648324765e-16,
+  "peak_rss_gb": 1.17,
+  "vs_trend-1k": {
+   "march_ratio": 3.151,
+   "wall_ratio": 2.207,
+   "ice_rel": 0.0030351960765098588,
+   "depth_l1": 0.0745198399908804,
+   "extent_symdiff": 0.020359075127797943,
+   "sea_m": -0.10312187807858209,
+   "sliding_l1": 0.4678798039052753,
+   "abrasion_rel": -0.03216180554331251,
+   "abrasion_l1": 0.09816178751678631,
+   "melt_rel": -0.00021833583250654878,
+   "frozen_ret_rel": -0.0004695928048156693
+  },
+  "vs_d2": {
+   "march_ratio": 1.0,
+   "wall_ratio": 1.0,
+   "ice_rel": 0.0,
+   "depth_l1": 0.0,
+   "extent_symdiff": 0.0,
+   "sea_m": 0.0,
+   "sliding_l1": 0.0,
+   "abrasion_rel": 0.0,
+   "abrasion_l1": 0.0,
+   "melt_rel": 0.0,
+   "frozen_ret_rel": 0.0
+  }
+ },
+ {
+  "world": "s997",
+  "arm": "trend-1k",
+  "march_s": 14.88,
+  "wall_s": 26.59,
+  "sea_level_s": 2.3,
+  "substeps": [
+   410
+  ],
+  "held_years": [
+   0.0
+  ],
+  "settled": [
+   false
+  ],
+  "worst_move": 0.516016,
+  "ice_closure_max": 5.041787644356927e-16,
+  "land_closure_max": 1.2815894004190483e-17,
+  "peak_rss_gb": 1.12,
+  "vs_trend-1k": {
+   "march_ratio": 1.0,
+   "wall_ratio": 1.0,
+   "ice_rel": 0.0,
+   "depth_l1": 0.0,
+   "extent_symdiff": 0.0,
+   "sea_m": 0.0,
+   "sliding_l1": 0.0,
+   "abrasion_rel": 0.0,
+   "abrasion_l1": 0.0,
+   "melt_rel": 0.0,
+   "frozen_ret_rel": 0.0
+  },
+  "vs_d2": {
+   "march_ratio": 0.317,
+   "wall_ratio": 0.453,
+   "ice_rel": -0.0030260115381617564,
+   "depth_l1": 0.07429434209524603,
+   "extent_symdiff": 0.020359075127797943,
+   "sea_m": 0.10312187807858209,
+   "sliding_l1": 0.5938167726530174,
+   "abrasion_rel": 0.03323056036382929,
+   "abrasion_l1": 0.10142375872228426,
+   "melt_rel": 0.0002183835134527642,
+   "frozen_ret_rel": 0.0004698134258200402
+  }
+ },
+ {
+  "world": "s997",
+  "arm": "approx-root-loose",
+  "march_s": 9.1,
+  "wall_s": 18.02,
+  "sea_level_s": 1.59,
+  "substeps": [
+   363
+  ],
+  "held_years": [
+   0.0
+  ],
+  "settled": [
+   false
+  ],
+  "worst_move": 0.514373,
+  "ice_closure_max": 1.3694021821982463e-16,
+  "land_closure_max": 1.1840086243933825e-16,
+  "peak_rss_gb": 1.5,
+  "vs_trend-1k": {
+   "march_ratio": 0.612,
+   "wall_ratio": 0.678,
+   "ice_rel": -0.04957226188248912,
+   "depth_l1": 0.16611054424771088,
+   "extent_symdiff": 0.028094691723908195,
+   "sea_m": 2.2609987739092503,
+   "sliding_l1": 0.7251084224103774,
+   "abrasion_rel": 0.0032461373806601445,
+   "abrasion_l1": 0.15294640094717238,
+   "melt_rel": -0.00014940433347888462,
+   "frozen_ret_rel": -0.0005921293929376974
+  },
+  "vs_d2": {
+   "march_ratio": 0.194,
+   "wall_ratio": 0.307,
+   "ice_rel": -0.052448267184221686,
+   "depth_l1": 0.1473868069489763,
+   "extent_symdiff": 0.015924454521765136,
+   "sea_m": 2.3641206519878324,
+   "sliding_l1": 0.6003339341282481,
+   "abrasion_rel": 0.03658456870866674,
+   "abrasion_l1": 0.1472858498284208,
+   "melt_rel": 6.894655253060939e-05,
+   "frozen_ret_rel": -0.00012259415745628197
+  }
+ },
+ {
+  "world": "s997",
+  "arm": "approx-pred",
+  "march_s": 11.78,
+  "wall_s": 20.69,
+  "sea_level_s": 2.38,
+  "substeps": [
+   535
+  ],
+  "held_years": [
+   0.0
+  ],
+  "settled": [
+   false
+  ],
+  "worst_move": 0.514373,
+  "ice_closure_max": 1.5309110133726473e-15,
+  "land_closure_max": 2.9021677851342495e-17,
+  "peak_rss_gb": 1.5,
+  "vs_trend-1k": {
+   "march_ratio": 0.792,
+   "wall_ratio": 0.778,
+   "ice_rel": 0.05476708547105323,
+   "depth_l1": 0.14015202985328837,
+   "extent_symdiff": 0.02698476463394067,
+   "sea_m": -2.499046151559128,
+   "sliding_l1": 0.4618794236925948,
+   "abrasion_rel": 0.011701636038917199,
+   "abrasion_l1": 0.11740109960422304,
+   "melt_rel": -0.000388548139178368,
+   "frozen_ret_rel": -0.0009518402493723824
+  },
+  "vs_d2": {
+   "march_ratio": 0.251,
+   "wall_ratio": 0.352,
+   "ice_rel": 0.05157534810034457,
+   "depth_l1": 0.11708540710731863,
+   "extent_symdiff": 0.014763708959721374,
+   "sea_m": -2.3959242734805457,
+   "sliding_l1": 0.5505830591439026,
+   "abrasion_rel": 0.04532104832549329,
+   "abrasion_l1": 0.11422354355350918,
+   "melt_rel": -0.00017024947823338313,
+   "frozen_ret_rel": -0.00048247401088073315
+  }
+ },
+ {
+  "world": "s997",
+  "arm": "approx-bed-jump",
+  "march_s": 11.6,
+  "wall_s": 20.34,
+  "sea_level_s": 1.83,
+  "substeps": [
+   410
+  ],
+  "held_years": [
+   0.0
+  ],
+  "settled": [
+   false
+  ],
+  "worst_move": 0.516016,
+  "ice_closure_max": 5.041787644356927e-16,
+  "land_closure_max": 1.2815894004190483e-17,
+  "peak_rss_gb": 1.55,
+  "vs_trend-1k": {
+   "march_ratio": 0.779,
+   "wall_ratio": 0.765,
+   "ice_rel": 0.0,
+   "depth_l1": 0.0,
+   "extent_symdiff": 0.0,
+   "sea_m": 0.0,
+   "sliding_l1": 0.0,
+   "abrasion_rel": 0.0,
+   "abrasion_l1": 0.0,
+   "melt_rel": 0.0,
+   "frozen_ret_rel": 0.0
+  },
+  "vs_d2": {
+   "march_ratio": 0.247,
+   "wall_ratio": 0.347,
+   "ice_rel": -0.0030260115381617564,
+   "depth_l1": 0.07429434209524603,
+   "extent_symdiff": 0.020359075127797943,
+   "sea_m": 0.10312187807858209,
+   "sliding_l1": 0.5938167726530174,
+   "abrasion_rel": 0.03323056036382929,
+   "abrasion_l1": 0.10142375872228426,
+   "melt_rel": 0.0002183835134527642,
+   "frozen_ret_rel": 0.0004698134258200402
+  }
+ },
+ {
+  "world": "s997",
+  "arm": "approx-fast-ramp",
+  "march_s": 7.44,
+  "wall_s": 16.36,
+  "sea_level_s": 1.18,
+  "substeps": [
+   264
+  ],
+  "held_years": [
+   0.0
+  ],
+  "settled": [
+   false
+  ],
+  "worst_move": 0.516016,
+  "ice_closure_max": 5.555286791963629e-16,
+  "land_closure_max": 6.10980360885245e-17,
+  "peak_rss_gb": 1.85,
+  "vs_trend-1k": {
+   "march_ratio": 0.5,
+   "wall_ratio": 0.615,
+   "ice_rel": 0.053581065431232984,
+   "depth_l1": 0.1087612203378083,
+   "extent_symdiff": 0.020724829042407838,
+   "sea_m": -2.5227211273114563,
+   "sliding_l1": 0.5199482792079543,
+   "abrasion_rel": -0.003057445009513723,
+   "abrasion_l1": 0.10745429862400341,
+   "melt_rel": -0.0001668127591047108,
+   "frozen_ret_rel": -0.0004053093098312137
+  },
+  "vs_d2": {
+   "march_ratio": 0.159,
+   "wall_ratio": 0.279,
+   "ice_rel": 0.05039291697084932,
+   "depth_l1": 0.11719241153324224,
+   "extent_symdiff": 0.02163475671125719,
+   "sea_m": -2.419599249232874,
+   "sliding_l1": 0.4594412866515442,
+   "abrasion_rel": 0.030071514743367833,
+   "abrasion_l1": 0.14112496468265665,
+   "melt_rel": 5.153432519163136e-05,
+   "frozen_ret_rel": 6.431369623345791e-05
+  }
+ },
+ {
+  "world": "s997",
+  "arm": "approx-semi-2k",
+  "march_s": 4.58,
+  "wall_s": 13.45,
+  "sea_level_s": 0.79,
+  "substeps": [
+   152
+  ],
+  "held_years": [
+   0.0
+  ],
+  "settled": [
+   false
+  ],
+  "worst_move": 0.516016,
+  "ice_closure_max": 6.601316971890244e-16,
+  "land_closure_max": 1.1767897077371828e-17,
+  "peak_rss_gb": 1.75,
+  "vs_trend-1k": {
+   "march_ratio": 0.308,
+   "wall_ratio": 0.506,
+   "ice_rel": 0.03640452222536098,
+   "depth_l1": 0.20251231946026133,
+   "extent_symdiff": 0.049039478919533336,
+   "sea_m": -1.6606579277458877,
+   "sliding_l1": 0.7303558801992482,
+   "abrasion_rel": -0.05056891942589537,
+   "abrasion_l1": 0.25235149485235886,
+   "melt_rel": 5.408244131916306e-05,
+   "frozen_ret_rel": -0.0015184968385753286
+  },
+  "vs_d2": {
+   "march_ratio": 0.098,
+   "wall_ratio": 0.229,
+   "ice_rel": 0.03326835018290401,
+   "depth_l1": 0.201355703472205,
+   "extent_symdiff": 0.048665035338034665,
+   "sea_m": -1.5575360496673056,
+   "sliding_l1": 0.6419098678214018,
+   "abrasion_rel": -0.019018792591581915,
+   "abrasion_l1": 0.24889045906833054,
+   "melt_rel": 0.00027247776548547863,
+   "frozen_ret_rel": -0.0010493968229571163
+  }
+ },
+ {
+  "world": "s997",
+  "arm": "approx-combined",
+  "march_s": 6.55,
+  "wall_s": 15.5,
+  "sea_level_s": 1.23,
+  "substeps": [
+   266
+  ],
+  "held_years": [
+   0.0
+  ],
+  "settled": [
+   false
+  ],
+  "worst_move": 0.514373,
+  "ice_closure_max": 5.19969206303707e-16,
+  "land_closure_max": 7.534692940453522e-17,
+  "peak_rss_gb": 1.69,
+  "vs_trend-1k": {
+   "march_ratio": 0.44,
+   "wall_ratio": 0.583,
+   "ice_rel": 0.00605769659139945,
+   "depth_l1": 0.12058201236710446,
+   "extent_symdiff": 0.019751904290985625,
+   "sea_m": -0.21807090117385997,
+   "sliding_l1": 0.5514772591592633,
+   "abrasion_rel": -0.0036832804302285973,
+   "abrasion_l1": 0.12004232106249373,
+   "melt_rel": -0.00014281555019184238,
+   "frozen_ret_rel": -0.0005835392073525095
+  },
+  "vs_d2": {
+   "march_ratio": 0.14,
+   "wall_ratio": 0.264,
+   "ice_rel": 0.0030133543934574352,
+   "depth_l1": 0.12342214897743284,
+   "extent_symdiff": 0.014763937206129105,
+   "sea_m": -0.11494902309527788,
+   "sliding_l1": 0.537859274139437,
+   "abrasion_rel": 0.02942488246092707,
+   "abrasion_l1": 0.14468124470420146,
+   "melt_rel": 7.553677469929524e-05,
+   "frozen_ret_rel": -0.00011399993608657595
+  }
+ }
+]

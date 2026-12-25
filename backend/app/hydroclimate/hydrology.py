@@ -1524,6 +1524,7 @@ class _SettleWatch:
         self._hits = 0
         self._block_sum: np.ndarray | None = None
         self._block_n = 0
+        self._block_dt = 0.0
         self._prev_block: np.ndarray | None = None
         self._prev_change: float | None = None
         self.trend_changes: list[float] = []
@@ -1560,14 +1561,19 @@ class _SettleWatch:
         self.settled_by = "recurrence"
         return True
 
-    def _trend(self, depth: np.ndarray, sub: float, remaining: float) -> tuple[bool, float | None]:
+    def _trend(self, depth: np.ndarray, sub: float, remaining: float, dt: float | None = None) -> tuple[bool, float | None]:
         cost = self.cost
-        self._block_sum = depth.copy() if self._block_sum is None else self._block_sum + depth
+        if cost.trend_fast_ramp and dt is not None and dt > 0.0:
+            self._block_sum = depth * dt if self._block_sum is None else self._block_sum + depth * dt
+            self._block_dt += dt
+        else:
+            self._block_sum = depth.copy() if self._block_sum is None else self._block_sum + depth
         self._block_n += 1
         if self._block_n < cost.trend_window:
             return False, None
-        block = self._block_sum / self._block_n
-        self._block_sum, self._block_n = None, 0
+        denom = self._block_dt if (cost.trend_fast_ramp and self._block_dt > 0.0) else float(self._block_n)
+        block = self._block_sum / denom
+        self._block_sum, self._block_n, self._block_dt = None, 0, 0.0
         prev, self._prev_block = self._prev_block, block
         if prev is None:
             return False, None
@@ -1590,11 +1596,13 @@ class _SettleWatch:
             return settled, grown
         return settled, None
 
-    def observe(self, depth: np.ndarray, volumes: list[float], sub: float, remaining: float) -> tuple[bool, float | None]:
+    def observe(
+        self, depth: np.ndarray, volumes: list[float], sub: float, remaining: float, dt: float | None = None,
+    ) -> tuple[bool, float | None]:
         if self.cost.recurrence and self._recurs(depth, volumes):
             return True, None
         if self.cost.trend:
-            return self._trend(depth, sub, remaining)
+            return self._trend(depth, sub, remaining, dt=dt)
         return False, None
 
 
@@ -1659,7 +1667,8 @@ def _hold_remainder(
     hold_bare_snowmelt = np.zeros_like(hold_ice_melt)
     hold_calved = np.zeros_like(hold_ice_melt)
     hold_flows: dict[str, float] = {}
-    for _, ice_release, sub_surface_melt, sub_bare_snowmelt, sub_calved, sub_ledger, sub_frozen in recent:
+    for entry in recent:
+        _, ice_release, sub_surface_melt, sub_bare_snowmelt, sub_calved, sub_ledger, sub_frozen = entry[:7]
         hold_ice_melt += ice_release * scale
         hold_surface_melt += sub_surface_melt * scale
         hold_bare_snowmelt += sub_bare_snowmelt * scale
@@ -1688,6 +1697,156 @@ def _hold_remainder(
     for key, value in hold_flows.items():
         setattr(ledger_total, key, getattr(ledger_total, key) + value)
     return hold_ice_melt, hold_surface_melt, hold_bare_snowmelt, hold_calved
+
+
+def _bed_budget_jump_years(
+    window: list[tuple],
+    remaining: float,
+    sub: float,
+    max_cut_m: float,
+    multiplier: float,
+    ocean_mask: np.ndarray,
+    cover_remaining: np.ndarray,
+    substrate_headroom: np.ndarray,
+    areas: np.ndarray | None = None,
+) -> tuple[float, np.ndarray | None]:
+    """Safe duration for a D3 settled bed-budget abrasion jump (#1263).
+
+    Bounds the area-weighted mean bed cut across actively abrading land nodes (with remaining
+    headroom) to `<= max_cut_m`, so one fast outlet glacier node does not block an otherwise
+    equilibrated continental sheet. Returns `(0.0, None)` if the jump would be too short.
+    """
+    if max_cut_m <= 0.0 or not window or remaining <= 1e-6:
+        return 0.0, None
+    from . import glacier_erosion
+
+    span = sum(r[0] for r in window)
+    if span <= 0.0:
+        return 0.0, None
+    u_mean = np.zeros_like(window[0][7])
+    for entry in window:
+        u_mean += entry[7] * (entry[0] / span)
+    rate_per_yr = glacier_erosion.abrasion_depth_m(u_mean, 1.0, multiplier)
+    active_land = (~ocean_mask) & (rate_per_yr > 0.0) & ((cover_remaining > 0.0) | (substrate_headroom > 0.0))
+    if not np.any(active_land):
+        dt_jump = remaining
+    else:
+        w = np.ones_like(rate_per_yr) if areas is None else areas
+        mean_rate = float(np.dot(rate_per_yr[active_land], w[active_land]) / max(float(np.sum(w[active_land])), 1e-30))
+        dt_jump = remaining if mean_rate <= 0.0 else min(remaining, max_cut_m / mean_rate)
+    if dt_jump < remaining - 1e-6 and dt_jump < 1.5 * sub:
+        return 0.0, None
+    return dt_jump, u_mean
+
+
+def _fast_ramp_substep(cost, sub: float, base_sub: float, last_change: float, volumes: list[float]) -> float:
+    """Pair-gated substep ramp for `trend_fast_ramp`, keeping `trend_max_substep_years` ceiling (#1263)."""
+    m1 = abs(volumes[-1] - volumes[-2]) / max(volumes[-2], 1.0)
+    m2 = abs(volumes[-2] - volumes[-3]) / max(volumes[-3], 1.0)
+    pair_max_move = max(m1, m2)
+    if last_change > cost.adaptive_shrink_above or pair_max_move > cost.adaptive_shrink_above:
+        return base_sub
+    if last_change < cost.adaptive_grow_below and pair_max_move < 0.02:
+        return min(sub * cost.adaptive_growth, max(cost.trend_max_substep_years, base_sub))
+    return sub
+
+
+def _march_substep_reference(
+    cost, depth: np.ndarray, prev_depth: np.ndarray, heat: np.ndarray, prev_heat: np.ndarray,
+    dt: float, prev_dt: float,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Lapse/heat reference fields for the next substep; lagged midpoint by default, or
+    clamped midpoint extrapolation when `cost.extrapolate_outer` is enabled (#1263)."""
+    if cost.extrapolate_outer and prev_dt > 0.0:
+        alpha = 0.5 * min(dt / prev_dt, 2.0)
+        return (
+            np.clip(depth + alpha * (depth - prev_depth), 0.0, GLACIER_MAX_DEPTH_M),
+            np.clip(heat + alpha * (heat - prev_heat), 0.0, None),
+        )
+    return 0.5 * (depth + prev_depth), 0.5 * (heat + prev_heat)
+
+
+def _try_bed_budget_jump(
+    cost,
+    stop_on_settle: bool,
+    settled: int,
+    watch_settled: bool,
+    watch,
+    recent: deque,
+    remaining: float,
+    sub: float,
+    multiplier: float,
+    ocean_mask: np.ndarray,
+    cover_remaining: np.ndarray,
+    substrate_headroom: np.ndarray,
+    craton_keep: np.ndarray,
+    areas: np.ndarray,
+    raw_abrasion_depth: np.ndarray,
+    abrasion_depth: np.ndarray,
+    working_elevation: np.ndarray,
+    ledger_total,
+    frozen: list[float],
+    ice_release_total: np.ndarray,
+    surface_melt_total: np.ndarray,
+    bare_snowmelt_total: np.ndarray,
+    calved_total: np.ndarray,
+) -> tuple[float, str | None, int | None]:
+    """Attempt a D3 settled bed-budget abrasion jump in place; return `(dt_jump, test, period)` (#1263)."""
+    from . import ice_sheet
+
+    if (
+        not stop_on_settle
+        or cost.bed_budget_max_cut_m <= 0.0
+        or not recent
+        or remaining <= 1e-6
+        or not (settled >= ice_sheet.MARCH_SETTLE_PATIENCE or watch_settled)
+    ):
+        return 0.0, None, None
+    window = list(recent)[-watch.hold_window:]
+    dt_jump, u_mean = _bed_budget_jump_years(
+        window, remaining, sub, cost.bed_budget_max_cut_m, multiplier,
+        ocean_mask, cover_remaining, substrate_headroom, areas=areas,
+    )
+    if dt_jump <= 0.0 or u_mean is None:
+        return 0.0, None, None
+    h_rel, h_sm, h_bsm, h_calv = _hold_remainder(window, dt_jump, ledger_total, frozen)
+    ice_release_total += h_rel
+    surface_melt_total += h_sm
+    bare_snowmelt_total += h_bsm
+    calved_total += h_calv
+    _apply_march_abrasion(
+        u_mean, dt_jump, multiplier, ocean_mask, cover_remaining,
+        substrate_headroom, craton_keep, raw_abrasion_depth, abrasion_depth, working_elevation,
+    )
+    test = watch.settled_by or ("pair" if settled >= ice_sheet.MARCH_SETTLE_PATIENCE else None)
+    period = watch.period if watch.settled_by == "recurrence" else None
+    return dt_jump, test, period
+
+
+def _adapt_pair_substep(cost, sub: float, base_sub: float, last_change: float, volumes: list[float]) -> float:
+    """Update substep length at a pair boundary for adaptive or fast-ramp presets (#822, #1263)."""
+    if cost.adaptive:
+        return _adapt_substep_years(cost, sub, base_sub, last_change)
+    if cost.trend_fast_ramp:
+        return _fast_ramp_substep(cost, sub, base_sub, last_change, volumes)
+    return sub
+
+
+def _accumulate_substep_ledger(ledger_total, sub_ledger) -> None:
+    """Fold one substep's ledger increments into the march's cumulative ledger."""
+    for key, value in vars(sub_ledger).items():
+        if key not in ("opening_m3", "closing_m3", "capped_nodes"):
+            setattr(ledger_total, key, getattr(ledger_total, key) + value)
+    ledger_total.capped_nodes = max(ledger_total.capped_nodes, sub_ledger.capped_nodes)
+
+
+def _next_watch_substep(cost, sub: float, base_sub: float, watch_sub: float | None) -> float:
+    """Apply `_SettleWatch`'s suggested substep while preserving `trend_fast_ramp` growth (#1263)."""
+    if watch_sub is None:
+        return sub
+    if cost.trend_fast_ramp and watch_sub > base_sub:
+        return max(sub, watch_sub)
+    return watch_sub
 
 
 def _apply_march_abrasion(
@@ -1915,6 +2074,7 @@ def _march_glacier(
     total_water = float(total_water)
 
     cost = ice_sheet.MARCH_COST
+    predictor_state: dict = {}
 
     def solve_once(sub_years: float, ref_depth: np.ndarray, ref_heat: np.ndarray, margin_hint_m: np.ndarray | None = None):
         climate = _march_substep_climate(
@@ -1931,6 +2091,7 @@ def _march_glacier(
             # eligible graph.
             cost=cost, rust_graph=rust_graph,
             planet_radius_m=planet.radius_m(world), gravity_m_s2=planet.gravity_m_s2(world),
+            predictor_state=predictor_state if cost.plastic_predictor_tol is not None else None,
         )
 
     if years <= 1e-6:
@@ -2004,11 +2165,16 @@ def _march_glacier(
         2,
     )
     recent: deque[tuple] = deque(maxlen=max_hold_window)
+    prev_dt = 0.0
+    held_jump_years = 0.0
+    bed_budget_jumps = 0
+    ever_settled = False
+    ever_settle_test: str | None = None
+    ever_period: int | None = None
     while elapsed < years - 1e-6:
         trace.check_cancelled()
         dt = min(sub, years - elapsed)
-        ref_depth = 0.5 * (depth + prev_depth)
-        ref_heat = 0.5 * (heat + prev_heat)
+        ref_depth, ref_heat = _march_substep_reference(cost, depth, prev_depth, heat, prev_heat, dt, prev_dt)
         max_dt = max(max_dt, dt)
         with _phase("Solving march ice"):
             # Each body's margin barely moves in a substep, so the last solve's margins
@@ -2023,6 +2189,7 @@ def _march_glacier(
         )
         substeps += 1
         elapsed += dt
+        prev_dt = dt
         ice_release_total += ice.ice_release_depth_m
         surface_melt_total += ice.surface_melt_depth_m
         bare_snowmelt_total += ice.bare_snowmelt_depth_m
@@ -2031,14 +2198,11 @@ def _march_glacier(
         frozen_ocean_retained_total += ice.frozen_precipitation.ocean_retained_m3
         frozen_retained_total += ice.frozen_precipitation.retained_m3
         frozen_bare_melted_total += ice.frozen_precipitation.bare_melted_m3
-        for key, value in vars(ice.ledger).items():
-            if key not in ("opening_m3", "closing_m3", "capped_nodes"):
-                setattr(ledger_total, key, getattr(ledger_total, key) + value)
-        ledger_total.capped_nodes = max(ledger_total.capped_nodes, ice.ledger.capped_nodes)
+        _accumulate_substep_ledger(ledger_total, ice.ledger)
         if stop_on_settle:
             recent.append((
                 dt, ice.ice_release_depth_m, ice.surface_melt_depth_m, ice.bare_snowmelt_depth_m,
-                ice.calved_m3, ice.ledger, ice.frozen_precipitation,
+                ice.calved_m3, ice.ledger, ice.frozen_precipitation, ice.sliding_speed_m_per_yr,
             ))
         prev_depth, depth = depth, new_depth
         prev_heat, heat = heat, ice_sheet.frictional_heat_w_m2(
@@ -2080,16 +2244,39 @@ def _march_glacier(
             ):
                 break
             # Pair boundaries only, so both substeps of a pair share one length (#822).
-            if cost.adaptive:
-                sub = _adapt_substep_years(cost, sub, base_sub, last_change)
+            sub = _adapt_pair_substep(cost, sub, base_sub, last_change, volumes)
         # The #822 recurrence and trend tests (no-ops at the D2 default).
-        watch_settled, watch_sub = watch.observe(depth, volumes, sub, years - elapsed)
+        watch_settled, watch_sub = watch.observe(depth, volumes, sub, years - elapsed, dt=dt)
         if _march_settled_or_capped(
             stop_on_settle, settled, ice_sheet.MARCH_SETTLE_PATIENCE, watch_settled,
             max_bed_cut_m, substeps, max_march_substeps,
         ):
             break
-        sub = sub if watch_sub is None else watch_sub
+        frozen = [frozen_land_total, frozen_ocean_retained_total, frozen_retained_total, frozen_bare_melted_total]
+        dt_jump, j_test, j_period = _try_bed_budget_jump(
+            cost, stop_on_settle, settled, watch_settled, watch, recent, years - elapsed, sub,
+            world.glacier_erosion_multiplier, ocean_mask, cover_remaining, substrate_headroom,
+            craton_keep, areas, raw_abrasion_depth, abrasion_depth, working_elevation, ledger_total, frozen,
+            ice_release_total, surface_melt_total, bare_snowmelt_total, calved_total,
+        )
+        if dt_jump > 0.0:
+            frozen_land_total, frozen_ocean_retained_total, frozen_retained_total, frozen_bare_melted_total = frozen
+            ever_settled = True
+            ever_settle_test = j_test or ever_settle_test
+            ever_period = j_period if j_period is not None else ever_period
+            elapsed += dt_jump
+            held_jump_years += dt_jump
+            bed_budget_jumps += 1
+            if elapsed >= years - 1e-6:
+                break
+            settled = 0
+            watch = _SettleWatch(cost, areas, base_sub, ice_sheet.MARCH_HOLD_WINDOW, ice_sheet.MARCH_SETTLE_PATIENCE)
+            recent.clear()
+            predictor_state.clear()
+            prev_depth, prev_heat, prev_dt = depth.copy(), heat.copy(), 0.0
+            sub = min(sub, base_sub * 2.0)
+            continue
+        sub = _next_watch_substep(cost, sub, base_sub, watch_sub)
         if not capped and cost.max_substeps is not None and substeps >= cost.max_substeps and elapsed < years - 1e-6:
             capped = True
             # D3 cannot fill the remaining interval with a held state or one endpoint solve.
@@ -2129,14 +2316,15 @@ def _march_glacier(
     tipping_growth = None
     if settled < ice_sheet.MARCH_SETTLE_PATIENCE and len(pair_changes) >= 2 and pair_changes[0] > 0.0:
         tipping_growth = pair_changes[-1] / pair_changes[0]
-    settle_diagnostic_fired = settled >= ice_sheet.MARCH_SETTLE_PATIENCE or watch.settled_by is not None
+    settle_diagnostic_fired = ever_settled or settled >= ice_sheet.MARCH_SETTLE_PATIENCE or watch.settled_by is not None
     user_capped = _check_user_max_cap(max_march_substeps, substeps, remaining, settle_diagnostic_fired, max_bed_cut_m)
+    total_held_years = max(remaining, 0.0) + held_jump_years
     ice_sheet.MARCH_LOG.append({
-        "substeps": substeps, "marched_years": elapsed, "held_years": max(remaining, 0.0),
+        "substeps": substeps, "marched_years": elapsed - held_jump_years, "held_years": total_held_years,
         "settled": settle_diagnostic_fired,
         "capped_by": "max" if user_capped else ("cost" if capped else None),
-        "settle_test": watch.settled_by or ("pair" if settled >= ice_sheet.MARCH_SETTLE_PATIENCE else None),
-        "period": watch.period if watch.settled_by == "recurrence" else None,
+        "settle_test": watch.settled_by or ("pair" if settled >= ice_sheet.MARCH_SETTLE_PATIENCE else ever_settle_test),
+        "period": watch.period if watch.settled_by == "recurrence" else ever_period,
         "trend_changes": [round(c, 8) for c in watch.trend_changes[-8:]],
         "last_change": None if last_change is None else round(last_change, 6), "sea_level_m": sea_level,
         "volume_path_km3": [round(v / 1e9, 6) for v in volumes[:: max(1, len(volumes) // 25)]],
@@ -2147,10 +2335,11 @@ def _march_glacier(
         "tipping_growth": None if tipping_growth is None else round(tipping_growth, 6),
         "capped": capped, "max_substep_years": max_dt,
         "sea_level_resolves": resolves, "sea_level_skipped": skipped_resolves,
+        "bed_budget_jumps": bed_budget_jumps,
     })
     _logger.info(
         "glacier march: %d substeps, %.0f marched + %.0f held of %.0f yr, settled=%s, last_change=%s",
-        substeps, elapsed, max(remaining, 0.0), years,
+        substeps, elapsed - held_jump_years, total_held_years, years,
         settle_diagnostic_fired, last_change,
     )
     ice.calved_m3 = calved_total

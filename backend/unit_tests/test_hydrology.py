@@ -851,6 +851,31 @@ def test_march_cost_rejects_a_recurrence_period_below_one():
         ice_sheet.MarchCost(recurrence=True, recurrence_max_period=0)
 
 
+def test_fast_ramp_substep_grows_and_shrinks_within_ceiling():
+    cost = ice_sheet.MarchCost(trend=True, trend_max_substep_years=1_000.0, trend_fast_ramp=True)
+    # Calm pair grows 250 -> 500 -> 1000 and clamps at ceiling.
+    calm = [100.0, 100.1, 100.2, 100.25, 100.3]
+    assert hydrology._fast_ramp_substep(cost, 250.0, 250.0, 1e-3, calm) == 500.0
+    assert hydrology._fast_ramp_substep(cost, 500.0, 250.0, 1e-3, calm) == 1_000.0
+    assert hydrology._fast_ramp_substep(cost, 1_000.0, 250.0, 1e-3, calm) == 1_000.0
+    # Large single-substep jump shrinks back to base_sub even if pair mean looks small.
+    jumpy = [100.0, 100.0, 100.0, 110.0, 100.0]
+    assert hydrology._fast_ramp_substep(cost, 1_000.0, 250.0, 1e-3, jumpy) == 250.0
+
+
+def test_bed_budget_jump_years_respects_max_cut_and_ignores_ocean_and_exhausted():
+    # Node 0: ocean (ignored), node 1: no headroom (ignored), node 2: land with headroom.
+    u = np.array([500.0, 500.0, 1.0])
+    window = [(250.0, None, None, None, None, None, None, u)]
+    ocean = np.array([True, False, False])
+    cover = np.array([10.0, 0.0, 10.0])
+    headroom = np.array([10.0, 0.0, 10.0])
+    # Rate at u=1.0 m/yr, mult=1.0 is 1e-4 m/yr -> 5 m cut allows 50,000 yr.
+    dt_jump, u_mean = hydrology._bed_budget_jump_years(window, 100_000.0, 1_000.0, 5.0, 1.0, ocean, cover, headroom)
+    assert dt_jump == pytest.approx(50_000.0)
+    np.testing.assert_allclose(u_mean, u)
+
+
 def test_neighbour_tables_reach_rust_without_a_copy_per_call():
     """The k-NN table and the spill-path adjacency are built contiguous int64, the form the
     Rust kernels take, so wrappers pass them through instead of copying them each call (#1043)."""

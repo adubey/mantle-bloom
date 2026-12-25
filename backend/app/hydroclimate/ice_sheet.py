@@ -108,8 +108,9 @@ class MarchCost:
 
     The defaults are the fixed-250-yr D2 march exactly (RFC 0015, #789). Every other value
     changes results or the cost structure and is an owner decision. The production default is
-    the "trend-1k" preset (#842) and the alternatives are selected by preset (`MARCH_COST_PRESETS`)
-    or by replacing `MARCH_COST`. They compose: a preset is just one combination.
+    the "approx-pred-tight" preset (#1263, PR #1319) and the alternatives are selected by preset
+    (`MARCH_COST_PRESETS`) or by replacing `MARCH_COST`. They compose: a preset is just one
+    combination.
 
     1. `max_substeps` records when the former D2 cost guard would have triggered.
        D3 cannot hold or fill the remainder with one endpoint solve without omitting
@@ -172,6 +173,15 @@ class MarchCost:
     trend_grow: bool = True
     trend_max_substep_years: float = 4_000.0
     trend_shrink_ratio: float = 1.5
+    # #1263 Avenue A opt-in solver approximations (all off by default for bit-identical d2/trend-1k).
+    root_tolerance_m: float | None = None
+    trial_flotation_passes: int | None = None
+    plastic_predictor_tol: float | None = None
+    monotone_flotation: bool = False
+    # #1263 Avenue B opt-in interval-count reductions (all off by default).
+    bed_budget_max_cut_m: float = 0.0
+    trend_fast_ramp: bool = False
+    extrapolate_outer: bool = False
 
     def __post_init__(self):
         if self.trend and self.adaptive:
@@ -184,11 +194,19 @@ class MarchCost:
             raise ValueError(f"cap_fill must be 'hold' or 'endpoint', not {self.cap_fill!r}")
         if self.max_substeps is not None and self.max_substeps < 2:
             raise ValueError("max_substeps must leave room for at least one settle pair")
+        if self.root_tolerance_m is not None and self.root_tolerance_m <= 0.0:
+            raise ValueError("root_tolerance_m must be positive")
+        if self.trial_flotation_passes is not None and self.trial_flotation_passes < 0:
+            raise ValueError("trial_flotation_passes must be nonnegative")
+        if self.plastic_predictor_tol is not None and self.plastic_predictor_tol <= 0.0:
+            raise ValueError("plastic_predictor_tol must be positive")
+        if self.bed_budget_max_cut_m < 0.0:
+            raise ValueError("bed_budget_max_cut_m must be nonnegative")
 
 
-# Named combinations for probes and A/B runs (#822). "trend-1k" is the production default
-# (#842, RFC 0015 D2); "d2" is the fixed-250 yr march, kept selectable and bit-identical for
-# accuracy and correctness checks.
+# Named combinations for probes and A/B runs (#822, #1263). "approx-pred-tight" is the
+# production default (follow-up to PR #1319); "trend-1k" (#842, RFC 0015 D2) and "d2" (fixed-250 yr)
+# stay selectable and bit-identical for accuracy and correctness checks.
 MARCH_COST_PRESETS: dict[str, MarchCost] = {
     "d2": MarchCost(),
     "cap-hold": MarchCost(max_substeps=200),
@@ -199,13 +217,60 @@ MARCH_COST_PRESETS: dict[str, MarchCost] = {
     "cap-hold-recur": MarchCost(max_substeps=200, recurrence=True),
     "trend-adapt": MarchCost(trend=True),
     "trend-hold": MarchCost(trend=True, trend_grow=False),
-    # The production default (#842): the trend march with a 1 kyr longest substep, as the
+    # Prior production default (#842): the trend march with a 1 kyr longest substep, as the
     # RFC 0015 D2 revision decided (inside #741's 0-of-12-drops range), with the distance
     # search's reach bounded at 2,000 km (#1100, owner decision): about half the cost of a
     # mature world's ice solves, for a 0.25% mean change in ice depth on its probe step.
     "trend-1k": MarchCost(trend=True, trend_max_substep_years=1_000.0, dijkstra_limit_m=2_000_000.0),
+    # #1263 preregistered approximate arms ("approx-pred-tight" is now the production default;
+    # the remaining arms stay opt-in investigation presets).
+    "approx-root-loose": MarchCost(
+        trend=True, trend_max_substep_years=1_000.0, dijkstra_limit_m=2_000_000.0,
+        root_tolerance_m=2_000.0, trial_flotation_passes=1,
+    ),
+    "approx-pred": MarchCost(
+        trend=True, trend_max_substep_years=1_000.0, dijkstra_limit_m=2_000_000.0,
+        root_tolerance_m=2_000.0, trial_flotation_passes=1, plastic_predictor_tol=5.0e-3,
+    ),
+    "approx-bed-jump": MarchCost(
+        trend=True, trend_max_substep_years=1_000.0, dijkstra_limit_m=2_000_000.0,
+        recurrence=True, bed_budget_max_cut_m=5.0,
+    ),
+    "approx-fast-ramp": MarchCost(
+        trend=True, trend_max_substep_years=1_000.0, dijkstra_limit_m=2_000_000.0,
+        recurrence=True, bed_budget_max_cut_m=5.0, trend_fast_ramp=True,
+    ),
+    "approx-semi-2k": MarchCost(
+        trend=True, trend_max_substep_years=2_000.0, dijkstra_limit_m=2_000_000.0,
+        recurrence=True, bed_budget_max_cut_m=5.0, trend_fast_ramp=True, extrapolate_outer=True,
+    ),
+    "approx-combined": MarchCost(
+        trend=True, trend_max_substep_years=1_000.0, dijkstra_limit_m=2_000_000.0,
+        root_tolerance_m=2_000.0, trial_flotation_passes=1, plastic_predictor_tol=5.0e-3,
+        recurrence=True, bed_budget_max_cut_m=5.0, trend_fast_ramp=True,
+    ),
+    # Round-2 refined arms after Round-1 diagnostics (#1263): exact 6-pass flotation with
+    # monotone flotation inheritance, tight 3-point secant predictor, and area-weighted mean
+    # bed-budget jumps.
+    "approx-pred-tight": MarchCost(
+        trend=True, trend_max_substep_years=1_000.0, dijkstra_limit_m=2_000_000.0,
+        plastic_predictor_tol=5.0e-4, monotone_flotation=True,
+    ),
+    "approx-pred-v2": MarchCost(
+        trend=True, trend_max_substep_years=1_000.0, dijkstra_limit_m=2_000_000.0,
+        root_tolerance_m=500.0, plastic_predictor_tol=5.0e-4, monotone_flotation=True,
+    ),
+    "approx-bed-jump-v2": MarchCost(
+        trend=True, trend_window=16, trend_max_substep_years=1_000.0, dijkstra_limit_m=2_000_000.0,
+        recurrence=True, bed_budget_max_cut_m=5.0,
+    ),
+    "approx-combined-v2": MarchCost(
+        trend=True, trend_window=16, trend_max_substep_years=1_000.0, dijkstra_limit_m=2_000_000.0,
+        root_tolerance_m=500.0, plastic_predictor_tol=5.0e-4, monotone_flotation=True,
+        recurrence=True, bed_budget_max_cut_m=5.0, trend_fast_ramp=True,
+    ),
 }
-MARCH_COST = MARCH_COST_PRESETS["trend-1k"]
+MARCH_COST = MARCH_COST_PRESETS["approx-pred-tight"]
 
 
 def march_cost(preset: str) -> MarchCost:
@@ -895,13 +960,21 @@ class _Shape:
         )
 
 
-def _shape(dom: _Domain, d: float, sea_level_m: float) -> _Shape:
+def _shape(
+    dom: _Domain, d: float, sea_level_m: float, max_flotation_passes: int = ICE_FLOTATION_PASSES,
+    pre_dropped: np.ndarray | None = None,
+) -> _Shape:
     """The plastic sheet filling the extent phi <= d, less marine cells it can't ground. A
     dropped cell becomes a wall, which can thin its neighbours enough to float them too, so
     this repeats; anything still afloat after the last pass is left bare."""
     active = dom.phi <= d
     phi = dom.phi.copy()
-    for attempt in range(ICE_FLOTATION_PASSES + 1):
+    if pre_dropped is not None:
+        drop_here = active & pre_dropped
+        active = active & ~drop_here
+        phi[drop_here] = -np.inf
+    converged = False
+    for attempt in range(max_flotation_passes + 1):
         surface, depth, cover = _plastic_sweep(
             dom.indptr, dom.nbr, dom.length, dom.nbr_phi, dom.nbr_bed, dom.nbr_cap, dom.nbr_ocean, dom.ocean, phi, dom.bed, dom.c,
             sea_level_m, d, active,
@@ -911,9 +984,10 @@ def _shape(dom: _Domain, d: float, sea_level_m: float) -> _Shape:
         # past mid-edge -- is dropped: it becomes a wall the ice stops half-way to.
         floating = (depth > 0.0) & (dom.water_depth > 0.0) & ~is_grounded(depth, dom.bed, sea_level_m, dom.ocean)
         if not np.any(floating):
+            converged = True
             break
         active = active & ~floating
-        if attempt < ICE_FLOTATION_PASSES:
+        if attempt < max_flotation_passes:
             phi[floating] = -np.inf
         else:
             depth = np.where(floating, 0.0, depth)
@@ -929,7 +1003,10 @@ def _shape(dom: _Domain, d: float, sea_level_m: float) -> _Shape:
     thickness = np.where(active, np.clip(surface - dom.bed, 0.0, None), mean_thickness)
     surface = np.where(active, surface, np.nan)
     volume = float(_stable_dot(depth, dom.area))
-    return _Shape(d, active, surface, thickness, depth, cover, volume, dom.climate.rates(mean_thickness))
+    shape = _Shape(d, active, surface, thickness, depth, cover, volume, dom.climate.rates(mean_thickness))
+    shape._exact_flotation = converged or max_flotation_passes >= ICE_FLOTATION_PASSES
+    shape._dropped_floating = ((dom.phi <= d) & (phi == -np.inf)) if converged else None
+    return shape
 
 
 _DEFAULT_SHAPE = _shape
@@ -965,67 +1042,34 @@ def _bracketed_root(f, lo: float, hi: float, f_lo: float, f_hi: float, tolerance
     return lo, hi
 
 
-def _solve_plastic_body(
-    dom: _Domain, opening_m3: float, dt_myr: float, sea_level_m: float, step_m: float, extent_hint: float | None = None
+def _extract_shape_slopes(cache: dict[float, _Shape], dom: _Domain, d_center: float) -> tuple[float, float] | None:
+    """Estimate (dV/dd, dB/dd) from two distinct cached shapes on the same substep (#1263)."""
+    if len(cache) < 2:
+        return None
+    shapes = sorted(cache.values(), key=lambda s: abs(s.d - d_center))
+    s0 = shapes[0]
+    partner = next((s for s in shapes[1:] if abs(s.d - s0.d) >= 10.0), None)
+    if partner is None:
+        partner = next((s for s in shapes[1:] if abs(s.d - s0.d) >= 1.0), None)
+    if partner is None:
+        return None
+    dd = partner.d - s0.d
+    dv_dd = (partner.volume - s0.volume) / dd
+    if not (dv_dd > 0.0 and math.isfinite(dv_dd)):
+        return None
+    a0, sm0, bm0 = s0.budget_rates(dom)
+    a1, sm1, bm1 = partner.budget_rates(dom)
+    db_dd = ((a1 - sm1 - bm1) - (a0 - sm0 - bm0)) / dd
+    return (dv_dd, db_dd) if math.isfinite(db_dd) else None
+
+
+def _finalize_plastic_shape(
+    dom: _Domain, final: _Shape, opening_m3: float, dt_myr: float, saturated: bool, slopes: tuple[float, float] | None,
 ):
-    """Backward-Euler volume update for one body. Returns (shape, accumulation, surface melt,
-    basal melt, saturation excess, saturated) with volumes in m^3, the shape already scaled to
-    the closing volume.
-
-    Last step's extent is the one whose profile holds the opening volume, V(d_prev) = V_open
-    (V is nondecreasing in d, so bisection finds it). Where the ice actually sits is a poor
-    guide: snow builds ice on any cold node, often far beyond a body's sheet (and before #539,
-    frozen river and lake ice joined a body wherever they froze). `extent_hint` is where to
-    look for it first (`_volume_extent`); it never changes the extent found."""
-    cache: dict[float, _Shape] = {}
-
-    def shape(d: float) -> _Shape:
-        if d not in cache:
-            cache[d] = _shape(dom, d, sea_level_m)
-        return cache[d]
-
-    def f(d: float) -> float:
-        s = shape(d)
-        acc, sm, bm = s.budget_rates(dom)
-        return s.volume - opening_m3 - dt_myr * (acc - sm - bm)
-
-    # The extent runs from empty (d_min) to the whole domain (d_max) -- less its farthest node
-    # when the domain has no wall, since with every node in nothing would seed a margin.
-    d_min = float(dom.phi.min()) - 1.0
-    d_max = max(float(dom.phi.max()) - (0.0 if np.any(dom.nbr < 0) else 1.0), d_min)
-    d0 = _volume_extent(shape, opening_m3, d_min, d_max, step_m, extent_hint)
-    f0 = f(d0)
-    saturated = False
-    # Walk outward from last step's extent one edge at a time, so the bracket holds the root
-    # nearest it: B(d) can change sign more than once (a big sheet's cold, high surface), and
-    # a growing step could jump a pair of roots.
-    if f0 <= 0.0:
-        lo, f_lo = d0, f0
-        while True:
-            hi = min(lo + step_m, d_max)
-            f_hi = f(hi)
-            if f_hi > 0.0:
-                break
-            lo, f_lo = hi, f_hi
-            if hi >= d_max:
-                saturated = True
-                break
-    else:
-        hi, f_hi = d0, f0
-        while True:
-            lo = max(hi - step_m, d_min)
-            f_lo = f(lo)
-            if f_lo <= 0.0:
-                break
-            hi, f_hi = lo, f_lo
-    if saturated:
-        final = shape(d_max)
-    else:
-        lo, hi = _bracketed_root(f, lo, hi, f_lo, f_hi, ICE_ROOT_TOLERANCE_M)
-        # The closing volume is reached by scaling the nearer side's profile (f can still jump
-        # a little, where a cell grounds or a node joins with a different area per edge).
-        final = shape(hi) if shape(lo).volume <= 0.0 or abs(f(hi)) < abs(f(lo)) else shape(lo)
-    acc, sm, bm = (dt_myr * r for r in final.budget_rates(dom))
+    r_acc, r_sm, r_bm = final.budget_rates(dom)
+    unscaled_v = final.volume
+    net_b = r_acc - r_sm - r_bm
+    acc, sm, bm = dt_myr * r_acc, dt_myr * r_sm, dt_myr * r_bm
     target = opening_m3 + acc - sm - bm
     excess = 0.0
     if saturated:
@@ -1040,7 +1084,213 @@ def _solve_plastic_body(
         target = 0.0
     if final.volume > 0.0:
         final = final.scaled(target / final.volume)
-    return final, acc, sm, bm, excess, saturated
+    next_pred = (final.d, unscaled_v, net_b, slopes[0], slopes[1]) if (not saturated and unscaled_v > 0.0 and slopes) else None
+    return final, acc, sm, bm, excess, saturated, next_pred
+
+
+def _eval_predictor_point(exact_shape, dom: _Domain, opening_m3: float, dt_myr: float, d: float):
+    s = exact_shape(d)
+    a, sm, bm = s.budget_rates(dom)
+    b = a - sm - bm
+    t = opening_m3 + dt_myr * b
+    return s, s.volume, b, s.volume - t, t
+
+
+def _predictor_accepts(d: float, v: float, t: float, f: float, slope: float, d_prev: float, step_m: float, d_min: float, d_max: float, eps: float, margin_tol_m: float) -> bool:
+    rel = abs(f) / max(v, t, 1.0)
+    return (
+        abs(d - d_prev) < step_m
+        and d_min < d < d_max
+        and v > 0.0
+        and t > 0.0
+        and rel <= eps
+        and abs(f / slope) <= margin_tol_m
+    )
+
+
+def _bracket_pair(d_a: float, f_a: float, d_b: float, f_b: float):
+    if f_a <= 0.0 < f_b and d_a < d_b:
+        return d_a, d_b, f_a, f_b
+    if f_b <= 0.0 < f_a and d_b < d_a:
+        return d_b, d_a, f_b, f_a
+    return None
+
+
+def _try_predictor_corrector(
+    exact_shape, dom: _Domain, opening_m3: float, dt_myr: float, step_m: float, d_min: float, d_max: float,
+    eps: float, margin_tol_m: float, pred: tuple[float, float, float, float, float],
+):
+    """Clamped 1-to-3-build secant predictor-corrector matching Rust `try_predictor_corrector` (#1263)."""
+    d_prev, v_prev, b_prev, dv_dd, db_dd = pred
+    denom = dv_dd - dt_myr * db_dd
+    if not (dv_dd > 0.0 and denom > 0.0 and math.isfinite(denom)):
+        return "fallback", None
+    delta1 = (opening_m3 + dt_myr * b_prev - v_prev) / denom
+    clamped1 = (not math.isfinite(delta1)) or abs(delta1) >= step_m
+    d1 = min(max(d_prev + min(max(delta1, -step_m), step_m), d_min), d_max) if math.isfinite(delta1) else min(max(d_prev, d_min), d_max)
+    s1, v1, b1, f1, t1 = _eval_predictor_point(exact_shape, dom, opening_m3, dt_myr, d1)
+    geom_jump = abs(v1 - (v_prev + dv_dd * (d1 - d_prev))) / max(v1, 1.0) > 0.05
+    if not clamped1 and not geom_jump and _predictor_accepts(d1, v1, t1, f1, denom, d_prev, step_m, d_min, d_max, eps, margin_tol_m):
+        return "accepted", (s1, (dv_dd, db_dd))
+    step2 = -f1 / denom
+    if not math.isfinite(step2):
+        return "fallback", None
+    d2 = min(max(d1 + step2, max(d_prev - step_m, d_min)), min(d_prev + step_m, d_max))
+    if abs(d2 - d1) < 1.0:
+        return "fallback", None
+    s2, v2, b2, f2, t2 = _eval_predictor_point(exact_shape, dom, opening_m3, dt_myr, d2)
+    dd12 = d2 - d1
+    raw_dv, raw_db = (v2 - v1) / dd12, (b2 - b1) / dd12
+    fresh = (raw_dv, raw_db) if (raw_dv > 0.0 and math.isfinite(raw_dv) and math.isfinite(raw_db)) else (dv_dd, db_dd)
+    slope12 = (f2 - f1) / dd12
+    eff12 = slope12 if (slope12 > 0.0 and math.isfinite(slope12)) else denom
+    if _predictor_accepts(d2, v2, t2, f2, eff12, d_prev, step_m, d_min, d_max, eps, margin_tol_m):
+        return "accepted", (s2, fresh)
+    br12 = _bracket_pair(d1, f1, d2, f2)
+    if br12 is not None:
+        return "bracketed", br12
+    if not (slope12 > 0.0 and math.isfinite(slope12)):
+        return "fallback", None
+    d3 = min(max(d2 - f2 / slope12, max(d_prev - step_m, d_min)), min(d_prev + step_m, d_max))
+    if abs(d3 - d2) < 1.0 or abs(d3 - d1) < 1.0:
+        return "fallback", None
+    s3, v3, b3, f3, t3 = _eval_predictor_point(exact_shape, dom, opening_m3, dt_myr, d3)
+    dd23 = d3 - d2
+    dv23, db23 = (v3 - v2) / dd23, (b3 - b2) / dd23
+    slopes23 = (dv23, db23) if (dv23 > 0.0 and math.isfinite(dv23) and math.isfinite(db23)) else fresh
+    slope23 = (f3 - f2) / dd23
+    eff23 = slope23 if (slope23 > 0.0 and math.isfinite(slope23)) else eff12
+    if _predictor_accepts(d3, v3, t3, f3, eff23, d_prev, step_m, d_min, d_max, eps, margin_tol_m):
+        return "accepted", (s3, slopes23)
+    br23 = _bracket_pair(d2, f2, d3, f3)
+    return ("bracketed", br23) if br23 is not None else ("fallback", None)
+
+
+def _match_body_predictor(body_nodes: np.ndarray, prev_state: tuple | None):
+    """Return prior predictor tuple only when body topology has >= 90% two-way overlap (#1263)."""
+    if prev_state is None:
+        return None
+    prev_ids, prev_counts, prev_d, prev_v, prev_b, prev_dv, prev_db, prev_sat = prev_state
+    pids = prev_ids[body_nodes]
+    valid = pids[pids >= 0]
+    if len(valid) == 0 or np.any(valid != valid[0]):
+        return None
+    idx = int(valid[0])
+    if idx >= len(prev_counts) or prev_sat[idx]:
+        return None
+    matched = len(valid)
+    cur_n, prev_n = len(body_nodes), int(prev_counts[idx])
+    ok_cur = matched * 10 >= 9 * cur_n or cur_n - matched <= 1
+    ok_prev = matched * 10 >= 9 * prev_n or prev_n - matched <= 1
+    if not ok_cur or not ok_prev:
+        return None
+    vals = (float(prev_d[idx]), float(prev_v[idx]), float(prev_b[idx]), float(prev_dv[idx]), float(prev_db[idx]))
+    return vals if (vals[3] > 0.0 and all(math.isfinite(v) for v in vals)) else None
+
+
+def _walk_root_bracket(f, d0: float, f0: float, step_m: float, d_min: float, d_max: float):
+    """Walk outward from `d0` one edge at a time to bracket the root nearest `d0`."""
+    if f0 <= 0.0:
+        lo, f_lo = d0, f0
+        while True:
+            hi = min(lo + step_m, d_max)
+            f_hi = f(hi)
+            if f_hi > 0.0:
+                return False, lo, hi, f_lo, f_hi
+            lo, f_lo = hi, f_hi
+            if hi >= d_max:
+                return True, lo, hi, f_lo, f_hi
+    hi, f_hi = d0, f0
+    while True:
+        lo = max(hi - step_m, d_min)
+        f_lo = f(lo)
+        if f_lo <= 0.0:
+            return False, lo, hi, f_lo, f_hi
+        hi, f_hi = lo, f_lo
+
+
+def _solve_plastic_body(
+    dom: _Domain,
+    opening_m3: float,
+    dt_myr: float,
+    sea_level_m: float,
+    step_m: float,
+    extent_hint: float | None = None,
+    *,
+    root_tolerance_m: float = ICE_ROOT_TOLERANCE_M,
+    trial_flotation_passes: int = ICE_FLOTATION_PASSES,
+    predictor_tol: float | None = None,
+    monotone_flotation: bool = False,
+    predictor: tuple[float, float, float, float, float] | None = None,
+    return_predictor: bool = False,
+):
+    """Backward-Euler volume update for one body. Returns (shape, accumulation, surface melt,
+    basal melt, saturation excess, saturated) with volumes in m^3, the shape already scaled to
+    the closing volume."""
+    cache: dict[float, _Shape] = {}
+
+    def _pre_dropped(d: float) -> np.ndarray | None:
+        if not monotone_flotation:
+            return None
+        best_d, best_mask = math.inf, None
+        for s in cache.values():
+            mask = getattr(s, "_dropped_floating", None)
+            if mask is not None and s.d >= d and s.d < best_d:
+                best_d, best_mask = s.d, mask
+        return best_mask
+
+    def shape(d: float) -> _Shape:
+        if d not in cache:
+            pd = _pre_dropped(d)
+            if trial_flotation_passes == ICE_FLOTATION_PASSES and pd is None:
+                cache[d] = _shape(dom, d, sea_level_m)
+            else:
+                cache[d] = _shape(dom, d, sea_level_m, max_flotation_passes=trial_flotation_passes, pre_dropped=pd)
+        return cache[d]
+
+    def exact_shape(d: float) -> _Shape:
+        s = cache.get(d)
+        if s is not None and getattr(s, "_exact_flotation", True):
+            return s
+        pd = _pre_dropped(d)
+        cache[d] = _shape(dom, d, sea_level_m) if pd is None else _shape(dom, d, sea_level_m, pre_dropped=pd)
+        return cache[d]
+
+    def f(d: float) -> float:
+        s = shape(d)
+        acc, sm, bm = s.budget_rates(dom)
+        return s.volume - opening_m3 - dt_myr * (acc - sm - bm)
+
+    d_min = float(dom.phi.min()) - 1.0
+    d_max = max(float(dom.phi.max()) - (0.0 if np.any(dom.nbr < 0) else 1.0), d_min)
+    pre_bracket = None
+    if predictor_tol is not None and predictor is not None:
+        outcome, payload = _try_predictor_corrector(
+            exact_shape, dom, opening_m3, dt_myr, step_m, d_min, d_max,
+            predictor_tol, max(root_tolerance_m, 250.0), predictor,
+        )
+        if outcome == "accepted":
+            res = _finalize_plastic_shape(dom, payload[0], opening_m3, dt_myr, False, payload[1])
+            return res if return_predictor else res[:6]
+        if outcome == "bracketed":
+            pre_bracket = payload
+
+    if pre_bracket is not None:
+        saturated = False
+        lo, hi, f_lo, f_hi = pre_bracket
+    else:
+        d0 = _volume_extent(shape, opening_m3, d_min, d_max, step_m, extent_hint)
+        saturated, lo, hi, f_lo, f_hi = _walk_root_bracket(f, d0, f(d0), step_m, d_min, d_max)
+
+    if saturated:
+        final = exact_shape(d_max)
+    else:
+        lo, hi = _bracketed_root(f, lo, hi, f_lo, f_hi, root_tolerance_m)
+        d_win = hi if shape(lo).volume <= 0.0 or abs(f(hi)) < abs(f(lo)) else lo
+        final = exact_shape(d_win)
+    slopes = _extract_shape_slopes(cache, dom, final.d) if predictor_tol is not None else None
+    res = _finalize_plastic_shape(dom, final, opening_m3, dt_myr, saturated, slopes)
+    return res if return_predictor else res[:6]
 
 
 class _VolumeShortfall:
@@ -1250,6 +1500,7 @@ def step_ice(
     rust_graph=None,
     planet_radius_m: float = PLANET_RADIUS_KM * 1000.0,
     gravity_m_s2: float = GRAVITY_M_S2,
+    predictor_state: dict | None = None,
 ) -> tuple[np.ndarray, np.ndarray, IceStep]:
     """One glacier step over the whole node cloud. See the module docstring for the method.
 
@@ -1297,6 +1548,11 @@ def step_ice(
             frozen_cls=FrozenPrecipitation,
             ice_step_cls=IceStep,
             gravity_m_s2=gravity_m_s2,
+            root_tolerance_m=None if cost is None else cost.root_tolerance_m,
+            trial_flotation_passes=None if cost is None else cost.trial_flotation_passes,
+            plastic_predictor_tol=None if cost is None else cost.plastic_predictor_tol,
+            monotone_flotation=False if cost is None else cost.monotone_flotation,
+            predictor_state=predictor_state,
         )
         if warn:
             warn_if_capped(ice.ledger)
@@ -1360,6 +1616,12 @@ def step_ice(
         c = yield_stress_pa(mobile_cover_m, is_warm0) / (RHO_ICE * gravity_m_s2)
         step_m = median_edge_m(graph) if graph_step_m is None else graph_step_m
 
+        root_tol = ICE_ROOT_TOLERANCE_M if cost is None or cost.root_tolerance_m is None else cost.root_tolerance_m
+        trial_passes = ICE_FLOTATION_PASSES if cost is None or cost.trial_flotation_passes is None else cost.trial_flotation_passes
+        pred_tol = None if cost is None else cost.plastic_predictor_tol
+        mono_float = False if cost is None else cost.monotone_flotation
+        prev_pred_state = None if predictor_state is None else predictor_state.get("py_prev")
+        next_pred_records: list[tuple] = []
         order = np.argsort(label, kind="stable")
         sorted_labels = label[order]
         starts = np.searchsorted(sorted_labels, body_ids, side="left")
@@ -1377,9 +1639,21 @@ def step_ice(
             else:
                 dom = _build_domain(graph, dom_nodes, phi, bed, c, area, sea_level_m, is_ocean, climate)
                 hint = _body_margin_hint(margin_hint_m, body_nodes)
-                body = _plastic_body(out, dom, body_nodes, opening, area, dt_myr, sea_level_m, step_m, ledger, hint)
+                pred = _match_body_predictor(body_nodes, prev_pred_state) if pred_tol is not None else None
+                body, next_pred = _plastic_body(
+                    out, dom, body_nodes, opening, area, dt_myr, sea_level_m, step_m, ledger, hint,
+                    root_tolerance_m=root_tol, trial_flotation_passes=trial_passes,
+                    predictor_tol=pred_tol, monotone_flotation=mono_float, predictor=pred,
+                )
+                if pred_tol is not None and next_pred is not None:
+                    next_pred_records.append((body_nodes, next_pred, body.saturated))
             _guard_body(out, body, bed, area, sea_level_m, is_ocean)
             bodies.append(body)
+        if predictor_state is not None:
+            predictor_state["py_prev"] = _pack_predictor_state(n, next_pred_records) if pred_tol is not None else None
+
+    elif predictor_state is not None:
+        predictor_state["py_prev"] = None
 
     # Snow on frozen ground no body claims melts in place (it can't be positive balance there,
     # or the node would be a body member).
@@ -1488,11 +1762,40 @@ def _uniform_body(out: _Output, nodes, opening, area, bed, climate, is_ocean, dt
     return body
 
 
+def _pack_predictor_state(n: int, records: list[tuple]) -> tuple:
+    """Pack per-body predictor tuples into the compact array format shared with Rust (#1263)."""
+    ids = np.full(n, -1, dtype=np.int32)
+    counts = np.empty(len(records), dtype=np.int64)
+    d_arr = np.empty(len(records), dtype=np.float64)
+    v_arr = np.empty(len(records), dtype=np.float64)
+    b_arr = np.empty(len(records), dtype=np.float64)
+    dv_arr = np.empty(len(records), dtype=np.float64)
+    db_arr = np.empty(len(records), dtype=np.float64)
+    sat_arr = np.empty(len(records), dtype=np.bool_)
+    for pid, (nodes, pred, sat) in enumerate(records):
+        ids[nodes] = pid
+        counts[pid] = len(nodes)
+        d_arr[pid], v_arr[pid], b_arr[pid], dv_arr[pid], db_arr[pid] = pred
+        sat_arr[pid] = sat
+    return ids, counts, d_arr, v_arr, b_arr, dv_arr, db_arr, sat_arr
+
+
 def _plastic_body(
-    out: _Output, dom: _Domain, body_nodes, opening, area, dt_myr, sea_level_m, step_m, ledger, extent_hint=None
-) -> BodyBalance:
+    out: _Output, dom: _Domain, body_nodes, opening, area, dt_myr, sea_level_m, step_m, ledger, extent_hint=None,
+    *,
+    root_tolerance_m: float = ICE_ROOT_TOLERANCE_M,
+    trial_flotation_passes: int = ICE_FLOTATION_PASSES,
+    predictor_tol: float | None = None,
+    monotone_flotation: bool = False,
+    predictor: tuple[float, float, float, float, float] | None = None,
+) -> tuple[BodyBalance, tuple[float, float, float, float, float] | None]:
     nodes = dom.nodes
-    shape, acc, sm, bm, excess, saturated = _solve_plastic_body(dom, opening, dt_myr, sea_level_m, step_m, extent_hint)
+    shape, acc, sm, bm, excess, saturated, next_pred = _solve_plastic_body(
+        dom, opening, dt_myr, sea_level_m, step_m, extent_hint,
+        root_tolerance_m=root_tolerance_m, trial_flotation_passes=trial_flotation_passes,
+        predictor_tol=predictor_tol, monotone_flotation=monotone_flotation,
+        predictor=predictor, return_predictor=True,
+    )
     cov = np.minimum(shape.cover, 1.0)
     out.thickness[nodes] = shape.thickness
     out.covered[nodes] = cov
@@ -1526,7 +1829,7 @@ def _plastic_body(
     margin = nodes[frontier] if np.any(frontier) else nodes[shape.active] if np.any(shape.active) else body_nodes
     marine = bool(np.any(shape.active & (dom.water_depth > 0.0))) or _touches_ocean(dom, shape.active)
     _shed_excess(out, body, excess, margin, marine, area)
-    return body
+    return body, next_pred
 
 
 def _shed_excess(out: _Output, body: BodyBalance, excess: float, margin, marine: bool, area) -> None:

@@ -332,3 +332,45 @@ def test_step_ice_rust_matches_python_with_non_default_ice_contrast(monkeypatch)
     _assert_close(d_rust, d_py)
     _assert_close(m_rust, m_py)
     _assert_close(ice_rust.surface_melt_depth_m, ice_py.surface_melt_depth_m)
+
+
+@pytest.mark.parametrize("preset", ["approx-root-loose", "approx-pred", "approx-pred-tight", "approx-pred-v2"])
+def test_step_ice_approx_presets_match_python_across_substeps(monkeypatch, preset):
+    """#1263 Avenue A presets (loose root tol, trial flotation cap, predictor-corrector)
+    must match between Rust and Python across consecutive substeps with predictor handoff
+    and close the ice ledger to round-off."""
+    pts, nb, x, y, area = _make_sphere_patch(spacing_km=140.0, half_km=1100.0)
+    n = len(pts)
+    r = np.hypot(x, y)
+    bed = np.where(r < 420e3, 900.0, -350.0)
+    defl = np.zeros(n)
+    is_ocean = bed < -200.0
+    temp = np.where(r < 500e3, -15.0, 5.0)
+    amp = np.full(n, 10.0)
+    precip = np.full(n, 550.0)
+    mobile = np.full(n, 15.0)
+    climate = ice_sheet.SurfaceClimate(precip, temp, amp, temp < 0.0)
+    cost = ice_sheet.march_cost(preset)
+
+    def _run(use_rust: bool):
+        monkeypatch.setattr(_glacier_rust, "RUST_AVAILABLE", use_rust)
+        depth = np.where(r < 260e3, 750.0, 0.0)
+        hints = None
+        pred_state: dict = {}
+        last = None
+        for _ in range(3):
+            depth, melt, ice = ice_sheet.step_ice(
+                pts, nb, area, bed, defl, 0.0, depth, climate, mobile, is_ocean, 500.0,
+                margin_hint_m=hints, cost=cost, predictor_state=pred_state,
+            )
+            hints = ice_sheet.margin_hints(n, ice.bodies)
+            assert abs(ice.ledger.residual_m3) <= 1e-11 * max(ice.ledger.closing_m3, 1.0)
+            last = (depth, melt, ice)
+        return last
+
+    d_rust, m_rust, ice_rust = _run(True)
+    d_py, m_py, ice_py = _run(False)
+    _assert_close(d_rust, d_py, rtol=1e-10, atol=1e-10)
+    _assert_close(m_rust, m_py, rtol=1e-10, atol=1e-10)
+    _assert_close(ice_rust.sliding_speed_m_per_yr, ice_py.sliding_speed_m_per_yr, rtol=1e-10, atol=1e-10)
+    assert ice_rust.ledger.closing_m3 == pytest.approx(ice_py.ledger.closing_m3, rel=1e-10, abs=1e-6)

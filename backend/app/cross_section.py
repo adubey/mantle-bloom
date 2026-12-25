@@ -35,10 +35,12 @@ MAX_DEPTH_KM = slabs.Z_CMB_M / 1000.0
 TRANSITION_ZONE_DEPTH_KM = slabs.Z_660_M / 1000.0
 MIN_ARC_LENGTH_KM = 3000.0
 MAX_ARC_LENGTH_KM = 9000.0
-CRUST_OCEANIC = (82, 103, 121)
-MANTLE_LITHOSPHERE = (66, 90, 90)
-ASTHENOSPHERE = (117, 108, 148)
-LOWER_MANTLE_FILL = (92, 85, 124)
+# Rock-like neutral colors so plates read as solid crust/lithosphere rather than water (#1318).
+CRUST_OCEANIC = (96, 94, 90)
+MANTLE_LITHOSPHERE = (74, 82, 74)
+# Red-hot mantle colors (#1318) contrast sharply with cool plate/slab lithosphere and cyan flow arrows.
+ASTHENOSPHERE = (176, 46, 38)
+LOWER_MANTLE_FILL = (120, 28, 30)
 HORIZON_660_COLOR = (196, 206, 224)
 HORIZON_CMB_COLOR = (212, 168, 96)
 HORIZON_OMIT_BAND_KM = 120.0
@@ -69,13 +71,37 @@ CONTINUOUS_FIELDS = (
 PLUME_TAIL_CONDUIT_RADIUS_KM = 60.0
 PLUME_TAIL_FILL = (214, 92, 70)
 PLUME_TAIL_RIM = (120, 40, 34)
-SLAB_ATTACHED_FILL = (46, 134, 193)
-SLAB_ATTACHED_OUTLINE = (24, 72, 112)
-SLAB_FLAT_FILL = (72, 168, 214)
-SLAB_FLAT_HATCH = (186, 232, 248)
-SLAB_DETACHED_SHALLOW = (62, 132, 184)
-SLAB_DETACHED_DEEP = (34, 72, 134)
-SLAB_DETACHED_OUTLINE = (22, 46, 86)
+# Attached slabs match the basalt/peridotite rock plate lithosphere they originate from (#1318),
+# visually reading as a continuous plate bending into the red-hot asthenosphere.
+SLAB_ATTACHED_FILL = (78, 86, 78)
+SLAB_ATTACHED_OUTLINE = (24, 28, 26)
+SLAB_FLAT_FILL = (108, 112, 108)
+SLAB_FLAT_HATCH = (206, 210, 204)
+SLAB_DETACHED_SHALLOW = (102, 104, 100)
+SLAB_DETACHED_DEEP = (68, 66, 66)
+SLAB_DETACHED_OUTLINE = (28, 28, 28)
+# Subtle rock-toned per-plate shade shifts (warm/cool charcoal & grey, no blue cast) so
+# adjacent plates read as distinct across boundaries without looking like water (#1318).
+# Index 0 is neutral so single-plate / default mocks preserve exact base colors.
+_PLATE_SHADE_OFFSETS: tuple[tuple[int, int, int], ...] = (
+    (0, 0, 0),
+    (16, 12, 4),
+    (-18, -16, -12),
+    (20, 18, 14),
+    (-10, -4, -10),
+    (14, 4, -4),
+)
+
+
+def _plate_shade_tint(color: tuple[int, int, int] | np.ndarray, plate_id: int) -> tuple[int, int, int]:
+    """Apply a subtle deterministic shade shift per plate_id so boundaries stand out (#1318)."""
+    offset = _PLATE_SHADE_OFFSETS[abs(int(plate_id)) % len(_PLATE_SHADE_OFFSETS)]
+    base = tuple(int(v) for v in color)
+    return (
+        max(0, min(255, base[0] + offset[0])),
+        max(0, min(255, base[1] + offset[1])),
+        max(0, min(255, base[2] + offset[2])),
+    )
 SLAB_INVENTORY_CORRIDOR_KM = 250.0
 SLAB_STRIKE_PARALLEL_COS = 1e-4
 SLAB_SUBDIV_MAX_KM = 100.0
@@ -258,6 +284,7 @@ class _RibbonSectionSegment:
     cos_theta: float
     is_flat: bool
     is_strike_parallel: bool
+    source_plate_id: int = 0
 
 
 @dataclass(frozen=True)
@@ -444,6 +471,8 @@ def _walk_strike_parallel(
     s_min: float,
     s_max: float,
     frame: _SectionFrame,
+    source_plate_id: int = 0,
+    fallback_deep_rad: float | None = None,
 ) -> list[_RibbonSectionSegment]:
     if abs(sin_signed) <= 1e-9:
         return []
@@ -460,7 +489,7 @@ def _walk_strike_parallel(
         return []
     # At the trench, a strike-parallel slice exposes a band of thickness h_perp_km (not the
     # full down-dip depth interval of the ribbon; #1275 review).
-    for seg in slabs.walk_ribbon_geometry(rows):
+    for seg in slabs.walk_ribbon_geometry(rows, fallback_deep_rad=fallback_deep_rad):
         if seg.l_m <= 0.0:
             continue
         area = max(float(rows.area_m2[seg.row]), 0.0)
@@ -487,6 +516,7 @@ def _walk_strike_parallel(
             cos_theta=cos_theta,
             is_flat=seg.is_flat,
             is_strike_parallel=True,
+            source_plate_id=source_plate_id,
         )]
     return []
 
@@ -502,10 +532,14 @@ def _walk_crossing_segments(
     s_min: float,
     s_max: float,
     frame: _SectionFrame,
+    *,
+    source_plate_id: int = 0,
+    fallback_deep_rad: float | None = None,
 ) -> list[_RibbonSectionSegment]:
     if abs(cos_theta) <= SLAB_STRIKE_PARALLEL_COS:
         return _walk_strike_parallel(
             front_id, rows, arc_int_km, elev_offset_km, cos_theta, sin_signed, s_int, s_min, s_max, frame,
+            source_plate_id, fallback_deep_rad,
         )
     sign = 1.0 if cos_theta >= 0.0 else -1.0
     radius_km = frame.planet_radius_km
@@ -515,7 +549,7 @@ def _walk_crossing_segments(
     out: list[_RibbonSectionSegment] = []
     h_cum = 0.0
 
-    for seg in slabs.walk_ribbon_geometry(rows):
+    for seg in slabs.walk_ribbon_geometry(rows, fallback_deep_rad=fallback_deep_rad):
         if seg.l_m <= 0.0:
             continue
         dip_transition = slabs.Z_DIP_TRANSITION_M * frame.depth_scale
@@ -555,6 +589,7 @@ def _walk_crossing_segments(
                     cos_theta=cos_theta,
                     is_flat=seg.is_flat,
                     is_strike_parallel=False,
+                    source_plate_id=source_plate_id,
                 ))
         # Always advance h_cum even for zero-thickness rows so deeper segments never stall (#1275 review).
         h_cum = h_end
@@ -599,6 +634,15 @@ def _ribbon_section_segments(
             continue
         plate_a = by_id.get(front.plate_ids[0])
         plate_b = by_id.get(front.plate_ids[1])
+        attached_side = int(getattr(front, "attached_side", -1))
+        # ContactFront.attached_side stores the subducting plate_id (not a 0/1 index; contact_fronts.py).
+        attached_is_a = attached_side == int(front.plate_ids[0])
+        upper_plate = plate_b if attached_is_a else plate_a
+        attached_plate = plate_a if attached_is_a else plate_b
+        source_plate_id = int(getattr(attached_plate, "plate_id", 0)) if attached_plate is not None else 0
+        # Avoid bending ocean-under-ocean slabs at the continental fallback angle (#1315).
+        upper_is_cont = (getattr(upper_plate, "crust_type", "continental") == "continental") if upper_plate is not None else True
+        fallback_deep_rad = slabs.compute_dips_rad(upper_is_cont)[1]
         trace_info = _front_trace_world(
             front, plate_a, plate_b, spacing_rad, planet_radius_km=frame.planet_radius_km,
         )
@@ -631,6 +675,7 @@ def _ribbon_section_segments(
             segs = _walk_crossing_segments(
                 int(front.front_id), rows, float(arc_int_km), elev_offset_km,
                 cos_theta, sin_signed, s_int, s_min, s_max, frame,
+                source_plate_id=source_plate_id, fallback_deep_rad=fallback_deep_rad,
             )
             if segs and segs[0].is_strike_parallel:
                 # Key strike-parallel dedupe on the emitted arc span so two disjoint in-plane
@@ -723,10 +768,25 @@ def _draw_attached_slabs(
         if len(poly) < 3:
             continue
         polys.append((seg, poly))
-        fill = SLAB_FLAT_FILL if seg.is_flat else SLAB_ATTACHED_FILL
-        draw.polygon(poly, fill=fill)
         if seg.is_flat:
+            draw.polygon(poly, fill=SLAB_FLAT_FILL)
             _draw_flat_hatch(layer, poly, frame.line)
+        else:
+            slab_fill = _plate_shade_tint(SLAB_ATTACHED_FILL, seg.source_plate_id)
+            draw.polygon(poly, fill=slab_fill)
+            # Draw a thin oceanic-crust veneer along the slab's upper face so it reads as the
+            # same plate crust+lithosphere bending downward (#1318, forces.jpg style).
+            half = len(poly) // 2
+            top_edge = poly[:half]
+            bot_edge = poly[half:][::-1]
+            if len(top_edge) >= 2 and len(top_edge) == len(bot_edge):
+                crust_frac = 0.22
+                veneer_bot = [
+                    (tx + (bx - tx) * crust_frac, ty + (by - ty) * crust_frac)
+                    for (tx, ty), (bx, by) in zip(top_edge, bot_edge)
+                ]
+                crust_fill = _plate_shade_tint(CRUST_OCEANIC, seg.source_plate_id)
+                draw.polygon(top_edge + veneer_bot[::-1], fill=crust_fill)
     # Draw only outer upper/lower edges (plus end caps on the first/last segment) so adjacent
     # 1 Myr rows read as one continuous dipping slab instead of brick seams.
     for idx, (_seg, poly) in enumerate(polys):
@@ -747,7 +807,9 @@ def _draw_attached_slabs(
             and polys[idx + 1][0].front_id == _seg.front_id
             and abs(polys[idx + 1][0].z_top_km - _seg.z_bot_km) < 1.0
         )
-        if not prev_same and len(bot_edge) >= 1:
+        # Skip the trench-side cap where a dipping slab begins at the surface so it blends
+        # seamlessly into its originating plate's lithosphere (#1318). Strike-parallel bands keep both caps.
+        if not prev_same and len(bot_edge) >= 1 and (_seg.z_top_km >= 5.0 or _seg.is_strike_parallel):
             draw.line((top_edge[0], bot_edge[-1]), fill=SLAB_ATTACHED_OUTLINE, width=frame.line)
         if not next_same and len(bot_edge) >= 1:
             draw.line((top_edge[-1], bot_edge[0]), fill=SLAB_ATTACHED_OUTLINE, width=frame.line)
@@ -862,6 +924,9 @@ def _world_surface(world) -> tuple[np.ndarray, dict[str, np.ndarray], np.ndarray
     }
     plate_continental = np.concatenate(
         [np.full(plate.node_count(), plate.crust_type == "continental", dtype=bool) for plate in live_plates]
+    )
+    fields["plate_id"] = np.concatenate(
+        [np.full(plate.node_count(), int(getattr(plate, "plate_id", 0)), dtype=np.int64) for plate in live_plates]
     )
     codes = fields["crust_type_code"]
     continental = np.where(codes == CRUST_TYPE_INHERIT, plate_continental, codes == CRUST_TYPE_CONTINENTAL)
@@ -1049,20 +1114,6 @@ def _parcel_markers(world, sample_xyz: np.ndarray, spacing_km: float) -> list[tu
     return [(int(nearest[k]), float(strengths[k])) for k in np.flatnonzero(np.isfinite(chords))]
 
 
-def _boundary_sample_indices(world, sample_xyz: np.ndarray, node_xyz: np.ndarray) -> np.ndarray:
-    world_plates = getattr(world, "plates", ())
-    active_plates = [plate for plate in world_plates if plate.node_count()]
-    if not active_plates:
-        return np.zeros(0, dtype=int)
-    plate_ids = np.concatenate([
-        np.full(plate.node_count(), plate.plate_id, dtype=np.int64)
-        for plate in active_plates
-    ])
-    _, nearest_nodes = plates.cached_node_position_tree(world, node_xyz).query(sample_xyz, k=1)
-    sampled_plate_ids = plate_ids[nearest_nodes]
-    return np.flatnonzero(sampled_plate_ids[1:] != sampled_plate_ids[:-1]) + 1
-
-
 def _fault_sample_set(world, sample_xyz: np.ndarray, spacing_km: float) -> set[int]:
     by_id = {plate.plate_id: plate for plate in getattr(world, "plates", ())}
     sample_tree = cKDTree(sample_xyz)
@@ -1091,7 +1142,97 @@ def _vent_samples(volcano: np.ndarray, node_ids: np.ndarray) -> np.ndarray:
     return middles[volcano[middles]]
 
 
-def _draw_sample_glyphs(draw, x, top, parcel_strength, plume_role, vent_color, line) -> None:
+def _draw_volcano_cutaway(
+    draw: ImageDraw.ImageDraw,
+    frame: _SectionFrame,
+    arc_angle: float,
+    elev_off_km: float,
+    hc_km: float,
+    is_active: bool,
+) -> None:
+    """Draw a schematic stratified volcano cutaway with chamber and pipe at one vent (#1318).
+
+    Cone height is tied to the section's physical vertical relief scale (~4 km, matching
+    real stratovolcanoes like Fuji/Rainier) so volcanoes sit on the same scale as mountains
+    instead of towering over them.
+    """
+    line = frame.line
+    sx, sy = _project_arc_depth(frame, arc_angle, 0.0, elev_off_km)
+    # Place the magma chamber base at the bottom of the crust column (clamped in-frame).
+    chamber_depth_km = min(max(hc_km, 8.0), max(frame.depth_km + elev_off_km, 8.0))
+    _, base_y = _project_arc_depth(frame, arc_angle, chamber_depth_km, elev_off_km)
+    crust_px = max(float(base_y - sy), 5.0 * line)
+
+    # Match real ~4 km volcanic edifice height on the same vertical scale as surface mountains.
+    _, peak_y_phys = _project_arc_depth(frame, arc_angle, 0.0, elev_off_km + 4.0)
+    cone_h = max(3.5 * line, float(sy - peak_y_phys))
+    half_base = cone_h * 1.25
+    crater_half = max(0.8 * line, cone_h * 0.22)
+    peak_y = sy - cone_h
+
+    # Alternating solidified eruption rock strata cone (dark/light layers).
+    outer_poly = (
+        (sx - half_base, sy),
+        (sx - half_base * 0.42, sy - cone_h * 0.56),
+        (sx - crater_half, peak_y),
+        (sx + crater_half, peak_y),
+        (sx + half_base * 0.42, sy - cone_h * 0.56),
+        (sx + half_base, sy),
+    )
+    draw.polygon(outer_poly, fill=(84, 90, 98), outline=(34, 38, 44), width=line)
+    for frac, fill in ((0.76, (124, 130, 138)), (0.54, (74, 80, 88)), (0.34, (118, 124, 132))):
+        hb = half_base * frac
+        ch = cone_h * frac
+        ch_half = crater_half * max(frac, 0.55)
+        draw.polygon(
+            (
+                (sx - hb, sy),
+                (sx - ch_half, sy - ch),
+                (sx + ch_half, sy - ch),
+                (sx + hb, sy),
+            ),
+            fill=fill,
+        )
+
+    # Clamp magma chamber relative to crust thickness so CMB zoom never pushes it deep into the mantle.
+    chamber_hh = min(max(crust_px * 0.34, 1.0 * line), 6.0 * line)
+    chamber_hw = min(chamber_hh * 1.15, max(half_base * 0.72, 2.0 * line))
+    chamber_cy = sy + crust_px - chamber_hh * 0.45
+    pipe_hw_bot = max(0.75 * line, crater_half * 0.68)
+    pipe_hw_top = max(0.65 * line, crater_half * 0.62)
+
+    if is_active:
+        chamber_fill = (255, 206, 74)
+        chamber_rim = (224, 88, 38)
+        pipe_fill = (248, 136, 46)
+        core_fill = (255, 232, 118)
+        # Flowing lava lips near the crater rim.
+        lip_w = max(1, round(line * 0.9))
+        draw.line((sx - crater_half, peak_y, sx - crater_half - cone_h * 0.38, peak_y + cone_h * 0.34), fill=(242, 108, 32), width=lip_w)
+        draw.line((sx + crater_half, peak_y, sx + crater_half + cone_h * 0.38, peak_y + cone_h * 0.34), fill=(242, 108, 32), width=lip_w)
+    else:
+        chamber_fill = (68, 56, 58)
+        chamber_rim = (40, 34, 36)
+        pipe_fill = (76, 68, 70)
+        core_fill = (98, 88, 90)
+
+    draw.ellipse(
+        (sx - chamber_hw, chamber_cy - chamber_hh, sx + chamber_hw, chamber_cy + chamber_hh),
+        fill=chamber_fill, outline=chamber_rim, width=max(1, line),
+    )
+    draw.polygon(
+        (
+            (sx - pipe_hw_bot, chamber_cy),
+            (sx - pipe_hw_top, peak_y),
+            (sx + pipe_hw_top, peak_y),
+            (sx + pipe_hw_bot, chamber_cy),
+        ),
+        fill=pipe_fill,
+    )
+    draw.line((sx, chamber_cy, sx, peak_y + 0.3 * line), fill=core_fill, width=max(1, round(0.55 * line)))
+
+
+def _draw_sample_glyphs(draw, x, top, parcel_strength, plume_role, line) -> None:
     """One sample's surface glyphs, sized in output pixels times `line`.
 
     These run after every column is filled, so a later column can't clip a glyph's right
@@ -1110,9 +1251,6 @@ def _draw_sample_glyphs(draw, x, top, parcel_strength, plume_role, vent_color, l
             (x - 3 * line, top - 7 * line, x + 3 * line, top - line),
             fill=PLUME_TAIL_COLOR, outline=GLYPH_OUTLINE, width=line,
         )
-    if vent_color is not None:
-        triangle = ((x, top - 2 * line), (x - 3 * line, top - 8 * line), (x + 3 * line, top - 8 * line))
-        draw.polygon(triangle, fill=vent_color, outline=(32, 29, 38))
 
 
 def _arc_curve_points(
@@ -1244,6 +1382,7 @@ def _draw_column_layers(
     is_melt_eligible: bool,
     draw_hatch: bool,
     plume_role: str | None,
+    plate_id: int = 0,
 ) -> None:
     line = frame.line
     r_km = frame.planet_radius_km
@@ -1273,7 +1412,8 @@ def _draw_column_layers(
         moho_km = min(hcm_c, max(line / max(frame.vertical_scale, 1e-6), 0.5))
         draw.polygon(_band(max(0.0, hcm_c - 2.0 * moho_km), max(0.0, hcm_c - moho_km)), fill=_mix(base_color, (245, 152, 77), moho_tint))
     if hml_c > hcm_c:
-        draw.polygon(_band(hcm_c, hml_c), fill=MANTLE_LITHOSPHERE)
+        mantle_color = _plate_shade_tint(MANTLE_LITHOSPHERE, plate_id)
+        draw.polygon(_band(hcm_c, hml_c), fill=mantle_color)
     if is_melt_eligible and draw_hatch and hcm_c > 0.0:
         hatch_top = max(hcm_c - 8.0, 0.0)
         a_mid = 0.5 * (a0 + a1)
@@ -1301,6 +1441,7 @@ def _draw_surface_columns(
     moho_temp: np.ndarray,
     melt_eligible: np.ndarray,
     plume_by_sample: dict[int, str],
+    plate_ids: np.ndarray | None = None,
 ) -> None:
     edges = _sample_angle_edges(arc_angles, frame)
     sin_e = np.sin(edges)
@@ -1319,7 +1460,9 @@ def _draw_surface_columns(
         elev_off = float(elev_offs[i])
         s0, c0, s1, c1 = float(sin_e[i]), float(cos_e[i]), float(sin_e[i + 1]), float(cos_e[i + 1])
         use_fast = (a1 - a0) <= ARC_SUBDIV_STEP_RAD
-        base_color = tuple(np.clip(land_colors[i], 0, 255).astype(int)) if continental[i] else CRUST_OCEANIC
+        pid = int(plate_ids[i]) if plate_ids is not None else 0
+        raw_base = tuple(np.clip(land_colors[i], 0, 255).astype(int)) if continental[i] else CRUST_OCEANIC
+        base_color = _plate_shade_tint(raw_base, pid)
         if seabed >= sea_level:
             before, after = max(i - 1, 0), min(i + 1, len(elev) - 1)
             slope = abs(float(elev[after] - elev[before])) / max(abs(float(distances[after] - distances[before])) * 1000.0, 1.0)
@@ -1334,7 +1477,7 @@ def _draw_surface_columns(
             draw, frame, a0, a1, s0, c0, s1, c1, use_fast, elev_off, seabed, sea_level,
             float(glacier_km[i]), float(hc_km[i]), float(hml_km[i]),
             base_color, float(mid_crust_temp[i]), float(moho_temp[i]),
-            bool(melt_eligible[i]), draw_hatch, plume_by_sample.get(i),
+            bool(melt_eligible[i]), draw_hatch, plume_by_sample.get(i), plate_id=pid,
         )
 
 
@@ -1389,24 +1532,144 @@ def _draw_plume_conduits(
             )
 
 
+def _draw_isometric_backing(
+    draw: ImageDraw.ImageDraw,
+    frame: _SectionFrame,
+    arc_angles: np.ndarray,
+    elev: np.ndarray,
+    sea_level: float,
+    glacier_km: np.ndarray,
+    hc_km: np.ndarray,
+    hml_km: np.ndarray,
+    land_colors: np.ndarray,
+    continental: np.ndarray,
+    plate_ids: np.ndarray,
+    *,
+    back_elev: np.ndarray | None = None,
+    back_glacier_km: np.ndarray | None = None,
+) -> None:
+    """Draw a shallow 2.5D oblique top deck with real terrain relief and left cutaway face (#1318)."""
+    if len(arc_angles) < 2:
+        return
+    line = frame.line
+    # Keep |iso_dx| > |iso_dy| (attenuating iso_dy as u -> 1) so the left cutaway face never folds
+    # inward past the ~40 deg radial edge at CMB zoom, and stay below header text on short thumbnails.
+    iso_dx = -max(8 * line, round(22 * line * frame.output_width / 900.0))
+    raw_dy = round(20 * line * frame.output_height / 500.0 * (1.0 - 0.38 * frame.u))
+    max_dy = max(4 * line, int(frame.surface_center_y - 34 * line))
+    iso_dy = -min(max(6 * line, raw_dy), max_dy, abs(iso_dx) - 2 * line)
+    rim_color = (22, 26, 32)
+    edges = _sample_angle_edges(arc_angles, frame)
+    elev_offs = (elev - sea_level) / 1000.0
+    front_surface_offs = np.where(elev < sea_level, 0.0, elev_offs + glacier_km)
+
+    b_elev = elev if (back_elev is None or len(back_elev) != len(elev)) else back_elev
+    b_glacier = glacier_km if (back_glacier_km is None or len(back_glacier_km) != len(glacier_km)) else back_glacier_km
+    # Slight visual relief boost on land peaks so mountain ranges read clearly across the 2.5D deck,
+    # while keeping the front edge flush with the slice's surface profile line (zero gap).
+    deck_relief_scale = 3.2 * (1.0 - 0.55 * frame.u)
+    back_land_offs = np.maximum((b_elev - sea_level) / 1000.0, 0.0) * deck_relief_scale + b_glacier
+    # Keep ocean-front strips flat at sea level so coastal mountains behind never paint blue water walls.
+    back_surface_offs = np.where((elev < sea_level) | (b_elev < sea_level), 0.0, back_land_offs)
+    front_deck_offs = front_surface_offs
+
+    # Top deck strips: water/land colored with subtle elevation hillshade and rock-toned plate shades.
+    for i in range(len(arc_angles)):
+        a0, a1 = float(edges[i]), float(edges[i + 1])
+        if a1 <= a0:
+            continue
+        x0, y0 = _project_arc_depth(frame, a0, 0.0, float(front_deck_offs[i]))
+        x1, y1 = _project_arc_depth(frame, a1, 0.0, float(front_deck_offs[i]))
+        bx0, by0 = _project_arc_depth(frame, a0, 0.0, float(back_surface_offs[i]))
+        bx1, by1 = _project_arc_depth(frame, a1, 0.0, float(back_surface_offs[i]))
+        pid = int(plate_ids[i])
+        if elev[i] < sea_level:
+            deep = float(np.clip((sea_level - elev[i]) / 6000.0, 0.0, 1.0))
+            top_col = _mix(SEA_LEVEL_COLOR, (18, 44, 78), deep * 0.65)
+        elif glacier_km[i] > 0.0:
+            top_col = (212, 226, 234)
+        else:
+            raw_land = tuple(np.clip(land_colors[i], 0, 255).astype(int))
+            peak = float(np.clip((elev[i] - sea_level) / 3500.0, 0.0, 1.0))
+            prev_e = float(elev[max(0, i - 1)])
+            next_e = float(elev[min(len(elev) - 1, i + 1)])
+            slope_light = float(np.clip((prev_e - next_e) / 900.0, -0.18, 0.18))
+            lit = _mix(raw_land, (236, 232, 224), max(0.0, slope_light + 0.16 * peak))
+            if slope_light < 0.0:
+                lit = _mix(lit, (36, 38, 34), -slope_light * 0.9)
+            top_col = _plate_shade_tint(lit, pid)
+        draw.polygon(
+            ((x0, y0), (x1, y1), (bx1 + iso_dx, by1 + iso_dy), (bx0 + iso_dx, by0 + iso_dy)),
+            fill=top_col,
+        )
+
+    back_top = [
+        (float(px) + iso_dx, float(py) + iso_dy)
+        for px, py in zip(*_project_arc_depth(frame, arc_angles, 0.0, back_surface_offs))
+    ]
+    if len(back_top) >= 2:
+        draw.line(back_top, fill=rim_color, width=line)
+
+    # Left side cutaway face connecting front-left edge to back-left edge.
+    a_left = float(edges[0])
+    left_elev = float(elev_offs[0])
+    left_back_off = float(back_surface_offs[0])
+    max_z = max(frame.depth_km + left_elev, 0.0)
+    upper_bot = min(frame.depth_km, frame.transition_depth_km)
+    hcm_l = min(float(hc_km[0]), max_z)
+    hml_l = min(float(hml_km[0]), max_z)
+    pid_l = int(plate_ids[0])
+
+    def _side_quad(z_top: float, z_bot: float, et: float, eb: float, fill: tuple[int, int, int], *, back_et: float | None = None) -> None:
+        bt = et if back_et is None else back_et
+        if z_bot < z_top:
+            return
+        x0, y0 = _project_arc_depth(frame, a_left, z_top, et)
+        bx0, by0 = _project_arc_depth(frame, a_left, z_top, bt)
+        x1, y1 = _project_arc_depth(frame, a_left, z_bot, eb)
+        draw.polygon(
+            ((x0, y0), (bx0 + iso_dx, by0 + iso_dy), (x1 + iso_dx, y1 + iso_dy), (x1, y1)),
+            fill=fill,
+        )
+
+    if hml_l - left_elev < upper_bot:
+        _side_quad(hml_l, upper_bot, left_elev, 0.0, _mix(ASTHENOSPHERE, (24, 8, 8), 0.28))
+    if frame.depth_km > frame.transition_depth_km:
+        _side_quad(frame.transition_depth_km, frame.depth_km, 0.0, 0.0, _mix(LOWER_MANTLE_FILL, (18, 6, 6), 0.30))
+    if hml_l > hcm_l:
+        _side_quad(hcm_l, hml_l, left_elev, left_elev, _mix(_plate_shade_tint(MANTLE_LITHOSPHERE, pid_l), (18, 20, 18), 0.28))
+    if hcm_l > 0.0:
+        c_col = tuple(np.clip(land_colors[0], 0, 255).astype(int)) if continental[0] else CRUST_OCEANIC
+        _side_quad(
+            0.0, hcm_l, left_elev, left_elev,
+            _mix(_plate_shade_tint(c_col, pid_l), (18, 20, 18), 0.24),
+            back_et=left_back_off if elev[0] >= sea_level and glacier_km[0] <= 0.0 else left_elev,
+        )
+    if elev[0] < sea_level:
+        deep_l = float(np.clip((sea_level - elev[0]) / 6000.0, 0.0, 1.0))
+        _side_quad(0.0, 0.0, 0.0, left_elev, _mix(SEA_LEVEL_COLOR, (8, 24, 54), deep_l * 0.82))
+    elif glacier_km[0] > 0.0:
+        _side_quad(0.0, 0.0, left_elev + float(glacier_km[0]), left_elev, (206, 222, 230), back_et=left_back_off)
+
+    lx0, ly0 = _project_arc_depth(frame, a_left, 0.0, float(front_deck_offs[0]))
+    lbx0, lby0 = _project_arc_depth(frame, a_left, 0.0, left_back_off)
+    lx1, ly1 = _project_arc_depth(frame, a_left, frame.depth_km, 0.0)
+    draw.line(((lbx0 + iso_dx, lby0 + iso_dy), (lx1 + iso_dx, ly1 + iso_dy)), fill=rim_color, width=line)
+    draw.line(((lx0, ly0), (lbx0 + iso_dx, lby0 + iso_dy)), fill=rim_color, width=line)
+    draw.line(((lx1, ly1), (lx1 + iso_dx, ly1 + iso_dy)), fill=rim_color, width=line)
+    rx0, ry0 = _project_arc_depth(frame, float(edges[-1]), 0.0, float(front_deck_offs[-1]))
+    rbx0, rby0 = _project_arc_depth(frame, float(edges[-1]), 0.0, float(back_surface_offs[-1]))
+    draw.line(((rx0, ry0), (rbx0 + iso_dx, rby0 + iso_dy)), fill=rim_color, width=line)
+
+
 def _draw_surface_overlays(
     draw: ImageDraw.ImageDraw,
     frame: _SectionFrame,
     arc_angles: np.ndarray,
-    hml_km: np.ndarray,
     elev_km: np.ndarray,
-    boundary_samples: set[int],
     fault_samples: set[int],
 ) -> None:
     line = frame.line
-    for i in sorted(boundary_samples):
-        if 0 <= i < len(arc_angles):
-            a = float(arc_angles[i])
-            elev_off = float(elev_km[i])
-            max_z = max(frame.depth_km + elev_off, 0.0)
-            x0, y0 = _project_arc_depth(frame, a, 0.0, elev_off)
-            x1, y1 = _project_arc_depth(frame, a, min(float(hml_km[i]), max_z), elev_off)
-            draw.line((x0, y0, x1, y1), fill=(88, 190, 255), width=2 * line)
     for i in sorted(fault_samples):
         if 0 <= i < len(arc_angles):
             a = float(arc_angles[i])
@@ -1586,10 +1849,16 @@ def render_png_base64(
         arc_length_km=frame.arc_length_km,
         planet_radius_km=radius_km,
     )
-    sampled, continental, node_xyz = _sample_fields(world, sample_xyz)
-    boundary_samples = (
-        set(_boundary_sample_indices(world, sample_xyz, node_xyz).tolist()) if show_boundaries else set()
-    )
+    # Batch front + behind-plane points in one _sample_fields call to avoid doubling _world_surface work (#1318).
+    step_rad = min(0.03, max(0.012, frame.half_arc_angle * 0.14))
+    back_pts = sample_xyz + step_rad * frame.plane_normal[None, :]
+    back_pts = back_pts / np.maximum(np.linalg.norm(back_pts, axis=1, keepdims=True), 1e-12)
+    n_arc = len(sample_xyz)
+    all_sampled, all_continental, _node_xyz = _sample_fields(world, np.concatenate((sample_xyz, back_pts), axis=0))
+    sampled = {k: v[:n_arc] for k, v in all_sampled.items()}
+    continental = all_continental[:n_arc]
+    back_elev = all_sampled["elevation"][n_arc:].astype(float)
+    back_glacier_km = np.maximum(all_sampled["glacier_depth"][n_arc:].astype(float), 0.0) / 1000.0
     elev = sampled["elevation"].astype(float)
     hc = np.maximum(sampled["crustal_thickness_m"].astype(float), 0.0)
     hm = np.maximum(sampled["mantle_lithosphere_thickness_m"].astype(float), 0.0)
@@ -1617,33 +1886,46 @@ def render_png_base64(
     fault_samples = _fault_sample_set(world, sample_xyz, spacing_km) if show_faults else set()
     melt_eligible = continental & (moho_temp >= orogeny.MELT_ONSET_MOHO_C)
 
-    # Z-order: 1) background, 2) mantle shells + horizon arcs, 3) surface columns,
-    # 4) plume conduits, 5) detached inventory parcels, 6) attached slabs + flat hatch,
-    # 7) overlays/glyphs/ticks/flow, 8) downsample + text.
+    # Z-order: 1) background, 2) isometric backing deck/side, 3) mantle shells + horizon arcs,
+    # 4) surface columns, 5) plume conduits, 6) detached inventory parcels, 7) attached slabs +
+    # flat hatch, 8) overlays/glyphs/ticks/flow, 9) downsample + text.
+    # Per-plate shade tinting distinguishes adjacent plates when show_boundaries is on (#1318).
+    plate_ids = (
+        sampled.get("plate_id", np.zeros(len(arc_angles), dtype=np.int64))
+        if show_boundaries
+        else np.zeros(len(arc_angles), dtype=np.int64)
+    )
+    _draw_isometric_backing(
+        draw, frame, arc_angles, elev, sea_level, glacier_km, hc_km, hml_km, land_colors, continental, plate_ids,
+        back_elev=back_elev, back_glacier_km=back_glacier_km,
+    )
     _draw_mantle_shells(draw, frame, arc_angles, elev_km)
     text_labels = _draw_horizons_and_ticks(draw, frame, draw_ticks=False)
     _draw_surface_columns(
         draw, frame, arc_angles, distances, elev, sea_level,
         hc_km, hm_km, glacier_km, land_colors, continental,
-        mid_crust_temp, moho_temp, melt_eligible, plume_by_sample,
+        mid_crust_temp, moho_temp, melt_eligible, plume_by_sample, plate_ids=plate_ids,
     )
     tail_samples = [i for i, role in plume_by_sample.items() if role == "tail"]
     _draw_plume_conduits(draw, frame, arc_angles, tail_samples, hml_km, elev_km)
     if show_slabs:
         _draw_slab_layer(image, world, frame, arc_angles, elev_km)
-    _draw_surface_overlays(draw, frame, arc_angles, hml_km, elev_km, boundary_samples, fault_samples)
+    _draw_surface_overlays(draw, frame, arc_angles, elev_km, fault_samples)
 
     vent_samples = set(_vent_samples(volcano, sampled.get("nearest_node", np.arange(len(volcano)))).tolist())
     first_x = frame.margin_x
     end_x = frame.width - frame.margin_x
-    for i in sorted({*marker_by_sample, *plume_by_sample, *vent_samples}):
+    for i in sorted(vent_samples):
         sx = int(round(x_samples[i]))
         if first_x <= sx < end_x:
-            vent_color = None
-            if i in vent_samples:
-                vent_color = (237, 126, 60) if active_vent[i] else (183, 190, 193)
+            _draw_volcano_cutaway(
+                draw, frame, float(arc_angles[i]), float(elev_km[i]), float(hc_km[i]), bool(active_vent[i]),
+            )
+    for i in sorted({*marker_by_sample, *plume_by_sample}):
+        sx = int(round(x_samples[i]))
+        if first_x <= sx < end_x:
             _draw_sample_glyphs(
-                draw, sx, float(surface_y[i]), marker_by_sample.get(i), plume_by_sample.get(i), vent_color, line,
+                draw, sx, float(surface_y[i]), marker_by_sample.get(i), plume_by_sample.get(i), line,
             )
 
     _draw_horizons_and_ticks(draw, frame, draw_horizons=False)
