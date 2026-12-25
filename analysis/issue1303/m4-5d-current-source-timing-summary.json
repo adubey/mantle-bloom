@@ -1,0 +1,729 @@
+{
+  "schema_version": 1,
+  "source_revision": "a4dc73a49d374f2b1858df2c3e740885917158a1",
+  "rust_source_tree_sha256": "1681d24818c6f7e56acdb56b100517757bebe115b5828810f2677798efed71c3",
+  "extension_sha256": "e62949c27079388e294e135e69160614060e13ed127d5a48f4d129e98cdd15bb",
+  "arms": [
+    "CL",
+    "CLR",
+    "CLSR"
+  ],
+  "rounds": 3,
+  "timing": "march_timings[0] from timing-only fresh-process runs",
+  "paired_speedup_definition": "median over 3 same-round (CL-treatment)/CL * 100; positive is faster",
+  "workloads": [
+    {
+      "id": "young",
+      "label": "Young Density-4, 100 kyr",
+      "arms": {
+        "CL": {
+          "wall_median_seconds": 40.83818387496285,
+          "cpu_median_seconds": 41.570194,
+          "wall_range_seconds": [
+            40.29490658396389,
+            41.082672207965516
+          ],
+          "cpu_range_seconds": [
+            41.219105,
+            41.737188
+          ],
+          "runs": [
+            {
+              "round": 1,
+              "file": "r1-young-CL.json",
+              "wall_seconds": 41.082672207965516,
+              "cpu_seconds": 41.570194,
+              "load_average_before": [
+                13.99658203125,
+                18.09423828125,
+                20.234375
+              ]
+            },
+            {
+              "round": 2,
+              "file": "r2-young-CL.json",
+              "wall_seconds": 40.83818387496285,
+              "cpu_seconds": 41.737188,
+              "load_average_before": [
+                26.15185546875,
+                23.8173828125,
+                22.9091796875
+              ]
+            },
+            {
+              "round": 3,
+              "file": "r3-young-CL.json",
+              "wall_seconds": 40.29490658396389,
+              "cpu_seconds": 41.219105,
+              "load_average_before": [
+                22.63818359375,
+                23.55908203125,
+                23.4365234375
+              ]
+            }
+          ]
+        },
+        "CLR": {
+          "wall_median_seconds": 41.811248625046574,
+          "cpu_median_seconds": 42.114762999999996,
+          "wall_range_seconds": [
+            40.59579220798332,
+            42.137445457978174
+          ],
+          "cpu_range_seconds": [
+            41.875975,
+            42.350879000000006
+          ],
+          "runs": [
+            {
+              "round": 1,
+              "file": "r1-young-CLR.json",
+              "wall_seconds": 40.59579220798332,
+              "cpu_seconds": 41.875975,
+              "load_average_before": [
+                16.06689453125,
+                18.16162109375,
+                20.037109375
+              ]
+            },
+            {
+              "round": 2,
+              "file": "r2-young-CLR.json",
+              "wall_seconds": 42.137445457978174,
+              "cpu_seconds": 42.114762999999996,
+              "load_average_before": [
+                26.17626953125,
+                22.74853515625,
+                22.45751953125
+              ]
+            },
+            {
+              "round": 3,
+              "file": "r3-young-CLR.json",
+              "wall_seconds": 41.811248625046574,
+              "cpu_seconds": 42.350879000000006,
+              "load_average_before": [
+                24.4052734375,
+                23.9296875,
+                23.58203125
+              ]
+            }
+          ]
+        },
+        "CLSR": {
+          "wall_median_seconds": 42.71228424995206,
+          "cpu_median_seconds": 43.564316,
+          "wall_range_seconds": [
+            42.46250149991829,
+            43.333656874950975
+          ],
+          "cpu_range_seconds": [
+            42.289789,
+            44.062461
+          ],
+          "runs": [
+            {
+              "round": 1,
+              "file": "r1-young-CLSR.json",
+              "wall_seconds": 42.71228424995206,
+              "cpu_seconds": 43.564316,
+              "load_average_before": [
+                19.97021484375,
+                18.9326171875,
+                20.20751953125
+              ]
+            },
+            {
+              "round": 2,
+              "file": "r2-young-CLSR.json",
+              "wall_seconds": 42.46250149991829,
+              "cpu_seconds": 42.289789,
+              "load_average_before": [
+                26.37158203125,
+                23.3466796875,
+                22.6943359375
+              ]
+            },
+            {
+              "round": 3,
+              "file": "r3-young-CLSR.json",
+              "wall_seconds": 43.333656874950975,
+              "cpu_seconds": 44.062461,
+              "load_average_before": [
+                23.75732421875,
+                23.4931640625,
+                23.38671875
+              ]
+            }
+          ]
+        }
+      },
+      "paired_speedup_pct": {
+        "CLR": {
+          "wall_median": -3.181487176298935,
+          "wall_rounds": [
+            1.1851225195808759,
+            -3.181487176298935,
+            -3.763110947839092
+          ],
+          "cpu_median": -0.9046488709301477,
+          "cpu_rounds": [
+            -0.735577514985848,
+            -0.9046488709301477,
+            -2.745751029771285
+          ]
+        },
+        "CLSR": {
+          "wall_median": -3.977448237974358,
+          "wall_rounds": [
+            -3.9666651520067924,
+            -3.977448237974358,
+            -7.541276425731705
+          ],
+          "cpu_median": -4.796999504019628,
+          "cpu_rounds": [
+            -4.796999504019628,
+            -1.3240015115536667,
+            -6.898150748299849
+          ]
+        }
+      }
+    },
+    {
+      "id": "mature",
+      "label": "Mature replacement, 100 kyr",
+      "arms": {
+        "CL": {
+          "wall_median_seconds": 46.330934625002556,
+          "cpu_median_seconds": 64.700501,
+          "wall_range_seconds": [
+            45.69990324997343,
+            46.603921749978326
+          ],
+          "cpu_range_seconds": [
+            64.53305900000001,
+            65.273974
+          ],
+          "runs": [
+            {
+              "round": 1,
+              "file": "r1-mature-CL.json",
+              "wall_seconds": 46.330934625002556,
+              "cpu_seconds": 65.273974,
+              "load_average_before": [
+                21.1357421875,
+                19.4697265625,
+                20.3271484375
+              ]
+            },
+            {
+              "round": 2,
+              "file": "r2-mature-CL.json",
+              "wall_seconds": 45.69990324997343,
+              "cpu_seconds": 64.700501,
+              "load_average_before": [
+                28.2646484375,
+                24.84716796875,
+                23.46923828125
+              ]
+            },
+            {
+              "round": 3,
+              "file": "r3-mature-CL.json",
+              "wall_seconds": 46.603921749978326,
+              "cpu_seconds": 64.53305900000001,
+              "load_average_before": [
+                24.22802734375,
+                24.04248046875,
+                23.67041015625
+              ]
+            }
+          ]
+        },
+        "CLR": {
+          "wall_median_seconds": 46.81116166699212,
+          "cpu_median_seconds": 65.910742,
+          "wall_range_seconds": [
+            46.58008454111405,
+            47.790146542014554
+          ],
+          "cpu_range_seconds": [
+            65.476195,
+            66.219324
+          ],
+          "runs": [
+            {
+              "round": 1,
+              "file": "r1-mature-CLR.json",
+              "wall_seconds": 46.58008454111405,
+              "cpu_seconds": 65.476195,
+              "load_average_before": [
+                25.6806640625,
+                20.9912109375,
+                20.82568359375
+              ]
+            },
+            {
+              "round": 2,
+              "file": "r2-mature-CLR.json",
+              "wall_seconds": 46.81116166699212,
+              "cpu_seconds": 66.219324,
+              "load_average_before": [
+                27.71484375,
+                24.55859375,
+                23.234375
+              ]
+            },
+            {
+              "round": 3,
+              "file": "r3-mature-CLR.json",
+              "wall_seconds": 47.790146542014554,
+              "cpu_seconds": 65.910742,
+              "load_average_before": [
+                23.40283203125,
+                23.83935546875,
+                23.6181640625
+              ]
+            }
+          ]
+        },
+        "CLSR": {
+          "wall_median_seconds": 48.67809066607151,
+          "cpu_median_seconds": 68.309658,
+          "wall_range_seconds": [
+            48.63759204198141,
+            48.811330958036706
+          ],
+          "cpu_range_seconds": [
+            67.228116,
+            68.981826
+          ],
+          "runs": [
+            {
+              "round": 1,
+              "file": "r1-mature-CLSR.json",
+              "wall_seconds": 48.67809066607151,
+              "cpu_seconds": 67.228116,
+              "load_average_before": [
+                26.2275390625,
+                22.04443359375,
+                21.22802734375
+              ]
+            },
+            {
+              "round": 2,
+              "file": "r2-mature-CLSR.json",
+              "wall_seconds": 48.63759204198141,
+              "cpu_seconds": 68.981826,
+              "load_average_before": [
+                24.21923828125,
+                23.99951171875,
+                23.11083984375
+              ]
+            },
+            {
+              "round": 3,
+              "file": "r3-mature-CLSR.json",
+              "wall_seconds": 48.811330958036706,
+              "cpu_seconds": 68.309658,
+              "load_average_before": [
+                24.69775390625,
+                24.04248046875,
+                23.6416015625
+              ]
+            }
+          ]
+        }
+      },
+      "paired_speedup_pct": {
+        "CLR": {
+          "wall_median": -2.431642821955723,
+          "wall_rounds": [
+            -0.5377614721742253,
+            -2.431642821955723,
+            -2.5453325546294385
+          ],
+          "cpu_median": -2.134848434815387,
+          "cpu_rounds": [
+            -0.30980341414483,
+            -2.347467139396645,
+            -2.134848434815387
+          ]
+        },
+        "CLSR": {
+          "wall_median": -5.066066678918905,
+          "wall_rounds": [
+            -5.066066678918905,
+            -6.428216654943757,
+            -4.7365310153525995
+          ],
+          "cpu_median": -5.852192749765651,
+          "cpu_rounds": [
+            -2.993753681980516,
+            -6.617143505581194,
+            -5.852192749765651
+          ]
+        }
+      }
+    },
+    {
+      "id": "seed30-historical",
+      "label": "Seed-30 historical, 250 kyr",
+      "arms": {
+        "CL": {
+          "wall_median_seconds": 53.742070834035985,
+          "cpu_median_seconds": 52.033477000000005,
+          "wall_range_seconds": [
+            52.765195542015135,
+            54.10753129096702
+          ],
+          "cpu_range_seconds": [
+            51.400287000000006,
+            52.097143
+          ],
+          "runs": [
+            {
+              "round": 1,
+              "file": "r1-seed30-historical-CL.json",
+              "wall_seconds": 52.765195542015135,
+              "cpu_seconds": 51.400287000000006,
+              "load_average_before": [
+                26.06689453125,
+                22.83203125,
+                21.5859375
+              ]
+            },
+            {
+              "round": 2,
+              "file": "r2-seed30-historical-CL.json",
+              "wall_seconds": 54.10753129096702,
+              "cpu_seconds": 52.033477000000005,
+              "load_average_before": [
+                25.47705078125,
+                24.796875,
+                23.7177734375
+              ]
+            },
+            {
+              "round": 3,
+              "file": "r3-seed30-historical-CL.json",
+              "wall_seconds": 53.742070834035985,
+              "cpu_seconds": 52.097143,
+              "load_average_before": [
+                23.5634765625,
+                24.86865234375,
+                24.13525390625
+              ]
+            }
+          ]
+        },
+        "CLR": {
+          "wall_median_seconds": 54.807975959032774,
+          "cpu_median_seconds": 53.267112999999995,
+          "wall_range_seconds": [
+            54.63902033306658,
+            55.51525245804805
+          ],
+          "cpu_range_seconds": [
+            53.217501,
+            53.35741300000001
+          ],
+          "runs": [
+            {
+              "round": 1,
+              "file": "r1-seed30-historical-CLR.json",
+              "wall_seconds": 54.63902033306658,
+              "cpu_seconds": 53.267112999999995,
+              "load_average_before": [
+                26.73583984375,
+                23.5888671875,
+                21.95556640625
+              ]
+            },
+            {
+              "round": 2,
+              "file": "r2-seed30-historical-CLR.json",
+              "wall_seconds": 55.51525245804805,
+              "cpu_seconds": 53.217501,
+              "load_average_before": [
+                26.45703125,
+                25.123046875,
+                23.681640625
+              ]
+            },
+            {
+              "round": 3,
+              "file": "r3-seed30-historical-CLR.json",
+              "wall_seconds": 54.807975959032774,
+              "cpu_seconds": 53.35741300000001,
+              "load_average_before": [
+                21.998046875,
+                24.02734375,
+                23.86083984375
+              ]
+            }
+          ]
+        },
+        "CLSR": {
+          "wall_median_seconds": 57.249430750031024,
+          "cpu_median_seconds": 55.811283,
+          "wall_range_seconds": [
+            57.0009078750154,
+            59.27757266594563
+          ],
+          "cpu_range_seconds": [
+            55.734662,
+            57.010398
+          ],
+          "runs": [
+            {
+              "round": 1,
+              "file": "r1-seed30-historical-CLSR.json",
+              "wall_seconds": 57.249430750031024,
+              "cpu_seconds": 55.811283,
+              "load_average_before": [
+                25.74951171875,
+                24.171875,
+                22.302734375
+              ]
+            },
+            {
+              "round": 2,
+              "file": "r2-seed30-historical-CLSR.json",
+              "wall_seconds": 59.27757266594563,
+              "cpu_seconds": 57.010398,
+              "load_average_before": [
+                23.61865234375,
+                24.27001953125,
+                23.44921875
+              ]
+            },
+            {
+              "round": 3,
+              "file": "r3-seed30-historical-CLSR.json",
+              "wall_seconds": 57.0009078750154,
+              "cpu_seconds": 55.734662,
+              "load_average_before": [
+                28.52392578125,
+                25.33642578125,
+                24.20068359375
+              ]
+            }
+          ]
+        }
+      },
+      "paired_speedup_pct": {
+        "CLR": {
+          "wall_median": -2.6017102120422333,
+          "wall_rounds": [
+            -3.551251486520853,
+            -2.6017102120422333,
+            -1.9833718880846114
+          ],
+          "cpu_median": -2.41907699237942,
+          "cpu_rounds": [
+            -3.631936918951423,
+            -2.2755042873648317,
+            -2.41907699237942
+          ]
+        },
+        "CLSR": {
+          "wall_median": -8.498471695125708,
+          "wall_rounds": [
+            -8.498471695125708,
+            -9.555123384166896,
+            -6.063847169274923
+          ],
+          "cpu_median": -8.58165636312497,
+          "cpu_rounds": [
+            -8.58165636312497,
+            -9.56484418675307,
+            -6.982185184319987
+          ]
+        }
+      }
+    },
+    {
+      "id": "seed30-d4",
+      "label": "Seed-30 Density-4, 250 kyr",
+      "arms": {
+        "CL": {
+          "wall_median_seconds": 322.6809884579852,
+          "cpu_median_seconds": 319.944455,
+          "wall_range_seconds": [
+            319.61536404211074,
+            323.5421860420611
+          ],
+          "cpu_range_seconds": [
+            318.635397,
+            321.543807
+          ],
+          "runs": [
+            {
+              "round": 1,
+              "file": "r1-seed30-d4-CL.json",
+              "wall_seconds": 319.61536404211074,
+              "cpu_seconds": 318.635397,
+              "load_average_before": [
+                24.01708984375,
+                24.169921875,
+                22.4609375
+              ]
+            },
+            {
+              "round": 2,
+              "file": "r2-seed30-d4-CL.json",
+              "wall_seconds": 323.5421860420611,
+              "cpu_seconds": 321.543807,
+              "load_average_before": [
+                22.8154296875,
+                22.654296875,
+                23.18310546875
+              ]
+            },
+            {
+              "round": 3,
+              "file": "r3-seed30-d4-CL.json",
+              "wall_seconds": 322.6809884579852,
+              "cpu_seconds": 319.944455,
+              "load_average_before": [
+                22.0810546875,
+                23.58935546875,
+                23.77294921875
+              ]
+            }
+          ]
+        },
+        "CLR": {
+          "wall_median_seconds": 333.22717837500386,
+          "cpu_median_seconds": 330.82503,
+          "wall_range_seconds": [
+            330.51400979200844,
+            336.72745887504425
+          ],
+          "cpu_range_seconds": [
+            330.031222,
+            333.604624
+          ],
+          "runs": [
+            {
+              "round": 1,
+              "file": "r1-seed30-d4-CLR.json",
+              "wall_seconds": 330.51400979200844,
+              "cpu_seconds": 330.031222,
+              "load_average_before": [
+                20.95654296875,
+                22.56884765625,
+                22.32421875
+              ]
+            },
+            {
+              "round": 2,
+              "file": "r2-seed30-d4-CLR.json",
+              "wall_seconds": 336.72745887504425,
+              "cpu_seconds": 333.604624,
+              "load_average_before": [
+                22.46337890625,
+                24.21435546875,
+                23.58447265625
+              ]
+            },
+            {
+              "round": 3,
+              "file": "r3-seed30-d4-CLR.json",
+              "wall_seconds": 333.22717837500386,
+              "cpu_seconds": 330.82503,
+              "load_average_before": [
+                22.32568359375,
+                23.4033203125,
+                23.68603515625
+              ]
+            }
+          ]
+        },
+        "CLSR": {
+          "wall_median_seconds": 335.83246204198804,
+          "cpu_median_seconds": 333.71161500000005,
+          "wall_range_seconds": [
+            334.31761987507343,
+            336.9037868330488
+          ],
+          "cpu_range_seconds": [
+            332.25712100000004,
+            334.087043
+          ],
+          "runs": [
+            {
+              "round": 1,
+              "file": "r1-seed30-d4-CLSR.json",
+              "wall_seconds": 335.83246204198804,
+              "cpu_seconds": 333.71161500000005,
+              "load_average_before": [
+                21.63232421875,
+                22.5771484375,
+                22.47900390625
+              ]
+            },
+            {
+              "round": 2,
+              "file": "r2-seed30-d4-CLSR.json",
+              "wall_seconds": 334.31761987507343,
+              "cpu_seconds": 332.25712100000004,
+              "load_average_before": [
+                21.98974609375,
+                24.0107421875,
+                23.806640625
+              ]
+            },
+            {
+              "round": 3,
+              "file": "r3-seed30-d4-CLSR.json",
+              "wall_seconds": 336.9037868330488,
+              "cpu_seconds": 334.087043,
+              "load_average_before": [
+                21.4423828125,
+                23.32763671875,
+                23.6005859375
+              ]
+            }
+          ]
+        }
+      },
+      "paired_speedup_pct": {
+        "CLR": {
+          "wall_median": -3.40992548420224,
+          "wall_rounds": [
+            -3.40992548420224,
+            -4.075287057394446,
+            -3.2683022223950475
+          ],
+          "cpu_median": -3.576446655736745,
+          "cpu_rounds": [
+            -3.576446655736745,
+            -3.7509094367350033,
+            -3.400769986777868
+          ]
+        },
+        "CLSR": {
+          "wall_median": -4.407696419622025,
+          "wall_rounds": [
+            -5.073941939080444,
+            -3.3304571390920663,
+            -4.407696419622025
+          ],
+          "cpu_median": -4.420326021902767,
+          "cpu_rounds": [
+            -4.7314950385126355,
+            -3.331836523289041,
+            -4.420326021902767
+          ]
+        }
+      }
+    }
+  ],
+  "run_count": 36,
+  "load_average_one_minute_range": [
+    13.99658203125,
+    28.52392578125
+  ]
+}

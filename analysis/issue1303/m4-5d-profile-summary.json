@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "purpose": "Current-source young CL/CLR first-pass profile attribution. Audit disabled; profile timings are summed body worker effort, not march wall or CPU comparison evidence.",
+  "source_revision": "a4dc73a49d374f2b1858df2c3e740885917158a1",
+  "rust_source_tree_sha256": "1681d24818c6f7e56acdb56b100517757bebe115b5828810f2677798efed71c3",
+  "extension_sha256": "e62949c27079388e294e135e69160614060e13ed127d5a48f4d129e98cdd15bb",
+  "workload": "young Density-4, 100 kyr, 183 ordered step_ice calls",
+  "arms": {
+    "CL": {
+      "selected_arm": "CL",
+      "profile_calls": 183,
+      "opening_sha256": "b255f8af73f45f186413fa530d95f2d8eb9adfdb1b72b603a325364e14ec59e2",
+      "first_pass_body_sums": {
+        "floating_trials": 10740,
+        "floating_ns": 5615874098,
+        "nonfloating_trials": 3815,
+        "nonfloating_ns": 173958528
+      },
+      "mean_ns_per_trial": {
+        "floating": 522893.3052141527,
+        "nonfloating": 45598.565661861074
+      },
+      "run_json": "young-cl-profile.json",
+      "run_json_sha256": "64c29a2ad910d336ade0b04ac114e229fa88b49aa5b5034fc19b01277a690d7a",
+      "profile_log": "young-cl-profile.log",
+      "profile_log_sha256": "947ee2eab2b5e227b0ebffd82e70acddc025df44085872dd82a13e2b9196c729"
+    },
+    "CLR": {
+      "selected_arm": "CLR",
+      "profile_calls": 183,
+      "opening_sha256": "b255f8af73f45f186413fa530d95f2d8eb9adfdb1b72b603a325364e14ec59e2",
+      "first_pass_body_sums": {
+        "floating_trials": 10740,
+        "floating_ns": 5921165095,
+        "nonfloating_trials": 3815,
+        "nonfloating_ns": 205997994
+      },
+      "mean_ns_per_trial": {
+        "floating": 551318.9101489758,
+        "nonfloating": 53996.85294888598
+      },
+      "run_json": "young-clr-profile.json",
+      "run_json_sha256": "55af6be494ad1a535a12e03535011e7239e7e0d8f2f37545e1c620451fab7adf",
+      "profile_log": "young-clr-profile.log",
+      "profile_log_sha256": "a93eb35fc0af7a5b1bf320def994d897fb3dbdb06539d90c7a99d560df5b4824"
+    }
+  }
+}

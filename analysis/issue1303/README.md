@@ -1093,10 +1093,10 @@ release Rust suite passes 97/97 and `test_glacier_rust.py` passes 12/12. Ruff an
 
 M4 remains incomplete. The plan-v2 attempt-six cascade now has an exact pass-by-pass fixture;
 the remaining deterministic adversarial cases still need a coverage audit. Current-source
-registered CL/CLR/CLSR parity and timing must be repeated after the fallback corrections and the
-new oracle test, followed by a fresh independent review. The 36-run timing matrix above predates
-those corrections and is not promotion evidence for the current source. Muse review requests
-have failed with provider HTTP 402; no third retry was made.
+registered CL/CLR/CLSR timing must be repeated after the fallback corrections and the new oracle
+test, followed by a fresh independent review. The 36-run timing matrix above predates those
+corrections and is not promotion evidence for the current source. Muse review requests have
+failed with provider HTTP 402; no third retry was made.
 
 ### M4 attempt-six and profiling follow-up
 
@@ -1112,11 +1112,10 @@ repairs. The updated focused attempt-six test and all 47 `plastic::tests` pass.
 The profiler now separates first-pass trial count and elapsed time for trials that do and do not
 float. The extractor requires all four counters for repair arms, sums them across bodies, and
 checks that the trial total equals shape builds; regression coverage rejects partial legacy
-records and inconsistent totals. This isolates the repair's pass-zero overhead in future matched
-CL/CLR profiles; no current-source profile measurement has been collected yet. The focused
-profile reducer tests pass 20/20 and the Rust plastic tests pass 47/47. The full release Rust
-suite, current-source parity and timing, remaining adversarial-case audit, and fresh independent
-review remain before M4 can close.
+records and inconsistent totals. The focused profile reducer tests pass 20/20 and the Rust
+plastic tests pass 47/47. Current-source parity and profile attribution are recorded below;
+timing, remaining adversarial-case audit, and fresh independent review remain before M4 can
+close.
 
 The interrupted affected-test run mapped 142 files and completed with 3,607 passing and three
 water-lesson fingerprint failures. Both pinned source saves were subsequently recovered from B2.
@@ -1135,3 +1134,47 @@ path, requires `repair_successes > 0`, and compares final geometry, rates, all f
 saturation to the frozen reference. Its focused test passes, and the full release Rust suite
 passes 98/98. M5 and M6 remain unimplemented; held-out optimization results remain reserved for
 M6 after candidate freeze.
+
+### M4 current committed-source parity and pass-zero profile
+
+The CL/CLR/CLSR registered one-step parity matrix was refreshed on committed source
+`a4dc73a4`, Rust source tree `1681d248…`, and extension `e62949c2…`. Each arm used identical
+registered openings and controls. All ordered records and final world-step payloads matched
+exactly: 550 calls for young and mature (100 kyr), 1,000 for historical seed-30 (250 kyr), and
+1,201 for seed-30 Density-4 (250 kyr). The compact summary is
+`m4-5d-current-source-parity.json`; the private run JSONs and their checksums are under the
+task capture directory. These runs include elapsed diagnostics, but are correctness evidence
+only.
+
+Current-source first-pass profiles were collected for young CL and CLR with audit disabled.
+Across 183 calls, both arms counted 10,740 floating and 3,815 nonfloating first-pass trials.
+Body-summed nonfloating pass time was 173.96 ms for CL (45.6 μs/trial) and 206.00 ms for CLR
+(54.0 μs/trial); floating-trial time was 5.616 s and 5.921 s, respectively. These sums include
+per-body pass work and profiling instrumentation, so they attribute work but are not wall-time
+savings. Exact run and log hashes are in `m4-5d-profile-summary.json`; private raw files are
+covered by the neighboring `SHA256SUMS`.
+
+### M4 current-source three-round whole-march timing
+
+After the M4 repair and oracle corrections, a fresh timing-only matrix completed on the same
+committed source and release extension as the parity evidence above: source `a4dc73a4`, Rust tree
+`1681d248…`, extension `e62949c2…`. It contains three interleaved fresh-process rounds of CL,
+CLR and CLSR for each of the four registered workloads (36 runs total). Every run had matching
+controls and opening identity. The table reports median march wall/CPU seconds; paired speedup
+is the median of the three same-round percentage changes, with positive meaning faster.
+
+| Workload | CL wall / CPU, s | CLR wall / CPU, s | CLR paired speedup wall / CPU | CLSR wall / CPU, s | CLSR paired speedup wall / CPU |
+|---|---:|---:|---:|---:|---:|
+| Young Density-4, 100 kyr | 40.838 / 41.570 | 41.811 / 42.115 | −3.18% / −0.90% | 42.712 / 43.564 | −3.98% / −4.80% |
+| Mature replacement, 100 kyr | 46.331 / 64.701 | 46.811 / 65.911 | −2.43% / −2.13% | 48.678 / 68.310 | −5.07% / −5.85% |
+| Seed-30 historical, 250 kyr | 53.742 / 52.033 | 54.808 / 53.267 | −2.60% / −2.42% | 57.249 / 55.811 | −8.50% / −8.58% |
+| Seed-30 Density-4, 250 kyr | 322.681 / 319.944 | 333.227 / 330.825 | −3.41% / −3.58% | 335.832 / 333.712 | −4.41% / −4.42% |
+
+Neither treatment has a repeatable whole-march win over CL. One young CLR wall-time pair was
+1.19% faster; its other two were slower. Load averages before runs ranged from 14.00 to 28.52,
+so these are owner-authorized load-conditioned results, not evidence from an idle machine. The
+35 available `/usr/bin/time -l` logs report zero swaps and maximum RSS from 0.87 to 1.37 GB; the
+first young CL run has no resource log. Per-run records and controls are in
+`m4-5d-current-source-timing-summary.json`; raw captures and the verified checksum list are in
+the private `m4-5d-current-timing` capture directory. This timing result closes only the M4
+whole-march measurement request; M4's remaining adversarial tests and review are still open.

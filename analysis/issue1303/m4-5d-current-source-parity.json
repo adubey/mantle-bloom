@@ -1,0 +1,267 @@
+{
+  "schema": 1,
+  "purpose": "Current committed-source CL/CLR/CLSR exact registered-step parity after M4 review fixes; elapsed fields are correctness-run diagnostics only.",
+  "timing_use": "excluded",
+  "workloads": {
+    "young-d4-warm": {
+      "opening_sha256": "b255f8af73f45f186413fa530d95f2d8eb9adfdb1b72b603a325364e14ec59e2",
+      "horizon_years": 100000,
+      "arms": {
+        "CL": {
+          "artifact": "young-cl.json",
+          "sha256": "25229b78bf8513a3724baccabe164a65ec01e78f0caa0d50f451c4c09b9efa92",
+          "selected_arm": "CL",
+          "ordered_call_count": 550,
+          "call_counts": {
+            "step_ice": 183,
+            "ocean_mask": 183,
+            "march_sea_level": 182,
+            "march_glacier": 1,
+            "hydrology_ledgers": 1
+          },
+          "load_average_before": [
+            19.2880859375,
+            21.95068359375,
+            20.638671875
+          ],
+          "capture_identity": "c78832c7397a684667fe17e0823a40e59821e8b52bc9071bc78347cdfd2a25ef"
+        },
+        "CLR": {
+          "artifact": "young-clr.json",
+          "sha256": "9a6381a2ed8c9ad32f3fd48e3450e11dafe94b956054170a26e1568e3eef4c6b",
+          "selected_arm": "CLR",
+          "ordered_call_count": 550,
+          "call_counts": {
+            "step_ice": 183,
+            "ocean_mask": 183,
+            "march_sea_level": 182,
+            "march_glacier": 1,
+            "hydrology_ledgers": 1
+          },
+          "load_average_before": [
+            20.88623046875,
+            22.16650390625,
+            20.8466796875
+          ],
+          "capture_identity": "c78832c7397a684667fe17e0823a40e59821e8b52bc9071bc78347cdfd2a25ef"
+        },
+        "CLSR": {
+          "artifact": "young-clsr.json",
+          "sha256": "170cc82c8b2a341a2327bec8f884bd8d877cad77c69f9f1c5c7665da7018a46c",
+          "selected_arm": "CLSR",
+          "ordered_call_count": 550,
+          "call_counts": {
+            "step_ice": 183,
+            "ocean_mask": 183,
+            "march_sea_level": 182,
+            "march_glacier": 1,
+            "hydrology_ledgers": 1
+          },
+          "load_average_before": [
+            20.44970703125,
+            22.00439453125,
+            20.9033203125
+          ],
+          "capture_identity": "c78832c7397a684667fe17e0823a40e59821e8b52bc9071bc78347cdfd2a25ef"
+        }
+      },
+      "exact_payload_parity_vs_CL": true
+    },
+    "mature-replacement": {
+      "opening_sha256": "f0159205445a9a550bb04b45dac97ab11bbfb1b26245b29253f32c86a290f20a",
+      "horizon_years": 100000,
+      "arms": {
+        "CL": {
+          "artifact": "mature-cl.json",
+          "sha256": "0981b94e9142e93247eaac6dbf9554a9266f9e9b6fd80b287759013b2da6763d",
+          "selected_arm": "CL",
+          "ordered_call_count": 550,
+          "call_counts": {
+            "step_ice": 183,
+            "ocean_mask": 183,
+            "march_sea_level": 182,
+            "march_glacier": 1,
+            "hydrology_ledgers": 1
+          },
+          "load_average_before": [
+            18.83544921875,
+            20.78662109375,
+            20.53759765625
+          ],
+          "capture_identity": "d12b1fe6275fa0db1d419878c40f9017c3518315125dacb04d3ae1b40df4c48d"
+        },
+        "CLR": {
+          "artifact": "mature-clr.json",
+          "sha256": "643ca70e863a04aef2044c2e57d0c29fcfb77c7980574654ca1fb2bbb7744878",
+          "selected_arm": "CLR",
+          "ordered_call_count": 550,
+          "call_counts": {
+            "step_ice": 183,
+            "ocean_mask": 183,
+            "march_sea_level": 182,
+            "march_glacier": 1,
+            "hydrology_ledgers": 1
+          },
+          "load_average_before": [
+            24.09228515625,
+            22.17431640625,
+            21.1005859375
+          ],
+          "capture_identity": "d12b1fe6275fa0db1d419878c40f9017c3518315125dacb04d3ae1b40df4c48d"
+        },
+        "CLSR": {
+          "artifact": "mature-clsr.json",
+          "sha256": "5dd34f5adad3ff067f65a9799bb2b7eac62a1031235ec763c6dc7cfccecb711e",
+          "selected_arm": "CLSR",
+          "ordered_call_count": 550,
+          "call_counts": {
+            "step_ice": 183,
+            "ocean_mask": 183,
+            "march_sea_level": 182,
+            "march_glacier": 1,
+            "hydrology_ledgers": 1
+          },
+          "load_average_before": [
+            23.2548828125,
+            22.44287109375,
+            21.298828125
+          ],
+          "capture_identity": "d12b1fe6275fa0db1d419878c40f9017c3518315125dacb04d3ae1b40df4c48d"
+        }
+      },
+      "exact_payload_parity_vs_CL": true
+    },
+    "seed30-historical": {
+      "opening_sha256": "5f63509129ce6f97a3dab1a383297cc94105f6018d77cd8f5b97f1ca380881f8",
+      "horizon_years": 250000,
+      "arms": {
+        "CL": {
+          "artifact": "seed30-historical-cl.json",
+          "sha256": "de1784a99c2f1c6ef5e1e4daacf521a30425ed58d3db76e317b64bba328b1f4f",
+          "selected_arm": "CL",
+          "ordered_call_count": 1000,
+          "call_counts": {
+            "step_ice": 333,
+            "ocean_mask": 333,
+            "march_sea_level": 332,
+            "march_glacier": 1,
+            "hydrology_ledgers": 1
+          },
+          "load_average_before": [
+            22.21923828125,
+            22.34521484375,
+            21.37548828125
+          ],
+          "capture_identity": "b0ac3a944d34fc815f7a9e7fb83dc9609befb725da49d08dda8a240c3bde0da9"
+        },
+        "CLR": {
+          "artifact": "seed30-historical-clr.json",
+          "sha256": "7c0014e5681f73b3525664fdea705c2d3e242c12d3299f500eadeadbe977b490",
+          "selected_arm": "CLR",
+          "ordered_call_count": 1000,
+          "call_counts": {
+            "step_ice": 333,
+            "ocean_mask": 333,
+            "march_sea_level": 332,
+            "march_glacier": 1,
+            "hydrology_ledgers": 1
+          },
+          "load_average_before": [
+            22.45556640625,
+            22.7919921875,
+            21.65283203125
+          ],
+          "capture_identity": "b0ac3a944d34fc815f7a9e7fb83dc9609befb725da49d08dda8a240c3bde0da9"
+        },
+        "CLSR": {
+          "artifact": "seed30-historical-clsr.json",
+          "sha256": "8cf4b8adb2fc416e6dabb7a37acc1e2611e0e85e04954f3993b6c4124380be84",
+          "selected_arm": "CLSR",
+          "ordered_call_count": 1000,
+          "call_counts": {
+            "step_ice": 333,
+            "ocean_mask": 333,
+            "march_sea_level": 332,
+            "march_glacier": 1,
+            "hydrology_ledgers": 1
+          },
+          "load_average_before": [
+            17.3447265625,
+            21.283203125,
+            21.1865234375
+          ],
+          "capture_identity": "b0ac3a944d34fc815f7a9e7fb83dc9609befb725da49d08dda8a240c3bde0da9"
+        }
+      },
+      "exact_payload_parity_vs_CL": true
+    },
+    "seed30-density4": {
+      "opening_sha256": "d1563e3f6ab83fd1c09ae924ee0bf75c7e8108dcbe6af45455c3d32f55e4c34c",
+      "horizon_years": 250000,
+      "arms": {
+        "CL": {
+          "artifact": "seed30-d4-cl.json",
+          "sha256": "d9f0a64ef617b8fb2c2ef68cc0851d22087bc45a544004e0c8440ef8cb3a3115",
+          "selected_arm": "CL",
+          "ordered_call_count": 1201,
+          "call_counts": {
+            "step_ice": 400,
+            "ocean_mask": 400,
+            "march_sea_level": 399,
+            "march_glacier": 1,
+            "hydrology_ledgers": 1
+          },
+          "load_average_before": [
+            19.7646484375,
+            21.58740234375,
+            21.34619140625
+          ],
+          "capture_identity": "d817737a46b0345bfd9a68ba4bf0b515db63636f58de76730181524a400e1d03"
+        },
+        "CLR": {
+          "artifact": "seed30-d4-clr.json",
+          "sha256": "f2f2c11c616ac63c9254d9fe9ed8f6ed272731857a9501ab171fe72fdd4748fd",
+          "selected_arm": "CLR",
+          "ordered_call_count": 1201,
+          "call_counts": {
+            "step_ice": 400,
+            "ocean_mask": 400,
+            "march_sea_level": 399,
+            "march_glacier": 1,
+            "hydrology_ledgers": 1
+          },
+          "load_average_before": [
+            24.70458984375,
+            23.97021484375,
+            22.51220703125
+          ],
+          "capture_identity": "d817737a46b0345bfd9a68ba4bf0b515db63636f58de76730181524a400e1d03"
+        },
+        "CLSR": {
+          "artifact": "seed30-d4-clsr.json",
+          "sha256": "df46307c7d71611b6861b66f7fd006a9d4aec7c7eb8d50479f93ca11ce65d41e",
+          "selected_arm": "CLSR",
+          "ordered_call_count": 1201,
+          "call_counts": {
+            "step_ice": 400,
+            "ocean_mask": 400,
+            "march_sea_level": 399,
+            "march_glacier": 1,
+            "hydrology_ledgers": 1
+          },
+          "load_average_before": [
+            20.9599609375,
+            22.6240234375,
+            22.40966796875
+          ],
+          "capture_identity": "d817737a46b0345bfd9a68ba4bf0b515db63636f58de76730181524a400e1d03"
+        }
+      },
+      "exact_payload_parity_vs_CL": true
+    }
+  },
+  "source_revision": "a4dc73a49d374f2b1858df2c3e740885917158a1",
+  "rust_source_tree_sha256": "1681d24818c6f7e56acdb56b100517757bebe115b5828810f2677798efed71c3",
+  "extension_sha256": "e62949c27079388e294e135e69160614060e13ed127d5a48f4d129e98cdd15bb",
+  "backend_dirty": false
+}
