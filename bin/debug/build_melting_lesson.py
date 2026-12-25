@@ -75,8 +75,11 @@ def provenance(world) -> dict:
     steps. Elapsed time alone would take 30 steps of 2 Myr for 60 of 1 Myr."""
     if world.simulate_climate_biomes:
         raise ValueError("the save was not stepped with plates only")
-    if not math.isclose(world.elapsed_years, world.steps_taken * 1e6):
-        raise ValueError(f"the save took {world.steps_taken} steps over {world.elapsed_years:g} years, not 1 Myr each")
+    # Each step leaves a row in the history, so this sees unequal steps that happen to add up.
+    times = [row["elapsed_years"] for row in world.stats_history]
+    if (len(times) != world.steps_taken + 1 or not math.isclose(times[-1], world.elapsed_years)
+            or not all(math.isclose(b - a, 1e6) for a, b in zip(times, times[1:]))):
+        raise ValueError(f"the save's {world.steps_taken} steps over {world.elapsed_years:g} years were not 1 Myr each")
     return {"seed": int(world.seed), "steps_myr": int(world.steps_taken)}
 
 

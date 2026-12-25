@@ -14,11 +14,14 @@ Depths are kilometres below the model's sea level, positive downward.
 from __future__ import annotations
 
 import json
+import logging
 import math
 from functools import lru_cache
 from pathlib import Path
 
 from . import lesson_dataset
+
+_logger = logging.getLogger(__name__)
 
 DATA_DIR = Path(__file__).resolve().parent / "data"
 DATA_PATH = DATA_DIR / "melting_lesson.json"
@@ -229,4 +232,8 @@ def load(path: Path = DATA_PATH) -> dict:
 @lru_cache(maxsize=1)
 def shared() -> dict:
     """The committed dataset, read once per process (a failed load is not remembered). Callers must not modify it."""
-    return load()
+    try:
+        return load()
+    except MeltingDataUnavailable as exc:
+        _logger.error("%s", exc)  # the routes answer 503 without the reason
+        raise

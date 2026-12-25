@@ -38,6 +38,8 @@ export interface Guide {
 
 export interface MeltingData {
   engine_revision: string;
+  // The checksum of the whole dataset: a run of the lesson stays on one.
+  fingerprints: { content: string };
   prepared: { date: string };
   picture: { file: string; width: number; height: number };
   guide: Guide;
@@ -69,7 +71,7 @@ export function parseMelting(body: unknown): MeltingData {
   const data = body as MeltingData;
   const guide = data?.guide;
   const complete = !!data?.picture?.file && finite(data.picture.width) && finite(data.picture.height) && !!guide &&
-    typeof data.engine_revision === "string" && typeof data.prepared?.date === "string" &&
+    typeof data.engine_revision === "string" && typeof data.prepared?.date === "string" && typeof data.fingerprints?.content === "string" &&
     [guide.hot_rock_depth_km, guide.rise_start_depth_km, guide.target_slab_depth_km, guide.marker_max_depth_km].every(finite) &&
     Array.isArray(data.sites) && data.sites.every(siteOk) &&
     KINDS.every((kind) => data.sites.some((s) => s.kind === kind && s.guided));

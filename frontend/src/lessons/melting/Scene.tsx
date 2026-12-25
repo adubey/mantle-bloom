@@ -7,7 +7,7 @@ import { dryMeltC, wetMeltC, risingTempC, type RisingKind } from "./meltingCurve
 import { atAxis, lowerFace, slabDepthAt, waterAboveRockKm, type Site, type Slab } from "./meltingModel";
 
 const DEPTH_KM = 200;
-const TOP = 46;
+const TOP = 62;
 const LEFT = 40;
 const SECTION_KM = 600;
 const CHART_LEFT = LEFT + SECTION_KM + 56;
@@ -83,7 +83,7 @@ export function Scene({ site, rock, rise, wet, marker, showPlate = true, part }:
     return line(points);
   };
   return (
-    <svg className="melting-scene" data-part={part} viewBox={`${left} 0 ${width} ${TOP + DEPTH_KM + (part === "section" ? 46 : 30)}`} role="img"
+    <svg className="melting-scene" data-part={part} viewBox={`${left} 0 ${width} ${TOP + DEPTH_KM + (part === "section" ? 46 : 36)}`} role="img"
       aria-label={t("melting.scene.alt")}>
       <clipPath id={clip}><rect x={LEFT} y={0} width={SECTION_KM} height={TOP + DEPTH_KM} /></clipPath>
       {/* The sinking plate is drawn from the trench on; before it, the slice already shows that plate, flat. */}
@@ -97,8 +97,9 @@ export function Scene({ site, rock, rise, wet, marker, showPlate = true, part }:
         {site.slab && <path className="melting-slab" clipPath={`url(#${slabClip})`} d={slabPath(site.slab, x)} />}
         {site.kind === "hotspot" && (
           <g className="melting-drawn">
-            <path d={`M${x(-22)} ${y(water)} L${x(-4)} ${y(water) - 18} L${x(4)} ${y(water) - 18} L${x(22)} ${y(water)}`} />
-            <text x={x(0)} y={y(water) - 22} textAnchor="middle">{t("melting.scene.sketch")}</text>
+            {/* A broad, low dome, as a shield volcano is: not the steep cone of a trench volcano. */}
+            <path d={`M${x(-42)} ${y(water)} C${x(-22)} ${y(water) - 2} ${x(-14)} ${y(water) - 11} ${x(0)} ${y(water) - 11} C${x(14)} ${y(water) - 11} ${x(22)} ${y(water) - 2} ${x(42)} ${y(water)}`} />
+            <text x={x(0)} y={y(water) - 15} textAnchor="middle">{t("melting.scene.sketch")}</text>
           </g>
         )}
         {marker && (
@@ -119,8 +120,8 @@ export function Scene({ site, rock, rise, wet, marker, showPlate = true, part }:
         </g>
       ))}
       <g className="melting-axis">
-        <text x={LEFT} y={12}>{t("melting.scene.sectionTitle")}</text>
-        <text x={CHART_LEFT} y={12}>{t("melting.scene.chartTitle")}</text>
+        <text x={LEFT} y={18}>{t("melting.scene.sectionTitle")}</text>
+        <text x={CHART_LEFT} y={18}>{t("melting.scene.chartTitle")}</text>
         <text x={LEFT} y={y(DEPTH_KM) + 20}>{t("melting.scene.depthAxis")}</text>
         <line x1={LEFT + SECTION_KM - 110} x2={LEFT + SECTION_KM - 10} y1={scaleY} y2={scaleY} data-scale />
         <text x={LEFT + SECTION_KM - 115} y={scaleY + 4} textAnchor="end">{t("melting.scene.scale")}</text>

@@ -11,7 +11,8 @@ export interface Checked {
 export function MeltingResult({ marker, targetKm, targetDepthKm, guess, revision, date }: {
   marker: Checked | null; targetKm: number; targetDepthKm: number; guess: Guess | null; revision: string; date: string;
 }) {
-  const answer = t(GUESS_OPTIONS.find((o) => o.id === GUESS_ANSWER)!.label);
+  const label = (id: Guess) => t(GUESS_OPTIONS.find((o) => o.id === id)!.label);
+  const answer = label(GUESS_ANSWER);
   return (
     <>
       <h3>{t("melting.result.fromModel")}</h3>
@@ -23,7 +24,9 @@ export function MeltingResult({ marker, targetKm, targetDepthKm, guess, revision
       )}
       <p className="lesson-note">{t("melting.result.provenance", { revision: revision.slice(0, 8), date })}</p>
       <h3>{t("melting.result.fromTextbook")}</h3>
-      <p>{t(guess === GUESS_ANSWER ? "melting.result.predictionMatches" : "melting.result.predictionDiffers", { answer })}</p>
+      {guess !== null && (
+        <p>{guess === GUESS_ANSWER ? t("melting.result.predictionMatches", { answer }) : t("melting.result.predictionDiffers", { choice: label(guess), answer })}</p>
+      )}
     </>
   );
 }

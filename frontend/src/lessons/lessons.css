@@ -267,15 +267,6 @@
 /* The melting lesson (#1219). The section and chart share one SVG, so their depths line up. */
 .melting-scene { display: block; width: 100%; height: auto; font-size: 14px; fill: var(--ink); }
 .melting-narrow { display: none; }
-@media (max-width: 820px) {
-  .melting-wide { display: none; }
-  .melting-narrow { display: block; }
-  .melting-narrow .melting-scene { font-size: 18px; }
-  .melting-narrow .melting-scene[data-part="chart"] { max-width: 290px; margin: 8px auto 0; font-size: 14px; }
-  .melting-map .melting-place { font-size: 11px; padding: 1px 6px; white-space: nowrap; }
-  .melting-map .melting-place[data-kind="trench"] { transform: translate(-80%, -50%); }
-  .melting-map .melting-place[data-kind="ridge"] { transform: translate(-25%, -50%); }
-}
 .melting-scene text { fill: var(--ink); }
 .melting-mantle { fill: #e8b98a; }
 .melting-sea { fill: #3d7fc4; }
@@ -310,6 +301,10 @@
 .melting-map .melting-place { position: absolute; transform: translate(-50%, -50%); }
 .melting-place { background: #ffffff; color: #111827; border: 2px solid #b91c1c; border-radius: 999px; padding: 0 8px; font: inherit; font-size: 12px; line-height: 20px; cursor: pointer; }
 .melting-place[aria-pressed="true"] { background: #b91c1c; color: #ffffff; }
+.melting-picture { position: relative; }
+.melting-dot { display: none; position: absolute; transform: translate(-50%, -50%); place-items: center; min-width: 22px; height: 18px; border-radius: 9px; background: #ffffff; color: #111827; border: 2px solid #b91c1c; font-size: 11px; font-weight: 700; pointer-events: none; }
+.melting-dot::after { content: attr(data-mark); }
+.melting-dot[data-pressed] { background: #b91c1c; color: #ffffff; }
 .melting-placelist { display: flex; flex-wrap: wrap; gap: 8px; }
 .melting-placename { font-weight: 600; margin: 0; }
 .melting-switch { display: flex; align-items: center; gap: 8px; }
@@ -321,3 +316,14 @@
 .melting-sketch { margin: 0; text-align: center; font-size: 12px; color: var(--muted); }
 .melting-sketch svg { width: 100%; max-width: 110px; }
 .melting-sketch path { fill: #8b6b52; stroke: var(--ink); }
+@media (max-width: 820px) {
+  .melting-wide { display: none; }
+  .melting-narrow { display: block; }
+  .melting-narrow .melting-scene { font-size: 18px; }
+  .melting-narrow .melting-scene[data-part="chart"] { max-width: 290px; margin: 8px auto 0; font-size: 14px; }
+  .melting-map { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+  .melting-map .melting-picture { width: 100%; }
+  .melting-map .melting-place { position: static; transform: none; }
+  .melting-place::before { content: attr(data-mark); font-weight: 700; margin-right: 5px; }
+  .melting-dot { display: grid; }
+}

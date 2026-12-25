@@ -4,6 +4,8 @@ import { afterEach, describe, it } from "node:test";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { lessonSlug, LESSONS } from "../src/lessons/lessonCatalog";
 import MeltingLesson from "../src/lessons/melting/MeltingLesson";
+import { guidedSite } from "../src/lessons/melting/meltingModel";
+import { Scene } from "../src/lessons/melting/Scene";
 import type { MeltingApi } from "../src/lessons/melting/useMelting";
 import { meltingData } from "./meltingFixtures";
 
@@ -223,6 +225,7 @@ describe("the melting lesson", () => {
         if (++loads > 1) {
           data.picture.file = "planet-000000000000.jpg";
           data.sites.forEach((site) => (site.id = `${site.id}-again`));
+          data.fingerprints.content = "newer";
         }
         return data;
       },
@@ -242,5 +245,54 @@ describe("the melting lesson", () => {
     await start();
     assert.equal(shows(/from the model/), true);
     assert.equal(shows(/textbook/), true);
+  });
+
+  it("holds step 5 until all six answers are picked, then shows the student's own beside the textbook's", async () => {
+    await start();
+    toStep3();
+    press("The plates rub together and the heat melts them.");
+    slide("Depth of the sinking plate", 100);
+    fireEvent.click(screen.getByLabelText("Add water to the hot rock"));
+    press("Next");
+    press("Check");
+    press("Next");
+    for (let place = 0; place < 3; place++) {
+      choose(place, 0, "slabMelts");
+      choose(place, 1, "shield");
+    }
+    choose(2, 1, "");
+    assert.equal(nextHeld(), true);
+    choose(2, 1, "shield");
+    assert.equal(nextHeld(), false);
+    press("Next");
+    assert.equal(shows(/Your guess: The plates rub together/), true);
+    assert.equal(shows(/You chose: The sinking plate heats up/), true);
+  });
+
+  it("offers Try again on the stage when the request fails after Start", async () => {
+    let fail: () => void = () => {};
+    let calls = 0;
+    const late: MeltingApi = {
+      load: () => (++calls === 1 ? new Promise((_resolve, reject) => { fail = () => reject(new Error("down")); }) : Promise.resolve(meltingData())),
+    };
+    render(<MeltingLesson api={late} />);
+    press("Start");
+    fail();
+    await screen.findByRole("button", { name: "Try again" });
+    press("Try again");
+    await screen.findByRole("heading", { name: "Three places" });
+  });
+
+  it("draws the followed rock at one height in the slice and the chart, with one scale sideways and down", () => {
+    const site = guidedSite(meltingData(), "ridge");
+    const { container } = render(<Scene site={site} rock={{ xKm: 0, depthKm: 90, melting: false, tempC: 1390 }} />);
+    const dots = [...container.querySelectorAll("circle.melting-rock")].map((dot) => Number(dot.getAttribute("cy")));
+    assert.equal(dots.length, 2);
+    assert.equal(dots[0], dots[1]);
+    // One drawing unit per kilometre: the 100 km scale bar is 100 units, and so is 100 km of depth.
+    const bar = container.querySelector("line[data-scale]")!;
+    assert.equal(Number(bar.getAttribute("x2")) - Number(bar.getAttribute("x1")), 100);
+    const depths = [...container.querySelectorAll(".melting-axis line[data-grid]")].map((line) => Number(line.getAttribute("y1")));
+    assert.equal(depths[2] - depths[0], 100);
   });
 });

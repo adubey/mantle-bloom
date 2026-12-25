@@ -46,8 +46,11 @@ export function SketchRow() {
 }
 
 export function ComparisonTable({ picks }: { picks: Picks }) {
-  const cell = (same: boolean, answer: string) =>
-    same ? <td>{t("melting.result.matches")}<br />{answer}</td> : <td>{t("melting.result.differs")}<br />{answer}</td>;
+  // The student's own choice stays on screen beside the textbook's.
+  const cell = (chosen: string, answer: string) =>
+    chosen === answer
+      ? <td>{t("melting.result.matches")}<br />{answer}</td>
+      : <td>{t("melting.result.differs", { choice: chosen })}<br />{t("melting.result.answer", { answer })}</td>;
   return (
     <div className="lesson-tablewrap">
       <table className="lesson-table">
@@ -58,8 +61,8 @@ export function ComparisonTable({ picks }: { picks: Picks }) {
           {ROWS.map((kind) => (
             <tr key={kind}>
               <th scope="row">{t(KIND_NAME[kind])}<VolcanoSketch shape={ANSWERS[kind].shape} /></th>
-              {cell(picks[kind].cause === ANSWERS[kind].cause, t(CAUSE_LABEL[ANSWERS[kind].cause]))}
-              {cell(picks[kind].shape === ANSWERS[kind].shape, t(SHAPE_LABEL[ANSWERS[kind].shape]))}
+              {cell(picks[kind].cause ? t(CAUSE_LABEL[picks[kind].cause]) : t("common.dash"), t(CAUSE_LABEL[ANSWERS[kind].cause]))}
+              {cell(picks[kind].shape ? t(SHAPE_LABEL[picks[kind].shape]) : t("common.dash"), t(SHAPE_LABEL[ANSWERS[kind].shape]))}
             </tr>
           ))}
         </tbody>

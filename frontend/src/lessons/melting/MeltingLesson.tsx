@@ -81,7 +81,7 @@ function Stage({ step, data, scene, mapSites, selected, picks, onSelect, onReloa
   }
   return (
     <>
-      {(step === 0 || step === 4 || step === 6) && (
+      {(step === 0 || step === 6) && (
         <PlaceMap file={data.picture.file} width={data.picture.width} height={data.picture.height} sites={mapSites}
           selected={selected} onReload={onReload} onSelect={onSelect} />
       )}
@@ -239,6 +239,7 @@ function Lesson({ data, melting, onEnd }: { data: MeltingData; melting: MeltingV
       picks={picks} onReload={melting.reload}
       onSelect={(id) => {
         if (index !== 6) return open(id);
+        if (id === exploreSite.id) return;
         setExploreId(id);
         setExplore({ depthKm: guide.rise_start_depth_km, markerKm: 0 });
       }} />
@@ -260,7 +261,8 @@ function Run({ skipIntro, onEnd, api }: { skipIntro: boolean; onEnd: (reason: En
       </main>
     );
   }
-  return <Lesson data={melting.data} melting={melting} onEnd={onEnd} />;
+  // A retry can fetch a newer planet. Depths and markers taken on the old one must not carry over, so it starts afresh.
+  return <Lesson key={melting.data.fingerprints.content} data={melting.data} melting={melting} onEnd={onEnd} />;
 }
 
 export default function MeltingLesson({ api = meltingApi }: { api?: MeltingApi }) {

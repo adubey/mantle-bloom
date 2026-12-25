@@ -365,3 +365,15 @@ def test_the_loader_refuses_what_the_page_could_not_compute(committed, damage, m
     damage(dataset)
     with pytest.raises(lesson_melting.MeltingDataUnavailable, match=message):
         lesson_melting.validate(dataset)
+
+
+def test_unequal_steps_that_add_up_are_refused(builder, small_save):
+    world = persistence.load_world_bytes(small_save)
+    first = world.stats_history[0]
+    world.steps_taken, world.elapsed_years = 2, 2.0e6
+    world.stats_history = [first, {**first, "elapsed_years": 5.0e5}, {**first, "elapsed_years": 2.0e6}]
+    with pytest.raises(ValueError, match="1 Myr"):
+        builder.provenance(world)
+    world.stats_history[1] = {**first, "elapsed_years": 1.0e6}
+    assert builder.provenance(world)["steps_myr"] == 2
+

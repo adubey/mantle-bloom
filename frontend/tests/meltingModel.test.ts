@@ -96,6 +96,17 @@ describe("the committed dataset", () => {
     assert.ok(slabDepthAt(slab, Math.floor(trench.marker_max_km!)) <= data.guide.marker_max_depth_km);
   });
 
+  it("reads the sinking plate's depth at every stop of the marker slider", () => {
+    for (const site of meltingData().sites.filter((s) => s.kind === "trench")) {
+      const { distance_km: xs, top_depth_km: zs } = site.slab!;
+      for (let km = 0; km <= Math.floor(site.marker_max_km!); km++) {
+        const i = Math.max(1, xs.findIndex((x) => x >= km));
+        const expected = zs[i - 1] + ((zs[i] - zs[i - 1]) * (km - xs[i - 1])) / (xs[i] - xs[i - 1]);
+        assert.ok(Math.abs(slabDepthAt(site.slab!, km) - expected) < 1, `${site.id} at ${km} km`);
+      }
+    }
+  });
+
   it("names a picture that exists and matches its checksum", () => {
     const picture = JSON.parse(meltingBody()).picture as { file: string; sha256: string };
     const bytes = readFileSync(join(import.meta.dirname, "../public/melting-lesson", picture.file));
