@@ -327,6 +327,15 @@ def test_extractor_accepts_clr_and_preserves_domain_size(tmp_path):
     assert summary["calls"][0]["repair_totals"]["repair_nonpositive_step_observations"] == 4
     assert summary["calls"][0]["repair_totals"]["repair_depth_clipped_nodes"] == 6
 
+    inconsistent_log = tmp_path / "clr-profile-inconsistent-cause.log"
+    inconsistent_log.write_text(
+        profile_log.read_text().replace(
+            "repair_unsafe_depth_clip: 1", "repair_unsafe_depth_clip: 0", 1
+        )
+    )
+    with pytest.raises(ValueError, match="unsafe causes do not reconcile"):
+        extractor.extract(inconsistent_log, "clr-inconsistent", [], run_path, "CLR")
+
 
 def test_extractor_rejects_bench_run_without_runtime_block(tmp_path):
     import json
