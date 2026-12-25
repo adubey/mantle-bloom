@@ -2404,7 +2404,40 @@ pub fn solve_plastic_body_with_sparse(
     sparse_geometry: bool,
     local_repair: bool,
 ) -> ((IceShape, f64, f64, f64, f64, bool), Option<PlasticProfile>) {
+    solve_plastic_body_with_sparse_audit_override(
+        dom,
+        opening_m3,
+        dt_myr,
+        sea_level_m,
+        step_m,
+        extent_hint,
+        probe,
+        lazy_rates,
+        keep_acc,
+        sparse_geometry,
+        local_repair,
+        None,
+    )
+}
+
+fn solve_plastic_body_with_sparse_audit_override(
+    dom: &LocalDomain,
+    opening_m3: f64,
+    dt_myr: f64,
+    sea_level_m: f64,
+    step_m: f64,
+    extent_hint: Option<f64>,
+    probe: bool,
+    lazy_rates: bool,
+    keep_acc: bool,
+    sparse_geometry: bool,
+    local_repair: bool,
+    audit_override: Option<bool>,
+) -> ((IceShape, f64, f64, f64, f64, bool), Option<PlasticProfile>) {
     let mut cache = ShapeCache::new(dom, sea_level_m, probe, lazy_rates, keep_acc);
+    if let Some(audit_enabled) = audit_override {
+        cache.scratch.audit_enabled = probe && audit_enabled;
+    }
     cache.scratch.sparse_geometry = sparse_geometry;
     if local_repair {
         cache.scratch.enable_local_repair();
@@ -5358,6 +5391,76 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn frozen_whole_solver_oracle_accepts_local_repair() {
+        let mut dom = make_symmetric_irregular_domain();
+        dom.phi.fill(-1.0);
+        dom.phi[1] = 0.0;
+        dom.phi[2] = 1.0;
+        dom.bed.fill(0.0);
+        dom.c.fill(0.1);
+        dom.area.fill(1.0e6);
+        dom.length.fill(10.0);
+        dom.ocean.fill(false);
+        dom.water_depth.fill(0.0);
+        dom.ocean[0] = true;
+        dom.bed[0] = -1_000.0;
+        dom.water_depth[0] = 100_000.0;
+        for i in 0..dom.nodes.len() {
+            for edge in dom.indptr[i] as usize..dom.indptr[i + 1] as usize {
+                let neighbor = dom.nbr[edge];
+                if neighbor >= 0 {
+                    let neighbor = neighbor as usize;
+                    dom.nbr_bed[edge] = dom.bed[neighbor];
+                    dom.nbr_ocean[edge] = dom.ocean[neighbor];
+                }
+            }
+        }
+        let opening =
+            reference::build_shape(&dom, 0.0, 0.0, &mut SweepScratch::new(dom.nodes.len())).volume;
+        let (actual, profile) = solve_plastic_body_with_sparse_audit_override(
+            &dom,
+            opening,
+            0.0,
+            0.0,
+            10.0,
+            Some(0.0),
+            true,
+            false,
+            false,
+            true,
+            true,
+            Some(false),
+        );
+        let (expected, expected_acc, expected_sm, expected_bm, expected_excess, expected_sat) =
+            reference::solve_plastic_body(&dom, opening, 0.0, 0.0, 10.0, Some(0.0));
+        let profile = profile.unwrap();
+
+        assert!(profile.repair_successes > 0, "fixture did not accept a local repair");
+        assert_eq!(actual.0.d.to_bits(), expected.d.to_bits());
+        assert_eq!(actual.0.active, expected.active);
+        assert_eq!(actual.0.volume.to_bits(), expected.volume.to_bits());
+        for (actual_values, expected_values) in [
+            (&actual.0.depth, &expected.depth),
+            (&actual.0.cover, &expected.cover),
+            (&actual.0.thickness, &expected.thickness),
+            (&actual.0.rate_acc, &expected.rate_acc),
+            (&actual.0.rate_sm, &expected.rate_sm),
+            (&actual.0.rate_bm, &expected.rate_bm),
+        ] {
+            assert_eq!(bits(actual_values), bits(expected_values));
+        }
+        for (actual_budget, expected_budget) in [
+            (actual.1, expected_acc),
+            (actual.2, expected_sm),
+            (actual.3, expected_bm),
+            (actual.4, expected_excess),
+        ] {
+            assert_eq!(actual_budget.to_bits(), expected_budget.to_bits());
+        }
+        assert_eq!(actual.5, expected_sat);
     }
 
     #[test]
