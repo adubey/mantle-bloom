@@ -862,7 +862,7 @@ Verification after these changes: `cargo test --release --locked -j1` passed 91/
 
 One full step for each registered workload was rerun with both CL and CLR on the rebuilt extension. All 24 paired runs matched the harness's ordered call records, march logs, final world-step records, controls and call counts exactly: 550 records each for young and mature at 100 kyr, 1,000 for historical seed-30 at 250 kyr, and 1,201 for Density-4 seed-30 at 250 kyr. Opening checksums, source and extension hashes, controls and compact paired-record hashes are in `m4-current-source-instrumentation-parity.json`; the eight private run files have a neighboring `SHA256SUMS`. These are correctness runs only. Their elapsed times were not gathered as interleaved comparisons and are excluded from speedup claims.
 
-M4 remains incomplete under plan-v2: the full adversarial matrix (including a surviving higher-cost alternative, overlapping drops, final-attempt clearing and additional randomized graphs), Python scenario coverage, current CLSR timing and review are still required. Held-out optimization results remain sealed until the M6 candidate freeze. The M5/M6 comparison must still use registered-horizon and frozen-candidate controls.
+That earlier audit is superseded by the latest adversarial coverage and current-source parity, profile and timing sections below. M4 is still awaiting clean independent review of the review fixes. The test-only final-pass flotation seam is documented below because the deterministic natural cascade still has no emergent attempt-six drop. Held-out optimization results remain sealed until the M6 candidate freeze; M5/M6 comparisons must use registered-horizon and frozen-candidate controls.
 
 ### Current-source CLSR parity
 
@@ -1178,3 +1178,39 @@ first young CL run has no resource log. Per-run records and controls are in
 `m4-5d-current-source-timing-summary.json`; raw captures and the verified checksum list are in
 the private `m4-5d-current-timing` capture directory. This timing result closes only the M4
 whole-march measurement request; M4's remaining adversarial tests and review are still open.
+
+### M4 review follow-up after the current-source matrix
+
+Fresh Claude Opus and Codex Astra reviews on `c999063d` found that the randomized differential
+test rebuilt its expected rates, so it could not independently catch a shared rate-input bug.
+That test now compares directly to the frozen oracle's rate vectors and budget totals. The
+attempt-six cascade also compares thickness, all rate vectors and all budgets. A test-only
+final-pass flotation seam makes marine node 193 drop through `build_shape` and the frozen oracle
+on attempt six; it checks that `phi` remains finite while depth and cover are cleared before the
+final volume is produced. The natural cascade still has no new drop on attempt six, so this is
+end-to-end branch coverage under a forced final flotation predicate, not a naturally emergent
+cascade case.
+
+Pass-parent snapshots prove that nodes 1 and 2 initially depend on dropped node 0 and become
+newly exposed margin seeds. A symmetric three-node region fixture proves that simultaneous drops
+deduplicate a shared repair node. The fixed-seed randomized differential now counts and requires
+at least one invalidated child to switch to a higher-cost surviving parent; for every captured
+pass it also checks that each reachable parent chain terminates at a seed, never an equal-value
+cycle. The focused release `plastic::tests` selection passes 48/48 after these changes.
+
+Two proposed transitions are excluded by the accepted-graph invariant. In a symmetric graph
+with finite positive edges and finite margin inputs, every surviving active neighbor of a dropped
+node gains a finite half-edge margin seed because the drop sets its mutable `phi` to negative
+infinity. A component that had no seed cannot contain a reachable node that later drops; its
+surface remains at the bed with zero depth, so flotation cannot make that component gain or lose
+its only seed. When symmetry or finiteness is unsupported, the implementation rejects local
+repair and runs the current-state dense sweep; the asymmetric/NaN-wall fallback fixture compares
+every pass to the oracle. The irregular fixture also verifies a permanently unseeded component
+stays unreachable. This is the plan-v2 fallback disposition for seed-loss and unseeded-cycle
+cases; M4 still needs fresh review on the fixes.
+
+The profile extractor now accepts historical repair profiles where all four newer first-pass
+counters are absent, returns `first_pass: null` for those records, rejects partial counter sets,
+and requires the `profiles` count used for current-source reconciliation. Focused profile
+reducer tests pass 20/20 and Ruff passes. Muse review remains outstanding; earlier attempts were
+blocked by provider HTTP 402.

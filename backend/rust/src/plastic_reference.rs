@@ -280,10 +280,12 @@ pub(super) fn build_shape(
         #[cfg(test)]
         let sweep_active = scratch.capture_passes.then(|| scratch.active.clone());
         for i in 0..n {
-            if dep[i] > 0.0
+            let naturally_floating = dep[i] > 0.0
                 && dom.water_depth[i] > 0.0
-                && !is_grounded_scalar(dep[i], dom.bed[i], sea_level_m, dom.ocean[i])
-            {
+                && !is_grounded_scalar(dep[i], dom.bed[i], sea_level_m, dom.ocean[i]);
+            let forced_final_floating = attempt == ICE_FLOTATION_PASSES
+                && scratch.forced_final_flotation_node == Some(i);
+            if naturally_floating || forced_final_floating {
                 any_floating = true;
                 #[cfg(test)]
                 if scratch.capture_passes {

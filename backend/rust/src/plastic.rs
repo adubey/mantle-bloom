@@ -116,6 +116,10 @@ pub struct SweepScratch {
     raw_surface: Vec<(usize, u64)>,
     #[cfg(test)]
     pass_snapshots: Vec<PassSnapshot>,
+    #[cfg(test)]
+    repair_parent_snapshots: Vec<Vec<u32>>,
+    #[cfg(test)]
+    forced_final_flotation_node: Option<usize>,
 }
 
 #[cfg(test)]
@@ -409,6 +413,10 @@ impl SweepScratch {
             raw_surface: Vec::new(),
             #[cfg(test)]
             pass_snapshots: Vec::new(),
+            #[cfg(test)]
+            repair_parent_snapshots: Vec::new(),
+            #[cfg(test)]
+            forced_final_flotation_node: None,
         };
         scratch.initial_capacity_bytes = scratch.capacity_bytes();
         scratch
@@ -450,6 +458,7 @@ impl SweepScratch {
                 cover_bits: cover.iter().map(|value| value.to_bits()).collect(),
                 dropped_nodes: dropped_nodes.to_vec(),
             });
+            self.repair_parent_snapshots.push(self.repair_parent.clone());
         }
     }
 
@@ -1729,10 +1738,15 @@ fn build_shape(
         #[cfg(test)]
         let sweep_active = scratch.capture_passes.then(|| scratch.active.clone());
         for_shape_node!(i, {
-            if depth[i] > 0.0
+            let naturally_floating = depth[i] > 0.0
                 && dom.water_depth[i] > 0.0
-                && !is_grounded_scalar(depth[i], dom.bed[i], sea_level_m, dom.ocean[i])
-            {
+                && !is_grounded_scalar(depth[i], dom.bed[i], sea_level_m, dom.ocean[i]);
+            #[cfg(test)]
+            let forced_final_floating = attempt == ICE_FLOTATION_PASSES
+                && scratch.forced_final_flotation_node == Some(i);
+            #[cfg(not(test))]
+            let forced_final_floating = false;
+            if naturally_floating || forced_final_floating {
                 any_floating = true;
                 if let Some(profile) = &mut scratch.profile {
                     profile.floating_nodes += 1;
@@ -3324,6 +3338,101 @@ mod tests {
         v.iter().map(|x| x.to_bits()).collect()
     }
 
+    fn higher_cost_reparent_count(
+        dom: &LocalDomain,
+        snapshots: &[PassSnapshot],
+        parent_snapshots: &[Vec<u32>],
+    ) -> u64 {
+        let mut count = 0;
+        for pass in 0..snapshots.len().saturating_sub(1) {
+            let drops = &snapshots[pass].dropped_nodes;
+            if drops.is_empty() {
+                continue;
+            }
+            let old_parents = &parent_snapshots[pass];
+            let new_parents = &parent_snapshots[pass + 1];
+            let mut affected = vec![false; dom.nodes.len()];
+            let mut frontier = Vec::new();
+            for &dropped in drops {
+                affected[dropped] = true;
+                for edge in dom.indptr[dropped] as usize..dom.indptr[dropped + 1] as usize {
+                    let neighbor = dom.nbr[edge];
+                    if neighbor >= 0 {
+                        let neighbor = neighbor as usize;
+                        if snapshots[pass].active[neighbor] && !affected[neighbor] {
+                            affected[neighbor] = true;
+                            frontier.push(neighbor);
+                        }
+                    }
+                }
+            }
+            let mut cursor = 0;
+            while cursor < frontier.len() {
+                let parent = frontier[cursor];
+                cursor += 1;
+                for child in 0..dom.nodes.len() {
+                    if snapshots[pass].active[child]
+                        && old_parents[child] == parent as u32
+                        && !affected[child]
+                    {
+                        affected[child] = true;
+                        frontier.push(child);
+                    }
+                }
+            }
+            for child in 0..dom.nodes.len() {
+                let old_parent = old_parents[child];
+                let new_parent = new_parents[child];
+                if !snapshots[pass].active[child]
+                    || old_parent == u32::MAX
+                    || !affected[old_parent as usize]
+                    || new_parent == old_parent
+                    || new_parent == u32::MAX
+                {
+                    continue;
+                }
+                let old_surface = snapshots[pass]
+                    .raw_surface_bits
+                    .iter()
+                    .find_map(|&(node, bits)| (node == child).then_some(f64::from_bits(bits)));
+                let new_surface = snapshots[pass + 1]
+                    .raw_surface_bits
+                    .iter()
+                    .find_map(|&(node, bits)| (node == child).then_some(f64::from_bits(bits)));
+                if matches!((old_surface, new_surface), (Some(old), Some(new)) if new > old) {
+                    count += 1;
+                }
+            }
+        }
+        count
+    }
+
+    fn parent_forest_reaches_seed(parents: &[u32], reachable: &[bool]) -> bool {
+        for start in 0..parents.len() {
+            if !reachable[start] {
+                continue;
+            }
+            let mut seen = vec![false; parents.len()];
+            let mut node = start;
+            loop {
+                if seen[node] {
+                    return false;
+                }
+                seen[node] = true;
+                let parent = parents[node];
+                if parent == u32::MAX {
+                    break;
+                }
+                let parent = parent as usize;
+                if parent >= parents.len() {
+                    return false;
+                }
+                node = parent;
+            }
+        }
+        true
+    }
+
     fn assert_same_bits(dom: &LocalDomain, r: &ReferenceDomain) {
         assert_eq!(dom.nodes, r.nodes);
         assert_eq!(dom.indptr, r.indptr);
@@ -4030,6 +4139,7 @@ mod tests {
         // Exercise graph shapes and edge weights beyond the fixed irregular fixture. Keep
         // each seed reproducible so a failure can be reduced to a durable regression.
         let mut exterior_reopens = 0;
+        let mut higher_cost_reparents = 0;
         for seed in 1..=12_u64 {
             let mut state = seed;
             let mut next = || {
@@ -4112,46 +4222,17 @@ mod tests {
                 scratch.capture_passes = true;
                 for d in [0.0, 10.0] {
                     scratch.pass_snapshots.clear();
+                    scratch.repair_parent_snapshots.clear();
                     let mut actual = build_shape(&dom, d, 0.0, &mut scratch, None);
                     let mut expected_scratch = SweepScratch::new(n);
                     expected_scratch.capture_passes = true;
-                    let mut expected = reference::build_shape(
+                    let expected = reference::build_shape(
                         &dom,
                         d,
                         0.0,
                         &mut expected_scratch,
                     );
                     actual.compute_rates_only(&dom);
-                    expected.rate_acc.clear();
-                    expected.rate_sm.clear();
-                    expected.rate_bm.clear();
-                    for i in 0..dom.nodes.len() {
-                        let mean_t = if expected.cover[i] > 0.0 {
-                            expected.depth[i] / expected.cover[i]
-                        } else {
-                            0.0
-                        };
-                        if mean_t == 0.0 {
-                            expected.rate_acc.push(dom.bare_acc[i]);
-                            expected.rate_sm.push(dom.bare_sm[i]);
-                            expected.rate_bm.push(0.0);
-                        } else {
-                            let fric = dom.frictional.as_ref().map_or(0.0, |v| v[i]);
-                            let bfs = dom.bed_frozen_snow.as_ref().map(|v| v[i]);
-                            let (acc, sm, bm) = node_rates_scalar(
-                                mean_t,
-                                dom.temp_c[i],
-                                dom.amp_c[i],
-                                dom.precip[i],
-                                fric,
-                                bfs,
-                                dom.ice_contrast,
-                            );
-                            expected.rate_acc.push(acc);
-                            expected.rate_sm.push(sm);
-                            expected.rate_bm.push(bm);
-                        }
-                    }
                     assert_eq!(actual.active, expected.active, "seed={seed} d={d} sparse={sparse_geometry}");
                     assert_eq!(bits(&actual.depth), bits(&expected.depth), "seed={seed} d={d} sparse={sparse_geometry}");
                     assert_eq!(bits(&actual.cover), bits(&expected.cover), "seed={seed} d={d} sparse={sparse_geometry}");
@@ -4170,6 +4251,27 @@ mod tests {
                         assert_eq!(actual_budget.to_bits(), expected_budget.to_bits(), "budget seed={seed} d={d} sparse={sparse_geometry}");
                     }
                     assert_eq!(scratch.pass_snapshots, expected_scratch.pass_snapshots, "seed={seed} d={d} sparse={sparse_geometry}");
+                    assert_eq!(
+                        scratch.repair_parent_snapshots.len(),
+                        scratch.pass_snapshots.len(),
+                        "seed={seed} d={d} sparse={sparse_geometry}"
+                    );
+                    for (attempt, (snapshot, parents)) in scratch
+                        .pass_snapshots
+                        .iter()
+                        .zip(&scratch.repair_parent_snapshots)
+                        .enumerate()
+                    {
+                        assert!(
+                            parent_forest_reaches_seed(parents, &snapshot.reachable),
+                            "winning-parent cycle or missing seed at attempt={attempt} seed={seed} d={d} sparse={sparse_geometry}"
+                        );
+                    }
+                    higher_cost_reparents += higher_cost_reparent_count(
+                        &dom,
+                        &scratch.pass_snapshots,
+                        &scratch.repair_parent_snapshots,
+                    );
                     exterior_reopens += scratch
                         .profile
                         .as_ref()
@@ -4179,6 +4281,10 @@ mod tests {
             }
         }
         assert!(exterior_reopens > 0, "seeded graphs never reopened an exterior node");
+        assert!(
+            higher_cost_reparents > 0,
+            "seeded graphs never replaced a lost winning parent with a higher-cost path"
+        );
     }
 
     #[test]
@@ -4250,6 +4356,22 @@ mod tests {
         assert!(equal_finite_values_have_different_bits(0.0, -0.0));
         assert!(!equal_finite_values_have_different_bits(3.0, 3.0));
         assert!(!equal_finite_values_have_different_bits(f64::INFINITY, f64::INFINITY));
+    }
+
+    #[test]
+    fn simultaneous_drops_deduplicate_overlapping_repair_regions() {
+        let mut dom = build_line_domain(5, false);
+        dom.length.fill(10.0);
+        let mut scratch = SweepScratch::new(dom.nodes.len());
+        scratch.enable_local_repair();
+        scratch.active[1] = true;
+        scratch.dropped_nodes.extend([0, 2]);
+
+        prepare_repair_region(&dom, &mut scratch).unwrap();
+
+        assert_eq!(scratch.repair_nodes, vec![1]);
+        assert!(scratch.repair_region[1]);
+        assert_eq!(scratch.repair_region.iter().filter(|&&in_region| in_region).count(), 1);
     }
 
     #[test]
@@ -4333,11 +4455,30 @@ mod tests {
                 scratch.pass_snapshots, expected_scratch.pass_snapshots,
                 "sparse={sparse_geometry}"
             );
+            assert_eq!(
+                scratch.repair_parent_snapshots.len(),
+                scratch.pass_snapshots.len(),
+                "repair winner parents are captured for every pass; sparse={sparse_geometry}"
+            );
             assert_eq!(scratch.pass_snapshots.len(), 3, "sparse={sparse_geometry}");
             assert_eq!(
                 scratch.pass_snapshots[0].dropped_nodes,
                 vec![0, 8],
                 "sparse={sparse_geometry}"
+            );
+            let first_drops = &scratch.pass_snapshots[0].dropped_nodes;
+            let old_parents = &scratch.repair_parent_snapshots[0];
+            let repaired_parents = &scratch.repair_parent_snapshots[1];
+            assert!(first_drops.contains(&0), "expected predecessor 0 to drop");
+            assert_eq!(old_parents[1], 0, "node 1 initially depends on dropped node 0");
+            assert_eq!(old_parents[2], 0, "node 2 initially depends on dropped node 0");
+            assert_eq!(
+                repaired_parents[1], u32::MAX,
+                "node 1 becomes a newly exposed margin seed"
+            );
+            assert_eq!(
+                repaired_parents[2], u32::MAX,
+                "node 2 becomes a newly exposed margin seed"
             );
             assert_eq!(
                 scratch.pass_snapshots[1].dropped_nodes,
@@ -4403,6 +4544,8 @@ mod tests {
         dom.ocean[192] = true;
         dom.bed[192] = -870.0;
         dom.water_depth[192] = 1.0;
+        dom.ocean[193] = true;
+        dom.water_depth[193] = 1.0;
         dom.phi[220] = 0.5;
         for i in 221..dom.nodes.len() {
             dom.phi[i] = 1.0;
@@ -4434,10 +4577,15 @@ mod tests {
             scratch.enable_local_repair();
             scratch.profile = Some(PlasticProfile::default());
             scratch.capture_passes = true;
-            let actual = build_shape(&dom, 0.0, 0.0, &mut scratch, None);
+            // The physical fixture cascades through attempt five. Force one marine node
+            // to float on the last sweep to exercise final-attempt clearing end to end.
+            scratch.forced_final_flotation_node = Some(193);
+            let mut actual = build_shape(&dom, 0.0, 0.0, &mut scratch, None);
+            actual.compute_rates_only(&dom);
 
             let mut reference_scratch = SweepScratch::new(dom.nodes.len());
             reference_scratch.capture_passes = true;
+            reference_scratch.forced_final_flotation_node = Some(193);
             let expected = reference::build_shape(&dom, 0.0, 0.0, &mut reference_scratch);
             assert_eq!(scratch.pass_snapshots, reference_scratch.pass_snapshots);
             assert_eq!(scratch.pass_snapshots.len(), ICE_FLOTATION_PASSES + 1);
@@ -4446,12 +4594,28 @@ mod tests {
             assert_eq!(scratch.pass_snapshots[3].dropped_nodes, vec![190]);
             assert_eq!(scratch.pass_snapshots[4].dropped_nodes, vec![191]);
             assert_eq!(scratch.pass_snapshots[5].dropped_nodes, vec![192]);
-            assert!(scratch.pass_snapshots[6].dropped_nodes.is_empty());
+            assert_eq!(scratch.pass_snapshots[6].dropped_nodes, vec![193]);
+            assert!(f64::from_bits(scratch.pass_snapshots[6].phi_bits[193]).is_finite());
+            assert_eq!(scratch.pass_snapshots[6].depth_bits[193], 0.0_f64.to_bits());
+            assert_eq!(scratch.pass_snapshots[6].cover_bits[193], 0.0_f64.to_bits());
             assert_eq!(scratch.pass_snapshots[6].depth_bits[192], 0.0_f64.to_bits());
             assert_eq!(scratch.pass_snapshots[6].cover_bits[192], 0.0_f64.to_bits());
             assert_eq!(bits(&actual.depth), bits(&expected.depth));
             assert_eq!(bits(&actual.cover), bits(&expected.cover));
+            assert_eq!(bits(&actual.thickness), bits(&expected.thickness));
             assert_eq!(actual.volume.to_bits(), expected.volume.to_bits());
+            assert_eq!(bits(&actual.rate_acc), bits(&expected.rate_acc));
+            assert_eq!(bits(&actual.rate_sm), bits(&expected.rate_sm));
+            assert_eq!(bits(&actual.rate_bm), bits(&expected.rate_bm));
+            let actual_budgets = actual.budget_rates(&dom);
+            let expected_budgets = expected.budget_rates(&dom);
+            for (actual_budget, expected_budget) in [
+                (actual_budgets.0, expected_budgets.0),
+                (actual_budgets.1, expected_budgets.1),
+                (actual_budgets.2, expected_budgets.2),
+            ] {
+                assert_eq!(actual_budget.to_bits(), expected_budget.to_bits());
+            }
             if sparse_geometry {
                 assert!(scratch.sparse_active, "the default sparse threshold should select sparse traversal");
             }

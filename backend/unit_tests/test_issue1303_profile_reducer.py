@@ -1,6 +1,7 @@
 """Regression coverage for #1303's conservative parallel-work ceiling."""
 
 import importlib.util
+import re
 from pathlib import Path
 
 import pytest
@@ -355,11 +356,24 @@ def test_extractor_accepts_clr_and_preserves_domain_size(tmp_path):
     }
 
     legacy_profile_log = tmp_path / "clr-profile-before-first-pass-counters.log"
-    legacy_profile_log.write_text(
+    legacy_text = profile_log.read_text()
+    for key in extractor.FIRST_PASS_PROFILE_FIELDS:
+        legacy_text = re.sub(rf"{key}: \d+, ", "", legacy_text)
+    legacy_profile_log.write_text(legacy_text)
+    legacy_summary = extractor.extract(legacy_profile_log, "clr-legacy", [], run_path, "CLR")
+    assert legacy_summary["calls"][0]["first_pass"] is None
+
+    partial_profile_log = tmp_path / "clr-profile-partial-first-pass-counters.log"
+    partial_profile_log.write_text(
         profile_log.read_text().replace("first_pass_nonfloating_ns: 70, ", "")
     )
-    with pytest.raises(ValueError, match="missing CLR-specific repair counters"):
-        extractor.extract(legacy_profile_log, "clr-legacy", [], run_path, "CLR")
+    with pytest.raises(ValueError, match="partial set of first-pass repair counters"):
+        extractor.extract(partial_profile_log, "clr-partial", [], run_path, "CLR")
+
+    missing_profiles_log = tmp_path / "clr-profile-without-profile-count.log"
+    missing_profiles_log.write_text(profile_log.read_text().replace("profiles: 4, ", "", 1))
+    with pytest.raises(ValueError, match="missing CLR-specific repair counters: profiles"):
+        extractor.extract(missing_profiles_log, "clr-missing-profiles", [], run_path, "CLR")
 
     inconsistent_trials_log = tmp_path / "clr-profile-inconsistent-first-pass.log"
     inconsistent_trials_log.write_text(
