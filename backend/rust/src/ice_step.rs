@@ -13,8 +13,8 @@ use crate::climate::{
 use crate::distance::signed_distance;
 use crate::graph::{connected_components_masked, MarchGraph};
 use crate::plastic::{
-    balance_flux, build_local_domain, solve_plastic_body_with_sparse, solve_uniform_body, IceShape, LocalDomain,
-    PlasticProfile,
+    balance_flux, build_local_domain, solve_plastic_body_with_sparse_experiments, solve_uniform_body,
+    IceShape, LocalDomain, PlasticProfile,
 };
 
 struct BodyOut {
@@ -218,12 +218,13 @@ fn solve_one_plastic_body(
     lazy_rates: bool,
     sparse_geometry: bool,
     local_repair: bool,
+    speculative_probes: bool,
 ) -> (BodyOut, Option<PlasticProfile>) {
     let ((shape, acc, sm, bm, excess, saturated), profile):
         ((IceShape, f64, f64, f64, f64, bool), Option<PlasticProfile>) =
-        solve_plastic_body_with_sparse(
+        solve_plastic_body_with_sparse_experiments(
             dom, opening, dt_myr, sea_level_m, step_m, hint, probe, lazy_rates, false,
-            sparse_geometry, local_repair,
+            sparse_geometry, local_repair, speculative_probes,
         );
     let m = dom.nodes.len();
     let dom_thickness = shape.thickness;
@@ -371,7 +372,13 @@ fn ice_implementation() -> PyResult<String> {
         Err(std::env::VarError::NotPresent) => "C".to_string(),
         Err(_) => return Err(PyValueError::new_err("invalid glacier implementation selector")),
     };
-    if selected != "C" && selected != "CL" && selected != "CLS" && selected != "CLR" && selected != "CLSR" {
+    if selected != "C"
+        && selected != "CL"
+        && selected != "CLE"
+        && selected != "CLS"
+        && selected != "CLR"
+        && selected != "CLSR"
+    {
         return Err(PyValueError::new_err(format!("unsupported glacier implementation: {selected}")));
     }
     Ok(selected)
@@ -379,7 +386,7 @@ fn ice_implementation() -> PyResult<String> {
 
 #[pyfunction]
 pub fn glacier_experiment_capabilities() -> PyResult<(Vec<&'static str>, String, &'static str)> {
-    Ok((vec!["C", "CL", "CLS", "CLR", "CLSR"], ice_implementation()?, env!("CARGO_PKG_VERSION")))
+    Ok((vec!["C", "CL", "CLE", "CLS", "CLR", "CLSR"], ice_implementation()?, env!("CARGO_PKG_VERSION")))
 }
 
 #[pyfunction]
@@ -468,6 +475,7 @@ pub fn step_ice<'py>(
     let lazy_rates = implementation != "C";
     let sparse_geometry = implementation == "CLS" || implementation == "CLSR";
     let local_repair = implementation == "CLR" || implementation == "CLSR";
+    let speculative_probes = implementation == "CLE";
     let probe = std::env::var_os("MANTLE_BLOOM_ICE_PROFILE").is_some_and(|v| v == "1");
     let result = py.detach(|| {
         let t0 = std::time::Instant::now();
@@ -816,6 +824,7 @@ pub fn step_ice<'py>(
                                 lazy_rates,
                                 sparse_geometry,
                                 local_repair,
+                                speculative_probes,
                             );
                             (b, out_b)
                         })
@@ -837,6 +846,7 @@ pub fn step_ice<'py>(
                                 lazy_rates,
                                 sparse_geometry,
                                 local_repair,
+                                speculative_probes,
                             );
                             (b, out_b)
                         })

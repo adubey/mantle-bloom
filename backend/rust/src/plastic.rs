@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::OnceLock;
 
 use rayon::prelude::*;
@@ -247,6 +247,13 @@ pub struct PlasticProfile {
     pub shape_ns_by_phase: [u128; 6],
     pub rate_ns_by_phase: [u128; 6],
     pub d_max_builds: u64,
+    pub speculative_batches: u64,
+    pub speculative_predictions: u64,
+    pub speculative_consumed: u64,
+    pub speculative_wasted: u64,
+    pub speculative_cache_suppressed: u64,
+    pub speculative_single_worker_suppressed: u64,
+    pub speculative_ns: u128,
     d_max_bits: u64,
     phase: usize,
     later_pass: bool,
@@ -362,6 +369,13 @@ impl PlasticProfile {
         self.final_budget_ns += other.final_budget_ns;
         self.rate_loop_ns += other.rate_loop_ns;
         self.d_max_builds += other.d_max_builds;
+        self.speculative_batches += other.speculative_batches;
+        self.speculative_predictions += other.speculative_predictions;
+        self.speculative_consumed += other.speculative_consumed;
+        self.speculative_wasted += other.speculative_wasted;
+        self.speculative_cache_suppressed += other.speculative_cache_suppressed;
+        self.speculative_single_worker_suppressed += other.speculative_single_worker_suppressed;
+        self.speculative_ns += other.speculative_ns;
         for i in 0..6 {
             self.requests_by_phase[i] += other.requests_by_phase[i];
             self.profiles_by_phase[i] += other.profiles_by_phase[i];
@@ -1989,6 +2003,8 @@ struct ShapeCache<'a> {
     sea_level_m: f64,
     lazy_rates: bool,
     keep_acc: bool,
+    speculative_probes: bool,
+    speculative_keys: HashSet<u64>,
     scratch: SweepScratch,
     // Scalar trial results outlive their geometry; committed endpoint shapes do not.
     scalars: HashMap<u64, TrialScalar>,
@@ -2029,6 +2045,8 @@ impl<'a> ShapeCache<'a> {
             sea_level_m,
             lazy_rates,
             keep_acc,
+            speculative_probes: false,
+            speculative_keys: HashSet::new(),
             scratch,
             scalars: HashMap::with_capacity(48),
             endpoints: [None, None],
@@ -2193,10 +2211,97 @@ impl<'a> ShapeCache<'a> {
             profile.requests_by_phase[profile.phase] += 1;
         }
         if let Some(record) = self.scalars.get(&key) {
+            let speculative = self.speculative_keys.remove(&key);
             if let Some(profile) = &mut self.scratch.profile { profile.hits += 1; }
+            if speculative {
+                if let Some(profile) = &mut self.scratch.profile {
+                    profile.speculative_consumed += 1;
+                }
+            }
             return record.volume;
         }
         self.shape(d).volume
+    }
+
+    fn speculate_volumes(&mut self, coordinates: &[f64]) {
+        if !self.speculative_probes || coordinates.is_empty() {
+            return;
+        }
+        let mut unique = HashSet::with_capacity(coordinates.len());
+        let mut missing = Vec::with_capacity(coordinates.len());
+        for &d in coordinates {
+            let key = d.to_bits();
+            if !unique.insert(key) {
+                continue;
+            }
+            if self.scalars.contains_key(&key) {
+                if let Some(profile) = &mut self.scratch.profile {
+                    profile.speculative_cache_suppressed += 1;
+                }
+            } else {
+                missing.push(d);
+            }
+        }
+        if missing.is_empty() {
+            return;
+        }
+        if rayon::current_num_threads() <= 1 {
+            if let Some(profile) = &mut self.scratch.profile {
+                profile.speculative_single_worker_suppressed += missing.len() as u64;
+            }
+            return;
+        }
+
+        let started = self.scratch.profile.as_ref().map(|_| std::time::Instant::now());
+        let dom = self.dom;
+        let sea_level_m = self.sea_level_m;
+        let sparse_geometry = self.scratch.sparse_geometry;
+        let sparse_density_threshold = self.scratch.sparse_density_threshold;
+        let sparse_reductions = self.scratch.sparse_reductions;
+        let local_repair = self.scratch.local_repair_enabled;
+        let values: Vec<(u64, f64)> = missing
+            .par_iter()
+            .map(|&d| {
+                let mut scratch = SweepScratch::new(dom.nodes.len());
+                scratch.sparse_geometry = sparse_geometry;
+                scratch.sparse_density_threshold = sparse_density_threshold;
+                scratch.sparse_reductions = sparse_reductions;
+                if local_repair {
+                    scratch.enable_local_repair();
+                }
+                let shape = build_shape(dom, d, sea_level_m, &mut scratch, None);
+                (d.to_bits(), shape.volume)
+            })
+            .collect();
+        for (key, volume) in values {
+            self.scalars.insert(
+                key,
+                TrialScalar {
+                    volume,
+                    budgets: None,
+                    #[cfg(test)]
+                    repair_successes: 0,
+                },
+            );
+            self.speculative_keys.insert(key);
+        }
+        if let Some(profile) = &mut self.scratch.profile {
+            profile.speculative_batches += 1;
+            profile.speculative_predictions += missing.len() as u64;
+            if let Some(start) = started {
+                profile.speculative_ns += start.elapsed().as_nanos();
+            }
+        }
+    }
+
+    fn finish_speculation(&mut self) {
+        let pending: Vec<u64> = self.speculative_keys.drain().collect();
+        if let Some(profile) = &mut self.scratch.profile {
+            profile.speculative_wasted += pending.len() as u64;
+        }
+        for key in pending {
+            self.scalars.remove(&key);
+        }
     }
 
     fn budget_rates(&mut self, d: f64) -> (f64, f64, f64) {
@@ -2333,26 +2438,96 @@ fn bisection_cell(target: f64, d_min: f64, d_max: f64, tolerance: f64) -> (f64, 
     (lo, hi)
 }
 
+#[derive(Clone, Copy)]
+enum ProbeDirection {
+    Increasing,
+    Decreasing,
+}
+
+// Keep the chained floating-point recurrence explicit so speculative probes can
+// predict the exact coordinates used by the serial shortfall walk (#1303).
+fn next_probe_coordinate(
+    probe: f64,
+    reach: f64,
+    direction: ProbeDirection,
+    d_min: f64,
+    d_max: f64,
+    tolerance: f64,
+) -> Option<(f64, f64)> {
+    let target = match direction {
+        ProbeDirection::Increasing if probe < d_max => (probe + reach).min(d_max),
+        ProbeDirection::Increasing => return None,
+        ProbeDirection::Decreasing => probe - reach,
+    };
+    if matches!(direction, ProbeDirection::Decreasing) && target <= d_min {
+        return None;
+    }
+    let next = bisection_cell(target, d_min, d_max, tolerance).1;
+    Some((next, reach * 2.0))
+}
+
+fn probe_walk_predictions(
+    mut probe: f64,
+    mut reach: f64,
+    direction: ProbeDirection,
+    d_min: f64,
+    d_max: f64,
+    tolerance: f64,
+) -> Vec<f64> {
+    let mut coordinates = Vec::with_capacity(2);
+    for _ in 0..2 {
+        let Some((next, next_reach)) =
+            next_probe_coordinate(probe, reach, direction, d_min, d_max, tolerance)
+        else {
+            break;
+        };
+        if next <= d_min || next >= d_max {
+            break;
+        }
+        coordinates.push(next);
+        probe = next;
+        reach = next_reach;
+    }
+    coordinates
+}
+
 fn probe_near(short: &mut VolumeShortfall<'_, '_>, hint: f64, d_min: f64, d_max: f64, tolerance: f64) {
     let clamped_hint = hint.max(d_min).min(d_max);
     let (lo, hi) = bisection_cell(clamped_hint, d_min, d_max, tolerance);
     let mut reach = (hi - lo).max(tolerance);
     if short.is_short(hi) {
         let mut probe = hi;
+        let direction = ProbeDirection::Increasing;
+        let predictions = probe_walk_predictions(probe, reach, direction, d_min, d_max, tolerance);
+        short.cache.speculate_volumes(&predictions);
         while probe < d_max && short.is_short(probe) {
-            probe = bisection_cell((probe + reach).min(d_max), d_min, d_max, tolerance).1;
-            reach *= 2.0;
+            let Some((next, next_reach)) =
+                next_probe_coordinate(probe, reach, direction, d_min, d_max, tolerance)
+            else {
+                return;
+            };
+            probe = next;
+            reach = next_reach;
         }
         return;
     }
     let mut probe = lo;
+    let direction = ProbeDirection::Decreasing;
+    let mut prefetched = false;
     while probe > d_min && !short.is_short(probe) {
-        let target = probe - reach;
-        reach *= 2.0;
-        if target <= d_min {
-            return;
+        if !prefetched {
+            let predictions =
+                probe_walk_predictions(probe, reach, direction, d_min, d_max, tolerance);
+            short.cache.speculate_volumes(&predictions);
+            prefetched = true;
         }
-        probe = bisection_cell(target, d_min, d_max, tolerance).1;
+        let Some((next, next_reach)) =
+            next_probe_coordinate(probe, reach, direction, d_min, d_max, tolerance)
+        else {
+            return;
+        };
+        probe = next;
+        reach = next_reach;
     }
 }
 
@@ -2388,6 +2563,7 @@ fn volume_extent(
     let extent_start = short.cache.scratch.profile.as_ref().map(|_| std::time::Instant::now());
     if short.is_short(d_max) {
         short.cache.retain(d_max, 0);
+        short.cache.finish_speculation();
         if let (Some(profile), Some(start)) = (&mut short.cache.scratch.profile, extent_start) {
             profile.phase_ns[1] += start.elapsed().as_nanos();
         }
@@ -2406,6 +2582,7 @@ fn volume_extent(
     if let (Some(profile), Some(start)) = (&mut short.cache.scratch.profile, extent_start) {
         profile.phase_ns[1] += start.elapsed().as_nanos();
     }
+    short.cache.finish_speculation();
     hi
 }
 
@@ -2476,7 +2653,8 @@ pub fn solve_plastic_body(
     )
 }
 
-pub fn solve_plastic_body_with_sparse(
+#[cfg(test)]
+fn solve_plastic_body_with_sparse(
     dom: &LocalDomain,
     opening_m3: f64,
     dt_myr: f64,
@@ -2488,6 +2666,37 @@ pub fn solve_plastic_body_with_sparse(
     keep_acc: bool,
     sparse_geometry: bool,
     local_repair: bool,
+) -> ((IceShape, f64, f64, f64, f64, bool), Option<PlasticProfile>) {
+    solve_plastic_body_with_sparse_experiments(
+        dom,
+        opening_m3,
+        dt_myr,
+        sea_level_m,
+        step_m,
+        extent_hint,
+        probe,
+        lazy_rates,
+        keep_acc,
+        sparse_geometry,
+        local_repair,
+        false,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn solve_plastic_body_with_sparse_experiments(
+    dom: &LocalDomain,
+    opening_m3: f64,
+    dt_myr: f64,
+    sea_level_m: f64,
+    step_m: f64,
+    extent_hint: Option<f64>,
+    probe: bool,
+    lazy_rates: bool,
+    keep_acc: bool,
+    sparse_geometry: bool,
+    local_repair: bool,
+    speculative_probes: bool,
 ) -> ((IceShape, f64, f64, f64, f64, bool), Option<PlasticProfile>) {
     let (result, profile, _) = solve_plastic_body_with_sparse_audit_override(
         dom,
@@ -2502,6 +2711,7 @@ pub fn solve_plastic_body_with_sparse(
         sparse_geometry,
         local_repair,
         None,
+        speculative_probes,
     );
     (result, profile)
 }
@@ -2519,8 +2729,10 @@ fn solve_plastic_body_with_sparse_audit_override(
     sparse_geometry: bool,
     local_repair: bool,
     audit_override: Option<bool>,
+    speculative_probes: bool,
 ) -> ((IceShape, f64, f64, f64, f64, bool), Option<PlasticProfile>, u64) {
     let mut cache = ShapeCache::new(dom, sea_level_m, probe, lazy_rates, keep_acc);
+    cache.speculative_probes = speculative_probes;
     if let Some(audit_enabled) = audit_override {
         cache.scratch.audit_enabled = probe && audit_enabled;
     }

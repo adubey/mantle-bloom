@@ -1,0 +1,72 @@
+{
+  "schema": 1,
+  "purpose": "Registered captured-kernel parity for CL vs CLE (CL plus speculative probes).",
+  "timing_use": "excluded; each capture was run once for correctness only, and elapsed fields were not compared",
+  "source_revision": "ff09a65d07564a633a27351387ca27eadb69e72e",
+  "rust_source_tree_sha256": "5126061c6aa14550e87cf23f3c0b57969aa45cc54e376940ca02cd87f484c9ec",
+  "extension_sha256": "eac71c86a1823ebbb4774fb0396f4f719f74aa4bcfb0733a5516db4c93fffc46",
+  "build_dirty": true,
+  "capture_windows": "existing registered three-window captures; 24 step_ice calls per workload",
+  "workloads": {
+    "young": {
+      "capture_identity": "f8bd178b21f2facb46151a3287c2b1ce0d06e3b06a209e4e1726f927916ffb2e",
+      "capture_artifact_set_sha256": "cd072e6ca35957c783ec304227beb5af0a6b6398cafdb56a110ac80f882cef89",
+      "opening_sha256": "b255f8af73f45f186413fa530d95f2d8eb9adfdb1b72b603a325364e14ec59e2",
+      "step_years": 100000.0,
+      "step_ice_call_count": 24,
+      "ordered_step_ice_digest_sha256": "0c7e2dccfa033ccdbd980dd9f8ba913e07ab5ebb1821ce8733451155af28fbf7",
+      "ocean_mask_call_count": 182,
+      "ocean_mask_digest_sha256": "9b64afd4c4b1ef8fa74fd2e15530f1f25f406c5c4fab0c00140a103ee54bebaa",
+      "CL_vs_CLE_exact": true,
+      "raw_run_sha256": {
+        "CL": "e1166f75f511839762a9263683f43b63dd33ab98cfe81922f7364f5ce5cf1cf2",
+        "CLE": "7662862f8ee06fe909f6e1873c8087c621981b65ef89d2d53333e3c7b4d14eca"
+      }
+    },
+    "mature": {
+      "capture_identity": "7ba70e95f72f70f968fe1b004becca79e3b6d769a7556461f9b911e1d6658af5",
+      "capture_artifact_set_sha256": "dbd378f2edabea32ef19bf488715f84fd3fd6d699905daa2e8185904decc9dcc",
+      "opening_sha256": "f0159205445a9a550bb04b45dac97ab11bbfb1b26245b29253f32c86a290f20a",
+      "step_years": 100000.0,
+      "step_ice_call_count": 24,
+      "ordered_step_ice_digest_sha256": "145260eb35ac5912b3fa2242b027cdb443114143191540f62ae90bd73342efd5",
+      "ocean_mask_call_count": 182,
+      "ocean_mask_digest_sha256": "2bd4956a956a398dea55af27cebb99ab289fa9899a9f0049320bc0c173a4017d",
+      "CL_vs_CLE_exact": true,
+      "raw_run_sha256": {
+        "CL": "fc79bee21593bed809b07509a976d4255cf68def21674f7a20798654ea56336c",
+        "CLE": "1e18a88ece8030d0926fff6c531062800c2419f21614fe4ecb7934ef22ba7458"
+      }
+    },
+    "seed30-historical": {
+      "capture_identity": "9f7494ef922e0292f7571c52ab7f2b49613121af1ac69d6f093824116102b0bb",
+      "capture_artifact_set_sha256": "68ce67865541d73996540257c1327426458256daebe6b8af1457b4963db35400",
+      "opening_sha256": "5f63509129ce6f97a3dab1a383297cc94105f6018d77cd8f5b97f1ca380881f8",
+      "step_years": 250000.0,
+      "step_ice_call_count": 24,
+      "ordered_step_ice_digest_sha256": "d006de39ec4b34a3408f0a7462c8d314c163cada5aec60a9014bf00322652d0f",
+      "ocean_mask_call_count": 332,
+      "ocean_mask_digest_sha256": "6ed37b8f104d1fc8d70182d9798baae8b8e067477e46f08b4710198cdcb03d9a",
+      "CL_vs_CLE_exact": true,
+      "raw_run_sha256": {
+        "CL": "4067fe11de6a7ebed7b57ee768655c35de97f18bdf2f14201c9674d56e6178cf",
+        "CLE": "746d7dec2aefb1141bbac43ec97d9f5c08df8e40a316a0a137f69ac3a3a645f0"
+      }
+    },
+    "seed30-d4": {
+      "capture_identity": "5f372d5fc9b1baf05ccd5bd2a2e6b06d672bce7b69e6b991baf4362a6713d9ea",
+      "capture_artifact_set_sha256": "289b3869d5712f60debf215fba3a8c75ecab5c293f73778dcdbfc6b548a82632",
+      "opening_sha256": "d1563e3f6ab83fd1c09ae924ee0bf75c7e8108dcbe6af45455c3d32f55e4c34c",
+      "step_years": 250000.0,
+      "step_ice_call_count": 24,
+      "ordered_step_ice_digest_sha256": "208a7b07652271bfe45df342b678209dc6b184dabbaa7b391279f548bdc47ff4",
+      "ocean_mask_call_count": 399,
+      "ocean_mask_digest_sha256": "d8ac66d64a10d1e338c9612918454cd31994645d9410e0c8d8066bf7cdd6497b",
+      "CL_vs_CLE_exact": true,
+      "raw_run_sha256": {
+        "CL": "b7496088847a8c8346d1150de87d94265d2b4d1ee66bfa6ab24bb67c483703ec",
+        "CLE": "1e61464cb604898a513f07166bfdea3f53f51b1d698a96cf03d89613eecbfd11"
+      }
+    }
+  }
+}

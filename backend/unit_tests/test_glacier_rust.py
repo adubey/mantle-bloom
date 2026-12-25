@@ -173,6 +173,18 @@ def test_step_ice_rust_matches_python_across_bodies_and_edge_cases(monkeypatch, 
         pts, nb, area, elev, defl, 0.0, prev_depth, climate, mobile, is_ocean, 2_000.0,
         margin_hint_m=hints, cost=cost,
     )
+    monkeypatch.setenv("MANTLE_BLOOM_ICE_ARM", "CLE")
+    monkeypatch.setenv("MANTLE_BLOOM_ICE_PROFILE", "1")
+    monkeypatch.setenv("MANTLE_BLOOM_ICE_AUDIT", "0")
+    d_cle, m_cle, ice_cle = ice_sheet.step_ice(
+        pts, nb, area, elev, defl, 0.0, prev_depth, climate, mobile, is_ocean, 2_000.0,
+        margin_hint_m=hints, cost=cost,
+    )
+    speculative_profile = capfd.readouterr().err
+    assert "speculative_predictions:" in speculative_profile
+    assert re.search(r"speculative_predictions: [1-9][0-9]*", speculative_profile)
+    monkeypatch.delenv("MANTLE_BLOOM_ICE_PROFILE")
+    monkeypatch.delenv("MANTLE_BLOOM_ICE_AUDIT")
     monkeypatch.setenv("MANTLE_BLOOM_ICE_ARM", "CLS")
     d_cls, m_cls, ice_cls = ice_sheet.step_ice(
         pts, nb, area, elev, defl, 0.0, prev_depth, climate, mobile, is_ocean, 2_000.0,
@@ -207,6 +219,8 @@ def test_step_ice_rust_matches_python_across_bodies_and_edge_cases(monkeypatch, 
 
     _assert_bit_identical(d_rust, d_cl)
     _assert_bit_identical(m_rust, m_cl)
+    _assert_bit_identical(d_cl, d_cle)
+    _assert_bit_identical(m_cl, m_cle)
     _assert_bit_identical(d_cl, d_cls)
     _assert_bit_identical(m_cl, m_cls)
     _assert_bit_identical(d_cl, d_clr)
@@ -219,11 +233,13 @@ def test_step_ice_rust_matches_python_across_bodies_and_edge_cases(monkeypatch, 
         "surface_melt_depth_m", "bare_snowmelt_depth_m",
     ):
         _assert_bit_identical(getattr(ice_rust, field), getattr(ice_cl, field))
+        _assert_bit_identical(getattr(ice_cl, field), getattr(ice_cle, field))
         _assert_bit_identical(getattr(ice_cl, field), getattr(ice_cls, field))
         _assert_bit_identical(getattr(ice_cl, field), getattr(ice_clr, field))
         _assert_bit_identical(getattr(ice_cl, field), getattr(ice_clsr, field))
     for field in ("residual_m3", "closing_m3"):
         _assert_bit_identical(getattr(ice_rust.ledger, field), getattr(ice_cl.ledger, field))
+        _assert_bit_identical(getattr(ice_cl.ledger, field), getattr(ice_cle.ledger, field))
         _assert_bit_identical(getattr(ice_cl.ledger, field), getattr(ice_cls.ledger, field))
         _assert_bit_identical(getattr(ice_cl.ledger, field), getattr(ice_clr.ledger, field))
         _assert_bit_identical(getattr(ice_cl.ledger, field), getattr(ice_clsr.ledger, field))
@@ -307,15 +323,15 @@ def test_issue1303_repair_arms_match_marine_and_basin_scenarios(monkeypatch, cas
     extension = _glacier_rust._rust
 
     outputs = {}
-    for arm in ("CL", "CLR", "CLSR"):
+    for arm in ("CL", "CLE", "CLR", "CLSR"):
         monkeypatch.setenv("MANTLE_BLOOM_ICE_ARM", arm)
         supported, selected, _version = extension.glacier_experiment_capabilities()
-        assert {"CL", "CLR", "CLSR"}.issubset(supported)
+        assert {"CL", "CLE", "CLR", "CLSR"}.issubset(supported)
         assert selected == arm
         outputs[arm] = ice_sheet.step_ice(*args)
 
     depth_cl, melt_cl, ice_cl = outputs["CL"]
-    for arm in ("CLR", "CLSR"):
+    for arm in ("CLE", "CLR", "CLSR"):
         depth, melt, ice = outputs[arm]
         _assert_bit_identical(depth, depth_cl)
         _assert_bit_identical(melt, melt_cl)

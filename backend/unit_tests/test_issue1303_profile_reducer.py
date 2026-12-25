@@ -262,6 +262,54 @@ def test_profile_stream_extractor_counts_body_rows_once_and_ignores_aggregate(tm
         extractor.validate_profile_run(run, run_path, "R")
 
 
+def test_speculation_profile_fields_reconcile_consumed_and_wasted_predictions(tmp_path):
+    import json
+
+    extractor = _extractor()
+    run = _profile_run(arm="CLE", run_kind="digest")
+    run["runtime"]["timing_only"] = True
+    run_path = tmp_path / "cle-run.json"
+    run_path.write_text(json.dumps(run))
+    fields = {
+        "shadow_ns": 0, "shadow_edges": 0,
+        "unupgraded_rate_ns": 0, "scalar_geometry_rebuilds": 0,
+        "scalar_geometry_rebuilds_by_phase": [0] * 6,
+        "budget_cache_hits": 0, "budget_reductions": 0,
+        "final_budget_cache_hits": 0, "final_budget_reductions": 0,
+        "peak_working_shape_capacity_bytes": 0, "peak_scratch_growth_bytes": 0,
+        "shape_ns_by_phase": [0] * 6, "repeated_budget_ns": 0,
+        "allocation_ns": 0, "copy_ns": 0, "cache_setup_ns": 0,
+        "retention_insert_ns": 0, "scratch_reset_ns": 0, "clip_ns": 0,
+        "flotation_check_ns": 0, "volume_reduction_ns": 0, "later_heap_ns": 0,
+        "profiles_by_phase": [0] * 6, "peak_shape_capacity_bytes": 0,
+        "speculative_batches": 1, "speculative_predictions": 3,
+        "speculative_consumed": 2, "speculative_wasted": 1,
+        "speculative_cache_suppressed": 0,
+        "speculative_single_worker_suppressed": 0, "speculative_ns": 12,
+    }
+    profile = ", ".join(f"{key}: {value!r}" for key, value in fields.items())
+    stream = tmp_path / "cle-profile.log"
+    stream.write_text("\n".join((
+        _profile_marker(run),
+        "MANTLE_BLOOM_ISSUE1303_STEP_START run_id=abcdef123456 index=0",
+        f"[ice-profile-body] body=0 nodes=7 PlasticProfile {{ {profile} }}",
+        "MANTLE_BLOOM_ICE_PROFILE setup_us=1 solve_us=10 plastic_bodies=1 rayon_workers=2",
+        "MANTLE_BLOOM_ICE_PROFILE call_done plastic_bodies=1 setup_record=true",
+        "MANTLE_BLOOM_ISSUE1303_STEP_END run_id=abcdef123456 index=0",
+    )))
+
+    result = extractor.extract(stream, "test", [], run_path, expected_arm="CLE")
+
+    assert result["calls"][0]["speculation_totals"]["speculative_predictions"] == 3
+    assert result["calls"][0]["speculation_totals"]["speculative_consumed"] == 2
+    stream.write_text(stream.read_text().replace(
+        "speculative_predictions: 3, speculative_consumed: 2, speculative_wasted: 1",
+        "speculative_predictions: 3, speculative_consumed: 2, speculative_wasted: 0",
+    ))
+    with pytest.raises(ValueError, match="speculative results do not reconcile"):
+        extractor.extract(stream, "test", [], run_path, expected_arm="CLE")
+
+
 def test_extractor_accepts_clr_and_preserves_domain_size(tmp_path):
     import json
 

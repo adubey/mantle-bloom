@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "purpose": "Correctness-only current-source CL/CLE captured-kernel parity; elapsed fields excluded.",
+  "source_revision": "ff09a65d07564a633a27351387ca27eadb69e72e",
+  "rust_source_tree_sha256": "4478e15c0d67521a2f079a02bcaad0d82818fe67094162ec6bd8b1e50fb3b6c0",
+  "extension_sha256": "a3dc2f97001ffce1714a6d37573d0f1fcc835ceb21ce3dd5ce5a7c097f259cf4",
+  "workloads": [
+    {
+      "workload": "Young Density-4",
+      "calls": 24,
+      "step_ice_sequence_equal": true,
+      "ocean_mask_calls": 182,
+      "ocean_mask_equal": true,
+      "result": "pass"
+    },
+    {
+      "workload": "Mature replacement",
+      "calls": 24,
+      "step_ice_sequence_equal": true,
+      "ocean_mask_calls": 182,
+      "ocean_mask_equal": true,
+      "result": "pass"
+    },
+    {
+      "workload": "Seed-30 historical",
+      "calls": 24,
+      "step_ice_sequence_equal": true,
+      "ocean_mask_calls": 332,
+      "ocean_mask_equal": true,
+      "result": "pass"
+    },
+    {
+      "workload": "Seed-30 Density-4",
+      "calls": 24,
+      "step_ice_sequence_equal": true,
+      "ocean_mask_calls": 399,
+      "ocean_mask_equal": true,
+      "result": "pass"
+    }
+  ],
+  "raw_run_sha256": {
+    "mature-CL.json": "c07d9ea4f9e5f89a30651ab8586ffe71662443e2c671d469960bb269b59badfd",
+    "mature-CLE.json": "58513c43e5ec5b5048827abf1a2610340a182ec83c31b18a286fbc5d1c9d2a2b",
+    "seed30-d4-CL.json": "4418a0ce422f5cda33f2a5c2a2400f643c6966a68859ec683eac8821279216f9",
+    "seed30-d4-CLE.json": "ccc2a16a98370d6d37b568e64195eeec36662abd84cc0ec8c597c83d24f2c70d",
+    "seed30-historical-CL.json": "35783f7f210a5bb8428a6800a87548581ce9526e1f8f5ca60fc8f3b0415c45d6",
+    "seed30-historical-CLE.json": "08ea11b47cd520e39f7ab474c2a3b04b9a549aa2cbc6f8b8b05505b56cdd3c35",
+    "young-CL.json": "3b4ca1af7244c6e656b641d20d689a197c2dfae8c7567486088014c41a3f754f",
+    "young-CLE.json": "8b8d4372e003218c34691a5ff8f1ae126441bee3c2f5cf696399387dfddb25d8"
+  }
+}

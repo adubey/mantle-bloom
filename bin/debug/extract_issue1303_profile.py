@@ -55,8 +55,18 @@ C_PROFILE_FIELDS = {
     "peak_working_shape_capacity_bytes",
     "peak_scratch_growth_bytes",
 }
-OPTIMIZED_CACHE_ARMS = {"C", "CL", "CLS", "CLR", "CLSR"}
+OPTIMIZED_CACHE_ARMS = {"C", "CL", "CLE", "CLS", "CLR", "CLSR"}
 REPAIR_ARMS = {"CLR", "CLSR"}
+SPECULATIVE_ARMS = {"CLE"}
+SPECULATION_PROFILE_FIELDS = {
+    "speculative_batches",
+    "speculative_predictions",
+    "speculative_consumed",
+    "speculative_wasted",
+    "speculative_cache_suppressed",
+    "speculative_single_worker_suppressed",
+    "speculative_ns",
+}
 FIRST_PASS_PROFILE_FIELDS = {
     "first_pass_floating_trials",
     "first_pass_floating_ns",
@@ -260,6 +270,24 @@ def validate_profile_stream(path: Path, run: dict, run_path: Path) -> list[tuple
     return records
 
 
+def validate_speculation_profiles(path: Path, bodies: list[dict], expected_arm: str) -> None:
+    if expected_arm not in SPECULATIVE_ARMS:
+        return
+    for body in bodies:
+        missing = SPECULATION_PROFILE_FIELDS - body.keys()
+        if missing:
+            raise ValueError(
+                f"{path}: body {body['body']} is missing speculative profile counters: "
+                f"{', '.join(sorted(missing))}"
+            )
+        if body["speculative_predictions"] != (
+            body["speculative_consumed"] + body["speculative_wasted"]
+        ):
+            raise ValueError(
+                f"{path}: body {body['body']} speculative results do not reconcile"
+            )
+
+
 def extract(path: Path, name: str, timings: list[str], run_path: Path, expected_arm: str = "R") -> dict:
     run = json.loads(run_path.read_text())
     validate_profile_run(run, run_path, expected_arm)
@@ -277,6 +305,7 @@ def extract(path: Path, name: str, timings: list[str], run_path: Path, expected_
                         f"{path}: body {body_id} is missing {expected_arm}-specific profile counters: "
                         f"{', '.join(sorted(missing))}"
                     )
+        validate_speculation_profiles(path, bodies, expected_arm)
         first_pass_availability = []
         if expected_arm in REPAIR_ARMS:
             for body in bodies:
@@ -388,6 +417,10 @@ def extract(path: Path, name: str, timings: list[str], run_path: Path, expected_
                 field: sum(row[field] for row in other_repair_bodies)
                 for field in repair_fields
             } if expected_arm in REPAIR_ARMS else {},
+            "speculation_totals": {
+                field: sum(body[field] for body in bodies)
+                for field in sorted(SPECULATION_PROFILE_FIELDS)
+            } if expected_arm in SPECULATIVE_ARMS else {},
             "body_sum_ns": {key: sum(row[key] for row in per_body) for key in keys},
             "max_body_ns": {key: max((row[key] for row in per_body), default=0) for key in keys},
             "speculation_critical_path_ns": speculation_critical_path_ceiling(

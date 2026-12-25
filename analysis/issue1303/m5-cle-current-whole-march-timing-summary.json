@@ -1,0 +1,225 @@
+{
+  "schema": 1,
+  "purpose": "Current-source whole-march W vs W+E timing; load-conditioned, owner-authorized diagnostic and not a clean-machine promotion gate.",
+  "arms": [
+    "CL (W)",
+    "CLE (W+E)"
+  ],
+  "rounds": 3,
+  "interleaving": [
+    "CL/CLE",
+    "CLE/CL",
+    "CL/CLE"
+  ],
+  "workers": 10,
+  "profile": false,
+  "audit": false,
+  "source_revision": "ff09a65d07564a633a27351387ca27eadb69e72e",
+  "rust_source_tree_sha256": "4478e15c0d67521a2f079a02bcaad0d82818fe67094162ec6bd8b1e50fb3b6c0",
+  "extension_sha256": "a3dc2f97001ffce1714a6d37573d0f1fcc835ceb21ce3dd5ce5a7c097f259cf4",
+  "load_average_1m_range": [
+    8.53369140625,
+    22.0693359375
+  ],
+  "swaps_all_runs": 0,
+  "maximum_rss_bytes_range": [
+    844578816,
+    1506607104
+  ],
+  "openings_sha256": {
+    "young": "b255f8af73f45f186413fa530d95f2d8eb9adfdb1b72b603a325364e14ec59e2",
+    "mature": "f0159205445a9a550bb04b45dac97ab11bbfb1b26245b29253f32c86a290f20a",
+    "seed30-historical": "5f63509129ce6f97a3dab1a383297cc94105f6018d77cd8f5b97f1ca380881f8",
+    "seed30-d4": "d1563e3f6ab83fd1c09ae924ee0bf75c7e8108dcbe6af45455c3d32f55e4c34c"
+  },
+  "workloads": [
+    {
+      "id": "young",
+      "horizon_years": 100000,
+      "CL_wall_median_s": 38.028226334019564,
+      "CLE_wall_median_s": 37.73137554200366,
+      "wall_paired_speedup_median_pct": 0.7806064616543628,
+      "wall_paired_speedup_range_pct": [
+        -0.38644633643866266,
+        1.2834290679182285
+      ],
+      "CL_cpu_median_s": 40.259131000000004,
+      "CLE_cpu_median_s": 41.533008,
+      "cpu_paired_speedup_median_pct": -2.485054193838483,
+      "cpu_paired_speedup_range_pct": [
+        -3.905089257887844,
+        -2.1598311839460433
+      ],
+      "pairs": [
+        {
+          "round": 1,
+          "CL_wall_s": 37.804111666977406,
+          "CLE_wall_s": 37.31892270897515,
+          "wall_speedup_pct": 1.2834290679182285,
+          "CL_cpu_s": 40.525917,
+          "CLE_cpu_s": 41.533008,
+          "cpu_speedup_pct": -2.485054193838483
+        },
+        {
+          "round": 2,
+          "CL_wall_s": 38.028226334019564,
+          "CLE_wall_s": 37.73137554200366,
+          "wall_speedup_pct": 0.7806064616543628,
+          "CL_cpu_s": 40.259131000000004,
+          "CLE_cpu_s": 41.831286,
+          "cpu_speedup_pct": -3.905089257887844
+        },
+        {
+          "round": 3,
+          "CL_wall_s": 38.163351833005436,
+          "CLE_wall_s": 38.31083270802628,
+          "wall_speedup_pct": -0.38644633643866266,
+          "CL_cpu_s": 39.822279,
+          "CLE_cpu_s": 40.682373,
+          "cpu_speedup_pct": -2.1598311839460433
+        }
+      ]
+    },
+    {
+      "id": "mature",
+      "horizon_years": 100000,
+      "CL_wall_median_s": 43.37161799997557,
+      "CLE_wall_median_s": 42.96592737501487,
+      "wall_paired_speedup_median_pct": 0.9353827310775602,
+      "wall_paired_speedup_range_pct": [
+        0.41784433461872716,
+        2.2394896970652365
+      ],
+      "CL_cpu_median_s": 63.015635,
+      "CLE_cpu_median_s": 62.866859,
+      "cpu_paired_speedup_median_pct": 0.8271159964110565,
+      "cpu_paired_speedup_range_pct": [
+        0.23609378847012352,
+        1.0015663884572055
+      ],
+      "pairs": [
+        {
+          "round": 1,
+          "CL_wall_s": 42.29983737494331,
+          "CLE_wall_s": 41.3525368750561,
+          "wall_speedup_pct": 2.2394896970652365,
+          "CL_cpu_s": 64.62637,
+          "CLE_cpu_s": 63.979094,
+          "cpu_speedup_pct": 1.0015663884572055
+        },
+        {
+          "round": 2,
+          "CL_wall_s": 43.87607845803723,
+          "CLE_wall_s": 43.69274474994745,
+          "wall_speedup_pct": 0.41784433461872716,
+          "CL_cpu_s": 63.015635,
+          "CLE_cpu_s": 62.866859,
+          "cpu_speedup_pct": 0.23609378847012352
+        },
+        {
+          "round": 3,
+          "CL_wall_s": 43.37161799997557,
+          "CLE_wall_s": 42.96592737501487,
+          "wall_speedup_pct": 0.9353827310775602,
+          "CL_cpu_s": 62.361507,
+          "CLE_cpu_s": 61.845705,
+          "cpu_speedup_pct": 0.8271159964110565
+        }
+      ]
+    },
+    {
+      "id": "seed30-historical",
+      "horizon_years": 250000,
+      "CL_wall_median_s": 49.33251412503887,
+      "CLE_wall_median_s": 50.03266812500078,
+      "wall_paired_speedup_median_pct": -1.0195344305737746,
+      "wall_paired_speedup_range_pct": [
+        -1.654524010016709,
+        -0.40296951465186687
+      ],
+      "CL_cpu_median_s": 50.715309999999995,
+      "CLE_cpu_median_s": 51.609528999999995,
+      "cpu_paired_speedup_median_pct": -1.7632131204561299,
+      "cpu_paired_speedup_range_pct": [
+        -3.998441684721308,
+        -1.582658680108764
+      ],
+      "pairs": [
+        {
+          "round": 1,
+          "CL_wall_s": 49.83186091692187,
+          "CLE_wall_s": 50.03266812500078,
+          "wall_speedup_pct": -0.40296951465186687,
+          "CL_cpu_s": 51.546110999999996,
+          "CLE_cpu_s": 52.361909999999995,
+          "cpu_speedup_pct": -1.582658680108764
+        },
+        {
+          "round": 2,
+          "CL_wall_s": 49.33251412503887,
+          "CLE_wall_s": 50.14873241598252,
+          "wall_speedup_pct": -1.654524010016709,
+          "CL_cpu_s": 50.715309999999995,
+          "CLE_cpu_s": 51.609528999999995,
+          "cpu_speedup_pct": -1.7632131204561299
+        },
+        {
+          "round": 3,
+          "CL_wall_s": 48.65668191702571,
+          "CLE_wall_s": 49.15275354194455,
+          "wall_speedup_pct": -1.0195344305737746,
+          "CL_cpu_s": 48.965700999999996,
+          "CLE_cpu_s": 50.923565999999994,
+          "cpu_speedup_pct": -3.998441684721308
+        }
+      ]
+    },
+    {
+      "id": "seed30-d4",
+      "horizon_years": 250000,
+      "CL_wall_median_s": 301.939073208021,
+      "CLE_wall_median_s": 300.520289417007,
+      "wall_paired_speedup_median_pct": 0.469890755091681,
+      "wall_paired_speedup_range_pct": [
+        0.15441754801946972,
+        0.5700087173864856
+      ],
+      "CL_cpu_median_s": 304.97159800000003,
+      "CLE_cpu_median_s": 319.346386,
+      "cpu_paired_speedup_median_pct": -4.306959734705054,
+      "cpu_paired_speedup_range_pct": [
+        -4.713484171729318,
+        -3.3989613231850315
+      ],
+      "pairs": [
+        {
+          "round": 1,
+          "CL_wall_s": 301.939073208021,
+          "CLE_wall_s": 300.520289417007,
+          "wall_speedup_pct": 0.469890755091681,
+          "CL_cpu_s": 310.75363899999996,
+          "CLE_cpu_s": 321.316035,
+          "cpu_speedup_pct": -3.3989613231850315
+        },
+        {
+          "round": 2,
+          "CL_wall_s": 303.3111654589884,
+          "CLE_wall_s": 301.5822653750656,
+          "wall_speedup_pct": 0.5700087173864856,
+          "CL_cpu_s": 304.97159800000003,
+          "CLE_cpu_s": 319.346386,
+          "cpu_speedup_pct": -4.713484171729318
+        },
+        {
+          "round": 3,
+          "CL_wall_s": 296.9531888749916,
+          "CLE_wall_s": 296.4946410419652,
+          "wall_speedup_pct": 0.15441754801946972,
+          "CL_cpu_s": 301.591582,
+          "CLE_cpu_s": 314.58101,
+          "cpu_speedup_pct": -4.306959734705054
+        }
+      ]
+    }
+  ]
+}
