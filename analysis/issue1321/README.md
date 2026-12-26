@@ -184,17 +184,17 @@ climate fields plus `elevation`, `lake_depth`, `lake_ice_m`, `river_water_m`, an
   occupied and perched basins, unequal areas, non-circular perturbation detection, next-solve
   clearing) and documented the behavior in `docs/simulation-model/oceans.md`.
 
-### Before / after verification (`80ddd1cd`, `--march-preset trend-1k`)
+### Before / after verification (`80ddd1cd` → `71bdb6ec`, `--march-preset trend-1k`)
 
 Compact summary: [`fine_schedule_summary.json`](fine_schedule_summary.json).
 
-| Row | Baseline (`80ddd1cd`, `trend-1k`) | Fixed branch | Worst `R/T` (step) | Start hash | Final ledger | Runtime |
+| Row | Baseline (`80ddd1cd`, `trend-1k`) | Fixed (`71bdb6ec`, `dirty=false`) | Worst `R/T` (step) | Start hash | Final ledger | Runtime |
 |---|---|---|---:|---|---|---:|
-| `heldout large_low_g:1:14229705` (0 Myr, occupied `0.7453`) | FAIL @ 28 (`R/T=30,826.3`, `rel=3.673e-4`) | **PASS (50/50)** | `0.9994` (43) | bit-identical | ok | 367.8s |
-| `eval20 small_high_g:1:780323822` (0 Myr, perched `1.3201`) | FAIL @ 37 (`R/T=5,650.2`, `rel=6.288e-5`) | **PASS (50/50)** | `0.9663` (7) | bit-identical | ok | 484.0s |
-| `eval20 earth_control:3:50511259` (30 Myr, empty `0.0156`) | FAIL @ 30 (`R/T=190,172.8`, `rel=1.689e-3`) | **PASS (50/50 + 30 aging)** | `0.9633` (33) | bit-identical | ok | 372.2s |
+| `heldout large_low_g:1:14229705` (0 Myr, occupied `0.7453`) | FAIL @ 28 (`R/T=30,826.3`, `rel=3.673e-4`) | **PASS (50/50)** | `0.9994` (43) | bit-identical | ok | 330.6s |
+| `eval20 earth_control:3:50511259` (30 Myr, empty `0.0156`) | FAIL @ 30 (`R/T=190,172.8`, `rel=1.689e-3`) | **PASS (50/50 + 30 aging)** | `0.9633` (33) | bit-identical | ok | 335.7s |
+| `eval20 small_high_g:1:780323822` (0 Myr, perched `1.3201`) | FAIL @ 37 (`R/T=5,650.2`, `rel=6.288e-5`) | *not re-run on `71bdb6ec`; expected to fail (perched lake refused by owner decision 2026-12-26, deferred under #1283)* | — | — | — | — |
 
-`conserved_changed_from_start = false` across all 150 observed fine steps.
+`conserved_changed_from_start = false` across all 100 observed fine steps on `71bdb6ec`.
 
 ### G0 Earth parity (seed 11, gen + 1 Myr)
 

@@ -1,6 +1,7 @@
 {
   "issue": 1321,
   "base_sha": "80ddd1cd9a79f576eeb07afb1f8b13caea1994be",
+  "verified_fixed_sha": "71bdb6ece434350e8217fde28d50d5d8b9352f98",
   "earth_parity": {
     "generation_bit_identical": true,
     "step_1myr_bit_identical": true
@@ -12,6 +13,7 @@
       "seed": 14229705,
       "march_preset": "trend-1k",
       "start_age_years": 0.0,
+      "fixed_sha": "71bdb6ece434350e8217fde28d50d5d8b9352f98",
       "baseline_saw_failure": true,
       "baseline_worst_step": 28,
       "baseline_worst_ratio": 30826.264173306365,
@@ -25,29 +27,7 @@
       "fixed_final_shoreline_ok": true,
       "fixed_conserved_changed": false,
       "start_hash_bit_identical": true,
-      "fixed_runtime_seconds": 367.8
-    },
-    {
-      "cohort": "eval20",
-      "row": "small_high_g:1:780323822",
-      "seed": 780323822,
-      "march_preset": "trend-1k",
-      "start_age_years": 0.0,
-      "baseline_saw_failure": true,
-      "baseline_worst_step": 37,
-      "baseline_worst_ratio": 5650.199538190215,
-      "baseline_max_rel": 6.28809865308202e-05,
-      "fixed_saw_failure": false,
-      "fixed_trace_passed": true,
-      "fixed_steps_executed": 50,
-      "fixed_worst_step": 7,
-      "fixed_worst_ratio": 0.966257198221411,
-      "fixed_max_rel": 1.1027883219967027e-08,
-      "fixed_final_shoreline_ok": true,
-      "fixed_conserved_changed": false,
-      "start_hash_bit_identical": true,
-      "fixed_runtime_seconds": 483.99,
-      "note": "Pre-amendment capture (with bare-floor fallback). Under the 2026-12-26 owner decision removing that fallback, perched-lake-over-sill spilling (occupied_frac=1.3201) is left visibly exposed and tracked as a follow-up under #1283."
+      "fixed_runtime_seconds": 330.56
     },
     {
       "cohort": "eval20",
@@ -55,6 +35,7 @@
       "seed": 50511259,
       "march_preset": "trend-1k",
       "start_age_years": 30000000.0,
+      "fixed_sha": "71bdb6ece434350e8217fde28d50d5d8b9352f98",
       "baseline_saw_failure": true,
       "baseline_worst_step": 30,
       "baseline_worst_ratio": 190172.82764213983,
@@ -68,9 +49,17 @@
       "fixed_final_shoreline_ok": true,
       "fixed_conserved_changed": false,
       "start_hash_bit_identical": true,
-      "fixed_runtime_seconds": 372.21
+      "fixed_runtime_seconds": 335.7
     }
   ],
+  "deferred_perched_lake": {
+    "cohort": "eval20",
+    "row": "small_high_g:1:780323822",
+    "seed": 780323822,
+    "march_preset": "trend-1k",
+    "occupied_fraction_of_jump": 1.3201,
+    "status": "not re-run on 71bdb6ec; expected to fail (perched lake refused by owner decision 2026-12-26, tracked under #1283)"
+  },
   "default_80ddd1cd_baseline": [
     {
       "cohort": "heldout",
