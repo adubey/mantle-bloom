@@ -35,7 +35,7 @@ from .coupled_climate import _surface_overlap
 
 # Fixed before any measurement (#1220). Each of the last two comparisons must meet all of these.
 MIN_PASSES = 3
-MAX_PASSES = 8
+MAX_PASSES = 16  # raised from 8 after the climate retune slowed recycling convergence
 # Relative change of the coarse annual rain field between a pass's lagged input and its output.
 # Planned as 0.1%, amended to 0.5% after the ETOPO pilot (#1220): the recycling is a step function of
 # the Koppen class, so a few cells flip class on every pass. With damping 0.5 the change flattens near 0.2%
