@@ -82,6 +82,17 @@ def test_climate_fields_carry_insolation_without_it_driving_temperature():
     np.testing.assert_allclose(
         fields.land_temperature_c, climate.compute_land_temperature(index, fields.elevation_m)
     )
+    # Eccentricity scales diagnostic annual-mean W/m² by Kepler's 1 / sqrt(1 - e²).
+    ecc_world = World(
+        seed=1, plates=[globe_plate("continental", elevation=100.0)], node_density=0.5,
+        axial_tilt_deg=40.0, eccentricity=0.2,
+    )
+    ecc_fields = climate.compute_climate(ecc_world, height=30, width=60)
+    np.testing.assert_allclose(
+        ecc_fields.insolation_w_m2,
+        fields.insolation_w_m2 * (1.0 / np.sqrt(1.0 - 0.2 * 0.2)),
+        rtol=1e-12,
+    )
 
 
 def test_land_temperature_warmer_at_equator_than_poles_and_cooler_with_elevation():

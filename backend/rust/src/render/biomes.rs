@@ -1228,6 +1228,7 @@ pub fn sea_ice_annual_balance_scalar(
     pressure_factor: f64,
     year_factor_ocean: f64,
     ice_contrast: f64,
+    year_length_earth_years: f64,
     is_ocean: bool,
 ) -> SeaIceCell {
     let heating = compute_heating_index_scalar(lat_deg, axial_tilt_deg, 1.0);
@@ -1250,15 +1251,25 @@ pub fn sea_ice_annual_balance_scalar(
         pressure_factor * year_factor_ocean,
     );
 
+    let days_per_orbit = if year_length_earth_years == 1.0 {
+        365.25
+    } else {
+        365.25 * year_length_earth_years
+    };
     let freezing_days =
-        365.25 * seasonal_positive_degrees_scalar(SEAWATER_FREEZING_C - temperature_c, amplitude_c, 0.0);
-    let thawing_days = 365.25 * seasonal_positive_degrees_scalar(temperature_c, amplitude_c, 0.0);
+        days_per_orbit * seasonal_positive_degrees_scalar(SEAWATER_FREEZING_C - temperature_c, amplitude_c, 0.0);
+    let thawing_days =
+        days_per_orbit * seasonal_positive_degrees_scalar(temperature_c, amplitude_c, 0.0);
     let growth_m = (2.0 * ICE_THERMAL_CONDUCTIVITY_W_M_K * freezing_days * 86_400.0
         / (RHO_ICE * ICE_LATENT_HEAT_J_KG))
         .sqrt();
     let surface_loss_m =
         DDF_ICE_MM_WATER_PER_DAY_K * 1e-3 * thawing_days * RHO_WATER / RHO_ICE * ice_contrast;
-    let bottom_loss_m = OCEAN_HEAT_FLUX_W_M2 * W_M2_TO_M_ICE_PER_YR;
+    let bottom_loss_m = if year_length_earth_years == 1.0 {
+        OCEAN_HEAT_FLUX_W_M2 * W_M2_TO_M_ICE_PER_YR
+    } else {
+        OCEAN_HEAT_FLUX_W_M2 * W_M2_TO_M_ICE_PER_YR * year_length_earth_years
+    };
     let total_loss_m = surface_loss_m + bottom_loss_m;
 
     let freezes = is_ocean && freezing_days > 0.0;

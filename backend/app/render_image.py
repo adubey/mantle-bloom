@@ -1005,7 +1005,7 @@ def _perennial_lake_on_surface(
     amplitude = biomes.seasonal_temp_amplitude(
         fields.lat_deg[row], continentality, forcing.effective_axial_tilt_deg,
         relief_m=elevation - world.sea_level_m,
-        pressure_factor=forcing.pressure_factor, year_factor=forcing.year_factor_land,
+        **forcing.seasonal_kwargs("land"),
     )
     return (lake_cap > 0.0) & (hydrology.seasonal_fraction_above(temperature, amplitude) == 0.0)
 
@@ -1116,7 +1116,7 @@ def sample_surface_at(world: World, lat_deg: float, lon_deg: float) -> dict:
         forcing = climate.forcing_for_fields(world, fields)
         climate_ids = biomes.classify_koppen(
             temperature, precipitation, lat, continentality, forcing.effective_axial_tilt_deg,
-            pressure_factor=forcing.pressure_factor, year_factor=forcing.year_factor_land,
+            **forcing.seasonal_kwargs("land"),
         )
     elif coast_mismatch or ice.sea.perennial[0] or climate_ids[0] == biomes.POLAR_SEA_ICE:
         coast_distance = biomes.grid_dist_to_land_rad(fields.is_ocean)[row, col]
@@ -2197,7 +2197,7 @@ def _classify_biome_grid(
     winner_ids, winner_share, runner_up_ids = biomes.smooth_biome_field_blend(
         display_temp, precip, surface, biomes.grid_slope(surface, lat_deg, planet.radius_km(world)), climate_ocean, world.sea_level_m,
         lat_deg=lat_deg, axial_tilt_deg=forcing.effective_axial_tilt_deg,
-        pressure_factor=forcing.pressure_factor, year_factor=forcing.year_factor_land,
+        **forcing.seasonal_kwargs("land"),
         has_sea_ice=has_sea_ice,
         sea_ice_weight=sea_ice_weight,
         planet_radius_km=planet.radius_km(world),

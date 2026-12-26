@@ -98,6 +98,34 @@ class ClimateForcing:
     radiative_factor: float
     spectral_gain: float
     ice_contrast: float
+    # `None` sentinel distinguishes a pre-#1290 v5 snapshot from an explicit 1.0 Earth-year save;
+    # `persistence._backfill_climate_forcing` resolves it from the validated world period on load.
+    year_length_earth_years: float | None = None
+    # Eccentricity and step-averaged sin(perihelion longitude) (#1290). Defaults match every
+    # pre-#1290 circular-orbit save.
+    eccentricity: float = 0.0
+    perihelion_sin_mean: float = 0.0
+
+    def orbit_season(self) -> planet.OrbitSeason | None:
+        if self.eccentricity == 0.0:
+            return None
+        return planet.OrbitSeason(
+            eccentricity=float(self.eccentricity),
+            perihelion_sin_mean=float(self.perihelion_sin_mean),
+        )
+
+    def seasonal_kwargs(self, surface: str = "land") -> dict[str, object]:
+        if surface not in ("land", "ocean"):
+            raise ValueError(f"surface must be 'land' or 'ocean', got {surface!r}")
+        year_factor = self.year_factor_land if surface == "land" else self.year_factor_ocean
+        kwargs: dict[str, object] = {
+            "pressure_factor": self.pressure_factor,
+            "year_factor": year_factor,
+        }
+        orbit = self.orbit_season()
+        if orbit is not None:
+            kwargs["orbit"] = orbit
+        return kwargs
 
     @classmethod
     def from_world(cls, world: "World") -> "ClimateForcing":
@@ -110,6 +138,9 @@ class ClimateForcing:
             radiative_factor=planet.radiative_factor(world),
             spectral_gain=planet.star_spectrum(star_temperature).spectral_gain,
             ice_contrast=planet.star_ice_contrast(world),
+            year_length_earth_years=float(getattr(world, "year_length_earth_years", 1.0)),
+            eccentricity=float(getattr(world, "eccentricity", 0.0)),
+            perihelion_sin_mean=planet.perihelion_sin_mean(world),
         )
 
 
@@ -920,7 +951,9 @@ def compute_climate(
         ),
         swell_rows=swell_rows,
         swell_cols=swell_cols,
-        insolation_w_m2=compute_insolation_w_m2(lat_deg, effective_tilt, world.solar_multiplier),
+        insolation_w_m2=compute_insolation_w_m2(
+            lat_deg, effective_tilt, planet.annual_mean_solar_multiplier(world)
+        ),
         moisture_history=moisture_history,
         forcing=forcing,
     )
@@ -941,7 +974,7 @@ def classify_surface_biomes(
     return biomes.smooth_biome_field(
         display_temp, precipitation_mm, elevation_m, slope, is_ocean, world.sea_level_m,
         lat_deg=lat_deg, axial_tilt_deg=forcing.effective_axial_tilt_deg,
-        pressure_factor=forcing.pressure_factor, year_factor=forcing.year_factor_land,
+        **forcing.seasonal_kwargs("land"),
         has_sea_ice=ice.fraction >= sea_ice.POLAR_SEA_ICE_FRACTION,
         planet_radius_km=planet.radius_km(world),
     )

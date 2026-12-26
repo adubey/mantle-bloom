@@ -778,3 +778,96 @@ def test_populated_polarity_v5_round_trips_and_continues_exact():
     step_world(world, 100_000)
     step_world(loaded, 100_000)
     assert state_hash(loaded) == state_hash(world)
+
+
+@pytest.mark.parametrize("year_length", [1.0, 4.0])
+def test_v5_load_backfills_missing_forcing_year_length(year_length):
+    from dataclasses import replace
+
+    from app import planet
+    from app.hydroclimate import sea_ice
+
+    world = generate_world(seed=11, num_plates=2, node_density=0.5)
+    world.simulate_climate_biomes = True
+    world.year_length_earth_years = year_length
+    step_world(world, 1_000_000)
+
+    cache = world.climate_cache
+    assert cache is not None and cache.forcing is not None
+    # Adjust SST on ocean cells so diagnosed air temperature crosses the P=1 vs P=4 threshold.
+    heating = climate.compute_heating_index(cache.lat_deg, cache.forcing.effective_axial_tilt_deg, 1.0)
+    ocean_base = planet.scale_radiative_temperature_c(
+        climate.WATER_TEMP_MIN_C + climate.WATER_TEMP_RANGE_C * heating[:, None],
+        cache.forcing.radiative_factor,
+    )
+    land_base = planet.scale_radiative_temperature_c(
+        climate.LAND_TEMP_MIN_C + climate.LAND_TEMP_RANGE_C * heating[:, None],
+        cache.forcing.radiative_factor,
+    )
+    cache.ocean_temperature_c = np.where(
+        cache.is_ocean,
+        -1.5 - (land_base - ocean_base),
+        cache.ocean_temperature_c,
+    )
+    expected_forcing = replace(cache.forcing, year_length_earth_years=year_length)
+    expected_biomes = climate.classify_surface_biomes(
+        world, cache.lat_deg, cache.elevation_m, cache.is_ocean,
+        cache.air_temperature_c, cache.ocean_temperature_c, cache.precipitation_mm,
+        forcing=expected_forcing,
+    )
+    # Write pre-#1290 stale classes (computed with forcing year_length=1.0) before saving.
+    stale_forcing = replace(cache.forcing, year_length_earth_years=1.0)
+    stale_biomes = climate.classify_surface_biomes(
+        world, cache.lat_deg, cache.elevation_m, cache.is_ocean,
+        cache.air_temperature_c, cache.ocean_temperature_c, cache.precipitation_mm,
+        forcing=stale_forcing,
+    )
+    if year_length == 4.0:
+        assert not np.array_equal(stale_biomes, expected_biomes)
+    cache.biome_ids = stale_biomes.copy()
+    raw = persistence.save_world_bytes(world)
+
+    def drop_year_length(m):
+        m["world"]["climate_cache"]["fields"]["forcing"]["fields"].pop("year_length_earth_years")
+
+    loaded = persistence.load_world_bytes(_remanifested(raw, drop_year_length))
+    assert loaded.climate_cache is not None
+    assert loaded.climate_cache.forcing is not None
+    assert loaded.climate_cache.forcing.year_length_earth_years == pytest.approx(year_length)
+    np.testing.assert_array_equal(loaded.climate_cache.biome_ids, expected_biomes)
+    if year_length == 1.0:
+        np.testing.assert_array_equal(loaded.climate_cache.biome_ids, stale_biomes)
+
+    # Grid and point sea ice match fresh ClimateForcing.from_world immediately on load.
+    fresh_forcing = climate.ClimateForcing.from_world(loaded)
+    lc = loaded.climate_cache
+    loaded_grid = sea_ice.climate_grid_balance(
+        loaded, lc.lat_deg, lc.ocean_temperature_c, lc.is_ocean, forcing=lc.forcing,
+    )
+    fresh_grid = sea_ice.climate_grid_balance(
+        loaded, lc.lat_deg, lc.ocean_temperature_c, lc.is_ocean, forcing=fresh_forcing,
+    )
+    np.testing.assert_array_equal(loaded_grid.perennial, fresh_grid.perennial)
+    np.testing.assert_array_equal(loaded_grid.fraction, fresh_grid.fraction)
+
+    # Point sea-ice path (sample_smooth -> balance_at) at ocean cell centers agrees with grid.
+    lats_2d, lons_2d = np.broadcast_arrays(lc.lat_deg[:, None], lc.lon_deg[None, :])
+    ocean_mask = lc.is_ocean
+    loaded_point = sea_ice.sample_smooth(loaded, lc, lats_2d[ocean_mask], lons_2d[ocean_mask], np.ones(int(ocean_mask.sum()), dtype=bool))
+    np.testing.assert_array_equal(loaded_point.perennial, fresh_grid.perennial[ocean_mask])
+    np.testing.assert_allclose(loaded_point.fraction, fresh_grid.fraction[ocean_mask], atol=1e-12)
+    if year_length == 4.0:
+        stale_grid = sea_ice.climate_grid_balance(
+            loaded, lc.lat_deg, lc.ocean_temperature_c, lc.is_ocean,
+            forcing=replace(lc.forcing, year_length_earth_years=1.0),
+        )
+        assert not np.array_equal(loaded_point.perennial, stale_grid.perennial[ocean_mask])
+
+    # Resave and reload keeps the backfilled forcing, classes, and point sea ice unchanged.
+    reloaded = persistence.load_world_bytes(persistence.save_world_bytes(loaded))
+    assert reloaded.climate_cache.forcing.year_length_earth_years == pytest.approx(year_length)
+    np.testing.assert_array_equal(reloaded.climate_cache.biome_ids, loaded.climate_cache.biome_ids)
+    rc = reloaded.climate_cache
+    reloaded_point = sea_ice.sample_smooth(reloaded, rc, lats_2d[ocean_mask], lons_2d[ocean_mask], np.ones(int(ocean_mask.sum()), dtype=bool))
+    np.testing.assert_array_equal(reloaded_point.perennial, fresh_grid.perennial[ocean_mask])
+    np.testing.assert_allclose(reloaded_point.fraction, fresh_grid.fraction[ocean_mask], atol=1e-12)

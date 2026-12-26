@@ -551,6 +551,8 @@ class World:
     moon_wobble_coupling: float = 0.0
     day_length_hours: float = planet.EARTH_DAY_HOURS
     year_length_earth_years: float = 1.0
+    eccentricity: float = 0.0
+    perihelion_longitude_deg: float = planet.EARTH_PERIHELION_LONGITUDE_DEG
     # The "Ice Age Frequency" Controls slider (Climate tab): the full period, in years, of a
     # slow glacial<->interglacial temperature oscillation driven purely by `elapsed_years`.
     # 0.0 (the default) disables it entirely -- no ice-age cycle, bit-identical to before this
@@ -1032,6 +1034,8 @@ def generate_world_progress(
     moon_size_earth_moons: float | None = None,
     day_length_hours: float | None = None,
     year_length_earth_years: float | None = None,
+    eccentricity: float | None = None,
+    perihelion_longitude_deg: float | None = None,
     planet_radius_km: float | None = None,
     surface_gravity_m_s2: float | None = None,
     groundwater_share: float | None = None,
@@ -1135,6 +1139,8 @@ def generate_world_progress(
         moon_wobble_coupling=moon_wobble_coupling,
         day_length_hours=day_length_hours,
         year_length_earth_years=year_length_earth_years,
+        eccentricity=eccentricity,
+        perihelion_longitude_deg=perihelion_longitude_deg,
     )
     if cratons_first is None:
         cratons_first = lithosphere_plate.continent_layout.CRATONS_FIRST_DEFAULT

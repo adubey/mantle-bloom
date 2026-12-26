@@ -45,7 +45,8 @@ describe("Lunar forcing (#1289)", () => {
       star_rgb: [255, 255, 255], tidal_index: 8, tidal_erosion_factor: 2.08, tidal_range_m: 4.29,
       effective_obliquity_wobble_deg: 0, effective_obliquity_wobble_period_years: 25056,
       effective_axial_tilt_deg: 23.5, radiative_factor: 1, pressure_factor: 1, year_factor_land: 1,
-      year_factor_ocean: 1, boiling_point_c: 100, year_length_days: 365, earth_ocean_volume_m3: 1,
+      year_factor_ocean: 1, boiling_point_c: 100, year_length_days: 365,
+      orbit_mean_flux_factor: 1, perihelion_flux_ratio: 1, aphelion_flux_ratio: 1, earth_ocean_volume_m3: 1,
       ocean_water_volume_m3: 1, liquid_ocean_water_volume_m3: 1, trapped_water_volume_m3: 0,
       reference_water_volume_m3: 1, earth_ocean_equivalent: 1, validity_warnings: ["Wobble proxy"],
     };

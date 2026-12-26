@@ -302,6 +302,8 @@ Request body:
   "moon_wobble_coupling": 0.0,
   "day_length_hours": 23.9345,
   "year_length_earth_years": 1.0,
+  "eccentricity": 0.0,
+  "perihelion_longitude_deg": 282.9,
   "num_mantle_centers": 8,
   "node_density": 4.0,
   "initial_soil_maturity": 0.0,
@@ -364,7 +366,9 @@ inclusive ranges in `planet.FIELD_BOUNDS`: radius 0.4–2.5 R⊕ (creation-only)
 0–30°, wobble period 1,000–1,000,000 Earth yr, moon count 0–4, moon radius 0–2 lunar radii,
 shared centre-to-centre distance 192,200–768,800 km (default 384,400), dimensionless
 moon influence on wobble 0–1 (default 0, off), sidereal day 4–240 h,
-and year length 0.1–20 Earth years. Invalid/non-finite values return `400` before generation. `num_mantle_centers` defaults to
+year length 0.1–20 Earth years, orbital eccentricity 0–0.2, and perihelion longitude
+0–360° (measured from the northern spring equinox; flux ratios are relative to semi-major-axis
+flux). Invalid/non-finite values return `400` before generation. `num_mantle_centers` defaults to
 `world.DEFAULT_MANTLE_CENTERS = 8`. `node_density` is the UI's "point density" choice
 (`plates.NODE_DENSITY_CHOICES = (0.5, 1.0, 2.0, 4.0)`, defaults to
 `plates.DEFAULT_NODE_DENSITY = 4.0`) -- `400` if it isn't one of those four values; `2.0` is
@@ -649,7 +653,7 @@ Request body (all fields optional, independently settable -- the "Controls" wind
 only whichever control the user touched):
 
 ```json
-{ "sea_level_m": 500.0, "solar_multiplier": 1.1, "ice_age_period_years": 300000, "simulate_plate_movement": true, "simulate_climate_biomes": true, "simulate_glacier_march": true, "lake_step_years": 1000.0, "lake_stop_mode": "resolve", "lake_max_substeps": 20, "glacier_step_years": 250.0, "glacier_stop_mode": "resolve", "glacier_max_substeps": 40, "wind_model": "cfd", "fault_deformation_mode": "fault", "split_method": "great_circle", "atmosphere_pressure_bar": 1.0, "greenhouse_optical_depth": 0.8, "water_inventory_multiplier": 1.2, "star_temperature_k": 5000.0, "obliquity_wobble_deg": 1.2, "obliquity_wobble_period_years": 41000.0, "moon_count": 1, "moon_size_earth_moons": 1.0, "moon_distance_km": 384400.0, "moon_wobble_coupling": 0.0, "day_length_hours": 24.0, "year_length_earth_years": 1.0 }
+{ "sea_level_m": 500.0, "solar_multiplier": 1.1, "ice_age_period_years": 300000, "simulate_plate_movement": true, "simulate_climate_biomes": true, "simulate_glacier_march": true, "lake_step_years": 1000.0, "lake_stop_mode": "resolve", "lake_max_substeps": 20, "glacier_step_years": 250.0, "glacier_stop_mode": "resolve", "glacier_max_substeps": 40, "wind_model": "cfd", "fault_deformation_mode": "fault", "split_method": "great_circle", "atmosphere_pressure_bar": 1.0, "greenhouse_optical_depth": 0.8, "water_inventory_multiplier": 1.2, "star_temperature_k": 5000.0, "obliquity_wobble_deg": 1.2, "obliquity_wobble_period_years": 41000.0, "moon_count": 1, "moon_size_earth_moons": 1.0, "moon_distance_km": 384400.0, "moon_wobble_coupling": 0.0, "day_length_hours": 24.0, "year_length_earth_years": 1.0, "eccentricity": 0.05, "perihelion_longitude_deg": 90.0 }
 ```
 
 Live-adjusts `World.sea_level_m` (default `0.0`), `World.solar_multiplier` (default `1.0`,
@@ -705,15 +709,15 @@ triggers this solve. Other edits never solve a climate.
 RFC 0025 live planet fields: `atmosphere_pressure_bar`, `greenhouse_optical_depth`,
 `water_inventory_multiplier`, `star_temperature_k`, `obliquity_wobble_deg`,
 `obliquity_wobble_period_years`, `moon_count`, `moon_size_earth_moons`, `moon_distance_km`,
-`moon_wobble_coupling`, `day_length_hours`,
-`year_length_earth_years` and `solar_multiplier` (validated against the same ranges; `400`
+`moon_wobble_coupling`, `day_length_hours`, `year_length_earth_years`, `eccentricity`,
+`perihelion_longitude_deg` and `solar_multiplier` (validated against the same ranges; `400`
 otherwise). `planet_radius_km` and `surface_gravity_m_s2` are creation-only: sending a value
 different from the world's current one returns `400` without mutating state. A live water edit
 below the currently trapped ice/lake/river volume returns `400`. `GET` and `POST` also return the
 derived diagnostics `planet_mass_earth`, `bulk_density_earth`, `spectral_gain`, `ice_contrast`,
 `star_rgb`, `tidal_index`, `tidal_erosion_factor`, `radiative_factor`, `pressure_factor`,
 `year_factor_land`, `year_factor_ocean`, `effective_axial_tilt_deg`, `boiling_point_c`,
-`year_length_days`, `earth_ocean_volume_m3`, `ocean_water_volume_m3`,
+`year_length_days`, `orbit_mean_flux_factor`, `perihelion_flux_ratio`, `aphelion_flux_ratio`, `earth_ocean_volume_m3`, `ocean_water_volume_m3`,
 `liquid_ocean_water_volume_m3`, `trapped_water_volume_m3`, `water_inventory_residual_m3`,
 `reference_water_volume_m3`, `earth_ocean_equivalent` and `validity_warnings` (boiling/triple-point,
 rotational breakup and implied-density warnings). `liquid_ocean_water_volume_m3` is the measured

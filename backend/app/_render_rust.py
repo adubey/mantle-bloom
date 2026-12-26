@@ -113,6 +113,14 @@ def snapshot_eligible(world: "World") -> bool:
 
     if climate.climate_availability(world) != "available":
         return False
+    cache = getattr(world, "climate_cache", None)
+    if cache is not None:
+        forcing = climate.forcing_for_fields(world, cache)
+    else:
+        forcing = climate.ClimateForcing.from_world(world)
+    if forcing.eccentricity > 0.0:
+        # Rust biome/render kernels do not yet implement the orbital seasonal asymmetry term (#1290).
+        return False
     return getattr(world, "hydrology_cache", None) is None or hydrology.display_cache(world) is not None
 
 
@@ -172,6 +180,7 @@ class RenderSnapshot:
     year_factor_land: float
     year_factor_ocean: float
     ice_contrast: float
+    year_length_earth_years: float
     smooth_sea_ice: bool
     soft_sea_ice_edge: bool
     show_mountains: bool
@@ -403,6 +412,7 @@ def build_render_snapshot(
         year_factor_land=float(forcing.year_factor_land),
         year_factor_ocean=float(forcing.year_factor_ocean),
         ice_contrast=float(forcing.ice_contrast),
+        year_length_earth_years=float(forcing.year_length_earth_years),
         smooth_sea_ice=bool(smooth_sea_ice),
         soft_sea_ice_edge=bool(soft_sea_ice_edge),
         show_mountains=bool(show_mountains),
@@ -462,7 +472,7 @@ def render_snapshot(
         snap.river_from_xyz, snap.river_to_xyz, snap.river_width_frac, snap.river_color_alpha,
         snap.river_canyon_fill, want_png, want_rgb, snap.stroke_scale_override,
         snap.radiative_factor, snap.pressure_factor, snap.year_factor_land,
-        snap.year_factor_ocean, snap.ice_contrast,
+        snap.year_factor_ocean, snap.ice_contrast, snap.year_length_earth_years,
     ])
     if snap.view in ("combined", "biome"):
         return _rust.render_biome_or_combined(

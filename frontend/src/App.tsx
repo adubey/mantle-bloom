@@ -153,6 +153,7 @@ function climateDensityForDetail(detail: number): number {
   return DETAIL_CHOICES.find((d) => d.value === detail)?.climateDensity ?? detail;
 }
 
+
 // MIN_PLATES matches backend app/plates.py's MIN_AUTO_PLATES; the manual slider deliberately
 // runs past the auto (seed-based) MAX_AUTO_PLATES (20) up to 40, so a hand-picked value can be
 // denser than "Auto" would ever choose. The backend puts no upper clamp on an explicit

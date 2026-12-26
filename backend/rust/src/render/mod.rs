@@ -688,6 +688,7 @@ fn package_outputs(
     year_factor_land=1.0,
     year_factor_ocean=1.0,
     ice_contrast=1.0,
+    year_length_earth_years=1.0,
 ))]
 #[allow(clippy::too_many_arguments)]
 pub fn render_biome_or_combined(
@@ -739,6 +740,7 @@ pub fn render_biome_or_combined(
     year_factor_land: f64,
     year_factor_ocean: f64,
     ice_contrast: f64,
+    year_length_earth_years: f64,
 ) -> PyResult<(Option<Py<PyBytes>>, Option<Py<PyArray3<u8>>>)> {
     let radiative_factor = match radiative_factor {
         Some(value) => value,
@@ -754,6 +756,7 @@ pub fn render_biome_or_combined(
         || !year_factor_land.is_finite() || year_factor_land <= 0.0
         || !year_factor_ocean.is_finite() || year_factor_ocean <= 0.0
         || !ice_contrast.is_finite() || ice_contrast < 0.0
+        || !year_length_earth_years.is_finite() || year_length_earth_years <= 0.0
     {
         return Err(PyValueError::new_err("render forcing factors must be finite and positive"));
     }
@@ -885,6 +888,7 @@ pub fn render_biome_or_combined(
                             pressure_factor,
                             year_factor_ocean,
                             ice_contrast,
+                            year_length_earth_years,
                             true,
                         );
                         g.push((
@@ -993,6 +997,7 @@ pub fn render_biome_or_combined(
                                 pressure_factor,
                                 year_factor_ocean,
                                 ice_contrast,
+                                year_length_earth_years,
                                 ocean_water,
                             )
                         } else {
@@ -1352,6 +1357,7 @@ pub fn render_biome_or_combined(
     year_factor_land=1.0,
     year_factor_ocean=1.0,
     ice_contrast=1.0,
+    year_length_earth_years=1.0,
 ))]
 #[allow(clippy::too_many_arguments)]
 pub fn render_elevation(
@@ -1403,6 +1409,7 @@ pub fn render_elevation(
     year_factor_land: f64,
     year_factor_ocean: f64,
     ice_contrast: f64,
+    year_length_earth_years: f64,
 ) -> PyResult<(Option<Py<PyBytes>>, Option<Py<PyArray3<u8>>>)> {
     let radiative_factor = match radiative_factor {
         Some(value) => value,
@@ -1418,6 +1425,7 @@ pub fn render_elevation(
         || !year_factor_land.is_finite() || year_factor_land <= 0.0
         || !year_factor_ocean.is_finite() || year_factor_ocean <= 0.0
         || !ice_contrast.is_finite() || ice_contrast < 0.0
+        || !year_length_earth_years.is_finite() || year_length_earth_years <= 0.0
     {
         return Err(PyValueError::new_err("render forcing factors must be finite and positive"));
     }
@@ -1539,6 +1547,7 @@ pub fn render_elevation(
                             pressure_factor,
                             year_factor_ocean,
                             ice_contrast,
+                            year_length_earth_years,
                             true,
                         );
                         g.push((
@@ -1643,6 +1652,7 @@ pub fn render_elevation(
                             pressure_factor,
                             year_factor_ocean,
                             ice_contrast,
+                            year_length_earth_years,
                             ocean_water,
                         )
                     } else {

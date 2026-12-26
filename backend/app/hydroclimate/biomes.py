@@ -31,6 +31,8 @@ frontend legend): the Köppen classes first, then the pelagic classes, then -- f
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import numpy as np
 from scipy.ndimage import distance_transform_edt
 from scipy.special import erf
@@ -38,6 +40,9 @@ from scipy.stats import rankdata
 
 from ..elevation_lines import PLANET_RADIUS_KM
 from . import _biomes_rust
+
+if TYPE_CHECKING:
+    from .. import planet
 
 # Earth's real tilt -- the reference the seasonal-amplitude synthesis is calibrated against,
 # and the default when a caller has no World handy (kept in sync with world.DEFAULT_AXIAL_TILT_DEG
@@ -322,26 +327,110 @@ _SEASON_MAX_AMPLITUDE_C = 33.0
 # _SEASON_RELIEF_MAX_C so a high plateau gets a mid-latitude-interior-sized swing, not more.
 _SEASON_RELIEF_GAIN_C_PER_KM = 2.5
 _SEASON_RELIEF_MAX_C = 8.0
+# Least-squares fit (origin) of coastal A_obl(lat, 23.5) against |H1(lat, 23.5)| on 1° cell
+# centres -89.5..89.5 with cos(lat) weights and 360 solar-longitude samples (#1290).
+_SEASON_ECCENTRIC_KAPPA_C_PER_W_M2 = 0.036152227472
+
+
+def _apply_orbital_season(
+    a_obl: np.ndarray,
+    lat_deg: np.ndarray,
+    cont: np.ndarray,
+    axial_tilt_deg: float,
+    tilt_factor: float,
+    seasonal_factor: float,
+    orbit: "planet.OrbitSeason",
+) -> np.ndarray:
+    from .. import planet
+    from . import insolation
+
+    ecc_scale = _SEASON_ECCENTRIC_KAPPA_C_PER_W_M2 * (2.0 * orbit.eccentricity) * seasonal_factor
+    max_amp = max(float(tilt_factor), 1.0) * _SEASON_MAX_AMPLITUDE_C * seasonal_factor
+    # Process huge grids in row chunks (interpolating per chunk) so peak scratch stays bounded
+    # even for float32 non-zonal latitude arrays (#1290).
+    if a_obl.ndim == 2 and a_obl.size > 262_144:
+        shape = np.broadcast_shapes(a_obl.shape, cont.shape, lat_deg.shape)
+        out = np.empty(shape, dtype=float)
+        step = max(1, 262_144 // max(1, shape[1]))
+        for start in range(0, shape[0], step):
+            stop = min(start + step, shape[0])
+            c_sl = cont[start:stop] if cont.ndim == 2 and cont.shape[0] > 1 else cont
+            l_sl = lat_deg[start:stop] if lat_deg.ndim == 2 and lat_deg.shape[0] > 1 else lat_deg
+            o_sl = a_obl[start:stop] if a_obl.shape[0] > 1 else a_obl
+            q_sl, r_sl = insolation.orbital_amplitude_inputs(l_sl, axial_tilt_deg)
+            a_ecc = ecc_scale * q_sl * (1.0 + _SEASON_CONTINENTAL_GAIN * c_sl)
+            out[start:stop] = planet.compose_orbital_amplitude(
+                o_sl, a_ecc, r_sl, orbit.perihelion_sin_mean, max_amp,
+            )
+        return out
+    q_bar, corr = insolation.orbital_amplitude_inputs(lat_deg, axial_tilt_deg)
+    a_ecc = ecc_scale * q_bar * (1.0 + _SEASON_CONTINENTAL_GAIN * cont)
+    return planet.compose_orbital_amplitude(a_obl, a_ecc, corr, orbit.perihelion_sin_mean, max_amp)
+
+
+def _seasonal_temp_amplitude_impl(
+    lat_deg: np.ndarray,
+    cont: np.ndarray,
+    tilt_factor: float,
+    relief_m: np.ndarray | None,
+    seasonal_factor: float,
+) -> np.ndarray:
+    # Preserve pre-M3 operation order (`tilt_factor * min(amp, 33) * seasonal_factor`) so
+    # circular non-Earth worlds stay bit-identical to 883860a9 (#1290).
+    if lat_deg.ndim == 0 and cont.ndim == 0 and (relief_m is None or np.ndim(relief_m) == 0):
+        lat_term = _SEASON_LAT_AMPLITUDE_C * (abs(float(lat_deg)) / 90.0) ** _SEASON_LAT_EXPONENT
+        amp = lat_term * (1.0 + _SEASON_CONTINENTAL_GAIN * float(cont)) + _SEASON_CONTINENTAL_OFFSET_C * float(cont)
+        if relief_m is not None:
+            relief_km = max(float(relief_m), 0.0) / 1000.0
+            amp += min(_SEASON_RELIEF_GAIN_C_PER_KM * relief_km, _SEASON_RELIEF_MAX_C)
+        return np.asarray(tilt_factor * min(amp, _SEASON_MAX_AMPLITUDE_C) * seasonal_factor, dtype=float)
+    lat_term = _SEASON_LAT_AMPLITUDE_C * (np.abs(lat_deg) / 90.0) ** _SEASON_LAT_EXPONENT
+    amplitude = lat_term * (1.0 + _SEASON_CONTINENTAL_GAIN * cont) + _SEASON_CONTINENTAL_OFFSET_C * cont
+    del lat_term
+    if relief_m is not None:
+        relief_arr = np.asarray(relief_m, dtype=float)
+        if relief_arr.ndim == 0:
+            relief_boost = min(_SEASON_RELIEF_GAIN_C_PER_KM * (max(float(relief_arr), 0.0) / 1000.0), _SEASON_RELIEF_MAX_C)
+            amplitude += relief_boost
+        else:
+            relief_km = np.clip(relief_arr, 0.0, None)
+            relief_km /= 1000.0
+            relief_km *= _SEASON_RELIEF_GAIN_C_PER_KM
+            np.minimum(relief_km, _SEASON_RELIEF_MAX_C, out=relief_km)
+            if amplitude.shape == relief_km.shape:
+                amplitude += relief_km
+            else:
+                amplitude = amplitude + relief_km
+            del relief_km
+    np.minimum(amplitude, _SEASON_MAX_AMPLITUDE_C, out=amplitude)
+    amplitude *= tilt_factor
+    amplitude *= seasonal_factor
+    return amplitude
 
 
 def seasonal_temp_amplitude(
     lat_deg: np.ndarray, continentality: np.ndarray, axial_tilt_deg: float, relief_m: np.ndarray | None = None,
     *, pressure_factor: float = 1.0, year_factor: float = 1.0,
+    orbit: "planet.OrbitSeason | None" = None,
 ) -> np.ndarray:
     """Half of (warmest-month mean - coldest-month mean), same shape as `lat_deg`.
     `continentality` is 0 at the coast, 1 deep in a landmass' interior. `relief_m` (height
     above sea level, metres; negative reads as 0) adds the mountain boost above; omitted, the
-    amplitude is the Köppen synthesis exactly."""
+    amplitude is the Köppen synthesis exactly.
+
+    When `orbit` is supplied with `eccentricity > 0`, adds the direct annual eccentric flux
+    harmonic via `planet.compose_orbital_amplitude`, capped at `max(tilt_factor, 1) * 33 * sf`.
+    Interior high-latitude cells already at the 33 °C limit get no extra northern boost at
+    ϖ = 90°, while their southern counterparts still shrink. Precipitation seasonality
+    (`_precip_season`) remains tilt-only (#1290)."""
     lat_deg = np.asarray(lat_deg, dtype=float)
     cont = np.clip(np.asarray(continentality, dtype=float), 0.0, 1.0)
     tilt_factor = np.clip(axial_tilt_deg / _SEASON_TILT_REFERENCE_DEG, 0.0, 1.7)
-    lat_term = _SEASON_LAT_AMPLITUDE_C * (np.abs(lat_deg) / 90.0) ** _SEASON_LAT_EXPONENT
-    amplitude = lat_term * (1.0 + _SEASON_CONTINENTAL_GAIN * cont) + _SEASON_CONTINENTAL_OFFSET_C * cont
-    if relief_m is not None:
-        relief_km = np.clip(np.asarray(relief_m, dtype=float), 0.0, None) / 1000.0
-        amplitude = amplitude + np.minimum(_SEASON_RELIEF_GAIN_C_PER_KM * relief_km, _SEASON_RELIEF_MAX_C)
     seasonal_factor = pressure_factor * year_factor
-    return tilt_factor * np.minimum(amplitude, _SEASON_MAX_AMPLITUDE_C) * seasonal_factor
+    amplitude = _seasonal_temp_amplitude_impl(lat_deg, cont, float(tilt_factor), relief_m, seasonal_factor)
+    if orbit is None or orbit.eccentricity == 0.0:
+        return amplitude
+    return _apply_orbital_season(amplitude, lat_deg, cont, axial_tilt_deg, tilt_factor, seasonal_factor, orbit)
 
 
 def _precip_season(lat_deg: np.ndarray, season_strength: float | np.ndarray = 1.0) -> tuple[np.ndarray, np.ndarray]:
@@ -384,12 +473,14 @@ def _months_above(t_annual: np.ndarray, amplitude: np.ndarray, threshold_c: floa
 def _seasonal_extremes(
     t_annual: np.ndarray, precip_mm: np.ndarray, lat_deg: np.ndarray, continentality: np.ndarray, axial_tilt_deg: float,
     *, pressure_factor: float = 1.0, year_factor: float = 1.0,
+    orbit: "planet.OrbitSeason | None" = None,
 ):
     """Everything the Köppen decision needs beyond the raw annual pair, all same-shape:
     (t_cold, t_warm, amplitude, driest_month_mm, wettest_summer_month_mm,
     driest_summer_month_mm, wettest_winter_month_mm, summer_share)."""
     amplitude = seasonal_temp_amplitude(
-        lat_deg, continentality, axial_tilt_deg, pressure_factor=pressure_factor, year_factor=year_factor,
+        lat_deg, continentality, axial_tilt_deg,
+        pressure_factor=pressure_factor, year_factor=year_factor, orbit=orbit,
     )
     t_annual = np.asarray(t_annual, dtype=float)
     precip_mm = np.asarray(precip_mm, dtype=float)
@@ -539,6 +630,7 @@ def classify_koppen(
     *,
     pressure_factor: float = 1.0,
     year_factor: float = 1.0,
+    orbit: "planet.OrbitSeason | None" = None,
 ) -> np.ndarray:
     """Per-cell Köppen id (index into BIOME_NAMES/KOPPEN_CODES). Standard A/B/C/D/E thresholds,
     with the coldest/warmest-month temperature and seasonal precipitation split synthesized
@@ -556,7 +648,7 @@ def classify_koppen(
         driest_month, wettest_summer_month, driest_summer_month, wettest_winter_month, summer_share,
     ) = _seasonal_extremes(
         t_annual, precip_mm, lat_deg, continentality, axial_tilt_deg,
-        pressure_factor=pressure_factor, year_factor=year_factor,
+        pressure_factor=pressure_factor, year_factor=year_factor, orbit=orbit,
     )
 
     # --- Arid (B) dryness threshold: 20*T + {280 summer-wet | 140 even | 0 winter-wet} ---
@@ -639,6 +731,7 @@ def classify_koppen_soft(
     *,
     pressure_factor: float = 1.0,
     year_factor: float = 1.0,
+    orbit: "planet.OrbitSeason | None" = None,
 ) -> np.ndarray:
     """Fuzzy sibling of classify_koppen: same decision tree, same condition order, every hard
     comparison replaced by a soft one (see the "Soft classification" section above). Returns an
@@ -657,7 +750,7 @@ def classify_koppen_soft(
         driest_month, wettest_summer_month, driest_summer_month, wettest_winter_month, summer_share,
     ) = _seasonal_extremes(
         t_annual, precip_mm, lat_deg, continentality, axial_tilt_deg,
-        pressure_factor=pressure_factor, year_factor=year_factor,
+        pressure_factor=pressure_factor, year_factor=year_factor, orbit=orbit,
     )
     TC = _SOFT_TEMP_BLEND_C
 
@@ -880,6 +973,7 @@ def classify_biomes(
     pressure_factor: float = 1.0,
     year_factor: float = 1.0,
     planet_radius_km: float = PLANET_RADIUS_KM,
+    orbit: "planet.OrbitSeason | None" = None,
 ) -> np.ndarray:
     """Per-cell class id: land cells classified by classify_koppen, ocean cells by
     classify_pelagic, with `is_ocean` settling the split. Stays a pure any-shape band lookup
@@ -899,7 +993,7 @@ def classify_biomes(
 
     land_ids = classify_koppen(
         temp, precip, lat_deg, continentality, axial_tilt_deg,
-        pressure_factor=pressure_factor, year_factor=year_factor,
+        pressure_factor=pressure_factor, year_factor=year_factor, orbit=orbit,
     )
     ocean_ids = classify_pelagic(
         temp, lat_deg, dist_to_land_rad, has_sea_ice, planet_radius_km=planet_radius_km,
@@ -920,6 +1014,7 @@ def classify_biomes_soft(
     has_sea_ice: np.ndarray | None = None,
     pressure_factor: float = 1.0,
     year_factor: float = 1.0,
+    orbit: "planet.OrbitSeason | None" = None,
 ) -> np.ndarray:
     """Fuzzy sibling of classify_biomes: (len(BIOME_NAMES), *temperature_c.shape) per-cell
     class-membership weights, summing to 1 along axis 0 -- land cells from
@@ -933,7 +1028,7 @@ def classify_biomes_soft(
 
     land_weights = classify_koppen_soft(
         temp, precip, lat_deg, continentality, axial_tilt_deg,
-        pressure_factor=pressure_factor, year_factor=year_factor,
+        pressure_factor=pressure_factor, year_factor=year_factor, orbit=orbit,
     )
     ocean_weights = classify_pelagic_soft(
         temp, lat_deg, dist_to_land_rad, has_sea_ice, planet_radius_km=planet_radius_km,
@@ -1049,6 +1144,7 @@ def _smooth_biome_classify(
     pressure_factor: float = 1.0,
     year_factor: float = 1.0,
     planet_radius_km: float = PLANET_RADIUS_KM,
+    orbit: "planet.OrbitSeason | None" = None,
 ):
     """Shared implementation behind smooth_biome_field and smooth_biome_field_blend: classify,
     then run the neighbour-vote cleanup. Returns (biome_ids, overridden, continentality,
@@ -1074,7 +1170,7 @@ def _smooth_biome_classify(
         lat_deg=lat_grid, axial_tilt_deg=axial_tilt_deg, continentality=continentality,
         dist_to_land_rad=dist_to_land_rad, has_sea_ice=has_sea_ice,
         pressure_factor=pressure_factor, year_factor=year_factor,
-        planet_radius_km=planet_radius_km,
+        planet_radius_km=planet_radius_km, orbit=orbit,
     )
 
     land = ~is_ocean
@@ -1134,6 +1230,7 @@ def smooth_biome_field(
     pressure_factor: float = 1.0,
     year_factor: float = 1.0,
     planet_radius_km: float = PLANET_RADIUS_KM,
+    orbit: "planet.OrbitSeason | None" = None,
 ) -> np.ndarray:
     """classify_biomes plus the stateless boundary-cleanup pass -- this is the classification
     the Biome/Combined map views and /world/stats use, while `classify_biomes` stays the raw
@@ -1144,7 +1241,7 @@ def smooth_biome_field(
     if elev_arr.ndim != 2:
         raise ValueError("smooth_biome_field needs 2D grid inputs; use classify_biomes for a flat array")
     use_rust, lat_1d = _can_use_rust_biomes(elev_arr, lat_deg)
-    if use_rust and lat_1d is not None:
+    if use_rust and lat_1d is not None and (orbit is None or orbit.eccentricity == 0.0):
         biome_ids, _share, _ru = _biomes_rust.smooth_biome_field_blend(
             temperature_c,
             precipitation_mm,
@@ -1162,7 +1259,7 @@ def smooth_biome_field(
         temperature_c, precipitation_mm, elev_arr, slope, is_ocean, sea_level_m,
         lat_deg, axial_tilt_deg, has_sea_ice,
         pressure_factor=pressure_factor, year_factor=year_factor,
-        planet_radius_km=planet_radius_km,
+        planet_radius_km=planet_radius_km, orbit=orbit,
     )
     return biome_ids
 
@@ -1190,6 +1287,7 @@ def smooth_biome_field_blend(
     pressure_factor: float = 1.0,
     year_factor: float = 1.0,
     planet_radius_km: float = PLANET_RADIUS_KM,
+    orbit: "planet.OrbitSeason | None" = None,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Like smooth_biome_field, but also returns what render_image.py's Biome/Combined views
     need to paint a blended boundary instead of a flat one: (winner_ids, winner_share,
@@ -1210,7 +1308,7 @@ def smooth_biome_field_blend(
     if elev_arr.ndim != 2:
         raise ValueError("smooth_biome_field needs 2D grid inputs; use classify_biomes for a flat array")
     use_rust, lat_1d = _can_use_rust_biomes(elev_arr, lat_deg)
-    if use_rust and lat_1d is not None:
+    if use_rust and lat_1d is not None and (orbit is None or orbit.eccentricity == 0.0):
         return _biomes_rust.smooth_biome_field_blend(
             temperature_c,
             precipitation_mm,
@@ -1227,7 +1325,7 @@ def smooth_biome_field_blend(
         temperature_c, precipitation_mm, elev_arr, slope, is_ocean, sea_level_m,
         lat_deg, axial_tilt_deg, has_sea_ice,
         pressure_factor=pressure_factor, year_factor=year_factor,
-        planet_radius_km=planet_radius_km,
+        planet_radius_km=planet_radius_km, orbit=orbit,
     )
 
     soft_ice = has_sea_ice if sea_ice_weight is None else sea_ice_weight
@@ -1235,7 +1333,7 @@ def smooth_biome_field_blend(
         temperature_c, precipitation_mm, is_ocean, lat_deg=lat_grid, axial_tilt_deg=axial_tilt_deg,
         continentality=continentality, dist_to_land_rad=dist_to_land_rad, has_sea_ice=soft_ice,
         pressure_factor=pressure_factor, year_factor=year_factor,
-        planet_radius_km=planet_radius_km,
+        planet_radius_km=planet_radius_km, orbit=orbit,
     )
     winner_w = np.take_along_axis(weights, biome_ids[None, ...], axis=0)[0]
     runner_up_pool = weights.copy()

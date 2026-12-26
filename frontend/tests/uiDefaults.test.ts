@@ -77,6 +77,8 @@ describe("uiDefaults (#1007)", () => {
       moonWobbleCoupling: 0,
       dayLengthHours: 23.9345,
       yearLengthEarthYears: 1,
+      eccentricity: 0,
+      perihelionLongitudeDeg: 282.9,
     });
   });
 
