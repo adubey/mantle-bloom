@@ -3699,6 +3699,43 @@ def test_planet_generate_and_controls_surface(client):
     assert world.water_inventory_multiplier == 1.5
 
 
+@pytest.mark.usefixtures("climate_on")
+def test_lunar_controls_update_climate_and_reject_invalid_edits_atomically(client):
+    _post_generate(client, json={
+        "seed": 14, "num_plates": 6, "climate_density": 0.5, "fluid_density": 0.5,
+        "moon_distance_km": 768800, "moon_wobble_coupling": 0.5, "obliquity_wobble_deg": 6,
+    })
+    world = _default_session.world
+    state = client.get("/world/controls").json()
+    assert state["moon_distance_km"] == 768800
+    assert state["moon_wobble_coupling"] == 0.5
+    assert state["tidal_index"] == 0.125
+    assert state["tidal_range_m"] == pytest.approx(0.536 / 8, abs=0.001)
+    assert state["effective_obliquity_wobble_deg"] > 6
+    assert state["effective_obliquity_wobble_period_years"] > 41000
+    assert any("proxy" in w for w in state["validity_warnings"])
+
+    _post_step(client, json={"years": 10000.0})
+    for edit in ({"moon_distance_km": 192200}, {"moon_wobble_coupling": 1}):
+        before = world.climate_cache.forcing.effective_axial_tilt_deg
+        response = client.post("/world/controls", json=edit)
+        assert response.status_code == 200
+        state = response.json()
+        assert edit.items() <= state.items()
+        assert state["tidal_index"] == 8
+        assert state["obliquity_wobble_deg"] == 6
+        assert state["effective_obliquity_wobble_deg"] < 6
+        assert state["effective_axial_tilt_deg"] != before
+        assert world.climate_cache.forcing.effective_axial_tilt_deg == state["effective_axial_tilt_deg"]
+
+    cache = world.climate_cache
+    for bad in ({"moon_distance_km": 0}, {"moon_wobble_coupling": 1.1}):
+        assert client.post("/world/controls", json={"moon_count": 0, **bad}).status_code == 400
+        assert client.post("/world/generate", json={"seed": 2, **bad}).status_code == 400
+    assert _default_session.world is world and world.climate_cache is cache
+    assert world.moon_count == 1
+
+
 def test_non_earth_radius_and_gravity_generate_and_invalid_stays_atomic(client):
     response = _post_generate(client, json={
         "seed": 12, "num_plates": 6,
