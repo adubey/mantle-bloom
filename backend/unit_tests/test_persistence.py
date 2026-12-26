@@ -1190,6 +1190,7 @@ def test_pre_rfc_nondefault_solar_climate_cache_is_rebuilt_on_load():
 def test_save_errors_identity_and_isolated_import():
     import subprocess
     import sys
+    from pathlib import Path
 
     from app import save_errors
 
@@ -1200,21 +1201,31 @@ def test_save_errors_identity_and_isolated_import():
     assert issubclass(save_errors.CorruptSaveError, save_errors.SaveFormatError)
     assert issubclass(save_errors.UnsupportedSaveVersionError, save_errors.SaveFormatError)
 
+    backend_dir = Path(__file__).resolve().parents[1]
     proc = subprocess.run(
         [
             sys.executable,
             "-c",
             (
                 "import sys; import app.save_errors; "
-                "loaded = [m for m in ('app.world', 'app.persistence', 'app.npz_save') if m in sys.modules]; "
+                "loaded = [m for m in sys.modules if m.startswith('app.') and m != 'app.save_errors']; "
                 "assert not loaded, loaded"
             ),
         ],
+        cwd=backend_dir,
         check=True,
         capture_output=True,
         text=True,
     )
     assert proc.returncode == 0
+
+
+def test_corrupt_pickle_raises_corrupt_across_bytes_and_file():
+    payload = b"not a valid pickle or zip"
+    with pytest.raises(persistence.CorruptSaveError, match="not a readable mantle-bloom save"):
+        persistence.load_world_bytes(payload)
+    with pytest.raises(persistence.CorruptSaveError, match="not a readable mantle-bloom save"):
+        persistence.load_world_file(io.BytesIO(payload))
 
 
 def test_pickled_future_quad_version_raises_unsupported_through_bytes_and_file(make_save_world, monkeypatch):
