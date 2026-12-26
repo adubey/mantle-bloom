@@ -512,8 +512,8 @@ class Plate(PlateSurface, abc.ABC):
     @abc.abstractmethod
     def collect(self, field_name: str) -> np.ndarray:
         """Every node's current `field_name` value (any `surface_fields.SURFACE_FIELDS` name),
-        concatenated in this plate's own node order. Empty
-        (`np.zeros(0)`, or `dtype=bool` for "is_volcano") if this plate has no nodes."""
+        concatenated in this plate's own node order. Empty array with the field's
+        `SURFACE_FIELDS` dtype if this plate has no nodes."""
         ...
 
     @abc.abstractmethod
@@ -818,7 +818,7 @@ def _collect_all(plate_list: list[Plate], field_name: str) -> np.ndarray:
     plate's own `collect`, through the abstract `Plate` interface."""
     chunks = [p.collect(field_name) for p in plate_list if p.node_count() > 0]
     if not chunks:
-        return np.zeros(0, dtype=bool) if field_name == "is_volcano" else np.zeros(0)
+        return np.zeros(0, dtype=SURFACE_FIELDS[field_name].dtype)
     return np.concatenate(chunks, axis=0)
 
 
@@ -872,6 +872,42 @@ def collect_all_channel_width(plate_list: list[Plate]) -> np.ndarray:
 
 def collect_all_is_volcano(plate_list: list[Plate]) -> np.ndarray:
     return _collect_all(plate_list, "is_volcano")
+
+
+def collect_all_volcano_marker(plate_list: list[Plate]) -> np.ndarray:
+    """Display-only arc and hotspot-tail volcano provenance (#1316)."""
+    return _collect_all(plate_list, "volcano_marker")
+
+
+def collect_all_volcano_visible(plate_list: list[Plate]) -> np.ndarray:
+    """Every plate's visible volcano mask (`is_volcano | volcano_marker`) without
+    collecting eruption countdowns (#1316)."""
+    return collect_all_is_volcano(plate_list) | collect_all_volcano_marker(plate_list)
+
+
+def volcano_display_masks(
+    is_volcano: np.ndarray,
+    volcano_marker: np.ndarray,
+    volcano_active_years_remaining: np.ndarray,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Return `(visible, active)` masks for presentation consumers (#1316).
+
+    `volcano_marker` contributes visibility only; eruption activity remains strictly tied
+    to physical `is_volcano` vents with positive remaining lifetime.
+    """
+    physical = np.asarray(is_volcano, dtype=bool)
+    marker = np.asarray(volcano_marker, dtype=bool)
+    remaining = np.asarray(volcano_active_years_remaining, dtype=float)
+    return physical | marker, physical & (remaining > 0.0)
+
+
+def collect_all_volcano_display(plate_list: list[Plate]) -> tuple[np.ndarray, np.ndarray]:
+    """Every plate's `(visible, active)` volcano display masks (#1316)."""
+    return volcano_display_masks(
+        collect_all_is_volcano(plate_list),
+        collect_all_volcano_marker(plate_list),
+        collect_all_volcano_active_years_remaining(plate_list),
+    )
 
 
 def collect_all_volcano_active_years_remaining(plate_list: list[Plate]) -> np.ndarray:

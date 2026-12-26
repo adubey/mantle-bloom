@@ -372,9 +372,60 @@ def _sized_ocean_fields(count):
         "crust_type_code": np.full(count, CRUST_TYPE_OCEANIC),
         "glacier_depth": np.zeros(count),
         "is_volcano": np.zeros(count, dtype=bool),
+        "volcano_marker": np.zeros(count, dtype=bool),
         "volcano_active_years_remaining": np.zeros(count),
         "moho_thermal_lag_c": np.zeros(count),
     }
+
+
+def test_cross_section_draws_dormant_marker_and_suppresses_coincident_tail_glyph(monkeypatch):
+    """Milestone 1 (#1316): marker-only nodes render as dormant cutaways, keep active
+    overlap active, and suppress the redundant surface tail ellipse on the same sample."""
+    import base64
+    from io import BytesIO
+    from PIL import Image
+
+    seen_cutaways = []
+    seen_glyphs = []
+    orig_cutaway = cross_section._draw_volcano_cutaway
+    orig_glyphs = cross_section._draw_sample_glyphs
+
+    def spy_cutaway(draw, frame, angle, elev_km, hc_km, is_active):
+        seen_cutaways.append(bool(is_active))
+        return orig_cutaway(draw, frame, angle, elev_km, hc_km, is_active)
+
+    def spy_glyphs(draw, x, top, parcel_strength, plume_role, line):
+        seen_glyphs.append(plume_role)
+        return orig_glyphs(draw, x, top, parcel_strength, plume_role, line)
+
+    monkeypatch.setattr(cross_section, "_draw_volcano_cutaway", spy_cutaway)
+    monkeypatch.setattr(cross_section, "_draw_sample_glyphs", spy_glyphs)
+
+    def sample_fields(_world, points):
+        n = len(points)
+        fields = _sized_ocean_fields(n)
+        node_ids = np.arange(n, dtype=np.int64)
+        mid = (n // 2) // 2
+        # Contiguous 3-sample run owned by node 99999: cone sits at `mid`, while the
+        # tail marker sits at the offset sample `mid - 1` of the same node (#1316).
+        node_ids[mid - 1:mid + 2] = 99999
+        fields["nearest_node"] = node_ids
+        fields["volcano_marker"][mid - 1:mid + 2] = True
+        return fields, np.zeros(n, dtype=bool), points
+
+    monkeypatch.setattr(cross_section, "_sample_fields", sample_fields)
+    monkeypatch.setattr(cross_section, "_biome_colors", lambda _w, pts, _e: np.zeros((len(pts), 3)))
+    monkeypatch.setattr(cross_section, "_merge_plume_markers", lambda _w, pts, _s: {len(pts) // 2 - 1: "tail"})
+    monkeypatch.setattr(cross_section.mantle, "world_flow_at", lambda _w, pts: np.zeros_like(pts))
+    world = SimpleNamespace(
+        node_density=2.0, planet_radius_km=6371.0, sea_level_m=0.0, plates=[], faults=[],
+        boundary_faults=[], pending_magma_parcels=[], mantle_plumes=[], mantle_centers=[],
+        steps_taken=0, elapsed_years=0.0,
+    )
+    png_b64, _meta = cross_section.render_png_base64(world, 0.0, 0, 320, 180, show_plumes=True, show_slabs=False)
+    assert Image.open(BytesIO(base64.b64decode(png_b64))).size == (320, 180)
+    assert seen_cutaways == [False]
+    assert "tail" not in seen_glyphs
 
 
 def test_render_draws_conduit_for_every_tail_marker_at_fractional_widths(monkeypatch):

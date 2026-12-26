@@ -3601,10 +3601,12 @@ def list_earthquakes(world_id: str) -> dict:
 
 @app.get("/worlds/{world_id}/volcanoes")
 def list_volcanoes(world_id: str) -> dict:
-    """Every current volcano node (see volcanism.py / elevation_lines.is_volcano) as plain
-    JSON, for the "Plates & Faults" view's overlay -- un-rotated/true-frame world positions,
-    the client projects and draws them itself. `active` is true while the node still has
-    eruption potential (`volcano_active_years_remaining > 0`). `404` if no world yet."""
+    """Every visible volcano node (`is_volcano | volcano_marker`) as plain JSON for the
+    "Plates & Faults" view's overlay -- un-rotated/true-frame world positions, the client
+    projects and draws them itself. `active` is true only while a physical `is_volcano`
+    vent still has eruption potential (`volcano_active_years_remaining > 0`); marker-only
+    arc and hotspot-tail entries always report `active: false` (#1316). `404` if no world
+    yet."""
     session = _session_or_404(world_id)
     world = _require_world(session)
     with session.lock:
@@ -3612,11 +3614,10 @@ def list_volcanoes(world_id: str) -> dict:
         if collected is None:
             return {"elapsed_years": world.elapsed_years, "volcanoes": []}
         points, _elev, _owner = collected
-        is_volcano = plates.collect_all_is_volcano(world.plates)
-        active_remaining = plates.collect_all_volcano_active_years_remaining(world.plates)
-        idx = np.flatnonzero(is_volcano)
+        visible, active = plates.collect_all_volcano_display(world.plates)
+        idx = np.flatnonzero(visible)
         volcanoes = [
-            {"position": _round_coords(points[i]), "active": bool(active_remaining[i] > 0)}
+            {"position": _round_coords(points[i]), "active": bool(active[i])}
             for i in idx
         ]
         return {"elapsed_years": world.elapsed_years, "volcanoes": volcanoes}
