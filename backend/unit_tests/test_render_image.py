@@ -2013,3 +2013,23 @@ def test_rendering_legacy_cached_climate_skips_wind_solver_geometry(monkeypatch)
     png = render_image.render_png(world, "eckert4", "wind", 400, 222)
     with Image.open(io.BytesIO(png)) as image:
         assert image.size == (400, 222)
+
+
+def test_volcano_marker_paints_plates_view_without_changing_elevation_render(default_world):
+    """Issue #1316: `volcano_marker` appears in `_render_grid_arrays` and the `plates`
+    view while leaving the `elevation` raster byte-identical."""
+    plate = default_world.plates[0]
+    elev_before = render_image.render_png(default_world, "eckert4", "elevation", 320, 180)
+    marker = np.ones(plate.node_count(), dtype=bool)
+    plate.set_fields_on_plate(volcano_marker=marker, is_volcano=np.zeros(plate.node_count(), dtype=bool))
+    elev_after = render_image.render_png(default_world, "eckert4", "elevation", 320, 180)
+    assert elev_after == elev_before
+
+    grid = render_image._render_grid_arrays(default_world, "eckert4", np.eye(3))
+    assert grid is not None
+    assert np.any(grid[5])  # is_volcano display mask includes marker-only nodes
+    plates_png = render_image.render_png(default_world, "eckert4", "plates", 320, 180)
+    with Image.open(io.BytesIO(plates_png)) as image:
+        arr = np.asarray(image)
+    volcano_rgb = np.array(render_image.VOLCANO_COLOR_RGB, dtype=np.uint8)
+    assert np.any(np.all(arr == volcano_rgb, axis=-1))

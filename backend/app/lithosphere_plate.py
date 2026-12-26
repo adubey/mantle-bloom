@@ -662,15 +662,20 @@ def _mark_arc_volcanoes(
     keys = np.asarray(raw_keys, dtype=np.int64) if raw_keys is not None else np.arange(len(marker), dtype=np.int64)
     order = np.lexsort((keys[candidates], dist_to_neighbor[candidates]))
     ordered = candidates[order]
-    # Normalize unit vectors defensively so chord threshold matches angular distance.
+    # Normalize only candidates and already-marked nodes so sparse margins avoid
+    # scanning the full plate (#1316).
     pts = np.asarray(ctx.own_points, dtype=float)
-    norms = np.linalg.norm(pts, axis=1, keepdims=True)
-    unit = np.divide(pts, np.maximum(norms, 1e-12))
+    def _unit(indices: np.ndarray) -> np.ndarray:
+        sub = pts[indices]
+        norms = np.linalg.norm(sub, axis=1, keepdims=True)
+        return np.divide(sub, np.maximum(norms, 1e-12))
+
     excl_chord = 2.0 * np.sin(0.5 * _ARC_MARKER_EXCLUSION_SPACINGS * spacing)
     excl_chord_sq = excl_chord * excl_chord
-    accepted_pts: list[np.ndarray] = [unit[i] for i in np.flatnonzero(marker)]
-    for idx in ordered:
-        p = unit[idx]
+    prior_idx = np.flatnonzero(marker)
+    accepted_pts: list[np.ndarray] = list(_unit(prior_idx)) if len(prior_idx) else []
+    cand_unit = _unit(ordered)
+    for idx, p in zip(ordered, cand_unit):
         if any(float(np.dot(p - q, p - q)) <= excl_chord_sq for q in accepted_pts):
             continue
         marker[idx] = True

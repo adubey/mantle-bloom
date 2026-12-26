@@ -3,7 +3,7 @@
 Usage:
   backend/.venv/bin/python bin/debug/volcano_marker_parity.py run \\
     --load <save.mbworld> --split-method great_circle|rift_lines \\
-    --steps 20 --step-years 100000 --checkpoint-every 10 \\
+    --steps 200 --step-years 100000 --checkpoint-every 100 \\
     --arm baseline|branch --out <dir>
 
   backend/.venv/bin/python bin/debug/volcano_marker_parity.py compare <base_dir> <branch_dir>
@@ -15,6 +15,8 @@ so each arm imports its own ``app`` package and compiled Rust extension.
 from __future__ import annotations
 
 import argparse
+import dataclasses
+import hashlib
 import json
 import os
 import resource
@@ -33,34 +35,86 @@ def _bootstrap_backend() -> None:
         sys.path.insert(0, backend)
 
 
-def _ledger_snapshot(world) -> dict[str, dict[str, float]]:
-    from app import continental_ledger, cratons, terranes
+def _normalize_ledger(value):
+    if dataclasses.is_dataclass(value) and not isinstance(value, type):
+        return _normalize_ledger(dataclasses.asdict(value))
+    if isinstance(value, dict):
+        return {str(k): _normalize_ledger(v) for k, v in sorted(value.items())}
+    if isinstance(value, (list, tuple)):
+        return [_normalize_ledger(v) for v in value]
+    if isinstance(value, (int, float, np.integer, np.floating)):
+        return float(value)
+    return value
 
-    out: dict[str, dict[str, float]] = {}
-    for label, mod in (
-        ("continental", continental_ledger),
-        ("craton", cratons),
-    ):
-        raw = getattr(world, f"{label}_material_ledger", None)
-        if isinstance(raw, dict):
-            out[label] = {k: float(v) for k, v in raw.items() if isinstance(v, (int, float))}
-    _ = mod
-    terr = getattr(world, "terrane_ledger", None)
-    if isinstance(terr, dict):
-        for src in terranes.SOURCES:
-            if src in terr:
-                out[f"terrane_{src}"] = {
-                    k: float(v) for k, v in terr[src].items() if isinstance(v, (int, float))
-                }
+
+def _ledger_snapshot(world) -> dict:
+    names = (
+        "continental_material_ledger",
+        "craton_ledger",
+        "buoyant_crust_ledger",
+        "mobile_cover_ledger",
+        "hm_source_sink_ledger",
+        "orogenic_relief_budget",
+        "slab_ledger",
+    )
+    out: dict = {}
+    for name in names:
+        raw = getattr(world, name, None)
+        if raw is not None:
+            out[name] = _normalize_ledger(raw)
     return out
 
 
-def _marker_metrics(world) -> dict[str, float | int]:
+def _plume_digest(world) -> str:
+    payload = [
+        (
+            int(p.plume_id),
+            [float(x) for x in p.position],
+            float(getattr(p, "head_remaining_m3", 0.0)),
+            float(getattr(p, "tail_flux_m3_per_yr", 0.0)),
+            float(getattr(p, "tail_end_years", 0.0)),
+        )
+        for p in sorted(world.mantle_plumes, key=lambda pl: int(pl.plume_id))
+    ]
+    return hashlib.sha256(json.dumps(payload).encode("utf-8")).hexdigest()
+
+
+def _pending_magma_digest(world) -> str:
+    parcels = getattr(world, "pending_magma_parcels", ()) or ()
+    payload = [
+        (
+            int(getattr(p, "plate_id", -1)),
+            float(getattr(p, "volume_m3", 0.0)),
+            [float(x) for x in getattr(p, "origin_xyz", ())],
+        )
+        for p in parcels
+    ]
+    return hashlib.sha256(json.dumps(payload).encode("utf-8")).hexdigest()
+
+
+def _cell_keys_digest(world) -> str:
+    h = hashlib.sha256()
+    for p in sorted(world.plates, key=lambda pl: pl.plate_id):
+        h.update(np.int64([p.plate_id, p.node_count()]).tobytes())
+        keys = getattr(p, "cell_keys", None)
+        if keys is not None and p.node_count() > 0:
+            h.update(np.ascontiguousarray(keys, dtype=np.int64).tobytes())
+    return h.hexdigest()
+
+
+def _marker_metrics(world, arc_added: int, tail_added: int) -> dict[str, float | int]:
     from app.elevation_lines import effective_is_continental_from_codes, line_spacing_rad
     from app.surface_fields import SURFACE_FIELDS
 
     if "volcano_marker" not in SURFACE_FIELDS:
-        return {"has_field": 0, "marked_cells": 0, "physical_volcanoes": 0, "marked_cont_area_frac": 0.0}
+        return {
+            "has_field": 0,
+            "marked_cells": 0,
+            "physical_volcanoes": 0,
+            "marked_cont_area_frac": 0.0,
+            "arc_added": 0,
+            "tail_added": 0,
+        }
 
     spacing = line_spacing_rad(world.node_density)
     marked_cells = 0
@@ -85,10 +139,14 @@ def _marker_metrics(world) -> dict[str, float | int]:
         "marked_cells": marked_cells,
         "physical_volcanoes": physical_volcanoes,
         "marked_cont_area_frac": frac,
+        "arc_added": arc_added,
+        "tail_added": tail_added,
     }
 
 
-def _step_record(world, step: int, arm: str, wall_s: float, topo_bumps: int) -> dict:
+def _step_record(
+    world, step: int, arm: str, wall_s: float, topo_bumps: int, arc_added: int, tail_added: int
+) -> dict:
     from app import surface_parity as sp
     from app.surface_fields import SURFACE_FIELDS
 
@@ -97,26 +155,53 @@ def _step_record(world, step: int, arm: str, wall_s: float, topo_bumps: int) -> 
         [int(p.plate_id), int(p.node_count()), int(getattr(p, "topology_revision", 0))]
         for p in sorted(world.plates, key=lambda pl: pl.plate_id)
     ]
-    rec = {
+    return {
         "step": step,
         "elapsed_years": float(world.elapsed_years),
         "state_hash": sp.state_hash(world, exclude=exclude) if exclude else sp.state_hash(world),
+        "cell_keys_digest": _cell_keys_digest(world),
         "plates": plate_summary,
         "plume_count": len(world.mantle_plumes),
         "plume_heads_emplaced": int(getattr(world, "plume_heads_emplaced", 0)),
+        "plume_digest": _plume_digest(world),
         "pending_magma": len(getattr(world, "pending_magma_parcels", ()) or ()),
+        "pending_magma_digest": _pending_magma_digest(world),
+        "event_count": len(getattr(world, "events", ()) or ()),
         "topo_bumps": topo_bumps,
         "ledgers": _ledger_snapshot(world),
-        "markers": _marker_metrics(world),
+        "markers": _marker_metrics(world, arc_added, tail_added),
         "wall_s": wall_s,
     }
-    return rec
+
+
+def _install_source_spies(counts: dict[str, int]) -> None:
+    from app import lithosphere_plate, plumes
+
+    orig_arc = lithosphere_plate._mark_arc_volcanoes
+    orig_tail = plumes._mark_hotspot_tail
+
+    def spy_arc(plate, ctx, existing_marker, continental0, years):
+        before = int(np.asarray(existing_marker, dtype=bool).sum())
+        out = orig_arc(plate, ctx, existing_marker, continental0, years)
+        counts["arc"] += max(0, int(out.sum()) - before)
+        return out
+
+    def spy_tail(candidates):
+        if candidates:
+            _d, _pid, _key, entry, idx = min(candidates, key=lambda c: c[:3])
+            if not entry["volcano_marker"][idx]:
+                counts["tail"] += 1
+        return orig_tail(candidates)
+
+    lithosphere_plate._mark_arc_volcanoes = spy_arc
+    plumes._mark_hotspot_tail = spy_tail
 
 
 def cmd_run(args: argparse.Namespace) -> int:
     _bootstrap_backend()
     from app import persistence
     from app import world as world_mod
+    from app.surface_fields import SURFACE_FIELDS
 
     out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -124,8 +209,13 @@ def cmd_run(args: argparse.Namespace) -> int:
     world.split_method = args.split_method
     world.simulate_climate_biomes = False
 
+    counts = {"arc": 0, "tail": 0}
+    if args.arm == "branch" and "volcano_marker" in SURFACE_FIELDS:
+        _install_source_spies(counts)
+
     prev_revs = {p.plate_id: int(getattr(p, "topology_revision", 0)) for p in world.plates}
-    records = [_step_record(world, 0, args.arm, 0.0, 0)]
+    records = [_step_record(world, 0, args.arm, 0.0, 0, 0, 0)]
+    checkpoints = [0]
     total_wall = 0.0
     total_topo_bumps = 0
     for step in range(1, args.steps + 1):
@@ -139,7 +229,9 @@ def cmd_run(args: argparse.Namespace) -> int:
         ) + sum(1 for pid in prev_revs if pid not in cur_revs)
         total_topo_bumps += bumps
         prev_revs = cur_revs
-        records.append(_step_record(world, step, args.arm, dt, bumps))
+        records.append(_step_record(world, step, args.arm, dt, bumps, counts["arc"], counts["tail"]))
+        if args.checkpoint_every > 0 and step % args.checkpoint_every == 0:
+            checkpoints.append(step)
 
     peak_rss_mb = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / (1024 * 1024)
     summary = {
@@ -147,18 +239,20 @@ def cmd_run(args: argparse.Namespace) -> int:
         "split_method": args.split_method,
         "steps": args.steps,
         "step_years": args.step_years,
+        "checkpoint_every": args.checkpoint_every,
+        "checkpoints": checkpoints,
         "total_wall_s": total_wall,
         "total_topo_bumps": total_topo_bumps,
         "peak_rss_mb": peak_rss_mb,
         "records": records,
     }
     (out_dir / "summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+    final_m = records[-1]["markers"]
     print(
-        f"{args.arm} ({args.split_method}): {args.steps} steps, "
-        f"wall={total_wall:.2f}s, topo_bumps={total_topo_bumps}, "
-        f"final_markers={records[-1]['markers']['marked_cells']}, "
-        f"cont_frac={records[-1]['markers']['marked_cont_area_frac']:.5f}, "
-        f"peak_rss={peak_rss_mb:.1f} MB"
+        f"{args.arm} ({args.split_method}): {args.steps} steps, wall={total_wall:.2f}s, "
+        f"topo_bumps={total_topo_bumps}, final_markers={final_m['marked_cells']} "
+        f"(arc+={final_m['arc_added']}, tail+={final_m['tail_added']}), "
+        f"cont_frac={final_m['marked_cont_area_frac']:.5f}, peak_rss={peak_rss_mb:.1f} MB"
     )
     return 0
 
@@ -168,26 +262,48 @@ def cmd_compare(args: argparse.Namespace) -> int:
     branch = json.loads((Path(args.branch_dir) / "summary.json").read_text(encoding="utf-8"))
     failures: list[str] = []
 
+    if base.get("arm") != "baseline" or branch.get("arm") != "branch":
+        failures.append("Invalid arm metadata (expected baseline vs branch).")
+    if base.get("split_method") != branch.get("split_method"):
+        failures.append("Split method mismatch between baseline and branch.")
+    if base.get("step_years") != branch.get("step_years"):
+        failures.append("Step length mismatch between baseline and branch.")
     if len(base["records"]) != len(branch["records"]):
         failures.append("Step count mismatch between baseline and branch.")
+
     for b, n in zip(base["records"], branch["records"]):
         step = b["step"]
-        if b["state_hash"] != n["state_hash"]:
-            failures.append(f"Step {step}: physical state_hash diverged ({b['state_hash']} vs {n['state_hash']})")
-        if b["plates"] != n["plates"]:
-            failures.append(f"Step {step}: plate/node/topology list diverged")
-        if b["ledgers"] != n["ledgers"]:
-            failures.append(f"Step {step}: ledger snapshot diverged")
-        if b["plume_count"] != n["plume_count"] or b["plume_heads_emplaced"] != n["plume_heads_emplaced"]:
-            failures.append(f"Step {step}: plume state diverged")
+        for field in (
+            "state_hash",
+            "cell_keys_digest",
+            "plates",
+            "plume_count",
+            "plume_heads_emplaced",
+            "plume_digest",
+            "pending_magma",
+            "pending_magma_digest",
+            "event_count",
+            "ledgers",
+        ):
+            if b.get(field) != n.get(field):
+                failures.append(f"Step {step}: physical field {field!r} diverged.")
+        m = n["markers"]
+        if m["marked_cont_area_frac"] > 0.03:
+            failures.append(
+                f"Step {step}: marked continental area {m['marked_cont_area_frac']:.4f} > 0.03"
+            )
 
     if branch["records"][0]["markers"]["marked_cells"] != 0:
-        failures.append("Step 0: expected 0 additional markers on pre-marker save")
-    final_markers = branch["records"][-1]["markers"]
-    if final_markers["marked_cont_area_frac"] > 0.03:
-        failures.append(
-            f"Density gate failed: marked continental area {final_markers['marked_cont_area_frac']:.4f} > 0.03"
-        )
+        failures.append("Step 0: expected 0 additional markers on pre-marker save.")
+    final_m = branch["records"][-1]["markers"]
+    if not final_m.get("has_field"):
+        failures.append("Branch is missing volcano_marker field.")
+    if final_m.get("arc_added", 0) <= 0:
+        failures.append("Coverage gate failed: zero arc markers added during replay.")
+    if final_m.get("tail_added", 0) <= 0:
+        failures.append("Coverage gate failed: zero hotspot-tail markers added during replay.")
+    if branch.get("total_topo_bumps", 0) <= 0:
+        failures.append("Coverage gate failed: zero topology changes observed during replay.")
 
     wall_diff_pct = (
         100.0 * (branch["total_wall_s"] - base["total_wall_s"]) / max(base["total_wall_s"], 1e-9)
@@ -199,7 +315,8 @@ def cmd_compare(args: argparse.Namespace) -> int:
         "branch_wall_s": round(branch["total_wall_s"], 3),
         "wall_diff_pct": round(wall_diff_pct, 2),
         "topo_bumps": branch["total_topo_bumps"],
-        "final_markers": final_markers,
+        "final_markers": final_m,
+        "peak_rss_mb": {"base": round(base["peak_rss_mb"], 1), "branch": round(branch["peak_rss_mb"], 1)},
         "passed": not failures,
         "failures": failures,
     }

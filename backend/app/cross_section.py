@@ -1916,7 +1916,9 @@ def render_png_base64(
         _draw_slab_layer(image, world, frame, arc_angles, elev_km)
     _draw_surface_overlays(draw, frame, arc_angles, elev_km, fault_samples)
 
-    vent_samples = set(_vent_samples(volcano, sampled.get("nearest_node", np.arange(len(volcano)))).tolist())
+    nearest_nodes = sampled.get("nearest_node", np.arange(len(volcano)))
+    vent_samples = set(_vent_samples(volcano, nearest_nodes).tolist())
+    vent_nodes = {int(nearest_nodes[i]) for i in vent_samples}
     first_x = frame.margin_x
     end_x = frame.width - frame.margin_x
     for i in sorted(vent_samples):
@@ -1929,9 +1931,9 @@ def render_png_base64(
         sx = int(round(x_samples[i]))
         if first_x <= sx < end_x:
             plume_role = plume_by_sample.get(i)
-            # Suppress the redundant surface tail ellipse when a cutaway cone sits on the
-            # same sample; keep the conduit, parcels, and head-glyph priority (#1316).
-            if plume_role == "tail" and i in vent_samples:
+            # Suppress the redundant surface tail ellipse across a displayed vent's
+            # contiguous node run; keep the conduit, parcels, and head-glyph priority (#1316).
+            if plume_role == "tail" and int(nearest_nodes[i]) in vent_nodes:
                 plume_role = None
             _draw_sample_glyphs(
                 draw, sx, float(surface_y[i]), marker_by_sample.get(i), plume_role, line,

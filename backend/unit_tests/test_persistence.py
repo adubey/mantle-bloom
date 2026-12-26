@@ -675,6 +675,25 @@ def test_a_save_from_before_belt_marks_loads_with_no_belts_and_unchanged_cratons
         np.testing.assert_array_equal(new.collect("craton_formed_years"), old.collect("craton_formed_years"))
 
 
+def test_volcano_marker_round_trips_and_absent_field_v5_defaults_false():
+    """Issue #1316: v5 saves persist `volcano_marker`, and pre-marker saves missing the
+    field on every plate load with False defaults and unchanged `is_volcano`."""
+    world = generate_world(5, node_density=0.25)
+    for plate in world.plates:
+        plate._fields.pop("volcano_marker", None)
+    absent = persistence.load_world_bytes(persistence.save_world_bytes(world))
+    for old, new in zip(world.plates, absent.plates):
+        assert not np.any(new.collect("volcano_marker"))
+        np.testing.assert_array_equal(new.collect("is_volcano"), old.collect("is_volcano"))
+
+    plate0 = world.plates[0]
+    marker = np.zeros(plate0.node_count(), dtype=bool)
+    marker[0] = True
+    plate0.set_fields_on_plate(volcano_marker=marker)
+    loaded = persistence.load_world_bytes(persistence.save_world_bytes(world))
+    np.testing.assert_array_equal(loaded.plates[0].collect("volcano_marker"), marker)
+
+
 def test_save_kind_sniffs_v5_and_pickle():
     world = generate_world(seed=42, num_plates=2, node_density=0.5)
 

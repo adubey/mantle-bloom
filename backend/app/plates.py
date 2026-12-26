@@ -879,6 +879,12 @@ def collect_all_volcano_marker(plate_list: list[Plate]) -> np.ndarray:
     return _collect_all(plate_list, "volcano_marker")
 
 
+def collect_all_volcano_visible(plate_list: list[Plate]) -> np.ndarray:
+    """Every plate's visible volcano mask (`is_volcano | volcano_marker`) without
+    collecting eruption countdowns (#1316)."""
+    return collect_all_is_volcano(plate_list) | collect_all_volcano_marker(plate_list)
+
+
 def volcano_display_masks(
     is_volcano: np.ndarray,
     volcano_marker: np.ndarray,

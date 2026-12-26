@@ -396,14 +396,18 @@ def test_cross_section_draws_dormant_marker_and_suppresses_coincident_tail_glyph
     def sample_fields(_world, points):
         n = len(points)
         fields = _sized_ocean_fields(n)
-        fields["nearest_node"] = np.arange(n, dtype=np.int64)
+        node_ids = np.arange(n, dtype=np.int64)
         mid = (n // 2) // 2
-        fields["volcano_marker"][mid] = True
+        # Contiguous 3-sample run owned by node 99999: cone sits at `mid`, while the
+        # tail marker sits at the offset sample `mid - 1` of the same node (#1316).
+        node_ids[mid - 1:mid + 2] = 99999
+        fields["nearest_node"] = node_ids
+        fields["volcano_marker"][mid - 1:mid + 2] = True
         return fields, np.zeros(n, dtype=bool), points
 
     monkeypatch.setattr(cross_section, "_sample_fields", sample_fields)
     monkeypatch.setattr(cross_section, "_biome_colors", lambda _w, pts, _e: np.zeros((len(pts), 3)))
-    monkeypatch.setattr(cross_section, "_merge_plume_markers", lambda _w, pts, _s: {len(pts) // 2: "tail"})
+    monkeypatch.setattr(cross_section, "_merge_plume_markers", lambda _w, pts, _s: {len(pts) // 2 - 1: "tail"})
     monkeypatch.setattr(cross_section.mantle, "world_flow_at", lambda _w, pts: np.zeros_like(pts))
     world = SimpleNamespace(
         node_density=2.0, planet_radius_km=6371.0, sea_level_m=0.0, plates=[], faults=[],

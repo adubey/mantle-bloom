@@ -378,6 +378,7 @@ def test_coarsen_applies_every_field_policy_and_conserves_extensive_integrals():
         crustal_thickness_m=np.array([10.0, 20.0, 30.0, 40.0]),
         crust_type_code=np.array([2, 1, 2, 1], dtype=np.int8),
         is_volcano=np.array([False, False, True, False]),
+        volcano_marker=np.array([True, False, False, False]),
         volcano_active_years_remaining=np.array([1.0, 7.0, 3.0, 2.0]),
         node_created_years=np.array([-1.0, 9.0, 5.0, -1.0]),
     )
@@ -389,6 +390,7 @@ def test_coarsen_applies_every_field_policy_and_conserves_extensive_integrals():
     np.testing.assert_allclose(after, before, rtol=1e-12)
     assert plate.collect("crust_type_code")[0] == 0  # winning plate type stays inherited
     assert plate.collect("is_volcano")[0]
+    assert plate.collect("volcano_marker")[0]
     assert plate.collect("volcano_active_years_remaining")[0] == 7.0
     assert plate.collect("node_created_years")[0] == 5.0
 

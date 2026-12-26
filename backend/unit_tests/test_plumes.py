@@ -726,13 +726,16 @@ def test_multiplier_zero_matches_plume_off_replay(monkeypatch):
 
 
 def test_hotspot_tail_marks_single_marker_without_touching_physical_volcano():
-    """Tail emplacement records one display-only `volcano_marker`; head-only records none (#1316)."""
+    """Tail emplacement records one display-only `volcano_marker`; active head-only
+    emplacement delivers positive head volume and records zero markers (#1316)."""
     position = (1.0, 0.0, 0.0)
     head_world = World(seed=11, plates=[globe_plate("oceanic")])
     head_world.plume_stream = _stream_silenced()
     head_world.mantle_plumes = [_head_plume(position)]
-    head_world.elapsed_years = 2e6
-    plumes.apply(head_world, 2e6)
+    head_world.elapsed_years = 4e6  # inside [2 Myr, 7 Myr] head interval, before tail
+    head_out = plumes.apply(head_world, 2e6)
+    assert head_out["head_volume_m3"] > 0.0
+    assert head_out["tail_volume_m3"] == 0.0
     assert not np.any(head_world.plates[0].collect("volcano_marker"))
     assert not np.any(head_world.plates[0].collect("is_volcano"))
 
@@ -740,10 +743,35 @@ def test_hotspot_tail_marks_single_marker_without_touching_physical_volcano():
     tail_world.plume_stream = _stream_silenced()
     tail_world.mantle_plumes = [_tail_plume(position)]
     tail_world.elapsed_years = 1e6
-    plumes.apply(tail_world, 1e6)
+    tail_out = plumes.apply(tail_world, 1e6)
+    assert tail_out["tail_volume_m3"] > 0.0
     assert int(tail_world.plates[0].collect("volcano_marker").sum()) == 1
     assert not np.any(tail_world.plates[0].collect("is_volcano"))
     assert not np.any(tail_world.plates[0].collect("volcano_active_years_remaining") > 0.0)
+
+
+def test_hotspot_head_to_tail_transition_keeps_capped_centre_marked():
+    """A single plume crossing `head_end_years` with a capped centre still marks the
+    centre cell during its tail stage rather than drifting to a flank cell (#1316)."""
+    from app import lithosphere
+
+    plate = globe_plate("oceanic")
+    pts = node_points(plate)
+    centre = pts[0] / np.linalg.norm(pts[0])
+    gravity = float(getattr(plate, "surface_gravity_m_s2", lithosphere.GRAVITY_M_S2))
+    max_hc = lithosphere.max_crustal_thickness_m(gravity)
+    plate.set_fields_on_plate(crustal_thickness_m=np.full(plate.node_count(), max_hc))
+
+    world = World(seed=29, plates=[plate])
+    world.plume_stream = _stream_silenced()
+    world.mantle_plumes = [_head_plume(tuple(centre.tolist()))]
+    world.elapsed_years = 7e6  # t0=3 Myr..t1=7 Myr straddles head_end_years=5 Myr
+    out = plumes.apply(world, 4e6)
+    assert out["head_volume_m3"] > 0.0
+    assert out["tail_volume_m3"] > 0.0
+    marker = plate.collect("volcano_marker")
+    assert int(marker.sum()) == 1
+    assert marker[0]
 
 
 def test_hotspot_capped_host_does_not_jump_marker_to_distant_fallback_plate():
@@ -816,3 +844,6 @@ def test_hotspot_marker_writes_are_physically_neutral(monkeypatch):
     assert sp.state_hash(marked_world, exclude=("volcano_marker",)) == sp.state_hash(
         plain_world, exclude=("volcano_marker",),
     )
+    assert marked_world.continental_material_ledger == plain_world.continental_material_ledger
+    assert marked_world.buoyant_crust_ledger == plain_world.buoyant_crust_ledger
+    assert marked_world.events == plain_world.events

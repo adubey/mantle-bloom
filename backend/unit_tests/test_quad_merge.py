@@ -517,6 +517,17 @@ def test_a_wholly_overlapping_merge_keeps_the_absorbed_volcanoes():
     assert not np.any(keep.collect("is_volcano")[~stacked])
 
 
+def test_a_wholly_overlapping_merge_transfers_volcano_marker_without_setting_is_volcano():
+    keep, absorb, stacked = _overlapping_pair()
+    absorb.set_fields_on_plate(volcano_marker=np.ones(absorb.node_count(), dtype=bool))
+
+    quad_merge.merge(keep, absorb, np.zeros((0, 3)))
+
+    assert np.all(keep.collect("volcano_marker")[stacked])
+    assert not np.any(keep.collect("volcano_marker")[~stacked])
+    assert not np.any(keep.collect("is_volcano"))
+
+
 def test_suture_cells_combine_both_plates_by_remap_class():
     keep, absorb, stacked = _overlapping_pair()
     keep.set_fields_on_plate(

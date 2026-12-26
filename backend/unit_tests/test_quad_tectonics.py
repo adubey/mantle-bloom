@@ -1590,6 +1590,31 @@ def test_arc_markers_are_sparse_contact_proximal_and_keep_capped_columns_eligibl
             np.testing.assert_array_equal(marked[key], plain[key], err_msg=key)
 
 
+def test_arc_markers_are_idempotent_on_stationary_steps():
+    """Repeated stationary steps never double-stamp new arc markers inside 3 spacings (#1316)."""
+    from app import rheology
+
+    keys = _block((10, 20), (20, 21))
+    a = _plate(1, keys, "continental")
+    n = a.node_count()
+    pts = a.all_points_and_elevation()[0]
+    pts = pts / np.linalg.norm(pts, axis=1, keepdims=True)
+    ctx = _quiet_ctx(
+        n,
+        arc_band=np.ones(n, dtype=bool),
+        arc_intensity=np.ones(n),
+        closing_rate=np.full(n, 0.05 / rheology.SECONDS_PER_YEAR),
+    )
+    ctx.own_points = pts
+    ctx.spacing_rad = SPACING
+    ctx.inputs.dist_to_neighbor = np.full(n, 0.8 * SPACING)
+
+    _, step1 = _columns_after(a, ctx)
+    a.set_fields_on_plate(volcano_marker=step1["volcano_marker"])
+    _, step2 = _columns_after(a, ctx)
+    np.testing.assert_array_equal(step2["volcano_marker"], step1["volcano_marker"])
+
+
 def test_oceanic_override_retreat_waits_for_arc_creation_but_a_suture_does_not():
     # Issue #177: a continental margin overridden by an oceanic neighbour subducts only as much
     # volume as this step's arc magmatism creates. These plates are static, so no arc grows and

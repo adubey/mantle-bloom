@@ -1267,7 +1267,7 @@ def _render_grid_arrays(
     all_points, all_elevation, all_owner, tree = node_cloud
     all_lake_depth = _display_lake_depth(world)
     all_glacier_depth = _grounded_glacier_depth(world, all_points, all_elevation)
-    all_is_volcano, _all_active_volcano = plates.collect_all_volcano_display(world.plates)
+    all_is_volcano = plates.collect_all_volcano_visible(world.plates)
     all_hillshade = _hillshade_for_world(world, all_glacier_depth)
     all_lake_cap = _display_lake_ice(world) if include_surface_ice else None
     xyz_chunks, cap_chunks = [], []
