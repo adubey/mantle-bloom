@@ -1,3 +1,4 @@
+import copy
 import json
 
 import pytest
@@ -6,10 +7,18 @@ from app.phase_budget import SCOPES
 from app.phase_budget_diagnostics import CONVENTIONAL_YEARS_PER_STEP, build_report, format_report, main
 from app.world import generate_world
 
+from .conftest import climate_enabled
+
+
+@pytest.fixture(scope="module")
+def _fresh_world_template():
+    with climate_enabled(False):
+        return generate_world(seed=11, num_plates=6, node_density=1.0)
+
 
 @pytest.fixture
-def fresh_world():
-    return generate_world(seed=11, num_plates=6, node_density=1.0)
+def fresh_world(_fresh_world_template):
+    return copy.deepcopy(_fresh_world_template)
 
 
 def test_build_report_steps_forward_and_turns_on_diagnostics(fresh_world):
