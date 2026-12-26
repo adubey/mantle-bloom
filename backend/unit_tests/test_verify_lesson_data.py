@@ -144,11 +144,18 @@ def test_refuse_an_already_loaded_native_extension(verifier, tmp_path, monkeypat
 def test_concurrent_data_edit_is_preserved(verifier, pinned, water, monkeypatch):
     path = lesson_water.DATA_PATH
 
-    def edited_during_comparison(*args):
+    fingerprint = lesson_water.engine_input_fingerprint
+
+    def edited_during_scan(root):
+        result = fingerprint(root)
         path.write_bytes(b"concurrent edit")
+        return result
+
+    def compare(*args):
+        monkeypatch.setattr(lesson_water, "engine_input_fingerprint", edited_during_scan)
         return True
 
-    monkeypatch.setattr(verifier, "_compare", edited_during_comparison)
+    monkeypatch.setattr(verifier, "_compare", compare)
     with pytest.raises(ValueError, match="changed during verification"):
         verifier.verify("earth", pinned, record=True)
     assert path.read_bytes() == b"concurrent edit"

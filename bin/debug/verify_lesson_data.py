@@ -79,7 +79,7 @@ def _record(lesson, path: Path, dataset: dict, current: str, original: bytes) ->
         checked = lesson.load(candidate)
         if not lesson_dataset.is_current(checked, current):
             raise ValueError("invalid verification record")
-        if path.read_bytes() != original or lesson.engine_input_fingerprint(ROOT) != current:
+        if lesson.engine_input_fingerprint(ROOT) != current or path.read_bytes() != original:
             raise ValueError("dataset or engine changed during verification")
         candidate.replace(path)
 
