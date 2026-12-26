@@ -809,6 +809,103 @@ def test_probe_1321_assert_inside_root_rejects_outside_module(tmp_path):
         probe._assert_inside_root("app.world", str(outside), tmp_path)
 
 
+def test_probe_1321_snapshots_differ_catches_sign_flip_and_transfer():
+    probe = _load_probe_1321()
+    base = {
+        "sea_level_m": -100.0,
+        "ocean_water_volume_m3": 1e15,
+        "reference_water_volume_m3": 1e15,
+        "water_inventory_multiplier": 1.0,
+        "liquid_ocean_water_volume_m3": 9e14,
+        "trapped_water_volume_m3": 1e14 + 5e10,
+        "signed_residual_m3": 5e10,
+        "shoreline_residual_m3": 5e10,
+    }
+    assert probe._snapshots_differ(base, dict(base)) is False
+    flipped = dict(base, trapped_water_volume_m3=1e14 - 5e10, signed_residual_m3=-5e10)
+    assert probe._snapshots_differ(base, flipped) is True
+    transferred = dict(base, liquid_ocean_water_volume_m3=8e14, trapped_water_volume_m3=2e14 + 5e10)
+    assert probe._snapshots_differ(base, transferred) is True
+    ref_changed = dict(base, reference_water_volume_m3=2e15)
+    assert probe._snapshots_differ(base, ref_changed) is True
+
+
+def test_probe_1321_analyze_frozen_failure_saddle_and_occupied_basin(monkeypatch):
+    import numpy as np
+
+    probe = _load_probe_1321()
+    # 4-cell chain matching test_eustasy's saddle fixture:
+    # node 0: ocean floor -1000 m; node 1: sill 0 m; nodes 2, 3: closed basin -100 m.
+    elev = np.array([-1000.0, 0.0, -100.0, -100.0])
+    areas = np.array([1e10, 1e10, 1e10, 1e10])
+    nbrs = np.array([
+        [1, -1],
+        [0, 2],
+        [1, 3],
+        [2, -1],
+    ], dtype=int)
+    seed = np.array([True, False, False, False])
+    # Occupied basin: node 2 has 60 m visible lake (>= 1 m), node 3 has 0.5 m sub-1 m pond (< 1 m).
+    lake_d = np.array([0.0, 0.0, 60.0, 0.5])
+    lake_i = np.array([0.0, 0.0, 5.0, 0.0])
+    river_d = np.zeros(4)
+    glac_d = np.zeros(4)
+
+    class _Plate:
+        def node_count(self):
+            return 4
+
+    class _SaddleWorld:
+        plates = [_Plate()]
+        node_density = 1.0
+        sea_level_m = 0.0
+        ocean_water_volume_m3 = 1.1e13 + 60.0 * 1e10 + 5.0 * 1e10  # target liquid = 1.1e13
+        hydrology_cache = SimpleNamespace(
+            points=np.zeros((4, 3)), is_ocean=seed, neighbor_idx=nbrs,
+        )
+
+    w = _SaddleWorld()
+    monkeypatch.setattr(probe.eustasy, "hypsometry", lambda _w: (elev, areas))
+    monkeypatch.setattr(probe.eustasy, "ice_water_column_m", lambda _w: glac_d)
+    monkeypatch.setattr(probe.eustasy, "trapped_water_volume_m3", lambda _w: 65.0 * 1e10)
+    monkeypatch.setattr(probe, "collect_all_lake_depth", lambda _p: lake_d)
+    monkeypatch.setattr(probe, "collect_all_lake_ice", lambda _p: lake_i)
+    monkeypatch.setattr(probe, "collect_all_river_water", lambda _p: river_d)
+    monkeypatch.setattr(probe.planet, "radius_km", lambda _w: 6371.0)
+
+    detail = probe._analyze_frozen_failure(w)
+    assert detail["has_anchor"] is True
+    assert detail["flood_vs_observer_diff_nodes"] == 0
+    assert detail["strict_resolve_error"] is not None
+    sb = detail["spill_bracket"]
+    assert sb["sill_elevation_m"] == pytest.approx(0.0)
+    assert sb["capacity_below_sill_m3"] == pytest.approx(1.0e13)
+    assert sb["capacity_at_sill_m3"] == pytest.approx(1.2e13)
+    assert sb["jump_m3"] == pytest.approx(2.0e12)
+    assert sb["excess_above_below_sill_m3"] == pytest.approx(1.0e12)
+    assert sb["target_in_gap"] is True
+    assert sb["newly_admitted_deep_nodes"] == 2
+    assert sb["deep_booked_lake_liquid_m3"] == pytest.approx(60.0 * 1e10)
+    assert sb["deep_sub1m_lake_liquid_m3"] == pytest.approx(0.5 * 1e10)
+    assert sb["deep_lake_ice_m3"] == pytest.approx(5.0 * 1e10)
+    # Free room above lake surface: node 2 has 0 - (-100 + 65) = 35 m, node 3 has 0 - (-100 + 0.5) = 99.5 m.
+    assert sb["deep_free_capacity_above_lake_m3"] == pytest.approx((35.0 + 99.5) * 1e10)
+    assert sb["seed_retry"]["closed"] is True
+    assert sb["seed_retry"]["below_sill"] is True
+
+
+def test_probe_1321_apply_march_preset_validates():
+    probe = _load_probe_1321()
+    orig = probe.ice_sheet.MARCH_COST
+    try:
+        probe._apply_march_preset("trend-1k")
+        assert probe.ice_sheet.MARCH_COST == probe.ice_sheet.MARCH_COST_PRESETS["trend-1k"]
+        with pytest.raises(ValueError, match="Unknown --march-preset"):
+            probe._apply_march_preset("nonexistent-preset")
+    finally:
+        probe.ice_sheet.MARCH_COST = orig
+
+
 def test_probe_1321_observe_trace_retains_pass_fail_pass_transient(monkeypatch):
     probe = _load_probe_1321()
     monkeypatch.setattr(probe.planet_gate_lib, "cohort_entries", lambda cohort: [{"seed": 11}])
@@ -882,7 +979,7 @@ def test_probe_1321_stop_after_recovery_captures_failing_step(monkeypatch, tmp_p
         lambda entry, **kw: (_FakeRunWorld(), {"planned_age_myr": 0.0}),
     )
     monkeypatch.setattr(probe.gate, "_fork_world", lambda w: _FakeRunWorld())
-    monkeypatch.setattr(probe, "_collect_provenance", lambda root: {"head_sha": "abc"})
+    monkeypatch.setattr(probe, "_collect_provenance", lambda root, sha=None, preset=None: {"head_sha": "abc"})
     monkeypatch.setattr(probe, "_analyze_frozen_failure", lambda w: {"stub": True})
     monkeypatch.setattr(probe.gate, "_event_counts", lambda w, since=None: (0, 0))
 
@@ -924,6 +1021,8 @@ def test_probe_1321_stop_after_recovery_captures_failing_step(monkeypatch, tmp_p
 
     args = SimpleNamespace(
         expected_root=str(REPO_ROOT),
+        expected_sha=None,
+        march_preset=None,
         cohort="heldout",
         row="earth_control:0:11",
         steps=5,
