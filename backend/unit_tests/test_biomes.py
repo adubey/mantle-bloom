@@ -393,6 +393,40 @@ def test_orbital_seasonal_amplitude_parity_symmetry_and_equator():
     )
     assert np.array_equal(base, zero_e)
 
+    from types import SimpleNamespace
+
+    # Exact circular non-Earth operation order (Codex #1290 regression: -89.5, tilt=15, P=2 bar).
+    pf_2bar = float(planet.pressure_factor(SimpleNamespace(atmosphere_pressure_bar=2.0)))
+    got_non_earth = float(biomes.seasonal_temp_amplitude(
+        np.array([-89.5]), np.array([0.0]), 15.0, pressure_factor=pf_2bar, year_factor=1.0,
+    )[0])
+    tf_15 = float(np.clip(15.0 / 23.5, 0.0, 1.7))
+    ref_non_earth = tf_15 * float(np.minimum(
+        biomes._SEASON_LAT_AMPLITUDE_C * (89.5 / 90.0) ** biomes._SEASON_LAT_EXPONENT,
+        biomes._SEASON_MAX_AMPLITUDE_C,
+    )) * (pf_2bar * 1.0)
+    assert got_non_earth == ref_non_earth
+
+    # 0-D scalar latitude support (circular and eccentric) + scalar lat with vector cont.
+    s_circ = biomes.seasonal_temp_amplitude(np.array(45.0), np.array(0.0), 23.5)
+    s_ecc = biomes.seasonal_temp_amplitude(
+        np.array(45.0), np.array(0.0), 23.5, orbit=planet.OrbitSeason(eccentricity=0.1, perihelion_sin_mean=1.0),
+    )
+    assert float(s_circ) == pytest.approx(6.294956071760825, rel=1e-12)
+    assert float(s_ecc) > float(s_circ)
+    sv = biomes.seasonal_temp_amplitude(
+        np.array(45.0), np.array([0.0, 1.0]), 23.5,
+        orbit=planet.OrbitSeason(eccentricity=0.1, perihelion_sin_mean=1.0),
+    )
+    assert sv.shape == (2,)
+    assert sv[1] > sv[0]
+
+    # Array-valued max_amplitude_c broadcasts cleanly.
+    cap_bc = planet.compose_orbital_amplitude(
+        np.array([1.0]), np.array([1.0]), np.array([0.5]), 1.0, np.array([1.0, 2.0]),
+    )
+    np.testing.assert_allclose(cap_bc, [1.0, np.sqrt(3.0)], rtol=1e-12)
+
     # Symmetry at perihelion longitude 0 and 180 (sin == 0).
     sym = biomes.seasonal_temp_amplitude(
         np.array([-45.0, 45.0]), np.array([0.5, 0.5]), 23.5,
@@ -493,10 +527,14 @@ def test_orbital_season_cap_and_forwarding():
     b_ids = biomes.classify_biomes(temp, precip, elev, slope, is_ocean, lat_deg=lat_2d, axial_tilt_deg=0.0, orbit=orb)
     b_soft = biomes.classify_biomes_soft(temp, precip, is_ocean, lat_deg=lat_2d, axial_tilt_deg=0.0, orbit=orb)
     s_priv = biomes._smooth_biome_classify(temp, precip, elev, slope, is_ocean, 0.0, lat_1d, 0.0, None, orbit=orb)
+    s_base = biomes.smooth_biome_field(temp, precip, elev, slope, is_ocean, lat_deg=lat_1d, axial_tilt_deg=0.0)
     s_ids = biomes.smooth_biome_field(temp, precip, elev, slope, is_ocean, lat_deg=lat_1d, axial_tilt_deg=0.0, orbit=orb)
+    s_blend_base = biomes.smooth_biome_field_blend(temp, precip, elev, slope, is_ocean, lat_deg=lat_1d, axial_tilt_deg=0.0)
     s_blend = biomes.smooth_biome_field_blend(temp, precip, elev, slope, is_ocean, lat_deg=lat_1d, axial_tilt_deg=0.0, orbit=orb)
     assert not np.array_equal(k_ids, k_base)
     assert not np.allclose(k_soft, k_soft_base)
+    assert not np.array_equal(s_ids, s_base)
+    assert not np.allclose(s_blend[1], s_blend_base[1]) or not np.array_equal(s_blend[0], s_blend_base[0])
     np.testing.assert_array_equal(b_ids, k_ids)
     np.testing.assert_allclose(b_soft, k_soft)
     np.testing.assert_array_equal(s_ids, s_priv[0])

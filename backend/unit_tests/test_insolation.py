@@ -64,10 +64,10 @@ def test_kappa_fit_and_tilt_cycle_table_properties():
     assert q_bar[0] == pytest.approx(q_bar[2], abs=1e-12)
 
 
-@pytest.mark.parametrize(("ecc", "max_rel_err"), [(0.0167, 0.15), (0.2, 0.35)])
-def test_eccentric_harmonic_matches_exact_kepler_orbit_bounds(ecc, max_rel_err):
+@pytest.mark.parametrize("ecc", [0.0167, 0.2])
+def test_eccentric_harmonic_matches_exact_kepler_orbit_bounds(ecc):
     # Compare the model's direct 2e*Q_bar harmonic against exact Keplerian time-sampling
-    # (omitted timing term is H2/(2*Q_bar), plus O(e^2) at e=0.2).
+    # across low, mid, high, and polar latitudes: omitted timing term is ~e*H2, plus O(e^2).
     n = 720
     mean_anom = np.linspace(0.0, 2.0 * np.pi, n, endpoint=False)
     ecc_anom = mean_anom.copy()
@@ -78,16 +78,24 @@ def test_eccentric_harmonic_matches_exact_kepler_orbit_bounds(ecc, max_rel_err):
     solar_lon = nu + varpi
     dist = 1.0 - ecc * np.cos(ecc_anom)
     flux_scale = 1.0 / (dist * dist)
-    lats = np.array([-40.0, 0.0, 40.0])
+    lats = np.array([0.0, 40.0, 60.0, 89.5])
     lat_r = np.radians(lats)[:, None]
     dec = np.arcsin(np.sin(np.radians(23.5)) * np.sin(solar_lon))[None, :]
     q_kepler = np.clip(insolation._daily_insolation_kernel(lat_r, dec), 0.0, None) * (
         insolation.SOLAR_CONSTANT_W_M2 / np.pi
     ) * flux_scale[None, :]
+    # Circular second harmonic H2 for the omitted Kepler timing term bound H2 / (2 * Q_bar).
+    dec_circ = np.arcsin(np.sin(np.radians(23.5)) * np.sin(mean_anom))[None, :]
+    q_circ = np.clip(insolation._daily_insolation_kernel(lat_r, dec_circ), 0.0, None) * (
+        insolation.SOLAR_CONSTANT_W_M2 / np.pi
+    )
+    h2_abs = np.abs(2.0 * np.mean(q_circ * np.cos(2.0 * mean_anom)[None, :], axis=1))
     q_bar, h1, _corr = insolation.annual_insolation_harmonic_w_m2(lats, 23.5)
-    # Exact Kepler uniform-time annual harmonic vs model's circular H1 + 2e*Q_bar*sin(varpi).
     kepler_h1 = 2.0 * np.mean(q_kepler * np.sin(mean_anom + varpi)[None, :], axis=1)
     model_h1 = h1 + 2.0 * ecc * q_bar
     ecc_part = 2.0 * ecc * q_bar
-    rel_err = np.max(np.abs(kepler_h1 - model_h1) / ecc_part)
-    assert rel_err < max_rel_err
+    rel_err = np.abs(kepler_h1 - model_h1) / ecc_part
+    timing_bound = h2_abs / (2.0 * q_bar)
+    # Per-latitude bound: omitted timing term H2/(2*Q_bar) plus modest O(e) second-order margin.
+    allowed = timing_bound + (0.04 if ecc < 0.05 else 0.12)
+    assert np.all(rel_err < allowed), f"ecc={ecc} rel_err={rel_err} allowed={allowed}"

@@ -320,20 +320,21 @@ def compose_orbital_amplitude(
     """Combine obliquity and eccentric seasonal amplitudes via one annual-phasor rule (#1290).
 
     `A_raw = sqrt(A_obl² + A_ecc² + 2 * corr * A_obl * A_ecc * sin(ϖ))`, clipped to
-    `max_amplitude_c` so the eccentric term never pushes a cold extreme below the tilt-only
-    envelope. At the equator (`corr == 0`) the two components are orthogonal and add in
-    quadrature; across the equator the result is continuous because `corr` is continuous.
+    `max_amplitude_c` so the eccentric term never pushes the global cold extreme below the
+    tilt-only envelope. At the equator (`corr == 0`) the two components are orthogonal and add
+    in quadrature; across the equator the result is continuous because `corr` is continuous.
     """
     a_obl_arr = np.asarray(a_obl, dtype=float)
     a_ecc_arr = np.asarray(a_ecc, dtype=float)
     corr_arr = np.asarray(corr, dtype=float)
-    shape = np.broadcast_shapes(a_obl_arr.shape, a_ecc_arr.shape, corr_arr.shape)
+    cap_arr = np.asarray(max_amplitude_c, dtype=float)
+    shape = np.broadcast_shapes(a_obl_arr.shape, a_ecc_arr.shape, corr_arr.shape, cap_arr.shape)
     if shape == ():
         obl_s = float(a_obl_arr)
         ecc_s = float(a_ecc_arr)
         corr_s = float(corr_arr)
         sq_s = max(obl_s * obl_s + ecc_s * ecc_s + 2.0 * perihelion_sin * corr_s * obl_s * ecc_s, 0.0)
-        return np.asarray(np.minimum(math.sqrt(sq_s), max_amplitude_c), dtype=float)
+        return np.asarray(min(math.sqrt(sq_s), float(cap_arr)), dtype=float)
     sq = np.empty(shape, dtype=float)
     tmp = np.empty(shape, dtype=float)
     np.square(a_obl_arr, out=sq)
@@ -346,7 +347,7 @@ def compose_orbital_amplitude(
     del tmp
     np.maximum(sq, 0.0, out=sq)
     np.sqrt(sq, out=sq)
-    return np.minimum(sq, max_amplitude_c, out=sq)
+    return np.minimum(sq, cap_arr, out=sq)
 
 
 def seasonal_warm_phase_deg(

@@ -354,6 +354,38 @@ def _apply_orbital_season(
     return planet.compose_orbital_amplitude(a_obl, a_ecc, corr, orbit.perihelion_sin_mean, max_amp)
 
 
+def _seasonal_temp_amplitude_impl(
+    lat_deg: np.ndarray,
+    cont: np.ndarray,
+    tilt_factor: float,
+    relief_m: np.ndarray | None,
+    seasonal_factor: float,
+) -> np.ndarray:
+    # Preserve pre-M3 operation order (`tilt_factor * min(amp, 33) * seasonal_factor`) so
+    # circular non-Earth worlds stay bit-identical to 883860a9 (#1290).
+    if lat_deg.ndim == 0 and cont.ndim == 0 and (relief_m is None or np.ndim(relief_m) == 0):
+        lat_term = _SEASON_LAT_AMPLITUDE_C * (abs(float(lat_deg)) / 90.0) ** _SEASON_LAT_EXPONENT
+        amp = lat_term * (1.0 + _SEASON_CONTINENTAL_GAIN * float(cont)) + _SEASON_CONTINENTAL_OFFSET_C * float(cont)
+        if relief_m is not None:
+            relief_km = max(float(relief_m), 0.0) / 1000.0
+            amp += min(_SEASON_RELIEF_GAIN_C_PER_KM * relief_km, _SEASON_RELIEF_MAX_C)
+        return np.asarray(tilt_factor * min(amp, _SEASON_MAX_AMPLITUDE_C) * seasonal_factor, dtype=float)
+    lat_term = _SEASON_LAT_AMPLITUDE_C * (np.abs(lat_deg) / 90.0) ** _SEASON_LAT_EXPONENT
+    amplitude = lat_term * (1.0 + _SEASON_CONTINENTAL_GAIN * cont) + _SEASON_CONTINENTAL_OFFSET_C * cont
+    del lat_term
+    if relief_m is not None:
+        relief_km = np.clip(np.asarray(relief_m, dtype=float), 0.0, None)
+        relief_km /= 1000.0
+        relief_km *= _SEASON_RELIEF_GAIN_C_PER_KM
+        np.minimum(relief_km, _SEASON_RELIEF_MAX_C, out=relief_km)
+        amplitude += relief_km
+        del relief_km
+    np.minimum(amplitude, _SEASON_MAX_AMPLITUDE_C, out=amplitude)
+    amplitude *= tilt_factor
+    amplitude *= seasonal_factor
+    return amplitude
+
+
 def seasonal_temp_amplitude(
     lat_deg: np.ndarray, continentality: np.ndarray, axial_tilt_deg: float, relief_m: np.ndarray | None = None,
     *, pressure_factor: float = 1.0, year_factor: float = 1.0,
@@ -372,22 +404,8 @@ def seasonal_temp_amplitude(
     lat_deg = np.asarray(lat_deg, dtype=float)
     cont = np.clip(np.asarray(continentality, dtype=float), 0.0, 1.0)
     tilt_factor = np.clip(axial_tilt_deg / _SEASON_TILT_REFERENCE_DEG, 0.0, 1.7)
-    # Reuse `amplitude` in-place to keep 1024x2048 orbital peak below 6 full arrays (#1290).
-    amplitude = np.abs(lat_deg)
-    amplitude /= 90.0
-    np.power(amplitude, _SEASON_LAT_EXPONENT, out=amplitude)
-    amplitude *= _SEASON_LAT_AMPLITUDE_C
-    cont_scale = np.multiply(cont, _SEASON_CONTINENTAL_GAIN)
-    cont_scale += 1.0
-    amplitude = np.multiply(amplitude, cont_scale)
-    del cont_scale
-    amplitude += np.multiply(cont, _SEASON_CONTINENTAL_OFFSET_C)
-    if relief_m is not None:
-        relief_km = np.clip(np.asarray(relief_m, dtype=float), 0.0, None) / 1000.0
-        amplitude = amplitude + np.minimum(_SEASON_RELIEF_GAIN_C_PER_KM * relief_km, _SEASON_RELIEF_MAX_C)
     seasonal_factor = pressure_factor * year_factor
-    np.minimum(amplitude, _SEASON_MAX_AMPLITUDE_C, out=amplitude)
-    amplitude *= tilt_factor * seasonal_factor
+    amplitude = _seasonal_temp_amplitude_impl(lat_deg, cont, float(tilt_factor), relief_m, seasonal_factor)
     if orbit is None or orbit.eccentricity == 0.0:
         return amplitude
     return _apply_orbital_season(amplitude, lat_deg, cont, axial_tilt_deg, tilt_factor, seasonal_factor, orbit)

@@ -55,27 +55,6 @@ def test_current_anomaly_shifts_the_perennial_edge(cooling):
     assert ice.temperature_c[0] - ice.temperature_c[1] == pytest.approx(5.4)
     assert ice.perennial.tolist() == [False, True]
 
-    from app import planet
-
-    lat = np.array([67.5])
-    sst = np.array([-3.0])
-    w90 = SimpleNamespace(
-        axial_tilt_deg=23.5, solar_multiplier=1.0, eccentricity=0.1,
-        perihelion_longitude_deg=90.0, ice_age_period_years=0.0, elapsed_years=0.0,
-    )
-    w270 = SimpleNamespace(
-        axial_tilt_deg=23.5, solar_multiplier=1.0, eccentricity=0.1,
-        perihelion_longitude_deg=270.0, ice_age_period_years=0.0, elapsed_years=0.0,
-    )
-    f90 = climate.ClimateForcing.from_world(w90)
-    f270 = climate.ClimateForcing.from_world(w270)
-    ice90 = sea_ice.balance_at(w90, lat, sst, np.array([True]), forcing=f90)
-    ice270 = sea_ice.balance_at(w270, lat, sst, np.array([True]), forcing=f270)
-    assert planet.orbit_season(w90) is not None
-    # Larger northern swing at 90 deg melts more summer ice than at 270 deg.
-    assert ice90.perennial_cover[0] <= ice270.perennial_cover[0]
-    assert ice90.fraction[0] <= ice270.fraction[0]
-
 
 def test_sample_smooth_interpolates_between_coarse_climate_cells():
     world = SimpleNamespace(

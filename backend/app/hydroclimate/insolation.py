@@ -98,6 +98,8 @@ def tilt_cycle_table(axial_tilt_deg: float) -> tuple[np.ndarray, np.ndarray, np.
     mid = n_lats // 2
     h1[mid] = 0.0
     corr[mid] = 0.0
+    for arr in (lats, q_bar, h1, corr):
+        arr.flags.writeable = False
     return lats, q_bar, h1, corr
 
 
