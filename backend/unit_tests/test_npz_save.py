@@ -782,11 +782,49 @@ def test_populated_polarity_v5_round_trips_and_continues_exact():
 
 @pytest.mark.parametrize("year_length", [1.0, 4.0])
 def test_v5_load_backfills_missing_forcing_year_length(year_length):
+    from dataclasses import replace
+
+    from app import planet
+    from app.hydroclimate import sea_ice
+
     world = generate_world(seed=11, num_plates=2, node_density=0.5)
     world.simulate_climate_biomes = True
     world.year_length_earth_years = year_length
     step_world(world, 1_000_000)
-    saved_biomes = world.climate_cache.biome_ids.copy()
+
+    cache = world.climate_cache
+    assert cache is not None and cache.forcing is not None
+    # Adjust SST on ocean cells so diagnosed air temperature crosses the P=1 vs P=4 threshold.
+    heating = climate.compute_heating_index(cache.lat_deg, cache.forcing.effective_axial_tilt_deg, 1.0)
+    ocean_base = planet.scale_radiative_temperature_c(
+        climate.WATER_TEMP_MIN_C + climate.WATER_TEMP_RANGE_C * heating[:, None],
+        cache.forcing.radiative_factor,
+    )
+    land_base = planet.scale_radiative_temperature_c(
+        climate.LAND_TEMP_MIN_C + climate.LAND_TEMP_RANGE_C * heating[:, None],
+        cache.forcing.radiative_factor,
+    )
+    cache.ocean_temperature_c = np.where(
+        cache.is_ocean,
+        -1.5 - (land_base - ocean_base),
+        cache.ocean_temperature_c,
+    )
+    expected_forcing = replace(cache.forcing, year_length_earth_years=year_length)
+    expected_biomes = climate.classify_surface_biomes(
+        world, cache.lat_deg, cache.elevation_m, cache.is_ocean,
+        cache.air_temperature_c, cache.ocean_temperature_c, cache.precipitation_mm,
+        forcing=expected_forcing,
+    )
+    # Write pre-#1290 stale classes (computed with forcing year_length=1.0) before saving.
+    stale_forcing = replace(cache.forcing, year_length_earth_years=1.0)
+    stale_biomes = climate.classify_surface_biomes(
+        world, cache.lat_deg, cache.elevation_m, cache.is_ocean,
+        cache.air_temperature_c, cache.ocean_temperature_c, cache.precipitation_mm,
+        forcing=stale_forcing,
+    )
+    if year_length == 4.0:
+        assert not np.array_equal(stale_biomes, expected_biomes)
+    cache.biome_ids = stale_biomes.copy()
     raw = persistence.save_world_bytes(world)
 
     def drop_year_length(m):
@@ -796,17 +834,21 @@ def test_v5_load_backfills_missing_forcing_year_length(year_length):
     assert loaded.climate_cache is not None
     assert loaded.climate_cache.forcing is not None
     assert loaded.climate_cache.forcing.year_length_earth_years == pytest.approx(year_length)
-
-    expected_forcing = climate.ClimateForcing.from_world(loaded)
-    expected_biomes = climate.classify_surface_biomes(
-        loaded, loaded.climate_cache.lat_deg, loaded.climate_cache.elevation_m,
-        loaded.climate_cache.is_ocean, loaded.climate_cache.air_temperature_c,
-        loaded.climate_cache.ocean_temperature_c, loaded.climate_cache.precipitation_mm,
-        forcing=expected_forcing,
-    )
     np.testing.assert_array_equal(loaded.climate_cache.biome_ids, expected_biomes)
     if year_length == 1.0:
-        np.testing.assert_array_equal(loaded.climate_cache.biome_ids, saved_biomes)
+        np.testing.assert_array_equal(loaded.climate_cache.biome_ids, stale_biomes)
+
+    # Grid and point sea ice match fresh ClimateForcing.from_world immediately on load.
+    fresh_forcing = climate.ClimateForcing.from_world(loaded)
+    lc = loaded.climate_cache
+    loaded_grid = sea_ice.climate_grid_balance(
+        loaded, lc.lat_deg, lc.ocean_temperature_c, lc.is_ocean, forcing=lc.forcing,
+    )
+    fresh_grid = sea_ice.climate_grid_balance(
+        loaded, lc.lat_deg, lc.ocean_temperature_c, lc.is_ocean, forcing=fresh_forcing,
+    )
+    np.testing.assert_array_equal(loaded_grid.perennial, fresh_grid.perennial)
+    np.testing.assert_array_equal(loaded_grid.fraction, fresh_grid.fraction)
 
     # Resave and reload keeps the backfilled forcing and classes unchanged.
     reloaded = persistence.load_world_bytes(persistence.save_world_bytes(loaded))

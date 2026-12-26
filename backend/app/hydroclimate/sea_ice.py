@@ -52,10 +52,6 @@ def annual_balance(
 ) -> SeaIce:
     """Stefan growth from one orbit's winter degree-days versus one orbit's surface and basal loss (G5, #548, #1290)."""
     period = float(year_length_earth_years)
-    if not np.isfinite(period) or period <= 0.0:
-        raise ValueError(
-            f"year_length_earth_years must be finite and positive, got {year_length_earth_years!r}"
-        )
     freezing_days = hydrology.degree_days_per_orbit(
         hydrology.seasonal_freezing_degrees(temperature_c, amplitude_c, SEAWATER_FREEZING_C),
         period,

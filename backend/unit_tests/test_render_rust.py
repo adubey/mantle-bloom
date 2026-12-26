@@ -223,7 +223,7 @@ def test_stale_rust_module_missing_render_exports_falls_back_cleanly(caplog):
 
 
 def test_nondefault_forcing_render_parity(monkeypatch):
-    w = stepped_world(seed=11, steps=1)
+    w = stepped_world(seed=11, steps=1, mutate=True)
     w.solar_multiplier = 1.3
     w.greenhouse_optical_depth = 0.9
     w.star_temperature_k = 4500.0
@@ -242,12 +242,38 @@ def test_nondefault_forcing_render_parity(monkeypatch):
 
 @pytest.mark.parametrize("year_length", [0.3, 4.0])
 def test_nondefault_year_length_sea_ice_render_parity(monkeypatch, year_length):
-    w = stepped_world(seed=11, steps=1)
+    from dataclasses import replace
+
+    from app import planet
+
+    w = stepped_world(seed=11, steps=1, mutate=True)
     w.year_length_earth_years = year_length
     climate.publish_climate(w, climate.compute_climate(w, *climate.grid_dimensions(w.climate_density)))
+    # Pin SST across the global ocean to a threshold band where P=1 and P!=1 disagree.
+    cc = w.climate_cache
+    heating = climate.compute_heating_index(cc.lat_deg, cc.forcing.effective_axial_tilt_deg, 1.0)
+    ocean_base = planet.scale_radiative_temperature_c(
+        climate.WATER_TEMP_MIN_C + climate.WATER_TEMP_RANGE_C * heating[:, None],
+        cc.forcing.radiative_factor,
+    )
+    land_base = planet.scale_radiative_temperature_c(
+        climate.LAND_TEMP_MIN_C + climate.LAND_TEMP_RANGE_C * heating[:, None],
+        cc.forcing.radiative_factor,
+    )
+    cc.ocean_temperature_c = np.full_like(cc.ocean_temperature_c, -1.5) - (land_base - ocean_base)
+
     snap = _render_rust.build_render_snapshot(w, "behrmann", "combined", 220, 122, None)
     assert snap.year_length_earth_years == pytest.approx(year_length)
     rust_img = decode_png(render_image.render_png(w, "behrmann", "combined", 220, 122, None))
+
+    # Non-vacuity guard: Rust rendered at P=1 must differ from Rust rendered at the test's P.
+    w_p1 = stepped_world(seed=11, steps=1, mutate=True)
+    w_p1.year_length_earth_years = year_length
+    w_p1.climate_cache = cc
+    w_p1.climate_cache = replace(cc, forcing=replace(cc.forcing, year_length_earth_years=1.0))
+    rust_p1 = decode_png(render_image.render_png(w_p1, "behrmann", "combined", 220, 122, None))
+    assert not np.array_equal(rust_img[:, :, :3], rust_p1[:, :, :3])
+
     force_python(monkeypatch)
     py_img = decode_png(render_image.render_png(w, "behrmann", "combined", 220, 122, None))
     np.testing.assert_array_equal(rust_img[:, :, 3], py_img[:, :, 3])
@@ -258,7 +284,7 @@ def test_nondefault_year_length_sea_ice_render_parity(monkeypatch, year_length):
 def test_render_snapshot_reads_year_length_from_forcing_not_world():
     from dataclasses import replace
 
-    w = stepped_world(seed=11, steps=1)
+    w = stepped_world(seed=11, steps=1, mutate=True)
     w.year_length_earth_years = 4.0
     w.climate_cache.forcing = replace(w.climate_cache.forcing, year_length_earth_years=0.5)
     snap = _render_rust.build_render_snapshot(w, "behrmann", "combined", 220, 122, None)
