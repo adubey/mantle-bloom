@@ -1969,6 +1969,8 @@ def render_png_base64(
             ("atmosphere_pressure_bar", 1.01325),
             ("day_length_hours", 23.9345),
             ("year_length_earth_years", 1.0),
+            ("eccentricity", 0.0),
+            ("perihelion_longitude_deg", 282.9),
             ("obliquity_wobble_deg", 0.0),
             ("obliquity_wobble_period_years", 41000.0),
             ("axial_tilt_deg", 23.5),

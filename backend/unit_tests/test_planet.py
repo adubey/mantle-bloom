@@ -267,6 +267,8 @@ def test_new_scalars_round_trip_and_legacy_pickle_falls_back_to_defaults():
         moon_size_earth_moons=1.5,
         day_length_hours=36.0,
         year_length_earth_years=3.0,
+        eccentricity=0.12,
+        perihelion_longitude_deg=90.0,
     )
     loaded = persistence.load_world_bytes(persistence.save_world_bytes(world))
     assert loaded.planet_radius_km == 8000.0
@@ -283,6 +285,8 @@ def test_new_scalars_round_trip_and_legacy_pickle_falls_back_to_defaults():
     assert loaded.moon_size_earth_moons == 1.5
     assert loaded.day_length_hours == 36.0
     assert loaded.year_length_earth_years == 3.0
+    assert loaded.eccentricity == 0.12
+    assert loaded.perihelion_longitude_deg == 90.0
     legacy = _world()
     for name in list(planet.FIELD_BOUNDS) + ["reference_water_volume_m3", "last_step_years"]:
         legacy.__dict__.pop(name, None)
@@ -299,6 +303,8 @@ def test_new_scalars_round_trip_and_legacy_pickle_falls_back_to_defaults():
     assert restored.moon_size_earth_moons == 1.0
     assert restored.day_length_hours == planet.EARTH_DAY_HOURS
     assert restored.year_length_earth_years == 1.0
+    assert restored.eccentricity == 0.0
+    assert restored.perihelion_longitude_deg == planet.EARTH_PERIHELION_LONGITUDE_DEG
     assert restored.reference_water_volume_m3 is None
     assert restored.last_step_years == 0.0
 
@@ -325,6 +331,69 @@ def test_radius_gravity_geometry_and_cap_helpers():
     assert lithosphere.node_area_m2(0.01, planet.radius_m(large)) == pytest.approx(
         4.0 * lithosphere.node_area_m2(0.01, planet.radius_m(earth))
     )
+
+
+def test_orbit_kepler_mean_flux_and_radiative_factor():
+    earth = _world()
+    assert planet.orbit_mean_flux_factor(earth) == 1.0
+    assert planet.annual_mean_solar_multiplier(earth) == 1.0
+    assert planet.perihelion_aphelion_flux_ratios(earth) == (1.0, 1.0)
+    assert planet.radiative_factor(earth) == 1.0
+
+    ecc_w = _world(eccentricity=0.2, solar_multiplier=1.2)
+    expected_factor = 1.0 / math.sqrt(1.0 - 0.2 * 0.2)
+    assert planet.orbit_mean_flux_factor(ecc_w) == pytest.approx(expected_factor, rel=1e-12)
+    assert planet.annual_mean_solar_multiplier(ecc_w) == pytest.approx(1.2 * expected_factor, rel=1e-12)
+    p_ratio, a_ratio = planet.perihelion_aphelion_flux_ratios(ecc_w)
+    assert p_ratio == pytest.approx(1.0 / 0.8**2, rel=1e-12)
+    assert a_ratio == pytest.approx(1.0 / 1.2**2, rel=1e-12)
+    assert planet.radiative_factor(ecc_w) == pytest.approx(
+        planet.radiative_factor(earth, solar_multiplier=1.2 * expected_factor), rel=1e-12
+    )
+    # Upper radiative clip still applies with eccentricity.
+    extreme = _world(eccentricity=0.2, solar_multiplier=2.0, greenhouse_optical_depth=2.0, star_temperature_k=15000.0)
+    assert planet.radiative_factor(extreme) <= planet.RADIATIVE_FACTOR_MAX
+    # Eccentricity warning triggers above 0.1 only.
+    assert not any("eccentricity" in w.lower() for w in planet.validity_warnings(_world(eccentricity=0.1)))
+    assert any("eccentricity" in w.lower() for w in planet.validity_warnings(_world(eccentricity=0.15)))
+
+
+def test_is_earth_default_ignores_orbit_orientation_when_circular():
+    assert planet.is_earth_default(_world(eccentricity=0.0, perihelion_longitude_deg=90.0)) is True
+    assert planet.is_earth_default(_world(eccentricity=0.05)) is False
+    assert planet.is_earth_default(_world(eccentricity=0.05, perihelion_longitude_deg=90.0)) is False
+
+
+def test_clamp_field_handles_invalid_and_moon_count_rounding():
+    assert planet.clamp_field("eccentricity", -0.5) == 0.0
+    assert planet.clamp_field("eccentricity", 0.9) == 0.2
+    assert planet.clamp_field("eccentricity", float("nan")) == 0.0
+    assert planet.clamp_field("perihelion_longitude_deg", 400.0) == 360.0
+    assert planet.clamp_field("perihelion_longitude_deg", "bad") == 0.0
+    assert planet.clamp_field("moon_count", 2.6) == 3
+    assert isinstance(planet.clamp_field("moon_count", 2.6), int)
+    assert planet.clamp_field("moon_count", 99) == 4
+
+
+def test_coupled_climate_passes_annual_mean_solar_to_wind_solver(monkeypatch):
+    from app.hydroclimate import climate_wind, coupled_climate
+
+    captured: dict[str, float] = {}
+
+    def _fake_winds(*args, **kwargs):
+        captured["solar_multiplier"] = kwargs["solar_multiplier"]
+        raise RuntimeError("stop after capturing")
+
+    monkeypatch.setattr(climate_wind, "compute_seasonal_winds", _fake_winds)
+    monkeypatch.setattr(
+        coupled_climate, "_sample_wind_surface",
+        lambda _w, grid, _nc: (np.zeros(grid.npix), np.zeros(grid.npix)),
+    )
+    world = _world(eccentricity=0.2, solar_multiplier=1.0, simulate_climate_biomes=True)
+    target_ocean = np.zeros((18, 36), dtype=bool)
+    with pytest.raises(RuntimeError, match="stop after capturing"):
+        coupled_climate.SeasonalSurface(world, target_ocean, None)
+    assert captured["solar_multiplier"] == pytest.approx(planet.annual_mean_solar_multiplier(world), rel=1e-12)
 
 
 def test_rotation_belts_scale_and_clip_with_day_length_and_radius():

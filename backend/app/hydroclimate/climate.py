@@ -781,7 +781,9 @@ def compute_climate(
         ),
         swell_rows=swell_rows,
         swell_cols=swell_cols,
-        insolation_w_m2=compute_insolation_w_m2(lat_deg, effective_tilt, world.solar_multiplier),
+        insolation_w_m2=compute_insolation_w_m2(
+            lat_deg, effective_tilt, planet.annual_mean_solar_multiplier(world)
+        ),
         moisture_history=moisture_history,
         forcing=forcing,
     )

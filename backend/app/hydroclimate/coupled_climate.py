@@ -137,7 +137,7 @@ class SeasonalSurface:
         self.effective_tilt_deg = planet.effective_axial_tilt_deg(world)
         self.wind = climate_wind.compute_seasonal_winds(
             self.terrain, ~fine_ocean, self.effective_tilt_deg, geometry=self.wind_geometry,
-            solar_multiplier=world.solar_multiplier, sea_level_m=world.sea_level_m,
+            solar_multiplier=planet.annual_mean_solar_multiplier(world), sea_level_m=world.sea_level_m,
             omega_rad_s=planet.angular_velocity_rad_s(world, "wind"),
             belt_latitudes=planet.belt_latitudes(world),
             spectral_gain=planet.star_spectrum(world.star_temperature_k).spectral_gain,

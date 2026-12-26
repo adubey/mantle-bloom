@@ -216,16 +216,7 @@ def _migrate_legacy_planet_ranges(world: World) -> None:
         try:
             planet.validate_field(name, value)
         except ValueError:
-            lo, hi = planet.FIELD_BOUNDS[name]
-            try:
-                numeric = float(value)
-            except (TypeError, ValueError):
-                numeric = lo
-            if not np.isfinite(numeric):
-                numeric = lo
-            if name == "moon_count":
-                numeric = int(min(max(round(numeric), lo), hi))
-            setattr(world, name, min(max(numeric, lo), hi))
+            setattr(world, name, planet.clamp_field(name, value))
 
 
 def _backfill_climate_forcing(world: World) -> None:

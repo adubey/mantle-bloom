@@ -23,6 +23,8 @@ EARTH_RADIUS_M = EARTH_RADIUS_KM * 1000.0
 EARTH_GRAVITY_M_S2 = 9.81
 EARTH_DAY_HOURS = 23.9345  # sidereal
 EARTH_YEAR_DAYS = 365.25
+EARTH_PERIHELION_LONGITUDE_DEG = 282.9
+ORBIT_ECCENTRICITY_WARNING_THRESHOLD = 0.1
 EARTH_SOLAR_TEMP_K = 5772.0
 GREENHOUSE_OPTICAL_DEPTH_EARTH = 0.62
 EARTH_OCEAN_VOLUME_M3 = 1.3324e18
@@ -86,6 +88,8 @@ FIELD_BOUNDS: dict[str, tuple[float, float]] = {
     "moon_size_earth_moons": (0.0, 2.0),
     "day_length_hours": (4.0, 240.0),
     "year_length_earth_years": (0.1, 20.0),
+    "eccentricity": (0.0, 0.2),
+    "perihelion_longitude_deg": (0.0, 360.0),
 }
 
 
@@ -120,14 +124,27 @@ EARTH_DEFAULT_FIELDS: tuple[tuple[str, float], ...] = (
     ("moon_size_earth_moons", 1.0),
     ("day_length_hours", EARTH_DAY_HOURS),
     ("year_length_earth_years", 1.0),
+    ("eccentricity", 0.0),
+    ("perihelion_longitude_deg", EARTH_PERIHELION_LONGITUDE_DEG),
 )
+
+
+# Fields that only affect a planet when eccentricity > 0. Ignoring them on circular orbits
+# avoids sending `e == 0` worlds down non-default bootstrap paths (#1290).
+_ORBIT_ORIENTATION_FIELDS = frozenset(("perihelion_longitude_deg", "precession_period_years"))
 
 
 def is_earth_default(world: "World | None") -> bool:
     """True when every RFC 0025 planet parameter equals its exact Earth default."""
     if world is None:
         return True
-    return all(float(getattr(world, name, default)) == float(default) for name, default in EARTH_DEFAULT_FIELDS)
+    circular = float(getattr(world, "eccentricity", 0.0)) == 0.0
+    for name, default in EARTH_DEFAULT_FIELDS:
+        if circular and name in _ORBIT_ORIENTATION_FIELDS:
+            continue
+        if float(getattr(world, name, default)) != float(default):
+            return False
+    return True
 
 
 def uses_legacy_shoreline_datum(world: "World | None") -> bool:
@@ -234,6 +251,43 @@ def _resolve_spectral_gain(world: "World | None", spectral_gain: float | None) -
     return star_spectrum(star_temperature).spectral_gain
 
 
+def orbit_mean_flux_factor(
+    world: "World | None" = None,
+    *,
+    eccentricity: float | None = None,
+) -> float:
+    """Keplerian annual-mean flux factor 1 / sqrt(1 - e²) relative to semi-major axis (#1290)."""
+    ecc = _field(world, "eccentricity", 0.0) if eccentricity is None else float(eccentricity)
+    if ecc == 0.0:
+        return 1.0
+    if not math.isfinite(ecc) or ecc < 0.0 or ecc >= 1.0:
+        raise ValueError(f"eccentricity must be finite and in [0, 1), got {ecc}")
+    return 1.0 / math.sqrt(1.0 - ecc * ecc)
+
+
+def annual_mean_solar_multiplier(world: "World | None") -> float:
+    """Annual-mean bolometric flux ratio including Kepler's 1 / sqrt(1 - e²) factor (#1290)."""
+    solar = _field(world, "solar_multiplier", 1.0)
+    ecc = _field(world, "eccentricity", 0.0)
+    if ecc == 0.0:
+        return solar
+    return solar * orbit_mean_flux_factor(eccentricity=ecc)
+
+
+def perihelion_aphelion_flux_ratios(
+    world: "World | None" = None,
+    *,
+    eccentricity: float | None = None,
+) -> tuple[float, float]:
+    """(perihelion, aphelion) flux relative to semi-major-axis flux: 1 / (1 ∓ e)² (#1290)."""
+    ecc = _field(world, "eccentricity", 0.0) if eccentricity is None else float(eccentricity)
+    if ecc == 0.0:
+        return 1.0, 1.0
+    if not math.isfinite(ecc) or ecc < 0.0 or ecc >= 1.0:
+        raise ValueError(f"eccentricity must be finite and in [0, 1), got {ecc}")
+    return 1.0 / (1.0 - ecc) ** 2, 1.0 / (1.0 + ecc) ** 2
+
+
 def radiative_factor(
     world: "World | None",
     spectral_gain: float | None = None,
@@ -242,7 +296,7 @@ def radiative_factor(
     greenhouse_optical_depth: float | None = None,
 ) -> float:
     """Bounded fourth-root radiative/greenhouse/star factor (RFC 0025 §2)."""
-    solar = _field(world, "solar_multiplier", 1.0) if solar_multiplier is None else float(solar_multiplier)
+    solar = annual_mean_solar_multiplier(world) if solar_multiplier is None else float(solar_multiplier)
     tau = (
         _field(world, "greenhouse_optical_depth", GREENHOUSE_OPTICAL_DEPTH_EARTH)
         if greenhouse_optical_depth is None
@@ -630,6 +684,12 @@ def validity_warnings(world: "World | None") -> list[str]:
             f"Implied bulk density is {density:.2f}× Earth's, outside the plausible "
             f"{DENSITY_WARNING_RANGE[0]:g}–{DENSITY_WARNING_RANGE[1]:g}× range."
         )
+    ecc = _field(world, "eccentricity", 0.0)
+    if ecc > ORBIT_ECCENTRICITY_WARNING_THRESHOLD:
+        warnings.append(
+            f"Orbital eccentricity {ecc:g} exceeds {ORBIT_ECCENTRICITY_WARNING_THRESHOLD:g}; "
+            "omitted Keplerian timing and second-order seasonal terms become significant."
+        )
     return warnings
 
 
@@ -649,3 +709,17 @@ def validate_field(name: str, value: float | int) -> None:
         raise ValueError(f"{name} must be in [{lo:g}, {hi:g}], got {value!r}")
     if name == "moon_count" and not numeric.is_integer():
         raise ValueError(f"moon_count must be an integer, got {value!r}")
+
+
+def clamp_field(name: str, value: object) -> float | int:
+    """Clamp a legacy or out-of-range planet scalar to its nearest valid value (#1290)."""
+    lo, hi = FIELD_BOUNDS[name]
+    try:
+        numeric = float(value)
+    except (TypeError, ValueError):
+        numeric = lo
+    if not math.isfinite(numeric):
+        numeric = lo
+    if name == "moon_count":
+        return int(min(max(round(numeric), lo), hi))
+    return float(min(max(numeric, lo), hi))
