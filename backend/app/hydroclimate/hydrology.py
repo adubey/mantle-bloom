@@ -2164,7 +2164,10 @@ def _march_glacier(
     # its current state, the way eustasy does on a real step.
     total_water = world.ocean_water_volume_m3
     if total_water is None:
-        total_water = eustasy.water_volume_for_sea_level(world, sea_level) + eustasy.trapped_water_volume_m3(world)
+        total_water = (
+            eustasy.water_volume_for_sea_level(world, sea_level, include_partial_fill=False)
+            + eustasy.trapped_water_volume_m3(world)
+        )
     total_water = float(total_water)
 
     cost = ice_sheet.MARCH_COST

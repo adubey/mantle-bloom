@@ -26,6 +26,8 @@ The floor under the ocean is the top of the same rock columns that make the land
 
 Sea level itself can rise and fall for the whole planet at once, for example when ice caps grow and lock up water on land. A falling sea can join islands to a continent and turn shallow sea into dry plains. A rising sea can drown low coasts and cut new straits, which then reroutes the currents.
 
+When the global ocean reaches a low pass (sill) into a dry or partly filled closed basin below sea level, the connected ocean capacity jumps at that sill. During step evolution, if the ocean's available water falls inside that jump and there is enough free room above any existing lake water, ice, and river water in the receiving basin, the model holds the open ocean just below the sill and tracks the spill water as an end-of-step shoreline fill (`partial_ocean_fill`). It is cleared at the start of the next sea-level solve rather than transferred into inland lake storage, so it does not alter climate maps or lake ledgers; once enough water arrives to fill the basin to the sill, the basin joins the connected ocean normally. If an inland lake in the receiving basin already fills or exceeds the sill cavity, the solver refuses to double-count that volume and leaves the residual visible.
+
 ## How this differs from other climate models
 
 In research climate models such as **CESM** the ocean is a full partner. It is divided into boxes like the air, stepped forward in time, and allowed to store heat for centuries, surge, and mix warm surface water with cold deep water. Currents there are an outcome of the whole coupled calculation.
