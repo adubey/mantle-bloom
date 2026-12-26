@@ -11,7 +11,54 @@ on:
   workflow_dispatch:
 
 jobs:
+  lesson-data:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "26"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: backend/constraints.txt
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            backend/rust/target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('backend/rust/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-
+
+      - name: Install dependencies
+        run: ./bin/setup.sh
+
+      - name: Regenerate lesson data and run lesson tests
+        run: ./bin/release_lesson_check.sh
+
+      - name: Collect generated lesson data
+        run: tar -czf "$RUNNER_TEMP/lesson-data.tar.gz" backend/app/data/water_lesson.json backend/app/data/water_lesson_made_up.json backend/app/data/melting_lesson.json frontend/public/water-lesson frontend/public/melting-lesson
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: lesson-data
+          path: ${{ runner.temp }}/lesson-data.tar.gz
+
   build:
+    needs: lesson-data
+    if: always() && (needs.lesson-data.result == 'success' || (github.event_name == 'workflow_dispatch' && needs.lesson-data.result == 'skipped'))
     strategy:
       fail-fast: false
       matrix:
@@ -23,6 +70,17 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
+
+      - uses: actions/download-artifact@v6
+        if: needs.lesson-data.result == 'success'
+        with:
+          name: lesson-data
+          path: .
+
+      - name: Apply regenerated lesson data
+        if: needs.lesson-data.result == 'success'
+        shell: bash
+        run: tar -xzf lesson-data.tar.gz
 
       - uses: actions/setup-node@v5
         with:

@@ -2,7 +2,8 @@
 # code and the backend unit tests *affected* by the change (bin/affected_test.sh -- the
 # import-graph subset, or everything when that can't be trusted); the frontend's lint (incl.
 # complexity), knip dead code, jscpd duplicate code (over the whole repo) and
-# typecheck/build. bin/quality_check.sh runs the dead/duplicate-code checks locally.
+# typecheck/build. Lesson tests and prepared-data checks run from package.yml on version tags,
+# after the release job regenerates their data. bin/quality_check.sh runs dead/duplicate checks locally.
 #
 # The full unit suite and the slow stress_tests/ run on a schedule instead -- see
 # full-suite.yml. A manual run (workflow_dispatch) here runs the full unit suite.
@@ -36,9 +37,6 @@ jobs:
           python-version: "3.14"
           cache: pip
           cache-dependency-path: backend/constraints.txt
-
-      - name: Check water and melting lesson data
-        run: python3 bin/check_lesson_data.py
 
       - uses: dtolnay/rust-toolchain@stable
 

@@ -143,7 +143,7 @@ def test_spacing_grid_marks_every_cell_within_the_radius_at_high_latitude(lat_de
     radius = np.radians(18.0)
     path = geometry.latlon_to_xyz(np.radians([lat_deg, lat_deg]), np.radians([0.0, 2.0]))
     distance = np.full((180, 360), np.inf)
-    flow_arrows._stamp_distance(distance, path, radius)
+    flow_arrows._rust_flow.stamp_flow_distance_rs(distance, path, radius)
     cell_lat = np.radians(90.0 - (np.arange(180) + 0.5))
     cell_lon = np.radians(-180.0 + (np.arange(360) + 0.5))
     cells = geometry.latlon_to_xyz(*np.meshgrid(cell_lat, cell_lon, indexing="ij"))
@@ -251,13 +251,13 @@ def test_the_spline_falls_back_to_the_traced_path_when_every_spacing_crosses_lan
     coast = np.ones(len(path))
     params = flow_arrows.FlowArrowParams()
 
-    assert flow_arrows._off_water_count(mask, path) == 0
+    assert flow_arrows._rust_flow.off_water_count_rs(mask, path) == 0
     tightest = params.min_control_spacing_deg
     smoothest = flow_arrows._smooth_spline(path[flow_arrows._control_indices(path, coast, tightest, tightest)])
-    assert flow_arrows._off_water_count(mask, smoothest) > 0, "the scenario must defeat the tightest smoothing"
+    assert flow_arrows._rust_flow.off_water_count_rs(mask, smoothest) > 0, "the scenario must defeat the tightest smoothing"
 
     curve = flow_arrows._spline_off_land(path, coast, mask, params)
-    assert flow_arrows._off_water_count(mask, curve) == 0
+    assert flow_arrows._rust_flow.off_water_count_rs(mask, curve) == 0
     on_path = np.min(geometry.angular_distance(curve[:, None, :], path[None, :, :]), axis=1)
     np.testing.assert_allclose(on_path, 0.0, atol=1e-6)  # arccos near 1 is only good to about 1e-8
 
@@ -275,37 +275,19 @@ def test_spline_off_land_keeps_the_smoothest_arc_that_stays_on_water():
 
 
 def test_spline_off_land_uses_the_tracers_bilinear_land_test():
-    # `_is_valid` treats a point as water when the bilinear mask is at least 0.5. A point in a
+    # The tracer treats a point as water when the bilinear mask is at least 0.5. A point in a
     # one-cell hole but near its corner is water by that test (the hole's weight there is only
     # 0.36), though its containing cell is land; the check must agree with the tracer, not
     # with the cell, or it tightens arrows for nothing.
     mask = np.ones((180, 360))
     mask[90, 180] = 0.0  # lat -1..0, lon 0..1
     near_corner = geometry.latlon_to_xyz(np.radians([-0.9]), np.radians([0.1]))
-    assert flow_arrows._off_water_count(mask, near_corner) == 0
+    assert flow_arrows._rust_flow.off_water_count_rs(mask, near_corner) == 0
     assert mask[flow_arrows._cells(mask.shape, near_corner)][0] == 0.0, "the point must be inside the hole cell"
     centre = geometry.latlon_to_xyz(np.radians([-0.5]), np.radians([0.5]))
-    assert flow_arrows._off_water_count(mask, centre) == 1
+    assert flow_arrows._rust_flow.off_water_count_rs(mask, centre) == 1
 
 
 def test_min_control_spacing_must_be_positive():
     with pytest.raises(ValueError):
         flow_arrows.FlowArrowParams(min_control_spacing_deg=0.0)
-
-
-@pytest.mark.parametrize("field", [_eastward, _vortex_about_x])
-@pytest.mark.parametrize("coast", [False, True])
-def test_rust_flow_tracing_matches_python(monkeypatch, field, coast):
-    rust = flow_arrows._rust_flow
-    assert rust is not None
-    u, v = field()
-    valid = np.ones_like(u, dtype=bool)
-    if coast:
-        valid[40:65, 80:110] = False
-    expected = flow_arrows.trace_flow_arrows(u, v, valid, flow_arrows.CURRENT_PARAMS)
-    monkeypatch.setattr(flow_arrows, "_rust_flow", None)
-    reference = flow_arrows.trace_flow_arrows(u, v, valid, flow_arrows.CURRENT_PARAMS)
-    assert len(expected) == len(reference)
-    for actual, old in zip(expected, reference, strict=True):
-        np.testing.assert_allclose(actual.points_xyz, old.points_xyz, atol=1e-10, rtol=1e-10)
-        np.testing.assert_allclose(actual.mean_speed, old.mean_speed, atol=1e-10, rtol=1e-10)

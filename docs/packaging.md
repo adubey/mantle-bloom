@@ -65,6 +65,8 @@ notarization harder. onedir starts fast and signs cleanly.
 **PyInstaller does not cross-compile.** Build the macOS app on macOS, the Windows `.exe`
 on Windows. Use a CI matrix (`.github/workflows/package.yml`) so both come out of one tag.
 
+For a version tag, the package workflow first regenerates prepared lesson datasets and pictures, then runs the backend and frontend lesson test suites. It passes those generated files to each platform build as an artifact, so the release binaries contain the freshly generated lesson data. A manual package workflow run uses the committed data and skips lesson regeneration.
+
 ### macOS
 
 - The `.app` runs locally as-is. To hand it to someone else without Gatekeeper blocking it,

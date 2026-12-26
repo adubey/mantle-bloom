@@ -776,3 +776,327 @@ def test_terminate_processes_stops_running_process():
     ])
     stepped._terminate_processes([process])
     assert process.poll() is not None
+
+
+def _load_probe_1321():
+    if str(DEBUG_DIR) not in sys.path:
+        sys.path.insert(0, str(DEBUG_DIR))
+    return _load("probe_1321_shoreline_for_tests", DEBUG_DIR / "probe_1321_shoreline.py")
+
+
+def test_probe_1321_select_entry_validates_label_index_and_seed(monkeypatch):
+    probe = _load_probe_1321()
+    monkeypatch.setattr(probe.planet_gate_lib, "cohort_entries", lambda cohort: [{"seed": 11}, {"seed": 42}])
+    label, index, entry, overrides = probe._select_entry("heldout", "large_low_g:1:42")
+    assert label == "large_low_g"
+    assert index == 1
+    assert entry["seed"] == 42
+    assert "planet_radius_km" in overrides
+    with pytest.raises(ValueError, match="seed"):
+        probe._select_entry("heldout", "large_low_g:1:999")
+    with pytest.raises(ValueError, match="Unknown G7 label"):
+        probe._select_entry("heldout", "bogus_label:0:11")
+    with pytest.raises(ValueError, match="Expected row spec"):
+        probe._select_entry("heldout", "large_low_g:1")
+
+
+def test_probe_1321_assert_inside_root_rejects_outside_module(tmp_path):
+    probe = _load_probe_1321()
+    inside = tmp_path / "backend" / "app" / "world.py"
+    outside = tmp_path.parent / "other" / "world.py"
+    assert probe._assert_inside_root("app.world", str(inside), tmp_path) == str(inside.resolve())
+    with pytest.raises(RuntimeError, match="provenance violation"):
+        probe._assert_inside_root("app.world", str(outside), tmp_path)
+
+
+def test_probe_1321_snapshots_differ_catches_sign_flip_and_transfer():
+    probe = _load_probe_1321()
+    base = {
+        "sea_level_m": -100.0,
+        "ocean_water_volume_m3": 1e15,
+        "reference_water_volume_m3": 1e15,
+        "water_inventory_multiplier": 1.0,
+        "liquid_ocean_water_volume_m3": 9e14,
+        "trapped_water_volume_m3": 1e14 + 5e10,
+        "signed_residual_m3": 5e10,
+        "shoreline_residual_m3": 5e10,
+    }
+    assert probe._snapshots_differ(base, dict(base)) is False
+    flipped = dict(base, trapped_water_volume_m3=1e14 - 5e10, signed_residual_m3=-5e10)
+    assert probe._snapshots_differ(base, flipped) is True
+    transferred = dict(base, liquid_ocean_water_volume_m3=8e14, trapped_water_volume_m3=2e14 + 5e10)
+    assert probe._snapshots_differ(base, transferred) is True
+    ref_changed = dict(base, reference_water_volume_m3=2e15)
+    assert probe._snapshots_differ(base, ref_changed) is True
+
+
+def test_probe_1321_analyze_frozen_failure_saddle_and_occupied_basin(monkeypatch):
+    import numpy as np
+
+    probe = _load_probe_1321()
+    # 4-cell chain matching test_eustasy's saddle fixture:
+    # node 0: ocean floor -1000 m; node 1: sill 0 m; nodes 2, 3: closed basin -100 m.
+    elev = np.array([-1000.0, 0.0, -100.0, -100.0])
+    areas = np.array([1e10, 1e10, 1e10, 1e10])
+    nbrs = np.array([
+        [1, -1],
+        [0, 2],
+        [1, 3],
+        [2, -1],
+    ], dtype=int)
+    seed = np.array([True, False, False, False])
+    # Occupied basin: node 2 has 60 m visible lake (>= 1 m), node 3 has 0.5 m sub-1 m pond (< 1 m).
+    lake_d = np.array([0.0, 0.0, 60.0, 0.5])
+    lake_i = np.array([0.0, 0.0, 5.0, 0.0])
+    river_d = np.zeros(4)
+    glac_d = np.zeros(4)
+
+    class _Plate:
+        def node_count(self):
+            return 4
+
+    class _SaddleWorld:
+        plates = [_Plate()]
+        node_density = 1.0
+        sea_level_m = 0.0
+        ocean_water_volume_m3 = 1.1e13 + 60.0 * 1e10 + 5.0 * 1e10  # target liquid = 1.1e13
+        hydrology_cache = SimpleNamespace(
+            points=np.zeros((4, 3)), is_ocean=seed, neighbor_idx=nbrs,
+        )
+
+    w = _SaddleWorld()
+    monkeypatch.setattr(probe.eustasy, "hypsometry", lambda _w: (elev, areas))
+    monkeypatch.setattr(probe.eustasy, "ice_water_column_m", lambda _w: glac_d)
+    monkeypatch.setattr(probe.eustasy, "trapped_water_volume_m3", lambda _w: 65.0 * 1e10)
+    monkeypatch.setattr(probe, "collect_all_lake_depth", lambda _p: lake_d)
+    monkeypatch.setattr(probe, "collect_all_lake_ice", lambda _p: lake_i)
+    monkeypatch.setattr(probe, "collect_all_river_water", lambda _p: river_d)
+    monkeypatch.setattr(probe.planet, "radius_km", lambda _w: 6371.0)
+
+    detail = probe._analyze_frozen_failure(w)
+    assert detail["has_anchor"] is True
+    assert detail["flood_vs_observer_diff_nodes"] == 0
+    assert detail["strict_resolve_error"] is not None
+    sb = detail["spill_bracket"]
+    assert sb["sill_elevation_m"] == pytest.approx(0.0)
+    assert sb["capacity_below_sill_m3"] == pytest.approx(1.0e13)
+    assert sb["capacity_at_sill_m3"] == pytest.approx(1.2e13)
+    assert sb["jump_m3"] == pytest.approx(2.0e12)
+    assert sb["excess_above_below_sill_m3"] == pytest.approx(1.0e12)
+    assert sb["target_in_gap"] is True
+    assert sb["newly_admitted_deep_nodes"] == 2
+    assert sb["deep_booked_lake_liquid_m3"] == pytest.approx(60.0 * 1e10)
+    assert sb["deep_sub1m_lake_liquid_m3"] == pytest.approx(0.5 * 1e10)
+    assert sb["deep_lake_ice_m3"] == pytest.approx(5.0 * 1e10)
+    # Free room above booked occupied floor: node 2 has 0 - (-100 + 65) = 35 m;
+    # node 3 has a 0.5 m sub-1 m pond (excluded from trapped), so 0 - (-100) = 100 m.
+    assert sb["deep_free_capacity_above_lake_m3"] == pytest.approx((35.0 + 100.0) * 1e10)
+    assert sb["branch_b_eval"]["feasible"] is True
+    assert sb["branch_b_eval"]["closure_residual_m3"] == pytest.approx(0.0, abs=1e4)
+    assert sb["branch_b_eval"]["fill_level_m"] == pytest.approx(-17.5)
+    assert sb["seed_retry"]["closed"] is True
+    assert sb["seed_retry"]["below_sill"] is True
+
+
+def test_probe_1321_apply_march_preset_validates():
+    probe = _load_probe_1321()
+    orig = probe.ice_sheet.MARCH_COST
+    try:
+        probe._apply_march_preset("trend-1k")
+        assert probe.ice_sheet.MARCH_COST == probe.ice_sheet.MARCH_COST_PRESETS["trend-1k"]
+        with pytest.raises(ValueError, match="Unknown --march-preset"):
+            probe._apply_march_preset("nonexistent-preset")
+    finally:
+        probe.ice_sheet.MARCH_COST = orig
+
+
+def test_probe_1321_observe_trace_retains_pass_fail_pass_transient(monkeypatch):
+    probe = _load_probe_1321()
+    monkeypatch.setattr(probe.planet_gate_lib, "cohort_entries", lambda cohort: [{"seed": 11}])
+
+    class _StepWorld(_FakeWorld):
+        def __init__(self):
+            super().__init__()
+            self.plates = []
+            self.steps_taken = 0
+            self.sea_level_m = 0.0
+            self.ocean_water_volume_m3 = 1e12
+            self.hydrology_cache = None
+            self.climate_cache = None
+
+    seq = [True, False, True]
+    call_idx = itertools.count()
+
+    def fake_ledgers(world):
+        ok = seq[min(next(call_idx) % len(seq), len(seq) - 1)]
+        res = 0.0 if ok else 5e8
+        return {
+            "continental_balance_relative": 0.0,
+            "craton_balance_relative": 0.0,
+            "water_balance_relative": 0.0,
+            "water_ledgers_missing": [],
+            "water_inventory": {
+                "ocean_water_volume_m3": 1e12,
+                "liquid_ocean_water_volume_m3": 1e12 + res,
+                "trapped_water_volume_m3": 0.0,
+                "solver_tolerance_m3": 1e6,
+                "shoreline_residual_m3": res,
+                "shoreline_residual_relative": res / 1e12,
+                "budget_residual_relative": 0.0,
+                "checks": {
+                    "total_nonnegative": True,
+                    "liquid_nonnegative": True,
+                    "trapped_nonnegative": True,
+                    "trapped_within_total": True,
+                    "shoreline_matches_budget": ok,
+                    "multiplier_matches_budget": True,
+                },
+            },
+        }
+
+    w = _StepWorld()
+    monkeypatch.setattr(probe.gate, "_ledgers", fake_ledgers)
+    trace = probe.gate._new_trace(w)
+    for _ in range(3):
+        probe.gate._observe_trace(w, trace)
+    assert trace["steps_observed"] == 3
+    assert trace["inventory_checks"]["shoreline_matches_budget"] is False
+    assert probe.gate._trace_passed(trace) is False
+
+
+def test_probe_1321_stop_after_recovery_captures_failing_step(monkeypatch, tmp_path):
+    probe = _load_probe_1321()
+    monkeypatch.setattr(probe.planet_gate_lib, "cohort_entries", lambda cohort: [{"seed": 11, "node_density": 1}])
+
+    class _FakeRunWorld(_FakeWorld):
+        def __init__(self):
+            super().__init__()
+            self.plates = []
+            self.steps_taken = 0
+            self.sea_level_m = 0.0
+            self.ocean_water_volume_m3 = 1e12
+            self.hydrology_cache = None
+            self.climate_cache = None
+
+    monkeypatch.setattr(
+        probe.planet_gate_lib, "prepare_starting_world",
+        lambda entry, **kw: (_FakeRunWorld(), {"planned_age_myr": 0.0}),
+    )
+    monkeypatch.setattr(probe.gate, "_fork_world", lambda w: _FakeRunWorld())
+    monkeypatch.setattr(probe, "_collect_provenance", lambda root, sha=None, preset=None: {"head_sha": "abc"})
+    monkeypatch.setattr(probe, "_analyze_frozen_failure", lambda w: {"stub": True})
+    monkeypatch.setattr(probe.gate, "_event_counts", lambda w, since=None: (0, 0))
+
+    forwarded_kwargs = []
+
+    def fake_step(w, dt):
+        w.steps_taken += 1
+        w.elapsed_years += dt
+        # Exercise real keyword forwarding of eustasy.update_sea_level(w, partial_fill=True).
+        probe.eustasy.update_sea_level(w, partial_fill=True)
+
+    monkeypatch.setattr(probe.world_mod, "step_world", fake_step)
+    monkeypatch.setattr(
+        probe.eustasy, "update_sea_level",
+        lambda w, *, partial_fill=False: forwarded_kwargs.append(partial_fill),
+    )
+
+    def fake_inv(w):
+        ok = w.steps_taken != 2
+        res = 0.0 if ok else 5e8
+        return {
+            "ocean_water_volume_m3": 1e12,
+            "liquid_ocean_water_volume_m3": 1e12 + res,
+            "trapped_water_volume_m3": 0.0,
+            "solver_tolerance_m3": 1e6,
+            "shoreline_residual_m3": res,
+            "shoreline_residual_relative": res / 1e12,
+            "budget_residual_relative": 0.0,
+            "checks": {
+                "total_nonnegative": True,
+                "liquid_nonnegative": True,
+                "trapped_nonnegative": True,
+                "trapped_within_total": True,
+                "shoreline_matches_budget": ok,
+                "multiplier_matches_budget": True,
+            },
+        }
+
+    monkeypatch.setattr(probe.gate, "_inventory_metrics", fake_inv)
+    monkeypatch.setattr(probe.gate, "_ledgers", lambda w: {
+        "continental_balance_relative": 0.0,
+        "craton_balance_relative": 0.0,
+        "water_balance_relative": 0.0,
+        "water_ledgers_missing": [],
+        "water_inventory": fake_inv(w),
+    })
+
+    args = SimpleNamespace(
+        expected_root=str(REPO_ROOT),
+        expected_sha=None,
+        march_preset=None,
+        cohort="heldout",
+        row="earth_control:0:11",
+        steps=5,
+        dt_years=1_000_000.0,
+        stop_after_recovery=True,
+        earth_parity=False,
+        out=str(tmp_path / "out.json"),
+    )
+    report = probe._run_row(args)
+    assert report["saw_failure"] is True
+    assert report["stopped_after_recovery"] is True
+    assert report["steps_executed"] == 3
+    assert report["worst_step_index"] == 2
+    assert report["trace_passed"] is False
+    assert forwarded_kwargs == [True, True, True]
+
+
+def test_probe_1321_real_step_world_and_observe_trace_across_spill_gap():
+    """End-to-end 3-step real `step_world` + `_observe_trace` regression (sill 200 -> 0 -> 200 m)."""
+    import numpy as np
+    from app.hydroclimate import eustasy
+    from app.plates import collect_all_accounting_areas_m2
+    from app.elevation_lines import line_spacing_rad
+    from app.world import World, step_world
+
+    from .quad_fixtures import quad_plate
+
+    plate = quad_plate(
+        plate_id=1,
+        elevation=np.array([-1000.0, 200.0, -100.0, -100.0]),
+    )
+    nbrs = np.array([[1, -1], [0, 2], [1, 3], [2, -1]], dtype=np.int64)
+    seed = np.array([True, False, False, False])
+    world = World(
+        seed=1,
+        plates=[plate],
+        node_density=1.0,
+        simulate_plate_movement=False,
+        simulate_climate_biomes=False,
+    )
+    areas = collect_all_accounting_areas_m2(world.plates, line_spacing_rad(world.node_density))
+    total = 1000.0 * float(areas[0]) + 50.0 * float(np.sum(areas[2:]))
+    world.ocean_water_volume_m3 = total
+    world.reference_water_volume_m3 = total
+    world.water_inventory_multiplier = 1.0
+    world.hydrology_cache = SimpleNamespace(
+        points=np.zeros((4, 3)), neighbor_idx=nbrs, is_ocean=seed,
+    )
+    eustasy.update_sea_level(world, partial_fill=True)
+    trace = stepped._new_trace(world)
+    for sill in (200.0, 0.0, 200.0):
+        elev = plate.collect("elevation").copy()
+        elev[1] = sill
+        plate.set_fields_on_plate(elevation=elev)
+        step_world(world, 1_000_000.0)
+        stepped._observe_trace(world, trace)
+        inv = stepped._inventory_metrics(world)
+        assert inv["checks"]["shoreline_matches_budget"] is True
+        if sill == 0.0:
+            assert world.partial_ocean_fill is not None
+        else:
+            assert world.partial_ocean_fill is None
+    assert trace["steps_observed"] == 3
+    assert trace["inventory_checks"]["shoreline_matches_budget"] is True
+    assert stepped._trace_passed(trace) is True

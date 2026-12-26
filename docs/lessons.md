@@ -46,11 +46,11 @@ simulation. The water lesson ("Where the water is", #1220) is the first. It need
 climate-balanced for each setting, which takes about twenty seconds and a gigabyte of memory per setting on
 the real Earth, so it is not run per request.
 
-Run `python3 bin/check_lesson_data.py` to validate both water planets and the melting lesson and compare
-their stored engine fingerprints with this checkout. It needs only the Python standard library and reads
-the committed files without running a simulation. The backend unit jobs in CI run it before installing
-dependencies. Locally, `bin/affected_test.sh` and `bin/unit_test.sh` run it even when no lesson tests
-would be selected. If it flags a file, [verify its results or rebuild it](#verify-or-rebuild-a-prepared-lesson).
+The package workflow regenerates prepared lesson data and runs the lesson tests before building a release.
+Routine pull request and scheduled test runs skip lesson tests and data checks. To perform the release check
+locally, run `./bin/release_lesson_check.sh`; it uses temporary save and cache directories, regenerates the
+datasets and pictures in the checkout, then runs the backend and frontend lesson suites. The read-only
+`python3 bin/check_lesson_data.py` command remains available as a quick local diagnostic.
 
 A prepared lesson is still the model's own result, and it keeps these limits:
 
@@ -76,7 +76,7 @@ A prepared lesson is still the model's own result, and it keeps these limits:
 - **One command rebuilds every stored lesson world.** `bin/debug/regenerate_lesson_worlds.py` builds Earth from
   ETOPO (`--new-etopo` downloads it again), generates the made-up planet, settles both, rebuilds both datasets and
   repaints their pictures. It changes the repository only after every build has passed, and uploads nothing.
-- **CI checks the engine inputs.** Each water dataset tracks the files in `lesson_water.FINGERPRINT_MANIFEST`.
+- **Release checks the engine inputs.** Each water dataset tracks the files in `lesson_water.FINGERPRINT_MANIFEST`.
   A changed fingerprint requires independent verification or a rebuild for each affected planet.
   The manifest is held to the files a scenario run executes and the ones the hydroclimate modules import. It does
   not watch a constant that no scenario calls in a module only the world-loading files import, nor library or

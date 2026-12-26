@@ -21,7 +21,7 @@ against branch head `ede1cd82` (after Milestone 1 `save_errors.py` and Milestone
 | `hydroclimate.stranded_basins` edit, files | 128 | 3 | −125 |
 | `hydroclimate.lake_hierarchy_diagnostics` edit, files | 1 | 1 | 0 |
 | #1184 cohort median files (30 PRs) | 128.0 | 128.0 | 0 |
-| #1184 cohort total cases | 72,946 | 73,220 | +274 (+14/PR regression tests) |
+| #1184 cohort total cases | 72,946 | 73,220 | +274 (11 PRs unchanged, 11 +14, 8 +15; extra case from `test_list_affected_tests.py`) |
 | Dropped 69 files, baseline phase sum | 669.2 s (25.8%) | — | — |
 
 `persistence.py` and `npz_save.py` select identical file sets on both trees (128 on

@@ -32,9 +32,7 @@ frontend legend): the Köppen classes first, then the pelagic classes, then -- f
 from __future__ import annotations
 
 import numpy as np
-from scipy.ndimage import distance_transform_edt
 from scipy.special import erf
-from scipy.stats import rankdata
 
 from ..elevation_lines import PLANET_RADIUS_KM
 from . import _biomes_rust
@@ -234,23 +232,9 @@ def biome_relative_shade_factor(biome_ids: np.ndarray, elevation_m: np.ndarray) 
     corduroy across terrain that is actually uniform. Equal elevation must mean equal shade."""
     biome_ids = np.asarray(biome_ids)
     elevation_m = np.asarray(elevation_m)
-    if _biomes_rust.RUST_AVAILABLE and biome_ids.size > 0:
-        return _biomes_rust.biome_relative_shade_factor(biome_ids, elevation_m)
-    flat_ids = biome_ids.reshape(-1)
-    flat_elevation = elevation_m.reshape(-1)
-
-    factor = np.ones(flat_ids.shape, dtype=float)
-    for biome_id in np.unique(flat_ids):
-        mask = flat_ids == biome_id
-        n = int(mask.sum())
-        if n <= 1:
-            continue
-        # rankdata "average" -> ranks in [1, n]; ties averaged. (rank - 1) / (n - 1) maps the
-        # lowest cell to 0 and the highest to 1, same as the old argsort ramp for tie-free input.
-        frac = (rankdata(flat_elevation[mask], method="average") - 1.0) / (n - 1)
-        factor[mask] = BIOME_SHADE_MIN + (BIOME_SHADE_MAX - BIOME_SHADE_MIN) * frac
-
-    return factor.reshape(biome_ids.shape)
+    if not biome_ids.size:
+        return np.ones(biome_ids.shape, dtype=float)
+    return _biomes_rust.biome_relative_shade_factor(biome_ids, elevation_m)
 
 
 def grid_slope(
@@ -980,7 +964,7 @@ def grid_continentality(is_ocean: np.ndarray) -> np.ndarray:
     land = ~np.asarray(is_ocean, dtype=bool)
     if not land.any():
         return np.zeros(land.shape, dtype=float)
-    edt = _biomes_rust.grid_edt(land) if _biomes_rust.RUST_AVAILABLE else distance_transform_edt(land)
+    edt = _biomes_rust.grid_edt(land)
     dist_rad = edt * (_equator_cell_km(land.shape[1]) / PLANET_RADIUS_KM)
     return np.clip(dist_rad / CONTINENTALITY_SATURATION_RAD, 0.0, 1.0)
 
@@ -990,7 +974,7 @@ def grid_dist_to_land_rad(is_ocean: np.ndarray) -> np.ndarray:
     ocean = np.asarray(is_ocean, dtype=bool)
     if not ocean.any() or ocean.all():
         return np.zeros(ocean.shape, dtype=float)
-    edt = _biomes_rust.grid_edt(ocean) if _biomes_rust.RUST_AVAILABLE else distance_transform_edt(ocean)
+    edt = _biomes_rust.grid_edt(ocean)
     return edt * (_equator_cell_km(ocean.shape[1]) / PLANET_RADIUS_KM)
 
 
@@ -1098,8 +1082,7 @@ _ORIG_GRID_DIST_TO_LAND_RAD = grid_dist_to_land_rad
 
 def _can_use_rust_biomes(elevation_m: np.ndarray, lat_deg: np.ndarray) -> tuple[bool, np.ndarray | None]:
     if (
-        not _biomes_rust.RUST_AVAILABLE
-        or _neighbour_vote is not _ORIG_NEIGHBOUR_VOTE
+        _neighbour_vote is not _ORIG_NEIGHBOUR_VOTE
         or classify_biomes is not _ORIG_CLASSIFY_BIOMES
         or classify_koppen is not _ORIG_CLASSIFY_KOPPEN
         or classify_koppen_soft is not _ORIG_CLASSIFY_KOPPEN_SOFT

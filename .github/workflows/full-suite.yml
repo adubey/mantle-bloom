@@ -1,4 +1,4 @@
-# The checks too slow for every PR: the full backend unit suite four times a day, and the
+# The checks too slow for every PR: the routine backend unit suite four times a day, and the
 # stress_tests/ full-simulation suite nightly (test.yml runs only the affected unit tests).
 # Both test main's tip. A failure opens (or comments on) a "Scheduled full test run is
 # failing" issue. It closes once every suite recorded failing on it has run and passed again:
@@ -53,10 +53,6 @@ jobs:
           python-version: "3.14"
           cache: pip
           cache-dependency-path: backend/constraints.txt
-
-      - name: Check water and melting lesson data
-        if: steps.skip.outputs.skip != 'true'
-        run: python3 bin/check_lesson_data.py
 
       - uses: dtolnay/rust-toolchain@stable
         if: steps.skip.outputs.skip != 'true'
