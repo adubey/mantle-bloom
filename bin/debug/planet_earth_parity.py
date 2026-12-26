@@ -417,12 +417,20 @@ def _check_legacy_fixtures(fixture_dir: Path, persistence: Any, climate_mod: Any
                 entry["error"] = "star_3000_current lost climate forcing snapshot"
             else:
                 conv = int(getattr(forcing, "forcing_convention", 0))
+                exp_ic = float(info["forcing_ice_contrast"])
                 if conv not in (2, 3):
                     all_ok = False
                     entry["error"] = f"expected migrated forcing_convention in (2, 3), got {conv}"
                 elif abs(float(forcing.resolved_ocean_radiative_factor) - float(forcing.radiative_factor)) == 0.0:
                     all_ok = False
                     entry["error"] = "migrated 3000 K ocean radiative factor unexpectedly equals legacy global factor"
+                elif conv == 2 and (
+                    forcing.snow_melt_gain is not None
+                    or forcing.ice_melt_gain is not None
+                    or float(forcing.ice_contrast) != exp_ic
+                ):
+                    all_ok = False
+                    entry["error"] = "convention-2 migration unexpectedly altered melt fields"
         if name in expected_avail and avail != expected_avail[name]:
             all_ok = False
             entry["error"] = f"expected availability {expected_avail[name]!r}, got {avail!r}"

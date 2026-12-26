@@ -756,12 +756,8 @@ def _compute_land_temperature_grid(
         )
     cover = sample_vegetation_cover(plates_in_order, idx, is_ocean, lake_depth_m, elevation_m.shape)
     land_gain = planet.land_spectral_gain(gains, cover)
-    atmo = planet.effective_atmosphere(world)
-    flux = world.solar_multiplier * land_gain
-    gh = (1.0 + atmo.greenhouse_optical_depth) / (1.0 + planet.GREENHOUSE_OPTICAL_DEPTH_EARTH)
-    land_rf = np.clip((flux**0.25) * (gh**0.25), planet.RADIATIVE_FACTOR_MIN, planet.RADIATIVE_FACTOR_MAX)
     base_land = (LAND_TEMP_MIN_C + LAND_TEMP_RANGE_C * insolation_row)[:, None]
-    land_sea_level = (base_land + 273.15) * land_rf - 273.15
+    land_sea_level = planet.radiative_temperature_array_c(world, base_land, land_gain)
     return land_sea_level - LAPSE_RATE_C_PER_KM * np.clip(elevation_m, 0.0, None) / 1000.0
 
 

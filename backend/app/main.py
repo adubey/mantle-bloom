@@ -3077,13 +3077,15 @@ def _apply_planet_controls(world: World, req: ControlsRequest) -> None:
 # The controls that change what a climate solve produces: an edit that moves one of these on a world
 # that has a current climate re-solves it at once, so the maps follow the slider. No other edit
 # solves one, and neither does a request that repeats the values the world already has.
-# Active climate forcing controls under convention 2 (#1286 M3). The ten spectral albedos
-# now drive thermal forcing in `compute_climate`.
+# Active climate forcing controls under convention 2 (#1286 M3). Thermal albedos
+# (ground/vegetation/ocean) trigger climate re-solves; snow/ice join in M4 (convention 3).
 _CLIMATE_FORCING_CONTROLS = (
     "sea_level_m", "solar_multiplier", "ice_age_period_years", "wind_model", "water_inventory_multiplier",
     "atmosphere_pressure_bar", "greenhouse_optical_depth", "atmosphere_mode", "co2_ppm",
     "background_pressure_bar",
-    *(k for k, _ in planet.ALBEDO_DEFAULT_FIELDS),
+    "ground_albedo_short", "ground_albedo_long",
+    "vegetation_albedo_short", "vegetation_albedo_long",
+    "ocean_albedo_short", "ocean_albedo_long",
     "star_temperature_k", "obliquity_wobble_deg",
     "obliquity_wobble_period_years", "moon_count", "moon_size_earth_moons", "day_length_hours",
     "year_length_earth_years",

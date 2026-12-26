@@ -409,6 +409,26 @@ def test_climate_forcing_fallback_accessors_preserve_zero():
     assert explicit_zero.resolved_ice_melt_gain == 0.0
 
 
+def test_radiative_temperature_array_none_and_exact_bypass():
+    base = np.array([-10.0, 15.0, 30.0])
+    # Omitted spectral_gain resolves default star colour instead of crashing on float(None).
+    assert np.allclose(
+        planet.radiative_temperature_array_c(_world(star_temperature_k=3000.0), base, None),
+        planet.radiative_temperature_c(_world(star_temperature_k=3000.0), base),
+    )
+    # Exact bypass preserves bit-identity wherever gain == 1.0.
+    gains = np.array([1.0, 1.0, 1.2])
+    out = planet.radiative_temperature_array_c(_world(), base, gains)
+    assert out[0] == base[0]
+    assert out[1] == base[1]
+    assert out[2] > base[2]
+    # Hot bare ground triggers boiling warning; zero-absorption ground triggers clip warning.
+    hot_ground = _world(solar_multiplier=2.0, ground_albedo_short=0.0, ground_albedo_long=0.0)
+    assert any("boiling point" in w for w in planet.validity_warnings(hot_ground))
+    cold_ground = _world(ground_albedo_short=1.0, ground_albedo_long=1.0)
+    assert any("clipped at the 0.35 lower bound" in w for w in planet.validity_warnings(cold_ground))
+
+
 def test_tidal_index_and_erosion_factor_are_monotonic_with_exact_earth_anchor():
     assert planet.tidal_index(_world(moon_count=0)) == 0.0
     assert planet.tidal_index(_world(moon_count=4, moon_size_earth_moons=2.0)) == 32.0

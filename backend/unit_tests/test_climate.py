@@ -682,6 +682,40 @@ def test_land_temperature_radiative_scaling_precedes_lapse():
     assert scaled[1, 0] - scaled[0, 0] == pytest.approx(-climate.LAPSE_RATE_C_PER_KM * 3.0)
 
 
+def test_sample_vegetation_cover_masks_ocean_lake_glacier_and_bare_soil():
+    from types import SimpleNamespace
+
+    plate = SimpleNamespace(
+        soil_organic_content=np.array([0.8, 0.9, 0.7, 0.6, 0.5]),
+        soil_depth=np.array([1.0, 1.0, 1.0, 1.0, 0.0]),
+        glacier_depth=np.array([0.0, 0.0, 15.0, 0.0, 0.0]),
+    )
+    # Monkeypatch-free: supply a tiny fake plate list exposing collect_all_* arrays.
+    class _FakePlate:
+        def __init__(self, **fields):
+            self._fields = fields
+
+        def node_count(self):
+            return len(next(iter(self._fields.values())))
+
+        def collect(self, field_name):
+            return self._fields[field_name]
+
+    fake = _FakePlate(
+        soil_organic_content=plate.soil_organic_content,
+        soil_depth=plate.soil_depth,
+        glacier_depth=plate.glacier_depth,
+    )
+    idx = np.array([0, 1, 2, 3, 4])
+    is_ocean = np.array([True, False, False, False, False])
+    lake_depth = np.array([0.0, 2.0, 0.0, 0.0, 0.0])
+    cover = climate.sample_vegetation_cover([fake], idx, is_ocean, lake_depth, (5,))
+    # Ocean (0), lake (1), visible glacier >=10m (2), and absent soil (4) are zero; land (3) stays 0.6.
+    assert np.array_equal(cover, np.array([0.0, 0.0, 0.0, 0.6, 0.0]))
+    # Empty node cloud returns finite zeros without raising.
+    assert np.array_equal(climate.sample_vegetation_cover([], None, is_ocean, lake_depth, (5,)), np.zeros(5))
+
+
 def test_ocean_temperature_uses_shared_radiative_helper():
     from app import planet
 

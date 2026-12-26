@@ -415,10 +415,11 @@ def radiative_temperature_array_c(
     solar_multiplier: float | None = None,
     greenhouse_optical_depth: float | None = None,
 ):
-    """Apply fourth-root radiative scaling for scalar or array `spectral_gain` (#1286)."""
-    if np.ndim(spectral_gain) == 0:
+    """Apply fourth-root radiative scaling for scalar, None, or array `spectral_gain` (#1286)."""
+    if spectral_gain is None or np.ndim(spectral_gain) == 0:
+        gain_scalar = None if spectral_gain is None else float(spectral_gain)
         return radiative_temperature_c(
-            world, calibrated_c, float(spectral_gain),
+            world, calibrated_c, gain_scalar,
             solar_multiplier=solar_multiplier,
             greenhouse_optical_depth=greenhouse_optical_depth,
         )
@@ -429,9 +430,15 @@ def radiative_temperature_array_c(
         else float(greenhouse_optical_depth)
     )
     gain = np.asarray(spectral_gain, dtype=float)
+    if not (math.isfinite(solar) and solar >= 0.0 and math.isfinite(tau) and tau >= 0.0):
+        raise ValueError("radiative forcing inputs must be finite and nonnegative")
+    if np.any(~np.isfinite(gain)) or np.any(gain < 0.0):
+        raise ValueError("radiative forcing inputs must be finite and nonnegative")
     gh = (1.0 + tau) / (1.0 + GREENHOUSE_OPTICAL_DEPTH_EARTH)
     factor = np.clip((solar * gain) ** 0.25 * (gh**0.25), RADIATIVE_FACTOR_MIN, RADIATIVE_FACTOR_MAX)
-    return (np.asarray(calibrated_c, dtype=float) + 273.15) * factor - 273.15
+    base = np.asarray(calibrated_c, dtype=float)
+    # Exact bypass where factor == 1.0 avoids 1e-14 K round-trip drift on bare/reference cells.
+    return np.where(factor == 1.0, base, (base + 273.15) * factor - 273.15)
 
 
 def radiative_temperature_c(
@@ -1128,16 +1135,14 @@ def _sea_level_max_temperature_c(world: "World | None") -> float:
     from .hydroclimate import insolation
 
     axial_tilt = effective_axial_tilt_deg(world)
-    # The calibrated heating index is the Earth-normalised baseline; solar and star forcing
-    # enter once through radiative_temperature_c (RFC 0025 §2, PR #1284 review).
     heating = float(insolation.compute_heating_index(np.array([0.0]), axial_tilt, 1.0)[0])
     land_c = insolation.LAND_TEMP_MIN_C + insolation.LAND_TEMP_RANGE_C * heating
     ocean_c = insolation.WATER_TEMP_MIN_C + insolation.WATER_TEMP_RANGE_C * heating
-    star_temperature = _field(world, "star_temperature_k", EARTH_SOLAR_TEMP_K)
-    spectral_gain = star_spectrum(star_temperature).spectral_gain
-    scaled_land = radiative_temperature_c(world, land_c, spectral_gain)
-    scaled_ocean = radiative_temperature_c(world, ocean_c, spectral_gain)
-    return float(max(scaled_land, scaled_ocean))
+    gains = surface_spectral_gains(world)
+    scaled_ground = radiative_temperature_c(world, land_c, gains.ground.raw_gain)
+    scaled_veg = radiative_temperature_c(world, land_c, gains.vegetation.raw_gain)
+    scaled_ocean = radiative_temperature_c(world, ocean_c, gains.ocean.raw_gain)
+    return float(max(scaled_ground, scaled_veg, scaled_ocean))
 
 
 def validity_warnings(world: "World | None") -> list[str]:
@@ -1187,6 +1192,25 @@ def validity_warnings(world: "World | None") -> list[str]:
             f"Implied bulk density is {density:.2f}× Earth's, outside the plausible "
             f"{DENSITY_WARNING_RANGE[0]:g}–{DENSITY_WARNING_RANGE[1]:g}× range."
         )
+    # Report actual thermal-factor clipping across ground, vegetation, and ocean (#1286).
+    solar = _field(world, "solar_multiplier", 1.0)
+    tau = effective_atmosphere(world).greenhouse_optical_depth if mode == "composition" else _field(
+        world, "greenhouse_optical_depth", GREENHOUSE_OPTICAL_DEPTH_EARTH,
+    )
+    gh = (1.0 + tau) / (1.0 + GREENHOUSE_OPTICAL_DEPTH_EARTH)
+    gains = surface_spectral_gains(world)
+    for surface in ("ground", "vegetation", "ocean"):
+        raw_rf = ((solar * gains.by_surface(surface).raw_gain) ** 0.25) * (gh**0.25)
+        if raw_rf < RADIATIVE_FACTOR_MIN:
+            warnings.append(
+                f"{surface.capitalize()} radiative factor ({raw_rf:.3f}) is clipped at the "
+                f"{RADIATIVE_FACTOR_MIN:g} lower bound."
+            )
+        elif raw_rf > RADIATIVE_FACTOR_MAX:
+            warnings.append(
+                f"{surface.capitalize()} radiative factor ({raw_rf:.3f}) is clipped at the "
+                f"{RADIATIVE_FACTOR_MAX:g} upper bound."
+            )
     return warnings
 
 

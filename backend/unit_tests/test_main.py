@@ -4133,8 +4133,10 @@ def test_equivalent_atmosphere_switch_and_inactive_albedo_do_not_resolve_climate
 
     main._apply_controls_locked(session, w, main.ControlsRequest(atmosphere_mode="composition"), {})
     assert calls == []
-    # Under convention 2 (M3), editing a spectral albedo triggers a climate re-solve.
+    # Snow albedo stays inactive for thermal solves until M4 (convention 3); ground albedo is active now.
     main._apply_controls_locked(session, w, main.ControlsRequest(snow_albedo_short=0.4), {})
+    assert calls == []
+    main._apply_controls_locked(session, w, main.ControlsRequest(ground_albedo_short=0.4), {})
     assert len(calls) == 1
 
 
