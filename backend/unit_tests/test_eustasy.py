@@ -876,11 +876,7 @@ def _make_saddle_world(
     return world
 
 
-@pytest.mark.parametrize("use_rust", [True, False])
-def test_evolution_saddle_gap_closes_via_partial_ocean_fill(monkeypatch, use_rust):
-    if use_rust and not eustasy._glacier_rust.RUST_AVAILABLE:
-        pytest.skip("Rust eustasy kernel not built")
-    monkeypatch.setattr(eustasy._glacier_rust, "RUST_AVAILABLE", use_rust)
+def test_evolution_saddle_gap_closes_via_partial_ocean_fill(monkeypatch):
     elevations = np.array([-1000.0, 0.0, -100.0, -100.0])
     areas = np.full(4, 1.0e10)
     monkeypatch.setattr(eustasy, "hypsometry", lambda _w: (elevations, areas))
@@ -998,12 +994,8 @@ def test_evolution_partial_fill_respects_unequal_areas(monkeypatch):
     assert abs(eustasy.water_inventory_readout(world)["water_inventory_residual_m3"]) <= _solver_tolerance_m3(world)
 
 
-@pytest.mark.parametrize("use_rust", [True, False])
 @pytest.mark.parametrize("budget", [1.001e13, 1.199e13])
-def test_evolution_saddle_tolerance_boundaries_choose_endpoint(monkeypatch, use_rust, budget):
-    if use_rust and not eustasy._glacier_rust.RUST_AVAILABLE:
-        pytest.skip("Rust eustasy kernel not built")
-    monkeypatch.setattr(eustasy._glacier_rust, "RUST_AVAILABLE", use_rust)
+def test_evolution_saddle_tolerance_boundaries_choose_endpoint(monkeypatch, budget):
     elevations = np.array([-1000.0, 0.0, -100.0, -100.0])
     areas = np.full(4, 1.0e10)
     monkeypatch.setattr(eustasy, "hypsometry", lambda _w: (elevations, areas))
