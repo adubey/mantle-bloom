@@ -1156,7 +1156,7 @@ def test_rivers_to_draw_does_not_carry_a_river_across_a_lake_into_a_hidden_outfl
     assert sorted(src_idx.tolist()) == [0, 1, 2]
 
 
-def _linear_rivers_world(mouth_widths, world_factory=_world):
+def _linear_rivers_world(mouth_widths, world_factory):
     """A synthetic world whose hydrology_cache holds one independent 3-node linear river per
     entry in `mouth_widths` (head -> mid -> mouth -> ocean sink). Node i of river r is index
     3*r + i; channel_width along each river is 20% / 50% / 100% of that river's own mouth
