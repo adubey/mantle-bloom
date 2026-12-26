@@ -1,8 +1,8 @@
-"""HEALPix native G1 probe: parity and force balance on bounded inputs (#1085)."""
+"""HEALPix native G1 probe: force balance on bounded inputs (#1085)."""
 import numpy as np
 import pytest
 
-rust = pytest.importorskip('mantle_bloom_rust')
+import mantle_bloom_rust as rust
 
 
 def test_bounded_forcing_closes_drag_and_rejects_bad_shape():

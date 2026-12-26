@@ -1,11 +1,11 @@
-"""Benchmark sequential Python, sequential Rust, and pipelined parallel Rust rendering (#1039, #1035).
+"""Benchmark sequential Rust, and pipelined parallel Rust rendering (#1039, #1035).
 
 Runs each benchmark arm in a fresh subprocess so `ru_maxrss` peak RSS is uncontaminated by
 prior runs, and measures:
   1. Single-frame render wall-clock time (cold and warm) and peak RSS for `combined`, `biome`,
      `elevation`, and `globe` (`combined`) at 2200x1222 on Density 1 (`1/1/1`) and Density 4 (`4/4/2`).
   2. Animation wall-clock time, per-frame time, and peak RSS across `steps_per_frame` (1, 10)
-     comparing sequential Python, sequential Rust, pipelined parallel Rust (2 render threads),
+     comparing sequential Rust, pipelined parallel Rust (2 render threads),
      and constrained parallel Rust (1 render thread).
 
 Usage (from the repository or worktree root, after checking `compute_budget.py`):
@@ -79,7 +79,6 @@ def _run_single_worker(seed: int, density: int, width: int, height: int) -> dict
             "warm_min_s": round(min(warm_times), 4),
         }
     return {
-        "rust_available": _render_rust.RUST_AVAILABLE,
         "render_threads": _render_rust.render_pool_threads(),
         "density": density,
         "peak_rss_mb": round(_peak_rss_mb(), 1),
@@ -119,7 +118,6 @@ def _run_anim_worker(
     done = msgs[-1]
     assert done[0] == "done" and done[3] is None
     return {
-        "rust_available": _render_rust.RUST_AVAILABLE,
         "render_threads": _render_rust.render_pool_threads(),
         "density": density,
         "steps_per_frame": steps_per_frame,
@@ -179,23 +177,18 @@ def main() -> int:
 
     report: dict = {"width": args.width, "height": args.height, "seed": args.seed, "single": {}, "anim": {}}
     for d in densities:
-        py_res = _spawn_arm(
-            ["--worker", "single", "--seed", str(args.seed), "--worker-density", str(d), "--width", str(args.width), "--height", str(args.height)],
-            {"MANTLE_BLOOM_DISABLE_RUST": "1"},
-        )
         rs_res = _spawn_arm(
             ["--worker", "single", "--seed", str(args.seed), "--worker-density", str(d), "--width", str(args.width), "--height", str(args.height)],
-            {"MANTLE_BLOOM_DISABLE_RUST": "0", "MANTLE_BLOOM_RENDER_THREADS": "2"},
+            {"MANTLE_BLOOM_RENDER_THREADS": "2"},
         )
-        report["single"][f"d{d}"] = {"python": py_res, "rust_2t": rs_res}
+        report["single"][f"d{d}"] = {"rust_2t": rs_res}
 
         anim_rows = []
         for spf in spfs:
             arms = [
-                ("py_seq", False, {"MANTLE_BLOOM_DISABLE_RUST": "1"}),
-                ("rust_seq_2t", False, {"MANTLE_BLOOM_DISABLE_RUST": "0", "MANTLE_BLOOM_RENDER_THREADS": "2"}),
-                ("rust_par_2t", True, {"MANTLE_BLOOM_DISABLE_RUST": "0", "MANTLE_BLOOM_RENDER_THREADS": "2"}),
-                ("rust_par_1t", True, {"MANTLE_BLOOM_DISABLE_RUST": "0", "MANTLE_BLOOM_RENDER_THREADS": "1"}),
+                ("rust_seq_2t", False, {"MANTLE_BLOOM_RENDER_THREADS": "2"}),
+                ("rust_par_2t", True, {"MANTLE_BLOOM_RENDER_THREADS": "2"}),
+                ("rust_par_1t", True, {"MANTLE_BLOOM_RENDER_THREADS": "1"}),
             ]
             for label, par, env in arms:
                 cmd_args = [

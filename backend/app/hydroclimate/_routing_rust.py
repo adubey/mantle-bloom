@@ -1,37 +1,12 @@
-"""Optional Rust flow-routing kernels (#1041)."""
-
-import logging
-import os
+"""Rust flow-routing kernels (#1041)."""
 
 import numpy as np
 
-try:
-    if os.environ.get("MANTLE_BLOOM_DISABLE_RUST") == "1":
-        raise ImportError
-    import mantle_bloom_rust as _rust
-except ImportError:
-    _rust = None
+from .._native import require_rust
 
-_REQUIRED_RUST_EXPORTS = ("flow_direction_rs", "routing_order_rs", "route_downstream_rs", "sweep_river_reaches_rs")
-
-
-def _warn_missing_exports(module):
-    if module is not None:
-        missing = [name for name in _REQUIRED_RUST_EXPORTS if not hasattr(module, name)]
-        if missing:
-            logging.getLogger(__name__).warning(
-                "mantle_bloom_rust is missing routing exports %s (stale build?); affected kernels "
-                "fall back to Python. Rebuild with `backend/.venv/bin/python bin/build_rust.py`.", missing,
-            )
-
-
-_warn_missing_exports(_rust)
-RUST_AVAILABLE = _rust is not None and hasattr(_rust, "flow_direction_rs")
-
-
-def has_kernel(name):
-    """Return whether an individual native kernel is available."""
-    return RUST_AVAILABLE and hasattr(_rust, name)
+_rust = require_rust(
+    "flow_direction_rs", "route_downstream_rs", "routing_order_rs", "sweep_river_reaches_rs",
+)
 
 
 def flow_direction(elevation, is_ocean, neighbor_idx, offset, filled, spill, channel, threshold):

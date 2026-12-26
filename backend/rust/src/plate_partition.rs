@@ -248,3 +248,21 @@ pub fn refine_boundaries_rs(
     }
     Ok(py.detach(|| refine(labels, &lat, &inp)))
 }
+
+#[test]
+fn simple_point_requires_an_alternate_path_around_the_ring() {
+    // Row-major 3x3 patch. Only the centre's ring is queried.
+    let lat = Lattice {
+        adj_offsets: &[0, 2, 5, 7, 10, 14, 17, 19, 22, 24],
+        adj: &[
+            1, 3, 0, 2, 4, 1, 5, 0, 4, 6, 1, 3, 5, 7, 2, 4, 8, 3, 7, 4, 6, 8, 5, 7,
+        ],
+        ring_offsets: &[0, 0, 0, 0, 0, 8, 8, 8, 8, 8],
+        ring: &[0, 1, 2, 3, 5, 6, 7, 8],
+    };
+    let mut scratch = Scratch::default();
+    let mut labels = [1, 1, 1, 0, 0, 0, 1, 1, 1];
+    assert!(!is_simple(4, 0, &labels, &lat, &mut scratch));
+    labels[..3].fill(0);
+    assert!(is_simple(4, 0, &labels, &lat, &mut scratch));
+}

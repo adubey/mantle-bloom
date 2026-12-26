@@ -537,8 +537,7 @@ def _atmosphere_substep_loop_kernel(  # noqa: C901
 def _atmosphere_backend(state: AtmosphereCFDState) -> str:
     """Native or fallback backend selected for this legacy state."""
     fields = (state.u, state.v, state.eta, state.temperature_c)
-    if (fdh._rust_cfd is not None and hasattr(fdh._rust_cfd, "AtmosphereContext")
-            and all(a.dtype == np.float32 for a in fields) and fdh._native_stencil_grid(state.grid)):
+    if all(a.dtype == np.float32 for a in fields) and fdh._native_stencil_grid(state.grid):
         return "rust"
     return "python"
 
