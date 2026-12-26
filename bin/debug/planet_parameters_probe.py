@@ -67,8 +67,9 @@ def _make_world(seed: int, climate_density: float, **overrides) -> world_mod.Wor
 
 
 def _sea_level_mean_k(world: world_mod.World, lat_deg: np.ndarray, heating: np.ndarray, ocean_mask: np.ndarray) -> float:
-    land = climate.compute_land_sea_level_temperature(heating, world=world)
-    ocean = climate.compute_ocean_sea_level_temperature(heating, world=world)
+    gains = planet.surface_spectral_gains(world)
+    land = climate.compute_land_sea_level_temperature(heating, world=world, spectral_gain=gains.ground.raw_gain)
+    ocean = climate.compute_ocean_sea_level_temperature(heating, world=world, spectral_gain=gains.ocean.raw_gain)
     values = np.where(ocean_mask, ocean[:, None], land[:, None])
     return _weighted_mean(values + 273.15, lat_deg)
 
@@ -213,10 +214,11 @@ def _sea_level_max_c(world: world_mod.World) -> float:
     heating = float(climate.compute_heating_index(np.array([0.0]), tilt, 1.0)[0])
     land = climate.LAND_TEMP_MIN_C + climate.LAND_TEMP_RANGE_C * heating
     ocean = climate.WATER_TEMP_MIN_C + climate.WATER_TEMP_RANGE_C * heating
-    gain = planet.star_spectrum(world.star_temperature_k).spectral_gain
+    gains = planet.surface_spectral_gains(world)
     return float(max(
-        planet.radiative_temperature_c(world, land, gain),
-        planet.radiative_temperature_c(world, ocean, gain),
+        planet.radiative_temperature_c(world, land, gains.ground.raw_gain),
+        planet.radiative_temperature_c(world, land, gains.vegetation.raw_gain),
+        planet.radiative_temperature_c(world, ocean, gains.ocean.raw_gain),
     ))
 
 

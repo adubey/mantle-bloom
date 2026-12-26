@@ -101,3 +101,38 @@ def test_ice_contrast_increases_melt_and_reduces_ice():
     assert np.all(high.perennial_cover <= normal.perennial_cover)
     assert np.all(normal.perennial_cover <= low.perennial_cover)
     assert np.any(high.perennial_cover < low.perennial_cover)
+
+
+def test_balance_at_uses_resolved_ocean_radiative_factor():
+    from app.world import World
+
+    lat = np.array([68.0])
+    sst = np.array([8.5])
+    ocean = np.array([True])
+    f_legacy = climate.ClimateForcing(
+        effective_axial_tilt_deg=23.5,
+        pressure_factor=1.0,
+        year_factor_land=1.0,
+        year_factor_ocean=1.0,
+        radiative_factor=1.05,
+        spectral_gain=1.0,
+        ice_contrast=1.0,
+        forcing_convention=2,
+        ocean_radiative_factor=0.85,
+    )
+    f_only_global = climate.ClimateForcing(
+        effective_axial_tilt_deg=23.5,
+        pressure_factor=1.0,
+        year_factor_land=1.0,
+        year_factor_ocean=1.0,
+        radiative_factor=1.05,
+        spectral_gain=1.0,
+        ice_contrast=1.0,
+        forcing_convention=2,
+        ocean_radiative_factor=None,
+    )
+    w = World(seed=1)
+    with_ocean = sea_ice.balance_at(w, lat, sst, ocean, forcing=f_legacy)
+    with_global = sea_ice.balance_at(w, lat, sst, ocean, forcing=f_only_global)
+    assert with_ocean.temperature_c[0] != pytest.approx(with_global.temperature_c[0])
+    assert with_ocean.temperature_c[0] > with_global.temperature_c[0]

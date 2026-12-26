@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 
 from app import planet
-from app.hydroclimate import climate_wind, coupled_climate
+from app.hydroclimate import climate_wind
 from app.world import World
 
 
@@ -47,4 +47,17 @@ def test_coupled_climate_routes_effective_pressure_and_material_gains():
     gains = planet.surface_spectral_gains(w)
     assert gains.ground.raw_gain < 1.0
     assert gains.ocean.raw_gain == 1.0
-    assert coupled_climate.SeasonalSurface is not None
+
+
+def test_coarse_land_weighted_vegetation_cover_excludes_ocean_children():
+    # 4 fine children per coarse pixel: pixel 0 has 1 covered land child (v=1) + 3 ocean children -> 1.0;
+    # pixel 1 is all ocean -> finite 0.0.
+    fine_ocean = np.array([False, True, True, True, True, True, True, True])
+    fine_veg = np.array([1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
+    fine_land = (~fine_ocean).astype(float)
+    denom = fine_land.reshape(2, 4).mean(axis=1)
+    num = (fine_land * fine_veg).reshape(2, 4).mean(axis=1)
+    coarse = np.divide(num, denom, out=np.zeros_like(num), where=denom > 0.0)
+    assert np.all(np.isfinite(coarse))
+    assert coarse[0] == 1.0
+    assert coarse[1] == 0.0

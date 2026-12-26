@@ -1246,3 +1246,35 @@ def test_legacy_planet_migration_clamps_invalid_atmosphere_mode_and_combined_pre
     w_dict.climate_cache = SimpleNamespace(forcing={"forcing_convention": 99})
     with pytest.raises(persistence.CorruptSaveError, match="malformed climate forcing"):
         persistence._validate_forcing_convention(w_dict)
+
+
+def test_convention_1_to_2_migration_rebuilds_only_thermal_changes(monkeypatch):
+    from types import SimpleNamespace
+    from app.hydroclimate import climate
+
+    rebuilds = []
+    monkeypatch.setattr(climate, "discard_climate", lambda _w: None)
+    monkeypatch.setattr(climate, "rebuild_climate_cache", lambda _w, c, **_kw: rebuilds.append(1) or c)
+    monkeypatch.setattr(climate, "publish_climate", lambda _w, c: setattr(_w, "climate_cache", c))
+
+    def _conv1_world(**overrides):
+        w = World(seed=1, **overrides)
+        w.climate_cache = SimpleNamespace(
+            forcing=climate.ClimateForcing(
+                effective_axial_tilt_deg=23.5, pressure_factor=1.0,
+                year_factor_land=1.0, year_factor_ocean=1.0,
+                radiative_factor=1.0, spectral_gain=1.0, ice_contrast=1.0,
+                forcing_convention=1,
+            ),
+        )
+        return w
+
+    # Unrelated non-Earth field (moon_count=0) at 5772 K default albedos -> NO rebuild.
+    persistence._restore_incompatible_planet_climate_cache(_conv1_world(moon_count=0))
+    assert rebuilds == []
+    # 5772 K with edited albedo -> REBUILD.
+    persistence._restore_incompatible_planet_climate_cache(_conv1_world(ocean_albedo_short=0.4))
+    assert len(rebuilds) == 1
+    # Non-solar star -> REBUILD.
+    persistence._restore_incompatible_planet_climate_cache(_conv1_world(star_temperature_k=3000.0))
+    assert len(rebuilds) == 2

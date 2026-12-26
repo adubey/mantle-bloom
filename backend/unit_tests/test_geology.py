@@ -259,3 +259,29 @@ def test_seed_initial_soil_seeds_land_only_at_full_maturity():
     assert soil[1] == 0.0  # ocean, untouched
     assert 0.0 < plate.collect("soil_organic_content")[0] <= 1.0
     assert 0.0 < plate.collect("soil_mineral_content")[0] <= 1.0
+
+
+def test_apply_resource_formation_applies_productivity_modifier_after_clip():
+    from app.hydroclimate import biomes
+
+    # Node 0: depositing land with climate productivity 0.90 + riparian boost 0.35 -> clipped to 1.0
+    # Node 1: ocean (soil_depth and soil_organic_content stay masked to 0.0)
+    plate = _plate([0.0, 0.01], elevation=[500.0, -500.0])
+    w = _world_with_hydrology(plate, is_ocean=[False, True], water_deposited=[0.0, 0.0])
+    w.vegetation_albedo_short = 0.40  # q = (1 - 0.40)/(1 - 0.10) = 2/3 -> L(q) = 0.80
+    result = _erosion_result(
+        node_points(plate),
+        elevation=[500.0, -500.0],
+        precipitation_mm=[biomes.HUMID_MM, biomes.HUMID_MM],
+        temperature_c=[0.90 * biomes.TROPICAL_TEMP_C, 0.90 * biomes.TROPICAL_TEMP_C],
+        is_river_depositing=[True, False],
+    )
+    geology.apply_resource_formation(w, 1_000_000.0, result)
+    soil = w.plates[0].collect("soil_depth")
+    organic = w.plates[0].collect("soil_organic_content")
+    # Post-clip 1.0 * 0.80 = 0.80 (pre-clip multiplication would saturate at 1.0).
+    assert np.isclose(soil[0], geology.SOIL_ORGANIC_RATE_M_PER_MYR * 0.80)
+    expected_org = 0.80 * (1.0 - np.exp(-geology.SOIL_ORGANIC_RELAX_RATE_PER_MYR))
+    assert np.isclose(organic[0], expected_org)
+    assert soil[1] == 0.0
+    assert organic[1] == 0.0

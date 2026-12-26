@@ -331,7 +331,15 @@ def _restore_incompatible_planet_climate_cache(world: World) -> None:
             climate.discard_climate(world)
             climate.publish_climate(world, climate.rebuild_climate_cache(world, cache, prefer_current_rain=True))
         return
-    if getattr(world, "solar_multiplier", 1.0) == 1.0:
+    from . import planet
+
+    gains = planet.surface_spectral_gains(world)
+    if (
+        getattr(world, "solar_multiplier", 1.0) == 1.0
+        and gains.ground.raw_gain == 1.0
+        and gains.vegetation.raw_gain == 1.0
+        and gains.ocean.raw_gain == 1.0
+    ):
         return
     from .hydroclimate import climate
 
