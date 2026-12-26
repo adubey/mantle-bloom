@@ -561,6 +561,8 @@ class World:
     last_step_years: float = 0.0
     moon_count: int = 1
     moon_size_earth_moons: float = 1.0
+    moon_distance_km: float = planet.EARTH_MOON_DISTANCE_KM
+    moon_wobble_coupling: float = 0.0
     day_length_hours: float = planet.EARTH_DAY_HOURS
     year_length_earth_years: float = 1.0
     # The "Ice Age Frequency" Controls slider (Climate tab): the full period, in years, of a
@@ -1066,6 +1068,8 @@ def generate_world_progress(
     surface_gravity_m_s2: float | None = None,
     groundwater_share: float | None = None,
     basin_fill: bool | None = None,
+    moon_distance_km: float | None = None,
+    moon_wobble_coupling: float | None = None,
 ):
     """Generate a world, yielding `("progress", fraction, phase)` at each of its three
     natural phase boundaries -- plate/site generation, mantle-center fitting, then the
@@ -1172,6 +1176,8 @@ def generate_world_progress(
         obliquity_wobble_period_years=obliquity_wobble_period_years,
         moon_count=moon_count,
         moon_size_earth_moons=moon_size_earth_moons,
+        moon_distance_km=moon_distance_km,
+        moon_wobble_coupling=moon_wobble_coupling,
         day_length_hours=day_length_hours,
         year_length_earth_years=year_length_earth_years,
     )
@@ -1354,12 +1360,11 @@ def _needs_post_bootstrap_water_rebalance(world: World) -> bool:
 
     Generation's first sea-level solve runs before `hydrology_cache` exists, so its
     connected-ocean mask falls back to the blind below-level mask. `initialize_river_channels`
-    then establishes the real connected ocean (dropping sub-threshold enclosed basins). Every
-    non-default world re-solves against that actual shoreline afterwards -- whether or not
-    bootstrap ice/lakes were seeded -- so the conserved budget is reconciled against the mask
-    that evolution will use. Earth defaults keep the pre-RFC path bit-identical.
+    then establishes the real connected ocean (dropping sub-threshold enclosed basins).
+    Non-default original RFC 0025 controls trigger a re-solve against that mask even without
+    bootstrap ice or lakes. Distance and coupling alone keep the Earth path unchanged (#1289).
     """
-    return not planet.is_earth_default(world)
+    return not planet.is_earth_default(world, fields=planet.BOOTSTRAP_DEFAULT_FIELDS)
 
 
 def finish_generation(world: World, log_message: str, initialize_rivers: bool = False, fill_basins: bool = False):

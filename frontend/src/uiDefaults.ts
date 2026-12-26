@@ -68,6 +68,8 @@ export const DEFAULT_PLANET_VALUES: PlanetValues = {
   obliquityWobblePeriodYears: 41000,
   moonCount: 1,
   moonSizeEarthMoons: 1,
+  moonDistanceKm: 384400,
+  moonWobbleCoupling: 0,
   dayLengthHours: 23.9345,
   yearLengthEarthYears: 1,
 };

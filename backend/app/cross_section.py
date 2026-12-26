@@ -1960,6 +1960,8 @@ def render_png_base64(
     )
     buffer = io.BytesIO()
     image.save(buffer, format="PNG", optimize=True)
+    # Climate colours depend on the moon-adjusted cycle, even at a fixed step (#1289).
+    amplitude, period = planet.effective_wobble(world)
     mode_tag = str(getattr(world, "atmosphere_mode", "manual"))
     forcing_key = f"mode={mode_tag}:" + ":".join(
         float(getattr(world, name, default)).hex()
@@ -1982,11 +1984,10 @@ def render_png_base64(
             ("ice_albedo_long", 0.30),
             ("day_length_hours", 23.9345),
             ("year_length_earth_years", 1.0),
-            ("obliquity_wobble_deg", 0.0),
-            ("obliquity_wobble_period_years", 41000.0),
             ("axial_tilt_deg", 23.5),
         )
     )
+    forcing_key += f":{amplitude.hex()}:{period.hex()}"
     revision = (
         f"{id(world):x}:{world.steps_taken}:{float(world.elapsed_years).hex()}:"
         f"{float(getattr(world, 'last_step_years', 0.0)).hex()}:{sea_level.hex()}:{forcing_key}"

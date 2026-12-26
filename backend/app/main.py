@@ -394,6 +394,8 @@ class GenerateRequest(_PlanetSpectralAtmosphereMixin):
     obliquity_wobble_period_years: float | None = None
     moon_count: int | None = None
     moon_size_earth_moons: float | None = None
+    moon_distance_km: float | None = None
+    moon_wobble_coupling: float | None = None
     day_length_hours: float | None = None
     year_length_earth_years: float | None = None
 
@@ -553,6 +555,8 @@ class ControlsRequest(_PlanetSpectralAtmosphereMixin):
     obliquity_wobble_period_years: float | None = None
     moon_count: int | None = None
     moon_size_earth_moons: float | None = None
+    moon_distance_km: float | None = None
+    moon_wobble_coupling: float | None = None
     day_length_hours: float | None = None
     year_length_earth_years: float | None = None
     planet_radius_km: float | None = None
@@ -1521,6 +1525,8 @@ def generate(world_id: str, req: GenerateRequest) -> StreamingResponse:
                 obliquity_wobble_period_years=req.obliquity_wobble_period_years,
                 moon_count=req.moon_count,
                 moon_size_earth_moons=req.moon_size_earth_moons,
+                moon_distance_km=req.moon_distance_km,
+                moon_wobble_coupling=req.moon_wobble_coupling,
                 day_length_hours=req.day_length_hours,
                 year_length_earth_years=req.year_length_earth_years,
             )
@@ -2866,7 +2872,8 @@ PLANET_CONTROL_FIELDS = (
     "ice_albedo_short", "ice_albedo_long",
     "water_inventory_multiplier", "solar_multiplier",
     "star_temperature_k", "obliquity_wobble_deg", "obliquity_wobble_period_years",
-    "moon_count", "moon_size_earth_moons", "day_length_hours", "year_length_earth_years",
+    "moon_count", "moon_size_earth_moons", "moon_distance_km", "moon_wobble_coupling",
+    "day_length_hours", "year_length_earth_years",
 )
 PLANET_CREATION_ONLY_FIELDS = ("planet_radius_km", "surface_gravity_m_s2")
 _DERIVED_DIAGNOSTIC_KEYS = (
@@ -3065,6 +3072,7 @@ def _apply_planet_controls(world: World, req: ControlsRequest) -> None:
         "star_temperature_k",
         "obliquity_wobble_deg", "obliquity_wobble_period_years", "moon_size_earth_moons",
         "day_length_hours", "year_length_earth_years",
+        "moon_distance_km", "moon_wobble_coupling",
         *(k for k, _ in planet.ALBEDO_DEFAULT_FIELDS),
     ):
         value = getattr(req, name)
@@ -3088,9 +3096,23 @@ _CLIMATE_FORCING_CONTROLS = (
     "snow_albedo_short", "snow_albedo_long",
     "ice_albedo_short", "ice_albedo_long",
     "star_temperature_k", "obliquity_wobble_deg",
-    "obliquity_wobble_period_years", "moon_count", "moon_size_earth_moons", "day_length_hours",
-    "year_length_earth_years",
+    "obliquity_wobble_period_years", "day_length_hours", "year_length_earth_years",
 )
+
+
+def _climate_forcing_key(world: World) -> tuple:
+    # Active forcing equivalence: effective atmosphere (#1286) + lunar tilt only (#1289).
+    atmo = planet.effective_atmosphere(world)
+    atmo_keys = set(planet.ALL_ATMHERE_FIELDS)
+    controls = tuple(
+        getattr(world, name) for name in _CLIMATE_FORCING_CONTROLS if name not in atmo_keys
+    )
+    return (
+        *controls,
+        atmo.pressure_bar,
+        atmo.greenhouse_optical_depth,
+        planet.effective_axial_tilt_deg(world),
+    )
 
 
 def _capture_controls_rollback(world: World, forcing_keys: tuple[str, ...]) -> dict:
@@ -3154,8 +3176,7 @@ def _apply_controls_locked(
     # Whether the world's climate is current before this edit: only such a world is re-solved
     # after a forcing edit, and a direct and a queued edit follow the same rule (#1295).
     had_current_climate = climate.climate_availability(world) == "available"
-    forcing_before = {name: getattr(world, name) for name in _CLIMATE_FORCING_CONTROLS}
-    atmo_before = planet.effective_atmosphere(world)
+    forcing_before = _climate_forcing_key(world) if had_current_climate else None
     rollback = _capture_controls_rollback(world, _CLIMATE_FORCING_CONTROLS)
     # Water is applied before sea level; if both are supplied, the level view wins last.
     _apply_planet_controls(world, req)
@@ -3200,18 +3221,7 @@ def _apply_controls_locked(
         world.debug_diagnostics = req.debug_diagnostics
     for name, value in tuning_updates.items():
         setattr(world, name, float(value))
-    atmo_after = planet.effective_atmosphere(world)
-    atmo_keys = set(planet.ALL_ATMOSPHERE_FIELDS)
-    atmo_changed = (
-        atmo_after.pressure_bar != atmo_before.pressure_bar
-        or atmo_after.greenhouse_optical_depth != atmo_before.greenhouse_optical_depth
-    )
-    other_forcing_changed = any(
-        getattr(world, name) != forcing_before[name]
-        for name in _CLIMATE_FORCING_CONTROLS
-        if name not in atmo_keys
-    )
-    if had_current_climate and world.simulate_climate_biomes and (atmo_changed or other_forcing_changed):
+    if had_current_climate and world.simulate_climate_biomes and _climate_forcing_key(world) != forcing_before:
         try:
             climate.publish_climate(
                 world, climate.compute_climate(world, *climate.grid_dimensions(world.climate_density)),
@@ -3309,6 +3319,7 @@ def planet_controls_state(world: World) -> dict:
     ocean_rf = planet.radiative_factor(
         world, spectral_gain=gains.ocean.raw_gain, greenhouse_optical_depth=atmo.greenhouse_optical_depth
     )
+    amplitude, period = planet.effective_wobble(world)
     return {
         "planet_radius_km": world.planet_radius_km,
         "surface_gravity_m_s2": world.surface_gravity_m_s2,
@@ -3326,6 +3337,8 @@ def planet_controls_state(world: World) -> dict:
         "obliquity_wobble_period_years": world.obliquity_wobble_period_years,
         "moon_count": world.moon_count,
         "moon_size_earth_moons": world.moon_size_earth_moons,
+        "moon_distance_km": world.moon_distance_km,
+        "moon_wobble_coupling": world.moon_wobble_coupling,
         "day_length_hours": world.day_length_hours,
         "year_length_earth_years": world.year_length_earth_years,
         "axial_tilt_deg": world.axial_tilt_deg,
@@ -3353,6 +3366,9 @@ def planet_controls_state(world: World) -> dict:
         "co2_partial_pressure_bar": atmo.co2_partial_pressure_bar,
         "star_rgb": list(star.rgb),
         "tidal_index": tidal,
+        "tidal_range_m": planet.tidal_range_m(world),
+        "effective_obliquity_wobble_deg": amplitude,
+        "effective_obliquity_wobble_period_years": period,
         "tidal_erosion_factor": planet.tidal_erosion_factor(tidal),
         "radiative_factor": planet.radiative_factor(world),
         "ocean_radiative_factor": ocean_rf,
