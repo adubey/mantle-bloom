@@ -37,24 +37,25 @@ def main() -> None:
     stray_anatomy = {}
 
     def step_ice(points, neighbor_idx, area, bed, deflection, sea_level_m, prev_depth, climate, cover, is_ocean, *rest, **kw):
-        h0 = np.clip(prev_depth, 0.0, None)
-        real_bed = bed - deflection
-        ice_free = (h0 > 0.0) & ~ice_sheet.is_grounded(h0, real_bed, sea_level_m, is_ocean)
-        volume = h0 * area
-        stray_anatomy.update(
-            ungrounded_nodes=int(ice_free.sum()),
-            ungrounded_m3=float(volume[ice_free].sum()),
-            ungrounded_land_nodes=int((ice_free & ~is_ocean).sum()),
-            ungrounded_land_m3=float(volume[ice_free & ~is_ocean].sum()),
-            ungrounded_ocean_m3=float(volume[ice_free & is_ocean].sum()),
-            ungrounded_median_ice_m=float(np.median(h0[ice_free])) if ice_free.any() else 0.0,
-            ungrounded_median_bed_m=float(np.median(real_bed[ice_free])) if ice_free.any() else 0.0,
-            sea_level_m=float(sea_level_m),
-            land_below_sea_level_nodes=int(((real_bed < sea_level_m) & ~is_ocean).sum()),
-        )
+        # Calving is summed across the march. Only the first solve sees the
+        # world's opening ice, before any floating ice has been released.
+        if not stray_anatomy:
+            h0 = np.clip(prev_depth, 0.0, None)
+            real_bed = bed - deflection
+            ice_free = (h0 > 0.0) & ~ice_sheet.is_grounded(h0, real_bed, sea_level_m, is_ocean)
+            volume = h0 * area
+            stray_anatomy.update(
+                ungrounded_nodes=int(ice_free.sum()),
+                ungrounded_m3=float(volume[ice_free].sum()),
+                ungrounded_land_nodes=int((ice_free & ~is_ocean).sum()),
+                ungrounded_land_m3=float(volume[ice_free & ~is_ocean].sum()),
+                ungrounded_ocean_m3=float(volume[ice_free & is_ocean].sum()),
+                ungrounded_median_ice_m=float(np.median(h0[ice_free])) if ice_free.any() else 0.0,
+                ungrounded_median_bed_m=float(np.median(real_bed[ice_free])) if ice_free.any() else 0.0,
+                sea_level_m=float(sea_level_m),
+                land_below_sea_level_nodes=int(((real_bed < sea_level_m) & ~is_ocean).sum()),
+            )
         return original_step(points, neighbor_idx, area, bed, deflection, sea_level_m, prev_depth, climate, cover, is_ocean, *rest, **kw)
-
-    ice_sheet.step_ice = step_ice
 
     def snapshot() -> dict:
         return {"elapsed_myr": world.elapsed_years / 1e6}
@@ -77,12 +78,17 @@ def main() -> None:
             "calving_on_ocean_share": float(calved[hydro.is_ocean].sum()) / max(total, 1.0),
             "largest_calving_point": hydro.points[int(order[0])].tolist(),
             "sea_level_m": world.sea_level_m,
-            "bodies": len(ice.bodies),
+            "final_substep_bodies": len(ice.bodies),
             "stray_anatomy": dict(stray_anatomy),
-            "largest_bodies_calved_m3": sorted((b.calved_m3 for b in ice.bodies), reverse=True)[:5],
+            "final_substep_largest_bodies_calved_m3": sorted((b.calved_m3 for b in ice.bodies), reverse=True)[:5],
         })
+        stray_anatomy.clear()
 
-    run_replay(world, args, result, snapshot, after_step, lambda _steps: {})
+    ice_sheet.step_ice = step_ice
+    try:
+        run_replay(world, args, result, snapshot, after_step, lambda _steps: {})
+    finally:
+        ice_sheet.step_ice = original_step
 
 
 if __name__ == "__main__":
