@@ -65,7 +65,6 @@ leave sea level unchanged, and land ice (`D` = 0) keeps `0.917 H`.
 
 from __future__ import annotations
 
-import heapq
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -133,49 +132,6 @@ def _liquid_floor(elevations: np.ndarray, ice_water_m: np.ndarray | None) -> np.
     return elevations + np.clip(np.asarray(ice_water_m, dtype=float), 0.0, None)
 
 
-def _uf_find(parent: np.ndarray, x: int) -> int:
-    """Iterative union-find `find` with path halving -- amortized near-O(1) once `parent`
-    settles, and (unlike plain recursion) has no call-stack depth to blow on a long chain."""
-    while parent[x] != x:
-        parent[x] = parent[parent[x]]
-        x = parent[x]
-    return x
-
-
-def _seeded_connected_mask_kernel(neighbor_idx: np.ndarray, below: np.ndarray, seed_below: np.ndarray) -> np.ndarray:
-    """Union-find core of `_seeded_connected_mask`: unions every below-`h` node with its
-    below-`h` neighbors, then marks a node `True` iff it's below `h` *and* its component's root
-    is reachable from some `seed_below` node. A `neighbor_idx` entry of -1 (no such neighbor --
-    the padding a fixed-width neighbor table uses when a node has fewer than `k` real ones)
-    is simply skipped, never treated as a real edge.
-
-    Pure-Python fallback for `_glacier_rust.seeded_connected_mask` -- see `_seeded_connected_mask`'s
-    own docstring for why union-find replaced a per-iteration `scipy.sparse` rebuild."""
-    n = below.shape[0]
-    k = neighbor_idx.shape[1]
-    parent = np.arange(n)
-    for i in range(n):
-        if not below[i]:
-            continue
-        for j in range(k):
-            nb = neighbor_idx[i, j]
-            if nb < 0 or not below[nb]:
-                continue
-            ri = _uf_find(parent, i)
-            rj = _uf_find(parent, nb)
-            if ri != rj:
-                parent[ri] = rj
-    seed_roots = np.zeros(n, dtype=np.bool_)
-    for i in range(n):
-        if seed_below[i]:
-            seed_roots[_uf_find(parent, i)] = True
-    result = np.zeros(n, dtype=np.bool_)
-    for i in range(n):
-        if below[i] and seed_roots[_uf_find(parent, i)]:
-            result[i] = True
-    return result
-
-
 def _seeded_connected_mask(
     elevations: np.ndarray, sea_level_m: float, neighbor_idx: np.ndarray, seed: np.ndarray
 ) -> np.ndarray:
@@ -206,16 +162,7 @@ def _seeded_connected_mask(
     reached down this far at this candidate) -- correctly zero ocean volume for a candidate
     this deep, not a mislabeled non-ocean pit standing in for it.
 
-    Implementation (issue #147 suggestion #1, #1043): Rust union-find
-    (`_glacier_rust.seeded_connected_mask`, with pure-Python fallback
-    `_seeded_connected_mask_kernel`), not a fresh `scipy.sparse.coo_matrix`/`connected_components`
-    graph built from scratch on every call. Profiling `_solve_sea_level_connected`'s bisection
-    (called once per world step, ~40-80 iterations to converge) found that per-call rebuild --
-    re-deriving the same invariant `neighbor_idx` edge list as new Python/NumPy objects, then
-    a fresh `connected_components` pass over the *entire* n-node graph -- was the single
-    largest newly identified stepping hotspot, with no cache or amortization. The union-find
-    kernel does the whole below-`h` union, root lookup, and seed-membership test as one pass
-    over plain arrays, with no intermediate sparse-matrix object at all."""
+    Rust union-find checks seed membership in one pass without building a sparse graph (#147)."""
     below = elevations <= sea_level_m
     n = len(elevations)
     if n == 0 or not below.any():
@@ -223,77 +170,14 @@ def _seeded_connected_mask(
     seed_below = seed & below
     if not seed_below.any():
         return np.zeros(n, dtype=bool)
-    if _glacier_rust.RUST_AVAILABLE and _glacier_rust.has_kernel("seeded_connected_mask"):
-        return _glacier_rust.seeded_connected_mask(neighbor_idx, below, seed_below)
-    return _seeded_connected_mask_kernel(neighbor_idx, below, seed_below)
-
-
-def _flood_adjacency_kernel(neighbor_idx: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """The undirected edges of a `neighbor_idx` table as CSR `(indptr, adjacency)`: every
-    row's neighbors plus the reverse edges (`neighbor_idx` rows are not symmetric). A -1
-    entry is padding, not an edge."""
-    n, k = neighbor_idx.shape
-    degree = np.zeros(n + 1, dtype=np.int64)
-    for i in range(n):
-        for j in range(k):
-            nb = neighbor_idx[i, j]
-            if nb >= 0:
-                degree[i + 1] += 1
-                degree[nb + 1] += 1
-    indptr = np.cumsum(degree)
-    fill = indptr[:-1].copy()
-    adjacency = np.empty(indptr[n], dtype=np.int64)
-    for i in range(n):
-        for j in range(k):
-            nb = neighbor_idx[i, j]
-            if nb >= 0:
-                adjacency[fill[i]] = nb
-                fill[i] += 1
-                adjacency[fill[nb]] = i
-                fill[nb] += 1
-    return indptr, adjacency
+    return _glacier_rust.seeded_connected_mask(neighbor_idx, below, seed_below)
 
 
 def flood_adjacency(neighbor_idx: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """The undirected edge lists `_seeded_flood_levels` floods over. They depend on the
     node graph alone, so a caller that re-solves sea level many times on one graph (the
     glacier march) builds them once and passes them to each solve (#147)."""
-    if _glacier_rust.RUST_AVAILABLE and _glacier_rust.has_kernel("flood_adjacency"):
-        return _glacier_rust.flood_adjacency(neighbor_idx)
-    return _flood_adjacency_kernel(np.ascontiguousarray(neighbor_idx, dtype=np.int64))
-
-
-def _seeded_flood_level_kernel(
-    indptr: np.ndarray, adjacency: np.ndarray, elevations: np.ndarray, seed: np.ndarray
-) -> np.ndarray:
-    """Per node, the lowest level `h` at which `_seeded_connected_mask_kernel` would mark it:
-    the minimum over seed nodes and paths from one of the highest elevation on the path, ends
-    included (inf where no seed reaches). A priority flood from every seed at its own
-    elevation, over the same undirected edges the union-find joins (`flood_adjacency`). NaN
-    elevations are never below any level, so they are never entered."""
-    n = elevations.shape[0]
-    level = np.full(n, np.inf)
-    heap = [(0.0, np.int64(0))]
-    heap.pop()
-    for i in range(n):
-        if seed[i] and elevations[i] == elevations[i]:
-            level[i] = elevations[i]
-            heap.append((level[i], np.int64(i)))
-    heapq.heapify(heap)
-    while len(heap) > 0:
-        reached, i = heapq.heappop(heap)
-        if reached > level[i]:
-            continue
-        for e in range(indptr[i], indptr[i + 1]):
-            nb = adjacency[e]
-            z = elevations[nb]
-            if z != z:
-                continue
-            candidate = reached if reached > z else z
-            if candidate < level[nb]:
-                level[nb] = candidate
-                heapq.heappush(heap, (candidate, nb))
-    return level
+    return _glacier_rust.flood_adjacency(neighbor_idx)
 
 
 def _seeded_flood_levels(
@@ -307,25 +191,8 @@ def _seeded_flood_levels(
     the union-find at every candidate (#147: the glacier march re-solves sea level some 24
     times a step, about 20 candidates each). `adjacency` is `flood_adjacency(neighbor_idx)`
     when the caller already holds it, else it is built here."""
-    if _glacier_rust.RUST_AVAILABLE:
-        return _glacier_rust.seeded_flood_levels(
-            elevations, neighbor_idx, seed, adjacency=adjacency, rust_graph=rust_graph
-        )
-    indptr, edges = flood_adjacency(neighbor_idx) if adjacency is None else adjacency
-    return _seeded_flood_level_kernel(
-        indptr, edges,
-        np.ascontiguousarray(elevations, dtype=np.float64),
-        np.ascontiguousarray(seed, dtype=np.bool_),
-    )
-
-
-_DEFAULT_SEEDED_FLOOD_LEVELS = _seeded_flood_levels
-
-
-def _seeded_flood_levels_is_custom() -> bool:
-    return (
-        _seeded_flood_levels is not _DEFAULT_SEEDED_FLOOD_LEVELS
-        and getattr(_seeded_flood_levels, "__wrapped__", None) is not _DEFAULT_SEEDED_FLOOD_LEVELS
+    return _glacier_rust.seeded_flood_levels(
+        elevations, neighbor_idx, seed, adjacency=adjacency, rust_graph=rust_graph
     )
 
 
@@ -531,7 +398,7 @@ def _solve_sea_level_connected(
     adjacency = seed_adjacency if explicit_seed else None
     floor = _liquid_floor(elevations, ice_water_m)
     tolerance_m3 = _SOLVE_TOLERANCE_M * float(np.sum(areas_m2)) / max(len(elevations), 1)
-    if anchor is not None and _glacier_rust.RUST_AVAILABLE and not _seeded_flood_levels_is_custom():
+    if anchor is not None:
         level = _glacier_rust.solve_sea_level_connected(
             elevations,
             areas_m2,
@@ -553,40 +420,17 @@ def _solve_sea_level_connected(
                     f"(nearest connected-ocean capacity {actual:.6g} m^3); no single sea level represents it"
                 )
         return level
-    if anchor is None:
-        def unseeded_volume_at(h: float) -> float:
-            mask = _ocean_connected_mask(world, elevations, h, areas_m2=areas_m2)
-            return total_water_volume_m3(floor[mask], areas_m2[mask], h)
 
-        level = _bisect_sea_level(
-            elevations, areas_m2, water_volume_m3, unseeded_volume_at, bracket=bracket,
-            floor_max=float(np.max(floor)),
-        )
-        if strict_gap:
-            actual = unseeded_volume_at(level)
-            if abs(actual - water_volume_m3) > tolerance_m3:
-                raise ValueError(
-                    f"requested water volume {water_volume_m3:.6g} m^3 falls in a basin-spill gap "
-                    f"(nearest connected-ocean capacity {actual:.6g} m^3); no single sea level represents it"
-                )
-        return level
-    # Anchored to a seed, every candidate's mask is `levels <= h` for one flood from the
-    # seed (#147), found on the first candidate: a dry budget returns before asking for any.
-    # The flood runs on bare elevations: ice doesn't decide which cells are ocean.
-    levels: list[np.ndarray] = []
-
-    def volume_at(h: float) -> float:
-        if not levels:
-            levels.append(_seeded_flood_levels(elevations, *anchor, adjacency=adjacency))
-        mask = levels[0] <= h
+    def unseeded_volume_at(h: float) -> float:
+        mask = _ocean_connected_mask(world, elevations, h, areas_m2=areas_m2)
         return total_water_volume_m3(floor[mask], areas_m2[mask], h)
 
     level = _bisect_sea_level(
-        elevations, areas_m2, water_volume_m3, volume_at, bracket=bracket,
+        elevations, areas_m2, water_volume_m3, unseeded_volume_at, bracket=bracket,
         floor_max=float(np.max(floor)),
     )
     if strict_gap:
-        actual = volume_at(level)
+        actual = unseeded_volume_at(level)
         if abs(actual - water_volume_m3) > tolerance_m3:
             raise ValueError(
                 f"requested water volume {water_volume_m3:.6g} m^3 falls in a basin-spill gap "

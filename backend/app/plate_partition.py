@@ -36,9 +36,6 @@ from dataclasses import field as dataclass_field
 from dataclasses import replace
 
 import numpy as np
-from scipy.sparse import coo_matrix
-from scipy.sparse.csgraph import connected_components
-from scipy.spatial import cKDTree
 
 from . import _generation_rust, trace
 from .layout_lattice import Lattice
@@ -195,12 +192,7 @@ def boundary_cost(lat: Lattice, labels: np.ndarray, cost: np.ndarray, land: np.n
 
 def label_components(lat: Lattice, labels: np.ndarray) -> int:
     """Connected components of the 4-connected lattice with links cut between labels."""
-    if _generation_rust.has_kernel("label_component_count_rs"):
-        return _generation_rust.label_component_count(lat.adj_offsets, lat.adj_neighbours, labels)
-    rows = lat.adj_rows
-    same = labels[rows] == labels[lat.adj_neighbours]
-    graph = coo_matrix((np.ones(int(same.sum())), (rows[same], lat.adj_neighbours[same])), shape=(lat.size, lat.size))
-    return int(connected_components(graph, directed=False)[0])
+    return _generation_rust.label_component_count(lat.adj_offsets, lat.adj_neighbours, labels)
 
 
 def _polygon_seed_partition(
@@ -247,156 +239,7 @@ def _polygon_seed_partition(
 
     seed_xyz = np.concatenate([point_xyz, core_xyz])
     seed_owner = np.concatenate([point_owner, core_owner])
-    if _generation_rust.has_kernel("nearest_seed_labels_rs"):
-        return _generation_rust.nearest_seed_labels(lat.xyz, seed_xyz, seed_owner), primary_xyz
-    return _seed_labels_python(lat.xyz, seed_xyz, seed_owner), primary_xyz
-
-
-def _seed_labels_python(xyz: np.ndarray, seed_xyz: np.ndarray, seed_owner: np.ndarray) -> np.ndarray:
-    """Nearest-seed labels via `cKDTree`, with the native path's tie contract.
-
-    Both paths resolve a cell exactly equidistant from several seeds to the
-    lowest seed index (#1042 review); `cKDTree` alone promises no tie order,
-    which would make a seeded world depend on whether the extension is
-    installed. Non-tied cells keep the tree's answer untouched; only the rare
-    tied cells are re-resolved against every seed.
-    """
-    if len(seed_xyz) == 1:
-        return seed_owner[np.zeros(len(xyz), dtype=np.int64)]
-    dist, nearest = cKDTree(seed_xyz).query(xyz, k=2, workers=-1)
-    labels = seed_owner[nearest[:, 0]]
-    tied = np.flatnonzero(dist[:, 0] == dist[:, 1])
-    # Small chunks: the (cells, seeds, 3) distance broadcast stays bounded
-    # however many cells tie (26 measured at density 4, but a symmetric seed
-    # set could tie thousands).
-    for start in range(0, len(tied), 128):
-        cells = tied[start : start + 1024]
-        d2 = ((xyz[cells, None, :] - seed_xyz[None, :, :]) ** 2).sum(axis=2)
-        lowest_tied = np.where(d2 == d2.min(axis=1, keepdims=True), np.arange(len(seed_xyz)), len(seed_xyz)).min(axis=1)
-        labels[cells] = seed_owner[lowest_tied]
-    return labels
-
-
-def _is_simple(p, label, labels, adj_offsets, adj_neighbours, ring_offsets, ring_neighbours):
-    """Whether `p`'s `label` edge neighbours stay connected through its 1-ring once `p`
-    leaves, moving only along edge links between same-label ring points."""
-    ring = ring_neighbours[ring_offsets[p] : ring_offsets[p + 1]]
-    members = np.empty(len(ring), dtype=np.int64)
-    m = 0
-    for q in ring:
-        if labels[q] == label:
-            members[m] = q
-            m += 1
-    if m == 0:
-        return True
-    seen = np.zeros(m, dtype=np.bool_)
-    stack = np.empty(m, dtype=np.int64)
-    # Start the search from an edge neighbour of p with the label.
-    start = -1
-    for idx in range(m):
-        q = members[idx]
-        for e in range(adj_offsets[p], adj_offsets[p + 1]):
-            if adj_neighbours[e] == q:
-                start = idx
-                break
-        if start >= 0:
-            break
-    if start < 0:
-        return True
-    seen[start] = True
-    stack[0] = start
-    top = 1
-    while top > 0:
-        top -= 1
-        q = members[stack[top]]
-        for e in range(adj_offsets[q], adj_offsets[q + 1]):
-            r = adj_neighbours[e]
-            for idx in range(m):
-                if not seen[idx] and members[idx] == r:
-                    seen[idx] = True
-                    stack[top] = idx
-                    top += 1
-    for e in range(adj_offsets[p], adj_offsets[p + 1]):
-        q = adj_neighbours[e]
-        if labels[q] != label:
-            continue
-        for idx in range(m):
-            if members[idx] == q and not seen[idx]:
-                return False
-    return True
-
-
-def _refine(
-    labels, frozen, link_cost, area, adj_offsets, adj_neighbours, ring_offsets, ring_neighbours, area_lo, area_hi, node_floor, max_sweeps, j_start
-):
-    """Greedy boundary sweeps lowering J; returns J after each sweep (see the module docstring).
-    The fallback for `refine_boundaries_rs`, which matches it bit for bit (#1043)."""
-    n_plates = len(area_lo)
-    plate_area = np.zeros(n_plates)
-    plate_nodes = np.zeros(n_plates, dtype=np.int64)
-    for p in range(len(labels)):
-        plate_area[labels[p]] += area[p]
-        plate_nodes[labels[p]] += 1
-    history = [j_start]
-    j = j_start
-    candidates = np.empty(8, dtype=np.int64)
-    released = np.empty(8)
-    for _ in range(max_sweeps):
-        moved = False
-        for p in range(len(labels)):
-            if frozen[p]:
-                continue
-            a = labels[p]
-            # Moving p from `a` to a neighbouring plate `b` makes p's links to `a` start
-            # crossing (`exposed`) and its links to `b` stop crossing (`released[b]`).
-            n_cand = 0
-            exposed = 0.0
-            for e in range(adj_offsets[p], adj_offsets[p + 1]):
-                q = adj_neighbours[e]
-                if labels[q] == a:
-                    exposed += link_cost[e]
-                    continue
-                found = -1
-                for k in range(n_cand):
-                    if candidates[k] == labels[q]:
-                        found = k
-                if found < 0:
-                    candidates[n_cand] = labels[q]
-                    released[n_cand] = 0.0
-                    found = n_cand
-                    n_cand += 1
-                released[found] += link_cost[e]
-            if n_cand == 0:
-                continue
-            if plate_area[a] - area[p] < area_lo[a] or plate_nodes[a] - 1 < node_floor:
-                continue
-            # The move that lowers J most (negative change), lowest plate id on a tie.
-            best = -1
-            best_cost_change = -1e-9
-            for k in range(n_cand):
-                b = candidates[k]
-                cost_change = exposed - released[k]
-                if plate_area[b] + area[p] > area_hi[b]:
-                    continue
-                if cost_change < best_cost_change or (best >= 0 and cost_change == best_cost_change and b < candidates[best]):
-                    best = k
-                    best_cost_change = cost_change
-            if best < 0:
-                continue
-            if not _is_simple(p, a, labels, adj_offsets, adj_neighbours, ring_offsets, ring_neighbours):
-                continue
-            b = candidates[best]
-            labels[p] = b
-            plate_area[a] -= area[p]
-            plate_area[b] += area[p]
-            plate_nodes[a] -= 1
-            plate_nodes[b] += 1
-            j += best_cost_change
-            moved = True
-        history.append(j)
-        if not moved:
-            break
-    return history
+    return _generation_rust.nearest_seed_labels(lat.xyz, seed_xyz, seed_owner), primary_xyz
 
 
 def refine_boundaries(
@@ -422,10 +265,7 @@ def refine_boundaries(
         REFINE_MAX_SWEEPS,
         boundary_cost(lat, labels, cost, land),
     )
-    if _generation_rust.has_kernel("refine_boundaries_rs"):
-        history = _generation_rust.refine_boundaries(*args)
-    else:
-        history = _refine(*args)
+    history = _generation_rust.refine_boundaries(*args)
     return labels, list(history)
 
 

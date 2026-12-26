@@ -18,6 +18,15 @@ use crate::plastic::{
     BodyPredictor, LocalDomain, PlasticSolveStats, PlasticSolverConfig,
 };
 
+fn sliding_speed(flux: f64, area: f64, thickness: f64, warm: bool) -> f64 {
+    if !warm {
+        return 0.0;
+    }
+    let width = clip_min(area, 1.0).sqrt();
+    let velocity = flux / (width * thickness.max(ICE_VELOCITY_MIN_THICKNESS_M));
+    ICE_SLIDING_FRACTION * velocity
+}
+
 struct BodyOut {
     nodes: Vec<i64>,
     domain_nodes: Vec<i64>,
@@ -1111,11 +1120,7 @@ pub fn step_ice<'py>(
                 &source,
             );
             for &i in &ice_idx {
-                let width = clip_min(area[i], 1.0).sqrt();
-                let vel = flux[i] / (width * thickness[i].max(ICE_VELOCITY_MIN_THICKNESS_M));
-                if is_warm[i] {
-                    sliding[i] = ICE_SLIDING_FRACTION * vel;
-                }
+                sliding[i] = sliding_speed(flux[i], area[i], thickness[i], is_warm[i]);
             }
         }
 
@@ -1294,4 +1299,44 @@ pub fn step_ice<'py>(
     )?;
 
     Ok(out.into_any().unbind())
+}
+
+#[test]
+fn uniform_slab_balance_velocity_and_basal_sliding() {
+    // A descending chain of square cells accumulates b metres of ice per year.
+    // At distance x the balance velocity is b*x/H, with no slip on a frozen bed.
+    const N: usize = 12;
+    let spacing: f64 = 50_000.0;
+    let area = spacing.powi(2);
+    let thickness = 500.0;
+    let b = 0.4 * crate::climate::RHO_WATER / RHO_ICE;
+    let order: Vec<_> = (0..N).collect();
+    let mut indptr = vec![0];
+    let mut indices = Vec::new();
+    for i in 0..N {
+        if i > 0 {
+            indices.push(i as u32 - 1);
+        }
+        if i + 1 < N {
+            indices.push(i as u32 + 1);
+        }
+        indptr.push(indices.len() as u32);
+    }
+    let surface: Vec<_> = order.iter().map(|&i| 2500.0 - 10.0 * i as f64).collect();
+    let flux = balance_flux(
+        &order,
+        &indptr,
+        &indices,
+        &vec![spacing; indices.len()],
+        &surface,
+        &[true; N],
+        &[b * area; N],
+    );
+    for (i, q) in flux.into_iter().enumerate() {
+        let velocity = b * spacing * (i + 1) as f64 / thickness;
+        assert!((q / (spacing * thickness) / velocity - 1.0).abs() < 1e-6);
+        let sliding = sliding_speed(q, area, thickness, true);
+        assert!((sliding / (ICE_SLIDING_FRACTION * velocity) - 1.0).abs() < 1e-6);
+        assert_eq!(sliding_speed(q, area, thickness, false), 0.0);
+    }
 }

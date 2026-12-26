@@ -24,24 +24,22 @@ plain-NumPy call here paid the same
 allocate-a-temporary-per-op cost (`neighbour_field`, `b`, two `np.sum(..., axis=1)` reductions)
 every single substep. The native Rust wrappers operate on the precomputed neighbour table and
 avoid per-call copies of that geometry; the atmospheric step owns one reusable context for a
-whole step. Pure-NumPy implementations remain as the fallback for environments without the
-extension (#1043: Numba is gone).
+whole step. NumPy handles unsupported dtypes and grid layouts.
 """
 
 from __future__ import annotations
-
-import os
 
 import numpy as np
 
 from ..healpix_grid import HealpixGrid, ang2pix_nest_scalar
 
-try:
-    if os.environ.get("MANTLE_BLOOM_DISABLE_RUST") == "1":
-        raise ImportError
-    import mantle_bloom_rust as _rust_cfd
-except ImportError:
-    _rust_cfd = None
+from .._native import require_rust
+
+_rust_cfd = require_rust(
+    "AtmosphereContext", "cfd_advect_f64_rs", "cfd_advect_rs", "cfd_gradient_rs", "cfd_stencil_f64_rs",
+    "cfd_stencil_rs",
+)
+
 
 # fluid_dynamics.cfl_substeps' own 0.4 safety factor was tuned against v1's fixed 5-point
 # row/col stencil; this module's least-squares gradient (and the Laplacian composed from it)
@@ -70,7 +68,7 @@ def _native_stencil_grid(grid):
 
 
 def _can_use_rust_stencil(grid, *fields):
-    return _rust_cfd is not None and hasattr(_rust_cfd, "cfd_stencil_rs") and _native_stencil_grid(grid) and all(a.dtype == np.float32 for a in fields)
+    return _native_stencil_grid(grid) and all(a.dtype == np.float32 for a in fields)
 
 
 def _rust_stencil(op, field, second, grid, weight=0.0):
@@ -84,7 +82,7 @@ def _rust_stencil(op, field, second, grid, weight=0.0):
 
 
 def _can_use_rust_f64(grid, *fields):
-    return _rust_cfd is not None and hasattr(_rust_cfd, "cfd_stencil_f64_rs") and _native_stencil_grid(grid) and all(a.dtype == np.float64 for a in fields)
+    return _native_stencil_grid(grid) and all(a.dtype == np.float64 for a in fields)
 
 
 def min_spacing_m(grid: HealpixGrid) -> float:
@@ -130,7 +128,7 @@ def gradient(field: np.ndarray, grid: HealpixGrid) -> tuple[np.ndarray, np.ndarr
     back up)."""
     if _can_use_rust_f64(grid, field):
         return _rust_stencil(_STENCIL_GRADIENT, field, field, grid)
-    if _rust_cfd is not None and hasattr(_rust_cfd, "cfd_gradient_rs") and field.dtype == np.float32 and _native_stencil_grid(grid):
+    if field.dtype == np.float32 and _native_stencil_grid(grid):
         return _rust_cfd.cfd_gradient_rs(field, grid.neighbours, grid.neighbour_valid, grid.neighbour_dx_m, grid.neighbour_dy_m, grid.gradient_inv)
     return _gradient_kernel(field, grid.neighbours, grid.neighbour_valid, grid.neighbour_dx_m, grid.neighbour_dy_m, grid.gradient_inv)
 
@@ -313,15 +311,14 @@ def semi_lagrangian_advect(field: np.ndarray, u: np.ndarray, v: np.ndarray, dt_s
     (`offset_m`, `src_xyz`, its norm, `src_lon`, `src_lat`) plus a separate call into
     `grid.ang2pix` -- no different in kind from `gradient`'s own pre-JIT allocate-a-temporary-
     per-op cost, just spread across more, smaller arrays."""
-    if _rust_cfd is not None and hasattr(_rust_cfd, "cfd_advect_f64_rs") and all(a.dtype == np.float64 for a in (field, u, v)):
+    if all(a.dtype == np.float64 for a in (field, u, v)):
         geometry = np.ascontiguousarray(np.stack((grid.world_xyz, grid.east, grid.north)), dtype=np.float64)
         return _rust_cfd.cfd_advect_f64_rs(
             np.ascontiguousarray(field), np.ascontiguousarray(u), np.ascontiguousarray(v),
             dt_s, geometry, grid.planet_radius_m, grid.nside, grid.order,
         )
     if (
-        _rust_cfd is not None and hasattr(_rust_cfd, "cfd_advect_rs")
-        and all(a.dtype == np.float32 for a in (field, u, v))
+        all(a.dtype == np.float32 for a in (field, u, v))
     ):
         geometry = np.ascontiguousarray(np.stack((grid.world_xyz, grid.east, grid.north)), dtype=np.float64)
         return _rust_cfd.cfd_advect_rs(

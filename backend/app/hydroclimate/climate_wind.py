@@ -18,7 +18,7 @@ import numpy as np
 from .. import planet
 from ..geometry import xyz_to_latlon
 from ..healpix_grid import PLANET_RADIUS_M, HealpixGrid, build
-from . import _climate_rust, climate_grid, fluid_dynamics_healpix, insolation
+from . import _climate_rust, climate_grid, insolation
 
 _CORIOLIS_OMEGA_RAD_S = planet.LEGACY_OMEGA_RAD_S["wind"]
 _AIR_DENSITY_KG_M3 = 1.2
@@ -376,61 +376,6 @@ def _zonal_surface_pressure(
     return 101300.0 - itcz + subtrop - subpolar + polar - thermal_pa_per_k * thermal_anomaly
 
 
-def _solve_seasonal_winds_numpy(
-    seasonal_pressure_pa: np.ndarray,
-    geom: WindGridGeometry,
-    cd: np.ndarray,
-    terrain: np.ndarray,
-    ridge_height: np.ndarray,
-    omega_rad_s: float = _CORIOLIS_OMEGA_RAD_S,
-) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-    """Pure-NumPy fallback matching solve_seasonal_winds_rs when Rust is disabled."""
-    grid = geom.grid
-    z = grid.world_xyz[:, 2]
-    f = 2.0 * omega_rad_s * z
-    relief_x, relief_y = fluid_dynamics_healpix.gradient(terrain, grid)
-    slope = np.hypot(relief_x, relief_y)
-    has_slope = slope > 1e-12
-    nx = np.divide(relief_x, slope, out=np.zeros_like(slope), where=has_slope)
-    ny = np.divide(relief_y, slope, out=np.zeros_like(slope), where=has_slope)
-    blocking_scale = _BLOCKING_FROUDE_SCALE * np.maximum(ridge_height, _MIN_RELIEF_M)
-
-    k = len(seasonal_pressure_pa)
-    u_all = np.empty((k, grid.npix), dtype=np.float64)
-    v_all = np.empty((k, grid.npix), dtype=np.float64)
-    eff_all = np.empty((k, grid.npix), dtype=np.float64)
-    res_all = np.empty(k, dtype=np.float64)
-
-    for idx, pressure in enumerate(seasonal_pressure_pa):
-        px, py = fluid_dynamics_healpix.gradient(pressure, grid)
-        force = np.hypot(px, py) / _AIR_DENSITY_KG_M3
-        speed = force / np.hypot(f, _BASE_DRAG_PER_S)
-        for _ in range(_NEWTON_DRAG_ITERS):
-            drag = _BASE_DRAG_PER_S + cd * speed / _BOUNDARY_LAYER_DEPTH_M
-            norm = np.hypot(f, drag)
-            denom = norm + speed * drag * cd / _BOUNDARY_LAYER_DEPTH_M / norm
-            speed = np.maximum(speed - (speed * norm - force) / denom, 0.0)
-        drag = _BASE_DRAG_PER_S + cd * speed / _BOUNDARY_LAYER_DEPTH_M
-        norm = np.hypot(f, drag)
-        res_all[idx] = float(np.max(np.abs(speed * norm - force) / np.maximum(force, 1e-12)))
-
-        denom_vec = _AIR_DENSITY_KG_M3 * (f * f + drag * drag)
-        u_local = -(drag * px + f * py) / denom_vec
-        v_local = -(drag * py - f * px) / denom_vec
-
-        into = u_local * nx + v_local * ny
-        blocked = np.clip(1.0 - speed / blocking_scale, 0.0, 1.0)
-        reduction = np.where(has_slope & (into > 0.0), _MAX_BLOCKING_FACTOR * blocked * into, 0.0)
-        u_local = u_local - reduction * nx
-        v_local = v_local - reduction * ny
-
-        u_all[idx] = u_local * geom.rot_c + v_local * geom.rot_s
-        v_all[idx] = -u_local * geom.rot_s + v_local * geom.rot_c
-        eff_all[idx] = np.hypot(np.hypot(u_local, v_local), geom.eddy_speed_m_s)
-
-    return u_all, v_all, eff_all, res_all
-
-
 def remap_annual_winds(
     seasons: tuple[SeasonalWindSnapshot, ...],
     geom: WindGridGeometry,
@@ -574,33 +519,23 @@ def compute_seasonal_winds(
         )
         for dec, thermal in zip(decs, thermal_anomalies, strict=True)
     ])
-    if _climate_rust.has_kernel("solve_seasonal_winds_rs"):
-        u_all, v_all, eff_all, res_all = _climate_rust.solve_seasonal_winds(
-            model,
-            pressure,
-            z,
-            cd,
-            geom.rot_c,
-            geom.rot_s,
-            geom.eddy_speed_m_s,
-            terrain,
-            ridge_height,
-            grid.neighbours,
-            grid.neighbour_valid,
-            grid.neighbour_dx_m,
-            grid.neighbour_dy_m,
-            grid.gradient_inv,
-            omega,
-        )
-    else:
-        u_all, v_all, eff_all, res_all = _solve_seasonal_winds_numpy(
-            pressure,
-            geom,
-            cd,
-            terrain,
-            ridge_height,
-            omega,
-        )
+    u_all, v_all, eff_all, res_all = _climate_rust.solve_seasonal_winds(
+        model,
+        pressure,
+        z,
+        cd,
+        geom.rot_c,
+        geom.rot_s,
+        geom.eddy_speed_m_s,
+        terrain,
+        ridge_height,
+        grid.neighbours,
+        grid.neighbour_valid,
+        grid.neighbour_dx_m,
+        grid.neighbour_dy_m,
+        grid.gradient_inv,
+        omega,
+    )
 
     seasons = tuple(
         SeasonalWindSnapshot(

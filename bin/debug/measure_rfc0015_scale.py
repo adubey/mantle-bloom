@@ -118,7 +118,7 @@ def main() -> None:
     world.simulate_glacier_march = True
     result.update({
         "purpose": "RFC 0015 scale check",
-        "glacier_solver_backend": "rust" if ice_sheet._glacier_rust.RUST_AVAILABLE else "python",
+        "glacier_solver_backend": "rust",
         "ice_age_period_years": world.ice_age_period_years,
         "simulate_glacier_march": world.simulate_glacier_march,
         "glacier_stop_mode": getattr(world, "glacier_stop_mode", "exhaust"),

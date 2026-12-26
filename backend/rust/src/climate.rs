@@ -398,6 +398,17 @@ mod tests {
     use super::*;
 
     #[test]
+    fn volume_sums_retain_small_terms() {
+        for (terms, expected) in [
+            ([1e16, 1.0, 1.0], 10_000_000_000_000_002.0),
+            ([1e16, 1.0, -1e16], 1.0),
+        ] {
+            assert_eq!(compensated_dot(&terms, &[1.0; 3]), expected);
+            assert_eq!(compensated_dot_indexed(&[0, 1, 2], &terms, &[1.0; 3]), expected);
+        }
+    }
+
+    #[test]
     fn test_rates_known_values() {
         let (acc0, sm0, bm0) = node_rates_scalar(0.0, -10.0, 5.0, 500.0, 0.0, None, 1.0);
         assert!((acc0 - 500.0e-3 * (RHO_WATER / RHO_ICE) * 1.0e6).abs() < 1e-6);
