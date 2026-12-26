@@ -4077,8 +4077,17 @@ def test_drawn_water_follows_the_current_routing_only(climate_off_world):
     assert climate_off_world.get("/world/lakes").json()["lakes"] == []
 
 
-def test_generate_rejects_invalid_composition_before_renaming_or_publishing():
+@pytest.fixture
+def _isolated_session():
     session = main._registry.create(enforce_limit=False)
+    try:
+        yield session
+    finally:
+        main._registry.remove(session.world_id)
+
+
+def test_generate_rejects_invalid_composition_before_renaming_or_publishing(_isolated_session):
+    session = _isolated_session
     orig_name = session.name
     orig_public = session.is_public
     req = main.GenerateRequest(
@@ -4141,11 +4150,11 @@ def test_controls_reject_mixed_keys_and_reset_restores_earth():
     assert w.background_pressure_bar == planet.EARTH_BACKGROUND_PRESSURE_BAR
 
 
-def test_queued_reset_with_followup_manual_edit_applies_atomically():
+def test_queued_reset_with_followup_manual_edit_applies_atomically(_isolated_session):
     from app import planet
     from app.world import World
 
-    session = main._registry.create(enforce_limit=False)
+    session = _isolated_session
     w = World(seed=3)
     w.atmosphere_mode = "composition"
     w.co2_ppm = 1000.0
@@ -4162,11 +4171,11 @@ def test_queued_reset_with_followup_manual_edit_applies_atomically():
     assert w.background_pressure_bar == planet.EARTH_BACKGROUND_PRESSURE_BAR
 
 
-def test_equivalent_atmosphere_switch_and_inactive_albedo_do_not_resolve_climate(monkeypatch):
+def test_equivalent_atmosphere_switch_and_inactive_albedo_do_not_resolve_climate(monkeypatch, _isolated_session):
     from app.hydroclimate import climate
     from app.world import World
 
-    session = main._registry.create(enforce_limit=False)
+    session = _isolated_session
     w = World(seed=3)
     w.simulate_climate_biomes = True
     monkeypatch.setattr(climate, "climate_availability", lambda _w: "available")
@@ -4187,11 +4196,11 @@ def test_equivalent_atmosphere_switch_and_inactive_albedo_do_not_resolve_climate
     assert len(calls) == 3
 
 
-def test_failed_mixed_batch_rolls_back_non_forcing_controls(monkeypatch):
+def test_failed_mixed_batch_rolls_back_non_forcing_controls(monkeypatch, _isolated_session):
     from app.hydroclimate import climate
     from app.world import World
 
-    session = main._registry.create(enforce_limit=False)
+    session = _isolated_session
     w = World(seed=3)
     w.simulate_climate_biomes = True
     w.simulate_glacier_march = True
@@ -4213,11 +4222,11 @@ def test_failed_mixed_batch_rolls_back_non_forcing_controls(monkeypatch):
     assert w.simulate_glacier_march is True
 
 
-def test_failed_mixed_batch_removes_newly_materialized_class_defaults(monkeypatch):
+def test_failed_mixed_batch_removes_newly_materialized_class_defaults(monkeypatch, _isolated_session):
     from app.hydroclimate import climate
     from app.world import World
 
-    session = main._registry.create(enforce_limit=False)
+    session = _isolated_session
     w = World(seed=3)
     w.simulate_climate_biomes = True
     w.ice_albedo_short = 0.55
@@ -4239,11 +4248,11 @@ def test_failed_mixed_batch_removes_newly_materialized_class_defaults(monkeypatc
     assert "lake_sediment_capture" not in vars(w)
 
 
-def test_failed_climate_solve_rolls_back_atmosphere_and_cache(monkeypatch):
+def test_failed_climate_solve_rolls_back_atmosphere_and_cache(monkeypatch, _isolated_session):
     from app.hydroclimate import climate
     from app.world import World
 
-    session = main._registry.create(enforce_limit=False)
+    session = _isolated_session
     w = World(seed=3)
     w.simulate_climate_biomes = True
     sentinel_cache = object()
