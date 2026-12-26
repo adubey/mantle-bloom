@@ -3103,7 +3103,7 @@ _CLIMATE_FORCING_CONTROLS = (
 def _climate_forcing_key(world: World) -> tuple:
     # Active forcing equivalence: effective atmosphere (#1286) + lunar tilt only (#1289).
     atmo = planet.effective_atmosphere(world)
-    atmo_keys = set(planet.ALL_ATMHERE_FIELDS)
+    atmo_keys = set(planet.ALL_ATMOSPHERE_FIELDS)
     controls = tuple(
         getattr(world, name) for name in _CLIMATE_FORCING_CONTROLS if name not in atmo_keys
     )
