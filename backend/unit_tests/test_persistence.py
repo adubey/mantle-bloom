@@ -1248,12 +1248,26 @@ def test_legacy_planet_migration_clamps_invalid_atmosphere_mode_and_combined_pre
         persistence._validate_forcing_convention(w_dict)
 
 
-@pytest.mark.parametrize("missing_field", ["snow_melt_gain", "ice_melt_gain"])
+@pytest.mark.parametrize("missing_field", [
+    "snow_melt_gain",
+    "ice_melt_gain",
+    "ground_spectral_gain",
+    "vegetation_spectral_gain",
+    "ocean_spectral_gain",
+    "ocean_radiative_factor",
+])
 def test_validate_forcing_convention_rejects_incomplete_convention_3(missing_field):
     from types import SimpleNamespace
     from app.hydroclimate import climate
 
-    kwargs = dict(snow_melt_gain=1.0, ice_melt_gain=1.0)
+    kwargs = dict(
+        ground_spectral_gain=1.0,
+        vegetation_spectral_gain=1.0,
+        ocean_spectral_gain=1.0,
+        ocean_radiative_factor=1.0,
+        snow_melt_gain=1.0,
+        ice_melt_gain=1.0,
+    )
     kwargs[missing_field] = None
     w = World(seed=7)
     w.climate_cache = SimpleNamespace(
@@ -1266,6 +1280,26 @@ def test_validate_forcing_convention_rejects_incomplete_convention_3(missing_fie
         ),
     )
     with pytest.raises(persistence.CorruptSaveError, match=missing_field):
+        persistence._validate_forcing_convention(w)
+
+
+def test_validate_forcing_convention_rejects_out_of_range_melt_gain():
+    from types import SimpleNamespace
+    from app.hydroclimate import climate
+
+    w = World(seed=7)
+    w.climate_cache = SimpleNamespace(
+        forcing=climate.ClimateForcing(
+            effective_axial_tilt_deg=23.5, pressure_factor=1.0,
+            year_factor_land=1.0, year_factor_ocean=1.0,
+            radiative_factor=1.0, spectral_gain=1.0, ice_contrast=1.0,
+            forcing_convention=3,
+            ground_spectral_gain=1.0, vegetation_spectral_gain=1.0,
+            ocean_spectral_gain=1.0, ocean_radiative_factor=1.0,
+            snow_melt_gain=1.0, ice_melt_gain=1e308,
+        ),
+    )
+    with pytest.raises(persistence.CorruptSaveError, match="ice_melt_gain"):
         persistence._validate_forcing_convention(w)
 
 
@@ -1379,12 +1413,19 @@ def test_validate_forcing_convention_rejects_malformed_material_gains(field_name
     from app.hydroclimate import climate
 
     w = World(seed=7)
+    kwargs = dict(
+        ground_spectral_gain=1.0,
+        vegetation_spectral_gain=1.0,
+        ocean_spectral_gain=1.0,
+        ocean_radiative_factor=1.0,
+    )
+    kwargs[field_name] = bad_value
     bad = climate.ClimateForcing(
         effective_axial_tilt_deg=23.5, pressure_factor=1.0,
         year_factor_land=1.0, year_factor_ocean=1.0,
         radiative_factor=1.0, spectral_gain=1.0, ice_contrast=1.0,
         forcing_convention=2,
-        **{field_name: bad_value},
+        **kwargs,
     )
     w.climate_cache = SimpleNamespace(forcing=bad)
     with pytest.raises(persistence.CorruptSaveError, match=field_name):

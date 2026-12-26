@@ -307,6 +307,23 @@ def _validate_forcing_convention(world: World) -> None:
             continue
         if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0.0:
             raise CorruptSaveError(f"malformed climate forcing {field_name}={value!r}: expected finite nonnegative number")
+        if field_name in ("snow_melt_gain", "ice_melt_gain"):
+            lo, hi = planet.MELT_GAIN_RANGE
+            if not (lo <= float(value) <= hi):
+                raise CorruptSaveError(
+                    f"malformed climate forcing {field_name}={value!r}: expected finite number in [{lo}, {hi}]"
+                )
+    if convention >= 2:
+        for field_name in (
+            "ground_spectral_gain",
+            "vegetation_spectral_gain",
+            "ocean_spectral_gain",
+            "ocean_radiative_factor",
+        ):
+            if getattr(forcing, field_name, None) is None:
+                raise CorruptSaveError(
+                    f"incomplete convention-{convention} climate forcing: missing required {field_name}"
+                )
     if convention >= 3:
         for field_name in ("snow_melt_gain", "ice_melt_gain"):
             if getattr(forcing, field_name, None) is None:

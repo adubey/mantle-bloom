@@ -1052,3 +1052,57 @@ def test_lake_cap_handoff_mask_flips_with_snow_contrast():
     )
     assert bool(keep[0]) is True
     assert bool(melt[0]) is False
+
+
+def test_compute_hydrology_propagates_split_snow_and_ice_gains(monkeypatch):
+    from app import planet
+    from app.hydroclimate import climate
+    from app.world import generate_world
+
+    w = generate_world(
+        seed=5, num_plates=3, node_density=0.5, climate_density=0.5,
+        star_temperature_k=3000.0, snow_albedo_short=0.5, ice_albedo_short=0.25,
+    )
+    w.simulate_glacier_march = True
+    fields = climate.compute_climate(w, *climate.grid_dimensions(w.climate_density), skip_moisture=True)
+    climate.publish_climate(w, fields)
+    expected = planet.surface_spectral_gains(w)
+    assert expected.snow.melt_gain != expected.ice.melt_gain
+
+    march_calls = []
+    orig_march = hydrology._march_substep_climate
+
+    def _spy_march(*args, **kw):
+        march_calls.append((kw.get("ice_contrast"), kw.get("snow_contrast")))
+        return orig_march(*args, **kw)
+
+    handoff_calls = []
+    orig_handoff = hydrology._lake_cap_handoff_mask
+
+    def _spy_handoff(*args, **kw):
+        handoff_calls.append((kw.get("ice_contrast"), kw.get("snow_contrast")))
+        return orig_handoff(*args, **kw)
+
+    lake_calls = []
+    orig_lake = hydrology.advance_lake_ice
+
+    def _spy_lake(*args, **kw):
+        lake_calls.append(kw.get("ice_contrast"))
+        return orig_lake(*args, **kw)
+
+    monkeypatch.setattr(hydrology, "MARCH_GLACIERS", True)
+    monkeypatch.setattr(hydrology, "_march_substep_climate", _spy_march)
+    monkeypatch.setattr(hydrology, "_lake_cap_handoff_mask", _spy_handoff)
+    monkeypatch.setattr(hydrology, "advance_lake_ice", _spy_lake)
+
+    node_count = sum(p.node_count() for p in w.plates)
+    hydrology.compute_hydrology(w, np.full(node_count, 500.0), np.full(node_count, -2.0), 10_000.0)
+    assert march_calls
+    for ic, sc in march_calls:
+        assert ic == pytest.approx(expected.ice.melt_gain)
+        assert sc == pytest.approx(expected.snow.melt_gain)
+    assert len(handoff_calls) == 2
+    for ic, sc in handoff_calls:
+        assert ic == pytest.approx(expected.ice.melt_gain)
+        assert sc == pytest.approx(expected.snow.melt_gain)
+    assert lake_calls == [pytest.approx(expected.ice.melt_gain)]
