@@ -2952,7 +2952,9 @@ def _validate_controls_apply(world: World, req: ControlsRequest) -> None:
     if req.sea_level_m is not None:
         # The sea-level view is authoritative when both water fields are sent together:
         # validate it against the unmodified world and its original connectivity seed.
-        new_budget = eustasy.water_volume_for_sea_level(world, float(req.sea_level_m)) + trapped
+        new_budget = eustasy.water_volume_for_sea_level(
+            world, float(req.sea_level_m), include_partial_fill=False,
+        ) + trapped
         if reference > 0.0:
             ratio = new_budget / reference
             if ratio > 5.0:
@@ -2963,7 +2965,10 @@ def _validate_controls_apply(world: World, req: ControlsRequest) -> None:
                 )
     elif req.water_inventory_multiplier is not None:
         if getattr(world, "ocean_water_volume_m3", None) is None and getattr(world, "reference_water_volume_m3", None) is None:
-            reference = max(reference, eustasy.water_volume_for_sea_level(world, world.sea_level_m) + trapped)
+            reference = max(
+                reference,
+                eustasy.water_volume_for_sea_level(world, world.sea_level_m, include_partial_fill=False) + trapped,
+            )
         requested_budget = float(req.water_inventory_multiplier) * max(reference, 0.0)
         if requested_budget < trapped:
             raise HTTPException(
