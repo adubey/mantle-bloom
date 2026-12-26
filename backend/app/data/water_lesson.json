@@ -15,7 +15,13 @@
  "engine_revision": "4857a2f01929e0ec5e6ebfb089e9940a164b1a99",
  "fingerprints": {
   "content": "ab0995a2094bc48f0ab9a1d7ec9491c60c6c3bd635660e32792a47e92a61a863",
-  "engine_input": "0371cb22803e852eaab62efdb43777713906c1a11ace36658cbac7a69d6a65d4"
+  "engine_input": "0371cb22803e852eaab62efdb43777713906c1a11ace36658cbac7a69d6a65d4",
+  "verified": {
+   "built_input": "0371cb22803e852eaab62efdb43777713906c1a11ace36658cbac7a69d6a65d4",
+   "content": "ab0995a2094bc48f0ab9a1d7ec9491c60c6c3bd635660e32792a47e92a61a863",
+   "engine_input": "5e1dade80418aadd56cf4248f38e5e1c6f0d7cc7a87e06b108841d52cbb8363e",
+   "save_sha256": "6a3d2c748cc21fc3011ab1330b27acaa4a1adef90b6eb262e38e157a8b7fd5f6"
+  }
  },
  "id": "water-sunlight",
  "interval": {

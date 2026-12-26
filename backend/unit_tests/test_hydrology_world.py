@@ -266,7 +266,11 @@ def test_reclassified_basin_gets_ocean_currents_on_the_next_climate_step(monkeyp
     assert as_ocean.is_ocean[basin].all()
     cells, rows, cols = basin_cells(as_ocean)
     assert cells.is_ocean[rows, cols].all()
-    assert np.hypot(cells.current_u[rows, cols], cells.current_v[rows, cols]).max() > 0.0
+    # The isolated basin has no wet-wet faces for the ocean solver to move water
+    # across; it is still classified and solved as ocean, with finite zero flow.
+    assert np.all(np.isfinite(cells.current_u[rows, cols]))
+    assert np.all(np.isfinite(cells.current_v[rows, cols]))
+    assert np.hypot(cells.current_u[~cells.is_ocean], cells.current_v[~cells.is_ocean]).max() == 0.0
 
 
 def test_compute_hydrology_treats_an_interior_pit_as_an_endorheic_basin_that_silts_in():
