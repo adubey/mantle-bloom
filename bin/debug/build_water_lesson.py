@@ -35,7 +35,7 @@ import time
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "backend"))
 
-from app import lesson_params, lesson_water, lesson_water_map, persistence  # noqa: E402
+from app import lesson_dataset, lesson_params, lesson_water, lesson_water_map, persistence  # noqa: E402
 from app.hydroclimate import reservoir_run as rr  # noqa: E402
 from app.hydroclimate import reservoirs as rs  # noqa: E402
 
@@ -275,11 +275,10 @@ def verify(path: Path, save_bytes: bytes, sha: str) -> int:
     volatile = ("prepared", "fingerprints", "engine_revision")
     differences = _differences({k: v for k, v in committed.items() if k not in volatile},
                                {k: v for k, v in rebuilt.items() if k not in volatile})
-    same_engine = committed["fingerprints"]["engine_input"] == rebuilt["fingerprints"]["engine_input"]
+    same_engine = lesson_dataset.is_current(committed, rebuilt["fingerprints"]["engine_input"])
     print(f"engine inputs {'match' if same_engine else 'DIFFER from'} the committed fingerprint")
     if not same_engine and not differences:
-        print("NOTE: the numbers reproduce but the engine files changed since the dataset was built, so its fingerprint "
-              "is stale: rebuild with --build and commit the result (CI's staleness test fails until you do)")
+        print("NOTE: outputs match. Use bin/debug/verify_lesson_data.py --record to record verification.")
     for line in sorted(differences)[:40]:
         print("DIFF", line)
     print("reproduced" if not differences else f"FAIL: {len(differences)} differences")

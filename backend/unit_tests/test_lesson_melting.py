@@ -13,7 +13,7 @@ import sys
 import numpy as np
 import pytest
 
-from app import contact_fronts, cross_section, geometry, lesson_melting, persistence, plumes, render_image, slabs
+from app import contact_fronts, cross_section, geometry, lesson_dataset, lesson_melting, persistence, plumes, render_image, slabs
 from app import lesson_melting_sections as sections
 from app.world import generate_world, step_world
 
@@ -322,8 +322,9 @@ def _guided(dataset):
 
 
 def test_the_committed_data_was_extracted_by_the_current_code(committed):
-    # A failure here means a fingerprinted file changed: re-extract from the pinned save and commit the result.
-    assert committed["fingerprints"]["engine_input"] == lesson_melting.engine_input_fingerprint(ROOT)
+    assert lesson_dataset.is_current(committed, lesson_melting.engine_input_fingerprint(ROOT)), (
+        "Verify or re-extract the melting dataset (see docs/lessons.md)."
+    )
 
 
 def test_the_committed_guided_places_pass_the_site_rules(committed):

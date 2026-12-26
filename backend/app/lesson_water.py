@@ -7,7 +7,7 @@ process can answer a request without waking the worker (see `test_hosted_entry_p
 
 The dataset is stamped with a fingerprint of the engine files its numbers depend on (`FINGERPRINT_MANIFEST`).
 `engine_input_fingerprint` recomputes it from a checkout, and a unit test compares the two, so a change to the
-engine that could move the numbers fails CI until the dataset is rebuilt or the manifest is corrected.
+engine that could move the numbers fails CI until the dataset is verified or rebuilt.
 """
 
 from __future__ import annotations
