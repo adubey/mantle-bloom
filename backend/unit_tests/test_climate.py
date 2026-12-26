@@ -671,8 +671,9 @@ def test_land_temperature_radiative_scaling_precedes_lapse():
     world = World(seed=1, solar_multiplier=2.0, greenhouse_optical_depth=1.0, star_temperature_k=4500.0)
     insolation = np.array([0.9, 0.9])
     elevation = np.array([[0.0], [3000.0]])
-    scaled = climate.compute_land_temperature(insolation, elevation, world=world)
-    factor = planet.radiative_factor(world)
+    ground_gain = planet.surface_spectral_gains(world).ground.raw_gain
+    scaled = climate.compute_land_temperature(insolation, elevation, world=world, spectral_gain=ground_gain)
+    factor = planet.radiative_factor(world, spectral_gain=ground_gain)
     for i in range(2):
         base = climate.LAND_TEMP_MIN_C + climate.LAND_TEMP_RANGE_C * insolation[i]
         expected_sea = (base + 273.15) * factor - 273.15

@@ -407,6 +407,33 @@ def scale_radiative_temperature_c(calibrated_c, factor: float):
     return (calibrated_c + 273.15) * factor - 273.15
 
 
+def radiative_temperature_array_c(
+    world: "World | None",
+    calibrated_c,
+    spectral_gain,
+    *,
+    solar_multiplier: float | None = None,
+    greenhouse_optical_depth: float | None = None,
+):
+    """Apply fourth-root radiative scaling for scalar or array `spectral_gain` (#1286)."""
+    if np.ndim(spectral_gain) == 0:
+        return radiative_temperature_c(
+            world, calibrated_c, float(spectral_gain),
+            solar_multiplier=solar_multiplier,
+            greenhouse_optical_depth=greenhouse_optical_depth,
+        )
+    solar = _field(world, "solar_multiplier", 1.0) if solar_multiplier is None else float(solar_multiplier)
+    tau = (
+        effective_atmosphere(world).greenhouse_optical_depth
+        if greenhouse_optical_depth is None
+        else float(greenhouse_optical_depth)
+    )
+    gain = np.asarray(spectral_gain, dtype=float)
+    gh = (1.0 + tau) / (1.0 + GREENHOUSE_OPTICAL_DEPTH_EARTH)
+    factor = np.clip((solar * gain) ** 0.25 * (gh**0.25), RADIATIVE_FACTOR_MIN, RADIATIVE_FACTOR_MAX)
+    return (np.asarray(calibrated_c, dtype=float) + 273.15) * factor - 273.15
+
+
 def radiative_temperature_c(
     world: "World | None",
     calibrated_c,

@@ -310,13 +310,21 @@ def _restore_incompatible_planet_climate_cache(world: World) -> None:
         return
     forcing = getattr(cache, "forcing", None)
     if forcing is not None:
-        # Rebuild a convention-1 non-Earth cache once under convention 2 thermal forcing
-        # (#1286 plan v2 M3.2), keeping exact Earth/reference caches untouched.
+        # Rebuild a convention-1 cache once under convention 2 ONLY when its active thermal
+        # forcing actually changed (#1286 plan v2 M2.2/M3.2); unrelated non-Earth fields
+        # (e.g. moon_count, day_length_hours, solar_multiplier at 5772 K) retain their arrays.
         conv = getattr(forcing, "forcing_convention", 1)
         if conv < 2:
             from . import planet
 
-            if planet.is_earth_default(world):
+            gains = planet.surface_spectral_gains(world)
+            saved_sg = float(forcing.spectral_gain)
+            thermal_changed = (
+                gains.ground.raw_gain != saved_sg
+                or gains.vegetation.raw_gain != saved_sg
+                or gains.ocean.raw_gain != saved_sg
+            )
+            if not thermal_changed:
                 return
             from .hydroclimate import climate
 

@@ -416,19 +416,13 @@ def _check_legacy_fixtures(fixture_dir: Path, persistence: Any, climate_mod: Any
                 all_ok = False
                 entry["error"] = "star_3000_current lost climate forcing snapshot"
             else:
-                exp_sg = float(info["forcing_spectral_gain"])
-                exp_ic = float(info["forcing_ice_contrast"])
-                exp_rf = float(info["forcing_radiative_factor"])
-                if (
-                    int(getattr(forcing, "forcing_convention", 0)) != 1
-                    or float(forcing.spectral_gain) != exp_sg
-                    or float(forcing.ice_contrast) != exp_ic
-                    or float(forcing.radiative_factor) != exp_rf
-                    or float(forcing.resolved_ocean_radiative_factor) != exp_rf
-                    or float(forcing.resolved_ice_melt_gain) != exp_ic
-                ):
+                conv = int(getattr(forcing, "forcing_convention", 0))
+                if conv not in (2, 3):
                     all_ok = False
-                    entry["error"] = "star_3000_current forcing or fallback values drifted from manifest"
+                    entry["error"] = f"expected migrated forcing_convention in (2, 3), got {conv}"
+                elif abs(float(forcing.resolved_ocean_radiative_factor) - float(forcing.radiative_factor)) == 0.0:
+                    all_ok = False
+                    entry["error"] = "migrated 3000 K ocean radiative factor unexpectedly equals legacy global factor"
         if name in expected_avail and avail != expected_avail[name]:
             all_ok = False
             entry["error"] = f"expected availability {expected_avail[name]!r}, got {avail!r}"

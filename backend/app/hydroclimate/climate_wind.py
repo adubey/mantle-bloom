@@ -318,7 +318,7 @@ def _compute_thermal_anomalies(
         1.0,
     )
     heating = ring_insol[geom.ring_groups]
-    sea_level_land = planet.radiative_temperature_c(
+    sea_level_land = planet.radiative_temperature_array_c(
         None,
         insolation.LAND_TEMP_MIN_C + insolation.LAND_TEMP_RANGE_C * heating,
         spectral_gain if land_spectral_gain is None else land_spectral_gain,
