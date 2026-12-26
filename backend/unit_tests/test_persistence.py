@@ -1185,3 +1185,47 @@ def test_pre_rfc_nondefault_solar_climate_cache_is_rebuilt_on_load():
     kept = persistence.load_world_bytes(persistence.save_world_bytes(world))
     assert kept.climate_cache is not None
     assert kept.climate_cache.forcing is None
+
+
+def test_save_errors_identity_and_isolated_import():
+    import subprocess
+    import sys
+
+    from app import save_errors
+
+    assert persistence.SaveFormatError is save_errors.SaveFormatError
+    assert persistence.CorruptSaveError is save_errors.CorruptSaveError
+    assert persistence.UnsupportedSaveVersionError is save_errors.UnsupportedSaveVersionError
+    assert issubclass(save_errors.SaveFormatError, ValueError)
+    assert issubclass(save_errors.CorruptSaveError, save_errors.SaveFormatError)
+    assert issubclass(save_errors.UnsupportedSaveVersionError, save_errors.SaveFormatError)
+
+    proc = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            (
+                "import sys; import app.save_errors; "
+                "loaded = [m for m in ('app.world', 'app.persistence', 'app.npz_save') if m in sys.modules]; "
+                "assert not loaded, loaded"
+            ),
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    assert proc.returncode == 0
+
+
+def test_pickled_future_quad_version_raises_unsupported_through_bytes_and_file(make_save_world, monkeypatch):
+    world = make_save_world()
+    assert world.plates
+    future = sparse_quad_patch.QUAD_SURFACE_FORMAT_VERSION + 1
+    monkeypatch.setattr(sparse_quad_patch, "QUAD_SURFACE_FORMAT_VERSION", future)
+    payload = pickle.dumps({"format": persistence.SAVE_FORMAT, "version": 4, "surface": "quad", "world": world})
+    monkeypatch.undo()
+
+    with pytest.raises(persistence.UnsupportedSaveVersionError, match="sparse quad surface format version"):
+        persistence.load_world_bytes(payload)
+    with pytest.raises(persistence.UnsupportedSaveVersionError, match="sparse quad surface format version"):
+        persistence.load_world_file(io.BytesIO(payload))

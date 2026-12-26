@@ -6,7 +6,9 @@ across the plate surface's move from `PlateWithLines` (latitude rows of nodes) t
 surface. It covers which saves load, what happens to a line-backed save, and what a
 conversion is allowed to change.
 
-Code: [`persistence.py`](../backend/app/persistence.py) (envelope, versions, errors),
+Code: [`persistence.py`](../backend/app/persistence.py) (envelope, versions, re-exported errors),
+[`save_errors.py`](../backend/app/save_errors.py) (dependency-free error hierarchy shared by
+`persistence`, `npz_save` and `sparse_quad_patch.__setstate__`, #1341),
 [`legacy_conversion.py`](../backend/app/legacy_conversion.py) (the converter; its module
 docstring describes the method in detail). Tests: `backend/unit_tests/test_persistence.py`,
 `backend/unit_tests/test_legacy_conversion.py`.

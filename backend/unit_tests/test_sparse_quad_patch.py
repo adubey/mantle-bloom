@@ -230,12 +230,26 @@ def test_pickle_round_trip_keeps_authoritative_state_and_drops_caches():
 
 
 def test_pickle_from_a_newer_surface_format_is_rejected():
+    from app.save_errors import UnsupportedSaveVersionError
+
     state = _cap_plate(0.9).__getstate__()
     state["_surface_format_version"] = QUAD_SURFACE_FORMAT_VERSION + 1
     fresh = PlateWithSparseQuadPatch.__new__(PlateWithSparseQuadPatch)
 
-    with pytest.raises(ValueError, match="format version"):
+    with pytest.raises(UnsupportedSaveVersionError, match="format version"):
         fresh.__setstate__(state)
+
+
+def test_supported_current_and_legacy_surface_versions_deserialize():
+    from app.sparse_quad_patch import LEGACY_QUAD_SURFACE_FORMAT_VERSIONS
+
+    plate = _cap_plate(0.9)
+    for version in (QUAD_SURFACE_FORMAT_VERSION, *sorted(LEGACY_QUAD_SURFACE_FORMAT_VERSIONS)):
+        state = plate.__getstate__()
+        state["_surface_format_version"] = version
+        fresh = PlateWithSparseQuadPatch.__new__(PlateWithSparseQuadPatch)
+        fresh.__setstate__(state)
+        np.testing.assert_array_equal(fresh.cell_keys, plate.cell_keys)
 
 
 def test_lattice_resolution_tracks_line_spacing():

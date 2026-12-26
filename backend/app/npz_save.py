@@ -43,6 +43,7 @@ from typing import BinaryIO
 import numpy as np
 
 from . import healpix_grid
+from .save_errors import CorruptSaveError, SaveFormatError, UnsupportedSaveVersionError
 from .sparse_quad_patch import PlateWithSparseQuadPatch
 from .world import World
 
@@ -546,16 +547,10 @@ def _thaw_column(col, zf: zipfile.ZipFile, plates_by_id: dict | None = None) -> 
 
 
 def _corrupt(reason: str) -> Exception:
-    """`persistence.CorruptSaveError`, imported lazily: this module is imported by
-    `persistence`, so a module-level import would be circular."""
-    from .persistence import CorruptSaveError
-
     return CorruptSaveError(reason)
 
 
 def _unsupported(reason: str) -> Exception:
-    from .persistence import UnsupportedSaveVersionError
-
     return UnsupportedSaveVersionError(reason)
 
 
@@ -669,8 +664,6 @@ def load_world_v5(data: bytes, *, enforce_size_limits: bool = False) -> World:
     """The `World` in v5 bytes. Raises `CorruptSaveError` for anything that is not a
     readable v5 save and `UnsupportedSaveVersionError` for a newer v5 or a plate
     surface format this build does not read. Never loads partially."""
-    from .persistence import SaveFormatError
-
     try:
         with zipfile.ZipFile(io.BytesIO(data)) as zf:
             return _load_world_v5_from_zip(zf, enforce_size_limits=enforce_size_limits)
@@ -685,8 +678,6 @@ def load_world_v5_file(file: BinaryIO, *, enforce_size_limits: bool = False) -> 
     a large save never sits in RAM as bytes alongside the world it builds (see
     `persistence.load_world_file`). Same errors, same validation. The file is read
     from its current position and must stay open for the call."""
-    from .persistence import SaveFormatError
-
     try:
         with zipfile.ZipFile(file) as zf:
             return _load_world_v5_from_zip(zf, enforce_size_limits=enforce_size_limits)
@@ -704,8 +695,6 @@ def _load_world_v5_from_zip(zf: zipfile.ZipFile, *, enforce_size_limits: bool = 
         QUAD_SURFACE_FORMAT_VERSION,
         PlateWithSparseQuadPatch,
     )
-
-    from .persistence import SaveFormatError
 
     try:
         if enforce_size_limits:
