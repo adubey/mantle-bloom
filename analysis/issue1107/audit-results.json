@@ -1,0 +1,71 @@
+{
+  "save_sha256": "a707bbd6ab0f07d61fede1350f67f6723fffd6af18d2e5bf8b4b1dd8c49a25b7",
+  "model_commit": "504fac86fa4eca146dc4ecfdb4fbe990ac595bd1",
+  "input_sha256": {
+    "baseline": "0d0bcaa6aec3e497d8c7fce1f4bbba8d9e9f8055fe2e6f59ce84cd8b401732fa",
+    "forcings": "9579658c48039935f41142b6c126bbf6b21e0f8cb7b0434dc36e1e9d4895c525",
+    "oisst": "5bcb7c974b5e440466d477d209b02fa538a41f173cebe9611ab6e729c130c346"
+  },
+  "water_budget": {
+    "global_evaporation_mm_yr": 2270.326582750034,
+    "ocean_evaporation_mm_yr": 3069.8590446155144,
+    "land_evaporation_mm_yr": 136.4695122118345,
+    "global_latent_heat_w_m2": 176.258654895733,
+    "native_ocean_fraction": 0.7274373372395834,
+    "ocean_evaporation_share": 0.9836162365728823,
+    "year_seconds": 31557600.0,
+    "baseline_report_rain_mm_yr": 2270.327,
+    "interface_rain_mm_yr": 2270.3265827500322,
+    "native_source_interface_rain_relative_error": 8.012016497390981e-16
+  },
+  "sst_bands": [
+    {
+      "band": "0-15",
+      "model_sst_c": 26.633,
+      "earth_sst_c": 27.544880105732716,
+      "model_minus_earth_c": -0.9118801057327168
+    },
+    {
+      "band": "15-30",
+      "model_sst_c": 24.955,
+      "earth_sst_c": 24.52131258570438,
+      "model_minus_earth_c": 0.4336874142956191
+    },
+    {
+      "band": "30-45",
+      "model_sst_c": 20.612,
+      "earth_sst_c": 16.793189309231572,
+      "model_minus_earth_c": 3.8188106907684265
+    },
+    {
+      "band": "45-60",
+      "model_sst_c": 15.077,
+      "earth_sst_c": 6.095554227594892,
+      "model_minus_earth_c": 8.981445772405108
+    },
+    {
+      "band": "60-75",
+      "model_sst_c": 9.566,
+      "earth_sst_c": 0.3602682640066986,
+      "model_minus_earth_c": 9.205731735993302
+    },
+    {
+      "band": "75-90",
+      "model_sst_c": 4.647,
+      "earth_sst_c": -1.1099675834601233,
+      "model_minus_earth_c": 5.756967583460123
+    }
+  ],
+  "observed_sst_means_c": {
+    "0-90": 18.21541845080857,
+    "0-60": 20.352896147044596,
+    "0-15": 27.544880105732716,
+    "15-30": 24.52131258570438,
+    "30-45": 16.793189309231572,
+    "45-60": 6.095554227594892,
+    "60-75": 0.3602682640066986,
+    "75-90": -1.1099675834601233
+  },
+  "method": "Existing snapshot; 15-degree bands; separate ocean masks; OISST month-length weighted; model annual SST.",
+  "limitations": "No causal temperature perturbation. Two solstice moisture states approximate the year. A fresh cell-level audit is separate."
+}

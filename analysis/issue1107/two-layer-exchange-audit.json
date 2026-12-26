@@ -1,0 +1,67 @@
+{
+  "omega_sha256": "d3a5ce0164380b5f64b4bdb9e1047fb80af03866bf2ede4ad3adac254e0b06f0",
+  "winds_sha256": "eda0ae60ff700325161f9a6c62a6886dae5bb4e9d84b10acfda60b875c9cc906",
+  "rates_sha256": "02e28579b4562f995ead917b22bb46058fc75fa22de58b7c05a8df0478bb456d",
+  "interactive_exchange_sha256": "7060745c80bb04ff76ec280c85ee4ac1ec149ab23acb3135d391879d9ba7c349",
+  "native_forcing_sha256": "a89a0ef0add3935b4179ea73a67bbe0bbd94cf6aa6df56300ad5ec611405c967",
+  "seasons": [
+    {
+      "month": 12,
+      "air_rms_kg_m2_s": 0.002229045445691175,
+      "original_vs_projected_lift": {
+        "rms_model": 0.002229045445691175,
+        "rms_reference": 0.00473560483983453,
+        "correlation": 0.4979970692781245,
+        "sign_agreement_pct": 84.17154947916666
+      },
+      "ocean_within_60deg_vs_era5_omega": {
+        "rms_model": 0.0013987505866763239,
+        "rms_reference": 0.0028282712047557204,
+        "correlation": 0.8390794575092043,
+        "sign_agreement_pct": 86.85794350858198
+      },
+      "ocean_within_60deg_vs_era5_relative_to_interface": {
+        "rms_model": 0.0013987505866763239,
+        "rms_reference": 0.0025917005780499674,
+        "correlation": 0.8098934267394257,
+        "sign_agreement_pct": 86.6828010062733
+      },
+      "water": {
+        "gross_up_water_mm_yr": 78.22360360788689,
+        "gross_down_water_mm_yr": 1.8593418446020762,
+        "ocean_share_gross_up_pct": 86.64274849811586,
+        "lower_water_stock_per_source_days": 1.2281061908365738,
+        "upper_rain_share_pct": 4.3088813501499805
+      }
+    },
+    {
+      "month": 6,
+      "air_rms_kg_m2_s": 0.002039392836301053,
+      "original_vs_projected_lift": {
+        "rms_model": 0.002039392836301053,
+        "rms_reference": 0.004249586123291994,
+        "correlation": 0.5426027392129223,
+        "sign_agreement_pct": 81.40665690104166
+      },
+      "ocean_within_60deg_vs_era5_omega": {
+        "rms_model": 0.0012122214418299137,
+        "rms_reference": 0.0025400960717159365,
+        "correlation": 0.7377175392798263,
+        "sign_agreement_pct": 82.69273636276789
+      },
+      "ocean_within_60deg_vs_era5_relative_to_interface": {
+        "rms_model": 0.0012122214418299137,
+        "rms_reference": 0.0023938209311830743,
+        "correlation": 0.7465961385683547,
+        "sign_agreement_pct": 82.42524599560551
+      },
+      "water": {
+        "gross_up_water_mm_yr": 62.91096318643428,
+        "gross_down_water_mm_yr": 1.7195164884258094,
+        "ocean_share_gross_up_pct": 85.20230655542437,
+        "lower_water_stock_per_source_days": 1.2374877802811526,
+        "upper_rain_share_pct": 3.5680099339772893
+      }
+    }
+  ]
+}

@@ -1,0 +1,228 @@
+{
+  "method": "Post-hoc reaction and transport accounting on archived solves; no perturbations or new climate solve.",
+  "tau_c_s": 2200.0,
+  "tau_f_s": 2500.0,
+  "script_sha256": "f4d4f515c23945716a93132a79107517e0e9ae8bf23d363c5999783e2c43d036",
+  "cases": {
+    "baseline": {
+      "source_sha256": {
+        "forcings.npz": "a89a0ef0add3935b4179ea73a67bbe0bbd94cf6aa6df56300ad5ec611405c967",
+        "baseline.npz": "d88b62a27d44884965113d0846324fd291cad1ce9a170c489ca793b88a78a8a5"
+      },
+      "seasons": [
+        {
+          "ocean_rain_from_cells_below_half_saturation_fraction": 0.9988162351316151,
+          "ocean_rain_from_supersaturated_cells_fraction": 0.0,
+          "ocean_fraction_above_evaporation_saturation": 0.0,
+          "land_fraction_above_evaporation_saturation": 0.0009703664999626782,
+          "ocean_supersaturated_and_net_cloud_evaporating_fraction": 0.0,
+          "gross_condensation_global_mm_yr": 101292.38177283302,
+          "cloud_return_global_mm_yr": 98986.06722102307,
+          "net_condensation_global_mm_yr": 2306.3145518099564,
+          "rain_global_native_mm_yr": 2306.3145518099564,
+          "gross_condensation_to_rain_ratio": 43.91958663805876,
+          "component_budget_error_over_max_process": 2.7175045318619808e-15,
+          "worst_ocean_cell": {
+            "latitude": -4.181528273111475,
+            "longitude": 45.0,
+            "vapor_kg_m2": 39.88201616459594,
+            "saturation_kg_m2": 52.985495689626894,
+            "net_cloud_production_kg_m2_s": 0.0008861557158463679,
+            "horizontal_vapor_import_kg_m2_s": 0.0008700100618430202,
+            "evaporation_kg_m2_s": 1.6145654003342678e-05
+          }
+        },
+        {
+          "ocean_rain_from_cells_below_half_saturation_fraction": 0.9985459784146435,
+          "ocean_rain_from_supersaturated_cells_fraction": 0.0,
+          "ocean_fraction_above_evaporation_saturation": 0.0,
+          "land_fraction_above_evaporation_saturation": 0.0020900201537657685,
+          "ocean_supersaturated_and_net_cloud_evaporating_fraction": 0.0,
+          "gross_condensation_global_mm_yr": 97866.4618817775,
+          "cloud_return_global_mm_yr": 95632.12326808741,
+          "net_condensation_global_mm_yr": 2234.3386136901113,
+          "rain_global_native_mm_yr": 2234.3386136901095,
+          "gross_condensation_to_rain_ratio": 43.80108783965681,
+          "component_budget_error_over_max_process": 1.7280578665485731e-15,
+          "worst_ocean_cell": {
+            "latitude": 0.5968418305070173,
+            "longitude": 50.625,
+            "vapor_kg_m2": 33.46373940458813,
+            "saturation_kg_m2": 53.009097630799324,
+            "net_cloud_production_kg_m2_s": 0.000769133496176827,
+            "horizontal_vapor_import_kg_m2_s": 0.0007457316429944975,
+            "evaporation_kg_m2_s": 2.3401853182329837e-05
+          }
+        }
+      ]
+    },
+    "2x": {
+      "source_sha256": {
+        "forcings.npz": "a89a0ef0add3935b4179ea73a67bbe0bbd94cf6aa6df56300ad5ec611405c967",
+        "marine_retention.npz": "ef1a24002a97bab1cc6dd51841dd03c0e416fe322ee5c9046205ccb9cba4fb79"
+      },
+      "seasons": [
+        {
+          "ocean_rain_from_cells_below_half_saturation_fraction": 0.6101338849538648,
+          "ocean_rain_from_supersaturated_cells_fraction": 0.14410752581989422,
+          "ocean_fraction_above_evaporation_saturation": 0.017228359669976226,
+          "land_fraction_above_evaporation_saturation": 0.009106516384265134,
+          "ocean_supersaturated_and_net_cloud_evaporating_fraction": 0.0,
+          "gross_condensation_global_mm_yr": 154120.7895425564,
+          "cloud_return_global_mm_yr": 152105.58514350737,
+          "net_condensation_global_mm_yr": 2015.2043990490433,
+          "rain_global_native_mm_yr": 2015.2043990489344,
+          "gross_condensation_to_rain_ratio": 76.47898625831351,
+          "component_budget_error_over_max_process": 2.3222214775980727e-12,
+          "worst_ocean_cell": {
+            "latitude": -4.181528273111475,
+            "longitude": 45.0,
+            "vapor_kg_m2": 121.78656317305399,
+            "saturation_kg_m2": 52.985495689626894,
+            "net_cloud_production_kg_m2_s": 0.0014230970662562764,
+            "horizontal_vapor_import_kg_m2_s": 0.00142309706625639,
+            "evaporation_kg_m2_s": 0.0
+          }
+        },
+        {
+          "ocean_rain_from_cells_below_half_saturation_fraction": 0.6051312981269791,
+          "ocean_rain_from_supersaturated_cells_fraction": 0.14937959884448407,
+          "ocean_fraction_above_evaporation_saturation": 0.017536008949797233,
+          "land_fraction_above_evaporation_saturation": 0.007389714115100396,
+          "ocean_supersaturated_and_net_cloud_evaporating_fraction": 0.0,
+          "gross_condensation_global_mm_yr": 148788.15261792563,
+          "cloud_return_global_mm_yr": 146832.50738119,
+          "net_condensation_global_mm_yr": 1955.6452367355678,
+          "rain_global_native_mm_yr": 1955.6452367355703,
+          "gross_condensation_to_rain_ratio": 76.08136170253857,
+          "component_budget_error_over_max_process": 1.077762090136275e-15,
+          "worst_ocean_cell": {
+            "latitude": 0.5968418305070173,
+            "longitude": 50.625,
+            "vapor_kg_m2": 126.59194699298114,
+            "saturation_kg_m2": 53.009097630799324,
+            "net_cloud_production_kg_m2_s": 0.0015328258233551217,
+            "horizontal_vapor_import_kg_m2_s": 0.0015328258233551248,
+            "evaporation_kg_m2_s": 0.0
+          }
+        }
+      ]
+    },
+    "4x": {
+      "source_sha256": {
+        "forcings.npz": "a89a0ef0add3935b4179ea73a67bbe0bbd94cf6aa6df56300ad5ec611405c967",
+        "marine_retention_4x.npz": "9c3897846fedb4f941ce2021267d981c21219b9c9f8ed2cfe530cf7af5ee4fb3"
+      },
+      "seasons": [
+        {
+          "ocean_rain_from_cells_below_half_saturation_fraction": 0.28938543403512074,
+          "ocean_rain_from_supersaturated_cells_fraction": 0.4133549646995813,
+          "ocean_fraction_above_evaporation_saturation": 0.04516850790099287,
+          "land_fraction_above_evaporation_saturation": 0.019780547883854593,
+          "ocean_supersaturated_and_net_cloud_evaporating_fraction": 0.0,
+          "gross_condensation_global_mm_yr": 227828.39852465133,
+          "cloud_return_global_mm_yr": 226068.0787124207,
+          "net_condensation_global_mm_yr": 1760.3198122306007,
+          "rain_global_native_mm_yr": 1760.319812230549,
+          "gross_condensation_to_rain_ratio": 129.42443579951748,
+          "component_budget_error_over_max_process": 8.200828054823203e-13,
+          "worst_ocean_cell": {
+            "latitude": -2.388015463268777,
+            "longitude": 51.328125,
+            "vapor_kg_m2": 367.98283903935857,
+            "saturation_kg_m2": 53.39486618899347,
+            "net_cloud_production_kg_m2_s": 0.0022440559284238326,
+            "horizontal_vapor_import_kg_m2_s": 0.0022440559284238083,
+            "evaporation_kg_m2_s": 0.0
+          }
+        },
+        {
+          "ocean_rain_from_cells_below_half_saturation_fraction": 0.29007225343946647,
+          "ocean_rain_from_supersaturated_cells_fraction": 0.42144015850652694,
+          "ocean_fraction_above_evaporation_saturation": 0.04309886729128793,
+          "land_fraction_above_evaporation_saturation": 0.019258042845413152,
+          "ocean_supersaturated_and_net_cloud_evaporating_fraction": 5.593623269472801e-05,
+          "gross_condensation_global_mm_yr": 220491.8939169837,
+          "cloud_return_global_mm_yr": 218776.84665745596,
+          "net_condensation_global_mm_yr": 1715.0472595277233,
+          "rain_global_native_mm_yr": 1715.0472595275548,
+          "gross_condensation_to_rain_ratio": 128.5631592319635,
+          "component_budget_error_over_max_process": 5.841714531969215e-13,
+          "worst_ocean_cell": {
+            "latitude": 1.1937484371410785,
+            "longitude": 51.32812499999999,
+            "vapor_kg_m2": 425.990747035202,
+            "saturation_kg_m2": 53.01893807725878,
+            "net_cloud_production_kg_m2_s": 0.0026193071193627293,
+            "horizontal_vapor_import_kg_m2_s": 0.00261930711936711,
+            "evaporation_kg_m2_s": 0.0
+          }
+        }
+      ]
+    },
+    "8x": {
+      "source_sha256": {
+        "forcings.npz": "a89a0ef0add3935b4179ea73a67bbe0bbd94cf6aa6df56300ad5ec611405c967",
+        "marine_retention_8x.npz": "69dd73226363c9ffba7915abc93e20e47ad2e3cfb9797eba3c267b91df785d47"
+      },
+      "seasons": [
+        {
+          "ocean_rain_from_cells_below_half_saturation_fraction": 0.14779188842661908,
+          "ocean_rain_from_supersaturated_cells_fraction": 0.6430467060220055,
+          "ocean_fraction_above_evaporation_saturation": 0.10980282477975109,
+          "land_fraction_above_evaporation_saturation": 0.030678510114204673,
+          "ocean_supersaturated_and_net_cloud_evaporating_fraction": 0.00036358551251573204,
+          "gross_condensation_global_mm_yr": 340384.78519257624,
+          "cloud_return_global_mm_yr": 338809.1440363959,
+          "net_condensation_global_mm_yr": 1575.64115618032,
+          "rain_global_native_mm_yr": 1575.6411561802165,
+          "gross_condensation_to_rain_ratio": 216.02938198045146,
+          "component_budget_error_over_max_process": 4.109646465201463e-13,
+          "worst_ocean_cell": {
+            "latitude": -2.388015463268777,
+            "longitude": 51.328125,
+            "vapor_kg_m2": 1084.2653662787318,
+            "saturation_kg_m2": 53.39486618899347,
+            "net_cloud_production_kg_m2_s": 0.003352537815474732,
+            "horizontal_vapor_import_kg_m2_s": 0.00335253781547461,
+            "evaporation_kg_m2_s": 0.0
+          }
+        },
+        {
+          "ocean_rain_from_cells_below_half_saturation_fraction": 0.1486416896532394,
+          "ocean_rain_from_supersaturated_cells_fraction": 0.6581335170828313,
+          "ocean_fraction_above_evaporation_saturation": 0.12076632638791777,
+          "land_fraction_above_evaporation_saturation": 0.02866313353735911,
+          "ocean_supersaturated_and_net_cloud_evaporating_fraction": 0.00013984058173682003,
+          "gross_condensation_global_mm_yr": 332192.4969709003,
+          "cloud_return_global_mm_yr": 330650.04631437105,
+          "net_condensation_global_mm_yr": 1542.4506565291692,
+          "rain_global_native_mm_yr": 1542.4506565290906,
+          "gross_condensation_to_rain_ratio": 215.36669297312793,
+          "component_budget_error_over_max_process": 1.971769119497179e-13,
+          "worst_ocean_cell": {
+            "latitude": 2.388015463268777,
+            "longitude": 56.953125,
+            "vapor_kg_m2": 1333.2835590410928,
+            "saturation_kg_m2": 53.32378972632729,
+            "net_cloud_production_kg_m2_s": 0.003667454625487676,
+            "horizontal_vapor_import_kg_m2_s": 0.0036674546254879354,
+            "evaporation_kg_m2_s": 0.0
+          }
+        }
+      ]
+    }
+  },
+  "isolated_box": {
+    "temperature_c": 20.0,
+    "wind_m_s": 5.0,
+    "beta": 45.0,
+    "evaporation_and_rain_mm_yr": 2126.320269829702,
+    "vapor_fraction_of_surface_saturation": 0.22284826112298423,
+    "same_threshold_excess_only_condensation": {
+      "steady_evaporation_and_rain_mm_yr": 0.0,
+      "derivation": "Without transport or another source, E=P. Positive E requires V<S; positive net condensation from max(V-S,0), even with nonnegative cloud return, requires V>S. Thus positive steady P is impossible. V=S, cloud=0 gives E=P=0."
+    },
+    "interpretation": "Exact algebra of existing rule; no transport, no Earth observational comparator, not a global climate prediction."
+  }
+}

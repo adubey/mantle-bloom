@@ -1,0 +1,349 @@
+{
+  "commit": "0121a98a11644b32131c9320b9da0e9b052246ee",
+  "model_base_commit": "504fac86fa4eca146dc4ecfdb4fbe990ac595bd1",
+  "save_sha256": "a707bbd6ab0f07d61fede1350f67f6723fffd6af18d2e5bf8b4b1dd8c49a25b7",
+  "script_sha256": "f1ec4e478cb9222fdd25ccf5f1c56ee1865eace7d25de8d1c01429928fd3430d",
+  "shared_solver_script_sha256": "97328f3feca4db041ab4074805a4fa24e9de41b3f1501a8bb64d71657b6bf3a7",
+  "seed": 1,
+  "elapsed_years": 0.0,
+  "climate_density": 4.0,
+  "arms": {
+    "baseline": {
+      "rain_mm_yr": {
+        "global": 2270.3265827500322,
+        "ocean": 2889.1694910544807,
+        "land": 693.1553382740095,
+        "near_coast": 1184.8054404252132,
+        "deep_interior": 42.04215944010826,
+        "polar_land": 339.09219362635787,
+        "distance_0_500_km": 1184.8054404252132,
+        "distance_500_1000_km": 192.74129985462704,
+        "distance_1000_1500_km": 76.78305936532476,
+        "distance_1500_2000_km": 47.176751299058104,
+        "distance_2000_inf_km": 31.286401452022094
+      },
+      "seasons": [
+        {
+          "solver_tier": "S1",
+          "ledger": 9.148421686512455e-15,
+          "evaporation_global_mm_yr": 2306.314551809957,
+          "evaporation_ocean_mm_yr": 3119.1029365922536,
+          "evaporation_land_mm_yr": 137.07899923169333,
+          "vapor_kg_m2": 7.061476154721293,
+          "cloud_kg_m2": 0.18270674511131677,
+          "ocean_vapor_kg_m2": 9.272000032161163,
+          "ocean_saturation_deficit_kg_m2": 30.604773958481864,
+          "ocean_column_saturation_fraction": 0.23245159271737276,
+          "turnover_days": 1.1472579930987183,
+          "ocean_bands": [
+            {
+              "band": "0-15",
+              "ocean_cell_count": 9774,
+              "sst_c": 26.64551042005544,
+              "evaporation_mm_yr": 4126.24258424256,
+              "rain_mm_yr": 5719.300356970556,
+              "saturation_deficit_kg_m2": 37.257420036796006,
+              "column_saturation_fraction": 0.28361211151350485
+            },
+            {
+              "band": "15-30",
+              "ocean_cell_count": 8790,
+              "sst_c": 25.03981929217309,
+              "evaporation_mm_yr": 4208.535538111758,
+              "rain_mm_yr": 1897.2142501335477,
+              "saturation_deficit_kg_m2": 39.04170076980055,
+              "column_saturation_fraction": 0.17427991003596555
+            },
+            {
+              "band": "30-45",
+              "ocean_cell_count": 7441,
+              "sst_c": 20.989702568274826,
+              "evaporation_mm_yr": 2435.744373782124,
+              "rain_mm_yr": 1997.902507447147,
+              "saturation_deficit_kg_m2": 29.84256153146575,
+              "column_saturation_fraction": 0.2036005227644703
+            },
+            {
+              "band": "45-60",
+              "ocean_cell_count": 5398,
+              "sst_c": 15.962702741202204,
+              "evaporation_mm_yr": 1984.9957287871025,
+              "rain_mm_yr": 2315.377865806689,
+              "saturation_deficit_kg_m2": 19.51377924652647,
+              "column_saturation_fraction": 0.2832268394767505
+            },
+            {
+              "band": "60-75",
+              "ocean_cell_count": 3159,
+              "sst_c": 10.689110643916504,
+              "evaporation_mm_yr": 1331.788999016046,
+              "rain_mm_yr": 1262.1993279655712,
+              "saturation_deficit_kg_m2": 15.121404478658752,
+              "column_saturation_fraction": 0.22570797786197266
+            },
+            {
+              "band": "75-90",
+              "ocean_cell_count": 1193,
+              "sst_c": 4.048824868588871,
+              "evaporation_mm_yr": 967.393815816954,
+              "rain_mm_yr": 751.7280211793551,
+              "saturation_deficit_kg_m2": 9.87487192192655,
+              "column_saturation_fraction": 0.20997488600891528
+            }
+          ]
+        },
+        {
+          "solver_tier": "S1",
+          "ledger": 6.380489635126185e-16,
+          "evaporation_global_mm_yr": 2234.3386136901104,
+          "evaporation_ocean_mm_yr": 3020.615152638775,
+          "evaporation_land_mm_yr": 135.86002519197564,
+          "vapor_kg_m2": 6.822642283947783,
+          "cloud_kg_m2": 0.1770047954922197,
+          "ocean_vapor_kg_m2": 8.952210484737728,
+          "ocean_saturation_deficit_kg_m2": 29.631441925359766,
+          "ocean_column_saturation_fraction": 0.23247745989024757,
+          "turnover_days": 1.1442406625838542,
+          "ocean_bands": [
+            {
+              "band": "0-15",
+              "ocean_cell_count": 9774,
+              "sst_c": 26.637874597048775,
+              "evaporation_mm_yr": 4107.787754960948,
+              "rain_mm_yr": 5705.753212436925,
+              "saturation_deficit_kg_m2": 37.22297094562256,
+              "column_saturation_fraction": 0.2841959836787724
+            },
+            {
+              "band": "15-30",
+              "ocean_cell_count": 8790,
+              "sst_c": 24.83514473690431,
+              "evaporation_mm_yr": 4152.112923361027,
+              "rain_mm_yr": 1869.7012273059602,
+              "saturation_deficit_kg_m2": 38.5861755192835,
+              "column_saturation_fraction": 0.1746790927912397
+            },
+            {
+              "band": "30-45",
+              "ocean_cell_count": 7441,
+              "sst_c": 19.985743846304114,
+              "evaporation_mm_yr": 2286.1172074124265,
+              "rain_mm_yr": 1864.390926280838,
+              "saturation_deficit_kg_m2": 28.146827658187338,
+              "column_saturation_fraction": 0.2033625161871299
+            },
+            {
+              "band": "45-60",
+              "ocean_cell_count": 5398,
+              "sst_c": 13.99997096938026,
+              "evaporation_mm_yr": 1754.6936466525951,
+              "rain_mm_yr": 2030.3810613929684,
+              "saturation_deficit_kg_m2": 17.3030121056626,
+              "column_saturation_fraction": 0.28264085914643966
+            },
+            {
+              "band": "60-75",
+              "ocean_cell_count": 3159,
+              "sst_c": 8.377450407467656,
+              "evaporation_mm_yr": 1153.4599548308884,
+              "rain_mm_yr": 1060.915271263489,
+              "saturation_deficit_kg_m2": 12.965921236117804,
+              "column_saturation_fraction": 0.22499861081623695
+            },
+            {
+              "band": "75-90",
+              "ocean_cell_count": 1193,
+              "sst_c": 5.278721576481326,
+              "evaporation_mm_yr": 1030.084012548461,
+              "rain_mm_yr": 832.3121378251188,
+              "saturation_deficit_kg_m2": 10.629384801665243,
+              "column_saturation_fraction": 0.20903969494977132
+            }
+          ]
+        }
+      ],
+      "transfers": {
+        "parent": 1.2698749994916787e-16,
+        "interface": 0.0
+      },
+      "global_input_relative_error": 6.009012373043241e-16,
+      "baseline_max_error_mm_yr": 0.0,
+      "marine_beta_factor": 1.0
+    },
+    "marine_retention": {
+      "rain_mm_yr": {
+        "global": 1985.4248178922526,
+        "ocean": 2432.7199964896677,
+        "land": 845.456848622822,
+        "near_coast": 1453.318412696488,
+        "deep_interior": 43.040221499329746,
+        "polar_land": 408.32664604173743,
+        "distance_0_500_km": 1453.318412696488,
+        "distance_500_1000_km": 224.49602730814743,
+        "distance_1000_1500_km": 85.94185664167757,
+        "distance_1500_2000_km": 48.60361399210901,
+        "distance_2000_inf_km": 31.38622739641628
+      },
+      "seasons": [
+        {
+          "solver_tier": "S3",
+          "ledger": 2.60829695053045e-12,
+          "evaporation_global_mm_yr": 2015.2043990541877,
+          "evaporation_ocean_mm_yr": 2723.0483599518034,
+          "evaporation_land_mm_yr": 126.05303517464328,
+          "vapor_kg_m2": 10.744344848582406,
+          "cloud_kg_m2": 0.1596449349007002,
+          "ocean_vapor_kg_m2": 14.198446258736846,
+          "ocean_saturation_deficit_kg_m2": 25.96040566036205,
+          "ocean_column_saturation_fraction": 0.3553953394056907,
+          "turnover_days": 1.9763167797255763,
+          "ocean_bands": [
+            {
+              "band": "0-15",
+              "ocean_cell_count": 9774,
+              "sst_c": 26.64551042005544,
+              "evaporation_mm_yr": 3472.2275482788395,
+              "rain_mm_yr": 5287.884266796277,
+              "saturation_deficit_kg_m2": 28.43247508291062,
+              "column_saturation_fraction": 0.47003606136509357
+            },
+            {
+              "band": "15-30",
+              "ocean_cell_count": 8790,
+              "sst_c": 25.03981929217309,
+              "evaporation_mm_yr": 3982.019099020886,
+              "rain_mm_yr": 1205.5577935803312,
+              "saturation_deficit_kg_m2": 36.92149910598187,
+              "column_saturation_fraction": 0.21896695770185148
+            },
+            {
+              "band": "30-45",
+              "ocean_cell_count": 7441,
+              "sst_c": 20.989702568274826,
+              "evaporation_mm_yr": 2131.430615318895,
+              "rain_mm_yr": 1489.675844207241,
+              "saturation_deficit_kg_m2": 26.455505950541863,
+              "column_saturation_fraction": 0.29644117442437373
+            },
+            {
+              "band": "45-60",
+              "ocean_cell_count": 5398,
+              "sst_c": 15.962702741202204,
+              "evaporation_mm_yr": 1486.7858751342915,
+              "rain_mm_yr": 1945.8028985655408,
+              "saturation_deficit_kg_m2": 14.601040771830531,
+              "column_saturation_fraction": 0.4631814856329597
+            },
+            {
+              "band": "60-75",
+              "ocean_cell_count": 3159,
+              "sst_c": 10.689110643916504,
+              "evaporation_mm_yr": 1114.5277887194516,
+              "rain_mm_yr": 1044.6225100768097,
+              "saturation_deficit_kg_m2": 12.582365726477331,
+              "column_saturation_fraction": 0.3526102656275093
+            },
+            {
+              "band": "75-90",
+              "ocean_cell_count": 1193,
+              "sst_c": 4.048824868588871,
+              "evaporation_mm_yr": 852.1840114654021,
+              "rain_mm_yr": 577.2607085823,
+              "saturation_deficit_kg_m2": 8.680456487871666,
+              "column_saturation_fraction": 0.30875110730342786
+            }
+          ]
+        },
+        {
+          "solver_tier": "S1",
+          "ledger": 6.706574469827684e-15,
+          "evaporation_global_mm_yr": 1955.6452367355707,
+          "evaporation_ocean_mm_yr": 2641.5135550955583,
+          "evaporation_land_mm_yr": 125.14424972643829,
+          "vapor_kg_m2": 10.372586500856729,
+          "cloud_kg_m2": 0.15492664498691047,
+          "ocean_vapor_kg_m2": 13.700853941384628,
+          "ocean_saturation_deficit_kg_m2": 25.15481748380049,
+          "ocean_column_saturation_fraction": 0.35594583417792797,
+          "turnover_days": 1.9661920803887134,
+          "ocean_bands": [
+            {
+              "band": "0-15",
+              "ocean_cell_count": 9774,
+              "sst_c": 26.637874597048775,
+              "evaporation_mm_yr": 3449.63429208703,
+              "rain_mm_yr": 5281.146675839009,
+              "saturation_deficit_kg_m2": 28.346280552288025,
+              "column_saturation_fraction": 0.47116748419902005
+            },
+            {
+              "band": "15-30",
+              "ocean_cell_count": 8790,
+              "sst_c": 24.83514473690431,
+              "evaporation_mm_yr": 3928.509563707547,
+              "rain_mm_yr": 1188.8287553792225,
+              "saturation_deficit_kg_m2": 36.48340585655297,
+              "column_saturation_fraction": 0.2198232296647495
+            },
+            {
+              "band": "30-45",
+              "ocean_cell_count": 7441,
+              "sst_c": 19.985743846304114,
+              "evaporation_mm_yr": 2003.537512035589,
+              "rain_mm_yr": 1389.8427386821152,
+              "saturation_deficit_kg_m2": 24.97073661524212,
+              "column_saturation_fraction": 0.29752680723719377
+            },
+            {
+              "band": "45-60",
+              "ocean_cell_count": 5398,
+              "sst_c": 13.99997096938026,
+              "evaporation_mm_yr": 1321.2535827552856,
+              "rain_mm_yr": 1700.3254715833643,
+              "saturation_deficit_kg_m2": 13.024932603738737,
+              "column_saturation_fraction": 0.463559807662881
+            },
+            {
+              "band": "60-75",
+              "ocean_cell_count": 3159,
+              "sst_c": 8.377450407467656,
+              "evaporation_mm_yr": 977.2149904830015,
+              "rain_mm_yr": 869.4589131812661,
+              "saturation_deficit_kg_m2": 10.927858023951668,
+              "column_saturation_fraction": 0.34938373863054356
+            },
+            {
+              "band": "75-90",
+              "ocean_cell_count": 1193,
+              "sst_c": 5.278721576481326,
+              "evaporation_mm_yr": 898.1734324292116,
+              "rain_mm_yr": 647.340001452813,
+              "saturation_deficit_kg_m2": 9.243817845315355,
+              "column_saturation_fraction": 0.30973183316627656
+            }
+          ]
+        }
+      ],
+      "transfers": {
+        "parent": 1.4784219832222127e-16,
+        "interface": 2.154124533581644e-16
+      },
+      "global_input_relative_error": 1.3229514787211457e-12,
+      "baseline_max_error_mm_yr": null,
+      "marine_beta_factor": 2.0
+    }
+  },
+  "preregistration_url": "https://github.com/adubey/mantle-bloom/issues/1107#issuecomment-7508163256",
+  "wall_seconds": 5.1945151668041945,
+  "peak_rss_gb": 0.827326464,
+  "postrun_checks": {
+    "baseline_season_0_evaporation_max_abs_error": 0.0,
+    "marine_retention_season_0_evaporation_max_abs_error": 0.0,
+    "baseline_season_1_evaporation_max_abs_error": 0.0,
+    "marine_retention_season_1_evaporation_max_abs_error": 0.0,
+    "marine_beta_exact": true,
+    "saturation_unchanged": true
+  },
+  "competing_runs": "Two RFC0023 simulations; owner approved compute override",
+  "runtime_comparable": false
+}
