@@ -1,4 +1,5 @@
 import base64
+import copy
 import io
 import threading
 
@@ -10,6 +11,7 @@ from app import cratons, flow_arrows, geometry, healpix_grid, lithosphere, plane
 from app.hydroclimate import biomes, climate, climate_wind, eustasy, hydrology, sea_ice
 from app.world import World, generate_world, step_world
 
+from .conftest import climate_enabled
 from .quad_fixtures import quad_plate
 from .river_fixtures import spill_hop_fields
 
@@ -43,6 +45,35 @@ def _world(seed=1, num_plates=10, continental_fraction=0.4, *, coarse=True):
     )
 
 
+@pytest.fixture(scope="module")
+def _default_world_template():
+    """One pristine default climate-on `_world()` reused via deepcopy (#1338).
+
+    Each call to `_world()` runs `generate_world(..., cratons_first=False)` plus
+    `finish_generation`'s initial `record_stats()` climate solve. Reusing copies of this
+    template avoids repeating those initial solves while keeping every test isolated.
+    """
+    with climate_enabled(True):
+        world = _world()
+    assert world.simulate_climate_biomes is True
+    return world
+
+
+@pytest.fixture
+def default_world(_default_world_template):
+    """Fresh deep copy of the default climate-on `_world()` for one consumer."""
+    return copy.deepcopy(_default_world_template)
+
+
+@pytest.fixture
+def make_default_world(_default_world_template):
+    """Callable factory returning a fresh deep copy on each call (for multi-world tests)."""
+    def _make() -> World:
+        return copy.deepcopy(_default_world_template)
+
+    return _make
+
+
 def _set_one_node_channel(world, depth_m, width_m) -> int:
     """Carves a single land node's channel_depth/channel_width in place (the first land node
     of the first plate that has one) -- everything else in the world is untouched, so any
@@ -63,10 +94,10 @@ def _set_one_node_channel(world, depth_m, width_m) -> int:
     return offset + index
 
 
-def test_hillshade_shows_a_deep_wide_channel_as_real_relief():
+def test_hillshade_shows_a_deep_wide_channel_as_real_relief(default_world):
     # Issue #190: a deep-and-wide-enough channel should show up as genuinely lit/shadowed
     # relief via the same directional hillshade mountains already use, not a flat darken.
-    world = _world()
+    world = default_world
     baseline = render_image._hillshade_for_world(world)
 
     world.node_hillshade_cache = None
@@ -78,9 +109,9 @@ def test_hillshade_shows_a_deep_wide_channel_as_real_relief():
     assert carved != pytest.approx(baseline, abs=1e-9)
 
 
-def test_hillshade_stays_flat_for_a_deep_but_skinny_channel():
+def test_hillshade_stays_flat_for_a_deep_but_skinny_channel(default_world):
     # The issue's own explicit requirement: even a deep channel may not show up if it's skinny.
-    world = _world()
+    world = default_world
     baseline = render_image._hillshade_for_world(world)
 
     world.node_hillshade_cache = None
@@ -92,8 +123,8 @@ def test_hillshade_stays_flat_for_a_deep_but_skinny_channel():
     assert carved == pytest.approx(baseline, abs=1e-9)
 
 
-def test_render_grid_arrays_cover_the_sphere_with_no_gaps():
-    world = _world()
+def test_render_grid_arrays_cover_the_sphere_with_no_gaps(default_world):
+    world = default_world
     xy, elevation, plate_id, lake_depth, glacier_depth, is_volcano, is_sea, half_w, half_h, _hillshade = render_image._render_grid_arrays(world, "behrmann", np.eye(3))
 
     n = len(xy)
@@ -254,8 +285,8 @@ def test_plate_colors_is_stable_and_wraps():
     assert tuple(colors[2]) == tuple(colors[0])
 
 
-def test_render_png_is_decodable_at_requested_size():
-    world = _world()
+def test_render_png_is_decodable_at_requested_size(default_world):
+    world = default_world
     for view in render_image.VIEWS:
         png = render_image.render_png(world, "behrmann", view, 320, 180)
         image = Image.open(io.BytesIO(png))
@@ -263,12 +294,12 @@ def test_render_png_is_decodable_at_requested_size():
         assert image.size == (320, 180)
 
 
-def test_plumes_view_marks_active_heads_and_heat_halo():
+def test_plumes_view_marks_active_heads_and_heat_halo(default_world):
     """RFC 0007 (#583): the plumes debug view paints the heat halo and marks
     active head centres, unlike a plume-free world."""
     from app import plumes
 
-    world = _world()
+    world = default_world
     world.plume_stream = {"head": [10**9, 1e18], "tail": [10**9, 1e18]}
     plain = np.asarray(Image.open(io.BytesIO(render_image.render_png(world, "behrmann", "plumes", 320, 180))))
     world.mantle_plumes = [plumes.MantlePlume(
@@ -303,8 +334,8 @@ def test_overlay_layers_are_transparent_except_where_painted():
         assert np.any(alpha == 0), layer
 
 
-def test_stream_animation_mp4_stop_event_ends_the_run_early_but_still_yields_a_video():
-    world = _world()
+def test_stream_animation_mp4_stop_event_ends_the_run_early_but_still_yields_a_video(default_world):
+    world = default_world
     stop_event = threading.Event()
 
     # Fire the stop signal after the 2nd frame's step -- stream_animation_mp4 checks
@@ -340,11 +371,11 @@ def test_stream_animation_mp4_stop_event_ends_the_run_early_but_still_yields_a_v
 
 
 
-def test_stream_animation_mp4_preserves_frames_when_step_fails():
+def test_stream_animation_mp4_preserves_frames_when_step_fails(default_world):
     import os
     from app import _render_rust
 
-    world = _world()
+    world = default_world
     calls = 0
 
     def failing_step(w, years):
@@ -367,8 +398,8 @@ def test_stream_animation_mp4_preserves_frames_when_step_fails():
     with av.open(io.BytesIO(done[1])) as container:
         assert sum(1 for _ in container.decode(video=0)) == 2
 
-def test_stream_animation_mp4_runs_to_completion_when_never_stopped():
-    world = _world()
+def test_stream_animation_mp4_runs_to_completion_when_never_stopped(default_world):
+    world = default_world
     messages = list(render_image.stream_animation_mp4(
         world, "behrmann", "elevation", 64, 64, None, 1_000_000, 1, 3,
     ))
@@ -377,11 +408,11 @@ def test_stream_animation_mp4_runs_to_completion_when_never_stopped():
     assert done[2] is False  # stopped_early
 
 
-def test_stream_animation_mp4_steps_per_frame_steps_every_time_but_renders_only_the_last():
+def test_stream_animation_mp4_steps_per_frame_steps_every_time_but_renders_only_the_last(default_world):
     # steps_per_frame=3 real step_fn calls per frame after the first, but still only 2 frames
     # rendered/encoded (was 5 x 3 frames, #826) -- not one bigger step_fn(world, 3 * step_years) call per frame (see
     # stream_animation_mp4's own docstring for why that distinction matters).
-    world = _world()
+    world = default_world
     step_calls = []
 
     def _counting_step(w, years):
@@ -404,11 +435,11 @@ def test_stream_animation_mp4_steps_per_frame_steps_every_time_but_renders_only_
         assert sum(1 for _ in container.decode(video=0)) == 2  # still only 2 frames encoded
 
 
-def test_stream_animation_mp4_stop_event_can_interrupt_mid_frame_batch():
+def test_stream_animation_mp4_stop_event_can_interrupt_mid_frame_batch(default_world):
     # steps_per_frame=10 but the stop event fires after the 3rd sub-step of frame 2's batch --
     # that whole batch should be abandoned (frame 2 never renders) rather than either running
     # all 10 sub-steps or rendering a partially-stepped frame.
-    world = _world()
+    world = default_world
     stop_event = threading.Event()
     step_calls = []
 
@@ -430,11 +461,11 @@ def test_stream_animation_mp4_stop_event_can_interrupt_mid_frame_batch():
     assert done[2] is True  # stopped_early
 
 
-def test_stream_animation_mp4_cancels_mid_step_and_rolls_back_world():
+def test_stream_animation_mp4_cancels_mid_step_and_rolls_back_world(default_world):
     # Firing stop_event *inside* an in-progress step_world call should abort the step
     # promptly via trace.StepCancelled, roll `world` back to its pre-step whole-step state,
     # and still flush and return the completed frames so far.
-    world = _world()
+    world = default_world
     stop_event = threading.Event()
     calls = 0
 
@@ -492,11 +523,11 @@ def test_lake_and_hydrology_deepcopy_handles_deep_hierarchy_and_preserves_readou
     assert copied is not root
 
 
-def test_stream_animation_mp4_sends_a_heartbeat_while_a_frame_batch_runs_slowly(monkeypatch):
+def test_stream_animation_mp4_sends_a_heartbeat_while_a_frame_batch_runs_slowly(monkeypatch, default_world):
     # GitHub issue #611: a frame's batch of slow steps with no other output tripped the
     # client's idle watchdog, which aborts the stream as stalled. A heartbeat must flow
     # whenever a step lands more than ANIMATION_HEARTBEAT_INTERVAL_S after the last line.
-    world = _world()
+    world = default_world
     now = [0.0]
 
     def _fast_clock():
@@ -513,10 +544,10 @@ def test_stream_animation_mp4_sends_a_heartbeat_while_a_frame_batch_runs_slowly(
     assert [m[3] for m in heartbeats] == sorted(m[3] for m in heartbeats)  # elapsed climbs
 
 
-def test_stream_animation_mp4_stays_silent_between_frames_when_steps_are_fast():
+def test_stream_animation_mp4_stays_silent_between_frames_when_steps_are_fast(default_world):
     # The mirror: fast batches already emit a progress line per frame, so no
     # heartbeat should pad the stream.
-    world = _world()
+    world = default_world
     step_calls = []
 
     def _fast_step(w, years):
@@ -530,10 +561,10 @@ def test_stream_animation_mp4_stays_silent_between_frames_when_steps_are_fast():
     assert len(step_calls) == 3  # (2 - 1) * 3 real, individual step_fn calls
 
 
-def test_stream_animation_mp4_reports_step_timing_and_renders_intermediate_previews():
+def test_stream_animation_mp4_reports_step_timing_and_renders_intermediate_previews(default_world):
     import time
 
-    world = _world()
+    world = default_world
     timings: list[float] = []
     previews: list[tuple[bytes, float, float | None]] = []
 
@@ -670,11 +701,11 @@ def test_node_age_view_renders_more_once_points_have_been_added_and_removed():
     assert len(np.unique(after.reshape(-1, 3), axis=0)) > len(np.unique(before.reshape(-1, 3), axis=0))
 
 
-def test_combined_view_encodes_biome_ids_in_the_alpha_channel():
+def test_combined_view_encodes_biome_ids_in_the_alpha_channel(default_world):
     # Combined's per-pixel class id rides in alpha (see render_image.COMBINED_LAKE_ID_CODE's
     # comment): alpha = 255 - code, code 0 only for gaps between cells, biome_id + 1 for every
     # classified land (Köppen) or ocean (pelagic) cell, lake/glacier overlays above that.
-    world = _world()
+    world = default_world
     png = render_image.render_png(world, "behrmann", "combined", 320, 180)
     image = Image.open(io.BytesIO(png))
     assert image.mode == "RGBA"
@@ -854,12 +885,12 @@ def test_biome_grid_dimensions_doubles_each_dimension_at_density_two():
     assert abs(width - render_image.BIOME_GRID_WIDTH * 2) <= 1
 
 
-def test_render_png_is_decodable_at_requested_size_with_doubled_climate_density():
+def test_render_png_is_decodable_at_requested_size_with_doubled_climate_density(default_world):
     # Same sweep as test_render_png_is_decodable_at_requested_size, but at
     # World.climate_density=2.0 -- confirms every view (climate-grid-derived and
     # biome-grid-derived alike) still renders correctly at the finer resolution, not just the
     # default one.
-    world = _world()
+    world = default_world
     world.climate_density = 2.0
     for view in render_image.VIEWS:
         png = render_image.render_png(world, "behrmann", view, 320, 180)
@@ -876,8 +907,8 @@ def test_render_png_empty_world_returns_background_only():
     assert np.all(pixels == np.array(render_image.BACKGROUND_RGB))
 
 
-def test_render_png_base64_round_trips():
-    world = _world()
+def test_render_png_base64_round_trips(default_world):
+    world = default_world
     encoded = render_image.render_png_base64(world, "behrmann", "elevation", 100, 60)
     decoded = base64.b64decode(encoded)
     image = Image.open(io.BytesIO(decoded))
@@ -983,7 +1014,7 @@ def test_river_course_points_bend_a_straight_run_but_keep_its_head_and_mouth():
     assert np.array_equal(render_image._river_course_points(hydro, river_idx, _ALL_WATER, spacing), hydro.points)
 
 
-def test_draw_rivers_only_draws_segments_above_the_width_floor():
+def test_draw_rivers_only_draws_segments_above_the_width_floor(default_world):
     # The main map views (unlike the River Inspector, which deliberately shows every
     # is_river-classified network regardless of size) additionally require channel_width to
     # clear the absolute RIVER_VISIBLE_MIN_WIDTH_M creek floor -- confirmed here by drawing the
@@ -993,7 +1024,7 @@ def test_draw_rivers_only_draws_segments_above_the_width_floor():
     # any pixel that isn't BACKGROUND_RGB can only be the river line itself (now antialiased --
     # see RIVER_BLUR_RADIUS_PX -- so drawn pixels blend toward RIVER_COLOR_RGB rather than
     # matching it exactly).
-    world = _world()
+    world = default_world
     world.node_density = 1.0
     world.climate_density = 1.0
     points = np.array([[1.0, 0.0, 0.0], [0.99, 0.05, 0.0], [0.0, 1.0, 0.0], [0.0, 0.95, 0.05]])
@@ -1031,7 +1062,7 @@ def test_draw_rivers_only_draws_segments_above_the_width_floor():
     assert above_floor > 0
 
 
-def test_draw_rivers_wide_segment_has_a_dimmer_halo_than_its_own_core(monkeypatch):
+def test_draw_rivers_wide_segment_has_a_dimmer_halo_than_its_own_core(monkeypatch, default_world):
     # A multi-pixel-wide river should show a real cross-sectional gradient -- a core close to
     # full RIVER_COLOR_RGB with a dimmer halo around it (RIVER_CORE_WIDTH_FRACTION/
     # RIVER_HALO_FILL_FRACTION) -- not one flat, uniformly-blended slab across its whole width.
@@ -1039,7 +1070,7 @@ def test_draw_rivers_wide_segment_has_a_dimmer_halo_than_its_own_core(monkeypatc
     # width_frac so this is a clean test of the halo/core drawing mechanism itself, not
     # entangled with the percentile-rank color scheme (which needs a large candidate pool to
     # behave sensibly and isn't what's under test here).
-    world = _world()
+    world = default_world
     points = np.array([[1.0, 0.0, 0.0], [0.99, 0.05, 0.0]])
     points = points / np.linalg.norm(points, axis=1, keepdims=True)
     n = len(points)
@@ -1125,7 +1156,7 @@ def test_rivers_to_draw_does_not_carry_a_river_across_a_lake_into_a_hidden_outfl
     assert sorted(src_idx.tolist()) == [0, 1, 2]
 
 
-def _linear_rivers_world(mouth_widths):
+def _linear_rivers_world(mouth_widths, world_factory=_world):
     """A synthetic world whose hydrology_cache holds one independent 3-node linear river per
     entry in `mouth_widths` (head -> mid -> mouth -> ocean sink). Node i of river r is index
     3*r + i; channel_width along each river is 20% / 50% / 100% of that river's own mouth
@@ -1135,7 +1166,7 @@ def _linear_rivers_world(mouth_widths):
     exercise _rivers_to_draw's discharge-percentile width gate without a separate parameter,
     and every river with a mouth of at least 500 m clears RIVER_VISIBLE_MIN_FLOW_M3_S. Ocean
     sink nodes come last."""
-    world = _world()
+    world = world_factory()
     world.node_density = 1.0
     world.climate_density = 1.0
     r = len(mouth_widths)
@@ -1180,12 +1211,12 @@ def _linear_rivers_world(mouth_widths):
     return world
 
 
-def test_rivers_to_draw_treats_a_stale_pre_channel_width_cache_as_absent():
+def test_rivers_to_draw_treats_a_stale_pre_channel_width_cache_as_absent(make_default_world):
     # A hydrology_cache loaded from a save written before channel_width existed (or any other
     # hand-built fixture that doesn't set it) must be treated the same as "no cache at all" --
     # not crash, and not draw anything -- the same stale-cache guard convention
     # hydrology.sample_is_sea already uses for its own is_sea field.
-    world = _linear_rivers_world([5000])
+    world = _linear_rivers_world([5000], world_factory=make_default_world)
 
     # Simulate a pre-#190 cache: channel_width defaults to a shape-0 array, mismatched against
     # the real (nonzero) node count.
@@ -1240,12 +1271,12 @@ def test_river_network_is_drawn_only_above_the_discharge_floor(flow_rate, expect
     assert render_image._river_network_is_drawn(river, hide_short_networks=hide_short_networks) is expected
 
 
-def test_rivers_to_draw_draws_every_wide_enough_network_regardless_of_count():
+def test_rivers_to_draw_draws_every_wide_enough_network_regardless_of_count(make_default_world):
     # Unlike the old top-N-networks-by-flow scheme, there's no cap on how many distinct
     # drainage networks get drawn -- every one whose channel clears the width floor shows up,
     # including a 9th, 10th, ... river that an old fixed network-count cap would have dropped.
     mouth_widths = [4800, 4700, 4600, 4500, 4400, 4300, 4200, 4100, 4000]
-    world = _linear_rivers_world(mouth_widths)
+    world = _linear_rivers_world(mouth_widths, world_factory=make_default_world)
     src_idx, _, _ = render_image._rivers_to_draw(world)
     drawn_rivers = {int(i) // 3 for i in src_idx}
     assert drawn_rivers == set(range(len(mouth_widths)))
@@ -1253,17 +1284,17 @@ def test_rivers_to_draw_draws_every_wide_enough_network_regardless_of_count():
     # A genuinely narrow/creek-scale river (well under RIVER_VISIBLE_MIN_WIDTH_M) among the
     # same set is still excluded -- the width floor still does real work, it's just no longer a
     # fixed count of networks.
-    world_with_creek = _linear_rivers_world(mouth_widths + [30])
+    world_with_creek = _linear_rivers_world(mouth_widths + [30], world_factory=make_default_world)
     src_idx2, _, _ = render_image._rivers_to_draw(world_with_creek)
     assert len(mouth_widths) not in {int(i) // 3 for i in src_idx2}
 
 
 @pytest.mark.parametrize("hide_short_networks", [False, True])
-def test_rivers_to_draw_omits_networks_at_or_below_the_discharge_floor(monkeypatch, hide_short_networks):
+def test_rivers_to_draw_omits_networks_at_or_below_the_discharge_floor(monkeypatch, hide_short_networks, make_default_world):
     # Every map view draws only networks whose mouth discharge is above 10,000 m^3/s, whether
     # or not it also hides short networks (#508). The floor reads the mouth, so a drawn
     # river's headwaters below the floor are still drawn.
-    world = _linear_rivers_world([5000, 5000, 5000])
+    world = _linear_rivers_world([5000, 5000, 5000], world_factory=make_default_world)
     hydro = world.hydrology_cache
     hydro.discharge_m3_s[:3] = [2_000.0, 6_000.0, 10_001.0]
     hydro.discharge_m3_s[3:6] = [2_000.0, 6_000.0, render_image.RIVER_VISIBLE_MIN_FLOW_M3_S]
@@ -1272,11 +1303,11 @@ def test_rivers_to_draw_omits_networks_at_or_below_the_discharge_floor(monkeypat
     assert sorted(src_idx.tolist()) == [0, 1, 2]
 
 
-def test_rivers_to_draw_carries_a_drawn_river_to_its_mouth_past_a_narrow_coastal_channel():
+def test_rivers_to_draw_carries_a_drawn_river_to_its_mouth_past_a_narrow_coastal_channel(make_default_world):
     # The mouth node's channel is still a 30 m creek (a new coastal cell), below the width floor.
     # The river upstream is drawn, so its last segment to the sea is drawn too, at the width
     # upstream -- not cut one node short of the coast (#503).
-    world = _linear_rivers_world([5000])
+    world = _linear_rivers_world([5000], world_factory=make_default_world)
     world.hydrology_cache.channel_width[2] = 30.0
     src_idx, color_alpha, _ = render_image._rivers_to_draw(world)
     assert sorted(src_idx.tolist()) == [0, 1, 2]
@@ -1295,14 +1326,14 @@ def test_rivers_to_draw_carries_a_drawn_river_to_its_mouth_past_a_narrow_coastal
     assert len(render_image._rivers_to_draw(world)[0]) == 0
 
 
-def test_rivers_to_draw_color_is_a_percentile_rank_not_an_absolute_fraction():
+def test_rivers_to_draw_color_is_a_percentile_rank_not_an_absolute_fraction(make_default_world):
     # Color blend fraction is a percentile rank of channel_width among this call's own visible
     # drawn segments, not a fixed fraction of the physical MAX_CHANNEL_WIDTH_M cap (which most
     # real rivers eventually saturate to, reading as uniformly bright) or of each segment's own
     # network's widest point (which, since is_river already only selects each network's own
     # highest-flow tail, also reads as mostly-saturated) -- confirmed here across three
     # independent rivers of very different absolute scale.
-    world = _linear_rivers_world([5000, 2500, 500])
+    world = _linear_rivers_world([5000, 2500, 500], world_factory=make_default_world)
     src_idx, color_alpha, _ = render_image._rivers_to_draw(world)
     river_of = np.array([int(i) // 3 for i in src_idx])
 
@@ -1325,12 +1356,12 @@ def test_rivers_to_draw_color_is_a_percentile_rank_not_an_absolute_fraction():
     assert color_alpha[river_of == 0].mean() > color_alpha[river_of == 2].mean()
 
 
-def test_rivers_to_draw_width_only_widens_for_a_steep_top_flow_percentile():
+def test_rivers_to_draw_width_only_widens_for_a_steep_top_flow_percentile(make_default_world):
     # Line width is gated on a *discharge* percentile rank (RIVER_WIDE_MIN_PERCENTILE), not
     # channel_width -- and deliberately a much steeper bar than color's own rank, so only the
     # single biggest river's own mouth (this fixture's global top-flow node) ever draws wider
     # than 1px, not every node along it.
-    world = _linear_rivers_world([5000, 500])
+    world = _linear_rivers_world([5000, 500], world_factory=make_default_world)
     src_idx, _, width_frac = render_image._rivers_to_draw(world)
     river_of = np.array([int(i) // 3 for i in src_idx])
 
@@ -1470,17 +1501,17 @@ def test_coastal_dither_fraction_is_zero_outside_the_near_band():
     assert np.all(frac == 0.0)
 
 
-def test_speckle_view_differs_from_the_elevation_view():
-    world = _world()
+def test_speckle_view_differs_from_the_elevation_view(default_world):
+    world = default_world
     assert render_image.render_png(world, "behrmann", "speckle", 320, 180) != render_image.render_png(
         world, "behrmann", "elevation", 320, 180
     )
 
 
-def test_speckle_view_draws_flagged_nodes_in_the_flag_color(monkeypatch):
+def test_speckle_view_draws_flagged_nodes_in_the_flag_color(monkeypatch, default_world):
     # Feed the renderer a synthetic per-node fraction so a known slice of nodes clears
     # SPECKLE_FLAG_FRACTION -- those must show up as the oversized magenta flag marker.
-    world = _world()
+    world = default_world
     all_points, _elev, _owner = render_image.plates.collect_all_points(world.plates)
     n = len(all_points)
     monkeypatch.setattr(
@@ -1491,11 +1522,11 @@ def test_speckle_view_draws_flagged_nodes_in_the_flag_color(monkeypatch):
     assert np.any(np.all(pixels == np.array(render_image.SPECKLE_FLAG_RGB), axis=-1))
 
 
-def test_combined_view_draws_sea_color_for_a_sea_tier_lake_not_plain_lake_color(monkeypatch):
+def test_combined_view_draws_sea_color_for_a_sea_tier_lake_not_plain_lake_color(monkeypatch, default_world):
     # Force every node to read as "a lake" (plates.collect_all_lake_depth) and sea tier
     # (hydrology.sample_is_sea) -- easy to find on the rendered image, and isolates the
     # color-selection logic itself from needing a real, correctly-classified sea-scale basin.
-    world = _world()
+    world = default_world
     all_points, _elev, _owner = render_image.plates.collect_all_points(world.plates)
     lake_depth = np.full(len(all_points), 50.0)
     monkeypatch.setattr(render_image.plates, "collect_all_lake_depth", lambda plates: lake_depth)
@@ -1507,8 +1538,8 @@ def test_combined_view_draws_sea_color_for_a_sea_tier_lake_not_plain_lake_color(
     assert not np.any(np.all(pixels == np.array(render_image.LAKE_COLOR_RGB), axis=-1))
 
 
-def test_combined_view_draws_plain_lake_color_when_not_sea_tier(monkeypatch):
-    world = _world()
+def test_combined_view_draws_plain_lake_color_when_not_sea_tier(monkeypatch, default_world):
+    world = default_world
     all_points, _elev, _owner = render_image.plates.collect_all_points(world.plates)
     lake_depth = np.full(len(all_points), 50.0)
     monkeypatch.setattr(render_image.plates, "collect_all_lake_depth", lambda plates: lake_depth)
