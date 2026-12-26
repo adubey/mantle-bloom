@@ -36,25 +36,25 @@ def test_temperature_snaps_to_grid_and_clamps():
         lesson_params.snap_glacier_temp(math.nan)
 
 
-def test_glacier_advances_under_cooling_and_retreats_with_lag_under_warming(lesson):
+def test_glacier_advances_under_cooling_and_retreats_with_lag_under_warming(lesson, monkeypatch):
     assert lesson._model.ice.max() > 0.0
     assert lesson._start_ice.max() > 0.0
     base = lesson.run(0)
-    cool = lesson.run(-3)
-    warm = lesson.run(3)
-
     assert base.distance_km[0] == 0.0
     assert base.distance_km == sorted(base.distance_km)
     assert len(base.ice_frames) == lesson_glacier.RESPONSE_STEPS + 1
     assert len(base.length_km) == lesson_glacier.RESPONSE_STEPS + 1
     assert base.length_km[0] == pytest.approx(base.length_km[-1])
 
-    # Cooling lowers the snowline immediately and grows the glacier over time.
-    assert cool.snowline_m < base.snowline_m
-    assert cool.length_km[-1] > base.length_km[0]
+    # Three steps show a lag. Keep short runs out of the shared cache and check
+    # the complete 500-year response through run() in the nightly suite (#1340).
+    with monkeypatch.context() as patch:
+        patch.setattr(lesson_glacier, "RESPONSE_STEPS", 3)
+        cool = lesson._simulate(-3)
+        warm = lesson._simulate(3)
 
-    # Warming raises the snowline immediately, while the glacier retreats across multiple frames.
-    assert warm.snowline_m > base.snowline_m
+    assert cool.snowline_m < base.snowline_m < warm.snowline_m
+    assert cool.length_km[-1] > base.length_km[0]
     assert warm.length_km[0] == base.length_km[0]
     assert warm.length_km[-1] < warm.length_km[0]
     assert warm.length_km[1] > warm.length_km[-1]
