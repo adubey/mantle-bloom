@@ -425,14 +425,26 @@ def test_seasonal_warm_phase_and_quadrant_distinction():
     ortho = math.sqrt(1.0 - corr * corr) * a_obl * np.sin(2.0 * L)
     rms_amp = math.sqrt(2.0 * float(np.mean((annual + ortho) ** 2)))
     assert float(planet.compose_orbital_amplitude(a_obl, a_ecc, corr, math.sin(varpi_r), 100.0)) == pytest.approx(rms_amp, rel=1e-12)
-    # 30 deg and 150 deg share sin(varpi) and amplitude, yield distinct warm phases, and survive save/load.
-    w30 = _world(eccentricity=0.1, perihelion_longitude_deg=30.0)
-    w150 = _world(eccentricity=0.1, perihelion_longitude_deg=150.0)
+    # 30 deg and 150 deg share sin(varpi) and amplitude, yield distinct warm phases,
+    # and round-trip ClimateForcing.eccentricity / perihelion_sin_mean through v5 saves.
+    from app.hydroclimate import climate
+
+    w30 = _world(eccentricity=0.1, perihelion_longitude_deg=30.0, simulate_climate_biomes=True)
+    w150 = _world(eccentricity=0.1, perihelion_longitude_deg=150.0, simulate_climate_biomes=True)
+    climate.publish_climate(w30, climate.compute_climate(w30, 18, 36))
+    climate.publish_climate(w150, climate.compute_climate(w150, 18, 36))
+    orig_f30, orig_f150 = w30.climate_cache.forcing, w150.climate_cache.forcing
     l30 = persistence.load_world_bytes(persistence.save_world_bytes(w30))
     l150 = persistence.load_world_bytes(persistence.save_world_bytes(w150))
     assert l30.perihelion_longitude_deg == pytest.approx(30.0)
     assert l150.perihelion_longitude_deg == pytest.approx(150.0)
-    assert planet.perihelion_sin_mean(l30) == pytest.approx(planet.perihelion_sin_mean(l150), abs=1e-12)
+    assert l30.climate_cache is not None and l150.climate_cache is not None
+    assert l30.climate_cache.forcing == orig_f30
+    assert l150.climate_cache.forcing == orig_f150
+    assert l30.climate_cache.forcing.eccentricity == 0.1
+    assert l30.climate_cache.forcing.perihelion_sin_mean == pytest.approx(
+        l150.climate_cache.forcing.perihelion_sin_mean, abs=1e-12
+    )
     p30 = float(planet.seasonal_warm_phase_deg(0.8, 10.0, 4.0, l30.perihelion_longitude_deg))
     p150 = float(planet.seasonal_warm_phase_deg(0.8, 10.0, 4.0, l150.perihelion_longitude_deg))
     assert p30 != pytest.approx(p150)

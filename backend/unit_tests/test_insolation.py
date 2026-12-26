@@ -42,6 +42,19 @@ def test_insolation_is_in_watts_per_square_metre():
     assert float(insolation.compute_insolation_w_m2(0.0, 23.5)) == pytest.approx(earth[0])
 
 
+def test_compute_insolation_kernel_refactor_is_bit_identical():
+    lats = np.linspace(-90.0, 90.0, 721)
+    for tilt in (0.0, 23.5, 40.0):
+        got = insolation.compute_insolation_w_m2(lats, tilt, 1.0)
+        lat_r = np.radians(lats)[..., None]
+        solar_lon = np.linspace(0.0, 2.0 * np.pi, insolation.ANNUAL_INSOLATION_SAMPLES, endpoint=False)
+        dec = np.arcsin(np.sin(np.radians(tilt)) * np.sin(solar_lon))
+        h0 = np.arccos(np.clip(-np.tan(lat_r) * np.tan(dec), -1.0, 1.0))
+        daily = h0 * np.sin(lat_r) * np.sin(dec) + np.cos(lat_r) * np.cos(dec) * np.sin(h0)
+        ref = np.clip(daily.mean(axis=-1), 0.0, None) * (insolation.SOLAR_CONSTANT_W_M2 / np.pi)
+        np.testing.assert_array_equal(got, ref)
+
+
 def test_kappa_fit_and_tilt_cycle_table_properties():
     from app.hydroclimate import biomes
 

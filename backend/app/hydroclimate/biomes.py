@@ -345,12 +345,27 @@ def _apply_orbital_season(
     from . import insolation
 
     q_bar, corr = insolation.orbital_amplitude_inputs(lat_deg, axial_tilt_deg)
-    a_ecc = (
-        (_SEASON_ECCENTRIC_KAPPA_C_PER_W_M2 * (2.0 * orbit.eccentricity) * seasonal_factor)
-        * q_bar
-        * (1.0 + _SEASON_CONTINENTAL_GAIN * cont)
-    )
+    ecc_scale = _SEASON_ECCENTRIC_KAPPA_C_PER_W_M2 * (2.0 * orbit.eccentricity) * seasonal_factor
     max_amp = max(float(tilt_factor), 1.0) * _SEASON_MAX_AMPLITUDE_C * seasonal_factor
+    # Process huge non-zonal grids in row chunks so peak scratch stays bounded (#1290).
+    if a_obl.ndim == 2 and a_obl.size > 262_144 and (
+        q_bar.shape == a_obl.shape or corr.shape == a_obl.shape
+    ):
+        shape = np.broadcast_shapes(a_obl.shape, cont.shape, q_bar.shape, corr.shape)
+        out = np.empty(shape, dtype=float)
+        step = max(1, 262_144 // max(1, shape[1]))
+        for start in range(0, shape[0], step):
+            stop = min(start + step, shape[0])
+            c_sl = cont[start:stop] if cont.ndim == 2 and cont.shape[0] > 1 else cont
+            q_sl = q_bar[start:stop] if q_bar.ndim == 2 and q_bar.shape[0] > 1 else q_bar
+            r_sl = corr[start:stop] if corr.ndim == 2 and corr.shape[0] > 1 else corr
+            o_sl = a_obl[start:stop] if a_obl.shape[0] > 1 else a_obl
+            a_ecc = ecc_scale * q_sl * (1.0 + _SEASON_CONTINENTAL_GAIN * c_sl)
+            out[start:stop] = planet.compose_orbital_amplitude(
+                o_sl, a_ecc, r_sl, orbit.perihelion_sin_mean, max_amp,
+            )
+        return out
+    a_ecc = ecc_scale * q_bar * (1.0 + _SEASON_CONTINENTAL_GAIN * cont)
     return planet.compose_orbital_amplitude(a_obl, a_ecc, corr, orbit.perihelion_sin_mean, max_amp)
 
 
@@ -374,12 +389,20 @@ def _seasonal_temp_amplitude_impl(
     amplitude = lat_term * (1.0 + _SEASON_CONTINENTAL_GAIN * cont) + _SEASON_CONTINENTAL_OFFSET_C * cont
     del lat_term
     if relief_m is not None:
-        relief_km = np.clip(np.asarray(relief_m, dtype=float), 0.0, None)
-        relief_km /= 1000.0
-        relief_km *= _SEASON_RELIEF_GAIN_C_PER_KM
-        np.minimum(relief_km, _SEASON_RELIEF_MAX_C, out=relief_km)
-        amplitude += relief_km
-        del relief_km
+        relief_arr = np.asarray(relief_m, dtype=float)
+        if relief_arr.ndim == 0:
+            relief_boost = min(_SEASON_RELIEF_GAIN_C_PER_KM * (max(float(relief_arr), 0.0) / 1000.0), _SEASON_RELIEF_MAX_C)
+            amplitude += relief_boost
+        else:
+            relief_km = np.clip(relief_arr, 0.0, None)
+            relief_km /= 1000.0
+            relief_km *= _SEASON_RELIEF_GAIN_C_PER_KM
+            np.minimum(relief_km, _SEASON_RELIEF_MAX_C, out=relief_km)
+            if amplitude.shape == relief_km.shape:
+                amplitude += relief_km
+            else:
+                amplitude = amplitude + relief_km
+            del relief_km
     np.minimum(amplitude, _SEASON_MAX_AMPLITUDE_C, out=amplitude)
     amplitude *= tilt_factor
     amplitude *= seasonal_factor

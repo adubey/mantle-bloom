@@ -421,6 +421,20 @@ def test_orbital_seasonal_amplitude_parity_symmetry_and_equator():
     assert sv.shape == (2,)
     assert sv[1] > sv[0]
 
+    # 0-D relief and expanding relief broadcast cleanly on circular and eccentric orbits.
+    r0_circ = biomes.seasonal_temp_amplitude(np.array([23.0, 45.0]), np.array([0.0, 1.0]), 23.5, relief_m=np.array(500.0))
+    r0_ecc = biomes.seasonal_temp_amplitude(
+        np.array([23.0, 45.0]), np.array([0.0, 1.0]), 23.5, relief_m=np.array(500.0),
+        orbit=planet.OrbitSeason(eccentricity=0.1, perihelion_sin_mean=1.0),
+    )
+    assert r0_circ.shape == (2,) and r0_ecc.shape == (2,)
+    rexp_circ = biomes.seasonal_temp_amplitude(np.array([[23.0], [45.0]]), 0.5, 23.5, relief_m=np.array([0.0, 1000.0]))
+    rexp_ecc = biomes.seasonal_temp_amplitude(
+        np.array([[23.0], [45.0]]), 0.5, 23.5, relief_m=np.array([0.0, 1000.0]),
+        orbit=planet.OrbitSeason(eccentricity=0.1, perihelion_sin_mean=1.0),
+    )
+    assert rexp_circ.shape == (2, 2) and rexp_ecc.shape == (2, 2)
+
     # Array-valued max_amplitude_c broadcasts cleanly.
     cap_bc = planet.compose_orbital_amplitude(
         np.array([1.0]), np.array([1.0]), np.array([0.5]), 1.0, np.array([1.0, 2.0]),
@@ -534,7 +548,18 @@ def test_orbital_season_cap_and_forwarding():
     assert not np.array_equal(k_ids, k_base)
     assert not np.allclose(k_soft, k_soft_base)
     assert not np.array_equal(s_ids, s_base)
-    assert not np.allclose(s_blend[1], s_blend_base[1]) or not np.array_equal(s_blend[0], s_blend_base[0])
+    assert not np.allclose(s_blend[1], s_blend_base[1])
+    # Verify smooth_biome_field_blend's winner share comes from orbit-aware soft weights.
+    blend_soft = biomes.classify_biomes_soft(
+        temp, precip, is_ocean, lat_deg=lat_2d, axial_tilt_deg=0.0,
+        continentality=biomes.grid_continentality(is_ocean),
+        dist_to_land_rad=biomes.grid_dist_to_land_rad(is_ocean),
+        orbit=orb,
+    )
+    win_w = np.take_along_axis(blend_soft, s_ids[None, ...], axis=0)[0]
+    ru_w = np.take_along_axis(blend_soft, s_blend[2][None, ...], axis=0)[0]
+    expected_share = np.clip(win_w / np.maximum(win_w + ru_w, 1e-9), biomes.MIN_DOMINANT_SHARE, 1.0)
+    np.testing.assert_allclose(s_blend[1], expected_share, rtol=1e-12)
     np.testing.assert_array_equal(b_ids, k_ids)
     np.testing.assert_allclose(b_soft, k_soft)
     np.testing.assert_array_equal(s_ids, s_priv[0])
@@ -556,3 +581,12 @@ def test_orbital_amplitude_memory_stays_bounded():
     one_array = h * w * 8
     assert amp.shape == (h, w)
     assert peak < 6 * one_array
+
+    # Non-zonal grid also stays strictly below 6 full arrays via chunked composition.
+    nz_lats = np.linspace(-89.5, 89.5, h * w).reshape(h, w)
+    tracemalloc.start()
+    nz_amp = biomes.seasonal_temp_amplitude(nz_lats, cont, 23.5, orbit=orb)
+    _cur, nz_peak = tracemalloc.get_traced_memory()
+    tracemalloc.stop()
+    assert nz_amp.shape == (h, w)
+    assert nz_peak < 6 * one_array
