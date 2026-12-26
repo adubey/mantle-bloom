@@ -299,8 +299,8 @@ export const sizeOfChange = (percent: number): SizeId => {
   return [...SIZE_IDS].reverse().find((id) => shown >= SIZE_LOWER_PERCENT[id]) ?? "under5";
 };
 
-// The percent by which a row's time differs between two settings, worked from the two times as shown (2,710 to 2,280
-// years is 15.9% shorter, whatever the unrounded quotients say); null where either has no time.
+// The percent by which a row's time differs between two settings, worked from the two times as shown (2,610 to 2,180
+// years is 16.5% shorter, whatever the unrounded quotients say); null where either has no time.
 export function timeChangePercent(before: WaterRun, after: WaterRun, id: ReservoirId): number | null {
   const a = residenceOf(before.rows[id]);
   const b = residenceOf(after.rows[id]);

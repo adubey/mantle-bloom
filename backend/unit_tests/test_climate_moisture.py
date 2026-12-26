@@ -41,19 +41,19 @@ def forcing():
 
 def test_moisture_params_match_constrained_earth_calibration():
     expected = {
-        "beta0": 7.5419,
-        "beta_min": 0.5,
-        "h0_m": 22400.0,
-        "c_adv": 1.3,
-        "d_bg": 5200000.0,
-        "ld_m": 10000.0,
-        "gamma_conv": 0.5,
-        "gamma_sst": 2.5,
-        "ce": 0.00018,
-        "hmix_m": 12000.0,
-        "tau_c_s": 1100.0,
-        "tau_f_s": 625.0,
-        "wind_speed_multiplier": 2.0,
+        "beta0": 3.5,
+        "beta_min": 0.35,
+        "h0_m": 23822.1,
+        "c_adv": 0.8,
+        "d_bg": 6679581.0,
+        "ld_m": 5109.1,
+        "gamma_conv": 2.4565,
+        "gamma_sst": 1.9642,
+        "ce": 0.00017605,
+        "hmix_m": 4059.9,
+        "tau_c_s": 649.5,
+        "tau_f_s": 885.8,
+        "wind_speed_multiplier": 2.4,
     }
     assert {field.name: getattr(DEFAULT_MOISTURE_PARAMS, field.name) for field in fields(
         DEFAULT_MOISTURE_PARAMS
@@ -62,8 +62,9 @@ def test_moisture_params_match_constrained_earth_calibration():
 
 def test_wind_speed_multiplier_matches_scaled_input_winds(forcing):
     winds, geometry, surface = forcing
+    scale = DEFAULT_MOISTURE_PARAMS.wind_speed_multiplier
     scaled_winds = tuple(
-        replace(snapshot, u=snapshot.u * 2, v=snapshot.v * 2, u_eff=snapshot.u_eff * 2)
+        replace(snapshot, u=snapshot.u * scale, v=snapshot.v * scale, u_eff=snapshot.u_eff * scale)
         for snapshot in winds
     )
     production = compute_seasonal_moisture(winds, geometry, surface)
