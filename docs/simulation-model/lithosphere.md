@@ -40,7 +40,7 @@ Deep mantle flow also drags gently on the bottom of every plate. That drag is on
 
 Continents keep their oldest cores, called **cratons**, for billions of years. Craton rock is strong and hard to tear, so rifts and collisions tend to bend around it. In the craton map, red cratons are older than the run, orange ones formed during it, grey is ordinary land crust, and teal marks belts that were welded or torn and will not become craton.
 
-Volcanoes add new crust where one plate dives under another, and at plume hot spots. Faults are cracks inside a plate where the ground slips in small jumps. The Plates and Faults view collects those cracks and the shakes they cause. See [Maps and inspectors](maps-and-inspectors.md).
+Volcanoes add new crust where one plate dives under another, and at plume hot spots. Maps and cross-sections also place sparse volcano symbols at continental volcanic arcs and plume hot-spot trails to show where that melting happened without changing the terrain height or adding extra eruptions. Faults are cracks inside a plate where the ground slips in small jumps. The Plates and Faults view collects those cracks and the shakes they cause. See [Maps and inspectors](maps-and-inspectors.md).
 
 ## The two thicknesses from above
 

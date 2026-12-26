@@ -1349,17 +1349,26 @@ def test_volcanoes_returns_well_formed_entries(client):
     assert client.get("/world/volcanoes").json()["volcanoes"] == []
 
     with _default_session.lock:
-        plate = next(p for p in _default_session.world.plates if p.node_count() >= 2)
+        plate = next(p for p in _default_session.world.plates if p.node_count() >= 5)
         points, _, _ = plates.collect_all_points([plate])
-        volcano = np.zeros(plate.node_count(), dtype=bool)
-        volcano[:2] = True
-        remaining = np.zeros(plate.node_count())
-        remaining[0] = 1.0
-        plate.set_fields_on_plate(is_volcano=volcano, volcano_active_years_remaining=remaining)
+        n = plate.node_count()
+        volcano = np.zeros(n, dtype=bool)
+        marker = np.zeros(n, dtype=bool)
+        remaining = np.zeros(n)
+        # 0: active physical, 1: dormant physical, 2: marker-only,
+        # 3: marker + unrelated positive countdown, 4: active physical + marker overlap.
+        volcano[[0, 1, 4]] = True
+        marker[[2, 3, 4]] = True
+        remaining[[0, 3, 4]] = [1.0, 5.0, 1.0]
+        plate.set_fields_on_plate(
+            is_volcano=volcano,
+            volcano_marker=marker,
+            volcano_active_years_remaining=remaining,
+        )
 
     entries = client.get("/world/volcanoes").json()["volcanoes"]
-    assert len(entries) == 2
-    for entry, point, active in zip(entries, points[:2], (True, False), strict=True):
+    assert len(entries) == 5
+    for entry, point, active in zip(entries, points[:5], (True, False, False, False, True), strict=True):
         assert len(entry["position"]) == 3 and all(isinstance(c, float) for c in entry["position"])
         assert entry["position"] == pytest.approx(point, abs=1e-6)
         assert entry["active"] is active

@@ -1597,11 +1597,14 @@ the last few Myr of activity. `[]` before the first step. `404` if no world has 
 
 ## `GET /worlds/{world_id}/volcanoes`
 
-Every current volcano node (see `volcanism.py` / `elevation_lines.is_volcano`) for the
+Every visible volcano node (`is_volcano | volcano_marker`) for the
 "Plates & Faults" view's activity overlay -- same "plain JSON, client renders it" contract.
-Un-rotated/true-frame world positions; `active` is `true` while the vent still has eruption
-potential (`volcano_active_years_remaining > 0`) vs. a dormant cone. `[]` on a world with no
-volcanoes yet. `404` if no world has been generated yet.
+Un-rotated/true-frame world positions; `active` is `true` only while a physical vent
+(`is_volcano`) still has eruption potential (`volcano_active_years_remaining > 0`).
+Marker-only continental arc and hotspot-tail locations (`volcano_marker`, #1316) appear
+with `active: false` and add no elevation, crust, or eruption behaviour. Cross-sections
+render them as schematic dormant cutaways without altering sampled elevation or thickness.
+`[]` on a world with no volcanoes yet. `404` if no world has been generated yet.
 
 ```json
 {
