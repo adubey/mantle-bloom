@@ -46,6 +46,12 @@ simulation. The water lesson ("Where the water is", #1220) is the first. It need
 climate-balanced for each setting, which takes about twenty seconds and a gigabyte of memory per setting on
 the real Earth, so it is not run per request.
 
+Run `python3 bin/check_lesson_data.py` to validate both water planets and the melting lesson and compare
+their stored engine fingerprints with this checkout. It needs only the Python standard library and reads
+the committed files without running a simulation. The backend unit jobs in CI run it before installing
+dependencies. Locally, `bin/affected_test.sh` and `bin/unit_test.sh` run it even when no lesson tests
+would be selected. If it flags a file, [verify its results or rebuild it](#verify-or-rebuild-a-prepared-lesson).
+
 A prepared lesson is still the model's own result, and it keeps these limits:
 
 - **The settings are the prepared stops.** The slider snaps to a stop (`lesson_params.snap_water_sunlight`: five
@@ -70,10 +76,8 @@ A prepared lesson is still the model's own result, and it keeps these limits:
 - **One command rebuilds every stored lesson world.** `bin/debug/regenerate_lesson_worlds.py` builds Earth from
   ETOPO (`--new-etopo` downloads it again), generates the made-up planet, settles both, rebuilds both datasets and
   repaints their pictures. It changes the repository only after every build has passed, and uploads nothing.
-- **A change to the engine makes it stale, and CI says so.** The dataset stores a fingerprint of the engine files
-  its numbers depend on (`lesson_water.FINGERPRINT_MANIFEST`). `test_lesson_water.py` recomputes it, so a pull
-  request that touches one of those files must rebuild the dataset in the same pull request, or take the file
-  out of the manifest with a reason if it cannot move a prepared number. Unrelated commits leave it valid.
+- **CI checks the engine inputs.** Each water dataset tracks the files in `lesson_water.FINGERPRINT_MANIFEST`.
+  A changed fingerprint requires independent verification or a rebuild for each affected planet.
   The manifest is held to the files a scenario run executes and the ones the hydroclimate modules import. It does
   not watch a constant that no scenario calls in a module only the world-loading files import, nor library or
   toolchain versions: `--verify` is a manual check (run it after a numpy, scipy or Rust toolchain upgrade), and it
@@ -169,10 +173,42 @@ ocean floor, and an undersea hotspot volcano on one made-up planet, stepped with
   `bin/debug/regenerate_lesson_worlds.py --only melting` does all of it, and installs only if the sites the owner
   approved (`analysis/issue1219/approved_sites.json`) are still there.
 - **Freshness.** The dataset records the save's checksum and a fingerprint of the files that could change its numbers
-  (`lesson_melting.FINGERPRINT_MANIFEST`). A change to one means re-extracting from the pinned save, not building a new
-  world. The model version the page shows is the commit checked out at extraction, which after a squash merge is not a
+  (`lesson_melting.FINGERPRINT_MANIFEST`). Verify changed inputs or re-extract the dataset from the pinned save.
+  The model version the page shows is the commit checked out at extraction, which after a squash merge is not a
   commit on `main`.
 - **It needs no worker.** `GET /public/lessons/melting` reads the committed file with the standard library.
+
+## Verify or rebuild a prepared lesson
+
+The [shared fingerprint code](../backend/app/lesson_dataset.py) checks manifest paths and file contents.
+It normalizes CRLF and skips ordinary standalone Python `# ` comments between statements, using Python's
+tokenizer to distinguish strings. For Rust it skips ordinary trailing `// ` lines after the last code line.
+Inline comments, Rust documentation comments, strings, encoding declarations, known tool directives and
+uncertain edits still count. So can unrelated code in a watched file. The preflight never runs the engine.
+
+When a dataset is stale, use its `source.save_name` and `source.sha256` to locate the pinned save. Run
+one comparison at a time after checking the compute budget. From the repository root, choose `earth`,
+`made_up` or `melting` and set `SAVE` to the corresponding file.
+
+```sh
+python3 bin/compute_budget.py check --run sim --gb 3
+backend/.venv/bin/python bin/debug/verify_lesson_data.py earth --save "$SAVE" --record
+python3 bin/check_lesson_data.py
+```
+
+Omit `--record` for a read-only comparison. The verifier checks the save checksum before loading it and
+builds the native extension from this checkout. Water reruns the recorded settings and compares every
+stop, row and map using the water builder's comparison rules. Melting repeats site selection, compares
+the profiles and guide, checks the approved sites and requires both the committed and newly rendered
+picture to match the recorded checksum. A failed comparison leaves the lesson file untouched.
+
+After a match, `--record` updates only the selected stale dataset. Commit its `fingerprints.verified`
+record with the engine change. The record ties the checked engine fingerprint to the original build
+fingerprint, content checksum and save checksum. The original revision, preparation date and results
+stay intact. The preflight accepts the original build or that verified combination. Repeat for each
+remaining stale file. A changed result needs investigation and, if intended, a rebuild with
+`bin/debug/build_water_lesson.py --build` or `bin/debug/build_melting_lesson.py --build` from the
+appropriate save. Never copy a fingerprint across files.
 
 ## Where the words live
 

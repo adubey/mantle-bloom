@@ -1,0 +1,101 @@
+"""Lesson freshness must fail before test selection or worker startup (#1333)."""
+
+import json
+from pathlib import Path
+import runpy
+import shutil
+import subprocess
+import sys
+
+import pytest
+
+from app import lesson_melting, lesson_water
+
+BIN = Path(__file__).resolve().parents[2] / "bin"
+CHECK = BIN / "check_lesson_data.py"
+
+
+def test_committed_data_passes_without_site_packages_or_repo_cwd(tmp_path):
+    subprocess.run([sys.executable, "-I", "-S", CHECK], cwd=tmp_path, check=True)
+
+
+@pytest.fixture
+def check(monkeypatch):
+    # The script adds backend to its import path when run outside the checkout.
+    monkeypatch.setattr(sys, "path", sys.path.copy())
+    return runpy.run_path(str(CHECK))["_check"]
+
+
+def _stale_copy(path, directory):
+    data = json.loads(path.read_bytes())
+    data["fingerprints"]["engine_input"] = "0" * 64
+    (directory / path.name).write_text(json.dumps(data, separators=(",", ":")))
+
+
+@pytest.mark.parametrize("malformed_row", [False, True], ids=["invalid-json", "invalid-row"])
+def test_reports_both_stale_lessons_and_an_invalid_planet_together(check, tmp_path, capsys, malformed_row):
+    _stale_copy(lesson_water.planet_path("made_up"), tmp_path)
+    _stale_copy(lesson_melting.DATA_PATH, tmp_path)
+    earth = tmp_path / lesson_water.DATA_PATH.name
+    if malformed_row:
+        data = json.loads(lesson_water.DATA_PATH.read_bytes())
+        data["scenarios"]["0"]["rows"]["ocean"]["status"] = []
+        earth.write_text(json.dumps(data))
+    else:
+        earth.write_text("broken")
+    assert check(tmp_path) == 1
+    errors = capsys.readouterr().err
+    assert "Invalid water_lesson.json" in errors
+    for name in ("water_lesson_made_up.json", "melting_lesson.json"):
+        assert f"stale {name}" in errors
+    assert "build_water_lesson.py" in errors and "build_melting_lesson.py" in errors
+
+
+def test_missing_engine_input_does_not_hide_missing_data(check, tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(lesson_water, "FINGERPRINT_MANIFEST", ("missing-input.py",))
+    assert check(tmp_path) == 1
+    errors = capsys.readouterr().err
+    assert "missing-input.py" in errors and "melting_lesson.json" in errors
+
+
+@pytest.mark.parametrize("wrapper", ["unit_test.sh", "affected_test.sh"])
+def test_wrapper_checks_before_selection_and_preserves_pytest_args(tmp_path, wrapper):
+    scripts = tmp_path / "bin"
+    scripts.mkdir()
+    script = shutil.copy(BIN / wrapper, scripts)
+    check = scripts / CHECK.name
+    check.write_text("raise SystemExit(3)\n")
+    args = ["bash", script, "-k", "lesson or water", "-n", "0"]
+    if wrapper == "affected_test.sh":
+        args.extend(["--base", "test-base"])
+    # No worker or selector script exists yet. Only the preflight can exit 3.
+    assert subprocess.run(args, cwd=tmp_path).returncode == 3
+
+    check.write_text("raise SystemExit(0)\n")
+    (scripts / "compute_budget.py").write_text("print(2)\n")
+    (scripts / "list_affected_tests.py").write_text(
+        "import sys\nassert sys.argv[1:] == ['--base', 'test-base']\nprint('unit_tests/test_x.py')\n"
+    )
+    venv = tmp_path / "backend/.venv/bin"
+    venv.mkdir(parents=True)
+    (venv / "activate").write_text('python() { printf "%s\\n" "$@"; }\n')
+    result = subprocess.run(args, cwd=tmp_path, check=True, capture_output=True, text=True)
+    target = "unit_tests/" if wrapper == "unit_test.sh" else "unit_tests/test_x.py"
+    assert result.stdout.splitlines() == ["-m", "pytest", target, "-q", "-n", "2", "-k", "lesson or water", "-n", "0"]
+
+
+def test_preflight_accepts_real_comment_edits_without_restamping(check, tmp_path, monkeypatch):
+    from app import lesson_dataset
+
+    root = BIN.parent
+    manifest = lesson_water.FINGERPRINT_MANIFEST + lesson_melting.FINGERPRINT_MANIFEST
+    for source in lesson_dataset.manifest_files(root, manifest):
+        dest = tmp_path / source.relative_to(root)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source, dest)
+    with (tmp_path / "backend/rust/src/ocean.rs").open("a") as rust:
+        rust.write("\n// Documentation only\n")
+    world = tmp_path / "backend/app/world.py"
+    world.write_bytes(b"# Describe the shared world\n" + world.read_bytes())
+    monkeypatch.setitem(check.__globals__, "ROOT", tmp_path)
+    assert check(lesson_water.DATA_DIR) == 0

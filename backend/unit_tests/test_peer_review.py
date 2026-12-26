@@ -559,7 +559,7 @@ def test_model_tier_resolution_and_review_brief_comment_only(tmp_path):
     assert {s.agent: s.model for s in std_req.slots} == {
         "antigravity": "gemini-4-hydrogen-medium",
         "codex": "gpt-6-luna",
-        "claude": "sonnet",
+        "claude": "claude-sonnet-5-6",
         "deepseek": "deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1214",
         "muse": "muse-wonder-1.0",
     }
@@ -577,8 +577,8 @@ def test_model_tier_resolution_and_review_brief_comment_only(tmp_path):
     )
     assert {s.agent: s.model for s in adv_req.slots} == {
         "antigravity": "gemini-4-neon-high",
-        "codex": "gpt-6.2-sol",
-        "claude": "opus",
+        "codex": "gpt-6.3-astra",
+        "claude": "claude-opus-5-6",
         "deepseek": "deepinfra/deepseek-ai/DeepSeek-V4-Pro-0813",
         "muse": "muse-wonder-1.0",
     }

@@ -40,6 +40,9 @@ export const DEFAULT_RIDGE_PUSH_FORM = "potential_energy";
 export const DEFAULT_SLAB_DRAG_FORM = "trench_normal";
 export const DEFAULT_AGE_FORCE_COLUMN = true;
 // RFC 0025 Earth-default planet parameters (UI defaults equal backend defaults).
+// Degrees, matching backend app/world.py's DEFAULT_AXIAL_TILT_DEG (Earth's real tilt).
+export const DEFAULT_AXIAL_TILT_DEG = 23.5;
+
 export const DEFAULT_PLANET_VALUES: PlanetValues = {
   planetRadiusKm: 6371,
   surfaceGravityMS2: 9.81,

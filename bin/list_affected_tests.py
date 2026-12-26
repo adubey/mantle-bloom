@@ -67,10 +67,15 @@ RUST_PATH = re.compile(r"\b(?:crate|super)::(\w+)")
 RUST_PATH_GROUP = re.compile(r"\b(?:crate|super)::\{([^;]*)\}")
 # Files outside backend/ that a test exercises without importing them.
 EXTRA_TEST_DEPENDENCIES = {
+    REPO_ROOT / "bin" / "check_lesson_data.py": TESTS_DIR / "test_check_lesson_data.py",
+    REPO_ROOT / "bin" / "affected_test.sh": TESTS_DIR / "test_check_lesson_data.py",
+    REPO_ROOT / "bin" / "unit_test.sh": TESTS_DIR / "test_check_lesson_data.py",
     REPO_ROOT / "bin" / "list_affected_tests.py": TESTS_DIR / "test_list_affected_tests.py",
     REPO_ROOT / "bin" / "peer_review.py": TESTS_DIR / "test_peer_review.py",
     REPO_ROOT / "bin" / "debug" / "ledger_history.py": TESTS_DIR / "test_ledger_history.py",
     REPO_ROOT / "bin" / "debug" / "build_earth_save.py": TESTS_DIR / "test_build_earth_save.py",
+    REPO_ROOT / "bin" / "debug" / "build_water_lesson.py": TESTS_DIR / "test_lesson_water.py",
+    REPO_ROOT / "bin" / "debug" / "verify_lesson_data.py": TESTS_DIR / "test_verify_lesson_data.py",
     REPO_ROOT / "bin" / "debug" / "build_melting_lesson.py": TESTS_DIR / "test_lesson_melting.py",
     REPO_ROOT / "bin" / "debug" / "regenerate_lesson_worlds.py": TESTS_DIR / "test_regenerate_lesson_worlds.py",
 }
