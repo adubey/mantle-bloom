@@ -92,6 +92,32 @@ def _post_step(client, **kwargs) -> dict:
     return done
 
 
+def test_volcanoes_returns_well_formed_entries(client, monkeypatch):
+    from functools import partialmethod
+
+    from app.hydroclimate import hydrology
+    from app.world import World
+
+    # Keep the original unit trajectory through generation and every step/pass (#1340).
+    monkeypatch.setattr(World, "__init__", partialmethod(World.__init__, simulate_climate_biomes=False))
+    monkeypatch.setattr(hydrology, "MARCH_GLACIERS", False)
+    monkeypatch.setattr(hydrology, "SUBSTEP_LAKES", False)
+    response = client.post("/world/generate", json={
+        "seed": 20, "num_plates": 10, "continental_fraction": 0.5,
+        "node_density": 0.5, "climate_density": 0.5, "fluid_density": 0.5,
+    })
+    assert response.status_code == 200
+    assert client.get("/world/volcanoes").json()["volcanoes"] == []
+    for _ in range(12):
+        _post_step(client, json={"years": 12_000_000})
+    body = client.get("/world/volcanoes").json()
+    assert body["elapsed_years"] == 144_000_000
+    assert body["volcanoes"], "expected some volcano nodes after 144 Myr of subduction"
+    for v in body["volcanoes"]:
+        assert len(v["position"]) == 3 and all(isinstance(c, float) for c in v["position"])
+        assert isinstance(v["active"], bool)
+
+
 def test_step_response_includes_growing_event_log(client):
     client.post("/world/generate", json={"seed": 2, "num_plates": 6})
     body = _post_step(client, json={"years": 1_000_000})

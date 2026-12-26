@@ -12,16 +12,10 @@
   "id": "sunlight",
   "unit": "percent change in the sun's strength"
  },
- "engine_revision": "f8bf514d43f082204f39e3bc6ba50180229c1c95",
+ "engine_revision": "4857a2f01929e0ec5e6ebfb089e9940a164b1a99",
  "fingerprints": {
-  "content": "34d7104df744cca8b4d95ba6efd0ee5c4a844788b0f4cece9f216757a34254b0",
-  "engine_input": "f146504bca80d35ffe9b0cc438f7100da46f8eb69562b50cd9d88f96bcfe4286",
-  "verified": {
-   "built_input": "f146504bca80d35ffe9b0cc438f7100da46f8eb69562b50cd9d88f96bcfe4286",
-   "content": "34d7104df744cca8b4d95ba6efd0ee5c4a844788b0f4cece9f216757a34254b0",
-   "engine_input": "393c1504dffc7b060c2e97484af4472a401bc65a13c620a5c42c5159f16d142f",
-   "save_sha256": "aa9d29fe7f1b9679bc6e11b11a7c4d17ad6e1aedf5d90f9a2c0fec286635a7f9"
-  }
+  "content": "ab0995a2094bc48f0ab9a1d7ec9491c60c6c3bd635660e32792a47e92a61a863",
+  "engine_input": "0371cb22803e852eaab62efdb43777713906c1a11ace36658cbac7a69d6a65d4"
  },
  "id": "water-sunlight",
  "interval": {
@@ -23979,6 +23973,6 @@
  },
  "source": {
   "save_name": "earth-etopo2022-settled.bloom",
-  "sha256": "aa9d29fe7f1b9679bc6e11b11a7c4d17ad6e1aedf5d90f9a2c0fec286635a7f9"
+  "sha256": "6a3d2c748cc21fc3011ab1330b27acaa4a1adef90b6eb262e38e157a8b7fd5f6"
  }
 }
