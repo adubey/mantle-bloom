@@ -66,7 +66,7 @@ from . import (
     torque,
     world as world_mod,
 )
-from .hydroclimate import erosion, eustasy, geology, hydrology, stranded_basins, volcanism
+from .hydroclimate import erosion, eustasy, geology, hydrology, stranded_basin_tracking, volcanism
 from .elevation_lines import PLANET_RADIUS_KM, line_spacing_rad
 from .plates import Plate
 from .spatial_index import SpatialIndex
@@ -250,7 +250,7 @@ _PHASES = (
     (erosion, "apply_erosion", "climate_erosion_hydrology"),
     (volcanism, "apply_volcanic_activity", "volcanism"),
     (geology, "apply_resource_formation", "resource_formation"),
-    (stranded_basins, "reconcile_world_tracks", "stranded_basins"),
+    (stranded_basin_tracking, "reconcile_world_tracks", "stranded_basins"),
     (eustasy, "update_sea_level", "sea_level"),
     (world_mod.World, "record_stats", "record_stats"),
 )

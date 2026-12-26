@@ -80,7 +80,7 @@ FINGERPRINT_MANIFEST = (
     "backend/app/hydroclimate/river_substeps.py",
     "backend/app/hydroclimate/sea_ice.py",
     "backend/app/hydroclimate/settle.py",
-    "backend/app/hydroclimate/stranded_basins.py",
+    "backend/app/hydroclimate/stranded_basin_tracking.py",
     "backend/app/lesson_water_map.py",
     "backend/app/lesson_water_map_format.py",
     "backend/app/cratons.py",
@@ -117,6 +117,7 @@ EXECUTED_BUT_NOT_FINGERPRINTED = {
     "backend/app/climate_status.py": "the wording of an availability message on the wire",
     "backend/app/continental_ledger.py": "tectonic-mass bookkeeping inside apply_erosion, which a scenario never runs",
     "backend/app/faults.py": "earthquake-triggered landslides inside apply_erosion, which a scenario never runs",
+    "backend/app/hydroclimate/stranded_basins.py": "argparse CLI and report formatting; imported only to resolve historical class paths (#1341)",
 }
 
 

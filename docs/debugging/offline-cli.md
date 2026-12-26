@@ -101,7 +101,8 @@ whose `max_depth is None` (lakes.py's own "no known spill to the ocean" state) *
 already covered.
 
 Both the CLI and `GET /worlds/{world_id}/stranded_basins` go through
-`stranded_basins.find_stranded_basins` / `enrich_with_persistence`, so they can't disagree.
+`stranded_basin_tracking.find_stranded_basins` / `enrich_with_persistence` (re-exported from
+`stranded_basins` for compatibility, #1341), so they can't disagree.
 Persistence -- *how long* each pit has been there -- comes from `world.stranded_basin_tracks`,
 a small cross-step tracker `world.step_world` reconciles each hydrology step by matching this
 step's basins to last step's by centroid proximity (the same lightweight first-seen-per-key
