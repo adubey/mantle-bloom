@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Run python3 bin/check_lesson_data.py before installing dependencies or starting unit tests.
+"""Validate prepared lesson datasets without running a simulation.
 
+Routine CI skips this check; the release workflow regenerates lesson datasets before testing (#1357).
 Use the serving loaders for validation and the builders' fingerprints for freshness (#1333).
 """
 
