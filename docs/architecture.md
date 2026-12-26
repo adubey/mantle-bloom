@@ -614,7 +614,8 @@ feeds, caches and checkpoint. The simulation model itself stays per-`World` as b
   [simulation-model/wind-and-rain.md](simulation-model/wind-and-rain.md)).
 - RFC 0025 planet scalars (`planet_radius_km`, `surface_gravity_m_s2`, `atmosphere_pressure_bar`,
   `greenhouse_optical_depth`, `water_inventory_multiplier`, `reference_water_volume_m3`,
-  `star_temperature_k`, `obliquity_wobble_deg`/`period`, `last_step_years`, `moon_count`/`size`,
+  `star_temperature_k`, `obliquity_wobble_deg`/`period`, `last_step_years`, `moon_count`,
+  `moon_size_earth_moons`, `moon_distance_km`, `moon_wobble_coupling`,
   `day_length_hours`, `year_length_earth_years`) -- plain Earth-default scalars interpreted by
   `planet.py`; radius/gravity are creation-only, the forcing controls are live-editable. The
   climate snapshot also stores a `ClimateForcing` snapshot so paused-climate renders use the
@@ -839,7 +840,8 @@ worldsketch.py       parses an outline sketch (Generate World's "Premade worlds"
 world.py             World/Plate orchestration: generate_world, step_world
 planet.py            per-world planetary parameters (RFC 0025): canonical Earth constants,
                      supported ranges/validation, and pure helpers for the radiative/greenhouse/
-                     star, pressure, tidal wave-erosion, obliquity-wobble, year-response and
+                     star, pressure, lunar equilibrium range, tidal wave erosion, moon-adjusted
+                     obliquity wobble, year response and
                      validity-warning channels
 initial_rock_ages.py Starting rock ages, varying with ridge and craton distance within plates
 hydroclimate/        climate, hydrology, and surface-process package: atmospheric and
