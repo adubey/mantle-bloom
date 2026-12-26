@@ -104,15 +104,39 @@ def test_ice_contrast_increases_melt_and_reduces_ice():
 
 
 def test_annual_balance_p1_parity_and_invalid_year_length():
+    from app.hydroclimate import hydrology, ice_sheet
+    from app.lithosphere import RHO_ICE, RHO_WATER
+
     temperature = np.array([-1.5, -5.0, -15.0, 2.0])
     amplitude = np.array([2.0, 8.0, 12.0, 5.0])
     ocean = np.ones(4, dtype=bool)
     default = sea_ice.annual_balance(temperature, amplitude, ocean)
     explicit = sea_ice.annual_balance(temperature, amplitude, ocean, year_length_earth_years=1.0)
-    assert np.array_equal(default.perennial, explicit.perennial)
-    assert np.array_equal(default.seasonal, explicit.seasonal)
-    assert np.array_equal(default.fraction, explicit.fraction)
-    assert np.array_equal(default.perennial_cover, explicit.perennial_cover)
+    # Test-local reference reproducing pre-#1290 (883860a9) arithmetic and operation order.
+    ref_freezing = 365.25 * hydrology.seasonal_freezing_degrees(temperature, amplitude, sea_ice.SEAWATER_FREEZING_C)
+    ref_thawing = 365.25 * hydrology.seasonal_positive_degrees(temperature, amplitude, 0.0)
+    ref_growth = np.sqrt(
+        2.0 * ice_sheet.ICE_THERMAL_CONDUCTIVITY_W_M_K * ref_freezing * 86_400.0
+        / (RHO_ICE * ice_sheet.ICE_LATENT_HEAT_J_KG)
+    )
+    ref_surface = ice_sheet.DDF_ICE_MM_WATER_PER_DAY_K * 1e-3 * ref_thawing * RHO_WATER / RHO_ICE * 1.0
+    ref_bottom = sea_ice.OCEAN_HEAT_FLUX_W_M2 * ice_sheet.W_M2_TO_M_ICE_PER_YR
+    ref_total = ref_surface + ref_bottom
+    ref_freezes = ocean & (ref_freezing > 0.0)
+    ref_perennial = ref_freezes & (ref_growth > ref_total)
+    ref_seasonal = ref_freezes & ~ref_perennial
+    ref_winter = hydrology.seasonal_fraction_above(-temperature, amplitude, -sea_ice.SEAWATER_FREEZING_C)
+    ref_fraction = np.where(ref_perennial, 1.0, np.where(ref_seasonal, ref_winter, 0.0))
+    ref_ratio = ref_growth / ref_total
+    ref_ramp = np.clip((ref_ratio - sea_ice.PERENNIAL_COVER_LOW) / (sea_ice.PERENNIAL_COVER_HIGH - sea_ice.PERENNIAL_COVER_LOW), 0.0, 1.0)
+    ref_cover = np.where(ref_freezes, ref_ramp * ref_ramp * (3.0 - 2.0 * ref_ramp), 0.0)
+    # Non-vacuity guard: second cell has an interior perennial_cover value.
+    assert 0.0 < ref_cover[1] < 1.0
+    for got in (default, explicit):
+        assert np.array_equal(got.perennial, ref_perennial)
+        assert np.array_equal(got.seasonal, ref_seasonal)
+        assert np.array_equal(got.fraction, ref_fraction)
+        assert np.array_equal(got.perennial_cover, ref_cover)
     for bad in (0.0, -1.0, float("nan"), float("inf")):
         with pytest.raises(ValueError, match="year_length_earth_years"):
             sea_ice.annual_balance(temperature, amplitude, ocean, year_length_earth_years=bad)

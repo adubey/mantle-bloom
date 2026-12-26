@@ -269,7 +269,6 @@ def test_nondefault_year_length_sea_ice_render_parity(monkeypatch, year_length):
     # Non-vacuity guard: Rust rendered at P=1 must differ from Rust rendered at the test's P.
     w_p1 = stepped_world(seed=11, steps=1, mutate=True)
     w_p1.year_length_earth_years = year_length
-    w_p1.climate_cache = cc
     w_p1.climate_cache = replace(cc, forcing=replace(cc.forcing, year_length_earth_years=1.0))
     rust_p1 = decode_png(render_image.render_png(w_p1, "behrmann", "combined", 220, 122, None))
     assert not np.array_equal(rust_img[:, :, :3], rust_p1[:, :, :3])
