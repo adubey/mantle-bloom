@@ -61,7 +61,7 @@ fi
 
 # Keep the native Rust extension in sync after pulling Rust changes (#1039);
 # --skip-if-unchanged exits immediately without invoking cargo when up to date.
-if [ "${MANTLE_BLOOM_SKIP_RUST:-0}" != "1" ] && [ -x backend/.venv/bin/python ]; then
+if [ -x backend/.venv/bin/python ]; then
   backend/.venv/bin/python bin/build_rust.py --locked --skip-if-unchanged
 fi
 

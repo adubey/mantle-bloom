@@ -368,3 +368,22 @@ def test_generate_world_progress_sends_heartbeats_from_its_slow_tail(monkeypatch
     messages = list(generate_world_progress(seed=10, num_plates=8))
     assert [m[0] for m in messages] == ["progress", "progress", "heartbeat", "heartbeat", "heartbeat", "progress", "done"]
     assert [m[1] for m in messages if m[0] != "done"] == [1 / 3, 2 / 3, 3 / 4, 5 / 6, 11 / 12, 1.0]
+
+
+def test_step_world_progress_enables_partial_fill(monkeypatch):
+    # Ordinary evolution must opt in to Branch B partial filling (#1321) while generation
+    # snapping and live edits leave update_sea_level's default False.
+    from app.hydroclimate import eustasy
+
+    calls = []
+    real_update = eustasy.update_sea_level
+
+    def spy(w, *args, **kwargs):
+        calls.append(dict(kwargs))
+        return real_update(w, *args, **kwargs)
+
+    monkeypatch.setattr(eustasy, "update_sea_level", spy)
+    world = generate_world(seed=10, num_plates=6, node_density=0.3, climate_density=0.3, fluid_density=0.3)
+    calls.clear()
+    list(step_world_progress(world, 1_000_000))
+    assert calls == [{"partial_fill": True}]

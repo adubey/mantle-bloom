@@ -1,0 +1,105 @@
+{
+  "issue": 1321,
+  "base_sha": "80ddd1cd9a79f576eeb07afb1f8b13caea1994be",
+  "verified_fixed_sha": "71bdb6ece434350e8217fde28d50d5d8b9352f98",
+  "earth_parity": {
+    "generation_bit_identical": true,
+    "step_1myr_bit_identical": true
+  },
+  "trend_1k_before_after": [
+    {
+      "cohort": "heldout",
+      "row": "large_low_g:1:14229705",
+      "seed": 14229705,
+      "march_preset": "trend-1k",
+      "start_age_years": 0.0,
+      "fixed_sha": "71bdb6ece434350e8217fde28d50d5d8b9352f98",
+      "baseline_saw_failure": true,
+      "baseline_worst_step": 28,
+      "baseline_worst_ratio": 30826.264173306365,
+      "baseline_max_rel": 0.0003672961369847095,
+      "fixed_saw_failure": false,
+      "fixed_trace_passed": true,
+      "fixed_steps_executed": 50,
+      "fixed_worst_step": 43,
+      "fixed_worst_ratio": 0.9993784498273727,
+      "fixed_max_rel": 1.1901589676834456e-08,
+      "fixed_final_shoreline_ok": true,
+      "fixed_conserved_changed": false,
+      "start_hash_bit_identical": true,
+      "fixed_runtime_seconds": 330.56
+    },
+    {
+      "cohort": "eval20",
+      "row": "earth_control:3:50511259",
+      "seed": 50511259,
+      "march_preset": "trend-1k",
+      "start_age_years": 30000000.0,
+      "fixed_sha": "71bdb6ece434350e8217fde28d50d5d8b9352f98",
+      "baseline_saw_failure": true,
+      "baseline_worst_step": 30,
+      "baseline_worst_ratio": 190172.82764213983,
+      "baseline_max_rel": 0.001688867630005614,
+      "fixed_saw_failure": false,
+      "fixed_trace_passed": true,
+      "fixed_steps_executed": 50,
+      "fixed_worst_step": 33,
+      "fixed_worst_ratio": 0.9632655574342558,
+      "fixed_max_rel": 8.538646897851203e-09,
+      "fixed_final_shoreline_ok": true,
+      "fixed_conserved_changed": false,
+      "start_hash_bit_identical": true,
+      "fixed_runtime_seconds": 335.7
+    }
+  ],
+  "deferred_perched_lake": {
+    "cohort": "eval20",
+    "row": "small_high_g:1:780323822",
+    "seed": 780323822,
+    "march_preset": "trend-1k",
+    "occupied_fraction_of_jump": 1.3201,
+    "status": "not re-run on 71bdb6ec; expected to fail (perched lake refused by owner decision 2026-12-26, tracked under #1283)"
+  },
+  "default_80ddd1cd_baseline": [
+    {
+      "cohort": "heldout",
+      "row": "large_low_g:1:14229705",
+      "seed": 14229705,
+      "start_age_years": 0.0,
+      "baseline_80ddd1cd_saw_failure": false,
+      "baseline_80ddd1cd_worst_step": 9,
+      "baseline_80ddd1cd_worst_ratio": 0.9982885034549919,
+      "baseline_80ddd1cd_max_rel": 1.1893365683035487e-08
+    },
+    {
+      "cohort": "heldout",
+      "row": "small_high_g:0:62943655",
+      "seed": 62943655,
+      "start_age_years": 0.0,
+      "baseline_80ddd1cd_saw_failure": false,
+      "baseline_80ddd1cd_worst_step": 33,
+      "baseline_80ddd1cd_worst_ratio": 0.9907109093734785,
+      "baseline_80ddd1cd_max_rel": 1.0708657125951791e-08
+    },
+    {
+      "cohort": "eval20",
+      "row": "small_high_g:1:780323822",
+      "seed": 780323822,
+      "start_age_years": 0.0,
+      "baseline_80ddd1cd_saw_failure": false,
+      "baseline_80ddd1cd_worst_step": 42,
+      "baseline_80ddd1cd_worst_ratio": 0.9650739180643468,
+      "baseline_80ddd1cd_max_rel": 1.0770148799807002e-08
+    },
+    {
+      "cohort": "eval20",
+      "row": "earth_control:3:50511259",
+      "seed": 50511259,
+      "start_age_years": 30000000.0,
+      "baseline_80ddd1cd_saw_failure": false,
+      "baseline_80ddd1cd_worst_step": 46,
+      "baseline_80ddd1cd_worst_ratio": 0.9811899661528335,
+      "baseline_80ddd1cd_max_rel": 8.609941684011779e-09
+    }
+  ]
+}

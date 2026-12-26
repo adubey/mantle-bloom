@@ -1725,7 +1725,7 @@ def _fill_rects(pixels: np.ndarray, centers: np.ndarray, half_w, half_h, colors:
     # np.where on RGB tuples, float blends) -- normalize to the buffer's dtype and layout once
     # so the kernel is a single specialization.
     colors = np.ascontiguousarray(colors).reshape(len(centers), -1).astype(pixels.dtype, copy=False)
-    if pixels.dtype == np.uint8 and pixels.flags["C_CONTIGUOUS"] and _render_rust.RUST_AVAILABLE:
+    if pixels.dtype == np.uint8 and pixels.flags["C_CONTIGUOUS"]:
         _render_rust.fill_rects(pixels, x0, x1, y0, y1, colors)
         return
     _fill_rects_kernel(pixels, x0, x1, y0, y1, colors)

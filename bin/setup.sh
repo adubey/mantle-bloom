@@ -13,7 +13,6 @@
 #
 # PYTHON overrides the interpreter used to create the venv (default python3, needs 3.10+).
 # --backend-only skips the frontend (CodeGraph still indexes unless opted out).
-# MANTLE_BLOOM_SKIP_RUST=1 skips building the Rust extension.
 # MANTLE_BLOOM_SKIP_CODEGRAPH=1 skips CodeGraph CLI install and indexing.
 set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -41,10 +40,8 @@ fi
 echo "Installing backend deps..."
 .venv/bin/python -m pip install -q -r requirements.txt -c constraints.txt
 
-if [ "${MANTLE_BLOOM_SKIP_RUST:-0}" != "1" ]; then
-  echo "Building Rust extension..."
-  .venv/bin/python "$REPO_ROOT/bin/build_rust.py" --skip-if-unchanged
-fi
+echo "Building Rust extension..."
+.venv/bin/python "$REPO_ROOT/bin/build_rust.py" --locked --skip-if-unchanged
 
 # Persist a per-worktree save-directory default outside Git (regenerated on every setup run).
 # Always quote "$MANTLE_BLOOM_SAVES_DIR" because the default directory contains a space.

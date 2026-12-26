@@ -553,6 +553,12 @@ class World:
     ice_albedo_long: float = planet.EARTH_SURFACE_ALBEDOS["ice"][1]
     water_inventory_multiplier: float = 1.0
     reference_water_volume_m3: float | None = None
+    # Active connected-ocean basin-spill partial fill (#1321): compact dict with
+    # {spill_level_m, fill_level_m, node_indices, node_count, elevations_sum, use_occupied_floor}
+    # written by `eustasy.update_sea_level(..., partial_fill=True)` when the target liquid budget
+    # falls inside a discrete sill capacity jump. Cleared at the start of the next solve. None
+    # for ordinary representable shorelines and legacy saves.
+    partial_ocean_fill: dict | None = None
     star_temperature_k: float = planet.EARTH_SOLAR_TEMP_K
     obliquity_wobble_deg: float = 0.0
     obliquity_wobble_period_years: float = planet.OBLIQUITY_WOBBLE_PERIOD_DEFAULT_YEARS
@@ -1501,6 +1507,11 @@ def step_world_progress(world: World, years: float, *, motion_diagnostics: list[
     World.simulate_plate_movement/World.simulate_climate_biomes (see their own docstrings and
     main.py's /world/controls) -- elapsed_years always advances regardless of either flag.
     """
+    # Load the seasonal solver and validate its native exports before advancing
+    # counters or moving any plates. The solver is otherwise imported lazily (#1354).
+    if world.simulate_climate_biomes:
+        from .hydroclimate import coupled_climate  # noqa: F401
+
     merge_split.check_split_settings(world)  # before anything moves, so a bad setting leaves the world untouched
     trace.check_cancelled()
     if int(getattr(world, "steps_taken", 0)) == 0:
@@ -1764,7 +1775,9 @@ def step_world_progress(world: World, years: float, *, motion_diagnostics: list[
         # holding the conserved ocean water volume fixed (see eustasy.py). Unconditional -- both
         # tectonics and erosion reshape the basins, and even a movement-and-climate-off step
         # should keep sea level self-consistent if a control just changed the water budget.
-        eustasy.update_sea_level(world)
+        # Only ordinary world evolution enables Branch B partial filling (#1321); generation
+        # snapping and live edits keep the strict single-level shoreline contract.
+        eustasy.update_sea_level(world, partial_fill=True)
 
         world.record_stats()
         done_units += 1

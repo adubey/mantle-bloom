@@ -5,7 +5,7 @@ from scipy.sparse.csgraph import dijkstra
 from app import plate_partition as pp
 from app.continent_layout import ContinentLayout
 from app.elevation_lines import PLANET_RADIUS_KM, line_spacing_rad
-from app.layout_lattice import Lattice, lattice
+from app.layout_lattice import lattice
 from app.lithosphere_plate import cratons_first_layout
 
 SPACING = line_spacing_rad(1.0)
@@ -87,38 +87,6 @@ def test_refinement_never_raises_the_boundary_cost_and_stops_within_its_sweeps(l
     assert np.array_equal(layout.plate[layout.is_core], layout.initial_plate[layout.is_core])
 
 
-def _cross_at(lat: Lattice, p: int) -> tuple[list[int], list[int]]:
-    """p's edge neighbours, and its diagonal neighbours (the rest of its 1-ring)."""
-    edge = lat.adj_neighbours[lat.adj_offsets[p] : lat.adj_offsets[p + 1]].tolist()
-    ring = lat.ring_neighbours[lat.ring_offsets[p] : lat.ring_offsets[p + 1]].tolist()
-    return edge, [q for q in ring if q not in edge]
-
-
-def test_simple_point_check_refuses_a_move_that_would_cut_a_plate():
-    lat = lattice(SPACING)
-    # A face-centre cell: four edge neighbours, four diagonals.
-    p = int(lat.tree.query(np.array([1.0, 0.0, 0.0]))[1])
-    edge, diagonal = _cross_at(lat, p)
-    assert len(edge) == 4 and len(diagonal) == 4
-    labels = np.ones(lat.size, dtype=np.int64)
-    labels[p] = 0
-    # Two opposite edge neighbours of p in plate 0, joined only through p.
-    def around(q: int) -> set[int]:
-        return set(lat.adj_neighbours[lat.adj_offsets[q] : lat.adj_offsets[q + 1]].tolist()) - {p}
-
-    # The edge neighbour across from edge[0] shares no corner cell with it.
-    opposite = [q for q in edge if q != edge[0] and not (around(q) & around(edge[0]))]
-    labels[[edge[0], opposite[0]]] = 0
-    args = (lat.adj_offsets, lat.adj_neighbours, lat.ring_offsets, lat.ring_neighbours)
-    assert not pp._is_simple(p, 0, labels, *args)
-    # Join them around the ring through a diagonal and the edge neighbour between: now p is simple.
-    side = [q for q in edge if q not in (edge[0], opposite[0])][0]
-    corners = [d for d in diagonal if np.any(lat.adj_neighbours[lat.adj_offsets[d] : lat.adj_offsets[d + 1]] == side)]
-    labels[side] = 0
-    labels[corners] = 0
-    assert pp._is_simple(p, 0, labels, *args)
-
-
 def test_a_land_link_costs_more_only_where_land_is_on_both_sides(layout):
     lat = layout.lattice
     cost = pp.point_costs(layout.continent, layout.core, layout.belt)
@@ -185,23 +153,6 @@ def test_fallback_does_not_hide_other_errors(monkeypatch):
         pp.partition_plates_with_fallback(np.random.default_rng(1), None, 12, None, None, None)
 
 
-@pytest.mark.skipif(not pp._generation_rust.has_kernel("refine_boundaries_rs"), reason="Rust extension not built")
-@pytest.mark.parametrize("seed", [1, 2, 3])
-def test_rust_refinement_matches_the_numba_sweeps_exactly(seed, monkeypatch):
-    """The native sweeps (#1043) replay `_refine`'s arithmetic in the same order, so the
-    labels and every J in the history are bit-identical, not just close."""
-    layout = cratons_first_layout(seed, land_fraction=0.29).layout
-    cost = pp.point_costs(layout.continent, layout.core, layout.belt)
-    args = (layout.lattice, layout.initial_plate, cost, layout.core >= 0, pp.node_floor(1.0), layout.land)
-    rust_labels, rust_history = pp.refine_boundaries(*args)
-    monkeypatch.setattr(pp._generation_rust, "has_kernel", lambda name: False)
-    ref_labels, ref_history = pp.refine_boundaries(*args)
-    assert np.array_equal(rust_labels, ref_labels)
-    assert rust_history == ref_history
-    assert len(ref_history) > 2  # several sweeps moved points, so the comparison has teeth
-
-
-@pytest.mark.skipif(not pp._generation_rust.has_kernel("refine_boundaries_rs"), reason="Rust extension not built")
 def test_rust_refinement_rejects_out_of_range_labels():
     lat = lattice(SPACING)
     labels = np.zeros(lat.size, dtype=np.int64)

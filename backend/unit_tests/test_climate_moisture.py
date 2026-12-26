@@ -5,8 +5,6 @@ from dataclasses import fields, replace
 import numpy as np
 import pytest
 
-from app import healpix_faces
-from app.hydroclimate import lfpm
 from app.hydroclimate.climate_moisture import (
     AIR_DENSITY_KG_M3,
     DEFAULT_MOISTURE_PARAMS,
@@ -84,7 +82,7 @@ def test_two_seasons_close_water_ledger_and_remap(forcing):
     assert np.all(result.precipitation_mm >= 0)
     assert result.precipitation_mm.max() > 0
     for solution in result.seasons:
-        expected_tier = "scipy" if lfpm.solve_lfpm_rs is None else (
+        expected_tier = (
             "S3" if solution.relaxation_sweeps else "S1"
         )
         assert solution.solver_tier == expected_tier
@@ -214,17 +212,3 @@ def test_high_resolution_wind_uses_conservative_nside_32_moisture_parents():
     fine = np.arange(geometry.fine.npix, dtype=float)
     restricted = geometry.restrict(fine)
     np.testing.assert_allclose(restricted, fine.reshape(geometry.coarse.npix, 16).mean(axis=1))
-
-
-@pytest.mark.skipif(lfpm.solve_lfpm_rs is None, reason="native/SciPy comparison needs Rust")
-def test_no_rust_fallback_solves_the_same_graph(forcing, monkeypatch):
-    native = compute_seasonal_moisture(*forcing)
-    monkeypatch.setattr(lfpm, "solve_lfpm_rs", None)
-    monkeypatch.setattr(healpix_faces, "project_face_wind_rs", None)
-    reference = compute_seasonal_moisture(*forcing)
-    assert all(season.solver_tier == "scipy" for season in reference.seasons)
-    for actual, expected in zip(reference.seasons, native.seasons, strict=True):
-        assert actual.water.relative_ledger_residual < 1e-12
-        np.testing.assert_allclose(actual.water.vapor_kg_m2, expected.water.vapor_kg_m2, rtol=1e-10)
-        np.testing.assert_allclose(actual.water.cloud_kg_m2, expected.water.cloud_kg_m2, rtol=1e-10)
-    np.testing.assert_allclose(reference.precipitation_mm, native.precipitation_mm, rtol=1e-10)

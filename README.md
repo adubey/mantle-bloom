@@ -86,8 +86,9 @@ real model. They live at [mantle-bloom.com/lessons](https://mantle-bloom.com/les
   `backend/constraints.txt`). CI, the Docker image and the hosted service
   run CPython 3.14, so prefer that for identical simulation results.
 - **A stable Rust toolchain** (`cargo`, via [rustup](https://rustup.rs)) to
-  build the `mantle_bloom_rust` PyO3 extension; `./bin/setup.sh` builds it
-  for you. Set `MANTLE_BLOOM_SKIP_RUST=1` to skip it for backend-only work.
+  build the required `mantle_bloom_rust` PyO3 extension. `./bin/setup.sh` builds it
+  for you. If the backend reports an incompatible extension, run
+  `backend/.venv/bin/python bin/build_rust.py --locked` and restart the backend.
 - **Node.js 20+** (frontend: React + TypeScript + Vite — `npm ci` in
   `frontend/` pulls in everything, including TypeScript itself).
 

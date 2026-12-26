@@ -32,10 +32,7 @@ def _find_cargo() -> str:
     ):
         if candidate.is_file():
             return str(candidate)
-    raise SystemExit(
-        "cargo not found. Install Rust locally (e.g. `brew install rust` or https://rustup.rs) "
-        "or set MANTLE_BLOOM_SKIP_RUST=1 to skip building the Rust acceleration extension."
-    )
+    raise SystemExit("cargo not found. Install Rust locally (e.g. `brew install rust` or https://rustup.rs).")
 
 
 def _target_filename() -> str:
