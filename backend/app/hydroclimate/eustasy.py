@@ -656,11 +656,9 @@ def _partial_fill_volume_m3(
         float(np.sum(elevations[idx])), float(expected_sum), rtol=1e-9, atol=1e-6,
     ):
         return 0.0
-    base = (
-        _occupied_liquid_floor(world, elevations, ice_water_m)
-        if fill.get("use_occupied_floor", False)
-        else _liquid_floor(elevations, ice_water_m)
-    )
+    # Always integrate above the occupied liquid floor; `use_occupied_floor` is kept in the
+    # descriptor for schema compatibility with any future perched-lake follow-up (#1283).
+    base = _occupied_liquid_floor(world, elevations, ice_water_m)
     return total_water_volume_m3(base[idx], areas_m2[idx], float(fill["fill_level_m"]))
 
 
@@ -714,14 +712,17 @@ def _solve_partial_ocean_fill(
     ice_water_m: np.ndarray | None,
     target: float,
     tolerance_m3: float,
-) -> tuple[float, dict] | None:
+) -> tuple[float, dict | None] | None:
     """Resolve a discrete connected-ocean basin-spill gap via Branch B partial fill (#1321).
 
     Holds the main ocean at `nextafter(spill_level, -inf)` so `levels <= sea_level_m`
-    excludes the receiving basin from open ocean, and solves an explicit fill level
-    `b <= spill_level` on the deep receiving cells. Prefers filling above the occupied
-    liquid floor (glacier + booked lake + lake ice + river) when free capacity allows;
-    falls back to the base liquid floor when an inland lake is already perched above the sill.
+    excludes the receiving basin from open ocean, and solves a single common fill level
+    `b <= spill_level` on the deep receiving cells above the occupied liquid floor
+    (glacier w.e. + booked lake + lake ice + river). If multiple sub-basins share the
+    same sill threshold `s`, they receive one deterministic common level `b` (the fill is
+    an end-of-step accounting descriptor, not rendered or transferred to lakes). If the
+    excess exceeds the free capacity above existing trapped water (a perched inland lake),
+    returns `None` and leaves the residual visible rather than double-counting (#1283).
     """
     anchor = _seed_anchor(world, elevations, None, None)
     if anchor is None:
@@ -735,25 +736,25 @@ def _solve_partial_ocean_fill(
     main_level = float(np.nextafter(s, -np.inf))
     main_mask = levels <= main_level
     c_main = total_water_volume_m3(floor[main_mask], areas_m2[main_mask], main_level)
-    # If either endpoint already closes within tolerance, choose it with no partial fill.
+    # If the lower endpoint already closes within tolerance, choose it with no partial fill.
     if abs(c_main - target) <= tolerance_m3:
         return main_level, None
-    if abs(c_at - target) <= tolerance_m3:
-        return s, None
-    if not (c_below + tolerance_m3 < target < c_at - tolerance_m3):
-        return None
-    excess = target - c_main
     deep = newly_admitted & (floor < s)
-    if excess <= 0.0 or not np.any(deep):
-        return None
     occ = _occupied_liquid_floor(world, elevations, ice_water_m)
     deep_areas = areas_m2[deep]
     occ_deep = occ[deep]
     free_cap = total_water_volume_m3(occ_deep, deep_areas, s)
+    excess = target - c_main
     if excess > free_cap:
-        # Owner decision (#1321): never fall back to the bare floor inside an occupied/perched
-        # lake. Leaving the residual visible avoids double-counting until lake-over-sill spilling
-        # is handled separately under #1283.
+        # Owner decision (#1321): never accept an upper endpoint or bare-floor fill inside
+        # an occupied/perched lake. Leaving the residual visible avoids double-counting
+        # until lake-over-sill spilling is handled separately under #1283.
+        return None
+    if abs(c_at - target) <= tolerance_m3:
+        return s, None
+    if not (c_below + tolerance_m3 < target < c_at - tolerance_m3):
+        return None
+    if excess <= 0.0 or not np.any(deep):
         return None
     fill_level = _bisect_fill_level(occ_deep, deep_areas, excess, hi=s)
     fill_vol = total_water_volume_m3(occ_deep, deep_areas, fill_level)

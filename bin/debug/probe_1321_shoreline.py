@@ -628,8 +628,8 @@ def _run_row(args: argparse.Namespace) -> dict[str, Any]:
     real_update = eustasy.update_sea_level
     real_march_solve = hydrology._march_sea_level
 
-    def _update_spy(w: world_mod.World) -> None:
-        real_update(w)
+    def _update_spy(w: world_mod.World, *a: Any, **kw: Any) -> None:
+        real_update(w, *a, **kw)
         if w is fine:
             post_solve_snaps.append(_inventory_snapshot(w, gate._inventory_metrics(w)))
 

@@ -990,8 +990,11 @@ def test_probe_1321_stop_after_recovery_captures_failing_step(monkeypatch, tmp_p
     def fake_step(w, dt):
         w.steps_taken += 1
         w.elapsed_years += dt
+        # Exercise real keyword forwarding of eustasy.update_sea_level(w, partial_fill=True).
+        probe.eustasy.update_sea_level(w, partial_fill=True)
 
     monkeypatch.setattr(probe.world_mod, "step_world", fake_step)
+    monkeypatch.setattr(probe.eustasy, "update_sea_level", lambda w, *, partial_fill=False: None)
 
     def fake_inv(w):
         ok = w.steps_taken != 2

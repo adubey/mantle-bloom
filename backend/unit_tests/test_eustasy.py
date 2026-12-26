@@ -997,6 +997,17 @@ def test_evolution_occupied_and_perched_basin_partial_fill(monkeypatch):
     assert perched_world.partial_ocean_fill is None
     assert abs(eustasy.water_inventory_readout(perched_world)["water_inventory_residual_m3"]) > _solver_tolerance_m3(perched_world)
 
+    # Perched upper endpoint (target liquid = 1.199e13, within tolerance of bare c_at = 1.2e13,
+    # but basin is already full of 120 m lake water): must NOT snap to s = 0 m (#1321).
+    perched_upper = _make_saddle_world(
+        elevations, areas, total_budget=1.199e13 + 240.0e10,
+        lake_depth=np.array([0.0, 0.0, 120.0, 120.0]),
+    )
+    eustasy.update_sea_level(perched_upper, partial_fill=True)
+    assert perched_upper.partial_ocean_fill is None
+    assert perched_upper.sea_level_m < 0.0
+    assert abs(eustasy.water_inventory_readout(perched_upper)["water_inventory_residual_m3"]) > _solver_tolerance_m3(perched_upper)
+
 
 def test_evolution_partial_fill_respects_unequal_areas(monkeypatch):
     elevations = np.array([-1000.0, 0.0, -100.0, -100.0])

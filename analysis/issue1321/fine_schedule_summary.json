@@ -46,7 +46,8 @@
       "fixed_final_shoreline_ok": true,
       "fixed_conserved_changed": false,
       "start_hash_bit_identical": true,
-      "fixed_runtime_seconds": 483.99
+      "fixed_runtime_seconds": 483.99,
+      "note": "Pre-amendment capture (with bare-floor fallback). Under the 2026-12-26 owner decision removing that fallback, perched-lake-over-sill spilling (occupied_frac=1.3201) is left visibly exposed and tracked as a follow-up under #1283."
     },
     {
       "cohort": "eval20",
