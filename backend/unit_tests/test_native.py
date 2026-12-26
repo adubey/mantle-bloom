@@ -29,6 +29,35 @@ def test_unusable_extension_reports_forced_rebuild_before_stepping(fault, messag
     assert "backend/.venv/bin/python bin/build_rust.py --locked" in result.stderr
 
 
+@pytest.mark.parametrize("export", ["solve_lfpm_rs", "project_face_wind_rs"])
+def test_missing_climate_kernel_leaves_world_untouched(export):
+    code = f"""
+import mantle_bloom_rust as rust
+delattr(rust, {export!r})
+from app.world import World, step_world
+world = World(seed=42, simulate_plate_movement=False, simulate_climate_biomes=True)
+try:
+    step_world(world, 5000)
+except ImportError as exc:
+    assert {export!r} in str(exc) and "build_rust.py" in str(exc)
+else:
+    raise AssertionError("incomplete extension accepted")
+assert (world.steps_taken, world.elapsed_years) == (0, 0.0)
+"""
+    subprocess.run([sys.executable, "-c", code], env={**os.environ, "PYTHONPATH": str(BACKEND)}, check=True)
+
+
+def test_surface_kernel_loads_without_glacier_support():
+    code = """
+import mantle_bloom_rust as rust
+del rust.range_glacier_sia_step_rs
+from app import range_model
+assert range_model.available()
+assert not range_model.glacier_available()
+"""
+    subprocess.run([sys.executable, "-c", code], env={**os.environ, "PYTHONPATH": str(BACKEND)}, check=True)
+
+
 def test_native_consumers_cover_the_simulation_exports():
     # Keep the inventory out of the shared loader so changes to one Rust kernel
     # reach only the modules that use it in bin/list_affected_tests.py.

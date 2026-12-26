@@ -20,6 +20,17 @@ def client(monkeypatch):
     return TestClient(app, base_url="http://127.0.0.1", client=("127.0.0.1", 5000))
 
 
+def test_missing_glacier_kernel_only_disables_glacier_lesson(client, monkeypatch):
+    from fastapi import FastAPI
+    from app import lesson_routes, lesson_store
+
+    monkeypatch.delattr(range_model._rust, "range_glacier_sia_step_rs")
+    assert client.post("/range/api/new", json={"resolution_m": 2000}).status_code == 200
+    lessons = FastAPI()
+    lessons.include_router(lesson_routes.create_router(lesson_store.LessonStore(None)))
+    assert TestClient(lessons).get("/public/lessons/glacier?temp=2").status_code == 503
+
+
 def test_create_step_and_read_a_frame(client):
     assert client.get("/range/api/state").status_code == 404
     assert client.post("/range/api/new", json={"resolution_m": 2000}).status_code == 200

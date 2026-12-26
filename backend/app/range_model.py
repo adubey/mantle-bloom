@@ -19,7 +19,7 @@ from .range_tectonics import Collision, coarse_noise, flexure, gravitational_spr
 from ._native import require_rust
 
 try:
-    _rust = require_rust("range_surface_step_rs", "range_glacier_sia_step_rs")
+    _rust = require_rust("range_surface_step_rs")
 except ImportError:
     # Optional lesson routes report HTTP 503 when the solver cannot load.
     _rust = None
@@ -37,6 +37,17 @@ RUNOFF_COEFFICIENT = 0.65
 
 def available() -> bool:
     return _rust is not None
+
+
+def glacier_available() -> bool:
+    """The glacier lesson also needs the SIA kernel. Surface lessons can run without it."""
+    if not available():
+        return False
+    try:
+        require_rust("range_glacier_sia_step_rs")
+    except ImportError:
+        return False
+    return True
 
 
 @dataclass(frozen=True)

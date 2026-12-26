@@ -17,8 +17,11 @@ and [the Phase 2 checks](../analysis/issue1111/README.md).
 ## Stack
 
 The backend requires `mantle_bloom_rust`. Run `./bin/setup.sh` in each worktree.
-Each native consumer calls `_native.require_rust` at import to check the API version
-and the exports it uses. When changing an existing signature incompatibly, bump the
+Simulation modules call `_native.require_rust` at import to check the API version
+and the exports they use. Climate-enabled steps import the seasonal solver before
+changing the world. Range lessons check surface and glacier support separately so a
+missing glacier kernel only makes the glacier lesson unavailable (HTTP 503).
+When changing an existing signature incompatibly, bump the
 version in both `backend/rust/src/lib.rs` and `backend/app/_native.py`. To force a
 rebuild, run `backend/.venv/bin/python bin/build_rust.py --locked` and restart the
 backend. Python still handles inputs outside the native kernels' contracts, including
