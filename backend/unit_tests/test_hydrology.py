@@ -1030,3 +1030,25 @@ def test_solve_lakes_self_consistent_temp_skips_extra_calls_when_settled(monkeyp
         solve_kwargs={"substeps": 1, "is_ocean": is_ocean, "planet_radius_km": 6371.0},
     )
     assert calls == 1
+
+
+def test_lake_cap_handoff_mask_flips_with_snow_contrast():
+    # A bare bed-frozen lake cap whose snow-melt rate straddles accumulation when snow_contrast moves.
+    glacier_depth = np.array([0.0])
+    lake_depth = np.array([0.0])
+    lake_ice_m = np.array([1.0])
+    is_ocean = np.array([False])
+    dry_precip_mm = np.array([500.0])
+    bed_frozen_snow_mm = np.array([100.0])
+    temp_c = np.array([1.0])
+    amp_c = np.array([8.0])
+    keep = hydrology._lake_cap_handoff_mask(
+        glacier_depth, lake_depth, lake_ice_m, is_ocean, dry_precip_mm, bed_frozen_snow_mm,
+        temp_c, amp_c, allow_bare=True, ice_contrast=1.0, snow_contrast=0.0,
+    )
+    melt = hydrology._lake_cap_handoff_mask(
+        glacier_depth, lake_depth, lake_ice_m, is_ocean, dry_precip_mm, bed_frozen_snow_mm,
+        temp_c, amp_c, allow_bare=True, ice_contrast=1.0, snow_contrast=2.0,
+    )
+    assert bool(keep[0]) is True
+    assert bool(melt[0]) is False

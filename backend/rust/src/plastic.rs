@@ -1804,6 +1804,7 @@ mod tests {
                     &g.bare_acc,
                     &g.bare_sm,
                     1.0,
+                    1.0,
                     use_parallel,
                 );
                 assert_same_bits(&dom, &reference);
@@ -1861,6 +1862,7 @@ mod tests {
             Some(&bfs),
             &bare,
             &bare,
+            1.0,
             1.0,
             use_parallel,
         )

@@ -1534,10 +1534,8 @@ def step_ice(
     if (
         _glacier_rust.RUST_AVAILABLE
         and not _shape_is_custom()
-        and (
-            climate.resolved_snow_contrast == climate.ice_contrast
-            or _glacier_rust.has_kernel("SUPPORTS_SPLIT_ICE_CONTRAST")
-        )
+        and _glacier_rust.has_kernel("step_ice")
+        and _glacier_rust.has_kernel("SUPPORTS_SPLIT_ICE_CONTRAST")
     ):
         if rust_graph is None:
             graph_for_rust = (

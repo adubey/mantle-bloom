@@ -448,21 +448,26 @@ def _check_legacy_fixtures(fixture_dir: Path, persistence: Any, climate_mod: Any
                 all_ok = False
                 entry["error"] = "star_3000_current lost climate forcing snapshot"
             else:
+                from app import planet as planet_mod
+
                 conv = int(getattr(forcing, "forcing_convention", 0))
-                exp_ic = float(info["forcing_ice_contrast"])
-                if conv not in (2, 3):
+                expected_gains = planet_mod.surface_spectral_gains(reloaded)
+                if conv != 3:
                     all_ok = False
-                    entry["error"] = f"expected migrated forcing_convention in (2, 3), got {conv}"
+                    entry["error"] = f"expected migrated forcing_convention 3, got {conv}"
                 elif abs(float(forcing.resolved_ocean_radiative_factor) - float(forcing.radiative_factor)) == 0.0:
                     all_ok = False
                     entry["error"] = "migrated 3000 K ocean radiative factor unexpectedly equals legacy global factor"
-                elif conv == 2 and (
-                    forcing.snow_melt_gain is not None
-                    or forcing.ice_melt_gain is not None
-                    or float(forcing.ice_contrast) != exp_ic
+                elif (
+                    abs(float(forcing.resolved_snow_melt_gain) - expected_gains.snow.melt_gain) > 1e-12
+                    or abs(float(forcing.resolved_ice_melt_gain) - expected_gains.ice.melt_gain) > 1e-12
                 ):
                     all_ok = False
-                    entry["error"] = "convention-2 migration unexpectedly altered melt fields"
+                    entry["error"] = (
+                        f"migrated 3000 K melt gains mismatch: snow={forcing.resolved_snow_melt_gain} vs "
+                        f"{expected_gains.snow.melt_gain}, ice={forcing.resolved_ice_melt_gain} vs "
+                        f"{expected_gains.ice.melt_gain}"
+                    )
                 elif entry["first_load_rebuilds"] != 1 or not entry["prefer_current_rain"] or entry["resaved_load_rebuilds"] != 0:
                     all_ok = False
                     entry["error"] = (

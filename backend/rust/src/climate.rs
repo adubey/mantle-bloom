@@ -403,15 +403,27 @@ mod tests {
 
     #[test]
     fn test_rates_known_values() {
-        let (acc0, sm0, bm0) = node_rates_scalar(0.0, -10.0, 5.0, 500.0, 0.0, None, 1.0);
+        let (acc0, sm0, bm0) = node_rates_scalar(0.0, -10.0, 5.0, 500.0, 0.0, None, 1.0, 1.0);
         assert!((acc0 - 500.0e-3 * (RHO_WATER / RHO_ICE) * 1.0e6).abs() < 1e-6);
         assert_eq!(sm0, 0.0);
         assert_eq!(bm0, 0.0);
 
-        let (acc1, sm1, bm1) = node_rates_scalar(1500.0, -10.0, 5.0, 500.0, 0.05, Some(10.0), 1.0);
+        let (acc1, sm1, bm1) =
+            node_rates_scalar(1500.0, -10.0, 5.0, 500.0, 0.05, Some(10.0), 1.0, 1.0);
         assert!(acc1 > acc0);
         assert_eq!(sm1, 0.0);
         assert!(bm1 > 0.0);
+    }
+
+    #[test]
+    fn test_zero_snow_gain_shields_ice_only_when_snow_is_present() {
+        let (acc_s, sm_s, _) = node_rates_scalar(100.0, 2.0, 5.0, 1000.0, 0.0, None, 1.19, 0.0);
+        assert!(acc_s > 0.0);
+        assert_eq!(sm_s, 0.0);
+
+        let (acc_b, sm_b, _) = node_rates_scalar(100.0, 2.0, 5.0, 0.0, 0.0, None, 1.19, 0.0);
+        assert_eq!(acc_b, 0.0);
+        assert!(sm_b > 0.0);
     }
 }
 

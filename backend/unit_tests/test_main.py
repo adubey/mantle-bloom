@@ -4133,11 +4133,15 @@ def test_equivalent_atmosphere_switch_and_inactive_albedo_do_not_resolve_climate
 
     main._apply_controls_locked(session, w, main.ControlsRequest(atmosphere_mode="composition"), {})
     assert calls == []
-    # Snow albedo stays inactive for thermal solves until M4 (convention 3); ground albedo is active now.
+    # Under convention 3 (#1286 M4), snow/ice albedos each trigger one climate refresh when changed.
     main._apply_controls_locked(session, w, main.ControlsRequest(snow_albedo_short=0.4), {})
-    assert calls == []
-    main._apply_controls_locked(session, w, main.ControlsRequest(ground_albedo_short=0.4), {})
     assert len(calls) == 1
+    main._apply_controls_locked(session, w, main.ControlsRequest(snow_albedo_short=0.4), {})
+    assert len(calls) == 1
+    main._apply_controls_locked(session, w, main.ControlsRequest(ice_albedo_short=0.4), {})
+    assert len(calls) == 2
+    main._apply_controls_locked(session, w, main.ControlsRequest(ground_albedo_short=0.4), {})
+    assert len(calls) == 3
 
 
 def test_failed_climate_solve_rolls_back_atmosphere_and_cache(monkeypatch):

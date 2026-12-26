@@ -1248,6 +1248,27 @@ def test_legacy_planet_migration_clamps_invalid_atmosphere_mode_and_combined_pre
         persistence._validate_forcing_convention(w_dict)
 
 
+@pytest.mark.parametrize("missing_field", ["snow_melt_gain", "ice_melt_gain"])
+def test_validate_forcing_convention_rejects_incomplete_convention_3(missing_field):
+    from types import SimpleNamespace
+    from app.hydroclimate import climate
+
+    kwargs = dict(snow_melt_gain=1.0, ice_melt_gain=1.0)
+    kwargs[missing_field] = None
+    w = World(seed=7)
+    w.climate_cache = SimpleNamespace(
+        forcing=climate.ClimateForcing(
+            effective_axial_tilt_deg=23.5, pressure_factor=1.0,
+            year_factor_land=1.0, year_factor_ocean=1.0,
+            radiative_factor=1.0, spectral_gain=1.0, ice_contrast=1.0,
+            forcing_convention=3,
+            **kwargs,
+        ),
+    )
+    with pytest.raises(persistence.CorruptSaveError, match=missing_field):
+        persistence._validate_forcing_convention(w)
+
+
 def test_convention_2_to_3_migration_rebuilds_only_melt_changes(monkeypatch):
     from types import SimpleNamespace
     from app.hydroclimate import climate

@@ -241,13 +241,30 @@ def test_nondefault_forcing_render_parity(monkeypatch):
 
 
 def test_unequal_ocean_and_global_factor_render_parity(monkeypatch):
+    from app.hydroclimate import sea_ice
+
     w = stepped_world(seed=11, steps=1)
     w.star_temperature_k = 3000.0
+    w.solar_multiplier = 0.75
     w.ocean_albedo_short = 0.04
     w.ground_albedo_short = 0.45
+    w.ice_albedo_short = 0.65
+    w.snow_albedo_short = 0.85
     fields = climate.compute_climate(w, *climate.grid_dimensions(w.climate_density))
     assert fields.forcing.resolved_ocean_radiative_factor != fields.forcing.radiative_factor
+    assert fields.forcing.resolved_ice_melt_gain != fields.forcing.ice_contrast
     climate.publish_climate(w, fields)
+    # Confirm sea-ice grid balance responds strictly to resolved_ice_melt_gain (not legacy ice_contrast).
+    ice_new = sea_ice.climate_grid_balance(
+        w, fields.lat_deg, fields.ocean_temperature_c, fields.is_ocean, forcing=fields.forcing,
+    )
+    legacy_forcing = fields.forcing.__class__(
+        **{**fields.forcing.__dict__, "ice_melt_gain": fields.forcing.ice_contrast}
+    )
+    ice_legacy = sea_ice.climate_grid_balance(
+        w, fields.lat_deg, fields.ocean_temperature_c, fields.is_ocean, forcing=legacy_forcing,
+    )
+    assert np.any(ice_new.fraction != ice_legacy.fraction)
     rust_img = decode_png(render_image.render_png(w, "behrmann", "combined", 220, 122, None))
     force_python(monkeypatch)
     py_img = decode_png(render_image.render_png(w, "behrmann", "combined", 220, 122, None))
