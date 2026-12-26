@@ -418,6 +418,43 @@ def test_step_ice_split_gain_swapping_changes_surface_melt():
     assert not np.allclose(ice_a.surface_melt_depth_m, ice_b.surface_melt_depth_m)
 
 
+def test_step_ice_uniform_body_split_snow_and_ice_parity(monkeypatch):
+    # Isolate a single land center node surrounded by deep ocean so Rust takes the uniform-body path.
+    pts, nb, x, y, area = _make_sphere_patch(spacing_km=200.0, half_km=600.0)
+    n = len(pts)
+    center = int(np.argmin(np.hypot(x, y)))
+    is_ocean = np.ones(n, dtype=bool)
+    is_ocean[center] = False
+    bed = np.where(is_ocean, -10_000.0, 500.0)
+    prev_depth = np.zeros(n)
+    prev_depth[center] = 250.0
+    temp = np.full(n, -2.0)
+    amp = np.full(n, 10.0)
+    precip = np.full(n, 500.0)
+
+    def _run(snow_c, ice_c, use_rust):
+        climate = ice_sheet.SurfaceClimate(
+            precip, temp, amp, np.ones(n, dtype=bool), ice_contrast=ice_c, snow_contrast=snow_c,
+        )
+        with monkeypatch.context() as mp:
+            if not use_rust:
+                mp.setattr(_glacier_rust, "RUST_AVAILABLE", False)
+            return ice_sheet.step_ice(
+                pts, nb, area, bed, np.zeros(n), 0.0, prev_depth, climate,
+                np.zeros(n), is_ocean, 10.0,
+            )
+
+    d_rust_a, m_rust_a, ice_rust_a = _run(0.81, 1.19, True)
+    d_py_a, m_py_a, ice_py_a = _run(0.81, 1.19, False)
+    d_rust_b, _, _ = _run(1.19, 1.19, True)
+    assert len(ice_rust_a.bodies) == 1
+    assert len(ice_rust_a.bodies[0].nodes) == 1
+    _assert_close(d_rust_a, d_py_a)
+    _assert_close(m_rust_a, m_py_a)
+    _assert_close(ice_rust_a.surface_melt_depth_m, ice_py_a.surface_melt_depth_m)
+    assert d_rust_a[center] != pytest.approx(d_rust_b[center])
+
+
 @pytest.mark.parametrize("preset", ["approx-root-loose", "approx-pred", "approx-pred-tight", "approx-pred-v2"])
 def test_step_ice_approx_presets_match_python_across_substeps(monkeypatch, preset):
     """#1263 Avenue A presets (loose root tol, trial flotation cap, predictor-corrector)

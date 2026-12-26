@@ -3095,8 +3095,14 @@ _CLIMATE_FORCING_CONTROLS = (
 
 def _capture_controls_rollback(world: World, forcing_keys: tuple[str, ...]) -> dict:
     hydro = getattr(world, "hydrology_cache", None)
+    scalar_world = {
+        name: val
+        for name, val in vars(world).items()
+        if isinstance(val, (bool, int, float, str, type(None)))
+    }
     return {
         "scalars": {
+            **scalar_world,
             **{name: getattr(world, name) for name in forcing_keys},
             **{k: getattr(world, k) for k, _ in planet.ALBEDO_DEFAULT_FIELDS},
             "ocean_water_volume_m3": world.ocean_water_volume_m3,

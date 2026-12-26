@@ -4144,6 +4144,32 @@ def test_equivalent_atmosphere_switch_and_inactive_albedo_do_not_resolve_climate
     assert len(calls) == 3
 
 
+def test_failed_mixed_batch_rolls_back_non_forcing_controls(monkeypatch):
+    from app.hydroclimate import climate
+    from app.world import World
+
+    session = main._registry.create(enforce_limit=False)
+    w = World(seed=3)
+    w.simulate_climate_biomes = True
+    w.simulate_glacier_march = True
+    w.ice_albedo_short = 0.55
+    monkeypatch.setattr(climate, "climate_availability", lambda _w: "available")
+
+    def _boom(*_a, **_kw):
+        raise RuntimeError("climate solve boom")
+
+    monkeypatch.setattr(climate, "compute_climate", _boom)
+    with pytest.raises(RuntimeError, match="climate solve boom"):
+        main._apply_controls_locked(
+            session,
+            w,
+            main.ControlsRequest(ice_albedo_short=0.4, simulate_glacier_march=False),
+            {},
+        )
+    assert w.ice_albedo_short == 0.55
+    assert w.simulate_glacier_march is True
+
+
 def test_failed_climate_solve_rolls_back_atmosphere_and_cache(monkeypatch):
     from app.hydroclimate import climate
     from app.world import World

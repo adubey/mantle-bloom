@@ -273,12 +273,22 @@ def test_unequal_ocean_and_global_factor_render_parity(monkeypatch):
     snap = _render_rust.build_render_snapshot(w, "behrmann", "combined", 220, 122, None)
     assert snap is not None
     assert snap.ice_contrast == float(fields.forcing.resolved_ice_melt_gain)
+    seen_ice_contrasts = []
+    orig_render_snap = _render_rust.render_snapshot
+
+    def _spy_render_snap(snap_arg, *args, **kw):
+        seen_ice_contrasts.append(snap_arg.ice_contrast)
+        return orig_render_snap(snap_arg, *args, **kw)
+
+    monkeypatch.setattr(_render_rust, "render_snapshot", _spy_render_snap)
     for view in ("combined", "biome", "elevation"):
         rust_img = decode_png(render_image.render_png(w, "behrmann", view, 220, 122, None))
         with monkeypatch.context() as mp:
             force_python(mp)
             py_img = decode_png(render_image.render_png(w, "behrmann", view, 220, 122, None))
+        assert rust_img.shape == py_img.shape
         if rust_img.shape[2] == 4:
             np.testing.assert_array_equal(rust_img[:, :, 3], py_img[:, :, 3])
         diff = np.abs(rust_img[:, :, :3].astype(np.int16) - py_img[:, :, :3].astype(np.int16))
         assert float(diff.mean()) <= 1.5
+    assert seen_ice_contrasts == [float(fields.forcing.resolved_ice_melt_gain)] * 3
