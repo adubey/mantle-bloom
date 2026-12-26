@@ -1060,7 +1060,7 @@ def test_probe_1321_real_step_world_and_observe_trace_across_spill_gap():
     from app.elevation_lines import line_spacing_rad
     from app.world import World, step_world
 
-    from quad_fixtures import quad_plate
+    from .quad_fixtures import quad_plate
 
     plate = quad_plate(
         plate_id=1,
