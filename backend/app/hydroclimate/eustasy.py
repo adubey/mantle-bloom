@@ -637,6 +637,11 @@ def _partial_fill_volume_m3(
         return 0.0
     if int(fill.get("node_count", -1)) != len(elevations):
         return 0.0
+    # Without a hydrology anchor, `_ocean_connected_mask` falls back to the blind mask
+    # `elevations <= sea_level_m` (e.g. after a compact save load), which already floods
+    # the receiving basin. Adding partial fill on top would double-count it (#1321).
+    if _seed_anchor(world, elevations, None, None) is None:
+        return 0.0
     spill_m = float(fill["spill_level_m"])
     if float(sea_level_m) != float(np.nextafter(spill_m, -np.inf)):
         return 0.0
@@ -645,6 +650,11 @@ def _partial_fill_volume_m3(
         return 0.0
     idx = np.asarray(raw_idx, dtype=np.int64)
     if idx.ndim != 1 or idx.size == 0 or int(idx.min()) < 0 or int(idx.max()) >= len(elevations):
+        return 0.0
+    expected_sum = fill.get("elevations_sum")
+    if expected_sum is not None and not np.isclose(
+        float(np.sum(elevations[idx])), float(expected_sum), rtol=1e-9, atol=1e-6,
+    ):
         return 0.0
     base = (
         _occupied_liquid_floor(world, elevations, ice_water_m)
@@ -683,7 +693,9 @@ def _find_spill_bracket(
     return s, c_below, c_at, m_at & ~m_below
 
 
-def _bisect_fill_level(base_floor: np.ndarray, areas_m2: np.ndarray, target_excess: float, hi: float) -> float:
+def _bisect_fill_level(
+    base_floor: np.ndarray, areas_m2: np.ndarray, target_excess: float, hi: float,
+) -> float:
     lo = float(np.min(base_floor))
     hi = float(hi)
     for _ in range(_SOLVE_MAX_ITERS):
@@ -720,11 +732,16 @@ def _solve_partial_ocean_fill(
     if bracket is None:
         return None
     s, c_below, c_at, newly_admitted = bracket
-    if not (c_below + tolerance_m3 < target < c_at - tolerance_m3):
-        return None
     main_level = float(np.nextafter(s, -np.inf))
     main_mask = levels <= main_level
     c_main = total_water_volume_m3(floor[main_mask], areas_m2[main_mask], main_level)
+    # If either endpoint already closes within tolerance, choose it with no partial fill.
+    if abs(c_main - target) <= tolerance_m3:
+        return main_level, None
+    if abs(c_at - target) <= tolerance_m3:
+        return s, None
+    if not (c_below + tolerance_m3 < target < c_at - tolerance_m3):
+        return None
     excess = target - c_main
     deep = newly_admitted & (floor < s)
     if excess <= 0.0 or not np.any(deep):
@@ -744,11 +761,13 @@ def _solve_partial_ocean_fill(
     fill_vol = total_water_volume_m3(base_deep, deep_areas, fill_level)
     if abs(c_main + fill_vol - target) > tolerance_m3:
         return None
+    idx = np.nonzero(deep)[0]
     descriptor = {
         "spill_level_m": s,
         "fill_level_m": fill_level,
-        "node_indices": np.nonzero(deep)[0].astype(int).tolist(),
+        "node_indices": idx.astype(int).tolist(),
         "node_count": int(len(elevations)),
+        "elevations_sum": float(np.sum(elevations[idx])),
         "use_occupied_floor": use_occupied,
     }
     return main_level, descriptor
@@ -1053,7 +1072,7 @@ def set_water_inventory_multiplier(
 
 
 @trace.traced("Balancing sea level", trace.SURFACE, user=True)
-def update_sea_level(world: "World") -> None:
+def update_sea_level(world: "World", *, partial_fill: bool = False) -> None:
     """Re-solve `world.sea_level_m` against this step's hypsometry, holding the *total*
     surface-water budget (`world.ocean_water_volume_m3`) fixed and subtracting the part
     currently locked up in ice caps / glaciers / lakes and seas (`trapped_water_volume_m3`) so
@@ -1064,7 +1083,11 @@ def update_sea_level(world: "World") -> None:
     with the water depth under it taken at the level being solved (`_liquid_floor`, RFC 0015
     D6). Cheap enough to call unconditionally
     every step. Initializes the budget on first use (older saves / a freshly constructed
-    World)."""
+    World).
+
+    `partial_fill=True` (passed only by ordinary step evolution in `world.py`) resolves a
+    discrete connected-ocean basin-spill jump via `world.partial_ocean_fill` (#1321).
+    Generation snapping, settlement, and live edits leave it `False`."""
     _invalidate_water_inventory_readout(world)
     world.partial_ocean_fill = None
     if getattr(world, "ocean_water_volume_m3", None) is None:
@@ -1086,15 +1109,16 @@ def update_sea_level(world: "World") -> None:
     level = _solve_sea_level_connected(
         world, elevations, areas_m2, ocean_budget, ice_water_m=ice_water_m, strict_gap=False,
     )
-    tolerance_m3 = _SOLVE_TOLERANCE_M * float(np.sum(areas_m2)) / max(len(elevations), 1)
-    actual = ocean_water_volume_m3(world, elevations, areas_m2, level, ice_water_m=ice_water_m)
-    if abs(actual - ocean_budget) > tolerance_m3:
-        partial = _solve_partial_ocean_fill(
-            world, elevations, areas_m2, ice_water_m, ocean_budget, tolerance_m3,
-        )
-        if partial is not None:
-            world.sea_level_m, world.partial_ocean_fill = partial
-            return
+    if partial_fill:
+        tolerance_m3 = _SOLVE_TOLERANCE_M * float(np.sum(areas_m2)) / max(len(elevations), 1)
+        actual = ocean_water_volume_m3(world, elevations, areas_m2, level, ice_water_m=ice_water_m)
+        if abs(actual - ocean_budget) > tolerance_m3:
+            partial = _solve_partial_ocean_fill(
+                world, elevations, areas_m2, ice_water_m, ocean_budget, tolerance_m3,
+            )
+            if partial is not None:
+                world.sea_level_m, world.partial_ocean_fill = partial
+                return
     world.sea_level_m = level
 
 

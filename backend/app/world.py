@@ -1725,7 +1725,9 @@ def step_world_progress(world: World, years: float, *, motion_diagnostics: list[
         # holding the conserved ocean water volume fixed (see eustasy.py). Unconditional -- both
         # tectonics and erosion reshape the basins, and even a movement-and-climate-off step
         # should keep sea level self-consistent if a control just changed the water budget.
-        eustasy.update_sea_level(world)
+        # Only ordinary world evolution enables Branch B partial filling (#1321); generation
+        # snapping and live edits keep the strict single-level shoreline contract.
+        eustasy.update_sea_level(world, partial_fill=True)
 
         world.record_stats()
         done_units += 1

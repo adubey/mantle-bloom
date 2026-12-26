@@ -915,7 +915,7 @@ def test_evolution_saddle_gap_closes_via_partial_ocean_fill(monkeypatch, use_rus
     )
     world = _make_saddle_world(elevations, areas, total_budget=1.1e13)
 
-    eustasy.update_sea_level(world)
+    eustasy.update_sea_level(world, partial_fill=True)
     assert world.sea_level_m == float(np.nextafter(0.0, -np.inf))
     fill = world.partial_ocean_fill
     assert fill is not None
@@ -948,9 +948,22 @@ def test_evolution_saddle_gap_closes_via_partial_ocean_fill(monkeypatch, use_rus
 
     # Next solve at a representable budget clears stale partial_ocean_fill.
     world.ocean_water_volume_m3 = 8.9e12
-    eustasy.update_sea_level(world)
+    eustasy.update_sea_level(world, partial_fill=True)
     assert world.partial_ocean_fill is None
     assert abs(eustasy.water_inventory_readout(world)["water_inventory_residual_m3"]) <= _solver_tolerance_m3(world)
+
+    # Default update_sea_level (partial_fill=False, e.g. generation / live edits) never installs a fill.
+    world.ocean_water_volume_m3 = 1.1e13
+    eustasy.update_sea_level(world)
+    assert world.partial_ocean_fill is None
+
+    # Cache-less world (e.g. compact save load) returns zero partial fill so blind mask isn't double-counted.
+    eustasy.update_sea_level(world, partial_fill=True)
+    assert world.partial_ocean_fill is not None
+    world.hydrology_cache = None
+    assert eustasy.water_volume_for_sea_level(world, world.sea_level_m) == pytest.approx(
+        eustasy.water_volume_for_sea_level(world, world.sea_level_m, include_partial_fill=False), rel=1e-9,
+    )
 
 
 def test_evolution_occupied_and_perched_basin_partial_fill(monkeypatch):
@@ -967,7 +980,7 @@ def test_evolution_occupied_and_perched_basin_partial_fill(monkeypatch):
         lake_depth=np.array([0.0, 0.0, 60.0, 0.5]),
         lake_ice=np.array([0.0, 0.0, 5.0, 0.0]),
     )
-    eustasy.update_sea_level(occ_world)
+    eustasy.update_sea_level(occ_world, partial_fill=True)
     assert occ_world.partial_ocean_fill is not None
     assert occ_world.partial_ocean_fill["use_occupied_floor"] is True
     assert occ_world.partial_ocean_fill["fill_level_m"] == pytest.approx(-17.5)
@@ -978,7 +991,7 @@ def test_evolution_occupied_and_perched_basin_partial_fill(monkeypatch):
         elevations, areas, total_budget=1.1e13 + 240.0e10,
         lake_depth=np.array([0.0, 0.0, 120.0, 120.0]),
     )
-    eustasy.update_sea_level(perched_world)
+    eustasy.update_sea_level(perched_world, partial_fill=True)
     assert perched_world.partial_ocean_fill is not None
     assert perched_world.partial_ocean_fill["use_occupied_floor"] is False
     assert perched_world.partial_ocean_fill["fill_level_m"] == pytest.approx(-50.0)
@@ -993,8 +1006,50 @@ def test_evolution_partial_fill_respects_unequal_areas(monkeypatch):
         "app.plates.collect_all_accounting_areas_m2", lambda _p, _s: areas,
     )
     world = _make_saddle_world(elevations, areas, total_budget=1.1e13)
-    eustasy.update_sea_level(world)
+    eustasy.update_sea_level(world, partial_fill=True)
     assert world.partial_ocean_fill is not None
     # Excess 1.0e12 m^3 spread over 4.0e10 m^2 raises basin water 25 m from -100 m to -75 m.
     assert world.partial_ocean_fill["fill_level_m"] == pytest.approx(-75.0)
     assert abs(eustasy.water_inventory_readout(world)["water_inventory_residual_m3"]) <= _solver_tolerance_m3(world)
+
+
+@pytest.mark.parametrize("use_rust", [True, False])
+@pytest.mark.parametrize("budget", [1.001e13, 1.199e13])
+def test_evolution_saddle_tolerance_boundaries_choose_endpoint(monkeypatch, use_rust, budget):
+    if use_rust and not eustasy._glacier_rust.RUST_AVAILABLE:
+        pytest.skip("Rust eustasy kernel not built")
+    monkeypatch.setattr(eustasy._glacier_rust, "RUST_AVAILABLE", use_rust)
+    elevations = np.array([-1000.0, 0.0, -100.0, -100.0])
+    areas = np.full(4, 1.0e10)
+    monkeypatch.setattr(eustasy, "hypsometry", lambda _w: (elevations, areas))
+    monkeypatch.setattr(
+        "app.plates.collect_all_accounting_areas_m2", lambda _p, _s: areas,
+    )
+    world = _make_saddle_world(elevations, areas, total_budget=budget)
+    eustasy.update_sea_level(world, partial_fill=True)
+    assert world.partial_ocean_fill is None
+    assert abs(eustasy.water_inventory_readout(world)["water_inventory_residual_m3"]) <= _solver_tolerance_m3(world)
+
+
+def test_evolution_partial_fill_respects_glacier_and_elevation_sum_guard(monkeypatch):
+    elevations = np.array([-1000.0, 0.0, -100.0, -100.0])
+    areas = np.full(4, 1.0e10)
+    monkeypatch.setattr(eustasy, "hypsometry", lambda _w: (elevations, areas))
+    monkeypatch.setattr(
+        "app.plates.collect_all_accounting_areas_m2", lambda _p, _s: areas,
+    )
+    world = _make_saddle_world(elevations, areas, total_budget=1.1e13 + 0.917 * 20.0e10 * 2)
+    orig_collect = world.plates[0].collect
+    world.plates[0].collect = lambda name: (
+        np.array([0.0, 0.0, 20.0, 20.0]) if name == "glacier_depth" else orig_collect(name)
+    )
+    eustasy.update_sea_level(world, partial_fill=True)
+    assert world.partial_ocean_fill is not None
+    assert abs(eustasy.water_inventory_readout(world)["water_inventory_residual_m3"]) <= _solver_tolerance_m3(world)
+
+    # Reordered/changed elevations invalidate the stored fill descriptor.
+    altered = np.array([-1000.0, 0.0, -90.0, -100.0])
+    monkeypatch.setattr(eustasy, "hypsometry", lambda _w: (altered, areas))
+    assert eustasy.water_volume_for_sea_level(world, world.sea_level_m) == pytest.approx(
+        eustasy.water_volume_for_sea_level(world, world.sea_level_m, include_partial_fill=False), rel=1e-9,
+    )
