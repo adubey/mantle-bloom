@@ -847,6 +847,9 @@ hydroclimate/insolation.py        the annual heating index, the W/m² insolation
                      climate_moisture.py take arrays without importing climate.py (#1184)
 hydroclimate/sea_ice.py           annual floating sea-ice state from the climate grid (RFC 0015 D6)
                      for map renders and the point inspector, with no stored mass
+hydroclimate/ocean.py             Rust-default conservative HEALPix C-grid finite-volume ocean solver (#234):
+                     1.5-layer/barotropic shallow-water + donor-cell mixed-layer SST, skew-symmetric
+                     Coriolis, semi-implicit drag, and surface Ekman velocity (`backend/rust/src/ocean.rs`)
 hydroclimate/reservoirs.py        residence-time arithmetic for the water lesson (#1220): stock, annual outward
                      flow and the fixed rules that say when a quotient is allowed (still filling or
                      draining, interval sensitive, ocean-mask audit). Pure; no world or simulation
@@ -947,8 +950,8 @@ plate_summary.py     plate-overlap and inspector payload builders shared by the 
 hydro_inspector.py   river and lake inspector payload builders shared by the API and
                      offline river diagnostics
 inspector_format.py  stable coordinate rounding shared by API payload builders
-world_names.py       default world names in exoplanet style: a planet-free star name plus a
-                     lowercase discovery letter (#597), or a confirmed exoplanet in RFC 0025's bounds
+world_names.py       default world names in exoplanet style: a star name plus a lowercase
+                     discovery letter (#597)
 auth.py              the request guard, the owner's GitHub login, Google sign-in for free
                      accounts (#929) and signed session cookies (see #access-control above)
 billing.py           Polar subscription billing (#945): checkout, customer portal, and

@@ -3699,8 +3699,10 @@ export default function App() {
 
       {showSolarSystemConfig && (
         <SolarSystemConfigModal
+          worldName={generateName}
           planet={planetGenerate}
           axialTiltDeg={axialTiltDeg}
+          onWorldNameChange={setGenerateName}
           onPlanetChange={handlePlanetGenerateChange}
           onAxialTiltDegChange={setAxialTiltDeg}
           onClose={() => setShowSolarSystemConfig(false)}

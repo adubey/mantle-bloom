@@ -3,6 +3,7 @@ import type { PointerEvent as ReactPointerEvent } from "react";
 import ModalShell from "./ModalShell";
 import type { PlanetValues } from "./api";
 import { DEFAULT_AXIAL_TILT_DEG, DEFAULT_PLANET_VALUES } from "./uiDefaults";
+import { EXOPLANET_PRESETS, planetValuesForPreset } from "./exoplanetPresets";
 import {
   DENSITY_WARNING_MAX,
   DENSITY_WARNING_MIN,
@@ -32,8 +33,10 @@ import {
 export type SolarSystemSelection = "star" | "orbit" | "planet" | "tilt" | "rotation" | "moons";
 
 interface Props {
+  worldName: string;
   planet: PlanetValues;
   axialTiltDeg: number;
+  onWorldNameChange: (value: string) => void;
   onPlanetChange: (key: keyof PlanetValues, value: number) => void;
   onAxialTiltDegChange: (value: number) => void;
   onClose: () => void;
@@ -602,8 +605,10 @@ type DragState =
   | null;
 
 export default function SolarSystemConfigModal({
+  worldName,
   planet,
   axialTiltDeg,
+  onWorldNameChange,
   onPlanetChange,
   onAxialTiltDegChange,
   onClose,
@@ -611,10 +616,12 @@ export default function SolarSystemConfigModal({
   const svgRef = useRef<SVGSVGElement | null>(null);
   const [selected, setSelected] = useState<SolarSystemSelection>("planet");
   const [drag, setDrag] = useState<DragState>(null);
+  const [selectedPresetName, setSelectedPresetName] = useState("");
   const [lockDensity, setLockDensity] = useState(
     () => Math.abs(impliedBulkDensityEarth(planet.planetRadiusKm, planet.surfaceGravityMS2) - 1) < 0.01,
   );
   const dragging = drag?.kind ?? null;
+  const activePreset = EXOPLANET_PRESETS.find((p) => p.name === selectedPresetName) ?? null;
 
   const [starR, starG, starB] = blackbodyRgb(planet.starTemperatureK);
   const starColor = `rgb(${starR}, ${starG}, ${starB})`;
@@ -669,20 +676,71 @@ export default function SolarSystemConfigModal({
     svgRef.current.setPointerCapture?.(e.pointerId);
   };
 
+  const handlePresetChange = (presetName: string) => {
+    setSelectedPresetName(presetName);
+    if (!presetName) {
+      handleReset();
+      return;
+    }
+    const preset = EXOPLANET_PRESETS.find((p) => p.name === presetName);
+    if (!preset) return;
+    const nextValues = planetValuesForPreset(preset);
+    const keys = Object.keys(DEFAULT_PLANET_VALUES) as (keyof PlanetValues)[];
+    for (const key of keys) {
+      onPlanetChange(key, nextValues[key]);
+    }
+    onAxialTiltDegChange(DEFAULT_AXIAL_TILT_DEG);
+    onWorldNameChange(preset.name);
+    setLockDensity(true);
+  };
+
   const handleReset = () => {
     const keys = Object.keys(DEFAULT_PLANET_VALUES) as (keyof PlanetValues)[];
     for (const key of keys) {
       if (planet[key] !== DEFAULT_PLANET_VALUES[key]) onPlanetChange(key, DEFAULT_PLANET_VALUES[key]);
     }
     if (axialTiltDeg !== DEFAULT_AXIAL_TILT_DEG) onAxialTiltDegChange(DEFAULT_AXIAL_TILT_DEG);
+    setSelectedPresetName("");
     setLockDensity(true);
   };
 
   return (
     <ModalShell title="Solar system config" onClose={onClose} width={760} maxWidth="94vw" maxHeight="92vh" zIndex={210}>
+      <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "end", marginBottom: 8 }}>
+        <label style={{ display: "block", fontSize: 11, color: "#9aa3bc", flex: "1 1 200px" }}>
+          Planet name
+          <input
+            type="text"
+            value={worldName}
+            onChange={(e) => onWorldNameChange(e.target.value)}
+            placeholder="Leave blank for an automatic name"
+            style={{ display: "block", width: "100%", marginTop: 3, boxSizing: "border-box" }}
+          />
+        </label>
+        <label style={{ display: "block", fontSize: 11, color: "#9aa3bc", flex: "1 1 220px" }}>
+          Exoplanet preset
+          <select
+            value={selectedPresetName}
+            onChange={(e) => handlePresetChange(e.target.value)}
+            style={{ display: "block", width: "100%", marginTop: 3, boxSizing: "border-box" }}
+          >
+            <option value="">Earth (default)</option>
+            {EXOPLANET_PRESETS.map((preset) => (
+              <option key={preset.name} value={preset.name}>
+                {`${preset.name} (${preset.spectralType} · ${preset.planetRadiusEarth.toFixed(2)} R⊕ · ${preset.yearLengthEarthYears.toFixed(2)} yr)`}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      {activePreset && (
+        <div style={{ fontSize: 11, color: "#9aa3bc", marginBottom: 8 }}>
+          {`${activePreset.name}: ${activePreset.spectralType} (${activePreset.starTemperatureK} K) · ${activePreset.planetRadiusEarth.toFixed(2)} R⊕ · ${Math.round(activePreset.yearLengthEarthYears * EARTH_YEAR_DAYS)} d · ${activePreset.solarMultiplier.toFixed(2)}× sun. Earth-like density assumed for gravity; tilt, wobble, moons, day length, atmosphere, greenhouse, and water stay at Earth defaults.${activePreset.note ? ` ${activePreset.note}` : ""}`}
+        </div>
+      )}
       <div style={{ fontSize: 11, color: "#9aa3bc", marginBottom: 10 }}>
         Isometric view <strong style={{ color: "#c9d0e4" }}>(not to scale)</strong> — click the star,
-        orbit, planet, moons, or equator arrow to edit, or drag the dotted tilt axis handle.
+        orbit, planet, moons, or equator arrow to edit, or drag the dotted tilt axis.
       </div>
 
       <div style={{ border: "1px solid #2b3350", borderRadius: 8, overflow: "hidden", background: "#070b17", marginBottom: 12 }}>

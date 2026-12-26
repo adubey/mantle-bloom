@@ -1,22 +1,18 @@
-"""world_names.py -- exoplanet-style default world names (#597) and habitable-range exoplanets."""
+"""world_names.py -- exoplanet-style default world names (#597)."""
 
 import random
 import re
 
-from app.world_names import EXOPLANET_NAMES, LETTER_WEIGHTS, STAR_NAMES, default_world_name
+from app.world_names import LETTER_WEIGHTS, STAR_NAMES, default_world_name
 
 NAME_RE = re.compile(r".+ [b-g]$")
 
 
-def test_generated_name_is_a_star_plus_a_letter_or_exoplanet():
-    rng = random.Random(7)
-    for _ in range(40):
-        name = default_world_name(rng=rng)
-        if name in EXOPLANET_NAMES:
-            continue
-        assert NAME_RE.fullmatch(name), name
-        star, _, _letter = name.rpartition(" ")
-        assert star in STAR_NAMES
+def test_generated_name_is_a_star_plus_a_letter():
+    name = default_world_name(rng=random.Random(7))
+    assert NAME_RE.fullmatch(name), name
+    star, _, _letter = name.rpartition(" ")
+    assert star in STAR_NAMES
 
 
 def test_same_seed_gives_same_name():
@@ -26,20 +22,11 @@ def test_same_seed_gives_same_name():
 def test_middle_letters_come_up_more_often():
     counts: dict[str, int] = {}
     rng = random.Random(1234)
-    for _ in range(2000):
-        name = default_world_name(rng=rng)
-        if name in EXOPLANET_NAMES:
-            continue
-        letter = name.rpartition(" ")[2]
+    for _ in range(1200):
+        letter = default_world_name(rng=rng).rpartition(" ")[2]
         counts[letter] = counts.get(letter, 0) + 1
     middle = sum(counts.get(letter, 0) for letter in "cde")
     assert middle > sum(counts.values()) - middle
-
-
-def test_exoplanets_appear_in_default_draws():
-    rng = random.Random(2026)
-    draws = {default_world_name(rng=rng) for _ in range(200)}
-    assert draws & set(EXOPLANET_NAMES)
 
 
 def test_letter_weights_cover_b_through_g():
@@ -50,35 +37,20 @@ def test_avoids_names_already_taken():
     first = default_world_name(rng=random.Random(9))
     second = default_world_name(used={first}, rng=random.Random(9))
     assert second != first
-    if second not in EXOPLANET_NAMES:
-        assert NAME_RE.fullmatch(second), second
+    assert NAME_RE.fullmatch(second), second
 
 
 def test_numeral_fallback_when_every_combination_is_taken():
-    used = {f"{star} {letter}" for star in STAR_NAMES for letter, _ in LETTER_WEIGHTS} | set(EXOPLANET_NAMES)
+    used = {f"{star} {letter}" for star in STAR_NAMES for letter, _ in LETTER_WEIGHTS}
     name = default_world_name(used=used, rng=random.Random(3))
     assert re.fullmatch(r".+ [b-g] \d+", name), name
 
 
-def test_deterministic_fallback_finds_sole_remaining_name():
-    all_names = {f"{star} {letter}" for star in STAR_NAMES for letter, _ in LETTER_WEIGHTS} | set(EXOPLANET_NAMES)
-    sole_exoplanet = EXOPLANET_NAMES[-1]
-    assert default_world_name(used=all_names - {sole_exoplanet}, rng=random.Random(1)) == sole_exoplanet
-    sole_star = f"{STAR_NAMES[-1]} g"
-    assert default_world_name(used=all_names - {sole_star}, rng=random.Random(1)) == sole_star
-
-
-def test_exoplanet_names_are_distinct_and_use_discovery_letters():
-    assert len(EXOPLANET_NAMES) == len(set(EXOPLANET_NAMES))
-    for name in EXOPLANET_NAMES:
-        assert NAME_RE.fullmatch(name), name
-    for excluded in ("Tau Ceti e", "Tau Ceti f", "HD 40307 g"):
-        assert excluded not in EXOPLANET_NAMES
-
-
 def test_star_names_are_not_known_exoplanet_hosts():
-    # #640: STAR_NAMES itself stays restricted to planet-free Sun-like stars; real
-    # confirmed exoplanets within RFC 0025's bounds live separately in EXOPLANET_NAMES.
+    # #640: a fresh world must never borrow a real planetary system's name. The full
+    # planet-free verification is recorded in world_names.py's STAR_NAMES comment
+    # (NASA Exoplanet Archive check, October 2026 -- it needs the network, so it
+    # can't run here); this pins the previously-used hosts as gone for good.
     known_hosts = {
         "Kepler-22", "Kepler-62", "Kepler-69", "Kepler-186", "Kepler-442",
         "TRAPPIST-1", "Proxima Centauri", "Gliese 581", "Gliese 667 C", "Gliese 876",

@@ -9,18 +9,23 @@ import type { PlanetValues } from "../src/api";
 import { orbitRadiusVisual } from "../src/solarSystemMath";
 
 function Harness({
+  initialName = "18 Scorpii d",
   initialPlanet = DEFAULT_PLANET_VALUES,
   initialTilt = DEFAULT_AXIAL_TILT_DEG,
 }: {
+  initialName?: string;
   initialPlanet?: PlanetValues;
   initialTilt?: number;
 }) {
+  const [name, setName] = useState(initialName);
   const [planet, setPlanet] = useState<PlanetValues>(initialPlanet);
   const [tilt, setTilt] = useState(initialTilt);
   return (
     <SolarSystemConfigModal
+      worldName={name}
       planet={planet}
       axialTiltDeg={tilt}
+      onWorldNameChange={setName}
       onPlanetChange={(k, v) => setPlanet((prev) => ({ ...prev, [k]: v }))}
       onAxialTiltDegChange={setTilt}
       onClose={() => undefined}
@@ -97,5 +102,21 @@ describe("SolarSystemConfigModal", () => {
 
     const yearSlider = screen.getByRole("slider", { name: /Year length/i }) as HTMLInputElement;
     assert.ok(Math.abs(Number(yearSlider.value) - 10) < 0.5, `expected ~10 yr, got ${yearSlider.value}`);
+  });
+
+  it("allows renaming the planet and seeding parameters from an exoplanet preset", () => {
+    render(<Harness />);
+    const nameInput = screen.getByLabelText(/Planet name/i) as HTMLInputElement;
+    assert.equal(nameInput.value, "18 Scorpii d");
+    fireEvent.change(nameInput, { target: { value: "My Custom World" } });
+    assert.equal(nameInput.value, "My Custom World");
+
+    const presetSelect = screen.getByLabelText(/Exoplanet preset/i) as HTMLSelectElement;
+    fireEvent.change(presetSelect, { target: { value: "Kepler-442 b" } });
+    assert.equal(nameInput.value, "Kepler-442 b");
+
+    const radiusSlider = screen.getByRole("slider", { name: /Planet radius/i }) as HTMLInputElement;
+    assert.ok(Math.abs(Number(radiusSlider.value) - 1.34 * 6371) < 60);
+    assert.ok(screen.getByText(/Earth-like density assumed for gravity/i));
   });
 });
