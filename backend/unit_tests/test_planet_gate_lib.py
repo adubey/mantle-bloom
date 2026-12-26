@@ -776,3 +776,165 @@ def test_terminate_processes_stops_running_process():
     ])
     stepped._terminate_processes([process])
     assert process.poll() is not None
+
+
+def _load_probe_1321():
+    if str(DEBUG_DIR) not in sys.path:
+        sys.path.insert(0, str(DEBUG_DIR))
+    return _load("probe_1321_shoreline_for_tests", DEBUG_DIR / "probe_1321_shoreline.py")
+
+
+def test_probe_1321_select_entry_validates_label_index_and_seed(monkeypatch):
+    probe = _load_probe_1321()
+    monkeypatch.setattr(probe.planet_gate_lib, "cohort_entries", lambda cohort: [{"seed": 11}, {"seed": 42}])
+    label, index, entry, overrides = probe._select_entry("heldout", "large_low_g:1:42")
+    assert label == "large_low_g"
+    assert index == 1
+    assert entry["seed"] == 42
+    assert "planet_radius_km" in overrides
+    with pytest.raises(ValueError, match="seed"):
+        probe._select_entry("heldout", "large_low_g:1:999")
+    with pytest.raises(ValueError, match="Unknown G7 label"):
+        probe._select_entry("heldout", "bogus_label:0:11")
+    with pytest.raises(ValueError, match="Expected row spec"):
+        probe._select_entry("heldout", "large_low_g:1")
+
+
+def test_probe_1321_assert_inside_root_rejects_outside_module(tmp_path):
+    probe = _load_probe_1321()
+    inside = tmp_path / "backend" / "app" / "world.py"
+    outside = tmp_path.parent / "other" / "world.py"
+    assert probe._assert_inside_root("app.world", str(inside), tmp_path) == str(inside.resolve())
+    with pytest.raises(RuntimeError, match="provenance violation"):
+        probe._assert_inside_root("app.world", str(outside), tmp_path)
+
+
+def test_probe_1321_observe_trace_retains_pass_fail_pass_transient(monkeypatch):
+    probe = _load_probe_1321()
+    monkeypatch.setattr(probe.planet_gate_lib, "cohort_entries", lambda cohort: [{"seed": 11}])
+
+    class _StepWorld(_FakeWorld):
+        def __init__(self):
+            super().__init__()
+            self.plates = []
+            self.steps_taken = 0
+            self.sea_level_m = 0.0
+            self.ocean_water_volume_m3 = 1e12
+            self.hydrology_cache = None
+            self.climate_cache = None
+
+    seq = [True, False, True]
+    call_idx = itertools.count()
+
+    def fake_ledgers(world):
+        ok = seq[min(next(call_idx) % len(seq), len(seq) - 1)]
+        res = 0.0 if ok else 5e8
+        return {
+            "continental_balance_relative": 0.0,
+            "craton_balance_relative": 0.0,
+            "water_balance_relative": 0.0,
+            "water_ledgers_missing": [],
+            "water_inventory": {
+                "ocean_water_volume_m3": 1e12,
+                "liquid_ocean_water_volume_m3": 1e12 + res,
+                "trapped_water_volume_m3": 0.0,
+                "solver_tolerance_m3": 1e6,
+                "shoreline_residual_m3": res,
+                "shoreline_residual_relative": res / 1e12,
+                "budget_residual_relative": 0.0,
+                "checks": {
+                    "total_nonnegative": True,
+                    "liquid_nonnegative": True,
+                    "trapped_nonnegative": True,
+                    "trapped_within_total": True,
+                    "shoreline_matches_budget": ok,
+                    "multiplier_matches_budget": True,
+                },
+            },
+        }
+
+    w = _StepWorld()
+    monkeypatch.setattr(probe.gate, "_ledgers", fake_ledgers)
+    trace = probe.gate._new_trace(w)
+    for _ in range(3):
+        probe.gate._observe_trace(w, trace)
+    assert trace["steps_observed"] == 3
+    assert trace["inventory_checks"]["shoreline_matches_budget"] is False
+    assert probe.gate._trace_passed(trace) is False
+
+
+def test_probe_1321_stop_after_recovery_captures_failing_step(monkeypatch, tmp_path):
+    probe = _load_probe_1321()
+    monkeypatch.setattr(probe.planet_gate_lib, "cohort_entries", lambda cohort: [{"seed": 11, "node_density": 1}])
+
+    class _FakeRunWorld(_FakeWorld):
+        def __init__(self):
+            super().__init__()
+            self.plates = []
+            self.steps_taken = 0
+            self.sea_level_m = 0.0
+            self.ocean_water_volume_m3 = 1e12
+            self.hydrology_cache = None
+            self.climate_cache = None
+
+    monkeypatch.setattr(
+        probe.planet_gate_lib, "prepare_starting_world",
+        lambda entry, **kw: (_FakeRunWorld(), {"planned_age_myr": 0.0}),
+    )
+    monkeypatch.setattr(probe.gate, "_fork_world", lambda w: _FakeRunWorld())
+    monkeypatch.setattr(probe, "_collect_provenance", lambda root: {"head_sha": "abc"})
+    monkeypatch.setattr(probe, "_analyze_frozen_failure", lambda w: {"stub": True})
+    monkeypatch.setattr(probe.gate, "_event_counts", lambda w, since=None: (0, 0))
+
+    def fake_step(w, dt):
+        w.steps_taken += 1
+        w.elapsed_years += dt
+
+    monkeypatch.setattr(probe.world_mod, "step_world", fake_step)
+
+    def fake_inv(w):
+        ok = w.steps_taken != 2
+        res = 0.0 if ok else 5e8
+        return {
+            "ocean_water_volume_m3": 1e12,
+            "liquid_ocean_water_volume_m3": 1e12 + res,
+            "trapped_water_volume_m3": 0.0,
+            "solver_tolerance_m3": 1e6,
+            "shoreline_residual_m3": res,
+            "shoreline_residual_relative": res / 1e12,
+            "budget_residual_relative": 0.0,
+            "checks": {
+                "total_nonnegative": True,
+                "liquid_nonnegative": True,
+                "trapped_nonnegative": True,
+                "trapped_within_total": True,
+                "shoreline_matches_budget": ok,
+                "multiplier_matches_budget": True,
+            },
+        }
+
+    monkeypatch.setattr(probe.gate, "_inventory_metrics", fake_inv)
+    monkeypatch.setattr(probe.gate, "_ledgers", lambda w: {
+        "continental_balance_relative": 0.0,
+        "craton_balance_relative": 0.0,
+        "water_balance_relative": 0.0,
+        "water_ledgers_missing": [],
+        "water_inventory": fake_inv(w),
+    })
+
+    args = SimpleNamespace(
+        expected_root=str(REPO_ROOT),
+        cohort="heldout",
+        row="earth_control:0:11",
+        steps=5,
+        dt_years=1_000_000.0,
+        stop_after_recovery=True,
+        earth_parity=False,
+        out=str(tmp_path / "out.json"),
+    )
+    report = probe._run_row(args)
+    assert report["saw_failure"] is True
+    assert report["stopped_after_recovery"] is True
+    assert report["steps_executed"] == 3
+    assert report["worst_step_index"] == 2
+    assert report["trace_passed"] is False
