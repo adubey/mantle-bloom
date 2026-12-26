@@ -415,3 +415,19 @@ def test_day_length_and_pressure_damping_change_seasonal_winds():
     )
     assert np.max(np.abs(slow.annual_wind_u - base.annual_wind_u)) > 1e-3
     assert np.max(np.abs(damped.annual_wind_u - base.annual_wind_u)) > 1e-4
+
+
+def test_thermal_anomalies_fallback_matches_uniform_gains():
+    geom = climate_wind.build_wind_geometry(8, (16, 32))
+    params = climate_wind.SeasonalWindParams()
+    is_land = np.ones(geom.grid.npix, dtype=bool)
+    is_land[::2] = False
+    fallback = climate_wind._compute_thermal_anomalies(
+        is_land, 23.5, (0.0,), geom, params, 1.0,
+        spectral_gain=0.85, land_spectral_gain=None, ocean_spectral_gain=None,
+    )
+    explicit = climate_wind._compute_thermal_anomalies(
+        is_land, 23.5, (0.0,), geom, params, 1.0,
+        spectral_gain=0.85, land_spectral_gain=0.85, ocean_spectral_gain=0.85,
+    )
+    np.testing.assert_array_equal(fallback, explicit)

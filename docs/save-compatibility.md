@@ -458,3 +458,10 @@ extension: `persistence.save_kind` reports `"v5"` for a zip-manifest save and
 `"pickle"` for a legacy pickled save, and `load_world_bytes` reads both. The v1-v4
 pickle loaders stay so `bin/debug` diagnostics and old scripts keep reading old
 saves; nothing new is ever written as a pickle.
+
+
+## Issue #1286: Spectral albedo, composition, and `ClimateForcing` convention
+
+- New `World` scalars (`atmosphere_mode="manual"`, `co2_ppm=400.0`, `background_pressure_bar=1.0128447`, and the ten `{ground,vegetation,ocean,snow,ice}_albedo_{short,long}` defaults) are plain dataclass defaults, so older pickles and v5 manifests load seamlessly with manual Earth defaults.
+- **Legacy vs v5 validation:** Legacy pickles fall back from an invalid `atmosphere_mode` to `"manual"` with a warning log and clamp out-of-range numeric fields. v5 saves validate newly added #1286 fields (`atmosphere_mode`, `co2_ppm`, `background_pressure_bar`, albedos, and combined composition pressure) strictly and raise `CorruptSaveError` on invalid or tampered values.
+- **`ClimateForcing` snapshot schema:** Appends `forcing_convention: int = 1` and optional `None`-defaulted `ground_spectral_gain`, `vegetation_spectral_gain`, `ocean_spectral_gain`, `ocean_radiative_factor`, `snow_melt_gain`, and `ice_melt_gain` with `resolved_*` fallback accessors (`is None` check so explicit `0.0` is preserved). Malformed or unsupported future `forcing_convention` values raise `CorruptSaveError`. M2 writes convention `1`; M3 activates convention `2`; M4 activates convention `3`.

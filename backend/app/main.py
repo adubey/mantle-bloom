@@ -23,7 +23,7 @@ import numpy as np
 from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, RedirectResponse, StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictFloat, StrictInt
 from scipy.spatial import cKDTree
 
 from . import lesson_routes, lesson_store, public_routes, session_checkpoint
@@ -283,7 +283,27 @@ class PaintImportRequest(BaseModel):
     image_base64: str
 
 
-class GenerateRequest(BaseModel):
+class _PlanetSpectralAtmosphereMixin(BaseModel):
+    """Shared optional #1286 atmosphere and per-surface spectral albedo fields."""
+
+    atmosphere_pressure_bar: StrictFloat | StrictInt | None = None
+    greenhouse_optical_depth: StrictFloat | StrictInt | None = None
+    atmosphere_mode: str | None = None
+    co2_ppm: StrictFloat | StrictInt | None = None
+    background_pressure_bar: StrictFloat | StrictInt | None = None
+    ground_albedo_short: StrictFloat | StrictInt | None = None
+    ground_albedo_long: StrictFloat | StrictInt | None = None
+    vegetation_albedo_short: StrictFloat | StrictInt | None = None
+    vegetation_albedo_long: StrictFloat | StrictInt | None = None
+    ocean_albedo_short: StrictFloat | StrictInt | None = None
+    ocean_albedo_long: StrictFloat | StrictInt | None = None
+    snow_albedo_short: StrictFloat | StrictInt | None = None
+    snow_albedo_long: StrictFloat | StrictInt | None = None
+    ice_albedo_short: StrictFloat | StrictInt | None = None
+    ice_albedo_long: StrictFloat | StrictInt | None = None
+
+
+class GenerateRequest(_PlanetSpectralAtmosphereMixin):
     seed: int = 0
     # Reorient random worlds to keep initial land outside 10-degree polar caps; ignored
     # for sketches and premade worlds.
@@ -367,8 +387,6 @@ class GenerateRequest(BaseModel):
     # RFC 0025 planetary parameters (Earth defaults when omitted).
     planet_radius_km: float | None = None
     surface_gravity_m_s2: float | None = None
-    atmosphere_pressure_bar: float | None = None
-    greenhouse_optical_depth: float | None = None
     water_inventory_multiplier: float | None = None
     solar_multiplier: float | None = None
     star_temperature_k: float | None = None
@@ -469,7 +487,7 @@ class ExportHexGridRequest(BaseModel):
     frequency: int = geodesic.DEFAULT_FREQUENCY
 
 
-class ControlsRequest(BaseModel):
+class ControlsRequest(_PlanetSpectralAtmosphereMixin):
     # All optional and independently settable -- the UI's "Controls" window (see
     # StatsModal.tsx's "Controls" button) sends only whichever control the user actually
     # touched. Omitted fields leave that World attribute untouched. See World.sea_level_m/
@@ -530,8 +548,7 @@ class ControlsRequest(BaseModel):
     debug_diagnostics: bool | None = None
     # RFC 0025 live planetary forcing controls (Earth defaults; radius/gravity are
     # creation-only and rejected here if they would change the world).
-    atmosphere_pressure_bar: float | None = None
-    greenhouse_optical_depth: float | None = None
+    reset_atmosphere_to_earth: bool | None = None
     water_inventory_multiplier: float | None = None
     star_temperature_k: float | None = None
     obliquity_wobble_deg: float | None = None
@@ -1410,6 +1427,12 @@ def generate(world_id: str, req: GenerateRequest) -> StreamingResponse:
     session = _session_or_404(world_id)
     _validate_generate_resource_limits(req)
     _validate_planet_request_fields(req)
+    atmo_in = {k: getattr(req, k) for k in planet.ALL_ATMOSPHERE_FIELDS if getattr(req, k, None) is not None}
+    if atmo_in:
+        try:
+            planet.normalize_atmosphere_update({}, atmo_in)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
     if req.node_density not in NODE_DENSITY_CHOICES:
         raise HTTPException(status_code=400, detail=f"unknown node_density {req.node_density!r}; choices are {NODE_DENSITY_CHOICES}")
     if req.climate_density not in climate.CLIMATE_DENSITY_CHOICES:
@@ -1482,6 +1505,19 @@ def generate(world_id: str, req: GenerateRequest) -> StreamingResponse:
                 surface_gravity_m_s2=req.surface_gravity_m_s2,
                 atmosphere_pressure_bar=req.atmosphere_pressure_bar,
                 greenhouse_optical_depth=req.greenhouse_optical_depth,
+                atmosphere_mode=req.atmosphere_mode,
+                co2_ppm=req.co2_ppm,
+                background_pressure_bar=req.background_pressure_bar,
+                ground_albedo_short=req.ground_albedo_short,
+                ground_albedo_long=req.ground_albedo_long,
+                vegetation_albedo_short=req.vegetation_albedo_short,
+                vegetation_albedo_long=req.vegetation_albedo_long,
+                ocean_albedo_short=req.ocean_albedo_short,
+                ocean_albedo_long=req.ocean_albedo_long,
+                snow_albedo_short=req.snow_albedo_short,
+                snow_albedo_long=req.snow_albedo_long,
+                ice_albedo_short=req.ice_albedo_short,
+                ice_albedo_long=req.ice_albedo_long,
                 water_inventory_multiplier=req.water_inventory_multiplier,
                 solar_multiplier=req.solar_multiplier,
                 star_temperature_k=req.star_temperature_k,
@@ -2830,15 +2866,47 @@ def animation_recovery(world_id: str) -> dict:
 
 PLANET_CONTROL_FIELDS = (
     "planet_radius_km", "surface_gravity_m_s2", "atmosphere_pressure_bar",
-    "greenhouse_optical_depth", "water_inventory_multiplier", "solar_multiplier",
+    "greenhouse_optical_depth", "co2_ppm", "background_pressure_bar",
+    "ground_albedo_short", "ground_albedo_long", "vegetation_albedo_short", "vegetation_albedo_long",
+    "ocean_albedo_short", "ocean_albedo_long", "snow_albedo_short", "snow_albedo_long",
+    "ice_albedo_short", "ice_albedo_long",
+    "water_inventory_multiplier", "solar_multiplier",
     "star_temperature_k", "obliquity_wobble_deg", "obliquity_wobble_period_years",
     "moon_count", "moon_size_earth_moons", "moon_distance_km", "moon_wobble_coupling",
     "day_length_hours", "year_length_earth_years",
 )
 PLANET_CREATION_ONLY_FIELDS = ("planet_radius_km", "surface_gravity_m_s2")
+_DERIVED_DIAGNOSTIC_KEYS = (
+    "spectral_gain", "ice_contrast", "star_rgb", "tidal_index", "tidal_erosion_factor",
+    "radiative_factor", "ocean_radiative_factor", "pressure_factor",
+    "year_factor_land", "year_factor_ocean", "effective_axial_tilt_deg",
+    "boiling_point_c", "year_length_days",
+    "ocean_water_volume_m3", "liquid_ocean_water_volume_m3",
+    "trapped_water_volume_m3", "water_inventory_residual_m3", "earth_ocean_equivalent",
+    "effective_atmosphere_pressure_bar",
+    "effective_greenhouse_optical_depth", "co2_partial_pressure_bar",
+    "par_fraction", "surface_spectral_gains", "vegetation_light_factor",
+    "vegetation_co2_factor", "vegetation_productivity_factor", "validity_warnings",
+)
+
+
+def _pending_controls_response(base: dict, pending: dict, error: str | None) -> dict:
+    """Return proposed controls while suppressing stale derived diagnostics (#1286)."""
+    response = {**base, **pending, "pending": True, "diagnostics_pending": True}
+    for key in _DERIVED_DIAGNOSTIC_KEYS:
+        if key in response:
+            response[key] = None
+    if error:
+        response["controls_error"] = error
+    return response
 
 
 def _validate_planet_request_fields(req, fields=PLANET_CONTROL_FIELDS) -> None:
+    if getattr(req, "atmosphere_mode", None) is not None and req.atmosphere_mode not in planet.ATMOSPHERE_MODES:
+        raise HTTPException(
+            status_code=400,
+            detail=f"atmosphere_mode must be one of {planet.ATMOSPHERE_MODES}, got {req.atmosphere_mode!r}",
+        )
     for name in fields:
         value = getattr(req, name, None)
         if value is None:
@@ -2915,30 +2983,9 @@ def _apply_time_controls(world: World, req: ControlsRequest) -> None:
         world.glacier_max_substeps = int(req.glacier_max_substeps)
 
 
-def _validate_queued_planet_controls(session: WorldSession, req: ControlsRequest) -> None:
-    """Reject world-dependent invalid planet edits while an animation queue is accepting."""
-    snapshot = session.get_controls_snapshot()
-    if not snapshot:
-        return
-    for name in PLANET_CREATION_ONLY_FIELDS:
-        requested = getattr(req, name, None)
-        current = snapshot.get(name)
-        if requested is not None and current is not None and float(requested) != float(current):
-            raise HTTPException(
-                status_code=400,
-                detail=f"{name} is a creation-only planet property; regenerate the world to change it",
-            )
-    if req.water_inventory_multiplier is not None and req.sea_level_m is None:
-        reference = max(float(snapshot.get("reference_water_volume_m3") or 0.0), 0.0)
-        trapped = float(snapshot.get("trapped_water_volume_m3") or 0.0)
-        if float(req.water_inventory_multiplier) * reference < trapped:
-            raise HTTPException(
-                status_code=400,
-                detail=f"requested water budget is below the current trapped water {trapped:.6g} m^3",
-            )
-
-
-def _validate_controls_apply(world: World, req: ControlsRequest) -> None:
+def _validate_controls_apply(
+    world: World, req: ControlsRequest, *, allow_reset_followup: bool = False,
+) -> None:
     """Reject every world-dependent control failure before mutating anything."""
     for name in PLANET_CREATION_ONLY_FIELDS:
         requested = getattr(req, name, None)
@@ -2974,6 +3021,28 @@ def _validate_controls_apply(world: World, req: ControlsRequest) -> None:
             eustasy.validate_water_budget_representable(world, requested_budget, trapped_m3=trapped)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if getattr(req, "reset_atmosphere_to_earth", False):
+        # An internal drained batch may combine a queued reset with a subsequent valid edit
+        # (`WorldSession.try_queue_pending_controls`). Validate against Earth defaults (#1286).
+        atmo_in = {k: getattr(req, k) for k in planet.ALL_ATMOSPHERE_FIELDS if getattr(req, k, None) is not None}
+        if atmo_in:
+            if not allow_reset_followup:
+                raise HTTPException(
+                    status_code=400,
+                    detail="reset_atmosphere_to_earth cannot be combined with explicit atmosphere fields",
+                )
+            try:
+                planet.normalize_atmosphere_update(planet.EARTH_ATMOSPHERE_RESET, atmo_in)
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
+    else:
+        atmo_in = {k: getattr(req, k) for k in planet.ALL_ATMOSPHERE_FIELDS if getattr(req, k, None) is not None}
+        if atmo_in:
+            current_atmo = {k: getattr(world, k) for k in planet.ALL_ATMOSPHERE_FIELDS}
+            try:
+                planet.normalize_atmosphere_update(current_atmo, atmo_in)
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
     if req.split_method == "rift_lines":
         try:
             rift_damage.RiftLineParams.with_overrides(world.rift_line_params)
@@ -2990,10 +3059,21 @@ def _apply_planet_controls(world: World, req: ControlsRequest) -> None:
             )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if getattr(req, "reset_atmosphere_to_earth", False):
+        for name, default in planet.EARTH_ATMOSPHERE_RESET.items():
+            setattr(world, name, default)
+    if req.atmosphere_mode is not None:
+        world.atmosphere_mode = str(req.atmosphere_mode)
+    for name in ("atmosphere_pressure_bar", "greenhouse_optical_depth", "co2_ppm", "background_pressure_bar"):
+        value = getattr(req, name)
+        if value is not None:
+            setattr(world, name, float(value))
     for name in (
-        "atmosphere_pressure_bar", "greenhouse_optical_depth", "star_temperature_k",
+        "star_temperature_k",
         "obliquity_wobble_deg", "obliquity_wobble_period_years", "moon_size_earth_moons",
-        "moon_distance_km", "moon_wobble_coupling", "day_length_hours", "year_length_earth_years",
+        "day_length_hours", "year_length_earth_years",
+        "moon_distance_km", "moon_wobble_coupling",
+        *(k for k, _ in planet.ALBEDO_DEFAULT_FIELDS),
     ):
         value = getattr(req, name)
         if value is not None:
@@ -3005,18 +3085,82 @@ def _apply_planet_controls(world: World, req: ControlsRequest) -> None:
 # The controls that change what a climate solve produces: an edit that moves one of these on a world
 # that has a current climate re-solves it at once, so the maps follow the slider. No other edit
 # solves one, and neither does a request that repeats the values the world already has.
+# Active climate forcing controls under convention 3 (#1286 M3/M4).
 _CLIMATE_FORCING_CONTROLS = (
     "sea_level_m", "solar_multiplier", "ice_age_period_years", "wind_model", "water_inventory_multiplier",
-    "atmosphere_pressure_bar", "greenhouse_optical_depth", "star_temperature_k", "obliquity_wobble_deg",
+    "atmosphere_pressure_bar", "greenhouse_optical_depth", "atmosphere_mode", "co2_ppm",
+    "background_pressure_bar",
+    "ground_albedo_short", "ground_albedo_long",
+    "vegetation_albedo_short", "vegetation_albedo_long",
+    "ocean_albedo_short", "ocean_albedo_long",
+    "snow_albedo_short", "snow_albedo_long",
+    "ice_albedo_short", "ice_albedo_long",
+    "star_temperature_k", "obliquity_wobble_deg",
     "obliquity_wobble_period_years", "day_length_hours", "year_length_earth_years",
 )
 
 
 def _climate_forcing_key(world: World) -> tuple:
-    # Lunar edits affect climate only through tilt. In particular, dragging distance
-    # with coupling off must not re-solve the climate on every update (#1289).
-    controls = tuple(getattr(world, name) for name in _CLIMATE_FORCING_CONTROLS)
-    return (*controls, planet.effective_axial_tilt_deg(world))
+    # Active forcing equivalence: effective atmosphere (#1286) + lunar tilt only (#1289).
+    atmo = planet.effective_atmosphere(world)
+    atmo_keys = set(planet.ALL_ATMHERE_FIELDS)
+    controls = tuple(
+        getattr(world, name) for name in _CLIMATE_FORCING_CONTROLS if name not in atmo_keys
+    )
+    return (
+        *controls,
+        atmo.pressure_bar,
+        atmo.greenhouse_optical_depth,
+        planet.effective_axial_tilt_deg(world),
+    )
+
+
+def _capture_controls_rollback(world: World, forcing_keys: tuple[str, ...]) -> dict:
+    hydro = getattr(world, "hydrology_cache", None)
+    instance_dict = vars(world)
+    scalar_world = {
+        name: val
+        for name, val in instance_dict.items()
+        if isinstance(val, (bool, int, float, str, type(None)))
+    }
+    return {
+        "instance_keys": set(instance_dict.keys()),
+        "scalars": {
+            **scalar_world,
+            **{name: getattr(world, name) for name in forcing_keys},
+            **{k: getattr(world, k) for k, _ in planet.ALBEDO_DEFAULT_FIELDS},
+            "ocean_water_volume_m3": world.ocean_water_volume_m3,
+            "reference_water_volume_m3": world.reference_water_volume_m3,
+            "sea_level_m": world.sea_level_m,
+            "water_inventory_multiplier": world.water_inventory_multiplier,
+            "node_hillshade_cache": world.node_hillshade_cache,
+            "land_kdtree_cache": world.land_kdtree_cache,
+            "climate_cache": world.climate_cache,
+            "climate_cache_step": world.climate_cache_step,
+        },
+        "hydro": hydro,
+        "is_ocean": None if hydro is None or getattr(hydro, "is_ocean", None) is None else hydro.is_ocean.copy(),
+        "is_sea": None if hydro is None or getattr(hydro, "is_sea", None) is None else hydro.is_sea.copy(),
+    }
+
+
+def _restore_controls_rollback(world: World, saved: dict) -> None:
+    # Remove any class-default attribute materialized during the failed batch so older saves
+    # return to inheriting their class defaults cleanly (#1286 M4 round-4 review).
+    for name in list(vars(world).keys()):
+        if name not in saved["instance_keys"] and name not in saved["scalars"]:
+            delattr(world, name)
+    for name, old_val in saved["scalars"].items():
+        if name in saved["instance_keys"]:
+            setattr(world, name, old_val)
+        elif name in vars(world):
+            delattr(world, name)
+    hydro = saved["hydro"]
+    if hydro is not None:
+        if saved["is_ocean"] is not None:
+            hydro.is_ocean = saved["is_ocean"]
+        if saved["is_sea"] is not None:
+            hydro.is_sea = saved["is_sea"]
 
 
 def _apply_controls_locked(
@@ -3024,13 +3168,16 @@ def _apply_controls_locked(
     world: World,
     req: ControlsRequest,
     tuning_updates: dict[str, float],
+    *,
+    allow_reset_followup: bool = False,
 ) -> dict:
     """Apply validated control updates to `world` and `session`; caller holds session.lock."""
-    _validate_controls_apply(world, req)
+    _validate_controls_apply(world, req, allow_reset_followup=allow_reset_followup)
     # Whether the world's climate is current before this edit: only such a world is re-solved
     # after a forcing edit, and a direct and a queued edit follow the same rule (#1295).
     had_current_climate = climate.climate_availability(world) == "available"
     forcing_before = _climate_forcing_key(world) if had_current_climate else None
+    rollback = _capture_controls_rollback(world, _CLIMATE_FORCING_CONTROLS)
     # Water is applied before sea level; if both are supplied, the level view wins last.
     _apply_planet_controls(world, req)
     if req.sea_level_m is not None:
@@ -3075,7 +3222,15 @@ def _apply_controls_locked(
     for name, value in tuning_updates.items():
         setattr(world, name, float(value))
     if had_current_climate and world.simulate_climate_biomes and _climate_forcing_key(world) != forcing_before:
-        climate.publish_climate(world, climate.compute_climate(world, *climate.grid_dimensions(world.climate_density)))
+        try:
+            climate.publish_climate(
+                world, climate.compute_climate(world, *climate.grid_dimensions(world.climate_density)),
+            )
+        except Exception:
+            # Roll back mutated forcing, albedo, water budget, masks, and cache so a failed
+            # solve never leaves a half-applied world (#1286).
+            _restore_controls_rollback(world, rollback)
+            raise
     state = _controls_state(world)
     session.set_controls_snapshot(state)
     session.set_last_controls_error(None)
@@ -3092,7 +3247,10 @@ def _apply_pending_controls_locked(
     try:
         req = ControlsRequest(**pending)
         tuning_updates = _validate_controls_request(req)
-        _apply_controls_locked(session, world, req, tuning_updates)
+        _apply_controls_locked(
+            session, world, req, tuning_updates,
+            allow_reset_followup=bool(pending.get("reset_atmosphere_to_earth")),
+        )
         return True
     except Exception as exc:  # noqa: BLE001 -- queued control error must not crash an active animation
         detail = exc.detail if isinstance(exc, HTTPException) else str(exc)
@@ -3111,24 +3269,19 @@ def set_controls(world_id: str, req: ControlsRequest) -> dict:
     session = _session_or_404(world_id)
     tuning_updates = _validate_controls_request(req)
     updates = {k: v for k, v in req.model_dump().items() if v is not None}
-    job = session.get_animation_job()
-    if job is not None and job.is_active():
-        _validate_queued_planet_controls(session, req)
-    queued, pending = session.try_queue_pending_controls(updates)
+    try:
+        queued, base_snapshot, unapplied = session.try_queue_pending_controls(updates)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     if queued:
-        base = session.get_controls_snapshot() or {}
-        response = {**base, **pending, "pending": True}
-        error = session.pop_last_controls_error()
-        if error:
-            response["controls_error"] = error
-        return response
+        return _pending_controls_response(base_snapshot or {}, unapplied, session.pop_last_controls_error())
     with session.lock:
         _hydrate_locked(session)
         world = _require_world(session)
         state = _apply_controls_locked(session, world, req, tuning_updates)
         # Sea level and climate change what the viewer's renders show.
         _world_changed(session)
-        return {**state, "pending": False}
+        return {**state, "pending": False, "diagnostics_pending": False}
 
 
 @app.get("/worlds/{world_id}/controls")
@@ -3136,18 +3289,19 @@ def get_controls(world_id: str) -> dict:
     session = _session_or_404(world_id)
     job = session.get_animation_job()
     if job is not None and job.is_active():
-        snap = session.get_controls_snapshot()
+        snap, unapplied = session.get_proposed_controls_state()
         if snap is not None:
-            pending = session.get_pending_controls()
-            response = {**snap, **pending, "pending": bool(pending)}
             error = session.pop_last_controls_error()
+            if unapplied:
+                return _pending_controls_response(snap, unapplied, error)
+            response = {**snap, "pending": False, "diagnostics_pending": False}
             if error:
                 response["controls_error"] = error
             return response
     with session.lock:
         state = _controls_state(_require_world(session))
         session.set_controls_snapshot(state)
-        response = {**state, "pending": False}
+        response = {**state, "pending": False, "diagnostics_pending": False}
         error = session.pop_last_controls_error()
         if error:
             response["controls_error"] = error
@@ -3155,16 +3309,26 @@ def get_controls(world_id: str) -> dict:
 
 
 def planet_controls_state(world: World) -> dict:
-    """Planet scalar controls plus derived diagnostics and validity warnings (RFC 0025 G1)."""
+    """Planet scalar controls plus derived diagnostics and validity warnings (RFC 0025 G1, #1286)."""
     water = eustasy.water_inventory_readout(world)
     star = planet.star_spectrum(world.star_temperature_k)
+    atmo = planet.effective_atmosphere(world)
+    gains = planet.surface_spectral_gains(world)
+    prod = planet.vegetation_productivity_factor(world, atmosphere=atmo)
     tidal = planet.tidal_index(world)
+    ocean_rf = planet.radiative_factor(
+        world, spectral_gain=gains.ocean.raw_gain, greenhouse_optical_depth=atmo.greenhouse_optical_depth
+    )
     amplitude, period = planet.effective_wobble(world)
     return {
         "planet_radius_km": world.planet_radius_km,
         "surface_gravity_m_s2": world.surface_gravity_m_s2,
         "atmosphere_pressure_bar": world.atmosphere_pressure_bar,
         "greenhouse_optical_depth": world.greenhouse_optical_depth,
+        "atmosphere_mode": atmo.mode,
+        "co2_ppm": atmo.co2_ppm,
+        "background_pressure_bar": atmo.background_pressure_bar,
+        **{k: float(getattr(world, k)) for k, _ in planet.ALBEDO_DEFAULT_FIELDS},
         "water_inventory_multiplier": world.water_inventory_multiplier,
         "reference_water_volume_m3": water["reference_water_volume_m3"],
         "solar_multiplier": world.solar_multiplier,
@@ -3183,6 +3347,23 @@ def planet_controls_state(world: World) -> dict:
         "bulk_density_earth": planet.bulk_density_earth(world),
         "spectral_gain": star.spectral_gain,
         "ice_contrast": star.ice_contrast,
+        "par_fraction": gains.par_fraction,
+        "surface_spectral_gains": {
+            s: {
+                "short_albedo": gains.by_surface(s).short_albedo,
+                "long_albedo": gains.by_surface(s).long_albedo,
+                "absorbed": gains.by_surface(s).absorbed,
+                "raw_gain": gains.by_surface(s).raw_gain,
+                "melt_gain": gains.by_surface(s).melt_gain,
+            }
+            for s in planet.SURFACE_CLASSES
+        },
+        "vegetation_light_factor": prod.light_factor,
+        "vegetation_co2_factor": prod.co2_factor,
+        "vegetation_productivity_factor": prod.multiplier,
+        "effective_atmosphere_pressure_bar": atmo.pressure_bar,
+        "effective_greenhouse_optical_depth": atmo.greenhouse_optical_depth,
+        "co2_partial_pressure_bar": atmo.co2_partial_pressure_bar,
         "star_rgb": list(star.rgb),
         "tidal_index": tidal,
         "tidal_range_m": planet.tidal_range_m(world),
@@ -3190,11 +3371,12 @@ def planet_controls_state(world: World) -> dict:
         "effective_obliquity_wobble_period_years": period,
         "tidal_erosion_factor": planet.tidal_erosion_factor(tidal),
         "radiative_factor": planet.radiative_factor(world),
+        "ocean_radiative_factor": ocean_rf,
         "pressure_factor": planet.pressure_factor(world),
         "year_factor_land": planet.year_factor_land(world),
         "year_factor_ocean": planet.year_factor_ocean(world),
         "effective_axial_tilt_deg": planet.effective_axial_tilt_deg(world),
-        "boiling_point_c": planet.boiling_point_c(world.atmosphere_pressure_bar),
+        "boiling_point_c": planet.boiling_point_c(atmo.pressure_bar),
         "year_length_days": world.year_length_earth_years * planet.EARTH_YEAR_DAYS,
         "earth_ocean_volume_m3": planet.EARTH_OCEAN_VOLUME_M3,
         "ocean_water_volume_m3": water["ocean_water_volume_m3"],

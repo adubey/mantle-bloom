@@ -136,3 +136,35 @@ def test_rust_step_matches_python(monkeypatch):
     for i, field in enumerate(fields):
         for other in fields[i + 1:]:
             assert not np.shares_memory(field, other)
+
+
+def test_equilibrium_temperature_uses_separate_ground_and_ocean_gains():
+    from types import SimpleNamespace
+    from app.hydroclimate import climate
+    from app.world import World
+
+    grid = SimpleNamespace(npix=8, lat_rad=np.linspace(-1.0, 1.0, 8))
+    world = World(
+        seed=5,
+        star_temperature_k=3000.0,
+        ground_albedo_short=0.45,
+        ocean_albedo_short=0.05,
+    )
+    is_ocean = np.zeros(grid.npix, dtype=bool)
+    is_ocean[grid.npix // 2 :] = True
+    elevation = np.zeros(grid.npix, dtype=float)
+    temp = atmosphere_cfd._equilibrium_temperature(world, grid, is_ocean, elevation)
+    assert temp.shape == (grid.npix,)
+    forcing = climate.ClimateForcing.from_world(world)
+    assert forcing.resolved_ground_gain != forcing.resolved_ocean_gain
+    assert forcing.resolved_ground_gain != forcing.spectral_gain
+    lat_deg = np.degrees(grid.lat_rad)
+    insolation = climate.compute_heating_index(lat_deg, forcing.effective_axial_tilt_deg, 1.0)
+    expected_land = climate.compute_land_temperature(
+        insolation, elevation[:, None], world=world, spectral_gain=forcing.resolved_ground_gain,
+    )[:, 0]
+    expected_ocean = climate.compute_ocean_temperature_baseline(
+        insolation, grid.npix, 1, world=world, spectral_gain=forcing.resolved_ocean_gain,
+    )[:, 0]
+    np.testing.assert_allclose(temp[~is_ocean], expected_land[~is_ocean])
+    np.testing.assert_allclose(temp[is_ocean], expected_ocean[is_ocean])

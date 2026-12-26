@@ -22,6 +22,7 @@ import contextlib
 import contextvars
 import dataclasses
 import io
+import math
 import json
 import zipfile
 from typing import BinaryIO
@@ -200,32 +201,147 @@ def load_world_name_file(file: BinaryIO, *, enforce_size_limits: bool | None = N
     return name if isinstance(name, str) and name else None
 
 
-def _migrate_legacy_planet_ranges(world: World) -> None:
+def _migrate_legacy_planet_ranges(world: World, *, is_v5: bool = False) -> None:
     """Clamp pre-RFC-0025 out-of-range scalar controls to the supported range on load.
 
-    The old controls route accepted any finite `solar_multiplier` (including negative values);
-    RFC 0025 bounds it to 0.25–2.0 and the radiative helper rejects negative values. Legacy
-    saves are clamped to the nearest supported bound so they remain loadable and renderable.
+    For v5 saves, newly added #1286 fields (`atmosphere_mode`, `co2_ppm`,
+    `background_pressure_bar`, and the 10 spectral albedos) are validated strictly and raise
+    `CorruptSaveError` rather than silently repairing tampered state.
     """
+    import logging
+
     from . import planet
 
+    new_numeric = set(planet.ALBEDO_FIELD_BOUNDS) | set(planet.COMPOSITION_FIELD_BOUNDS)
+    mode = getattr(world, "atmosphere_mode", planet.EARTH_ATMOSPHERE_MODE)
+    if mode not in planet.ATMOSPHERE_MODES:
+        if is_v5:
+            raise CorruptSaveError(
+                f"v5 save has invalid atmosphere_mode {mode!r}; expected one of {planet.ATMOSPHERE_MODES}"
+            )
+        logging.getLogger(__name__).warning(
+            "legacy save had invalid atmosphere_mode %r; falling back to %r",
+            mode, planet.EARTH_ATMOSPHERE_MODE,
+        )
+        world.atmosphere_mode = planet.EARTH_ATMOSPHERE_MODE
+    new_defaults = {
+        **dict(planet.ALBEDO_DEFAULT_FIELDS),
+        "co2_ppm": planet.EARTH_CO2_PPM,
+        "background_pressure_bar": planet.EARTH_BACKGROUND_PRESSURE_BAR,
+    }
     for name in planet.FIELD_BOUNDS:
         if not hasattr(world, name):
             continue
         value = getattr(world, name)
         try:
             planet.validate_field(name, value)
-        except ValueError:
+        except ValueError as exc:
+            if is_v5 and name in new_numeric:
+                raise CorruptSaveError(f"v5 save has invalid {name}={value!r}: {exc}") from exc
             lo, hi = planet.FIELD_BOUNDS[name]
-            try:
-                numeric = float(value)
-            except (TypeError, ValueError):
+            if isinstance(value, bool):
+                if name in new_defaults:
+                    setattr(world, name, new_defaults[name])
+                    continue
                 numeric = lo
+            else:
+                try:
+                    numeric = float(value)
+                except (TypeError, ValueError):
+                    if name in new_defaults:
+                        setattr(world, name, new_defaults[name])
+                        continue
+                    numeric = lo
             if not np.isfinite(numeric):
+                if name in new_defaults:
+                    setattr(world, name, new_defaults[name])
+                    continue
                 numeric = lo
             if name == "moon_count":
                 numeric = int(min(max(round(numeric), lo), hi))
             setattr(world, name, min(max(numeric, lo), hi))
+    if getattr(world, "atmosphere_mode", planet.EARTH_ATMOSPHERE_MODE) == "composition":
+        co2 = float(getattr(world, "co2_ppm", planet.EARTH_CO2_PPM))
+        max_bg = planet.COMBINED_PRESSURE_BOUNDS_BAR[1] * (1.0 - co2 * 1e-6)
+        bg = float(getattr(world, "background_pressure_bar", planet.EARTH_BACKGROUND_PRESSURE_BAR))
+        if bg > max_bg + math.ulp(max_bg):
+            if is_v5:
+                raise CorruptSaveError(
+                    f"v5 save has combined pressure exceeding 10 bar at co2_ppm={co2:g}, "
+                    f"background_pressure_bar={bg:g}"
+                )
+            world.background_pressure_bar = max_bg
+
+
+_SUPPORTED_FORCING_CONVENTIONS = frozenset({1, 2, 3})
+
+
+def _validate_forcing_convention(world: World) -> None:
+    from .hydroclimate import climate
+
+    cache = getattr(world, "climate_cache", None)
+    if cache is None:
+        return
+    forcing = getattr(cache, "forcing", None)
+    if forcing is None:
+        return
+    if not isinstance(forcing, climate.ClimateForcing):
+        raise CorruptSaveError(f"malformed climate forcing object: {type(forcing).__name__}")
+    convention = getattr(forcing, "forcing_convention", 1)
+    if isinstance(convention, bool) or not isinstance(convention, int) or convention not in _SUPPORTED_FORCING_CONVENTIONS:
+        raise CorruptSaveError(
+            f"unsupported or malformed climate forcing_convention {convention!r}; "
+            f"supported conventions are {sorted(_SUPPORTED_FORCING_CONVENTIONS)}"
+        )
+    from . import planet
+
+    for field_name in (
+        "ground_spectral_gain",
+        "vegetation_spectral_gain",
+        "ocean_spectral_gain",
+        "snow_melt_gain",
+        "ice_melt_gain",
+    ):
+        value = getattr(forcing, field_name, None)
+        if value is None:
+            continue
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0.0:
+            raise CorruptSaveError(f"malformed climate forcing {field_name}={value!r}: expected finite nonnegative number")
+        if field_name in ("snow_melt_gain", "ice_melt_gain"):
+            lo, hi = planet.MELT_GAIN_RANGE
+            if not (lo <= float(value) <= hi):
+                raise CorruptSaveError(
+                    f"malformed climate forcing {field_name}={value!r}: expected finite number in [{lo}, {hi}]"
+                )
+    if convention >= 2:
+        for field_name in (
+            "ground_spectral_gain",
+            "vegetation_spectral_gain",
+            "ocean_spectral_gain",
+            "ocean_radiative_factor",
+        ):
+            if getattr(forcing, field_name, None) is None:
+                raise CorruptSaveError(
+                    f"incomplete convention-{convention} climate forcing: missing required {field_name}"
+                )
+    if convention >= 3:
+        for field_name in ("snow_melt_gain", "ice_melt_gain"):
+            if getattr(forcing, field_name, None) is None:
+                raise CorruptSaveError(
+                    f"incomplete convention-{convention} climate forcing: missing required {field_name}"
+                )
+    ocean_rf = getattr(forcing, "ocean_radiative_factor", None)
+    if ocean_rf is not None:
+        if (
+            isinstance(ocean_rf, bool)
+            or not isinstance(ocean_rf, (int, float))
+            or not math.isfinite(ocean_rf)
+            or not (planet.RADIATIVE_FACTOR_MIN <= float(ocean_rf) <= planet.RADIATIVE_FACTOR_MAX)
+        ):
+            raise CorruptSaveError(
+                f"malformed climate forcing ocean_radiative_factor={ocean_rf!r}: "
+                f"expected finite number in [{planet.RADIATIVE_FACTOR_MIN}, {planet.RADIATIVE_FACTOR_MAX}]"
+            )
 
 
 def _restore_incompatible_planet_climate_cache(world: World) -> None:
@@ -239,9 +355,48 @@ def _restore_incompatible_planet_climate_cache(world: World) -> None:
     consistent forcing snapshot. A genuinely unstepped save keeps its empty cache.
     """
     cache = getattr(world, "climate_cache", None)
-    if cache is None or getattr(cache, "forcing", None) is not None:
+    if cache is None:
         return
-    if getattr(world, "solar_multiplier", 1.0) == 1.0:
+    forcing = getattr(cache, "forcing", None)
+    if forcing is not None:
+        # Rebuild a convention-<3 cache once under convention 3 when its active thermal
+        # (for conv < 2) or melt (for conv < 3) forcing actually changed (#1286 M3/M4).
+        conv = getattr(forcing, "forcing_convention", 1)
+        if conv < 3:
+            from . import planet
+
+            gains = planet.surface_spectral_gains(world)
+            saved_sg = float(forcing.spectral_gain)
+            saved_ic = float(forcing.ice_contrast)
+            thermal_changed = conv < 2 and (
+                gains.ground.raw_gain != saved_sg
+                or gains.vegetation.raw_gain != saved_sg
+                or gains.ocean.raw_gain != saved_sg
+            )
+            melt_changed = (
+                gains.snow.melt_gain != (
+                    saved_ic if forcing.snow_melt_gain is None else float(forcing.snow_melt_gain)
+                )
+                or gains.ice.melt_gain != (
+                    saved_ic if forcing.ice_melt_gain is None else float(forcing.ice_melt_gain)
+                )
+            )
+            if not thermal_changed and not melt_changed:
+                return
+            from .hydroclimate import climate
+
+            climate.discard_climate(world)
+            climate.publish_climate(world, climate.rebuild_climate_cache(world, cache, prefer_current_rain=True))
+        return
+    from . import planet
+
+    gains = planet.surface_spectral_gains(world)
+    if (
+        getattr(world, "solar_multiplier", 1.0) == 1.0
+        and gains.ground.raw_gain == 1.0
+        and gains.vegetation.raw_gain == 1.0
+        and gains.ocean.raw_gain == 1.0
+    ):
         return
     from .hydroclimate import climate
 
@@ -334,7 +489,8 @@ def _finish_loaded_world(world: World, *, is_v5: bool) -> World:
     # Deliberate order: clamp legacy out-of-range solar first, decide from the save's own evidence
     # whether its climate cache may stay (a cache that may not is gone before anything reads or
     # rebuilds it), then whether what stays was built with an incompatible forcing convention.
-    _migrate_legacy_planet_ranges(world)
+    _migrate_legacy_planet_ranges(world, is_v5=is_v5)
+    _validate_forcing_convention(world)
     rebuild_climate = _settle_climate(world)
     _restore_incompatible_planet_climate_cache(world)
     if not is_v5 and world.climate_cache is not None:

@@ -26,6 +26,8 @@ The soil quality view shows how good the ground is for growing things. Soil is m
 
 Soil closes a loop. Good soil holds water and feeds denser cover. Denser cover returns more vapour to the air and protects the ground from hard rain. Strip the cover and the soil washes away, which thins the cover further.
 
+On worlds with non-solar stars or edited vegetation albedos, usable photosynthetically active radiation (PAR, 400–700 nm) scales organic soil productivity once, after the riparian clip, using `vegetation_albedo_short`. Changing `vegetation_albedo_long` affects thermal absorption on covered land without changing PAR productivity.
+
 ## Reading the maps
 
 A desert under wet winds means a rain shadow or a cold current, not a mistake. Green poles mean a warm world setting or land that drifted there in a hot age. Rich resources with no mountains nearby mean old mountains, now worn flat. Check the crust map to confirm.

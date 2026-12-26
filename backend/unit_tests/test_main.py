@@ -2376,7 +2376,7 @@ def test_controls_queued_during_animation_apply_after_current_frame(client, monk
     assert observed_solar_at_frame2 == [1.0]
     assert _default_session.world.solar_multiplier == 1.25
     assert _default_session.get_pending_controls() == {}
-    queued, _ = _default_session.try_queue_pending_controls({"solar_multiplier": 0.9})
+    queued, _base, _unapplied = _default_session.try_queue_pending_controls({"solar_multiplier": 0.9})
     assert queued is False
     # A POST /controls after finish applies directly (pending=False), never stranded.
     post_after = client.post(f"/worlds/{wid}/controls", json={"solar_multiplier": 1.1}).json()
@@ -4075,3 +4075,192 @@ def test_drawn_water_follows_the_current_routing_only(climate_off_world):
     assert body["coastline_segments"] == []
     assert body["map_rivers"]["segments"] == []
     assert climate_off_world.get("/world/lakes").json()["lakes"] == []
+
+
+def test_generate_rejects_invalid_composition_before_renaming_or_publishing():
+    session = main._registry.create(enforce_limit=False)
+    orig_name = session.name
+    orig_public = session.is_public
+    req = main.GenerateRequest(
+        seed=11,
+        atmosphere_mode="composition",
+        co2_ppm=10000.0,
+        background_pressure_bar=9.95,
+        name="renamed-should-not-apply",
+        is_public=True,
+    )
+    with pytest.raises(main.HTTPException) as exc:
+        main.generate(session.world_id, req)
+    assert exc.value.status_code == 400
+    assert session.name == orig_name
+    assert session.is_public == orig_public
+
+
+def test_pending_controls_response_nulls_all_stale_diagnostics():
+    base = {
+        "atmosphere_mode": "manual",
+        "atmosphere_pressure_bar": 1.01325,
+        "greenhouse_optical_depth": 0.62,
+        "radiative_factor": 1.0,
+        "year_length_earth_years": 1.0,
+        "year_length_days": 365.25,
+        "ocean_water_volume_m3": 1.3324e18,
+        "earth_ocean_equivalent": 1.0,
+    }
+    resp = main._pending_controls_response(base, {"year_length_earth_years": 2.0}, None)
+    assert resp["pending"] is True
+    assert resp["diagnostics_pending"] is True
+    assert resp["year_length_earth_years"] == 2.0
+    assert resp["year_length_days"] is None
+    assert resp["ocean_water_volume_m3"] is None
+    assert resp["earth_ocean_equivalent"] is None
+    assert resp["radiative_factor"] is None
+
+
+def test_controls_reject_mixed_keys_and_reset_restores_earth():
+    from app import planet
+    from app.world import World
+
+    w = World(seed=3)
+    w.atmosphere_mode = "composition"
+    w.co2_ppm = 800.0
+    w.background_pressure_bar = 1.0
+    w.atmosphere_pressure_bar = 2.0
+    w.greenhouse_optical_depth = 1.2
+    req = main.ControlsRequest(atmosphere_pressure_bar=1.5, co2_ppm=600.0)
+    with pytest.raises(main.HTTPException) as exc:
+        main._validate_controls_apply(w, req)
+    assert exc.value.status_code == 400
+    reset_req = main.ControlsRequest(reset_atmosphere_to_earth=True)
+    main._validate_controls_apply(w, reset_req)
+    main._apply_planet_controls(w, reset_req)
+    assert w.atmosphere_mode == "manual"
+    assert w.atmosphere_pressure_bar == planet.EARTH_ATMOSPHERE_PRESSURE_BAR
+    assert w.greenhouse_optical_depth == planet.GREENHOUSE_OPTICAL_DEPTH_EARTH
+    assert w.co2_ppm == planet.EARTH_CO2_PPM
+    assert w.background_pressure_bar == planet.EARTH_BACKGROUND_PRESSURE_BAR
+
+
+def test_queued_reset_with_followup_manual_edit_applies_atomically():
+    from app import planet
+    from app.world import World
+
+    session = main._registry.create(enforce_limit=False)
+    w = World(seed=3)
+    w.atmosphere_mode = "composition"
+    w.co2_ppm = 1000.0
+    w.background_pressure_bar = 1.0
+    session.set_controls_snapshot(main.planet_controls_state(w))
+    session._accepting_pending_controls = True
+    session.try_queue_pending_controls({"reset_atmosphere_to_earth": True})
+    session.try_queue_pending_controls({"atmosphere_pressure_bar": 1.5})
+    assert main._apply_pending_controls_locked(session, w) is True
+    assert w.atmosphere_mode == "manual"
+    assert w.atmosphere_pressure_bar == 1.5
+    assert w.greenhouse_optical_depth == planet.GREENHOUSE_OPTICAL_DEPTH_EARTH
+    assert w.co2_ppm == planet.EARTH_CO2_PPM
+    assert w.background_pressure_bar == planet.EARTH_BACKGROUND_PRESSURE_BAR
+
+
+def test_equivalent_atmosphere_switch_and_inactive_albedo_do_not_resolve_climate(monkeypatch):
+    from app.hydroclimate import climate
+    from app.world import World
+
+    session = main._registry.create(enforce_limit=False)
+    w = World(seed=3)
+    w.simulate_climate_biomes = True
+    monkeypatch.setattr(climate, "climate_availability", lambda _w: "available")
+    calls = []
+    monkeypatch.setattr(climate, "compute_climate", lambda *a, **kw: calls.append(1))
+    monkeypatch.setattr(climate, "publish_climate", lambda *a, **kw: None)
+
+    main._apply_controls_locked(session, w, main.ControlsRequest(atmosphere_mode="composition"), {})
+    assert calls == []
+    # Under convention 3 (#1286 M4), snow/ice albedos each trigger one climate refresh when changed.
+    main._apply_controls_locked(session, w, main.ControlsRequest(snow_albedo_short=0.4), {})
+    assert len(calls) == 1
+    main._apply_controls_locked(session, w, main.ControlsRequest(snow_albedo_short=0.4), {})
+    assert len(calls) == 1
+    main._apply_controls_locked(session, w, main.ControlsRequest(ice_albedo_short=0.4), {})
+    assert len(calls) == 2
+    main._apply_controls_locked(session, w, main.ControlsRequest(ground_albedo_short=0.4), {})
+    assert len(calls) == 3
+
+
+def test_failed_mixed_batch_rolls_back_non_forcing_controls(monkeypatch):
+    from app.hydroclimate import climate
+    from app.world import World
+
+    session = main._registry.create(enforce_limit=False)
+    w = World(seed=3)
+    w.simulate_climate_biomes = True
+    w.simulate_glacier_march = True
+    w.ice_albedo_short = 0.55
+    monkeypatch.setattr(climate, "climate_availability", lambda _w: "available")
+
+    def _boom(*_a, **_kw):
+        raise RuntimeError("climate solve boom")
+
+    monkeypatch.setattr(climate, "compute_climate", _boom)
+    with pytest.raises(RuntimeError, match="climate solve boom"):
+        main._apply_controls_locked(
+            session,
+            w,
+            main.ControlsRequest(ice_albedo_short=0.4, simulate_glacier_march=False),
+            {},
+        )
+    assert w.ice_albedo_short == 0.55
+    assert w.simulate_glacier_march is True
+
+
+def test_failed_mixed_batch_removes_newly_materialized_class_defaults(monkeypatch):
+    from app.hydroclimate import climate
+    from app.world import World
+
+    session = main._registry.create(enforce_limit=False)
+    w = World(seed=3)
+    w.simulate_climate_biomes = True
+    w.ice_albedo_short = 0.55
+    # Simulate an older save where class-default attributes are absent from __dict__.
+    for attr in ("groundwater_reach_km", "lake_sediment_capture"):
+        if attr in vars(w):
+            delattr(w, attr)
+    monkeypatch.setattr(climate, "climate_availability", lambda _w: "available")
+    monkeypatch.setattr(climate, "compute_climate", lambda *_a, **_kw: (_ for _ in ()).throw(RuntimeError("boom")))
+    with pytest.raises(RuntimeError, match="boom"):
+        main._apply_controls_locked(
+            session,
+            w,
+            main.ControlsRequest(ice_albedo_short=0.4, groundwater_reach_km=55.0, lake_sediment_capture=True),
+            {},
+        )
+    assert w.ice_albedo_short == 0.55
+    assert "groundwater_reach_km" not in vars(w)
+    assert "lake_sediment_capture" not in vars(w)
+
+
+def test_failed_climate_solve_rolls_back_atmosphere_and_cache(monkeypatch):
+    from app.hydroclimate import climate
+    from app.world import World
+
+    session = main._registry.create(enforce_limit=False)
+    w = World(seed=3)
+    w.simulate_climate_biomes = True
+    sentinel_cache = object()
+    w.climate_cache = sentinel_cache
+    w.climate_cache_step = 2
+    monkeypatch.setattr(climate, "climate_availability", lambda _w: "available")
+
+    def boom(*_a, **_kw):
+        raise RuntimeError("solve failed")
+
+    monkeypatch.setattr(climate, "compute_climate", boom)
+    with pytest.raises(RuntimeError, match="solve failed"):
+        main._apply_controls_locked(
+            session, w,
+            main.ControlsRequest(atmosphere_mode="composition", co2_ppm=800.0), {},
+        )
+    assert w.atmosphere_mode == "manual"
+    assert w.co2_ppm == 400.0
+    assert w.climate_cache is sentinel_cache
+    assert w.climate_cache_step == 2

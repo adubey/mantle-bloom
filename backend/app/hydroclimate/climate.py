@@ -98,10 +98,50 @@ class ClimateForcing:
     radiative_factor: float
     spectral_gain: float
     ice_contrast: float
+    # Additive #1286 schema (plan v2 M2.1). Defaults keep older v5 snapshots loadable.
+    # M2 writes convention 1; M3 activates 2 (material thermal); M4 activates 3 (split melt).
+    forcing_convention: int = 1
+    ground_spectral_gain: float | None = None
+    vegetation_spectral_gain: float | None = None
+    ocean_spectral_gain: float | None = None
+    ocean_radiative_factor: float | None = None
+    snow_melt_gain: float | None = None
+    ice_melt_gain: float | None = None
+
+    @property
+    def resolved_ground_gain(self) -> float:
+        return self.spectral_gain if self.ground_spectral_gain is None else self.ground_spectral_gain
+
+    @property
+    def resolved_vegetation_gain(self) -> float:
+        return self.spectral_gain if self.vegetation_spectral_gain is None else self.vegetation_spectral_gain
+
+    @property
+    def resolved_ocean_gain(self) -> float:
+        return self.spectral_gain if self.ocean_spectral_gain is None else self.ocean_spectral_gain
+
+    @property
+    def resolved_ocean_radiative_factor(self) -> float:
+        return self.radiative_factor if self.ocean_radiative_factor is None else self.ocean_radiative_factor
+
+    @property
+    def resolved_snow_melt_gain(self) -> float:
+        return self.ice_contrast if self.snow_melt_gain is None else self.snow_melt_gain
+
+    @property
+    def resolved_ice_melt_gain(self) -> float:
+        return self.ice_contrast if self.ice_melt_gain is None else self.ice_melt_gain
 
     @classmethod
     def from_world(cls, world: "World") -> "ClimateForcing":
         star_temperature = getattr(world, "star_temperature_k", planet.EARTH_SOLAR_TEMP_K)
+        atmo = planet.effective_atmosphere(world)
+        gains = planet.surface_spectral_gains(world)
+        ocean_rf = planet.radiative_factor(
+            world,
+            spectral_gain=gains.ocean.raw_gain,
+            greenhouse_optical_depth=atmo.greenhouse_optical_depth,
+        )
         return cls(
             effective_axial_tilt_deg=planet.effective_axial_tilt_deg(world),
             pressure_factor=planet.pressure_factor(world),
@@ -110,6 +150,13 @@ class ClimateForcing:
             radiative_factor=planet.radiative_factor(world),
             spectral_gain=planet.star_spectrum(star_temperature).spectral_gain,
             ice_contrast=planet.star_ice_contrast(world),
+            forcing_convention=3,
+            ground_spectral_gain=gains.ground.raw_gain,
+            vegetation_spectral_gain=gains.vegetation.raw_gain,
+            ocean_spectral_gain=gains.ocean.raw_gain,
+            ocean_radiative_factor=ocean_rf,
+            snow_melt_gain=gains.snow.melt_gain,
+            ice_melt_gain=gains.ice.melt_gain,
         )
 
 
@@ -152,6 +199,38 @@ class ClimateFields:
 # ---------------------------------------------------------------------------------------
 
 
+def _sample_elevation_and_crust_with_indices(
+    world: World,
+    world_xyz: np.ndarray,
+    node_cloud: tuple[np.ndarray, list[plates.Plate]] | None = None,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray | None, list[plates.Plate]]:
+    """Same as `_sample_elevation_and_crust`, also returning nearest-node indices and plates."""
+    height, width, _ = world_xyz.shape
+    all_points, plates_in_order = node_cloud if node_cloud is not None else plates.gather_node_positions(world.plates)
+    flat_xyz = world_xyz.reshape(-1, 3)
+    if not plates_in_order:
+        empty = np.zeros((height, width))
+        return (
+            empty, np.ones((height, width), dtype=bool), empty.copy(), empty.copy(),
+            np.zeros((height, width), dtype=bool), None, [],
+        )
+
+    all_elev = plates.collect_all_elevation(plates_in_order)
+    all_lake = plates.collect_all_lake_depth(plates_in_order)
+    all_channel = plates.collect_all_channel_depth(plates_in_order)
+    if world.node_cloud_resample_mode == "healpix":
+        tree = plates.cached_node_healpix_index(world, all_points)
+    else:
+        tree = plates.cached_node_position_tree(world, all_points)
+    _, idx = tree.query(flat_xyz, workers=plates.query_workers(len(flat_xyz)))
+    elevation = all_elev[idx].reshape(height, width)
+    is_ocean = hydrology.sample_is_ocean(world, world_xyz, elevation <= world.sea_level_m, solver=True)
+    lake_depth = all_lake[idx].reshape(height, width)
+    channel_depth = all_channel[idx].reshape(height, width)
+    is_sea = hydrology.sample_is_sea(world, world_xyz, np.zeros((height, width), dtype=bool), solver=True)
+    return elevation, is_ocean, lake_depth, channel_depth, is_sea, idx, plates_in_order
+
+
 def _sample_elevation_and_crust(
     world: World,
     world_xyz: np.ndarray,
@@ -163,60 +242,31 @@ def _sample_elevation_and_crust(
     elevation-derived (below world.sea_level_m, live-adjustable via POST /world/controls -- see
     World.sea_level_m) *and* connectivity-filtered to the world ocean
     (hydrology.connected_ocean_mask, resampled from last step's hydrology cache): an enclosed
-    interior depression below sea level is a lake/endorheic basin, not ocean. Not crust_type --
-    a submerged part of a continental plate (anything past its shelf) is physically ocean, same
-    as the render_image.py elevation view's own hypsometric coloring already treats it, and
-    needs the same ocean-side climate treatment (evaporation source, current flow, coastal
-    deflection) as any other ocean cell. `lake_depth_m`/`channel_depth_m` are the same persisted per-node
-    fields hydrology.py/erosion.py already carry on every plate
-    (`plates.collect_all_lake_depth`/`collect_all_channel_depth`, index-aligned with
-    `plates.gather_node_positions`'s own per-plate node order -- see those functions' own
-    docstrings), resampled with this same nearest-neighbor `idx` rather than a second query --
-    available to climate and offline surface diagnostics. `is_sea` is
-    *not* a persisted per-node field like the two above -- it's `lakes._classify_tier`'s own
-    per-step read of `HydrologyFields.is_sea`, resampled from the hydrology cache exactly like
-    `is_ocean` (`hydrology.sample_is_sea`, same up-to-one-step-stale tolerance and same
-    all-False fallback before the first step). `node_cloud`, when passed (see compute_climate),
-    reuses an already-gathered (points, plates_in_order) pair instead of re-deriving every
-    node's world position from scratch -- see plates.gather_node_positions's own docstring for
-    why."""
-    height, width, _ = world_xyz.shape
-    all_points, plates_in_order = node_cloud if node_cloud is not None else plates.gather_node_positions(world.plates)
-    flat_xyz = world_xyz.reshape(-1, 3)
-    if not plates_in_order:
-        empty = np.zeros((height, width))
-        return empty, np.ones((height, width), dtype=bool), empty.copy(), empty.copy(), np.zeros((height, width), dtype=bool)
-
-    all_elev = plates.collect_all_elevation(plates_in_order)
-    all_lake = plates.collect_all_lake_depth(plates_in_order)
-    all_channel = plates.collect_all_channel_depth(plates_in_order)
-    # Positions-only tree, shared with the render path and with erosion.py/hydrology.py's own
-    # per-step full-node-cloud queries (World.node_position_tree_cache via
-    # plates.cached_node_position_tree -- see its own docstring and
-    # render_image._node_cloud_and_tree): same points, same plate-major order, same tree,
-    # whichever caller builds it first this step. Deliberately *not* World.node_kdtree_cache
-    # itself -- that one also carries elevation, which erosion.py is about to mutate later in
-    # this same step, so baking this call's (pre-erosion) elevation into a cache a later render
-    # would trust as final would resurface stale terrain. Under "healpix"
-    # World.node_cloud_resample_mode (issue #133 phase 2), the equivalent shared structure is
-    # plates.cached_node_healpix_index (World.node_healpix_grid_cache/node_healpix_index_cache),
-    # reused with render_image._node_cloud_and_tree the same "first caller this step builds it"
-    # way -- see that function's own comment on its "healpix" branch.
-    if world.node_cloud_resample_mode == "healpix":
-        tree = plates.cached_node_healpix_index(world, all_points)
-    else:
-        tree = plates.cached_node_position_tree(world, all_points)
-    _, idx = tree.query(flat_xyz, workers=plates.query_workers(len(flat_xyz)))
-    elevation = all_elev[idx].reshape(height, width)
-    # Connectivity-aware: an enclosed interior depression below sea level is *not* ocean (see
-    # hydrology.connected_ocean_mask). Resampled from last step's hydrology cache -- the same
-    # up-to-one-step-stale tolerance climate already accepts for every other resampled field;
-    # falls back to the bare elevation test before the world's first step.
-    is_ocean = hydrology.sample_is_ocean(world, world_xyz, elevation <= world.sea_level_m, solver=True)
-    lake_depth = all_lake[idx].reshape(height, width)
-    channel_depth = all_channel[idx].reshape(height, width)
-    is_sea = hydrology.sample_is_sea(world, world_xyz, np.zeros((height, width), dtype=bool), solver=True)
+    interior depression below sea level is a lake/endorheic basin, not ocean."""
+    elevation, is_ocean, lake_depth, channel_depth, is_sea, _, _ = _sample_elevation_and_crust_with_indices(
+        world, world_xyz, node_cloud=node_cloud,
+    )
     return elevation, is_ocean, lake_depth, channel_depth, is_sea
+
+
+def sample_vegetation_cover(
+    plates_in_order: list[plates.Plate],
+    idx: np.ndarray | None,
+    is_ocean: np.ndarray,
+    lake_depth_m: np.ndarray,
+    shape: tuple[int, ...],
+) -> np.ndarray:
+    """Masked opening-state vegetation cover proxy in [0, 1] using shared node indices (#1286)."""
+    if idx is None or not plates_in_order:
+        return np.zeros(shape, dtype=float)
+    organic = plates.collect_all_soil_organic_content(plates_in_order)[idx].reshape(shape)
+    soil_depth = plates.collect_all_soil_depth(plates_in_order)[idx].reshape(shape)
+    glacier = plates.collect_all_glacier_depth(plates_in_order)[idx].reshape(shape)
+    return np.where(
+        is_ocean | (lake_depth_m > 0.0) | (glacier >= hydrology.GLACIER_VISIBLE_DEPTH_M) | (soil_depth <= 0.0),
+        0.0,
+        np.clip(organic, 0.0, 1.0),
+    )
 
 
 # ---------------------------------------------------------------------------------------
@@ -818,6 +868,30 @@ RIVER_EVAPORATION_REFERENCE_DEPTH_M = 50.0
 # ---------------------------------------------------------------------------------------
 
 
+def _compute_land_temperature_grid(
+    world: World,
+    insolation_row: np.ndarray,
+    elevation_m: np.ndarray,
+    is_ocean: np.ndarray,
+    lake_depth_m: np.ndarray,
+    idx: np.ndarray | None,
+    plates_in_order: list[plates.Plate],
+) -> np.ndarray:
+    """Land temperature using per-surface ground/vegetation spectral absorption (#1286)."""
+    gains = planet.surface_spectral_gains(world)
+    if gains.ground.raw_gain == 1.0 and gains.vegetation.raw_gain == 1.0:
+        return compute_land_temperature(insolation_row, elevation_m, world=world, spectral_gain=1.0)
+    if gains.ground.raw_gain == gains.vegetation.raw_gain or idx is None or not plates_in_order:
+        return compute_land_temperature(
+            insolation_row, elevation_m, world=world, spectral_gain=gains.ground.raw_gain,
+        )
+    cover = sample_vegetation_cover(plates_in_order, idx, is_ocean, lake_depth_m, elevation_m.shape)
+    land_gain = planet.land_spectral_gain(gains, cover)
+    base_land = (LAND_TEMP_MIN_C + LAND_TEMP_RANGE_C * insolation_row)[:, None]
+    land_sea_level = planet.radiative_temperature_array_c(world, base_land, land_gain)
+    return land_sea_level - LAPSE_RATE_C_PER_KM * np.clip(elevation_m, 0.0, None) / 1000.0
+
+
 @trace.traced("Resolving climate", trace.HYDRO, user=True)
 def compute_climate(
     world: World,
@@ -844,16 +918,18 @@ def compute_climate(
     lat_deg, lon_deg, world_xyz = _build_grid(height, width)
     if node_cloud is None:
         node_cloud = plates.gather_node_positions(world.plates)
-    elevation_m, is_ocean, lake_depth_m, _, _ = _sample_elevation_and_crust(world, world_xyz, node_cloud=node_cloud)
+    elevation_m, is_ocean, lake_depth_m, _, _, idx, plates_in_order = _sample_elevation_and_crust_with_indices(
+        world, world_xyz, node_cloud=node_cloud,
+    )
 
     forcing = ClimateForcing.from_world(world)
     effective_tilt = forcing.effective_axial_tilt_deg
     insolation_row = compute_heating_index(lat_deg, effective_tilt, 1.0)
-    land_temperature_c = compute_land_temperature(
-        insolation_row, elevation_m, world=world, spectral_gain=forcing.spectral_gain,
+    land_temperature_c = _compute_land_temperature_grid(
+        world, insolation_row, elevation_m, is_ocean, lake_depth_m, idx, plates_in_order,
     )
     ocean_baseline_c = compute_ocean_temperature_baseline(
-        insolation_row, height, width, world=world, spectral_gain=forcing.spectral_gain,
+        insolation_row, height, width, world=world, spectral_gain=forcing.resolved_ocean_gain,
     )
 
     cooling = ice_age_cooling_c(world)

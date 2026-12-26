@@ -537,6 +537,20 @@ class World:
     surface_gravity_m_s2: float = planet.EARTH_GRAVITY_M_S2
     atmosphere_pressure_bar: float = planet.EARTH_ATMOSPHERE_PRESSURE_BAR
     greenhouse_optical_depth: float = planet.GREENHOUSE_OPTICAL_DEPTH_EARTH
+    # Atmospheric composition authority and per-surface spectral albedos (#1286).
+    atmosphere_mode: str = planet.EARTH_ATMOSPHERE_MODE
+    co2_ppm: float = planet.EARTH_CO2_PPM
+    background_pressure_bar: float = planet.EARTH_BACKGROUND_PRESSURE_BAR
+    ground_albedo_short: float = planet.EARTH_SURFACE_ALBEDOS["ground"][0]
+    ground_albedo_long: float = planet.EARTH_SURFACE_ALBEDOS["ground"][1]
+    vegetation_albedo_short: float = planet.EARTH_SURFACE_ALBEDOS["vegetation"][0]
+    vegetation_albedo_long: float = planet.EARTH_SURFACE_ALBEDOS["vegetation"][1]
+    ocean_albedo_short: float = planet.EARTH_SURFACE_ALBEDOS["ocean"][0]
+    ocean_albedo_long: float = planet.EARTH_SURFACE_ALBEDOS["ocean"][1]
+    snow_albedo_short: float = planet.EARTH_SURFACE_ALBEDOS["snow"][0]
+    snow_albedo_long: float = planet.EARTH_SURFACE_ALBEDOS["snow"][1]
+    ice_albedo_short: float = planet.EARTH_SURFACE_ALBEDOS["ice"][0]
+    ice_albedo_long: float = planet.EARTH_SURFACE_ALBEDOS["ice"][1]
     water_inventory_multiplier: float = 1.0
     reference_water_volume_m3: float | None = None
     star_temperature_k: float = planet.EARTH_SOLAR_TEMP_K
@@ -977,9 +991,14 @@ def _apply_generation_slab_setup(
 
 
 def _validate_generation_planet_options(**values) -> dict[str, object]:
-    """Validate and return the non-None RFC 0025 generation scalar overrides."""
+    """Validate and return the non-None RFC 0025 / #1286 generation scalar overrides."""
     overrides = {name: value for name, value in values.items() if value is not None}
+    atmo_in = {k: overrides[k] for k in planet.ALL_ATMOSPHERE_FIELDS if k in overrides}
+    if atmo_in:
+        planet.normalize_atmosphere_update({}, atmo_in)
     for name, value in overrides.items():
+        if name == "atmosphere_mode":
+            continue
         planet.validate_field(name, value)
     if "moon_count" in overrides:
         overrides["moon_count"] = int(overrides["moon_count"])
@@ -1025,6 +1044,19 @@ def generate_world_progress(
     solar_multiplier: float | None = None,
     atmosphere_pressure_bar: float | None = None,
     greenhouse_optical_depth: float | None = None,
+    atmosphere_mode: str | None = None,
+    co2_ppm: float | None = None,
+    background_pressure_bar: float | None = None,
+    ground_albedo_short: float | None = None,
+    ground_albedo_long: float | None = None,
+    vegetation_albedo_short: float | None = None,
+    vegetation_albedo_long: float | None = None,
+    ocean_albedo_short: float | None = None,
+    ocean_albedo_long: float | None = None,
+    snow_albedo_short: float | None = None,
+    snow_albedo_long: float | None = None,
+    ice_albedo_short: float | None = None,
+    ice_albedo_long: float | None = None,
     star_temperature_k: float | None = None,
     obliquity_wobble_deg: float | None = None,
     obliquity_wobble_period_years: float | None = None,
@@ -1124,6 +1156,19 @@ def generate_world_progress(
         surface_gravity_m_s2=surface_gravity_m_s2,
         atmosphere_pressure_bar=atmosphere_pressure_bar,
         greenhouse_optical_depth=greenhouse_optical_depth,
+        atmosphere_mode=atmosphere_mode,
+        co2_ppm=co2_ppm,
+        background_pressure_bar=background_pressure_bar,
+        ground_albedo_short=ground_albedo_short,
+        ground_albedo_long=ground_albedo_long,
+        vegetation_albedo_short=vegetation_albedo_short,
+        vegetation_albedo_long=vegetation_albedo_long,
+        ocean_albedo_short=ocean_albedo_short,
+        ocean_albedo_long=ocean_albedo_long,
+        snow_albedo_short=snow_albedo_short,
+        snow_albedo_long=snow_albedo_long,
+        ice_albedo_short=ice_albedo_short,
+        ice_albedo_long=ice_albedo_long,
         water_inventory_multiplier=water_inventory_multiplier,
         solar_multiplier=solar_multiplier,
         star_temperature_k=star_temperature_k,

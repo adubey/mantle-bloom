@@ -67,8 +67,10 @@ def _make_world(seed: int, climate_density: float, **overrides) -> world_mod.Wor
 
 
 def _sea_level_mean_k(world: world_mod.World, lat_deg: np.ndarray, heating: np.ndarray, ocean_mask: np.ndarray) -> float:
-    land = climate.compute_land_sea_level_temperature(heating, world=world)
-    ocean = climate.compute_ocean_sea_level_temperature(heating, world=world)
+    # Uses bare-ground absorption as a vegetation-independent land reference.
+    gains = planet.surface_spectral_gains(world)
+    land = climate.compute_land_sea_level_temperature(heating, world=world, spectral_gain=gains.ground.raw_gain)
+    ocean = climate.compute_ocean_sea_level_temperature(heating, world=world, spectral_gain=gains.ocean.raw_gain)
     values = np.where(ocean_mask, ocean[:, None], land[:, None])
     return _weighted_mean(values + 273.15, lat_deg)
 
@@ -156,14 +158,16 @@ def probe_radiation_star(base: world_mod.World, seed: int, climate_density: floa
     earth_fields = climate.compute_climate(base, *grid_dimensions(climate_density), skip_moisture=True)
     earth_ice = _ice_metrics(base, earth_fields)
 
-    # Land temperature in the coupled/land path must use the same shared radiative helper.
+    # Bare-ground land temperature in the coupled/land path must match the shared radiative helper
+    # using the bare-ground spectral gain (not the legacy global gain).
     base.star_temperature_k = 4500.0
     base.solar_multiplier = 1.2
     base.greenhouse_optical_depth = 1.1
+    gains = planet.surface_spectral_gains(base)
     helper_base = climate.LAND_TEMP_MIN_C + climate.LAND_TEMP_RANGE_C * heating[:, None]
-    helper_expected = planet.radiative_temperature_c(base, helper_base)
+    helper_expected = planet.radiative_temperature_c(base, helper_base, spectral_gain=gains.ground.raw_gain)
     helper_actual = climate.compute_land_temperature(
-        heating, np.zeros((heating.size, 1)), world=base,
+        heating, np.zeros((heating.size, 1)), world=base, spectral_gain=gains.ground.raw_gain,
     )
     coupled_land_diff = float(np.max(np.abs(helper_actual - helper_expected)))
     base.star_temperature_k = planet.EARTH_SOLAR_TEMP_K
@@ -213,10 +217,11 @@ def _sea_level_max_c(world: world_mod.World) -> float:
     heating = float(climate.compute_heating_index(np.array([0.0]), tilt, 1.0)[0])
     land = climate.LAND_TEMP_MIN_C + climate.LAND_TEMP_RANGE_C * heating
     ocean = climate.WATER_TEMP_MIN_C + climate.WATER_TEMP_RANGE_C * heating
-    gain = planet.star_spectrum(world.star_temperature_k).spectral_gain
+    gains = planet.surface_spectral_gains(world)
     return float(max(
-        planet.radiative_temperature_c(world, land, gain),
-        planet.radiative_temperature_c(world, ocean, gain),
+        planet.radiative_temperature_c(world, land, gains.ground.raw_gain),
+        planet.radiative_temperature_c(world, land, gains.vegetation.raw_gain),
+        planet.radiative_temperature_c(world, ocean, gains.ocean.raw_gain),
     ))
 
 
@@ -835,6 +840,54 @@ def probe_year_length(base: world_mod.World) -> dict:
     }
 
 
+def probe_spectral_composition_helpers() -> dict:
+    """Isolated equation-level #1286 material albedo, PAR, and CO2 composition checks."""
+    stars = [2500.0, 3000.0, 5772.0, 10000.0, 15000.0]
+    star_rows = []
+    for temp in stars:
+        gains = planet.surface_spectral_gains(star_temperature_k=temp)
+        prod = planet.vegetation_productivity_factor(star_temperature_k=temp)
+        star_rows.append({
+            "star_temperature_k": temp,
+            "short_fraction": gains.short_fraction,
+            "long_fraction": gains.long_fraction,
+            "par_fraction": gains.par_fraction,
+            "ground_raw_gain": gains.ground.raw_gain,
+            "vegetation_raw_gain": gains.vegetation.raw_gain,
+            "ocean_raw_gain": gains.ocean.raw_gain,
+            "snow_melt_gain": gains.snow.melt_gain,
+            "ice_melt_gain": gains.ice.melt_gain,
+            "vegetation_light_factor": prod.light_factor,
+        })
+    co2_rows = []
+    for co2 in (10.0, 100.0, 200.0, 400.0, 800.0, 1600.0, 2000.0, 10000.0):
+        atmo = planet.effective_atmosphere(
+            mode="composition",
+            co2_ppm=co2,
+            background_pressure_bar=planet.EARTH_BACKGROUND_PRESSURE_BAR if co2 == 400.0 else 1.0,
+        )
+        prod = planet.vegetation_productivity_factor(atmosphere=atmo)
+        co2_rows.append({
+            "co2_ppm": co2,
+            "pressure_bar": atmo.pressure_bar,
+            "co2_partial_pressure_bar": atmo.co2_partial_pressure_bar,
+            "greenhouse_optical_depth": atmo.greenhouse_optical_depth,
+            "vegetation_co2_factor": prod.co2_factor,
+        })
+    snow_vals = [r["snow_melt_gain"] for r in star_rows]
+    checks = {
+        "distinct_snow_gains_across_stars": len(set(round(v, 4) for v in snow_vals)) == len(stars),
+        "par_inside_short_band": all(0.0 <= r["par_fraction"] <= r["short_fraction"] for r in star_rows),
+        "earth_star_unit_gains": (
+            star_rows[2]["snow_melt_gain"] == 1.0
+            and star_rows[2]["ice_melt_gain"] == 1.0
+            and star_rows[2]["ground_raw_gain"] == 1.0
+        ),
+        "earth_co2_unit_factor": co2_rows[3]["vegetation_co2_factor"] == 1.0,
+    }
+    return {"checks": checks, "pass": all(checks.values()), "stars": star_rows, "co2": co2_rows}
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--seed", type=int, default=11)
@@ -862,6 +915,7 @@ def main() -> int:
     report["moons"] = probe_moons(base)
     report["day_length"] = probe_day_length(base, args.climate_density)
     report["year_length"] = probe_year_length(base)
+    report["spectral_composition_helpers"] = probe_spectral_composition_helpers()
     sections = {
         key: value for key, value in report.items()
         if isinstance(value, dict) and "pass" in value

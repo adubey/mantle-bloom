@@ -1,5 +1,5 @@
 import { LIVE_PLANET_KEYS } from "./api";
-import type { PlanetDiagnostics, PlanetLiveKey, PlanetValues } from "./api";
+import type { AtmosphereMode, PlanetDiagnostics, PlanetLiveKey, PlanetValues } from "./api";
 import { DEFAULT_PLANET_VALUES } from "./uiDefaults";
 
 interface SliderProps {
@@ -44,6 +44,60 @@ const PLANET_VALUE_KEYS = Object.keys(DEFAULT_PLANET_VALUES) as (keyof PlanetVal
 // HTML range inputs snap to `min + k * step`, which never lands on several exact Earth
 // defaults (radius 6371 km, gravity 9.81 m/s², 1.01325 bar, 5772 K, 23.9345 h). Without a
 // reset, dragging any of those sliders permanently leaves the exact-default short-circuit.
+const ALBEDO_SURFACE_ROWS: { label: string; shortKey: PlanetLiveKey; longKey: PlanetLiveKey }[] = [
+  { label: "Ground", shortKey: "groundAlbedoShort", longKey: "groundAlbedoLong" },
+  { label: "Vegetation", shortKey: "vegetationAlbedoShort", longKey: "vegetationAlbedoLong" },
+  { label: "Ocean", shortKey: "oceanAlbedoShort", longKey: "oceanAlbedoLong" },
+  { label: "Snow", shortKey: "snowAlbedoShort", longKey: "snowAlbedoLong" },
+  { label: "Ice", shortKey: "iceAlbedoShort", longKey: "iceAlbedoLong" },
+];
+
+function AtmosphereAndAlbedoControls({
+  values,
+  onChange,
+}: {
+  values: PlanetValues;
+  onChange: (key: PlanetLiveKey, value: number | AtmosphereMode) => void;
+}) {
+  const isComposition = values.atmosphereMode === "composition";
+  return (
+    <>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 8, fontSize: 12 }}>
+        <span>Atmosphere mode</span>
+        <select
+          value={values.atmosphereMode}
+          onChange={(e) => onChange("atmosphereMode", e.target.value as AtmosphereMode)}
+          style={{ background: "#1b1d24", color: "#e6e8f0", border: "1px solid #333", borderRadius: 4, fontSize: 11, padding: "2px 6px" }}
+        >
+          <option value="manual">Manual (pressure &amp; τ)</option>
+          <option value="composition">Composition (CO₂ &amp; background)</option>
+        </select>
+      </div>
+      {isComposition ? (
+        <>
+          <PlanetSlider label="CO₂ concentration (ppm)" value={values.co2Ppm} display={`${Math.round(values.co2Ppm).toLocaleString()} ppm`} min={1} max={100000} step={50} note="First-order proxy mapping CO₂ to effective grey optical depth and total surface pressure." onChange={(v) => onChange("co2Ppm", v)} />
+          <PlanetSlider label="Background pressure (non-CO₂)" value={values.backgroundPressureBar} display={`${values.backgroundPressureBar.toFixed(3)} bar`} min={0.05} max={10} step={0.05} note="Earth default is 1.0128447 bar (total 1.01325 bar minus 400 ppm CO₂)." onChange={(v) => onChange("backgroundPressureBar", v)} />
+        </>
+      ) : (
+        <>
+          <PlanetSlider label="Atmosphere pressure (heat-capacity proxy)" value={values.atmospherePressureBar} display={`${values.atmospherePressureBar.toFixed(3)} bar`} min={0.05} max={10} step={0.05} note="Seasonal heat-capacity damping proxy; also caps saturation at low pressure." onChange={(v) => onChange("atmospherePressureBar", v)} />
+          <PlanetSlider label="Greenhouse effect (effective grey optical depth)" value={values.greenhouseOpticalDepth} display={values.greenhouseOpticalDepth.toFixed(2)} min={0} max={2} step={0.01} note="Grey-atmosphere proxy, not CO₂ concentration." onChange={(v) => onChange("greenhouseOpticalDepth", v)} />
+        </>
+      )}
+      <div style={{ borderTop: "1px solid #2a2d36", marginTop: 6, paddingTop: 8, marginBottom: 8 }}>
+        <div style={{ fontSize: 11, fontWeight: 600, marginBottom: 6 }}>
+          Per-surface spectral albedos (400–700 nm short / &gt;700 nm long)
+        </div>
+        {ALBEDO_SURFACE_ROWS.map(({ label, shortKey, longKey }) => (
+          <div key={label} style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+            <PlanetSlider label={`${label} (short)`} value={values[shortKey] as number} display={(values[shortKey] as number).toFixed(2)} min={0} max={1} step={0.01} onChange={(v) => onChange(shortKey, v)} />
+            <PlanetSlider label={`${label} (long)`} value={values[longKey] as number} display={(values[longKey] as number).toFixed(2)} min={0} max={1} step={0.01} onChange={(v) => onChange(longKey, v)} />
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}
 const resetButtonStyle = {
   background: "none", border: "1px solid #333", color: "#8b8fa3", cursor: "pointer",
   fontSize: 11, borderRadius: 4, padding: "2px 8px", marginBottom: 10,
@@ -77,7 +131,7 @@ export function PlanetAdvancedSection({
   onChange,
 }: {
   values: PlanetValues;
-  onChange: (key: keyof PlanetValues, value: number) => void;
+  onChange: (key: keyof PlanetValues, value: number | AtmosphereMode) => void;
 }) {
   const dirty = PLANET_VALUE_KEYS.some((key) => values[key] !== DEFAULT_PLANET_VALUES[key]);
   return (
@@ -105,8 +159,7 @@ export function PlanetAdvancedSection({
       </div>
       <PlanetSlider label="Planet radius" value={values.planetRadiusKm} display={`${Math.round(values.planetRadiusKm)} km (${(values.planetRadiusKm / 6371).toFixed(2)} R⊕)`} min={2548.4} max={15927.5} step={50} note="Creation-only. Scales geometry, cell areas, fixed-elevation water volume as R², and interior depths." onChange={(v) => onChange("planetRadiusKm", v)} />
       <PlanetSlider label="Surface gravity" value={values.surfaceGravityMS2} display={`${values.surfaceGravityMS2.toFixed(2)} m/s² (${(values.surfaceGravityMS2 / 9.81).toFixed(2)} g)`} min={1.962} max={29.43} step={0.05} note="Creation-only. Scales explicit g terms and crust/mantle thickness caps (clip(g⊕/g, 0.5–2.0))." onChange={(v) => onChange("surfaceGravityMS2", v)} />
-      <PlanetSlider label="Atmosphere pressure" value={values.atmospherePressureBar} display={`${values.atmospherePressureBar.toFixed(3)} bar`} min={0.05} max={10} step={0.05} note="Seasonal heat-capacity damping proxy; also caps saturation at low pressure." onChange={(v) => onChange("atmospherePressureBar", v)} />
-      <PlanetSlider label="Greenhouse effect (effective grey optical depth)" value={values.greenhouseOpticalDepth} display={values.greenhouseOpticalDepth.toFixed(2)} min={0} max={2} step={0.01} note="Grey-atmosphere proxy, not CO₂ concentration." onChange={(v) => onChange("greenhouseOpticalDepth", v)} />
+      <AtmosphereAndAlbedoControls values={values} onChange={(k, v) => onChange(k, v)} />
       <PlanetSlider label="Water (× world baseline)" value={values.waterInventoryMultiplier} display={`${values.waterInventoryMultiplier.toFixed(2)}×`} min={0} max={5} step={0.05} note="0 is a dry world; live edits below trapped ice/lake water are rejected." onChange={(v) => onChange("waterInventoryMultiplier", v)} />
       <PlanetSlider label="Sun amount (bolometric)" value={values.solarMultiplier} display={`${values.solarMultiplier.toFixed(2)}×`} min={0.25} max={2} step={0.05} note="Fourth-root radiative scaling of the calibrated baseline." onChange={(v) => onChange("solarMultiplier", v)} />
       <PlanetSlider label="Star temperature" value={values.starTemperatureK} display={`${Math.round(values.starTemperatureK)} K`} min={2500} max={15000} step={100} note="Blackbody colour proxy; 5772 K is the Sun." onChange={(v) => onChange("starTemperatureK", v)} />
@@ -135,7 +188,7 @@ export function PlanetControlsTab({
 }: {
   values: PlanetValues;
   diagnostics: PlanetDiagnostics | null;
-  onChange: (key: PlanetLiveKey, value: number) => void;
+  onChange: (key: PlanetLiveKey, value: number | AtmosphereMode) => void;
 }) {
   const rgb = diagnostics?.star_rgb ?? [255, 255, 255];
   const dirty = LIVE_PLANET_KEYS.some((key) => values[key] !== DEFAULT_PLANET_VALUES[key]);
@@ -163,8 +216,7 @@ export function PlanetControlsTab({
       </div>
       <PlanetSlider label="Planet radius" value={values.planetRadiusKm} display={`${Math.round(values.planetRadiusKm)} km`} min={2548.4} max={15927.5} step={50} disabled note={CREATION_ONLY_NOTE} onChange={() => undefined} />
       <PlanetSlider label="Surface gravity" value={values.surfaceGravityMS2} display={`${values.surfaceGravityMS2.toFixed(2)} m/s²`} min={1.962} max={29.43} step={0.05} disabled note={CREATION_ONLY_NOTE} onChange={() => undefined} />
-      <PlanetSlider label="Atmosphere pressure (heat-capacity proxy)" value={values.atmospherePressureBar} display={`${values.atmospherePressureBar.toFixed(3)} bar`} min={0.05} max={10} step={0.05} note="Does not rescale wind pressure gradients or the moisture column in MVS." onChange={(v) => onChange("atmospherePressureBar", v)} />
-      <PlanetSlider label="Greenhouse effect (effective grey optical depth)" value={values.greenhouseOpticalDepth} display={values.greenhouseOpticalDepth.toFixed(2)} min={0} max={2} step={0.01} onChange={(v) => onChange("greenhouseOpticalDepth", v)} />
+      <AtmosphereAndAlbedoControls values={values} onChange={onChange} />
       <PlanetSlider label="Water (× world baseline)" value={values.waterInventoryMultiplier} display={`${values.waterInventoryMultiplier.toFixed(2)}×`} min={0} max={5} step={0.05} onChange={(v) => onChange("waterInventoryMultiplier", v)} />
       <PlanetSlider label="Star temperature" value={values.starTemperatureK} display={`${Math.round(values.starTemperatureK)} K`} min={2500} max={15000} step={100} onChange={(v) => onChange("starTemperatureK", v)} />
       <PlanetSlider label="Obliquity wobble amplitude" value={values.obliquityWobbleDeg} display={`±${values.obliquityWobbleDeg.toFixed(1)}°`} min={0} max={30} step={0.5} onChange={(v) => onChange("obliquityWobbleDeg", v)} />

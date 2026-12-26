@@ -334,6 +334,127 @@ def test_step_ice_rust_matches_python_with_non_default_ice_contrast(monkeypatch)
     _assert_close(ice_rust.surface_melt_depth_m, ice_py.surface_melt_depth_m)
 
 
+@pytest.mark.parametrize("snow_c,ice_c", [(0.81, 1.19), (1.19, 0.81), (0.0, 1.19)])
+def test_step_ice_rust_matches_python_with_split_snow_and_ice_gains(monkeypatch, snow_c, ice_c):
+    assert _glacier_rust.has_kernel("SUPPORTS_SPLIT_ICE_CONTRAST")
+    pts, nb, x, y, area = _make_sphere_patch(spacing_km=160.0, half_km=900.0)
+    n = len(pts)
+    r = np.hypot(x, y)
+    elev = np.where(r < 300e3, 800.0, 0.0)
+    defl = np.zeros(n)
+    prev_depth = np.where(r < 160e3, 300.0, 0.0)
+    temp = np.where(r < 400e3, -2.0, 4.0)
+    amp = np.full(n, 10.0)
+    precip = np.full(n, 500.0)
+    climate = ice_sheet.SurfaceClimate(
+        precip, temp, amp, temp < 0.0, ice_contrast=ice_c, snow_contrast=snow_c,
+    )
+    kwargs = dict(margin_hint_m=None, cost=ice_sheet.march_cost("approx-pred"))
+    pred_rust: dict = {}
+    pred_py: dict = {}
+    # Two consecutive substeps so the predictor tail is populated and checked under split gains.
+    d_rust, m_rust, ice_rust = ice_sheet.step_ice(
+        pts, nb, area, elev, defl, 0.0, prev_depth, climate, np.zeros(n), np.zeros(n, dtype=bool),
+        2_000.0, predictor_state=pred_rust, **kwargs,
+    )
+    d_rust, m_rust, ice_rust = ice_sheet.step_ice(
+        pts, nb, area, elev, defl, 0.0, d_rust, climate, np.zeros(n), np.zeros(n, dtype=bool),
+        2_000.0, predictor_state=pred_rust, **kwargs,
+    )
+    assert pred_rust.get("rust_prev") is not None
+    monkeypatch.setattr(_glacier_rust, "RUST_AVAILABLE", False)
+    d_py, m_py, ice_py = ice_sheet.step_ice(
+        pts, nb, area, elev, defl, 0.0, prev_depth, climate, np.zeros(n), np.zeros(n, dtype=bool),
+        2_000.0, predictor_state=pred_py, **kwargs,
+    )
+    d_py, m_py, ice_py = ice_sheet.step_ice(
+        pts, nb, area, elev, defl, 0.0, d_py, climate, np.zeros(n), np.zeros(n, dtype=bool),
+        2_000.0, predictor_state=pred_py, **kwargs,
+    )
+    _assert_close(d_rust, d_py)
+    _assert_close(m_rust, m_py)
+    _assert_close(ice_rust.surface_melt_depth_m, ice_py.surface_melt_depth_m)
+
+
+@pytest.mark.parametrize("missing", ["SUPPORTS_SPLIT_ICE_CONTRAST", "step_ice"])
+@pytest.mark.parametrize("snow_c,ice_c", [(1.0, 1.0), (0.81, 1.19)])
+def test_step_ice_falls_back_to_python_when_native_kernel_missing(monkeypatch, missing, snow_c, ice_c):
+    pts, nb, x, y, area = _make_sphere_patch(spacing_km=200.0, half_km=600.0)
+    n = len(pts)
+    called = []
+    orig_has_kernel = _glacier_rust.has_kernel
+    monkeypatch.setattr(_glacier_rust, "has_kernel", lambda name: False if name == missing else orig_has_kernel(name))
+    monkeypatch.setattr(_glacier_rust, "step_ice", lambda *_a, **_kw: called.append(1))
+    climate = ice_sheet.SurfaceClimate(
+        np.full(n, 500.0), np.full(n, -2.0), np.full(n, 10.0), np.ones(n, dtype=bool),
+        ice_contrast=ice_c, snow_contrast=snow_c,
+    )
+    d, m, _ = ice_sheet.step_ice(
+        pts, nb, area, np.zeros(n), np.zeros(n), 0.0, np.full(n, 100.0),
+        climate, np.zeros(n), np.zeros(n, dtype=bool), 1_000.0,
+    )
+    assert called == []
+    assert np.all(np.isfinite(d))
+    assert np.all(np.isfinite(m))
+
+
+def test_step_ice_split_gain_swapping_changes_surface_melt():
+    pts, nb, x, y, area = _make_sphere_patch(spacing_km=160.0, half_km=900.0)
+    n = len(pts)
+    r = np.hypot(x, y)
+    elev = np.where(r < 300e3, 800.0, 0.0)
+    prev_depth = np.where(r < 160e3, 300.0, 0.0)
+    temp = np.where(r < 400e3, -2.0, 4.0)
+    amp = np.full(n, 10.0)
+    precip = np.full(n, 500.0)
+    c_a = ice_sheet.SurfaceClimate(precip, temp, amp, temp < 0.0, ice_contrast=1.19, snow_contrast=0.81)
+    c_b = ice_sheet.SurfaceClimate(precip, temp, amp, temp < 0.0, ice_contrast=0.81, snow_contrast=1.19)
+    _, _, ice_a = ice_sheet.step_ice(
+        pts, nb, area, elev, np.zeros(n), 0.0, prev_depth, c_a, np.zeros(n), np.zeros(n, dtype=bool), 2_000.0,
+    )
+    _, _, ice_b = ice_sheet.step_ice(
+        pts, nb, area, elev, np.zeros(n), 0.0, prev_depth, c_b, np.zeros(n), np.zeros(n, dtype=bool), 2_000.0,
+    )
+    assert not np.allclose(ice_a.surface_melt_depth_m, ice_b.surface_melt_depth_m)
+
+
+def test_step_ice_uniform_body_split_snow_and_ice_parity(monkeypatch):
+    # Isolate a single land center node surrounded by deep ocean so Rust takes the uniform-body path.
+    pts, nb, x, y, area = _make_sphere_patch(spacing_km=200.0, half_km=600.0)
+    n = len(pts)
+    center = int(np.argmin(np.hypot(x, y)))
+    is_ocean = np.ones(n, dtype=bool)
+    is_ocean[center] = False
+    bed = np.where(is_ocean, -10_000.0, 500.0)
+    prev_depth = np.zeros(n)
+    prev_depth[center] = 250.0
+    temp = np.full(n, -2.0)
+    amp = np.full(n, 10.0)
+    precip = np.full(n, 500.0)
+
+    def _run(snow_c, ice_c, use_rust):
+        climate = ice_sheet.SurfaceClimate(
+            precip, temp, amp, np.ones(n, dtype=bool), ice_contrast=ice_c, snow_contrast=snow_c,
+        )
+        with monkeypatch.context() as mp:
+            if not use_rust:
+                mp.setattr(_glacier_rust, "RUST_AVAILABLE", False)
+            return ice_sheet.step_ice(
+                pts, nb, area, bed, np.zeros(n), 0.0, prev_depth, climate,
+                np.zeros(n), is_ocean, 10.0,
+            )
+
+    d_rust_a, m_rust_a, ice_rust_a = _run(0.81, 1.19, True)
+    d_py_a, m_py_a, ice_py_a = _run(0.81, 1.19, False)
+    d_rust_b, _, _ = _run(1.19, 1.19, True)
+    assert len(ice_rust_a.bodies) == 1
+    assert len(ice_rust_a.bodies[0].nodes) == 1
+    _assert_close(d_rust_a, d_py_a)
+    _assert_close(m_rust_a, m_py_a)
+    _assert_close(ice_rust_a.surface_melt_depth_m, ice_py_a.surface_melt_depth_m)
+    assert d_rust_a[center] != pytest.approx(d_rust_b[center])
+
+
 @pytest.mark.parametrize("preset", ["approx-root-loose", "approx-pred", "approx-pred-tight", "approx-pred-v2"])
 def test_step_ice_approx_presets_match_python_across_substeps(monkeypatch, preset):
     """#1263 Avenue A presets (loose root tol, trial flotation cap, predictor-corrector)

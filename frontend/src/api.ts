@@ -728,6 +728,10 @@ export function generateWorld(worldId: WorldId, options: GenerateWorldOptions): 
     sketchImageBase64 = null, premadeWorldId = null, name = null, isPublic = null,
     simulateGlacierMarch = null, paintImageBase64 = null, paintCratons = true, paintPlates = null, onProgress,
     planetRadiusKm, surfaceGravityMS2, atmospherePressureBar, greenhouseOpticalDepth,
+    atmosphereMode, co2Ppm, backgroundPressureBar,
+    groundAlbedoShort, groundAlbedoLong, vegetationAlbedoShort, vegetationAlbedoLong,
+    oceanAlbedoShort, oceanAlbedoLong, snowAlbedoShort, snowAlbedoLong,
+    iceAlbedoShort, iceAlbedoLong,
     waterInventoryMultiplier, solarMultiplier, starTemperatureK, obliquityWobbleDeg,
     obliquityWobblePeriodYears, moonCount, moonSizeEarthMoons, moonDistanceKm, moonWobbleCoupling, dayLengthHours,
     yearLengthEarthYears,
@@ -749,6 +753,19 @@ export function generateWorld(worldId: WorldId, options: GenerateWorldOptions): 
       surface_gravity_m_s2: surfaceGravityMS2,
       atmosphere_pressure_bar: atmospherePressureBar,
       greenhouse_optical_depth: greenhouseOpticalDepth,
+      atmosphere_mode: atmosphereMode,
+      co2_ppm: co2Ppm,
+      background_pressure_bar: backgroundPressureBar,
+      ground_albedo_short: groundAlbedoShort,
+      ground_albedo_long: groundAlbedoLong,
+      vegetation_albedo_short: vegetationAlbedoShort,
+      vegetation_albedo_long: vegetationAlbedoLong,
+      ocean_albedo_short: oceanAlbedoShort,
+      ocean_albedo_long: oceanAlbedoLong,
+      snow_albedo_short: snowAlbedoShort,
+      snow_albedo_long: snowAlbedoLong,
+      ice_albedo_short: iceAlbedoShort,
+      ice_albedo_long: iceAlbedoLong,
       water_inventory_multiplier: waterInventoryMultiplier,
       solar_multiplier: solarMultiplier,
       star_temperature_k: starTemperatureK,
@@ -879,14 +896,28 @@ export type TuningMultipliers = Record<TuningKey, number>;
 export type SplitMethod = "great_circle" | "rift_lines";
 export type StopMode = "exhaust" | "resolve" | "max";
 
+export type AtmosphereMode = "manual" | "composition";
 export type PlanetLiveKey = keyof typeof PLANET_LIVE_WIRE;
-export type PlanetLiveControls = Partial<Record<PlanetLiveKey, number>>;
+export type PlanetLiveControls = Partial<Record<PlanetLiveKey, number | AtmosphereMode>>;
 
 export type PlanetValues = {
   planetRadiusKm: number;
   surfaceGravityMS2: number;
   atmospherePressureBar: number;
   greenhouseOpticalDepth: number;
+  atmosphereMode: AtmosphereMode;
+  co2Ppm: number;
+  backgroundPressureBar: number;
+  groundAlbedoShort: number;
+  groundAlbedoLong: number;
+  vegetationAlbedoShort: number;
+  vegetationAlbedoLong: number;
+  oceanAlbedoShort: number;
+  oceanAlbedoLong: number;
+  snowAlbedoShort: number;
+  snowAlbedoLong: number;
+  iceAlbedoShort: number;
+  iceAlbedoLong: number;
   waterInventoryMultiplier: number;
   solarMultiplier: number;
   starTemperatureK: number;
@@ -930,6 +961,19 @@ export type PlanetDiagnostics = {
 const PLANET_LIVE_WIRE = {
   atmospherePressureBar: "atmosphere_pressure_bar",
   greenhouseOpticalDepth: "greenhouse_optical_depth",
+  atmosphereMode: "atmosphere_mode",
+  co2Ppm: "co2_ppm",
+  backgroundPressureBar: "background_pressure_bar",
+  groundAlbedoShort: "ground_albedo_short",
+  groundAlbedoLong: "ground_albedo_long",
+  vegetationAlbedoShort: "vegetation_albedo_short",
+  vegetationAlbedoLong: "vegetation_albedo_long",
+  oceanAlbedoShort: "ocean_albedo_short",
+  oceanAlbedoLong: "ocean_albedo_long",
+  snowAlbedoShort: "snow_albedo_short",
+  snowAlbedoLong: "snow_albedo_long",
+  iceAlbedoShort: "ice_albedo_short",
+  iceAlbedoLong: "ice_albedo_long",
   waterInventoryMultiplier: "water_inventory_multiplier",
   starTemperatureK: "star_temperature_k",
   obliquityWobbleDeg: "obliquity_wobble_deg",
@@ -977,6 +1021,19 @@ export type ControlsState = {
   surface_gravity_m_s2: number;
   atmosphere_pressure_bar: number;
   greenhouse_optical_depth: number;
+  atmosphere_mode?: AtmosphereMode;
+  co2_ppm?: number;
+  background_pressure_bar?: number;
+  ground_albedo_short?: number;
+  ground_albedo_long?: number;
+  vegetation_albedo_short?: number;
+  vegetation_albedo_long?: number;
+  ocean_albedo_short?: number;
+  ocean_albedo_long?: number;
+  snow_albedo_short?: number;
+  snow_albedo_long?: number;
+  ice_albedo_short?: number;
+  ice_albedo_long?: number;
   water_inventory_multiplier: number;
   reference_water_volume_m3: number | null;
   star_temperature_k: number;
@@ -999,13 +1056,13 @@ export type ControlsState = {
 export function planetValuesFromControls(controls: ControlsState): PlanetValues {
   const live = Object.fromEntries(
     LIVE_PLANET_KEYS.map((key) => [key, controls[PLANET_LIVE_WIRE[key]]]),
-  ) as Record<PlanetLiveKey, number>;
+  ) as Record<PlanetLiveKey, number | AtmosphereMode>;
   return {
     ...live,
     planetRadiusKm: controls.planet_radius_km,
     surfaceGravityMS2: controls.surface_gravity_m_s2,
     solarMultiplier: controls.solar_multiplier,
-  };
+  } as PlanetValues;
 }
 
 export function fetchControls(worldId: WorldId): Promise<ControlsState> {

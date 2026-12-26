@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { PlanetDiagnostics, PlanetLiveKey, PlanetValues, SplitMethod, TuningKey, TuningMultipliers } from "./api";
+import type { AtmosphereMode, PlanetDiagnostics, PlanetLiveKey, PlanetValues, SplitMethod, TuningKey, TuningMultipliers } from "./api";
 import ModalShell from "./ModalShell";
 import { DEFAULT_TUNING } from "./uiDefaults";
 import { PlanetControlsTab } from "./PlanetControls";
@@ -27,7 +27,7 @@ interface Props {
   onFaultDeformationModeChange: (v: string) => void;
   onSplitMethodChange: (v: SplitMethod) => void;
   onDebugDiagnosticsChange: (v: boolean) => void;
-  onPlanetChange: (key: PlanetLiveKey, v: number) => void;
+  onPlanetChange: (key: PlanetLiveKey, v: number | AtmosphereMode) => void;
   onTuningChange: (key: TuningKey, v: number) => void;
   onTuningReset: () => void;
   // The selected world's identity, edited on the World tab (#597).

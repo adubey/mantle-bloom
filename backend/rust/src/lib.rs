@@ -61,6 +61,7 @@ fn mantle_bloom_rust(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(faults::shear_backtrace_rs, m)?)?;
     m.add_class::<graph::MarchGraph>()?;
     m.add_class::<spatial::KdIndex>()?;
+    m.add("SUPPORTS_SPLIT_ICE_CONTRAST", true)?;
     m.add_function(wrap_pyfunction!(ice_step::step_ice, m)?)?;
     m.add_function(wrap_pyfunction!(eustasy::seeded_flood_levels, m)?)?;
     m.add_function(wrap_pyfunction!(eustasy::solve_sea_level_connected, m)?)?;

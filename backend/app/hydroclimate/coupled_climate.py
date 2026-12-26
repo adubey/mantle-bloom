@@ -39,10 +39,7 @@ def _sample_wind_surface(world, grid, node_cloud):
     points, plate_list = node_cloud
     if not plate_list:
         empty = np.zeros(grid.npix)
-        return empty, empty
-    # G4 samples the actual plate nodes at wind-pixel centers. Resampling the
-    # interface elevation would move ridges and sample narrow waterways twice.
-    # Keep the G4 nearest-node lookup when the interface uses its HEALPix index.
+        return empty, empty, empty, None, []
     tree = plates.cached_node_position_tree(world, points)
     _, index = tree.query(grid.world_xyz, workers=plates.query_workers(grid.npix))
     terrain = plates.collect_all_elevation(plate_list)[index]
@@ -53,7 +50,7 @@ def _sample_wind_surface(world, grid, node_cloud):
         + channel / climate.RIVER_EVAPORATION_REFERENCE_DEPTH_M,
         0.0, 1.0,
     )
-    return terrain, water
+    return terrain, water, lake, index, plate_list
 
 
 def project_sst(geometry, world_xyz, is_ocean, sst, wet_overlap, coarse_ocean):
@@ -131,17 +128,36 @@ class SeasonalSurface:
         overlap, cover = _surface_overlap(self.wind_geometry.wind_nside, target_ocean.shape)
         self.wet_overlap = overlap @ target_ocean.ravel().astype(float)
         fine_ocean = self.wet_overlap / cover >= 0.5
-        self.terrain, water = _sample_wind_surface(world, self.geometry.fine, node_cloud)
+        self.terrain, water, lake, node_idx, plate_list = _sample_wind_surface(world, self.geometry.fine, node_cloud)
         self.coarse_ocean = self.geometry.restrict(fine_ocean.astype(float)) >= 0.5
         self.land_water_fraction = self.geometry.restrict(np.where(fine_ocean, 0.0, water))
         self.effective_tilt_deg = planet.effective_axial_tilt_deg(world)
+        atmo = planet.effective_atmosphere(world)
+        gains = planet.surface_spectral_gains(world)
+        if gains.ground.raw_gain == gains.vegetation.raw_gain or node_idx is None or not plate_list:
+            land_gain_fine = gains.ground.raw_gain
+            self.coarse_veg_cover = None
+        else:
+            fine_veg = climate.sample_vegetation_cover(
+                plate_list, node_idx, fine_ocean, lake, self.terrain.shape,
+            )
+            land_gain_fine = planet.land_spectral_gain(gains, fine_veg)
+            fine_land = (~fine_ocean).astype(float)
+            land_denom = self.geometry.restrict(fine_land)
+            veg_num = self.geometry.restrict(fine_land * fine_veg)
+            self.coarse_veg_cover = np.divide(
+                veg_num, land_denom, out=np.zeros_like(veg_num), where=land_denom > 0.0,
+            )
         self.wind = climate_wind.compute_seasonal_winds(
             self.terrain, ~fine_ocean, self.effective_tilt_deg, geometry=self.wind_geometry,
             solar_multiplier=world.solar_multiplier, sea_level_m=world.sea_level_m,
             omega_rad_s=planet.angular_velocity_rad_s(world, "wind"),
             belt_latitudes=planet.belt_latitudes(world),
+            # Legacy fallback argument; land_spectral_gain and ocean_spectral_gain override it.
             spectral_gain=planet.star_spectrum(world.star_temperature_k).spectral_gain,
-            greenhouse_optical_depth=world.greenhouse_optical_depth,
+            land_spectral_gain=land_gain_fine,
+            ocean_spectral_gain=gains.ocean.raw_gain,
+            greenhouse_optical_depth=atmo.greenhouse_optical_depth,
             pressure_factor=planet.pressure_factor(world),
             year_factor_land=planet.year_factor_land(world),
             year_factor_ocean=planet.year_factor_ocean(world),
@@ -164,8 +180,18 @@ class SeasonalSurface:
             np.degrees(geometry.ring_latitudes), self.effective_tilt_deg, 1.0,
         )
         insol = ring_insol[geometry.ring_groups]
+        gains = planet.surface_spectral_gains(world)
+        land_gain_coarse = (
+            gains.ground.raw_gain
+            if self.coarse_veg_cover is None
+            else planet.land_spectral_gain(gains, self.coarse_veg_cover)
+        )
         land_temperature = (
-            climate.compute_land_sea_level_temperature(insol, world=world)
+            planet.radiative_temperature_array_c(
+                world,
+                climate.LAND_TEMP_MIN_C + climate.LAND_TEMP_RANGE_C * insol,
+                land_gain_coarse,
+            )
             - climate.LAPSE_RATE_C_PER_KM * geometry.restrict(self.terrain).clip(min=0) / 1000 - cooling
         )
         lagged_rain = _previous_rain(world, land_temperature.shape, lagged_rain_override)
@@ -186,11 +212,12 @@ class SeasonalSurface:
             "coarse_start": coarse_start,
         }
         moisture_kwargs = {}
-        if world.atmosphere_pressure_bar != planet.EARTH_ATMOSPHERE_PRESSURE_BAR:
-            # The cap uses live surface pressure, while the dry-air denominator in
+        eff_pressure_bar = planet.effective_atmosphere(world).pressure_bar
+        if eff_pressure_bar != planet.EARTH_ATMOSPHERE_PRESSURE_BAR:
+            # The cap uses live effective surface pressure, while the dry-air denominator in
             # lfpm.saturation_column stays the Earth-1-atm reference (RFC 0025 §2 documented
             # ceiling: pressure only caps the column; it does not rescale it).
-            moisture_kwargs["surface_pressure_pa"] = world.atmosphere_pressure_bar * 1e5
+            moisture_kwargs["surface_pressure_pa"] = eff_pressure_bar * 1e5
         year_factor_ocean = planet.year_factor_ocean(world)
         if year_factor_ocean != 1.0:
             moisture_kwargs["year_factor_ocean"] = year_factor_ocean

@@ -304,6 +304,8 @@ def _compute_thermal_anomalies(
     solar_multiplier: float,
     *,
     spectral_gain: float | None = None,
+    land_spectral_gain: float | None = None,
+    ocean_spectral_gain: float | None = None,
     greenhouse_optical_depth: float | None = None,
     pressure_factor: float = 1.0,
     year_factor_land: float = 1.0,
@@ -316,17 +318,17 @@ def _compute_thermal_anomalies(
         1.0,
     )
     heating = ring_insol[geom.ring_groups]
-    sea_level_land = planet.radiative_temperature_c(
+    sea_level_land = planet.radiative_temperature_array_c(
         None,
         insolation.LAND_TEMP_MIN_C + insolation.LAND_TEMP_RANGE_C * heating,
-        spectral_gain,
+        spectral_gain if land_spectral_gain is None else land_spectral_gain,
         solar_multiplier=solar_multiplier,
         greenhouse_optical_depth=greenhouse_optical_depth,
     )
     water_baseline = planet.radiative_temperature_c(
         None,
         insolation.WATER_TEMP_MIN_C + insolation.WATER_TEMP_RANGE_C * heating,
-        spectral_gain,
+        spectral_gain if ocean_spectral_gain is None else ocean_spectral_gain,
         solar_multiplier=solar_multiplier,
         greenhouse_optical_depth=greenhouse_optical_depth,
     )
@@ -491,6 +493,8 @@ def compute_seasonal_winds(
     omega_rad_s: float | None = None,
     belt_latitudes: tuple[float, float] | None = None,
     spectral_gain: float | None = None,
+    land_spectral_gain: float | None = None,
+    ocean_spectral_gain: float | None = None,
     greenhouse_optical_depth: float | None = None,
     pressure_factor: float = 1.0,
     year_factor_land: float = 1.0,
@@ -558,6 +562,8 @@ def compute_seasonal_winds(
     thermal_anomalies = _compute_thermal_anomalies(
         land, axial_tilt_deg, decs, geom, params, solar_multiplier,
         spectral_gain=spectral_gain,
+        land_spectral_gain=land_spectral_gain,
+        ocean_spectral_gain=ocean_spectral_gain,
         greenhouse_optical_depth=greenhouse_optical_depth,
         pressure_factor=pressure_factor,
         year_factor_land=year_factor_land,

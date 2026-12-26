@@ -5,7 +5,7 @@ import {
   planetValuesFromControls, RunStateRefused, TUNING_MULTIPLIER_KEYS, isTessellatedView, linesFromClientRender, tessellatedField,
 } from "./api";
 import type {
-  AnimateProgress, AnimateResponse, AnimationRecovery, ControlsState, DebugScenario, EarthquakeSummary, ElevationPointResponse, FaultSummary, FaultSystemSummary, LakeAtResponse, LakeSummary, MapRiverSegments, MapView, NodeAtResponse, PlanetDiagnostics, PlanetLiveControls, PlanetLiveKey, PlanetValues, PlateSummary, PointSample, Projection, RenderResponse, RiverSummary, Segment, SplitMethod, StopMode, TuningKey, TuningMultipliers, ViewerView, VolcanoSummary, WorldRecord, WorldStats, WorldSummary,
+  AnimateProgress, AnimateResponse, AnimationRecovery, AtmosphereMode, ControlsState, DebugScenario, EarthquakeSummary, ElevationPointResponse, FaultSummary, FaultSystemSummary, LakeAtResponse, LakeSummary, MapRiverSegments, MapView, NodeAtResponse, PlanetDiagnostics, PlanetLiveControls, PlanetLiveKey, PlanetValues, PlateSummary, PointSample, Projection, RenderResponse, RiverSummary, Segment, SplitMethod, StopMode, TuningKey, TuningMultipliers, ViewerView, VolcanoSummary, WorldRecord, WorldStats, WorldSummary,
 } from "./api";
 import {
   clearAnimationOverlayCollapsed,
@@ -153,6 +153,7 @@ function climateDensityForDetail(detail: number): number {
   return DETAIL_CHOICES.find((d) => d.value === detail)?.climateDensity ?? detail;
 }
 
+// Use origin/main's imported planetValuesFromControls helper (updated in api.ts).
 // MIN_PLATES matches backend app/plates.py's MIN_AUTO_PLATES; the manual slider deliberately
 // runs past the auto (seed-based) MAX_AUTO_PLATES (20) up to 40, so a hand-picked value can be
 // denser than "Auto" would ever choose. The backend puts no upper clamp on an explicit
@@ -1092,7 +1093,7 @@ export default function App() {
       if (pendingControlsRef.current.simulateClimateBiomes === undefined) setSimulateClimateBiomes(controls.simulate_climate_biomes);
     }
     setPlanetLive(planetValuesFromControls(controls));
-    setPlanetDiagnostics(controls);
+    setPlanetDiagnostics(controls.pending ? null : controls);
     setSeaLevelM(controls.sea_level_m);
     setSolarMultiplier(controls.solar_multiplier);
   }, []);
@@ -1144,8 +1145,9 @@ export default function App() {
           // The summary in force names the world's availability, with the toggle just applied.
           const view = accepted && accepted.world_id === initiatingWorldId ? effectiveViewFor(accepted, res.simulate_climate_biomes) : mapViewRef.current;
           await Promise.all([refresh(projection, view, rotation), refreshRivers(), recordStats()]);
-        } else if (res.controls_error) {
-          setError(res.controls_error);
+        } else {
+          setPlanetDiagnostics(null);
+          if (res.controls_error) setError(res.controls_error);
         }
       } catch (e) {
         if (overtaken()) return;
@@ -1246,12 +1248,12 @@ export default function App() {
     pushControls({ solarMultiplier: v });
   }, [pushControls]);
 
-  const handlePlanetLiveChange = useCallback((key: PlanetLiveKey, v: number) => {
+  const handlePlanetLiveChange = useCallback((key: PlanetLiveKey, v: number | AtmosphereMode) => {
     setPlanetLive((prev) => ({ ...prev, [key]: v }));
     pushControls({ planet: { [key]: v } });
   }, [pushControls]);
 
-  const handlePlanetGenerateChange = useCallback((key: keyof PlanetValues, v: number) => {
+  const handlePlanetGenerateChange = useCallback((key: keyof PlanetValues, v: number | AtmosphereMode) => {
     setPlanetGenerate((prev) => ({ ...prev, [key]: v }));
   }, []);
 

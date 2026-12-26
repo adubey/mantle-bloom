@@ -11,7 +11,7 @@ describe("Lunar forcing (#1289)", () => {
   afterEach(() => cleanup());
 
   it("offers the Earth orbit and both endpoints in generation", () => {
-    const edits: Record<string, number> = {};
+    const edits: Record<string, number | string> = {};
     render(<PlanetAdvancedSection values={DEFAULT_PLANET_VALUES} onChange={(k, v) => { edits[k] = v; }} />);
     const distance = screen.getByLabelText(/Moon distance/) as HTMLInputElement;
     assert.deepEqual([distance.min, distance.value, distance.max, distance.step], ["192200", "384400", "768800", "200"]);
@@ -38,7 +38,7 @@ describe("Lunar forcing (#1289)", () => {
   });
 
   it("shows effective diagnostics and resets both live inputs to Earth", () => {
-    const edits: Record<string, number> = {};
+    const edits: Record<string, number | string> = {};
     const values = { ...DEFAULT_PLANET_VALUES, moonDistanceKm: 192200, moonWobbleCoupling: 1 };
     const diagnostics: PlanetDiagnostics = {
       planet_mass_earth: 1, bulk_density_earth: 1, spectral_gain: 1, ice_contrast: 1,

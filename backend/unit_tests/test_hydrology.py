@@ -1030,3 +1030,79 @@ def test_solve_lakes_self_consistent_temp_skips_extra_calls_when_settled(monkeyp
         solve_kwargs={"substeps": 1, "is_ocean": is_ocean, "planet_radius_km": 6371.0},
     )
     assert calls == 1
+
+
+def test_lake_cap_handoff_mask_flips_with_snow_contrast():
+    # A bare bed-frozen lake cap whose snow-melt rate straddles accumulation when snow_contrast moves.
+    glacier_depth = np.array([0.0])
+    lake_depth = np.array([0.0])
+    lake_ice_m = np.array([1.0])
+    is_ocean = np.array([False])
+    dry_precip_mm = np.array([500.0])
+    bed_frozen_snow_mm = np.array([100.0])
+    temp_c = np.array([1.0])
+    amp_c = np.array([8.0])
+    keep = hydrology._lake_cap_handoff_mask(
+        glacier_depth, lake_depth, lake_ice_m, is_ocean, dry_precip_mm, bed_frozen_snow_mm,
+        temp_c, amp_c, allow_bare=True, ice_contrast=1.0, snow_contrast=0.0,
+    )
+    melt = hydrology._lake_cap_handoff_mask(
+        glacier_depth, lake_depth, lake_ice_m, is_ocean, dry_precip_mm, bed_frozen_snow_mm,
+        temp_c, amp_c, allow_bare=True, ice_contrast=1.0, snow_contrast=2.0,
+    )
+    assert bool(keep[0]) is True
+    assert bool(melt[0]) is False
+
+
+def test_compute_hydrology_propagates_split_snow_and_ice_gains(monkeypatch):
+    from app import planet
+    from app.hydroclimate import climate
+    from app.world import generate_world
+
+    w = generate_world(
+        seed=5, num_plates=3, node_density=0.5, climate_density=0.5,
+        star_temperature_k=3000.0, snow_albedo_short=0.5, ice_albedo_short=0.25,
+    )
+    w.simulate_glacier_march = True
+    fields = climate.compute_climate(w, *climate.grid_dimensions(w.climate_density), skip_moisture=True)
+    climate.publish_climate(w, fields)
+    expected = planet.surface_spectral_gains(w)
+    assert expected.snow.melt_gain != expected.ice.melt_gain
+
+    march_calls = []
+    orig_march = hydrology._march_substep_climate
+
+    def _spy_march(*args, **kw):
+        march_calls.append((kw.get("ice_contrast"), kw.get("snow_contrast")))
+        return orig_march(*args, **kw)
+
+    handoff_calls = []
+    orig_handoff = hydrology._lake_cap_handoff_mask
+
+    def _spy_handoff(*args, **kw):
+        handoff_calls.append((kw.get("ice_contrast"), kw.get("snow_contrast")))
+        return orig_handoff(*args, **kw)
+
+    lake_calls = []
+    orig_lake = hydrology.advance_lake_ice
+
+    def _spy_lake(*args, **kw):
+        lake_calls.append(kw.get("ice_contrast"))
+        return orig_lake(*args, **kw)
+
+    monkeypatch.setattr(hydrology, "MARCH_GLACIERS", True)
+    monkeypatch.setattr(hydrology, "_march_substep_climate", _spy_march)
+    monkeypatch.setattr(hydrology, "_lake_cap_handoff_mask", _spy_handoff)
+    monkeypatch.setattr(hydrology, "advance_lake_ice", _spy_lake)
+
+    node_count = sum(p.node_count() for p in w.plates)
+    hydrology.compute_hydrology(w, np.full(node_count, 500.0), np.full(node_count, -2.0), 10_000.0)
+    assert march_calls
+    for ic, sc in march_calls:
+        assert ic == pytest.approx(expected.ice.melt_gain)
+        assert sc == pytest.approx(expected.snow.melt_gain)
+    assert len(handoff_calls) == 2
+    for ic, sc in handoff_calls:
+        assert ic == pytest.approx(expected.ice.melt_gain)
+        assert sc == pytest.approx(expected.snow.melt_gain)
+    assert lake_calls == [pytest.approx(expected.ice.melt_gain)]

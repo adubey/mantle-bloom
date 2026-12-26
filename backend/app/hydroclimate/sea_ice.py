@@ -74,11 +74,12 @@ def climate_grid_balance(
     forcing = forcing if forcing is not None else climate.ClimateForcing.from_world(world)
     effective_tilt = forcing.effective_axial_tilt_deg
     heating = climate.compute_heating_index(latitude, effective_tilt, 1.0)
+    ocean_rf = forcing.resolved_ocean_radiative_factor
     ocean_baseline_c = planet.scale_radiative_temperature_c(
-        climate.WATER_TEMP_MIN_C + climate.WATER_TEMP_RANGE_C * heating[:, None], forcing.radiative_factor,
+        climate.WATER_TEMP_MIN_C + climate.WATER_TEMP_RANGE_C * heating[:, None], ocean_rf,
     )
     sea_level_air_c = planet.scale_radiative_temperature_c(
-        climate.LAND_TEMP_MIN_C + climate.LAND_TEMP_RANGE_C * heating[:, None], forcing.radiative_factor,
+        climate.LAND_TEMP_MIN_C + climate.LAND_TEMP_RANGE_C * heating[:, None], ocean_rf,
     )
     # Climate cools both baselines equally. Their difference stays fixed, so the sampled
     # SST supplies both the current anomaly and the cooling of this climate snapshot.
@@ -88,7 +89,7 @@ def climate_grid_balance(
         pressure_factor=forcing.pressure_factor, year_factor=forcing.year_factor_ocean,
     )
     return annual_balance(
-        temperature_c, amplitude_c[:, None], is_ocean, ice_contrast=forcing.ice_contrast,
+        temperature_c, amplitude_c[:, None], is_ocean, ice_contrast=forcing.resolved_ice_melt_gain,
     )
 
 
@@ -130,11 +131,12 @@ def balance_at(
     flat_lat = lat.reshape(-1)
     effective_tilt = forcing.effective_axial_tilt_deg
     heating = climate.compute_heating_index(flat_lat, effective_tilt, 1.0)
+    ocean_rf = forcing.resolved_ocean_radiative_factor
     ocean_baseline_c = planet.scale_radiative_temperature_c(
-        climate.WATER_TEMP_MIN_C + climate.WATER_TEMP_RANGE_C * heating, forcing.radiative_factor,
+        climate.WATER_TEMP_MIN_C + climate.WATER_TEMP_RANGE_C * heating, ocean_rf,
     ).reshape(lat.shape)
     sea_level_air_c = planet.scale_radiative_temperature_c(
-        climate.LAND_TEMP_MIN_C + climate.LAND_TEMP_RANGE_C * heating, forcing.radiative_factor,
+        climate.LAND_TEMP_MIN_C + climate.LAND_TEMP_RANGE_C * heating, ocean_rf,
     ).reshape(lat.shape)
     temperature_c = ocean_temperature_c + (sea_level_air_c - ocean_baseline_c)
     amplitude_c = biomes.seasonal_temp_amplitude(
@@ -142,7 +144,7 @@ def balance_at(
         pressure_factor=forcing.pressure_factor, year_factor=forcing.year_factor_ocean,
     )
     return annual_balance(
-        temperature_c, amplitude_c, is_ocean, ice_contrast=forcing.ice_contrast,
+        temperature_c, amplitude_c, is_ocean, ice_contrast=forcing.resolved_ice_melt_gain,
     )
 
 

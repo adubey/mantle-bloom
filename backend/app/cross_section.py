@@ -1962,13 +1962,26 @@ def render_png_base64(
     image.save(buffer, format="PNG", optimize=True)
     # Climate colours depend on the moon-adjusted cycle, even at a fixed step (#1289).
     amplitude, period = planet.effective_wobble(world)
-    forcing_key = ":".join(
+    mode_tag = str(getattr(world, "atmosphere_mode", "manual"))
+    forcing_key = f"mode={mode_tag}:" + ":".join(
         float(getattr(world, name, default)).hex()
         for name, default in (
             ("solar_multiplier", 1.0),
             ("greenhouse_optical_depth", 0.62),
             ("star_temperature_k", 5772.0),
             ("atmosphere_pressure_bar", 1.01325),
+            ("co2_ppm", 400.0),
+            ("background_pressure_bar", 1.0128447),
+            ("ground_albedo_short", 0.20),
+            ("ground_albedo_long", 0.30),
+            ("vegetation_albedo_short", 0.10),
+            ("vegetation_albedo_long", 0.45),
+            ("ocean_albedo_short", 0.07),
+            ("ocean_albedo_long", 0.05),
+            ("snow_albedo_short", 0.85),
+            ("snow_albedo_long", 0.55),
+            ("ice_albedo_short", 0.55),
+            ("ice_albedo_long", 0.30),
             ("day_length_hours", 23.9345),
             ("year_length_earth_years", 1.0),
             ("axial_tilt_deg", 23.5),
