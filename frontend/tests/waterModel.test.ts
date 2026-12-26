@@ -95,7 +95,7 @@ describe("the student's arithmetic", () => {
   it("uses the model year of 365.25 days, the dataset's convention", () => {
     assert.equal(DAYS_PER_YEAR, 365.25);
     const atmosphere = real(0).rows.atmosphere;
-    assert.ok(Math.abs(estimateYears(atmosphere)! * DAYS_PER_YEAR - 6.054) < 0.01);
+    assert.ok(Math.abs(estimateYears(atmosphere)! * DAYS_PER_YEAR - 3.893) < 0.01);
   });
 
   it("gives a time only for a qualified row with finite positive numbers", () => {
@@ -175,7 +175,7 @@ describe("ranges and gates", () => {
   it("gives each settled-planet row the range its model time falls in", () => {
     assert.deepEqual(
       Object.fromEntries(RESERVOIR_IDS.map((id) => [id, rangeOf(run.rows[id])])),
-      { atmosphere: "days", ocean: "millennia", rivers: "days", lakes: "decades", ice: "millennia" },
+      { atmosphere: "days", ocean: "millennia", rivers: "days", lakes: "decades", ice: "centuries" },
     );
     assert.equal(rangeOf(real(4).rows.ice), null, "the ice has no time at +4%");
   });
@@ -198,8 +198,9 @@ describe("ranges and gates", () => {
     assert.equal(judgeRange("years", real(4).rows.ice), null, "a row with no time cannot be judged");
   });
 
-  it("is right about ice shown as 1,050 years even for a student who says centuries: one range off, not wrong", () => {
-    assert.equal(judgeRange("centuries", run.rows.ice), "near");
+  it("is right about ice shown as 830 years: centuries is right and millennia is one range off", () => {
+    assert.equal(judgeRange("centuries", run.rows.ice), "right");
+    assert.equal(judgeRange("millennia", run.rows.ice), "near");
   });
 
   it("needs a pick, right or not, for every row that has an estimate except the worked example", () => {
@@ -231,9 +232,9 @@ describe("comparing today's sunlight with the guided one", () => {
   it("reproduces the settled planet: the ocean, rivers and lakes are shorter, the atmosphere about the same, the ice has no time at +4%", () => {
     const rows = Object.fromEntries(buildComparison(real(0), real(4)).map((r) => [r.id, r]));
     assert.equal(rows.ocean.direction, "shorter");
-    assert.deepEqual(rows.ocean.baseline, { value: 2710, unit: "years" });
-    assert.deepEqual(rows.ocean.guided, { value: 2280, unit: "years" });
-    assert.equal(rows.atmosphere.direction, "same", "6.05 and 6.08 days are both 6.1 as shown");
+    assert.deepEqual(rows.ocean.baseline, { value: 2610, unit: "years" });
+    assert.deepEqual(rows.ocean.guided, { value: 2180, unit: "years" });
+    assert.equal(rows.atmosphere.direction, "same", "3.89 and 3.92 days are both 3.9 as shown");
     assert.equal(rows.rivers.direction, "shorter");
     assert.equal(rows.lakes.direction, "shorter");
     assert.equal(rows.ice.direction, null);
@@ -286,13 +287,13 @@ describe("comparing today's sunlight with the guided one", () => {
   it("gives the table's volumes in cubic kilometres and flows in cubic kilometres a year", () => {
     const ocean = real(0).rows.ocean;
     assert.ok(Math.abs(stockKm3(ocean)! / 1.3482e9 - 1) < 1e-3);
-    assert.ok(Math.abs(flowKm3PerYear(ocean)! / 4.9664e5 - 1) < 1e-3);
+    assert.ok(Math.abs(flowKm3PerYear(ocean)! / 5.176e5 - 1) < 1e-3);
     assert.equal(stockKm3(row("ocean", "unavailable", null, null)), null);
     assert.equal(flowKm3PerYear(row("ocean", "unavailable", null, null)), null);
   });
 
   it("shows the residence time the table needs for any row", () => {
-    assert.deepEqual(residenceOf(real(0).rows.ocean), { value: 2710, unit: "years" });
+    assert.deepEqual(residenceOf(real(0).rows.ocean), { value: 2610, unit: "years" });
     assert.equal(residenceOf(real(4).rows.ice), null, "the ice has no time at +4%");
   });
 });
@@ -328,9 +329,9 @@ describe("how big the change is", () => {
   it("measures the change in a row's time, and gives none where either setting has no time", () => {
     const change = timeChangePercent(real(0), real(4), "ocean");
     // From the two times as the page shows them, not from the unrounded quotients (which give 16.2%).
-    assert.equal(formatResidence(residenceOf(real(0).rows.ocean)!), "2,710");
-    assert.equal(formatResidence(residenceOf(real(4).rows.ocean)!), "2,280");
-    assert.ok(change !== null && Math.abs(change - (100 * (2280 - 2710)) / 2710) < 1e-9, String(change));
+    assert.equal(formatResidence(residenceOf(real(0).rows.ocean)!), "2,610");
+    assert.equal(formatResidence(residenceOf(real(4).rows.ocean)!), "2,180");
+    assert.ok(change !== null && Math.abs(change - (100 * (2180 - 2610)) / 2610) < 1e-9, String(change));
     const lost = real(4);
     const gone = { ...lost, rows: { ...lost.rows, ocean: { ...lost.rows.ocean, status: "unavailable" as const } } };
     assert.equal(timeChangePercent(real(0), gone, "ocean"), null);
