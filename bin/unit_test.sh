@@ -18,6 +18,9 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(dirname "$SCRIPT_DIR")"
 
+# Check the prepared lessons before starting any workers (#1333).
+python3 "$SCRIPT_DIR/check_lesson_data.py"
+
 WORKERS="$(python3 "$SCRIPT_DIR/compute_budget.py" workers --run unit)"
 
 cd "$REPO_ROOT/backend"

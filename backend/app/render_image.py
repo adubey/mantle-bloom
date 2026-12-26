@@ -1854,16 +1854,17 @@ FLOW_ARROW_SUPERSAMPLE_LARGE = 2
 FLOW_ARROW_SUPERSAMPLE_MAX_PIXELS = 1920 * 1080
 SWELL_MARKER_RADIUS_PX = 4.0
 WIND_ARROW_COLOR = (230, 230, 255)
-# Currents are coloured as on atlas maps: warm where the arrow mostly runs poleward (it carries
-# low-latitude water into cooler seas), cold where it mostly runs equatorward, neutral where it
-# runs mostly east-west. "Mostly" means the poleward share of the arrow's length is beyond
-# CURRENT_MERIDIONAL_SHARE either way. Direction rather than the SST anomaly, because the
-# diagnostic SST has almost no zonal contrast: along present-day Earth's arrows it stays
-# within about 1 C of the latitude's mean, boundary currents included (#805).
-WARM_CURRENT_COLOR = (255, 120, 95)
-COLD_CURRENT_COLOR = (105, 175, 255)
-NEUTRAL_CURRENT_COLOR = (120, 222, 204)  # pale aqua, distinct from the white wind arrows when both overlays show (#1132)
-CURRENT_MERIDIONAL_SHARE = 0.4
+# Ocean current arrows are colored by the actual sea-surface temperature sampled along
+# each streamline (cold blue at -2 C through teal at 14 C to warm red at 27 C), so
+# freezing polar currents never appear red solely because they angle poleward (#234).
+CURRENT_SST_COLOR_STOPS: tuple[tuple[float, tuple[int, int, int]], ...] = (
+    (-2.0, (70, 150, 255)),
+    (6.0, (90, 210, 235)),
+    (14.0, (120, 225, 180)),
+    (21.0, (255, 195, 95)),
+    (27.0, (255, 95, 65)),
+)
+NEUTRAL_CURRENT_COLOR = (120, 222, 204)  # fallback when no SST grid is available (#1132)
 CLIMATE_OCEAN_BACKDROP_RGB = np.array([18, 28, 55], dtype=np.uint8)
 CLIMATE_LAND_BACKDROP_RGB = np.array([40, 46, 34], dtype=np.uint8)
 
@@ -2007,22 +2008,32 @@ def flow_arrow_layer(
     return layer.resize(size, Image.Resampling.LANCZOS)
 
 
-def _current_arrow_colors(arrows: "list[flow_arrows.FlowArrow]") -> list[tuple[int, int, int]]:
-    """Warm / cold / neutral colour per current arrow, from how much of its length runs
-    poleward (see WARM_CURRENT_COLOR)."""
-    colors = []
+def _current_arrow_colors(
+    arrows: "list[flow_arrows.FlowArrow]",
+    ocean_temperature_c: np.ndarray | None = None,
+) -> list[tuple[int, int, int]]:
+    """Color each current arrow by mean actual SST [deg C] along its streamline (#234)."""
+    if ocean_temperature_c is None or ocean_temperature_c.size == 0:
+        return [NEUTRAL_CURRENT_COLOR] * len(arrows)
+    h, w = ocean_temperature_c.shape
+    ts = np.array([s[0] for s in CURRENT_SST_COLOR_STOPS], dtype=np.float64)
+    cs = np.array([s[1] for s in CURRENT_SST_COLOR_STOPS], dtype=np.float64)
+    colors: list[tuple[int, int, int]] = []
     for arrow in arrows:
-        lat, _ = geometry.xyz_to_latlon(arrow.points_xyz)
-        steps = geometry.angular_distance(arrow.points_xyz[:-1], arrow.points_xyz[1:])
-        length = float(np.sum(steps))
-        poleward = float(np.sum(np.diff(np.abs(lat))))
-        share = poleward / length if length > 0 else 0.0
-        if share > CURRENT_MERIDIONAL_SHARE:
-            colors.append(WARM_CURRENT_COLOR)
-        elif share < -CURRENT_MERIDIONAL_SHARE:
-            colors.append(COLD_CURRENT_COLOR)
-        else:
+        lat_rad, lon_rad = geometry.xyz_to_latlon(arrow.points_xyz)
+        valid = np.isfinite(lat_rad) & np.isfinite(lon_rad)
+        if not valid.any():
             colors.append(NEUTRAL_CURRENT_COLOR)
+            continue
+        rows, cols = climate.grid_cell_indices(np.degrees(lat_rad[valid]), np.degrees(lon_rad[valid]), (h, w))
+        samples = ocean_temperature_c[rows, cols]
+        finite = samples[np.isfinite(samples)]
+        if finite.size == 0:
+            colors.append(NEUTRAL_CURRENT_COLOR)
+            continue
+        t_mean = float(np.mean(finite))
+        rgb = tuple(int(np.clip(round(float(np.interp(t_mean, ts, cs[:, k]))), 0, 255)) for k in range(3))
+        colors.append((rgb[0], rgb[1], rgb[2]))
     return colors
 
 
@@ -2096,7 +2107,7 @@ def _render_climate_view(
         image = _draw_flow_arrows(image, arrows, colors, projection, scale, offset_x, offset_y, pixel_scale, view_rotation)
     elif view == "oceanCurrents":
         arrows = flow_arrows.trace_flow_arrows(cfields.current_u, cfields.current_v, cfields.is_ocean, flow_arrows.CURRENT_PARAMS)
-        colors = _current_arrow_colors(arrows)
+        colors = _current_arrow_colors(arrows, cfields.ocean_temperature_c)
         image = _draw_flow_arrows(image, arrows, colors, projection, scale, offset_x, offset_y, pixel_scale, view_rotation)
         draw = ImageDraw.Draw(image)
         swell_xyz = cfields.world_xyz[cfields.swell_rows, cfields.swell_cols]
