@@ -852,7 +852,8 @@ hemisphere facing the viewer as an orthographic disc (see
   since a color-scale view carries no land/ocean cue on its own); `"wind"` and
   `"oceanCurrents"` draw a few long, curved arrows along the prevailing flow, wider where it
   is faster (see [simulation-model/wind-and-rain.md](simulation-model/wind-and-rain.md));
-  current arrows are coloured warm (poleward), cold (equatorward) or neutral, and
+  current arrows are coloured by actual sea-surface temperature along each streamline
+  (cold blue at −2 °C through mild teal at 14 °C to warm red at 27 °C; #234), and
   `"oceanCurrents"` also marks detected ocean swells with small circles. All five views use
   `ClimateFields`. Heatmaps and backdrops use the seasonal wind model's HEALPix grid
   resolution. Arrows trace the latitude–longitude wind and current vectors. These five stay

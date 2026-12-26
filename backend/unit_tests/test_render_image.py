@@ -1792,18 +1792,24 @@ def test_flow_arrow_paths_split_where_they_cross_the_projection_seam():
     assert [len(p) for p in pieces] == [3, 3]
 
 
-def test_current_arrows_are_warm_poleward_cold_equatorward_neutral_zonal():
+def test_current_arrows_are_colored_by_actual_sst():
     def arrow(lat0, lat1, lon0, lon1):
         t = np.linspace(0, 1, 30)
         return flow_arrows.FlowArrow(geometry.latlon_to_xyz(np.radians(lat0 + (lat1 - lat0) * t), np.radians(lon0 + (lon1 - lon0) * t)), 1.0)
 
-    colors = render_image._current_arrow_colors([
-        arrow(20, 40, 0, 5),  # northern hemisphere, poleward
-        arrow(-20, -40, 0, 5),  # southern hemisphere, poleward
-        arrow(40, 20, 0, 5),  # equatorward
-        arrow(30, 31, 0, 30),  # zonal
-    ])
-    assert colors == [render_image.WARM_CURRENT_COLOR, render_image.WARM_CURRENT_COLOR, render_image.COLD_CURRENT_COLOR, render_image.NEUTRAL_CURRENT_COLOR]
+    # Synthetic SST grid: freezing at poles (-1.8 C), mild mid-latitudes, warm tropics (27 C).
+    lat_deg = np.linspace(90.0, -90.0, 180)
+    sst = np.repeat((27.0 - 28.8 * np.sin(np.radians(lat_deg)) ** 2)[:, None], 360, axis=1)
+
+    arctic_poleward, equator, temperate = render_image._current_arrow_colors([
+        arrow(68, 78, 0, 5),   # poleward in the Arctic: must still be cold blue, not red
+        arrow(0, 2, 0, 20),    # tropical: warm red
+        arrow(40, 42, 0, 20),  # mid-latitude: teal/intermediate
+    ], sst)
+    # Arctic poleward arrow is blue-dominated (B > R); tropical arrow is red-dominated (R > B).
+    assert arctic_poleward[2] > arctic_poleward[0]
+    assert equator[0] > equator[2]
+    assert temperate[1] > temperate[0] or temperate[1] > temperate[2]
 
 
 def test_flow_arrow_is_drawn_tapered_with_a_head_at_the_tip():

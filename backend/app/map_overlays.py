@@ -285,7 +285,7 @@ def flow_arrow_set(world: World, layer: str) -> tuple[list[flow_arrows.FlowArrow
         arrows = flow_arrows.trace_flow_arrows(fields.wind_u, fields.wind_v, np.ones_like(fields.is_ocean), flow_arrows.WIND_PARAMS)
         return arrows, [render_image.WIND_ARROW_COLOR] * len(arrows), np.zeros((0, 3))
     arrows = flow_arrows.trace_flow_arrows(fields.current_u, fields.current_v, fields.is_ocean, flow_arrows.CURRENT_PARAMS)
-    return arrows, render_image._current_arrow_colors(arrows), fields.world_xyz[fields.swell_rows, fields.swell_cols]
+    return arrows, render_image._current_arrow_colors(arrows, fields.ocean_temperature_c), fields.world_xyz[fields.swell_rows, fields.swell_cols]
 
 
 def _flow_layer(world: World, layer: str, projection: str, width: int, height: int, view_rotation: np.ndarray) -> Image.Image:
