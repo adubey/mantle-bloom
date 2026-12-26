@@ -3704,7 +3704,8 @@ def test_planet_generate_and_controls_surface(client):
     assert world.water_inventory_multiplier == 1.5
 
 
-def test_live_orbit_controls_re_solve_climate(client, climate_on):
+@pytest.mark.usefixtures("climate_on")
+def test_live_orbit_controls_re_solve_climate(client):
     _post_generate(client, json={
         "seed": 12, "num_plates": 4, "node_density": 0.5,
         "climate_density": 0.5, "fluid_density": 0.5,
