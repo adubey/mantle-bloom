@@ -34,4 +34,5 @@ def test_deepseek_swarm_command_uses_opencode_with_model_and_prompt(tmp_path):
     assert cmd[-1] == "Generate a figure"
     assert "deepseek" in swarm.AGENTS
     assert swarm.DEFAULT_MODELS["deepseek"] == model
+    assert swarm.DEFAULT_MODELS["claude"] == "claude-sonnet-5-6"
     assert swarm.AGENT_BINARIES["deepseek"] == "opencode"
