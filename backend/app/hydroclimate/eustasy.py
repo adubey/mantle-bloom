@@ -656,8 +656,10 @@ def _partial_fill_volume_m3(
         float(np.sum(elevations[idx])), float(expected_sum), rtol=1e-9, atol=1e-6,
     ):
         return 0.0
-    # Always integrate above the occupied liquid floor; `use_occupied_floor` is kept in the
-    # descriptor for schema compatibility with any future perched-lake follow-up (#1283).
+    if not fill.get("use_occupied_floor", False):
+        return 0.0
+    # Always integrate above the occupied liquid floor; non-occupied descriptors are refused
+    # under the owner's no-double-count decision (#1321).
     base = _occupied_liquid_floor(world, elevations, ice_water_m)
     return total_water_volume_m3(base[idx], areas_m2[idx], float(fill["fill_level_m"]))
 
@@ -746,9 +748,10 @@ def _solve_partial_ocean_fill(
     free_cap = total_water_volume_m3(occ_deep, deep_areas, s)
     excess = target - c_main
     if excess > free_cap:
-        # Owner decision (#1321): never accept an upper endpoint or bare-floor fill inside
-        # an occupied/perched lake. Leaving the residual visible avoids double-counting
-        # until lake-over-sill spilling is handled separately under #1283.
+        # Owner decision (#1321): never accept an upper endpoint or bare-floor fill when the
+        # excess exceeds free room above booked trapped water (lake liquid/ice or river water,
+        # including perched lakes). Leaving the residual visible avoids double-counting until
+        # lake-over-sill spilling is handled separately under #1283.
         return None
     if abs(c_at - target) <= tolerance_m3:
         return s, None

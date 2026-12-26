@@ -987,6 +987,8 @@ def test_probe_1321_stop_after_recovery_captures_failing_step(monkeypatch, tmp_p
     monkeypatch.setattr(probe, "_analyze_frozen_failure", lambda w: {"stub": True})
     monkeypatch.setattr(probe.gate, "_event_counts", lambda w, since=None: (0, 0))
 
+    forwarded_kwargs = []
+
     def fake_step(w, dt):
         w.steps_taken += 1
         w.elapsed_years += dt
@@ -994,7 +996,10 @@ def test_probe_1321_stop_after_recovery_captures_failing_step(monkeypatch, tmp_p
         probe.eustasy.update_sea_level(w, partial_fill=True)
 
     monkeypatch.setattr(probe.world_mod, "step_world", fake_step)
-    monkeypatch.setattr(probe.eustasy, "update_sea_level", lambda w, *, partial_fill=False: None)
+    monkeypatch.setattr(
+        probe.eustasy, "update_sea_level",
+        lambda w, *, partial_fill=False: forwarded_kwargs.append(partial_fill),
+    )
 
     def fake_inv(w):
         ok = w.steps_taken != 2
@@ -1044,3 +1049,54 @@ def test_probe_1321_stop_after_recovery_captures_failing_step(monkeypatch, tmp_p
     assert report["steps_executed"] == 3
     assert report["worst_step_index"] == 2
     assert report["trace_passed"] is False
+    assert forwarded_kwargs == [True, True, True]
+
+
+def test_probe_1321_real_step_world_and_observe_trace_across_spill_gap():
+    """End-to-end 3-step real `step_world` + `_observe_trace` regression (sill 200 -> 0 -> 200 m)."""
+    import numpy as np
+    from app.hydroclimate import eustasy
+    from app.plates import collect_all_accounting_areas_m2
+    from app.elevation_lines import line_spacing_rad
+    from app.world import World, step_world
+
+    from quad_fixtures import quad_plate
+
+    plate = quad_plate(
+        plate_id=1,
+        elevation=np.array([-1000.0, 200.0, -100.0, -100.0]),
+    )
+    nbrs = np.array([[1, -1], [0, 2], [1, 3], [2, -1]], dtype=np.int64)
+    seed = np.array([True, False, False, False])
+    world = World(
+        seed=1,
+        plates=[plate],
+        node_density=1.0,
+        simulate_plate_movement=False,
+        simulate_climate_biomes=False,
+    )
+    areas = collect_all_accounting_areas_m2(world.plates, line_spacing_rad(world.node_density))
+    total = 1000.0 * float(areas[0]) + 50.0 * float(np.sum(areas[2:]))
+    world.ocean_water_volume_m3 = total
+    world.reference_water_volume_m3 = total
+    world.water_inventory_multiplier = 1.0
+    world.hydrology_cache = SimpleNamespace(
+        points=np.zeros((4, 3)), neighbor_idx=nbrs, is_ocean=seed,
+    )
+    eustasy.update_sea_level(world, partial_fill=True)
+    trace = stepped._new_trace(world)
+    for sill in (200.0, 0.0, 200.0):
+        elev = plate.collect("elevation").copy()
+        elev[1] = sill
+        plate.set_fields_on_plate(elevation=elev)
+        step_world(world, 1_000_000.0)
+        stepped._observe_trace(world, trace)
+        inv = stepped._inventory_metrics(world)
+        assert inv["checks"]["shoreline_matches_budget"] is True
+        if sill == 0.0:
+            assert world.partial_ocean_fill is not None
+        else:
+            assert world.partial_ocean_fill is None
+    assert trace["steps_observed"] == 3
+    assert trace["inventory_checks"]["shoreline_matches_budget"] is True
+    assert stepped._trace_passed(trace) is True
