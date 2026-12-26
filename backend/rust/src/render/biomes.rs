@@ -1148,8 +1148,8 @@ pub const PERENNIAL_COVER_HIGH: f64 = 1.25;
 pub const SUNLIGHT: f64 = 1.0;
 pub const INSOLATION_FLOOR: f64 = 0.03;
 pub const AXIAL_TILT_DECLINATION_SAMPLES: usize = 24;
-pub const LAND_TEMP_MIN_C: f64 = -28.0;
-pub const LAND_TEMP_RANGE_C: f64 = 55.0;
+pub const LAND_TEMP_MIN_C: f64 = -32.0;
+pub const LAND_TEMP_RANGE_C: f64 = 68.085;
 pub const WATER_TEMP_MIN_C: f64 = -2.0;
 pub const WATER_TEMP_RANGE_C: f64 = 30.0;
 
