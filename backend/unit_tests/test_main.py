@@ -1079,7 +1079,7 @@ def test_sample_at_uses_the_terrain_surface_type_when_the_coarse_coast_disagrees
         assert (sample["surface_climate"] in biomes.PELAGIC_NAMES) is is_ocean
 
 
-@pytest.mark.parametrize(("latitude", "state"), [(78.0, "perennial"), (62.0, "seasonal"), (40.0, "ice-free")])
+@pytest.mark.parametrize(("latitude", "state"), [(78.0, "perennial"), (66.0, "seasonal"), (40.0, "ice-free")])
 @pytest.mark.usefixtures("climate_on")
 def test_sample_at_reports_sea_ice_and_preserves_the_underlying_climate(client, latitude, state):
     from app.world import World

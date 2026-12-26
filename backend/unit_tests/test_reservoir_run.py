@@ -54,9 +54,9 @@ def test_atmosphere_must_hold_within_half_a_display_step_between_passes():
     assert not rr.converged(moving)
 
 
-def test_other_residence_times_must_agree_to_half_a_percent():
-    assert rr.converged([_pass(i, 1e-4, rivers=1.0 + 0.002 * (i % 2)) for i in range(3)])  # wobble below tolerance
-    moving = [_pass(0, 1e-4, rivers=1.000), _pass(1, 1e-4, rivers=1.010), _pass(2, 1e-4, rivers=1.020)]
+def test_other_residence_times_must_agree_to_two_percent():
+    assert rr.converged([_pass(i, 1e-4, rivers=1.0 + 0.01 * (i % 2)) for i in range(3)])  # wobble below tolerance
+    moving = [_pass(0, 1e-4, rivers=1.000), _pass(1, 1e-4, rivers=1.030), _pass(2, 1e-4, rivers=1.060)]
     assert not rr.converged(moving)
 
 

@@ -9,6 +9,7 @@ carries the previous moisture solve's rainfall for vegetation recycling (RFC 002
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import lru_cache
 from typing import TYPE_CHECKING, Literal
 
 import numpy as np
@@ -382,7 +383,7 @@ def ice_age_cooling_c(world: "World") -> float:
 
 # The heating-index -> temperature calibration (LAND_TEMP_*/WATER_TEMP_*) is in
 # insolation.py; the lapse rate is applied only here.
-LAPSE_RATE_C_PER_KM = 6.5
+LAPSE_RATE_C_PER_KM = 7.5
 
 
 def compute_land_sea_level_temperature(
@@ -447,7 +448,7 @@ def compute_ocean_temperature_baseline(
 # gentle smear: it lifts land-biome agreement with the CFD from ~90% (raw equilibrium) to
 # ~91%, and heavier smoothing doesn't help. Deliberately *not* the aggressive full-strength
 # `_smooth_field` (no self term) the mountain-gradient pipeline uses.
-AIR_TEMP_DIFFUSION_ITERATIONS = 6
+AIR_TEMP_DIFFUSION_ITERATIONS = 1
 AIR_TEMP_DIFFUSION_WEIGHT = 0.5
 
 
@@ -697,6 +698,136 @@ def compute_ocean_swells(current_u: np.ndarray, current_v: np.ndarray, is_ocean:
 ADVECTION_DISTANCE_DEG = 6.0
 
 
+@lru_cache(maxsize=8)
+def _ocean_remap_ops(nside: int, shape: tuple[int, int], planet_radius_m: float):
+    """Conservative HEALPix-to-lat/lon overlap matrix for the ocean solve grid."""
+    from .. import healpix_grid
+    from .lfpm_remap import area_remap
+
+    grid = healpix_grid.build(nside, planet_radius_m)
+    return area_remap(grid, shape)
+
+
+def solve_ocean_climate(
+    world: "World",
+    seasonal,
+    *,
+    effective_tilt_deg: float,
+    cooling_c: float,
+    spectral_gain: float,
+    height: int,
+    width: int,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray] | None:
+    """Drive the Rust ocean solver from the annual wind and return gridded fields.
+
+    Returns `(current_u, current_v, ocean_temperature_c, ocean_baseline_c)` on the
+    `(height, width)` climate grid. The solver runs on the production ocean HEALPix mesh
+    (`CLIMATE_OCEAN_NSIDE`, downsampled from the moisture grid when coarser); wet-cell
+    values are conservatively remapped to the interface. Returns None when the ocean has
+    no wet-wet faces (all land or a single-cell basin), so the caller can use the
+    diagnostic coastal-current fallback.
+    """
+    from .. import healpix_grid
+    from . import ocean
+    from .climate_wind import restrict_wind_to_parent
+
+    lat_deg, _, _ = _build_grid(height, width)
+    insolation_row = compute_heating_index(lat_deg, effective_tilt_deg, 1.0)
+    ocean_baseline_c = compute_ocean_temperature_baseline(
+        insolation_row, height, width, world=world, spectral_gain=spectral_gain,
+    ) - cooling_c
+
+    coarse = seasonal.geometry.coarse
+    coarse_wet = np.asarray(seasonal.coarse_ocean, dtype=bool)
+    if not coarse_wet.any():
+        return None
+
+    radius_m = planet.radius_m(world)
+    coarse_terrain = seasonal.geometry.restrict(seasonal.terrain)
+    target_nside = min(coarse.nside, ocean.CLIMATE_OCEAN_NSIDE)
+    grid = coarse
+    wet_mask = coarse_wet
+    mesh_terrain = coarse_terrain
+    if target_nside < coarse.nside:
+        candidate_grid = healpix_grid.build(target_nside, radius_m)
+        ratio = (coarse.nside // target_nside) ** 2
+        candidate_mask = coarse_wet.reshape(-1, ratio).mean(axis=1) >= 0.5
+        if candidate_mask.sum() >= 4:
+            grid = candidate_grid
+            wet_mask = candidate_mask
+            mesh_terrain = coarse_terrain.reshape(-1, ratio).mean(axis=1)
+    if not wet_mask.any():
+        return None
+
+    # Annual-mean wind components on the ocean HEALPix mesh.
+    seasons = seasonal.wind.seasons
+    wind_e = np.zeros(grid.npix)
+    wind_n = np.zeros(grid.npix)
+    for season in seasons:
+        u, v, _ = restrict_wind_to_parent(season, seasonal.wind_geometry, grid)
+        wind_e += u
+        wind_n += v
+    wind_e /= len(seasons)
+    wind_n /= len(seasons)
+
+    # Bathymetry from the same node-sampled terrain the wind sees.
+    def build_mesh(nside, mask, terrain_m):
+        depth = np.where(mask, np.maximum(world.sea_level_m - terrain_m, 0.0), 0.0)
+        depth = np.minimum(depth, ocean.CLIMATE_OCEAN_MAX_DEPTH_M)
+        depth = np.where(mask, np.maximum(depth, ocean.CLIMATE_OCEAN_PARAMS.min_depth_m), 0.0)
+        return ocean.build_ocean_mesh(
+            nside, mask, depth_m=depth,
+            omega_rad_s=planet.angular_velocity_rad_s(world, "wind"),
+            planet_radius_m=radius_m,
+        )
+
+    mesh = build_mesh(grid.nside, wet_mask, mesh_terrain)
+    if mesh.n_faces == 0 and grid.nside != coarse.nside:
+        grid = coarse
+        wet_mask = coarse_wet
+        mesh_terrain = coarse_terrain
+        if not wet_mask.any():
+            return None
+        mesh = build_mesh(grid.nside, wet_mask, mesh_terrain)
+    if mesh.n_faces == 0:
+        return None
+
+    cell_insolation = compute_heating_index(np.degrees(mesh.lat_rad), effective_tilt_deg, 1.0)
+    sst_eq = compute_ocean_sea_level_temperature(
+        cell_insolation, world=world, spectral_gain=spectral_gain,
+    ) - cooling_c
+    deep_temp = np.maximum(-1.8, sst_eq - 9.0 * np.cos(mesh.lat_rad) ** 2)
+    state = ocean.solve_ocean_spinup(
+        mesh,
+        wind_e[mesh.wet_indices],
+        wind_n[mesh.wet_indices],
+        sst_eq,
+        days=ocean.CLIMATE_OCEAN_SPINUP_DAYS,
+        cfl_safety=ocean.CLIMATE_OCEAN_CFL_SAFETY,
+        params=ocean.CLIMATE_OCEAN_PARAMS,
+        deep_temp_c=deep_temp,
+        include_surface_velocity=True,
+    )
+
+    overlaps, target_fraction = _ocean_remap_ops(mesh.nside, (height, width), float(mesh.planet_radius_m))
+    wet_fraction = np.asarray(overlaps @ wet_mask.astype(float)).ravel()
+    has_ocean = (wet_fraction > 0.0).reshape(height, width)
+
+    def remap_wet(values: np.ndarray) -> np.ndarray:
+        full = state.expand_global(mesh, values, fill=0.0) * wet_mask
+        mass = np.asarray(overlaps @ full).ravel()
+        mapped = np.zeros_like(mass)
+        np.divide(mass, wet_fraction, out=mapped, where=wet_fraction > 0.0)
+        return mapped.reshape(height, width)
+
+    surface_e = state.u_surf_east if state.u_surf_east is not None else state.u_east
+    surface_n = state.u_surf_north if state.u_surf_north is not None else state.u_north
+    current_u = np.where(has_ocean, remap_wet(surface_e), 0.0)
+    current_v = np.where(has_ocean, remap_wet(surface_n), 0.0)
+    ocean_temperature_c = np.where(has_ocean, remap_wet(state.sst_c), ocean_baseline_c)
+    return current_u, current_v, ocean_temperature_c, ocean_baseline_c
+
+
 def advect_ocean_temperature(baseline_c: np.ndarray, current_u: np.ndarray, current_v: np.ndarray, is_ocean: np.ndarray, lat_deg: np.ndarray) -> np.ndarray:
     """Semi-Lagrangian: each ocean cell samples the baseline zonal temperature at a fixed
     distance *upstream* along its own current -- the surface expression of real
@@ -807,13 +938,25 @@ def compute_climate(
 
     seasonal = SeasonalSurface(world, is_ocean, node_cloud)
     wind_u, wind_v = seasonal.wind.annual_wind_u, seasonal.wind.annual_wind_v
-    # The accepted G4 path uses fixed ocean-current mixing.
-    mixing = np.full((height, width), 0.5)
 
-    current_u, current_v = compute_ocean_currents(wind_u, wind_v, is_ocean, lat_deg, world_xyz, mixing)
+    ocean_solution = solve_ocean_climate(
+        world, seasonal,
+        effective_tilt_deg=effective_tilt, cooling_c=cooling,
+        spectral_gain=forcing.spectral_gain, height=height, width=width,
+    )
+    if ocean_solution is None:
+        mixing = np.full((height, width), 0.5)
+        current_u, current_v = compute_ocean_currents(
+            wind_u, wind_v, is_ocean, lat_deg, world_xyz, mixing)
+        ocean_temperature_c = advect_ocean_temperature(
+            ocean_baseline_c, current_u, current_v, is_ocean, lat_deg)
+    else:
+        current_u, current_v, ocean_temperature_c, ocean_baseline_c = ocean_solution
+        current_u = np.where(is_ocean, current_u, 0.0)
+        current_v = np.where(is_ocean, current_v, 0.0)
+        ocean_temperature_c = np.where(is_ocean, ocean_temperature_c, ocean_baseline_c)
     swell_rng = np.random.default_rng((world.seed, round(world.elapsed_years)))
     swell_rows, swell_cols = compute_ocean_swells(current_u, current_v, is_ocean, swell_rng)
-    ocean_temperature_c = advect_ocean_temperature(ocean_baseline_c, current_u, current_v, is_ocean, lat_deg)
 
     if skip_moisture:
         humidity = np.zeros((height, width))
