@@ -5,11 +5,13 @@ HEALPix moisture solve. `lfpm_transport.py` assembles shared curved-face upwind
 advection and positive dual diffusion. `lfpm.py` calls the Rust vapor and cloud
 kernel, and `lfpm_reference.py` supplies the small-grid SciPy fallback.
 `lfpm_remap.py` conserves effective rainfall through the nested grid and
-latitude–longitude interface transfers. `coupled_climate.py` projects the surface and
-current-advected SST to HEALPix and supplies cached rainfall for H2 vegetation recycling.
-`climate.compute_climate` uses the hydrology ocean mask on both grids. Offline callers can
-observe the native solve with `on_moisture_solved`. Generation, stepping and rendering use the
-annual climate fields. Persistence discards saved atmospheric CFD state on load.
+latitude–longitude interface transfers. `coupled_climate.py` projects the surface and solved
+ocean SST to HEALPix and supplies cached rainfall for H2 vegetation recycling.
+`climate.compute_climate` uses the hydrology ocean mask on both grids and drives the Rust
+HEALPix ocean solver from the annual wind, bathymetry and baseline SST, then conservatively
+remaps its surface currents and SST to the climate grid. Offline callers can observe the
+native solve with `on_moisture_solved`. Generation, stepping and rendering use the annual
+climate fields. Persistence discards saved atmospheric CFD state on load.
 See [RFC 0022](../rfc/0022-annual-climate-wind-and-lfpm.md#phase-2-production-healpix-lfpm-moisture-solve)
 and [the Phase 2 checks](../analysis/issue1111/README.md).
 
@@ -605,7 +607,8 @@ feeds, caches and checkpoint. The simulation model itself stays per-`World` as b
   [simulation-model/wind-and-rain.md](simulation-model/wind-and-rain.md)).
 - RFC 0025 planet scalars (`planet_radius_km`, `surface_gravity_m_s2`, `atmosphere_pressure_bar`,
   `greenhouse_optical_depth`, `water_inventory_multiplier`, `reference_water_volume_m3`,
-  `star_temperature_k`, `obliquity_wobble_deg`/`period`, `last_step_years`, `moon_count`/`size`,
+  `star_temperature_k`, `obliquity_wobble_deg`/`period`, `last_step_years`, `moon_count`,
+  `moon_size_earth_moons`, `moon_distance_km`, `moon_wobble_coupling`,
   `day_length_hours`, `year_length_earth_years`) -- plain Earth-default scalars interpreted by
   `planet.py`; radius/gravity are creation-only, the forcing controls are live-editable. The
   climate snapshot also stores a `ClimateForcing` snapshot so paused-climate renders use the
@@ -830,7 +833,8 @@ worldsketch.py       parses an outline sketch (Generate World's "Premade worlds"
 world.py             World/Plate orchestration: generate_world, step_world
 planet.py            per-world planetary parameters (RFC 0025): canonical Earth constants,
                      supported ranges/validation, and pure helpers for the radiative/greenhouse/
-                     star, pressure, tidal wave-erosion, obliquity-wobble, year-response and
+                     star, pressure, lunar equilibrium range, tidal wave erosion, moon-adjusted
+                     obliquity wobble, year response and
                      validity-warning channels
 initial_rock_ages.py Starting rock ages, varying with ridge and craton distance within plates
 hydroclimate/        climate, hydrology, and surface-process package: atmospheric and
@@ -849,7 +853,8 @@ hydroclimate/sea_ice.py           annual floating sea-ice state from the climate
                      for map renders and the point inspector, with no stored mass
 hydroclimate/ocean.py             Rust-default conservative HEALPix C-grid finite-volume ocean solver (#234):
                      1.5-layer/barotropic shallow-water + donor-cell mixed-layer SST, skew-symmetric
-                     Coriolis, semi-implicit drag, and surface Ekman velocity (`backend/rust/src/ocean.rs`)
+                     Coriolis, semi-implicit drag, and surface Ekman velocity (`backend/rust/src/ocean.rs`);
+                     `climate.solve_ocean_climate` activates it as the production current/SST path
 hydroclimate/reservoirs.py        residence-time arithmetic for the water lesson (#1220): stock, annual outward
                      flow and the fixed rules that say when a quotient is allowed (still filling or
                      draining, interval sensitive, ocean-mask audit). Pure; no world or simulation

@@ -22,10 +22,11 @@ def test_annual_sea_ice_balance_and_half_year_threshold():
 
 @pytest.mark.parametrize(
     ("tilt", "perennial_edge", "freezing_edge"),
-    [(15.0, 64.375, 54.875), (23.5, 67.875, 51.125), (35.0, 81.875, 45.875)],
+    [(15.0, 66.125, 57.875), (23.5, 68.875, 54.625), (35.0, 79.375, 50.125)],
 )
 def test_g5_zonal_edges_match_the_gate(tilt, perennial_edge, freezing_edge):
-    # Match the 0.25° cell centers in analysis/issue548/zonal_bands.json.
+    # Match the 0.25° cell centers after the climate retune; these replace the
+    # historical #548 gate edges and move closer to the observed sea-ice edges.
     latitude = np.arange(0.125, 90.0, 0.25)
     heating = climate.compute_heating_index(latitude, tilt, 1.0)
     temperature = climate.compute_land_temperature(heating, np.zeros((len(latitude), 1)))[:, 0]
@@ -42,7 +43,7 @@ def test_current_anomaly_shifts_the_perennial_edge(cooling):
         axial_tilt_deg=23.5, solar_multiplier=1.0,
         ice_age_period_years=1e6 if cooling else 0.0, elapsed_years=0.5e6,
     )
-    latitude = np.array([55.5 if cooling else 67.9])
+    latitude = np.array([62.0 if cooling else 67.9])
     heating = climate.compute_heating_index(latitude, world.axial_tilt_deg, world.solar_multiplier)
     baseline = climate.compute_ocean_temperature_baseline(heating, 1, 2) - climate.ice_age_cooling_c(world)
     fields = SimpleNamespace(
@@ -80,7 +81,7 @@ def test_sample_smooth_interpolates_between_coarse_climate_cells():
 
 
 def test_perennial_cover_ramps_smoothly_across_perennial_edge():
-    lat = np.array([65.0, 67.5, 72.0])
+    lat = np.array([67.5, 68.5, 69.5])
     heating = climate.compute_heating_index(lat, 23.5, 1.0)
     temperature = climate.compute_land_temperature(heating, np.zeros((len(lat), 1)))[:, 0]
     amplitude = biomes.seasonal_temp_amplitude(lat, np.zeros_like(lat), 23.5)

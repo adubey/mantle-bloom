@@ -5,6 +5,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { lessonSlug, LESSONS } from "../src/lessons/lessonCatalog";
 import MeltingLesson from "../src/lessons/melting/MeltingLesson";
 import { guidedSite } from "../src/lessons/melting/meltingModel";
+import { PlaceMap } from "../src/lessons/melting/PlaceMap";
 import { Scene } from "../src/lessons/melting/Scene";
 import type { MeltingApi } from "../src/lessons/melting/useMelting";
 import { meltingData } from "./meltingFixtures";
@@ -155,6 +156,18 @@ describe("the melting lesson", () => {
     press("Start again");
     await screen.findByRole("heading", { name: "Three places" });
     assert.equal(nextHeld(), true);
+  });
+
+  it("keeps Try again visible when the map fails as it mounts", () => {
+    const { picture, sites } = meltingData();
+    // A cached failure can arrive before passive effects run. Dispatch during commit
+    // so this case does not depend on how fast the test runner loads the lesson.
+    render(
+      <div ref={(node) => { node?.querySelector("img")?.dispatchEvent(new Event("error")); }}>
+        <PlaceMap {...picture} sites={sites} selected={null} onSelect={() => {}} onReload={() => {}} />
+      </div>,
+    );
+    assert.equal(button("Try again").disabled, false);
   });
 
   it("keeps every place usable when the picture is gone, and reloads past the cache", async () => {

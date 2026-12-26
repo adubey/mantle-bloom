@@ -689,6 +689,8 @@ class _AnyWorld(SimpleNamespace):
         "obliquity_wobble_period_years": 41000.0,
         "moon_count": 1,
         "moon_size_earth_moons": 1.0,
+        "moon_distance_km": 384400.0,
+        "moon_wobble_coupling": 0.0,
         "day_length_hours": 23.9345,
         "year_length_earth_years": 1.0,
         "axial_tilt_deg": 23.5,

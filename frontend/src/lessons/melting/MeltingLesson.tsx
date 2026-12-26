@@ -82,8 +82,9 @@ function Stage({ step, data, scene, mapSites, selected, picks, onSelect, onReloa
   return (
     <>
       {(step === 0 || step === 6) && (
-        <PlaceMap file={data.picture.file} width={data.picture.width} height={data.picture.height} sites={mapSites}
-          selected={selected} onReload={onReload} onSelect={onSelect} />
+        // Reset only for a new picture. A mount effect can erase a fast image error (PR #1328).
+        <PlaceMap key={data.picture.file} file={data.picture.file} width={data.picture.width} height={data.picture.height}
+          sites={mapSites} selected={selected} onReload={onReload} onSelect={onSelect} />
       )}
       {step === 4 ? <SketchRow /> : (
         <>

@@ -287,13 +287,13 @@ describe("step 3: estimating", () => {
     enter(/Your estimate for Glaciers/, "days");
     assert.equal(button("Next").disabled, false, "a wrong pick does not hold the student back");
     assert.equal(screen.getAllByText(/^Further off\. The model gets /).length, 2, "the ocean's and the glaciers' picks are far off");
-    assert.ok(screen.getByText(/^One range away\. The model gets 55\.5 years\.$/), "years for 55.5 years is the range next to decades");
-    assert.ok(screen.getByText(/^Further off\. The model gets 2,?710 years\.$/), "the model's value is given beside the choice that was wrong");
-    assert.ok(screen.getByText(/^Right range\. The model gets 6\.1 days\.$/));
+    assert.ok(screen.getByText(/^One range away\. The model gets 47\.9 years\.$/), "years for 46.8 years is the range next to decades");
+    assert.ok(screen.getByText(/^Further off\. The model gets 2,?610 years\.$/), "the model's value is given beside the choice that was wrong");
+    assert.ok(screen.getByText(/^Right range\. The model gets 3\.9 days\.$/));
     enter(/Your estimate for Liquid ocean/, "centuries");
-    assert.ok(screen.getByText(/^One range away\. The model gets 2,?710 years\.$/));
+    assert.ok(screen.getByText(/^One range away\. The model gets 2,?610 years\.$/));
     enter(/Your estimate for Liquid ocean/, "millennia");
-    assert.ok(screen.getByText(/^Right range\. The model gets 2,?710 years\.$/));
+    assert.ok(screen.getByText(/^Right range\. The model gets 2,?610 years\.$/));
   });
 
   it("offers the five ranges, shortest first, in plain words and no units to convert", async () => {
@@ -342,20 +342,20 @@ describe("step 3: estimating", () => {
   it("does not show the model's times while the student is working them out", async () => {
     await reach(3);
     assert.equal(screen.queryByText(/The model's time/), null);
-    assert.equal(screen.queryByText(/2,?710/), null);
-    assert.equal(screen.queryByText(/6\.1 days/), null);
+    assert.equal(screen.queryByText(/2,?610/), null);
+    assert.equal(screen.queryByText(/3\.9 days/), null);
   });
 });
 
 describe("step 4: change the climate", () => {
   it("gives the years at today's sunlight to guess from, in the table and beside the question", async () => {
     await reach(4);
-    assert.ok(screen.getByText(/At today's sunlight the model gives 2,?710 years for the liquid ocean\./));
+    assert.ok(screen.getByText(/At today's sunlight the model gives 2,?610 years for the liquid ocean\./));
     assert.ok(screen.getByRole("columnheader", { name: "The model's time at today's sunlight" }));
-    assert.ok(screen.getAllByText("6.1 days").length > 0, "the air's time is in the new column");
+    assert.ok(screen.getAllByText("3.9 days").length > 0, "the air's time is in the new column");
     click("Longer");
     await measure();
-    assert.ok(screen.getByText(/At today's sunlight the model gives 2,?710 years/), "it stays while the table shows the new setting");
+    assert.ok(screen.getByText(/At today's sunlight the model gives 2,?610 years/), "it stays while the table shows the new setting");
   });
 
   it("asks for a direction before the control exists, and how much only once the sunlight has been raised", async () => {
@@ -380,8 +380,8 @@ describe("step 4: change the climate", () => {
     assert.equal(button("25% or more").getAttribute("aria-pressed"), "true", "the size is read from the result, so it can be corrected");
     assert.equal(button("5% to 10%").getAttribute("aria-pressed"), "false");
     assert.ok(screen.getByRole("columnheader", { name: "The model's time" }), "the new times are there to compare with today's");
-    assert.match(screen.getByRole("table").textContent ?? "", /2,?280 years/);
-    assert.ok(screen.getByText(/Liquid ocean: 2,?710 years at today's sunlight, 2,?280 years at \+4%\./), "both times are beside the question");
+    assert.match(screen.getByRole("table").textContent ?? "", /2,?180 years/);
+    assert.ok(screen.getByText(/Liquid ocean: 2,?610 years at today's sunlight, 2,?180 years at \+4%\./), "both times are beside the question");
   });
 
   it("asks how much even of a student who said the time would stay the same", async () => {
@@ -455,10 +455,10 @@ describe("step 5: what you found", () => {
     await reach(5);
     assert.ok(heading("What you found"));
     assert.ok(screen.getByText("The model agrees with your prediction."));
-    assert.ok(screen.getByText(/Liquid ocean: 2,710 years at today's sunlight, 2,280 years at \+4%\./));
-    assert.ok(screen.getByText("changed by 15.9%"), "the change between the two times as shown");
+    assert.ok(screen.getByText(/Liquid ocean: 2,610 years at today's sunlight, 2,180 years at \+4%\./));
+    assert.ok(screen.getByText("changed by 16.5%"), "the change between the two times as shown");
     assert.ok(screen.getByText("You read the size of the change as “10% to 25%”. That is right."));
-    assert.ok(screen.getByText(/Atmosphere: 6\.1 days at today's sunlight, 6\.1 days at \+4%\./));
+    assert.ok(screen.getByText(/Atmosphere: 3\.9 days at today's sunlight, 3\.9 days at \+4%\./));
     assert.equal(screen.getAllByText(/Time is stored water divided by the water leaving each year/).length, 3, "ocean, rivers and air");
     assert.ok(screen.getByText(/Rivers: 3\.0 days at today's sunlight, 2\.\d days at \+4%\./), "the rivers are shown beside the ocean");
     assert.match(screen.getByRole("table").textContent ?? "", /Worked example: 3\.0 days/);
@@ -520,7 +520,7 @@ describe("the planet", () => {
     assert.equal(button("Lakes on the planet").getAttribute("aria-pressed"), "true");
     assert.equal(button("Next").disabled, false, "choosing a feature on the planet counts as selecting a reservoir");
     assert.match(info(), /^Lakes: the \d+ largest are lit/, "the button lights every lake, not the largest one");
-    assert.match(info(), /Where the water leaving it goes: Spills over \(\d+%\); Evaporates \(\d+%\)/);
+    assert.match(info(), /Where the water leaving it goes: Evaporates \(\d+%\); Spills over \(\d+%\)/);
     click("Glaciers and ice sheets on the planet");
     assert.deepEqual(selectedRows(), ["Glaciers and ice sheets"]);
     assert.match(info(), /^Glaciers and ice sheets: [\d.]+ million km², [\d,]+ m thick on average and up to [\d,]+ m\./);
@@ -761,7 +761,7 @@ describe("choosing a planet", () => {
     assert.equal((document.activeElement as HTMLElement).getAttribute("aria-pressed"), "true");
   });
 
-  it("takes the made-up planet through every step, reading each row's own status: its ice has no time, so it has no choice to make", async () => {
+  it("takes the made-up planet through every step, reading each row's own status", async () => {
     const { numbers, maps } = planetApis();
     render(<WaterLesson api={numbers} mapApi={maps} />);
     click("A made-up planet");
@@ -770,11 +770,11 @@ describe("choosing a planet", () => {
     doSee();
     doRead();
     assert.ok(heading("Estimate how long water stays"));
-    // The made-up planet's ice is still draining, so it has no choice of range; the lakes do.
-    assert.equal(screen.queryByLabelText(/Your estimate for Glaciers/), null);
+    // At today's sunlight the made-up planet's ice has a time, so it has a choice too.
     enter(/Your estimate for Atmosphere/, "days");
     enter(/Your estimate for Liquid ocean/, "millennia");
     enter(/Your estimate for Lakes/, "decades");
+    enter(/Your estimate for Glaciers/, "centuries");
     next();
     await doChange();
     assert.ok(heading("What you found"));
@@ -809,12 +809,12 @@ describe("step 6, going back and finishing", () => {
     fireEvent.change(slider(), { target: { value: "-4" } });
     await waitFor(() => assert.ok(screen.getAllByText("Longer").length > 0), { timeout: 2000 });
     click("Back");
-    const found = screen.getByText(/Liquid ocean: 2,710 years at today's sunlight/).textContent;
-    assert.match(found ?? "", /2,280 years at \+4%/);
+    const found = screen.getByText(/Liquid ocean: 2,610 years at today's sunlight/).textContent;
+    assert.match(found ?? "", /2,180 years at \+4%/);
     next();
     fireEvent.change(slider(), { target: { value: "2" } });
     click("Back");
-    assert.equal(screen.getByText(/Liquid ocean: 2,710 years at today's sunlight/).textContent, found);
+    assert.equal(screen.getByText(/Liquid ocean: 2,610 years at today's sunlight/).textContent, found);
   });
 
   it("keeps what was done when going Back and forward", async () => {

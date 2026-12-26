@@ -68,6 +68,7 @@ FINGERPRINT_MANIFEST = (
     "backend/app/hydroclimate/fluid_dynamics*.py",
     "backend/app/hydroclimate/groundwater.py",
     "backend/app/hydroclimate/glacier_erosion.py",
+    "backend/app/hydroclimate/ocean.py",
     "backend/app/hydroclimate/hydrology*.py",
     "backend/app/hydroclimate/ice_sheet.py",
     "backend/app/hydroclimate/insolation.py",

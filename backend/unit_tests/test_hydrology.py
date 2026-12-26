@@ -8,7 +8,7 @@ import pickle
 import numpy as np
 import pytest
 from app import geometry
-from app.hydroclimate import breaching, erosion, hydrology, ice_sheet, lakes
+from app.hydroclimate import breaching, climate, erosion, hydrology, ice_sheet, lakes
 
 from .river_fixtures import DRY_SPILL_PATH, segment_pairs, spill_hop_fields
 
@@ -242,7 +242,7 @@ def test_lake_temperature_uses_lagged_water_surface_and_connected_ocean_mask():
     # A mean depth of 64 m in a cell with 100 m sub-cell relief puts its water surface at
     # -40 m, not bed elevation + mean depth (RFC 0014's shared hypsometry contract).
     # The enclosed below-sea-level lake uses air temperature there; connected ocean uses ocean.
-    assert water_temperature[0] == pytest.approx(10.0 - 6.5 * 0.06)
+    assert water_temperature[0] == pytest.approx(10.0 - climate.LAPSE_RATE_C_PER_KM * 0.06)
     assert water_temperature[1] == pytest.approx(5.0)
     # A newly formed lake has no previous water level, so this step uses the bed-level air temp.
     assert water_temperature[2] == pytest.approx(10.0)

@@ -1,7 +1,7 @@
 // The planet's picture with a button on each place (#1219). The buttons' positions come from the same build as the
 // picture, so they cannot drift apart.
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { t } from "../i18n";
 import { KIND_NAME } from "./answers";
 import type { Site, SiteKind } from "./meltingModel";
@@ -18,7 +18,6 @@ export interface PlaceMapProps {
 
 export function PlaceMap({ file, width, height, sites, selected, onSelect, onReload }: PlaceMapProps) {
   const [broken, setBroken] = useState(false);
-  useEffect(() => setBroken(false), [file]);
   const counts: Partial<Record<SiteKind, number>> = {};
   const dots: ReactNode[] = [];
   const buttons = sites.map((site) => {

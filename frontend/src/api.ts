@@ -687,7 +687,7 @@ async function readProgressStream(resp: Response, onProgress?: (progress: RunPro
 // generate_world_progress phase checkpoints (fraction plus phase label -- see backend
 // app/main.py's /worlds/{world_id}/generate for the NDJSON contract this reads, same
 // shape as animateWorld's own).
-export interface GenerateWorldOptions {
+export interface GenerateWorldOptions extends Partial<PlanetValues> {
   seed: number;
   // The Generate World dialog's name field (null keeps the record's name: the
   // automatic exoplanet pick for a fresh world) and Public checkbox.
@@ -704,20 +704,6 @@ export interface GenerateWorldOptions {
   continentalFraction: number;
   landFraction: number;
   axialTiltDeg: number;
-  // RFC 0025 planet parameters; omitted fields use the backend Earth defaults.
-  planetRadiusKm?: number;
-  surfaceGravityMS2?: number;
-  atmospherePressureBar?: number;
-  greenhouseOpticalDepth?: number;
-  waterInventoryMultiplier?: number;
-  solarMultiplier?: number;
-  starTemperatureK?: number;
-  obliquityWobbleDeg?: number;
-  obliquityWobblePeriodYears?: number;
-  moonCount?: number;
-  moonSizeEarthMoons?: number;
-  dayLengthHours?: number;
-  yearLengthEarthYears?: number;
   nodeDensity: number;
   initialSoilMaturity: number;
   climateDensity: number;
@@ -743,7 +729,7 @@ export function generateWorld(worldId: WorldId, options: GenerateWorldOptions): 
     simulateGlacierMarch = null, paintImageBase64 = null, paintCratons = true, paintPlates = null, onProgress,
     planetRadiusKm, surfaceGravityMS2, atmospherePressureBar, greenhouseOpticalDepth,
     waterInventoryMultiplier, solarMultiplier, starTemperatureK, obliquityWobbleDeg,
-    obliquityWobblePeriodYears, moonCount, moonSizeEarthMoons, dayLengthHours,
+    obliquityWobblePeriodYears, moonCount, moonSizeEarthMoons, moonDistanceKm, moonWobbleCoupling, dayLengthHours,
     yearLengthEarthYears,
   } = options;
   return fetch(`${worldBase(API_BASE, worldId)}/generate`, {
@@ -770,6 +756,8 @@ export function generateWorld(worldId: WorldId, options: GenerateWorldOptions): 
       obliquity_wobble_period_years: obliquityWobblePeriodYears,
       moon_count: moonCount,
       moon_size_earth_moons: moonSizeEarthMoons,
+      moon_distance_km: moonDistanceKm,
+      moon_wobble_coupling: moonWobbleCoupling,
       day_length_hours: dayLengthHours,
       year_length_earth_years: yearLengthEarthYears,
       node_density: nodeDensity,
@@ -891,17 +879,7 @@ export type TuningMultipliers = Record<TuningKey, number>;
 export type SplitMethod = "great_circle" | "rift_lines";
 export type StopMode = "exhaust" | "resolve" | "max";
 
-export type PlanetLiveKey =
-  | "atmospherePressureBar"
-  | "greenhouseOpticalDepth"
-  | "waterInventoryMultiplier"
-  | "starTemperatureK"
-  | "obliquityWobbleDeg"
-  | "obliquityWobblePeriodYears"
-  | "moonCount"
-  | "moonSizeEarthMoons"
-  | "dayLengthHours"
-  | "yearLengthEarthYears";
+export type PlanetLiveKey = keyof typeof PLANET_LIVE_WIRE;
 export type PlanetLiveControls = Partial<Record<PlanetLiveKey, number>>;
 
 export type PlanetValues = {
@@ -916,6 +894,8 @@ export type PlanetValues = {
   obliquityWobblePeriodYears: number;
   moonCount: number;
   moonSizeEarthMoons: number;
+  moonDistanceKm: number;
+  moonWobbleCoupling: number;
   dayLengthHours: number;
   yearLengthEarthYears: number;
 };
@@ -927,6 +907,9 @@ export type PlanetDiagnostics = {
   ice_contrast: number;
   star_rgb: [number, number, number];
   tidal_index: number;
+  tidal_range_m: number;
+  effective_obliquity_wobble_deg: number;
+  effective_obliquity_wobble_period_years: number;
   tidal_erosion_factor: number;
   radiative_factor: number;
   pressure_factor: number;
@@ -944,7 +927,7 @@ export type PlanetDiagnostics = {
   validity_warnings: string[];
 };
 
-const PLANET_LIVE_WIRE: Record<PlanetLiveKey, string> = {
+const PLANET_LIVE_WIRE = {
   atmospherePressureBar: "atmosphere_pressure_bar",
   greenhouseOpticalDepth: "greenhouse_optical_depth",
   waterInventoryMultiplier: "water_inventory_multiplier",
@@ -953,9 +936,13 @@ const PLANET_LIVE_WIRE: Record<PlanetLiveKey, string> = {
   obliquityWobblePeriodYears: "obliquity_wobble_period_years",
   moonCount: "moon_count",
   moonSizeEarthMoons: "moon_size_earth_moons",
+  moonDistanceKm: "moon_distance_km",
+  moonWobbleCoupling: "moon_wobble_coupling",
   dayLengthHours: "day_length_hours",
   yearLengthEarthYears: "year_length_earth_years",
-};
+} as const satisfies Record<Exclude<keyof PlanetValues, "planetRadiusKm" | "surfaceGravityMS2" | "solarMultiplier">, keyof ControlsState>;
+
+export const LIVE_PLANET_KEYS = Object.keys(PLANET_LIVE_WIRE) as PlanetLiveKey[];
 
 export type ControlsState = {
   sea_level_m: number;
@@ -997,6 +984,8 @@ export type ControlsState = {
   obliquity_wobble_period_years: number;
   moon_count: number;
   moon_size_earth_moons: number;
+  moon_distance_km: number;
+  moon_wobble_coupling: number;
   day_length_hours: number;
   year_length_earth_years: number;
   axial_tilt_deg: number;
@@ -1006,6 +995,18 @@ export type ControlsState = {
   // Last queued-control rejection surfaced by the server, if any.
   controls_error?: string | null;
 } & TuningMultipliers & PlanetDiagnostics;
+
+export function planetValuesFromControls(controls: ControlsState): PlanetValues {
+  const live = Object.fromEntries(
+    LIVE_PLANET_KEYS.map((key) => [key, controls[PLANET_LIVE_WIRE[key]]]),
+  ) as Record<PlanetLiveKey, number>;
+  return {
+    ...live,
+    planetRadiusKm: controls.planet_radius_km,
+    surfaceGravityMS2: controls.surface_gravity_m_s2,
+    solarMultiplier: controls.solar_multiplier,
+  };
+}
 
 export function fetchControls(worldId: WorldId): Promise<ControlsState> {
   return fetch(`${worldBase(API_BASE, worldId)}/controls`).then(asJson<ControlsState>);

@@ -230,6 +230,18 @@ def test_a_forcing_edit_re_solves_only_a_world_whose_climate_is_current(world, m
     assert len(solves) == 1 and climate.climate_availability(world) == "pending"
 
 
+def test_lunar_edits_only_solve_climate_when_effective_tilt_moves(world, monkeypatch):
+    solves = _count_solves(monkeypatch)
+    _apply_controls(world, moon_distance_km=192200)
+    _apply_controls(world, moon_wobble_coupling=1)  # zero configured wobble
+    assert solves == []
+    _apply_controls(world, obliquity_wobble_deg=6)
+    _apply_controls(world, moon_count=0)
+    assert len(solves) == 2
+    _apply_controls(world, moon_size_earth_moons=2)  # still no moon
+    assert len(solves) == 2
+
+
 def test_an_edit_that_changes_no_forcing_solves_nothing(world, monkeypatch):
     solves = _count_solves(monkeypatch)
     _apply_controls(world, debug_diagnostics=True, simulate_plate_movement=False)

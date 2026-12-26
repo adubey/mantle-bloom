@@ -1,3 +1,4 @@
+import copy
 import json
 
 import pytest
@@ -5,13 +6,21 @@ from app import persistence
 from app.plate_diagnostics import build_report, clean_tiling_node_estimate, format_report, main
 from app.world import generate_world, step_world
 
+from .conftest import climate_enabled
+
+
+@pytest.fixture(scope="module")
+def _stepped_world_template():
+    with climate_enabled(False):
+        world = generate_world(seed=7, num_plates=6)
+        step_world(world, 5_000_000)
+        step_world(world, 5_000_000)
+        return world
+
 
 @pytest.fixture
-def stepped_world():
-    world = generate_world(seed=7, num_plates=6)
-    step_world(world, 5_000_000)
-    step_world(world, 5_000_000)
-    return world
+def stepped_world(_stepped_world_template):
+    return copy.deepcopy(_stepped_world_template)
 
 
 def test_clean_tiling_estimate_matches_the_known_density_4_figure():

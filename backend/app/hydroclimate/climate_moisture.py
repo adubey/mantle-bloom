@@ -27,21 +27,21 @@ AIR_DENSITY_KG_M3 = 1.2
 
 @dataclass(frozen=True)
 class MoistureParams:
-    """Moisture coefficients set to the constrained Earth calibration from #1209."""
+    """Moisture coefficients set to the Earth calibration after the ocean-solver activation (#1324)."""
 
-    beta0: float = 7.5419
-    beta_min: float = 0.5
-    h0_m: float = 22_400.0
-    c_adv: float = 1.3
-    d_bg: float = 5_200_000.0  # m²/s
-    ld_m: float = 10_000.0
-    gamma_conv: float = 0.5
-    gamma_sst: float = 2.5
-    ce: float = 0.00018
-    hmix_m: float = 12_000.0
-    tau_c_s: float = 1100.0
-    tau_f_s: float = 625.0
-    wind_speed_multiplier: float = 2.0
+    beta0: float = 3.5
+    beta_min: float = 0.35
+    h0_m: float = 23_822.1
+    c_adv: float = 0.8
+    d_bg: float = 6_679_581.0  # m²/s
+    ld_m: float = 5_109.1
+    gamma_conv: float = 2.4565
+    gamma_sst: float = 1.9642
+    ce: float = 0.00017605
+    hmix_m: float = 4_059.9
+    tau_c_s: float = 649.5
+    tau_f_s: float = 885.8
+    wind_speed_multiplier: float = 2.4
 
     def __post_init__(self) -> None:
         if not np.isfinite(self.wind_speed_multiplier) or self.wind_speed_multiplier <= 0.0:
