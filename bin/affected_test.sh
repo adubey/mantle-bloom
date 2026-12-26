@@ -10,14 +10,12 @@
 #
 # Falls back to the full suite whenever the affected set can't be trusted (a file the import
 # graph can't map, e.g. a new __init__.py) -- see list_affected_tests.py's docstring. This is
-# the pre-push check (CI runs it on every PR with --base set to the PR's base); the full
-# suite runs on a schedule in .github/workflows/full-suite.yml.
+# the pre-push check (CI runs it on every PR with --base set to the PR's base); the routine
+# suite runs on a schedule in .github/workflows/full-suite.yml. Lesson tests are excluded and
+# run via bin/release_lesson_check.sh after release data regeneration.
 set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(dirname "$SCRIPT_DIR")"
-
-# Engine fingerprints can change without an import edge to a lesson test (#1333).
-python3 "$SCRIPT_DIR/check_lesson_data.py"
 
 # --base can appear anywhere, not just first -- everything else is forwarded to pytest
 # untouched, in order (e.g. `./bin/affected_test.sh -v --base main` must not hand pytest a
@@ -41,6 +39,9 @@ done
 # list_affected_tests.py prints is a plain unit_tests/test_*.py filename, never containing a
 # space.
 AFFECTED="$(python3 "$SCRIPT_DIR/list_affected_tests.py" "${BASE_ARGS[@]+"${BASE_ARGS[@]}"}")"
+# Lesson tests and their prepared-data checks run in the release workflow, where the lesson
+# data is regenerated first. Keep unrelated backend changes from selecting them in routine CI.
+AFFECTED="$(printf '%s\n' "$AFFECTED" | grep -vE '(^|/)test_[^/]*lesson[^/]*\.py$' || true)"
 if [[ -z "$AFFECTED" ]]; then
   echo "No affected tests." >&2
   exit 0

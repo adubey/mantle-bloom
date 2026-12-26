@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Run the backend's fast unit tests (backend/unit_tests/) -- every test under ~1s, meant to
-# be run often during development. The suite's slow, full-simulation tests (many-step
+# Run the backend's routine unit tests (backend/unit_tests/) -- every selected test under ~1s,
+# meant to be run often during development. Prepared lesson tests run at release time with
+# bin/release_lesson_check.sh. The suite's slow, full-simulation tests (many-step
 # integration/determinism checks) live in backend/stress_tests/ instead -- see
 # bin/stress_test.sh -- so this stays quick. Extra arguments are forwarded to pytest, e.g.
 # `./bin/unit_test.sh -k biome` or `./bin/unit_test.sh unit_tests/test_hydrology.py`.
@@ -18,11 +19,9 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(dirname "$SCRIPT_DIR")"
 
-# Check the prepared lessons before starting any workers (#1333).
-python3 "$SCRIPT_DIR/check_lesson_data.py"
-
 WORKERS="$(python3 "$SCRIPT_DIR/compute_budget.py" workers --run unit)"
 
 cd "$REPO_ROOT/backend"
 source .venv/bin/activate
-python -m pytest unit_tests/ -q -n "$WORKERS" "$@"
+# Lesson tests run from release_lesson_check.sh after rebuilding their stored data. #1357
+python -m pytest unit_tests/ --ignore-glob='*lesson*.py' -q -n "$WORKERS" "$@"
