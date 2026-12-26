@@ -947,8 +947,8 @@ plate_summary.py     plate-overlap and inspector payload builders shared by the 
 hydro_inspector.py   river and lake inspector payload builders shared by the API and
                      offline river diagnostics
 inspector_format.py  stable coordinate rounding shared by API payload builders
-world_names.py       default world names in exoplanet style: a star name plus a lowercase
-                     discovery letter (#597)
+world_names.py       default world names in exoplanet style: a planet-free star name plus a
+                     lowercase discovery letter (#597), or a confirmed exoplanet in RFC 0025's bounds
 auth.py              the request guard, the owner's GitHub login, Google sign-in for free
                      accounts (#929) and signed session cookies (see #access-control above)
 billing.py           Polar subscription billing (#945): checkout, customer portal, and

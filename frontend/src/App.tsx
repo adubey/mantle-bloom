@@ -34,6 +34,8 @@ import StatsModal from "./StatsModal";
 import ControlsModal from "./ControlsModal";
 import TimeSettingsModal from "./TimeSettingsModal";
 import AdvancedSettingsModal from "./AdvancedSettingsModal";
+import SolarSystemConfigModal from "./SolarSystemConfig";
+import { isSolarSystemModified } from "./solarSystemMath";
 import FileModal from "./FileModal";
 import ManageWorldsModal from "./ManageWorldsModal";
 import AnimationModal from "./AnimationModal";
@@ -71,7 +73,7 @@ import type { Mat3 } from "./rotation";
 import { getCookie, setCookie } from "./cookies";
 import { saveRecordedVideo } from "./download";
 import {
-  DEFAULT_GLACIER_MAX_SUBSTEPS, DEFAULT_GLACIER_STEP_YEARS, DEFAULT_GLACIER_STOP_MODE,
+  DEFAULT_AXIAL_TILT_DEG, DEFAULT_GLACIER_MAX_SUBSTEPS, DEFAULT_GLACIER_STEP_YEARS, DEFAULT_GLACIER_STOP_MODE,
   DEFAULT_KEEP_LAND_OFF_POLES, DEFAULT_LAKE_MAX_SUBSTEPS, DEFAULT_LAKE_STEP_YEARS,
   DEFAULT_LAKE_STOP_MODE, DEFAULT_SIMULATE_GLACIER_MARCH, DEFAULT_SPLIT_METHOD,
   DEFAULT_GROUNDWATER_SHARE, DEFAULT_PLANET_VALUES, DEFAULT_STEP_YEARS, DEFAULT_TUNING, freshWorldControls,
@@ -122,8 +124,6 @@ const RUN_POLL_RETRY_MS = 2000;
 // Percent, matching backend app/plates.py's DEFAULT_CONTINENTAL_FRACTION/DEFAULT_LAND_FRACTION.
 const DEFAULT_CONTINENTAL_PERCENT = 70;
 const DEFAULT_LAND_PERCENT = 29;
-// Degrees, matching backend app/world.py's DEFAULT_AXIAL_TILT_DEG (Earth's real tilt).
-const DEFAULT_AXIAL_TILT_DEG = 23.5;
 // Percent, matching backend app/geology.py's own default (0, a fully barren starting world --
 // see geology.seed_initial_soil).
 const DEFAULT_INITIAL_SOIL_MATURITY_PERCENT = 0;
@@ -366,6 +366,7 @@ export default function App() {
       });
   }, [debugUi]);
   const [showAdvancedSettings, setShowAdvancedSettings] = useState(false);
+  const [showSolarSystemConfig, setShowSolarSystemConfig] = useState(false);
   const [seed, setSeed] = useState(randomSeed());
   const [cratonsFirst, setCratonsFirst] = useState(true);
   const [syntheticRelief, setSyntheticRelief] = useState(true);
@@ -3662,11 +3663,18 @@ export default function App() {
               <span style={{ color: "#999" }}>Listed on /view for anyone to watch</span>
             </label>
 
-            <div style={{ display: "flex", gap: 8, justifyContent: "space-between" }}>
+            <div style={{ display: "flex", gap: 8, justifyContent: "space-between", flexWrap: "wrap" }}>
               {generateMode !== "debug" && (
-                <button type="button" onClick={() => setShowAdvancedSettings(true)} disabled={busy}>
-                  Advanced settings
-                </button>
+                <div style={{ display: "flex", gap: 6 }}>
+                  <button type="button" onClick={() => setShowSolarSystemConfig(true)} disabled={busy}>
+                    {isSolarSystemModified(planetGenerate, DEFAULT_PLANET_VALUES, axialTiltDeg, DEFAULT_AXIAL_TILT_DEG)
+                      ? "Solar system config •"
+                      : "Solar system config"}
+                  </button>
+                  <button type="button" onClick={() => setShowAdvancedSettings(true)} disabled={busy}>
+                    Advanced settings
+                  </button>
+                </div>
               )}
               <div style={{ display: "flex", gap: 8, marginLeft: generateMode === "debug" ? "auto" : undefined }}>
                 <button onClick={() => setShowGenerateDialog(false)} disabled={busy}>
@@ -3687,6 +3695,16 @@ export default function App() {
             </div>
           </div>
         </div>
+      )}
+
+      {showSolarSystemConfig && (
+        <SolarSystemConfigModal
+          planet={planetGenerate}
+          axialTiltDeg={axialTiltDeg}
+          onPlanetChange={handlePlanetGenerateChange}
+          onAxialTiltDegChange={setAxialTiltDeg}
+          onClose={() => setShowSolarSystemConfig(false)}
+        />
       )}
 
       {showAdvancedSettings && (
