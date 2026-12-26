@@ -66,14 +66,14 @@ MODEL_TIERS: dict[str, dict[str, str]] = {
     "standard": {
         "antigravity": "gemini-4-hydrogen-medium",
         "codex": "gpt-6-luna",
-        "claude": "sonnet",
+        "claude": "claude-sonnet-5-6",
         "deepseek": "deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1214",
         "muse": "muse-wonder-1.0",
     },
     "advanced": {
         "antigravity": "gemini-4-neon-high",
-        "codex": "gpt-6.2-sol",
-        "claude": "opus",
+        "codex": "gpt-6.3-astra",
+        "claude": "claude-opus-5-6",
         "deepseek": "deepinfra/deepseek-ai/DeepSeek-V4-Pro-0813",
         "muse": "muse-wonder-1.0",
     },

@@ -82,3 +82,20 @@ def test_wrapper_checks_before_selection_and_preserves_pytest_args(tmp_path, wra
     result = subprocess.run(args, cwd=tmp_path, check=True, capture_output=True, text=True)
     target = "unit_tests/" if wrapper == "unit_test.sh" else "unit_tests/test_x.py"
     assert result.stdout.splitlines() == ["-m", "pytest", target, "-q", "-n", "2", "-k", "lesson or water", "-n", "0"]
+
+
+def test_preflight_accepts_real_comment_edits_without_restamping(check, tmp_path, monkeypatch):
+    from app import lesson_dataset
+
+    root = BIN.parent
+    manifest = lesson_water.FINGERPRINT_MANIFEST + lesson_melting.FINGERPRINT_MANIFEST
+    for source in lesson_dataset.manifest_files(root, manifest):
+        dest = tmp_path / source.relative_to(root)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source, dest)
+    with (tmp_path / "backend/rust/src/ocean.rs").open("a") as rust:
+        rust.write("\n// Documentation only\n")
+    world = tmp_path / "backend/app/world.py"
+    world.write_bytes(b"# Describe the shared world\n" + world.read_bytes())
+    monkeypatch.setitem(check.__globals__, "ROOT", tmp_path)
+    assert check(lesson_water.DATA_DIR) == 0
