@@ -564,6 +564,18 @@ orbital period on a circular orbit; the UI/docs state this explicitly so users d
 a longer year to change mean insolation. Refinement: pass `season_length_seconds` into the
 moisture/wind thermal-response terms and add eccentricity/precession later.
 
+**Follow-up implemented in [#1290](https://github.com/adubey/mantle-bloom/issues/1290):**
+- `sea_ice.annual_balance` (Python and Rust) now scales per-orbit degree-days and basal loss by
+  `year_length_earth_years` (Stefan growth ∝ √P, surface and bottom loss ∝ P); glacier and
+  lake-ice rates remain on the Earth-year clock.
+- Fixed-perihelion orbital eccentricity (`eccentricity ∈ [0, 0.2]`,
+  `perihelion_longitude_deg ∈ [0, 360°]`, Earth `0.0167, 282.9°`) multiplies annual-mean
+  `solar_multiplier` (semi-major-axis flux) by `1/sqrt(1−e²)` and adds the direct annual
+  eccentric seasonal harmonic via `insolation.tilt_cycle_table` and a global-envelope cap.
+- Known limits: omitted Keplerian timing term (`~H2/(2Q̄)`), precipitation seasonality remains
+  tilt-only, solstice wind/moisture snapshots stay circular, and the precession cycle
+  (`precession_period_years`) is deferred after failing the melt-quadrature gate.
+
 ### 9. MVS staging and fallback ladder
 
 MVS-1 is controls (b)–(h) with all Earth defaults bit-identical; MVS-2 is (a) radius and

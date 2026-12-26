@@ -3704,6 +3704,33 @@ def test_planet_generate_and_controls_surface(client):
     assert world.water_inventory_multiplier == 1.5
 
 
+def test_live_orbit_controls_re_solve_climate(client, climate_on):
+    _post_generate(client, json={
+        "seed": 12, "num_plates": 4, "node_density": 0.5,
+        "climate_density": 0.5, "fluid_density": 0.5,
+        "eccentricity": 0.1, "perihelion_longitude_deg": 90.0,
+    })
+    world = _default_session.world
+    cache_0 = world.climate_cache
+    assert cache_0 is not None and cache_0.forcing is not None
+    assert cache_0.forcing.eccentricity == pytest.approx(0.1)
+    assert cache_0.forcing.perihelion_sin_mean == pytest.approx(1.0)
+
+    resp_lon = client.post("/world/controls", json={"perihelion_longitude_deg": 270.0})
+    assert resp_lon.status_code == 200
+    cache_1 = world.climate_cache
+    assert cache_1 is not None and cache_1 is not cache_0
+    assert cache_1.forcing.perihelion_sin_mean == pytest.approx(-1.0)
+
+    resp_ecc = client.post("/world/controls", json={"eccentricity": 0.2})
+    assert resp_ecc.status_code == 200
+    body = resp_ecc.json()
+    cache_2 = world.climate_cache
+    assert cache_2 is not None and cache_2 is not cache_1
+    assert cache_2.forcing.eccentricity == pytest.approx(0.2)
+    assert body["orbit_mean_flux_factor"] == pytest.approx(1.0 / (1.0 - 0.2**2) ** 0.5)
+
+
 def test_non_earth_radius_and_gravity_generate_and_invalid_stays_atomic(client):
     response = _post_generate(client, json={
         "seed": 12, "num_plates": 6,

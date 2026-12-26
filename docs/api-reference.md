@@ -362,7 +362,9 @@ inclusive ranges in `planet.FIELD_BOUNDS`: radius 0.4–2.5 R⊕ (creation-only)
 0.2–3.0 g (creation-only), pressure 0.05–10 bar, greenhouse optical depth 0–2, water multiplier
 0–5 (0 is a dry world), solar multiplier 0.25–2, star temperature 2500–15000 K, wobble amplitude
 0–30°, wobble period 1,000–1,000,000 yr, moon count 0–4, moon size 0–2, sidereal day 4–240 h,
-and year length 0.1–20 Earth years. Invalid/non-finite values return `400` before generation. `num_mantle_centers` defaults to
+and year length 0.1–20 Earth years, orbital eccentricity 0–0.2, and perihelion longitude
+0–360° (measured from the northern spring equinox; flux ratios are relative to semi-major-axis
+flux). Invalid/non-finite values return `400` before generation. `num_mantle_centers` defaults to
 `world.DEFAULT_MANTLE_CENTERS = 8`. `node_density` is the UI's "point density" choice
 (`plates.NODE_DENSITY_CHOICES = (0.5, 1.0, 2.0, 4.0)`, defaults to
 `plates.DEFAULT_NODE_DENSITY = 4.0`) -- `400` if it isn't one of those four values; `2.0` is
