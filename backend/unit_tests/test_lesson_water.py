@@ -429,6 +429,8 @@ def test_verify_compares_numbers_to_a_tolerance_and_everything_else_exactly(buil
         lambda d: d["c"].__setitem__("e", "y"),
         lambda d: d["c"].__setitem__("d", 0.0),
         lambda d: d.__setitem__("f", False),
+        lambda d: d.__setitem__("f", 1),
+        lambda d: d.__setitem__("a", float("inf")),
         lambda d: d.__setitem__("g", 1),
         lambda d: d.__setitem__("b", [1, 3]),
     ):

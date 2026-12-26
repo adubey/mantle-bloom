@@ -72,12 +72,14 @@ def test_verifying_one_unrelated_edit_keeps_the_original_build(verifier, water, 
         assert lesson_melting.DATA_PATH.read_bytes() == other
 
 
-@pytest.mark.parametrize("failure", ["row", "map", "wrong-save", "incomplete", "engine-edit", "write"])
+@pytest.mark.parametrize("failure", ["row", "map", "infinite", "wrong-save", "incomplete", "engine-edit", "write"])
 def test_no_partial_water_update(verifier, water, pinned, failure, monkeypatch):
     path = lesson_water.DATA_PATH
     before = path.read_bytes()
     if failure == "row":
-        water["scenarios"]["4"]["rows"]["ocean"]["residence_years"] += 1
+        water["scenarios"]["4"]["rows"]["ocean"]["residence_years"] *= 1 + 1e-7
+    elif failure == "infinite":
+        water["scenarios"]["4"]["rows"]["ocean"]["residence_years"] = float("inf")
     elif failure == "map":
         water["map"]["river_flow_m3_s"]["0"][0] += 10
     elif failure == "wrong-save":
@@ -92,7 +94,10 @@ def test_no_partial_water_update(verifier, water, pinned, failure, monkeypatch):
             raise OSError("write failed")
 
         monkeypatch.setattr(Path, "replace", fail)
-    if failure in ("row", "map"):
+    if failure in ("row", "map", "infinite"):
+        water["fingerprints"]["content"] = lesson_water.content_fingerprint(water)
+        if failure != "infinite":
+            lesson_water.validate(water)
         assert verifier.verify("earth", pinned, record=True) == 1
     else:
         with pytest.raises({"incomplete": SystemExit, "write": OSError}.get(failure, ValueError)):

@@ -26,6 +26,7 @@ import argparse
 from dataclasses import asdict
 import hashlib
 import json
+import math
 from pathlib import Path
 import resource
 import subprocess
@@ -255,9 +256,9 @@ def _differences(left, right, path: str = "", rel_tol: float = 1e-9) -> list[str
             out += _differences(left[key], right[key], f"{path}/{key}", rel_tol)
         return out
     if isinstance(left, bool) or isinstance(right, bool) or left is None or right is None:
-        return [] if left == right else [f"{path}: {left!r} != {right!r}"]
+        return [] if type(left) is type(right) and left == right else [f"{path}: {left!r} != {right!r}"]
     if isinstance(left, (int, float)) and isinstance(right, (int, float)):
-        return [] if left == right or abs(left - right) <= rel_tol * max(abs(left), abs(right)) else [f"{path}: {left} != {right}"]
+        return [] if math.isclose(left, right, rel_tol=rel_tol) else [f"{path}: {left} != {right}"]
     return [] if left == right else [f"{path}: {left!r} != {right!r}"]
 
 
@@ -272,6 +273,13 @@ def verify(path: Path, save_bytes: bytes, sha: str) -> int:
     rebuilt = build_dataset(
         results, committed["source"]["save_name"], sha, committed["settings"], committed["planet"], build_map(save_bytes, results),
     )
+    # Require the same valid, finite output as --build before certifying reuse (#1335).
+    try:
+        lesson_water.validate(rebuilt)
+        json.dumps(rebuilt, default=float, allow_nan=False)
+    except (lesson_water.WaterDataUnavailable, ValueError) as error:
+        print(f"FAIL: invalid rebuilt dataset: {error}")
+        return 1
     volatile = ("prepared", "fingerprints", "engine_revision")
     differences = _differences({k: v for k, v in committed.items() if k not in volatile},
                                {k: v for k, v in rebuilt.items() if k not in volatile})

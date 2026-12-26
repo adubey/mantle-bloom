@@ -23,6 +23,7 @@ def test_ordinary_comments_do_not_change_the_digest(tmp_path):
     ("py", "x = 1\n", "x = 1\n# type: ignore\n"),
     ("py", "x = (\n1)", "x = (\n# keep\n1)"),
     ("py", "x = 1", "x = 2"),
+    ("py", "x = 1\n", "x = 1\n# comment\rx = 2\n"),
     ("py", "# one\n# two\n# coding: latin-1\ns = 'é'", "# two\n# coding: latin-1\ns = 'é'"),
     ("py", "x = 1 + \\\n2", "x = 1 + \\\n# continuation\n2"),
     ("rs", "/*\n// */ fn one() {}\n", "/*\n// */ fn two() {}\n"),

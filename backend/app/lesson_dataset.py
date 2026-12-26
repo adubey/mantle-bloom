@@ -32,6 +32,9 @@ _DIRECTIVE = re.compile(rb"coding[:=]|^\s*(?:type|fmt|noqa|pragma|ruff|pyright|m
 
 
 def _python_input(text: bytes) -> bytes:
+    # The compiler treats a lone CR as a newline, unlike BytesIO.readline (#1335).
+    if b"\r" in text:
+        return text
     lines = text.split(b"\n")
     between_statements = True
     omit = set()
