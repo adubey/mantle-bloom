@@ -38,6 +38,30 @@ def _cold(n, precipitation=500.0, temperature=-30.0, amplitude=0.0):
     )
 
 
+@pytest.mark.parametrize("preset", ["approx-root-loose", "approx-pred", "approx-pred-tight", "approx-pred-v2"])
+def test_approximate_march_closes_the_ledger_on_each_substep(preset):
+    # A drift in one predictor handoff can cancel out in the full-step budget (#1263).
+    points, x, y, cell = _lattice(140.0, 900.0, "hex")
+    neighbors = _neighbors(points)
+    n = len(points)
+    radius = np.hypot(x, y)
+    bed = np.where(radius < 420e3, 900.0, -350.0)
+    depth = np.where(radius < 260e3, 750.0, 0.0)
+    temp = np.where(radius < 500e3, -15.0, 5.0)
+    climate = _cold(n, precipitation=550.0, temperature=temp, amplitude=10.0)
+    cost = ice_sheet.march_cost(preset)
+    hints = None
+    predictor = {}
+    for _ in range(3):
+        depth, _, ice = ice_sheet.step_ice(
+            points, neighbors, np.full(n, cell), bed, np.zeros(n), 0.0, depth, climate,
+            np.full(n, 15.0), bed < -200.0, 500.0, margin_hint_m=hints, cost=cost,
+            predictor_state=predictor,
+        )
+        hints = ice_sheet.margin_hints(n, ice.bodies)
+        assert abs(ice.ledger.residual_m3) <= 1e-11 * max(ice.ledger.closing_m3, 1.0)
+
+
 def _continent(spacing_km=125.0, land_radius_km=900.0, half_km=1300.0, ocean_floor=-3000.0):
     points, x, y, cell = _lattice(spacing_km, half_km)
     r = np.hypot(x, y)

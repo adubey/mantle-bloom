@@ -8,6 +8,18 @@ import pytest
 from app.hydroclimate import _biomes_rust, biomes
 
 
+def test_uniform_land_biome_and_ocean_distance_limits():
+    shape = (4, 8)
+    biome_ids = biomes.smooth_biome_field(
+        np.full(shape, 10.0), np.full(shape, 600.0), np.full(shape, 200.0),
+        np.zeros(shape), np.zeros(shape, dtype=bool), lat_deg=np.full(4, 45.0),
+    )
+    assert np.all(biome_ids == biomes.koppen_index("Dfa"))
+    ocean = np.ones(shape, dtype=bool)
+    assert np.all(biomes.grid_continentality(ocean) == 0.0)
+    assert np.all(biomes.grid_dist_to_land_rad(ocean) == 0.0)
+
+
 def test_smooth_biome_field_blend_accepts_a_latitude_grid():
     temp = np.linspace(-20.0, 25.0, 4)[:, None] + np.zeros((4, 8))
     precip = np.full((4, 8), 700.0)

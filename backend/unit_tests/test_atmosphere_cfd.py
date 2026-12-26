@@ -34,13 +34,15 @@ def test_init_atmosphere_cfd_produces_correctly_shaped_finite_state():
     assert np.all(state.eta == 0.0)  # geopotential anomaly starts flat
 
 
-def test_step_atmosphere_cfd_produces_no_nan_or_inf():
+def test_step_atmosphere_cfd_keeps_fields_finite_and_independent():
     world = _world()
     state = _legacy_state(world)
     for _ in range(3):
         atmosphere_cfd.step_atmosphere_cfd(world, state, seconds=3600.0 * 6)
-        for field in (state.u, state.v, state.eta, state.temperature_c):
+        fields = (state.u, state.v, state.eta, state.temperature_c)
+        for i, field in enumerate(fields):
             assert np.all(np.isfinite(field))
+            assert all(not np.shares_memory(field, other) for other in fields[i + 1:])
 
 
 def test_resample_scalar_to_equirect_matches_resample_uv_to_equirect_for_a_component():
