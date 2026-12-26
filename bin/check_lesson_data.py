@@ -12,7 +12,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
 
-from app import lesson_melting, lesson_params, lesson_water  # noqa: E402
+from app import lesson_dataset, lesson_melting, lesson_params, lesson_water  # noqa: E402
 
 
 def _check_lesson(lesson, datasets, builder: str) -> list[str]:
@@ -25,16 +25,17 @@ def _check_lesson(lesson, datasets, builder: str) -> list[str]:
 
     for path, args in datasets:
         try:
-            stored = lesson.load(path, *args)["fingerprints"]["engine_input"]
+            dataset = lesson.load(path, *args)
         except Exception as error:
             # Malformed fields can also raise built-in errors inside validation. Report the
             # exception and fail the check, but still diagnose the remaining files (#1333).
             errors.append(f"Invalid {path.name} — {type(error).__name__}: {error}")
             continue
-        if current is not None and stored != current:
+        if current is not None and not lesson_dataset.is_current(dataset, current):
+            stored = dataset["fingerprints"]["engine_input"]
             errors.append(f"Found stale {path.name} — stored {stored[:12]}, checkout {current[:12]}")
     if errors:
-        errors.append(f"Check the inputs and rebuild affected data with bin/debug/{builder} (see docs/lessons.md).")
+        errors.append(f"Verify with bin/debug/verify_lesson_data.py or rebuild with bin/debug/{builder} (see docs/lessons.md).")
     return errors
 
 
