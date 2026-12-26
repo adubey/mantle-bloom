@@ -26,8 +26,10 @@ def _check_lesson(lesson, datasets, builder: str) -> list[str]:
     for path, args in datasets:
         try:
             stored = lesson.load(path, *args)["fingerprints"]["engine_input"]
-        except (lesson_water.WaterDataUnavailable, lesson_melting.MeltingDataUnavailable) as error:
-            errors.append(f"Invalid {path.name} — {error}")
+        except Exception as error:
+            # Malformed fields can also raise built-in errors inside validation. Report the
+            # exception and fail the check, but still diagnose the remaining files (#1333).
+            errors.append(f"Invalid {path.name} — {type(error).__name__}: {error}")
             continue
         if current is not None and stored != current:
             errors.append(f"Found stale {path.name} — stored {stored[:12]}, checkout {current[:12]}")

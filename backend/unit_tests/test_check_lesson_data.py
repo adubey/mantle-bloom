@@ -32,13 +32,20 @@ def _stale_copy(path, directory):
     (directory / path.name).write_text(json.dumps(data, separators=(",", ":")))
 
 
-def test_reports_both_stale_lessons_and_an_invalid_planet_together(check, tmp_path, capsys):
+@pytest.mark.parametrize("malformed_row", [False, True], ids=["invalid-json", "invalid-row"])
+def test_reports_both_stale_lessons_and_an_invalid_planet_together(check, tmp_path, capsys, malformed_row):
     _stale_copy(lesson_water.planet_path("made_up"), tmp_path)
     _stale_copy(lesson_melting.DATA_PATH, tmp_path)
-    (tmp_path / lesson_water.DATA_PATH.name).write_text("broken")
+    earth = tmp_path / lesson_water.DATA_PATH.name
+    if malformed_row:
+        data = json.loads(lesson_water.DATA_PATH.read_bytes())
+        data["scenarios"]["0"]["rows"]["ocean"]["status"] = []
+        earth.write_text(json.dumps(data))
+    else:
+        earth.write_text("broken")
     assert check(tmp_path) == 1
     errors = capsys.readouterr().err
-    assert "water_lesson.json" in errors and "cannot be read" in errors
+    assert "Invalid water_lesson.json" in errors
     for name in ("water_lesson_made_up.json", "melting_lesson.json"):
         assert f"stale {name}" in errors
     assert "build_water_lesson.py" in errors and "build_melting_lesson.py" in errors
