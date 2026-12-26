@@ -32,7 +32,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 AGENTS = ("codex", "claude", "muse", "antigravity", "deepseek")
-DEFAULT_MODELS = {"codex": "gpt-6-luna", "claude": "sonnet", "muse": "muse-wonder-1.0",
+DEFAULT_MODELS = {"codex": "gpt-6-luna", "claude": "claude-sonnet-5-6", "muse": "muse-wonder-1.0",
                   "antigravity": "gemini-4-hydrogen-medium",
                   "deepseek": "deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1214"}
 AGENT_BINARIES = {"antigravity": "agy", "deepseek": "opencode"}

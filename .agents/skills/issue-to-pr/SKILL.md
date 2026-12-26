@@ -26,7 +26,7 @@ Pass these exact IDs (`bin/peer_review.py` tiers lag them):
 |---|---|---|---|
 | Gemini Neon | both | `antigravity:gemini-4-neon-high` | `agy --model gemini-4-neon-high --effort high --mode plan -p "<prompt>"` |
 | Codex Astra 6.3 | both | `codex:gpt-6.3-astra:high` | `codex exec --cd <tree> -m gpt-6.3-astra -c model_reasoning_effort=high -s read-only -o <plan.md> "<prompt>"` |
-| Claude Opus 5.5 | both | `claude:claude-opus-5-5:high` | `claude -p --model claude-opus-5-5 --effort high --permission-mode plan "<prompt>"` |
+| Claude Opus 5.6 | both | `claude:claude-opus-5-6:high` | `claude -p --model claude-opus-5-6 --effort high --permission-mode plan "<prompt>"` |
 | Muse Wonder | reviewer only | `muse:muse-wonder-1.0` | not used |
 
 If a model ID is rejected, list the CLI's models (`agy models`, `~/.codex/models_cache.json`,
@@ -51,7 +51,7 @@ Run `python3 bin/peer_review.py doctor` once; drop any model whose CLI is missin
 
 ## 2. Plan (a powerful model writes it, a peer critiques it, the author rewrites it)
 
-1. **Pick the planner.** Choose one of Gemini Neon, Codex Astra 6.3 or Claude Opus 5.5 (any, even
+1. **Pick the planner.** Choose one of Gemini Neon, Codex Astra 6.3 or Claude Opus 5.6 (any, even
    your own family, because it runs as a separate headless process). Call the other two the
    plan reviewers.
 2. **Write the planner's prompt** to `$ledger/plan-prompt.md`, with the issue body, its comments
@@ -121,7 +121,7 @@ For each milestone in order:
    (`k of M`), its commit range, the plan comment's URL, and what the reviewers should not
    re-litigate (earlier milestones that passed review). Reviewers read the PR description.
 5. **Review rounds** (round `r` = 1, 2, 3, 4). Request **at most two** reviewers at a time from
-   Gemini Neon, Codex Astra 6.3, Claude Opus 5.5 and Muse Wonder. Prefer families other than
+   Gemini Neon, Codex Astra 6.3, Claude Opus 5.6 and Muse Wonder. Prefer families other than
    your own, and vary the pair between rounds so the same blind spot isn't checked twice:
 
    ```bash
