@@ -604,7 +604,9 @@ def test_old_v5_atmosphere_state_is_dropped_on_load():
     data = persistence.save_world_bytes(world)
     manifest, archive = _manifest(data)
     with archive:
-        assert manifest["world"]["atmosphere_cfd_state"] is not None
+        assert manifest["world"]["atmosphere_cfd_state"]["__dc__"] == (
+            "app.hydroclimate.atmosphere_cfd.AtmosphereCFDState"
+        )
     loaded = persistence.load_world_bytes(data)
 
     assert loaded.wind_model == "cfd"
