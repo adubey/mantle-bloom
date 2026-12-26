@@ -839,96 +839,22 @@ def _integrate_body_volume(available, members, cap_level, dry_level, dt_step, ev
         evaporated = area * wet * (evap * (1.0 + SHALLOW_EVAPORATION_BOOST * (1.0 - wet)) + sub) * dt_step
         return volume, min(evaporated, available), 0.0, level
 
-    if _lakes_rust.RUST_AVAILABLE:
-        return _lakes_rust.integrate_body_volume(
-            available,
-            members,
-            cap_level,
-            dry_level,
-            dt_step,
-            hypsometry.elevation,
-            hypsometry.relief_m,
-            hypsometry.area_m2,
-            evaporation,
-            sublimation,
-            SHALLOW_EVAPORATION_BOOST,
-            _LEVEL_SOLVE_MAX_ITERATIONS,
-            _NEWTON_ITERATIONS,
-            _LEVEL_SOLVE_STORAGE_TOLERANCE,
-        )
-
-    cap_volume = hypsometry.volume(cap_level, members) if np.isfinite(cap_level) else np.inf
-    z = hypsometry.elevation[members]
-    relief = hypsometry.relief_m[members]
-    area = hypsometry.area_m2[members]
-    evap_rate = evaporation[members]
-    sub_rate = np.zeros_like(evap_rate) if sublimation is None else np.maximum(sublimation[members], 0.0)
-
-    def budget(level):
-        above_low = np.maximum(level - (z - relief), 0.0)
-        depth = np.divide(
-            above_low * above_low, 4.0 * relief, out=np.zeros_like(z), where=relief > 0.0
-        )
-        depth = np.where(level >= z + relief, np.maximum(level - z, 0.0), depth)
-        wet = np.where(
-            level >= z + relief,
-            (level > z - relief).astype(float),
-            np.clip(np.divide(level - (z - relief), 2.0 * relief, out=np.zeros_like(z), where=relief > 0.0), 0.0, 1.0),
-        )
-        volume = float(np.dot(depth, area))
-        evaporation_rate = float(np.dot(area * wet, evap_rate * (1.0 + SHALLOW_EVAPORATION_BOOST * (1.0 - wet)) + sub_rate))
-        wet_area = float(np.dot(area, wet))
-        partial = (relief > 0.0) & (wet > 0.0) & (wet < 1.0)
-        d_wet = np.divide(1.0, 2.0 * relief, out=np.zeros_like(relief), where=partial)
-        evaporation_slope = float(np.dot(
-            area * (evap_rate * (1.0 + SHALLOW_EVAPORATION_BOOST - 2.0 * SHALLOW_EVAPORATION_BOOST * wet) + sub_rate),
-            d_wet,
-        ))
-        return volume, evaporation_rate * dt_step, wet_area + evaporation_slope * dt_step, wet_area
-
-    _, cap_evaporation, _, _ = budget(cap_level)
-    surplus = available - cap_volume - cap_evaporation
-    if surplus > 0.0:
-        return cap_volume, cap_evaporation, surplus, cap_level
-    low, high = dry_level, cap_level
-    level = float(np.clip(dry_level + available / max(float(area.sum()), 1.0), low, high))
-    volume, evaporated, slope, wet_area = budget(level)
-    # Converge on the stored volume, not on `available` (#905). Over a long slice `available`
-    # is mostly the slice's losses, hundreds of times the storage, so a tolerance on it left
-    # the level loose by ~1e-8 of storage: coarser than `_active_bodies`' saddle-storage test.
-    # A body at its saddle then merged as children and split as the merged body, alternately,
-    # until the flush pass bound. The storage error is the level error times the wet area,
-    # i.e. the residual scaled by wet area over the budget's slope; losses dominate that slope
-    # over a long slice, so the residual itself can't reach this tolerance before the level
-    # reaches float precision. A shallow body high above sea level reaches that precision
-    # first (its storage floor is one level ulp over its mean depth), so a Newton correction
-    # below a few ulps of the level also ends the solve rather than bisecting to it.
-    level_floor = 8.0 * np.finfo(float).eps * max(abs(dry_level), abs(cap_level) if np.isfinite(cap_level) else 0.0, 1.0)
-    for iteration in range(_LEVEL_SOLVE_MAX_ITERATIONS):
-        residual = volume + evaporated - available
-        level_error = abs(residual) / slope if slope > 0.0 else np.inf
-        if (
-            level_error * wet_area <= _LEVEL_SOLVE_STORAGE_TOLERANCE * max(volume, 1.0)
-            or level_error <= level_floor
-            or high - low <= level_floor
-        ):
-            break
-        if residual > 0.0:
-            high = level
-        else:
-            low = level
-        # Newton while it converges, then bisection: a level crossing many partial-cell kinks
-        # can make Newton creep, and bisection collapses the bracket within 60 halvings.
-        candidate = level - residual / slope if slope > 0.0 and iteration < _NEWTON_ITERATIONS else np.nan
-        level = candidate if low < candidate < high else 0.5 * (low + high)
-        volume, evaporated, slope, wet_area = budget(level)
-    # Book what the converged level leaves over as loss, so storage plus loss is the water the
-    # body had (#905). That residual is at most the larger of the storage tolerance and what
-    # the float floor on the level leaves. A body that stops on the floor (shallow, high above
-    # sea level) can store slightly more than `available`, ~1e-4 m^3 at 5000 m; its loss is
-    # then clamped to zero. In that regime the 1000x margin over the saddle test isn't
-    # guaranteed, and `_first_visit`'s repeat-state backstop is what keeps a flicker bounded.
-    return volume, min(max(available - volume, 0.0), available), 0.0, level
+    return _lakes_rust.integrate_body_volume(
+        available,
+        members,
+        cap_level,
+        dry_level,
+        dt_step,
+        hypsometry.elevation,
+        hypsometry.relief_m,
+        hypsometry.area_m2,
+        evaporation,
+        sublimation,
+        SHALLOW_EVAPORATION_BOOST,
+        _LEVEL_SOLVE_MAX_ITERATIONS,
+        _NEWTON_ITERATIONS,
+        _LEVEL_SOLVE_STORAGE_TOLERANCE,
+    )
 
 
 def _complete_owner_handoffs(accounting, leaf_ids, pending_volume):
@@ -1937,64 +1863,9 @@ def _catchment_roots(
     `downhill_target` is omitted; when supplied (for example channel-preferred downhill flow,
     #1265), every catchment matches that strictly downhill graph so spill outlets always leave
     the basin. Resolved via iterative pointer-chasing with path compression."""
-    if _lakes_rust.RUST_AVAILABLE:
-        return _lakes_rust.catchment_roots(
-            elevation, is_ocean, neighbor_idx, _OCEAN_CATCHMENT, downhill_target=downhill_target
-        ).tolist()
-
-    n = len(elevation)
-    if downhill_target is not None:
-        flow_target = _validated_downhill_target(downhill_target, elevation, is_ocean)
-    else:
-        neighbor_elev = elevation[neighbor_idx]
-        own_elev = elevation[:, None]
-        lower_mask = neighbor_elev < own_elev
-        steepest_masked = np.where(lower_mask, neighbor_elev, np.inf)
-        steepest_col = np.argmin(steepest_masked, axis=1)
-        rows = np.arange(n)
-        has_lower = np.isfinite(steepest_masked[rows, steepest_col])
-        flow_target = np.where(has_lower, neighbor_idx[rows, steepest_col], -1).astype(np.int64)
-    flow_target_list = flow_target.tolist()
-    is_ocean_list = is_ocean.tolist()
-
-    catchment_root = [-1] * n
-    for start in range(n):
-        if catchment_root[start] != -1:
-            continue
-        path = []
-        x = start
-        while True:
-            if catchment_root[x] != -1:
-                break
-            path.append(x)
-            if is_ocean_list[x]:
-                catchment_root[x] = _OCEAN_CATCHMENT
-                break
-            target = flow_target_list[x]
-            if target < 0:
-                catchment_root[x] = x  # no lower neighbor at all -- a true local minimum
-                break
-            x = target
-        result = catchment_root[x]
-        for node in path:
-            catchment_root[node] = result
-    return catchment_root
-
-
-def _validated_downhill_target(
-    downhill_target: np.ndarray, elevation: np.ndarray, is_ocean: np.ndarray
-) -> np.ndarray:
-    """Validate an externally supplied strictly downhill flow target array (#1265)."""
-    n = len(elevation)
-    dt = np.asarray(downhill_target, dtype=np.int64)
-    if dt.shape != (n,):
-        raise ValueError("downhill_target must match elevation length")
-    active = (~is_ocean) & (dt >= 0)
-    if np.any(dt[active] >= n):
-        raise ValueError("downhill_target entry out of range")
-    if np.any(~(elevation[dt[active]] < elevation[active])):
-        raise ValueError("downhill_target must be strictly downhill")
-    return np.where(active, dt, -1).astype(np.int64)
+    return _lakes_rust.catchment_roots(
+        elevation, is_ocean, neighbor_idx, _OCEAN_CATCHMENT, downhill_target=downhill_target
+    ).tolist()
 
 
 def _init_catchment_lakes(
@@ -2023,7 +1894,7 @@ def _apply_ocean_merge(
     ocean_node: int,
     w: float,
 ) -> None:
-    """Finalize one basin reaching the ocean, shared by Python and Rust paths (#1046)."""
+    """Finalize one basin reaching the ocean (#1046)."""
     lake = component_lake.pop(land_root, None)
     if lake is not None:
         lake.max_depth = w
@@ -2042,7 +1913,7 @@ def _apply_saddle_merge(
     ra: int,
     rb: int,
 ) -> int:
-    """Merge two non-ocean components across a saddle, shared by Python and Rust paths (#1046)."""
+    """Merge two non-ocean components across a saddle (#1046)."""
     # Every catchment was eagerly given a leaf above, so these should always be present;
     # the fallback below is only a defensive no-op for an unreachable degenerate case
     # (e.g. a node with no neighbors at all). `ra`/`rb` are themselves real node indices
@@ -2071,97 +1942,6 @@ def _apply_saddle_merge(
     next_id += 1
     component_lake[rb] = merged
     return next_id
-
-
-def _build_lake_hierarchy_python(
-    elevation: np.ndarray,
-    is_ocean: np.ndarray,
-    neighbor_idx: np.ndarray,
-    interface_pass_elevation: np.ndarray | None,
-    downhill_target: np.ndarray | None = None,
-) -> list["Lake"]:
-    n = len(elevation)
-    k = neighbor_idx.shape[1]
-    catchment_root = _catchment_roots(elevation, is_ocean, neighbor_idx, downhill_target=downhill_target)
-    elevation_list = elevation.tolist()
-    catchment_members, component_lake, next_id = _init_catchment_lakes(catchment_root, elevation_list)
-
-    ocean_idx = n
-    parent = list(range(n + 1))
-
-    def find(x: int) -> int:
-        root = x
-        while parent[root] != root:
-            root = parent[root]
-        while parent[x] != root:
-            parent[x], x = root, parent[x]
-        return root
-
-    # Pre-merge each catchment's own members into one component (so its internal edges are
-    # already same-root no-ops once the boundary-merge loop below runs), and separately
-    # pre-merge every ocean-draining node -- true is_ocean nodes and any node whose chain
-    # reaches one -- straight into one virtual OCEAN super-root.
-    for root, members in catchment_members.items():
-        for node in members:
-            if node != root:
-                parent[find(node)] = find(root)
-    for node, root in enumerate(catchment_root):
-        if root == _OCEAN_CATCHMENT:
-            parent[find(node)] = find(ocean_idx)
-    ocean_root = find(ocean_idx)
-
-    roots: list[Lake] = []
-
-    # Every same-catchment edge is already a guaranteed no-op by this point -- both its
-    # endpoints were pre-merged into one component above, unconditionally, regardless of
-    # this edge's own weight (see the pre-merge comment above). Only a genuine
-    # catchment-boundary edge can ever trigger a real union below, so filtering to just
-    # those (a single vectorized comparison against catchment_root, already computed) skips
-    # the vast majority of the raw k-NN graph's edges -- typically 98%+ of them -- without
-    # changing which merges happen or their order: removing a no-op edge can't affect any
-    # edge that comes after it in sorted order.
-    catchment_root_arr = np.asarray(catchment_root, dtype=np.int64)
-    rows_all = np.repeat(np.arange(n), k)
-    cols_all = neighbor_idx.ravel()
-    boundary_edge = catchment_root_arr[rows_all] != catchment_root_arr[cols_all]
-    rows = rows_all[boundary_edge]
-    cols = cols_all[boundary_edge]
-    if interface_pass_elevation is None:
-        weight = np.maximum(elevation[rows], elevation[cols])
-    else:
-        # Index through the unfiltered directed edge array before applying the catchment-boundary
-        # mask so duplicate/reciprocal graph edges retain their exact alignment.
-        # An explicitly supplied pass field is trusted geometry from the caller (see
-        # breaching.interface_pass_elevation).
-        weight = interface_pass_elevation.ravel()[boundary_edge]
-    order = np.argsort(weight, kind="stable")
-    rows_list = rows[order].tolist()
-    cols_list = cols[order].tolist()
-    weight_list = weight[order].tolist()
-
-    for a, b, w in zip(rows_list, cols_list, weight_list):
-        ra, rb = find(a), find(b)
-        if ra == rb:
-            continue
-        a_ocean = ra == ocean_root
-        b_ocean = rb == ocean_root
-        if a_ocean and b_ocean:
-            continue
-
-        if a_ocean or b_ocean:
-            land_root = rb if a_ocean else ra
-            land_node = b if a_ocean else a
-            ocean_node = a if a_ocean else b
-            _apply_ocean_merge(component_lake, roots, land_root, land_node, ocean_node, w)
-            parent[land_root] = ocean_root
-            continue
-
-        next_id = _apply_saddle_merge(component_lake, next_id, elevation_list, a, b, w, ra, rb)
-        parent[ra] = rb  # simple path-compressed union, same style as hydrology._lake_component_sizes
-
-    roots.extend(component_lake.values())
-    _mark_floor_drains(roots)
-    return roots
 
 
 def build_lake_hierarchy(
@@ -2196,10 +1976,6 @@ def build_lake_hierarchy(
         if not np.all(np.isfinite(interface_pass_elevation)):
             raise ValueError("interface_pass_elevation must be finite")
 
-    if not _lakes_rust.RUST_AVAILABLE:
-        return _build_lake_hierarchy_python(
-            elevation, is_ocean, neighbor_idx, interface_pass_elevation, downhill_target=downhill_target
-        )
 
     catchment_root, ev_kind, ev_a, ev_b, ev_w, ev_ra, _ev_rb = _lakes_rust.lake_hierarchy_events(
         elevation,

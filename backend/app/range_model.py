@@ -8,7 +8,6 @@ Rows run south to north, columns west to east. Anything leaving the map is gone.
 
 from __future__ import annotations
 
-import os
 from dataclasses import dataclass, replace
 
 import numpy as np
@@ -17,11 +16,12 @@ from scipy.ndimage import map_coordinates
 from .range_climate import precipitation, snow_and_melt, snowline_elevation_m
 from .range_tectonics import Collision, coarse_noise, flexure, gravitational_spreading
 
+from ._native import require_rust
+
 try:
-    if os.environ.get("MANTLE_BLOOM_DISABLE_RUST") == "1":
-        raise ImportError
-    import mantle_bloom_rust as _rust
+    _rust = require_rust("range_surface_step_rs")
 except ImportError:
+    # Optional lesson routes report HTTP 503 when the solver cannot load.
     _rust = None
 
 SIZE_M = 1_000_000.0
@@ -36,7 +36,18 @@ RUNOFF_COEFFICIENT = 0.65
 
 
 def available() -> bool:
-    return _rust is not None and hasattr(_rust, "range_surface_step_rs")
+    return _rust is not None
+
+
+def glacier_available() -> bool:
+    """The glacier lesson also needs the SIA kernel. Surface lessons can run without it."""
+    if not available():
+        return False
+    try:
+        require_rust("range_glacier_sia_step_rs")
+    except ImportError:
+        return False
+    return True
 
 
 @dataclass(frozen=True)

@@ -131,7 +131,6 @@ from .hydrology_routing import (
     compute_river_speed as compute_river_speed,
     _routing_order as _routing_order,
     flow_cycles as flow_cycles,
-    _apply_downstream_node_losses as _apply_downstream_node_losses,
     route_downstream as route_downstream,
     _deliver_unowned_river_overflow_to_ocean as _deliver_unowned_river_overflow_to_ocean,
     _route_external_water_sources as _route_external_water_sources,
@@ -155,7 +154,6 @@ from .hydrology_ocean import (
     ENCLOSED_OCEAN_MIN_AREA_KM2 as ENCLOSED_OCEAN_MIN_AREA_KM2,
     ENCLOSED_OCEAN_KEEP_AREA_KM2 as ENCLOSED_OCEAN_KEEP_AREA_KM2,
     ENCLOSED_OCEAN_KEEP_OVERLAP_FRACTION as ENCLOSED_OCEAN_KEEP_OVERLAP_FRACTION,
-    _below_sea_components_kernel as _below_sea_components_kernel,
     _below_sea_components as _below_sea_components,
     _enclosed_ocean_components as _enclosed_ocean_components,
 )
@@ -870,39 +868,12 @@ def lake_components(is_lake: np.ndarray, neighbor_idx: np.ndarray) -> list[np.nd
     Shared building block for `_lake_component_sizes` (below) and main.py's Lake Inspector
     (`GET /world/lakes`/`GET /world/lake_at`), which needs the actual per-lake node groups, not
     just their sizes."""
-    n = len(is_lake)
     if not np.any(is_lake):
         return []
-    if _lakes_rust.RUST_AVAILABLE:
-        indptr, members = _lakes_rust.lake_components(is_lake, neighbor_idx)
-        if len(members) == 0:
-            return []
-        return np.split(members, indptr[1:-1])
-
-    parent = list(range(n))
-
-    def find(x: int) -> int:
-        while parent[x] != x:
-            parent[x] = parent[parent[x]]
-            x = parent[x]
-        return x
-
-    lake_list = is_lake.tolist()
-    neighbor_list = neighbor_idx.tolist()
-    for i in range(n):
-        if not lake_list[i]:
-            continue
-        for j in neighbor_list[i]:
-            if lake_list[j]:
-                ri, rj = find(i), find(j)
-                if ri != rj:
-                    parent[ri] = rj
-
-    lake_idx = np.nonzero(is_lake)[0]
-    groups: dict[int, list[int]] = {}
-    for i in lake_idx.tolist():
-        groups.setdefault(find(i), []).append(i)
-    return [np.array(members, dtype=np.int64) for members in groups.values()]
+    indptr, members = _lakes_rust.lake_components(is_lake, neighbor_idx)
+    if len(members) == 0:
+        return []
+    return np.split(members, indptr[1:-1])
 
 
 def _lake_component_sizes(is_lake: np.ndarray, neighbor_idx: np.ndarray) -> np.ndarray:
@@ -1957,26 +1928,10 @@ def _apply_march_abrasion(
 ) -> float:
     """Book one interval's glacial abrasion against cover and substrate headroom in place.
     Returns the maximum bed cut (m) across all nodes for this interval."""
-    if _glacier_rust.RUST_AVAILABLE:
-        return _glacier_rust.apply_march_abrasion(
-            sliding_speed_m_per_yr, dt, multiplier, ocean_mask, cover_remaining,
-            substrate_headroom, craton_keep, raw_abrasion_depth, abrasion_depth, working_elevation,
-        )
-    from . import glacier_erosion
-
-    raw = glacier_erosion.abrasion_depth_m(sliding_speed_m_per_yr, dt, multiplier)
-    raw = np.where(ocean_mask, 0.0, raw)
-    raw_abrasion_depth += raw
-    cover_cut = np.minimum(raw, cover_remaining)
-    substrate_demand = np.clip(raw - cover_cut, 0.0, None)
-    substrate_take = np.minimum(substrate_demand, substrate_headroom)
-    substrate_cut = substrate_take * craton_keep
-    interval_abrasion = cover_cut + substrate_cut
-    cover_remaining -= cover_cut
-    substrate_headroom -= substrate_cut
-    abrasion_depth += interval_abrasion
-    working_elevation -= interval_abrasion
-    return float(interval_abrasion.max(initial=0.0))
+    return _glacier_rust.apply_march_abrasion(
+        sliding_speed_m_per_yr, dt, multiplier, ocean_mask, cover_remaining,
+        substrate_headroom, craton_keep, raw_abrasion_depth, abrasion_depth, working_elevation,
+    )
 
 
 def _worst_substep_move(volumes: list[float]) -> float:
@@ -2004,20 +1959,12 @@ def _march_substep_climate(
     bed_frozen_snow_mm: np.ndarray,
     ice_contrast: float = 1.0,
 ):
-    from .. import lithosphere
     from . import ice_sheet
 
-    if _glacier_rust.RUST_AVAILABLE:
-        temperature, frozen = _glacier_rust.march_substep_prep(
-            working_elevation, deflection_f64, ref_depth, sea_level, ocean_mask,
-            crust_h_m, mantle_h_m, rho_crust, temp_nodes_f64,
-        )
-    else:
-        unloaded_bed = working_elevation - deflection_f64
-        load = lithosphere.grounded_ice_load_kg_m2(ref_depth, unloaded_bed, sea_level, ocean_mask)
-        target = lithosphere.ice_load_deflection(crust_h_m, mantle_h_m, rho_crust, load)
-        temperature = ice_sheet.air_temperature_at_elevation(temp_nodes_f64, deflection_f64, target)
-        frozen = (temperature < FREEZE_POINT_C) | (ref_depth >= GLACIER_VISIBLE_DEPTH_M)
+    temperature, frozen = _glacier_rust.march_substep_prep(
+        working_elevation, deflection_f64, ref_depth, sea_level, ocean_mask,
+        crust_h_m, mantle_h_m, rho_crust, temp_nodes_f64,
+    )
     return ice_sheet.SurfaceClimate(
         dry_precip_f64, temperature, amp_f64,
         frozen, np.asarray(ref_heat, dtype=float),
@@ -3311,86 +3258,6 @@ def _spill_path_ceiling(fields: HydrologyFields, source: int) -> float:
     return filled + breaching.BREACH_MAX_NOTCH_M if np.isfinite(filled) else np.inf
 
 
-def _spill_pass_level(indptr, indices, elevation, is_ocean, source, target, ceiling, max_nodes):
-    """`_spill_path`'s minimax search fallback: the lowest pass between `source` and
-    `target`, or inf if the search gives up."""
-    n = len(elevation)
-    best = np.full(n, np.inf)
-    best[source] = elevation[source]
-    heap = [(elevation[source], np.int64(source))]
-    level = np.inf
-    found = False
-    explored = 0
-    while len(heap) > 0:
-        pass_m, node = heapq.heappop(heap)
-        if node == target:
-            level = pass_m
-            found = True
-            break
-        if pass_m > best[node]:
-            continue
-        # The heap pops passes in rising order, so nothing left can come in under the ceiling.
-        explored += 1
-        if pass_m > ceiling or explored > max_nodes:
-            break
-        for j in range(indptr[node], indptr[node + 1]):
-            nxt = np.int64(indices[j])
-            if is_ocean[nxt] and nxt != target:
-                continue
-            candidate = max(pass_m, elevation[nxt])
-            if candidate < best[nxt]:
-                best[nxt] = candidate
-                heapq.heappush(heap, (candidate, nxt))
-    return level if found else np.inf
-
-
-def _fewest_hops_path(indptr, indices, elevation, is_ocean, source, target, level):
-    """`_spill_path`'s breadth-first search fallback: the fewest-hop path from `source` to
-    `target` through nodes no higher than `level`."""
-    n = len(elevation)
-    came_from = np.full(n, -2, dtype=np.int64)
-    came_from[source] = -1
-    queue = np.empty(n, dtype=np.int64)
-    queue[0] = source
-    head, tail = 0, 1
-    while head < tail and came_from[target] == -2:
-        node = queue[head]
-        head += 1
-        for j in range(indptr[node], indptr[node + 1]):
-            nxt = np.int64(indices[j])
-            if came_from[nxt] == -2 and (nxt == target or not is_ocean[nxt]) and elevation[nxt] <= level:
-                came_from[nxt] = node
-                queue[tail] = nxt
-                tail += 1
-    length = 1
-    node = target
-    while came_from[node] >= 0:
-        node = came_from[node]
-        length += 1
-    path = np.empty(length, dtype=np.int64)
-    node = target
-    for i in range(length - 1, -1, -1):
-        path[i] = node
-        node = came_from[node]
-    return path
-
-
-# The reference implementations as defined, so a test that monkeypatches either one also
-# routes `_spill_path` through it rather than through the native kernel.
-_REFERENCE_SPILL_PASS_LEVEL = _spill_pass_level
-_REFERENCE_FEWEST_HOPS_PATH = _fewest_hops_path
-
-
-def _spill_path_can_use_rust() -> bool:
-    """True when the native spill-path kernel is loaded and neither reference search is
-    monkeypatched."""
-    return (
-        _spill_path_rust.RUST_AVAILABLE
-        and _spill_pass_level is _REFERENCE_SPILL_PASS_LEVEL
-        and _fewest_hops_path is _REFERENCE_FEWEST_HOPS_PATH
-    )
-
-
 def _spill_path(fields: HydrologyFields, adjacency: tuple[np.ndarray, np.ndarray], source: int, target: int) -> list[int]:
     """The nodes a spill from `source` to `target` crosses over `adjacency`'s neighbour edges:
     the fewest hops among paths that never rise above the lowest pass between them (found
@@ -3403,16 +3270,9 @@ def _spill_path(fields: HydrologyFields, adjacency: tuple[np.ndarray, np.ndarray
     elevation = np.asarray(fields.elevation, dtype=np.float64)
     is_ocean = np.asarray(fields.is_ocean, dtype=np.bool_)
     ceiling = float(_spill_path_ceiling(fields, source))
-    if _spill_path_can_use_rust():
-        return _spill_path_rust.spill_path(
-            indptr, indices, elevation, is_ocean, source, target, ceiling, SPILL_PATH_MAX_NODES
-        )
-    level = _spill_pass_level(
+    return _spill_path_rust.spill_path(
         indptr, indices, elevation, is_ocean, source, target, ceiling, SPILL_PATH_MAX_NODES
     )
-    if not np.isfinite(level):
-        return []
-    return _fewest_hops_path(indptr, indices, elevation, is_ocean, source, target, level).tolist()
 
 
 def flow_segments(fields: HydrologyFields, sources: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:

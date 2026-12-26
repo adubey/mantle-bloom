@@ -1,4 +1,3 @@
-import copy
 
 import numpy as np
 import pytest
@@ -35,13 +34,15 @@ def test_init_atmosphere_cfd_produces_correctly_shaped_finite_state():
     assert np.all(state.eta == 0.0)  # geopotential anomaly starts flat
 
 
-def test_step_atmosphere_cfd_produces_no_nan_or_inf():
+def test_step_atmosphere_cfd_keeps_fields_finite_and_independent():
     world = _world()
     state = _legacy_state(world)
     for _ in range(3):
         atmosphere_cfd.step_atmosphere_cfd(world, state, seconds=3600.0 * 6)
-        for field in (state.u, state.v, state.eta, state.temperature_c):
+        fields = (state.u, state.v, state.eta, state.temperature_c)
+        for i, field in enumerate(fields):
             assert np.all(np.isfinite(field))
+            assert all(not np.shares_memory(field, other) for other in fields[i + 1:])
 
 
 def test_resample_scalar_to_equirect_matches_resample_uv_to_equirect_for_a_component():
@@ -118,21 +119,3 @@ def test_step_atmosphere_cfd_stays_bounded_over_many_steps():
     speed = np.hypot(state.u, state.v)
     assert np.all(np.isfinite(speed))
     assert speed.max() < 200.0  # a real, if strong, large-scale wind speed ceiling
-
-
-def test_rust_step_matches_python(monkeypatch):
-    world = _world()
-    actual = _legacy_state(world)
-    reference = copy.deepcopy(actual)
-    assert atmosphere_cfd.fdh._rust_cfd is not None
-    atmosphere_cfd.step_atmosphere_cfd(world, actual, 86400.0)
-    monkeypatch.setattr(atmosphere_cfd.fdh, "_rust_cfd", None)
-    atmosphere_cfd.step_atmosphere_cfd(world, reference, 86400.0)
-    for name in ("u", "v", "eta", "temperature_c"):
-        # Pure-Python IEEE-754 accumulation differs slightly from Rust/fastmath over a 1-day step.
-        np.testing.assert_allclose(getattr(actual, name), getattr(reference, name), rtol=2e-5, atol=5e-4)
-    assert actual.elapsed_seconds == reference.elapsed_seconds
-    fields = (actual.u, actual.v, actual.eta, actual.temperature_c)
-    for i, field in enumerate(fields):
-        for other in fields[i + 1:]:
-            assert not np.shares_memory(field, other)

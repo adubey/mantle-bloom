@@ -279,6 +279,32 @@ mod tests {
     use super::*;
 
     #[test]
+    fn bounded_search_restarts_when_a_member_exceeds_half_the_limit() {
+        let search = |members: &[bool; 4]| {
+            outside_distance(
+                4,
+                &[0, 1, 3, 5, 6],
+                &[1, 0, 2, 1, 3, 2],
+                &[10.0; 6],
+                &[true; 4],
+                &[true, false, false, false],
+                members,
+                Some(25.0),
+            )
+        };
+        let (bounded, sources) = search(&[true, false, false, false]);
+        assert_eq!(bounded, [0.0, 10.0, 20.0, f64::INFINITY]);
+        assert_eq!(sources, [0, 0, 0, -1]);
+        // The 20 m member is still reachable in the first search. The 30 m
+        // member is outside it. Both require the full graph (#822).
+        for members in [[true, true, true, false], [true; 4]] {
+            let (distances, sources) = search(&members);
+            assert_eq!(distances, [0.0, 10.0, 20.0, 30.0]);
+            assert_eq!(sources, [0; 4]);
+        }
+    }
+
+    #[test]
     fn test_signed_distance_chain() {
         let indptr = vec![0, 1, 3, 5, 6];
         let indices = vec![1, 0, 2, 1, 3, 2];

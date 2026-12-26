@@ -62,8 +62,6 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 import numpy as np
-from scipy.sparse import coo_matrix
-from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
 
 from . import contact_fronts, geometry, lithosphere, spatial_index, torque, trace
@@ -71,10 +69,10 @@ from .contact_fronts import CollisionPolarity, ContactFront
 from .elevation_lines import effective_is_continental_from_codes, line_spacing_rad
 from .lithosphere_plate import CONTINENTAL_CONTESTED_RETREAT_MIN_RUN, continental_arc_band
 
-try:
-    import mantle_bloom_rust as _rust
-except ImportError:
-    _rust = None
+from ._native import require_rust
+
+_rust = require_rust("collision_front_labels_rs")
+
 
 if TYPE_CHECKING:
     from .world import World
@@ -624,13 +622,7 @@ def _observe(world: "World", by_id: dict, c: _Contact, mask: np.ndarray, source:
 
 
 def _front_component_labels(points: np.ndarray, link: float) -> np.ndarray:
-    kernel = getattr(_rust, "collision_front_labels_rs", None)
-    if kernel is not None and spatial_index.RUST_AVAILABLE:
-        return kernel(np.ascontiguousarray(points, dtype=np.float64), link, spatial_index.FUSED)
-    links = cKDTree(points).query_pairs(link, output_type="ndarray")
-    n = len(points)
-    graph = coo_matrix((np.ones(len(links)), (links[:, 0], links[:, 1])), shape=(n, n)) if len(links) else coo_matrix((n, n))
-    return connected_components(graph, directed=False)[1]
+    return _rust.collision_front_labels_rs(np.ascontiguousarray(points, dtype=np.float64), link, spatial_index.FUSED)
 
 
 def _overlap_points(pts: np.ndarray, stored_pts: np.ndarray, tol: float) -> float:

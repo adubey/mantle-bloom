@@ -113,7 +113,7 @@ class LessonStore:
         """The glacier lesson needs no save: its range is built from a fixed seed on first use."""
         with self._lock:
             if self._glacier is None:
-                if not range_model.available():
+                if not range_model.glacier_available():
                     raise LessonUnavailable("the mountain-range model is not built on this server")
                 self._glacier = lesson_glacier.GlacierLesson()
             return self._glacier

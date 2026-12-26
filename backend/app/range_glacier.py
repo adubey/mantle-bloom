@@ -321,7 +321,7 @@ class GlacierCrop2D:
             self.temperature_offset_c = float(temperature_offset_c)
         if dt_yr == 0.0:
             return
-        if range_model._rust is None or not hasattr(range_model._rust, "range_glacier_sia_step_rs"):
+        if not range_model.glacier_available():
             raise RuntimeError("the 2D glacier solver needs the Rust extension (./bin/setup.sh)")
         table_t, snow_frac, melt = _seasonal_snow_melt_table(self.latitude_deg)
         table_dt = float(table_t[1] - table_t[0])

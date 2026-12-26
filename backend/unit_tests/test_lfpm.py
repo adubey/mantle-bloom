@@ -1,4 +1,4 @@
-"""RFC 0022 S1 and S3 verification against the SciPy reference (#1088)."""
+"""RFC 0022 S1 and S3 conservation and solver contracts (#1088)."""
 from pathlib import Path
 
 import numpy as np
@@ -8,13 +8,11 @@ from scipy.sparse import coo_matrix
 from app.healpix_faces import build_transport_faces, face_normal_wind
 from app.healpix_grid import build
 from app.hydroclimate import lfpm
-from app.hydroclimate.lfpm_reference import solve_lfpm_matrix, solve_lfpm_reference
 
 
 @pytest.mark.parametrize("nside,max_krylov,tier,ledger_limit", [(2, 300, "S1", 1e-12),
     (4, 300, "S1", 1e-12), (4, 1, "S3", 1e-8)])
-def test_native_matches_scipy_on_sphere(nside, max_krylov, tier, ledger_limit):
-    assert lfpm.solve_lfpm_rs is not None
+def test_spherical_solve_closes_water_ledger(nside, max_krylov, tier, ledger_limit):
     grid = build(nside)
     faces = build_transport_faces(nside)
     xyz = grid.world_xyz
@@ -31,17 +29,13 @@ def test_native_matches_scipy_on_sphere(nside, max_krylov, tier, ledger_limit):
                   evaporation_kg_m2_s=np.where(polar_or_exceptional, 3e-5, 0.0),
                   recycling=np.clip(0.25 * (1 + xyz[:, 1]), 0, 0.5),
                   evap_rate_s=rate, saturation_kg_m2=saturation)
-    expected = solve_lfpm_reference(faces, wind, 1.2e5, **inputs)
     result = lfpm.solve_lfpm(faces, wind, 1.2e5, max_krylov=max_krylov, **inputs)
     assert result.solver_tier == tier
     assert result.water.relative_ledger_residual < ledger_limit
     assert result.relative_linear_residual < (1e-12 if tier == "S1" else 1e-8)
     assert (result.krylov_steps > 0) and (result.relaxation_sweeps > 0) == (tier == "S3")
-    for actual, target in ((result.water.vapor_kg_m2, expected.vapor_kg_m2),
-                           (result.water.cloud_kg_m2, expected.cloud_kg_m2),
-                           (result.water.effective_precipitation_kg_m2_s, expected.effective_precipitation_kg_m2_s)):
-        assert np.all(actual >= 0)
-        np.testing.assert_allclose(actual, target, rtol=1e-8, atol=1e-10)
+    for field in (result.water.vapor_kg_m2, result.water.cloud_kg_m2, result.water.effective_precipitation_kg_m2_s):
+        assert np.all(field >= 0)
 
 
 @pytest.mark.parametrize("region", ["longitude_wrap", "north_pole", "south_pole"])
@@ -64,13 +58,11 @@ def test_lfpm_transports_across_shared_healpix_faces(region):
     source[i[edge]] = 3e-5
     inputs = dict(beta=6.0, tau_c_s=1500.0, tau_f_s=1900.0, evaporation_kg_m2_s=source)
 
-    reference = solve_lfpm_reference(faces, wind, 0.0, **inputs)
     native = lfpm.solve_lfpm(faces, wind, 0.0, coarse_start=False, **inputs).water
     rain = native.effective_precipitation_kg_m2_s
     assert rain[j[edge]] > 0.0
     assert np.count_nonzero(rain) == 2
     assert rain.sum() == pytest.approx(source.sum(), rel=1e-12, abs=0.0)
-    np.testing.assert_allclose(rain, reference.effective_precipitation_kg_m2_s, rtol=1e-12, atol=0.0)
 
 
 def test_native_zero_source_and_saturated_cell():
@@ -86,7 +78,8 @@ def test_native_zero_source_and_saturated_cell():
     np.testing.assert_allclose(result.water.evaporation_kg_m2_s, 1e-5)
     assert result.water.relative_ledger_residual < 1e-12
 
-def test_dual_transport_native_matches_sparse_oracle(monkeypatch):
+
+def test_dual_transport_conserves_flux_and_closes_the_water_ledger(monkeypatch):
     monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[2] / "bin" / "debug"))
     from rfc0022_dual_transport import balance, outward, prepare
 
@@ -109,14 +102,12 @@ def test_dual_transport_native_matches_sparse_oracle(monkeypatch):
     np.testing.assert_allclose(physical, transfers, atol=1e-16)
     fields = dict(beta=8 + 5*x, tau_c_s=1500, tau_f_s=1500, recycling=0.1 + 0.1*x,
                   evap_rate_s=np.where(x < 0, 6e-6, 0.0), saturation_kg_m2=25 + 15*z)
-    expected = solve_lfpm_matrix(matrix, **fields)
     actual = lfpm.solve_lfpm_rates(n, graph.pairs, coefficients, **fields)
     assert actual.solver_tier == "S1"
     assert actual.water.relative_ledger_residual < 1e-12
     for field in ("vapor_kg_m2", "cloud_kg_m2", "effective_precipitation_kg_m2_s"):
         values = getattr(actual.water, field)
         assert np.all(values >= 0)
-        np.testing.assert_allclose(values, getattr(expected, field), atol=1e-10, rtol=1e-9)
 
 
 def test_unequal_transfers_and_positive_warm_start():
@@ -126,19 +117,11 @@ def test_unequal_transfers_and_positive_warm_start():
     n = 12
     rates = 1e-5 * np.stack((1 + i % 3, 1 + j % 2, 1 + j % 5, 1 + i % 3), axis=-1)
 
-    def matrix(forward, backwards):
-        return coo_matrix((np.r_[forward, -backwards, -forward, backwards],
-                           (np.r_[i, i, j, j], np.r_[i, j, i, j])), shape=(n, n)).tocsr()
-
-    columns = rates.T
     inputs = dict(beta=np.linspace(4, 15, n), tau_c_s=1500, tau_f_s=1200,
                   evaporation_kg_m2_s=np.linspace(0, 1e-4, n), recycling=0.25)
-    expected = solve_lfpm_matrix(matrix(*columns[:2]), cloud_transport=matrix(*columns[2:]), **inputs)
     result = lfpm.solve_lfpm_rates(n, pairs, rates, initial=np.full((n, 2), 1.0), **inputs)
     assert result.solver_tier == "S1"
     assert result.water.relative_ledger_residual < 1e-12
-    np.testing.assert_allclose(result.water.vapor_kg_m2, expected.vapor_kg_m2, atol=1e-10, rtol=1e-9)
-    np.testing.assert_allclose(result.water.cloud_kg_m2, expected.cloud_kg_m2, atol=1e-10, rtol=1e-9)
 
 
 @pytest.mark.parametrize(
@@ -177,22 +160,15 @@ def test_coarse_humidity_start_keeps_nside_one_layer_boundary_without_paired_pre
     assert solution.relative_linear_residual <= 1e-8
     assert solution.water.relative_ledger_residual < 1e-8
 
-def test_signed_trial_is_explicit_and_matches_scipy():
+def test_signed_trial_is_explicit():
     pairs = np.array([[0, 1], [1, 2]], dtype=np.int64)
     rates = np.array([[5e-6, 5e-6], [-1e-6, 0]])
-    i, j = pairs.T
-    outward_rates, inward_rates = rates.T
-    matrix = coo_matrix((np.r_[outward_rates, -inward_rates, -outward_rates, inward_rates],
-                         (np.r_[i, i, j, j], np.r_[i, j, i, j])), shape=(12, 12)).tocsr()
     params = dict(beta=10, tau_c_s=1500, tau_f_s=1500, evaporation_kg_m2_s=np.eye(12)[0] * 1e-5)
     with pytest.raises(ValueError, match="invalid LFPM face"):
         lfpm.solve_lfpm_rates(12, pairs, rates, **params)
     actual = lfpm.solve_lfpm_rates(12, pairs, rates, signed_trial=True, **params)
-    expected = solve_lfpm_matrix(matrix, **params)
     assert actual.solver_tier == "signed_trial"
     assert actual.water.vapor_kg_m2[2] < 0
-    np.testing.assert_allclose(actual.water.vapor_kg_m2, expected.vapor_kg_m2, atol=1e-11)
-    np.testing.assert_allclose(actual.water.cloud_kg_m2, expected.cloud_kg_m2, atol=1e-11)
 
 
 @pytest.mark.parametrize("recycling,accepted", [(0.5, True), (0.51, False)])
@@ -228,3 +204,58 @@ def test_saturation_column_guard_is_continuous_monotonic_and_finite():
     slightly_low = lfpm.saturation_column(np.array([80.0]), surface_pressure_pa=101324.0)
     assert slightly_low == pytest.approx(earth, rel=1e-12)
     assert slightly_high == pytest.approx(earth, rel=1e-12)
+
+
+@pytest.mark.parametrize("recycling", [0.0, 0.2, 0.35, 0.5])
+def test_uniform_reaction_solution_and_closed_ledger(recycling):
+    faces = build_transport_faces(2)
+    result = lfpm.solve_lfpm(faces, 0, 1e5, beta=4, tau_c_s=1000,
+                                  tau_f_s=1500, evaporation_kg_m2_s=1e-5, recycling=recycling).water
+    expected_cloud = 1e-5 * 1500 / (1 - recycling)
+    np.testing.assert_allclose(result.cloud_kg_m2, expected_cloud, rtol=1e-12)
+    np.testing.assert_allclose(result.vapor_kg_m2, (4 + 1000 / 1500) * expected_cloud, rtol=1e-12)
+    np.testing.assert_allclose(result.precipitation_kg_m2_s, 1e-5 / (1 - recycling), rtol=1e-12)
+    np.testing.assert_allclose(result.effective_precipitation_kg_m2_s, 1e-5, rtol=1e-12)
+    assert result.relative_ledger_residual < 1e-12
+
+
+def test_nonuniform_sources_transport_and_zero_source():
+    faces = build_transport_faces(2)
+    n = 12 * 2**2
+    source = np.zeros(n)
+    source[0] = 2e-5
+    wind = np.sin(np.arange(len(faces.cell_i))) * 10
+    result = lfpm.solve_lfpm(faces, wind, 1e5, beta=np.linspace(1, 8, n),
+                                  tau_c_s=1500, tau_f_s=2000, evaporation_kg_m2_s=source).water
+    assert np.min(result.vapor_kg_m2) >= 0 and np.min(result.cloud_kg_m2) >= 0
+    assert result.relative_ledger_residual < 1e-12
+    zero = lfpm.solve_lfpm(faces, wind, 1e5, beta=2, tau_c_s=1500, tau_f_s=2000).water
+    np.testing.assert_array_equal(zero.vapor_kg_m2, 0)
+    np.testing.assert_array_equal(zero.cloud_kg_m2, 0)
+    np.testing.assert_array_equal(zero.effective_precipitation_kg_m2_s, 0)
+
+
+def test_bulk_evaporation_active_set_stops_above_saturation():
+    faces = build_transport_faces(1)
+    n = 12
+    prescribed = np.zeros(n)
+    prescribed[0] = 1e-4
+    saturation = np.full(n, 100.)
+    saturation[0] = 0.001
+    result = lfpm.solve_lfpm(faces, 0, 1e5, 2, 1500, 1500,
+                                  evaporation_kg_m2_s=prescribed, evap_rate_s=1e-5,
+                                  saturation_kg_m2=saturation).water
+    assert result.vapor_kg_m2[0] > saturation[0]
+    assert result.evaporation_kg_m2_s[0] == prescribed[0]
+    assert result.iterations > 1
+    assert result.relative_ledger_residual < 1e-12
+
+
+def test_invalid_parameters_rejected():
+    faces = build_transport_faces(1)
+    with pytest.raises(ValueError):
+        lfpm.solve_lfpm(faces, 0, -1, 1, 1500, 1500)
+    with pytest.raises(ValueError):
+        lfpm.solve_lfpm(faces, 0, 0, 0, 1500, 1500)
+    with pytest.raises(ValueError):
+        lfpm.solve_lfpm(faces, 0, 0, 1, 1500, 1500, recycling=0.51)

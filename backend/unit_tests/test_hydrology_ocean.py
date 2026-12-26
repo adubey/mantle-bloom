@@ -154,3 +154,16 @@ def test_below_sea_components_labels_match_scipy():
         labels = hydrology._below_sea_components(below, neighbor_idx)
         assert labels.dtype == expected.dtype
         np.testing.assert_array_equal(labels, expected)
+
+
+def test_custom_overlap_threshold_changes_enclosed_basin_retention():
+    xyz, elevation, areas, basin = _enclosed_basin_arc(5, cell_km2=1.3e6)
+    prior = np.zeros(len(xyz), dtype=bool)
+    prior[basin.start:basin.start + 3] = True
+    default = hydrology.connected_ocean_mask(xyz, elevation, 0.0, areas_m2=areas, prior_ocean=prior)
+    strict = hydrology.connected_ocean_mask(
+        xyz, elevation, 0.0, areas_m2=areas, prior_ocean=prior, enclosed_keep_overlap_fraction=0.75,
+    )
+    assert default[basin].all()
+    assert not strict[basin].any()
+    assert strict[:20].all()
