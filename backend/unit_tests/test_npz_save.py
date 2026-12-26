@@ -7,7 +7,7 @@ import zipfile
 import numpy as np
 import pytest
 from app import npz_save, persistence
-from app.hydroclimate import atmosphere_cfd, climate
+from app.hydroclimate import atmosphere_cfd_solver, climate
 from app.replay_log import fingerprint
 from app.surface_parity import state_hash
 from app.world import generate_world, step_world
@@ -599,12 +599,14 @@ def test_old_v5_atmosphere_state_is_dropped_on_load():
     world = generate_world(seed=3, num_plates=2, node_density=0.5, climate_density=0.5)
     world.wind_model = "cfd"
     fields = climate.compute_climate_cached(world)
-    world.atmosphere_cfd_state = atmosphere_cfd.init_atmosphere_cfd(world, fields)
+    world.atmosphere_cfd_state = atmosphere_cfd_solver.init_atmosphere_cfd(world, fields)
 
     data = persistence.save_world_bytes(world)
     manifest, archive = _manifest(data)
     with archive:
-        assert manifest["world"]["atmosphere_cfd_state"] is not None
+        assert manifest["world"]["atmosphere_cfd_state"]["__dc__"] == (
+            "app.hydroclimate.atmosphere_cfd.AtmosphereCFDState"
+        )
     loaded = persistence.load_world_bytes(data)
 
     assert loaded.wind_model == "cfd"
@@ -778,3 +780,52 @@ def test_populated_polarity_v5_round_trips_and_continues_exact():
     step_world(world, 100_000)
     step_world(loaded, 100_000)
     assert state_hash(loaded) == state_hash(world)
+
+
+def _tiny_zip(manifest_bytes: bytes) -> bytes:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_STORED) as out:
+        out.writestr("manifest.json", manifest_bytes)
+    return buf.getvalue()
+
+
+@pytest.mark.parametrize(
+    ("case", "payload", "expected"),
+    [
+        ("truncated_zip", b"PK\x03\x04truncated", persistence.CorruptSaveError),
+        ("invalid_json", _tiny_zip(b"{not json"), persistence.CorruptSaveError),
+        (
+            "future_envelope",
+            _tiny_zip(json.dumps({
+                "format": npz_save.FORMAT,
+                "version": npz_save.VERSION + 1,
+                "surface": "empty",
+                "plates": [],
+                "world": {},
+            }).encode()),
+            persistence.UnsupportedSaveVersionError,
+        ),
+        (
+            "future_quad",
+            _tiny_zip(json.dumps({
+                "format": npz_save.FORMAT,
+                "version": npz_save.VERSION,
+                "surface": "quad",
+                "plates": [{"_plate_surface_version": 999}],
+                "world": {},
+            }).encode()),
+            persistence.UnsupportedSaveVersionError,
+        ),
+    ],
+    ids=lambda v: v if isinstance(v, str) else "",
+)
+def test_v5_error_classification_matches_across_bytes_and_file(case, payload, expected):
+    # Ensure both the bytes and streaming file entry points preserve exact SaveFormatError subclasses (#1341).
+    for loader in (
+        lambda data: persistence.load_world_bytes(data),
+        lambda data: persistence.load_world_file(io.BytesIO(data)),
+        lambda data: npz_save.load_world_v5(data),
+        lambda data: npz_save.load_world_v5_file(io.BytesIO(data)),
+    ):
+        with pytest.raises(expected):
+            loader(payload)

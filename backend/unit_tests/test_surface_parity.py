@@ -474,3 +474,27 @@ def test_state_hash_exclude_ignores_only_named_fields():
     hc[0] += 1.0
     plate.set_fields_on_plate(crustal_thickness_m=hc)
     assert sp.state_hash(world, exclude=("volcano_marker",)) != base_phys
+def test_stranded_basins_instrumentation_and_profile_phase():
+    import importlib
+    from pathlib import Path
+
+    from app.hydroclimate import stranded_basin_tracking
+    from app.world import generate_world, step_world
+
+    original = stranded_basin_tracking.reconcile_world_tracks
+    inst = sp.Instrumentation()
+    world = generate_world(seed=7, num_plates=4, node_density=0.5, climate_density=0.5, fluid_density=0.5)
+    world.simulate_climate_biomes = True
+    with inst.installed():
+        assert stranded_basin_tracking.reconcile_world_tracks is not original
+        step_world(world, 1_000_000)
+    assert stranded_basin_tracking.reconcile_world_tracks is original
+    assert "stranded_basins" in inst.phase_seconds
+
+    # Verify bin/debug/profile_phases.py resolves to the tracking implementation, not the CLI.
+    profile_path = Path(__file__).resolve().parents[2] / "bin" / "debug" / "profile_phases.py"
+    text = profile_path.read_text()
+    target = "app.hydroclimate.stranded_basin_tracking:reconcile_world_tracks"
+    assert target in text
+    mod_name, attr_name = target.split(":")
+    assert getattr(importlib.import_module(mod_name), attr_name) is original

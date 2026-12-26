@@ -51,7 +51,7 @@ _.get_node_created_years  # unused method (backend/app/elevation_lines.py:289)  
 _.set_node_created_years  # unused method (backend/app/elevation_lines.py:290)  # noqa: F821
 REVERSE_UPLIFT_M_PER_MYR  # unused variable (backend/app/faults.py:206)  # noqa: F821
 STRIKE_SLIP_RIDGE_M_PER_MYR  # unused variable (backend/app/faults.py:209)  # noqa: F821
-_mountain_deflection_tendency  # unused function (backend/app/hydroclimate/atmosphere_cfd.py:163)  # noqa: F821
+_mountain_deflection_tendency  # unused function (backend/app/hydroclimate/atmosphere_cfd_solver.py:162)  # noqa: F821
 COLD_TEMP_C  # unused variable (backend/app/hydroclimate/biomes.py:51)  # noqa: F821
 ARID_MM  # unused variable (backend/app/hydroclimate/biomes.py:58)  # noqa: F821
 SUB_HUMID_MM  # unused variable (backend/app/hydroclimate/biomes.py:60)  # noqa: F821

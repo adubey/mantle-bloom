@@ -29,6 +29,11 @@ from typing import BinaryIO
 import numpy as np
 
 from . import npz_save
+from .save_errors import (
+    CorruptSaveError as CorruptSaveError,
+    SaveFormatError as SaveFormatError,
+    UnsupportedSaveVersionError as UnsupportedSaveVersionError,
+)
 from .world import World
 
 
@@ -54,18 +59,6 @@ from .world import World
 SAVE_FORMAT = "mantle-bloom-world"
 SAVE_FORMAT_VERSION = npz_save.VERSION
 SURFACES = ("lines", "quad", "empty")
-
-
-class SaveFormatError(ValueError):
-    """A save this build can't load. The message is meant for the user."""
-
-
-class CorruptSaveError(SaveFormatError):
-    """The bytes aren't a readable mantle-bloom save, or the save contradicts itself."""
-
-
-class UnsupportedSaveVersionError(SaveFormatError):
-    """A save (or one of its plates) in a format version this build doesn't read."""
 
 
 def world_surface(world: World) -> str:
