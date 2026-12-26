@@ -101,12 +101,7 @@ def test_state_module_does_not_import_solver_world_or_climate():
     state_path = selector.APP_DIR / "hydroclimate" / "atmosphere_cfd.py"
     deps = selector.imported_app_modules(state_path, known)
     assert deps is not None
-    assert "healpix_grid" in deps
-    assert not deps & {
-        "hydroclimate.atmosphere_cfd_solver",
-        "world",
-        "hydroclimate.climate",
-    }
+    assert deps == {"healpix_grid"}
 
 
 def test_state_pickle_roundtrip_preserves_identity_and_arrays():
