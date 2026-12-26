@@ -1423,6 +1423,12 @@ def generate(world_id: str, req: GenerateRequest) -> StreamingResponse:
     session = _session_or_404(world_id)
     _validate_generate_resource_limits(req)
     _validate_planet_request_fields(req)
+    atmo_in = {k: getattr(req, k) for k in planet.ALL_ATMOSPHERE_FIELDS if getattr(req, k, None) is not None}
+    if atmo_in:
+        try:
+            planet.normalize_atmosphere_update({}, atmo_in)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
     if req.node_density not in NODE_DENSITY_CHOICES:
         raise HTTPException(status_code=400, detail=f"unknown node_density {req.node_density!r}; choices are {NODE_DENSITY_CHOICES}")
     if req.climate_density not in climate.CLIMATE_DENSITY_CHOICES:
@@ -2867,7 +2873,10 @@ _DERIVED_DIAGNOSTIC_KEYS = (
     "spectral_gain", "ice_contrast", "star_rgb", "tidal_index", "tidal_erosion_factor",
     "radiative_factor", "ocean_radiative_factor", "pressure_factor",
     "year_factor_land", "year_factor_ocean", "effective_axial_tilt_deg",
-    "boiling_point_c", "effective_atmosphere_pressure_bar",
+    "boiling_point_c", "year_length_days",
+    "ocean_water_volume_m3", "liquid_ocean_water_volume_m3",
+    "trapped_water_volume_m3", "water_inventory_residual_m3", "earth_ocean_equivalent",
+    "effective_atmosphere_pressure_bar",
     "effective_greenhouse_optical_depth", "co2_partial_pressure_bar",
     "par_fraction", "surface_spectral_gains", "vegetation_light_factor",
     "vegetation_co2_factor", "vegetation_productivity_factor", "validity_warnings",
@@ -3108,6 +3117,7 @@ def _apply_controls_locked(
     # after a forcing edit, and a direct and a queued edit follow the same rule (#1295).
     had_current_climate = climate.climate_availability(world) == "available"
     forcing_before = {name: getattr(world, name) for name in _CLIMATE_FORCING_CONTROLS}
+    atmo_before = planet.effective_atmosphere(world)
     # Water is applied before sea level; if both are supplied, the level view wins last.
     _apply_planet_controls(world, req)
     if req.sea_level_m is not None:
@@ -3151,10 +3161,18 @@ def _apply_controls_locked(
         world.debug_diagnostics = req.debug_diagnostics
     for name, value in tuning_updates.items():
         setattr(world, name, float(value))
-    if (
-        had_current_climate and world.simulate_climate_biomes
-        and any(getattr(world, name) != forcing_before[name] for name in _CLIMATE_FORCING_CONTROLS)
-    ):
+    atmo_after = planet.effective_atmosphere(world)
+    atmo_keys = set(planet.ALL_ATMOSPHERE_FIELDS)
+    atmo_changed = (
+        atmo_after.pressure_bar != atmo_before.pressure_bar
+        or atmo_after.greenhouse_optical_depth != atmo_before.greenhouse_optical_depth
+    )
+    other_forcing_changed = any(
+        getattr(world, name) != forcing_before[name]
+        for name in _CLIMATE_FORCING_CONTROLS
+        if name not in atmo_keys
+    )
+    if had_current_climate and world.simulate_climate_biomes and (atmo_changed or other_forcing_changed):
         climate.publish_climate(world, climate.compute_climate(world, *climate.grid_dimensions(world.climate_density)))
     state = _controls_state(world)
     session.set_controls_snapshot(state)
@@ -3215,12 +3233,11 @@ def get_controls(world_id: str) -> dict:
     session = _session_or_404(world_id)
     job = session.get_animation_job()
     if job is not None and job.is_active():
-        snap = session.get_controls_snapshot()
+        snap, unapplied = session.get_proposed_controls_state()
         if snap is not None:
-            pending = session.get_pending_controls()
             error = session.pop_last_controls_error()
-            if pending:
-                return _pending_controls_response(snap, pending, error)
+            if unapplied:
+                return _pending_controls_response(snap, unapplied, error)
             response = {**snap, "pending": False, "diagnostics_pending": False}
             if error:
                 response["controls_error"] = error

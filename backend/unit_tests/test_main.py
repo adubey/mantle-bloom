@@ -4032,3 +4032,67 @@ def test_drawn_water_follows_the_current_routing_only(climate_off_world):
     assert body["coastline_segments"] == []
     assert body["map_rivers"]["segments"] == []
     assert climate_off_world.get("/world/lakes").json()["lakes"] == []
+
+
+def test_generate_rejects_invalid_composition_before_renaming_or_publishing():
+    session = main._registry.create()
+    orig_name = session.name
+    orig_public = session.is_public
+    req = main.GenerateRequest(
+        seed=11,
+        atmosphere_mode="composition",
+        co2_ppm=10000.0,
+        background_pressure_bar=9.95,
+        name="renamed-should-not-apply",
+        is_public=True,
+    )
+    with pytest.raises(main.HTTPException) as exc:
+        main.generate(session.world_id, req)
+    assert exc.value.status_code == 400
+    assert session.name == orig_name
+    assert session.is_public == orig_public
+
+
+def test_pending_controls_response_nulls_all_stale_diagnostics():
+    base = {
+        "atmosphere_mode": "manual",
+        "atmosphere_pressure_bar": 1.01325,
+        "greenhouse_optical_depth": 0.62,
+        "radiative_factor": 1.0,
+        "year_length_earth_years": 1.0,
+        "year_length_days": 365.25,
+        "ocean_water_volume_m3": 1.3324e18,
+        "earth_ocean_equivalent": 1.0,
+    }
+    resp = main._pending_controls_response(base, {"year_length_earth_years": 2.0}, None)
+    assert resp["pending"] is True
+    assert resp["diagnostics_pending"] is True
+    assert resp["year_length_earth_years"] == 2.0
+    assert resp["year_length_days"] is None
+    assert resp["ocean_water_volume_m3"] is None
+    assert resp["earth_ocean_equivalent"] is None
+    assert resp["radiative_factor"] is None
+
+
+def test_controls_reject_mixed_keys_and_reset_restores_earth():
+    from app import planet
+    from app.world import World
+
+    w = World(seed=3)
+    w.atmosphere_mode = "composition"
+    w.co2_ppm = 800.0
+    w.background_pressure_bar = 1.0
+    w.atmosphere_pressure_bar = 2.0
+    w.greenhouse_optical_depth = 1.2
+    req = main.ControlsRequest(atmosphere_pressure_bar=1.5, co2_ppm=600.0)
+    with pytest.raises(main.HTTPException) as exc:
+        main._validate_controls_apply(w, req)
+    assert exc.value.status_code == 400
+    reset_req = main.ControlsRequest(reset_atmosphere_to_earth=True)
+    main._validate_controls_apply(w, reset_req)
+    main._apply_planet_controls(w, reset_req)
+    assert w.atmosphere_mode == "manual"
+    assert w.atmosphere_pressure_bar == planet.EARTH_ATMOSPHERE_PRESSURE_BAR
+    assert w.greenhouse_optical_depth == planet.GREENHOUSE_OPTICAL_DEPTH_EARTH
+    assert w.co2_ppm == planet.EARTH_CO2_PPM
+    assert w.background_pressure_bar == planet.EARTH_BACKGROUND_PRESSURE_BAR

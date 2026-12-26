@@ -1190,11 +1190,38 @@ def test_pre_rfc_nondefault_solar_climate_cache_is_rebuilt_on_load():
 def test_legacy_planet_migration_clamps_invalid_atmosphere_mode_and_combined_pressure():
     world = World(seed=7)
     world.atmosphere_mode = "bogus"
-    persistence._migrate_legacy_planet_ranges(world)
+    persistence._migrate_legacy_planet_ranges(world, is_v5=False)
     assert world.atmosphere_mode == "manual"
 
     world.atmosphere_mode = "composition"
     world.co2_ppm = 10000.0
     world.background_pressure_bar = 9.95
-    persistence._migrate_legacy_planet_ranges(world)
+    persistence._migrate_legacy_planet_ranges(world, is_v5=False)
     assert world.background_pressure_bar <= 10.0 * (1.0 - 10000.0 * 1e-6)
+
+    # v5 rejects invalid new fields and excessive combined pressure with CorruptSaveError.
+    v5_bad_mode = World(seed=7)
+    v5_bad_mode.atmosphere_mode = "Composition"
+    with pytest.raises(persistence.CorruptSaveError, match="atmosphere_mode"):
+        persistence._migrate_legacy_planet_ranges(v5_bad_mode, is_v5=True)
+
+    v5_bad_albedo = World(seed=7)
+    v5_bad_albedo.ground_albedo_short = 2.0
+    with pytest.raises(persistence.CorruptSaveError, match="ground_albedo_short"):
+        persistence._migrate_legacy_planet_ranges(v5_bad_albedo, is_v5=True)
+
+    v5_bad_p = World(seed=7)
+    v5_bad_p.atmosphere_mode = "composition"
+    v5_bad_p.co2_ppm = 10000.0
+    v5_bad_p.background_pressure_bar = 9.95
+    with pytest.raises(persistence.CorruptSaveError, match="combined pressure"):
+        persistence._migrate_legacy_planet_ranges(v5_bad_p, is_v5=True)
+
+    # Unsupported / malformed forcing_convention values are rejected on load.
+    from types import SimpleNamespace
+
+    for bad_conv in (99, True, "invalid"):
+        w = World(seed=7)
+        w.climate_cache = SimpleNamespace(forcing=SimpleNamespace(forcing_convention=bad_conv))
+        with pytest.raises(persistence.CorruptSaveError, match="forcing_convention"):
+            persistence._validate_forcing_convention(w)

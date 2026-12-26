@@ -89,6 +89,7 @@ class WorldSession:
     # frame boundary once the current frame finishes rendering (#1033).
     _accepting_pending_controls: bool = field(default=False, repr=False)
     _pending_controls: dict[str, object] = field(default_factory=dict, repr=False)
+    _inflight_controls: dict[str, object] = field(default_factory=dict, repr=False)
     _controls_snapshot: dict | None = field(default=None, repr=False)
     _last_controls_error: str | None = field(default=None, repr=False)
     # Set by main.py once the session exists: the runner's callbacks need
@@ -215,21 +216,57 @@ class WorldSession:
                 return
             self.animation_job = None
 
+    @staticmethod
+    def _overlay_atmosphere_batch(state: dict[str, object], batch: dict[str, object]) -> None:
+        from . import planet
+
+        if batch.get("reset_atmosphere_to_earth"):
+            state["atmosphere_mode"] = planet.EARTH_ATMOSPHERE_MODE
+            state["atmosphere_pressure_bar"] = planet.EARTH_ATMOSPHERE_PRESSURE_BAR
+            state["greenhouse_optical_depth"] = planet.GREENHOUSE_OPTICAL_DEPTH_EARTH
+            state["co2_ppm"] = planet.EARTH_CO2_PPM
+            state["background_pressure_bar"] = planet.EARTH_BACKGROUND_PRESSURE_BAR
+            for key, value in batch.items():
+                if key != "reset_atmosphere_to_earth":
+                    state[key] = value
+        else:
+            state.update(batch)
+
+    def _proposed_state_locked(self) -> dict[str, object]:
+        proposed = dict(self._controls_snapshot or {})
+        if self._inflight_controls:
+            self._overlay_atmosphere_batch(proposed, self._inflight_controls)
+        if self._pending_controls:
+            self._overlay_atmosphere_batch(proposed, self._pending_controls)
+        return proposed
+
+    def get_proposed_controls_state(self) -> tuple[dict | None, dict[str, object]]:
+        """Return `(base_snapshot, merged_unapplied_with_reset_overlaid)` under `_busy_lock`."""
+        with self._busy_lock:
+            if self._controls_snapshot is None:
+                return None, {}
+            unapplied: dict[str, object] = {}
+            if self._inflight_controls:
+                self._overlay_atmosphere_batch(unapplied, self._inflight_controls)
+            if self._pending_controls:
+                self._overlay_atmosphere_batch(unapplied, self._pending_controls)
+            return dict(self._controls_snapshot), unapplied
+
     def try_queue_pending_controls(self, updates: dict[str, object]) -> tuple[bool, dict[str, object]]:
         """Atomically enqueue control changes only while an animation is accepting them (#1033).
 
         Also normalizes atmosphere authority inside `_busy_lock` against the merged proposed
-        state (snapshot + pending + incoming) so concurrent mode switches cannot race (#1286).
-        Returns `(True, merged_pending)` if queued, or `(False, {})` once the worker has
-        closed the queue for finalization so the caller applies them under the normal lock.
+        state (snapshot + inflight + pending + incoming) so concurrent mode switches and resets
+        cannot race (#1286). Returns `(True, merged_unapplied)` if queued, or `(False, {})` once
+        the worker has closed the queue for finalization so the caller applies them under the
+        normal lock.
         """
         from . import planet
 
         with self._busy_lock:
             if not self._accepting_pending_controls:
                 return False, {}
-            proposed = dict(self._controls_snapshot or {})
-            proposed.update(self._pending_controls)
+            proposed = self._proposed_state_locked()
             reset_atmo = bool(updates.get("reset_atmosphere_to_earth"))
             if reset_atmo:
                 if any(k in updates for k in planet.ALL_ATMOSPHERE_FIELDS):
@@ -249,18 +286,38 @@ class WorldSession:
             if reset_atmo:
                 for k in planet.ALL_ATMOSPHERE_FIELDS:
                     self._pending_controls.pop(k, None)
-            elif "atmosphere_mode" in updates:
-                target = updates["atmosphere_mode"]
-                drop = (
-                    planet.COMPOSITION_ATMOSPHERE_FIELDS
-                    if target == "manual"
-                    else planet.MANUAL_ATMOSPHERE_FIELDS
-                )
-                for k in drop:
-                    self._pending_controls.pop(k, None)
-                self._pending_controls.pop("reset_atmosphere_to_earth", None)
-            self._pending_controls.update(updates)
-            return True, dict(self._pending_controls)
+                self._pending_controls["reset_atmosphere_to_earth"] = True
+                for k, v in updates.items():
+                    if k != "reset_atmosphere_to_earth":
+                        self._pending_controls[k] = v
+            else:
+                if self._pending_controls.get("reset_atmosphere_to_earth") and any(
+                    k in updates for k in planet.ALL_ATMOSPHERE_FIELDS
+                ):
+                    # Fold pending reset into explicit Earth defaults so follow-up atmosphere
+                    # edits never produce `reset_atmosphere_to_earth + explicit fields` at drain.
+                    self._pending_controls.pop("reset_atmosphere_to_earth", None)
+                    self._pending_controls["atmosphere_mode"] = planet.EARTH_ATMOSPHERE_MODE
+                    self._pending_controls["atmosphere_pressure_bar"] = planet.EARTH_ATMOSPHERE_PRESSURE_BAR
+                    self._pending_controls["greenhouse_optical_depth"] = planet.GREENHOUSE_OPTICAL_DEPTH_EARTH
+                    self._pending_controls["co2_ppm"] = planet.EARTH_CO2_PPM
+                    self._pending_controls["background_pressure_bar"] = planet.EARTH_BACKGROUND_PRESSURE_BAR
+                elif "atmosphere_mode" in updates:
+                    target = updates["atmosphere_mode"]
+                    drop = (
+                        planet.COMPOSITION_ATMOSPHERE_FIELDS
+                        if target == "manual"
+                        else planet.MANUAL_ATMOSPHERE_FIELDS
+                    )
+                    for k in drop:
+                        self._pending_controls.pop(k, None)
+                    self._pending_controls.pop("reset_atmosphere_to_earth", None)
+                self._pending_controls.update(updates)
+            unapplied: dict[str, object] = {}
+            if self._inflight_controls:
+                self._overlay_atmosphere_batch(unapplied, self._inflight_controls)
+            self._overlay_atmosphere_batch(unapplied, self._pending_controls)
+            return True, unapplied
 
     def get_pending_controls(self) -> dict[str, object]:
         with self._busy_lock:
@@ -272,6 +329,8 @@ class WorldSession:
                 self._accepting_pending_controls = False
             pending = dict(self._pending_controls)
             self._pending_controls.clear()
+            # Keep drained batch visible in proposed state until snapshot/error publication.
+            self._inflight_controls = dict(pending)
             return pending
 
     def clear_pending_controls(self) -> None:
@@ -281,6 +340,7 @@ class WorldSession:
     def set_controls_snapshot(self, state: dict | None) -> None:
         with self._busy_lock:
             self._controls_snapshot = None if state is None else dict(state)
+            self._inflight_controls.clear()
 
     def get_controls_snapshot(self) -> dict | None:
         with self._busy_lock:
@@ -289,6 +349,8 @@ class WorldSession:
     def set_last_controls_error(self, error: str | None) -> None:
         with self._busy_lock:
             self._last_controls_error = error
+            if error is not None:
+                self._inflight_controls.clear()
 
     def get_last_controls_error(self) -> str | None:
         with self._busy_lock:

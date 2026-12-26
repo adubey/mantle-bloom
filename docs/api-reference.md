@@ -1713,3 +1713,16 @@ Owner-only. One range per process, in memory (see [mountain-range.md](mountain-r
 
 `controls` holds `convergence_mm_per_yr`, `wind_from_deg` (compass bearing),
 `rainfall_m_per_yr`, `temperature_offset_c` and `latitude_deg`.
+
+
+## Issue #1286: Spectral albedo and atmospheric composition controls
+
+- `POST /worlds/{world_id}/generate` and `POST /worlds/{world_id}/controls` accept:
+  - `atmosphere_mode`: `"manual"` (default) or `"composition"`.
+  - `co2_ppm`: `10–10000` (default `400.0`, composition mode).
+  - `background_pressure_bar`: `0.05–10.0` (default `1.0128447`, subject to combined `0.05 ≤ P_eff ≤ 10.0`, composition mode).
+  - Ten per-surface spectral albedos: `{ground,vegetation,ocean,snow,ice}_albedo_{short,long}` in `[0, 1]`.
+  - Request-only `reset_atmosphere_to_earth: bool` on live controls (restores both stored atmosphere groups to exact Earth defaults and selects `"manual"`).
+- **Authority rules:** Mixing manual (`atmosphere_pressure_bar`, `greenhouse_optical_depth`) and composition (`co2_ppm`, `background_pressure_bar`) keys in one request, sending inactive-authority keys without switching `atmosphere_mode`, or combining `reset_atmosphere_to_earth` with explicit atmosphere keys returns HTTP 400 without mutating the world or queue. Invalid generation requests return HTTP 400 before renaming or publishing the record.
+- **Pending diagnostics:** During an animation, queued and in-flight responses return `pending: true` and `diagnostics_pending: true` with stale derived diagnostics nulled (including `year_length_days`, water readouts, spectral/productivity diagnostics, and `validity_warnings`).
+- **Derived diagnostics:** `planet_controls_state` adds `effective_atmosphere_pressure_bar`, `effective_greenhouse_optical_depth`, `co2_partial_pressure_bar` (`null` in manual mode), `par_fraction`, `surface_spectral_gains`, `vegetation_light_factor`, `vegetation_co2_factor`, `vegetation_productivity_factor`, and `ocean_radiative_factor`. Historical `spectral_gain`, `ice_contrast`, and `radiative_factor` remain compatibility diagnostics.

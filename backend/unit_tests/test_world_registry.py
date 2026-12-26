@@ -159,6 +159,38 @@ def test_queued_atmosphere_mode_switching_and_pruning():
         session.try_queue_pending_controls({"reset_atmosphere_to_earth": True, "co2_ppm": 500.0})
     queued, pending = session.try_queue_pending_controls({"reset_atmosphere_to_earth": True})
     assert queued is True
-    assert "greenhouse_optical_depth" not in pending
-    assert pending["reset_atmosphere_to_earth"] is True
+    assert pending["greenhouse_optical_depth"] == 0.62
+    assert pending["atmosphere_mode"] == "manual"
+    assert "greenhouse_optical_depth" not in session.get_pending_controls()
+
+    # Pending reset overlays Earth manual defaults: follow-up manual edit folds reset and succeeds;
+    # follow-up composition-only edit is rejected.
+    with pytest.raises(ValueError, match="atmosphere_mode='composition'"):
+        session.try_queue_pending_controls({"co2_ppm": 1200.0})
+    queued, pending = session.try_queue_pending_controls({"atmosphere_pressure_bar": 1.5})
+    assert queued is True
+    assert "reset_atmosphere_to_earth" not in pending
+    assert pending["atmosphere_mode"] == "manual"
+    assert pending["atmosphere_pressure_bar"] == 1.5
+    assert pending["greenhouse_optical_depth"] == 0.62
+
+    # Drain-to-publication window keeps drained authority visible in proposed state.
+    session.clear_pending_controls()
+    session.try_queue_pending_controls({"atmosphere_mode": "composition", "co2_ppm": 1000.0})
+    drained = session.drain_pending_controls()
+    assert drained["atmosphere_mode"] == "composition"
+    base, unapplied = session.get_proposed_controls_state()
+    assert base is not None and unapplied["atmosphere_mode"] == "composition"
+    queued, pending = session.try_queue_pending_controls({"co2_ppm": 1200.0})
+    assert queued is True
+    assert pending["co2_ppm"] == 1200.0
+    with pytest.raises(ValueError, match="atmosphere_mode='manual'"):
+        session.try_queue_pending_controls({"atmosphere_pressure_bar": 2.0})
+    session.set_controls_snapshot({**base, "atmosphere_mode": "composition", "co2_ppm": 1000.0})
+    _, after_pub = session.get_proposed_controls_state()
+    assert after_pub == {"co2_ppm": 1200.0}
+    assert session.drain_pending_controls() == {"co2_ppm": 1200.0}
+    session.set_controls_snapshot({**base, "atmosphere_mode": "composition", "co2_ppm": 1200.0})
+    _, after_second = session.get_proposed_controls_state()
+    assert after_second == {}
 

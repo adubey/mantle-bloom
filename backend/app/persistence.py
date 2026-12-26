@@ -22,6 +22,7 @@ import contextlib
 import contextvars
 import dataclasses
 import io
+import math
 import json
 import zipfile
 from typing import BinaryIO
@@ -200,17 +201,28 @@ def load_world_name_file(file: BinaryIO, *, enforce_size_limits: bool | None = N
     return name if isinstance(name, str) and name else None
 
 
-def _migrate_legacy_planet_ranges(world: World) -> None:
+def _migrate_legacy_planet_ranges(world: World, *, is_v5: bool = False) -> None:
     """Clamp pre-RFC-0025 out-of-range scalar controls to the supported range on load.
 
-    The old controls route accepted any finite `solar_multiplier` (including negative values);
-    RFC 0025 bounds it to 0.25–2.0 and the radiative helper rejects negative values. Legacy
-    saves are clamped to the nearest supported bound so they remain loadable and renderable.
+    For v5 saves, newly added #1286 fields (`atmosphere_mode`, `co2_ppm`,
+    `background_pressure_bar`, and the 10 spectral albedos) are validated strictly and raise
+    `CorruptSaveError` rather than silently repairing tampered state.
     """
+    import logging
+
     from . import planet
 
+    new_numeric = set(planet.ALBEDO_FIELD_BOUNDS) | set(planet.COMPOSITION_FIELD_BOUNDS)
     mode = getattr(world, "atmosphere_mode", planet.EARTH_ATMOSPHERE_MODE)
     if mode not in planet.ATMOSPHERE_MODES:
+        if is_v5:
+            raise CorruptSaveError(
+                f"v5 save has invalid atmosphere_mode {mode!r}; expected one of {planet.ATMOSPHERE_MODES}"
+            )
+        logging.getLogger(__name__).warning(
+            "legacy save had invalid atmosphere_mode %r; falling back to %r",
+            mode, planet.EARTH_ATMOSPHERE_MODE,
+        )
         world.atmosphere_mode = planet.EARTH_ATMOSPHERE_MODE
     for name in planet.FIELD_BOUNDS:
         if not hasattr(world, name):
@@ -218,7 +230,9 @@ def _migrate_legacy_planet_ranges(world: World) -> None:
         value = getattr(world, name)
         try:
             planet.validate_field(name, value)
-        except ValueError:
+        except ValueError as exc:
+            if is_v5 and name in new_numeric:
+                raise CorruptSaveError(f"v5 save has invalid {name}={value!r}: {exc}") from exc
             lo, hi = planet.FIELD_BOUNDS[name]
             try:
                 numeric = float(value)
@@ -233,8 +247,31 @@ def _migrate_legacy_planet_ranges(world: World) -> None:
         co2 = float(getattr(world, "co2_ppm", planet.EARTH_CO2_PPM))
         max_bg = planet.COMBINED_PRESSURE_BOUNDS_BAR[1] * (1.0 - co2 * 1e-6)
         bg = float(getattr(world, "background_pressure_bar", planet.EARTH_BACKGROUND_PRESSURE_BAR))
-        if bg > max_bg:
+        if bg > max_bg + math.ulp(max_bg):
+            if is_v5:
+                raise CorruptSaveError(
+                    f"v5 save has combined pressure exceeding 10 bar at co2_ppm={co2:g}, "
+                    f"background_pressure_bar={bg:g}"
+                )
             world.background_pressure_bar = max_bg
+
+
+_SUPPORTED_FORCING_CONVENTIONS = frozenset({1})
+
+
+def _validate_forcing_convention(world: World) -> None:
+    cache = getattr(world, "climate_cache", None)
+    if cache is None:
+        return
+    forcing = getattr(cache, "forcing", None)
+    if forcing is None:
+        return
+    convention = getattr(forcing, "forcing_convention", 1)
+    if isinstance(convention, bool) or not isinstance(convention, int) or convention not in _SUPPORTED_FORCING_CONVENTIONS:
+        raise CorruptSaveError(
+            f"unsupported or malformed climate forcing_convention {convention!r}; "
+            f"supported conventions are {sorted(_SUPPORTED_FORCING_CONVENTIONS)}"
+        )
 
 
 def _restore_incompatible_planet_climate_cache(world: World) -> None:
@@ -343,7 +380,8 @@ def _finish_loaded_world(world: World, *, is_v5: bool) -> World:
     # Deliberate order: clamp legacy out-of-range solar first, decide from the save's own evidence
     # whether its climate cache may stay (a cache that may not is gone before anything reads or
     # rebuilds it), then whether what stays was built with an incompatible forcing convention.
-    _migrate_legacy_planet_ranges(world)
+    _migrate_legacy_planet_ranges(world, is_v5=is_v5)
+    _validate_forcing_convention(world)
     rebuild_climate = _settle_climate(world)
     _restore_incompatible_planet_climate_cache(world)
     if not is_v5 and world.climate_cache is not None:

@@ -1109,7 +1109,7 @@ export default function App() {
       if (pendingControlsRef.current.simulateClimateBiomes === undefined) setSimulateClimateBiomes(controls.simulate_climate_biomes);
     }
     setPlanetLive(planetValuesFromControls(controls));
-    setPlanetDiagnostics(controls);
+    setPlanetDiagnostics(controls.pending ? null : controls);
     setSeaLevelM(controls.sea_level_m);
     setSolarMultiplier(controls.solar_multiplier);
   }, []);
