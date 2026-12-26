@@ -8,6 +8,29 @@ from app.hydroclimate import erosion, hydrology
 from app.elevation_lines import MAX_ELEVATION_M, MIN_ELEVATION_M
 from app.world import World, generate_world
 
+from .conftest import climate_enabled
+
+
+def _erosion_world_factory(seed):
+    # Generate before function-scoped hydrology patches can alter the template (#1362).
+    with climate_enabled(False):
+        template = generate_world(seed=seed, num_plates=8)
+
+    def fresh_world():
+        return copy.deepcopy(template)
+
+    return fresh_world
+
+
+@pytest.fixture(scope="module")
+def make_seed_3_world():
+    return _erosion_world_factory(3)
+
+
+@pytest.fixture(scope="module")
+def make_seed_21_world():
+    return _erosion_world_factory(21)
+
 
 def _unloaded_elevation(world) -> np.ndarray:
     """Elevation with the ice-load depression (issue #275 phase 3) taken back out, so a test
@@ -165,8 +188,8 @@ def test_apply_erosion_thins_crust_where_it_erodes_and_isostasy_compensates():
     assert np.percentile(resid, 99) < 25.0
 
 
-def test_apply_erosion_keeps_elevation_finite_and_changing():
-    world = generate_world(seed=21, num_plates=8)
+def test_apply_erosion_keeps_elevation_finite_and_changing(make_seed_21_world):
+    world = make_seed_21_world()
     _, elevation_before, _, _, _, _ = erosion._gather_nodes(world)
     erosion.apply_erosion(world, years=5_000_000)
     _, elevation_after, _, _, _, _ = erosion._gather_nodes(world)
@@ -177,10 +200,10 @@ def test_apply_erosion_keeps_elevation_finite_and_changing():
     assert not np.allclose(elevation_after, elevation_before)
 
 
-def test_apply_erosion_stamps_geomorphic_provenance_but_leaves_a_sticky_structural_code():
+def test_apply_erosion_stamps_geomorphic_provenance_but_leaves_a_sticky_structural_code(make_seed_21_world):
     from app.elevation_lines import ELEV_CHANGE_COLLISION, ELEV_CHANGE_NONE
 
-    world = generate_world(seed=21, num_plates=8)
+    world = make_seed_21_world()
     # Pre-stamp every land node's provenance as a structural (collision) code -- ordinary
     # background erosion, one step, must leave the overwhelming majority of them alone (only a
     # node with a genuinely large net geomorphic step overrides a structural code).
@@ -196,14 +219,14 @@ def test_apply_erosion_stamps_geomorphic_provenance_but_leaves_a_sticky_structur
     assert np.any((after != ELEV_CHANGE_COLLISION) & (after != ELEV_CHANGE_NONE))
 
 
-def test_apply_erosion_treats_lateral_magma_as_a_sticky_structural_code():
+def test_apply_erosion_treats_lateral_magma_as_a_sticky_structural_code(make_seed_21_world):
     """GitHub issue #205: ELEV_CHANGE_LATERAL_MAGMA is documented (elevation_lines.py,
     magma_transport.py) as getting the same erosion-override protection as every other
     structural code -- confirm `apply_erosion`'s own `prior_structural` mask actually includes
     it, not just the comment claiming so."""
     from app.elevation_lines import ELEV_CHANGE_LATERAL_MAGMA, ELEV_CHANGE_NONE
 
-    world = generate_world(seed=21, num_plates=8)
+    world = make_seed_21_world()
     for p in world.plates:
         p.set_fields_on_plate(elev_change_reason=np.full(p.node_count(), ELEV_CHANGE_LATERAL_MAGMA, dtype=float))
 
@@ -234,8 +257,8 @@ def test_earthquake_erosion_multiplier_bumps_near_the_epicentre_only():
     assert np.all(np.diff(mult) <= 1e-9)
 
 
-def test_earthquakes_increase_seismic_erosion_on_a_generated_world():
-    base = generate_world(seed=21, num_plates=8)
+def test_earthquakes_increase_seismic_erosion_on_a_generated_world(make_seed_21_world):
+    base = make_seed_21_world()
     quaked = copy.deepcopy(base)  # same opening state; the quake below is the only difference
     pts0, elev0, _, _, _, _ = erosion._gather_nodes(base)
     erosion.apply_erosion(base, years=1_000_000)
@@ -510,10 +533,10 @@ def _tracked_continental_m3(world) -> float:
     return inventory["surface_continental_derived_m3"] + sum(inventory[k] for k in _LEDGER_SINKS)
 
 
-def test_apply_erosion_closes_volume_and_continental_ledger_on_a_quad_world():
+def test_apply_erosion_closes_volume_and_continental_ledger_on_a_quad_world(make_seed_3_world):
     from app import continental_ledger
 
-    world = generate_world(seed=3, num_plates=8)
+    world = make_seed_3_world()
     assert continental_ledger.inventories(world)["continental_sediment_on_oceanic_hosts_m3"] == 0.0
     # Two steps: the second has glaciers and spill/ice edges that point uphill.
     for _ in range(2):
@@ -528,10 +551,10 @@ def test_apply_erosion_closes_volume_and_continental_ledger_on_a_quad_world():
     assert continental_ledger.inventories(world)["continental_sediment_on_oceanic_hosts_m3"] > 0.0
 
 
-def test_apply_erosion_never_routes_more_than_a_column_can_give_up():
+def test_apply_erosion_never_routes_more_than_a_column_can_give_up(make_seed_3_world):
     from app import lithosphere
 
-    world = generate_world(seed=3, num_plates=8)
+    world = make_seed_3_world()
     headroom_m = 5.0
     for plate in world.plates:
         hc = np.full(plate.node_count(), lithosphere.MIN_CRUSTAL_THICKNESS_M + headroom_m)
@@ -673,8 +696,8 @@ def test_capped_lake_spread_leaves_what_no_member_can_hold_where_it_landed():
     assert np.allclose(tagged, out)
 
 
-def test_apply_erosion_routes_landslide_debris_into_basins_and_closes_the_ledger():
-    world = generate_world(seed=3, num_plates=8)
+def test_apply_erosion_routes_landslide_debris_into_basins_and_closes_the_ledger(make_seed_3_world):
+    world = make_seed_3_world()
     world.seismic_erosion_multiplier = 4.0
     tracked_before = _tracked_continental_m3(world)
     budget = erosion.apply_erosion(world, years=5_000_000).budget
@@ -710,8 +733,8 @@ def test_landslides_lower_a_frozen_summit_that_water_cannot_drain(monkeypatch):
     assert plates.collect_all_crustal_thickness(order)[summit] < hc_before - 1.0
 
 
-def test_ocean_deposition_knob_below_one_declares_the_continental_sediment_it_withholds():
-    world = generate_world(seed=3, num_plates=8)
+def test_ocean_deposition_knob_below_one_declares_the_continental_sediment_it_withholds(make_seed_3_world):
+    world = make_seed_3_world()
     world.ocean_deposition_multiplier = 0.5
     tracked_before = _tracked_continental_m3(world)
     result = erosion.apply_erosion(world, years=5_000_000)
@@ -1041,10 +1064,10 @@ def _saturate_lowlands(world, quantile=0.5):
         plate.set_fields_on_plate(crustal_thickness_m=new_hc, continental_material_m=np.where(full, new_hc, material))
 
 
-def test_apply_erosion_carries_cap_overflow_on_instead_of_booking_numerical_loss():
+def test_apply_erosion_carries_cap_overflow_on_instead_of_booking_numerical_loss(make_seed_3_world):
     from app import continental_ledger, lithosphere
 
-    world = generate_world(seed=3, num_plates=8)
+    world = make_seed_3_world()
     continental_ledger.ensure_initialized(world)
     _saturate_lowlands(world)
     for _ in range(2):
@@ -1293,8 +1316,8 @@ def _set_channel_state(world, depth_m, uplift_m):
         )
 
 
-def test_apply_erosion_records_the_reference_elevation_for_next_steps_uplift():
-    world = generate_world(seed=21, num_plates=8)
+def test_apply_erosion_records_the_reference_elevation_for_next_steps_uplift(make_seed_21_world):
+    world = make_seed_21_world()
     erosion.apply_erosion(world, years=1_000_000)
     _, elevation, _, _, _, plates_in_order = erosion._gather_nodes(world)
     np.testing.assert_allclose(plates.collect_all_channel_reference_elevation(plates_in_order), elevation)
@@ -1483,12 +1506,12 @@ def test_route_downstream_conserves_at_full_retention_on_a_lake():
     assert deposited.sum() == pytest.approx(source.sum(), abs=1e-15)
 
 
-def test_apply_erosion_with_lake_sediment_capture_still_closes_the_ledgers():
+def test_apply_erosion_with_lake_sediment_capture_still_closes_the_ledgers(make_seed_3_world):
     # #1285: capture changes where sediment settles, never how much. Same closure checks as the
     # default path, and the option is off (class default) unless a world asks for it.
     from app import continental_ledger
 
-    world = generate_world(seed=3, num_plates=8)
+    world = make_seed_3_world()
     assert World.lake_sediment_capture is False  # the class default; only generation turns it on
     world.lake_sediment_capture = True
     for _ in range(2):
@@ -1504,14 +1527,14 @@ def test_apply_erosion_with_lake_sediment_capture_still_closes_the_ledgers():
     assert continental_ledger.inventories(world)["continental_sediment_on_oceanic_hosts_m3"] >= 0.0
 
 
-def test_sample_climate_at_nodes_matches_the_inline_sampling_it_replaced():
+def test_sample_climate_at_nodes_matches_the_inline_sampling_it_replaced(make_seed_3_world):
     """`sample_climate_at_nodes` was cut out of `apply_erosion` so the water-lesson builder (#1220)
     feeds hydrology the identical forcing. Rebuild each array here with the original inline
     expressions and require bit-identical values, shapes and dtypes, on a world with both land
     and ocean nodes and a non-default climate density."""
     from app.hydroclimate import biomes, climate
 
-    world = generate_world(seed=3, num_plates=8)
+    world = make_seed_3_world()
     world.climate_density = 3
     node_cloud = plates.gather_node_positions(world.plates)
     points, plates_in_order = node_cloud
