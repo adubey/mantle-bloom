@@ -221,11 +221,7 @@ class WorldSession:
         from . import planet
 
         if batch.get("reset_atmosphere_to_earth"):
-            state["atmosphere_mode"] = planet.EARTH_ATMOSPHERE_MODE
-            state["atmosphere_pressure_bar"] = planet.EARTH_ATMOSPHERE_PRESSURE_BAR
-            state["greenhouse_optical_depth"] = planet.GREENHOUSE_OPTICAL_DEPTH_EARTH
-            state["co2_ppm"] = planet.EARTH_CO2_PPM
-            state["background_pressure_bar"] = planet.EARTH_BACKGROUND_PRESSURE_BAR
+            state.update(planet.EARTH_ATMOSPHERE_RESET)
             for key, value in batch.items():
                 if key != "reset_atmosphere_to_earth":
                     state[key] = value

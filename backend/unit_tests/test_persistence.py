@@ -1229,9 +1229,20 @@ def test_legacy_planet_migration_clamps_invalid_atmosphere_mode_and_combined_pre
 
     # Unsupported / malformed forcing_convention values are rejected on load.
     from types import SimpleNamespace
+    from app.hydroclimate import climate
 
     for bad_conv in (99, True, "invalid"):
         w = World(seed=7)
-        w.climate_cache = SimpleNamespace(forcing=SimpleNamespace(forcing_convention=bad_conv))
+        bad_forcing = climate.ClimateForcing(
+            effective_axial_tilt_deg=23.5, pressure_factor=1.0,
+            year_factor_land=1.0, year_factor_ocean=1.0,
+            radiative_factor=1.0, spectral_gain=1.0, ice_contrast=1.0,
+            forcing_convention=bad_conv,
+        )
+        w.climate_cache = SimpleNamespace(forcing=bad_forcing)
         with pytest.raises(persistence.CorruptSaveError, match="forcing_convention"):
             persistence._validate_forcing_convention(w)
+    w_dict = World(seed=7)
+    w_dict.climate_cache = SimpleNamespace(forcing={"forcing_convention": 99})
+    with pytest.raises(persistence.CorruptSaveError, match="malformed climate forcing"):
+        persistence._validate_forcing_convention(w_dict)

@@ -23,7 +23,7 @@ import numpy as np
 from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, RedirectResponse, StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictFloat, StrictInt
 from scipy.spatial import cKDTree
 
 from . import lesson_routes, lesson_store, public_routes, session_checkpoint
@@ -286,21 +286,21 @@ class PaintImportRequest(BaseModel):
 class _PlanetSpectralAtmosphereMixin(BaseModel):
     """Shared optional #1286 atmosphere and per-surface spectral albedo fields."""
 
-    atmosphere_pressure_bar: float | None = None
-    greenhouse_optical_depth: float | None = None
+    atmosphere_pressure_bar: StrictFloat | StrictInt | None = None
+    greenhouse_optical_depth: StrictFloat | StrictInt | None = None
     atmosphere_mode: str | None = None
-    co2_ppm: float | None = None
-    background_pressure_bar: float | None = None
-    ground_albedo_short: float | None = None
-    ground_albedo_long: float | None = None
-    vegetation_albedo_short: float | None = None
-    vegetation_albedo_long: float | None = None
-    ocean_albedo_short: float | None = None
-    ocean_albedo_long: float | None = None
-    snow_albedo_short: float | None = None
-    snow_albedo_long: float | None = None
-    ice_albedo_short: float | None = None
-    ice_albedo_long: float | None = None
+    co2_ppm: StrictFloat | StrictInt | None = None
+    background_pressure_bar: StrictFloat | StrictInt | None = None
+    ground_albedo_short: StrictFloat | StrictInt | None = None
+    ground_albedo_long: StrictFloat | StrictInt | None = None
+    vegetation_albedo_short: StrictFloat | StrictInt | None = None
+    vegetation_albedo_long: StrictFloat | StrictInt | None = None
+    ocean_albedo_short: StrictFloat | StrictInt | None = None
+    ocean_albedo_long: StrictFloat | StrictInt | None = None
+    snow_albedo_short: StrictFloat | StrictInt | None = None
+    snow_albedo_long: StrictFloat | StrictInt | None = None
+    ice_albedo_short: StrictFloat | StrictInt | None = None
+    ice_albedo_long: StrictFloat | StrictInt | None = None
 
 
 class GenerateRequest(_PlanetSpectralAtmosphereMixin):
@@ -3017,13 +3017,6 @@ def _validate_controls_apply(
     if getattr(req, "reset_atmosphere_to_earth", False):
         # An internal drained batch may combine a queued reset with a subsequent valid edit
         # (`WorldSession.try_queue_pending_controls`). Validate against Earth defaults (#1286).
-        earth_base = {
-            "atmosphere_mode": planet.EARTH_ATMOSPHERE_MODE,
-            "atmosphere_pressure_bar": planet.EARTH_ATMOSPHERE_PRESSURE_BAR,
-            "greenhouse_optical_depth": planet.GREENHOUSE_OPTICAL_DEPTH_EARTH,
-            "co2_ppm": planet.EARTH_CO2_PPM,
-            "background_pressure_bar": planet.EARTH_BACKGROUND_PRESSURE_BAR,
-        }
         atmo_in = {k: getattr(req, k) for k in planet.ALL_ATMOSPHERE_FIELDS if getattr(req, k, None) is not None}
         if atmo_in:
             if not allow_reset_followup:
@@ -3032,7 +3025,7 @@ def _validate_controls_apply(
                     detail="reset_atmosphere_to_earth cannot be combined with explicit atmosphere fields",
                 )
             try:
-                planet.normalize_atmosphere_update(earth_base, atmo_in)
+                planet.normalize_atmosphere_update(planet.EARTH_ATMOSPHERE_RESET, atmo_in)
             except ValueError as exc:
                 raise HTTPException(status_code=400, detail=str(exc)) from exc
     else:
@@ -3060,11 +3053,8 @@ def _apply_planet_controls(world: World, req: ControlsRequest) -> None:
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
     if getattr(req, "reset_atmosphere_to_earth", False):
-        world.atmosphere_mode = planet.EARTH_ATMOSPHERE_MODE
-        world.atmosphere_pressure_bar = planet.EARTH_ATMOSPHERE_PRESSURE_BAR
-        world.greenhouse_optical_depth = planet.GREENHOUSE_OPTICAL_DEPTH_EARTH
-        world.co2_ppm = planet.EARTH_CO2_PPM
-        world.background_pressure_bar = planet.EARTH_BACKGROUND_PRESSURE_BAR
+        for name, default in planet.EARTH_ATMOSPHERE_RESET.items():
+            setattr(world, name, default)
     if req.atmosphere_mode is not None:
         world.atmosphere_mode = str(req.atmosphere_mode)
     for name in ("atmosphere_pressure_bar", "greenhouse_optical_depth", "co2_ppm", "background_pressure_bar"):
@@ -3100,6 +3090,38 @@ _CLIMATE_FORCING_CONTROLS = (
 )
 
 
+def _capture_controls_rollback(world: World, forcing_keys: tuple[str, ...]) -> dict:
+    hydro = getattr(world, "hydrology_cache", None)
+    return {
+        "scalars": {
+            **{name: getattr(world, name) for name in forcing_keys},
+            **{k: getattr(world, k) for k, _ in planet.ALBEDO_DEFAULT_FIELDS},
+            "ocean_water_volume_m3": world.ocean_water_volume_m3,
+            "reference_water_volume_m3": world.reference_water_volume_m3,
+            "sea_level_m": world.sea_level_m,
+            "water_inventory_multiplier": world.water_inventory_multiplier,
+            "node_hillshade_cache": world.node_hillshade_cache,
+            "land_kdtree_cache": world.land_kdtree_cache,
+            "climate_cache": world.climate_cache,
+            "climate_cache_step": world.climate_cache_step,
+        },
+        "hydro": hydro,
+        "is_ocean": None if hydro is None or getattr(hydro, "is_ocean", None) is None else hydro.is_ocean.copy(),
+        "is_sea": None if hydro is None or getattr(hydro, "is_sea", None) is None else hydro.is_sea.copy(),
+    }
+
+
+def _restore_controls_rollback(world: World, saved: dict) -> None:
+    for name, old_val in saved["scalars"].items():
+        setattr(world, name, old_val)
+    hydro = saved["hydro"]
+    if hydro is not None:
+        if saved["is_ocean"] is not None:
+            hydro.is_ocean = saved["is_ocean"]
+        if saved["is_sea"] is not None:
+            hydro.is_sea = saved["is_sea"]
+
+
 def _apply_controls_locked(
     session: WorldSession,
     world: World,
@@ -3115,8 +3137,7 @@ def _apply_controls_locked(
     had_current_climate = climate.climate_availability(world) == "available"
     forcing_before = {name: getattr(world, name) for name in _CLIMATE_FORCING_CONTROLS}
     atmo_before = planet.effective_atmosphere(world)
-    prior_cache = world.climate_cache
-    prior_cache_step = world.climate_cache_step
+    rollback = _capture_controls_rollback(world, _CLIMATE_FORCING_CONTROLS)
     # Water is applied before sea level; if both are supplied, the level view wins last.
     _apply_planet_controls(world, req)
     if req.sea_level_m is not None:
@@ -3177,12 +3198,9 @@ def _apply_controls_locked(
                 world, climate.compute_climate(world, *climate.grid_dimensions(world.climate_density)),
             )
         except Exception:
-            # Roll back mutated forcing fields and restore the prior climate snapshot so a
-            # failed solve never leaves the new atmosphere paired with the old climate (#1286).
-            for name, old_val in forcing_before.items():
-                setattr(world, name, old_val)
-            world.climate_cache = prior_cache
-            world.climate_cache_step = prior_cache_step
+            # Roll back mutated forcing, albedo, water budget, masks, and cache so a failed
+            # solve never leaves a half-applied world (#1286).
+            _restore_controls_rollback(world, rollback)
             raise
     state = _controls_state(world)
     session.set_controls_snapshot(state)

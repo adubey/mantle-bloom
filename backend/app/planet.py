@@ -85,6 +85,13 @@ EARTH_ATMOSPHERE_MODE = "manual"
 EARTH_CO2_PPM = 400.0
 EARTH_BACKGROUND_PRESSURE_BAR = 1.0128447
 EARTH_CO2_PARTIAL_PRESSURE_BAR = 0.0004053
+EARTH_ATMOSPHERE_RESET: dict[str, object] = {
+    "atmosphere_mode": EARTH_ATMOSPHERE_MODE,
+    "atmosphere_pressure_bar": EARTH_ATMOSPHERE_PRESSURE_BAR,
+    "greenhouse_optical_depth": GREENHOUSE_OPTICAL_DEPTH_EARTH,
+    "co2_ppm": EARTH_CO2_PPM,
+    "background_pressure_bar": EARTH_BACKGROUND_PRESSURE_BAR,
+}
 # Planck-only response anchor (~1.10474 K per doubling at 288 K with no water-vapor feedback).
 CO2_OPTICAL_DEPTH_PER_DOUBLING = 0.025
 CO2_FERTILIZATION_AMPLITUDE = 0.3

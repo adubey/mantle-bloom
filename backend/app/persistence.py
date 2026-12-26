@@ -277,12 +277,16 @@ _SUPPORTED_FORCING_CONVENTIONS = frozenset({1})
 
 
 def _validate_forcing_convention(world: World) -> None:
+    from .hydroclimate import climate
+
     cache = getattr(world, "climate_cache", None)
     if cache is None:
         return
     forcing = getattr(cache, "forcing", None)
     if forcing is None:
         return
+    if not isinstance(forcing, climate.ClimateForcing):
+        raise CorruptSaveError(f"malformed climate forcing object: {type(forcing).__name__}")
     convention = getattr(forcing, "forcing_convention", 1)
     if isinstance(convention, bool) or not isinstance(convention, int) or convention not in _SUPPORTED_FORCING_CONVENTIONS:
         raise CorruptSaveError(
