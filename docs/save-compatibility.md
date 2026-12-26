@@ -85,6 +85,15 @@ surface fields `rift_strain`, `rift_warm_strain` and `rift_broken`. A save from 
 on the `"great_circle"` method with empty overrides and zero damage, so it steps as it did.
 `World.rift_runtime` is per-step scratch and is never saved.
 
+**Volcano markers.** Issue #1316 added the display-only Boolean surface field
+`volcano_marker` (`RemapClass.BOOLEAN_PROVENANCE`, default `False`). Older v5 and legacy saves
+load with no additional markers, and subsequent continental arc or hotspot-tail emplacement
+populates them without changing `is_volcano`, eruption lifetimes, crust thickness, or relief.
+Forward compatibility: a save written after `volcano_marker` is materialized should not be
+opened on an older build whose `SURFACE_FIELDS` registry does not know the field (topology
+operations index `SURFACE_FIELDS[name]`); rolling back requires either keeping the field
+registered or explicitly dropping it on load.
+
 **Contact fronts and slab ribbons.** RFC 0023 Phase 1a (#1174) added `World.contact_fronts`,
 `World.slab_ribbons`, `World.slab_inventory`, `World.slab_ledger`, `World.warmup_centres`,
 `World.slab_memory` (default `False`), `World.slab_diagnostics` (default `False`),

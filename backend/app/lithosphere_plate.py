@@ -613,6 +613,7 @@ COLUMN_FIELDS = (
     "divergent_age_myr",
     "is_volcano",
     "volcano_active_years_remaining",
+    "volcano_marker",
     "elev_change_reason",
     "crust_type_code",
     "craton_crust_m",
@@ -621,6 +622,60 @@ COLUMN_FIELDS = (
     "mobile_cover_m",
     "mobile_cover_continental_m",
 )
+
+
+# Display-only continental arc marker heuristic (#1316): pick sparse contact-proximal
+# representatives in the arc band without touching crust, relief, or `is_volcano`.
+_ARC_MARKER_WINDOW_SPACINGS = 1.5
+_ARC_MARKER_EXCLUSION_SPACINGS = 3.0
+
+
+def _mark_arc_volcanoes(
+    plate: Plate,
+    ctx: BoundaryContext,
+    existing_marker: np.ndarray,
+    continental0: np.ndarray,
+    years: float,
+) -> np.ndarray:
+    """Return updated display-only `volcano_marker` with sparse arc representatives (#1316).
+
+    Ranks continental arc-band cells within `1.5 * spacing_rad` of the converging oceanic
+    neighbour by distance then stable cell key, and greedily accepts any candidate not
+    within `3.0 * spacing_rad` of an already-marked or earlier-accepted node on this plate.
+    Capped columns remain eligible so mature trench-side crust stays represented.
+    """
+    marker = np.asarray(existing_marker, dtype=bool).copy()
+    if years <= 0.0 or len(marker) == 0:
+        return marker
+    spacing = float(getattr(ctx, "spacing_rad", 0.0))
+    dist_to_neighbor = getattr(getattr(ctx, "inputs", None), "dist_to_neighbor", None)
+    if dist_to_neighbor is None or spacing <= 0.0:
+        return marker
+    candidates = np.flatnonzero(
+        ctx.arc_band & continental0 & (dist_to_neighbor <= _ARC_MARKER_WINDOW_SPACINGS * spacing)
+    )
+    if len(candidates) == 0:
+        return marker
+    raw_keys = getattr(plate, "cell_keys", None)
+    if callable(raw_keys):
+        raw_keys = raw_keys()
+    keys = np.asarray(raw_keys, dtype=np.int64) if raw_keys is not None else np.arange(len(marker), dtype=np.int64)
+    order = np.lexsort((keys[candidates], dist_to_neighbor[candidates]))
+    ordered = candidates[order]
+    # Normalize unit vectors defensively so chord threshold matches angular distance.
+    pts = np.asarray(ctx.own_points, dtype=float)
+    norms = np.linalg.norm(pts, axis=1, keepdims=True)
+    unit = np.divide(pts, np.maximum(norms, 1e-12))
+    excl_chord = 2.0 * np.sin(0.5 * _ARC_MARKER_EXCLUSION_SPACINGS * spacing)
+    excl_chord_sq = excl_chord * excl_chord
+    accepted_pts: list[np.ndarray] = [unit[i] for i in np.flatnonzero(marker)]
+    for idx in ordered:
+        p = unit[idx]
+        if any(float(np.dot(p - q, p - q)) <= excl_chord_sq for q in accepted_pts):
+            continue
+        marker[idx] = True
+        accepted_pts.append(p)
+    return marker
 
 
 def deform_columns(
@@ -817,6 +872,7 @@ def deform_columns(
         continental_ledger.record(
             world, "juvenile_additions_m3", float(np.dot(juvenile, budget_area_m2))
         )
+    volcano_marker = _mark_arc_volcanoes(plate, ctx, fields["volcano_marker"], continental0, years)
 
     if world.debug_diagnostics:
         phase_budget.record(world, plate, "arc_magmatism", checkpoint_hc, checkpoint_hm, codes0, hc, hm, codes0, **budget_areas)
@@ -1033,6 +1089,7 @@ def deform_columns(
         "divergent_age_myr": new_age,
         "is_volcano": is_volcano,
         "volcano_active_years_remaining": volcano_remaining,
+        "volcano_marker": volcano_marker,
         "elev_change_reason": reason,
         "crust_type_code": crust_type_code,
         "craton_crust_m": new_craton,

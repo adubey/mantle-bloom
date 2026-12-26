@@ -212,12 +212,13 @@ def live_plates(world) -> list[Plate]:
     return [p for p in world.plates if p.node_count() > 0]
 
 
-def state_hash(world) -> str:
+def state_hash(world, *, exclude: tuple[str, ...] | set[str] | frozenset[str] = ()) -> str:
     """SHA-256 of the world's authoritative plate state (frames, rotation, local node set and
-    every surface field) plus sea level and age. Derived caches never contribute."""
+    every surface field not in `exclude`) plus sea level and age. Derived caches never contribute."""
     digest = hashlib.sha256()
     digest.update(np.float64([world.elapsed_years, world.sea_level_m]).tobytes())
-    names = tuple(sorted(SURFACE_FIELDS))
+    excluded = set(exclude)
+    names = tuple(sorted(name for name in SURFACE_FIELDS if name not in excluded))
     for plate in sorted(world.plates, key=lambda p: p.plate_id):
         digest.update(np.int64([plate.plate_id, plate.node_count()]).tobytes())
         digest.update(plate.crust_type.encode())

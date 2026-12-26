@@ -723,3 +723,96 @@ def test_multiplier_zero_matches_plume_off_replay(monkeypatch):
             assert got == pytest.approx(want)
         else:
             assert got == want
+
+
+def test_hotspot_tail_marks_single_marker_without_touching_physical_volcano():
+    """Tail emplacement records one display-only `volcano_marker`; head-only records none (#1316)."""
+    position = (1.0, 0.0, 0.0)
+    head_world = World(seed=11, plates=[globe_plate("oceanic")])
+    head_world.plume_stream = _stream_silenced()
+    head_world.mantle_plumes = [_head_plume(position)]
+    head_world.elapsed_years = 2e6
+    plumes.apply(head_world, 2e6)
+    assert not np.any(head_world.plates[0].collect("volcano_marker"))
+    assert not np.any(head_world.plates[0].collect("is_volcano"))
+
+    tail_world = World(seed=11, plates=[globe_plate("oceanic")])
+    tail_world.plume_stream = _stream_silenced()
+    tail_world.mantle_plumes = [_tail_plume(position)]
+    tail_world.elapsed_years = 1e6
+    plumes.apply(tail_world, 1e6)
+    assert int(tail_world.plates[0].collect("volcano_marker").sum()) == 1
+    assert not np.any(tail_world.plates[0].collect("is_volcano"))
+    assert not np.any(tail_world.plates[0].collect("volcano_active_years_remaining") > 0.0)
+
+
+def test_hotspot_capped_host_does_not_jump_marker_to_distant_fallback_plate():
+    """Blocking regression (#1316): when host cells inside the 150 km tail footprint are
+    already at `max_hc`, marker selection must stay on the host plate rather than jumping
+    to a distant plate that received `_footprint_share`'s single-cell fallback deposit."""
+    from app import lithosphere
+
+    host = quad_plate(1, "oceanic", columns=range(8), rows=range(8), density=2.0)
+    pts_host = node_points(host)
+    centre = pts_host[len(pts_host) // 2]
+    centre = centre / np.linalg.norm(centre)
+    gravity = float(getattr(host, "surface_gravity_m_s2", lithosphere.GRAVITY_M_S2))
+    max_hc = lithosphere.max_crustal_thickness_m(gravity)
+    host.set_fields_on_plate(crustal_thickness_m=np.full(host.node_count(), max_hc))
+
+    # Build a distant second plate on the opposite hemisphere (guaranteed fallback-only share).
+    far = quad_plate(2, "oceanic", columns=range(4), rows=range(4), density=2.0)
+    far.rotate(np.diag([-1.0, -1.0, 1.0]))
+
+    world = World(seed=17, plates=[host, far])
+    world.plume_stream = _stream_silenced()
+    world.mantle_plumes = [_tail_plume(tuple(centre.tolist()))]
+    world.elapsed_years = 1e6
+    plumes.apply(world, 1e6)
+
+    assert int(host.collect("volcano_marker").sum()) == 1
+    assert not np.any(far.collect("volcano_marker"))
+
+
+def test_hotspot_all_fallback_tail_records_no_marker():
+    """If every plate receives only a fallback share, no volcano marker is stamped (#1316)."""
+    plate = quad_plate(1, "oceanic", columns=range(4), rows=range(4), density=2.0)
+    centre = node_points(plate).mean(axis=0)
+    centre = centre / np.linalg.norm(centre)
+    antipode = (-centre).tolist()
+
+    world = World(seed=19, plates=[plate])
+    world.plume_stream = _stream_silenced()
+    world.mantle_plumes = [_tail_plume(tuple(antipode))]
+    world.elapsed_years = 1e6
+    plumes.apply(world, 1e6)
+
+    assert not np.any(plate.collect("volcano_marker"))
+    assert not np.any(plate.collect("is_volcano"))
+
+
+def test_hotspot_marker_writes_are_physically_neutral(monkeypatch):
+    """Paired producer test (#1316): suppressing marker writes leaves every pre-existing
+    physical field, event, ledger, and diagnostic dict strictly equal."""
+    from app import surface_parity as sp
+
+    position = (1.0, 0.0, 0.0)
+
+    def run(suppress: bool):
+        world = World(seed=23, plates=[globe_plate("oceanic")])
+        world.plume_stream = _stream_silenced()
+        world.mantle_plumes = [_head_plume(position), _tail_plume(position)]
+        if suppress:
+            monkeypatch.setattr(plumes, "_mark_hotspot_tail", lambda *_: None)
+        world.elapsed_years = 10e6
+        out = plumes.apply(world, 10e6)
+        return world, out
+
+    marked_world, marked_out = run(False)
+    plain_world, plain_out = run(True)
+    assert marked_out == plain_out
+    assert int(marked_world.plates[0].collect("volcano_marker").sum()) == 1
+    assert int(plain_world.plates[0].collect("volcano_marker").sum()) == 0
+    assert sp.state_hash(marked_world, exclude=("volcano_marker",)) == sp.state_hash(
+        plain_world, exclude=("volcano_marker",),
+    )

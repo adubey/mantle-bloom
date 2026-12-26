@@ -456,3 +456,21 @@ def test_hydrology_finite_check_allows_the_no_rim_sentinel_only():
     assert sp.climate_hydrology(world)["hydrology"]["finite"]
     fields.filled_elevation[0] = np.nan
     assert not sp.climate_hydrology(world)["hydrology"]["finite"]
+
+
+def test_state_hash_exclude_ignores_only_named_fields():
+    plate = _cap()
+    world = World(seed=0, plates=[plate], next_plate_id=2, node_density=DENSITY)
+    base_all = sp.state_hash(world)
+    base_phys = sp.state_hash(world, exclude=("volcano_marker",))
+
+    marker = plate.collect("volcano_marker").copy()
+    marker[0] = True
+    plate.set_fields_on_plate(volcano_marker=marker)
+    assert sp.state_hash(world) != base_all
+    assert sp.state_hash(world, exclude=("volcano_marker",)) == base_phys
+
+    hc = plate.collect("crustal_thickness_m").copy()
+    hc[0] += 1.0
+    plate.set_fields_on_plate(crustal_thickness_m=hc)
+    assert sp.state_hash(world, exclude=("volcano_marker",)) != base_phys
