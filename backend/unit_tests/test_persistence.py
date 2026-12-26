@@ -1278,7 +1278,10 @@ def test_v5_stranded_basin_tracks_round_trip_with_natural_and_historical_paths(m
                 dst.writestr(item, src.read(item))
     old_loaded = persistence.load_world_bytes(buf.getvalue())
     assert len(old_loaded.stranded_basin_tracks) == 1
-    assert old_loaded.stranded_basin_tracks[0].steps_seen == 5
+    old_got = old_loaded.stranded_basin_tracks[0]
+    assert type(old_got) is stranded_basin_tracking.StrandedBasinTrack
+    np.testing.assert_array_equal(old_got.centroid_xyz, track.centroid_xyz)
+    assert (old_got.first_seen_years, old_got.last_seen_years, old_got.steps_seen) == (1_000_000.0, 2_000_000.0, 5)
     assert npz_save._resolve("app.hydroclimate.stranded_basins.StrandedBasinTrack") is (
         stranded_basin_tracking.StrandedBasinTrack
     )

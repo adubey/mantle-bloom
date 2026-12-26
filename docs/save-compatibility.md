@@ -127,6 +127,19 @@ recomputes it.
 saved climate fields again so the first Stats or cross-section readout uses the half-year
 sea-ice coverage rule. The cache still supplies the saved precipitation to the next step.
 
+**Stranded-basin records.** Issue #1341 split `StrandedBasin` and `StrandedBasinTrack` into
+`app.hydroclimate.stranded_basin_tracking`, following the #1193 natural-module convention:
+
+| Serialized or imported path | Behavior |
+|---|---|
+| `app.stranded_basins.<Class>` | Older pickle path; resolves via `legacy_conversion.MOVED_MODULES` and the re-export. |
+| `app.hydroclimate.stranded_basins.<Class>` | Historical pickle and v5 path; resolves via explicit compatibility re-exports. |
+| `app.hydroclimate.stranded_basin_tracking.<Class>` | Natural path written by newly saved v5 manifests and pickles. |
+
+One-way consequence: builds predating #1341 cannot read newly written saves that contain a
+nonempty `stranded_basin_tracks` list (`npz_save._resolve` raises `CorruptSaveError` for the
+unrecognized class path).
+
 **Errors.** `load_world_bytes` raises one of two `SaveFormatError`s (a `ValueError`) and never
 loads part of a save:
 
