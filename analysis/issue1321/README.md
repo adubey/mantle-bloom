@@ -132,18 +132,20 @@ Select **Branch B (explicit partial filling)** with an explicit `use_occupied_fl
      (`use_occupied_floor = True`), as in `large_low_g:1:14229705` step 28 and
      `earth_control:3:50511259` step 30.
    - Otherwise (e.g. a perched inland lake with `occupied_frac > 1`, like
-     `small_high_g:1:780323822` step 37), solve `b <= spill_level` above the base liquid floor
-     `floor = bed + glacier_we` (`use_occupied_floor = False`), which is guaranteed to bracket
-     `excess_m3 < C_+ - C_-`.
+     `small_high_g:1:780323822` step 37), **owner decision (2026-12-26):** return `None` and
+     leave the residual visible rather than double-counting inside an occupied lake. Perched
+     lake-over-sill spilling is tracked as a follow-up under #1283.
 3. Store the compact partial-fill descriptor (`spill_level_m`, `fill_level_m`, `node_indices`,
-   `node_count`, `use_occupied_floor`) on `World` (optional, defaults to `None` for full legacy
-   save compatibility).
+   `node_count`, `elevations_sum`, `use_occupied_floor`) on `World` (optional, defaults to
+   `None` for full legacy save compatibility).
 4. Integrate it geometrically in `water_volume_for_sea_level(world, world.sea_level_m)` from
-   `(fill_level_m, node_indices, current floor/occ)` — never reading `ocean_water_volume_m3` —
-   so perturbing `ocean_water_volume_m3`, `fill_level_m`, or `node_indices` remains observable.
+   `(fill_level_m, node_indices, current occupied floor)` — never reading `ocean_water_volume_m3`
+   — and return `0.0` when `_seed_anchor` is `None` (cache-less / compact save load).
    Hypothetical-level callers (slider, backfill, bootstrap) pass `include_partial_fill=False`.
-5. Clear `partial_ocean_fill = None` at the start of the next `update_sea_level(world)` so it
-   never lingers or double-counts into `lake_depth` / `lake_water_ledger`.
+5. **Owner decision (2026-12-26):** Keep `partial_ocean_fill` as an end-of-step shoreline
+   accounting fill (no `lake_depth` / `lake_water_ledger` handoff), cleared at the start of the
+   next `update_sea_level(world)` call. Only ordinary evolution (`world.py`) passes
+   `partial_fill=True`; generation snapping, settlement, and live edits leave it `False`.
 6. **Note on `_march_sea_level`:** In `large_low_g:1:14229705`, zero march gaps occurred; in
    `small_high_g:1:780323822` and `earth_control:3:50511259`, march gaps occurred at steps 35 and
    31 respectively. Milestone 2 keeps the fix scoped to `eustasy.update_sea_level` (the conserved

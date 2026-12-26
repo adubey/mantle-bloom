@@ -750,15 +750,13 @@ def _solve_partial_ocean_fill(
     deep_areas = areas_m2[deep]
     occ_deep = occ[deep]
     free_cap = total_water_volume_m3(occ_deep, deep_areas, s)
-    if excess <= free_cap:
-        use_occupied = True
-        base_deep = occ_deep
-    else:
-        # Perched inland lake (e.g. occupied_frac > 1): only base floor guarantees a root.
-        use_occupied = False
-        base_deep = floor[deep]
-    fill_level = _bisect_fill_level(base_deep, deep_areas, excess, hi=s)
-    fill_vol = total_water_volume_m3(base_deep, deep_areas, fill_level)
+    if excess > free_cap:
+        # Owner decision (#1321): never fall back to the bare floor inside an occupied/perched
+        # lake. Leaving the residual visible avoids double-counting until lake-over-sill spilling
+        # is handled separately under #1283.
+        return None
+    fill_level = _bisect_fill_level(occ_deep, deep_areas, excess, hi=s)
+    fill_vol = total_water_volume_m3(occ_deep, deep_areas, fill_level)
     if abs(c_main + fill_vol - target) > tolerance_m3:
         return None
     idx = np.nonzero(deep)[0]
@@ -768,7 +766,7 @@ def _solve_partial_ocean_fill(
         "node_indices": idx.astype(int).tolist(),
         "node_count": int(len(elevations)),
         "elevations_sum": float(np.sum(elevations[idx])),
-        "use_occupied_floor": use_occupied,
+        "use_occupied_floor": True,
     }
     return main_level, descriptor
 

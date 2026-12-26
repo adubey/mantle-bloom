@@ -986,16 +986,16 @@ def test_evolution_occupied_and_perched_basin_partial_fill(monkeypatch):
     assert occ_world.partial_ocean_fill["fill_level_m"] == pytest.approx(-17.5)
     assert abs(eustasy.water_inventory_readout(occ_world)["water_inventory_residual_m3"]) <= _solver_tolerance_m3(occ_world)
 
-    # Perched inland lake (surface at +20 m, above 0 m sill): falls back to base liquid floor.
+    # Perched inland lake (surface at +20 m, above 0 m sill): owner decision (#1321) forbids
+    # double-counting inside an occupied lake, so no partial fill is installed and the residual
+    # stays visibly exposed until lake-over-sill spilling is addressed under #1283.
     perched_world = _make_saddle_world(
         elevations, areas, total_budget=1.1e13 + 240.0e10,
         lake_depth=np.array([0.0, 0.0, 120.0, 120.0]),
     )
     eustasy.update_sea_level(perched_world, partial_fill=True)
-    assert perched_world.partial_ocean_fill is not None
-    assert perched_world.partial_ocean_fill["use_occupied_floor"] is False
-    assert perched_world.partial_ocean_fill["fill_level_m"] == pytest.approx(-50.0)
-    assert abs(eustasy.water_inventory_readout(perched_world)["water_inventory_residual_m3"]) <= _solver_tolerance_m3(perched_world)
+    assert perched_world.partial_ocean_fill is None
+    assert abs(eustasy.water_inventory_readout(perched_world)["water_inventory_residual_m3"]) > _solver_tolerance_m3(perched_world)
 
 
 def test_evolution_partial_fill_respects_unequal_areas(monkeypatch):
