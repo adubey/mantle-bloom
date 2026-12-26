@@ -2,30 +2,20 @@
 
 from __future__ import annotations
 
-import os
 from typing import TYPE_CHECKING
 
 import numpy as np
 
+from .._native import require_rust
+
 if TYPE_CHECKING:
     from scipy.sparse import csr_matrix
 
-_DISABLE_RUST = os.environ.get("MANTLE_BLOOM_DISABLE_RUST") == "1"
-
-if _DISABLE_RUST:
-    _rust = None
-else:
-    try:
-        import mantle_bloom_rust as _rust
-    except ImportError:
-        _rust = None
-
-RUST_AVAILABLE: bool = _rust is not None
-
-
-def has_kernel(name: str) -> bool:
-    """True when the loaded Rust extension exports `name` (#1043)."""
-    return _rust is not None and hasattr(_rust, name)
+_rust = require_rust(
+    "MarchGraph", "apply_march_abrasion", "below_sea_components", "connected_ocean_mask",
+    "flood_adjacency", "march_substep_prep", "seeded_connected_mask", "seeded_flood_levels",
+    "solve_sea_level_connected", "step_ice",
+)
 
 
 def _f64(arr) -> np.ndarray:
@@ -46,8 +36,6 @@ def _i64(arr) -> np.ndarray:
 
 def build_march_graph(graph: "csr_matrix", step_m: float, neighbor_idx: np.ndarray | None = None):
     """Build a persistent Rust `MarchGraph` from a symmetric CSR graph and optional neighbor table."""
-    if _rust is None:
-        return None
     if not graph.has_canonical_format:
         graph = graph.copy()
         graph.sum_duplicates()

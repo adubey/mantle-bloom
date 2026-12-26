@@ -211,7 +211,7 @@ def probe_parity(seed: int) -> dict:
     world = _world(seed, radius_scale=2.0, gravity_scale=0.5)
     fields = climate.compute_climate(world, *grid_dimensions(world.climate_density), skip_moisture=True)
     fields2 = climate.compute_climate(world, *grid_dimensions(world.climate_density), skip_moisture=True)
-    # Rust/Python eustasy solve at non-Earth radius/gravity.
+    # Check water and ice budgets at non-Earth radius and gravity.
     elevations, areas = eustasy.hypsometry(world)
     hydro = world.hydrology_cache
     seed_ocean = hydro.is_ocean if hydro is not None else np.ones(len(elevations), dtype=bool)
@@ -219,41 +219,22 @@ def probe_parity(seed: int) -> dict:
     target = eustasy.total_water_volume_m3(elevations, areas, 0.0)
     if target <= 0.0:
         target = float(np.sum(areas) * 100.0)
-    old_rust = eustasy._glacier_rust.RUST_AVAILABLE
-    try:
-        eustasy._glacier_rust.RUST_AVAILABLE = True
-        rust_level = eustasy._solve_sea_level_connected(
-            world, elevations, areas, target, seed_is_ocean=seed_ocean, seed_neighbor_idx=seed_neighbor,
-        )
-        eustasy._glacier_rust.RUST_AVAILABLE = False
-        py_level = eustasy._solve_sea_level_connected(
-            world, elevations, areas, target, seed_is_ocean=seed_ocean, seed_neighbor_idx=seed_neighbor,
-        )
-    finally:
-        eustasy._glacier_rust.RUST_AVAILABLE = old_rust
-    eustasy_rel = abs(rust_level - py_level) / max(abs(py_level), 1e-12)
-    # Rust/Python ice step at non-Earth radius and gravity.
+    rust_level = eustasy._solve_sea_level_connected(
+        world, elevations, areas, target, seed_is_ocean=seed_ocean, seed_neighbor_idx=seed_neighbor,
+    )
+    ocean = eustasy._seeded_connected_mask(elevations, rust_level, seed_neighbor, seed_ocean)
+    volume = eustasy.total_water_volume_m3(elevations[ocean], areas[ocean], rust_level)
+    eustasy_rel = abs(volume - target) / target
     fixture, radius_m, gravity = _ice_parity_fixture()
-    old_ice_rust = ice_sheet._glacier_rust.RUST_AVAILABLE
     n = len(fixture["points"])
 
-    def _ice_step(use_rust: bool) -> np.ndarray:
-        ice_sheet._glacier_rust.RUST_AVAILABLE = use_rust
-        depth, _melt, _ = ice_sheet.step_ice(
-            fixture["points"], fixture["neighbor"], fixture["area"], fixture["elevation"],
-            np.zeros(n), fixture["sea_level"], fixture["prev_depth"],
-            fixture["climate"], fixture["cover"], fixture["ocean"], fixture["years"], warn=False,
-            planet_radius_m=radius_m, gravity_m_s2=gravity,
-        )
-        return depth
-
-    try:
-        rust_depth = _ice_step(True)
-        py_depth = _ice_step(False)
-    finally:
-        ice_sheet._glacier_rust.RUST_AVAILABLE = old_ice_rust
-    ice_rel = float(np.max(np.abs(rust_depth - py_depth)) / max(float(np.max(np.abs(py_depth))), 1e-12))
-    # Rust/Python nearest-distance generation kernel at 2R.
+    _depth, _melt, ice = ice_sheet.step_ice(
+        fixture["points"], fixture["neighbor"], fixture["area"], fixture["elevation"],
+        np.zeros(n), fixture["sea_level"], fixture["prev_depth"],
+        fixture["climate"], fixture["cover"], fixture["ocean"], fixture["years"], warn=False,
+        planet_radius_m=radius_m, gravity_m_s2=gravity,
+    )
+    ice_rel = abs(ice.ledger.residual_m3) / max(ice.ledger.opening_m3, ice.ledger.closing_m3, 1.0)
     source = np.array([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]])
     points = np.array([[1.0, 0.1, 0.0], [0.2, 1.0, 0.0]])
     rust_dist = _generation_rust.nearest_distance(source, points, planet_radius_km=2.0 * planet.EARTH_RADIUS_KM)[0]
@@ -270,16 +251,16 @@ def probe_parity(seed: int) -> dict:
             np.array_equal(fields.air_temperature_c, fields2.air_temperature_c)
             and np.array_equal(fields.wind_u, fields2.wind_u)
         ),
-        "eustasy_rust_python_parity": eustasy_rel <= 1e-12,
-        "ice_step_rust_python_parity": ice_rel <= 1e-12,
+        "eustasy_budget": abs(volume - target) <= eustasy.solver_tolerance_m3(world),
+        "ice_step_budget": ice_rel <= 1e-12,
         "generation_rust_python_parity": gen_rel <= 1e-12,
     }
     return {
         "checks": checks,
         "pass": all(checks.values()),
         "values": {
-            "eustasy_relative_difference": eustasy_rel,
-            "ice_step_relative_difference": ice_rel,
+            "eustasy_relative_residual": eustasy_rel,
+            "ice_step_relative_residual": ice_rel,
             "generation_relative_difference": gen_rel,
         },
     }

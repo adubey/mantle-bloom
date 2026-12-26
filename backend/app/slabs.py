@@ -706,15 +706,9 @@ def xyz_to_healpix_nside16(xyz: np.ndarray) -> np.ndarray:
     lat_rad, lon_rad = geometry.xyz_to_latlon(pts)
     lon_rad = np.ascontiguousarray(lon_rad, dtype=np.float64)
     lat_rad = np.ascontiguousarray(lat_rad, dtype=np.float64)
-    rust = healpix_grid._rust_healpix
-    if (
-        rust is not None
-        and hasattr(rust, "healpix_ang2pix_rs")
-        and np.isfinite(lon_rad).all()
-        and np.isfinite(lat_rad).all()
-    ):
+    if np.isfinite(lon_rad).all() and np.isfinite(lat_rad).all():
         return np.asarray(
-            rust.healpix_ang2pix_rs(INVENTORY_HEALPIX_NSIDE, INVENTORY_HEALPIX_ORDER, lon_rad, lat_rad),
+            healpix_grid._rust_healpix.healpix_ang2pix_rs(INVENTORY_HEALPIX_NSIDE, INVENTORY_HEALPIX_ORDER, lon_rad, lat_rad),
             dtype=np.int64,
         )
     return healpix_grid._ang2pix_nested_kernel(INVENTORY_HEALPIX_NSIDE, INVENTORY_HEALPIX_ORDER, lon_rad, lat_rad)

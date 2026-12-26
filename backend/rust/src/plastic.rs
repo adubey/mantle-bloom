@@ -1890,3 +1890,158 @@ mod tests {
         assert_eq!(serial.phi_max, parallel.phi_max);
     }
 }
+
+#[cfg(test)]
+mod physics_tests {
+    use super::*;
+    use crate::climate::RHO_ICE;
+    use std::f64::consts::PI;
+
+    const C: f64 = 100_000.0 / (RHO_ICE * 9.81);
+    const SEA: f64 = -10_000.0;
+
+    // Square and staggered hexagonal meshes with a circular margin. The patch
+    // extends beyond the largest test sheet so every margin cuts mesh edges.
+    fn dome(spacing: f64, radius: f64, hex: bool, bed_at: impl Fn(f64, f64) -> f64) -> LocalDomain {
+        let half = (900_000.0 / spacing).ceil() as i32 + 2;
+        let dy = if hex {
+            spacing * 3.0_f64.sqrt() / 2.0
+        } else {
+            spacing
+        };
+        let mut offsets = vec![0];
+        let mut indices = Vec::new();
+        let mut lengths = Vec::new();
+        let mut phi = Vec::new();
+        let mut bed = Vec::new();
+        let xy = |i: i32, j: i32| {
+            let shift = if hex && j % 2 != 0 { 0.5 } else { 0.0 };
+            ((i as f64 + shift) * spacing, j as f64 * dy)
+        };
+        for j in -half..=half {
+            for i in -half..=half {
+                let (x, y) = xy(i, j);
+                bed.push(bed_at(x, y));
+                phi.push(x.hypot(y) - radius);
+                for row in (j - 1).max(-half)..=(j + 1).min(half) {
+                    for col in (i - 1).max(-half)..=(i + 1).min(half) {
+                        let (u, v) = xy(col, row);
+                        let length = (x - u).hypot(y - v);
+                        if length > 0.0 && (!hex || length < 1.1 * spacing) {
+                            indices.push(((row + half) * (2 * half + 1) + col + half) as u32);
+                            lengths.push(length);
+                        }
+                    }
+                }
+                offsets.push(indices.len() as u32);
+            }
+        }
+        let n = phi.len();
+        let zeros = vec![0.0; n];
+        build_local_domain(
+            &(0..n).collect::<Vec<_>>(),
+            &(0..n as i32).collect::<Vec<_>>(),
+            &offsets,
+            &indices,
+            &lengths,
+            &phi,
+            &bed,
+            &vec![C; n],
+            &vec![spacing * dy; n],
+            SEA,
+            &vec![false; n],
+            &zeros,
+            &vec![-30.0; n],
+            &zeros,
+            None,
+            None,
+            &zeros,
+            &zeros,
+            1.0,
+        )
+    }
+
+    fn shape(dom: &LocalDomain, d: f64) -> IceShape {
+        let mut scratch = SweepScratch::new(dom.nodes.len());
+        build_shape(dom, d, SEA, ICE_FLOTATION_PASSES, None, &mut scratch).0
+    }
+
+    #[test]
+    fn flat_bed_dome_matches_nye_profile() {
+        let radius = 600_000.0;
+        let height = (2.0 * C * radius).sqrt();
+        let volume = 8.0 * PI / 15.0 * height * radius * radius;
+        for density in [0.5_f64, 1.0, 2.0, 4.0] {
+            for hex in [false, true] {
+                let dom = dome(125_000.0 / density.sqrt(), radius, hex, |_, _| 0.0);
+                let ice = shape(&dom, 0.0);
+                let divide = ice.thickness.iter().copied().fold(0.0, f64::max);
+                assert!(
+                    (divide / height - 1.0).abs() < 0.05,
+                    "{density} {hex} {divide} vs {height}"
+                );
+                assert!(
+                    (ice.volume / volume - 1.0).abs() < 0.05,
+                    "{density} {hex} {} vs {volume}",
+                    ice.volume
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn upwind_is_monotone_causal_and_regular_at_margin() {
+        let mut prev = upwind(-200.0, 0.0, 100.0, C, 50_000.0);
+        for i in 1..400 {
+            let step = 3200.0 / 399.0;
+            let upstream = -200.0 + i as f64 * step;
+            let s = upwind(upstream, 0.0, 100.0, C, 50_000.0);
+            assert!(s > upstream && s >= prev && s - prev < step);
+            prev = s;
+        }
+        assert_eq!(
+            upwind(0.0, 0.0, 0.0, C, 50_000.0),
+            (2.0 * C * 50_000.0).sqrt()
+        );
+    }
+
+    #[test]
+    fn expanding_margin_preserves_surface_and_adds_volume_continuously() {
+        let dom = dome(125_000.0, 400_000.0, true, |x, y| {
+            100.0 * (x / 43000.0 + y / 27000.0).sin()
+        });
+        let mut prev = shape(&dom, -450_000.0);
+        let mut max_jump = 0.0_f64;
+        for d in (-448_000..300_000).step_by(2000) {
+            let next = shape(&dom, d as f64);
+            for i in 0..dom.nodes.len() {
+                if prev.active[i] {
+                    assert!(next.active[i] && next.thickness[i] >= prev.thickness[i] - 1e-6);
+                }
+            }
+            assert!(next.volume >= prev.volume * (1.0 - 1e-9));
+            max_jump = max_jump.max(next.volume - prev.volume);
+            prev = next;
+        }
+        assert!(max_jump < 0.01 * prev.volume);
+    }
+
+    #[test]
+    fn isolated_peak_pokes_through_the_sheet() {
+        let flat = dome(62_500.0, 600_000.0, false, |_, _| 0.0);
+        let peak = dome(62_500.0, 600_000.0, false, |x, y| {
+            if x == 187_500.0 && y == 0.0 {
+                4000.0
+            } else {
+                0.0
+            }
+        });
+        let i = peak.bed.iter().position(|&z| z > 0.0).unwrap();
+        let ice = shape(&peak, 0.0);
+        assert_eq!(ice.thickness[i], 0.0);
+        for e in peak.indptr[i]..peak.indptr[i + 1] {
+            assert!(ice.thickness[peak.nbr[e as usize] as usize] > 1000.0);
+        }
+        assert!((ice.volume / shape(&flat, 0.0).volume - 1.0).abs() < 0.05);
+    }
+}

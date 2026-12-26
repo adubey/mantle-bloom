@@ -1,7 +1,6 @@
 """Conservative HEALPix finite-volume ocean circulation solver (#234).
 
-Uses the Rust `mantle_bloom_rust.OceanSolver` extension as the default (and primary)
-implementation. Scalar state (`eta_m`, `sst_c`, `depth_m`) sits at wet HEALPix cell
+Uses `mantle_bloom_rust.OceanSolver`. Scalar state (`eta_m`, `sst_c`, `depth_m`) sits at wet HEALPix cell
 centers; normal velocity `u_n` sits on unique wet-wet faces from
 `app.healpix_faces.build_transport_faces`. Land-facing edges are excluded identically,
 enforcing zero normal flow across coastlines.
@@ -11,7 +10,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from functools import lru_cache
-import os
 
 import numpy as np
 from scipy import sparse
@@ -19,30 +17,17 @@ from scipy.sparse import linalg as spla
 
 from .. import healpix_faces, healpix_grid, planet
 
-try:
-    if os.environ.get("MANTLE_BLOOM_DISABLE_RUST") == "1":
-        raise ImportError("MANTLE_BLOOM_DISABLE_RUST=1")
-    from mantle_bloom_rust import OceanSolver as _RustOceanSolver
-    from mantle_bloom_rust import ocean_backend_name as _ocean_backend_name
-except ImportError as exc:  # pragma: no cover - build/env guard
-    _RustOceanSolver = None
-    _ocean_backend_name = None
-    _RUST_IMPORT_ERROR = exc
-else:
-    _RUST_IMPORT_ERROR = None
+from .._native import require_rust
+
+_rust = require_rust("OceanSolver", "ocean_backend_name")
 
 DEFAULT_OCEAN_OMEGA_RAD_S = planet.LEGACY_OMEGA_RAD_S["wind"]
 SECONDS_PER_DAY = 86_400.0
 
 
 def backend_name() -> str:
-    """Return the active ocean solver backend name (`'rust'` by default)."""
-    if _ocean_backend_name is None:
-        raise RuntimeError(
-            "mantle_bloom_rust.OceanSolver is required (Rust is the default ocean backend). "
-            "Build it with `python bin/build_rust.py`."
-        ) from _RUST_IMPORT_ERROR
-    return _ocean_backend_name()
+    """Return the ocean solver backend name (`'rust'`)."""
+    return _rust.ocean_backend_name()
 
 
 @dataclass(frozen=True)
@@ -229,13 +214,8 @@ def build_ocean_mesh(
 
 
 def create_ocean_solver(mesh: OceanMesh, params: OceanParams = DEFAULT_OCEAN_PARAMS):
-    """Instantiate the default Rust `OceanSolver` on `mesh`."""
-    if _RustOceanSolver is None:
-        raise RuntimeError(
-            "mantle_bloom_rust.OceanSolver is required (Rust is the default ocean backend). "
-            "Build it with `python bin/build_rust.py`."
-        ) from _RUST_IMPORT_ERROR
-    return _RustOceanSolver(
+    """Instantiate the Rust `OceanSolver` on `mesh`."""
+    return _rust.OceanSolver(
         mesh.area_m2,
         mesh.depth_m,
         mesh.f_cell,

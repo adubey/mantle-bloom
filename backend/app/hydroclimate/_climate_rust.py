@@ -1,38 +1,10 @@
-"""Optional native diagnostic climate kernels (#1046)."""
-
-import logging
-import os
+"""Native diagnostic climate kernels (#1046)."""
 
 import numpy as np
 
-try:
-    if os.environ.get("MANTLE_BLOOM_DISABLE_RUST") == "1":
-        raise ImportError
-    import mantle_bloom_rust as _rust
-except ImportError:
-    _rust = None
+from .._native import require_rust
 
-_REQUIRED_EXPORTS = (
-    "smooth_along_coast_rs", "offset_indices_rs", "solve_seasonal_winds_rs",
-)
-
-
-def _warn_missing_exports(module):
-    if module is not None:
-        missing = [name for name in _REQUIRED_EXPORTS if not hasattr(module, name)]
-        if missing:
-            logging.getLogger(__name__).warning(
-                "mantle_bloom_rust is missing climate exports %s (stale build?); affected kernels "
-                "fall back to Python. Rebuild with `backend/.venv/bin/python bin/build_rust.py`.", missing,
-            )
-
-
-_warn_missing_exports(_rust)
-
-
-def has_kernel(name):
-    """Check each export independently for compatibility with older builds."""
-    return _rust is not None and hasattr(_rust, name)
+_rust = require_rust("offset_indices_rs", "smooth_along_coast_rs", "solve_seasonal_winds_rs")
 
 
 def smooth_along_coast(u, v, ocean, lat, ambient_u, ambient_v, *constants):
@@ -61,7 +33,7 @@ def supports_lat(lat, height):
 def can_sample_offset(field, dir_u, dir_v, distance, lat):
     """Keep NumPy's casting behavior for unusual or non-finite inputs."""
     return (
-        has_kernel("offset_indices_rs") and field.ndim == 2 and field.size > 0
+        field.ndim == 2 and field.size > 0
         and dir_u.shape == dir_v.shape == field.shape
         and dir_u.dtype == dir_v.dtype == lat.dtype == np.float64
         and lat.shape == (field.shape[0],) and np.isfinite(distance) and abs(distance) <= 3600
