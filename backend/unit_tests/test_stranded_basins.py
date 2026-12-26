@@ -148,15 +148,87 @@ def test_build_report_handles_a_world_never_stepped():
 
 
 def test_main_round_trips_a_saved_file(tmp_path, capsys):
+    import subprocess
+    import sys
+    from pathlib import Path
+
     world = generate_world(seed=7, num_plates=6)
     step_world(world, 2_000_000)
     save = tmp_path / "seed7.mbworld"
     save.write_bytes(persistence.save_world_bytes(world))
+    expected = build_report(persistence.load_world_bytes(save.read_bytes()))
 
     assert main([str(save)]) == 0
-    assert "stranded-basin diagnostics" in capsys.readouterr().out
+    assert capsys.readouterr().out == format_report(expected) + "\n"
     assert main([str(save), "--json"]) == 0
-    assert json.loads(capsys.readouterr().out)["seed"] == 7
+    assert json.loads(capsys.readouterr().out) == expected
+
+    backend_dir = Path(__file__).resolve().parents[1]
+    proc = subprocess.run(
+        [sys.executable, "-m", "app.hydroclimate.stranded_basins", str(save), "--json"],
+        cwd=backend_dir,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert json.loads(proc.stdout) == expected
+
+    unstepped = generate_world(seed=7, num_plates=6, cratons_first=False)
+    unstepped_save = tmp_path / "unstepped.mbworld"
+    unstepped_save.write_bytes(persistence.save_world_bytes(unstepped))
+    assert main([str(unstepped_save)]) == 0
+    assert "never stepped" in capsys.readouterr().out
+
+    with pytest.raises(SystemExit) as exc:
+        main([str(tmp_path / "missing.mbworld")])
+    assert exc.value.code == 2
+
+    corrupt = tmp_path / "corrupt.mbworld"
+    corrupt.write_bytes(b"not a save")
+    with pytest.raises(persistence.CorruptSaveError):
+        main([str(corrupt)])
+
+
+def test_compatibility_reexports_and_tracking_isolation():
+    import dataclasses
+    import subprocess
+    import sys
+    from pathlib import Path
+    from typing import get_type_hints
+
+    from app.hydroclimate import stranded_basin_tracking
+
+    for name in (
+        "StrandedBasin",
+        "StrandedBasinTrack",
+        "enrich_with_persistence",
+        "find_stranded_basins",
+        "reconcile_world_tracks",
+    ):
+        assert getattr(stranded_basins, name) is getattr(stranded_basin_tracking, name)
+    assert stranded_basins.MATCH_DISTANCE_RAD == stranded_basin_tracking.MATCH_DISTANCE_RAD
+    assert get_type_hints(stranded_basin_tracking.StrandedBasinTrack)["centroid_xyz"] is np.ndarray
+    assert [f.name for f in dataclasses.fields(stranded_basin_tracking.StrandedBasinTrack)] == [
+        "centroid_xyz",
+        "first_seen_years",
+        "last_seen_years",
+        "steps_seen",
+    ]
+    assert stranded_basin_tracking.StrandedBasinTrack.__module__ == "app.hydroclimate.stranded_basin_tracking"
+
+    backend_dir = Path(__file__).resolve().parents[1]
+    script = (
+        "import pickle, sys, numpy as np\n"
+        "from app.hydroclimate.stranded_basin_tracking import StrandedBasinTrack\n"
+        "t = StrandedBasinTrack(np.array([1.0, 0.0, 0.0]), 1.0, 2.0, 3)\n"
+        "for proto in (0, 5):\n"
+        "    out = pickle.loads(pickle.dumps(t, protocol=proto))\n"
+        "    assert out.steps_seen == 3 and np.array_equal(out.centroid_xyz, t.centroid_xyz)\n"
+        "assert 'app.hydroclimate.stranded_basins' not in sys.modules, 'CLI module imported'\n"
+        "assert 'app.persistence' not in sys.modules, 'persistence imported'\n"
+    )
+    proc = subprocess.run([sys.executable, "-c", script], cwd=backend_dir, capture_output=True, text=True)
+    assert proc.returncode == 0, proc.stderr
 
 
 def test_old_save_without_the_field_still_loads(tmp_path):

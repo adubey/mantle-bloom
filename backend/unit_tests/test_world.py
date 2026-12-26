@@ -84,3 +84,50 @@ def test_infeasible_polar_caps_choose_sampled_axis_with_minimum_land_nodes():
 
     actual = _polar_node_count(plate.points, np.array([0.0, 0.0, 1.0]))
     assert actual == expected_minimum
+
+
+def _find_path(graph: dict[str, set[str]], start: str, targets: set[str]) -> list[str] | None:
+    queue = [[start]]
+    visited = {start}
+    while queue:
+        path = queue.pop(0)
+        node = path[-1]
+        if node in targets:
+            return path
+        for nxt in sorted(graph.get(node, ())):
+            if nxt not in visited:
+                visited.add(nxt)
+                queue.append([*path, nxt])
+    return None
+
+
+def test_simulation_roots_do_not_reach_save_loaders():
+    import importlib.util
+    from pathlib import Path
+
+    script = Path(__file__).resolve().parents[2] / "bin" / "list_affected_tests.py"
+    spec = importlib.util.spec_from_file_location("list_affected_tests_guard", script)
+    selector = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(selector)
+
+    py_files = sorted(selector.APP_DIR.rglob("*.py"))
+    known = {name for path in py_files if (name := selector.module_name(path)) is not None}
+    graph: dict[str, set[str]] = {}
+    for path in py_files:
+        name = selector.module_name(path)
+        if name is None:
+            continue
+        deps = selector.imported_app_modules(path, known)
+        assert deps is not None, f"failed to parse imports in {path}"
+        graph[name] = deps
+
+    targets = {"persistence", "npz_save"}
+    for root in ("world", "sparse_quad_patch", "hydroclimate.stranded_basin_tracking"):
+        bad = _find_path(graph, root, targets)
+        assert bad is None, f"{root} reaches save loader via {' -> '.join(bad)}"
+
+    # Confirm the guard catches either reintroduced edge in isolation.
+    for edge_src in ("hydroclimate.stranded_basin_tracking", "sparse_quad_patch"):
+        poisoned = {k: set(v) for k, v in graph.items()}
+        poisoned[edge_src].add("persistence")
+        assert _find_path(poisoned, "world", targets) is not None
