@@ -3,8 +3,8 @@ import pytest
 from scipy.spatial import cKDTree
 
 from app import lithosphere
-from app.elevation_lines import PLANET_RADIUS_KM
-from app.hydroclimate import hydrology, ice_sheet
+from app.elevation_lines import PLANET_RADIUS_KM, line_spacing_rad
+from app.hydroclimate import climate as climate_mod, hydrology, ice_sheet
 
 _R_M = PLANET_RADIUS_KM * 1000.0
 
@@ -90,7 +90,7 @@ def test_bare_snow_on_ocean_inside_glacier_domain_is_not_booked():
     assert np.dot(ice.bare_snowmelt_depth_m, area) == pytest.approx(ice.ledger.snow_melted_m3)
 
 
-def _graded_climate(r, precipitation=500.0, inner_km=500.0):
+def _graded_climate(r, precipitation=300.0, inner_km=500.0):
     """Cold inside `inner_km`, warming outward past freezing, with a 10 C seasonal swing."""
     temperature = -25.0 + 30.0 * np.clip(r / (inner_km * 1e3), 0.0, 2.0) - 15.0
     return _cold(len(r), precipitation, temperature, 10.0)
@@ -297,7 +297,9 @@ def test_bed_thaws_under_thick_ice_and_yield_stress_softens_only_on_thawed_sedim
 def test_seasonal_melt_switches_on_around_the_freezing_threshold():
     # Bare-ice melt (RFC 0015 D1, #789): with no snow on the ground, degree-days above 0 C
     # ablate bare ice wherever the lapsed surface thaws. Read at 1 km of ice so the surface
-    # sits 6.5 C below the given annual mean.
+    # sits one lapse rate below the given annual mean.
+    lapse = climate_mod.LAPSE_RATE_C_PER_KM
+
     def surface_melt(temperature, amplitude):
         n = len(temperature)
         clim = ice_sheet.SurfaceClimate(
@@ -306,7 +308,7 @@ def test_seasonal_melt_switches_on_around_the_freezing_threshold():
         return clim.rates(np.full(n, 1000.0))[1]
 
     # With no swing, surface melt switches on exactly at a 0C surface mean.
-    no_swing = surface_melt([6.4, 6.5, 6.6], [0.0, 0.0, 0.0])
+    no_swing = surface_melt([lapse - 0.1, lapse, lapse + 0.1], [0.0, 0.0, 0.0])
     assert no_swing[0] == 0.0 and no_swing[1] == 0.0 and no_swing[2] > 0.0
     # A valley whose annual mean is below freezing but whose summer peaks above it melts; the
     # same mean with a swing too small to reach 0C doesn't.
@@ -502,14 +504,16 @@ def test_d1_units_table_rows():
     # Precipitation to ice by mass: 1000 mm/yr of water is 1000/917 m/yr of ice.
     acc, _, _ = _still(3, precipitation=1000.0).rates(np.zeros(3))
     assert acc == pytest.approx(np.full(3, 1000.0 * 1e-3 * to_ice * 1e6))
-    # Surface melt ablates degree-days: 3.5 C over the whole year at DDF_ice 8.
+    # Surface melt ablates degree-days at DDF_ice 8.
+    lapse = climate_mod.LAPSE_RATE_C_PER_KM
+    surface_c = 10.0 - lapse
     _, melt, _ = _still(3, temperature=10.0).rates(np.full(3, 1000.0))
-    assert melt == pytest.approx(np.full(3, 8e-3 * (3.5 * 365.25) * to_ice * 1e6))
+    assert melt == pytest.approx(np.full(3, 8e-3 * (surface_c * 365.25) * to_ice * 1e6))
     # Degree-day melt spends the year's snow first: at a lapsed surface of -0.5 C with a
     # 1 C swing every drop is snow (the seasonal share clips: (1 - -0.5) / 1 > 1), and
     # bare ice only sees the degree-days left after the snow melts.
     snow_climate = ice_sheet.SurfaceClimate(
-        np.full(2, 100.0), np.full(2, 6.0), np.ones(2), np.zeros(2, dtype=bool)
+        np.full(2, 100.0), np.full(2, lapse - 0.5), np.ones(2), np.zeros(2, dtype=bool)
     )
     _, melt, _ = snow_climate.rates(np.full(2, 1000.0))
     snow_we = 100.0 * 1e-3

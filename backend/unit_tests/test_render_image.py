@@ -784,7 +784,7 @@ def test_sea_ice_classes_on_normal_maps_leave_the_water_budget_unchanged(view):
 
 
 def test_soft_sea_ice_edge_blends_marginal_zone_and_toggles_cleanly():
-    lat = np.array([65.0, 67.5, 72.0])
+    lat = np.array([67.5, 68.5, 69.5])
     heating = climate.compute_heating_index(lat, 23.5, 1.0)
     temperature = climate.compute_land_temperature(heating, np.zeros((len(lat), 1)))[:, 0]
     amplitude = biomes.seasonal_temp_amplitude(lat, np.zeros_like(lat), 23.5)

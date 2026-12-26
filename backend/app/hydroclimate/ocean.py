@@ -53,6 +53,25 @@ class OceanParams:
 
 DEFAULT_OCEAN_PARAMS = OceanParams()
 
+# Production climate coupling settings validated on the ETOPO 2022 Earth snapshot
+# (see analysis/issue234/README.md): a fast 1.5-layer upper ocean with a 300 m
+# active depth cap, 120-day SST relaxation, Ekman surface drift and the nside-16
+# spin-up (1 s; comparable SST skill to nside 32 at a quarter of the cost).
+CLIMATE_OCEAN_PARAMS = OceanParams(
+    gravity_m_s2=0.04,
+    bottom_drag_linear_s=2.0e-6,
+    sst_relax_timescale_s=120.0 * SECONDS_PER_DAY,
+    upwelling_coeff=0.10,
+    deep_temp_c=4.0,
+    ekman_surface_coeff=0.015,
+    viscosity_m2_s=2.0e4,
+    diffusivity_sst_m2_s=2.0e3,
+)
+CLIMATE_OCEAN_MAX_DEPTH_M = 300.0
+CLIMATE_OCEAN_SPINUP_DAYS = 180.0
+CLIMATE_OCEAN_CFL_SAFETY = 0.35
+CLIMATE_OCEAN_NSIDE = 16
+
 
 @dataclass(frozen=True)
 class OceanMesh:
