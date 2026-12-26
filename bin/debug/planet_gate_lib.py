@@ -198,7 +198,13 @@ def apply_live_overrides(world, overrides: dict) -> tuple[bool, str]:
     from app import planet
     from app.hydroclimate import eustasy
 
+    atmo_in = {k: overrides[k] for k in planet.ALL_ATMOSPHERE_FIELDS if k in overrides}
+    if atmo_in:
+        current_atmo = {k: getattr(world, k) for k in planet.ALL_ATMOSPHERE_FIELDS if hasattr(world, k)}
+        planet.normalize_atmosphere_update(current_atmo, atmo_in)
     for key, value in overrides.items():
+        if key == "atmosphere_mode":
+            continue
         if key in planet.FIELD_BOUNDS:
             planet.validate_field(key, value)
         elif not hasattr(world, key):

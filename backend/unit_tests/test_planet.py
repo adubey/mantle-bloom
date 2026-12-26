@@ -331,6 +331,84 @@ def test_vegetation_productivity_factor_identity_and_monotonicity():
             planet.vegetation_productivity_factor(star_temperature_k=bad)
 
 
+def test_is_earth_default_and_normalize_atmosphere_update():
+    # Inactive manual values don't spoil reference composition default detection.
+    comp_earth = _world(
+        atmosphere_mode="composition",
+        co2_ppm=planet.EARTH_CO2_PPM,
+        background_pressure_bar=planet.EARTH_BACKGROUND_PRESSURE_BAR,
+        atmosphere_pressure_bar=2.5,
+        greenhouse_optical_depth=1.5,
+    )
+    assert planet.is_earth_default(comp_earth) is True
+    # Editing an albedo breaks Earth default detection.
+    assert planet.is_earth_default(_world(snow_albedo_short=0.80)) is False
+
+    # Authority normalization rules.
+    base = {"atmosphere_mode": "manual", "atmosphere_pressure_bar": 1.01325, "greenhouse_optical_depth": 0.62}
+    with pytest.raises(ValueError, match="same request"):
+        planet.normalize_atmosphere_update(base, {"atmosphere_pressure_bar": 1.2, "co2_ppm": 800.0})
+    with pytest.raises(ValueError, match="atmosphere_mode='composition'"):
+        planet.normalize_atmosphere_update(base, {"co2_ppm": 800.0})
+    switched = planet.normalize_atmosphere_update(base, {"atmosphere_mode": "composition", "co2_ppm": 800.0})
+    assert switched["atmosphere_mode"] == "composition"
+    assert switched["co2_ppm"] == 800.0
+    assert switched["atmosphere_pressure_bar"] == 1.01325  # inactive stored value preserved
+    with pytest.raises(ValueError, match="atmosphere_mode='manual'"):
+        planet.normalize_atmosphere_update(switched, {"greenhouse_optical_depth": 1.0})
+
+
+def test_surface_spectral_gains_rejects_bool_world_fields_and_unknown_keys():
+    with pytest.raises(ValueError, match="numeric"):
+        planet.surface_spectral_gains(_world(snow_albedo_short=True))
+    with pytest.raises(ValueError, match="unknown surface albedo"):
+        planet.surface_spectral_gains(albedos={"veg": (0.1, 0.45)})
+
+
+def test_climate_forcing_fallback_accessors_preserve_zero():
+    from app.hydroclimate import climate
+
+    legacy = climate.ClimateForcing(
+        effective_axial_tilt_deg=23.5,
+        pressure_factor=1.0,
+        year_factor_land=1.0,
+        year_factor_ocean=1.0,
+        radiative_factor=0.95,
+        spectral_gain=0.9,
+        ice_contrast=1.2,
+    )
+    assert legacy.forcing_convention == 1
+    assert legacy.resolved_ground_gain == 0.9
+    assert legacy.resolved_vegetation_gain == 0.9
+    assert legacy.resolved_ocean_gain == 0.9
+    assert legacy.resolved_ocean_radiative_factor == 0.95
+    assert legacy.resolved_snow_melt_gain == 1.2
+    assert legacy.resolved_ice_melt_gain == 1.2
+
+    explicit_zero = climate.ClimateForcing(
+        effective_axial_tilt_deg=23.5,
+        pressure_factor=1.0,
+        year_factor_land=1.0,
+        year_factor_ocean=1.0,
+        radiative_factor=0.95,
+        spectral_gain=0.9,
+        ice_contrast=1.2,
+        forcing_convention=3,
+        ground_spectral_gain=0.0,
+        vegetation_spectral_gain=0.0,
+        ocean_spectral_gain=0.0,
+        ocean_radiative_factor=0.0,
+        snow_melt_gain=0.0,
+        ice_melt_gain=0.0,
+    )
+    assert explicit_zero.resolved_ground_gain == 0.0
+    assert explicit_zero.resolved_vegetation_gain == 0.0
+    assert explicit_zero.resolved_ocean_gain == 0.0
+    assert explicit_zero.resolved_ocean_radiative_factor == 0.0
+    assert explicit_zero.resolved_snow_melt_gain == 0.0
+    assert explicit_zero.resolved_ice_melt_gain == 0.0
+
+
 def test_tidal_index_and_erosion_factor_are_monotonic_with_exact_earth_anchor():
     assert planet.tidal_index(_world(moon_count=0)) == 0.0
     assert planet.tidal_index(_world(moon_count=4, moon_size_earth_moons=2.0)) == 32.0
@@ -432,7 +510,13 @@ def test_mass_density_and_validity_warnings():
     fast = _world(day_length_hours=4.0, planet_radius_km=15927.5, surface_gravity_m_s2=1.962)
     assert any("breakup" in warning for warning in planet.validity_warnings(fast))
     below_triple = _world(atmosphere_pressure_bar=0.001)
-    assert len(planet.validity_warnings(below_triple)) == 1
+    below_warnings = planet.validity_warnings(below_triple)
+    assert any("triple point" in warning for warning in below_warnings)
+    assert any("near-Earth envelope" in warning for warning in below_warnings)
+    high_co2 = _world(atmosphere_mode="composition", co2_ppm=5000.0, background_pressure_bar=1.0)
+    assert any("CO₂ mixing ratio" in warning for warning in planet.validity_warnings(high_co2))
+    high_p = _world(atmosphere_mode="composition", co2_ppm=400.0, background_pressure_bar=3.0)
+    assert any("pressure broadening" in warning for warning in planet.validity_warnings(high_p))
     with pytest.raises(ValueError):
         planet.validity_warnings(_world(day_length_hours=0.0))
     # The warning baseline uses the effective wobble tilt, matching a fixed-tilt world.

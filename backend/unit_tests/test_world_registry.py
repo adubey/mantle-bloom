@@ -126,3 +126,39 @@ def test_session_operation_busy_flag():
     session.end_operation()
     assert session.begin_operation() is True
 
+
+def test_queued_atmosphere_mode_switching_and_pruning():
+    registry = WorldRegistry(max_worlds=1)
+    session = registry.create()
+    session.set_controls_snapshot({
+        "atmosphere_mode": "manual",
+        "atmosphere_pressure_bar": 1.01325,
+        "greenhouse_optical_depth": 0.62,
+        "co2_ppm": 400.0,
+        "background_pressure_bar": 1.0128447,
+    })
+    session._accepting_pending_controls = True
+    # Switch to composition and enqueue a follow-up CO2 edit against pending state.
+    queued, pending = session.try_queue_pending_controls({"atmosphere_mode": "composition", "co2_ppm": 1000.0})
+    assert queued is True
+    assert pending["atmosphere_mode"] == "composition"
+    queued, pending = session.try_queue_pending_controls({"co2_ppm": 1200.0})
+    assert queued is True
+    assert pending["co2_ppm"] == 1200.0
+    # Manual key while pending mode is composition must be rejected without mutating pending.
+    with pytest.raises(ValueError, match="atmosphere_mode='manual'"):
+        session.try_queue_pending_controls({"atmosphere_pressure_bar": 1.5})
+    assert session.get_pending_controls()["co2_ppm"] == 1200.0
+    # Switching back to manual prunes incompatible pending composition keys.
+    queued, pending = session.try_queue_pending_controls({"atmosphere_mode": "manual", "greenhouse_optical_depth": 0.8})
+    assert queued is True
+    assert "co2_ppm" not in pending
+    assert pending["greenhouse_optical_depth"] == 0.8
+    # Reset rejects simultaneous explicit atmosphere fields.
+    with pytest.raises(ValueError, match="reset_atmosphere_to_earth"):
+        session.try_queue_pending_controls({"reset_atmosphere_to_earth": True, "co2_ppm": 500.0})
+    queued, pending = session.try_queue_pending_controls({"reset_atmosphere_to_earth": True})
+    assert queued is True
+    assert "greenhouse_optical_depth" not in pending
+    assert pending["reset_atmosphere_to_earth"] is True
+

@@ -135,13 +135,14 @@ class SeasonalSurface:
         self.coarse_ocean = self.geometry.restrict(fine_ocean.astype(float)) >= 0.5
         self.land_water_fraction = self.geometry.restrict(np.where(fine_ocean, 0.0, water))
         self.effective_tilt_deg = planet.effective_axial_tilt_deg(world)
+        atmo = planet.effective_atmosphere(world)
         self.wind = climate_wind.compute_seasonal_winds(
             self.terrain, ~fine_ocean, self.effective_tilt_deg, geometry=self.wind_geometry,
             solar_multiplier=world.solar_multiplier, sea_level_m=world.sea_level_m,
             omega_rad_s=planet.angular_velocity_rad_s(world, "wind"),
             belt_latitudes=planet.belt_latitudes(world),
             spectral_gain=planet.star_spectrum(world.star_temperature_k).spectral_gain,
-            greenhouse_optical_depth=world.greenhouse_optical_depth,
+            greenhouse_optical_depth=atmo.greenhouse_optical_depth,
             pressure_factor=planet.pressure_factor(world),
             year_factor_land=planet.year_factor_land(world),
             year_factor_ocean=planet.year_factor_ocean(world),
@@ -186,11 +187,12 @@ class SeasonalSurface:
             "coarse_start": coarse_start,
         }
         moisture_kwargs = {}
-        if world.atmosphere_pressure_bar != planet.EARTH_ATMOSPHERE_PRESSURE_BAR:
-            # The cap uses live surface pressure, while the dry-air denominator in
+        eff_pressure_bar = planet.effective_atmosphere(world).pressure_bar
+        if eff_pressure_bar != planet.EARTH_ATMOSPHERE_PRESSURE_BAR:
+            # The cap uses live effective surface pressure, while the dry-air denominator in
             # lfpm.saturation_column stays the Earth-1-atm reference (RFC 0025 §2 documented
             # ceiling: pressure only caps the column; it does not rescale it).
-            moisture_kwargs["surface_pressure_pa"] = world.atmosphere_pressure_bar * 1e5
+            moisture_kwargs["surface_pressure_pa"] = eff_pressure_bar * 1e5
         year_factor_ocean = planet.year_factor_ocean(world)
         if year_factor_ocean != 1.0:
             moisture_kwargs["year_factor_ocean"] = year_factor_ocean

@@ -67,8 +67,20 @@ EARTH_SURFACE_ALBEDOS: dict[str, tuple[float, float]] = {
     "ice": (0.55, 0.30),
 }
 
+ALBEDO_DEFAULT_FIELDS: tuple[tuple[str, float], ...] = tuple(
+    (f"{surface}_albedo_{band}", EARTH_SURFACE_ALBEDOS[surface][idx])
+    for surface in SURFACE_CLASSES
+    for idx, band in enumerate(("short", "long"))
+)
+ALBEDO_FIELD_BOUNDS: dict[str, tuple[float, float]] = {
+    name: (0.0, 1.0) for name, _ in ALBEDO_DEFAULT_FIELDS
+}
+
 # Atmospheric composition constants (issue #1286).
 ATMOSPHERE_MODES: tuple[str, ...] = ("manual", "composition")
+MANUAL_ATMOSPHERE_FIELDS: tuple[str, ...] = ("atmosphere_pressure_bar", "greenhouse_optical_depth")
+COMPOSITION_ATMOSPHERE_FIELDS: tuple[str, ...] = ("co2_ppm", "background_pressure_bar")
+ALL_ATMOSPHERE_FIELDS: tuple[str, ...] = ("atmosphere_mode", *MANUAL_ATMOSPHERE_FIELDS, *COMPOSITION_ATMOSPHERE_FIELDS)
 EARTH_ATMOSPHERE_MODE = "manual"
 EARTH_CO2_PPM = 400.0
 EARTH_BACKGROUND_PRESSURE_BAR = 1.0128447
@@ -76,6 +88,8 @@ EARTH_CO2_PARTIAL_PRESSURE_BAR = 0.0004053
 # Planck-only response anchor (~1.10474 K per doubling at 288 K with no water-vapor feedback).
 CO2_OPTICAL_DEPTH_PER_DOUBLING = 0.025
 CO2_FERTILIZATION_AMPLITUDE = 0.3
+CO2_WARNING_RANGE_PPM = (100.0, 2000.0)
+PRESSURE_WARNING_RANGE_BAR = (0.5, 2.0)
 COMBINED_PRESSURE_BOUNDS_BAR = (0.05, 10.0)
 COMPOSITION_FIELD_BOUNDS: dict[str, tuple[float, float]] = {
     "co2_ppm": (10.0, 10000.0),
@@ -118,6 +132,8 @@ FIELD_BOUNDS: dict[str, tuple[float, float]] = {
     "moon_size_earth_moons": (0.0, 2.0),
     "day_length_hours": (4.0, 240.0),
     "year_length_earth_years": (0.1, 20.0),
+    **ALBEDO_FIELD_BOUNDS,
+    **COMPOSITION_FIELD_BOUNDS,
 }
 
 
@@ -221,10 +237,30 @@ EARTH_DEFAULT_FIELDS: tuple[tuple[str, float], ...] = (
 
 
 def is_earth_default(world: "World | None") -> bool:
-    """True when every RFC 0025 planet parameter equals its exact Earth default."""
+    """True when every active RFC 0025 / #1286 planet parameter matches its Earth default.
+
+    Atmosphere authority is judged through `effective_atmosphere(world).is_earth_reference`
+    so inactive stored values and the exact 400 ppm reference composition both count as
+    Earth defaults and never trigger spurious post-bootstrap water rebalancing (#1286).
+    """
     if world is None:
         return True
-    return all(float(getattr(world, name, default)) == float(default) for name, default in EARTH_DEFAULT_FIELDS)
+    skip = {"atmosphere_pressure_bar", "greenhouse_optical_depth"}
+    if not all(
+        float(getattr(world, name, default)) == float(default)
+        for name, default in EARTH_DEFAULT_FIELDS
+        if name not in skip
+    ):
+        return False
+    if not all(
+        float(getattr(world, name, default)) == float(default)
+        for name, default in ALBEDO_DEFAULT_FIELDS
+    ):
+        return False
+    try:
+        return effective_atmosphere(world).is_earth_reference
+    except ValueError:
+        return False
 
 
 def uses_legacy_shoreline_datum(world: "World | None") -> bool:
@@ -340,11 +376,10 @@ def radiative_factor(
 ) -> float:
     """Bounded fourth-root radiative/greenhouse/star factor (RFC 0025 §2)."""
     solar = _field(world, "solar_multiplier", 1.0) if solar_multiplier is None else float(solar_multiplier)
-    tau = (
-        _field(world, "greenhouse_optical_depth", GREENHOUSE_OPTICAL_DEPTH_EARTH)
-        if greenhouse_optical_depth is None
-        else float(greenhouse_optical_depth)
-    )
+    if greenhouse_optical_depth is None:
+        tau = effective_atmosphere(world).greenhouse_optical_depth
+    else:
+        tau = float(greenhouse_optical_depth)
     gain = _resolve_spectral_gain(world, spectral_gain)
     if not all(math.isfinite(v) for v in (solar, tau, gain)):
         raise ValueError("radiative forcing inputs must be finite")
@@ -531,13 +566,20 @@ def surface_spectral_gains(
     albedos: dict[str, tuple[float, float]] | None = None,
 ) -> SurfaceSpectralGains:
     """Compute per-surface absorption and fixed-reference Earth-relative gains (#1286)."""
-    temp = (
-        _field(world, "star_temperature_k", EARTH_SOLAR_TEMP_K)
+    raw_temp = (
+        _raw_field(world, "star_temperature_k", EARTH_SOLAR_TEMP_K)
         if star_temperature_k is None
-        else float(star_temperature_k)
+        else star_temperature_k
     )
+    if isinstance(raw_temp, bool) or not isinstance(raw_temp, (int, float, np.integer, np.floating)):
+        raise ValueError(f"star_temperature_k must be numeric, got {raw_temp!r}")
+    temp = float(raw_temp)
     if not math.isfinite(temp) or temp <= 0.0:
         raise ValueError(f"star_temperature_k must be finite and positive, got {temp}")
+    if albedos is not None:
+        unknown = [key for key in albedos if key not in SURFACE_CLASSES]
+        if unknown:
+            raise ValueError(f"unknown surface albedo keys {unknown!r}; choices are {SURFACE_CLASSES}")
     short_frac = _blackbody_short_fraction(temp)
     long_frac = 1.0 - short_frac
     par_frac = _blackbody_par_fraction(temp)
@@ -547,8 +589,8 @@ def surface_spectral_gains(
         if albedos is not None and surface in albedos:
             s_alb, l_alb = albedos[surface]
         else:
-            s_alb = _field(world, f"{surface}_albedo_short", ref_short)
-            l_alb = _field(world, f"{surface}_albedo_long", ref_long)
+            s_alb = _raw_field(world, f"{surface}_albedo_short", ref_short)
+            l_alb = _raw_field(world, f"{surface}_albedo_long", ref_long)
         s_alb = _check_unit_albedo(f"{surface}_albedo_short", s_alb)
         l_alb = _check_unit_albedo(f"{surface}_albedo_long", l_alb)
         results[surface] = _material_gain(surface, temp, short_frac, long_frac, s_alb, l_alb)
@@ -788,11 +830,55 @@ def star_rgb(star_temperature_k: float) -> tuple[int, int, int]:
     return star_spectrum(star_temperature_k).rgb
 
 
+def normalize_atmosphere_update(current: dict[str, object], incoming: dict[str, object]) -> dict[str, object]:
+    """Validate an incoming atmosphere edit against the current logical state (#1286).
+
+    Rejects mixed manual+composition keys in a single request and keys belonging to the
+    inactive authority. Returns the merged atmosphere mapping on success.
+    """
+    has_manual = any(k in incoming for k in MANUAL_ATMOSPHERE_FIELDS)
+    has_comp = any(k in incoming for k in COMPOSITION_ATMOSPHERE_FIELDS)
+    if has_manual and has_comp:
+        raise ValueError("cannot supply manual and composition atmosphere controls in the same request")
+    if "atmosphere_mode" in incoming:
+        target_mode = incoming["atmosphere_mode"]
+        if target_mode not in ATMOSPHERE_MODES:
+            raise ValueError(f"atmosphere_mode must be one of {ATMOSPHERE_MODES}, got {target_mode!r}")
+    else:
+        target_mode = current.get("atmosphere_mode", EARTH_ATMOSPHERE_MODE)
+    if target_mode == "manual" and has_comp:
+        raise ValueError("composition fields require atmosphere_mode='composition'")
+    if target_mode == "composition" and has_manual:
+        raise ValueError("manual pressure/greenhouse fields require atmosphere_mode='manual'")
+    merged = {
+        "atmosphere_mode": target_mode,
+        "atmosphere_pressure_bar": current.get("atmosphere_pressure_bar", EARTH_ATMOSPHERE_PRESSURE_BAR),
+        "greenhouse_optical_depth": current.get("greenhouse_optical_depth", GREENHOUSE_OPTICAL_DEPTH_EARTH),
+        "co2_ppm": current.get("co2_ppm", EARTH_CO2_PPM),
+        "background_pressure_bar": current.get("background_pressure_bar", EARTH_BACKGROUND_PRESSURE_BAR),
+    }
+    for key in ALL_ATMOSPHERE_FIELDS:
+        if key in incoming:
+            merged[key] = incoming[key]
+    validate_atmosphere(
+        str(merged["atmosphere_mode"]),
+        atmosphere_pressure_bar=merged["atmosphere_pressure_bar"],
+        greenhouse_optical_depth=merged["greenhouse_optical_depth"],
+        co2_ppm=merged["co2_ppm"],
+        background_pressure_bar=merged["background_pressure_bar"],
+    )
+    return merged
+
+
 def pressure_factor(world: "World | None") -> float:
     """Bounded atmospheric heat-capacity damping of seasonal temperature amplitude."""
-    pressure = _field(world, "atmosphere_pressure_bar", EARTH_ATMOSPHERE_PRESSURE_BAR)
-    if not math.isfinite(pressure) or pressure <= 0.0:
-        raise ValueError(f"atmosphere_pressure_bar must be finite and positive, got {pressure}")
+    mode = EARTH_ATMOSPHERE_MODE if world is None else getattr(world, "atmosphere_mode", EARTH_ATMOSPHERE_MODE)
+    if mode == "composition":
+        pressure = effective_atmosphere(world).pressure_bar
+    else:
+        pressure = _field(world, "atmosphere_pressure_bar", EARTH_ATMOSPHERE_PRESSURE_BAR)
+        if not math.isfinite(pressure) or pressure <= 0.0:
+            raise ValueError(f"atmosphere_pressure_bar must be finite and positive, got {pressure}")
     if pressure == EARTH_ATMOSPHERE_PRESSURE_BAR:
         return 1.0
     factor = (pressure / EARTH_ATMOSPHERE_PRESSURE_BAR) ** (-PRESSURE_SEASONAL_DAMPING_EXPONENT)
@@ -1023,7 +1109,29 @@ def _sea_level_max_temperature_c(world: "World | None") -> float:
 def validity_warnings(world: "World | None") -> list[str]:
     """Human-readable warnings for unphysical but accepted parameter combinations."""
     warnings: list[str] = []
-    pressure = _field(world, "atmosphere_pressure_bar", EARTH_ATMOSPHERE_PRESSURE_BAR)
+    mode = EARTH_ATMOSPHERE_MODE if world is None else getattr(world, "atmosphere_mode", EARTH_ATMOSPHERE_MODE)
+    if mode == "composition":
+        atmo = effective_atmosphere(world)
+        pressure = atmo.pressure_bar
+        lo_co2, hi_co2 = CO2_WARNING_RANGE_PPM
+        if atmo.co2_ppm < lo_co2 or atmo.co2_ppm > hi_co2:
+            warnings.append(
+                f"CO₂ mixing ratio {atmo.co2_ppm:g} ppm is outside the calibrated "
+                f"{lo_co2:g}–{hi_co2:g} ppm envelope; greenhouse and productivity responses are extrapolated."
+            )
+    else:
+        pressure = _field(world, "atmosphere_pressure_bar", EARTH_ATMOSPHERE_PRESSURE_BAR)
+    lo_p, hi_p = PRESSURE_WARNING_RANGE_BAR
+    if pressure < lo_p or pressure > hi_p:
+        suffix = (
+            " (composition proxy ignores pressure broadening and other atmospheric effects)"
+            if mode == "composition"
+            else ""
+        )
+        warnings.append(
+            f"Effective surface pressure {pressure:g} bar is outside the {lo_p:g}–{hi_p:g} bar "
+            f"near-Earth envelope{suffix}."
+        )
     if pressure < WATER_TRIPLE_POINT_BAR:
         warnings.append(
             f"Surface pressure {pressure:g} bar is below water's triple point; liquid water is not stable."

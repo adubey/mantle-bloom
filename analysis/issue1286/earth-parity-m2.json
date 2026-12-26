@@ -1,0 +1,719 @@
+{
+  "issue": 1286,
+  "backend_identity": {
+    "commit": "7bf05be41945cede0f79436173e20f7ff40c328a",
+    "dirty_diff_sha256": "4a7f1c99bfb2ce6a5f735a5650950f796589568a2eae1c84a2637b99f3c46005"
+  },
+  "harness_identity": {
+    "commit": "7bf05be41945cede0f79436173e20f7ff40c328a",
+    "dirty_diff_sha256": "4a7f1c99bfb2ce6a5f735a5650950f796589568a2eae1c84a2637b99f3c46005"
+  },
+  "native_extension_sha256": "de94012359651e3f6c5ed1a3d770dbb05e8bed799ed961b8274fb9637da91c93",
+  "verified_modules": [
+    "app.hydroclimate.climate:app/hydroclimate/climate.py",
+    "app.hydroclimate.hydrology:app/hydroclimate/hydrology.py",
+    "app.npz_save:app/npz_save.py",
+    "app.persistence:app/persistence.py",
+    "app.planet:app/planet.py",
+    "app.plates:app/plates.py",
+    "app.world:app/world.py"
+  ],
+  "config": {
+    "seed": 11,
+    "num_plates": 6,
+    "node_density": 0.5,
+    "climate_density": 0.5,
+    "fluid_density": 0.5,
+    "cratons_first": false,
+    "step_1_years": 1000000.0,
+    "step_2_years": 1000000.0
+  },
+  "stages": {
+    "generation": {
+      "air_temperature_c": {
+        "shape": [
+          45,
+          90
+        ],
+        "dtype": "float64",
+        "sha256": "1de5b1f980ce2c29789086ebe598729954d48d45eb082f2ce5f568793ce41a14"
+      },
+      "land_temperature_c": {
+        "shape": [
+          45,
+          90
+        ],
+        "dtype": "float64",
+        "sha256": "569060976b8e4cbaa0e2c7892b4f330b2c407c4e3406499107449fbc9cdc9574"
+      },
+      "ocean_temperature_c": {
+        "shape": [
+          45,
+          90
+        ],
+        "dtype": "float64",
+        "sha256": "3ec13f5b12ae8a76bb836ff558ece347c10ddd34630df59c990835f2c236261d"
+      },
+      "humidity_g_kg": {
+        "shape": [
+          45,
+          90
+        ],
+        "dtype": "float64",
+        "sha256": "15579b386e81557d1e3ff65215d7377a1a350ca18d13b4fef024b3de7fa30376"
+      },
+      "precipitation_mm": {
+        "shape": [
+          45,
+          90
+        ],
+        "dtype": "float64",
+        "sha256": "7c0cd50ff6837594324b1c894edcbd8368028a804681af1da8a9958f10327c67"
+      },
+      "wind_u": {
+        "shape": [
+          45,
+          90
+        ],
+        "dtype": "float64",
+        "sha256": "0501cfd270fc19c0bb37a4eced16d4c1f7dac011d74fe0be2abde6bc2c7c1805"
+      },
+      "wind_v": {
+        "shape": [
+          45,
+          90
+        ],
+        "dtype": "float64",
+        "sha256": "5d1e06e1d7a7725a07c5ed1677596d304e6241337f9d928df7d427055422645b"
+      },
+      "current_u": {
+        "shape": [
+          45,
+          90
+        ],
+        "dtype": "float64",
+        "sha256": "f23fd6c5ae03f15ea201ea858d345418e7bd659eaeba06453a36bae9d9725812"
+      },
+      "current_v": {
+        "shape": [
+          45,
+          90
+        ],
+        "dtype": "float64",
+        "sha256": "5aa5f8bcd34b812c198eab1b00c31ef8818b05aca30352bcb3c14172d2a78c3e"
+      },
+      "biome_ids": {
+        "shape": [
+          45,
+          90
+        ],
+        "dtype": "int64",
+        "sha256": "05afb2ce548b0d20797432391353013f58679dc1ed2e40d11d968359abfd7e31"
+      },
+      "elevation": {
+        "shape": [
+          16053
+        ],
+        "dtype": "float64",
+        "sha256": "e9242c035f1ccd12933c8973c76f86e67647a021e74817f0d94f8aa72da8bab1"
+      },
+      "sea_level_m": "0x0.0p+0",
+      "water": "0x1.b7ddbece588f3p+59",
+      "soil_depth": {
+        "shape": [
+          16053
+        ],
+        "dtype": "float64",
+        "sha256": "a00e161ef9d4a453b8516332588d48fe9b1c2cc75f699f48bc708f4ea8b98732"
+      },
+      "soil_organic_content": {
+        "shape": [
+          16053
+        ],
+        "dtype": "float64",
+        "sha256": "a00e161ef9d4a453b8516332588d48fe9b1c2cc75f699f48bc708f4ea8b98732"
+      },
+      "soil_mineral_content": {
+        "shape": [
+          16053
+        ],
+        "dtype": "float64",
+        "sha256": "a00e161ef9d4a453b8516332588d48fe9b1c2cc75f699f48bc708f4ea8b98732"
+      },
+      "glacier_depth": {
+        "shape": [
+          16053
+        ],
+        "dtype": "float64",
+        "sha256": "a00e161ef9d4a453b8516332588d48fe9b1c2cc75f699f48bc708f4ea8b98732"
+      },
+      "lake_ice_m": {
+        "shape": [
+          16053
+        ],
+        "dtype": "float64",
+        "sha256": "a00e161ef9d4a453b8516332588d48fe9b1c2cc75f699f48bc708f4ea8b98732"
+      },
+      "meltwater_lifecycle": "not_yet_stepped"
+    },
+    "step_1myr": {
+      "air_temperature_c": {
+        "shape": [
+          45,
+          90
+        ],
+        "dtype": "float64",
+        "sha256": "d18778949e7cb0ff05ad2b921e0420fe5c64110bcc75c4a517a222db07b9bc37"
+      },
+      "land_temperature_c": {
+        "shape": [
+          45,
+          90
+        ],
+        "dtype": "float64",
+        "sha256": "b52a856c00b906bbdde81a735099cc2971629353fefe28b387067e62ca1b30ae"
+      },
+      "ocean_temperature_c": {
+        "shape": [
+          45,
+          90
+        ],
+        "dtype": "float64",
+        "sha256": "67e13c8d0e03d68dbe24e3af9c2167c32d0d773d7121c3e9676eee8cffa362a8"
+      },
+      "humidity_g_kg": {
+        "shape": [
+          45,
+          90
+        ],
+        "dtype": "float64",
+        "sha256": "462703ebb5bfa64adc436dca3275548f71b3f952fb6b1acc5edb970eecf5c369"
+      },
+      "precipitation_mm": {
+        "shape": [
+          45,
+          90
+        ],
+        "dtype": "float64",
+        "sha256": "db206919d5babd7973c52ddaaef0fb32a278086a6a4ce1c4835b24e2e172354a"
+      },
+      "wind_u": {
+        "shape": [
+          45,
+          90
+        ],
+        "dtype": "float64",
+        "sha256": "fdc92c459016cd7b365c19d3997d43193cb7fd3c05e7d5a82b31139b5e568eff"
+      },
+      "wind_v": {
+        "shape": [
+          45,
+          90
+        ],
+        "dtype": "float64",
+        "sha256": "aba4aa9860714e3c94e9b7dab5ffd21347fc2f68ad94fd8d53883dde1a760620"
+      },
+      "current_u": {
+        "shape": [
+          45,
+          90
+        ],
+        "dtype": "float64",
+        "sha256": "df594c8d4e2e2d91bb8e9437ab3527468a9740f67fa0612a0e7ed36996244c11"
+      },
+      "current_v": {
+        "shape": [
+          45,
+          90
+        ],
+        "dtype": "float64",
+        "sha256": "ca0abfb9944172cb08a94a0e74920c3c823e54c9735c84503fe4bf7b027f2e92"
+      },
+      "biome_ids": {
+        "shape": [
+          45,
+          90
+        ],
+        "dtype": "int64",
+        "sha256": "2b35079969e0f873b433ba194c1971d7793107e797046944c3c23305a8946430"
+      },
+      "elevation": {
+        "shape": [
+          16057
+        ],
+        "dtype": "float64",
+        "sha256": "d0b60d3909b0cdd06562cb875c95c03a774cee59789c27ed9bd4b447de368b67"
+      },
+      "sea_level_m": "-0x1.fb2695096a659p+7",
+      "water": "0x1.b7ddbece588f3p+59",
+      "soil_depth": {
+        "shape": [
+          16057
+        ],
+        "dtype": "float64",
+        "sha256": "69c74c3de248e564859dd73c97fb2e17e2d687f1d54290c545020e5e66b8a74a"
+      },
+      "soil_organic_content": {
+        "shape": [
+          16057
+        ],
+        "dtype": "float64",
+        "sha256": "c2a3716ec4b5deeb275a23c30ab33dca8428063940fa0bc322890475ca1305ea"
+      },
+      "soil_mineral_content": {
+        "shape": [
+          16057
+        ],
+        "dtype": "float64",
+        "sha256": "316f29d85b0e2001baed3415951c1663ace83b0b06e120150c0dcc7538cc9975"
+      },
+      "glacier_depth": {
+        "shape": [
+          16057
+        ],
+        "dtype": "float64",
+        "sha256": "bff69046ba67663660b763cf585a29ae2cb3bcdfc69e7870b4d4e248d91fab78"
+      },
+      "lake_ice_m": {
+        "shape": [
+          16057
+        ],
+        "dtype": "float64",
+        "sha256": "51b06beae47cdd792fd2c49e4a3bef7c67bfb8b9eb32cdaa419a41d8bd568e60"
+      },
+      "meltwater_m3": "0x1.274a11151ca98p+65",
+      "glacier_meltwater_m3": "0x1.b8b688ffd9b97p+63",
+      "bare_snowmelt_m3": "0x1.7238ddaa4c766p+64",
+      "lake_storage_m3": "0x1.e4711c41e2fe2p+50",
+      "ice_ledger_residual_m3": "0x0.0p+0",
+      "lake_external_meltwater_m3_per_yr": {
+        "shape": [
+          16057
+        ],
+        "dtype": "float64",
+        "sha256": "d982e191025b993da0b54bdb112154922f518411dacc8af9899db09339afde1f"
+      }
+    },
+    "step_2myr": {
+      "air_temperature_c": {
+        "shape": [
+          45,
+          90
+        ],
+        "dtype": "float64",
+        "sha256": "c63f5e0d4ad5930b7bf5c67ed3a3e38b3630ab5e85fed8d83bde6e058ecc8c76"
+      },
+      "land_temperature_c": {
+        "shape": [
+          45,
+          90
+        ],
+        "dtype": "float64",
+        "sha256": "e7a2f7467269598f1da6a689dd7a53638291ac7f8efd62ed15a037a94f4478f9"
+      },
+      "ocean_temperature_c": {
+        "shape": [
+          45,
+          90
+        ],
+        "dtype": "float64",
+        "sha256": "67e13c8d0e03d68dbe24e3af9c2167c32d0d773d7121c3e9676eee8cffa362a8"
+      },
+      "humidity_g_kg": {
+        "shape": [
+          45,
+          90
+        ],
+        "dtype": "float64",
+        "sha256": "5a9b3f5d716bd98f9239403b2e9643fc141487c11c411eae3ed58e15a8cbda6c"
+      },
+      "precipitation_mm": {
+        "shape": [
+          45,
+          90
+        ],
+        "dtype": "float64",
+        "sha256": "a72756e12b91db8e63aec286010c820d8ed3262bf4ee1e81ff4294b4d68ae707"
+      },
+      "wind_u": {
+        "shape": [
+          45,
+          90
+        ],
+        "dtype": "float64",
+        "sha256": "bf68a8a89b9243a807b3d61e7c1f9a5202ba76e895432c3927c428ebe7dc4eaf"
+      },
+      "wind_v": {
+        "shape": [
+          45,
+          90
+        ],
+        "dtype": "float64",
+        "sha256": "c29d5df186af2e4ba5e826fbe1d3f79cfc851bb2e48b49bd4afc2e6bcca47103"
+      },
+      "current_u": {
+        "shape": [
+          45,
+          90
+        ],
+        "dtype": "float64",
+        "sha256": "65f576b93ada97cd836a2542e6407a9e76301c83d5eef57a01db41db93153408"
+      },
+      "current_v": {
+        "shape": [
+          45,
+          90
+        ],
+        "dtype": "float64",
+        "sha256": "87e9f4b07abc91cbb8fc3ab8a5f44b1517356c0055805f63455f77702ff740f4"
+      },
+      "biome_ids": {
+        "shape": [
+          45,
+          90
+        ],
+        "dtype": "int64",
+        "sha256": "61fb92588fcd1023b2c1a6adc2cac146925d1096e43a83a332b3c3d60e44d378"
+      },
+      "elevation": {
+        "shape": [
+          16053
+        ],
+        "dtype": "float64",
+        "sha256": "3cc9d896248c85b932876d84baadcd3db453fa69391f7cf84fd0ca1120733644"
+      },
+      "sea_level_m": "-0x1.682b91640c501p+7",
+      "water": "0x1.b7ddbece588f3p+59",
+      "soil_depth": {
+        "shape": [
+          16053
+        ],
+        "dtype": "float64",
+        "sha256": "9d26df4ac89c7e92e4c128e0c5051a63676f2e6230dcbf0d690c4142ef2b7897"
+      },
+      "soil_organic_content": {
+        "shape": [
+          16053
+        ],
+        "dtype": "float64",
+        "sha256": "4d5a2254efcb9efc4ae61e8f006e5b0d58650d0a501817690d67be05d95ecb84"
+      },
+      "soil_mineral_content": {
+        "shape": [
+          16053
+        ],
+        "dtype": "float64",
+        "sha256": "96357f9ae3ded1eb0eba56dfaeddb9a0febe34218e605a6af38f8eef6c64e174"
+      },
+      "glacier_depth": {
+        "shape": [
+          16053
+        ],
+        "dtype": "float64",
+        "sha256": "3fc56e9e93bb169f9a8ec7cb3a8f1bf3e9fe3aa245ff3f5b41251bddda83784c"
+      },
+      "lake_ice_m": {
+        "shape": [
+          16053
+        ],
+        "dtype": "float64",
+        "sha256": "472537f191d861c4356f36b0b2d8aa1ce3e20ee3955390637e159aa39b52c305"
+      },
+      "meltwater_m3": "0x1.1c6e7be163a19p+65",
+      "glacier_meltwater_m3": "0x1.b2d719fd08a8ap+63",
+      "bare_snowmelt_m3": "0x1.6edf8b2c3f0c9p+64",
+      "lake_storage_m3": "0x1.3b0fc6bbd391ap+50",
+      "ice_ledger_residual_m3": "0x0.0p+0",
+      "lake_external_meltwater_m3_per_yr": {
+        "shape": [
+          16053
+        ],
+        "dtype": "float64",
+        "sha256": "5cfc2ac01e1e5a73fc2c8383ce3e70a9ba06346d837a55dc87c41b9d54b9402f"
+      }
+    },
+    "reload_step_2myr": {
+      "air_temperature_c": {
+        "shape": [
+          45,
+          90
+        ],
+        "dtype": "float64",
+        "sha256": "c63f5e0d4ad5930b7bf5c67ed3a3e38b3630ab5e85fed8d83bde6e058ecc8c76"
+      },
+      "land_temperature_c": {
+        "shape": [
+          45,
+          90
+        ],
+        "dtype": "float64",
+        "sha256": "e7a2f7467269598f1da6a689dd7a53638291ac7f8efd62ed15a037a94f4478f9"
+      },
+      "ocean_temperature_c": {
+        "shape": [
+          45,
+          90
+        ],
+        "dtype": "float64",
+        "sha256": "67e13c8d0e03d68dbe24e3af9c2167c32d0d773d7121c3e9676eee8cffa362a8"
+      },
+      "humidity_g_kg": {
+        "shape": [
+          45,
+          90
+        ],
+        "dtype": "float64",
+        "sha256": "5a9b3f5d716bd98f9239403b2e9643fc141487c11c411eae3ed58e15a8cbda6c"
+      },
+      "precipitation_mm": {
+        "shape": [
+          45,
+          90
+        ],
+        "dtype": "float64",
+        "sha256": "a72756e12b91db8e63aec286010c820d8ed3262bf4ee1e81ff4294b4d68ae707"
+      },
+      "wind_u": {
+        "shape": [
+          45,
+          90
+        ],
+        "dtype": "float64",
+        "sha256": "bf68a8a89b9243a807b3d61e7c1f9a5202ba76e895432c3927c428ebe7dc4eaf"
+      },
+      "wind_v": {
+        "shape": [
+          45,
+          90
+        ],
+        "dtype": "float64",
+        "sha256": "c29d5df186af2e4ba5e826fbe1d3f79cfc851bb2e48b49bd4afc2e6bcca47103"
+      },
+      "current_u": {
+        "shape": [
+          45,
+          90
+        ],
+        "dtype": "float64",
+        "sha256": "65f576b93ada97cd836a2542e6407a9e76301c83d5eef57a01db41db93153408"
+      },
+      "current_v": {
+        "shape": [
+          45,
+          90
+        ],
+        "dtype": "float64",
+        "sha256": "87e9f4b07abc91cbb8fc3ab8a5f44b1517356c0055805f63455f77702ff740f4"
+      },
+      "biome_ids": {
+        "shape": [
+          45,
+          90
+        ],
+        "dtype": "int64",
+        "sha256": "61fb92588fcd1023b2c1a6adc2cac146925d1096e43a83a332b3c3d60e44d378"
+      },
+      "elevation": {
+        "shape": [
+          16053
+        ],
+        "dtype": "float64",
+        "sha256": "3cc9d896248c85b932876d84baadcd3db453fa69391f7cf84fd0ca1120733644"
+      },
+      "sea_level_m": "-0x1.682b91640c501p+7",
+      "water": "0x1.b7ddbece588f3p+59",
+      "soil_depth": {
+        "shape": [
+          16053
+        ],
+        "dtype": "float64",
+        "sha256": "9d26df4ac89c7e92e4c128e0c5051a63676f2e6230dcbf0d690c4142ef2b7897"
+      },
+      "soil_organic_content": {
+        "shape": [
+          16053
+        ],
+        "dtype": "float64",
+        "sha256": "4d5a2254efcb9efc4ae61e8f006e5b0d58650d0a501817690d67be05d95ecb84"
+      },
+      "soil_mineral_content": {
+        "shape": [
+          16053
+        ],
+        "dtype": "float64",
+        "sha256": "96357f9ae3ded1eb0eba56dfaeddb9a0febe34218e605a6af38f8eef6c64e174"
+      },
+      "glacier_depth": {
+        "shape": [
+          16053
+        ],
+        "dtype": "float64",
+        "sha256": "3fc56e9e93bb169f9a8ec7cb3a8f1bf3e9fe3aa245ff3f5b41251bddda83784c"
+      },
+      "lake_ice_m": {
+        "shape": [
+          16053
+        ],
+        "dtype": "float64",
+        "sha256": "472537f191d861c4356f36b0b2d8aa1ce3e20ee3955390637e159aa39b52c305"
+      },
+      "meltwater_m3": "0x1.1c6e7be163a19p+65",
+      "glacier_meltwater_m3": "0x1.b2d719fd08a8ap+63",
+      "bare_snowmelt_m3": "0x1.6edf8b2c3f0c9p+64",
+      "lake_storage_m3": "0x1.3b0fc6bbd391ap+50",
+      "ice_ledger_residual_m3": "0x0.0p+0",
+      "lake_external_meltwater_m3_per_yr": {
+        "shape": [
+          16053
+        ],
+        "dtype": "float64",
+        "sha256": "5cfc2ac01e1e5a73fc2c8383ce3e70a9ba06346d837a55dc87c41b9d54b9402f"
+      }
+    },
+    "display_step_2myr": {
+      "air_temperature_c": {
+        "shape": [
+          45,
+          90
+        ],
+        "dtype": "float64",
+        "sha256": "c63f5e0d4ad5930b7bf5c67ed3a3e38b3630ab5e85fed8d83bde6e058ecc8c76"
+      },
+      "land_temperature_c": {
+        "shape": [
+          45,
+          90
+        ],
+        "dtype": "float64",
+        "sha256": "e7a2f7467269598f1da6a689dd7a53638291ac7f8efd62ed15a037a94f4478f9"
+      },
+      "ocean_temperature_c": {
+        "shape": [
+          45,
+          90
+        ],
+        "dtype": "float64",
+        "sha256": "67e13c8d0e03d68dbe24e3af9c2167c32d0d773d7121c3e9676eee8cffa362a8"
+      },
+      "humidity_g_kg": {
+        "shape": [
+          45,
+          90
+        ],
+        "dtype": "float64",
+        "sha256": "5a9b3f5d716bd98f9239403b2e9643fc141487c11c411eae3ed58e15a8cbda6c"
+      },
+      "precipitation_mm": {
+        "shape": [
+          45,
+          90
+        ],
+        "dtype": "float64",
+        "sha256": "a72756e12b91db8e63aec286010c820d8ed3262bf4ee1e81ff4294b4d68ae707"
+      },
+      "wind_u": {
+        "shape": [
+          45,
+          90
+        ],
+        "dtype": "float64",
+        "sha256": "bf68a8a89b9243a807b3d61e7c1f9a5202ba76e895432c3927c428ebe7dc4eaf"
+      },
+      "wind_v": {
+        "shape": [
+          45,
+          90
+        ],
+        "dtype": "float64",
+        "sha256": "c29d5df186af2e4ba5e826fbe1d3f79cfc851bb2e48b49bd4afc2e6bcca47103"
+      },
+      "current_u": {
+        "shape": [
+          45,
+          90
+        ],
+        "dtype": "float64",
+        "sha256": "65f576b93ada97cd836a2542e6407a9e76301c83d5eef57a01db41db93153408"
+      },
+      "current_v": {
+        "shape": [
+          45,
+          90
+        ],
+        "dtype": "float64",
+        "sha256": "87e9f4b07abc91cbb8fc3ab8a5f44b1517356c0055805f63455f77702ff740f4"
+      },
+      "biome_ids": {
+        "shape": [
+          45,
+          90
+        ],
+        "dtype": "int64",
+        "sha256": "61fb92588fcd1023b2c1a6adc2cac146925d1096e43a83a332b3c3d60e44d378"
+      },
+      "elevation": {
+        "shape": [
+          16053
+        ],
+        "dtype": "float64",
+        "sha256": "3cc9d896248c85b932876d84baadcd3db453fa69391f7cf84fd0ca1120733644"
+      },
+      "sea_level_m": "-0x1.682b91640c501p+7",
+      "water": "0x1.b7ddbece588f3p+59",
+      "soil_depth": {
+        "shape": [
+          16053
+        ],
+        "dtype": "float64",
+        "sha256": "9d26df4ac89c7e92e4c128e0c5051a63676f2e6230dcbf0d690c4142ef2b7897"
+      },
+      "soil_organic_content": {
+        "shape": [
+          16053
+        ],
+        "dtype": "float64",
+        "sha256": "4d5a2254efcb9efc4ae61e8f006e5b0d58650d0a501817690d67be05d95ecb84"
+      },
+      "soil_mineral_content": {
+        "shape": [
+          16053
+        ],
+        "dtype": "float64",
+        "sha256": "96357f9ae3ded1eb0eba56dfaeddb9a0febe34218e605a6af38f8eef6c64e174"
+      },
+      "glacier_depth": {
+        "shape": [
+          16053
+        ],
+        "dtype": "float64",
+        "sha256": "3fc56e9e93bb169f9a8ec7cb3a8f1bf3e9fe3aa245ff3f5b41251bddda83784c"
+      },
+      "lake_ice_m": {
+        "shape": [
+          16053
+        ],
+        "dtype": "float64",
+        "sha256": "472537f191d861c4356f36b0b2d8aa1ce3e20ee3955390637e159aa39b52c305"
+      },
+      "meltwater_m3": "0x1.1c6e7be163a19p+65",
+      "glacier_meltwater_m3": "0x1.b2d719fd08a8ap+63",
+      "bare_snowmelt_m3": "0x1.6edf8b2c3f0c9p+64",
+      "lake_storage_m3": "0x1.3b0fc6bbd391ap+50",
+      "ice_ledger_residual_m3": "0x0.0p+0",
+      "lake_external_meltwater_m3_per_yr": {
+        "shape": [
+          16053
+        ],
+        "dtype": "float64",
+        "sha256": "5cfc2ac01e1e5a73fc2c8383ce3e70a9ba06346d837a55dc87c41b9d54b9402f"
+      }
+    }
+  },
+  "internal_continuation_identical": true,
+  "comparison": {
+    "pass": true,
+    "mismatch_count": 0,
+    "mismatches": []
+  },
+  "pass": true
+}

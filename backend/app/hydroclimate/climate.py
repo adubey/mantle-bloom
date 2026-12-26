@@ -97,6 +97,39 @@ class ClimateForcing:
     radiative_factor: float
     spectral_gain: float
     ice_contrast: float
+    # Additive #1286 schema (plan v2 M2.1). Defaults keep older v5 snapshots loadable.
+    # M2 writes convention 1; M3 activates 2 (material thermal); M4 activates 3 (split melt).
+    forcing_convention: int = 1
+    ground_spectral_gain: float | None = None
+    vegetation_spectral_gain: float | None = None
+    ocean_spectral_gain: float | None = None
+    ocean_radiative_factor: float | None = None
+    snow_melt_gain: float | None = None
+    ice_melt_gain: float | None = None
+
+    @property
+    def resolved_ground_gain(self) -> float:
+        return self.spectral_gain if self.ground_spectral_gain is None else self.ground_spectral_gain
+
+    @property
+    def resolved_vegetation_gain(self) -> float:
+        return self.spectral_gain if self.vegetation_spectral_gain is None else self.vegetation_spectral_gain
+
+    @property
+    def resolved_ocean_gain(self) -> float:
+        return self.spectral_gain if self.ocean_spectral_gain is None else self.ocean_spectral_gain
+
+    @property
+    def resolved_ocean_radiative_factor(self) -> float:
+        return self.radiative_factor if self.ocean_radiative_factor is None else self.ocean_radiative_factor
+
+    @property
+    def resolved_snow_melt_gain(self) -> float:
+        return self.ice_contrast if self.snow_melt_gain is None else self.snow_melt_gain
+
+    @property
+    def resolved_ice_melt_gain(self) -> float:
+        return self.ice_contrast if self.ice_melt_gain is None else self.ice_melt_gain
 
     @classmethod
     def from_world(cls, world: "World") -> "ClimateForcing":
@@ -109,6 +142,7 @@ class ClimateForcing:
             radiative_factor=planet.radiative_factor(world),
             spectral_gain=planet.star_spectrum(star_temperature).spectral_gain,
             ice_contrast=planet.star_ice_contrast(world),
+            forcing_convention=1,
         )
 
 

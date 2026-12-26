@@ -209,6 +209,9 @@ def _migrate_legacy_planet_ranges(world: World) -> None:
     """
     from . import planet
 
+    mode = getattr(world, "atmosphere_mode", planet.EARTH_ATMOSPHERE_MODE)
+    if mode not in planet.ATMOSPHERE_MODES:
+        world.atmosphere_mode = planet.EARTH_ATMOSPHERE_MODE
     for name in planet.FIELD_BOUNDS:
         if not hasattr(world, name):
             continue
@@ -226,6 +229,12 @@ def _migrate_legacy_planet_ranges(world: World) -> None:
             if name == "moon_count":
                 numeric = int(min(max(round(numeric), lo), hi))
             setattr(world, name, min(max(numeric, lo), hi))
+    if getattr(world, "atmosphere_mode", planet.EARTH_ATMOSPHERE_MODE) == "composition":
+        co2 = float(getattr(world, "co2_ppm", planet.EARTH_CO2_PPM))
+        max_bg = planet.COMBINED_PRESSURE_BOUNDS_BAR[1] * (1.0 - co2 * 1e-6)
+        bg = float(getattr(world, "background_pressure_bar", planet.EARTH_BACKGROUND_PRESSURE_BAR))
+        if bg > max_bg:
+            world.background_pressure_bar = max_bg
 
 
 def _restore_incompatible_planet_climate_cache(world: World) -> None:

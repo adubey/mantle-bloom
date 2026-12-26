@@ -1185,3 +1185,16 @@ def test_pre_rfc_nondefault_solar_climate_cache_is_rebuilt_on_load():
     kept = persistence.load_world_bytes(persistence.save_world_bytes(world))
     assert kept.climate_cache is not None
     assert kept.climate_cache.forcing is None
+
+
+def test_legacy_planet_migration_clamps_invalid_atmosphere_mode_and_combined_pressure():
+    world = World(seed=7)
+    world.atmosphere_mode = "bogus"
+    persistence._migrate_legacy_planet_ranges(world)
+    assert world.atmosphere_mode == "manual"
+
+    world.atmosphere_mode = "composition"
+    world.co2_ppm = 10000.0
+    world.background_pressure_bar = 9.95
+    persistence._migrate_legacy_planet_ranges(world)
+    assert world.background_pressure_bar <= 10.0 * (1.0 - 10000.0 * 1e-6)

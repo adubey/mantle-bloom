@@ -218,18 +218,47 @@ class WorldSession:
     def try_queue_pending_controls(self, updates: dict[str, object]) -> tuple[bool, dict[str, object]]:
         """Atomically enqueue control changes only while an animation is accepting them (#1033).
 
+        Also normalizes atmosphere authority inside `_busy_lock` against the merged proposed
+        state (snapshot + pending + incoming) so concurrent mode switches cannot race (#1286).
         Returns `(True, merged_pending)` if queued, or `(False, {})` once the worker has
         closed the queue for finalization so the caller applies them under the normal lock.
         """
+        from . import planet
+
         with self._busy_lock:
             if not self._accepting_pending_controls:
                 return False, {}
+            proposed = dict(self._controls_snapshot or {})
+            proposed.update(self._pending_controls)
+            reset_atmo = bool(updates.get("reset_atmosphere_to_earth"))
+            if reset_atmo:
+                if any(k in updates for k in planet.ALL_ATMOSPHERE_FIELDS):
+                    raise ValueError(
+                        "reset_atmosphere_to_earth cannot be combined with explicit atmosphere fields"
+                    )
+            else:
+                atmo_in = {k: updates[k] for k in planet.ALL_ATMOSPHERE_FIELDS if k in updates}
+                if atmo_in:
+                    planet.normalize_atmosphere_update(proposed, atmo_in)
             # Water multiplier and sea level describe the same conserved budget; keep the
             # newer edit authoritative instead of letting the older sibling overwrite it.
             if "water_inventory_multiplier" in updates and "sea_level_m" not in updates:
                 self._pending_controls.pop("sea_level_m", None)
             if "sea_level_m" in updates and "water_inventory_multiplier" not in updates:
                 self._pending_controls.pop("water_inventory_multiplier", None)
+            if reset_atmo:
+                for k in planet.ALL_ATMOSPHERE_FIELDS:
+                    self._pending_controls.pop(k, None)
+            elif "atmosphere_mode" in updates:
+                target = updates["atmosphere_mode"]
+                drop = (
+                    planet.COMPOSITION_ATMOSPHERE_FIELDS
+                    if target == "manual"
+                    else planet.MANUAL_ATMOSPHERE_FIELDS
+                )
+                for k in drop:
+                    self._pending_controls.pop(k, None)
+                self._pending_controls.pop("reset_atmosphere_to_earth", None)
             self._pending_controls.update(updates)
             return True, dict(self._pending_controls)
 
