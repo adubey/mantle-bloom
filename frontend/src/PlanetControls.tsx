@@ -47,7 +47,45 @@ const LIVE_PLANET_KEYS: PlanetLiveKey[] = [
   "atmospherePressureBar", "greenhouseOpticalDepth", "waterInventoryMultiplier",
   "starTemperatureK", "obliquityWobbleDeg", "obliquityWobblePeriodYears",
   "moonCount", "moonSizeEarthMoons", "dayLengthHours", "yearLengthEarthYears",
+  "eccentricity", "perihelionLongitudeDeg",
 ];
+
+function OrbitSliders({
+  values,
+  onChange,
+}: {
+  values: PlanetValues;
+  onChange: (key: "eccentricity" | "perihelionLongitudeDeg", value: number) => void;
+}) {
+  const e = values.eccentricity;
+  const meanFlux = e > 0 ? 1 / Math.sqrt(1 - e * e) : 1;
+  const periFlux = e > 0 ? 1 / (1 - e) ** 2 : 1;
+  const aphFlux = e > 0 ? 1 / (1 + e) ** 2 : 1;
+  return (
+    <>
+      <PlanetSlider
+        label="Orbital eccentricity"
+        value={e}
+        display={`${e.toFixed(3)} (mean ${meanFlux.toFixed(3)}×)`}
+        min={0}
+        max={0.2}
+        step={0.005}
+        note={`Earth: 0.0167. Perihelion/aphelion flux: ${periFlux.toFixed(2)}× / ${aphFlux.toFixed(2)}×. Fixed perihelion (no precession cycle).`}
+        onChange={(v) => onChange("eccentricity", v)}
+      />
+      <PlanetSlider
+        label="Perihelion season (solar longitude)"
+        value={values.perihelionLongitudeDeg}
+        display={`${values.perihelionLongitudeDeg.toFixed(1)}°`}
+        min={0}
+        max={360}
+        step={1}
+        note="Earth: 282.9° (near N. winter solstice). 90° = N. summer solstice; use Reset to restore exact 282.9°."
+        onChange={(v) => onChange("perihelionLongitudeDeg", v)}
+      />
+    </>
+  );
+}
 
 const resetButtonStyle = {
   background: "none", border: "1px solid #333", color: "#8b8fa3", cursor: "pointer",
@@ -97,7 +135,8 @@ export function PlanetAdvancedSection({
       <PlanetSlider label="Moons" value={values.moonCount} display={`${Math.round(values.moonCount)}`} min={0} max={4} step={1} onChange={(v) => onChange("moonCount", Math.round(v))} />
       <PlanetSlider label="Moon size (radius × Moon)" value={values.moonSizeEarthMoons} display={`${values.moonSizeEarthMoons.toFixed(2)}×`} min={0} max={2} step={0.05} note="Drives tidal forcing index and coastal wave erosion only." onChange={(v) => onChange("moonSizeEarthMoons", v)} />
       <PlanetSlider label="Rotation period (sidereal)" value={values.dayLengthHours} display={`${values.dayLengthHours.toFixed(2)} h`} min={4} max={240} step={0.5} note="Earth's sidereal day is 23.9345 h; affects Coriolis and pressure belts." onChange={(v) => onChange("dayLengthHours", v)} />
-      <PlanetSlider label="Year length (Earth years)" value={values.yearLengthEarthYears} display={`${values.yearLengthEarthYears.toFixed(2)} yr (${Math.round(values.yearLengthEarthYears * 365.25)} d)`} min={0.1} max={20} step={0.1} note="Saturating seasonal response; annual-mean insolation is unchanged at fixed sun amount." onChange={(v) => onChange("yearLengthEarthYears", v)} />
+      <PlanetSlider label="Year length (Earth years)" value={values.yearLengthEarthYears} display={`${values.yearLengthEarthYears.toFixed(2)} yr (${Math.round(values.yearLengthEarthYears * 365.25)} d)`} min={0.1} max={20} step={0.1} note="Saturating seasonal response on a circular orbit; sea-ice growth/melt scales per orbit." onChange={(v) => onChange("yearLengthEarthYears", v)} />
+      <OrbitSliders values={values} onChange={(k, v) => onChange(k, v)} />
     </div>
   );
 }
@@ -156,6 +195,7 @@ export function PlanetControlsTab({
       <PlanetSlider label="Moon size (radius × Moon)" value={values.moonSizeEarthMoons} display={`${values.moonSizeEarthMoons.toFixed(2)}×`} min={0} max={2} step={0.05} onChange={(v) => onChange("moonSizeEarthMoons", v)} />
       <PlanetSlider label="Rotation period (sidereal)" value={values.dayLengthHours} display={`${values.dayLengthHours.toFixed(2)} h`} min={4} max={240} step={0.5} onChange={(v) => onChange("dayLengthHours", v)} />
       <PlanetSlider label="Year length (Earth years)" value={values.yearLengthEarthYears} display={`${values.yearLengthEarthYears.toFixed(2)} yr (${Math.round(values.yearLengthEarthYears * 365.25)} d)`} min={0.1} max={20} step={0.1} onChange={(v) => onChange("yearLengthEarthYears", v)} />
+      <OrbitSliders values={values} onChange={(k, v) => onChange(k, v)} />
 
       {diagnostics && (
         <div style={{ borderTop: "1px solid #333", marginTop: 12, paddingTop: 10 }}>
@@ -180,6 +220,7 @@ export function PlanetControlsTab({
           <Readout label="Effective obliquity" value={`${diagnostics.effective_axial_tilt_deg.toFixed(2)}°`} />
           <Readout label="Water boiling point" value={`${diagnostics.boiling_point_c.toFixed(1)} °C`} />
           <Readout label="Year length" value={`${diagnostics.year_length_days.toFixed(1)} Earth days`} />
+          <Readout label="Orbit mean / peri / aph flux" value={`${diagnostics.orbit_mean_flux_factor.toFixed(4)}× / ${diagnostics.perihelion_flux_ratio.toFixed(2)}× / ${diagnostics.aphelion_flux_ratio.toFixed(2)}×`} />
           <Readout label="Liquid ocean / trapped water" value={`${diagnostics.liquid_ocean_water_volume_m3.toExponential(2)} / ${diagnostics.trapped_water_volume_m3.toExponential(2)} m³`} />
           <Readout label="Total water / Earth oceans" value={`${diagnostics.ocean_water_volume_m3.toExponential(2)} m³ (${diagnostics.earth_ocean_equivalent.toFixed(2)}×)`} />
           {diagnostics.validity_warnings.length > 0 && (

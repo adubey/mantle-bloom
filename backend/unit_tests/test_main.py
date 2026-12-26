@@ -3620,6 +3620,7 @@ def test_planet_generate_and_controls_surface(client):
         "obliquity_wobble_period_years": 20000.0, "moon_count": 2,
         "moon_size_earth_moons": 1.2, "day_length_hours": 30.0,
         "year_length_earth_years": 2.0,
+        "eccentricity": 0.1, "perihelion_longitude_deg": 90.0,
     })
     world = _default_session.world
     assert world.planet_radius_km == 6371.0
@@ -3635,8 +3636,15 @@ def test_planet_generate_and_controls_surface(client):
     assert world.moon_size_earth_moons == 1.2
     assert world.day_length_hours == 30.0
     assert world.year_length_earth_years == 2.0
+    assert world.eccentricity == 0.1
+    assert world.perihelion_longitude_deg == 90.0
 
     state = client.get("/world/controls").json()
+    assert state["eccentricity"] == 0.1
+    assert state["perihelion_longitude_deg"] == 90.0
+    assert state["orbit_mean_flux_factor"] == pytest.approx(1.0 / (1.0 - 0.1**2) ** 0.5)
+    assert state["perihelion_flux_ratio"] == pytest.approx(1.0 / 0.9**2)
+    assert state["aphelion_flux_ratio"] == pytest.approx(1.0 / 1.1**2)
     assert state["planet_radius_km"] == 6371.0
     assert state["star_temperature_k"] == 4500.0
     assert state["moon_count"] == 2
@@ -3676,6 +3684,9 @@ def test_planet_generate_and_controls_surface(client):
 
     # Out-of-range live and generation fields return 400.
     assert client.post("/world/controls", json={"greenhouse_optical_depth": 3.0}).status_code == 400
+    assert client.post("/world/controls", json={"eccentricity": 0.5}).status_code == 400
+    assert client.post("/world/controls", json={"perihelion_longitude_deg": 400.0}).status_code == 400
+    assert client.post("/world/generate", json={"seed": 12, "eccentricity": 0.5}).status_code == 400
     assert client.post("/world/generate", json={"seed": 12, "greenhouse_optical_depth": 3.0}).status_code == 400
     assert client.post("/world/generate", json={"seed": 12, "planet_radius_km": 1000.0}).status_code == 400
     assert client.post("/world/generate", json={"seed": 12, "surface_gravity_m_s2": 50.0}).status_code == 400

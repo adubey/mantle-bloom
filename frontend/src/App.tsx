@@ -168,6 +168,8 @@ function planetValuesFromControls(controls: ControlsState): PlanetValues {
     moonSizeEarthMoons: controls.moon_size_earth_moons,
     dayLengthHours: controls.day_length_hours,
     yearLengthEarthYears: controls.year_length_earth_years,
+    eccentricity: controls.eccentricity,
+    perihelionLongitudeDeg: controls.perihelion_longitude_deg,
   };
 }
 // MIN_PLATES matches backend app/plates.py's MIN_AUTO_PLATES; the manual slider deliberately
@@ -2036,6 +2038,8 @@ export default function App() {
               moonSizeEarthMoons: planetGenerate.moonSizeEarthMoons,
               dayLengthHours: planetGenerate.dayLengthHours,
               yearLengthEarthYears: planetGenerate.yearLengthEarthYears,
+              eccentricity: planetGenerate.eccentricity,
+              perihelionLongitudeDeg: planetGenerate.perihelionLongitudeDeg,
               nodeDensity: detail,
               initialSoilMaturity: initialSoilMaturityPercent / 100,
               climateDensity: climateDensityForDetail(detail),

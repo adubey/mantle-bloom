@@ -204,7 +204,11 @@ default Earth world whose first step performs that rebalance. Issue #1290 adds
 worlds with `year_length_earth_years != 1.0` see updated sea-ice diagnosis. On load,
 `persistence._backfill_climate_forcing` populates the missing forcing field from the
 validated `world.year_length_earth_years` and refreshes `climate_cache.biome_ids` when
-`P != 1.0`, while leaving #1295 pending/climate-off saves untouched.
+`P != 1.0`, while leaving #1295 pending/climate-off saves untouched. It also adds
+`World.eccentricity` (default `0.0`), `World.perihelion_longitude_deg` (default `282.9`),
+and matching `ClimateForcing` fields (`eccentricity=0.0`, `perihelion_sin_mean=0.0`), so
+older circular-orbit saves load and stay bit-identical. Out-of-range legacy scalars clamp via
+`planet.clamp_field` (including huge integers without overflowing).
 
 **Fields a build retires.** A v5 save rebuilds each saved dataclass, such as the hydrology
 cache, from its saved fields, so a field this build no longer declares would fail the load.

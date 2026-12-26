@@ -718,6 +718,8 @@ export interface GenerateWorldOptions {
   moonSizeEarthMoons?: number;
   dayLengthHours?: number;
   yearLengthEarthYears?: number;
+  eccentricity?: number;
+  perihelionLongitudeDeg?: number;
   nodeDensity: number;
   initialSoilMaturity: number;
   climateDensity: number;
@@ -744,7 +746,7 @@ export function generateWorld(worldId: WorldId, options: GenerateWorldOptions): 
     planetRadiusKm, surfaceGravityMS2, atmospherePressureBar, greenhouseOpticalDepth,
     waterInventoryMultiplier, solarMultiplier, starTemperatureK, obliquityWobbleDeg,
     obliquityWobblePeriodYears, moonCount, moonSizeEarthMoons, dayLengthHours,
-    yearLengthEarthYears,
+    yearLengthEarthYears, eccentricity, perihelionLongitudeDeg,
   } = options;
   return fetch(`${worldBase(API_BASE, worldId)}/generate`, {
     method: "POST",
@@ -772,6 +774,8 @@ export function generateWorld(worldId: WorldId, options: GenerateWorldOptions): 
       moon_size_earth_moons: moonSizeEarthMoons,
       day_length_hours: dayLengthHours,
       year_length_earth_years: yearLengthEarthYears,
+      eccentricity,
+      perihelion_longitude_deg: perihelionLongitudeDeg,
       node_density: nodeDensity,
       initial_soil_maturity: initialSoilMaturity,
       climate_density: climateDensity,
@@ -901,7 +905,9 @@ export type PlanetLiveKey =
   | "moonCount"
   | "moonSizeEarthMoons"
   | "dayLengthHours"
-  | "yearLengthEarthYears";
+  | "yearLengthEarthYears"
+  | "eccentricity"
+  | "perihelionLongitudeDeg";
 export type PlanetLiveControls = Partial<Record<PlanetLiveKey, number>>;
 
 export type PlanetValues = {
@@ -918,6 +924,8 @@ export type PlanetValues = {
   moonSizeEarthMoons: number;
   dayLengthHours: number;
   yearLengthEarthYears: number;
+  eccentricity: number;
+  perihelionLongitudeDeg: number;
 };
 
 export type PlanetDiagnostics = {
@@ -935,6 +943,9 @@ export type PlanetDiagnostics = {
   effective_axial_tilt_deg: number;
   boiling_point_c: number;
   year_length_days: number;
+  orbit_mean_flux_factor: number;
+  perihelion_flux_ratio: number;
+  aphelion_flux_ratio: number;
   earth_ocean_volume_m3: number;
   ocean_water_volume_m3: number;
   liquid_ocean_water_volume_m3: number;
@@ -955,6 +966,8 @@ const PLANET_LIVE_WIRE: Record<PlanetLiveKey, string> = {
   moonSizeEarthMoons: "moon_size_earth_moons",
   dayLengthHours: "day_length_hours",
   yearLengthEarthYears: "year_length_earth_years",
+  eccentricity: "eccentricity",
+  perihelionLongitudeDeg: "perihelion_longitude_deg",
 };
 
 export type ControlsState = {
@@ -999,6 +1012,8 @@ export type ControlsState = {
   moon_size_earth_moons: number;
   day_length_hours: number;
   year_length_earth_years: number;
+  eccentricity: number;
+  perihelion_longitude_deg: number;
   axial_tilt_deg: number;
   last_step_years: number;
   // True when the update was queued on the server because an animation is in progress (#1033).

@@ -378,6 +378,8 @@ class GenerateRequest(BaseModel):
     moon_size_earth_moons: float | None = None
     day_length_hours: float | None = None
     year_length_earth_years: float | None = None
+    eccentricity: float | None = None
+    perihelion_longitude_deg: float | None = None
 
 
 class StepRequest(BaseModel):
@@ -538,6 +540,8 @@ class ControlsRequest(BaseModel):
     moon_size_earth_moons: float | None = None
     day_length_hours: float | None = None
     year_length_earth_years: float | None = None
+    eccentricity: float | None = None
+    perihelion_longitude_deg: float | None = None
     planet_radius_km: float | None = None
     surface_gravity_m_s2: float | None = None
 
@@ -1487,6 +1491,8 @@ def generate(world_id: str, req: GenerateRequest) -> StreamingResponse:
                 moon_size_earth_moons=req.moon_size_earth_moons,
                 day_length_hours=req.day_length_hours,
                 year_length_earth_years=req.year_length_earth_years,
+                eccentricity=req.eccentricity,
+                perihelion_longitude_deg=req.perihelion_longitude_deg,
             )
             # Labels come from the spans inside the work (trace.py), merged with the
             # generator's messages on a worker thread so they arrive as the work starts.
@@ -2827,6 +2833,7 @@ PLANET_CONTROL_FIELDS = (
     "greenhouse_optical_depth", "water_inventory_multiplier", "solar_multiplier",
     "star_temperature_k", "obliquity_wobble_deg", "obliquity_wobble_period_years",
     "moon_count", "moon_size_earth_moons", "day_length_hours", "year_length_earth_years",
+    "eccentricity", "perihelion_longitude_deg",
 )
 PLANET_CREATION_ONLY_FIELDS = ("planet_radius_km", "surface_gravity_m_s2")
 
@@ -2987,6 +2994,7 @@ def _apply_planet_controls(world: World, req: ControlsRequest) -> None:
         "atmosphere_pressure_bar", "greenhouse_optical_depth", "star_temperature_k",
         "obliquity_wobble_deg", "obliquity_wobble_period_years", "moon_size_earth_moons",
         "day_length_hours", "year_length_earth_years",
+        "eccentricity", "perihelion_longitude_deg",
     ):
         value = getattr(req, name)
         if value is not None:
@@ -3002,7 +3010,7 @@ _CLIMATE_FORCING_CONTROLS = (
     "sea_level_m", "solar_multiplier", "ice_age_period_years", "wind_model", "water_inventory_multiplier",
     "atmosphere_pressure_bar", "greenhouse_optical_depth", "star_temperature_k", "obliquity_wobble_deg",
     "obliquity_wobble_period_years", "moon_count", "moon_size_earth_moons", "day_length_hours",
-    "year_length_earth_years",
+    "year_length_earth_years", "eccentricity", "perihelion_longitude_deg",
 )
 
 
@@ -3149,6 +3157,7 @@ def planet_controls_state(world: World) -> dict:
     water = eustasy.water_inventory_readout(world)
     star = planet.star_spectrum(world.star_temperature_k)
     tidal = planet.tidal_index(world)
+    peri_flux, aph_flux = planet.perihelion_aphelion_flux_ratios(world)
     return {
         "planet_radius_km": world.planet_radius_km,
         "surface_gravity_m_s2": world.surface_gravity_m_s2,
@@ -3164,6 +3173,8 @@ def planet_controls_state(world: World) -> dict:
         "moon_size_earth_moons": world.moon_size_earth_moons,
         "day_length_hours": world.day_length_hours,
         "year_length_earth_years": world.year_length_earth_years,
+        "eccentricity": world.eccentricity,
+        "perihelion_longitude_deg": world.perihelion_longitude_deg,
         "axial_tilt_deg": world.axial_tilt_deg,
         "last_step_years": world.last_step_years,
         "planet_mass_earth": planet.mass_earth(world),
@@ -3180,6 +3191,9 @@ def planet_controls_state(world: World) -> dict:
         "effective_axial_tilt_deg": planet.effective_axial_tilt_deg(world),
         "boiling_point_c": planet.boiling_point_c(world.atmosphere_pressure_bar),
         "year_length_days": world.year_length_earth_years * planet.EARTH_YEAR_DAYS,
+        "orbit_mean_flux_factor": planet.orbit_mean_flux_factor(world),
+        "perihelion_flux_ratio": peri_flux,
+        "aphelion_flux_ratio": aph_flux,
         "earth_ocean_volume_m3": planet.EARTH_OCEAN_VOLUME_M3,
         "ocean_water_volume_m3": water["ocean_water_volume_m3"],
         "liquid_ocean_water_volume_m3": water["liquid_ocean_water_volume_m3"],

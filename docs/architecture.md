@@ -606,7 +606,7 @@ feeds, caches and checkpoint. The simulation model itself stays per-`World` as b
 - RFC 0025 planet scalars (`planet_radius_km`, `surface_gravity_m_s2`, `atmosphere_pressure_bar`,
   `greenhouse_optical_depth`, `water_inventory_multiplier`, `reference_water_volume_m3`,
   `star_temperature_k`, `obliquity_wobble_deg`/`period`, `last_step_years`, `moon_count`/`size`,
-  `day_length_hours`, `year_length_earth_years`) -- plain Earth-default scalars interpreted by
+  `day_length_hours`, `year_length_earth_years`, `eccentricity`, `perihelion_longitude_deg`) -- plain Earth-default scalars interpreted by
   `planet.py`; radius/gravity are creation-only, the forcing controls are live-editable. The
   climate snapshot also stores a `ClimateForcing` snapshot so paused-climate renders use the
   forcing that solved the cached fields.

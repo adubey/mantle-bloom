@@ -54,6 +54,8 @@ export const DEFAULT_PLANET_VALUES: PlanetValues = {
   moonSizeEarthMoons: 1,
   dayLengthHours: 23.9345,
   yearLengthEarthYears: 1,
+  eccentricity: 0,
+  perihelionLongitudeDeg: 282.9,
 };
 
 // The controls payload a freshly generated world needs so its stored values
