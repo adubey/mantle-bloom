@@ -2,8 +2,8 @@
 """RFC 0016 G0: explain the interim glacier account's release from the model ice's own budget.
 
 The account releases the fraction of opening model ice lost each step, so its size follows the
-ice model's budget. This replays a save and records the raw `IceLedger`, splits calving by the
-branch that produced it, and locates each step's calving.
+ice model's budget. This replays a save and records the raw `IceLedger`, reports opening
+flotation and locates each step's calving.
 
 Example:
 
@@ -33,20 +33,6 @@ def main() -> None:
     from app.hydroclimate import ice_sheet  # noqa: E402
 
     result["steps"] = []
-    branch = {"saturated_excess_m3": 0.0, "final_afloat_m3": 0.0}
-    original_shed, original_guard = ice_sheet._shed_excess, ice_sheet._guard_body
-
-    def shed(out, body, excess, margin, marine, area):
-        before = body.calved_m3
-        original_shed(out, body, excess, margin, marine, area)
-        branch["saturated_excess_m3"] += body.calved_m3 - before
-
-    def guard(out, body, bed, area, sea_level_m, is_ocean):
-        before = body.calved_m3
-        original_guard(out, body, bed, area, sea_level_m, is_ocean)
-        branch["final_afloat_m3"] += body.calved_m3 - before
-
-    ice_sheet._shed_excess, ice_sheet._guard_body = shed, guard
     original_step = ice_sheet.step_ice
     stray_anatomy = {}
 
@@ -86,9 +72,6 @@ def main() -> None:
             "step": len(result["steps"]) + 1,
             "ledger": ledger,
             "ice_residual_m3": ice.ledger.residual_m3,
-            "calving_branches_m3": {
-                **branch, "stray_at_step_start_m3": total - sum(branch.values()),
-            },
             "calving_nodes": int(hit.sum()),
             "nodes_for_half_of_calving": int(np.searchsorted(cumulative, total / 2.0)) + 1 if total else 0,
             "calving_on_ocean_share": float(calved[hydro.is_ocean].sum()) / max(total, 1.0),
@@ -98,7 +81,6 @@ def main() -> None:
             "stray_anatomy": dict(stray_anatomy),
             "largest_bodies_calved_m3": sorted((b.calved_m3 for b in ice.bodies), reverse=True)[:5],
         })
-        branch.update(saturated_excess_m3=0.0, final_afloat_m3=0.0)
 
     run_replay(world, args, result, snapshot, after_step, lambda _steps: {})
 

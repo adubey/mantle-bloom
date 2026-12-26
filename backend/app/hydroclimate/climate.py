@@ -480,8 +480,7 @@ def _smooth_along_coast(u: np.ndarray, v: np.ndarray, is_ocean: np.ndarray, lat_
     """Jacobi neighbor-average (ocean-only), re-deflected each pass, leaking a small
     fraction back toward the ambient (pre-deflection) value each pass so the deflection's
     reach along a coast is real but bounded, not an unbounded diffusion of the whole basin."""
-    if (_climate_rust.has_kernel("smooth_along_coast_rs")
-        and _climate_rust.supports_grid(is_ocean, u, v, ambient_u, ambient_v)
+    if (_climate_rust.supports_grid(is_ocean, u, v, ambient_u, ambient_v)
         and _climate_rust.supports_lat(lat_deg, is_ocean.shape[0])):
         return _climate_rust.smooth_along_coast(
             u, v, is_ocean, lat_deg, ambient_u, ambient_v,

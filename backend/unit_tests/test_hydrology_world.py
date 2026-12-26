@@ -1944,14 +1944,14 @@ def test_march_sea_level_resolve_uses_the_seeded_mask(monkeypatch):
     # ocean, the budget clamps to 0, and the bisection early-returns before any mask
     # call at all.
     calls = []
-    real = eustasy._seeded_flood_levels
+    real = eustasy._glacier_rust.solve_sea_level_connected
 
+    def spy(elevations, areas, volume, seed, neighbors, **kwargs):
+        if kwargs.get("rust_graph") is not None:
+            calls.append((len(elevations), len(seed)))
+        return real(elevations, areas, volume, seed, neighbors, **kwargs)
 
-    def spy(elevations, neighbor_idx, seed, adjacency=None):
-        calls.append((len(elevations), len(seed)))
-        return real(elevations, neighbor_idx, seed, adjacency)
-
-    monkeypatch.setattr(eustasy, "_seeded_flood_levels", spy)
+    monkeypatch.setattr(eustasy._glacier_rust, "solve_sea_level_connected", spy)
     world = generate_world(seed=42, num_plates=2, node_density=0.25, climate_density=0.25, fluid_density=0.25)
     step_world(world, 5_000)
     assert calls, "no re-solve reached the seeded mask"

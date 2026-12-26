@@ -1,20 +1,13 @@
-"""Native steady LFPM and its SciPy oracle for RFC 0022 (#1088)."""
+"""Native steady LFPM for RFC 0022 (#1088)."""
 from dataclasses import dataclass
-import os
 
 import numpy as np
 
 from ..healpix_faces import HealpixFaces
-from .lfpm_reference import (
-    LFPMReferenceResult, solve_lfpm_humidity_graph_reference, solve_lfpm_reference,
-)
+from .._native import require_rust
+from .lfpm_reference import LFPMReferenceResult
 
-try:
-    if os.environ.get("MANTLE_BLOOM_DISABLE_RUST") == "1":
-        raise ImportError
-    from mantle_bloom_rust import solve_lfpm_rs
-except ImportError:
-    solve_lfpm_rs = None
+solve_lfpm_rs = require_rust("solve_lfpm_rs").solve_lfpm_rs
 
 
 @dataclass(frozen=True)
@@ -51,13 +44,6 @@ def solve_lfpm(
     max_active: int = 100,
 ) -> LFPMSolution:
     """Solve one prepared season. Keep SST, beta forcing and reservoir ownership upstream."""
-    if solve_lfpm_rs is None:
-        water = solve_lfpm_reference(
-            faces, normal_wind_m_s, diffusivity_m2_s, beta, tau_c_s, tau_f_s,
-            evaporation_kg_m2_s, recycling, evap_rate_s, saturation_kg_m2, max_active,
-        )
-        return LFPMSolution(water, "scipy")
-
     n = 12 * faces.nside**2
     area = 4 * np.pi * faces.planet_radius_m**2 / n
     wind = np.broadcast_to(normal_wind_m_s, faces.length_m.shape)
@@ -85,8 +71,6 @@ def solve_lfpm_rates(n, pairs, rates, beta, tau_c_s, tau_f_s, evaporation_kg_m2_
     With the native solver, a malformed optional ``initial`` array raises
     ``ValueError("invalid LFPM warm start")``.
     """
-    if solve_lfpm_rs is None:
-        raise RuntimeError("Native transfer-graph solve requires mantle_bloom_rust")
     fields = np.column_stack(np.broadcast_arrays(
         beta, recycling, evaporation_kg_m2_s, evap_rate_s, saturation_kg_m2, np.zeros(n),
     )[:-1]).astype(float, copy=False)
@@ -130,18 +114,6 @@ def solve_lfpm_humidity_rates(n, pairs, rates, beta, tau_c_s, tau_f_s, *,
                               initial=None, paired_layer_size=None, coarse_layer_size=None,
                               coarse_start=False):
     """Solve the humidity-PDF closure; invalid ndarray warm states are treated as absent."""
-    if solve_lfpm_rs is None:
-        water = solve_lfpm_humidity_graph_reference(
-            n, np.asarray(pairs), np.asarray(rates), beta, tau_c_s, tau_f_s,
-            recycling=recycling, evap_rate_s=evap_rate_s, saturation_kg_m2=saturation_kg_m2,
-            cloud_saturation_kg_m2=cloud_saturation_kg_m2,
-            humidity_spread_fraction=humidity_spread_fraction,
-            background_exchange_fraction=background_exchange_fraction,
-            evaporation_kg_m2_s=evaporation_kg_m2_s, tolerance=humidity_tolerance,
-            max_iterations=max_nonlinear,
-        )
-        return LFPMSolution(water, "scipy", relative_linear_residual=None,
-                            closure_iterations=water.iterations)
     fields = np.column_stack(np.broadcast_arrays(
         beta, recycling, evaporation_kg_m2_s, evap_rate_s, saturation_kg_m2,
         cloud_saturation_kg_m2, humidity_spread_fraction, background_exchange_fraction, np.zeros(n),

@@ -2012,8 +2012,7 @@ def render(
     from . import _render_rust
 
     if (
-        _render_rust.RUST_AVAILABLE
-        and view in _render_rust.RUST_RENDER_VIEWS
+        view in _render_rust.RUST_RENDER_VIEWS
         and projection in _render_rust.RUST_RENDER_PROJECTIONS
         and render_image.render_png is render_image._ORIG_RENDER_PNG
         and render_image.render_png_base64 is render_image._ORIG_RENDER_PNG_BASE64

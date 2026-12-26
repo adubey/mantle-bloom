@@ -1,4 +1,4 @@
-"""Compare Rust and Python fallback latency for the fault-kernel wrappers.
+"""Measure fault-kernel wrapper latency.
 
 Run from the repository root with `backend/.venv/bin/python bin/debug/bench_fault_kernels.py`.
 This deterministic microbenchmark is useful for attribution, but its synthetic call sizes are
@@ -69,22 +69,13 @@ def _median_us(function, args, kwargs, loops):
 
 
 def main():
-    rust = kernels._rust
-    if rust is None:
-        raise SystemExit("Rust extension is not available")
     for name, args, kwargs in _calls():
         function = getattr(kernels, name)
         loops = 200 if name in {
             "quake_magnitude", "moment_magnitude", "unloading_stress",
             "boundary_strands", "resample_boundary",
         } else 50
-        kernels._rust = rust
-        rust_us = _median_us(function, args, kwargs, loops)
-        kernels._rust = None
-        python_us = _median_us(function, args, kwargs, loops)
-        print(f"{name:20s} Rust={rust_us:9.2f} us Python={python_us:9.2f} us "
-              f"speedup={python_us / rust_us:5.2f}x")
-    kernels._rust = rust
+        print(f"{name:20s} Rust={_median_us(function, args, kwargs, loops):9.2f} us")
 
 
 if __name__ == "__main__":

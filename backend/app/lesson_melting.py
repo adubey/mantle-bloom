@@ -55,6 +55,7 @@ FINGERPRINT_MANIFEST = (
     "backend/app/plumes.py",
     "backend/app/slabs.py",
     "backend/app/sparse_quad_patch.py",
+    "backend/app/_native.py",
     "backend/app/spatial_index.py",
     "backend/app/surface_fields.py",
     "backend/app/terranes.py",

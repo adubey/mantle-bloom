@@ -321,25 +321,7 @@ def _flood(order_edges, seeds_level: np.ndarray, elevation: np.ndarray, gradient
     """Priority flood from every node with a finite `seeds_level`: the lowest level each node
     can drain at, rising by `gradient` (m per edge, per entry of `order_edges`'s data) along
     each step. `order_edges` lists, for each node, the nodes that hold it as a neighbour."""
-    if _generation_rust.has_kernel("priority_flood_rs"):
-        return _generation_rust.priority_flood(order_edges.indptr, order_edges.indices, gradient, seeds_level, elevation)
-    indptr, indices = order_edges.indptr.tolist(), order_edges.indices.tolist()
-    rise = [0.0] * len(indices) if gradient is None else gradient.tolist()
-    level = seeds_level.tolist()
-    z = elevation.tolist()
-    heap = [(level[i], i) for i in np.flatnonzero(np.isfinite(seeds_level)).tolist()]
-    heapq.heapify(heap)
-    while heap:
-        here, i = heapq.heappop(heap)
-        if here > level[i]:
-            continue
-        for e in range(indptr[i], indptr[i + 1]):
-            j = indices[e]
-            reach = max(z[j], here + rise[e])
-            if reach < level[j]:
-                level[j] = reach
-                heapq.heappush(heap, (reach, j))
-    return np.asarray(level)
+    return _generation_rust.priority_flood(order_edges.indptr, order_edges.indices, gradient, seeds_level, elevation)
 
 
 def _kept_basin_floors(

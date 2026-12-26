@@ -65,7 +65,6 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 import numpy as np
-from scipy.spatial import cKDTree
 
 from . import continental_ledger, lithosphere, planet, spatial_index, trace
 from .elevation_lines import (
@@ -76,10 +75,9 @@ from .elevation_lines import (
     line_spacing_rad,
 )
 
-try:
-    import mantle_bloom_rust as _rust
-except ImportError:
-    _rust = None
+from ._native import require_rust
+
+_rust = require_rust("magma_allocate_rs", "magma_destination_pairs_rs")
 
 
 if TYPE_CHECKING:
@@ -136,7 +134,6 @@ class _ContinentalNodeIndex:
         hc_m: np.ndarray,
         area_m2: np.ndarray,
     ) -> None:
-        self._tree = None
         self.xyz = xyz
         self.plate_id = plate_id
         self.flat_index = flat_index
@@ -145,13 +142,6 @@ class _ContinentalNodeIndex:
 
     def __len__(self) -> int:
         return len(self.xyz)
-
-    @property
-    def tree(self):
-        """Build the scipy tree only for the Python fallback (#1042)."""
-        if self._tree is None and len(self.xyz):
-            self._tree = cKDTree(self.xyz)
-        return self._tree
 
 
 def _build_continental_node_index(world: "World") -> _ContinentalNodeIndex:
@@ -196,42 +186,13 @@ def _weighted_destination_pairs(
     zero at `MAGMA_TRANSPORT_RANGE_KM`. Distance is the plain cKDTree chord distance over
     unit-sphere points, times `PLANET_RADIUS_KM`; at this regional scale the chord/arc error is
     well under 1%."""
-    # Use the same scipy distance rounding probed by the shared index. If Rust is
-    # disabled, absent, or stale, retain the original scipy implementation (#1042).
-    kernel = getattr(_rust, "magma_destination_pairs_rs", None)
-    if kernel is not None and spatial_index.RUST_AVAILABLE:
-        return kernel(
-            np.ascontiguousarray(parcel_origins_xyz, dtype=np.float64),
-            np.ascontiguousarray(dest_index.xyz, dtype=np.float64),
-            np.ascontiguousarray(dest_index.hc_m, dtype=np.float64),
-            range_rad, float(planet_radius_km), MAGMA_TRANSPORT_RANGE_KM,
-            lithosphere.REFERENCE_HC_CONTINENTAL_M, spatial_index.FUSED,
-        )
-
-    origin_tree = cKDTree(parcel_origins_xyz)
-    candidates = origin_tree.query_ball_tree(dest_index.tree, range_rad)
-
-    parcel_idx_chunks, dest_idx_chunks, weight_chunks = [], [], []
-    for p, dest_candidates in enumerate(candidates):
-        if not dest_candidates:
-            continue
-        # The native radius query returns ascending indices; use that same order for
-        # the sequential parcel and destination reductions on both paths (#1042).
-        dest_candidates = np.sort(np.asarray(dest_candidates))
-        dist_km = np.linalg.norm(parcel_origins_xyz[p] - dest_index.xyz[dest_candidates], axis=1) * float(planet_radius_km)
-        thinness = np.clip(lithosphere.REFERENCE_HC_CONTINENTAL_M - dest_index.hc_m[dest_candidates], 0.0, None)
-        falloff = np.clip(1.0 - dist_km / MAGMA_TRANSPORT_RANGE_KM, 0.0, 1.0)
-        weight = thinness * falloff
-        keep = weight > 0.0
-        if not np.any(keep):
-            continue
-        parcel_idx_chunks.append(np.full(int(np.count_nonzero(keep)), p))
-        dest_idx_chunks.append(dest_candidates[keep])
-        weight_chunks.append(weight[keep])
-
-    if not parcel_idx_chunks:
-        return np.zeros(0, dtype=int), np.zeros(0, dtype=int), np.zeros(0)
-    return np.concatenate(parcel_idx_chunks), np.concatenate(dest_idx_chunks), np.concatenate(weight_chunks)
+    return _rust.magma_destination_pairs_rs(
+        np.ascontiguousarray(parcel_origins_xyz, dtype=np.float64),
+        np.ascontiguousarray(dest_index.xyz, dtype=np.float64),
+        np.ascontiguousarray(dest_index.hc_m, dtype=np.float64),
+        range_rad, float(planet_radius_km), MAGMA_TRANSPORT_RANGE_KM,
+        lithosphere.REFERENCE_HC_CONTINENTAL_M, spatial_index.FUSED,
+    )
 
 
 def _allocate_magma(
@@ -244,7 +205,6 @@ def _allocate_magma(
     unplaceable melt stays in the parcel instead of disappearing from its mass account (#205).
     """
     cap_hc = max(MAGMA_DEPOSIT_RATE_M_PER_MYR * banked_myr, 0.0)
-    kernel = getattr(_rust, "magma_allocate_rs", None)
     # NumPy propagates NaNs through clipping and minimum; Rust's f64 min/max do not.
     # Keep malformed inputs on the authoritative Python path (#1042).
     valid = (
@@ -254,8 +214,8 @@ def _allocate_magma(
         and np.all(parcel_volume >= 0.0)
         and np.all(dest_index.area_m2 > 0.0)
     )
-    if kernel is not None and spatial_index.RUST_AVAILABLE and valid:
-        return kernel(
+    if valid:
+        return _rust.magma_allocate_rs(
             np.ascontiguousarray(parcel_idx, dtype=np.int64), np.ascontiguousarray(dest_idx, dtype=np.int64),
             np.ascontiguousarray(weight, dtype=np.float64), np.ascontiguousarray(parcel_volume, dtype=np.float64),
             np.ascontiguousarray(dest_index.area_m2, dtype=np.float64), np.ascontiguousarray(dest_index.hc_m, dtype=np.float64),

@@ -1,11 +1,7 @@
-"""`SpatialIndex` matches `cKDTree` bit for bit on both backends (#1042)."""
+"""`SpatialIndex` matches `cKDTree` bit for bit (#1042)."""
 
 import copy
-import os
 import pickle
-import subprocess
-import sys
-from pathlib import Path
 
 import numpy as np
 import pytest
@@ -14,22 +10,9 @@ from scipy.spatial import cKDTree
 from app import spatial_index
 from app.spatial_index import SpatialIndex
 
-needs_rust = pytest.mark.skipif(not spatial_index.RUST_AVAILABLE, reason="Rust extension unavailable")
-
-
 def _sphere(rng, n):
     points = rng.normal(size=(n, 3))
     return points / np.linalg.norm(points, axis=1)[:, None]
-
-
-@pytest.fixture(params=["rust", "scipy"])
-def backend(request, monkeypatch):
-    if request.param == "rust":
-        if not spatial_index.RUST_AVAILABLE:
-            pytest.skip("Rust extension unavailable")
-    else:
-        monkeypatch.setattr(spatial_index, "_KdIndex", None)
-    return request.param
 
 
 @pytest.fixture
@@ -39,13 +22,9 @@ def cloud():
     return _sphere(rng, 3000), _sphere(rng, 2500)
 
 
-def test_backend_fixture_selects_backend(backend, cloud):
-    assert SpatialIndex(cloud[0]).backend == backend
-
-
 @pytest.mark.parametrize("k", [1, 2, 9])
 @pytest.mark.parametrize("bound", [np.inf, 0.03])
-def test_query_matches_ckdtree(backend, cloud, k, bound):
+def test_query_matches_ckdtree(cloud, k, bound):
     points, queries = cloud
     expected = cKDTree(points).query(queries, k=k, distance_upper_bound=bound)
     actual = SpatialIndex(points).query(queries, k=k, distance_upper_bound=bound)
@@ -54,7 +33,7 @@ def test_query_matches_ckdtree(backend, cloud, k, bound):
         np.testing.assert_array_equal(got, want)
 
 
-def test_clustered_cloud_queried_from_the_whole_sphere(backend):
+def test_clustered_cloud_queried_from_the_whole_sphere():
     """A plate- or land-shaped cluster queried from everywhere, the shape whose far queries a
     split-plane-only bound could not prune: answers still match `cKDTree` exactly."""
     rng = np.random.default_rng(5)
@@ -66,7 +45,7 @@ def test_clustered_cloud_queried_from_the_whole_sphere(backend):
             np.testing.assert_array_equal(got, want)
 
 
-def test_query_shapes_and_scalars(backend, cloud):
+def test_query_shapes_and_scalars(cloud):
     points, queries = cloud
     tree, index = cKDTree(points), SpatialIndex(points)
     d, i = index.query(queries[0])
@@ -77,7 +56,7 @@ def test_query_shapes_and_scalars(backend, cloud):
             np.testing.assert_array_equal(got, want)
 
 
-def test_query_rank_lists_match_ckdtree(backend, cloud):
+def test_query_rank_lists_match_ckdtree(cloud):
     points, queries = cloud
     tree, index = cKDTree(points), SpatialIndex(points)
     for ranks in ([1], [1, 2, 3], [2, 5], [3, 1]):
@@ -87,13 +66,13 @@ def test_query_rank_lists_match_ckdtree(backend, cloud):
                 np.testing.assert_array_equal(got, want)
 
 
-def test_query_misses_are_inf_and_n(backend, cloud):
+def test_query_misses_are_inf_and_n(cloud):
     points, queries = cloud
     d, i = SpatialIndex(points).query(queries, distance_upper_bound=1e-9)
     assert np.all(np.isinf(d)) and np.all(i == len(points))
 
 
-def test_ball_point_matches_ckdtree(backend, cloud):
+def test_ball_point_matches_ckdtree(cloud):
     points, queries = cloud
     tree, index = cKDTree(points), SpatialIndex(points)
     radii = np.random.default_rng(7).uniform(0.0, 0.08, len(queries))
@@ -109,7 +88,7 @@ def test_ball_point_matches_ckdtree(backend, cloud):
         np.testing.assert_array_equal(index.query_ball_point(queries, r, return_length=True), tree.query_ball_point(queries, r, return_length=True))
 
 
-def test_ball_point_single_point_is_sorted_list(backend, cloud):
+def test_ball_point_single_point_is_sorted_list(cloud):
     points, queries = cloud
     expected = cKDTree(points).query_ball_point(queries[0], 0.1)
     actual = SpatialIndex(points).query_ball_point(queries[0], 0.1)
@@ -117,13 +96,13 @@ def test_ball_point_single_point_is_sorted_list(backend, cloud):
     assert SpatialIndex(points).query_ball_point(queries[0], 0.1, return_length=True) == len(expected)
 
 
-def test_ball_point_boundary_is_inclusive(backend):
+def test_ball_point_boundary_is_inclusive():
     points = np.array([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]])
     r = float(np.linalg.norm(points[0] - points[1]))
     assert SpatialIndex(points).query_ball_point(points[0], r) == cKDTree(points).query_ball_point(points[0], r) == [0, 1, 2]
 
 
-def test_query_pairs_matches_ckdtree(backend, cloud):
+def test_query_pairs_matches_ckdtree(cloud):
     points, _ = cloud
     tree, index = cKDTree(points), SpatialIndex(points)
     assert index.query_pairs(0.04) == tree.query_pairs(0.04)
@@ -132,7 +111,7 @@ def test_query_pairs_matches_ckdtree(backend, cloud):
     assert index.query_pairs(1e-9, output_type="ndarray").shape == (0, 2)
 
 
-def test_empty_index(backend):
+def test_empty_index():
     index = SpatialIndex(np.zeros((0, 3)))
     d, i = index.query(np.eye(3))
     np.testing.assert_array_equal(d, np.full(3, np.inf))
@@ -147,7 +126,7 @@ def _brute_knn(points, queries, k):
     return np.take_along_axis(d, order, axis=1), order
 
 
-def test_symmetric_ties_take_the_lowest_index(backend):
+def test_symmetric_ties_take_the_lowest_index():
     """Distinct points bit-identically equidistant from the query, the ties lattice symmetry
     makes: both backends keep the lowest-index ones, including where a tie straddles the k-th
     slot."""
@@ -168,7 +147,7 @@ def test_symmetric_ties_take_the_lowest_index(backend):
     assert np.all(bounded_d[0] == 0.25) and list(bounded_i[0]) == sorted(np.flatnonzero(np.isclose(np.linalg.norm(points, axis=1), 0.25)))[:4]
 
 
-def test_distances_that_collide_only_after_the_root_are_not_ties(backend):
+def test_distances_that_collide_only_after_the_root_are_not_ties():
     """Squared distances 1 + 2**-52 and 1 both have root 1.0: the nearer point still wins, as
     in `cKDTree` (review of #1058)."""
     points = np.array([[1.0, 2.0**-26, 0.0], [1.0, 0.0, 0.0]])
@@ -178,15 +157,7 @@ def test_distances_that_collide_only_after_the_root_are_not_ties(backend):
     np.testing.assert_array_equal(i2, [[1, 0]])
 
 
-def test_rounding_probe_reproduces_scipy():
-    rng = np.random.default_rng(12)
-    points, queries = _sphere(rng, 500), _sphere(rng, 5000)
-    expected, idx = cKDTree(points).query(queries)
-    assert spatial_index.FUSED is not None
-    np.testing.assert_array_equal(np.sqrt(spatial_index._squared_distances(queries, points[idx], spatial_index.FUSED)), expected)
-
-
-def test_api_edges_match_ckdtree(backend, cloud):
+def test_api_edges_match_ckdtree(cloud):
     """Review of #1058: one radius as a length-1 array for a single point, and integral float k."""
     points, queries = cloud
     tree, index = cKDTree(points), SpatialIndex(points)
@@ -199,7 +170,7 @@ def test_api_edges_match_ckdtree(backend, cloud):
         index.query(queries[:5], k=1.5)
 
 
-def test_index_owns_its_points(backend):
+def test_index_owns_its_points():
     points = np.array([[0.0, 0.0, 0.0], [2.0, 0.0, 0.0]])
     index = SpatialIndex(points)
     points[0] = [9.0, 0.0, 0.0]
@@ -207,7 +178,7 @@ def test_index_owns_its_points(backend):
     assert index.query([0.5, 0.0, 0.0]) == (0.5, 0)
 
 
-def test_exact_ties_take_the_lowest_index(backend):
+def test_exact_ties_take_the_lowest_index():
     rng = np.random.default_rng(3)
     base = _sphere(rng, 400)
     order = rng.permutation(800)
@@ -222,7 +193,6 @@ def test_exact_ties_take_the_lowest_index(backend):
     np.testing.assert_array_equal(pair, np.sort(np.stack([order[:400], order[400:]], axis=1), axis=1))
 
 
-@needs_rust
 def test_probe_reproduces_scipy_rounding():
     """The probed rounding reproduces scipy exactly on queries where the two roundings differ."""
     rng = np.random.default_rng(11)
@@ -233,7 +203,7 @@ def test_probe_reproduces_scipy_rounding():
     np.testing.assert_array_equal(fused if spatial_index.FUSED else plain, expected)
 
 
-def test_unsupported_queries_raise(backend, cloud):
+def test_unsupported_queries_raise(cloud):
     index = SpatialIndex(cloud[0])
     with pytest.raises(ValueError):
         index.query(cloud[1], p=1)
@@ -245,7 +215,7 @@ def test_unsupported_queries_raise(backend, cloud):
         SpatialIndex(np.zeros((4, 2)))
 
 
-def test_data_is_read_only_and_copies_share(backend, cloud):
+def test_data_is_read_only_and_copies_share(cloud):
     index = SpatialIndex(cloud[0])
     assert not index.data.flags.writeable and index.n == len(cloud[0])
     assert copy.copy(index) is index and copy.deepcopy(index) is index
@@ -253,11 +223,3 @@ def test_data_is_read_only_and_copies_share(backend, cloud):
     np.testing.assert_array_equal(restored.data, index.data)
     for got, want in zip(restored.query(cloud[1]), index.query(cloud[1]), strict=True):
         np.testing.assert_array_equal(got, want)
-
-
-def test_disable_rust_environment():
-    env = {**os.environ, "MANTLE_BLOOM_DISABLE_RUST": "1"}
-    subprocess.run(
-        [sys.executable, "-c", "from app import spatial_index as s; assert not s.RUST_AVAILABLE and s.SpatialIndex([[1.0, 0, 0]]).backend == 'scipy'"],
-        cwd=Path(__file__).resolve().parents[1], env=env, check=True,
-    )

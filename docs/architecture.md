@@ -3,7 +3,8 @@
 `backend/app/hydroclimate/climate_moisture.py` prepares the RFC 0022 seasonal
 HEALPix moisture solve. `lfpm_transport.py` assembles shared curved-face upwind
 advection and positive dual diffusion. `lfpm.py` calls the Rust vapor and cloud
-kernel, and `lfpm_reference.py` supplies the small-grid SciPy fallback.
+kernel. Offline diagnostics in `lfpm_reference.py` solve arbitrary sparse transport
+matrices with SciPy.
 `lfpm_remap.py` conserves effective rainfall through the nested grid and
 latitude–longitude interface transfers. `coupled_climate.py` projects the surface and
 current-advected SST to HEALPix and supplies cached rainfall for H2 vegetation recycling.
@@ -15,8 +16,16 @@ and [the Phase 2 checks](../analysis/issue1111/README.md).
 
 ## Stack
 
+The backend requires `mantle_bloom_rust`. Run `./bin/setup.sh` in each worktree.
+Each native consumer calls `_native.require_rust` at import to check the API version
+and the exports it uses. When changing an existing signature incompatibly, bump the
+version in both `backend/rust/src/lib.rs` and `backend/app/_native.py`. To force a
+rebuild, run `backend/.venv/bin/python bin/build_rust.py --locked` and restart the
+backend. Python still handles inputs outside the native kernels' contracts, including
+irregular latitude grids and overlapping river-routing buffers.
+
 - **Backend:** Python, FastAPI + uvicorn, numpy (rotation/vector math), scipy (`cKDTree`
-  for the point queries not yet on `spatial_index.SpatialIndex`, and as that index's fallback,
+  for point queries outside `spatial_index.SpatialIndex`,
   `scipy.cluster.vq.kmeans2` for split clustering,
   `scipy.sparse.csgraph.connected_components` for plate defragmentation), a compiled PyO3
   Rust extension (`backend/rust/`, imported as `mantle_bloom_rust` via
@@ -700,13 +709,13 @@ spatial_index.py   SpatialIndex, the shared 3D point index (#1042): `cKDTree`'s 
                    flat CSR radius queries (`query_ball_point_csr`), and the shared query_workers
                    parallelism policy (also re-exported by plates.py). Backed by
                    `mantle_bloom_rust.KdIndex` (`backend/rust/src/spatial/`, the same tree the
-                   Rust renderer uses), or a `cKDTree` without the extension. Behind
+                   Rust renderer uses). Behind
                    `Plate.get_node_kdtree`, `Plate.get_bounding_polygon_tree`,
                    `plates.cached_node_position_tree` and the climate, hydrology, erosion,
                    gap-fill, frontier-growth, merge and render point queries
 rust/src/tectonics.rs  native boundary selection, collision-front grouping, adaptive-cell gap
                    coverage, and magma destination and allocation kernels; the Python modules
-                   retain fallbacks and own plate state and material bookkeeping (#1042)
+                   own plate state and material bookkeeping (#1042)
 plates.py          PlateSurface / Plate (ABC) -- node iteration and bulk field access, plate
                     identity and territory, `shift()` (per-turn Euler-pole refit + rotation),
                     the live per-plate outline used by the "Plates" map view, whole-world
@@ -812,9 +821,9 @@ faults.py            every-step intraplate fault-line lifecycle (stress-weighted
                      boundary classification; re-homed across merges/splits by
                      reconcile_faults from world.step_world; backs the "Plates & Faults" map
                      view (GET /worlds/{world_id}/faults, /worlds/{world_id}/fault_at) -- see simulation-model/lithosphere.md
-_faults_rust.py      optional native fault geometry, conservative crust transfer, boundary
+_faults_rust.py      native fault geometry, conservative crust transfer, boundary
                      classification and earthquake calculations (`backend/rust/src/faults.rs`);
-                     keeps NumPy fallbacks and seeded random draws in Python (#1046)
+                     keeps seeded random draws in Python (#1046)
 painted_world.py     reads a painted map (Generate World's "Human-made" tab, #1161) into land/
                      mountain masks, converts imported images (POST /worlds/paint/import), puts
                      the painted continents on the layout lattice and pins the generated
@@ -847,7 +856,7 @@ hydroclimate/insolation.py        the annual heating index, the W/m² insolation
                      climate_moisture.py take arrays without importing climate.py (#1184)
 hydroclimate/sea_ice.py           annual floating sea-ice state from the climate grid (RFC 0015 D6)
                      for map renders and the point inspector, with no stored mass
-hydroclimate/ocean.py             Rust-default conservative HEALPix C-grid finite-volume ocean solver (#234):
+hydroclimate/ocean.py             Rust conservative HEALPix C-grid finite-volume ocean solver (#234):
                      1.5-layer/barotropic shallow-water + donor-cell mixed-layer SST, skew-symmetric
                      Coriolis, semi-implicit drag, and surface Ekman velocity (`backend/rust/src/ocean.rs`)
 hydroclimate/reservoirs.py        residence-time arithmetic for the water lesson (#1220): stock, annual outward

@@ -2,7 +2,6 @@ import numpy as np
 import pytest
 from app.hydroclimate import biomes, climate, coupled_climate, sea_ice
 
-
 from app.world import World, generate_world, step_world
 
 from .quad_fixtures import globe_plate
@@ -547,106 +546,20 @@ def test_compute_climate_runs_end_to_end_under_healpix_mode():
     assert np.all(np.isfinite(fields.precipitation_mm))
 
 
-def test_coastal_smoothing_rust_matches_python(monkeypatch):
-    from app.hydroclimate import _climate_rust
-
-    if not _climate_rust.has_kernel("smooth_along_coast_rs"):
-        pytest.skip("Rust coastal smoothing unavailable")
-    rng = np.random.default_rng(10460)
-    shape = (9, 17)
-    ocean = rng.random(shape) < 0.6
-    fields = [rng.normal(size=shape) for _ in range(4)]
-    lat = np.linspace(-80, 80, shape[0])
-    args = (fields[0], fields[1], ocean, lat, fields[2], fields[3])
-    actual = climate._smooth_along_coast(*args)
-    monkeypatch.setattr(_climate_rust, "has_kernel", lambda _name: False)
-    expected = climate._smooth_along_coast(*args)
-    for got, want in zip(actual, expected, strict=True):
-        np.testing.assert_allclose(got, want, rtol=2e-14, atol=2e-14)
-
-
-@pytest.mark.parametrize("shape", [(1, 1), (1, 7), (7, 1)])
-@pytest.mark.parametrize("ocean_value", [True, False])
-def test_climate_native_degenerate_grids_match_numpy(monkeypatch, shape, ocean_value):
-    from app.hydroclimate import _climate_rust
-
-    if not _climate_rust.has_kernel("smooth_along_coast_rs"):
-        pytest.skip("Rust climate kernels unavailable")
-    ocean = np.full(shape, ocean_value, dtype=bool)
-    elevation = np.full(shape, 1000.0)
-    lat = np.linspace(-60.0, 60.0, shape[0])
-    coast_args = (elevation / 10, -elevation / 10, ocean, lat, elevation / 100, elevation / 200)
-    got_coast = climate._smooth_along_coast(*coast_args)
-    monkeypatch.setattr(_climate_rust, "has_kernel", lambda _name: False)
-    expected_coast = climate._smooth_along_coast(*coast_args)
-    for got, expected in zip(got_coast, expected_coast, strict=True):
-        np.testing.assert_allclose(got, expected, rtol=2e-14, atol=2e-14)
-
-
-def test_offset_sampler_matches_numpy_at_seams_poles_and_half_cells(monkeypatch):
-    from app.hydroclimate import _climate_rust
-
-    if not _climate_rust.has_kernel("offset_indices_rs"):
-        pytest.skip("Rust offset kernel unavailable")
-    rng = np.random.default_rng(10461)
-    height, width = 8, 16
-    lat = np.array([89.9, 75., 45., 0., 0., -45., -75., -89.9])
-    u = rng.uniform(-1, 1, (height, width))
-    v = rng.uniform(-1, 1, (height, width))
-    u[3] = 0.5
-    v[3] = 0.5
-    for field in (rng.normal(size=(height, width)), rng.random((height, width)) > 0.5):
-        got = climate._sample_at_offset(field, u, v, 22.5, lat)
-        with monkeypatch.context() as patch:
-            patch.setattr(_climate_rust, "has_kernel", lambda _name: False)
-            expected = climate._sample_at_offset(field, u, v, 22.5, lat)
-        np.testing.assert_array_equal(got, expected)
-
-
-def test_climate_rust_disable_environment():
-    import os
-    import subprocess
-    import sys
-    from pathlib import Path
-
-    env = {**os.environ, "MANTLE_BLOOM_DISABLE_RUST": "1"}
-    code = (
-        "from app.hydroclimate import _climate_rust as r; "
-        "assert all(not r.has_kernel(k) for k in "
-        "('smooth_along_coast_rs', 'offset_indices_rs', 'solve_seasonal_winds_rs'))"
-    )
-    subprocess.run([sys.executable, "-c", code], cwd=Path(__file__).resolve().parents[1], env=env, check=True)
-
-
 @pytest.mark.parametrize("bad", [np.nan, np.inf, 1001.0])
 def test_offset_sampler_falls_back_for_nonfinite_and_out_of_range_directions(monkeypatch, bad):
     from app.hydroclimate import _climate_rust
 
-    if not _climate_rust.has_kernel("offset_indices_rs"):
-        pytest.skip("Rust offset kernel unavailable")
     field = np.arange(8).reshape(2, 4)
     u = np.zeros((2, 4))
     u[0, 0] = bad
     lat = np.array([45., -45.])
     with np.errstate(invalid="ignore"):
         result = climate._sample_at_offset(field, u, np.zeros_like(u), 1.0, lat)
-        monkeypatch.setattr(_climate_rust, "has_kernel", lambda _name: False)
+    monkeypatch.setattr(_climate_rust, "can_sample_offset", lambda *args: False)
+    with np.errstate(invalid="ignore"):
         expected = climate._sample_at_offset(field, u, np.zeros_like(u), 1.0, lat)
     np.testing.assert_array_equal(result, expected)
-
-
-def test_climate_stale_extension_warns_and_individual_kernels_fall_back(monkeypatch, caplog):
-    from app.hydroclimate import _climate_rust
-
-    class OldExtension:
-        smooth_along_coast_rs = object()
-
-    extension = OldExtension()
-    monkeypatch.setattr(_climate_rust, "_rust", extension)
-    _climate_rust._warn_missing_exports(extension)
-    assert _climate_rust.has_kernel("smooth_along_coast_rs")
-    assert not _climate_rust.has_kernel("solve_seasonal_winds_rs")
-    assert "stale build" in caplog.text
 
 
 def test_climate_native_float32_guards_use_numpy(monkeypatch):
@@ -655,7 +568,6 @@ def test_climate_native_float32_guards_use_numpy(monkeypatch):
     def unexpected(*_args):
         raise AssertionError("float32 inputs must use NumPy")
 
-    monkeypatch.setattr(_climate_rust, "has_kernel", lambda _name: True)
     monkeypatch.setattr(_climate_rust, "smooth_along_coast", unexpected)
     monkeypatch.setattr(_climate_rust, "sample_at_offset", unexpected)
     field = np.ones((2, 4), dtype=np.float32)

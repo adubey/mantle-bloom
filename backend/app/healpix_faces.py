@@ -4,7 +4,6 @@ Lengths approximate curved boundaries by spherical segments. Normals are tangent
 edge midpoints and point from cell_i to cell_j; distances join cell centers.
 """
 from dataclasses import dataclass
-import os
 
 import astropy.units as u
 from astropy_healpix import HEALPix
@@ -12,12 +11,9 @@ import numpy as np
 
 from .healpix_grid import PLANET_RADIUS_M
 
-try:
-    if os.environ.get("MANTLE_BLOOM_DISABLE_RUST") == "1":
-        raise ImportError
-    from mantle_bloom_rust import project_face_wind_rs
-except ImportError:
-    project_face_wind_rs = None
+from ._native import require_rust
+
+project_face_wind_rs = require_rust("project_face_wind_rs").project_face_wind_rs
 
 
 @dataclass(frozen=True)
@@ -140,20 +136,7 @@ class FaceWindProjection:
         north = np.ascontiguousarray(north_m_s, dtype=np.float64)
         if east.shape != (self.npix,) or north.shape != (self.npix,):
             raise ValueError("invalid wind shape")
-        if project_face_wind_rs is not None:
-            return project_face_wind_rs(self.pairs, self.coefficients, east, north)
-        if not np.isfinite(east).all() or not np.isfinite(north).all():
-            raise ValueError("nonfinite wind")
-        # Curved LFPM faces integrate a wider stencil than the two-cell midpoint fit.
-        if np.any(self.pairs < 0) or np.any(self.pairs >= self.npix):
-            raise ValueError("HEALPix face index outside wind field")
-        velocity = np.zeros(len(self.pairs))
-        for slot, cells in enumerate(self.pairs.T):
-            velocity += (self.coefficients[:, 2 * slot] * east[cells]
-                         + self.coefficients[:, 2 * slot + 1] * north[cells])
-        if not np.isfinite(velocity).all():
-            raise ValueError("nonfinite HEALPix face velocity")
-        return velocity
+        return project_face_wind_rs(self.pairs, self.coefficients, east, north)
 
 
 def prepare_face_wind(faces: HealpixFaces, center_xyz: np.ndarray,

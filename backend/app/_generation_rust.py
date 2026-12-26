@@ -1,20 +1,14 @@
-"""Optional Rust world-generation kernels (#1042)."""
-
-import logging
-import os
+"""Rust world-generation kernels (#1042)."""
 
 import numpy as np
 
-try:
-    if os.environ.get("MANTLE_BLOOM_DISABLE_RUST") == "1":
-        raise ImportError
-    import mantle_bloom_rust as _rust
-except ImportError:
-    _rust = None
+from ._native import require_rust
 
-_REQUIRED_RUST_EXPORTS = (
-    "priority_flood_rs", "nearest_distance_rs", "nearest_seed_labels_rs", "label_component_count_rs", "refine_boundaries_rs",
+_rust = require_rust(
+    "label_component_count_rs", "nearest_distance_rs", "nearest_seed_labels_rs", "priority_flood_rs",
+    "refine_boundaries_rs",
 )
+
 
 # Brute-force nearest in Rust beats a `cKDTree` build plus query only while the
 # source set is small (measured crossover near 500 sources at lattice scale,
@@ -26,29 +20,9 @@ _REQUIRED_RUST_EXPORTS = (
 NEAREST_RUST_MAX_SOURCES = 512
 
 
-def _warn_missing_exports(module):
-    if module is not None:
-        missing = [name for name in _REQUIRED_RUST_EXPORTS if not hasattr(module, name)]
-        if missing:
-            logging.getLogger(__name__).warning(
-                "mantle_bloom_rust is missing generation exports %s (stale build?); affected kernels "
-                "fall back to Python. Rebuild with `backend/.venv/bin/python bin/build_rust.py`.",
-                missing,
-            )
-
-
-_warn_missing_exports(_rust)
-RUST_AVAILABLE = _rust is not None and hasattr(_rust, "priority_flood_rs")
-
-
-def has_kernel(name):
-    """Return whether an individual native kernel is available."""
-    return RUST_AVAILABLE and hasattr(_rust, name)
-
-
 def use_nearest(sources) -> bool:
     """Whether the Rust brute-force nearest should replace a `cKDTree` query."""
-    return has_kernel("nearest_distance_rs") and len(sources) <= NEAREST_RUST_MAX_SOURCES
+    return len(sources) <= NEAREST_RUST_MAX_SOURCES
 
 
 def _f64(a):

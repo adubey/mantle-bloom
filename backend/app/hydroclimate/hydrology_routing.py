@@ -1,7 +1,7 @@
 """Array-only flow routing, river transport and reservoir budgets (#1193).
 
 World orchestration and lake/ice coupling stay in hydrology; these kernels consume
-supplied arrays and retain the same Rust dispatch and Python references.
+supplied arrays and use native kernels for supported arrays.
 """
 
 from __future__ import annotations
@@ -279,36 +279,17 @@ def _downhill_flow_target(
     n = len(elevation)
     if n == 0:
         return np.zeros(0, dtype=np.int64)
-    if _routing_rust.RUST_AVAILABLE:
-        targets, _ = _routing_rust.flow_direction(
-            elevation,
-            is_ocean,
-            neighbor_idx,
-            np.zeros(n),
-            np.full(n, np.inf),
-            np.full(n, -1, dtype=np.int64),
-            prev_channel_depth,
-            CHANNEL_PREFERENCE_THRESHOLD_M,
-        )
-        return targets
-    neighbor_elev = elevation[neighbor_idx]  # (n, k)
-    own_elev = elevation[:, None]
-    lower_mask = neighbor_elev < own_elev
-
-    steepest_masked = np.where(lower_mask, neighbor_elev, np.inf)
-    steepest_col = np.argmin(steepest_masked, axis=1)
-    rows = np.arange(n)
-    has_lower = np.isfinite(steepest_masked[rows, steepest_col])
-
-    neighbor_channel = prev_channel_depth[neighbor_idx]  # (n, k)
-    channelized_mask = lower_mask & (neighbor_channel > CHANNEL_PREFERENCE_THRESHOLD_M)
-    has_channelized = np.any(channelized_mask, axis=1)
-    channel_masked = np.where(channelized_mask, neighbor_channel, -np.inf)
-    channel_col = np.argmax(channel_masked, axis=1)
-
-    best_col = np.where(has_channelized, channel_col, steepest_col)
-    flow_target = np.where(has_lower & ~is_ocean, neighbor_idx[rows, best_col], -1).astype(np.int64)
-    return flow_target
+    targets, _ = _routing_rust.flow_direction(
+        elevation,
+        is_ocean,
+        neighbor_idx,
+        np.zeros(n),
+        np.full(n, np.inf),
+        np.full(n, -1, dtype=np.int64),
+        prev_channel_depth,
+        CHANNEL_PREFERENCE_THRESHOLD_M,
+    )
+    return targets
 
 
 def _compute_flow_direction(
@@ -345,23 +326,10 @@ def _compute_flow_direction(
 
     The target routes liquid on the ground even at sub-zero annual mean. At an ice margin
     it also receives material routed off the glacier surface (#539, #991)."""
-    if _routing_rust.RUST_AVAILABLE:
-        return _routing_rust.flow_direction(
-            elevation, is_ocean, neighbor_idx, water_surface_offset, filled_elevation,
-            spill_target, prev_channel_depth, CHANNEL_PREFERENCE_THRESHOLD_M,
-        )
-    flow_target = _downhill_flow_target(elevation, is_ocean, neighbor_idx, prev_channel_depth)
-
-    is_sink = (flow_target < 0) & ~is_ocean
-    water_surface = elevation + water_surface_offset
-    # A rim at or below the sink's own centre (a breach notch cut to the floor, issue #297)
-    # spills whatever water the sink holds. The water surface of a partly wet cell sits below
-    # its centre (CellHypsometry), so testing it against a centre-height rim held a breached
-    # pit's first shallow water forever -- and with it rivers of up to 13,000 m^3/s (#503).
-    should_spill = is_sink & ((water_surface >= filled_elevation) | (filled_elevation <= elevation))
-    flow_target = np.where(should_spill, spill_target, flow_target).astype(np.int64)
-    flow_target = np.where(is_ocean, -1, flow_target).astype(np.int64)
-    return flow_target, should_spill
+    return _routing_rust.flow_direction(
+        elevation, is_ocean, neighbor_idx, water_surface_offset, filled_elevation,
+        spill_target, prev_channel_depth, CHANNEL_PREFERENCE_THRESHOLD_M,
+    )
 
 
 def _flow_edge_length_m(
@@ -424,8 +392,7 @@ def _routing_order(elevation: np.ndarray, is_ocean: np.ndarray, flow_target: np.
     # NumPy's downhill sort preserves its tie order; NaNs keep Python's heap
     # behavior, while off-ice infinities do not prevent native routing (#1046).
     if (
-        _routing_rust.has_kernel("routing_order_rs")
-        and not np.any(np.isnan(elevation[land_indices]))
+        not np.any(np.isnan(elevation[land_indices]))
     ):
         return _routing_rust.routing_order(elevation, is_ocean, flow_target)
 
@@ -481,27 +448,6 @@ def flow_cycles(flow_target: np.ndarray) -> list[np.ndarray]:
     return cycles
 
 
-def _apply_downstream_node_losses(
-    node: int,
-    through_flux: list[float],
-    erosion_only_flux: list[float] | None,
-    loss: list[float],
-    retain: list[float],
-    deposited: list[float],
-    retained: list[float],
-    evaporated: list[float],
-) -> None:
-    evaporated_here = through_flux[node] * loss[node]
-    through_flux[node] -= evaporated_here
-    evaporated[node] += evaporated_here
-    if erosion_only_flux is not None:
-        erosion_only_flux[node] -= erosion_only_flux[node] * loss[node]
-    retained_here = through_flux[node] * retain[node]
-    through_flux[node] -= retained_here
-    deposited[node] += retained_here
-    retained[node] += retained_here
-
-
 def route_downstream(
     elevation: np.ndarray,
     is_ocean: np.ndarray,
@@ -527,82 +473,21 @@ def route_downstream(
     `erosion_only_source_amount` is supplied, it is propagated beside the primary source with
     the same losses but without retention/deposition, and remains the third item when unpacked."""
     n = len(elevation)
-    if _routing_rust.has_kernel("route_downstream_rs"):
-        order, stuck = _routing_order(elevation, is_ocean, flow_target)
-        arrays = _routing_rust.route_downstream(
-            order, stuck, flow_target, is_ocean, source_amount,
-            retain_fraction if retain_fraction is not None else np.zeros(n),
-            loss_fraction if loss_fraction is not None else np.zeros(n), erosion_only_source_amount,
-        )
-        through, deposited, retained, sink, export, cycle, evaporated, erosion = arrays
-        source_total = float(np.where(~is_ocean, source_amount, 0.0).sum())
-        residual = source_total - (
-            sum(retained.tolist()) + sum(sink.tolist()) + sum(export.tolist())
-            + sum(cycle.tolist()) + sum(evaporated.tolist())
-        )
-        return DownstreamRoutingResult(
-            through, deposited, retained, sink, export, cycle, evaporated,
-            erosion if erosion_only_source_amount is not None else None, residual,
-        )
-    through_flux = np.where(~is_ocean, source_amount, 0.0).astype(np.float64).tolist()
-    erosion_only_flux = (
-        np.where(~is_ocean, erosion_only_source_amount, 0.0).astype(np.float64).tolist()
-        if erosion_only_source_amount is not None
-        else None
-    )
-    deposited = [0.0] * n
-    retained = [0.0] * n
-    sink_settlement = [0.0] * n
-    ocean_export = [0.0] * n
-    cycle_settlement = [0.0] * n
-    evaporated = [0.0] * n
-    retain = (retain_fraction if retain_fraction is not None else np.zeros(n)).tolist()
-    loss = (loss_fraction if loss_fraction is not None else np.zeros(n)).tolist()
-    is_ocean_list = is_ocean.tolist()
-    flow_target_list = flow_target.tolist()
-
     order, stuck = _routing_order(elevation, is_ocean, flow_target)
-    for i in order:
-        _apply_downstream_node_losses(
-            i, through_flux, erosion_only_flux, loss, retain, deposited, retained, evaporated
-        )
-
-        target = flow_target_list[i]
-        if target < 0:
-            deposited[i] += through_flux[i]
-            sink_settlement[i] += through_flux[i]
-            continue
-        if is_ocean_list[target]:
-            deposited[target] += through_flux[i]
-            ocean_export[target] += through_flux[i]
-        else:
-            through_flux[target] += through_flux[i]
-            if erosion_only_flux is not None:
-                erosion_only_flux[target] += erosion_only_flux[i]
-    # A node on a flow cycle has no valid place in the sweep. Apply its losses and retention,
-    # then name the remainder as cycle settlement instead of making it indistinguishable from
-    # ordinary sink settlement (#731).
-    for i in stuck:
-        _apply_downstream_node_losses(
-            i, through_flux, erosion_only_flux, loss, retain, deposited, retained, evaporated
-        )
-        deposited[i] += through_flux[i]
-        cycle_settlement[i] += through_flux[i]
-        if erosion_only_flux is not None:
-            erosion_only_flux[i] = 0.0
-
+    arrays = _routing_rust.route_downstream(
+        order, stuck, flow_target, is_ocean, source_amount,
+        retain_fraction if retain_fraction is not None else np.zeros(n),
+        loss_fraction if loss_fraction is not None else np.zeros(n), erosion_only_source_amount,
+    )
+    through, deposited, retained, sink, export, cycle, evaporated, erosion = arrays
     source_total = float(np.where(~is_ocean, source_amount, 0.0).sum())
     residual = source_total - (
-        sum(retained) + sum(sink_settlement) + sum(ocean_export) + sum(cycle_settlement) + sum(evaporated)
+        sum(retained.tolist()) + sum(sink.tolist()) + sum(export.tolist())
+        + sum(cycle.tolist()) + sum(evaporated.tolist())
     )
-    if erosion_only_flux is not None:
-        erosion_only_result = np.array(erosion_only_flux)
-    else:
-        erosion_only_result = None
     return DownstreamRoutingResult(
-        np.array(through_flux), np.array(deposited), np.array(retained), np.array(sink_settlement),
-        np.array(ocean_export), np.array(cycle_settlement), np.array(evaporated), erosion_only_result,
-        residual,
+        through, deposited, retained, sink, export, cycle, evaporated,
+        erosion if erosion_only_source_amount is not None else None, residual,
     )
 
 
@@ -675,6 +560,7 @@ def river_residence_time_s(length_m: np.ndarray, discharge_m3_s: np.ndarray) -> 
     return np.clip(residence, 1.0, RIVER_MAX_RESIDENCE_SECONDS)
 
 
+# Rust mutates independent contiguous buffers. Aliases and views need sequential writes (#1354).
 def _sweep_river_reaches_python(
     order, target, is_ocean, stores, tau_s, dt_s, storage_0, runoff, melt, prior, runoff_loss, melt_loss,
 ):
@@ -747,8 +633,7 @@ def _sweep_river_reaches(
     dtypes = (np.int64, np.int64, bool, bool, np.float64, np.float64, np.float64, np.float64,
               np.float64, np.float64, np.float64)
     if (
-        _routing_rust.has_kernel("sweep_river_reaches_rs")
-        and all(isinstance(a, np.ndarray) and a.dtype == dtype and a.flags.c_contiguous
+        all(isinstance(a, np.ndarray) and a.dtype == dtype and a.flags.c_contiguous
                 for a, dtype in zip(arrays, dtypes, strict=True))
         and all(a.flags.writeable for a in (runoff, melt, prior))
         and not any(np.shares_memory(arrays[i], b) for i in (6, 7, 8)

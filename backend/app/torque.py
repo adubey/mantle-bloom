@@ -25,17 +25,17 @@ from dataclasses import dataclass, field, replace
 
 import numpy as np
 
-from . import cratons, geometry, mantle, planet, plates as plate_geometry, spatial_index, trace
+from . import cratons, geometry, mantle, planet, plates as plate_geometry, trace
 from .boundary import transform_rate_threshold
 from .elevation_lines import effective_is_continental_from_codes, line_spacing_rad
 from . import lithosphere, rift_strength
 from .plates import query_workers
 from .surface_fields import SURFACE_FIELDS
 
-try:
-    import mantle_bloom_rust as _rust
-except ImportError:
-    _rust = None
+from ._native import require_rust
+
+_rust = require_rust("boundary_nearest_lists_rs")
+
 
 logger = logging.getLogger(__name__)
 
@@ -449,18 +449,7 @@ def gather_boundary_force_inputs(
         distances.append(dist)
         indices.append(idx)
 
-    kernel = getattr(_rust, "boundary_nearest_lists_rs", None)
-    if kernel is not None and spatial_index.RUST_AVAILABLE:
-        best_dist, best_owner, best_index = kernel(distances, indices)
-    else:
-        best_dist = np.full(n, np.inf)
-        best_owner = np.full(n, -1, dtype=np.int64)
-        best_index = np.full(n, -1, dtype=np.int64)
-        for i, (dist, idx) in enumerate(zip(distances, indices)):
-            closer = dist < best_dist
-            best_dist[closer] = dist[closer]
-            best_owner[closer] = i
-            best_index[closer] = idx[closer]
+    best_dist, best_owner, best_index = _rust.boundary_nearest_lists_rs(distances, indices)
 
     best_point = np.zeros((n, 3))
     for i, tree in enumerate(trees):
