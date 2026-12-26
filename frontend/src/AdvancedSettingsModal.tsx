@@ -213,7 +213,7 @@ export default function AdvancedSettingsModal({
           <input
             type="range"
             min={0}
-            max={45}
+            max={90}
             step={0.5}
             value={axialTiltDeg}
             onChange={(e) => onAxialTiltDegChange(Number(e.target.value))}
