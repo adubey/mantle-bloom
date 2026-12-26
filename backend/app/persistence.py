@@ -231,28 +231,16 @@ def _migrate_legacy_planet_ranges(world: World, *, is_v5: bool = False) -> None:
         except ValueError as exc:
             if is_v5 and name in new_numeric:
                 raise CorruptSaveError(f"v5 save has invalid {name}={value!r}: {exc}") from exc
-            lo, hi = planet.FIELD_BOUNDS[name]
-            if isinstance(value, bool):
+            if name in new_defaults and isinstance(value, bool):
+                setattr(world, name, new_defaults[name])
+                continue
+            try:
+                setattr(world, name, planet.clamp_field(name, value))
+            except (TypeError, ValueError):
                 if name in new_defaults:
                     setattr(world, name, new_defaults[name])
                     continue
-                numeric = lo
-            else:
-                try:
-                    numeric = float(value)
-                except (TypeError, ValueError):
-                    if name in new_defaults:
-                        setattr(world, name, new_defaults[name])
-                        continue
-                    numeric = lo
-            if not np.isfinite(numeric):
-                if name in new_defaults:
-                    setattr(world, name, new_defaults[name])
-                    continue
-                numeric = lo
-            if name == "moon_count":
-                numeric = int(min(max(round(numeric), lo), hi))
-            setattr(world, name, min(max(numeric, lo), hi))
+                raise
     if getattr(world, "atmosphere_mode", planet.EARTH_ATMOSPHERE_MODE) == "composition":
         co2 = float(getattr(world, "co2_ppm", planet.EARTH_CO2_PPM))
         max_bg = planet.COMBINED_PRESSURE_BOUNDS_BAR[1] * (1.0 - co2 * 1e-6)
@@ -271,7 +259,6 @@ _SUPPORTED_FORCING_CONVENTIONS = frozenset({1, 2, 3})
 
 def _validate_forcing_convention(world: World) -> None:
     from .hydroclimate import climate
-
     cache = getattr(world, "climate_cache", None)
     if cache is None:
         return
@@ -335,6 +322,33 @@ def _validate_forcing_convention(world: World) -> None:
                 f"malformed climate forcing ocean_radiative_factor={ocean_rf!r}: "
                 f"expected finite number in [{planet.RADIATIVE_FACTOR_MIN}, {planet.RADIATIVE_FACTOR_MAX}]"
             )
+
+
+def _backfill_climate_forcing(world: World) -> None:
+    """Backfill `year_length_earth_years` on a retained pre-#1290 ClimateForcing snapshot.
+
+    Old v5 saves omit the field and thaw it with the `None` sentinel so we can distinguish
+    them from an explicit 1.0 Earth-year snapshot. When the world's orbital period is not
+    1.0, refresh `cache.biome_ids` so stored classes match the corrected per-orbit sea-ice
+    balance immediately on load. Preserves #1295 pending/off/pre-RFC cases untouched.
+    """
+    cache = getattr(world, "climate_cache", None)
+    if cache is None:
+        return
+    forcing = getattr(cache, "forcing", None)
+    if forcing is None or forcing.year_length_earth_years is not None:
+        return
+    year_length = float(getattr(world, "year_length_earth_years", 1.0))
+    backfilled = dataclasses.replace(forcing, year_length_earth_years=year_length)
+    cache.forcing = backfilled
+    if year_length != 1.0:
+        from .hydroclimate import climate
+
+        cache.biome_ids = climate.classify_surface_biomes(
+            world, cache.lat_deg, cache.elevation_m, cache.is_ocean,
+            cache.air_temperature_c, cache.ocean_temperature_c, cache.precipitation_mm,
+            forcing=backfilled,
+        )
 
 
 def _restore_incompatible_planet_climate_cache(world: World) -> None:
@@ -486,6 +500,7 @@ def _finish_loaded_world(world: World, *, is_v5: bool) -> World:
     _validate_forcing_convention(world)
     rebuild_climate = _settle_climate(world)
     _restore_incompatible_planet_climate_cache(world)
+    _backfill_climate_forcing(world)
     if not is_v5 and world.climate_cache is not None:
         # Legacy pickles keep the prior step's climate snapshot. Refresh only the
         # display classes so their saved SST cutoff is replaced by the D6 diagnosis (#1014).
@@ -495,6 +510,7 @@ def _finish_loaded_world(world: World, *, is_v5: bool) -> World:
         fields.biome_ids = climate.classify_surface_biomes(
             world, fields.lat_deg, fields.elevation_m, fields.is_ocean,
             fields.air_temperature_c, fields.ocean_temperature_c, fields.precipitation_mm,
+            forcing=climate.forcing_for_fields(world, fields),
         )
     if rebuild_climate:
         _rebuild_omitted_climate(world, is_v5=is_v5)

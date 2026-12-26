@@ -185,3 +185,47 @@ def test_every_persistent_field_reads_back_with_its_registry_dtype_and_default(s
 
 def test_quad_area_is_exact():
     assert _quad_square().surface_nodes().area_is_exact
+
+
+def test_collect_all_empty_world_uses_registry_dtype():
+    from app import plates as plates_mod
+
+    assert plates_mod.collect_all_is_volcano([]).dtype == bool
+    assert plates_mod.collect_all_volcano_marker([]).dtype == bool
+    visible, active = plates_mod.collect_all_volcano_display([])
+    assert visible.dtype == bool and len(visible) == 0
+    assert active.dtype == bool and len(active) == 0
+
+
+def test_volcano_display_masks_keep_activity_strictly_physical():
+    from app import plates as plates_mod
+
+    is_volcano = np.array([False, False, False, True, True])
+    marker = np.array([False, True, True, False, True])
+    remaining = np.array([0.0, 0.0, 5e6, 0.0, 5e6])
+
+    visible, active = plates_mod.volcano_display_masks(is_volcano, marker, remaining)
+    np.testing.assert_array_equal(visible, [False, True, True, True, True])
+    # Row 2 (marker + unrelated positive countdown) must remain inactive (#1316).
+    np.testing.assert_array_equal(active, [False, False, False, False, True])
+
+
+def test_collect_all_volcano_display_preserves_raw_physical_flags():
+    from app import plates as plates_mod
+
+    plate = _quad_square()
+    n = plate.node_count()
+    marker = np.zeros(n, dtype=bool)
+    marker[2] = True
+    physical = np.zeros(n, dtype=bool)
+    physical[5] = True
+    remaining = np.zeros(n, dtype=float)
+    remaining[5] = 2e6
+    plate.set_fields_on_plate(
+        is_volcano=physical, volcano_marker=marker, volcano_active_years_remaining=remaining,
+    )
+
+    visible, active = plates_mod.collect_all_volcano_display([plate])
+    assert visible[2] and visible[5]
+    assert not active[2] and active[5]
+    np.testing.assert_array_equal(plates_mod.collect_all_is_volcano([plate]), physical)

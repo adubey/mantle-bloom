@@ -303,7 +303,26 @@ class _PlanetSpectralAtmosphereMixin(BaseModel):
     ice_albedo_long: StrictFloat | StrictInt | None = None
 
 
-class GenerateRequest(_PlanetSpectralAtmosphereMixin):
+class _PlanetControlFields(_PlanetSpectralAtmosphereMixin):
+    """Shared RFC 0025 planetary control fields for generate and live controls requests."""
+
+    planet_radius_km: float | None = None
+    surface_gravity_m_s2: float | None = None
+    water_inventory_multiplier: float | None = None
+    star_temperature_k: float | None = None
+    obliquity_wobble_deg: float | None = None
+    obliquity_wobble_period_years: float | None = None
+    moon_count: int | None = None
+    moon_size_earth_moons: float | None = None
+    moon_distance_km: float | None = None
+    moon_wobble_coupling: float | None = None
+    day_length_hours: float | None = None
+    year_length_earth_years: float | None = None
+    eccentricity: float | None = None
+    perihelion_longitude_deg: float | None = None
+
+
+class GenerateRequest(_PlanetControlFields):
     seed: int = 0
     # Reorient random worlds to keep initial land outside 10-degree polar caps; ignored
     # for sketches and premade worlds.
@@ -384,20 +403,8 @@ class GenerateRequest(_PlanetSpectralAtmosphereMixin):
     # the frontend sends its own default on every generate so UI worlds start with the
     # march off; None keeps the model default (march on, see World.simulate_glacier_march).
     simulate_glacier_march: bool | None = None
-    # RFC 0025 planetary parameters (Earth defaults when omitted).
-    planet_radius_km: float | None = None
-    surface_gravity_m_s2: float | None = None
-    water_inventory_multiplier: float | None = None
+    # RFC 0025 planetary parameters (shared fields inherited from _PlanetControlFields).
     solar_multiplier: float | None = None
-    star_temperature_k: float | None = None
-    obliquity_wobble_deg: float | None = None
-    obliquity_wobble_period_years: float | None = None
-    moon_count: int | None = None
-    moon_size_earth_moons: float | None = None
-    moon_distance_km: float | None = None
-    moon_wobble_coupling: float | None = None
-    day_length_hours: float | None = None
-    year_length_earth_years: float | None = None
 
 
 class StepRequest(BaseModel):
@@ -487,7 +494,7 @@ class ExportHexGridRequest(BaseModel):
     frequency: int = geodesic.DEFAULT_FREQUENCY
 
 
-class ControlsRequest(_PlanetSpectralAtmosphereMixin):
+class ControlsRequest(_PlanetControlFields):
     # All optional and independently settable -- the UI's "Controls" window (see
     # StatsModal.tsx's "Controls" button) sends only whichever control the user actually
     # touched. Omitted fields leave that World attribute untouched. See World.sea_level_m/
@@ -546,21 +553,9 @@ class ControlsRequest(_PlanetSpectralAtmosphereMixin):
     # Gate for the debug-only diagnostics (see World.debug_diagnostics) -- on by default for a
     # "Debugging Worlds" tab world, off/toggleable here for any other loaded save.
     debug_diagnostics: bool | None = None
-    # RFC 0025 live planetary forcing controls (Earth defaults; radius/gravity are
-    # creation-only and rejected here if they would change the world).
+    # RFC 0025 live planetary forcing controls inherited from _PlanetControlFields
+    # (radius/gravity are creation-only and rejected if they would change the world).
     reset_atmosphere_to_earth: bool | None = None
-    water_inventory_multiplier: float | None = None
-    star_temperature_k: float | None = None
-    obliquity_wobble_deg: float | None = None
-    obliquity_wobble_period_years: float | None = None
-    moon_count: int | None = None
-    moon_size_earth_moons: float | None = None
-    moon_distance_km: float | None = None
-    moon_wobble_coupling: float | None = None
-    day_length_hours: float | None = None
-    year_length_earth_years: float | None = None
-    planet_radius_km: float | None = None
-    surface_gravity_m_s2: float | None = None
 
 
 WIND_MODEL_CHOICES = ("cfd", "diagnostic")
@@ -1529,6 +1524,8 @@ def generate(world_id: str, req: GenerateRequest) -> StreamingResponse:
                 moon_wobble_coupling=req.moon_wobble_coupling,
                 day_length_hours=req.day_length_hours,
                 year_length_earth_years=req.year_length_earth_years,
+                eccentricity=req.eccentricity,
+                perihelion_longitude_deg=req.perihelion_longitude_deg,
             )
             # Labels come from the spans inside the work (trace.py), merged with the
             # generator's messages on a worker thread so they arrive as the work starts.
@@ -2872,7 +2869,7 @@ PLANET_CONTROL_FIELDS = (
     "water_inventory_multiplier", "solar_multiplier",
     "star_temperature_k", "obliquity_wobble_deg", "obliquity_wobble_period_years",
     "moon_count", "moon_size_earth_moons", "moon_distance_km", "moon_wobble_coupling",
-    "day_length_hours", "year_length_earth_years",
+    "day_length_hours", "year_length_earth_years", "eccentricity", "perihelion_longitude_deg",
 )
 PLANET_CREATION_ONLY_FIELDS = ("planet_radius_km", "surface_gravity_m_s2")
 _DERIVED_DIAGNOSTIC_KEYS = (
@@ -3077,6 +3074,7 @@ def _apply_planet_controls(world: World, req: ControlsRequest) -> None:
         "obliquity_wobble_deg", "obliquity_wobble_period_years", "moon_size_earth_moons",
         "day_length_hours", "year_length_earth_years",
         "moon_distance_km", "moon_wobble_coupling",
+        "eccentricity", "perihelion_longitude_deg",
         *(k for k, _ in planet.ALBEDO_DEFAULT_FIELDS),
     ):
         value = getattr(req, name)
@@ -3100,22 +3098,25 @@ _CLIMATE_FORCING_CONTROLS = (
     "snow_albedo_short", "snow_albedo_long",
     "ice_albedo_short", "ice_albedo_long",
     "star_temperature_k", "obliquity_wobble_deg",
-    "obliquity_wobble_period_years", "day_length_hours", "year_length_earth_years",
+    "obliquity_wobble_period_years", "day_length_hours", "year_length_earth_years", "eccentricity",
 )
 
 
 def _climate_forcing_key(world: World) -> tuple:
-    # Active forcing equivalence: effective atmosphere (#1286) + lunar tilt only (#1289).
+    # Active forcing equivalence: effective atmosphere (#1286) + lunar tilt only (#1289),
+    # and perihelion longitude has no physical effect on a circular orbit (e == 0, #1290).
     atmo = planet.effective_atmosphere(world)
     atmo_keys = set(planet.ALL_ATMOSPHERE_FIELDS)
     controls = tuple(
         getattr(world, name) for name in _CLIMATE_FORCING_CONTROLS if name not in atmo_keys
     )
+    peri = world.perihelion_longitude_deg if world.eccentricity > 0.0 else 0.0
     return (
         *controls,
         atmo.pressure_bar,
         atmo.greenhouse_optical_depth,
         planet.effective_axial_tilt_deg(world),
+        peri,
     )
 
 
@@ -3324,6 +3325,7 @@ def planet_controls_state(world: World) -> dict:
         world, spectral_gain=gains.ocean.raw_gain, greenhouse_optical_depth=atmo.greenhouse_optical_depth
     )
     amplitude, period = planet.effective_wobble(world)
+    peri_flux, aph_flux = planet.perihelion_aphelion_flux_ratios(world)
     return {
         "planet_radius_km": world.planet_radius_km,
         "surface_gravity_m_s2": world.surface_gravity_m_s2,
@@ -3345,6 +3347,8 @@ def planet_controls_state(world: World) -> dict:
         "moon_wobble_coupling": world.moon_wobble_coupling,
         "day_length_hours": world.day_length_hours,
         "year_length_earth_years": world.year_length_earth_years,
+        "eccentricity": world.eccentricity,
+        "perihelion_longitude_deg": world.perihelion_longitude_deg,
         "axial_tilt_deg": world.axial_tilt_deg,
         "last_step_years": world.last_step_years,
         "planet_mass_earth": planet.mass_earth(world),
@@ -3382,6 +3386,9 @@ def planet_controls_state(world: World) -> dict:
         "effective_axial_tilt_deg": planet.effective_axial_tilt_deg(world),
         "boiling_point_c": planet.boiling_point_c(atmo.pressure_bar),
         "year_length_days": world.year_length_earth_years * planet.EARTH_YEAR_DAYS,
+        "orbit_mean_flux_factor": planet.orbit_mean_flux_factor(world),
+        "perihelion_flux_ratio": peri_flux,
+        "aphelion_flux_ratio": aph_flux,
         "earth_ocean_volume_m3": planet.EARTH_OCEAN_VOLUME_M3,
         "ocean_water_volume_m3": water["ocean_water_volume_m3"],
         "liquid_ocean_water_volume_m3": water["liquid_ocean_water_volume_m3"],
@@ -3780,10 +3787,12 @@ def list_earthquakes(world_id: str) -> dict:
 
 @app.get("/worlds/{world_id}/volcanoes")
 def list_volcanoes(world_id: str) -> dict:
-    """Every current volcano node (see volcanism.py / elevation_lines.is_volcano) as plain
-    JSON, for the "Plates & Faults" view's overlay -- un-rotated/true-frame world positions,
-    the client projects and draws them itself. `active` is true while the node still has
-    eruption potential (`volcano_active_years_remaining > 0`). `404` if no world yet."""
+    """Every visible volcano node (`is_volcano | volcano_marker`) as plain JSON for the
+    "Plates & Faults" view's overlay -- un-rotated/true-frame world positions, the client
+    projects and draws them itself. `active` is true only while a physical `is_volcano`
+    vent still has eruption potential (`volcano_active_years_remaining > 0`); marker-only
+    arc and hotspot-tail entries always report `active: false` (#1316). `404` if no world
+    yet."""
     session = _session_or_404(world_id)
     world = _require_world(session)
     with session.lock:
@@ -3791,11 +3800,10 @@ def list_volcanoes(world_id: str) -> dict:
         if collected is None:
             return {"elapsed_years": world.elapsed_years, "volcanoes": []}
         points, _elev, _owner = collected
-        is_volcano = plates.collect_all_is_volcano(world.plates)
-        active_remaining = plates.collect_all_volcano_active_years_remaining(world.plates)
-        idx = np.flatnonzero(is_volcano)
+        visible, active = plates.collect_all_volcano_display(world.plates)
+        idx = np.flatnonzero(visible)
         volcanoes = [
-            {"position": _round_coords(points[i]), "active": bool(active_remaining[i] > 0)}
+            {"position": _round_coords(points[i]), "active": bool(active[i])}
             for i in idx
         ]
         return {"elapsed_years": world.elapsed_years, "volcanoes": volcanoes}

@@ -1540,6 +1540,116 @@ def test_arc_magmatism_thickens_only_the_arc_band():
     np.testing.assert_allclose(columns["continental_material_m"] - before["continental_material_m"], np.where(arc, gain, 0.0))
 
 
+def test_arc_markers_are_sparse_contact_proximal_and_keep_capped_columns_eligible(monkeypatch):
+    """Milestone 1 (#1316): contact-proximal arc markers thin along strike, keep capped
+    contact columns eligible, exclude back-arc fringe (> 1.5 spacings), and leave every
+    physical output identical to marker-suppressed execution."""
+    from app import lithosphere_plate as lp
+    from app import rheology
+
+    keys = _block((10, 20), (20, 21))
+    a = _plate(1, keys, "continental")
+    n = a.node_count()
+    pts = a.all_points_and_elevation()[0]
+    pts = pts / np.linalg.norm(pts, axis=1, keepdims=True)
+    arc = np.ones(n, dtype=bool)
+    dist = np.full(n, 0.8 * SPACING)
+    dist[8:] = 2.0 * SPACING  # beyond 1.5 * spacing window (back-arc fringe)
+    rate = 0.05 / rheology.SECONDS_PER_YEAR
+    # Cap column 0 at max_hc to confirm mature contact columns remain eligible.
+    hc = a.collect("crustal_thickness_m").copy()
+    hc[0] = lithosphere.max_crustal_thickness_m(lithosphere.GRAVITY_M_S2)
+    a.set_fields_on_plate(crustal_thickness_m=hc)
+
+    def make_ctx():
+        ctx = _quiet_ctx(n, arc_band=arc, arc_intensity=np.ones(n), closing_rate=np.full(n, rate))
+        ctx.own_points = pts
+        ctx.spacing_rad = SPACING
+        ctx.inputs.dist_to_neighbor = dist.copy()
+        return ctx
+
+    _, marked = _columns_after(a, make_ctx())
+    monkeypatch.setattr(lp, "_mark_arc_volcanoes", lambda _p, _c, m, _c0, _y: m.copy())
+    _, plain = _columns_after(a, make_ctx())
+
+    m = marked["volcano_marker"]
+    assert m.any()
+    assert m[0]  # capped trench-side contact cell remains eligible
+    assert not np.any(m[8:])  # fringe outside 1.5 * spacing excluded
+    assert not np.any(marked["is_volcano"])
+    assert not np.any(marked["volcano_active_years_remaining"] > 0.0)
+    # Pairwise spacing of newly accepted markers is at least 3 * spacing.
+    chosen = pts[m]
+    excl_chord = 2.0 * np.sin(0.5 * 3.0 * SPACING)
+    for i in range(len(chosen)):
+        for j in range(i + 1, len(chosen)):
+            assert float(np.linalg.norm(chosen[i] - chosen[j])) > excl_chord
+    # Every non-marker output matches exactly.
+    for key in plain:
+        if key != "volcano_marker":
+            np.testing.assert_array_equal(marked[key], plain[key], err_msg=key)
+
+
+def test_arc_markers_are_idempotent_on_stationary_steps():
+    """Repeated stationary steps never double-stamp new arc markers inside 3 spacings (#1316)."""
+    from app import rheology
+
+    keys = _block((10, 20), (20, 21))
+    a = _plate(1, keys, "continental")
+    n = a.node_count()
+    pts = a.all_points_and_elevation()[0]
+    pts = pts / np.linalg.norm(pts, axis=1, keepdims=True)
+    ctx = _quiet_ctx(
+        n,
+        arc_band=np.ones(n, dtype=bool),
+        arc_intensity=np.ones(n),
+        closing_rate=np.full(n, 0.05 / rheology.SECONDS_PER_YEAR),
+    )
+    ctx.own_points = pts
+    ctx.spacing_rad = SPACING
+    ctx.inputs.dist_to_neighbor = np.full(n, 0.8 * SPACING)
+
+    _, step1 = _columns_after(a, ctx)
+    a.set_fields_on_plate(volcano_marker=step1["volcano_marker"])
+    _, step2 = _columns_after(a, ctx)
+    np.testing.assert_array_equal(step2["volcano_marker"], step1["volcano_marker"])
+
+
+def test_arc_markers_filter_non_arc_and_oceanic_cells_and_break_ties_by_key():
+    """Milestone 1 (#1316): cells outside `arc_band` or with oceanic crust are excluded,
+    equal-distance candidates break ties by smallest stable cell key, and `years <= 0` no-ops."""
+    from app import rheology
+
+    keys = _block((10, 14), (20, 21))
+    codes = np.array([CRUST_TYPE_OCEANIC, CRUST_TYPE_CONTINENTAL, CRUST_TYPE_CONTINENTAL, CRUST_TYPE_CONTINENTAL], dtype=np.int8)
+    a = _plate(1, keys, "continental", crust_type_code=codes)
+    n = a.node_count()
+    pts = a.all_points_and_elevation()[0]
+    pts = pts / np.linalg.norm(pts, axis=1, keepdims=True)
+    # All within 0.8 spacings, but node 0 is oceanic and node 1 is outside arc_band.
+    arc_band = np.array([True, False, True, True], dtype=bool)
+    ctx = _quiet_ctx(
+        n,
+        arc_band=arc_band,
+        arc_intensity=np.ones(n),
+        closing_rate=np.full(n, 0.05 / rheology.SECONDS_PER_YEAR),
+    )
+    ctx.own_points = pts
+    ctx.spacing_rad = SPACING
+    ctx.inputs.dist_to_neighbor = np.full(n, 0.8 * SPACING)
+
+    _, zero_step = _columns_after(a, ctx, years=0.0)
+    assert not np.any(zero_step["volcano_marker"])
+
+    _, columns = _columns_after(a, ctx)
+    marker = columns["volcano_marker"]
+    assert not marker[0]  # oceanic excluded
+    assert not marker[1]  # non-arc excluded
+    expected_winner = 2 if int(a.cell_keys[2]) < int(a.cell_keys[3]) else 3
+    assert marker[expected_winner]
+    assert int(marker.sum()) == 1
+
+
 def test_oceanic_override_retreat_waits_for_arc_creation_but_a_suture_does_not():
     # Issue #177: a continental margin overridden by an oceanic neighbour subducts only as much
     # volume as this step's arc magmatism creates. These plates are static, so no arc grows and
