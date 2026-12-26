@@ -2003,6 +2003,7 @@ def _march_substep_climate(
     dry_snow_mm: np.ndarray,
     bed_frozen_snow_mm: np.ndarray,
     ice_contrast: float = 1.0,
+    snow_contrast: float | None = None,
 ):
     from .. import lithosphere
     from . import ice_sheet
@@ -2023,6 +2024,7 @@ def _march_substep_climate(
         frozen, np.asarray(ref_heat, dtype=float),
         dry_snow_mm=dry_snow_mm, bed_frozen_snow_mm=bed_frozen_snow_mm,
         ice_contrast=ice_contrast,
+        snow_contrast=snow_contrast,
     )
 
 
@@ -2169,12 +2171,17 @@ def _march_glacier(
 
     cost = ice_sheet.MARCH_COST
     predictor_state: dict = {}
+    gains = planet.surface_spectral_gains(world)
+    march_snow_gain = gains.snow.melt_gain
+    march_ice_gain = gains.ice.melt_gain
 
     def solve_once(sub_years: float, ref_depth: np.ndarray, ref_heat: np.ndarray, margin_hint_m: np.ndarray | None = None):
         climate = _march_substep_climate(
             working_elevation, deflection_f64, ref_depth, ref_heat, sea_level, ocean_mask,
             crust_h_m, mantle_h_m, rho_crust, temp_nodes_f64, dry_precip_f64, amp_f64,
-            dry_snow_mm, bed_frozen_snow_mm, ice_contrast=planet.star_ice_contrast(world),
+            dry_snow_mm, bed_frozen_snow_mm,
+            ice_contrast=march_ice_gain,
+            snow_contrast=march_snow_gain,
         )
         return ice_sheet.step_ice(
             points, neighbor_idx, areas, working_elevation, deflection_f64, sea_level, depth,
@@ -2477,6 +2484,7 @@ def _bed_frozen_cap(lake_depth: np.ndarray, lake_ice_m: np.ndarray) -> np.ndarra
 def _lake_cap_handoff_mask(
     glacier_depth, lake_depth, lake_ice_m, is_ocean, dry_precip_mm, bed_frozen_snow_mm,
     temperature_c, seasonal_amplitude, *, allow_bare, ice_contrast: float = 1.0,
+    snow_contrast: float | None = None,
 ):
     from . import ice_sheet
 
@@ -2489,6 +2497,7 @@ def _lake_cap_handoff_mask(
     climate = ice_sheet.SurfaceClimate(
         dry_precip_mm[idx], temperature_c[idx], seasonal_amplitude[idx], np.ones(len(idx), dtype=bool),
         bed_frozen_snow_mm=bed_frozen_snow_mm[idx], ice_contrast=ice_contrast,
+        snow_contrast=snow_contrast,
     )
     thickness = glacier_depth[idx] + lake_ice_m[idx] * ice_sheet.RHO_WATER / ice_sheet.RHO_ICE
     accumulation, surface_melt, basal_melt = climate.rates(thickness)
@@ -2766,10 +2775,14 @@ def compute_hydrology(
     # Hand off an opening cap only where closing glacier geometry can own it. Ice that
     # retreated or calved during the march cannot receive a lake cap after the guard ran.
     prior_cap = prior_lake_ice_m.copy()
+    _melt_gains = planet.surface_spectral_gains(world)
+    _hydro_ice_gain = _melt_gains.ice.melt_gain
+    _hydro_snow_gain = _melt_gains.snow.melt_gain
     handoff = _lake_cap_handoff_mask(
         new_glacier_depth, prev_lake_depth, prior_cap, is_ocean, dry_precip_mm, bed_frozen_snow_mm,
         temperature_at_nodes, seasonal_amplitude, allow_bare=march_active,
-        ice_contrast=planet.star_ice_contrast(world),
+        ice_contrast=_hydro_ice_gain,
+        snow_contrast=_hydro_snow_gain,
     ) & (years > 0.0)
     lake_to_glacier_m3 = _transfer_lake_cap(prior_cap, handoff, new_glacier_depth, ice, areas, melt)
     lake_opening_column = prev_lake_depth + prior_cap
@@ -2946,12 +2959,13 @@ def compute_hydrology(
         seasonal_amplitude, 1.0 - ice_free_fraction, years,
         frozen_snow_we_m=frozen_wet_snow_mm * max(years, 0.0) / 1000.0,
         glacier_covered=handoff | ((new_glacier_depth >= GLACIER_VISIBLE_DEPTH_M) & (years > 0.0)),
-        ice_contrast=planet.star_ice_contrast(world),
+        ice_contrast=_hydro_ice_gain,
     )
     handoff = _lake_cap_handoff_mask(
         new_glacier_depth, lake_depth_after_phase, lake_ice_m, is_ocean, dry_precip_mm, bed_frozen_snow_mm,
         temperature_at_nodes, seasonal_amplitude, allow_bare=march_active,
-        ice_contrast=planet.star_ice_contrast(world),
+        ice_contrast=_hydro_ice_gain,
+        snow_contrast=_hydro_snow_gain,
     ) & (years > 0.0)
     lake_to_glacier_m3 += _transfer_lake_cap(lake_ice_m, handoff, new_glacier_depth, ice, areas)
     ice_flow_target = _ice_surface_flow_target(

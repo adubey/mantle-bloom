@@ -273,7 +273,7 @@ def _migrate_legacy_planet_ranges(world: World, *, is_v5: bool = False) -> None:
             world.background_pressure_bar = max_bg
 
 
-_SUPPORTED_FORCING_CONVENTIONS = frozenset({1, 2})
+_SUPPORTED_FORCING_CONVENTIONS = frozenset({1, 2, 3})
 
 
 def _validate_forcing_convention(world: World) -> None:
@@ -336,21 +336,29 @@ def _restore_incompatible_planet_climate_cache(world: World) -> None:
         return
     forcing = getattr(cache, "forcing", None)
     if forcing is not None:
-        # Rebuild a convention-1 cache once under convention 2 ONLY when its active thermal
-        # forcing actually changed (#1286 plan v2 M2.2/M3.2); unrelated non-Earth fields
-        # (e.g. moon_count, day_length_hours, solar_multiplier at 5772 K) retain their arrays.
+        # Rebuild a convention-<3 cache once under convention 3 when its active thermal
+        # (for conv < 2) or melt (for conv < 3) forcing actually changed (#1286 M3/M4).
         conv = getattr(forcing, "forcing_convention", 1)
-        if conv < 2:
+        if conv < 3:
             from . import planet
 
             gains = planet.surface_spectral_gains(world)
             saved_sg = float(forcing.spectral_gain)
-            thermal_changed = (
+            saved_ic = float(forcing.ice_contrast)
+            thermal_changed = conv < 2 and (
                 gains.ground.raw_gain != saved_sg
                 or gains.vegetation.raw_gain != saved_sg
                 or gains.ocean.raw_gain != saved_sg
             )
-            if not thermal_changed:
+            melt_changed = (
+                gains.snow.melt_gain != (
+                    saved_ic if forcing.snow_melt_gain is None else float(forcing.snow_melt_gain)
+                )
+                or gains.ice.melt_gain != (
+                    saved_ic if forcing.ice_melt_gain is None else float(forcing.ice_melt_gain)
+                )
+            )
+            if not thermal_changed and not melt_changed:
                 return
             from .hydroclimate import climate
 

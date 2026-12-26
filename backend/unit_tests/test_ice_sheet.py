@@ -930,3 +930,36 @@ def test_surface_climate_ice_contrast_zero_is_finite_and_zero_melt():
     _acc, surface_melt, _basal = climate.rates(np.array([100.0]))
     assert np.all(np.isfinite(surface_melt))
     assert surface_melt[0] == 0.0
+
+
+def test_surface_climate_split_snow_and_ice_gains_and_zero_snow_shield():
+    base = ice_sheet.SurfaceClimate(
+        np.array([1000.0]), np.array([2.0]), np.array([5.0]), np.ones(1, dtype=bool),
+        ice_contrast=1.19, snow_contrast=0.81,
+    )
+    swapped = ice_sheet.SurfaceClimate(
+        np.array([1000.0]), np.array([2.0]), np.array([5.0]), np.ones(1, dtype=bool),
+        ice_contrast=0.81, snow_contrast=1.19,
+    )
+    assert base.subset(np.array([0])).snow_contrast == 0.81
+    _, sm_base, _ = base.rates(np.array([100.0]))
+    _, sm_swapped, _ = swapped.rates(np.array([100.0]))
+    assert sm_base[0] != pytest.approx(sm_swapped[0])
+
+    # Zero snow gain: with snow present, unmelted snow shields ice from ablation (surface melt == 0).
+    shielded = ice_sheet.SurfaceClimate(
+        np.array([1000.0]), np.array([2.0]), np.array([5.0]), np.ones(1, dtype=bool),
+        ice_contrast=1.19, snow_contrast=0.0,
+    )
+    acc_s, sm_s, _ = shielded.rates(np.array([100.0]))
+    assert acc_s[0] > 0.0
+    assert sm_s[0] == 0.0
+
+    # Zero snow gain with zero snow: degree-days are exposed to ice normally (surface melt > 0).
+    bare_ice = ice_sheet.SurfaceClimate(
+        np.array([0.0]), np.array([2.0]), np.array([5.0]), np.ones(1, dtype=bool),
+        ice_contrast=1.19, snow_contrast=0.0,
+    )
+    acc_b, sm_b, _ = bare_ice.rates(np.array([100.0]))
+    assert acc_b[0] == 0.0
+    assert sm_b[0] > 0.0

@@ -102,6 +102,13 @@ def step_ice(
         if prev_pred is not None
         else (None, None, None, None, None, None, None, None)
     )
+    extra_kwargs: dict = {}
+    if has_kernel("SUPPORTS_SPLIT_ICE_CONTRAST"):
+        snow_c = getattr(climate, "resolved_snow_contrast", None)
+        if snow_c is None:
+            snow_c = getattr(climate, "snow_contrast", None)
+        if snow_c is not None:
+            extra_kwargs["snow_contrast"] = float(snow_c)
     (
         depth,
         melt_m,
@@ -143,6 +150,7 @@ def step_ice(
         None if plastic_predictor_tol is None else float(plastic_predictor_tol),
         bool(monotone_flotation),
         *pred_args,
+        **extra_kwargs,
     )
     if predictor_state is not None:
         predictor_state["rust_prev"] = next_pred

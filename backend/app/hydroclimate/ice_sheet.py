@@ -372,8 +372,14 @@ class SurfaceClimate:
     dry_snow_mm: np.ndarray | None = None
     # The wet share that fell as snow on a bed-frozen lake already has a phase (#1005).
     bed_frozen_snow_mm: np.ndarray | None = None
-    # Star-colour snow/ice melt contrast (RFC 0025 §4); 1.0 at 5772 K.
+    # Star-colour exposed-ice melt contrast (RFC 0025 §4); 1.0 at 5772 K.
     ice_contrast: float = 1.0
+    # Optional split snow melt gain (#1286 M4). When None, falls back to `ice_contrast`.
+    snow_contrast: float | None = None
+
+    @property
+    def resolved_snow_contrast(self) -> float:
+        return self.ice_contrast if self.snow_contrast is None else self.snow_contrast
 
     def subset(self, idx: np.ndarray) -> "SurfaceClimate":
         return SurfaceClimate(
@@ -382,6 +388,7 @@ class SurfaceClimate:
             None if self.dry_snow_mm is None else self.dry_snow_mm[idx],
             None if self.bed_frozen_snow_mm is None else self.bed_frozen_snow_mm[idx],
             self.ice_contrast,
+            self.snow_contrast,
         )
 
     def rates(self, thickness_m: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -401,13 +408,14 @@ class SurfaceClimate:
             snow_mm += self.bed_frozen_snow_mm
         snow_we = snow_mm * 1.0e-3
         pdd = 365.25 * hydrology.seasonal_positive_degrees(surface_c, self.seasonal_amplitude_c, 0.0)
-        ddf_snow_m = DDF_SNOW_MM_WATER_PER_DAY_K * 1.0e-3 * self.ice_contrast
+        ddf_snow_m = DDF_SNOW_MM_WATER_PER_DAY_K * 1.0e-3 * self.resolved_snow_contrast
         snow_capacity = ddf_snow_m * pdd
         snow_melt = np.minimum(snow_we, snow_capacity)
         if ddf_snow_m > 0.0:
             pdd_left = np.maximum(pdd - snow_melt / ddf_snow_m, 0.0)
         else:
-            pdd_left = pdd
+            # Zero snow melt gain: unmelted snow shields the underlying ice from ablation (#1286).
+            pdd_left = np.where(snow_we > 0.0, 0.0, pdd)
         ice_melt = np.where(
             thickness > 0.0,
             DDF_ICE_MM_WATER_PER_DAY_K * 1.0e-3 * self.ice_contrast * pdd_left,
@@ -1523,7 +1531,14 @@ def step_ice(
     length of a prebuilt `graph` (`median_edge_m`), which the march finds once (#147).
     `margin_hint_m` is `margin_hints` of the previous march substep's bodies: it speeds
     the search for each body's opening extent and never changes what is found (#147)."""
-    if _glacier_rust.RUST_AVAILABLE and not _shape_is_custom():
+    if (
+        _glacier_rust.RUST_AVAILABLE
+        and not _shape_is_custom()
+        and (
+            climate.resolved_snow_contrast == climate.ice_contrast
+            or _glacier_rust.has_kernel("SUPPORTS_SPLIT_ICE_CONTRAST")
+        )
+    ):
         if rust_graph is None:
             graph_for_rust = (
                 symmetric_graph(points, neighbor_idx, planet_radius_m) if graph is None else graph

@@ -141,3 +141,31 @@ def test_balance_at_uses_resolved_ocean_radiative_factor():
     grid_global = sea_ice.climate_grid_balance(w, lat, sst[:, None], ocean[:, None], forcing=f_only_global)
     assert grid_ocean.temperature_c[0, 0] == pytest.approx(with_ocean.temperature_c[0])
     assert grid_ocean.temperature_c[0, 0] != pytest.approx(grid_global.temperature_c[0, 0])
+
+
+def test_sea_ice_uses_resolved_ice_melt_gain_over_snow_and_legacy():
+    from app.world import World
+
+    lat = np.array([68.0])
+    sst = np.array([8.5])
+    ocean = np.array([True])
+    f_high_ice = climate.ClimateForcing(
+        effective_axial_tilt_deg=23.5, pressure_factor=1.0,
+        year_factor_land=1.0, year_factor_ocean=1.0,
+        radiative_factor=1.0, spectral_gain=1.0, ice_contrast=1.0,
+        forcing_convention=3, snow_melt_gain=0.5, ice_melt_gain=1.4,
+    )
+    f_low_ice = climate.ClimateForcing(
+        effective_axial_tilt_deg=23.5, pressure_factor=1.0,
+        year_factor_land=1.0, year_factor_ocean=1.0,
+        radiative_factor=1.0, spectral_gain=1.0, ice_contrast=1.0,
+        forcing_convention=3, snow_melt_gain=1.4, ice_melt_gain=0.5,
+    )
+    w = World(seed=1)
+    hi = sea_ice.balance_at(w, lat, sst, ocean, forcing=f_high_ice)
+    lo = sea_ice.balance_at(w, lat, sst, ocean, forcing=f_low_ice)
+    g_hi = sea_ice.climate_grid_balance(w, lat, sst[:, None], ocean[:, None], forcing=f_high_ice)
+    g_lo = sea_ice.climate_grid_balance(w, lat, sst[:, None], ocean[:, None], forcing=f_low_ice)
+    assert hi.perennial_cover[0] < lo.perennial_cover[0]
+    assert g_hi.perennial_cover[0, 0] == pytest.approx(hi.perennial_cover[0])
+    assert g_lo.perennial_cover[0, 0] == pytest.approx(lo.perennial_cover[0])

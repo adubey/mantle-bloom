@@ -1248,6 +1248,48 @@ def test_legacy_planet_migration_clamps_invalid_atmosphere_mode_and_combined_pre
         persistence._validate_forcing_convention(w_dict)
 
 
+def test_convention_2_to_3_migration_rebuilds_only_melt_changes(monkeypatch):
+    from types import SimpleNamespace
+    from app.hydroclimate import climate
+
+    rebuilds = []
+    monkeypatch.setattr(climate, "discard_climate", lambda _w: None)
+    monkeypatch.setattr(
+        climate,
+        "rebuild_climate_cache",
+        lambda _w, _c, **kw: rebuilds.append(kw) or SimpleNamespace(
+            forcing=climate.ClimateForcing(
+                effective_axial_tilt_deg=23.5, pressure_factor=1.0,
+                year_factor_land=1.0, year_factor_ocean=1.0,
+                radiative_factor=1.0, spectral_gain=1.0, ice_contrast=1.0,
+                forcing_convention=3, snow_melt_gain=1.0, ice_melt_gain=1.0,
+            ),
+        ),
+    )
+    monkeypatch.setattr(climate, "publish_climate", lambda _w, c: setattr(_w, "climate_cache", c))
+
+    def _conv2_world(**overrides):
+        w = World(seed=1, **overrides)
+        w.climate_cache = SimpleNamespace(
+            forcing=climate.ClimateForcing(
+                effective_axial_tilt_deg=23.5, pressure_factor=1.0,
+                year_factor_land=1.0, year_factor_ocean=1.0,
+                radiative_factor=1.0, spectral_gain=1.0, ice_contrast=1.0,
+                forcing_convention=2,
+            ),
+        )
+        return w
+
+    persistence._restore_incompatible_planet_climate_cache(_conv2_world())
+    assert rebuilds == []
+    persistence._restore_incompatible_planet_climate_cache(_conv2_world(snow_albedo_short=0.5))
+    assert len(rebuilds) == 1
+    assert rebuilds[0].get("prefer_current_rain") is True
+    persistence._restore_incompatible_planet_climate_cache(_conv2_world(ice_albedo_long=0.6))
+    assert len(rebuilds) == 2
+    assert rebuilds[1].get("prefer_current_rain") is True
+
+
 def test_convention_1_to_2_migration_rebuilds_only_thermal_changes(monkeypatch):
     from types import SimpleNamespace
     from app.hydroclimate import climate

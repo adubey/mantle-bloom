@@ -402,7 +402,7 @@ def build_render_snapshot(
         pressure_factor=float(forcing.pressure_factor),
         year_factor_land=float(forcing.year_factor_land),
         year_factor_ocean=float(forcing.year_factor_ocean),
-        ice_contrast=float(forcing.ice_contrast),
+        ice_contrast=float(forcing.resolved_ice_melt_gain),
         smooth_sea_ice=bool(smooth_sea_ice),
         soft_sea_ice_edge=bool(soft_sea_ice_edge),
         show_mountains=bool(show_mountains),

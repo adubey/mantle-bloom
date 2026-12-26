@@ -149,13 +149,13 @@ class ClimateForcing:
             radiative_factor=planet.radiative_factor(world),
             spectral_gain=planet.star_spectrum(star_temperature).spectral_gain,
             ice_contrast=planet.star_ice_contrast(world),
-            forcing_convention=2,
+            forcing_convention=3,
             ground_spectral_gain=gains.ground.raw_gain,
             vegetation_spectral_gain=gains.vegetation.raw_gain,
             ocean_spectral_gain=gains.ocean.raw_gain,
             ocean_radiative_factor=ocean_rf,
-            snow_melt_gain=None,
-            ice_melt_gain=None,
+            snow_melt_gain=gains.snow.melt_gain,
+            ice_melt_gain=gains.ice.melt_gain,
         )
 
 

@@ -334,6 +334,36 @@ def test_step_ice_rust_matches_python_with_non_default_ice_contrast(monkeypatch)
     _assert_close(ice_rust.surface_melt_depth_m, ice_py.surface_melt_depth_m)
 
 
+@pytest.mark.parametrize("snow_c,ice_c", [(0.81, 1.19), (1.19, 0.81), (0.0, 1.19)])
+def test_step_ice_rust_matches_python_with_split_snow_and_ice_gains(monkeypatch, snow_c, ice_c):
+    assert _glacier_rust.has_kernel("SUPPORTS_SPLIT_ICE_CONTRAST")
+    pts, nb, x, y, area = _make_sphere_patch(spacing_km=160.0, half_km=900.0)
+    n = len(pts)
+    r = np.hypot(x, y)
+    elev = np.where(r < 300e3, 800.0, 0.0)
+    defl = np.zeros(n)
+    prev_depth = np.where(r < 160e3, 300.0, 0.0)
+    temp = np.where(r < 400e3, -8.0, 2.0)
+    amp = np.full(n, 10.0)
+    precip = np.full(n, 500.0)
+    climate = ice_sheet.SurfaceClimate(
+        precip, temp, amp, temp < 0.0, ice_contrast=ice_c, snow_contrast=snow_c,
+    )
+    kwargs = dict(margin_hint_m=None, cost=ice_sheet.march_cost("cheap-substep-limited"))
+    d_rust, m_rust, ice_rust = ice_sheet.step_ice(
+        pts, nb, area, elev, defl, 0.0, prev_depth, climate, np.zeros(n), np.zeros(n, dtype=bool),
+        2_000.0, **kwargs,
+    )
+    monkeypatch.setattr(_glacier_rust, "RUST_AVAILABLE", False)
+    d_py, m_py, ice_py = ice_sheet.step_ice(
+        pts, nb, area, elev, defl, 0.0, prev_depth, climate, np.zeros(n), np.zeros(n, dtype=bool),
+        2_000.0, **kwargs,
+    )
+    _assert_close(d_rust, d_py)
+    _assert_close(m_rust, m_py)
+    _assert_close(ice_rust.surface_melt_depth_m, ice_py.surface_melt_depth_m)
+
+
 @pytest.mark.parametrize("preset", ["approx-root-loose", "approx-pred", "approx-pred-tight", "approx-pred-v2"])
 def test_step_ice_approx_presets_match_python_across_substeps(monkeypatch, preset):
     """#1263 Avenue A presets (loose root tol, trial flotation cap, predictor-corrector)

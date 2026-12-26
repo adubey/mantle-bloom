@@ -89,7 +89,7 @@ def climate_grid_balance(
         pressure_factor=forcing.pressure_factor, year_factor=forcing.year_factor_ocean,
     )
     return annual_balance(
-        temperature_c, amplitude_c[:, None], is_ocean, ice_contrast=forcing.ice_contrast,
+        temperature_c, amplitude_c[:, None], is_ocean, ice_contrast=forcing.resolved_ice_melt_gain,
     )
 
 
@@ -144,7 +144,7 @@ def balance_at(
         pressure_factor=forcing.pressure_factor, year_factor=forcing.year_factor_ocean,
     )
     return annual_balance(
-        temperature_c, amplitude_c, is_ocean, ice_contrast=forcing.ice_contrast,
+        temperature_c, amplitude_c, is_ocean, ice_contrast=forcing.resolved_ice_melt_gain,
     )
 
 

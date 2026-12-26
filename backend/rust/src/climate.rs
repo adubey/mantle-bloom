@@ -183,7 +183,7 @@ pub fn bare_rates_scalar(
     seasonal_amplitude_c: f64,
     precipitation_mm: f64,
     bed_frozen_snow_mm: Option<f64>,
-    ice_contrast: f64,
+    snow_contrast: f64,
 ) -> (f64, f64) {
     let to_ice = RHO_WATER / RHO_ICE;
     let mut snow_mm =
@@ -194,7 +194,7 @@ pub fn bare_rates_scalar(
     }
     let snow_we = snow_mm * 1.0e-3;
     let pdd = 365.25 * seasonal_positive_degrees_scalar(temperature_c, seasonal_amplitude_c, 0.0);
-    let ddf_snow_m = DDF_SNOW_MM_WATER_PER_DAY_K * 1.0e-3 * ice_contrast;
+    let ddf_snow_m = DDF_SNOW_MM_WATER_PER_DAY_K * 1.0e-3 * snow_contrast;
     let snow_capacity = ddf_snow_m * pdd;
     let snow_melt = min_nan(snow_we, snow_capacity);
     (snow_we * to_ice * 1.0e6, snow_melt * to_ice * 1.0e6)
@@ -209,6 +209,7 @@ pub fn node_rates_scalar(
     frictional_heat_w_m2: f64,
     bed_frozen_snow_mm: Option<f64>,
     ice_contrast: f64,
+    snow_contrast: f64,
 ) -> (f64, f64, f64) {
     let thickness = clip_min(thickness_m, 0.0);
     let surface_c = air_temperature_at_elevation_scalar(temperature_c, 0.0, thickness);
@@ -220,11 +221,14 @@ pub fn node_rates_scalar(
     }
     let snow_we = snow_mm * 1.0e-3;
     let pdd = 365.25 * seasonal_positive_degrees_scalar(surface_c, seasonal_amplitude_c, 0.0);
-    let ddf_snow_m = DDF_SNOW_MM_WATER_PER_DAY_K * 1.0e-3 * ice_contrast;
+    let ddf_snow_m = DDF_SNOW_MM_WATER_PER_DAY_K * 1.0e-3 * snow_contrast;
     let snow_capacity = ddf_snow_m * pdd;
     let snow_melt = min_nan(snow_we, snow_capacity);
     let pdd_left = if ddf_snow_m > 0.0 {
         clip_min(pdd - snow_melt / ddf_snow_m, 0.0)
+    } else if snow_we > 0.0 {
+        // Zero snow melt gain: unmelted snow shields the underlying ice from ablation (#1286).
+        0.0
     } else {
         pdd
     };
