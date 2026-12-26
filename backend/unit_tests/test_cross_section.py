@@ -136,6 +136,14 @@ def test_render_returns_png_and_section_revision(section_world, monkeypatch):
     assert metadata["arc_length_km"] == cross_section.ARC_LENGTH_KM
     assert metadata["section_depth_km"] == cross_section.SECTION_DEPTH_KM
 
+    base_rev = metadata["world_revision"]
+    section_world.eccentricity = 0.1
+    _, ecc_meta = cross_section.render_png_base64(section_world, 0.0, 0, 320, 180)
+    assert ecc_meta["world_revision"] != base_rev
+    section_world.perihelion_longitude_deg = 90.0
+    _, peri_meta = cross_section.render_png_base64(section_world, 0.0, 0, 320, 180)
+    assert peri_meta["world_revision"] != ecc_meta["world_revision"]
+
 
 def test_render_keeps_sampled_crust_and_lithosphere_above_schematic_asthenosphere(monkeypatch):
     sample_xyz = np.array([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [-1.0, 0.0, 0.0]])

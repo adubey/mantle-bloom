@@ -135,7 +135,11 @@ _ORBIT_ORIENTATION_FIELDS = frozenset(("perihelion_longitude_deg", "precession_p
 
 
 def is_earth_default(world: "World | None") -> bool:
-    """True when every RFC 0025 planet parameter equals its exact Earth default."""
+    """True when every active RFC 0025 planet parameter equals its exact Earth default.
+
+    Ignores `perihelion_longitude_deg` and `precession_period_years` on circular orbits
+    (`eccentricity == 0`), where orientation has no physical effect (#1290).
+    """
     if world is None:
         return True
     circular = float(getattr(world, "eccentricity", 0.0)) == 0.0
@@ -251,17 +255,24 @@ def _resolve_spectral_gain(world: "World | None", spectral_gain: float | None) -
     return star_spectrum(star_temperature).spectral_gain
 
 
+def _resolve_eccentricity(world: "World | None", eccentricity: float | None) -> float:
+    ecc = _field(world, "eccentricity", 0.0) if eccentricity is None else float(eccentricity)
+    if ecc == 0.0:
+        return 0.0
+    if not math.isfinite(ecc) or ecc < 0.0 or ecc >= 1.0:
+        raise ValueError(f"eccentricity must be finite and in [0, 1), got {ecc}")
+    return ecc
+
+
 def orbit_mean_flux_factor(
     world: "World | None" = None,
     *,
     eccentricity: float | None = None,
 ) -> float:
     """Keplerian annual-mean flux factor 1 / sqrt(1 - e²) relative to semi-major axis (#1290)."""
-    ecc = _field(world, "eccentricity", 0.0) if eccentricity is None else float(eccentricity)
+    ecc = _resolve_eccentricity(world, eccentricity)
     if ecc == 0.0:
         return 1.0
-    if not math.isfinite(ecc) or ecc < 0.0 or ecc >= 1.0:
-        raise ValueError(f"eccentricity must be finite and in [0, 1), got {ecc}")
     return 1.0 / math.sqrt(1.0 - ecc * ecc)
 
 
@@ -280,11 +291,9 @@ def perihelion_aphelion_flux_ratios(
     eccentricity: float | None = None,
 ) -> tuple[float, float]:
     """(perihelion, aphelion) flux relative to semi-major-axis flux: 1 / (1 ∓ e)² (#1290)."""
-    ecc = _field(world, "eccentricity", 0.0) if eccentricity is None else float(eccentricity)
+    ecc = _resolve_eccentricity(world, eccentricity)
     if ecc == 0.0:
         return 1.0, 1.0
-    if not math.isfinite(ecc) or ecc < 0.0 or ecc >= 1.0:
-        raise ValueError(f"eccentricity must be finite and in [0, 1), got {ecc}")
     return 1.0 / (1.0 - ecc) ** 2, 1.0 / (1.0 + ecc) ** 2
 
 
@@ -714,10 +723,23 @@ def validate_field(name: str, value: float | int) -> None:
 def clamp_field(name: str, value: object) -> float | int:
     """Clamp a legacy or out-of-range planet scalar to its nearest valid value (#1290)."""
     lo, hi = FIELD_BOUNDS[name]
-    try:
-        numeric = float(value)
-    except (TypeError, ValueError):
+    if isinstance(value, bool):
         numeric = lo
+    elif isinstance(value, (int, np.integer)):
+        # Compare huge integers before float() so e.g. 10**400 clamps instead of overflowing.
+        iv = int(value)
+        if name == "moon_count":
+            return int(min(max(iv, lo), hi))
+        if iv < lo:
+            return float(lo)
+        if iv > hi:
+            return float(hi)
+        return float(iv)
+    else:
+        try:
+            numeric = float(value)
+        except (TypeError, ValueError, OverflowError):
+            numeric = lo
     if not math.isfinite(numeric):
         numeric = lo
     if name == "moon_count":

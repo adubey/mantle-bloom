@@ -412,6 +412,31 @@ def test_old_v5_manifest_without_planet_fields_loads_with_defaults_and_water_bac
     assert loaded.moon_count == 1
 
 
+@pytest.mark.parametrize(
+    ("field", "raw", "expected"),
+    [
+        ("eccentricity", float("nan"), 0.0),
+        ("eccentricity", -0.2, 0.0),
+        ("eccentricity", 0.5, 0.2),
+        ("eccentricity", 10**400, 0.2),
+        ("eccentricity", -10**400, 0.0),
+        ("perihelion_longitude_deg", float("nan"), 0.0),
+        ("perihelion_longitude_deg", -15.0, 0.0),
+        ("perihelion_longitude_deg", 420.0, 360.0),
+        ("perihelion_longitude_deg", 10**400, 360.0),
+        ("perihelion_longitude_deg", -10**400, 0.0),
+        ("moon_count", 2.6, 3),
+    ],
+)
+def test_v5_load_clamps_out_of_range_and_overflowing_orbit_fields(field, raw, expected):
+    world = World(seed=1)
+    setattr(world, field, raw)
+    loaded = persistence.load_world_bytes(persistence.save_world_bytes(world))
+    assert getattr(loaded, field) == expected
+    if field == "moon_count":
+        assert isinstance(loaded.moon_count, int)
+
+
 def test_loading_a_line_save_whose_lines_predate_elev_change_reason_still_steps():
     # A line pickled before the elev_change_reason field existed has no _elev_change_reason
     # backing attr (pickle restores __dict__, never calls __init__). Conversion reads it as

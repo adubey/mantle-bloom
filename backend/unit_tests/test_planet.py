@@ -350,9 +350,11 @@ def test_orbit_kepler_mean_flux_and_radiative_factor():
     assert planet.radiative_factor(ecc_w) == pytest.approx(
         planet.radiative_factor(earth, solar_multiplier=1.2 * expected_factor), rel=1e-12
     )
-    # Upper radiative clip still applies with eccentricity.
-    extreme = _world(eccentricity=0.2, solar_multiplier=2.0, greenhouse_optical_depth=2.0, star_temperature_k=15000.0)
-    assert planet.radiative_factor(extreme) <= planet.RADIATIVE_FACTOR_MAX
+    # Upper radiative clip triggers on the Kepler-corrected factor (circular < 1.6, e=0.2 == 1.6).
+    circular_near_cap = _world(eccentricity=0.0, solar_multiplier=2.0, greenhouse_optical_depth=2.0)
+    ecc_capped = _world(eccentricity=0.2, solar_multiplier=2.0, greenhouse_optical_depth=2.0)
+    assert planet.radiative_factor(circular_near_cap, spectral_gain=1.75) < planet.RADIATIVE_FACTOR_MAX
+    assert planet.radiative_factor(ecc_capped, spectral_gain=1.75) == planet.RADIATIVE_FACTOR_MAX
     # Eccentricity warning triggers above 0.1 only.
     assert not any("eccentricity" in w.lower() for w in planet.validity_warnings(_world(eccentricity=0.1)))
     assert any("eccentricity" in w.lower() for w in planet.validity_warnings(_world(eccentricity=0.15)))
@@ -368,7 +370,12 @@ def test_clamp_field_handles_invalid_and_moon_count_rounding():
     assert planet.clamp_field("eccentricity", -0.5) == 0.0
     assert planet.clamp_field("eccentricity", 0.9) == 0.2
     assert planet.clamp_field("eccentricity", float("nan")) == 0.0
+    assert planet.clamp_field("eccentricity", 10**400) == 0.2
+    assert planet.clamp_field("eccentricity", -10**400) == 0.0
     assert planet.clamp_field("perihelion_longitude_deg", 400.0) == 360.0
+    assert planet.clamp_field("perihelion_longitude_deg", -10.0) == 0.0
+    assert planet.clamp_field("perihelion_longitude_deg", 10**400) == 360.0
+    assert planet.clamp_field("perihelion_longitude_deg", -10**400) == 0.0
     assert planet.clamp_field("perihelion_longitude_deg", "bad") == 0.0
     assert planet.clamp_field("moon_count", 2.6) == 3
     assert isinstance(planet.clamp_field("moon_count", 2.6), int)
