@@ -1906,6 +1906,26 @@ def test_fresh_climate_views_render_without_cfd(view):
         assert np.any(np.all(pixels == render_image.WIND_ARROW_COLOR, axis=-1))
 
 
+def test_render_image_does_not_import_legacy_cfd_modules():
+    # Keep legacy CFD state and solver out of this broad rendering suite (#1342).
+    import importlib.util
+    from pathlib import Path
+
+    path = Path(__file__).resolve().parents[2] / "bin" / "list_affected_tests.py"
+    spec = importlib.util.spec_from_file_location("list_affected_tests", path)
+    assert spec is not None and spec.loader is not None
+    selector = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(selector)
+    known = {
+        selector.module_name(p)
+        for p in selector.APP_DIR.rglob("*.py")
+        if p.name != "__init__.py"
+    }
+    deps = selector.imported_app_modules(Path(__file__), known)
+    assert deps is not None
+    assert not deps & {"hydroclimate.atmosphere_cfd", "hydroclimate.atmosphere_cfd_solver"}
+
+
 def test_thickness_view_cap_highlight_scales_with_gravity(monkeypatch):
     thickness = 0.75 * lithosphere.MAX_CRUSTAL_THICKNESS_M
     plate = quad_plate(0, "continental", columns=range(2), crustal_thickness_m=thickness)

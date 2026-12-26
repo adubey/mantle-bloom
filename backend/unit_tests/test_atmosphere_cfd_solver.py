@@ -3,8 +3,11 @@ import copy
 import numpy as np
 import pytest
 
+import importlib.util
+from pathlib import Path
+
 from app import healpix_grid
-from app.hydroclimate import atmosphere_cfd, climate
+from app.hydroclimate import atmosphere_cfd_solver, climate
 from app.world import generate_world
 
 # Reads the cached climate, which only a world that simulates it has (GitHub #1295).
@@ -21,7 +24,7 @@ def _world(seed=1):
 
 
 def _legacy_state(world):
-    return atmosphere_cfd.init_atmosphere_cfd(world, climate.compute_climate_cached(world))
+    return atmosphere_cfd_solver.init_atmosphere_cfd(world, climate.compute_climate_cached(world))
 
 
 def test_init_atmosphere_cfd_produces_correctly_shaped_finite_state():
@@ -39,7 +42,7 @@ def test_step_atmosphere_cfd_produces_no_nan_or_inf():
     world = _world()
     state = _legacy_state(world)
     for _ in range(3):
-        atmosphere_cfd.step_atmosphere_cfd(world, state, seconds=3600.0 * 6)
+        atmosphere_cfd_solver.step_atmosphere_cfd(world, state, seconds=3600.0 * 6)
         for field in (state.u, state.v, state.eta, state.temperature_c):
             assert np.all(np.isfinite(field))
 
@@ -51,7 +54,7 @@ def test_resample_scalar_to_equirect_matches_resample_uv_to_equirect_for_a_compo
     # zero.
     world = _world()
     state = _legacy_state(world)
-    atmosphere_cfd.step_atmosphere_cfd(world, state, seconds=3600.0 * 6)
+    atmosphere_cfd_solver.step_atmosphere_cfd(world, state, seconds=3600.0 * 6)
     height, width = 30, 60
     u_only = state.resample_scalar_to_equirect(state.u, height, width)
     u_from_pair, _ = state.resample_uv_to_equirect(height, width)
@@ -61,9 +64,9 @@ def test_resample_scalar_to_equirect_matches_resample_uv_to_equirect_for_a_compo
 def test_step_atmosphere_cfd_advances_elapsed_seconds_by_exactly_the_requested_amount():
     world = _world()
     state = _legacy_state(world)
-    atmosphere_cfd.step_atmosphere_cfd(world, state, seconds=3600.0)
+    atmosphere_cfd_solver.step_atmosphere_cfd(world, state, seconds=3600.0)
     assert state.elapsed_seconds == 3600.0
-    atmosphere_cfd.step_atmosphere_cfd(world, state, seconds=1800.0)
+    atmosphere_cfd_solver.step_atmosphere_cfd(world, state, seconds=1800.0)
     assert state.elapsed_seconds == 5400.0
 
 
@@ -76,7 +79,7 @@ def test_prevailing_wind_is_sustained_over_many_steps():
     world = generate_world(seed=1, node_density=1.0, climate_density=1.0, fluid_density=1.0, num_plates=6)
     state = _legacy_state(world)
     for _ in range(12):
-        atmosphere_cfd.step_atmosphere_cfd(world, state, atmosphere_cfd.SECONDS_PER_TECTONIC_STEP)
+        atmosphere_cfd_solver.step_atmosphere_cfd(world, state, atmosphere_cfd_solver.SECONDS_PER_TECTONIC_STEP)
     speed = np.hypot(state.u, state.v)
     assert speed.max() > 3.0
     # ...and the mid-latitude band specifically should be moving, not just an isolated jet.
@@ -89,8 +92,8 @@ def test_target_wind_is_the_diagnostic_planetary_wind():
     # The solver is relaxed toward the same 10 m wind compute_wind starts from (#526); a drift
     # guard so a later change to either target can't silently decouple the two wind models.
     grid = healpix_grid.build(healpix_grid.nside_for_density(0.5))
-    u_target, v_target = atmosphere_cfd._target_wind(grid)
-    u, v = atmosphere_cfd._planetary_wind(np.degrees(grid.lat_rad))
+    u_target, v_target = atmosphere_cfd_solver._target_wind(grid)
+    u, v = atmosphere_cfd_solver._planetary_wind(np.degrees(grid.lat_rad))
     assert np.allclose(u_target, u, atol=1e-5)
     assert np.allclose(v_target, v, atol=1e-5)
 
@@ -100,7 +103,7 @@ def test_atmosphere_cfd_never_mutates_world_plates():
     elevations_before = [plate.collect("elevation").copy() for plate in world.plates]
     state = _legacy_state(world)
     for _ in range(3):
-        atmosphere_cfd.step_atmosphere_cfd(world, state, seconds=3600.0 * 6)
+        atmosphere_cfd_solver.step_atmosphere_cfd(world, state, seconds=3600.0 * 6)
     elevations_after = [plate.collect("elevation") for plate in world.plates]
     assert len(elevations_before) == len(elevations_after)
     for before, after in zip(elevations_before, elevations_after):
@@ -109,12 +112,12 @@ def test_atmosphere_cfd_never_mutates_world_plates():
 
 def test_step_atmosphere_cfd_stays_bounded_over_many_steps():
     # A "doesn't blow up" regression guard -- guards against the fast/slow subcycled split
-    # (atmosphere_cfd's own docstring) or the wind-forcing relaxation diverging, not an
+    # (atmosphere_cfd_solver's own docstring) or the wind-forcing relaxation diverging, not an
     # exact physical value.
     world = generate_world(seed=1, node_density=1.0, climate_density=1.0, fluid_density=1.0, num_plates=6)
     state = _legacy_state(world)
     for _ in range(10):
-        atmosphere_cfd.step_atmosphere_cfd(world, state, seconds=3600.0 * 6)
+        atmosphere_cfd_solver.step_atmosphere_cfd(world, state, seconds=3600.0 * 6)
     speed = np.hypot(state.u, state.v)
     assert np.all(np.isfinite(speed))
     assert speed.max() < 200.0  # a real, if strong, large-scale wind speed ceiling
@@ -124,10 +127,10 @@ def test_rust_step_matches_python(monkeypatch):
     world = _world()
     actual = _legacy_state(world)
     reference = copy.deepcopy(actual)
-    assert atmosphere_cfd.fdh._rust_cfd is not None
-    atmosphere_cfd.step_atmosphere_cfd(world, actual, 86400.0)
-    monkeypatch.setattr(atmosphere_cfd.fdh, "_rust_cfd", None)
-    atmosphere_cfd.step_atmosphere_cfd(world, reference, 86400.0)
+    assert atmosphere_cfd_solver.fdh._rust_cfd is not None
+    atmosphere_cfd_solver.step_atmosphere_cfd(world, actual, 86400.0)
+    monkeypatch.setattr(atmosphere_cfd_solver.fdh, "_rust_cfd", None)
+    atmosphere_cfd_solver.step_atmosphere_cfd(world, reference, 86400.0)
     for name in ("u", "v", "eta", "temperature_c"):
         # Pure-Python IEEE-754 accumulation differs slightly from Rust/fastmath over a 1-day step.
         np.testing.assert_allclose(getattr(actual, name), getattr(reference, name), rtol=2e-5, atol=5e-4)
@@ -136,3 +139,22 @@ def test_rust_step_matches_python(monkeypatch):
     for i, field in enumerate(fields):
         for other in fields[i + 1:]:
             assert not np.shares_memory(field, other)
+
+
+def test_solver_imports_canonical_state_module():
+    path = Path(__file__).resolve().parents[2] / "bin" / "list_affected_tests.py"
+    spec = importlib.util.spec_from_file_location("list_affected_tests", path)
+    assert spec is not None and spec.loader is not None
+    selector = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(selector)
+    known = {
+        selector.module_name(p)
+        for p in selector.APP_DIR.rglob("*.py")
+        if p.name != "__init__.py"
+    }
+    solver_path = selector.APP_DIR / "hydroclimate" / "atmosphere_cfd_solver.py"
+    deps = selector.imported_app_modules(solver_path, known)
+    assert deps is not None
+    assert "hydroclimate.atmosphere_cfd" in deps
+    assert atmosphere_cfd_solver.AtmosphereCFDState.__module__ == "app.hydroclimate.atmosphere_cfd"
+    assert type(_legacy_state(_world())) is atmosphere_cfd_solver.AtmosphereCFDState

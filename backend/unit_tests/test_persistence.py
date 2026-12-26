@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 from app import legacy_conversion, persistence, sparse_quad_patch
 from app.collision_polarity import PlateCollisionMasks, PolarityFrame
-from app.hydroclimate import atmosphere_cfd, biomes, climate, hydrology, ice_sheet
+from app.hydroclimate import atmosphere_cfd, atmosphere_cfd_solver, biomes, climate, hydrology, ice_sheet
 from app.elevation_lines import line_spacing_rad
 from app.world import World, generate_world, step_world
 
@@ -340,7 +340,7 @@ def test_legacy_pickle_discards_cfd_and_migrates_cached_humidity():
     climate.publish_climate(world, cache)
     precipitation = cache.precipitation_mm.copy()
     world.wind_model = "cfd"
-    world.atmosphere_cfd_state = atmosphere_cfd.init_atmosphere_cfd(world, cache)
+    world.atmosphere_cfd_state = atmosphere_cfd_solver.init_atmosphere_cfd(world, cache)
     cache.__dict__["humidity"] = np.full_like(cache.__dict__.pop("humidity_g_kg"), 0.5)
 
     data = pickle.dumps({"format": persistence.SAVE_FORMAT, "version": 2, "world": world})

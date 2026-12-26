@@ -3,12 +3,23 @@
 from __future__ import annotations
 
 import dataclasses
+import importlib.util
 import pickle
+from pathlib import Path
 
 import numpy as np
 
 from app import healpix_grid
 from app.hydroclimate.atmosphere_cfd import AtmosphereCFDState
+
+
+def _load_selector():
+    path = Path(__file__).resolve().parents[2] / "bin" / "list_affected_tests.py"
+    spec = importlib.util.spec_from_file_location("list_affected_tests", path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 EXPECTED_FIELDS = (
@@ -71,6 +82,32 @@ def test_state_resampling_preserves_shapes_known_values_and_uv_order():
     np.testing.assert_allclose(u_eq, 7.25)
     np.testing.assert_allclose(v_eq, -3.5)
 
+    # Non-constant latitude field catches grid swaps or pixel scrambling.
+    sin_lat = np.sin(state.grid.lat_rad)
+    sampled_lat = state.resample_scalar_to_equirect(sin_lat, height, width)
+    row_means = sampled_lat.mean(axis=1)
+    assert np.all(np.diff(row_means) < 0.0)
+    assert row_means[0] > 0.7
+    assert row_means[-1] < -0.7
+
+
+def test_state_module_does_not_import_solver_world_or_climate():
+    selector = _load_selector()
+    known = {
+        selector.module_name(path)
+        for path in selector.APP_DIR.rglob("*.py")
+        if path.name != "__init__.py"
+    }
+    state_path = selector.APP_DIR / "hydroclimate" / "atmosphere_cfd.py"
+    deps = selector.imported_app_modules(state_path, known)
+    assert deps is not None
+    assert "healpix_grid" in deps
+    assert not deps & {
+        "hydroclimate.atmosphere_cfd_solver",
+        "world",
+        "hydroclimate.climate",
+    }
+
 
 def test_state_pickle_roundtrip_preserves_identity_and_arrays():
     state = _sample_state(elapsed_seconds=86400.0)
@@ -80,6 +117,7 @@ def test_state_pickle_roundtrip_preserves_identity_and_arrays():
     assert restored.__class__.__module__ == "app.hydroclimate.atmosphere_cfd"
     assert restored.grid.nside == state.grid.nside
     assert restored.grid.npix == state.grid.npix
+    np.testing.assert_array_equal(restored.grid.lat_rad, state.grid.lat_rad)
     assert restored.elapsed_seconds == 86400.0
     for name in ("is_ocean", "elevation_m", "u", "v", "eta", "temperature_c", "equilibrium_temperature_c"):
         np.testing.assert_array_equal(getattr(restored, name), getattr(state, name))

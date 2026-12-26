@@ -7,7 +7,7 @@ import zipfile
 import numpy as np
 import pytest
 from app import npz_save, persistence
-from app.hydroclimate import atmosphere_cfd, climate
+from app.hydroclimate import atmosphere_cfd_solver, climate
 from app.replay_log import fingerprint
 from app.surface_parity import state_hash
 from app.world import generate_world, step_world
@@ -599,7 +599,7 @@ def test_old_v5_atmosphere_state_is_dropped_on_load():
     world = generate_world(seed=3, num_plates=2, node_density=0.5, climate_density=0.5)
     world.wind_model = "cfd"
     fields = climate.compute_climate_cached(world)
-    world.atmosphere_cfd_state = atmosphere_cfd.init_atmosphere_cfd(world, fields)
+    world.atmosphere_cfd_state = atmosphere_cfd_solver.init_atmosphere_cfd(world, fields)
 
     data = persistence.save_world_bytes(world)
     manifest, archive = _manifest(data)
