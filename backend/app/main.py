@@ -3069,9 +3069,20 @@ def _apply_controls_locked(
         world.debug_diagnostics = req.debug_diagnostics
     for name, value in tuning_updates.items():
         setattr(world, name, float(value))
+    def _forcing_changed(name: str) -> bool:
+        # Changing perihelion longitude on a circular orbit (both old and new e == 0) has no
+        # physical effect; store it without re-solving or perturbing the bootstrap cache (#1290).
+        if (
+            name == "perihelion_longitude_deg"
+            and forcing_before["eccentricity"] == 0.0
+            and world.eccentricity == 0.0
+        ):
+            return False
+        return getattr(world, name) != forcing_before[name]
+
     if (
         had_current_climate and world.simulate_climate_biomes
-        and any(getattr(world, name) != forcing_before[name] for name in _CLIMATE_FORCING_CONTROLS)
+        and any(_forcing_changed(name) for name in _CLIMATE_FORCING_CONTROLS)
     ):
         climate.publish_climate(world, climate.compute_climate(world, *climate.grid_dimensions(world.climate_density)))
     state = _controls_state(world)

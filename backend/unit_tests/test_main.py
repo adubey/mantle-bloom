@@ -3732,6 +3732,28 @@ def test_live_orbit_controls_re_solve_climate(client):
     assert body["orbit_mean_flux_factor"] == pytest.approx(1.0 / (1.0 - 0.2**2) ** 0.5)
 
 
+@pytest.mark.usefixtures("climate_on")
+def test_perihelion_change_on_circular_orbit_preserves_cache(client):
+    _post_generate(client, json={
+        "seed": 12, "num_plates": 4, "node_density": 0.5,
+        "climate_density": 0.5, "fluid_density": 0.5,
+    })
+    world = _default_session.world
+    cache_0 = world.climate_cache
+    assert cache_0 is not None and world.eccentricity == 0.0
+    # Moving perihelion alone on a circular orbit stores it without re-solving climate.
+    resp = client.post("/world/controls", json={"perihelion_longitude_deg": 90.0})
+    assert resp.status_code == 200
+    assert world.perihelion_longitude_deg == 90.0
+    assert world.climate_cache is cache_0
+    # Enabling eccentricity applies the stored orientation immediately.
+    resp_ecc = client.post("/world/controls", json={"eccentricity": 0.1})
+    assert resp_ecc.status_code == 200
+    assert world.climate_cache is not None and world.climate_cache is not cache_0
+    assert world.climate_cache.forcing.eccentricity == pytest.approx(0.1)
+    assert world.climate_cache.forcing.perihelion_sin_mean == pytest.approx(1.0)
+
+
 def test_non_earth_radius_and_gravity_generate_and_invalid_stays_atomic(client):
     response = _post_generate(client, json={
         "seed": 12, "num_plates": 6,

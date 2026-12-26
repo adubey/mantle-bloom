@@ -70,7 +70,7 @@ function OrbitSliders({
         min={0}
         max={0.2}
         step={0.005}
-        note={`Earth: 0.0167. Perihelion/aphelion flux: ${periFlux.toFixed(2)}× / ${aphFlux.toFixed(2)}×. Fixed perihelion (no precession cycle).`}
+        note={`Default 0 (circular); real Earth is 0.0167. Flux vs semi-major axis: ${periFlux.toFixed(2)}× / ${aphFlux.toFixed(2)}×. Fixed perihelion (no precession cycle).`}
         onChange={(v) => onChange("eccentricity", v)}
       />
       <PlanetSlider
