@@ -16,8 +16,10 @@ def test_glacier_advances_under_cooling_and_retreats_with_lag_under_warming():
 
     assert base.distance_km[0] == 0.0
     assert base.distance_km == sorted(base.distance_km)
-    assert len(base.ice_frames) == lesson_glacier.RESPONSE_STEPS + 1
-    assert len(base.length_km) == lesson_glacier.RESPONSE_STEPS + 1
+    for run in (base, cool, warm):
+        assert len(run.ice_frames) == lesson_glacier.RESPONSE_STEPS + 1
+        assert len(run.length_km) == lesson_glacier.RESPONSE_STEPS + 1
+        assert (len(run.length_km) - 1) * run.step_years == 500
     assert base.length_km[0] == pytest.approx(base.length_km[-1])
 
     # Cooling lowers the snowline immediately and grows the glacier over time.
