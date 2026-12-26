@@ -621,7 +621,7 @@ feeds, caches and checkpoint. The simulation model itself stays per-`World` as b
   `greenhouse_optical_depth`, `water_inventory_multiplier`, `reference_water_volume_m3`,
   `star_temperature_k`, `obliquity_wobble_deg`/`period`, `last_step_years`, `moon_count`,
   `moon_size_earth_moons`, `moon_distance_km`, `moon_wobble_coupling`,
-  `day_length_hours`, `year_length_earth_years`) -- plain Earth-default scalars interpreted by
+  `day_length_hours`, `year_length_earth_years`, `eccentricity`, `perihelion_longitude_deg`) -- plain Earth-default scalars interpreted by
   `planet.py`; radius/gravity are creation-only, the forcing controls are live-editable. The
   climate snapshot also stores a `ClimateForcing` snapshot so paused-climate renders use the
   forcing that solved the cached fields.
@@ -679,7 +679,10 @@ Each `Plate` (`backend/app/plates.py`) is:
   mantle-lithosphere thickness, `channel_depth`/`channel_width`/`lake_depth`/`river_water_m`/
   `silt_depth`/`glacier_depth` (persistent, land-only -- see simulation-model/lakes-and-rivers.md#hydrology and
   simulation-model/lakes-and-rivers.md#glaciation), `is_volcano`/`volcano_active_years_remaining`
-  (persistent -- see simulation-model/lithosphere.md) and the provenance fields -- is one
+  (persistent -- see simulation-model/lithosphere.md), `volcano_marker` (display-only
+  provenance for sparse continental arc representatives and hotspot tails, never read by
+  eruption or rift physics, and distinct from RFC 0006's proposed `arc_crust_m` crust tracer --
+  #1316) and the provenance fields -- is one
   parallel array over the plate's cells, so it rotates with the plate for free, no advection
   scheme needed. Read fields with `Plate.collect` / `Plate.surface_nodes` and write them with
   `Plate.set_fields_on_plate`; a cell edit (insert, remove, refine, merge) carries every

@@ -919,6 +919,7 @@ def _world_surface(world) -> tuple[np.ndarray, dict[str, np.ndarray], np.ndarray
             "glacier_depth",
             "is_volcano",
             "volcano_active_years_remaining",
+            "volcano_marker",
             "moho_thermal_lag_c",
         )
     }
@@ -1864,8 +1865,11 @@ def render_png_base64(
     hm = np.maximum(sampled["mantle_lithosphere_thickness_m"].astype(float), 0.0)
     glacier = np.maximum(sampled["glacier_depth"].astype(float), 0.0)
     lag = sampled["moho_thermal_lag_c"].astype(float)
-    volcano = sampled["is_volcano"].astype(bool)
-    active_vent = volcano & (sampled["volcano_active_years_remaining"] > 0.0)
+    physical_volcano = sampled["is_volcano"].astype(bool)
+    marker = sampled.get("volcano_marker", np.zeros(len(physical_volcano), dtype=bool))
+    volcano, active_vent = plates.volcano_display_masks(
+        physical_volcano, marker, sampled["volcano_active_years_remaining"],
+    )
     sea_level = float(world.sea_level_m)
     elev_km = (elev - sea_level) / 1000.0
     hc_km = hc / 1000.0
@@ -1912,7 +1916,9 @@ def render_png_base64(
         _draw_slab_layer(image, world, frame, arc_angles, elev_km)
     _draw_surface_overlays(draw, frame, arc_angles, elev_km, fault_samples)
 
-    vent_samples = set(_vent_samples(volcano, sampled.get("nearest_node", np.arange(len(volcano)))).tolist())
+    nearest_nodes = sampled.get("nearest_node", np.arange(len(volcano)))
+    vent_samples = set(_vent_samples(volcano, nearest_nodes).tolist())
+    vent_nodes = {int(nearest_nodes[i]) for i in vent_samples}
     first_x = frame.margin_x
     end_x = frame.width - frame.margin_x
     for i in sorted(vent_samples):
@@ -1924,8 +1930,13 @@ def render_png_base64(
     for i in sorted({*marker_by_sample, *plume_by_sample}):
         sx = int(round(x_samples[i]))
         if first_x <= sx < end_x:
+            plume_role = plume_by_sample.get(i)
+            # Suppress the redundant surface tail ellipse across a displayed vent's
+            # contiguous node run; keep the conduit, parcels, and head-glyph priority (#1316).
+            if plume_role == "tail" and int(nearest_nodes[i]) in vent_nodes:
+                plume_role = None
             _draw_sample_glyphs(
-                draw, sx, float(surface_y[i]), marker_by_sample.get(i), plume_by_sample.get(i), line,
+                draw, sx, float(surface_y[i]), marker_by_sample.get(i), plume_role, line,
             )
 
     _draw_horizons_and_ticks(draw, frame, draw_horizons=False)
@@ -1971,6 +1982,8 @@ def render_png_base64(
             ("atmosphere_pressure_bar", 1.01325),
             ("day_length_hours", 23.9345),
             ("year_length_earth_years", 1.0),
+            ("eccentricity", 0.0),
+            ("perihelion_longitude_deg", 282.9),
             ("axial_tilt_deg", 23.5),
         )
     )

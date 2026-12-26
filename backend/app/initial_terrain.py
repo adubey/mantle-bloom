@@ -376,11 +376,11 @@ def initialize_river_channels(world: "World") -> None:
             )
         )
         offset += count
+    forcing = climate.forcing_for_fields(world, climate_fields)
     seasonal = biomes.seasonal_temp_amplitude(
         climate_fields.lat_deg[rows], biomes.grid_continentality(climate_fields.is_ocean)[rows, cols],
-        planet.effective_axial_tilt_deg(world),
-        pressure_factor=planet.pressure_factor(world),
-        year_factor=planet.year_factor_land(world),
+        forcing.effective_axial_tilt_deg,
+        **forcing.seasonal_kwargs("land"),
     )
     fields = hydrology.compute_hydrology(
         world, precipitation, temperature, 0.0, node_cloud=node_cloud,

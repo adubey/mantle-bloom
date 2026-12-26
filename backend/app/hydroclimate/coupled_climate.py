@@ -107,11 +107,11 @@ def _previous_rain(
 def _recycling(world, geometry, land_temperature, is_ocean, lagged_rain):
     if lagged_rain is None:
         return np.zeros_like(land_temperature)
+    forcing = climate.ClimateForcing.from_world(world)
     classes = biomes.classify_koppen(
         land_temperature, lagged_rain, np.degrees(geometry.coarse.lat_rad),
-        axial_tilt_deg=planet.effective_axial_tilt_deg(world),
-        pressure_factor=planet.pressure_factor(world),
-        year_factor=planet.year_factor_land(world),
+        axial_tilt_deg=forcing.effective_axial_tilt_deg,
+        **forcing.seasonal_kwargs("land"),
     )
     return np.where(is_ocean, 0.0, _RECYCLING_BY_KOPPEN[classes])
 
@@ -137,7 +137,7 @@ class SeasonalSurface:
         self.effective_tilt_deg = planet.effective_axial_tilt_deg(world)
         self.wind = climate_wind.compute_seasonal_winds(
             self.terrain, ~fine_ocean, self.effective_tilt_deg, geometry=self.wind_geometry,
-            solar_multiplier=world.solar_multiplier, sea_level_m=world.sea_level_m,
+            solar_multiplier=planet.annual_mean_solar_multiplier(world), sea_level_m=world.sea_level_m,
             omega_rad_s=planet.angular_velocity_rad_s(world, "wind"),
             belt_latitudes=planet.belt_latitudes(world),
             spectral_gain=planet.star_spectrum(world.star_temperature_k).spectral_gain,

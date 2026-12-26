@@ -23,6 +23,8 @@ EARTH_RADIUS_M = EARTH_RADIUS_KM * 1000.0
 EARTH_GRAVITY_M_S2 = 9.81
 EARTH_DAY_HOURS = 23.9345  # sidereal
 EARTH_YEAR_DAYS = 365.25
+EARTH_PERIHELION_LONGITUDE_DEG = 282.9
+ORBIT_ECCENTRICITY_WARNING_THRESHOLD = 0.1
 EARTH_SOLAR_TEMP_K = 5772.0
 GREENHOUSE_OPTICAL_DEPTH_EARTH = 0.62
 EARTH_OCEAN_VOLUME_M3 = 1.3324e18
@@ -90,6 +92,8 @@ FIELD_BOUNDS: dict[str, tuple[float, float]] = {
     "moon_wobble_coupling": (0.0, 1.0),
     "day_length_hours": (4.0, 240.0),
     "year_length_earth_years": (0.1, 20.0),
+    "eccentricity": (0.0, 0.2),
+    "perihelion_longitude_deg": (0.0, 360.0),
 }
 
 
@@ -123,6 +127,8 @@ BOOTSTRAP_DEFAULT_FIELDS: tuple[tuple[str, float], ...] = (
     ("moon_size_earth_moons", 1.0),
     ("day_length_hours", EARTH_DAY_HOURS),
     ("year_length_earth_years", 1.0),
+    ("eccentricity", 0.0),
+    ("perihelion_longitude_deg", EARTH_PERIHELION_LONGITUDE_DEG),
 )
 
 
@@ -131,12 +137,26 @@ EARTH_DEFAULT_FIELDS = BOOTSTRAP_DEFAULT_FIELDS + (
     ("moon_wobble_coupling", 0.0),
 )
 
+# Fields that only affect a planet when eccentricity > 0. Ignoring them on circular orbits
+# avoids sending `e == 0` worlds down non-default bootstrap paths (#1290).
+_ORBIT_ORIENTATION_FIELDS = frozenset(("perihelion_longitude_deg", "precession_period_years"))
+
 
 def is_earth_default(world: "World | None", *, fields=EARTH_DEFAULT_FIELDS) -> bool:
-    """True when the selected planet parameters equal their exact Earth defaults."""
+    """True when the selected planet parameters equal their exact Earth defaults.
+
+    Ignores `perihelion_longitude_deg` and `precession_period_years` on circular orbits
+    (`eccentricity == 0`), where orientation has no physical effect (#1290).
+    """
     if world is None:
         return True
-    return all(float(getattr(world, name, default)) == float(default) for name, default in fields)
+    circular = float(getattr(world, "eccentricity", 0.0)) == 0.0
+    for name, default in fields:
+        if circular and name in _ORBIT_ORIENTATION_FIELDS:
+            continue
+        if float(getattr(world, name, default)) != float(default):
+            return False
+    return True
 
 
 def uses_legacy_shoreline_datum(world: "World | None") -> bool:
@@ -243,6 +263,136 @@ def _resolve_spectral_gain(world: "World | None", spectral_gain: float | None) -
     return star_spectrum(star_temperature).spectral_gain
 
 
+def _resolve_eccentricity(world: "World | None", eccentricity: float | None) -> float:
+    ecc = _field(world, "eccentricity", 0.0) if eccentricity is None else float(eccentricity)
+    if ecc == 0.0:
+        return 0.0
+    if not math.isfinite(ecc) or ecc < 0.0 or ecc >= 1.0:
+        raise ValueError(f"eccentricity must be finite and in [0, 1), got {ecc}")
+    return ecc
+
+
+def orbit_mean_flux_factor(
+    world: "World | None" = None,
+    *,
+    eccentricity: float | None = None,
+) -> float:
+    """Keplerian annual-mean flux factor 1 / sqrt(1 - e²) relative to semi-major axis (#1290)."""
+    ecc = _resolve_eccentricity(world, eccentricity)
+    if ecc == 0.0:
+        return 1.0
+    return 1.0 / math.sqrt(1.0 - ecc * ecc)
+
+
+def annual_mean_solar_multiplier(world: "World | None") -> float:
+    """Annual-mean bolometric flux ratio including Kepler's 1 / sqrt(1 - e²) factor (#1290)."""
+    solar = _field(world, "solar_multiplier", 1.0)
+    ecc = _field(world, "eccentricity", 0.0)
+    if ecc == 0.0:
+        return solar
+    return solar * orbit_mean_flux_factor(eccentricity=ecc)
+
+
+@dataclass(frozen=True)
+class OrbitSeason:
+    """Minimal orbit-season forcing consumed by seasonal amplitude calculations (#1290)."""
+
+    eccentricity: float
+    perihelion_sin_mean: float
+
+
+def perihelion_sin_mean(world: "World | None") -> float:
+    """Step-averaged sin(perihelion longitude); fixed at instantaneous angle until M4."""
+    ecc = _field(world, "eccentricity", 0.0)
+    if ecc == 0.0:
+        return 0.0
+    lon = _field(world, "perihelion_longitude_deg", EARTH_PERIHELION_LONGITUDE_DEG)
+    return math.sin(math.radians(lon))
+
+
+def orbit_season(world: "World | None") -> OrbitSeason | None:
+    """Return `OrbitSeason` for eccentric worlds, or `None` on exact circular orbits."""
+    ecc = _field(world, "eccentricity", 0.0)
+    if ecc == 0.0:
+        return None
+    return OrbitSeason(eccentricity=ecc, perihelion_sin_mean=perihelion_sin_mean(world))
+
+
+def compose_orbital_amplitude(
+    a_obl: np.ndarray,
+    a_ecc: np.ndarray,
+    corr: np.ndarray,
+    perihelion_sin: float,
+    max_amplitude_c: float | np.ndarray,
+) -> np.ndarray:
+    """Combine obliquity and eccentric seasonal amplitudes via one annual-phasor rule (#1290).
+
+    `A_raw = sqrt(A_obl² + A_ecc² + 2 * corr * A_obl * A_ecc * sin(ϖ))`, clipped to
+    `max_amplitude_c` so the eccentric term never pushes the global cold extreme below the
+    tilt-only envelope. At the equator (`corr == 0`) the two components are orthogonal and add
+    in quadrature; across the equator the result is continuous because `corr` is continuous.
+    """
+    a_obl_arr = np.asarray(a_obl, dtype=float)
+    a_ecc_arr = np.asarray(a_ecc, dtype=float)
+    corr_arr = np.asarray(corr, dtype=float)
+    cap_arr = np.asarray(max_amplitude_c, dtype=float)
+    shape = np.broadcast_shapes(a_obl_arr.shape, a_ecc_arr.shape, corr_arr.shape, cap_arr.shape)
+    if shape == ():
+        obl_s = float(a_obl_arr)
+        ecc_s = float(a_ecc_arr)
+        corr_s = float(corr_arr)
+        sq_s = max(obl_s * obl_s + ecc_s * ecc_s + 2.0 * perihelion_sin * corr_s * obl_s * ecc_s, 0.0)
+        return np.asarray(min(math.sqrt(sq_s), float(cap_arr)), dtype=float)
+    sq = np.empty(shape, dtype=float)
+    tmp = np.empty(shape, dtype=float)
+    np.square(a_obl_arr, out=sq)
+    np.square(a_ecc_arr, out=tmp)
+    sq += tmp
+    np.multiply(a_obl_arr, a_ecc_arr, out=tmp)
+    tmp *= corr_arr
+    tmp *= 2.0 * perihelion_sin
+    sq += tmp
+    del tmp
+    np.maximum(sq, 0.0, out=sq)
+    np.sqrt(sq, out=sq)
+    return np.minimum(sq, cap_arr, out=sq)
+
+
+def seasonal_warm_phase_deg(
+    corr: float | np.ndarray,
+    a_obl: float | np.ndarray,
+    a_ecc: float | np.ndarray,
+    perihelion_longitude_deg: float,
+) -> np.ndarray:
+    """Diagnostic instantaneous solar longitude (deg in [0, 360)) of the peak warm season (#1290).
+
+    Takes the instantaneous perihelion longitude (never a step-averaged sine). Returns NaN
+    where the annual phasor vanishes (for example, the equator on a circular orbit).
+    """
+    lon_r = math.radians(float(perihelion_longitude_deg))
+    c_arr = np.asarray(corr, dtype=float)
+    obl_arr = np.asarray(a_obl, dtype=float)
+    ecc_arr = np.asarray(a_ecc, dtype=float)
+    sin_term = c_arr * obl_arr + ecc_arr * math.sin(lon_r)
+    cos_term = ecc_arr * math.cos(lon_r)
+    mag = np.hypot(sin_term, cos_term)
+    angle = np.degrees(np.arctan2(sin_term, cos_term)) % 360.0
+    angle = np.where(angle >= 360.0, 0.0, angle)
+    return np.where(mag > 1e-12, angle, np.nan)
+
+
+def perihelion_aphelion_flux_ratios(
+    world: "World | None" = None,
+    *,
+    eccentricity: float | None = None,
+) -> tuple[float, float]:
+    """(perihelion, aphelion) flux relative to semi-major-axis flux: 1 / (1 ∓ e)² (#1290)."""
+    ecc = _resolve_eccentricity(world, eccentricity)
+    if ecc == 0.0:
+        return 1.0, 1.0
+    return 1.0 / (1.0 - ecc) ** 2, 1.0 / (1.0 + ecc) ** 2
+
+
 def radiative_factor(
     world: "World | None",
     spectral_gain: float | None = None,
@@ -251,7 +401,7 @@ def radiative_factor(
     greenhouse_optical_depth: float | None = None,
 ) -> float:
     """Bounded fourth-root radiative/greenhouse/star factor (RFC 0025 §2)."""
-    solar = _field(world, "solar_multiplier", 1.0) if solar_multiplier is None else float(solar_multiplier)
+    solar = annual_mean_solar_multiplier(world) if solar_multiplier is None else float(solar_multiplier)
     tau = (
         _field(world, "greenhouse_optical_depth", GREENHOUSE_OPTICAL_DEPTH_EARTH)
         if greenhouse_optical_depth is None
@@ -668,6 +818,12 @@ def validity_warnings(world: "World | None") -> list[str]:
         warnings.append("Wave erosion is capped at 4×. Lunar tidal range can still increase.")
     if _field(world, "moon_wobble_coupling", 0.0) > 0.0:
         warnings.append("Moon-driven wobble is an exploratory proxy. Changing the period can shift the phase.")
+    ecc = _field(world, "eccentricity", 0.0)
+    if ecc > ORBIT_ECCENTRICITY_WARNING_THRESHOLD:
+        warnings.append(
+            f"Orbital eccentricity {ecc:g} exceeds {ORBIT_ECCENTRICITY_WARNING_THRESHOLD:g}; "
+            "omitted Keplerian timing and second-order seasonal terms become significant."
+        )
     return warnings
 
 
@@ -687,3 +843,30 @@ def validate_field(name: str, value: float | int) -> None:
         raise ValueError(f"{name} must be in [{lo:g}, {hi:g}], got {value!r}")
     if name == "moon_count" and not numeric.is_integer():
         raise ValueError(f"moon_count must be an integer, got {value!r}")
+
+
+def clamp_field(name: str, value: object) -> float | int:
+    """Clamp a legacy or out-of-range planet scalar to its nearest valid value (#1290)."""
+    lo, hi = FIELD_BOUNDS[name]
+    if isinstance(value, bool):
+        numeric = lo
+    elif isinstance(value, (int, np.integer)):
+        # Compare huge integers before float() so e.g. 10**400 clamps instead of overflowing.
+        iv = int(value)
+        if name == "moon_count":
+            return int(min(max(iv, lo), hi))
+        if iv < lo:
+            return float(lo)
+        if iv > hi:
+            return float(hi)
+        return float(iv)
+    else:
+        try:
+            numeric = float(value)
+        except (TypeError, ValueError, OverflowError):
+            numeric = lo
+    if not math.isfinite(numeric):
+        numeric = lo
+    if name == "moon_count":
+        return int(min(max(round(numeric), lo), hi))
+    return float(min(max(numeric, lo), hi))
