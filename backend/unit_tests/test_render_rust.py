@@ -238,3 +238,28 @@ def test_nondefault_forcing_render_parity(monkeypatch):
     np.testing.assert_array_equal(rust_img[:, :, 3], py_img[:, :, 3])
     diff = np.abs(rust_img[:, :, :3].astype(np.int16) - py_img[:, :, :3].astype(np.int16))
     assert float(diff.mean()) <= 1.5
+
+
+@pytest.mark.parametrize("year_length", [0.3, 4.0])
+def test_nondefault_year_length_sea_ice_render_parity(monkeypatch, year_length):
+    w = stepped_world(seed=11, steps=1)
+    w.year_length_earth_years = year_length
+    climate.publish_climate(w, climate.compute_climate(w, *climate.grid_dimensions(w.climate_density)))
+    snap = _render_rust.build_render_snapshot(w, "behrmann", "combined", 220, 122, None)
+    assert snap.year_length_earth_years == pytest.approx(year_length)
+    rust_img = decode_png(render_image.render_png(w, "behrmann", "combined", 220, 122, None))
+    force_python(monkeypatch)
+    py_img = decode_png(render_image.render_png(w, "behrmann", "combined", 220, 122, None))
+    np.testing.assert_array_equal(rust_img[:, :, 3], py_img[:, :, 3])
+    diff = np.abs(rust_img[:, :, :3].astype(np.int16) - py_img[:, :, :3].astype(np.int16))
+    assert float(diff.mean()) <= 1.5
+
+
+def test_render_snapshot_reads_year_length_from_forcing_not_world():
+    from dataclasses import replace
+
+    w = stepped_world(seed=11, steps=1)
+    w.year_length_earth_years = 4.0
+    w.climate_cache.forcing = replace(w.climate_cache.forcing, year_length_earth_years=0.5)
+    snap = _render_rust.build_render_snapshot(w, "behrmann", "combined", 220, 122, None)
+    assert snap.year_length_earth_years == pytest.approx(0.5)

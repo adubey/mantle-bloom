@@ -778,3 +778,37 @@ def test_populated_polarity_v5_round_trips_and_continues_exact():
     step_world(world, 100_000)
     step_world(loaded, 100_000)
     assert state_hash(loaded) == state_hash(world)
+
+
+@pytest.mark.parametrize("year_length", [1.0, 4.0])
+def test_v5_load_backfills_missing_forcing_year_length(year_length):
+    world = generate_world(seed=11, num_plates=2, node_density=0.5)
+    world.simulate_climate_biomes = True
+    world.year_length_earth_years = year_length
+    step_world(world, 1_000_000)
+    saved_biomes = world.climate_cache.biome_ids.copy()
+    raw = persistence.save_world_bytes(world)
+
+    def drop_year_length(m):
+        m["world"]["climate_cache"]["fields"]["forcing"]["fields"].pop("year_length_earth_years")
+
+    loaded = persistence.load_world_bytes(_remanifested(raw, drop_year_length))
+    assert loaded.climate_cache is not None
+    assert loaded.climate_cache.forcing is not None
+    assert loaded.climate_cache.forcing.year_length_earth_years == pytest.approx(year_length)
+
+    expected_forcing = climate.ClimateForcing.from_world(loaded)
+    expected_biomes = climate.classify_surface_biomes(
+        loaded, loaded.climate_cache.lat_deg, loaded.climate_cache.elevation_m,
+        loaded.climate_cache.is_ocean, loaded.climate_cache.air_temperature_c,
+        loaded.climate_cache.ocean_temperature_c, loaded.climate_cache.precipitation_mm,
+        forcing=expected_forcing,
+    )
+    np.testing.assert_array_equal(loaded.climate_cache.biome_ids, expected_biomes)
+    if year_length == 1.0:
+        np.testing.assert_array_equal(loaded.climate_cache.biome_ids, saved_biomes)
+
+    # Resave and reload keeps the backfilled forcing and classes unchanged.
+    reloaded = persistence.load_world_bytes(persistence.save_world_bytes(loaded))
+    assert reloaded.climate_cache.forcing.year_length_earth_years == pytest.approx(year_length)
+    np.testing.assert_array_equal(reloaded.climate_cache.biome_ids, loaded.climate_cache.biome_ids)

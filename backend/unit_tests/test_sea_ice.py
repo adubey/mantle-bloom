@@ -101,3 +101,64 @@ def test_ice_contrast_increases_melt_and_reduces_ice():
     assert np.all(high.perennial_cover <= normal.perennial_cover)
     assert np.all(normal.perennial_cover <= low.perennial_cover)
     assert np.any(high.perennial_cover < low.perennial_cover)
+
+
+def test_annual_balance_p1_parity_and_invalid_year_length():
+    temperature = np.array([-1.5, -5.0, -15.0, 2.0])
+    amplitude = np.array([2.0, 8.0, 12.0, 5.0])
+    ocean = np.ones(4, dtype=bool)
+    default = sea_ice.annual_balance(temperature, amplitude, ocean)
+    explicit = sea_ice.annual_balance(temperature, amplitude, ocean, year_length_earth_years=1.0)
+    assert np.array_equal(default.perennial, explicit.perennial)
+    assert np.array_equal(default.seasonal, explicit.seasonal)
+    assert np.array_equal(default.fraction, explicit.fraction)
+    assert np.array_equal(default.perennial_cover, explicit.perennial_cover)
+    for bad in (0.0, -1.0, float("nan"), float("inf")):
+        with pytest.raises(ValueError, match="year_length_earth_years"):
+            sea_ice.annual_balance(temperature, amplitude, ocean, year_length_earth_years=bad)
+
+
+def test_annual_balance_threshold_fixture_p1_vs_p4():
+    # Codex #1290 review fixture: T = -1.5 C, A = 2 C, contrast = 1.
+    # Growth/loss is 0.462/0.448 m at P=1 (perennial) vs 0.925/1.793 m at P=4 (seasonal).
+    temperature = np.array([-1.5])
+    amplitude = np.array([2.0])
+    ocean = np.array([True])
+    p1 = sea_ice.annual_balance(temperature, amplitude, ocean, year_length_earth_years=1.0)
+    p4 = sea_ice.annual_balance(temperature, amplitude, ocean, year_length_earth_years=4.0)
+    assert p1.perennial.tolist() == [True]
+    assert p4.perennial.tolist() == [False]
+    assert p4.seasonal.tolist() == [True]
+
+
+def test_annual_balance_fixed_swing_scaling_and_monotonicity():
+    temperature = np.array([-1.5, -3.0, -6.0, -12.0])
+    amplitude = np.full_like(temperature, 6.0)
+    ocean = np.ones_like(temperature, dtype=bool)
+    periods = [0.1, 0.25, 0.5, 1.0, 2.0, 4.0, 10.0, 20.0]
+    prev_perennial = None
+    for p in periods:
+        ice = sea_ice.annual_balance(temperature, amplitude, ocean, year_length_earth_years=p)
+        if prev_perennial is not None:
+            # At fixed seasonal swing, growth ~ sqrt(P) and loss ~ P so perennial ice never grows.
+            assert np.all(ice.perennial <= prev_perennial)
+        prev_perennial = ice.perennial
+
+
+def test_short_year_limit_with_year_factor_ocean():
+    from app import planet
+
+    world = SimpleNamespace(
+        axial_tilt_deg=23.5, solar_multiplier=1.0,
+        year_length_earth_years=0.1, ice_age_period_years=0.0, elapsed_years=0.0,
+    )
+    amp = float(biomes.seasonal_temp_amplitude(
+        np.array([70.0]), np.array([0.0]), 23.5,
+        year_factor=planet.year_factor_ocean(world),
+    )[0])
+    # Away from the -1.8 C seawater freezing threshold: -0.5 C stays ice-free, -4 C is perennial.
+    ice = sea_ice.annual_balance(
+        np.array([-0.5, -4.0]), np.array([amp, amp]), np.array([True, True]),
+        year_length_earth_years=0.1,
+    )
+    assert ice.perennial.tolist() == [False, True]

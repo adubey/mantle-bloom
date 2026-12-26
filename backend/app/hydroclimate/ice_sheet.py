@@ -400,7 +400,9 @@ class SurfaceClimate:
         if self.bed_frozen_snow_mm is not None:
             snow_mm += self.bed_frozen_snow_mm
         snow_we = snow_mm * 1.0e-3
-        pdd = 365.25 * hydrology.seasonal_positive_degrees(surface_c, self.seasonal_amplitude_c, 0.0)
+        pdd = hydrology.degree_days_per_earth_year(
+            hydrology.seasonal_positive_degrees(surface_c, self.seasonal_amplitude_c, 0.0)
+        )
         ddf_snow_m = DDF_SNOW_MM_WATER_PER_DAY_K * 1.0e-3 * self.ice_contrast
         snow_capacity = ddf_snow_m * pdd
         snow_melt = np.minimum(snow_we, snow_capacity)

@@ -145,6 +145,8 @@ from .hydrology_routing import (
 from .hydrology_seasonal import (
     FREEZE_POINT_C as FREEZE_POINT_C,
     GLACIER_MELT_THRESHOLD_C as GLACIER_MELT_THRESHOLD_C,
+    degree_days_per_earth_year as degree_days_per_earth_year,
+    degree_days_per_orbit as degree_days_per_orbit,
     seasonal_positive_degrees as seasonal_positive_degrees,
     seasonal_fraction_above as seasonal_fraction_above,
     seasonal_open_mean_c as seasonal_open_mean_c,
@@ -1187,7 +1189,7 @@ def advance_lake_ice(
         rho_i = 917.0
         latent_heat = 334_000.0
         conductivity = 2.1
-        fdd_c_days_yr = seasonal_freezing_degrees(mean_c, amplitude_c) * 365.25
+        fdd_c_days_yr = degree_days_per_earth_year(seasonal_freezing_degrees(mean_c, amplitude_c))
         pdd_c_years = seasonal_positive_degrees(mean_c, amplitude_c, GLACIER_MELT_THRESHOLD_C)
         q = conductivity * fdd_c_days_yr * 86_400.0 / (rho_i * latent_heat)
         melt_rate = (GLACIER_MELT_RATE_M_PER_MYR / 1.0e6) * ice_contrast * np.clip(

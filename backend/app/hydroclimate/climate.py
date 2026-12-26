@@ -97,6 +97,9 @@ class ClimateForcing:
     radiative_factor: float
     spectral_gain: float
     ice_contrast: float
+    # `None` sentinel distinguishes a pre-#1290 v5 snapshot from an explicit 1.0 Earth-year save;
+    # `persistence._backfill_climate_forcing` resolves it from the validated world period on load.
+    year_length_earth_years: float | None = None
 
     @classmethod
     def from_world(cls, world: "World") -> "ClimateForcing":
@@ -109,6 +112,7 @@ class ClimateForcing:
             radiative_factor=planet.radiative_factor(world),
             spectral_gain=planet.star_spectrum(star_temperature).spectral_gain,
             ice_contrast=planet.star_ice_contrast(world),
+            year_length_earth_years=float(getattr(world, "year_length_earth_years", 1.0)),
         )
 
 
