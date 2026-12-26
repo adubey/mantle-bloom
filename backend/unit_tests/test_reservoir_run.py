@@ -153,16 +153,20 @@ def test_scenario_order_does_not_change_a_result(small_world_bytes, monkeypatch)
         return read, rows, rr.HydrologyArm({}, None, None, 0.0, 0.0), None
 
     monkeypatch.setattr(rr, "run_pass", controlled_pass)
-    for change, initial in [(0.0, None), (4.0, 103.8), (0.0, None)]:
+    # Unequal weights expose a reversal or an ignored damping argument. For +4%,
+    # pass two gets 0.25 * 103.8 + 0.75 * 104, and pass three mixes in 104.2.
+    for change, initial, expected in [
+        (0.0, None, [100.0, 100.15]),
+        (4.0, 103.8, [103.95, 104.1375]),
+        (0.0, None, [100.0, 100.15]),
+    ]:
         inputs.clear()
         saved = None if initial is None else np.array([initial])
         monkeypatch.setattr(rr, "_saved_lagged_rain", lambda world: saved)
-        result = rr.run_scenario(small_world_bytes, change, longer_years=None, max_passes=3, damping=0.5)
+        result = rr.run_scenario(small_world_bytes, change, longer_years=None, max_passes=3, damping=0.25)
         assert result.converged
         assert inputs[0] == initial
-        first_rain = 100.0 + change
-        second_input = first_rain if initial is None else (initial + first_rain) / 2
-        assert inputs[1:] == pytest.approx([second_input, (second_input + first_rain + 0.2) / 2])
+        assert inputs[1:] == pytest.approx(expected)
 
 
 def _steady(years=1.0, residence=10.0, **over):
