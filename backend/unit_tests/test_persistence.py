@@ -681,7 +681,15 @@ def test_volcano_marker_round_trips_and_absent_field_v5_defaults_false():
     world = generate_world(5, node_density=0.25)
     for plate in world.plates:
         plate._fields.pop("volcano_marker", None)
-    absent = persistence.load_world_bytes(persistence.save_world_bytes(world))
+    raw_absent = persistence.save_world_bytes(world)
+    import io
+    import json
+    import zipfile
+    with zipfile.ZipFile(io.BytesIO(raw_absent)) as zf:
+        manifest = json.loads(zf.read("manifest.json"))
+    for p_meta in manifest["plates"]:
+        assert "volcano_marker" not in p_meta.get("fields", {})
+    absent = persistence.load_world_bytes(raw_absent)
     for old, new in zip(world.plates, absent.plates):
         assert not np.any(new.collect("volcano_marker"))
         np.testing.assert_array_equal(new.collect("is_volcano"), old.collect("is_volcano"))

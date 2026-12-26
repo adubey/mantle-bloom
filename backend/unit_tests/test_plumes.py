@@ -751,16 +751,22 @@ def test_hotspot_tail_marks_single_marker_without_touching_physical_volcano():
 
 
 def test_hotspot_head_to_tail_transition_keeps_capped_centre_marked():
-    """A single plume crossing `head_end_years` with a capped centre still marks the
-    centre cell during its tail stage rather than drifting to a flank cell (#1316)."""
+    """A single plume crossing `head_end_years` with a capped centre and an uncapped
+    in-footprint flank that grows crust still marks only the centre cell (#1316)."""
     from app import lithosphere
 
     plate = globe_plate("oceanic")
     pts = node_points(plate)
-    centre = pts[0] / np.linalg.norm(pts[0])
+    unit = pts / np.linalg.norm(pts, axis=1, keepdims=True)
+    centre = unit[0]
+    dists = np.arccos(np.clip(unit @ centre, -1.0, 1.0))
+    flank = int(np.argsort(dists)[1])
     gravity = float(getattr(plate, "surface_gravity_m_s2", lithosphere.GRAVITY_M_S2))
     max_hc = lithosphere.max_crustal_thickness_m(gravity)
-    plate.set_fields_on_plate(crustal_thickness_m=np.full(plate.node_count(), max_hc))
+    hc_before = plate.collect("crustal_thickness_m").copy()
+    hc_before[0] = max_hc  # cap centre only; leave in-footprint flank uncapped
+    assert hc_before[flank] < max_hc
+    plate.set_fields_on_plate(crustal_thickness_m=hc_before)
 
     world = World(seed=29, plates=[plate])
     world.plume_stream = _stream_silenced()
@@ -769,6 +775,7 @@ def test_hotspot_head_to_tail_transition_keeps_capped_centre_marked():
     out = plumes.apply(world, 4e6)
     assert out["head_volume_m3"] > 0.0
     assert out["tail_volume_m3"] > 0.0
+    assert plate.collect("crustal_thickness_m")[flank] > hc_before[flank]
     marker = plate.collect("volcano_marker")
     assert int(marker.sum()) == 1
     assert marker[0]

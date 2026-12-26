@@ -394,6 +394,11 @@ def test_coarsen_applies_every_field_policy_and_conserves_extensive_integrals():
     assert plate.collect("volcano_active_years_remaining")[0] == 7.0
     assert plate.collect("node_created_years")[0] == 5.0
 
+    # Round-trip refine copies Boolean provenance independently of countdowns (#1316).
+    plate.refine_cells(np.array([root]))
+    assert np.all(plate.collect("volcano_marker"))
+    assert np.all(plate.collect("volcano_active_years_remaining") == 7.0)
+
 
 def test_coarsening_keeps_the_deepest_channel_and_breach_notch():
     # A notch through one of four children must survive coarsening, as channel_depth does,

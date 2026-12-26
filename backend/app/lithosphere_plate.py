@@ -679,7 +679,10 @@ def _mark_arc_volcanoes(
     if len(prior_idx) > 0:
         from scipy.spatial import cKDTree
 
-        prior_dists, _ = cKDTree(_unit(prior_idx)).query(cand_unit, k=1, distance_upper_bound=excl_chord)
+        # Match the greedy loop's inclusive `<= excl_chord` boundary (`cKDTree` uses strict `<`).
+        prior_dists, _ = cKDTree(_unit(prior_idx)).query(
+            cand_unit, k=1, distance_upper_bound=float(np.nextafter(excl_chord, np.inf)),
+        )
         keep = ~np.isfinite(prior_dists)
         ordered = ordered[keep]
         cand_unit = cand_unit[keep]

@@ -67,29 +67,19 @@ def _ledger_snapshot(world) -> dict:
 
 def _plume_digest(world) -> str:
     payload = [
-        (
-            int(p.plume_id),
-            [float(x) for x in p.position],
-            float(getattr(p, "head_remaining_m3", 0.0)),
-            float(getattr(p, "tail_flux_m3_per_yr", 0.0)),
-            float(getattr(p, "tail_end_years", 0.0)),
-        )
+        _normalize_ledger(dataclasses.asdict(p)) if dataclasses.is_dataclass(p) else repr(p)
         for p in sorted(world.mantle_plumes, key=lambda pl: int(pl.plume_id))
     ]
-    return hashlib.sha256(json.dumps(payload).encode("utf-8")).hexdigest()
+    return hashlib.sha256(json.dumps(payload, sort_keys=True).encode("utf-8")).hexdigest()
 
 
 def _pending_magma_digest(world) -> str:
     parcels = getattr(world, "pending_magma_parcels", ()) or ()
     payload = [
-        (
-            int(getattr(p, "plate_id", -1)),
-            float(getattr(p, "volume_m3", 0.0)),
-            [float(x) for x in getattr(p, "origin_xyz", ())],
-        )
+        _normalize_ledger(dataclasses.asdict(p)) if dataclasses.is_dataclass(p) else repr(p)
         for p in parcels
     ]
-    return hashlib.sha256(json.dumps(payload).encode("utf-8")).hexdigest()
+    return hashlib.sha256(json.dumps(payload, sort_keys=True).encode("utf-8")).hexdigest()
 
 
 def _cell_keys_digest(world) -> str:
@@ -200,8 +190,11 @@ def _install_source_spies(counts: dict[str, int]) -> None:
     def spy_tail(candidates):
         if candidates:
             _d, _pid, _key, entry, idx = min(candidates, key=lambda c: c[:3])
-            if not entry["volcano_marker"][idx]:
+            was_marked = bool(entry["volcano_marker"][idx])
+            out = orig_tail(candidates)
+            if not was_marked and bool(entry["volcano_marker"][idx]):
                 counts["tail"] += 1
+            return out
         return orig_tail(candidates)
 
     lithosphere_plate._mark_arc_volcanoes = spy_arc
@@ -285,29 +278,35 @@ def cmd_compare(args: argparse.Namespace) -> int:
     if len(base["records"]) != len(branch["records"]):
         failures.append("Step count mismatch between baseline and branch.")
 
+    required_fields = (
+        "state_hash",
+        "cell_keys_digest",
+        "plates",
+        "plume_count",
+        "plume_heads_emplaced",
+        "plume_digest",
+        "pending_magma",
+        "pending_magma_digest",
+        "event_count",
+        "events_digest",
+        "ledgers",
+    )
     for b, n in zip(base["records"], branch["records"]):
         step = b["step"]
-        for field in (
-            "state_hash",
-            "cell_keys_digest",
-            "plates",
-            "plume_count",
-            "plume_heads_emplaced",
-            "plume_digest",
-            "pending_magma",
-            "pending_magma_digest",
-            "event_count",
-            "events_digest",
-            "ledgers",
-        ):
-            if b.get(field) != n.get(field):
+        for field in required_fields:
+            if field not in b or field not in n:
+                failures.append(f"Step {step}: missing required field {field!r} in summary.")
+            elif b[field] != n[field]:
                 failures.append(f"Step {step}: physical field {field!r} diverged.")
-        m = n["markers"]
+        m = n.get("markers", {})
+        if "marked_cont_area_frac" not in m or "arc_band_marked_frac" not in m:
+            failures.append(f"Step {step}: missing required marker density metrics.")
+            continue
         if m["marked_cont_area_frac"] > 0.03:
             failures.append(
                 f"Step {step}: marked continental area {m['marked_cont_area_frac']:.4f} > 0.03"
             )
-        if m.get("arc_band_marked_frac", 0.0) > 0.35:
+        if m["arc_band_marked_frac"] > 0.35:
             failures.append(
                 f"Step {step}: active arc-band coverage {m['arc_band_marked_frac']:.4f} > 0.35"
             )

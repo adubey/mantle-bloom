@@ -1374,6 +1374,88 @@ def test_volcanoes_returns_well_formed_entries(client):
         assert entry["active"] is active
 
 
+def test_real_arc_and_hotspot_producers_reach_volcano_endpoint_and_cross_section(client):
+    """End-to-end integration (#1316): genuine `deform_columns` arc markers and
+    `plumes.apply` tail markers propagate to `/world/volcanoes` (with `active: False`)
+    and real `cross_section._world_surface`."""
+    from types import SimpleNamespace
+    from app import cross_section, elevation_lines, lithosphere_plate, plumes, rheology
+
+    _post_generate(client, json={"seed": 22, "num_plates": 4, "continental_fraction": 0.5, "node_density": 0.5})
+    with _default_session.lock:
+        world = _default_session.world
+        cont_plate = next(p for p in world.plates if p.crust_type == "continental" and p.node_count() >= 4)
+        ocean_plate = next(p for p in world.plates if p.plate_id != cont_plate.plate_id and p.node_count() >= 1)
+        n = cont_plate.node_count()
+        spacing = elevation_lines.line_spacing_rad(world.node_density)
+        pts = cont_plate.all_points_and_elevation()[0]
+        ctx = SimpleNamespace(
+            convergent=np.zeros(n, dtype=bool),
+            divergent=np.zeros(n, dtype=bool),
+            transform=np.zeros(n, dtype=bool),
+            contested=np.zeros(n, dtype=bool),
+            shrinkable=np.zeros(n, dtype=bool),
+            accrete=np.zeros(n, dtype=bool),
+            terrane=np.zeros(n, dtype=bool),
+            closing_rate=np.full(n, 0.05 / rheology.SECONDS_PER_YEAR),
+            arc_band=np.ones(n, dtype=bool),
+            arc_intensity=np.ones(n),
+            fault_influence=np.ones(n),
+            suppress_growth=np.zeros(n, dtype=bool),
+            oceanic_override_retreat_budget_hc=np.zeros(n),
+            suture_hm_subduct=np.zeros(n),
+            suture_upper_plate_id=np.full(n, -1, dtype=np.int64),
+            orogen_amount=0.0,
+            orogen_contested_strength=0.0,
+            fault_noise=None,
+            own_points=pts,
+            spacing_rad=spacing,
+            inputs=SimpleNamespace(
+                neighbor_is_oceanic=np.ones(n, dtype=bool),
+                dist_to_neighbor=np.full(n, 0.5 * spacing),
+                own_crust_type_codes=cont_plate.collect("crust_type_code"),
+            ),
+        )
+        fields = {name: cont_plate.collect(name) for name in lithosphere_plate.COLUMN_FIELDS}
+        updated = lithosphere_plate.deform_columns(
+            world, cont_plate, ctx, fields, lambda: None, cont_plate.node_areas_m2(), 0, 1e6,
+        )
+        cont_plate.set_fields_on_plate(**updated)
+        assert cont_plate.collect("volcano_marker").any()
+
+        # Add a live hotspot tail over the second plate and run plumes.apply.
+        tail_pos = ocean_plate.all_points_and_elevation()[0][0]
+        tail_pos = tail_pos / np.linalg.norm(tail_pos)
+        world.plume_multiplier = 1.0
+        world.simulate_plate_movement = True
+        world.plume_stream = {"head": [10**9, 1e18], "tail": [10**9, 1e18]}
+        world.elapsed_years = 1e6
+        world.mantle_plumes = [
+            plumes.MantlePlume(
+                plume_id=-42,
+                position=tuple(tail_pos.tolist()),
+                born_years=-1e6,
+                tail_flux_m3_per_yr=5e7,
+                tail_end_years=50e6,
+            )
+        ]
+        plumes.apply(world, 1e6)
+        assert ocean_plate.collect("volcano_marker").any()
+
+        all_pts, _, _ = plates.collect_all_points(world.plates)
+        visible, active = plates.collect_all_volcano_display(world.plates)
+        assert not np.any(plates.collect_all_is_volcano(world.plates))
+        _xyz, sec_fields, _cont = cross_section._world_surface(world)
+        assert int(sec_fields["volcano_marker"].sum()) == int(visible.sum())
+
+    entries = client.get("/world/volcanoes").json()["volcanoes"]
+    assert len(entries) == int(visible.sum()) and len(entries) >= 2
+    assert all(e["active"] is False for e in entries)
+    for entry, pt in zip(entries, all_pts[visible], strict=True):
+        assert entry["position"] == pytest.approx(pt, abs=1e-6)
+        assert not np.any(active)
+
+
 def test_stranded_basins_is_empty_before_the_first_step(client):
     _post_generate(client, json={"seed": 20, "num_plates": 10, "continental_fraction": 0.5})
     resp = client.get("/world/stranded_basins")
