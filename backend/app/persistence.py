@@ -239,13 +239,19 @@ def _migrate_legacy_planet_ranges(world: World, *, is_v5: bool = False) -> None:
             if is_v5 and name in new_numeric:
                 raise CorruptSaveError(f"v5 save has invalid {name}={value!r}: {exc}") from exc
             lo, hi = planet.FIELD_BOUNDS[name]
-            try:
-                numeric = float(value)
-            except (TypeError, ValueError):
+            if isinstance(value, bool):
                 if name in new_defaults:
                     setattr(world, name, new_defaults[name])
                     continue
                 numeric = lo
+            else:
+                try:
+                    numeric = float(value)
+                except (TypeError, ValueError):
+                    if name in new_defaults:
+                        setattr(world, name, new_defaults[name])
+                        continue
+                    numeric = lo
             if not np.isfinite(numeric):
                 if name in new_defaults:
                     setattr(world, name, new_defaults[name])

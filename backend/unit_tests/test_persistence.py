@@ -1201,9 +1201,9 @@ def test_legacy_planet_migration_clamps_invalid_atmosphere_mode_and_combined_pre
 
     # Legacy non-finite / malformed new fields fall back to Earth defaults, not range minima.
     legacy_bad = World(seed=7)
-    legacy_bad.co2_ppm = float("nan")
+    legacy_bad.co2_ppm = False
     legacy_bad.background_pressure_bar = float("nan")
-    legacy_bad.snow_albedo_short = "bad"
+    legacy_bad.snow_albedo_short = True
     persistence._migrate_legacy_planet_ranges(legacy_bad, is_v5=False)
     assert legacy_bad.co2_ppm == 400.0
     assert legacy_bad.background_pressure_bar == 1.0128447

@@ -308,7 +308,7 @@ class WorldSession:
                 self._pending_controls["reset_atmosphere_to_earth"] = True
                 self._pending_controls.update(cleaned)
             else:
-                if "atmosphere_mode" in cleaned and not self._pending_controls.get("reset_atmosphere_to_earth"):
+                if "atmosphere_mode" in cleaned:
                     target = cleaned["atmosphere_mode"]
                     drop = (
                         planet.COMPOSITION_ATMOSPHERE_FIELDS

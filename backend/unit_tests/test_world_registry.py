@@ -196,3 +196,16 @@ def test_queued_atmosphere_mode_switching_and_pruning():
     assert "co2_ppm" not in after_err
     assert after_err["star_temperature_k"] == 4800.0
 
+    # Reset -> manual edit -> explicit switch to composition prunes opposite-mode manual keys.
+    session.clear_pending_controls()
+    session.try_queue_pending_controls({"reset_atmosphere_to_earth": True})
+    session.try_queue_pending_controls({"atmosphere_pressure_bar": 1.5})
+    queued, _b, unapp = session.try_queue_pending_controls({
+        "atmosphere_mode": "composition", "co2_ppm": 800.0, "star_temperature_k": 5100.0,
+    })
+    assert queued is True
+    assert "atmosphere_pressure_bar" not in session.get_pending_controls()
+    assert unapp["atmosphere_mode"] == "composition"
+    assert unapp["co2_ppm"] == 800.0
+    assert unapp["star_temperature_k"] == 5100.0
+

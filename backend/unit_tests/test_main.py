@@ -2370,7 +2370,7 @@ def test_controls_queued_during_animation_apply_after_current_frame(client, monk
     assert observed_solar_at_frame2 == [1.0]
     assert _default_session.world.solar_multiplier == 1.25
     assert _default_session.get_pending_controls() == {}
-    queued, _ = _default_session.try_queue_pending_controls({"solar_multiplier": 0.9})
+    queued, _base, _unapplied = _default_session.try_queue_pending_controls({"solar_multiplier": 0.9})
     assert queued is False
     # A POST /controls after finish applies directly (pending=False), never stranded.
     post_after = client.post(f"/worlds/{wid}/controls", json={"solar_multiplier": 1.1}).json()
@@ -4035,7 +4035,7 @@ def test_drawn_water_follows_the_current_routing_only(climate_off_world):
 
 
 def test_generate_rejects_invalid_composition_before_renaming_or_publishing():
-    session = main._registry.create()
+    session = main._registry.create(enforce_limit=False)
     orig_name = session.name
     orig_public = session.is_public
     req = main.GenerateRequest(
@@ -4102,7 +4102,7 @@ def test_queued_reset_with_followup_manual_edit_applies_atomically():
     from app import planet
     from app.world import World
 
-    session = main._registry.create()
+    session = main._registry.create(enforce_limit=False)
     w = World(seed=3)
     w.atmosphere_mode = "composition"
     w.co2_ppm = 1000.0
@@ -4123,7 +4123,7 @@ def test_equivalent_atmosphere_switch_and_inactive_albedo_do_not_resolve_climate
     from app.hydroclimate import climate
     from app.world import World
 
-    session = main._registry.create()
+    session = main._registry.create(enforce_limit=False)
     w = World(seed=3)
     w.simulate_climate_biomes = True
     monkeypatch.setattr(climate, "climate_availability", lambda _w: "available")
@@ -4134,3 +4134,30 @@ def test_equivalent_atmosphere_switch_and_inactive_albedo_do_not_resolve_climate
     main._apply_controls_locked(session, w, main.ControlsRequest(atmosphere_mode="composition"), {})
     main._apply_controls_locked(session, w, main.ControlsRequest(snow_albedo_short=0.4), {})
     assert calls == []
+
+
+def test_failed_climate_solve_rolls_back_atmosphere_and_cache(monkeypatch):
+    from app.hydroclimate import climate
+    from app.world import World
+
+    session = main._registry.create(enforce_limit=False)
+    w = World(seed=3)
+    w.simulate_climate_biomes = True
+    sentinel_cache = object()
+    w.climate_cache = sentinel_cache
+    w.climate_cache_step = 2
+    monkeypatch.setattr(climate, "climate_availability", lambda _w: "available")
+
+    def boom(*_a, **_kw):
+        raise RuntimeError("solve failed")
+
+    monkeypatch.setattr(climate, "compute_climate", boom)
+    with pytest.raises(RuntimeError, match="solve failed"):
+        main._apply_controls_locked(
+            session, w,
+            main.ControlsRequest(atmosphere_mode="composition", co2_ppm=800.0), {},
+        )
+    assert w.atmosphere_mode == "manual"
+    assert w.co2_ppm == 400.0
+    assert w.climate_cache is sentinel_cache
+    assert w.climate_cache_step == 2

@@ -2976,7 +2976,9 @@ def _apply_time_controls(world: World, req: ControlsRequest) -> None:
         world.glacier_max_substeps = int(req.glacier_max_substeps)
 
 
-def _validate_controls_apply(world: World, req: ControlsRequest) -> None:
+def _validate_controls_apply(
+    world: World, req: ControlsRequest, *, allow_reset_followup: bool = False,
+) -> None:
     """Reject every world-dependent control failure before mutating anything."""
     for name in PLANET_CREATION_ONLY_FIELDS:
         requested = getattr(req, name, None)
@@ -3013,9 +3015,8 @@ def _validate_controls_apply(world: World, req: ControlsRequest) -> None:
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
     if getattr(req, "reset_atmosphere_to_earth", False):
-        # An internal drained batch may fold a queued reset with a subsequent valid edit
-        # (`_validate_queued_planet_controls` / `try_queue_pending_controls`). Validate the
-        # explicit edit against Earth defaults rather than rejecting the combined batch (#1286).
+        # An internal drained batch may combine a queued reset with a subsequent valid edit
+        # (`WorldSession.try_queue_pending_controls`). Validate against Earth defaults (#1286).
         earth_base = {
             "atmosphere_mode": planet.EARTH_ATMOSPHERE_MODE,
             "atmosphere_pressure_bar": planet.EARTH_ATMOSPHERE_PRESSURE_BAR,
@@ -3025,7 +3026,7 @@ def _validate_controls_apply(world: World, req: ControlsRequest) -> None:
         }
         atmo_in = {k: getattr(req, k) for k in planet.ALL_ATMOSPHERE_FIELDS if getattr(req, k, None) is not None}
         if atmo_in:
-            if not getattr(req, "_allow_reset_followup", False):
+            if not allow_reset_followup:
                 raise HTTPException(
                     status_code=400,
                     detail="reset_atmosphere_to_earth cannot be combined with explicit atmosphere fields",
@@ -3104,14 +3105,18 @@ def _apply_controls_locked(
     world: World,
     req: ControlsRequest,
     tuning_updates: dict[str, float],
+    *,
+    allow_reset_followup: bool = False,
 ) -> dict:
     """Apply validated control updates to `world` and `session`; caller holds session.lock."""
-    _validate_controls_apply(world, req)
+    _validate_controls_apply(world, req, allow_reset_followup=allow_reset_followup)
     # Whether the world's climate is current before this edit: only such a world is re-solved
     # after a forcing edit, and a direct and a queued edit follow the same rule (#1295).
     had_current_climate = climate.climate_availability(world) == "available"
     forcing_before = {name: getattr(world, name) for name in _CLIMATE_FORCING_CONTROLS}
     atmo_before = planet.effective_atmosphere(world)
+    prior_cache = world.climate_cache
+    prior_cache_step = world.climate_cache_step
     # Water is applied before sea level; if both are supplied, the level view wins last.
     _apply_planet_controls(world, req)
     if req.sea_level_m is not None:
@@ -3167,7 +3172,18 @@ def _apply_controls_locked(
         if name not in atmo_keys
     )
     if had_current_climate and world.simulate_climate_biomes and (atmo_changed or other_forcing_changed):
-        climate.publish_climate(world, climate.compute_climate(world, *climate.grid_dimensions(world.climate_density)))
+        try:
+            climate.publish_climate(
+                world, climate.compute_climate(world, *climate.grid_dimensions(world.climate_density)),
+            )
+        except Exception:
+            # Roll back mutated forcing fields and restore the prior climate snapshot so a
+            # failed solve never leaves the new atmosphere paired with the old climate (#1286).
+            for name, old_val in forcing_before.items():
+                setattr(world, name, old_val)
+            world.climate_cache = prior_cache
+            world.climate_cache_step = prior_cache_step
+            raise
     state = _controls_state(world)
     session.set_controls_snapshot(state)
     session.set_last_controls_error(None)
@@ -3183,10 +3199,11 @@ def _apply_pending_controls_locked(
         return False
     try:
         req = ControlsRequest(**pending)
-        if pending.get("reset_atmosphere_to_earth"):
-            object.__setattr__(req, "_allow_reset_followup", True)
         tuning_updates = _validate_controls_request(req)
-        _apply_controls_locked(session, world, req, tuning_updates)
+        _apply_controls_locked(
+            session, world, req, tuning_updates,
+            allow_reset_followup=bool(pending.get("reset_atmosphere_to_earth")),
+        )
         return True
     except Exception as exc:  # noqa: BLE001 -- queued control error must not crash an active animation
         detail = exc.detail if isinstance(exc, HTTPException) else str(exc)

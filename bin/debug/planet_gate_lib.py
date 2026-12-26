@@ -201,7 +201,10 @@ def apply_live_overrides(world, overrides: dict) -> tuple[bool, str]:
     atmo_in = {k: overrides[k] for k in planet.ALL_ATMOSPHERE_FIELDS if k in overrides}
     if atmo_in:
         current_atmo = {k: getattr(world, k) for k in planet.ALL_ATMOSPHERE_FIELDS if hasattr(world, k)}
-        planet.normalize_atmosphere_update(current_atmo, atmo_in)
+        try:
+            planet.normalize_atmosphere_update(current_atmo, atmo_in)
+        except ValueError as exc:
+            return False, f"atmosphere_override_rejected:{exc}"
     for key, value in overrides.items():
         if key == "atmosphere_mode":
             continue
