@@ -46,6 +46,12 @@ simulation. The water lesson ("Where the water is", #1220) is the first. It need
 climate-balanced for each setting, which takes about twenty seconds and a gigabyte of memory per setting on
 the real Earth, so it is not run per request.
 
+Run `python3 bin/check_lesson_data.py` to validate both water planets and the melting lesson and compare
+their stored engine fingerprints with this checkout. It needs only the Python standard library and reads
+the committed files without running a simulation. The backend unit jobs in CI run it before installing
+dependencies. Locally, `bin/affected_test.sh` and `bin/unit_test.sh` run it even when no lesson tests
+would be selected. If it fails, check the reported files and follow the rebuild instructions below.
+
 A prepared lesson is still the model's own result, and it keeps these limits:
 
 - **The settings are the prepared stops.** The slider snaps to a stop (`lesson_params.snap_water_sunlight`: five

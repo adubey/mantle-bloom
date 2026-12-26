@@ -16,6 +16,9 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(dirname "$SCRIPT_DIR")"
 
+# Engine fingerprints can change without an import edge to a lesson test (#1333).
+python3 "$SCRIPT_DIR/check_lesson_data.py"
+
 # --base can appear anywhere, not just first -- everything else is forwarded to pytest
 # untouched, in order (e.g. `./bin/affected_test.sh -v --base main` must not hand pytest a
 # literal "--base main" it doesn't understand).
