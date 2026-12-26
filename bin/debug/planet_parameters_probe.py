@@ -67,6 +67,7 @@ def _make_world(seed: int, climate_density: float, **overrides) -> world_mod.Wor
 
 
 def _sea_level_mean_k(world: world_mod.World, lat_deg: np.ndarray, heating: np.ndarray, ocean_mask: np.ndarray) -> float:
+    # Uses bare-ground absorption as a vegetation-independent land reference.
     gains = planet.surface_spectral_gains(world)
     land = climate.compute_land_sea_level_temperature(heating, world=world, spectral_gain=gains.ground.raw_gain)
     ocean = climate.compute_ocean_sea_level_temperature(heating, world=world, spectral_gain=gains.ocean.raw_gain)
@@ -157,14 +158,16 @@ def probe_radiation_star(base: world_mod.World, seed: int, climate_density: floa
     earth_fields = climate.compute_climate(base, *grid_dimensions(climate_density), skip_moisture=True)
     earth_ice = _ice_metrics(base, earth_fields)
 
-    # Land temperature in the coupled/land path must use the same shared radiative helper.
+    # Bare-ground land temperature in the coupled/land path must match the shared radiative helper
+    # using the bare-ground spectral gain (not the legacy global gain).
     base.star_temperature_k = 4500.0
     base.solar_multiplier = 1.2
     base.greenhouse_optical_depth = 1.1
+    gains = planet.surface_spectral_gains(base)
     helper_base = climate.LAND_TEMP_MIN_C + climate.LAND_TEMP_RANGE_C * heating[:, None]
-    helper_expected = planet.radiative_temperature_c(base, helper_base)
+    helper_expected = planet.radiative_temperature_c(base, helper_base, spectral_gain=gains.ground.raw_gain)
     helper_actual = climate.compute_land_temperature(
-        heating, np.zeros((heating.size, 1)), world=base,
+        heating, np.zeros((heating.size, 1)), world=base, spectral_gain=gains.ground.raw_gain,
     )
     coupled_land_diff = float(np.max(np.abs(helper_actual - helper_expected)))
     base.star_temperature_k = planet.EARTH_SOLAR_TEMP_K

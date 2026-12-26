@@ -1254,7 +1254,19 @@ def test_convention_1_to_2_migration_rebuilds_only_thermal_changes(monkeypatch):
 
     rebuilds = []
     monkeypatch.setattr(climate, "discard_climate", lambda _w: None)
-    monkeypatch.setattr(climate, "rebuild_climate_cache", lambda _w, c, **_kw: rebuilds.append(1) or c)
+
+    def _fake_rebuild(_w, c, **kw):
+        rebuilds.append(kw)
+        return SimpleNamespace(
+            forcing=climate.ClimateForcing(
+                effective_axial_tilt_deg=23.5, pressure_factor=1.0,
+                year_factor_land=1.0, year_factor_ocean=1.0,
+                radiative_factor=1.0, spectral_gain=1.0, ice_contrast=1.0,
+                forcing_convention=2, ocean_radiative_factor=1.02,
+            ),
+        )
+
+    monkeypatch.setattr(climate, "rebuild_climate_cache", _fake_rebuild)
     monkeypatch.setattr(climate, "publish_climate", lambda _w, c: setattr(_w, "climate_cache", c))
 
     def _conv1_world(**overrides):
@@ -1272,9 +1284,64 @@ def test_convention_1_to_2_migration_rebuilds_only_thermal_changes(monkeypatch):
     # Unrelated non-Earth field (moon_count=0) at 5772 K default albedos -> NO rebuild.
     persistence._restore_incompatible_planet_climate_cache(_conv1_world(moon_count=0))
     assert rebuilds == []
-    # 5772 K with edited albedo -> REBUILD.
-    persistence._restore_incompatible_planet_climate_cache(_conv1_world(ocean_albedo_short=0.4))
+    # 5772 K with edited albedo -> REBUILD with prefer_current_rain=True, then 0 on reload.
+    w_edited = _conv1_world(ocean_albedo_short=0.4)
+    persistence._restore_incompatible_planet_climate_cache(w_edited)
     assert len(rebuilds) == 1
-    # Non-solar star -> REBUILD.
+    assert rebuilds[0].get("prefer_current_rain") is True
+    persistence._restore_incompatible_planet_climate_cache(w_edited)
+    assert len(rebuilds) == 1
+    # Non-solar star -> REBUILD with prefer_current_rain=True.
     persistence._restore_incompatible_planet_climate_cache(_conv1_world(star_temperature_k=3000.0))
     assert len(rebuilds) == 2
+    assert rebuilds[1].get("prefer_current_rain") is True
+
+
+@pytest.mark.parametrize(
+    "field_name,bad_value",
+    [
+        ("ocean_radiative_factor", "invalid"),
+        ("ocean_radiative_factor", True),
+        ("ocean_radiative_factor", 0.0),
+        ("ocean_radiative_factor", 2.5),
+        ("ground_spectral_gain", -0.1),
+        ("vegetation_spectral_gain", float("nan")),
+        ("ocean_spectral_gain", "bad"),
+        ("snow_melt_gain", False),
+        ("ice_melt_gain", -1.0),
+    ],
+)
+def test_validate_forcing_convention_rejects_malformed_material_gains(field_name, bad_value):
+    from types import SimpleNamespace
+    from app.hydroclimate import climate
+
+    w = World(seed=7)
+    bad = climate.ClimateForcing(
+        effective_axial_tilt_deg=23.5, pressure_factor=1.0,
+        year_factor_land=1.0, year_factor_ocean=1.0,
+        radiative_factor=1.0, spectral_gain=1.0, ice_contrast=1.0,
+        forcing_convention=2,
+        **{field_name: bad_value},
+    )
+    w.climate_cache = SimpleNamespace(forcing=bad)
+    with pytest.raises(persistence.CorruptSaveError, match=field_name):
+        persistence._validate_forcing_convention(w)
+
+
+def test_validate_forcing_convention_allows_zero_material_absorption():
+    from types import SimpleNamespace
+    from app.hydroclimate import climate
+
+    w = World(seed=7)
+    good = climate.ClimateForcing(
+        effective_axial_tilt_deg=23.5, pressure_factor=1.0,
+        year_factor_land=1.0, year_factor_ocean=1.0,
+        radiative_factor=1.0, spectral_gain=1.0, ice_contrast=1.0,
+        forcing_convention=2,
+        ground_spectral_gain=0.0,
+        vegetation_spectral_gain=0.0,
+        ocean_spectral_gain=0.0,
+        ocean_radiative_factor=0.35,
+    )
+    w.climate_cache = SimpleNamespace(forcing=good)
+    persistence._validate_forcing_convention(w)

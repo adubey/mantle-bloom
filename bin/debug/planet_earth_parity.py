@@ -412,6 +412,38 @@ def _check_legacy_fixtures(fixture_dir: Path, persistence: Any, climate_mod: Any
             if hasattr(forcing, "resolved_ice_melt_gain"):
                 entry["resolved_ice_melt_gain"] = float(forcing.resolved_ice_melt_gain)
         if name == "star_3000_current":
+            # Verify rebuild count (1 on first load, 0 after re-save/reload) and rain preservation.
+            raw_bytes = path.read_bytes()
+            rebuild_calls: list[dict[str, Any]] = []
+            orig_rebuild = climate_mod.rebuild_climate_cache
+
+            def _counting_rebuild(rw: Any, rc: Any, **kw: Any) -> Any:
+                rebuild_calls.append({"prefer_current_rain": bool(kw.get("prefer_current_rain", False))})
+                return orig_rebuild(rw, rc, **kw)
+
+            climate_mod.rebuild_climate_cache = _counting_rebuild
+            try:
+                reloaded = persistence.load_world_bytes(raw_bytes)
+            finally:
+                climate_mod.rebuild_climate_cache = orig_rebuild
+            entry["first_load_rebuilds"] = len(rebuild_calls)
+            entry["prefer_current_rain"] = all(c["prefer_current_rain"] for c in rebuild_calls) if rebuild_calls else False
+
+            resaved = persistence.save_world_bytes(reloaded)
+            rebuild_calls_2: list[int] = []
+            orig_rebuild_2 = climate_mod.rebuild_climate_cache
+
+            def _counting_rebuild_2(rw: Any, rc: Any, **kw: Any) -> Any:
+                rebuild_calls_2.append(1)
+                return orig_rebuild_2(rw, rc, **kw)
+
+            climate_mod.rebuild_climate_cache = _counting_rebuild_2
+            try:
+                _ = persistence.load_world_bytes(resaved)
+            finally:
+                climate_mod.rebuild_climate_cache = orig_rebuild_2
+            entry["resaved_load_rebuilds"] = len(rebuild_calls_2)
+
             if forcing is None:
                 all_ok = False
                 entry["error"] = "star_3000_current lost climate forcing snapshot"
@@ -431,6 +463,12 @@ def _check_legacy_fixtures(fixture_dir: Path, persistence: Any, climate_mod: Any
                 ):
                     all_ok = False
                     entry["error"] = "convention-2 migration unexpectedly altered melt fields"
+                elif entry["first_load_rebuilds"] != 1 or not entry["prefer_current_rain"] or entry["resaved_load_rebuilds"] != 0:
+                    all_ok = False
+                    entry["error"] = (
+                        f"unexpected rebuild behavior: first={entry['first_load_rebuilds']} "
+                        f"prefer_current_rain={entry['prefer_current_rain']} resaved={entry['resaved_load_rebuilds']}"
+                    )
         if name in expected_avail and avail != expected_avail[name]:
             all_ok = False
             entry["error"] = f"expected availability {expected_avail[name]!r}, got {avail!r}"

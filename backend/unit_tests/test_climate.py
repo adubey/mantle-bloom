@@ -716,6 +716,65 @@ def test_sample_vegetation_cover_masks_ocean_lake_glacier_and_bare_soil():
     assert np.array_equal(climate.sample_vegetation_cover([], None, is_ocean, lake_depth, (5,)), np.zeros(5))
 
 
+def test_land_temperature_grid_responds_to_vegetation_long_band_and_masks():
+    from app import planet
+
+    class _FakePlate:
+        def __init__(self, **fields):
+            self._fields = fields
+
+        def node_count(self):
+            return len(next(iter(self._fields.values())))
+
+        def collect(self, field_name):
+            return self._fields[field_name]
+
+    # 5 cells: ocean (0), lake (1), glacier (2), vegetated land (3), bare/zero-soil land (4).
+    fake = _FakePlate(
+        soil_organic_content=np.array([0.8, 0.9, 0.7, 0.85, 0.0]),
+        soil_depth=np.array([1.0, 1.0, 1.0, 1.0, 0.0]),
+        glacier_depth=np.array([0.0, 0.0, 15.0, 0.0, 0.0]),
+    )
+    insolation = np.array([0.9])
+    elevation = np.zeros((1, 5))
+    is_ocean = np.array([[True, False, False, False, False]])
+    lake_depth = np.array([[0.0, 2.0, 0.0, 0.0, 0.0]])
+    idx = np.array([[0, 1, 2, 3, 4]])
+
+    w_base = World(seed=3, star_temperature_k=3000.0, ground_albedo_short=0.25, vegetation_albedo_long=0.05)
+    w_long = World(seed=3, star_temperature_k=3000.0, ground_albedo_short=0.25, vegetation_albedo_long=0.45)
+
+    # Verify positive cover on cell 3 and zero on masked cells.
+    cover = climate.sample_vegetation_cover([fake], idx, is_ocean, lake_depth, elevation.shape)
+    assert cover[0, 3] == pytest.approx(0.85)
+    assert cover[0, 0] == 0.0 and cover[0, 1] == 0.0 and cover[0, 2] == 0.0 and cover[0, 4] == 0.0
+
+    # Long-band edit must not change usable PAR factor.
+    assert planet.vegetation_productivity_factor(w_base) == planet.vegetation_productivity_factor(w_long)
+
+    t_base = climate._compute_land_temperature_grid(w_base, insolation, elevation, is_ocean, lake_depth, idx, [fake])
+    t_long = climate._compute_land_temperature_grid(w_long, insolation, elevation, is_ocean, lake_depth, idx, [fake])
+    # Vegetated cell (3) cools when vegetation_albedo_long rises; bare/masked cells are identical.
+    assert t_long[0, 3] < t_base[0, 3]
+    for col in (0, 1, 2, 4):
+        assert t_long[0, col] == pytest.approx(t_base[0, col])
+
+    # Immature (zero organic content) world matches bare-ground scalar path exactly.
+    immature = _FakePlate(
+        soil_organic_content=np.zeros(5),
+        soil_depth=np.ones(5),
+        glacier_depth=np.zeros(5),
+    )
+    gains = planet.surface_spectral_gains(w_long)
+    t_immature = climate._compute_land_temperature_grid(
+        w_long, insolation, elevation, is_ocean, lake_depth, idx, [immature],
+    )
+    t_scalar = climate.compute_land_temperature(
+        insolation, elevation, world=w_long, spectral_gain=gains.ground.raw_gain,
+    )
+    np.testing.assert_allclose(t_immature, t_scalar)
+
+
 def test_ocean_temperature_uses_shared_radiative_helper():
     from app import planet
 

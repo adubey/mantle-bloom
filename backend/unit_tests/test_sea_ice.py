@@ -136,3 +136,8 @@ def test_balance_at_uses_resolved_ocean_radiative_factor():
     with_global = sea_ice.balance_at(w, lat, sst, ocean, forcing=f_only_global)
     assert with_ocean.temperature_c[0] != pytest.approx(with_global.temperature_c[0])
     assert with_ocean.temperature_c[0] > with_global.temperature_c[0]
+    # Grid balance must match point balance at the same latitude and SST under unequal ocean/global factors.
+    grid_ocean = sea_ice.climate_grid_balance(w, lat, sst[:, None], ocean[:, None], forcing=f_legacy)
+    grid_global = sea_ice.climate_grid_balance(w, lat, sst[:, None], ocean[:, None], forcing=f_only_global)
+    assert grid_ocean.temperature_c[0, 0] == pytest.approx(with_ocean.temperature_c[0])
+    assert grid_ocean.temperature_c[0, 0] != pytest.approx(grid_global.temperature_c[0, 0])

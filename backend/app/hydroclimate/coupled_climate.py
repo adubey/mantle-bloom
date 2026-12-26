@@ -153,6 +153,7 @@ class SeasonalSurface:
             solar_multiplier=world.solar_multiplier, sea_level_m=world.sea_level_m,
             omega_rad_s=planet.angular_velocity_rad_s(world, "wind"),
             belt_latitudes=planet.belt_latitudes(world),
+            # Legacy fallback argument; land_spectral_gain and ocean_spectral_gain override it.
             spectral_gain=planet.star_spectrum(world.star_temperature_k).spectral_gain,
             land_spectral_gain=land_gain_fine,
             ocean_spectral_gain=gains.ocean.raw_gain,

@@ -293,6 +293,32 @@ def _validate_forcing_convention(world: World) -> None:
             f"unsupported or malformed climate forcing_convention {convention!r}; "
             f"supported conventions are {sorted(_SUPPORTED_FORCING_CONVENTIONS)}"
         )
+    from . import planet
+
+    for field_name in (
+        "ground_spectral_gain",
+        "vegetation_spectral_gain",
+        "ocean_spectral_gain",
+        "snow_melt_gain",
+        "ice_melt_gain",
+    ):
+        value = getattr(forcing, field_name, None)
+        if value is None:
+            continue
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0.0:
+            raise CorruptSaveError(f"malformed climate forcing {field_name}={value!r}: expected finite nonnegative number")
+    ocean_rf = getattr(forcing, "ocean_radiative_factor", None)
+    if ocean_rf is not None:
+        if (
+            isinstance(ocean_rf, bool)
+            or not isinstance(ocean_rf, (int, float))
+            or not math.isfinite(ocean_rf)
+            or not (planet.RADIATIVE_FACTOR_MIN <= float(ocean_rf) <= planet.RADIATIVE_FACTOR_MAX)
+        ):
+            raise CorruptSaveError(
+                f"malformed climate forcing ocean_radiative_factor={ocean_rf!r}: "
+                f"expected finite number in [{planet.RADIATIVE_FACTOR_MIN}, {planet.RADIATIVE_FACTOR_MAX}]"
+            )
 
 
 def _restore_incompatible_planet_climate_cache(world: World) -> None:

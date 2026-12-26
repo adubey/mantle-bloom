@@ -49,15 +49,69 @@ def test_coupled_climate_routes_effective_pressure_and_material_gains():
     assert gains.ocean.raw_gain == 1.0
 
 
-def test_coarse_land_weighted_vegetation_cover_excludes_ocean_children():
-    # 4 fine children per coarse pixel: pixel 0 has 1 covered land child (v=1) + 3 ocean children -> 1.0;
-    # pixel 1 is all ocean -> finite 0.0.
-    fine_ocean = np.array([False, True, True, True, True, True, True, True])
-    fine_veg = np.array([1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
-    fine_land = (~fine_ocean).astype(float)
-    denom = fine_land.reshape(2, 4).mean(axis=1)
-    num = (fine_land * fine_veg).reshape(2, 4).mean(axis=1)
-    coarse = np.divide(num, denom, out=np.zeros_like(num), where=denom > 0.0)
-    assert np.all(np.isfinite(coarse))
-    assert coarse[0] == 1.0
-    assert coarse[1] == 0.0
+def test_seasonal_surface_coarse_land_weighted_vegetation_cover(monkeypatch):
+    from types import SimpleNamespace
+    from app.hydroclimate import climate, coupled_climate
+
+    w = World(
+        seed=5,
+        star_temperature_k=3000.0,
+        ground_albedo_short=0.25,
+        vegetation_albedo_long=0.35,
+    )
+    # 2 coarse pixels, 4 fine children each (8 fine pixels total).
+    fine_n = 8
+    target_ocean = np.array([[False, True, True, True], [True, True, True, True]])
+
+    class _FakeGrid:
+        def __init__(self, n):
+            self.npix = n
+            self.lat_rad = np.zeros(n)
+
+    class _FakeGeom:
+        fine = _FakeGrid(fine_n)
+        coarse = _FakeGrid(2)
+
+        @staticmethod
+        def restrict(arr):
+            return np.asarray(arr, dtype=float).reshape(2, 4).mean(axis=1)
+
+    monkeypatch.setattr(
+        coupled_climate.climate_wind,
+        "wind_geometry_for_density",
+        lambda *_a, **_kw: SimpleNamespace(wind_nside=2),
+    )
+    monkeypatch.setattr(
+        coupled_climate.climate_moisture,
+        "build_moisture_geometry",
+        lambda *_a, **_kw: _FakeGeom(),
+    )
+    monkeypatch.setattr(
+        coupled_climate,
+        "_surface_overlap",
+        lambda *_a, **_kw: (np.eye(fine_n), np.ones(fine_n)),
+    )
+    monkeypatch.setattr(
+        coupled_climate,
+        "_sample_wind_surface",
+        lambda *_a, **_kw: (np.zeros(fine_n), np.zeros(fine_n), np.zeros(fine_n), np.arange(fine_n), [object()]),
+    )
+    # Inject cover where child 0 (land) is 0.8 and ocean children are 0.99 (must be ignored).
+    monkeypatch.setattr(
+        climate,
+        "sample_vegetation_cover",
+        lambda *_a, **_kw: np.array([0.8, 0.99, 0.99, 0.99, 0.99, 0.99, 0.99, 0.99]),
+    )
+    monkeypatch.setattr(
+        coupled_climate.climate_wind,
+        "compute_seasonal_winds",
+        lambda *_a, **_kw: object(),
+    )
+
+    real_surf = coupled_climate.SeasonalSurface(w, target_ocean, None)
+    assert real_surf.coarse_veg_cover is not None
+    assert np.all(np.isfinite(real_surf.coarse_veg_cover))
+    # Coarse pixel 0 has 1 land child (v=0.8) + 3 ocean children -> weighted mean is 0.8 (not 0.9425).
+    assert real_surf.coarse_veg_cover[0] == np.float64(0.8)
+    # Coarse pixel 1 is all ocean -> finite 0.0.
+    assert real_surf.coarse_veg_cover[1] == np.float64(0.0)

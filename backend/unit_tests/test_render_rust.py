@@ -238,3 +238,19 @@ def test_nondefault_forcing_render_parity(monkeypatch):
     np.testing.assert_array_equal(rust_img[:, :, 3], py_img[:, :, 3])
     diff = np.abs(rust_img[:, :, :3].astype(np.int16) - py_img[:, :, :3].astype(np.int16))
     assert float(diff.mean()) <= 1.5
+
+
+def test_unequal_ocean_and_global_factor_render_parity(monkeypatch):
+    w = stepped_world(seed=11, steps=1)
+    w.star_temperature_k = 3000.0
+    w.ocean_albedo_short = 0.04
+    w.ground_albedo_short = 0.45
+    fields = climate.compute_climate(w, *climate.grid_dimensions(w.climate_density))
+    assert fields.forcing.resolved_ocean_radiative_factor != fields.forcing.radiative_factor
+    climate.publish_climate(w, fields)
+    rust_img = decode_png(render_image.render_png(w, "behrmann", "combined", 220, 122, None))
+    force_python(monkeypatch)
+    py_img = decode_png(render_image.render_png(w, "behrmann", "combined", 220, 122, None))
+    np.testing.assert_array_equal(rust_img[:, :, 3], py_img[:, :, 3])
+    diff = np.abs(rust_img[:, :, :3].astype(np.int16) - py_img[:, :, :3].astype(np.int16))
+    assert float(diff.mean()) <= 1.5
