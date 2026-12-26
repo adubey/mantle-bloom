@@ -1161,8 +1161,9 @@ export default function App() {
           // The summary in force names the world's availability, with the toggle just applied.
           const view = accepted && accepted.world_id === initiatingWorldId ? effectiveViewFor(accepted, res.simulate_climate_biomes) : mapViewRef.current;
           await Promise.all([refresh(projection, view, rotation), refreshRivers(), recordStats()]);
-        } else if (res.controls_error) {
-          setError(res.controls_error);
+        } else {
+          setPlanetDiagnostics(null);
+          if (res.controls_error) setError(res.controls_error);
         }
       } catch (e) {
         if (overtaken()) return;

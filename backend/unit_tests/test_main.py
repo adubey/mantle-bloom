@@ -4096,3 +4096,41 @@ def test_controls_reject_mixed_keys_and_reset_restores_earth():
     assert w.greenhouse_optical_depth == planet.GREENHOUSE_OPTICAL_DEPTH_EARTH
     assert w.co2_ppm == planet.EARTH_CO2_PPM
     assert w.background_pressure_bar == planet.EARTH_BACKGROUND_PRESSURE_BAR
+
+
+def test_queued_reset_with_followup_manual_edit_applies_atomically():
+    from app import planet
+    from app.world import World
+
+    session = main._registry.create()
+    w = World(seed=3)
+    w.atmosphere_mode = "composition"
+    w.co2_ppm = 1000.0
+    w.background_pressure_bar = 1.0
+    session.set_controls_snapshot(main.planet_controls_state(w))
+    session._accepting_pending_controls = True
+    session.try_queue_pending_controls({"reset_atmosphere_to_earth": True})
+    session.try_queue_pending_controls({"atmosphere_pressure_bar": 1.5})
+    assert main._apply_pending_controls_locked(session, w) is True
+    assert w.atmosphere_mode == "manual"
+    assert w.atmosphere_pressure_bar == 1.5
+    assert w.greenhouse_optical_depth == planet.GREENHOUSE_OPTICAL_DEPTH_EARTH
+    assert w.co2_ppm == planet.EARTH_CO2_PPM
+    assert w.background_pressure_bar == planet.EARTH_BACKGROUND_PRESSURE_BAR
+
+
+def test_equivalent_atmosphere_switch_and_inactive_albedo_do_not_resolve_climate(monkeypatch):
+    from app.hydroclimate import climate
+    from app.world import World
+
+    session = main._registry.create()
+    w = World(seed=3)
+    w.simulate_climate_biomes = True
+    monkeypatch.setattr(climate, "climate_availability", lambda _w: "available")
+    calls = []
+    monkeypatch.setattr(climate, "compute_climate", lambda *a, **kw: calls.append(1))
+    monkeypatch.setattr(climate, "publish_climate", lambda *a, **kw: None)
+
+    main._apply_controls_locked(session, w, main.ControlsRequest(atmosphere_mode="composition"), {})
+    main._apply_controls_locked(session, w, main.ControlsRequest(snow_albedo_short=0.4), {})
+    assert calls == []

@@ -2976,29 +2976,6 @@ def _apply_time_controls(world: World, req: ControlsRequest) -> None:
         world.glacier_max_substeps = int(req.glacier_max_substeps)
 
 
-def _validate_queued_planet_controls(session: WorldSession, req: ControlsRequest) -> None:
-    """Reject world-dependent invalid planet edits while an animation queue is accepting."""
-    snapshot = session.get_controls_snapshot()
-    if not snapshot:
-        return
-    for name in PLANET_CREATION_ONLY_FIELDS:
-        requested = getattr(req, name, None)
-        current = snapshot.get(name)
-        if requested is not None and current is not None and float(requested) != float(current):
-            raise HTTPException(
-                status_code=400,
-                detail=f"{name} is a creation-only planet property; regenerate the world to change it",
-            )
-    if req.water_inventory_multiplier is not None and req.sea_level_m is None:
-        reference = max(float(snapshot.get("reference_water_volume_m3") or 0.0), 0.0)
-        trapped = float(snapshot.get("trapped_water_volume_m3") or 0.0)
-        if float(req.water_inventory_multiplier) * reference < trapped:
-            raise HTTPException(
-                status_code=400,
-                detail=f"requested water budget is below the current trapped water {trapped:.6g} m^3",
-            )
-
-
 def _validate_controls_apply(world: World, req: ControlsRequest) -> None:
     """Reject every world-dependent control failure before mutating anything."""
     for name in PLANET_CREATION_ONLY_FIELDS:
@@ -3036,11 +3013,27 @@ def _validate_controls_apply(world: World, req: ControlsRequest) -> None:
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
     if getattr(req, "reset_atmosphere_to_earth", False):
-        if any(getattr(req, k, None) is not None for k in planet.ALL_ATMOSPHERE_FIELDS):
-            raise HTTPException(
-                status_code=400,
-                detail="reset_atmosphere_to_earth cannot be combined with explicit atmosphere fields",
-            )
+        # An internal drained batch may fold a queued reset with a subsequent valid edit
+        # (`_validate_queued_planet_controls` / `try_queue_pending_controls`). Validate the
+        # explicit edit against Earth defaults rather than rejecting the combined batch (#1286).
+        earth_base = {
+            "atmosphere_mode": planet.EARTH_ATMOSPHERE_MODE,
+            "atmosphere_pressure_bar": planet.EARTH_ATMOSPHERE_PRESSURE_BAR,
+            "greenhouse_optical_depth": planet.GREENHOUSE_OPTICAL_DEPTH_EARTH,
+            "co2_ppm": planet.EARTH_CO2_PPM,
+            "background_pressure_bar": planet.EARTH_BACKGROUND_PRESSURE_BAR,
+        }
+        atmo_in = {k: getattr(req, k) for k in planet.ALL_ATMOSPHERE_FIELDS if getattr(req, k, None) is not None}
+        if atmo_in:
+            if not getattr(req, "_allow_reset_followup", False):
+                raise HTTPException(
+                    status_code=400,
+                    detail="reset_atmosphere_to_earth cannot be combined with explicit atmosphere fields",
+                )
+            try:
+                planet.normalize_atmosphere_update(earth_base, atmo_in)
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
     else:
         atmo_in = {k: getattr(req, k) for k in planet.ALL_ATMOSPHERE_FIELDS if getattr(req, k, None) is not None}
         if atmo_in:
@@ -3071,13 +3064,12 @@ def _apply_planet_controls(world: World, req: ControlsRequest) -> None:
         world.greenhouse_optical_depth = planet.GREENHOUSE_OPTICAL_DEPTH_EARTH
         world.co2_ppm = planet.EARTH_CO2_PPM
         world.background_pressure_bar = planet.EARTH_BACKGROUND_PRESSURE_BAR
-    else:
-        if req.atmosphere_mode is not None:
-            world.atmosphere_mode = str(req.atmosphere_mode)
-        for name in ("atmosphere_pressure_bar", "greenhouse_optical_depth", "co2_ppm", "background_pressure_bar"):
-            value = getattr(req, name)
-            if value is not None:
-                setattr(world, name, float(value))
+    if req.atmosphere_mode is not None:
+        world.atmosphere_mode = str(req.atmosphere_mode)
+    for name in ("atmosphere_pressure_bar", "greenhouse_optical_depth", "co2_ppm", "background_pressure_bar"):
+        value = getattr(req, name)
+        if value is not None:
+            setattr(world, name, float(value))
     for name in (
         "star_temperature_k",
         "obliquity_wobble_deg", "obliquity_wobble_period_years", "moon_size_earth_moons",
@@ -3094,11 +3086,13 @@ def _apply_planet_controls(world: World, req: ControlsRequest) -> None:
 # The controls that change what a climate solve produces: an edit that moves one of these on a world
 # that has a current climate re-solves it at once, so the maps follow the slider. No other edit
 # solves one, and neither does a request that repeats the values the world already has.
+# Active climate forcing controls under convention 1 (#1286). The ten spectral albedos
+# are stored and exposed as diagnostics now, and become active invalidation keys in M3
+# when convention 2 wires them into `compute_climate`.
 _CLIMATE_FORCING_CONTROLS = (
     "sea_level_m", "solar_multiplier", "ice_age_period_years", "wind_model", "water_inventory_multiplier",
     "atmosphere_pressure_bar", "greenhouse_optical_depth", "atmosphere_mode", "co2_ppm",
     "background_pressure_bar",
-    *(k for k, _ in planet.ALBEDO_DEFAULT_FIELDS),
     "star_temperature_k", "obliquity_wobble_deg",
     "obliquity_wobble_period_years", "moon_count", "moon_size_earth_moons", "day_length_hours",
     "year_length_earth_years",
@@ -3189,6 +3183,8 @@ def _apply_pending_controls_locked(
         return False
     try:
         req = ControlsRequest(**pending)
+        if pending.get("reset_atmosphere_to_earth"):
+            object.__setattr__(req, "_allow_reset_followup", True)
         tuning_updates = _validate_controls_request(req)
         _apply_controls_locked(session, world, req, tuning_updates)
         return True
@@ -3209,16 +3205,12 @@ def set_controls(world_id: str, req: ControlsRequest) -> dict:
     session = _session_or_404(world_id)
     tuning_updates = _validate_controls_request(req)
     updates = {k: v for k, v in req.model_dump().items() if v is not None}
-    job = session.get_animation_job()
-    if job is not None and job.is_active():
-        _validate_queued_planet_controls(session, req)
     try:
-        queued, pending = session.try_queue_pending_controls(updates)
+        queued, base_snapshot, unapplied = session.try_queue_pending_controls(updates)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     if queued:
-        base = session.get_controls_snapshot() or {}
-        return _pending_controls_response(base, pending, session.pop_last_controls_error())
+        return _pending_controls_response(base_snapshot or {}, unapplied, session.pop_last_controls_error())
     with session.lock:
         _hydrate_locked(session)
         world = _require_world(session)

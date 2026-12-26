@@ -224,6 +224,11 @@ def _migrate_legacy_planet_ranges(world: World, *, is_v5: bool = False) -> None:
             mode, planet.EARTH_ATMOSPHERE_MODE,
         )
         world.atmosphere_mode = planet.EARTH_ATMOSPHERE_MODE
+    new_defaults = {
+        **dict(planet.ALBEDO_DEFAULT_FIELDS),
+        "co2_ppm": planet.EARTH_CO2_PPM,
+        "background_pressure_bar": planet.EARTH_BACKGROUND_PRESSURE_BAR,
+    }
     for name in planet.FIELD_BOUNDS:
         if not hasattr(world, name):
             continue
@@ -237,8 +242,14 @@ def _migrate_legacy_planet_ranges(world: World, *, is_v5: bool = False) -> None:
             try:
                 numeric = float(value)
             except (TypeError, ValueError):
+                if name in new_defaults:
+                    setattr(world, name, new_defaults[name])
+                    continue
                 numeric = lo
             if not np.isfinite(numeric):
+                if name in new_defaults:
+                    setattr(world, name, new_defaults[name])
+                    continue
                 numeric = lo
             if name == "moon_count":
                 numeric = int(min(max(round(numeric), lo), hi))

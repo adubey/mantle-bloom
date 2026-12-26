@@ -1199,6 +1199,16 @@ def test_legacy_planet_migration_clamps_invalid_atmosphere_mode_and_combined_pre
     persistence._migrate_legacy_planet_ranges(world, is_v5=False)
     assert world.background_pressure_bar <= 10.0 * (1.0 - 10000.0 * 1e-6)
 
+    # Legacy non-finite / malformed new fields fall back to Earth defaults, not range minima.
+    legacy_bad = World(seed=7)
+    legacy_bad.co2_ppm = float("nan")
+    legacy_bad.background_pressure_bar = float("nan")
+    legacy_bad.snow_albedo_short = "bad"
+    persistence._migrate_legacy_planet_ranges(legacy_bad, is_v5=False)
+    assert legacy_bad.co2_ppm == 400.0
+    assert legacy_bad.background_pressure_bar == 1.0128447
+    assert legacy_bad.snow_albedo_short == 0.85
+
     # v5 rejects invalid new fields and excessive combined pressure with CorruptSaveError.
     v5_bad_mode = World(seed=7)
     v5_bad_mode.atmosphere_mode = "Composition"

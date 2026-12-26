@@ -411,6 +411,19 @@ def _check_legacy_fixtures(fixture_dir: Path, persistence: Any, climate_mod: Any
                 entry["resolved_ocean_radiative_factor"] = float(forcing.resolved_ocean_radiative_factor)
             if hasattr(forcing, "resolved_ice_melt_gain"):
                 entry["resolved_ice_melt_gain"] = float(forcing.resolved_ice_melt_gain)
+        if name == "star_3000_current" and forcing is not None:
+            exp_sg = float(info["forcing_spectral_gain"])
+            exp_ic = float(info["forcing_ice_contrast"])
+            exp_rf = float(info["forcing_radiative_factor"])
+            if (
+                float(forcing.spectral_gain) != exp_sg
+                or float(forcing.ice_contrast) != exp_ic
+                or float(forcing.radiative_factor) != exp_rf
+                or float(getattr(forcing, "resolved_ocean_radiative_factor", exp_rf)) != exp_rf
+                or float(getattr(forcing, "resolved_ice_melt_gain", exp_ic)) != exp_ic
+            ):
+                all_ok = False
+                entry["error"] = "star_3000_current forcing or fallback values drifted from manifest"
         if name in expected_avail and avail != expected_avail[name]:
             all_ok = False
             entry["error"] = f"expected availability {expected_avail[name]!r}, got {avail!r}"
