@@ -1,0 +1,307 @@
+{
+  "issue": 1341,
+  "baseline_commit": "0dc68e553a796b8b4a75b2540ce632553546befa",
+  "branch_commit": "ede1cd82",
+  "app_modules": {
+    "baseline": 171,
+    "branch": 173
+  },
+  "test_files_total": {
+    "baseline": 192,
+    "branch": 192
+  },
+  "test_cases_total": {
+    "baseline": 4240,
+    "branch": 4255
+  },
+  "largest_scc": {
+    "baseline": 59,
+    "branch": 56
+  },
+  "isolated_edits": {
+    "persistence": {
+      "baseline_files": 128,
+      "baseline_cases": 3396,
+      "branch_files": 59,
+      "branch_cases": 1824
+    },
+    "npz_save": {
+      "baseline_files": 128,
+      "baseline_cases": 3396,
+      "branch_files": 59,
+      "branch_cases": 1824
+    },
+    "legacy_conversion": {
+      "baseline_files": 128,
+      "baseline_cases": 3396,
+      "branch_files": 59,
+      "branch_cases": 1824
+    },
+    "world": {
+      "baseline_files": 128,
+      "baseline_cases": 3396,
+      "branch_files": 128,
+      "branch_cases": 3410
+    },
+    "sparse_quad_patch": {
+      "baseline_files": 128,
+      "baseline_cases": 3396,
+      "branch_files": 128,
+      "branch_cases": 3410
+    },
+    "save_errors": {
+      "baseline_files": null,
+      "branch_files": 128,
+      "branch_cases": 3410
+    },
+    "hydroclimate.stranded_basins": {
+      "baseline_files": 128,
+      "baseline_cases": 3396,
+      "branch_files": 3,
+      "branch_cases": 323
+    },
+    "hydroclimate.stranded_basin_tracking": {
+      "baseline_files": null,
+      "branch_files": 128,
+      "branch_cases": 3410
+    },
+    "hydroclimate.lake_hierarchy_diagnostics": {
+      "baseline_files": 1,
+      "baseline_cases": 6,
+      "branch_files": 1,
+      "branch_cases": 6
+    }
+  },
+  "cohort_1184": {
+    "prs": 30,
+    "file_count_changes": 0,
+    "median_files": {
+      "baseline": 128.0,
+      "branch": 128.0
+    },
+    "prs_ge_90_files": {
+      "baseline": 19,
+      "branch": 19
+    },
+    "median_cases": {
+      "baseline": 3396.0,
+      "branch": 3410.0
+    },
+    "total_cases": {
+      "baseline": 72946,
+      "branch": 73220
+    }
+  },
+  "timing_serial_n0": {
+    "persistence_and_npz_identical_selection": true,
+    "baseline_wall_seconds": 2596.733,
+    "baseline_pytest_seconds": 2594.64,
+    "baseline_phase_sum_seconds": 2590.23,
+    "baseline_dropped_69_files_seconds": 669.23,
+    "baseline_retained_59_files_seconds": 1921.0,
+    "branch_wall_seconds": 2516.265,
+    "branch_pytest_seconds": 2514.31,
+    "branch_phase_sum_seconds": 2511.25,
+    "branch_retained_59_files_seconds": 2511.25,
+    "retained_slowdown_ratio_branch_vs_base": 1.307,
+    "branch_failed_tests": [
+      "unit_tests/test_lesson_water.py::test_the_dataset_matches_the_engine_files_it_was_built_from",
+      "unit_tests/test_lesson_water.py::test_every_prepared_planet_is_complete_converged_and_current[earth]",
+      "unit_tests/test_lesson_water.py::test_every_prepared_planet_is_complete_converged_and_current[made_up]"
+    ]
+  },
+  "top_dropped_files_base_seconds": [
+    {
+      "file": "unit_tests/test_erosion.py",
+      "seconds": 164.69
+    },
+    {
+      "file": "unit_tests/test_render_animation.py",
+      "seconds": 95.68
+    },
+    {
+      "file": "unit_tests/test_plates.py",
+      "seconds": 67.58
+    },
+    {
+      "file": "unit_tests/test_map_overlays.py",
+      "seconds": 48.49
+    },
+    {
+      "file": "unit_tests/test_stats.py",
+      "seconds": 43.02
+    },
+    {
+      "file": "unit_tests/test_atmosphere_cfd.py",
+      "seconds": 36.13
+    },
+    {
+      "file": "unit_tests/test_hydrology_world.py",
+      "seconds": 35.43
+    },
+    {
+      "file": "unit_tests/test_world_smoke.py",
+      "seconds": 20.78
+    },
+    {
+      "file": "unit_tests/test_map_layer_data.py",
+      "seconds": 18.23
+    },
+    {
+      "file": "unit_tests/test_flow_arrows.py",
+      "seconds": 12.28
+    },
+    {
+      "file": "unit_tests/test_gaps.py",
+      "seconds": 11.05
+    },
+    {
+      "file": "unit_tests/test_slab_seeding.py",
+      "seconds": 9.77
+    },
+    {
+      "file": "unit_tests/test_overlap_tracking.py",
+      "seconds": 9.1
+    },
+    {
+      "file": "unit_tests/test_phase_budget.py",
+      "seconds": 9.02
+    },
+    {
+      "file": "unit_tests/test_glacier_rust.py",
+      "seconds": 7.88
+    }
+  ],
+  "dropped_files": [
+    "unit_tests/test_atmosphere_cfd.py",
+    "unit_tests/test_bathymetry.py",
+    "unit_tests/test_biomes.py",
+    "unit_tests/test_biomes_rust.py",
+    "unit_tests/test_boundary.py",
+    "unit_tests/test_breaching.py",
+    "unit_tests/test_calibrate_plate_forces.py",
+    "unit_tests/test_client_animation.py",
+    "unit_tests/test_climate_moisture.py",
+    "unit_tests/test_climate_wind.py",
+    "unit_tests/test_coastline.py",
+    "unit_tests/test_contact_fronts.py",
+    "unit_tests/test_continent_layout.py",
+    "unit_tests/test_cross_section.py",
+    "unit_tests/test_crust_transfer.py",
+    "unit_tests/test_erosion.py",
+    "unit_tests/test_faults_rust.py",
+    "unit_tests/test_flow_arrows.py",
+    "unit_tests/test_gaps.py",
+    "unit_tests/test_generation_rust.py",
+    "unit_tests/test_geodesic.py",
+    "unit_tests/test_geology.py",
+    "unit_tests/test_glacier_rust.py",
+    "unit_tests/test_globe_mesh.py",
+    "unit_tests/test_hm_ledger.py",
+    "unit_tests/test_hydrology.py",
+    "unit_tests/test_hydrology_world.py",
+    "unit_tests/test_ice_sheet.py",
+    "unit_tests/test_initial_rock_ages.py",
+    "unit_tests/test_initial_terrain.py",
+    "unit_tests/test_inspector_payloads.py",
+    "unit_tests/test_lakes.py",
+    "unit_tests/test_lakes_rust.py",
+    "unit_tests/test_lesson_melting_sections.py",
+    "unit_tests/test_lithosphere.py",
+    "unit_tests/test_magma_transport.py",
+    "unit_tests/test_map_layer_data.py",
+    "unit_tests/test_map_overlays.py",
+    "unit_tests/test_measure_d4_lake_lag.py",
+    "unit_tests/test_merge_split.py",
+    "unit_tests/test_ocean.py",
+    "unit_tests/test_orogeny.py",
+    "unit_tests/test_overlap_tracking.py",
+    "unit_tests/test_painted_world.py",
+    "unit_tests/test_phase_budget.py",
+    "unit_tests/test_plate_partition.py",
+    "unit_tests/test_plate_surface_contract.py",
+    "unit_tests/test_plates.py",
+    "unit_tests/test_public_view.py",
+    "unit_tests/test_quad_merge.py",
+    "unit_tests/test_quad_tectonics.py",
+    "unit_tests/test_real_plates.py",
+    "unit_tests/test_render_animation.py",
+    "unit_tests/test_render_snapshot.py",
+    "unit_tests/test_reservoirs.py",
+    "unit_tests/test_sea_ice.py",
+    "unit_tests/test_shortening.py",
+    "unit_tests/test_slab_scorer.py",
+    "unit_tests/test_slab_seeding.py",
+    "unit_tests/test_slabs.py",
+    "unit_tests/test_spill_path_rust.py",
+    "unit_tests/test_stats.py",
+    "unit_tests/test_synthetic_relief.py",
+    "unit_tests/test_trace.py",
+    "unit_tests/test_volcanism.py",
+    "unit_tests/test_world.py",
+    "unit_tests/test_world_land_distance.py",
+    "unit_tests/test_world_smoke.py",
+    "unit_tests/test_worldsketch.py"
+  ],
+  "retained_files": [
+    "unit_tests/test_auth_integration.py",
+    "unit_tests/test_basin_fill.py",
+    "unit_tests/test_checkpoint.py",
+    "unit_tests/test_climate.py",
+    "unit_tests/test_climate_availability.py",
+    "unit_tests/test_climate_revision.py",
+    "unit_tests/test_collision_polarity.py",
+    "unit_tests/test_continental_ledger.py",
+    "unit_tests/test_cratons.py",
+    "unit_tests/test_date_saved_world.py",
+    "unit_tests/test_debug_worlds.py",
+    "unit_tests/test_eustasy.py",
+    "unit_tests/test_faults.py",
+    "unit_tests/test_hosted.py",
+    "unit_tests/test_hosted_simulator_integration.py",
+    "unit_tests/test_lake_hierarchy_diagnostics.py",
+    "unit_tests/test_legacy_conversion.py",
+    "unit_tests/test_lesson_glacier_routes.py",
+    "unit_tests/test_lesson_melting.py",
+    "unit_tests/test_lesson_melting_routes.py",
+    "unit_tests/test_lesson_water.py",
+    "unit_tests/test_lesson_water_map.py",
+    "unit_tests/test_lessons.py",
+    "unit_tests/test_main.py",
+    "unit_tests/test_mantle.py",
+    "unit_tests/test_mobile_cover.py",
+    "unit_tests/test_npz_save.py",
+    "unit_tests/test_persistence.py",
+    "unit_tests/test_phase_budget_diagnostics.py",
+    "unit_tests/test_planet.py",
+    "unit_tests/test_planet_gate_lib.py",
+    "unit_tests/test_plate_diagnostics.py",
+    "unit_tests/test_plumes.py",
+    "unit_tests/test_public_view_integration.py",
+    "unit_tests/test_rain_lesson.py",
+    "unit_tests/test_range_api.py",
+    "unit_tests/test_render_image.py",
+    "unit_tests/test_render_routes.py",
+    "unit_tests/test_render_rust.py",
+    "unit_tests/test_replay_log.py",
+    "unit_tests/test_reservoir_run.py",
+    "unit_tests/test_review_fixes.py",
+    "unit_tests/test_rift_damage.py",
+    "unit_tests/test_river_lesson.py",
+    "unit_tests/test_river_substeps.py",
+    "unit_tests/test_run_control.py",
+    "unit_tests/test_security_headers.py",
+    "unit_tests/test_session_checkpoint.py",
+    "unit_tests/test_settle.py",
+    "unit_tests/test_sparse_quad_patch.py",
+    "unit_tests/test_stranded_basins.py",
+    "unit_tests/test_surface_parity.py",
+    "unit_tests/test_terranes.py",
+    "unit_tests/test_torque.py",
+    "unit_tests/test_tuning_knobs.py",
+    "unit_tests/test_web_assembly.py",
+    "unit_tests/test_world_registry.py",
+    "unit_tests/test_world_registry_integration.py",
+    "unit_tests/test_world_stepping.py"
+  ]
+}
