@@ -46,8 +46,8 @@ POSIX `fcntl`, applicable to macOS and Linux development hosts).
 
    | Tier | Gemini (`antigravity`) | Codex (`codex`) | Claude (`claude`) | Muse (`muse`) | DeepSeek (`deepseek`) |
    |---|---|---|---|---|---|
-   | `standard` | `gemini-4-hydrogen-medium` | `gpt-6-luna` | `sonnet` | `muse-wonder-1.0` | `deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1214` |
-   | `advanced` | `gemini-4-neon-high` | `gpt-6.2-sol` | `opus` | `muse-wonder-1.0` | `deepinfra/deepseek-ai/DeepSeek-V4-Pro-0813` |
+   | `standard` | `gemini-4-hydrogen-medium` | `gpt-6-luna` | `claude-sonnet-5-6` | `muse-wonder-1.0` | `deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1214` |
+   | `advanced` | `gemini-4-neon-high` | `gpt-6.3-astra` | `claude-opus-5-6` | `muse-wonder-1.0` | `deepinfra/deepseek-ai/DeepSeek-V4-Pro-0813` |
 
    In the default headless CLI mode, reviewers are spawned immediately in the background. A
    headless reviewer has no one to approve its commands, so the spawn grants what the brief

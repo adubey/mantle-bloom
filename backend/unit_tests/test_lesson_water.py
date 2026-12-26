@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from app import lesson_params, lesson_water, lesson_water_map, lesson_water_map_format
+from app import lesson_dataset, lesson_params, lesson_water, lesson_water_map, lesson_water_map_format
 
 ROOT = Path(__file__).resolve().parents[2]
 STOPS = lesson_params.WATER_SUNLIGHT_STOPS
@@ -62,11 +62,8 @@ def test_the_committed_dataset_is_complete_and_every_stop_converged(committed):
 
 
 def test_the_dataset_matches_the_engine_files_it_was_built_from(committed):
-    """The staleness gate. A change to a manifest file that can move a number fails here until the dataset is rebuilt
-    (`bin/debug/build_water_lesson.py --build`, see docs/lessons.md) or `FINGERPRINT_MANIFEST` is corrected."""
-    assert lesson_water.engine_input_fingerprint(ROOT) == committed["fingerprints"]["engine_input"], (
-        "an engine file the water lesson depends on changed: rebuild backend/app/data/water_lesson.json "
-        "or, if the file cannot move a prepared number, take it out of lesson_water.FINGERPRINT_MANIFEST"
+    assert lesson_dataset.is_current(committed, lesson_water.engine_input_fingerprint(ROOT)), (
+        "Verify or rebuild the Earth dataset (see docs/lessons.md)."
     )
 
 
@@ -432,6 +429,8 @@ def test_verify_compares_numbers_to_a_tolerance_and_everything_else_exactly(buil
         lambda d: d["c"].__setitem__("e", "y"),
         lambda d: d["c"].__setitem__("d", 0.0),
         lambda d: d.__setitem__("f", False),
+        lambda d: d.__setitem__("f", 1),
+        lambda d: d.__setitem__("a", float("inf")),
         lambda d: d.__setitem__("g", 1),
         lambda d: d.__setitem__("b", [1, 3]),
     ):
@@ -777,8 +776,8 @@ def test_every_prepared_planet_is_complete_converged_and_current(planet_dataset)
     assert dataset["planet"] == planet
     assert sorted(dataset["scenarios"]) == sorted(str(s) for s in STOPS)
     assert all(dataset["scenarios"][str(s)]["converged"] is True for s in STOPS)
-    assert lesson_water.engine_input_fingerprint(ROOT) == dataset["fingerprints"]["engine_input"], (
-        f"an engine file the water lesson depends on changed: rebuild the {planet} dataset"
+    assert lesson_dataset.is_current(dataset, lesson_water.engine_input_fingerprint(ROOT)), (
+        f"Verify or rebuild the {planet} dataset (see docs/lessons.md)."
     )
     today, guided = (_row(dataset, s, "ocean") for s in (0, dataset["control"]["guided_target"]))
     assert today["status"] == guided["status"] == "qualified"

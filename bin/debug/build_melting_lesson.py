@@ -31,7 +31,7 @@ sys.path.insert(0, str(ROOT / "backend"))
 import numpy as np  # noqa: E402
 from PIL import Image, ImageDraw  # noqa: E402
 
-from app import lesson_melting, persistence, render_image  # noqa: E402
+from app import lesson_dataset, lesson_melting, persistence, render_image  # noqa: E402
 from app import lesson_melting_sections as sections  # noqa: E402
 from app.world import generate_world, step_world  # noqa: E402
 
@@ -143,8 +143,8 @@ def verify(world, save_sha: str, dataset_path: Path, picture_dir: Path, approved
     picture = picture_file or picture_dir / committed["picture"]["file"]
     if not picture.is_file() or hashlib.sha256(picture.read_bytes()).hexdigest() != committed["picture"]["sha256"]:
         found.append(f"picture {picture.name} is missing or does not match its checksum")
-    if committed["fingerprints"]["engine_input"] != lesson_melting.engine_input_fingerprint(ROOT):
-        found.append("engine files changed since the dataset was built: rebuild it from the pinned save")
+    if not lesson_dataset.is_current(committed, lesson_melting.engine_input_fingerprint(ROOT)):
+        found.append("engine files changed. Verify with bin/debug/verify_lesson_data.py or rebuild from the pinned save")
     if approved is not None:
         # The seed and step count come from the save itself, not from what the dataset says about it.
         record = sections.approval_record(made["seed"], made["steps_myr"], committed["sites"])

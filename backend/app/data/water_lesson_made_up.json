@@ -12,10 +12,16 @@
   "id": "sunlight",
   "unit": "percent change in the sun's strength"
  },
- "engine_revision": "dbaa64c0548fa1aaf7224b9bd1b6fc5ccb8521b8",
+ "engine_revision": "bdfca14e713f21bd47afa8037a31afbe2821318e",
  "fingerprints": {
-  "content": "45364b46d39a4434e7ef3e150fb0147f78073772564c3959dae5d9627b5caceb",
-  "engine_input": "6abcd834ddfd577098ddd37c9de5eb946813b8e7556dc815f042851a4af836c4"
+  "content": "6b040609932f1f1a77071e4fcd5c3567dc1857e07c1a430daeb56c7cdf43e312",
+  "engine_input": "39d97e88a345d293166a6656af24b9df0558c4dd73d9fae9afb693734044fcf2",
+  "verified": {
+   "built_input": "39d97e88a345d293166a6656af24b9df0558c4dd73d9fae9afb693734044fcf2",
+   "content": "6b040609932f1f1a77071e4fcd5c3567dc1857e07c1a430daeb56c7cdf43e312",
+   "engine_input": "5857e56203b38319122278c3d9aed31a8ab8229da6632d4dc2598ebb1b2bbf1f",
+   "save_sha256": "a2fcecca5307179d9e6269005516f4ae60f16916564e4a10b6b9aba6d4788d49"
+  }
  },
  "id": "water-sunlight",
  "interval": {
@@ -13476,7 +13482,7 @@
  },
  "planet": "made_up",
  "prepared": {
-  "date": "2026-12-26"
+  "date": "2026-12-25"
  },
  "scenarios": {
   "-2": {

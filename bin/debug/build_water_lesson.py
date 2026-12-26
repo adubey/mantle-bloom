@@ -26,6 +26,7 @@ import argparse
 from dataclasses import asdict
 import hashlib
 import json
+import math
 from pathlib import Path
 import resource
 import subprocess
@@ -35,7 +36,7 @@ import time
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "backend"))
 
-from app import lesson_params, lesson_water, lesson_water_map, persistence  # noqa: E402
+from app import lesson_dataset, lesson_params, lesson_water, lesson_water_map, persistence  # noqa: E402
 from app.hydroclimate import reservoir_run as rr  # noqa: E402
 from app.hydroclimate import reservoirs as rs  # noqa: E402
 
@@ -255,9 +256,9 @@ def _differences(left, right, path: str = "", rel_tol: float = 1e-9) -> list[str
             out += _differences(left[key], right[key], f"{path}/{key}", rel_tol)
         return out
     if isinstance(left, bool) or isinstance(right, bool) or left is None or right is None:
-        return [] if left == right else [f"{path}: {left!r} != {right!r}"]
+        return [] if type(left) is type(right) and left == right else [f"{path}: {left!r} != {right!r}"]
     if isinstance(left, (int, float)) and isinstance(right, (int, float)):
-        return [] if left == right or abs(left - right) <= rel_tol * max(abs(left), abs(right)) else [f"{path}: {left} != {right}"]
+        return [] if math.isclose(left, right, rel_tol=rel_tol) else [f"{path}: {left} != {right}"]
     return [] if left == right else [f"{path}: {left!r} != {right!r}"]
 
 
@@ -272,14 +273,20 @@ def verify(path: Path, save_bytes: bytes, sha: str) -> int:
     rebuilt = build_dataset(
         results, committed["source"]["save_name"], sha, committed["settings"], committed["planet"], build_map(save_bytes, results),
     )
+    # Require the same valid, finite output as --build before certifying reuse (#1335).
+    try:
+        lesson_water.validate(rebuilt)
+        json.dumps(rebuilt, default=float, allow_nan=False)
+    except (lesson_water.WaterDataUnavailable, ValueError) as error:
+        print(f"FAIL: invalid rebuilt dataset: {error}")
+        return 1
     volatile = ("prepared", "fingerprints", "engine_revision")
     differences = _differences({k: v for k, v in committed.items() if k not in volatile},
                                {k: v for k, v in rebuilt.items() if k not in volatile})
-    same_engine = committed["fingerprints"]["engine_input"] == rebuilt["fingerprints"]["engine_input"]
+    same_engine = lesson_dataset.is_current(committed, rebuilt["fingerprints"]["engine_input"])
     print(f"engine inputs {'match' if same_engine else 'DIFFER from'} the committed fingerprint")
     if not same_engine and not differences:
-        print("NOTE: the numbers reproduce but the engine files changed since the dataset was built, so its fingerprint "
-              "is stale: rebuild with --build and commit the result (CI's staleness test fails until you do)")
+        print("NOTE: outputs match. Use bin/debug/verify_lesson_data.py --record to record verification.")
     for line in sorted(differences)[:40]:
         print("DIFF", line)
     print("reproduced" if not differences else f"FAIL: {len(differences)} differences")

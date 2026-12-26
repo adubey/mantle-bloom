@@ -1,3 +1,4 @@
+import copy
 import io
 import json
 import math
@@ -12,13 +13,24 @@ from app.hydroclimate import atmosphere_cfd, biomes, climate, hydrology, ice_she
 from app.elevation_lines import line_spacing_rad
 from app.world import World, generate_world, step_world
 
-
+from .conftest import climate_enabled
 from .legacy_lines import LegacyRowLookup, line_world_like, retired_class_names
 
 
-def _line_world(seed=3, num_plates=4):
+@pytest.fixture(scope="module")
+def make_save_world():
+    # Migrations delete fields and mutate plates. Share generation, never the input to a save (#1337).
+    with climate_enabled(False):
+        template = generate_world(seed=3, num_plates=4)
+
+    def fresh_world():
+        return copy.deepcopy(template)
+
+    return fresh_world
+
+
+def _line_world(world):
     """A line-backed world, as a save from before #251 holds."""
-    world = generate_world(seed=seed, num_plates=num_plates, node_density=1.0)
     return line_world_like(world, line_spacing_rad(1.0))
 
 
@@ -224,22 +236,22 @@ def test_loading_a_save_drops_pre_node_key_collision_polarity_frame():
     assert loaded.collision_polarity_frame is None
 
 
-def test_loading_a_world_pickled_before_steps_taken_existed_defaults_to_zero():
+def test_loading_a_world_pickled_before_steps_taken_existed_defaults_to_zero(make_save_world):
     # World.steps_taken is a new field; a pickle from before it existed carries no such key.
     # A plain-int dataclass default is a class attribute, so the load still succeeds and
     # reads 0 -- see World.steps_taken's own comment.
-    world = generate_world(seed=3, num_plates=4)
+    world = make_save_world()
     del world.__dict__["steps_taken"]
 
     loaded = persistence.load_world_bytes(persistence.save_world_bytes(world))
     assert loaded.steps_taken == 0
 
 
-def test_loading_a_world_pickled_before_plumes_existed_defaults_plume_fields():
+def test_loading_a_world_pickled_before_plumes_existed_defaults_plume_fields(make_save_world):
     # A save from before RFC 0007 carries no plume schedule, stream, or LIP counter.
     # The stream/schedule backfill to empty and the plain-int counter falls through
     # to the class attribute, so the world loads plume-free with zero events.
-    world = generate_world(seed=3, num_plates=4)
+    world = make_save_world()
     del world.__dict__["mantle_plumes"]
     del world.__dict__["plume_stream"]
     del world.__dict__["plume_heads_emplaced"]
@@ -255,11 +267,11 @@ def test_loading_a_world_pickled_before_plumes_existed_defaults_plume_fields():
     assert np.all(loaded.plates[0].collect("plume_heat_myr") == 0.0)
 
 
-def test_loading_a_world_pickled_before_removed_points_log_existed_defaults_to_empty():
+def test_loading_a_world_pickled_before_removed_points_log_existed_defaults_to_empty(make_save_world):
     # World.removed_points_log is a `default_factory=list` field -- unlike a plain-default
     # field (steps_taken), pickle restores __dict__ directly and never calls __init__, so an
     # old save's __dict__ has no such key at all until persistence backfills it.
-    world = generate_world(seed=3, num_plates=4)
+    world = make_save_world()
     del world.__dict__["removed_points_log"]
 
     loaded = persistence.load_world_bytes(persistence.save_world_bytes(world))
@@ -281,35 +293,35 @@ def test_round_trip_preserves_stats_history():
     assert loaded.stats_history == world.stats_history
 
 
-def test_loading_a_world_pickled_before_stats_history_existed_defaults_to_empty():
-    world = generate_world(seed=3, num_plates=4)
+def test_loading_a_world_pickled_before_stats_history_existed_defaults_to_empty(make_save_world):
+    world = make_save_world()
     del world.__dict__["stats_history"]
 
     loaded = persistence.load_world_bytes(persistence.save_world_bytes(world))
     assert loaded.stats_history == []
 
 
-def test_loading_a_world_pickled_before_gap_tracks_existed_defaults_to_empty():
-    world = generate_world(seed=3, num_plates=4)
+def test_loading_a_world_pickled_before_gap_tracks_existed_defaults_to_empty(make_save_world):
+    world = make_save_world()
     del world.__dict__["gap_tracks"]
 
     loaded = persistence.load_world_bytes(persistence.save_world_bytes(world))
     assert loaded.gap_tracks == []
 
 
-def test_loading_a_world_pickled_before_pending_magma_parcels_existed_defaults_to_empty():
-    world = generate_world(seed=3, num_plates=4)
+def test_loading_a_world_pickled_before_pending_magma_parcels_existed_defaults_to_empty(make_save_world):
+    world = make_save_world()
     del world.__dict__["pending_magma_parcels"]
 
     loaded = persistence.load_world_bytes(persistence.save_world_bytes(world))
     assert loaded.pending_magma_parcels == []
 
 
-def test_loading_a_save_drops_the_retired_line_engine_state():
+def test_loading_a_save_drops_the_retired_line_engine_state(make_save_world):
     # #251: saves from before the line surface was retired pickled the line engine's
     # corner-notch log and gap-fill choice; a loaded world, and so its next save, carries no
     # line state.
-    world = generate_world(seed=3, num_plates=4)
+    world = make_save_world()
     world.__dict__["corner_notch_log"] = [{"plate_id": 0, "outcome": "claimed"}]
     world.__dict__["gap_fill_algorithm"] = "frontier"
 
@@ -435,7 +447,7 @@ def test_loading_a_line_save_whose_lines_predate_elev_change_reason_still_steps(
     # A line pickled before the elev_change_reason field existed has no _elev_change_reason
     # backing attr (pickle restores __dict__, never calls __init__). Conversion reads it as
     # its registry default, so load + step still work.
-    world = _line_world(seed=4, num_plates=6)
+    world = _line_world(generate_world(seed=4, num_plates=6, node_density=1.0))
     for plate in world.plates:
         for line in plate.lines:
             line.__dict__.pop("_elev_change_reason", None)
@@ -451,8 +463,8 @@ def test_loading_garbage_bytes_raises_a_corrupt_save_error():
         persistence.load_world_bytes(b"not a pickle at all")
 
 
-def test_loading_a_truncated_save_raises_a_corrupt_save_error():
-    data = persistence.save_world_bytes(generate_world(seed=3, num_plates=4))
+def test_loading_a_truncated_save_raises_a_corrupt_save_error(make_save_world):
+    data = persistence.save_world_bytes(make_save_world())
     with pytest.raises(persistence.CorruptSaveError):
         persistence.load_world_bytes(data[: len(data) // 2])
 
@@ -467,8 +479,8 @@ def test_loading_another_programs_envelope_raises():
         persistence.load_world_bytes(pickle.dumps({"format": "something-else", "version": 1, "world": None}))
 
 
-def test_saves_carry_a_format_version_envelope():
-    world = generate_world(seed=3, num_plates=4)
+def test_saves_carry_a_format_version_envelope(make_save_world):
+    world = make_save_world()
     manifest = json.loads(zipfile.ZipFile(io.BytesIO(persistence.save_world_bytes(world))).read("manifest.json"))
 
     assert manifest["format"] == persistence.SAVE_FORMAT
@@ -484,8 +496,8 @@ def test_old_hydroclimate_pickle_module_paths_resolve_to_moved_classes():
     assert unpickler.find_class("app.atmosphere_cfd", "AtmosphereCFDState") is atmosphere_cfd.AtmosphereCFDState
 
 
-def test_loading_a_version_1_bare_world_pickle_still_works():
-    world = generate_world(seed=3, num_plates=4)
+def test_loading_a_version_1_bare_world_pickle_still_works(make_save_world):
+    world = make_save_world()
 
     loaded = persistence.load_world_bytes(pickle.dumps(world))
     assert loaded.seed == world.seed
@@ -493,30 +505,29 @@ def test_loading_a_version_1_bare_world_pickle_still_works():
 
 
 def test_loading_a_save_from_a_newer_format_version_raises():
-    world = generate_world(seed=3, num_plates=4)
-    data = pickle.dumps({"format": persistence.SAVE_FORMAT, "version": persistence.SAVE_FORMAT_VERSION + 1, "world": world})
+    # The version gate must reject the envelope before inspecting its payload (#1337).
+    data = pickle.dumps({"format": persistence.SAVE_FORMAT, "version": persistence.SAVE_FORMAT_VERSION + 1, "world": None})
 
     with pytest.raises(ValueError, match="format version"):
         persistence.load_world_bytes(data)
 
 
-def test_loading_a_version_2_envelope_without_a_surface_still_works():
-    world = generate_world(seed=3, num_plates=4)
+def test_loading_a_version_2_envelope_without_a_surface_still_works(make_save_world):
+    world = make_save_world()
     loaded = persistence.load_world_bytes(pickle.dumps({"format": persistence.SAVE_FORMAT, "version": 2, "world": world}))
     assert len(loaded.plates) == len(world.plates)
 
 
 @pytest.mark.parametrize("version", [0, 1, True, "3", None, 3.0])
 def test_loading_an_envelope_with_an_invalid_version_raises(version):
-    world = generate_world(seed=3, num_plates=4)
-    data = pickle.dumps({"format": persistence.SAVE_FORMAT, "version": version, "surface": "lines", "world": world})
+    data = pickle.dumps({"format": persistence.SAVE_FORMAT, "version": version, "surface": "lines", "world": None})
     with pytest.raises(persistence.UnsupportedSaveVersionError):
         persistence.load_world_bytes(data)
 
 
-def test_saves_declare_their_surface_and_the_loader_checks_it():
-    lines = _line_world()
-    quad = generate_world(seed=3, num_plates=4)
+def test_saves_declare_their_surface_and_the_loader_checks_it(make_save_world):
+    lines = _line_world(make_save_world())
+    quad = make_save_world()
     manifest = json.loads(zipfile.ZipFile(io.BytesIO(persistence.save_world_bytes(quad))).read("manifest.json"))
     assert manifest["surface"] == "quad"
 
@@ -528,9 +539,9 @@ def test_saves_declare_their_surface_and_the_loader_checks_it():
         persistence.load_world_bytes(unknown)
 
 
-def test_a_world_mixing_line_and_quad_plates_is_refused():
-    lines = _line_world()
-    quad = generate_world(seed=3, num_plates=4)
+def test_a_world_mixing_line_and_quad_plates_is_refused(make_save_world):
+    lines = _line_world(make_save_world())
+    quad = make_save_world()
     lines.plates.append(quad.plates[0])
     with pytest.raises(persistence.CorruptSaveError, match="mixes"):
         persistence.save_world_bytes(lines)
@@ -538,10 +549,10 @@ def test_a_world_mixing_line_and_quad_plates_is_refused():
         persistence.load_world_bytes(_line_pickle({"format": persistence.SAVE_FORMAT, "version": 2, "world": lines}))
 
 
-def test_a_quad_plate_from_a_newer_build_makes_the_save_unsupported(monkeypatch):
+def test_a_quad_plate_from_a_newer_build_makes_the_save_unsupported(monkeypatch, make_save_world):
     from app import sparse_quad_patch
 
-    world = generate_world(seed=3, num_plates=4)
+    world = make_save_world()
     monkeypatch.setattr(sparse_quad_patch, "QUAD_SURFACE_FORMAT_VERSION", sparse_quad_patch.QUAD_SURFACE_FORMAT_VERSION + 1)
     data = persistence.save_world_bytes(world)
     monkeypatch.undo()
@@ -549,8 +560,8 @@ def test_a_quad_plate_from_a_newer_build_makes_the_save_unsupported(monkeypatch)
         persistence.load_world_bytes(data)
 
 
-def test_a_line_save_converts_to_quads_on_load():
-    world = _line_world()
+def test_a_line_save_converts_to_quads_on_load(make_save_world):
+    world = _line_world(make_save_world())
     data = _line_pickle(world)  # a version 1 save, like every save written before #228
 
     converted = persistence.load_world_bytes(data)
@@ -561,13 +572,13 @@ def test_a_line_save_converts_to_quads_on_load():
     # The conversion summary rides along through later saves; a quad save never converts.
     again = persistence.load_world_bytes(persistence.save_world_bytes(converted))
     assert again.surface_conversion == converted.surface_conversion
-    assert persistence.load_world_bytes(persistence.save_world_bytes(generate_world(seed=3, num_plates=4))).surface_conversion is None
+    assert persistence.load_world_bytes(persistence.save_world_bytes(make_save_world())).surface_conversion is None
 
 
-def test_a_line_save_holding_a_cached_row_lookup_converts_on_load():
+def test_a_line_save_holding_a_cached_row_lookup_converts_on_load(make_save_world):
     # A line plate whose containment fast path had run pickled its `_RowLookup` cache, a
     # class #251 deleted; 20 of the 51 real saves #248 inventoried hold one.
-    world = _line_world()
+    world = _line_world(make_save_world())
     for plate in world.plates:
         plate._row_lookup_cache = LegacyRowLookup([line.phi for line in plate.lines])
 
@@ -576,8 +587,8 @@ def test_a_line_save_holding_a_cached_row_lookup_converts_on_load():
     assert len(converted.plates) == len(world.plates)
 
 
-def test_a_line_save_the_converter_refuses_is_a_corrupt_save():
-    world = _line_world()
+def test_a_line_save_the_converter_refuses_is_a_corrupt_save(make_save_world):
+    world = _line_world(make_save_world())
     world.plates[0].lines[0].__dict__["_future_field"] = np.zeros(len(world.plates[0].lines[0]))
     with pytest.raises(persistence.CorruptSaveError, match="_future_field"):
         persistence.load_world_bytes(_line_pickle(world))
@@ -594,8 +605,8 @@ def _quad_v1_save(world, age_steps, monkeypatch) -> bytes:
     return data
 
 
-def test_a_quad_plate_age_in_steps_loads_as_years_at_the_worlds_step_length(monkeypatch):
-    world = generate_world(seed=3, num_plates=4)
+def test_a_quad_plate_age_in_steps_loads_as_years_at_the_worlds_step_length(monkeypatch, make_save_world):
+    world = make_save_world()
     world.elapsed_years, world.steps_taken = 3_000_000.0, 10
 
     loaded = persistence.load_world_bytes(_quad_v1_save(world, 4, monkeypatch))
@@ -605,28 +616,28 @@ def test_a_quad_plate_age_in_steps_loads_as_years_at_the_worlds_step_length(monk
     assert [p.age_years for p in resaved.plates] == [1_200_000.0] * len(world.plates)
 
 
-def test_a_step_age_without_a_step_count_assumes_the_fallback_step_capped_at_world_age(monkeypatch):
+def test_a_step_age_without_a_step_count_assumes_the_fallback_step_capped_at_world_age(monkeypatch, make_save_world):
     """A save from before `steps_taken` existed reads 0 steps, so its step length is unknown."""
-    world = generate_world(seed=3, num_plates=4)
+    world = make_save_world()
     world.elapsed_years, world.steps_taken = 1_000_000.0, 0
     loaded = persistence.load_world_bytes(_quad_v1_save(world, 4, monkeypatch))
     assert loaded.plates[0].age_years == 4 * legacy_conversion.FALLBACK_YEARS_PER_STEP
 
-    world = generate_world(seed=3, num_plates=4)
+    world = make_save_world()
     world.elapsed_years, world.steps_taken = 1_000_000.0, 0
     loaded = persistence.load_world_bytes(_quad_v1_save(world, 500, monkeypatch))
     assert loaded.plates[0].age_years == 1_000_000.0
 
 
 @pytest.mark.parametrize("age_steps", [-1, 2.5, None])
-def test_an_invalid_step_age_in_an_old_quad_save_is_refused(age_steps, monkeypatch):
-    world = generate_world(seed=3, num_plates=4)
+def test_an_invalid_step_age_in_an_old_quad_save_is_refused(age_steps, monkeypatch, make_save_world):
+    world = make_save_world()
     with pytest.raises(persistence.CorruptSaveError, match="age"):
         persistence.load_world_bytes(_quad_v1_save(world, age_steps, monkeypatch))
 
 
-def test_an_old_quad_plate_with_no_age_is_refused(monkeypatch):
-    world = generate_world(seed=3, num_plates=4)
+def test_an_old_quad_plate_with_no_age_is_refused(monkeypatch, make_save_world):
+    world = make_save_world()
     for plate in world.plates:
         del plate.__dict__["_age_years"]
     monkeypatch.setattr(sparse_quad_patch, "QUAD_SURFACE_FORMAT_VERSION", 1)
@@ -636,8 +647,8 @@ def test_an_old_quad_plate_with_no_age_is_refused(monkeypatch):
         persistence.load_world_bytes(data)
 
 
-def test_a_line_save_converts_plate_age_from_steps_to_years():
-    world = _line_world()
+def test_a_line_save_converts_plate_age_from_steps_to_years(make_save_world):
+    world = _line_world(make_save_world())
     world.elapsed_years, world.steps_taken = 2_000_000.0, 20
     for plate in world.plates:
         plate.__dict__["_age_steps"] = 7
