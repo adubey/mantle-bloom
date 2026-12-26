@@ -506,7 +506,7 @@ bit-identical Earth parity; non-default values use the computed `Ω`. Thread it 
   `_climate_rust.solve_seasonal_winds`; update `healpix_wind_probe.rs`'s literal; default
   call value remains each site's Earth constant so kernel parity is exact;
 - `fluid_dynamics.coriolis_parameter` (take `omega_rad_s`/world; default Earth) and
-  `atmosphere_cfd.coriolis_parameter`/`_rust_atmosphere_context` where the CFD path is
+  `atmosphere_cfd_solver.coriolis_parameter`/`_rust_atmosphere_context` where the CFD path is
   still reachable.
 
 **Circulation pattern.** `_zonal_surface_pressure` currently prescribes the ITCZ,

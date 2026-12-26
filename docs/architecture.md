@@ -942,9 +942,11 @@ hydroclimate/coastline.py          traces the land/ocean and lake boundary as li
                      hydroclimate/climate.py's own grid, on demand (not every step) -- drawn into the
                      temperature/humidity/precipitation renders and sent as JSON alongside
                      GET /worlds/{world_id}/rivers and GET /worlds/{world_id}/lakes (see simulation-model/lakes-and-rivers.md#coastline)
-hydroclimate/atmosphere_cfd.py      legacy atmospheric CFD type retained for deserialization
-                     and standalone diagnostics. fluid_dynamics.py and
-                     fluid_dynamics_healpix.py support the standalone solver.
+hydroclimate/atmosphere_cfd.py      legacy atmospheric CFD state dataclass retained for old-save
+                     deserialization and v5 qualified-name stability (#1109, #1342)
+hydroclimate/atmosphere_cfd_solver.py  standalone legacy atmospheric CFD solver retained for
+                     diagnostics and tests; depends on atmosphere_cfd.py, fluid_dynamics.py,
+                     and fluid_dynamics_healpix.py (#1342)
 main.py              FastAPI routes
 public_routes.py     the production public-world router, wired to session lookup, stepping,
                      rendering and checkpoint services by main.py

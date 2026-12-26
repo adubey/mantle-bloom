@@ -1937,32 +1937,24 @@ def test_fresh_climate_views_render_without_cfd(view):
         assert np.any(np.all(pixels == render_image.WIND_ARROW_COLOR, axis=-1))
 
 
-def test_climate_views_render_a_world_loaded_from_a_legacy_cfd_save():
-    # The render half of test_persistence.py's legacy CFD migration (#1184): the migrated
-    # humidity cache, with the CFD state dropped, still draws temperature and wind arrows.
-    import pickle
+def test_render_image_does_not_import_legacy_cfd_modules():
+    # Keep legacy CFD state and solver out of this broad rendering suite (#1342).
+    import importlib.util
+    from pathlib import Path
 
-    from app import persistence
-    from app.hydroclimate import atmosphere_cfd
-
-    world = generate_world(
-        seed=3, num_plates=4, node_density=0.5, climate_density=0.5, fluid_density=0.5,
-        cratons_first=False,
-    )
-    cache = climate.compute_climate_cached(world)
-    world.wind_model = "cfd"
-    world.atmosphere_cfd_state = atmosphere_cfd.init_atmosphere_cfd(world, cache)
-    cache.__dict__["humidity"] = np.full_like(cache.__dict__.pop("humidity_g_kg"), 0.5)
-    loaded = persistence.load_world_bytes(pickle.dumps({"format": persistence.SAVE_FORMAT, "version": 2, "world": world}))
-    assert loaded.atmosphere_cfd_state is None
-
-    for view in ("temperature", "wind"):
-        png = render_image.render_png(loaded, "eckert4", view, 400, 222)
-        with Image.open(io.BytesIO(png)) as image:
-            pixels = np.asarray(image.convert("RGB"))
-        assert np.any(np.any(pixels != render_image.BACKGROUND_RGB, axis=-1))
-        if view == "wind":
-            assert np.any(np.all(pixels == render_image.WIND_ARROW_COLOR, axis=-1))
+    path = Path(__file__).resolve().parents[2] / "bin" / "list_affected_tests.py"
+    spec = importlib.util.spec_from_file_location("list_affected_tests", path)
+    assert spec is not None and spec.loader is not None
+    selector = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(selector)
+    known = {
+        selector.module_name(p)
+        for p in selector.APP_DIR.rglob("*.py")
+        if p.name != "__init__.py"
+    }
+    deps = selector.imported_app_modules(Path(__file__), known)
+    assert deps is not None
+    assert not deps & {"hydroclimate.atmosphere_cfd", "hydroclimate.atmosphere_cfd_solver"}
 
 
 def test_thickness_view_cap_highlight_scales_with_gravity(monkeypatch):
