@@ -5,11 +5,13 @@ HEALPix moisture solve. `lfpm_transport.py` assembles shared curved-face upwind
 advection and positive dual diffusion. `lfpm.py` calls the Rust vapor and cloud
 kernel, and `lfpm_reference.py` supplies the small-grid SciPy fallback.
 `lfpm_remap.py` conserves effective rainfall through the nested grid and
-latitude–longitude interface transfers. `coupled_climate.py` projects the surface and
-current-advected SST to HEALPix and supplies cached rainfall for H2 vegetation recycling.
-`climate.compute_climate` uses the hydrology ocean mask on both grids. Offline callers can
-observe the native solve with `on_moisture_solved`. Generation, stepping and rendering use the
-annual climate fields. Persistence discards saved atmospheric CFD state on load.
+latitude–longitude interface transfers. `coupled_climate.py` projects the surface and solved
+ocean SST to HEALPix and supplies cached rainfall for H2 vegetation recycling.
+`climate.compute_climate` uses the hydrology ocean mask on both grids and drives the Rust
+HEALPix ocean solver from the annual wind, bathymetry and baseline SST, then conservatively
+remaps its surface currents and SST to the climate grid. Offline callers can observe the
+native solve with `on_moisture_solved`. Generation, stepping and rendering use the annual
+climate fields. Persistence discards saved atmospheric CFD state on load.
 See [RFC 0022](../rfc/0022-annual-climate-wind-and-lfpm.md#phase-2-production-healpix-lfpm-moisture-solve)
 and [the Phase 2 checks](../analysis/issue1111/README.md).
 
@@ -849,7 +851,8 @@ hydroclimate/sea_ice.py           annual floating sea-ice state from the climate
                      for map renders and the point inspector, with no stored mass
 hydroclimate/ocean.py             Rust-default conservative HEALPix C-grid finite-volume ocean solver (#234):
                      1.5-layer/barotropic shallow-water + donor-cell mixed-layer SST, skew-symmetric
-                     Coriolis, semi-implicit drag, and surface Ekman velocity (`backend/rust/src/ocean.rs`)
+                     Coriolis, semi-implicit drag, and surface Ekman velocity (`backend/rust/src/ocean.rs`);
+                     `climate.solve_ocean_climate` activates it as the production current/SST path
 hydroclimate/reservoirs.py        residence-time arithmetic for the water lesson (#1220): stock, annual outward
                      flow and the fixed rules that say when a quotient is allowed (still filling or
                      draining, interval sensitive, ocean-mask audit). Pure; no world or simulation

@@ -16,7 +16,7 @@ The famous pattern on Earth is the Gulf Stream in the Atlantic and its twin in t
 
 Currents carry heat, and heat changes weather. Warm water offshore evaporates more, warms the air, and often makes the coast wetter and milder. Cold water offshore chills the air and can leave a coast dry even with ocean right there. Some of Earth's driest coasts sit next to cold currents.
 
-The model carries sea-surface temperature along the currents and uses that temperature in its rain and temperature maps. So if you change the shape of an ocean basin, you change the currents, and then the rain on nearby land changes too. The ocean is not a blue backdrop. It is part of the weather machine in [Wind and rain](wind-and-rain.md).
+The model solves surface currents and sea-surface temperature on the planet's ocean cells and uses that temperature in its rain and temperature maps. So if you change the shape of an ocean basin, you change the currents, and then the rain on nearby land changes too. The ocean is not a blue backdrop. It is part of the weather machine in [Wind and rain](wind-and-rain.md).
 
 Currents also need a joined-up ocean. Water that is cut off in a basin below sea level is a lake, not sea, and no current runs through it. See [Lakes and rivers](lakes-and-rivers.md#how-lakes-work).
 
@@ -30,9 +30,9 @@ Sea level itself can rise and fall for the whole planet at once, for example whe
 
 In research climate models such as **CESM** the ocean is a full partner. It is divided into boxes like the air, stepped forward in time, and allowed to store heat for centuries, surge, and mix warm surface water with cold deep water. Currents there are an outcome of the whole coupled calculation.
 
-Here the ocean is a pattern worked out from the current shape of the basins and the winds, more like a map of prevailing drifts than a living fluid. Currents do not evolve hour by hour, carry no deep overturning, and remember no heat from past centuries. Sea temperature is carried along the currents to give the coast a temperature, and that is where their weather work ends.
+Here the ocean is a thin upper layer of water on the planet's coastal-grid cells, driven by the winds and spun up for a short season (about half a year) on the current basins. The solver conserves water, lets the planet's spin turn the flow, includes bottom drag and lateral mixing, carries surface heat with the currents, and relaxes temperature toward the latitude baseline while upwelling brings cooler deep water to the surface. It does not carry a full deep circulation or remember heat from past centuries; currents and sea temperature are rebuilt from the present surface and winds whenever the climate is solved.
 
-The reason is the same bargain as in [Wind and rain](wind-and-rain.md): the basins themselves are being rebuilt by plate motion, so the currents must be cheap enough to redraw whenever a strait opens or a sea closes. A current system that took a supercomputer season to spin up could never follow a moving world.
+The reason is the same bargain as in [Wind and rain](wind-and-rain.md): the basins themselves are being rebuilt by plate motion, so the currents must be cheap enough to redraw whenever a strait opens or a sea closes. The spin-up is kept short and on the same equal-area grid as the winds and rain so a moving world can still afford to resolve it.
 
 ## Reading the map
 
