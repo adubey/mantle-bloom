@@ -716,7 +716,7 @@ def test_compute_hydrology_threads_seasonal_amplitude_into_glacier_melt():
     theta = d * np.arange(12)
     elevation = 500.0 - 60.0 * np.arange(12)
     glacier = np.full(12, 200.0)
-    precipitation = np.full(12, 100.0)
+    precipitation = np.full(12, 1.0)
     temperature = np.full(12, -6.0)
 
     def run(amplitude):
@@ -1314,7 +1314,7 @@ def test_ice_ledger_closes_across_steps_and_meltwater_never_refreezes_as_river_i
     elevation = 500.0 - 60.0 * np.arange(12)
     plate = _flow_line_plate(0, theta, elevation)
     world = World(seed=0, plates=[plate])
-    precipitation = np.full(12, 800.0)
+    precipitation = np.full(12, 1.0)
     temperature = np.where(np.arange(12) < 4, -20.0, -3.0)
     amplitude = np.where(np.arange(12) < 4, 0.0, 10.0)
     areas = _node_areas(world)
@@ -1389,7 +1389,8 @@ def _glacier_ledger_run(precipitation, temperature, amplitude, steps=3, glacier_
 def test_glacier_account_chains_steps_and_closes_the_full_precipitation_ledger():
     temperature = np.where(np.arange(12) < 4, -20.0, -3.0)
     amplitude = np.where(np.arange(12) < 4, 0.0, 10.0)
-    world, runs = _glacier_ledger_run(np.full(12, 800.0), temperature, amplitude)
+    precipitation = np.full(12, 1.0)
+    world, runs = _glacier_ledger_run(precipitation, temperature, amplitude)
     assert runs[0].glacier_water_ledger.initialized_from_ice
     assert not runs[1].glacier_water_ledger.initialized_from_ice
     assert runs[1].glacier_water_ledger.opening_m3 == runs[0].glacier_water_ledger.closing_m3
@@ -1412,7 +1413,7 @@ def test_glacier_account_chains_steps_and_closes_the_full_precipitation_ledger()
             temperature - climate.LAPSE_RATE_C_PER_KM * np.clip(opening, 0.0, None) / 1000.0, amplitude
         )
         parts = hydrology.glacier_rain_partition_mm(
-            np.full(12, 800.0), np.zeros(12), cover, snow_ground, snow_ice
+            precipitation, np.zeros(12), cover, snow_ground, snow_ice
         )
         _, _, ice_rain, _, bare_rain = (np.asarray(p, dtype=float) for p in parts)
         land_mask = ~fields.is_ocean
@@ -1427,11 +1428,11 @@ def test_glacier_account_chains_steps_and_closes_the_full_precipitation_ledger()
         snow_water = (fields.ice.ledger.accumulation_m3 + fields.ice.ledger.snow_melted_m3) * (
             lithosphere.RHO_ICE / lithosphere.RHO_WATER
         )
-        snow_land = float(np.dot(((800.0 - (ice_rain + bare_rain)) * land_mask) / 1000.0, areas)) * 100_000
+        snow_land = float(np.dot(((precipitation - (ice_rain + bare_rain)) * land_mask) / 1000.0, areas)) * 100_000
         # The snow share is at most the whole precipitation (f_snow <= 1 everywhere), so the
         # kept-plus-melted snow is bounded above by all of P, in water. The cover only grows
         # past the opening one here, so the opening land snow bounds it below.
-        snow_all = float(np.dot(np.full(12, 800.0) / 1000.0, areas)) * 100_000
+        snow_all = float(np.dot(precipitation / 1000.0, areas)) * 100_000
         assert snow_water >= snow_land * (1.0 - 1e-9)
         assert snow_water <= snow_all * (1.0 + 1e-9)
         opening = fields.glacier_depth
@@ -1442,7 +1443,7 @@ def test_all_land_rain_and_snow_are_accounted_for_by_mass():
     # Keep the ocean boundary and precipitation phase fixed while glacier thickness changes.
     # Even at the 5 km depth guard, lapse cooling leaves the warm region above freezing.
     cold = np.arange(12) < 4
-    precipitation = np.full(12, 800.0)
+    precipitation = np.full(12, 1.0)
     temperature = np.where(cold, -40.0, 50.0)
     world, (fields,) = _glacier_ledger_run(precipitation, temperature, np.zeros(12), steps=1, sea_level_m=-1000.0)
 

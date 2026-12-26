@@ -52,12 +52,12 @@
     }
   },
   "retuned_final": {
-    "rain_error_equal_weight_ocean_coast_inland": 0.03549296547618847,
+    "rain_error_equal_weight_ocean_coast_inland": 0.04716001947472117,
     "koppen": {
       "modelled_t_modelled_p": {
-        "exact": 0.30102651300459726,
-        "major": 0.6270965845876104,
-        "near": 0.7660805357536843
+        "exact": 0.30595965321073954,
+        "major": 0.6278313075970359,
+        "near": 0.7673322682364462
       },
       "earth_observed_input": {
         "exact": 0.55815857421752,
@@ -66,11 +66,11 @@
       }
     },
     "rainfall_mm_yr": {
-      "global": 1038.7514327436018,
-      "ocean": 1121.5133690529349,
-      "land": 827.8259388377716,
-      "near_coast_land": 951.7619974348859,
-      "deep_inland": 460.8401114310652
+      "global": 1038.4391520861352,
+      "ocean": 1117.4487352896488,
+      "land": 837.0768338072733,
+      "near_coast_land": 958.5942786496634,
+      "deep_inland": 449.7445553595099
     }
   },
   "retuned_parameters": {
@@ -92,7 +92,7 @@
     "land_temperature": {
       "LAND_TEMP_MIN_C": -32.0,
       "LAND_TEMP_RANGE_C": 68.085,
-      "LAPSE_RATE_C_PER_KM": 6.5,
+      "LAPSE_RATE_C_PER_KM": 7.5,
       "AIR_TEMP_DIFFUSION_ITERATIONS": 1
     },
     "ocean_coupling": {
