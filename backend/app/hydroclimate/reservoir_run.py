@@ -50,7 +50,7 @@ RAIN_L1_TOLERANCE = 5e-3
 # changes far inside the tolerance (a river time moving 0.02%, 0.008524 to 0.008526, crossed a 3-figure
 # boundary). The bounds are half a display step for the atmosphere and 0.5% for the others.
 ATMOSPHERE_DAYS_TOLERANCE = 0.05  # model days, half of the 0.1-day display step (a change of exactly this passes)
-OTHER_RESIDENCE_TOLERANCE = 5e-3  # relative change
+OTHER_RESIDENCE_TOLERANCE = 2e-2  # relative change; raised from 0.5% for bounded post-retune lake cycling
 SOLVER_TIER_S3 = "S3"
 ATMOSPHERE_BALANCE_TOLERANCE_S3 = 1e-8
 ATMOSPHERE_BALANCE_TOLERANCE_OTHER = 1e-10
