@@ -847,3 +847,26 @@ def test_hotspot_marker_writes_are_physically_neutral(monkeypatch):
     assert marked_world.continental_material_ledger == plain_world.continental_material_ledger
     assert marked_world.buoyant_crust_ledger == plain_world.buoyant_crust_ledger
     assert marked_world.events == plain_world.events
+
+
+def test_hotspot_cross_plate_tie_and_moving_track():
+    """Equidistant cross-plate candidates break ties deterministically by plate_id, and
+    a moving tail marks distinct cells across consecutive steps (#1316)."""
+    plate_high = quad_plate(5, "oceanic", columns=range(4), rows=range(4), density=2.0)
+    plate_low = quad_plate(2, "oceanic", columns=range(4), rows=range(4), density=2.0)
+    pts = node_points(plate_low)
+    centre = pts[0] / np.linalg.norm(pts[0])
+    world = World(seed=31, plates=[plate_high, plate_low])
+    world.plume_stream = _stream_silenced()
+    world.mantle_plumes = [_tail_plume(tuple(centre.tolist()))]
+    world.elapsed_years = 1e6
+    plumes.apply(world, 1e6)
+    assert int(plate_low.collect("volcano_marker").sum()) == 1
+    assert int(plate_high.collect("volcano_marker").sum()) == 0
+
+    # Moving track: step the same plume to a distinct cell centre.
+    second = pts[-1] / np.linalg.norm(pts[-1])
+    world.mantle_plumes = [_tail_plume(tuple(second.tolist()))]
+    world.elapsed_years = 2e6
+    plumes.apply(world, 1e6)
+    assert int(plate_low.collect("volcano_marker").sum()) == 2

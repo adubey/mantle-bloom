@@ -672,9 +672,18 @@ def _mark_arc_volcanoes(
 
     excl_chord = 2.0 * np.sin(0.5 * _ARC_MARKER_EXCLUSION_SPACINGS * spacing)
     excl_chord_sq = excl_chord * excl_chord
-    prior_idx = np.flatnonzero(marker)
-    accepted_pts: list[np.ndarray] = list(_unit(prior_idx)) if len(prior_idx) else []
     cand_unit = _unit(ordered)
+    prior_idx = np.flatnonzero(marker)
+    # Pre-filter candidates against all existing plate markers in one tree query so long
+    # hotspot tracks never turn per-step arc marking quadratic (#1316).
+    if len(prior_idx) > 0:
+        from scipy.spatial import cKDTree
+
+        prior_dists, _ = cKDTree(_unit(prior_idx)).query(cand_unit, k=1, distance_upper_bound=excl_chord)
+        keep = ~np.isfinite(prior_dists)
+        ordered = ordered[keep]
+        cand_unit = cand_unit[keep]
+    accepted_pts: list[np.ndarray] = []
     for idx, p in zip(ordered, cand_unit):
         if any(float(np.dot(p - q, p - q)) <= excl_chord_sq for q in accepted_pts):
             continue

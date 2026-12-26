@@ -102,7 +102,12 @@ def _cell_keys_digest(world) -> str:
     return h.hexdigest()
 
 
-def _marker_metrics(world, arc_added: int, tail_added: int) -> dict[str, float | int]:
+def _events_digest(world) -> str:
+    events = getattr(world, "events", ()) or ()
+    return hashlib.sha256(json.dumps([repr(e) for e in events]).encode("utf-8")).hexdigest()
+
+
+def _marker_metrics(world, counts: dict[str, int]) -> dict[str, float | int]:
     from app.elevation_lines import effective_is_continental_from_codes, line_spacing_rad
     from app.surface_fields import SURFACE_FIELDS
 
@@ -112,6 +117,7 @@ def _marker_metrics(world, arc_added: int, tail_added: int) -> dict[str, float |
             "marked_cells": 0,
             "physical_volcanoes": 0,
             "marked_cont_area_frac": 0.0,
+            "arc_band_marked_frac": 0.0,
             "arc_added": 0,
             "tail_added": 0,
         }
@@ -134,19 +140,20 @@ def _marker_metrics(world, arc_added: int, tail_added: int) -> dict[str, float |
         total_cont_area += float(areas[cont].sum())
         marked_cont_area += float(areas[cont & marker].sum())
     frac = (marked_cont_area / total_cont_area) if total_cont_area > 0.0 else 0.0
+    band_total = counts.get("arc_band_cells", 0)
+    band_frac = (counts.get("arc_band_marked", 0) / band_total) if band_total > 0 else 0.0
     return {
         "has_field": 1,
         "marked_cells": marked_cells,
         "physical_volcanoes": physical_volcanoes,
         "marked_cont_area_frac": frac,
-        "arc_added": arc_added,
-        "tail_added": tail_added,
+        "arc_band_marked_frac": band_frac,
+        "arc_added": counts.get("arc", 0),
+        "tail_added": counts.get("tail", 0),
     }
 
 
-def _step_record(
-    world, step: int, arm: str, wall_s: float, topo_bumps: int, arc_added: int, tail_added: int
-) -> dict:
+def _step_record(world, step: int, arm: str, wall_s: float, topo_bumps: int, counts: dict[str, int]) -> dict:
     from app import surface_parity as sp
     from app.surface_fields import SURFACE_FIELDS
 
@@ -167,9 +174,10 @@ def _step_record(
         "pending_magma": len(getattr(world, "pending_magma_parcels", ()) or ()),
         "pending_magma_digest": _pending_magma_digest(world),
         "event_count": len(getattr(world, "events", ()) or ()),
+        "events_digest": _events_digest(world),
         "topo_bumps": topo_bumps,
         "ledgers": _ledger_snapshot(world),
-        "markers": _marker_metrics(world, arc_added, tail_added),
+        "markers": _marker_metrics(world, counts),
         "wall_s": wall_s,
     }
 
@@ -184,6 +192,9 @@ def _install_source_spies(counts: dict[str, int]) -> None:
         before = int(np.asarray(existing_marker, dtype=bool).sum())
         out = orig_arc(plate, ctx, existing_marker, continental0, years)
         counts["arc"] += max(0, int(out.sum()) - before)
+        band = ctx.arc_band & continental0
+        counts["arc_band_cells"] += int(band.sum())
+        counts["arc_band_marked"] += int((band & out).sum())
         return out
 
     def spy_tail(candidates):
@@ -209,16 +220,18 @@ def cmd_run(args: argparse.Namespace) -> int:
     world.split_method = args.split_method
     world.simulate_climate_biomes = False
 
-    counts = {"arc": 0, "tail": 0}
+    counts = {"arc": 0, "tail": 0, "arc_band_cells": 0, "arc_band_marked": 0}
     if args.arm == "branch" and "volcano_marker" in SURFACE_FIELDS:
         _install_source_spies(counts)
 
     prev_revs = {p.plate_id: int(getattr(p, "topology_revision", 0)) for p in world.plates}
-    records = [_step_record(world, 0, args.arm, 0.0, 0, 0, 0)]
+    records = [_step_record(world, 0, args.arm, 0.0, 0, counts)]
     checkpoints = [0]
     total_wall = 0.0
     total_topo_bumps = 0
     for step in range(1, args.steps + 1):
+        counts["arc_band_cells"] = 0
+        counts["arc_band_marked"] = 0
         t0 = time.perf_counter()
         world_mod.step_world(world, args.step_years)
         dt = time.perf_counter() - t0
@@ -229,11 +242,12 @@ def cmd_run(args: argparse.Namespace) -> int:
         ) + sum(1 for pid in prev_revs if pid not in cur_revs)
         total_topo_bumps += bumps
         prev_revs = cur_revs
-        records.append(_step_record(world, step, args.arm, dt, bumps, counts["arc"], counts["tail"]))
+        records.append(_step_record(world, step, args.arm, dt, bumps, counts))
         if args.checkpoint_every > 0 and step % args.checkpoint_every == 0:
             checkpoints.append(step)
 
-    peak_rss_mb = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / (1024 * 1024)
+    raw_rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    peak_rss_mb = raw_rss / (1024 * 1024) if sys.platform == "darwin" else raw_rss / 1024.0
     summary = {
         "arm": args.arm,
         "split_method": args.split_method,
@@ -283,6 +297,7 @@ def cmd_compare(args: argparse.Namespace) -> int:
             "pending_magma",
             "pending_magma_digest",
             "event_count",
+            "events_digest",
             "ledgers",
         ):
             if b.get(field) != n.get(field):
@@ -291,6 +306,10 @@ def cmd_compare(args: argparse.Namespace) -> int:
         if m["marked_cont_area_frac"] > 0.03:
             failures.append(
                 f"Step {step}: marked continental area {m['marked_cont_area_frac']:.4f} > 0.03"
+            )
+        if m.get("arc_band_marked_frac", 0.0) > 0.35:
+            failures.append(
+                f"Step {step}: active arc-band coverage {m['arc_band_marked_frac']:.4f} > 0.35"
             )
 
     if branch["records"][0]["markers"]["marked_cells"] != 0:

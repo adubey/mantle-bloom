@@ -1615,6 +1615,41 @@ def test_arc_markers_are_idempotent_on_stationary_steps():
     np.testing.assert_array_equal(step2["volcano_marker"], step1["volcano_marker"])
 
 
+def test_arc_markers_filter_non_arc_and_oceanic_cells_and_break_ties_by_key():
+    """Milestone 1 (#1316): cells outside `arc_band` or with oceanic crust are excluded,
+    equal-distance candidates break ties by smallest stable cell key, and `years <= 0` no-ops."""
+    from app import rheology
+
+    keys = _block((10, 14), (20, 21))
+    codes = np.array([CRUST_TYPE_OCEANIC, CRUST_TYPE_CONTINENTAL, CRUST_TYPE_CONTINENTAL, CRUST_TYPE_CONTINENTAL], dtype=np.int8)
+    a = _plate(1, keys, "continental", crust_type_code=codes)
+    n = a.node_count()
+    pts = a.all_points_and_elevation()[0]
+    pts = pts / np.linalg.norm(pts, axis=1, keepdims=True)
+    # All within 0.8 spacings, but node 0 is oceanic and node 1 is outside arc_band.
+    arc_band = np.array([True, False, True, True], dtype=bool)
+    ctx = _quiet_ctx(
+        n,
+        arc_band=arc_band,
+        arc_intensity=np.ones(n),
+        closing_rate=np.full(n, 0.05 / rheology.SECONDS_PER_YEAR),
+    )
+    ctx.own_points = pts
+    ctx.spacing_rad = SPACING
+    ctx.inputs.dist_to_neighbor = np.full(n, 0.8 * SPACING)
+
+    _, zero_step = _columns_after(a, ctx, years=0.0)
+    assert not np.any(zero_step["volcano_marker"])
+
+    _, columns = _columns_after(a, ctx)
+    marker = columns["volcano_marker"]
+    assert not marker[0]  # oceanic excluded
+    assert not marker[1]  # non-arc excluded
+    expected_winner = 2 if int(a.cell_keys[2]) < int(a.cell_keys[3]) else 3
+    assert marker[expected_winner]
+    assert int(marker.sum()) == 1
+
+
 def test_oceanic_override_retreat_waits_for_arc_creation_but_a_suture_does_not():
     # Issue #177: a continental margin overridden by an oceanic neighbour subducts only as much
     # volume as this step's arc magmatism creates. These plates are static, so no arc grows and
