@@ -103,3 +103,9 @@ the seasonal edge moves poleward from ~51° toward the observed ~62–71° range
 - The ocean solver is still a short-spun 1.5-layer upper ocean, not a fully coupled
   deep ocean; the activation changes the climate path and therefore the calibration,
   but does not change the solver's physical approximations.
+- The committed prepared water-lesson datasets are stale after this climate change.
+  A full `regenerate_lesson_worlds.py` attempt was made against a separate saves
+  directory; Earth settlement reached 30,000 model years without satisfying the
+  fixed lake window-swing tolerance (~0.6% versus 0.5%) and the build was not
+  installed. The old lesson datasets and saves were left untouched; they need a
+  rebuild once the lake settlement behavior is resolved.
