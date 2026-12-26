@@ -164,3 +164,40 @@ climate fields plus `elevation`, `lake_depth`, `lake_ice_m`, `river_water_m`, an
 - **Reduced-reproducer search:** Not run separately because the pre-PR-#1325 `trend-1k` run
   already provides a fast (~2m22s) exact reproduction on `80ddd1cd`, and the 4-cell occupied
   saddle fixture reproduces the exact geometry in `< 10 ms`.
+
+## Milestone 2 & 3 — Branch B implementation and verification
+
+### Implementation
+
+- Added optional `World.partial_ocean_fill: dict | None = None` (`backend/app/world.py`) storing
+  `{spill_level_m, fill_level_m, node_indices, node_count, use_occupied_floor}` (JSON-native,
+  no stored volume, defaults to `None` for legacy saves).
+- Added `_occupied_liquid_floor`, `_partial_fill_volume_m3`, `_find_spill_bracket`,
+  `_bisect_fill_level`, and `_solve_partial_ocean_fill` in `backend/app/hydroclimate/eustasy.py`,
+  invoked by `update_sea_level` only when the standard connected solve finishes outside tolerance.
+- Added `include_partial_fill: bool = True` to `water_volume_for_sea_level`, opting out in
+  `initialize_water_budget`, `set_sea_level_via_water_budget`, `hydrology.py` march bootstrap,
+  and `main.py` slider/backfill callers.
+- Added unit tests in `backend/unit_tests/test_eustasy.py` (Rust + Python saddle evolution,
+  occupied and perched basins, unequal areas, non-circular perturbation detection, next-solve
+  clearing) and documented the behavior in `docs/simulation-model/oceans.md`.
+
+### Before / after verification (`80ddd1cd`, `--march-preset trend-1k`)
+
+Compact summary: [`fine_schedule_summary.json`](fine_schedule_summary.json).
+
+| Row | Baseline (`80ddd1cd`, `trend-1k`) | Fixed branch | Worst `R/T` (step) | Start hash | Final ledger | Runtime |
+|---|---|---|---:|---|---|---:|
+| `heldout large_low_g:1:14229705` (0 Myr, occupied `0.7453`) | FAIL @ 28 (`R/T=30,826.3`, `rel=3.673e-4`) | **PASS (50/50)** | `0.9994` (43) | bit-identical | ok | 367.8s |
+| `eval20 small_high_g:1:780323822` (0 Myr, perched `1.3201`) | FAIL @ 37 (`R/T=5,650.2`, `rel=6.288e-5`) | **PASS (50/50)** | `0.9663` (7) | bit-identical | ok | 484.0s |
+| `eval20 earth_control:3:50511259` (30 Myr, empty `0.0156`) | FAIL @ 30 (`R/T=190,172.8`, `rel=1.689e-3`) | **PASS (50/50 + 30 aging)** | `0.9633` (33) | bit-identical | ok | 372.2s |
+
+`conserved_changed_from_start = false` across all 150 observed fine steps.
+
+### G0 Earth parity (seed 11, gen + 1 Myr)
+
+Comparing `baseline/earth-parity.json` (`80ddd1cd`) against `fixed/earth-parity.json`:
+- `generation_bit_identical = true` (all 10 climate fields + elevation + lake/river/glacier arrays)
+- `step_1myr_bit_identical = true` (all 10 climate fields + elevation + lake/river/glacier arrays + `sea_level_m` + `ocean_water_volume_m3`)
+
+No Earth-default re-baseline is required for unaffected steps.

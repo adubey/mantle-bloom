@@ -539,6 +539,12 @@ class World:
     greenhouse_optical_depth: float = planet.GREENHOUSE_OPTICAL_DEPTH_EARTH
     water_inventory_multiplier: float = 1.0
     reference_water_volume_m3: float | None = None
+    # Active connected-ocean basin-spill partial fill (#1321): compact dict with
+    # {spill_level_m, fill_level_m, node_indices, node_count, use_occupied_floor}
+    # written by `eustasy.update_sea_level` when the target liquid budget falls inside
+    # a discrete sill capacity jump. Cleared at the start of the next solve. None for
+    # ordinary representable shorelines and legacy saves.
+    partial_ocean_fill: dict | None = None
     star_temperature_k: float = planet.EARTH_SOLAR_TEMP_K
     obliquity_wobble_deg: float = 0.0
     obliquity_wobble_period_years: float = planet.OBLIQUITY_WOBBLE_PERIOD_DEFAULT_YEARS
