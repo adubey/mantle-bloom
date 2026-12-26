@@ -105,7 +105,7 @@ PHASES: list[tuple[str, str, str]] = [
     (HYDRO, "Resolving lakes", "app.hydroclimate.lakes:solve_lakes_prognostic"),
     (HYDRO, "Solving the plastic ice body", "app.hydroclimate.ice_sheet:_plastic_body"),
     (HYDRO, "Shaping ice sheets", "app.hydroclimate.ice_sheet:_shape"),
-    (HYDRO, "Tracking stranded basins", "app.hydroclimate.stranded_basins:reconcile_world_tracks"),
+    (HYDRO, "Tracking stranded basins", "app.hydroclimate.stranded_basin_tracking:reconcile_world_tracks"),
     # --- Stepping: Reshaping the surface ---
     (SURFACE, "Computing slopes", "app.hydroclimate.erosion:compute_slope"),
     (SURFACE, "Applying ice load", "app.hydroclimate.erosion:_apply_ice_load"),

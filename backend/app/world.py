@@ -42,7 +42,7 @@ from .hydroclimate import (
     eustasy,
     geology,
     hydrology,
-    stranded_basins,
+    stranded_basin_tracking,
     volcanism,
 )
 from .elevation_lines import DEFAULT_NODE_DENSITY, line_spacing_rad
@@ -206,9 +206,9 @@ class World:
     # older save (persistence._backfill_added_fields).
     overlap_progress: dict[tuple[int, int], float] = field(default_factory=dict)
     # Cross-step memory for the stranded-basin diagnostic (docs/debugging/offline-cli.md): one
-    # `stranded_basins.StrandedBasinTrack` per endorheic, below-sea-level, ocean-disconnected
+    # `stranded_basin_tracking.StrandedBasinTrack` per endorheic, below-sea-level, ocean-disconnected
     # basin currently present, reconciled by centroid proximity every hydrology step (see
-    # stranded_basins.reconcile_world_tracks) so the report can say how long each pit has
+    # stranded_basin_tracking.reconcile_world_tracks) so the report can say how long each pit has
     # persisted. Same "lightweight per-key first-seen tracker" role `collision_progress` plays
     # for plate pairs -- diagnostic only, nothing in the physics reads it back. A
     # `default_factory` field, so an older save without it is backfilled on load (see
@@ -1685,7 +1685,7 @@ def step_world_progress(world: World, years: float, *, motion_diagnostics: list[
             # Reconcile the stranded-basin tracker against this step's freshly-rebuilt depression
             # hierarchy (world.hydrology_cache, just set by erosion) -- only on a step that
             # actually recomputed hydrology, so persistence timers count simulated hydrology steps.
-            stranded_basins.reconcile_world_tracks(world)
+            stranded_basin_tracking.reconcile_world_tracks(world)
         # Volcanism and geology behind us; caps, craton clocks and sea level ahead (#611).
         if clock.due():
             yield ("heartbeat", done_units / total_units)

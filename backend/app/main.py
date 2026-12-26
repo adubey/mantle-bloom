@@ -82,7 +82,7 @@ from . import (
 )
 from .frontend_files import mount_frontend
 from .world_registry import UnknownWorldError, WorldLimitReached, WorldRegistry, WorldSession
-from .hydroclimate import climate, coastline, eustasy, hydrology, stranded_basins
+from .hydroclimate import climate, coastline, eustasy, hydrology, stranded_basin_tracking
 from .elevation_lines import NODE_DENSITY_CHOICES
 from .world import (
     DEFAULT_MANTLE_CENTERS,
@@ -3787,10 +3787,10 @@ def list_stranded_basins(world_id: str) -> dict:
     fields = hydrology.display_cache(world)
     if fields is None or len(fields.points) == 0:
         return {"elapsed_years": world.elapsed_years, "sea_level_m": world.sea_level_m, "stranded_basins": []}
-    basins = stranded_basins.find_stranded_basins(
+    basins = stranded_basin_tracking.find_stranded_basins(
         fields.lake_forest, fields.elevation, fields.points, fields.lake_depth, world.sea_level_m
     )
-    stranded_basins.enrich_with_persistence(basins, world.stranded_basin_tracks, world.elapsed_years)
+    stranded_basin_tracking.enrich_with_persistence(basins, world.stranded_basin_tracks, world.elapsed_years)
     return {
         "elapsed_years": world.elapsed_years,
         "sea_level_m": world.sea_level_m,
@@ -3798,7 +3798,7 @@ def list_stranded_basins(world_id: str) -> dict:
     }
 
 
-def _stranded_basin_summary(basin: stranded_basins.StrandedBasin) -> dict:
+def _stranded_basin_summary(basin: stranded_basin_tracking.StrandedBasin) -> dict:
     return {
         "floor_elevation_m": round(basin.floor_elevation_m, 1),
         "depth_below_sea_level_m": round(basin.depth_below_sea_level_m, 1),

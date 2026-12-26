@@ -446,3 +446,29 @@ def test_a_lesson_script_changed_alone_selects_its_test(fake_repo, script, test)
     _git(fake_repo, "commit", "-q", "-m", "add lesson script")
     _write(fake_repo / "bin" / "debug" / script, "# changed\n")
     assert _affected(_run(fake_repo)) == {f"unit_tests/{test}"}
+
+
+def test_local_and_type_checking_imports_remain_visible(fake_repo):
+    # Function-local and TYPE_CHECKING imports must stay in the static dependency graph (#1341).
+    _write(
+        fake_repo / "backend/app/b.py",
+        "from typing import TYPE_CHECKING\n"
+        "if TYPE_CHECKING:\n"
+        "    from . import a\n"
+        "VALUE = 2\n",
+    )
+    _write(
+        fake_repo / "backend/app/c.py",
+        "def load():\n"
+        "    from . import b\n"
+        "    return b.VALUE\n"
+        "VALUE = 3\n",
+    )
+    _git(fake_repo, "add", "-A")
+    _git(fake_repo, "commit", "-q", "-m", "local and type-checking imports")
+    _write(fake_repo / "backend/app/a.py", "VALUE = 42\n")
+    assert _affected(_run(fake_repo)) == {
+        "unit_tests/test_a.py",
+        "unit_tests/test_b.py",
+        "unit_tests/test_c.py",
+    }

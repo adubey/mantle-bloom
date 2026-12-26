@@ -1213,11 +1213,11 @@ def test_save_errors_identity_and_isolated_import():
             ),
         ],
         cwd=backend_dir,
-        check=True,
+        check=False,
         capture_output=True,
         text=True,
     )
-    assert proc.returncode == 0
+    assert proc.returncode == 0, proc.stderr
 
 
 def test_corrupt_pickle_raises_corrupt_across_bytes_and_file():
@@ -1226,6 +1226,62 @@ def test_corrupt_pickle_raises_corrupt_across_bytes_and_file():
         persistence.load_world_bytes(payload)
     with pytest.raises(persistence.CorruptSaveError, match="not a readable mantle-bloom save"):
         persistence.load_world_file(io.BytesIO(payload))
+
+
+@pytest.mark.parametrize("name", ["StrandedBasin", "StrandedBasinTrack"])
+def test_extracted_stranded_basin_records_keep_old_pickle_and_manifest_paths(name):
+    from app import npz_save
+    from app.hydroclimate import stranded_basin_tracking, stranded_basins
+
+    cls = getattr(stranded_basin_tracking, name)
+    assert getattr(stranded_basins, name) is cls
+    assert cls.__module__ == "app.hydroclimate.stranded_basin_tracking"
+    for module in ("app.stranded_basins", "app.hydroclimate.stranded_basins"):
+        assert legacy_conversion.legacy_unpickler(b"").find_class(module, name) is cls
+    old_global = f"capp.hydroclimate.stranded_basins\n{name}\n.".encode()
+    assert pickle.loads(old_global) is cls
+    assert npz_save._resolve(f"app.hydroclimate.stranded_basins.{name}") is cls
+    assert npz_save._resolve(f"{cls.__module__}.{name}") is cls
+
+
+def test_v5_stranded_basin_tracks_round_trip_with_natural_and_historical_paths(make_save_world):
+    from app import npz_save
+    from app.hydroclimate import stranded_basin_tracking
+
+    world = make_save_world()
+    track = stranded_basin_tracking.StrandedBasinTrack(
+        centroid_xyz=np.array([1.0, 0.0, 0.0]),
+        first_seen_years=1_000_000.0,
+        last_seen_years=2_000_000.0,
+        steps_seen=5,
+    )
+    world.stranded_basin_tracks = [track]
+    data = persistence.save_world_bytes(world)
+    with zipfile.ZipFile(io.BytesIO(data)) as zf:
+        manifest = json.loads(zf.read("manifest.json"))
+    assert manifest["world"]["stranded_basin_tracks"]["__dclist__"] == (
+        "app.hydroclimate.stranded_basin_tracking.StrandedBasinTrack"
+    )
+    loaded = persistence.load_world_bytes(data)
+    assert len(loaded.stranded_basin_tracks) == 1
+    got = loaded.stranded_basin_tracks[0]
+    np.testing.assert_array_equal(got.centroid_xyz, track.centroid_xyz)
+    assert (got.first_seen_years, got.last_seen_years, got.steps_seen) == (1_000_000.0, 2_000_000.0, 5)
+
+    # Historical v5 manifests naming the old CLI module still load via the re-export.
+    manifest["world"]["stranded_basin_tracks"]["__dclist__"] = "app.hydroclimate.stranded_basins.StrandedBasinTrack"
+    buf = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(data)) as src, zipfile.ZipFile(buf, "w", zipfile.ZIP_STORED) as dst:
+        dst.writestr("manifest.json", json.dumps(manifest))
+        for item in src.namelist():
+            if item != "manifest.json":
+                dst.writestr(item, src.read(item))
+    old_loaded = persistence.load_world_bytes(buf.getvalue())
+    assert len(old_loaded.stranded_basin_tracks) == 1
+    assert old_loaded.stranded_basin_tracks[0].steps_seen == 5
+    assert npz_save._resolve("app.hydroclimate.stranded_basins.StrandedBasinTrack") is (
+        stranded_basin_tracking.StrandedBasinTrack
+    )
 
 
 def test_pickled_future_quad_version_raises_unsupported_through_bytes_and_file(make_save_world, monkeypatch):

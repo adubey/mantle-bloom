@@ -921,12 +921,13 @@ hydroclimate/river_substeps.py    the #867 exploration's river-substep arms, eve
                      river incision and routing in slices (march_rivers, called from
                      erosion.apply_erosion). Driven by bin/debug/river_substep_arms.py
                      (see simulation-model/lakes-and-rivers.md#river-substep-arms)
-hydroclimate/stranded_basins.py   diagnostic-only: finds endorheic below-sea-level basins with no ocean
-                     drainage (the "land-locked coastal pit") in lakes.py's forest, and
-                     tracks how long each has persisted across steps (world.stranded_basin_
-                     tracks, reconciled from world.step_world) -- backs GET /worlds/{world_id}/stranded_
-                     basins and the python -m app.hydroclimate.stranded_basins offline dump (see
-                     debugging/offline-cli.md)
+hydroclimate/stranded_basin_tracking.py  pure stranded-basin detection and cross-step
+                     tracking (find_stranded_basins, enrich_with_persistence,
+                     reconcile_world_tracks) used by world.step_world_progress,
+                     GET /worlds/{world_id}/stranded_basins and surface_parity.py (#1341)
+hydroclimate/stranded_basins.py   offline CLI and report formatter for
+                     python -m app.hydroclimate.stranded_basins (see debugging/offline-cli.md),
+                     plus compatibility re-exports of stranded_basin_tracking.py (#1341)
 hydroclimate/bathymetry.py        the shelf-width constant geology.py keys off, plus a one-off
                      generation-time pass (shape_initial_bathymetry) that drowns submerged
                      continental interiors toward abyssal depth by distance from land and
@@ -1002,6 +1003,8 @@ map_overlays.py      the transparent overlay layers (temperature, humidity, prec
                      Elevation/Biome/Combined maps in the app and /view (#1132)
 flow_arrows.py       traces the wind and ocean-current views' super arrows: a few long
                      streamlines along the prevailing flow (see simulation-model/wind-and-rain.md#climate-climatepy)
+save_errors.py      dependency-free save-format exception hierarchy shared by persistence,
+                     npz_save and sparse_quad_patch.__setstate__ (#1341)
 persistence.py       whole-World save/load to a single versioned envelope: v5 is a zip of
                      `.npy` arrays plus a JSON manifest (see npz_save.py); v1-v4 pickle saves
                      still load (File > Save/Load World -- see api-reference.md's
