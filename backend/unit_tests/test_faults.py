@@ -54,6 +54,30 @@ def _run(seed: int, *, plates: int = 8, steps: int = 15, dt: float = 1_000_000) 
     return world
 
 
+@pytest.fixture(scope="module")
+def _seed7_checkpoints():
+    return {}
+
+
+@pytest.fixture
+def _seed7(_fast_faults, _seed7_checkpoints):
+    # Build lazily under _fast_faults, even when step 10 is requested first (#1339).
+    # Only tests without additional simulation patches can share this trajectory.
+    def world_at(steps):
+        assert steps in (8, 10)
+        assert faults.BASE_SPAWN_RATE_PER_MYR == 40.0
+        if 8 not in _seed7_checkpoints:
+            _seed7_checkpoints[8] = _run(seed=7, steps=8)
+        if steps == 10 and 10 not in _seed7_checkpoints:
+            world = copy.deepcopy(_seed7_checkpoints[8])
+            for _ in range(2):
+                step_world(world, 1_000_000)
+            _seed7_checkpoints[10] = world
+        return copy.deepcopy(_seed7_checkpoints[steps])
+
+    return world_at
+
+
 def _fault(**kw) -> Fault:
     """A minimal Fault for the pure-helper tests -- geometry is a short arc near (1, 0, 0) in
     the identity frame; only the fields a given test reads need to be meaningful."""
@@ -202,8 +226,8 @@ def test_point_overlap_nodes_spawn_extra_faults_flagged_born_in_overlap(monkeypa
 # --------------------------------------------------------------------------- relief
 
 
-def test_fault_relief_stamps_a_fault_reason_code_on_nearby_crust():
-    world = _run(seed=7, steps=10)
+def test_fault_relief_stamps_a_fault_reason_code_on_nearby_crust(_seed7):
+    world = _seed7(10)
     assert any(f.active for f in world.faults)
 
     fault_reasons = {ELEV_CHANGE_FAULT_NORMAL, ELEV_CHANGE_FAULT_REVERSE, ELEV_CHANGE_FAULT_STRIKE_SLIP}
@@ -908,8 +932,8 @@ def test_cull_inactive_systems_caps_scars_per_plate_keeping_youngest():
     assert any(s.system_id == 999 for s in world.fault_systems)
 
 
-def test_fault_systems_round_trip_through_a_save(tmp_path):
-    world = _run(seed=7, steps=10)
+def test_fault_systems_round_trip_through_a_save(tmp_path, _seed7):
+    world = _seed7(10)
     assert world.fault_systems
     save = tmp_path / "sys7.mbworld"
     save.write_bytes(persistence.save_world_bytes(world))
@@ -940,8 +964,8 @@ def test_old_save_without_faults_field_still_loads(tmp_path):
     assert loaded.faults == []
 
 
-def test_faults_round_trip_through_a_save(tmp_path):
-    world = _run(seed=7, steps=8)
+def test_faults_round_trip_through_a_save(tmp_path, _seed7):
+    world = _seed7(8)
     assert world.faults
     save = tmp_path / "seed7.mbworld"
     save.write_bytes(persistence.save_world_bytes(world))
@@ -961,8 +985,8 @@ def test_old_save_without_earthquakes_field_still_loads(tmp_path):
     assert loaded.earthquakes == []
 
 
-def test_earthquakes_round_trip_and_next_id_preserved(tmp_path):
-    world = _run(seed=7, steps=8)
+def test_earthquakes_round_trip_and_next_id_preserved(tmp_path, _seed7):
+    world = _seed7(8)
     assert world.earthquakes, "fast faults slip fast enough to rupture"
     assert all(faults.QUAKE_MW_MIN <= q.magnitude <= faults.QUAKE_MW_MAX for q in world.earthquakes)
     save = tmp_path / "quakes7.mbworld"
