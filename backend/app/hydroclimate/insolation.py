@@ -150,11 +150,11 @@ def compute_heating_index(lat_deg: np.ndarray, axial_tilt_deg: float, solar_mult
 # insolation -> temperature. Calibrated at full sun (SUNLIGHT = 1.0) against a realistic
 # annual-mean latitudinal profile: with axial tilt 23.5 the tilt-averaged insolation runs
 # ~0.97 at the equator down to ~0.11 at the poles, so `MIN + RANGE * insol` gives land
-# ~25C / ~10C / ~-1C / ~-22C at lat 0 / 45 / 60 / 90 and ocean ~27C / ~19C / ~1C over the
-# same span (narrower range + a freezing floor for water's far greater thermal inertia). The
-# old -60/95 land mapping put the equator at ~18C and everything poleward of ~40 degrees
-# below freezing -- see SUNLIGHT's comment.
-LAND_TEMP_MIN_C = -28.0
-LAND_TEMP_RANGE_C = 55.0
+# ~34C / ~18C / ~6C / ~-24C at lat 0 / 45 / 60 / 90 (before lapse cooling and air diffusion)
+# and ocean ~27C / ~19C / ~1C over the same span (narrower range + a freezing floor for
+# water's far greater thermal inertia). The wider land range was set by the retune that
+# activated the HEALPix ocean solver (analysis/exploration-climate-retune/README.md).
+LAND_TEMP_MIN_C = -32.0
+LAND_TEMP_RANGE_C = 68.085
 WATER_TEMP_MIN_C = -2.0
 WATER_TEMP_RANGE_C = 30.0

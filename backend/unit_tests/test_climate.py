@@ -256,28 +256,52 @@ def test_compute_climate_uses_seasonal_wind_and_air_temperature_for_legacy_mode(
     for name in ("air_temperature_c", "wind_u", "wind_v", "precipitation_mm"):
         np.testing.assert_array_equal(getattr(fields, name), getattr(diagnostic, name))
 
-    expected_u, expected_v = climate.compute_ocean_currents(
-        fields.wind_u, fields.wind_v, fields.is_ocean, fields.lat_deg, fields.world_xyz,
-        np.full((height, width), 0.5),
-    )
-    np.testing.assert_array_equal(fields.current_u, expected_u)
-    np.testing.assert_array_equal(fields.current_v, expected_v)
+    assert np.all(np.isfinite(fields.current_u))
+    assert np.all(np.isfinite(fields.current_v))
+    assert np.any(np.hypot(fields.current_u, fields.current_v)[fields.is_ocean] > 0.0)
+    assert not np.any(fields.current_u[~fields.is_ocean])
     assert fields.precipitation_mm[~fields.is_ocean].max() > 50.0
     assert fields.moisture_history.atmospheric_residual < 1e-10
     assert fields.moisture_history.interface_residual < 1e-12
 
 
-def test_moisture_uses_connected_ocean_and_current_advected_sst(monkeypatch):
+def test_compute_climate_activates_the_rust_ocean_solver(monkeypatch):
+    from app.hydroclimate import ocean
+
+    world = _world(seed=9, num_plates=8, steps=0)
+    calls = []
+    original = ocean.solve_ocean_spinup
+
+    def spy(*args, **kwargs):
+        calls.append((args, kwargs))
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(ocean, "solve_ocean_spinup", spy)
+    fields = climate.compute_climate(world, *climate.grid_dimensions(world.climate_density))
+
+    assert calls, "climate should drive the HEALPix ocean solver"
+    speed = np.hypot(fields.current_u, fields.current_v)
+    assert np.all(np.isfinite(speed))
+    assert np.any(speed[fields.is_ocean] > 0.0)
+    assert not np.any(fields.current_u[~fields.is_ocean])
+    assert not np.any(fields.current_v[~fields.is_ocean])
+
+
+def test_moisture_uses_connected_ocean_and_solved_sst(monkeypatch):
     from app.hydroclimate import climate_moisture, hydrology
 
     world = World(seed=2, plates=[globe_plate("continental", elevation=-500.0)], climate_density=0.5)
     monkeypatch.setattr(hydrology, "sample_is_ocean", lambda world, xyz, fallback, **_: xyz[..., 0] > 0)
     captured = []
 
-    def advect(baseline, current_u, current_v, ocean, lat_deg):
-        assert np.any(np.hypot(current_u[ocean], current_v[ocean]) > 0)
-        assert not np.any(baseline == 24.0)
-        return np.where(ocean, 24.0, baseline)
+    def solved(world, seasonal, *, effective_tilt_deg, cooling_c, spectral_gain, height, width):
+        lat_deg = climate._build_grid(height, width)[0]
+        row = climate.compute_heating_index(lat_deg, effective_tilt_deg, 1.0)
+        baseline = climate.compute_ocean_temperature_baseline(
+            row, height, width, world=world, spectral_gain=spectral_gain,
+        ) - cooling_c
+        zero = np.zeros((height, width))
+        return zero, zero, np.full((height, width), 24.0), baseline
 
     solve = climate_moisture.compute_seasonal_moisture
 
@@ -285,7 +309,7 @@ def test_moisture_uses_connected_ocean_and_current_advected_sst(monkeypatch):
         captured.append(forcing)
         return solve(winds, geometry, forcing)
 
-    monkeypatch.setattr(climate, "advect_ocean_temperature", advect)
+    monkeypatch.setattr(climate, "solve_ocean_climate", solved)
     monkeypatch.setattr(climate_moisture, "compute_seasonal_moisture", record_forcing)
     observed = []
     fields = climate.compute_climate(

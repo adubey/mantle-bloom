@@ -974,7 +974,7 @@ pub fn render_biome_or_combined(
                         } else {
                             let water_elev = bed_m + l_depth + l_cap;
                             let base_elev = c_elev.as_ref().map_or(0.0, |ce| ce[cflat]);
-                            let temp = c_air[cflat] - 6.5 * (water_elev - base_elev) / 1000.0;
+                            let temp = c_air[cflat] - crate::climate::LAPSE_RATE_C_PER_KM * (water_elev - base_elev) / 1000.0;
                             let cont = clim_cont.as_ref().map_or(0.0, |cc| cc[cflat]);
                             let amp = seasonal_temp_amplitude(
                                 c_lat[crow],
@@ -1010,7 +1010,7 @@ pub fn render_biome_or_combined(
                             }
                         };
 
-                        let glacier_air = air_t - 6.5 * g_depth / 1000.0;
+                        let glacier_air = air_t - crate::climate::LAPSE_RATE_C_PER_KM * g_depth / 1000.0;
                         let open_surf = if is_ocean && g_depth == 0.0 {
                             ocean_t
                         } else {
@@ -1628,7 +1628,7 @@ pub fn render_elevation(
                     } else {
                         let water_elev = bed + l_depth + l_cap;
                         let base_elev = c_elev.as_ref().map_or(0.0, |ce| ce[cflat]);
-                        let temp = c_air[cflat] - 6.5 * (water_elev - base_elev) / 1000.0;
+                        let temp = c_air[cflat] - crate::climate::LAPSE_RATE_C_PER_KM * (water_elev - base_elev) / 1000.0;
                         let cont = clim_cont.as_ref().map_or(0.0, |cc| cc[cflat]);
                         let amp = seasonal_temp_amplitude(
                             c_lat[crow],
