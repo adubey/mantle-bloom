@@ -4132,8 +4132,10 @@ def test_equivalent_atmosphere_switch_and_inactive_albedo_do_not_resolve_climate
     monkeypatch.setattr(climate, "publish_climate", lambda *a, **kw: None)
 
     main._apply_controls_locked(session, w, main.ControlsRequest(atmosphere_mode="composition"), {})
-    main._apply_controls_locked(session, w, main.ControlsRequest(snow_albedo_short=0.4), {})
     assert calls == []
+    # Under convention 2 (M3), editing a spectral albedo triggers a climate re-solve.
+    main._apply_controls_locked(session, w, main.ControlsRequest(snow_albedo_short=0.4), {})
+    assert len(calls) == 1
 
 
 def test_failed_climate_solve_rolls_back_atmosphere_and_cache(monkeypatch):

@@ -398,7 +398,7 @@ def build_render_snapshot(
         planet_radius_km=float(planet.radius_km(world)),
         axial_tilt_deg=float(forcing.effective_axial_tilt_deg),
         solar_multiplier=float(world.solar_multiplier),
-        radiative_factor=float(forcing.radiative_factor),
+        radiative_factor=float(forcing.resolved_ocean_radiative_factor),
         pressure_factor=float(forcing.pressure_factor),
         year_factor_land=float(forcing.year_factor_land),
         year_factor_ocean=float(forcing.year_factor_ocean),

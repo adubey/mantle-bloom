@@ -209,6 +209,11 @@ def apply_resource_formation(world: "World", years: float, erosion_result: "Eros
     on_bank = np.any(is_depositing[neighbor_idx], axis=1) if neighbor_idx.shape[1] > 0 else np.zeros(n, dtype=bool)
     riparian_strength = np.where(is_depositing, 1.0, np.where(on_bank, RIPARIAN_NEIGHBOR_FRACTION, 0.0))
     productivity = np.clip(productivity + RIPARIAN_PRODUCTIVITY_BOOST * np.where(is_land, riparian_strength, 0.0), 0.0, 1.0)
+    # Apply the annual-mean PAR × CO2 productivity modifier strictly AFTER the existing clip
+    # so unsaturated and saturated nodes both respond (#1286 plan v2 §2.4).
+    prod_mod = planet.vegetation_productivity_factor(world).multiplier
+    if prod_mod != 1.0:
+        productivity = np.clip(productivity * prod_mod, 0.0, 1.0)
     soil_gain = SOIL_WEATHERING_TO_REGOLITH * erosion_result.weathering + SOIL_ORGANIC_RATE_M_PER_MYR * productivity * dt_myr
     deposition_gain = SOIL_DEPOSITION_FRACTION * erosion_result.sediment_deposited
     soil_loss = SOIL_STRIP_FRACTION * (erosion_result.rain + erosion_result.river)

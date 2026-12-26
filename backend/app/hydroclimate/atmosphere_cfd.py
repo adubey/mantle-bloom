@@ -80,10 +80,10 @@ def _equilibrium_temperature(world: "World", grid: healpix_grid.HealpixGrid, is_
     forcing = climate.ClimateForcing.from_world(world)
     insolation = climate.compute_heating_index(lat_deg, forcing.effective_axial_tilt_deg, 1.0)
     land = climate.compute_land_temperature(
-        insolation, elevation_m[:, None], world=world, spectral_gain=forcing.spectral_gain,
+        insolation, elevation_m[:, None], world=world, spectral_gain=forcing.resolved_ground_gain,
     )[:, 0]
     ocean = climate.compute_ocean_temperature_baseline(
-        insolation, grid.npix, 1, world=world, spectral_gain=forcing.spectral_gain,
+        insolation, grid.npix, 1, world=world, spectral_gain=forcing.resolved_ocean_gain,
     )[:, 0]
     return np.where(is_ocean, ocean, land)
 

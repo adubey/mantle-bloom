@@ -136,12 +136,15 @@ class SeasonalSurface:
         self.land_water_fraction = self.geometry.restrict(np.where(fine_ocean, 0.0, water))
         self.effective_tilt_deg = planet.effective_axial_tilt_deg(world)
         atmo = planet.effective_atmosphere(world)
+        gains = planet.surface_spectral_gains(world)
         self.wind = climate_wind.compute_seasonal_winds(
             self.terrain, ~fine_ocean, self.effective_tilt_deg, geometry=self.wind_geometry,
             solar_multiplier=world.solar_multiplier, sea_level_m=world.sea_level_m,
             omega_rad_s=planet.angular_velocity_rad_s(world, "wind"),
             belt_latitudes=planet.belt_latitudes(world),
             spectral_gain=planet.star_spectrum(world.star_temperature_k).spectral_gain,
+            land_spectral_gain=gains.ground.raw_gain,
+            ocean_spectral_gain=gains.ocean.raw_gain,
             greenhouse_optical_depth=atmo.greenhouse_optical_depth,
             pressure_factor=planet.pressure_factor(world),
             year_factor_land=planet.year_factor_land(world),
@@ -165,8 +168,9 @@ class SeasonalSurface:
             np.degrees(geometry.ring_latitudes), self.effective_tilt_deg, 1.0,
         )
         insol = ring_insol[geometry.ring_groups]
+        gains = planet.surface_spectral_gains(world)
         land_temperature = (
-            climate.compute_land_sea_level_temperature(insol, world=world)
+            climate.compute_land_sea_level_temperature(insol, world=world, spectral_gain=gains.ground.raw_gain)
             - climate.LAPSE_RATE_C_PER_KM * geometry.restrict(self.terrain).clip(min=0) / 1000 - cooling
         )
         lagged_rain = _previous_rain(world, land_temperature.shape, lagged_rain_override)

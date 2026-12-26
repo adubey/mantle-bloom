@@ -273,7 +273,7 @@ def _migrate_legacy_planet_ranges(world: World, *, is_v5: bool = False) -> None:
             world.background_pressure_bar = max_bg
 
 
-_SUPPORTED_FORCING_CONVENTIONS = frozenset({1})
+_SUPPORTED_FORCING_CONVENTIONS = frozenset({1, 2})
 
 
 def _validate_forcing_convention(world: World) -> None:
@@ -306,7 +306,22 @@ def _restore_incompatible_planet_climate_cache(world: World) -> None:
     consistent forcing snapshot. A genuinely unstepped save keeps its empty cache.
     """
     cache = getattr(world, "climate_cache", None)
-    if cache is None or getattr(cache, "forcing", None) is not None:
+    if cache is None:
+        return
+    forcing = getattr(cache, "forcing", None)
+    if forcing is not None:
+        # Rebuild a convention-1 non-Earth cache once under convention 2 thermal forcing
+        # (#1286 plan v2 M3.2), keeping exact Earth/reference caches untouched.
+        conv = getattr(forcing, "forcing_convention", 1)
+        if conv < 2:
+            from . import planet
+
+            if planet.is_earth_default(world):
+                return
+            from .hydroclimate import climate
+
+            climate.discard_climate(world)
+            climate.publish_climate(world, climate.rebuild_climate_cache(world, cache, prefer_current_rain=True))
         return
     if getattr(world, "solar_multiplier", 1.0) == 1.0:
         return

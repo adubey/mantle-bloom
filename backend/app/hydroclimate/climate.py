@@ -134,6 +134,13 @@ class ClimateForcing:
     @classmethod
     def from_world(cls, world: "World") -> "ClimateForcing":
         star_temperature = getattr(world, "star_temperature_k", planet.EARTH_SOLAR_TEMP_K)
+        atmo = planet.effective_atmosphere(world)
+        gains = planet.surface_spectral_gains(world)
+        ocean_rf = planet.radiative_factor(
+            world,
+            spectral_gain=gains.ocean.raw_gain,
+            greenhouse_optical_depth=atmo.greenhouse_optical_depth,
+        )
         return cls(
             effective_axial_tilt_deg=planet.effective_axial_tilt_deg(world),
             pressure_factor=planet.pressure_factor(world),
@@ -142,7 +149,13 @@ class ClimateForcing:
             radiative_factor=planet.radiative_factor(world),
             spectral_gain=planet.star_spectrum(star_temperature).spectral_gain,
             ice_contrast=planet.star_ice_contrast(world),
-            forcing_convention=1,
+            forcing_convention=2,
+            ground_spectral_gain=gains.ground.raw_gain,
+            vegetation_spectral_gain=gains.vegetation.raw_gain,
+            ocean_spectral_gain=gains.ocean.raw_gain,
+            ocean_radiative_factor=ocean_rf,
+            snow_melt_gain=None,
+            ice_melt_gain=None,
         )
 
 
@@ -721,6 +734,53 @@ RIVER_EVAPORATION_REFERENCE_DEPTH_M = 50.0
 # ---------------------------------------------------------------------------------------
 
 
+def _sample_nearest_indices(world: World, world_xyz: np.ndarray, all_xyz: np.ndarray) -> np.ndarray:
+    """Nearest plate-node index per climate grid cell using the shared KD-tree."""
+    from scipy.spatial import cKDTree
+
+    tree = cKDTree(all_xyz)
+    flat_xyz = world_xyz.reshape(-1, 3)
+    _, idx = tree.query(flat_xyz, workers=plates.query_workers(len(flat_xyz)))
+    return idx
+
+
+def _compute_land_temperature_grid(
+    world: World,
+    insolation_row: np.ndarray,
+    elevation_m: np.ndarray,
+    is_ocean: np.ndarray,
+    lake_depth_m: np.ndarray,
+    world_xyz: np.ndarray,
+    node_cloud: tuple[np.ndarray, list[plates.Plate]],
+) -> np.ndarray:
+    """Land temperature using per-surface ground/vegetation spectral absorption (#1286)."""
+    gains = planet.surface_spectral_gains(world)
+    if gains.ground.raw_gain == 1.0 and gains.vegetation.raw_gain == 1.0:
+        return compute_land_temperature(insolation_row, elevation_m, world=world, spectral_gain=1.0)
+    if gains.ground.raw_gain == gains.vegetation.raw_gain:
+        return compute_land_temperature(
+            insolation_row, elevation_m, world=world, spectral_gain=gains.ground.raw_gain,
+        )
+    all_xyz, plates_in_order = node_cloud
+    idx = _sample_nearest_indices(world, world_xyz, all_xyz)
+    organic = plates.collect_all_soil_organic_content(plates_in_order)[idx].reshape(elevation_m.shape)
+    soil_depth = plates.collect_all_soil_depth(plates_in_order)[idx].reshape(elevation_m.shape)
+    glacier = plates.collect_all_glacier_depth(plates_in_order)[idx].reshape(elevation_m.shape)
+    cover = np.where(
+        is_ocean | (lake_depth_m > 0.0) | (glacier >= hydrology.GLACIER_VISIBLE_DEPTH_M) | (soil_depth <= 0.0),
+        0.0,
+        np.clip(organic, 0.0, 1.0),
+    )
+    land_gain = planet.land_spectral_gain(gains, cover)
+    atmo = planet.effective_atmosphere(world)
+    flux = world.solar_multiplier * land_gain
+    gh = (1.0 + atmo.greenhouse_optical_depth) / (1.0 + planet.GREENHOUSE_OPTICAL_DEPTH_EARTH)
+    land_rf = np.clip((flux**0.25) * (gh**0.25), planet.RADIATIVE_FACTOR_MIN, planet.RADIATIVE_FACTOR_MAX)
+    base_land = (LAND_TEMP_MIN_C + LAND_TEMP_RANGE_C * insolation_row)[:, None]
+    land_sea_level = (base_land + 273.15) * land_rf - 273.15
+    return land_sea_level - LAPSE_RATE_C_PER_KM * np.clip(elevation_m, 0.0, None) / 1000.0
+
+
 @trace.traced("Resolving climate", trace.HYDRO, user=True)
 def compute_climate(
     world: World,
@@ -752,11 +812,11 @@ def compute_climate(
     forcing = ClimateForcing.from_world(world)
     effective_tilt = forcing.effective_axial_tilt_deg
     insolation_row = compute_heating_index(lat_deg, effective_tilt, 1.0)
-    land_temperature_c = compute_land_temperature(
-        insolation_row, elevation_m, world=world, spectral_gain=forcing.spectral_gain,
+    land_temperature_c = _compute_land_temperature_grid(
+        world, insolation_row, elevation_m, is_ocean, lake_depth_m, world_xyz, node_cloud,
     )
     ocean_baseline_c = compute_ocean_temperature_baseline(
-        insolation_row, height, width, world=world, spectral_gain=forcing.spectral_gain,
+        insolation_row, height, width, world=world, spectral_gain=forcing.resolved_ocean_gain,
     )
 
     cooling = ice_age_cooling_c(world)
