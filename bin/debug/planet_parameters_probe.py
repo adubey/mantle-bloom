@@ -835,6 +835,111 @@ def probe_year_length(base: world_mod.World) -> dict:
     }
 
 
+def _orbit_joint_extremes() -> dict:
+    from app import lithosphere
+    from app.hydroclimate import biomes, insolation
+
+    lats = np.array([-89.5, -60.0, -45.0, 0.0, 45.0, 60.0, 89.5])
+    max_elev_low_g = float(lithosphere.max_elevation_m(0.2 * planet.EARTH_GRAVITY_M_S2))
+    elevs = np.array([0.0, 9000.0, max_elev_low_g])
+    all_finite = True
+    tilt_only_min_cold = float("inf")
+    orbit_min_cold = float("inf")
+    for tilt in (0.0, 23.5, 40.0, 70.0):
+        heating = insolation.compute_heating_index(lats, tilt, 1.0)
+        base_land = insolation.LAND_TEMP_MIN_C + insolation.LAND_TEMP_RANGE_C * heating
+        for pressure in (0.05, 10.0):
+            pf = planet.pressure_factor(SimpleNamespace(atmosphere_pressure_bar=pressure))
+            for period in (0.1, 20.0):
+                yf = planet.year_factor_land(SimpleNamespace(year_length_earth_years=period))
+                for cont in (0.0, 1.0):
+                    for elev in elevs:
+                        relief = np.full_like(lats, elev)
+                        a_obl = biomes.seasonal_temp_amplitude(
+                            lats, np.full_like(lats, cont), tilt,
+                            relief_m=relief, pressure_factor=pf, year_factor=yf,
+                        )
+                        a_orb_pos = biomes.seasonal_temp_amplitude(
+                            lats, np.full_like(lats, cont), tilt,
+                            relief_m=relief, pressure_factor=pf, year_factor=yf,
+                            orbit=planet.OrbitSeason(eccentricity=0.2, perihelion_sin_mean=1.0),
+                        )
+                        a_orb_neg = biomes.seasonal_temp_amplitude(
+                            lats, np.full_like(lats, cont), tilt,
+                            relief_m=relief, pressure_factor=pf, year_factor=yf,
+                            orbit=planet.OrbitSeason(eccentricity=0.2, perihelion_sin_mean=-1.0),
+                        )
+                        if not (np.all(np.isfinite(a_obl)) and np.all(np.isfinite(a_orb_pos)) and np.all(np.isfinite(a_orb_neg))):
+                            all_finite = False
+                        lapse = 6.5 * (elev / 1000.0)
+                        for solar in (0.25, 2.0):
+                            for star in (2500.0, 15000.0):
+                                for tau in (0.0, 2.0):
+                                    w_base = SimpleNamespace(
+                                        solar_multiplier=solar, star_temperature_k=star,
+                                        greenhouse_optical_depth=tau, eccentricity=0.0,
+                                    )
+                                    w_ecc = SimpleNamespace(
+                                        solar_multiplier=solar, star_temperature_k=star,
+                                        greenhouse_optical_depth=tau, eccentricity=0.2,
+                                    )
+                                    t_base = planet.radiative_temperature_c(w_base, base_land)
+                                    t_ecc = planet.radiative_temperature_c(w_ecc, base_land)
+                                    c_base = float(np.min(t_base - lapse - a_obl))
+                                    c_orb = float(np.min(np.minimum(t_ecc - lapse - a_orb_pos, t_ecc - lapse - a_orb_neg)))
+                                    if not (math.isfinite(c_base) and math.isfinite(c_orb)):
+                                        all_finite = False
+                                    tilt_only_min_cold = min(tilt_only_min_cold, c_base)
+                                    orbit_min_cold = min(orbit_min_cold, c_orb)
+    return {
+        "all_finite": all_finite,
+        "orbit_not_below_tilt_envelope": orbit_min_cold >= tilt_only_min_cold - 1e-12,
+        "tilt_only_min_cold_c": tilt_only_min_cold,
+        "orbit_min_cold_c": orbit_min_cold,
+        "absolute_zero_margin_c": orbit_min_cold + 273.15,
+        "max_elev_low_g_m": max_elev_low_g,
+    }
+
+
+def probe_orbit(base) -> dict:
+    from app.hydroclimate import biomes, insolation, sea_ice
+
+    ecc_w = SimpleNamespace(eccentricity=0.2, solar_multiplier=1.0)
+    expected_flux = 1.0 / math.sqrt(1.0 - 0.2 * 0.2)
+    flux_ok = abs(planet.orbit_mean_flux_factor(ecc_w) - expected_flux) < 1e-12
+
+    lats = np.array([-45.0, 45.0])
+    a0 = biomes.seasonal_temp_amplitude(lats, np.zeros(2), 23.5)
+    a90 = biomes.seasonal_temp_amplitude(
+        lats, np.zeros(2), 23.5,
+        orbit=planet.OrbitSeason(eccentricity=0.05, perihelion_sin_mean=1.0),
+    )
+    asym_ok = bool(a90[1] > a0[1] and a90[0] < a0[0])
+
+    _qb, _h1, corr = insolation.annual_insolation_harmonic_w_m2(np.array([45.0]), 0.0)
+    phase = float(planet.seasonal_warm_phase_deg(corr, np.array([0.0]), np.array([5.0]), 120.0)[0])
+    phase_ok = abs(phase - 120.0) < 1e-9
+
+    p_short = sea_ice.annual_balance(np.array([-1.5]), np.array([2.0]), np.array([True]), year_length_earth_years=1.0)
+    p_long = sea_ice.annual_balance(np.array([-1.5]), np.array([2.0]), np.array([True]), year_length_earth_years=4.0)
+    sea_ice_ok = bool(p_short.perennial[0] and not p_long.perennial[0])
+
+    extremes = _orbit_joint_extremes()
+    checks = {
+        "kepler_flux_exact": flux_ok,
+        "ns_asymmetry_direction": asym_ok,
+        "tilt0_warm_phase_equals_perihelion": phase_ok,
+        "sea_ice_shrinks_with_period": sea_ice_ok,
+        "joint_extremes_finite": extremes["all_finite"],
+        "joint_extremes_not_below_tilt_envelope": extremes["orbit_not_below_tilt_envelope"],
+    }
+    return {
+        "checks": checks,
+        "pass": all(checks.values()),
+        "extremes": extremes,
+    }
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--seed", type=int, default=11)
@@ -862,12 +967,13 @@ def main() -> int:
     report["moons"] = probe_moons(base)
     report["day_length"] = probe_day_length(base, args.climate_density)
     report["year_length"] = probe_year_length(base)
+    report["orbit"] = probe_orbit(base)
     sections = {
         key: value for key, value in report.items()
         if isinstance(value, dict) and "pass" in value
     }
     report["sections"] = {key: bool(value["pass"]) for key, value in sections.items()}
-    report["pass"] = all(report["sections"].values())
+    report["pass"] = all(report["sections"].values()) and bool(report["sections"].get("orbit"))
     report["elapsed_seconds"] = time.perf_counter() - started
     text = json.dumps(report, indent=2) + "\n"
     if args.out is not None:

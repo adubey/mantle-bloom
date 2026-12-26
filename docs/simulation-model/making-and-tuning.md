@@ -70,8 +70,17 @@ default short-circuits to the existing Earth-calibrated behaviour.
   wind solvers and a bounded Hadley-edge pressure-belt latitude scaling; the diurnal cycle is
   averaged out.
 - **Year length** (`year_length_earth_years`): a saturating single-pole seasonal response with
-  separate land and ocean thermal time constants; at fixed sun amount annual-mean insolation is
-  unchanged, so a longer year changes seasonal amplitude rather than mean temperature.
+  separate land and ocean thermal time constants; on a circular orbit annual-mean insolation is
+  unchanged at fixed sun amount. Single-orbit sea-ice growth and melt scale with the orbital
+  period (Stefan growth ∝ √P, surface and basal loss ∝ P), while glacier and lake-ice rates stay
+  on the Earth-year clock.
+- **Orbit** (`eccentricity`, `perihelion_longitude_deg`): fixed-perihelion elliptical orbit proxy
+  (`e ∈ [0, 0.2]`, `ϖ ∈ [0, 360°]`, Earth `0.0167, 282.9°`). `solar_multiplier` is the
+  semi-major-axis flux, so annual-mean insolation includes Kepler's `1/sqrt(1−e²)`. Seasonal
+  temperature amplitudes combine obliquity and the direct annual eccentric flux harmonic via a
+  continuous correlation factor `c(φ)` and a global-envelope cap; precipitation seasonality
+  remains tilt-only, solstice wind/moisture snapshots stay circular, and there is no calendar
+  or precession cycle (deferred after failing the melt-quadrature gate in #1290).
 
 The Controls Planet tab also shows derived diagnostics (mass, implied bulk density, radiative and
 pressure factors, tidal index, boiling point, water totals and Earth-ocean equivalent) and

@@ -39,13 +39,27 @@ class SeaIce:
         return cls(zeros, none, none.copy(), zeros.copy(), zeros.copy())
 
 
+def _forcing_year_length(forcing: "climate.ClimateForcing") -> float:
+    period = forcing.year_length_earth_years
+    if period is None:
+        raise ValueError("ClimateForcing.year_length_earth_years was not backfilled on load (#1290)")
+    return float(period)
+
+
 def annual_balance(
     temperature_c: np.ndarray, amplitude_c: np.ndarray, is_ocean: np.ndarray,
-    *, ice_contrast: float = 1.0,
+    *, ice_contrast: float = 1.0, year_length_earth_years: float = 1.0,
 ) -> SeaIce:
-    """Stefan growth from winter degree-days versus surface and basal loss (G5, #548)."""
-    freezing_days = 365.25 * hydrology.seasonal_freezing_degrees(temperature_c, amplitude_c, SEAWATER_FREEZING_C)
-    thawing_days = 365.25 * hydrology.seasonal_positive_degrees(temperature_c, amplitude_c, 0.0)
+    """Stefan growth from one orbit's winter degree-days versus one orbit's surface and basal loss (G5, #548, #1290)."""
+    period = float(year_length_earth_years)
+    freezing_days = hydrology.degree_days_per_orbit(
+        hydrology.seasonal_freezing_degrees(temperature_c, amplitude_c, SEAWATER_FREEZING_C),
+        period,
+    )
+    thawing_days = hydrology.degree_days_per_orbit(
+        hydrology.seasonal_positive_degrees(temperature_c, amplitude_c, 0.0),
+        period,
+    )
     growth_m = np.sqrt(
         2.0 * ice_sheet.ICE_THERMAL_CONDUCTIVITY_W_M_K * freezing_days * 86_400.0
         / (RHO_ICE * ice_sheet.ICE_LATENT_HEAT_J_KG)
@@ -54,6 +68,8 @@ def annual_balance(
         ice_sheet.DDF_ICE_MM_WATER_PER_DAY_K * 1e-3 * thawing_days * RHO_WATER / RHO_ICE * ice_contrast
     )
     bottom_loss_m = OCEAN_HEAT_FLUX_W_M2 * ice_sheet.W_M2_TO_M_ICE_PER_YR
+    if period != 1.0:
+        bottom_loss_m = bottom_loss_m * period
     total_loss_m = surface_loss_m + bottom_loss_m
     freezes = is_ocean & (freezing_days > 0.0)
     perennial = freezes & (growth_m > total_loss_m)
@@ -85,10 +101,11 @@ def climate_grid_balance(
     temperature_c = ocean_temperature_c + (sea_level_air_c - ocean_baseline_c)
     amplitude_c = biomes.seasonal_temp_amplitude(
         latitude, np.zeros_like(latitude), effective_tilt,
-        pressure_factor=forcing.pressure_factor, year_factor=forcing.year_factor_ocean,
+        **forcing.seasonal_kwargs("ocean"),
     )
     return annual_balance(
         temperature_c, amplitude_c[:, None], is_ocean, ice_contrast=forcing.ice_contrast,
+        year_length_earth_years=_forcing_year_length(forcing),
     )
 
 
@@ -139,10 +156,11 @@ def balance_at(
     temperature_c = ocean_temperature_c + (sea_level_air_c - ocean_baseline_c)
     amplitude_c = biomes.seasonal_temp_amplitude(
         lat, np.zeros_like(lat), effective_tilt,
-        pressure_factor=forcing.pressure_factor, year_factor=forcing.year_factor_ocean,
+        **forcing.seasonal_kwargs("ocean"),
     )
     return annual_balance(
         temperature_c, amplitude_c, is_ocean, ice_contrast=forcing.ice_contrast,
+        year_length_earth_years=_forcing_year_length(forcing),
     )
 
 

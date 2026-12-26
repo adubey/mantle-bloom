@@ -3626,6 +3626,7 @@ def test_planet_generate_and_controls_surface(client):
         "obliquity_wobble_period_years": 20000.0, "moon_count": 2,
         "moon_size_earth_moons": 1.2, "day_length_hours": 30.0,
         "year_length_earth_years": 2.0,
+        "eccentricity": 0.1, "perihelion_longitude_deg": 90.0,
     })
     world = _default_session.world
     assert world.planet_radius_km == 6371.0
@@ -3641,8 +3642,15 @@ def test_planet_generate_and_controls_surface(client):
     assert world.moon_size_earth_moons == 1.2
     assert world.day_length_hours == 30.0
     assert world.year_length_earth_years == 2.0
+    assert world.eccentricity == 0.1
+    assert world.perihelion_longitude_deg == 90.0
 
     state = client.get("/world/controls").json()
+    assert state["eccentricity"] == 0.1
+    assert state["perihelion_longitude_deg"] == 90.0
+    assert state["orbit_mean_flux_factor"] == pytest.approx(1.0 / (1.0 - 0.1**2) ** 0.5)
+    assert state["perihelion_flux_ratio"] == pytest.approx(1.0 / 0.9**2)
+    assert state["aphelion_flux_ratio"] == pytest.approx(1.0 / 1.1**2)
     assert state["planet_radius_km"] == 6371.0
     assert state["star_temperature_k"] == 4500.0
     assert state["moon_count"] == 2
@@ -3682,6 +3690,9 @@ def test_planet_generate_and_controls_surface(client):
 
     # Out-of-range live and generation fields return 400.
     assert client.post("/world/controls", json={"greenhouse_optical_depth": 3.0}).status_code == 400
+    assert client.post("/world/controls", json={"eccentricity": 0.5}).status_code == 400
+    assert client.post("/world/controls", json={"perihelion_longitude_deg": 400.0}).status_code == 400
+    assert client.post("/world/generate", json={"seed": 12, "eccentricity": 0.5}).status_code == 400
     assert client.post("/world/generate", json={"seed": 12, "greenhouse_optical_depth": 3.0}).status_code == 400
     assert client.post("/world/generate", json={"seed": 12, "planet_radius_km": 1000.0}).status_code == 400
     assert client.post("/world/generate", json={"seed": 12, "surface_gravity_m_s2": 50.0}).status_code == 400
@@ -3697,6 +3708,56 @@ def test_planet_generate_and_controls_surface(client):
     assert too_low.status_code == 400
     assert world.ocean_water_volume_m3 == budget
     assert world.water_inventory_multiplier == 1.5
+
+
+@pytest.mark.usefixtures("climate_on")
+def test_live_orbit_controls_re_solve_climate(client):
+    _post_generate(client, json={
+        "seed": 12, "num_plates": 4, "node_density": 0.5,
+        "climate_density": 0.5, "fluid_density": 0.5,
+        "eccentricity": 0.1, "perihelion_longitude_deg": 90.0,
+    })
+    world = _default_session.world
+    cache_0 = world.climate_cache
+    assert cache_0 is not None and cache_0.forcing is not None
+    assert cache_0.forcing.eccentricity == pytest.approx(0.1)
+    assert cache_0.forcing.perihelion_sin_mean == pytest.approx(1.0)
+
+    resp_lon = client.post("/world/controls", json={"perihelion_longitude_deg": 270.0})
+    assert resp_lon.status_code == 200
+    cache_1 = world.climate_cache
+    assert cache_1 is not None and cache_1 is not cache_0
+    assert cache_1.forcing.perihelion_sin_mean == pytest.approx(-1.0)
+
+    resp_ecc = client.post("/world/controls", json={"eccentricity": 0.2})
+    assert resp_ecc.status_code == 200
+    body = resp_ecc.json()
+    cache_2 = world.climate_cache
+    assert cache_2 is not None and cache_2 is not cache_1
+    assert cache_2.forcing.eccentricity == pytest.approx(0.2)
+    assert body["orbit_mean_flux_factor"] == pytest.approx(1.0 / (1.0 - 0.2**2) ** 0.5)
+
+
+@pytest.mark.usefixtures("climate_on")
+def test_perihelion_change_on_circular_orbit_preserves_cache(client):
+    _post_generate(client, json={
+        "seed": 12, "num_plates": 4, "node_density": 0.5,
+        "climate_density": 0.5, "fluid_density": 0.5,
+    })
+    world = _default_session.world
+    cache_0 = world.climate_cache
+    assert cache_0 is not None and world.eccentricity == 0.0
+    # Moving perihelion alone on a circular orbit stores it without re-solving climate.
+    resp = client.post("/world/controls", json={"perihelion_longitude_deg": 90.0})
+    assert resp.status_code == 200
+    assert world.perihelion_longitude_deg == 90.0
+    assert world.climate_cache is cache_0
+    # Enabling eccentricity applies the stored orientation immediately.
+    resp_ecc = client.post("/world/controls", json={"eccentricity": 0.1})
+    assert resp_ecc.status_code == 200
+    assert world.climate_cache is not None and world.climate_cache is not cache_0
+    assert world.climate_cache.forcing.eccentricity == pytest.approx(0.1)
+    assert world.climate_cache.forcing.perihelion_sin_mean == pytest.approx(1.0)
 
 
 @pytest.mark.usefixtures("climate_on")

@@ -904,8 +904,7 @@ def sample_climate_at_nodes(
         biomes.grid_continentality(fields.is_ocean)[row, col],
         forcing.effective_axial_tilt_deg,
         relief_m=elevation - world.sea_level_m,
-        pressure_factor=forcing.pressure_factor,
-        year_factor=forcing.year_factor_land,
+        **forcing.seasonal_kwargs("land"),
     )
     return ClimateAtNodes(
         precipitation_mm=precipitation_mm,

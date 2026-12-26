@@ -50,3 +50,18 @@ def test_seasonal_lake_ice_helpers_match_analytic_cycle_and_are_continuous():
     assert np.all(np.isfinite(near))
     assert near[1] == pytest.approx(0.0)
     assert near[2] == pytest.approx(0.0, abs=1e-5)
+
+
+def test_degree_day_helpers_earth_year_vs_per_orbit():
+    values = np.array([0.0, 1.5, 12.0])
+    assert np.array_equal(hydrology.degree_days_per_earth_year(values), 365.25 * values)
+    assert np.array_equal(hydrology.degree_days_per_orbit(values, 1.0), hydrology.degree_days_per_earth_year(values))
+    for period in (0.25, 2.5, 10.0):
+        np.testing.assert_allclose(
+            hydrology.degree_days_per_orbit(values, period) / period,
+            hydrology.degree_days_per_earth_year(values),
+            rtol=1e-12,
+        )
+    for bad in (0.0, -2.0, float("nan"), float("inf")):
+        with pytest.raises(ValueError, match="year_length_earth_years"):
+            hydrology.degree_days_per_orbit(values, bad)
