@@ -888,8 +888,12 @@ def test_probe_1321_analyze_frozen_failure_saddle_and_occupied_basin(monkeypatch
     assert sb["deep_booked_lake_liquid_m3"] == pytest.approx(60.0 * 1e10)
     assert sb["deep_sub1m_lake_liquid_m3"] == pytest.approx(0.5 * 1e10)
     assert sb["deep_lake_ice_m3"] == pytest.approx(5.0 * 1e10)
-    # Free room above lake surface: node 2 has 0 - (-100 + 65) = 35 m, node 3 has 0 - (-100 + 0.5) = 99.5 m.
-    assert sb["deep_free_capacity_above_lake_m3"] == pytest.approx((35.0 + 99.5) * 1e10)
+    # Free room above booked occupied floor: node 2 has 0 - (-100 + 65) = 35 m;
+    # node 3 has a 0.5 m sub-1 m pond (excluded from trapped), so 0 - (-100) = 100 m.
+    assert sb["deep_free_capacity_above_lake_m3"] == pytest.approx((35.0 + 100.0) * 1e10)
+    assert sb["branch_b_eval"]["feasible"] is True
+    assert sb["branch_b_eval"]["closure_residual_m3"] == pytest.approx(0.0, abs=1e4)
+    assert sb["branch_b_eval"]["fill_level_m"] == pytest.approx(-17.5)
     assert sb["seed_retry"]["closed"] is True
     assert sb["seed_retry"]["below_sill"] is True
 

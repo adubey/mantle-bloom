@@ -46,7 +46,7 @@ import numpy as np
 import app  # noqa: E402
 from app import planet, world as world_mod  # noqa: E402
 from app.elevation_lines import line_spacing_rad  # noqa: E402
-from app.hydroclimate import _glacier_rust, climate, eustasy, hydrology_ocean, ice_sheet  # noqa: E402
+from app.hydroclimate import _glacier_rust, climate, eustasy, hydrology, hydrology_ocean, ice_sheet  # noqa: E402
 from app.plates import (  # noqa: E402
     collect_all_accounting_areas_m2,
     collect_all_glacier_depth,
@@ -151,10 +151,22 @@ def _collect_provenance(
         ),
     }
     head_sha = _git_sha(root, "HEAD")
-    if expected_sha and head_sha and not head_sha.startswith(expected_sha):
-        raise RuntimeError(
-            f"Revision provenance violation: HEAD is {head_sha}, expected prefix {expected_sha}"
-        )
+    if expected_sha is not None:
+        if len(expected_sha) < 7 or not all(c in "0123456789abcdefABCDEF" for c in expected_sha):
+            raise RuntimeError(f"Invalid --expected-sha {expected_sha!r}; require >= 7 hex chars")
+        if not head_sha:
+            raise RuntimeError(f"Revision provenance violation: could not read HEAD in {root}")
+        if not head_sha.lower().startswith(expected_sha.lower()):
+            raise RuntimeError(
+                f"Revision provenance violation: HEAD is {head_sha}, expected prefix {expected_sha}"
+            )
+    try:
+        dirty = bool(subprocess.check_output(
+            ["git", "-C", str(root), "status", "--porcelain"],
+            stderr=subprocess.DEVNULL, text=True,
+        ).strip())
+    except (subprocess.SubprocessError, FileNotFoundError):
+        dirty = None
     rust_mod = getattr(_glacier_rust, "_rust", None)
     rust_file = getattr(rust_mod, "__file__", None) if rust_mod is not None else None
     return {
@@ -162,6 +174,7 @@ def _collect_provenance(
         "head_sha": head_sha,
         "origin_main_sha": _git_sha(root, "origin/main"),
         "expected_sha": expected_sha,
+        "worktree_dirty": dirty,
         "code_fingerprint": planet_gate_lib.code_fingerprint(),
         "probe_sha256": _file_sha256(Path(__file__).resolve()),
         "python_version": sys.version.split()[0],
@@ -325,12 +338,15 @@ def _receiver_storage_metrics(
     river_m3 = float(np.dot(areas_m2[deep_new], river_d[deep_new]))
     glacier_m3 = float(np.dot(areas_m2[deep_new], glac_col[deep_new]))
 
-    lake_surface = elevations + lake_d + lake_i
-    lake_floor = np.maximum(floor, lake_surface)
-    free_above_lake_m3 = float(np.dot(areas_m2[deep_new], np.clip(sill_m - lake_floor[deep_new], 0.0, None)))
+    # Unified occupied liquid floor matching Milestone 2 Branch B:
+    # bed + glacier w.e. + booked lake (>= _LAKE_MIN_TRAPPED_DEPTH_M) + lake ice + river.
+    booked_lake_d = np.where(vis, lake_d, 0.0)
+    occupied_floor = floor + booked_lake_d + lake_i + river_d
+    lake_surface = elevations + booked_lake_d + lake_i + river_d
+    free_above_lake_m3 = float(np.dot(areas_m2[deep_new], np.clip(sill_m - occupied_floor[deep_new], 0.0, None)))
     under_sill_lake_m3 = float(np.dot(
         areas_m2[deep_new],
-        np.clip(np.minimum(sill_m, lake_surface[deep_new]) - floor[deep_new], 0.0, None),
+        np.clip(np.minimum(sill_m, occupied_floor[deep_new]) - floor[deep_new], 0.0, None),
     ))
     return {
         "deep_min_elevation_m": float(np.min(elevations[deep_new])) if len(deep_idx) else None,
@@ -344,8 +360,46 @@ def _receiver_storage_metrics(
         "deep_under_sill_lake_m3": under_sill_lake_m3,
         "deep_free_capacity_above_lake_m3": free_above_lake_m3,
         "deep_occupied_fraction_of_jump": (
-            (booked_lake_m3 + lake_ice_m3) / jump_m3 if jump_m3 > 0.0 else 0.0
+            (booked_lake_m3 + lake_ice_m3 + river_m3) / jump_m3 if jump_m3 > 0.0 else 0.0
         ),
+        "occupied_floor": occupied_floor,
+    }
+
+
+def _solve_branch_b_fill(
+    occupied_floor: np.ndarray,
+    areas_m2: np.ndarray,
+    deep_new: np.ndarray,
+    sill_m: float,
+    excess_m3: float,
+    capacity_below_sill_m3: float,
+    target_m3: float,
+) -> dict[str, Any]:
+    """Evaluate frozen Branch B partial-fill level b <= sill_m above occupied_floor."""
+    if not np.any(deep_new) or excess_m3 <= 0.0:
+        return {"feasible": False}
+    occ = occupied_floor[deep_new]
+    ar = areas_m2[deep_new]
+    free_cap = float(np.dot(ar, np.clip(sill_m - occ, 0.0, None)))
+    if excess_m3 > free_cap:
+        return {"feasible": False, "excess_m3": excess_m3, "free_capacity_m3": free_cap}
+    lo = float(np.min(occ))
+    hi = float(sill_m)
+    for _ in range(80):
+        mid = 0.5 * (lo + hi)
+        vol = float(np.dot(ar, np.clip(mid - occ, 0.0, None)))
+        if vol < excess_m3:
+            lo = mid
+        else:
+            hi = mid
+    fill_level_m = 0.5 * (lo + hi)
+    fill_vol_m3 = float(np.dot(ar, np.clip(fill_level_m - occ, 0.0, None)))
+    return {
+        "feasible": True,
+        "fill_level_m": fill_level_m,
+        "fill_volume_m3": fill_vol_m3,
+        "closure_residual_m3": (capacity_below_sill_m3 + fill_vol_m3) - target_m3,
+        "free_capacity_m3": free_cap,
     }
 
 
@@ -384,6 +438,11 @@ def _measure_spill_bracket(
     deep_idx = np.nonzero(deep_new)[0]
     glac_col = eustasy.ice_water_column_m(world)
 
+    storage = _receiver_storage_metrics(world, elevations, areas_m2, floor, deep_new, s, jump_m3)
+    occupied_floor = storage.pop("occupied_floor")
+    branch_b = _solve_branch_b_fill(
+        occupied_floor, areas_m2, deep_new, s, target - below_s, below_s, target
+    )
     result: dict[str, Any] = {
         "sill_elevation_m": s,
         "capacity_below_sill_m3": below_s,
@@ -396,7 +455,8 @@ def _measure_spill_bracket(
         "newly_admitted_area_km2": float(np.sum(areas_m2[newly_admitted]) / 1e6),
         "deep_area_km2": float(np.sum(areas_m2[deep_new]) / 1e6),
         "deep_prior_ocean_nodes": int(np.sum(seed_is_ocean[deep_new])),
-        **_receiver_storage_metrics(world, elevations, areas_m2, floor, deep_new, s, jump_m3),
+        **storage,
+        "branch_b_eval": branch_b,
     }
     seed_plus = seed_is_ocean | newly_admitted
     try:
@@ -564,12 +624,47 @@ def _run_row(args: argparse.Namespace) -> dict[str, Any]:
     trace = gate._new_trace(fine)
 
     post_solve_snaps: list[dict[str, Any]] = []
+    march_step_events: list[dict[str, Any]] = []
     real_update = eustasy.update_sea_level
+    real_march_solve = hydrology._march_sea_level
 
     def _update_spy(w: world_mod.World) -> None:
         real_update(w)
         if w is fine:
             post_solve_snaps.append(_inventory_snapshot(w, gate._inventory_metrics(w)))
+
+    def _march_spy(
+        w: world_mod.World, elevations, hyps_areas, total_water, lakes_trapped,
+        to_water, areas, depth, sea_level, ocean_mask, neighbor_idx,
+        points, elevation, warm_half_width_m, flood_adjacency=None, rust_graph=None,
+    ):
+        sl, out_mask = real_march_solve(
+            w, elevations, hyps_areas, total_water, lakes_trapped,
+            to_water, areas, depth, sea_level, ocean_mask, neighbor_idx,
+            points, elevation, warm_half_width_m,
+            flood_adjacency=flood_adjacency, rust_graph=rust_graph,
+        )
+        if w is fine and len(elevations):
+            ice_w = to_water * depth
+            debit = float(np.dot(areas, ice_w))
+            target = max(0.0, total_water - lakes_trapped - debit)
+            tol = eustasy._SOLVE_TOLERANCE_M * float(np.sum(hyps_areas)) / max(len(elevations), 1)
+            fl = eustasy._liquid_floor(elevations, ice_w)
+            levels = eustasy._seeded_flood_levels(elevations, neighbor_idx, ocean_mask, adjacency=flood_adjacency)
+            m = levels <= sl
+            actual = float(eustasy.total_water_volume_m3(fl[m], hyps_areas[m], sl))
+            res = actual - target
+            if abs(res) > tol:
+                march_step_events.append({
+                    "sea_level_m": float(sl),
+                    "target_m3": float(target),
+                    "actual_m3": actual,
+                    "signed_residual_m3": float(res),
+                    "tolerance_m3": float(tol),
+                    "ratio": float(abs(res) / tol) if tol > 0.0 else float("inf"),
+                    "mask_added_nodes": int(np.sum(out_mask & ~ocean_mask)),
+                })
+        return sl, out_mask
 
     step_records: list[dict[str, Any]] = []
     failure_details: list[dict[str, Any]] = []
@@ -580,13 +675,19 @@ def _run_row(args: argparse.Namespace) -> dict[str, Any]:
 
     started = time.perf_counter()
     eustasy.update_sea_level = _update_spy  # type: ignore[assignment]
+    hydrology._march_sea_level = _march_spy  # type: ignore[assignment]
     try:
         for i in range(int(args.steps)):
             post_solve_snaps.clear()
+            march_step_events.clear()
             real_step_world(fine, float(args.dt_years))
             gate._observe_trace(fine, trace)
             inv = gate._inventory_metrics(fine)
             rec = _step_summary(fine, i + 1, start_age, inv)
+            rec["march_gap_count"] = len(march_step_events)
+            rec["march_max_ratio"] = max((e["ratio"] for e in march_step_events), default=0.0)
+            if march_step_events:
+                rec["march_gap_sample"] = march_step_events[:3]
             step_conserved = (
                 rec["ocean_water_volume_m3"],
                 rec["reference_water_volume_m3"],
@@ -613,6 +714,7 @@ def _run_row(args: argparse.Namespace) -> dict[str, Any]:
                 break
     finally:
         eustasy.update_sea_level = real_update  # type: ignore[assignment]
+        hydrology._march_sea_level = real_march_solve  # type: ignore[assignment]
     runtime_seconds = time.perf_counter() - started
 
     ledgers = gate._ledgers(fine)

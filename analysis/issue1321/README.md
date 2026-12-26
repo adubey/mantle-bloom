@@ -27,14 +27,18 @@ changes. The only simulation default change affecting trajectories was PR #1325 
 which switched `ice_sheet.MARCH_COST` from `"trend-1k"` to `"approx-pred-tight"`.
 
 **Verification target for Milestone 2:** Because PR #1325 shifted the four default rows onto
-passing trajectories, Milestone 2 will verify against (a) the deterministic synthetic saddle
-and occupied-basin regressions (failing before fix, passing after), (b) the reproducible
-`--march-preset trend-1k` `heldout large_low_g:1:14229705` run on `80ddd1cd` below, and
-(c) all four default `80ddd1cd` rows remaining passing.
+passing trajectories, Milestone 2 verifies against:
+1. Deterministic synthetic regressions (4-cell saddle, occupied basin, perched lake, multi-step
+   `step_world`, save/load, perturbed-fill detection) — failing before fix, passing after.
+2. Three reproducible `--march-preset trend-1k` failing rows on `80ddd1cd` (below):
+   - dev: `heldout large_low_g:1:14229705` (step 28, `3.672961e-4`, `occupied_frac = 0.7453`)
+   - verif: `eval20 small_high_g:1:780323822` (step 37, `6.288099e-5`, `occupied_frac = 1.3201`)
+   - verif: `eval20 earth_control:3:50511259` (step 30, `1.688868e-3`, `occupied_frac = 0.0156`)
+3. All four default `80ddd1cd` rows remaining passing (parity check).
 
-### 2. Reproducible failing run on `80ddd1cd` (`--march-preset trend-1k`)
+### 2. Reproducible failing runs on `80ddd1cd` (`--march-preset trend-1k`)
 
-Command:
+Command (example for `large_low_g:1:14229705`):
 
 ```bash
 PYTHONPATH="backend:bin/debug:<issue>/bin/debug" backend/.venv/bin/python \
@@ -48,8 +52,19 @@ PYTHONPATH="backend:bin/debug:<issue>/bin/debug" backend/.venv/bin/python \
   --out "$captures/baseline/large_low_g-14229705-trend1k.json"
 ```
 
-Result: reproduces the exact historical peak residual (`3.672961369847095e-4`) from
-`analysis/issue1283/interim_failures.json` at step 28 (28 Myr), recovering at step 29:
+All three tested rows reproduced their exact historical peaks from
+`analysis/issue1283/interim_failures.json` (`worktree_dirty=false`, `aging_failures=[]`):
+
+| Role | Row | Fail step | Peak `rel` | `R/T` | Deep nodes | `occupied_frac` | Branch B above `occupied_floor` | Steps with march gaps |
+|---|---|---:|---:|---:|---:|---:|---|---|
+| Dev | `heldout large_low_g:1:14229705` | 28 | `3.672961e-4` | `30,826.3` | 62 | `0.7453` | feasible (`b=-449.46 m`, res `0.0`) | none |
+| Verif | `eval20 small_high_g:1:780323822` | 37 | `6.288099e-5` | `5,650.2` | 16 | `1.3201` | infeasible (`excess=1.88e12 > free=3.01e10`) | step 35 (1, max `90.8`) |
+| Verif | `eval20 earth_control:3:50511259` | 30 | `1.688868e-3` | `190,172.8` | 124 | `0.0156` | feasible (`b=-1644.35 m`, res `0.0`) | step 31 (1,876, max `188,088.2`) |
+
+In every case, `seed_retry` reclassified `0` deep nodes as ocean (`deep_area` `0.008–0.461×`
+`ENCLOSED_OCEAN_MIN_AREA_KM2`, `deep_prior_ocean_nodes = 0`).
+
+Step-by-step table for `large_low_g:1:14229705` (`trend-1k`):
 
 | Step | Age (Myr) | `sea_level_m` | `ocean_node_count` | `glacier_m3` | `lake_liquid_m3` | `trapped_m3` | `R/T` | `shoreline_matches_budget` |
 |---:|---:|---:|---:|---:|---:|---:|---:|---|
@@ -105,23 +120,35 @@ all conserved owners checked) across every executed step.
   - Thus the `5.2953e14 m³` excess above `C_-` fits physically **on top of** the existing lake
     surface (`5.2953e14 < 6.4978e14 m³`).
 
-### 5. Decision for Milestone 2 (revised Branch B for occupied basins)
+### 5. Decision for Milestone 2 (revised Branch B for empty, occupied, and perched basins)
 
-Select **Branch B (explicit partial filling above the occupied surface)**:
+Select **Branch B (explicit partial filling)** with an explicit `use_occupied_floor` flag:
 1. Keep `main_level = np.nextafter(spill_level, -np.inf)` so `levels <= sea_level_m` excludes
    the receiving basin from the open-ocean mask.
-2. On the receiving basin cells `B = {i : levels[i] == spill_level}`, solve an explicit fill
-   elevation `b <= spill_level` above the **occupied liquid floor**
-   `lake_floor = max(floor, elevation + booked_lake_depth + lake_ice_m)` (where
-   `booked_lake_depth` respects `_LAKE_MIN_TRAPPED_DEPTH_M = 1.0 m`), so existing trapped lake
-   water+ice is never double-counted or displaced beneath the new fill.
+2. On the receiving basin cells `B = {i : levels[i] == spill_level}`:
+   - When the excess above `C_-` fits within the free capacity above the occupied liquid floor
+     `occ = floor + booked_lake_depth + lake_ice_m + river_water_m` (respecting
+     `_LAKE_MIN_TRAPPED_DEPTH_M = 1.0 m`), solve `b <= spill_level` above `occ`
+     (`use_occupied_floor = True`), as in `large_low_g:1:14229705` step 28 and
+     `earth_control:3:50511259` step 30.
+   - Otherwise (e.g. a perched inland lake with `occupied_frac > 1`, like
+     `small_high_g:1:780323822` step 37), solve `b <= spill_level` above the base liquid floor
+     `floor = bed + glacier_we` (`use_occupied_floor = False`), which is guaranteed to bracket
+     `excess_m3 < C_+ - C_-`.
 3. Store the compact partial-fill descriptor (`spill_level_m`, `fill_level_m`, `node_indices`,
-   `node_count`) on `World` (optional, defaults to `None` for full legacy save compatibility).
-4. Integrate it geometrically in `water_volume_for_sea_level(world, world.sea_level_m)` using
-   `lake_floor` (never reading `ocean_water_volume_m3`), while hypothetical-level callers
-   (slider, backfill, bootstrap) pass `include_partial_fill=False`.
+   `node_count`, `use_occupied_floor`) on `World` (optional, defaults to `None` for full legacy
+   save compatibility).
+4. Integrate it geometrically in `water_volume_for_sea_level(world, world.sea_level_m)` from
+   `(fill_level_m, node_indices, current floor/occ)` — never reading `ocean_water_volume_m3` —
+   so perturbing `ocean_water_volume_m3`, `fill_level_m`, or `node_indices` remains observable.
+   Hypothetical-level callers (slider, backfill, bootstrap) pass `include_partial_fill=False`.
 5. Clear `partial_ocean_fill = None` at the start of the next `update_sea_level(world)` so it
    never lingers or double-counts into `lake_depth` / `lake_water_ledger`.
+6. **Note on `_march_sea_level`:** In `large_low_g:1:14229705`, zero march gaps occurred; in
+   `small_high_g:1:780323822` and `earth_control:3:50511259`, march gaps occurred at steps 35 and
+   31 respectively. Milestone 2 keeps the fix scoped to `eustasy.update_sea_level` (the conserved
+   evolution shoreline); `_march_sea_level` only updates the private glacier-march ocean mask and
+   is unaffected by the final shoreline check.
 
 ### 6. Baseline `--earth-parity` (G0 seed 11 on `80ddd1cd`)
 
