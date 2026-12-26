@@ -101,7 +101,7 @@ def climate_grid_balance(
     temperature_c = ocean_temperature_c + (sea_level_air_c - ocean_baseline_c)
     amplitude_c = biomes.seasonal_temp_amplitude(
         latitude, np.zeros_like(latitude), effective_tilt,
-        pressure_factor=forcing.pressure_factor, year_factor=forcing.year_factor_ocean,
+        **forcing.seasonal_kwargs("ocean"),
     )
     return annual_balance(
         temperature_c, amplitude_c[:, None], is_ocean, ice_contrast=forcing.ice_contrast,
@@ -156,7 +156,7 @@ def balance_at(
     temperature_c = ocean_temperature_c + (sea_level_air_c - ocean_baseline_c)
     amplitude_c = biomes.seasonal_temp_amplitude(
         lat, np.zeros_like(lat), effective_tilt,
-        pressure_factor=forcing.pressure_factor, year_factor=forcing.year_factor_ocean,
+        **forcing.seasonal_kwargs("ocean"),
     )
     return annual_balance(
         temperature_c, amplitude_c, is_ocean, ice_contrast=forcing.ice_contrast,

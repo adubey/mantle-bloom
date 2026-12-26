@@ -7,6 +7,8 @@ re-exports every name here.
 
 from __future__ import annotations
 
+from functools import lru_cache
+
 import numpy as np
 
 # Temperature is driven by a normalised heating index, not by W/m² (#522). The index is the
@@ -36,6 +38,21 @@ SOLAR_CONSTANT_W_M2 = 1361.0
 # Solar-longitude samples over one (circular) orbit for the annual-mean flux. 48 is within
 # 0.2 W/m² of a 360-sample mean at every latitude for Earth's tilt.
 ANNUAL_INSOLATION_SAMPLES = 48
+# High-resolution 1-D lookup table for orbital seasonal harmonics (#1290): avoids H×W×48
+# temporaries when classifying biomes on large grids.
+TILT_CYCLE_LAT_STEP_DEG = 0.25
+TILT_CYCLE_SOLAR_SAMPLES = 360
+
+
+def _daily_insolation_kernel(
+    lat_r: np.ndarray, declination: np.ndarray,
+) -> np.ndarray:
+    """Unscaled daily-mean cos(zenith) integral (multiply by S/pi for W/m²)."""
+    sunset_hour_angle = np.arccos(np.clip(-np.tan(lat_r) * np.tan(declination), -1.0, 1.0))
+    return (
+        sunset_hour_angle * np.sin(lat_r) * np.sin(declination)
+        + np.cos(lat_r) * np.cos(declination) * np.sin(sunset_hour_angle)
+    )
 
 
 def compute_insolation_w_m2(lat_deg: np.ndarray, axial_tilt_deg: float, solar_multiplier: float = 1.0) -> np.ndarray:
@@ -49,12 +66,69 @@ def compute_insolation_w_m2(lat_deg: np.ndarray, axial_tilt_deg: float, solar_mu
     lat_r = np.radians(np.asarray(lat_deg, dtype=float))[..., None]
     solar_longitude = np.linspace(0.0, 2.0 * np.pi, ANNUAL_INSOLATION_SAMPLES, endpoint=False)
     declination = np.arcsin(np.sin(np.radians(axial_tilt_deg)) * np.sin(solar_longitude))
-    sunset_hour_angle = np.arccos(np.clip(-np.tan(lat_r) * np.tan(declination), -1.0, 1.0))
-    daily = (
-        sunset_hour_angle * np.sin(lat_r) * np.sin(declination)
-        + np.cos(lat_r) * np.cos(declination) * np.sin(sunset_hour_angle)
-    )
+    daily = _daily_insolation_kernel(lat_r, declination)
     return np.clip(daily.mean(axis=-1), 0.0, None) * (SOLAR_CONSTANT_W_M2 * solar_multiplier / np.pi)
+
+
+@lru_cache(maxsize=64)
+def tilt_cycle_table(axial_tilt_deg: float) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Cached 1-D table of (lat_deg, q_bar_w_m2, h1_w_m2, corr) on a 0.25° grid (#1290).
+
+    `h1` is the signed annual harmonic `2 * mean(q * sin L)`; `corr = h1 / (sqrt(2) * std(q))`
+    is the odd, continuous correlation between the tilt-driven insolation cycle and `sin L`
+    (0 at the equator and at zero tilt).
+    """
+    tilt_key = float(axial_tilt_deg)
+    n_lats = int(round(180.0 / TILT_CYCLE_LAT_STEP_DEG)) + 1
+    lats = np.linspace(-90.0, 90.0, n_lats)
+    lat_r = np.radians(lats)[:, None]
+    solar_lon = np.linspace(0.0, 2.0 * np.pi, TILT_CYCLE_SOLAR_SAMPLES, endpoint=False)
+    sin_l = np.sin(solar_lon)[None, :]
+    declination = np.arcsin(np.sin(np.radians(tilt_key)) * np.sin(solar_lon))[None, :]
+    daily = np.clip(_daily_insolation_kernel(lat_r, declination), 0.0, None)
+    q = daily * (SOLAR_CONSTANT_W_M2 / np.pi)
+    q_bar = q.mean(axis=1)
+    h1 = 2.0 * np.mean(q * sin_l, axis=1)
+    sigma_q = np.std(q, axis=1)
+    corr = np.zeros_like(q_bar)
+    varying = sigma_q > 1e-12
+    if np.any(varying):
+        corr[varying] = np.clip(h1[varying] / (np.sqrt(2.0) * sigma_q[varying]), -1.0, 1.0)
+    # Enforce exact oddness of h1/corr at the equator against floating-point noise.
+    mid = n_lats // 2
+    h1[mid] = 0.0
+    corr[mid] = 0.0
+    return lats, q_bar, h1, corr
+
+
+def _interp_by_latitude(lat_arr: np.ndarray, lats_tbl: np.ndarray, values: np.ndarray) -> np.ndarray:
+    """Interpolate a 1-D latitude table, collapsing constant-latitude 2-D grids to a zero-copy view."""
+    if lat_arr.ndim == 2 and lat_arr.shape[1] > 1 and np.all(lat_arr == lat_arr[:, :1]):
+        return np.broadcast_to(np.interp(lat_arr[:, :1], lats_tbl, values), lat_arr.shape)
+    return np.interp(lat_arr, lats_tbl, values)
+
+
+def annual_insolation_harmonic_w_m2(
+    lat_deg: np.ndarray, axial_tilt_deg: float
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Interpolated (q_bar_w_m2, h1_w_m2, corr) from `tilt_cycle_table`, matching `lat_deg` shape."""
+    lats_tbl, qbar_tbl, h1_tbl, corr_tbl = tilt_cycle_table(round(float(axial_tilt_deg), 6))
+    lat_arr = np.asarray(lat_deg, dtype=float)
+    q_bar = _interp_by_latitude(lat_arr, lats_tbl, qbar_tbl)
+    h1 = _interp_by_latitude(lat_arr, lats_tbl, h1_tbl)
+    corr = _interp_by_latitude(lat_arr, lats_tbl, corr_tbl)
+    return q_bar, h1, corr
+
+
+def orbital_amplitude_inputs(
+    lat_deg: np.ndarray, axial_tilt_deg: float
+) -> tuple[np.ndarray, np.ndarray]:
+    """Interpolated (q_bar_w_m2, corr) without allocating the unused H1 harmonic array (#1290)."""
+    lats_tbl, qbar_tbl, _h1_tbl, corr_tbl = tilt_cycle_table(round(float(axial_tilt_deg), 6))
+    lat_arr = np.asarray(lat_deg, dtype=float)
+    if lat_arr.ndim == 2 and lat_arr.shape[1] > 1 and np.all(lat_arr == lat_arr[:, :1]):
+        return np.interp(lat_arr[:, :1], lats_tbl, qbar_tbl), np.interp(lat_arr[:, :1], lats_tbl, corr_tbl)
+    return np.interp(lat_arr, lats_tbl, qbar_tbl), np.interp(lat_arr, lats_tbl, corr_tbl)
 
 
 def compute_heating_index(lat_deg: np.ndarray, axial_tilt_deg: float, solar_multiplier: float = 1.0) -> np.ndarray:

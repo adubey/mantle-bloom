@@ -380,3 +380,126 @@ def test_seasonal_temp_amplitude_scales_with_pressure_and_year_factors():
     np.testing.assert_allclose(pressure, 2.0 * base)
     np.testing.assert_allclose(year, 0.5 * base)
     np.testing.assert_allclose(both, base)
+
+
+def test_orbital_seasonal_amplitude_parity_symmetry_and_equator():
+    from app import planet
+
+    lats = np.array([-60.0, -30.0, -0.5, 0.0, 0.5, 30.0, 60.0])
+    cont = np.array([0.0, 0.5, 1.0, 1.0, 1.0, 0.5, 0.0])
+    base = biomes.seasonal_temp_amplitude(lats, cont, 23.5)
+    zero_e = biomes.seasonal_temp_amplitude(
+        lats, cont, 23.5, orbit=planet.OrbitSeason(eccentricity=0.0, perihelion_sin_mean=1.0)
+    )
+    assert np.array_equal(base, zero_e)
+
+    # Symmetry at perihelion longitude 0 and 180 (sin == 0).
+    sym = biomes.seasonal_temp_amplitude(
+        np.array([-45.0, 45.0]), np.array([0.5, 0.5]), 23.5,
+        orbit=planet.OrbitSeason(eccentricity=0.1, perihelion_sin_mean=0.0),
+    )
+    np.testing.assert_allclose(sym[0], sym[1], rtol=1e-12)
+
+    # Continuity across the equator (including inland 8 C offset).
+    eps = 1e-4
+    orb = planet.OrbitSeason(eccentricity=0.1, perihelion_sin_mean=1.0)
+    eq_pair = biomes.seasonal_temp_amplitude(np.array([-eps, eps]), np.array([1.0, 1.0]), 23.5, orbit=orb)
+    assert abs(eq_pair[1] - eq_pair[0]) < 1e-3
+
+    # e -> 0 approaches tilt-only baseline continuously at equator.
+    tiny = biomes.seasonal_temp_amplitude(
+        np.array([0.0]), np.array([1.0]), 23.5,
+        orbit=planet.OrbitSeason(eccentricity=1e-8, perihelion_sin_mean=1.0),
+    )
+    assert tiny[0] == pytest.approx(biomes.seasonal_temp_amplitude(np.array([0.0]), np.array([1.0]), 23.5)[0], abs=1e-6)
+
+
+def test_orbital_seasonal_amplitude_ns_asymmetry_crossover_and_tilt0():
+    from app import planet
+
+    # At varpi = 90 deg, N grows and S shrinks until cancellation, then grows again.
+    lat = np.array([-30.0, 30.0])
+    a0 = biomes.seasonal_temp_amplitude(lat, np.zeros(2), 5.0)
+    a_small = biomes.seasonal_temp_amplitude(
+        lat, np.zeros(2), 5.0, orbit=planet.OrbitSeason(eccentricity=0.05, perihelion_sin_mean=1.0)
+    )
+    assert a_small[1] > a0[1]
+    assert a_small[0] < a0[0]
+
+    # Crossover check at low tilt (small A_obl) and larger e.
+    a_big = biomes.seasonal_temp_amplitude(
+        np.array([-45.0]), np.zeros(1), 1.0,
+        orbit=planet.OrbitSeason(eccentricity=0.2, perihelion_sin_mean=1.0),
+    )
+    a_mid = biomes.seasonal_temp_amplitude(
+        np.array([-45.0]), np.zeros(1), 1.0,
+        orbit=planet.OrbitSeason(eccentricity=0.05, perihelion_sin_mean=1.0),
+    )
+    assert a_big[0] > a_mid[0]
+
+    # Tilt 0: both hemispheres equal and strictly positive for e > 0.
+    tilt0 = biomes.seasonal_temp_amplitude(
+        np.array([-45.0, 45.0]), np.zeros(2), 0.0,
+        orbit=planet.OrbitSeason(eccentricity=0.1, perihelion_sin_mean=1.0),
+    )
+    assert tilt0[0] > 0.0
+    np.testing.assert_allclose(tilt0[0], tilt0[1], rtol=1e-12)
+
+
+def test_orbital_season_cap_and_forwarding():
+    from app import planet
+
+    orb = planet.OrbitSeason(eccentricity=0.2, perihelion_sin_mean=1.0)
+    lats = np.array([-89.5, -45.0, 0.0, 45.0, 89.5])
+    cont = np.ones_like(lats)
+    pf, yf = 1.571, 1.001
+    amp = biomes.seasonal_temp_amplitude(lats, cont, 40.0, pressure_factor=pf, year_factor=yf, orbit=orb)
+    tf = np.clip(40.0 / 23.5, 0.0, 1.7)
+    cap = max(float(tf), 1.0) * 33.0 * pf * yf
+    assert np.all(np.isfinite(amp))
+    assert np.all(amp >= 0.0)
+    assert np.all(amp <= cap + 1e-12)
+
+    # Forwarding smoke test across hard/soft/smooth biome entry points including _smooth_biome_classify.
+    h, w = 8, 12
+    temp = np.full((h, w), 2.0)
+    precip = np.full((h, w), 600.0)
+    elev = np.zeros((h, w))
+    slope = np.zeros((h, w))
+    is_ocean = np.zeros((h, w), dtype=bool)
+    lat_1d = np.linspace(60.0, -60.0, h)
+    k_ids = biomes.classify_koppen(temp, precip, np.broadcast_to(lat_1d[:, None], (h, w)), axial_tilt_deg=23.5, orbit=orb)
+    k_soft = biomes.classify_koppen_soft(temp, precip, np.broadcast_to(lat_1d[:, None], (h, w)), axial_tilt_deg=23.5, orbit=orb)
+    b_ids = biomes.classify_biomes(temp, precip, elev, slope, is_ocean, lat_deg=lat_1d[:, None], axial_tilt_deg=23.5, orbit=orb)
+    b_soft = biomes.classify_biomes_soft(temp, precip, is_ocean, lat_deg=lat_1d[:, None], axial_tilt_deg=23.5, orbit=orb)
+    s_priv = biomes._smooth_biome_classify(temp, precip, elev, slope, is_ocean, 0.0, lat_1d, 23.5, None, orbit=orb)
+    s_ids = biomes.smooth_biome_field(temp, precip, elev, slope, is_ocean, lat_deg=lat_1d, axial_tilt_deg=23.5, orbit=orb)
+    s_blend = biomes.smooth_biome_field_blend(temp, precip, elev, slope, is_ocean, lat_deg=lat_1d, axial_tilt_deg=23.5, orbit=orb)
+    assert k_ids.shape == (h, w) and k_soft.shape[1:] == (h, w)
+    assert b_ids.shape == (h, w) and b_soft.shape[1:] == (h, w)
+    assert s_priv[0].shape == (h, w)
+    np.testing.assert_array_equal(s_ids, s_priv[0])
+    np.testing.assert_array_equal(s_blend[0], s_priv[0])
+
+
+def test_orbital_amplitude_memory_stays_bounded():
+    import tracemalloc
+    from app import planet
+
+    h, w = 1024, 2048
+    lats = np.broadcast_to(np.linspace(-89.5, 89.5, h)[:, None], (h, w))
+    cont = np.zeros((h, w), dtype=float)
+    orb = planet.OrbitSeason(eccentricity=0.1, perihelion_sin_mean=1.0)
+    tracemalloc.start()
+    biomes.seasonal_temp_amplitude(lats, cont, 23.5, orbit=None)
+    _cur, base_peak = tracemalloc.get_traced_memory()
+    tracemalloc.stop()
+    tracemalloc.start()
+    amp = biomes.seasonal_temp_amplitude(lats, cont, 23.5, orbit=orb)
+    _cur, orb_peak = tracemalloc.get_traced_memory()
+    tracemalloc.stop()
+    one_array = h * w * 8
+    assert amp.shape == (h, w)
+    # Orbit term adds at most ~2 full arrays over baseline (avoiding HxWx48 temporaries).
+    assert orb_peak - base_peak < 3 * one_array
+    assert orb_peak < 8 * one_array

@@ -403,6 +403,23 @@ def test_coupled_climate_passes_annual_mean_solar_to_wind_solver(monkeypatch):
     assert captured["solar_multiplier"] == pytest.approx(planet.annual_mean_solar_multiplier(world), rel=1e-12)
 
 
+def test_seasonal_warm_phase_and_quadrant_distinction():
+    # Tilt 0: warm season falls exactly at perihelion longitude.
+    assert float(planet.seasonal_warm_phase_deg(0.0, 0.0, 5.0, 120.0)) == pytest.approx(120.0, abs=1e-9)
+    # Zero resultant phasor returns NaN.
+    assert math.isnan(float(planet.seasonal_warm_phase_deg(0.0, 0.0, 0.0, 90.0)))
+    # e -> 0 tends to 90 deg (north) and 270 deg (south).
+    assert float(planet.seasonal_warm_phase_deg(1.0, 10.0, 1e-9, 20.0)) == pytest.approx(90.0, abs=1e-6)
+    assert float(planet.seasonal_warm_phase_deg(-1.0, 10.0, 1e-9, 20.0)) == pytest.approx(270.0, abs=1e-6)
+    # 30 deg and 150 deg share sin(varpi) and amplitude, but yield distinct warm phases.
+    p30 = float(planet.seasonal_warm_phase_deg(0.8, 10.0, 4.0, 30.0))
+    p150 = float(planet.seasonal_warm_phase_deg(0.8, 10.0, 4.0, 150.0))
+    assert p30 != pytest.approx(p150)
+    a30 = planet.compose_orbital_amplitude(10.0, 4.0, 0.8, math.sin(math.radians(30.0)), 100.0)
+    a150 = planet.compose_orbital_amplitude(10.0, 4.0, 0.8, math.sin(math.radians(150.0)), 100.0)
+    assert float(a30) == pytest.approx(float(a150), abs=1e-12)
+
+
 def test_rotation_belts_scale_and_clip_with_day_length_and_radius():
     assert planet.belt_latitudes(_world()) == (30.0, 60.0)
     assert planet.rotation_scale(_world()) == 1.0

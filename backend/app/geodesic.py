@@ -236,7 +236,7 @@ def export_hexgrid(world: World, frequency: int) -> dict:
     biome_ids = biomes.classify_biomes(
         display_temp_c, precip_mm, elevation_m, slope, is_ocean, world.sea_level_m,
         lat_deg=np.degrees(center_lat), axial_tilt_deg=forcing.effective_axial_tilt_deg,
-        pressure_factor=forcing.pressure_factor, year_factor=forcing.year_factor_land,
+        **forcing.seasonal_kwargs("land"),
         dist_to_land_rad=world.distance_from_land_approx(centers_xyz),
         has_sea_ice=ice.fraction >= sea_ice.POLAR_SEA_ICE_FRACTION,
         planet_radius_km=planet.radius_km(world),

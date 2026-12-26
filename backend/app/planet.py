@@ -285,6 +285,83 @@ def annual_mean_solar_multiplier(world: "World | None") -> float:
     return solar * orbit_mean_flux_factor(eccentricity=ecc)
 
 
+@dataclass(frozen=True)
+class OrbitSeason:
+    """Minimal orbit-season forcing consumed by seasonal amplitude calculations (#1290)."""
+
+    eccentricity: float
+    perihelion_sin_mean: float
+
+
+def perihelion_sin_mean(world: "World | None") -> float:
+    """Step-averaged sin(perihelion longitude); fixed at instantaneous angle until M4."""
+    ecc = _field(world, "eccentricity", 0.0)
+    if ecc == 0.0:
+        return 0.0
+    lon = _field(world, "perihelion_longitude_deg", EARTH_PERIHELION_LONGITUDE_DEG)
+    return math.sin(math.radians(lon))
+
+
+def orbit_season(world: "World | None") -> OrbitSeason | None:
+    """Return `OrbitSeason` for eccentric worlds, or `None` on exact circular orbits."""
+    ecc = _field(world, "eccentricity", 0.0)
+    if ecc == 0.0:
+        return None
+    return OrbitSeason(eccentricity=ecc, perihelion_sin_mean=perihelion_sin_mean(world))
+
+
+def compose_orbital_amplitude(
+    a_obl: np.ndarray,
+    a_ecc: np.ndarray,
+    corr: np.ndarray,
+    perihelion_sin: float,
+    max_amplitude_c: float | np.ndarray,
+) -> np.ndarray:
+    """Combine obliquity and eccentric seasonal amplitudes via one annual-phasor rule (#1290).
+
+    `A_raw = sqrt(A_obl² + A_ecc² + 2 * corr * A_obl * A_ecc * sin(ϖ))`, clipped to
+    `max_amplitude_c` so the eccentric term never pushes a cold extreme below the tilt-only
+    envelope. At the equator (`corr == 0`) the two components are orthogonal and add in
+    quadrature; across the equator the result is continuous because `corr` is continuous.
+    """
+    a_obl_arr = np.asarray(a_obl, dtype=float)
+    a_ecc_arr = np.asarray(a_ecc, dtype=float)
+    corr_arr = np.asarray(corr, dtype=float)
+    sq = np.square(a_obl_arr)
+    tmp = np.square(a_ecc_arr)
+    sq += tmp
+    np.multiply(a_obl_arr, a_ecc_arr, out=tmp)
+    tmp *= corr_arr
+    tmp *= 2.0 * perihelion_sin
+    sq += tmp
+    del tmp
+    np.maximum(sq, 0.0, out=sq)
+    np.sqrt(sq, out=sq)
+    return np.minimum(sq, max_amplitude_c, out=sq)
+
+
+def seasonal_warm_phase_deg(
+    corr: float | np.ndarray,
+    a_obl: float | np.ndarray,
+    a_ecc: float | np.ndarray,
+    perihelion_longitude_deg: float,
+) -> np.ndarray:
+    """Diagnostic instantaneous solar longitude (deg in [0, 360)) of the peak warm season (#1290).
+
+    Takes the instantaneous perihelion longitude (never a step-averaged sine). Returns NaN
+    where the annual phasor vanishes (for example, the equator on a circular orbit).
+    """
+    lon_r = math.radians(float(perihelion_longitude_deg))
+    c_arr = np.asarray(corr, dtype=float)
+    obl_arr = np.asarray(a_obl, dtype=float)
+    ecc_arr = np.asarray(a_ecc, dtype=float)
+    sin_term = c_arr * obl_arr + ecc_arr * math.sin(lon_r)
+    cos_term = ecc_arr * math.cos(lon_r)
+    mag = np.hypot(sin_term, cos_term)
+    angle = np.degrees(np.arctan2(sin_term, cos_term)) % 360.0
+    return np.where(mag > 1e-12, angle, np.nan)
+
+
 def perihelion_aphelion_flux_ratios(
     world: "World | None" = None,
     *,

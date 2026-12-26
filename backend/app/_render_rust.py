@@ -113,6 +113,14 @@ def snapshot_eligible(world: "World") -> bool:
 
     if climate.climate_availability(world) != "available":
         return False
+    cache = getattr(world, "climate_cache", None)
+    if cache is not None:
+        forcing = climate.forcing_for_fields(world, cache)
+    else:
+        forcing = climate.ClimateForcing.from_world(world)
+    if forcing.eccentricity > 0.0:
+        # Rust biome/render kernels do not yet implement the orbital seasonal asymmetry term (#1290).
+        return False
     return getattr(world, "hydrology_cache", None) is None or hydrology.display_cache(world) is not None
 
 

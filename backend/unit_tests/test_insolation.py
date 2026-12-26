@@ -40,3 +40,25 @@ def test_insolation_is_in_watts_per_square_metre():
     # Any shape of latitude array, including a scalar.
     assert insolation.compute_insolation_w_m2(np.full((2, 3), 60.0), 23.5).shape == (2, 3)
     assert float(insolation.compute_insolation_w_m2(0.0, 23.5)) == pytest.approx(earth[0])
+
+
+def test_kappa_fit_and_tilt_cycle_table_properties():
+    from app.hydroclimate import biomes
+
+    lats = np.arange(-89.5, 90.0, 1.0)
+    lat_r = np.radians(lats)[:, None]
+    solar_lon = np.linspace(0.0, 2.0 * np.pi, 360, endpoint=False)
+    dec = np.arcsin(np.sin(np.radians(23.5)) * np.sin(solar_lon))[None, :]
+    daily = np.clip(insolation._daily_insolation_kernel(lat_r, dec), 0.0, None)
+    q = daily * (insolation.SOLAR_CONSTANT_W_M2 / np.pi)
+    h1 = 2.0 * np.mean(q * np.sin(solar_lon)[None, :], axis=1)
+    a_obl = biomes.seasonal_temp_amplitude(lats, np.zeros_like(lats), 23.5)
+    w = np.cos(np.radians(lats))
+    kappa = float(np.sum(w * a_obl * np.abs(h1)) / np.sum(w * h1 * h1))
+    assert kappa == pytest.approx(biomes._SEASON_ECCENTRIC_KAPPA_C_PER_W_M2, rel=1e-9)
+
+    q_bar, h1_t, corr = insolation.annual_insolation_harmonic_w_m2(np.array([-45.0, 0.0, 45.0]), 23.5)
+    assert corr[1] == 0.0
+    assert h1_t[1] == 0.0
+    assert corr[0] == pytest.approx(-corr[2], abs=1e-12)
+    assert q_bar[0] == pytest.approx(q_bar[2], abs=1e-12)

@@ -288,3 +288,15 @@ def test_render_snapshot_reads_year_length_from_forcing_not_world():
     w.climate_cache.forcing = replace(w.climate_cache.forcing, year_length_earth_years=0.5)
     snap = _render_rust.build_render_snapshot(w, "behrmann", "combined", 220, 122, None)
     assert snap.year_length_earth_years == pytest.approx(0.5)
+
+
+def test_eccentric_orbit_falls_back_to_python_renderer():
+    from dataclasses import replace
+
+    w = stepped_world(seed=11, steps=1, mutate=True)
+    assert _render_rust.snapshot_eligible(w) is True
+    # Cached forcing with eccentricity > 0 disables Rust even if world.eccentricity is 0.
+    w.climate_cache = replace(
+        w.climate_cache, forcing=replace(w.climate_cache.forcing, eccentricity=0.1, perihelion_sin_mean=1.0),
+    )
+    assert _render_rust.snapshot_eligible(w) is False
