@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 from app import legacy_conversion, persistence, planet, sparse_quad_patch
 from app.collision_polarity import PlateCollisionMasks, PolarityFrame
-from app.hydroclimate import atmosphere_cfd, biomes, climate, hydrology, ice_sheet
+from app.hydroclimate import atmosphere_cfd, atmosphere_cfd_solver, biomes, climate, hydrology, ice_sheet
 from app.elevation_lines import line_spacing_rad
 from app.world import World, generate_world, step_world
 
@@ -340,7 +340,7 @@ def test_legacy_pickle_discards_cfd_and_migrates_cached_humidity():
     climate.publish_climate(world, cache)
     precipitation = cache.precipitation_mm.copy()
     world.wind_model = "cfd"
-    world.atmosphere_cfd_state = atmosphere_cfd.init_atmosphere_cfd(world, cache)
+    world.atmosphere_cfd_state = atmosphere_cfd_solver.init_atmosphere_cfd(world, cache)
     cache.__dict__["humidity"] = np.full_like(cache.__dict__.pop("humidity_g_kg"), 0.5)
 
     data = pickle.dumps({"format": persistence.SAVE_FORMAT, "version": 2, "world": world})
@@ -350,7 +350,7 @@ def test_legacy_pickle_discards_cfd_and_migrates_cached_humidity():
     assert "humidity" not in vars(loaded.climate_cache)
     np.testing.assert_allclose(loaded.climate_cache.humidity_g_kg, 0.5 * climate.HUMIDITY_INDEX_G_KG)
     np.testing.assert_array_equal(loaded.climate_cache.precipitation_mm, precipitation)
-    # The loaded world's climate views: test_render_image.py (#1184).
+    # The loaded world's climate views: test_render_image_legacy_cfd.py (#1184, #1342).
 
     step_world(loaded, 500_000)
     assert loaded.elapsed_years == 500_000
@@ -494,6 +494,8 @@ def test_old_hydroclimate_pickle_module_paths_resolve_to_moved_classes():
     unpickler = legacy_conversion.legacy_unpickler(b"")
     assert unpickler.find_class("app.climate", "ClimateFields") is ClimateFields
     assert unpickler.find_class("app.atmosphere_cfd", "AtmosphereCFDState") is atmosphere_cfd.AtmosphereCFDState
+    assert unpickler.find_class("app.hydroclimate.atmosphere_cfd", "AtmosphereCFDState") is atmosphere_cfd.AtmosphereCFDState
+    assert atmosphere_cfd.AtmosphereCFDState.__module__ == "app.hydroclimate.atmosphere_cfd"
 
 
 def test_loading_a_version_1_bare_world_pickle_still_works(make_save_world):
