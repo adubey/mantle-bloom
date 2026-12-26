@@ -47,6 +47,7 @@ from .elevation_lines import (
     install_point_field_accessors,
 )
 from .plates import NEIGHBOUR_DISTANCE_RAD, Plate, SurfaceAdjacency, SurfaceNodes, _plates_within
+from .save_errors import UnsupportedSaveVersionError
 from .surface_fields import SURFACE_FIELDS, RemapClass, majority_history
 
 # Bumped whenever the pickled state of a `PlateWithSparseQuadPatch` changes shape. A save
@@ -1263,8 +1264,6 @@ class PlateWithSparseQuadPatch(Plate):
         return state
 
     def __setstate__(self, state: dict) -> None:
-        from .persistence import UnsupportedSaveVersionError
-
         version = state.get("_surface_format_version")
         if version != QUAD_SURFACE_FORMAT_VERSION and version not in LEGACY_QUAD_SURFACE_FORMAT_VERSIONS:
             raise UnsupportedSaveVersionError(
