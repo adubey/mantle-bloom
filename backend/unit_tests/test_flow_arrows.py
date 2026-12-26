@@ -275,7 +275,7 @@ def test_spline_off_land_keeps_the_smoothest_arc_that_stays_on_water():
 
 
 def test_spline_off_land_uses_the_tracers_bilinear_land_test():
-    # `_is_valid` treats a point as water when the bilinear mask is at least 0.5. A point in a
+    # The tracer treats a point as water when the bilinear mask is at least 0.5. A point in a
     # one-cell hole but near its corner is water by that test (the hole's weight there is only
     # 0.36), though its containing cell is land; the check must agree with the tracer, not
     # with the cell, or it tightens arrows for nothing.

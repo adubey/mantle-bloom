@@ -78,7 +78,8 @@ def test_native_zero_source_and_saturated_cell():
     np.testing.assert_allclose(result.water.evaporation_kg_m2_s, 1e-5)
     assert result.water.relative_ledger_residual < 1e-12
 
-def test_dual_transport_native_matches_sparse_oracle(monkeypatch):
+
+def test_dual_transport_conserves_flux_and_closes_the_water_ledger(monkeypatch):
     monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[2] / "bin" / "debug"))
     from rfc0022_dual_transport import balance, outward, prepare
 

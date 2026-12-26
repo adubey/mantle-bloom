@@ -64,7 +64,7 @@ def label_component_count(offsets, neighbours, labels):
 
 def refine_boundaries(labels, frozen, link_cost, area, adj_offsets, adj_neighbours, ring_offsets, ring_neighbours,
                       area_lo, area_hi, node_floor, max_sweeps, j_start):
-    """`plate_partition._refine`'s greedy boundary sweeps; updates `labels` (contiguous int64)
+    """Run greedy plate-boundary sweeps; updates `labels` (contiguous int64)
     in place and returns J before and after each sweep."""
     return _rust.refine_boundaries_rs(
         labels, np.ascontiguousarray(frozen, dtype=np.bool_), _f64(link_cost), _f64(area),

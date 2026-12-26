@@ -15,13 +15,12 @@ from .render_fixtures import stepped_world
 pytestmark = pytest.mark.usefixtures("climate_on")
 
 
-def test_rust_render_extension_available():
+def test_render_pool_has_workers():
     assert _render_rust.render_pool_threads() >= 1
 
 
 def test_render_entrypoints_validate_inputs_without_panicking():
     rust = _render_rust._rust
-    assert rust is not None
 
     w = stepped_world(seed=7, steps=1)
     climate.compute_climate_cached(w)
@@ -67,7 +66,6 @@ def test_render_entrypoints_validate_inputs_without_panicking():
 
 def test_rust_render_constants_match_python_tables():
     rust = _render_rust._rust
-    assert rust is not None
     c = rust.render_constants_rs()
 
     assert np.array_equal(np.asarray([list(row) for row in c["biome_colors"]], dtype=np.uint8), biomes.BIOME_COLORS)

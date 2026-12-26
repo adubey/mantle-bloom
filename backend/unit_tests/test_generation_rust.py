@@ -47,15 +47,12 @@ def test_nearest_distance_empty_single_and_ties():
 
 def test_nearest_gate_handover(monkeypatch):
     sources = _unit(np.random.default_rng(1042), 40)
+    points = _unit(np.random.default_rng(7), 300)
     assert _generation_rust.use_nearest(sources)
+    gated = synthetic_relief._distance_km(sources, points)
     monkeypatch.setattr(_generation_rust, "NEAREST_RUST_MAX_SOURCES", 8)
     assert not _generation_rust.use_nearest(sources)
-    monkeypatch.setattr(_generation_rust, "NEAREST_RUST_MAX_SOURCES", 512)
-    points = _unit(np.random.default_rng(7), 300)
-    gated = synthetic_relief._distance_km(sources, points)  # gate open: native path
-    monkeypatch.setattr(_generation_rust, "NEAREST_RUST_MAX_SOURCES", 8)
-    tree = synthetic_relief._distance_km(sources, points)  # gate closed: cKDTree
-    monkeypatch.setattr(_generation_rust, "NEAREST_RUST_MAX_SOURCES", 512)
+    tree = synthetic_relief._distance_km(sources, points)
     np.testing.assert_allclose(gated[0], tree[0], rtol=0.0, atol=1e-11)
     np.testing.assert_array_equal(gated[1], tree[1])
 

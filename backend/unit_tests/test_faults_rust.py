@@ -25,6 +25,24 @@ def test_foreign_nearest_ties_and_empty_neighborhoods():
     np.testing.assert_array_equal(native[1], [1, -1, -1])
 
 
+def test_foreign_nearest_selects_first_nan_distance():
+    points = np.array([[1., 0., 0.], [np.nan, 0., 0.]])
+    distances, indices = _faults_rust.foreign_nearest(
+        points, np.zeros((1, 3)), np.ones(2, dtype=np.int64), np.array([0, 2]), np.array([0, 1]), 0,
+    )
+    assert np.isnan(distances[0])
+    assert indices[0] == 1
+
+
+@pytest.mark.parametrize("overlap", [False, True])
+def test_quake_magnitude_includes_overlap_bonus_and_scatter(overlap):
+    params = dict(base=3.4, length_coefficient=1.15, slip_coefficient=0.35,
+                  overlap_bonus=0.4, lower=4., upper=9.3)
+    magnitude = _faults_rust.quake_magnitude(137., 4500., overlap, 0.19, **params)
+    expected = 3.4 + 1.15 * np.log10(137.) + 0.35 * np.log10(4500.) + (0.4 if overlap else 0.) + 0.19
+    assert magnitude == pytest.approx(expected, abs=2e-15)
+
+
 def test_normal_relief_contribution_has_explicit_hanging_wall_throw_sign():
     points = np.array([[1., 0., 0.], [-1., 0., 0.]])
     actual = _faults_rust.relief_contrib(

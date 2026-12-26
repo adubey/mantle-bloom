@@ -1935,27 +1935,20 @@ def test_march_takes_the_fast_path_with_no_ice_and_no_snow():
         assert fields.ice.surface_melt_depth_m is not None
 
 
-@pytest.mark.usefixtures("climate_on")
-def test_march_sea_level_resolve_uses_the_seeded_mask(monkeypatch):
-    # Review of #806 item 6a: the march's per-substep re-solve must take the seeded
-    # path (march's own current-step mask, #806 review), never silently fall through
-    # to the cache path on a misaligned node cloud. Needs a world with a real ocean
-    # budget: on the 12-node flow-line fixture the ice debit exceeds its puddle
-    # ocean, the budget clamps to 0, and the bisection early-returns before any mask
-    # call at all.
-    calls = []
-    real = eustasy._glacier_rust.solve_sea_level_connected
-
-    def spy(elevations, areas, volume, seed, neighbors, **kwargs):
-        if kwargs.get("rust_graph") is not None:
-            calls.append((len(elevations), len(seed)))
-        return real(elevations, areas, volume, seed, neighbors, **kwargs)
-
-    monkeypatch.setattr(eustasy._glacier_rust, "solve_sea_level_connected", spy)
-    world = generate_world(seed=42, num_plates=2, node_density=0.25, climate_density=0.25, fluid_density=0.25)
-    step_world(world, 5_000)
-    assert calls, "no re-solve reached the seeded mask"
-    assert all(n == s for n, s in calls)
+@pytest.mark.parametrize(("seed", "expected_level"), [(0, -80.), (2, -30.)])
+def test_march_sea_level_resolve_uses_the_seeded_mask(seed, expected_level):
+    # A ridge separates two basins. The same water budget must raise only the
+    # seeded basin by 20 m, even when the other basin is deeper (#806).
+    bed = np.array([-100., 100., -50.])
+    areas = np.ones(3)
+    neighbors = np.array([[1, 1], [0, 2], [1, 1]])
+    level, _ = hydrology._march_sea_level(
+        World(seed=0, plates=[]), bed, areas, total_water=20., lakes_trapped=0.,
+        to_water=1., areas=areas, depth=np.zeros(3), sea_level=bed[seed],
+        ocean_mask=np.arange(3) == seed, neighbor_idx=neighbors, points=np.eye(3),
+        elevation=bed, warm_half_width_m=50.,
+    )
+    assert level == pytest.approx(expected_level, abs=eustasy._SOLVE_TOLERANCE_M)
 
 
 @pytest.mark.usefixtures("march_glaciers")
