@@ -1,0 +1,77 @@
+"""Lesson freshness must fail before test selection or worker startup (#1333)."""
+
+import json
+from pathlib import Path
+import runpy
+import shutil
+import subprocess
+import sys
+
+import pytest
+
+from app import lesson_melting, lesson_water
+
+BIN = Path(__file__).resolve().parents[2] / "bin"
+CHECK = BIN / "check_lesson_data.py"
+
+
+def test_committed_data_passes_without_site_packages_or_repo_cwd(tmp_path):
+    subprocess.run([sys.executable, "-I", "-S", CHECK], cwd=tmp_path, check=True)
+
+
+@pytest.fixture
+def check(monkeypatch):
+    # The script adds backend to its import path when run outside the checkout.
+    monkeypatch.setattr(sys, "path", sys.path.copy())
+    return runpy.run_path(str(CHECK))["_check"]
+
+
+def _stale_copy(path, directory):
+    data = json.loads(path.read_bytes())
+    data["fingerprints"]["engine_input"] = "0" * 64
+    (directory / path.name).write_text(json.dumps(data, separators=(",", ":")))
+
+
+def test_reports_both_stale_lessons_and_an_invalid_planet_together(check, tmp_path, capsys):
+    _stale_copy(lesson_water.planet_path("made_up"), tmp_path)
+    _stale_copy(lesson_melting.DATA_PATH, tmp_path)
+    (tmp_path / lesson_water.DATA_PATH.name).write_text("broken")
+    assert check(tmp_path) == 1
+    errors = capsys.readouterr().err
+    assert "water_lesson.json" in errors and "cannot be read" in errors
+    for name in ("water_lesson_made_up.json", "melting_lesson.json"):
+        assert f"stale {name}" in errors
+    assert "build_water_lesson.py" in errors and "build_melting_lesson.py" in errors
+
+
+def test_missing_engine_input_does_not_hide_missing_data(check, tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(lesson_water, "FINGERPRINT_MANIFEST", ("missing-input.py",))
+    assert check(tmp_path) == 1
+    errors = capsys.readouterr().err
+    assert "missing-input.py" in errors and "melting_lesson.json" in errors
+
+
+@pytest.mark.parametrize("wrapper", ["unit_test.sh", "affected_test.sh"])
+def test_wrapper_checks_before_selection_and_preserves_pytest_args(tmp_path, wrapper):
+    scripts = tmp_path / "bin"
+    scripts.mkdir()
+    script = shutil.copy(BIN / wrapper, scripts)
+    check = scripts / CHECK.name
+    check.write_text("raise SystemExit(3)\n")
+    args = ["bash", script, "-k", "lesson or water", "-n", "0"]
+    if wrapper == "affected_test.sh":
+        args.extend(["--base", "test-base"])
+    # No worker or selector script exists yet. Only the preflight can exit 3.
+    assert subprocess.run(args, cwd=tmp_path).returncode == 3
+
+    check.write_text("raise SystemExit(0)\n")
+    (scripts / "compute_budget.py").write_text("print(2)\n")
+    (scripts / "list_affected_tests.py").write_text(
+        "import sys\nassert sys.argv[1:] == ['--base', 'test-base']\nprint('unit_tests/test_x.py')\n"
+    )
+    venv = tmp_path / "backend/.venv/bin"
+    venv.mkdir(parents=True)
+    (venv / "activate").write_text('python() { printf "%s\\n" "$@"; }\n')
+    result = subprocess.run(args, cwd=tmp_path, check=True, capture_output=True, text=True)
+    target = "unit_tests/" if wrapper == "unit_test.sh" else "unit_tests/test_x.py"
+    assert result.stdout.splitlines() == ["-m", "pytest", target, "-q", "-n", "2", "-k", "lesson or water", "-n", "0"]

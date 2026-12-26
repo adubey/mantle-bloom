@@ -54,6 +54,10 @@ jobs:
           cache: pip
           cache-dependency-path: backend/constraints.txt
 
+      - name: Check water and melting lesson data
+        if: steps.skip.outputs.skip != 'true'
+        run: python3 bin/check_lesson_data.py
+
       - uses: dtolnay/rust-toolchain@stable
         if: steps.skip.outputs.skip != 'true'
 

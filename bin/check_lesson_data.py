@@ -1,0 +1,52 @@
+#!/usr/bin/env python3
+"""Run python3 bin/check_lesson_data.py before installing dependencies or starting unit tests.
+
+Use the serving loaders for validation and the builders' fingerprints for freshness (#1333).
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "backend"))
+
+from app import lesson_melting, lesson_params, lesson_water  # noqa: E402
+
+
+def _check_lesson(lesson, datasets, builder: str) -> list[str]:
+    errors = []
+    try:
+        current = lesson.engine_input_fingerprint(ROOT)
+    except OSError as error:
+        errors.append(f"Cannot fingerprint {lesson.__name__} engine inputs — {error}")
+        current = None
+
+    for path, args in datasets:
+        try:
+            stored = lesson.load(path, *args)["fingerprints"]["engine_input"]
+        except (lesson_water.WaterDataUnavailable, lesson_melting.MeltingDataUnavailable) as error:
+            errors.append(f"Invalid {path.name} — {error}")
+            continue
+        if current is not None and stored != current:
+            errors.append(f"Found stale {path.name} — stored {stored[:12]}, checkout {current[:12]}")
+    if errors:
+        errors.append(f"Check the inputs and rebuild affected data with bin/debug/{builder} (see docs/lessons.md).")
+    return errors
+
+
+def _check(data_dir: Path) -> int:
+    water = [(data_dir / lesson_water.PLANET_FILES[p], (p,)) for p in lesson_params.WATER_PLANETS]
+    errors = _check_lesson(lesson_water, water, "build_water_lesson.py")
+    melting = [(data_dir / lesson_melting.DATA_PATH.name, ())]
+    errors.extend(_check_lesson(lesson_melting, melting, "build_melting_lesson.py"))
+    if errors:
+        print("\n".join(errors), file=sys.stderr)
+        return 1
+    print("Water and melting lesson datasets are valid and current.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(_check(lesson_water.DATA_DIR))
