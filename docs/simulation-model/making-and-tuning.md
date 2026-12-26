@@ -100,6 +100,12 @@ shoreline datum unconditional is a follow-up with an accepted Earth-parity break
 
 The model also starts from a ready-made planet. It does not simulate the early solar system: no cooling from a molten start, no forming Moon, and no planetary impacts, whether the giant impact that made Earth's Moon or the asteroid that ended the dinosaurs. Worlds begin with plates and relief already in place, as described above, and history runs forward from there.
 
+## Atmosphere mode and surface albedos
+
+Planet generation and the live **Controls → Planet** tab expose two atmosphere modes: **manual** (direct `atmosphere_pressure_bar` and effective grey optical depth `greenhouse_optical_depth`) and **composition** (`co2_ppm` and non-CO₂ `background_pressure_bar`, mapped to effective optical depth and total surface pressure through a documented first-order proxy with validity warnings outside its calibrated range). The Earth default stays bit-identical at 400 ppm CO₂ and 1.0128447 bar background pressure.
+
+Five surface classes (**ground**, **vegetation**, **ocean**, **snow**, **ice**) each take independent **short-band** (400–700 nm) and **long-band** (>700 nm) albedos. Default Earth values give exact unity spectral gains at 5772 K so unchanged worlds stay bit-identical.
+
 ## The range view is not a world
 
 The mountain-range view is not a world and is not supposed to be one. It saves nothing and shares nothing with the planet simulation. It is its own small tuning bench. Its sliders set how fast the plates converge, which way the wind blows, how much rain falls, and how warm the air is. Because it runs fast and saves nothing, it is the safest place to build intuition before tuning a whole planet. Start with the exercises in [Glaciers](glaciers.md) and [Lakes and rivers](lakes-and-rivers.md).

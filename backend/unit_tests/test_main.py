@@ -4170,6 +4170,32 @@ def test_failed_mixed_batch_rolls_back_non_forcing_controls(monkeypatch):
     assert w.simulate_glacier_march is True
 
 
+def test_failed_mixed_batch_removes_newly_materialized_class_defaults(monkeypatch):
+    from app.hydroclimate import climate
+    from app.world import World
+
+    session = main._registry.create(enforce_limit=False)
+    w = World(seed=3)
+    w.simulate_climate_biomes = True
+    w.ice_albedo_short = 0.55
+    # Simulate an older save where class-default attributes are absent from __dict__.
+    for attr in ("groundwater_reach_km", "lake_sediment_capture"):
+        if attr in vars(w):
+            delattr(w, attr)
+    monkeypatch.setattr(climate, "climate_availability", lambda _w: "available")
+    monkeypatch.setattr(climate, "compute_climate", lambda *_a, **_kw: (_ for _ in ()).throw(RuntimeError("boom")))
+    with pytest.raises(RuntimeError, match="boom"):
+        main._apply_controls_locked(
+            session,
+            w,
+            main.ControlsRequest(ice_albedo_short=0.4, groundwater_reach_km=55.0, lake_sediment_capture=True),
+            {},
+        )
+    assert w.ice_albedo_short == 0.55
+    assert "groundwater_reach_km" not in vars(w)
+    assert "lake_sediment_capture" not in vars(w)
+
+
 def test_failed_climate_solve_rolls_back_atmosphere_and_cache(monkeypatch):
     from app.hydroclimate import climate
     from app.world import World

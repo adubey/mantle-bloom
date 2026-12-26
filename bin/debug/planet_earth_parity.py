@@ -502,10 +502,16 @@ def _step_capturing_hydrology(world_mod: Any, hydrology_mod: Any, world: Any, ye
         captured["glacier_meltwater_m3"] = _ledger_total(gm, "input_m3")
         captured["bare_snowmelt_m3"] = _ledger_total(bsm, "input_m3")
         captured["lake_storage_m3"] = _ledger_total(lake, "storage_change_m3")
-        if glacier is not None:
+        ice_result = getattr(result, "ice", None)
+        ice_ledger = None if ice_result is None else getattr(ice_result, "ledger", None)
+        if ice_ledger is not None:
+            captured["ice_ledger_residual_m3"] = float(ice_ledger.residual_m3)
+        elif glacier is not None:
             captured["ice_ledger_residual_m3"] = _ledger_total(glacier, "residual_m3")
         elif land is not None:
             captured["ice_ledger_residual_m3"] = float(land.residual_m3)
+        if glacier is not None:
+            captured["glacier_water_ledger_residual_m3"] = _ledger_total(glacier, "residual_m3")
         ext = getattr(result, "lake_external_meltwater_m3_per_yr", None)
         if ext is not None:
             captured["lake_external_meltwater_m3_per_yr"] = np.array(ext, copy=True)

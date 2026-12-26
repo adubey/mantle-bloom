@@ -3095,12 +3095,14 @@ _CLIMATE_FORCING_CONTROLS = (
 
 def _capture_controls_rollback(world: World, forcing_keys: tuple[str, ...]) -> dict:
     hydro = getattr(world, "hydrology_cache", None)
+    instance_dict = vars(world)
     scalar_world = {
         name: val
-        for name, val in vars(world).items()
+        for name, val in instance_dict.items()
         if isinstance(val, (bool, int, float, str, type(None)))
     }
     return {
+        "instance_keys": set(instance_dict.keys()),
         "scalars": {
             **scalar_world,
             **{name: getattr(world, name) for name in forcing_keys},
@@ -3121,8 +3123,16 @@ def _capture_controls_rollback(world: World, forcing_keys: tuple[str, ...]) -> d
 
 
 def _restore_controls_rollback(world: World, saved: dict) -> None:
+    # Remove any class-default attribute materialized during the failed batch so older saves
+    # return to inheriting their class defaults cleanly (#1286 M4 round-4 review).
+    for name in list(vars(world).keys()):
+        if name not in saved["instance_keys"] and name not in saved["scalars"]:
+            delattr(world, name)
     for name, old_val in saved["scalars"].items():
-        setattr(world, name, old_val)
+        if name in saved["instance_keys"]:
+            setattr(world, name, old_val)
+        elif name in vars(world):
+            delattr(world, name)
     hydro = saved["hydro"]
     if hydro is not None:
         if saved["is_ocean"] is not None:

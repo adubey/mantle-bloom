@@ -5,7 +5,7 @@ import {
   RunStateRefused, TUNING_MULTIPLIER_KEYS, isTessellatedView, linesFromClientRender, tessellatedField,
 } from "./api";
 import type {
-  AnimateProgress, AnimateResponse, AnimationRecovery, ControlsState, DebugScenario, EarthquakeSummary, ElevationPointResponse, FaultSummary, FaultSystemSummary, LakeAtResponse, LakeSummary, MapRiverSegments, MapView, NodeAtResponse, PlanetDiagnostics, PlanetLiveControls, PlanetLiveKey, PlanetValues, PlateSummary, PointSample, Projection, RenderResponse, RiverSummary, Segment, SplitMethod, StopMode, TuningKey, TuningMultipliers, ViewerView, VolcanoSummary, WorldRecord, WorldStats, WorldSummary,
+  AnimateProgress, AnimateResponse, AnimationRecovery, AtmosphereMode, ControlsState, DebugScenario, EarthquakeSummary, ElevationPointResponse, FaultSummary, FaultSystemSummary, LakeAtResponse, LakeSummary, MapRiverSegments, MapView, NodeAtResponse, PlanetDiagnostics, PlanetLiveControls, PlanetLiveKey, PlanetValues, PlateSummary, PointSample, Projection, RenderResponse, RiverSummary, Segment, SplitMethod, StopMode, TuningKey, TuningMultipliers, ViewerView, VolcanoSummary, WorldRecord, WorldStats, WorldSummary,
 } from "./api";
 import {
   clearAnimationOverlayCollapsed,
@@ -159,6 +159,19 @@ function planetValuesFromControls(controls: ControlsState): PlanetValues {
     surfaceGravityMS2: controls.surface_gravity_m_s2,
     atmospherePressureBar: controls.atmosphere_pressure_bar,
     greenhouseOpticalDepth: controls.greenhouse_optical_depth,
+    atmosphereMode: controls.atmosphere_mode ?? DEFAULT_PLANET_VALUES.atmosphereMode,
+    co2Ppm: controls.co2_ppm ?? DEFAULT_PLANET_VALUES.co2Ppm,
+    backgroundPressureBar: controls.background_pressure_bar ?? DEFAULT_PLANET_VALUES.backgroundPressureBar,
+    groundAlbedoShort: controls.ground_albedo_short ?? DEFAULT_PLANET_VALUES.groundAlbedoShort,
+    groundAlbedoLong: controls.ground_albedo_long ?? DEFAULT_PLANET_VALUES.groundAlbedoLong,
+    vegetationAlbedoShort: controls.vegetation_albedo_short ?? DEFAULT_PLANET_VALUES.vegetationAlbedoShort,
+    vegetationAlbedoLong: controls.vegetation_albedo_long ?? DEFAULT_PLANET_VALUES.vegetationAlbedoLong,
+    oceanAlbedoShort: controls.ocean_albedo_short ?? DEFAULT_PLANET_VALUES.oceanAlbedoShort,
+    oceanAlbedoLong: controls.ocean_albedo_long ?? DEFAULT_PLANET_VALUES.oceanAlbedoLong,
+    snowAlbedoShort: controls.snow_albedo_short ?? DEFAULT_PLANET_VALUES.snowAlbedoShort,
+    snowAlbedoLong: controls.snow_albedo_long ?? DEFAULT_PLANET_VALUES.snowAlbedoLong,
+    iceAlbedoShort: controls.ice_albedo_short ?? DEFAULT_PLANET_VALUES.iceAlbedoShort,
+    iceAlbedoLong: controls.ice_albedo_long ?? DEFAULT_PLANET_VALUES.iceAlbedoLong,
     waterInventoryMultiplier: controls.water_inventory_multiplier,
     solarMultiplier: controls.solar_multiplier,
     starTemperatureK: controls.star_temperature_k,
@@ -1264,12 +1277,12 @@ export default function App() {
     pushControls({ solarMultiplier: v });
   }, [pushControls]);
 
-  const handlePlanetLiveChange = useCallback((key: PlanetLiveKey, v: number) => {
+  const handlePlanetLiveChange = useCallback((key: PlanetLiveKey, v: number | AtmosphereMode) => {
     setPlanetLive((prev) => ({ ...prev, [key]: v }));
     pushControls({ planet: { [key]: v } });
   }, [pushControls]);
 
-  const handlePlanetGenerateChange = useCallback((key: keyof PlanetValues, v: number) => {
+  const handlePlanetGenerateChange = useCallback((key: keyof PlanetValues, v: number | AtmosphereMode) => {
     setPlanetGenerate((prev) => ({ ...prev, [key]: v }));
   }, []);
 
@@ -2029,6 +2042,19 @@ export default function App() {
               surfaceGravityMS2: planetGenerate.surfaceGravityMS2,
               atmospherePressureBar: planetGenerate.atmospherePressureBar,
               greenhouseOpticalDepth: planetGenerate.greenhouseOpticalDepth,
+              atmosphereMode: planetGenerate.atmosphereMode,
+              co2Ppm: planetGenerate.co2Ppm,
+              backgroundPressureBar: planetGenerate.backgroundPressureBar,
+              groundAlbedoShort: planetGenerate.groundAlbedoShort,
+              groundAlbedoLong: planetGenerate.groundAlbedoLong,
+              vegetationAlbedoShort: planetGenerate.vegetationAlbedoShort,
+              vegetationAlbedoLong: planetGenerate.vegetationAlbedoLong,
+              oceanAlbedoShort: planetGenerate.oceanAlbedoShort,
+              oceanAlbedoLong: planetGenerate.oceanAlbedoLong,
+              snowAlbedoShort: planetGenerate.snowAlbedoShort,
+              snowAlbedoLong: planetGenerate.snowAlbedoLong,
+              iceAlbedoShort: planetGenerate.iceAlbedoShort,
+              iceAlbedoLong: planetGenerate.iceAlbedoLong,
               waterInventoryMultiplier: planetGenerate.waterInventoryMultiplier,
               solarMultiplier: planetGenerate.solarMultiplier,
               starTemperatureK: planetGenerate.starTemperatureK,
