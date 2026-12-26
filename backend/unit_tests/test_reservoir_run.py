@@ -138,13 +138,35 @@ def test_a_scenario_hands_on_its_final_river_discharge_for_the_lesson_map(small_
     assert sunny.river_discharge_m3_s is not dim.river_discharge_m3_s
 
 
-def test_scenario_order_does_not_change_a_result(small_world_bytes):
-    first = rr.run_scenario(small_world_bytes, 0.0, longer_years=None, max_passes=3)
-    rr.run_scenario(small_world_bytes, 4.0, longer_years=None, max_passes=3)
-    again = rr.run_scenario(small_world_bytes, 0.0, longer_years=None, max_passes=3)
-    for key in rr.ROW_KEYS:
-        assert first.rows[key].status == again.rows[key].status
-        assert first.rows[key].residence_years == again.rows[key].residence_years
+def test_scenario_order_does_not_change_a_result(small_world_bytes, monkeypatch):
+    from types import SimpleNamespace
+
+    # Observe the inputs to each pass. The nightly test checks the real solver's
+    # order independence, including values withheld from an unconverged result (#1340).
+    inputs = []
+
+    def controlled_pass(save_bytes, multiplier, lagged_rain_mm, years, spinup_years):
+        inputs.append(None if lagged_rain_mm is None else lagged_rain_mm.item())
+        rain = 100 * multiplier + 0.2 * (len(inputs) - 1)
+        read = SimpleNamespace(coarse_rain_mm=np.array([rain]))
+        rows = {key: _row(key, years=multiplier) for key in rr.ROW_KEYS}
+        return read, rows, rr.HydrologyArm({}, None, None, 0.0, 0.0), None
+
+    monkeypatch.setattr(rr, "run_pass", controlled_pass)
+    # Unequal weights expose a reversal or an ignored damping argument. For +4%,
+    # pass two gets 0.25 * 103.8 + 0.75 * 104, and pass three mixes in 104.2.
+    for change, initial, expected in [
+        (0.0, None, [100.0, 100.15]),
+        (4.0, 103.8, [103.95, 104.1375]),
+        (0.0, None, [100.0, 100.15]),
+    ]:
+        inputs.clear()
+        saved = None if initial is None else np.array([initial])
+        monkeypatch.setattr(rr, "_saved_lagged_rain", lambda world: saved)
+        result = rr.run_scenario(small_world_bytes, change, longer_years=None, max_passes=3, damping=0.25)
+        assert result.converged
+        assert inputs[0] == initial
+        assert inputs[1:] == pytest.approx(expected)
 
 
 def _steady(years=1.0, residence=10.0, **over):

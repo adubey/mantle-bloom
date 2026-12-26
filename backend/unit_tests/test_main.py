@@ -1344,19 +1344,25 @@ def test_faults_returns_well_formed_entries_after_stepping(client):
 
 
 def test_volcanoes_returns_well_formed_entries(client):
-    # Coarse grids and 12 x 12 Myr steps rather than 30 x 5 Myr on a default-density world
-    # (~114 s -> bounded, #826); the same 144 Myr horizon of subduction.
-    _post_generate(client, json={"seed": 20, "num_plates": 10, "continental_fraction": 0.5, "node_density": 0.5, "climate_density": 0.5, "fluid_density": 0.5})
-    # Empty (or at least well-formed) right after generate; degrade-to-empty like /world/faults.
-    body = client.get("/world/volcanoes").json()
-    assert body["volcanoes"] == []
-    for _ in range(12):
-        _post_step(client, json={"years": 12_000_000})
-    body = client.get("/world/volcanoes").json()
-    assert body["volcanoes"], "expected some volcano nodes after 144 Myr of subduction"
-    for v in body["volcanoes"]:
-        assert len(v["position"]) == 3 and all(isinstance(c, float) for c in v["position"])
-        assert isinstance(v["active"], bool)
+    # Control the two activity states here. The 144 Myr emergence check runs nightly (#1340).
+    _post_generate(client, json={"seed": 20, "num_plates": 10, "continental_fraction": 0.5})
+    assert client.get("/world/volcanoes").json()["volcanoes"] == []
+
+    with _default_session.lock:
+        plate = next(p for p in _default_session.world.plates if p.node_count() >= 2)
+        points, _, _ = plates.collect_all_points([plate])
+        volcano = np.zeros(plate.node_count(), dtype=bool)
+        volcano[:2] = True
+        remaining = np.zeros(plate.node_count())
+        remaining[0] = 1.0
+        plate.set_fields_on_plate(is_volcano=volcano, volcano_active_years_remaining=remaining)
+
+    entries = client.get("/world/volcanoes").json()["volcanoes"]
+    assert len(entries) == 2
+    for entry, point, active in zip(entries, points[:2], (True, False), strict=True):
+        assert len(entry["position"]) == 3 and all(isinstance(c, float) for c in entry["position"])
+        assert entry["position"] == pytest.approx(point, abs=1e-6)
+        assert entry["active"] is active
 
 
 def test_stranded_basins_is_empty_before_the_first_step(client):
@@ -3752,6 +3758,43 @@ def test_perihelion_change_on_circular_orbit_preserves_cache(client):
     assert world.climate_cache is not None and world.climate_cache is not cache_0
     assert world.climate_cache.forcing.eccentricity == pytest.approx(0.1)
     assert world.climate_cache.forcing.perihelion_sin_mean == pytest.approx(1.0)
+
+
+@pytest.mark.usefixtures("climate_on")
+def test_lunar_controls_update_climate_and_reject_invalid_edits_atomically(client):
+    _post_generate(client, json={
+        "seed": 14, "num_plates": 6, "climate_density": 0.5, "fluid_density": 0.5,
+        "moon_distance_km": 768800, "moon_wobble_coupling": 0.5, "obliquity_wobble_deg": 6,
+    })
+    world = _default_session.world
+    state = client.get("/world/controls").json()
+    assert state["moon_distance_km"] == 768800
+    assert state["moon_wobble_coupling"] == 0.5
+    assert state["tidal_index"] == 0.125
+    assert state["tidal_range_m"] == pytest.approx(0.536 / 8, abs=0.001)
+    assert state["effective_obliquity_wobble_deg"] > 6
+    assert state["effective_obliquity_wobble_period_years"] > 41000
+    assert any("proxy" in w for w in state["validity_warnings"])
+
+    _post_step(client, json={"years": 10000.0})
+    for edit in ({"moon_distance_km": 192200}, {"moon_wobble_coupling": 1}):
+        before = world.climate_cache.forcing.effective_axial_tilt_deg
+        response = client.post("/world/controls", json=edit)
+        assert response.status_code == 200
+        state = response.json()
+        assert edit.items() <= state.items()
+        assert state["tidal_index"] == 8
+        assert state["obliquity_wobble_deg"] == 6
+        assert state["effective_obliquity_wobble_deg"] < 6
+        assert state["effective_axial_tilt_deg"] != before
+        assert world.climate_cache.forcing.effective_axial_tilt_deg == state["effective_axial_tilt_deg"]
+
+    cache = world.climate_cache
+    for bad in ({"moon_distance_km": 0}, {"moon_wobble_coupling": 1.1}):
+        assert client.post("/world/controls", json={"moon_count": 0, **bad}).status_code == 400
+        assert client.post("/world/generate", json={"seed": 2, **bad}).status_code == 400
+    assert _default_session.world is world and world.climate_cache is cache
+    assert world.moon_count == 1
 
 
 def test_non_earth_radius_and_gravity_generate_and_invalid_stays_atomic(client):

@@ -30,6 +30,8 @@ GREENHOUSE_OPTICAL_DEPTH_EARTH = 0.62
 EARTH_OCEAN_VOLUME_M3 = 1.3324e18
 EARTH_ATMOSPHERE_PRESSURE_BAR = 1.01325
 EARTH_MOON_RADIUS_RATIO = 1.0
+EARTH_MOON_DISTANCE_KM = 384_400.0
+MOON_GM_M3_S2 = 4.9028e12  # JPL DE440, Earth's Moon (#1289).
 OBLIQUITY_WOBBLE_PERIOD_DEFAULT_YEARS = 41_000.0
 EARTH_OBLIQUITY_WOBBLE_PRESET_DEG = 1.2
 
@@ -86,6 +88,8 @@ FIELD_BOUNDS: dict[str, tuple[float, float]] = {
     "obliquity_wobble_period_years": (1000.0, 1_000_000.0),
     "moon_count": (0, 4),
     "moon_size_earth_moons": (0.0, 2.0),
+    "moon_distance_km": (0.5 * EARTH_MOON_DISTANCE_KM, 2.0 * EARTH_MOON_DISTANCE_KM),
+    "moon_wobble_coupling": (0.0, 1.0),
     "day_length_hours": (4.0, 240.0),
     "year_length_earth_years": (0.1, 20.0),
     "eccentricity": (0.0, 0.2),
@@ -108,9 +112,8 @@ def _field(world: "World | None", name: str, default: float) -> float:
     return default if world is None else float(getattr(world, name, default))
 
 
-# Every RFC 0025 planet parameter and its exact Earth default. Code paths that must remain
-# bit-identical to pre-RFC Earth behaviour (G0 parity) gate on `is_earth_default(world)`.
-EARTH_DEFAULT_FIELDS: tuple[tuple[str, float], ...] = (
+# Keep the original water bootstrap switch independent of later forcing controls (#1289).
+BOOTSTRAP_DEFAULT_FIELDS: tuple[tuple[str, float], ...] = (
     ("planet_radius_km", EARTH_RADIUS_KM),
     ("surface_gravity_m_s2", EARTH_GRAVITY_M_S2),
     ("atmosphere_pressure_bar", EARTH_ATMOSPHERE_PRESSURE_BAR),
@@ -129,13 +132,18 @@ EARTH_DEFAULT_FIELDS: tuple[tuple[str, float], ...] = (
 )
 
 
+EARTH_DEFAULT_FIELDS = BOOTSTRAP_DEFAULT_FIELDS + (
+    ("moon_distance_km", EARTH_MOON_DISTANCE_KM),
+    ("moon_wobble_coupling", 0.0),
+)
+
 # Fields that only affect a planet when eccentricity > 0. Ignoring them on circular orbits
 # avoids sending `e == 0` worlds down non-default bootstrap paths (#1290).
 _ORBIT_ORIENTATION_FIELDS = frozenset(("perihelion_longitude_deg", "precession_period_years"))
 
 
-def is_earth_default(world: "World | None") -> bool:
-    """True when every active RFC 0025 planet parameter equals its exact Earth default.
+def is_earth_default(world: "World | None", *, fields=EARTH_DEFAULT_FIELDS) -> bool:
+    """True when the selected planet parameters equal their exact Earth defaults.
 
     Ignores `perihelion_longitude_deg` and `precession_period_years` on circular orbits
     (`eccentricity == 0`), where orientation has no physical effect (#1290).
@@ -143,7 +151,7 @@ def is_earth_default(world: "World | None") -> bool:
     if world is None:
         return True
     circular = float(getattr(world, "eccentricity", 0.0)) == 0.0
-    for name, default in EARTH_DEFAULT_FIELDS:
+    for name, default in fields:
         if circular and name in _ORBIT_ORIENTATION_FIELDS:
             continue
         if float(getattr(world, name, default)) != float(default):
@@ -536,21 +544,29 @@ def pressure_factor(world: "World | None") -> float:
 
 
 def tidal_index(world: "World | None") -> float:
-    """Tidal forcing index T = count · size³, normalised to 1 for Earth's Moon."""
+    """Aligned equal-density moons, normalised to Earth's lunar tidal potential (#1289)."""
     count = _field(world, "moon_count", 1.0)
-    size = _field(world, "moon_size_earth_moons", 1.0)
-    if not all(math.isfinite(v) for v in (count, size)) or count < 0.0 or size < 0.0:
-        raise ValueError("moon count and size must be finite and nonnegative")
-    if not count.is_integer():
-        raise ValueError(f"moon_count must be an integer, got {count}")
-    return float(count) * (size / EARTH_MOON_RADIUS_RATIO) ** 3
+    size = _field(world, "moon_size_earth_moons", EARTH_MOON_RADIUS_RATIO)
+    distance = _field(world, "moon_distance_km", EARTH_MOON_DISTANCE_KM)
+    validate_field("moon_count", count)
+    validate_field("moon_size_earth_moons", size)
+    validate_field("moon_distance_km", distance)
+    return count * size**3 * (EARTH_MOON_DISTANCE_KM / distance)**3
+
+
+def tidal_range_m(world: "World | None") -> float:
+    """Ideal lunar high minus low water. The degree-two potential spans 1 to -1/2."""
+    distance_m = EARTH_MOON_DISTANCE_KM * 1000.0
+    return 1.5 * MOON_GM_M3_S2 * radius_m(world)**2 * tidal_index(world) / (
+        gravity_m_s2(world) * distance_m**3
+    )
 
 
 def tidal_erosion_factor(tidal_index_value: float) -> float:
     """Coastal wave-erosion multiplier from the tidal index (RFC 0025 §6).
 
     The 0.25 floor is a safety bound; over the supported range the reachable minimum is
-    0.5 at a moonless world (residual swell) and the factor stays below 4.0.
+    0.5 on a moonless world (residual swell). Close moons reach the 4× cap at T = 127.
     """
     t = float(tidal_index_value)
     if not math.isfinite(t) or t < 0.0:
@@ -625,6 +641,21 @@ def _clipped_sine_integral(base: float, amplitude: float, theta_a: float, theta_
     return total
 
 
+def effective_wobble(world: "World | None") -> tuple[float, float]:
+    """Return amplitude in degrees and period in Earth years, leaving the controls intact."""
+    amplitude = _field(world, "obliquity_wobble_deg", 0.0)
+    period = _field(world, "obliquity_wobble_period_years", OBLIQUITY_WOBBLE_PERIOD_DEFAULT_YEARS)
+    coupling = _field(world, "moon_wobble_coupling", 0.0)
+    if coupling == 0.0:
+        return amplitude, period
+    validate_field("moon_wobble_coupling", coupling)
+    # Exploratory response, not a resonance model (#1289). Centre on Earth and limit
+    # both shifts to 50% even for very strong tides. Use raw forcing, never capped erosion.
+    tidal = tidal_index(world)
+    scale = 1.0 + 0.5 * coupling * (1.0 - tidal) / (1.0 + tidal)
+    return amplitude * scale, period * scale
+
+
 def effective_axial_tilt_deg(
     world: "World | None",
     elapsed_years: float | None = None,
@@ -638,8 +669,7 @@ def effective_axial_tilt_deg(
     tolerance (PR #1284 review).
     """
     base = _field(world, "axial_tilt_deg", 23.5)
-    amplitude = _field(world, "obliquity_wobble_deg", 0.0)
-    period = _field(world, "obliquity_wobble_period_years", OBLIQUITY_WOBBLE_PERIOD_DEFAULT_YEARS)
+    amplitude, period = effective_wobble(world)
     t = _field(world, "elapsed_years", 0.0) if elapsed_years is None else float(elapsed_years)
     dt = _field(world, "last_step_years", 0.0) if last_step_years is None else float(last_step_years)
     if not all(math.isfinite(v) for v in (base, amplitude, period, t, dt)):
@@ -781,6 +811,13 @@ def validity_warnings(world: "World | None") -> list[str]:
             f"Implied bulk density is {density:.2f}× Earth's, outside the plausible "
             f"{DENSITY_WARNING_RANGE[0]:g}–{DENSITY_WARNING_RANGE[1]:g}× range."
         )
+    tidal = tidal_index(world)
+    if tidal > 32.0:
+        warnings.append("Tidal forcing exceeds the original 0–32 range. Wave erosion is extrapolated.")
+    if tidal_erosion_factor(tidal) == TIDAL_EROSION_FACTOR_RANGE[1]:
+        warnings.append("Wave erosion is capped at 4×. Lunar tidal range can still increase.")
+    if _field(world, "moon_wobble_coupling", 0.0) > 0.0:
+        warnings.append("Moon-driven wobble is an exploratory proxy. Changing the period can shift the phase.")
     ecc = _field(world, "eccentricity", 0.0)
     if ecc > ORBIT_ECCENTRICITY_WARNING_THRESHOLD:
         warnings.append(

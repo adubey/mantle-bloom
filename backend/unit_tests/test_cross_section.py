@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 from PIL import Image, ImageDraw
 
-from app import cross_section
+from app import cross_section, planet
 from app.elevation_lines import CRUST_TYPE_CONTINENTAL, CRUST_TYPE_OCEANIC
 from app.world import World
 from .quad_fixtures import node_points, row_plate
@@ -143,6 +143,20 @@ def test_render_returns_png_and_section_revision(section_world, monkeypatch):
     section_world.perihelion_longitude_deg = 90.0
     _, peri_meta = cross_section.render_png_base64(section_world, 0.0, 0, 320, 180)
     assert peri_meta["world_revision"] != ecc_meta["world_revision"]
+
+
+def test_moon_edit_refreshes_section_revision_at_fixed_time(section_world, monkeypatch):
+    fields = SimpleNamespace(biome_ids=np.zeros((90, 180), dtype=int))
+    monkeypatch.setattr(cross_section.climate, "require_climate", lambda _: fields)
+    section_world.obliquity_wobble_deg = 5
+    section_world.moon_wobble_coupling = 1
+    section_world.elapsed_years = 10250
+    tilt = planet.effective_axial_tilt_deg(section_world)
+    _, before = cross_section.render_png_base64(section_world, 0.0, 0, 320, 180)
+    section_world.moon_distance_km = 192200
+    _, after = cross_section.render_png_base64(section_world, 0.0, 0, 320, 180)
+    assert planet.effective_axial_tilt_deg(section_world) != tilt
+    assert before["world_revision"] != after["world_revision"]
 
 
 def test_render_keeps_sampled_crust_and_lithosphere_above_schematic_asthenosphere(monkeypatch):

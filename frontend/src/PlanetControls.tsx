@@ -1,3 +1,4 @@
+import { LIVE_PLANET_KEYS } from "./api";
 import type { PlanetDiagnostics, PlanetLiveKey, PlanetValues } from "./api";
 import { DEFAULT_PLANET_VALUES } from "./uiDefaults";
 
@@ -43,13 +44,6 @@ const PLANET_VALUE_KEYS = Object.keys(DEFAULT_PLANET_VALUES) as (keyof PlanetVal
 // HTML range inputs snap to `min + k * step`, which never lands on several exact Earth
 // defaults (radius 6371 km, gravity 9.81 m/s², 1.01325 bar, 5772 K, 23.9345 h). Without a
 // reset, dragging any of those sliders permanently leaves the exact-default short-circuit.
-const LIVE_PLANET_KEYS: PlanetLiveKey[] = [
-  "atmospherePressureBar", "greenhouseOpticalDepth", "waterInventoryMultiplier",
-  "starTemperatureK", "obliquityWobbleDeg", "obliquityWobblePeriodYears",
-  "moonCount", "moonSizeEarthMoons", "dayLengthHours", "yearLengthEarthYears",
-  "eccentricity", "perihelionLongitudeDeg",
-];
-
 function OrbitSliders({
   values,
   onChange,
@@ -86,11 +80,33 @@ function OrbitSliders({
     </>
   );
 }
-
 const resetButtonStyle = {
   background: "none", border: "1px solid #333", color: "#8b8fa3", cursor: "pointer",
   fontSize: 11, borderRadius: 4, padding: "2px 8px", marginBottom: 10,
 } as const;
+
+function MoonControls({ values, onChange }: {
+  values: PlanetValues;
+  onChange: (key: PlanetLiveKey, value: number) => void;
+}) {
+  const { moonCount, moonSizeEarthMoons, moonDistanceKm, moonWobbleCoupling } = values;
+  return (
+    <>
+      <PlanetSlider label="Moons" value={moonCount} display={String(moonCount)}
+        min={0} max={4} step={1} onChange={(v) => onChange("moonCount", v)} />
+      <PlanetSlider label="Moon radius" value={moonSizeEarthMoons} display={`${moonSizeEarthMoons.toFixed(2)}× Moon`}
+        min={0} max={2} step={0.05} onChange={(v) => onChange("moonSizeEarthMoons", v)}
+        note="Earth has one Moon with a radius of 1,737 km. All moons share its density." />
+      <PlanetSlider label="Moon distance" value={moonDistanceKm} display={`${moonDistanceKm.toLocaleString()} km`}
+        min={192200} max={768800} step={200} onChange={(v) => onChange("moonDistanceKm", v)}
+        note="Centre to centre for all moons. Earth averages 384,400 km. Orbital stability is unchecked." />
+      <PlanetSlider label="Moon influence on wobble" value={moonWobbleCoupling}
+        display={moonWobbleCoupling === 0 ? "Off" : `${+(moonWobbleCoupling * 100).toFixed(1)}%`}
+        min={0} max={1} step={0.05} onChange={(v) => onChange("moonWobbleCoupling", v)}
+        note="Off by default. A tidal index above 1 shrinks and shortens the wobble. Below 1, it grows and lengthens. Zero amplitude stays zero." />
+    </>
+  );
+}
 
 export function PlanetAdvancedSection({
   values,
@@ -132,8 +148,7 @@ export function PlanetAdvancedSection({
       <PlanetSlider label="Star temperature" value={values.starTemperatureK} display={`${Math.round(values.starTemperatureK)} K`} min={2500} max={15000} step={100} note="Blackbody colour proxy; 5772 K is the Sun." onChange={(v) => onChange("starTemperatureK", v)} />
       <PlanetSlider label="Obliquity wobble amplitude" value={values.obliquityWobbleDeg} display={`±${values.obliquityWobbleDeg.toFixed(1)}°`} min={0} max={30} step={0.5} note="Earth-like preset: 1.2° on a 41,000 yr cycle." onChange={(v) => onChange("obliquityWobbleDeg", v)} />
       <PlanetSlider label="Obliquity wobble period" value={values.obliquityWobblePeriodYears} display={`${Math.round(values.obliquityWobblePeriodYears).toLocaleString()} yr`} min={1000} max={1000000} step={1000} onChange={(v) => onChange("obliquityWobblePeriodYears", v)} />
-      <PlanetSlider label="Moons" value={values.moonCount} display={`${Math.round(values.moonCount)}`} min={0} max={4} step={1} onChange={(v) => onChange("moonCount", Math.round(v))} />
-      <PlanetSlider label="Moon size (radius × Moon)" value={values.moonSizeEarthMoons} display={`${values.moonSizeEarthMoons.toFixed(2)}×`} min={0} max={2} step={0.05} note="Drives tidal forcing index and coastal wave erosion only." onChange={(v) => onChange("moonSizeEarthMoons", v)} />
+      <MoonControls values={values} onChange={onChange} />
       <PlanetSlider label="Rotation period (sidereal)" value={values.dayLengthHours} display={`${values.dayLengthHours.toFixed(2)} h`} min={4} max={240} step={0.5} note="Earth's sidereal day is 23.9345 h; affects Coriolis and pressure belts." onChange={(v) => onChange("dayLengthHours", v)} />
       <PlanetSlider label="Year length (Earth years)" value={values.yearLengthEarthYears} display={`${values.yearLengthEarthYears.toFixed(2)} yr (${Math.round(values.yearLengthEarthYears * 365.25)} d)`} min={0.1} max={20} step={0.1} note="Saturating seasonal response on a circular orbit; sea-ice growth/melt scales per orbit." onChange={(v) => onChange("yearLengthEarthYears", v)} />
       <OrbitSliders values={values} onChange={(k, v) => onChange(k, v)} />
@@ -191,8 +206,7 @@ export function PlanetControlsTab({
       <PlanetSlider label="Star temperature" value={values.starTemperatureK} display={`${Math.round(values.starTemperatureK)} K`} min={2500} max={15000} step={100} onChange={(v) => onChange("starTemperatureK", v)} />
       <PlanetSlider label="Obliquity wobble amplitude" value={values.obliquityWobbleDeg} display={`±${values.obliquityWobbleDeg.toFixed(1)}°`} min={0} max={30} step={0.5} onChange={(v) => onChange("obliquityWobbleDeg", v)} />
       <PlanetSlider label="Obliquity wobble period" value={values.obliquityWobblePeriodYears} display={`${Math.round(values.obliquityWobblePeriodYears).toLocaleString()} yr`} min={1000} max={1000000} step={1000} onChange={(v) => onChange("obliquityWobblePeriodYears", v)} />
-      <PlanetSlider label="Moons" value={values.moonCount} display={`${Math.round(values.moonCount)}`} min={0} max={4} step={1} onChange={(v) => onChange("moonCount", Math.round(v))} />
-      <PlanetSlider label="Moon size (radius × Moon)" value={values.moonSizeEarthMoons} display={`${values.moonSizeEarthMoons.toFixed(2)}×`} min={0} max={2} step={0.05} onChange={(v) => onChange("moonSizeEarthMoons", v)} />
+      <MoonControls values={values} onChange={onChange} />
       <PlanetSlider label="Rotation period (sidereal)" value={values.dayLengthHours} display={`${values.dayLengthHours.toFixed(2)} h`} min={4} max={240} step={0.5} onChange={(v) => onChange("dayLengthHours", v)} />
       <PlanetSlider label="Year length (Earth years)" value={values.yearLengthEarthYears} display={`${values.yearLengthEarthYears.toFixed(2)} yr (${Math.round(values.yearLengthEarthYears * 365.25)} d)`} min={0.1} max={20} step={0.1} onChange={(v) => onChange("yearLengthEarthYears", v)} />
       <OrbitSliders values={values} onChange={(k, v) => onChange(k, v)} />
@@ -216,7 +230,13 @@ export function PlanetControlsTab({
           <Readout label="Implied bulk density" value={`${diagnostics.bulk_density_earth.toFixed(2)}× Earth`} />
           <Readout label="Radiative / greenhouse factor" value={`${diagnostics.radiative_factor.toFixed(3)}×`} />
           <Readout label="Spectral gain / ice contrast" value={`${diagnostics.spectral_gain.toFixed(3)} / ${diagnostics.ice_contrast.toFixed(3)}`} />
-          <Readout label="Tidal index / wave factor" value={`${diagnostics.tidal_index.toFixed(2)} / ${diagnostics.tidal_erosion_factor.toFixed(2)}×`} />
+          <Readout label="Tidal index / wave factor" value={`${diagnostics.tidal_index.toPrecision(3)} / ${diagnostics.tidal_erosion_factor.toFixed(2)}×`} />
+          <Readout label="Lunar equilibrium range" value={`${diagnostics.tidal_range_m.toPrecision(3)} m`} />
+          <div style={{ fontSize: 11, color: "#8b8fa3", marginBottom: 4 }}>
+            High to low with aligned moons. Hypothetical on dry worlds. Local tides can differ.
+          </div>
+          <Readout label="Effective wobble" value={`±${diagnostics.effective_obliquity_wobble_deg.toFixed(2)}°`} />
+          <Readout label="Effective period" value={`${Math.round(diagnostics.effective_obliquity_wobble_period_years).toLocaleString()} Earth yr`} />
           <Readout label="Effective obliquity" value={`${diagnostics.effective_axial_tilt_deg.toFixed(2)}°`} />
           <Readout label="Water boiling point" value={`${diagnostics.boiling_point_c.toFixed(1)} °C`} />
           <Readout label="Year length" value={`${diagnostics.year_length_days.toFixed(1)} Earth days`} />

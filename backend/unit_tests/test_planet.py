@@ -8,7 +8,7 @@ import pytest
 from scipy.integrate import quad
 
 from app import persistence, planet
-from app.world import World
+from app.world import World, _needs_post_bootstrap_water_rebalance
 
 
 def _world(**overrides) -> World:
@@ -133,6 +133,80 @@ def test_tidal_index_and_erosion_factor_are_monotonic_with_exact_earth_anchor():
         planet.tidal_erosion_factor(-1.0)
     with pytest.raises(ValueError):
         planet.tidal_index(_world(moon_count=1.5))
+
+
+def test_lunar_range_and_forcing_use_shared_orbit_and_planet_geometry():
+    earth = planet.tidal_range_m(_world())
+    assert earth == pytest.approx(0.536, abs=0.001)
+    for world, expected in (
+        (_world(moon_count=0), 0.0),
+        (_world(moon_size_earth_moons=0.0), 0.0),
+        (_world(moon_count=2, moon_size_earth_moons=0.5), 0.25),
+        (_world(moon_distance_km=768800), 0.125),
+        (_world(moon_distance_km=192200), 8.0),
+        (_world(moon_size_earth_moons=2, moon_distance_km=768800), 1.0),
+    ):
+        assert planet.tidal_index(world) == expected
+        assert planet.tidal_range_m(world) == pytest.approx(earth * expected)
+    assert planet.tidal_range_m(_world(planet_radius_km=12742)) == pytest.approx(4 * earth)
+    assert planet.tidal_range_m(_world(surface_gravity_m_s2=19.62)) == pytest.approx(earth / 2)
+
+
+def test_close_moons_saturate_only_wave_erosion():
+    assert planet.tidal_erosion_factor(126) < planet.tidal_erosion_factor(127) == 4.0
+    world = _world(moon_count=1, moon_size_earth_moons=2, moon_distance_km=192200,
+                   moon_wobble_coupling=1, obliquity_wobble_deg=10)
+    warnings = " ".join(planet.validity_warnings(world))
+    assert "extrapolated" in warnings and "capped" not in warnings
+    world.moon_count = 2
+    lower = planet.tidal_range_m(world)
+    amplitude, period = planet.effective_wobble(world)
+    world.moon_count = 4
+    assert planet.tidal_index(world) == 256
+    assert planet.tidal_erosion_factor(256) == 4.0
+    assert planet.tidal_range_m(world) == 2 * lower
+    assert planet.effective_wobble(world)[0] < amplitude
+    assert planet.effective_wobble(world)[1] < period
+    assert any("capped" in w for w in planet.validity_warnings(world))
+
+
+@pytest.mark.parametrize("field,bad", [
+    ("moon_distance_km", [192199, 768801, 0, math.nan, math.inf]),
+    ("moon_wobble_coupling", [-0.1, 1.1, math.nan, math.inf]),
+])
+def test_moon_bounds(field, bad):
+    for value in bad:
+        with pytest.raises(ValueError, match=field):
+            planet.validate_field(field, value)
+
+
+def test_new_moon_controls_leave_water_bootstrap_alone():
+    for world in (_world(moon_distance_km=192200), _world(moon_wobble_coupling=1)):
+        assert not planet.is_earth_default(world)
+        assert not _needs_post_bootstrap_water_rebalance(world)
+        assert planet.effective_axial_tilt_deg(world, 2000) == world.axial_tilt_deg
+    assert _needs_post_bootstrap_water_rebalance(_world(moon_count=0))
+
+
+def test_wobble_coupling_scales_both_parameters_before_analytic_averaging():
+    world = _world(axial_tilt_deg=20, obliquity_wobble_deg=6, obliquity_wobble_period_years=12000)
+    old = planet.effective_axial_tilt_deg(world, 3000, 2100)
+    world.moon_wobble_coupling = 1
+    assert planet.effective_wobble(world) == (6, 12000)
+    assert planet.effective_axial_tilt_deg(world, 3000, 2100) == old
+    world.moon_count = 3
+    assert planet.effective_wobble(world) == (4.5, 9000)
+    assert planet.effective_axial_tilt_deg(world, 2250) == pytest.approx(24.5)
+    world.moon_wobble_coupling = 0.5
+    assert planet.effective_wobble(world) == (5.25, 10500)
+    world.moon_count = 0
+    world.moon_wobble_coupling = 1
+    world.obliquity_wobble_deg = 30
+    world.obliquity_wobble_period_years = 1_000_000
+    assert planet.effective_wobble(world) == (45, 1_500_000)
+    assert planet.effective_axial_tilt_deg(world, 1_125_000) == 0
+    expected = _reference_mean_tilt(20, 45, 1_500_000, 0, 1_500_000)
+    assert planet.effective_axial_tilt_deg(world, 1_500_000, 1_500_000) == pytest.approx(expected, abs=1e-6)
 
 
 def test_wobble_complete_period_splitting_and_instantaneous_tilt():
@@ -265,6 +339,8 @@ def test_new_scalars_round_trip_and_legacy_pickle_falls_back_to_defaults():
         last_step_years=500.0,
         moon_count=3,
         moon_size_earth_moons=1.5,
+        moon_distance_km=300000,
+        moon_wobble_coupling=0.8,
         day_length_hours=36.0,
         year_length_earth_years=3.0,
         eccentricity=0.12,
@@ -283,6 +359,9 @@ def test_new_scalars_round_trip_and_legacy_pickle_falls_back_to_defaults():
     assert loaded.last_step_years == 500.0
     assert loaded.moon_count == 3
     assert loaded.moon_size_earth_moons == 1.5
+    assert loaded.moon_distance_km == 300000
+    assert loaded.moon_wobble_coupling == 0.8
+    assert planet.effective_axial_tilt_deg(loaded) == planet.effective_axial_tilt_deg(world)
     assert loaded.day_length_hours == 36.0
     assert loaded.year_length_earth_years == 3.0
     assert loaded.eccentricity == 0.12

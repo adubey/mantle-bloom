@@ -2,7 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import "./index.css";
 import {
   animateWorld, attachAnimationStream, fetchAnimationFrame, parseRecordingFrame, uploadAnimationFrame, createWorld, deleteWorld, dismissAnimationResult, fetchAnimationRecovery, fetchControls, fetchDebugScenarios, fetchEarthquakes, fetchElevationPointAt, fetchFaults, fetchLakes, fetchNodeAt, fetchPlates, fetchPointSample, fetchRivers, fetchRunState, fetchStats, fetchStatsHistory, fetchSuggestedName, fetchVolcanoes, fetchWorldSummary, fetchWorlds, generateDebugWorld, generateWorld, patchWorld, renderWorld, setRunState, stopAnimation, suggestPaintPlates, updateControls, worldLabel,
-  RunStateRefused, TUNING_MULTIPLIER_KEYS, isTessellatedView, linesFromClientRender, tessellatedField,
+  planetValuesFromControls, RunStateRefused, TUNING_MULTIPLIER_KEYS, isTessellatedView, linesFromClientRender, tessellatedField,
 } from "./api";
 import type {
   AnimateProgress, AnimateResponse, AnimationRecovery, ControlsState, DebugScenario, EarthquakeSummary, ElevationPointResponse, FaultSummary, FaultSystemSummary, LakeAtResponse, LakeSummary, MapRiverSegments, MapView, NodeAtResponse, PlanetDiagnostics, PlanetLiveControls, PlanetLiveKey, PlanetValues, PlateSummary, PointSample, Projection, RenderResponse, RiverSummary, Segment, SplitMethod, StopMode, TuningKey, TuningMultipliers, ViewerView, VolcanoSummary, WorldRecord, WorldStats, WorldSummary,
@@ -153,25 +153,7 @@ function climateDensityForDetail(detail: number): number {
   return DETAIL_CHOICES.find((d) => d.value === detail)?.climateDensity ?? detail;
 }
 
-function planetValuesFromControls(controls: ControlsState): PlanetValues {
-  return {
-    planetRadiusKm: controls.planet_radius_km,
-    surfaceGravityMS2: controls.surface_gravity_m_s2,
-    atmospherePressureBar: controls.atmosphere_pressure_bar,
-    greenhouseOpticalDepth: controls.greenhouse_optical_depth,
-    waterInventoryMultiplier: controls.water_inventory_multiplier,
-    solarMultiplier: controls.solar_multiplier,
-    starTemperatureK: controls.star_temperature_k,
-    obliquityWobbleDeg: controls.obliquity_wobble_deg,
-    obliquityWobblePeriodYears: controls.obliquity_wobble_period_years,
-    moonCount: controls.moon_count,
-    moonSizeEarthMoons: controls.moon_size_earth_moons,
-    dayLengthHours: controls.day_length_hours,
-    yearLengthEarthYears: controls.year_length_earth_years,
-    eccentricity: controls.eccentricity,
-    perihelionLongitudeDeg: controls.perihelion_longitude_deg,
-  };
-}
+
 // MIN_PLATES matches backend app/plates.py's MIN_AUTO_PLATES; the manual slider deliberately
 // runs past the auto (seed-based) MAX_AUTO_PLATES (20) up to 40, so a hand-picked value can be
 // denser than "Auto" would ever choose. The backend puts no upper clamp on an explicit
@@ -2026,21 +2008,7 @@ export default function App() {
               continentalFraction: continentalPercent / 100,
               landFraction: landPercent / 100,
               axialTiltDeg,
-              planetRadiusKm: planetGenerate.planetRadiusKm,
-              surfaceGravityMS2: planetGenerate.surfaceGravityMS2,
-              atmospherePressureBar: planetGenerate.atmospherePressureBar,
-              greenhouseOpticalDepth: planetGenerate.greenhouseOpticalDepth,
-              waterInventoryMultiplier: planetGenerate.waterInventoryMultiplier,
-              solarMultiplier: planetGenerate.solarMultiplier,
-              starTemperatureK: planetGenerate.starTemperatureK,
-              obliquityWobbleDeg: planetGenerate.obliquityWobbleDeg,
-              obliquityWobblePeriodYears: planetGenerate.obliquityWobblePeriodYears,
-              moonCount: planetGenerate.moonCount,
-              moonSizeEarthMoons: planetGenerate.moonSizeEarthMoons,
-              dayLengthHours: planetGenerate.dayLengthHours,
-              yearLengthEarthYears: planetGenerate.yearLengthEarthYears,
-              eccentricity: planetGenerate.eccentricity,
-              perihelionLongitudeDeg: planetGenerate.perihelionLongitudeDeg,
+              ...planetGenerate,
               nodeDensity: detail,
               initialSoilMaturity: initialSoilMaturityPercent / 100,
               climateDensity: climateDensityForDetail(detail),

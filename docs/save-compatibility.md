@@ -183,8 +183,12 @@ copy with ages read from the ridges and cratons at the save's time.
 (`planet_radius_km`, `surface_gravity_m_s2`, `atmosphere_pressure_bar`,
 `greenhouse_optical_depth`, `water_inventory_multiplier`, `reference_water_volume_m3`,
 `star_temperature_k`, `obliquity_wobble_deg`, `obliquity_wobble_period_years`,
-`last_step_years`, `moon_count`, `moon_size_earth_moons`, `day_length_hours` and
-`year_length_earth_years`). Older saves fall through to the class defaults. A save without
+`last_step_years`, `moon_count`, `moon_size_earth_moons`, `moon_distance_km`,
+`moon_wobble_coupling`, `day_length_hours` and
+`year_length_earth_years`). Older saves fall through to the class defaults.
+Missing lunar distance and coupling mean 384,400 km and 0 (off), preserving the original
+tides and independent wobble even with custom moons. The v5 manifest stores both inputs.
+Range and adjusted wobble are derived on demand. A save without
 `reference_water_volume_m3` backfills it from its loaded total water budget so multiplier 1.0
 keeps the saved shoreline; a saved zero reference stays zero, and new saves carry the
 generation-time snapshot. `solar_multiplier` now scales the calibrated sea-level temperature
@@ -196,7 +200,8 @@ caches stay valid. Pre-RFC saves carrying a finite but out-of-range legacy scala
 a negative `solar_multiplier` accepted by the old controls route) are clamped to the nearest
 supported bound on load. `water_inventory_multiplier` scales the reference budget at
 generation and is live-editable through `/controls`; live reductions below trapped water are
-rejected. For a non-default planet-parameter world, bootstrap ice seeded during generation is
+rejected. Changing only distance or coupling preserves the original water initialization.
+For non-default original RFC 0025 parameters, bootstrap ice seeded during generation is
 folded into the conserved budget immediately, so its t=0 shoreline can differ slightly from a
 default Earth world whose first step performs that rebalance. Issue #1290 adds
 `ClimateForcing.year_length_earth_years` (default `None` sentinel on load) and scales

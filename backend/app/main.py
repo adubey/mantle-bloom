@@ -283,7 +283,28 @@ class PaintImportRequest(BaseModel):
     image_base64: str
 
 
-class GenerateRequest(BaseModel):
+class _PlanetControlFields(BaseModel):
+    """Shared RFC 0025 planetary control fields for generate and live controls requests."""
+
+    planet_radius_km: float | None = None
+    surface_gravity_m_s2: float | None = None
+    atmosphere_pressure_bar: float | None = None
+    greenhouse_optical_depth: float | None = None
+    water_inventory_multiplier: float | None = None
+    star_temperature_k: float | None = None
+    obliquity_wobble_deg: float | None = None
+    obliquity_wobble_period_years: float | None = None
+    moon_count: int | None = None
+    moon_size_earth_moons: float | None = None
+    moon_distance_km: float | None = None
+    moon_wobble_coupling: float | None = None
+    day_length_hours: float | None = None
+    year_length_earth_years: float | None = None
+    eccentricity: float | None = None
+    perihelion_longitude_deg: float | None = None
+
+
+class GenerateRequest(_PlanetControlFields):
     seed: int = 0
     # Reorient random worlds to keep initial land outside 10-degree polar caps; ignored
     # for sketches and premade worlds.
@@ -364,22 +385,8 @@ class GenerateRequest(BaseModel):
     # the frontend sends its own default on every generate so UI worlds start with the
     # march off; None keeps the model default (march on, see World.simulate_glacier_march).
     simulate_glacier_march: bool | None = None
-    # RFC 0025 planetary parameters (Earth defaults when omitted).
-    planet_radius_km: float | None = None
-    surface_gravity_m_s2: float | None = None
-    atmosphere_pressure_bar: float | None = None
-    greenhouse_optical_depth: float | None = None
-    water_inventory_multiplier: float | None = None
+    # RFC 0025 planetary parameters (shared fields inherited from _PlanetControlFields).
     solar_multiplier: float | None = None
-    star_temperature_k: float | None = None
-    obliquity_wobble_deg: float | None = None
-    obliquity_wobble_period_years: float | None = None
-    moon_count: int | None = None
-    moon_size_earth_moons: float | None = None
-    day_length_hours: float | None = None
-    year_length_earth_years: float | None = None
-    eccentricity: float | None = None
-    perihelion_longitude_deg: float | None = None
 
 
 class StepRequest(BaseModel):
@@ -469,7 +476,7 @@ class ExportHexGridRequest(BaseModel):
     frequency: int = geodesic.DEFAULT_FREQUENCY
 
 
-class ControlsRequest(BaseModel):
+class ControlsRequest(_PlanetControlFields):
     # All optional and independently settable -- the UI's "Controls" window (see
     # StatsModal.tsx's "Controls" button) sends only whichever control the user actually
     # touched. Omitted fields leave that World attribute untouched. See World.sea_level_m/
@@ -528,22 +535,8 @@ class ControlsRequest(BaseModel):
     # Gate for the debug-only diagnostics (see World.debug_diagnostics) -- on by default for a
     # "Debugging Worlds" tab world, off/toggleable here for any other loaded save.
     debug_diagnostics: bool | None = None
-    # RFC 0025 live planetary forcing controls (Earth defaults; radius/gravity are
-    # creation-only and rejected here if they would change the world).
-    atmosphere_pressure_bar: float | None = None
-    greenhouse_optical_depth: float | None = None
-    water_inventory_multiplier: float | None = None
-    star_temperature_k: float | None = None
-    obliquity_wobble_deg: float | None = None
-    obliquity_wobble_period_years: float | None = None
-    moon_count: int | None = None
-    moon_size_earth_moons: float | None = None
-    day_length_hours: float | None = None
-    year_length_earth_years: float | None = None
-    eccentricity: float | None = None
-    perihelion_longitude_deg: float | None = None
-    planet_radius_km: float | None = None
-    surface_gravity_m_s2: float | None = None
+    # RFC 0025 live planetary forcing controls inherited from _PlanetControlFields
+    # (radius/gravity are creation-only and rejected if they would change the world).
 
 
 WIND_MODEL_CHOICES = ("cfd", "diagnostic")
@@ -1489,6 +1482,8 @@ def generate(world_id: str, req: GenerateRequest) -> StreamingResponse:
                 obliquity_wobble_period_years=req.obliquity_wobble_period_years,
                 moon_count=req.moon_count,
                 moon_size_earth_moons=req.moon_size_earth_moons,
+                moon_distance_km=req.moon_distance_km,
+                moon_wobble_coupling=req.moon_wobble_coupling,
                 day_length_hours=req.day_length_hours,
                 year_length_earth_years=req.year_length_earth_years,
                 eccentricity=req.eccentricity,
@@ -2832,8 +2827,8 @@ PLANET_CONTROL_FIELDS = (
     "planet_radius_km", "surface_gravity_m_s2", "atmosphere_pressure_bar",
     "greenhouse_optical_depth", "water_inventory_multiplier", "solar_multiplier",
     "star_temperature_k", "obliquity_wobble_deg", "obliquity_wobble_period_years",
-    "moon_count", "moon_size_earth_moons", "day_length_hours", "year_length_earth_years",
-    "eccentricity", "perihelion_longitude_deg",
+    "moon_count", "moon_size_earth_moons", "moon_distance_km", "moon_wobble_coupling",
+    "day_length_hours", "year_length_earth_years", "eccentricity", "perihelion_longitude_deg",
 )
 PLANET_CREATION_ONLY_FIELDS = ("planet_radius_km", "surface_gravity_m_s2")
 
@@ -2993,7 +2988,7 @@ def _apply_planet_controls(world: World, req: ControlsRequest) -> None:
     for name in (
         "atmosphere_pressure_bar", "greenhouse_optical_depth", "star_temperature_k",
         "obliquity_wobble_deg", "obliquity_wobble_period_years", "moon_size_earth_moons",
-        "day_length_hours", "year_length_earth_years",
+        "moon_distance_km", "moon_wobble_coupling", "day_length_hours", "year_length_earth_years",
         "eccentricity", "perihelion_longitude_deg",
     ):
         value = getattr(req, name)
@@ -3009,9 +3004,16 @@ def _apply_planet_controls(world: World, req: ControlsRequest) -> None:
 _CLIMATE_FORCING_CONTROLS = (
     "sea_level_m", "solar_multiplier", "ice_age_period_years", "wind_model", "water_inventory_multiplier",
     "atmosphere_pressure_bar", "greenhouse_optical_depth", "star_temperature_k", "obliquity_wobble_deg",
-    "obliquity_wobble_period_years", "moon_count", "moon_size_earth_moons", "day_length_hours",
-    "year_length_earth_years", "eccentricity", "perihelion_longitude_deg",
+    "obliquity_wobble_period_years", "day_length_hours", "year_length_earth_years", "eccentricity",
 )
+
+
+def _climate_forcing_key(world: World) -> tuple:
+    # Lunar edits affect climate only through tilt (#1289), and perihelion longitude has no
+    # physical effect on a circular orbit (e == 0, #1290).
+    controls = tuple(getattr(world, name) for name in _CLIMATE_FORCING_CONTROLS)
+    peri = world.perihelion_longitude_deg if world.eccentricity > 0.0 else 0.0
+    return (*controls, planet.effective_axial_tilt_deg(world), peri)
 
 
 def _apply_controls_locked(
@@ -3025,7 +3027,7 @@ def _apply_controls_locked(
     # Whether the world's climate is current before this edit: only such a world is re-solved
     # after a forcing edit, and a direct and a queued edit follow the same rule (#1295).
     had_current_climate = climate.climate_availability(world) == "available"
-    forcing_before = {name: getattr(world, name) for name in _CLIMATE_FORCING_CONTROLS}
+    forcing_before = _climate_forcing_key(world) if had_current_climate else None
     # Water is applied before sea level; if both are supplied, the level view wins last.
     _apply_planet_controls(world, req)
     if req.sea_level_m is not None:
@@ -3069,21 +3071,7 @@ def _apply_controls_locked(
         world.debug_diagnostics = req.debug_diagnostics
     for name, value in tuning_updates.items():
         setattr(world, name, float(value))
-    def _forcing_changed(name: str) -> bool:
-        # Changing perihelion longitude on a circular orbit (both old and new e == 0) has no
-        # physical effect; store it without re-solving or perturbing the bootstrap cache (#1290).
-        if (
-            name == "perihelion_longitude_deg"
-            and forcing_before["eccentricity"] == 0.0
-            and world.eccentricity == 0.0
-        ):
-            return False
-        return getattr(world, name) != forcing_before[name]
-
-    if (
-        had_current_climate and world.simulate_climate_biomes
-        and any(_forcing_changed(name) for name in _CLIMATE_FORCING_CONTROLS)
-    ):
+    if had_current_climate and world.simulate_climate_biomes and _climate_forcing_key(world) != forcing_before:
         climate.publish_climate(world, climate.compute_climate(world, *climate.grid_dimensions(world.climate_density)))
     state = _controls_state(world)
     session.set_controls_snapshot(state)
@@ -3168,6 +3156,7 @@ def planet_controls_state(world: World) -> dict:
     water = eustasy.water_inventory_readout(world)
     star = planet.star_spectrum(world.star_temperature_k)
     tidal = planet.tidal_index(world)
+    amplitude, period = planet.effective_wobble(world)
     peri_flux, aph_flux = planet.perihelion_aphelion_flux_ratios(world)
     return {
         "planet_radius_km": world.planet_radius_km,
@@ -3182,6 +3171,8 @@ def planet_controls_state(world: World) -> dict:
         "obliquity_wobble_period_years": world.obliquity_wobble_period_years,
         "moon_count": world.moon_count,
         "moon_size_earth_moons": world.moon_size_earth_moons,
+        "moon_distance_km": world.moon_distance_km,
+        "moon_wobble_coupling": world.moon_wobble_coupling,
         "day_length_hours": world.day_length_hours,
         "year_length_earth_years": world.year_length_earth_years,
         "eccentricity": world.eccentricity,
@@ -3194,6 +3185,9 @@ def planet_controls_state(world: World) -> dict:
         "ice_contrast": star.ice_contrast,
         "star_rgb": list(star.rgb),
         "tidal_index": tidal,
+        "tidal_range_m": planet.tidal_range_m(world),
+        "effective_obliquity_wobble_deg": amplitude,
+        "effective_obliquity_wobble_period_years": period,
         "tidal_erosion_factor": planet.tidal_erosion_factor(tidal),
         "radiative_factor": planet.radiative_factor(world),
         "pressure_factor": planet.pressure_factor(world),
