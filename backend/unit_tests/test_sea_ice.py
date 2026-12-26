@@ -149,6 +149,10 @@ def test_annual_balance_threshold_fixture_p1_vs_p4():
 
     assert p1.perennial_cover[0] == pytest.approx(_ramp(g1 / l1), abs=1e-12)
     assert p4.perennial_cover[0] == pytest.approx(_ramp((2.0 * g1) / (4.0 * l1)), abs=1e-12)
+    # Unclipped interior point of the ramp (P=1.5): catches capping freezing degree-days at P=1.
+    p15 = sea_ice.annual_balance(temperature, amplitude, ocean, year_length_earth_years=1.5)
+    assert 0.0 < p15.perennial_cover[0] < 1.0
+    assert p15.perennial_cover[0] == pytest.approx(_ramp(g1 / (np.sqrt(1.5) * l1)), abs=1e-12)
 
 
 def test_annual_balance_basal_loss_scales_with_period():

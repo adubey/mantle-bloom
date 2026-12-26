@@ -850,7 +850,24 @@ def test_v5_load_backfills_missing_forcing_year_length(year_length):
     np.testing.assert_array_equal(loaded_grid.perennial, fresh_grid.perennial)
     np.testing.assert_array_equal(loaded_grid.fraction, fresh_grid.fraction)
 
-    # Resave and reload keeps the backfilled forcing and classes unchanged.
+    # Point sea-ice path (sample_smooth -> balance_at) at ocean cell centers agrees with grid.
+    lats_2d, lons_2d = np.broadcast_arrays(lc.lat_deg[:, None], lc.lon_deg[None, :])
+    ocean_mask = lc.is_ocean
+    loaded_point = sea_ice.sample_smooth(loaded, lc, lats_2d[ocean_mask], lons_2d[ocean_mask], np.ones(int(ocean_mask.sum()), dtype=bool))
+    np.testing.assert_array_equal(loaded_point.perennial, fresh_grid.perennial[ocean_mask])
+    np.testing.assert_allclose(loaded_point.fraction, fresh_grid.fraction[ocean_mask], atol=1e-12)
+    if year_length == 4.0:
+        stale_grid = sea_ice.climate_grid_balance(
+            loaded, lc.lat_deg, lc.ocean_temperature_c, lc.is_ocean,
+            forcing=replace(lc.forcing, year_length_earth_years=1.0),
+        )
+        assert not np.array_equal(loaded_point.perennial, stale_grid.perennial[ocean_mask])
+
+    # Resave and reload keeps the backfilled forcing, classes, and point sea ice unchanged.
     reloaded = persistence.load_world_bytes(persistence.save_world_bytes(loaded))
     assert reloaded.climate_cache.forcing.year_length_earth_years == pytest.approx(year_length)
     np.testing.assert_array_equal(reloaded.climate_cache.biome_ids, loaded.climate_cache.biome_ids)
+    rc = reloaded.climate_cache
+    reloaded_point = sea_ice.sample_smooth(reloaded, rc, lats_2d[ocean_mask], lons_2d[ocean_mask], np.ones(int(ocean_mask.sum()), dtype=bool))
+    np.testing.assert_array_equal(reloaded_point.perennial, fresh_grid.perennial[ocean_mask])
+    np.testing.assert_allclose(reloaded_point.fraction, fresh_grid.fraction[ocean_mask], atol=1e-12)
