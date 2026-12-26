@@ -333,7 +333,7 @@ def ice_age_cooling_c(world: "World") -> float:
 
 # The heating-index -> temperature calibration (LAND_TEMP_*/WATER_TEMP_*) is in
 # insolation.py; the lapse rate is applied only here.
-LAPSE_RATE_C_PER_KM = 7.5
+LAPSE_RATE_C_PER_KM = 6.5
 
 
 def compute_land_sea_level_temperature(

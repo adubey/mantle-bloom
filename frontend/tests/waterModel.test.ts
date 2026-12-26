@@ -198,7 +198,7 @@ describe("ranges and gates", () => {
     assert.equal(judgeRange("years", real(4).rows.ice), null, "a row with no time cannot be judged");
   });
 
-  it("is right about ice shown as 830 years: centuries is right and millennia is one range off", () => {
+  it("is right about ice shown as 816 years: centuries is right and millennia is one range off", () => {
     assert.equal(judgeRange("centuries", run.rows.ice), "right");
     assert.equal(judgeRange("millennia", run.rows.ice), "near");
   });

@@ -287,7 +287,7 @@ describe("step 3: estimating", () => {
     enter(/Your estimate for Glaciers/, "days");
     assert.equal(button("Next").disabled, false, "a wrong pick does not hold the student back");
     assert.equal(screen.getAllByText(/^Further off\. The model gets /).length, 2, "the ocean's and the glaciers' picks are far off");
-    assert.ok(screen.getByText(/^One range away\. The model gets 46\.8 years\.$/), "years for 46.8 years is the range next to decades");
+    assert.ok(screen.getByText(/^One range away\. The model gets 47\.9 years\.$/), "years for 46.8 years is the range next to decades");
     assert.ok(screen.getByText(/^Further off\. The model gets 2,?610 years\.$/), "the model's value is given beside the choice that was wrong");
     assert.ok(screen.getByText(/^Right range\. The model gets 3\.9 days\.$/));
     enter(/Your estimate for Liquid ocean/, "centuries");
@@ -761,7 +761,7 @@ describe("choosing a planet", () => {
     assert.equal((document.activeElement as HTMLElement).getAttribute("aria-pressed"), "true");
   });
 
-  it("takes the made-up planet through every step, reading each row's own status: its ice has no time, so it has no choice to make", async () => {
+  it("takes the made-up planet through every step, reading each row's own status", async () => {
     const { numbers, maps } = planetApis();
     render(<WaterLesson api={numbers} mapApi={maps} />);
     click("A made-up planet");
@@ -770,11 +770,11 @@ describe("choosing a planet", () => {
     doSee();
     doRead();
     assert.ok(heading("Estimate how long water stays"));
-    // The made-up planet's ice is still draining, so it has no choice of range; the lakes do.
-    assert.equal(screen.queryByLabelText(/Your estimate for Glaciers/), null);
+    // At today's sunlight the made-up planet's ice has a time, so it has a choice too.
     enter(/Your estimate for Atmosphere/, "days");
     enter(/Your estimate for Liquid ocean/, "millennia");
     enter(/Your estimate for Lakes/, "decades");
+    enter(/Your estimate for Glaciers/, "centuries");
     next();
     await doChange();
     assert.ok(heading("What you found"));

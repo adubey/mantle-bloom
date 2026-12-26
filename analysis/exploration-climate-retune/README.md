@@ -45,24 +45,24 @@ All rain values are mm/year, area-weighted with the same regional definitions as
 
 | Metric | Earth reference | Pre-ocean (#1207 defaults) | Ocean active, old defaults | Retuned final |
 |---|---:|---:|---:|---:|
-| Global rain | 1,078 | 977.1 | 961.1 | 1,038.4 |
-| Ocean rain | 1,168 | 1,065.3 | 1,048.5 | 1,117.4 |
-| Land rain | 849 | 752.3 | 738.4 | 837.1 |
-| Near-coast land rain | 898 | 811.5 | 797.0 | 958.6 |
-| Deep-inland rain | 464 | 566.9 | 556.5 | 449.7 |
-| Equal-weight rain error (ocean/coast/inland) | — | 13.54% | 13.81% | **4.72%** |
+| Global rain | 1,078 | 977.1 | 961.1 | 1,038.8 |
+| Ocean rain | 1,168 | 1,065.3 | 1,048.5 | 1,121.5 |
+| Land rain | 849 | 752.3 | 738.4 | 827.8 |
+| Near-coast land rain | 898 | 811.5 | 797.0 | 951.8 |
+| Deep-inland rain | 464 | 566.9 | 556.5 | 460.8 |
+| Equal-weight rain error (ocean/coast/inland) | — | 13.54% | 13.81% | **3.55%** |
 
 | Köppen agreement | Earth observed-input reference | Pre-ocean (#1207 defaults) | Ocean active, old defaults | Retuned final |
 |---|---:|---:|---:|---:|
-| Exact | 55.82% | 21.04% | 20.91% | 30.60% |
-| Major group | 77.78% | 48.57% | 48.70% | **62.78%** |
-| Near match | 89.00% | 70.06% | 70.20% | **76.73%** |
+| Exact | 55.82% | 21.04% | 20.91% | 30.10% |
+| Major group | 77.78% | 48.57% | 48.70% | **62.71%** |
+| Near match | 89.00% | 70.06% | 70.20% | **76.61%** |
 
 At the final point the ocean, near-coast and deep-inland rain errors are
-−4.3%, +6.7% and −3.1% respectively, and all three are below the pre-retune
-regional errors. Near-Köppen rises 2.67 percentage points over the #1207 default
-(and 6.53 points over the ocean-active old defaults); major-group rises 14.21 and
-14.08 points respectively.
+−4.0%, +6.0% and −0.7% respectively, and all three are below the pre-retune
+regional errors. Near-Köppen rises 2.55 percentage points over the #1207 default
+(and 6.41 points over the ocean-active old defaults); major-group rises 14.14 and
+14.02 points respectively.
 
 ### Retuned production settings
 
@@ -72,7 +72,7 @@ Moisture (`MoistureParams`): `beta0=3.5`, `beta_min=0.35`, `h0_m=23822.1`,
 `tau_f_s=885.8`, `wind_speed_multiplier=2.4`.
 
 Land-temperature calibration: `LAND_TEMP_MIN_C=-32.0`,
-`LAND_TEMP_RANGE_C=68.085`, `LAPSE_RATE_C_PER_KM=7.5`,
+`LAND_TEMP_RANGE_C=68.085`, `LAPSE_RATE_C_PER_KM=6.5`,
 `AIR_TEMP_DIFFUSION_ITERATIONS=1` (water-temperature calibration unchanged).
 
 Layer structure and humidity closure remain at their #1207 defaults.
