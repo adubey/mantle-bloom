@@ -3,7 +3,7 @@ import pytest
 from scipy.spatial import cKDTree
 
 from app import lithosphere
-from app.elevation_lines import PLANET_RADIUS_KM, line_spacing_rad
+from app.elevation_lines import PLANET_RADIUS_KM
 from app.hydroclimate import climate as climate_mod, hydrology, ice_sheet
 
 _R_M = PLANET_RADIUS_KM * 1000.0
