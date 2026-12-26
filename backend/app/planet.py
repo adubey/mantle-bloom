@@ -327,8 +327,17 @@ def compose_orbital_amplitude(
     a_obl_arr = np.asarray(a_obl, dtype=float)
     a_ecc_arr = np.asarray(a_ecc, dtype=float)
     corr_arr = np.asarray(corr, dtype=float)
-    sq = np.square(a_obl_arr)
-    tmp = np.square(a_ecc_arr)
+    shape = np.broadcast_shapes(a_obl_arr.shape, a_ecc_arr.shape, corr_arr.shape)
+    if shape == ():
+        obl_s = float(a_obl_arr)
+        ecc_s = float(a_ecc_arr)
+        corr_s = float(corr_arr)
+        sq_s = max(obl_s * obl_s + ecc_s * ecc_s + 2.0 * perihelion_sin * corr_s * obl_s * ecc_s, 0.0)
+        return np.asarray(np.minimum(math.sqrt(sq_s), max_amplitude_c), dtype=float)
+    sq = np.empty(shape, dtype=float)
+    tmp = np.empty(shape, dtype=float)
+    np.square(a_obl_arr, out=sq)
+    np.square(a_ecc_arr, out=tmp)
     sq += tmp
     np.multiply(a_obl_arr, a_ecc_arr, out=tmp)
     tmp *= corr_arr
@@ -359,6 +368,7 @@ def seasonal_warm_phase_deg(
     cos_term = ecc_arr * math.cos(lon_r)
     mag = np.hypot(sin_term, cos_term)
     angle = np.degrees(np.arctan2(sin_term, cos_term)) % 360.0
+    angle = np.where(angle >= 360.0, 0.0, angle)
     return np.where(mag > 1e-12, angle, np.nan)
 
 

@@ -853,37 +853,38 @@ def _orbit_joint_extremes() -> dict:
             for period in (0.1, 20.0):
                 yf = planet.year_factor_land(SimpleNamespace(year_length_earth_years=period))
                 for cont in (0.0, 1.0):
-                    a_obl = biomes.seasonal_temp_amplitude(
-                        lats, np.full_like(lats, cont), tilt,
-                        relief_m=np.zeros_like(lats), pressure_factor=pf, year_factor=yf,
-                    )
-                    a_orb_pos = biomes.seasonal_temp_amplitude(
-                        lats, np.full_like(lats, cont), tilt,
-                        relief_m=np.zeros_like(lats), pressure_factor=pf, year_factor=yf,
-                        orbit=planet.OrbitSeason(eccentricity=0.2, perihelion_sin_mean=1.0),
-                    )
-                    a_orb_neg = biomes.seasonal_temp_amplitude(
-                        lats, np.full_like(lats, cont), tilt,
-                        relief_m=np.zeros_like(lats, ), pressure_factor=pf, year_factor=yf,
-                        orbit=planet.OrbitSeason(eccentricity=0.2, perihelion_sin_mean=-1.0),
-                    )
-                    if not (np.all(np.isfinite(a_obl)) and np.all(np.isfinite(a_orb_pos)) and np.all(np.isfinite(a_orb_neg))):
-                        all_finite = False
-                    for solar in (0.25, 2.0):
-                        for star in (2500.0, 15000.0):
-                            for tau in (0.0, 2.0):
-                                w_base = SimpleNamespace(
-                                    solar_multiplier=solar, star_temperature_k=star,
-                                    greenhouse_optical_depth=tau, eccentricity=0.0,
-                                )
-                                w_ecc = SimpleNamespace(
-                                    solar_multiplier=solar, star_temperature_k=star,
-                                    greenhouse_optical_depth=tau, eccentricity=0.2,
-                                )
-                                t_base = planet.radiative_temperature_c(w_base, base_land)
-                                t_ecc = planet.radiative_temperature_c(w_ecc, base_land)
-                                for elev in elevs:
-                                    lapse = 6.5 * (elev / 1000.0)
+                    for elev in elevs:
+                        relief = np.full_like(lats, elev)
+                        a_obl = biomes.seasonal_temp_amplitude(
+                            lats, np.full_like(lats, cont), tilt,
+                            relief_m=relief, pressure_factor=pf, year_factor=yf,
+                        )
+                        a_orb_pos = biomes.seasonal_temp_amplitude(
+                            lats, np.full_like(lats, cont), tilt,
+                            relief_m=relief, pressure_factor=pf, year_factor=yf,
+                            orbit=planet.OrbitSeason(eccentricity=0.2, perihelion_sin_mean=1.0),
+                        )
+                        a_orb_neg = biomes.seasonal_temp_amplitude(
+                            lats, np.full_like(lats, cont), tilt,
+                            relief_m=relief, pressure_factor=pf, year_factor=yf,
+                            orbit=planet.OrbitSeason(eccentricity=0.2, perihelion_sin_mean=-1.0),
+                        )
+                        if not (np.all(np.isfinite(a_obl)) and np.all(np.isfinite(a_orb_pos)) and np.all(np.isfinite(a_orb_neg))):
+                            all_finite = False
+                        lapse = 6.5 * (elev / 1000.0)
+                        for solar in (0.25, 2.0):
+                            for star in (2500.0, 15000.0):
+                                for tau in (0.0, 2.0):
+                                    w_base = SimpleNamespace(
+                                        solar_multiplier=solar, star_temperature_k=star,
+                                        greenhouse_optical_depth=tau, eccentricity=0.0,
+                                    )
+                                    w_ecc = SimpleNamespace(
+                                        solar_multiplier=solar, star_temperature_k=star,
+                                        greenhouse_optical_depth=tau, eccentricity=0.2,
+                                    )
+                                    t_base = planet.radiative_temperature_c(w_base, base_land)
+                                    t_ecc = planet.radiative_temperature_c(w_ecc, base_land)
                                     c_base = float(np.min(t_base - lapse - a_obl))
                                     c_orb = float(np.min(np.minimum(t_ecc - lapse - a_orb_pos, t_ecc - lapse - a_orb_neg)))
                                     if not (math.isfinite(c_base) and math.isfinite(c_orb)):

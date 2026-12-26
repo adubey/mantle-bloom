@@ -87,6 +87,38 @@ def test_all_land_and_all_ocean_edt_continentality_biome_parity(monkeypatch):
     assert np.all(biomes.grid_dist_to_land_rad(all_ocean) == 0.0)
 
 
+def test_eccentric_orbit_bypasses_rust_biome_dispatch(monkeypatch):
+    from app import planet
+
+    called = {"count": 0}
+
+    def _boom(*args, **kwargs):
+        called["count"] += 1
+        raise RuntimeError("rust biome dispatch reached")
+
+    monkeypatch.setattr(_biomes_rust, "smooth_biome_field_blend", _boom)
+    h, w = 8, 12
+    temp = np.full((h, w), 10.0)
+    precip = np.full((h, w), 600.0)
+    elev = np.zeros((h, w))
+    slope = np.zeros((h, w))
+    is_ocean = np.zeros((h, w), dtype=bool)
+    lat = np.linspace(45.0, -45.0, h)
+    # Circular orbit still dispatches to Rust.
+    with pytest.raises(RuntimeError, match="rust biome dispatch reached"):
+        biomes.smooth_biome_field(temp, precip, elev, slope, is_ocean, lat_deg=lat)
+    with pytest.raises(RuntimeError, match="rust biome dispatch reached"):
+        biomes.smooth_biome_field_blend(temp, precip, elev, slope, is_ocean, lat_deg=lat)
+    # Eccentric orbit runs Python for both smooth_biome_field and smooth_biome_field_blend.
+    called["count"] = 0
+    orb = planet.OrbitSeason(eccentricity=0.1, perihelion_sin_mean=1.0)
+    ids = biomes.smooth_biome_field(temp, precip, elev, slope, is_ocean, lat_deg=lat, orbit=orb)
+    blend = biomes.smooth_biome_field_blend(temp, precip, elev, slope, is_ocean, lat_deg=lat, orbit=orb)
+    assert called["count"] == 0
+    assert ids.shape == (h, w)
+    assert blend[0].shape == (h, w)
+
+
 def test_biome_kernels_match_python_at_non_earth_radius(monkeypatch):
     from app import planet
 

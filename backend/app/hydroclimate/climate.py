@@ -114,6 +114,8 @@ class ClimateForcing:
         )
 
     def seasonal_kwargs(self, surface: str = "land") -> dict[str, object]:
+        if surface not in ("land", "ocean"):
+            raise ValueError(f"surface must be 'land' or 'ocean', got {surface!r}")
         year_factor = self.year_factor_land if surface == "land" else self.year_factor_ocean
         kwargs: dict[str, object] = {
             "pressure_factor": self.pressure_factor,

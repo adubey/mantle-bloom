@@ -404,20 +404,38 @@ def test_coupled_climate_passes_annual_mean_solar_to_wind_solver(monkeypatch):
 
 
 def test_seasonal_warm_phase_and_quadrant_distinction():
-    # Tilt 0: warm season falls exactly at perihelion longitude.
+    # Tilt 0: warm season falls exactly at perihelion longitude; 0 and 360 normalize to 0.
     assert float(planet.seasonal_warm_phase_deg(0.0, 0.0, 5.0, 120.0)) == pytest.approx(120.0, abs=1e-9)
+    assert float(planet.seasonal_warm_phase_deg(0.0, 0.0, 4.0, 0.0)) == 0.0
+    assert float(planet.seasonal_warm_phase_deg(0.0, 0.0, 4.0, 360.0)) == 0.0
     # Zero resultant phasor returns NaN.
     assert math.isnan(float(planet.seasonal_warm_phase_deg(0.0, 0.0, 0.0, 90.0)))
     # e -> 0 tends to 90 deg (north) and 270 deg (south).
     assert float(planet.seasonal_warm_phase_deg(1.0, 10.0, 1e-9, 20.0)) == pytest.approx(90.0, abs=1e-6)
     assert float(planet.seasonal_warm_phase_deg(-1.0, 10.0, 1e-9, 20.0)) == pytest.approx(270.0, abs=1e-6)
-    # 30 deg and 150 deg share sin(varpi) and amplitude, but yield distinct warm phases.
-    p30 = float(planet.seasonal_warm_phase_deg(0.8, 10.0, 4.0, 30.0))
-    p150 = float(planet.seasonal_warm_phase_deg(0.8, 10.0, 4.0, 150.0))
-    assert p30 != pytest.approx(p150)
+    # 0-D scalar inputs work on NumPy 2.x without ArrayType errors.
     a30 = planet.compose_orbital_amplitude(10.0, 4.0, 0.8, math.sin(math.radians(30.0)), 100.0)
     a150 = planet.compose_orbital_amplitude(10.0, 4.0, 0.8, math.sin(math.radians(150.0)), 100.0)
     assert float(a30) == pytest.approx(float(a150), abs=1e-12)
+    # Phasor formula matches a numerical harmonic decomposition to 1e-12.
+    L = np.linspace(0.0, 2.0 * np.pi, 3600, endpoint=False)
+    a_obl, a_ecc, corr, varpi_deg = 12.0, 5.0, 0.75, 117.0
+    varpi_r = math.radians(varpi_deg)
+    annual = corr * a_obl * np.sin(L) + a_ecc * np.cos(L - varpi_r)
+    ortho = math.sqrt(1.0 - corr * corr) * a_obl * np.sin(2.0 * L)
+    rms_amp = math.sqrt(2.0 * float(np.mean((annual + ortho) ** 2)))
+    assert float(planet.compose_orbital_amplitude(a_obl, a_ecc, corr, math.sin(varpi_r), 100.0)) == pytest.approx(rms_amp, rel=1e-12)
+    # 30 deg and 150 deg share sin(varpi) and amplitude, yield distinct warm phases, and survive save/load.
+    w30 = _world(eccentricity=0.1, perihelion_longitude_deg=30.0)
+    w150 = _world(eccentricity=0.1, perihelion_longitude_deg=150.0)
+    l30 = persistence.load_world_bytes(persistence.save_world_bytes(w30))
+    l150 = persistence.load_world_bytes(persistence.save_world_bytes(w150))
+    assert l30.perihelion_longitude_deg == pytest.approx(30.0)
+    assert l150.perihelion_longitude_deg == pytest.approx(150.0)
+    assert planet.perihelion_sin_mean(l30) == pytest.approx(planet.perihelion_sin_mean(l150), abs=1e-12)
+    p30 = float(planet.seasonal_warm_phase_deg(0.8, 10.0, 4.0, l30.perihelion_longitude_deg))
+    p150 = float(planet.seasonal_warm_phase_deg(0.8, 10.0, 4.0, l150.perihelion_longitude_deg))
+    assert p30 != pytest.approx(p150)
 
 
 def test_rotation_belts_scale_and_clip_with_day_length_and_radius():

@@ -35,14 +35,14 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 from scipy.ndimage import distance_transform_edt
-
-if TYPE_CHECKING:
-    from .. import planet
 from scipy.special import erf
 from scipy.stats import rankdata
 
 from ..elevation_lines import PLANET_RADIUS_KM
 from . import _biomes_rust
+
+if TYPE_CHECKING:
+    from .. import planet
 
 # Earth's real tilt -- the reference the seasonal-amplitude synthesis is calibrated against,
 # and the default when a caller has no World handy (kept in sync with world.DEFAULT_AXIAL_TILT_DEG
@@ -345,10 +345,11 @@ def _apply_orbital_season(
     from . import insolation
 
     q_bar, corr = insolation.orbital_amplitude_inputs(lat_deg, axial_tilt_deg)
-    a_ecc = np.multiply(cont, _SEASON_CONTINENTAL_GAIN)
-    a_ecc += 1.0
-    a_ecc *= q_bar
-    a_ecc *= _SEASON_ECCENTRIC_KAPPA_C_PER_W_M2 * (2.0 * orbit.eccentricity) * seasonal_factor
+    a_ecc = (
+        (_SEASON_ECCENTRIC_KAPPA_C_PER_W_M2 * (2.0 * orbit.eccentricity) * seasonal_factor)
+        * q_bar
+        * (1.0 + _SEASON_CONTINENTAL_GAIN * cont)
+    )
     max_amp = max(float(tilt_factor), 1.0) * _SEASON_MAX_AMPLITUDE_C * seasonal_factor
     return planet.compose_orbital_amplitude(a_obl, a_ecc, corr, orbit.perihelion_sin_mean, max_amp)
 
@@ -365,20 +366,31 @@ def seasonal_temp_amplitude(
 
     When `orbit` is supplied with `eccentricity > 0`, adds the direct annual eccentric flux
     harmonic via `planet.compose_orbital_amplitude`, capped at `max(tilt_factor, 1) * 33 * sf`.
-    Precipitation seasonality (`_precip_season`) remains tilt-only (#1290)."""
+    Interior high-latitude cells already at the 33 °C limit get no extra northern boost at
+    ϖ = 90°, while their southern counterparts still shrink. Precipitation seasonality
+    (`_precip_season`) remains tilt-only (#1290)."""
     lat_deg = np.asarray(lat_deg, dtype=float)
     cont = np.clip(np.asarray(continentality, dtype=float), 0.0, 1.0)
     tilt_factor = np.clip(axial_tilt_deg / _SEASON_TILT_REFERENCE_DEG, 0.0, 1.7)
-    lat_term = _SEASON_LAT_AMPLITUDE_C * (np.abs(lat_deg) / 90.0) ** _SEASON_LAT_EXPONENT
-    amplitude = lat_term * (1.0 + _SEASON_CONTINENTAL_GAIN * cont) + _SEASON_CONTINENTAL_OFFSET_C * cont
+    # Reuse `amplitude` in-place to keep 1024x2048 orbital peak below 6 full arrays (#1290).
+    amplitude = np.abs(lat_deg)
+    amplitude /= 90.0
+    np.power(amplitude, _SEASON_LAT_EXPONENT, out=amplitude)
+    amplitude *= _SEASON_LAT_AMPLITUDE_C
+    cont_scale = np.multiply(cont, _SEASON_CONTINENTAL_GAIN)
+    cont_scale += 1.0
+    amplitude = np.multiply(amplitude, cont_scale)
+    del cont_scale
+    amplitude += np.multiply(cont, _SEASON_CONTINENTAL_OFFSET_C)
     if relief_m is not None:
         relief_km = np.clip(np.asarray(relief_m, dtype=float), 0.0, None) / 1000.0
         amplitude = amplitude + np.minimum(_SEASON_RELIEF_GAIN_C_PER_KM * relief_km, _SEASON_RELIEF_MAX_C)
     seasonal_factor = pressure_factor * year_factor
-    a_obl = tilt_factor * np.minimum(amplitude, _SEASON_MAX_AMPLITUDE_C) * seasonal_factor
+    np.minimum(amplitude, _SEASON_MAX_AMPLITUDE_C, out=amplitude)
+    amplitude *= tilt_factor * seasonal_factor
     if orbit is None or orbit.eccentricity == 0.0:
-        return a_obl
-    return _apply_orbital_season(a_obl, lat_deg, cont, axial_tilt_deg, tilt_factor, seasonal_factor, orbit)
+        return amplitude
+    return _apply_orbital_season(amplitude, lat_deg, cont, axial_tilt_deg, tilt_factor, seasonal_factor, orbit)
 
 
 def _precip_season(lat_deg: np.ndarray, season_strength: float | np.ndarray = 1.0) -> tuple[np.ndarray, np.ndarray]:

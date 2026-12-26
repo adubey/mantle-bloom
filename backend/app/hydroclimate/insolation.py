@@ -126,9 +126,7 @@ def orbital_amplitude_inputs(
     """Interpolated (q_bar_w_m2, corr) without allocating the unused H1 harmonic array (#1290)."""
     lats_tbl, qbar_tbl, _h1_tbl, corr_tbl = tilt_cycle_table(round(float(axial_tilt_deg), 6))
     lat_arr = np.asarray(lat_deg, dtype=float)
-    if lat_arr.ndim == 2 and lat_arr.shape[1] > 1 and np.all(lat_arr == lat_arr[:, :1]):
-        return np.interp(lat_arr[:, :1], lats_tbl, qbar_tbl), np.interp(lat_arr[:, :1], lats_tbl, corr_tbl)
-    return np.interp(lat_arr, lats_tbl, qbar_tbl), np.interp(lat_arr, lats_tbl, corr_tbl)
+    return _interp_by_latitude(lat_arr, lats_tbl, qbar_tbl), _interp_by_latitude(lat_arr, lats_tbl, corr_tbl)
 
 
 def compute_heating_index(lat_deg: np.ndarray, axial_tilt_deg: float, solar_multiplier: float = 1.0) -> np.ndarray:

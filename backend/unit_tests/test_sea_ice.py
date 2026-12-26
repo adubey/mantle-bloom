@@ -251,8 +251,9 @@ def test_short_year_limit_with_year_factor_ocean():
 def test_perihelion_in_northern_summer_shrinks_northern_perennial_ice():
     from app import planet
 
+    # At 67.5 N, e = 0.1, SST = +9 C: varpi = 90 deg gives seasonal ice while 270 deg stays perennial.
     lat = np.array([67.5])
-    sst = np.array([-3.0])
+    sst = np.array([9.0])
     w90 = SimpleNamespace(
         axial_tilt_deg=23.5, solar_multiplier=1.0, eccentricity=0.1,
         perihelion_longitude_deg=90.0, ice_age_period_years=0.0, elapsed_years=0.0,
@@ -266,6 +267,6 @@ def test_perihelion_in_northern_summer_shrinks_northern_perennial_ice():
     ice90 = sea_ice.balance_at(w90, lat, sst, np.array([True]), forcing=f90)
     ice270 = sea_ice.balance_at(w270, lat, sst, np.array([True]), forcing=f270)
     assert planet.orbit_season(w90) is not None
-    # Larger northern swing at 90 deg melts more summer ice than at 270 deg.
-    assert ice90.perennial_cover[0] <= ice270.perennial_cover[0]
-    assert ice90.fraction[0] <= ice270.fraction[0]
+    assert ice90.perennial.tolist() == [False]
+    assert ice90.seasonal.tolist() == [True]
+    assert ice270.perennial.tolist() == [True]
