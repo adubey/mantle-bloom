@@ -582,11 +582,20 @@ def test_orbital_amplitude_memory_stays_bounded():
     assert amp.shape == (h, w)
     assert peak < 6 * one_array
 
-    # Non-zonal grid also stays strictly below 6 full arrays via chunked composition.
+    # Non-zonal float64 and float32 grids also stay strictly below 6 full arrays via chunking.
+    for dtype in (np.float64, np.float32):
+        nz_lats = np.linspace(-89.5, 89.5, h * w, dtype=dtype).reshape(h, w)
+        tracemalloc.start()
+        nz_amp = biomes.seasonal_temp_amplitude(nz_lats, cont, 23.5, orbit=orb)
+        _cur, nz_peak = tracemalloc.get_traced_memory()
+        tracemalloc.stop()
+        assert nz_amp.shape == (h, w)
+        assert nz_peak < 6 * one_array
+
+    # Numerical check of chunk boundaries (127, 128, last row) with varying continentality.
     nz_lats = np.linspace(-89.5, 89.5, h * w).reshape(h, w)
-    tracemalloc.start()
-    nz_amp = biomes.seasonal_temp_amplitude(nz_lats, cont, 23.5, orbit=orb)
-    _cur, nz_peak = tracemalloc.get_traced_memory()
-    tracemalloc.stop()
-    assert nz_amp.shape == (h, w)
-    assert nz_peak < 6 * one_array
+    nz_cont = np.linspace(0.0, 1.0, h)[:, None] * np.linspace(0.5, 1.0, w)[None, :]
+    chunked = biomes.seasonal_temp_amplitude(nz_lats, nz_cont, 23.5, orbit=orb)
+    for row_idx in (0, 127, 128, h - 1):
+        ref = biomes.seasonal_temp_amplitude(nz_lats[row_idx], nz_cont[row_idx], 23.5, orbit=orb)
+        np.testing.assert_allclose(chunked[row_idx], ref, rtol=1e-12, atol=1e-12)

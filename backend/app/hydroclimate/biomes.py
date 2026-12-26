@@ -344,27 +344,26 @@ def _apply_orbital_season(
     from .. import planet
     from . import insolation
 
-    q_bar, corr = insolation.orbital_amplitude_inputs(lat_deg, axial_tilt_deg)
     ecc_scale = _SEASON_ECCENTRIC_KAPPA_C_PER_W_M2 * (2.0 * orbit.eccentricity) * seasonal_factor
     max_amp = max(float(tilt_factor), 1.0) * _SEASON_MAX_AMPLITUDE_C * seasonal_factor
-    # Process huge non-zonal grids in row chunks so peak scratch stays bounded (#1290).
-    if a_obl.ndim == 2 and a_obl.size > 262_144 and (
-        q_bar.shape == a_obl.shape or corr.shape == a_obl.shape
-    ):
-        shape = np.broadcast_shapes(a_obl.shape, cont.shape, q_bar.shape, corr.shape)
+    # Process huge grids in row chunks (interpolating per chunk) so peak scratch stays bounded
+    # even for float32 non-zonal latitude arrays (#1290).
+    if a_obl.ndim == 2 and a_obl.size > 262_144:
+        shape = np.broadcast_shapes(a_obl.shape, cont.shape, lat_deg.shape)
         out = np.empty(shape, dtype=float)
         step = max(1, 262_144 // max(1, shape[1]))
         for start in range(0, shape[0], step):
             stop = min(start + step, shape[0])
             c_sl = cont[start:stop] if cont.ndim == 2 and cont.shape[0] > 1 else cont
-            q_sl = q_bar[start:stop] if q_bar.ndim == 2 and q_bar.shape[0] > 1 else q_bar
-            r_sl = corr[start:stop] if corr.ndim == 2 and corr.shape[0] > 1 else corr
+            l_sl = lat_deg[start:stop] if lat_deg.ndim == 2 and lat_deg.shape[0] > 1 else lat_deg
             o_sl = a_obl[start:stop] if a_obl.shape[0] > 1 else a_obl
+            q_sl, r_sl = insolation.orbital_amplitude_inputs(l_sl, axial_tilt_deg)
             a_ecc = ecc_scale * q_sl * (1.0 + _SEASON_CONTINENTAL_GAIN * c_sl)
             out[start:stop] = planet.compose_orbital_amplitude(
                 o_sl, a_ecc, r_sl, orbit.perihelion_sin_mean, max_amp,
             )
         return out
+    q_bar, corr = insolation.orbital_amplitude_inputs(lat_deg, axial_tilt_deg)
     a_ecc = ecc_scale * q_bar * (1.0 + _SEASON_CONTINENTAL_GAIN * cont)
     return planet.compose_orbital_amplitude(a_obl, a_ecc, corr, orbit.perihelion_sin_mean, max_amp)
 
