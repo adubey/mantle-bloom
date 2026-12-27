@@ -109,8 +109,10 @@ def _spin(captured, index: float, days: float, min_depth_m: float = 0.0) -> "oce
 
 def same_momentum(state, control) -> bool:
     """Tides move heat only, so under fixed forcing every dynamical field is unchanged."""
-    fields = ("eta_m", "u_n", "u_east", "u_north", "upwelling_m_s", "divergence_s")
-    return all(np.array_equal(getattr(state, name), getattr(control, name)) for name in fields)
+    # The surface pair carries the Ekman drift and is what the app displays.
+    fields = ("eta_m", "u_n", "u_east", "u_north", "u_surf_east", "u_surf_north", "upwelling_m_s", "divergence_s")
+    return all(getattr(control, name) is not None and np.array_equal(getattr(state, name), getattr(control, name))
+               for name in fields)
 
 
 def ordering_checks(cooling: dict) -> dict:

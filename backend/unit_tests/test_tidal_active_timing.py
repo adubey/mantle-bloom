@@ -56,8 +56,11 @@ def test_integration_probe_rejects_an_inert_anchor_and_a_noisy_arm():
 
 
 def test_integration_probe_rejects_momentum_that_moved_with_the_tides():
-    fields = ("eta_m", "u_n", "u_east", "u_north", "upwelling_m_s", "divergence_s")
+    fields = ("eta_m", "u_n", "u_east", "u_north", "u_surf_east", "u_surf_north", "upwelling_m_s", "divergence_s")
     control = SimpleNamespace(**{name: np.zeros(3) for name in fields})
-    assert tidal_integration_probe.same_momentum(control, control)
-    moved = SimpleNamespace(**{**vars(control), "u_n": np.array([0.0, 1e-12, 0.0])})
-    assert not tidal_integration_probe.same_momentum(moved, control)
+    same = tidal_integration_probe.same_momentum
+    assert same(control, control)
+    for name in fields:
+        assert not same(SimpleNamespace(**{**vars(control), name: np.array([0.0, 1e-12, 0.0])}), control), name
+    missing = SimpleNamespace(**{**vars(control), "u_surf_east": None})
+    assert not same(missing, missing)
