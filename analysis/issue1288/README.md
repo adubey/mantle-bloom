@@ -28,7 +28,8 @@ each length. The whole climate solve patched to the same lengths cools the mean 
 and 1.82 K, and returning to Earth tides afterwards reproduces the Earth fields exactly.
 
 Shelf threshold: at T=256, moving eligibility to 90, 120 or 150 m changes the wet-mean sea surface
-temperature by at most 0.02 K. `tidal_calibration_probe.py` (seeds 11, 23, 47) finds nside 16 and 32
+temperature by at most 0.02 K, while the eligible share of the wet area falls from 95.9% to 94.9%.
+`tidal_calibration_probe.py` (seeds 11, 23, 47) finds nside 16 and 32
 eligibility within 1 point.
 
 ## Cost
@@ -41,8 +42,8 @@ eligibility within 1 point.
   identically when the baseline is compared with itself (8.4 s against 1.3 s on the young worlds). The
   active arm sets a 4-hour day, which appears to shorten the ocean time step; the cause is not
   confirmed. It is separate from this issue.
-- `tidal_active_timing.py` (every other control active, T=32 and T=256, climate densities 1 and 4,
-  young worlds): candidate over baseline, on the starting worlds in the smoke cohort's
-  `--start-cache` (digests 46431026, ac0ea746, d37c5be9, ee58c27a; the re-timed two are the first two). A first pass over four worlds had 13 of 16 cells within
-  1.15x and three at 1.16-1.41x, taken while other jobs loaded the machine. Re-timing the two affected
-  worlds twice, alternating backends, gave 0.93-1.04x in all 16 cells.
+- `tidal_active_timing.py` (every other control active, T=32 and T=256, climate densities 1 and 4, on
+  the four starting worlds in the smoke cohort's `--start-cache`, files `start-46431026...`,
+  `start-ac0ea746...`, `start-d37c5be9...`, `start-ee58c27a...`): candidate over baseline is
+  0.93-1.08x in all 16 cells. Two cells had a relative IQR above 5% and were quiet on a repeat. One
+  other cell was noisy only in that repeat and quiet in the first pass.

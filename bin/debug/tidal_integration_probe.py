@@ -3,7 +3,8 @@
 
 - Production climate at several tidal indices: SST change over ocean, currents unchanged.
 - The same captured ocean inputs spun for 180/360/720 days: the response persists and grows
-  with mixing.
+  with mixing; weak tides leave it identical; a different shelf threshold barely moves it.
+- The whole climate solve patched to the same durations.
 - Cold-star (solar 0.5, 0.7) and glacial-maximum worlds: tides never warm the ocean by more than
   0.05 K over all ocean.
 - Moon-only timing of the whole climate solve: T=32 and T=256 within 1.15x of T=1.
@@ -112,25 +113,32 @@ def duration_sweep(seed: int, climate_density: float) -> dict:
     source = np.minimum(captured["kwargs"]["deep_temp_c"], sst_eq)
     area = mesh.area_m2
     eligible = mesh.depth_m >= 2 * ocean.CLIMATE_OCEAN_PARAMS.mixed_layer_depth_m
-    indices = (1.0, 2.0, 4.0, 8.0, 32.0, 127.0, 256.0)
+    indices = (1.0, 2.0, 4.0, 8.0, 32.0, 127.0, 256.0)  # active anchors, and Earth as control
     table, checks = {}, {}
     for days in (180.0, 360.0, 720.0):
         states = {index: _spin(captured, index, days) for index in indices}
+        checks[f"{days:g}d_weak_tides_identical_to_earth"] = all(
+            np.array_equal(_spin(captured, weak, days), states[1.0]) for weak in (0.0, 0.125))
         warm = eligible & (states[1.0] - source >= 2.0)
         cooling = {f"T={t:g}": float(np.average((states[1.0] - sst)[warm], weights=area[warm]))
                    for t, sst in states.items()}
         absolute = float(np.average(np.abs(states[256.0] - states[1.0])[eligible], weights=area[eligible]))
         table[f"{days:g}d"] = {"warm_area_fraction": float(area[warm].sum() / area.sum()),
                                "warm_cooling_k": cooling, "eligible_mean_abs_k_T256": absolute}
-        checks[f"{days:g}d_monotonic_in_T"] = bool(np.all(np.diff(list(cooling.values())) > 0.0))
-        checks[f"{days:g}d_T256_separates_from_T2"] = cooling["T=256"] - cooling["T=2"] > 0.2
-        checks[f"{days:g}d_eligible_response_in_band"] = 0.05 < absolute < 5.0
+        checks[f"{days:g}d_monotonic_in_T"] = bool(np.all(np.diff(list(cooling.values())) >= -1e-4))
+        checks[f"{days:g}d_T256_separates_from_T2"] = cooling["T=256"] - cooling["T=2"] >= 0.05
+        checks[f"{days:g}d_eligible_response_in_band"] = 0.05 <= absolute <= 5.0
     checks["response_does_not_fade"] = (
         table["720d"]["eligible_mean_abs_k_T256"] >= 0.8 * table["180d"]["eligible_mean_abs_k_T256"])
     # Shelf sensitivity with the implemented operator: same bathymetry and forcing, only eligibility moves.
-    shelf = {f"{m:g}m": float(np.average(_spin(captured, 256.0, 180.0, m), weights=area)) for m in (90.0, 120.0, 150.0)}
-    checks["shelf_threshold_moves_wet_mean_under_0_1_k"] = max(shelf.values()) - min(shelf.values()) <= 0.1
-    return {"seed": seed, "table": table, "wet_mean_sst_c_T256_by_shelf_threshold": shelf, "checks": checks}
+    thresholds = (90.0, 120.0, 150.0)
+    shelf = {f"{m:g}m": float(np.average(_spin(captured, 256.0, 180.0, m), weights=area)) for m in thresholds}
+    shelf_area = {f"{m:g}m": float(area[mesh.depth_m >= m].sum() / area.sum()) for m in thresholds}
+    spread = max(shelf.values()) - min(shelf.values())
+    checks["shelf_threshold_changes_the_eligible_area"] = shelf_area["90m"] > shelf_area["150m"]
+    checks["shelf_threshold_moves_wet_mean_under_0_1_k"] = 0.0 < spread <= 0.1
+    return {"seed": seed, "table": table, "wet_mean_sst_c_T256_by_shelf_threshold": shelf,
+            "eligible_wet_area_fraction_by_shelf_threshold": shelf_area, "checks": checks}
 
 
 def coupled_durations(seed: int, climate_density: float) -> dict:

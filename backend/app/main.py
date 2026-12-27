@@ -3115,7 +3115,8 @@ _CLIMATE_FORCING_CONTROLS = (
 
 
 def _climate_forcing_key(world: World) -> tuple:
-    # Active forcing equivalence: effective atmosphere (#1286) + effective lunar tilt (#1289) and tidal ocean mixing (#1288),
+    # Active forcing equivalence: effective atmosphere (#1286) + effective lunar tilt
+    # (#1289) and tidal ocean mixing (#1288),
     # and perihelion longitude has no physical effect on a circular orbit (e == 0, #1290).
     atmo = planet.effective_atmosphere(world)
     atmo_keys = set(planet.ALL_ATMOSPHERE_FIELDS)
