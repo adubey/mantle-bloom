@@ -3,10 +3,12 @@
 import sys
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "bin" / "debug"))
 
+import planet_pressure_checks  # noqa: E402
 from planet_pressure_checks import solve_passes  # noqa: E402
 
 PASSING = {
@@ -35,3 +37,23 @@ def test_a_clean_solve_passes():
 ])
 def test_each_limit_fails_the_solve(name, breach):
     assert not solve_passes({**PASSING, name: breach})
+
+
+@pytest.mark.parametrize("failing", [None, 1, 2])
+def test_a_failed_intermediate_solve_fails_the_repeatability_section(monkeypatch, failing):
+    from types import SimpleNamespace
+
+    calls = []
+
+    def solve(_world, _density):
+        fields = SimpleNamespace(**{
+            name: np.zeros(1) for name in ("humidity_g_kg", "precipitation_mm", "wind_u", "wind_v")
+        })
+        calls.append(None)
+        return {"ok": len(calls) - 1 != failing, "strict_retries": 0, "seed_failures": 0}, fields
+
+    monkeypatch.setattr(planet_pressure_checks, "_solve", solve)
+    report = planet_pressure_checks._interleaved(SimpleNamespace(), 0.5)
+    assert report["earth_repeats_exactly_after_thin_and_thick"]
+    assert report["pass"] is (failing is None)
+

@@ -116,6 +116,7 @@ def _reference_checks(hmix: float) -> dict:
     heavy = field(planet.hydrostatic_atmosphere(1.01325, 2.0 * g), anomaly)
     ten = planet.hydrostatic_atmosphere(10.0, g)
     return {
+        "cap_starts_at_its_crossing": all(_cap_crossing(pressure, hmix) for pressure in PRESSURES_BAR),
         "native_wind_follows_gradient_over_density": _native_wind_response(),
         "saturation_anchors": all(anchors),
         "earth_density_and_column": bool(
@@ -137,6 +138,26 @@ def _reference_checks(hmix: float) -> dict:
         "pressure_scales_the_wind_field": bool(np.allclose(thick, base * (1e6 / 101325.0), rtol=1e-12)),
         "gravity_scales_the_thermal_term": bool(np.allclose(heavy - flat, 2.0 * (base - flat), rtol=1e-9)),
     }
+
+
+def _cap_crossing(pressure_bar: float, hmix: float) -> bool:
+    """Magnus below the temperature where `e_s = 0.9 p`, the plateau above it."""
+    atmosphere = planet.hydrostatic_atmosphere(pressure_bar, planet.EARTH_GRAVITY_M_S2)
+    p = atmosphere.pressure_pa
+    log_ratio = np.log(0.9 * p / 610.94)
+    crossing = 243.04 * log_ratio / (17.625 - log_ratio)
+    mass = atmosphere.active_mass_kg_m2(hmix)
+
+    def column(temp_c):
+        return lfpm.saturation_column(temp_c, hmix, atmosphere=atmosphere)
+
+    vapour = 610.94 * np.exp(17.625 * (crossing - 0.1) / (crossing - 0.1 + 243.04))
+    below = mass * 0.622 * vapour / (p - 0.378 * vapour)
+    plateau = mass * SATURATION_CEILING
+    return bool(
+        abs(column(crossing - 0.1) / below - 1.0) < 1e-12 and below < plateau * (1.0 - 1e-4)
+        and abs(column(crossing + 0.1) / plateau - 1.0) < 1e-12
+    )
 
 
 def _native_wind_response() -> bool:
@@ -218,6 +239,7 @@ def _solve(world: world_mod.World, climate_density: float) -> tuple[dict, object
             strict_retries=sum(s.strict_retry for s in result.seasons),
             seed_failures=sum(s.seed_failures for s in result.seasons),
             vapour_max_kg_m2=float(max(w.vapor_kg_m2.max() for w in water)),
+            cloud_max_kg_m2=float(max(w.cloud_kg_m2.max() for w in water)),
             evaporation_max_kg_m2_s=float(max(w.evaporation_kg_m2_s.max() for w in water)),
             nonnegative=all(
                 np.isfinite(field).all() and field.min() >= 0.0
@@ -239,6 +261,9 @@ def _solve(world: world_mod.World, climate_density: float) -> tuple[dict, object
     captured.update(
         temperature_min_c=float(temperatures.min()),
         temperature_max_c=float(temperatures.max()),
+        # Sea-surface extrema over wet cells only; `None` on a world with no ocean.
+        sst_min_c=float(fields.ocean_temperature_c[fields.is_ocean].min()) if fields.is_ocean.any() else None,
+        sst_max_c=float(fields.ocean_temperature_c[fields.is_ocean].max()) if fields.is_ocean.any() else None,
         humidity_max_g_kg=float(fields.humidity_g_kg.max()),
         precipitation_mean_mm=_area_mean(fields.precipitation_mm, fields.lat_deg),
         current_max_m_s=float(np.hypot(fields.current_u, fields.current_v).max()),
@@ -320,31 +345,34 @@ def _composition(base: world_mod.World, climate_density: float) -> list[dict]:
         "atmosphere_pressure_bar": 0.2,
     })
     effective = planet.effective_atmosphere(base)
-    composed = _guarded("composition_5000ppm", base, climate_density)
-    fields = base_fields = None
-    if composed["ok"]:
-        base_fields = _solve(base, climate_density)[1]
-        _apply(base, {
-            "atmosphere_pressure_bar": effective.pressure_bar,
-            "greenhouse_optical_depth": effective.greenhouse_optical_depth,
-        })
-        fields = _solve(base, climate_density)[1]
-        composed["matches_manual_effective_values"] = all(
-            np.allclose(getattr(base_fields, name), getattr(fields, name), rtol=1e-9, atol=1e-9)
-            for name in ("humidity_g_kg", "precipitation_mm", "wind_u", "wind_v")
-        )
-        composed["ok"] = composed["ok"] and composed["matches_manual_effective_values"]
+    composed, composed_fields = _guarded_with_fields("composition_5000ppm", base, climate_density)
+    _apply(base, {
+        "atmosphere_pressure_bar": effective.pressure_bar,
+        "greenhouse_optical_depth": effective.greenhouse_optical_depth,
+    })
+    manual, manual_fields = _guarded_with_fields("manual_equivalent", base, climate_density)
+    matches = composed["ok"] and manual["ok"] and all(
+        np.allclose(getattr(composed_fields, name), getattr(manual_fields, name), rtol=1e-9, atol=1e-9)
+        for name in ("humidity_g_kg", "precipitation_mm", "wind_u", "wind_v")
+    )
+    composed.update(matches_manual_effective_values=bool(matches), ok=bool(matches))
     _apply(base, {"co2_ppm": planet.EARTH_CO2_PPM,
                   "background_pressure_bar": planet.EARTH_BACKGROUND_PRESSURE_BAR})
     return [composed]
 
 
-def _guarded(name: str, world: world_mod.World, climate_density: float) -> dict:
+def _guarded_with_fields(
+    name: str, world: world_mod.World, climate_density: float,
+) -> tuple[dict, object]:
     try:
-        row, _fields = _solve(world, climate_density)
+        row, fields = _solve(world, climate_density)
     except (RuntimeError, ValueError, KeyError) as error:
-        row = {"ok": False, "error": f"{type(error).__name__}: {error}"}
-    return {"case": name, **row}
+        return {"case": name, "ok": False, "error": f"{type(error).__name__}: {error}"}, None
+    return {"case": name, **row}, fields
+
+
+def _guarded(name: str, world: world_mod.World, climate_density: float) -> dict:
+    return _guarded_with_fields(name, world, climate_density)[0]
 
 
 def _coupled(base: world_mod.World, seed: int, climate_density: float) -> dict:
@@ -357,16 +385,26 @@ def _coupled(base: world_mod.World, seed: int, climate_density: float) -> dict:
 
 
 def _interleaved(base: world_mod.World, climate_density: float) -> dict:
-    solved = []
+    solves, solved = [], []
     for pressure in (1.01325, 0.05, 10.0, 1.01325):
         _apply(base, {"atmosphere_pressure_bar": pressure})
-        solved.append(_solve(base, climate_density)[1])
+        row, fields = _guarded_with_fields(f"{pressure:g}bar", base, climate_density)
+        solves.append(_outcome(row))
+        solved.append(fields)
     _apply(base, {})
-    identical = all(
+    identical = solved[0] is not None and solved[-1] is not None and all(
         np.array_equal(getattr(solved[0], name), getattr(solved[-1], name))
         for name in ("humidity_g_kg", "precipitation_mm", "wind_u", "wind_v")
     )
-    return {"pass": identical, "earth_repeats_exactly_after_thin_and_thick": identical}
+    return {
+        "pass": bool(identical and all(solve["ok"] for solve in solves)),
+        "earth_repeats_exactly_after_thin_and_thick": bool(identical),
+        "solves": solves,
+    }
+
+
+def _outcome(row: dict) -> dict:
+    return {key: row[key] for key in ("case", "ok", "strict_retries", "seed_failures", "error") if key in row}
 
 
 def _stepped(seed: int, climate_density: float) -> dict:
@@ -395,8 +433,8 @@ def _stepped(seed: int, climate_density: float) -> dict:
             "ok": bool(cache is not None and all(
                 np.isfinite(getattr(cache, field)).all()
                 for field in ("air_temperature_c", "ocean_temperature_c", "humidity_g_kg",
-                              "precipitation_mm", "current_u", "current_v")
-            )),
+                              "precipitation_mm", "wind_u", "wind_v", "current_u", "current_v")
+            ) and cache.humidity_g_kg.min() >= 0.0 and cache.precipitation_mm.min() >= 0.0),
         })
     return {"pass": all(row["ok"] for row in rows), "cases": rows}
 
@@ -405,16 +443,21 @@ def _timing(base: world_mod.World, climate_density: float, repetitions: int = 5)
     measured = {}
     heavy = {"atmosphere_pressure_bar": 10.0, "surface_gravity_m_s2": 0.2 * planet.EARTH_GRAVITY_M_S2}
     for name, settings in (("earth", {}), ("10bar_0.2g", heavy)):
-        seconds = []
+        seconds, solves = [], []
         for _ in range(repetitions):
             _apply(base, settings)
-            seconds.append(_solve(base, climate_density)[0]["seconds"])
+            row = _guarded(name, base, climate_density)
+            solves.append(_outcome(row))
+            seconds.append(row.get("seconds", float("nan")))
         quartiles = statistics.quantiles(seconds, n=4)
-        measured[name] = {"median_s": statistics.median(seconds), "iqr_s": quartiles[2] - quartiles[0]}
+        measured[name] = {
+            "median_s": statistics.median(seconds), "iqr_s": quartiles[2] - quartiles[0], "solves": solves,
+        }
     _apply(base, {})
     ratio = measured["10bar_0.2g"]["median_s"] / measured["earth"]["median_s"]
-    # A screen, not the parent RFC's runtime gate: reported, never failed on.
-    return {"pass": True, **measured, "ratio": ratio, "over_1_15": ratio > 1.15}
+    # The ratio is a screen, not the parent RFC's runtime gate: reported, never failed on.
+    solved = all(solve["ok"] for entry in measured.values() for solve in entry["solves"])
+    return {"pass": solved, **measured, "ratio": ratio, "over_1_15": ratio > 1.15}
 
 
 def pressure_physics(base: world_mod.World, seed: int, climate_density: float) -> dict:
