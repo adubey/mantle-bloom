@@ -295,16 +295,20 @@ def test_only_excess_tidal_forcing_changes_the_ocean_parameters(monkeypatch, moo
     world = _world(seed=9, num_plates=8, steps=0)
     world.moon_distance_km = moon_distance_km
     seen = []
-    original = ocean.solve_ocean_spinup
+
+    class Forwarded(Exception):
+        pass
 
     def spy(*args, **kwargs):
         seen.append(kwargs["params"])
-        return original(*args, **kwargs)
+        raise Forwarded  # the parameters are all this test needs; skip the spin-up and moisture
 
     monkeypatch.setattr(ocean, "solve_ocean_spinup", spy)
-    fields = climate.compute_climate(world, *climate.grid_dimensions(world.climate_density))
+    forcing = climate.ClimateForcing.from_world(world)
+    with pytest.raises(Forwarded):
+        climate.compute_climate(world, *climate.grid_dimensions(world.climate_density), skip_moisture=True)
 
-    assert fields.forcing.tidal_diffusivity_m2_s == planet.tidal_diffusivity_m2_s(world)
+    assert forcing.tidal_diffusivity_m2_s == planet.tidal_diffusivity_m2_s(world)
     if active:
         assert seen[0].tidal_diffusivity_m2_s == planet.tidal_diffusivity_m2_s(world) > 0.0
     else:

@@ -76,6 +76,8 @@ EXTRA_TEST_DEPENDENCIES = {
     REPO_ROOT / "bin" / "debug" / "verify_lesson_data.py": TESTS_DIR / "test_verify_lesson_data.py",
     REPO_ROOT / "bin" / "debug" / "build_melting_lesson.py": TESTS_DIR / "test_lesson_melting.py",
     REPO_ROOT / "bin" / "debug" / "regenerate_lesson_worlds.py": TESTS_DIR / "test_regenerate_lesson_worlds.py",
+    REPO_ROOT / "bin" / "debug" / "tidal_active_timing.py": TESTS_DIR / "test_tidal_active_timing.py",
+    REPO_ROOT / "bin" / "debug" / "tidal_integration_probe.py": TESTS_DIR / "test_tidal_active_timing.py",
 }
 
 
