@@ -2127,17 +2127,17 @@ def test_hillshade_first_resize_and_empty_without_a_render_tuple():
     assert render_image._hillshade_for_world(world) is None
 
 
-@pytest.mark.parametrize("change", ["mode", "radius"])
+@pytest.mark.parametrize("change", ["mode", "radius", "gravity"])
 def test_hillshade_recomputes_surface_but_reuses_tree(change):
     from types import SimpleNamespace
     from app import planet_transition
 
     fields = {"elevation": np.tile([-10., 100., 120., 800.], 3)}
-    if change == "mode":
+    if change in ("mode", "gravity"):
         fields = {"elevation": -200., "glacier_depth": np.arange(1., 13.) * 10.}
     plate = quad_plate(1, rows=range(3), n=240, **fields)
     world = World(seed=1, plates=[plate], node_cloud_resample_mode="healpix")
-    if change == "mode":
+    if change in ("mode", "gravity"):
         points = plate.all_points_and_elevation()[0]
         world.hydrology_cache = SimpleNamespace(points=points, is_ocean=np.arange(12) % 2 == 0)
     before = render_image._hillshade_for_world(world)
@@ -2145,8 +2145,10 @@ def test_hillshade_recomputes_surface_but_reuses_tree(change):
     tree = world.node_position_tree_cache[1]
     if change == "mode":
         world.node_cloud_resample_mode = "kdtree"
+    elif change == "gravity":
+        planet_transition.apply_geometry_transition(world, surface_gravity_m_s2=8.)
     else:
-        planet_transition.apply_geometry_transition(world, planet_radius_km=3200.)
+        world.planet_radius_km = 3200.
     after = render_image._hillshade_for_world(world)
     world.node_hillshade_cache = None
     fresh = render_image._hillshade_for_world(world)
