@@ -327,9 +327,8 @@ def _solve_season(
 def _column_saturation(
     temp_c: np.ndarray, hmix_m: float, atmosphere: planet.HydrostaticAtmosphere | None,
 ) -> np.ndarray:
-    return lfpm.saturation_column(
-        np.maximum(temp_c, _COLDEST_COLUMN_C), hmix_m, atmosphere=atmosphere,
-    )
+    floored = np.where(np.isfinite(temp_c), np.maximum(temp_c, _COLDEST_COLUMN_C), temp_c)
+    return lfpm.saturation_column(floored, hmix_m, atmosphere=atmosphere)
 
 
 def _project_column_winds(

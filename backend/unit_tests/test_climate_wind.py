@@ -488,4 +488,3 @@ def test_earth_path_keeps_the_seven_step_drag_solve():
     assert legacy > 1e-11
     assert residual(planet.hydrostatic_atmosphere(1.01325, 9.81)) == legacy
     assert residual(planet.hydrostatic_atmosphere(2.0, 9.81)) <= 1e-12
-

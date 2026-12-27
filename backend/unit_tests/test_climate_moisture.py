@@ -282,5 +282,8 @@ def test_columns_colder_than_absolute_zero_are_dry_rather_than_invalid():
     column = climate_moisture._column_saturation(temps, 4059.9, None)
     np.testing.assert_array_equal(column[:3], 0.0)
     assert column[3] == lfpm.saturation_column(15.0, 4059.9)
-    with pytest.raises(ValueError, match="temp_c"):
-        climate_moisture._column_saturation(np.array([np.nan]), 4059.9, None)
+    for broken in (np.nan, np.inf, -np.inf):
+        with pytest.raises(ValueError, match="temp_c"):
+            climate_moisture._column_saturation(np.array([broken]), 4059.9, None)
+    # Off Earth the column must fit under the Earth scale height (#1287).
+    planet.hydrostatic_atmosphere(2.0, 9.81).active_mass_kg_m2(climate_moisture.DEFAULT_MOISTURE_PARAMS.hmix_m)
