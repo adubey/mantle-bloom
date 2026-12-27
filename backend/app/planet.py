@@ -369,6 +369,14 @@ def gravity_scale(world: "World | None" = None) -> float:
     return gravity_m_s2(world) / EARTH_GRAVITY_M_S2
 
 
+def erosion_gravity_scale(world: "World | None" = None) -> float:
+    """Gravity multiplier for gravity-driven erosion sources, exact 1.0 at Earth (#1291)."""
+    g = gravity_m_s2(world)
+    if g == EARTH_GRAVITY_M_S2:
+        return 1.0
+    return g / EARTH_GRAVITY_M_S2
+
+
 def crust_cap_gravity_scale(world: "World | None" = None) -> float:
     """Multiplier on crustal/mantle thickness caps: clip(g_earth / g, 0.5, 2.0)."""
     return float(min(max(EARTH_GRAVITY_M_S2 / gravity_m_s2(world), 0.5), 2.0))

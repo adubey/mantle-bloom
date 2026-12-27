@@ -886,3 +886,11 @@ def test_wobble_small_nonzero_spans_match_analytic_mean():
         expected = base + amp * math.sin(mid_phase) * (math.sin(0.5 * span) / (0.5 * span))
         actual = planet.effective_axial_tilt_deg(world, elapsed_years=t_end, last_step_years=dt)
         assert actual == pytest.approx(expected, abs=1e-6)
+
+
+def test_erosion_gravity_scale_earth_and_anchors():
+    assert planet.erosion_gravity_scale(None) == 1.0
+    assert planet.erosion_gravity_scale(_world(surface_gravity_m_s2=planet.EARTH_GRAVITY_M_S2)) == 1.0
+    for g_ratio in (0.4, 1.0, 2.0, 3.0):
+        w = _world(surface_gravity_m_s2=g_ratio * planet.EARTH_GRAVITY_M_S2)
+        assert planet.erosion_gravity_scale(w) == pytest.approx(g_ratio, rel=1e-12)
