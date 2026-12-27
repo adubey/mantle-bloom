@@ -231,16 +231,19 @@ def _migrate_legacy_planet_ranges(world: World, *, is_v5: bool = False) -> None:
         except ValueError as exc:
             if is_v5 and name in new_numeric:
                 raise CorruptSaveError(f"v5 save has invalid {name}={value!r}: {exc}") from exc
-            if name in new_defaults and isinstance(value, bool):
-                setattr(world, name, new_defaults[name])
-                continue
-            try:
-                setattr(world, name, planet.clamp_field(name, value))
-            except (TypeError, ValueError):
-                if name in new_defaults:
+            if name in new_defaults:
+                if isinstance(value, bool):
                     setattr(world, name, new_defaults[name])
                     continue
-                raise
+                try:
+                    numeric = float(value)
+                except (TypeError, ValueError):
+                    setattr(world, name, new_defaults[name])
+                    continue
+                if not np.isfinite(numeric):
+                    setattr(world, name, new_defaults[name])
+                    continue
+            setattr(world, name, planet.clamp_field(name, value))
     if getattr(world, "atmosphere_mode", planet.EARTH_ATMOSPHERE_MODE) == "composition":
         co2 = float(getattr(world, "co2_ppm", planet.EARTH_CO2_PPM))
         max_bg = planet.COMBINED_PRESSURE_BOUNDS_BAR[1] * (1.0 - co2 * 1e-6)
