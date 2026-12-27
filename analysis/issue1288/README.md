@@ -39,8 +39,8 @@ temperature (its backend is that of `3628f543`), and the alternating default-for
 against baseline `e15d7537`. The active-forcing timings ran the backend of `aaf24b51`; the ocean and
 climate solver code is the same in `3628f543`.
 
-- Moon controls only, whole climate solve: T=32 and T=256 take 0.95-1.01x the T=1 time (densities 1
-  and 4), every arm's relative IQR under 0.5%.
+- Moon controls only, whole climate solve: T=32 and T=256 take 0.94-1.01x the T=1 time (densities 1
+  and 4), every arm's relative IQR under 1%.
 - Default forcing over baseline, on the four cached starting worlds, alternating baseline and
   candidate world by world, seven repetitions per arm, three complete passes: cohort ratios
   (median of worlds) 0.99-1.02x, all 24 cells 0.96-1.05x. One arm of 48 was at 5.8% relative IQR, in

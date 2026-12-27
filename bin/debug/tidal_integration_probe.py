@@ -117,15 +117,27 @@ def same_momentum(state, control) -> bool:
 
 
 def within_sources(sst: np.ndarray, sources: tuple) -> bool:
-    """Every cell finite and inside the range of the temperatures that can reach it (roundoff 1e-9 K)."""
+    """Every cell finite and inside the range of the temperatures that can reach it (plan v2 roundoff 1e-12 K)."""
     low, high = min(np.min(s) for s in sources), max(np.max(s) for s in sources)
-    return bool(np.all(np.isfinite(sst)) and np.min(sst) >= low - 1e-9 and np.max(sst) <= high + 1e-9)
+    return bool(np.all(np.isfinite(sst)) and np.min(sst) >= low - 1e-12 and np.max(sst) <= high + 1e-12)
 
 
 def above_absolute_zero(fields) -> bool:
     """Checked per ocean cell: an average can hide, or even reward, one impossible value."""
     sst = fields.ocean_temperature_c[fields.is_ocean]
     return bool(np.all(np.isfinite(sst)) and np.all(sst > -273.15))
+
+
+def valid_moisture(fields) -> bool:
+    return all(bool(np.all(np.isfinite(v)) and np.min(v) >= 0.0)
+               for v in (fields.humidity_g_kg, fields.precipitation_mm))
+
+
+def eligible_response(states: dict, eligible: np.ndarray, area: np.ndarray) -> dict:
+    """Signed cooling C_E and absolute change R_E against T=1 over all eligible water (sweep A)."""
+    change = {f"T={t:g}": (states[1.0] - sst)[eligible] for t, sst in states.items()}
+    return {name: {key: float(np.average(fn(value), weights=area[eligible])) for key, value in change.items()}
+            for name, fn in (("eligible_cooling_k", np.asarray), ("eligible_abs_change_k", np.abs))}
 
 
 def ordering_checks(cooling: dict) -> dict:
@@ -173,9 +185,10 @@ def duration_sweep(seed: int, climate_density: float) -> dict:
         warm = eligible & (states[1.0] - source >= 2.0)
         cooling = {f"T={t:g}": float(np.average((states[1.0] - sst)[warm], weights=area[warm]))
                    for t, sst in states.items()}
-        absolute = float(np.average(np.abs(states[256.0] - states[1.0])[eligible], weights=area[eligible]))
+        response = eligible_response(states, eligible, area)
+        absolute = response["eligible_abs_change_k"]["T=256"]
         table[f"{days:g}d"] = {"warm_area_fraction": float(area[warm].sum() / area.sum()),
-                               "warm_cooling_k": cooling, "eligible_mean_abs_k_T256": absolute}
+                               "warm_cooling_k": cooling, **response, "eligible_mean_abs_k_T256": absolute}
         checks.update({f"{days:g}d_{name}": ok for name, ok in ordering_checks(cooling).items()})
         checks[f"{days:g}d_eligible_response_in_band"] = 0.05 <= absolute <= 5.0
     checks["response_does_not_fade"] = (
@@ -207,8 +220,7 @@ def coupled_durations(seed: int, climate_density: float) -> dict:
             rows[f"{days:g}d"] = {"ocean_sst_change_k": change}
             checks[f"{days:g}d_cools"] = change < -0.5
             checks[f"{days:g}d_temperatures_above_absolute_zero"] = all(map(above_absolute_zero, (base, strong)))
-            checks[f"{days:g}d_finite_nonnegative_moisture"] = all(
-                bool(np.all(np.isfinite(v)) and np.min(v) >= 0.0) for v in (strong.humidity_g_kg, strong.precipitation_mm))
+            checks[f"{days:g}d_finite_nonnegative_moisture"] = all(map(valid_moisture, (base, strong)))
     finally:
         ocean.CLIMATE_OCEAN_SPINUP_DAYS = original
     first, _, again = (_solve(world, climate_density, t) for t in (1.0, 256.0, 1.0))

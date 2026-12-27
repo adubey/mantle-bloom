@@ -70,7 +70,7 @@ def test_integration_probe_rejects_a_single_impossible_cell():
     within = tidal_integration_probe.within_sources
     sources = (np.full(4, 20.0), np.full(4, 11.0))
     assert within(np.array([20.0, 15.0, 11.0, 12.0]), sources)
-    for bad in (-300.0, 20.1, np.nan):
+    for bad in (-300.0, 20.1, 20.0 + 5e-11, np.nan):
         assert not within(np.array([20.0, 15.0, bad, 12.0]), sources), bad
 
     ocean_cells = np.array([True, True, False])
@@ -78,3 +78,14 @@ def test_integration_probe_rejects_a_single_impossible_cell():
     assert tidal_integration_probe.above_absolute_zero(fields)  # land is not an ocean temperature
     fields.ocean_temperature_c = np.array([10.0, -300.0, 0.0])
     assert not tidal_integration_probe.above_absolute_zero(fields)
+
+
+def test_integration_probe_checks_moisture_and_reports_the_whole_eligible_response():
+    valid = tidal_integration_probe.valid_moisture
+    assert valid(SimpleNamespace(humidity_g_kg=np.ones(2), precipitation_mm=np.ones(2)))
+    assert not valid(SimpleNamespace(humidity_g_kg=np.ones(2), precipitation_mm=np.array([1.0, -1.0])))
+
+    states = {1.0: np.full(3, 10.0), 8.0: np.array([9.0, 9.0, 12.0])}
+    response = tidal_integration_probe.eligible_response(states, np.ones(3, dtype=bool), np.ones(3))
+    assert response["eligible_cooling_k"]["T=8"] == 0.0
+    assert np.isclose(response["eligible_abs_change_k"]["T=8"], 4.0 / 3.0)
