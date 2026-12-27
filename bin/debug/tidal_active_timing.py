@@ -5,11 +5,12 @@ Loads saved starting worlds (for example `planet_runtime_probe.py --start-cache`
 RFC 0025 all-controls-active forcing with each moon setting, and times the whole climate solve.
 Run once per backend with the same saves, then `--compare`.
 
-    python bin/debug/tidal_active_timing.py --backend-root <tree>/backend --saves DIR --out a.json
+    python bin/debug/tidal_active_timing.py --backend-root <tree>/backend --saves DIR/*.bloom --out a.json
     python bin/debug/tidal_active_timing.py --compare a.json b.json
 """
 from __future__ import annotations
 
+import hashlib
 import statistics
 import sys
 import time
@@ -32,7 +33,8 @@ def measure(saves: list[Path], repetitions: int) -> list[dict]:
     rows = []
     for path in saves:
         for index, moon in MOONS.items():
-            world = persistence.load_world_bytes(path.read_bytes())
+            data = path.read_bytes()
+            world = persistence.load_world_bytes(data)
             for name, value in {**ACTIVE_FORCING, **moon}.items():
                 setattr(world, name, value)
             realized = planet.tidal_index(world)
@@ -46,17 +48,19 @@ def measure(saves: list[Path], repetitions: int) -> list[dict]:
                     climate.compute_climate(world, *grid_dimensions(density))
                     if run:
                         samples.append(time.perf_counter() - start)
-                rows.append({"save": path.name, "tidal_index": index, "climate_density": density,
+                rows.append({"save": path.name, "save_sha256": hashlib.sha256(data).hexdigest(), "tidal_index": index, "climate_density": density,
                              "median_s": statistics.median(samples)})
     return rows
 
 
 def compare(baseline: dict, current: dict) -> dict:
-    key = ("save", "tidal_index", "climate_density")
+    # Keyed by save contents, so two files that only share a name cannot stand in for each other.
+    key = ("save_sha256", "tidal_index", "climate_density")
     base = {tuple(r[k] for k in key): r for r in baseline["rows"]}
     cur = {tuple(r[k] for k in key): r for r in current["rows"]}
-    if set(base) != set(cur) or len(base) != len(baseline["rows"]):
-        return {"pass": False, "error": "arms do not match one to one"}
+    unique = len(base) == len(baseline["rows"]) and len(cur) == len(current["rows"])
+    if not base or not unique or set(base) != set(cur):
+        return {"pass": False, "error": "arms are empty, repeat a row or do not match one to one"}
     rows = [{**dict(zip(key, k)), "ratio": cur[k]["median_s"] / base[k]["median_s"]} for k in sorted(base)]
     return {"rows": rows, "limit": LIMIT, "pass": all(r["ratio"] <= LIMIT for r in rows)}
 
@@ -66,6 +70,8 @@ def main() -> int:
     parser.add_argument("--saves", type=Path, nargs="+", help="saved worlds")
     parser.add_argument("--repetitions", type=int, default=3)
     args = parser.parse_args()
+    if not args.compare and (args.backend_root is None or not args.saves):
+        parser.error("--backend-root and --saves are required unless --compare is given")
     return run_comparison(args, compare, lambda identity: {
         "issue": 1288, "backend": identity, "rows": measure(args.saves, args.repetitions),
     })

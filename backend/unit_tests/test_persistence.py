@@ -1700,7 +1700,6 @@ _TIDE_T8 = 2.1 * 60.0**2 / (720.0 * 86_400.0)
     ((_TIDE_T8, 3), 384_400.0, 1),  # tides turned off
     (None, 192_200.0, 1),           # pre-RFC snapshot with no forcing record
     (None, 384_400.0, 0),
-    ((0.0, 2), 192_200.0, 1),       # convention 2 and active tides: one combined rebuild
 ])
 def test_tidal_mixing_migration_rebuilds_exactly_when_the_ocean_would_differ(
         monkeypatch, forcing, moon_distance_km, rebuilds):

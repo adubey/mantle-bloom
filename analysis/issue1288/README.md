@@ -42,6 +42,7 @@ eligibility within 1 point.
   active arm sets a 4-hour day, which appears to shorten the ocean time step; the cause is not
   confirmed. It is separate from this issue.
 - `tidal_active_timing.py` (every other control active, T=32 and T=256, climate densities 1 and 4,
-  young worlds): candidate over baseline. A first pass over four worlds had 13 of 16 cells within
+  young worlds): candidate over baseline, on the starting worlds in the smoke cohort's
+  `--start-cache` (digests 46431026, ac0ea746, d37c5be9, ee58c27a; the re-timed two are the first two). A first pass over four worlds had 13 of 16 cells within
   1.15x and three at 1.16-1.41x, taken while other jobs loaded the machine. Re-timing the two affected
   worlds twice, alternating backends, gave 0.93-1.04x in all 16 cells.
