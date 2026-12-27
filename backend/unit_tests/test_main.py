@@ -92,6 +92,13 @@ def client():
         _reset_app_state()
 
 
+@pytest.fixture
+def validation_world(client):
+    # Exercise the live-world validation path without generating terrain (#1362).
+    with _default_session.lock:
+        main._set_world(_default_session, main.World(seed=0, plates=[]))
+
+
 def _decode_image(body: dict) -> Image.Image:
     return Image.open(io.BytesIO(base64.b64decode(body["image_base64"])))
 
@@ -350,11 +357,11 @@ def test_step_before_generate_returns_404(client):
     assert resp.status_code == 404
 
 
+@pytest.mark.usefixtures("validation_world")
 def test_step_rejects_invalid_years(client):
     # #557: years must be positive, finite, and under the per-request ceiling;
     # each step costs seconds of CPU regardless of its size. Non-finite values
     # go as raw bodies: httpx's json= refuses to serialize them.
-    _post_generate(client, json={"seed": 9, "num_plates": 6})
     before = _default_session.world.elapsed_years
     for years in (0, -1_000_000, main.MAX_STEP_YEARS + 1):
         resp = _post_step(client, json={"years": years})
@@ -420,8 +427,8 @@ def test_real_step_progress_lines_all_carry_phase_labels(client):
     assert {"Updating faults", "Resolving rivers and lakes", "Balancing sea level"} <= {m["phase"] for m in progress}
 
 
+@pytest.mark.usefixtures("validation_world")
 def test_animate_rejects_invalid_step_years(client):
-    _post_generate(client, json={"seed": 9, "num_plates": 6})
     for step_years in (0, -1_000_000, main.MAX_STEP_YEARS + 1):
         resp = client.post(
             "/world/animate", json={"step_years": step_years, "num_frames": 2}
@@ -434,10 +441,10 @@ def test_animate_rejects_invalid_step_years(client):
         assert resp.status_code == 400, raw
 
 
+@pytest.mark.usefixtures("validation_world")
 def test_animate_rejects_out_of_range_steps_per_frame(client):
     # #557: steps_per_frame is capped as well as floored, so a request's total
     # step count (num_frames x steps_per_frame) is bounded through both factors.
-    _post_generate(client, json={"seed": 9, "num_plates": 6})
     resp = client.post(
         "/world/animate",
         json={"step_years": 1_000_000, "steps_per_frame": main.MAX_STEPS_PER_FRAME + 1, "num_frames": 2},
@@ -890,20 +897,20 @@ def test_render_different_resolutions_produce_different_size_images(client):
     assert _decode_image(large).size == (800, 400)
 
 
+@pytest.mark.usefixtures("validation_world")
 def test_render_unknown_projection_returns_400(client):
-    _post_generate(client, json={"seed": 4, "num_plates": 6})
     resp = client.get("/world/render", params={"projection": "mercator"})
     assert resp.status_code == 400
 
 
+@pytest.mark.usefixtures("validation_world")
 def test_render_unknown_view_returns_400(client):
-    _post_generate(client, json={"seed": 4, "num_plates": 6})
     resp = client.get("/world/render", params={"view": "topographic"})
     assert resp.status_code == 400
 
 
+@pytest.mark.usefixtures("validation_world")
 def test_render_out_of_range_dimensions_return_400(client):
-    _post_generate(client, json={"seed": 4, "num_plates": 6})
     assert client.get("/world/render", params={"width": 0, "height": 100}).status_code == 400
     assert client.get("/world/render", params={"width": 100, "height": 0}).status_code == 400
     assert client.get("/world/render", params={"width": 100_000, "height": 100}).status_code == 400
@@ -938,8 +945,8 @@ def test_render_nontrivial_rotation_changes_the_image(client):
     assert identity_body["image_base64"] != rotated_body["image_base64"]
 
 
+@pytest.mark.usefixtures("validation_world")
 def test_render_malformed_rotation_returns_400(client):
-    _post_generate(client, json={"seed": 8, "num_plates": 8})
     assert client.get("/world/render", params={"rotation": "1,0,0,0,1,0,0,0"}).status_code == 400  # only 8 values
     assert client.get("/world/render", params={"rotation": "not,a,valid,rotation,matrix,at,all,here,either"}).status_code == 400
     assert client.get("/world/render", params={"rotation": "1,0,0,0,1,0,0,0,nan"}).status_code == 400
@@ -1000,8 +1007,8 @@ def test_plate_at_returns_the_owning_plate_id(client):
     assert resp.json()["plate_id"] == target["plate_id"]
 
 
+@pytest.mark.usefixtures("validation_world")
 def test_plate_at_rejects_non_finite_query(client):
-    _post_generate(client, json={"seed": 12, "num_plates": 8})
     assert client.get("/world/plate_at", params={"lat_deg": "nan", "lon_deg": 0}).status_code == 400
     assert client.get("/world/plate_at", params={"lat_deg": 0, "lon_deg": "inf"}).status_code == 400
 
@@ -1101,8 +1108,8 @@ def test_sample_at_reports_sea_ice_and_preserves_the_underlying_climate(client, 
         assert sample["sea_ice_fraction"] == 0.0
 
 
+@pytest.mark.usefixtures("validation_world")
 def test_sample_at_rejects_non_finite_query(client):
-    _post_generate(client, json={"seed": 12, "num_plates": 8})
     assert client.get("/world/sample_at", params={"lat_deg": "nan", "lon_deg": 0}).status_code == 400
     assert client.get("/world/sample_at", params={"lat_deg": 0, "lon_deg": "inf"}).status_code == 400
 
@@ -1139,8 +1146,8 @@ def test_node_at_returns_the_owning_node_phi_theta_and_creation_year(client):
     assert abs(np.linalg.norm(world_xyz) - 1.0) < 1e-9
 
 
+@pytest.mark.usefixtures("validation_world")
 def test_node_at_rejects_non_finite_query(client):
-    _post_generate(client, json={"seed": 12, "num_plates": 8})
     assert client.get("/world/node_at", params={"lat_deg": "nan", "lon_deg": 0}).status_code == 400
     assert client.get("/world/node_at", params={"lat_deg": 0, "lon_deg": "inf"}).status_code == 400
 
@@ -1169,8 +1176,8 @@ def test_node_at_reports_a_nearby_removed_point(client):
     assert far_resp.json()["removed"] is None
 
 
+@pytest.mark.usefixtures("validation_world")
 def test_elevation_point_at_rejects_non_finite_query(client):
-    _post_generate(client, json={"seed": 12, "num_plates": 8})
     assert client.get("/world/elevation_point_at", params={"lat_deg": "nan", "lon_deg": 0}).status_code == 400
     assert client.get("/world/elevation_point_at", params={"lat_deg": 0, "lon_deg": "inf"}).status_code == 400
 
@@ -1265,8 +1272,8 @@ def test_loaded_hydrology_cache_is_stale_when_external_source_fields_are_missing
     assert main._hydrology_cache_is_stale(cache)
 
 
+@pytest.mark.usefixtures("validation_world")
 def test_river_at_rejects_non_finite_query(client):
-    _post_generate(client, json={"seed": 20, "num_plates": 10, "continental_fraction": 0.5})
     assert client.get("/world/river_at", params={"lat_deg": "nan", "lon_deg": 0}).status_code == 400
     assert client.get("/world/river_at", params={"lat_deg": 0, "lon_deg": "inf"}).status_code == 400
 
@@ -1284,8 +1291,8 @@ def test_lakes_and_lake_at_are_empty_before_the_first_step(client):
 
 
 
+@pytest.mark.usefixtures("validation_world")
 def test_lake_at_rejects_non_finite_query(client):
-    _post_generate(client, json={"seed": 20, "num_plates": 10, "continental_fraction": 0.5})
     assert client.get("/world/lake_at", params={"lat_deg": "nan", "lon_deg": 0}).status_code == 400
     assert client.get("/world/lake_at", params={"lat_deg": 0, "lon_deg": "inf"}).status_code == 400
 
@@ -1300,8 +1307,8 @@ def test_faults_is_empty_right_after_generate(client):
     assert client.get("/world/fault_at", params={"lat_deg": 0, "lon_deg": 0}).json()["fault_id"] is None
 
 
+@pytest.mark.usefixtures("validation_world")
 def test_fault_at_rejects_non_finite_query(client):
-    _post_generate(client, json={"seed": 20, "num_plates": 10, "continental_fraction": 0.5})
     assert client.get("/world/fault_at", params={"lat_deg": "nan", "lon_deg": 0}).status_code == 400
     assert client.get("/world/fault_at", params={"lat_deg": 0, "lon_deg": "inf"}).status_code == 400
 
@@ -2520,24 +2527,24 @@ def test_animate_steps_per_frame_runs_every_step_but_renders_only_the_last(clien
         assert sum(1 for _ in container.decode(video=0)) == 3  # still only 3 frames encoded
 
 
+@pytest.mark.usefixtures("validation_world")
 def test_animate_rejects_zero_or_negative_steps_per_frame(client):
-    _post_generate(client, json={"seed": 9, "num_plates": 6})
     resp = client.post("/world/animate", json={"step_years": 1_000_000, "steps_per_frame": 0, "num_frames": 2})
     assert resp.status_code == 400
     resp = client.post("/world/animate", json={"step_years": 1_000_000, "steps_per_frame": -1, "num_frames": 2})
     assert resp.status_code == 400
 
 
+@pytest.mark.usefixtures("validation_world")
 def test_animate_rejects_out_of_range_frame_counts(client):
-    _post_generate(client, json={"seed": 9, "num_plates": 6})
     resp = client.post("/world/animate", json={"step_years": 1_000_000, "num_frames": 0})
     assert resp.status_code == 400
     resp = client.post("/world/animate", json={"step_years": 1_000_000, "num_frames": 10_000})
     assert resp.status_code == 400
 
 
+@pytest.mark.usefixtures("validation_world")
 def test_animate_rejects_unknown_view(client):
-    _post_generate(client, json={"seed": 9, "num_plates": 6})
     resp = client.post("/world/animate", json={"view": "not-a-real-view", "step_years": 1_000_000, "num_frames": 2})
     assert resp.status_code == 400
 
@@ -2579,8 +2586,8 @@ def test_export_hexgrid_returns_the_requested_tile_count(client):
     assert sum(1 for t in body["tiles"] if t["is_pentagon"]) == 12
 
 
+@pytest.mark.usefixtures("validation_world")
 def test_export_hexgrid_rejects_unknown_frequency(client):
-    _post_generate(client, json={"seed": 11, "num_plates": 8})
     resp = client.post("/world/export_hexgrid", json={"frequency": 5})
     assert resp.status_code == 400
 
