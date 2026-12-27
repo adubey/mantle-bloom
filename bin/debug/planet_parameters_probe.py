@@ -636,26 +636,48 @@ def probe_moons(base: world_mod.World) -> dict:
     frost_unchanged = all(abs(amount - erosion.COASTAL_EROSION_WAVE_RATE_M_PER_MYR * factor - frost_term) <= 1e-9
                           for amount, factor in zip(amounts, (factors[0], factors[1], factors[3])))
 
+    # `compute_ocean_currents` (the only consumer of `mixing_noise`) runs only when the Rust ocean
+    # solve returns None, so a spy on it alone sees nothing on an ordinary ocean world (#1288).
+    # Exercise both paths explicitly: the production solve, then a scoped forced fallback.
+    forcing_configs = ((0, 1.0), (4, 2.0))
+    production_solutions = []
     captured_mixing = []
-    original = climate.compute_ocean_currents
+    original_solve = climate.solve_ocean_climate
+    original_currents = climate.compute_ocean_currents
 
-    def spy(wind_u, wind_v, is_ocean, lat_deg, world_xyz, mixing):
+    def production_spy(*args, **kwargs):
+        solution = original_solve(*args, **kwargs)
+        production_solutions.append(solution is not None)
+        return solution
+
+    def mixing_spy(wind_u, wind_v, is_ocean, lat_deg, world_xyz, mixing):
         captured_mixing.append((float(np.min(mixing)), float(np.max(mixing))))
-        return original(wind_u, wind_v, is_ocean, lat_deg, world_xyz, mixing)
+        return original_currents(wind_u, wind_v, is_ocean, lat_deg, world_xyz, mixing)
 
-    climate.compute_ocean_currents = spy
     try:
-        for count, size in ((0, 1.0), (4, 2.0)):
+        climate.solve_ocean_climate = production_spy
+        for count, size in forcing_configs:
+            base.moon_count = count
+            base.moon_size_earth_moons = size
+            base.climate_cache = None
+            climate.compute_climate(base, *grid_dimensions(0.3), skip_moisture=True)
+        climate.solve_ocean_climate = lambda *args, **kwargs: None
+        climate.compute_ocean_currents = mixing_spy
+        for count, size in forcing_configs:
             base.moon_count = count
             base.moon_size_earth_moons = size
             base.climate_cache = None
             climate.compute_climate(base, *grid_dimensions(0.3), skip_moisture=True)
     finally:
-        climate.compute_ocean_currents = original
+        climate.solve_ocean_climate = original_solve
+        climate.compute_ocean_currents = original_currents
         base.moon_count = 1
         base.moon_size_earth_moons = 1.0
         base.climate_cache = None
-    mixing_ok = bool(captured_mixing) and all(lo == 0.5 and hi == 0.5 for lo, hi in captured_mixing)
+    production_ran = len(production_solutions) == len(forcing_configs) and all(production_solutions)
+    mixing_ok = len(captured_mixing) >= len(forcing_configs) and all(
+        lo == 0.5 and hi == 0.5 for lo, hi in captured_mixing
+    )
 
     checks = {
         "tidal_index_formula": all(
@@ -666,6 +688,7 @@ def probe_moons(base: world_mod.World) -> dict:
         "only_wave_term_changes": (
             abs(wave_difference - expected_wave_difference) <= 1e-9 and frost_unchanged
         ),
+        "production_ocean_solve_ran": production_ran,
         "mixing_noise_stays_0_5": mixing_ok,
     }
     return {
