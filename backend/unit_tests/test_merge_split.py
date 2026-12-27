@@ -886,16 +886,21 @@ def test_defragment_plates_splits_a_severed_plate_and_consumes_a_fresh_id():
 
 
 def test_defragment_plates_sheds_stranded_nodes_and_logs_it():
-    plate = _lobed_plate([(0, 10), (30, 1)], plate_id=0)  # 12 stranded nodes, below the floor
+    plate = _lobed_plate([(0, 10), (30, 1)], plate_id=5, frame=_ELSEWHERE)
+    expected, _ = _lobed_plate([(30, 1)], plate_id=5, frame=_ELSEWHERE).all_points_and_elevation()
     before = plate.node_count()
-    world = World(seed=0, plates=[plate], next_plate_id=1, node_density=1.0)
+    world = World(seed=0, plates=[plate], next_plate_id=6, node_density=1.0, elapsed_years=2e6)
 
     events = merge_split.defragment_plates(world)
 
-    assert world.next_plate_id == 1  # nothing promoted to a new plate
-    assert [p.plate_id for p in world.plates] == [0]
+    assert world.next_plate_id == 6  # nothing promoted to a new plate
+    assert [p.plate_id for p in world.plates] == [5]
     assert world.plates[0].node_count() == before - 12
-    assert events == ["Plate 0 shed 12 stranded nodes."]
+    assert events == ["Plate 5 shed 12 stranded nodes."]
+    points, times, ids = zip(*world.removed_points_log)
+    np.testing.assert_allclose(points, expected, rtol=0, atol=1e-14)
+    assert set(times) == {2e6}
+    assert set(ids) == {5}
 
 
 def test_dropped_fragments_and_defunct_plates_book_their_continental_material():

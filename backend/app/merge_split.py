@@ -965,7 +965,9 @@ def defragment_plates(world: "World") -> list[str]:
         return float(np.dot(plate.collect("mobile_cover_m"), plate.accounting_areas_m2(spacing_rad)))
 
     for plate in world.plates:
-        result = plate.defragment(world.next_plate_id, connect_radius_rad, min_fragment_nodes, world)
+        result = plate.defragment(
+            world.next_plate_id, connect_radius_rad, min_fragment_nodes, world.record_removed_points
+        )
         if result is None:
             new_plates.append(plate)
             continue

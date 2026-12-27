@@ -42,7 +42,6 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "backend"))
 from app import merge_split, plumes  # noqa: E402
-from app import plates as plates_mod  # noqa: E402
 from app import world as world_mod  # noqa: E402
 
 SCRIPT_NAME = Path(__file__).name
@@ -101,21 +100,22 @@ class BreakupTaps:
             return _merge
 
         def defrag_wrapper(original):
-            def defragment(self, next_id, connect_radius_rad, min_fragment_nodes, world):
-                old = self.plate_id
-                out = original(self, next_id, connect_radius_rad, min_fragment_nodes, world)
-                if out is not None:
-                    replacements, _, _ = out
-                    if all(r.plate_id != old for r in replacements):
-                        taps.vanished.append({"time": float(world.elapsed_years), "plate": old})
-                return out
+            def defragment_plates(world):
+                # Observe host loss where both the clock and the final plate list are available (#1373).
+                hosts = [p.plate_id for p in world.plates]
+                events = original(world)
+                survivors = {p.plate_id for p in world.plates}
+                for host in hosts:
+                    if host not in survivors:
+                        taps.vanished.append({"time": float(world.elapsed_years), "plate": host})
+                return events
 
-            return defragment
+            return defragment_plates
 
         self._wrap(plumes, "apply", apply_wrapper)
         self._wrap(merge_split, "maybe_split_plate", split_wrapper)
         self._wrap(merge_split, "_merge_plates_with_craton_audit", merge_wrapper)
-        self._wrap(plates_mod.Plate, "defragment", defrag_wrapper)
+        self._wrap(merge_split, "defragment_plates", defrag_wrapper)
 
     def uninstall(self) -> None:
         for obj, name, original in reversed(self._saved):
