@@ -4475,6 +4475,7 @@ def test_failed_solve_after_a_mixed_geometry_edit_restores_the_plates(monkeypatc
     climate.publish_climate(world, climate.compute_climate(world, *climate.grid_dimensions(0.5)))
     assert climate.climate_availability(world) == "available"
     world.hydrology_cache = SimpleNamespace()  # Only its identity matters here.
+    fill = world.partial_ocean_fill = {}  # Identity only; an empty fill holds no water.
     before = (world.climate_cache, world.hydrology_cache, world.surface_gravity_m_s2)
     gravities = [plate.surface_gravity_m_s2 for plate in world.plates]
 
@@ -4482,9 +4483,25 @@ def test_failed_solve_after_a_mixed_geometry_edit_restores_the_plates(monkeypatc
         raise RuntimeError("forced solve failure")
 
     monkeypatch.setattr(climate, "compute_climate", fail)
-    req = main.ControlsRequest(surface_gravity_m_s2=6.0, atmosphere_pressure_bar=10.0)
+    water = (world.ocean_water_volume_m3, world.sea_level_m)
+
+    # A sea level beyond the water budget is rejected after the gravity edit has been applied.
+    rejected = main.ControlsRequest(
+        surface_gravity_m_s2=6.0, atmosphere_pressure_bar=10.0, sea_level_m=30000.0,
+    )
+    with pytest.raises(main.HTTPException, match="water budget"):
+        main._apply_controls_locked(SimpleNamespace(), world, rejected, {})
+    assert (world.surface_gravity_m_s2, world.atmosphere_pressure_bar) == (before[2], 1.01325)
+    assert [plate.surface_gravity_m_s2 for plate in world.plates] == gravities
+    assert world.climate_cache is before[0] and world.hydrology_cache is before[1]
+
+    req = main.ControlsRequest(
+        surface_gravity_m_s2=6.0, atmosphere_pressure_bar=10.0, sea_level_m=-10.0,
+    )
     with pytest.raises(RuntimeError, match="forced solve failure"):
         main._apply_controls_locked(SimpleNamespace(), world, req, {})
+    assert world.partial_ocean_fill is fill
+    assert (world.ocean_water_volume_m3, world.sea_level_m) == water
     assert world.climate_cache is before[0] and world.hydrology_cache is before[1]
     assert world.surface_gravity_m_s2 == before[2]
     assert [plate.surface_gravity_m_s2 for plate in world.plates] == gravities

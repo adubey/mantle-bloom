@@ -11,6 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from enum import IntEnum
 from functools import lru_cache
+import logging
 import math
 
 import numpy as np
@@ -19,6 +20,10 @@ from .. import planet
 from ..geometry import xyz_to_latlon
 from ..healpix_grid import PLANET_RADIUS_M, HealpixGrid, build
 from . import _climate_rust, climate_grid, insolation
+
+_logger = logging.getLogger(__name__)
+# Far above rounding: a balance left here by the native iteration cap has not converged.
+_UNCONVERGED_DRAG_RESIDUAL = 1e-6
 
 _CORIOLIS_OMEGA_RAD_S = planet.LEGACY_OMEGA_RAD_S["wind"]
 _AIR_DENSITY_KG_M3 = planet.EARTH_AIR_DENSITY_KG_M3
@@ -568,6 +573,9 @@ def compute_seasonal_winds(
         )
         for idx, dec in enumerate(decs)
     )
+    worst = max(season.max_force_residual for season in seasons)
+    if worst > _UNCONVERGED_DRAG_RESIDUAL:
+        _logger.warning("wind drag balance did not converge: relative force residual %.2g", worst)
     annual_u, annual_v = remap_annual_winds(seasons, geom)
     return SeasonalWindResult(
         model=model,

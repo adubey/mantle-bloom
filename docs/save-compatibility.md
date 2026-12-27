@@ -510,3 +510,6 @@ saves; nothing new is ever written as a pickle.
   as the recycling input; Earth caches are untouched. A cached humidity state seeds the next
   solve only when its pressure and gravity match (an unrecorded one seeds only an Earth
   solve). The native extension's `API_VERSION` is `3`: rebuild it after updating.
+  "Earth" means exactly 1.01325 bar and 9.81 m/s². The live gravity slider cannot land on
+  9.81 again after an edit, so such a world stays on the general path, which can differ from
+  an unedited Earth at rounding level.

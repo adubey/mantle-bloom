@@ -442,7 +442,8 @@ def _restore_incompatible_planet_climate_cache(world: World) -> None:
     consistent forcing snapshot. A genuinely unstepped save keeps its empty cache.
     Changed thermal or melt forcing (#1286), changed tidal mixing (#1288) and, for a snapshot
     older than convention 4, a non-Earth atmosphere (#1287) do the same. Convention 4 records
-    the atmosphere it was solved in, so only its tidal mixing is checked.
+    the atmosphere it was solved in; one that no longer matches the world belongs to a pending edit,
+    which the warm-start gate already handles, so only its tidal mixing is checked.
     """
     cache = getattr(world, "climate_cache", None)
     if cache is None:
