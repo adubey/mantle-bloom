@@ -46,9 +46,10 @@ default short-circuits to the existing Earth-calibrated behaviour.
   angular wedge never folds over. On non-Earth worlds coastal wave/frost erosion follows the
   actual shoreline rather than the 0 m datum. Implied bulk density and rotational-breakup warnings
   are reported in Controls.
-- **Atmosphere and greenhouse** (`atmosphere_pressure_bar`, `greenhouse_optical_depth`): pressure
-  is a bounded seasonal heat-capacity proxy (thicker air damps seasonal temperature swings) and
-  caps saturation at low pressure; greenhouse optical depth scales the calibrated sea-level
+- **Atmosphere and greenhouse** (`atmosphere_pressure_bar`, `greenhouse_optical_depth`): surface
+  pressure sets air density, the wind's pressure field and the moisture column (see
+  [wind and rain](wind-and-rain.md#air-pressure-and-gravity)), and through a bounded proxy damps
+  seasonal temperature swings in thicker air; greenhouse optical depth scales the calibrated sea-level
   temperature in Kelvin through the shared fourth-root radiative factor. This is a grey-atmosphere
   proxy, not a CO₂ or composition model.
 - **Water inventory** (`water_inventory_multiplier`, 0–5): scales the world's reference water

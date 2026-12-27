@@ -712,7 +712,9 @@ RFC 0025 live planet fields: `atmosphere_pressure_bar`, `greenhouse_optical_dept
 `moon_wobble_coupling`, `day_length_hours`, `year_length_earth_years`, `eccentricity`,
 `perihelion_longitude_deg` and `solar_multiplier` (validated against the same ranges; `400`
 otherwise). `planet_radius_km` and `surface_gravity_m_s2` are creation-only: sending a value
-different from the world's current one returns `400` without mutating state. A live water edit
+different from the world's current one returns `400` without mutating state. Effective surface
+pressure (manual or composition) sets the wind and moisture solvers' air density and column
+mass, so `humidity_g_kg` is specific humidity over that column and falls as pressure rises. A live water edit
 below the currently trapped ice/lake/river volume returns `400`. `GET` and `POST` also return the
 derived diagnostics `planet_mass_earth`, `bulk_density_earth`, `spectral_gain`, `ice_contrast`,
 `star_rgb`, `tidal_index`, `tidal_erosion_factor`, `radiative_factor`, `pressure_factor`,

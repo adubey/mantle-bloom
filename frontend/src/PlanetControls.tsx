@@ -80,7 +80,7 @@ function AtmosphereAndAlbedoControls({
         </>
       ) : (
         <>
-          <PlanetSlider label="Atmosphere pressure (heat-capacity proxy)" value={values.atmospherePressureBar} display={`${values.atmospherePressureBar.toFixed(3)} bar`} min={0.05} max={10} step={0.05} note="Seasonal heat-capacity damping proxy; also caps saturation at low pressure." onChange={(v) => onChange("atmospherePressureBar", v)} />
+          <PlanetSlider label="Surface pressure" value={values.atmospherePressureBar} display={`${values.atmospherePressureBar.toFixed(3)} bar`} min={0.05} max={10} step={0.05} note="Sets air density and moisture: thin air has higher humidity and boils sooner. Also damps seasonal swings. Alone it changes wind speed little." onChange={(v) => onChange("atmospherePressureBar", v)} />
           <PlanetSlider label="Greenhouse effect (effective grey optical depth)" value={values.greenhouseOpticalDepth} display={values.greenhouseOpticalDepth.toFixed(2)} min={0} max={2} step={0.01} note="Grey-atmosphere proxy, not CO₂ concentration." onChange={(v) => onChange("greenhouseOpticalDepth", v)} />
         </>
       )}

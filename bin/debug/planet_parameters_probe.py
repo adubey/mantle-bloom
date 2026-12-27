@@ -26,6 +26,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from planet_gate_lib import commit, write_report  # noqa: E402
+from planet_pressure_checks import pressure_physics  # noqa: E402
 from app import persistence, planet, world as world_mod  # noqa: E402
 from app.hydroclimate import (  # noqa: E402
     biomes, climate, climate_moisture, erosion, eustasy, ice_sheet, lfpm, sea_ice,
@@ -322,10 +323,6 @@ def probe_pressure(base: world_mod.World) -> dict:
         )[0]
         amplitudes.append({"pressure_bar": pressure, "seasonal_amplitude_c": float(amplitude)})
     base.atmosphere_pressure_bar = planet.EARTH_ATMOSPHERE_PRESSURE_BAR
-    conversion = 1000.0 / (climate_moisture.AIR_DENSITY_KG_M3 * climate_moisture.DEFAULT_MOISTURE_PARAMS.hmix_m)
-    coupled_conversion = 1000.0 / planet.world_atmosphere(base).active_mass_kg_m2(
-        climate_moisture.DEFAULT_MOISTURE_PARAMS.hmix_m
-    )
     factor_values = [row["pressure_factor"] for row in factors]
     amplitude_values = [row["seasonal_amplitude_c"] for row in amplitudes]
     checks = {
@@ -334,14 +331,12 @@ def probe_pressure(base: world_mod.World) -> dict:
         "seasonal_amplitude_monotone_decreasing": all(
             a > b for a, b in zip(amplitude_values, amplitude_values[1:])
         ),
-        "specific_humidity_conversion_consistent": conversion == coupled_conversion,
     }
     return {
         "checks": checks,
         "pass": all(checks.values()),
         "pressure_factors": factors,
         "seasonal_amplitudes": amplitudes,
-        "specific_humidity_conversion_g_per_kg_per_kg_m2": conversion,
     }
 
 
@@ -1001,6 +996,8 @@ def main() -> int:
     parser.add_argument("--climate-density", type=float, default=0.5)
     parser.add_argument("--out", type=Path, default=None)
     parser.add_argument("--skip-heavy", action="store_true")
+    parser.add_argument("--pressure-only", action="store_true",
+                        help="only the #1287 surface-pressure and gravity checks")
     args = parser.parse_args()
     started = time.perf_counter()
     base = _make_world(args.seed, args.climate_density)
@@ -1013,6 +1010,16 @@ def main() -> int:
         "climate_density": args.climate_density,
         "node_density": 0.3,
     }
+    if args.pressure_only:
+        report["pressure"] = probe_pressure(base)
+        report["pressure_physics"] = pressure_physics(base, args.seed, args.climate_density)
+        report["pass"] = bool(report["pressure"]["pass"] and report["pressure_physics"]["pass"])
+        report["elapsed_seconds"] = time.perf_counter() - started
+        if args.out is not None:
+            write_report(args.out, report)
+        else:
+            sys.stdout.write(json.dumps(report, indent=2) + "\n")
+        return 0 if report["pass"] else 1
     report["radiation_star"] = probe_radiation_star(base, args.seed, args.climate_density)
     if not args.skip_heavy:
         report["joint_extremes"] = probe_joint_extremes(base, args.climate_density)

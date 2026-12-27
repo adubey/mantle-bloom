@@ -848,7 +848,8 @@ worldsketch.py       parses an outline sketch (Generate World's "Premade worlds"
 world.py             World/Plate orchestration: generate_world, step_world
 planet.py            per-world planetary parameters (RFC 0025): canonical Earth constants,
                      supported ranges/validation, and pure helpers for the radiative/greenhouse/
-                     star, pressure, lunar equilibrium range, tidal wave erosion, moon-adjusted
+                     star, pressure (seasonal damping and the hydrostatic reference atmosphere the wind and
+                     moisture solvers use), lunar equilibrium range, tidal wave erosion, moon-adjusted
                      obliquity wobble, year response and
                      validity-warning channels
 initial_rock_ages.py Starting rock ages, varying with ridge and craton distance within plates

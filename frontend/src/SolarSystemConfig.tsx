@@ -221,7 +221,7 @@ function PlanetInspector({
           onChange={(v) => onPlanetChange("waterInventoryMultiplier", v)}
         />
         <InspectorSlider
-          label="Atmosphere pressure"
+          label="Surface pressure"
           value={planet.atmospherePressureBar}
           display={`${planet.atmospherePressureBar.toFixed(2)} bar`}
           min={0.05}
