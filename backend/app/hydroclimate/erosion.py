@@ -1942,15 +1942,22 @@ def _capture_in_lakes(retain_fraction: np.ndarray, lake_depth: np.ndarray, is_oc
     return np.where(captured, 1.0, retain_fraction)
 
 
-def _weathering_humidity_norm(world: "World", humidity_g_kg: np.ndarray) -> np.ndarray:
+def _weathering_humidity_norm(
+    humidity_g_kg: np.ndarray, forcing: "climate.ClimateForcing | None",
+) -> np.ndarray:
     """Weathering's moisture factor in [0, 1], from specific humidity (#1287).
 
     The coefficient was calibrated against the vapour column. Specific humidity is that
     column over the air mass, so a thicker atmosphere dilutes it at the same water content:
     rescale by the air mass before normalising. Earth's ratio is exactly 1.
     """
-    atmosphere = planet.world_atmosphere(world)
     norm = humidity_g_kg / HUMIDITY_REFERENCE_G_KG
+    pressure_bar = getattr(forcing, "effective_pressure_bar", None)
+    gravity = getattr(forcing, "surface_gravity_m_s2", None)
+    # The atmosphere the humidity was solved in; unrecorded snapshots are read as Earth's.
+    if pressure_bar is None or gravity is None:
+        return np.clip(norm, 0.0, 1.0)
+    atmosphere = planet.hydrostatic_atmosphere(pressure_bar, gravity)
     if not atmosphere.is_earth:
         hmix_m = climate_moisture.DEFAULT_MOISTURE_PARAMS.hmix_m
         norm = norm * (atmosphere.active_mass_kg_m2(hmix_m) / (planet.EARTH_AIR_DENSITY_KG_M3 * hmix_m))
@@ -2074,7 +2081,7 @@ def apply_erosion(
     # World's field group). Applied right where each term is formed so every downstream cap/
     # split/isostasy step just sees a scaled amount and stays self-consistent.
     rain = RAIN_EROSION_COEFFICIENT * world.rain_erosion_multiplier * slope * (precipitation_mm / 1000.0) * dt_myr
-    humidity_norm = _weathering_humidity_norm(world, humidity)
+    humidity_norm = _weathering_humidity_norm(humidity, fields.forcing)
     relief_factor = np.clip(slope / WEATHERING_RELIEF_REFERENCE_SLOPE, 0.0, 1.0)
     weathering = WEATHERING_COEFFICIENT * world.wind_erosion_multiplier * wind_speed * humidity_norm * relief_factor * dt_myr
     ice_factor = np.clip(prior_glacier_depth / GLACIER_EROSION_REFERENCE_DEPTH_M, 0.0, GLACIER_EROSION_MAX_FACTOR)

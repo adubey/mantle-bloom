@@ -291,7 +291,9 @@ def _same_atmosphere(forcing: "climate.ClimateForcing | None", world: World) -> 
     A column mass change rescales the state, so a mismatched one must not seed the closure.
     Snapshots from before the pressure and gravity were recorded can seed only an Earth solve.
     """
-    if forcing is None or forcing.effective_pressure_bar is None:
+    if forcing is None or (
+        forcing.effective_pressure_bar is None and forcing.surface_gravity_m_s2 is None
+    ):
         return planet.world_atmosphere(world).is_earth
     return (
         forcing.effective_pressure_bar == planet.effective_atmosphere(world).pressure_bar

@@ -1728,3 +1728,32 @@ def test_retained_climate_rebuilds_when_its_atmosphere_physics_changed(
     w.climate_cache = SimpleNamespace(forcing=None if forcing is None else _forcing_1287(**forcing))
     persistence._restore_incompatible_planet_climate_cache(w)
     assert calls == [{"prefer_current_rain": True}] * rebuilds
+
+
+@pytest.mark.parametrize("convention", [3, 4])
+@pytest.mark.parametrize("field_name, bad", [
+    ("effective_pressure_bar", 0.049), ("effective_pressure_bar", 11.0),
+    ("effective_pressure_bar", float("inf")), ("effective_pressure_bar", "bad"),
+    ("surface_gravity_m_s2", 0.1), ("surface_gravity_m_s2", 100.0),
+    ("surface_gravity_m_s2", 10**400),
+])
+def test_recorded_atmosphere_must_be_in_the_supported_range(convention, field_name, bad):
+    from types import SimpleNamespace
+
+    w = World(seed=7)
+    w.climate_cache = SimpleNamespace(
+        forcing=_forcing_1287(forcing_convention=convention, **{field_name: bad}),
+    )
+    with pytest.raises(persistence.CorruptSaveError, match=field_name):
+        persistence._validate_forcing_convention(w)
+
+
+@pytest.mark.parametrize("pressure_bar, gravity", [(0.05, 1.962), (10.0, 29.43)])
+def test_recorded_atmosphere_accepts_the_range_endpoints(pressure_bar, gravity):
+    from types import SimpleNamespace
+
+    w = World(seed=7)
+    w.climate_cache = SimpleNamespace(forcing=_forcing_1287(
+        effective_pressure_bar=pressure_bar, surface_gravity_m_s2=gravity,
+    ))
+    persistence._validate_forcing_convention(w)

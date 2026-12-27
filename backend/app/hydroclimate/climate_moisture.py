@@ -316,12 +316,23 @@ def _solve_season(
             coarse_start=coarse_start,
             atmosphere=atmosphere,
         )
-    if atmosphere is not None:
-        cloud_saturation = np.maximum(cloud_saturation, _CLOUD_SATURATION_FLOOR_KG_M2)
+    cloud_saturation = _positive_cloud_saturation(cloud_saturation, atmosphere)
     return _solve_humidity_closure(
         n, pairs, rates, beta, params.tau_c_s, params.tau_f_s,
         forcing, cloud_saturation, closure, initial=initial_state, coarse_start=coarse_start,
     )
+
+
+def _positive_cloud_saturation(
+    cloud_saturation: np.ndarray, atmosphere: planet.HydrostaticAtmosphere | None,
+) -> np.ndarray:
+    """Keep the closure's divisor positive where the cloud column is dry (#1287).
+
+    Earth (`None`) replaces only zeros, so its positive values are unchanged.
+    """
+    if atmosphere is None:
+        return np.where(cloud_saturation > 0.0, cloud_saturation, _CLOUD_SATURATION_FLOOR_KG_M2)
+    return np.maximum(cloud_saturation, _CLOUD_SATURATION_FLOOR_KG_M2)
 
 
 def _column_saturation(
@@ -429,8 +440,7 @@ def _solve_layered_season(
         cloud_saturation * lower_fraction,
         cloud_saturation * (1.0 - lower_fraction),
     ))
-    if atmosphere is not None:
-        layer_cloud_saturation = np.maximum(layer_cloud_saturation, _CLOUD_SATURATION_FLOOR_KG_M2)
+    layer_cloud_saturation = _positive_cloud_saturation(layer_cloud_saturation, atmosphere)
     solution = _solve_humidity_closure(
         2 * n, pairs, rates, coefficients["beta"], params.tau_c_s, params.tau_f_s,
         {**coefficients, "evaporation_kg_m2_s": np.zeros(2 * n)},

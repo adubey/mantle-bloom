@@ -260,12 +260,27 @@ def _migrate_legacy_planet_ranges(world: World, *, is_v5: bool = False) -> None:
 _SUPPORTED_FORCING_CONVENTIONS = frozenset({1, 2, 3, 4})
 
 
-def _validate_forcing_atmosphere(forcing) -> None:
+def _validate_forcing_atmosphere(forcing, convention: int) -> None:
     """Convention 4 records the pressure and gravity the solve used (#1287)."""
-    for field_name in ("effective_pressure_bar", "surface_gravity_m_s2"):
+    from . import planet
+
+    bounds = (
+        ("effective_pressure_bar", planet.COMBINED_PRESSURE_BOUNDS_BAR),
+        ("surface_gravity_m_s2", planet.FIELD_BOUNDS["surface_gravity_m_s2"]),
+    )
+    for field_name, (lo, hi) in bounds:
         value = getattr(forcing, field_name, None)
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value <= 0.0:
-            raise CorruptSaveError(f"malformed climate forcing {field_name}={value!r}: expected finite positive number")
+        if value is None and convention < 4:
+            continue
+        # A composition pressure may sit one rounding step past a bound. Comparing before
+        # any float conversion also rejects NaN and oversized integers.
+        if (
+            isinstance(value, bool) or not isinstance(value, (int, float))
+            or not (lo * (1.0 - 1e-12) <= value <= hi * (1.0 + 1e-12))
+        ):
+            raise CorruptSaveError(
+                f"malformed climate forcing {field_name}={value!r}: expected a number in [{lo}, {hi}]"
+            )
 
 
 def _validate_forcing_convention(world: World) -> None:
@@ -286,8 +301,7 @@ def _validate_forcing_convention(world: World) -> None:
         )
     from . import planet
 
-    if convention >= 4:
-        _validate_forcing_atmosphere(forcing)
+    _validate_forcing_atmosphere(forcing, convention)
 
     for field_name in (
         "ground_spectral_gain",

@@ -267,14 +267,24 @@ def test_off_earth_forcing_uses_the_atmosphere_column_and_density(forcing, monke
     assert np.all(light_cloud > 0)
 
 
-def test_frozen_thin_world_keeps_cloud_saturation_positive(forcing):
+@pytest.mark.parametrize("layers", [DEFAULT_MOISTURE_LAYERS, SINGLE_LAYER_MOISTURE])
+@pytest.mark.parametrize("pressure_bar", [0.05, 1.01325])
+def test_frozen_world_keeps_cloud_saturation_positive(forcing, pressure_bar, layers):
     winds, geometry, surface = forcing
     frozen = replace(surface, sst_c=np.full_like(surface.sst_c, -250.0),
                      land_temperature_c=np.full_like(surface.land_temperature_c, -250.0))
     result = compute_seasonal_moisture(
-        winds, geometry, frozen, atmosphere=planet.hydrostatic_atmosphere(0.05, 9.81),
+        winds, geometry, frozen, layers=layers,
+        atmosphere=planet.hydrostatic_atmosphere(pressure_bar, 9.81),
     )
     np.testing.assert_allclose(result.precipitation_mm, 0.0, atol=1e-9)
+
+
+def test_cloud_floor_leaves_positive_earth_columns_unchanged():
+    column = np.array([0.0, 1e-30, 12.0])
+    np.testing.assert_array_equal(
+        climate_moisture._positive_cloud_saturation(column, None), [1e-12, 1e-30, 12.0],
+    )
 
 
 def test_columns_colder_than_absolute_zero_are_dry_rather_than_invalid():
@@ -287,3 +297,46 @@ def test_columns_colder_than_absolute_zero_are_dry_rather_than_invalid():
             climate_moisture._column_saturation(np.array([broken]), 4059.9, None)
     # Off Earth the column must fit under the Earth scale height (#1287).
     planet.hydrostatic_atmosphere(2.0, 9.81).active_mass_kg_m2(climate_moisture.DEFAULT_MOISTURE_PARAMS.hmix_m)
+
+
+def test_layered_source_splits_by_air_mass_and_feeds_only_the_lower_layer(forcing, monkeypatch):
+    winds, geometry, surface = forcing
+    atmosphere = planet.hydrostatic_atmosphere(1.01325, 1.962)
+    calls = []
+
+    def capture(_n, _pairs, _rates, _beta, _tau_c, _tau_f, fields, cloud_saturation, _closure, **_kwargs):
+        calls.append((fields, cloud_saturation))
+        raise StopIteration
+
+    monkeypatch.setattr(climate_moisture, "_solve_humidity_closure", capture)
+    for layers in (SINGLE_LAYER_MOISTURE, DEFAULT_MOISTURE_LAYERS):
+        with pytest.raises(StopIteration):
+            compute_seasonal_moisture(
+                winds[:1], geometry, surface, atmosphere=atmosphere, layers=layers,
+            )
+    (single, single_cloud), (layered, layered_cloud) = calls
+    n = len(single["evap_rate_s"])
+    lower = DEFAULT_MOISTURE_LAYERS.lower_air_mass_fraction
+    np.testing.assert_allclose(layered["evap_rate_s"][:n], single["evap_rate_s"] / lower, rtol=1e-12)
+    np.testing.assert_array_equal(layered["evap_rate_s"][n:], 0.0)
+    for part, total in ((layered["saturation_kg_m2"], single["saturation_kg_m2"]),
+                        (layered_cloud, single_cloud)):
+        np.testing.assert_allclose(part[:n], total * lower, rtol=1e-12)
+        np.testing.assert_allclose(part[n:], total * (1 - lower), rtol=1e-12)
+
+
+def test_uniform_air_mass_scaling_cancels_from_the_layer_transport(forcing):
+    _winds, wind_geometry, _surface = forcing
+    geometry = build_moisture_geometry(wind_geometry.wind_nside, wind_geometry.target_shape)
+    n = geometry.coarse.npix
+    u = -5 * geometry.coarse.world_xyz[:, 0]
+    v = 4 * geometry.coarse.world_xyz[:, 2]
+    rates = [geometry.transport.rates(u * s, v * s, np.full(n, 100_000.0)) for s in (0.5, 1.5)]
+    results = []
+    for scale in (1.0, 7.0):
+        masses = 2000.0 * scale, 2800.0 * scale
+        # The projection writes into the rates it is given.
+        low, high, upward = _project_column_winds(*(r.copy() for r in rates), geometry, *masses)
+        results.append((low, high, _vertical_exchange_rates(upward, *masses, 1e5)))
+    for base, scaled in zip(*results, strict=True):
+        np.testing.assert_allclose(scaled, base, rtol=1e-7, atol=1e-15)
