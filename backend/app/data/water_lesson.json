@@ -12,10 +12,10 @@
   "id": "sunlight",
   "unit": "percent change in the sun's strength"
  },
- "engine_revision": "5dcea0e511ccfc8957998c5c427fd50fc64d5afe",
+ "engine_revision": "14783c0ed25b11f3f1d10f97a868c25be4fbec9c",
  "fingerprints": {
-  "content": "b5a97c59a595cec049c43d38d9b2e66055bcb625ad91170dd03a18567d0bab23",
-  "engine_input": "eeec1dc942f8b564d5db75579950644519391325ad99d6de5ad28dd20747577b"
+  "content": "9dd8c0a63dd8a4d7a6b68685972948ade6b2dccef0f68a0e16482c4bff37bdb8",
+  "engine_input": "7a0f04359cbf3e541047910dea20669a63193a3f78b36498aeee722b0012bde9"
  },
  "id": "water-sunlight",
  "interval": {
@@ -23412,7 +23412,7 @@
  },
  "planet": "earth",
  "prepared": {
-  "date": "2026-12-26"
+  "date": "2026-12-27"
  },
  "scenarios": {
   "-2": {
@@ -24071,6 +24071,6 @@
  },
  "source": {
   "save_name": "earth-etopo2022-settled.bloom",
-  "sha256": "f79539fa38ea9c3933d30696d7bbf9ccf0bdca73756556a7ac790445baa202c1"
+  "sha256": "6a868b42135268b868932d0fc273e01fe1ee2a6d997ff3c8bcd8ac26faa2d503"
  }
 }
