@@ -747,6 +747,57 @@ def _ocean_remap_ops(nside: int, shape: tuple[int, int], planet_radius_m: float)
     return area_remap(grid, shape)
 
 
+@lru_cache(maxsize=8)
+def _ocean_interp_ops(nside: int, shape: tuple[int, int], planet_radius_m: float):
+    """Cached inverse-distance HEALPix->lat/lon weights for smooth ocean remapping (#1383).
+
+    Returns `(indices, weights)` of shape `(4, height * width)` in row-major climate-grid
+    order, matching `_build_grid`: the four nearest solver cell centers to each climate cell
+    center, weighted by inverse squared distance. Normalizing over wet neighbours at run time
+    keeps land cells from dragging coastal values toward zero. (Astropy's bilinear HEALPix
+    weights are not used: its kernel produces negative/missing weights at many cell
+    boundaries, which showed up as NaNs over the ocean.)
+    """
+    from scipy.spatial import cKDTree
+
+    from .. import healpix_grid
+
+    grid = healpix_grid.build(nside, planet_radius_m)
+    _, _, world_xyz = _build_grid(*shape)
+    distances, indices = cKDTree(grid.world_xyz).query(
+        world_xyz.reshape(-1, 3), k=4, workers=plates.query_workers(world_xyz.shape[0] * world_xyz.shape[1]),
+    )
+    inverse = 1.0 / np.maximum(distances, 1e-6) ** 2
+    weights = inverse / inverse.sum(axis=1, keepdims=True)
+    indices = np.ascontiguousarray(indices.T, dtype=np.intp)
+    weights = np.ascontiguousarray(weights.T, dtype=np.float64)
+    indices.flags.writeable = False
+    weights.flags.writeable = False
+    return indices, weights
+
+
+def _remap_ocean_wet(
+    full: np.ndarray,
+    overlaps,
+    wet_fraction: np.ndarray,
+    interp_indices: np.ndarray,
+    interp_weights: np.ndarray,
+    wet_weight: np.ndarray,
+    smoothable: np.ndarray,
+) -> np.ndarray:
+    """Remap one already-wet-masked global ocean field to the flat climate grid (#1383)."""
+    mass = np.asarray(overlaps @ full).ravel()
+    conservative = np.zeros_like(mass)
+    np.divide(mass, wet_fraction, out=conservative, where=wet_fraction > 0.0)
+    # Smooth interpolation over wet cells only; cells with no wet neighbour keep the
+    # conservative overlap value so tiny coasts still get the solver's value.
+    smooth = np.sum(interp_weights * full[interp_indices], axis=0)
+    mapped = conservative.copy()
+    np.divide(smooth, wet_weight, out=smooth, where=smoothable)
+    mapped[smoothable] = smooth[smoothable]
+    return mapped
+
+
 def solve_ocean_climate(
     world: "World",
     seasonal,
@@ -761,11 +812,14 @@ def solve_ocean_climate(
     """Drive the Rust ocean solver from the annual wind and return gridded fields.
 
     Returns `(current_u, current_v, ocean_temperature_c, ocean_baseline_c)` on the
-    `(height, width)` climate grid. The solver runs on the production ocean HEALPix mesh
-    (`CLIMATE_OCEAN_NSIDE`, downsampled from the moisture grid when coarser); wet-cell
-    values are conservatively remapped to the interface. Returns None when the ocean has
-    no wet-wet faces (all land or a single-cell basin), so the caller can use the
-    diagnostic coastal-current fallback.
+    `(height, width)` climate grid. The solver runs on the world's selected ocean HEALPix
+    mesh (`World.ocean_nside`, default `CLIMATE_OCEAN_NSIDE`, downsampled from the moisture
+    grid when coarser). Wet-cell values are smoothly interpolated onto the climate grid
+    from the nearest solver cell centers, normalized over wet neighbours so land cells
+    don't bleed into coasts; cells with no wet interpolation neighbour fall back to
+    conservative area remapping (#1383). Returns None when the ocean has no wet-wet faces
+    (all land or a single-cell basin), so the caller can use the diagnostic coastal-current
+    fallback.
     """
     from .. import healpix_grid
     from . import ocean
@@ -784,7 +838,8 @@ def solve_ocean_climate(
 
     radius_m = planet.radius_m(world)
     coarse_terrain = seasonal.geometry.restrict(seasonal.terrain)
-    target_nside = min(coarse.nside, ocean.CLIMATE_OCEAN_NSIDE)
+    requested_nside = int(getattr(world, "ocean_nside", ocean.CLIMATE_OCEAN_NSIDE))
+    target_nside = min(coarse.nside, requested_nside)
     grid = coarse
     wet_mask = coarse_wet
     mesh_terrain = coarse_terrain
@@ -855,12 +910,17 @@ def solve_ocean_climate(
     overlaps, target_fraction = _ocean_remap_ops(mesh.nside, (height, width), float(mesh.planet_radius_m))
     wet_fraction = np.asarray(overlaps @ wet_mask.astype(float)).ravel()
     has_ocean = (wet_fraction > 0.0).reshape(height, width)
+    interp_indices, interp_weights = _ocean_interp_ops(
+        mesh.nside, (height, width), float(mesh.planet_radius_m),
+    )
+    wet_weight = np.sum(interp_weights * wet_mask[interp_indices], axis=0)
+    smoothable = wet_weight > _EPS
 
     def remap_wet(values: np.ndarray) -> np.ndarray:
         full = state.expand_global(mesh, values, fill=0.0) * wet_mask
-        mass = np.asarray(overlaps @ full).ravel()
-        mapped = np.zeros_like(mass)
-        np.divide(mass, wet_fraction, out=mapped, where=wet_fraction > 0.0)
+        mapped = _remap_ocean_wet(
+            full, overlaps, wet_fraction, interp_indices, interp_weights, wet_weight, smoothable,
+        )
         return mapped.reshape(height, width)
 
     surface_e = state.u_surf_east if state.u_surf_east is not None else state.u_east

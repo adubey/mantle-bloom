@@ -12,8 +12,11 @@ matrices with SciPy.
 latitude–longitude interface transfers. `coupled_climate.py` projects the surface and solved
 ocean SST to HEALPix and supplies cached rainfall for H2 vegetation recycling.
 `climate.compute_climate` uses the hydrology ocean mask on both grids and drives the Rust
-HEALPix ocean solver from the annual wind, bathymetry and baseline SST, then conservatively
-remaps its surface currents and SST to the climate grid. Offline callers can observe the
+HEALPix ocean solver from the annual wind, bathymetry and baseline SST, then smoothly
+interpolates its surface currents and SST onto the climate grid from nearest solver cell
+centers (normalized over wet cells, with a conservative-overlap fallback where no wet
+neighbour exists; #1383). The solver mesh
+nside is `World.ocean_nside`, default 16, optionally 32 for finer detail. Offline callers can observe the
 native solve with `on_moisture_solved`. Generation, stepping and rendering use the annual
 climate fields. Persistence discards saved atmospheric CFD state on load.
 See [RFC 0022](../rfc/0022-annual-climate-wind-and-lfpm.md#phase-2-production-healpix-lfpm-moisture-solve)
@@ -892,7 +895,9 @@ hydroclimate/sea_ice.py           annual floating sea-ice state from the climate
 hydroclimate/ocean.py             Rust conservative HEALPix C-grid finite-volume ocean solver (#234):
                      1.5-layer/barotropic shallow-water + donor-cell mixed-layer SST, skew-symmetric
                      Coriolis, semi-implicit drag, and surface Ekman velocity (`backend/rust/src/ocean.rs`);
-                     `climate.solve_ocean_climate` activates it as the production current/SST path.
+                     `climate.solve_ocean_climate` activates it as the production current/SST path,
+                     runs on `World.ocean_nside` (`CLIMATE_OCEAN_NSIDE_CHOICES = (16, 32)`), and
+                     smooth-remaps wet fields onto the climate grid (#1383).
                      Optional tidal exchange (#1288, off by default) relaxes cells at least two mixed
                      layers deep toward min(prescribed deep temperature, equilibrium SST) at rate
                      kappa/h^2, after radiation and upwelling; a per-solver signed ledger [K m^3]

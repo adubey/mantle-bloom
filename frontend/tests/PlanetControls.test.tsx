@@ -4,11 +4,12 @@ import { afterEach, beforeEach, describe, it, type TestContext } from "node:test
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { PlanetAdvancedSection, PlanetControlsTab } from "../src/PlanetControls";
 import { generateWorld, planetValuesFromControls, updateControls, type ControlsState, type PlanetDiagnostics } from "../src/api";
-import { DEFAULT_PLANET_VALUES } from "../src/uiDefaults";
+import { DEFAULT_OCEAN_NSIDE, DEFAULT_PLANET_VALUES, OCEAN_NSIDE_CHOICES } from "../src/uiDefaults";
 
 const generation = {
   seed: 1, continentalFraction: 0.7, landFraction: 0.3, axialTiltDeg: 23.5,
-  nodeDensity: 1, initialSoilMaturity: 0, climateDensity: 1, numPlates: null, voronoiPoints: 500,
+  nodeDensity: 1, initialSoilMaturity: 0, climateDensity: 1, oceanNside: 16,
+  numPlates: null, voronoiPoints: 500,
 };
 
 function captureRequests(t: TestContext) {
@@ -44,6 +45,21 @@ describe("Create World atmosphere (#1376)", () => {
     assert.equal(body.background_pressure_bar, 1.2);
     assert.ok(!("atmosphere_pressure_bar" in body));
     assert.ok(!("greenhouse_optical_depth" in body));
+  });
+});
+
+describe("Ocean solver resolution (#1383)", () => {
+  it("offers the standard smooth default and the higher-resolution option", () => {
+    assert.equal(DEFAULT_OCEAN_NSIDE, 16);
+    assert.deepEqual(OCEAN_NSIDE_CHOICES.map((c) => c.value), [16, 32]);
+  });
+
+  it("sends the selected ocean_nside on generation", async (t) => {
+    const requests = captureRequests(t);
+    await generateWorld("test", { ...generation, ...DEFAULT_PLANET_VALUES });
+    await generateWorld("test", { ...generation, ...DEFAULT_PLANET_VALUES, oceanNside: 32 });
+    assert.equal(requests[0].ocean_nside, 16);
+    assert.equal(requests[1].ocean_nside, 32);
   });
 });
 

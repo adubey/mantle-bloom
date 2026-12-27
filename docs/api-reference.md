@@ -308,6 +308,7 @@ Request body:
   "node_density": 4.0,
   "initial_soil_maturity": 0.0,
   "climate_density": 4.0,
+  "ocean_nside": 16,
   "fluid_density": 2.0,
   "name": null,
   "is_public": null
@@ -387,7 +388,13 @@ quadruples it (16x the reference cell count), for the sharpest climate/biome map
 halves it, for a coarser but faster grid -- stored on `World` (unlike `initial_soil_maturity`)
 since every future step/render
 reads it again, same reasoning `node_density`'s own storage gives (see
-[simulation-model/wind-and-rain.md](simulation-model/wind-and-rain.md)). For compatibility, generation accepts and stores `fluid_density` values `0.5`, `1.0`,
+[simulation-model/wind-and-rain.md](simulation-model/wind-and-rain.md)). `ocean_nside` is the UI's "ocean solver resolution"
+choice (`ocean.CLIMATE_OCEAN_NSIDE_CHOICES = (16, 32)`, defaults to
+`ocean.CLIMATE_OCEAN_NSIDE = 16`) -- `400` if it isn't one of those two values. It selects
+the HEALPix nside the climate ocean solver runs on and is stored on `World` for future
+solves; 16 is the calibrated default and is smoothly interpolated onto the climate grid,
+while 32 matches the moisture solve grid for finer ocean detail at a higher solve cost
+(#1383). For compatibility, generation accepts and stores `fluid_density` values `0.5`, `1.0`,
 and `2.0`. Climate physics and rendering use `climate_density`.
 Replaces whatever world previously existed.
 

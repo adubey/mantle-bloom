@@ -84,7 +84,7 @@ from . import (
 )
 from .frontend_files import mount_frontend
 from .world_registry import UnknownWorldError, WorldLimitReached, WorldRegistry, WorldSession
-from .hydroclimate import climate, coastline, eustasy, hydrology, stranded_basin_tracking
+from .hydroclimate import climate, coastline, eustasy, hydrology, ocean, stranded_basin_tracking
 from .elevation_lines import NODE_DENSITY_CHOICES
 from .world import (
     DEFAULT_MANTLE_CENTERS,
@@ -379,6 +379,10 @@ class GenerateRequest(_PlanetControlFields):
     # Validated against climate.CLIMATE_DENSITY_CHOICES below, same reasoning node_density's
     # own validation gives.
     climate_density: float = 1.0
+    # The UI's "ocean solver resolution" choice (#1383): HEALPix nside the ocean solver runs
+    # on. Validated against ocean.CLIMATE_OCEAN_NSIDE_CHOICES below; 16 is the calibrated
+    # default, 32 matches the moisture grid for finer ocean detail at higher solve cost.
+    ocean_nside: int = ocean.CLIMATE_OCEAN_NSIDE
     # Accepted for legacy generation clients (#1109).
     fluid_density: float = 1.0
     # An outline sketch, the "Premade worlds" tab's coastline (see worldsketch.py) -- when present, land/sea (and, where painted, mountains/rivers) come from this image
@@ -1403,6 +1407,18 @@ def _validate_generate_resource_limits(req: GenerateRequest) -> None:
         )
 
 
+def _validate_generate_density_choices(req: GenerateRequest) -> None:
+    """Validate the discrete resolution choices before generation starts."""
+    for name, value, choices in (
+        ("node_density", req.node_density, NODE_DENSITY_CHOICES),
+        ("climate_density", req.climate_density, climate.CLIMATE_DENSITY_CHOICES),
+        ("fluid_density", req.fluid_density, climate.FLUID_DENSITY_CHOICES),
+        ("ocean_nside", req.ocean_nside, ocean.CLIMATE_OCEAN_NSIDE_CHOICES),
+    ):
+        if value not in choices:
+            raise HTTPException(status_code=400, detail=f"unknown {name} {value!r}; choices are {choices}")
+
+
 @app.post("/worlds/{world_id}/generate")
 def generate(world_id: str, req: GenerateRequest) -> StreamingResponse:
     """Streams newline-delimited JSON progress while generating a fresh world, replacing
@@ -1434,16 +1450,7 @@ def generate(world_id: str, req: GenerateRequest) -> StreamingResponse:
             planet.normalize_atmosphere_update({}, atmo_in)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
-    if req.node_density not in NODE_DENSITY_CHOICES:
-        raise HTTPException(status_code=400, detail=f"unknown node_density {req.node_density!r}; choices are {NODE_DENSITY_CHOICES}")
-    if req.climate_density not in climate.CLIMATE_DENSITY_CHOICES:
-        raise HTTPException(
-            status_code=400, detail=f"unknown climate_density {req.climate_density!r}; choices are {climate.CLIMATE_DENSITY_CHOICES}"
-        )
-    if req.fluid_density not in climate.FLUID_DENSITY_CHOICES:
-        raise HTTPException(
-            status_code=400, detail=f"unknown fluid_density {req.fluid_density!r}; choices are {climate.FLUID_DENSITY_CHOICES}"
-        )
+    _validate_generate_density_choices(req)
     if req.voronoi_points is not None and not 1 <= req.voronoi_points <= 2000:
         raise HTTPException(status_code=400, detail="voronoi_points must be between 1 and 2000")
     if req.premade_world_id is not None and req.premade_world_id not in ("earth", "pangaea", "got"):
@@ -1496,6 +1503,7 @@ def generate(world_id: str, req: GenerateRequest) -> StreamingResponse:
                 node_density=req.node_density,
                 initial_soil_maturity=req.initial_soil_maturity,
                 climate_density=req.climate_density,
+                ocean_nside=req.ocean_nside,
                 fluid_density=req.fluid_density,
                 sketch=sketch_masks,
                 premade_world_id=req.premade_world_id,

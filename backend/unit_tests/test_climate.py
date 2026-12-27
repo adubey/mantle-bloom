@@ -234,11 +234,101 @@ def test_compute_climate_cached_uses_worlds_own_climate_density():
 
 
 def test_generate_world_stores_climate_density_and_uses_the_default_when_omitted():
+    from app.hydroclimate import ocean
+
     default_world = generate_world(seed=6, num_plates=6)
     assert default_world.climate_density == climate.DEFAULT_CLIMATE_DENSITY
+    assert default_world.ocean_nside == ocean.CLIMATE_OCEAN_NSIDE == 16
 
-    doubled = generate_world(seed=6, num_plates=6, climate_density=2.0)
+    doubled = generate_world(seed=6, num_plates=6, climate_density=2.0, ocean_nside=32)
     assert doubled.climate_density == 2.0
+    assert doubled.ocean_nside == 32
+
+    with pytest.raises(ValueError, match="ocean_nside"):
+        generate_world(seed=6, num_plates=6, ocean_nside=64)
+
+
+def _ocean_remap_fixture(nside, wet_mask, shape):
+    from app import healpix_grid
+
+    radius = float(healpix_grid.PLANET_RADIUS_M)
+    overlaps, _ = climate._ocean_remap_ops(nside, shape, radius)
+    wet_fraction = np.asarray(overlaps @ wet_mask.astype(float)).ravel()
+    indices, weights = climate._ocean_interp_ops(nside, shape, radius)
+    wet_weight = np.sum(weights * wet_mask[indices], axis=0)
+    smoothable = wet_weight > climate._EPS
+    return overlaps, wet_fraction, indices, weights, wet_weight, smoothable
+
+
+def test_smooth_ocean_remap_does_not_dilute_coastal_values_with_land():
+    from app import healpix_grid
+
+    grid = healpix_grid.build(2)
+    wet = grid.lon_rad > 0.0
+    shape = (8, 16)
+    full = np.where(wet, 7.0, 0.0)
+    overlaps, wet_fraction, indices, weights, wet_weight, smoothable = _ocean_remap_fixture(2, wet, shape)
+    mapped = climate._remap_ocean_wet(
+        full, overlaps, wet_fraction, indices, weights, wet_weight, smoothable,
+    ).reshape(shape)
+
+    # Some target cells have a land interpolation corner but still overlap ocean, so a
+    # naive bilinear average would pull them below 7.0.
+    assert np.any(smoothable & (np.sum(wet[indices], axis=0) < 4))
+    assert np.allclose(mapped[wet_fraction.reshape(shape) > 0.0], 7.0)
+
+
+def test_smooth_ocean_remap_has_no_healpix_block_steps():
+    from app import healpix_grid
+
+    grid = healpix_grid.build(2)
+    wet = np.ones(grid.npix, dtype=bool)
+    shape = (24, 48)
+    full = np.cos(grid.lat_rad) * np.cos(grid.lon_rad)
+    overlaps, wet_fraction, indices, weights, wet_weight, smoothable = _ocean_remap_fixture(2, wet, shape)
+    smooth = climate._remap_ocean_wet(
+        full, overlaps, wet_fraction, indices, weights, wet_weight, smoothable,
+    ).reshape(shape)
+    conservative = (np.asarray(overlaps @ full).ravel() / wet_fraction).reshape(shape)
+
+    smooth_step = np.max(np.abs(np.diff(smooth, axis=1)))
+    block_step = np.max(np.abs(np.diff(conservative, axis=1)))
+    assert smooth_step < 0.5 * block_step
+
+
+def test_smooth_ocean_remap_falls_back_to_conservative_without_a_wet_corner():
+    full = np.array([5.0, 0.0])
+    overlaps = np.array([[1.0, 0.0], [0.0, 0.0]])
+    wet_fraction = np.array([1.0, 0.0])
+    indices = np.zeros((4, 2), dtype=int)
+    weights = np.full((4, 2), 0.25)
+    mapped = climate._remap_ocean_wet(
+        full, overlaps, wet_fraction, indices, weights, np.zeros(2), np.zeros(2, dtype=bool),
+    )
+    np.testing.assert_array_equal(mapped, [5.0, 0.0])
+
+
+@pytest.mark.parametrize(("ocean_nside", "expected"), [(16, 16), (32, 32)])
+def test_ocean_solver_runs_on_the_worlds_selected_nside(monkeypatch, ocean_nside, expected):
+    from app.hydroclimate import ocean
+
+    world = World(
+        seed=2, plates=[globe_plate("continental", elevation=-500.0)],
+        climate_density=0.5, ocean_nside=ocean_nside,
+    )
+    seen = []
+
+    class Captured(Exception):
+        pass
+
+    def capture(mesh, *args, **kwargs):
+        seen.append(mesh.nside)
+        raise Captured
+
+    monkeypatch.setattr(ocean, "solve_ocean_spinup", capture)
+    with pytest.raises(Captured):
+        climate.compute_climate(world, 30, 60, skip_moisture=True)
+    assert seen == [expected]
 
 
 def test_compute_climate_uses_seasonal_wind_and_air_temperature_for_legacy_mode():

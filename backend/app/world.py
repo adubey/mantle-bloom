@@ -43,6 +43,7 @@ from .hydroclimate import (
     eustasy,
     geology,
     hydrology,
+    ocean,
     stranded_basin_tracking,
     volcanism,
 )
@@ -194,6 +195,10 @@ class World:
     # choice, not a different climate model, but not entirely inconsequential to physics
     # either the way a pure render-quality setting would be.
     climate_density: float = climate.DEFAULT_CLIMATE_DENSITY
+    # HEALPix nside the climate ocean solver runs on (#1383), a generation-time choice like
+    # climate_density. 16 is the calibrated production default; 32 matches the moisture grid
+    # for finer ocean detail. An old save with no such field reads this class default.
+    ocean_nside: int = ocean.CLIMATE_OCEAN_NSIDE
     # Legacy generation/save setting retained for compatibility (#1109).
     fluid_density: float = climate.DEFAULT_FLUID_DENSITY
     # Sustained-collision tracking for merge_split.py: (plate_id, plate_id) -> accumulated
@@ -978,6 +983,7 @@ def generate_world_progress(
     node_density: float = 1.0,
     initial_soil_maturity: float | None = None,
     climate_density: float = climate.DEFAULT_CLIMATE_DENSITY,
+    ocean_nside: int = ocean.CLIMATE_OCEAN_NSIDE,
     fluid_density: float = 1.0,
     extra_sites_per_plate: int = lithosphere_plate.EXTRA_SITES_PER_PLATE,
     voronoi_points: int | None = None,
@@ -1071,6 +1077,9 @@ def generate_world_progress(
     climate.CLIMATE_DENSITY_CHOICES) doesn't affect plate generation at all, only how finely
     climate.py's own grid resolves the world's climate every future step/render -- stored on
     World for the same reason node_density is (see World.climate_density's own comment).
+    `ocean_nside` (the UI's "ocean solver resolution" choice, see
+    ocean.CLIMATE_OCEAN_NSIDE_CHOICES) selects the HEALPix mesh the climate ocean solver
+    runs on; stored on World so every future solve uses the same mesh (#1383).
     `fluid_density` is retained for older API clients and saves.
     `extra_sites_per_plate` controls how many adjacent Voronoi cells each plate fuses at
     generation (see lithosphere_plate.build_plate_tiling) -- higher means lumpier, less
@@ -1116,6 +1125,10 @@ def generate_world_progress(
     share = GROUNDWATER_SHARE_DEFAULT if groundwater_share is None else float(groundwater_share)
     if not 0.0 <= share <= 1.0:
         raise ValueError(f"groundwater_share must be in [0, 1] (got {share})")
+    if ocean_nside not in ocean.CLIMATE_OCEAN_NSIDE_CHOICES:
+        raise ValueError(
+            f"ocean_nside must be one of {ocean.CLIMATE_OCEAN_NSIDE_CHOICES} (got {ocean_nside!r})"
+        )
     planet_overrides = _validate_generation_planet_options(
         planet_radius_km=planet_radius_km,
         surface_gravity_m_s2=surface_gravity_m_s2,
@@ -1230,6 +1243,7 @@ def generate_world_progress(
         premade_world_id=premade_world_id,
         node_density=node_density,
         climate_density=climate_density,
+        ocean_nside=ocean_nside,
         fluid_density=fluid_density,
         slab_memory=bool(slab_memory),
         slab_phase=1,

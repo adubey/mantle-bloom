@@ -898,6 +898,16 @@ def test_generate_with_unknown_climate_density_returns_400(client):
     assert resp.status_code == 400
 
 
+def test_generate_with_ocean_nside(client):
+    resp = _post_generate(client, json={"seed": 1, "num_plates": 6, "ocean_nside": 32})
+    assert resp.status_code == 200
+
+
+def test_generate_with_unknown_ocean_nside_returns_400(client):
+    resp = _post_generate(client, json={"seed": 1, "num_plates": 6, "ocean_nside": 24})
+    assert resp.status_code == 400
+
+
 def test_render_defaults_to_elevation_view_at_1100x611(client):
     _post_generate(client, json={"seed": 3, "num_plates": 6})
     resp = client.get("/world/render")

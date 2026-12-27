@@ -73,6 +73,9 @@ CLIMATE_OCEAN_MAX_DEPTH_M = 300.0
 CLIMATE_OCEAN_SPINUP_DAYS = 180.0
 CLIMATE_OCEAN_CFL_SAFETY = 0.35
 CLIMATE_OCEAN_NSIDE = 16
+# UI choices for the solver mesh: 16 is the calibrated production default, 32 matches the
+# moisture solve grid and gives real added detail at four times the spin-up cost (#1383).
+CLIMATE_OCEAN_NSIDE_CHOICES = (CLIMATE_OCEAN_NSIDE, 32)
 
 
 @dataclass(frozen=True)
