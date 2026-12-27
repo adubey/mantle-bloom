@@ -1742,5 +1742,32 @@ def test_zero_tidal_mixing_leaves_saves_and_replay_fingerprints_unchanged():
     assert "tidal_diffusivity_m2_s" not in frozen
     assert list(frozen) == [f for f in type(zero).__dataclass_fields__ if f != "tidal_diffusivity_m2_s"]
     assert npz_save.freeze(active, "x", {})["fields"]["tidal_diffusivity_m2_s"] == _TIDE_T8
-    assert digest(zero) != digest(active)
+    # Digest of this same snapshot computed by origin/main e15d7537, before the field existed.
+    assert digest(zero) == "e5564db91182a05b2eea8ec7685fde8a9f93a1e6dabbd484e459dc0044110662"
+    assert digest(active) != digest(zero)
     assert type(zero)(**frozen).tidal_diffusivity_m2_s == 0.0  # a missing field thaws to zero
+
+
+def test_a_retained_pre_tidal_climate_is_solved_once_on_load_and_not_again(monkeypatch):
+    import dataclasses
+    from app.hydroclimate import climate
+
+    from .conftest import climate_enabled
+
+    with climate_enabled():
+        world = generate_world(seed=11, num_plates=6, node_density=0.5, climate_density=0.5)
+        world.moon_distance_km = 192_200.0  # T = 8, but the retained snapshot predates tidal mixing
+        cache = world.climate_cache
+        cache.forcing = dataclasses.replace(cache.forcing, tidal_diffusivity_m2_s=0.0)
+        old_save = persistence.save_world_bytes(world)
+
+        rebuilds = []
+        original = climate.rebuild_climate_cache
+        monkeypatch.setattr(climate, "rebuild_climate_cache",
+                            lambda *a, **kw: rebuilds.append(1) or original(*a, **kw))
+        loaded = persistence.load_world_bytes(old_save)
+        assert len(rebuilds) == 1
+        assert loaded.climate_cache.forcing.tidal_diffusivity_m2_s == planet.tidal_diffusivity_m2_s(loaded) > 0
+        again = persistence.load_world_bytes(persistence.save_world_bytes(loaded))
+        assert len(rebuilds) == 1
+        assert again.climate_cache.forcing.tidal_diffusivity_m2_s == loaded.climate_cache.forcing.tidal_diffusivity_m2_s

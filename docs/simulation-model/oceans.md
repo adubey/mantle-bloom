@@ -51,7 +51,9 @@ no layered deep ocean to say where that energy goes.
 
 Each ocean cell at least 120 m deep (two 60 m surface layers) exchanges heat with
 the fixed temperature of the water below, or with the cell's own equilibrium surface
-temperature if that is colder, so tides never warm a frozen sea. Without sunlight
+temperature if that is colder. So tides never pull a cell above its equilibrium
+temperature; a cell that currents have left colder than that can warm toward it, and
+the tally records heat coming up as well as going down. Without sunlight
 or currents, the difference shrinks as `e^(−κ t / h²)`, where `t` is time and `h`
 is the 60 m layer. Shallow shelves are left alone. The solver keeps a tally of the
 heat handed downward, so nothing disappears unrecorded. There is still no deep

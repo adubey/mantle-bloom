@@ -91,18 +91,26 @@ def _time_path(tidal_index: float | None, warmups: int, repetitions: int) -> dic
     }
 
 
+ACTIVE_OVER_CONTROL_LIMIT = 1.15
+
+
 def compare(baseline: dict, current: dict) -> dict:
-    """Every path: |time ratio - 1| <= max(1%, 3 IQR); zero-mixing paths also need identical state."""
+    """Zero-mixing paths (Earth): identical state and |time / baseline - 1| <= max(1%, 3 IQR).
+    Active paths: time <= 1.15x the current tree's own zero-mixing path (T=1)."""
     base = baseline["paths"][0]
+    control = next(p for p in current["paths"] if p["tidal_index"] in (None, 1.0))
     checks, rows = {}, []
     for path in current["paths"]:
-        noise = max(0.01, 3 * max(base["relative_iqr"], path["relative_iqr"]))
-        ratio = path["median_s"] / base["median_s"]
         label = f"T={path['tidal_index']}"
-        rows.append({"path": label, "ratio": ratio, "noise": noise})
-        checks[f"{label}_time"] = abs(ratio - 1.0) <= noise
         if path["tidal_index"] in (None, 1.0):
+            noise = max(0.01, 3 * max(base["relative_iqr"], path["relative_iqr"]))
+            ratio = path["median_s"] / base["median_s"]
+            checks[f"{label}_time"] = abs(ratio - 1.0) <= noise
             checks[f"{label}_state_identical"] = path["state_sha256"] == base["state_sha256"]
+        else:
+            noise, ratio = ACTIVE_OVER_CONTROL_LIMIT, path["median_s"] / control["median_s"]
+            checks[f"{label}_time"] = ratio <= ACTIVE_OVER_CONTROL_LIMIT
+        rows.append({"path": label, "ratio": ratio, "limit": noise})
     return {"checks": checks, "rows": rows, "pass": all(checks.values())}
 
 

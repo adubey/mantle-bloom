@@ -241,9 +241,10 @@ def test_lunar_edits_solve_climate_only_when_tilt_or_tidal_mixing_moves(world, m
     assert solves == []
     _apply_controls(world, moon_distance_km=192200)  # T = 8: ocean mixing turns on (#1288)
     assert len(solves) == 1
-    _apply_controls(world, moon_count=8 // 8, moon_size_earth_moons=1)  # same forcing
+    # One radius-2 moon at Earth's distance is the same T = 8 as one radius-1 moon at half of it.
+    _apply_controls(world, moon_size_earth_moons=2, moon_distance_km=384400)
     assert len(solves) == 1
-    _apply_controls(world, moon_distance_km=384400)  # and off again
+    _apply_controls(world, moon_size_earth_moons=1)  # and off again
     assert len(solves) == 2
     _apply_controls(world, obliquity_wobble_deg=6, moon_distance_km=192200)  # tilt and mixing: once
     assert len(solves) == 3
