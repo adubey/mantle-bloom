@@ -672,6 +672,9 @@ async function readProgressStream(resp: Response, onProgress?: (progress: RunPro
 // Biome/Combined/Resources/Soil-Quality views' own render grid, scaled the same way) resolves
 // temperature/wind/humidity/precipitation; stored on World for the rest of that world's life,
 // same reasoning nodeDensity's own storage gives (see world.py's World.climate_density).
+// oceanNside is the dialog's "ocean solver resolution" choice (16 or 32, see backend
+// app/hydroclimate/ocean.py's CLIMATE_OCEAN_NSIDE_CHOICES) -- stored on World for the rest of
+// that world's life (see world.py's World.ocean_nside).
 // sketchImageBase64 is a "Premade worlds" outline sketch (a PNG, base64-encoded without the
 // `data:image/png;base64,` prefix -- see backend app/worldsketch.py for the ink convention)
 // -- when non-null, land/sea (and mountains/rivers) come from that image instead of noise, and
@@ -708,6 +711,7 @@ export interface GenerateWorldOptions extends Partial<PlanetValues> {
   nodeDensity: number;
   initialSoilMaturity: number;
   climateDensity: number;
+  oceanNside: number;
   numPlates: number | null;
   voronoiPoints: number;
   sketchImageBase64?: string | null;
@@ -725,7 +729,7 @@ export interface GenerateWorldOptions extends Partial<PlanetValues> {
 export function generateWorld(worldId: WorldId, options: GenerateWorldOptions): Promise<WorldSummary> {
   const {
     seed, cratonsFirst, syntheticRelief, keepLandOffPoles = false, continentalFraction, landFraction, axialTiltDeg, nodeDensity,
-    initialSoilMaturity, climateDensity, numPlates, voronoiPoints,
+    initialSoilMaturity, climateDensity, oceanNside, numPlates, voronoiPoints,
     sketchImageBase64 = null, premadeWorldId = null, name = null, isPublic = null,
     simulateGlacierMarch = null, paintImageBase64 = null, paintCratons = true, paintPlates = null, onProgress,
     planetRadiusKm, surfaceGravityMS2, atmospherePressureBar, greenhouseOpticalDepth,
@@ -783,6 +787,7 @@ export function generateWorld(worldId: WorldId, options: GenerateWorldOptions): 
       node_density: nodeDensity,
       initial_soil_maturity: initialSoilMaturity,
       climate_density: climateDensity,
+      ocean_nside: oceanNside,
       sketch: sketchImageBase64 ? { image_base64: sketchImageBase64 } : null,
       paint: paintImageBase64
         ? {

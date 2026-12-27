@@ -12,7 +12,7 @@ The number of plates is chosen for you from the seed. Your main choices at birth
 
 A new world also gets its drainage tidied once, at birth. Some low basins in the rough relief would fill with water and spill over in the very first step. Real basins like that do not stay as deep holes. They overflow, cut an outlet and fill with sediment until water can leave. So the model fills them in before the first step, raising the ground the way sediment would, and writes the log line "Filled overflowing closed basins" with how much land it raised. A basin that would stay closed, because it is dry or sits below sea level, is left alone. New worlds also start with the groundwater and lake-sediment settings described in [Lakes and rivers](lakes-and-rivers.md#rain-that-goes-underground), which a loaded older save does not get.
 
-Point density is the other birth choice worth knowing. Denser worlds have more, smaller tiles. They show finer coasts and rivers, and they run slower. Climate density is separate and controls how finely wind and rain are worked out.
+Point density is the other birth choice worth knowing. Denser worlds have more, smaller tiles. They show finer coasts and rivers, and they run slower. Climate density is separate and controls how finely wind and rain are worked out. Ocean solver resolution is a third choice: its standard setting is smooth on the map and fastest, while the high setting runs the ocean on a finer grid for sharper coastal currents and sea temperature at a higher solve cost.
 
 ## Painting and sketching a world
 

@@ -76,7 +76,8 @@ import {
   DEFAULT_AXIAL_TILT_DEG, DEFAULT_GLACIER_MAX_SUBSTEPS, DEFAULT_GLACIER_STEP_YEARS, DEFAULT_GLACIER_STOP_MODE,
   DEFAULT_KEEP_LAND_OFF_POLES, DEFAULT_LAKE_MAX_SUBSTEPS, DEFAULT_LAKE_STEP_YEARS,
   DEFAULT_LAKE_STOP_MODE, DEFAULT_SIMULATE_GLACIER_MARCH, DEFAULT_SPLIT_METHOD,
-  DEFAULT_GROUNDWATER_SHARE, DEFAULT_PLANET_VALUES, DEFAULT_STEP_YEARS, DEFAULT_TUNING, freshWorldControls,
+  DEFAULT_GROUNDWATER_SHARE, DEFAULT_OCEAN_NSIDE, DEFAULT_PLANET_VALUES, DEFAULT_STEP_YEARS,
+  DEFAULT_TUNING, OCEAN_NSIDE_CHOICES, freshWorldControls,
 } from "./uiDefaults";
 import { maxSubstepsBound } from "./timeSettings";
 
@@ -367,6 +368,7 @@ export default function App() {
   const [landPercent, setLandPercent] = useState(DEFAULT_LAND_PERCENT);
   const [axialTiltDeg, setAxialTiltDeg] = useState(DEFAULT_AXIAL_TILT_DEG);
   const [detail, setDetail] = useState(DEFAULT_DETAIL);
+  const [oceanNside, setOceanNside] = useState(DEFAULT_OCEAN_NSIDE);
   const [initialSoilMaturityPercent, setInitialSoilMaturityPercent] = useState(DEFAULT_INITIAL_SOIL_MATURITY_PERCENT);
   const [autoPlates, setAutoPlates] = useState(true);
   const [numPlates, setNumPlates] = useState(DEFAULT_PLATES);
@@ -2013,6 +2015,7 @@ export default function App() {
               nodeDensity: detail,
               initialSoilMaturity: initialSoilMaturityPercent / 100,
               climateDensity: climateDensityForDetail(detail),
+              oceanNside,
               numPlates: autoPlates ? null : numPlates,
               voronoiPoints,
               sketchImageBase64: sketchBase64,
@@ -2077,7 +2080,7 @@ export default function App() {
       setRunPhase(null);
     }
   }, [
-    seed, cratonsFirst, syntheticRelief, keepLandOffPoles, continentalPercent, landPercent, axialTiltDeg, planetGenerate, detail, initialSoilMaturityPercent, autoPlates, numPlates, voronoiPoints,
+    seed, cratonsFirst, syntheticRelief, keepLandOffPoles, continentalPercent, landPercent, axialTiltDeg, planetGenerate, detail, oceanNside, initialSoilMaturityPercent, autoPlates, numPlates, voronoiPoints,
     generateMode, sketchImageDataUrl, paintedPlanet, paintCratons, premadeWorldId, debugScenario, projection, rotation, refresh, refreshPlates, refreshRivers, refreshLakes, refreshFaults, recordStats, createAndSelectWorld, generateName, generatePublic, refreshWorlds, applyPlanetControlsState, effectiveViewFor, appliedToggleFor,
   ]);
 
@@ -3598,6 +3601,29 @@ export default function App() {
                   sharper -- less pixelated Temperature/Wind/Currents/Humidity/Precipitation/
                   Biome/Elevation &amp; Biome/Resources/Soil Quality maps and more terrain nodes -- but
                   simulation steps and rendering both run slower. Lower runs faster but coarser.
+                </div>
+              </label>
+            )}
+
+            {generateMode !== "debug" && (
+              <label style={{ display: "block", marginBottom: 16 }}>
+                Ocean solver resolution
+                <select
+                  value={oceanNside}
+                  onChange={(e) => setOceanNside(Number(e.target.value))}
+                  style={{ width: "100%", marginTop: 4 }}
+                >
+                  {OCEAN_NSIDE_CHOICES.map((c) => (
+                    <option key={c.value} value={c.value}>
+                      {c.label}
+                    </option>
+                  ))}
+                </select>
+                <div style={{ fontSize: 11, color: "#999", marginTop: 4 }}>
+                  How finely the ocean solver resolves surface currents and sea temperature.
+                  Standard is smooth on the climate map and fastest; High solves on a finer
+                  ocean grid for sharper coastal currents and temperature at a higher climate
+                  solve cost.
                 </div>
               </label>
             )}

@@ -34,7 +34,7 @@ In research climate models such as **CESM** the ocean is a full partner. It is d
 
 Here the ocean is a thin upper layer of water on the planet's coastal-grid cells, driven by the winds and spun up for a short season (about half a year) on the current basins. The solver conserves water, lets the planet's spin turn the flow, includes bottom drag and lateral mixing, carries surface heat with the currents, and relaxes temperature toward the latitude baseline while upwelling brings cooler deep water to the surface. It does not carry a full deep circulation or remember heat from past centuries; currents and sea temperature are rebuilt from the present surface and winds whenever the climate is solved.
 
-The reason is the same bargain as in [Wind and rain](wind-and-rain.md): the basins themselves are being rebuilt by plate motion, so the currents must be cheap enough to redraw whenever a strait opens or a sea closes. The spin-up is kept short and on the same equal-area grid as the winds and rain so a moving world can still afford to resolve it.
+The reason is the same bargain as in [Wind and rain](wind-and-rain.md): the basins themselves are being rebuilt by plate motion, so the currents must be cheap enough to redraw whenever a strait opens or a sea closes. The spin-up is kept short and runs on an equal-area grid like the winds and rain so a moving world can still afford to resolve it. That ocean grid is coarser than the map you see, so its currents and sea temperature are smoothly blended onto the climate grid rather than drawn as coarse blocks. A higher-resolution ocean solver is available as a birth choice in the Generate World dialog; it resolves sharper coastal currents at a higher solve cost.
 
 ## Tidal mixing
 

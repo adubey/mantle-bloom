@@ -35,6 +35,16 @@ export const DEFAULT_TUNING: TuningMultipliers = {
   contact_drag_multiplier: 0.5,
   mantle_flow_multiplier: 0,
 };
+// Generate -> Ocean solver resolution (#1383): HEALPix nside the climate ocean solver runs
+// on. 16 is the calibrated default with smooth interpolation onto the climate grid; 32
+// matches the moisture solve grid for real added ocean detail at about four times the
+// spin-up cost. Values mirror backend app/hydroclimate/ocean.py's
+// CLIMATE_OCEAN_NSIDE_CHOICES / CLIMATE_OCEAN_NSIDE.
+export const DEFAULT_OCEAN_NSIDE = 16;
+export const OCEAN_NSIDE_CHOICES: { value: number; label: string }[] = [
+  { value: 16, label: "Standard (smooth)" },
+  { value: 32, label: "High (finer ocean detail, slower)" },
+];
 // (8) RFC 0021's force forms the #998 setting was run with (B.1 ridge push, B.2 sunk-slab drag, B.3 age force column).
 export const DEFAULT_RIDGE_PUSH_FORM = "potential_energy";
 export const DEFAULT_SLAB_DRAG_FORM = "trench_normal";

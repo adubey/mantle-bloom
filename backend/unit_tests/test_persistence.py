@@ -92,6 +92,16 @@ def test_round_trip_preserves_a_freshly_generated_world():
         assert np.array_equal(loaded_plate.collect("elevation"), original_plate.collect("elevation"))
 
 
+def test_ocean_nside_round_trips_and_old_saves_default_to_16():
+    world = World(seed=1, plates=[], ocean_nside=32)
+    loaded = persistence.load_world_bytes(persistence.save_world_bytes(world))
+    assert loaded.ocean_nside == 32
+
+    old = World(seed=1, plates=[])
+    old.__dict__.pop("ocean_nside")
+    assert persistence.load_world_bytes(persistence.save_world_bytes(old)).ocean_nside == 16
+
+
 def test_load_world_file_matches_load_world_bytes(tmp_path):
     # The upload route spools large saves to disk instead of holding the whole body in RAM
     # (#648): loading from a file object must give the same world as loading from bytes.
