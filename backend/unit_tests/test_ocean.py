@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from app import healpix_grid
+from app import healpix_grid, planet
 from app.hydroclimate import ocean
 
 
@@ -346,3 +346,13 @@ def test_set_wind_stress_clears_stale_ekman_drift():
 
 
 
+
+
+def test_tidal_mixing_reference_thickness_matches_the_production_mixed_layer():
+    """#1288: the tidal law's 60 m reference is part of its calibration; changing the
+    production mixed layer must be an explicit recalibration decision, not a silent drift."""
+    assert planet.TIDAL_MIXING_REFERENCE_THICKNESS_M == ocean.CLIMATE_OCEAN_PARAMS.mixed_layer_depth_m
+    h = ocean.CLIMATE_OCEAN_PARAMS.mixed_layer_depth_m
+    kappa = planet.TIDAL_MIXING_REFERENCE_DIFFUSIVITY_M2_S
+    # Exchange rate kappa/h^2 [1/s] is one e-fold per reference timescale (720 days).
+    assert 1.0 / (kappa / h**2) / 86_400.0 == pytest.approx(planet.TIDAL_MIXING_REFERENCE_TIMESCALE_DAYS)
