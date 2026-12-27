@@ -121,10 +121,13 @@ Run from the repo root (or worktree root).
   `start-rfc`, `continue-rfc`, `edit-rfc`, `project-management`, `compute-budget`,
   `replay-ab`, `b2-saves`, `peer-review`, `pre-push-check`, `rfc-authoring`, `rfc-review`,
   `complete-rfc`, `hand-off-rfc`, `pick-up-rfc`, `documentation`, `lesson-creation`,
-  `test-writer`, `issue-to-pr`.
+  `test-writer`, `refactoring`, `issue-to-pr`.
 
 ## Conventions
 
+- **Refactoring:** Use the [`refactoring` skill](.agents/skills/refactoring/SKILL.md) when
+  narrowing dependencies or making an implementation replaceable. See
+  [Refactoring at seams](docs/refactoring.md) for worked examples and verification.
 - **Tests:** Use the [`test-writer` skill](.agents/skills/test-writer/SKILL.md) when adding
   or changing tests or fixtures. Choose the smallest setup that still catches the defect
   and check for repeated simulation work. `backend/unit_tests/test_<module>.py` mirrors
