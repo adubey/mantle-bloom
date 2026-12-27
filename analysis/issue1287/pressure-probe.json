@@ -2,7 +2,7 @@
  "climate_density_0.5": {
   "pass": true,
   "seed": 11,
-  "commit": "b3b346387e",
+  "commit": "cc7104ca54",
   "baseline_commit": "232c0ca7da",
   "sections": {
    "equations": true,
@@ -689,11 +689,13 @@
   "stepped": [
    {
     "case": "earth",
-    "seconds_for_two_1myr_steps": 7.985298333223909,
+    "seconds_for_two_1myr_steps": 8.64575570775196,
     "precipitation_mean_mm": 723.4780174013791,
     "steps": [
      [
       {
+       "nonnegative": true,
+       "wind_finite": true,
        "ledger_residual": 2.6948843635806166e-12,
        "linear_residual": 1.7065734157664555e-09,
        "closure_iterations": 8,
@@ -701,11 +703,14 @@
        "parent_residual": 0.0,
        "wind_force_residual": 5.919381260886531e-16,
        "strict_retries": 0,
-       "seed_failures": 0
+       "seed_failures": 0,
+       "published_fields_ok": true
       }
      ],
      [
       {
+       "nonnegative": true,
+       "wind_finite": true,
        "ledger_residual": 1.2074779880649895e-12,
        "linear_residual": 8.795329454240303e-09,
        "closure_iterations": 8,
@@ -713,7 +718,8 @@
        "parent_residual": 0.0,
        "wind_force_residual": 5.158342148097915e-16,
        "strict_retries": 0,
-       "seed_failures": 0
+       "seed_failures": 0,
+       "published_fields_ok": true
       }
      ]
     ],
@@ -721,11 +727,13 @@
    },
    {
     "case": "10bar_1g",
-    "seconds_for_two_1myr_steps": 9.7465755417943,
+    "seconds_for_two_1myr_steps": 10.55985554214567,
     "precipitation_mean_mm": 716.6779524058735,
     "steps": [
      [
       {
+       "nonnegative": true,
+       "wind_finite": true,
        "ledger_residual": 3.661324953648251e-12,
        "linear_residual": 1.4809315147276342e-09,
        "closure_iterations": 8,
@@ -733,11 +741,14 @@
        "parent_residual": 0.0,
        "wind_force_residual": 4.653206548406685e-16,
        "strict_retries": 0,
-       "seed_failures": 0
+       "seed_failures": 0,
+       "published_fields_ok": true
       }
      ],
      [
       {
+       "nonnegative": true,
+       "wind_finite": true,
        "ledger_residual": 1.120928539958861e-13,
        "linear_residual": 5.722753815599462e-10,
        "closure_iterations": 8,
@@ -745,7 +756,8 @@
        "parent_residual": 0.0,
        "wind_force_residual": 5.266946778946032e-16,
        "strict_retries": 0,
-       "seed_failures": 0
+       "seed_failures": 0,
+       "published_fields_ok": true
       }
      ]
     ],
@@ -753,11 +765,13 @@
    },
    {
     "case": "10bar_0.2g",
-    "seconds_for_two_1myr_steps": 12.158365292008966,
+    "seconds_for_two_1myr_steps": 13.17717449972406,
     "precipitation_mean_mm": 767.5427851285925,
     "steps": [
      [
       {
+       "nonnegative": true,
+       "wind_finite": true,
        "ledger_residual": 5.414093112449088e-13,
        "linear_residual": 1.9206429278966893e-10,
        "closure_iterations": 8,
@@ -765,11 +779,14 @@
        "parent_residual": 0.0,
        "wind_force_residual": 4.031409260732059e-16,
        "strict_retries": 0,
-       "seed_failures": 0
+       "seed_failures": 0,
+       "published_fields_ok": true
       }
      ],
      [
       {
+       "nonnegative": true,
+       "wind_finite": true,
        "ledger_residual": 1.0139206045748522e-14,
        "linear_residual": 3.922490120698479e-13,
        "closure_iterations": 8,
@@ -777,7 +794,8 @@
        "parent_residual": 0.0,
        "wind_force_residual": 4.113869558497634e-16,
        "strict_retries": 0,
-       "seed_failures": 0
+       "seed_failures": 0,
+       "published_fields_ok": true
       }
      ]
     ],
@@ -785,11 +803,13 @@
    },
    {
     "case": "hot_10bar_1g",
-    "seconds_for_two_1myr_steps": 3.753818624652922,
+    "seconds_for_two_1myr_steps": 4.024416917003691,
     "precipitation_mean_mm": 115615.16467701824,
     "steps": [
      [
       {
+       "nonnegative": true,
+       "wind_finite": true,
        "ledger_residual": 1.4438486829748283e-12,
        "linear_residual": 5.8704783094711254e-09,
        "closure_iterations": 8,
@@ -797,11 +817,14 @@
        "parent_residual": 0.0,
        "wind_force_residual": 6.473039986851171e-16,
        "strict_retries": 0,
-       "seed_failures": 0
+       "seed_failures": 0,
+       "published_fields_ok": true
       }
      ],
      [
       {
+       "nonnegative": true,
+       "wind_finite": true,
        "ledger_residual": 4.2730078638062775e-15,
        "linear_residual": 3.722264628026818e-13,
        "closure_iterations": 8,
@@ -809,7 +832,8 @@
        "parent_residual": 0.0,
        "wind_force_residual": 6.473039986851171e-16,
        "strict_retries": 0,
-       "seed_failures": 0
+       "seed_failures": 0,
+       "published_fields_ok": true
       }
      ]
     ],
@@ -819,11 +843,13 @@
   "stepped_baseline": [
    {
     "case": "earth",
-    "seconds_for_two_1myr_steps": 8.09323887526989,
+    "seconds_for_two_1myr_steps": 8.670135833788663,
     "precipitation_mean_mm": 723.4780174013791,
     "steps": [
      [
       {
+       "nonnegative": true,
+       "wind_finite": true,
        "ledger_residual": 2.6948843635806166e-12,
        "linear_residual": 1.7065734157664555e-09,
        "closure_iterations": 8,
@@ -831,11 +857,14 @@
        "parent_residual": 0.0,
        "wind_force_residual": 5.919381260886531e-16,
        "strict_retries": 0,
-       "seed_failures": 0
+       "seed_failures": 0,
+       "published_fields_ok": true
       }
      ],
      [
       {
+       "nonnegative": true,
+       "wind_finite": true,
        "ledger_residual": 1.2074779880649895e-12,
        "linear_residual": 8.795329454240303e-09,
        "closure_iterations": 8,
@@ -843,7 +872,8 @@
        "parent_residual": 0.0,
        "wind_force_residual": 5.158342148097915e-16,
        "strict_retries": 0,
-       "seed_failures": 0
+       "seed_failures": 0,
+       "published_fields_ok": true
       }
      ]
     ],
@@ -851,11 +881,13 @@
    },
    {
     "case": "10bar_1g",
-    "seconds_for_two_1myr_steps": 9.711647749878466,
+    "seconds_for_two_1myr_steps": 10.3426602082327,
     "precipitation_mean_mm": 725.0941679782572,
     "steps": [
      [
       {
+       "nonnegative": true,
+       "wind_finite": true,
        "ledger_residual": 1.921990313296337e-12,
        "linear_residual": 1.944960796181707e-09,
        "closure_iterations": 8,
@@ -863,11 +895,14 @@
        "parent_residual": 0.0,
        "wind_force_residual": 4.49715342962461e-16,
        "strict_retries": 0,
-       "seed_failures": 0
+       "seed_failures": 0,
+       "published_fields_ok": true
       }
      ],
      [
       {
+       "nonnegative": true,
+       "wind_finite": true,
        "ledger_residual": 2.4469115517185764e-14,
        "linear_residual": 4.944186280989138e-12,
        "closure_iterations": 8,
@@ -875,7 +910,8 @@
        "parent_residual": 0.0,
        "wind_force_residual": 4.49715342962461e-16,
        "strict_retries": 0,
-       "seed_failures": 0
+       "seed_failures": 0,
+       "published_fields_ok": true
       }
      ]
     ],
@@ -883,11 +919,13 @@
    },
    {
     "case": "10bar_0.2g",
-    "seconds_for_two_1myr_steps": 41.26059562480077,
+    "seconds_for_two_1myr_steps": 43.727704582735896,
     "precipitation_mean_mm": 787.517595021365,
     "steps": [
      [
       {
+       "nonnegative": true,
+       "wind_finite": true,
        "ledger_residual": 1.5140015461884397e-12,
        "linear_residual": 4.095894399505489e-09,
        "closure_iterations": 8,
@@ -895,11 +933,14 @@
        "parent_residual": 0.0,
        "wind_force_residual": 4.49715342962461e-16,
        "strict_retries": 0,
-       "seed_failures": 0
+       "seed_failures": 0,
+       "published_fields_ok": true
       }
      ],
      [
       {
+       "nonnegative": true,
+       "wind_finite": true,
        "ledger_residual": 8.866755042185157e-14,
        "linear_residual": 1.0733592489654876e-11,
        "closure_iterations": 8,
@@ -907,7 +948,8 @@
        "parent_residual": 0.0,
        "wind_force_residual": 4.49715342962461e-16,
        "strict_retries": 0,
-       "seed_failures": 0
+       "seed_failures": 0,
+       "published_fields_ok": true
       }
      ]
     ],
@@ -915,11 +957,13 @@
    },
    {
     "case": "hot_10bar_1g",
-    "seconds_for_two_1myr_steps": 3.540476667229086,
+    "seconds_for_two_1myr_steps": 3.9225055831484497,
     "precipitation_mean_mm": 39412.77564444176,
     "steps": [
      [
       {
+       "nonnegative": true,
+       "wind_finite": true,
        "ledger_residual": 1.2537720365366134e-14,
        "linear_residual": 8.390341777179284e-13,
        "closure_iterations": 7,
@@ -927,11 +971,14 @@
        "parent_residual": 0.0,
        "wind_force_residual": 4.87469981652325e-16,
        "strict_retries": 0,
-       "seed_failures": 0
+       "seed_failures": 0,
+       "published_fields_ok": true
       }
      ],
      [
       {
+       "nonnegative": true,
+       "wind_finite": true,
        "ledger_residual": 1.7840234942584035e-13,
        "linear_residual": 8.134523994952279e-11,
        "closure_iterations": 7,
@@ -939,7 +986,8 @@
        "parent_residual": 0.0,
        "wind_force_residual": 4.87469981652325e-16,
        "strict_retries": 0,
-       "seed_failures": 0
+       "seed_failures": 0,
+       "published_fields_ok": true
       }
      ]
     ],
@@ -949,8 +997,8 @@
   "timing": {
    "pass": true,
    "earth": {
-    "median_s": 1.2187185417860746,
-    "iqr_s": 0.008409334113821387,
+    "median_s": 1.3007068750448525,
+    "iqr_s": 0.026245647110044956,
     "solves": [
      {
       "case": "earth",
@@ -985,8 +1033,8 @@
     ]
    },
    "10bar_0.2g": {
-    "median_s": 1.1870969580486417,
-    "iqr_s": 0.03979464550502598,
+    "median_s": 1.265973832923919,
+    "iqr_s": 0.05149749992415309,
     "solves": [
      {
       "case": "10bar_0.2g",
@@ -1020,14 +1068,14 @@
      }
     ]
    },
-   "ratio": 0.9740534154087043,
+   "ratio": 0.9732967951601426,
    "over_1_15": false
   }
  },
  "climate_density_2": {
   "pass": true,
   "seed": 11,
-  "commit": "b3b346387e",
+  "commit": "cc7104ca54",
   "baseline_commit": "232c0ca7da",
   "sections": {
    "equations": true,
@@ -1714,11 +1762,13 @@
   "stepped": [
    {
     "case": "earth",
-    "seconds_for_two_1myr_steps": 9.317585332784802,
+    "seconds_for_two_1myr_steps": 10.32135337498039,
     "precipitation_mean_mm": 728.3887091795872,
     "steps": [
      [
       {
+       "nonnegative": true,
+       "wind_finite": true,
        "ledger_residual": 1.8401312612029817e-12,
        "linear_residual": 1.042711783896077e-09,
        "closure_iterations": 8,
@@ -1726,11 +1776,14 @@
        "parent_residual": 1.5488507037224193e-16,
        "wind_force_residual": 5.39704723923801e-16,
        "strict_retries": 0,
-       "seed_failures": 0
+       "seed_failures": 0,
+       "published_fields_ok": true
       }
      ],
      [
       {
+       "nonnegative": true,
+       "wind_finite": true,
        "ledger_residual": 1.1382993952176726e-12,
        "linear_residual": 5.457222066681724e-11,
        "closure_iterations": 8,
@@ -1738,7 +1791,8 @@
        "parent_residual": 1.6633045445593183e-16,
        "wind_force_residual": 6.019139525180339e-16,
        "strict_retries": 0,
-       "seed_failures": 0
+       "seed_failures": 0,
+       "published_fields_ok": true
       }
      ]
     ],
@@ -1746,11 +1800,13 @@
    },
    {
     "case": "10bar_1g",
-    "seconds_for_two_1myr_steps": 12.694746374618262,
+    "seconds_for_two_1myr_steps": 13.496219375170767,
     "precipitation_mean_mm": 723.9385781767205,
     "steps": [
      [
       {
+       "nonnegative": true,
+       "wind_finite": true,
        "ledger_residual": 1.5778323478895374e-12,
        "linear_residual": 9.85345181968109e-10,
        "closure_iterations": 8,
@@ -1758,11 +1814,14 @@
        "parent_residual": 1.5768605224976169e-16,
        "wind_force_residual": 6.125354858564266e-16,
        "strict_retries": 0,
-       "seed_failures": 0
+       "seed_failures": 0,
+       "published_fields_ok": true
       }
      ],
      [
       {
+       "nonnegative": true,
+       "wind_finite": true,
        "ledger_residual": 2.943244684268226e-14,
        "linear_residual": 1.4193379212331335e-12,
        "closure_iterations": 8,
@@ -1770,7 +1829,8 @@
        "parent_residual": 7.623535941485211e-17,
        "wind_force_residual": 5.868361070506679e-16,
        "strict_retries": 0,
-       "seed_failures": 0
+       "seed_failures": 0,
+       "published_fields_ok": true
       }
      ]
     ],
@@ -1778,11 +1838,13 @@
    },
    {
     "case": "10bar_0.2g",
-    "seconds_for_two_1myr_steps": 31.953558915760368,
+    "seconds_for_two_1myr_steps": 32.20247387513518,
     "precipitation_mean_mm": 813.0402512462344,
     "steps": [
      [
       {
+       "nonnegative": true,
+       "wind_finite": true,
        "ledger_residual": 6.229435081316496e-14,
        "linear_residual": 1.2148355200553263e-11,
        "closure_iterations": 8,
@@ -1790,11 +1852,14 @@
        "parent_residual": 1.7031888077113765e-16,
        "wind_force_residual": 5.173076831559926e-16,
        "strict_retries": 0,
-       "seed_failures": 0
+       "seed_failures": 0,
+       "published_fields_ok": true
       }
      ],
      [
       {
+       "nonnegative": true,
+       "wind_finite": true,
        "ledger_residual": 1.7800442411933096e-15,
        "linear_residual": 4.2974718093009547e-13,
        "closure_iterations": 8,
@@ -1802,7 +1867,8 @@
        "parent_residual": 1.7803035487946372e-16,
        "wind_force_residual": 5.643471480889208e-16,
        "strict_retries": 0,
-       "seed_failures": 0
+       "seed_failures": 0,
+       "published_fields_ok": true
       }
      ]
     ],
@@ -1810,11 +1876,13 @@
    },
    {
     "case": "hot_10bar_1g",
-    "seconds_for_two_1myr_steps": 4.044336542021483,
+    "seconds_for_two_1myr_steps": 4.30185866728425,
     "precipitation_mean_mm": 116480.68898540738,
     "steps": [
      [
       {
+       "nonnegative": true,
+       "wind_finite": true,
        "ledger_residual": 7.0158825916400405e-15,
        "linear_residual": 3.887397872575186e-13,
        "closure_iterations": 8,
@@ -1822,11 +1890,14 @@
        "parent_residual": 1.0348674974023395e-16,
        "wind_force_residual": 5.370917711867684e-16,
        "strict_retries": 0,
-       "seed_failures": 0
+       "seed_failures": 0,
+       "published_fields_ok": true
       }
      ],
      [
       {
+       "nonnegative": true,
+       "wind_finite": true,
        "ledger_residual": 7.966794059189579e-15,
        "linear_residual": 4.3032403793240184e-13,
        "closure_iterations": 8,
@@ -1834,7 +1905,8 @@
        "parent_residual": 1.3663581083883658e-16,
        "wind_force_residual": 5.678251372157658e-16,
        "strict_retries": 0,
-       "seed_failures": 0
+       "seed_failures": 0,
+       "published_fields_ok": true
       }
      ]
     ],
@@ -1844,11 +1916,13 @@
   "stepped_baseline": [
    {
     "case": "earth",
-    "seconds_for_two_1myr_steps": 10.355911666993052,
+    "seconds_for_two_1myr_steps": 10.338247041683644,
     "precipitation_mean_mm": 728.3887091795872,
     "steps": [
      [
       {
+       "nonnegative": true,
+       "wind_finite": true,
        "ledger_residual": 1.8401312612029817e-12,
        "linear_residual": 1.042711783896077e-09,
        "closure_iterations": 8,
@@ -1856,11 +1930,14 @@
        "parent_residual": 1.5488507037224193e-16,
        "wind_force_residual": 5.39704723923801e-16,
        "strict_retries": 0,
-       "seed_failures": 0
+       "seed_failures": 0,
+       "published_fields_ok": true
       }
      ],
      [
       {
+       "nonnegative": true,
+       "wind_finite": true,
        "ledger_residual": 1.1382993952176726e-12,
        "linear_residual": 5.457222066681724e-11,
        "closure_iterations": 8,
@@ -1868,7 +1945,8 @@
        "parent_residual": 1.6633045445593183e-16,
        "wind_force_residual": 6.019139525180339e-16,
        "strict_retries": 0,
-       "seed_failures": 0
+       "seed_failures": 0,
+       "published_fields_ok": true
       }
      ]
     ],
@@ -1876,11 +1954,13 @@
    },
    {
     "case": "10bar_1g",
-    "seconds_for_two_1myr_steps": 12.648672749754041,
+    "seconds_for_two_1myr_steps": 12.859218165744096,
     "precipitation_mean_mm": 731.9403847471012,
     "steps": [
      [
       {
+       "nonnegative": true,
+       "wind_finite": true,
        "ledger_residual": 2.9048861543599623e-12,
        "linear_residual": 1.1667269661228232e-09,
        "closure_iterations": 8,
@@ -1888,11 +1968,14 @@
        "parent_residual": 1.5451660472896784e-16,
        "wind_force_residual": 6.144805961497252e-16,
        "strict_retries": 0,
-       "seed_failures": 0
+       "seed_failures": 0,
+       "published_fields_ok": true
       }
      ],
      [
       {
+       "nonnegative": true,
+       "wind_finite": true,
        "ledger_residual": 5.174640633872014e-14,
        "linear_residual": 2.9005717622473232e-12,
        "closure_iterations": 8,
@@ -1900,7 +1983,8 @@
        "parent_residual": 1.5334336481378024e-16,
        "wind_force_residual": 5.519662050908711e-16,
        "strict_retries": 0,
-       "seed_failures": 0
+       "seed_failures": 0,
+       "published_fields_ok": true
       }
      ]
     ],
@@ -1908,11 +1992,13 @@
    },
    {
     "case": "10bar_0.2g",
-    "seconds_for_two_1myr_steps": 26.270997082814574,
+    "seconds_for_two_1myr_steps": 26.487215583678335,
     "precipitation_mean_mm": 795.9347836972986,
     "steps": [
      [
       {
+       "nonnegative": true,
+       "wind_finite": true,
        "ledger_residual": 3.1269587124792234e-12,
        "linear_residual": 2.2750385841264396e-09,
        "closure_iterations": 8,
@@ -1920,11 +2006,14 @@
        "parent_residual": 1.560732778176177e-16,
        "wind_force_residual": 6.258003177086281e-16,
        "strict_retries": 0,
-       "seed_failures": 0
+       "seed_failures": 0,
+       "published_fields_ok": true
       }
      ],
      [
       {
+       "nonnegative": true,
+       "wind_finite": true,
        "ledger_residual": 1.0503766970344098e-14,
        "linear_residual": 3.684659538608094e-13,
        "closure_iterations": 8,
@@ -1932,7 +2021,8 @@
        "parent_residual": 1.2435542203022e-16,
        "wind_force_residual": 6.258003177086281e-16,
        "strict_retries": 0,
-       "seed_failures": 0
+       "seed_failures": 0,
+       "published_fields_ok": true
       }
      ]
     ],
@@ -1940,11 +2030,13 @@
    },
    {
     "case": "hot_10bar_1g",
-    "seconds_for_two_1myr_steps": 3.8651539999991655,
+    "seconds_for_two_1myr_steps": 4.154210332781076,
     "precipitation_mean_mm": 39799.899866628526,
     "steps": [
      [
       {
+       "nonnegative": true,
+       "wind_finite": true,
        "ledger_residual": 3.5814476888012274e-14,
        "linear_residual": 1.164494275227835e-12,
        "closure_iterations": 7,
@@ -1952,11 +2044,14 @@
        "parent_residual": 1.678895446915289e-16,
        "wind_force_residual": 5.734746271482949e-16,
        "strict_retries": 0,
-       "seed_failures": 0
+       "seed_failures": 0,
+       "published_fields_ok": true
       }
      ],
      [
       {
+       "nonnegative": true,
+       "wind_finite": true,
        "ledger_residual": 1.8894251428846714e-13,
        "linear_residual": 9.387408221025247e-11,
        "closure_iterations": 7,
@@ -1964,7 +2059,8 @@
        "parent_residual": 1.3552837893177934e-16,
        "wind_force_residual": 5.669438446643942e-16,
        "strict_retries": 0,
-       "seed_failures": 0
+       "seed_failures": 0,
+       "published_fields_ok": true
       }
      ]
     ],
@@ -1974,8 +2070,8 @@
   "timing": {
    "pass": true,
    "earth": {
-    "median_s": 1.281522125005722,
-    "iqr_s": 0.022280854173004627,
+    "median_s": 1.3420164580456913,
+    "iqr_s": 0.254248583689332,
     "solves": [
      {
       "case": "earth",
@@ -2010,8 +2106,8 @@
     ]
    },
    "10bar_0.2g": {
-    "median_s": 1.3262259582988918,
-    "iqr_s": 0.048302187118679285,
+    "median_s": 1.3859472088515759,
+    "iqr_s": 0.0669615832157433,
     "solves": [
      {
       "case": "10bar_0.2g",
@@ -2045,7 +2141,7 @@
      }
     ]
    },
-   "ratio": 1.0348833878252162,
+   "ratio": 1.0327348823052875,
    "over_1_15": false
   }
  }
