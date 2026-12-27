@@ -12,10 +12,9 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from . import geometry, planet, plates, projections
+from . import geometry, node_sampling, planet, plates, projections
 from .elevation_lines import line_spacing_rad
 from .hydroclimate import hydrology, ice_sheet
-from .spatial_index import SpatialIndex
 
 from ._native import require_rust
 
@@ -295,15 +294,7 @@ def build_render_snapshot(
 
     terrain_relief = None
     if view == "elevation" and (show_mountains or show_plains_plateaus):
-        cached_kdtree = getattr(world, "node_kdtree_cache", None)
-        if cached_kdtree is not None and len(cached_kdtree[0]) == len(all_points):
-            tree = cached_kdtree[3]
-        else:
-            shared = getattr(world, "node_position_tree_cache", None)
-            if shared is not None and shared[0].shape[0] == all_points.shape[0]:
-                tree = shared[1]
-            else:
-                tree = SpatialIndex(all_points)
+        tree = node_sampling.neighborhood(world, all_points)
         terrain_relief = np.ascontiguousarray(
             render_image._classify_terrain_relief(
                 all_points, all_elevation, tree, world.sea_level_m,

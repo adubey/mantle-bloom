@@ -59,10 +59,10 @@ class PixelCache(Protocol):
 
 
 class CurrentCache(PositionCache, PixelCache, Protocol):
-    planet_radius_km: float
     node_cloud_resample_mode: str
     node_kdtree_cache: RenderCloud | None
     node_kdtree_relief_cache: SpatialIndex | None
+    node_hillshade_cache: np.ndarray | None
 
 
 class Snapshot(Protocol):
@@ -142,17 +142,27 @@ def current_sampler(cache: CurrentCache | None, points: np.ndarray) -> NodeSampl
     return IndexSampler(current_index(cache, points))
 
 
+def invalidate_geometry(cache: CurrentCache) -> None:
+    """Drop position-dependent data before movement or after load. Grids can survive."""
+    cache.node_kdtree_cache = None
+    cache.node_position_tree_cache = None
+    cache.node_healpix_index_cache = None
+    cache.node_kdtree_relief_cache = None
+    cache.node_hillshade_cache = None
+
+
 def render_cloud(cache: CurrentCache, fields: NodeFields) -> RenderCloud:
     """Keep the raw four-tuple as the globe mesh key, replacing it on a mode flip."""
     points, elevation, owner = fields
     cached = cache.node_kdtree_cache
     if cached is not None and cached[0] is points:
         index = cached[3]
-        if index is None:  # Geometry-only mesh fixtures have no sampling backend.
-            return cached
         if resample_mode(cache) == "healpix":
-            if (isinstance(index, NodePixelIndex) and index.source_count == len(points)
-                    and index.grid.planet_radius_m == _radius_m(cache)):
+            if (
+                isinstance(index, NodePixelIndex)
+                and index.source_count == len(points)
+                and index.grid.planet_radius_m == _radius_m(cache)
+            ):
                 return cached
         elif isinstance(index, SpatialIndex) and index.n == len(points):
             return cached

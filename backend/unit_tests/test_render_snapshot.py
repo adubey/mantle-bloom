@@ -100,3 +100,18 @@ def test_render_snapshot_captures_cached_ice_melt_gain():
     snap = _render_rust.build_render_snapshot(w, "behrmann", "combined", 120, 68, None)
     assert snap is not None
     assert snap.ice_contrast == expected_ice_gain
+
+
+def test_rust_relief_uses_exact_neighbors_after_healpix_render():
+    world = stepped_world(seed=3, steps=1, mutate=True)
+    world.node_cloud_resample_mode = "healpix"
+    assert not _render_rust.can_render_rust(world, "behrmann", "elevation")
+    points, elevations, _, pixels = render_image._node_cloud_and_tree(world)
+    assert pixels is world.node_healpix_index_cache
+    world.node_cloud_resample_mode = "kdtree"
+    assert _render_rust.can_render_rust(world, "behrmann", "elevation")
+    # Build the snapshot before a Python render has a chance to refresh the tuple.
+    snap = _render_rust.build_render_snapshot(world, "behrmann", "elevation", 120, 68, None, show_mountains=True)
+    assert snap is not None
+    expected = render_image._classify_terrain_relief(points, elevations, world.node_position_tree_cache[1], world.sea_level_m)
+    np.testing.assert_array_equal(snap.terrain_relief, expected)

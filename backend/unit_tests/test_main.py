@@ -2864,6 +2864,20 @@ def test_controls_split_method_toggle_and_validation(client, validation_world):
     assert world.split_method == "great_circle"
 
 
+def test_controls_node_cloud_resample_mode_switch_keeps_relief_renderable(client, validation_world):
+    from .quad_fixtures import quad_plate
+
+    world = validation_world
+    world.plates = [quad_plate(1, rows=range(3), n=240, elevation=np.tile([-10., 100., 120., 800.], 3))]
+    params = {"view": "elevation", "width": 100, "height": 50, "show_mountains": True}
+    for mode in ("healpix", "kdtree"):
+        assert client.post("/world/controls", json={"node_cloud_resample_mode": mode}).status_code == 200
+        response = client.get("/world/render", params=params)
+        assert response.status_code == 200
+        assert _decode_image(response.json()).size == (100, 50)
+        assert world.node_kdtree_cache is not None
+
+
 def test_controls_node_cloud_resample_mode_toggle_and_validation(client, validation_world):
     world = validation_world
     assert world.node_cloud_resample_mode == "kdtree"

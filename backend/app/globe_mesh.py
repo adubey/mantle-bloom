@@ -24,7 +24,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from . import geometry, globe_mesh_core, render_image
+from . import geometry, globe_mesh_core, node_sampling, render_image
 from .globe_mesh_core import (
     ATTRIBUTE_SECTIONS as ATTRIBUTE_SECTIONS,
     FAR_FROM_LAKE_M as FAR_FROM_LAKE_M,
@@ -153,9 +153,8 @@ def elevation_attributes(
 def _terrain_flags(world: World) -> np.ndarray:
     """Per-node FLAG_MOUNTAIN / FLAG_PLAINS_PLATEAU bits, classified as the 2D Elevation view
     does (`render_image._classify_terrain_relief`)."""
-    all_points, all_elev, _owner, tree = render_image._node_cloud_and_tree(world)
-    if world.node_cloud_resample_mode == "healpix":
-        tree = render_image._relief_kdtree(world, all_points)
+    all_points, all_elev, _owner = render_image._render_nodes(world)
+    tree = node_sampling.neighborhood(world, all_points)
     codes = render_image._classify_terrain_relief(
         all_points, all_elev, tree, world.sea_level_m,
         planet_radius_m=float(getattr(world, "planet_radius_km", render_image.PLANET_RADIUS_KM)) * 1000.0,

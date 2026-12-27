@@ -130,7 +130,7 @@ def test_nside_for_node_count_handles_small_and_zero_counts():
 
 
 def test_nside_for_node_count_oversample_multiplies_the_base_choice():
-    """`oversample` (hydrology.py's `_OCEAN_NSIDE_OVERSAMPLE`) should scale the same base
+    """`oversample` (4 for hydrology snapshots) should scale the same base
     choice the default (oversample=1) picks, not pick an independently-rounded nside."""
     base = healpix_grid.nside_for_node_count(130_587)
     assert healpix_grid.nside_for_node_count(130_587, oversample=4) == base * 4

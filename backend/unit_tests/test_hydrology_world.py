@@ -1275,7 +1275,7 @@ def test_sample_is_ocean_and_is_sea_healpix_mode_agree_closely_with_kdtree():
 
 
 def test_nearest_hydro_node_idx_cache_does_not_cross_contaminate_between_modes():
-    """The single-entry cache (`_LAST_NEAREST_HYDRO_NODE`) must key on `resample_mode` too --
+    """The single-entry snapshot query cache must key on `resample_mode` too --
     otherwise a "kdtree" call followed immediately by a "healpix" call against the identical
     `(hydro, query_xyz)` would incorrectly serve the first mode's stale result."""
     world = generate_world(31, num_plates=8)

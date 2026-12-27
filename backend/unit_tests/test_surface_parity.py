@@ -245,11 +245,16 @@ def test_world_load_drops_every_derived_index_and_keeps_authoritative_state():
         _prime(plate)
     points, _ = gather_node_positions(world.plates)
     plates_mod.cached_node_position_tree(world, points)
-    plates_mod.cached_node_healpix_index(world, points)
+    world.node_cloud_resample_mode = "healpix"
+    fields = plates_mod.collect_all_points(world.plates)
+    cloud = node_sampling.render_cloud(world, fields)
+    assert cloud[3] is world.node_healpix_index_cache
+    assert node_sampling.neighborhood(world, points) is world.node_kdtree_relief_cache
 
     result, loaded = sp.load_check(world)
     assert result == {"state_identical": True, "derived_state_after_load": []}
     assert sp.state_hash(loaded) == sp.state_hash(world)
+    assert loaded.node_healpix_grid_cache is None
 
 
 def test_state_hash_ignores_caches_but_not_fields():

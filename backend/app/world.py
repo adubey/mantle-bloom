@@ -24,6 +24,7 @@ from . import (
     magma_transport,
     mantle,
     merge_split,
+    node_sampling,
     painted_world,
     phase_budget,
     planet,
@@ -317,17 +318,7 @@ class World:
     #   "both" -- boundary bands at full strength *and* the scaled-up fault relief layer.
     # See faults.FAULT_DEFORMATION_MODES and quad_tectonics.deform.
     fault_deformation_mode: str = "fault"
-    # Which structure `render_image._node_cloud_and_tree` resamples the node cloud through --
-    # live-adjustable via POST /world/controls, but backend/API-only for now (no Controls-panel
-    # entry): this is issue #133's phase-1 proving-out flag, not yet a user-facing tuning knob.
-    # See healpix_grid.NODE_CLOUD_RESAMPLE_MODE_CHOICES:
-    #   "kdtree" (default) -- today's `cKDTree(all_points).query(...)`, unchanged.
-    #   "healpix" -- scatter the node cloud onto a `HealpixGrid` sized to the node count
-    #     (healpix_grid.nside_for_node_count), wavefront-fill the empty pixels, and resolve
-    #     every render query through an `ang2pix` lookup instead of a tree query
-    #     (healpix_grid.build_node_pixel_index / NodePixelIndex). `_classify_terrain_relief`'s
-    #     radius search is excluded (see its own call site in render_image.py) and still uses a
-    #     real `SpatialIndex` regardless of this flag -- out of scope for issue #133's phase 1.
+    # Live sampling choice (#133). Relief and hillshade always use exact neighbors.
     node_cloud_resample_mode: str = "kdtree"
     # Human-readable log for the UI's event console, each entry (elapsed_years, message).
     events: list[tuple[float, str]] = field(default_factory=list)
@@ -454,54 +445,19 @@ class World:
     # the budget+shoreline it was measured at, invalidated whenever the sea-level solve or
     # water budget changes, and dropped on save/load like the other derived caches.
     water_inventory_readout_cache: tuple[float, float, float, float, float] | None = field(default=None, repr=False)
-    # The render path's full node-cloud k-d tree (a cKDTree over plates.collect_all_points'
-    # concatenated node positions -- ~131 K at node_density 4), paired with the concatenated
-    # (points, elevation, owner) arrays it indexes into -- see render_image._node_cloud_and_tree.
-    # The tree build is ~20 ms at that size (docs/profiling.md #6 -- the query over the render
-    # grid is the larger cost and is already workers=parallel); the node cloud is fixed between
-    # steps (only elevation/other per-node fields still move mid-step, and the render path
-    # never runs mid-step), so this is built once by the first render after a step and reused
-    # by every subsequent render -- and by the several separate resamples within a single
-    # combined/elevation render -- until step_world resets it. Elevation is deliberately NOT
-    # shared any earlier than this (e.g. with climate.py's own per-step resample, which runs
-    # before erosion has finished mutating it that same step) -- see
-    # node_position_tree_cache's own docstring for the piece that *is* safe to share mid-step.
-    # Persisted like the other caches but dropped on load (persistence._drop_derived_caches).
-    # The 4th slot is a `cKDTree` under the default "kdtree" node_cloud_resample_mode, or a
-    # `healpix_grid.NodePixelIndex` under "healpix" -- both expose the same `.query()` shape
-    # every caller here actually uses (see render_image._node_cloud_and_tree).
-    node_kdtree_cache: tuple[np.ndarray, np.ndarray, np.ndarray, SpatialIndex | healpix_grid.NodePixelIndex] | None = None
-    # The *positions-only* half of the cache above -- (all_points, cKDTree over them), no
-    # elevation/owner -- shared between climate.py's own per-step resample
-    # (`_sample_elevation_and_crust`, which runs early in a step, before erosion has finished
-    # mutating elevation this same step) and render_image._node_cloud_and_tree (which runs
-    # only after a step fully settles). Node *positions* really are fixed for the rest of a
-    # step the instant shift()/deform()/topology changes finish (nothing moves a node again
-    # until the next step's shift()), so this narrower cache is safe to write and read at any
-    # point in that window -- unlike node_kdtree_cache's own elevation, which erosion.py is
-    # still about to change when climate.py builds this. Reset alongside node_kdtree_cache
-    # (same invalidation event: a node moved). Persisted like the other caches but dropped on
-    # load (persistence._drop_derived_caches).
+    # Derived spatial data (#1374), excluded from saves. The render tuple includes
+    # elevation and ownership, so only populate it after erosion settles. The globe
+    # mesh uses tuple identity. A mode switch replaces the tuple on the next lookup.
+    node_kdtree_cache: node_sampling.RenderCloud | None = None
+    # Positions settle earlier than elevation. Climate, hydrology, erosion and
+    # rendering can all reuse this exact index until the next geometry change.
     node_position_tree_cache: tuple[np.ndarray, SpatialIndex] | None = None
-    # "healpix" node_cloud_resample_mode's own caches, same invalidation event (a node moved)
-    # as node_kdtree_cache/node_position_tree_cache above, reset alongside them. Split into two
-    # because they vary on different things: the `HealpixGrid` itself (keyed by nside, which
-    # only depends on node *count*) is stable for a world's whole life and only ever rebuilt if
-    # that count actually changes class, while the node-pixel assignment (`NodePixelIndex`, the
-    # scatter+fill result) depends on node *positions* and is rebuilt every step like the
-    # cKDTree caches above. Built/reused via plates.cached_node_healpix_index -- the "healpix"
-    # counterpart to node_position_tree_cache/cached_node_position_tree, shared the same way
-    # across render_image._node_cloud_and_tree and climate._sample_elevation_and_crust (issue
-    # #133 phase 2). Persisted like the other caches but dropped on load
-    # (persistence._drop_derived_caches).
-    node_healpix_grid_cache: tuple[int, float, healpix_grid.HealpixGrid] | None = None
+    # A grid survives movement within its (nside, radius_m) bracket. Its pixel
+    # assignments depend on the current plate positions and must be rebuilt.
+    node_healpix_grid_cache: node_sampling.GridCache | None = None
     node_healpix_index_cache: healpix_grid.NodePixelIndex | None = None
-    # `_classify_terrain_relief`'s own radius-search tree (see its call site in
-    # render_image._render_grid_arrays) -- only ever built under "healpix" node_cloud_resample_
-    # mode, since the default "kdtree" mode already has a real SpatialIndex in node_kdtree_cache's
-    # 4th slot. `query_ball_point` has no HEALPix-pixel-index equivalent (issue #133 excludes
-    # this call from scope), so this is a real `SpatialIndex`, built lazily only when the Elevation
-    # view's relief toggles are on. Reset alongside the caches above.
+    # HEALPix has no radius or k-nearest search. Cache the exact tree on demand,
+    # sharing the position tree when it already exists.
     node_kdtree_relief_cache: SpatialIndex | None = None
     # Per-node display hillshade from the terrain and grounded glacier surface, reused by
     # Elevation and Combined. Reset on a terrain step or a sea-level control change that
@@ -1530,18 +1486,7 @@ def step_world_progress(world: World, years: float, *, motion_diagnostics: list[
             from .hydroclimate import climate
 
             climate.discard_climate(world)
-        # The render path's cached node-cloud k-d tree (see World.node_kdtree_cache) and its
-        # positions-only sibling shared with climate.py (World.node_position_tree_cache) are both
-        # a pure function of node positions, which shift()/deform()/topology changes below are
-        # about to move -- drop both now so the first render after this step rebuilds
-        # node_kdtree_cache fresh (reusing node_position_tree_cache's tree if climate.py already
-        # rebuilt that one this step -- see its own docstring). (land_kdtree_cache is reset
-        # separately, inside the simulate_climate_biomes block, since only that path reads it.)
-        world.node_kdtree_cache = None
-        world.node_position_tree_cache = None
-        world.node_healpix_index_cache = None
-        world.node_kdtree_relief_cache = None
-        world.node_hillshade_cache = None
+        node_sampling.invalidate_geometry(world)
         # +1 for everything from here after the plate-movement phase (topology changes,
         # climate/erosion/volcanism, sea level) -- see this generator's own docstring for why
         # that's a single unit rather than further subdivided.

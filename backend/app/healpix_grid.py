@@ -393,11 +393,10 @@ class NodePixelIndex:
     source_count: int
 
     def query(self, points_xyz: np.ndarray, workers: int | None = None) -> tuple[None, np.ndarray]:
-        """Matches `cKDTree.query`'s `(distances, indices)` return shape -- `None` in place of
-        distances, since no caller of `render_image._node_cloud_and_tree` actually consumes
-        them (every real call site does `_, idx = tree.query(...)`). `workers` is accepted and
-        ignored: `ang2pix` is already parallelized internally in Rust, with no separate
-        per-call worker count to tune."""
+        """Return a placeholder distance and the filled pixel indices.
+
+        The sampling adapter discards distances. Rust selects its own parallelism.
+        """
         points_xyz = np.ascontiguousarray(points_xyz, dtype=np.float64)
         lon_rad = np.arctan2(points_xyz[:, 1], points_xyz[:, 0])
         lat_rad = np.arcsin(np.clip(points_xyz[:, 2], -1.0, 1.0))

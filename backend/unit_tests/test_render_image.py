@@ -1669,7 +1669,7 @@ def test_render_png_healpix_mode_renders_without_crashing_including_terrain_reli
     """Exercises every `_node_cloud_and_tree` consumer end-to-end under "healpix" mode via a
     real `render_png` call, including the Elevation view's relief toggles -- the one path
     (`_classify_terrain_relief`'s radius search) that can't go through a `NodePixelIndex` at
-    all and must fall back to `_relief_kdtree`'s own real `cKDTree`."""
+    all and must request an exact neighborhood index."""
     world = _world(seed=3, num_plates=8)
     world.node_cloud_resample_mode = "healpix"
     for view in ("elevation", "combined", "biome", "crustType"):
@@ -2082,3 +2082,36 @@ def test_node_cloud_tracks_mode_and_size_without_manual_clear():
     assert render_image._node_cloud_and_tree(world)[3].n == 4
     world.plates = []
     assert render_image._node_cloud_and_tree(world) is None
+
+
+@pytest.mark.parametrize("mode", ["kdtree", "healpix"])
+def test_node_cloud_uses_one_exact_tree_for_climate_render_and_hillshade(mode, monkeypatch):
+    from app import globe_mesh, node_sampling
+
+    plate = quad_plate(1, rows=range(3), n=240, elevation=np.tile([10., 100., 120., 800.], 3))
+    world = World(seed=1, plates=[plate], node_cloud_resample_mode=mode)
+    points = plate.all_points_and_elevation()[0]
+    builds = []
+    init = node_sampling.SpatialIndex.__init__
+
+    def record(tree, xyz):
+        builds.append(tree)
+        init(tree, xyz)
+
+    monkeypatch.setattr(node_sampling.SpatialIndex, "__init__", record)
+    climate._sample_elevation_and_crust(world, points.reshape(3, 4, 3))
+    render_image._nearest_node_indices(world, points)
+    assert len(builds) == (1 if mode == "kdtree" else 0)
+    shade = render_image._hillshade_for_world(world)
+    assert np.ptp(shade) > 0
+    globe_mesh._terrain_flags(world)
+    assert len(builds) == 1
+    assert world.node_position_tree_cache[1] is builds[0]
+    node_sampling.invalidate_geometry(world)
+    assert world.node_hillshade_cache is None
+    assert world.node_kdtree_cache is world.node_position_tree_cache is world.node_healpix_index_cache is None
+    assert world.node_kdtree_relief_cache is None
+    plate.rotate(np.array([[0., -1., 0.], [1., 0., 0.], [0., 0., 1.]]))
+    render_image._hillshade_for_world(world)
+    assert len(builds) == 2
+    assert not np.array_equal(builds[0].data, builds[1].data)
