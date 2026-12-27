@@ -105,7 +105,12 @@ For radius ratio `s` and distance `d` in km, `T = moon_count × s³ × (384400 /
 Earth gives 1, a moonless world gives 0 and the largest setting gives 256.
 The wave part of coastal erosion scales by `min(4, 0.5 + 0.5 log₂(1 + T))`.
 Controls warns above the original range of 0–32 and when the multiplier reaches
-4× at T = 127. Frost shattering and ocean mixing are unchanged.
+4× at T = 127. Frost shattering is unchanged.
+
+**Tidal ocean mixing.** Stronger tides stir warm surface water into the cold water
+below, so only the excess over Earth's tide (`T` above 1) adds
+[vertical mixing](oceans.md#tidal-mixing). Removing the Moon, or moving it farther
+away, leaves this part of the ocean exactly as it is on Earth.
 
 **Lunar equilibrium range.** The high-to-low difference on a rigid planet with a
 uniform ocean is `tidal_range_m = 1.5 × GM × R² × T / (g × 384400000³)`.

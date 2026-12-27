@@ -92,7 +92,8 @@ class Evaluator:
         current_u, current_v, ocean_temp, baseline = climate.solve_ocean_climate(
             world, seasonal, effective_tilt_deg=forcing.effective_axial_tilt_deg,
             cooling_c=cooling, spectral_gain=forcing.spectral_gain,
-            height=self.height, width=self.width)
+            height=self.height, width=self.width,
+            tidal_diffusivity_m2_s=forcing.tidal_diffusivity_m2_s)
         current_u = np.where(is_ocean, current_u, 0.0)
         current_v = np.where(is_ocean, current_v, 0.0)
         ocean_temp = np.where(is_ocean, ocean_temp, baseline)
@@ -195,7 +196,8 @@ class Evaluator:
                 self.world, seasonal,
                 effective_tilt_deg=self.forcing.effective_axial_tilt_deg,
                 cooling_c=self.cooling, spectral_gain=self.forcing.spectral_gain,
-                height=self.height, width=self.width)
+                height=self.height, width=self.width,
+                tidal_diffusivity_m2_s=self.forcing.tidal_diffusivity_m2_s)
             ocean_temp = np.where(self.is_ocean, ocean_temp, baseline)
         land_temp = self.climate.compute_land_temperature(
             self.inse, self.elevation, world=self.world, spectral_gain=self.forcing.spectral_gain)

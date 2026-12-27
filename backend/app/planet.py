@@ -1416,7 +1416,7 @@ def validity_warnings(world: "World | None") -> list[str]:
             )
     tidal = tidal_index(world)
     if tidal > 32.0:
-        warnings.append("Tidal forcing exceeds the original 0–32 range. Wave erosion is extrapolated.")
+        warnings.append("Tidal forcing exceeds the original 0–32 range. Wave erosion and ocean mixing are extrapolated.")
     if tidal_erosion_factor(tidal) == TIDAL_EROSION_FACTOR_RANGE[1]:
         warnings.append("Wave erosion is capped at 4×. Lunar tidal range can still increase.")
     if _field(world, "moon_wobble_coupling", 0.0) > 0.0:

@@ -100,7 +100,7 @@ pub struct OceanSolver {
     // Tidal exchange (#1288): which cells have a represented layer below the mixed layer, and
     // the signed heat each has passed to the deep water [K m^3]. Empty when inactive.
     tidal_eligible: Vec<bool>,
-    tidal_exchange_km3: Vec<f64>,
+    tidal_exchange_k_m3: Vec<f64>,
 
     // Scratch buffers (no allocations inside stepping loop)
     u_east: Vec<f64>,
@@ -492,7 +492,7 @@ impl OceanSolver {
         let tidal_active = config.tidal_diffusivity_m2_s > 0.0
             && config.advect_sst
             && tidal_eligible.iter().any(|&e| e);
-        let tidal_exchange_km3 = if tidal_active { vec![0.0; n_wet] } else { Vec::new() };
+        let tidal_exchange_k_m3 = if tidal_active { vec![0.0; n_wet] } else { Vec::new() };
 
         Ok(Self {
             n_wet,
@@ -520,7 +520,7 @@ impl OceanSolver {
             sst_eq_c: vec![15.0; n_wet],
             deep_temp_cell_c: vec![deep_temp_c; n_wet],
             tidal_eligible,
-            tidal_exchange_km3,
+            tidal_exchange_k_m3,
             u_east: vec![0.0; n_wet],
             u_north: vec![0.0; n_wet],
             u_n_0: vec![0.0; n_faces],
@@ -798,16 +798,16 @@ impl OceanSolver {
 
     /// Accumulated signed heat each cell passed to deep water by tidal exchange [K m^3].
     fn get_tidal_deep_exchange<'py>(&self, py: Python<'py>) -> Bound<'py, PyArray1<f64>> {
-        if self.tidal_exchange_km3.is_empty() {
+        if self.tidal_exchange_k_m3.is_empty() {
             PyArray1::zeros(py, self.n_wet, false)
         } else {
-            PyArray1::from_slice(py, &self.tidal_exchange_km3)
+            PyArray1::from_slice(py, &self.tidal_exchange_k_m3)
         }
     }
 
     /// `sum_i` of the accumulated tidal exchange [K m^3]; exactly zero when inactive.
     fn tidal_deep_exchange_integral(&self) -> f64 {
-        self.tidal_exchange_km3.iter().sum()
+        self.tidal_exchange_k_m3.iter().sum()
     }
 
     /// Return current prognostic & diagnostic fields as NumPy arrays:
@@ -1035,7 +1035,7 @@ impl OceanSolver {
                 1
             };
             let sub_dt = dt_s / (n_sub as f64);
-            let tidal_weight = if self.tidal_exchange_km3.is_empty() {
+            let tidal_weight = if self.tidal_exchange_k_m3.is_empty() {
                 0.0
             } else {
                 tidal_exchange_weight(
@@ -1140,7 +1140,7 @@ impl OceanSolver {
                 let source = tidal_source_c(self.deep_temp_cell_c[i], self.sst_eq_c[i]);
                 let removed = tidal_weight * (t_new - source);
                 t_new -= removed;
-                self.tidal_exchange_km3[i] += vol * removed;
+                self.tidal_exchange_k_m3[i] += vol * removed;
             }
             if !t_new.is_finite() {
                 return Err(PyValueError::new_err("non-finite SST in ocean solver"));

@@ -92,7 +92,7 @@ def _time_path(tidal_index: float | None, warmups: int, repetitions: int) -> dic
 
 
 def compare(baseline: dict, current: dict) -> dict:
-    """Zero-mixing path: identical state and |time ratio - 1| <= max(1%, 3 IQR); active: <= same."""
+    """Every path: |time ratio - 1| <= max(1%, 3 IQR); zero-mixing paths also need identical state."""
     base = baseline["paths"][0]
     checks, rows = {}, []
     for path in current["paths"]:

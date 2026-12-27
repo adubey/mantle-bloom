@@ -176,7 +176,9 @@ def main() -> int:
     if args.out is not None:
         write_report(args.out, report)
     print(text)
-    return 0
+    failed = [g["seed"] for g in report["production_geometry"]
+              if "error" in g or not g["gates"]["eligible_16_vs_32_within_10_points"]]
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":

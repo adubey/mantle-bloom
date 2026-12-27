@@ -1673,3 +1673,74 @@ def test_pickled_future_quad_version_raises_unsupported_through_bytes_and_file(m
         persistence.load_world_bytes(payload)
     with pytest.raises(persistence.UnsupportedSaveVersionError, match="sparse quad surface format version"):
         persistence.load_world_file(io.BytesIO(payload))
+
+
+def _tidal_forcing(tide: float, convention: int = 3):
+    from app.hydroclimate import climate
+
+    return climate.ClimateForcing(
+        effective_axial_tilt_deg=23.5, pressure_factor=1.0, year_factor_land=1.0, year_factor_ocean=1.0,
+        radiative_factor=1.0, spectral_gain=1.0, ice_contrast=1.0, forcing_convention=convention,
+        ground_spectral_gain=1.0, vegetation_spectral_gain=1.0, ocean_spectral_gain=1.0,
+        ocean_radiative_factor=1.0, snow_melt_gain=1.0, ice_melt_gain=1.0, tidal_diffusivity_m2_s=tide,
+    )
+
+
+_TIDE_T8 = 2.1 * 60.0**2 / (720.0 * 86_400.0)
+
+
+@pytest.mark.parametrize(("forcing", "moon_distance_km", "rebuilds"), [
+    ((0.0, 3), 384_400.0, 0),       # Earth snapshot, Earth moon
+    ((0.0, 3), 192_200.0, 1),       # pre-#1288 snapshot, strong tides
+    ((0.0, 1), 192_200.0, 1),       # convention 1/2 with unchanged gains must not return early
+    ((0.0, 2), 192_200.0, 1),
+    ((_TIDE_T8, 3), 192_200.0, 0),  # matching
+    ((_TIDE_T8 * (1 + 2e-16), 3), 192_200.0, 0),  # one ulp of math-library drift
+    ((_TIDE_T8 * 0.9, 3), 192_200.0, 1),          # an older calibration
+    ((_TIDE_T8, 3), 384_400.0, 1),  # tides turned off
+    (None, 192_200.0, 1),           # pre-RFC snapshot with no forcing record
+    (None, 384_400.0, 0),
+])
+def test_tidal_mixing_migration_rebuilds_exactly_when_the_ocean_would_differ(
+        monkeypatch, forcing, moon_distance_km, rebuilds):
+    from types import SimpleNamespace
+    from app.hydroclimate import climate
+
+    seen = []
+    monkeypatch.setattr(climate, "discard_climate", lambda _w: None)
+    monkeypatch.setattr(climate, "rebuild_climate_cache", lambda _w, c, **kw: seen.append(kw) or c)
+    monkeypatch.setattr(climate, "publish_climate", lambda _w, c: None)
+    world = World(seed=1, moon_distance_km=moon_distance_km)
+    world.climate_cache = SimpleNamespace(forcing=None if forcing is None else _tidal_forcing(*forcing))
+    persistence._restore_incompatible_planet_climate_cache(world)
+    assert len(seen) == rebuilds
+    assert all(kw == {"prefer_current_rain": True} for kw in seen)
+
+
+@pytest.mark.parametrize("bad", [True, -1.0e-5, float("nan"), float("inf"), "1e-5", None])
+def test_malformed_saved_tidal_mixing_is_rejected(bad):
+    from types import SimpleNamespace
+
+    world = World(seed=1)
+    world.climate_cache = SimpleNamespace(forcing=_tidal_forcing(bad))
+    with pytest.raises(persistence.CorruptSaveError, match="tidal_diffusivity"):
+        persistence._validate_forcing_convention(world)
+
+
+def test_zero_tidal_mixing_leaves_saves_and_replay_fingerprints_unchanged():
+    """The field is omitted at its default, so Earth manifests and fingerprints keep their bytes."""
+    import hashlib
+    from app import npz_save, replay_log
+
+    def digest(value):
+        h = hashlib.sha256()
+        replay_log._feed(h, value, set())
+        return h.hexdigest()
+
+    zero, active = _tidal_forcing(0.0), _tidal_forcing(_TIDE_T8)
+    frozen = npz_save.freeze(zero, "x", {})["fields"]
+    assert "tidal_diffusivity_m2_s" not in frozen
+    assert list(frozen) == [f for f in type(zero).__dataclass_fields__ if f != "tidal_diffusivity_m2_s"]
+    assert npz_save.freeze(active, "x", {})["fields"]["tidal_diffusivity_m2_s"] == _TIDE_T8
+    assert digest(zero) != digest(active)
+    assert type(zero)(**frozen).tidal_diffusivity_m2_s == 0.0  # a missing field thaws to zero

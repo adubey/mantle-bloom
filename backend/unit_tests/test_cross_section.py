@@ -159,6 +159,20 @@ def test_moon_edit_refreshes_section_revision_at_fixed_time(section_world, monke
     assert before["world_revision"] != after["world_revision"]
 
 
+def test_tidal_mixing_alone_refreshes_the_section_revision_but_weaker_tides_do_not(section_world, monkeypatch):
+    fields = SimpleNamespace(biome_ids=np.zeros((90, 180), dtype=int))
+    monkeypatch.setattr(cross_section.climate, "require_climate", lambda _: fields)
+
+    def revision():
+        return cross_section.render_png_base64(section_world, 0.0, 0, 320, 180)[1]["world_revision"]
+
+    earth = revision()
+    section_world.moon_distance_km = 768800
+    assert revision() == earth  # no wobble, and no extra mixing below Earth forcing
+    section_world.moon_distance_km = 192200
+    assert revision() != earth
+
+
 def test_render_keeps_sampled_crust_and_lithosphere_above_schematic_asthenosphere(monkeypatch):
     sample_xyz = np.array([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [-1.0, 0.0, 0.0]])
     tangent = np.tile([0.0, 1.0, 0.0], (len(sample_xyz), 1))

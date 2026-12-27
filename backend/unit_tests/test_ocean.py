@@ -544,3 +544,17 @@ def test_forced_tidal_column_keeps_a_sustained_response_that_grows_with_mixing()
         assert 0.0 < cooling[0] <= cooling[1] <= cooling[2]
         by_kappa.append(cooling)
     assert np.all(np.diff(np.array(by_kappa), axis=0) > 0.0)  # more mixing, more cooling, always
+
+
+def test_tidal_exchange_uses_the_substep_length_when_transport_subcycles():
+    """Strong lateral diffusion forces SST substeps; the weight must use their length (#1288)."""
+    mesh = _exchange_mesh()
+    n = mesh.n_wet
+    dt_s = 10 * 86_400.0
+    params = _exchange_params(diffusivity_sst_m2_s=2.0e7)
+    cell_area = mesh.area_m2[0]
+    assert params.diffusivity_sst_m2_s * 4 * dt_s / cell_area > 0.45  # more than one substep
+    solver = _exchange_solver(mesh, params, deep=np.full(n, 4.0), sst=np.full(n, 20.0))
+    solver.step(1, dt_s)  # uniform SST: diffusion moves nothing, so only the tide acts
+    np.testing.assert_allclose(ocean.read_state(solver).sst_c, 4.0 + 16.0 * np.exp(-_KAPPA * dt_s / _H**2),
+                               rtol=1e-12)
