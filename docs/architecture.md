@@ -129,9 +129,18 @@ Browser then fetches, for whichever projection/map view/resolution/rotation is s
     depth zoom controls, dual-fit placeholder, and shared legend, capping deep prefetch to `24`
     frames when `depth_km > 400`.
 
+For Rust-supported map views, `main.render` asks `render_image.MapRenderer` to prepare a detached
+`RenderSnapshot` while holding the session lock, then renders that snapshot after releasing the
+lock. The Python fallback still renders under the lock because its current drawing functions
+read live `World` state. `render_image.render_png` uses the same interface for direct callers.
+`main._step_progress` selects a live `world_stepper.WorldStepper` or a replay adapter; the route
+observes its progress messages and owns NDJSON serialization and session completion.
+
 Time-stepping:
   POST /worlds/{world_id}/step  { years }
-  → world.step_world(world, years): `torque.shift_plates_quasistatic` assembles plate loads
+  → the `WorldStepper` supplies progress messages from the live step or replay source; the route
+    observes them as NDJSON and retains session locking and completion policy. The live source
+    delegates to `world.step_world_progress`: `torque.shift_plates_quasistatic` assembles plate loads
     from one pre-step snapshot, solves all angular velocities together, then rotates every
     plate; after that every plate reconciles its actual footprint against the
     sphere minus every other live plate's own territory (`Plate.deform` -- quad_tectonics.py --

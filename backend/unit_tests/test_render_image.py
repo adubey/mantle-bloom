@@ -44,6 +44,34 @@ def _world(seed=1, num_plates=10, continental_fraction=0.4, *, coarse=True):
     )
 
 
+def test_render_png_accepts_a_map_renderer_without_a_world(monkeypatch):
+    class TinyRenderer:
+        def __init__(self):
+            self.request = None
+
+        def prepare(self, world, request):
+            assert world is marker
+            self.request = request
+            return "detached snapshot"
+
+        def render(self, snapshot, *, want_rgb=False):
+            assert snapshot == "detached snapshot"
+            assert want_rgb is False
+            return b"fake png", None
+
+    marker = object()
+    renderer = TinyRenderer()
+    monkeypatch.setattr(render_image, "map_renderer", renderer)
+
+    result = render_image.render_png(marker, "behrmann", "elevation", 80, 40)
+
+    assert result == b"fake png"
+    assert renderer.request.projection == "behrmann"
+    assert renderer.request.view == "elevation"
+    assert (renderer.request.width, renderer.request.height) == (80, 40)
+    np.testing.assert_array_equal(renderer.request.view_rotation, np.eye(3))
+
+
 @pytest.fixture(scope="module")
 def _default_world_template():
     """One pristine default climate-on `_world()` reused via deepcopy (#1338).

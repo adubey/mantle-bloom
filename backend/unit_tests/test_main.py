@@ -411,6 +411,22 @@ def test_step_progress_lines_carry_phase_labels(client, monkeypatch):
     ]
 
 
+def test_step_progress_source_accepts_a_world_stepper_without_a_world():
+    world_marker = object()
+
+    class TinyStepper:
+        def progress(self, world, years):
+            assert world is world_marker
+            assert years == 12.5
+            return iter((("progress", 1.0, "finished"),))
+
+    session = type("Session", (), {"replay_log": None})()
+
+    progress = main._step_progress(session, world_marker, 12.5, TinyStepper())
+
+    assert list(progress) == [("progress", 1.0, "finished")]
+
+
 @pytest.mark.usefixtures("climate_on")
 def test_real_step_progress_lines_all_carry_phase_labels(client):
     # The full path, not a fake: every line of a real step's stream carries a usable

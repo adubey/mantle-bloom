@@ -31,6 +31,7 @@ from collections.abc import Callable
 from contextvars import ContextVar
 from dataclasses import dataclass
 from fractions import Fraction
+from typing import Protocol, TypeVar
 
 import av
 
@@ -43,6 +44,65 @@ from . import planet
 from .elevation_lines import DEFAULT_NODE_DENSITY, PLANET_RADIUS_KM, effective_is_continental_from_codes, line_spacing_rad
 from .spatial_index import SpatialIndex
 from .world import PROGRESS_HEARTBEAT_INTERVAL_S, HeartbeatClock, World, step_world
+
+
+@dataclass(frozen=True)
+class MapRenderRequest:
+    """Immutable options needed to prepare one map render."""
+
+    projection: str
+    view: str
+    width: int
+    height: int
+    view_rotation: np.ndarray
+    show_mountains: bool = False
+    show_plains_plateaus: bool = False
+    smooth_sea_ice: bool = True
+    soft_sea_ice_edge: bool = True
+
+    def __post_init__(self) -> None:
+        rotation = np.array(self.view_rotation, dtype=float, copy=True)
+        rotation.setflags(write=False)
+        object.__setattr__(self, "view_rotation", rotation)
+
+
+_RenderSnapshot = TypeVar("_RenderSnapshot")
+
+
+class MapRenderer(Protocol[_RenderSnapshot]):
+    """Prepare from live world state, then render only the detached snapshot (#1371)."""
+
+    def prepare(self, world: World, request: MapRenderRequest) -> _RenderSnapshot | None: ...
+
+    def render(self, snapshot: _RenderSnapshot, *, want_rgb: bool = False) -> tuple[bytes | None, np.ndarray | None]: ...
+
+
+class RustMapRenderer(MapRenderer[_render_rust.RenderSnapshot]):
+    """MapRenderer backed by the existing immutable Rust render snapshot."""
+
+    def prepare(self, world: World, request: MapRenderRequest) -> _render_rust.RenderSnapshot | None:
+        if not _render_rust.can_render_rust(
+            world, request.projection, request.view,
+            orig_render_map_png=_ORIG_RENDER_MAP_PNG, current_render_map_png=_render_map_png,
+        ):
+            return None
+        return _render_rust.build_render_snapshot(
+            world, request.projection, request.view, request.width, request.height,
+            request.view_rotation,
+            show_mountains=request.show_mountains,
+            show_plains_plateaus=request.show_plains_plateaus,
+            smooth_sea_ice=request.smooth_sea_ice,
+            soft_sea_ice_edge=request.soft_sea_ice_edge,
+            stroke_scale_override=float(_STROKE_SCALE.get()),
+        )
+
+    def render(
+        self, snapshot: _render_rust.RenderSnapshot, *, want_rgb: bool = False,
+    ) -> tuple[bytes | None, np.ndarray | None]:
+        return _render_rust.render_snapshot(snapshot, want_png=True, want_rgb=want_rgb)
+
+
+map_renderer: MapRenderer[_render_rust.RenderSnapshot] = RustMapRenderer()
 
 # Climate views draw from climate.py's own fixed (H, W) grid, not the render grid below --
 # see climate.py's module docstring for why. Handled by a separate code path
@@ -3309,30 +3369,15 @@ def render_png(
     transition between sea ice and open ocean."""
     if view_rotation is None:
         view_rotation = np.eye(3)
-    if _render_rust.can_render_rust(
-        world,
-        projection,
-        view,
-        orig_render_map_png=_ORIG_RENDER_MAP_PNG,
-        current_render_map_png=_render_map_png,
-    ):
-        snap = _render_rust.build_render_snapshot(
-            world,
-            projection,
-            view,
-            width,
-            height,
-            view_rotation,
-            show_mountains=show_mountains,
-            show_plains_plateaus=show_plains_plateaus,
-            smooth_sea_ice=smooth_sea_ice,
-            soft_sea_ice_edge=soft_sea_ice_edge,
-            stroke_scale_override=float(_STROKE_SCALE.get()),
-        )
-        if snap is not None:
-            png_bytes, _ = _render_rust.render_snapshot(snap, want_png=True, want_rgb=False)
-            assert png_bytes is not None
-            return png_bytes
+    request = MapRenderRequest(
+        projection, view, width, height, view_rotation, show_mountains, show_plains_plateaus,
+        smooth_sea_ice, soft_sea_ice_edge,
+    )
+    snap = map_renderer.prepare(world, request)
+    if snap is not None:
+        png_bytes, _ = map_renderer.render(snap)
+        assert png_bytes is not None
+        return png_bytes
     if projection == projections.GLOBE:
         return _render_globe(
             world, view, width, height, view_rotation, show_mountains, show_plains_plateaus,
