@@ -64,3 +64,17 @@ def test_integration_probe_rejects_momentum_that_moved_with_the_tides():
         assert not same(SimpleNamespace(**{**vars(control), name: np.array([0.0, 1e-12, 0.0])}), control), name
     missing = SimpleNamespace(**{**vars(control), "u_surf_east": None})
     assert not same(missing, missing)
+
+
+def test_integration_probe_rejects_a_single_impossible_cell():
+    within = tidal_integration_probe.within_sources
+    sources = (np.full(4, 20.0), np.full(4, 11.0))
+    assert within(np.array([20.0, 15.0, 11.0, 12.0]), sources)
+    for bad in (-300.0, 20.1, np.nan):
+        assert not within(np.array([20.0, 15.0, bad, 12.0]), sources), bad
+
+    ocean_cells = np.array([True, True, False])
+    fields = SimpleNamespace(is_ocean=ocean_cells, ocean_temperature_c=np.array([10.0, 5.0, np.nan]))
+    assert tidal_integration_probe.above_absolute_zero(fields)  # land is not an ocean temperature
+    fields.ocean_temperature_c = np.array([10.0, -300.0, 0.0])
+    assert not tidal_integration_probe.above_absolute_zero(fields)

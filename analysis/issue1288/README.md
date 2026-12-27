@@ -34,9 +34,10 @@ eligibility within 1 point.
 
 ## Cost
 
-Measured commits: the integration probe and the alternating default-forcing timings ran on `3628f543`
-against baseline `e15d7537`. The active-forcing timings ran the backend of `aaf24b51`, which differs
-from `3628f543` in one comment.
+Measured commits: the integration probe last passed with the script that checks every cell's
+temperature (its backend is that of `3628f543`), and the alternating default-forcing timings ran on `3628f543`
+against baseline `e15d7537`. The active-forcing timings ran the backend of `aaf24b51`; the ocean and
+climate solver code is the same in `3628f543`.
 
 - Moon controls only, whole climate solve: T=32 and T=256 take 0.95-1.01x the T=1 time (densities 1
   and 4), every arm's relative IQR under 0.5%.

@@ -75,6 +75,7 @@ def production_arms(seed: int, climate_density: float, name: str, solar: float, 
         checks[f"{label}_nonnegative_moisture"] = bool(
             np.min(fields.humidity_g_kg) >= 0.0 and np.min(fields.precipitation_mm) >= 0.0)
         checks[f"{label}_no_warming"] = change <= 0.05
+        checks[f"{label}_temperatures_above_absolute_zero"] = above_absolute_zero(fields)
         if name == "earth_sun" and index >= 8.0:
             checks[f"{label}_cools_through_climate"] = change < -0.5
         if index <= 1.0:
@@ -115,6 +116,18 @@ def same_momentum(state, control) -> bool:
                for name in fields)
 
 
+def within_sources(sst: np.ndarray, sources: tuple) -> bool:
+    """Every cell finite and inside the range of the temperatures that can reach it (roundoff 1e-9 K)."""
+    low, high = min(np.min(s) for s in sources), max(np.max(s) for s in sources)
+    return bool(np.all(np.isfinite(sst)) and np.min(sst) >= low - 1e-9 and np.max(sst) <= high + 1e-9)
+
+
+def above_absolute_zero(fields) -> bool:
+    """Checked per ocean cell: an average can hide, or even reward, one impossible value."""
+    sst = fields.ocean_temperature_c[fields.is_ocean]
+    return bool(np.all(np.isfinite(sst)) and np.all(sst > -273.15))
+
+
 def ordering_checks(cooling: dict) -> dict:
     """Plan v2 sweep A on cooling keyed "T=1", "T=2", ... "T=256", in index order."""
     active = [value for key, value in cooling.items() if key != "T=1"]
@@ -146,6 +159,8 @@ def duration_sweep(seed: int, climate_density: float) -> dict:
     eligible = mesh.depth_m >= 2 * ocean.CLIMATE_OCEAN_PARAMS.mixed_layer_depth_m
     indices = (1.0, 2.0, 4.0, 8.0, 32.0, 127.0, 256.0)  # active anchors, and Earth as control
     table, checks = {}, {}
+    initial = captured["kwargs"].get("initial_sst_c")
+    sources = (sst_eq, captured["kwargs"]["deep_temp_c"], sst_eq if initial is None else initial)
     for days in (180.0, 360.0, 720.0):
         runs = {index: _spin(captured, index, days) for index in (0.0, 0.125, *indices)}
         states = {index: runs[index].sst_c for index in indices}
@@ -153,6 +168,8 @@ def duration_sweep(seed: int, climate_density: float) -> dict:
             np.array_equal(runs[weak].sst_c, states[1.0]) for weak in (0.0, 0.125))
         checks[f"{days:g}d_momentum_identical_at_every_strength"] = all(
             same_momentum(run, runs[1.0]) for run in runs.values())
+        checks[f"{days:g}d_every_cell_within_source_bounds"] = all(
+            within_sources(run.sst_c, sources) for run in runs.values())
         warm = eligible & (states[1.0] - source >= 2.0)
         cooling = {f"T={t:g}": float(np.average((states[1.0] - sst)[warm], weights=area[warm]))
                    for t, sst in states.items()}
@@ -165,7 +182,9 @@ def duration_sweep(seed: int, climate_density: float) -> dict:
         table["720d"]["eligible_mean_abs_k_T256"] >= 0.8 * table["180d"]["eligible_mean_abs_k_T256"])
     # Shelf sensitivity with the implemented operator: same bathymetry and forcing, only eligibility moves.
     thresholds = (90.0, 120.0, 150.0)
-    shelf = {f"{m:g}m": float(np.average(_spin(captured, 256.0, 180.0, m).sst_c, weights=area)) for m in thresholds}
+    shelf_sst = {f"{m:g}m": _spin(captured, 256.0, 180.0, m).sst_c for m in thresholds}
+    checks["shelf_runs_within_source_bounds"] = all(within_sources(v, sources) for v in shelf_sst.values())
+    shelf = {key: float(np.average(value, weights=area)) for key, value in shelf_sst.items()}
     shelf_area = {f"{m:g}m": float(area[mesh.depth_m >= m].sum() / area.sum()) for m in thresholds}
     spread = max(shelf.values()) - min(shelf.values())
     checks["shelf_threshold_changes_the_eligible_area"] = shelf_area["90m"] > shelf_area["150m"]
@@ -187,6 +206,7 @@ def coupled_durations(seed: int, climate_density: float) -> dict:
             change = _ocean_mean(strong, strong.ocean_temperature_c - base.ocean_temperature_c)
             rows[f"{days:g}d"] = {"ocean_sst_change_k": change}
             checks[f"{days:g}d_cools"] = change < -0.5
+            checks[f"{days:g}d_temperatures_above_absolute_zero"] = all(map(above_absolute_zero, (base, strong)))
             checks[f"{days:g}d_finite_nonnegative_moisture"] = all(
                 bool(np.all(np.isfinite(v)) and np.min(v) >= 0.0) for v in (strong.humidity_g_kg, strong.precipitation_mm))
     finally:
