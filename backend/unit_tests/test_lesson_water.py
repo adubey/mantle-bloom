@@ -357,6 +357,7 @@ def test_the_manifest_covers_the_engine_files_a_prepared_number_depends_on():
     fingerprint would stop watching it."""
     watched = {p.relative_to(ROOT).as_posix() for p in lesson_water.manifest_files(ROOT)}
     for path in ("backend/app/lithosphere.py", "backend/app/planet.py", "backend/app/hydroclimate/climate.py",
+                 "backend/app/node_sampling.py",
                  "backend/app/hydroclimate/hydrology.py", "backend/app/hydroclimate/reservoirs.py",
                  "backend/rust/src/lib.rs", "bin/debug/build_water_lesson.py", "backend/app/lesson_water_map.py",
                  "backend/app/lesson_water_map_format.py"):
