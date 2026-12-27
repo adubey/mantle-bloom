@@ -18,22 +18,28 @@ Earth unit cases use, so parity here means equal bits, not that bound.
 ## Pressure and gravity probe
 
 `bin/debug/planet_parameters_probe.py --pressure-only --seed 11` at climate densities 0.5 and
-2 (compact result: [pressure-probe.json](pressure-probe.json)). Covers the equation matrix
-over 0.05–10 bar, 0.2–3 g and −260 to 500 °C; coupled solves at the air-only, hot and cold
-corners; Earth → thin → thick → Earth repeatability; stepped wet 10 bar worlds; and climate
-timing against Earth. All sections pass, with no strict retries or seed failures, ledger
-residuals at most `8e-11` and wind force residuals below `1e-15`.
+2, measured at `ac08e3e5` (compact result with commit ids:
+[pressure-probe.json](pressure-probe.json)). The baseline stepped rows run the same worlds on
+`a186b7bc` through `bin/debug/planet_pressure_checks.py` (its docstring gives the command).
 
-Findings to read before trusting an extreme world:
+It covers analytic anchors and pressure-field ratios; the equation matrix over 0.05–10 bar,
+0.2–3 g and −260 to 500 °C; coupled solves at the air-only, hot, cold and dry cold corners and
+one composition world against its manual equivalent; Earth → thin → thick → Earth
+repeatability; stepped Earth and 10 bar worlds; and climate timing against Earth. All sections
+pass, with no strict retries or seed failures, ledger residuals at most `8e-11` and wind force
+residuals below `1e-15`. The mapped humidity, read back as a column over the atmosphere's air
+mass, matches the solved vapour to rounding.
+
+Findings to read before trusting an extreme world (area-weighted means):
 
 - **Hot high-pressure rain is very large.** The column is no longer capped near 1 atm, so a
-  hot (`solar 2, τ 2`) 10 bar world averages about 105,000 mm/yr after two 1 Myr steps.
-  The same forcing at Earth pressure already averages about 40,000 mm/yr on `origin/main`,
-  and 10 bar on `origin/main` stays near 40,000. Both step with finite results. The
-  near-steam regime is outside what Magnus plus a `0.9 p` ceiling can represent.
+  hot (`solar 2, τ 2`) 10 bar world averages about 116,000 mm/yr after two 1 Myr steps,
+  against about 39,000–40,000 mm/yr for the same world on `a186b7bc`. Both step with finite
+  results. The near-steam regime is outside what Magnus plus a `0.9 p` ceiling can represent.
 - **Runtime.** A climate solve at 10 bar, 0.2 g costs about the same as Earth's (ratio
-  0.98–1.04). Stepping that world at climate density 2 takes 31.8 s for two steps against
-  19.7 s for the same world on `origin/main`: the climate calls take 2.0 s against 2.3 s,
-  and the extra time is in hydrology (26 s against 15 s), which works on different winds.
+  0.94–1.03). The time to step such a world depends on how its history unfolds: two steps
+  take 34.8 s against 21.4 s on `a186b7bc` at climate density 2, and 14.5 s against 36.2 s at
+  density 0.5. One seed, so neither direction is a general result.
 - **Wind speed** barely moves with pressure at fixed gravity (99th percentile about 10 m/s
   at 0.05 and 10 bar, 0.2 g), as the RFC predicts.
+- **Earth** stepped rain is identical to `a186b7bc` at both densities.
