@@ -509,44 +509,43 @@ def test_node_components_empty_input():
     assert node_components(np.zeros((0, 3)), 0.1).shape == (0,)
 
 
+def _defragment_without_removals(plate):
+    def unexpected_removal(points_xyz, plate_id):
+        raise AssertionError(f"unexpected removal of {len(points_xyz)} nodes from plate {plate_id}")
+
+    return plate.defragment(20, _DEFRAG_CONNECT_RAD, 50, unexpected_removal)
+
+
 def test_defragment_splits_a_severed_plate_and_keeps_identity_on_the_largest():
-    from app.world import World
+    plate = _lobed_plate(
+        [(0, 6), (12, 10), (30, 8)], plate_id=7, omega=np.array([0.1, 0.2, 0.3]),
+        age_years=9e5, internal_stress=0.4,
+    )
 
-    plate = _lobed_plate([(0, 10), (30, 6)], plate_id=7, omega=np.array([0.1, 0.2, 0.3]), age_years=9e5)
-    before = plate.node_count()
-    world = World(seed=0, plates=[plate], mantle_centers=[])
+    replacements, consumed, stranded = _defragment_without_removals(plate)
 
-    result = plate.defragment(next_id=20, connect_radius_rad=_DEFRAG_CONNECT_RAD, min_fragment_nodes=50, world=world)
-    assert result is not None
-    replacements, consumed, _ = result
-
-    assert consumed == 1
-    assert [p.plate_id for p in replacements] == [7, 20]
-    assert sum(p.node_count() for p in replacements) == before
-    assert replacements[0].node_count() > replacements[1].node_count()  # largest keeps the id
-    # The identity-keeper carries this plate's own omega and age; the fresh fragment shares
-    # the omega (it was co-moving, which is why nothing split it off) but resets age to 0.
-    assert np.allclose(replacements[0].omega, [0.1, 0.2, 0.3])
-    assert replacements[0].age_years == 9e5
-    assert np.allclose(replacements[1].omega, [0.1, 0.2, 0.3])
-    assert replacements[1].age_years == 0.0
+    assert consumed == 2
+    assert stranded == []
+    assert [p.plate_id for p in replacements] == [7, 20, 21]
+    assert [p.node_count() for p in replacements] == [120, 96, 72]
+    assert [p.age_years for p in replacements] == [9e5, 0.0, 0.0]
+    assert [p.internal_stress for p in replacements] == [0.4, 0.0, 0.0]
     for p in replacements:
+        np.testing.assert_array_equal(p.frame, plate.frame)
+        np.testing.assert_array_equal(p.omega, plate.omega)
         pts, _ = p.all_points_and_elevation()
         assert len(np.unique(node_components(pts, _DEFRAG_CONNECT_RAD))) == 1
 
 
 def test_defragment_preserves_non_earth_radius_gravity_and_area():
-    from app.world import World
-
     plate = _lobed_plate([(0, 10), (30, 6)], plate_id=7)
     radius_m = 2.0 * plate.planet_radius_m
     gravity = 0.5 * plate.surface_gravity_m_s2
     plate.planet_radius_m = radius_m
     plate.surface_gravity_m_s2 = gravity
     area_before = float(plate.node_areas_m2().sum())
-    world = World(seed=0, plates=[plate], mantle_centers=[])
 
-    result = plate.defragment(next_id=20, connect_radius_rad=_DEFRAG_CONNECT_RAD, min_fragment_nodes=50, world=world)
+    result = _defragment_without_removals(plate)
     assert result is not None
     replacements, _consumed, _ = result
     assert len(replacements) == 2
@@ -561,56 +560,56 @@ def test_defragment_preserves_non_earth_radius_gravity_and_area():
 
 
 def test_defragment_sheds_stranded_nodes_without_splitting():
-    from app.world import World
+    frame = geometry.plate_frame_from_seed(np.array([0.0, 1.0, 0.0]))
+    plate = _lobed_plate(
+        [(0, 1), (12, 10), (30, 2)], plate_id=3, frame=frame,
+        omega=np.array([0.1, 0.2, 0.3]), age_years=9e5, internal_stress=0.4,
+    )
+    points, _ = plate.all_points_and_elevation()
+    column = unpack_cell_keys(plate.cell_keys)[2] - _DEFRAG_I0
+    # Only the middle lobe clears the 50-node floor (#1373).
+    left, right = column == 0, column >= 30
+    reports = []
 
-    # second lobe is 12 nodes (1 per row), well below min_fragment_nodes -- dropped, not
-    # promoted to its own plate, and no new id is consumed.
-    plate = _lobed_plate([(0, 10), (30, 1)], plate_id=3)
-    before = plate.node_count()
-    world = World(seed=0, plates=[plate], mantle_centers=[])
+    def record(points_xyz, plate_id):
+        reports.append((points_xyz.copy(), plate_id))
 
-    result = plate.defragment(next_id=20, connect_radius_rad=_DEFRAG_CONNECT_RAD, min_fragment_nodes=50, world=world)
-    assert result is not None
-    replacements, consumed, _ = result
+    replacements, consumed, stranded = plate.defragment(20, _DEFRAG_CONNECT_RAD, 50, record)
 
     assert consumed == 0
     assert [p.plate_id for p in replacements] == [3]
-    assert replacements[0].node_count() == before - 12
-    # The 12 shed nodes are recorded, not silently discarded -- see World.removed_points_log.
-    assert len(world.removed_points_log) == 12
-    assert all(plate_id == 3 for _, _, plate_id in world.removed_points_log)
+    np.testing.assert_array_equal(replacements[0].cell_keys, plate.cell_keys[~(left | right)])
+    assert [p.plate_id for p in stranded] == [3, 3]
+    for fragment, mask in zip(stranded, (left, right), strict=True):
+        np.testing.assert_array_equal(fragment.cell_keys, plate.cell_keys[mask])
+        np.testing.assert_array_equal(fragment.frame, frame)
+        np.testing.assert_array_equal(fragment.omega, plate.omega)
+        assert fragment.age_years == fragment.internal_stress == 0.0
+
+    [(reported, source_id)] = reports
+    assert source_id == 3
+    np.testing.assert_array_equal(reported, points[left | right])
 
 
 def test_defragment_leaves_a_contiguous_plate_alone():
-    from app.world import World
-
     plate = _lobed_plate([0])
-    world = World(seed=0, plates=[plate], mantle_centers=[])
-    assert plate.defragment(next_id=20, connect_radius_rad=_DEFRAG_CONNECT_RAD, min_fragment_nodes=50, world=world) is None
+    assert _defragment_without_removals(plate) is None
 
 
 def test_defragment_leaves_an_all_debris_plate_for_the_territory_check():
-    from app.world import World
-
     # three lobes, none reaching min_fragment_nodes: defrag declines (returns None) rather
     # than deleting a whole plate itself -- has_negligible_territory / remove_defunct_plates
     # own that call.
     plate = _lobed_plate([(0, 2), (25, 2), (50, 2)], rows=10)
-    world = World(seed=0, plates=[plate], mantle_centers=[])
-    assert plate.defragment(next_id=20, connect_radius_rad=_DEFRAG_CONNECT_RAD, min_fragment_nodes=50, world=world) is None
+    assert _defragment_without_removals(plate) is None
 
 
 def test_defragment_partition_carries_each_nodes_own_fields_to_the_right_fragment():
-    from app.world import World
-
     plate = _lobed_plate([0, 30], plate_id=4)
     marker = np.arange(plate.node_count(), dtype=float)  # a distinct value per node
     plate.set_fields_on_plate(channel_depth=marker)
 
-    world = World(seed=0, plates=[plate], mantle_centers=[])
-    replacements, _, _ = plate.defragment(
-        next_id=20, connect_radius_rad=_DEFRAG_CONNECT_RAD, min_fragment_nodes=50, world=world
-    )
+    replacements, _, _ = _defragment_without_removals(plate)
     recombined = np.concatenate([p.collect("channel_depth") for p in replacements])
     assert sorted(recombined.tolist()) == sorted(marker.tolist())
 
@@ -621,7 +620,6 @@ def test_defragment_freezes_inherited_crust_when_a_fragment_changes_type():
     # still-CRUST_TYPE_INHERIT node per row was never re-marked -- it must stay continental
     # rather than silently turning oceanic with its new plate.
     from app.lithosphere import node_crust_density
-    from app.world import World
 
     plate = _lobed_plate([0, 30], plate_id=4, crust_type="continental")
     column = unpack_cell_keys(plate.cell_keys)[2] - _DEFRAG_I0
@@ -631,10 +629,7 @@ def test_defragment_freezes_inherited_crust_when_a_fragment_changes_type():
     points_before, _ = plate.all_points_and_elevation()
     density_before = node_crust_density(plate.collect("crust_type_code"), plate.crust_type)
 
-    world = World(seed=0, plates=[plate], mantle_centers=[])
-    replacements, _, _ = plate.defragment(
-        next_id=20, connect_radius_rad=_DEFRAG_CONNECT_RAD, min_fragment_nodes=50, world=world
-    )
+    replacements, _, _ = _defragment_without_removals(plate)
     by_type = {p.crust_type: p for p in replacements}
     assert set(by_type) == {"continental", "oceanic"}
     assert set(by_type["continental"].collect("crust_type_code").tolist()) == {CRUST_TYPE_INHERIT}
