@@ -73,6 +73,27 @@ def make_default_world(_default_world_template):
     return _make
 
 
+def _ice_world_factory(seed):
+    # Each view needs pristine ice fields and render caches for the same terrain (#1364).
+    with climate_enabled(True):
+        template = _world(seed=seed, num_plates=8, continental_fraction=0.5)
+
+    def fresh_world():
+        return copy.deepcopy(template)
+
+    return fresh_world
+
+
+@pytest.fixture(scope="module")
+def make_glacier_world():
+    return _ice_world_factory(seed=7)
+
+
+@pytest.fixture(scope="module")
+def make_sea_ice_world():
+    return _ice_world_factory(seed=11)
+
+
 def _set_one_node_channel(world, depth_m, width_m) -> int:
     """Carves a single land node's channel_depth/channel_width in place (the first land node
     of the first plate that has one) -- everything else in the world is untouched, so any
@@ -726,14 +747,14 @@ def _pile_ice_everywhere(world, depth_m):
 
 
 @pytest.mark.parametrize("view", ["elevation", "combined"])
-def test_glacier_overlay_is_shaded_by_hillshade_not_flat(view):
+def test_glacier_overlay_is_shaded_by_hillshade_not_flat(view, make_glacier_world):
     # Regression for issue #169: ice caps read as flat, texture-less plateaus even over
     # genuinely varied terrain, because the glacier overlay painted a single flat
     # GLACIER_COLOR_RGB with no relation to the hillshade the land underneath it would show.
     # Glaciating the whole world (real, naturally rugged terrain from generation) means almost
     # every pixel is "under ice" with no glacier/non-glacier boundary to blur across, so any
     # color variation among those pixels can only come from hillshade, not edge antialiasing.
-    world = _world(seed=7, num_plates=8, continental_fraction=0.5)
+    world = make_glacier_world()
     _pile_ice_everywhere(world, hydrology.GLACIER_VISIBLE_DEPTH_M + 500.0)
 
     png = render_image.render_png(world, "behrmann", view, 320, 180)
@@ -768,8 +789,8 @@ def test_d7_ice_palette_shades_grounded_ice_and_keeps_floating_ice_flat():
 
 
 @pytest.mark.parametrize("view", ["combined", "biome"])
-def test_sea_ice_classes_on_normal_maps_leave_the_water_budget_unchanged(view):
-    world = _world(seed=11, num_plates=8, continental_fraction=0.5)
+def test_sea_ice_classes_on_normal_maps_leave_the_water_budget_unchanged(view, make_sea_ice_world):
+    world = make_sea_ice_world()
     before = eustasy.trapped_water_volume_m3(world)
     sea_level = world.sea_level_m
     png = render_image.render_png(world, "behrmann", view, 320, 180)
@@ -803,8 +824,8 @@ def test_soft_sea_ice_edge_blends_marginal_zone_and_toggles_cleanly():
 
 
 @pytest.mark.parametrize("view", ["elevation", "combined", "biome"])
-def test_sea_ice_smoothing_toggles_change_rendered_output(view):
-    world = _world(seed=11, num_plates=8, continental_fraction=0.5)
+def test_sea_ice_smoothing_toggles_change_rendered_output(view, make_sea_ice_world):
+    world = make_sea_ice_world()
     default_png = render_image.render_png(world, "behrmann", view, 320, 180)
     coarse_png = render_image.render_png(world, "behrmann", view, 320, 180, smooth_sea_ice=False)
     hard_png = render_image.render_png(world, "behrmann", view, 320, 180, soft_sea_ice_edge=False)
