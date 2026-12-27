@@ -184,6 +184,8 @@ The audit distinguishes three kinds of spatial data.
 `Instrumentation` counts `world_node_kdtree` and `world_node_healpix` at the
 `node_sampling` cache helpers. A replacement counts as a build even if the old entry
 was populated. These counts exclude the separate hydrology snapshot indexes.
+They include calls imported by name in erosion and faults, so hit counts can exceed
+those in reports from before #1374 even for the same simulation.
 
 Plate caches are invalidated through `_invalidate_bounding_polygon` / `_reset_caches`. They
 follow the geometry revision (rigid rotation) and the topology revision (any cell edit).

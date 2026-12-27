@@ -98,3 +98,59 @@ def test_snapshot_query_keys_and_isolation(mode, monkeypatch):
         assert calls[2].grid.planet_radius_m == 5_000_000
     sampling.snapshot_indices(other, xyz, "kdtree" if mode == "healpix" else "healpix")
     assert len(calls) == 4
+
+
+def test_neighborhood_prefers_exact_render_then_position_then_relief(monkeypatch):
+    points = healpix_grid.build(1).world_xyz
+    cache = _cache("kdtree")
+    render, position, relief = (sampling.SpatialIndex(points) for _ in range(3))
+    pixels = sampling.cached_node_healpix_index(cache, points)
+    wrong_size = sampling.SpatialIndex(points[:-1])
+    cache.node_position_tree_cache = (points, position)
+    cache.node_kdtree_relief_cache = relief
+    cache.node_kdtree_cache = (points, None, None, render)
+    monkeypatch.setattr(sampling.SpatialIndex, "__init__", lambda *_: pytest.fail("unexpected tree build"))
+    assert sampling.neighborhood(cache, points) is render
+    for unusable in (pixels, wrong_size, None):
+        cache.node_kdtree_cache = (points, None, None, unusable)
+        assert sampling.neighborhood(cache, points) is position
+    cache.node_position_tree_cache = None
+    assert sampling.neighborhood(cache, points) is relief
+
+
+def test_uncached_neighborhood_and_radius_change():
+    points = healpix_grid.build(1).world_xyz
+    assert sampling.neighborhood(None, points) is not sampling.neighborhood(None, points)
+    with pytest.raises(ValueError, match="empty"):
+        sampling.neighborhood(None, points[:0])
+    cache = _cache("healpix")
+    first = sampling.current_index(cache, points)
+    cache.planet_radius_km *= 2
+    second = sampling.current_index(cache, points)
+    assert second is not first
+    assert second.grid.planet_radius_m == 6_000_000
+
+
+def test_snapshots_reuse_grid_but_refill_pixels(monkeypatch):
+    points = healpix_grid.build(1).world_xyz
+    monkeypatch.setattr(sampling, "_last_grid", None)
+    builds = []
+    build = healpix_grid.build
+    scatter = healpix_grid.scatter_node_indices
+
+    def grid(*args, **kwargs):
+        builds.append("grid")
+        return build(*args, **kwargs)
+
+    def fill(*args):
+        builds.append("fill")
+        return scatter(*args)
+
+    monkeypatch.setattr(healpix_grid, "build", grid)
+    monkeypatch.setattr(healpix_grid, "scatter_node_indices", fill)
+    for xyz, expected in [(points, 0), (points[::-1], 11)]:
+        hydro = SimpleNamespace(points=xyz)
+        with pytest.raises(ValueError, match="final dimension"):
+            sampling.snapshot_indices(hydro, np.zeros((3, 2)), "healpix")
+        np.testing.assert_array_equal(sampling.snapshot_indices(hydro, points[:1], "healpix"), [expected])
+    assert builds == ["grid", "fill", "fill"]

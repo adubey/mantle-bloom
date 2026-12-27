@@ -251,9 +251,6 @@ def test_encode_rejects_an_unknown_field():
         globe_mesh.encode(_fake_world(), "temperature", None, {})
 
 
-if __name__ == "__main__":
-    write_golden_fixture()
-
 @pytest.mark.parametrize(("mode", "expected"), [("kdtree", [11, 0, 1, 5, 7, 0]), ("healpix", [0] * 6)])
 def test_node_selection_and_terrain_flags_match_each_modes_baseline(mode, expected):
     # Captured at b65af81f (#1374). All twelve nodes share one coarse pixel,
@@ -267,3 +264,7 @@ def test_node_selection_and_terrain_flags_match_each_modes_baseline(mode, expect
     np.testing.assert_array_equal(globe_mesh._terrain_flags(world), [0, 32, 16, 16] * 3)
     sampled = climate._sample_elevation_and_crust_with_indices(world, xyz.reshape(2, 3, 3))
     np.testing.assert_array_equal(sampled[5], expected)
+
+
+if __name__ == "__main__":
+    write_golden_fixture()

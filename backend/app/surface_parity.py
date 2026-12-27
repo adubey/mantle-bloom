@@ -355,11 +355,11 @@ class Instrumentation:
         instrumentation = self
 
         @functools.wraps(original)
-        def counted(world, points, *args, **kwargs):
-            before = getattr(world, cache_attr, None)
+        def counted(cache, points, *args, **kwargs):
+            before = getattr(cache, cache_attr, None)
             started = time.perf_counter()
-            index = original(world, points, *args, **kwargs)
-            if before is not None and before is getattr(world, cache_attr):
+            index = original(cache, points, *args, **kwargs)
+            if before is not None and before is getattr(cache, cache_attr):
                 instrumentation.index_hits[name] += 1
             else:
                 instrumentation.index_builds[name] += 1

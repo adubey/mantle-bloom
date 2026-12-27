@@ -81,7 +81,7 @@ def cached_node_position_tree(cache: PositionCache | None, points: np.ndarray) -
     """Share a settled cloud through step/load invalidation, even across fresh gathers."""
     if cache is None:
         return SpatialIndex(points)
-    cached = cache.node_position_tree_cache
+    cached = getattr(cache, "node_position_tree_cache", None)
     if cached is not None and cached[1].n == len(points):
         return cached[1]
     tree = SpatialIndex(points)
@@ -122,8 +122,10 @@ def current_sampler(cache: CurrentCache | None, points: np.ndarray) -> NodeSampl
     return IndexSampler(current_index(cache, points))
 
 
-def neighborhood(cache: CurrentCache, points: np.ndarray) -> NeighborhoodIndex:
+def neighborhood(cache: CurrentCache | None, points: np.ndarray) -> NeighborhoodIndex:
     """Reuse exact work from rendering or the step before building a relief tree."""
+    if not len(points):
+        raise ValueError("cannot search an empty node cloud")
     cloud = getattr(cache, "node_kdtree_cache", None)
     render = cloud[3] if cloud is not None else None
     position = getattr(cache, "node_position_tree_cache", None)
@@ -132,7 +134,7 @@ def neighborhood(cache: CurrentCache, points: np.ndarray) -> NeighborhoodIndex:
             break
     else:
         tree = cached_node_position_tree(cache, points)
-    if getattr(cache, "node_cloud_resample_mode", "kdtree") == "healpix":
+    if cache is not None and getattr(cache, "node_cloud_resample_mode", "kdtree") == "healpix":
         cache.node_kdtree_relief_cache = tree
     return tree
 
@@ -182,6 +184,9 @@ def snapshot_indices(hydro: Snapshot, xyz: np.ndarray, mode: str) -> np.ndarray:
     cached = _last_query
     if cached is not None and cached[0] is hydro and cached[1] is xyz and cached[3] == mode:
         return cached[2]
-    indices = snapshot_sampler(hydro, mode).indices(np.asarray(xyz).reshape(-1, 3))
+    rows = np.asarray(xyz)
+    if rows.ndim == 0 or rows.shape[-1] != 3:
+        raise ValueError("expected a final dimension of 3 for snapshot query positions")
+    indices = snapshot_sampler(hydro, mode).indices(rows.reshape(-1, 3))
     _last_query = (hydro, xyz, indices, mode)
     return indices
