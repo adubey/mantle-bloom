@@ -459,10 +459,9 @@ class World:
     # HEALPix has no radius or k-nearest search. Cache the exact tree on demand,
     # sharing the position tree when it already exists.
     node_kdtree_relief_cache: SpatialIndex | None = None
-    # Per-node display hillshade from the terrain and grounded glacier surface, reused by
-    # Elevation and Combined. Reset on a terrain step or a sea-level control change that
-    # can change grounding (render_image._hillshade_for_world, #1014).
-    node_hillshade_cache: np.ndarray | None = None
+    # (sampling mode, radius in metres, brightness per node). Sea-level changes
+    # and terrain steps clear this too because either can change ice grounding.
+    node_hillshade_cache: node_sampling.HillshadeCache | None = None
     # Live-adjustable via POST /world/controls (see main.py) for the UI's "Controls" window
     # -- unlike axial_tilt_deg/node_density (fixed at generation), these are meant to be
     # tweaked mid-simulation. sea_level_m replaces the bare `elevation <= 0.0` convention

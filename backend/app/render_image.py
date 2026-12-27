@@ -1088,13 +1088,31 @@ def sample_surface_at(world: World, lat_deg: float, lon_deg: float) -> dict:
     }
 
 
+def _cached_hillshade(world: World, count: int) -> np.ndarray | None:
+    """A shade-first render can cache brightness without a render tuple (#1374)."""
+    cached = world.node_hillshade_cache
+    if cached is None:
+        return None
+    mode, radius_m, shade = cached
+    if len(shade) != count:
+        # A map may already have populated new indexes before asking for shade.
+        world.node_hillshade_cache = None
+        return None
+    # Mode changes can move the sampled coast beneath ice. Radius changes
+    # scale the horizontal offsets in the slope fit. Neither moves the nodes.
+    if mode != node_sampling.resample_mode(world) or radius_m != planet.radius_m(world):
+        return None
+    return shade
+
+
 def _hillshade_for_world(world: World, glacier_depth: np.ndarray | None = None) -> np.ndarray | None:
     """Shade the incised bed or grounded ice surface using exact neighbors.
 
     Cache until geometry, elevation or sea-level controls change. The fitted
-    surface and the search are independent of the one-node sampling mode.
+    surface uses the current ocean mask to decide which ice is grounded.
     """
-    cached = world.node_hillshade_cache
+    count = len(glacier_depth) if glacier_depth is not None else sum(p.node_count() for p in world.plates)
+    cached = _cached_hillshade(world, count)
     if cached is not None:
         return cached
     fields = _render_nodes(world)
@@ -1108,8 +1126,9 @@ def _hillshade_for_world(world: World, glacier_depth: np.ndarray | None = None) 
     if glacier_depth is None:
         glacier_depth = _grounded_glacier_depth(world, all_points, all_elevation)
     surface = np.where(glacier_depth > 0.0, all_elevation + glacier_depth, incised_elevation)
-    result = _compute_hillshade(all_points, surface, tree, planet_radius_m=planet.radius_m(world))
-    world.node_hillshade_cache = result
+    radius_m = planet.radius_m(world)
+    result = _compute_hillshade(all_points, surface, tree, planet_radius_m=radius_m)
+    world.node_hillshade_cache = (node_sampling.resample_mode(world), radius_m, result)
     return result
 
 

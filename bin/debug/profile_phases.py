@@ -74,7 +74,8 @@ PHASES: list[tuple[str, str, str]] = [
     (LAYOUT, "Shaping lowland relief", "app.initial_terrain:apply_lowland_spherical_relief"),
     (SEEDING, "Recording stats", "app.world:World.record_stats"),
     # --- Building cache (first map render after a step) ---
-    (CACHE, "k-d tree caches", "app.render_image:_node_cloud_and_tree"),
+    (CACHE, "Render node index", "app.node_sampling:render_cloud"),
+    (CACHE, "Exact neighborhood index", "app.node_sampling:neighborhood"),
     (CACHE, "Resampling climate onto the map grid", "app.render_image:_project_climate_grid"),
     (CACHE, "Looking up nearest nodes for every map pixel", "app.render_image:_biome_fields"),
     (CACHE, "Classifying biomes", "app.render_image:_classify_biome_grid"),

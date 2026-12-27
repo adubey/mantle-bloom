@@ -250,6 +250,7 @@ def test_world_load_drops_every_derived_index_and_keeps_authoritative_state():
     cloud = node_sampling.render_cloud(world, fields)
     assert cloud[3] is world.node_healpix_index_cache
     assert node_sampling.neighborhood(world, points) is world.node_kdtree_relief_cache
+    world.node_hillshade_cache = ("healpix", world.planet_radius_km * 1000.0, np.ones(len(points)))
 
     result, loaded = sp.load_check(world)
     assert result == {"state_identical": True, "derived_state_after_load": []}

@@ -2115,3 +2115,41 @@ def test_node_cloud_uses_one_exact_tree_for_climate_render_and_hillshade(mode, m
     render_image._hillshade_for_world(world)
     assert len(builds) == 2
     assert not np.array_equal(builds[0].data, builds[1].data)
+
+
+def test_hillshade_first_resize_and_empty_without_a_render_tuple():
+    world = World(seed=1, plates=[quad_plate(1)])
+    assert render_image._hillshade_for_world(world).shape == (4,)
+    assert world.node_kdtree_cache is None
+    world.plates = [quad_plate(2, rows=range(3), n=240)]
+    assert render_image._hillshade_for_world(world).shape == (12,)
+    world.plates = []
+    assert render_image._hillshade_for_world(world) is None
+
+
+@pytest.mark.parametrize("change", ["mode", "radius"])
+def test_hillshade_recomputes_surface_but_reuses_tree(change):
+    from types import SimpleNamespace
+    from app import planet_transition
+
+    fields = {"elevation": np.tile([-10., 100., 120., 800.], 3)}
+    if change == "mode":
+        fields = {"elevation": -200., "glacier_depth": np.arange(1., 13.) * 10.}
+    plate = quad_plate(1, rows=range(3), n=240, **fields)
+    world = World(seed=1, plates=[plate], node_cloud_resample_mode="healpix")
+    if change == "mode":
+        points = plate.all_points_and_elevation()[0]
+        world.hydrology_cache = SimpleNamespace(points=points, is_ocean=np.arange(12) % 2 == 0)
+    before = render_image._hillshade_for_world(world)
+    assert render_image._hillshade_for_world(world) is before
+    tree = world.node_position_tree_cache[1]
+    if change == "mode":
+        world.node_cloud_resample_mode = "kdtree"
+    else:
+        planet_transition.apply_geometry_transition(world, planet_radius_km=3200.)
+    after = render_image._hillshade_for_world(world)
+    world.node_hillshade_cache = None
+    fresh = render_image._hillshade_for_world(world)
+    assert not np.array_equal(before, fresh)
+    np.testing.assert_array_equal(after, fresh)
+    assert world.node_position_tree_cache[1] is tree

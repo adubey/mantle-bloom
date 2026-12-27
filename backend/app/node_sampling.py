@@ -45,6 +45,7 @@ class NeighborhoodIndex(Protocol):
 
 
 GridCache = tuple[int, float, HealpixGrid]
+HillshadeCache = tuple[str, float, np.ndarray]
 NodeFields = tuple[np.ndarray, np.ndarray, np.ndarray]
 RenderCloud = tuple[np.ndarray, np.ndarray, np.ndarray, SpatialIndex | NodePixelIndex]
 
@@ -62,7 +63,7 @@ class CurrentCache(PositionCache, PixelCache, Protocol):
     node_cloud_resample_mode: str
     node_kdtree_cache: RenderCloud | None
     node_kdtree_relief_cache: SpatialIndex | None
-    node_hillshade_cache: np.ndarray | None
+    node_hillshade_cache: HillshadeCache | None
 
 
 class Snapshot(Protocol):
@@ -214,7 +215,7 @@ def _snapshot_pixels(hydro: Snapshot) -> NodePixelIndex:
     cached = _last_pixels
     if cached is not None and cached[0] is hydro:
         return cached[1]
-    # Four times the linear resolution reduces coastal mask errors (#133 phase 4).
+    # Four times the linear resolution reduces coastal mask errors (#133, docs/profiling.md phase 4).
     nside = healpix_grid.nside_for_node_count(len(hydro.points), oversample=4)
     radius_m = float(getattr(hydro, "planet_radius_m", healpix_grid.PLANET_RADIUS_M))
     grid = _grid(_last_grid, nside, radius_m)

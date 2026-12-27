@@ -275,8 +275,8 @@ def build_render_snapshot(
     channel_depth = None
     channel_width = None
     if view in ("combined", "elevation"):
-        cached_hs = getattr(world, "node_hillshade_cache", None)
-        if cached_hs is not None and len(cached_hs) == len(all_points):
+        cached_hs = render_image._cached_hillshade(world, len(all_points))
+        if cached_hs is not None:
             hillshade = np.array(cached_hs, dtype=np.float64, copy=True)
         else:
             channel_depth = np.ascontiguousarray(plates.collect_all_channel_depth(world.plates), dtype=np.float64)
@@ -284,8 +284,6 @@ def build_render_snapshot(
             if abs(planet.radius_km(world) - planet.EARTH_RADIUS_KM) > 1e-9:
                 # Rust's fallback hillshade uses the Earth radius; compute the non-Earth
                 # gradient here so relief shading uses the world's true tangent-plane metres.
-                from . import render_image
-
                 hillshade = np.ascontiguousarray(
                     render_image._hillshade_for_world(world, glacier_depth), dtype=np.float64,
                 )
