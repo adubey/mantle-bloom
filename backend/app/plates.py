@@ -386,7 +386,11 @@ class Plate(PlateSurface, abc.ABC):
         return self.node_count() < OUTLINE_MIN_NODES_FOR_HULL
 
     def defragment(
-        self, next_id: int, connect_radius_rad: float, min_fragment_nodes: int, world: "World"  # noqa: F821
+        self,
+        next_id: int,
+        connect_radius_rad: float,
+        min_fragment_nodes: int,
+        record_removed_points: Callable[[np.ndarray, int], None],
     ) -> tuple[list["Plate"], int, list["Plate"]] | None:
         """Reconcile "one `Plate` object" with "one contiguous patch of crust."
 
@@ -411,9 +415,9 @@ class Plate(PlateSurface, abc.ABC):
         consumed for the rest, in descending component-size order. `stranded_fragments` are
         the cut-off components as plates that aren't live: they carry this plate's id, omega
         and frame and age 0, for the caller to place or drop (see
-        `merge_split.defragment_plates`). `next_id` is `World.next_plate_id`. `world` is used
-        only to record any stranded/dropped nodes into `World.removed_points_log` (see the
-        "Added/Removed Points" debug view) -- never mutated otherwise."""
+        `merge_split.defragment_plates`). Before placement, `record_removed_points` receives
+        all stranded nodes in one batch of world-frame XYZ positions and the original
+        plate ID (#1373)."""
         points, _ = self.all_points_and_elevation()
         if len(points) < 2:
             return None
@@ -438,7 +442,7 @@ class Plate(PlateSurface, abc.ABC):
             return None
 
         if dropped_nodes > 0:
-            world.record_removed_points(points[dropped_mask], self.plate_id)
+            record_removed_points(points[dropped_mask], self.plate_id)
 
         n_new_ids = len(kept) - 1
         stranded = [int(cid) for cid in component_ids if int(cid) not in kept]
