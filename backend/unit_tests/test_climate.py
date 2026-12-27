@@ -786,3 +786,29 @@ def test_paused_climate_is_not_presented_and_is_not_saved():
     assert loaded.climate_cache is None and loaded.climate_cache_step is None
     loaded.simulate_climate_biomes = True
     assert climate.climate_availability(loaded) == "pending"
+
+
+def test_sample_elevation_with_independent_indices_only_samplers(monkeypatch):
+    from types import SimpleNamespace
+    from app import node_sampling
+    from .quad_fixtures import quad_plate
+
+    class FixtureSampler:
+        def __init__(self, order):
+            self.order = np.array(order)
+
+        def indices(self, xyz):
+            assert xyz.shape == (4, 3)
+            return self.order
+
+    plate = quad_plate(1, elevation=np.array([10., 20., 30., 40.]))
+    hydro = SimpleNamespace(points=np.eye(3), is_ocean=np.array([True, False, False]), is_sea=np.array([False, False, True]))
+    world = World(seed=1, plates=[plate], hydrology_cache=hydro)
+    monkeypatch.setattr(node_sampling, "current_sampler", lambda *_: FixtureSampler([3, 1, 1, 0]))
+    monkeypatch.setattr(node_sampling, "snapshot_sampler", lambda *_: FixtureSampler([0, 2, 1, 2]))
+    xyz = np.tile([1., 0., 0.], (2, 2, 1))
+    elevation, ocean, _, _, sea = climate._sample_elevation_and_crust(world, xyz)
+    np.testing.assert_array_equal(elevation, [[40., 20.], [20., 10.]])
+    np.testing.assert_array_equal(ocean, [[True, False], [False, False]])
+    np.testing.assert_array_equal(sea, [[False, True], [False, True]])
+    assert world.node_position_tree_cache is None

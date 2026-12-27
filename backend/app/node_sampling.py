@@ -45,6 +45,7 @@ class NeighborhoodIndex(Protocol):
 
 
 GridCache = tuple[int, float, HealpixGrid]
+NodeFields = tuple[np.ndarray, np.ndarray, np.ndarray]
 RenderCloud = tuple[np.ndarray, np.ndarray, np.ndarray, SpatialIndex | NodePixelIndex]
 
 
@@ -58,6 +59,7 @@ class PixelCache(Protocol):
 
 
 class CurrentCache(PositionCache, PixelCache, Protocol):
+    planet_radius_km: float
     node_cloud_resample_mode: str
     node_kdtree_cache: RenderCloud | None
     node_kdtree_relief_cache: SpatialIndex | None
@@ -99,9 +101,13 @@ def _grid(cached: GridCache | None, nside: int, radius_m: float) -> GridCache:
     return nside, radius_m, healpix_grid.build(nside, planet_radius_m=radius_m)
 
 
+def _radius_m(cache: PixelCache | None) -> float:
+    return float(getattr(cache, "planet_radius_km", PLANET_RADIUS_KM)) * 1000.0
+
+
 def cached_node_healpix_index(cache: PixelCache | None, points: np.ndarray) -> NodePixelIndex:
     """Keep the grid across steps. Refill it after the plates move."""
-    radius_m = float(getattr(cache, "planet_radius_km", PLANET_RADIUS_KM)) * 1000.0
+    radius_m = _radius_m(cache)
     cached = cache.node_healpix_index_cache if cache is not None else None
     if cached is not None and cached.source_count == len(points) and cached.grid.planet_radius_m == radius_m:
         return cached
@@ -134,6 +140,29 @@ def current_index(cache: CurrentCache | None, points: np.ndarray) -> SpatialInde
 
 def current_sampler(cache: CurrentCache | None, points: np.ndarray) -> NodeSampler:
     return IndexSampler(current_index(cache, points))
+
+
+def render_cloud(cache: CurrentCache, fields: NodeFields) -> RenderCloud:
+    """Keep the raw four-tuple as the globe mesh key, replacing it on a mode flip."""
+    points, elevation, owner = fields
+    cached = cache.node_kdtree_cache
+    if cached is not None and cached[0] is points:
+        index = cached[3]
+        if index is None:  # Geometry-only mesh fixtures have no sampling backend.
+            return cached
+        if resample_mode(cache) == "healpix":
+            if (isinstance(index, NodePixelIndex) and index.source_count == len(points)
+                    and index.grid.planet_radius_m == _radius_m(cache)):
+                return cached
+        elif isinstance(index, SpatialIndex) and index.n == len(points):
+            return cached
+    result = (points, elevation, owner, current_index(cache, points))
+    cache.node_kdtree_cache = result
+    return result
+
+
+def render_sampler(cache: CurrentCache, fields: NodeFields) -> NodeSampler:
+    return IndexSampler(render_cloud(cache, fields)[3])
 
 
 def neighborhood(cache: CurrentCache | None, points: np.ndarray) -> NeighborhoodIndex:

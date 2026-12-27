@@ -2046,3 +2046,39 @@ def test_volcano_marker_paints_plates_view_without_changing_elevation_render(def
         arr = np.asarray(image)
     volcano_rgb = np.array(render_image.VOLCANO_COLOR_RGB, dtype=np.uint8)
     assert np.any(np.all(arr == volcano_rgb, axis=-1))
+
+
+def test_node_cloud_resource_map_accepts_indices_only_sampler(monkeypatch):
+    from app import node_sampling
+
+    class FixtureSampler:
+        def indices(self, xyz):
+            assert xyz.shape == (6, 3)
+            return np.array([3, 0, 2, 2, 1, 3])
+
+    plate = quad_plate(1, soil_depth=np.array([10., 20., 30., 40.]), elevation=np.array([-1., 1., -1., 1.]))
+    world = World(seed=1, plates=[plate])
+    monkeypatch.setattr(node_sampling, "render_sampler", lambda *_: FixtureSampler())
+    fields = render_image._resource_fields(world, 2, 3)
+    np.testing.assert_array_equal(fields[3], [[False, True, True], [True, False, False]])
+    np.testing.assert_array_equal(fields[4], [[40., 10., 30.], [30., 20., 40.]])
+    assert world.node_kdtree_cache is world.node_position_tree_cache is None
+
+
+def test_node_cloud_tracks_mode_and_size_without_manual_clear():
+    plate = quad_plate(1, rows=range(3), n=240)
+    world = World(seed=1, plates=[plate])
+    points = plate.all_points_and_elevation()[0]
+    exact = render_image._node_cloud_and_tree(world)
+    assert render_image._node_cloud_and_tree(world) is exact
+    world.node_cloud_resample_mode = "healpix"
+    np.testing.assert_array_equal(render_image._nearest_node_indices(world, points), np.zeros(12))
+    pixels = render_image._node_cloud_and_tree(world)
+    assert pixels is not exact and pixels[3] is world.node_healpix_index_cache
+    world.node_cloud_resample_mode = "kdtree"
+    np.testing.assert_array_equal(render_image._nearest_node_indices(world, points), np.arange(12))
+    assert render_image._node_cloud_and_tree(world)[3] is exact[3]
+    world.plates = [quad_plate(2)]
+    assert render_image._node_cloud_and_tree(world)[3].n == 4
+    world.plates = []
+    assert render_image._node_cloud_and_tree(world) is None
