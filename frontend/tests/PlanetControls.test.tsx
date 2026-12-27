@@ -1,10 +1,51 @@
 import { resetDom } from "./domSetup";
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, describe, it } from "node:test";
+import { afterEach, beforeEach, describe, it, type TestContext } from "node:test";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { PlanetAdvancedSection, PlanetControlsTab } from "../src/PlanetControls";
 import { generateWorld, planetValuesFromControls, updateControls, type ControlsState, type PlanetDiagnostics } from "../src/api";
 import { DEFAULT_PLANET_VALUES } from "../src/uiDefaults";
+
+const generation = {
+  seed: 1, continentalFraction: 0.7, landFraction: 0.3, axialTiltDeg: 23.5,
+  nodeDensity: 1, initialSoilMaturity: 0, climateDensity: 1, numPlates: null, voronoiPoints: 500,
+};
+
+function captureRequests(t: TestContext) {
+  const requests: Record<string, unknown>[] = [];
+  t.mock.method(globalThis, "fetch", async (_url: string, init: RequestInit) => {
+    const body = JSON.parse(String(init.body));
+    requests.push(body);
+    return Response.json({ type: "done", ...body });
+  });
+  return requests;
+}
+
+describe("Create World atmosphere (#1376)", () => {
+  it("sends only manual controls with the dialog defaults", async (t) => {
+    const requests = captureRequests(t);
+    await generateWorld("test", { ...generation, ...DEFAULT_PLANET_VALUES });
+    const [body] = requests;
+    assert.equal(body.atmosphere_mode, "manual");
+    assert.equal(body.atmosphere_pressure_bar, DEFAULT_PLANET_VALUES.atmospherePressureBar);
+    assert.equal(body.greenhouse_optical_depth, DEFAULT_PLANET_VALUES.greenhouseOpticalDepth);
+    assert.ok(!("co2_ppm" in body));
+    assert.ok(!("background_pressure_bar" in body));
+  });
+
+  it("omits manual settings when the user switches to composition", async (t) => {
+    const requests = captureRequests(t);
+    await generateWorld("test", {
+      ...generation, ...DEFAULT_PLANET_VALUES, atmosphereMode: "composition", co2Ppm: 800, backgroundPressureBar: 1.2,
+    });
+    const [body] = requests;
+    assert.equal(body.atmosphere_mode, "composition");
+    assert.equal(body.co2_ppm, 800);
+    assert.equal(body.background_pressure_bar, 1.2);
+    assert.ok(!("atmosphere_pressure_bar" in body));
+    assert.ok(!("greenhouse_optical_depth" in body));
+  });
+});
 
 describe("Lunar forcing (#1289)", () => {
   beforeEach(() => resetDom());
@@ -21,20 +62,14 @@ describe("Lunar forcing (#1289)", () => {
   });
 
   it("round-trips the same moon inputs through generation and live controls", async (t) => {
-    const requests: Record<string, number>[] = [];
-    t.mock.method(globalThis, "fetch", async (_url: string, init: RequestInit) => {
-      const body = JSON.parse(String(init.body));
-      requests.push(body);
-      return Response.json({ type: "done", ...body });
-    });
+    const requests = captureRequests(t);
     const planet = { ...DEFAULT_PLANET_VALUES, moonDistanceKm: 192200, moonWobbleCoupling: 0.5 };
-    await generateWorld("test", {
-      ...planet, seed: 1, continentalFraction: 0.7, landFraction: 0.3, axialTiltDeg: 23.5,
-      nodeDensity: 1, initialSoilMaturity: 0, climateDensity: 1, numPlates: null, voronoiPoints: 0,
-    });
+    await generateWorld("test", { ...generation, ...planet });
     await updateControls("test", { planet: { moonDistanceKm: 192200, moonWobbleCoupling: 0.5 } });
     assert.deepEqual(requests[1], { moon_distance_km: 192200, moon_wobble_coupling: 0.5 });
-    assert.deepEqual(planetValuesFromControls(requests[0] as unknown as ControlsState), planet);
+    // The controls response includes the inactive atmosphere defaults too.
+    const controls = { ...requests[0], co2_ppm: planet.co2Ppm, background_pressure_bar: planet.backgroundPressureBar };
+    assert.deepEqual(planetValuesFromControls(controls as ControlsState), planet);
   });
 
   it("shows effective diagnostics and resets both live inputs to Earth", () => {

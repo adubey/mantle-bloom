@@ -752,11 +752,11 @@ export function generateWorld(worldId: WorldId, options: GenerateWorldOptions): 
       axial_tilt_deg: axialTiltDeg,
       planet_radius_km: planetRadiusKm,
       surface_gravity_m_s2: surfaceGravityMS2,
-      atmosphere_pressure_bar: atmospherePressureBar,
-      greenhouse_optical_depth: greenhouseOpticalDepth,
       atmosphere_mode: atmosphereMode,
-      co2_ppm: co2Ppm,
-      background_pressure_bar: backgroundPressureBar,
+      // The dialog retains both sets of sliders, but generation accepts only the active pair (#1376).
+      ...(atmosphereMode === "composition"
+        ? { co2_ppm: co2Ppm, background_pressure_bar: backgroundPressureBar }
+        : { atmosphere_pressure_bar: atmospherePressureBar, greenhouse_optical_depth: greenhouseOpticalDepth }),
       ground_albedo_short: groundAlbedoShort,
       ground_albedo_long: groundAlbedoLong,
       vegetation_albedo_short: vegetationAlbedoShort,
