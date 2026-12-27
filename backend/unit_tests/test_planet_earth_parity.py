@@ -56,6 +56,9 @@ def test_compare_reports_passes_for_identical_reports_and_ignores_save_metadata(
     "field",
     [
         "soil_depth",
+        "seasonal_humidity",
+        "atmospheric_residual",
+        "interface_residual",
         "soil_organic_content",
         "glacier_depth",
         "lake_ice_m",
@@ -144,3 +147,31 @@ def test_assert_import_origin_rejects_wrong_backend_and_omits_abs_paths(tmp_path
     other.write_text("", encoding="utf-8")
     with pytest.raises(RuntimeError, match="import origin mismatch"):
         h.assert_import_origin(expected, {"app.world": SimpleNamespace(__file__=str(other))})
+
+
+def test_snapshot_moisture_state_is_bit_sensitive_and_required():
+    h = _load_harness()
+    states = (np.ones((2, 2)), np.ones((2, 2)))
+    history = SimpleNamespace(seasonal_humidity=states, atmospheric_residual=0.0, interface_residual=0.0)
+    before = h._snapshot_moisture_state(SimpleNamespace(moisture_history=history))
+    states[1][0, 0] = np.nextafter(1.0, 2.0)
+    after = h._snapshot_moisture_state(SimpleNamespace(moisture_history=history))
+    assert before["seasonal_humidity"] != after["seasonal_humidity"]
+    absent = h._snapshot_moisture_state(SimpleNamespace(moisture_history=None))
+    assert set(absent) == set(h.MOISTURE_STATE_FIELDS) and not any(absent.values())
+
+
+@pytest.mark.parametrize(
+    "info, supported, want",
+    [
+        # A pre-#1286 3000 K fixture (no recorded convention) migrates once.
+        ({"star_temperature_k": 3000.0}, {1, 2, 3}, 1),
+        # A #1286 3000 K fixture is already current at Earth pressure and gravity.
+        ({"star_temperature_k": 3000.0, "source_forcing_convention": 3}, {1, 2, 3, 4}, 0),
+        ({"non_earth_atmosphere": True, "source_forcing_convention": 3}, {1, 2, 3}, 0),
+        ({"non_earth_atmosphere": True, "source_forcing_convention": 3}, {1, 2, 3, 4}, 1),
+        ({"non_earth_atmosphere": True, "source_forcing_convention": 4}, {1, 2, 3, 4}, 0),
+    ],
+)
+def test_expected_rebuilds_follows_the_source_convention(info, supported, want):
+    assert _load_harness().expected_rebuilds(info, supported) == want

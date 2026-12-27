@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Earth parity harness and legacy v5 fixture tool for Issue #1286.
+"""Earth parity harness and legacy v5 fixture tool for Issues #1286 and #1287.
 
 Usage (baseline capture using the issue script with a detached baseline backend):
     PYTHONPATH="$BASELINE/backend" "$BASELINE/backend/.venv/bin/python" \
@@ -68,8 +68,16 @@ STEP_DIAGNOSTIC_FIELDS: tuple[str, ...] = (
     "lake_storage_m3",
     "ice_ledger_residual_m3",
 )
+# The humidity warm start and the moisture ledger residuals (#1287): a change to the column
+# mass or saturation shows up here before it moves any published field.
+MOISTURE_STATE_FIELDS: tuple[str, ...] = (
+    "seasonal_humidity",
+    "atmospheric_residual",
+    "interface_residual",
+)
 BASE_STAGE_FIELDS: tuple[str, ...] = (
-    *CLIMATE_FIELDS, "elevation", "sea_level_m", "water", *SOIL_FIELDS, *FROZEN_FIELDS,
+    *CLIMATE_FIELDS, *MOISTURE_STATE_FIELDS,
+    "elevation", "sea_level_m", "water", *SOIL_FIELDS, *FROZEN_FIELDS,
 )
 REQUIRED_STAGE_FIELDS: dict[str, tuple[str, ...]] = {
     "generation": (*BASE_STAGE_FIELDS, "meltwater_lifecycle"),
@@ -195,6 +203,7 @@ def _snapshot_stage(
     for field in CLIMATE_FIELDS:
         val = getattr(cache, field, None)
         data[field] = hash_array(None if val is None else np.asarray(val))
+    data.update(_snapshot_moisture_state(cache))
     elev = np.asarray(plates_mod.collect_all_elevation(world.plates))
     n_nodes = int(elev.shape[0])
     data["elevation"] = hash_array(elev)
@@ -225,6 +234,19 @@ def _snapshot_stage(
     else:
         data["meltwater_lifecycle"] = "not_yet_stepped"
     return data
+
+
+def _snapshot_moisture_state(cache: Any) -> dict[str, Any]:
+    """Hash the solved moisture history; absent state stays None so the manifest rejects it."""
+    history = getattr(cache, "moisture_history", None)
+    states = None if history is None else history.seasonal_humidity
+    if states is None:
+        return dict.fromkeys(MOISTURE_STATE_FIELDS)
+    return {
+        "seasonal_humidity": hash_array(np.stack(states)),
+        "atmospheric_residual": float(history.atmospheric_residual).hex(),
+        "interface_residual": float(history.interface_residual).hex(),
+    }
 
 
 def _validate_stage_manifest(stage: str, payload: dict[str, Any]) -> None:
@@ -274,6 +296,91 @@ def _solve_sized_climate(world: Any, climate_mod: Any) -> Any:
     return climate_mod.compute_climate(world, height=height, width=width)
 
 
+ATMOSPHERE_FIXTURES: dict[str, dict[str, Any]] = {
+    "pressure_2bar": {"atmosphere_pressure_bar": 2.0},
+    "composition_pressure": {
+        "atmosphere_mode": "composition", "co2_ppm": 5000.0, "background_pressure_bar": 1.5,
+    },
+    "gravity_only": {"surface_gravity_m_s2": 6.0},
+}
+ATMOSPHERE_AWARE_CONVENTION = 4
+
+
+def expected_rebuilds(info: dict[str, Any], supported: set[int]) -> int:
+    """How many climate rebuilds loading this fixture on this backend should cost.
+
+    Fixtures written before the manifest recorded a source convention came from a
+    pre-#1286 backend, so they are treated as convention 1.
+    """
+    source = int(info.get("source_forcing_convention", 1))
+    spectral = info.get("star_temperature_k") is not None and source < 3
+    atmosphere = (
+        bool(info.get("non_earth_atmosphere"))
+        and ATMOSPHERE_AWARE_CONVENTION in supported
+        and source < ATMOSPHERE_AWARE_CONVENTION
+    )
+    return int(spectral or atmosphere)
+
+
+def _load_counting_rebuilds(data: bytes, persistence: Any, climate_mod: Any) -> tuple[Any, list[bool]]:
+    """Load a save, returning the world and each rebuild's `prefer_current_rain`."""
+    calls: list[bool] = []
+    original = climate_mod.rebuild_climate_cache
+
+    def _counting(world: Any, cache: Any, **kwargs: Any) -> Any:
+        calls.append(bool(kwargs.get("prefer_current_rain", False)))
+        return original(world, cache, **kwargs)
+
+    climate_mod.rebuild_climate_cache = _counting
+    try:
+        return persistence.load_world_bytes(data), calls
+    finally:
+        climate_mod.rebuild_climate_cache = original
+
+
+def _rebuild_errors(
+    info: dict[str, Any], data: bytes, persistence: Any, climate_mod: Any,
+) -> tuple[dict[str, Any], str | None]:
+    """Check a retained cache migrates as often as expected, then never again."""
+    reloaded, calls = _load_counting_rebuilds(data, persistence, climate_mod)
+    _, again = _load_counting_rebuilds(persistence.save_world_bytes(reloaded), persistence, climate_mod)
+    counts = {
+        "first_load_rebuilds": len(calls),
+        "resaved_load_rebuilds": len(again),
+        "prefer_current_rain": bool(calls) and all(calls),
+    }
+    supported = set(persistence._SUPPORTED_FORCING_CONVENTIONS)
+    want = expected_rebuilds(info, supported)
+    cache = reloaded.climate_cache
+    forcing = None if cache is None else cache.forcing
+    if forcing is None:
+        return counts, "lost climate forcing snapshot"
+    want_convention = max(supported) if want else int(info.get("source_forcing_convention", 1))
+    if len(calls) != want or again or (want and not all(calls)):
+        return counts, f"unexpected rebuild behavior: {counts}, expected {want}"
+    if int(forcing.forcing_convention) != want_convention:
+        return counts, f"expected forcing_convention {want_convention}, got {forcing.forcing_convention}"
+    return counts, None
+
+
+def _spectral_gain_error(world: Any) -> str | None:
+    from app import planet as planet_mod
+
+    forcing = world.climate_cache.forcing
+    gains = planet_mod.surface_spectral_gains(world)
+    if float(forcing.resolved_ocean_radiative_factor) == float(forcing.radiative_factor):
+        return "migrated 3000 K ocean radiative factor unexpectedly equals legacy global factor"
+    if (
+        abs(float(forcing.resolved_snow_melt_gain) - gains.snow.melt_gain) > 1e-12
+        or abs(float(forcing.resolved_ice_melt_gain) - gains.ice.melt_gain) > 1e-12
+    ):
+        return (
+            f"migrated 3000 K melt gains mismatch: snow={forcing.resolved_snow_melt_gain} vs "
+            f"{gains.snow.melt_gain}, ice={forcing.resolved_ice_melt_gain} vs {gains.ice.melt_gain}"
+        )
+    return None
+
+
 def _write_legacy_fixtures(
     out_dir: Path,
     cfg: dict[str, Any],
@@ -308,6 +415,7 @@ def _write_legacy_fixtures(
         "availability": str(climate_mod.climate_availability(w_earth)),
         "grid_shape": list(w_earth.climate_cache.air_temperature_c.shape),
         "has_forcing": w_earth.climate_cache.forcing is not None,
+        "source_forcing_convention": int(w_earth.climate_cache.forcing.forcing_convention),
     }
 
     # 2. Retained current star_temperature_k=3000 climate with non-None legacy forcing
@@ -323,10 +431,26 @@ def _write_legacy_fixtures(
         "availability": str(climate_mod.climate_availability(w_3000)),
         "grid_shape": list(w_3000.climate_cache.air_temperature_c.shape),
         "star_temperature_k": float(w_3000.star_temperature_k),
+        "source_forcing_convention": int(w_3000.climate_cache.forcing.forcing_convention),
         "forcing_spectral_gain": float(w_3000.climate_cache.forcing.spectral_gain),
         "forcing_ice_contrast": float(w_3000.climate_cache.forcing.ice_contrast),
         "forcing_radiative_factor": float(w_3000.climate_cache.forcing.radiative_factor),
     }
+
+    # Retained non-Earth atmosphere caches (#1287): manual pressure, composition pressure
+    # and gravity alone.
+    for name, overrides in ATMOSPHERE_FIXTURES.items():
+        w_atmo = _gen(**overrides)
+        climate_mod.publish_climate(w_atmo, _solve_sized_climate(w_atmo, climate_mod))
+        path = out_dir / f"{name}.mbworld"
+        path.write_bytes(npz_save.save_world_v5(w_atmo, profile="exact"))
+        results[name] = {
+            "path": path.name,
+            "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+            "availability": str(climate_mod.climate_availability(w_atmo)),
+            "non_earth_atmosphere": True,
+            "source_forcing_convention": int(w_atmo.climate_cache.forcing.forcing_convention),
+        }
 
     # 3. Pending climate fixture: stepped world with climate flag enabled and cache discarded
     w_pending = _gen()
@@ -378,6 +502,50 @@ def _write_legacy_fixtures(
     return manifest
 
 
+def _check_fixture(
+    name: str, info: dict[str, Any], data: bytes, persistence: Any, climate_mod: Any,
+) -> tuple[dict[str, Any], list[str]]:
+    w = persistence.load_world_bytes(data)
+    avail = str(climate_mod.climate_availability(w))
+    errors: list[str] = []
+    entry: dict[str, Any] = {
+        "loaded": True,
+        "simulate_climate_biomes": bool(getattr(w, "simulate_climate_biomes", True)),
+        "availability": avail,
+        "has_cache": w.climate_cache is not None,
+    }
+    forcing = None if w.climate_cache is None else w.climate_cache.forcing
+    if forcing is not None:
+        entry["forcing_convention"] = int(getattr(forcing, "forcing_convention", 1))
+        entry["spectral_gain"] = float(forcing.spectral_gain)
+        entry["ice_contrast"] = float(forcing.ice_contrast)
+        entry["radiative_factor"] = float(forcing.radiative_factor)
+        if hasattr(forcing, "resolved_ocean_radiative_factor"):
+            entry["resolved_ocean_radiative_factor"] = float(forcing.resolved_ocean_radiative_factor)
+        if hasattr(forcing, "resolved_ice_melt_gain"):
+            entry["resolved_ice_melt_gain"] = float(forcing.resolved_ice_melt_gain)
+    # Every fixture states its availability; the atmosphere ones add their own to the manifest.
+    want_avail = {"earth_pending": "pending", "earth_disabled": "off"}.get(name, "available")
+    if avail != want_avail:
+        errors.append(f"expected availability {want_avail!r}, got {avail!r}")
+    if want_avail != "available":
+        if w.climate_cache is not None:
+            errors.append(f"{name} unexpectedly published cache on load")
+        return entry, errors
+    if w.climate_cache is None:
+        errors.append(f"{name} lost cache on load")
+        return entry, errors
+    counts, error = _rebuild_errors(info, data, persistence, climate_mod)
+    entry.update(counts)
+    if error:
+        errors.append(error)
+    if name == "star_3000_current" and forcing is not None:
+        error = _spectral_gain_error(w)
+        if error:
+            errors.append(error)
+    return entry, errors
+
+
 def _check_legacy_fixtures(fixture_dir: Path, persistence: Any, climate_mod: Any) -> dict[str, Any]:
     manifest_path = fixture_dir / "manifest.json"
     if not manifest_path.is_file():
@@ -385,104 +553,14 @@ def _check_legacy_fixtures(fixture_dir: Path, persistence: Any, climate_mod: Any
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     checks: dict[str, Any] = {}
     all_ok = True
-    expected_avail = {
-        "earth_current": "available",
-        "star_3000_current": "available",
-        "earth_pending": "pending",
-        "earth_disabled": "off",
-    }
     for name, info in manifest["fixtures"].items():
-        path = fixture_dir / info["path"]
-        w = persistence.load_world_bytes(path.read_bytes())
-        avail = str(climate_mod.climate_availability(w))
-        entry: dict[str, Any] = {
-            "loaded": True,
-            "simulate_climate_biomes": bool(getattr(w, "simulate_climate_biomes", True)),
-            "availability": avail,
-            "has_cache": w.climate_cache is not None,
-        }
-        forcing = None if w.climate_cache is None else w.climate_cache.forcing
-        if forcing is not None:
-            entry["forcing_convention"] = int(getattr(forcing, "forcing_convention", 1))
-            entry["spectral_gain"] = float(forcing.spectral_gain)
-            entry["ice_contrast"] = float(forcing.ice_contrast)
-            entry["radiative_factor"] = float(forcing.radiative_factor)
-            if hasattr(forcing, "resolved_ocean_radiative_factor"):
-                entry["resolved_ocean_radiative_factor"] = float(forcing.resolved_ocean_radiative_factor)
-            if hasattr(forcing, "resolved_ice_melt_gain"):
-                entry["resolved_ice_melt_gain"] = float(forcing.resolved_ice_melt_gain)
-        if name == "star_3000_current":
-            # Verify rebuild count (1 on first load, 0 after re-save/reload) and rain preservation.
-            raw_bytes = path.read_bytes()
-            rebuild_calls: list[dict[str, Any]] = []
-            orig_rebuild = climate_mod.rebuild_climate_cache
-
-            def _counting_rebuild(rw: Any, rc: Any, **kw: Any) -> Any:
-                rebuild_calls.append({"prefer_current_rain": bool(kw.get("prefer_current_rain", False))})
-                return orig_rebuild(rw, rc, **kw)
-
-            climate_mod.rebuild_climate_cache = _counting_rebuild
-            try:
-                reloaded = persistence.load_world_bytes(raw_bytes)
-            finally:
-                climate_mod.rebuild_climate_cache = orig_rebuild
-            entry["first_load_rebuilds"] = len(rebuild_calls)
-            entry["prefer_current_rain"] = all(c["prefer_current_rain"] for c in rebuild_calls) if rebuild_calls else False
-
-            resaved = persistence.save_world_bytes(reloaded)
-            rebuild_calls_2: list[int] = []
-            orig_rebuild_2 = climate_mod.rebuild_climate_cache
-
-            def _counting_rebuild_2(rw: Any, rc: Any, **kw: Any) -> Any:
-                rebuild_calls_2.append(1)
-                return orig_rebuild_2(rw, rc, **kw)
-
-            climate_mod.rebuild_climate_cache = _counting_rebuild_2
-            try:
-                _ = persistence.load_world_bytes(resaved)
-            finally:
-                climate_mod.rebuild_climate_cache = orig_rebuild_2
-            entry["resaved_load_rebuilds"] = len(rebuild_calls_2)
-
-            if forcing is None:
-                all_ok = False
-                entry["error"] = "star_3000_current lost climate forcing snapshot"
-            else:
-                from app import planet as planet_mod
-
-                conv = int(getattr(forcing, "forcing_convention", 0))
-                expected_gains = planet_mod.surface_spectral_gains(reloaded)
-                if conv != 3:
-                    all_ok = False
-                    entry["error"] = f"expected migrated forcing_convention 3, got {conv}"
-                elif abs(float(forcing.resolved_ocean_radiative_factor) - float(forcing.radiative_factor)) == 0.0:
-                    all_ok = False
-                    entry["error"] = "migrated 3000 K ocean radiative factor unexpectedly equals legacy global factor"
-                elif (
-                    abs(float(forcing.resolved_snow_melt_gain) - expected_gains.snow.melt_gain) > 1e-12
-                    or abs(float(forcing.resolved_ice_melt_gain) - expected_gains.ice.melt_gain) > 1e-12
-                ):
-                    all_ok = False
-                    entry["error"] = (
-                        f"migrated 3000 K melt gains mismatch: snow={forcing.resolved_snow_melt_gain} vs "
-                        f"{expected_gains.snow.melt_gain}, ice={forcing.resolved_ice_melt_gain} vs "
-                        f"{expected_gains.ice.melt_gain}"
-                    )
-                elif entry["first_load_rebuilds"] != 1 or not entry["prefer_current_rain"] or entry["resaved_load_rebuilds"] != 0:
-                    all_ok = False
-                    entry["error"] = (
-                        f"unexpected rebuild behavior: first={entry['first_load_rebuilds']} "
-                        f"prefer_current_rain={entry['prefer_current_rain']} resaved={entry['resaved_load_rebuilds']}"
-                    )
-        if name in expected_avail and avail != expected_avail[name]:
+        data = (fixture_dir / info["path"]).read_bytes()
+        if hashlib.sha256(data).hexdigest() != info["sha256"]:
+            raise RuntimeError(f"fixture {name} does not match its manifest checksum")
+        entry, errors = _check_fixture(name, info, data, persistence, climate_mod)
+        if errors:
             all_ok = False
-            entry["error"] = f"expected availability {expected_avail[name]!r}, got {avail!r}"
-        if name in ("earth_disabled", "earth_pending") and w.climate_cache is not None:
-            all_ok = False
-            entry["error"] = f"{name} unexpectedly published cache on load"
-        if name in ("earth_current", "star_3000_current") and w.climate_cache is None:
-            all_ok = False
-            entry["error"] = f"{name} lost cache on load"
+            entry["error"] = "; ".join(errors)
         checks[name] = entry
     return {"pass": all_ok, "fixtures": checks}
 
@@ -571,7 +649,7 @@ def _run_smoke(
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Issue #1286 Earth parity & legacy v5 fixture tool")
+    parser = argparse.ArgumentParser(description="Earth parity & legacy v5 fixture tool (#1286, #1287)")
     parser.add_argument("--backend-root", type=Path, required=True, help="Path to target repo backend/ directory")
     parser.add_argument("--cohort", choices=("smoke",), default="smoke")
     parser.add_argument("--baseline", type=Path, default=None, help="Baseline JSON report to compare against")
@@ -600,7 +678,7 @@ def main(argv: list[str] | None = None) -> int:
     repo_root = backend_root.parent
     harness_root = Path(__file__).resolve().parents[2]
     report: dict[str, Any] = {
-        "issue": 1286,
+        "issue": 1287,
         "backend_identity": _git_identity(repo_root),
         "harness_identity": _git_identity(harness_root),
         "native_extension_sha256": _native_extension_sha256(),
