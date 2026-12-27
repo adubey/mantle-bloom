@@ -32,7 +32,11 @@ class NeighborhoodIndex(Protocol):
     """Exact searches in dimensionless Euclidean chord units on the unit sphere."""
 
     def query(self, x: np.ndarray, k: int, *, workers: int) -> tuple[np.ndarray, np.ndarray]:
-        """Distances and indices ordered by squared distance, then source index."""
+        """Distances and indices ordered by squared distance, then source index.
+
+        Each array has shape (Q, k), squeezed to (Q,) for k=1. Missing
+        neighbors have distance inf and index N (outside the N source rows).
+        """
         ...
 
     def query_ball_point_csr(self, x: np.ndarray, r: float) -> tuple[np.ndarray, np.ndarray]:
@@ -117,9 +121,13 @@ def _check_source(points: np.ndarray) -> None:
         raise ValueError("cannot index an empty node cloud")
 
 
+def resample_mode(cache: object) -> str:
+    return getattr(cache, "node_cloud_resample_mode", "kdtree")
+
+
 def current_index(cache: CurrentCache | None, points: np.ndarray) -> SpatialIndex | NodePixelIndex:
     _check_source(points)
-    if getattr(cache, "node_cloud_resample_mode", "kdtree") == "healpix":
+    if resample_mode(cache) == "healpix":
         return cached_node_healpix_index(cache, points)
     return cached_node_position_tree(cache, points)
 
@@ -139,7 +147,7 @@ def neighborhood(cache: CurrentCache | None, points: np.ndarray) -> Neighborhood
             break
     else:
         tree = cached_node_position_tree(cache, points)
-    if cache is not None and getattr(cache, "node_cloud_resample_mode", "kdtree") == "healpix":
+    if cache is not None and resample_mode(cache) == "healpix":
         cache.node_kdtree_relief_cache = tree
     return tree
 

@@ -2345,3 +2345,11 @@ def test_nearest_hydro_coastal_masks_match_baseline(mode, expected, ocean, sea, 
     np.testing.assert_array_equal(hydrology.sample_is_sea(world, xyz, fallback), np.reshape(sea, (2, 5)))
     np.testing.assert_array_equal(hydrology._nearest_hydro_node_idx(hydro, xyz, mode), expected)
     assert calls == [10]
+
+
+@pytest.mark.parametrize("mode", ["kdtree", "healpix"])
+def test_empty_ice_snapshot_has_no_opening_frictional_heat(mode):
+    ice = SimpleNamespace(sliding_speed_m_per_yr=np.zeros(0), warm_based=np.zeros(0, dtype=bool))
+    hydro = SimpleNamespace(points=np.empty((0, 3)), ice=ice)
+    world = World(seed=0, plates=[], node_cloud_resample_mode=mode, hydrology_cache=hydro)
+    np.testing.assert_array_equal(hydrology._opening_frictional_heat(world, np.eye(3), np.zeros(3)), np.zeros(3))

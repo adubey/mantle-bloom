@@ -304,7 +304,7 @@ def nside_for_node_count(n: int, oversample: int = 1) -> int:
     node count.
 
     `oversample` (must be a power of 2) multiplies the result beyond that 1:1 sizing --
-    `hydrology.py`'s ocean healpix grid passes `_OCEAN_NSIDE_OVERSAMPLE` (issue #133 phase 4):
+    the hydrology snapshot provider passes 4 (issue #133 phase 4):
     finer pixels bring "nearest filled HEALPix pixel" closer to "nearest node" specifically at
     coastlines, where phase 2 measured `is_ocean` disagreement concentrating. Left at 1 (a
     no-op) for every other caller, which weren't flagged as needing it."""
