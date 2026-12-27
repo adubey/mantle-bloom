@@ -1,7 +1,12 @@
 """RFC 0025 planet parameter helpers: constants, bounds, and pure physics proxies."""
 
+import importlib.util
+import inspect
 import math
 import pickle
+from pathlib import Path
+from types import SimpleNamespace
+from typing import get_args, get_type_hints
 
 import numpy as np
 import pytest
@@ -16,6 +21,129 @@ def _world(**overrides) -> World:
     for name, value in overrides.items():
         setattr(world, name, value)
     return world
+
+
+def test_planet_cannot_reach_world():
+    # The selector follows type-only imports too (#1372). Parse just the reachable files.
+    script = Path(__file__).resolve().parents[2] / "bin" / "list_affected_tests.py"
+    spec = importlib.util.spec_from_file_location("planet_selector", script)
+    selector = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(selector)
+    files = {selector.module_name(p): p for p in selector.APP_DIR.rglob("*.py")}
+    known = set(files) - {None}
+    graph = {}
+
+    def reaches_world():
+        pending = {"planet"}
+        visited = set()
+        while pending:
+            name = pending.pop()
+            if name == "world":
+                return True
+            visited.add(name)
+            if name not in graph:
+                graph[name] = selector.imported_app_modules(files[name], known)
+                assert graph[name] is not None, name
+            pending.update(graph[name] - visited)
+        return False
+
+    assert not reaches_world()
+    assert graph["planet"] == {"hydroclimate.insolation"}
+    graph["hydroclimate.insolation"].add("world")
+    assert reaches_world()
+    graph["planet"] = {"world"}
+    assert reaches_world()
+
+
+class _StrictInputs:
+    """A missing attribute must escape getattr's legacy-save default (#1372)."""
+
+    def __init__(self, world, contract):
+        members = inspect.getmembers(contract, lambda value: isinstance(value, property))
+        self.values = {name: getattr(world, name) for name, _ in members}
+        self.reads = set()
+        for name, prop in members:
+            assert prop.fset is None, name
+            assert inspect.get_annotations(prop.fget)["return"] == inspect.get_annotations(World)[name]
+
+    def __getattr__(self, name):
+        assert name in self.values, f"undeclared planet input: {name}"
+        self.reads.add(name)
+        return self.values[name]
+
+
+def _planet_helpers():
+    for name, helper in inspect.getmembers(planet, inspect.isfunction):
+        # The two dynamic accessors take a field name supplied by the caller.
+        if name not in {"_field", "_raw_field"} and "world" in inspect.signature(helper).parameters:
+            yield helper
+
+
+@pytest.mark.parametrize("helper", list(_planet_helpers()), ids=lambda helper: helper.__name__)
+def test_planet_helper_reads_only_its_contract(helper):
+    types = get_args(get_type_hints(helper)["world"])
+    assert type(None) in types
+    contract, = (t for t in types if t is not type(None))
+    args = {
+        planet._resolve_spectral_gain: (None,),
+        planet._resolve_eccentricity: (None,),
+        planet.radians_to_km: (0.25,),
+        planet.interior_depth_m: (660_000.0,),
+        planet.radiative_temperature_c: (12.5,),
+        planet.radiative_temperature_array_c: (np.array([12.5, 20.0]), None),
+    }.get(helper, ())
+    overrides = dict(
+        planet_radius_km=8000.0, surface_gravity_m_s2=12.0, day_length_hours=48.0,
+        atmosphere_pressure_bar=1.5, greenhouse_optical_depth=0.9, co2_ppm=800.0,
+        background_pressure_bar=1.1, star_temperature_k=4600.0, solar_multiplier=1.2,
+        vegetation_albedo_short=0.2, water_inventory_multiplier=1.25, sea_level_m=15.0,
+        obliquity_wobble_deg=3.0, obliquity_wobble_period_years=12_000.0, axial_tilt_deg=20.0,
+        elapsed_years=25000.0, last_step_years=4000.0, year_length_earth_years=2.0,
+        eccentricity=0.12, perihelion_longitude_deg=90.0, moon_wobble_coupling=0.5,
+        moon_count=2, moon_size_earth_moons=1.2, moon_distance_km=300_000.0,
+    )
+    reads = set()
+    for world in (_world(), _world(**overrides), _world(atmosphere_mode="composition", **overrides)):
+        inputs = _StrictInputs(world, contract)
+        np.testing.assert_array_equal(helper(inputs, *args), helper(world, *args))
+        if helper is planet.radiative_temperature_array_c:
+            gains = np.array([0.8, 1.2])
+            np.testing.assert_array_equal(helper(inputs, args[0], gains), helper(world, args[0], gains))
+        if helper is planet.is_earth_default:
+            # Check orientation separately because earlier non-Earth fields short-circuit.
+            fields = (("perihelion_longitude_deg", planet.EARTH_PERIHELION_LONGITUDE_DEG),)
+            assert helper(inputs, fields=fields) == helper(world, fields=fields)
+        reads.update(inputs.reads)
+    assert reads == set(inputs.values)
+
+
+def test_standalone_planet_parameters_match_world():
+    geometry = SimpleNamespace(planet_radius_km=8000.0, surface_gravity_m_s2=12.0)
+    rotation = SimpleNamespace(day_length_hours=48.0)
+    atmosphere = SimpleNamespace(
+        atmosphere_mode="composition", atmosphere_pressure_bar=1.5, greenhouse_optical_depth=0.9,
+        co2_ppm=800.0, background_pressure_bar=1.1,
+    )
+    world = _world(**vars(geometry), **vars(rotation), **vars(atmosphere))
+    assert planet.radius_m(geometry) == planet.radius_m(world) == 8_000_000.0
+    assert planet.gravity_m_s2(geometry) == planet.gravity_m_s2(world) == 12.0
+    assert planet.mass_earth(geometry) == planet.mass_earth(world)
+    assert planet.angular_velocity_rad_s(rotation) == planet.angular_velocity_rad_s(world)
+    assert planet.effective_atmosphere(atmosphere) == planet.effective_atmosphere(world)
+    assert planet.pressure_factor(atmosphere) == planet.pressure_factor(world)
+
+
+def test_omitted_and_missing_planet_inputs_keep_earth_defaults():
+    assert planet.radius_km() == planet.EARTH_RADIUS_KM
+    assert planet.gravity_m_s2() == planet.EARTH_GRAVITY_M_S2
+    assert planet.effective_atmosphere() == planet.effective_atmosphere(_world())
+    for inputs in (None, SimpleNamespace()):
+        assert planet.radius_m(inputs) == planet.EARTH_RADIUS_M
+        assert planet.angular_velocity_rad_s(inputs, "wind") == 7.2921e-5
+        assert planet.angular_velocity_rad_s(inputs, "fluid") == 7.292e-5
+        assert planet.is_earth_default(inputs)
+    with pytest.raises(ValueError, match="day_length_hours"):
+        planet.angular_velocity_rad_s(SimpleNamespace(day_length_hours=0.0))
 
 
 def _reference_mean_tilt(base: float, amplitude: float, period: float, start: float, end: float) -> float:
