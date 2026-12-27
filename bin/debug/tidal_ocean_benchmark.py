@@ -11,10 +11,8 @@ predates it.
 """
 from __future__ import annotations
 
-import argparse
 import dataclasses
 import hashlib
-import json
 import statistics
 import sys
 import time
@@ -24,7 +22,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from backend_origin import select_backend  # noqa: E402
+from backend_origin import comparison_parser, run_comparison  # noqa: E402
 
 NSIDE = 16
 DAYS = 180.0
@@ -115,31 +113,17 @@ def compare(baseline: dict, current: dict) -> dict:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--backend-root", type=Path)
+    parser = comparison_parser(__doc__)
     parser.add_argument("--tidal-indices", type=float, nargs="+", default=None)
     parser.add_argument("--warmups", type=int, default=1)
     parser.add_argument("--repetitions", type=int, default=5)
-    parser.add_argument("--compare", type=Path, nargs=2, metavar=("BASELINE", "CURRENT"))
-    parser.add_argument("--out", type=Path, default=None)
     args = parser.parse_args()
-    if args.compare:
-        report = compare(*(json.loads(p.read_text(encoding="utf-8")) for p in args.compare))
-    else:
-        if args.backend_root is None:
-            parser.error("--backend-root is required unless --compare is given")
-        identity = select_backend(args.backend_root)
-        report = {
-            "issue": 1288, "nside": NSIDE, "days": DAYS, "cfl_safety": CFL, "backend": identity,
-            "paths": [_time_path(t, args.warmups, args.repetitions)
-                      for t in (args.tidal_indices or [None])],
-        }
-    text = json.dumps(report, indent=2)
-    if args.out is not None:
-        args.out.parent.mkdir(parents=True, exist_ok=True)
-        args.out.write_text(text + "\n", encoding="utf-8")
-    print(text)
-    return 0 if report.get("pass", True) else 1
+    if not args.compare and args.backend_root is None:
+        parser.error("--backend-root is required unless --compare is given")
+    return run_comparison(args, compare, lambda identity: {
+        "issue": 1288, "nside": NSIDE, "days": DAYS, "cfl_safety": CFL, "backend": identity,
+        "paths": [_time_path(t, args.warmups, args.repetitions) for t in (args.tidal_indices or [None])],
+    })
 
 
 if __name__ == "__main__":

@@ -851,7 +851,10 @@ planet.py            per-world planetary parameters (RFC 0025): canonical Earth 
                      star, pressure (seasonal damping and the hydrostatic reference atmosphere the wind and
                      moisture solvers use), lunar equilibrium range, tidal wave erosion, moon-adjusted
                      obliquity wobble, year response and
-                     validity-warning channels
+                     validity-warning channels. Each helper declares the scalars it reads
+                     through local read-only protocols. World supplies those fields directly.
+                     For example, radius_m needs only PlanetRadius. Keeping these contracts
+                     here avoids a type-only import of world.py in the affected-test graph.
 initial_rock_ages.py Starting rock ages, varying with ridge and craton distance within plates
 hydroclimate/        climate, hydrology, and surface-process package: atmospheric and
                      diagnostic climate, flow routing/lakes, erosion, geology, eustasy,

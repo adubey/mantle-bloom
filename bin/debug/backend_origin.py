@@ -5,6 +5,8 @@ ahead of it. Call `select_backend` before importing anything that touches `app`.
 """
 from __future__ import annotations
 
+import argparse
+import json
 import sys
 from pathlib import Path
 
@@ -46,3 +48,26 @@ def backend_root_from_argv(argv: list[str]) -> Path | None:
         if arg.startswith("--backend-root="):
             return Path(arg.split("=", 1)[1])
     return None
+
+
+def comparison_parser(doc: str) -> argparse.ArgumentParser:
+    """Arguments shared by the two-checkout benchmarks."""
+    parser = argparse.ArgumentParser(description=doc, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--backend-root", type=Path)
+    parser.add_argument("--compare", type=Path, nargs=2, metavar=("BASELINE", "CURRENT"))
+    parser.add_argument("--out", type=Path, default=None)
+    return parser
+
+
+def run_comparison(args: argparse.Namespace, compare, measure) -> int:
+    """Either compare two saved reports, or `measure` the backend named by `--backend-root`."""
+    if args.compare:
+        report = compare(*(json.loads(p.read_text(encoding="utf-8")) for p in args.compare))
+    else:
+        report = measure(select_backend(args.backend_root))
+    text = json.dumps(report, indent=2)
+    if args.out is not None:
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        args.out.write_text(text + "\n", encoding="utf-8")
+    print(text)
+    return 0 if report.get("pass", True) else 1

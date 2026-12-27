@@ -108,7 +108,8 @@ For radius ratio `s` and distance `d` in km, `T = moon_count × s³ × (384400 /
 Earth gives 1, a moonless world gives 0 and the largest setting gives 256.
 The wave part of coastal erosion scales by `min(4, 0.5 + 0.5 log₂(1 + T))`.
 Controls warns above the original range of 0–32 and when the multiplier reaches
-4× at T = 127. Frost shattering is unchanged.
+4× at T = 127. The tide does not enter the frost formula directly, though cooler seas can shift frost
+erosion slightly.
 
 **Tidal ocean mixing.** Stronger tides stir warm surface water into the cold water
 below, so only the excess over Earth's tide (`T` above 1) adds

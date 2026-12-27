@@ -558,3 +558,23 @@ def test_tidal_exchange_uses_the_substep_length_when_transport_subcycles():
     solver.step(1, dt_s)  # uniform SST: diffusion moves nothing, so only the tide acts
     np.testing.assert_allclose(ocean.read_state(solver).sst_c, 4.0 + 16.0 * np.exp(-_KAPPA * dt_s / _H**2),
                                rtol=1e-12)
+
+
+def test_tidal_ledger_books_only_heat_that_actually_left_the_surface():
+    """A transfer too small to move the SST must not accumulate in the ledger (#1288)."""
+    mesh = _exchange_mesh()
+    n = mesh.n_wet
+    solver = _exchange_solver(mesh, _exchange_params(tidal_diffusivity_m2_s=1.736265452398161e-16),
+                              deep=np.full(n, 11.0), sst=np.full(n, 20.0))
+    solver.step(500, 3600.0)
+    np.testing.assert_array_equal(ocean.read_state(solver).sst_c, np.full(n, 20.0))
+    assert solver.tidal_deep_exchange_integral() == 0.0
+
+
+def test_tidal_min_depth_moves_the_eligibility_threshold():
+    mesh = _exchange_mesh(depth_m=100.0)
+    for minimum, eligible in ((0.0, False), (90.0, True), (150.0, False)):
+        solver = _exchange_solver(mesh, _exchange_params(tidal_min_depth_m=minimum))
+        assert np.all(solver.get_tidal_eligible_mask() == eligible)
+    with pytest.raises(ValueError):
+        _exchange_solver(mesh, _exchange_params(tidal_min_depth_m=-1.0))

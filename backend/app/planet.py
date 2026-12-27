@@ -10,12 +10,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from functools import lru_cache
 import math
-from typing import TYPE_CHECKING
+from typing import Protocol
 
 import numpy as np
-
-if TYPE_CHECKING:
-    from .world import World
 
 # Canonical Earth reference values (RFC 0025 §0/§10).
 EARTH_RADIUS_KM = 6371.0
@@ -247,7 +244,187 @@ class VegetationProductivity:
     multiplier: float
 
 
-def _field(world: "World | None", name: str, default: float) -> float:
+# Declare the scalar inputs here so even type-only imports stay out of the world
+# generation and stepping cycle (#1372). Properties describe complete inputs.
+# The getattr defaults below still support partial inputs and older saves.
+class PlanetRadius(Protocol):
+    @property
+    def planet_radius_km(self) -> float: ...
+
+
+class PlanetGravity(Protocol):
+    @property
+    def surface_gravity_m_s2(self) -> float: ...
+
+
+class PlanetGeometry(PlanetRadius, PlanetGravity, Protocol): ...
+
+
+class PlanetRotation(Protocol):
+    """Sidereal day length in hours."""
+
+    @property
+    def day_length_hours(self) -> float: ...
+
+
+class RotatingSphere(PlanetRadius, PlanetRotation, Protocol): ...
+
+
+class WaterInventory(PlanetGeometry, Protocol):
+    @property
+    def water_inventory_multiplier(self) -> float: ...
+
+
+class Shoreline(WaterInventory, Protocol):
+    @property
+    def sea_level_m(self) -> float: ...
+
+
+class PlanetMoons(Protocol):
+    """Moon size is a radius ratio to Earth’s Moon. Orbital distance is in km."""
+
+    @property
+    def moon_count(self) -> int: ...
+
+    @property
+    def moon_size_earth_moons(self) -> float: ...
+
+    @property
+    def moon_distance_km(self) -> float: ...
+
+
+class TidalGeometry(PlanetGeometry, PlanetMoons, Protocol): ...
+
+
+class Wobble(PlanetMoons, Protocol):
+    @property
+    def obliquity_wobble_deg(self) -> float: ...
+
+    @property
+    def obliquity_wobble_period_years(self) -> float: ...
+
+    @property
+    def moon_wobble_coupling(self) -> float: ...
+
+
+class TimedTilt(Wobble, Protocol):
+    """Base tilt in degrees before wobble. In Earth years, elapsed_years gives
+    the end of the step and last_step_years gives its duration.
+    """
+
+    @property
+    def axial_tilt_deg(self) -> float: ...
+
+    @property
+    def elapsed_years(self) -> float: ...
+
+    @property
+    def last_step_years(self) -> float: ...
+
+
+class PlanetYear(Protocol):
+    @property
+    def year_length_earth_years(self) -> float: ...
+
+
+class Eccentricity(Protocol):
+    @property
+    def eccentricity(self) -> float: ...
+
+
+class OrbitOrientation(Eccentricity, Protocol):
+    @property
+    def perihelion_longitude_deg(self) -> float: ...
+
+
+class Sunlight(Protocol):
+    @property
+    def solar_multiplier(self) -> float: ...
+
+
+class OrbitalFlux(Sunlight, Eccentricity, Protocol): ...
+
+
+class PlanetAtmosphere(Protocol):
+    @property
+    def atmosphere_mode(self) -> str: ...
+
+    @property
+    def atmosphere_pressure_bar(self) -> float: ...
+
+    @property
+    def greenhouse_optical_depth(self) -> float: ...
+
+    @property
+    def co2_ppm(self) -> float: ...
+
+    @property
+    def background_pressure_bar(self) -> float: ...
+
+
+class AtmosphereColumn(PlanetAtmosphere, PlanetGravity, Protocol): ...
+
+
+class StarTemperature(Protocol):
+    @property
+    def star_temperature_k(self) -> float: ...
+
+
+class RadiativeInputs(OrbitalFlux, StarTemperature, PlanetAtmosphere, Protocol): ...
+
+
+class VegetationAlbedo(Protocol):
+    @property
+    def vegetation_albedo_short(self) -> float: ...
+
+
+class ProductivityInputs(Sunlight, StarTemperature, PlanetAtmosphere, VegetationAlbedo, Protocol): ...
+
+
+class SurfaceSpectrum(StarTemperature, VegetationAlbedo, Protocol):
+    """Stellar temperature in kelvin and dimensionless short- and long-band albedos."""
+
+    @property
+    def ground_albedo_short(self) -> float: ...
+
+    @property
+    def ground_albedo_long(self) -> float: ...
+
+    @property
+    def vegetation_albedo_long(self) -> float: ...
+
+    @property
+    def ocean_albedo_short(self) -> float: ...
+
+    @property
+    def ocean_albedo_long(self) -> float: ...
+
+    @property
+    def snow_albedo_short(self) -> float: ...
+
+    @property
+    def snow_albedo_long(self) -> float: ...
+
+    @property
+    def ice_albedo_short(self) -> float: ...
+
+    @property
+    def ice_albedo_long(self) -> float: ...
+
+
+class TemperatureInputs(TimedTilt, RadiativeInputs, SurfaceSpectrum, Protocol): ...
+
+
+class WarningInputs(TemperatureInputs, PlanetGeometry, PlanetRotation, Protocol): ...
+
+
+class EarthDefaultInputs(
+    WaterInventory, PlanetRotation, PlanetYear, OrbitOrientation, Wobble, RadiativeInputs, SurfaceSpectrum,
+    Protocol,
+): ...
+
+
+def _field(world: object | None, name: str, default: float) -> float:
     return default if world is None else float(getattr(world, name, default))
 
 
@@ -281,7 +458,7 @@ EARTH_DEFAULT_FIELDS = BOOTSTRAP_DEFAULT_FIELDS + (
 _ORBIT_ORIENTATION_FIELDS = frozenset(("perihelion_longitude_deg", "precession_period_years"))
 
 
-def is_earth_default(world: "World | None", *, fields=EARTH_DEFAULT_FIELDS) -> bool:
+def is_earth_default(world: EarthDefaultInputs | None, *, fields=EARTH_DEFAULT_FIELDS) -> bool:
     """True when every active RFC 0025 / #1286 / #1289 / #1290 planet parameter matches its Earth default.
 
     When checking the full default set, atmosphere authority is judged through
@@ -313,7 +490,7 @@ def is_earth_default(world: "World | None", *, fields=EARTH_DEFAULT_FIELDS) -> b
         return False
 
 
-def uses_legacy_shoreline_datum(world: "World | None") -> bool:
+def uses_legacy_shoreline_datum(world: WaterInventory | None) -> bool:
     """True only when geometry and water inventory are exact Earth defaults.
 
     Pre-RFC erosion measured marine depth and the coastal band from 0 m; keeping that datum
@@ -330,24 +507,24 @@ def uses_legacy_shoreline_datum(world: "World | None") -> bool:
     )
 
 
-def shoreline_datum_m(world: "World | None") -> float:
+def shoreline_datum_m(world: Shoreline | None) -> float:
     """Elevation datum for coastal/marine depth processes (0 m legacy Earth, else sea level)."""
     if uses_legacy_shoreline_datum(world):
         return 0.0
     return float(getattr(world, "sea_level_m", 0.0))
 
 
-def radius_km(world: "World | None" = None) -> float:
+def radius_km(world: PlanetRadius | None = None) -> float:
     """The world's mean radius in km (Earth default when no world is supplied)."""
     return _field(world, "planet_radius_km", EARTH_RADIUS_KM)
 
 
-def radius_m(world: "World | None" = None) -> float:
+def radius_m(world: PlanetRadius | None = None) -> float:
     """The world's mean radius in metres."""
     return radius_km(world) * 1000.0
 
 
-def gravity_m_s2(world: "World | None" = None) -> float:
+def gravity_m_s2(world: PlanetGravity | None = None) -> float:
     """The world's surface gravity in m/s²."""
     return _field(world, "surface_gravity_m_s2", EARTH_GRAVITY_M_S2)
 
@@ -357,12 +534,12 @@ def radius_m_from_km(radius_km_value: float) -> float:
     return float(radius_km_value) * 1000.0
 
 
-def sphere_area_m2(world: "World | None" = None) -> float:
+def sphere_area_m2(world: PlanetRadius | None = None) -> float:
     """Surface area of the world's sphere in m²."""
     return 4.0 * math.pi * radius_m(world) ** 2
 
 
-def radians_to_km(world: "World | None", radians: float) -> float:
+def radians_to_km(world: PlanetRadius | None, radians: float) -> float:
     """Physical distance in km of an angular span on this world."""
     return float(radians) * radius_km(world)
 
@@ -373,22 +550,22 @@ RELIEF_RING_REFERENCE_KM = 500.0
 RELIEF_RING_RAD = RELIEF_RING_REFERENCE_KM * 1000.0 / EARTH_RADIUS_M
 
 
-def relief_ring_rad(world: "World | None" = None) -> float:
+def relief_ring_rad(world: object | None = None) -> float:
     """Angular radius of the wind solver's terrain-relief sampling ring."""
     return RELIEF_RING_RAD
 
 
-def interior_depth_m(world: "World | None", earth_depth_m: float) -> float:
+def interior_depth_m(world: PlanetRadius | None, earth_depth_m: float) -> float:
     """Scale an Earth reference interior depth by the world's radius ratio."""
     return float(earth_depth_m) * (radius_km(world) / EARTH_RADIUS_KM)
 
 
-def gravity_scale(world: "World | None" = None) -> float:
+def gravity_scale(world: PlanetGravity | None = None) -> float:
     """Surface gravity relative to Earth's."""
     return gravity_m_s2(world) / EARTH_GRAVITY_M_S2
 
 
-def erosion_gravity_scale(world: "World | None" = None) -> float:
+def erosion_gravity_scale(world: PlanetGravity | None = None) -> float:
     """Gravity multiplier for gravity-driven erosion sources, exact 1.0 at Earth (#1291)."""
     g = gravity_m_s2(world)
     if g == EARTH_GRAVITY_M_S2:
@@ -396,12 +573,12 @@ def erosion_gravity_scale(world: "World | None" = None) -> float:
     return g / EARTH_GRAVITY_M_S2
 
 
-def crust_cap_gravity_scale(world: "World | None" = None) -> float:
+def crust_cap_gravity_scale(world: PlanetGravity | None = None) -> float:
     """Multiplier on crustal/mantle thickness caps: clip(g_earth / g, 0.5, 2.0)."""
     return float(min(max(EARTH_GRAVITY_M_S2 / gravity_m_s2(world), 0.5), 2.0))
 
 
-def angular_velocity_rad_s(world: "World | None", solver: str = "wind") -> float:
+def angular_velocity_rad_s(world: PlanetRotation | None, solver: str = "wind") -> float:
     """Rotation rate Ω in rad/s for a named solver.
 
     The exact Earth sidereal day short-circuits to that site's legacy constant so Earth
@@ -418,14 +595,14 @@ def angular_velocity_rad_s(world: "World | None", solver: str = "wind") -> float
     return 2.0 * math.pi / (hours * 3600.0)
 
 
-def _resolve_spectral_gain(world: "World | None", spectral_gain: float | None) -> float:
+def _resolve_spectral_gain(world: StarTemperature | None, spectral_gain: float | None) -> float:
     if spectral_gain is not None:
         return spectral_gain
     star_temperature = _field(world, "star_temperature_k", EARTH_SOLAR_TEMP_K)
     return star_spectrum(star_temperature).spectral_gain
 
 
-def _resolve_eccentricity(world: "World | None", eccentricity: float | None) -> float:
+def _resolve_eccentricity(world: Eccentricity | None, eccentricity: float | None) -> float:
     ecc = _field(world, "eccentricity", 0.0) if eccentricity is None else float(eccentricity)
     if ecc == 0.0:
         return 0.0
@@ -435,7 +612,7 @@ def _resolve_eccentricity(world: "World | None", eccentricity: float | None) -> 
 
 
 def orbit_mean_flux_factor(
-    world: "World | None" = None,
+    world: Eccentricity | None = None,
     *,
     eccentricity: float | None = None,
 ) -> float:
@@ -446,7 +623,7 @@ def orbit_mean_flux_factor(
     return 1.0 / math.sqrt(1.0 - ecc * ecc)
 
 
-def annual_mean_solar_multiplier(world: "World | None") -> float:
+def annual_mean_solar_multiplier(world: OrbitalFlux | None) -> float:
     """Annual-mean bolometric flux ratio including Kepler's 1 / sqrt(1 - e²) factor (#1290)."""
     solar = _field(world, "solar_multiplier", 1.0)
     ecc = _field(world, "eccentricity", 0.0)
@@ -463,7 +640,7 @@ class OrbitSeason:
     perihelion_sin_mean: float
 
 
-def perihelion_sin_mean(world: "World | None") -> float:
+def perihelion_sin_mean(world: OrbitOrientation | None) -> float:
     """Step-averaged sin(perihelion longitude); fixed at instantaneous angle until M4."""
     ecc = _field(world, "eccentricity", 0.0)
     if ecc == 0.0:
@@ -472,7 +649,7 @@ def perihelion_sin_mean(world: "World | None") -> float:
     return math.sin(math.radians(lon))
 
 
-def orbit_season(world: "World | None") -> OrbitSeason | None:
+def orbit_season(world: OrbitOrientation | None) -> OrbitSeason | None:
     """Return `OrbitSeason` for eccentric worlds, or `None` on exact circular orbits."""
     ecc = _field(world, "eccentricity", 0.0)
     if ecc == 0.0:
@@ -544,7 +721,7 @@ def seasonal_warm_phase_deg(
 
 
 def perihelion_aphelion_flux_ratios(
-    world: "World | None" = None,
+    world: Eccentricity | None = None,
     *,
     eccentricity: float | None = None,
 ) -> tuple[float, float]:
@@ -556,7 +733,7 @@ def perihelion_aphelion_flux_ratios(
 
 
 def radiative_factor(
-    world: "World | None",
+    world: RadiativeInputs | None,
     spectral_gain: float | None = None,
     *,
     solar_multiplier: float | None = None,
@@ -589,7 +766,7 @@ def scale_radiative_temperature_c(calibrated_c, factor: float):
 
 
 def radiative_temperature_array_c(
-    world: "World | None",
+    world: RadiativeInputs | None,
     calibrated_c,
     spectral_gain,
     *,
@@ -623,7 +800,7 @@ def radiative_temperature_array_c(
 
 
 def radiative_temperature_c(
-    world: "World | None",
+    world: RadiativeInputs | None,
     calibrated_c,
     spectral_gain: float | None = None,
     *,
@@ -782,7 +959,7 @@ def _material_gain(
 
 
 def surface_spectral_gains(
-    world: "World | None" = None,
+    world: SurfaceSpectrum | None = None,
     *,
     star_temperature_k: float | None = None,
     albedos: dict[str, tuple[float, float]] | None = None,
@@ -847,7 +1024,7 @@ def _check_finite_bounded(name: str, value: float, bounds: tuple[float, float]) 
     return numeric
 
 
-def _raw_field(world: "World | None", name: str, default: float):
+def _raw_field(world: object | None, name: str, default: float):
     """Return a world attribute without coercing booleans or strings to float (#1286)."""
     return default if world is None else getattr(world, name, default)
 
@@ -892,7 +1069,7 @@ def validate_atmosphere(
 
 
 def effective_atmosphere(
-    world: "World | None" = None,
+    world: PlanetAtmosphere | None = None,
     *,
     mode: str | None = None,
     atmosphere_pressure_bar: float | None = None,
@@ -982,7 +1159,7 @@ def effective_atmosphere(
 
 
 def vegetation_productivity_factor(
-    world: "World | None" = None,
+    world: ProductivityInputs | None = None,
     *,
     solar_multiplier: float | None = None,
     star_temperature_k: float | None = None,
@@ -1092,7 +1269,7 @@ def normalize_atmosphere_update(current: dict[str, object], incoming: dict[str, 
     return merged
 
 
-def pressure_factor(world: "World | None") -> float:
+def pressure_factor(world: PlanetAtmosphere | None) -> float:
     """Bounded atmospheric heat-capacity damping of seasonal temperature amplitude."""
     mode = EARTH_ATMOSPHERE_MODE if world is None else getattr(world, "atmosphere_mode", EARTH_ATMOSPHERE_MODE)
     if mode == "composition":
@@ -1184,12 +1361,12 @@ def hydrostatic_atmosphere(pressure_bar: float, gravity: float) -> HydrostaticAt
     return HydrostaticAtmosphere(float(pressure_pa), float(gravity))
 
 
-def world_atmosphere(world: "World | None") -> HydrostaticAtmosphere:
+def world_atmosphere(world: AtmosphereColumn | None) -> HydrostaticAtmosphere:
     """The world's reference atmosphere, from its effective pressure and gravity (#1287)."""
     return hydrostatic_atmosphere(effective_atmosphere(world).pressure_bar, gravity_m_s2(world))
 
 
-def tidal_index(world: "World | None") -> float:
+def tidal_index(world: PlanetMoons | None) -> float:
     """Aligned equal-density moons, normalised to Earth's lunar tidal potential (#1289)."""
     count = _field(world, "moon_count", 1.0)
     size = _field(world, "moon_size_earth_moons", EARTH_MOON_RADIUS_RATIO)
@@ -1200,7 +1377,7 @@ def tidal_index(world: "World | None") -> float:
     return count * size**3 * (EARTH_MOON_DISTANCE_KM / distance)**3
 
 
-def tidal_range_m(world: "World | None") -> float:
+def tidal_range_m(world: TidalGeometry | None) -> float:
     """Ideal lunar high minus low water. The degree-two potential spans 1 to -1/2."""
     distance_m = EARTH_MOON_DISTANCE_KM * 1000.0
     return 1.5 * MOON_GM_M3_S2 * radius_m(world)**2 * tidal_index(world) / (
@@ -1221,7 +1398,7 @@ def tidal_mixing_factor(tidal_index_value: float) -> float:
     return float(TIDAL_MIXING_SATURATION * (x / (TIDAL_MIXING_SATURATION + x)))
 
 
-def tidal_diffusivity_m2_s(world: "World | None") -> float:
+def tidal_diffusivity_m2_s(world: PlanetMoons | None) -> float:
     """Additional diapycnal diffusivity from lunar tides, in m^2/s (#1288). Zero at Earth."""
     return float(TIDAL_MIXING_REFERENCE_DIFFUSIVITY_M2_S * tidal_mixing_factor(tidal_index(world)))
 
@@ -1305,7 +1482,7 @@ def _clipped_sine_integral(base: float, amplitude: float, theta_a: float, theta_
     return total
 
 
-def effective_wobble(world: "World | None") -> tuple[float, float]:
+def effective_wobble(world: Wobble | None) -> tuple[float, float]:
     """Return amplitude in degrees and period in Earth years, leaving the controls intact."""
     amplitude = _field(world, "obliquity_wobble_deg", 0.0)
     period = _field(world, "obliquity_wobble_period_years", OBLIQUITY_WOBBLE_PERIOD_DEFAULT_YEARS)
@@ -1321,7 +1498,7 @@ def effective_wobble(world: "World | None") -> tuple[float, float]:
 
 
 def effective_axial_tilt_deg(
-    world: "World | None",
+    world: TimedTilt | None,
     elapsed_years: float | None = None,
     last_step_years: float | None = None,
 ) -> float:
@@ -1355,7 +1532,7 @@ def effective_axial_tilt_deg(
     return float(integral / span)
 
 
-def year_seasonal_factor(world: "World | None", surface: str = "land") -> float:
+def year_seasonal_factor(world: PlanetYear | None, surface: str = "land") -> float:
     """Saturating single-pole seasonal response R(P, tau) for land or ocean (RFC 0025 §8)."""
     if surface not in ("land", "ocean"):
         raise ValueError(f"surface must be 'land' or 'ocean', got {surface!r}")
@@ -1368,21 +1545,21 @@ def year_seasonal_factor(world: "World | None", surface: str = "land") -> float:
     return math.sqrt((1.0 + tau * tau) / (1.0 + (tau / period) ** 2))
 
 
-def year_factor_land(world: "World | None") -> float:
+def year_factor_land(world: PlanetYear | None) -> float:
     return year_seasonal_factor(world, "land")
 
 
-def year_factor_ocean(world: "World | None") -> float:
+def year_factor_ocean(world: PlanetYear | None) -> float:
     return year_seasonal_factor(world, "ocean")
 
 
-def star_ice_contrast(world: "World | None") -> float:
+def star_ice_contrast(world: StarTemperature | None) -> float:
     """The world's star-colour snow/ice contrast gain (exactly 1.0 at 5772 K)."""
     temperature = _field(world, "star_temperature_k", EARTH_SOLAR_TEMP_K)
     return star_spectrum(temperature).ice_contrast
 
 
-def rotation_scale(world: "World | None" = None, omega_rad_s: float | None = None) -> float:
+def rotation_scale(world: RotatingSphere | None = None, omega_rad_s: float | None = None) -> float:
     """Ω·R relative to Earth's physical rotation rate and radius."""
     earth_radius = _field(world, "planet_radius_km", EARTH_RADIUS_KM) == EARTH_RADIUS_KM
     if omega_rad_s is None and earth_radius and _field(world, "day_length_hours", EARTH_DAY_HOURS) == EARTH_DAY_HOURS:
@@ -1393,7 +1570,7 @@ def rotation_scale(world: "World | None" = None, omega_rad_s: float | None = Non
 
 
 def belt_latitudes(
-    world: "World | None" = None, omega_rad_s: float | None = None
+    world: RotatingSphere | None = None, omega_rad_s: float | None = None
 ) -> tuple[float, float]:
     """Bounded subtropical/subpolar pressure-belt latitudes (RFC 0025 §7)."""
     earth_radius = _field(world, "planet_radius_km", EARTH_RADIUS_KM) == EARTH_RADIUS_KM
@@ -1422,19 +1599,19 @@ def boiling_point_c(pressure_bar: float) -> float:
     return 1730.63 / denominator - 233.426
 
 
-def mass_earth(world: "World | None" = None) -> float:
+def mass_earth(world: PlanetGeometry | None = None) -> float:
     """Planet mass in Earth masses implied by g and R."""
     g = gravity_m_s2(world)
     r = radius_m(world)
     return g * r * r / (GRAVITATIONAL_CONSTANT_M3_KG_S2 * EARTH_MASS_KG)
 
 
-def bulk_density_earth(world: "World | None" = None) -> float:
+def bulk_density_earth(world: PlanetGeometry | None = None) -> float:
     """Implied mean bulk density relative to Earth's, from g and R."""
     return mass_earth(world) / (radius_km(world) / EARTH_RADIUS_KM) ** 3
 
 
-def _sea_level_max_temperature_c(world: "World | None") -> float:
+def _sea_level_max_temperature_c(world: TemperatureInputs | None) -> float:
     from .hydroclimate import insolation
 
     axial_tilt = effective_axial_tilt_deg(world)
@@ -1448,7 +1625,7 @@ def _sea_level_max_temperature_c(world: "World | None") -> float:
     return float(max(scaled_ground, scaled_veg, scaled_ocean))
 
 
-def validity_warnings(world: "World | None") -> list[str]:
+def validity_warnings(world: WarningInputs | None) -> list[str]:
     """Human-readable warnings for unphysical but accepted parameter combinations."""
     warnings: list[str] = []
     mode = EARTH_ATMOSPHERE_MODE if world is None else getattr(world, "atmosphere_mode", EARTH_ATMOSPHERE_MODE)
