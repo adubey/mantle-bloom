@@ -1743,6 +1743,7 @@ def test_zero_tidal_mixing_leaves_saves_and_replay_fingerprints_unchanged():
     assert list(frozen) == [f for f in type(zero).__dataclass_fields__ if f != "tidal_diffusivity_m2_s"]
     assert npz_save.freeze(active, "x", {})["fields"]["tidal_diffusivity_m2_s"] == _TIDE_T8
     # Digest of this same snapshot computed by origin/main e15d7537, before the field existed.
+    # Re-pin only when an unrelated change adds a persisted ClimateForcing field.
     assert digest(zero) == "e5564db91182a05b2eea8ec7685fde8a9f93a1e6dabbd484e459dc0044110662"
     assert digest(active) != digest(zero)
     assert type(zero)(**frozen).tidal_diffusivity_m2_s == 0.0  # a missing field thaws to zero
@@ -1771,3 +1772,17 @@ def test_a_retained_pre_tidal_climate_is_solved_once_on_load_and_not_again(monke
         again = persistence.load_world_bytes(persistence.save_world_bytes(loaded))
         assert len(rebuilds) == 1
         assert again.climate_cache.forcing.tidal_diffusivity_m2_s == loaded.climate_cache.forcing.tidal_diffusivity_m2_s
+
+
+def test_combined_melt_and_tidal_changes_rebuild_once(monkeypatch):
+    from types import SimpleNamespace
+    from app.hydroclimate import climate
+
+    seen = []
+    monkeypatch.setattr(climate, "discard_climate", lambda _w: None)
+    monkeypatch.setattr(climate, "rebuild_climate_cache", lambda _w, c, **kw: seen.append(kw) or c)
+    monkeypatch.setattr(climate, "publish_climate", lambda _w, c: None)
+    world = World(seed=1, moon_distance_km=192_200.0, snow_albedo_short=0.5)
+    world.climate_cache = SimpleNamespace(forcing=_tidal_forcing(0.0, convention=2))
+    persistence._restore_incompatible_planet_climate_cache(world)
+    assert len(seen) == 1

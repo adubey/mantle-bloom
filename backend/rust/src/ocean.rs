@@ -201,6 +201,7 @@ impl OceanSolver {
         ekman_surface_coeff = 0.0,
         advect_sst = true,
         tidal_diffusivity_m2_s = 0.0,
+        tidal_min_depth_m = 0.0,
     ))]
     fn new(
         area_m2: PyReadonlyArray1<'_, f64>,
@@ -230,6 +231,7 @@ impl OceanSolver {
         ekman_surface_coeff: f64,
         advect_sst: bool,
         tidal_diffusivity_m2_s: f64,
+        tidal_min_depth_m: f64,
     ) -> PyResult<Self> {
         let area = area_m2.as_slice()?.to_vec();
         let n_wet = area.len();
@@ -299,6 +301,9 @@ impl OceanSolver {
         }
         if !f_c.iter().all(|x| x.is_finite()) {
             return Err(PyValueError::new_err("f_cell contains non-finite values"));
+        }
+        if !tidal_min_depth_m.is_finite() || tidal_min_depth_m < 0.0 {
+            return Err(PyValueError::new_err("tidal_min_depth_m must be finite and >= 0"));
         }
         let depth: Vec<f64> = depth_raw
             .iter()
@@ -485,10 +490,12 @@ impl OceanSolver {
             tidal_diffusivity_m2_s,
         };
 
-        let tidal_eligible: Vec<bool> = depth
-            .iter()
-            .map(|&d| d >= 2.0 * config.mixed_layer_depth_m)
-            .collect();
+        let min_exchange_depth_m = if tidal_min_depth_m > 0.0 {
+            tidal_min_depth_m
+        } else {
+            2.0 * config.mixed_layer_depth_m
+        };
+        let tidal_eligible: Vec<bool> = depth.iter().map(|&d| d >= min_exchange_depth_m).collect();
         let tidal_active = config.tidal_diffusivity_m2_s > 0.0
             && config.advect_sst
             && tidal_eligible.iter().any(|&e| e);
@@ -1138,9 +1145,10 @@ impl OceanSolver {
             if tidal_weight > 0.0 && self.tidal_eligible[i] {
                 // Split after radiation/upwelling; the ledger records exactly what left (#1288).
                 let source = tidal_source_c(self.deep_temp_cell_c[i], self.sst_eq_c[i]);
-                let removed = tidal_weight * (t_new - source);
-                t_new -= removed;
-                self.tidal_exchange_k_m3[i] += vol * removed;
+                let before = t_new;
+                t_new -= tidal_weight * (before - source);
+                // Book what left after rounding: a sub-ulp transfer moves no heat (#1288).
+                self.tidal_exchange_k_m3[i] += vol * (before - t_new);
             }
             if !t_new.is_finite() {
                 return Err(PyValueError::new_err("non-finite SST in ocean solver"));
