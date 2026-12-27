@@ -18,7 +18,7 @@ Earth unit cases use, so parity here means equal bits, not that bound.
 ## Pressure and gravity probe
 
 `bin/debug/planet_parameters_probe.py --pressure-only --seed 11` at climate densities 0.5 and
-2, measured at `9b00aa08` ([pressure-probe.json](pressure-probe.json) keeps the gated fields of
+2, measured at `4da1e362` ([pressure-probe.json](pressure-probe.json) keeps the gated fields of
 both runs and the baseline's stepped rows, with commit ids). The baseline stepped rows run the same worlds on
 `a186b7bc` through `bin/debug/planet_pressure_checks.py` (its docstring gives the command).
 The dry cold rows test the zero-water closure across atmospheres, not the wind: with no ocean
@@ -28,7 +28,8 @@ It covers analytic anchors and pressure-field ratios; the equation matrix over 0
 0.2–3 g and −260 to 500 °C; coupled solves at the air-only, hot, cold and dry cold corners and
 one composition world against its manual equivalent; Earth → thin → thick → Earth
 repeatability from cold starts (the warm-start gate is covered by unit tests); stepped Earth and 10 bar worlds; and climate timing against Earth. All sections
-pass, with no strict retries or seed failures, ledger residuals at most `8e-11` and wind force
+pass. Every solve, including those inside the stepped worlds, has no strict retries or seed
+failures, ledger residuals at most `8e-11` and wind force
 residuals below `1e-15`. The mapped humidity, read back as a column over the atmosphere's air
 mass, matches the solved vapour to rounding. A plain probe run without `--pressure-only` does
 not include these checks.
@@ -41,8 +42,8 @@ Findings to read before trusting an extreme world (area-weighted means):
   results. The coupled hot 10 bar corners are higher still, up to about 175,000 mm/yr, with no
   boiling warning, because 158–159 °C is below the boiling point at 10 bar. The near-steam regime is outside what Magnus plus a `0.9 p` ceiling can represent.
 - **Runtime.** A climate solve at 10 bar, 0.2 g costs about the same as Earth's (ratio
-  0.97–1.03). The time to step such a world depends on how its history unfolds: two steps
-  take about 35 s against 21 s on `a186b7bc` at climate density 2, and 14.5 s against 36 s at
+  0.97–1.05). The time to step such a world depends on how its history unfolds: two steps
+  take about 31 s against 19 s on `a186b7bc` at climate density 2, and 12 s against 32 s at
   density 0.5. One seed, so neither direction is a general result.
 - **Wind speed** barely moves with pressure at fixed gravity (99th percentile about 10 m/s
   at 0.05 and 10 bar, 0.2 g), as the RFC predicts.
