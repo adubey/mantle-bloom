@@ -1,5 +1,8 @@
 # Architecture
 
+For examples of how to change one subsystem independently of its callers, see
+[Refactoring at seams](refactoring.md).
+
 `backend/app/hydroclimate/climate_moisture.py` prepares the RFC 0022 seasonal
 HEALPix moisture solve. `lfpm_transport.py` assembles shared curved-face upwind
 advection and positive dual diffusion. `lfpm.py` calls the Rust vapor and cloud
