@@ -338,12 +338,34 @@ def _load_counting_rebuilds(data: bytes, persistence: Any, climate_mod: Any) -> 
         climate_mod.rebuild_climate_cache = original
 
 
+def _retained_cache_error(
+    info: dict[str, Any], world: Any, want_convention: int,
+) -> str | None:
+    """Check one load kept a climate cache with the expected forcing snapshot."""
+    cache = world.climate_cache
+    forcing = None if cache is None else cache.forcing
+    if forcing is None:
+        return "lost climate forcing snapshot"
+    if int(forcing.forcing_convention) != want_convention:
+        return f"expected forcing_convention {want_convention}, got {forcing.forcing_convention}"
+    if want_convention >= ATMOSPHERE_AWARE_CONVENTION:
+        # Fixtures without recorded values were generated at Earth pressure and gravity.
+        for field, earth in (("effective_pressure_bar", 1.01325), ("surface_gravity_m_s2", 9.81)):
+            want = info.get(field, earth)
+            got = getattr(forcing, field, None)
+            if got != want:
+                return f"expected {field} {want!r}, got {got!r}"
+    return None
+
+
 def _rebuild_errors(
     info: dict[str, Any], data: bytes, persistence: Any, climate_mod: Any,
 ) -> tuple[dict[str, Any], str | None]:
     """Check a retained cache migrates as often as expected, then never again."""
     reloaded, calls = _load_counting_rebuilds(data, persistence, climate_mod)
-    _, again = _load_counting_rebuilds(persistence.save_world_bytes(reloaded), persistence, climate_mod)
+    second, again = _load_counting_rebuilds(
+        persistence.save_world_bytes(reloaded), persistence, climate_mod,
+    )
     counts = {
         "first_load_rebuilds": len(calls),
         "resaved_load_rebuilds": len(again),
@@ -351,15 +373,13 @@ def _rebuild_errors(
     }
     supported = set(persistence._SUPPORTED_FORCING_CONVENTIONS)
     want = expected_rebuilds(info, supported)
-    cache = reloaded.climate_cache
-    forcing = None if cache is None else cache.forcing
-    if forcing is None:
-        return counts, "lost climate forcing snapshot"
     want_convention = max(supported) if want else int(info.get("source_forcing_convention", 1))
     if len(calls) != want or again or (want and not all(calls)):
         return counts, f"unexpected rebuild behavior: {counts}, expected {want}"
-    if int(forcing.forcing_convention) != want_convention:
-        return counts, f"expected forcing_convention {want_convention}, got {forcing.forcing_convention}"
+    for label, loaded in (("first load", reloaded), ("resaved load", second)):
+        error = _retained_cache_error(info, loaded, want_convention)
+        if error:
+            return counts, f"{label}: {error}"
     return counts, None
 
 
@@ -449,6 +469,8 @@ def _write_legacy_fixtures(
             "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
             "availability": str(climate_mod.climate_availability(w_atmo)),
             "non_earth_atmosphere": True,
+            "effective_pressure_bar": float(planet_mod.effective_atmosphere(w_atmo).pressure_bar),
+            "surface_gravity_m_s2": float(planet_mod.gravity_m_s2(w_atmo)),
             "source_forcing_convention": int(w_atmo.climate_cache.forcing.forcing_convention),
         }
 

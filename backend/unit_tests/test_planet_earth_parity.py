@@ -175,3 +175,44 @@ def test_snapshot_moisture_state_is_bit_sensitive_and_required():
 )
 def test_expected_rebuilds_follows_the_source_convention(info, supported, want):
     assert _load_harness().expected_rebuilds(info, supported) == want
+
+
+def _stub_backend(first, second):
+    """A convention-4 backend whose two loads return `first` then `second` caches."""
+    loads = []
+    climate_mod = SimpleNamespace(rebuild_climate_cache=lambda _w, _c, **_k: None)
+
+    def load(_data):
+        loads.append(None)
+        if len(loads) == 1:
+            climate_mod.rebuild_climate_cache(None, None, prefer_current_rain=True)
+        return SimpleNamespace(climate_cache=first if len(loads) == 1 else second)
+
+    persistence = SimpleNamespace(
+        load_world_bytes=load, save_world_bytes=lambda _w: b"",
+        _SUPPORTED_FORCING_CONVENTIONS={1, 2, 3, 4},
+    )
+    return persistence, climate_mod
+
+
+def _cache(pressure=2.0, gravity=9.81, convention=4):
+    return SimpleNamespace(forcing=SimpleNamespace(
+        forcing_convention=convention, effective_pressure_bar=pressure, surface_gravity_m_s2=gravity,
+    ))
+
+
+@pytest.mark.parametrize("first, second, message", [
+    (_cache(), _cache(), None),
+    (_cache(pressure=1.01325), _cache(), "first load: expected effective_pressure_bar"),
+    (_cache(), _cache(gravity=3.0), "resaved load: expected surface_gravity_m_s2"),
+    (_cache(), None, "resaved load: lost climate forcing snapshot"),
+    (_cache(), _cache(convention=3), "resaved load: expected forcing_convention 4"),
+])
+def test_rebuild_check_verifies_the_migrated_state_on_both_loads(first, second, message):
+    info = {
+        "non_earth_atmosphere": True, "source_forcing_convention": 3,
+        "effective_pressure_bar": 2.0, "surface_gravity_m_s2": 9.81,
+    }
+    persistence, climate_mod = _stub_backend(first, second)
+    _, error = _load_harness()._rebuild_errors(info, b"", persistence, climate_mod)
+    assert error is None if message is None else message in error

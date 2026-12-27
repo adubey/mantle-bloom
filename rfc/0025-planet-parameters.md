@@ -364,8 +364,10 @@ proxy, not CO₂ concentration. A composition/CO₂ control is a refinement targ
 statements above that pressure does not reach wind forcing, air density or the saturated
 vapour column. The text above stays as the record of what MVS shipped.
 
-Pressure `p` is `planet.effective_atmosphere(world).pressure_bar` (so composition mode
-counts its CO₂ partial pressure) and gravity `g` is `planet.gravity_m_s2(world)`. The
+Controls and forcing metadata stay in bar: `p_bar` is
+`planet.effective_atmosphere(world).pressure_bar` (so composition mode counts its CO₂
+partial pressure). **Every equation below uses pascals**, `p = 100000 × p_bar`, with exact
+Earth taken as the literal `101325 Pa`. Gravity `g` is `planet.gravity_m_s2(world)`. The
 atmosphere is a dry ideal gas in hydrostatic balance at one uniform reference temperature
 `T_r = p⊕ / (R_d ρ⊕) ≈ 294.156 K`, chosen so that Earth keeps the solvers' `ρ⊕ = 1.2 kg/m³`
 (`p⊕ = 101325 Pa`, `R_d = 287.05 J/(kg K)`):
@@ -786,7 +788,8 @@ Backend touchpoints (provisional; verify names before editing):
 - `backend/rust/src/climate_wind.rs`, `climate.rs`, `range.rs`, `range_glacier.rs`,
   `ice_step.rs`, `generation.rs`, `render/mod.rs`, `render/biomes.rs`,
   `healpix_wind_probe.rs` and `hydroclimate/_climate_rust.py`: omega/air-density arguments
-  where applicable (no pressure-density scaling), radius/gravity constants and defaults
+  where applicable (MVS: no pressure-density scaling; #1287 adds the air-density argument to
+  the wind kernel), radius/gravity constants and defaults
   preserving kernel parity.
 - `main.py`: `GenerateRequest` and `ControlsRequest` fields/validation,
   `_apply_controls_locked` (water multiplier/trapped rejection, live climate parameters,
@@ -809,7 +812,9 @@ Backend touchpoints (provisional; verify names before editing):
 
 ### 14. Assumptions and uncertainty
 
-- The model has no radiative transfer, atmospheric composition, cloud or albedo fields;
+- MVS had no radiative transfer, atmospheric composition, cloud or albedo fields (#1286
+  later added a composition mode that sets total pressure and optical depth, and per-surface
+  albedo; the atmosphere's gas constant stays dry air's);
   the greenhouse optical depth, global spectral gain, ice contrast and pressure damping are
   calibrated proxies. They are useful for qualitative planetary exploration, not for
   predicting real exoplanet climates. The `τ = 0` end is intentionally an airless-like cold
@@ -905,8 +910,8 @@ sets, step sizes, scripts and metrics.
     pressure-dependent boiling point.
   - **Pressure:** `pressure_factor` is monotonic over `P ∈ {0.05, 0.5, 1.01325, 10}` bar,
     exactly 1 at default, and seasonal amplitude decreases monotonically with pressure on a
-    fixed field; no wind-pressure-gradient or moisture-column scaling is claimed; specific
-    humidity conversion is consistent.
+    fixed field; no wind-pressure-gradient or moisture-column scaling is claimed (the MVS
+    record; see the #1287 checks below); specific humidity conversion is consistent.
   - **Water:** on fixed hypsometry with no trapped stores, liquid volume and ocean
     fraction/sea level are monotonic over `multiplier ∈ {0, 0.5, 1, 2, 5}`; `multiplier = 0`
     generates and steps with an explicit empty-ocean mask, zero budget, no evaporation/
@@ -998,6 +1003,23 @@ sets, step sizes, scripts and metrics.
   - Node-density sensitivity at two densities (`node_density` 1 and 4) reports land
     fraction, relief and ledger changes; runtime within 1.15× Earth control; heldout scored
     once at acceptance; renders inspected.
+
+**Follow-up checks for #1287** (§2 follow-up; separate from the MVS gates above, which
+keep their record):
+
+- **Wind:** under a fixed *absolute* pressure gradient, doubling air density halves the
+  acceleration; with the fractional pattern fixed, scaling pressure and density together
+  leaves it unchanged; gravity scales the thermal perturbation; a flat pressure field gives
+  no resolved wind over any terrain; the world's density, not `1.2`, reaches the native
+  balance; drag residual below `1e-12`.
+- **Hydrostatics:** `p(0) = p_s`, `p(H) = p_s / e`, ideal-gas density, the thin-layer limit
+  and `0 < M ≤ p/g`; the four saturation rows in §2 within `5e-4` of their printed values.
+- **Joint extremes** (hot and cold corners of pressure, gravity, `τ`, star and flux): finite
+  nonnegative water quantities, closure residual `≤ 1e-8`, atmospheric ledger and
+  projection below `1e-8`, interface and parent remaps below `1e-12`.
+- **Compatibility:** exact Earth hashes match `origin/main`; a pre-convention-4 cache with no
+  pressure or gravity metadata may warm-start only an exact Earth solve; a retained
+  non-Earth cache is rebuilt once and records its pressure and gravity.
 
 Refinement targets (not MVS blockers; follow-up issues after MVS ships):
 
