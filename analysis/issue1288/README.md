@@ -34,16 +34,18 @@ eligibility within 1 point.
 
 ## Cost
 
-Measured commits: the integration probe and the repeat of the default-forcing cohort ran on
-`e46d5733` against baseline `e15d7537`. The active-forcing timings ran the backend of `aaf24b51`,
-which differs from `e46d5733` in one comment.
+Measured commits: the integration probe and the alternating default-forcing timings ran on `3628f543`
+against baseline `e15d7537`. The active-forcing timings ran the backend of `aaf24b51`, which differs
+from `3628f543` in one comment.
 
-- Moon controls only, whole climate solve: T=32 and T=256 take 0.93-1.02x the T=1 time (densities 1
-  and 4), every arm's relative IQR under 2.5%.
-- `planet_runtime_probe.py --cohort smoke` (0, 30 and 200 Myr) default forcing, over baseline: 1.04x
-  (density 1) and 1.02x (density 4) in the first run, which had one 200 Myr world at 12% relative IQR.
-  A repeat of the whole default cohort (`--baseline-only`) gives 0.99x and 0.94x, within tolerance.
-  Two arms in the repeat are above 5% (up to 7.4%); each was quiet in the first run.
+- Moon controls only, whole climate solve: T=32 and T=256 take 0.95-1.01x the T=1 time (densities 1
+  and 4), every arm's relative IQR under 0.5%.
+- Default forcing over baseline, on the four cached starting worlds, alternating baseline and
+  candidate world by world, seven repetitions per arm, three complete passes: cohort ratios
+  (median of worlds) 0.99-1.02x, all 24 cells 0.96-1.05x. One arm of 48 was at 5.8% relative IQR, in
+  an earlier pass; every arm in the last pass was under 3.5%. This was driven by a one-off script
+  around `planet_runtime_probe._time_climate`, not by `planet_runtime_probe.py --compare`.
+- The earlier `planet_runtime_probe.py --cohort smoke` runs agree (0.94-1.04x) but had noisy arms.
 - The same probe's two active/default 1.15x checks and its animation-snapshot check fail, and fail
   identically when the baseline is compared with itself (8.4 s against 1.3 s on the young worlds). The
   active arm sets a 4-hour day, which appears to shorten the ocean time step; the cause is not
