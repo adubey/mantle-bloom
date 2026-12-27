@@ -35,9 +35,11 @@ Advanced settings has a Planet section for creation-time choices, and Controls h
 live forcing changes. All of these are stored as physical scalars on the world, and every Earth
 default short-circuits to the existing Earth-calibrated behaviour.
 
-- **Size and gravity** (`planet_radius_km`, `surface_gravity_m_s2`) are creation-only. Radius
+- **Size and gravity** (`planet_radius_km`, `surface_gravity_m_s2`) can be changed on a live
+  world; a gravity increase that would leave columns over the thickness caps is refused. Radius
   scales angular-to-distance conversions, cell areas and volumes (`R²` for fixed-metre
-  elevations), interior reference depths, and HEALPix/cache geometry; gravity scales the
+  elevations), interior reference depths, and HEALPix/cache geometry; gravity sets the
+  atmosphere's scale height, moisture-column mass and thermal wind forcing, and scales the
   explicit `g` terms in plate buoyancy/drag, ice load/yield, relief pushback, and the
   crust/mantle thickness caps (`clip(g⊕/g, 0.5–2.0)`), with the Airy elevation ceiling
   following the scaled caps. Physical shelf width stays 200 km, mantle-flow and plate-rate
@@ -46,9 +48,10 @@ default short-circuits to the existing Earth-calibrated behaviour.
   angular wedge never folds over. On non-Earth worlds coastal wave/frost erosion follows the
   actual shoreline rather than the 0 m datum. Implied bulk density and rotational-breakup warnings
   are reported in Controls.
-- **Atmosphere and greenhouse** (`atmosphere_pressure_bar`, `greenhouse_optical_depth`): pressure
-  is a bounded seasonal heat-capacity proxy (thicker air damps seasonal temperature swings) and
-  caps saturation at low pressure; greenhouse optical depth scales the calibrated sea-level
+- **Atmosphere and greenhouse** (`atmosphere_pressure_bar`, `greenhouse_optical_depth`): surface
+  pressure sets air density, the wind's pressure field and the moisture column (see
+  [wind and rain](wind-and-rain.md#air-pressure-and-gravity)), and through a bounded proxy damps
+  seasonal temperature swings in thicker air; greenhouse optical depth scales the calibrated sea-level
   temperature in Kelvin through the shared fourth-root radiative factor. This is a grey-atmosphere
   proxy, not a CO₂ or composition model.
 - **Water inventory** (`water_inventory_multiplier`, 0–5): scales the world's reference water

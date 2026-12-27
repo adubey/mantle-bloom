@@ -101,6 +101,7 @@ class ClimateForcing:
     ice_contrast: float
     # Additive #1286 schema (plan v2 M2.1). Defaults keep older v5 snapshots loadable.
     # M2 writes convention 1; M3 activates 2 (material thermal); M4 activates 3 (split melt).
+    # #1287 writes 4, which adds the pressure and gravity the wind and moisture saw.
     forcing_convention: int = 1
     ground_spectral_gain: float | None = None
     vegetation_spectral_gain: float | None = None
@@ -115,6 +116,10 @@ class ClimateForcing:
     # pre-#1290 circular-orbit save.
     eccentricity: float = 0.0
     perihelion_sin_mean: float = 0.0
+    # The atmosphere the wind and moisture were solved in (#1287, convention 4). `None` is a
+    # snapshot that predates it, left out of saves and replay fingerprints.
+    effective_pressure_bar: float | None = field(default=None, metadata={OMIT_WHEN_DEFAULT: True})
+    surface_gravity_m_s2: float | None = field(default=None, metadata={OMIT_WHEN_DEFAULT: True})
     # Extra deep exchange from tides this snapshot's ocean was solved with (#1288). Zero (every
     # Earth and pre-#1288 save) is left out of saves and replay fingerprints.
     tidal_diffusivity_m2_s: float = field(default=0.0, metadata={OMIT_WHEN_DEFAULT: True})
@@ -182,7 +187,7 @@ class ClimateForcing:
             radiative_factor=planet.radiative_factor(world),
             spectral_gain=planet.star_spectrum(star_temperature).spectral_gain,
             ice_contrast=planet.star_ice_contrast(world),
-            forcing_convention=3,
+            forcing_convention=4,
             ground_spectral_gain=gains.ground.raw_gain,
             vegetation_spectral_gain=gains.vegetation.raw_gain,
             ocean_spectral_gain=gains.ocean.raw_gain,
@@ -192,6 +197,8 @@ class ClimateForcing:
             year_length_earth_years=float(getattr(world, "year_length_earth_years", 1.0)),
             eccentricity=float(getattr(world, "eccentricity", 0.0)),
             perihelion_sin_mean=planet.perihelion_sin_mean(world),
+            effective_pressure_bar=atmo.pressure_bar,
+            surface_gravity_m_s2=planet.gravity_m_s2(world),
             tidal_diffusivity_m2_s=planet.tidal_diffusivity_m2_s(world),
         )
 
@@ -217,7 +224,7 @@ class ClimateFields:
     wind_v: np.ndarray
     current_u: np.ndarray  # (H, W) eastward, zero over land
     current_v: np.ndarray  # (H, W) northward, zero over land
-    humidity_g_kg: np.ndarray  # (H, W), annual-mean near-surface specific humidity
+    humidity_g_kg: np.ndarray  # (H, W), annual-mean specific humidity of the active column
     precipitation_mm: np.ndarray  # (H, W)
     biome_ids: np.ndarray  # (H, W) int, index into biomes.BIOME_NAMES/BIOME_COLORS
     swell_rows: np.ndarray  # (K,) int, sampled convergence points

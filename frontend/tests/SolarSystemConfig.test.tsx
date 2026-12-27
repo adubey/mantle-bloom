@@ -72,6 +72,18 @@ describe("SolarSystemConfigModal", () => {
     assert.equal(Number(gravitySlider.value), DEFAULT_PLANET_VALUES.surfaceGravityMS2);
   });
 
+  it("offers the surface pressure slider only where it takes effect", () => {
+    render(<Harness />);
+    assert.ok(screen.getByLabelText(/Surface pressure/));
+    assert.equal(screen.queryByLabelText(/Atmosphere pressure/), null);
+    cleanup();
+
+    render(<Harness initialPlanet={{ ...DEFAULT_PLANET_VALUES, atmosphereMode: "composition" }} />);
+    assert.equal(screen.queryByLabelText(/Surface pressure/), null);
+    assert.equal(screen.queryByLabelText(/Greenhouse optical depth/), null);
+    assert.ok(screen.getByText(/come from the atmosphere composition/));
+  });
+
   it("marks star glow non-interactive so orbit drags are never blocked", () => {
     const { container } = render(
       <Harness

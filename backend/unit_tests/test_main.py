@@ -4490,6 +4490,58 @@ def test_failed_climate_solve_rolls_back_atmosphere_and_cache(monkeypatch, _isol
     assert w.climate_cache_step == 2
 
 
+def test_failed_solve_after_a_mixed_geometry_edit_restores_the_plates(monkeypatch):
+    # A gravity edit rewrites plates and caches before the climate solve (#1291, #1287).
+    from types import SimpleNamespace
+
+    from app.hydroclimate import climate
+    from app.world import generate_world
+
+    world = generate_world(
+        seed=1, num_plates=6, node_density=0.3, climate_density=0.5, fluid_density=0.3,
+        cratons_first=False,
+    )
+    world.simulate_climate_biomes = True
+    climate.publish_climate(world, climate.compute_climate(world, *climate.grid_dimensions(0.5)))
+    assert climate.climate_availability(world) == "available"
+    world.hydrology_cache = SimpleNamespace()  # Only its identity matters here.
+    fill = world.partial_ocean_fill = {}  # Identity only; an empty fill holds no water.
+    before = (world.climate_cache, world.hydrology_cache, world.surface_gravity_m_s2)
+    gravities = [plate.surface_gravity_m_s2 for plate in world.plates]
+
+    def fail(*_args, **_kwargs):
+        raise RuntimeError("forced solve failure")
+
+    monkeypatch.setattr(climate, "compute_climate", fail)
+    water = (world.ocean_water_volume_m3, world.sea_level_m)
+
+    req = main.ControlsRequest(
+        surface_gravity_m_s2=6.0, atmosphere_pressure_bar=10.0, sea_level_m=-10.0,
+    )
+
+    def reject(target, _level):
+        # Passes preflight, then fails after the gravity and pressure edits have landed.
+        assert (target.surface_gravity_m_s2, target.atmosphere_pressure_bar) == (6.0, 10.0)
+        raise ValueError("rejected after geometry")
+
+    with monkeypatch.context() as patched:
+        patched.setattr(main.eustasy, "set_sea_level_via_water_budget", reject)
+        with pytest.raises(main.HTTPException, match="rejected after geometry"):
+            main._apply_controls_locked(SimpleNamespace(), world, req, {})
+    assert (world.surface_gravity_m_s2, world.atmosphere_pressure_bar) == (before[2], 1.01325)
+    assert [plate.surface_gravity_m_s2 for plate in world.plates] == gravities
+    assert world.climate_cache is before[0] and world.hydrology_cache is before[1]
+
+    with pytest.raises(RuntimeError, match="forced solve failure"):
+        main._apply_controls_locked(SimpleNamespace(), world, req, {})
+    assert world.partial_ocean_fill is fill
+    assert (world.ocean_water_volume_m3, world.sea_level_m) == water
+    assert world.climate_cache is before[0] and world.hydrology_cache is before[1]
+    assert world.surface_gravity_m_s2 == before[2]
+    assert [plate.surface_gravity_m_s2 for plate in world.plates] == gravities
+    assert world.atmosphere_pressure_bar == 1.01325
+
+
 def test_failed_gravity_control_restores_hydrology_with_hillshade(monkeypatch, _isolated_session):
     from app.hydroclimate import climate
 

@@ -504,3 +504,13 @@ saves; nothing new is ever written as a pickle.
 - New `World` scalars (`atmosphere_mode="manual"`, `co2_ppm=400.0`, `background_pressure_bar=1.0128447`, and the ten `{ground,vegetation,ocean,snow,ice}_albedo_{short,long}` defaults) are plain dataclass defaults, so older pickles and v5 manifests load seamlessly with manual Earth defaults.
 - **Legacy vs v5 validation:** Legacy pickles fall back from an invalid `atmosphere_mode` to `"manual"` with a warning log and clamp out-of-range numeric fields. v5 saves validate newly added #1286 fields (`atmosphere_mode`, `co2_ppm`, `background_pressure_bar`, albedos, and combined composition pressure) strictly and raise `CorruptSaveError` on invalid or tampered values.
 - **`ClimateForcing` snapshot schema:** Appends `forcing_convention: int = 1` and optional `None`-defaulted `ground_spectral_gain`, `vegetation_spectral_gain`, `ocean_spectral_gain`, `ocean_radiative_factor`, `snow_melt_gain`, and `ice_melt_gain` with `resolved_*` fallback accessors (`is None` check so explicit `0.0` is preserved). Malformed or unsupported future `forcing_convention` values raise `CorruptSaveError`. M2 writes convention `1`; M3 activates convention `2`; M4 activates convention `3`.
+- **Convention `4` (#1287):** adds `effective_pressure_bar` and `surface_gravity_m_s2`, both
+  `None` on older snapshots and required from `4` on. A retained cache older than `4` in a
+  non-Earth atmosphere is rebuilt once on load from a cold humidity start, keeping its rain
+  as the recycling input; Earth caches are untouched. A cached humidity state seeds the next
+  solve only when its pressure and gravity match (an unrecorded one seeds only an Earth
+  solve). The native extension's `API_VERSION` is `4`: rebuild it after updating.
+  "Earth" means exactly 1.01325 bar and 9.81 m/s². The live gravity slider cannot land on
+  9.81 again after an edit (its nearest stop sends 9.812), so a slider-edited world is not an
+  Earth. **Reset to Earth** on the Planet tab sends the exact default, if the geometry edit is
+  accepted.

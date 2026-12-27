@@ -11,6 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from enum import IntEnum
 from functools import lru_cache
+import logging
 import math
 
 import numpy as np
@@ -20,11 +21,14 @@ from ..geometry import xyz_to_latlon
 from ..healpix_grid import PLANET_RADIUS_M, HealpixGrid, build
 from . import _climate_rust, climate_grid, insolation
 
+_logger = logging.getLogger(__name__)
+# Far above rounding: a balance left here by the native iteration cap has not converged.
+_UNCONVERGED_DRAG_RESIDUAL = 1e-6
+
 _CORIOLIS_OMEGA_RAD_S = planet.LEGACY_OMEGA_RAD_S["wind"]
-_AIR_DENSITY_KG_M3 = 1.2
+_AIR_DENSITY_KG_M3 = planet.EARTH_AIR_DENSITY_KG_M3
 _BASE_DRAG_PER_S = 2e-5
 _BOUNDARY_LAYER_DEPTH_M = 1000.0
-_NEWTON_DRAG_ITERS = 7
 _MIN_RELIEF_M = 50.0
 _BLOCKING_FROUDE_SCALE = 0.01
 _MAX_BLOCKING_FACTOR = 0.85
@@ -360,8 +364,17 @@ def _zonal_surface_pressure(
     thermal_pa_per_k: float,
     subtropical_lat_deg: float = 30.0,
     subpolar_lat_deg: float = 60.0,
+    atmosphere: planet.HydrostaticAtmosphere | None = None,
 ) -> np.ndarray:
-    """W1 solstice pressure using the accepted G4 arithmetic."""
+    """W1 solstice pressure using the accepted G4 arithmetic.
+
+    Off Earth (#1287) the belts and thermal anomalies are fractional perturbations of the
+    surface pressure, and the thermal term also scales with gravity: a warm column of fixed
+    depth weighs `p g / (R T²)` per kelvin.
+    """
+    scaled = atmosphere is not None and not atmosphere.is_earth
+    if scaled:
+        thermal_pa_per_k = thermal_pa_per_k * (atmosphere.gravity_m_s2 / planet.EARTH_GRAVITY_M_S2)
     itcz = 468.75 * np.exp(-0.5 * ((z - np.sin(0.25 * declination_rad)) / 0.24) ** 2)
     s30 = np.sin(np.radians(subtropical_lat_deg))
     subtrop = 975.0 * (
@@ -375,7 +388,10 @@ def _zonal_surface_pressure(
     polar = 187.5 * (
         np.exp(-0.5 * ((z - s88) / 0.04) ** 2) + np.exp(-0.5 * ((z + s88) / 0.04) ** 2)
     )
-    return 101300.0 - itcz + subtrop - subpolar + polar - thermal_pa_per_k * thermal_anomaly
+    pressure = 101300.0 - itcz + subtrop - subpolar + polar - thermal_pa_per_k * thermal_anomaly
+    if scaled:
+        pressure *= atmosphere.pressure_pa / planet.EARTH_ATMOSPHERE_PRESSURE_PA
+    return pressure
 
 
 def remap_annual_winds(
@@ -445,11 +461,13 @@ def compute_seasonal_winds(
     year_factor_land: float = 1.0,
     year_factor_ocean: float = 1.0,
     planet_radius_m: float = PLANET_RADIUS_M,
+    atmosphere: planet.HydrostaticAtmosphere | None = None,
 ) -> SeasonalWindResult:
     """Solve seasonal HEALPix surface winds and remap the annual mean to lat-lon.
 
     `terrain_m` contains elevations in the same vertical datum as `sea_level_m`.
     Ocean pixels in `is_land` use the sea surface for the gradient and ridge height.
+    `atmosphere` sets the pressure field and air density; `None` is Earth's.
     """
     try:
         model = WindModel(params.model)
@@ -521,7 +539,7 @@ def compute_seasonal_winds(
     # gradient/drag solve. Round-off in rainfall can amplify in the glacier march (#1110).
     pressure = np.stack([
         _zonal_surface_pressure(
-            z, dec, thermal, params.thermal_pressure_pa_per_k, belts[0], belts[1],
+            z, dec, thermal, params.thermal_pressure_pa_per_k, belts[0], belts[1], atmosphere,
         )
         for dec, thermal in zip(decs, thermal_anomalies, strict=True)
     ])
@@ -541,6 +559,8 @@ def compute_seasonal_winds(
         grid.neighbour_dy_m,
         grid.gradient_inv,
         omega,
+        _AIR_DENSITY_KG_M3 if atmosphere is None else atmosphere.density_kg_m3,
+        atmosphere is not None and not atmosphere.is_earth,
     )
 
     seasons = tuple(
@@ -553,6 +573,9 @@ def compute_seasonal_winds(
         )
         for idx, dec in enumerate(decs)
     )
+    worst = max(season.max_force_residual for season in seasons)
+    if worst > _UNCONVERGED_DRAG_RESIDUAL:
+        _logger.warning("wind drag balance did not converge: relative force residual %.2g", worst)
     annual_u, annual_v = remap_annual_winds(seasons, geom)
     return SeasonalWindResult(
         model=model,

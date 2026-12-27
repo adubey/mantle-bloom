@@ -8,6 +8,7 @@ import numpy as np
 from scipy.sparse import coo_matrix, csr_matrix, diags
 from scipy.sparse.linalg import cg
 
+from .. import planet
 from ..healpix_faces import build_transport_faces
 from ..healpix_grid import HealpixGrid, build
 from . import lfpm
@@ -22,7 +23,13 @@ from .lfpm_remap import area_remap, parent_transfer_residual, prolong
 from .lfpm_transport import DualTransport, outward, prepare_dual_transport
 
 SECONDS_PER_YEAR = 365.25 * 86400.0
-AIR_DENSITY_KG_M3 = 1.2
+AIR_DENSITY_KG_M3 = planet.EARTH_AIR_DENSITY_KG_M3
+# The native closure divides by cloud saturation, which underflows to zero in the coldest
+# thin columns off Earth (#1287). Far below any Earth polar value.
+_CLOUD_SATURATION_FLOOR_KG_M2 = 1e-12
+# Linear lapse, season and cloud cooling can pass absolute zero in the coldest supported
+# worlds. Any floor below the -200 °C dry mask leaves every column unchanged (#1287).
+_COLDEST_COLUMN_C = -250.0
 
 
 @dataclass(frozen=True)
@@ -180,8 +187,6 @@ def build_moisture_geometry(
     ).tocsr()
     reduced_incidence = incidence[:-1]
     laplacian = (reduced_incidence @ reduced_incidence.T).tocsc()
-    from .. import planet
-
     ring = sample_ring_neighbors(coarse, east, north, 500.0, angular_radius=planet.RELIEF_RING_RAD)
     latitudes, groups = np.unique(coarse.lat_rad, return_inverse=True)
     mass_map, target_areas = area_remap(fine, target_shape)
@@ -270,7 +275,7 @@ def _solve_season(
     initial_state: np.ndarray | None = None,
     paired_preconditioner: bool = False,
     coarse_start: bool = False,
-    surface_pressure_pa: float | None = None,
+    atmosphere: planet.HydrostaticAtmosphere | None = None,
     year_factor_ocean: float = 1.0,
 ) -> lfpm.LFPMSolution:
     u, v, speed = restrict_wind_to_parent(snapshot, wind_geometry, geometry.coarse)
@@ -291,13 +296,17 @@ def _solve_season(
     water_temp = np.where(surface.is_ocean, surface.sst_c + offset, land_temp)
     water_fraction = np.where(surface.is_ocean, 1.0, np.where(land_temp > 0.0, surface.land_water_fraction, 0.0))
     evaporation = water_fraction * params.ce * np.maximum(speed, 1.0) / params.hmix_m
+    if atmosphere is not None:
+        # Bulk law per column: CE rho U / M. Earth's rho / M is the 1 / hmix above (#1287).
+        evaporation *= (atmosphere.density_kg_m3 * params.hmix_m
+                        / atmosphere.active_mass_kg_m2(params.hmix_m))
     forcing = {
         "recycling": surface.recycling,
         "evap_rate_s": evaporation,
-        "saturation_kg_m2": lfpm.saturation_column(water_temp, params.hmix_m, surface_pressure_pa),
+        "saturation_kg_m2": _column_saturation(water_temp, params.hmix_m, atmosphere),
     }
-    cloud_saturation = lfpm.saturation_column(
-        water_temp - closure.cloud_temperature_drop_c, params.hmix_m, surface_pressure_pa,
+    cloud_saturation = _column_saturation(
+        water_temp - closure.cloud_temperature_drop_c, params.hmix_m, atmosphere,
     )
     if layers.enabled:
         return _solve_layered_season(
@@ -305,11 +314,32 @@ def _solve_season(
             initial_state=initial_state,
             paired_preconditioner=paired_preconditioner,
             coarse_start=coarse_start,
+            atmosphere=atmosphere,
         )
+    cloud_saturation = _positive_cloud_saturation(cloud_saturation, atmosphere)
     return _solve_humidity_closure(
         n, pairs, rates, beta, params.tau_c_s, params.tau_f_s,
         forcing, cloud_saturation, closure, initial=initial_state, coarse_start=coarse_start,
     )
+
+
+def _positive_cloud_saturation(
+    cloud_saturation: np.ndarray, atmosphere: planet.HydrostaticAtmosphere | None,
+) -> np.ndarray:
+    """Keep the closure's divisor positive where the cloud column is dry (#1287).
+
+    Earth (`None`) replaces only zeros, so its positive values are unchanged.
+    """
+    if atmosphere is None:
+        return np.where(cloud_saturation > 0.0, cloud_saturation, _CLOUD_SATURATION_FLOOR_KG_M2)
+    return np.maximum(cloud_saturation, _CLOUD_SATURATION_FLOOR_KG_M2)
+
+
+def _column_saturation(
+    temp_c: np.ndarray, hmix_m: float, atmosphere: planet.HydrostaticAtmosphere | None,
+) -> np.ndarray:
+    floored = np.where(np.isfinite(temp_c), np.maximum(temp_c, _COLDEST_COLUMN_C), temp_c)
+    return lfpm.saturation_column(floored, hmix_m, atmosphere=atmosphere)
 
 
 def _project_column_winds(
@@ -365,6 +395,7 @@ def _solve_layered_season(
     initial_state: np.ndarray | None = None,
     paired_preconditioner: bool = False,
     coarse_start: bool = False,
+    atmosphere: planet.HydrostaticAtmosphere | None = None,
 ) -> lfpm.LFPMSolution:
     """Solve lower-boundary and free-troposphere moisture on one conservative graph."""
     n = len(beta)
@@ -374,7 +405,8 @@ def _solve_layered_season(
     high_diff = params.d_bg + np.hypot(high_u, high_v) * params.ld_m
     low_rates = geometry.transport.rates(low_u, low_v, low_diff)
     high_rates = geometry.transport.rates(high_u, high_v, high_diff)
-    column_air_mass = AIR_DENSITY_KG_M3 * params.hmix_m
+    column_air_mass = (AIR_DENSITY_KG_M3 * params.hmix_m if atmosphere is None
+                       else atmosphere.active_mass_kg_m2(params.hmix_m))
     lower_mass = layers.lower_air_mass_fraction * column_air_mass
     upper_mass = (1.0 - layers.lower_air_mass_fraction) * column_air_mass
     low_rates, high_rates, upward_air = _project_column_winds(
@@ -408,6 +440,7 @@ def _solve_layered_season(
         cloud_saturation * lower_fraction,
         cloud_saturation * (1.0 - lower_fraction),
     ))
+    layer_cloud_saturation = _positive_cloud_saturation(layer_cloud_saturation, atmosphere)
     solution = _solve_humidity_closure(
         2 * n, pairs, rates, coefficients["beta"], params.tau_c_s, params.tau_f_s,
         {**coefficients, "evaporation_kg_m2_s": np.zeros(2 * n)},
@@ -483,13 +516,15 @@ def compute_seasonal_moisture(
     initial_states: tuple[np.ndarray, ...] | None = None,
     paired_preconditioner: bool = False,
     coarse_start: bool = False,
-    surface_pressure_pa: float | None = None,
+    atmosphere: planet.HydrostaticAtmosphere | None = None,
     year_factor_ocean: float = 1.0,
 ) -> SeasonalMoistureResult:
     """Solve one zero-tilt season or two solstices and return effective annual rainfall.
 
-    `surface_pressure_pa=None` uses the Earth-pressure saturation cap.
+    `atmosphere` sets the column air mass, saturation and evaporation; `None` is Earth's.
     """
+    if atmosphere is not None and atmosphere.is_earth:
+        atmosphere = None
     if len(winds) not in (1, 2):
         raise ValueError("expected one zero-tilt wind or two solstice winds")
     if params.wind_speed_multiplier != 1.0:
@@ -510,7 +545,7 @@ def compute_seasonal_moisture(
                     surface=surface, terrain_beta=terrain_beta, marine_beta=marine_beta,
                     params=params, layers=layers, closure=closure,
                     paired_preconditioner=paired_preconditioner, coarse_start=coarse_start,
-                    surface_pressure_pa=surface_pressure_pa, year_factor_ocean=year_factor_ocean)
+                    atmosphere=atmosphere, year_factor_ocean=year_factor_ocean)
     if len(winds) == 1:
         seasons = (solve(winds[0], initial_state=initial_states[0]),)
     else:

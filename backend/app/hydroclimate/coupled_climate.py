@@ -24,7 +24,6 @@ _RECYCLING_BY_KOPPEN = np.array([
     else 0.07 if code in _GRASSLANDS else 0.0
     for code in biomes.KOPPEN_CODES
 ])
-_AIR_DENSITY_KG_M3 = 1.2
 
 
 @lru_cache(maxsize=8)
@@ -162,6 +161,7 @@ class SeasonalSurface:
             year_factor_land=planet.year_factor_land(world),
             year_factor_ocean=planet.year_factor_ocean(world),
             planet_radius_m=radius_m,
+            atmosphere=planet.world_atmosphere(world),
         )
 
     def solve_moisture(
@@ -212,12 +212,9 @@ class SeasonalSurface:
             "coarse_start": coarse_start,
         }
         moisture_kwargs = {}
-        eff_pressure_bar = planet.effective_atmosphere(world).pressure_bar
-        if eff_pressure_bar != planet.EARTH_ATMOSPHERE_PRESSURE_BAR:
-            # The cap uses live effective surface pressure, while the dry-air denominator in
-            # lfpm.saturation_column stays the Earth-1-atm reference (RFC 0025 §2 documented
-            # ceiling: pressure only caps the column; it does not rescale it).
-            moisture_kwargs["surface_pressure_pa"] = eff_pressure_bar * 1e5
+        atmosphere = planet.world_atmosphere(world)
+        if not atmosphere.is_earth:
+            moisture_kwargs["atmosphere"] = atmosphere
         year_factor_ocean = planet.year_factor_ocean(world)
         if year_factor_ocean != 1.0:
             moisture_kwargs["year_factor_ocean"] = year_factor_ocean
@@ -250,7 +247,8 @@ class SeasonalSurface:
         vapor = np.mean([s.water.vapor_kg_m2 for s in result.seasons], axis=0)
         if geometry.coarse is not geometry.fine:
             vapor = np.repeat(vapor, geometry.fine.npix // geometry.coarse.npix)
-        conversion = 1000.0 / (_AIR_DENSITY_KG_M3 * climate_moisture.DEFAULT_MOISTURE_PARAMS.hmix_m)
+        # Specific humidity over the column's own air mass; Earth's is 1.2 × hmix.
+        conversion = 1000.0 / atmosphere.active_mass_kg_m2(climate_moisture.DEFAULT_MOISTURE_PARAMS.hmix_m)
         humidity = (geometry.mass_map @ vapor) * conversion / geometry.target_area_fractions
         if observer is not None:
             # The interface rain is shared with the caller. Guard against accidental writes
@@ -265,6 +263,8 @@ class SeasonalSurface:
         cached = _solver_cache(world)
         history = cached.moisture_history if cached is not None else None
         if history is None or history.seasonal_humidity is None:
+            return None
+        if not _same_atmosphere(cached.forcing, world):
             return None
         layers = moisture_layers or climate_moisture.DEFAULT_MOISTURE_LAYERS
         layer_count = 2 if layers.enabled else 1
@@ -283,6 +283,22 @@ class SeasonalSurface:
         ):
             return None
         return states
+
+
+def _same_atmosphere(forcing: "climate.ClimateForcing | None", world: World) -> bool:
+    """Whether a cached humidity state was solved in this world's atmosphere (#1287).
+
+    A column mass change rescales the state, so a mismatched one must not seed the closure.
+    Snapshots from before the pressure and gravity were recorded can seed only an Earth solve.
+    """
+    if forcing is None or (
+        forcing.effective_pressure_bar is None and forcing.surface_gravity_m_s2 is None
+    ):
+        return planet.world_atmosphere(world).is_earth
+    return (
+        forcing.effective_pressure_bar == planet.effective_atmosphere(world).pressure_bar
+        and forcing.surface_gravity_m_s2 == planet.gravity_m_s2(world)
+    )
 
 
 MoistureObserver = Callable[[SeasonalSurface, climate_moisture.SeasonalMoistureResult], None]

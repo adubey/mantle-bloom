@@ -1051,6 +1051,76 @@ def test_wobble_small_nonzero_spans_match_analytic_mean():
         assert actual == pytest.approx(expected, abs=1e-6)
 
 
+# --- Issue #1287: hydrostatic reference atmosphere ---
+
+
+def test_hydrostatic_atmosphere_keeps_the_earth_literals():
+    earth = planet.hydrostatic_atmosphere(planet.EARTH_ATMOSPHERE_PRESSURE_BAR, planet.EARTH_GRAVITY_M_S2)
+    assert earth.is_earth
+    assert earth.pressure_pa == 101325.0
+    assert earth.density_kg_m3 == 1.2
+    assert earth.active_mass_kg_m2(4059.9) == 1.2 * 4059.9
+    # Earth keeps accepting the deeper diagnostic columns that predate the calibration.
+    assert earth.active_mass_kg_m2(12_000.0) == 1.2 * 12_000.0
+
+
+@pytest.mark.parametrize("pressure_bar", [0.05, 0.5, 2.0, 10.0])
+@pytest.mark.parametrize("gravity", [1.962, 9.81, 29.43])
+def test_hydrostatic_atmosphere_obeys_the_gas_and_barometric_laws(pressure_bar, gravity):
+    atmosphere = planet.hydrostatic_atmosphere(pressure_bar, gravity)
+    temperature = planet.REFERENCE_AIR_TEMPERATURE_K
+    rd = planet.DRY_AIR_GAS_CONSTANT_J_KG_K
+    assert temperature == pytest.approx(294.156, abs=1e-3)
+    assert atmosphere.density_kg_m3 == pytest.approx(pressure_bar * 1e5 / (rd * temperature), rel=1e-12)
+    assert atmosphere.scale_height_m == pytest.approx(rd * temperature / gravity, rel=1e-12)
+    assert atmosphere.pressure_at_pa(0.0) == atmosphere.pressure_pa
+    assert atmosphere.pressure_at_pa(atmosphere.scale_height_m) == pytest.approx(
+        atmosphere.pressure_pa / np.e, rel=1e-12,
+    )
+    total = atmosphere.pressure_pa / gravity
+    assert 0.0 < atmosphere.active_mass_kg_m2(4059.9) <= total
+    # A thin layer holds the surface density times its depth.
+    assert atmosphere.active_mass_kg_m2(1e-3) == pytest.approx(
+        pressure_bar * 1e5 / 101325.0 * 1.2 * 1e-3, rel=1e-5,
+    )
+
+
+def test_active_air_mass_is_continuous_at_earth_and_falls_with_gravity():
+    earth_mass = 1.2 * 4059.9
+    near = planet.HydrostaticAtmosphere(101325.0, np.nextafter(9.81, 10.0))
+    assert near.active_mass_kg_m2(4059.9) == pytest.approx(earth_mass, rel=1e-12)
+    masses = [planet.hydrostatic_atmosphere(1.01325, g).active_mass_kg_m2(4059.9)
+              for g in (1.962, 9.81, 29.43)]
+    assert masses == sorted(masses, reverse=True)
+
+
+@pytest.mark.parametrize("pressure_pa, gravity", [(0.0, 9.81), (-1.0, 9.81), (float("nan"), 9.81),
+                                                  (101325.0, 0.0), (101325.0, float("inf"))])
+def test_hydrostatic_atmosphere_rejects_unphysical_inputs(pressure_pa, gravity):
+    with pytest.raises(ValueError):
+        planet.HydrostaticAtmosphere(pressure_pa, gravity)
+
+
+@pytest.mark.parametrize("depth", [0.0, -1.0, float("nan"), 8700.0, 12_000.0])
+def test_active_air_mass_rejects_depths_outside_the_calibration(depth):
+    with pytest.raises(ValueError, match="mixing_depth_m"):
+        planet.hydrostatic_atmosphere(2.0, 9.81).active_mass_kg_m2(depth)
+
+
+@pytest.mark.parametrize("depth", [0.0, -1.0, float("nan"), float("inf")])
+def test_earth_air_column_rejects_nonpositive_and_nonfinite_depths(depth):
+    earth = planet.hydrostatic_atmosphere(1.01325, 9.81)
+    with pytest.raises(ValueError, match="mixing_depth_m"):
+        earth.active_mass_kg_m2(depth)
+    assert earth.active_mass_kg_m2(12_000.0) == 1.2 * 12_000.0
+
+
+@pytest.mark.parametrize("height", [-1.0, float("nan"), float("inf"), float("-inf")])
+def test_barometric_pressure_rejects_invalid_heights(height):
+    with pytest.raises(ValueError, match="height_m"):
+        planet.hydrostatic_atmosphere(2.0, 9.81).pressure_at_pa(height)
+
+
 def test_erosion_gravity_scale_earth_and_anchors():
     assert planet.erosion_gravity_scale(None) == 1.0
     assert planet.erosion_gravity_scale(_world(surface_gravity_m_s2=planet.EARTH_GRAVITY_M_S2)) == 1.0

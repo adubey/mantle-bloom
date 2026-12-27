@@ -3152,6 +3152,8 @@ def _capture_controls_rollback(world: World, forcing_keys: tuple[str, ...]) -> d
             "land_kdtree_cache": world.land_kdtree_cache,
             "climate_cache": world.climate_cache,
             "climate_cache_step": world.climate_cache_step,
+            # The level setters clear a partially filled basin (#1321).
+            "partial_ocean_fill": getattr(world, "partial_ocean_fill", None),
         },
         "is_ocean": None if hydro is None or getattr(hydro, "is_ocean", None) is None else hydro.is_ocean.copy(),
         "is_sea": None if hydro is None or getattr(hydro, "is_sea", None) is None else hydro.is_sea.copy(),
@@ -3177,21 +3179,8 @@ def _restore_controls_rollback(world: World, saved: dict) -> None:
             hydro.is_sea = saved["is_sea"]
 
 
-def _apply_controls_locked(
-    session: WorldSession,
-    world: World,
-    req: ControlsRequest,
-    tuning_updates: dict[str, float],
-    *,
-    allow_reset_followup: bool = False,
-) -> dict:
-    """Apply validated control updates to `world` and `session`; caller holds session.lock."""
-    _validate_controls_apply(world, req, allow_reset_followup=allow_reset_followup)
-    # Whether the world's climate is current before this edit: only such a world is re-solved
-    # after a forcing edit, and a direct and a queued edit follow the same rule (#1295).
-    had_current_climate = climate.climate_availability(world) == "available"
-    forcing_before = _climate_forcing_key(world) if had_current_climate else None
-    rollback = _capture_controls_rollback(world, _CLIMATE_FORCING_CONTROLS)
+def _mutate_controls(world: World, req: ControlsRequest, tuning_updates: dict[str, float]) -> None:
+    """Write each requested control to `world`; the caller rolls back if any of them raises."""
     # Water is applied before sea level; if both are supplied, the level view wins last.
     _apply_planet_controls(world, req)
     if req.sea_level_m is not None:
@@ -3235,16 +3224,42 @@ def _apply_controls_locked(
         world.debug_diagnostics = req.debug_diagnostics
     for name, value in tuning_updates.items():
         setattr(world, name, float(value))
-    if had_current_climate and world.simulate_climate_biomes and _climate_forcing_key(world) != forcing_before:
-        try:
+
+
+def _apply_controls_locked(
+    session: WorldSession,
+    world: World,
+    req: ControlsRequest,
+    tuning_updates: dict[str, float],
+    *,
+    allow_reset_followup: bool = False,
+) -> dict:
+    """Apply validated control updates to `world` and `session`; caller holds session.lock."""
+    _validate_controls_apply(world, req, allow_reset_followup=allow_reset_followup)
+    # Whether the world's climate is current before this edit: only such a world is re-solved
+    # after a forcing edit, and a direct and a queued edit follow the same rule (#1295).
+    had_current_climate = climate.climate_availability(world) == "available"
+    forcing_before = _climate_forcing_key(world) if had_current_climate else None
+    rollback = _capture_controls_rollback(world, _CLIMATE_FORCING_CONTROLS)
+    # A radius or gravity edit also rewrites plates, ledgers and caches (#1291), which the
+    # scalar rollback above does not cover.
+    geometry = (
+        None if req.planet_radius_km is None and req.surface_gravity_m_s2 is None
+        else planet_transition.capture_snapshot(world)
+    )
+    try:
+        _mutate_controls(world, req, tuning_updates)
+        if had_current_climate and world.simulate_climate_biomes and _climate_forcing_key(world) != forcing_before:
             climate.publish_climate(
                 world, climate.compute_climate(world, *climate.grid_dimensions(world.climate_density)),
             )
-        except Exception:
-            # Roll back mutated forcing, albedo, water budget, masks, and cache so a failed
-            # solve never leaves a half-applied world (#1286).
-            _restore_controls_rollback(world, rollback)
-            raise
+    except Exception:
+        # Roll back mutated forcing, albedo, water budget, masks, and cache so neither a
+        # rejected setter nor a failed solve leaves a half-applied world (#1286, #1287).
+        if geometry is not None:
+            planet_transition.restore_snapshot(world, geometry)
+        _restore_controls_rollback(world, rollback)
+        raise
     state = _controls_state(world)
     session.set_controls_snapshot(state)
     session.set_last_controls_error(None)

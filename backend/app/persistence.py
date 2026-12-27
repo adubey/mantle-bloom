@@ -257,7 +257,30 @@ def _migrate_legacy_planet_ranges(world: World, *, is_v5: bool = False) -> None:
             world.background_pressure_bar = max_bg
 
 
-_SUPPORTED_FORCING_CONVENTIONS = frozenset({1, 2, 3})
+_SUPPORTED_FORCING_CONVENTIONS = frozenset({1, 2, 3, 4})
+
+
+def _validate_forcing_atmosphere(forcing, convention: int) -> None:
+    """Convention 4 records the pressure and gravity the solve used (#1287)."""
+    from . import planet
+
+    bounds = (
+        ("effective_pressure_bar", planet.COMBINED_PRESSURE_BOUNDS_BAR),
+        ("surface_gravity_m_s2", planet.FIELD_BOUNDS["surface_gravity_m_s2"]),
+    )
+    for field_name, (lo, hi) in bounds:
+        value = getattr(forcing, field_name, None)
+        if value is None and convention < 4:
+            continue
+        # The slack is only defence against rounding. Comparing before any float conversion
+        # also rejects NaN and oversized integers.
+        if (
+            isinstance(value, bool) or not isinstance(value, (int, float))
+            or not (lo * (1.0 - 1e-12) <= value <= hi * (1.0 + 1e-12))
+        ):
+            raise CorruptSaveError(
+                f"malformed climate forcing {field_name}={value!r}: expected a number in [{lo}, {hi}]"
+            )
 
 
 def _validate_forcing_convention(world: World) -> None:
@@ -277,6 +300,8 @@ def _validate_forcing_convention(world: World) -> None:
             f"supported conventions are {sorted(_SUPPORTED_FORCING_CONVENTIONS)}"
         )
     from . import planet
+
+    _validate_forcing_atmosphere(forcing, convention)
 
     for field_name in (
         "ground_spectral_gain",
@@ -415,13 +440,22 @@ def _restore_incompatible_planet_climate_cache(world: World) -> None:
     during load with its old rainfall retained as the lagged recycling input, so the first
     step is deterministic with or without an intervening render and the cache carries a
     consistent forcing snapshot. A genuinely unstepped save keeps its empty cache.
-    Changed thermal or melt forcing (#1286) and changed tidal mixing (#1288) do the same.
+    Changed thermal or melt forcing (#1286), changed tidal mixing (#1288) and, for a snapshot
+    older than convention 4, a non-Earth atmosphere (#1287) do the same. Convention 4 records
+    the atmosphere it was solved in; one that no longer matches the world belongs to a pending edit,
+    which the warm-start gate already handles, so only its tidal mixing is checked.
     """
     cache = getattr(world, "climate_cache", None)
     if cache is None:
         return
+    from . import planet
+
     forcing = getattr(cache, "forcing", None)
-    stale = _pre_rfc_cache_changed(world) if forcing is None else _thermal_or_melt_changed(world, forcing)
+    stale = False
+    if getattr(forcing, "forcing_convention", 1) < 4:
+        stale = not planet.world_atmosphere(world).is_earth or (
+            _pre_rfc_cache_changed(world) if forcing is None else _thermal_or_melt_changed(world, forcing)
+        )
     if not (stale or _tidal_mixing_changed(world, forcing)):
         return
     from .hydroclimate import climate

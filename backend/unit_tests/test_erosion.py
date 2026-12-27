@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from app import faults, geometry, planet, plates
-from app.hydroclimate import erosion, hydrology
+from app.hydroclimate import climate, climate_moisture, erosion, hydrology
 from app.elevation_lines import MAX_ELEVATION_M, MIN_ELEVATION_M
 from app.world import World, generate_world
 
@@ -1576,6 +1576,50 @@ def test_sample_climate_at_nodes_matches_the_inline_sampling_it_replaced(make_se
     # Land and ocean nodes read different temperature fields.
     assert np.array_equal(sampled.temperature_c[is_ocean], sampled.ocean_temperature_c[is_ocean])
     assert np.array_equal(sampled.temperature_c[~is_ocean], sampled.air_temperature_c[~is_ocean])
+
+
+def test_weathering_moisture_follows_the_vapour_column_not_specific_humidity():
+    # #1287: the same vapour column is a smaller specific humidity in a thicker atmosphere.
+    from app import planet
+    from app.world import World
+
+    hmix = 4059.9
+    column = np.array([0.0, 10.0, 30.0, 80.0])
+
+    def factor(**kwargs):
+        world = World(seed=1, **kwargs)
+        humidity = 1000.0 * column / planet.world_atmosphere(world).active_mass_kg_m2(hmix)
+        return erosion._weathering_humidity_norm(humidity, climate.ClimateForcing.from_world(world))
+
+    earth = factor()
+    np.testing.assert_array_equal(
+        earth, np.clip(1000.0 * column / (1.2 * hmix) / erosion.HUMIDITY_REFERENCE_G_KG, 0.0, 1.0),
+    )
+    for kwargs in ({"atmosphere_pressure_bar": 10.0}, {"atmosphere_pressure_bar": 0.05},
+                   {"surface_gravity_m_s2": 3.0}):
+        np.testing.assert_allclose(factor(**kwargs), earth, rtol=1e-12)
+
+
+def test_erosion_phase_trace_wraps_apply_erosion():
+    # The progress overlay's "Eroding and depositing sediment" span belongs to the whole phase.
+    assert hasattr(erosion.apply_erosion, "__wrapped__")
+    assert not hasattr(erosion._weathering_humidity_norm, "__wrapped__")
+
+
+def test_weathering_reads_the_atmosphere_the_humidity_was_solved_in():
+    from types import SimpleNamespace
+
+    humidity = np.array([1.0])
+    solved = SimpleNamespace(effective_pressure_bar=10.0, surface_gravity_m_s2=9.81)
+    unrecorded = SimpleNamespace(effective_pressure_bar=None, surface_gravity_m_s2=None)
+    earth = erosion._weathering_humidity_norm(humidity, None)
+    np.testing.assert_array_equal(erosion._weathering_humidity_norm(humidity, unrecorded), earth)
+    thick = planet.hydrostatic_atmosphere(10.0, 9.81)
+    hmix = climate_moisture.DEFAULT_MOISTURE_PARAMS.hmix_m
+    np.testing.assert_allclose(
+        erosion._weathering_humidity_norm(humidity, solved),
+        earth * thick.active_mass_kg_m2(hmix) / (1.2 * hmix), rtol=1e-12,
+    )
 
 
 def test_submarine_erosion_gravity_scales_pressure_term_before_saturation():

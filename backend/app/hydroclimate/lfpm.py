@@ -3,6 +3,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from .. import planet
 from ..healpix_faces import HealpixFaces
 from .._native import require_rust
 from .lfpm_reference import LFPMReferenceResult
@@ -152,26 +153,42 @@ def solve_lfpm_humidity_rates(n, pairs, rates, beta, tau_c_s, tau_f_s, *,
                         preconditioner_seconds=preconditioner_seconds)
 
 
-def saturation_column(temp_c, mixing_depth_m=2000.0, surface_pressure_pa=None):
-    """Return saturated water vapor in kg/m² at the bulk-layer temperature.
+def saturation_vapour_pressure_pa(temp_c):
+    """Magnus saturation vapour pressure over water, masked to zero below -200 °C.
 
-    The Earth-calibrated column is capped at `0.9 × min(surface pressure, 1 atm)`, which
-    removes the dry-air-pressure pole near 128 °C without changing Earth-default arithmetic
-    or making the column jump at the default pressure or at ~97 °C where the cap first binds
-    (RFC 0025 §2's "documented ceiling" guard; PR #1284 review). The Magnus fit is masked below -200 °C,
-    where its denominator crosses zero; that region is far below any supported climate. The
-    `101325.0` dry-air denominator is the Earth-1-atm reference rather than the live surface
-    pressure: MVS-1 does not rescale the vapour column with pressure, so the cap is what limits
-    high-pressure worlds (PR #1284 review).
+    The fit's denominator crosses zero near -243 °C; the masked region is far below any
+    supported climate. Non-finite temperatures and those at or below absolute zero raise,
+    so a broken input cannot pass as a dry cell.
     """
     temp_c = np.asarray(temp_c, dtype=float)
-    pressure = 101325.0 if surface_pressure_pa is None else max(float(surface_pressure_pa), 1e-6)
+    if not np.all(np.isfinite(temp_c) & (temp_c > -273.15)):
+        raise ValueError("temp_c must be finite and above -273.15 °C")
     safe_temp = np.maximum(temp_c, -200.0)
-    e_sat = np.where(
+    return np.where(
         temp_c < -200.0,
         0.0,
         610.94 * np.exp(17.625 * safe_temp / (safe_temp + 243.04)),
     )
-    capped = np.minimum(e_sat, 0.9 * min(pressure, 101325.0))
+
+
+def saturation_column(temp_c, mixing_depth_m=2000.0, *, atmosphere=None):
+    """Return saturated water vapor in kg/m² at the bulk-layer temperature.
+
+    The Earth column is capped at `0.9 × 1 atm`, which removes the dry-air-pressure pole near
+    128 °C without changing Earth-default arithmetic or making the column jump at ~97 °C
+    where the cap first binds (RFC 0025 §2's "documented ceiling" guard; PR #1284 review).
+
+    A non-Earth `atmosphere` (`planet.HydrostaticAtmosphere`, #1287) instead returns its
+    active air mass times the saturation specific humidity at its own surface pressure, with
+    the ceiling at `0.9 p`.
+    """
+    planet.require_positive_mixing_depth(mixing_depth_m)
+    e_sat = saturation_vapour_pressure_pa(temp_c)
+    if atmosphere is not None and not atmosphere.is_earth:
+        vapour = np.minimum(e_sat, 0.9 * atmosphere.pressure_pa)
+        humidity = 0.622 * vapour / (atmosphere.pressure_pa - 0.378 * vapour)
+        column = atmosphere.active_mass_kg_m2(mixing_depth_m) * humidity
+        return float(column) if column.ndim == 0 else column
+    capped = np.minimum(e_sat, 0.9 * 101325.0)
     column = (1.2 * mixing_depth_m) * 0.622 * capped / (101325.0 - 0.378 * capped)
     return float(column) if column.ndim == 0 else column

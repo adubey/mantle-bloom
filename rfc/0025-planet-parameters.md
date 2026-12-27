@@ -187,8 +187,8 @@ SI units with the world's radius from `planet.py` (MVS-2).
 | Control | World field | Default (Earth) | Valid range | MVS | Set at | MVS physical channel |
 |---|---|---|---|---|---|---|
 | Planet radius | `planet_radius_km` | `6371.0` km | `0.4–2.5 R⊕` (2548–15 928 km) | MVS-2 | Generation only | Scales angular→length/area conversions and physical cell size; fixed-elevation liquid volume scales as `R²`; interior reference depths scale proportionally to `R`. |
-| Surface gravity | `surface_gravity_m_s2` | `9.81 m/s²` | `0.2–3.0 g` (1.96–29.4 m/s²) | MVS-2 | Generation only | Scales explicit `g` terms in plate driving/buoyancy, shortening pushback, ice yield and isostatic load; scales crustal/mantle thickness caps and the Airy elevation ceiling; implied density is shown with a warning for unphysical combinations. |
-| Atmosphere pressure | `atmosphere_pressure_bar` | `1.01325` bar | `0.05–10.0` bar | MVS-1 | Generation + live | Bounded atmospheric heat-capacity damping of seasonal temperature amplitude; shows boiling-point/validity warning. Does **not** rescale wind pressure gradients or saturated vapour column in MVS. |
+| Surface gravity | `surface_gravity_m_s2` | `9.81 m/s²` | `0.2–3.0 g` (1.96–29.4 m/s²) | MVS-2 | Generation only | Scales explicit `g` terms in plate driving/buoyancy, shortening pushback, ice yield and isostatic load; scales crustal/mantle thickness caps and the Airy elevation ceiling; implied density is shown with a warning for unphysical combinations. Since #1287 it also sets the atmosphere's scale height, moisture-column mass and thermal wind perturbation (§2 follow-up). |
+| Atmosphere pressure | `atmosphere_pressure_bar` | `1.01325` bar | `0.05–10.0` bar | MVS-1 | Generation + live | Bounded atmospheric heat-capacity damping of seasonal temperature amplitude; shows boiling-point/validity warning. Does **not** rescale wind pressure gradients or saturated vapour column in MVS. **Since #1287** it also sets air density, wind-pressure forcing, the moisture column and saturation (§2 follow-up). |
 | Greenhouse | `greenhouse_optical_depth` | `0.62` (effective grey optical depth; `τ_lw/2` in two-stream) | `0.0–2.0` | MVS-1 | Generation + live | Single radiative factor `((1+τ)/(1+τ⊕))^(1/4)` applied in Kelvin to the sea-level baseline before lapse subtraction; exact default short-circuit. |
 | Water inventory | `water_inventory_multiplier` | `1.0` | `0.0–5.0` | MVS-1 | Generation + live | Sets conserved `ocean_water_volume_m3 = multiplier × reference_water_volume_m3`; 0 is a dry world; rejects live edits below current trapped water; re-solves sea level immediately. |
 | Sun colour | `star_temperature_k` | `5772` K | `2500–15000` K | MVS-1 | Generation + live | Full-spectrum blackbody split at 700 nm → RGB swatch, one global `spectral_gain` (normalised to 1 at 5772 K) and one `ice_contrast` applied consistently to all ice surfaces. |
@@ -357,7 +357,81 @@ and `solar_multiplier ∈ [0.25, 2.0]`; `F_rad` is clamped to `[0.35, 1.6]` so c
 radiative extremes are bounded. The model has no composition, clouds, UV/IR radiative
 transfer or runaway-greenhouse physics; the UI labels the control "Greenhouse effect
 (effective grey optical depth)" and the pressure control as a heat-capacity/seasonal-damping
-proxy, not CO₂ concentration. A composition/CO₂ control is a refinement target.
+proxy, not CO₂ concentration. A composition/CO₂ control is a refinement target. (Since #1287
+the control is labelled "Surface pressure", shown in bar, and its help text names the seasonal, wind
+and moisture effects.)
+
+**Follow-up design ([#1287](https://github.com/adubey/mantle-bloom/issues/1287), amended
+2026-12-26): hydrostatic wind forcing and moist thermodynamics.** This replaces the MVS
+statements above that pressure does not reach wind forcing, air density or the saturated
+vapour column. The text above stays as the record of what MVS shipped.
+
+Controls and forcing metadata stay in bar: `p_bar` is
+`planet.effective_atmosphere(world).pressure_bar` (so composition mode counts its CO₂
+partial pressure). **Every equation below uses pascals**, `p = 100000 × p_bar`, with exact
+Earth taken as the literal `101325 Pa`. Gravity `g` is `planet.gravity_m_s2(world)`. The
+atmosphere is a dry ideal gas in hydrostatic balance at one uniform reference temperature
+`T_r = p⊕ / (R_d ρ⊕) ≈ 294.156 K`, chosen so that Earth keeps the solvers' `ρ⊕ = 1.2 kg/m³`
+(`p⊕ = 101325 Pa`, `R_d = 287.05 J/(kg K)`):
+
+```
+rho = p / (R_d T_r)                     air density, kg/m³
+H   = R_d T_r / g                       scale height, m;  p(z) = p exp(-z/H)
+M   = (p / g) (1 - exp(-D / H))         active moisture-column air mass, kg/m²
+D   = -H⊕ ln(1 - h_mix / H⊕)            h_mix = 4059.9 m, H⊕ = 8607.29 m
+```
+
+`D ≈ 5492 m` is a calibration: the geometric depth whose Earth air mass is the calibrated
+`1.2 × 4059.9 = 4871.88 kg/m²` column. The column is bounded by the whole atmosphere `p/g`.
+
+*Wind.* The W1 belts and thermal anomalies are read as fractional pressure perturbations.
+With `s_p = p/p⊕` and `s_g = g/g⊕` the pressure field is
+`s_p (101300 + Δp_belts - s_g k ΔT)` (`k` = 70 Pa/K, about a 1.75 km Earth layer) and the
+balance divides its gradient by `rho`. Two consequences follow and are intended: doubling
+density under a fixed absolute gradient halves the acceleration, but at fixed gravity and
+temperature pattern `s_p` and `rho` cancel, so pressure alone does not speed up or slow the
+wind. Gravity changes the thermal term, and seasonal damping changes the temperature
+pattern.
+
+*Saturation.* `e = min(e_s, 0.9 p)`, `q_s = 0.622 e / (p - 0.378 e)`, `W_s = M q_s`, with the
+same Magnus fit and cold mask as before. The cloud-saturation closure is floored at
+`1e-12 kg/m²` off Earth so that it stays positive; on Earth only exact zeros are replaced.
+
+*Evaporation.* The bulk law `E = f_w C_E rho U max(q_s - q, 0)` gives the column rate
+`f_w C_E rho U / M`; the 0.425 / 0.575 layer split is unchanged. `rho / M` depends on gravity
+only, so pressure cancels here too.
+
+Expected values at 15 °C and Earth gravity (equations, not simulation results):
+
+| Pressure | Seasonal factor | Saturated humidity (g/kg) | Saturated column (kg/m²) |
+|---:|---:|---:|---:|
+| 0.05 bar | 1.5704 | 242.992 | 58.417 |
+| 1.01325 bar | 1.0000 | 10.515 | 51.226 |
+| 2 bar | 0.9030 | 5.310 | 51.065 |
+| 10 bar | 0.7093 | 1.059 | 50.934 |
+
+The saturated *column* barely moves in the dilute regime: saturation vapour pressure depends
+on temperature, and the gain in air mass cancels the fall in specific humidity. A thick
+atmosphere does not hold proportionally more water vapour.
+
+*Kept as they are, by choice.*
+- **Seasonal damping** (`pressure_factor`) stays. An air-only heat-capacity replacement would
+  ignore ocean mixed-layer storage and damp the thick, low-gravity corner about 19-fold.
+- **Weathering** was calibrated against the vapour column. It reads
+  `clip((q / 12.3 g/kg) × (M / M⊕), 0, 1)`, so a change of units alone cannot change
+  erosion.
+- **Ocean stress** keeps its own reference air density, and surface Ekman drift stays
+  proportional to wind speed.
+- **Orographic blocking** keeps its fixed buoyancy frequency, although an isothermal
+  atmosphere's rises with gravity, so blocking is understated at high gravity and
+  overstated at low.
+
+*Compatibility.* Exact Earth pressure and gravity take the original arithmetic, bit for bit.
+That includes the seven-step drag solve, whose residual can reach about `1e-10` under
+unusual forcing such as no ocean spectral gain; off Earth the solve continues to `1e-12`.
+New climate solves write forcing convention 4, which records pressure and gravity; a
+humidity warm start is reused only when both match, and a retained non-Earth cache from an
+older convention is rebuilt once on load.
 
 ### 3. (c) Water amount (MVS-1)
 
@@ -606,6 +680,12 @@ is required for any other criterion/design change):
 | `STAR_SHORT_ABSORB`/`STAR_LONG_ABSORB` (global) | `0.70`/`0.55` | Design choice (not literature-constrained) | Sensitivity on `smoke`; directional consequences documented, not claimed as findings. |
 | `ICE_SHORT_ABSORB`/`ICE_LONG_ABSORB` | `0.15`/`0.45` | Snow spectral contrast [[Wiscombe & Warren, 1980]](#ref-wiscombe1980); M-dwarf framing [[Shields et al., 2013]](#ref-shields2013) | Sensitivity on `smoke`; applied to all ice surfaces, not bare land. |
 | `PRESSURE_SEASONAL_DAMPING_EXPONENT` | `0.15` | Design choice for bounded heat-capacity damping | Sensitivity at 0.05/1/10 bar; fallback to diagnostic-only if unstable. |
+| `DRY_AIR_GAS_CONSTANT_J_KG_K` (#1287) | `287.05 J/(kg K)` | Dry-air gas constant [[MIT, 2011]](#ref-mit2011) | Physical constant; not tuned. |
+| `EARTH_AIR_DENSITY_KG_M3` → `T_r` (#1287) | `1.2 kg/m³` → `294.156 K` | The wind and moisture solvers' calibrated density | Fixed by parity. A warmer or cooler `T_r` rescales `rho` and `H` together; the analytic checks are the gate. |
+| `M⊕ = 1.2 × hmix_m` → `D` (#1287) | `4871.88 kg/m²` → `5492 m` | Calibrated moisture mixing depth (#1324) | Follows `hmix_m`, which must lie in `(0, H⊕)` (Earth-only diagnostic calls keep any positive depth); `D` itself may exceed `H⊕`. Sensitivity of `M` to gravity 0.2–3 g in the column tests. |
+| `thermal_pressure_pa_per_k` (#1287 reading) | `70 Pa/K`, an effective 1.75 km layer | Accepted wind calibration (RFC 0022) | Scales with `p g`; not retuned. |
+| Saturation ceiling (#1287) | `0.9 p` | Numerical bound short of a pure-steam column | Hot-corner closure and ledger gates. |
+| Cloud-saturation floor (#1287) | `1e-12 kg/m²` off Earth, and for zeros on Earth | Keeps the native closure's divisor positive | Far below Earth polar values; cold-corner gate. |
 | `TIDAL_EROSION_GAIN` | `0.5` | Design choice (log1p-bounded wave-erosion proxy) | Sensitivity at `T = 0, 1, 4, 8, 32`; report coastal wave erosion volume; tune on `smoke`, verify `eval20`. |
 | `YEAR_TAU_LAND_YEARS` / `YEAR_TAU_OCEAN_YEARS` | `0.05` / `0.5` | Thermal-inertia design choice informed by [[Guendelman & Kaspi, 2019]](#ref-guendelman2019) | Sensitivity `P = 0.1–20` on `smoke`; keep saturating shape. |
 | `OBLIQUITY_WOBBLE_PERIOD_DEFAULT_YEARS` | `41000` | Earth obliquity cycle [[Laskar et al., 2004]](#ref-laskar2004) | Default amplitude 0 preserves parity; Earth-like preset uses 1.2° [[Laskar et al., 2004]](#ref-laskar2004). |
@@ -634,6 +714,8 @@ relative IQR (or 1%, whichever is larger).
 - **Radiative/atmosphere/star/day/year/gravity** controls are algebraic per-step scaling of
   existing fields; none adds a time-stepped rate nonlinear in a changing quantity. Existing
   step-size invariance tests continue to apply.
+- **Atmospheric mass (#1287):** uniform column mass cancels from the projected horizontal and
+  vertical exchange rates, so the moisture ledger is conserved as before at any pressure or gravity.
 - **Water** has one owner, `World.ocean_water_volume_m3`; the multiplier and sea-level
   slider both set that same conserved volume through `eustasy`. No new water source/sink is
   introduced. A dry world's zero budget is handled by the explicit dry-state mask; live
@@ -659,6 +741,10 @@ relative IQR (or 1%, whichever is larger).
   controls active within 1.15× Earth baseline on `eval20` (measured in G4). Wobble complete-
   period quadrature uses a fixed 16-node full-cycle integral plus residual samples on a
   latitude vector, not per grid cell.
+- **Climate forcing convention 4 (#1287):** new solves record effective pressure and gravity
+  in the forcing snapshot. A humidity warm start needs both to match (an unrecorded one seeds
+  only an exact Earth solve), and a retained non-Earth cache from an older convention is
+  rebuilt once on load from a cold humidity start, keeping its rain for recycling.
 - **Save compatibility:** all new fields are plain scalars on `World` with Earth defaults
   (no `default_factory`), so legacy pickles and v5 saves load with defaults via normal
   attribute fallback. `reference_water_volume_m3` defaults to `None` and is backfilled from
@@ -726,7 +812,8 @@ Backend touchpoints (provisional; verify names before editing):
 - `backend/rust/src/climate_wind.rs`, `climate.rs`, `range.rs`, `range_glacier.rs`,
   `ice_step.rs`, `generation.rs`, `render/mod.rs`, `render/biomes.rs`,
   `healpix_wind_probe.rs` and `hydroclimate/_climate_rust.py`: omega/air-density arguments
-  where applicable (no pressure-density scaling), radius/gravity constants and defaults
+  where applicable (MVS: no pressure-density scaling; #1287 adds the air-density argument to
+  the wind kernel), radius/gravity constants and defaults
   preserving kernel parity.
 - `main.py`: `GenerateRequest` and `ControlsRequest` fields/validation,
   `_apply_controls_locked` (water multiplier/trapped rejection, live climate parameters,
@@ -749,7 +836,9 @@ Backend touchpoints (provisional; verify names before editing):
 
 ### 14. Assumptions and uncertainty
 
-- The model has no radiative transfer, atmospheric composition, cloud or albedo fields;
+- MVS had no radiative transfer, atmospheric composition, cloud or albedo fields (#1286
+  later added a composition mode that sets total pressure and optical depth, and per-surface
+  albedo; the atmosphere's gas constant stays dry air's);
   the greenhouse optical depth, global spectral gain, ice contrast and pressure damping are
   calibrated proxies. They are useful for qualitative planetary exploration, not for
   predicting real exoplanet climates. The `τ = 0` end is intentionally an airless-like cold
@@ -759,8 +848,14 @@ Backend touchpoints (provisional; verify names before editing):
   ocean absorption. The land/ocean absorbed fractions are design choices; only the snow/ice
   contrast is literature-motivated [[Wiscombe & Warren, 1980]](#ref-wiscombe1980),
   [[Shields et al., 2013]](#ref-shields2013).
-- Surface pressure is a bounded seasonal-damping proxy plus a boiling/validity diagnostic;
-  it does not model hydrostatic expansion, wind-pressure scaling, or moist thermodynamics.
+- Surface pressure enters wind forcing and the moisture column through the §2 follow-up
+  (#1287), and seasonal amplitude through a bounded proxy. The atmosphere there is one
+  uniform isothermal reference column: no terrain- or temperature-dependent air mass, no
+  moist lapse rate, latent-heat feedback, convection, cloud radiation or ice-phase
+  saturation, no composition-dependent gas constant, and no vertically resolved vapour
+  profile (a real saturated column would scale nearer `1/g`). The Magnus fit is
+  extrapolated near boiling and the `0.9 p` ceiling is numerical, not a steam atmosphere.
+  Ocean wind stress does not see atmospheric density.
 - Moons are a tidal forcing index for coastal **wave** erosion only, not orbiting bodies;
   all moons share a canonical Earth–Moon separation and density, and their gravitational
   influence on obliquity is deferred. Tides are not resolved as waves or range, and no
@@ -839,8 +934,8 @@ sets, step sizes, scripts and metrics.
     pressure-dependent boiling point.
   - **Pressure:** `pressure_factor` is monotonic over `P ∈ {0.05, 0.5, 1.01325, 10}` bar,
     exactly 1 at default, and seasonal amplitude decreases monotonically with pressure on a
-    fixed field; no wind-pressure-gradient or moisture-column scaling is claimed; specific
-    humidity conversion is consistent.
+    fixed field; no wind-pressure-gradient or moisture-column scaling is claimed (the MVS
+    record; see the #1287 checks below); specific humidity conversion is consistent.
   - **Water:** on fixed hypsometry with no trapped stores, liquid volume and ocean
     fraction/sea level are monotonic over `multiplier ∈ {0, 0.5, 1, 2, 5}`; `multiplier = 0`
     generates and steps with an explicit empty-ocean mask, zero budget, no evaporation/
@@ -933,10 +1028,29 @@ sets, step sizes, scripts and metrics.
     fraction, relief and ledger changes; runtime within 1.15× Earth control; heldout scored
     once at acceptance; renders inspected.
 
+**Follow-up checks for #1287** (§2 follow-up; separate from the MVS gates above, which
+keep their record):
+
+- **Wind:** under a fixed *absolute* pressure gradient, doubling air density halves the
+  acceleration; with the fractional pattern fixed, scaling pressure and density together
+  leaves it unchanged; gravity scales the thermal perturbation; a flat pressure field gives
+  no resolved wind over any terrain; the world's density, not `1.2`, reaches the native
+  balance; drag residual below `1e-12`.
+- **Hydrostatics:** `p(0) = p_s`, `p(H) = p_s / e`, ideal-gas density, the thin-layer limit
+  and `0 < M ≤ p/g`; the four saturation rows in §2 rounding to their printed values
+  (absolute `5e-4` in the printed units).
+- **Joint extremes** (hot and cold corners of pressure, gravity, `τ`, star and flux): finite
+  nonnegative water quantities, closure residual `≤ 1e-8`, atmospheric ledger and
+  projection below `1e-8`, interface and parent remaps below `1e-12`.
+- **Compatibility:** exact Earth hashes match `origin/main`; a pre-convention-4 cache with no
+  pressure or gravity metadata may warm-start only an exact Earth solve; a retained
+  non-Earth cache is rebuilt once and records its pressure and gravity.
+
 Refinement targets (not MVS blockers; follow-up issues after MVS ships):
 
 - Per-surface spectral albedo/vegetation productivity and a CO₂/composition atmosphere
-  control; physically resolved wind-pressure/hydrostatic scaling and moist thermodynamics;
+  control; physically resolved wind-pressure/hydrostatic scaling and moist thermodynamics
+  (#1287, §2 follow-up);
   a conservative diapycnal tidal-mixing operator with tracer variance decay; tidal range
   and moon orbital distance; obliquity stabilisation by moons; precession/eccentricity;
   scaling of erosion coefficients with gravity and planet size; scaling per-orbit degree-day
@@ -951,6 +1065,9 @@ Refinement targets (not MVS blockers; follow-up issues after MVS ships):
   is inadequate. Narrow the supported ranges or fall back to bounded/global-only channels;
   do not claim radiative-transfer accuracy or ship a channel that produces negative
   saturation/precipitation.
+- **The #1287 hydrostatic path fails:** active air mass above `p/g`, resolved wind over a
+  static atmosphere, a non-Earth closure or ledger residual above `1e-8` (interface remap
+  above `1e-12`), or any Earth hash mismatch. Do not relax a tolerance to pass it.
 - **Pressure seasonal damping has no measurable effect or destabilises climate:** demote
   pressure to stored/diagnostic-only under the §9 fallback.
 - **Star spectral gains break Earth calibration or produce inconsistent land/ice response:**
@@ -1000,6 +1117,8 @@ Refinement targets (not MVS blockers; follow-up issues after MVS ships):
 - <a id="ref-laskar2004"></a>Laskar, J., Robutel, P., Joutel, F., Gastineau, M., Correia, A. C. M., & Levrard, B. (2004). A long-term numerical solution for the insolation quantities of the Earth. *Astronomy & Astrophysics*, 428(1), 261–285. [doi](https://doi.org/10.1051/0004-6361:20041335)
 
 - <a id="ref-melosh2011"></a>Melosh, H. J. (2011). *Planetary Surface Processes*. Cambridge University Press. [doi](https://doi.org/10.1017/CBO9780511977848)
+
+- <a id="ref-mit2011"></a>MIT OpenCourseWare (2011). *12.811 Tropical Meteorology, Lecture 2: moist thermodynamics*. [pdf](https://ocw.mit.edu/courses/12-811-tropical-meteorology-spring-2011/4ddbaf9dc11400e0e2e238a50809f8ae_MIT12_811S11_lecture_2.pdf)
 
 - <a id="ref-munk1998"></a>Munk, W., & Wunsch, C. (1998). Abyssal recipes II: Energetics of tidal and wind mixing. *Deep-Sea Research Part I*, 45(12), 1977–2010. [doi](https://doi.org/10.1016/S0967-0637(98)00070-3)
 

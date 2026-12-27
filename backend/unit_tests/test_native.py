@@ -18,6 +18,7 @@ BACKEND = Path(__file__).resolve().parents[1]
     ("rust.API_VERSION = -1", "found -1"),
     ("rust.API_VERSION = 1", "found 1"),  # pre-#1288 extension without the tidal keyword
     ("rust.API_VERSION = 2", "found 2"),  # pre-#1288 follow-up: no tidal_min_depth_m keyword
+    ("rust.API_VERSION = 3", "found 3"),  # pre-#1287 wind balance, or without the tidal keyword
     ("del rust.KdIndex", "missing KdIndex"),
 ])
 def test_unusable_extension_reports_forced_rebuild_before_stepping(fault, message):

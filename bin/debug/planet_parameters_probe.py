@@ -34,8 +34,9 @@ BACKEND_IDENTITY = select_backend(_TARGET_ROOT) if _TARGET_ROOT else None
 from planet_gate_lib import commit, write_report  # noqa: E402
 from app import persistence, planet, world as world_mod  # noqa: E402
 from app.hydroclimate import (  # noqa: E402
-    biomes, climate, climate_moisture, coupled_climate, erosion, eustasy, ice_sheet, lfpm, sea_ice,
+    biomes, climate, climate_moisture, erosion, eustasy, ice_sheet, lfpm, sea_ice,
 )
+from planet_pressure_checks import pressure_physics, sea_level_max_c  # noqa: E402
 from app.hydroclimate.climate_grid import build_grid, grid_dimensions  # noqa: E402
 
 
@@ -218,17 +219,14 @@ def probe_radiation_star(base: world_mod.World, seed: int, climate_density: floa
     }
 
 
-def _sea_level_max_c(world: world_mod.World) -> float:
-    tilt = planet.effective_axial_tilt_deg(world)
-    heating = float(climate.compute_heating_index(np.array([0.0]), tilt, 1.0)[0])
-    land = climate.LAND_TEMP_MIN_C + climate.LAND_TEMP_RANGE_C * heating
-    ocean = climate.WATER_TEMP_MIN_C + climate.WATER_TEMP_RANGE_C * heating
-    gains = planet.surface_spectral_gains(world)
-    return float(max(
-        planet.radiative_temperature_c(world, land, gains.ground.raw_gain),
-        planet.radiative_temperature_c(world, land, gains.vegetation.raw_gain),
-        planet.radiative_temperature_c(world, ocean, gains.ocean.raw_gain),
-    ))
+def _saturation_columns(world: world_mod.World, temperatures: np.ndarray) -> np.ndarray:
+    """The selected backend's saturation columns; `--backend-root` may predate #1287."""
+    hmix = climate_moisture.DEFAULT_MOISTURE_PARAMS.hmix_m
+    if hasattr(planet, "world_atmosphere"):
+        return lfpm.saturation_column(temperatures, hmix, atmosphere=planet.world_atmosphere(world))
+    return lfpm.saturation_column(
+        temperatures, hmix, surface_pressure_pa=planet.effective_atmosphere(world).pressure_bar * 1e5,
+    )
 
 
 def probe_joint_extremes(base: world_mod.World, climate_density: float) -> dict:
@@ -252,13 +250,12 @@ def probe_joint_extremes(base: world_mod.World, climate_density: float) -> dict:
             fields = climate.compute_climate(
                 base, *grid_dimensions(climate_density), on_moisture_solved=observer,
             )
-            surface_pressure_pa = pressure * 1e5
             temperatures = np.concatenate((
                 fields.air_temperature_c.ravel(), fields.ocean_temperature_c.ravel(),
             ))
-            column = lfpm.saturation_column(temperatures, 12_000.0, surface_pressure_pa)
+            column = _saturation_columns(base, temperatures)
             warnings = planet.validity_warnings(base)
-            max_temp = _sea_level_max_c(base)
+            max_temp = sea_level_max_c(base)
             boiling_expected = max_temp > planet.boiling_point_c(pressure)
             boiling_fired = any("boiling point" in text for text in warnings)
             temps_k = temperatures + 273.15
@@ -326,10 +323,6 @@ def probe_pressure(base: world_mod.World) -> dict:
         )[0]
         amplitudes.append({"pressure_bar": pressure, "seasonal_amplitude_c": float(amplitude)})
     base.atmosphere_pressure_bar = planet.EARTH_ATMOSPHERE_PRESSURE_BAR
-    conversion = 1000.0 / (climate_moisture.AIR_DENSITY_KG_M3 * climate_moisture.DEFAULT_MOISTURE_PARAMS.hmix_m)
-    coupled_conversion = 1000.0 / (
-        coupled_climate._AIR_DENSITY_KG_M3 * climate_moisture.DEFAULT_MOISTURE_PARAMS.hmix_m
-    )
     factor_values = [row["pressure_factor"] for row in factors]
     amplitude_values = [row["seasonal_amplitude_c"] for row in amplitudes]
     checks = {
@@ -338,14 +331,12 @@ def probe_pressure(base: world_mod.World) -> dict:
         "seasonal_amplitude_monotone_decreasing": all(
             a > b for a, b in zip(amplitude_values, amplitude_values[1:])
         ),
-        "specific_humidity_conversion_consistent": conversion == coupled_conversion,
     }
     return {
         "checks": checks,
         "pass": all(checks.values()),
         "pressure_factors": factors,
         "seasonal_amplitudes": amplitudes,
-        "specific_humidity_conversion_g_per_kg_per_kg_m2": conversion,
     }
 
 
@@ -1041,6 +1032,8 @@ def main() -> int:
     parser.add_argument("--climate-density", type=float, default=0.5)
     parser.add_argument("--out", type=Path, default=None)
     parser.add_argument("--skip-heavy", action="store_true")
+    parser.add_argument("--pressure-only", action="store_true",
+                        help="only the #1287 surface-pressure and gravity checks")
     parser.add_argument("--backend-root", type=Path, default=None,
                         help="Run against another checkout's backend/ (verified before import)")
     args = parser.parse_args()
@@ -1056,6 +1049,16 @@ def main() -> int:
         "climate_density": args.climate_density,
         "node_density": 0.3,
     }
+    if args.pressure_only:
+        report["pressure"] = probe_pressure(base)
+        report["pressure_physics"] = pressure_physics(base, args.seed, args.climate_density)
+        report["pass"] = bool(report["pressure"]["pass"] and report["pressure_physics"]["pass"])
+        report["elapsed_seconds"] = time.perf_counter() - started
+        if args.out is not None:
+            write_report(args.out, report)
+        else:
+            sys.stdout.write(json.dumps(report, indent=2) + "\n")
+        return 0 if report["pass"] else 1
     report["radiation_star"] = probe_radiation_star(base, args.seed, args.climate_density)
     if not args.skip_heavy:
         report["joint_extremes"] = probe_joint_extremes(base, args.climate_density)

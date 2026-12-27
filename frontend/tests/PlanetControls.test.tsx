@@ -94,3 +94,15 @@ describe("Lunar forcing (#1289)", () => {
     assert.deepEqual(edits, { moonDistanceKm: 384400, moonWobbleCoupling: 0 });
   });
 });
+
+describe("Surface pressure (#1287)", () => {
+  beforeEach(() => resetDom());
+  afterEach(() => cleanup());
+
+  it("is labelled as surface pressure and explains what it drives", () => {
+    render(<PlanetAdvancedSection values={DEFAULT_PLANET_VALUES} onChange={() => {}} />);
+    assert.ok(screen.getByLabelText(/Surface pressure/));
+    assert.ok(screen.getByText(/Sets air density and moisture/));
+    assert.equal(screen.queryByText(/heat-capacity proxy/i), null);
+  });
+});

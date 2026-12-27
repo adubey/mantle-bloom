@@ -1675,6 +1675,90 @@ def test_pickled_future_quad_version_raises_unsupported_through_bytes_and_file(m
         persistence.load_world_file(io.BytesIO(payload))
 
 
+# --- Issue #1287: forcing convention 4 records the atmosphere ---
+
+
+def _forcing_1287(**overrides):
+    from app.hydroclimate import climate
+
+    fields = dict(
+        effective_axial_tilt_deg=23.5, pressure_factor=1.0, year_factor_land=1.0,
+        year_factor_ocean=1.0, radiative_factor=1.0, spectral_gain=1.0, ice_contrast=1.0,
+        forcing_convention=4, ground_spectral_gain=1.0, vegetation_spectral_gain=1.0,
+        ocean_spectral_gain=1.0, ocean_radiative_factor=1.0, snow_melt_gain=1.0,
+        ice_melt_gain=1.0, effective_pressure_bar=1.01325, surface_gravity_m_s2=9.81,
+    )
+    fields.update(overrides)
+    return climate.ClimateForcing(**fields)
+
+
+@pytest.mark.parametrize("field_name", ["effective_pressure_bar", "surface_gravity_m_s2"])
+@pytest.mark.parametrize("bad", [None, 0.0, -1.0, float("nan"), True])
+def test_convention_4_requires_a_recorded_atmosphere(field_name, bad):
+    from types import SimpleNamespace
+
+    w = World(seed=7)
+    w.climate_cache = SimpleNamespace(forcing=_forcing_1287(**{field_name: bad}))
+    with pytest.raises(persistence.CorruptSaveError, match=field_name):
+        persistence._validate_forcing_convention(w)
+
+
+@pytest.mark.parametrize("world_kwargs, forcing, rebuilds", [
+    ({}, {"forcing_convention": 3, "effective_pressure_bar": None, "surface_gravity_m_s2": None}, 0),
+    ({"atmosphere_pressure_bar": 2.0}, {"forcing_convention": 3, "effective_pressure_bar": None}, 1),
+    ({"surface_gravity_m_s2": 3.0}, {"forcing_convention": 1}, 1),
+    ({"atmosphere_pressure_bar": 2.0}, {"effective_pressure_bar": 2.0}, 0),
+    ({}, None, 0),
+    ({"atmosphere_pressure_bar": 2.0}, None, 1),
+])
+def test_retained_climate_rebuilds_when_its_atmosphere_physics_changed(
+    monkeypatch, world_kwargs, forcing, rebuilds,
+):
+    from types import SimpleNamespace
+    from app.hydroclimate import climate
+
+    calls = []
+    monkeypatch.setattr(climate, "discard_climate", lambda _w: None)
+    monkeypatch.setattr(climate, "publish_climate", lambda _w, cache: setattr(_w, "climate_cache", cache))
+    monkeypatch.setattr(
+        climate, "rebuild_climate_cache",
+        lambda _w, _c, **kw: calls.append(kw) or SimpleNamespace(forcing=_forcing_1287()),
+    )
+    w = World(seed=1, **world_kwargs)
+    w.climate_cache = SimpleNamespace(forcing=None if forcing is None else _forcing_1287(**forcing))
+    persistence._restore_incompatible_planet_climate_cache(w)
+    assert calls == [{"prefer_current_rain": True}] * rebuilds
+
+
+@pytest.mark.parametrize("convention", [3, 4])
+@pytest.mark.parametrize("field_name, bad", [
+    ("effective_pressure_bar", 0.049), ("effective_pressure_bar", 11.0),
+    ("effective_pressure_bar", float("inf")), ("effective_pressure_bar", "bad"),
+    ("surface_gravity_m_s2", 0.1), ("surface_gravity_m_s2", 100.0),
+    ("surface_gravity_m_s2", 10**400),
+])
+def test_recorded_atmosphere_must_be_in_the_supported_range(convention, field_name, bad):
+    from types import SimpleNamespace
+
+    w = World(seed=7)
+    w.climate_cache = SimpleNamespace(
+        forcing=_forcing_1287(forcing_convention=convention, **{field_name: bad}),
+    )
+    with pytest.raises(persistence.CorruptSaveError, match=field_name):
+        persistence._validate_forcing_convention(w)
+
+
+@pytest.mark.parametrize("pressure_bar, gravity", [(0.05, 1.962), (10.0, 29.43)])
+def test_recorded_atmosphere_accepts_the_range_endpoints(pressure_bar, gravity):
+    from types import SimpleNamespace
+
+    w = World(seed=7)
+    w.climate_cache = SimpleNamespace(forcing=_forcing_1287(
+        effective_pressure_bar=pressure_bar, surface_gravity_m_s2=gravity,
+    ))
+    persistence._validate_forcing_convention(w)
+
+
 def _tidal_forcing(tide: float, convention: int = 3):
     from app.hydroclimate import climate
 
@@ -1683,6 +1767,8 @@ def _tidal_forcing(tide: float, convention: int = 3):
         radiative_factor=1.0, spectral_gain=1.0, ice_contrast=1.0, forcing_convention=convention,
         ground_spectral_gain=1.0, vegetation_spectral_gain=1.0, ocean_spectral_gain=1.0,
         ocean_radiative_factor=1.0, snow_melt_gain=1.0, ice_melt_gain=1.0, tidal_diffusivity_m2_s=tide,
+        effective_pressure_bar=1.01325 if convention >= 4 else None,
+        surface_gravity_m_s2=9.81 if convention >= 4 else None,
     )
 
 
@@ -1698,6 +1784,9 @@ _TIDE_T8 = 2.1 * 60.0**2 / (720.0 * 86_400.0)
     ((_TIDE_T8 * (1 + 2e-16), 3), 192_200.0, 0),  # one ulp of math-library drift
     ((_TIDE_T8 * 0.9, 3), 192_200.0, 1),          # an older calibration
     ((_TIDE_T8, 3), 384_400.0, 1),  # tides turned off
+    ((0.0, 4), 192_200.0, 1),       # convention 4 records the atmosphere, not the tides (#1287)
+    ((_TIDE_T8, 4), 384_400.0, 1),
+    ((_TIDE_T8, 4), 192_200.0, 0),
     (None, 192_200.0, 1),           # pre-RFC snapshot with no forcing record
     (None, 384_400.0, 0),
 ])
@@ -1740,7 +1829,8 @@ def test_zero_tidal_mixing_leaves_saves_and_replay_fingerprints_unchanged():
     zero, active = _tidal_forcing(0.0), _tidal_forcing(_TIDE_T8)
     frozen = npz_save.freeze(zero, "x", {})["fields"]
     assert "tidal_diffusivity_m2_s" not in frozen
-    assert list(frozen) == [f for f in type(zero).__dataclass_fields__ if f != "tidal_diffusivity_m2_s"]
+    omitted = {"tidal_diffusivity_m2_s", "effective_pressure_bar", "surface_gravity_m_s2"}
+    assert list(frozen) == [f for f in type(zero).__dataclass_fields__ if f not in omitted]
     assert npz_save.freeze(active, "x", {})["fields"]["tidal_diffusivity_m2_s"] == _TIDE_T8
     # Digest of this same snapshot computed by origin/main e15d7537, before the field existed.
     # Re-pin only when an unrelated change adds a persisted ClimateForcing field.

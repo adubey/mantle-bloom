@@ -7,6 +7,7 @@ from scipy.sparse import coo_matrix
 
 from app.healpix_faces import build_transport_faces, face_normal_wind
 from app.healpix_grid import build
+from app import planet
 from app.hydroclimate import lfpm
 
 
@@ -195,15 +196,44 @@ def test_saturation_column_guard_is_continuous_monotonic_and_finite():
     t = 15.0
     e_sat = 610.94 * np.exp(17.625 * t / (t + 243.04))
     assert guarded[2] == pytest.approx((1.2 * 2000.0) * 0.622 * e_sat / (101325.0 - 0.378 * e_sat))
-    # Pressure only caps the vapour column; the default pressure anchor is continuous.
-    low_pressure = lfpm.saturation_column(np.array([15.0, 150.0]), surface_pressure_pa=0.05e5)
-    assert low_pressure[0] == pytest.approx(guarded[2])
-    assert low_pressure[1] < guarded[5]
-    earth = lfpm.saturation_column(np.array([80.0]), surface_pressure_pa=101325.0)
-    slightly_high = lfpm.saturation_column(np.array([80.0]), surface_pressure_pa=101326.0)
-    slightly_low = lfpm.saturation_column(np.array([80.0]), surface_pressure_pa=101324.0)
-    assert slightly_low == pytest.approx(earth, rel=1e-12)
-    assert slightly_high == pytest.approx(earth, rel=1e-12)
+
+
+@pytest.mark.parametrize("pressure_pa", [101324.0, 101326.0])
+def test_hydrostatic_saturation_column_is_continuous_at_earth_pressure(pressure_pa):
+    temps = np.array([-40.0, 15.0, 80.0, 150.0])
+    near = lfpm.saturation_column(temps, 4059.9, atmosphere=planet.HydrostaticAtmosphere(pressure_pa, 9.81))
+    np.testing.assert_allclose(near, lfpm.saturation_column(temps, 4059.9), rtol=3e-5)
+
+
+@pytest.mark.parametrize("pressure_bar, humidity_g_kg, column", [
+    (0.05, 242.992, 58.417), (1.01325, 10.515, 51.226), (2.0, 5.310, 51.065), (10.0, 1.059, 50.934),
+])
+def test_hydrostatic_saturation_column_matches_the_analytic_anchors(pressure_bar, humidity_g_kg, column):
+    # RFC 0025 §2 follow-up table: 15 °C, Earth gravity (#1287).
+    atmosphere = planet.hydrostatic_atmosphere(pressure_bar, 9.81)
+    saturated = lfpm.saturation_column(15.0, 4059.9, atmosphere=atmosphere)
+    assert saturated == pytest.approx(column, abs=5e-4)
+    assert 1000.0 * saturated / atmosphere.active_mass_kg_m2(4059.9) == pytest.approx(humidity_g_kg, abs=5e-4)
+
+
+@pytest.mark.parametrize("pressure_bar", [0.05, 2.0, 10.0])
+def test_hydrostatic_saturation_column_is_bounded_at_temperature_extremes(pressure_bar):
+    atmosphere = planet.hydrostatic_atmosphere(pressure_bar, 1.962)
+    temps = np.array([-260.0, -200.0, 0.0, 80.0, 100.0, 128.4, 150.0, 500.0])
+    column = lfpm.saturation_column(temps, 4059.9, atmosphere=atmosphere)
+    ceiling = atmosphere.active_mass_kg_m2(4059.9) * 0.622 * 0.9 / (1.0 - 0.378 * 0.9)
+    assert np.all(np.isfinite(column)) and column[0] == 0.0
+    assert np.all(np.diff(column) >= 0.0)
+    assert np.all(column <= ceiling * (1.0 + 1e-12))
+    assert column[-1] == pytest.approx(ceiling, rel=1e-12)
+
+
+def test_earth_atmosphere_saturation_column_is_bit_identical():
+    temps = np.array([-260.0, -40.0, 15.0, 97.0, 128.4, 500.0])
+    earth = planet.hydrostatic_atmosphere(1.01325, 9.81)
+    np.testing.assert_array_equal(
+        lfpm.saturation_column(temps, 4059.9, atmosphere=earth), lfpm.saturation_column(temps, 4059.9),
+    )
 
 
 @pytest.mark.parametrize("recycling", [0.0, 0.2, 0.35, 0.5])
@@ -259,3 +289,19 @@ def test_invalid_parameters_rejected():
         lfpm.solve_lfpm(faces, 0, 0, 0, 1500, 1500)
     with pytest.raises(ValueError):
         lfpm.solve_lfpm(faces, 0, 0, 1, 1500, 1500, recycling=0.51)
+
+
+@pytest.mark.parametrize("depth", [0.0, -1.0, float("nan"), float("inf")])
+@pytest.mark.parametrize("pressure_bar", [None, 1.01325, 2.0])
+def test_saturation_column_rejects_nonpositive_and_nonfinite_depths(depth, pressure_bar):
+    atmosphere = None if pressure_bar is None else planet.hydrostatic_atmosphere(pressure_bar, 9.81)
+    with pytest.raises(ValueError, match="mixing_depth_m"):
+        lfpm.saturation_column(15.0, depth, atmosphere=atmosphere)
+
+
+@pytest.mark.parametrize("temp", [-273.15, -300.0, float("nan"), float("inf"), float("-inf")])
+def test_saturation_rejects_invalid_temperatures(temp):
+    for value in (temp, np.array([15.0, temp])):
+        with pytest.raises(ValueError, match="temp_c"):
+            lfpm.saturation_column(value, 4059.9)
+    assert lfpm.saturation_column(-260.0, 4059.9) == 0.0

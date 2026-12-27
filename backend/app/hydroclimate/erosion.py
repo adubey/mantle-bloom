@@ -131,8 +131,8 @@ RAIN_EROSION_COEFFICIENT = 6000.0
 # switch to m/s lowered land wind speed by about a fifth, and 3.6 holds land weathering
 # volume (analysis/issue526/README.md).
 WEATHERING_COEFFICIENT = 3.6
-# Near-surface specific humidity at which the weathering-humidity factor saturates to 1.0:
-# the old unitless index's 1.0, converted to g/kg (#522).
+# Specific humidity at which the weathering-humidity factor saturates to 1.0 over Earth's air
+# column (other columns are rescaled to it, #1287): the old unitless index's 1.0 in g/kg (#522).
 HUMIDITY_REFERENCE_G_KG = climate.HUMIDITY_INDEX_G_KG
 # Unlike rain/river erosion (both already multiply by `slope`), weathering had no relief
 # dependence at all until this was added -- confirmed as the main reason flat, low-lying
@@ -1950,6 +1950,31 @@ def _capture_in_lakes(retain_fraction: np.ndarray, lake_depth: np.ndarray, is_oc
     return np.where(captured, 1.0, retain_fraction)
 
 
+def _weathering_humidity_norm(
+    humidity_g_kg: np.ndarray, forcing: "climate.ClimateForcing | None",
+) -> np.ndarray:
+    """Weathering's moisture factor in [0, 1], from specific humidity (#1287).
+
+    The coefficient was calibrated against the vapour column. Specific humidity is that
+    column over the air mass, so a thicker atmosphere dilutes it at the same water content:
+    rescale by the air mass before normalising. Earth's ratio is exactly 1.
+    """
+    norm = humidity_g_kg / HUMIDITY_REFERENCE_G_KG
+    pressure_bar = getattr(forcing, "effective_pressure_bar", None)
+    gravity = getattr(forcing, "surface_gravity_m_s2", None)
+    # The atmosphere the humidity was solved in; unrecorded snapshots are read as Earth's.
+    if pressure_bar is None or gravity is None:
+        return np.clip(norm, 0.0, 1.0)
+    atmosphere = planet.hydrostatic_atmosphere(pressure_bar, gravity)
+    if not atmosphere.is_earth:
+        # Local: it loads native kernels, which a world import must not require.
+        from .climate_moisture import DEFAULT_MOISTURE_PARAMS
+
+        hmix_m = DEFAULT_MOISTURE_PARAMS.hmix_m
+        norm = norm * (atmosphere.active_mass_kg_m2(hmix_m) / (planet.EARTH_AIR_DENSITY_KG_M3 * hmix_m))
+    return np.clip(norm, 0.0, 1.0)
+
+
 @trace.traced("Eroding and depositing sediment", trace.SURFACE, user=True)
 def apply_erosion(
     world: "World",
@@ -2073,7 +2098,7 @@ def apply_erosion(
         RAIN_EROSION_COEFFICIENT * world.rain_erosion_multiplier * slope * (precipitation_mm / 1000.0) * dt_myr,
         erosion_g,
     )
-    humidity_norm = np.clip(humidity / HUMIDITY_REFERENCE_G_KG, 0.0, 1.0)
+    humidity_norm = _weathering_humidity_norm(humidity, fields.forcing)
     relief_factor = np.clip(slope / WEATHERING_RELIEF_REFERENCE_SLOPE, 0.0, 1.0)
     weathering = WEATHERING_COEFFICIENT * world.wind_erosion_multiplier * wind_speed * humidity_norm * relief_factor * dt_myr
     ice_factor = np.clip(prior_glacier_depth / GLACIER_EROSION_REFERENCE_DEPTH_M, 0.0, GLACIER_EROSION_MAX_FACTOR)

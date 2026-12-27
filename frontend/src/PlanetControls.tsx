@@ -78,7 +78,7 @@ function AtmosphereAndAlbedoControls({
         </>
       ) : (
         <>
-          <PlanetSlider label="Atmosphere pressure (heat-capacity proxy)" value={values.atmospherePressureBar} display={`${values.atmospherePressureBar.toFixed(3)} bar`} min={0.05} max={10} step={0.05} note="Seasonal heat-capacity damping proxy; also caps saturation at low pressure." onChange={(v) => onChange("atmospherePressureBar", v)} />
+          <PlanetSlider label="Surface pressure" value={values.atmospherePressureBar} display={`${values.atmospherePressureBar.toFixed(3)} bar`} min={0.05} max={10} step={0.05} note="Sets air density and moisture: in thin air the same water reads as higher specific humidity, and water boils at a lower temperature. Thicker air also damps seasonal swings. Alone it changes wind speed little." onChange={(v) => onChange("atmospherePressureBar", v)} />
           <PlanetSlider label="Greenhouse effect (effective grey optical depth)" value={values.greenhouseOpticalDepth} display={values.greenhouseOpticalDepth.toFixed(2)} min={0} max={2} step={0.01} note="Grey-atmosphere proxy, not CO₂ concentration." onChange={(v) => onChange("greenhouseOpticalDepth", v)} />
         </>
       )}
@@ -188,12 +188,12 @@ export function PlanetAdvancedSection({
         )}
       </div>
       <div style={{ fontSize: 11, color: "#8b8fa3", marginBottom: 10 }}>
-        Earth defaults unless changed. Radius and gravity are fixed for a generated world; the
-        other forcing controls can also be edited live from Controls → Planet. These are
+        Earth defaults unless changed. These can also be edited on a generated world from
+        Controls → Planet. These are
         first-order proxies, not a full climate or planet-formation model.
       </div>
       <PlanetSlider label="Planet radius" value={values.planetRadiusKm} display={`${Math.round(values.planetRadiusKm)} km (${(values.planetRadiusKm / 6371).toFixed(2)} R⊕)`} min={2548.4} max={15927.5} step={50} note="Rescales geometry, cell areas, water volumes and ledgers as R², and interior depths as R." onChange={(v) => onChange("planetRadiusKm", v)} />
-      <PlanetSlider label="Surface gravity" value={values.surfaceGravityMS2} display={`${values.surfaceGravityMS2.toFixed(2)} m/s² (${(values.surfaceGravityMS2 / 9.81).toFixed(2)} g)`} min={1.962} max={29.43} step={0.05} note="Scales explicit g terms, erosion driving rates and crust/mantle thickness caps (clip(g⊕/g, 0.5–2.0))." onChange={(v) => onChange("surfaceGravityMS2", v)} />
+      <PlanetSlider label="Surface gravity" value={values.surfaceGravityMS2} display={`${values.surfaceGravityMS2.toFixed(2)} m/s² (${(values.surfaceGravityMS2 / 9.81).toFixed(2)} g)`} min={1.962} max={29.43} step={0.05} note="Sets the atmosphere's thickness and thermal winds; scales explicit g terms, erosion driving rates and crust/mantle thickness caps (clip(g⊕/g, 0.5–2.0))." onChange={(v) => onChange("surfaceGravityMS2", v)} />
       <AtmosphereAndAlbedoControls values={values} onChange={(k, v) => onChange(k, v)} />
       <PlanetSlider label="Water (× world baseline)" value={values.waterInventoryMultiplier} display={`${values.waterInventoryMultiplier.toFixed(2)}×`} min={0} max={5} step={0.05} note="0 is a dry world; live edits below trapped ice/lake water are rejected." onChange={(v) => onChange("waterInventoryMultiplier", v)} />
       <PlanetSlider label="Sun amount (bolometric)" value={values.solarMultiplier} display={`${values.solarMultiplier.toFixed(2)}×`} min={0.25} max={2} step={0.05} note="Fourth-root radiative scaling of the calibrated baseline." onChange={(v) => onChange("solarMultiplier", v)} />
@@ -232,8 +232,7 @@ export function PlanetControlsTab({
     <div>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10 }}>
         <span style={{ fontSize: 11, color: "#8b8fa3" }}>
-          Live planetary forcing controls. Changes apply to future climate and erosion steps;
-          radius and gravity are fixed at generation.
+          Live planetary controls. Changes apply to future climate and erosion steps.
         </span>
         {dirty && (
           <button
@@ -251,7 +250,7 @@ export function PlanetControlsTab({
         )}
       </div>
       <PlanetSlider label="Planet radius" value={values.planetRadiusKm} display={`${Math.round(values.planetRadiusKm)} km (${(values.planetRadiusKm / 6371).toFixed(2)} R⊕)`} min={2548.4} max={15927.5} step={50} note="Live-editable. Rescales geometry, cell areas, water volumes and ledgers as R²." onChange={(v) => onChange("planetRadiusKm", v)} />
-      <PlanetSlider label="Surface gravity" value={values.surfaceGravityMS2} display={`${values.surfaceGravityMS2.toFixed(2)} m/s² (${(values.surfaceGravityMS2 / 9.81).toFixed(2)} g)`} min={1.962} max={29.43} step={0.05} note="Live-editable. Rejected if existing crust/mantle columns exceed the new gravity cap." onChange={(v) => onChange("surfaceGravityMS2", v)} />
+      <PlanetSlider label="Surface gravity" value={values.surfaceGravityMS2} display={`${values.surfaceGravityMS2.toFixed(2)} m/s² (${(values.surfaceGravityMS2 / 9.81).toFixed(2)} g)`} min={1.962} max={29.43} step={0.05} note="Live-editable. Sets the atmosphere's thickness and thermal winds. Rejected if existing crust/mantle columns exceed the new gravity cap." onChange={(v) => onChange("surfaceGravityMS2", v)} />
       <AtmosphereAndAlbedoControls values={values} onChange={onChange} />
       <PlanetSlider label="Water (× world baseline)" value={values.waterInventoryMultiplier} display={`${values.waterInventoryMultiplier.toFixed(2)}×`} min={0} max={5} step={0.05} onChange={(v) => onChange("waterInventoryMultiplier", v)} />
       <PlanetSlider label="Star temperature" value={values.starTemperatureK} display={`${Math.round(values.starTemperatureK)} K`} min={2500} max={15000} step={100} onChange={(v) => onChange("starTemperatureK", v)} />
