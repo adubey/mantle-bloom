@@ -3330,6 +3330,25 @@ def render_png(
         png_bytes, _ = map_renderer.render(snap)
         assert png_bytes is not None
         return png_bytes
+    return render_python_png(
+        world, projection, view, width, height, view_rotation, show_mountains, show_plains_plateaus,
+        smooth_sea_ice, soft_sea_ice_edge,
+    )
+
+
+def render_python_png(
+    world: World,
+    projection: str,
+    view: str,
+    width: int,
+    height: int,
+    view_rotation: np.ndarray,
+    show_mountains: bool = False,
+    show_plains_plateaus: bool = False,
+    smooth_sea_ice: bool = True,
+    soft_sea_ice_edge: bool = True,
+) -> bytes:
+    """Render only with the Python drawing path, without preparing a detached snapshot."""
     if projection == projections.GLOBE:
         return _render_globe(
             world, view, width, height, view_rotation, show_mountains, show_plains_plateaus,
@@ -3657,6 +3676,28 @@ def render_png_base64(
 ) -> str:
     return base64.b64encode(
         render_png(
+            world, projection, view, width, height, view_rotation, show_mountains, show_plains_plateaus,
+            smooth_sea_ice, soft_sea_ice_edge,
+        )
+    ).decode("ascii")
+
+
+def render_python_png_base64(
+    world: World,
+    projection: str,
+    view: str,
+    width: int,
+    height: int,
+    view_rotation: np.ndarray | None = None,
+    show_mountains: bool = False,
+    show_plains_plateaus: bool = False,
+    smooth_sea_ice: bool = True,
+    soft_sea_ice_edge: bool = True,
+) -> str:
+    if view_rotation is None:
+        view_rotation = np.eye(3)
+    return base64.b64encode(
+        render_python_png(
             world, projection, view, width, height, view_rotation, show_mountains, show_plains_plateaus,
             smooth_sea_ice, soft_sea_ice_edge,
         )

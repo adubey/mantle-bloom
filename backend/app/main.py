@@ -2062,12 +2062,8 @@ def render(
         raise HTTPException(status_code=400, detail=f"width/height must be in [1, {MAX_RENDER_DIMENSION_PX}]")
     view_rotation = _parse_view_rotation(rotation)
 
-    from . import _render_rust
-
     if (
-        view in _render_rust.RUST_RENDER_VIEWS
-        and projection in _render_rust.RUST_RENDER_PROJECTIONS
-        and render_image.render_png is render_image._ORIG_RENDER_PNG
+        render_image.render_png is render_image._ORIG_RENDER_PNG
         and render_image.render_png_base64 is render_image._ORIG_RENDER_PNG_BASE64
     ):
         snap = None
@@ -2079,15 +2075,20 @@ def render(
             cached = _admin_preview(session, projection, view, width, height, view_rotation, custom_options)
             if cached is not None:
                 return {"projection": projection, "elapsed_years": world.elapsed_years, "image_base64": cached}
-            if world.climate_cache is not None:
-                elapsed_years = world.elapsed_years
-                snap = render_image.map_renderer.prepare(
-                    world,
-                    render_image.MapRenderRequest(
-                        projection, view, width, height, view_rotation,
-                        show_mountains, show_plains_plateaus, smooth_sea_ice, soft_sea_ice_edge,
-                    ),
+            elapsed_years = world.elapsed_years
+            snap = render_image.map_renderer.prepare(
+                world,
+                render_image.MapRenderRequest(
+                    projection, view, width, height, view_rotation,
+                    show_mountains, show_plains_plateaus, smooth_sea_ice, soft_sea_ice_edge,
+                ),
+            )
+            if snap is None:
+                cached = render_image.render_python_png_base64(
+                    world, projection, view, width, height, view_rotation, show_mountains, show_plains_plateaus,
+                    smooth_sea_ice, soft_sea_ice_edge,
                 )
+                return {"projection": projection, "elapsed_years": elapsed_years, "image_base64": cached}
         if snap is not None:
             # Permit taken only here, after the lock is released (see
             # _rust_render_permit): the snapshot is self-contained, so the
