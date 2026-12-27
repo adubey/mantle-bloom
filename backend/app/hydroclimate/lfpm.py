@@ -152,26 +152,42 @@ def solve_lfpm_humidity_rates(n, pairs, rates, beta, tau_c_s, tau_f_s, *,
                         preconditioner_seconds=preconditioner_seconds)
 
 
-def saturation_column(temp_c, mixing_depth_m=2000.0, surface_pressure_pa=None):
+def saturation_vapour_pressure_pa(temp_c):
+    """Magnus saturation vapour pressure over water, masked to zero below -200 °C.
+
+    The fit's denominator crosses zero near -243 °C; the masked region is far below any
+    supported climate.
+    """
+    temp_c = np.asarray(temp_c, dtype=float)
+    safe_temp = np.maximum(temp_c, -200.0)
+    return np.where(
+        temp_c < -200.0,
+        0.0,
+        610.94 * np.exp(17.625 * safe_temp / (safe_temp + 243.04)),
+    )
+
+
+def saturation_column(temp_c, mixing_depth_m=2000.0, surface_pressure_pa=None, *, atmosphere=None):
     """Return saturated water vapor in kg/m² at the bulk-layer temperature.
 
     The Earth-calibrated column is capped at `0.9 × min(surface pressure, 1 atm)`, which
     removes the dry-air-pressure pole near 128 °C without changing Earth-default arithmetic
     or making the column jump at the default pressure or at ~97 °C where the cap first binds
-    (RFC 0025 §2's "documented ceiling" guard; PR #1284 review). The Magnus fit is masked below -200 °C,
-    where its denominator crosses zero; that region is far below any supported climate. The
-    `101325.0` dry-air denominator is the Earth-1-atm reference rather than the live surface
-    pressure: MVS-1 does not rescale the vapour column with pressure, so the cap is what limits
-    high-pressure worlds (PR #1284 review).
+    (RFC 0025 §2's "documented ceiling" guard; PR #1284 review). The `101325.0` dry-air
+    denominator is the Earth-1-atm reference rather than the live surface pressure, so here
+    the cap is what limits high-pressure worlds (PR #1284 review).
+
+    A non-Earth `atmosphere` (`planet.HydrostaticAtmosphere`, #1287) instead returns its
+    active air mass times the saturation specific humidity at its own surface pressure, with
+    the ceiling at `0.9 p`.
     """
-    temp_c = np.asarray(temp_c, dtype=float)
+    e_sat = saturation_vapour_pressure_pa(temp_c)
+    if atmosphere is not None and not atmosphere.is_earth:
+        vapour = np.minimum(e_sat, 0.9 * atmosphere.pressure_pa)
+        humidity = 0.622 * vapour / (atmosphere.pressure_pa - 0.378 * vapour)
+        column = atmosphere.active_mass_kg_m2(mixing_depth_m) * humidity
+        return float(column) if column.ndim == 0 else column
     pressure = 101325.0 if surface_pressure_pa is None else max(float(surface_pressure_pa), 1e-6)
-    safe_temp = np.maximum(temp_c, -200.0)
-    e_sat = np.where(
-        temp_c < -200.0,
-        0.0,
-        610.94 * np.exp(17.625 * safe_temp / (safe_temp + 243.04)),
-    )
     capped = np.minimum(e_sat, 0.9 * min(pressure, 101325.0))
     column = (1.2 * mixing_depth_m) * 0.622 * capped / (101325.0 - 0.378 * capped)
     return float(column) if column.ndim == 0 else column

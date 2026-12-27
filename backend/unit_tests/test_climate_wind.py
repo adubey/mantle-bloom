@@ -12,6 +12,7 @@ import numpy as np
 import pytest
 
 from app.healpix_grid import build as build_healpix_grid
+from app import planet
 from app.hydroclimate import climate_grid, climate_wind
 
 
@@ -225,6 +226,7 @@ def test_wind_model_seam_and_input_validation():
             geom.grid.neighbour_dy_m,
             geom.grid.gradient_inv,
             7.2921e-5,
+            1.2,
         )
     with pytest.raises(ValueError, match="WindModel"):
         rust.solve_seasonal_winds_rs(
@@ -243,6 +245,7 @@ def test_wind_model_seam_and_input_validation():
             geom.grid.neighbour_dy_m,
             geom.grid.gradient_inv,
             7.2921e-5,
+            1.2,
         )
 
 
@@ -351,3 +354,49 @@ def test_thermal_anomalies_fallback_matches_uniform_gains():
         spectral_gain=0.85, land_spectral_gain=0.85, ocean_spectral_gain=0.85,
     )
     np.testing.assert_array_equal(fallback, explicit)
+
+
+# --- Issue #1287: surface pressure in the pressure-gradient balance ---
+
+
+def test_zonal_pressure_scales_perturbations_with_pressure_and_thermal_term_with_gravity():
+    z = np.linspace(-1.0, 1.0, 9)
+    anomaly = np.linspace(-5.0, 5.0, 9)
+    earth = climate_wind._zonal_surface_pressure(z, 0.3, anomaly, 70.0)
+    reference = planet.hydrostatic_atmosphere(1.01325, 9.81)
+    np.testing.assert_array_equal(
+        climate_wind._zonal_surface_pressure(z, 0.3, anomaly, 70.0, atmosphere=reference), earth,
+    )
+    thick = planet.hydrostatic_atmosphere(5.0, 9.81)
+    np.testing.assert_allclose(
+        climate_wind._zonal_surface_pressure(z, 0.3, anomaly, 70.0, atmosphere=thick),
+        earth * (5e5 / 101325.0), rtol=1e-12,
+    )
+    heavy = planet.hydrostatic_atmosphere(1.01325, 19.62)
+    np.testing.assert_allclose(
+        climate_wind._zonal_surface_pressure(z, 0.3, anomaly, 70.0, atmosphere=heavy),
+        earth - 70.0 * anomaly, rtol=1e-12,
+    )
+
+
+def test_compute_seasonal_winds_passes_pressure_and_density_to_the_balance():
+    geom = climate_wind.build_wind_geometry(8, (18, 36), broad_nside=4)
+    terrain = np.zeros(geom.grid.npix)
+    # A continent, so there is a zonal thermal anomaly for gravity to act on.
+    land = geom.grid.world_xyz[:, 0] > 0.3
+    params = climate_wind.SeasonalWindParams(broad_thermal_nside=4)
+
+    def solve(atmosphere):
+        return climate_wind.compute_seasonal_winds(
+            terrain, land, 23.5, geometry=geom, params=params, atmosphere=atmosphere,
+        )
+
+    earth = solve(None)
+    thick = solve(planet.hydrostatic_atmosphere(5.0, 9.81))
+    heavy = solve(planet.hydrostatic_atmosphere(1.01325, 19.62))
+    for base, scaled, gravity in zip(earth.seasons, thick.seasons, heavy.seasons, strict=True):
+        # At fixed gravity and temperature pattern pressure and density cancel.
+        np.testing.assert_allclose(scaled.u, base.u, rtol=1e-9, atol=1e-9)
+        np.testing.assert_allclose(scaled.v, base.v, rtol=1e-9, atol=1e-9)
+        assert scaled.max_force_residual < 1e-12
+        assert not np.allclose(gravity.u, base.u)

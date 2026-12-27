@@ -40,6 +40,16 @@ GRAVITATIONAL_CONSTANT_M3_KG_S2 = 6.67430e-11
 EARTH_MASS_KG = 5.9722e24
 WATER_TRIPLE_POINT_BAR = 0.006113
 
+# Hydrostatic reference atmosphere (#1287, RFC 0025 §2 follow-up). The wind and moisture
+# solvers were calibrated with 1.2 kg/m³ at 1 atm, so the uniform reference temperature is
+# the one at which dry air has that density.
+EARTH_ATMOSPHERE_PRESSURE_PA = 101325.0
+EARTH_AIR_DENSITY_KG_M3 = 1.2
+DRY_AIR_GAS_CONSTANT_J_KG_K = 287.05
+REFERENCE_AIR_TEMPERATURE_K = EARTH_ATMOSPHERE_PRESSURE_PA / (
+    DRY_AIR_GAS_CONSTANT_J_KG_K * EARTH_AIR_DENSITY_KG_M3
+)
+
 # Radiative/greenhouse/star design choices (RFC 0025 §2/§4/§10).
 RADIATIVE_FACTOR_MIN = 0.35
 RADIATIVE_FACTOR_MAX = 1.6
@@ -1078,6 +1088,73 @@ def pressure_factor(world: "World | None") -> float:
         return 1.0
     factor = (pressure / EARTH_ATMOSPHERE_PRESSURE_BAR) ** (-PRESSURE_SEASONAL_DAMPING_EXPONENT)
     return float(min(max(factor, PRESSURE_FACTOR_RANGE[0]), PRESSURE_FACTOR_RANGE[1]))
+
+
+@dataclass(frozen=True)
+class HydrostaticAtmosphere:
+    """A dry, isothermal ideal-gas atmosphere in hydrostatic balance (#1287).
+
+    Derived from a world's pressure and gravity, never persisted. At exactly Earth's values
+    the density and column mass are the solvers' original literals, so default worlds keep
+    their arithmetic bit for bit.
+    """
+
+    pressure_pa: float
+    gravity_m_s2: float
+
+    def __post_init__(self) -> None:
+        for name in ("pressure_pa", "gravity_m_s2"):
+            value = getattr(self, name)
+            if not math.isfinite(value) or value <= 0.0:
+                raise ValueError(f"{name} must be finite and positive, got {value!r}")
+
+    @property
+    def is_earth(self) -> bool:
+        return (
+            self.pressure_pa == EARTH_ATMOSPHERE_PRESSURE_PA
+            and self.gravity_m_s2 == EARTH_GRAVITY_M_S2
+        )
+
+    @property
+    def density_kg_m3(self) -> float:
+        """Ideal-gas density at the reference temperature."""
+        if self.pressure_pa == EARTH_ATMOSPHERE_PRESSURE_PA:
+            return EARTH_AIR_DENSITY_KG_M3
+        return self.pressure_pa / (DRY_AIR_GAS_CONSTANT_J_KG_K * REFERENCE_AIR_TEMPERATURE_K)
+
+    @property
+    def scale_height_m(self) -> float:
+        return DRY_AIR_GAS_CONSTANT_J_KG_K * REFERENCE_AIR_TEMPERATURE_K / self.gravity_m_s2
+
+    def pressure_at_pa(self, height_m: float) -> float:
+        """Barometric pressure `height_m` above the surface."""
+        return self.pressure_pa * math.exp(-height_m / self.scale_height_m)
+
+    def active_mass_kg_m2(self, mixing_depth_m: float) -> float:
+        """Air mass of the moisture column, bounded by the whole atmosphere `p / g`.
+
+        `mixing_depth_m` is the Earth calibration `M⊕ = 1.2 × mixing_depth_m`. It fixes a
+        geometric depth on Earth, which is then integrated through this atmosphere.
+        """
+        if self.is_earth:
+            return EARTH_AIR_DENSITY_KG_M3 * mixing_depth_m
+        earth = HydrostaticAtmosphere(EARTH_ATMOSPHERE_PRESSURE_PA, EARTH_GRAVITY_M_S2)
+        if not 0.0 < mixing_depth_m < earth.scale_height_m:
+            raise ValueError(
+                f"mixing_depth_m must be in (0, {earth.scale_height_m:.1f}), got {mixing_depth_m!r}"
+            )
+        depth_m = -earth.scale_height_m * math.log1p(-mixing_depth_m / earth.scale_height_m)
+        return self.pressure_pa / self.gravity_m_s2 * -math.expm1(-depth_m / self.scale_height_m)
+
+
+def hydrostatic_atmosphere(pressure_bar: float, gravity: float) -> HydrostaticAtmosphere:
+    """Build the reference atmosphere from a surface pressure in bar and gravity in m/s²."""
+    pressure_pa = (
+        EARTH_ATMOSPHERE_PRESSURE_PA
+        if pressure_bar == EARTH_ATMOSPHERE_PRESSURE_BAR
+        else pressure_bar * 1e5
+    )
+    return HydrostaticAtmosphere(float(pressure_pa), float(gravity))
 
 
 def tidal_index(world: "World | None") -> float:
