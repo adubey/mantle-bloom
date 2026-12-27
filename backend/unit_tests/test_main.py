@@ -2781,6 +2781,8 @@ def test_controls_time_step_and_stop_mode_round_trip_and_validation(client, vali
     ):
         bad = client.post("/world/controls", json=bad_payload)
         assert bad.status_code == 400
+        (field,) = bad_payload
+        assert field in bad.json()["detail"]
 
 
 def test_controls_debug_diagnostics_round_trip(client, validation_world):
@@ -2832,7 +2834,9 @@ def test_controls_fault_deformation_mode_toggle_and_validation(client, validatio
         assert resp.json()["fault_deformation_mode"] == mode
         assert world.fault_deformation_mode == mode
 
-    assert client.post("/world/controls", json={"fault_deformation_mode": "nonsense"}).status_code == 400
+    bad = client.post("/world/controls", json={"fault_deformation_mode": "nonsense"})
+    assert bad.status_code == 400
+    assert "fault_deformation_mode" in bad.json()["detail"]
 
 
 def test_controls_split_method_toggle_and_validation(client, validation_world):
@@ -2848,11 +2852,15 @@ def test_controls_split_method_toggle_and_validation(client, validation_world):
         # Omitting split_method leaves the current setting untouched.
         assert client.post("/world/controls", json={}).json()["split_method"] == method
 
-    assert client.post("/world/controls", json={"split_method": "nonsense"}).status_code == 400
+    bad = client.post("/world/controls", json={"split_method": "nonsense"})
+    assert bad.status_code == 400
+    assert "split_method" in bad.json()["detail"]
     assert world.split_method == "great_circle"
 
     world.rift_line_params = {"not_a_knob": 1.0}
-    assert client.post("/world/controls", json={"split_method": "rift_lines"}).status_code == 400
+    bad = client.post("/world/controls", json={"split_method": "rift_lines"})
+    assert bad.status_code == 400
+    assert "not_a_knob" in bad.json()["detail"]
     assert world.split_method == "great_circle"
 
 
@@ -2866,7 +2874,9 @@ def test_controls_node_cloud_resample_mode_toggle_and_validation(client, validat
         assert resp.json()["node_cloud_resample_mode"] == mode
         assert world.node_cloud_resample_mode == mode
 
-    assert client.post("/world/controls", json={"node_cloud_resample_mode": "nonsense"}).status_code == 400
+    bad = client.post("/world/controls", json={"node_cloud_resample_mode": "nonsense"})
+    assert bad.status_code == 400
+    assert "node_cloud_resample_mode" in bad.json()["detail"]
 
 
 def test_earthquakes_endpoint(client):
@@ -3714,6 +3724,7 @@ def test_controls_reject_invalid_solar_before_mutating(client, validation_world)
     before_cache = world.climate_cache
     response = client.post(f"/worlds/{_default_session.world_id}/controls", json={"solar_multiplier": -1.0})
     assert response.status_code == 400
+    assert "solar_multiplier" in response.json()["detail"]
     assert world.solar_multiplier == before_solar
     assert world.climate_cache is before_cache
     # Queued validation also rejects before applying any mutation.
@@ -3722,6 +3733,7 @@ def test_controls_reject_invalid_solar_before_mutating(client, validation_world)
         main._validate_controls_request(req)
     except main.HTTPException as exc:
         assert exc.status_code == 400
+        assert "solar_multiplier" in exc.detail
     else:
         raise AssertionError("expected HTTP 400")
     assert world.solar_multiplier == before_solar
