@@ -232,8 +232,7 @@ export function PlanetControlsTab({
     <div>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10 }}>
         <span style={{ fontSize: 11, color: "#8b8fa3" }}>
-          Live planetary forcing controls. Changes apply to future climate and erosion steps;
-          radius and gravity are fixed at generation.
+          Live planetary controls. Changes apply to future climate and erosion steps.
         </span>
         {dirty && (
           <button
@@ -251,7 +250,7 @@ export function PlanetControlsTab({
         )}
       </div>
       <PlanetSlider label="Planet radius" value={values.planetRadiusKm} display={`${Math.round(values.planetRadiusKm)} km (${(values.planetRadiusKm / 6371).toFixed(2)} R⊕)`} min={2548.4} max={15927.5} step={50} note="Live-editable. Rescales geometry, cell areas, water volumes and ledgers as R²." onChange={(v) => onChange("planetRadiusKm", v)} />
-      <PlanetSlider label="Surface gravity" value={values.surfaceGravityMS2} display={`${values.surfaceGravityMS2.toFixed(2)} m/s² (${(values.surfaceGravityMS2 / 9.81).toFixed(2)} g)`} min={1.962} max={29.43} step={0.05} note="Live-editable. Rejected if existing crust/mantle columns exceed the new gravity cap." onChange={(v) => onChange("surfaceGravityMS2", v)} />
+      <PlanetSlider label="Surface gravity" value={values.surfaceGravityMS2} display={`${values.surfaceGravityMS2.toFixed(2)} m/s² (${(values.surfaceGravityMS2 / 9.81).toFixed(2)} g)`} min={1.962} max={29.43} step={0.05} note="Live-editable. Sets the atmosphere's thickness and thermal winds. Rejected if existing crust/mantle columns exceed the new gravity cap." onChange={(v) => onChange("surfaceGravityMS2", v)} />
       <AtmosphereAndAlbedoControls values={values} onChange={onChange} />
       <PlanetSlider label="Water (× world baseline)" value={values.waterInventoryMultiplier} display={`${values.waterInventoryMultiplier.toFixed(2)}×`} min={0} max={5} step={0.05} onChange={(v) => onChange("waterInventoryMultiplier", v)} />
       <PlanetSlider label="Star temperature" value={values.starTemperatureK} display={`${Math.round(values.starTemperatureK)} K`} min={2500} max={15000} step={100} onChange={(v) => onChange("starTemperatureK", v)} />

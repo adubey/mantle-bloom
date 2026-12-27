@@ -60,6 +60,7 @@ def test_a_failed_intermediate_solve_fails_the_repeatability_section(monkeypatch
 
 
 CLEAN_STEP = {
+    "nonnegative": True, "wind_finite": True, "published_fields_ok": True,
     "ledger_residual": 1e-12, "linear_residual": 1e-9, "closure_iterations": 9,
     "interface_residual": 0.0, "parent_residual": 0.0, "wind_force_residual": 1e-15,
     "strict_retries": 0, "seed_failures": 0,
@@ -119,3 +120,70 @@ def test_a_failed_repeat_fails_the_timing_section(monkeypatch, failing):
 
     _fake_solver(monkeypatch, failing)
     assert planet_pressure_checks._timing(SimpleNamespace(), 0.5)["pass"] is (failing is None)
+
+
+@pytest.mark.parametrize("fault", [None, "vapour", "current", "humidity", "temperature"])
+def test_stepped_rejects_a_bad_first_step_followed_by_a_clean_one(monkeypatch, fault):
+    from types import SimpleNamespace
+
+    steps = []
+
+    def cache(bad):
+        fields = {name: np.ones((2, 2)) for name in (
+            "air_temperature_c", "ocean_temperature_c", "humidity_g_kg", "precipitation_mm",
+            "wind_u", "wind_v", "current_u", "current_v",
+        )}
+        if bad == "current":
+            fields["current_u"] = np.full((2, 2), np.nan)
+        if bad == "humidity":
+            fields["humidity_g_kg"] = np.full((2, 2), -1.0)
+        if bad == "temperature":
+            fields["air_temperature_c"] = np.full((2, 2), 600.0)
+        return SimpleNamespace(lat_deg=np.array([45.0, -45.0]), **fields)
+
+    def moisture(winds):
+        bad = fault == "vapour" and len(steps) == 1
+        vapour = np.array([-1.0 if bad else 1.0])
+        water = SimpleNamespace(
+            vapor_kg_m2=vapour, cloud_kg_m2=np.zeros(1), evaporation_kg_m2_s=np.zeros(1),
+            precipitation_kg_m2_s=np.zeros(1), relative_ledger_residual=0.0,
+        )
+        season = SimpleNamespace(
+            water=water, relative_linear_residual=0.0, closure_iterations=1,
+            strict_retry=False, seed_failures=0,
+        )
+        return SimpleNamespace(seasons=(season,), interface_residual=0.0, max_parent_transfer_residual=0.0)
+
+    def step(world, _dt):
+        steps.append(None)
+        wind = SimpleNamespace(u=np.zeros(1), v=np.zeros(1), max_force_residual=0.0)
+        planet_pressure_checks.climate_moisture.compute_seasonal_moisture((wind,))
+        world.climate_cache = cache(fault if len(steps) == 1 else None)
+
+    monkeypatch.setattr(planet_pressure_checks.climate_moisture, "compute_seasonal_moisture", moisture)
+    monkeypatch.setattr(planet_pressure_checks.world_mod, "generate_world", lambda **_kw: SimpleNamespace())
+    monkeypatch.setattr(planet_pressure_checks.world_mod, "step_world", step)
+    report = planet_pressure_checks._stepped(1, 0.5)
+    assert report["cases"][0]["ok"] is (fault is None)
+    assert report["pass"] is (fault is None)
+
+
+@pytest.mark.parametrize("hydrostatic", [True, False])
+def test_the_general_probe_saturates_with_either_backend_signature(monkeypatch, hydrostatic):
+    from types import SimpleNamespace
+
+    import planet_parameters_probe as probe
+
+    seen = {}
+
+    def column(_temps, _hmix, **kwargs):
+        seen.update(kwargs)
+        return np.zeros(1)
+
+    planet = SimpleNamespace(effective_atmosphere=lambda _w: SimpleNamespace(pressure_bar=2.0))
+    if hydrostatic:
+        planet.world_atmosphere = lambda _w: "atmosphere"
+    monkeypatch.setattr(probe, "planet", planet)
+    monkeypatch.setattr(probe.lfpm, "saturation_column", column)
+    probe._saturation_columns(object(), np.zeros(1))
+    assert seen == ({"atmosphere": "atmosphere"} if hydrostatic else {"surface_pressure_pa": 2e5})

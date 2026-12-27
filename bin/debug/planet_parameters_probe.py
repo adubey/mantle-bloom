@@ -219,6 +219,16 @@ def probe_radiation_star(base: world_mod.World, seed: int, climate_density: floa
     }
 
 
+def _saturation_columns(world: world_mod.World, temperatures: np.ndarray) -> np.ndarray:
+    """The selected backend's saturation columns; `--backend-root` may predate #1287."""
+    hmix = climate_moisture.DEFAULT_MOISTURE_PARAMS.hmix_m
+    if hasattr(planet, "world_atmosphere"):
+        return lfpm.saturation_column(temperatures, hmix, atmosphere=planet.world_atmosphere(world))
+    return lfpm.saturation_column(
+        temperatures, hmix, surface_pressure_pa=planet.effective_atmosphere(world).pressure_bar * 1e5,
+    )
+
+
 def probe_joint_extremes(base: world_mod.World, climate_density: float) -> dict:
     rows = []
     for star_temp in (2500.0, 15000.0):
@@ -243,10 +253,7 @@ def probe_joint_extremes(base: world_mod.World, climate_density: float) -> dict:
             temperatures = np.concatenate((
                 fields.air_temperature_c.ravel(), fields.ocean_temperature_c.ravel(),
             ))
-            column = lfpm.saturation_column(
-                temperatures, climate_moisture.DEFAULT_MOISTURE_PARAMS.hmix_m,
-                atmosphere=planet.world_atmosphere(base),
-            )
+            column = _saturation_columns(base, temperatures)
             warnings = planet.validity_warnings(base)
             max_temp = sea_level_max_c(base)
             boiling_expected = max_temp > planet.boiling_point_c(pressure)

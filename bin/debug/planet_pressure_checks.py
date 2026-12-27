@@ -407,6 +407,23 @@ def _outcome(row: dict) -> dict:
     return {key: row[key] for key in ("case", "ok", "strict_retries", "seed_failures", "error") if key in row}
 
 
+def published_fields_pass(cache) -> bool:
+    """Whether a published climate is finite, nonnegative and within 0 to 800 K."""
+    if cache is None or not all(
+        np.isfinite(getattr(cache, field)).all()
+        for field in ("air_temperature_c", "ocean_temperature_c", "humidity_g_kg",
+                      "precipitation_mm", "wind_u", "wind_v", "current_u", "current_v")
+    ):
+        return False
+    return bool(
+        cache.humidity_g_kg.min() >= 0.0 and cache.precipitation_mm.min() >= 0.0
+        and all(
+            -273.15 < field.min() and field.max() <= 526.85
+            for field in (cache.air_temperature_c, cache.ocean_temperature_c)
+        )
+    )
+
+
 def _recorded_step(world: world_mod.World, dt_years: float) -> list[dict]:
     """Step once, recording every moisture solve the step makes (warm start and lagged rain intact)."""
     solves: list[dict] = []
@@ -415,7 +432,14 @@ def _recorded_step(world: world_mod.World, dt_years: float) -> list[dict]:
     def recording(*args, **kwargs):
         result = real(*args, **kwargs)
         seasons = result.seasons
+        water = [s.water for s in seasons]
         solves.append({
+            "nonnegative": all(
+                np.isfinite(field).all() and field.min() >= 0.0
+                for w in water
+                for field in (w.vapor_kg_m2, w.cloud_kg_m2, w.evaporation_kg_m2_s, w.precipitation_kg_m2_s)
+            ),
+            "wind_finite": all(np.isfinite(wind.u).all() and np.isfinite(wind.v).all() for wind in args[0]),
             "ledger_residual": max(s.water.relative_ledger_residual for s in seasons),
             "linear_residual": max(s.relative_linear_residual for s in seasons),
             "closure_iterations": max(s.closure_iterations for s in seasons),
@@ -432,13 +456,18 @@ def _recorded_step(world: world_mod.World, dt_years: float) -> list[dict]:
         world_mod.step_world(world, dt_years)
     finally:
         climate_moisture.compute_seasonal_moisture = real
+    # Checked now, before the next step overwrites the cache.
+    published = published_fields_pass(world.climate_cache)
+    for row in solves:
+        row["published_fields_ok"] = published
     return solves
 
 
 def step_passes(solves: list[dict]) -> bool:
     """Whether a step solved its climate and every solve is within the RFC's limits."""
     return bool(solves) and all(
-        row["ledger_residual"] < 1e-8 and row["linear_residual"] <= 1e-8
+        row["nonnegative"] and row["wind_finite"] and row["published_fields_ok"]
+        and row["ledger_residual"] < 1e-8 and row["linear_residual"] <= 1e-8
         and row["closure_iterations"] <= 200 and row["interface_residual"] < 1e-12
         and row["parent_residual"] < 1e-12 and row["wind_force_residual"] < 1e-12
         and row["strict_retries"] == 0 and row["seed_failures"] == 0
@@ -469,11 +498,7 @@ def _stepped(seed: int, climate_density: float) -> dict:
             "seconds_for_two_1myr_steps": time.perf_counter() - started,
             "precipitation_mean_mm": None if cache is None else _area_mean(cache.precipitation_mm, cache.lat_deg),
             "steps": steps,
-            "ok": bool(all(step_passes(step) for step in steps) and cache is not None and all(
-                np.isfinite(getattr(cache, field)).all()
-                for field in ("air_temperature_c", "ocean_temperature_c", "humidity_g_kg",
-                              "precipitation_mm", "wind_u", "wind_v", "current_u", "current_v")
-            ) and cache.humidity_g_kg.min() >= 0.0 and cache.precipitation_mm.min() >= 0.0),
+            "ok": all(step_passes(step) for step in steps),
         })
     return {"pass": all(row["ok"] for row in rows), "cases": rows}
 
