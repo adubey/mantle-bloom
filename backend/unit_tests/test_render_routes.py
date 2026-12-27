@@ -27,9 +27,17 @@ pytestmark = pytest.mark.usefixtures("climate_on")
 def test_map_renderer_prepares_under_lock_and_renders_snapshot_after(monkeypatch):
     session = SimpleNamespace(
         lock=threading.Lock(),
-        world=SimpleNamespace(climate_cache=object(), elapsed_years=42.0),
+        world=SimpleNamespace(climate_cache=None, elapsed_years=42.0),
         is_public=False,
     )
+    permit = {"active": False}
+
+    class Permit:
+        def __enter__(self):
+            permit["active"] = True
+
+        def __exit__(self, *_exc):
+            permit["active"] = False
 
     class TinyRenderer:
         def prepare(self, world, request):
@@ -41,15 +49,47 @@ def test_map_renderer_prepares_under_lock_and_renders_snapshot_after(monkeypatch
         def render(self, snapshot, *, want_rgb=False):
             assert snapshot == "detached snapshot"
             assert not session.lock.locked()
+            assert permit["active"]
             return b"snapshot png", None
 
     monkeypatch.setattr(main, "_session_or_404", lambda _world_id: session)
+    monkeypatch.setattr(main, "_rust_render_permit", Permit)
     monkeypatch.setattr(render_image, "map_renderer", TinyRenderer())
 
     response = main.render("tiny-world", view="elevation", width=80, height=40)
 
     assert response["elapsed_years"] == 42.0
     assert base64.b64decode(response["image_base64"]) == b"snapshot png"
+
+
+def test_map_renderer_fallback_for_unsupported_view_stays_under_lock(monkeypatch):
+    session = SimpleNamespace(
+        lock=threading.Lock(),
+        world=SimpleNamespace(climate_cache=None, elapsed_years=17.0),
+        is_public=False,
+    )
+    prepare_calls = []
+
+    class TinyRenderer:
+        def prepare(self, world, request):
+            assert session.lock.locked()
+            prepare_calls.append(request.view)
+            return None
+
+    def python_fallback(world, projection, view, width, height, *options):
+        assert session.lock.locked()
+        assert view == "plates"
+        return base64.b64encode(b"python png").decode("ascii")
+
+    monkeypatch.setattr(main, "_session_or_404", lambda _world_id: session)
+    monkeypatch.setattr(render_image, "map_renderer", TinyRenderer())
+    monkeypatch.setattr(render_image, "render_python_png_base64", python_fallback)
+
+    response = main.render("tiny-world", view="plates", width=80, height=40)
+
+    assert prepare_calls == ["plates"]
+    assert response["elapsed_years"] == 17.0
+    assert base64.b64decode(response["image_base64"]) == b"python png"
 
 
 def test_http_render_endpoint_answers_while_another_world_steps():
