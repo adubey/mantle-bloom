@@ -9,12 +9,13 @@ import pytest
 
 from app import (
     lithosphere,
+    node_sampling,
     persistence,
     plates as plates_mod,
     surface_parity as sp,
     surface_parity_gates as gates,
 )
-from app.hydroclimate import eustasy
+from app.hydroclimate import climate, eustasy
 from app.elevation_lines import line_spacing_rad
 from app.plates import gather_node_positions
 from app.sparse_quad_patch import PlateWithSparseQuadPatch
@@ -266,11 +267,13 @@ def test_state_hash_ignores_caches_but_not_fields():
 def test_instrumentation_restores_everything_it_patched():
     originals = {(id(owner), name): (owner.__dict__[name] if isinstance(owner, type) else getattr(owner, name)) for owner, name, _ in sp._PHASES}
     instrumentation = sp.Instrumentation()
+    original_tree = node_sampling.cached_node_position_tree
     with instrumentation.installed():
-        assert plates_mod.cached_node_position_tree is not originals.get((id(plates_mod), "cached_node_position_tree"))
+        assert node_sampling.cached_node_position_tree is not original_tree
         plate = _cap()
         plate.get_node_kdtree()
         plate.get_node_kdtree()
+    assert node_sampling.cached_node_position_tree is original_tree
     for owner, name, _ in sp._PHASES:
         current = owner.__dict__[name] if isinstance(owner, type) else getattr(owner, name)
         assert current is originals[(id(owner), name)]
@@ -498,3 +501,15 @@ def test_stranded_basins_instrumentation_and_profile_phase():
     assert target in text
     mod_name, attr_name = target.split(":")
     assert getattr(importlib.import_module(mod_name), attr_name) is original
+
+@pytest.mark.parametrize(("mode", "counter"), [("kdtree", "world_node_kdtree"), ("healpix", "world_node_healpix")])
+def test_climate_index_counts_include_hits_and_size_replacements(mode, counter):
+    world = World(seed=0, plates=[_cap()], node_cloud_resample_mode=mode)
+    points, _ = gather_node_positions(world.plates)
+    instrumentation = sp.Instrumentation()
+    with instrumentation.installed():
+        node_sampling.current_sampler(world, points[:-1])
+        for _ in range(2):
+            climate._sample_elevation_and_crust(world, points[:2].reshape(1, 2, 3))
+    assert instrumentation.index_builds[counter] == 2
+    assert instrumentation.index_hits[counter] == 1

@@ -8,7 +8,8 @@ import numpy as np
 import pytest
 from app import globe_mesh, globe_mesh_core, plates, render_image
 from app.hydroclimate import biomes, hydrology
-from app.world import generate_world
+from app.world import World, generate_world
+from .quad_fixtures import node_points, quad_plate
 
 from .conftest import climate_enabled
 from .globe_fixtures import GOLDEN_FIXTURE, GOLDEN_HEADER, decode, fibonacci_sphere, octahedron_mesh_and_attributes
@@ -252,3 +253,17 @@ def test_encode_rejects_an_unknown_field():
 
 if __name__ == "__main__":
     write_golden_fixture()
+
+@pytest.mark.parametrize(("mode", "expected"), [("kdtree", [11, 0, 1, 5, 7, 0]), ("healpix", [0] * 6)])
+def test_node_selection_and_terrain_flags_match_each_modes_baseline(mode, expected):
+    # Captured at b65af81f (#1374). All twelve nodes share one coarse pixel,
+    # but the 50 km relief search still distinguishes the plain from the ridge.
+    from app.hydroclimate import climate
+
+    plate = quad_plate(1, rows=range(3), n=240, elevation=np.tile([-10., 100., 120., 800.], 3))
+    world = World(seed=1, plates=[plate], node_cloud_resample_mode=mode)
+    xyz = node_points(plate)[[11, 0, 1, 5, 7, 0]]
+    np.testing.assert_array_equal(render_image._nearest_node_indices(world, xyz), expected)
+    np.testing.assert_array_equal(globe_mesh._terrain_flags(world), [0, 32, 16, 16] * 3)
+    sampled = climate._sample_elevation_and_crust_with_indices(world, xyz.reshape(2, 3, 3))
+    np.testing.assert_array_equal(sampled[5], expected)

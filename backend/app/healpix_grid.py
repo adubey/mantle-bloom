@@ -390,6 +390,7 @@ class NodePixelIndex:
     grid: HealpixGrid
     pixel_to_node: np.ndarray  # (npix,) int64, indices into whatever point cloud built this
     fill_rounds_used: int
+    source_count: int
 
     def query(self, points_xyz: np.ndarray, workers: int | None = None) -> tuple[None, np.ndarray]:
         """Matches `cKDTree.query`'s `(distances, indices)` return shape -- `None` in place of
@@ -412,4 +413,4 @@ def build_node_pixel_index(grid: HealpixGrid, node_xyz: np.ndarray) -> NodePixel
     `World.node_healpix_grid_cache` vs. `World.node_healpix_index_cache`)."""
     pixel_to_node = scatter_node_indices(grid, node_xyz)
     filled, rounds_used = _wavefront_fill(grid, pixel_to_node)
-    return NodePixelIndex(grid=grid, pixel_to_node=filled, fill_rounds_used=rounds_used)
+    return NodePixelIndex(grid=grid, pixel_to_node=filled, fill_rounds_used=rounds_used, source_count=len(node_xyz))
