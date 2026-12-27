@@ -722,6 +722,13 @@ spatial_index.py   SpatialIndex, the shared 3D point index (#1042): `cKDTree`'s 
                    `Plate.get_node_kdtree`, `Plate.get_bounding_polygon_tree`,
                    `plates.cached_node_position_tree` and the climate, hydrology, erosion,
                    gap-fill, frontier-growth, merge and render point queries
+node_sampling.py   NodeSampler.indices maps (Q, 3) unit vectors to (Q,) source indices in
+                   query order. A nonempty cloud accepts zero queries. The default is an
+                   exact KD-tree. HEALPix uses the nearest filled pixel approximation.
+                   NeighborhoodIndex provides exact k-nearest and inclusive radius queries
+                   in unit-sphere chord distances. The provider reuses a world's settled
+                   positions until step or load, while the previous hydrology snapshot has
+                   its own identity-keyed caches and four times the HEALPix nside (#133).
 rust/src/tectonics.rs  native boundary selection, collision-front grouping, adaptive-cell gap
                    coverage, and magma destination and allocation kernels; the Python modules
                    own plate state and material bookkeeping (#1042)

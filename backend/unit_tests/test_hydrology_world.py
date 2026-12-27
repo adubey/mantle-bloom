@@ -1,6 +1,8 @@
 """Hydrology on a World: compute_hydrology over hand-built and generated worlds, and stepped
 worlds. The array-level contracts are in test_hydrology.py (#1184)."""
 
+from types import SimpleNamespace
+
 import numpy as np
 import pytest
 from app import geometry, lithosphere, trace
@@ -1273,7 +1275,7 @@ def test_sample_is_ocean_and_is_sea_healpix_mode_agree_closely_with_kdtree():
 
 
 def test_nearest_hydro_node_idx_cache_does_not_cross_contaminate_between_modes():
-    """The single-entry cache (`_LAST_NEAREST_HYDRO_NODE`) must key on `resample_mode` too --
+    """The single-entry snapshot query cache must key on `resample_mode` too --
     otherwise a "kdtree" call followed immediately by a "healpix" call against the identical
     `(hydro, query_xyz)` would incorrectly serve the first mode's stale result."""
     world = generate_world(31, num_plates=8)
@@ -2313,3 +2315,41 @@ def test_groundwater_bypass_closes_the_ledger_on_a_high_rim_between_pit_and_sea(
     assert ledger.groundwater_bypass_m3 > 0.0
     assert abs(ledger.residual_m3) <= 1e-9 * ledger.rain_m3
     assert ledger.groundwater_to_ocean_m3 <= ledger.ocean_export_m3
+
+@pytest.mark.parametrize(("mode", "expected", "ocean", "sea"), [
+    ("kdtree", [0, 1, 2, 3, 4, 6, 7, 9, 10, 11], [1, 0, 1, 0, 1, 1, 0, 0, 1, 0], [0, 1, 0, 0, 1, 0, 1, 0, 1, 0]),
+    ("healpix", [0, 0, 2, 2, 5, 5, 7, 9, 10, 11], [1, 1, 1, 1, 0, 0, 0, 0, 1, 0], [0, 0, 0, 0, 0, 0, 1, 0, 1, 0]),
+])
+def test_nearest_hydro_coastal_masks_match_baseline(mode, expected, ocean, sea, monkeypatch):
+    # Independent b65af81f outputs on an equatorial coastline (#1374).
+    from app import healpix_grid, spatial_index
+
+    def equator(degrees):
+        a = np.radians(degrees)
+        return np.stack([np.cos(a), np.sin(a), np.zeros_like(a)], axis=1)
+
+    hydro = SimpleNamespace(points=equator(np.arange(12) * 30 + 4), is_ocean=np.arange(12) % 2 == 0, is_sea=np.arange(12) % 3 == 1)
+    world = World(seed=1, plates=[], node_cloud_resample_mode=mode, hydrology_cache=hydro)
+    xyz = equator([8., 21., 52., 81., 136., 170., 203., 275., 304., 337.]).reshape(2, 5, 3)
+    index = spatial_index.SpatialIndex if mode == "kdtree" else healpix_grid.NodePixelIndex
+    original = index.query
+    calls = []
+
+    def query(self, rows, **kwargs):
+        calls.append(len(rows))
+        return original(self, rows, **kwargs)
+
+    monkeypatch.setattr(index, "query", query)
+    fallback = np.zeros((2, 5), dtype=bool)
+    np.testing.assert_array_equal(hydrology.sample_is_ocean(world, xyz, fallback), np.reshape(ocean, (2, 5)))
+    np.testing.assert_array_equal(hydrology.sample_is_sea(world, xyz, fallback), np.reshape(sea, (2, 5)))
+    np.testing.assert_array_equal(hydrology._nearest_hydro_node_idx(hydro, xyz, mode), expected)
+    assert calls == [10]
+
+
+@pytest.mark.parametrize("mode", ["kdtree", "healpix"])
+def test_empty_ice_snapshot_has_no_opening_frictional_heat(mode):
+    ice = SimpleNamespace(sliding_speed_m_per_yr=np.zeros(0), warm_based=np.zeros(0, dtype=bool))
+    hydro = SimpleNamespace(points=np.empty((0, 3)), ice=ice)
+    world = World(seed=0, plates=[], node_cloud_resample_mode=mode, hydrology_cache=hydro)
+    np.testing.assert_array_equal(hydrology._opening_frictional_heat(world, np.eye(3), np.zeros(3)), np.zeros(3))

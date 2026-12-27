@@ -790,3 +790,48 @@ def test_paused_climate_is_not_presented_and_is_not_saved():
     assert loaded.climate_cache is None and loaded.climate_cache_step is None
     loaded.simulate_climate_biomes = True
     assert climate.climate_availability(loaded) == "pending"
+
+
+def test_sample_elevation_with_independent_indices_only_samplers(monkeypatch):
+    from types import SimpleNamespace
+    from app import node_sampling
+    from .quad_fixtures import quad_plate
+
+    class FixtureSampler:
+        def __init__(self, order):
+            self.order = np.array(order)
+
+        def indices(self, xyz):
+            assert xyz.shape == (4, 3)
+            return self.order
+
+    plate = quad_plate(1, elevation=np.array([10., 20., 30., 40.]))
+    hydro = SimpleNamespace(points=np.eye(3), is_ocean=np.array([True, False, False]), is_sea=np.array([False, False, True]))
+    world = World(seed=1, plates=[plate], hydrology_cache=hydro)
+    monkeypatch.setattr(node_sampling, "current_sampler", lambda *_: FixtureSampler([3, 1, 1, 0]))
+    monkeypatch.setattr(node_sampling, "snapshot_sampler", lambda *_: FixtureSampler([0, 2, 1, 2]))
+    xyz = np.tile([1., 0., 0.], (2, 2, 1))
+    elevation, ocean, _, _, sea = climate._sample_elevation_and_crust(world, xyz)
+    np.testing.assert_array_equal(elevation, [[40., 20.], [20., 10.]])
+    np.testing.assert_array_equal(ocean, [[True, False], [False, False]])
+    np.testing.assert_array_equal(sea, [[False, True], [False, True]])
+    assert world.node_position_tree_cache is None
+
+
+@pytest.mark.parametrize("mode", ["kdtree", "healpix"])
+def test_sample_elevation_resize_discards_inactive_mode_index(mode):
+    from .quad_fixtures import node_points, quad_plate
+
+    plate = quad_plate(1, rows=range(3), n=240)
+    world = World(seed=0, plates=[plate], node_cloud_resample_mode=mode)
+    xyz = node_points(plate).reshape(3, 4, 3)
+    climate._sample_elevation_and_crust(world, xyz)
+    world.node_cloud_resample_mode = "kdtree" if mode == "healpix" else "healpix"
+    world.plates = [quad_plate(2)]
+    climate._sample_elevation_and_crust(world, xyz)
+    assert (world.node_position_tree_cache if mode == "kdtree" else world.node_healpix_index_cache) is None
+    world.plates = [quad_plate(3, rows=range(3), n=240, frame=np.diag([-1., -1., 1.]))]
+    world.node_cloud_resample_mode = mode
+    actual = climate._sample_elevation_and_crust_with_indices(world, xyz)[5]
+    fresh = World(seed=0, plates=world.plates, node_cloud_resample_mode=mode)
+    np.testing.assert_array_equal(actual, climate._sample_elevation_and_crust_with_indices(fresh, xyz)[5])

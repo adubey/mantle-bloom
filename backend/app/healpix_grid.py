@@ -304,7 +304,7 @@ def nside_for_node_count(n: int, oversample: int = 1) -> int:
     node count.
 
     `oversample` (must be a power of 2) multiplies the result beyond that 1:1 sizing --
-    `hydrology.py`'s ocean healpix grid passes `_OCEAN_NSIDE_OVERSAMPLE` (issue #133 phase 4):
+    the hydrology snapshot provider passes 4 (issue #133 phase 4):
     finer pixels bring "nearest filled HEALPix pixel" closer to "nearest node" specifically at
     coastlines, where phase 2 measured `is_ocean` disagreement concentrating. Left at 1 (a
     no-op) for every other caller, which weren't flagged as needing it."""
@@ -390,13 +390,13 @@ class NodePixelIndex:
     grid: HealpixGrid
     pixel_to_node: np.ndarray  # (npix,) int64, indices into whatever point cloud built this
     fill_rounds_used: int
+    source_count: int
 
     def query(self, points_xyz: np.ndarray, workers: int | None = None) -> tuple[None, np.ndarray]:
-        """Matches `cKDTree.query`'s `(distances, indices)` return shape -- `None` in place of
-        distances, since no caller of `render_image._node_cloud_and_tree` actually consumes
-        them (every real call site does `_, idx = tree.query(...)`). `workers` is accepted and
-        ignored: `ang2pix` is already parallelized internally in Rust, with no separate
-        per-call worker count to tune."""
+        """Return a placeholder distance and the filled pixel indices.
+
+        The sampling adapter discards distances. Rust selects its own parallelism.
+        """
         points_xyz = np.ascontiguousarray(points_xyz, dtype=np.float64)
         lon_rad = np.arctan2(points_xyz[:, 1], points_xyz[:, 0])
         lat_rad = np.arcsin(np.clip(points_xyz[:, 2], -1.0, 1.0))
@@ -412,4 +412,4 @@ def build_node_pixel_index(grid: HealpixGrid, node_xyz: np.ndarray) -> NodePixel
     `World.node_healpix_grid_cache` vs. `World.node_healpix_index_cache`)."""
     pixel_to_node = scatter_node_indices(grid, node_xyz)
     filled, rounds_used = _wavefront_fill(grid, pixel_to_node)
-    return NodePixelIndex(grid=grid, pixel_to_node=filled, fill_rounds_used=rounds_used)
+    return NodePixelIndex(grid=grid, pixel_to_node=filled, fill_rounds_used=rounds_used, source_count=len(node_xyz))

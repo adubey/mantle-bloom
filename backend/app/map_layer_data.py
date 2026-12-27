@@ -119,12 +119,12 @@ def _lattice(count: int) -> np.ndarray:
 def _plate_motion_data(world: World) -> dict:
     """One arrow per lattice point, along the velocity (omega x r) of the plate that owns the
     nearest node, centred on the point, with length proportional to speed."""
-    node_cloud = render_image._node_cloud_and_tree(world)
+    node_cloud = render_image._sampled_cloud(world)
     if node_cloud is None:
         return {"arrows": [], "swells": []}
-    _points, _elevation, owner, tree = node_cloud
+    _points, _elevation, owner, sampler = node_cloud
     seeds = _lattice(PLATE_MOTION_SEEDS)
-    _, nearest = tree.query(seeds)
+    nearest = sampler.indices(seeds)
     omegas = {p.plate_id: np.asarray(p.omega, dtype=float) for p in world.plates}
     arrows = []
     for seed, plate_id in zip(seeds, np.asarray(owner)[nearest]):
