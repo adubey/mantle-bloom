@@ -119,6 +119,7 @@ EXECUTED_BUT_NOT_FINGERPRINTED = {
     "backend/app/continental_ledger.py": "tectonic-mass bookkeeping inside apply_erosion, which a scenario never runs",
     "backend/app/faults.py": "earthquake-triggered landslides inside apply_erosion, which a scenario never runs",
     "backend/app/hydroclimate/stranded_basins.py": "argparse CLI and report formatting; imported only to resolve historical class paths (#1341)",
+    "backend/app/saved_fields.py": "save and replay field-omission metadata; it does not change simulation numbers (#1288)",
 }
 
 
