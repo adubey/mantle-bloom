@@ -1128,6 +1128,8 @@ class HydrostaticAtmosphere:
 
     def pressure_at_pa(self, height_m: float) -> float:
         """Barometric pressure `height_m` above the surface."""
+        if not math.isfinite(height_m) or height_m < 0.0:
+            raise ValueError(f"height_m must be finite and non-negative, got {height_m!r}")
         return self.pressure_pa * math.exp(-height_m / self.scale_height_m)
 
     def active_mass_kg_m2(self, mixing_depth_m: float) -> float:
@@ -1136,6 +1138,7 @@ class HydrostaticAtmosphere:
         `mixing_depth_m` is the Earth calibration `M⊕ = 1.2 × mixing_depth_m`. It fixes a
         geometric depth on Earth, which is then integrated through this atmosphere.
         """
+        require_positive_mixing_depth(mixing_depth_m)
         if self.is_earth:
             return EARTH_AIR_DENSITY_KG_M3 * mixing_depth_m
         earth = HydrostaticAtmosphere(EARTH_ATMOSPHERE_PRESSURE_PA, EARTH_GRAVITY_M_S2)
@@ -1145,6 +1148,11 @@ class HydrostaticAtmosphere:
             )
         depth_m = -earth.scale_height_m * math.log1p(-mixing_depth_m / earth.scale_height_m)
         return self.pressure_pa / self.gravity_m_s2 * -math.expm1(-depth_m / self.scale_height_m)
+
+
+def require_positive_mixing_depth(mixing_depth_m: float) -> None:
+    if not math.isfinite(mixing_depth_m) or mixing_depth_m <= 0.0:
+        raise ValueError(f"mixing_depth_m must be finite and positive, got {mixing_depth_m!r}")
 
 
 def hydrostatic_atmosphere(pressure_bar: float, gravity: float) -> HydrostaticAtmosphere:

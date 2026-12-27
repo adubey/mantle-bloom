@@ -3,6 +3,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from .. import planet
 from ..healpix_faces import HealpixFaces
 from .._native import require_rust
 from .lfpm_reference import LFPMReferenceResult
@@ -178,6 +179,7 @@ def saturation_column(temp_c, mixing_depth_m=2000.0, *, atmosphere=None):
     active air mass times the saturation specific humidity at its own surface pressure, with
     the ceiling at `0.9 p`.
     """
+    planet.require_positive_mixing_depth(mixing_depth_m)
     e_sat = saturation_vapour_pressure_pa(temp_c)
     if atmosphere is not None and not atmosphere.is_earth:
         vapour = np.minimum(e_sat, 0.9 * atmosphere.pressure_pa)

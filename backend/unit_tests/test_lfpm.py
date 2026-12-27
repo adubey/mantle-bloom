@@ -289,3 +289,12 @@ def test_invalid_parameters_rejected():
         lfpm.solve_lfpm(faces, 0, 0, 0, 1500, 1500)
     with pytest.raises(ValueError):
         lfpm.solve_lfpm(faces, 0, 0, 1, 1500, 1500, recycling=0.51)
+
+
+@pytest.mark.parametrize("depth", [0.0, -1.0, float("nan"), float("inf")])
+@pytest.mark.parametrize("pressure_bar", [None, 1.01325, 2.0])
+def test_saturation_column_rejects_nonpositive_and_nonfinite_depths(depth, pressure_bar):
+    atmosphere = None if pressure_bar is None else planet.hydrostatic_atmosphere(pressure_bar, 9.81)
+    with pytest.raises(ValueError, match="mixing_depth_m"):
+        lfpm.saturation_column(15.0, depth, atmosphere=atmosphere)
+

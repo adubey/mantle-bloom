@@ -399,4 +399,72 @@ def test_compute_seasonal_winds_passes_pressure_and_density_to_the_balance():
         np.testing.assert_allclose(scaled.u, base.u, rtol=1e-9, atol=1e-9)
         np.testing.assert_allclose(scaled.v, base.v, rtol=1e-9, atol=1e-9)
         assert scaled.max_force_residual < 1e-12
+        assert gravity.max_force_residual <= 1e-12
         assert not np.allclose(gravity.u, base.u)
+    explicit = solve(planet.hydrostatic_atmosphere(1.01325, 9.81))
+    for base, same in zip(earth.seasons, explicit.seasons, strict=True):
+        np.testing.assert_array_equal(same.u, base.u)
+        np.testing.assert_array_equal(same.v, base.v)
+
+
+def test_strong_gravity_forcing_still_closes_the_drag_balance():
+    geom = climate_wind.build_wind_geometry(32, (18, 36))
+    result = climate_wind.compute_seasonal_winds(
+        np.zeros(geom.grid.npix),
+        geom.grid.world_xyz[:, 0] > 0,
+        0.0,
+        geometry=geom,
+        atmosphere=planet.hydrostatic_atmosphere(1.01325, 29.43),
+    )
+    assert result.seasons[0].max_force_residual <= 1e-12
+
+
+@pytest.mark.parametrize("density", [0.0, -1.2, float("nan"), float("inf")])
+def test_native_wind_solver_rejects_invalid_air_density(density):
+    import mantle_bloom_rust as rust
+
+    geom = climate_wind.build_wind_geometry(8, (18, 36))
+    field = np.zeros(geom.grid.npix)
+    with pytest.raises(ValueError, match="air_density_kg_m3"):
+        rust.solve_seasonal_winds_rs(
+            0,
+            np.zeros((1, geom.grid.npix)),
+            *([field] * 7),
+            geom.grid.neighbours,
+            geom.grid.neighbour_valid,
+            geom.grid.neighbour_dx_m,
+            geom.grid.neighbour_dy_m,
+            geom.grid.gradient_inv,
+            7.2921e-5,
+            density,
+        )
+
+
+@pytest.mark.parametrize("density", [0.06, 1.2, 12.0])
+def test_flat_pressure_over_mountains_leaves_only_the_eddy_floor(density):
+    import mantle_bloom_rust as rust
+
+    geom = climate_wind.build_wind_geometry(8, (18, 36))
+    n = geom.grid.npix
+    terrain = 4000.0 * np.abs(geom.grid.world_xyz[:, 0])
+    u, v, _, _ = rust.solve_seasonal_winds_rs(
+        0,
+        np.full((1, n), 101300.0),
+        geom.grid.world_xyz[:, 2].copy(),
+        np.full(n, 0.0014),
+        np.ones(n),
+        np.zeros(n),
+        np.full(n, 1.8),
+        terrain,
+        terrain.copy(),
+        geom.grid.neighbours,
+        geom.grid.neighbour_valid,
+        geom.grid.neighbour_dx_m,
+        geom.grid.neighbour_dy_m,
+        geom.grid.gradient_inv,
+        7.2921e-5,
+        density,
+    )
+    np.testing.assert_array_equal(u, 0.0)
+    np.testing.assert_array_equal(v, 0.0)
+

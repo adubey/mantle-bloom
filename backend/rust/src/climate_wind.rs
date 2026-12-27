@@ -10,6 +10,10 @@ use rayon::prelude::*;
 const BASE_DRAG_PER_S: f64 = 2e-5;
 const BOUNDARY_LAYER_DEPTH_M: f64 = 1000.0;
 const NEWTON_DRAG_ITERS: usize = 7;
+// Strong forcing (high gravity) starts too far above the root for the fixed steps (#1287).
+// Only pixels still outside tolerance take these, so converged ones keep their arithmetic.
+const MAX_EXTRA_DRAG_ITERS: usize = 64;
+const DRAG_RESIDUAL_TOLERANCE: f64 = 1e-12;
 const BLOCKING_FROUDE_SCALE: f64 = 0.01;
 const MIN_RELIEF_M: f64 = 50.0;
 const MAX_BLOCKING_FACTOR: f64 = 0.85;
@@ -96,15 +100,28 @@ pub fn solve_pixel_balance(
     let f = 2.0 * omega_rad_s * z;
     let force = px.hypot(py) / air_density_kg_m3;
     let mut speed = force / f.hypot(BASE_DRAG_PER_S);
-    for _ in 0..NEWTON_DRAG_ITERS {
+    let newton_step = |speed: f64| {
         let drag = BASE_DRAG_PER_S + cd * speed / BOUNDARY_LAYER_DEPTH_M;
         let norm = f.hypot(drag);
         let denom = norm + speed * drag * cd / BOUNDARY_LAYER_DEPTH_M / norm;
-        speed = (speed - (speed * norm - force) / denom).max(0.0);
+        (speed - (speed * norm - force) / denom).max(0.0)
+    };
+    let relative_residual = |speed: f64| {
+        let norm = f.hypot(BASE_DRAG_PER_S + cd * speed / BOUNDARY_LAYER_DEPTH_M);
+        (speed * norm - force).abs() / force.max(1e-12)
+    };
+    for _ in 0..NEWTON_DRAG_ITERS {
+        speed = newton_step(speed);
+    }
+    let mut residual = relative_residual(speed);
+    for _ in 0..MAX_EXTRA_DRAG_ITERS {
+        if residual <= DRAG_RESIDUAL_TOLERANCE {
+            break;
+        }
+        speed = newton_step(speed);
+        residual = relative_residual(speed);
     }
     let drag = BASE_DRAG_PER_S + cd * speed / BOUNDARY_LAYER_DEPTH_M;
-    let norm = f.hypot(drag);
-    let residual = (speed * norm - force).abs() / force.max(1e-12);
     let den = air_density_kg_m3 * (f * f + drag * drag);
     let mut u = -(drag * px + f * py) / den;
     let mut v = -(drag * py - f * px) / den;
@@ -380,6 +397,15 @@ mod tests {
                 assert!(u > 0.0, "expected westerly u > 0 at z={z}, got {u}");
             }
             assert!(eff >= 1.8);
+        }
+    }
+
+    #[test]
+    fn drag_balance_converges_under_strong_forcing() {
+        for py in [0.01, 0.1, 10.0] {
+            let (_, _, _, residual) =
+                solve_pixel_balance(0.0, py, 0.0, 0.001367, 1.0, 0.0, 1.8, 0.0, 0.0, 0.0, 7.2921e-5, 1.2);
+            assert!(residual <= 1e-12, "residual {residual} at py={py}");
         }
     }
 
