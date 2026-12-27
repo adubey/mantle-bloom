@@ -1697,7 +1697,7 @@ def test_render_png_healpix_mode_renders_without_crashing_including_terrain_reli
     """Exercises every `_node_cloud_and_tree` consumer end-to-end under "healpix" mode via a
     real `render_png` call, including the Elevation view's relief toggles -- the one path
     (`_classify_terrain_relief`'s radius search) that can't go through a `NodePixelIndex` at
-    all and must fall back to `_relief_kdtree`'s own real `cKDTree`."""
+    all and must request an exact neighborhood index."""
     world = _world(seed=3, num_plates=8)
     world.node_cloud_resample_mode = "healpix"
     for view in ("elevation", "combined", "biome", "crustType"):
@@ -2074,3 +2074,127 @@ def test_volcano_marker_paints_plates_view_without_changing_elevation_render(def
         arr = np.asarray(image)
     volcano_rgb = np.array(render_image.VOLCANO_COLOR_RGB, dtype=np.uint8)
     assert np.any(np.all(arr == volcano_rgb, axis=-1))
+
+
+def test_node_cloud_resource_map_accepts_indices_only_sampler(monkeypatch):
+    from app import node_sampling
+
+    class FixtureSampler:
+        def indices(self, xyz):
+            assert xyz.shape == (6, 3)
+            return np.array([3, 0, 2, 2, 1, 3])
+
+    plate = quad_plate(1, soil_depth=np.array([10., 20., 30., 40.]), elevation=np.array([-1., 1., -1., 1.]))
+    world = World(seed=1, plates=[plate])
+    monkeypatch.setattr(node_sampling, "render_sampler", lambda *_: FixtureSampler())
+    fields = render_image._resource_fields(world, 2, 3)
+    np.testing.assert_array_equal(fields[3], [[False, True, True], [True, False, False]])
+    np.testing.assert_array_equal(fields[4], [[40., 10., 30.], [30., 20., 40.]])
+    assert world.node_kdtree_cache is world.node_position_tree_cache is None
+
+
+def test_node_cloud_tracks_mode_and_size_without_manual_clear():
+    plate = quad_plate(1, rows=range(3), n=240)
+    world = World(seed=1, plates=[plate])
+    points = plate.all_points_and_elevation()[0]
+    exact = render_image._node_cloud_and_tree(world)
+    assert render_image._node_cloud_and_tree(world) is exact
+    world.node_cloud_resample_mode = "healpix"
+    np.testing.assert_array_equal(render_image._nearest_node_indices(world, points), np.zeros(12))
+    pixels = render_image._node_cloud_and_tree(world)
+    assert pixels is not exact and pixels[3] is world.node_healpix_index_cache
+    world.node_cloud_resample_mode = "kdtree"
+    np.testing.assert_array_equal(render_image._nearest_node_indices(world, points), np.arange(12))
+    assert render_image._node_cloud_and_tree(world)[3] is exact[3]
+    world.plates = [quad_plate(2)]
+    assert render_image._node_cloud_and_tree(world)[3].n == 4
+    world.plates = []
+    assert render_image._node_cloud_and_tree(world) is None
+
+
+@pytest.mark.parametrize("mode", ["kdtree", "healpix"])
+def test_node_cloud_uses_one_exact_tree_for_climate_render_and_hillshade(mode, monkeypatch):
+    from app import globe_mesh, node_sampling
+
+    plate = quad_plate(1, rows=range(3), n=240, elevation=np.tile([10., 100., 120., 800.], 3))
+    world = World(seed=1, plates=[plate], node_cloud_resample_mode=mode)
+    points = plate.all_points_and_elevation()[0]
+    builds = []
+    init = node_sampling.SpatialIndex.__init__
+
+    def record(tree, xyz):
+        builds.append(tree)
+        init(tree, xyz)
+
+    monkeypatch.setattr(node_sampling.SpatialIndex, "__init__", record)
+    climate._sample_elevation_and_crust(world, points.reshape(3, 4, 3))
+    render_image._nearest_node_indices(world, points)
+    assert len(builds) == (1 if mode == "kdtree" else 0)
+    shade = render_image._hillshade_for_world(world)
+    assert np.ptp(shade) > 0
+    globe_mesh._terrain_flags(world)
+    assert len(builds) == 1
+    assert world.node_position_tree_cache[1] is builds[0]
+    node_sampling.invalidate_geometry(world)
+    assert world.node_hillshade_cache is None
+    assert world.node_kdtree_cache is world.node_position_tree_cache is world.node_healpix_index_cache is None
+    assert world.node_kdtree_relief_cache is None
+    plate.rotate(np.array([[0., -1., 0.], [1., 0., 0.], [0., 0., 1.]]))
+    render_image._hillshade_for_world(world)
+    assert len(builds) == 2
+    assert not np.array_equal(builds[0].data, builds[1].data)
+
+
+def test_hillshade_first_resize_and_empty_without_a_render_tuple():
+    world = World(seed=1, plates=[quad_plate(1)])
+    assert render_image._hillshade_for_world(world).shape == (4,)
+    assert world.node_kdtree_cache is None
+    world.plates = [quad_plate(2, rows=range(3), n=240)]
+    assert render_image._hillshade_for_world(world).shape == (12,)
+    world.plates = []
+    assert render_image._hillshade_for_world(world) is None
+
+
+@pytest.mark.parametrize("change", ["mode", "radius", "gravity"])
+def test_hillshade_recomputes_surface_but_reuses_tree(change):
+    from types import SimpleNamespace
+    from app import planet_transition
+
+    fields = {"elevation": np.tile([-10., 100., 120., 800.], 3)}
+    if change in ("mode", "gravity"):
+        fields = {"elevation": -200., "glacier_depth": np.arange(1., 13.) * 10.}
+    plate = quad_plate(1, rows=range(3), n=240, **fields)
+    world = World(seed=1, plates=[plate], node_cloud_resample_mode="healpix")
+    if change in ("mode", "gravity"):
+        points = plate.all_points_and_elevation()[0]
+        world.hydrology_cache = SimpleNamespace(points=points, is_ocean=np.arange(12) % 2 == 0)
+    before = render_image._hillshade_for_world(world)
+    assert render_image._hillshade_for_world(world) is before
+    tree = world.node_position_tree_cache[1]
+    if change == "mode":
+        world.node_cloud_resample_mode = "kdtree"
+    elif change == "gravity":
+        planet_transition.apply_geometry_transition(world, surface_gravity_m_s2=8.)
+    else:
+        world.planet_radius_km = 3200.
+    after = render_image._hillshade_for_world(world)
+    world.node_hillshade_cache = None
+    fresh = render_image._hillshade_for_world(world)
+    assert not np.array_equal(before, fresh)
+    np.testing.assert_array_equal(after, fresh)
+    assert world.node_position_tree_cache[1] is tree
+
+
+@pytest.mark.parametrize("mode", ["kdtree", "healpix"])
+def test_hillshade_observing_empty_drops_old_geometry_before_count_returns(mode):
+    fields = dict(rows=range(3), n=240, elevation=np.tile([100., 120., 800., 125.], 3))
+    world = World(seed=1, plates=[quad_plate(1, **fields)], node_cloud_resample_mode=mode)
+    render_image._hillshade_for_world(world)
+    original = world.node_position_tree_cache[1]
+    world.plates = []
+    assert render_image._hillshade_for_world(world) is None
+    world.plates = [quad_plate(2, frame=np.diag([-1., -1., 1.]), **fields)]
+    actual = render_image._hillshade_for_world(world)
+    assert world.node_position_tree_cache[1] is not original
+    fresh = World(seed=1, plates=world.plates, node_cloud_resample_mode=mode)
+    np.testing.assert_array_equal(actual, render_image._hillshade_for_world(fresh))

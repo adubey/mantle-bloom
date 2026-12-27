@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Literal
 
 import numpy as np
 
-from .. import climate_status, planet, plates, trace
+from .. import climate_status, node_sampling, planet, plates, trace
 from ..saved_fields import OMIT_WHEN_DEFAULT
 from ..spatial_index import SpatialIndex
 from . import _climate_rust, biomes, hydrology
@@ -245,6 +245,7 @@ def _sample_elevation_and_crust_with_indices(
     all_points, plates_in_order = node_cloud if node_cloud is not None else plates.gather_node_positions(world.plates)
     flat_xyz = world_xyz.reshape(-1, 3)
     if not plates_in_order:
+        node_sampling.invalidate_geometry(world)
         empty = np.zeros((height, width))
         return (
             empty, np.ones((height, width), dtype=bool), empty.copy(), empty.copy(),
@@ -254,11 +255,7 @@ def _sample_elevation_and_crust_with_indices(
     all_elev = plates.collect_all_elevation(plates_in_order)
     all_lake = plates.collect_all_lake_depth(plates_in_order)
     all_channel = plates.collect_all_channel_depth(plates_in_order)
-    if world.node_cloud_resample_mode == "healpix":
-        tree = plates.cached_node_healpix_index(world, all_points)
-    else:
-        tree = plates.cached_node_position_tree(world, all_points)
-    _, idx = tree.query(flat_xyz, workers=plates.query_workers(len(flat_xyz)))
+    idx = node_sampling.current_sampler(world, all_points).indices(flat_xyz)
     elevation = all_elev[idx].reshape(height, width)
     is_ocean = hydrology.sample_is_ocean(world, world_xyz, elevation <= world.sea_level_m, solver=True)
     lake_depth = all_lake[idx].reshape(height, width)
@@ -273,7 +270,7 @@ def _sample_elevation_and_crust(
     node_cloud: tuple[np.ndarray, list[plates.Plate]] | None = None,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """Nearest-elevation-node resample of the *current* plate state onto the climate grid --
-    same cKDTree technique render_image.py's _render_grid_arrays already uses. Returns
+    same node sampler as the maps. Returns
     (elevation_m, is_ocean, lake_depth_m, channel_depth_m, is_sea), all (H, W). `is_ocean` is
     elevation-derived (below world.sea_level_m, live-adjustable via POST /world/controls -- see
     World.sea_level_m) *and* connectivity-filtered to the world ocean

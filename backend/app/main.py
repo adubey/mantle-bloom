@@ -3146,12 +3146,13 @@ def _capture_controls_rollback(world: World, forcing_keys: tuple[str, ...]) -> d
             "reference_water_volume_m3": world.reference_water_volume_m3,
             "sea_level_m": world.sea_level_m,
             "water_inventory_multiplier": world.water_inventory_multiplier,
+            # Restore the routing used to ground the cached ice surface (#1374).
+            "hydrology_cache": hydro,
             "node_hillshade_cache": world.node_hillshade_cache,
             "land_kdtree_cache": world.land_kdtree_cache,
             "climate_cache": world.climate_cache,
             "climate_cache_step": world.climate_cache_step,
         },
-        "hydro": hydro,
         "is_ocean": None if hydro is None or getattr(hydro, "is_ocean", None) is None else hydro.is_ocean.copy(),
         "is_sea": None if hydro is None or getattr(hydro, "is_sea", None) is None else hydro.is_sea.copy(),
     }
@@ -3168,7 +3169,7 @@ def _restore_controls_rollback(world: World, saved: dict) -> None:
             setattr(world, name, old_val)
         elif name in vars(world):
             delattr(world, name)
-    hydro = saved["hydro"]
+    hydro = saved["scalars"]["hydrology_cache"]
     if hydro is not None:
         if saved["is_ocean"] is not None:
             hydro.is_ocean = saved["is_ocean"]

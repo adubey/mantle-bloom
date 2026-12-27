@@ -12,10 +12,9 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from . import geometry, planet, plates, projections
+from . import geometry, node_sampling, planet, plates, projections
 from .elevation_lines import line_spacing_rad
 from .hydroclimate import hydrology, ice_sheet
-from .spatial_index import SpatialIndex
 
 from ._native import require_rust
 
@@ -255,7 +254,9 @@ def build_render_snapshot(
     rot = np.eye(3, dtype=np.float64) if view_rotation is None else np.array(view_rotation, dtype=np.float64, copy=True)
     collected = plates.collect_all_points(world.plates)
     if collected is None:
+        node_sampling.invalidate_geometry(world)
         return None
+    node_sampling.retain_node_count(world, len(collected[0]))
     all_points, all_elevation, _owner = collected
     all_points = np.ascontiguousarray(all_points, dtype=np.float64)
     all_elevation = np.ascontiguousarray(all_elevation, dtype=np.float64)
@@ -276,8 +277,8 @@ def build_render_snapshot(
     channel_depth = None
     channel_width = None
     if view in ("combined", "elevation"):
-        cached_hs = getattr(world, "node_hillshade_cache", None)
-        if cached_hs is not None and len(cached_hs) == len(all_points):
+        cached_hs = render_image._cached_hillshade(world, len(all_points))
+        if cached_hs is not None:
             hillshade = np.array(cached_hs, dtype=np.float64, copy=True)
         else:
             channel_depth = np.ascontiguousarray(plates.collect_all_channel_depth(world.plates), dtype=np.float64)
@@ -285,8 +286,6 @@ def build_render_snapshot(
             if abs(planet.radius_km(world) - planet.EARTH_RADIUS_KM) > 1e-9:
                 # Rust's fallback hillshade uses the Earth radius; compute the non-Earth
                 # gradient here so relief shading uses the world's true tangent-plane metres.
-                from . import render_image
-
                 hillshade = np.ascontiguousarray(
                     render_image._hillshade_for_world(world, glacier_depth), dtype=np.float64,
                 )
@@ -295,15 +294,7 @@ def build_render_snapshot(
 
     terrain_relief = None
     if view == "elevation" and (show_mountains or show_plains_plateaus):
-        cached_kdtree = getattr(world, "node_kdtree_cache", None)
-        if cached_kdtree is not None and len(cached_kdtree[0]) == len(all_points):
-            tree = cached_kdtree[3]
-        else:
-            shared = getattr(world, "node_position_tree_cache", None)
-            if shared is not None and shared[0].shape[0] == all_points.shape[0]:
-                tree = shared[1]
-            else:
-                tree = SpatialIndex(all_points)
+        tree = node_sampling.neighborhood(world, all_points)
         terrain_relief = np.ascontiguousarray(
             render_image._classify_terrain_relief(
                 all_points, all_elevation, tree, world.sea_level_m,

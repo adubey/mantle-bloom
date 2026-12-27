@@ -96,7 +96,7 @@ import numpy as np
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 
-from .. import cratons, geometry, healpix_grid, planet, trace
+from .. import cratons, geometry, node_sampling, planet, trace
 from . import _routing_rust as _routing_rust
 from . import _glacier_rust, _lakes_rust, _spill_path_rust, breaching, groundwater, lakes, river_substeps
 from ..elevation_lines import DEFAULT_NODE_DENSITY as DEFAULT_NODE_DENSITY, PLANET_RADIUS_KM, line_spacing_rad
@@ -174,7 +174,6 @@ from ..plates import (
     collect_all_river_water,
     collect_all_silt_depth,
     gather_node_positions,
-    query_workers,
 )
 
 if TYPE_CHECKING:
@@ -669,103 +668,14 @@ def force_earth_strait_connections(
     return is_ocean
 
 
-# Holds the most recent (hydro, query_xyz, idx, resample_mode) from either
-# `sample_is_ocean`/`sample_is_sea` below, so a call to one immediately followed by a call to
-# the other *for the same (hydrology cache, query points, resample mode)* -- climate.py's
-# `_sample_elevation_and_crust` and render_image.py's `_biome_fields` both do exactly this,
-# back-to-back, against the same `world_xyz` -- reuses the first call's tree/index build+query
-# instead of repeating an identical one just to read out a different boolean field. Keyed by
-# real object identity (`is`, not `id()`, which CPython can recycle once an object is freed)
-# held in the tuple itself, so a mismatch can only ever cause an extra (still-correct) rebuild,
-# never a stale hit. `resample_mode` (issue #133 phase 2) joins the key alongside identity, not
-# just to pick the source below, but because it's plain data -- unlike `hydro`/`query_xyz`,
-# comparing it by value rather than `is` is correct and cheap.
-_LAST_NEAREST_HYDRO_NODE: tuple[object, object, np.ndarray, str] | None = None
-
-# The cKDTree half of the cache above, held separately (and keyed on `hydro` alone, not also
-# `query_xyz`) because a *different* query_xyz this same step -- the climate grid, then later
-# the render grid, both resampling the same `hydro.points` -- still shouldn't pay a fresh
-# ~130K-node tree build just because the point above's exact-match cache misses on
-# `query_xyz`. Not stored as a field on `HydrologyFields` itself: `World.hydrology_cache` is
-# part of the pickled save-file object graph (see persistence.py), so a tree living there
-# would round-trip through every save/load for no benefit -- a plain module global, like
-# `_LAST_NEAREST_HYDRO_NODE` above, never enters that graph at all. Same identity-keyed,
-# worst-case-is-an-extra-rebuild safety as that cache.
-_LAST_OCEAN_TREE: tuple[object, SpatialIndex] | None = None
-
-# The "healpix" World.node_cloud_resample_mode analogue of _LAST_OCEAN_TREE above (issue #133
-# phase 2) -- same module-global, not-on-World placement (and the same reasoning: a save/load
-# round-trip through World.hydrology_cache would carry a HealpixGrid/NodePixelIndex for no
-# benefit), split the same way plates.cached_node_healpix_index splits World's own pair: the
-# HealpixGrid itself (keyed by nside, a pure function of hydro.points' node *count*) versus the
-# per-hydro-cache scatter+fill population, since hydro.points only actually changes identity
-# once per step_world (a new HydrologyFields object), the same cadence _LAST_OCEAN_TREE reuses
-# at today.
-_LAST_OCEAN_HEALPIX_GRID: tuple[int, healpix_grid.HealpixGrid] | None = None
-_LAST_OCEAN_HEALPIX_INDEX: tuple[object, healpix_grid.NodePixelIndex] | None = None
-
-# Issue #133 phase 4: phase 2 measured "healpix" mode's is_ocean disagreeing with "kdtree" in a
-# dilated/eroded coastal band 16.1% of the time (vs. 0.03% interior) at the default 1:1
-# node-count sizing -- real, not a formality, since this is exactly where is_ocean correctness
-# matters most. A finer ocean grid was one of the two levers that write-up flagged (the other,
-# an is_ocean-aware scatter tie-break, is unimplemented). Measured directly (throwaway spike,
-# same seed=0/node_density=4.0/4-step world the phase 2/3 numbers above used): 2x -> 11.4%
-# coastal, 4x -> 7.2%, 8x -> 5.4% -- diminishing returns, and 8x's one-time HealpixGrid.build()
-# cost (~67s at this node count) makes it impractical. 4x was chosen as the best cost/accuracy
-# trade: ~55% relative reduction in coastal mismatch for a per-`step_world` fill cost of
-# ~65-90ms (vs. ~24ms at 1x) against a step that otherwise takes several *seconds* -- and the
-# grid itself (unlike the fill) is built once per node-count bracket, not every step. Still not
-# zero, so this alone doesn't clear the phase-4 default-flip gate; see docs/profiling.md's
-# "Phase 4" section for the full numbers and that decision.
-_OCEAN_NSIDE_OVERSAMPLE = 4
-
-
 def _ocean_node_tree(hydro: "HydrologyFields") -> SpatialIndex:
-    global _LAST_OCEAN_TREE
-    cached = _LAST_OCEAN_TREE
-    if cached is not None and cached[0] is hydro:
-        return cached[1]
-    tree = SpatialIndex(hydro.points)
-    _LAST_OCEAN_TREE = (hydro, tree)
-    return tree
-
-
-def _ocean_node_healpix_index(hydro: "HydrologyFields") -> healpix_grid.NodePixelIndex:
-    """The `"healpix"` counterpart to `_ocean_node_tree` immediately above -- see
-    `_LAST_OCEAN_HEALPIX_GRID`/`_LAST_OCEAN_HEALPIX_INDEX`'s own comment for the caching split."""
-    global _LAST_OCEAN_HEALPIX_GRID, _LAST_OCEAN_HEALPIX_INDEX
-    cached_index = _LAST_OCEAN_HEALPIX_INDEX
-    if cached_index is not None and cached_index[0] is hydro:
-        return cached_index[1]
-    nside = healpix_grid.nside_for_node_count(len(hydro.points), oversample=_OCEAN_NSIDE_OVERSAMPLE)
-    radius_m = float(getattr(hydro, "planet_radius_m", healpix_grid.PLANET_RADIUS_M))
-    cached_grid = _LAST_OCEAN_HEALPIX_GRID
-    if cached_grid is not None and cached_grid[0] == nside and cached_grid[1] == radius_m:
-        grid = cached_grid[2]
-    else:
-        grid = healpix_grid.build(nside, planet_radius_m=radius_m)
-        _LAST_OCEAN_HEALPIX_GRID = (nside, radius_m, grid)
-    index = healpix_grid.build_node_pixel_index(grid, hydro.points)
-    _LAST_OCEAN_HEALPIX_INDEX = (hydro, index)
-    return index
+    """Exact snapshot index for callers comparing ocean resampling modes."""
+    return node_sampling.snapshot_tree(hydro)
 
 
 def _nearest_hydro_node_idx(hydro: "HydrologyFields", query_xyz: np.ndarray, resample_mode: str = "kdtree") -> np.ndarray:
-    """Nearest-node index from last step's `hydro.points` for each `query_xyz` point --
-    `resample_mode` (`World.node_cloud_resample_mode`, issue #133 phase 2) picks `_ocean_node_tree`
-    (`cKDTree`, default) or `_ocean_node_healpix_index` (`NodePixelIndex`); folded into the
-    single-entry cache key below alongside `hydro`/`query_xyz` identity so a mode flip
-    mid-process (e.g. a test flipping `World.node_cloud_resample_mode`) can't serve a stale
-    cross-mode hit."""
-    global _LAST_NEAREST_HYDRO_NODE
-    cached = _LAST_NEAREST_HYDRO_NODE
-    if cached is not None and cached[0] is hydro and cached[1] is query_xyz and cached[3] == resample_mode:
-        return cached[2]
-    flat_xyz = np.asarray(query_xyz).reshape(-1, 3)
-    source = _ocean_node_healpix_index(hydro) if resample_mode == "healpix" else _ocean_node_tree(hydro)
-    _, idx = source.query(flat_xyz, workers=query_workers(len(flat_xyz)))
-    _LAST_NEAREST_HYDRO_NODE = (hydro, query_xyz, idx, resample_mode)
-    return idx
+    """Use the snapshot's own geometry and share the original query across masks."""
+    return node_sampling.snapshot_indices(hydro, query_xyz, resample_mode)
 
 
 def display_is_stale(world: "World") -> bool:
@@ -824,7 +734,7 @@ def sample_is_ocean(
     is_ocean = getattr(hydro, "is_ocean", None) if hydro is not None else None
     if points is None or len(points) == 0 or is_ocean is None or len(is_ocean) != len(points):
         return fallback_is_ocean
-    idx = _nearest_hydro_node_idx(hydro, query_xyz, getattr(world, "node_cloud_resample_mode", "kdtree"))
+    idx = _nearest_hydro_node_idx(hydro, query_xyz, node_sampling.resample_mode(world))
     return is_ocean[idx].reshape(fallback_is_ocean.shape)
 
 
@@ -845,7 +755,7 @@ def sample_is_sea(
     hydro_is_sea = getattr(hydro, "is_sea", None) if hydro is not None else None
     if points is None or len(points) == 0 or hydro_is_sea is None or len(hydro_is_sea) != len(points):
         return fallback_is_sea
-    idx = _nearest_hydro_node_idx(hydro, query_xyz, getattr(world, "node_cloud_resample_mode", "kdtree"))
+    idx = _nearest_hydro_node_idx(hydro, query_xyz, node_sampling.resample_mode(world))
     return hydro_is_sea[idx].reshape(fallback_is_sea.shape)
 
 
@@ -855,7 +765,7 @@ def sample_perennial_lake_ice(world: "World", query_xyz: np.ndarray) -> np.ndarr
     mask = getattr(hydro, "perennial_lake_ice", None)
     if hydro is None or mask is None or mask.shape != (len(hydro.points),) or len(hydro.points) == 0:
         return None
-    idx = _nearest_hydro_node_idx(hydro, query_xyz, world.node_cloud_resample_mode)
+    idx = _nearest_hydro_node_idx(hydro, query_xyz, node_sampling.resample_mode(world))
     return mask[idx].reshape(query_xyz.shape[:-1])
 
 
@@ -1448,13 +1358,12 @@ def _opening_frictional_heat(
     if (
         sliding is None
         or warm is None
+        or len(np.asarray(sliding)) == 0
         or len(getattr(hydro, "points", ())) != len(np.asarray(sliding))
         or len(np.asarray(warm)) != len(np.asarray(sliding))
     ):
         return zeros
-    idx = _nearest_hydro_node_idx(
-        hydro, query, getattr(world, "node_cloud_resample_mode", "kdtree")
-    )
+    idx = _nearest_hydro_node_idx(hydro, query, node_sampling.resample_mode(world))
     tau_b = _ice_sheet.yield_stress_pa(
         np.asarray(mobile_cover_m, dtype=float), np.asarray(warm, dtype=bool)[idx]
     )

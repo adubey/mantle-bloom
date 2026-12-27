@@ -17,7 +17,7 @@ import numpy as np
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 
-from . import ellipse, geometry, healpix_grid
+from . import ellipse, geometry, healpix_grid, node_sampling
 from . import elevation_lines
 from .elevation_lines import (
     PLANET_RADIUS_KM,
@@ -34,7 +34,6 @@ from .surface_fields import SURFACE_FIELDS, SurfaceField
 
 if TYPE_CHECKING:
     from . import terrain_noise
-    from .world import World
 
 # Plates-first random worlds: the chance each plate is continental.
 CONTINENTAL_FRACTION = 0.4
@@ -649,57 +648,14 @@ def gather_node_positions(plate_list: list[Plate]) -> tuple[np.ndarray, list[Pla
     return points, plates_in_order
 
 
-def cached_node_position_tree(world: "World | None", points: np.ndarray) -> SpatialIndex:  # noqa: F821
-    """A `SpatialIndex` over `points` -- this step's full node cloud, as returned by
-    `gather_node_positions` -- shared via `World.node_position_tree_cache` across every
-    caller that runs after this step's shift/deform/topology changes have already settled
-    (see that field's own docstring on `World` for exactly which window that is -- climate.py's
-    `_sample_elevation_and_crust` already established the pattern this generalizes). Every
-    such caller is handed the *same* `points` array this step (the one `world.py`'s
-    `step_world` gathers once via `gather_node_positions` and threads through
-    `climate.compute_climate`/`hydrology.compute_hydrology`/`erosion.apply_erosion`), so
-    whichever of them runs first this step pays the build and every later one reuses it.
-    `world=None` -- a direct unit-test call against a bare points array, not a real step --
-    always builds fresh instead of risking a stale hit against some other test's leftover
-    cache."""
-    if world is None:
-        return SpatialIndex(points)
-    cached = world.node_position_tree_cache
-    if cached is not None:
-        return cached[1]
-    tree = SpatialIndex(points)
-    world.node_position_tree_cache = (points, tree)
-    return tree
+def cached_node_position_tree(world: node_sampling.PositionCache | None, points: np.ndarray) -> SpatialIndex:
+    """Exact tree shared by the step's settled node positions (#1374)."""
+    return node_sampling.cached_node_position_tree(world, points)
 
 
-def cached_node_healpix_index(world: "World | None", points: np.ndarray) -> healpix_grid.NodePixelIndex:  # noqa: F821
-    """The `"healpix"` `World.node_cloud_resample_mode` analogue of `cached_node_position_tree`
-    immediately above -- shared via `World.node_healpix_grid_cache`/`node_healpix_index_cache`
-    across every this-step-node-cloud caller under that mode
-    (`render_image._node_cloud_and_tree`, `climate._sample_elevation_and_crust` -- issue #133
-    phase 2), the same split phase 1 established: the `HealpixGrid` itself
-    (`node_healpix_grid_cache`, keyed by `(nside, radius_m)`) is reused for
-    a world's whole life unless that count crosses a bracket, while the per-step scatter+fill
-    (`node_healpix_index_cache`) is rebuilt whenever `step_world` resets it (same invalidation
-    event as `node_position_tree_cache`). `world=None` (direct unit-test call) always builds
-    fresh, matching `cached_node_position_tree`'s own testing convention."""
-    if world is None:
-        nside = healpix_grid.nside_for_node_count(points.shape[0])
-        return healpix_grid.build_node_pixel_index(healpix_grid.build(nside), points)
-    cached_index = world.node_healpix_index_cache
-    if cached_index is not None:
-        return cached_index
-    nside = healpix_grid.nside_for_node_count(points.shape[0])
-    radius_m = float(getattr(world, "planet_radius_km", PLANET_RADIUS_KM)) * 1000.0
-    cached_grid = world.node_healpix_grid_cache
-    if cached_grid is not None and cached_grid[0] == nside and cached_grid[1] == radius_m:
-        grid = cached_grid[2]
-    else:
-        grid = healpix_grid.build(nside, planet_radius_m=radius_m)
-        world.node_healpix_grid_cache = (nside, radius_m, grid)
-    index = healpix_grid.build_node_pixel_index(grid, points)
-    world.node_healpix_index_cache = index
-    return index
+def cached_node_healpix_index(world: node_sampling.PixelCache | None, points: np.ndarray) -> healpix_grid.NodePixelIndex:
+    """Approximate index over the same settled positions (#133)."""
+    return node_sampling.cached_node_healpix_index(world, points)
 
 
 def collect_all_points(plate_list: list[Plate]) -> tuple[np.ndarray, np.ndarray, np.ndarray] | None:
