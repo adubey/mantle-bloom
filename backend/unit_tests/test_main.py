@@ -4458,3 +4458,34 @@ def test_failed_climate_solve_rolls_back_atmosphere_and_cache(monkeypatch, _isol
     assert w.co2_ppm == 400.0
     assert w.climate_cache is sentinel_cache
     assert w.climate_cache_step == 2
+
+
+def test_failed_solve_after_a_mixed_geometry_edit_restores_the_plates(monkeypatch):
+    # A gravity edit rewrites plates and caches before the climate solve (#1291, #1287).
+    from types import SimpleNamespace
+
+    from app.hydroclimate import climate
+    from app.world import generate_world
+
+    world = generate_world(
+        seed=1, num_plates=6, node_density=0.3, climate_density=0.5, fluid_density=0.3,
+        cratons_first=False,
+    )
+    world.simulate_climate_biomes = True
+    climate.publish_climate(world, climate.compute_climate(world, *climate.grid_dimensions(0.5)))
+    assert climate.climate_availability(world) == "available"
+    world.hydrology_cache = SimpleNamespace()  # Only its identity matters here.
+    before = (world.climate_cache, world.hydrology_cache, world.surface_gravity_m_s2)
+    gravities = [plate.surface_gravity_m_s2 for plate in world.plates]
+
+    def fail(*_args, **_kwargs):
+        raise RuntimeError("forced solve failure")
+
+    monkeypatch.setattr(climate, "compute_climate", fail)
+    req = main.ControlsRequest(surface_gravity_m_s2=6.0, atmosphere_pressure_bar=10.0)
+    with pytest.raises(RuntimeError, match="forced solve failure"):
+        main._apply_controls_locked(SimpleNamespace(), world, req, {})
+    assert world.climate_cache is before[0] and world.hydrology_cache is before[1]
+    assert world.surface_gravity_m_s2 == before[2]
+    assert [plate.surface_gravity_m_s2 for plate in world.plates] == gravities
+    assert world.atmosphere_pressure_bar == 1.01325

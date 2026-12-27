@@ -188,8 +188,8 @@ export function PlanetAdvancedSection({
         )}
       </div>
       <div style={{ fontSize: 11, color: "#8b8fa3", marginBottom: 10 }}>
-        Earth defaults unless changed. Radius and gravity are fixed for a generated world; the
-        other forcing controls can also be edited live from Controls → Planet. These are
+        Earth defaults unless changed. These can also be edited on a generated world from
+        Controls → Planet. These are
         first-order proxies, not a full climate or planet-formation model.
       </div>
       <PlanetSlider label="Planet radius" value={values.planetRadiusKm} display={`${Math.round(values.planetRadiusKm)} km (${(values.planetRadiusKm / 6371).toFixed(2)} R⊕)`} min={2548.4} max={15927.5} step={50} note="Rescales geometry, cell areas, water volumes and ledgers as R², and interior depths as R." onChange={(v) => onChange("planetRadiusKm", v)} />

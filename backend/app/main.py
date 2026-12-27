@@ -3196,6 +3196,12 @@ def _apply_controls_locked(
     had_current_climate = climate.climate_availability(world) == "available"
     forcing_before = _climate_forcing_key(world) if had_current_climate else None
     rollback = _capture_controls_rollback(world, _CLIMATE_FORCING_CONTROLS)
+    # A radius or gravity edit also rewrites plates, ledgers and caches (#1291), which the
+    # scalar rollback above does not cover.
+    geometry = (
+        None if req.planet_radius_km is None and req.surface_gravity_m_s2 is None
+        else planet_transition.capture_snapshot(world)
+    )
     # Water is applied before sea level; if both are supplied, the level view wins last.
     _apply_planet_controls(world, req)
     if req.sea_level_m is not None:
@@ -3247,6 +3253,8 @@ def _apply_controls_locked(
         except Exception:
             # Roll back mutated forcing, albedo, water budget, masks, and cache so a failed
             # solve never leaves a half-applied world (#1286).
+            if geometry is not None:
+                planet_transition.restore_snapshot(world, geometry)
             _restore_controls_rollback(world, rollback)
             raise
     state = _controls_state(world)

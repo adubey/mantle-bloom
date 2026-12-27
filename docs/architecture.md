@@ -622,7 +622,7 @@ feeds, caches and checkpoint. The simulation model itself stays per-`World` as b
   `star_temperature_k`, `obliquity_wobble_deg`/`period`, `last_step_years`, `moon_count`,
   `moon_size_earth_moons`, `moon_distance_km`, `moon_wobble_coupling`,
   `day_length_hours`, `year_length_earth_years`, `eccentricity`, `perihelion_longitude_deg`) -- plain Earth-default scalars interpreted by
-  `planet.py`; radius/gravity are creation-only, the forcing controls are live-editable. The
+  `planet.py`; radius, gravity and the forcing controls are live-editable. The
   climate snapshot also stores a `ClimateForcing` snapshot so paused-climate renders use the
   forcing that solved the cached fields.
 - `sea_level_m`/`solar_multiplier` -- live-adjustable via `POST /worlds/{world_id}/controls` (the UI's

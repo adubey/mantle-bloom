@@ -420,6 +420,8 @@ def _recorded_step(world: world_mod.World, dt_years: float) -> list[dict]:
             "linear_residual": max(s.relative_linear_residual for s in seasons),
             "closure_iterations": max(s.closure_iterations for s in seasons),
             "interface_residual": result.interface_residual,
+            "parent_residual": result.max_parent_transfer_residual,
+            "wind_force_residual": max(wind.max_force_residual for wind in args[0]),
             "strict_retries": sum(s.strict_retry for s in seasons),
             "seed_failures": sum(s.seed_failures for s in seasons),
         })
@@ -438,6 +440,7 @@ def step_passes(solves: list[dict]) -> bool:
     return bool(solves) and all(
         row["ledger_residual"] < 1e-8 and row["linear_residual"] <= 1e-8
         and row["closure_iterations"] <= 200 and row["interface_residual"] < 1e-12
+        and row["parent_residual"] < 1e-12 and row["wind_force_residual"] < 1e-12
         and row["strict_retries"] == 0 and row["seed_failures"] == 0
         for row in solves
     )

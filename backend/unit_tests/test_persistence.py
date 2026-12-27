@@ -1767,6 +1767,8 @@ def _tidal_forcing(tide: float, convention: int = 3):
         radiative_factor=1.0, spectral_gain=1.0, ice_contrast=1.0, forcing_convention=convention,
         ground_spectral_gain=1.0, vegetation_spectral_gain=1.0, ocean_spectral_gain=1.0,
         ocean_radiative_factor=1.0, snow_melt_gain=1.0, ice_melt_gain=1.0, tidal_diffusivity_m2_s=tide,
+        effective_pressure_bar=1.01325 if convention >= 4 else None,
+        surface_gravity_m_s2=9.81 if convention >= 4 else None,
     )
 
 
@@ -1782,6 +1784,9 @@ _TIDE_T8 = 2.1 * 60.0**2 / (720.0 * 86_400.0)
     ((_TIDE_T8 * (1 + 2e-16), 3), 192_200.0, 0),  # one ulp of math-library drift
     ((_TIDE_T8 * 0.9, 3), 192_200.0, 1),          # an older calibration
     ((_TIDE_T8, 3), 384_400.0, 1),  # tides turned off
+    ((0.0, 4), 192_200.0, 1),       # convention 4 records the atmosphere, not the tides (#1287)
+    ((_TIDE_T8, 4), 384_400.0, 1),
+    ((_TIDE_T8, 4), 192_200.0, 0),
     (None, 192_200.0, 1),           # pre-RFC snapshot with no forcing record
     (None, 384_400.0, 0),
 ])

@@ -360,8 +360,8 @@ fraction; sketches and premade worlds ignore it.
 only `climate.py`'s insolation on future renders (see
 [simulation-model/wind-and-rain.md](simulation-model/wind-and-rain.md)), which is why it's stored on
 `World` rather than consumed once here. The RFC 0025 planet fields use Earth defaults and the live `solar_multiplier` range is now 0.25–2.0 (previously any nonnegative value). The
-inclusive ranges in `planet.FIELD_BOUNDS`: radius 0.4–2.5 R⊕ (creation-only), surface gravity
-0.2–3.0 g (creation-only), pressure 0.05–10 bar, greenhouse optical depth 0–2, water multiplier
+inclusive ranges in `planet.FIELD_BOUNDS`: radius 0.4–2.5 R⊕, surface gravity
+0.2–3.0 g, pressure 0.05–10 bar, greenhouse optical depth 0–2, water multiplier
 0–5 (0 is a dry world), solar multiplier 0.25–2, star temperature 2500–15000 K, wobble amplitude
 0–30°, wobble period 1,000–1,000,000 Earth yr, moon count 0–4, moon radius 0–2 lunar radii,
 shared centre-to-centre distance 192,200–768,800 km (default 384,400), dimensionless
@@ -711,8 +711,9 @@ RFC 0025 live planet fields: `atmosphere_pressure_bar`, `greenhouse_optical_dept
 `obliquity_wobble_period_years`, `moon_count`, `moon_size_earth_moons`, `moon_distance_km`,
 `moon_wobble_coupling`, `day_length_hours`, `year_length_earth_years`, `eccentricity`,
 `perihelion_longitude_deg` and `solar_multiplier` (validated against the same ranges; `400`
-otherwise). `planet_radius_km` and `surface_gravity_m_s2` are creation-only: sending a value
-different from the world's current one returns `400` without mutating state. Effective surface
+otherwise). `planet_radius_km` and `surface_gravity_m_s2` are live too; a gravity
+increase that would leave crust or mantle columns over their caps returns `400` without
+mutating state. Effective surface
 pressure (manual or composition) sets the wind and moisture solvers' air density and column
 mass, so `humidity_g_kg` is specific humidity over that column; the same vapour column reads
 lower as pressure rises. A live water edit

@@ -103,7 +103,7 @@ def _scale_ledger_in_place(obj: Any, factor: float) -> None:
                 obj[key] = float(val) * factor
 
 
-def _capture_snapshot(world: "World") -> dict[str, Any]:
+def capture_snapshot(world: "World") -> dict[str, Any]:
     plate_snaps = []
     for plate in getattr(world, "plates", ()) or ():
         fault_snaps = [
@@ -140,7 +140,7 @@ def _capture_snapshot(world: "World") -> dict[str, Any]:
     }
 
 
-def _restore_snapshot(world: "World", snap: dict[str, Any]) -> None:
+def restore_snapshot(world: "World", snap: dict[str, Any]) -> None:
     world.planet_radius_km = snap["planet_radius_km"]
     world.surface_gravity_m_s2 = snap["surface_gravity_m_s2"]
     for name, val in snap["scalars"].items():
@@ -184,7 +184,7 @@ def apply_geometry_transition(
         }
     s = new_r / old_r
     a = s * s
-    snap = _capture_snapshot(world)
+    snap = capture_snapshot(world)
     try:
         world.planet_radius_km = new_r
         world.surface_gravity_m_s2 = new_g
@@ -215,7 +215,7 @@ def apply_geometry_transition(
         if hasattr(world, "hydrology_cache"):
             world.hydrology_cache = None
     except Exception:
-        _restore_snapshot(world, snap)
+        restore_snapshot(world, snap)
         raise
     return {
         "radius_ratio": s,

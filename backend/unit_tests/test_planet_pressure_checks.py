@@ -61,13 +61,15 @@ def test_a_failed_intermediate_solve_fails_the_repeatability_section(monkeypatch
 
 CLEAN_STEP = {
     "ledger_residual": 1e-12, "linear_residual": 1e-9, "closure_iterations": 9,
-    "interface_residual": 0.0, "strict_retries": 0, "seed_failures": 0,
+    "interface_residual": 0.0, "parent_residual": 0.0, "wind_force_residual": 1e-15,
+    "strict_retries": 0, "seed_failures": 0,
 }
 
 
 @pytest.mark.parametrize("name, breach", [
     ("ledger_residual", 1e-7), ("linear_residual", 2e-8), ("closure_iterations", 201),
-    ("interface_residual", 1e-10), ("strict_retries", 1), ("seed_failures", 1),
+    ("interface_residual", 1e-10), ("parent_residual", 1e-5), ("wind_force_residual", 1e-5),
+    ("strict_retries", 1), ("seed_failures", 1),
 ])
 def test_a_bad_first_step_fails_even_when_the_second_is_clean(name, breach):
     assert planet_pressure_checks.step_passes([CLEAN_STEP])

@@ -35,7 +35,8 @@ Advanced settings has a Planet section for creation-time choices, and Controls h
 live forcing changes. All of these are stored as physical scalars on the world, and every Earth
 default short-circuits to the existing Earth-calibrated behaviour.
 
-- **Size and gravity** (`planet_radius_km`, `surface_gravity_m_s2`) are creation-only. Radius
+- **Size and gravity** (`planet_radius_km`, `surface_gravity_m_s2`) can be changed on a live
+  world; a gravity increase that would leave columns over the thickness caps is refused. Radius
   scales angular-to-distance conversions, cell areas and volumes (`R²` for fixed-metre
   elevations), interior reference depths, and HEALPix/cache geometry; gravity sets the
   atmosphere's scale height, moisture-column mass and thermal wind forcing, and scales the

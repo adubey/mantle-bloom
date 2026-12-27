@@ -340,3 +340,24 @@ def test_uniform_air_mass_scaling_cancels_from_the_layer_transport(forcing):
         results.append((low, high, _vertical_exchange_rates(upward, *masses, 1e5)))
     for base, scaled in zip(*results, strict=True):
         np.testing.assert_allclose(scaled, base, rtol=1e-7, atol=1e-15)
+
+
+def test_evaporation_rate_does_not_change_with_pressure_at_fixed_gravity(forcing, monkeypatch):
+    # Density and column mass both follow pressure, so CE rho U / M cancels (#1287).
+    winds, geometry, surface = forcing
+    rates = []
+
+    def capture(_n, _pairs, _rates, _beta, _tau_c, _tau_f, fields, _cloud, _closure, **_kwargs):
+        rates.append(fields["evap_rate_s"])
+        raise StopIteration
+
+    monkeypatch.setattr(climate_moisture, "_solve_humidity_closure", capture)
+    for pressure_bar in (1.01325, 0.05, 10.0):
+        with pytest.raises(StopIteration):
+            compute_seasonal_moisture(
+                winds[:1], geometry, surface, layers=SINGLE_LAYER_MOISTURE,
+                atmosphere=planet.hydrostatic_atmosphere(pressure_bar, 9.81),
+            )
+    assert np.any(rates[0] > 0)
+    for other in rates[1:]:
+        np.testing.assert_allclose(other, rates[0], rtol=1e-12)
