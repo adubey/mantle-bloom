@@ -272,8 +272,8 @@ def _validate_forcing_atmosphere(forcing, convention: int) -> None:
         value = getattr(forcing, field_name, None)
         if value is None and convention < 4:
             continue
-        # A composition pressure may sit one rounding step past a bound. Comparing before
-        # any float conversion also rejects NaN and oversized integers.
+        # The slack is only defence against rounding. Comparing before any float conversion
+        # also rejects NaN and oversized integers.
         if (
             isinstance(value, bool) or not isinstance(value, (int, float))
             or not (lo * (1.0 - 1e-12) <= value <= hi * (1.0 + 1e-12))

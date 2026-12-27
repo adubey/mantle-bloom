@@ -219,7 +219,7 @@ class ClimateFields:
     wind_v: np.ndarray
     current_u: np.ndarray  # (H, W) eastward, zero over land
     current_v: np.ndarray  # (H, W) northward, zero over land
-    humidity_g_kg: np.ndarray  # (H, W), annual-mean near-surface specific humidity
+    humidity_g_kg: np.ndarray  # (H, W), annual-mean specific humidity of the active column
     precipitation_mm: np.ndarray  # (H, W)
     biome_ids: np.ndarray  # (H, W) int, index into biomes.BIOME_NAMES/BIOME_COLORS
     swell_rows: np.ndarray  # (K,) int, sampled convergence points

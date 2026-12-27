@@ -131,8 +131,8 @@ RAIN_EROSION_COEFFICIENT = 6000.0
 # switch to m/s lowered land wind speed by about a fifth, and 3.6 holds land weathering
 # volume (analysis/issue526/README.md).
 WEATHERING_COEFFICIENT = 3.6
-# Near-surface specific humidity at which the weathering-humidity factor saturates to 1.0:
-# the old unitless index's 1.0, converted to g/kg (#522).
+# Specific humidity at which the weathering-humidity factor saturates to 1.0 over Earth's air
+# column (other columns are rescaled to it, #1287): the old unitless index's 1.0 in g/kg (#522).
 HUMIDITY_REFERENCE_G_KG = climate.HUMIDITY_INDEX_G_KG
 # Unlike rain/river erosion (both already multiply by `slope`), weathering had no relief
 # dependence at all until this was added -- confirmed as the main reason flat, low-lying

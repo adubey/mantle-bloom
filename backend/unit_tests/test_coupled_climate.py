@@ -163,7 +163,7 @@ def test_world_atmosphere_uses_effective_pressure_and_gravity():
 
 
 @pytest.mark.parametrize("mode_kwargs", [
-    {"atmosphere_pressure_bar": 10.0},
+    {"atmosphere_pressure_bar": 10.0, "co2_ppm": 5000.0, "background_pressure_bar": 1.99},
     {"atmosphere_mode": "composition", "co2_ppm": 5000.0, "background_pressure_bar": 1.99,
      "atmosphere_pressure_bar": 0.2},
 ])
