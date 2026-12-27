@@ -674,7 +674,7 @@ is required for any other criterion/design change):
 | `PRESSURE_SEASONAL_DAMPING_EXPONENT` | `0.15` | Design choice for bounded heat-capacity damping | Sensitivity at 0.05/1/10 bar; fallback to diagnostic-only if unstable. |
 | `DRY_AIR_GAS_CONSTANT_J_KG_K` (#1287) | `287.05` | Dry-air gas constant [[MIT, 2011]](#ref-mit2011) | Physical constant; not tuned. |
 | `EARTH_AIR_DENSITY_KG_M3` → `T_r` (#1287) | `1.2 kg/m³` → `294.156 K` | The wind and moisture solvers' calibrated density | Fixed by parity. A warmer or cooler `T_r` rescales `rho` and `H` together; the analytic checks are the gate. |
-| `M⊕ = 1.2 × hmix_m` → `D` (#1287) | `4871.88 kg/m²` → `5492 m` | Calibrated moisture mixing depth (#1324) | Follows `hmix_m`; `D` must stay below `H⊕`. Sensitivity of `M` to gravity 0.2–3 g in the column tests. |
+| `M⊕ = 1.2 × hmix_m` → `D` (#1287) | `4871.88 kg/m²` → `5492 m` | Calibrated moisture mixing depth (#1324) | Follows `hmix_m`, which must lie in `(0, H⊕)` (Earth-only diagnostic calls keep any positive depth); `D` itself may exceed `H⊕`. Sensitivity of `M` to gravity 0.2–3 g in the column tests. |
 | `thermal_pressure_pa_per_k` (#1287 reading) | `70 Pa/K`, an effective 1.75 km layer | Accepted wind calibration (RFC 0022) | Scales with `p g`; not retuned. |
 | Saturation ceiling (#1287) | `0.9 p` | Numerical bound short of a pure-steam column | Hot-corner closure and ledger gates. |
 | Cloud-saturation floor (#1287) | `1e-12 kg/m²` off Earth | Keeps the native closure's divisor positive | Far below Earth polar values; cold-corner gate. |

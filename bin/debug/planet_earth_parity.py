@@ -15,14 +15,14 @@ Usage (candidate comparison against baseline):
         --backend-root "$PWD/backend" \
         --cohort smoke \
         --baseline "$CAPTURE/earth-baseline.json" \
-        --out "analysis/issue1286/earth-parity-m1.json"
+        --out "$CAPTURE/earth-candidate.json"
 
 Usage (legacy v5 fixture migration check):
     PYTHONPATH="$PWD/backend" backend/.venv/bin/python \
         bin/debug/planet_earth_parity.py \
         --backend-root "$PWD/backend" \
         --check-legacy-fixtures "$CAPTURE/legacy-v5" \
-        --out "analysis/issue1286/save-migration-m2.json"
+        --out "$CAPTURE/save-migration.json"
 """
 
 from __future__ import annotations
