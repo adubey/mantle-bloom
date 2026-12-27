@@ -52,3 +52,34 @@ seed-1 inputs, Earth defaults and a 48-hour day with an 8,000 km radius,
 The second input also used 25,000 elapsed years, a 4,000-year last step,
 3° wobble, 0.12 eccentricity, two moons, 1.25 times the water inventory
 and a 15 m sea level. No generation or stepping was needed.
+
+Use the [syntax tree check in the reviewed plan](https://github.com/adubey/mantle-bloom/issues/1372#issuecomment-8114199588)
+with the base worktree at `b65af81f51`. To check the saved forcing values,
+run the following in each worktree. Compare both lines in order, Earth first.
+
+```sh
+PYTHONPATH=backend backend/.venv/bin/python - <<'PY'
+from dataclasses import asdict
+from hashlib import sha256
+import json
+from app.hydroclimate.climate import ClimateForcing
+from app.world import World
+
+custom = dict(
+    planet_radius_km=8000.0, surface_gravity_m_s2=12.0, day_length_hours=48.0,
+    atmosphere_mode="composition", co2_ppm=800.0, star_temperature_k=4600.0,
+    elapsed_years=25000.0, last_step_years=4000.0, obliquity_wobble_deg=3.0,
+    eccentricity=0.12, moon_count=2, water_inventory_multiplier=1.25, sea_level_m=15.0,
+)
+for options in ({}, custom):
+    snapshot = asdict(ClimateForcing.from_world(World(seed=1, **options)))
+    print(len(snapshot), sha256(json.dumps(snapshot, sort_keys=True).encode()).hexdigest())
+PY
+```
+
+Both runs printed the same field counts and SHA-256 digests.
+
+```text
+18 caf87c258a24ef5b85185883055e268cc7d5ea75073fa1a1ad6ad8feb6400315
+18 8324e3394b8e539d9fe5696727dfa883c929b5e9cb7273189cf1b00f0f83953a
+```
