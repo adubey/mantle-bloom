@@ -3192,6 +3192,7 @@ def test_run_loop_and_animation_steps_are_logged(client, replay_logged):
     assert len(client.get("/world/replay-logs").json()["records"]) == 2
 
 
+@pytest.mark.usefixtures("validation_world")
 def test_run_step_publishes_the_step_s_phases_on_the_runner(client, monkeypatch):
     # The run overlay's text for Play comes from the step's own spans (#801), published on the
     # runner for the UI's short poll of /run, and cleared once the step ends.
@@ -3205,7 +3206,6 @@ def test_run_step_publishes_the_step_s_phases_on_the_runner(client, monkeypatch)
         faults()
         yield ("progress", 1.0, "Balancing sea level")
 
-    _post_generate(client, json={"seed": 5, "num_plates": 2, "node_density": 0.5})
     published = []
     runner = _default_session.runner
     monkeypatch.setattr(runner, "set_phase", lambda label, group=None, fraction=0.0: published.append((label, group)))
@@ -3217,6 +3217,7 @@ def test_run_step_publishes_the_step_s_phases_on_the_runner(client, monkeypatch)
     assert client.get("/world/run").json()["phase"] is None
 
 
+@pytest.mark.usefixtures("validation_world")
 def test_a_step_stream_that_fails_on_this_side_waits_for_the_worker_before_unlocking(client, monkeypatch):
     # Regression (#809 review): the step runs on a worker thread, so an error while writing the
     # stream (here a failing phase line) must not release the session lock while
@@ -3240,7 +3241,6 @@ def test_a_step_stream_that_fails_on_this_side_waits_for_the_worker_before_unloc
     def failing_line(message):
         raise ValueError("cannot write the line")
 
-    _post_generate(client, json={"seed": 5, "num_plates": 2, "node_density": 0.5})
     monkeypatch.setattr(main, "_step_progress", fake_progress)
     monkeypatch.setattr(main, "_phase_line", failing_line)
     unlocked_with = []
@@ -3652,11 +3652,13 @@ def _tessellated_animate_body(**overrides) -> dict:
 
 
 def test_animate_client_render_is_required_for_tessellated_views_and_only_for_them(client):
-    _post_generate(client, json={"seed": 9, "num_plates": 6})
+    # Both mismatches must fail before the route requires a world (#1369).
     no_params = client.post("/world/animate", json=_tessellated_animate_body(client_render=None))
     assert no_params.status_code == 400
     flat_view = client.post("/world/animate", json=_tessellated_animate_body(view="elevation"))
     assert flat_view.status_code == 400
+    for response in (no_params, flat_view):
+        assert "client_render" in response.json()["detail"]
 
 
 def test_a_tessellated_recording_is_rendered_by_the_browser_and_encoded_by_the_server(client):
