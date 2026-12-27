@@ -28,7 +28,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from planet_gate_lib import commit, write_report  # noqa: E402
 from app import persistence, planet, world as world_mod  # noqa: E402
 from app.hydroclimate import (  # noqa: E402
-    biomes, climate, climate_moisture, coupled_climate, erosion, eustasy, ice_sheet, lfpm, sea_ice,
+    biomes, climate, climate_moisture, erosion, eustasy, ice_sheet, lfpm, sea_ice,
 )
 from app.hydroclimate.climate_grid import build_grid, grid_dimensions  # noqa: E402
 
@@ -246,11 +246,13 @@ def probe_joint_extremes(base: world_mod.World, climate_density: float) -> dict:
             fields = climate.compute_climate(
                 base, *grid_dimensions(climate_density), on_moisture_solved=observer,
             )
-            surface_pressure_pa = pressure * 1e5
             temperatures = np.concatenate((
                 fields.air_temperature_c.ravel(), fields.ocean_temperature_c.ravel(),
             ))
-            column = lfpm.saturation_column(temperatures, 12_000.0, surface_pressure_pa)
+            column = lfpm.saturation_column(
+                temperatures, climate_moisture.DEFAULT_MOISTURE_PARAMS.hmix_m,
+                atmosphere=planet.world_atmosphere(base),
+            )
             warnings = planet.validity_warnings(base)
             max_temp = _sea_level_max_c(base)
             boiling_expected = max_temp > planet.boiling_point_c(pressure)
@@ -321,8 +323,8 @@ def probe_pressure(base: world_mod.World) -> dict:
         amplitudes.append({"pressure_bar": pressure, "seasonal_amplitude_c": float(amplitude)})
     base.atmosphere_pressure_bar = planet.EARTH_ATMOSPHERE_PRESSURE_BAR
     conversion = 1000.0 / (climate_moisture.AIR_DENSITY_KG_M3 * climate_moisture.DEFAULT_MOISTURE_PARAMS.hmix_m)
-    coupled_conversion = 1000.0 / (
-        coupled_climate._AIR_DENSITY_KG_M3 * climate_moisture.DEFAULT_MOISTURE_PARAMS.hmix_m
+    coupled_conversion = 1000.0 / planet.world_atmosphere(base).active_mass_kg_m2(
+        climate_moisture.DEFAULT_MOISTURE_PARAMS.hmix_m
     )
     factor_values = [row["pressure_factor"] for row in factors]
     amplitude_values = [row["seasonal_amplitude_c"] for row in amplitudes]

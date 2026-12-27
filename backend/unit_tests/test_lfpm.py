@@ -196,15 +196,13 @@ def test_saturation_column_guard_is_continuous_monotonic_and_finite():
     t = 15.0
     e_sat = 610.94 * np.exp(17.625 * t / (t + 243.04))
     assert guarded[2] == pytest.approx((1.2 * 2000.0) * 0.622 * e_sat / (101325.0 - 0.378 * e_sat))
-    # Pressure only caps the vapour column; the default pressure anchor is continuous.
-    low_pressure = lfpm.saturation_column(np.array([15.0, 150.0]), surface_pressure_pa=0.05e5)
-    assert low_pressure[0] == pytest.approx(guarded[2])
-    assert low_pressure[1] < guarded[5]
-    earth = lfpm.saturation_column(np.array([80.0]), surface_pressure_pa=101325.0)
-    slightly_high = lfpm.saturation_column(np.array([80.0]), surface_pressure_pa=101326.0)
-    slightly_low = lfpm.saturation_column(np.array([80.0]), surface_pressure_pa=101324.0)
-    assert slightly_low == pytest.approx(earth, rel=1e-12)
-    assert slightly_high == pytest.approx(earth, rel=1e-12)
+
+
+@pytest.mark.parametrize("pressure_pa", [101324.0, 101326.0])
+def test_hydrostatic_saturation_column_is_continuous_at_earth_pressure(pressure_pa):
+    temps = np.array([-40.0, 15.0, 80.0, 150.0])
+    near = lfpm.saturation_column(temps, 4059.9, atmosphere=planet.HydrostaticAtmosphere(pressure_pa, 9.81))
+    np.testing.assert_allclose(near, lfpm.saturation_column(temps, 4059.9), rtol=1e-4)
 
 
 @pytest.mark.parametrize("pressure_bar, humidity_g_kg, column", [

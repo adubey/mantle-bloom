@@ -1576,3 +1576,25 @@ def test_sample_climate_at_nodes_matches_the_inline_sampling_it_replaced(make_se
     # Land and ocean nodes read different temperature fields.
     assert np.array_equal(sampled.temperature_c[is_ocean], sampled.ocean_temperature_c[is_ocean])
     assert np.array_equal(sampled.temperature_c[~is_ocean], sampled.air_temperature_c[~is_ocean])
+
+
+def test_weathering_moisture_follows_the_vapour_column_not_specific_humidity():
+    # #1287: the same vapour column is a smaller specific humidity in a thicker atmosphere.
+    from app import planet
+    from app.world import World
+
+    hmix = 4059.9
+    column = np.array([0.0, 10.0, 30.0, 80.0])
+
+    def factor(**kwargs):
+        world = World(seed=1, **kwargs)
+        humidity = 1000.0 * column / planet.world_atmosphere(world).active_mass_kg_m2(hmix)
+        return erosion._weathering_humidity_norm(world, humidity)
+
+    earth = factor()
+    np.testing.assert_array_equal(
+        earth, np.clip(1000.0 * column / (1.2 * hmix) / erosion.HUMIDITY_REFERENCE_G_KG, 0.0, 1.0),
+    )
+    for kwargs in ({"atmosphere_pressure_bar": 10.0}, {"atmosphere_pressure_bar": 0.05},
+                   {"surface_gravity_m_s2": 3.0}):
+        np.testing.assert_allclose(factor(**kwargs), earth, rtol=1e-12)

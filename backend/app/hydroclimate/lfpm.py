@@ -167,15 +167,12 @@ def saturation_vapour_pressure_pa(temp_c):
     )
 
 
-def saturation_column(temp_c, mixing_depth_m=2000.0, surface_pressure_pa=None, *, atmosphere=None):
+def saturation_column(temp_c, mixing_depth_m=2000.0, *, atmosphere=None):
     """Return saturated water vapor in kg/m² at the bulk-layer temperature.
 
-    The Earth-calibrated column is capped at `0.9 × min(surface pressure, 1 atm)`, which
-    removes the dry-air-pressure pole near 128 °C without changing Earth-default arithmetic
-    or making the column jump at the default pressure or at ~97 °C where the cap first binds
-    (RFC 0025 §2's "documented ceiling" guard; PR #1284 review). The `101325.0` dry-air
-    denominator is the Earth-1-atm reference rather than the live surface pressure, so here
-    the cap is what limits high-pressure worlds (PR #1284 review).
+    The Earth column is capped at `0.9 × 1 atm`, which removes the dry-air-pressure pole near
+    128 °C without changing Earth-default arithmetic or making the column jump at ~97 °C
+    where the cap first binds (RFC 0025 §2's "documented ceiling" guard; PR #1284 review).
 
     A non-Earth `atmosphere` (`planet.HydrostaticAtmosphere`, #1287) instead returns its
     active air mass times the saturation specific humidity at its own surface pressure, with
@@ -187,7 +184,6 @@ def saturation_column(temp_c, mixing_depth_m=2000.0, surface_pressure_pa=None, *
         humidity = 0.622 * vapour / (atmosphere.pressure_pa - 0.378 * vapour)
         column = atmosphere.active_mass_kg_m2(mixing_depth_m) * humidity
         return float(column) if column.ndim == 0 else column
-    pressure = 101325.0 if surface_pressure_pa is None else max(float(surface_pressure_pa), 1e-6)
-    capped = np.minimum(e_sat, 0.9 * min(pressure, 101325.0))
+    capped = np.minimum(e_sat, 0.9 * 101325.0)
     column = (1.2 * mixing_depth_m) * 0.622 * capped / (101325.0 - 0.378 * capped)
     return float(column) if column.ndim == 0 else column

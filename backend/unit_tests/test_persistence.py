@@ -1668,3 +1668,58 @@ def test_pickled_future_quad_version_raises_unsupported_through_bytes_and_file(m
         persistence.load_world_bytes(payload)
     with pytest.raises(persistence.UnsupportedSaveVersionError, match="sparse quad surface format version"):
         persistence.load_world_file(io.BytesIO(payload))
+
+
+# --- Issue #1287: forcing convention 4 records the atmosphere ---
+
+
+def _forcing_1287(**overrides):
+    from app.hydroclimate import climate
+
+    fields = dict(
+        effective_axial_tilt_deg=23.5, pressure_factor=1.0, year_factor_land=1.0,
+        year_factor_ocean=1.0, radiative_factor=1.0, spectral_gain=1.0, ice_contrast=1.0,
+        forcing_convention=4, ground_spectral_gain=1.0, vegetation_spectral_gain=1.0,
+        ocean_spectral_gain=1.0, ocean_radiative_factor=1.0, snow_melt_gain=1.0,
+        ice_melt_gain=1.0, effective_pressure_bar=1.01325, surface_gravity_m_s2=9.81,
+    )
+    fields.update(overrides)
+    return climate.ClimateForcing(**fields)
+
+
+@pytest.mark.parametrize("field_name", ["effective_pressure_bar", "surface_gravity_m_s2"])
+@pytest.mark.parametrize("bad", [None, 0.0, -1.0, float("nan"), True])
+def test_convention_4_requires_a_recorded_atmosphere(field_name, bad):
+    from types import SimpleNamespace
+
+    w = World(seed=7)
+    w.climate_cache = SimpleNamespace(forcing=_forcing_1287(**{field_name: bad}))
+    with pytest.raises(persistence.CorruptSaveError, match=field_name):
+        persistence._validate_forcing_convention(w)
+
+
+@pytest.mark.parametrize("world_kwargs, forcing, rebuilds", [
+    ({}, {"forcing_convention": 3, "effective_pressure_bar": None, "surface_gravity_m_s2": None}, 0),
+    ({"atmosphere_pressure_bar": 2.0}, {"forcing_convention": 3, "effective_pressure_bar": None}, 1),
+    ({"surface_gravity_m_s2": 3.0}, {"forcing_convention": 1}, 1),
+    ({"atmosphere_pressure_bar": 2.0}, {"effective_pressure_bar": 2.0}, 0),
+    ({}, None, 0),
+    ({"atmosphere_pressure_bar": 2.0}, None, 1),
+])
+def test_retained_climate_rebuilds_when_its_atmosphere_physics_changed(
+    monkeypatch, world_kwargs, forcing, rebuilds,
+):
+    from types import SimpleNamespace
+    from app.hydroclimate import climate
+
+    calls = []
+    monkeypatch.setattr(climate, "discard_climate", lambda _w: None)
+    monkeypatch.setattr(climate, "publish_climate", lambda _w, cache: setattr(_w, "climate_cache", cache))
+    monkeypatch.setattr(
+        climate, "rebuild_climate_cache",
+        lambda _w, _c, **kw: calls.append(kw) or SimpleNamespace(forcing=_forcing_1287()),
+    )
+    w = World(seed=1, **world_kwargs)
+    w.climate_cache = SimpleNamespace(forcing=None if forcing is None else _forcing_1287(**forcing))
+    persistence._restore_incompatible_planet_climate_cache(w)
+    assert calls == [{"prefer_current_rain": True}] * rebuilds

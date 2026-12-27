@@ -5,6 +5,8 @@ from dataclasses import fields, replace
 import numpy as np
 import pytest
 
+from app import planet
+from app.hydroclimate import climate_moisture
 from app.hydroclimate.climate_moisture import (
     AIR_DENSITY_KG_M3,
     DEFAULT_MOISTURE_PARAMS,
@@ -212,3 +214,64 @@ def test_high_resolution_wind_uses_conservative_nside_32_moisture_parents():
     fine = np.arange(geometry.fine.npix, dtype=float)
     restricted = geometry.restrict(fine)
     np.testing.assert_allclose(restricted, fine.reshape(geometry.coarse.npix, 16).mean(axis=1))
+
+
+# --- Issue #1287: the moisture column follows the world's atmosphere ---
+
+
+def test_earth_atmosphere_leaves_the_moisture_solve_bit_identical(forcing):
+    winds, geometry, surface = forcing
+    earth = planet.hydrostatic_atmosphere(1.01325, 9.81)
+    np.testing.assert_array_equal(
+        compute_seasonal_moisture(winds, geometry, surface, atmosphere=earth).precipitation_mm,
+        compute_seasonal_moisture(winds, geometry, surface).precipitation_mm,
+    )
+
+
+@pytest.mark.parametrize("layers", [DEFAULT_MOISTURE_LAYERS, SINGLE_LAYER_MOISTURE])
+@pytest.mark.parametrize("pressure_bar, gravity", [(0.05, 9.81), (10.0, 1.962), (2.0, 29.43)])
+def test_off_earth_moisture_solve_closes_its_ledger(forcing, pressure_bar, gravity, layers):
+    winds, geometry, surface = forcing
+    atmosphere = planet.hydrostatic_atmosphere(pressure_bar, gravity)
+    result = compute_seasonal_moisture(winds, geometry, surface, atmosphere=atmosphere, layers=layers)
+    assert result.interface_residual < 1e-12
+    for solution in result.seasons:
+        assert solution.water.relative_ledger_residual < 1e-8
+        assert np.all(solution.water.vapor_kg_m2 >= 0) and np.all(solution.water.cloud_kg_m2 >= 0)
+        assert np.all(solution.water.evaporation_kg_m2_s >= 0)
+
+
+def test_off_earth_forcing_uses_the_atmosphere_column_and_density(forcing, monkeypatch):
+    winds, geometry, surface = forcing
+    atmosphere = planet.hydrostatic_atmosphere(1.01325, 1.962)
+    calls = []
+
+    def capture(n, pairs, rates, beta, tau_c, tau_f, fields, cloud_saturation, closure, **_kwargs):
+        calls.append((fields, cloud_saturation))
+        raise StopIteration
+
+    monkeypatch.setattr(climate_moisture, "_solve_humidity_closure", capture)
+    for chosen in (None, atmosphere):
+        with pytest.raises(StopIteration):
+            compute_seasonal_moisture(
+                winds[:1], geometry, surface, atmosphere=chosen, layers=SINGLE_LAYER_MOISTURE,
+            )
+    (earth, _), (light, light_cloud) = calls
+    hmix = DEFAULT_MOISTURE_PARAMS.hmix_m
+    ratio = atmosphere.density_kg_m3 * hmix / atmosphere.active_mass_kg_m2(hmix)
+    np.testing.assert_allclose(light["evap_rate_s"], earth["evap_rate_s"] * ratio, rtol=1e-12)
+    np.testing.assert_allclose(
+        light["saturation_kg_m2"] / earth["saturation_kg_m2"],
+        atmosphere.active_mass_kg_m2(hmix) / (1.2 * hmix), rtol=1e-12,
+    )
+    assert np.all(light_cloud > 0)
+
+
+def test_frozen_thin_world_keeps_cloud_saturation_positive(forcing):
+    winds, geometry, surface = forcing
+    frozen = replace(surface, sst_c=np.full_like(surface.sst_c, -250.0),
+                     land_temperature_c=np.full_like(surface.land_temperature_c, -250.0))
+    result = compute_seasonal_moisture(
+        winds, geometry, frozen, atmosphere=planet.hydrostatic_atmosphere(0.05, 9.81),
+    )
+    np.testing.assert_allclose(result.precipitation_mm, 0.0, atol=1e-9)

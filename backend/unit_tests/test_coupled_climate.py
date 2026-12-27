@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import numpy as np
+import pytest
 
 from app import planet
 from app.hydroclimate import climate_wind
@@ -115,3 +116,47 @@ def test_seasonal_surface_coarse_land_weighted_vegetation_cover(monkeypatch):
     assert real_surf.coarse_veg_cover[0] == np.float64(0.8)
     # Coarse pixel 1 is all ocean -> finite 0.0.
     assert real_surf.coarse_veg_cover[1] == np.float64(0.0)
+
+
+# --- Issue #1287: the atmosphere reaches the solvers and guards the humidity warm start ---
+
+
+def _forcing(pressure_bar, gravity):
+    from types import SimpleNamespace
+
+    return SimpleNamespace(effective_pressure_bar=pressure_bar, surface_gravity_m_s2=gravity)
+
+
+@pytest.mark.parametrize("cached, world_kwargs, compatible", [
+    ((None, None), {}, True),
+    (None, {}, True),
+    ((None, None), {"atmosphere_pressure_bar": 10.0}, False),
+    ((1.01325, 9.81), {}, True),
+    ((1.01325, 9.81), {"atmosphere_pressure_bar": 10.0}, False),
+    ((10.0, 9.81), {}, False),
+    ((10.0, 9.81), {"atmosphere_pressure_bar": 10.0}, True),
+    ((10.0, 9.81), {"atmosphere_pressure_bar": 10.0, "surface_gravity_m_s2": 3.0}, False),
+])
+def test_humidity_warm_start_needs_the_same_atmosphere(cached, world_kwargs, compatible):
+    from app.hydroclimate import coupled_climate
+
+    forcing = None if cached is None else _forcing(*cached)
+    assert coupled_climate._same_atmosphere(forcing, World(seed=5, **world_kwargs)) is compatible
+
+
+def test_composition_earth_reference_is_the_exact_earth_atmosphere():
+    w = World(
+        seed=5, atmosphere_mode="composition", co2_ppm=planet.EARTH_CO2_PPM,
+        background_pressure_bar=planet.EARTH_BACKGROUND_PRESSURE_BAR, greenhouse_optical_depth=1.5,
+    )
+    assert planet.world_atmosphere(w).is_earth
+
+
+def test_world_atmosphere_uses_effective_pressure_and_gravity():
+    w = World(
+        seed=5, atmosphere_mode="composition", co2_ppm=5000.0, background_pressure_bar=1.99,
+        atmosphere_pressure_bar=0.2, surface_gravity_m_s2=3.0,
+    )
+    atmosphere = planet.world_atmosphere(w)
+    assert atmosphere.pressure_pa == pytest.approx(1.99 / (1 - 0.005) * 1e5, rel=1e-12)
+    assert atmosphere.gravity_m_s2 == 3.0

@@ -1157,6 +1157,11 @@ def hydrostatic_atmosphere(pressure_bar: float, gravity: float) -> HydrostaticAt
     return HydrostaticAtmosphere(float(pressure_pa), float(gravity))
 
 
+def world_atmosphere(world: "World | None") -> HydrostaticAtmosphere:
+    """The world's reference atmosphere, from its effective pressure and gravity (#1287)."""
+    return hydrostatic_atmosphere(effective_atmosphere(world).pressure_bar, gravity_m_s2(world))
+
+
 def tidal_index(world: "World | None") -> float:
     """Aligned equal-density moons, normalised to Earth's lunar tidal potential (#1289)."""
     count = _field(world, "moon_count", 1.0)
