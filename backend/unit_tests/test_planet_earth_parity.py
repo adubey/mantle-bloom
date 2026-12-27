@@ -25,9 +25,10 @@ def _synthetic_report(harness):
     base_stage_gen["sea_level_m"] = float(0.0).hex()
     base_stage_gen["water"] = float(1.0).hex()
     base_stage_gen["meltwater_lifecycle"] = "not_yet_stepped"
+    base_stage_gen["atmospheric_residual"] = base_stage_gen["interface_residual"] = float(0.0).hex()
 
     base_stage_step = {k: {"sha256": f"s-{k}", "shape": [2], "dtype": "float64"} for k in harness.REQUIRED_STAGE_FIELDS["step_1myr"]}
-    for scalar in ("sea_level_m", "water", "meltwater_m3", "glacier_meltwater_m3", "bare_snowmelt_m3", "lake_storage_m3", "ice_ledger_residual_m3"):
+    for scalar in ("atmospheric_residual", "interface_residual", "sea_level_m", "water", "meltwater_m3", "glacier_meltwater_m3", "bare_snowmelt_m3", "lake_storage_m3", "ice_ledger_residual_m3"):
         base_stage_step[scalar] = float(0.0).hex()
 
     return {
@@ -74,7 +75,7 @@ def test_compare_reports_detects_single_field_change(field):
     h = _load_harness()
     base = _synthetic_report(h)
     cand = copy.deepcopy(base)
-    is_scalar = field in ("meltwater_m3", "glacier_meltwater_m3", "bare_snowmelt_m3", "lake_storage_m3", "ice_ledger_residual_m3")
+    is_scalar = field in ("atmospheric_residual", "interface_residual", "meltwater_m3", "glacier_meltwater_m3", "bare_snowmelt_m3", "lake_storage_m3", "ice_ledger_residual_m3")
     cand["stages"]["step_1myr"][field] = "changed" if is_scalar else {"sha256": "diff", "shape": [2], "dtype": "float64"}
     res = h.compare_reports(base, cand)
     assert res["pass"] is False

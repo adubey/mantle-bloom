@@ -187,7 +187,7 @@ SI units with the world's radius from `planet.py` (MVS-2).
 | Control | World field | Default (Earth) | Valid range | MVS | Set at | MVS physical channel |
 |---|---|---|---|---|---|---|
 | Planet radius | `planet_radius_km` | `6371.0` km | `0.4–2.5 R⊕` (2548–15 928 km) | MVS-2 | Generation only | Scales angular→length/area conversions and physical cell size; fixed-elevation liquid volume scales as `R²`; interior reference depths scale proportionally to `R`. |
-| Surface gravity | `surface_gravity_m_s2` | `9.81 m/s²` | `0.2–3.0 g` (1.96–29.4 m/s²) | MVS-2 | Generation only | Scales explicit `g` terms in plate driving/buoyancy, shortening pushback, ice yield and isostatic load; scales crustal/mantle thickness caps and the Airy elevation ceiling; implied density is shown with a warning for unphysical combinations. |
+| Surface gravity | `surface_gravity_m_s2` | `9.81 m/s²` | `0.2–3.0 g` (1.96–29.4 m/s²) | MVS-2 | Generation only | Scales explicit `g` terms in plate driving/buoyancy, shortening pushback, ice yield and isostatic load; scales crustal/mantle thickness caps and the Airy elevation ceiling; implied density is shown with a warning for unphysical combinations. Since #1287 it also sets the atmosphere's scale height, moisture-column mass and thermal wind perturbation (§2 follow-up). |
 | Atmosphere pressure | `atmosphere_pressure_bar` | `1.01325` bar | `0.05–10.0` bar | MVS-1 | Generation + live | Bounded atmospheric heat-capacity damping of seasonal temperature amplitude; shows boiling-point/validity warning. Does **not** rescale wind pressure gradients or saturated vapour column in MVS. **Since #1287** it also sets air density, wind-pressure forcing, the moisture column and saturation (§2 follow-up). |
 | Greenhouse | `greenhouse_optical_depth` | `0.62` (effective grey optical depth; `τ_lw/2` in two-stream) | `0.0–2.0` | MVS-1 | Generation + live | Single radiative factor `((1+τ)/(1+τ⊕))^(1/4)` applied in Kelvin to the sea-level baseline before lapse subtraction; exact default short-circuit. |
 | Water inventory | `water_inventory_multiplier` | `1.0` | `0.0–5.0` | MVS-1 | Generation + live | Sets conserved `ocean_water_volume_m3 = multiplier × reference_water_volume_m3`; 0 is a dry world; rejects live edits below current trapped water; re-solves sea level immediately. |
@@ -672,7 +672,7 @@ is required for any other criterion/design change):
 | `STAR_SHORT_ABSORB`/`STAR_LONG_ABSORB` (global) | `0.70`/`0.55` | Design choice (not literature-constrained) | Sensitivity on `smoke`; directional consequences documented, not claimed as findings. |
 | `ICE_SHORT_ABSORB`/`ICE_LONG_ABSORB` | `0.15`/`0.45` | Snow spectral contrast [[Wiscombe & Warren, 1980]](#ref-wiscombe1980); M-dwarf framing [[Shields et al., 2013]](#ref-shields2013) | Sensitivity on `smoke`; applied to all ice surfaces, not bare land. |
 | `PRESSURE_SEASONAL_DAMPING_EXPONENT` | `0.15` | Design choice for bounded heat-capacity damping | Sensitivity at 0.05/1/10 bar; fallback to diagnostic-only if unstable. |
-| `DRY_AIR_GAS_CONSTANT_J_KG_K` (#1287) | `287.05` | Dry-air gas constant [[MIT, 2011]](#ref-mit2011) | Physical constant; not tuned. |
+| `DRY_AIR_GAS_CONSTANT_J_KG_K` (#1287) | `287.05 J/(kg K)` | Dry-air gas constant [[MIT, 2011]](#ref-mit2011) | Physical constant; not tuned. |
 | `EARTH_AIR_DENSITY_KG_M3` → `T_r` (#1287) | `1.2 kg/m³` → `294.156 K` | The wind and moisture solvers' calibrated density | Fixed by parity. A warmer or cooler `T_r` rescales `rho` and `H` together; the analytic checks are the gate. |
 | `M⊕ = 1.2 × hmix_m` → `D` (#1287) | `4871.88 kg/m²` → `5492 m` | Calibrated moisture mixing depth (#1324) | Follows `hmix_m`, which must lie in `(0, H⊕)` (Earth-only diagnostic calls keep any positive depth); `D` itself may exceed `H⊕`. Sensitivity of `M` to gravity 0.2–3 g in the column tests. |
 | `thermal_pressure_pa_per_k` (#1287 reading) | `70 Pa/K`, an effective 1.75 km layer | Accepted wind calibration (RFC 0022) | Scales with `p g`; not retuned. |
@@ -706,6 +706,8 @@ relative IQR (or 1%, whichever is larger).
 - **Radiative/atmosphere/star/day/year/gravity** controls are algebraic per-step scaling of
   existing fields; none adds a time-stepped rate nonlinear in a changing quantity. Existing
   step-size invariance tests continue to apply.
+- **Atmospheric mass (#1287):** uniform column mass cancels from the projected horizontal and
+  vertical exchange rates, so the moisture ledger is conserved as before at any pressure or gravity.
 - **Water** has one owner, `World.ocean_water_volume_m3`; the multiplier and sea-level
   slider both set that same conserved volume through `eustasy`. No new water source/sink is
   introduced. A dry world's zero budget is handled by the explicit dry-state mask; live
