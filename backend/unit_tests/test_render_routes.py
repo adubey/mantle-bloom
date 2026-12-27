@@ -69,6 +69,7 @@ def test_map_renderer_fallback_for_unsupported_view_stays_under_lock(monkeypatch
         is_public=False,
     )
     prepare_calls = []
+    draw_calls = []
 
     class TinyRenderer:
         def prepare(self, world, request):
@@ -76,18 +77,20 @@ def test_map_renderer_fallback_for_unsupported_view_stays_under_lock(monkeypatch
             prepare_calls.append(request.view)
             return None
 
-    def python_fallback(world, projection, view, width, height, *options):
+    def draw_python_fallback(world, projection, view, width, height, *options):
         assert session.lock.locked()
         assert view == "plates"
-        return base64.b64encode(b"python png").decode("ascii")
+        draw_calls.append(view)
+        return b"python png"
 
     monkeypatch.setattr(main, "_session_or_404", lambda _world_id: session)
     monkeypatch.setattr(render_image, "map_renderer", TinyRenderer())
-    monkeypatch.setattr(render_image, "render_python_png_base64", python_fallback)
+    monkeypatch.setattr(render_image, "_render_map_png", draw_python_fallback)
 
     response = main.render("tiny-world", view="plates", width=80, height=40)
 
     assert prepare_calls == ["plates"]
+    assert draw_calls == ["plates"]
     assert response["elapsed_years"] == 17.0
     assert base64.b64decode(response["image_base64"]) == b"python png"
 
