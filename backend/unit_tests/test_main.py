@@ -4485,19 +4485,23 @@ def test_failed_solve_after_a_mixed_geometry_edit_restores_the_plates(monkeypatc
     monkeypatch.setattr(climate, "compute_climate", fail)
     water = (world.ocean_water_volume_m3, world.sea_level_m)
 
-    # A sea level beyond the water budget is rejected after the gravity edit has been applied.
-    rejected = main.ControlsRequest(
-        surface_gravity_m_s2=6.0, atmosphere_pressure_bar=10.0, sea_level_m=30000.0,
+    req = main.ControlsRequest(
+        surface_gravity_m_s2=6.0, atmosphere_pressure_bar=10.0, sea_level_m=-10.0,
     )
-    with pytest.raises(main.HTTPException, match="water budget"):
-        main._apply_controls_locked(SimpleNamespace(), world, rejected, {})
+
+    def reject(target, _level):
+        # Passes preflight, then fails after the gravity and pressure edits have landed.
+        assert (target.surface_gravity_m_s2, target.atmosphere_pressure_bar) == (6.0, 10.0)
+        raise ValueError("rejected after geometry")
+
+    with monkeypatch.context() as patched:
+        patched.setattr(main.eustasy, "set_sea_level_via_water_budget", reject)
+        with pytest.raises(main.HTTPException, match="rejected after geometry"):
+            main._apply_controls_locked(SimpleNamespace(), world, req, {})
     assert (world.surface_gravity_m_s2, world.atmosphere_pressure_bar) == (before[2], 1.01325)
     assert [plate.surface_gravity_m_s2 for plate in world.plates] == gravities
     assert world.climate_cache is before[0] and world.hydrology_cache is before[1]
 
-    req = main.ControlsRequest(
-        surface_gravity_m_s2=6.0, atmosphere_pressure_bar=10.0, sea_level_m=-10.0,
-    )
     with pytest.raises(RuntimeError, match="forced solve failure"):
         main._apply_controls_locked(SimpleNamespace(), world, req, {})
     assert world.partial_ocean_fill is fill

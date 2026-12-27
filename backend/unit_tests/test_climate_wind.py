@@ -421,6 +421,22 @@ def test_strong_gravity_forcing_still_closes_the_drag_balance():
     assert result.seasons[0].max_force_residual <= 1e-12
 
 
+@pytest.mark.parametrize("residual, warns", [(1e-15, False), (1e-3, True)])
+def test_an_unconverged_drag_balance_is_logged(monkeypatch, caplog, residual, warns):
+    geom = climate_wind.build_wind_geometry(8, (18, 36), broad_nside=4)
+
+    def solve(*_args):
+        zeros = np.zeros((2, geom.grid.npix))
+        return zeros, zeros, zeros, np.full(2, residual)
+
+    monkeypatch.setattr(climate_wind._climate_rust, "solve_seasonal_winds", solve)
+    climate_wind.compute_seasonal_winds(
+        np.zeros(geom.grid.npix), geom.grid.world_xyz[:, 0] > 0, 23.5, geometry=geom,
+        params=climate_wind.SeasonalWindParams(broad_thermal_nside=4),
+    )
+    assert ("did not converge" in caplog.text) is warns
+
+
 @pytest.mark.parametrize("density", [0.0, -1.2, float("nan"), float("inf")])
 def test_native_wind_solver_rejects_invalid_air_density(density):
     import mantle_bloom_rust as rust
