@@ -31,7 +31,7 @@ class NodeSampler(Protocol):
 class NeighborhoodIndex(Protocol):
     """Exact searches in dimensionless Euclidean chord units on the unit sphere."""
 
-    def query(self, x: np.ndarray, k: int, workers: int) -> tuple[np.ndarray, np.ndarray]:
+    def query(self, x: np.ndarray, k: int, *, workers: int) -> tuple[np.ndarray, np.ndarray]:
         """Distances and indices ordered by squared distance, then source index."""
         ...
 
@@ -110,9 +110,15 @@ def cached_node_healpix_index(cache: PixelCache | None, points: np.ndarray) -> N
     return index
 
 
-def current_index(cache: CurrentCache | None, points: np.ndarray) -> SpatialIndex | NodePixelIndex:
+def _check_source(points: np.ndarray) -> None:
+    if points.ndim != 2 or points.shape[1] != 3:
+        raise ValueError("expected (N, 3) source positions")
     if not len(points):
-        raise ValueError("cannot sample an empty node cloud")
+        raise ValueError("cannot index an empty node cloud")
+
+
+def current_index(cache: CurrentCache | None, points: np.ndarray) -> SpatialIndex | NodePixelIndex:
+    _check_source(points)
     if getattr(cache, "node_cloud_resample_mode", "kdtree") == "healpix":
         return cached_node_healpix_index(cache, points)
     return cached_node_position_tree(cache, points)
@@ -124,8 +130,7 @@ def current_sampler(cache: CurrentCache | None, points: np.ndarray) -> NodeSampl
 
 def neighborhood(cache: CurrentCache | None, points: np.ndarray) -> NeighborhoodIndex:
     """Reuse exact work from rendering or the step before building a relief tree."""
-    if not len(points):
-        raise ValueError("cannot search an empty node cloud")
+    _check_source(points)
     cloud = getattr(cache, "node_kdtree_cache", None)
     render = cloud[3] if cloud is not None else None
     position = getattr(cache, "node_position_tree_cache", None)
@@ -173,8 +178,7 @@ def _snapshot_pixels(hydro: Snapshot) -> NodePixelIndex:
 
 
 def snapshot_sampler(hydro: Snapshot, mode: str) -> NodeSampler:
-    if not len(hydro.points):
-        raise ValueError("cannot sample an empty hydrology snapshot")
+    _check_source(hydro.points)
     return IndexSampler(_snapshot_pixels(hydro) if mode == "healpix" else snapshot_tree(hydro))
 
 

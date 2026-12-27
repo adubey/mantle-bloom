@@ -43,10 +43,14 @@ def test_query_contract_and_lazy_builds(mode, monkeypatch):
         assert empty.shape == (0,) and empty.dtype == np.int64
         with pytest.raises(ValueError, match="query positions"):
             sampler.indices(points.reshape(2, 6, 3))
+    with pytest.raises(ValueError, match="source positions"):
+        sampling.current_sampler(cache, points[:, :2])
     assert builds == [mode]
     assert cache.node_kdtree_relief_cache is None
     exact = sampling.neighborhood(cache, points)
     assert sampling.neighborhood(cache, points.copy()) is exact
+    with pytest.raises(ValueError, match="source positions"):
+        sampling.neighborhood(cache, points[:, :2])
     assert builds.count("kdtree") == 1
     if mode == "healpix":
         assert cache.node_kdtree_relief_cache is exact
