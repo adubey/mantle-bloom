@@ -245,6 +245,7 @@ def _sample_elevation_and_crust_with_indices(
     all_points, plates_in_order = node_cloud if node_cloud is not None else plates.gather_node_positions(world.plates)
     flat_xyz = world_xyz.reshape(-1, 3)
     if not plates_in_order:
+        node_sampling.invalidate_geometry(world)
         empty = np.zeros((height, width))
         return (
             empty, np.ones((height, width), dtype=bool), empty.copy(), empty.copy(),

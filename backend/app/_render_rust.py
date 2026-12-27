@@ -254,7 +254,9 @@ def build_render_snapshot(
     rot = np.eye(3, dtype=np.float64) if view_rotation is None else np.array(view_rotation, dtype=np.float64, copy=True)
     collected = plates.collect_all_points(world.plates)
     if collected is None:
+        node_sampling.invalidate_geometry(world)
         return None
+    node_sampling.retain_node_count(world, len(collected[0]))
     all_points, all_elevation, _owner = collected
     all_points = np.ascontiguousarray(all_points, dtype=np.float64)
     all_elevation = np.ascontiguousarray(all_elevation, dtype=np.float64)

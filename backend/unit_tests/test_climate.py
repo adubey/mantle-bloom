@@ -812,3 +812,22 @@ def test_sample_elevation_with_independent_indices_only_samplers(monkeypatch):
     np.testing.assert_array_equal(ocean, [[True, False], [False, False]])
     np.testing.assert_array_equal(sea, [[False, True], [False, True]])
     assert world.node_position_tree_cache is None
+
+
+@pytest.mark.parametrize("mode", ["kdtree", "healpix"])
+def test_sample_elevation_resize_discards_inactive_mode_index(mode):
+    from .quad_fixtures import node_points, quad_plate
+
+    plate = quad_plate(1, rows=range(3), n=240)
+    world = World(seed=0, plates=[plate], node_cloud_resample_mode=mode)
+    xyz = node_points(plate).reshape(3, 4, 3)
+    climate._sample_elevation_and_crust(world, xyz)
+    world.node_cloud_resample_mode = "kdtree" if mode == "healpix" else "healpix"
+    world.plates = [quad_plate(2)]
+    climate._sample_elevation_and_crust(world, xyz)
+    assert (world.node_position_tree_cache if mode == "kdtree" else world.node_healpix_index_cache) is None
+    world.plates = [quad_plate(3, rows=range(3), n=240, frame=np.diag([-1., -1., 1.]))]
+    world.node_cloud_resample_mode = mode
+    actual = climate._sample_elevation_and_crust_with_indices(world, xyz)[5]
+    fresh = World(seed=0, plates=world.plates, node_cloud_resample_mode=mode)
+    np.testing.assert_array_equal(actual, climate._sample_elevation_and_crust_with_indices(fresh, xyz)[5])

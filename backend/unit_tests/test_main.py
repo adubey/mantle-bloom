@@ -4472,3 +4472,23 @@ def test_failed_climate_solve_rolls_back_atmosphere_and_cache(monkeypatch, _isol
     assert w.co2_ppm == 400.0
     assert w.climate_cache is sentinel_cache
     assert w.climate_cache_step == 2
+
+
+def test_failed_gravity_control_restores_hydrology_with_hillshade(monkeypatch, _isolated_session):
+    from app.hydroclimate import climate
+
+    hydro = SimpleNamespace(is_ocean=np.array([True]))
+    world = main.World(seed=1, plates=[], simulate_climate_biomes=True, hydrology_cache=hydro)
+    shade = ("kdtree", world.planet_radius_km * 1000., np.ones(1))
+    world.node_hillshade_cache = shade
+    monkeypatch.setattr(climate, "climate_availability", lambda _: "available")
+
+    def fail(*args, **kwargs):
+        assert world.hydrology_cache is world.node_hillshade_cache is None
+        raise RuntimeError("solve failed")
+
+    monkeypatch.setattr(climate, "compute_climate", fail)
+    with pytest.raises(RuntimeError, match="solve failed"):
+        main._apply_controls_locked(_isolated_session, world, main.ControlsRequest(surface_gravity_m_s2=8.), {})
+    assert world.node_hillshade_cache is shade
+    assert world.hydrology_cache is hydro

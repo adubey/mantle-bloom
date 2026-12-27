@@ -84,12 +84,43 @@ class IndexSampler:
         return self.index.query(xyz, workers=query_workers(len(xyz)))[1]
 
 
+def retain_node_count(cache: PositionCache | PixelCache, count: int) -> None:
+    """Discard incompatible geometry, including indexes for an inactive mode.
+
+    A lookup can observe a resize outside a normal step (#1374). Otherwise a
+    later return to the old count could revive a tree from before that resize.
+    Keep the grid and any already rebuilt indexes. Exact-only callers can
+    supply just the position cache.
+    """
+    if hasattr(cache, "node_position_tree_cache"):
+        position = cache.node_position_tree_cache
+        if position is not None and position[1].n != count:
+            cache.node_position_tree_cache = None
+    if hasattr(cache, "node_healpix_index_cache"):
+        pixels = cache.node_healpix_index_cache
+        if pixels is not None and pixels.source_count != count:
+            cache.node_healpix_index_cache = None
+    if hasattr(cache, "node_kdtree_cache"):
+        render = cache.node_kdtree_cache
+        if render is not None and len(render[0]) != count:
+            cache.node_kdtree_cache = None
+    if hasattr(cache, "node_kdtree_relief_cache"):
+        relief = cache.node_kdtree_relief_cache
+        if relief is not None and relief.n != count:
+            cache.node_kdtree_relief_cache = None
+    if hasattr(cache, "node_hillshade_cache"):
+        shade = cache.node_hillshade_cache
+        if shade is not None and len(shade[2]) != count:
+            cache.node_hillshade_cache = None
+
+
 def cached_node_position_tree(cache: PositionCache | None, points: np.ndarray) -> SpatialIndex:
     """Share a settled cloud through step/load invalidation, even across fresh gathers."""
     if cache is None:
         return SpatialIndex(points)
+    retain_node_count(cache, len(points))
     cached = getattr(cache, "node_position_tree_cache", None)
-    if cached is not None and cached[1].n == len(points):
+    if cached is not None:
         return cached[1]
     tree = SpatialIndex(points)
     cache.node_position_tree_cache = (points, tree)
@@ -108,9 +139,11 @@ def _radius_m(cache: PixelCache | None) -> float:
 
 def cached_node_healpix_index(cache: PixelCache | None, points: np.ndarray) -> NodePixelIndex:
     """Keep the grid across steps. Refill it after the plates move."""
+    if cache is not None:
+        retain_node_count(cache, len(points))
     radius_m = _radius_m(cache)
     cached = cache.node_healpix_index_cache if cache is not None else None
-    if cached is not None and cached.source_count == len(points) and cached.grid.planet_radius_m == radius_m:
+    if cached is not None and cached.grid.planet_radius_m == radius_m:
         return cached
     nside = healpix_grid.nside_for_node_count(len(points))
     grid = _grid(cache.node_healpix_grid_cache if cache is not None else None, nside, radius_m)
@@ -179,6 +212,8 @@ def render_sampler(cache: CurrentCache, fields: NodeFields) -> NodeSampler:
 def neighborhood(cache: CurrentCache | None, points: np.ndarray) -> NeighborhoodIndex:
     """Reuse exact work from rendering or the step before building a relief tree."""
     _check_source(points)
+    if cache is not None:
+        retain_node_count(cache, len(points))
     cloud = getattr(cache, "node_kdtree_cache", None)
     render = cloud[3] if cloud is not None else None
     position = getattr(cache, "node_position_tree_cache", None)

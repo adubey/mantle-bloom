@@ -2155,3 +2155,18 @@ def test_hillshade_recomputes_surface_but_reuses_tree(change):
     assert not np.array_equal(before, fresh)
     np.testing.assert_array_equal(after, fresh)
     assert world.node_position_tree_cache[1] is tree
+
+
+@pytest.mark.parametrize("mode", ["kdtree", "healpix"])
+def test_hillshade_observing_empty_drops_old_geometry_before_count_returns(mode):
+    fields = dict(rows=range(3), n=240, elevation=np.tile([100., 120., 800., 125.], 3))
+    world = World(seed=1, plates=[quad_plate(1, **fields)], node_cloud_resample_mode=mode)
+    render_image._hillshade_for_world(world)
+    original = world.node_position_tree_cache[1]
+    world.plates = []
+    assert render_image._hillshade_for_world(world) is None
+    world.plates = [quad_plate(2, frame=np.diag([-1., -1., 1.]), **fields)]
+    actual = render_image._hillshade_for_world(world)
+    assert world.node_position_tree_cache[1] is not original
+    fresh = World(seed=1, plates=world.plates, node_cloud_resample_mode=mode)
+    np.testing.assert_array_equal(actual, render_image._hillshade_for_world(fresh))

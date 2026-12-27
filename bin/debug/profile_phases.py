@@ -74,6 +74,7 @@ PHASES: list[tuple[str, str, str]] = [
     (LAYOUT, "Shaping lowland relief", "app.initial_terrain:apply_lowland_spherical_relief"),
     (SEEDING, "Recording stats", "app.world:World.record_stats"),
     # --- Building cache (first map render after a step) ---
+    (CACHE, "Gathering render nodes", "app.render_image:_render_nodes"),
     (CACHE, "Render node index", "app.node_sampling:render_cloud"),
     (CACHE, "Exact neighborhood index", "app.node_sampling:neighborhood"),
     (CACHE, "Resampling climate onto the map grid", "app.render_image:_project_climate_grid"),

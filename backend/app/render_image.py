@@ -734,12 +734,14 @@ def _render_nodes(world: World) -> node_sampling.NodeFields | None:
     Direct topology edits outside a step can change the count (#1374). Compare
     per-plate counts without gathering the entire position array on a cache hit.
     """
-    cached = world.node_kdtree_cache
-    if cached is not None:
-        if len(cached[0]) == sum(p.node_count() for p in world.plates):
-            return cached[:3]
+    if world.node_kdtree_cache is not None:
+        node_sampling.retain_node_count(world, sum(p.node_count() for p in world.plates))
+        if world.node_kdtree_cache is not None:
+            return world.node_kdtree_cache[:3]
+    fields = plates.collect_all_points(world.plates)
+    if fields is None:
         node_sampling.invalidate_geometry(world)
-    return plates.collect_all_points(world.plates)
+    return fields
 
 
 def _node_cloud_and_tree(world: World) -> node_sampling.RenderCloud | None:
@@ -1090,14 +1092,11 @@ def sample_surface_at(world: World, lat_deg: float, lon_deg: float) -> dict:
 
 def _cached_hillshade(world: World, count: int) -> np.ndarray | None:
     """A shade-first render can cache brightness without a render tuple (#1374)."""
+    node_sampling.retain_node_count(world, count)
     cached = world.node_hillshade_cache
     if cached is None:
         return None
     mode, radius_m, shade = cached
-    if len(shade) != count:
-        # A map may already have populated new indexes before asking for shade.
-        world.node_hillshade_cache = None
-        return None
     # Mode changes can move the sampled coast beneath ice. Radius changes
     # scale the horizontal offsets in the slope fit. Neither moves the nodes.
     if mode != node_sampling.resample_mode(world) or radius_m != planet.radius_m(world):
@@ -2470,7 +2469,7 @@ def _render_speckle_view(world: World, projection: str, width: int, height: int,
     backdrop, then overlays one dot per near-sea-level node from the raw plate node cloud
     (like "platesDetail"), coloured by that node's coastal-dither fraction."""
     grid = _render_grid_arrays(world, projection, view_rotation) if world.plates else None
-    node_cloud = _render_nodes(world) if world.plates else None
+    node_cloud = _render_nodes(world)
     if grid is None or node_cloud is None:
         return _blank_image(width, height)
 
@@ -2616,7 +2615,7 @@ def _nearest_node_indices(world: World, flat_xyz: np.ndarray) -> np.ndarray | No
     """Index into the plates' collected node arrays of the node nearest each of `flat_xyz`,
     looked up in the true (un-rotated) frame -- _project_climate_grid applies view_rotation
     later, at projection time. None for a world with no plates."""
-    node_cloud = _sampled_cloud(world) if world.plates else None
+    node_cloud = _sampled_cloud(world)
     if node_cloud is None:
         return None
     _all_points, _all_elev, _owner, sampler = node_cloud
@@ -2852,7 +2851,7 @@ def _render_overlay_layer(world: World, layer: str, projection: str, width: int,
     ocean and visible lakes/seas opaque, the client choosing how translucent to draw it. Same
     nearest-node resample onto the biome grid as _render_craton_view."""
     pixels = np.zeros((height, width, 4), dtype=np.uint8)
-    node_cloud = _sampled_cloud(world) if world.plates else None
+    node_cloud = _sampled_cloud(world)
     if node_cloud is None:
         return _encode_image(Image.fromarray(pixels, mode="RGBA"))
     _points, all_elevation, _owner, sampler = node_cloud
