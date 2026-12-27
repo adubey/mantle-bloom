@@ -34,10 +34,16 @@ eligibility within 1 point.
 
 ## Cost
 
-- Moon controls only, whole climate solve: T=32 and T=256 take 0.94-1.00x the T=1 time (densities 1
-  and 4), with every arm's relative IQR under 1%.
-- `planet_runtime_probe.py --cohort smoke` (0, 30 and 200 Myr): default forcing is 1.04x (density 1)
-  and 1.02x (density 4) the baseline, within tolerance.
+Measured commits: the integration probe and the repeat of the default-forcing cohort ran on
+`e46d5733` against baseline `e15d7537`. The active-forcing timings ran the backend of `aaf24b51`,
+which differs from `e46d5733` in one comment.
+
+- Moon controls only, whole climate solve: T=32 and T=256 take 0.93-1.02x the T=1 time (densities 1
+  and 4), every arm's relative IQR under 2.5%.
+- `planet_runtime_probe.py --cohort smoke` (0, 30 and 200 Myr) default forcing, over baseline: 1.04x
+  (density 1) and 1.02x (density 4) in the first run, which had one 200 Myr world at 12% relative IQR.
+  A repeat of the whole default cohort (`--baseline-only`) gives 0.99x and 0.94x, within tolerance.
+  Two arms in the repeat are above 5% (up to 7.4%); each was quiet in the first run.
 - The same probe's two active/default 1.15x checks and its animation-snapshot check fail, and fail
   identically when the baseline is compared with itself (8.4 s against 1.3 s on the young worlds). The
   active arm sets a 4-hour day, which appears to shorten the ocean time step; the cause is not
@@ -45,6 +51,6 @@ eligibility within 1 point.
 - `tidal_active_timing.py` (every other control active, T=32 and T=256, climate densities 1 and 4, on
   the four starting worlds in the smoke cohort's `--start-cache`, files `start-46431026...`,
   `start-ac0ea746...`, `start-d37c5be9...`, `start-ee58c27a...`): candidate over baseline is
-  0.92-1.03x in all 16 cells. This combines two passes by hand: the first pass over all four worlds,
+  0.92-1.03x in all 16 cells, which shows no measurable cost rather than a precise ratio. This combines two passes by hand: the first pass over all four worlds,
   with its two cells above 5% relative IQR replaced by their quiet repeats. Neither saved comparison
   passes alone, because each has a noisy arm (the repeat's was quiet in the first pass).
