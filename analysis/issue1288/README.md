@@ -22,17 +22,26 @@ Area-weighted ocean sea surface temperature against T=1, whole climate solve wit
 No arm warms. Currents are bit-identical at every index. At the Earth sun, mean precipitation falls
 from 627 to 567 mm at T=256 and biome cells change.
 
-Same captured ocean inputs spun for 180, 360 and 720 days: cooling over warm eligible water at
-T=256 is 1.95, 2.06 and 2.06 K (monotonic in T; it does not fade). Area between 90 and 150 m depth,
-the only cells a different shelf threshold could move, is 0.97% of the wet area.
-`tidal_calibration_probe.py` (seeds 11, 23, 47) finds nside 16 and 32 eligibility within 1 point.
+Same captured ocean inputs spun for 180, 360 and 720 days: cooling at T=256 over warm eligible water
+(at least 2 K above its deep source, 87% of the wet area) is 1.87, 1.99 and 1.99 K, monotonic in T at
+each length. The whole climate solve patched to the same lengths cools the mean ocean by 1.72, 1.82
+and 1.82 K, and returning to Earth tides afterwards reproduces the Earth fields exactly.
+
+Shelf threshold: at T=256, moving eligibility to 90, 120 or 150 m changes the wet-mean sea surface
+temperature by at most 0.02 K. `tidal_calibration_probe.py` (seeds 11, 23, 47) finds nside 16 and 32
+eligibility within 1 point.
 
 ## Cost
 
-- Moon controls only, whole climate solve: T=32 and T=256 take 0.96-0.99x the T=1 time (densities 1 and 4).
-- `planet_runtime_probe.py --cohort smoke --max-worlds 2` (0 and 30 Myr, density 1): candidate over
-  baseline 0.98-1.07 on default and active arms.
-- Not run: the 30 Myr density-4 and 200 Myr smoke worlds (no corpus saves on this machine).
-- RFC 0025's 1.15x active/default budget fails at about 6x **on the baseline too** (8.4 s against
-  1.3 s). The active arm sets a 4-hour day, which appears to shorten the ocean time step; the cause is
-  not confirmed. It is separate from this issue.
+- Moon controls only, whole climate solve: T=32 and T=256 take 0.92-0.97x the T=1 time (densities 1
+  and 4).
+- `planet_runtime_probe.py --cohort smoke` (0, 30 and 200 Myr): default forcing is 1.04x (density 1)
+  and 1.02x (density 4) the baseline, within tolerance.
+- The same probe's two active/default 1.15x checks and its animation-snapshot check fail, and fail
+  identically when the baseline is compared with itself (8.4 s against 1.3 s on the young worlds). The
+  active arm sets a 4-hour day, which appears to shorten the ocean time step; the cause is not
+  confirmed. It is separate from this issue.
+- `tidal_active_timing.py` (every other control active, T=32 and T=256, climate densities 1 and 4,
+  young worlds): candidate over baseline. A first pass over four worlds had 13 of 16 cells within
+  1.15x and three at 1.16-1.41x, taken while other jobs loaded the machine. Re-timing the two affected
+  worlds twice, alternating backends, gave 0.93-1.04x in all 16 cells.

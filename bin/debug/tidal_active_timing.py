@@ -10,8 +10,6 @@ Run once per backend with the same saves, then `--compare`.
 """
 from __future__ import annotations
 
-import argparse
-import json
 import statistics
 import sys
 import time
@@ -19,7 +17,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from backend_origin import select_backend  # noqa: E402
+from backend_origin import comparison_parser, run_comparison  # noqa: E402
 
 MOONS = {32: {"moon_distance_km": 384_400.0}, 256: {"moon_distance_km": 192_200.0}}
 LIMIT = 1.15
@@ -64,24 +62,13 @@ def compare(baseline: dict, current: dict) -> dict:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--backend-root", type=Path)
+    parser = comparison_parser(__doc__)
     parser.add_argument("--saves", type=Path, nargs="+", help="saved worlds")
     parser.add_argument("--repetitions", type=int, default=3)
-    parser.add_argument("--compare", type=Path, nargs=2, metavar=("BASELINE", "CURRENT"))
-    parser.add_argument("--out", type=Path, default=None)
     args = parser.parse_args()
-    if args.compare:
-        report = compare(*(json.loads(p.read_text(encoding="utf-8")) for p in args.compare))
-    else:
-        identity = select_backend(args.backend_root)
-        report = {"issue": 1288, "backend": identity, "rows": measure(args.saves, args.repetitions)}
-    text = json.dumps(report, indent=2)
-    if args.out is not None:
-        args.out.parent.mkdir(parents=True, exist_ok=True)
-        args.out.write_text(text + "\n", encoding="utf-8")
-    print(text)
-    return 0 if report.get("pass", True) else 1
+    return run_comparison(args, compare, lambda identity: {
+        "issue": 1288, "backend": identity, "rows": measure(args.saves, args.repetitions),
+    })
 
 
 if __name__ == "__main__":
