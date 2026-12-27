@@ -23,7 +23,7 @@ from pathlib import Path
 import numpy as np
 
 from app import planet, world as world_mod
-from app.hydroclimate import climate, climate_moisture, climate_wind, lfpm
+from app.hydroclimate import _climate_rust, climate, climate_moisture, climate_wind, lfpm
 from app.hydroclimate.climate_grid import grid_dimensions
 
 PRESSURES_BAR = (0.05, 0.5, 1.01325, 2.0, 10.0)
@@ -37,6 +37,8 @@ EARTH_FORCING = {
     "surface_gravity_m_s2": getattr(planet, "EARTH_GRAVITY_M_S2", 9.81),
     "atmosphere_mode": "manual",
 }
+# Saturated specific humidity over its own vapour pressure cap of 0.9 p.
+SATURATION_CEILING = 0.622 * 0.9 / (1.0 - 0.378 * 0.9)
 # 15 °C at 1 g: saturation specific humidity (g/kg) and column (kg/m²), RFC 0025 §2.
 ANCHORS = {0.05: (242.992, 58.417), 1.01325: (10.515, 51.226), 2.0: (5.310, 51.065), 10.0: (1.059, 50.934)}
 
@@ -80,7 +82,7 @@ def _equation_matrix() -> dict:
                     0.0 < mass <= atmosphere.pressure_pa / atmosphere.gravity_m_s2
                     and np.isfinite(column).all() and column.min() >= 0.0
                     and np.all(np.diff(column) >= 0.0)
-                    and column.max() <= mass * 0.622 * 0.9 / (1.0 - 0.378 * 0.9) * (1.0 + 1e-12)
+                    and column.max() <= mass * SATURATION_CEILING * (1.0 + 1e-12)
                 ),
             })
     references = _reference_checks(hmix)
@@ -100,8 +102,8 @@ def _reference_checks(hmix: float) -> dict:
         atmosphere = planet.hydrostatic_atmosphere(pressure, g)
         solved = lfpm.saturation_column(15.0, hmix, atmosphere=atmosphere)
         anchors.append(
-            abs(solved - column) < 5e-4 * column
-            and abs(1000.0 * solved / atmosphere.active_mass_kg_m2(hmix) - humidity) < 5e-4 * humidity
+            abs(solved - column) < 5e-4
+            and abs(1000.0 * solved / atmosphere.active_mass_kg_m2(hmix) - humidity) < 5e-4
         )
     z = np.linspace(-1.0, 1.0, 101)
     anomaly = np.cos(3.0 * z)
@@ -114,6 +116,7 @@ def _reference_checks(hmix: float) -> dict:
     heavy = field(planet.hydrostatic_atmosphere(1.01325, 2.0 * g), anomaly)
     ten = planet.hydrostatic_atmosphere(10.0, g)
     return {
+        "native_wind_follows_gradient_over_density": _native_wind_response(),
         "saturation_anchors": all(anchors),
         "earth_density_and_column": bool(
             earth.density_kg_m3 == 1.2 and abs(earth.active_mass_kg_m2(hmix) - 1.2 * hmix) < 1e-9
@@ -136,10 +139,52 @@ def _reference_checks(hmix: float) -> dict:
     }
 
 
+def _native_wind_response() -> bool:
+    """Solve through the native binding with flat terrain and no quadratic drag."""
+    geom = climate_wind.build_wind_geometry(8, (18, 36))
+    n = geom.grid.npix
+    flat, zero, one = np.zeros(n), np.zeros(n), np.ones(n)
+    pressure = 101300.0 + 500.0 * geom.grid.world_xyz[:, 2][None, :]
+
+    def solve(gradient_scale, density):
+        u, v, _, _ = _climate_rust.solve_seasonal_winds(
+            0, pressure * gradient_scale, geom.grid.world_xyz[:, 2], zero, one, zero, zero,
+            flat, flat, geom.grid.neighbours, geom.grid.neighbour_valid,
+            geom.grid.neighbour_dx_m, geom.grid.neighbour_dy_m, geom.grid.gradient_inv,
+            7.2921e-5, density, True,
+        )
+        return np.stack((u, v))
+
+    base = solve(1.0, 1.2)
+    return bool(
+        np.abs(base).max() > 0.0
+        and np.allclose(solve(1.0, 2.4), 0.5 * base, rtol=1e-6, atol=1e-9)
+        and np.allclose(solve(2.0, 2.4), base, rtol=1e-6, atol=1e-9)
+    )
+
+
 def _apply(world: world_mod.World, settings: dict) -> None:
     for name, value in {**EARTH_FORCING, **settings}.items():
         setattr(world, name, value)
     world.climate_cache = None
+
+
+def solve_passes(row: dict) -> bool:
+    """Whether one coupled solve's recorded measurements are within the RFC's limits."""
+    dry = row["solved_vapour_mean_kg_m2"] < 1e-6
+    return bool(
+        row["nonnegative"] and row["wind_finite"]
+        and -273.15 < row["temperature_min_c"] and row["temperature_max_c"] <= 526.85
+        and row["wind_force_residual"] < 1e-12
+        and row["linear_residual"] <= 1e-8 and row["closure_iterations"] <= 200
+        and row["ledger_residual"] < 1e-8
+        and row["interface_residual"] < 1e-12 and row["parent_residual"] < 1e-12
+        and row["strict_retries"] == 0 and row["seed_failures"] == 0
+        and row["boiling_warning"] == row["boiling_expected"]
+        and row["saturation_used_world_atmosphere"] and row["saturation_depth_is_production"]
+        and row["saturation_within_ceiling"]
+        and (dry or abs(row["humidity_column_ratio"] - 1.0) < 0.02)
+    )
 
 
 def _solve(world: world_mod.World, climate_density: float) -> tuple[dict, object]:
@@ -147,11 +192,16 @@ def _solve(world: world_mod.World, climate_density: float) -> tuple[dict, object
     hmix = climate_moisture.DEFAULT_MOISTURE_PARAMS.hmix_m
     atmosphere = planet.world_atmosphere(world)
     saturation_atmospheres: list = []
+    depths: set = set()
+    column_maxima: list = []
     real_saturation = lfpm.saturation_column
 
     def recording_saturation(temp_c, mixing_depth_m=2000.0, *, atmosphere=None):
+        column = real_saturation(temp_c, mixing_depth_m, atmosphere=atmosphere)
         saturation_atmospheres.append(atmosphere)
-        return real_saturation(temp_c, mixing_depth_m, atmosphere=atmosphere)
+        depths.add(mixing_depth_m)
+        column_maxima.append(float(np.max(column)))
+        return column
 
     def observer(surface, result):
         water = [season.water for season in result.seasons]
@@ -206,21 +256,17 @@ def _solve(world: world_mod.World, climate_density: float) -> tuple[dict, object
             for used in saturation_atmospheres
         ),
     )
-    dry = captured["solved_vapour_mean_kg_m2"] < 1e-6
+    mass = atmosphere.active_mass_kg_m2(hmix)
+    captured.update(
+        saturation_column_max_kg_m2=max(column_maxima, default=0.0),
+        saturation_depth_is_production=depths == {hmix},
+        saturation_within_ceiling=max(column_maxima, default=0.0) <= mass * SATURATION_CEILING * (1.0 + 1e-12),
+    )
     captured["ok"] = bool(
-        captured["nonnegative"]
-        and captured["strict_retries"] == 0 and captured["seed_failures"] == 0
-        and captured["boiling_warning"] == captured["boiling_expected"]
-        and captured["saturation_used_world_atmosphere"]
-        and (dry or abs(captured["humidity_column_ratio"] - 1.0) < 0.02)
-        and captured["wind_finite"]
+        solve_passes(captured)
+        and np.isfinite(fields.humidity_g_kg).all() and np.isfinite(fields.precipitation_mm).all()
         and np.isfinite(fields.wind_u).all() and np.isfinite(fields.wind_v).all()
         and fields.humidity_g_kg.min() >= 0.0 and fields.precipitation_mm.min() >= 0.0
-        and -273.15 < captured["temperature_min_c"] and captured["temperature_max_c"] <= 526.85
-        and captured["wind_force_residual"] < 1e-12
-        and captured["ledger_residual"] < 1e-8
-        and captured["interface_residual"] < 1e-12 and captured["parent_residual"] < 1e-12
-        and np.isfinite(fields.humidity_g_kg).all() and np.isfinite(fields.precipitation_mm).all()
         and np.isfinite(fields.current_u).all() and np.isfinite(fields.current_v).all()
     )
     return captured, fields
@@ -296,7 +342,7 @@ def _composition(base: world_mod.World, climate_density: float) -> list[dict]:
 def _guarded(name: str, world: world_mod.World, climate_density: float) -> dict:
     try:
         row, _fields = _solve(world, climate_density)
-    except (RuntimeError, ValueError) as error:
+    except (RuntimeError, ValueError, KeyError) as error:
         row = {"ok": False, "error": f"{type(error).__name__}: {error}"}
     return {"case": name, **row}
 
@@ -345,7 +391,7 @@ def _stepped(seed: int, climate_density: float) -> dict:
         rows.append({
             "case": name,
             "seconds_for_two_1myr_steps": time.perf_counter() - started,
-            "precipitation_mean_mm": _area_mean(cache.precipitation_mm, cache.lat_deg),
+            "precipitation_mean_mm": None if cache is None else _area_mean(cache.precipitation_mm, cache.lat_deg),
             "ok": bool(cache is not None and all(
                 np.isfinite(getattr(cache, field)).all()
                 for field in ("air_temperature_c", "ocean_temperature_c", "humidity_g_kg",

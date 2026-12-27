@@ -222,7 +222,7 @@ function PlanetInspector({
         />
         {planet.atmosphereMode === "composition" ? (
           <div style={{ fontSize: 11, color: "#8b8fa3" }}>
-            Surface pressure and greenhouse depth come from the atmosphere composition (Advanced Settings).
+            Surface pressure and greenhouse depth come from the atmosphere composition (Advanced settings).
           </div>
         ) : (
           <>
