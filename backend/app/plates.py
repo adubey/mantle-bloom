@@ -34,7 +34,6 @@ from .surface_fields import SURFACE_FIELDS, SurfaceField
 
 if TYPE_CHECKING:
     from . import terrain_noise
-    from .world import World
 
 # Plates-first random worlds: the chance each plate is continental.
 CONTINENTAL_FRACTION = 0.4
