@@ -2,6 +2,9 @@
 
 from pathlib import Path
 import sys
+from types import SimpleNamespace
+
+import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "bin" / "debug"))
 import tidal_active_timing  # noqa: E402
@@ -50,3 +53,11 @@ def test_integration_probe_rejects_an_inert_anchor_and_a_noisy_arm():
     assert all(tidal_integration_probe.timing_checks({1.0: quiet, 256.0: quiet})[2].values())
     checks = tidal_integration_probe.timing_checks({1.0: quiet, 256.0: [0.5, 1.0, 1.0, 1.5, 1.6]})[2]
     assert checks["T=256_within_1_15x"] and not checks["T=256_quiet"]
+
+
+def test_integration_probe_rejects_momentum_that_moved_with_the_tides():
+    fields = ("eta_m", "u_n", "u_east", "u_north", "upwelling_m_s", "divergence_s")
+    control = SimpleNamespace(**{name: np.zeros(3) for name in fields})
+    assert tidal_integration_probe.same_momentum(control, control)
+    moved = SimpleNamespace(**{**vars(control), "u_n": np.array([0.0, 1e-12, 0.0])})
+    assert not tidal_integration_probe.same_momentum(moved, control)

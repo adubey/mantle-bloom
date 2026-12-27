@@ -99,12 +99,18 @@ def _capture_ocean_inputs(world, climate_density: float):
     return captured
 
 
-def _spin(captured, index: float, days: float, min_depth_m: float = 0.0) -> np.ndarray:
+def _spin(captured, index: float, days: float, min_depth_m: float = 0.0) -> "ocean.OceanState":
     kappa = planet.TIDAL_MIXING_REFERENCE_DIFFUSIVITY_M2_S * planet.tidal_mixing_factor(index)
     params = dataclasses.replace(ocean.CLIMATE_OCEAN_PARAMS, tidal_diffusivity_m2_s=kappa,
                                  tidal_min_depth_m=min_depth_m)
     kwargs = {**captured["kwargs"], "days": days, "params": params}
-    return ocean.solve_ocean_spinup(captured["mesh"], *captured["wind"], captured["sst_eq"], **kwargs).sst_c
+    return ocean.solve_ocean_spinup(captured["mesh"], *captured["wind"], captured["sst_eq"], **kwargs)
+
+
+def same_momentum(state, control) -> bool:
+    """Tides move heat only, so under fixed forcing every dynamical field is unchanged."""
+    fields = ("eta_m", "u_n", "u_east", "u_north", "upwelling_m_s", "divergence_s")
+    return all(np.array_equal(getattr(state, name), getattr(control, name)) for name in fields)
 
 
 def ordering_checks(cooling: dict) -> dict:
@@ -139,9 +145,12 @@ def duration_sweep(seed: int, climate_density: float) -> dict:
     indices = (1.0, 2.0, 4.0, 8.0, 32.0, 127.0, 256.0)  # active anchors, and Earth as control
     table, checks = {}, {}
     for days in (180.0, 360.0, 720.0):
-        states = {index: _spin(captured, index, days) for index in indices}
+        runs = {index: _spin(captured, index, days) for index in (0.0, 0.125, *indices)}
+        states = {index: runs[index].sst_c for index in indices}
         checks[f"{days:g}d_weak_tides_identical_to_earth"] = all(
-            np.array_equal(_spin(captured, weak, days), states[1.0]) for weak in (0.0, 0.125))
+            np.array_equal(runs[weak].sst_c, states[1.0]) for weak in (0.0, 0.125))
+        checks[f"{days:g}d_momentum_identical_at_every_strength"] = all(
+            same_momentum(run, runs[1.0]) for run in runs.values())
         warm = eligible & (states[1.0] - source >= 2.0)
         cooling = {f"T={t:g}": float(np.average((states[1.0] - sst)[warm], weights=area[warm]))
                    for t, sst in states.items()}
@@ -154,7 +163,7 @@ def duration_sweep(seed: int, climate_density: float) -> dict:
         table["720d"]["eligible_mean_abs_k_T256"] >= 0.8 * table["180d"]["eligible_mean_abs_k_T256"])
     # Shelf sensitivity with the implemented operator: same bathymetry and forcing, only eligibility moves.
     thresholds = (90.0, 120.0, 150.0)
-    shelf = {f"{m:g}m": float(np.average(_spin(captured, 256.0, 180.0, m), weights=area)) for m in thresholds}
+    shelf = {f"{m:g}m": float(np.average(_spin(captured, 256.0, 180.0, m).sst_c, weights=area)) for m in thresholds}
     shelf_area = {f"{m:g}m": float(area[mesh.depth_m >= m].sum() / area.sum()) for m in thresholds}
     spread = max(shelf.values()) - min(shelf.values())
     checks["shelf_threshold_changes_the_eligible_area"] = shelf_area["90m"] > shelf_area["150m"]
