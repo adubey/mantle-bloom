@@ -59,19 +59,13 @@ def test_missing_engine_input_does_not_hide_missing_data(check, tmp_path, monkey
 
 
 @pytest.mark.parametrize("wrapper", ["unit_test.sh", "affected_test.sh"])
-def test_wrapper_checks_before_selection_and_preserves_pytest_args(tmp_path, wrapper):
+def test_wrapper_uses_budget_workers_and_preserves_pytest_args(tmp_path, wrapper):
     scripts = tmp_path / "bin"
     scripts.mkdir()
     script = shutil.copy(BIN / wrapper, scripts)
-    check = scripts / CHECK.name
-    check.write_text("raise SystemExit(3)\n")
     args = ["bash", script, "-k", "lesson or water", "-n", "0"]
     if wrapper == "affected_test.sh":
         args.extend(["--base", "test-base"])
-    # No worker or selector script exists yet. Only the preflight can exit 3.
-    assert subprocess.run(args, cwd=tmp_path).returncode == 3
-
-    check.write_text("raise SystemExit(0)\n")
     (scripts / "compute_budget.py").write_text("print(2)\n")
     (scripts / "list_affected_tests.py").write_text(
         "import sys\nassert sys.argv[1:] == ['--base', 'test-base']\nprint('unit_tests/test_x.py')\n"
@@ -80,8 +74,13 @@ def test_wrapper_checks_before_selection_and_preserves_pytest_args(tmp_path, wra
     venv.mkdir(parents=True)
     (venv / "activate").write_text('python() { printf "%s\\n" "$@"; }\n')
     result = subprocess.run(args, cwd=tmp_path, check=True, capture_output=True, text=True)
-    target = "unit_tests/" if wrapper == "unit_test.sh" else "unit_tests/test_x.py"
-    assert result.stdout.splitlines() == ["-m", "pytest", target, "-q", "-n", "2", "-k", "lesson or water", "-n", "0"]
+    expected = ["-m", "pytest", "unit_tests/"]
+    if wrapper == "unit_test.sh":
+        expected.append("--ignore-glob=*lesson*.py")
+    else:
+        expected[2] = "unit_tests/test_x.py"
+    expected += ["-q", "-n", "2", "-k", "lesson or water", "-n", "0"]
+    assert result.stdout.splitlines() == expected
 
 
 def test_preflight_accepts_real_comment_edits_without_restamping(check, tmp_path, monkeypatch):

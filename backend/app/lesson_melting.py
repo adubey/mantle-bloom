@@ -72,6 +72,7 @@ EXECUTED_BUT_NOT_FINGERPRINTED = {
     "backend/app/hydroclimate/climate.py": "loading restores climate state that no section reads",
     "backend/app/hydroclimate/mobile_cover.py": "loading restores sediment-cover state that no section reads",
     "backend/app/lesson_dataset.py": "how fingerprints are computed; a change to it changes them",
+    "backend/app/node_sampling.py": "loading invalidates cached sampling geometry; no section reads it",
     "backend/app/projections.py": "the map picture and button positions, which the dataset stores together",
     "backend/app/render_image.py": "the map picture and button positions, which the dataset stores together",
 }
