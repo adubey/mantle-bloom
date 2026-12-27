@@ -8,11 +8,12 @@ import base64
 import concurrent.futures
 import threading
 import time
+from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
 
-from app import _render_rust, animation_job, checkpoint, main, persistence
+from app import _render_rust, animation_job, checkpoint, main, persistence, render_image
 from app.hydroclimate import climate
 from app.world import step_world
 
@@ -21,6 +22,34 @@ from .render_fixtures import stepped_world
 # These render and read the climate, so they run with climate and biomes stepping (the
 # suite default is off, see conftest.py; GitHub #1295).
 pytestmark = pytest.mark.usefixtures("climate_on")
+
+
+def test_map_renderer_prepares_under_lock_and_renders_snapshot_after(monkeypatch):
+    session = SimpleNamespace(
+        lock=threading.Lock(),
+        world=SimpleNamespace(climate_cache=object(), elapsed_years=42.0),
+        is_public=False,
+    )
+
+    class TinyRenderer:
+        def prepare(self, world, request):
+            assert world is session.world
+            assert session.lock.locked()
+            assert request.view == "elevation"
+            return "detached snapshot"
+
+        def render(self, snapshot, *, want_rgb=False):
+            assert snapshot == "detached snapshot"
+            assert not session.lock.locked()
+            return b"snapshot png", None
+
+    monkeypatch.setattr(main, "_session_or_404", lambda _world_id: session)
+    monkeypatch.setattr(render_image, "map_renderer", TinyRenderer())
+
+    response = main.render("tiny-world", view="elevation", width=80, height=40)
+
+    assert response["elapsed_years"] == 42.0
+    assert base64.b64decode(response["image_base64"]) == b"snapshot png"
 
 
 def test_http_render_endpoint_answers_while_another_world_steps():

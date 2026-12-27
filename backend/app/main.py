@@ -15,6 +15,7 @@ import os
 import tempfile
 import threading
 import time
+from collections.abc import Iterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
@@ -92,6 +93,10 @@ from .world import (
     generate_world_progress,
     step_world_progress,
 )
+from .world_stepper import FunctionWorldStepper, StepProgress, WorldStepper
+
+
+world_stepper: WorldStepper = FunctionWorldStepper(lambda world, years: step_world_progress(world, years))
 
 # A generous ceiling on requested image dimensions -- width/height come straight from the
 # client's query string, and PIL will happily try to allocate whatever it's told, so an
@@ -2066,32 +2071,21 @@ def render(
             cached = _admin_preview(session, projection, view, width, height, view_rotation, custom_options)
             if cached is not None:
                 return {"projection": projection, "elapsed_years": world.elapsed_years, "image_base64": cached}
-            if world.climate_cache is not None and _render_rust.can_render_rust(
-                world,
-                projection,
-                view,
-                orig_render_map_png=render_image._ORIG_RENDER_MAP_PNG,
-                current_render_map_png=render_image._render_map_png,
-            ):
+            if world.climate_cache is not None:
                 elapsed_years = world.elapsed_years
-                snap = _render_rust.build_render_snapshot(
+                snap = render_image.map_renderer.prepare(
                     world,
-                    projection,
-                    view,
-                    width,
-                    height,
-                    view_rotation,
-                    show_mountains=show_mountains,
-                    show_plains_plateaus=show_plains_plateaus,
-                    smooth_sea_ice=smooth_sea_ice,
-                    soft_sea_ice_edge=soft_sea_ice_edge,
+                    render_image.MapRenderRequest(
+                        projection, view, width, height, view_rotation,
+                        show_mountains, show_plains_plateaus, smooth_sea_ice, soft_sea_ice_edge,
+                    ),
                 )
         if snap is not None:
             # Permit taken only here, after the lock is released (see
             # _rust_render_permit): the snapshot is self-contained, so the
             # render needs no lock at all.
             with _rust_render_permit():
-                png_bytes, _ = _render_rust.render_snapshot(snap, want_png=True, want_rgb=False)
+                png_bytes, _ = render_image.map_renderer.render(snap)
             assert png_bytes is not None
             return {
                 "projection": projection,
@@ -4412,10 +4406,14 @@ app.include_router(_public_router.router)
 app.include_router(lesson_routes.create_router(lesson_store.LessonStore.from_env()))
 
 
-def _step_progress(session: WorldSession, world: World, years: float):
-    if session.replay_log is None:
-        return step_world_progress(world, years)
-    return session.replay_log.step(world, years)
+def _step_progress(
+    session: WorldSession, world: World, years: float, stepper: WorldStepper | None = None,
+) -> Iterator[StepProgress]:
+    """Select the run source while leaving progress observation to its caller."""
+    selected = stepper if stepper is not None else (
+        world_stepper if session.replay_log is None else FunctionWorldStepper(session.replay_log.step)
+    )
+    return selected.progress(world, years)
 
 
 def _step_world(session: WorldSession, world: World, years: float) -> None:
