@@ -407,6 +407,42 @@ def _outcome(row: dict) -> dict:
     return {key: row[key] for key in ("case", "ok", "strict_retries", "seed_failures", "error") if key in row}
 
 
+def _recorded_step(world: world_mod.World, dt_years: float) -> list[dict]:
+    """Step once, recording every moisture solve the step makes (warm start and lagged rain intact)."""
+    solves: list[dict] = []
+    real = climate_moisture.compute_seasonal_moisture
+
+    def recording(*args, **kwargs):
+        result = real(*args, **kwargs)
+        seasons = result.seasons
+        solves.append({
+            "ledger_residual": max(s.water.relative_ledger_residual for s in seasons),
+            "linear_residual": max(s.relative_linear_residual for s in seasons),
+            "closure_iterations": max(s.closure_iterations for s in seasons),
+            "interface_residual": result.interface_residual,
+            "strict_retries": sum(s.strict_retry for s in seasons),
+            "seed_failures": sum(s.seed_failures for s in seasons),
+        })
+        return result
+
+    climate_moisture.compute_seasonal_moisture = recording
+    try:
+        world_mod.step_world(world, dt_years)
+    finally:
+        climate_moisture.compute_seasonal_moisture = real
+    return solves
+
+
+def step_passes(solves: list[dict]) -> bool:
+    """Whether a step solved its climate and every solve is within the RFC's limits."""
+    return bool(solves) and all(
+        row["ledger_residual"] < 1e-8 and row["linear_residual"] <= 1e-8
+        and row["closure_iterations"] <= 200 and row["interface_residual"] < 1e-12
+        and row["strict_retries"] == 0 and row["seed_failures"] == 0
+        for row in solves
+    )
+
+
 def _stepped(seed: int, climate_density: float) -> dict:
     rows = []
     for name, overrides in (
@@ -423,14 +459,14 @@ def _stepped(seed: int, climate_density: float) -> dict:
             fluid_density=0.3, cratons_first=False, **overrides,
         )
         started = time.perf_counter()
-        for _ in range(2):
-            world_mod.step_world(world, 1_000_000.0)
+        steps = [_recorded_step(world, 1_000_000.0) for _ in range(2)]
         cache = world.climate_cache
         rows.append({
             "case": name,
             "seconds_for_two_1myr_steps": time.perf_counter() - started,
             "precipitation_mean_mm": None if cache is None else _area_mean(cache.precipitation_mm, cache.lat_deg),
-            "ok": bool(cache is not None and all(
+            "steps": steps,
+            "ok": bool(all(step_passes(step) for step in steps) and cache is not None and all(
                 np.isfinite(getattr(cache, field)).all()
                 for field in ("air_temperature_c", "ocean_temperature_c", "humidity_g_kg",
                               "precipitation_mm", "wind_u", "wind_v", "current_u", "current_v")

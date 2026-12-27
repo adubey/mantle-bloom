@@ -21,6 +21,8 @@ Earth unit cases use, so parity here means equal bits, not that bound.
 2, measured at `9b00aa08` ([pressure-probe.json](pressure-probe.json) keeps the gated fields of
 both runs and the baseline's stepped rows, with commit ids). The baseline stepped rows run the same worlds on
 `a186b7bc` through `bin/debug/planet_pressure_checks.py` (its docstring gives the command).
+The dry cold rows test the zero-water closure across atmospheres, not the wind: with no ocean
+there is no thermal anomaly for gravity to act on, and the pressure belts cancel.
 
 It covers analytic anchors and pressure-field ratios; the equation matrix over 0.05–10 bar,
 0.2–3 g and −260 to 500 °C; coupled solves at the air-only, hot, cold and dry cold corners and

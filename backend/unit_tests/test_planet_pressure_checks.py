@@ -27,7 +27,8 @@ def test_a_clean_solve_passes():
 
 
 @pytest.mark.parametrize("name, breach", [
-    ("nonnegative", False), ("wind_finite", False), ("temperature_max_c", 600.0),
+    ("nonnegative", False), ("wind_finite", False), ("temperature_max_c", 600.0), ("temperature_min_c", -300.0),
+    ("temperature_min_c", float("nan")),
     ("wind_force_residual", 1e-11), ("linear_residual", 2e-8), ("linear_residual", float("nan")),
     ("closure_iterations", 201), ("ledger_residual", 1e-7), ("interface_residual", 1e-11),
     ("parent_residual", 1e-11), ("strict_retries", 1), ("seed_failures", 1),
@@ -57,3 +58,62 @@ def test_a_failed_intermediate_solve_fails_the_repeatability_section(monkeypatch
     assert report["earth_repeats_exactly_after_thin_and_thick"]
     assert report["pass"] is (failing is None)
 
+
+CLEAN_STEP = {
+    "ledger_residual": 1e-12, "linear_residual": 1e-9, "closure_iterations": 9,
+    "interface_residual": 0.0, "strict_retries": 0, "seed_failures": 0,
+}
+
+
+@pytest.mark.parametrize("name, breach", [
+    ("ledger_residual", 1e-7), ("linear_residual", 2e-8), ("closure_iterations", 201),
+    ("interface_residual", 1e-10), ("strict_retries", 1), ("seed_failures", 1),
+])
+def test_a_bad_first_step_fails_even_when_the_second_is_clean(name, breach):
+    assert planet_pressure_checks.step_passes([CLEAN_STEP])
+    steps = [[{**CLEAN_STEP, name: breach}], [CLEAN_STEP]]
+    assert not all(planet_pressure_checks.step_passes(step) for step in steps)
+
+
+def test_a_step_without_a_climate_solve_fails():
+    assert not planet_pressure_checks.step_passes([])
+
+
+def _fake_solver(monkeypatch, failing):
+    from types import SimpleNamespace
+
+    calls = []
+
+    def solve(_world, _density):
+        fields = SimpleNamespace(**{
+            name: np.zeros(1) for name in ("humidity_g_kg", "precipitation_mm", "wind_u", "wind_v")
+        })
+        calls.append(None)
+        row = {"ok": len(calls) - 1 != failing, "strict_retries": 0, "seed_failures": 0, "seconds": 1.0}
+        return row, fields
+
+    monkeypatch.setattr(planet_pressure_checks, "_solve", solve)
+    monkeypatch.setattr(planet_pressure_checks, "_apply", lambda _world, _settings: None)
+
+
+@pytest.mark.parametrize("failing", [None, 0, 1])
+def test_a_failed_solve_fails_the_composition_row(monkeypatch, failing):
+    from types import SimpleNamespace
+
+    from app.world import World
+
+    _fake_solver(monkeypatch, failing)
+    monkeypatch.setattr(
+        planet_pressure_checks.planet, "effective_atmosphere",
+        lambda _w: SimpleNamespace(pressure_bar=2.0, greenhouse_optical_depth=1.0),
+    )
+    rows = planet_pressure_checks._composition(World(seed=1), 0.5)
+    assert rows[0]["ok"] is (failing is None)
+
+
+@pytest.mark.parametrize("failing", [None, 7])
+def test_a_failed_repeat_fails_the_timing_section(monkeypatch, failing):
+    from types import SimpleNamespace
+
+    _fake_solver(monkeypatch, failing)
+    assert planet_pressure_checks._timing(SimpleNamespace(), 0.5)["pass"] is (failing is None)
