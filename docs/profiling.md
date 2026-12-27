@@ -566,6 +566,9 @@ onto that `origin/main` picked the fix up for free.
 
 ## Item 4, scoped: HEALPix-ifying the render/climate/hydrology resample grid (2026-09-13)
 
+> The measurements below use the original helper names. For the current hydrology
+> snapshot caches and fourfold ocean nside, see [node_sampling.py](../backend/app/node_sampling.py) (#1374).
+
 Item 4 above was left as "scope this as its own project" rather than a patch, because it's the
 one idea of the three that changes an asymptotic complexity class rather than a constant
 factor -- which also makes it the one most worth getting the design right on paper before
