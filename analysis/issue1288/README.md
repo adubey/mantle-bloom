@@ -34,8 +34,8 @@ eligibility within 1 point.
 
 ## Cost
 
-- Moon controls only, whole climate solve: T=32 and T=256 take 0.92-0.97x the T=1 time (densities 1
-  and 4).
+- Moon controls only, whole climate solve: T=32 and T=256 take 0.94-1.00x the T=1 time (densities 1
+  and 4), with every arm's relative IQR under 1%.
 - `planet_runtime_probe.py --cohort smoke` (0, 30 and 200 Myr): default forcing is 1.04x (density 1)
   and 1.02x (density 4) the baseline, within tolerance.
 - The same probe's two active/default 1.15x checks and its animation-snapshot check fail, and fail
@@ -45,5 +45,6 @@ eligibility within 1 point.
 - `tidal_active_timing.py` (every other control active, T=32 and T=256, climate densities 1 and 4, on
   the four starting worlds in the smoke cohort's `--start-cache`, files `start-46431026...`,
   `start-ac0ea746...`, `start-d37c5be9...`, `start-ee58c27a...`): candidate over baseline is
-  0.93-1.08x in all 16 cells. Two cells had a relative IQR above 5% and were quiet on a repeat. One
-  other cell was noisy only in that repeat and quiet in the first pass.
+  0.92-1.03x in all 16 cells. This combines two passes by hand: the first pass over all four worlds,
+  with its two cells above 5% relative IQR replaced by their quiet repeats. Neither saved comparison
+  passes alone, because each has a noisy arm (the repeat's was quiet in the first pass).

@@ -5,13 +5,14 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "bin" / "debug"))
 import tidal_active_timing  # noqa: E402
+import tidal_integration_probe  # noqa: E402
 
 from app.world import World  # noqa: E402
 
 
-def _report(seconds=1.0, digest="a", iqr=0.0, indices=(32, 256), repeat=1):
+def _report(seconds=1.0, digest="a", iqr=0.0, indices=(32, 256), repeat=1, samples=5):
     return {"rows": [{"save_sha256": digest, "tidal_index": index, "climate_density": density,
-                      "median_seconds": seconds, "relative_iqr": iqr}
+                      "median_seconds": seconds, "relative_iqr": iqr, "seconds": [seconds] * samples}
                      for index in indices for density in (1.0, 4.0)] * repeat}
 
 
@@ -23,6 +24,7 @@ def test_compare_gates_the_ratio_and_rejects_reports_it_cannot_pair_or_trust():
     assert not compare(_report(indices=()), _report(indices=()))["pass"]
     assert not compare(_report(), _report(digest="b"))["pass"]  # same name, other world
     assert not compare(_report(indices=(32,)), _report(indices=(32,)))["pass"]  # both omit T=256
+    assert not compare(_report(samples=1), _report(samples=1))["pass"]
     noisy = compare(_report(), _report(iqr=0.2))
     assert noisy["needs_repeat"] and not noisy["pass"]
 
@@ -37,3 +39,14 @@ def test_active_forcing_moves_the_ocean_volume_with_the_water_inventory(monkeypa
                         lambda world, value, **_kw: edits.append(value))
     tidal_active_timing.active_world(b"", 256)
     assert edits == [5.0]
+
+
+def test_integration_probe_rejects_an_inert_anchor_and_a_noisy_arm():
+    cooling = {f"T={t}": value for t, value in zip((1, 2, 4, 256), (0.0, 0.5, 1.0, 1.5), strict=True)}
+    assert all(tidal_integration_probe.ordering_checks(cooling).values())
+    assert not tidal_integration_probe.ordering_checks({**cooling, "T=2": 0.0})["every_active_anchor_cools"]
+
+    quiet = [1.0] * 5
+    assert all(tidal_integration_probe.timing_checks({1.0: quiet, 256.0: quiet})[2].values())
+    checks = tidal_integration_probe.timing_checks({1.0: quiet, 256.0: [0.5, 1.0, 1.0, 1.5, 1.6]})[2]
+    assert checks["T=256_within_1_15x"] and not checks["T=256_quiet"]

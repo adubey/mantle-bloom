@@ -22,6 +22,7 @@ MOONS = {32: {"moon_distance_km": 384_400.0}, 256: {"moon_distance_km": 192_200.
 LIMIT = 1.15
 MAX_RELATIVE_IQR = 0.05  # plan v2 section 3.4: repeat a noisier arm
 DENSITIES = (1.0, 4.0)
+REPETITIONS = 5  # fewer cannot show their own spread
 
 
 def active_world(data: bytes, index: int):
@@ -66,6 +67,8 @@ def compare(baseline: dict, current: dict) -> dict:
                 for index in MOONS for density in DENSITIES}
     if not expected or not unique or set(base) != expected or set(cur) != expected:
         return {"pass": False, "error": "arms are empty, incomplete, repeat a row or do not match"}
+    if any(len(row["seconds"]) < REPETITIONS for row in (*base.values(), *cur.values())):
+        return {"pass": False, "error": f"an arm has fewer than {REPETITIONS} measurements"}
     rows = [{**dict(zip(key, k)),
              "ratio": cur[k]["median_seconds"] / base[k]["median_seconds"],
              "noisy": max(base[k]["relative_iqr"], cur[k]["relative_iqr"]) > MAX_RELATIVE_IQR}
@@ -79,7 +82,7 @@ def compare(baseline: dict, current: dict) -> dict:
 def main() -> int:
     parser = comparison_parser(__doc__)
     parser.add_argument("--saves", type=Path, nargs="+", help="saved worlds")
-    parser.add_argument("--repetitions", type=int, default=5)
+    parser.add_argument("--repetitions", type=int, default=REPETITIONS)
     args = parser.parse_args()
     if not args.compare and (args.backend_root is None or not args.saves):
         parser.error("--backend-root and --saves are required unless --compare is given")

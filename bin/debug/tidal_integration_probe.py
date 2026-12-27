@@ -107,6 +107,29 @@ def _spin(captured, index: float, days: float, min_depth_m: float = 0.0) -> np.n
     return ocean.solve_ocean_spinup(captured["mesh"], *captured["wind"], captured["sst_eq"], **kwargs).sst_c
 
 
+def ordering_checks(cooling: dict) -> dict:
+    """Plan v2 sweep A on cooling keyed "T=1", "T=2", ... "T=256", in index order."""
+    active = [value for key, value in cooling.items() if key != "T=1"]
+    return {
+        "every_active_anchor_cools": all(value > 0.0 for value in active),
+        "monotonic_in_T": bool(np.all(np.diff(active) >= -1e-4)),
+        "T256_separates_from_T2": cooling["T=256"] - cooling["T=2"] >= 0.05,
+    }
+
+
+def timing_checks(samples: dict) -> tuple[dict, dict, dict]:
+    """Medians, relative IQRs and checks for interleaved arms keyed by tidal index."""
+    medians, spreads = {}, {}
+    for index, seconds in samples.items():
+        low, _, high = statistics.quantiles(seconds, n=4, method="inclusive")
+        medians[f"T={index:g}"] = statistics.median(seconds)
+        spreads[f"T={index:g}"] = (high - low) / medians[f"T={index:g}"]
+    checks = {f"{key}_within_1_15x": value / medians["T=1"] <= 1.15 for key, value in medians.items()}
+    # Plan v2 section 3.4: an arm noisier than this is repeated, not accepted.
+    checks.update({f"{key}_quiet": spread <= 0.05 for key, spread in spreads.items()})
+    return medians, spreads, checks
+
+
 def duration_sweep(seed: int, climate_density: float) -> dict:
     captured = _capture_ocean_inputs(_make_world(seed, climate_density), climate_density)
     mesh, sst_eq = captured["mesh"], captured["sst_eq"]
@@ -125,8 +148,7 @@ def duration_sweep(seed: int, climate_density: float) -> dict:
         absolute = float(np.average(np.abs(states[256.0] - states[1.0])[eligible], weights=area[eligible]))
         table[f"{days:g}d"] = {"warm_area_fraction": float(area[warm].sum() / area.sum()),
                                "warm_cooling_k": cooling, "eligible_mean_abs_k_T256": absolute}
-        checks[f"{days:g}d_monotonic_in_T"] = bool(np.all(np.diff(list(cooling.values())) >= -1e-4))
-        checks[f"{days:g}d_T256_separates_from_T2"] = cooling["T=256"] - cooling["T=2"] >= 0.05
+        checks.update({f"{days:g}d_{name}": ok for name, ok in ordering_checks(cooling).items()})
         checks[f"{days:g}d_eligible_response_in_band"] = 0.05 <= absolute <= 5.0
     checks["response_does_not_fade"] = (
         table["720d"]["eligible_mean_abs_k_T256"] >= 0.8 * table["180d"]["eligible_mean_abs_k_T256"])
@@ -176,10 +198,10 @@ def moon_only_timing(seed: int, climate_density: float, repetitions: int = 5) ->
             _solve(world, climate_density, index)
             if run:  # first round warms caches
                 samples[index].append(time.perf_counter() - start)
-    medians = {f"T={t:g}": statistics.median(samples[t]) for t in indices}
+    medians, spreads, checks = timing_checks(samples)
     ratios = {key: value / medians["T=1"] for key, value in medians.items()}
-    return {"seed": seed, "climate_density": climate_density, "median_s": medians, "over_T1": ratios,
-            "checks": {f"{key}_within_1_15x": ratio <= 1.15 for key, ratio in ratios.items()}}
+    return {"seed": seed, "climate_density": climate_density, "samples_s": {f"T={t:g}": samples[t] for t in indices},
+            "median_s": medians, "relative_iqr": spreads, "over_T1": ratios, "checks": checks}
 
 
 def main() -> int:
