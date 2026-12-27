@@ -25,6 +25,12 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from backend_origin import backend_root_from_argv, select_backend  # noqa: E402
+
+# Select (and verify) a target backend before anything imports `app` (#1288).
+_TARGET_ROOT = backend_root_from_argv(sys.argv[1:])
+BACKEND_IDENTITY = select_backend(_TARGET_ROOT) if _TARGET_ROOT else None
+
 from planet_gate_lib import commit, write_report  # noqa: E402
 from app import persistence, planet, world as world_mod  # noqa: E402
 from app.hydroclimate import (  # noqa: E402
@@ -587,6 +593,22 @@ def probe_wobble(base: world_mod.World, seed: int, climate_density: float) -> di
 
 
 def probe_moons(base: world_mod.World) -> dict:
+    original = (base.moon_count, base.moon_size_earth_moons, base.climate_cache)
+    try:
+        return _probe_moons(base)
+    finally:
+        base.moon_count, base.moon_size_earth_moons, base.climate_cache = original
+
+
+def _mixing_neutral(captures_by_config: list[list[tuple[float, float]]]) -> bool:
+    """Every forcing configuration captured at least one field, and every one is exactly 0.5."""
+    return bool(captures_by_config) and all(
+        captured and all(lo == 0.5 and hi == 0.5 for lo, hi in captured)
+        for captured in captures_by_config
+    )
+
+
+def _probe_moons(base: world_mod.World) -> dict:
     index_rows = []
     for count, size in ((0, 1.0), (1, 1.0), (2, 1.2), (4, 2.0)):
         base.moon_count = count
@@ -596,7 +618,8 @@ def probe_moons(base: world_mod.World) -> dict:
             "moon_count": count,
             "moon_size": size,
             "tidal_index": index,
-            "expected": count * size**3,
+            "expected": count * size**3
+                        * (planet.EARTH_MOON_DISTANCE_KM / base.moon_distance_km) ** 3,
         })
     base.moon_count = 1
     base.moon_size_earth_moons = 1.0
@@ -620,26 +643,44 @@ def probe_moons(base: world_mod.World) -> dict:
     frost_unchanged = all(abs(amount - erosion.COASTAL_EROSION_WAVE_RATE_M_PER_MYR * factor - frost_term) <= 1e-9
                           for amount, factor in zip(amounts, (factors[0], factors[1], factors[3])))
 
-    captured_mixing = []
-    original = climate.compute_ocean_currents
+    # `compute_ocean_currents` (the only consumer of `mixing_noise`) runs only when the Rust ocean
+    # solve returns None, so a spy on it alone sees nothing on an ordinary ocean world (#1288).
+    # Exercise both paths explicitly: the production solve, then a scoped forced fallback.
+    forcing_configs = ((0, 1.0), (4, 2.0))
+    production_solutions = []
+    captured_by_config = []
+    original_solve = climate.solve_ocean_climate
+    original_currents = climate.compute_ocean_currents
 
-    def spy(wind_u, wind_v, is_ocean, lat_deg, world_xyz, mixing):
-        captured_mixing.append((float(np.min(mixing)), float(np.max(mixing))))
-        return original(wind_u, wind_v, is_ocean, lat_deg, world_xyz, mixing)
+    def production_spy(*args, **kwargs):
+        solution = original_solve(*args, **kwargs)
+        production_solutions.append(solution is not None)
+        return solution
 
-    climate.compute_ocean_currents = spy
+    def mixing_spy(wind_u, wind_v, is_ocean, lat_deg, world_xyz, mixing):
+        captured_by_config[-1].append((float(np.min(mixing)), float(np.max(mixing))))
+        return original_currents(wind_u, wind_v, is_ocean, lat_deg, world_xyz, mixing)
+
     try:
-        for count, size in ((0, 1.0), (4, 2.0)):
+        climate.solve_ocean_climate = production_spy
+        for count, size in forcing_configs:
             base.moon_count = count
             base.moon_size_earth_moons = size
             base.climate_cache = None
             climate.compute_climate(base, *grid_dimensions(0.3), skip_moisture=True)
+        climate.solve_ocean_climate = lambda *args, **kwargs: None
+        climate.compute_ocean_currents = mixing_spy
+        for count, size in forcing_configs:
+            base.moon_count = count
+            base.moon_size_earth_moons = size
+            base.climate_cache = None
+            captured_by_config.append([])
+            climate.compute_climate(base, *grid_dimensions(0.3), skip_moisture=True)
     finally:
-        climate.compute_ocean_currents = original
-        base.moon_count = 1
-        base.moon_size_earth_moons = 1.0
-        base.climate_cache = None
-    mixing_ok = bool(captured_mixing) and all(lo == 0.5 and hi == 0.5 for lo, hi in captured_mixing)
+        climate.solve_ocean_climate = original_solve
+        climate.compute_ocean_currents = original_currents
+    production_ran = len(production_solutions) == len(forcing_configs) and all(production_solutions)
+    mixing_ok = _mixing_neutral(captured_by_config)
 
     checks = {
         "tidal_index_formula": all(
@@ -650,6 +691,7 @@ def probe_moons(base: world_mod.World) -> dict:
         "only_wave_term_changes": (
             abs(wave_difference - expected_wave_difference) <= 1e-9 and frost_unchanged
         ),
+        "production_ocean_solve_ran": production_ran,
         "mixing_noise_stays_0_5": mixing_ok,
     }
     return {
@@ -661,7 +703,7 @@ def probe_moons(base: world_mod.World) -> dict:
         "wave_difference_m": wave_difference,
         "expected_wave_difference_m": expected_wave_difference,
         "frost_unchanged": frost_unchanged,
-        "captured_mixing_ranges": captured_mixing,
+        "captured_mixing_ranges": captured_by_config,
     }
 
 
@@ -985,6 +1027,8 @@ def main() -> int:
     parser.add_argument("--skip-heavy", action="store_true")
     parser.add_argument("--pressure-only", action="store_true",
                         help="only the #1287 surface-pressure and gravity checks")
+    parser.add_argument("--backend-root", type=Path, default=None,
+                        help="Run against another checkout's backend/ (verified before import)")
     args = parser.parse_args()
     started = time.perf_counter()
     base = _make_world(args.seed, args.climate_density)
@@ -993,6 +1037,7 @@ def main() -> int:
         "gate": "G2",
         "script": "bin/debug/planet_parameters_probe.py",
         "commit": commit(),
+        "backend": BACKEND_IDENTITY,
         "seed": args.seed,
         "climate_density": args.climate_density,
         "node_density": 0.3,

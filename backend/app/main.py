@@ -63,6 +63,7 @@ from . import (
     painted_world,
     persistence,
     planet,
+    planet_transition,
     plates,
     projections,
     public_view,
@@ -2871,7 +2872,6 @@ PLANET_CONTROL_FIELDS = (
     "moon_count", "moon_size_earth_moons", "moon_distance_km", "moon_wobble_coupling",
     "day_length_hours", "year_length_earth_years", "eccentricity", "perihelion_longitude_deg",
 )
-PLANET_CREATION_ONLY_FIELDS = ("planet_radius_km", "surface_gravity_m_s2")
 _DERIVED_DIAGNOSTIC_KEYS = (
     "spectral_gain", "ice_contrast", "star_rgb", "tidal_index", "tidal_erosion_factor",
     "radiative_factor", "ocean_radiative_factor", "pressure_factor",
@@ -2983,13 +2983,15 @@ def _validate_controls_apply(
     world: World, req: ControlsRequest, *, allow_reset_followup: bool = False,
 ) -> None:
     """Reject every world-dependent control failure before mutating anything."""
-    for name in PLANET_CREATION_ONLY_FIELDS:
-        requested = getattr(req, name, None)
-        if requested is not None and float(requested) != float(getattr(world, name)):
-            raise HTTPException(
-                status_code=400,
-                detail=f"{name} is a creation-only planet property; regenerate the world to change it",
+    if req.planet_radius_km is not None or req.surface_gravity_m_s2 is not None:
+        try:
+            planet_transition.validate_geometry_transition(
+                world,
+                planet_radius_km=req.planet_radius_km,
+                surface_gravity_m_s2=req.surface_gravity_m_s2,
             )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
     trapped = eustasy.trapped_water_volume_m3(world) if world.plates else 0.0
     reference = eustasy.reference_budget_m3(world)
     if req.sea_level_m is not None:
@@ -3052,7 +3054,16 @@ def _validate_controls_apply(
 
 
 def _apply_planet_controls(world: World, req: ControlsRequest) -> None:
-    """Apply RFC 0025 live planet forcing controls; radius/gravity are creation-only."""
+    """Apply RFC 0025 live planet forcing controls, including live radius/gravity (#1291)."""
+    if req.planet_radius_km is not None or req.surface_gravity_m_s2 is not None:
+        try:
+            planet_transition.apply_geometry_transition(
+                world,
+                planet_radius_km=req.planet_radius_km,
+                surface_gravity_m_s2=req.surface_gravity_m_s2,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
     if req.water_inventory_multiplier is not None and req.sea_level_m is None:
         try:
             eustasy.set_water_inventory_multiplier(
@@ -3099,6 +3110,7 @@ _CLIMATE_FORCING_CONTROLS = (
     "ice_albedo_short", "ice_albedo_long",
     "star_temperature_k", "obliquity_wobble_deg",
     "obliquity_wobble_period_years", "day_length_hours", "year_length_earth_years", "eccentricity",
+    "planet_radius_km", "surface_gravity_m_s2",
 )
 
 
@@ -3116,6 +3128,7 @@ def _climate_forcing_key(world: World) -> tuple:
         atmo.pressure_bar,
         atmo.greenhouse_optical_depth,
         planet.effective_axial_tilt_deg(world),
+        planet.tidal_diffusivity_m2_s(world),  # lunar ocean mixing (#1288); 0 at and below Earth
         peri,
     )
 

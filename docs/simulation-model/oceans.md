@@ -36,6 +36,29 @@ Here the ocean is a thin upper layer of water on the planet's coastal-grid cells
 
 The reason is the same bargain as in [Wind and rain](wind-and-rain.md): the basins themselves are being rebuilt by plate motion, so the currents must be cheap enough to redraw whenever a strait opens or a sea closes. The spin-up is kept short and on the same equal-area grid as the winds and rain so a moving world can still afford to resolve it.
 
+## Tidal mixing
+
+Earth's own tides are already built into how the ocean is tuned. If a world has
+stronger tides than Earth (more, bigger or closer [moons](making-and-tuning.md#moons-tides-and-wobble)),
+the solver also stirs some deep water into the surface layer. That cools the sea
+surface most where warm water sits over cold, and hardly at all near the poles.
+
+For the tidal index `T`, the extra mixing strength (a diffusivity, in m²/s) is
+`κ = κ₀ × 3x/(3 + x)`, with `x = max(T − 1, 0)` and `κ₀ = (60 m)² / 720 days`
+(about 5.8 × 10⁻⁵ m²/s). It never passes three times `κ₀`. This is a tuned stand-in
+chosen to give a modest cooling, not a calculation of tidal energy: the model has
+no layered deep ocean to say where that energy goes.
+
+Each ocean cell at least 120 m deep (two 60 m surface layers) exchanges heat with
+the fixed temperature of the water below, or with the cell's own equilibrium surface
+temperature if that is colder. So tides never pull a cell above its equilibrium
+temperature; a cell that currents have left colder than that can warm toward it, and
+the tally records heat coming up as well as going down. Without sunlight
+or currents, the difference shrinks as `e^(−κ t / h²)`, where `t` is time and `h`
+is the 60 m layer. Shallow shelves are left alone. The solver keeps a tally of the
+heat handed downward, so nothing disappears unrecorded. There is still no deep
+circulation, and tides here move no water.
+
 ## Reading the map
 
 A gyre with no fast red limb usually means a wide open basin with no coast to squeeze against. Arrows that seem to cross a coastline are a drawing aid near coasts, not water flowing over land. Real currents stop at land. If a warm current flows past a dry coast, look inland for a mountain wall before blaming the ocean.

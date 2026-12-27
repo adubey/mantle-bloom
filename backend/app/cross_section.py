@@ -2001,6 +2001,9 @@ def render_png_base64(
         )
     )
     forcing_key += f":{amplitude.hex()}:{period.hex()}"
+    tide = planet.tidal_diffusivity_m2_s(world)
+    if tide > 0.0:  # appended only when active, so Earth revisions are unchanged (#1288)
+        forcing_key += f":tide={tide.hex()}"
     revision = (
         f"{id(world):x}:{world.steps_taken}:{float(world.elapsed_years).hex()}:"
         f"{float(getattr(world, 'last_step_years', 0.0)).hex()}:{sea_level.hex()}:{forcing_key}"

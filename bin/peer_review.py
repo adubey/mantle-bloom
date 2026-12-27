@@ -2,7 +2,7 @@
 """Coordinate independent multi-agent PR reviews across open windows or CLIs (#829, #1140).
 
 An author agent requests two (or more) independent reviews on a PR, specifying each
-reviewer's agent (`antigravity`, `claude`, `codex`, `deepseek`, `muse`), model, and reasoning level.
+reviewer's agent (`antigravity`, `claude`, `codex`, `deepseek`), model, and reasoning level.
 `deepseek` runs DeepSeek through the OpenCode CLI (`opencode run`).
 Headless CLI spawning in detached worktrees is the default; pass `--no-spawn` to use
 already-open windows (`listen` or `claim`) instead.
@@ -58,8 +58,6 @@ AGENT_ALIASES = {
     "deepseek": "deepseek",
     "deepinfra": "deepseek",
     "opencode": "deepseek",
-    "muse": "muse",
-    "muse-code": "muse",
 }
 
 MODEL_TIERS: dict[str, dict[str, str]] = {
@@ -68,14 +66,12 @@ MODEL_TIERS: dict[str, dict[str, str]] = {
         "codex": "gpt-6-luna",
         "claude": "claude-sonnet-5-6",
         "deepseek": "deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1214",
-        "muse": "muse-wonder-1.0",
     },
     "advanced": {
         "antigravity": "gemini-4-neon-high",
         "codex": "gpt-6.3-astra",
         "claude": "claude-opus-5-6",
         "deepseek": "deepinfra/deepseek-ai/DeepSeek-V4-Pro-0813",
-        "muse": "muse-wonder-1.0",
     },
 }
 
@@ -1156,18 +1152,6 @@ def _build_claude_command(
     return cmd
 
 
-def _build_muse_command(slot: ReviewSlot, worktree: Path, prompt: str) -> list[str]:
-    cmd = [resolve_binary("muse"), "exec", "--workspace", str(worktree)]
-    if slot.model != "default":
-        cmd.extend(["--model", slot.model])
-    if slot.reasoning != "default":
-        cmd.extend(["--reasoning-effort", slot.reasoning])
-    # Load AGENTS.md/skills and run non-interactively without blocking on approval/user-input prompts (#1140).
-    cmd.extend(["--trust-workspace", "--approval-mode", "never", "--disable-request-user-input", "--json"])
-    cmd.append(prompt)
-    return cmd
-
-
 def _build_deepseek_command(slot: ReviewSlot, prompt: str) -> list[str]:
     # DeepSeek models are served through DeepInfra via OpenCode. `--auto` lets a headless reviewer run the
     # brief's git/gh commands without an approval prompt, but unlike Codex's sandbox it can also act outside
@@ -1220,8 +1204,6 @@ def build_cli_command(
         return _build_codex_command(slot, worktree, writable, prompt)
     if slot.agent == "claude":
         return _build_claude_command(slot, writable, output_path, prompt)
-    if slot.agent == "muse":
-        return _build_muse_command(slot, worktree, prompt)
     if slot.agent == "deepseek":
         return _build_deepseek_command(slot, prompt)
     if slot.agent == "antigravity":
@@ -1567,7 +1549,6 @@ def run_doctor(
         ("claude", "claude"),
         ("codex", "codex"),
         ("deepseek", "opencode"),
-        ("muse", "muse"),
         ("antigravity", "agy"),
     ):
         resolved = which_fn(binary)
@@ -1928,7 +1909,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_listen = sub.add_parser("listen", help="Wait in standby for a review slot for an agent")
     p_listen.add_argument(
-        "--agent", required=True, help="Agent name (antigravity, claude, codex, deepseek, muse)"
+        "--agent", required=True, help="Agent name (antigravity, claude, codex, deepseek)"
     )
     p_listen.add_argument("--model", default="", help="Override model active in this window")
     p_listen.add_argument("--reasoning", default="", help="Override reasoning level active in this window")

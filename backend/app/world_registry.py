@@ -252,13 +252,6 @@ class WorldSession:
         snap = self._controls_snapshot
         if not snap:
             return
-        for name in ("planet_radius_km", "surface_gravity_m_s2"):
-            requested = updates.get(name)
-            current = snap.get(name)
-            if requested is not None and current is not None and float(requested) != float(current):
-                raise ValueError(
-                    f"{name} is a creation-only planet property; regenerate the world to change it"
-                )
         if updates.get("water_inventory_multiplier") is not None and updates.get("sea_level_m") is None:
             reference = max(float(snap.get("reference_water_volume_m3") or 0.0), 0.0)
             trapped = float(snap.get("trapped_water_volume_m3") or 0.0)

@@ -47,7 +47,8 @@ Run from the repo root (or worktree root).
   out the copy. Remove an entry when its code goes. Editing inside a baselined clone counts
   as a new clone; refresh with `cd frontend && npm run dupes:baseline` only after deciding
   the copy should stay.
-- The frontend has a few `node --test` files in `frontend/tests` (`cd frontend && npm test`, run in CI); it has no component tests. `npm run build` runs `tsc`.
+- For frontend unit and component tests, see [frontend/tests/README.md](frontend/tests/README.md).
+  Run `cd frontend && npm test`. `npm run build` runs `tsc`.
 - Backend deps are pinned in `backend/constraints.txt`. Change versions only with
   `./bin/pin_deps.sh`, never by hand. Upgrades can move simulation results.
 
@@ -55,7 +56,7 @@ Run from the repo root (or worktree root).
 
 - **One issue branch and worktree per issue, branched off `origin/main`.** Name the branch
   `<agent>/issue-<N>-<slug>`, where `<agent>` is the short identifier of the agent/tool
-  doing the work (for example, `claude`, `codex`, `gemini`, `muse`, or `opencode`). Use your own identifier; don't
+  doing the work (for example, `claude`, `codex`, `gemini`, or `opencode`). Use your own identifier; don't
   present yourself as another agent. The [`worktree` skill](.agents/skills/worktree/SKILL.md)
   owns where worktrees go (agents scoped to the workspace root, such as `gemini`, use
   `worktrees/<name>`; others use `../mantle-bloom-<name>`), their names and the creation
@@ -120,12 +121,15 @@ Run from the repo root (or worktree root).
   `start-rfc`, `continue-rfc`, `edit-rfc`, `project-management`, `compute-budget`,
   `replay-ab`, `b2-saves`, `peer-review`, `pre-push-check`, `rfc-authoring`, `rfc-review`,
   `complete-rfc`, `hand-off-rfc`, `pick-up-rfc`, `documentation`, `lesson-creation`,
-  `issue-to-pr`.
+  `test-writer`, `issue-to-pr`.
 
 ## Conventions
 
-- **Tests:** `backend/unit_tests/test_<module>.py` mirrors `backend/app/<module>.py`. Every
-  unit test runs well under a second; anything slower belongs in `backend/stress_tests/`.
+- **Tests:** Use the [`test-writer` skill](.agents/skills/test-writer/SKILL.md) when adding
+  or changing tests or fixtures. Choose the smallest setup that still catches the defect
+  and check for repeated simulation work. `backend/unit_tests/test_<module>.py` mirrors
+  `backend/app/<module>.py`. Every unit test runs well under a second. Slower backend
+  tests belong in `backend/stress_tests/`.
   A bug fix comes with a test that fails without it.
 - **Comments say why**, and cite the issue (`#314`) that motivated a non-obvious choice, as
   the existing code does.

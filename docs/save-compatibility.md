@@ -212,6 +212,11 @@ copy with ages read from the ridges and cratons at the save's time.
 `year_length_earth_years`). Older saves fall through to the class defaults.
 Missing lunar distance and coupling mean 384,400 km and 0 (off), preserving the original
 tides and independent wobble even with custom moons. The v5 manifest stores both inputs.
+A climate snapshot records the tidal ocean mixing it was solved with
+(`ClimateForcing.tidal_diffusivity_m2_s`, #1288). Zero is not written, so worlds at or below
+Earth's tide keep identical saves and replay fingerprints, and an absent value reads as zero.
+A retained snapshot whose value differs from the world's current one (for example an older
+save with strong tides) is solved again once on load.
 Range and adjusted wobble are derived on demand. A save without
 `reference_water_volume_m3` backfills it from its loaded total water budget so multiplier 1.0
 keeps the saved shoreline; a saved zero reference stays zero, and new saves carry the
@@ -504,4 +509,4 @@ saves; nothing new is ever written as a pickle.
   non-Earth atmosphere is rebuilt once on load from a cold humidity start, keeping its rain
   as the recycling input; Earth caches are untouched. A cached humidity state seeds the next
   solve only when its pressure and gravity match (an unrecorded one seeds only an Earth
-  solve). The native extension's `API_VERSION` is `2`: rebuild it after updating.
+  solve). The native extension's `API_VERSION` is `3`: rebuild it after updating.

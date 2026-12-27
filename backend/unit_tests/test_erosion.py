@@ -1620,3 +1620,21 @@ def test_weathering_reads_the_atmosphere_the_humidity_was_solved_in():
         erosion._weathering_humidity_norm(humidity, solved),
         earth * thick.active_mass_kg_m2(hmix) / (1.2 * hmix), rtol=1e-12,
     )
+
+
+def test_submarine_erosion_gravity_scales_pressure_term_before_saturation():
+    elev = np.array([-1000.0, -2000.0, -4000.0])
+    slope = np.array([0.05, 0.05, 0.05])
+    is_ocean = np.array([True, True, True])
+    dt = 1.0
+    earth = erosion.submarine_erosion_amount(elev, slope, is_ocean, dt, gravity_factor=1.0)
+    double_g = erosion.submarine_erosion_amount(elev, slope, is_ocean, dt, gravity_factor=2.0)
+    # At 1000 m depth, normalized pressure is 0.25 at 1 g and 0.5 at 2 g.
+    base = erosion.SUBMARINE_EROSION_COEFFICIENT * slope[0] * dt
+    p_coeff = erosion.SUBMARINE_PRESSURE_COEFFICIENT * slope[0] * dt
+    assert earth[0] == pytest.approx(base + 0.25 * p_coeff, rel=1e-12)
+    assert double_g[0] == pytest.approx(base + 0.5 * p_coeff, rel=1e-12)
+    # At 2000 m depth, 2 g saturates at 1.0 (equal to Earth at 4000 m).
+    assert double_g[1] == pytest.approx(base + p_coeff, rel=1e-12)
+    assert double_g[1] == pytest.approx(earth[2], rel=1e-12)
+    assert double_g[2] == pytest.approx(earth[2], rel=1e-12)

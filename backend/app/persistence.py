@@ -338,6 +338,10 @@ def _validate_forcing_convention(world: World) -> None:
                 raise CorruptSaveError(
                     f"incomplete convention-{convention} climate forcing: missing required {field_name}"
                 )
+    tide = getattr(forcing, "tidal_diffusivity_m2_s", 0.0)
+    if isinstance(tide, bool) or not isinstance(tide, (int, float)) or not math.isfinite(tide) or tide < 0.0:
+        raise CorruptSaveError(f"malformed climate forcing tidal_diffusivity_m2_s={tide!r}: "
+                               "expected finite nonnegative number")
     ocean_rf = getattr(forcing, "ocean_radiative_factor", None)
     if ocean_rf is not None:
         if (
@@ -379,56 +383,66 @@ def _backfill_climate_forcing(world: World) -> None:
         )
 
 
-def _legacy_spectral_forcing_changed(world: World, forcing, convention: int) -> bool:
-    """Whether a convention-<3 snapshot's active thermal or melt forcing differs today.
-
-    Thermal forcing changed for conventions below 2 and melt below 3 (#1286 M3/M4).
-    """
-    if convention >= 3:
+def _thermal_or_melt_changed(world: World, forcing) -> bool:
+    """A convention-<3 snapshot whose active thermal (<2) or melt (<3) forcing changed (#1286)."""
+    conv = getattr(forcing, "forcing_convention", 1)
+    if conv >= 3:
         return False
     from . import planet
 
     gains = planet.surface_spectral_gains(world)
     saved_sg = float(forcing.spectral_gain)
     saved_ic = float(forcing.ice_contrast)
-    thermal_changed = convention < 2 and (
-        gains.ground.raw_gain != saved_sg
-        or gains.vegetation.raw_gain != saved_sg
-        or gains.ocean.raw_gain != saved_sg
+    thermal_changed = conv < 2 and any(
+        gain.raw_gain != saved_sg for gain in (gains.ground, gains.vegetation, gains.ocean)
     )
     melt_changed = (
-        gains.snow.melt_gain != (
-            saved_ic if forcing.snow_melt_gain is None else float(forcing.snow_melt_gain)
-        )
-        or gains.ice.melt_gain != (
-            saved_ic if forcing.ice_melt_gain is None else float(forcing.ice_melt_gain)
-        )
+        gains.snow.melt_gain != (saved_ic if forcing.snow_melt_gain is None else float(forcing.snow_melt_gain))
+        or gains.ice.melt_gain != (saved_ic if forcing.ice_melt_gain is None else float(forcing.ice_melt_gain))
     )
     return thermal_changed or melt_changed
 
 
-def _pre_rfc_0025_forcing_changed(world: World) -> bool:
-    """Whether a cache with no forcing snapshot was solved under different thermal forcing."""
+def _pre_rfc_cache_changed(world: World) -> bool:
+    """A snapshot from before forcing was recorded, under non-default solar or surface gains."""
     from . import planet
 
     gains = planet.surface_spectral_gains(world)
-    return (
-        getattr(world, "solar_multiplier", 1.0) != 1.0
-        or gains.ground.raw_gain != 1.0
-        or gains.vegetation.raw_gain != 1.0
-        or gains.ocean.raw_gain != 1.0
+    return not (
+        getattr(world, "solar_multiplier", 1.0) == 1.0
+        and gains.ground.raw_gain == 1.0
+        and gains.vegetation.raw_gain == 1.0
+        and gains.ocean.raw_gain == 1.0
     )
 
 
-def _restore_incompatible_planet_climate_cache(world: World) -> None:
-    """Rebuild, once, a retained climate cache whose forcing convention no longer matches.
+def _tidal_mixing_changed(world: World, forcing) -> bool:
+    """Whether the snapshot's ocean used other tidal mixing than this world now has (#1288).
 
-    A non-Earth atmosphere's wind and moisture changed at convention 4 (#1287); spectral
-    forcing changed at conventions 2 and 3 (#1286); and before RFC 0025 `solar_multiplier`
-    scaled the heating index linearly. Earth-default caches stay valid (G0's parity path).
-    A rebuilt cache keeps its old rainfall as the lagged recycling input, so the first step is
-    deterministic with or without an intervening render. A genuinely unstepped save keeps its
-    empty cache.
+    Saves move between machines, where `size**3` can differ by an ulp, so nonzero values compare
+    to 1e-9 relative; zero against nonzero always differs.
+    """
+    from . import planet
+
+    saved = 0.0 if forcing is None else float(getattr(forcing, "tidal_diffusivity_m2_s", 0.0))
+    current = planet.tidal_diffusivity_m2_s(world)
+    if saved == 0.0 or current == 0.0:
+        return saved != current
+    return not math.isclose(saved, current, rel_tol=1e-9)
+
+
+def _restore_incompatible_planet_climate_cache(world: World) -> None:
+    """Rebuild a retained climate cache whose forcing no longer matches, at most once per load.
+
+    Before RFC 0025 `solar_multiplier` scaled the heating index linearly; it now enters
+    through the fourth-root radiative factor in Kelvin. Old caches at default solar (the
+    common case, and G0's parity path) stay valid. A non-default-solar cache is recomputed
+    during load with its old rainfall retained as the lagged recycling input, so the first
+    step is deterministic with or without an intervening render and the cache carries a
+    consistent forcing snapshot. A genuinely unstepped save keeps its empty cache.
+    Changed thermal or melt forcing (#1286), changed tidal mixing (#1288) and, for a snapshot
+    older than convention 4, a non-Earth atmosphere (#1287) do the same. Convention 4 records
+    the atmosphere it was solved in, so only its tidal mixing is checked.
     """
     cache = getattr(world, "climate_cache", None)
     if cache is None:
@@ -436,17 +450,12 @@ def _restore_incompatible_planet_climate_cache(world: World) -> None:
     from . import planet
 
     forcing = getattr(cache, "forcing", None)
-    if forcing is None:
-        incompatible = _pre_rfc_0025_forcing_changed(world) or not planet.world_atmosphere(world).is_earth
-    else:
-        convention = getattr(forcing, "forcing_convention", 1)
-        if convention >= 4:
-            return
-        incompatible = (
-            not planet.world_atmosphere(world).is_earth
-            or _legacy_spectral_forcing_changed(world, forcing, convention)
+    stale = False
+    if getattr(forcing, "forcing_convention", 1) < 4:
+        stale = not planet.world_atmosphere(world).is_earth or (
+            _pre_rfc_cache_changed(world) if forcing is None else _thermal_or_melt_changed(world, forcing)
         )
-    if not incompatible:
+    if not (stale or _tidal_mixing_changed(world, forcing)):
         return
     from .hydroclimate import climate
 

@@ -27,7 +27,6 @@ Pass these exact IDs (`bin/peer_review.py` tiers lag them):
 | Gemini Neon | both | `antigravity:gemini-4-neon-high` | `agy --model gemini-4-neon-high --effort high --mode plan -p "<prompt>"` |
 | Codex Astra 6.3 | both | `codex:gpt-6.3-astra:high` | `codex exec --cd <tree> -m gpt-6.3-astra -c model_reasoning_effort=high -s read-only -o <plan.md> "<prompt>"` |
 | Claude Opus 5.6 | both | `claude:claude-opus-5-6:high` | `claude -p --model claude-opus-5-6 --effort high --permission-mode plan "<prompt>"` |
-| Muse Wonder | reviewer only | `muse:muse-wonder-1.0` | not used |
 
 If a model ID is rejected, list the CLI's models (`agy models`, `~/.codex/models_cache.json`,
 `claude --help`), pick the nearest same-family model, and tell the user which you used.
@@ -121,7 +120,7 @@ For each milestone in order:
    (`k of M`), its commit range, the plan comment's URL, and what the reviewers should not
    re-litigate (earlier milestones that passed review). Reviewers read the PR description.
 5. **Review rounds** (round `r` = 1, 2, 3, 4). Request **at most two** reviewers at a time from
-   Gemini Neon, Codex Astra 6.3, Claude Opus 5.6 and Muse Wonder. Prefer families other than
+   Gemini Neon, Codex Astra 6.3 and Claude Opus 5.6. Prefer families other than
    your own, and vary the pair between rounds so the same blind spot isn't checked twice:
 
    ```bash
@@ -190,7 +189,7 @@ For each milestone in order:
 4. **Clean up temporary data.** Run `python3 bin/peer_review.py cleanup --pr <PR>` and
    `cleanup --issue <N>` (add `--force` only for review trees you created), then confirm with
    `git worktree list` that no `review-*` tree for this PR or issue remains. `cleanup` can leave
-   one behind (a slot that failed, or `muse`): remove it yourself with
+   one behind (a slot that failed): remove it yourself with
    `git worktree remove <path>` (no `--force`; it is your review tree) and `git worktree prune`. Delete the ledger
    directory `$ledger` and any prompt or plan scratch files, and the local review output under
    `~/.local/state/mantle-bloom/review-out/` for this PR and issue (`pr-<PR>-*`, `pr-<N>-*`).

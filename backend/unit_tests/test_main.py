@@ -72,8 +72,8 @@ class _WorldClient:
 def client():
     """A TestClient over a fresh app.main: one empty default world, no pending
     animation stop. Without this reset each test saw whatever world the
-    previous one left behind. A test that needs a populated world generates
-    its own. Teardown also fails a test that leaves the session lock held.
+    previous one left behind. Each test installs or generates the
+    world it needs. Teardown also fails a test that leaves the session lock held.
     A background animation owns that lock; releasing it from the test thread
     would let the worker continue and then crash when it releases the lock a
     second time. Replacing the session below isolates any still-running worker."""
@@ -92,11 +92,18 @@ def client():
         _reset_app_state()
 
 
+def _install_empty_world(session):
+    # Use the normal publication path without generating terrain for route tests (#1362, #1369).
+    with session.lock:
+        world = main.World(seed=0, plates=[])
+        main._set_world(session, world)
+    return world
+
+
 @pytest.fixture
 def validation_world(client):
-    # Exercise the live-world validation path without generating terrain (#1362).
-    with _default_session.lock:
-        main._set_world(_default_session, main.World(seed=0, plates=[]))
+    """A fresh live world for requests that need no generated surface or generation defaults."""
+    return _install_empty_world(_default_session)
 
 
 def _decode_image(body: dict) -> Image.Image:
@@ -389,6 +396,7 @@ def test_step_accepts_ui_step_sizes_and_run_accepts_the_max(client):
     assert resp.status_code == 200
 
 
+@pytest.mark.usefixtures("validation_world")
 def test_step_progress_lines_carry_phase_labels(client, monkeypatch):
     # Same NDJSON contract as generate above (#629).
     def fake_step_world_progress(world, years):
@@ -396,7 +404,6 @@ def test_step_progress_lines_carry_phase_labels(client, monkeypatch):
         yield ("progress", 1.0, "Balancing sea level")
 
     monkeypatch.setattr(main, "step_world_progress", fake_step_world_progress)
-    _post_generate(client, json={"seed": 9, "num_plates": 6})
     lines = [json.loads(line) for line in _post_step(client, json={"years": 1_000_000}).text.splitlines() if line.strip()]
     assert [(m["fraction"], m["phase"]) for m in lines if m["type"] == "progress"] == [
         (0.5, "Moving plates"),
@@ -737,6 +744,20 @@ def test_generate_returns_summary(client):
     assert body["elapsed_years"] == 0.0
     assert body["seed"] == 1
     assert body["surface"] == "quad"
+
+    # Check generation defaults here because the control round trips use a bare World (#1369).
+    controls = client.get("/world/controls").json()
+    assert controls["ice_age_period_years"] == 0.0
+    assert controls["lake_step_years"] == 1000.0
+    assert controls["lake_stop_mode"] == "resolve"
+    assert controls["lake_max_substeps"] == 20
+    assert controls["glacier_step_years"] == 250.0
+    assert controls["glacier_stop_mode"] == "resolve"
+    assert controls["glacier_max_substeps"] == 40
+    assert controls["debug_diagnostics"] is False
+    assert controls["fault_deformation_mode"] == "fault"
+    assert controls["split_method"] == "great_circle"
+    assert controls["node_cloud_resample_mode"] == "kdtree"
 
 
 def test_generate_defaults_to_quad_surfaces(client):
@@ -1982,6 +2003,7 @@ def test_animate_stops_sending_keepalives_once_the_phase_has_not_moved_for_the_s
     assert 1 <= count <= 3
 
 
+@pytest.mark.usefixtures("validation_world")
 def test_a_manual_step_publishes_its_phases_and_clears_them(client, monkeypatch):
     # #801 review: /view names the phase of a manual Step too, not only Play, animation and guests.
     from app import trace
@@ -1994,7 +2016,6 @@ def test_a_manual_step_publishes_its_phases_and_clears_them(client, monkeypatch)
         faults()
         yield ("progress", 1.0, "Balancing sea level")
 
-    _post_generate(client, json={"seed": 5, "num_plates": 2, "node_density": 0.5})
     published = []
     monkeypatch.setattr(_default_session.runner, "set_phase", lambda label, group=None, fraction=0.0: published.append(label))
     monkeypatch.setattr(main, "_step_progress", fake_progress)
@@ -2131,6 +2152,7 @@ def test_animate_heartbeat_lines_do_not_checkpoint_the_world(client, monkeypatch
     assert len(checkpoints) == len(progress) + 1
 
 
+@pytest.mark.usefixtures("validation_world")
 def test_step_unknown_tuple_message_becomes_error_line(client, monkeypatch):
     # Review on PR #617: a non-heartbeat tuple must fail loudly, never serialize as
     # a progress fraction.
@@ -2139,7 +2161,6 @@ def test_step_unknown_tuple_message_becomes_error_line(client, monkeypatch):
         yield ("bogus", 0.75)
 
     monkeypatch.setattr(main, "step_world_progress", _bogus_progress)
-    _post_generate(client, json={"seed": 9, "num_plates": 6})
     resp = client.post("/world/step", json={"years": 100_000})
     assert resp.status_code == 200
 
@@ -2397,11 +2418,11 @@ def test_animate_reconnect_mid_run_and_stop_delivers_video(client, monkeypatch):
     assert _wait_until(lambda: not _default_session.operation_busy(), timeout=5.0)
 
 
+@pytest.mark.usefixtures("validation_world")
 def test_animate_setup_failure_emits_error_line_and_records_job_error(client, monkeypatch):
     # Muse review finding #1 on PR #1034: if _hydrate_locked raises during worker
     # setup before `animation`/`pool` exist, subscribers must receive an error line
     # (not a silent empty close) and no lock/operation flag may leak.
-    _post_generate(client, json={"seed": 9, "num_plates": 6})
     wid = _default_session.world_id
 
     def boom(_session):
@@ -2555,7 +2576,7 @@ def test_animate_stop_is_a_no_op_when_nothing_is_running(client):
     resp = client.post("/world/animate/stop")
     assert resp.status_code == 200
 
-    _post_generate(client, json={"seed": 9, "num_plates": 6})
+    _install_empty_world(_default_session)
     resp = client.post("/world/animate/stop")
     assert resp.status_code == 200
 
@@ -2654,10 +2675,8 @@ def test_get_controls_does_not_recompute_or_publish(client, monkeypatch):
     assert _default_session.feed.revision() == revision
 
 
-def test_controls_ice_age_frequency_round_trip(client):
-
-    _post_generate(client, json={"seed": 12, "num_plates": 6, "climate_density": 0.5, "fluid_density": 0.5})
-    world = _default_session.world
+def test_controls_ice_age_frequency_round_trip(client, validation_world):
+    world = validation_world
     assert world.ice_age_period_years == 0.0
     assert client.post("/world/controls", json={}).json()["ice_age_period_years"] == 0.0
 
@@ -2717,9 +2736,8 @@ def test_controls_groundwater_options_round_trip_and_validation(client):
         assert client.post("/world/controls", json=bad_payload).status_code == 400
 
 
-def test_controls_time_step_and_stop_mode_round_trip_and_validation(client):
-    _post_generate(client, json={"seed": 12, "num_plates": 6, "climate_density": 0.5, "fluid_density": 0.5})
-    world = _default_session.world
+def test_controls_time_step_and_stop_mode_round_trip_and_validation(client, validation_world):
+    world = validation_world
     defaults = client.get("/world/controls").json()
     assert defaults["lake_step_years"] == 1000.0
     assert defaults["lake_stop_mode"] == "resolve"
@@ -2763,12 +2781,12 @@ def test_controls_time_step_and_stop_mode_round_trip_and_validation(client):
     ):
         bad = client.post("/world/controls", json=bad_payload)
         assert bad.status_code == 400
+        (field,) = bad_payload
+        assert field in bad.json()["detail"]
 
 
-def test_controls_debug_diagnostics_round_trip(client):
-
-    _post_generate(client, json={"seed": 12, "num_plates": 6})
-    world = _default_session.world
+def test_controls_debug_diagnostics_round_trip(client, validation_world):
+    world = validation_world
     assert world.debug_diagnostics is False
     assert client.post("/world/controls", json={}).json()["debug_diagnostics"] is False
 
@@ -2806,10 +2824,8 @@ def test_controls_accepts_legacy_wind_settings_and_steps_without_cfd(client):
     assert client.post("/world/controls", json={"wind_model": "nonsense"}).status_code == 400
 
 
-def test_controls_fault_deformation_mode_toggle_and_validation(client):
-
-    _post_generate(client, json={"seed": 12, "num_plates": 6, "climate_density": 0.5, "fluid_density": 0.5})
-    world = _default_session.world
+def test_controls_fault_deformation_mode_toggle_and_validation(client, validation_world):
+    world = validation_world
     assert world.fault_deformation_mode == "fault"
 
     for mode in ("boundary", "both", "fault"):
@@ -2818,13 +2834,13 @@ def test_controls_fault_deformation_mode_toggle_and_validation(client):
         assert resp.json()["fault_deformation_mode"] == mode
         assert world.fault_deformation_mode == mode
 
-    assert client.post("/world/controls", json={"fault_deformation_mode": "nonsense"}).status_code == 400
+    bad = client.post("/world/controls", json={"fault_deformation_mode": "nonsense"})
+    assert bad.status_code == 400
+    assert "fault_deformation_mode" in bad.json()["detail"]
 
 
-def test_controls_split_method_toggle_and_validation(client):
-
-    _post_generate(client, json={"seed": 12, "num_plates": 6, "climate_density": 0.5, "fluid_density": 0.5})
-    world = _default_session.world
+def test_controls_split_method_toggle_and_validation(client, validation_world):
+    world = validation_world
     assert world.split_method == "great_circle"
     assert client.get("/world/controls").json()["split_method"] == "great_circle"
 
@@ -2836,18 +2852,20 @@ def test_controls_split_method_toggle_and_validation(client):
         # Omitting split_method leaves the current setting untouched.
         assert client.post("/world/controls", json={}).json()["split_method"] == method
 
-    assert client.post("/world/controls", json={"split_method": "nonsense"}).status_code == 400
+    bad = client.post("/world/controls", json={"split_method": "nonsense"})
+    assert bad.status_code == 400
+    assert "split_method" in bad.json()["detail"]
     assert world.split_method == "great_circle"
 
     world.rift_line_params = {"not_a_knob": 1.0}
-    assert client.post("/world/controls", json={"split_method": "rift_lines"}).status_code == 400
+    bad = client.post("/world/controls", json={"split_method": "rift_lines"})
+    assert bad.status_code == 400
+    assert "not_a_knob" in bad.json()["detail"]
     assert world.split_method == "great_circle"
 
 
-def test_controls_node_cloud_resample_mode_toggle_and_validation(client):
-
-    _post_generate(client, json={"seed": 12, "num_plates": 6, "climate_density": 0.5, "fluid_density": 0.5})
-    world = _default_session.world
+def test_controls_node_cloud_resample_mode_toggle_and_validation(client, validation_world):
+    world = validation_world
     assert world.node_cloud_resample_mode == "kdtree"
 
     for mode in ("healpix", "kdtree"):
@@ -2856,7 +2874,9 @@ def test_controls_node_cloud_resample_mode_toggle_and_validation(client):
         assert resp.json()["node_cloud_resample_mode"] == mode
         assert world.node_cloud_resample_mode == mode
 
-    assert client.post("/world/controls", json={"node_cloud_resample_mode": "nonsense"}).status_code == 400
+    bad = client.post("/world/controls", json={"node_cloud_resample_mode": "nonsense"})
+    assert bad.status_code == 400
+    assert "node_cloud_resample_mode" in bad.json()["detail"]
 
 
 def test_earthquakes_endpoint(client):
@@ -3182,6 +3202,7 @@ def test_run_loop_and_animation_steps_are_logged(client, replay_logged):
     assert len(client.get("/world/replay-logs").json()["records"]) == 2
 
 
+@pytest.mark.usefixtures("validation_world")
 def test_run_step_publishes_the_step_s_phases_on_the_runner(client, monkeypatch):
     # The run overlay's text for Play comes from the step's own spans (#801), published on the
     # runner for the UI's short poll of /run, and cleared once the step ends.
@@ -3195,7 +3216,6 @@ def test_run_step_publishes_the_step_s_phases_on_the_runner(client, monkeypatch)
         faults()
         yield ("progress", 1.0, "Balancing sea level")
 
-    _post_generate(client, json={"seed": 5, "num_plates": 2, "node_density": 0.5})
     published = []
     runner = _default_session.runner
     monkeypatch.setattr(runner, "set_phase", lambda label, group=None, fraction=0.0: published.append((label, group)))
@@ -3207,6 +3227,7 @@ def test_run_step_publishes_the_step_s_phases_on_the_runner(client, monkeypatch)
     assert client.get("/world/run").json()["phase"] is None
 
 
+@pytest.mark.usefixtures("validation_world")
 def test_a_step_stream_that_fails_on_this_side_waits_for_the_worker_before_unlocking(client, monkeypatch):
     # Regression (#809 review): the step runs on a worker thread, so an error while writing the
     # stream (here a failing phase line) must not release the session lock while
@@ -3230,7 +3251,6 @@ def test_a_step_stream_that_fails_on_this_side_waits_for_the_worker_before_unloc
     def failing_line(message):
         raise ValueError("cannot write the line")
 
-    _post_generate(client, json={"seed": 5, "num_plates": 2, "node_density": 0.5})
     monkeypatch.setattr(main, "_step_progress", fake_progress)
     monkeypatch.setattr(main, "_phase_line", failing_line)
     unlocked_with = []
@@ -3642,11 +3662,13 @@ def _tessellated_animate_body(**overrides) -> dict:
 
 
 def test_animate_client_render_is_required_for_tessellated_views_and_only_for_them(client):
-    _post_generate(client, json={"seed": 9, "num_plates": 6})
+    # Both mismatches must fail before the route requires a world (#1369).
     no_params = client.post("/world/animate", json=_tessellated_animate_body(client_render=None))
     assert no_params.status_code == 400
     flat_view = client.post("/world/animate", json=_tessellated_animate_body(view="elevation"))
     assert flat_view.status_code == 400
+    for response in (no_params, flat_view):
+        assert "client_render" in response.json()["detail"]
 
 
 def test_a_tessellated_recording_is_rendered_by_the_browser_and_encoded_by_the_server(client):
@@ -3694,13 +3716,15 @@ def test_a_tessellated_recording_is_rendered_by_the_browser_and_encoded_by_the_s
     assert client.get("/world/animate/frames/0").status_code == 404
 
 
-def test_controls_reject_invalid_solar_before_mutating(client):
-    _post_generate(client, json={"seed": 12, "num_plates": 6, "climate_density": 0.5, "fluid_density": 0.5})
-    world = _default_session.world
+def test_controls_reject_invalid_solar_before_mutating(client, validation_world):
+    world = validation_world
     before_solar = world.solar_multiplier
+    # A rejected edit must leave even an existing cache untouched.
+    world.climate_cache = object()
     before_cache = world.climate_cache
     response = client.post(f"/worlds/{_default_session.world_id}/controls", json={"solar_multiplier": -1.0})
     assert response.status_code == 400
+    assert "solar_multiplier" in response.json()["detail"]
     assert world.solar_multiplier == before_solar
     assert world.climate_cache is before_cache
     # Queued validation also rejects before applying any mutation.
@@ -3709,6 +3733,7 @@ def test_controls_reject_invalid_solar_before_mutating(client):
         main._validate_controls_request(req)
     except main.HTTPException as exc:
         assert exc.status_code == 400
+        assert "solar_multiplier" in exc.detail
     else:
         raise AssertionError("expected HTTP 400")
     assert world.solar_multiplier == before_solar
@@ -3776,15 +3801,14 @@ def test_planet_generate_and_controls_surface(client):
     assert world.star_temperature_k == 6000.0
     assert world.moon_count == 3
 
-    # Creation-only radius/gravity reject without mutating the world.
+    # Live radius edits rescale the world (#1291); restore Earth radius for checks below.
     before_radius = world.planet_radius_km
-    before_cache = world.climate_cache
-    rejected = client.post("/world/controls", json={"planet_radius_km": 8000.0})
-    assert rejected.status_code == 400
-    assert world.planet_radius_km == before_radius
-    assert world.climate_cache is before_cache
+    resized = client.post("/world/controls", json={"planet_radius_km": 8000.0})
+    assert resized.status_code == 200
+    assert world.planet_radius_km == 8000.0
     same = client.post("/world/controls", json={"planet_radius_km": before_radius})
     assert same.status_code == 200
+    assert world.planet_radius_km == before_radius
 
     # Out-of-range live and generation fields return 400.
     assert client.post("/world/controls", json={"greenhouse_optical_depth": 3.0}).status_code == 400
@@ -3907,9 +3931,11 @@ def test_non_earth_radius_and_gravity_generate_and_invalid_stays_atomic(client):
     state = client.get("/world/controls").json()
     assert state["planet_radius_km"] == 8000.0
     assert state["surface_gravity_m_s2"] == 12.0
-    # Live edits remain creation-only.
-    assert client.post("/world/controls", json={"planet_radius_km": 9000.0}).status_code == 400
-    assert client.post("/world/controls", json={"surface_gravity_m_s2": 10.0}).status_code == 400
+    # Live radius/gravity edits now rescale in place (#1291).
+    assert client.post("/world/controls", json={"planet_radius_km": 9000.0}).status_code == 200
+    assert world.planet_radius_km == 9000.0
+    assert client.post("/world/controls", json={"surface_gravity_m_s2": 10.0}).status_code == 200
+    assert world.surface_gravity_m_s2 == 10.0
 
     before_name = _default_session.name
     before_public = _default_session.is_public
@@ -3992,7 +4018,7 @@ def test_queued_planet_controls_reject_world_dependent_invalid_edits(client):
 
     _default_session.animation_job = ActiveJob()
     try:
-        rejected_radius = client.post("/world/controls", json={"planet_radius_km": 7000.0})
+        rejected_radius = client.post("/world/controls", json={"planet_radius_km": 1000.0})
         assert rejected_radius.status_code == 400
         for plate in world.plates:
             plate.set_fields_on_plate(glacier_depth=np.full(plate.node_count(), 200.0))

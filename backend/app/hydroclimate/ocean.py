@@ -49,6 +49,7 @@ class OceanParams:
     deep_temp_c: float = 4.0
     ekman_surface_coeff: float = 0.0
     advect_sst: bool = True
+    tidal_diffusivity_m2_s: float = 0.0  # extra deep exchange from tides (#1288); 0 = off
 
 
 DEFAULT_OCEAN_PARAMS = OceanParams()
@@ -242,6 +243,7 @@ def create_ocean_solver(mesh: OceanMesh, params: OceanParams = DEFAULT_OCEAN_PAR
         deep_temp_c=params.deep_temp_c,
         ekman_surface_coeff=params.ekman_surface_coeff,
         advect_sst=params.advect_sst,
+        tidal_diffusivity_m2_s=params.tidal_diffusivity_m2_s,
     )
 
 
