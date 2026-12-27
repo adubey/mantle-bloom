@@ -61,60 +61,102 @@ def analytic_sweeps() -> dict:
     steady = {
         f"T={t:g}": column_cooling_k(_tidal_kappa(1.0, t), h, 1e9) for t in (2, 8, 32, 256)
     }
-    return {"cooling_k_by_scale_index_duration": scale, "cooling_k_by_thickness_T256_180d": thickness,
+    # The exchange source is min(deep, eq): a sea colder than the -1.8 C floor is untouched,
+    # and a partially floor-limited column cools only by its remaining contrast (#1288).
+    cold = {
+        f"eq={eq:g}": column_cooling_k(_tidal_kappa(1.0, 256.0), h, 180,
+                                       contrast_k=eq - min(max(-1.8, eq - CONTRAST_K * 0.25), eq))
+        for eq in (-10.0, -2.0, -1.0, 2.0)
+    }
+    return {"cooling_k_cold_columns_T256_180d_at_60deg": cold,
+            "cooling_k_by_scale_index_duration": scale, "cooling_k_by_thickness_T256_180d": thickness,
             "steady_cooling_k": steady}
 
 
-def production_geometry(seed: int, climate_density: float) -> dict:
-    meshes = []
-    original = ocean.build_ocean_mesh
+def _capture_production_solve(world, climate_density: float, nside: int):
+    """The mesh and the equilibrium/deep arrays one real climate solve hands the ocean."""
+    captured = {}
+    originals = (ocean.build_ocean_mesh, ocean.solve_ocean_spinup, ocean.CLIMATE_OCEAN_NSIDE)
 
-    def spy(*args, **kwargs):
-        mesh = original(*args, **kwargs)
-        meshes.append(mesh)
-        return mesh
+    def mesh_spy(*args, **kwargs):
+        captured["mesh"] = originals[0](*args, **kwargs)
+        return captured["mesh"]
 
-    world = _make_world(seed, climate_density)
-    ocean.build_ocean_mesh = spy
+    def solve_spy(mesh, wind_east, wind_north, sst_eq_c, **kwargs):
+        captured["sst_eq"] = np.array(sst_eq_c)
+        captured["deep"] = np.array(kwargs["deep_temp_c"])
+        return originals[1](mesh, wind_east, wind_north, sst_eq_c, **kwargs)
+
+    ocean.build_ocean_mesh, ocean.solve_ocean_spinup = mesh_spy, solve_spy
+    ocean.CLIMATE_OCEAN_NSIDE = nside
     try:
         climate.compute_climate(world, *grid_dimensions(climate_density), skip_moisture=True)
     finally:
-        ocean.build_ocean_mesh = original
-    if not meshes:
-        return {"seed": seed, "error": "no ocean mesh was built"}
-    mesh = meshes[-1]
+        ocean.build_ocean_mesh, ocean.solve_ocean_spinup, ocean.CLIMATE_OCEAN_NSIDE = originals
+    return captured
+
+
+def _geometry_report(captured: dict) -> dict:
+    mesh = captured["mesh"]
     area, depth, lat = mesh.area_m2, mesh.depth_m, mesh.lat_rad
     h = ocean.CLIMATE_OCEAN_PARAMS.mixed_layer_depth_m
     total = float(area.sum())
-    contrast = CONTRAST_K * np.cos(lat) ** 2
-    kappa = _tidal_kappa(1.0, 256.0)
-    lam = kappa / h**2
+    # The production arrays, with the tidal source never warmer than equilibrium (#1288).
+    contrast = captured["sst_eq"] - np.minimum(captured["deep"], captured["sst_eq"])
+    lam = _tidal_kappa(1.0, 256.0) / h**2
     rate = 1.0 / RELAX_S + lam
 
     def response(threshold_m: float, days: float) -> float:
-        eligible = depth >= threshold_m
-        steady = -contrast * lam / rate
-        cooling = steady * (1.0 - np.exp(-rate * days * DAY_S))
-        return float((area * eligible * cooling).sum() / total)   # mean over ALL wet area
+        cooling = -contrast * lam / rate * (1.0 - np.exp(-rate * days * DAY_S))
+        return float((area * (depth >= threshold_m) * cooling).sum() / total)   # mean over ALL wet area
 
-    out = {
-        "seed": seed,
+    def fraction(mask) -> float:
+        return float(area[mask].sum() / total)
+
+    deg = np.degrees(np.abs(lat))
+    bands = [(0, 15), (15, 30), (30, 45), (45, 60), (60, 90.1)]
+    return {
         "nside": int(mesh.nside),
         "n_wet": int(mesh.n_wet),
         "wet_area_m2": total,
-        "eligible_area_fraction_2h": float(area[depth >= 2 * h].sum() / total),
-        "area_fraction_between_90_and_150m": float(area[(depth >= 90.0) & (depth < 150.0)].sum() / total),
+        "eligible_area_fraction_by_thickness": {
+            f"h={t:g}m": fraction(depth >= 2 * t) for t in (30.0, 60.0, 120.0)
+        },
+        "area_fraction_between_90_and_150m": fraction((depth >= 90.0) & (depth < 150.0)),
+        "cold_floor_limited_area_fraction": fraction(captured["deep"] > captured["sst_eq"]),
         "wet_mean_cooling_k_T256_180d": {f"threshold={t:g}m": response(t, 180) for t in (90.0, 120.0, 150.0)},
         "wet_mean_cooling_k_T256_by_duration_threshold120": {f"{d:g}d": response(120.0, d) for d in (180, 360, 720)},
+        "eligible_fraction_by_abs_latitude": {
+            f"{lo}-{hi:g}": float(area[(deg >= lo) & (deg < hi) & (depth >= 2 * h)].sum()
+                                  / max(area[(deg >= lo) & (deg < hi)].sum(), 1.0))
+            for lo, hi in bands
+        },
     }
-    bands = [(0, 15), (15, 30), (30, 45), (45, 60), (60, 90)]
-    deg = np.degrees(np.abs(lat))
-    out["eligible_fraction_by_abs_latitude"] = {
-        f"{lo}-{hi}": (float(area[(deg >= lo) & (deg < hi) & (depth >= 2 * h)].sum()
-                              / max(area[(deg >= lo) & (deg < hi)].sum(), 1.0)))
-        for lo, hi in bands
+
+
+def production_geometry(seed: int, climate_density: float) -> dict:
+    """Identical terrain and forcing at each ocean mesh; nside 8 is reported, 16 vs 32 gated."""
+    world = _make_world(seed, climate_density)
+    by_nside = {}
+    for nside in (8, 16, 32):
+        captured = _capture_production_solve(world, climate_density, nside)
+        if "mesh" not in captured:
+            return {"seed": seed, "error": "no ocean mesh was built"}
+        report = _geometry_report(captured)
+        if report["nside"] != nside:
+            raise RuntimeError(f"asked for nside {nside}, got {report['nside']}: raise --climate-density")
+        by_nside[f"nside={nside}"] = report
+    eligible = [by_nside[f"nside={n}"]["eligible_area_fraction_by_thickness"]["h=60m"] for n in (16, 32)]
+    cooling = [by_nside[f"nside={n}"]["wet_mean_cooling_k_T256_180d"]["threshold=120m"] for n in (16, 32)]
+    return {
+        "seed": seed,
+        "by_nside": by_nside,
+        "gates": {
+            "eligible_16_vs_32_within_10_points": abs(eligible[0] - eligible[1]) <= 0.10,
+            "eligible_delta_16_vs_32": eligible[1] - eligible[0],
+            "wet_mean_cooling_delta_16_vs_32_k": cooling[1] - cooling[0],
+        },
     }
-    return out
 
 
 def main() -> int:
