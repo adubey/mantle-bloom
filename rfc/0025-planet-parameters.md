@@ -395,7 +395,7 @@ pattern.
 
 *Saturation.* `e = min(e_s, 0.9 p)`, `q_s = 0.622 e / (p - 0.378 e)`, `W_s = M q_s`, with the
 same Magnus fit and cold mask as before. The cloud-saturation closure is floored at
-`1e-12 kg/m²` off Earth so that it stays positive.
+`1e-12 kg/m²` off Earth so that it stays positive; on Earth only exact zeros are replaced.
 
 *Evaporation.* The bulk law `E = f_w C_E rho U max(q_s - q, 0)` gives the column rate
 `f_w C_E rho U / M`; the 0.425 / 0.575 layer split is unchanged. `rho / M` depends on gravity
@@ -682,7 +682,7 @@ is required for any other criterion/design change):
 | `M⊕ = 1.2 × hmix_m` → `D` (#1287) | `4871.88 kg/m²` → `5492 m` | Calibrated moisture mixing depth (#1324) | Follows `hmix_m`, which must lie in `(0, H⊕)` (Earth-only diagnostic calls keep any positive depth); `D` itself may exceed `H⊕`. Sensitivity of `M` to gravity 0.2–3 g in the column tests. |
 | `thermal_pressure_pa_per_k` (#1287 reading) | `70 Pa/K`, an effective 1.75 km layer | Accepted wind calibration (RFC 0022) | Scales with `p g`; not retuned. |
 | Saturation ceiling (#1287) | `0.9 p` | Numerical bound short of a pure-steam column | Hot-corner closure and ledger gates. |
-| Cloud-saturation floor (#1287) | `1e-12 kg/m²` off Earth | Keeps the native closure's divisor positive | Far below Earth polar values; cold-corner gate. |
+| Cloud-saturation floor (#1287) | `1e-12 kg/m²` off Earth, and for zeros on Earth | Keeps the native closure's divisor positive | Far below Earth polar values; cold-corner gate. |
 | `TIDAL_EROSION_GAIN` | `0.5` | Design choice (log1p-bounded wave-erosion proxy) | Sensitivity at `T = 0, 1, 4, 8, 32`; report coastal wave erosion volume; tune on `smoke`, verify `eval20`. |
 | `YEAR_TAU_LAND_YEARS` / `YEAR_TAU_OCEAN_YEARS` | `0.05` / `0.5` | Thermal-inertia design choice informed by [[Guendelman & Kaspi, 2019]](#ref-guendelman2019) | Sensitivity `P = 0.1–20` on `smoke`; keep saturating shape. |
 | `OBLIQUITY_WOBBLE_PERIOD_DEFAULT_YEARS` | `41000` | Earth obliquity cycle [[Laskar et al., 2004]](#ref-laskar2004) | Default amplitude 0 preserves parity; Earth-like preset uses 1.2° [[Laskar et al., 2004]](#ref-laskar2004). |

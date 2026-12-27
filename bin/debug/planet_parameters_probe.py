@@ -26,11 +26,11 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from planet_gate_lib import commit, write_report  # noqa: E402
-from planet_pressure_checks import pressure_physics  # noqa: E402
 from app import persistence, planet, world as world_mod  # noqa: E402
 from app.hydroclimate import (  # noqa: E402
     biomes, climate, climate_moisture, erosion, eustasy, ice_sheet, lfpm, sea_ice,
 )
+from planet_pressure_checks import pressure_physics, sea_level_max_c  # noqa: E402
 from app.hydroclimate.climate_grid import build_grid, grid_dimensions  # noqa: E402
 
 
@@ -213,19 +213,6 @@ def probe_radiation_star(base: world_mod.World, seed: int, climate_density: floa
     }
 
 
-def _sea_level_max_c(world: world_mod.World) -> float:
-    tilt = planet.effective_axial_tilt_deg(world)
-    heating = float(climate.compute_heating_index(np.array([0.0]), tilt, 1.0)[0])
-    land = climate.LAND_TEMP_MIN_C + climate.LAND_TEMP_RANGE_C * heating
-    ocean = climate.WATER_TEMP_MIN_C + climate.WATER_TEMP_RANGE_C * heating
-    gains = planet.surface_spectral_gains(world)
-    return float(max(
-        planet.radiative_temperature_c(world, land, gains.ground.raw_gain),
-        planet.radiative_temperature_c(world, land, gains.vegetation.raw_gain),
-        planet.radiative_temperature_c(world, ocean, gains.ocean.raw_gain),
-    ))
-
-
 def probe_joint_extremes(base: world_mod.World, climate_density: float) -> dict:
     rows = []
     for star_temp in (2500.0, 15000.0):
@@ -255,7 +242,7 @@ def probe_joint_extremes(base: world_mod.World, climate_density: float) -> dict:
                 atmosphere=planet.world_atmosphere(base),
             )
             warnings = planet.validity_warnings(base)
-            max_temp = _sea_level_max_c(base)
+            max_temp = sea_level_max_c(base)
             boiling_expected = max_temp > planet.boiling_point_c(pressure)
             boiling_fired = any("boiling point" in text for text in warnings)
             temps_k = temperatures + 273.15

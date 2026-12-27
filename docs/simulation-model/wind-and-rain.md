@@ -64,18 +64,20 @@ The world's surface pressure and gravity set a simple atmosphere: a dry ideal ga
 hydrostatic balance, at one temperature (about 294 K, chosen so Earth keeps 1.2 kg/m³).
 From it follow four numbers the solvers use:
 
-- **Air density**, proportional to pressure. The wind is the pressure gradient divided by
-  density. The model's pressure belts and warm-and-cold patches scale with the surface
-  pressure, so at fixed gravity the two cancel: thicker air alone does not make stronger
-  winds. Gravity does change how much a warm patch pushes.
+- **Air density**, proportional to pressure. Air is pushed toward low pressure with an
+  acceleration equal to the pressure gradient divided by density, and drag and the planet's
+  spin balance that push to give the wind. The model's pressure belts and warm-and-cold
+  patches scale with the surface pressure, so at fixed gravity the two cancel: thicker air
+  alone does not make stronger winds. Gravity does change how much a warm patch pushes.
 - **Air mass in the moisture column**, which is what the humid lower atmosphere weighs. It
   grows with pressure, falls with gravity, and never exceeds the whole atmosphere (pressure
   divided by gravity).
-- **Saturation.** The saturation vapour pressure depends on temperature only; dividing by
-  the surface pressure turns it into specific humidity, and multiplying by the column's air
-  mass turns that into water. The two nearly cancel, so a thick atmosphere reports a much
-  smaller humidity in g/kg but holds about the same water. Vapour pressure is capped at
-  90% of the surface pressure.
+- **Saturation.** The saturation vapour pressure `e` depends on temperature only. Together
+  with the surface pressure `p` it gives the specific humidity, `0.622 e / (p − 0.378 e)`,
+  and multiplying by the column's air mass turns that into water. In cool air, well below
+  boiling, pressure nearly cancels: a thick atmosphere reports a much smaller humidity in
+  g/kg but holds about the same water. `e` is capped at 90% of the surface pressure, so
+  near boiling a thick atmosphere holds far more water than a thin one.
 - **Evaporation**, the bulk exchange of the humidity deficit with that air.
 
 Weathering was calibrated against the water in the column, so it rescales humidity by the

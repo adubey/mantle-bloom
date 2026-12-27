@@ -37,7 +37,8 @@ default short-circuits to the existing Earth-calibrated behaviour.
 
 - **Size and gravity** (`planet_radius_km`, `surface_gravity_m_s2`) are creation-only. Radius
   scales angular-to-distance conversions, cell areas and volumes (`R²` for fixed-metre
-  elevations), interior reference depths, and HEALPix/cache geometry; gravity scales the
+  elevations), interior reference depths, and HEALPix/cache geometry; gravity sets the
+  atmosphere's scale height, moisture-column mass and thermal wind forcing, and scales the
   explicit `g` terms in plate buoyancy/drag, ice load/yield, relief pushback, and the
   crust/mantle thickness caps (`clip(g⊕/g, 0.5–2.0)`), with the Airy elevation ceiling
   following the scaled caps. Physical shelf width stays 200 km, mantle-flow and plate-rate

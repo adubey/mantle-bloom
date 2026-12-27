@@ -220,24 +220,32 @@ function PlanetInspector({
           step={0.05}
           onChange={(v) => onPlanetChange("waterInventoryMultiplier", v)}
         />
-        <InspectorSlider
-          label="Surface pressure"
-          value={planet.atmospherePressureBar}
-          display={`${planet.atmospherePressureBar.toFixed(2)} bar`}
-          min={0.05}
-          max={10}
-          step={0.05}
-          onChange={(v) => onPlanetChange("atmospherePressureBar", v)}
-        />
-        <InspectorSlider
-          label="Greenhouse optical depth"
-          value={planet.greenhouseOpticalDepth}
-          display={planet.greenhouseOpticalDepth.toFixed(2)}
-          min={0}
-          max={2}
-          step={0.01}
-          onChange={(v) => onPlanetChange("greenhouseOpticalDepth", v)}
-        />
+        {planet.atmosphereMode === "composition" ? (
+          <div style={{ fontSize: 11, color: "#8b8fa3" }}>
+            Surface pressure and greenhouse depth come from the atmosphere composition (Advanced Settings).
+          </div>
+        ) : (
+          <>
+            <InspectorSlider
+              label="Surface pressure"
+              value={planet.atmospherePressureBar}
+              display={`${planet.atmospherePressureBar.toFixed(2)} bar`}
+              min={0.05}
+              max={10}
+              step={0.05}
+              onChange={(v) => onPlanetChange("atmospherePressureBar", v)}
+            />
+            <InspectorSlider
+              label="Greenhouse optical depth"
+              value={planet.greenhouseOpticalDepth}
+              display={planet.greenhouseOpticalDepth.toFixed(2)}
+              min={0}
+              max={2}
+              step={0.01}
+              onChange={(v) => onPlanetChange("greenhouseOpticalDepth", v)}
+            />
+          </>
+        )}
       </div>
     </div>
   );
