@@ -36,3 +36,86 @@ def test_step_ice_preserves_equal_distance_ownership_at_three_node_cutoff():
     )
 
     assert [b.domain_nodes.tolist() for b in ice.bodies] == [[0, 3], [1, 2]]
+
+
+def _make_sphere_patch(spacing_km: float = 120.0, half_km: float = 1200.0):
+    from scipy.spatial import cKDTree
+    from app.elevation_lines import PLANET_RADIUS_KM
+    from app.hydroclimate import hydrology
+
+    r_m = PLANET_RADIUS_KM * 1000.0
+    m = int(half_km / spacing_km) + 1
+    g = np.arange(-m, m + 1, dtype=float)
+    gx, gy = (a.ravel() for a in np.meshgrid(g, g))
+    x = (gx + 0.5 * (gy % 2)) * spacing_km * 1e3
+    y = gy * (np.sqrt(3.0) / 2.0) * spacing_km * 1e3
+    pts = np.stack([np.ones_like(x), x / r_m, y / r_m], axis=1)
+    pts /= np.linalg.norm(pts, axis=1)[:, None]
+    nb = cKDTree(pts).query(pts, hydrology.FLOW_NEIGHBOR_COUNT + 1)[1][:, 1:]
+    area = np.full(len(pts), spacing_km**2 * (np.sqrt(3.0) / 2.0) * 1e6)
+    return pts, nb, x, y, area
+
+
+def test_step_ice_split_snow_and_ice_gains_and_predictor_tail():
+    from app.hydroclimate import _glacier_rust
+
+    assert hasattr(_glacier_rust._rust, "SUPPORTS_SPLIT_ICE_CONTRAST")
+    pts, nb, x, y, area = _make_sphere_patch(spacing_km=160.0, half_km=900.0)
+    n = len(pts)
+    r = np.hypot(x, y)
+    elev = np.where(r < 300e3, 800.0, 0.0)
+    prev_depth = np.where(r < 160e3, 300.0, 0.0)
+    temp = np.where(r < 400e3, -2.0, 4.0)
+    amp = np.full(n, 10.0)
+    precip = np.full(n, 500.0)
+    kwargs = dict(margin_hint_m=None, cost=ice_sheet.march_cost("approx-pred"))
+
+    def _run_two(snow_c: float, ice_c: float):
+        climate = ice_sheet.SurfaceClimate(
+            precip, temp, amp, temp < 0.0, ice_contrast=ice_c, snow_contrast=snow_c,
+        )
+        pred: dict = {}
+        d1, _, _ = ice_sheet.step_ice(
+            pts, nb, area, elev, np.zeros(n), 0.0, prev_depth, climate, np.zeros(n), np.zeros(n, dtype=bool),
+            20.0, predictor_state=pred, **kwargs,
+        )
+        d2, m2, ice2 = ice_sheet.step_ice(
+            pts, nb, area, elev, np.zeros(n), 0.0, d1, climate, np.zeros(n), np.zeros(n, dtype=bool),
+            20.0, predictor_state=pred, **kwargs,
+        )
+        assert pred.get("rust_prev") is not None
+        assert np.all(np.isfinite(d2)) and np.all(np.isfinite(m2))
+        return d2, ice2
+
+    _, ice_a = _run_two(0.81, 1.19)
+    _, ice_b = _run_two(1.19, 0.81)
+    _, ice_zero = _run_two(0.0, 1.19)
+    assert not np.allclose(ice_a.surface_melt_depth_m, ice_b.surface_melt_depth_m)
+    assert np.all(np.isfinite(ice_zero.surface_melt_depth_m))
+
+
+def test_step_ice_uniform_body_split_snow_and_ice_sensitivity():
+    import pytest
+
+    pts, nb, x, y, area = _make_sphere_patch(spacing_km=200.0, half_km=600.0)
+    n = len(pts)
+    center = int(np.argmin(np.hypot(x, y)))
+    is_ocean = np.ones(n, dtype=bool)
+    is_ocean[center] = False
+    bed = np.where(is_ocean, -10_000.0, 500.0)
+    prev_depth = np.zeros(n)
+    prev_depth[center] = 250.0
+    temp = np.full(n, -2.0)
+    amp = np.full(n, 10.0)
+    precip = np.full(n, 500.0)
+    c_a = ice_sheet.SurfaceClimate(precip, temp, amp, np.ones(n, dtype=bool), ice_contrast=1.19, snow_contrast=0.81)
+    c_b = ice_sheet.SurfaceClimate(precip, temp, amp, np.ones(n, dtype=bool), ice_contrast=1.19, snow_contrast=1.19)
+    d_a, _, ice_a = ice_sheet.step_ice(
+        pts, nb, area, bed, np.zeros(n), 0.0, prev_depth, c_a, np.zeros(n), is_ocean, 10.0,
+    )
+    d_b, _, _ = ice_sheet.step_ice(
+        pts, nb, area, bed, np.zeros(n), 0.0, prev_depth, c_b, np.zeros(n), is_ocean, 10.0,
+    )
+    assert len(ice_a.bodies) == 1
+    assert len(ice_a.bodies[0].nodes) == 1
+    assert d_a[center] != pytest.approx(d_b[center])

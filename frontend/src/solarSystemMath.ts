@@ -205,8 +205,8 @@ export function equatorArcPaths(
 }
 
 export function isSolarSystemModified(
-  planet: Record<string, number>,
-  defaults: Record<string, number>,
+  planet: Record<string, number | string>,
+  defaults: Record<string, number | string>,
   axialTiltDeg: number,
   defaultTiltDeg: number,
 ): boolean {

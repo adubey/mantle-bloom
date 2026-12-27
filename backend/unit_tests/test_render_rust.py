@@ -91,3 +91,47 @@ def test_rust_render_constants_match_python_tables():
     assert c["perennial_cover_high"] == pytest.approx(sea_ice.PERENNIAL_COVER_HIGH)
     assert c["combined_lake_id_code"] == render_image.COMBINED_LAKE_ID_CODE
     assert c["combined_sea_id_code"] == render_image.COMBINED_SEA_ID_CODE
+
+
+def test_unequal_ocean_and_global_factor_render_snapshot(monkeypatch):
+    from app.hydroclimate import sea_ice
+
+    w = stepped_world(seed=11, steps=1, mutate=True)
+    w.star_temperature_k = 3000.0
+    w.solar_multiplier = 0.85
+    w.greenhouse_optical_depth = 0.9
+    w.atmosphere_pressure_bar = 0.8
+    w.year_length_earth_years = 1.5
+    w.ocean_albedo_short = 0.04
+    w.ground_albedo_short = 0.45
+    w.ice_albedo_short = 0.45
+    w.snow_albedo_short = 0.85
+    fields = climate.compute_climate(w, *climate.grid_dimensions(w.climate_density))
+    assert fields.forcing.resolved_ocean_radiative_factor != fields.forcing.radiative_factor
+    assert fields.forcing.resolved_ice_melt_gain != fields.forcing.ice_contrast
+    climate.publish_climate(w, fields)
+    ice_new = sea_ice.climate_grid_balance(
+        w, fields.lat_deg, fields.ocean_temperature_c, fields.is_ocean, forcing=fields.forcing,
+    )
+    legacy_forcing = fields.forcing.__class__(
+        **{**fields.forcing.__dict__, "ice_melt_gain": fields.forcing.ice_contrast}
+    )
+    ice_legacy = sea_ice.climate_grid_balance(
+        w, fields.lat_deg, fields.ocean_temperature_c, fields.is_ocean, forcing=legacy_forcing,
+    )
+    assert np.any(ice_new.perennial_cover != ice_legacy.perennial_cover)
+    snap = _render_rust.build_render_snapshot(w, "behrmann", "combined", 220, 122, None)
+    assert snap is not None
+    assert snap.ice_contrast == float(fields.forcing.resolved_ice_melt_gain)
+    seen_ice_contrasts = []
+    orig_render_snap = _render_rust.render_snapshot
+
+    def _spy_render_snap(snap_arg, *args, **kw):
+        seen_ice_contrasts.append(snap_arg.ice_contrast)
+        return orig_render_snap(snap_arg, *args, **kw)
+
+    monkeypatch.setattr(_render_rust, "render_snapshot", _spy_render_snap)
+    for view in ("combined", "biome", "elevation"):
+        png = render_image.render_png(w, "behrmann", view, 220, 122, None)
+        assert png[:8] == b"\x89PNG\r\n\x1a\n"
+    assert seen_ice_contrasts == [float(fields.forcing.resolved_ice_melt_gain)] * 3

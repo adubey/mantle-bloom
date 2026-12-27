@@ -425,7 +425,8 @@ def test_every_native_export_is_traceable():
     exports = selector.rust_exports()
     names = {name for module_names in exports.values() for name in module_names}
     # API_VERSION belongs to lib.rs itself, whose edits already select every native caller.
-    lib = lib.replace('m.add("API_VERSION",', '')
+    # SUPPORTS_SPLIT_ICE_CONTRAST is a scalar feature flag exported from lib.rs (#1286).
+    lib = lib.replace('m.add("API_VERSION",', '').replace('m.add("SUPPORTS_SPLIT_ICE_CONTRAST",', '')
     assert len(names) == len(re.findall(r"\bm\.add\w*", lib)), "a registration the selector can't parse"
     python = [*selector.APP_DIR.rglob("*.py"), *selector.TESTS_DIR.glob("*.py")]
     text = "\n".join(p.read_text() for p in python if p != Path(__file__).resolve())

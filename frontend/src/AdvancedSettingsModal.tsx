@@ -2,7 +2,7 @@ import GenerateOptionCheckbox from "./GenerateOptionCheckbox";
 import VoronoiPreview from "./VoronoiPreview";
 import ModalShell from "./ModalShell";
 import { PlanetAdvancedSection } from "./PlanetControls";
-import type { PlanetValues } from "./api";
+import type { AtmosphereMode, PlanetValues } from "./api";
 
 interface Props {
   landPercent: number;
@@ -37,7 +37,7 @@ interface Props {
   syntheticRelief: boolean;
   keepLandOffPoles: boolean;
   planet: PlanetValues;
-  onPlanetChange: (key: keyof PlanetValues, v: number) => void;
+  onPlanetChange: (key: keyof PlanetValues, v: number | AtmosphereMode) => void;
   onLandPercentChange: (v: number) => void;
   onContinentalPercentChange: (v: number) => void;
   onAutoPlatesChange: (v: boolean) => void;
