@@ -804,9 +804,14 @@ def compute_slope(points: np.ndarray, elevation: np.ndarray, world: "World | Non
     return drop_m / run_m, drop_m
 
 
+def _scale_by_gravity(value, gravity_factor: float):
+    """Scale an erosion demand by gravity while keeping exact Earth arithmetic (#1291)."""
+    return value if gravity_factor == 1.0 else value * gravity_factor
+
+
 def submarine_erosion_amount(
     elevation: np.ndarray, slope: np.ndarray, is_ocean: np.ndarray, dt_myr: float,
-    *, sea_level_m: float = 0.0,
+    *, sea_level_m: float = 0.0, gravity_factor: float = 1.0,
 ) -> np.ndarray:
     """Meters eroded this step from submerged terrain by bottom currents and pressure-driven
     slope failure -- see SUBMARINE_EROSION_* constants for the reasoning. A current-driven
@@ -816,14 +821,17 @@ def submarine_erosion_amount(
     freshly-uplifted submarine scarp erodes fast. Zero on subaerial nodes (they get the ordinary
     subaerial sources instead). Not yet capped at the drop to the lowest neighbor -- apply_erosion
     does that, jointly with coastal erosion, against whatever drop subaerial erosion left.
-    Depth is measured from `sea_level_m` (default 0 m, the legacy Earth datum)."""
+    Depth is measured from `sea_level_m` (default 0 m, the legacy Earth datum).
+    `gravity_factor` scales hydrostatic pressure inside the saturation clip (issue #1291)."""
     if sea_level_m == 0.0:
         depth_below_sea_m = np.clip(-elevation, 0.0, None)
     else:
         depth_below_sea_m = np.clip(sea_level_m - elevation, 0.0, None)
-    rate = SUBMARINE_EROSION_COEFFICIENT + SUBMARINE_PRESSURE_COEFFICIENT * np.clip(
-        depth_below_sea_m / SUBMARINE_PRESSURE_REFERENCE_M, 0.0, 1.0
-    )
+    if gravity_factor == 1.0:
+        norm_pressure = np.clip(depth_below_sea_m / SUBMARINE_PRESSURE_REFERENCE_M, 0.0, 1.0)
+    else:
+        norm_pressure = np.clip((depth_below_sea_m * gravity_factor) / SUBMARINE_PRESSURE_REFERENCE_M, 0.0, 1.0)
+    rate = SUBMARINE_EROSION_COEFFICIENT + SUBMARINE_PRESSURE_COEFFICIENT * norm_pressure
     return np.where(is_ocean, rate * slope * dt_myr, 0.0)
 
 
@@ -2058,7 +2066,13 @@ def apply_erosion(
     # user's live geomorphic-budget tuning knobs -- 1.0 everywhere == untuned behaviour (see
     # World's field group). Applied right where each term is formed so every downstream cap/
     # split/isostasy step just sees a scaled amount and stays self-consistent.
-    rain = RAIN_EROSION_COEFFICIENT * world.rain_erosion_multiplier * slope * (precipitation_mm / 1000.0) * dt_myr
+    # Gravity scales the gravity-driven sources (rain, seismic, river incision, submarine
+    # pressure) while preserving exact Earth arithmetic when grav == 1.0 (#1291).
+    erosion_g = planet.erosion_gravity_scale(world)
+    rain = _scale_by_gravity(
+        RAIN_EROSION_COEFFICIENT * world.rain_erosion_multiplier * slope * (precipitation_mm / 1000.0) * dt_myr,
+        erosion_g,
+    )
     humidity_norm = np.clip(humidity / HUMIDITY_REFERENCE_G_KG, 0.0, 1.0)
     relief_factor = np.clip(slope / WEATHERING_RELIEF_REFERENCE_SLOPE, 0.0, 1.0)
     weathering = WEATHERING_COEFFICIENT * world.wind_erosion_multiplier * wind_speed * humidity_norm * relief_factor * dt_myr
@@ -2100,7 +2114,7 @@ def apply_erosion(
     )
     # Direct earthquake-driven landsliding burst around each recent epicentre (see
     # EARTHQUAKE_EROSION_* and faults.Earthquake). No-op when nothing has ruptured recently.
-    seismic = seismic * _earthquake_erosion_multiplier(world, points)
+    seismic = _scale_by_gravity(seismic * _earthquake_erosion_multiplier(world, points), erosion_g)
     # Issue #275: every removal below is also capped at its column's Hc headroom above
     # lithosphere.MIN_CRUSTAL_THICKNESS_M *before* anything is routed. The Hc floor clip at the
     # write-back used to be the only guard, so a column eroded to the floor still handed its
@@ -2138,14 +2152,15 @@ def apply_erosion(
     # slices cut (river_substeps.march_rivers). The march's result is a demand like the
     # one-shot term and goes through the same caps below; its own per-slice cuts
     # (`working_cut_m`) only widen the drop cap where the valley deepened slice by slice.
+    river_mult = _scale_by_gravity(world.river_erosion_multiplier, erosion_g)
     river = _river_erosion_amount(
         discharge_m3_s, breach_surge_accum, slope, prior_channel_depth,
-        world.river_erosion_multiplier, dt_myr,
+        river_mult, dt_myr,
     )
     march_cut_m = 0.0
     march = river_substeps.march_rivers(
         world, hydro, points, elevation, prior_channel_depth, prior_hc, prior_hm, prior_cover, craton_keep, removable_m,
-        years, world.river_erosion_multiplier,
+        years, river_mult,
     )
     if march is not None:
         river = march.demand_m
@@ -2251,6 +2266,7 @@ def apply_erosion(
     shoreline_m = planet.shoreline_datum_m(world)
     submarine = submarine_erosion_amount(
         elevation, slope, is_ocean_node, dt_myr, sea_level_m=shoreline_m,
+        gravity_factor=erosion_g,
     )
     coastal = coastal_erosion_amount(
         elevation, temperature, dt_myr,

@@ -37,8 +37,6 @@ function PlanetSlider({ label, value, display, min, max, step, disabled, note, o
   );
 }
 
-const CREATION_ONLY_NOTE = "Creation-only — regenerate the world to change radius or gravity.";
-
 const PLANET_VALUE_KEYS = Object.keys(DEFAULT_PLANET_VALUES) as (keyof PlanetValues)[];
 
 // HTML range inputs snap to `min + k * step`, which never lands on several exact Earth
@@ -194,8 +192,8 @@ export function PlanetAdvancedSection({
         other forcing controls can also be edited live from Controls → Planet. These are
         first-order proxies, not a full climate or planet-formation model.
       </div>
-      <PlanetSlider label="Planet radius" value={values.planetRadiusKm} display={`${Math.round(values.planetRadiusKm)} km (${(values.planetRadiusKm / 6371).toFixed(2)} R⊕)`} min={2548.4} max={15927.5} step={50} note="Creation-only. Scales geometry, cell areas, fixed-elevation water volume as R², and interior depths." onChange={(v) => onChange("planetRadiusKm", v)} />
-      <PlanetSlider label="Surface gravity" value={values.surfaceGravityMS2} display={`${values.surfaceGravityMS2.toFixed(2)} m/s² (${(values.surfaceGravityMS2 / 9.81).toFixed(2)} g)`} min={1.962} max={29.43} step={0.05} note="Creation-only. Scales explicit g terms and crust/mantle thickness caps (clip(g⊕/g, 0.5–2.0))." onChange={(v) => onChange("surfaceGravityMS2", v)} />
+      <PlanetSlider label="Planet radius" value={values.planetRadiusKm} display={`${Math.round(values.planetRadiusKm)} km (${(values.planetRadiusKm / 6371).toFixed(2)} R⊕)`} min={2548.4} max={15927.5} step={50} note="Rescales geometry, cell areas, water volumes and ledgers as R², and interior depths as R." onChange={(v) => onChange("planetRadiusKm", v)} />
+      <PlanetSlider label="Surface gravity" value={values.surfaceGravityMS2} display={`${values.surfaceGravityMS2.toFixed(2)} m/s² (${(values.surfaceGravityMS2 / 9.81).toFixed(2)} g)`} min={1.962} max={29.43} step={0.05} note="Scales explicit g terms, erosion driving rates and crust/mantle thickness caps (clip(g⊕/g, 0.5–2.0))." onChange={(v) => onChange("surfaceGravityMS2", v)} />
       <AtmosphereAndAlbedoControls values={values} onChange={(k, v) => onChange(k, v)} />
       <PlanetSlider label="Water (× world baseline)" value={values.waterInventoryMultiplier} display={`${values.waterInventoryMultiplier.toFixed(2)}×`} min={0} max={5} step={0.05} note="0 is a dry world; live edits below trapped ice/lake water are rejected." onChange={(v) => onChange("waterInventoryMultiplier", v)} />
       <PlanetSlider label="Sun amount (bolometric)" value={values.solarMultiplier} display={`${values.solarMultiplier.toFixed(2)}×`} min={0.25} max={2} step={0.05} note="Fourth-root radiative scaling of the calibrated baseline." onChange={(v) => onChange("solarMultiplier", v)} />
@@ -252,8 +250,8 @@ export function PlanetControlsTab({
           </button>
         )}
       </div>
-      <PlanetSlider label="Planet radius" value={values.planetRadiusKm} display={`${Math.round(values.planetRadiusKm)} km`} min={2548.4} max={15927.5} step={50} disabled note={CREATION_ONLY_NOTE} onChange={() => undefined} />
-      <PlanetSlider label="Surface gravity" value={values.surfaceGravityMS2} display={`${values.surfaceGravityMS2.toFixed(2)} m/s²`} min={1.962} max={29.43} step={0.05} disabled note={CREATION_ONLY_NOTE} onChange={() => undefined} />
+      <PlanetSlider label="Planet radius" value={values.planetRadiusKm} display={`${Math.round(values.planetRadiusKm)} km (${(values.planetRadiusKm / 6371).toFixed(2)} R⊕)`} min={2548.4} max={15927.5} step={50} note="Live-editable. Rescales geometry, cell areas, water volumes and ledgers as R²." onChange={(v) => onChange("planetRadiusKm", v)} />
+      <PlanetSlider label="Surface gravity" value={values.surfaceGravityMS2} display={`${values.surfaceGravityMS2.toFixed(2)} m/s² (${(values.surfaceGravityMS2 / 9.81).toFixed(2)} g)`} min={1.962} max={29.43} step={0.05} note="Live-editable. Rejected if existing crust/mantle columns exceed the new gravity cap." onChange={(v) => onChange("surfaceGravityMS2", v)} />
       <AtmosphereAndAlbedoControls values={values} onChange={onChange} />
       <PlanetSlider label="Water (× world baseline)" value={values.waterInventoryMultiplier} display={`${values.waterInventoryMultiplier.toFixed(2)}×`} min={0} max={5} step={0.05} onChange={(v) => onChange("waterInventoryMultiplier", v)} />
       <PlanetSlider label="Star temperature" value={values.starTemperatureK} display={`${Math.round(values.starTemperatureK)} K`} min={2500} max={15000} step={100} onChange={(v) => onChange("starTemperatureK", v)} />
