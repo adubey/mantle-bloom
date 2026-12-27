@@ -546,7 +546,7 @@ def _check_fixture(
             entry["resolved_ocean_radiative_factor"] = float(forcing.resolved_ocean_radiative_factor)
         if hasattr(forcing, "resolved_ice_melt_gain"):
             entry["resolved_ice_melt_gain"] = float(forcing.resolved_ice_melt_gain)
-    # Every fixture states its availability; the atmosphere ones add their own to the manifest.
+    # The pending and disabled fixtures are named for their state; all others must load available.
     want_avail = {"earth_pending": "pending", "earth_disabled": "off"}.get(name, "available")
     if avail != want_avail:
         errors.append(f"expected availability {want_avail!r}, got {avail!r}")
