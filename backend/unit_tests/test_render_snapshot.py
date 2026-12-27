@@ -66,3 +66,37 @@ def test_empty_zero_node_plates_fall_back_gracefully(monkeypatch):
     assert _render_rust.build_render_snapshot(w, "behrmann", "elevation", 120, 68, None) is None
     png_bytes = render_image.render_png(w, "behrmann", "elevation", 120, 68)
     assert png_bytes[:8] == b"\x89PNG\r\n\x1a\n"
+
+
+def test_render_snapshot_captures_cached_ocean_radiative_factor():
+    from app.hydroclimate import climate
+
+    w = generate_world(seed=5, num_plates=3, node_density=0.5, climate_density=0.5, star_temperature_k=3000.0)
+    fields = climate.compute_climate(w, *climate.grid_dimensions(w.climate_density), skip_moisture=True)
+    climate.publish_climate(w, fields)
+    expected_ocean_rf = float(fields.forcing.resolved_ocean_radiative_factor)
+    assert expected_ocean_rf != float(fields.forcing.radiative_factor)
+
+    # Mutate live albedos after climate publish; snapshot must still capture the cached forcing factor.
+    w.ocean_albedo_short = 0.55
+    snap = _render_rust.build_render_snapshot(w, "behrmann", "combined", 120, 68, None)
+    assert snap is not None
+    assert snap.radiative_factor == expected_ocean_rf
+    assert snap.ice_contrast == float(fields.forcing.resolved_ice_melt_gain)
+
+
+def test_render_snapshot_captures_cached_ice_melt_gain():
+    from app.hydroclimate import climate
+
+    w = generate_world(
+        seed=5, num_plates=3, node_density=0.5, climate_density=0.5,
+        star_temperature_k=3000.0, ice_albedo_short=0.45, snow_albedo_short=0.85,
+    )
+    fields = climate.compute_climate(w, *climate.grid_dimensions(w.climate_density), skip_moisture=True)
+    climate.publish_climate(w, fields)
+    expected_ice_gain = float(fields.forcing.resolved_ice_melt_gain)
+    assert expected_ice_gain != float(fields.forcing.ice_contrast)
+    w.ice_albedo_short = 0.25
+    snap = _render_rust.build_render_snapshot(w, "behrmann", "combined", 120, 68, None)
+    assert snap is not None
+    assert snap.ice_contrast == expected_ice_gain

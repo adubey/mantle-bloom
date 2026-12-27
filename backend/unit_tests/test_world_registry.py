@@ -126,3 +126,86 @@ def test_session_operation_busy_flag():
     session.end_operation()
     assert session.begin_operation() is True
 
+
+def test_queued_atmosphere_mode_switching_and_pruning():
+    registry = WorldRegistry(max_worlds=1)
+    session = registry.create()
+    session.set_controls_snapshot({
+        "atmosphere_mode": "manual",
+        "atmosphere_pressure_bar": 1.01325,
+        "greenhouse_optical_depth": 0.62,
+        "co2_ppm": 400.0,
+        "background_pressure_bar": 1.0128447,
+    })
+    session._accepting_pending_controls = True
+    # Switch to composition and enqueue a follow-up CO2 edit against pending state.
+    queued, _base, pending = session.try_queue_pending_controls({"atmosphere_mode": "composition", "co2_ppm": 1000.0})
+    assert queued is True
+    assert pending["atmosphere_mode"] == "composition"
+    queued, _base, pending = session.try_queue_pending_controls({"co2_ppm": 1200.0})
+    assert queued is True
+    assert pending["co2_ppm"] == 1200.0
+    # Manual key while pending mode is composition must be rejected without mutating pending.
+    with pytest.raises(ValueError, match="atmosphere_mode='manual'"):
+        session.try_queue_pending_controls({"atmosphere_pressure_bar": 1.5})
+    assert session.get_pending_controls()["co2_ppm"] == 1200.0
+    # Switching back to manual prunes incompatible pending composition keys.
+    queued, _base, pending = session.try_queue_pending_controls({"atmosphere_mode": "manual", "greenhouse_optical_depth": 0.8})
+    assert queued is True
+    assert "co2_ppm" not in pending
+    assert pending["greenhouse_optical_depth"] == 0.8
+    # Reset rejects simultaneous explicit atmosphere fields.
+    with pytest.raises(ValueError, match="reset_atmosphere_to_earth"):
+        session.try_queue_pending_controls({"reset_atmosphere_to_earth": True, "co2_ppm": 500.0})
+    queued, _base, pending = session.try_queue_pending_controls({"reset_atmosphere_to_earth": True})
+    assert queued is True
+    assert pending["greenhouse_optical_depth"] == 0.62
+    assert pending["atmosphere_mode"] == "manual"
+    assert "greenhouse_optical_depth" not in session.get_pending_controls()
+    # Unrelated request with reset_atmosphere_to_earth=False must not cancel a pending reset.
+    session.try_queue_pending_controls({"reset_atmosphere_to_earth": False, "star_temperature_k": 5000.0})
+    assert session.get_pending_controls().get("reset_atmosphere_to_earth") is True
+
+    # Pending reset overlays Earth manual defaults: follow-up manual edit keeps reset flag
+    # separate (so drain+apply never mixes manual/composition keys); composition edit rejected.
+    with pytest.raises(ValueError, match="atmosphere_mode='composition'"):
+        session.try_queue_pending_controls({"co2_ppm": 1200.0})
+    queued, _base, pending = session.try_queue_pending_controls({"atmosphere_pressure_bar": 1.5})
+    assert queued is True
+    assert session.get_pending_controls().get("reset_atmosphere_to_earth") is True
+    assert pending["atmosphere_mode"] == "manual"
+    assert pending["atmosphere_pressure_bar"] == 1.5
+    assert pending["greenhouse_optical_depth"] == 0.62
+
+    # Drain-to-publication window keeps drained authority visible in proposed state.
+    session.clear_pending_controls()
+    session.try_queue_pending_controls({"atmosphere_mode": "composition", "co2_ppm": 1000.0})
+    drained = session.drain_pending_controls()
+    assert drained["atmosphere_mode"] == "composition"
+    base, unapplied = session.get_proposed_controls_state()
+    assert base is not None and unapplied["atmosphere_mode"] == "composition"
+    queued, _base, pending = session.try_queue_pending_controls({"co2_ppm": 1200.0})
+    assert queued is True
+    assert pending["co2_ppm"] == 1200.0
+    with pytest.raises(ValueError, match="atmosphere_mode='manual'"):
+        session.try_queue_pending_controls({"atmosphere_pressure_bar": 2.0})
+    # Failed in-flight mode switch drops dependent CO2 edit while keeping independent edits.
+    session.try_queue_pending_controls({"star_temperature_k": 4800.0})
+    session.set_last_controls_error("failed to apply")
+    after_err = session.get_pending_controls()
+    assert "co2_ppm" not in after_err
+    assert after_err["star_temperature_k"] == 4800.0
+
+    # Reset -> manual edit -> explicit switch to composition prunes opposite-mode manual keys.
+    session.clear_pending_controls()
+    session.try_queue_pending_controls({"reset_atmosphere_to_earth": True})
+    session.try_queue_pending_controls({"atmosphere_pressure_bar": 1.5})
+    queued, _b, unapp = session.try_queue_pending_controls({
+        "atmosphere_mode": "composition", "co2_ppm": 800.0, "star_temperature_k": 5100.0,
+    })
+    assert queued is True
+    assert "atmosphere_pressure_bar" not in session.get_pending_controls()
+    assert unapp["atmosphere_mode"] == "composition"
+    assert unapp["co2_ppm"] == 800.0
+    assert unapp["star_temperature_k"] == 5100.0
+

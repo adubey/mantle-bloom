@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import ModalShell from "./ModalShell";
-import type { PlanetValues } from "./api";
+import type { AtmosphereMode, PlanetValues } from "./api";
 import { DEFAULT_AXIAL_TILT_DEG, DEFAULT_PLANET_VALUES } from "./uiDefaults";
 import { EXOPLANET_PRESETS, planetValuesForPreset } from "./exoplanetPresets";
 import {
@@ -37,7 +37,7 @@ interface Props {
   planet: PlanetValues;
   axialTiltDeg: number;
   onWorldNameChange: (value: string) => void;
-  onPlanetChange: (key: keyof PlanetValues, value: number) => void;
+  onPlanetChange: (key: keyof PlanetValues, value: number | AtmosphereMode) => void;
   onAxialTiltDegChange: (value: number) => void;
   onClose: () => void;
 }
@@ -162,7 +162,7 @@ function PlanetInspector({
   planet: PlanetValues;
   lockDensity: boolean;
   onLockDensityChange: (locked: boolean) => void;
-  onPlanetChange: (key: keyof PlanetValues, value: number) => void;
+  onPlanetChange: (key: keyof PlanetValues, value: number | AtmosphereMode) => void;
 }) {
   const mass = impliedMassEarth(planet.planetRadiusKm, planet.surfaceGravityMS2);
   const density = impliedBulkDensityEarth(planet.planetRadiusKm, planet.surfaceGravityMS2);
@@ -257,7 +257,7 @@ function SolarSystemInspector({
   axialTiltDeg: number;
   lockDensity: boolean;
   onLockDensityChange: (locked: boolean) => void;
-  onPlanetChange: (key: keyof PlanetValues, value: number) => void;
+  onPlanetChange: (key: keyof PlanetValues, value: number | AtmosphereMode) => void;
   onAxialTiltDegChange: (value: number) => void;
 }) {
   if (selected === "star") {
