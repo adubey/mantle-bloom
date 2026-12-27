@@ -18,7 +18,7 @@ Earth unit cases use, so parity here means equal bits, not that bound.
 ## Pressure and gravity probe
 
 `bin/debug/planet_parameters_probe.py --pressure-only --seed 11` at climate densities 0.5 and
-2, measured at `702d884a` ([pressure-probe.json](pressure-probe.json) keeps the gated fields of
+2, measured at `9b00aa08` ([pressure-probe.json](pressure-probe.json) keeps the gated fields of
 both runs and the baseline's stepped rows, with commit ids). The baseline stepped rows run the same worlds on
 `a186b7bc` through `bin/debug/planet_pressure_checks.py` (its docstring gives the command).
 
@@ -37,10 +37,10 @@ Findings to read before trusting an extreme world (area-weighted means):
   hot (`solar 2, τ 2`) 10 bar world averages about 116,000 mm/yr after two 1 Myr steps,
   against about 39,000–40,000 mm/yr for the same world on `a186b7bc`. Both step with finite
   results. The coupled hot 10 bar corners are higher still, up to about 175,000 mm/yr, with no
-  boiling warning, because 158 °C is below the boiling point at 10 bar. The near-steam regime is outside what Magnus plus a `0.9 p` ceiling can represent.
+  boiling warning, because 158–159 °C is below the boiling point at 10 bar. The near-steam regime is outside what Magnus plus a `0.9 p` ceiling can represent.
 - **Runtime.** A climate solve at 10 bar, 0.2 g costs about the same as Earth's (ratio
-  1.00–1.03). The time to step such a world depends on how its history unfolds: two steps
-  take 38.2 s against 21.4 s on `a186b7bc` at climate density 2, and 14.6 s against 36.2 s at
+  0.97–1.03). The time to step such a world depends on how its history unfolds: two steps
+  take about 35 s against 21 s on `a186b7bc` at climate density 2, and 14.5 s against 36 s at
   density 0.5. One seed, so neither direction is a general result.
 - **Wind speed** barely moves with pressure at fixed gravity (99th percentile about 10 m/s
   at 0.05 and 10 bar, 0.2 g), as the RFC predicts.
