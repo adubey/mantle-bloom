@@ -15,12 +15,15 @@ three continuations: `atmospheric_residual` (moisture ledger) `1.40723e-12` and
 `interface_residual` (remap) `1.49e-16`. The ledger value is above the `1e-12` bound the small
 Earth unit cases use, so parity here means equal bits, not that bound.
 
+After merging `main` (#1288, #1291), a fresh baseline from `232c0ca7` matched the branch at
+`b3b34638` at all stages, and that baseline's legacy fixtures passed the migration check.
+
 ## Pressure and gravity probe
 
 `bin/debug/planet_parameters_probe.py --pressure-only --seed 11` at climate densities 0.5 and
-2, measured at `4da1e362` ([pressure-probe.json](pressure-probe.json) keeps the gated fields of
+2, measured at `b3b34638` ([pressure-probe.json](pressure-probe.json) keeps the gated fields of
 both runs and the baseline's stepped rows, with commit ids). The baseline stepped rows run the same worlds on
-`a186b7bc` through `bin/debug/planet_pressure_checks.py` (its docstring gives the command).
+`232c0ca7` through `bin/debug/planet_pressure_checks.py` (its docstring gives the command).
 The dry cold rows test the zero-water closure across atmospheres, not the wind: with no ocean
 there is no thermal anomaly for gravity to act on, and the pressure belts cancel.
 
@@ -38,13 +41,13 @@ Findings to read before trusting an extreme world (area-weighted means):
 
 - **Hot high-pressure rain is very large.** The column is no longer capped near 1 atm, so a
   hot (`solar 2, τ 2`) 10 bar world averages about 116,000 mm/yr after two 1 Myr steps,
-  against about 39,000–40,000 mm/yr for the same world on `a186b7bc`. Both step with finite
+  against about 39,000–40,000 mm/yr for the same world on `232c0ca7`. Both step with finite
   results. The coupled hot 10 bar corners are higher still, up to about 175,000 mm/yr, with no
   boiling warning, because 158–159 °C is below the boiling point at 10 bar. The near-steam regime is outside what Magnus plus a `0.9 p` ceiling can represent.
 - **Runtime.** A climate solve at 10 bar, 0.2 g costs about the same as Earth's (ratio
-  0.97–1.05). The time to step such a world depends on how its history unfolds: two steps
-  take about 31 s against 19 s on `a186b7bc` at climate density 2, and 12 s against 32 s at
+  0.97–1.03). The time to step such a world depends on how its history unfolds: two steps
+  take about 32 s against 26 s on `232c0ca7` at climate density 2, and 12 s against 41 s at
   density 0.5. One seed, so neither direction is a general result.
 - **Wind speed** barely moves with pressure at fixed gravity (99th percentile about 10 m/s
   at 0.05 and 10 bar, 0.2 g), as the RFC predicts.
-- **Earth** stepped rain is identical to `a186b7bc` at both densities.
+- **Earth** stepped rain is identical to `232c0ca7` at both densities.

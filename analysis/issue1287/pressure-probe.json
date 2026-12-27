@@ -2,8 +2,8 @@
  "climate_density_0.5": {
   "pass": true,
   "seed": 11,
-  "commit": "4da1e362d4",
-  "baseline_commit": "a186b7bcc5",
+  "commit": "b3b346387e",
+  "baseline_commit": "232c0ca7da",
   "sections": {
    "equations": true,
    "coupled": true,
@@ -689,7 +689,7 @@
   "stepped": [
    {
     "case": "earth",
-    "seconds_for_two_1myr_steps": 7.59405891597271,
+    "seconds_for_two_1myr_steps": 7.985298333223909,
     "precipitation_mean_mm": 723.4780174013791,
     "steps": [
      [
@@ -698,6 +698,8 @@
        "linear_residual": 1.7065734157664555e-09,
        "closure_iterations": 8,
        "interface_residual": 0.0,
+       "parent_residual": 0.0,
+       "wind_force_residual": 5.919381260886531e-16,
        "strict_retries": 0,
        "seed_failures": 0
       }
@@ -708,6 +710,8 @@
        "linear_residual": 8.795329454240303e-09,
        "closure_iterations": 8,
        "interface_residual": 0.0,
+       "parent_residual": 0.0,
+       "wind_force_residual": 5.158342148097915e-16,
        "strict_retries": 0,
        "seed_failures": 0
       }
@@ -717,7 +721,7 @@
    },
    {
     "case": "10bar_1g",
-    "seconds_for_two_1myr_steps": 9.289639665745199,
+    "seconds_for_two_1myr_steps": 9.7465755417943,
     "precipitation_mean_mm": 716.6779524058735,
     "steps": [
      [
@@ -726,6 +730,8 @@
        "linear_residual": 1.4809315147276342e-09,
        "closure_iterations": 8,
        "interface_residual": 1.4999755506502383e-16,
+       "parent_residual": 0.0,
+       "wind_force_residual": 4.653206548406685e-16,
        "strict_retries": 0,
        "seed_failures": 0
       }
@@ -736,6 +742,8 @@
        "linear_residual": 5.722753815599462e-10,
        "closure_iterations": 8,
        "interface_residual": 1.4919017305633105e-16,
+       "parent_residual": 0.0,
+       "wind_force_residual": 5.266946778946032e-16,
        "strict_retries": 0,
        "seed_failures": 0
       }
@@ -745,8 +753,8 @@
    },
    {
     "case": "10bar_0.2g",
-    "seconds_for_two_1myr_steps": 12.22762416722253,
-    "precipitation_mean_mm": 767.7595031164107,
+    "seconds_for_two_1myr_steps": 12.158365292008966,
+    "precipitation_mean_mm": 767.5427851285925,
     "steps": [
      [
       {
@@ -754,16 +762,20 @@
        "linear_residual": 1.9206429278966893e-10,
        "closure_iterations": 8,
        "interface_residual": 1.449435377609674e-16,
+       "parent_residual": 0.0,
+       "wind_force_residual": 4.031409260732059e-16,
        "strict_retries": 0,
        "seed_failures": 0
       }
      ],
      [
       {
-       "ledger_residual": 5.5290348315553826e-15,
-       "linear_residual": 3.6173972265489144e-13,
+       "ledger_residual": 1.0139206045748522e-14,
+       "linear_residual": 3.922490120698479e-13,
        "closure_iterations": 8,
-       "interface_residual": 0.0,
+       "interface_residual": 1.393033845366365e-16,
+       "parent_residual": 0.0,
+       "wind_force_residual": 4.113869558497634e-16,
        "strict_retries": 0,
        "seed_failures": 0
       }
@@ -773,7 +785,7 @@
    },
    {
     "case": "hot_10bar_1g",
-    "seconds_for_two_1myr_steps": 3.5243784999474883,
+    "seconds_for_two_1myr_steps": 3.753818624652922,
     "precipitation_mean_mm": 115615.16467701824,
     "steps": [
      [
@@ -782,6 +794,8 @@
        "linear_residual": 5.8704783094711254e-09,
        "closure_iterations": 8,
        "interface_residual": 0.0,
+       "parent_residual": 0.0,
+       "wind_force_residual": 6.473039986851171e-16,
        "strict_retries": 0,
        "seed_failures": 0
       }
@@ -792,6 +806,8 @@
        "linear_residual": 3.722264628026818e-13,
        "closure_iterations": 8,
        "interface_residual": 1.1837484667002239e-16,
+       "parent_residual": 0.0,
+       "wind_force_residual": 6.473039986851171e-16,
        "strict_retries": 0,
        "seed_failures": 0
       }
@@ -803,7 +819,7 @@
   "stepped_baseline": [
    {
     "case": "earth",
-    "seconds_for_two_1myr_steps": 7.673885083757341,
+    "seconds_for_two_1myr_steps": 8.09323887526989,
     "precipitation_mean_mm": 723.4780174013791,
     "steps": [
      [
@@ -812,6 +828,8 @@
        "linear_residual": 1.7065734157664555e-09,
        "closure_iterations": 8,
        "interface_residual": 0.0,
+       "parent_residual": 0.0,
+       "wind_force_residual": 5.919381260886531e-16,
        "strict_retries": 0,
        "seed_failures": 0
       }
@@ -822,6 +840,8 @@
        "linear_residual": 8.795329454240303e-09,
        "closure_iterations": 8,
        "interface_residual": 0.0,
+       "parent_residual": 0.0,
+       "wind_force_residual": 5.158342148097915e-16,
        "strict_retries": 0,
        "seed_failures": 0
       }
@@ -831,7 +851,7 @@
    },
    {
     "case": "10bar_1g",
-    "seconds_for_two_1myr_steps": 9.170602665748447,
+    "seconds_for_two_1myr_steps": 9.711647749878466,
     "precipitation_mean_mm": 725.0941679782572,
     "steps": [
      [
@@ -840,6 +860,8 @@
        "linear_residual": 1.944960796181707e-09,
        "closure_iterations": 8,
        "interface_residual": 0.0,
+       "parent_residual": 0.0,
+       "wind_force_residual": 4.49715342962461e-16,
        "strict_retries": 0,
        "seed_failures": 0
       }
@@ -850,6 +872,8 @@
        "linear_residual": 4.944186280989138e-12,
        "closure_iterations": 8,
        "interface_residual": 1.4745851293110302e-16,
+       "parent_residual": 0.0,
+       "wind_force_residual": 4.49715342962461e-16,
        "strict_retries": 0,
        "seed_failures": 0
       }
@@ -859,8 +883,8 @@
    },
    {
     "case": "10bar_0.2g",
-    "seconds_for_two_1myr_steps": 32.10517325019464,
-    "precipitation_mean_mm": 787.7909648022932,
+    "seconds_for_two_1myr_steps": 41.26059562480077,
+    "precipitation_mean_mm": 787.517595021365,
     "steps": [
      [
       {
@@ -868,16 +892,20 @@
        "linear_residual": 4.095894399505489e-09,
        "closure_iterations": 8,
        "interface_residual": 0.0,
+       "parent_residual": 0.0,
+       "wind_force_residual": 4.49715342962461e-16,
        "strict_retries": 0,
        "seed_failures": 0
       }
      ],
      [
       {
-       "ledger_residual": 8.955226514986658e-14,
-       "linear_residual": 1.1099821476981334e-11,
+       "ledger_residual": 8.866755042185157e-14,
+       "linear_residual": 1.0733592489654876e-11,
        "closure_iterations": 8,
-       "interface_residual": 1.3572294240759996e-16,
+       "interface_residual": 1.3577005570547094e-16,
+       "parent_residual": 0.0,
+       "wind_force_residual": 4.49715342962461e-16,
        "strict_retries": 0,
        "seed_failures": 0
       }
@@ -887,7 +915,7 @@
    },
    {
     "case": "hot_10bar_1g",
-    "seconds_for_two_1myr_steps": 3.3844402912072837,
+    "seconds_for_two_1myr_steps": 3.540476667229086,
     "precipitation_mean_mm": 39412.77564444176,
     "steps": [
      [
@@ -896,6 +924,8 @@
        "linear_residual": 8.390341777179284e-13,
        "closure_iterations": 7,
        "interface_residual": 0.0,
+       "parent_residual": 0.0,
+       "wind_force_residual": 4.87469981652325e-16,
        "strict_retries": 0,
        "seed_failures": 0
       }
@@ -906,6 +936,8 @@
        "linear_residual": 8.134523994952279e-11,
        "closure_iterations": 7,
        "interface_residual": 1.7362298350714486e-16,
+       "parent_residual": 0.0,
+       "wind_force_residual": 4.87469981652325e-16,
        "strict_retries": 0,
        "seed_failures": 0
       }
@@ -917,8 +949,8 @@
   "timing": {
    "pass": true,
    "earth": {
-    "median_s": 1.1142964996397495,
-    "iqr_s": 0.08308085426688194,
+    "median_s": 1.2187185417860746,
+    "iqr_s": 0.008409334113821387,
     "solves": [
      {
       "case": "earth",
@@ -953,8 +985,8 @@
     ]
    },
    "10bar_0.2g": {
-    "median_s": 1.155425375327468,
-    "iqr_s": 0.00676958286203444,
+    "median_s": 1.1870969580486417,
+    "iqr_s": 0.03979464550502598,
     "solves": [
      {
       "case": "10bar_0.2g",
@@ -988,15 +1020,15 @@
      }
     ]
    },
-   "ratio": 1.0369101722037315,
+   "ratio": 0.9740534154087043,
    "over_1_15": false
   }
  },
  "climate_density_2": {
   "pass": true,
   "seed": 11,
-  "commit": "4da1e362d4",
-  "baseline_commit": "a186b7bcc5",
+  "commit": "b3b346387e",
+  "baseline_commit": "232c0ca7da",
   "sections": {
    "equations": true,
    "coupled": true,
@@ -1682,7 +1714,7 @@
   "stepped": [
    {
     "case": "earth",
-    "seconds_for_two_1myr_steps": 9.17356141610071,
+    "seconds_for_two_1myr_steps": 9.317585332784802,
     "precipitation_mean_mm": 728.3887091795872,
     "steps": [
      [
@@ -1691,6 +1723,8 @@
        "linear_residual": 1.042711783896077e-09,
        "closure_iterations": 8,
        "interface_residual": 0.0,
+       "parent_residual": 1.5488507037224193e-16,
+       "wind_force_residual": 5.39704723923801e-16,
        "strict_retries": 0,
        "seed_failures": 0
       }
@@ -1701,6 +1735,8 @@
        "linear_residual": 5.457222066681724e-11,
        "closure_iterations": 8,
        "interface_residual": 1.467915501676555e-16,
+       "parent_residual": 1.6633045445593183e-16,
+       "wind_force_residual": 6.019139525180339e-16,
        "strict_retries": 0,
        "seed_failures": 0
       }
@@ -1710,7 +1746,7 @@
    },
    {
     "case": "10bar_1g",
-    "seconds_for_two_1myr_steps": 12.230494457762688,
+    "seconds_for_two_1myr_steps": 12.694746374618262,
     "precipitation_mean_mm": 723.9385781767205,
     "steps": [
      [
@@ -1719,6 +1755,8 @@
        "linear_residual": 9.85345181968109e-10,
        "closure_iterations": 8,
        "interface_residual": 2.9840164425673947e-16,
+       "parent_residual": 1.5768605224976169e-16,
+       "wind_force_residual": 6.125354858564266e-16,
        "strict_retries": 0,
        "seed_failures": 0
       }
@@ -1729,6 +1767,8 @@
        "linear_residual": 1.4193379212331335e-12,
        "closure_iterations": 8,
        "interface_residual": 0.0,
+       "parent_residual": 7.623535941485211e-17,
+       "wind_force_residual": 5.868361070506679e-16,
        "strict_retries": 0,
        "seed_failures": 0
       }
@@ -1738,8 +1778,8 @@
    },
    {
     "case": "10bar_0.2g",
-    "seconds_for_two_1myr_steps": 31.160659958142787,
-    "precipitation_mean_mm": 813.3877296457797,
+    "seconds_for_two_1myr_steps": 31.953558915760368,
+    "precipitation_mean_mm": 813.0402512462344,
     "steps": [
      [
       {
@@ -1747,16 +1787,20 @@
        "linear_residual": 1.2148355200553263e-11,
        "closure_iterations": 8,
        "interface_residual": 1.4520328888802137e-16,
+       "parent_residual": 1.7031888077113765e-16,
+       "wind_force_residual": 5.173076831559926e-16,
        "strict_retries": 0,
        "seed_failures": 0
       }
      ],
      [
       {
-       "ledger_residual": 2.7630801911333934e-15,
-       "linear_residual": 4.121306797587402e-13,
+       "ledger_residual": 1.7800442411933096e-15,
+       "linear_residual": 4.2974718093009547e-13,
        "closure_iterations": 8,
-       "interface_residual": 0.0,
+       "interface_residual": 1.315080127720607e-16,
+       "parent_residual": 1.7803035487946372e-16,
+       "wind_force_residual": 5.643471480889208e-16,
        "strict_retries": 0,
        "seed_failures": 0
       }
@@ -1766,7 +1810,7 @@
    },
    {
     "case": "hot_10bar_1g",
-    "seconds_for_two_1myr_steps": 3.8274267497472465,
+    "seconds_for_two_1myr_steps": 4.044336542021483,
     "precipitation_mean_mm": 116480.68898540738,
     "steps": [
      [
@@ -1775,6 +1819,8 @@
        "linear_residual": 3.887397872575186e-13,
        "closure_iterations": 8,
        "interface_residual": 2.553483436898739e-16,
+       "parent_residual": 1.0348674974023395e-16,
+       "wind_force_residual": 5.370917711867684e-16,
        "strict_retries": 0,
        "seed_failures": 0
       }
@@ -1785,6 +1831,8 @@
        "linear_residual": 4.3032403793240184e-13,
        "closure_iterations": 8,
        "interface_residual": 0.0,
+       "parent_residual": 1.3663581083883658e-16,
+       "wind_force_residual": 5.678251372157658e-16,
        "strict_retries": 0,
        "seed_failures": 0
       }
@@ -1796,7 +1844,7 @@
   "stepped_baseline": [
    {
     "case": "earth",
-    "seconds_for_two_1myr_steps": 9.069464666768909,
+    "seconds_for_two_1myr_steps": 10.355911666993052,
     "precipitation_mean_mm": 728.3887091795872,
     "steps": [
      [
@@ -1805,6 +1853,8 @@
        "linear_residual": 1.042711783896077e-09,
        "closure_iterations": 8,
        "interface_residual": 0.0,
+       "parent_residual": 1.5488507037224193e-16,
+       "wind_force_residual": 5.39704723923801e-16,
        "strict_retries": 0,
        "seed_failures": 0
       }
@@ -1815,6 +1865,8 @@
        "linear_residual": 5.457222066681724e-11,
        "closure_iterations": 8,
        "interface_residual": 1.467915501676555e-16,
+       "parent_residual": 1.6633045445593183e-16,
+       "wind_force_residual": 6.019139525180339e-16,
        "strict_retries": 0,
        "seed_failures": 0
       }
@@ -1824,7 +1876,7 @@
    },
    {
     "case": "10bar_1g",
-    "seconds_for_two_1myr_steps": 11.430420667398721,
+    "seconds_for_two_1myr_steps": 12.648672749754041,
     "precipitation_mean_mm": 731.9403847471012,
     "steps": [
      [
@@ -1833,6 +1885,8 @@
        "linear_residual": 1.1667269661228232e-09,
        "closure_iterations": 8,
        "interface_residual": 1.4771623101765497e-16,
+       "parent_residual": 1.5451660472896784e-16,
+       "wind_force_residual": 6.144805961497252e-16,
        "strict_retries": 0,
        "seed_failures": 0
       }
@@ -1843,6 +1897,8 @@
        "linear_residual": 2.9005717622473232e-12,
        "closure_iterations": 8,
        "interface_residual": 1.4607925723627407e-16,
+       "parent_residual": 1.5334336481378024e-16,
+       "wind_force_residual": 5.519662050908711e-16,
        "strict_retries": 0,
        "seed_failures": 0
       }
@@ -1852,8 +1908,8 @@
    },
    {
     "case": "10bar_0.2g",
-    "seconds_for_two_1myr_steps": 18.762047291733325,
-    "precipitation_mean_mm": 796.3360078139489,
+    "seconds_for_two_1myr_steps": 26.270997082814574,
+    "precipitation_mean_mm": 795.9347836972986,
     "steps": [
      [
       {
@@ -1861,16 +1917,20 @@
        "linear_residual": 2.2750385841264396e-09,
        "closure_iterations": 8,
        "interface_residual": 1.4871291097174807e-16,
+       "parent_residual": 1.560732778176177e-16,
+       "wind_force_residual": 6.258003177086281e-16,
        "strict_retries": 0,
        "seed_failures": 0
       }
      ],
      [
       {
-       "ledger_residual": 7.059126419076185e-15,
-       "linear_residual": 3.0799309582965974e-13,
+       "ledger_residual": 1.0503766970344098e-14,
+       "linear_residual": 3.684659538608094e-13,
        "closure_iterations": 8,
-       "interface_residual": 1.3426657428012435e-16,
+       "interface_residual": 1.3433425694554443e-16,
+       "parent_residual": 1.2435542203022e-16,
+       "wind_force_residual": 6.258003177086281e-16,
        "strict_retries": 0,
        "seed_failures": 0
       }
@@ -1880,7 +1940,7 @@
    },
    {
     "case": "hot_10bar_1g",
-    "seconds_for_two_1myr_steps": 3.618336083833128,
+    "seconds_for_two_1myr_steps": 3.8651539999991655,
     "precipitation_mean_mm": 39799.899866628526,
     "steps": [
      [
@@ -1889,6 +1949,8 @@
        "linear_residual": 1.164494275227835e-12,
        "closure_iterations": 7,
        "interface_residual": 0.0,
+       "parent_residual": 1.678895446915289e-16,
+       "wind_force_residual": 5.734746271482949e-16,
        "strict_retries": 0,
        "seed_failures": 0
       }
@@ -1899,6 +1961,8 @@
        "linear_residual": 9.387408221025247e-11,
        "closure_iterations": 7,
        "interface_residual": 0.0,
+       "parent_residual": 1.3552837893177934e-16,
+       "wind_force_residual": 5.669438446643942e-16,
        "strict_retries": 0,
        "seed_failures": 0
       }
@@ -1910,8 +1974,8 @@
   "timing": {
    "pass": true,
    "earth": {
-    "median_s": 1.1788057498633862,
-    "iqr_s": 0.032731249928474426,
+    "median_s": 1.281522125005722,
+    "iqr_s": 0.022280854173004627,
     "solves": [
      {
       "case": "earth",
@@ -1946,8 +2010,8 @@
     ]
    },
    "10bar_0.2g": {
-    "median_s": 1.235455249901861,
-    "iqr_s": 0.029060958651825786,
+    "median_s": 1.3262259582988918,
+    "iqr_s": 0.048302187118679285,
     "solves": [
      {
       "case": "10bar_0.2g",
@@ -1981,7 +2045,7 @@
      }
     ]
    },
-   "ratio": 1.048056687919142,
+   "ratio": 1.0348833878252162,
    "over_1_15": false
   }
  }
