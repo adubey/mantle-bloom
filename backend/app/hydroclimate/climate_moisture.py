@@ -23,7 +23,7 @@ from .lfpm_remap import area_remap, parent_transfer_residual, prolong
 from .lfpm_transport import DualTransport, outward, prepare_dual_transport
 
 SECONDS_PER_YEAR = 365.25 * 86400.0
-AIR_DENSITY_KG_M3 = 1.2
+AIR_DENSITY_KG_M3 = planet.EARTH_AIR_DENSITY_KG_M3
 # The native closure divides by cloud saturation, which underflows to zero in the coldest
 # thin columns off Earth (#1287). Far below any Earth polar value.
 _CLOUD_SATURATION_FLOOR_KG_M2 = 1e-12

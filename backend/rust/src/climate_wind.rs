@@ -12,6 +12,7 @@ const BOUNDARY_LAYER_DEPTH_M: f64 = 1000.0;
 const NEWTON_DRAG_ITERS: usize = 7;
 // Strong forcing (high gravity) starts too far above the root for the fixed steps (#1287).
 // Only pixels still outside tolerance take these, so converged ones keep their arithmetic.
+// Far above the root each step about halves the gap, so 64 is several times what is needed.
 const MAX_EXTRA_DRAG_ITERS: usize = 64;
 const DRAG_RESIDUAL_TOLERANCE: f64 = 1e-12;
 const BLOCKING_FROUDE_SCALE: f64 = 0.01;

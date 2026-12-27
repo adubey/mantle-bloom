@@ -422,6 +422,9 @@ atmosphere does not hold proportionally more water vapour.
   erosion.
 - **Ocean stress** keeps its own reference air density, and surface Ekman drift stays
   proportional to wind speed.
+- **Orographic blocking** keeps its fixed buoyancy frequency, although an isothermal
+  atmosphere's rises with gravity, so blocking is understated at high gravity and
+  overstated at low.
 
 *Compatibility.* Exact Earth pressure and gravity take the original arithmetic, bit for bit.
 New climate solves write forcing convention 4, which records pressure and gravity; a

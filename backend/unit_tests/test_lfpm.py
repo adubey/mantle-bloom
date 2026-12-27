@@ -202,7 +202,7 @@ def test_saturation_column_guard_is_continuous_monotonic_and_finite():
 def test_hydrostatic_saturation_column_is_continuous_at_earth_pressure(pressure_pa):
     temps = np.array([-40.0, 15.0, 80.0, 150.0])
     near = lfpm.saturation_column(temps, 4059.9, atmosphere=planet.HydrostaticAtmosphere(pressure_pa, 9.81))
-    np.testing.assert_allclose(near, lfpm.saturation_column(temps, 4059.9), rtol=1e-4)
+    np.testing.assert_allclose(near, lfpm.saturation_column(temps, 4059.9), rtol=3e-5)
 
 
 @pytest.mark.parametrize("pressure_bar, humidity_g_kg, column", [
@@ -298,3 +298,10 @@ def test_saturation_column_rejects_nonpositive_and_nonfinite_depths(depth, press
     with pytest.raises(ValueError, match="mixing_depth_m"):
         lfpm.saturation_column(15.0, depth, atmosphere=atmosphere)
 
+
+@pytest.mark.parametrize("temp", [-273.15, -300.0, float("nan"), float("inf"), float("-inf")])
+def test_saturation_rejects_invalid_temperatures(temp):
+    for value in (temp, np.array([15.0, temp])):
+        with pytest.raises(ValueError, match="temp_c"):
+            lfpm.saturation_column(value, 4059.9)
+    assert lfpm.saturation_column(-260.0, 4059.9) == 0.0

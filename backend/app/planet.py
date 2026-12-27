@@ -1136,7 +1136,9 @@ class HydrostaticAtmosphere:
         """Air mass of the moisture column, bounded by the whole atmosphere `p / g`.
 
         `mixing_depth_m` is the Earth calibration `M⊕ = 1.2 × mixing_depth_m`. It fixes a
-        geometric depth on Earth, which is then integrated through this atmosphere.
+        geometric depth on Earth, which is then integrated through this atmosphere. So off
+        Earth the depth must be below the Earth scale height; Earth keeps any positive depth
+        for diagnostics.
         """
         require_positive_mixing_depth(mixing_depth_m)
         if self.is_earth:

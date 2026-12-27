@@ -157,9 +157,12 @@ def saturation_vapour_pressure_pa(temp_c):
     """Magnus saturation vapour pressure over water, masked to zero below -200 °C.
 
     The fit's denominator crosses zero near -243 °C; the masked region is far below any
-    supported climate.
+    supported climate. Non-finite temperatures and those at or below absolute zero raise,
+    so a broken input cannot pass as a dry cell.
     """
     temp_c = np.asarray(temp_c, dtype=float)
+    if not np.all(np.isfinite(temp_c) & (temp_c > -273.15)):
+        raise ValueError("temp_c must be finite and above -273.15 °C")
     safe_temp = np.maximum(temp_c, -200.0)
     return np.where(
         temp_c < -200.0,
