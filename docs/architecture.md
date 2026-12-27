@@ -869,7 +869,11 @@ hydroclimate/sea_ice.py           annual floating sea-ice state from the climate
 hydroclimate/ocean.py             Rust conservative HEALPix C-grid finite-volume ocean solver (#234):
                      1.5-layer/barotropic shallow-water + donor-cell mixed-layer SST, skew-symmetric
                      Coriolis, semi-implicit drag, and surface Ekman velocity (`backend/rust/src/ocean.rs`);
-                     `climate.solve_ocean_climate` activates it as the production current/SST path
+                     `climate.solve_ocean_climate` activates it as the production current/SST path.
+                     Optional tidal exchange (#1288, off by default) relaxes cells at least two mixed
+                     layers deep toward min(prescribed deep temperature, equilibrium SST) at rate
+                     kappa/h^2, after radiation and upwelling; a per-solver signed ledger [K m^3]
+                     records the heat passed to deep water. The solver and ledger live for one spin-up
 hydroclimate/reservoirs.py        residence-time arithmetic for the water lesson (#1220): stock, annual outward
                      flow and the fixed rules that say when a quotient is allowed (still filling or
                      draining, interval sensitive, ocean-mask audit). Pure; no world or simulation

@@ -16,6 +16,7 @@ BACKEND = Path(__file__).resolve().parents[1]
 @pytest.mark.parametrize(("fault", "message"), [
     ("sys.modules['mantle_bloom_rust'] = None", "Cannot load mantle_bloom_rust"),
     ("rust.API_VERSION = -1", "found -1"),
+    ("rust.API_VERSION = 1", "found 1"),  # pre-#1288 extension without the tidal keyword
     ("del rust.KdIndex", "missing KdIndex"),
 ])
 def test_unusable_extension_reports_forced_rebuild_before_stepping(fault, message):

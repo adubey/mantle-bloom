@@ -32,6 +32,19 @@ struct OceanConfig {
     upwelling_coeff: f64,
     ekman_surface_coeff: f64,
     advect_sst: bool,
+    tidal_diffusivity_m2_s: f64, // additional diapycnal diffusivity (#1288); 0 = off
+}
+
+/// Fraction of a cell's contrast with its tidal source removed in one SST substep of length
+/// `dt_s`: `1 - exp(-kappa dt / h^2)`, exact for a fixed source (#1288).
+fn tidal_exchange_weight(diffusivity_m2_s: f64, thickness_m: f64, dt_s: f64) -> f64 {
+    -(-diffusivity_m2_s * dt_s / (thickness_m * thickness_m)).exp_m1()
+}
+
+/// Temperature the tidal exchange draws toward. Never warmer than the cell's equilibrium SST,
+/// so tides cannot heat a frozen sea from a deep floor held at -1.8 C (#1288).
+fn tidal_source_c(deep_temp_c: f64, sst_eq_c: f64) -> f64 {
+    deep_temp_c.min(sst_eq_c)
 }
 
 /// Precomputed 2x2 symmetric normal-equation inverse for reconstructing a 3D tangent
@@ -83,6 +96,11 @@ pub struct OceanSolver {
     tau_n: Vec<f64>,
     sst_eq_c: Vec<f64>,
     deep_temp_cell_c: Vec<f64>,
+
+    // Tidal exchange (#1288): which cells have a represented layer below the mixed layer, and
+    // the signed heat each has passed to the deep water [K m^3]. Empty when inactive.
+    tidal_eligible: Vec<bool>,
+    tidal_exchange_km3: Vec<f64>,
 
     // Scratch buffers (no allocations inside stepping loop)
     u_east: Vec<f64>,
@@ -182,6 +200,7 @@ impl OceanSolver {
         deep_temp_c = 4.0,
         ekman_surface_coeff = 0.0,
         advect_sst = true,
+        tidal_diffusivity_m2_s = 0.0,
     ))]
     fn new(
         area_m2: PyReadonlyArray1<'_, f64>,
@@ -210,6 +229,7 @@ impl OceanSolver {
         deep_temp_c: f64,
         ekman_surface_coeff: f64,
         advect_sst: bool,
+        tidal_diffusivity_m2_s: f64,
     ) -> PyResult<Self> {
         let area = area_m2.as_slice()?.to_vec();
         let n_wet = area.len();
@@ -270,6 +290,9 @@ impl OceanSolver {
         }
         if !upwelling_coeff.is_finite() || upwelling_coeff < 0.0 {
             return Err(PyValueError::new_err("upwelling_coeff must be finite and >= 0"));
+        }
+        if !tidal_diffusivity_m2_s.is_finite() || tidal_diffusivity_m2_s < 0.0 {
+            return Err(PyValueError::new_err("tidal_diffusivity_m2_s must be finite and >= 0"));
         }
         if !deep_temp_c.is_finite() || !ekman_surface_coeff.is_finite() {
             return Err(PyValueError::new_err("deep_temp_c and ekman_surface_coeff must be finite"));
@@ -459,7 +482,17 @@ impl OceanSolver {
             upwelling_coeff,
             ekman_surface_coeff,
             advect_sst,
+            tidal_diffusivity_m2_s,
         };
+
+        let tidal_eligible: Vec<bool> = depth
+            .iter()
+            .map(|&d| d >= 2.0 * config.mixed_layer_depth_m)
+            .collect();
+        let tidal_active = config.tidal_diffusivity_m2_s > 0.0
+            && config.advect_sst
+            && tidal_eligible.iter().any(|&e| e);
+        let tidal_exchange_km3 = if tidal_active { vec![0.0; n_wet] } else { Vec::new() };
 
         Ok(Self {
             n_wet,
@@ -486,6 +519,8 @@ impl OceanSolver {
             tau_n: vec![0.0; n_faces],
             sst_eq_c: vec![15.0; n_wet],
             deep_temp_cell_c: vec![deep_temp_c; n_wet],
+            tidal_eligible,
+            tidal_exchange_km3,
             u_east: vec![0.0; n_wet],
             u_north: vec![0.0; n_wet],
             u_n_0: vec![0.0; n_faces],
@@ -750,6 +785,31 @@ impl OceanSolver {
             .sum()
     }
 
+    /// Which wet cells are deep enough (>= 2 mixed layers, after depth clamping) to exchange
+    /// tidally. Geometry only: independent of whether the diffusivity is zero.
+    fn get_tidal_eligible_mask<'py>(&self, py: Python<'py>) -> Bound<'py, PyArray1<bool>> {
+        PyArray1::from_slice(py, &self.tidal_eligible)
+    }
+
+    /// Copy of the prescribed deep temperature shared by upwelling and tidal exchange.
+    fn get_deep_temp<'py>(&self, py: Python<'py>) -> Bound<'py, PyArray1<f64>> {
+        PyArray1::from_slice(py, &self.deep_temp_cell_c)
+    }
+
+    /// Accumulated signed heat each cell passed to deep water by tidal exchange [K m^3].
+    fn get_tidal_deep_exchange<'py>(&self, py: Python<'py>) -> Bound<'py, PyArray1<f64>> {
+        if self.tidal_exchange_km3.is_empty() {
+            PyArray1::zeros(py, self.n_wet, false)
+        } else {
+            PyArray1::from_slice(py, &self.tidal_exchange_km3)
+        }
+    }
+
+    /// `sum_i` of the accumulated tidal exchange [K m^3]; exactly zero when inactive.
+    fn tidal_deep_exchange_integral(&self) -> f64 {
+        self.tidal_exchange_km3.iter().sum()
+    }
+
     /// Return current prognostic & diagnostic fields as NumPy arrays:
     /// `(eta_m, u_n, u_east, u_north, sst_c, upwelling_m_s, divergence_s)`.
     #[allow(clippy::type_complexity)]
@@ -975,8 +1035,17 @@ impl OceanSolver {
                 1
             };
             let sub_dt = dt_s / (n_sub as f64);
+            let tidal_weight = if self.tidal_exchange_km3.is_empty() {
+                0.0
+            } else {
+                tidal_exchange_weight(
+                    self.config.tidal_diffusivity_m2_s,
+                    self.config.mixed_layer_depth_m,
+                    sub_dt,
+                )
+            };
             for _ in 0..n_sub {
-                self.step_sst(sub_dt)?;
+                self.step_sst(sub_dt, tidal_weight)?;
             }
         }
 
@@ -1008,7 +1077,7 @@ impl OceanSolver {
         }
     }
 
-    fn step_sst(&mut self, dt_s: f64) -> PyResult<()> {
+    fn step_sst(&mut self, dt_s: f64, tidal_weight: f64) -> PyResult<()> {
         let h_ml = self.config.mixed_layer_depth_m;
         let kappa = self.config.diffusivity_sst_m2_s;
         let tau_rad = self.config.sst_relax_timescale_s;
@@ -1065,7 +1134,14 @@ impl OceanSolver {
             let numer = t_adv_diff
                 + dt_s * (inv_tau * self.sst_eq_c[i] + up_rate * self.deep_temp_cell_c[i]);
             let denom = 1.0 + dt_s * (inv_tau + up_rate);
-            let t_new = numer / denom;
+            let mut t_new = numer / denom;
+            if tidal_weight > 0.0 && self.tidal_eligible[i] {
+                // Split after radiation/upwelling; the ledger records exactly what left (#1288).
+                let source = tidal_source_c(self.deep_temp_cell_c[i], self.sst_eq_c[i]);
+                let removed = tidal_weight * (t_new - source);
+                t_new -= removed;
+                self.tidal_exchange_km3[i] += vol * removed;
+            }
             if !t_new.is_finite() {
                 return Err(PyValueError::new_err("non-finite SST in ocean solver"));
             }
@@ -1084,6 +1160,23 @@ pub fn ocean_backend_name() -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tidal_weight_is_exact_small_and_saturating() {
+        let h = 60.0;
+        let tiny = tidal_exchange_weight(1.0e-9, h, 1.0);
+        assert!((tiny - 1.0e-9 / (h * h)).abs() < 1e-24);
+        assert_eq!(tidal_exchange_weight(0.0, h, 1.0e9), 0.0);
+        assert_eq!(tidal_exchange_weight(1.0e-4, h, 1.0e15), 1.0);
+        let half = (2.0_f64).ln() * h * h / 1.0e-4;
+        assert!((tidal_exchange_weight(1.0e-4, h, half) - 0.5).abs() < 1e-15);
+    }
+
+    #[test]
+    fn tidal_source_never_exceeds_equilibrium() {
+        assert_eq!(tidal_source_c(4.0, 20.0), 4.0);
+        assert_eq!(tidal_source_c(-1.8, -10.0), -10.0);
+    }
 
     #[test]
     fn dot_and_cross_are_orthogonal() {
