@@ -2,7 +2,7 @@
  "climate_density_0.5": {
   "pass": true,
   "seed": 11,
-  "commit": "ac08e3e5bc",
+  "commit": "702d884a83",
   "baseline_commit": "a186b7bcc5",
   "sections": {
    "equations": true,
@@ -12,6 +12,7 @@
    "timing": true
   },
   "equation_references": {
+   "native_wind_follows_gradient_over_density": true,
    "saturation_anchors": true,
    "earth_density_and_column": true,
    "density_follows_pressure": true,
@@ -27,6 +28,8 @@
     "ok": true,
     "temperature_min_c": -70.90351934389287,
     "temperature_max_c": 32.79977035134712,
+    "solved_vapour_mean_kg_m2": 7.410578469592532,
+    "saturation_column_max_kg_m2": 162.87957957981837,
     "humidity_max_g_kg": 4.121133963847715,
     "precipitation_mean_mm": 716.5043844239033,
     "humidity_column_ratio": 1.0000000000000002,
@@ -39,15 +42,21 @@
     "closure_iterations": 9,
     "strict_retries": 0,
     "seed_failures": 0,
+    "wind_finite": true,
+    "nonnegative": true,
     "boiling_warning": false,
     "boiling_expected": false,
-    "saturation_used_world_atmosphere": true
+    "saturation_used_world_atmosphere": true,
+    "saturation_depth_is_production": true,
+    "saturation_within_ceiling": true
    },
    {
     "case": "air_0.05bar_0.2g",
     "ok": true,
     "temperature_min_c": -70.90351934389287,
     "temperature_max_c": 32.82170360630853,
+    "solved_vapour_mean_kg_m2": 10.243109300125992,
+    "saturation_column_max_kg_m2": 259.0387562908424,
     "humidity_max_g_kg": 90.174414206255,
     "precipitation_mean_mm": 954.9434827009953,
     "humidity_column_ratio": 1.0000000000000004,
@@ -60,15 +69,21 @@
     "closure_iterations": 9,
     "strict_retries": 0,
     "seed_failures": 0,
+    "wind_finite": true,
+    "nonnegative": true,
     "boiling_warning": true,
     "boiling_expected": true,
-    "saturation_used_world_atmosphere": true
+    "saturation_used_world_atmosphere": true,
+    "saturation_depth_is_production": true,
+    "saturation_within_ceiling": true
    },
    {
     "case": "hot_0.05bar_0.2g_2500K",
     "ok": true,
     "temperature_min_c": 21.335654600530695,
     "temperature_max_c": 144.4972565200743,
+    "solved_vapour_mean_kg_m2": 20.457255281776455,
+    "saturation_column_max_kg_m2": 259.0387562908424,
     "humidity_max_g_kg": 152.488706962839,
     "precipitation_mean_mm": 1803.080461203433,
     "humidity_column_ratio": 1.0000000000000004,
@@ -81,15 +96,21 @@
     "closure_iterations": 3,
     "strict_retries": 0,
     "seed_failures": 0,
+    "wind_finite": true,
+    "nonnegative": true,
     "boiling_warning": true,
     "boiling_expected": true,
-    "saturation_used_world_atmosphere": true
+    "saturation_used_world_atmosphere": true,
+    "saturation_depth_is_production": true,
+    "saturation_within_ceiling": true
    },
    {
     "case": "hot_0.05bar_0.2g_15000K",
     "ok": true,
     "temperature_min_c": 31.749737139975878,
     "temperature_max_c": 158.03149505154258,
+    "solved_vapour_mean_kg_m2": 20.564281786475135,
+    "saturation_column_max_kg_m2": 259.0387562908424,
     "humidity_max_g_kg": 153.5855709293315,
     "precipitation_mean_mm": 1803.282807941211,
     "humidity_column_ratio": 1.0000000000000002,
@@ -102,15 +123,21 @@
     "closure_iterations": 3,
     "strict_retries": 0,
     "seed_failures": 0,
+    "wind_finite": true,
+    "nonnegative": true,
     "boiling_warning": true,
     "boiling_expected": true,
-    "saturation_used_world_atmosphere": true
+    "saturation_used_world_atmosphere": true,
+    "saturation_depth_is_production": true,
+    "saturation_within_ceiling": true
    },
    {
     "case": "cold_0.05bar_0.2g",
     "ok": true,
     "temperature_min_c": -165.03791454127804,
     "temperature_max_c": -66.05877074771065,
+    "solved_vapour_mean_kg_m2": 0.00014221045910341954,
+    "saturation_column_max_kg_m2": 0.035308152448221275,
     "humidity_max_g_kg": 0.0015753900789176733,
     "precipitation_mean_mm": 0.016341424896126503,
     "humidity_column_ratio": 1.0000000000000004,
@@ -123,15 +150,21 @@
     "closure_iterations": 11,
     "strict_retries": 0,
     "seed_failures": 0,
+    "wind_finite": true,
+    "nonnegative": true,
     "boiling_warning": false,
     "boiling_expected": false,
-    "saturation_used_world_atmosphere": true
+    "saturation_used_world_atmosphere": true,
+    "saturation_depth_is_production": true,
+    "saturation_within_ceiling": true
    },
    {
     "case": "air_0.05bar_3g",
     "ok": true,
     "temperature_min_c": -70.90351934389287,
     "temperature_max_c": 32.74458747952963,
+    "solved_vapour_mean_kg_m2": 7.869973203691609,
+    "saturation_column_max_kg_m2": 122.88895876259936,
     "humidity_max_g_kg": 162.0014993281916,
     "precipitation_mean_mm": 889.2084595789828,
     "humidity_column_ratio": 1.0,
@@ -144,15 +177,21 @@
     "closure_iterations": 9,
     "strict_retries": 0,
     "seed_failures": 0,
+    "wind_finite": true,
+    "nonnegative": true,
     "boiling_warning": true,
     "boiling_expected": true,
-    "saturation_used_world_atmosphere": true
+    "saturation_used_world_atmosphere": true,
+    "saturation_depth_is_production": true,
+    "saturation_within_ceiling": true
    },
    {
     "case": "hot_0.05bar_3g_2500K",
     "ok": true,
     "temperature_min_c": 21.335654600530695,
     "temperature_max_c": 144.4972565200743,
+    "solved_vapour_mean_kg_m2": 18.355371148351104,
+    "saturation_column_max_kg_m2": 122.88895876259936,
     "humidity_max_g_kg": 260.9974556482229,
     "precipitation_mean_mm": 1953.232158071308,
     "humidity_column_ratio": 1.0000000000000007,
@@ -165,15 +204,21 @@
     "closure_iterations": 5,
     "strict_retries": 0,
     "seed_failures": 0,
+    "wind_finite": true,
+    "nonnegative": true,
     "boiling_warning": true,
     "boiling_expected": true,
-    "saturation_used_world_atmosphere": true
+    "saturation_used_world_atmosphere": true,
+    "saturation_depth_is_production": true,
+    "saturation_within_ceiling": true
    },
    {
     "case": "hot_0.05bar_3g_15000K",
     "ok": true,
     "temperature_min_c": 31.749737139975878,
     "temperature_max_c": 157.88087011923062,
+    "solved_vapour_mean_kg_m2": 19.75533299536587,
+    "saturation_column_max_kg_m2": 122.88895876259936,
     "humidity_max_g_kg": 322.5880978449861,
     "precipitation_mean_mm": 2111.6821105196486,
     "humidity_column_ratio": 1.0000000000000004,
@@ -186,15 +231,21 @@
     "closure_iterations": 3,
     "strict_retries": 0,
     "seed_failures": 0,
+    "wind_finite": true,
+    "nonnegative": true,
     "boiling_warning": true,
     "boiling_expected": true,
-    "saturation_used_world_atmosphere": true
+    "saturation_used_world_atmosphere": true,
+    "saturation_depth_is_production": true,
+    "saturation_within_ceiling": true
    },
    {
     "case": "cold_0.05bar_3g",
     "ok": true,
     "temperature_min_c": -165.03791454127804,
     "temperature_max_c": -65.29625200592018,
+    "solved_vapour_mean_kg_m2": 0.00010860671588542475,
+    "saturation_column_max_kg_m2": 0.019244193498849826,
     "humidity_max_g_kg": 0.0039021080791332083,
     "precipitation_mean_mm": 0.016354020831099367,
     "humidity_column_ratio": 1.0,
@@ -207,15 +258,21 @@
     "closure_iterations": 11,
     "strict_retries": 0,
     "seed_failures": 0,
+    "wind_finite": true,
+    "nonnegative": true,
     "boiling_warning": false,
     "boiling_expected": false,
-    "saturation_used_world_atmosphere": true
+    "saturation_used_world_atmosphere": true,
+    "saturation_depth_is_production": true,
+    "saturation_within_ceiling": true
    },
    {
     "case": "air_10bar_0.2g",
     "ok": true,
     "temperature_min_c": -70.90351934389287,
     "temperature_max_c": 32.821716158946664,
+    "solved_vapour_mean_kg_m2": 7.985821493414776,
+    "saturation_column_max_kg_m2": 203.1433557678071,
     "humidity_max_g_kg": 0.34406915554589484,
     "precipitation_mean_mm": 737.0515755025607,
     "humidity_column_ratio": 1.0000000000000002,
@@ -228,15 +285,21 @@
     "closure_iterations": 8,
     "strict_retries": 0,
     "seed_failures": 0,
+    "wind_finite": true,
+    "nonnegative": true,
     "boiling_warning": false,
     "boiling_expected": false,
-    "saturation_used_world_atmosphere": true
+    "saturation_used_world_atmosphere": true,
+    "saturation_depth_is_production": true,
+    "saturation_within_ceiling": true
    },
    {
     "case": "hot_10bar_0.2g_2500K",
     "ok": true,
     "temperature_min_c": 21.335654600530695,
     "temperature_max_c": 144.4972565200743,
+    "solved_vapour_mean_kg_m2": 810.8801759754672,
+    "saturation_column_max_kg_m2": 21203.8461587669,
     "humidity_max_g_kg": 33.337899047943615,
     "precipitation_mean_mm": 72378.9280512825,
     "humidity_column_ratio": 1.0,
@@ -249,15 +312,21 @@
     "closure_iterations": 7,
     "strict_retries": 0,
     "seed_failures": 0,
+    "wind_finite": true,
+    "nonnegative": true,
     "boiling_warning": false,
     "boiling_expected": false,
-    "saturation_used_world_atmosphere": true
+    "saturation_used_world_atmosphere": true,
+    "saturation_depth_is_production": true,
+    "saturation_within_ceiling": true
    },
    {
     "case": "hot_10bar_0.2g_15000K",
     "ok": true,
     "temperature_min_c": 31.749737139975878,
     "temperature_max_c": 158.0315220516122,
+    "solved_vapour_mean_kg_m2": 1733.9628786753817,
+    "saturation_column_max_kg_m2": 32872.888082022226,
     "humidity_max_g_kg": 71.96664975686181,
     "precipitation_mean_mm": 155104.74445401723,
     "humidity_column_ratio": 1.0000000000000002,
@@ -270,15 +339,21 @@
     "closure_iterations": 7,
     "strict_retries": 0,
     "seed_failures": 0,
+    "wind_finite": true,
+    "nonnegative": true,
     "boiling_warning": false,
     "boiling_expected": false,
-    "saturation_used_world_atmosphere": true
+    "saturation_used_world_atmosphere": true,
+    "saturation_depth_is_production": true,
+    "saturation_within_ceiling": true
    },
    {
     "case": "cold_10bar_0.2g",
     "ok": true,
     "temperature_min_c": -165.03791454127804,
     "temperature_max_c": -66.06055464990311,
+    "solved_vapour_mean_kg_m2": 0.00014218718939477588,
+    "saturation_column_max_kg_m2": 0.03529713556792208,
     "humidity_max_g_kg": 7.866004346247865e-06,
     "precipitation_mean_mm": 0.016337539171256604,
     "humidity_column_ratio": 1.0000000000000004,
@@ -291,15 +366,21 @@
     "closure_iterations": 11,
     "strict_retries": 0,
     "seed_failures": 0,
+    "wind_finite": true,
+    "nonnegative": true,
     "boiling_warning": false,
     "boiling_expected": false,
-    "saturation_used_world_atmosphere": true
+    "saturation_used_world_atmosphere": true,
+    "saturation_depth_is_production": true,
+    "saturation_within_ceiling": true
    },
    {
     "case": "air_10bar_3g",
     "ok": true,
     "temperature_min_c": -70.90351934389287,
     "temperature_max_c": 32.74454126896684,
+    "solved_vapour_mean_kg_m2": 6.21679192610819,
+    "saturation_column_max_kg_m2": 96.37197084831986,
     "humidity_max_g_kg": 0.6164013672218291,
     "precipitation_mean_mm": 690.3857666365576,
     "humidity_column_ratio": 1.0,
@@ -312,15 +393,21 @@
     "closure_iterations": 9,
     "strict_retries": 0,
     "seed_failures": 0,
+    "wind_finite": true,
+    "nonnegative": true,
     "boiling_warning": false,
     "boiling_expected": false,
-    "saturation_used_world_atmosphere": true
+    "saturation_used_world_atmosphere": true,
+    "saturation_depth_is_production": true,
+    "saturation_within_ceiling": true
    },
    {
     "case": "hot_10bar_3g_2500K",
     "ok": true,
     "temperature_min_c": 21.335654600530695,
     "temperature_max_c": 144.4972565200743,
+    "solved_vapour_mean_kg_m2": 627.9162068022908,
+    "saturation_column_max_kg_m2": 10059.184245339602,
     "humidity_max_g_kg": 50.60615523526207,
     "precipitation_mean_mm": 70363.49322210491,
     "humidity_column_ratio": 1.0000000000000002,
@@ -333,15 +420,21 @@
     "closure_iterations": 8,
     "strict_retries": 0,
     "seed_failures": 0,
+    "wind_finite": true,
+    "nonnegative": true,
     "boiling_warning": false,
     "boiling_expected": false,
-    "saturation_used_world_atmosphere": true
+    "saturation_used_world_atmosphere": true,
+    "saturation_depth_is_production": true,
+    "saturation_within_ceiling": true
    },
    {
     "case": "hot_10bar_3g_15000K",
     "ok": true,
     "temperature_min_c": 31.749737139975878,
     "temperature_max_c": 157.8805329598151,
+    "solved_vapour_mean_kg_m2": 1549.4992589823069,
+    "saturation_column_max_kg_m2": 15595.021554934736,
     "humidity_max_g_kg": 147.45714289969138,
     "precipitation_mean_mm": 173156.49879241397,
     "humidity_column_ratio": 0.9999999999999999,
@@ -354,15 +447,21 @@
     "closure_iterations": 8,
     "strict_retries": 0,
     "seed_failures": 0,
+    "wind_finite": true,
+    "nonnegative": true,
     "boiling_warning": false,
     "boiling_expected": false,
-    "saturation_used_world_atmosphere": true
+    "saturation_used_world_atmosphere": true,
+    "saturation_depth_is_production": true,
+    "saturation_within_ceiling": true
    },
    {
     "case": "cold_10bar_3g",
     "ok": true,
     "temperature_min_c": -165.03791454127804,
     "temperature_max_c": -65.012726041676,
+    "solved_vapour_mean_kg_m2": 0.00010918844747535146,
+    "saturation_column_max_kg_m2": 0.019987596622801074,
     "humidity_max_g_kg": 1.9771934771590012e-05,
     "precipitation_mean_mm": 0.01626823700881755,
     "humidity_column_ratio": 1.0000000000000002,
@@ -375,15 +474,21 @@
     "closure_iterations": 11,
     "strict_retries": 0,
     "seed_failures": 0,
+    "wind_finite": true,
+    "nonnegative": true,
     "boiling_warning": false,
     "boiling_expected": false,
-    "saturation_used_world_atmosphere": true
+    "saturation_used_world_atmosphere": true,
+    "saturation_depth_is_production": true,
+    "saturation_within_ceiling": true
    },
    {
     "case": "composition_5000ppm",
     "ok": true,
     "temperature_min_c": -66.51897435143579,
     "temperature_max_c": 38.123035163828405,
+    "solved_vapour_mean_kg_m2": 10.054958710375196,
+    "saturation_column_max_kg_m2": 216.74449974845615,
     "humidity_max_g_kg": 2.8208329287848137,
     "precipitation_mean_mm": 968.9994779264531,
     "humidity_column_ratio": 1.0,
@@ -396,9 +501,13 @@
     "closure_iterations": 8,
     "strict_retries": 0,
     "seed_failures": 0,
+    "wind_finite": true,
+    "nonnegative": true,
     "boiling_warning": false,
     "boiling_expected": false,
     "saturation_used_world_atmosphere": true,
+    "saturation_depth_is_production": true,
+    "saturation_within_ceiling": true,
     "matches_manual_effective_values": true
    },
    {
@@ -406,6 +515,8 @@
     "ok": true,
     "temperature_min_c": -165.03791454127804,
     "temperature_max_c": -80.64553822181274,
+    "solved_vapour_mean_kg_m2": 0.0,
+    "saturation_column_max_kg_m2": 0.0037559232426908466,
     "humidity_max_g_kg": 0.0,
     "precipitation_mean_mm": 0.0,
     "humidity_column_ratio": 0.0,
@@ -418,15 +529,21 @@
     "closure_iterations": 0,
     "strict_retries": 0,
     "seed_failures": 0,
+    "wind_finite": true,
+    "nonnegative": true,
     "boiling_warning": false,
     "boiling_expected": false,
-    "saturation_used_world_atmosphere": true
+    "saturation_used_world_atmosphere": true,
+    "saturation_depth_is_production": true,
+    "saturation_within_ceiling": true
    },
    {
     "case": "dry_cold_1.01325bar_1g",
     "ok": true,
     "temperature_min_c": -165.03791454127804,
     "temperature_max_c": -80.64553822181274,
+    "solved_vapour_mean_kg_m2": 0.0,
+    "saturation_column_max_kg_m2": 0.0029574637686789816,
     "humidity_max_g_kg": 0.0,
     "precipitation_mean_mm": 0.0,
     "humidity_column_ratio": 0.0,
@@ -439,15 +556,21 @@
     "closure_iterations": 0,
     "strict_retries": 0,
     "seed_failures": 0,
+    "wind_finite": true,
+    "nonnegative": true,
     "boiling_warning": false,
     "boiling_expected": false,
-    "saturation_used_world_atmosphere": true
+    "saturation_used_world_atmosphere": true,
+    "saturation_depth_is_production": true,
+    "saturation_within_ceiling": true
    },
    {
     "case": "dry_cold_10bar_3g",
     "ok": true,
     "temperature_min_c": -165.03791454127804,
     "temperature_max_c": -80.64553822181274,
+    "solved_vapour_mean_kg_m2": 0.0,
+    "saturation_column_max_kg_m2": 0.001781810836739657,
     "humidity_max_g_kg": 0.0,
     "precipitation_mean_mm": 0.0,
     "humidity_column_ratio": 0.0,
@@ -460,33 +583,37 @@
     "closure_iterations": 0,
     "strict_retries": 0,
     "seed_failures": 0,
+    "wind_finite": true,
+    "nonnegative": true,
     "boiling_warning": false,
     "boiling_expected": false,
-    "saturation_used_world_atmosphere": true
+    "saturation_used_world_atmosphere": true,
+    "saturation_depth_is_production": true,
+    "saturation_within_ceiling": true
    }
   ],
   "stepped": [
    {
     "case": "earth",
-    "seconds_for_two_1myr_steps": 9.089589499868453,
+    "seconds_for_two_1myr_steps": 9.260123417247087,
     "precipitation_mean_mm": 723.4780174013791,
     "ok": true
    },
    {
     "case": "10bar_1g",
-    "seconds_for_two_1myr_steps": 11.02837933273986,
+    "seconds_for_two_1myr_steps": 11.25469437520951,
     "precipitation_mean_mm": 716.6779524058735,
     "ok": true
    },
    {
     "case": "10bar_0.2g",
-    "seconds_for_two_1myr_steps": 14.484305582940578,
+    "seconds_for_two_1myr_steps": 14.580135582946241,
     "precipitation_mean_mm": 767.7595031164107,
     "ok": true
    },
    {
     "case": "hot_10bar_1g",
-    "seconds_for_two_1myr_steps": 4.108004167210311,
+    "seconds_for_two_1myr_steps": 4.260636291932315,
     "precipitation_mean_mm": 115615.16467701824,
     "ok": true
    }
@@ -520,21 +647,21 @@
   "timing": {
    "pass": true,
    "earth": {
-    "median_s": 1.366365292109549,
-    "iqr_s": 0.07156552094966173
+    "median_s": 1.3530345419421792,
+    "iqr_s": 0.05458058346994221
    },
    "10bar_0.2g": {
-    "median_s": 1.286818249616772,
-    "iqr_s": 0.08884608396328986
+    "median_s": 1.3466902910731733,
+    "iqr_s": 0.03537583304569125
    },
-   "ratio": 0.9417820088433574,
+   "ratio": 0.995311094674716,
    "over_1_15": false
   }
  },
  "climate_density_2": {
   "pass": true,
   "seed": 11,
-  "commit": "ac08e3e5bc",
+  "commit": "702d884a83",
   "baseline_commit": "a186b7bcc5",
   "sections": {
    "equations": true,
@@ -544,6 +671,7 @@
    "timing": true
   },
   "equation_references": {
+   "native_wind_follows_gradient_over_density": true,
    "saturation_anchors": true,
    "earth_density_and_column": true,
    "density_follows_pressure": true,
@@ -559,6 +687,8 @@
     "ok": true,
     "temperature_min_c": -74.41544371408298,
     "temperature_max_c": 33.955277372874406,
+    "solved_vapour_mean_kg_m2": 7.456300692807616,
+    "saturation_column_max_kg_m2": 163.0970602869009,
     "humidity_max_g_kg": 4.183920172834606,
     "precipitation_mean_mm": 719.5750693575874,
     "humidity_column_ratio": 1.0000000000000002,
@@ -571,15 +701,21 @@
     "closure_iterations": 8,
     "strict_retries": 0,
     "seed_failures": 0,
+    "wind_finite": true,
+    "nonnegative": true,
     "boiling_warning": false,
     "boiling_expected": false,
-    "saturation_used_world_atmosphere": true
+    "saturation_used_world_atmosphere": true,
+    "saturation_depth_is_production": true,
+    "saturation_within_ceiling": true
    },
    {
     "case": "air_0.05bar_0.2g",
     "ok": true,
     "temperature_min_c": -74.41544371408298,
     "temperature_max_c": 33.955277372874406,
+    "solved_vapour_mean_kg_m2": 10.258349988171787,
+    "saturation_column_max_kg_m2": 259.0387562908424,
     "humidity_max_g_kg": 90.3978792612472,
     "precipitation_mean_mm": 954.9900399421882,
     "humidity_column_ratio": 1.0000000000000002,
@@ -592,15 +728,21 @@
     "closure_iterations": 8,
     "strict_retries": 0,
     "seed_failures": 0,
+    "wind_finite": true,
+    "nonnegative": true,
     "boiling_warning": true,
     "boiling_expected": true,
-    "saturation_used_world_atmosphere": true
+    "saturation_used_world_atmosphere": true,
+    "saturation_depth_is_production": true,
+    "saturation_within_ceiling": true
    },
    {
     "case": "hot_0.05bar_0.2g_2500K",
     "ok": true,
     "temperature_min_c": 17.680045255533116,
     "temperature_max_c": 146.28616710595557,
+    "solved_vapour_mean_kg_m2": 20.436690974611285,
+    "saturation_column_max_kg_m2": 259.0387562908424,
     "humidity_max_g_kg": 153.54755907834002,
     "precipitation_mean_mm": 1805.5765781112825,
     "humidity_column_ratio": 1.0,
@@ -613,15 +755,21 @@
     "closure_iterations": 3,
     "strict_retries": 0,
     "seed_failures": 0,
+    "wind_finite": true,
+    "nonnegative": true,
     "boiling_warning": true,
     "boiling_expected": true,
-    "saturation_used_world_atmosphere": true
+    "saturation_used_world_atmosphere": true,
+    "saturation_depth_is_production": true,
+    "saturation_within_ceiling": true
    },
    {
     "case": "hot_0.05bar_0.2g_15000K",
     "ok": true,
     "temperature_min_c": 28.077905325464165,
     "temperature_max_c": 158.96876910247576,
+    "solved_vapour_mean_kg_m2": 20.542545528977357,
+    "saturation_column_max_kg_m2": 259.0387562908424,
     "humidity_max_g_kg": 153.95898539748137,
     "precipitation_mean_mm": 1805.6214217171437,
     "humidity_column_ratio": 1.0,
@@ -634,15 +782,21 @@
     "closure_iterations": 3,
     "strict_retries": 0,
     "seed_failures": 0,
+    "wind_finite": true,
+    "nonnegative": true,
     "boiling_warning": true,
     "boiling_expected": true,
-    "saturation_used_world_atmosphere": true
+    "saturation_used_world_atmosphere": true,
+    "saturation_depth_is_production": true,
+    "saturation_within_ceiling": true
    },
    {
     "case": "cold_0.05bar_0.2g",
     "ok": true,
     "temperature_min_c": -168.40320166804918,
     "temperature_max_c": -60.58937821085756,
+    "solved_vapour_mean_kg_m2": 0.00015229019401703407,
+    "saturation_column_max_kg_m2": 0.07380160614910668,
     "humidity_max_g_kg": 0.0025111831284146853,
     "precipitation_mean_mm": 0.017887193929770603,
     "humidity_column_ratio": 1.0,
@@ -655,15 +809,21 @@
     "closure_iterations": 11,
     "strict_retries": 0,
     "seed_failures": 0,
+    "wind_finite": true,
+    "nonnegative": true,
     "boiling_warning": false,
     "boiling_expected": false,
-    "saturation_used_world_atmosphere": true
+    "saturation_used_world_atmosphere": true,
+    "saturation_depth_is_production": true,
+    "saturation_within_ceiling": true
    },
    {
     "case": "air_0.05bar_3g",
     "ok": true,
     "temperature_min_c": -74.41544371408298,
     "temperature_max_c": 33.955277372874406,
+    "solved_vapour_mean_kg_m2": 7.9872935656574455,
+    "saturation_column_max_kg_m2": 122.88895876259936,
     "humidity_max_g_kg": 166.08362232146249,
     "precipitation_mean_mm": 901.9566397385543,
     "humidity_column_ratio": 1.0000000000000002,
@@ -676,15 +836,21 @@
     "closure_iterations": 9,
     "strict_retries": 0,
     "seed_failures": 0,
+    "wind_finite": true,
+    "nonnegative": true,
     "boiling_warning": true,
     "boiling_expected": true,
-    "saturation_used_world_atmosphere": true
+    "saturation_used_world_atmosphere": true,
+    "saturation_depth_is_production": true,
+    "saturation_within_ceiling": true
    },
    {
     "case": "hot_0.05bar_3g_2500K",
     "ok": true,
     "temperature_min_c": 17.680045255533116,
     "temperature_max_c": 146.28616710595557,
+    "solved_vapour_mean_kg_m2": 18.492741647890934,
+    "saturation_column_max_kg_m2": 122.88895876259936,
     "humidity_max_g_kg": 265.01015532564634,
     "precipitation_mean_mm": 1985.418383591712,
     "humidity_column_ratio": 1.0000000000000002,
@@ -697,15 +863,21 @@
     "closure_iterations": 4,
     "strict_retries": 0,
     "seed_failures": 0,
+    "wind_finite": true,
+    "nonnegative": true,
     "boiling_warning": true,
     "boiling_expected": true,
-    "saturation_used_world_atmosphere": true
+    "saturation_used_world_atmosphere": true,
+    "saturation_depth_is_production": true,
+    "saturation_within_ceiling": true
    },
    {
     "case": "hot_0.05bar_3g_15000K",
     "ok": true,
     "temperature_min_c": 28.077905325464165,
     "temperature_max_c": 158.96876910247576,
+    "solved_vapour_mean_kg_m2": 19.953636771440088,
+    "saturation_column_max_kg_m2": 122.88895876259936,
     "humidity_max_g_kg": 334.0689553884776,
     "precipitation_mean_mm": 2148.0505975708093,
     "humidity_column_ratio": 1.0000000000000002,
@@ -718,15 +890,21 @@
     "closure_iterations": 4,
     "strict_retries": 0,
     "seed_failures": 0,
+    "wind_finite": true,
+    "nonnegative": true,
     "boiling_warning": true,
     "boiling_expected": true,
-    "saturation_used_world_atmosphere": true
+    "saturation_used_world_atmosphere": true,
+    "saturation_depth_is_production": true,
+    "saturation_within_ceiling": true
    },
    {
     "case": "cold_0.05bar_3g",
     "ok": true,
     "temperature_min_c": -168.40320166804918,
     "temperature_max_c": -65.46497911725072,
+    "solved_vapour_mean_kg_m2": 0.00011272568285119122,
+    "saturation_column_max_kg_m2": 0.01784285710111108,
     "humidity_max_g_kg": 0.004454134084050292,
     "precipitation_mean_mm": 0.016864757485563465,
     "humidity_column_ratio": 1.0,
@@ -739,15 +917,21 @@
     "closure_iterations": 12,
     "strict_retries": 0,
     "seed_failures": 0,
+    "wind_finite": true,
+    "nonnegative": true,
     "boiling_warning": false,
     "boiling_expected": false,
-    "saturation_used_world_atmosphere": true
+    "saturation_used_world_atmosphere": true,
+    "saturation_depth_is_production": true,
+    "saturation_within_ceiling": true
    },
    {
     "case": "air_10bar_0.2g",
     "ok": true,
     "temperature_min_c": -74.41544371408298,
     "temperature_max_c": 33.955277372874406,
+    "solved_vapour_mean_kg_m2": 7.996029438451648,
+    "saturation_column_max_kg_m2": 203.40972748775232,
     "humidity_max_g_kg": 0.3443214797918066,
     "precipitation_mean_mm": 737.1503174436612,
     "humidity_column_ratio": 1.0000000000000002,
@@ -760,15 +944,21 @@
     "closure_iterations": 8,
     "strict_retries": 0,
     "seed_failures": 0,
+    "wind_finite": true,
+    "nonnegative": true,
     "boiling_warning": false,
     "boiling_expected": false,
-    "saturation_used_world_atmosphere": true
+    "saturation_used_world_atmosphere": true,
+    "saturation_depth_is_production": true,
+    "saturation_within_ceiling": true
    },
    {
     "case": "hot_10bar_0.2g_2500K",
     "ok": true,
     "temperature_min_c": 17.680045255533116,
     "temperature_max_c": 146.28616710595557,
+    "solved_vapour_mean_kg_m2": 809.8983645804507,
+    "saturation_column_max_kg_m2": 21209.443547480747,
     "humidity_max_g_kg": 33.30020342605861,
     "precipitation_mean_mm": 72432.86865201723,
     "humidity_column_ratio": 0.9999999999999999,
@@ -781,15 +971,21 @@
     "closure_iterations": 8,
     "strict_retries": 0,
     "seed_failures": 0,
+    "wind_finite": true,
+    "nonnegative": true,
     "boiling_warning": false,
     "boiling_expected": false,
-    "saturation_used_world_atmosphere": true
+    "saturation_used_world_atmosphere": true,
+    "saturation_depth_is_production": true,
+    "saturation_within_ceiling": true
    },
    {
     "case": "hot_10bar_0.2g_15000K",
     "ok": true,
     "temperature_min_c": 28.077905325464165,
     "temperature_max_c": 158.96876910247576,
+    "solved_vapour_mean_kg_m2": 1732.427344388058,
+    "saturation_column_max_kg_m2": 32879.75489550317,
     "humidity_max_g_kg": 72.3620932726947,
     "precipitation_mean_mm": 155254.5842425985,
     "humidity_column_ratio": 1.0,
@@ -802,15 +998,21 @@
     "closure_iterations": 8,
     "strict_retries": 0,
     "seed_failures": 0,
+    "wind_finite": true,
+    "nonnegative": true,
     "boiling_warning": false,
     "boiling_expected": false,
-    "saturation_used_world_atmosphere": true
+    "saturation_used_world_atmosphere": true,
+    "saturation_depth_is_production": true,
+    "saturation_within_ceiling": true
    },
    {
     "case": "cold_10bar_0.2g",
     "ok": true,
     "temperature_min_c": -168.40320166804918,
     "temperature_max_c": -60.589549566859944,
+    "solved_vapour_mean_kg_m2": 0.00015228042231405352,
+    "saturation_column_max_kg_m2": 0.07378920747847117,
     "humidity_max_g_kg": 1.2542556477156585e-05,
     "precipitation_mean_mm": 0.01788185204447049,
     "humidity_column_ratio": 0.9999999999999997,
@@ -823,15 +1025,21 @@
     "closure_iterations": 11,
     "strict_retries": 0,
     "seed_failures": 0,
+    "wind_finite": true,
+    "nonnegative": true,
     "boiling_warning": false,
     "boiling_expected": false,
-    "saturation_used_world_atmosphere": true
+    "saturation_used_world_atmosphere": true,
+    "saturation_depth_is_production": true,
+    "saturation_within_ceiling": true
    },
    {
     "case": "air_10bar_3g",
     "ok": true,
     "temperature_min_c": -74.41544371408298,
     "temperature_max_c": 33.955277372874406,
+    "solved_vapour_mean_kg_m2": 6.305130005062967,
+    "saturation_column_max_kg_m2": 96.49833859257787,
     "humidity_max_g_kg": 0.6327058029700521,
     "precipitation_mean_mm": 698.8847985566789,
     "humidity_column_ratio": 0.9999999999999999,
@@ -844,15 +1052,21 @@
     "closure_iterations": 9,
     "strict_retries": 0,
     "seed_failures": 0,
+    "wind_finite": true,
+    "nonnegative": true,
     "boiling_warning": false,
     "boiling_expected": false,
-    "saturation_used_world_atmosphere": true
+    "saturation_used_world_atmosphere": true,
+    "saturation_depth_is_production": true,
+    "saturation_within_ceiling": true
    },
    {
     "case": "hot_10bar_3g_2500K",
     "ok": true,
     "temperature_min_c": 17.680045255533116,
     "temperature_max_c": 146.28616710595557,
+    "solved_vapour_mean_kg_m2": 633.2768082989264,
+    "saturation_column_max_kg_m2": 10061.83966756554,
     "humidity_max_g_kg": 51.109895857668924,
     "precipitation_mean_mm": 71178.1079373966,
     "humidity_column_ratio": 0.9999999999999998,
@@ -865,15 +1079,21 @@
     "closure_iterations": 8,
     "strict_retries": 0,
     "seed_failures": 0,
+    "wind_finite": true,
+    "nonnegative": true,
     "boiling_warning": false,
     "boiling_expected": false,
-    "saturation_used_world_atmosphere": true
+    "saturation_used_world_atmosphere": true,
+    "saturation_depth_is_production": true,
+    "saturation_within_ceiling": true
    },
    {
     "case": "hot_10bar_3g_15000K",
     "ok": true,
     "temperature_min_c": 28.077905325464165,
     "temperature_max_c": 158.96876910247576,
+    "solved_vapour_mean_kg_m2": 1556.5229797143943,
+    "saturation_column_max_kg_m2": 15598.279197037307,
     "humidity_max_g_kg": 152.94999502915763,
     "precipitation_mean_mm": 175392.205108157,
     "humidity_column_ratio": 0.9999999999999999,
@@ -886,15 +1106,21 @@
     "closure_iterations": 8,
     "strict_retries": 0,
     "seed_failures": 0,
+    "wind_finite": true,
+    "nonnegative": true,
     "boiling_warning": false,
     "boiling_expected": false,
-    "saturation_used_world_atmosphere": true
+    "saturation_used_world_atmosphere": true,
+    "saturation_depth_is_production": true,
+    "saturation_within_ceiling": true
    },
    {
     "case": "cold_10bar_3g",
     "ok": true,
     "temperature_min_c": -168.40320166804918,
     "temperature_max_c": -65.03460502178328,
+    "solved_vapour_mean_kg_m2": 0.00011347712580897502,
+    "saturation_column_max_kg_m2": 0.018881840103836603,
     "humidity_max_g_kg": 2.245346040889886e-05,
     "precipitation_mean_mm": 0.016779633406156964,
     "humidity_column_ratio": 1.0,
@@ -907,15 +1133,21 @@
     "closure_iterations": 12,
     "strict_retries": 0,
     "seed_failures": 0,
+    "wind_finite": true,
+    "nonnegative": true,
     "boiling_warning": false,
     "boiling_expected": false,
-    "saturation_used_world_atmosphere": true
+    "saturation_used_world_atmosphere": true,
+    "saturation_depth_is_production": true,
+    "saturation_within_ceiling": true
    },
    {
     "case": "composition_5000ppm",
     "ok": true,
     "temperature_min_c": -70.037728718143,
     "temperature_max_c": 39.29421702061136,
+    "solved_vapour_mean_kg_m2": 10.116102084126023,
+    "saturation_column_max_kg_m2": 217.01241713119683,
     "humidity_max_g_kg": 2.862987043901703,
     "precipitation_mean_mm": 973.2738623396788,
     "humidity_column_ratio": 1.0,
@@ -928,9 +1160,13 @@
     "closure_iterations": 8,
     "strict_retries": 0,
     "seed_failures": 0,
+    "wind_finite": true,
+    "nonnegative": true,
     "boiling_warning": false,
     "boiling_expected": false,
     "saturation_used_world_atmosphere": true,
+    "saturation_depth_is_production": true,
+    "saturation_within_ceiling": true,
     "matches_manual_effective_values": true
    },
    {
@@ -938,6 +1174,8 @@
     "ok": true,
     "temperature_min_c": -168.40320166804918,
     "temperature_max_c": -80.62348694342003,
+    "solved_vapour_mean_kg_m2": 0.0,
+    "saturation_column_max_kg_m2": 0.0037559232426908466,
     "humidity_max_g_kg": 0.0,
     "precipitation_mean_mm": 0.0,
     "humidity_column_ratio": 0.0,
@@ -950,15 +1188,21 @@
     "closure_iterations": 0,
     "strict_retries": 0,
     "seed_failures": 0,
+    "wind_finite": true,
+    "nonnegative": true,
     "boiling_warning": false,
     "boiling_expected": false,
-    "saturation_used_world_atmosphere": true
+    "saturation_used_world_atmosphere": true,
+    "saturation_depth_is_production": true,
+    "saturation_within_ceiling": true
    },
    {
     "case": "dry_cold_1.01325bar_1g",
     "ok": true,
     "temperature_min_c": -168.40320166804918,
     "temperature_max_c": -80.62348694342003,
+    "solved_vapour_mean_kg_m2": 0.0,
+    "saturation_column_max_kg_m2": 0.0029574637686789816,
     "humidity_max_g_kg": 0.0,
     "precipitation_mean_mm": 0.0,
     "humidity_column_ratio": 0.0,
@@ -971,15 +1215,21 @@
     "closure_iterations": 0,
     "strict_retries": 0,
     "seed_failures": 0,
+    "wind_finite": true,
+    "nonnegative": true,
     "boiling_warning": false,
     "boiling_expected": false,
-    "saturation_used_world_atmosphere": true
+    "saturation_used_world_atmosphere": true,
+    "saturation_depth_is_production": true,
+    "saturation_within_ceiling": true
    },
    {
     "case": "dry_cold_10bar_3g",
     "ok": true,
     "temperature_min_c": -168.40320166804918,
     "temperature_max_c": -80.62348694342003,
+    "solved_vapour_mean_kg_m2": 0.0,
+    "saturation_column_max_kg_m2": 0.001781810836739657,
     "humidity_max_g_kg": 0.0,
     "precipitation_mean_mm": 0.0,
     "humidity_column_ratio": 0.0,
@@ -992,33 +1242,37 @@
     "closure_iterations": 0,
     "strict_retries": 0,
     "seed_failures": 0,
+    "wind_finite": true,
+    "nonnegative": true,
     "boiling_warning": false,
     "boiling_expected": false,
-    "saturation_used_world_atmosphere": true
+    "saturation_used_world_atmosphere": true,
+    "saturation_depth_is_production": true,
+    "saturation_within_ceiling": true
    }
   ],
   "stepped": [
    {
     "case": "earth",
-    "seconds_for_two_1myr_steps": 10.6863773339428,
+    "seconds_for_two_1myr_steps": 10.869914832990617,
     "precipitation_mean_mm": 728.3887091795872,
     "ok": true
    },
    {
     "case": "10bar_1g",
-    "seconds_for_two_1myr_steps": 13.97124791610986,
+    "seconds_for_two_1myr_steps": 14.255078457761556,
     "precipitation_mean_mm": 723.9385781767205,
     "ok": true
    },
    {
     "case": "10bar_0.2g",
-    "seconds_for_two_1myr_steps": 34.77108029183,
+    "seconds_for_two_1myr_steps": 38.17575120786205,
     "precipitation_mean_mm": 813.3877296457797,
     "ok": true
    },
    {
     "case": "hot_10bar_1g",
-    "seconds_for_two_1myr_steps": 4.398385707754642,
+    "seconds_for_two_1myr_steps": 5.044364249799401,
     "precipitation_mean_mm": 116480.68898540738,
     "ok": true
    }
@@ -1052,14 +1306,14 @@
   "timing": {
    "pass": true,
    "earth": {
-    "median_s": 1.363030208274722,
-    "iqr_s": 0.040219291346147656
+    "median_s": 1.4075028751976788,
+    "iqr_s": 0.025944042019546032
    },
    "10bar_0.2g": {
-    "median_s": 1.4028420420363545,
-    "iqr_s": 0.011900458484888077
+    "median_s": 1.4542586249299347,
+    "iqr_s": 0.03922802093438804
    },
-   "ratio": 1.0292083282673719,
+   "ratio": 1.0332189372797476,
    "over_1_15": false
   }
  }
