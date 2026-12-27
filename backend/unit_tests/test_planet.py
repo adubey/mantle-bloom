@@ -74,7 +74,8 @@ class _StrictInputs:
 
 def _planet_helpers():
     for name, helper in inspect.getmembers(planet, inspect.isfunction):
-        if not name.startswith("_") and "world" in inspect.signature(helper).parameters:
+        # The two dynamic accessors take a field name supplied by the caller.
+        if name not in {"_field", "_raw_field"} and "world" in inspect.signature(helper).parameters:
             yield helper
 
 
@@ -84,6 +85,8 @@ def test_planet_helper_reads_only_its_contract(helper):
     assert type(None) in types
     contract, = (t for t in types if t is not type(None))
     args = {
+        planet._resolve_spectral_gain: (None,),
+        planet._resolve_eccentricity: (None,),
         planet.radians_to_km: (0.25,),
         planet.interior_depth_m: (660_000.0,),
         planet.radiative_temperature_c: (12.5,),
@@ -107,7 +110,7 @@ def test_planet_helper_reads_only_its_contract(helper):
             gains = np.array([0.8, 1.2])
             np.testing.assert_array_equal(helper(inputs, args[0], gains), helper(world, args[0], gains))
         if helper is planet.is_earth_default:
-            # The full check exits on eccentricity before testing orientation.
+            # Check orientation separately because earlier non-Earth fields short-circuit.
             fields = (("perihelion_longitude_deg", planet.EARTH_PERIHELION_LONGITUDE_DEG),)
             assert helper(inputs, fields=fields) == helper(world, fields=fields)
         reads.update(inputs.reads)

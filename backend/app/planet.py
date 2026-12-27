@@ -298,7 +298,9 @@ class Wobble(PlanetMoons, Protocol):
 
 
 class TimedTilt(Wobble, Protocol):
-    """Tilt in degrees at the end of a step. All times are in Earth years."""
+    """Base tilt in degrees before wobble. In Earth years, elapsed_years gives
+    the end of the step and last_step_years gives its duration.
+    """
 
     @property
     def axial_tilt_deg(self) -> float: ...
