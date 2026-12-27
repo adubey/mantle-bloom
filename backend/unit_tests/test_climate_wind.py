@@ -227,6 +227,7 @@ def test_wind_model_seam_and_input_validation():
             geom.grid.gradient_inv,
             7.2921e-5,
             1.2,
+            False,
         )
     with pytest.raises(ValueError, match="WindModel"):
         rust.solve_seasonal_winds_rs(
@@ -246,6 +247,7 @@ def test_wind_model_seam_and_input_validation():
             geom.grid.gradient_inv,
             7.2921e-5,
             1.2,
+            False,
         )
 
 
@@ -437,6 +439,7 @@ def test_native_wind_solver_rejects_invalid_air_density(density):
             geom.grid.gradient_inv,
             7.2921e-5,
             density,
+            False,
         )
 
 
@@ -447,7 +450,7 @@ def test_flat_pressure_over_mountains_leaves_only_the_eddy_floor(density):
     geom = climate_wind.build_wind_geometry(8, (18, 36))
     n = geom.grid.npix
     terrain = 4000.0 * np.abs(geom.grid.world_xyz[:, 0])
-    u, v, _, _ = rust.solve_seasonal_winds_rs(
+    u, v, u_eff, _ = rust.solve_seasonal_winds_rs(
         0,
         np.full((1, n), 101300.0),
         geom.grid.world_xyz[:, 2].copy(),
@@ -464,7 +467,25 @@ def test_flat_pressure_over_mountains_leaves_only_the_eddy_floor(density):
         geom.grid.gradient_inv,
         7.2921e-5,
         density,
+        False,
     )
     np.testing.assert_array_equal(u, 0.0)
     np.testing.assert_array_equal(v, 0.0)
+    np.testing.assert_allclose(u_eff, 1.8)
+
+
+def test_earth_path_keeps_the_seven_step_drag_solve():
+    # With no ocean spectral gain the legacy solve ends above 1e-12; Earth keeps it (#1287).
+    geom = climate_wind.build_wind_geometry(32, (18, 36))
+
+    def residual(atmosphere):
+        return climate_wind.compute_seasonal_winds(
+            np.zeros(geom.grid.npix), geom.grid.world_xyz[:, 0] > 0, 0.0,
+            geometry=geom, ocean_spectral_gain=0.0, atmosphere=atmosphere,
+        ).seasons[0].max_force_residual
+
+    legacy = residual(None)
+    assert legacy > 1e-11
+    assert residual(planet.hydrostatic_atmosphere(1.01325, 9.81)) == legacy
+    assert residual(planet.hydrostatic_atmosphere(2.0, 9.81)) <= 1e-12
 

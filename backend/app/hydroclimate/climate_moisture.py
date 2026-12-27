@@ -27,6 +27,9 @@ AIR_DENSITY_KG_M3 = planet.EARTH_AIR_DENSITY_KG_M3
 # The native closure divides by cloud saturation, which underflows to zero in the coldest
 # thin columns off Earth (#1287). Far below any Earth polar value.
 _CLOUD_SATURATION_FLOOR_KG_M2 = 1e-12
+# Linear lapse, season and cloud cooling can pass absolute zero in the coldest supported
+# worlds. Any floor below the -200 °C dry mask leaves every column unchanged (#1287).
+_COLDEST_COLUMN_C = -250.0
 
 
 @dataclass(frozen=True)
@@ -300,10 +303,10 @@ def _solve_season(
     forcing = {
         "recycling": surface.recycling,
         "evap_rate_s": evaporation,
-        "saturation_kg_m2": lfpm.saturation_column(water_temp, params.hmix_m, atmosphere=atmosphere),
+        "saturation_kg_m2": _column_saturation(water_temp, params.hmix_m, atmosphere),
     }
-    cloud_saturation = lfpm.saturation_column(
-        water_temp - closure.cloud_temperature_drop_c, params.hmix_m, atmosphere=atmosphere,
+    cloud_saturation = _column_saturation(
+        water_temp - closure.cloud_temperature_drop_c, params.hmix_m, atmosphere,
     )
     if layers.enabled:
         return _solve_layered_season(
@@ -318,6 +321,14 @@ def _solve_season(
     return _solve_humidity_closure(
         n, pairs, rates, beta, params.tau_c_s, params.tau_f_s,
         forcing, cloud_saturation, closure, initial=initial_state, coarse_start=coarse_start,
+    )
+
+
+def _column_saturation(
+    temp_c: np.ndarray, hmix_m: float, atmosphere: planet.HydrostaticAtmosphere | None,
+) -> np.ndarray:
+    return lfpm.saturation_column(
+        np.maximum(temp_c, _COLDEST_COLUMN_C), hmix_m, atmosphere=atmosphere,
     )
 
 

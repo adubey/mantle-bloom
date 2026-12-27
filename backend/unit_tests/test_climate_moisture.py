@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 from app import planet
-from app.hydroclimate import climate_moisture
+from app.hydroclimate import climate_moisture, lfpm
 from app.hydroclimate.climate_moisture import (
     AIR_DENSITY_KG_M3,
     DEFAULT_MOISTURE_PARAMS,
@@ -275,3 +275,12 @@ def test_frozen_thin_world_keeps_cloud_saturation_positive(forcing):
         winds, geometry, frozen, atmosphere=planet.hydrostatic_atmosphere(0.05, 9.81),
     )
     np.testing.assert_allclose(result.precipitation_mm, 0.0, atol=1e-9)
+
+
+def test_columns_colder_than_absolute_zero_are_dry_rather_than_invalid():
+    temps = np.array([-400.0, -276.0, -200.5, 15.0])
+    column = climate_moisture._column_saturation(temps, 4059.9, None)
+    np.testing.assert_array_equal(column[:3], 0.0)
+    assert column[3] == lfpm.saturation_column(15.0, 4059.9)
+    with pytest.raises(ValueError, match="temp_c"):
+        climate_moisture._column_saturation(np.array([np.nan]), 4059.9, None)

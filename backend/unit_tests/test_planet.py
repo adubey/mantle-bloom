@@ -950,3 +950,9 @@ def test_earth_air_column_rejects_nonpositive_and_nonfinite_depths(depth):
     with pytest.raises(ValueError, match="mixing_depth_m"):
         earth.active_mass_kg_m2(depth)
     assert earth.active_mass_kg_m2(12_000.0) == 1.2 * 12_000.0
+
+
+@pytest.mark.parametrize("height", [-1.0, float("nan"), float("inf"), float("-inf")])
+def test_barometric_pressure_rejects_invalid_heights(height):
+    with pytest.raises(ValueError, match="height_m"):
+        planet.hydrostatic_atmosphere(2.0, 9.81).pressure_at_pa(height)

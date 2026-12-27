@@ -555,6 +555,7 @@ def compute_seasonal_winds(
         grid.gradient_inv,
         omega,
         _AIR_DENSITY_KG_M3 if atmosphere is None else atmosphere.density_kg_m3,
+        atmosphere is not None and not atmosphere.is_earth,
     )
 
     seasons = tuple(

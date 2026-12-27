@@ -427,6 +427,8 @@ atmosphere does not hold proportionally more water vapour.
   overstated at low.
 
 *Compatibility.* Exact Earth pressure and gravity take the original arithmetic, bit for bit.
+That includes the seven-step drag solve, whose residual can reach about `1e-10` under
+unusual forcing such as no ocean spectral gain; off Earth the solve continues to `1e-12`.
 New climate solves write forcing convention 4, which records pressure and gravity; a
 humidity warm start is reused only when both match, and a retained non-Earth cache from an
 older convention is rebuilt once on load.
