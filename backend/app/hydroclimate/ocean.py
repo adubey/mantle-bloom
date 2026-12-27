@@ -50,6 +50,7 @@ class OceanParams:
     ekman_surface_coeff: float = 0.0
     advect_sst: bool = True
     tidal_diffusivity_m2_s: float = 0.0  # extra deep exchange from tides (#1288); 0 = off
+    tidal_min_depth_m: float = 0.0  # shallowest cell that exchanges; 0 = two mixed layers
 
 
 DEFAULT_OCEAN_PARAMS = OceanParams()
@@ -244,6 +245,7 @@ def create_ocean_solver(mesh: OceanMesh, params: OceanParams = DEFAULT_OCEAN_PAR
         ekman_surface_coeff=params.ekman_surface_coeff,
         advect_sst=params.advect_sst,
         tidal_diffusivity_m2_s=params.tidal_diffusivity_m2_s,
+        tidal_min_depth_m=params.tidal_min_depth_m,
     )
 
 

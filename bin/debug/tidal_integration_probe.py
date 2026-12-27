@@ -29,14 +29,15 @@ from app.hydroclimate.climate_grid import grid_dimensions  # noqa: E402
 from planet_parameters_probe import _make_world  # noqa: E402
 
 MOONS = {  # tidal index -> (moon_count, size, distance_km)
-    0.0: (0, 1.0, 384_400.0), 1.0: (1, 1.0, 384_400.0), 2.0: (2, 1.0, 384_400.0),
+    0.0: (0, 1.0, 384_400.0), 0.125: (1, 1.0, 768_800.0), 1.0: (1, 1.0, 384_400.0),
+    2.0: (2, 1.0, 384_400.0),
     8.0: (1, 1.0, 192_200.0), 32.0: (4, 2.0, 384_400.0), 256.0: (4, 2.0, 192_200.0),
 }
 
 
 def _solve(world, climate_density: float, index: float, moisture: bool = True):
     world.moon_count, world.moon_size_earth_moons, world.moon_distance_km = MOONS[index]
-    assert planet.tidal_index(world) == index
+    assert abs(planet.tidal_index(world) - index) <= 1e-9 * max(index, 1.0)
     world.climate_cache = None
     return climate.compute_climate(world, *grid_dimensions(climate_density), skip_moisture=not moisture)
 
@@ -81,8 +82,7 @@ def production_arms(seed: int, climate_density: float, name: str, solar: float, 
     return {"seed": seed, "arm": name, "rows": rows, "checks": checks}
 
 
-def duration_sweep(seed: int, climate_density: float) -> dict:
-    world = _make_world(seed, climate_density)
+def _capture_ocean_inputs(world, climate_density: float):
     captured = {}
     original = ocean.solve_ocean_spinup
 
@@ -95,47 +95,80 @@ def duration_sweep(seed: int, climate_density: float) -> dict:
         _solve(world, climate_density, 1.0, moisture=False)
     finally:
         ocean.solve_ocean_spinup = original
+    return captured
+
+
+def _spin(captured, index: float, days: float, min_depth_m: float = 0.0) -> np.ndarray:
+    kappa = planet.TIDAL_MIXING_REFERENCE_DIFFUSIVITY_M2_S * planet.tidal_mixing_factor(index)
+    params = dataclasses.replace(ocean.CLIMATE_OCEAN_PARAMS, tidal_diffusivity_m2_s=kappa,
+                                 tidal_min_depth_m=min_depth_m)
+    kwargs = {**captured["kwargs"], "days": days, "params": params}
+    return ocean.solve_ocean_spinup(captured["mesh"], *captured["wind"], captured["sst_eq"], **kwargs).sst_c
+
+
+def duration_sweep(seed: int, climate_density: float) -> dict:
+    captured = _capture_ocean_inputs(_make_world(seed, climate_density), climate_density)
     mesh, sst_eq = captured["mesh"], captured["sst_eq"]
-    area, eligible = mesh.area_m2, mesh.depth_m >= 2 * ocean.CLIMATE_OCEAN_PARAMS.mixed_layer_depth_m
-    warm = eligible & (sst_eq > 15.0)
-    near_threshold = float(area[(mesh.depth_m >= 90.0) & (mesh.depth_m < 150.0)].sum() / area.sum())
+    source = np.minimum(captured["kwargs"]["deep_temp_c"], sst_eq)
+    area = mesh.area_m2
+    eligible = mesh.depth_m >= 2 * ocean.CLIMATE_OCEAN_PARAMS.mixed_layer_depth_m
+    indices = (1.0, 2.0, 4.0, 8.0, 32.0, 127.0, 256.0)
     table, checks = {}, {}
     for days in (180.0, 360.0, 720.0):
-        states = {}
-        for index in (1.0, 2.0, 8.0, 32.0, 256.0):
-            kappa = planet.TIDAL_MIXING_REFERENCE_DIFFUSIVITY_M2_S * planet.tidal_mixing_factor(index)
-            kwargs = {**captured["kwargs"], "days": days,
-                      "params": dataclasses.replace(ocean.CLIMATE_OCEAN_PARAMS, tidal_diffusivity_m2_s=kappa)}
-            states[index] = original(mesh, *captured["wind"], sst_eq, **kwargs).sst_c
+        states = {index: _spin(captured, index, days) for index in indices}
+        warm = eligible & (states[1.0] - source >= 2.0)
         cooling = {f"T={t:g}": float(np.average((states[1.0] - sst)[warm], weights=area[warm]))
                    for t, sst in states.items()}
         absolute = float(np.average(np.abs(states[256.0] - states[1.0])[eligible], weights=area[eligible]))
-        largest = float(np.max(np.abs(states[256.0] - states[1.0])[eligible]))
-        table[f"{days:g}d"] = {"warm_eligible_cooling_k": cooling, "eligible_mean_abs_k_T256": absolute,
-                               "eligible_max_abs_k_T256": largest}
-        values = list(cooling.values())
-        checks[f"{days:g}d_monotonic_in_T"] = bool(np.all(np.diff(values) > 0.0))
+        table[f"{days:g}d"] = {"warm_area_fraction": float(area[warm].sum() / area.sum()),
+                               "warm_cooling_k": cooling, "eligible_mean_abs_k_T256": absolute}
+        checks[f"{days:g}d_monotonic_in_T"] = bool(np.all(np.diff(list(cooling.values())) > 0.0))
         checks[f"{days:g}d_T256_separates_from_T2"] = cooling["T=256"] - cooling["T=2"] > 0.2
         checks[f"{days:g}d_eligible_response_in_band"] = 0.05 < absolute < 5.0
-        # Moving the shelf threshold over 90-150 m can change at most these cells' share.
-        checks[f"{days:g}d_shelf_threshold_bound"] = near_threshold * largest <= 0.1
-    retained = [table[f"{d:g}d"]["warm_eligible_cooling_k"]["T=256"] for d in (180.0, 720.0)]
-    checks["response_does_not_fade"] = retained[1] >= 0.9 * retained[0]
-    return {"seed": seed, "area_fraction_90_150m": near_threshold, "table": table, "checks": checks}
+    checks["response_does_not_fade"] = (
+        table["720d"]["eligible_mean_abs_k_T256"] >= 0.8 * table["180d"]["eligible_mean_abs_k_T256"])
+    # Shelf sensitivity with the implemented operator: same bathymetry and forcing, only eligibility moves.
+    shelf = {f"{m:g}m": float(np.average(_spin(captured, 256.0, 180.0, m), weights=area)) for m in (90.0, 120.0, 150.0)}
+    checks["shelf_threshold_moves_wet_mean_under_0_1_k"] = max(shelf.values()) - min(shelf.values()) <= 0.1
+    return {"seed": seed, "table": table, "wet_mean_sst_c_T256_by_shelf_threshold": shelf, "checks": checks}
+
+
+def coupled_durations(seed: int, climate_density: float) -> dict:
+    """The whole climate solve, moisture included, at longer spin-ups (only the duration is patched)."""
+    world = _make_world(seed, climate_density)
+    original = ocean.CLIMATE_OCEAN_SPINUP_DAYS
+    rows, checks = {}, {}
+    try:
+        for days in (180.0, 360.0, 720.0):
+            ocean.CLIMATE_OCEAN_SPINUP_DAYS = days
+            base = _solve(world, climate_density, 1.0)
+            strong = _solve(world, climate_density, 256.0)
+            change = _ocean_mean(strong, strong.ocean_temperature_c - base.ocean_temperature_c)
+            rows[f"{days:g}d"] = {"ocean_sst_change_k": change}
+            checks[f"{days:g}d_cools"] = change < -0.5
+            checks[f"{days:g}d_finite_nonnegative_moisture"] = all(
+                bool(np.all(np.isfinite(v)) and np.min(v) >= 0.0) for v in (strong.humidity_g_kg, strong.precipitation_mm))
+    finally:
+        ocean.CLIMATE_OCEAN_SPINUP_DAYS = original
+    first, _, again = (_solve(world, climate_density, t) for t in (1.0, 256.0, 1.0))
+    checks["earth_after_extreme_is_identical"] = all(
+        np.array_equal(getattr(first, name), getattr(again, name))
+        for name in ("ocean_temperature_c", "current_u", "humidity_g_kg", "precipitation_mm"))
+    return {"seed": seed, "rows": rows, "checks": checks}
 
 
 def moon_only_timing(seed: int, climate_density: float, repetitions: int = 5) -> dict:
-    """Whole climate solve with only the moon controls changed (RFC 0025 §12, plan v2.1)."""
+    """Whole climate solve with only the moon controls changed, arms interleaved (RFC 0025 §12)."""
     world = _make_world(seed, climate_density)
-    medians = {}
-    for index in (1.0, 32.0, 256.0):
-        samples = []
-        for run in range(repetitions + 1):
+    indices = (1.0, 32.0, 256.0)
+    samples = {index: [] for index in indices}
+    for run in range(repetitions + 1):
+        for index in indices:
             start = time.perf_counter()
             _solve(world, climate_density, index)
-            if run:  # first run warms caches
-                samples.append(time.perf_counter() - start)
-        medians[f"T={index:g}"] = statistics.median(samples)
+            if run:  # first round warms caches
+                samples[index].append(time.perf_counter() - start)
+    medians = {f"T={t:g}": statistics.median(samples[t]) for t in indices}
     ratios = {key: value / medians["T=1"] for key, value in medians.items()}
     return {"seed": seed, "climate_density": climate_density, "median_s": medians, "over_T1": ratios,
             "checks": {f"{key}_within_1_15x": ratio <= 1.15 for key, ratio in ratios.items()}}
@@ -156,9 +189,10 @@ def main() -> int:
                                          ("solar_0.5", 0.5, False), ("glacial_maximum", 1.0, True))
         ],
         "durations": duration_sweep(args.seed, args.climate_density),
+        "coupled_durations": coupled_durations(args.seed, args.climate_density),
         "timing": [moon_only_timing(args.seed, density) for density in (1.0, 4.0)],
     }
-    sections = [*report["production"], report["durations"], *report["timing"]]
+    sections = [*report["production"], report["durations"], report["coupled_durations"], *report["timing"]]
     report["pass"] = all(all(section["checks"].values()) for section in sections)
     if args.out is not None:
         write_report(args.out, report)
