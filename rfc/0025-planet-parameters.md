@@ -358,7 +358,7 @@ radiative extremes are bounded. The model has no composition, clouds, UV/IR radi
 transfer or runaway-greenhouse physics; the UI labels the control "Greenhouse effect
 (effective grey optical depth)" and the pressure control as a heat-capacity/seasonal-damping
 proxy, not CO₂ concentration. A composition/CO₂ control is a refinement target. (Since #1287
-the control is labelled "Surface pressure (bar)" and its help text names the seasonal, wind
+the control is labelled "Surface pressure", shown in bar, and its help text names the seasonal, wind
 and moisture effects.)
 
 **Follow-up design ([#1287](https://github.com/adubey/mantle-bloom/issues/1287), amended
@@ -1108,9 +1108,9 @@ Refinement targets (not MVS blockers; follow-up issues after MVS ships):
 
 - <a id="ref-laskar2004"></a>Laskar, J., Robutel, P., Joutel, F., Gastineau, M., Correia, A. C. M., & Levrard, B. (2004). A long-term numerical solution for the insolation quantities of the Earth. *Astronomy & Astrophysics*, 428(1), 261–285. [doi](https://doi.org/10.1051/0004-6361:20041335)
 
-- <a id="ref-mit2011"></a>MIT OpenCourseWare (2011). *12.811 Tropical Meteorology, Lecture 2: moist thermodynamics*. [pdf](https://ocw.mit.edu/courses/12-811-tropical-meteorology-spring-2011/4ddbaf9dc11400e0e2e238a50809f8ae_MIT12_811S11_lecture_2.pdf)
-
 - <a id="ref-melosh2011"></a>Melosh, H. J. (2011). *Planetary Surface Processes*. Cambridge University Press. [doi](https://doi.org/10.1017/CBO9780511977848)
+
+- <a id="ref-mit2011"></a>MIT OpenCourseWare (2011). *12.811 Tropical Meteorology, Lecture 2: moist thermodynamics*. [pdf](https://ocw.mit.edu/courses/12-811-tropical-meteorology-spring-2011/4ddbaf9dc11400e0e2e238a50809f8ae_MIT12_811S11_lecture_2.pdf)
 
 - <a id="ref-munk1998"></a>Munk, W., & Wunsch, C. (1998). Abyssal recipes II: Energetics of tidal and wind mixing. *Deep-Sea Research Part I*, 45(12), 1977–2010. [doi](https://doi.org/10.1016/S0967-0637(98)00070-3)
 

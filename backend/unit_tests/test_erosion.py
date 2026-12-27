@@ -1598,3 +1598,9 @@ def test_weathering_moisture_follows_the_vapour_column_not_specific_humidity():
     for kwargs in ({"atmosphere_pressure_bar": 10.0}, {"atmosphere_pressure_bar": 0.05},
                    {"surface_gravity_m_s2": 3.0}):
         np.testing.assert_allclose(factor(**kwargs), earth, rtol=1e-12)
+
+
+def test_erosion_phase_trace_wraps_apply_erosion():
+    # The progress overlay's "Eroding and depositing sediment" span belongs to the whole phase.
+    assert hasattr(erosion.apply_erosion, "__wrapped__")
+    assert not hasattr(erosion._weathering_humidity_norm, "__wrapped__")

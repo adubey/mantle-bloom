@@ -246,7 +246,7 @@ def test_off_earth_forcing_uses_the_atmosphere_column_and_density(forcing, monke
     atmosphere = planet.hydrostatic_atmosphere(1.01325, 1.962)
     calls = []
 
-    def capture(n, pairs, rates, beta, tau_c, tau_f, fields, cloud_saturation, closure, **_kwargs):
+    def capture(_n, _pairs, _rates, _beta, _tau_c, _tau_f, fields, cloud_saturation, _closure, **_kwargs):
         calls.append((fields, cloud_saturation))
         raise StopIteration
 

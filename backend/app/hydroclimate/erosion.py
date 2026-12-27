@@ -1942,7 +1942,6 @@ def _capture_in_lakes(retain_fraction: np.ndarray, lake_depth: np.ndarray, is_oc
     return np.where(captured, 1.0, retain_fraction)
 
 
-@trace.traced("Eroding and depositing sediment", trace.SURFACE, user=True)
 def _weathering_humidity_norm(world: "World", humidity_g_kg: np.ndarray) -> np.ndarray:
     """Weathering's moisture factor in [0, 1], from specific humidity (#1287).
 
@@ -1958,6 +1957,7 @@ def _weathering_humidity_norm(world: "World", humidity_g_kg: np.ndarray) -> np.n
     return np.clip(norm, 0.0, 1.0)
 
 
+@trace.traced("Eroding and depositing sediment", trace.SURFACE, user=True)
 def apply_erosion(
     world: "World",
     years: float,
