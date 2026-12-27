@@ -39,7 +39,7 @@ from PIL import Image, ImageDraw, ImageFilter
 
 from . import _render_rust, climate_status, cratons, flow_arrows, geometry, healpix_grid, lithosphere, mantle, plates, plumes, projections, trace
 from .hydroclimate import biomes, climate, coastline, geology, hydrology, ice_sheet, sea_ice, volcanism
-from . import planet
+from . import node_sampling, planet
 from .elevation_lines import DEFAULT_NODE_DENSITY, PLANET_RADIUS_KM, effective_is_continental_from_codes, line_spacing_rad
 from .spatial_index import SpatialIndex
 from .world import PROGRESS_HEARTBEAT_INTERVAL_S, HeartbeatClock, World, step_world
@@ -728,64 +728,34 @@ def _rotate(world_pts: np.ndarray, view_rotation: np.ndarray) -> np.ndarray:
     return world_pts @ view_rotation.T
 
 
-def _node_cloud_and_tree(world: World):
-    """`(all_points, all_elevation, all_owner, tree)` for the current node cloud, or
-    `None` for an empty world -- the shared entry point for every render that does a
-    nearest-node resample off the full plate node cloud (`_render_grid_arrays`,
-    `_biome_fields`, `_resource_fields`, `_render_elev_reason_view`, `_render_speckle_view`).
-    `tree` is a `cKDTree` under the default `World.node_cloud_resample_mode` ("kdtree"), or a
-    `healpix_grid.NodePixelIndex` under "healpix" (issue #133 phases 1-2) -- both expose the same
-    `.query(points, workers=...) -> (_, idx)` shape every caller here actually uses; none of
-    them consume the discarded distance. The one exception is `_classify_terrain_relief`'s
-    `query_ball_point` radius search, which a `NodePixelIndex` can't serve at all -- see its own
-    call site in `_render_grid_arrays`, which builds a real `SpatialIndex` on demand for that case
-    instead of getting it from here.
+def _render_nodes(world: World) -> node_sampling.NodeFields | None:
+    """Collect fields only after erosion settles. A step/load clears this render cache.
 
-    The tree (a `cKDTree` over ~131 K nodes at node_density 4) costs ~20 ms to build -- not
-    huge next to its own ~165 ms grid query, but a combined/elevation render runs several
-    separate resamples off it, and an animation re-renders every frame without moving a
-    node. It, and the concatenated arrays it indexes into, are cached on
-    `World.node_kdtree_cache` and reused until the next `step_world` moves a node and resets
-    the cache -- node positions are otherwise fixed between steps, and no render ever runs
-    mid-step. Elevation/owner are always gathered fresh here (`collect_all_points`, cheap next
-    to the tree build) rather than trusted from any earlier point in the step -- but the tree
-    itself, built from positions alone, is safe to reuse the instant node positions settle for
-    this step, well before erosion.py finishes mutating elevation; climate.py's own per-step
-    resample (`_sample_elevation_and_crust`) builds exactly that tree early (every step, inside
-    `apply_erosion`) and shares it via `World.node_position_tree_cache` -- or, under "healpix",
-    via `plates.cached_node_healpix_index`/`World.node_healpix_grid_cache`+
-    `node_healpix_index_cache` (issue #133 phase 2) -- so in practice the
-    first render after a step only pays for this function's own elevation/owner gather, not
-    another tree/index build. This is the "left for later" tail of docs/profiling.md #6. Every
-    `plates.collect_all_*` array is built in this same per-plate/per-node order, so the tree's
-    query indices map into any of them, not just the three returned here."""
-    cached = world.node_kdtree_cache
-    if cached is not None:
-        return cached
-    collected = plates.collect_all_points(world.plates)
-    if collected is None:
-        return None
-    all_points, all_elevation, all_owner = collected
-    if world.node_cloud_resample_mode == "healpix":
-        # Shared with climate._sample_elevation_and_crust (issue #133 phase 2) via
-        # World.node_healpix_grid_cache/node_healpix_index_cache -- whichever of the two runs
-        # first this step pays the scatter+fill, the other reuses it, the same "first caller
-        # this step wins" sharing plates.cached_node_position_tree already does for "kdtree".
-        tree = plates.cached_node_healpix_index(world, all_points)
-    else:
-        shared_tree = world.node_position_tree_cache
-        # Only trust the shared tree if it was built over this same node cloud -- normally
-        # guaranteed by step_world resetting both caches together whenever plates move, but a
-        # caller that mutates world.plates directly without going through step_world (e.g. a
-        # test simulating a gap) can leave a stale, differently-sized tree cached from an
-        # earlier topology, whose query indices would then overrun all_elevation/all_owner here.
-        if shared_tree is not None and shared_tree[0].shape[0] == all_points.shape[0]:
-            tree = shared_tree[1]
-        else:
-            tree = SpatialIndex(all_points)
-    result = (all_points, all_elevation, all_owner, tree)
-    world.node_kdtree_cache = result
-    return result
+    Direct topology edits outside a step can change the count (#1374). Compare
+    per-plate counts without gathering the entire position array on a cache hit.
+    """
+    if world.node_kdtree_cache is not None:
+        node_sampling.retain_node_count(world, sum(p.node_count() for p in world.plates))
+        if world.node_kdtree_cache is not None:
+            return world.node_kdtree_cache[:3]
+    fields = plates.collect_all_points(world.plates)
+    if fields is None:
+        node_sampling.invalidate_geometry(world)
+    return fields
+
+
+def _node_cloud_and_tree(world: World) -> node_sampling.RenderCloud | None:
+    """Raw render tuple. Its identity keys the globe mesh between steps."""
+    if not hasattr(world, "plates"):  # Geometry-only mesh callers supply a prebuilt tuple.
+        return world.node_kdtree_cache
+    fields = _render_nodes(world)
+    return None if fields is None else node_sampling.render_cloud(world, fields)
+
+
+def _sampled_cloud(world: World) -> tuple[np.ndarray, np.ndarray, np.ndarray, node_sampling.NodeSampler] | None:
+    """Return the aligned render arrays and only the sampling capability."""
+    fields = _render_nodes(world)
+    return None if fields is None else (*fields, node_sampling.render_sampler(world, fields))
 
 
 # Real-world radius (not a fixed neighbour *count*) so the mountain/plain split reads the same
@@ -804,25 +774,8 @@ _TERRAIN_MOUNTAIN = 1
 _TERRAIN_PLAINS_PLATEAU = 2
 
 
-def _relief_kdtree(world: World, all_points: np.ndarray) -> SpatialIndex:
-    """A real `SpatialIndex` for `_classify_terrain_relief`'s `query_ball_point` radius search and
-    `_hillshade_for_world`'s own k-nearest-neighbor query, both used only under "healpix"
-    `World.node_cloud_resample_mode` -- a `healpix_grid.NodePixelIndex` has neither a
-    radius-search nor a k-NN equivalent (issue #133 excludes both from its scope; see
-    `_node_cloud_and_tree`'s own docstring). Cached separately (`World.node_kdtree_relief_cache`,
-    reset alongside the other node-cloud caches in `step_world`) so this cost never falls on the
-    common render path under the default "kdtree" mode, which already has a real `SpatialIndex` in
-    `_node_cloud_and_tree`'s own 4th element."""
-    cached = world.node_kdtree_relief_cache
-    if cached is not None and cached.n == all_points.shape[0]:
-        return cached
-    tree = SpatialIndex(all_points)
-    world.node_kdtree_relief_cache = tree
-    return tree
-
-
 def _classify_terrain_relief(
-    all_points: np.ndarray, all_elevation: np.ndarray, tree: SpatialIndex, sea_level_m: float,
+    all_points: np.ndarray, all_elevation: np.ndarray, tree: node_sampling.NeighborhoodIndex, sea_level_m: float,
     planet_radius_m: float = plates.PLANET_RADIUS_KM * 1000.0,
 ) -> np.ndarray:
     """Per-node terrain class for the Elevation view's "Mountains" / "Plains & Plateaus"
@@ -830,20 +783,16 @@ def _classify_terrain_relief(
     (mutually exclusive, together covering all of it -- matching the toggles' own "the rest of
     the land" framing), `_TERRAIN_NONE` for ocean. The split is on local *relief* (ruggedness),
     not raw elevation -- a high, flat plateau is not a mountain, and a low coastal bluff is not
-    a plain, the same distinction real geomorphology uses. Under the default "kdtree"
-    `node_cloud_resample_mode`, `all_points`/`all_elevation`/`tree` are `_node_cloud_and_tree`'s
-    own (already cached on `World.node_kdtree_cache`), so this builds no second tree; under
-    "healpix", `tree` is `_relief_kdtree`'s real `SpatialIndex` instead (see that function). Only
-    ever called from the Elevation view's own render path, and only when at least one of the
-    two toggles is on -- see render_png's `view == "elevation"` branch -- so an ordinary render
-    (or any other view) never pays this cost."""
+    a plain, the same distinction real geomorphology uses. The search uses the existing
+    small-angle approximation, passing radius in metres divided by planet radius in
+    metres as the dimensionless chord threshold in either sampling mode."""
     n = len(all_points)
     if n == 0:
         return np.zeros(0, dtype=np.uint8)
-    radius_rad = TERRAIN_RELIEF_RADIUS_KM * 1000.0 / float(planet_radius_m)
+    radius_chord = TERRAIN_RELIEF_RADIUS_KM * 1000.0 / float(planet_radius_m)
     # Flat CSR rows rather than a Python list per node (#1042). Every row holds at least the
     # node itself, so no `reduceat` segment is empty.
-    indptr, indices = tree.query_ball_point_csr(all_points, radius_rad)
+    indptr, indices = tree.query_ball_point_csr(all_points, radius_chord)
     near = np.asarray(all_elevation, dtype=np.float64)[indices]
     relief = np.maximum.reduceat(near, indptr[:-1]) - np.minimum.reduceat(near, indptr[:-1])
     is_land = all_elevation > sea_level_m
@@ -897,7 +846,7 @@ HILLSHADE_MAX_MULT = 1.5
 
 
 def _compute_hillshade(
-    all_points: np.ndarray, all_elevation: np.ndarray, tree,
+    all_points: np.ndarray, all_elevation: np.ndarray, tree: node_sampling.NeighborhoodIndex,
     planet_radius_m: float = plates.PLANET_RADIUS_KM * 1000.0,
 ) -> np.ndarray:
     """Per-node brightness multiplier (1.0 = unlit-neutral, i.e. this node's local surface is
@@ -1060,12 +1009,12 @@ def _point_surface_ice(
     *, smooth_sea_ice: bool = True,
 ) -> tuple[np.ndarray, _SurfaceIce, np.ndarray | None, np.ndarray]:
     """Sample bed and ice at true points using the same nearest-node data as the maps."""
-    cloud = _node_cloud_and_tree(world)
+    cloud = _sampled_cloud(world)
     if cloud is None:
         zero = np.zeros_like(bed)
         return bed, _surface_ice(world, fields, xyz, bed, zero, zero, zero, is_ocean, smooth_sea_ice=smooth_sea_ice), None, is_ocean
-    points, elevation, owner, tree = cloud
-    _, idx = tree.query(xyz, workers=plates.query_workers(len(xyz)))
+    points, elevation, owner, sampler = cloud
+    idx = sampler.indices(xyz)
     bed = elevation[idx]
     glacier = _grounded_glacier_depth(world, points, elevation)[idx]
     lake = _display_lake_depth(world)[idx]
@@ -1141,41 +1090,44 @@ def sample_surface_at(world: World, lat_deg: float, lon_deg: float) -> dict:
     }
 
 
-def _hillshade_for_world(world: World, glacier_depth: np.ndarray | None = None) -> np.ndarray | None:
-    """`_compute_hillshade`'s result over the current node cloud, cached on
-    `World.node_hillshade_cache` -- a pure function of the same `(all_points, all_elevation,
-    tree)` `_node_cloud_and_tree` already caches on `World.node_kdtree_cache`, so it's reset
-    alongside it (a node moved or its elevation changed) rather than tracked separately. `None`
-    for an empty world.
-
-    Fits the gradient through the glacier surface or through bare terrain with each node's
-    channel incision subtracted (see `_channel_incision_m`) -- channels are grown by erosion.py
-    in this same step (alongside elevation itself), so this stays in step with the same
-    "reset alongside node_kdtree_cache" invalidation as everything else here, no separate cache
-    needed.
-
-    Needs a real k-nearest-neighbor-capable `cKDTree`, which `_node_cloud_and_tree`'s own 4th
-    element only is under the default "kdtree" `node_cloud_resample_mode` -- under "healpix" it's
-    a `healpix_grid.NodePixelIndex`, which (like `_classify_terrain_relief`'s own radius search)
-    has no such query. Reuses `_relief_kdtree`'s own on-demand real tree/cache in that case, the
-    same workaround `_render_grid_arrays` already applies for terrain relief."""
+def _cached_hillshade(world: World, count: int) -> np.ndarray | None:
+    """A shade-first render can cache brightness without a render tuple (#1374)."""
+    node_sampling.retain_node_count(world, count)
     cached = world.node_hillshade_cache
+    if cached is None:
+        return None
+    mode, radius_m, shade = cached
+    # Mode changes can move the sampled coast beneath ice. Radius changes
+    # scale the horizontal offsets in the slope fit. Neither moves the nodes.
+    if mode != node_sampling.resample_mode(world) or radius_m != planet.radius_m(world):
+        return None
+    return shade
+
+
+def _hillshade_for_world(world: World, glacier_depth: np.ndarray | None = None) -> np.ndarray | None:
+    """Shade the incised bed or grounded ice surface using exact neighbors.
+
+    Cache until geometry, elevation or sea-level controls change. The fitted
+    surface uses the current ocean mask to decide which ice is grounded.
+    """
+    count = len(glacier_depth) if glacier_depth is not None else sum(p.node_count() for p in world.plates)
+    cached = _cached_hillshade(world, count)
     if cached is not None:
         return cached
-    node_cloud = _node_cloud_and_tree(world)
-    if node_cloud is None:
+    fields = _render_nodes(world)
+    if fields is None:
         return None
-    all_points, all_elevation, _all_owner, tree = node_cloud
-    if world.node_cloud_resample_mode == "healpix":
-        tree = _relief_kdtree(world, all_points)
+    all_points, all_elevation, _all_owner = fields
+    tree = node_sampling.neighborhood(world, all_points)
     all_channel_depth = plates.collect_all_channel_depth(world.plates)
     all_channel_width = plates.collect_all_channel_width(world.plates)
     incised_elevation = all_elevation - _channel_incision_m(all_channel_depth, all_channel_width)
     if glacier_depth is None:
         glacier_depth = _grounded_glacier_depth(world, all_points, all_elevation)
     surface = np.where(glacier_depth > 0.0, all_elevation + glacier_depth, incised_elevation)
-    result = _compute_hillshade(all_points, surface, tree, planet_radius_m=planet.radius_m(world))
-    world.node_hillshade_cache = result
+    radius_m = planet.radius_m(world)
+    result = _compute_hillshade(all_points, surface, tree, planet_radius_m=radius_m)
+    world.node_hillshade_cache = (node_sampling.resample_mode(world), radius_m, result)
     return result
 
 
@@ -1261,10 +1213,10 @@ def _render_grid_arrays(
     (confirmed directly: this was the source of a handful of huge false cells smearing all
     the way across the render). _project_offset keeps the corner's longitude unwrapped
     relative to the cell's own center, which a true small step should always permit."""
-    node_cloud = _node_cloud_and_tree(world)
+    node_cloud = _sampled_cloud(world)
     if node_cloud is None:
         return None
-    all_points, all_elevation, all_owner, tree = node_cloud
+    all_points, all_elevation, all_owner, sampler = node_cloud
     all_lake_depth = _display_lake_depth(world)
     all_glacier_depth = _grounded_glacier_depth(world, all_points, all_elevation)
     all_is_volcano = plates.collect_all_volcano_visible(world.plates)
@@ -1273,7 +1225,7 @@ def _render_grid_arrays(
     xyz_chunks, cap_chunks = [], []
     all_terrain_relief = None
     if include_terrain_relief:
-        relief_tree = _relief_kdtree(world, all_points) if world.node_cloud_resample_mode == "healpix" else tree
+        relief_tree = node_sampling.neighborhood(world, all_points)
         all_terrain_relief = _classify_terrain_relief(
             all_points, all_elevation, relief_tree, world.sea_level_m, planet_radius_m=planet.radius_m(world),
         )
@@ -1293,7 +1245,7 @@ def _render_grid_arrays(
         [], [], [], [], [], [], [], [], [], [], [],
     )
     for phi, theta_candidates, world_pts in plates.iter_local_lattice(np.eye(3), spacing_rad=grid_spacing_rad):
-        _, idx = tree.query(world_pts)
+        idx = sampler.indices(world_pts)
         rotated = _rotate(world_pts, view_rotation)
         xy = _project_points(projection, rotated)
         xy_chunks.append(xy)
@@ -1427,7 +1379,7 @@ def _biome_fields(world: World, grid_h: int, grid_w: int, *, smooth_sea_ice: boo
     flat_xyz = world_xyz.reshape(-1, 3)
     shape = (grid_h, grid_w)
 
-    node_cloud = _node_cloud_and_tree(world)
+    node_cloud = _sampled_cloud(world)
     if node_cloud is None:
         elevation_m = np.zeros(shape)
         is_ocean = np.ones(shape, dtype=bool)
@@ -1437,12 +1389,12 @@ def _biome_fields(world: World, grid_h: int, grid_w: int, *, smooth_sea_ice: boo
         is_sea = np.zeros(shape, dtype=bool)
         hillshade = np.ones(shape)
     else:
-        all_points, all_elevation, _owner, tree = node_cloud
+        all_points, all_elevation, _owner, sampler = node_cloud
         all_lake_depth = _display_lake_depth(world)
         all_lake_cap = _display_lake_ice(world)
         all_glacier_depth = _grounded_glacier_depth(world, all_points, all_elevation)
         all_hillshade = _hillshade_for_world(world, all_glacier_depth)
-        _, idx = tree.query(flat_xyz, workers=plates.query_workers(len(flat_xyz)))
+        idx = sampler.indices(flat_xyz)
         elevation_m = all_elevation[idx].reshape(shape)
         lake_depth = all_lake_depth[idx].reshape(shape)
         lake_cap = all_lake_cap[idx].reshape(shape)
@@ -1482,13 +1434,13 @@ def _resource_fields(world: World, grid_h: int, grid_w: int):
     flat_xyz = world_xyz.reshape(-1, 3)
     shape = (grid_h, grid_w)
 
-    node_cloud = _node_cloud_and_tree(world)
+    node_cloud = _sampled_cloud(world)
     if node_cloud is None:
         z = np.zeros(shape)
         return lat_deg, lon_deg, world_xyz, np.ones(shape, dtype=bool), z, z, z, z, z, z
 
-    _all_points, all_elevation, _owner, tree = node_cloud
-    _, idx = tree.query(flat_xyz, workers=plates.query_workers(len(flat_xyz)))
+    _all_points, all_elevation, _owner, sampler = node_cloud
+    idx = sampler.indices(flat_xyz)
     is_ocean = hydrology.sample_is_ocean(world, world_xyz, (all_elevation[idx].reshape(shape)) <= world.sea_level_m)
 
     def resample(collector) -> np.ndarray:
@@ -2517,11 +2469,11 @@ def _render_speckle_view(world: World, projection: str, width: int, height: int,
     backdrop, then overlays one dot per near-sea-level node from the raw plate node cloud
     (like "platesDetail"), coloured by that node's coastal-dither fraction."""
     grid = _render_grid_arrays(world, projection, view_rotation) if world.plates else None
-    node_cloud = _node_cloud_and_tree(world) if world.plates else None
+    node_cloud = _render_nodes(world)
     if grid is None or node_cloud is None:
         return _blank_image(width, height)
 
-    all_points, all_elevation, _owner, _tree = node_cloud
+    all_points, all_elevation, _owner = node_cloud
     node_xy = _project_points(projection, _rotate(all_points, view_rotation))
     canvas = _DotOverlayCanvas(world, grid, [node_xy], width, height, projection, view_rotation)
 
@@ -2663,11 +2615,11 @@ def _nearest_node_indices(world: World, flat_xyz: np.ndarray) -> np.ndarray | No
     """Index into the plates' collected node arrays of the node nearest each of `flat_xyz`,
     looked up in the true (un-rotated) frame -- _project_climate_grid applies view_rotation
     later, at projection time. None for a world with no plates."""
-    node_cloud = _node_cloud_and_tree(world) if world.plates else None
+    node_cloud = _sampled_cloud(world)
     if node_cloud is None:
         return None
-    _all_points, _all_elev, _owner, tree = node_cloud
-    _, idx = tree.query(flat_xyz, workers=plates.query_workers(len(flat_xyz)))
+    _all_points, _all_elev, _owner, sampler = node_cloud
+    idx = sampler.indices(flat_xyz)
     return idx
 
 
@@ -2899,13 +2851,13 @@ def _render_overlay_layer(world: World, layer: str, projection: str, width: int,
     ocean and visible lakes/seas opaque, the client choosing how translucent to draw it. Same
     nearest-node resample onto the biome grid as _render_craton_view."""
     pixels = np.zeros((height, width, 4), dtype=np.uint8)
-    node_cloud = _node_cloud_and_tree(world) if world.plates else None
+    node_cloud = _sampled_cloud(world)
     if node_cloud is None:
         return _encode_image(Image.fromarray(pixels, mode="RGBA"))
-    _points, all_elevation, _owner, tree = node_cloud
+    _points, all_elevation, _owner, sampler = node_cloud
     grid_h, grid_w = biome_grid_dimensions(world.climate_density)
     lat_deg, lon_deg, world_xyz = _biome_grid(grid_h, grid_w)
-    _, idx = tree.query(world_xyz.reshape(-1, 3), workers=plates.query_workers(grid_h * grid_w))
+    idx = sampler.indices(world_xyz.reshape(-1, 3))
     live = [p for p in world.plates if p.node_count() > 0]
     if layer == "cratonLayer":
         craton_m = np.concatenate([p.collect("craton_crust_m") for p in live])[idx]

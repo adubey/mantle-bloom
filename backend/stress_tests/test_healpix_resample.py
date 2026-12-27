@@ -231,8 +231,8 @@ def test_hydrology_sample_is_ocean_healpix_and_kdtree_agree_with_coastal_band_me
     # This is the real number issue #133 asked for. Phase 2 measured ~16% coastal-band mismatch
     # (vs. ~0.03% interior) at the default 1:1 node-count grid sizing -- confirming, not
     # dispelling, the issue's own worry that "nearest node" and "nearest filled HEALPix pixel"
-    # diverge most exactly where is_ocean correctness matters most. Phase 4's `_OCEAN_NSIDE_
-    # OVERSAMPLE=4` (hydrology.py) cut that to ~7% -- better, but still real, so the bound below
+    # diverge most exactly where is_ocean correctness matters most. Phase 4's fourfold
+    # ocean nside (node_sampling.py) cut that to ~7% -- better, but still real, so the bound below
     # has headroom above the measured value rather than being tightened to "prove" accuracy --
     # see docs/profiling.md's "Phase 4" section for the full numbers and the default-flip
     # decision this measurement fed into.

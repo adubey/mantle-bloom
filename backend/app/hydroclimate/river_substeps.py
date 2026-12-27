@@ -45,6 +45,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from .. import node_sampling
 from ..plates import (
     collect_all_breach_notch_depth,
     collect_all_channel_reference_elevation,
@@ -179,14 +180,12 @@ def threatened_mask(world, points: np.ndarray) -> np.ndarray | None:
     water to the ocean, resampled onto this step's `points` the same way `sample_is_ocean`
     resamples the ocean mask. None before the first step, when there is no previous routing.
     A pit among these nodes is a threatened outlet: last step the water here got out."""
-    from . import hydrology
-
     hydro = getattr(world, "hydrology_cache", None)
     flow_target = getattr(hydro, "flow_target", None)
     if hydro is None or flow_target is None or len(hydro.points) == 0 or len(flow_target) != len(hydro.points):
         return None
     exported = exported_to_ocean(flow_target, hydro.is_ocean)
-    idx = hydrology._nearest_hydro_node_idx(hydro, points, getattr(world, "node_cloud_resample_mode", "kdtree"))
+    idx = node_sampling.snapshot_indices(hydro, points, node_sampling.resample_mode(world))
     return exported[idx]
 
 

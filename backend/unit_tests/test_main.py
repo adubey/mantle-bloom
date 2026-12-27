@@ -2864,6 +2864,20 @@ def test_controls_split_method_toggle_and_validation(client, validation_world):
     assert world.split_method == "great_circle"
 
 
+def test_controls_node_cloud_resample_mode_switch_keeps_relief_renderable(client, validation_world):
+    from .quad_fixtures import quad_plate
+
+    world = validation_world
+    world.plates = [quad_plate(1, rows=range(3), n=240, elevation=np.tile([-10., 100., 120., 800.], 3))]
+    params = {"view": "elevation", "width": 100, "height": 50, "show_mountains": True}
+    for mode in ("healpix", "kdtree"):
+        assert client.post("/world/controls", json={"node_cloud_resample_mode": mode}).status_code == 200
+        response = client.get("/world/render", params=params)
+        assert response.status_code == 200
+        assert _decode_image(response.json()).size == (100, 50)
+        assert world.node_kdtree_cache is not None
+
+
 def test_controls_node_cloud_resample_mode_toggle_and_validation(client, validation_world):
     world = validation_world
     assert world.node_cloud_resample_mode == "kdtree"
@@ -4510,3 +4524,23 @@ def test_failed_solve_after_a_mixed_geometry_edit_restores_the_plates(monkeypatc
     assert world.surface_gravity_m_s2 == before[2]
     assert [plate.surface_gravity_m_s2 for plate in world.plates] == gravities
     assert world.atmosphere_pressure_bar == 1.01325
+
+
+def test_failed_gravity_control_restores_hydrology_with_hillshade(monkeypatch, _isolated_session):
+    from app.hydroclimate import climate
+
+    hydro = SimpleNamespace(is_ocean=np.array([True]))
+    world = main.World(seed=1, plates=[], simulate_climate_biomes=True, hydrology_cache=hydro)
+    shade = ("kdtree", world.planet_radius_km * 1000., np.ones(1))
+    world.node_hillshade_cache = shade
+    monkeypatch.setattr(climate, "climate_availability", lambda _: "available")
+
+    def fail(*args, **kwargs):
+        assert world.hydrology_cache is world.node_hillshade_cache is None
+        raise RuntimeError("solve failed")
+
+    monkeypatch.setattr(climate, "compute_climate", fail)
+    with pytest.raises(RuntimeError, match="solve failed"):
+        main._apply_controls_locked(_isolated_session, world, main.ControlsRequest(surface_gravity_m_s2=8.), {})
+    assert world.node_hillshade_cache is shade
+    assert world.hydrology_cache is hydro

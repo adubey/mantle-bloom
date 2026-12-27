@@ -214,6 +214,9 @@ def apply_geometry_transition(
             world.climate_cache = None
         if hasattr(world, "hydrology_cache"):
             world.hydrology_cache = None
+            # Losing the connected ocean mask can change ice grounding even
+            # on a gravity-only edit with unchanged positions and radius (#1374).
+            world.node_hillshade_cache = None
     except Exception:
         restore_snapshot(world, snap)
         raise

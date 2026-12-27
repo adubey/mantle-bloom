@@ -457,7 +457,7 @@ def test_live_water_multiplier_rejects_below_trapped_and_invalidates_caches():
     assert trapped > 0.0
     world.climate_cache = object()
     world.hydrology_cache = object()
-    world.node_hillshade_cache = np.ones(1)
+    world.node_hillshade_cache = ("kdtree", world.planet_radius_km * 1000., np.ones(1))
     before_budget = world.ocean_water_volume_m3
     before_sea = world.sea_level_m
     with pytest.raises(ValueError, match="trapped"):

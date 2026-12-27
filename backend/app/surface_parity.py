@@ -61,12 +61,13 @@ from . import (
     lithosphere,
     magma_transport,
     merge_split,
+    node_sampling,
     persistence,
     plates as plates_mod,
     torque,
     world as world_mod,
 )
-from .hydroclimate import erosion, eustasy, geology, hydrology, stranded_basin_tracking, volcanism
+from .hydroclimate import erosion, eustasy, geology, stranded_basin_tracking, volcanism
 from .elevation_lines import PLANET_RADIUS_KM, line_spacing_rad
 from .plates import Plate
 from .spatial_index import SpatialIndex
@@ -265,10 +266,10 @@ _PLATE_INDEXES = (
     (PlateWithSparseQuadPatch, "_neighbour_indices", "_adjacency_cache", "quad_adjacency"),
     (PlateWithSparseQuadPatch, "_local_boundary_loops", "_local_loops_cache", "quad_boundary_loops"),
 )
-# Module-level world caches: modules that import the helper by name are patched too.
+# Count at the provider boundary so plate delegates and direct calls count once (#1374).
 _WORLD_INDEXES = (
-    ("cached_node_position_tree", "node_position_tree_cache", "world_node_kdtree", (plates_mod, hydrology)),
-    ("cached_node_healpix_index", "node_healpix_index_cache", "world_node_healpix", (plates_mod,)),
+    ("cached_node_position_tree", "node_position_tree_cache", "world_node_kdtree"),
+    ("cached_node_healpix_index", "node_healpix_index_cache", "world_node_healpix"),
 )
 
 
@@ -354,16 +355,16 @@ class Instrumentation:
         instrumentation = self
 
         @functools.wraps(original)
-        def counted(world, points, *args, **kwargs):
-            if world is not None and getattr(world, cache_attr, None) is not None:
-                instrumentation.index_hits[name] += 1
-                return original(world, points, *args, **kwargs)
+        def counted(cache, points, *args, **kwargs):
+            before = getattr(cache, cache_attr, None)
             started = time.perf_counter()
-            try:
-                return original(world, points, *args, **kwargs)
-            finally:
+            index = original(cache, points, *args, **kwargs)
+            if before is not None and before is getattr(cache, cache_attr):
+                instrumentation.index_hits[name] += 1
+            else:
                 instrumentation.index_builds[name] += 1
                 instrumentation.index_build_seconds[name] += time.perf_counter() - started
+            return index
 
         return counted
 
@@ -380,10 +381,9 @@ class Instrumentation:
                 patch(owner, attribute, self._timed(getattr(owner, attribute), bucket))
             for owner, method, cache_attr, name in _PLATE_INDEXES:
                 patch(owner, method, self._counted_method(getattr(owner, method), cache_attr, name))
-            for function, cache_attr, name, modules in _WORLD_INDEXES:
-                counted = self._counted_world(getattr(plates_mod, function), cache_attr, name)
-                for module in modules:
-                    patch(module, function, counted)
+            for function, cache_attr, name in _WORLD_INDEXES:
+                counted = self._counted_world(getattr(node_sampling, function), cache_attr, name)
+                patch(node_sampling, function, counted)
             yield self
         finally:
             for owner, attribute, original in reversed(patches):
