@@ -752,11 +752,11 @@ export function generateWorld(worldId: WorldId, options: GenerateWorldOptions): 
       axial_tilt_deg: axialTiltDeg,
       planet_radius_km: planetRadiusKm,
       surface_gravity_m_s2: surfaceGravityMS2,
-      atmosphere_pressure_bar: atmospherePressureBar,
-      greenhouse_optical_depth: greenhouseOpticalDepth,
       atmosphere_mode: atmosphereMode,
-      co2_ppm: co2Ppm,
-      background_pressure_bar: backgroundPressureBar,
+      // The dialog retains both sets of sliders, but generation accepts only the active pair (#1376).
+      ...(atmosphereMode === "composition"
+        ? { co2_ppm: co2Ppm, background_pressure_bar: backgroundPressureBar }
+        : { atmosphere_pressure_bar: atmospherePressureBar, greenhouse_optical_depth: greenhouseOpticalDepth }),
       ground_albedo_short: groundAlbedoShort,
       ground_albedo_long: groundAlbedoLong,
       vegetation_albedo_short: vegetationAlbedoShort,
@@ -967,6 +967,8 @@ export type PlanetDiagnostics = {
 };
 
 const PLANET_LIVE_WIRE = {
+  planetRadiusKm: "planet_radius_km",
+  surfaceGravityMS2: "surface_gravity_m_s2",
   atmospherePressureBar: "atmosphere_pressure_bar",
   greenhouseOpticalDepth: "greenhouse_optical_depth",
   atmosphereMode: "atmosphere_mode",
@@ -994,7 +996,7 @@ const PLANET_LIVE_WIRE = {
   yearLengthEarthYears: "year_length_earth_years",
   eccentricity: "eccentricity",
   perihelionLongitudeDeg: "perihelion_longitude_deg",
-} as const satisfies Record<Exclude<keyof PlanetValues, "planetRadiusKm" | "surfaceGravityMS2" | "solarMultiplier">, keyof ControlsState>;
+} as const satisfies Record<Exclude<keyof PlanetValues, "solarMultiplier">, keyof ControlsState>;
 
 export const LIVE_PLANET_KEYS = Object.keys(PLANET_LIVE_WIRE) as PlanetLiveKey[];
 

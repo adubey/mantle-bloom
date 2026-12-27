@@ -230,16 +230,24 @@ def test_a_forcing_edit_re_solves_only_a_world_whose_climate_is_current(world, m
     assert len(solves) == 1 and climate.climate_availability(world) == "pending"
 
 
-def test_lunar_edits_only_solve_climate_when_effective_tilt_moves(world, monkeypatch):
+def test_lunar_edits_solve_climate_only_when_tilt_or_tidal_mixing_moves(world, monkeypatch):
     solves = _count_solves(monkeypatch)
-    _apply_controls(world, moon_distance_km=192200)
     _apply_controls(world, moon_wobble_coupling=1)  # zero configured wobble
-    assert solves == []
-    _apply_controls(world, obliquity_wobble_deg=6)
+    _apply_controls(world, moon_distance_km=768800)  # weaker tides: no extra mixing either side
     _apply_controls(world, moon_count=0)
-    assert len(solves) == 2
     _apply_controls(world, moon_size_earth_moons=2)  # still no moon
+    assert solves == []
+    _apply_controls(world, moon_count=1, moon_size_earth_moons=1, moon_distance_km=384400)
+    assert solves == []
+    _apply_controls(world, moon_distance_km=192200)  # T = 8: ocean mixing turns on (#1288)
+    assert len(solves) == 1
+    # One radius-2 moon at Earth's distance is the same T = 8 as one radius-1 moon at half of it.
+    _apply_controls(world, moon_size_earth_moons=2, moon_distance_km=384400)
+    assert len(solves) == 1
+    _apply_controls(world, moon_size_earth_moons=1)  # and off again
     assert len(solves) == 2
+    _apply_controls(world, obliquity_wobble_deg=6, moon_distance_km=192200)  # tilt and mixing: once
+    assert len(solves) == 3
 
 
 def test_an_edit_that_changes_no_forcing_solves_nothing(world, monkeypatch):

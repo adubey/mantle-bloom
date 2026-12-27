@@ -490,6 +490,9 @@ variance-decay gate (no preferred current rotation), tidal range and moon-distan
 and optional moon stabilisation of obliquity. MVS leaves wobble independent because the user
 can set both controls explicitly, and documents that moons do not orbit or collide.
 
+_Follow-up (#1288):_ the mixing operator now exists for tidal forcing above Earth's
+([docs](../docs/simulation-model/oceans.md#tidal-mixing)). This section records the MVS decision.
+
 ### 7. (g) Day length (MVS-1)
 
 Add `World.day_length_hours = 23.9345` (sidereal) and
@@ -761,7 +764,7 @@ Backend touchpoints (provisional; verify names before editing):
 - Moons are a tidal forcing index for coastal **wave** erosion only, not orbiting bodies;
   all moons share a canonical Earth–Moon separation and density, and their gravitational
   influence on obliquity is deferred. Tides are not resolved as waves or range, and no
-  diapycnal ocean mixing is claimed.
+  diapycnal ocean mixing is claimed. (#1288 later added a mixing proxy above Earth forcing.)
 - Wobble is a single sinusoidal obliquity mode averaged with complete-period quadrature;
   precession, eccentricity, nutation and chaotic obliquity are out of scope. The effective
   tilt is an aggregate approximation (Principle 3), not a calendar; at Myr steps it collapses

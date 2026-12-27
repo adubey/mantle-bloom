@@ -1,12 +1,12 @@
 ---
 name: peer-review
-description: Coordinate independent multi-agent reviews on a pull request, RFC, issue, diagnostic setup, or implementation plan across Antigravity, Claude Code, Codex, DeepSeek (DeepInfra via OpenCode), and Muse Code, preferring headless CLI reviewers with open-window fallback and workspace cleanup.
+description: Coordinate independent multi-agent reviews on a pull request, RFC, issue, diagnostic setup, or implementation plan across Antigravity, Claude Code, Codex, and DeepSeek (DeepInfra via OpenCode), preferring headless CLI reviewers with open-window fallback and workspace cleanup.
 ---
 
 # Multi-agent peer review
 
 Use this skill when the user asks an author agent to request independent code reviews from
-other agents (`antigravity`, `claude`, `codex`, `deepseek`, `muse`) with chosen models and reasoning
+other agents (`antigravity`, `claude`, `codex`, `deepseek`) with chosen models and reasoning
 levels, or when an agent is asked to stand by for or perform one of those reviews. `deepseek`
 runs DeepSeek models through DeepInfra using the OpenCode CLI (`opencode`), and also accepts the
 aliases `deepinfra` and `opencode`. For an RFC pull request, reviewers also follow
@@ -44,15 +44,14 @@ POSIX `fcntl`, applicable to macOS and Linux development hosts).
    Use `--model=standard` or `--model=advanced` (on `request` or as `AGENT:standard` /
    `AGENT:advanced`) instead of typing model IDs by hand:
 
-   | Tier | Gemini (`antigravity`) | Codex (`codex`) | Claude (`claude`) | Muse (`muse`) | DeepSeek (`deepseek`) |
-   |---|---|---|---|---|---|
-   | `standard` | `gemini-4-hydrogen-medium` | `gpt-6-luna` | `claude-sonnet-5-6` | `muse-wonder-1.0` | `deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1214` |
-   | `advanced` | `gemini-4-neon-high` | `gpt-6.3-astra` | `claude-opus-5-6` | `muse-wonder-1.0` | `deepinfra/deepseek-ai/DeepSeek-V4-Pro-0813` |
+   | Tier | Gemini (`antigravity`) | Codex (`codex`) | Claude (`claude`) | DeepSeek (`deepseek`) |
+   |---|---|---|---|---|
+   | `standard` | `gemini-4-hydrogen-medium` | `gpt-6-luna` | `claude-sonnet-5-6` | `deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1214` |
+   | `advanced` | `gemini-4-neon-high` | `gpt-6.3-astra` | `claude-opus-5-6` | `deepinfra/deepseek-ai/DeepSeek-V4-Pro-0813` |
 
    In the default headless CLI mode, reviewers are spawned immediately in the background. A
    headless reviewer has no one to approve its commands, so the spawn grants what the brief
    needs:
-   - Muse runs with `--trust-workspace --approval-mode never --disable-request-user-input --json`.
    - `claude -p` gets an allow list (`CLAUDE_REVIEW_ALLOW` in `bin/peer_review.py`),
      `--add-dir` for the state/output directories, scoped `Write`/`Edit` access (`//abs/path`)
      to its local review file `pr-<N>-<slot>-review.md` outside `.git/`, and

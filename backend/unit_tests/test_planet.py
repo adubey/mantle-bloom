@@ -570,6 +570,41 @@ def test_tidal_index_and_erosion_factor_are_monotonic_with_exact_earth_anchor():
         planet.tidal_index(_world(moon_count=1.5))
 
 
+def test_tidal_mixing_law_is_zero_at_earth_bounded_and_monotonic():
+    """#1288: exact zero for T <= 1 (Earth's ocean is the control), saturating above it."""
+    kappa0 = 60.0**2 / (720.0 * 86_400.0)  # derived independently of the module constant
+    assert planet.TIDAL_MIXING_REFERENCE_DIFFUSIVITY_M2_S == pytest.approx(kappa0, rel=1e-15)
+    for t in (0.0, 0.125, 0.999999, 1.0):
+        assert planet.tidal_mixing_factor(t) == 0.0
+    anchors = {2.0: 0.75, 4.0: 1.5, 8.0: 2.1, 32.0: 3 * 31 / 34, 256.0: 3 * 255 / 258}
+    for t, factor in anchors.items():
+        assert planet.tidal_mixing_factor(t) == pytest.approx(factor, rel=1e-12)
+    values = [planet.tidal_mixing_factor(t) for t in (1.0, 1.001, 2.0, 8.0, 32.0, 127.0, 256.0, 1e6)]
+    assert values == sorted(values) and len(set(values)) == len(values)
+    assert planet.tidal_mixing_factor(1.0 + 1e-9) == pytest.approx(1e-9, rel=1e-6)  # continuous at Earth
+    assert planet.tidal_mixing_factor(1e300) <= planet.TIDAL_MIXING_SATURATION
+    assert math.isfinite(planet.tidal_mixing_factor(1.7e308))
+    for bad in (-1.0, float("nan"), float("inf")):
+        with pytest.raises(ValueError):
+            planet.tidal_mixing_factor(bad)
+
+
+def test_tidal_diffusivity_follows_the_lunar_controls_to_their_legal_extremes():
+    assert planet.tidal_diffusivity_m2_s(None) == 0.0
+    assert planet.tidal_diffusivity_m2_s(_world()) == 0.0
+    assert planet.tidal_diffusivity_m2_s(_world(moon_count=0)) == 0.0
+    assert planet.tidal_diffusivity_m2_s(_world(moon_distance_km=768800)) == 0.0
+    half_distance = planet.tidal_diffusivity_m2_s(_world(moon_distance_km=192200))  # T = 8
+    assert half_distance == pytest.approx(planet.TIDAL_MIXING_REFERENCE_DIFFUSIVITY_M2_S * 2.1)
+    extreme = _world(moon_count=4, moon_size_earth_moons=2.0, moon_distance_km=192200)
+    assert planet.tidal_index(extreme) == 4 * 8 * 8
+    kappa = planet.tidal_diffusivity_m2_s(extreme)
+    assert half_distance < kappa < 3 * planet.TIDAL_MIXING_REFERENCE_DIFFUSIVITY_M2_S
+    assert math.isfinite(kappa)
+    # Exchange timescale at the 60 m production layer stays slower than 120-day relaxation.
+    assert 60.0**2 / kappa / 86_400.0 > 120.0
+
+
 def test_lunar_range_and_forcing_use_shared_orbit_and_planet_geometry():
     earth = planet.tidal_range_m(_world())
     assert earth == pytest.approx(0.536, abs=0.001)
@@ -1011,3 +1046,11 @@ def test_wobble_small_nonzero_spans_match_analytic_mean():
         expected = base + amp * math.sin(mid_phase) * (math.sin(0.5 * span) / (0.5 * span))
         actual = planet.effective_axial_tilt_deg(world, elapsed_years=t_end, last_step_years=dt)
         assert actual == pytest.approx(expected, abs=1e-6)
+
+
+def test_erosion_gravity_scale_earth_and_anchors():
+    assert planet.erosion_gravity_scale(None) == 1.0
+    assert planet.erosion_gravity_scale(_world(surface_gravity_m_s2=planet.EARTH_GRAVITY_M_S2)) == 1.0
+    for g_ratio in (0.4, 1.0, 2.0, 3.0):
+        w = _world(surface_gravity_m_s2=g_ratio * planet.EARTH_GRAVITY_M_S2)
+        assert planet.erosion_gravity_scale(w) == pytest.approx(g_ratio, rel=1e-12)

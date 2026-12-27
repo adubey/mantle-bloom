@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Swarm harness: call a headless agent CLI (codex, claude, muse, antigravity, deepseek) with a task.
+"""Swarm harness: call a headless agent CLI (codex, claude, antigravity, deepseek) with a task.
 
 `deepseek` runs DeepSeek models through DeepInfra using the OpenCode CLI (`opencode`).
 
@@ -15,7 +15,7 @@ agent writes go to swarm/<task-id>/out/ there; the caller copies what it wants t
 Usage:
     python3 bin/swarm.py doctor
     python3 bin/swarm.py call --agent codex --task "Generate ..." [--model gpt-6-luna]
-                              [--branch muse/simulation-model-docs] [--worktree-root PATH]
+                              [--branch codex/simulation-model-docs] [--worktree-root PATH]
     python3 bin/swarm.py list
 """
 
@@ -31,8 +31,8 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-AGENTS = ("codex", "claude", "muse", "antigravity", "deepseek")
-DEFAULT_MODELS = {"codex": "gpt-6-luna", "claude": "claude-sonnet-5-6", "muse": "muse-wonder-1.0",
+AGENTS = ("codex", "claude", "antigravity", "deepseek")
+DEFAULT_MODELS = {"codex": "gpt-6-luna", "claude": "claude-sonnet-5-6",
                   "antigravity": "gemini-4-hydrogen-medium",
                   "deepseek": "deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1214"}
 AGENT_BINARIES = {"antigravity": "agy", "deepseek": "opencode"}
@@ -84,16 +84,14 @@ def build_command(agent: str, model: str, worktree: Path, writable: Path, prompt
         cmd = [resolve_binary("claude"), "-p", "--model", model,
                "--output-format", "stream-json", "--verbose", "--add-dir", str(writable),
                "--add-dir", str(worktree)]
-    elif agent == "muse":
-        cmd = [resolve_binary("muse"), "exec", "--workspace", str(worktree),
-               "--model", model, "--trust-workspace", "--approval-mode", "never",
-               "--disable-request-user-input", "--json"]
     elif agent == "deepseek":
         cmd = [resolve_binary("opencode"), "run", "--model", model,
                "--agent", "build", "--format", "json", "--auto", "--archived"]
-    else:  # antigravity
+    elif agent == "antigravity":
         cmd = [resolve_binary("antigravity"), "--model", model,
                "--output-format", "stream-json", "--add-dir", str(writable)]
+    else:
+        raise ValueError(f"Unsupported swarm agent: {agent!r}")
     cmd.append(prompt)
     return cmd
 

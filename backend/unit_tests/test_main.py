@@ -3801,15 +3801,14 @@ def test_planet_generate_and_controls_surface(client):
     assert world.star_temperature_k == 6000.0
     assert world.moon_count == 3
 
-    # Creation-only radius/gravity reject without mutating the world.
+    # Live radius edits rescale the world (#1291); restore Earth radius for checks below.
     before_radius = world.planet_radius_km
-    before_cache = world.climate_cache
-    rejected = client.post("/world/controls", json={"planet_radius_km": 8000.0})
-    assert rejected.status_code == 400
-    assert world.planet_radius_km == before_radius
-    assert world.climate_cache is before_cache
+    resized = client.post("/world/controls", json={"planet_radius_km": 8000.0})
+    assert resized.status_code == 200
+    assert world.planet_radius_km == 8000.0
     same = client.post("/world/controls", json={"planet_radius_km": before_radius})
     assert same.status_code == 200
+    assert world.planet_radius_km == before_radius
 
     # Out-of-range live and generation fields return 400.
     assert client.post("/world/controls", json={"greenhouse_optical_depth": 3.0}).status_code == 400
@@ -3932,9 +3931,11 @@ def test_non_earth_radius_and_gravity_generate_and_invalid_stays_atomic(client):
     state = client.get("/world/controls").json()
     assert state["planet_radius_km"] == 8000.0
     assert state["surface_gravity_m_s2"] == 12.0
-    # Live edits remain creation-only.
-    assert client.post("/world/controls", json={"planet_radius_km": 9000.0}).status_code == 400
-    assert client.post("/world/controls", json={"surface_gravity_m_s2": 10.0}).status_code == 400
+    # Live radius/gravity edits now rescale in place (#1291).
+    assert client.post("/world/controls", json={"planet_radius_km": 9000.0}).status_code == 200
+    assert world.planet_radius_km == 9000.0
+    assert client.post("/world/controls", json={"surface_gravity_m_s2": 10.0}).status_code == 200
+    assert world.surface_gravity_m_s2 == 10.0
 
     before_name = _default_session.name
     before_public = _default_session.is_public
@@ -4017,7 +4018,7 @@ def test_queued_planet_controls_reject_world_dependent_invalid_edits(client):
 
     _default_session.animation_job = ActiveJob()
     try:
-        rejected_radius = client.post("/world/controls", json={"planet_radius_km": 7000.0})
+        rejected_radius = client.post("/world/controls", json={"planet_radius_km": 1000.0})
         assert rejected_radius.status_code == 400
         for plate in world.plates:
             plate.set_fields_on_plate(glacier_depth=np.full(plate.node_count(), 200.0))
