@@ -47,12 +47,14 @@ import threading
 import time
 import traceback
 from collections import deque
-from dataclasses import asdict, dataclass, field, fields, is_dataclass
+from dataclasses import asdict, dataclass, field, is_dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable, Iterator
 
 import numpy as np
+
+from .saved_fields import persisted_field_names
 
 from . import continental_ledger, cratons, lithosphere, persistence, planet, trace
 from .elevation_lines import line_spacing_rad
@@ -374,7 +376,7 @@ def _feed_container(h, value: object, seen: set[int]) -> None:
 def _feed_object(h, value: object, seen: set[int]) -> None:
     h.update(f"obj:{type(value).__module__}.{type(value).__qualname__};".encode())
     if is_dataclass(value):
-        names = [f.name for f in fields(value)]
+        names = persisted_field_names(value)
     elif hasattr(value, "__dict__"):
         # Sorted: a loaded plate's __setstate__ sets its attributes in another order.
         names = sorted(vars(value))

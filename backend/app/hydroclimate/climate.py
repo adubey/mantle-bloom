@@ -8,13 +8,14 @@ carries the previous moisture solve's rainfall for vegetation recycling (RFC 002
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from functools import lru_cache
 from typing import TYPE_CHECKING, Literal
 
 import numpy as np
 
 from .. import climate_status, planet, plates, trace
+from ..saved_fields import OMIT_WHEN_DEFAULT
 from ..spatial_index import SpatialIndex
 from . import _climate_rust, biomes, hydrology
 from .climate_grid import (
@@ -114,6 +115,9 @@ class ClimateForcing:
     # pre-#1290 circular-orbit save.
     eccentricity: float = 0.0
     perihelion_sin_mean: float = 0.0
+    # Extra deep exchange from tides this snapshot's ocean was solved with (#1288). Zero (every
+    # Earth and pre-#1288 save) is left out of saves and replay fingerprints.
+    tidal_diffusivity_m2_s: float = field(default=0.0, metadata={OMIT_WHEN_DEFAULT: True})
 
     @property
     def resolved_ground_gain(self) -> float:
@@ -188,6 +192,7 @@ class ClimateForcing:
             year_length_earth_years=float(getattr(world, "year_length_earth_years", 1.0)),
             eccentricity=float(getattr(world, "eccentricity", 0.0)),
             perihelion_sin_mean=planet.perihelion_sin_mean(world),
+            tidal_diffusivity_m2_s=planet.tidal_diffusivity_m2_s(world),
         )
 
 
@@ -747,6 +752,7 @@ def solve_ocean_climate(
     spectral_gain: float,
     height: int,
     width: int,
+    tidal_diffusivity_m2_s: float = 0.0,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray] | None:
     """Drive the Rust ocean solver from the annual wind and return gridded fields.
 
@@ -827,6 +833,9 @@ def solve_ocean_climate(
         cell_insolation, world=world, spectral_gain=spectral_gain,
     ) - cooling_c
     deep_temp = np.maximum(-1.8, sst_eq - 9.0 * np.cos(mesh.lat_rad) ** 2)
+    params = ocean.CLIMATE_OCEAN_PARAMS
+    if tidal_diffusivity_m2_s > 0.0:  # Earth passes the unchanged production object
+        params = replace(params, tidal_diffusivity_m2_s=tidal_diffusivity_m2_s)
     state = ocean.solve_ocean_spinup(
         mesh,
         wind_e[mesh.wet_indices],
@@ -834,7 +843,7 @@ def solve_ocean_climate(
         sst_eq,
         days=ocean.CLIMATE_OCEAN_SPINUP_DAYS,
         cfl_safety=ocean.CLIMATE_OCEAN_CFL_SAFETY,
-        params=ocean.CLIMATE_OCEAN_PARAMS,
+        params=params,
         deep_temp_c=deep_temp,
         include_surface_velocity=True,
     )
@@ -973,6 +982,7 @@ def compute_climate(
         world, seasonal,
         effective_tilt_deg=effective_tilt, cooling_c=cooling,
         spectral_gain=forcing.spectral_gain, height=height, width=width,
+        tidal_diffusivity_m2_s=forcing.tidal_diffusivity_m2_s,
     )
     if ocean_solution is None:
         mixing = np.full((height, width), 0.5)

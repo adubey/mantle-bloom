@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from app import healpix_grid
+from app import healpix_grid, planet
 from app.hydroclimate import ocean
 
 
@@ -346,3 +346,215 @@ def test_set_wind_stress_clears_stale_ekman_drift():
 
 
 
+
+
+def test_tidal_mixing_reference_thickness_matches_the_production_mixed_layer():
+    """#1288: the tidal law's 60 m reference is part of its calibration; changing the
+    production mixed layer must be an explicit recalibration decision, not a silent drift."""
+    assert planet.TIDAL_MIXING_REFERENCE_THICKNESS_M == ocean.CLIMATE_OCEAN_PARAMS.mixed_layer_depth_m
+    h = ocean.CLIMATE_OCEAN_PARAMS.mixed_layer_depth_m
+    kappa = planet.TIDAL_MIXING_REFERENCE_DIFFUSIVITY_M2_S
+    # Exchange rate kappa/h^2 [1/s] is one e-fold per reference timescale (720 days).
+    assert 1.0 / (kappa / h**2) / 86_400.0 == pytest.approx(planet.TIDAL_MIXING_REFERENCE_TIMESCALE_DAYS)
+
+
+_KAPPA = 1.0e-3  # large so a few weeks give a measurable exchange
+_H = 60.0
+
+
+def _exchange_mesh(depth_m=300.0, nside: int = 4):
+    grid = healpix_grid.build(nside)
+    return ocean.build_ocean_mesh(nside, np.ones(grid.npix, dtype=bool), default_depth_m=depth_m)
+
+
+def _exchange_params(**overrides) -> ocean.OceanParams:
+    """Pure exchange: no radiation, upwelling or lateral diffusion."""
+    base = {"diffusivity_sst_m2_s": 0.0, "sst_relax_timescale_s": 0.0, "upwelling_coeff": 0.0,
+            "mixed_layer_depth_m": _H, "tidal_diffusivity_m2_s": _KAPPA}
+    return ocean.OceanParams(**{**base, **overrides})
+
+
+def _exchange_solver(mesh, params, *, deep=None, eq=None, sst=None):
+    solver = ocean.create_ocean_solver(mesh, params)
+    n = mesh.n_wet
+    solver.set_sst_eq(np.full(n, 100.0) if eq is None else eq)  # warm: tidal source == deep
+    solver.set_deep_temp(np.linspace(-1.0, 6.0, n) if deep is None else deep)
+    solver.set_sst(np.linspace(8.0, 28.0, n) if sst is None else sst)
+    return solver
+
+
+def test_tidal_exchange_matches_the_exponential_law_and_closes_its_ledger():
+    mesh = _exchange_mesh()
+    solver = _exchange_solver(mesh, _exchange_params())
+    deep = solver.get_deep_temp()
+    start = ocean.read_state(solver).sst_c
+    contrast0 = start - deep
+    variance = [np.average(contrast0**2, weights=mesh.area_m2)]
+    for _ in range(4):
+        solver.step(10, 86_400.0)
+        sst = ocean.read_state(solver).sst_c
+        variance.append(np.average((sst - deep) ** 2, weights=mesh.area_m2))
+    elapsed = 40 * 86_400.0
+    decay = np.exp(-_KAPPA * elapsed / _H**2)
+    np.testing.assert_allclose(sst, deep + contrast0 * decay, rtol=0, atol=1e-10)
+    # Variance about the fixed source decays as exp(-2 kappa t / h^2), monotonically.
+    assert np.all(np.diff(variance) < 0.0)
+    assert variance[-1] / variance[0] == pytest.approx(decay**2, rel=1e-10)
+    # Ledger: per column and globally, against an independent analytic value.
+    ledger = solver.get_tidal_deep_exchange()
+    expected = mesh.area_m2 * _H * contrast0 * (1.0 - decay)
+    np.testing.assert_allclose(ledger, expected, rtol=1e-12)
+    np.testing.assert_allclose(ledger, mesh.area_m2 * _H * (start - sst), rtol=1e-12)
+    assert solver.tidal_deep_exchange_integral() == pytest.approx(expected.sum(), rel=1e-12)
+
+
+def test_tidal_exchange_is_independent_of_step_subdivision():
+    mesh = _exchange_mesh()
+    results = []
+    for n_steps in (1, 7, 40):
+        solver = _exchange_solver(mesh, _exchange_params())
+        solver.step(n_steps, 40 * 86_400.0 / n_steps)
+        results.append((ocean.read_state(solver).sst_c, solver.get_tidal_deep_exchange()))
+    for sst, ledger in results[1:]:
+        np.testing.assert_allclose(sst, results[0][0], rtol=1e-12)
+        np.testing.assert_allclose(ledger, results[0][1], rtol=1e-12)
+
+
+def test_tidal_exchange_never_heats_above_equilibrium():
+    """A -1.8 C deep floor under a colder equilibrium must not warm the sea (#1288)."""
+    mesh = _exchange_mesh()
+    n = mesh.n_wet
+    eq = np.linspace(-20.0, -5.0, n)
+    solver = _exchange_solver(mesh, _exchange_params(), deep=np.full(n, -1.8), eq=eq, sst=eq)
+    solver.step(20, 86_400.0)
+    np.testing.assert_array_equal(ocean.read_state(solver).sst_c, eq)
+    assert solver.tidal_deep_exchange_integral() == 0.0
+    # Warm and cold surfaces relax toward the source without overshooting it.
+    sst = np.where(np.arange(n) % 2 == 0, 30.0, -25.0)
+    solver = _exchange_solver(mesh, _exchange_params(tidal_diffusivity_m2_s=1.0), deep=np.full(n, 4.0),
+                              sst=sst)
+    solver.step(3, 86_400.0 * 30)
+    out = ocean.read_state(solver).sst_c
+    assert np.all(out >= np.minimum(sst, 4.0) - 1e-12) and np.all(out <= np.maximum(sst, 4.0) + 1e-12)
+
+
+def test_tidal_zero_coefficient_and_disabled_sst_leave_no_trace():
+    mesh = _exchange_mesh()
+    off = _exchange_solver(mesh, _exchange_params(tidal_diffusivity_m2_s=0.0))
+    off.step(5, 86_400.0)
+    start = np.linspace(8.0, 28.0, mesh.n_wet)
+    np.testing.assert_array_equal(ocean.read_state(off).sst_c, start)
+    np.testing.assert_array_equal(off.get_tidal_deep_exchange(), np.zeros(mesh.n_wet))
+    assert off.tidal_deep_exchange_integral() == 0.0
+    frozen = _exchange_solver(mesh, _exchange_params(advect_sst=False))
+    frozen.step(5, 86_400.0)
+    np.testing.assert_array_equal(ocean.read_state(frozen).sst_c, start)
+    assert frozen.tidal_deep_exchange_integral() == 0.0
+
+
+@pytest.mark.parametrize(("depth", "kwargs", "eligible"), [
+    (119.999, {}, False), (120.0, {}, True), (120.001, {}, True),
+    (np.nan, {}, False), (np.nan, {"min_depth_m": 150.0}, True),
+    (5.0, {"min_depth_m": 120.0}, True),
+    (2.0, {"mixed_layer_depth_m": 0.5, "min_depth_m": 1.0}, True),  # layer clamps to 1 m
+    (1.9, {"mixed_layer_depth_m": 0.5, "min_depth_m": 1.0}, False),
+])
+def test_tidal_eligibility_uses_the_normalised_depth_and_layer(depth, kwargs, eligible):
+    mesh = _exchange_mesh(depth_m=depth)
+    solver = _exchange_solver(mesh, _exchange_params(**kwargs))
+    assert np.all(solver.get_tidal_eligible_mask() == eligible)
+    solver.step(2, 86_400.0)
+    assert (solver.tidal_deep_exchange_integral() > 0.0) is eligible
+
+
+def test_tidal_and_upwelling_share_the_prescribed_source_without_changing_currents():
+    nside = 8
+    mask = _hemispheric_basin_mask(nside, -90.0, 30.0, -50.0, 60.0)
+    mesh = ocean.build_ocean_mesh(nside, mask, default_depth_m=300.0)
+    lat = mesh.lat_rad
+    wind_e = -10.0 * np.cos(3.0 * lat)
+    wind_n = np.zeros(mesh.n_wet)
+    eq = 2.0 + 26.0 * np.cos(lat) ** 2
+    deep = eq - 8.0 * np.cos(lat)
+    common = {"gravity_m_s2": 0.04, "ekman_surface_coeff": 0.02, "upwelling_coeff": 5.0,
+              "sst_relax_timescale_s": 120.0 * 86_400.0}
+    solvers = []
+    for kappa in (0.0, _KAPPA):
+        solver = ocean.create_ocean_solver(mesh, ocean.OceanParams(tidal_diffusivity_m2_s=kappa, **common))
+        solver.set_wind_cells(wind_e, wind_n)
+        solver.set_sst_eq(eq)
+        solver.set_deep_temp(deep)
+        solver.set_sst(eq)
+        solvers.append(solver)
+    off, on = solvers
+    dt_s = off.max_stable_dt(0.35)
+    assert on.max_stable_dt(0.35) == dt_s
+    off.step(1, dt_s)
+    on.step(1, dt_s)
+    a, b = ocean.read_state(off), ocean.read_state(on)
+    assert np.any(a.upwelling_m_s > 0.0)  # upwelling was really exercised
+    weight = -np.expm1(-_KAPPA * dt_s / _H**2)
+    source = np.minimum(deep, eq)
+    np.testing.assert_allclose(b.sst_c, a.sst_c - weight * (a.sst_c - source), rtol=0, atol=1e-12)
+    np.testing.assert_allclose(on.get_tidal_deep_exchange(), mesh.area_m2 * _H * (a.sst_c - b.sst_c),
+                               rtol=1e-9, atol=1e-3)
+    for _ in range(5):
+        off.step(1, dt_s)
+        on.step(1, dt_s)
+    a, b = ocean.read_state(off), ocean.read_state(on)
+    for field in ("eta_m", "u_n", "u_east", "u_north", "divergence_s", "upwelling_m_s"):
+        np.testing.assert_array_equal(getattr(a, field), getattr(b, field))
+    np.testing.assert_array_equal(on.get_deep_temp(), deep)  # tides never write the source
+
+
+def test_tidal_diffusivity_is_validated_and_accessors_return_copies():
+    mesh = _exchange_mesh()
+    for bad in (-1.0, float("nan"), float("inf")):
+        with pytest.raises(ValueError):
+            ocean.create_ocean_solver(mesh, _exchange_params(tidal_diffusivity_m2_s=bad))
+    solver = _exchange_solver(mesh, _exchange_params())
+    solver.step(1, 86_400.0)
+    before = solver.tidal_deep_exchange_integral()
+    for getter in (solver.get_tidal_deep_exchange, solver.get_deep_temp):
+        array = getter()
+        array[:] = -999.0
+        assert not np.any(getter() == -999.0)
+    assert solver.tidal_deep_exchange_integral() == before
+
+
+def test_forced_tidal_column_keeps_a_sustained_response_that_grows_with_mixing():
+    """#1288 B1: with radiation on, cooling must persist and be monotonic, not fade to zero."""
+    mesh = _exchange_mesh(nside=2)
+    n = mesh.n_wet
+    relax_s, dt_s = 120.0 * 86_400.0, 10.0 * 86_400.0
+    by_kappa = []
+    for kappa in (4.0e-5, 1.0e-4, 1.7e-4):
+        solver = _exchange_solver(mesh, _exchange_params(tidal_diffusivity_m2_s=kappa,
+                                                         sst_relax_timescale_s=relax_s),
+                                  deep=np.full(n, 16.0), eq=np.full(n, 25.0), sst=np.full(n, 25.0))
+        expected, cooling = 25.0, []
+        for days in range(10, 721, 10):
+            solver.step(1, dt_s)
+            relaxed = (expected + dt_s / relax_s * 25.0) / (1.0 + dt_s / relax_s)
+            expected = 16.0 + (relaxed - 16.0) * np.exp(-kappa * dt_s / _H**2)
+            if days in (180, 360, 720):
+                sst = ocean.read_state(solver).sst_c
+                np.testing.assert_allclose(sst, expected, rtol=1e-12)
+                cooling.append(25.0 - sst[0])
+        assert 0.0 < cooling[0] <= cooling[1] <= cooling[2]
+        by_kappa.append(cooling)
+    assert np.all(np.diff(np.array(by_kappa), axis=0) > 0.0)  # more mixing, more cooling, always
+
+
+def test_tidal_exchange_uses_the_substep_length_when_transport_subcycles():
+    """Strong lateral diffusion forces SST substeps; the weight must use their length (#1288)."""
+    mesh = _exchange_mesh()
+    n = mesh.n_wet
+    dt_s = 10 * 86_400.0
+    params = _exchange_params(diffusivity_sst_m2_s=2.0e7)
+    cell_area = mesh.area_m2[0]
+    assert params.diffusivity_sst_m2_s * 4 * dt_s / cell_area > 0.45  # more than one substep
+    solver = _exchange_solver(mesh, params, deep=np.full(n, 4.0), sst=np.full(n, 20.0))
+    solver.step(1, dt_s)  # uniform SST: diffusion moves nothing, so only the tide acts
+    np.testing.assert_allclose(ocean.read_state(solver).sst_c, 4.0 + 16.0 * np.exp(-_KAPPA * dt_s / _H**2),
+                               rtol=1e-12)

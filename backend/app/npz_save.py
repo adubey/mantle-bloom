@@ -44,6 +44,7 @@ import numpy as np
 
 from . import healpix_grid
 from .save_errors import CorruptSaveError, SaveFormatError, UnsupportedSaveVersionError
+from .saved_fields import persisted_field_names
 from .sparse_quad_patch import PlateWithSparseQuadPatch
 from .world import World
 
@@ -230,7 +231,7 @@ def freeze(value, path: str, arrays: dict):
         cls = type(value)
         return {
             "__dc__": f"{cls.__module__}.{cls.__qualname__}",
-            "fields": {f.name: freeze(getattr(value, f.name), f"{path}.{f.name}", arrays) for f in dataclasses.fields(value)},
+            "fields": {n: freeze(getattr(value, n), f"{path}.{n}", arrays) for n in persisted_field_names(value)},
         }
     if isinstance(value, (list, tuple)):
         if path == "world/stats_history" and isinstance(value, list) and value and all(isinstance(v, dict) for v in value):

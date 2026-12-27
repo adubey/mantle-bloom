@@ -286,6 +286,31 @@ def test_compute_climate_activates_the_rust_ocean_solver(monkeypatch):
     assert not np.any(fields.current_v[~fields.is_ocean])
 
 
+@pytest.mark.parametrize(("moon_distance_km", "active"), [(384_400.0, False), (768_800.0, False), (192_200.0, True)])
+def test_only_excess_tidal_forcing_changes_the_ocean_parameters(monkeypatch, moon_distance_km, active):
+    """Earth and weaker tides hand the solver the unchanged production object (#1288)."""
+    from app import planet
+    from app.hydroclimate import ocean
+
+    world = _world(seed=9, num_plates=8, steps=0)
+    world.moon_distance_km = moon_distance_km
+    seen = []
+    original = ocean.solve_ocean_spinup
+
+    def spy(*args, **kwargs):
+        seen.append(kwargs["params"])
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(ocean, "solve_ocean_spinup", spy)
+    fields = climate.compute_climate(world, *climate.grid_dimensions(world.climate_density))
+
+    assert fields.forcing.tidal_diffusivity_m2_s == planet.tidal_diffusivity_m2_s(world)
+    if active:
+        assert seen[0].tidal_diffusivity_m2_s == planet.tidal_diffusivity_m2_s(world) > 0.0
+    else:
+        assert seen[0] is ocean.CLIMATE_OCEAN_PARAMS
+
+
 def test_moisture_uses_connected_ocean_and_solved_sst(monkeypatch):
     from app.hydroclimate import climate_moisture, hydrology
 
@@ -293,7 +318,8 @@ def test_moisture_uses_connected_ocean_and_solved_sst(monkeypatch):
     monkeypatch.setattr(hydrology, "sample_is_ocean", lambda world, xyz, fallback, **_: xyz[..., 0] > 0)
     captured = []
 
-    def solved(world, seasonal, *, effective_tilt_deg, cooling_c, spectral_gain, height, width):
+    def solved(world, seasonal, *, effective_tilt_deg, cooling_c, spectral_gain, height, width,
+               tidal_diffusivity_m2_s):
         lat_deg = climate._build_grid(height, width)[0]
         row = climate.compute_heating_index(lat_deg, effective_tilt_deg, 1.0)
         baseline = climate.compute_ocean_temperature_baseline(

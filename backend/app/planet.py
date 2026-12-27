@@ -114,6 +114,15 @@ PRESSURE_FACTOR_RANGE = (0.5, 2.0)
 # Moons/tides (RFC 0025 §6/§10).
 TIDAL_EROSION_GAIN = 0.5
 TIDAL_EROSION_FACTOR_RANGE = (0.25, 4.0)
+# Tidal diapycnal mixing (#1288). A tuned proxy, not a resolved dissipation budget: the model has
+# no stratification or deep circulation that could say how much tidal power reaches the mixed
+# layer. Earth (T = 1) keeps the existing calibrated ocean; only excess forcing adds exchange.
+TIDAL_MIXING_REFERENCE_THICKNESS_M = 60.0   # equals ocean.CLIMATE_OCEAN_PARAMS.mixed_layer_depth_m
+TIDAL_MIXING_REFERENCE_TIMESCALE_DAYS = 720.0   # design choice: six radiative relaxation times
+TIDAL_MIXING_SATURATION = 3.0   # additional exchange saturates at 3x the reference
+TIDAL_MIXING_REFERENCE_DIFFUSIVITY_M2_S = (
+    TIDAL_MIXING_REFERENCE_THICKNESS_M**2 / (TIDAL_MIXING_REFERENCE_TIMESCALE_DAYS * 86_400.0)
+)
 
 # Year-length single-pole response (RFC 0025 §8/§10).
 YEAR_TAU_LAND_YEARS = 0.05
@@ -1099,6 +1108,24 @@ def tidal_range_m(world: "World | None") -> float:
     )
 
 
+def tidal_mixing_factor(tidal_index_value: float) -> float:
+    """Dimensionless extra vertical-exchange strength above Earth's tidal forcing (#1288).
+
+    f(T) = 3 x / (3 + x) with x = max(T - 1, 0): exactly 0 at and below Earth (the existing
+    ocean calibration is the control), about x just above it, bounded by 3 for any T.
+    """
+    t = float(tidal_index_value)
+    if not math.isfinite(t) or t < 0.0:
+        raise ValueError(f"tidal index must be finite and nonnegative, got {tidal_index_value}")
+    x = max(t - 1.0, 0.0)
+    return float(TIDAL_MIXING_SATURATION * (x / (TIDAL_MIXING_SATURATION + x)))
+
+
+def tidal_diffusivity_m2_s(world: "World | None") -> float:
+    """Additional diapycnal diffusivity from lunar tides, in m^2/s (#1288). Zero at Earth."""
+    return float(TIDAL_MIXING_REFERENCE_DIFFUSIVITY_M2_S * tidal_mixing_factor(tidal_index(world)))
+
+
 def tidal_erosion_factor(tidal_index_value: float) -> float:
     """Coastal wave-erosion multiplier from the tidal index (RFC 0025 §6).
 
@@ -1389,7 +1416,7 @@ def validity_warnings(world: "World | None") -> list[str]:
             )
     tidal = tidal_index(world)
     if tidal > 32.0:
-        warnings.append("Tidal forcing exceeds the original 0–32 range. Wave erosion is extrapolated.")
+        warnings.append("Tidal forcing exceeds the original 0–32 range. Wave erosion and ocean mixing are extrapolated.")
     if tidal_erosion_factor(tidal) == TIDAL_EROSION_FACTOR_RANGE[1]:
         warnings.append("Wave erosion is capped at 4×. Lunar tidal range can still increase.")
     if _field(world, "moon_wobble_coupling", 0.0) > 0.0:

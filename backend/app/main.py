@@ -3116,6 +3116,7 @@ def _climate_forcing_key(world: World) -> tuple:
         atmo.pressure_bar,
         atmo.greenhouse_optical_depth,
         planet.effective_axial_tilt_deg(world),
+        planet.tidal_diffusivity_m2_s(world),  # lunar ocean mixing (#1288); 0 at and below Earth
         peri,
     )
 
