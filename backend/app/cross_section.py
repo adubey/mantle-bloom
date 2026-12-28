@@ -905,6 +905,13 @@ def _draw_slab_layer(
     image.paste(layer, (0, 0), mask)
 
 
+def volcano_masks(fields: dict[str, np.ndarray]) -> tuple[np.ndarray, np.ndarray]:
+    """Use the same visible and active vents for the cut and its explorer (#1316, #1318)."""
+    return plates.volcano_display_masks(
+        fields["is_volcano"], fields.get("volcano_marker", False), fields["volcano_active_years_remaining"],
+    )
+
+
 def _world_surface(world) -> tuple[np.ndarray, dict[str, np.ndarray], np.ndarray]:
     """Return one plate-major snapshot of active node centers and fields."""
     live_plates = [plate for plate in world.plates if plate.node_count()]
@@ -1868,11 +1875,7 @@ def render_png_base64(
     hm = np.maximum(sampled["mantle_lithosphere_thickness_m"].astype(float), 0.0)
     glacier = np.maximum(sampled["glacier_depth"].astype(float), 0.0)
     lag = sampled["moho_thermal_lag_c"].astype(float)
-    physical_volcano = sampled["is_volcano"].astype(bool)
-    marker = sampled.get("volcano_marker", np.zeros(len(physical_volcano), dtype=bool))
-    volcano, active_vent = plates.volcano_display_masks(
-        physical_volcano, marker, sampled["volcano_active_years_remaining"],
-    )
+    volcano, active_vent = volcano_masks(sampled)
     sea_level = float(world.sea_level_m)
     elev_km = (elev - sea_level) / 1000.0
     hc_km = hc / 1000.0

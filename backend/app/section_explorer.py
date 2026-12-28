@@ -211,8 +211,7 @@ def _catalog(world, xyz, fields):
     sinking.sort(key=lambda s: (s.kind != "convergent", any(by_id[i].crust_type != "oceanic" for i in s.pair)))
     live = sorted(_plume_sites(world), key=lambda s: (s.kind != "tail", s.number))
     breaks = sorted(_fault_sites(world, by_id), key=lambda s: (-s.length, s.number))
-    visible, active = plates.volcano_display_masks(
-        fields["is_volcano"], fields.get("volcano_marker", False), fields["volcano_active_years_remaining"])
+    visible, active = cs.volcano_masks(fields)
     settings = ([s for s in sinking if s.kind == "convergent"] +
                 [s for s in live if s.kind == "tail"] + [s for s in fronts if s.kind == "divergent"])
     vents = _vent_indices(xyz, visible, active, radius, settings)

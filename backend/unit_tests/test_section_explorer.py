@@ -61,6 +61,18 @@ def test_missing_data_and_stage_boundaries():
     assert not list(ex._plume_sites(world))
 
 
+def test_marker_only_vent_is_visible_but_never_active():
+    world = SimpleNamespace(plates=[], node_density=1., elapsed_years=0.)
+    fields = {
+        "is_volcano": np.array([False, True, False]),
+        "volcano_marker": np.array([True, True, False]),
+        "volcano_active_years_remaining": np.ones(3),
+    }
+    catalog, active = ex._catalog(world, np.eye(3), fields)
+    assert sorted(catalog.vents) == [0, 1]
+    np.testing.assert_array_equal(active, [False, True, False])
+
+
 def test_wrap_grouping_and_activity_preference():
     xyz = np.array([[1., 0., 0.], [1., 0., 0.], [0., 1., 0.]])
     active = np.array([False, True, False])
