@@ -71,3 +71,17 @@ is a projection, not a measured step time.
 
 A gateway opening or closing, save/reload, rainfall and biome effects, basin water and heat
 residuals, early-refresh triggers, and nside 32. No accuracy tolerances have been set.
+
+## Replay A/B of the model change (preregistration)
+
+Written before the runs. Control is `origin/main` at `e65899cc`; experiment is this branch. Saves:
+`earth-etopo2022-settled.bloom` and `mantle-bloom-seed443034896-67400000y.bloom`, 30 steps of
+10,000 years each (`bin/debug/replay_ocean_reuse.py`), arms run one after the other.
+
+- Primary: median step time falls by at least 0.6 s (projection 0.8 s).
+- Accuracy, mean over steps: SST RMSE over shared ocean cells at most 0.3 °C, current RMSE at
+  most 10% of RMS current.
+- Reported without a threshold: land air temperature and rainfall differences.
+- Expected full solves: about one step in five.
+
+No accuracy tolerance was given by the project owner; these limits are the author's proposal.

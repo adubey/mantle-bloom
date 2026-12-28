@@ -4,8 +4,11 @@ from __future__ import annotations
 
 import numpy as np
 
-from app import healpix_grid
-from app.hydroclimate import ocean, ocean_reuse
+from app import healpix_grid, persistence
+from app.hydroclimate import climate, ocean, ocean_reuse
+from app.world import World
+
+from .quad_fixtures import globe_plate
 
 NSIDE = 4
 OMEGA = ocean.DEFAULT_OCEAN_OMEGA_RAD_S
@@ -85,3 +88,14 @@ def test_a_new_coast_carries_the_rest_unchanged_and_fills_new_water():
     for face, key in enumerate(zip(mesh.wet_indices[mesh.cell_i], mesh.wet_indices[mesh.cell_j])):
         if key in old:
             assert start["initial_u_n"][face] == old[key]
+
+
+def test_a_saved_world_keeps_the_refresh_schedule_and_solution():
+    world = World(seed=1, plates=[globe_plate("continental", elevation=-500.0)], climate_density=0.5)
+    climate.publish_climate(world, climate.compute_climate(world, *climate.grid_dimensions(world.climate_density)))
+    memory = world.climate_cache.ocean_memory
+
+    loaded = persistence.load_world_bytes(persistence.save_world_bytes(world)).climate_cache.ocean_memory
+    assert (loaded.full_step, loaded.full_elapsed_years) == (memory.full_step, memory.full_elapsed_years)
+    for name in ("wet_indices", "eta_m", "u_n", "sst_c", "full_wind_east"):
+        np.testing.assert_array_equal(getattr(loaded, name), getattr(memory, name))
