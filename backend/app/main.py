@@ -52,6 +52,7 @@ from . import (
     client_frames,
     continent_layout,
     cross_section as cross_section_view,
+    section_explorer,
     debug_worlds,
     faults,
     geodesic,
@@ -2217,6 +2218,19 @@ def map_layers(world_id: str, layers: str) -> dict:
         raise HTTPException(status_code=400, detail=f"unknown map layers {layers!r}; choices are {map_layer_data.LAYERS}")
     with session.lock:
         return map_layer_data.layer_data(_require_world(session), wanted)
+
+
+@app.get("/worlds/{world_id}/cross-section/profile")
+def section_profile(world_id: str, category: section_explorer.Category = "auto", index: int = 0):
+    """Sample the selected feature, both maps and the cut at a single revision."""
+    session = _session_or_404(world_id)
+    with session.lock:
+        world = _require_world(session)
+        try:
+            result = section_explorer.explore(world, category, index)
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return {"revision": session.feed.revision(), **result}
 
 
 @app.get("/worlds/{world_id}/cross-section")
