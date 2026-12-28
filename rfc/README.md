@@ -27,7 +27,7 @@ Withdrawn RFCs are archived in [abandoned/](abandoned/).
 | [0014](abandoned/0014-lake-water-volume-and-freezing.md) | Lakes conserve their water: in-step fill-spill-merge, seasonal freezing and water-surface temperature (abandoned) | Withdrawn (owner decision; original G7 criterion unmet, G8 incomplete) |
 | [0015](0015-frozen-water-in-physical-units.md) | Frozen water in physical units: glacier mass balance, ice flow and meltwater, freezing lakes and rivers, ocean ice and polar snow | Implemented (2026-11-27) |
 | [0016](abandoned/0016-effective-land-water-store.md) | Land water: a root-zone store, groundwater loss and exchange, and a river inventory | Withdrawn (2026-12-25; owner decision after #1285 / PRs #1293, #1294) |
-| [0018](0018-plates-split-along-weak-open-paths.md) | Plates split along weak paths that are pulling apart | Accepted (revised 2026-11-14: rift lines placed by whole-plate pull replace cell-by-cell damage bands after #894; revised 2026-11-14: damage bands replace the eigensolve candidate search after #848 and #876; gates are D0–D3. Earlier revision 2026-11-09) |
+| [0018](0018-plates-split-along-weak-open-paths.md) | Plates split along weak paths that are pulling apart | Accepted (revised 2026-12-27 for rift validation under slab-driven flow) |
 | [0019](abandoned/0019-conservative-atmospheric-moisture.md) | Conserve atmospheric moisture in diagnostic rain and transport | Withdrawn (superseded by 0022) |
 | [0020](0020-ux-telemetry-and-experiments.md) | Logging & Experimentation | Draft |
 | [0021](abandoned/0021-plate-force-calibration.md) | Plates are driven by their slabs: correct and calibrate the plate forces and the rifting knobs together | Withdrawn (2026-12-27, superseded by 0023) |
@@ -89,13 +89,11 @@ replacing its force-and-damage route. Earlier, it was revised to reject a static
 damage-driven local cuts that may link into rift segments; see
 [`analysis/issue480/`](../analysis/issue480/README.md).
 
-RFC 0018 is accepted for diagnosis gates to replace the great-circle split choice. Its
-2026-11-14 revisions propose rift strain stored in each cell. Each plate's forces place one rift
-line across the section carrying the largest pull, along the cheapest path through the rock's
-strength. A rift grows along the line from its weakest point, thins and softens it, and the plate
-splits when the intact remainder fails (#894 showed that straining cells one by one follows the
-weakest rock and spreads). This replaces the earlier graph cut, whose measured implementations and exact
-shortcuts stayed far above the runtime gate (#848) and whose validity checks measured geometry rather than load (#876).
+RFC 0018's rift lines shipped in [#950](https://github.com/adubey/mantle-bloom/pull/950).
+The viewer selects them for fresh worlds. RFC 0018 owns calibration under RFC 0023's
+slab forces. Start with [#969](https://github.com/adubey/mantle-bloom/issues/969) at 1 and
+0.5 Myr, then compare the development settings and freeze before held-out realism and
+runtime checks. Great-circle splitting remains the paired control.
 It draws on RFC 0010's failed minimum-cut, detected-route and damage work (#487, #699), and on
 #770's finding that weaker pseudo-suture route cost alone did not reduce tiny breakups. RFC 0010 was withdrawn on 2026-12-04 on the owner's
 decision, ahead of this RFC's gates settling; RFC 0018 owns the rift question now. Tracking issue: [#797](https://github.com/adubey/mantle-bloom/issues/797).
