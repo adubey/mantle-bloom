@@ -84,7 +84,7 @@ export interface SectionProfile {
   crust: number[];
   base: number[];
   owners: number[];
-  slabs: { source: number; front: number; top: Point[]; base: Point[]; crust_fraction: number }[];
+  slabs: { source: number; front: number; top: Point[]; base: Point[]; window: Point; incoming_crust_km: number | null; crust_fraction: number }[];
   terrain: string;
   local: (Trace & { id: number; selected: boolean })[];
   world_map: string;

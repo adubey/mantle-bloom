@@ -103,7 +103,8 @@ def test_projected_slab_dip_datum_and_scale(angle):
     world = SimpleNamespace(plates=list(by_id.values()), slab_ribbons=rows)
     surface = np.full_like(ex.DISTANCE, 3.)
     catalog = ex.Catalog([front], [front], [], [], np.array([]), [])
-    slab, = ex._crossings(world, frame, catalog, surface, surface + 7)
+    fields = {"plate_id": np.array([1]), "crustal_thickness_m": np.array([7000.])}
+    slab, = ex._crossings(world, frame, catalog, surface, ex.cKDTree([front.center]), fields)
     assert slab["top"][0] == [0, 3]
     x, z = slab["top"][-1]
     assert (z - 3) / x == pytest.approx(np.cos(np.radians(angle)), abs=.02)
@@ -134,7 +135,8 @@ def test_offscreen_slow_trench_agrees_with_overview(monkeypatch):
 
     monkeypatch.setattr(ex.cs, "_sample_fields", sample)
     surface = np.zeros_like(ex.DISTANCE)
-    slab, = ex._crossings(world, frame, catalog, surface, surface)
+    fields = {"plate_id": np.array([1]), "crustal_thickness_m": np.zeros(1)}
+    slab, = ex._crossings(world, frame, catalog, surface, ex.cKDTree(xyz), fields)
     segment = ex.cs._ribbon_section_segments(world, frame)[0]
     assert segment.front_id == slab["front"]
     assert slab["top"][0] == [-320., 6.]
@@ -158,7 +160,9 @@ def test_slip_sign_and_fault_eligibility():
     by_id = _plates()
     by_id[1].omega[1] = -1e-9
     sliding = replace(_front(), attached_side=-1, boundary_class="transform")
-    assert ex._front_site(sliding, by_id, .001, 6371).slip == pytest.approx(.6371)
+    site = ex._front_site(sliding, by_id, .001, 6371)
+    cut = ex._supported_cut(site, 6371, ex.cKDTree(site.trace), np.ones(3), by_id)
+    assert cut.slip == pytest.approx(.6371)
     world = SimpleNamespace(faults=None)
     assert not list(ex._fault_sites(world, by_id))
     fault = SimpleNamespace(active=True, boundary=False, plate_id=1, fault_id=7,
@@ -168,3 +172,44 @@ def test_slip_sign_and_fault_eligibility():
     assert site.number == 7 and site.dip == 52
     fault.boundary = True
     assert not list(ex._fault_sites(world, by_id))
+
+
+def test_near_parallel_cut_cannot_see_past_either_strike_end():
+    # The trench is outside B. Its underside would project back into the
+    # window but the closest end of this short contact is still beyond B.
+    site = ex._front_site(_front(), _plates(), .001, 6371)
+    frame = ex._cut(site, 6371)
+    for sign in (-1, 1):
+        angle = sign * 514 / 6371
+        hit = np.array([np.cos(angle), np.sin(angle), 0.])
+        tangent = np.array([-np.sin(angle), np.cos(angle), 0.])
+        normal = .1 * tangent + np.sqrt(.99) * np.array([0., 0., 1.])
+        strike = np.cross(hit, normal)
+        trace = np.array([hit + a * strike for a in [-.01, 0., .01]])
+        short = replace(site, center=hit, right=normal, trace=trace)
+        lo, hi = ex._strike_window(frame, short, hit, sign * 514., tangent)
+        assert lo > hi
+
+
+def test_incoming_crust_excludes_overriding_plate_and_missing_source():
+    xyz = np.array([[1., 0., 0.], [1., .01, 0.], [1., .005, 0.]])
+    tree = ex.cKDTree(xyz)
+    fields = {"plate_id": np.array([2, 1, 1]), "crustal_thickness_m": np.array([75000., 10000., 12000.])}
+    for thickness in (75000., 4000.):
+        fields["crustal_thickness_m"][0] = thickness
+        assert ex._incoming_crust(tree, fields, 1, xyz[0], 6371) == 11.
+        assert ex._incoming_crust(tree, fields, 3, xyz[0], 6371) is None
+
+
+def test_prefer_supported_crossing_when_midpoint_misses_second_plate():
+    by_id = _plates()
+    front = ex._front_site(_front(), by_id, .001, 6371)
+    # Only the last vertex on this bent trace actually separates the pair.
+    trace = front.trace.copy()
+    trace[1] = np.array([np.cos(.05), -np.sin(.05), 0.])
+    site = replace(front, trace=trace, center=trace[1])
+    xyz = np.repeat(trace, 2, axis=0)
+    xyz[:, 1] += np.tile([-.02, .02], len(trace))
+    owners = np.array([1, 1, 1, 1, 1, 2])
+    cut = ex._supported_cut(site, 6371, ex.cKDTree(xyz), owners, by_id)
+    np.testing.assert_allclose(cut.center, trace[2])

@@ -89,11 +89,13 @@ it("identifies a recorded vent without asserting its origin and labels sketches 
 it("puts a shallow-dip arc sketch above the slab and omits it when there is no wedge", async () => {
   const slab = profile({
     kind: "convergent", category: "slab", lower: 21, pair: [21, 29],
-    slabs: [{ front: 28, source: 21, top: [[0, 5], [300, 161]], base: [[-35, 67], [265, 223]], crust_fraction: .1 }],
+    slabs: [{ front: 28, source: 21, top: [[0, 5], [300, 161]], base: [[-35, 67], [265, 223]], window: [-45, 289], incoming_crust_km: 7, crust_fraction: .1 }],
   });
   globalThis.fetch = async () => Response.json(slab);
   const { container, rerender } = render(view());
   await screen.findByText(/plate 29 toward B/);
+  screen.getByText("Unclear");
+  assert.ok(container.querySelector('clipPath rect[x="-45"][width="334"]'));
   click("Lesson");
   const transform = container.querySelector("ellipse")?.parentElement?.getAttribute("transform");
   assert.ok(transform);

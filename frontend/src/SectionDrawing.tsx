@@ -15,12 +15,21 @@ function SlabBand({ slab, hatch }: { slab: Slab; hatch: string }) {
     x + (base[i][0] - x) * crust_fraction, z + (base[i][1] - z) * crust_fraction,
   ]);
   const body = band(top, base);
-  return <>
+  const clip = useId();
+  const [left, right] = slab.window;
+  return <g clipPath={"url(#" + clip + ")"}>
+    <defs><clipPath id={clip}><rect x={left} y="-25" width={right - left} height="325"/></clipPath></defs>
     <polygon points={body} fill="#396686" stroke="#223b58" strokeWidth="1.4"/>
     <polygon points={body} fill={"url(#" + hatch + ")"}/>
     <polygon points={band(top, crust)} fill="#9be5e7"/>
     <polyline points={top.join(" ")} fill="none" stroke="#d8fffe" strokeWidth="1.5"/>
-  </>;
+  </g>;
+}
+
+function sides(data: SectionProfile) {
+  const [a, b] = data.pair ?? [data.owners[40], data.owners[80]];
+  const [left, right] = data.lower === b ? [b, a] : [a, b];
+  return [data.owners[40] === left ? left : null, data.owners[80] === right ? right : null];
 }
 
 function Layers({ data }: { data: SectionProfile }) {
@@ -29,9 +38,10 @@ function Layers({ data }: { data: SectionProfile }) {
   const sinking = new Set(data.slabs.map(s => s.source));
   // The smoothed front and nearest-node ownership can differ by a sample
   // spacing. End the arriving colour at the trench, where the ribbon starts.
+  const supported = !sides(data).includes(null);
   const arriving = (i: number) => {
     const owner = data.owners[i];
-    if (data.lower !== null && data.pair?.includes(owner) && sinking.has(data.lower)) return i < 60;
+    if (supported && data.lower !== null && data.pair?.includes(owner) && sinking.has(data.lower)) return i < 60;
     return sinking.has(owner);
   };
   // Keep the arriving and descending portions of the same plate recognisable.
@@ -72,6 +82,7 @@ function ArcMelt({ data }: { data: SectionProfile }) {
   const candidates = [];
   for (let i = 4; i < data.base.length - 4; i++) {
     const x = i * 5 - 300;
+    if (x - 15 < slab.window[0] || x + 15 > slab.window[1]) continue;
     const left = roofAt(slab.top, x - 15), right = roofAt(slab.top, x + 15);
     if (left === undefined || right === undefined) continue;
     const floor = Math.min(left, right, 280);
@@ -126,8 +137,7 @@ function SurfaceMarks({ data }: { data: SectionProfile }) {
 export function SectionDrawing({ data, lesson }: View) {
   const id = useId();
   const mantle = id + "mantle", gold = id + "gold", hatch = id + "hatch";
-  const [a, b] = data.pair ?? [data.owners[20], data.owners[100]];
-  const reverse = data.lower === b;
+  const [a, b] = sides(data);
   return <svg role="img" aria-label="Section A to B, 300 kilometres below sea level, equal horizontal and vertical scale"
     viewBox="-356 -53 672 397" className="section-drawing">
     <defs>
@@ -159,7 +169,7 @@ export function SectionDrawing({ data, lesson }: View) {
       {[0, 100, 200, 300].map(z => <text key={z} x="-309" y={z + 6}>{z}</text>)}
     </g>
     <g textAnchor="middle" fill="white" fontWeight="600">
-      <text x="-202" y="-17">Plate {reverse ? b : a}</text><text x="202" y="-17">Plate {reverse ? a : b}</text>
+      <text x="-202" y="-17">{a === null ? "Unclear" : "Plate " + a}</text><text x="202" y="-17">{b === null ? "Unclear" : "Plate " + b}</text>
       <text x="-290" y="329">A</text><text x="0" y="329">Depth below sea level</text><text x="290" y="329">B</text>
     </g>
   </svg>;
@@ -229,7 +239,10 @@ function describe(data: SectionProfile, context: Setting | null) {
 export function SiteDescription({ data, lesson }: View) {
   const context = setting(data);
   return <div className="section-note">
-    <div><b>Model</b><p>{describe(data, context)}</p></div>
+    <div><b>Model</b><p>{describe(data, context)}</p>
+      {sides(data).includes(null) && <p>Unclear side · the sampled plate 100 km from the crossing differs from the recorded contact.</p>}
+      {data.slabs.some(s => s.incoming_crust_km === null) && <p>Where incoming crust is unknown, only the slab mantle is drawn.</p>}
+    </div>
     {lesson && context && <div className="section-sketch">
       <VolcanoSketch kind={context}/>
       <div><b>{settings[context][0]} · sketch, not to scale</b>

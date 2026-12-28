@@ -70,11 +70,8 @@ def _front_site(front, by_id, spacing, radius):
     trace, _, normal, *_ = info
     center = trace[len(trace) // 2]
     right = unit_tangent(center, normal)
-    other = b if first == a else a
-    relative = np.cross(by_id[first].omega - by_id[other].omega, center)
-    slip = float(relative @ np.cross(center, right)) * radius * 1e5
     return Site(front.boundary_class, int(front.front_id), center, right, trace,
-                None if lower is None else int(lower), (int(a), int(b)), slip, length=front.length_m)
+                None if lower is None else int(lower), (int(a), int(b)), length=front.length_m)
 
 
 def _plume_sites(world):
@@ -223,22 +220,42 @@ def _cut(site, radius):
                    arc_length_km=600., depth_km=300., ve=1.)
 
 
-def _trench_columns(world, frame, offsets, surface, crust):
-    """Sample off-screen trenches and incoming columns together, without clamping to A/B."""
+def _trench_depths(world, frame, offsets, surface):
+    """Sample off-screen trenches together, without clamping to A/B."""
     positions = np.asarray(offsets)
     heights = np.interp(positions, DISTANCE, surface)
-    thickness = np.interp(positions, DISTANCE, crust - surface)
     outside = np.abs(positions) > DISTANCE[-1]
     if outside.any():
         angle = positions[outside, None] / frame.planet_radius_km
         points = np.cos(angle) * frame.plane_axis + np.sin(angle) * frame.along_axis
         sample, _, _ = cs._sample_fields(world, points)
         heights[outside] = (world.sea_level_m - sample["elevation"]) / 1000
-        thickness[outside] = sample["crustal_thickness_m"] / 1000
-    return heights[::2], np.maximum(thickness[1::2], 0.)
+    return heights
 
 
-def _slab_profile(world, frame, site, rows, start, direction, anchor, veneer):
+def _incoming_crust(tree, fields, source, hit, radius):
+    """Use only nearby lower-plate nodes, never a blend with upper crust (#1318)."""
+    neighbours = np.asarray(tree.query_ball_point(hit, 150 / radius), dtype=int)
+    local = neighbours[fields["plate_id"][neighbours] == source]
+    if not len(local):
+        return None
+    return max(0., float(np.median(fields["crustal_thickness_m"][local])) / 1000)
+
+
+def _strike_window(frame, front, hit, start, tangent):
+    # A near-parallel cut can project the underside hundreds of kilometres
+    # back past the trench. Limit the entire body at both ends of strike.
+    strike = np.cross(front.center, front.right)
+    signed = front.trace @ strike
+    along = float(tangent @ strike)
+    radius = frame.planet_radius_km
+    at = float(hit @ strike)
+    left = cs._exit_run_km(at, signed.min(), signed.max(), -along, radius)
+    right = cs._exit_run_km(at, signed.min(), signed.max(), along, radius)
+    return max(float(start - left), -300.), min(float(start + right), 300.)
+
+
+def _slab_profile(world, frame, site, rows, start, direction, anchor, veneer, window):
     """Project a ribbon along the cut. The mantle inventory excludes arriving crust."""
     upper = next(p for p in world.plates if p.plate_id in site.pair and p.plate_id != site.lower)
     fallback = slabs.compute_dips_rad(upper.crust_type == "continental")[1]
@@ -255,36 +272,19 @@ def _slab_profile(world, frame, site, rows, start, direction, anchor, veneer):
                  if rows.area_m2[s.row] > 0 and s.z_top_m / 1000 + anchor < frame.depth_km]
     if not thickness or np.mean(thickness) <= 0:
         return None
-    thick = float(np.mean(thickness)) + veneer
-    # Oblique cuts can leave the finite strike before reaching the bottom.
-    if abs(direction) < 1 - 1e-8:
-        signed = site.trace @ np.cross(site.center, site.right)
-        angle = start / frame.planet_radius_km
-        hit = math.cos(angle) * frame.plane_axis + math.sin(angle) * frame.along_axis
-        tangent = cs._project_world_to_section(frame, hit)[2]
-        along = float(tangent @ np.cross(site.center, site.right)) * math.copysign(1., direction)
-        strike = float(hit @ np.cross(site.center, site.right))
-        limit = cs._exit_run_km(strike, signed.min(), signed.max(), along, frame.planet_radius_km)
-        if limit < 1e-6:
-            return None
-        keep = np.searchsorted(abs(x - start), limit)
-        if keep < len(x):
-            if keep == 0:
-                return None
-            z[keep] = np.interp(limit, abs(x - start), z)
-            x[keep] = start + math.copysign(limit, direction)
-            x, z = x[:keep + 1], z[:keep + 1]
+    thick = float(np.mean(thickness)) + (veneer or 0.)
     # Mitre in the true dip plane. Stretching both faces into the section
     # preserves vertical thickness even for oblique cuts (#1318).
     bx, bz = lower_face((x - start) * direction, z, thick)
     bx = start + bx / direction
-    if not _reaches_window(x, z, bx, bz, frame.depth_km):
+    if not _reaches_window(x, z, bx, bz, frame.depth_km, window):
         return None
     return {"source": site.lower, "front": site.number, "top": _pairs(x, z),
-            "base": _pairs(bx, bz), "crust_fraction": round(float(veneer / thick), 4)}
+            "base": _pairs(bx, bz), "window": window, "incoming_crust_km": veneer,
+            "crust_fraction": round((veneer or 0.) / thick, 4)}
 
 
-def _reaches_window(x, z, bx, bz, depth):
+def _reaches_window(x, z, bx, bz, depth, window):
     # Test the part of each face above the section floor, including the two
     # end caps. SVG then clips the retained polygons to the exact viewport.
     xs = np.r_[x, bx[::-1], x[0]]
@@ -292,14 +292,14 @@ def _reaches_window(x, z, bx, bz, depth):
     visible = list(xs[zs <= depth])
     for i in np.flatnonzero(np.diff(zs <= depth)):
         visible.append(xs[i] + (xs[i + 1] - xs[i]) * (depth - zs[i]) / (zs[i + 1] - zs[i]))
-    return bool(visible) and max(visible) >= DISTANCE[0] and min(visible) <= DISTANCE[-1]
+    return bool(visible) and max(visible) >= window[0] and min(visible) <= window[1]
 
 
 def _pairs(x, y):
     return np.round(np.column_stack([x, y]), 3).tolist()
 
 
-def _crossings(world, frame, catalog, surface, crust):
+def _crossings(world, frame, catalog, surface, tree, fields):
     if not catalog.sinking:
         return []
     rows = cs._group_ribbons_by_front(world.slab_ribbons)
@@ -315,12 +315,16 @@ def _crossings(world, frame, catalog, surface, crust):
         direction = float(unit_tangent(hit, front.right) @ tangent)
         if abs(direction) <= cs.SLAB_STRIKE_PARALLEL_COS:
             continue
-        crossings.append((front, start, direction))
-        offsets.extend((start, start - math.copysign(100., direction)))
-    anchors, veneers = _trench_columns(world, frame, offsets, surface, crust)
+        window = _strike_window(frame, front, hit, start, tangent)
+        if window[0] >= window[1]:
+            continue
+        veneer = _incoming_crust(tree, fields, front.lower, hit, frame.planet_radius_km)
+        crossings.append((front, start, direction, veneer, window))
+        offsets.append(start)
+    anchors = _trench_depths(world, frame, offsets, surface)
     result = []
-    for (front, start, direction), anchor, veneer in zip(crossings, anchors, veneers, strict=True):
-        profile = _slab_profile(world, frame, front, rows[front.number], start, direction, anchor, veneer)
+    for (front, start, direction, veneer, window), anchor in zip(crossings, anchors, strict=True):
+        profile = _slab_profile(world, frame, front, rows[front.number], start, direction, anchor, veneer, window)
         if profile:
             result.append(profile)
     return result
@@ -393,10 +397,36 @@ def _map_lines(frame, catalog, selected):
     return local, global_lines
 
 
-def _profile(world, catalog, site, xyz, fields):
-    frame = _cut(site, planet.radius_km(world))
+def _supported_cut(site, radius, tree, owners, by_id):
+    """Prefer a central vertex that actually separates the named plates (#1318)."""
+    if site.pair is None:
+        return site
+    left, right = site.pair
+    if site.lower == right:
+        left, right = right, left
+    trace = site.trace
+    directions = np.array([unit_tangent(point, site.right) for point in trace])
+    angles = np.array([-200., -100., 100., 200.]) / radius
+    points = (trace[:, None, :] * np.cos(angles)[:, None] +
+              directions[:, None, :] * np.sin(angles)[:, None])
+    _, indices = tree.query(points.reshape(-1, 3))
+    matches = owners[indices].reshape(-1, 4) == [left, left, right, right]
+    # Favour both near sides over a good score on only the far samples.
+    score = matches @ np.array([1, 3, 3, 1])
+    best = min(np.flatnonzero(score == score.max()), key=lambda i: abs(i - len(trace) // 2))
+    center, normal = trace[best], directions[best]
+    relative = np.cross(by_id[left].omega - by_id[right].omega, center)
+    slip = float(relative @ np.cross(center, normal)) * radius * 1e5
+    return replace(site, center=center, right=normal, slip=slip)
+
+
+def _profile(world, catalog, selected, xyz, fields):
+    radius = planet.radius_km(world)
+    tree = plates.cached_node_position_tree(world, xyz)
+    site = _supported_cut(selected, radius, tree, fields["plate_id"], faults.plate_by_id(world))
+    frame = _cut(site, radius)
     terrain, surface, crust, base, owners = _terrain(world, frame)
-    local, lines = _map_lines(frame, catalog, site)
+    local, lines = _map_lines(frame, catalog, selected)
     return {
         "position": _map_point(site.center), "bearing": round(bearing_deg(site.center, site.right), 2),
         "kind": site.kind, "id": site.number, "lower": site.lower, "pair": site.pair,
@@ -404,7 +434,7 @@ def _profile(world, catalog, site, xyz, fields):
         "context_id": site.context_id,
         "footprint_km": site.footprint,
         "surface": surface.round(3).tolist(), "crust": crust.round(3).tolist(), "base": base.round(3).tolist(),
-        "owners": owners, "slabs": _crossings(world, frame, catalog, surface, crust),
+        "owners": owners, "slabs": _crossings(world, frame, catalog, surface, tree, fields),
         "terrain": terrain, "local": local, "lines": lines,
         "world_map": _global_map(world, xyz, fields, not catalog.fronts),
         "plumes": [{"position": _map_point(s.center), "kind": s.kind, "id": s.number}

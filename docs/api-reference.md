@@ -1049,7 +1049,10 @@ reports a nearby setting within 150 km of a trace vertex or plume tail. `context
 
 - `surface`, `crust` and `base` are depths below sea level in km. Together with plate IDs
   in `owners`, they cover −300 through +300 km at 5 km intervals. Each item in `slabs`
-  carries top and base polylines in (distance, depth) km and the carried crust fraction.
+  carries top and base polylines in (distance, depth) km, the visible horizontal interval
+  `window` in km along the cut, and the carried crust fraction. Apply the interval to both
+  faces and the crust. `incoming_crust_km` is the median of lower-plate nodes within
+  150 km of the crossing, or null when the drawing has only the ribbon mantle.
 - `terrain` and `world_map` are base64 JPEGs. `local` traces use kilometres right and down
   from the centre of the 840 × 560 km map. World `lines`, `plumes` and example `settings`
   use longitude and latitude on an equirectangular map. Locators show a sample of large
