@@ -69,7 +69,7 @@ describe("effectiveMapView", () => {
   it("leaves every view that needs no climate alone", () => {
     const independent: MapView[] = [
       "elevationTessellated", "crossSection", "platesDetail", "resources", "soilQuality",
-      "plateInspector", "platesAndFaults", "hc", "hm", "craton", "plumes",
+      "plateInspector", "platesAndFaults", "riverInspector", "craton", "plumes",
     ];
     for (const view of independent) {
       assert.equal(effectiveMapView(view, "off"), view, view);

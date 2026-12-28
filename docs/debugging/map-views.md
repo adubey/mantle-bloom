@@ -1,15 +1,10 @@
 # Debug map views
 
-These views appear under Map View → "Debug >" when the page is loaded with
-[`?deb`](debug-ui.md#the-deb-url-flag).
-
-Like every other render view, most of these are just `GET /worlds/{world_id}/render?view=...` PNGs (see
-[api-reference.md](../api-reference.md)'s `/worlds/{world_id}/render`), billed the same as any render and
-carrying no simulation side effects. Three of the ten entries in the group --
-**Plate Inspector**, **Rivers**, and **Lake Inspector** -- are client-rendered JSON views
-instead; they're primarily feature/inspection tools rather than diagnostic-metric views, but
-they still live behind `?deb` because they were built alongside this tooling and haven't been
-promoted to the always-visible "Maps" group.
+In an admin session, load the page with [`?deb`](debug-ui.md#the-deb-url-flag) and
+open **Map View → Debug**. Most entries, including **Resources** (`resources`) and
+**Soil Quality** (`soilQuality`), request a PNG from
+[`GET /worlds/{world_id}/render?view=...`](../api-reference.md).
+The browser draws **Plate Inspector** and **Lake Inspector** from JSON.
 
 ## Speckle (coastal-dither) overlay
 
@@ -273,8 +268,8 @@ the writer behind an audit clip (`probe_craton_clips.py`) and the cause of a mer
 
 ## Plate Inspector, Rivers, Lake Inspector, Plates & Faults
 
-The remaining four entries in the "Debug >" group are documented as their own feature views,
-not here:
+**Plate Inspector** and **Lake Inspector** are in **Debug**. **Rivers** and
+**Plates & Faults** are in **Maps** and work without `?deb`.
 
 - **Plate Inspector** (`GET /worlds/{world_id}/plates`, `frontend/src/PlateInspector.tsx`) plots every
   plate's nodes and outline client-side and reports the same motion / shape / overlap numbers
@@ -285,7 +280,6 @@ not here:
 - **Rivers** and **Lake Inspector** (`GET /worlds/{world_id}/rivers` / `GET /worlds/{world_id}/lakes`,
   `RiverInspector.tsx` / `LakeInspector.tsx`) render flow networks and lake basins from raw
   JSON -- see
-  [simulation-model/lakes-and-rivers.md](../simulation-model/lakes-and-rivers.md) and
   [simulation-model/lakes-and-rivers.md](../simulation-model/lakes-and-rivers.md).
 - **Plates & Faults** (`GET /worlds/{world_id}/faults`, `GET /worlds/{world_id}/earthquakes`,
   `frontend/src/PlatesAndFaults.tsx`) merges plate outlines with the fault-trace and
@@ -293,9 +287,6 @@ not here:
   ocean/lake layer (cratons show through it), and clicking the legend's Cratons row isolates
   the cratons the way a fault-type row isolates that regime -- see
   [simulation-model/maps-and-inspectors.md](../simulation-model/maps-and-inspectors.md).
-
-All four are primarily inspection/feature tools rather than pathology-hunting diagnostics, but
-all four currently require `?deb` to reach, same as the views above.
 
 <a id="plate-inspector-fields"></a>
 ### Plate Inspector diagnostic fields

@@ -6,7 +6,7 @@
 
 ## Views at a glance
 
-A planet is too much to take in at once, so the app cuts it into views. Each view answers one question. The combined view answers the everyday question: what does this world look like? Other views strip the world down to one thing at a time, such as rain alone, crust thickness alone, or plates alone.
+A planet is too much to take in at once, so the app cuts it into views. Each view answers one question. The combined view answers the everyday question: what does this world look like? Other views strip the world down to one thing at a time, such as rainfall, rivers, or plate boundaries.
 
 Most flat maps are drawn on a wrapping map projection that keeps areas fair, so a desert's size on screen matches its share of the planet. The globe views instead draw the planet's own tiles as a turning ball that you can drag. Dragging or zooming never changes the world. It only changes where you stand to look at it.
 
@@ -20,35 +20,30 @@ The climate views show temperature, rain, wind, currents, and humidity one at a 
 
 A world only has that moment while it works climate out. Turn **climate and biomes** off in Controls and the world keeps moving its plates and reshaping its land, but its weather stops, so the last weather no longer fits the land. The app then does not show it: the biome, combined, and climate views are unavailable (the app falls back to the elevation map, and says why), the point inspector leaves climate rows blank, and lakes, rivers, and oceans drawn from the old weather disappear from the maps. The land, plates, and glaciers keep drawing. Turning climate back on does not bring the old weather back. The world is marked as waiting, and one step with climate on works out weather for where the land is now.
 
-Deeper views show one hidden thing at a time: plates, crust thickness, mantle-layer thickness, plumes, cratons, resources, and soil quality. The lithosphere page explains the rock views. Debug views exist too, such as one that colours each patch by whether it gained or lost height last step, and one that colours it by which process last touched it. Those two are the fastest way to see erosion and mountain building pull in opposite directions.
-
 ## Finding the inspectors
 
-The inspectors are not in the main Map View list, and they are not available to every reader. They need an **admin session** — the owner's own signed-in session, as on a local instance — plus the debug flag. With an admin session active, add `?deb` to the end of the page address, then open **Map View → Debug**, where Plate Inspector, Rivers, Lake Inspector, and Plates & Faults live alongside the diagnostic views. Without an admin session the Debug group never appears, no matter what the address says, and the inspectors appear to be missing. That gate is the most common confusion with them.
+Choose **Map View → Maps → Plates & Faults** to see where plates meet and where earthquakes occur. Choose **Rivers** in the same group to trace a river and check how much water it carries.
+
+To open **Plate Inspector**, **Lake Inspector**, **Resources**, or **Soil Quality**, use an admin session and click **Debug...** in the sidebar. This adds `?deb` to the address and reveals **Map View → Debug**. The same group includes Cratons, Plumes, and maps that show where the land gained or lost height and which process last changed it.
 
 ![The Plate Inspector selected in the Map View control, with the inspector open beside it.](../img/user-guide/plate-inspector-ui.png)
 
-*The Map View control reads "Plate Inspector" once it is chosen from the Debug group.*
-
-![The Map View menu open at the Debug group, showing Plate Inspector, Rivers, Lake Inspector, and Plates & Faults.](../img/user-guide/dropdown-debug-inspectors.png)
-
-*The open Map View menu at its Debug group, with all four inspector entries visible. The menu is drawn by the operating system, and this shot was captured from the screen in a desktop browser.*
-
+*On this seed 42 world, the Map View control shows Plate Inspector selected from Debug.*
 
 ## The inspectors
 
 Maps show patterns. Inspectors answer questions about one thing.
 
-The **Plate Inspector** is covered in [Plates](plates.md#the-plate-inspector). The **River Inspector** lists and draws the river network and reports how much water each reach carries. The **Lake Inspector** shows each lake, its level, its spill point, and the family of lakes above and below it. The **Plates and Faults** view lays plate outlines over cracks inside plates and recent shakes, so you can see how boundary quakes and interior faults differ.
+The **Plate Inspector** is covered in [Plates](plates.md#the-plate-inspector). The **River Inspector** lists and draws the river network and reports how much water each reach carries. The **Lake Inspector** shows each lake, its level, its spill point, and the family of lakes above and below it. The **Plates & Faults** view lays plate outlines over cracks inside plates and recent shakes, so you can see how boundary quakes and interior faults differ.
 
-The cross-section view cuts the planet along a great circle from `350 km` down to the `2,890 km` core–mantle boundary (with a dashed `660 km` transition zone horizon; both depths and the horizon labels scale with the world's radius on non-Earth planets, as does the arc length so the angular wedge stays the same) and shows the radial rock columns under the line: surface, crust, mantle lithosphere, upper and lower mantle, dipping subducting slabs (with hatched flat-slab segments), and sinking slab volume symbols below. It is the best companion to [Lithosphere](lithosphere.md), because it turns the thickness maps and slab records into one side-view picture you can point at.
+The **Mantle cross-section** view cuts the planet along a great circle from `350 km` down to the `2,890 km` core–mantle boundary (with a dashed `660 km` transition zone horizon; both depths and the horizon labels scale with the world's radius on non-Earth planets, as does the arc length so the angular wedge stays the same) and shows the radial rock columns under the line: surface, crust, mantle lithosphere, upper and lower mantle, dipping subducting slabs (with hatched flat-slab segments), and sinking slab volume symbols below. It is the best companion to [Lithosphere](lithosphere.md), because it shows how thick the crust and mantle lithosphere are along the line.
 
 ## Reading maps well
 
-Read in pairs. Height with rain explains deserts. Crust thickness with height explains odd flat highlands. Wind with currents explains warm and dry coasts. If two maps seem to disagree, check that the world has not been stepped between looks, because each step rewrites the weather while the ground barely changes.
+Read in pairs. Height with rain explains deserts. A mantle cross-section through a high plateau shows how thick the crust is beneath it. Wind with currents explains warm and dry coasts. If two maps seem to disagree, check that the world has not been stepped between looks, because each step rewrites the weather while the ground barely changes.
 
 Ice edges are smoothed on the maps so coasts and ice fronts read cleanly. That smoothing is drawing only. The stored ice in the world keeps its true jagged edge.
 
 ## Try it
 
-Open one mountain belt in four views in this order: elevation, rain, crust thickness, combined. By the fourth map you should be able to say why the belt is high, which side is wet, and what lives there.
+Open one mountain belt in four views in this order: elevation, rain, mantle cross-section, combined. By the fourth map you should be able to say why the belt is high, which side is wet, and what lives there.
