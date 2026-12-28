@@ -259,3 +259,137 @@ def test_queued_animation_keeps_slot_after_request_cleanup(catalog, client):
             assert _load(client, c, 3).status_code == 503
         finally:
             a.finish_animation_operation(lambda: None)
+
+
+def test_full_budget_rejects_warm_invalid_inspector_and_animation_without_eviction(catalog, client):
+    a, b, c = catalog
+    for seed, session in enumerate(catalog):
+        _load(client, session, seed)
+    a.is_public = True
+    assert main._worker_warm(a.world_id) == {"warmed": False}
+    assert client.get(_path(a, "cross-section?plane_angle_deg=999")).status_code == 400
+    params = {"view": "temperature", "step_years": 100, "num_frames": 2}
+    assert client.post(_path(a, "animate"), json=params).status_code == 409
+    assert a.world is None
+    with b.lock, c.lock:
+        params["view"] = "plates"
+        assert client.post(_path(a, "animate"), json=params).status_code == 503
+        assert not a.operation_busy() and a.get_animation_job() is None
+    assert b.world is not None and c.world is not None
+
+
+def test_rollback_keeps_slot_until_fallback_load_finishes(catalog, client, monkeypatch):
+    a, b, c = catalog
+    _load(client, a, 1)
+    _load(client, b, 2)
+    held = a.world
+    monkeypatch.setattr(a.checkpoint_store, "load_hosted_summary", lambda: None)
+
+    def fallback(session, *, restore_run_status):
+        assert not restore_run_status and session.world is held
+        assert _load(client, c, 3).status_code == 503
+        return True
+
+    with a.lock, b.lock:
+        main._checkpoint_service.rollback_hosted_world(a, fallback)
+
+
+def test_unlocked_inspector_pins_its_world_until_return(catalog, client, monkeypatch):
+    a, b, c = catalog
+    _load(client, a, 1)
+    _load(client, b, 2)
+    entered, release = threading.Event(), threading.Event()
+
+    def nearest(*_args):
+        entered.set()
+        assert release.wait(5)
+        return 7
+
+    monkeypatch.setattr(main.plates, "nearest_plate_id", nearest)
+    with ThreadPoolExecutor(1) as pool, b.lock:
+        read = pool.submit(client.get, _path(a, "plate_at?lat_deg=0&lon_deg=0"))
+        try:
+            assert entered.wait(5)
+            assert _load(client, c, 3).status_code == 503
+            assert client.delete(f"/worlds/{a.world_id}").status_code == 409
+        finally:
+            release.set()
+        assert read.result().json() == {"plate_id": 7}
+
+
+@pytest.mark.parametrize("stale", ["generation", "revision"])
+def test_stale_disk_summary_never_permits_eviction(catalog, client, stale):
+    a, b, c = catalog
+    _load(client, a, 1)
+    _load(client, b, 2)
+    store = a.checkpoint_store
+    if stale == "generation":
+        store.save_world(a.world)
+    else:
+        store.save_hosted_summary({**store.load_hosted_summary(), "revision": "01234567-9"})
+    with b.lock:
+        assert _load(client, c, 3).status_code == 503
+    assert a.world is not None
+
+
+def test_reader_waits_for_its_own_eviction_and_reservations_stay_bounded(catalog, client, monkeypatch):
+    a, b, c = catalog
+    _load(client, a, 1)
+    _load(client, b, 2)
+    a.checkpoint_dirty = True
+    entered, release, waiting = threading.Event(), threading.Event(), threading.Event()
+    registry = main._registry
+    save = a.checkpoint_store.save_world
+    wait = registry._eviction_done.wait
+
+    def blocked(world):
+        entered.set()
+        assert release.wait(5)
+        save(world)
+
+    def observe(*args, **kwargs):
+        waiting.set()
+        return wait(*args, **kwargs)
+
+    monkeypatch.setattr(a.checkpoint_store, "save_world", blocked)
+    monkeypatch.setattr(registry._eviction_done, "wait", observe)
+    with ThreadPoolExecutor(2) as pool:
+        incoming = pool.submit(_load, client, c, 3)
+        try:
+            assert entered.wait(5)
+            read = pool.submit(client.get, _path(a, "rivers"))
+            assert waiting.wait(2)
+            occupied = {s.world_id for s in catalog if s.world is not None} | registry._pins.keys()
+            assert len(occupied) == registry.max_worlds
+        finally:
+            release.set()
+        assert incoming.result().status_code == read.result().status_code == 200
+    assert sum(s.world is not None for s in catalog) == 2
+
+
+def test_background_animation_owns_pin_after_disconnect(catalog, client, monkeypatch):
+    from unit_tests.test_main import _post_streaming_then_disconnect
+
+    a, b, c = catalog
+    _load(client, a, 1)
+    _load(client, b, 2)
+    release = threading.Event()
+    started = []
+
+    def recording(session, _req, _rotation, job):
+        started.append(threading.current_thread())
+        job.publish_progress('{"frame": 1}\n', frame=1, elapsed_years=100, seconds_per_step=None)
+        release.wait(5)
+        session.finish_animation_operation(job.finish_empty)
+
+    monkeypatch.setattr(main, "_run_animation_worker", recording)
+    try:
+        assert _post_streaming_then_disconnect(_path(a, "animate"), {"step_years": 10, "num_frames": 2}, 1) == 1
+        assert main._registry._pins == {a.world_id: 1}
+        with b.lock:
+            assert _load(client, c, 3).status_code == 503
+    finally:
+        release.set()
+        for worker in started:
+            worker.join(5)
+    assert not main._registry._pins

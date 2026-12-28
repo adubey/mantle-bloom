@@ -168,8 +168,6 @@ def climate_unavailable_detail(exc: climate.ClimateUnavailable) -> dict:
 # port is taken.
 _frontend_port = os.environ.get("FRONTEND_PORT", "5173")
 _frontend_origins = frozenset({f"http://localhost:{_frontend_port}", "http://localhost:5174"})
-# Added before CORSMiddleware so CORS stays outermost and its headers reach the auth guard's
-# 401/403 refusals too (#372). The Vite dev origin counts as same-site for the CSRF check.
 _request_resources: ContextVar[contextlib.ExitStack | None] = ContextVar("world_request", default=None)
 
 
@@ -191,6 +189,8 @@ class _WorldRequest:
 
 
 app.add_middleware(_WorldRequest)
+# Added before CORSMiddleware so CORS stays outermost and its headers reach the auth guard's
+# 401/403 refusals too (#372). The Vite dev origin counts as same-site for the CSRF check.
 app.add_middleware(auth.AuthMiddleware, extra_origins=_frontend_origins)
 app.include_router(auth.router)
 app.include_router(billing.router)
@@ -662,25 +662,26 @@ def _admit_world(session: WorldSession, *, warm: bool = False):
     try:
         with _registry.pin(session, None if warm else _evict_locked):
             yield
+    except UnknownWorldError as exc:
+        raise HTTPException(404, "no such world") from exc
     except WorldLimitReached as exc:
+        if warm:
+            raise
         raise HTTPException(503, f"{exc}; try again after a world stops") from exc
 
 
-def _hydrate(session: WorldSession) -> None:
+def _hydrate(session: WorldSession) -> World:
     """Pin across unlocked reads, including Play through runner.set_status."""
     if session.world is None and session.deferred_summary is None:
-        if session.load_error:
-            raise HTTPException(503, session.load_error)
-        return
+        _raise_missing_world(session)
     stack = _request_resources.get()
-    if session.deferred_summary is None and stack is not None:
+    if stack is not None:
         stack.enter_context(_admit_world(session))
-        if session.deferred_summary is None:
-            return
+        world = session.world
+        if world is not None:
+            return world
     with session.lock:
-        _hydrate_locked(session)
-        if stack is not None:
-            stack.enter_context(_admit_world(session))
+        return _require_world(session)
 
 
 def _hydrate_locked(session: WorldSession, *, warm: bool = False) -> bool:
@@ -751,7 +752,8 @@ def _world_changed(session: WorldSession, completed: bool = True) -> None:
     if _hosted_worker and not completed:
         _rollback_hosted_world(session)
         return
-    session.incomplete = not completed
+    if not completed:
+        session.incomplete = True
     session.touch()
     if _hosted_worker:
         session.checkpoint_dirty = True
@@ -957,7 +959,10 @@ def _prerender_viewer_image(session: WorldSession) -> None:
 
 def _set_world(session: WorldSession, world: World) -> None:
     """Replace `session`'s world; the caller holds the session lock."""
+    if session.world is not None:
+        globe_mesh.discard_mesh(session.world)
     session.world = world
+    session.incomplete = False
     session.last_access = time.monotonic_ns()
     session.deferred_summary = None
     session.load_error = None
@@ -970,20 +975,18 @@ def _set_world(session: WorldSession, world: World) -> None:
     _world_changed(session)
 
 
-def _read_world(session: WorldSession) -> World:
-    _hydrate(session)
-    return _require_world(session)
+def _raise_missing_world(session: WorldSession):
+    if session.load_error:
+        raise HTTPException(503, session.load_error)
+    raise HTTPException(status_code=404, detail="no world generated yet")
 
 
 def _require_world(session: WorldSession) -> World:
-    """Called with the session lock held, or an existing request pin."""
+    """The caller holds the session lock. Unlocked readers use _hydrate."""
     _hydrate_locked(session)
-    world = session.world
-    if world is None:
-        if session.load_error:
-            raise HTTPException(503, session.load_error)
-        raise HTTPException(status_code=404, detail="no world generated yet")
-    return world
+    if session.world is None:
+        _raise_missing_world(session)
+    return session.world
 
 
 def _reserve_stream(session: WorldSession, *, replace: bool = False) -> contextlib.ExitStack:
@@ -995,7 +998,7 @@ def _reserve_stream(session: WorldSession, *, replace: bool = False) -> contextl
         if replace:
             stack.enter_context(_admit_world(session))
         else:
-            _read_world(session)
+            _hydrate(session)
         release = stack.pop_all()
     resources = _request_resources.get()
     if resources is not None:
@@ -1387,11 +1390,13 @@ def delete_world(world_id: str) -> dict:
     # `deleted` under the session lock when their turn arrives and bail out instead
     # of working on a detached session (see each _stream's check). A runner waking
     # between here and close() sees the same flag in _run_step_once and stands down.
-    if not session.lock.acquire(blocking=False):
+    if not session.lock.acquire(timeout=0.02):
         raise HTTPException(409, "world in use")
     try:
         if not _idle_locked(session) or not _registry.mark_deleted(session):
             raise HTTPException(409, "world in use")
+        if session.world is not None:
+            globe_mesh.discard_mesh(session.world)
     finally:
         session.lock.release()
     if session.runner is not None:
@@ -1812,7 +1817,6 @@ def step(world_id: str, req: StepRequest) -> StreamingResponse:
             # Labels come from the spans inside the work (trace.py), merged with the
             # generator's messages on a worker thread so they arrive as the work starts.
             try:
-                _hydrate_locked(session)
                 world = _require_world(session)
                 progress = trace.run_traced(_step_progress(session, world, req.years), _step_weights(world))
                 for message in progress:
@@ -2334,16 +2338,16 @@ def cross_section(
     ribbons/inventory. `404` if no world exists.
     """
     session = _session_or_404(world_id)
+    if not -90.0 <= plane_angle_deg <= 90.0:
+        raise HTTPException(status_code=400, detail="plane_angle_deg must be in [-90, 90]")
+    if not 0 <= position_index < 120:
+        raise HTTPException(status_code=400, detail="position_index must be in [0, 119]")
+    if not (1 <= width <= MAX_RENDER_DIMENSION_PX and 1 <= height <= MAX_RENDER_DIMENSION_PX):
+        raise HTTPException(status_code=400, detail=f"width/height must be in [1, {MAX_RENDER_DIMENSION_PX}]")
+    if not math.isfinite(depth_km):
+        raise HTTPException(status_code=400, detail="depth_km must be finite")
     with session.lock:
         world = _require_world(session)
-        if not -90.0 <= plane_angle_deg <= 90.0:
-            raise HTTPException(status_code=400, detail="plane_angle_deg must be in [-90, 90]")
-        if not 0 <= position_index < 120:
-            raise HTTPException(status_code=400, detail="position_index must be in [0, 119]")
-        if not (1 <= width <= MAX_RENDER_DIMENSION_PX and 1 <= height <= MAX_RENDER_DIMENSION_PX):
-            raise HTTPException(status_code=400, detail=f"width/height must be in [1, {MAX_RENDER_DIMENSION_PX}]")
-        if not math.isfinite(depth_km):
-            raise HTTPException(status_code=400, detail="depth_km must be finite")
         try:
             _, result = cross_section_view.render_png_base64(
                 world, plane_angle_deg, position_index, width, height,
@@ -2635,7 +2639,6 @@ def _run_animation_worker(
         animation = None
         pool = None
         try:
-            _hydrate_locked(session)
             world = _require_world(session)
             session.set_controls_snapshot(_controls_state(world))
             on_preview = (
@@ -2779,9 +2782,9 @@ def _require_climate_for_animation(session: WorldSession, req: AnimateRequest) -
     world = session.world
     if world is not None:
         climate.require_climate_available(world)
-    elif session.deferred_summary is not None:
+    elif (saved := session.deferred_summary) is not None:
         # A world not loaded yet answers from its saved summary, as the hosted proxy does.
-        availability = session.deferred_summary.get("climate_availability")
+        availability = saved.get("climate_availability")
         if availability is not None and availability != "available":
             raise climate.ClimateUnavailable(availability)
 
@@ -2834,7 +2837,6 @@ def animate(world_id: str, req: AnimateRequest) -> StreamingResponse:
         )
     _require_valid_step_years(req.step_years, field="step_years")
     view_rotation = _parse_view_rotation(req.rotation)
-    _hydrate(session)
     try:
         _require_climate_for_animation(session, req)
     except climate.ClimateUnavailable:
@@ -2850,9 +2852,7 @@ def animate(world_id: str, req: AnimateRequest) -> StreamingResponse:
             raise HTTPException(status_code=503, detail="a generation, step, or animation is already in progress") from None
         raise
 
-    initial_elapsed = session.world.elapsed_years if session.world is not None else (
-        float(session.deferred_summary.get("elapsed_years", 0.0)) if session.deferred_summary else 0.0
-    )
+    initial_elapsed = (session.feed.summary() or {}).get("elapsed_years", 0.0)
     job = animation_job.AnimationJob(
         total=req.num_frames,
         unbounded=req.unbounded,
@@ -2878,15 +2878,29 @@ def animate(world_id: str, req: AnimateRequest) -> StreamingResponse:
     if refusal == "no_world":
         raise HTTPException(status_code=404, detail="no world generated yet")
 
-    worker = threading.Thread(
-        target=_run_animation_worker,
-        args=(session, req, view_rotation, job),
-        name=f"animate-{session.world_id[:8]}",
-        daemon=True,
-    )
-    worker.start()
-
+    _start_animation(session, req, view_rotation, job)
     return StreamingResponse(job.iter_stream_async(sub), media_type="application/x-ndjson")
+
+
+def _start_animation(session, req, view_rotation, job):
+    # The recording outlives both the HTTP request and its pins (#1024).
+    allocation = contextlib.ExitStack()
+
+    def run():
+        with allocation:
+            _run_animation_worker(session, req, view_rotation, job)
+
+    try:
+        allocation.enter_context(_admit_world(session))
+        if session.deferred_summary is not None:
+            with session.lock:
+                _require_world(session)
+        threading.Thread(target=run, name=f"animate-{session.world_id[:8]}", daemon=True).start()
+    except BaseException:
+        allocation.close()
+        session.finish_animation_operation(job.finish_empty)
+        session.clear_finished_animation_job(job.job_id)
+        raise
 
 
 @app.get("/worlds/{world_id}/animate/stream")
@@ -3440,7 +3454,6 @@ def set_controls(world_id: str, req: ControlsRequest) -> dict:
     if queued:
         return _pending_controls_response(base_snapshot or {}, unapplied, session.pop_last_controls_error())
     with session.lock:
-        _hydrate_locked(session)
         world = _require_world(session)
         state = _apply_controls_locked(session, world, req, tuning_updates)
         # Sea level and climate change what the viewer's renders show.
@@ -3673,7 +3686,7 @@ def plate_at(world_id: str, lat_deg: float, lon_deg: float) -> dict:
     yet."""
     session = _session_or_404(world_id)
     _check_coordinates(lat_deg, lon_deg)
-    world = _read_world(session)
+    world = _hydrate(session)
     query_xyz = geometry.latlon_to_xyz(np.radians(lat_deg), np.radians(lon_deg))
     return {"plate_id": plates.nearest_plate_id(world.plates, query_xyz)}
 
@@ -4023,7 +4036,7 @@ def list_rivers(world_id: str) -> dict:
     (climate_cache/hydrology_cache are None until erosion.py runs once). Un-rotated/
     true-frame throughout, same as /worlds/{world_id}/plates. `404` if no world has been generated yet."""
     session = _session_or_404(world_id)
-    world = _read_world(session)
+    world = _hydrate(session)
     # Only a routing that describes the current plate geometry is drawn (hydrology.display_cache).
     hydro = hydrology.display_cache(world)
     if hydro is None:
@@ -4047,7 +4060,7 @@ def river_at(world_id: str, lat_deg: float, lon_deg: float) -> dict:
     input, `404` if no world has been generated yet."""
     session = _session_or_404(world_id)
     _check_coordinates(lat_deg, lon_deg)
-    world = _read_world(session)
+    world = _hydrate(session)
     hydro = hydrology.display_cache(world)
     if hydro is None:
         return {"river_id": None}
@@ -4073,7 +4086,7 @@ def list_lakes(world_id: str) -> dict:
     reason `/worlds/{world_id}/rivers` includes it: this view draws no filled backdrop of its own. Both are
     `[]` before the first step. `404` if no world has been generated yet."""
     session = _session_or_404(world_id)
-    world = _read_world(session)
+    world = _hydrate(session)
     fields = hydrology.display_cache(world)
     if fields is None:
         return {"elapsed_years": world.elapsed_years, "lakes": [], "coastline_segments": []}
@@ -4111,7 +4124,7 @@ def lake_at(world_id: str, lat_deg: float, lon_deg: float) -> dict:
     """
     session = _session_or_404(world_id)
     _check_coordinates(lat_deg, lon_deg)
-    world = _read_world(session)
+    world = _hydrate(session)
     fields = hydrology.display_cache(world)
     if fields is None or len(fields.points) == 0:
         return {"kind": "no_basin", "basin": None}
@@ -4155,7 +4168,7 @@ def list_stranded_basins(world_id: str) -> dict:
     `hydrology_cache` itself). `stranded_basins` is `[]` before the first step. `404` if no
     world has been generated yet."""
     session = _session_or_404(world_id)
-    world = _read_world(session)
+    world = _hydrate(session)
     fields = hydrology.display_cache(world)
     if fields is None or len(fields.points) == 0:
         return {"elapsed_years": world.elapsed_years, "sea_level_m": world.sea_level_m, "stranded_basins": []}
@@ -4282,7 +4295,7 @@ def _save_index() -> None:
 
 def _checkpoint_world(session: WorldSession) -> bool:
     """Commit this session's world while its lock is held."""
-    return _checkpoint_service.save_world(session, _save_hosted_summary)
+    return not session.incomplete and _checkpoint_service.save_world(session, _save_hosted_summary)
 
 
 def _save_hosted_summary(session: WorldSession) -> None:
@@ -4297,6 +4310,8 @@ def _save_hosted_summary(session: WorldSession) -> None:
 
 def _rollback_hosted_world(session: WorldSession) -> None:
     """Drop partial compute and retain the last committed revision and image."""
+    if session.world is not None:
+        globe_mesh.discard_mesh(session.world)
     _checkpoint_service.rollback_hosted_world(session, _load_checkpoint_session)
 
 
@@ -4640,7 +4655,7 @@ def set_run(world_id: str, req: RunRequest) -> dict:
     step_years = current.step_years if req.step_years is None else req.step_years
     _require_valid_step_years(step_years, field="step_years")
     if req.running:
-        _read_world(session)
+        _hydrate(session)
     try:
         runner.set_status(checkpoint.RunStatus(running=req.running, step_years=float(step_years)))
     except run_control.StatusNotSaved as exc:
@@ -4698,7 +4713,10 @@ def _worker_warm(world_id: str) -> dict:
         return {"warmed": False}
     with session.lock:
         _public_session_or_404(world_id)
-        return {"warmed": _hydrate_locked(session, warm=True)}
+        try:
+            return {"warmed": _hydrate_locked(session, warm=True)}
+        except WorldLimitReached:
+            return {"warmed": False}
 
 
 if _hosted_worker:

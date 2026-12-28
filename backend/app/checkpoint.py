@@ -299,9 +299,8 @@ class CheckpointStore:
 
     def load(self) -> tuple[World | None, RunStatus]:
         """The checkpointed world (None if there isn't a usable one) and run status. Never
-        raises for a missing or unreadable checkpoint: the server must still start, so it logs
-        why and starts without that part. An unreadable world file is renamed aside rather
-        than left to be overwritten by the next checkpoint, so it can still be examined.
+        raises for missing or corrupt files. Confirmed corruption is moved aside for inspection.
+        Transient read failures and unsupported formats raise OSError and preserve the file.
 
         Raises OSError if the directory can't be created or written: a volume that can't hold
         a checkpoint must fail the deploy's health check (#376), not the first step's write."""
@@ -332,10 +331,12 @@ class CheckpointStore:
         except Exception as exc:  # noqa: BLE001 - only proven corruption justifies quarantine
             # Both archive and legacy decoders can wrap transient failures (#1024).
             cause = exc
-            while cause.__cause__ is not None:
-                cause = cause.__cause__
+            seen = set()
+            while cause is not None and id(cause) not in seen:
+                seen.add(id(cause))
                 if isinstance(cause, (OSError, MemoryError)):
                     raise OSError("checkpoint read interrupted") from exc
+                cause = cause.__cause__ or cause.__context__
             if not isinstance(exc, persistence.CorruptSaveError):
                 raise OSError("checkpoint temporarily unavailable or unsupported") from exc
             aside = path.with_name(f"{path.name}.invalid-{int(time.time())}")

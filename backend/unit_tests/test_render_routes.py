@@ -23,8 +23,8 @@ pytestmark = pytest.mark.usefixtures("climate_on")
 
 
 def test_map_renderer_prepares_under_lock_and_renders_snapshot_after(monkeypatch):
-    session = SimpleNamespace(
-        lock=threading.Lock(),
+    session = main.WorldSession(
+        world_id="tiny-world",
         world=SimpleNamespace(climate_cache=None, elapsed_years=42.0),
         is_public=False,
     )
@@ -61,8 +61,8 @@ def test_map_renderer_prepares_under_lock_and_renders_snapshot_after(monkeypatch
 
 
 def test_map_renderer_fallback_for_unsupported_view_stays_under_lock(monkeypatch):
-    session = SimpleNamespace(
-        lock=threading.Lock(),
+    session = main.WorldSession(
+        world_id="tiny-world",
         world=SimpleNamespace(climate_cache=None, elapsed_years=17.0),
         is_public=False,
     )

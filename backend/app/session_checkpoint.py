@@ -109,6 +109,7 @@ class SessionCheckpointService:
             return False
         saved = store.load_hosted_summary()
         session.world = world
+        session.incomplete = False
         session.load_error = None
         if (
             world is not None

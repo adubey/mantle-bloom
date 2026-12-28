@@ -403,13 +403,17 @@ class WorldRegistry:
         # import has a pin before it has a record. All three share _lock (#1024).
         self._pins: dict[str, int] = {}
         self._evicting: set[str] = set()
+        self._eviction_done = threading.Condition(self._lock)
 
     def _claim_slot(self, target: WorldSession, skipped: set[str], allow_eviction: bool) -> WorldSession | None:
         """Pin target or claim a locked victim. Never wait for a session under _lock."""
         with self._lock:
             key = target.world_id
-            if key in self._evicting or (target.deleted and key not in self._sessions):
-                raise WorldLimitReached("world unavailable")
+            # Wait only for this target's own flush. Its victim lock excludes
+            # callers already holding the session lock from this wait (#1024).
+            self._eviction_done.wait_for(lambda: key not in self._evicting)
+            if target.deleted and key not in self._sessions:
+                raise UnknownWorldError(key)
             occupied = self._pins.keys() | self._evicting
             occupied.update(s.world_id for s in self._sessions.values() if s.world is not None)
             if key in occupied or len(occupied) < self.max_worlds:
@@ -452,6 +456,7 @@ class WorldRegistry:
                 with self._lock:
                     self._evicting.remove(victim.world_id)
                     victim.lock.release()
+                    self._eviction_done.notify_all()
         try:
             yield
         finally:
