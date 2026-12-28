@@ -140,3 +140,55 @@ it("labels the owners at the actual label positions and leaves unknown head radi
   screen.getByText(/emplacement radius are unknown/);
   screen.getByText(/plume head position/);
 });
+
+it("points teeth toward the upper plate, dashes faults and splits traces at the map seam", async () => {
+  globalThis.fetch = async () => Response.json(profile({
+    category: "boundary", kind: "convergent", pair: [1, 2], lower: 1,
+    local: [
+      { kind: "convergent", id: 3, selected: true, points: [[0, 40], [0, 0], [0, -40]] },
+      { kind: "fault", id: 8, selected: false, points: [[30, 60], [80, 0]] },
+    ],
+    lines: [{ kind: "convergent", points: [[178, 5], [179, 6], [-179, 7], [-178, 8]] }],
+  }));
+  const { container } = render(view());
+  await screen.findByText(/Teeth on upper plate/);
+  assert.ok(container.querySelector('path[transform="translate(0 0) rotate(0)"][d^="M0 -13L27 0"]'));
+  assert.ok(container.querySelector('[stroke-dasharray] path[d="M30 60L80 0"]'));
+  click("World map");
+  assert.ok(container.querySelector('path[d="M178 -5L179 -6M-179 -7L-178 -8"]'));
+});
+
+for (const slip of [1, -1]) {
+  it("aligns sliding arrows and section marks for slip " + slip, async () => {
+    globalThis.fetch = async () => Response.json(profile({
+      category: "boundary", kind: "transform", pair: [1, 2], slip,
+      local: [{ kind: "transform", id: 7, selected: true, points: [[0, -20], [0, 50]] }],
+    }));
+    const { container } = render(view());
+    await screen.findByText(/Away ·/);
+    const away = -56 * slip;
+    assert.ok(container.querySelector('[transform="translate(' + away + ' -22)"] path[d^="M-8 -8L8 8"]'));
+    assert.ok(container.querySelector('[transform="translate(' + -away + ' -22)"] circle[r="3"]'));
+    assert.ok(container.querySelector('[transform="scale(1 ' + slip + ')"] path[d^="M-80 -180"]'));
+  });
+}
+
+it("keeps keyboard focus and prevents repeat jumps while a selection loads", async () => {
+  globalThis.fetch = async () => Response.json(profile());
+  render(view());
+  await screen.findByText("1 of 3");
+  let finish!: (response: Response) => void;
+  let requests = 0;
+  globalThis.fetch = () => new Promise(resolve => { requests++; finish = resolve; });
+  const next = button("Next ▶");
+  next.focus();
+  fireEvent.click(next);
+  screen.getByText(/showing previous site/);
+  assert.equal(next.disabled, false);
+  assert.equal(next.getAttribute("aria-disabled"), "true");
+  fireEvent.click(next);
+  assert.equal(requests, 1);
+  await act(async () => finish(Response.json(profile({ index: 1 }))));
+  screen.getByText("2 of 3");
+  assert.ok(document.activeElement === next);
+});

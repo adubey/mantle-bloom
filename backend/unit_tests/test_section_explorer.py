@@ -248,3 +248,31 @@ def test_supported_normal_cut_at_a_bent_end_keeps_both_faces(end):
     slab, = ex._crossings(world, frame, catalog, np.zeros_like(ex.DISTANCE), tree, fields)
     assert slab["window"][0] < slab["base"][0][0] < 0
     assert 0 < slab["top"][-1][0] < slab["window"][1]
+
+
+def test_map_traces_and_terrain_share_the_section_frame(monkeypatch):
+    front = ex._front_site(_front(), _plates(), .001, 6371)
+    frame = ex._cut(front, 6371)
+    # North is up and B is right in this equatorial cut.
+    x, y = np.array([-70., 50.]), np.array([80., 130.])
+    trace = ex.geometry.latlon_to_xyz(y / 6371, x / 6371)
+    selected = replace(front, trace=trace)
+    fault = replace(front, kind="fault", trace=trace[::-1])
+    catalog = ex.Catalog([selected], [], [], [fault], np.array([]), [])
+    local, lines = ex._map_lines(frame, catalog, selected)
+    assert local[0]["selected"] and not local[1]["selected"]
+    assert local[0]["points"] == [[-70., -80.], [50., -130.]]
+    assert local[1]["kind"] == "fault" and local[1]["points"] == local[0]["points"][::-1]
+    np.testing.assert_allclose(lines[0]["points"], np.degrees(np.column_stack([x, y]) / 6371), atol=.001)
+
+    def sample(_world, points):
+        lat, lon = ex.geometry.xyz_to_latlon(points)
+        assert lat[0] > 0 > lat[-1] and lon[0] < 0 < lon[-1]
+        zeros = np.zeros(len(points))
+        fields = {"elevation": (lon + lat) * 6371, "crustal_thickness_m": zeros,
+                  "mantle_lithosphere_thickness_m": zeros, "plate_id": zeros}
+        return fields, None, None
+
+    monkeypatch.setattr(ex.cs, "_sample_fields", sample)
+    _, surface, *_ = ex._terrain(SimpleNamespace(sea_level_m=0.), frame)
+    np.testing.assert_allclose(surface, -ex.DISTANCE / 1000, atol=1e-10)

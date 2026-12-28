@@ -19,46 +19,49 @@ interface Props {
 }
 
 type Target = { category: Category | "auto"; index: number };
-type Result = { target: string; revision: number; data?: SectionProfile; error?: string };
+type Result = { worldId: string; target: string; revision: number; data?: SectionProfile; error?: string };
 
 function useProfile(worldId: string, revision: number, { category, index }: Target, enabled: boolean) {
   const [result, setResult] = useState<Result>();
   const [attempt, setAttempt] = useState(0);
-  // The app invalidates on every world update. Never show a map from a previous
-  // selection while fetching the new cut, even if the server ignores abort.
+  // Each response supplies both maps and the cut, even if the server ignores abort.
   const target = JSON.stringify([worldId, category, index, attempt]);
   useEffect(() => {
     if (!enabled || !worldId) return;
     const controller = new AbortController();
     const signal = controller.signal;
     fetchSectionProfile(worldId, category, index, signal).then(
-      data => { if (!signal.aborted) setResult({ target, revision, data }); },
-      error => { if (!signal.aborted) setResult({ target, revision, error: String(error) }); },
+      data => { if (!signal.aborted) setResult({ worldId, target, revision, data }); },
+      error => { if (!signal.aborted) setResult({ worldId, target, revision, error: String(error) }); },
     );
     return () => controller.abort();
   }, [target, revision, enabled, worldId, category, index]);
-  // During Play, keep the previous complete snapshot visibly marked until the
-  // next one arrives. A different world or stop never inherits the old cut.
+  // Keep a complete, dimmed snapshot in place during a step or a jump within
+  // the same list. Never inherit a cut from another world or category.
   const same = result?.target === target ? result : undefined;
-  return { data: same?.data, updating: !!same?.data && same.revision !== revision,
+  const pending = !same && result?.worldId === worldId && result.data?.category === category;
+  return { data: pending ? result.data : same?.data, pending, updating: !!same?.data && same.revision !== revision,
     error: same?.revision === revision ? same.error : undefined, retry: () => setAttempt(n => n + 1) };
 }
 
-function Navigator({ selection, data, navigate }: {
-  selection: Target; data?: SectionProfile; navigate: (target: Target) => void;
+function Navigator({ selection, data, navigate, pending }: {
+  selection: Target; data?: SectionProfile; pending: boolean; navigate: (target: Target) => void;
 }) {
   const category = data?.category ?? (selection.category === "auto" ? "slab" : selection.category);
   const count = data?.counts[category] ?? 0;
   const index = data?.index ?? 0;
-  const step = (delta: number) => navigate({ category, index: (index + delta + count) % count });
+  const step = (delta: number) => {
+    if (!pending && count > 1) navigate({ category, index: (index + delta + count) % count });
+  };
+  const availability = { disabled: count < 2, "aria-disabled": pending || count < 2 };
   return <div className="section-nav">
     <select aria-label="Feature" value={category}
       onChange={e => navigate({ category: e.target.value as Category, index: 0 })}>
       {Object.entries(categories).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
     </select>
-    <button disabled={count < 2} onClick={() => step(-1)}>◀ Previous</button>
+    <button {...availability} onClick={() => step(-1)}>◀ Previous</button>
     <span aria-live="polite">{data ? (count ? (index + 1) + " of " + count : "None") : "…"}</span>
-    <button disabled={count < 2} onClick={() => step(1)}>Next ▶</button>
+    <button {...availability} onClick={() => step(1)}>Next ▶</button>
   </div>;
 }
 
@@ -105,7 +108,7 @@ export default function SectionExplorer({ worldId, worldRevision, children }: Pr
   const [lesson, setLesson] = useState(false);
   const [wide, setWide] = useState(false);
   const [target, setTarget] = useState<Target>({ category: "auto", index: 0 });
-  const { data, error, retry, updating } = useProfile(worldId, worldRevision, target, !overview);
+  const { data, error, retry, updating, pending } = useProfile(worldId, worldRevision, target, !overview);
   return <section className="section-explorer" aria-label="Mantle cross-section">
     <div className="section-toolbar">
       <div role="group" aria-label="Cross-section view">
@@ -113,16 +116,18 @@ export default function SectionExplorer({ worldId, worldRevision, children }: Pr
         <button aria-pressed={!overview && lesson} onClick={() => { setOverview(false); setLesson(true); }}>Lesson</button>
         <button aria-pressed={overview} onClick={() => setOverview(true)}>Overview</button>
       </div>
-      {!overview && <Navigator selection={target} data={data} navigate={setTarget}/>}
+      {!overview && <Navigator pending={pending} selection={target} data={data} navigate={setTarget}/>}
     </div>
     {overview ? <div style={{ overflowX: "auto" }}>{children}</div>
       : !worldId ? <p>Open a world to explore its plates.</p>
       : error ? <p role="alert">{error} <button onClick={retry}>Retry</button></p>
       : data ? <>
         {updating && <span role="status" className="section-updating">Updating · showing previous step</span>}
-        <div className="section-snapshot" aria-busy={updating}>
+        {pending && <span role="status" className="section-updating">Loading · showing previous site</span>}
+        <div className="section-snapshot" aria-busy={updating || pending}>
           <Focus data={data} lesson={lesson} wide={wide} toggle={() => setWide(!wide)}/>
         </div>
+        <small>During Play, sites can change order. The counter follows the list position.</small>
       </>
       : <p role="status">Sampling the section…</p>}
   </section>;

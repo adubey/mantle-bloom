@@ -256,8 +256,10 @@ button:disabled {
 .section-layout > :last-child {
   min-width: 0;
   width: 100%;
-  max-width: 1100px;
+  max-width: 1142px; /* 1100 px Overview plus the explorer padding and border */
 }
+.section-nav button[aria-disabled="true"] { opacity: .55; cursor: default; }
+.section-explorer small { display: block; margin-top: 12px; color: #becde2; }
 .section-explorer {
   container: explorer / inline-size;
   background: #101a30;
