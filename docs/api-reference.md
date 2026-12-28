@@ -154,6 +154,13 @@ counted toward `MANTLE_BLOOM_MAX_WORLDS`.
   the elevation view. The answer depends only on `level`: nothing is kept per student. `400` for a
   non-finite level, `422` for a non-number, `503` when the lesson save is not on the server, and on the
   hosted entry point `429` past 60 requests in 10 seconds from one client.
+- `GET /public/lessons/floating-crust` takes no parameters. One cacheable response contains
+  `distance_km` (4 km spacing, zero at the original summit, positive toward the sea),
+  `marker_km` (52) and five `frames`. Each frame gives `removed_m` at the summit (0 to 1,000 in
+  250 m steps), parallel profiles `surface_m` above fixed sea level and `base_rise_m` relative
+  to the initial crustal base (positive up), and `shore_km`, the dry and wet distances bracketing
+  the sea edge or null if absent. These are independent equilibria with no elapsed time.
+  The hosted process rate-limits requests before forwarding to the worker.
 - `GET /public/lessons/river?change=<metres>`: one river on a young mountain range after the ground around its
   outlet sinks (negative) or rises (positive) by `change` metres at the middle of a round, gentle bowl or dome 250 km
   in radius, centred on the outlet at the map edge (so half of it is off the map). The reply is

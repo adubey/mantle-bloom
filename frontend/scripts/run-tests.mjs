@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 
 // Keep the lesson suite together: release validation rebuilds its prepared data first. #1357
 const lessonFiles = [
+  "floatingCrustLesson.test.tsx",
   "flowArrows.test.ts",
   "glacierModel.test.ts",
   "lessonText.test.tsx",

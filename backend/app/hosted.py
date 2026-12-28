@@ -462,6 +462,13 @@ async def _lesson(request: Request, level: float, limiter: lesson_limits.RateLim
     return await _proxy(request)
 
 
+async def _lesson_floating_crust(request: Request) -> Response:
+    """The solver stays on the worker. There are no student inputs to validate (#1410)."""
+    if not request.app.state.lesson_limiter.allow(_client_key(request)):
+        raise HTTPException(429, "too many lesson requests; wait a moment")
+    return await _proxy(request)
+
+
 async def _lesson_river(request: Request, change: float = 0.0) -> Response:
     """A river lesson run (#1217), validated and limited like the sea-level map."""
     try:
@@ -722,6 +729,7 @@ def create_app(dist: str | None = None) -> FastAPI:
     app.add_api_route("/public/lessons/sea-level", _lesson_sea_level)
     app.add_api_route("/public/lessons/river", _lesson_river)
     app.add_api_route("/public/lessons/glacier", _lesson_glacier)
+    app.add_api_route("/public/lessons/floating-crust", _lesson_floating_crust)
     app.add_api_route("/public/lessons/water", _lesson_water)
     app.add_api_route("/public/lessons/water/map", _lesson_water_map)
     app.add_api_route("/public/lessons/melting", _lesson_melting)
