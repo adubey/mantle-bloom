@@ -100,7 +100,7 @@ PHASES: list[tuple[str, str, str]] = [
     (PLATES, "Finding gap points", "app.gaps:_find_gap_points"),
     (PLATES, "Growing neighbours into gaps", "app.gaps:_grow_adjacent_into_gap"),
     # --- Stepping: Hydrometeorology ---
-    (HYDRO, "Computing ocean currents", "app.hydroclimate.climate:compute_ocean_currents"),
+    (HYDRO, "Computing ocean currents", "app.hydroclimate.climate:solve_ocean_climate"),
     (HYDRO, "Ordering the flow network", "app.hydroclimate.hydrology:_routing_order"),
     (HYDRO, "Routing flow downstream", "app.hydroclimate.hydrology:route_downstream"),
     (HYDRO, "Routing external water sources", "app.hydroclimate.hydrology:_route_external_water_sources"),

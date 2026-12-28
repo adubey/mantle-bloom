@@ -2,6 +2,7 @@
 """Time a synthetic RFC 0022 climate pipeline at density 4 (#1088).
 
 Usage: backend/.venv/bin/python bin/debug/rfc0022_runtime.py --out analysis/issue1088/runtime.json
+Ocean timings use the Rust solver (#1399) and are not comparable to the original diagnostic runs.
 Static geometry and remap weights are built once. All dynamic stages are timed.
 Use rfc0022_mvp.py for the selected combination of both fallbacks.
 S1, coarse S2a and the S2b solstice blend use the provisional transport stencil unless --dual is passed.
@@ -19,6 +20,8 @@ import numpy as np
 from scipy.special import i0
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "backend"))
+from app import healpix_grid  # noqa: E402
+from app.hydroclimate import ocean as ocean_model  # noqa: E402
 from app.healpix_faces import build_transport_faces, prepare_face_wind  # noqa: E402
 from app.healpix_grid import build  # noqa: E402
 from app.hydroclimate import climate, fluid_dynamics_healpix as fluid  # noqa: E402
@@ -80,6 +83,34 @@ def remap_winds(snapshots, basis, target_indices, target_basis, shape):
     return tuple(np.einsum("ij,ij->i", vector[target_indices], b).reshape(shape) for b in target_basis)
 
 
+def ocean_snapshot(u, v, wet, lat, baseline, depth=None):
+    """Drive the Rust ocean with the experiments' gridded winds and equilibrium SST."""
+    grid = healpix_grid.build(ocean_model.CLIMATE_OCEAN_NSIDE)
+
+    def sample(field):
+        return healpix_grid.resample_from_equirect(grid, field, lat)
+
+    mask = sample(wet)
+    if not mask.any():
+        return (np.zeros_like(u), np.zeros_like(v)), baseline.copy()
+    cap = ocean_model.CLIMATE_OCEAN_MAX_DEPTH_M
+    params = ocean_model.CLIMATE_OCEAN_PARAMS
+    depths = np.full(grid.npix, cap) if depth is None else np.clip(sample(depth), params.min_depth_m, cap)
+    mesh = ocean_model.build_ocean_mesh(grid.nside, mask, depth_m=depths)
+    eq = sample(baseline)[mask]
+    state = ocean_model.solve_ocean_spinup(
+        mesh, sample(u)[mask], sample(v)[mask], eq, params=params,
+        days=ocean_model.CLIMATE_OCEAN_SPINUP_DAYS, cfl_safety=ocean_model.CLIMATE_OCEAN_CFL_SAFETY,
+        deep_temp_c=np.maximum(-1.8, eq - 9.0 * np.cos(mesh.lat_rad) ** 2),
+    )
+
+    def remap(values):
+        field = healpix_grid.resample_to_equirect(grid, state.expand_global(mesh, values), *wet.shape)
+        return np.where(wet, field, 0.)
+
+    return (remap(state.u_surf_east), remap(state.u_surf_north)), baseline + remap(state.sst_c - eq)
+
+
 def moisture_inputs(hp, sst, declinations, fine_winds, fine_hp):
     land, terrain, _ = geog(hp.world_xyz)
     z = hp.world_xyz[:, 2]
@@ -131,7 +162,6 @@ class Experiment:
             np.ascontiguousarray(np.sum(vec * east, axis=1)) for vec in (self.fine.east, self.fine.north)
         )
         self.target_ocean = ~geog(self.xyz)[0]
-        self.mixing = np.full(self.shape, 0.5)
 
     def run(self, mode, pool, *, capture=False):
         timing = {}
@@ -156,8 +186,7 @@ class Experiment:
         checkpoint("wind")
         u, v = remap_winds(snapshots, self.fine_basis, self.target_indices, self.target_basis, self.shape)
         checkpoint("wind_remap")
-        cu, cv = climate.compute_ocean_currents(u, v, ocean, self.lat, self.xyz, self.mixing)
-        sst = climate.advect_ocean_temperature(baseline_sst, cu, cv, ocean, self.lat)
+        _, sst = ocean_snapshot(u, v, ocean, self.lat, baseline_sst)
         checkpoint("ocean")
         beta, prepared = moisture_inputs(hp, sst.ravel()[source_indices], declinations, snapshots, self.fine)
         fine_beta = np.maximum(1, 30 * np.exp(-terrain / 2200)) if hp.nside != self.fine.nside else None

@@ -238,28 +238,6 @@ def test_surface_velocity_includes_ekman_and_respects_deep_temp():
     assert int(np.count_nonzero(np.isfinite(global_sst))) == mesh.n_wet
 
 
-def test_implicit_steady_sst_is_bounded_and_warms_eastern_margin():
-    nside = 16
-    is_ocean = _hemispheric_basin_mask(nside, -65.0, -5.0, 25.0, 62.0)
-    mesh = ocean.build_ocean_mesh(nside, is_ocean, default_depth_m=150.0)
-    lat_deg = np.degrees(mesh.lat_rad)
-    lon_deg = ((np.degrees(mesh.lon_rad) + 180.0) % 360.0) - 180.0
-    sst_eq = ocean.zonal_equilibrium_sst(mesh.lat_rad)
-    # Pure northeastward storm-track wind carries warm subtropical water eastward & poleward.
-    wind_e = np.full(mesh.n_wet, 10.0)
-    wind_n = np.full(mesh.n_wet, 4.0)
-    zero = np.zeros(mesh.n_wet)
-    sst = ocean.solve_steady_sst_implicit(mesh, zero, zero, wind_e, wind_n, sst_eq)
-
-    assert np.all(np.isfinite(sst))
-    # Discrete maximum principle: no new extrema outside sst_eq.
-    assert float(np.min(sst)) >= float(np.min(sst_eq)) - 1e-10
-    assert float(np.max(sst)) <= float(np.max(sst_eq)) + 1e-10
-    # Eastern subpolar margin must be warmer than western margin at the same latitude band.
-    band = (lat_deg >= 45.0) & (lat_deg <= 60.0)
-    assert float(np.mean(sst[band & (lon_deg >= -20.0)])) > float(np.mean(sst[band & (lon_deg <= -50.0)]))
-
-
 def test_mechanical_energy_stability_on_steep_shelf_break():
     """With zero wind, drag, and viscosity across a steep 20 m -> 3000 m shelf break,
     the harmonic-depth skew-symmetric Coriolis operator must not inject mechanical energy."""
@@ -308,26 +286,11 @@ def test_isolated_wet_cell_and_input_validation():
     s = ocean.read_state(solver)
     assert np.all(np.isfinite(s.eta_m))
 
-    sst_eq = np.array([15.0])
-    sst_imp = ocean.solve_steady_sst_implicit(
-        mesh, np.array([0.0]), np.array([0.0]), np.array([5.0]), np.array([0.0]), sst_eq,
-    )
-    assert np.allclose(sst_imp, sst_eq)
-
     # Reject non-finite inputs and negative physical coefficients.
     with pytest.raises(ValueError):
         solver.set_eta(np.array([np.nan]))
     with pytest.raises(ValueError):
         ocean.create_ocean_solver(mesh, ocean.OceanParams(gravity_m_s2=-1.0))
-    with pytest.raises(ValueError):
-        ocean.solve_steady_sst_implicit(
-            mesh, np.array([np.nan]), np.array([0.0]), np.array([0.0]), np.array([0.0]), sst_eq,
-        )
-    with pytest.raises(ValueError):
-        ocean.solve_steady_sst_implicit(
-            mesh, np.array([0.0]), np.array([0.0]), np.array([0.0]), np.array([0.0]), sst_eq,
-            diffusivity_m2_s=-1.0,
-        )
 
 
 def test_set_wind_stress_clears_stale_ekman_drift():

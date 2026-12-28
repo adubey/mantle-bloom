@@ -16,8 +16,7 @@ import numpy as np
 
 from .. import climate_status, node_sampling, planet, plates, trace
 from ..saved_fields import OMIT_WHEN_DEFAULT
-from ..spatial_index import SpatialIndex
-from . import _climate_rust, biomes, hydrology
+from . import biomes, hydrology
 from .climate_grid import (
     CLIMATE_DENSITY_CHOICES as CLIMATE_DENSITY_CHOICES,
     DEFAULT_CLIMATE_DENSITY as DEFAULT_CLIMATE_DENSITY,
@@ -54,13 +53,6 @@ if TYPE_CHECKING:
 # _build_grid, grid_cell_indices) is in climate_grid.py, and the heating index and its
 # baseline temperatures are in insolation.py, so the wind kernel can use them without
 # importing this module (#1184). Both are re-exported here.
-
-# A fixed reference width so the offset distances for coastal wakes stay
-# physically meaningful if GRID_WIDTH is retuned later -- including at runtime now, via
-# World.climate_density, not just by hand-editing GRID_WIDTH itself.
-_REFERENCE_WIDTH = 180
-_REFERENCE_CELL_DEG = 360.0 / _REFERENCE_WIDTH
-
 
 # Accepted by legacy generation clients (#1109).
 FLUID_DENSITY_CHOICES = (0.5, 1.0, 2.0)
@@ -310,56 +302,8 @@ def sample_vegetation_cover(
 
 
 # ---------------------------------------------------------------------------------------
-# Small shared array helpers (np.roll wraparound/gradients, closed-form offset sampling)
+# Weighted sampling
 # ---------------------------------------------------------------------------------------
-
-
-def _sample_at_offset(field: np.ndarray, dir_u: np.ndarray, dir_v: np.ndarray, dist_deg: float, lat_deg: np.ndarray) -> np.ndarray:
-    """Samples `field` at each cell's own position offset by `dist_deg` along (dir_u, dir_v)
-    (already unit-length), nearest-cell. Same closed-form lat/lon -> row/col technique used
-    throughout this module for offset-position sampling (mountain tangent picking, wake
-    lookback, current advection)."""
-    height, width = field.shape
-    if _climate_rust.can_sample_offset(field, dir_u, dir_v, dist_deg, lat_deg):
-        sampled = _climate_rust.sample_at_offset(field, dir_u, dir_v, dist_deg, lat_deg)
-        if sampled is not None:
-            return sampled
-    lat_grid = np.repeat(lat_deg[:, None], width, axis=1)
-    lon_deg = -180.0 + (np.arange(width) + 0.5) * (360.0 / width)
-    cos_lat = np.clip(np.cos(np.radians(lat_grid)), 0.15, 1.0)
-
-    dst_lat = lat_grid + dir_v * dist_deg
-    dst_lon = lon_deg[None, :] + dir_u * dist_deg / cos_lat
-
-    dst_row = np.clip(np.round((90.0 - dst_lat) / (180.0 / height) - 0.5).astype(np.int64), 0, height - 1)
-    dst_col = np.round((dst_lon + 180.0) / (360.0 / width) - 0.5).astype(np.int64) % width
-    return field[dst_row, dst_col]
-
-
-def _rotate_90(x: np.ndarray, y: np.ndarray, sign) -> tuple[np.ndarray, np.ndarray]:
-    """Rotate (x, y) by 90 degrees (positive `sign` = counterclockwise in (east, north))."""
-    return -sign * y, sign * x
-
-
-def _cancel_and_redirect(
-    u: np.ndarray, v: np.ndarray, nx: np.ndarray, ny: np.ndarray,
-    tangent_x: np.ndarray, tangent_y: np.ndarray, has_obstacle: np.ndarray, speedup_factor: float,
-) -> tuple[np.ndarray, np.ndarray]:
-    """The mechanism shared by both wind-around-mountains and current-around-coast: cancel
-    whatever velocity component points *into* the obstacle (along the outward normal
-    `(nx, ny)`) and redirect that same magnitude into the tangential direction
-    `(tangent_x, tangent_y)`, scaled up by `speedup_factor` (a real funneling/nozzle effect
-    -- the same water/air squeezed along a narrower effective path has to move faster).
-    Callers differ only in how `(nx, ny)` and `(tangent_x, tangent_y)` are derived -- a fixed
-    hemisphere sense for ocean coastal deflection (real boundary currents have a
-    Coriolis-preferred circulation direction), local topology for mountain deflection
-    (mesoscale flow-splitting doesn't)."""
-    normal_component = u * nx + v * ny
-    into_obstacle = np.clip(-normal_component, 0.0, None)
-    redirected = into_obstacle * speedup_factor
-    u2 = np.where(has_obstacle, u + into_obstacle * nx + redirected * tangent_x, u)
-    v2 = np.where(has_obstacle, v + into_obstacle * ny + redirected * tangent_y, v)
-    return u2, v2
 
 
 def weighted_sample_without_replacement(rng: np.random.Generator, weights: np.ndarray, k: int) -> np.ndarray:
@@ -519,197 +463,8 @@ def compute_air_temperature_diagnostic(
 # Ocean currents (+ swells)
 # ---------------------------------------------------------------------------------------
 
-CORIOLIS_DEFLECTION_DEG = 35.0
-DEFLECTION_SPEEDUP_FACTOR = 1.35
-COASTAL_SMOOTHING_ITERATIONS = 8
-COASTAL_SMOOTHING_WEIGHT = 0.35
-COASTAL_RESTORE_FRACTION = 0.12
-SWIRL_PEAK_DIST_DEG = 22.0
-SWIRL_DECAY_DIST_DEG = 18.0
-SWIRL_MAX_SEARCH_DIST_DEG = SWIRL_PEAK_DIST_DEG + 4.0 * SWIRL_DECAY_DIST_DEG
-SWIRL_SPEED_FRACTION = 0.7
-CIRCUMGLOBAL_SPEEDUP_FACTOR = 1.6
-WAKE_LOOKBACK_STEPS = 4
-WAKE_MIN_SPEED_FACTOR = 0.45
-WAKE_MIXING_ANGLE_MAX_DEG = 50.0
 MAX_OCEAN_SWELLS = 25
 OCEAN_SWELL_CONVERGENCE_REFERENCE = 2.5
-
-
-def _ekman_current(wind_u: np.ndarray, wind_v: np.ndarray, lat_deg: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    hemisphere = np.where(lat_deg >= 0, 1.0, -1.0)[:, None]
-    theta = np.radians(-CORIOLIS_DEFLECTION_DEG * hemisphere)
-    cos_t, sin_t = np.cos(theta), np.sin(theta)
-    u = wind_u * cos_t - wind_v * sin_t
-    v = wind_u * sin_t + wind_v * cos_t
-    return u, v
-
-
-def _coastal_normal(is_ocean: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    is_land = ~is_ocean
-    north_is_land = np.roll(is_land, 1, axis=0)
-    south_is_land = np.roll(is_land, -1, axis=0)
-    east_is_land = np.roll(is_land, -1, axis=1)
-    west_is_land = np.roll(is_land, 1, axis=1)
-
-    push_x = west_is_land.astype(float) - east_is_land.astype(float)
-    push_y = south_is_land.astype(float) - north_is_land.astype(float)
-    mag = np.hypot(push_x, push_y)
-    has_coast = is_ocean & (mag > _EPS)
-    safe_mag = np.where(mag > _EPS, mag, 1.0)
-    return push_x / safe_mag, push_y / safe_mag, has_coast
-
-
-def _deflect_into_coast(u: np.ndarray, v: np.ndarray, is_ocean: np.ndarray, lat_deg: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    nx, ny, has_coast = _coastal_normal(is_ocean)
-    hemisphere = np.where(lat_deg >= 0, 1.0, -1.0)[:, None]
-    tangent_x, tangent_y = _rotate_90(nx, ny, hemisphere)
-    return _cancel_and_redirect(u, v, nx, ny, tangent_x, tangent_y, has_coast, DEFLECTION_SPEEDUP_FACTOR)
-
-
-def _smooth_along_coast(u: np.ndarray, v: np.ndarray, is_ocean: np.ndarray, lat_deg: np.ndarray, ambient_u: np.ndarray, ambient_v: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """Jacobi neighbor-average (ocean-only), re-deflected each pass, leaking a small
-    fraction back toward the ambient (pre-deflection) value each pass so the deflection's
-    reach along a coast is real but bounded, not an unbounded diffusion of the whole basin."""
-    if (_climate_rust.supports_grid(is_ocean, u, v, ambient_u, ambient_v)
-        and _climate_rust.supports_lat(lat_deg, is_ocean.shape[0])):
-        return _climate_rust.smooth_along_coast(
-            u, v, is_ocean, lat_deg, ambient_u, ambient_v,
-            COASTAL_SMOOTHING_ITERATIONS, COASTAL_SMOOTHING_WEIGHT,
-            COASTAL_RESTORE_FRACTION, DEFLECTION_SPEEDUP_FACTOR, _EPS,
-        )
-    ocean_f = is_ocean.astype(float)
-
-    def neighbor_average(field: np.ndarray) -> np.ndarray:
-        masked = field * ocean_f
-        total = (
-            np.roll(masked, -1, axis=1) + np.roll(masked, 1, axis=1)
-            + np.roll(masked, -1, axis=0) + np.roll(masked, 1, axis=0)
-        )
-        count = (
-            np.roll(ocean_f, -1, axis=1) + np.roll(ocean_f, 1, axis=1)
-            + np.roll(ocean_f, -1, axis=0) + np.roll(ocean_f, 1, axis=0)
-        )
-        return np.divide(total, count, out=np.zeros_like(total), where=count > 0)
-
-    for _ in range(COASTAL_SMOOTHING_ITERATIONS):
-        avg_u, avg_v = neighbor_average(u), neighbor_average(v)
-        u = u + COASTAL_SMOOTHING_WEIGHT * (avg_u - u)
-        v = v + COASTAL_SMOOTHING_WEIGHT * (avg_v - v)
-        u = u + COASTAL_RESTORE_FRACTION * (ambient_u - u)
-        v = v + COASTAL_RESTORE_FRACTION * (ambient_v - v)
-        u, v = _deflect_into_coast(u, v, is_ocean, lat_deg)
-    return u, v
-
-
-def _land_swirl_current(wind_u: np.ndarray, wind_v: np.ndarray, is_ocean: np.ndarray, lat_deg: np.ndarray, world_xyz: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """Rotational swirl around every landmass -- keyed off nearest *land cell* (a cKDTree
-    chord-distance query, nearest-cell rather than a connected-landmass grouping), ramping
-    up from 0 at the coast to full strength at SWIRL_PEAK_DIST_DEG, decaying exponentially
-    beyond that. Real
-    ocean gyres are wind-driven *and* basin-shaped; Ekman + coastal deflection alone gives
-    flat latitude-banded flow with no closed loops (see module docstring) -- this is what
-    actually produces current-like circulation."""
-    height, width = is_ocean.shape
-    is_land = ~is_ocean
-    if not np.any(is_land):
-        return np.zeros((height, width)), np.zeros((height, width))
-
-    land_xyz = world_xyz.reshape(-1, 3)[is_land.reshape(-1)]
-    query_points = world_xyz.reshape(-1, 3)
-    tree = SpatialIndex(land_xyz)
-    chord_dist, nearest_idx = tree.query(query_points, workers=plates.query_workers(len(query_points)))
-    dist_rad = 2.0 * np.arcsin(np.clip(chord_dist / 2.0, 0.0, 1.0)).reshape(height, width)
-    dist_deg = np.degrees(dist_rad)
-
-    # Outward-from-land direction: this cell's own position minus the nearest land cell's --
-    # a genuine 3D tangent-plane-ish direction rather than a lat/lon offset (a simplification
-    # that fits a purely equirectangular grid; a real vector difference works directly here
-    # since 3D unit-vector positions are already on hand).
-    nearest_land_xyz = land_xyz[nearest_idx].reshape(height, width, 3)
-    to_here = world_xyz - nearest_land_xyz
-    # Project out the radial (through-the-sphere) component, keep only the tangent-plane
-    # part, matching this module's other 2D (east, north) vector fields. `north = p x east`
-    # is the standard sphere tangent-frame identity (verified: at (lat, lon) it equals
-    # d/dlat of the position exactly).
-    east = np.stack([-np.sin(np.radians(_lon_grid(width, height))), np.cos(np.radians(_lon_grid(width, height))), np.zeros((height, width))], axis=-1)
-    north = np.cross(world_xyz, east)
-    radial_east = np.sum(to_here * east, axis=-1)
-    radial_north = np.sum(to_here * north, axis=-1)
-    radial_mag = np.hypot(radial_east, radial_north) + _EPS
-    r_east, r_north = radial_east / radial_mag, radial_north / radial_mag
-
-    hemisphere = np.where(lat_deg >= 0, 1.0, -1.0)[:, None]
-    t_east, t_north = _rotate_90(r_east, r_north, hemisphere)
-
-    ramp_up = np.clip(dist_deg / SWIRL_PEAK_DIST_DEG, 0.0, 1.0)
-    ramp_down = np.exp(-np.maximum(dist_deg - SWIRL_PEAK_DIST_DEG, 0.0) / SWIRL_DECAY_DIST_DEG)
-    profile = np.where(dist_deg <= SWIRL_PEAK_DIST_DEG, ramp_up, ramp_down)
-    profile = np.where(dist_deg <= SWIRL_MAX_SEARCH_DIST_DEG, profile, 0.0)
-    wind_speed = np.hypot(wind_u, wind_v)
-    magnitude = SWIRL_SPEED_FRACTION * wind_speed * profile
-    return t_east * magnitude, t_north * magnitude
-
-
-def _lon_grid(width: int, height: int) -> np.ndarray:
-    lon_deg = -180.0 + (np.arange(width) + 0.5) * (360.0 / width)
-    return np.repeat(lon_deg[None, :], height, axis=0)
-
-
-def _circumglobal_row_boost(is_ocean: np.ndarray) -> np.ndarray:
-    is_open_row = ~np.any(~is_ocean, axis=1)
-    return np.where(is_open_row[:, None], CIRCUMGLOBAL_SPEEDUP_FACTOR, 1.0)
-
-
-def _upstream_obstacle_step_distance(is_obstacle: np.ndarray, dir_u: np.ndarray, dir_v: np.ndarray, lat_deg: np.ndarray, steps: int) -> np.ndarray:
-    height, width = is_obstacle.shape
-    nearest_step = np.full((height, width), steps + 1, dtype=np.int32)
-    found = np.zeros((height, width), dtype=bool)
-    for step in range(1, steps + 1):
-        upstream_here = _sample_at_offset(is_obstacle, -dir_u, -dir_v, step * _REFERENCE_CELL_DEG, lat_deg)
-        newly_found = upstream_here & ~found
-        nearest_step[newly_found] = step
-        found |= upstream_here
-    return nearest_step
-
-
-def _apply_current_wake(u: np.ndarray, v: np.ndarray, is_ocean: np.ndarray, lat_deg: np.ndarray, mixing_noise: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    speed = np.hypot(u, v)
-    has_current = speed > 1e-6
-    dir_u = np.divide(u, speed, out=np.zeros_like(speed), where=has_current)
-    dir_v = np.divide(v, speed, out=np.zeros_like(speed), where=has_current)
-
-    nearest_step = _upstream_obstacle_step_distance(~is_ocean, dir_u, dir_v, lat_deg, WAKE_LOOKBACK_STEPS)
-    in_wake = has_current & (nearest_step <= WAKE_LOOKBACK_STEPS)
-    wake_strength = np.where(in_wake, 1.0 - (nearest_step - 1) / WAKE_LOOKBACK_STEPS, 0.0)
-    speed_factor = 1.0 - wake_strength * (1.0 - WAKE_MIN_SPEED_FACTOR)
-
-    mix_angle = np.radians((mixing_noise - 0.5) * 2.0 * WAKE_MIXING_ANGLE_MAX_DEG) * wake_strength
-    cos_m, sin_m = np.cos(mix_angle), np.sin(mix_angle)
-    u_mixed = u * cos_m - v * sin_m
-    v_mixed = u * sin_m + v * cos_m
-    return u_mixed * speed_factor, v_mixed * speed_factor
-
-
-def compute_ocean_currents(
-    wind_u: np.ndarray, wind_v: np.ndarray, is_ocean: np.ndarray, lat_deg: np.ndarray, world_xyz: np.ndarray, mixing_noise: np.ndarray,
-) -> tuple[np.ndarray, np.ndarray]:
-    """Ekman base + land swirl + circumglobal boost, then coastal deflection/smoothing/wake.
-    Zero over land throughout."""
-    u, v = _ekman_current(wind_u, wind_v, lat_deg)
-    swirl_u, swirl_v = _land_swirl_current(wind_u, wind_v, is_ocean, lat_deg, world_xyz)
-    u, v = u + swirl_u, v + swirl_v
-    boost = _circumglobal_row_boost(is_ocean)
-    u, v = u * boost, v * boost
-
-    ambient_u, ambient_v = u.copy(), v.copy()
-    u, v = _deflect_into_coast(u, v, is_ocean, lat_deg)
-    u, v = _smooth_along_coast(u, v, is_ocean, lat_deg, ambient_u, ambient_v)
-    u, v = _apply_current_wake(u, v, is_ocean, lat_deg, mixing_noise)
-
-    u = np.where(is_ocean, u, 0.0)
-    v = np.where(is_ocean, v, 0.0)
-    return u, v
 
 
 def compute_ocean_swells(current_u: np.ndarray, current_v: np.ndarray, is_ocean: np.ndarray, rng: np.random.Generator) -> tuple[np.ndarray, np.ndarray]:
@@ -733,9 +488,6 @@ def compute_ocean_swells(current_u: np.ndarray, current_v: np.ndarray, is_ocean:
 # ---------------------------------------------------------------------------------------
 # Ocean temperature advection
 # ---------------------------------------------------------------------------------------
-
-ADVECTION_DISTANCE_DEG = 6.0
-
 
 @lru_cache(maxsize=8)
 def _ocean_remap_ops(nside: int, shape: tuple[int, int], planet_radius_m: float):
@@ -818,8 +570,7 @@ def solve_ocean_climate(
     from the nearest solver cell centers, normalized over wet neighbours so land cells
     don't bleed into coasts; cells with no wet interpolation neighbour fall back to
     conservative area remapping (#1383). Returns None when the ocean has no wet-wet faces
-    (all land or a single-cell basin), so the caller can use the diagnostic coastal-current
-    fallback.
+    (all land or a single-cell basin), where no current can carry heat.
     """
     from .. import healpix_grid
     from . import ocean
@@ -854,17 +605,6 @@ def solve_ocean_climate(
     if not wet_mask.any():
         return None
 
-    # Annual-mean wind components on the ocean HEALPix mesh.
-    seasons = seasonal.wind.seasons
-    wind_e = np.zeros(grid.npix)
-    wind_n = np.zeros(grid.npix)
-    for season in seasons:
-        u, v, _ = restrict_wind_to_parent(season, seasonal.wind_geometry, grid)
-        wind_e += u
-        wind_n += v
-    wind_e /= len(seasons)
-    wind_n /= len(seasons)
-
     # Bathymetry from the same node-sampled terrain the wind sees.
     def build_mesh(nside, mask, terrain_m):
         depth = np.where(mask, np.maximum(world.sea_level_m - terrain_m, 0.0), 0.0)
@@ -886,6 +626,17 @@ def solve_ocean_climate(
         mesh = build_mesh(grid.nside, wet_mask, mesh_terrain)
     if mesh.n_faces == 0:
         return None
+
+    # Annual-mean wind components on the ocean HEALPix mesh.
+    seasons = seasonal.wind.seasons
+    wind_e = np.zeros(grid.npix)
+    wind_n = np.zeros(grid.npix)
+    for season in seasons:
+        u, v, _ = restrict_wind_to_parent(season, seasonal.wind_geometry, grid)
+        wind_e += u
+        wind_n += v
+    wind_e /= len(seasons)
+    wind_n /= len(seasons)
 
     cell_insolation = compute_heating_index(np.degrees(mesh.lat_rad), effective_tilt_deg, 1.0)
     sst_eq = compute_ocean_sea_level_temperature(
@@ -929,31 +680,6 @@ def solve_ocean_climate(
     current_v = np.where(has_ocean, remap_wet(surface_n), 0.0)
     ocean_temperature_c = np.where(has_ocean, remap_wet(state.sst_c), ocean_baseline_c)
     return current_u, current_v, ocean_temperature_c, ocean_baseline_c
-
-
-def advect_ocean_temperature(baseline_c: np.ndarray, current_u: np.ndarray, current_v: np.ndarray, is_ocean: np.ndarray, lat_deg: np.ndarray) -> np.ndarray:
-    """Semi-Lagrangian: each ocean cell samples the baseline zonal temperature at a fixed
-    distance *upstream* along its own current -- the surface expression of real
-    thermohaline heat transport (warm equatorial water carried poleward along boundary
-    currents)."""
-    height, width = baseline_c.shape
-    speed = np.hypot(current_u, current_v)
-    has_current = speed > 1e-6
-    dir_u = np.divide(current_u, speed, out=np.zeros_like(speed), where=has_current)
-    dir_v = np.divide(current_v, speed, out=np.zeros_like(speed), where=has_current)
-
-    lat_grid = np.repeat(lat_deg[:, None], width, axis=1)
-    lon_deg = -180.0 + (np.arange(width) + 0.5) * (360.0 / width)
-    cos_lat = np.clip(np.cos(np.radians(lat_grid)), 0.15, 1.0)
-
-    src_lat = lat_grid - dir_v * ADVECTION_DISTANCE_DEG
-    src_lon = lon_deg[None, :] - dir_u * ADVECTION_DISTANCE_DEG / cos_lat
-    src_row = np.clip(np.round((90.0 - src_lat) / (180.0 / height) - 0.5).astype(np.int64), 0, height - 1)
-    src_col = np.round((src_lon + 180.0) / (360.0 / width) - 0.5).astype(np.int64) % width
-
-    sampled = baseline_c[src_row, src_col]
-    valid = is_ocean & has_current & is_ocean[src_row, src_col]
-    return np.where(valid, sampled, baseline_c)
 
 
 # Converts the unitless humidity index in old pickles to g/kg (#522). Weathering
@@ -1049,11 +775,10 @@ def compute_climate(
         tidal_diffusivity_m2_s=forcing.tidal_diffusivity_m2_s,
     )
     if ocean_solution is None:
-        mixing = np.full((height, width), 0.5)
-        current_u, current_v = compute_ocean_currents(
-            wind_u, wind_v, is_ocean, lat_deg, world_xyz, mixing)
-        ocean_temperature_c = advect_ocean_temperature(
-            ocean_baseline_c, current_u, current_v, is_ocean, lat_deg)
+        # No wet faces means no transport, even under strong winds (#1399).
+        current_u = np.zeros_like(ocean_baseline_c)
+        current_v = np.zeros_like(ocean_baseline_c)
+        ocean_temperature_c = ocean_baseline_c.copy()
     else:
         current_u, current_v, ocean_temperature_c, ocean_baseline_c = ocean_solution
         current_u = np.where(is_ocean, current_u, 0.0)

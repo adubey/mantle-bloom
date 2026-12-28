@@ -27,11 +27,6 @@ _UNCONVERGED_DRAG_RESIDUAL = 1e-6
 
 _CORIOLIS_OMEGA_RAD_S = planet.LEGACY_OMEGA_RAD_S["wind"]
 _AIR_DENSITY_KG_M3 = planet.EARTH_AIR_DENSITY_KG_M3
-_BASE_DRAG_PER_S = 2e-5
-_BOUNDARY_LAYER_DEPTH_M = 1000.0
-_MIN_RELIEF_M = 50.0
-_BLOCKING_FROUDE_SCALE = 0.01
-_MAX_BLOCKING_FACTOR = 0.85
 _VON_KARMAN = 0.4
 _ANEMOMETER_HEIGHT_M = 10.0
 
@@ -48,8 +43,8 @@ class WindModel(IntEnum):
 class SeasonalWindParams:
     """Frozen parameters matching the accepted G3b HEALPix wind specification.
 
-    Note: `_MIN_RELIEF_M = 50.0` sets a minimum Froude speed floor (`0.5 m/s`) even when
-    `blocking_scale == 0.0`, preserving exact G3b kernel parity.
+    The Rust kernel's 50 m minimum relief sets a Froude speed floor of 0.5 m/s
+    even when `blocking_scale == 0.0`.
     """
 
     model: WindModel = WindModel.HYBRID_BELT_THERMAL

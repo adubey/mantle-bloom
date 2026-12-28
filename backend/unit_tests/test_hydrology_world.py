@@ -228,12 +228,8 @@ def test_reclassified_basin_hands_its_lake_water_to_the_ocean_and_closes_the_led
     assert abs(again.land_water_ledger.residual_m3) <= 1e-9 * liquid_m3
 
 
-def test_reclassified_basin_gets_ocean_currents_on_the_next_climate_step(monkeypatch):
-    # #758 review: once hydrology classes the basin as ocean, climate must give it real
-    # currents, not just the `is_ocean` flag. Climate runs before hydrology in a world step,
-    # so the currents arrive on the step after reclassification, read off the new
-    # `hydrology_cache` (`climate._sample_elevation_and_crust` -> `sample_is_ocean` ->
-    # `compute_ocean_currents`, which has no connectivity gate of its own).
+def test_reclassified_basin_uses_ocean_mask_on_the_next_climate_step(monkeypatch):
+    # Climate runs before hydrology, so the next step picks up the new basin mask (#758).
     from app.hydroclimate import climate
 
     world, plate = _enclosed_ocean_basin_world(lake_depth_m=1_000.0, lake_ice_m=1.5)

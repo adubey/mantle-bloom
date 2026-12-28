@@ -3,7 +3,7 @@
 from types import ModuleType
 
 # Keep in sync with backend/rust/src/lib.rs when a signature changes (#1354).
-_API_VERSION = 4
+_API_VERSION = 5
 _REBUILD = "Rebuild with `backend/.venv/bin/python bin/build_rust.py --locked` and restart."
 
 
