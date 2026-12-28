@@ -436,7 +436,7 @@ def test_stream_animation_mp4_preserves_frames_when_step_fails(default_world):
         world, "behrmann", "elevation", 64, 64, None, 1_000_000, 1, 4,
         step_fn=failing_step,
     ))
-    pipelined = os.environ.get("MANTLE_BLOOM_PARALLEL_RENDER") != "0"
+    pipelined = render_image.compute_threads.LIMIT is None and os.environ.get("MANTLE_BLOOM_PARALLEL_RENDER") != "0"
     # In pipelined mode frame 2 is rendered in the background during step 3 and flushed into
     # the MP4 on step-3 failure without emitting a "progress" checkpoint trigger (#638, #1039).
     assert [m[1] for m in messages if m[0] == "progress"] == ([1] if pipelined else [1, 2])
@@ -1732,6 +1732,30 @@ def test_biome_seam_wraps_colour_and_class_together(polar_world, monkeypatch):
     # The final eastern cell wraps into the first interior pixel on the west.
     np.testing.assert_array_equal(row[10], [20, 40, 60, 235])
     np.testing.assert_array_equal(row[36], [1, 21, 41, 254])
+
+
+def test_grid_shaped_colours_match_flat_colours_at_eckert_seam():
+    grid = render_image._biome_grid(4, 8)
+    rotation = geometry.rotation_matrix(np.array([0., 0., 1.]), 0.98 * np.pi / 8)
+    centers, hw, hh, *_ = render_image._project_climate_grid(*grid, "eckert4", rotation, 550, 306, 10)
+    colours = np.arange(4 * 8 * 3, dtype=np.uint8).reshape(4, 8, 3)
+    flat = colours.reshape(-1, 3)
+    rectangles = np.zeros((306, 550, 3), dtype=np.uint8)
+    render_image._fill_rects(rectangles, centers, hw, hh, flat)
+    # Just south of the equator, the eastern cell wraps into the western gap (#1420).
+    assert not rectangles[153, 10].any()
+    expected = np.zeros_like(rectangles)
+    inside = render_image._fill_sphere(expected, centers, hw, hh, flat, "eckert4", rotation, (4, 8))
+    assert inside[153, 10]
+    np.testing.assert_array_equal(expected[153, 10], colours[2, 7])
+    actual = np.zeros_like(rectangles)
+    render_image._fill_sphere(actual, centers, hw, hh, colours, "eckert4", rotation, (4, 8))
+    np.testing.assert_array_equal(actual, expected)
+
+
+def test_globe_source_rows_stay_ordered_when_no_pixel_centre_is_inside():
+    rows = render_image._globe_source_rows(np.array([0.9, -0.9]), scale=0.25, cy=1, height=2)
+    np.testing.assert_array_equal(rows, [0, 1])
 
 
 def test_polar_globe_samples_only_interior_source_rows(monkeypatch):

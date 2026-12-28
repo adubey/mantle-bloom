@@ -4,6 +4,8 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from functools import lru_cache, partial
 
+from .. import compute_threads
+
 import numpy as np
 from scipy.sparse import csr_matrix
 
@@ -474,6 +476,7 @@ def _mean_fine_rain(
     return np.mean(fine, axis=0), residual
 
 
+@compute_threads.bounded
 def compute_seasonal_moisture(
     winds: tuple[SeasonalWindSnapshot, ...],
     wind_geometry: WindGridGeometry,
@@ -517,8 +520,10 @@ def compute_seasonal_moisture(
                     atmosphere=atmosphere, year_factor_ocean=year_factor_ocean)
     if len(winds) == 1:
         seasons = (solve(winds[0], initial_state=initial_states[0]),)
+    elif compute_threads.SEASON_WORKERS == 1:
+        seasons = (solve(winds[0], initial_state=initial_states[0]), solve(winds[1], initial_state=initial_states[1]))
     else:
-        with ThreadPoolExecutor(max_workers=2) as pool:
+        with ThreadPoolExecutor(max_workers=compute_threads.SEASON_WORKERS) as pool:
             seasons = tuple(pool.map(lambda item: solve(item[0], initial_state=item[1]),
                                      zip(winds, initial_states)))
     child_beta = _terrain_beta(surface.terrain_m, params) if geometry.fine is not geometry.coarse else None

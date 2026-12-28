@@ -1,0 +1,124 @@
+{
+  "generated": {
+    "base": {
+      "wall_s": 36.24,
+      "cpu_s": 48.57,
+      "peak_gib": 2.097,
+      "differences": 0
+    },
+    "auto": {
+      "wall_s": 38.377,
+      "cpu_s": 50.683,
+      "peak_gib": 2.116,
+      "differences": 0
+    },
+    "1": {
+      "wall_s": 47.433,
+      "cpu_s": 46.096,
+      "peak_gib": 2.084,
+      "differences": 0
+    },
+    "4": {
+      "wall_s": 38.245,
+      "cpu_s": 45.913,
+      "peak_gib": 2.14,
+      "differences": 0
+    },
+    "checkpoints": [
+      {
+        "manifest": "23ab57ec5a5ae6f531c6464ec6322b8d187a889fb98c407a1c1c358cb25ced08",
+        "arrays": "6299f9628bea6156502d3f391831735110242953982316aed6bd2b2e79827329",
+        "count": 2022
+      },
+      {
+        "manifest": "29d6fcf78ff65325d0bec38b50ba543915a996636473c5b712c215791454ee66",
+        "arrays": "f7acf097d86fa7def54e51b662cd805d9864e2fcbd5e5c3f768cc72653537b4d",
+        "count": 2043
+      },
+      {
+        "manifest": "686abab47f641d184c1ea50f700d4c7af704cb0a2e60d90e148187a2c5417246",
+        "arrays": "1a5efc6433d39d7f0b9cc4dcef7b8b62fdc6e63728ad620dd0d2cc2bcca36308",
+        "count": 2043
+      },
+      {
+        "manifest": "08e5eda9ffc3251d73989a05b22a6542a5f7692a0a30ae7f44f07ec723015b49",
+        "arrays": "468a49e0a803a0df0a74ecab36799c33450c9b14a7ab53ecc74b44992c7e8a69",
+        "count": 2044
+      }
+    ],
+    "1-final": {
+      "wall_s": 44.488,
+      "cpu_s": 44.404,
+      "peak_gib": 1.921,
+      "differences": 0
+    },
+    "launcher-1": {
+      "wall_s": 43.777,
+      "cpu_s": 43.73,
+      "peak_gib": 2.006,
+      "differences": 0
+    },
+    "launcher-4": {
+      "wall_s": 36.378,
+      "cpu_s": 43.564,
+      "peak_gib": 2.218,
+      "differences": 0
+    }
+  },
+  "earth": {
+    "base": {
+      "wall_s": 34.729,
+      "cpu_s": 42.289,
+      "peak_gib": 1.617,
+      "differences": 0
+    },
+    "auto": {
+      "wall_s": 37.424,
+      "cpu_s": 44.9,
+      "peak_gib": 1.587,
+      "differences": 0
+    },
+    "1": {
+      "wall_s": 36.356,
+      "cpu_s": 36.251,
+      "peak_gib": 1.749,
+      "differences": 0
+    },
+    "4": {
+      "wall_s": 31.714,
+      "cpu_s": 36.552,
+      "peak_gib": 1.804,
+      "differences": 0
+    },
+    "checkpoints": [
+      {
+        "manifest": "af6ad87787b3a56221d505a26f8f408e5c412bc265a834e5e585fb86bf109858",
+        "arrays": "f18ec11a23d2bafc541e35d015d631d3a7ce7be40be329e417f48285f292f8a2",
+        "count": 5310
+      },
+      {
+        "manifest": "a9273c08a9d514150733d5f164110800fac59684858a2046dc521114092524ad",
+        "arrays": "4e7abc8e21c66a11e9824eed07fcdc779cbe9ec691832c0b6947c3ca9371746b",
+        "count": 5366
+      }
+    ],
+    "1-final": {
+      "wall_s": 35.29,
+      "cpu_s": 35.287,
+      "peak_gib": 1.792,
+      "differences": 0
+    },
+    "launcher-1": {
+      "wall_s": 35.438,
+      "cpu_s": 35.439,
+      "peak_gib": 1.794,
+      "differences": 0
+    },
+    "launcher-4": {
+      "wall_s": 31.328,
+      "cpu_s": 36.082,
+      "peak_gib": 1.797,
+      "differences": 0
+    }
+  }
+}

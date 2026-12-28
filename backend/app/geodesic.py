@@ -25,13 +25,14 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
+from .world import World  # world sets the compute budget before NumPy loads (#1409).
+
 import numpy as np
 from scipy.spatial import ConvexHull, cKDTree
 
 from . import geometry, plates
 from .hydroclimate import biomes, climate, sea_ice
 from . import planet
-from .world import World
 
 PLANET_RADIUS_KM = plates.PLANET_RADIUS_KM
 

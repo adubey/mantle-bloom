@@ -20,8 +20,8 @@ const PREVIEWS: readonly Preview[] = [
     width: 1200,
     height: 681,
     title: "Lithosphere cross-section",
-    caption: "Cut along any great circle to see crust, mantle lithosphere and mantle flow beneath the surface.",
-    alt: "A curved slice through the planet's outer 350 km showing crust, mantle lithosphere and asthenosphere, beside a globe marking where the cut runs.",
+    caption: "Explore the crust, plate mantle and sinking slabs beneath a spot you choose.",
+    alt: "Plate 8 sinks below plate 43 in a 300 km deep section. The local and world maps mark the cut.",
   },
   {
     kind: "video",

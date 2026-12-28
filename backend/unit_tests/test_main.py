@@ -332,7 +332,9 @@ def test_section_profile_validation_and_revision(client, monkeypatch):
     assert client.get(url).status_code == 404
     _default_session.world = object()
 
-    def explore(world, category, index):
+    def explore(world, category, index, cut):
+        if cut is not None:
+            return {"kind": cut.kind, "center": cut.center.tolist()}
         assert world is _default_session.world
         if category == "auto":
             raise ValueError("world has no active surface nodes")
@@ -341,6 +343,12 @@ def test_section_profile_validation_and_revision(client, monkeypatch):
     monkeypatch.setattr(main.section_explorer, "explore", explore)
     assert client.get(url).status_code == 409
     assert client.get(url, params={"category": "bad"}).status_code == 422
+    params = {"lat": 0, "lon": 0, "bearing": 90}
+    custom = client.get(url, params=params).json()
+    assert custom["kind"] == "custom" and custom["center"] == [1, 0, 0]
+    for invalid in ({"lat": 0}, {"lon": 1, "lat": 0}, params | {"lon": 181},
+                    params | {"lat": -91}, params | {"bearing": "NaN"}, params | {"lat": "inf"}):
+        assert client.get(url, params=invalid).status_code == 422
     assert client.get(url, params={"category": "plume", "index": -1}).json() == {
         "revision": _default_session.feed.revision(), "category": "plume", "index": -1,
     }
@@ -1851,6 +1859,31 @@ def test_upload_routes_load_saves_off_the_event_loop(client, monkeypatch, route)
     assert loop_threads
     assert loader_threads
     assert all(loader_thread not in loop_threads for loader_thread in loader_threads)
+
+
+def test_world_replacement_can_wait_for_compute_without_stalling_async_requests(client, monkeypatch):
+    from unittest.mock import AsyncMock
+
+    monkeypatch.setattr(main, "_spool_upload_to_tempfile", AsyncMock(return_value="ignored"))
+    world = SimpleNamespace(hydrology_cache=None)
+    monkeypatch.setattr(main, "_load_uploaded_world", AsyncMock(return_value=(None, world)))
+    monkeypatch.setattr(main, "_summary", lambda *args: {})
+    monkeypatch.setattr(main, "_session_or_404", lambda *args, **kwargs: _default_session)
+    released = threading.Event()
+
+    async def run():
+        loop = asyncio.get_running_loop()
+
+        def publish(session, replacement):
+            assert session.lock.locked()
+            # A different request on the same event loop can release the wait.
+            loop.call_soon_threadsafe(released.set)
+            assert released.wait(2)
+
+        monkeypatch.setattr(main, "_set_world", publish)
+        await main.load_world(_default_session.world_id, None)
+
+    asyncio.run(run())
 
 
 def test_import_adds_a_new_record_and_leaves_the_open_world_alone(client):

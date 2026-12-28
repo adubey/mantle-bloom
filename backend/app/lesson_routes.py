@@ -4,8 +4,9 @@ from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
+from starlette.concurrency import run_in_threadpool
 
-from . import lesson_floating_crust, lesson_melting, lesson_params, lesson_rain_render, lesson_rain_sandbox, lesson_water, range_model
+from . import compute_threads, lesson_floating_crust, lesson_melting, lesson_params, lesson_rain_render, lesson_rain_sandbox, lesson_water, range_model
 from .lesson_params import (
     clamp_glacier_bed, parse_sandbox_terrain, snap_glacier_temp, snap_rain_wind,
     snap_river_change, snap_sandbox_wind, snap_sea_level,
@@ -110,6 +111,7 @@ def create_router(store: LessonStore) -> APIRouter:
     # but it is reachable only through the front process, which does the gating.
     @router.get("/public/lessons/sea-level")
     @router.get("/classroom/lessons/sea-level")
+    @compute_threads.bounded
     def sea_level_lesson(request: Request, level: float = 0.0) -> JSONResponse:
         """The ETOPO Earth map with the sea at `level` metres (snapped to the lesson's 10 m grid and
         clamped to its range) and the land area at that level."""
@@ -127,6 +129,7 @@ def create_router(store: LessonStore) -> APIRouter:
         )
 
     @router.get("/public/lessons/river")
+    @compute_threads.bounded
     def river_lesson(change: float = 0.0) -> JSONResponse:
         """One river on a relaxed mountain range after its outlet moves by `change` metres (snapped
         to the lesson's 100 m grid and clamped): its bed height along the river after each 20,000-year
@@ -148,6 +151,7 @@ def create_router(store: LessonStore) -> APIRouter:
         )
 
     @router.get("/public/lessons/glacier")
+    @compute_threads.bounded
     def glacier_lesson(temp: float = 0.0) -> JSONResponse:
         """A 1D valley glacier on a young mountain range after a step temperature change `temp`
         (deg C, snapped to 1 C and clamped to -4..+4 C): snowline, ice thickness along the valley,
@@ -162,12 +166,17 @@ def create_router(store: LessonStore) -> APIRouter:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
         return JSONResponse(_glacier_payload(run), headers=_PUBLIC_CACHE)
 
+    @compute_threads.bounded
+    def run_custom_glacier(bed, snapped):
+        return store.glacier().custom_run(bed, snapped)
+
     @router.post("/public/lessons/glacier/custom")
     async def glacier_custom_lesson(request: Request) -> JSONResponse:
         """Run the 1D glacier solver on a student-drawn mountain profile."""
         bed, snapped = await _parse_glacier_custom_request(request)
         try:
-            run = store.glacier().custom_run(bed, snapped)
+            # Waiting for another world to yield must not block the event loop (#1409).
+            run = await run_in_threadpool(run_custom_glacier, bed, snapped)
         except LessonUnavailable as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
         return JSONResponse(_glacier_payload(run))
@@ -177,6 +186,7 @@ def create_router(store: LessonStore) -> APIRouter:
         return JSONResponse(lesson_floating_crust.sections(), headers=_PUBLIC_CACHE)
 
     @router.get("/public/lessons/rain-shadow")
+    @compute_threads.bounded
     def rain_shadow_lesson(wind_from: float = 180.0) -> JSONResponse:
         """The rain on one mountain range under a wind from the south (180) or the north (0): `wind_from` is
         snapped to whichever is nearer. The reply is the rain across the range lined up on its crest, and a map
@@ -203,6 +213,7 @@ def create_router(store: LessonStore) -> APIRouter:
         )
 
     @router.get("/public/lessons/rain-shadow/sandbox")
+    @compute_threads.bounded
     def rain_shadow_sandbox(terrain: str, wind_from: float = 270.0) -> JSONResponse:
         """The rain on a range the student drew: `terrain` is 1,600 digits (a 40 x 40 grid of height levels 0 to 9,
         500 m each, top row of the picture first) and `wind_from` a compass bearing snapped to the nearest 45 degrees.

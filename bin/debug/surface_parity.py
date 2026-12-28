@@ -26,6 +26,7 @@ import shlex
 import subprocess
 import sys
 from concurrent.futures import ProcessPoolExecutor, as_completed
+from multiprocessing import get_context
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
@@ -143,7 +144,7 @@ def main(argv: list[str]) -> int:
     (args.out / "provenance.json").write_text(json.dumps(meta, indent=2) + "\n")
     seeds = [int(seed) for seed in args.seeds.split(",")]
     if args.jobs > 1:
-        with ProcessPoolExecutor(max_workers=args.jobs) as pool:
+        with ProcessPoolExecutor(mp_context=get_context("spawn"), max_workers=args.jobs) as pool:
             futures = [pool.submit(_run_one, config, seed, args.out) for seed in seeds]
             for future in as_completed(futures):
                 print("finished", future.result(), flush=True)

@@ -1,6 +1,6 @@
 import type { ClimateAvailability } from "./climateAvailability";
 import { asArrayBuffer, asBlob, asJson, expandColumnarStatsHistory, type ColumnarStatsHistory } from "./apiResponse";
-import { requestProfile, type Category, requestCrossSection, type CrossSectionResponse } from "./crossSectionApi";
+import { requestProfile, type SectionTarget } from "./crossSectionApi";
 import { worldBase, type WorldId } from "./worldRoutes";
 import type { MapOverlayLayer } from "./mapOverlays";
 import type { MapLayerData, MapLayerName, ScalarLayerName } from "./mapLayers";
@@ -66,8 +66,6 @@ export function worldLabel(world: WorldRecord): string {
   return `${world.name}${world.summary ? "" : " (empty)"}${world.run?.running ? " ▶" : ""}`;
 }
 
-export type { CrossSectionResponse } from "./crossSectionApi";
-
 // Overridable at build/dev time via VITE_API_BASE (see bin/restart.sh's --backend-port), so a
 // non-default backend port stays wired up correctly instead of silently pointing at :8000.
 // With no override, a production build talks to its own origin ("" -> same host/port) -- that's
@@ -84,7 +82,7 @@ export type Projection = "behrmann" | "eckert4" | "globe";
 // directly into the returned image (fill color rule, whether boundaries/poles/velocity
 // arrows or raw per-plate node dots are drawn), rather than the frontend deciding how to
 // draw raw coordinate data it fetched. `crossSection` is served by its own
-// /worlds/{world_id}/cross-section endpoint and remains omitted from /worlds/{world_id}/render.
+// /worlds/{world_id}/cross-section/profile endpoint and remains omitted from /worlds/{world_id}/render.
 // Temperature, humidity, precipitation, wind and ocean currents are overlays on the
 // Elevation/Biome/Combined maps since #1132 (see mapOverlays.ts), not views of their own; the
 // server still renders them standalone for the API, but the app no longer asks for them.
@@ -1221,7 +1219,7 @@ export function renderWorld(
   return fetch(`${worldBase(API_BASE, worldId)}/render?${params}`).then(asJson<RenderResponse>);
 }
 
-// A small unrotated Behrmann elevation map for the sidebar and cross-section globes
+// A small unrotated Behrmann elevation map for the sidebar globe
 // (globeTexture.ts). The elevation map view itself is tessellated-only in the app.
 export function renderElevationMap(worldId: WorldId, width: number, height: number): Promise<RenderResponse> {
   const params = new URLSearchParams({ width: String(width), height: String(height) });
@@ -1244,39 +1242,8 @@ export function fetchMapLayers(worldId: WorldId, layers: MapLayerName[]): Promis
   return fetch(`${worldBase(API_BASE, worldId)}/map-layers?${params}`).then(asJson<MapLayerData>);
 }
 
-export function fetchSectionProfile(worldId: WorldId, category: Category | "auto", index: number, signal: AbortSignal) {
-  return requestProfile(worldBase(API_BASE, worldId), category, index, signal);
-}
-
-// Fetch one rendered frame from the shallow mantle cross-section route. The output size is
-// fixed for a panel layout so cached frames for the same world/plane/position are identical.
-export function fetchCrossSection(
-  worldId: WorldId,
-  planeAngleDeg: number,
-  positionIndex: number,
-  width: number,
-  height: number,
-  signal?: AbortSignal,
-  showBoundaries = false,
-  showFaults = false,
-  showPlumes = false,
-  depthKm = 350,
-  showSlabs = true,
-): Promise<CrossSectionResponse> {
-  return requestCrossSection(
-    worldBase(API_BASE, worldId),
-    planeAngleDeg,
-    positionIndex,
-    width,
-    height,
-    signal,
-    fetch,
-    showBoundaries,
-    showFaults,
-    showPlumes,
-    depthKm,
-    showSlabs,
-  );
+export function fetchSectionProfile(worldId: WorldId, target: SectionTarget, signal: AbortSignal) {
+  return requestProfile(worldBase(API_BASE, worldId), target, signal);
 }
 
 export function fetchPlates(worldId: WorldId): Promise<PlatesResponse> {

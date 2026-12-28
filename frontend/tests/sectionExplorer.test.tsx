@@ -2,6 +2,7 @@ import "./domSetup";
 import assert from "node:assert/strict";
 import { afterEach, it } from "node:test";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { localCut } from "../src/sectionInteraction";
 import SectionExplorer from "../src/SectionExplorer";
 import type { SectionProfile } from "../src/crossSectionApi";
 
@@ -10,7 +11,7 @@ afterEach(() => { cleanup(); globalThis.fetch = original; });
 
 function profile(overrides: Partial<SectionProfile> = {}): SectionProfile {
   return {
-    revision: "example", elapsed_years: 120e6, position: [10, 20], bearing: 30,
+    revision: "example", radius_km: 6371, elapsed_years: 120e6, position: [10, 20], bearing: 30,
     category: "plume", counts: { slab: 0, boundary: 0, plume: 3, volcano: 0, fault: 0 },
     kind: "tail", id: 28, index: 0, context: null, context_id: null, lower: null, pair: null,
     dip: null, slip: 0, active: false, footprint_km: null,
@@ -21,9 +22,7 @@ function profile(overrides: Partial<SectionProfile> = {}): SectionProfile {
   };
 }
 
-const view = (revision = 0) => <SectionExplorer worldId="a/b" worldRevision={revision}>
-  <span>Globe locator</span>
-</SectionExplorer>;
+const view = (revision = 0) => <SectionExplorer worldId="a/b" worldRevision={revision}/>;
 const button = (name: string) => screen.getByRole("button", { name }) as HTMLButtonElement;
 const click = (name: string) => fireEvent.click(button(name));
 
@@ -46,14 +45,13 @@ it("starts in Model, wraps in both directions and shares one response across map
   assert.equal(urls[1].search, "?category=plume&index=2");
   click("Next ▶");
   await screen.findByText("1 of 3");
-  click("Lesson");
+  click("Learn");
   screen.getByText(/Hotspot · sketch/);
   click("World map");
   screen.getByText("Hotspot setting");
   assert.equal(urls.length, 3);
-  click("Overview");
-  screen.getByText("Globe locator");
-  assert.equal(screen.queryByRole("combobox"), null);
+  assert.equal(screen.queryByRole("button", { name: "Overview" }), null);
+  assert.equal(screen.queryByRole("button", { name: "Lesson" }), null);
 });
 
 it("discards late responses from older revisions and handles an empty category", async () => {
@@ -79,8 +77,10 @@ it("identifies a recorded vent without asserting its origin and labels sketches 
   await screen.findByText(/flag records no cause/);
   assert.ok(button("Next ▶").disabled);
   screen.getByText("▲ Volcano flag");
-  click("Lesson");
+  click("Learn");
   screen.getByText(/Volcanic arc · sketch/);
+  screen.getByText(/triangle marks a volcano/);
+  assert.equal(screen.queryByText(/Follow the slab/), null);
   assert.equal(screen.queryByText(/Dashed gold/), null);
   click("Model");
   assert.equal(screen.queryByText(/Dashed gold/), null);
@@ -96,7 +96,11 @@ it("puts a shallow-dip arc sketch above the slab and omits it when there is no w
   await screen.findByText(/plate 29 toward B/);
   screen.getByText(/Unclear side/);
   assert.ok(container.querySelector('clipPath rect[x="-45"][width="334"]'));
-  click("Lesson");
+  assert.equal(container.querySelector("pattern"), null);
+  for (const fill of ["#5b5969", "#d2af8b"]) {
+    assert.equal(container.querySelectorAll('polygon[fill="' + fill + '"]').length, 2);
+  }
+  click("Learn");
   screen.getByText(/Dashed gold/);
   const transform = container.querySelector("ellipse")?.parentElement?.getAttribute("transform");
   assert.ok(transform);
@@ -191,4 +195,144 @@ it("keeps keyboard focus and prevents repeat jumps while a selection loads", asy
   await act(async () => finish(Response.json(profile({ index: 1 }))));
   screen.getByText("2 of 3");
   assert.ok(document.activeElement === next);
+});
+
+it("transports the section across a seam and a pole using the world's radius", () => {
+  const radius_km = 1800 / Math.PI; // 10 km per degree
+  const data = profile({ radius_km, position: [179, 0], bearing: 90 });
+  const moved = localCut(data, 20, 30);
+  assert.ok(Math.abs(moved.lon + 179) < 1e-8);
+  assert.ok(Math.abs(moved.lat + 3) < 1e-8);
+  assert.equal(moved.bearing, 90);
+  const polar = localCut(profile({ radius_km, position: [0, 89], bearing: 0 }), 20, 0);
+  assert.ok(Math.abs(polar.lat - 89) < 1e-8);
+  assert.equal(polar.bearing, 180);
+});
+
+// Stand in for SVG layout in happy-dom. The simulated view has a 2x scale.
+function drawing(name: RegExp) {
+  const svg = screen.getByRole("group", { name });
+  return Object.assign(svg, {
+    setPointerCapture() {},
+    getScreenCTM: () => ({ inverse: () => 0.5 }),
+    createSVGPoint: () => ({ x: 0, y: 0, matrixTransform(scale: number) {
+      return { x: this.x * scale, y: this.y * scale };
+    } }),
+  });
+}
+
+function recordCuts() {
+  const requests: URLSearchParams[] = [];
+  globalThis.fetch = async input => {
+    const params = new URL(String(input), "https://example.test").searchParams;
+    requests.push(params);
+    const custom = params.has("lon");
+    return Response.json(profile({
+      kind: custom ? "custom" : "tail", bearing: 90, radius_km: 1800 / Math.PI,
+      lines: [{ kind: "fault", points: [[0, 0], [2, 3]] }],
+      position: [Number(params.get("lon")), Number(params.get("lat"))],
+      counts: { slab: 0, volcano: 0, boundary: 0, fault: 0, plume: 1 },
+    }));
+  };
+  return requests;
+}
+
+it("places cuts from either world map and the local map, then resumes a single-site tour", async () => {
+  const requests = recordCuts();
+  render(view());
+  await screen.findByText("1 of 1");
+  click("Learn");
+  click("World map");
+  fireEvent.click(drawing(/^World map/), { clientX: 40, clientY: -20 });
+  await screen.findByText("Custom section");
+  screen.getByText(/tan crust is 7.0 km/);
+  assert.equal(screen.queryByText(/Hotspot · sketch/), null);
+  assert.equal(requests[1].get("lon"), "20");
+  assert.equal(requests[1].get("lat"), "10");
+  assert.equal(requests[1].get("bearing"), "90");
+  fireEvent.click(drawing(/^World map/), { clientX: 0, clientY: 0 });
+  await screen.findByText(/0.00° N · 0.00° E/);
+  fireEvent.click(drawing(/^Local map/), { clientX: -40, clientY: 60 });
+  await screen.findByText(/3.00° S · 2.00° W/);
+  assert.equal(button("◀ Previous").disabled, false);
+  click("Next ▶");
+  await screen.findByText("1 of 1");
+  assert.equal(requests[4].toString(), "category=plume&index=0");
+});
+
+it("previews drags, cancels on interruption or a new snapshot, and samples only on release", async () => {
+  const requests = recordCuts();
+  const { rerender } = render(view());
+  await screen.findByText("1 of 1");
+  const svg = drawing(/^Section A to B/);
+  const start = { button: 0, pointerId: 7, clientX: 40 };
+  const end = { ...start, clientX: 140 };
+  fireEvent.pointerDown(svg, start);
+  fireEvent.pointerMove(svg, end);
+  screen.getByText("Pan 50 km toward A");
+  fireEvent.pointerCancel(svg, end);
+  fireEvent.pointerUp(svg, end);
+  assert.equal(requests.length, 1);
+  fireEvent.pointerDown(svg, start);
+  await act(async () => rerender(view(1)));
+  fireEvent.pointerUp(svg, end);
+  assert.equal(requests.length, 2);
+  fireEvent.pointerDown(svg, start);
+  fireEvent.pointerUp(svg, end);
+  await screen.findByText(/5.00° W/);
+  assert.equal(requests.length, 3);
+  fireEvent.keyDown(svg, { key: "ArrowRight" });
+  await screen.findByText(/0.00° E/);
+  assert.equal(requests.length, 4);
+});
+
+it("keeps focus for repeated arrow moves on the expanded world map", async () => {
+  const requests = recordCuts();
+  render(view());
+  await screen.findByText("1 of 1");
+  click("Learn");
+  click("World map");
+  screen.getByText(/Click a different part of the world/);
+  const svg = drawing(/^World map/);
+  svg.focus();
+  for (const longitude of [5, 10]) {
+    fireEvent.keyDown(svg, { key: "ArrowRight" });
+    await screen.findByText(new RegExp(longitude + "[.]00° E"));
+    assert.ok(document.activeElement === svg);
+    assert.equal(requests.at(-1)?.get("lon"), String(longitude));
+  }
+  click("Back to cut");
+  screen.getByText("Custom section");
+});
+
+it("joins a slab to its own plate while keeping the outline below it and against the other plate", async () => {
+  const data = profile({ kind: "custom" });
+  // Plate 8 spans the trench sample. Its base slopes across the join.
+  data.owners.fill(8, 59, 62);
+  data.base[60] = 60;
+  data.slabs = [{
+    front: 92, source: 8, top: [[0, 3], [200, 203]], base: [[-30, 33], [170, 233]],
+    window: [-300, 300], incoming_crust_km: 7, crust_fraction: .15,
+  }];
+  globalThis.fetch = async () => Response.json(data);
+  const { container, rerender } = render(view());
+  await screen.findByText("Custom section");
+  const outline = () => {
+    const stroke = container.querySelector('polygon[fill="none"][stroke="#000"]');
+    assert.ok(stroke);
+    const clip = container.querySelector('clipPath path[clip-rule="evenodd"]');
+    assert.ok(clip);
+    assert.equal(stroke.getAttribute("clip-path"), "url(#" + clip.parentElement?.id + ")");
+    return clip.getAttribute("d");
+  };
+  const frame = "M-300 -25H300V300H-300Z";
+  assert.equal(outline(), frame + "M-7.5,3 -5,3 0,3 0,60 -5,80 -7.5,80Z");
+  // Looking along the cut from the other end reverses the incoming side.
+  data.slabs[0].base = [[30, 33], [-170, 233]];
+  data.slabs[0].top[1][0] = -200;
+  await act(async () => rerender(view(1)));
+  assert.equal(outline(), frame + "M0,3 5,3 7.5,3 7.5,80 5,80 0,60Z");
+  data.owners.fill(43);
+  await act(async () => rerender(view(2)));
+  assert.equal(outline(), frame);
 });

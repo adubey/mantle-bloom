@@ -134,6 +134,50 @@ uvicorn plus the Vite dev server (hot module reload) on `:5173`:
 Stop everything with `./bin/stop.sh` (pass the same `--port` you started
 with, if any).
 
+### Choosing a thread count
+
+`bin/restart.sh`, the standalone desktop app and the hosted service default to
+`auto`. Programmatic use, including importing `app.main` directly, and offline
+commands under `bin/debug` default to **one** compute worker so parallel jobs can
+share a machine. Use a positive number to limit compute
+workers for **every world in the backend process**, including generation, Step, Play,
+animations and server-side rendering. Use 1 for serial computation. Restart to change it.
+
+```bash
+./bin/restart.sh --threads 4
+./bin/restart.sh --dev --threads 1
+export MANTLE_BLOOM_THREADS=4
+./bin/restart.sh --threads auto    # override the environment for this launch
+```
+
+The desktop executable, `python -m app.desktop` and `bin/debug/profile_phases.py` also
+accept `--threads N` or `--threads auto`. For Uvicorn or hosted deployments set
+`MANTLE_BLOOM_THREADS` on the service. The flag wins over the environment. Valid values
+are `auto` and integers from 1 through 1024. Choose a count your machine can support.
+
+In Python, import `app.compute_threads` before NumPy or SciPy. The world, save,
+render and server entry points do this for you. A library that has already
+initialized its own thread pool may ignore later environment changes.
+
+For offline scripts, including those that import NumPy first, use
+`bin/with_threads.py` to set the limit before the command starts. Omit its flag
+to use the environment setting or the one-worker default. For example, run a
+profiler or check the settings in a fresh process with the same environment.
+
+```bash
+PYTHONPATH=backend ./bin/with_threads.py --threads 2 backend/.venv/bin/python bin/debug/profile_phases.py --scenarios step --steps 1
+PYTHONPATH=backend ./bin/with_threads.py --threads 2 backend/.venv/bin/python -m app.compute_threads
+```
+
+The check prints the initialized Rayon and render pool sizes, the seasonal worker
+limit and the large SciPy query setting. The count is a ceiling. H.264 encoding
+always uses one worker so changing the count keeps decoded frames reproducible
+on the same build. This can slow video export.
+
+Each process gets its own budget. Batch job counts and pytest's `-n` are separate.
+Request handling, I/O, browser rendering and other support threads can still appear in
+a process monitor. See [how scheduling works](docs/architecture.md#compute-threads).
+
 ### As a standalone desktop binary
 
 `./bin/package.sh` bundles the single-process app into a self-contained

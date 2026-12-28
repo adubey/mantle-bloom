@@ -10,6 +10,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 
+from . import compute_threads
+
 import numpy as np
 from scipy.ndimage import map_coordinates
 
@@ -74,6 +76,7 @@ def _block_mean(fine: np.ndarray, m: int) -> np.ndarray:
 
 
 class MountainRange:
+    @compute_threads.bounded
     def __init__(self, n: int = 2000, seed: int = 1, controls: RangeControls = RangeControls()):
         if not available():
             raise RuntimeError("the mountain-range model needs the Rust extension (./bin/setup.sh)")
@@ -119,6 +122,7 @@ class MountainRange:
     def set_controls(self, **changes: float) -> None:
         self.controls = replace(self.controls, **changes)
 
+    @compute_threads.bounded
     def reshape_ground(self, east_km: float, north_km: float, radius_km: float, change_m: float) -> np.ndarray:
         """Sink (negative `change_m`) or raise the ground inside a circle by up to `change_m` at its centre,
         fading smoothly to nothing at the rim, so the slope is gentle and continuous. The centre may lie on
@@ -133,6 +137,7 @@ class MountainRange:
         self.edited_m3 -= float(delta.sum()) * self.dx**2
         return delta
 
+    @compute_threads.bounded
     def lower_terrain(self, east_km: float, north_km: float, radius_km: float, depth_m: float) -> float:
         """Lower the ground under a circular brush by up to `depth_m` at its centre, fading
         smoothly to nothing at the rim. Never digs below base level, and leaves the base-level
@@ -189,6 +194,7 @@ class MountainRange:
         self.sediment_out_m3 += sediment_out
         self.edge_out_m3 += edge_out
 
+    @compute_threads.bounded
     def step(self, dt_yr: float = 20_000.0) -> None:
         added = self.collision.thickening(self.controls.convergence_mm_per_yr / 1000.0, dt_yr)
         before = _block_mean(self.z, self.coarse_n)
@@ -214,6 +220,7 @@ class MountainRange:
         self.edge_out_m3 += float((edges - self.edge_target).sum()) * self.dx**2
         self.z[[0, -1]] = self.edge_target
 
+    @compute_threads.bounded
     def stats(self) -> dict:
         return {
             "n": self.n,

@@ -9,6 +9,7 @@ S1, coarse S2a and the S2b solstice blend use the provisional transport stencil 
 """
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+from experiment_threads import EXPERIMENT_WORKERS
 import json
 from pathlib import Path
 import statistics
@@ -285,7 +286,7 @@ def main():
     experiment = Experiment(args.dual or args.limited or args.local, args.limited, args.local, args.remap_samples, args.relaxation)
     setup_s = time.perf_counter() - start
     results = {}
-    with ThreadPoolExecutor(max_workers=4) as pool:
+    with ThreadPoolExecutor(max_workers=EXPERIMENT_WORKERS) as pool:
         for mode in (("S2a",) if args.limited or args.local else ("S1", "S2a", "S2b")):
             experiment.run(mode, pool)
             samples = [experiment.run(mode, pool) for _ in range(args.samples)]

@@ -8,6 +8,7 @@ remap weights are reused. The candidate calls an experimental ClimateFields adap
 """
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+from experiment_threads import EXPERIMENT_WORKERS
 import json
 import os
 from pathlib import Path
@@ -68,7 +69,7 @@ def main():
     if args.phase == "heldout" and KNOWN_TUNING_SEEDS.intersection(seeds):
         parser.error("heldout timing cannot reuse known tuning seeds")
     load_before = os.getloadavg()
-    with ThreadPoolExecutor(max_workers=4) as pool:
+    with ThreadPoolExecutor(max_workers=EXPERIMENT_WORKERS) as pool:
         records = [measure(seed, params, pool) for seed in seeds]
     output = {"phase": args.phase, "seeds": seeds, "parameters": params, "worlds": records,
               "warmups": 1, "load_before": load_before, "load_after": os.getloadavg()}

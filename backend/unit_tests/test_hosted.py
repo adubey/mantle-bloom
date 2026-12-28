@@ -1,5 +1,6 @@
 """Exercise the snapshot API and idle lifecycle without starting a real simulation."""
 
+import os
 import time
 import asyncio
 import sys
@@ -543,3 +544,17 @@ def test_hosted_downgraded_free_user_can_list_and_export_own_worlds_only(tmp_pat
         assert exported.status_code == 200
         assert exported.content == b"bloom-bytes"
         assert proxy_paths == [f"/worlds/{WORLD_ID}/save"]
+
+
+def test_worker_inherits_compute_policy(tmp_path, monkeypatch):
+    _checkpoint(tmp_path, monkeypatch)
+    # Isolate all environment changes made by the hosted lifespan.
+    monkeypatch.setattr(os, "environ", dict(os.environ, MANTLE_BLOOM_THREADS="2", OPENBLAS_NUM_THREADS="8"))
+    spawn = AsyncMock(side_effect=OSError("captured worker launch"))
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", spawn)
+    with TestClient(hosted.create_app()) as client:
+        with pytest.raises(OSError, match="captured worker launch"):
+            client.portal.call(client.app.state.worker.prepare)
+    env = spawn.await_args.kwargs["env"]
+    assert env["MANTLE_BLOOM_THREADS"] == env["RAYON_NUM_THREADS"] == "2"
+    assert env["OPENBLAS_NUM_THREADS"] == "1"

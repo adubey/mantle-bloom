@@ -33,6 +33,8 @@ from dataclasses import dataclass
 from fractions import Fraction
 from typing import Protocol, TypeVar
 
+from . import compute_threads
+
 import av
 
 import numpy as np
@@ -1106,6 +1108,7 @@ def _terrain_surface_sample(world: World, xyz: np.ndarray) -> dict:
     }
 
 
+@compute_threads.bounded
 def sample_surface_at(world: World, lat_deg: float, lon_deg: float) -> dict:
     """Point-inspector values at one geographic location (RFC 0015 D7). The climate fields are
     `None` while the world has no current climate (`_terrain_surface_sample`)."""
@@ -1763,6 +1766,8 @@ def _fill_sphere(
     recover its colour on the sphere before adding strokes or blurring the map.
     """
     height, width = pixels.shape[:2]
+    # Both passes use flat cell indices, even for a grid of colours (#1420).
+    colors = np.asarray(colors).reshape(len(centers), pixels.shape[2])
     coverage = np.zeros((height, width, 1), dtype=np.uint8)
     _fill_rects(pixels, centers, half_w, half_h, colors, coverage=coverage)
 
@@ -3371,6 +3376,7 @@ def _draw_coastline(
         draw.line([(x1, y1), (x2, y2)], fill=COASTLINE_COLOR_RGB, width=line_width_px)
 
 
+@compute_threads.bounded
 def render_png(
     world: World,
     projection: str,
@@ -3411,6 +3417,7 @@ def render_png(
     )
 
 
+@compute_threads.bounded
 def render_python_png(
     world: World,
     projection: str,
@@ -3454,6 +3461,14 @@ def _globe_source_size(width: int, height: int) -> tuple[int, int]:
     map_padding_px = PADDING_PX * map_width / REFERENCE_WIDTH_PX
     map_height = int(np.ceil((map_width - 2 * map_padding_px) / (np.pi * cos_phi0 * cos_phi0) + 2 * map_padding_px))
     return map_width, map_height
+
+
+def _globe_source_rows(y: np.ndarray, scale: float, cy: float, height: int) -> np.ndarray:
+    # Just inside the limb, rounding can select a pixel centred in the padding (#502).
+    cos_phi0 = np.cos(projections.BEHRMANN_STANDARD_PARALLEL)
+    # A tiny source may have no interior pixel centre. Keep the middle rows (#1420).
+    first = min(int(np.ceil(cy - scale / cos_phi0 - 0.5)), (height - 1) // 2)
+    return np.clip(np.floor(cy - scale * y / cos_phi0), first, height - 1 - first).astype(np.intp)
 
 
 def _render_globe(
@@ -3501,10 +3516,7 @@ def _render_globe(
     depth = np.sqrt(np.clip(1.0 - x * x - y * y, 0.0, 1.0))
     lon = np.arctan2(x, depth)
     map_x = np.clip(np.floor(map_scale * lon * cos_phi0 + map_offset_x), 0, map_width - 1).astype(np.intp)
-    # Rounding a point just inside the limb can select a pixel centred in the
-    # source padding. Clamp to the first and last Behrmann pixel centres (#502).
-    first = int(np.ceil(map_offset_y - map_scale / cos_phi0 - 0.5))
-    map_y = np.clip(np.floor(map_offset_y - map_scale * y / cos_phi0), first, map_height - 1 - first).astype(np.intp)
+    map_y = _globe_source_rows(y, map_scale, map_offset_y, map_height)
 
     # The map's own corner is its background, alpha included (Combined/Biome encode ids there).
     out = np.broadcast_to(source[0, 0], (height, width) + source.shape[2:]).copy()
@@ -3803,6 +3815,7 @@ ANIMATION_CRF = "20"
 ANIMATION_HEARTBEAT_INTERVAL_S = PROGRESS_HEARTBEAT_INTERVAL_S
 
 
+@compute_threads.bounded
 def _run_cancellable_step(
     world: World,
     step_fn: Callable[[World, float], None],
@@ -3841,6 +3854,7 @@ def _encode_png_to_mp4(png_bytes: bytes, enc_w: int, enc_h: int, stream, contain
         container.mux(packet)
 
 
+@compute_threads.bounded
 def _encode_rgb_to_mp4(rgb24: np.ndarray, enc_w: int, enc_h: int, stream, container) -> None:
     if rgb24.shape[1] != enc_w or rgb24.shape[0] != enc_h:
         rgb24 = rgb24[:enc_h, :enc_w, :]
@@ -3910,7 +3924,8 @@ class _ParallelRustPreviewRenderer:
                 if self._closed.is_set() or elapsed_years < self._min_elapsed_years:
                     return
                 self._min_elapsed_years = elapsed_years
-            self._on_preview(png_bytes, elapsed_years, stats, seconds_per_step)
+                # Publish before a newer heartbeat or frame can advance the floor (#1409).
+                self._on_preview(png_bytes, elapsed_years, stats, seconds_per_step)
         except Exception:  # noqa: BLE001 -- preview render must never fail the real animation
             logging.getLogger(__name__).debug("intermediate Rust animation preview render failed", exc_info=True)
 
@@ -3952,6 +3967,7 @@ def _flush_pending_box(
     return prev_num, prev_png, prev_elapsed
 
 
+@compute_threads.bounded
 def _render_sync_frame(
     world: World,
     projection: str,
@@ -4041,6 +4057,8 @@ def _run_animation_step_batch(
                     pending_box, frames_box, enc_w, enc_h, stream, container, preview_renderer
                 )
                 yield ("progress", prev_num, num_frames, prev_png, prev_elapsed)
+            if preview_renderer is not None:
+                preview_renderer.advance_floor(world.elapsed_years)
             yield ("heartbeat", frame_num, num_frames, world.elapsed_years)
     return stopped_early
 
@@ -4060,11 +4078,15 @@ class Mp4FrameEncoder:
         self.stream = self.container.add_stream("libx264", rate=ANIMATION_FPS)
         self.stream.width, self.stream.height = self.width, self.height
         self.stream.pix_fmt = "yuv420p"
+        # Frame threading changes decoded pixels and can overlap a later step
+        # after encode() returns. Keep the same serial codec in all modes (#1409).
+        self.stream.codec_context.thread_count = 1
         self.stream.options = {"crf": ANIMATION_CRF, "movflags": "+faststart"}
 
     def add_rgb(self, rgb24: np.ndarray) -> None:
         _encode_rgb_to_mp4(rgb24, self.width, self.height, self.stream, self.container)
 
+    @compute_threads.bounded
     def flush(self) -> None:
         for packet in self.stream.encode():
             self.container.mux(packet)
@@ -4166,6 +4188,8 @@ def stream_animation_mp4(
     else:
         use_parallel = bool(parallel_render) and rust_eligible
 
+    # Do not pipeline a second CPU-intensive task alongside a bounded step.
+    use_parallel = use_parallel and compute_threads.LIMIT is None
     stopped_early = False
     failure = None
     frames_box = [0]
