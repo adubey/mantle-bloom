@@ -15,13 +15,15 @@ area-weighted land wind and humidity. The tectonic transition is run from the sa
 saved state in each arm; the climate and weathering terms are then evaluated on that
 step's terrain.
 
-Named Earth states are the two Phase 3 G4 starts (seeds 1789257378 and 2095303944)
-and the mature v5 state (seed 910211954, 225.1 Myr). The primary metric is the ratio
-of Phase 3 to pre-Phase-3 weathering volume for each matched state. No direction is
-preregistered: vector-mean wind magnitude can reduce the wind factor, while the new
+The first pass covers the two Phase 3 G4 starts (seeds 1789257378 and 2095303944)
+and the mature v5 state (seed 910211954, 225.1 Myr). After the Earth scorecard in PR
+#1356 was checked, the `earth-etopo2022.bloom` age-zero calibration state was added as
+the primary case, since Earth correctness is the priority. The primary metric is the
+ratio of Phase 3 to pre-Phase-3 weathering volume for each matched state. No direction
+is preregistered: vector-mean wind magnitude can reduce the wind factor, while the new
 LFPM humidity field can move the humidity factor either way. A ratio outside 0.95–1.05
 is treated as a material input shift for this diagnostic, not as a climate-validation
-pass. These three states are coverage, not a statistical estimate of seed variance.
+pass. The other states are coverage, not a statistical estimate of seed variance.
 
 Weathering demand follows the model's local input product:
 `WEATHERING_COEFFICIENT × wind speed × clipped humidity/reference × relief factor × dt`.
