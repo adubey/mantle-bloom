@@ -30,7 +30,7 @@ Withdrawn RFCs are archived in [abandoned/](abandoned/).
 | [0018](0018-plates-split-along-weak-open-paths.md) | Plates split along weak paths that are pulling apart | Accepted (revised 2026-11-14: rift lines placed by whole-plate pull replace cell-by-cell damage bands after #894; revised 2026-11-14: damage bands replace the eigensolve candidate search after #848 and #876; gates are D0–D3. Earlier revision 2026-11-09) |
 | [0019](abandoned/0019-conservative-atmospheric-moisture.md) | Conserve atmospheric moisture in diagnostic rain and transport | Withdrawn (superseded by 0022) |
 | [0020](0020-ux-telemetry-and-experiments.md) | Logging & Experimentation | Draft |
-| [0021](0021-plate-force-calibration.md) | Plates are driven by their slabs: correct and calibrate the plate forces and the rifting knobs together | Accepted, paused: requires revision (owner, 2026-11-22; see [#995](https://github.com/adubey/mantle-bloom/issues/995) and [#998](https://github.com/adubey/mantle-bloom/issues/998)) |
+| [0021](abandoned/0021-plate-force-calibration.md) | Plates are driven by their slabs: correct and calibrate the plate forces and the rifting knobs together | Withdrawn (2026-12-27, superseded by 0023) |
 | [0022](0022-annual-climate-wind-and-lfpm.md) | Climatological Geostrophic-Ekman wind and Linear Feedback Precipitation Model | Accepted (revised 2026-11-30 for owner MVP acceptance of G3; revised 2026-11-30 for the G3 polar cohort criterion; revised 2026-11-30 after the G3 held-out evaluation; revised 2026-11-30 for the G3 mountain-transect scorecard; revised 2026-11-30 for the coarse two-solstice MVP; revised 2026-11-30 for HEALPix climate transport; revised 2026-11-30 for HEALPix G1; revised 2026-11-29 for Rust-first MVP plan and wind/solver fallbacks) |
 | [0023](0023-slabs-and-persistent-boundaries.md) | Plates are pulled by slabs that exist: persistent boundaries, slab ribbons and slab-driven flow | Accepted (revised 2026-12-18 after #1180 G2 failure and #1261 unified boundaries; accepted 2026-12-06; [#1172](https://github.com/adubey/mantle-bloom/issues/1172)) |
 | [0025](0025-planet-parameters.md) | Non-Earth planet parameters: size, atmosphere, water, star, wobble, moons, day and year | Accepted (2026-12-20; [#1283](https://github.com/adubey/mantle-bloom/issues/1283)) |
@@ -100,11 +100,10 @@ It draws on RFC 0010's failed minimum-cut, detected-route and damage work (#487,
 #770's finding that weaker pseudo-suture route cost alone did not reduce tiny breakups. RFC 0010 was withdrawn on 2026-12-04 on the owner's
 decision, ahead of this RFC's gates settling; RFC 0018 owns the rift question now. Tracking issue: [#797](https://github.com/adubey/mantle-bloom/issues/797).
 
-RFC 0021 corrects the plate-driving force forms #942 found misformed (ridge push from the water load only,
-sunk-slab drag on all tangential motion, slab pull from an age-independent column, a speed-dependent
-subduction gate), then calibrates those forces, RFC 0008's brake and RFC 0018's rift knobs together. It
-depends on RFC 0018's rift-line method (#950) and moves its calibration. Tracking issue:
-[#957](https://github.com/adubey/mantle-bloom/issues/957).
+[RFC 0021](abandoned/0021-plate-force-calibration.md#outcome) was withdrawn on 2026-12-27.
+Its speed ratio could not distinguish plates driven by slabs. RFC 0023 supersedes its force
+calibration and initial slab proposal. RFC 0018 retains the rift targets and timestep checks.
+The [tracking issue](https://github.com/adubey/mantle-bloom/issues/957) records the gate results.
 
 RFC 0022 proposes a Rust-first unified 4-season Geostrophic-Ekman surface wind solver coupled to a two-component
 2D spherical finite-volume Linear Feedback Precipitation Model (LFPM) with tiered wind, solver, pattern, and
@@ -126,7 +125,9 @@ configurable initial seeding for new worlds) and renders them in a depth-zoomabl
 independent knobs (Gates S2a & S2b); Stage 3 calibrates pull, convection, and initial seeding jointly with pass/fail
 attribution controls (Gate S3) before enabling by default. It comes from the
 [#1170](https://github.com/adubey/mantle-bloom/issues/1170) exploration, absorbs #1134, and is the slab-driven flow
-alternative that RFC 0021 deferred.
+alternative that superseded RFC 0021. [PR #1278](https://github.com/adubey/mantle-bloom/pull/1278)
+enabled direct pull and slab-driven flow for new worlds. [#1172](https://github.com/adubey/mantle-bloom/issues/1172)
+tracks remaining acceptance work.
 
 ## Writing and reviewing
 

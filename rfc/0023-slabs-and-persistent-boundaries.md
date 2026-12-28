@@ -12,7 +12,7 @@
   #1180 (original Phase 1b/1c/G2 evidence that motivated the 2026-12-18 re-staging; [`analysis/rfc0023/g2-diagnosis-1180.md`](../analysis/rfc0023/g2-diagnosis-1180.md)),
   #995 and #998 (why RFC 0021 paused), #957 (RFC
   0021 tracking), #942 (force breakdown), #318, #315 and #320 (collision polarity and crust transfer), #177 (arc-budgeted
-  margin retreat); RFCs [0021](0021-plate-force-calibration.md) (plate forces; this RFC is its alternative C and supplies
+  margin retreat); RFCs [0021](abandoned/0021-plate-force-calibration.md) (plate forces; this RFC is its alternative C and supplies
   the slab memory its T2 lacked), [0008](0008-craton-collision-jamming.md) (contact brake),
   [0018](0018-plates-split-along-weak-open-paths.md) (rifting), [0006](0006-intra-oceanic-arcs.md) (intra-oceanic arcs),
   [0007](0007-mantle-plumes-and-plateaus.md) (plateaus and their docking)
@@ -180,7 +180,7 @@ inventory) are marked on it.
 
 **A. Calibrate today's forces (RFC 0021 as written).** This keeps the per-step subduction test and the random flow.
 #995 found that its T2 cannot separate slab-attached plates from the others in this model, and #998 found that only a
-non-physical flow amplitude reaches Earth's coherence. RFC 0021 is paused for revision. A does not address where
+non-physical flow amplitude reaches Earth's coherence. RFC 0021 was withdrawn. A does not address where
 subduction concentrates.
 
 **B. Persistent boundaries only (#1134 as filed).** This gives boundaries identity and geometry and changes the
@@ -847,7 +847,7 @@ budget:
 | `a₀` median, clip; `v_seed` | 1a | 66 Myr, [10, 200] Myr; 5 cm/yr | Gurnis et al. (weak prior); design choice | Stage 3 sensitivity at 40 and 100 Myr |
 | Cutaway `depth_km`; `show_slabs` | 1b | 350 km (zoomable `[350, 2890]` km); `True` | UI / visualization design | Interactive user controls (no simulation effect) |
 | `f_pull`, `slab_drag_scale` | 2a, 3 | `1.0`, `1.0` | Parity with `SUBDUCTION_LSINK_M` at `δ_ref = 58°` | Stage 3 Iteration 2 |
-| `z_pull`, `δ_ref` | 2a, 3 | 212 km, 58° | Parity at `δ_ref = 58°` | Stage 3 Iteration 2 (`212` vs. `400 km`, toward `660 km` with RFC 0021 if needed) |
+| `z_pull`, `δ_ref` | 2a, 3 | 212 km, 58° | Parity at `δ_ref = 58°` | Stage 3 Iteration 2 (`212` vs. `400 km`, toward `660 km` in Stage 3 if needed) |
 | `L_init`, `R_peak` (pull rung 2) | 2a, 3 | 150 km, 2.5×10¹² N/m | Gurnis et al. (2-D) | Stage 3 Iteration 2, only if pull rung 2 is reached |
 | `k_suction` (relative to fixed `k_suction_ref` at `f_seed = 0.20`) | 2b, 3 | `1.0 × k_suction_ref` (matches G0 ×1 random RMS `3.874 cm/yr`) | Design choice | Stage 3 Iteration 1 (`×0.5, ×1, ×2`, range `×0.25–×4`) |
 | `slab_attached_flow` | 2b, 3 | `split` | Design choice; `pull_only` is literature split | Owner picks at Gate S3 (`all` is control) |
@@ -1147,8 +1147,8 @@ pre-rotation solve capture hook (`torque.SOLVE_CAPTURE`).
 - **Ribbons hold ocean floor only; polarity flips are not modelled.** Continental mantle lithosphere goes to
   `slab_inventory` so every ribbon load is `≥ 0`; cumulative non-attached consumption `> 35%` in Stage 3 triggers an
   owner revisit of polarity flips.
-- **Interaction with RFC 0021.** RFC 0021 is paused for revision. Stage 3 calibrates slab pull, slab-driven flow, and
-  `z_pull` jointly on top of Stage 1–2 slabs, providing the slab-driven flow alternative RFC 0021 deferred.
+- **Scope after RFC 0021.** This RFC supersedes RFC 0021 for initial slabs, pull and mantle flow.
+  Stage 3 owns their joint calibration. RFC 0018 owns rift validation under those forces.
 
 ## Acceptance criteria
 
@@ -1206,8 +1206,8 @@ pre-rotation solve capture hook (`torque.SOLVE_CAPTURE`).
     ribbon for geometry/flow/arcs.
   - **Both slab-driven and amplitude-matched random fields fail:** the forcing prescriptions tested (attached-flow
     settings, depth law, amplitudes up to the slab cap, `z_pull`) cannot drive or concentrate in this model. Keep
-    Stage 1 physical slabs + cutaway (and flow rung 3 if appropriate) and revise the force balance / column buoyancy
-    together with RFC 0021.
+    Stage 1 physical slabs + cutaway (and flow rung 3 if appropriate) and revisit force balance and column buoyancy
+    under this RFC.
   - **No density or buoyancy conclusion** is drawn before the force attribution separates pull, deform couplings,
     suction, and resistance.
 - **Concentration is only imposed by initial seeding.** If Gate S3 passes on S2 with `f_seed > 0` but fresh trenches

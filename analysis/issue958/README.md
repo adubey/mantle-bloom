@@ -1,6 +1,6 @@
 # Issue 958: RFC 0021 G0, targets and harness
 
-G0 of [RFC 0021](../../rfc/0021-plate-force-calibration.md#diagnosis-gates) fixes the calibration targets and builds
+G0 of [RFC 0021](../../rfc/abandoned/0021-plate-force-calibration.md#diagnosis-gates) fixes the calibration targets and builds
 the scorer before any force correction is probed. It changes no model code. Tracking issue #957.
 
 ## Files

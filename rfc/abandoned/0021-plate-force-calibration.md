@@ -1,19 +1,50 @@
-# RFC 0021: Plates are driven by their slabs: correct and calibrate the plate forces and the rifting knobs together
+# RFC 0021 (withdrawn): Plates are driven by their slabs: correct and calibrate the plate forces and the rifting knobs together
 
-- **Status:** Accepted (owner merged PR #949 and confirmed acceptance on 2026-11-17). **Paused, requires revision**
-  (owner, 2026-11-22): G1's best-case check failed T2 and #995's investigation found T2 cannot separate slab-attached from
-  other plates in this model ([`analysis/issue995/`](../analysis/issue995/README.md)); #998 has a model that
-  the revision should take into account. G2 and implementation do not start until the revision merges.
+- **Status:** Withdrawn (2026-12-27), superseded by [RFC 0023](../0023-slabs-and-persistent-boundaries.md)
 - **Tracking issue:** [#957](https://github.com/adubey/mantle-bloom/issues/957)
-- **Date:** 2026-11-17
-- **Related:** #942 (diagnosis, [`analysis/issue942/`](../analysis/issue942/README.md)), #888 (RFC 0018 D1,
+- **Date:** 2026-11-17, withdrawn 2026-12-27
+- **Related:** #942 (diagnosis, [`analysis/issue942/`](../../analysis/issue942/README.md)), #888 (RFC 0018 D1,
   where the slow plates were found), #797 (RFC 0018 tracking), #396 (RFC 0008 tracking), #399, #423, #760 (the
   contact brake and its tuners), #468 (boundary-load normalization), #783 (plate speed in the Stats panel);
   #846 and PR #950 (RFC 0018's rift-line method in the model, behind `World.split_method`), PR #955 (its
   baseline scores); RFCs
-  [0008](0008-craton-collision-jamming.md) (contact brake), [0012](0012-physics-first-simulation.md)
-  (quasi-static motion solve), [0018](0018-plates-split-along-weak-open-paths.md) (rifting; its tunable
+  [0008](../0008-craton-collision-jamming.md) (contact brake), [0012](../0012-physics-first-simulation.md)
+  (quasi-static motion solve), [0018](../0018-plates-split-along-weak-open-paths.md) (rifting; its tunable
   knobs are in scope here)
+
+## Outcome
+
+The owner withdrew this proposal on 2026-12-27. RFC 0023 now owns plate forces and mantle
+flow. [RFC 0018](../0018-plates-split-along-weak-open-paths.md) owns rift calibration and validation.
+
+**Why calibration stopped.** The [G0 baseline](../../analysis/issue958/README.md) fixed the
+targets and cohorts. [G1](../../analysis/issue975/README.md) selected B.1–B.3 for further testing.
+Even the [best of four slab-favourable settings](../../analysis/issue980/README.md)
+([#994](https://github.com/adubey/mantle-bloom/pull/994), `d48eefe2`) reached a speed ratio
+of only 1.84 against the 2.0 premise test. [#995](../../analysis/issue995/README.md)
+(`a601e082`) found a subducting node on plates accounting for 99–100% of the comparison
+group's area. T2 could not isolate the effect of slab pull. The owner paused work on
+2026-11-22. [#998](../../analysis/issue998/README.md) traced neighbouring plates' coordinated
+motion to the geometry of the prescribed flow. The project chose slab-driven flow
+(alternative C). It retires the oceanic column experiment (D), the G2 joint search and
+G3 acceptance plan. The results below remain evidence for the original model only.
+
+**What stays.** Keep the [force switches](https://github.com/adubey/mantle-bloom/pull/974)
+(`2ecb2d51`), the [controls](../../docs/api-reference.md), and the diagnostic scripts and
+scores for reproducing the comparisons. RFC 0023 took over initial slab seeding
+([#1273](https://github.com/adubey/mantle-bloom/pull/1273)) and adopted direct ribbon pull and
+slab-driven flow for new worlds ([#1278](https://github.com/adubey/mantle-bloom/pull/1278),
+`e0608787`). The [current model](../../docs/simulation-model/plates.md) retains the potential-energy
+ridge push, trench-normal drag and age-based force column settings. Its
+[held-out evaluation](../../analysis/rfc0023/stage3-calibration.md#7-frozen-held-out-confirmation-candidate-2-20-seeds--1208867245-full-step)
+belongs to [#1172](https://github.com/adubey/mantle-bloom/issues/1172). It grants no pass or
+waiver for this proposal.
+
+**Remaining work.** [#797](https://github.com/adubey/mantle-bloom/issues/797) carries T9's
+rift targets, including the [timestep investigation](https://github.com/adubey/mantle-bloom/issues/969).
+Use current slab forces and a paired great-circle control. Preserve the old
+[rift scores](../../analysis/issue888/rift-lines-baseline/README.md) as historical comparisons.
+Keep the frozen evaluation seeds out of tuning. No model, save or default changes accompany withdrawal.
 
 ## Problem
 
@@ -23,7 +54,7 @@ Plates move several times slower than Earth's, and they are moved by the wrong f
 area-weighted crust speed is **0.83 cm/yr** (continental 0.75, oceanic 0.92). That is 4.8–6.0 times below the
 working Earth figure of about 4–5 cm/yr, which G0 checks against a published plate model. 70% of plate area moves
 under 1 cm/yr, the fastest plate-sample in 9,442 is 4.3 cm/yr, and worlds range from 0.26 to 1.90 cm/yr. Speed is
-flat over the 200 Myr ([`analysis/issue942/`](../analysis/issue942/README.md), "Speed census").
+flat over the 200 Myr ([`analysis/issue942/`](../../analysis/issue942/README.md), "Speed census").
 
 **What sets it.** A per-plate breakdown of the quasi-static motion solve (`torque.solve_plates_quasistatic`) takes
 each torque's component along the plate's solved rotation axis (#942):
@@ -374,7 +405,7 @@ world took 5–6 minutes and about 0.5 GB on the rift-line method, as on the gre
    world for 50 Myr with full stepping (climate and surface processes on) to check that plates-only stepping did
    not mislead.
 
-**G0 result (#958; evidence in [`analysis/issue958/`](../analysis/issue958/README.md)).**
+**G0 result (#958; evidence in [`analysis/issue958/`](../../analysis/issue958/README.md)).**
 
 - *Rifting baseline:* #955's `deep-marks` arm of `analysis/issue888/rift-lines-baseline/arms.json`, run on PR #950 at
   `6bda6906` with `run_rift_lines_arms.py` and `score_rift_lines.py` at `bd7b2c3b`; run labels
@@ -419,8 +450,8 @@ world took 5–6 minutes and about 0.5 GB on the rift-line method, as on the gre
   splits against 48 (+52%; 38 against 23 on 106533960), 19.2 plates against 17.5. RFC 0018's split rate therefore
   depends on step length, and G2 and G3 must score it at 1 Myr steps throughout.
 
-**G1 result (#975, #980; evidence in [`analysis/issue975/`](../analysis/issue975/README.md) and
-[`analysis/issue980/`](../analysis/issue980/README.md)).**
+**G1 result (#975, #980; evidence in [`analysis/issue975/`](../../analysis/issue975/README.md) and
+[`analysis/issue980/`](../../analysis/issue980/README.md)).**
 
 - *Adopted:* B.1, B.2 and B.3 (`b123`); B.4a and B.4b failed (56% and 42% of closing length pulled against 90%) and
   reach G2 only through the gate-speed search. Brake off, `b123` reaches T1 4.25, T3 60% and T5 1.9×10¹² at default
