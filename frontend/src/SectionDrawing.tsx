@@ -10,19 +10,52 @@ function band(top: Point[], base: Point[]) {
   return top.concat([...base].reverse()).join(" ");
 }
 
-function SlabBand({ slab }: { slab: Slab }) {
+// The smoothed trench can fall between ownership samples (#1427). Only
+// mask the incoming side, so the contact with the upper plate stays visible.
+function outsideSource({ owners, surface, base }: SectionProfile, slab: Slab) {
+  const trench = slab.top[0][0];
+  const incomingLeft = slab.base[0][0] < trench;
+  let path = "M-300 -25H300V300H-300Z";
+  for (let start = 0; start < owners.length;) {
+    let end = start + 1;
+    while (end < owners.length && owners[end] === owners[start]) end++;
+    // Split the space between neighbouring samples at its midpoint.
+    const left = Math.max(incomingLeft ? -300 : trench, (start - .5) * 5 - 300);
+    const right = Math.min(incomingLeft ? trench : 300, (end - .5) * 5 - 300);
+    if (owners[start] === slab.source && left < right) {
+      path += "M" + band(edge(surface, left, right), edge(base, left, right)) + "Z";
+    }
+    start = end;
+  }
+  return path;
+}
+
+function edge(depth: number[], left: number, right: number) {
+  const at = (x: number): Point => {
+    const i = (x + 300) / 5, lo = Math.floor(i);
+    return [x, depth[lo] + (i - lo) * (depth[Math.ceil(i)] - depth[lo])];
+  };
+  const points = [at(left)];
+  for (let x = (Math.floor(left / 5) + 1) * 5; x < right; x += 5) points.push(at(x));
+  return [...points, at(right)];
+}
+
+function SlabBand({ slab, data }: { slab: Slab; data: SectionProfile }) {
   const { top, base, crust_fraction } = slab;
   const crust = top.map(([x, z], i): Point => [
     x + (base[i][0] - x) * crust_fraction, z + (base[i][1] - z) * crust_fraction,
   ]);
   const body = band(top, base);
-  const clip = useId();
+  const clip = useId(), outline = useId();
   const [left, right] = slab.window;
   return <g clipPath={"url(#" + clip + ")"}>
-    <defs><clipPath id={clip}><rect x={left} y="-25" width={right - left} height="325"/></clipPath></defs>
-    <polygon points={body} fill={rocks["Plate mantle"]} stroke="#312239" strokeWidth="1.4"/>
+    <defs>
+      <clipPath id={clip}><rect x={left} y="-25" width={right - left} height="325"/></clipPath>
+      <clipPath id={outline}><path clipRule="evenodd" d={outsideSource(data, slab)}/></clipPath>
+    </defs>
+    <polygon points={body} fill={rocks["Plate mantle"]}/>
     <polygon points={band(top, crust)} fill={rocks.Crust}/>
-    <polyline points={top.join(" ")} fill="none" stroke="#f1e3d2" strokeWidth="1.5"/>
+    <polygon points={body} fill="none" stroke="#000" strokeWidth="1.4" clipPath={"url(#" + outline + ")"}/>
   </g>;
 }
 
@@ -33,7 +66,7 @@ function sides(data: SectionProfile) {
 }
 
 function Layers({ data }: { data: SectionProfile }) {
-  const points = (depth: number[]) => depth.map((z, i): Point => [i * 5 - 300, z]);
+  const points = (depth: number[]) => edge(depth, -300, 300);
   const surface = points(data.surface), crust = points(data.crust), base = points(data.base);
   return <>
     <polygon points={band(crust, base)} fill={rocks["Plate mantle"]}/>
@@ -111,7 +144,7 @@ export function SectionDrawing({ data, lesson, move }: View & { move: Move }) {
         <rect x="-300" width="600" height="300" fill={"url(#" + mantle + ")"}/>
         {lesson && data.kind !== "convergent" && <Upwelling data={data} gradient={gold}/>}
         <Layers data={data}/>
-        {data.slabs.map(slab => <SlabBand key={slab.front} slab={slab}/>)}
+        {data.slabs.map(slab => <SlabBand key={slab.front} slab={slab} data={data}/>)}
         {data.kind === "head" && data.footprint_km !== null && <path d={"M-" + data.footprint_km + " " + data.base[60] + "H" + data.footprint_km}
           stroke="#ffc754" strokeWidth="6"/>}
         {data.kind === "tail" && !lesson && <path d="M0 0V300" stroke="#ffc754" strokeWidth="3" strokeDasharray="2 6"/>}
