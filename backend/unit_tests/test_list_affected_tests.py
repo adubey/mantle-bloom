@@ -483,6 +483,11 @@ def test_local_and_type_checking_imports_remain_visible(fake_repo):
 BOUNDARY_SCRIPT = REPO_ROOT / "bin" / "check_import_boundaries.py"
 
 
+def _command(assignments: str) -> str:
+    """A test file that runs `CODE`, built by `assignments`, in a subprocess."""
+    return f'import subprocess, sys\n{assignments}\nsubprocess.run([sys.executable, "-c", CODE])\n'
+
+
 @pytest.fixture
 def boundary_repo(fake_repo) -> Path:
     """fake_repo plus the checker and the modules its rules name, importing only as allowed."""
@@ -503,7 +508,8 @@ def boundary_repo(fake_repo) -> Path:
            '"""from app import hosted"""\n'
            "from app import hosted_worker\n"
            "from app.phase_budget_diagnostics import main  # from app import main\n"
-           'NOTE = "the hosted process imports app.main"\n')
+           'NOTE = "the hosted process imports app.main"\n'
+           'expected = "from app import hosted"\n')
     return fake_repo
 
 
@@ -532,12 +538,15 @@ def test_import_boundaries_accept_the_allowed_imports(boundary_repo):
     ("unit_tests/test_a.py", "from app import desktop\n", "test_a.py loads app.main through desktop"),
     ("unit_tests/helpers.py", "from app.main import app\n", "helpers.py loads app.main"),
     ("unit_tests/conftest.py", "from app import hosted\n", "conftest.py loads app.hosted"),
-    ("unit_tests/test_a.py", 'CODE = (\n    "import sys\\n"\n    "from app import hosted\\n"\n)\n',
+    ("unit_tests/test_a.py", _command('CODE = (\n    "import sys\\n"\n    "from app import hosted\\n"\n)'),
      "test_a.py loads app.hosted"),
-    ("unit_tests/test_a.py", 'ROUTE = "/x"\nCODE = f"from app import main\\nprint({ROUTE!r})\\n"\n',
+    ("unit_tests/test_a.py", _command('ROUTE = "/x"\nCODE = f"from app import main\\nprint({ROUTE!r})\\n"'),
      "test_a.py loads app.main"),
-    ("unit_tests/test_a.py", 'CODE = """\\n    from app import main\\n"""\n', "test_a.py loads app.main"),
-    ("unit_tests/test_a.py", 'CODE = "from app.sub.wiring import x"\n', "test_a.py loads app.hosted through sub.wiring"),
+    ("unit_tests/test_a.py", _command('CODE = "from app import " + "hosted"'), "test_a.py loads app.hosted"),
+    ("unit_tests/test_a.py", _command('NAME = "hosted"\nCODE = f"from app import {NAME}"'), "test_a.py loads app.hosted"),
+    ("unit_tests/test_a.py", _command('CODE = "import sys\\n"\nCODE += "from app import hosted"'), "test_a.py loads app.hosted"),
+    ("unit_tests/test_a.py", _command('CODE = """\\n    from app import main\\n"""'), "test_a.py loads app.main"),
+    ("unit_tests/test_a.py", _command('CODE = "from app.sub.wiring import x"'), "test_a.py loads app.hosted through sub.wiring"),
     ("unit_tests/test_a.py", "def broken(:\n", "test_a.py does not parse"),
     ("app/store.py", "def broken(:\n", "app/store.py does not parse"),
 ])

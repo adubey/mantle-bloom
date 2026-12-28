@@ -93,5 +93,6 @@ def test_the_builder_draws_the_planet_at_the_size_the_buttons_assume(lesson_dir)
     builder = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(builder)
     picture = builder.picture_bytes(persistence.load_world_bytes((lesson_dir / SAVE).read_bytes()))
-    image = Image.open(io.BytesIO(picture))
-    assert image.format == "JPEG" and image.size == sections.PICTURE_SIZE
+    with Image.open(io.BytesIO(picture)) as image:
+        image.load()  # opening reads only the header, so decode the pixels too
+        assert image.format == "JPEG" and image.size == sections.PICTURE_SIZE

@@ -796,7 +796,7 @@ ellipse.py         minimum-volume enclosing ellipse (Khachiyan's algorithm), sph
                    pure 2D math -- see simulation-model/maps-and-inspectors.md#plate-inspector
 projections.py     Behrmann and Eckert IV map projections, vectorized
 elevation_palette.py  the elevation maps' colour ramp. A leaf, for code that colours heights without
-                    rendering a map; render_image.py re-exports it (#1184)
+                    rendering a map; render_image.py imports `elevation_colors` from it (#1184)
 sphere_projection.py  how the flat maps fit the whole sphere onto an image (rotate, project,
                     fit, pixels). A leaf, so the melting lesson can place its buttons on a picture
                     without importing render_image.py, which re-exports these names (#1184)

@@ -8,7 +8,7 @@ file counts (those grow with the test inventory):
   - only the listed `app/` modules may import `render_image` or its `_render_rust` bridge, and
     no other module may reach the renderer through them;
   - only the listed test files may import `app.main` or `app.hosted`, directly, through an app
-    module that imports it, or in Python source held in a string (a subprocess's `-c`).
+    module that imports it, or in the Python source of a subprocess's `-c` argument.
 
 A new entry here is a decision that edits to that module or test should follow the renderer (or
 the app's wiring). Prefer injecting the dependency, or moving the test case to a file already
@@ -61,8 +61,6 @@ TEST_IMPORTERS = {
     },
 }
 TEST_DIRS = ("unit_tests", "stress_tests")
-# This checker's own tests hold such imports as example sources, which nothing runs.
-EXAMPLE_STRINGS = {"unit_tests/test_list_affected_tests.py"}
 
 
 def _python_files(root: Path) -> list[Path]:
@@ -81,18 +79,55 @@ def _reaching(deps: dict[str, set[str]], target: str) -> set[str]:
     return found
 
 
-def _string_sources(tree: ast.AST) -> list[str]:
-    """The string constants and f-strings that could be handed to an interpreter; a bare string
-    statement (a docstring) is not one."""
-    prose = {id(node.value) for node in ast.walk(tree) if isinstance(node, ast.Expr)}
+def _assignments(tree: ast.AST) -> dict[str, list[ast.expr]]:
+    """Every value a plain name is given anywhere in the file, scopes merged."""
+    found: dict[str, list[ast.expr]] = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assign):
+            targets = node.targets
+        elif isinstance(node, (ast.AnnAssign, ast.AugAssign)):
+            targets = [node.target]
+        else:
+            continue
+        for target in targets:
+            if isinstance(target, ast.Name) and node.value is not None:
+                found.setdefault(target.id, []).append(node.value)
+    return found
+
+
+def _texts(node: ast.expr, assigned: dict[str, list[ast.expr]], seen: frozenset[str] = frozenset()) -> list[str]:
+    """What a string expression can be, as far as the file says; "x" stands for the rest."""
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return [node.value]
+    if isinstance(node, ast.JoinedStr):
+        parts = []
+        for value in node.values:
+            if isinstance(value, ast.Constant):
+                parts.append(value.value)
+                continue
+            text = _texts(value.value, assigned, seen)[0]
+            # `{path!r}` supplies its own quotes; without them the rebuilt source doesn't parse
+            parts.append(repr(text) if value.conversion == ord("r") else text)
+        return ["".join(parts)]
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+        return [a + b for a in _texts(node.left, assigned, seen) for b in _texts(node.right, assigned, seen)]
+    if isinstance(node, ast.Name) and node.id not in seen:
+        values = [t for v in assigned.get(node.id, []) for t in _texts(v, assigned, seen | {node.id})]
+        if values:
+            return values
+    return ["x"]
+
+
+def _command_sources(tree: ast.AST) -> list[str]:
+    """The Python source each `[..., "-c", source, ...]` command in the file would run."""
+    assigned = _assignments(tree)
     found = []
     for node in ast.walk(tree):
-        if id(node) in prose:
+        if not isinstance(node, (ast.List, ast.Tuple)):
             continue
-        if isinstance(node, ast.JoinedStr):
-            found.append("".join(v.value if isinstance(v, ast.Constant) else "x" for v in node.values))
-        elif isinstance(node, ast.Constant) and isinstance(node.value, str):
-            found.append(node.value)
+        for flag, source in zip(node.elts, node.elts[1:]):
+            if isinstance(flag, ast.Constant) and flag.value == "-c":
+                found += _texts(source, assigned)
     return found
 
 
@@ -147,7 +182,7 @@ def _test_violations(deps: dict[str, set[str]], known: set[str]) -> list[str]:
             if imported is None:
                 found.append(f"{relative} does not parse")
                 continue
-            sources = [] if relative in EXAMPLE_STRINGS else _string_sources(ast.parse(path.read_text()))
+            sources = _command_sources(ast.parse(path.read_text()))
             in_strings = set().union(set(), *(_imports_in_source(source, known) for source in sources))
             for target, allowed in TEST_IMPORTERS.items():
                 via = (imported | in_strings) & loaders[target]

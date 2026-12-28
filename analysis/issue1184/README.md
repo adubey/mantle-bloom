@@ -321,8 +321,9 @@ file names.
 
 ## Closing: the lesson and app edges
 
-Lesson code and tests added since step 3 had widened a `render_image.py` edit from 17 files to 33
-on `main` (`e65899cc`, the baseline here; the issue's 31 was measured a day earlier at `cf6c32d2`).
+Lesson code and tests added since step 3 had widened a `render_image.py` edit from 17 files to 34
+on `main` (`3fef31c6`, the baseline here unless noted; the issue's 31 was measured earlier, at
+`cf6c32d2`).
 
 ### What changed
 
@@ -336,6 +337,9 @@ on `main` (`e65899cc`, the baseline here; the issue's 31 was measured a day earl
   including the two subprocess ones, to `test_lesson_hosted.py`. Three compute-thread cases
   from #1409 that load the renderer or the app moved to `test_render_animation.py` and
   `test_web_assembly.py`.
+- `test_range_api.py` exercises the range router on a small app; `test_web_assembly.py` checks
+  that the simulator app mounts it. Without this, a full-app test added on `main`
+  (`test_world_residency.py`) would have put #1167 at 26 files.
 - `bin/check_import_boundaries.py`, run by `bin/quality_check.sh` and CI, lists who may import
   `render_image`, `app.main` and `app.hosted`.
 
@@ -345,12 +349,12 @@ Test files, with collected test cases in parentheses:
 
 | Edit to | `main` | This branch |
 |---|---:|---:|
-| `render_image.py`, `_render_rust.py`, `map_overlays.py` | 33 (1,076) | 22 (726) |
-| `auth.py`, `billing.py` | 29 (869) | 23 (666) |
-| `public_view.py` | 24 (745) | 18 (542) |
-| `body_limit.py` | 21 (700) | 15 (497) |
-| `persistence.py`, `npz_save.py` | 62 (1,991) | 63 (1,948) |
-| `world.py`, `hydrology.py` | 132 (3,665) | 133 (3,630) |
+| `render_image.py`, `_render_rust.py`, `map_overlays.py` | 34 (1,130) | 22 (772) |
+| `auth.py`, `billing.py` | 30 (929) | 24 (727) |
+| `public_view.py` | 25 (805) | 18 (594) |
+| `body_limit.py` | 22 (760) | 15 (549) |
+| `persistence.py`, `npz_save.py` | 63 (2,057) | 64 (2,015) |
+| `world.py`, `hydrology.py` | 133 (3,731) | 134 (3,697) |
 
 Of the lesson files, an auth, billing, public-view or body-limit edit now selects only
 `test_lesson_hosted.py`.
@@ -359,17 +363,17 @@ Cohort replay of the 30 PRs:
 
 | PR | `main` | This branch |
 |---|---:|---:|
-| [#1182](https://github.com/adubey/mantle-bloom/pull/1182) | 33 (1,076) | 22 (726) |
-| [#1167](https://github.com/adubey/mantle-bloom/pull/1167) | 36 (1,094) | 25 (744) |
-| [#1165](https://github.com/adubey/mantle-bloom/pull/1165) | 33 (1,076) | 22 (726) |
-| [#1158](https://github.com/adubey/mantle-bloom/pull/1158) | 35 (1,173) | 24 (823) |
-| [#1133](https://github.com/adubey/mantle-bloom/pull/1133) | 39 (1,200) | 29 (867) |
-| [#1163](https://github.com/adubey/mantle-bloom/pull/1163) | 16 (684) | 13 (642) |
-| [#1118](https://github.com/adubey/mantle-bloom/pull/1118) (full suite) | 206 (4,734) | 208 (4,762) |
-| 18 PRs that edit world stepping, climate or hydrology | 132 to 167 | 133 to 169 |
+| [#1182](https://github.com/adubey/mantle-bloom/pull/1182) | 34 (1,130) | 22 (772) |
+| [#1167](https://github.com/adubey/mantle-bloom/pull/1167) | 37 (1,148) | 25 (790) |
+| [#1165](https://github.com/adubey/mantle-bloom/pull/1165) | 34 (1,130) | 22 (772) |
+| [#1158](https://github.com/adubey/mantle-bloom/pull/1158) | 36 (1,233) | 24 (875) |
+| [#1133](https://github.com/adubey/mantle-bloom/pull/1133) | 40 (1,260) | 29 (919) |
+| [#1163](https://github.com/adubey/mantle-bloom/pull/1163) | 17 (738) | 13 (688) |
+| [#1118](https://github.com/adubey/mantle-bloom/pull/1118) (full suite) | 207 (4,800) | 209 (4,831) |
+| 18 PRs that edit world stepping, climate or hydrology | 133 to 168 | 134 to 170 |
 | Other 5 PRs | unchanged | unchanged |
-| Median of 30 | 132 (3,665) | 133 (3,630) |
-| Total cases over 30 | 80,933 | 78,907 |
+| Median of 30 | 133 (3,731) | 134 (3,697) |
+| Total cases over 30 | 82,523 | 80,484 |
 
 The four rendering PRs are within the 25-file target, #1167 with no margin. #1133 also edited web
 modules; its two rendering modules alone select 22. Edits to world stepping select one or two
@@ -377,10 +381,10 @@ more files because of the two new test files.
 
 ### No test lost
 
-The suite collects 4,762 tests against 4,734 on `main`. 34 moved between files under the same
-names, none disappeared and none is collected twice. The 28 new ones cover the button positions,
-the renderer wiring, the real melting picture, the paused-climate renderer check and the import
-check.
+The suite collects 4,831 tests against 4,800 on `main`. 34 moved between files under the same
+names, none disappeared and none is collected twice. The 31 new ones cover the button positions,
+the renderer and range-route wiring, the real melting picture, the paused-climate renderer check
+and the import check.
 
 ### Same lesson output
 
@@ -391,8 +395,36 @@ re-verifying the dataset.
 
 ### Wall time
 
-TIMING
+The unfiltered static selection of a `render_image.py` edit, each tree with its own venv and
+native build, run one after the other with `pytest -n 1 --durations=15` (the worker count
+`compute-budget` allowed on this 8 GB machine). Timed one merge of `main` earlier than the counts
+above (branch at `918937a4`):
+
+| Tree | Files | Tests | pytest | Result |
+|---|---:|---:|---:|---|
+| `main` (`e65899cc`) | 33 | 1,076 | 19 min 21 s | 1,071 passed, 5 failed |
+| This branch | 22 | 726 | 16 min 26 s | 726 passed |
+
+A render edit runs 15% faster. The five failures on `main` are the four stale lesson-data checks
+described below and one compute-thread case that #1424 broke (fixed on `main` since). Most of
+the remaining time is in animation and rendering tests that a render edit should run.
+
+`bin/affected_test.sh` leaves lesson files out of routine runs, so what CI runs for a render edit
+is two files fewer than the static count.
 
 ### Full suite
 
-FULLSUITE
+The whole backend suite, lesson tests included, at ef5c1705 (`pytest unit_tests`, `-n 1`):
+4,825 passed and 6 failed in 48 min 54 s. All six fail the same way on `main` 3fef31c6: the
+committed lesson data is stale against the engine, which routine runs allow and the release
+workflow regenerates ([docs/lessons.md](../../docs/lessons.md)). This branch does not regenerate
+it. They are:
+
+- `test_check_lesson_data`: `test_committed_data_passes_without_site_packages_or_repo_cwd` and
+  `test_preflight_accepts_real_comment_edits_without_restamping`
+- `test_lesson_melting`: `test_the_committed_data_was_extracted_by_the_current_code`
+- `test_lesson_water`: `test_the_dataset_matches_the_engine_files_it_was_built_from`, and
+  `test_every_prepared_planet_is_complete_converged_and_current` for `earth` and `made_up`
+
+Changes after ef5c1705 to the boundary checker and its tests were run on their own, not in this
+full run.
