@@ -1034,6 +1034,33 @@ generate. Access rules are the same as `/render`'s.
 - An arrow layer is `{arrows: [{points, width_frac, color}], swells}`: unit vectors tail to tip,
   a width from 0 to 1 and an RGB colour. `swells` is non-empty only for ocean currents.
 
+## `GET /worlds/{world_id}/cross-section/profile?category=auto&index=0`
+
+Returns one focused cut with both locators. `category` accepts `auto` (the first nonempty
+group), `slab`, `volcano`, `plume`, `boundary` or `fault`. The zero-based integer `index`
+wraps in either direction. An empty group returns `kind: "free"` at 0° latitude, 0° longitude.
+A missing world gives 404, no active nodes gives 409 and invalid parameters give 422.
+
+The JSON includes the session feed `revision`, `elapsed_years`, group `counts`, resolved
+`category` and `index`, site `kind`, `id`, `position` (longitude, latitude in degrees)
+and A-to-B `bearing` clockwise from north. These indices describe one snapshot and can
+change after a step. Volcano stops group flags in 150 km Cartesian cells. Their `context`
+reports a nearby setting within 150 km of a trace vertex or plume tail. `context_id` identifies the nearby front or plume. Cause is unknown.
+
+- `surface`, `crust` and `base` are depths below sea level in km. Together with plate IDs
+  in `owners`, they cover −300 through +300 km at 5 km intervals. Each item in `slabs`
+  carries top and base polylines in (distance, depth) km, the visible horizontal interval
+  `window` in km along the cut, and the carried crust fraction. Apply the interval to both
+  faces and the crust. `incoming_crust_km` is the median of lower-plate nodes within
+  150 km of the crossing, or null when the drawing has only the ribbon mantle.
+- `terrain` and `world_map` are base64 JPEGs. `local` traces use kilometres right and down
+  from the centre of the 840 × 560 km map. World `lines`, `plumes` and example `settings`
+  use longitude and latitude on an equirectangular map. Locators show a sample of large
+  inventories, up to 100 local traces, 400 world traces and 256 plumes plus the selection.
+- For fronts, `pair` lists plate IDs, `lower` is nullable and `slip` is signed relative
+  motion along strike in cm/year. Fault `dip` is in degrees. `footprint_km` is the plume
+  head emplacement kernel radius and is null for a tail or an unrecorded host.
+
 ## `GET /worlds/{world_id}/cross-section?plane_angle_deg=0&position_index=0&width=1100&height=611&depth_km=350&show_boundaries=false&show_faults=false&show_plumes=false&show_slabs=true`
 
 Renders a zoomable spherical-polar mantle cross-section for the current world (RFC 0023 Stage 1b).
