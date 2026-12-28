@@ -134,6 +134,35 @@ uvicorn plus the Vite dev server (hot module reload) on `:5173`:
 Stop everything with `./bin/stop.sh` (pass the same `--port` you started
 with, if any).
 
+### Choosing a thread count
+
+Leave the setting unset for automatic selection. Use a positive number to limit compute
+workers for **every world in the backend process**, including generation, Step, Play,
+animations and server-side rendering. Use 1 for serial computation. Restart to change it.
+
+```bash
+./bin/restart.sh --threads 4
+./bin/restart.sh --dev --threads 1
+export MANTLE_BLOOM_THREADS=4
+./bin/restart.sh --threads auto    # override the environment for this launch
+```
+
+The desktop executable, `python -m app.desktop` and `bin/debug/profile_phases.py` also
+accept `--threads N` or `--threads auto`. For Uvicorn or hosted deployments set
+`MANTLE_BLOOM_THREADS` on the service. The flag wins over the environment. Valid values
+are `auto` and integers from 1 through 1024. Choose a count your machine can support.
+
+For **any offline command**, put the launcher first so numerical libraries get the
+setting even if the script imports them before the simulator.
+
+```bash
+PYTHONPATH=backend ./bin/with_threads.py --threads 2 backend/.venv/bin/python bin/debug/profile_phases.py --scenarios step --steps 1
+```
+
+Each process gets its own budget. Batch job counts and pytest's `-n` are separate.
+Request handling, I/O, browser rendering and other support threads can still appear in
+a process monitor. See [how scheduling works](docs/architecture.md#compute-threads).
+
 ### As a standalone desktop binary
 
 `./bin/package.sh` bundles the single-process app into a self-contained

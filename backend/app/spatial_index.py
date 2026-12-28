@@ -33,6 +33,7 @@ from __future__ import annotations
 import numpy as np
 from scipy.spatial import cKDTree
 
+from . import compute_threads
 from ._native import require_rust
 
 _KdIndex = require_rust("KdIndex").KdIndex
@@ -183,7 +184,7 @@ PARALLEL_QUERY_MIN_POINTS = 2000
 
 
 def query_workers(n: int) -> int:
-    """-1 (parallel across every core) if `n` query points is large enough for that to pay
+    """The configured worker count (-1 for automatic) if `n` query points is large enough for that to pay
     for itself, else 1 (serial) -- see PARALLEL_QUERY_MIN_POINTS's own comment for the
     benchmark behind the cutoff."""
-    return -1 if n >= PARALLEL_QUERY_MIN_POINTS else 1
+    return compute_threads.QUERY_WORKERS if n >= PARALLEL_QUERY_MIN_POINTS else 1

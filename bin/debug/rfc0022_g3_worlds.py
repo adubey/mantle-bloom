@@ -34,6 +34,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "backend"))
 sys.path.insert(0, str(Path(__file__).parent))
 
+from experiment_threads import EXPERIMENT_WORKERS  # noqa: E402
 from app import plates, world as world_module  # noqa: E402
 from app.geometry import xyz_to_latlon  # noqa: E402
 from app.healpix_faces import build_transport_faces  # noqa: E402
@@ -665,7 +666,7 @@ def main():
             parser.error("heldout parameter file must explicitly set every candidate parameter")
         params.update(overrides)
     cases = []
-    with ThreadPoolExecutor(max_workers=4) as pool:
+    with ThreadPoolExecutor(max_workers=EXPERIMENT_WORKERS) as pool:
         for seed in seeds:
             world = world_module.generate_world(
                 seed, node_density=1.0, climate_density=1.0, fluid_density=0.5)

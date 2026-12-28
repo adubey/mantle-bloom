@@ -7,6 +7,7 @@ diagnostic regrouping with the same single-layer solver and existing eligibility
 """
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+from experiment_threads import EXPERIMENT_WORKERS
 import json
 from pathlib import Path
 
@@ -96,7 +97,7 @@ def main():
     manifest = json.loads((evidence / "eval20-manifest.json").read_text())
     params = json.loads((evidence / "eval20-single-layer-params.json").read_text())
     collected = {1: [], 4: []}
-    with ThreadPoolExecutor(max_workers=4) as pool:
+    with ThreadPoolExecutor(max_workers=EXPERIMENT_WORKERS) as pool:
         for position, seed in enumerate(manifest["seeds"], start=1):
             world = world_module.generate_world(seed, node_density=1.0, climate_density=1.0, fluid_density=0.5)
             for density in collected:

@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+from experiment_threads import EXPERIMENT_WORKERS
 import json
 from pathlib import Path
 import sys
@@ -99,7 +100,7 @@ def main():
         parser.error("this diagnostic runs on registered tuning seeds only")
     params = {**_base_params(), **json.loads(args.params.read_text())}
     cases = []
-    with ThreadPoolExecutor(max_workers=4) as pool:
+    with ThreadPoolExecutor(max_workers=EXPERIMENT_WORKERS) as pool:
         for seed in seeds:
             world = world_module.generate_world(seed, node_density=1.0, climate_density=1.0, fluid_density=0.5)
             cases.extend(_case(world, density, params, pool) for density in (1, 4))

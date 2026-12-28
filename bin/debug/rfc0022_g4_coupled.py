@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+from experiment_threads import EXPERIMENT_WORKERS
 import dataclasses
 import hashlib
 import json
@@ -281,7 +282,7 @@ def generate(args):
 
 
 def run(args):
-    pool = ThreadPoolExecutor(max_workers=4)
+    pool = ThreadPoolExecutor(max_workers=EXPERIMENT_WORKERS)
     candidate = comparison = params = None
     if args.climate in ("candidate", "paired-fields"):
         sys.path.insert(0, str(args.backend.resolve()))

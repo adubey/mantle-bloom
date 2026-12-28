@@ -40,7 +40,7 @@ from PIL import Image, ImageDraw, ImageFilter
 
 from . import _render_rust, climate_status, cratons, flow_arrows, geometry, healpix_grid, lithosphere, mantle, plates, plumes, projections, trace
 from .hydroclimate import biomes, climate, coastline, geology, hydrology, ice_sheet, sea_ice, volcanism
-from . import node_sampling, planet
+from . import compute_threads, node_sampling, planet
 from .elevation_lines import DEFAULT_NODE_DENSITY, PLANET_RADIUS_KM, effective_is_continental_from_codes, line_spacing_rad
 from .spatial_index import SpatialIndex
 from .world import PROGRESS_HEARTBEAT_INTERVAL_S, HeartbeatClock, World, step_world
@@ -3307,6 +3307,7 @@ def _draw_coastline(
         draw.line([(x1, y1), (x2, y2)], fill=COASTLINE_COLOR_RGB, width=line_width_px)
 
 
+@compute_threads.bounded
 def render_png(
     world: World,
     projection: str,
@@ -3347,6 +3348,7 @@ def render_png(
     )
 
 
+@compute_threads.bounded
 def render_python_png(
     world: World,
     projection: str,
@@ -3733,6 +3735,7 @@ ANIMATION_CRF = "20"
 ANIMATION_HEARTBEAT_INTERVAL_S = PROGRESS_HEARTBEAT_INTERVAL_S
 
 
+@compute_threads.bounded
 def _run_cancellable_step(
     world: World,
     step_fn: Callable[[World, float], None],
@@ -3771,6 +3774,7 @@ def _encode_png_to_mp4(png_bytes: bytes, enc_w: int, enc_h: int, stream, contain
         container.mux(packet)
 
 
+@compute_threads.bounded
 def _encode_rgb_to_mp4(rgb24: np.ndarray, enc_w: int, enc_h: int, stream, container) -> None:
     if rgb24.shape[1] != enc_w or rgb24.shape[0] != enc_h:
         rgb24 = rgb24[:enc_h, :enc_w, :]
@@ -3882,6 +3886,7 @@ def _flush_pending_box(
     return prev_num, prev_png, prev_elapsed
 
 
+@compute_threads.bounded
 def _render_sync_frame(
     world: World,
     projection: str,
@@ -3990,11 +3995,14 @@ class Mp4FrameEncoder:
         self.stream = self.container.add_stream("libx264", rate=ANIMATION_FPS)
         self.stream.width, self.stream.height = self.width, self.height
         self.stream.pix_fmt = "yuv420p"
+        if compute_threads.LIMIT is not None:
+            self.stream.codec_context.thread_count = compute_threads.LIMIT
         self.stream.options = {"crf": ANIMATION_CRF, "movflags": "+faststart"}
 
     def add_rgb(self, rgb24: np.ndarray) -> None:
         _encode_rgb_to_mp4(rgb24, self.width, self.height, self.stream, self.container)
 
+    @compute_threads.bounded
     def flush(self) -> None:
         for packet in self.stream.encode():
             self.container.mux(packet)
@@ -4096,6 +4104,8 @@ def stream_animation_mp4(
     else:
         use_parallel = bool(parallel_render) and rust_eligible
 
+    # Do not pipeline a second CPU-intensive task alongside a bounded step.
+    use_parallel = use_parallel and compute_threads.LIMIT is None
     stopped_early = False
     failure = None
     frames_box = [0]

@@ -20,6 +20,8 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
 
+from . import compute_threads  # Configure libraries before importing NumPy (#1409).
+
 import numpy as np
 from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
@@ -135,6 +137,11 @@ _hosted_worker = os.environ.get("MANTLE_BLOOM_HOSTED_WORKER") == "1"
 
 @asynccontextmanager
 async def _lifespan(_app: FastAPI):
+    if compute_threads.LIMIT is not None:
+        logging.getLogger("uvicorn.error").info(
+            "Compute threads: %d (shared Rayon pool, up to %d seasons, serial inner libraries)",
+            compute_threads.LIMIT, compute_threads.SEASON_WORKERS,
+        )
     _restore_checkpoint()
     yield
     for session in _registry.list():
@@ -1016,6 +1023,7 @@ def _line_layers_payload(world: World, layers: ClientRenderRequest) -> dict:
     return payload
 
 
+@compute_threads.bounded
 def _client_frame_snapshot(world: World, world_id: str, field: str, layers: ClientRenderRequest) -> bytes:
     """One recording frame's data for the tab to draw: a u32 little-endian length, that many
     bytes of `/globe` mesh container, then the enabled line layers as UTF-8 JSON."""
@@ -2150,6 +2158,7 @@ def _admin_preview(session, projection, view, width, height, rotation, has_relie
     return None if entry is None else entry["image_base64"]
 
 
+@compute_threads.bounded
 def _globe_payload(
     world: World, world_id: str, field: str, smooth_sea_ice: bool, soft_sea_ice_edge: bool,
     terrain_relief: bool = False,

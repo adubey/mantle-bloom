@@ -48,6 +48,8 @@ from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
 
+from .compute_threads import QUERY_WORKERS
+
 from . import _generation_rust, cratons, lithosphere, orogeny, rheology, torque, trace
 from .elevation_lines import effective_is_continental_from_codes, line_spacing_rad
 from .hydroclimate.hydrology import FLOW_NEIGHBOR_COUNT, connected_ocean_mask
@@ -192,7 +194,7 @@ def _distance_km(
         return np.full(len(points), np.inf), np.zeros(len(points), dtype=int)
     if _generation_rust.use_nearest(sources):
         return _generation_rust.nearest_distance(sources, points, planet_radius_km=planet_radius_km)
-    chord, index = cKDTree(sources).query(points, workers=-1)
+    chord, index = cKDTree(sources).query(points, workers=QUERY_WORKERS)
     return 2.0 * np.arcsin(np.clip(chord / 2.0, 0.0, 1.0)) * float(planet_radius_km), index
 
 
@@ -441,7 +443,7 @@ def drain_land(
     k = min(FLOW_NEIGHBOR_COUNT, n - 1)
     if k < 1 or not land.any() or land.all():
         return elevation
-    chord, neighbours = cKDTree(points).query(points, k=k + 1, workers=-1)
+    chord, neighbours = cKDTree(points).query(points, k=k + 1, workers=QUERY_WORKERS)
     chord, neighbours = chord[:, 1:], neighbours[:, 1:]
     # Reverse adjacency: water reaching node i can have come from any node listing i.
     src = np.repeat(np.arange(n), k)

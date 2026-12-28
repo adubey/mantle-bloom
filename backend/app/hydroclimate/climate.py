@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Literal
 
 import numpy as np
 
-from .. import climate_status, node_sampling, planet, plates, trace
+from .. import climate_status, compute_threads, node_sampling, planet, plates, trace
 from ..saved_fields import OMIT_WHEN_DEFAULT
 from . import biomes, hydrology
 from .climate_grid import (
@@ -722,6 +722,7 @@ def _compute_land_temperature_grid(
 
 
 @trace.traced("Resolving climate", trace.HYDRO, user=True)
+@compute_threads.bounded
 def compute_climate(
     world: World,
     height: int = GRID_HEIGHT,

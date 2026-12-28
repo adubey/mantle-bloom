@@ -26,6 +26,8 @@ from pathlib import Path
 from time import perf_counter
 from unittest.mock import patch
 
+from experiment_threads import QUERY_WORKERS
+
 import numpy as np
 from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
@@ -267,7 +269,7 @@ def world_surface_fields(world, layout):
         points = plate.all_points_and_elevation()[0]
         elevation = plate.collect("elevation")
         owned_indices = np.flatnonzero(owned)
-        nearest = cKDTree(points).query(layout.lattice.xyz[owned], workers=-1)[1]
+        nearest = cKDTree(points).query(layout.lattice.xyz[owned], workers=QUERY_WORKERS)[1]
         higher = elevation[nearest] > world_elevation[owned_indices]
         higher_indices = owned_indices[higher]
         world_elevation[higher_indices] = elevation[nearest[higher]]
@@ -282,7 +284,7 @@ def world_surface_fields(world, layout):
         points = np.concatenate([piece[1] for piece in pieces])
         elevation = np.concatenate([piece[2] for piece in pieces])
         plate_ids = np.concatenate([np.full(len(piece[2]), piece[0].plate_id, dtype=np.int64) for piece in pieces])
-        nearest = cKDTree(points).query(layout.lattice.xyz[uncovered], workers=-1)[1]
+        nearest = cKDTree(points).query(layout.lattice.xyz[uncovered], workers=QUERY_WORKERS)[1]
         world_elevation[uncovered] = elevation[nearest]
         surface_plate[uncovered] = plate_ids[nearest]
     return world_elevation > world.sea_level_m, surface_plate

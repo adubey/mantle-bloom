@@ -24,6 +24,7 @@ from . import (
     security_headers, users,
 )
 from .frontend_files import mount_frontend
+from .thread_options import configure as configure_threads
 from .hosted_worker import HostedWorker, WorkerUnavailable
 
 _logger = logging.getLogger(__name__)
@@ -64,6 +65,7 @@ def _idle_seconds() -> float:
 
 @asynccontextmanager
 async def _lifespan(app: FastAPI):
+    configure_threads()  # Validate before the first on-demand worker starts.
     root = _root()
     root.check_writable()
     # Shared with every child in this container when OAuth signing is unconfigured.

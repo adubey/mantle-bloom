@@ -43,6 +43,8 @@ from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
 
+from .compute_threads import QUERY_WORKERS
+
 from . import geometry, lithosphere, mantle, worldsketch
 from .continent_layout import ContinentGeography
 from .layout_lattice import Lattice
@@ -207,7 +209,7 @@ def painted_geography(
         land_idx = np.flatnonzero(land)
         continent[land_idx] = labels
         shelf_chord = 2.0 * np.sin(PAINTED_SHELF_KM / lat.planet_radius_km / 2.0)
-        dist, nearest = cKDTree(lat.xyz[land_idx]).query(lat.xyz, distance_upper_bound=shelf_chord, workers=-1)
+        dist, nearest = cKDTree(lat.xyz[land_idx]).query(lat.xyz, distance_upper_bound=shelf_chord, workers=QUERY_WORKERS)
         shelf = ~land & np.isfinite(dist)
         if shelf_allowed is not None:
             shelf &= shelf_allowed

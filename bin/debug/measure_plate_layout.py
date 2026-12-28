@@ -46,6 +46,8 @@ import json
 import time
 from pathlib import Path
 
+from experiment_threads import QUERY_WORKERS
+
 import numpy as np
 from app import cratons, lithosphere_plate, persistence
 from app import world as world_mod
@@ -87,7 +89,7 @@ def _grid(world):
         craton.append(p.collect("craton_crust_m") > 0.0)
     points = np.concatenate(points)
     h, w, lat, xyz = _grid_xyz()
-    _, idx = cKDTree(points).query(xyz, workers=-1)
+    _, idx = cKDTree(points).query(xyz, workers=QUERY_WORKERS)
     fields = [np.concatenate(f)[idx].reshape(h, w) for f in (plate, land, cont, craton)]
     return (*fields, lat)
 

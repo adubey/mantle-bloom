@@ -434,6 +434,34 @@ running, the request waits for it and then gets that result for free. At most on
 runs at a time, and a guest never queues behind the owner: guest steps get `503` while the
 owner holds the world, and guest renders get `503` after waiting 10 s.
 
+## Compute threads
+
+[Launch options](../README.md#choosing-a-thread-count) apply to the process. They never
+enter a saved world. [thread_options.py](../backend/app/thread_options.py) sets native
+environment variables before the simulator starts. Desktop and offline CLIs parse their
+override first. Hosted workers inherit the parent's environment. The worker verifies
+Rayon's initialized count and logs the explicit setting on startup. For code that loads
+NumPy first, use the offline launcher to set limits before imports.
+
+With `auto` or no setting, Rayon and numerical libraries retain their defaults and
+any existing low-level overrides. Large SciPy queries can use all cores, two solstices
+can run together, and rendering keeps its separate pool (`MANTLE_BLOOM_RENDER_THREADS`)
+and optional animation pipeline.
+
+With a number, [compute_threads.py](../backend/app/compute_threads.py) coordinates
+generation, stepping, climate, map rendering and encoding across worlds. A reentrant
+lock lets a phase use the worker budget. Progress iterators release it before yielding to
+a consumer. Server animation renders in order without overlapping a step. Native
+simulation, spatial queries and rendering share Rayon. Large SciPy queries use the
+requested count. Small queries can stay serial. Two seasons use at most two workers,
+or run sequentially at one. BLAS and OpenMP inner teams stay serial to avoid multiplying
+the budget. The encoder uses the selected thread count. H.264 is lossy and changing
+codec parallelism can change decoded pixels even when source images are identical.
+
+The limit governs compute parallelism per backend process. Web requests, background
+coordination and browser GPU work have independent scheduling. A batch running several
+processes has one budget per child. Restart to resize native pools.
+
 <a id="run-and-checkpoint"></a>
 ## Running and checkpointing (`backend/app/run_control.py`, `backend/app/checkpoint.py`)
 
@@ -441,9 +469,9 @@ Play and Stop in the full app set a run status on one world (`POST
 /worlds/{world_id}/run`, behind the `/worlds/*` guard, #375, #563). While it's running,
 that world's background thread (`WorldRunner`) steps it by the chosen "Years per step",
 pausing 0.4 s between steps so renders and viewers get the session lock. Every world has
-its own runner, so several can be set to Play at once; since Numba's removal (#1043)
-there is no process-wide compute gate, so runners on different worlds step concurrently,
-each under its own session lock. A step that raises stops the run, and
+its own runner, so several can be set to Play at once. In automatic mode they step
+concurrently under their own session locks. An explicit [thread limit](#compute-threads)
+makes runners take turns at compute boundaries. A step that raises stops the run, and
 `GET /worlds/{world_id}/run` reports why; an automatic stop never overrides a newer Play
 or Stop. The full app follows a running world by long-polling
 `GET /worlds/{world_id}/run?after=<revision>&run_version=<n>` and refreshing whenever the

@@ -43,7 +43,7 @@ from planet_gate_lib import (  # noqa: E402
     checkpoint_config, cohort_entries, commit, load_checkpoint, prepare_starting_world,
     save_checkpoint, write_report,
 )
-from app import continental_ledger, cratons, persistence, planet, stats, world as world_mod  # noqa: E402
+from app import compute_threads, continental_ledger, cratons, persistence, planet, stats, world as world_mod  # noqa: E402
 from app.hydroclimate import biomes, climate, eustasy, hydrology  # noqa: E402
 
 REPRESENTATIVE_WORLDS = {
@@ -1433,13 +1433,16 @@ def _run_g7_parallel(args: argparse.Namespace, cohort: str) -> dict:
     workers = int(args.g7_workers)
     if workers < 1:
         raise ValueError("--g7-workers must be >= 1")
-    worker_threads = max(1, (os.cpu_count() or 1) // workers)
+    worker_threads = compute_threads.LIMIT or max(1, (os.cpu_count() or 1) // workers)
     child_env = os.environ.copy()
-    for variable in (
-        "RAYON_NUM_THREADS", "OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS",
-        "MKL_NUM_THREADS", "VECLIB_MAXIMUM_THREADS", "NUMEXPR_NUM_THREADS",
-    ):
-        child_env[variable] = str(worker_threads)
+    # Explicit launches already pin inner numerical libraries to one thread.
+    # Children import NumPy before the app so preserve those limits here.
+    if compute_threads.LIMIT is None:
+        for variable in (
+            "RAYON_NUM_THREADS", "OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS",
+            "MKL_NUM_THREADS", "VECLIB_MAXIMUM_THREADS", "NUMEXPR_NUM_THREADS",
+        ):
+            child_env[variable] = str(worker_threads)
     checkpoint = getattr(args, "checkpoint", None)
     processes: list[subprocess.Popen] = []
     with tempfile.TemporaryDirectory(prefix="planet-g7-shards-") as tmpdir:

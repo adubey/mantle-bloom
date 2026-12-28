@@ -34,6 +34,8 @@ import argparse
 import sys
 from pathlib import Path
 
+from experiment_threads import QUERY_WORKERS
+
 import numpy as np
 from PIL import Image, ImageDraw
 
@@ -77,7 +79,7 @@ def _sample(world, width: int, height: int, belt_field: str | None, belt_at=None
     lon = np.radians(-180.0 + (np.arange(width) + 0.5) * 360.0 / width)
     lon, lat = np.meshgrid(lon, lat)
     xyz = np.stack([np.cos(lat) * np.cos(lon), np.cos(lat) * np.sin(lon), np.sin(lat)], axis=-1).reshape(-1, 3)
-    _, idx = cKDTree(points).query(xyz, workers=-1)
+    _, idx = cKDTree(points).query(xyz, workers=QUERY_WORKERS)
     kind = kind[idx]
     if belt_at is not None:
         kind = np.where((kind == 1) & belt_at(xyz), 3, kind)

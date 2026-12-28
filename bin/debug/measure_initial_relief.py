@@ -39,6 +39,8 @@ import json
 import time
 from pathlib import Path
 
+from experiment_threads import QUERY_WORKERS
+
 import numpy as np
 from scipy.sparse import coo_matrix, csr_matrix
 from scipy.sparse.csgraph import connected_components
@@ -97,7 +99,7 @@ def _shelf_and_seas(points: np.ndarray, h: np.ndarray, land: np.ndarray) -> dict
     out = {}
     shallow = ocean & (h > -200)
     if shallow.any() and land.any():
-        d, _ = cKDTree(points[land]).query(points[shallow], workers=-1)
+        d, _ = cKDTree(points[land]).query(points[shallow], workers=QUERY_WORKERS)
         out["shelf_share_within_300km_of_land"] = float((d < 2 * np.sin(300 / R_KM / 2)).mean())
     if ocean.sum() > 2:
         sea = points[ocean]

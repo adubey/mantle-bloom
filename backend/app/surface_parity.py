@@ -52,6 +52,8 @@ from typing import Iterator
 import numpy as np
 from scipy.spatial import cKDTree
 
+from .compute_threads import QUERY_WORKERS
+
 from . import (
     elevation_lines,
     faults,
@@ -764,7 +766,7 @@ def coverage(world, sample: np.ndarray, node_tree: cKDTree | None) -> dict:
     uncovered = count == 0
     void = np.zeros(len(sample), dtype=bool)
     if node_tree is not None and np.any(uncovered):
-        distance, _ = node_tree.query(sample[uncovered], workers=-1)
+        distance, _ = node_tree.query(sample[uncovered], workers=QUERY_WORKERS)
         void[uncovered] = distance > VOID_SPACING * spacing
     inside = total = 0
     for plate in live:
@@ -952,14 +954,14 @@ def index_parity(world, sample: np.ndarray) -> tuple[dict, dict]:
     tree = cKDTree(points)
     timings["kdtree_build_s"] = time.perf_counter() - started
     started = time.perf_counter()
-    distance, nearest = tree.query(sample, workers=-1)
+    distance, nearest = tree.query(sample, workers=QUERY_WORKERS)
     timings["kdtree_query_s"] = time.perf_counter() - started
     timings["kdtree_bytes"] = int(tree.data.nbytes + tree.indices.nbytes)
 
     metrics: dict = {"nodes": int(len(points)), "nearest_distance_spacing": {k: v / spacing for k, v in _percentiles(distance).items()}}
     cached = world.node_position_tree_cache
     if cached is not None and cached[0].shape == points.shape:
-        cached_distance, cached_nearest = cached[1].query(sample, workers=-1)
+        cached_distance, cached_nearest = cached[1].query(sample, workers=QUERY_WORKERS)
         metrics["cached_kdtree_mismatches"] = int(np.count_nonzero((cached_nearest != nearest) & (cached_distance != distance)))
     else:
         metrics["cached_kdtree_mismatches"] = None
@@ -985,7 +987,7 @@ def index_parity(world, sample: np.ndarray) -> tuple[dict, dict]:
     wrong_owner = owner[approximate] != owner[nearest]
     wrong_side = (elevation[approximate] > world.sea_level_m) != (elevation[nearest] > world.sea_level_m)
 
-    _, near8 = tree.query(sample, k=min(8, len(points)), workers=-1)
+    _, near8 = tree.query(sample, k=min(8, len(points)), workers=QUERY_WORKERS)
     near8 = near8.reshape(len(sample), -1)
     land8 = elevation[near8] > world.sea_level_m
     owner8 = owner[near8]
@@ -994,7 +996,7 @@ def index_parity(world, sample: np.ndarray) -> tuple[dict, dict]:
     holes = hole_vertices(world)
     near_hole = np.zeros(len(sample), dtype=bool)
     if len(holes):
-        hole_distance, _ = cKDTree(holes).query(sample, workers=-1)
+        hole_distance, _ = cKDTree(holes).query(sample, workers=QUERY_WORKERS)
         near_hole = hole_distance <= CATEGORY_SPACING * spacing
     categories = {
         "all": np.ones(len(sample), dtype=bool),

@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from . import geometry, node_sampling, planet, plates, projections
+from . import compute_threads, geometry, node_sampling, planet, plates, projections
 from .elevation_lines import line_spacing_rad
 from .hydroclimate import hydrology, ice_sheet
 
@@ -45,7 +45,7 @@ def _u8(arr) -> np.ndarray:
 
 
 def render_pool_threads() -> int:
-    """Number of worker threads in the dedicated Rust rendering pool."""
+    """Number of worker threads available for Rust rendering (shared with simulation when explicitly limited)."""
     return int(_rust.render_pool_threads())
 
 
@@ -231,6 +231,7 @@ def _extract_river_arrays(world: "World") -> tuple[np.ndarray, np.ndarray, np.nd
     return from_xyz, to_xyz, width_frac_seg, color_alpha_seg, canyon_fill_seg
 
 
+@compute_threads.bounded
 def build_render_snapshot(
     world: "World",
     projection: str,
@@ -403,13 +404,14 @@ def build_render_snapshot(
     )
 
 
+@compute_threads.bounded
 def render_snapshot(
     snap: RenderSnapshot,
     *,
     want_png: bool = True,
     want_rgb: bool = False,
 ) -> tuple[bytes | None, np.ndarray | None]:
-    """Execute a `RenderSnapshot` in Rust on the dedicated render pool (GIL released)."""
+    """Execute a `RenderSnapshot` in Rust using the configured render workers (GIL released)."""
     middle = [
         snap.points, snap.elevation, snap.lake_depth, snap.lake_ice, snap.glacier_depth,
         snap.hillshade, snap.channel_depth, snap.channel_width,

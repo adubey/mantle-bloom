@@ -55,10 +55,15 @@ const HILLSHADE_STRENGTH: f64 = 0.85;
 const HILLSHADE_MIN_MULT: f64 = 0.45;
 const HILLSHADE_MAX_MULT: f64 = 1.5;
 
-static RENDER_POOL: OnceLock<(usize, rayon::ThreadPool)> = OnceLock::new();
+// In explicit mode all par_iter and join calls use the simulation's global
+// Rayon pool. Automatic mode retains the small independent render pool (#1409).
+static RENDER_POOL: OnceLock<Option<rayon::ThreadPool>> = OnceLock::new();
 
-fn render_pool() -> &'static (usize, rayon::ThreadPool) {
+fn render_pool() -> Option<&'static rayon::ThreadPool> {
     RENDER_POOL.get_or_init(|| {
+        if std::env::var("MANTLE_BLOOM_THREADS").is_ok_and(|s| s != "auto") {
+            return None;
+        }
         let threads = std::env::var("MANTLE_BLOOM_RENDER_THREADS")
             .ok()
             .and_then(|s| s.parse::<usize>().ok())
@@ -74,13 +79,20 @@ fn render_pool() -> &'static (usize, rayon::ThreadPool) {
             .thread_name(|i| format!("mb-render-{i}"))
             .build()
             .expect("failed to build dedicated render ThreadPool");
-        (threads, pool)
-    })
+        Some(pool)
+    }).as_ref()
+}
+
+fn render_task<T: Send>(work: impl FnOnce() -> T + Send) -> T {
+    match render_pool() {
+        Some(pool) => pool.install(work),
+        None => work(),
+    }
 }
 
 #[pyfunction]
 pub fn render_pool_threads() -> usize {
-    render_pool().0
+    render_pool().map_or_else(rayon::current_num_threads, rayon::ThreadPool::current_num_threads)
 }
 
 #[pyfunction]
@@ -88,7 +100,7 @@ pub fn grid_edt(py: Python<'_>, mask: PyReadonlyArray2<'_, bool>) -> PyResult<Py
     let view = mask.as_array();
     let (h, w) = (view.nrows(), view.ncols());
     let flat: Vec<bool> = view.iter().copied().collect();
-    let dist = py.detach(|| render_pool().1.install(|| biomes::edt_2d_bool(&flat, h, w)));
+    let dist = py.detach(|| render_task(|| biomes::edt_2d_bool(&flat, h, w)));
     let arr = PyArray2::from_vec2(
         py,
         &dist.chunks(w).map(|c| c.to_vec()).collect::<Vec<_>>(),
@@ -156,7 +168,7 @@ pub fn smooth_biome_field_blend_rs(
     }
 
     let (ids, shares, runner_ups) = py.detach(|| {
-        render_pool().1.install(|| {
+        render_task(|| {
             smooth_biome_field_blend_core(
                 &t_vec,
                 &p_vec,
@@ -205,9 +217,7 @@ pub fn biome_relative_shade_factor_rs(
         return Err(PyValueError::new_err("biome_ids and elevation_m length mismatch"));
     }
     let out = py.detach(|| {
-        render_pool()
-            .1
-            .install(|| biome_relative_shade_factor_i64(&ids, &elev))
+        render_task(|| biome_relative_shade_factor_i64(&ids, &elev))
     });
     Ok(PyArray1::from_vec(py, out).unbind())
 }
@@ -614,7 +624,7 @@ fn package_outputs(
     let png_bytes = if want_png {
         let data = py
             .detach(|| {
-                render_pool().1.install(|| match alpha {
+                render_task(|| match alpha {
                     Some(a) => encode_png_rgba(rgb, a, width, height),
                     None => encode_png_rgb(rgb, width, height),
                 })
@@ -828,7 +838,7 @@ pub fn render_biome_or_combined(
     )?;
 
     let (out_rgb, out_alpha) = py.detach(|| {
-        render_pool().1.install(|| {
+        render_task(|| {
             let (render_proj, map_w, map_h, stroke_mult) = if req_proj == Projection::Globe {
                 let (mw, mh) = globe_source_size(width, height);
                 let cos_phi0 = BEHRMANN_STANDARD_PARALLEL.cos();
@@ -1495,7 +1505,7 @@ pub fn render_elevation(
     )?;
 
     let out_rgb = py.detach(|| {
-        render_pool().1.install(|| {
+        render_task(|| {
             let (render_proj, map_w, map_h, stroke_mult) = if req_proj == Projection::Globe {
                 let (mw, mh) = globe_source_size(width, height);
                 let cos_phi0 = BEHRMANN_STANDARD_PARALLEL.cos();
