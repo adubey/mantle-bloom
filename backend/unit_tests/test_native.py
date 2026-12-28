@@ -11,6 +11,19 @@ import pytest
 from app._native import require_rust
 
 BACKEND = Path(__file__).resolve().parents[1]
+REBUILD_COMMAND = "backend/.venv/bin/python bin/build_rust.py --locked"
+
+
+def _assert_import_error(fault, target, message):
+    code = f"import sys, mantle_bloom_rust as rust; {fault}; import {target}"
+    result = subprocess.run(
+        [sys.executable, "-c", code], env={**os.environ, "PYTHONPATH": str(BACKEND)},
+        capture_output=True, text=True,
+    )
+    assert result.returncode != 0
+    assert "ImportError: " in result.stderr
+    assert message in result.stderr
+    assert REBUILD_COMMAND in result.stderr
 
 
 @pytest.mark.parametrize(("fault", "message"), [
@@ -22,27 +35,27 @@ BACKEND = Path(__file__).resolve().parents[1]
     ("del rust.KdIndex", "missing KdIndex"),
 ])
 def test_unusable_extension_reports_forced_rebuild_before_stepping(fault, message):
-    code = f"import sys, mantle_bloom_rust as rust; {fault}; import app.spatial_index"
-    result = subprocess.run(
-        [sys.executable, "-c", code], env={**os.environ, "PYTHONPATH": str(BACKEND)},
-        capture_output=True, text=True,
-    )
-    assert result.returncode != 0
-    assert message in result.stderr
-    assert "backend/.venv/bin/python bin/build_rust.py --locked" in result.stderr
+    _assert_import_error(fault, "app.spatial_index", message)
 
 
-@pytest.mark.parametrize("export", ["solve_lfpm_rs", "project_face_wind_rs"])
-def test_missing_climate_kernel_leaves_world_untouched(export):
+def test_missing_face_wind_kernel_fails_at_world_import():
+    # Ocean defaults load face winds eagerly. Keep this import visible to affected-test selection (#1390).
+    from app import world
+
+    _assert_import_error("del rust.project_face_wind_rs", world.__name__, "missing project_face_wind_rs")
+
+
+def test_missing_lfpm_kernel_leaves_world_untouched():
     code = f"""
 import mantle_bloom_rust as rust
-delattr(rust, {export!r})
+del rust.solve_lfpm_rs
 from app.world import World, step_world
 world = World(seed=42, simulate_plate_movement=False, simulate_climate_biomes=True)
 try:
     step_world(world, 5000)
 except ImportError as exc:
-    assert {export!r} in str(exc) and "build_rust.py" in str(exc)
+    assert "missing solve_lfpm_rs" in str(exc)
+    assert {REBUILD_COMMAND!r} in str(exc)
 else:
     raise AssertionError("incomplete extension accepted")
 assert (world.steps_taken, world.elapsed_years) == (0, 0.0)
