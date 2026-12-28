@@ -1,11 +1,7 @@
 import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import {
-  activeScalarOverlay,
   LINE_OVERLAYS,
   SCALAR_OVERLAYS,
-  withLineOverlay,
-  withScalarOverlay,
-  type LineOverlay,
   type MapOverlay,
   type ScalarOverlay,
 } from "./mapOverlays";
@@ -162,34 +158,8 @@ function ShadingSelect({
   );
 }
 
-// The full app's map overlay picker (#1132), inside the sidebar's Map View box: a select for
-// the shading (one translucent wash at a time, since two washes mix into colours neither
-// legend describes; "Orbital view" is the plain map, as seen from orbit) and an "Overlays"
-// dropdown of checkboxes for the lines and arrows, which stack.
-export function OverlayPicker({ overlays, onChange, disabled, climateMessage }: Props) {
-  const scalar = activeScalarOverlay(overlays);
-  const lineOptions = LINE_OVERLAYS.map((option) => ({ ...option, ...climateGate(overlayNeedsClimate(option.id), climateMessage) }));
-
-  return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 6, marginBottom: 6 }}>
-      <ShadingSelect
-        value={scalar}
-        onChange={(next) => onChange(withScalarOverlay(overlays, next))}
-        disabled={disabled}
-        climateMessage={climateMessage}
-      />
-      <CheckboxDropdown
-        options={lineOptions}
-        isChecked={(id) => overlays.includes(id as LineOverlay)}
-        onToggle={(id, checked) => onChange(withLineOverlay(overlays, id as LineOverlay, checked))}
-        disabled={disabled}
-      />
-    </div>
-  );
-}
-
-// The tessellated views' picker (#1159, #1179): the same shading select as the 2D maps, and one
-// dropdown of every line and arrow layer.
+// The tessellated views' picker (#1159, #1179): the shading select and one dropdown of every
+// line and arrow layer.
 export function TessellatedLinePicker({
   lines,
   onChange,

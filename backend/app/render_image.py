@@ -165,7 +165,10 @@ RESOURCE_VIEWS = ("resources", "soilQuality")
 # (orange head ring at PLUME_HEAD_RADIUS_KM, blue tail ring at PLUME_TAIL_RADIUS_KM
 # fading with tail age). Its own dispatch branch (_render_plumes_view).
 DEBUG_VIEWS = ("plates", "platesDetail", "speckle", "geomorph", "elevReason", "overlapAge", "crustType", "nodeAge", "craton", "plumes")
-VIEWS = ("elevation", "combined", "biome") + CLIMATE_VIEWS + RESOURCE_VIEWS + DEBUG_VIEWS
+# Elevation, Biome and Elevation & Biome are tessellated-only map views now. Their old
+# server-drawn rasterizations remain internal for the public /view maps, lessons and the small
+# globe thumbnail, but are no longer requestable as /render or /animate views.
+VIEWS = CLIMATE_VIEWS + RESOURCE_VIEWS + DEBUG_VIEWS
 # Transparent RGBA layers (not standalone maps, so not in VIEWS -- /world/render accepts them,
 # /world/animate doesn't) that the client-drawn "Plates & Faults" view composites under its own
 # vector geometry. See _render_overlay_layer.

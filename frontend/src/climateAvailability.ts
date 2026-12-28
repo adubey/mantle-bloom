@@ -7,7 +7,6 @@
 // availability: the *effective* view and overlays are derived from it, so switching climate back on
 // restores what they had.
 
-import type { MapView } from "./api";
 import { normalizeOverlays, type MapOverlay } from "./mapOverlays";
 
 // `available`: a current climate exists. `off`: the world doesn't simulate climate. `pending`:
@@ -58,7 +57,8 @@ export function appClimateAvailability(
 }
 
 // The view (and tessellated twin) each biome-bearing view falls back to: terrain alone.
-const TERRAIN_FALLBACK: Partial<Record<string, MapView>> = {
+// The public /view values are still the surface-view names; the app uses the tessellated pair.
+const TERRAIN_FALLBACK: Record<string, string> = {
   biome: "elevation",
   combined: "elevation",
   biomeTessellated: "elevationTessellated",
@@ -69,8 +69,8 @@ export function viewNeedsClimate(view: string): boolean {
   return Object.hasOwn(TERRAIN_FALLBACK, view);
 }
 
-export function effectiveMapView(view: MapView, availability: ClimateAvailability): MapView {
-  return availability === "available" ? view : TERRAIN_FALLBACK[view] ?? view;
+export function effectiveMapView<T extends string>(view: T, availability: ClimateAvailability): T {
+  return availability === "available" ? view : ((TERRAIN_FALLBACK[view] ?? view) as T);
 }
 
 export function overlayNeedsClimate(overlay: MapOverlay): boolean {

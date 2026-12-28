@@ -12,7 +12,7 @@ Most flat maps are drawn on a wrapping map projection that keeps areas fair, so 
 
 ## The main views
 
-The **elevation** view shows height and depth with colour and shading. It is the best first map for new land, because drainage, coasts, and rain shadows all follow height. The **biome** view shows the living cover worked out from temperature and rain, and the **combined** view lays that cover over the shaded height. See [Biomes, resources, and soil](biomes-resources-soil.md).
+The **elevation** view shows height and depth with colour and shading. It is the best first map for new land, because drainage, coasts, and rain shadows all follow height. The **biome** view shows the living cover worked out from temperature and rain, and the **combined** view lays that cover over the shaded height. All three are drawn in the browser as a tessellated WebGL mesh; the old server-drawn 2D versions are gone. See [Biomes, resources, and soil](biomes-resources-soil.md).
 
 The climate views show temperature, rain, wind, currents, and humidity one at a time. They all come from the same worked-out moment, so they agree with each other. The wind and current views draw a few long smooth arrows along the main flow instead of one stubby arrow per cell. Long arrows are easier to read, but they are a smoothed sketch of the true flow, so trust them most in open country and open ocean.
 

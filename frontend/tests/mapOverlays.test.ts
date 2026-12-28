@@ -5,7 +5,6 @@ import {
   normalizeOverlays,
   overlayForLegacyView,
   overlayLayer,
-  supportsOverlays,
   withLineOverlay,
   withScalarOverlay,
 } from "../src/mapOverlays";
@@ -43,9 +42,7 @@ describe("map overlays (#1132)", () => {
     assert.equal(overlayForLegacyView(undefined), null);
   });
 
-  it("names the backend layer and the base views overlays draw over", () => {
+  it("names the backend overlay layer", () => {
     assert.equal(overlayLayer("plateBoundaries"), "plateBoundariesLayer");
-    assert.ok(supportsOverlays("elevation") && supportsOverlays("biome") && supportsOverlays("combined"));
-    assert.ok(!supportsOverlays("platesAndFaults") && !supportsOverlays("crossSection"));
   });
 });

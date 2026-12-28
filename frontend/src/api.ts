@@ -13,7 +13,8 @@ const W = (worldId: WorldId, path: string) => `${worldBase(API_BASE, worldId)}${
 
 /** The map views the logged-out viewer can show, as the owner picks one for
  * every viewer of a world (#755). */
-export type ViewerView = "elevation" | "biome" | "combined";
+export type SurfaceView = "elevation" | "biome" | "combined";
+export type ViewerView = SurfaceView;
 
 /** One row of `GET /worlds`: registry metadata plus state when populated. */
 export interface WorldRecord {
@@ -89,11 +90,8 @@ export type Projection = "behrmann" | "eckert4" | "globe";
 // server still renders them standalone for the API, but the app no longer asks for them.
 export type MapView =
   | "crossSection"
-  | "elevation"
   | "platesDetail"
   | "speckle"
-  | "biome"
-  | "combined"
   | "resources"
   | "soilQuality"
   | "geomorph"
@@ -110,10 +108,11 @@ export type MapView =
   | "plumes"
   | TessellatedView;
 
-// The tessellated views (#1157, #1160): the browser draws them itself from
-// /worlds/{world_id}/globe's mesh (TessellatedMap.tsx), so they are never /render views.
+// The tessellated views (#1157, #1160), the only Elevation, Biome and Elevation & Biome
+// map modes: the browser draws them from /worlds/{world_id}/globe's mesh (TessellatedMap.tsx),
+// so they are never /render views.
 export type TessellatedView = "combinedTessellated" | "elevationTessellated" | "biomeTessellated";
-export type GlobeField = "elevation" | "biome" | "combined";
+export type GlobeField = SurfaceView;
 
 const TESSELLATED_FIELDS: Record<TessellatedView, GlobeField> = {
   combinedTessellated: "combined",
@@ -1211,9 +1210,6 @@ export function setRunState(worldId: WorldId, running: boolean, stepYears?: numb
 // `rotation` is the map's current view orientation (see rotation.ts and
 // docs/simulation-model/maps-and-inspectors.md#views-at-a-glance) -- a flattened row-major 3x3 matrix, default
 // identity (center at lat=0/lon=0) when omitted, matching backend main.py's own default.
-// `showMountains`/`showPlainsPlateaus` are the Elevation view's own legend toggles (see
-// Legend.tsx/App.tsx) -- both meaningless outside `view === "elevation"`, and left off the
-// query string entirely when false/omitted so every other call's URL is unchanged.
 export function renderWorld(
   worldId: WorldId,
   projection: Projection,
@@ -1221,18 +1217,17 @@ export function renderWorld(
   width: number,
   height: number,
   rotation?: number[],
-  showMountains?: boolean,
-  showPlainsPlateaus?: boolean,
-  smoothSeaIce = true,
-  softSeaIceEdge = true,
 ): Promise<RenderResponse> {
   const params = new URLSearchParams({ projection, view, width: String(width), height: String(height) });
   if (rotation) params.set("rotation", rotation.join(","));
-  if (showMountains) params.set("show_mountains", "true");
-  if (showPlainsPlateaus) params.set("show_plains_plateaus", "true");
-  if (!smoothSeaIce) params.set("smooth_sea_ice", "false");
-  if (!softSeaIceEdge) params.set("soft_sea_ice_edge", "false");
   return fetch(`${worldBase(API_BASE, worldId)}/render?${params}`).then(asJson<RenderResponse>);
+}
+
+// A small unrotated Behrmann elevation map for the sidebar and cross-section globes
+// (globeTexture.ts). The elevation map view itself is tessellated-only in the app.
+export function renderElevationMap(worldId: WorldId, width: number, height: number): Promise<RenderResponse> {
+  const params = new URLSearchParams({ width: String(width), height: String(height) });
+  return fetch(`${worldBase(API_BASE, worldId)}/elevation-map?${params}`).then(asJson<RenderResponse>);
 }
 
 // The tessellated views' node mesh and one field's per-vertex values, as the binary body

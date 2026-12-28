@@ -908,20 +908,29 @@ def test_generate_with_unknown_ocean_nside_returns_400(client):
     assert resp.status_code == 400
 
 
-def test_render_defaults_to_elevation_view_at_1100x611(client):
+def test_render_defaults_to_plates_view_at_1100x611(client):
     _post_generate(client, json={"seed": 3, "num_plates": 6})
     resp = client.get("/world/render")
     assert resp.status_code == 200
     assert _decode_image(resp.json()).size == (1100, 611)
 
 
+def test_elevation_map_thumbnail_serves_the_small_globe_map(client):
+    _post_generate(client, json={"seed": 3, "num_plates": 6})
+    resp = client.get(f"/worlds/{_default_session.world_id}/elevation-map", params={"width": 120, "height": 60})
+    assert resp.status_code == 200
+    assert _decode_image(resp.json()).size == (120, 60)
+    assert client.get(f"/worlds/{_default_session.world_id}/elevation-map", params={"width": 0, "height": 60}).status_code == 400
+
+
+@pytest.mark.usefixtures("climate_on")
 def test_render_different_views_produce_different_images(client):
     """Not a pixel-exact check (that would just re-derive render_image.py's own math) --
     just confirms the `view` param actually changes what's drawn, at the HTTP layer."""
     _post_generate(client, json={"seed": 3, "num_plates": 8, "continental_fraction": 0.5})
     bodies = {
         view: client.get("/world/render", params={"view": view, "width": 300, "height": 200}).json()["image_base64"]
-        for view in ("elevation", "plates", "platesDetail")
+        for view in ("temperature", "plates", "platesDetail")
     }
     assert len(set(bodies.values())) == 3
 
@@ -1903,7 +1912,7 @@ def test_animate_advances_the_world_and_streams_progress_then_an_mp4(client):
     _post_generate(client, json={"seed": 9, "num_plates": 6})
     resp = client.post(
         "/world/animate",
-        json={"projection": "eckert4", "view": "elevation", "width": 200, "height": 110, "step_years": 1_000_000, "num_frames": 3},
+        json={"projection": "eckert4", "view": "plates", "width": 200, "height": 110, "step_years": 1_000_000, "num_frames": 3},
     )
     assert resp.status_code == 200
 
@@ -1947,7 +1956,7 @@ def test_animate_publishes_each_step_s_phases_on_the_runner(client, monkeypatch)
     monkeypatch.setattr(main, "_step_progress", fake_progress)
     resp = client.post(
         "/world/animate",
-        json={"projection": "eckert4", "view": "elevation", "width": 80, "height": 44, "step_years": 1_000_000, "num_frames": 2},
+        json={"projection": "eckert4", "view": "plates", "width": 80, "height": 44, "step_years": 1_000_000, "num_frames": 2},
     )
     assert resp.status_code == 200
     assert published == ["Updating faults", None]
@@ -2066,7 +2075,7 @@ def test_animate_forwards_heartbeats_while_a_frame_batch_runs_slowly(client, mon
     _post_generate(client, json={"seed": 9, "num_plates": 6})
     resp = client.post(
         "/world/animate",
-        json={"projection": "eckert4", "view": "elevation", "width": 64, "height": 64, "step_years": 100_000, "num_frames": 3},
+        json={"projection": "eckert4", "view": "plates", "width": 64, "height": 64, "step_years": 100_000, "num_frames": 3},
     )
     assert resp.status_code == 200
 
@@ -2165,7 +2174,7 @@ def test_animate_heartbeat_lines_do_not_checkpoint_the_world(client, monkeypatch
     monkeypatch.setattr(main, "_checkpoint_world", _spy)
     resp = client.post(
         "/world/animate",
-        json={"projection": "eckert4", "view": "elevation", "width": 64, "height": 64, "step_years": 100_000, "num_frames": 3},
+        json={"projection": "eckert4", "view": "plates", "width": 64, "height": 64, "step_years": 100_000, "num_frames": 3},
     )
     assert resp.status_code == 200
 
@@ -2221,7 +2230,7 @@ def test_animate_recovery_reports_recorded_progress(client, tmp_path, monkeypatc
     try:
         payload = {
             "completed_frames": 7, "total_frames": 20, "steps_per_frame": 10,
-            "step_years": 100_000, "projection": "eckert4", "view": "elevation",
+            "step_years": 100_000, "projection": "eckert4", "view": "plates",
             "width": 64, "height": 64,
         }
         _default_session.checkpoint_store.save_animation_progress(payload)
@@ -2272,7 +2281,7 @@ def test_animate_message_line_records_and_clears_recovery(tmp_path, monkeypatch)
     monkeypatch.setattr(main, "_summary", lambda session, world: {})
     spec = {
         "total_frames": 3, "steps_per_frame": 1, "step_years": 100_000,
-        "projection": "eckert4", "view": "elevation", "width": 64, "height": 64,
+        "projection": "eckert4", "view": "plates", "width": 64, "height": 64,
     }
     line, last_frame, completed = main._animate_message_line(
         session, world, ("progress", 2, 3, b"png", 200_000.0), 1, spec)
@@ -2346,7 +2355,7 @@ def test_animate_disconnect_mid_stream_keeps_running_and_preserves_video(client,
     wid = _default_session.world_id
     chunk_count = _post_streaming_then_disconnect(
         f"/worlds/{wid}/animate",
-        {"projection": "eckert4", "view": "elevation", "width": 64, "height": 64,
+        {"projection": "eckert4", "view": "plates", "width": 64, "height": 64,
          "step_years": 100_000, "num_frames": 2},
         disconnect_after_chunks=1,
     )
@@ -2376,7 +2385,7 @@ def test_animate_disconnect_mid_stream_keeps_running_and_preserves_video(client,
     assert main._session_can_sleep(_default_session) is False
     conflict = client.post(
         f"/worlds/{wid}/animate",
-        json={"projection": "eckert4", "view": "elevation", "width": 64, "height": 64,
+        json={"projection": "eckert4", "view": "plates", "width": 64, "height": 64,
               "step_years": 100_000, "num_frames": 2},
     )
     assert conflict.status_code == 409
@@ -2413,7 +2422,7 @@ def test_animate_reconnect_mid_run_and_stop_delivers_video(client, monkeypatch):
     try:
         chunk_count = _post_streaming_then_disconnect(
             f"/worlds/{wid}/animate",
-            {"projection": "eckert4", "view": "elevation", "width": 64, "height": 64,
+            {"projection": "eckert4", "view": "plates", "width": 64, "height": 64,
              "step_years": 100_000, "num_frames": 10, "unbounded": True},
             disconnect_after_chunks=1,
         )
@@ -2457,7 +2466,7 @@ def test_animate_setup_failure_emits_error_line_and_records_job_error(client, mo
     monkeypatch.setattr(main, "_hydrate_locked", boom)
     resp = client.post(
         f"/worlds/{wid}/animate",
-        json={"projection": "eckert4", "view": "elevation", "width": 64, "height": 64,
+        json={"projection": "eckert4", "view": "plates", "width": 64, "height": 64,
               "step_years": 100_000, "num_frames": 2},
     )
     assert resp.status_code == 200
@@ -2492,7 +2501,7 @@ def test_controls_queued_during_animation_apply_after_current_frame(client, monk
     try:
         chunk_count = _post_streaming_then_disconnect(
             f"/worlds/{wid}/animate",
-            {"projection": "eckert4", "view": "elevation", "width": 64, "height": 64,
+            {"projection": "eckert4", "view": "plates", "width": 64, "height": 64,
              "step_years": 100_000, "num_frames": 2},
             disconnect_after_chunks=1,
         )
@@ -2537,7 +2546,7 @@ def test_animate_progress_carries_a_live_stats_snapshot(client):
     _post_generate(client, json={"seed": 9, "num_plates": 6})
     resp = client.post(
         "/world/animate",
-        json={"projection": "eckert4", "view": "elevation", "width": 64, "height": 64, "step_years": 100_000, "num_frames": 3},
+        json={"projection": "eckert4", "view": "plates", "width": 64, "height": 64, "step_years": 100_000, "num_frames": 3},
     )
     assert resp.status_code == 200
 
@@ -2657,6 +2666,15 @@ def test_retired_cfd_sediment_views_are_not_available(client):
     _post_generate(client, json={"seed": 12, "num_plates": 6, "fluid_density": 0.5})
     for view in ["oceanCfdSediment", "oceanCfdDeposition"]:
         assert client.get("/world/render", params={"view": view}).status_code == 400
+
+
+def test_retired_2d_surface_views_are_not_available(client):
+    # Elevation, Biome and Elevation & Biome are tessellated-only map views now; their old 2D
+    # rasterizations are no longer /render or /animate choices.
+    _post_generate(client, json={"seed": 12, "num_plates": 6, "fluid_density": 0.5})
+    for view in ("elevation", "biome", "combined"):
+        assert client.get("/world/render", params={"view": view, "width": 120, "height": 70}).status_code == 400
+        assert client.post("/world/animate", json={"step_years": 1_000_000, "num_frames": 2, "view": view}).status_code == 400
 
 
 @pytest.mark.usefixtures("climate_on")
@@ -2895,12 +2913,12 @@ def test_controls_node_cloud_resample_mode_switch_keeps_relief_renderable(client
 
     world = validation_world
     world.plates = [quad_plate(1, rows=range(3), n=240, elevation=np.tile([-10., 100., 120., 800.], 3))]
-    params = {"view": "elevation", "width": 100, "height": 50, "show_mountains": True}
+    params = {"field": "elevation", "terrain_relief": True}
     for mode in ("healpix", "kdtree"):
         assert client.post("/world/controls", json={"node_cloud_resample_mode": mode}).status_code == 200
-        response = client.get("/world/render", params=params)
+        response = client.get("/world/globe", params=params)
         assert response.status_code == 200
-        assert _decode_image(response.json()).size == (100, 50)
+        assert response.content[:4] == b"MBGL"
         assert world.node_kdtree_cache is not None
 
 
@@ -4233,7 +4251,7 @@ def test_summary_reports_climate_availability(client):
 
 def test_climate_views_are_refused_with_a_reason_once_climate_is_off(climate_off_world):
     client = climate_off_world
-    for view in ("biome", "combined", "temperature", "humidity", "precipitation", "wind", "oceanCurrents",
+    for view in ("temperature", "humidity", "precipitation", "wind", "oceanCurrents",
                  "temperatureLayer", "windLayer", "oceanCurrentsLayer"):
         resp = client.get("/world/render", params={"view": view, "width": 120, "height": 70})
         assert _is_climate_unavailable(resp), view
@@ -4244,15 +4262,15 @@ def test_climate_views_are_refused_with_a_reason_once_climate_is_off(climate_off
 
 def test_a_climate_recording_is_refused_before_anything_is_reserved_once_climate_is_off(climate_off_world):
     client = climate_off_world
-    refused = client.post("/world/animate", json={"step_years": 1_000_000, "num_frames": 2, "view": "biome"})
+    refused = client.post("/world/animate", json={"step_years": 1_000_000, "num_frames": 2, "view": "temperature"})
     assert _is_climate_unavailable(refused)
     # Nothing was reserved: a terrain recording starts straight away.
-    assert client.post("/world/animate", json={"step_years": 1_000_000, "num_frames": 2, "view": "elevation"}).status_code == 200
+    assert client.post("/world/animate", json={"step_years": 1_000_000, "num_frames": 2, "view": "plates"}).status_code == 200
 
 
 def test_terrain_views_still_render_once_climate_is_off(climate_off_world):
     client = climate_off_world
-    for view in ("elevation", "plates", "resources", "soilQuality", "plateBoundariesLayer"):
+    for view in ("plates", "resources", "soilQuality", "plateBoundariesLayer"):
         resp = client.get("/world/render", params={"view": view, "width": 120, "height": 70})
         assert resp.status_code == 200, view
     assert client.get("/world/globe", params={"field": "elevation"}).status_code == 200
@@ -4287,8 +4305,8 @@ def test_no_climate_is_solved_to_answer_a_read_with_climate_off(climate_off_worl
     monkeypatch.setattr(climate, "compute_climate", solved)
     client = climate_off_world
     client.get("/world/sample_at", params={"lat_deg": 0, "lon_deg": 0})
-    client.get("/world/render", params={"view": "elevation", "width": 120, "height": 70})
-    client.get("/world/render", params={"view": "biome", "width": 120, "height": 70})
+    client.get("/world/render", params={"view": "plates", "width": 120, "height": 70})
+    client.get("/world/render", params={"view": "resources", "width": 120, "height": 70})
     client.get("/world/stats")
     client.get("/world/rivers")
 
