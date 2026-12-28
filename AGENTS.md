@@ -109,11 +109,11 @@ Run from the repo root (or worktree root).
   worktrees of the clone share it. Never copy its
   contents or personal paths into a commit, issue, PR, or checked-in report. Keep durable
   run labels, checksums, commands, and findings in the appropriate analysis report or RFC.
-  Keep standard saves and built evaluation corpora in `"$HOME/Documents/Mantle-Bloom Saves"`
-  (resolved with `bin/b2_saves.py resolve <name-or-cohort>`), and keep ephemeral task
-  captures and large replay outputs out of temporary directories in
-  `~/mantle-bloom-captures/<rfc-or-issue>/` with a `SHA256SUMS` file beside them. To get
-  them or a private note to another machine, use the `b2-saves` skill.
+  Keep standard saves and built evaluation corpora in `~/Documents/Mantle-Bloom Saves/`.
+  Resolve them with `bin/b2_saves.py resolve <name-or-cohort>`. Keep task captures and large
+  replay outputs in `"$HOME/Documents/Mantle-Bloom Saves/<rfc-or-issue>/"` with a
+  `SHA256SUMS` file beside them. Avoid temporary directories. Use the `b2-saves` skill to
+  transfer captures or a private note to another machine.
 - Tool-agnostic skills for these workflows are in `.agents/skills/`; Claude Code's
   `.claude/skills` links there, and OpenCode reads `.agents/skills/` directly. Any coding agent
   working in this repo can use them:

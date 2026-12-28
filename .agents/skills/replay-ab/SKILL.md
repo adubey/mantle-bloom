@@ -98,19 +98,19 @@ this schema (omit `Earth / Paper Ref` only when no published reference applies):
 
 ## Visual Diagnostics
 
-For spatial/geographic changes or failed gates, write end-state `.bloom` saves from your
-Control and Experiment arms, then render side-by-side maps and a changed-pixel mask with
-`bin/debug/render_ab_maps.py`:
+For spatial/geographic changes or failed gates, save both end states as `control.bloom`
+and `experiment.bloom` in the RFC or issue directory. Then render side-by-side maps and
+a changed-pixel mask with `bin/debug/render_ab_maps.py`.
 
 ```bash
+captures="$HOME/Documents/Mantle-Bloom Saves/<rfc-or-issue>"
 PYTHONPATH=backend backend/.venv/bin/python bin/debug/render_ab_maps.py \
-  --control "<scratch-or-captures>/control.bloom" \
-  --experiment "<scratch-or-captures>/experiment.bloom" \
-  --out "<scratch-or-captures>/ab_maps.png" \
+  --control "$captures/control.bloom" \
+  --experiment "$captures/experiment.bloom" \
+  --out "$captures/ab_maps.png" \
   --view combined --view precipitation --view wind
 ```
 
 Inspect the rendered sheet directly for misplaced features, boundary artifacts, or masked
-failures. Keep bulk diagnostic images in captures or scratch space (never in Git /
-`analysis/`); attach only selected small PNGs to issue or PR comments when sharing findings
-with the user.
+failures. Keep bulk diagnostic images in `"$captures"` and out of Git. Attach only selected
+small PNGs to issue or PR comments when sharing findings with the user.

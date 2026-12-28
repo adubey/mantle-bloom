@@ -55,8 +55,14 @@ gone), stop and ask.
 
 ## 3. Get the files
 
-- **Same machine:** the saves are in `~/mantle-bloom-captures/<rfc-or-issue>/` with a
-  `SHA256SUMS` file, and the private note is
+Resolve standard saves and built corpora with `bin/b2_saves.py resolve <name-or-cohort>`.
+For handoff captures and run outputs, set the directory from the repository root.
+
+```bash
+captures="$HOME/Documents/Mantle-Bloom Saves/<rfc-or-issue>"
+```
+
+- **Same machine:** look for the captures and `SHA256SUMS` in `"$captures"`. The private note is
   `"$(cd "$(git rev-parse --git-common-dir)" && pwd)/mantle-bloom-handoff/<file named in the issue>"`.
   Read it for local paths and commands. Never copy its contents or any personal path into
   Git, an issue or a PR.
@@ -65,18 +71,15 @@ gone), stop and ask.
 
   ```bash
   bin/b2_saves.py list
-  mkdir -p ~/mantle-bloom-captures/<rfc-or-issue>
-  bin/b2_saves.py pull <bucket name> --dest ~/mantle-bloom-captures/<rfc-or-issue>
-  cd ~/mantle-bloom-captures/<rfc-or-issue>
+  mkdir -p "$captures"
+  bin/b2_saves.py pull "<bucket name>" --dest "$captures"
   ```
 
-  Pull each file by the **bucket name** the handoff records, which can differ from the local
-  name (standard saves/corpora can also be fetched with `bin/b2_saves.py resolve <name-or-cohort>`).
-  Then rename it to the local name in the issue, and the manifest
-  `SHA256SUMS.<rfc-or-issue>` to `SHA256SUMS`, and check:
-  `shasum -a 256 -c SHA256SUMS`. The private note is pulled the same way and lands in this
-  captures directory, not in `mantle-bloom-handoff/`; read it there. If a file is not in the
-  bucket, say so; the previous agent may still have it locally.
+  Pull each file by the **bucket name** the handoff records. Restore the local names in
+  `"$captures"`, including renaming `SHA256SUMS.<rfc-or-issue>` to `SHA256SUMS`. Pull the
+  private note the same way and read it there. Report any missing files. The previous
+  agent may still have local copies.
+- On either machine, verify the captures with `(cd "$captures" && shasum -a 256 -c SHA256SUMS)`.
 - Don't reproduce a costly run when a verified output exists. Check
   [`continue-rfc`](../continue-rfc/SKILL.md#3-recover-run-information-before-repeating-work)
   for how to judge whether evidence matches the commit and inputs.
