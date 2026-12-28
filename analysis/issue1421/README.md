@@ -1,0 +1,73 @@
+# Issue #1421: reusing ocean circulation between full solves (first prototype)
+
+Status: exploratory, offline. No model code has changed.
+
+## Method
+
+`bin/debug/capture_ocean_inputs.py` records the inputs of every ocean solve while stepping a
+save. `bin/debug/compare_ocean_reuse.py` then starts a step's solve from an older full solution
+and compares it with the 180-day solve from rest on the same inputs. Two saves, ocean nside 16:
+`earth-etopo2022-settled.bloom` and `mantle-bloom-seed443034896-67400000y.bloom` ("mature").
+Capture checksums are in `SHA256SUMS`; the captures are in
+`~/Documents/Mantle-Bloom Saves/issue1421/`. Long gaps were opened by stepping plates only.
+
+Methods:
+
+- `rest`: no reuse, a short solve from rest.
+- `id`: cells keep their values by global HEALPix ID; newly wet cells take the neighbor mean.
+- `band0`, `band20`, `band40` (`bin/debug/ocean_splice.py`): latitude bands cut at continents,
+  each run of water squished in longitude to its new coasts. The coast shift is the median over
+  a band piece (`band0`: each ring on its own).
+
+All reuse methods carry SST as its anomaly from the radiative equilibrium SST.
+
+## Results
+
+`current` is the area-weighted surface-current RMSE as a percentage of the full solve's RMS
+current. SST columns are RMSE in °C against the full solve. `days` is the corrective solve.
+
+Gaps of 5 to 20 Myr (mean of four pairs per world):
+
+| method | days | Earth current | Earth SST | Earth coast SST | mature current | mature SST | mature coast SST |
+|---|---|---|---|---|---|---|---|
+| rest | 30 | 15.4% | 0.50 | 0.55 | 15.3% | 0.43 | 0.54 |
+| id | 0 | 11.4% | 0.15 | 0.32 | 13.5% | 0.32 | 0.61 |
+| id | 10 | 8.1% | 0.14 | 0.28 | 10.8% | 0.29 | 0.53 |
+| band0 | 10 | 10.1% | 0.16 | 0.30 | 10.5% | 0.22 | 0.48 |
+| band20 | 10 | 8.3% | 0.14 | 0.28 | 10.2% | 0.23 | 0.50 |
+| band40 | 10 | 8.2% | 0.14 | 0.28 | 10.5% | 0.22 | 0.48 |
+
+Five consecutive 10,000-year steps after one full solve, each reusing the previous reused state
+(10 corrective days, mean over the five):
+
+| method | Earth current | Earth SST | mature current | mature SST |
+|---|---|---|---|---|
+| id | 4.9% | 0.09 | 2.4% | 0.06 |
+| band0 | 5.0% | 0.11 | 2.9% | 0.06 |
+| band20 | 5.1% | 0.10 | 2.6% | 0.06 |
+
+## Findings
+
+1. Reuse is far closer to the full solve than a short solve from rest.
+2. Coastlines barely move at this resolution. The mature world's wet mask changed by at most a
+   few cells per 10,000-year step (one exception below) and not at all over one 1 Myr step. A
+   refresh every 50,000 years therefore leaves the squish nothing to do.
+3. The 20° squish does not beat copying by cell ID on short gaps. On long gaps it helps the
+   mature world's mean SST (0.29 to 0.23 °C) and does not help Earth. Band width (20° or 40°)
+   makes little difference; squishing ring by ring is slightly worse on Earth.
+4. Squishing needs the same continents on both sides. One cell changing moved a continent's
+   "coast" by about 30° twice: an island crossing the size threshold, and an isthmus joining an
+   island to a continent. `paired_coasts` handles both; other topology changes may remain.
+5. Carrying SST as an anomaly matters more than the geometry. When 573 cells flooded in one
+   step, it cut `id`'s coastal SST error from 2.2 to 0.86 °C.
+6. The reference is not a steady state (180 days against a 120-day SST relaxation), so long
+   corrective solves drift away from it. With an unchanged coast, 0 days is closest.
+
+Transfer took 5 to 9 ms for `id` and `band20`, a 10-day solve 50 to 75 ms, and a full solve
+about 1 to 1.3 s. A full solve every fifth step would then average about 0.3 s per step. That
+is a projection, not a measured step time.
+
+## Not yet tested
+
+A gateway opening or closing, save/reload, rainfall and biome effects, basin water and heat
+residuals, early-refresh triggers, and nside 32. No accuracy tolerances have been set.

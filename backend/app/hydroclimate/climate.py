@@ -26,6 +26,7 @@ from .climate_grid import (
     grid_cell_indices as grid_cell_indices,
     grid_dimensions,
 )
+from .ocean_reuse import OceanMemory, OceanReuse
 from .insolation import (
     ANNUAL_INSOLATION_SAMPLES as ANNUAL_INSOLATION_SAMPLES,
     AXIAL_TILT_DECLINATION_SAMPLES as AXIAL_TILT_DECLINATION_SAMPLES,
@@ -227,6 +228,8 @@ class ClimateFields:
     moisture_history: ClimateMoistureHistory | None = None
     # Forcing snapshot used to solve this climate (RFC 0025). None on pre-RFC caches.
     forcing: ClimateForcing | None = None
+    # The ocean solution the next step may carry forward (#1421). None on older caches.
+    ocean_memory: OceanMemory | None = None
 
 
 # ---------------------------------------------------------------------------------------
@@ -560,6 +563,7 @@ def solve_ocean_climate(
     height: int,
     width: int,
     tidal_diffusivity_m2_s: float = 0.0,
+    reuse: OceanReuse | None = None,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray] | None:
     """Drive the Rust ocean solver from the annual wind and return gridded fields.
 
@@ -571,9 +575,12 @@ def solve_ocean_climate(
     don't bleed into coasts; cells with no wet interpolation neighbour fall back to
     conservative area remapping (#1383). Returns None when the ocean has no wet-wet faces
     (all land or a single-cell basin), where no current can carry heat.
+
+    With `reuse`, the previous solution may be carried forward in place of a full spin-up, and
+    the solution is left on `reuse.memory` for the next one (#1421).
     """
     from .. import healpix_grid
-    from . import ocean
+    from . import ocean, ocean_reuse
     from .climate_wind import restrict_wind_to_parent
 
     lat_deg, _, _ = _build_grid(height, width)
@@ -646,16 +653,10 @@ def solve_ocean_climate(
     params = ocean.CLIMATE_OCEAN_PARAMS
     if tidal_diffusivity_m2_s > 0.0:  # Earth passes the unchanged production object
         params = replace(params, tidal_diffusivity_m2_s=tidal_diffusivity_m2_s)
-    state = ocean.solve_ocean_spinup(
-        mesh,
-        wind_e[mesh.wet_indices],
-        wind_n[mesh.wet_indices],
-        sst_eq,
-        days=ocean.CLIMATE_OCEAN_SPINUP_DAYS,
-        cfl_safety=ocean.CLIMATE_OCEAN_CFL_SAFETY,
-        params=params,
-        deep_temp_c=deep_temp,
-        include_surface_velocity=True,
+    state = ocean_reuse.solve(
+        mesh, wind_e[mesh.wet_indices], wind_n[mesh.wet_indices], sst_eq,
+        reuse if reuse is not None else OceanReuse(None, 0, 0.0),
+        omega_rad_s=planet.angular_velocity_rad_s(world, "wind"), params=params, deep_temp_c=deep_temp,
     )
 
     overlaps, target_fraction = _ocean_remap_ops(mesh.nside, (height, width), float(mesh.planet_radius_m))
@@ -735,6 +736,7 @@ def compute_climate(
     moisture_paired_preconditioner: bool = False,
     moisture_coarse_start: bool = False,
     lagged_rain_mm: np.ndarray | None = None,
+    reuse_ocean: bool = False,
 ) -> ClimateFields:
     """Resolve annual fields from the current plate surface.
 
@@ -768,11 +770,17 @@ def compute_climate(
     seasonal = SeasonalSurface(world, is_ocean, node_cloud)
     wind_u, wind_v = seasonal.wind.annual_wind_u, seasonal.wind.annual_wind_v
 
+    # Only a step's own solve may carry the last ocean solution forward; every other caller
+    # (generation, load, edits, displays) solves in full (#1421).
+    ocean_carry = OceanReuse(
+        getattr(world.climate_cache, "ocean_memory", None) if reuse_ocean else None,
+        getattr(world, "steps_taken", 0), world.elapsed_years,
+    )
     ocean_solution = solve_ocean_climate(
         world, seasonal,
         effective_tilt_deg=effective_tilt, cooling_c=cooling,
         spectral_gain=forcing.spectral_gain, height=height, width=width,
-        tidal_diffusivity_m2_s=forcing.tidal_diffusivity_m2_s,
+        tidal_diffusivity_m2_s=forcing.tidal_diffusivity_m2_s, reuse=ocean_carry,
     )
     if ocean_solution is None:
         # No wet faces means no transport, even under strong winds (#1399).
@@ -830,6 +838,7 @@ def compute_climate(
         ),
         moisture_history=moisture_history,
         forcing=forcing,
+        ocean_memory=ocean_carry.memory,
     )
 
 
