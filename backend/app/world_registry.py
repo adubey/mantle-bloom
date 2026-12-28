@@ -19,6 +19,7 @@ comment); worlds no longer take turns at a shared compute gate.
 
 from __future__ import annotations
 
+import contextlib
 import threading
 import time
 import uuid
@@ -71,9 +72,13 @@ class WorldSession:
     world: World | None = None
     deferred_summary: dict | None = None
     checkpoint_dirty: bool = False
+    # A failed local step publishes its partial result, but must never persist it (#1024).
+    incomplete: bool = False
+    last_access: int = 0
     # Why the checkpointed world could not be restored at startup, if it could
     # not. Shown on the record rather than silently starting empty.
     load_error: str | None = None
+    retry_load: bool = False
     # A plain Lock, like the old process-wide `_world_lock`: a client
     # disconnect can finalize a streaming generator on a different thread
     # than the one that acquired it, and only Lock tolerates that release.
@@ -394,6 +399,82 @@ class WorldRegistry:
         self.max_worlds = max_worlds
         self._lock = threading.Lock()
         self._sessions: dict[str, WorldSession] = {}
+
+        # Pins count a world once, even during concurrent loads. An unpublished
+        # import has a pin before it has a record. All three share _lock (#1024).
+        self._pins: dict[str, int] = {}
+        self._evicting: set[str] = set()
+        self._eviction_done = threading.Condition(self._lock)
+
+    def _claim_slot(self, target: WorldSession, skipped: set[str], allow_eviction: bool) -> WorldSession | None:
+        """Pin target or claim a locked victim. Never wait for a session under _lock."""
+        with self._lock:
+            key = target.world_id
+            # Wait only for this target's own flush. Its victim lock excludes
+            # callers already holding the session lock from this wait (#1024).
+            self._eviction_done.wait_for(lambda: key not in self._evicting)
+            if target.deleted and key not in self._sessions:
+                raise UnknownWorldError(key)
+            occupied = self._pins.keys() | self._evicting
+            occupied.update(s.world_id for s in self._sessions.values() if s.world is not None)
+            if key in occupied or len(occupied) < self.max_worlds:
+                self._pins[key] = self._pins.get(key, 0) + 1
+                target.last_access = time.monotonic_ns()
+                return None
+            if allow_eviction:
+                for candidate in sorted(self._sessions.values(), key=lambda s: s.last_access):
+                    other = candidate.world_id
+                    if (candidate.world is not None and candidate.checkpoint_store is not None
+                            and not candidate.deleted and other not in skipped
+                            and other not in self._pins and other not in self._evicting
+                            and candidate.lock.acquire(blocking=False)):
+                        self._evicting.add(other)
+                        return candidate
+            raise WorldLimitReached("all active world slots are busy or cannot be saved")
+
+    @contextlib.contextmanager
+    def pin(self, session: WorldSession, evict: Callable[[WorldSession], bool] | None):
+        """Reserve before allocation. Checkpoint I/O only holds the victim lock."""
+        skipped: set[str] = set()
+        retries = 2
+        while True:
+            try:
+                victim = self._claim_slot(session, skipped, evict is not None)
+            except WorldLimitReached:
+                if not retries or evict is None or session.deleted:
+                    raise
+                # A brief lock holder (such as a list request) can finish. Never
+                # wait out a step, or retry a failed checkpoint in this request.
+                retries -= 1
+                time.sleep(0.005)
+                continue
+            if victim is None:
+                break
+            try:
+                if not evict(victim):
+                    skipped.add(victim.world_id)
+            finally:
+                with self._lock:
+                    self._evicting.remove(victim.world_id)
+                    victim.lock.release()
+                    self._eviction_done.notify_all()
+        try:
+            yield
+        finally:
+            with self._lock:
+                self._pins[session.world_id] -= 1
+                if not self._pins[session.world_id]:
+                    del self._pins[session.world_id]
+
+    def mark_deleted(self, session: WorldSession) -> bool:
+        """Exclude new readers before the checkpoint directory can disappear."""
+        with self._lock:
+            key = session.world_id
+            if key in self._pins or key in self._evicting or self._sessions.get(key) is not session:
+                return False
+            session.deleted = True
+            del self._sessions[key]
+            return True
 
     def __len__(self) -> int:
         with self._lock:

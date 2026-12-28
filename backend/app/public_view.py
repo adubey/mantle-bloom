@@ -41,7 +41,7 @@ from typing import Callable
 from fastapi import Request, Response
 from pydantic import BaseModel
 
-from . import auth, climate_status
+from . import auth, climate_status, users
 
 GUEST_STEP_LIMIT = 30
 # Fixed server-side, so a guest can't buy a much longer (costlier) step with one allowance unit.
@@ -115,6 +115,11 @@ def _climate_availability(world) -> str:
     from .hydroclimate import climate
 
     return climate.climate_availability(world)
+
+
+def is_publicly_visible(world_id: str, is_public: bool, running: bool) -> bool:
+    """Only an admin's private world becomes public while running (#953, #1024)."""
+    return is_public or (running and users.shared_store().world_owner(world_id) is None)
 
 
 class WorldFeed:
