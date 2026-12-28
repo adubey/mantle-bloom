@@ -318,3 +318,81 @@ of coverage: for example, a `render` edit now selects `test_biomes_rust.py`, and
 `lfpm.rs` edit selects `test_lfpm.py`. `test_every_native_export_is_traceable` fails if
 `lib.rs` gains a registration the selector can't parse, or a module whose exports no Python
 file names.
+
+## Closing: the lesson and app edges
+
+Lesson code and tests added since step 3 had widened a `render_image.py` edit from 17 files to 33
+on `main` (`e65899cc`, the baseline here; the issue's 31 was measured a day earlier at `cf6c32d2`).
+
+### What changed
+
+- `LessonStore` takes its PNG renderer from `main.py` (`_create_lesson_store`), and the melting
+  lesson's button projection moved to the `sphere_projection` leaf, so neither imports
+  `render_image`.
+- The elevation colour ramp moved to the `elevation_palette` leaf, which `section_explorer`
+  (added on `main` during this work) imports in place of the renderer.
+- Real-renderer lesson cases moved to `test_lesson_render.py`, the snapshot case to
+  `test_render_snapshot.py`, and every lesson case that loads `app.hosted` or `app.main`,
+  including the two subprocess ones, to `test_lesson_hosted.py`. Three compute-thread cases
+  from #1409 that load the renderer or the app moved to `test_render_animation.py` and
+  `test_web_assembly.py`.
+- `bin/check_import_boundaries.py`, run by `bin/quality_check.sh` and CI, lists who may import
+  `render_image`, `app.main` and `app.hosted`.
+
+### Selection
+
+Test files, with collected test cases in parentheses:
+
+| Edit to | `main` | This branch |
+|---|---:|---:|
+| `render_image.py`, `_render_rust.py`, `map_overlays.py` | 33 (1,076) | 22 (726) |
+| `auth.py`, `billing.py` | 29 (869) | 23 (666) |
+| `public_view.py` | 24 (745) | 18 (542) |
+| `body_limit.py` | 21 (700) | 15 (497) |
+| `persistence.py`, `npz_save.py` | 62 (1,991) | 63 (1,948) |
+| `world.py`, `hydrology.py` | 132 (3,665) | 133 (3,630) |
+
+Of the lesson files, an auth, billing, public-view or body-limit edit now selects only
+`test_lesson_hosted.py`.
+
+Cohort replay of the 30 PRs:
+
+| PR | `main` | This branch |
+|---|---:|---:|
+| [#1182](https://github.com/adubey/mantle-bloom/pull/1182) | 33 (1,076) | 22 (726) |
+| [#1167](https://github.com/adubey/mantle-bloom/pull/1167) | 36 (1,094) | 25 (744) |
+| [#1165](https://github.com/adubey/mantle-bloom/pull/1165) | 33 (1,076) | 22 (726) |
+| [#1158](https://github.com/adubey/mantle-bloom/pull/1158) | 35 (1,173) | 24 (823) |
+| [#1133](https://github.com/adubey/mantle-bloom/pull/1133) | 39 (1,200) | 29 (867) |
+| [#1163](https://github.com/adubey/mantle-bloom/pull/1163) | 16 (684) | 13 (642) |
+| [#1118](https://github.com/adubey/mantle-bloom/pull/1118) (full suite) | 206 (4,734) | 208 (4,762) |
+| 18 PRs that edit world stepping, climate or hydrology | 132 to 167 | 133 to 169 |
+| Other 5 PRs | unchanged | unchanged |
+| Median of 30 | 132 (3,665) | 133 (3,630) |
+| Total cases over 30 | 80,933 | 78,907 |
+
+The four rendering PRs are within the 25-file target, #1167 with no margin. #1133 also edited web
+modules; its two rendering modules alone select 22. Edits to world stepping select one or two
+more files because of the two new test files.
+
+### No test lost
+
+The suite collects 4,762 tests against 4,734 on `main`. 34 moved between files under the same
+names, none disappeared and none is collected twice. The 28 new ones cover the button positions,
+the renderer wiring, the real melting picture, the paused-climate renderer check and the import
+check.
+
+### Same lesson output
+
+From one copy of `melting-lesson.bloom`, the builder's extracted sites and picture are
+byte-identical before and after the projection moved (compared at `88db2ede`). That local save is
+not the one the committed dataset records, so this compares the two revisions rather than
+re-verifying the dataset.
+
+### Wall time
+
+TIMING
+
+### Full suite
+
+FULLSUITE
