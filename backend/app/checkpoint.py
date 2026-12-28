@@ -1,10 +1,7 @@
-"""The hosted world's checkpoint on persistent storage (#375).
+"""Per-world checkpoints on persistent storage (#375, #1024).
 
-A hosted instance (Railway) sleeps when idle and restarts on every deploy, and both throw away
-the one in-memory world. So after every completed change to the world, main.py writes it here,
-along with the owner's run/stopped status (run_control.py), and loads both back at startup:
-the world resumes from exactly the saved point, without simulating the time it spent asleep,
-and keeps running only if it was running before.
+The registry recovers metadata for every world. The worker loads arrays on demand
+or to resume Play, up to its active budget. Time spent asleep is never simulated.
 
 Nothing depends on a hook before sleep or shutdown, which may never run. Each file is instead
 replaced atomically (written to a temporary file in the same directory, flushed to disk, then
@@ -13,7 +10,7 @@ checkpoint intact. The world and the status are separate files because the statu
 its own (Play/Stop), and rewriting a 50+ MB world to flip one flag would be wasteful; each file
 is self-consistent, and any pairing of the two is a valid state to resume.
 
-The world file is an ordinary `.mbworld` save (persistence.py), so it follows
+The world file uses the v5 save format (persistence.py), so it follows
 docs/save-compatibility.md and can be downloaded and opened in the full app or bin/debug.
 
 Checkpointing is off unless `MANTLE_BLOOM_CHECKPOINT_DIR` (or, failing that, Railway's
@@ -22,6 +19,7 @@ Checkpointing is off unless `MANTLE_BLOOM_CHECKPOINT_DIR` (or, failing that, Rai
 
 from __future__ import annotations
 
+import errno
 import json
 import logging
 import math
@@ -60,6 +58,10 @@ WORLDS_DIR = "worlds"
 INDEX_VERSION = 1
 
 
+class MetadataUnavailable(OSError):
+    """A temporary read error must not turn a populated world into an empty one."""
+
+
 class RegistryIndexError(ValueError):
     """The registry index exists but cannot be trusted. Startup must fail its
     health check rather than silently start with an empty registry."""
@@ -93,11 +95,22 @@ def max_worlds() -> int:
     return value
 
 
-def world_limit_error(cap: int) -> str:
-    return (
-        f"not restored: the checkpoint holds more worlds than MANTLE_BLOOM_MAX_WORLDS allows ({cap}); "
-        "raise the cap and restart, or delete this record"
-    )
+class _CheckpointInput:
+    """Preserve seek failures that zipfile would turn into a missing footer (#1024)."""
+
+    def __init__(self, stream):
+        self.stream = stream
+
+    def __getattr__(self, name):
+        return getattr(self.stream, name)
+
+    def seek(self, *args):
+        try:
+            return self.stream.seek(*args)
+        except OSError as exc:
+            if exc.errno == errno.EINVAL and args == (-22, os.SEEK_END):
+                raise  # A truncated ZIP lacks even the minimum footer.
+            raise RuntimeError("checkpoint seek failed") from exc
 
 
 class CheckpointStore:
@@ -131,8 +144,7 @@ class CheckpointStore:
         return self.directory / WORLDS_INDEX_FILE
 
     def save_index(self, records: list[dict]) -> None:
-        """Atomically replace the registry index. Called on record create,
-        rename, publish/unpublish, import and delete -- not on every step."""
+        """Atomically replace the index after registry changes and completed steps."""
         data = json.dumps({"version": INDEX_VERSION, "worlds": records})
         self._replace(self.index_path, data.encode())
 
@@ -141,8 +153,6 @@ class CheckpointStore:
         pre-multi-world checkpoint directory). Raises RegistryIndexError when
         an index exists but is unreadable or malformed."""
         path = self.index_path
-        if not path.exists():
-            return None
         try:
             payload = json.loads(path.read_text())
             if payload.get("version") != INDEX_VERSION or not isinstance(payload.get("worlds"), list):
@@ -178,6 +188,8 @@ class CheckpointStore:
                     or not self._is_timestamp(record.get("updated_at"))
                 ):
                     raise ValueError(f"unexpected record {record!r}")
+        except FileNotFoundError:
+            return None
         except Exception as exc:  # noqa: BLE001 - any bad index must fail closed
             raise RegistryIndexError(f"can't read registry index {path}: {exc}") from exc
         return payload["worlds"]
@@ -299,14 +311,12 @@ class CheckpointStore:
 
     def load(self) -> tuple[World | None, RunStatus]:
         """The checkpointed world (None if there isn't a usable one) and run status. Never
-        raises for a missing or unreadable checkpoint: the server must still start, so it logs
-        why and starts without that part. An unreadable world file is renamed aside rather
-        than left to be overwritten by the next checkpoint, so it can still be examined.
+        raises for missing or corrupt files. Confirmed corruption is moved aside for inspection.
+        Transient read failures and unsupported formats raise OSError and preserve the file.
 
         Raises OSError if the directory can't be created or written: a volume that can't hold
         a checkpoint must fail the deploy's health check (#376), not the first step's write."""
-        self.check_writable()
-        self._remove_partial_writes()
+        self.prepare()
         world = self._load_world()
         status = self.load_status()
         if status.running and world is None:
@@ -316,20 +326,53 @@ class CheckpointStore:
             self.save_status(status)
         return world, status
 
+    def prepare(self) -> None:
+        """Check the directory and clean abandoned writes without loading arrays."""
+        self.check_writable()
+        # A Stop can save its status during lazy hydration. Never sweep a
+        # writer's temporary file out from under its atomic replace (#1024).
+        if self._mutex.acquire(blocking=False):
+            try:
+                self._remove_partial_writes()
+            finally:
+                self._mutex.release()
+
+    def has_world(self) -> bool:
+        # Path.exists() can swallow transient I/O errors as well as ENOENT.
+        try:
+            self.world_path.stat()
+        except FileNotFoundError:
+            return False
+        except OSError as exc:
+            raise MetadataUnavailable(str(exc)) from exc
+        return True
+
     def _load_world(self) -> World | None:
         from . import persistence
 
         path = self.world_path
-        if not path.exists():
+        try:
+            stream = open(path, "rb")
+        except FileNotFoundError:
             # A warning, so a volume mounted at the wrong path shows in the deploy log.
             _logger.warning("checkpoint: no saved world in %s; starting without one", self.directory)
             return None
         try:
             # Stream from disk: a checkpoint is a whole world, and holding its bytes
             # beside the world it builds doubles restore-time RAM (#648).
-            with open(path, "rb") as checkpoint_file:
-                world = persistence.load_world_file(checkpoint_file)
-        except Exception as exc:  # noqa: BLE001 - any unreadable file must leave the server startable
+            with stream:
+                world = persistence.load_world_file(_CheckpointInput(stream))
+        except Exception as exc:  # noqa: BLE001 - only proven corruption justifies quarantine
+            # Both archive and legacy decoders can wrap transient failures (#1024).
+            cause = exc
+            seen = set()
+            while cause is not None and id(cause) not in seen:
+                seen.add(id(cause))
+                if isinstance(cause, (OSError, MemoryError)):
+                    raise OSError("checkpoint read interrupted") from exc
+                cause = cause.__cause__ or cause.__context__
+            if not isinstance(exc, persistence.CorruptSaveError):
+                raise OSError("checkpoint temporarily unavailable or unsupported") from exc
             aside = path.with_name(f"{path.name}.invalid-{int(time.time())}")
             _logger.error(
                 "checkpoint: can't load %s (%s: %s); starting without a world and moving it to %s",
@@ -345,14 +388,16 @@ class CheckpointStore:
 
     def load_status(self) -> RunStatus:
         path = self.status_path
-        if not path.exists():
-            return RunStatus()
         try:
             payload = json.loads(path.read_text())
             running, step_years = payload["running"], payload["step_years"]
             if payload.get("version") != STATUS_VERSION or not isinstance(running, bool) or not valid_step_years(step_years):
                 raise ValueError(f"unexpected contents {payload!r}")
-        except Exception as exc:  # noqa: BLE001 - same as _load_world
+        except FileNotFoundError:
+            return RunStatus()
+        except OSError as exc:
+            raise MetadataUnavailable(str(exc)) from exc
+        except (ValueError, KeyError, TypeError, AttributeError) as exc:
             _logger.error("checkpoint: can't read %s (%s: %s); staying stopped", path, type(exc).__name__, exc)
             return RunStatus()
         return RunStatus(running=running, step_years=float(step_years))

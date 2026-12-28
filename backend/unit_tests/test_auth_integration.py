@@ -334,6 +334,8 @@ def test_paid_user_can_open_root_and_isolate_worlds(monkeypatch, remote):
         bob.post("/worlds", json={"name": "Bob Own", "is_public": False}).status_code
         == 201
     )
+    # Paid records do not consume admin's own allowance (#1024).
+    assert admin_client.post("/worlds", json={"name": "Admin"}).status_code == 201
 
 
 @pytest.mark.usefixtures("google")
@@ -426,3 +428,71 @@ def test_downgraded_free_user_can_list_and_export_own_worlds_only(monkeypatch, r
     )
     _sign_in(admin_client, monkeypatch)
     assert admin_client.get(f"/worlds/{ada_id}/save").status_code == 200
+
+
+@pytest.mark.usefixtures("google")
+def test_two_paid_users_then_admin_survive_restart_above_budget(tmp_path, monkeypatch):
+    from app import checkpoint, hosted, persistence
+    from app.world import World
+    from app.world_registry import WorldRegistry
+
+    db = str(tmp_path / "accounts.sqlite")
+    monkeypatch.setattr(users, "_shared", users.SqliteUserStore(db))
+    monkeypatch.setenv(checkpoint.CHECKPOINT_DIR_ENV, str(tmp_path))
+    monkeypatch.setenv("MANTLE_BLOOM_MAX_WORLDS", "2")
+    monkeypatch.setattr(main, "_checkpoint_root", checkpoint.CheckpointStore(tmp_path))
+    monkeypatch.setattr(main, "_registry", WorldRegistry(2))
+    monkeypatch.setattr(main, "_hosted_worker", True)
+    monkeypatch.setattr(main, "_prerender_viewer_image", lambda session: None)
+    clients = [TestClient(app, base_url="https://testserver", follow_redirects=False) for _ in range(3)]
+    ids = []
+    for seed, client in enumerate(clients):
+        if seed < 2:
+            sub = f"paid-{seed}"
+            _google_sign_in(client, monkeypatch, {**GOOGLE_USER, "sub": sub})
+            _subscribe_user(sub)
+        else:
+            _sign_in(client, monkeypatch)
+        created = client.post("/worlds", json={"name": str(seed), "is_public": seed != 1})
+        assert created.status_code == 201
+        wid = created.json()["world_id"]
+        ids.append(wid)
+        data = persistence.save_world_bytes(World(seed=seed, elapsed_years=seed * 100))
+        assert client.post(f"/worlds/{wid}/load", content=data).status_code == 200
+        assert sum(s.world is not None for s in main._registry.list()) <= 2
+
+    monkeypatch.setattr(users, "_shared", users.SqliteUserStore(db))
+    monkeypatch.setattr(main, "_registry", WorldRegistry(2))
+    reads = []
+    load = persistence.load_world_file
+
+    def count(file):
+        reads.append(file.name)
+        return load(file)
+
+    monkeypatch.setattr(persistence, "load_world_file", count)
+    main._restore_checkpoint()
+    for i, client in enumerate(clients):
+        rows = client.get("/worlds").json()["worlds"]
+        assert {row["world_id"] for row in rows} == ({ids[i]} if i < 2 else set(ids))
+        assert all(row["summary"] and not row["load_error"] for row in rows)
+    assert clients[0].get(f"/worlds/{ids[1]}/summary").status_code == 404
+    with TestClient(hosted.create_app(), base_url="https://testserver") as cold:
+        for i, client in enumerate(clients):
+            cold.cookies.clear()
+            cold.cookies.update(client.cookies)
+            rows = cold.get("/worlds").json()["worlds"]
+            assert {row["world_id"] for row in rows} == ({ids[i]} if i < 2 else set(ids))
+            assert all(row["summary"] and not row["load_error"] for row in rows)
+        assert cold.get(f"/worlds/{ids[0]}/run").json()["world"]["seed"] == 0
+        for surface in (cold, clients[2]):
+            public = surface.get("/public/worlds").json()["worlds"]
+            assert {row["world_id"] for row in public} == {ids[0], ids[2]}
+            assert surface.get(f"/public/worlds/{ids[0]}/world").json()["world"]["seed"] == 0
+        assert not cold.app.state.worker.running
+    assert not reads
+    for i in (0, 1, 2, 0):
+        response = clients[i].get(f"/worlds/{ids[i]}/summary").json()
+        assert (response["seed"], response["elapsed_years"]) == (i, i * 100)
+        assert sum(s.world is not None for s in main._registry.list()) <= 2
+    assert len(reads) == 4

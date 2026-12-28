@@ -48,6 +48,7 @@ def _router_app(*, is_public=True, running=False, remaining=None, hosted=False):
         is_visible=lambda _world_id, is_public, running: is_public or running,
         guest_allowance=lambda _request, _guest_demo: (auth.load_config(), remaining),
         hydrate_locked=lambda _session: False,
+        retry_summary_locked=lambda _session: None,
         require_world=lambda s: s.world,
         viewer_view=lambda _session: public_view.GUEST_DEFAULT_VIEW,
         climate_availability=lambda _session: "available",
