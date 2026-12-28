@@ -1,6 +1,6 @@
 # Issue 980: RFC 0021 G1 close-out, best-case check and 0.5 Myr repeat
 
-Finishes G1 of [RFC 0021](../../rfc/0021-plate-force-calibration.md#diagnosis-gates) (tracking #957), after #975
+Finishes G1 of [RFC 0021](../../rfc/abandoned/0021-plate-force-calibration.md#diagnosis-gates) (tracking #957), after #975
 (`analysis/issue975/`). Same harness and conditions: plates-only, rift lines at the rifting baseline (`mark_power` 2.8),
 200 Myr, five stage 1 worlds (`analysis/issue975/stage1-seeds.json`), sampled every 10 Myr. Scores are in `scores/`;
 `bin/debug/tabulate_g1_scores.py analysis/issue980/scores <names>` prints them.

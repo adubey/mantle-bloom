@@ -1,6 +1,6 @@
 # Issue 975: RFC 0021 G1, each force correction alone
 
-G1 of [RFC 0021](../../rfc/0021-plate-force-calibration.md#diagnosis-gates) (tracking #957). It uses the switches from #971
+G1 of [RFC 0021](../../rfc/abandoned/0021-plate-force-calibration.md#diagnosis-gates) (tracking #957). It uses the switches from #971
 (PR #974) and the T2 scorer from PR #970. Every run is plates-only, with rift lines at the rifting baseline (#955's
 `deep-marks`), 200 Myr, 1 Myr steps, sampled every 10 Myr, on the five stage 1 worlds (`stage1-seeds.json`).
 `settings.json` holds each correction alone, brake on and off.
