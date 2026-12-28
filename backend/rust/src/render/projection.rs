@@ -101,6 +101,25 @@ pub fn project_offset(proj: Projection, p: [f64; 3], reference_lon: f64) -> [f64
     project_latlon(proj, lat, wrapped)
 }
 
+/// Invert a flat row like projections.flat_row. Longitude varies linearly
+/// between the two sides of its projected half-width (#502).
+pub fn flat_row(proj: Projection, y: f64) -> (f64, f64) {
+    match proj {
+        Projection::Behrmann => {
+            let c = BEHRMANN_STANDARD_PARALLEL.cos();
+            ((y * c).clamp(-1.0, 1.0).asin(), PI * c)
+        }
+        Projection::Eckert4 => {
+            let radius = 2.0 * PI / (PI * (4.0 + PI)).sqrt();
+            let t = (y / radius).clamp(-1.0, 1.0);
+            let cos_theta = (1.0 - t * t).sqrt();
+            let sin_lat = (t.asin() + t * (cos_theta + 2.0)) / (2.0 + PI / 2.0);
+            (sin_lat.clamp(-1.0, 1.0).asin(), radius * (1.0 + cos_theta))
+        }
+        Projection::Globe => unreachable!("globe samples Behrmann"),
+    }
+}
+
 pub fn sphere_extent(proj: Projection) -> [f64; 4] {
     static EXTENTS: OnceLock<[[f64; 4]; 3]> = OnceLock::new();
     let table = EXTENTS.get_or_init(|| {

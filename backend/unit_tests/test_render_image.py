@@ -1635,7 +1635,8 @@ def _assert_polar_coverage(pixels, projection):
     else:
         limit = 1 if projection == "behrmann" else (1 + np.sqrt(np.maximum(0, 1 - y*y))) / 2
         inside = (np.abs(y) <= 1) & (x <= limit)
-    blank = np.all(pixels == render_image.BACKGROUND_RGB, axis=-1)
+    # In biome maps, blur can hide missing colour but alpha 255 still means no class.
+    blank = pixels[:, :, 3] == 255 if pixels.shape[2] == 4 else np.all(pixels == render_image.BACKGROUND_RGB, axis=-1)
     assert blank[0, 0] and blank[-1, -1]
     if projection == "globe":
         assert blank[~inside].all()
@@ -1696,6 +1697,39 @@ def test_regular_map_polar_coverage_across_seam(polar_world, view):
     rotation = geometry.rotation_matrix(np.array([0., 0., 1.]), np.pi / columns)
     png = render_image.render_png(polar_world, "behrmann", view, 550, 306, rotation)
     _assert_polar_coverage(_png_array(png), "behrmann")
+
+
+@pytest.mark.parametrize("view", ["biome", "combined", "elevation"])
+@pytest.mark.parametrize("native", [False, True])
+def test_public_map_polar_coverage_preserves_ids(polar_world, view, native):
+    width, height = 2200, 1222
+    if view == "elevation":
+        rotation = geometry.rotation_matrix(np.array([0., 1., 0.]), 0.67)
+    else:
+        _, columns = render_image.biome_grid_dimensions(polar_world.climate_density)
+        rotation = geometry.rotation_matrix(np.array([0., 0., 1.]), 0.98 * np.pi / columns)
+    args = ("behrmann", view, width, height, rotation)
+    if native:
+        snap = render_image.map_renderer.prepare(polar_world, render_image.MapRenderRequest(*args))
+        assert snap is not None
+        png, _ = render_image.map_renderer.render(snap)
+    else:
+        png = render_image.render_python_png(polar_world, *args)
+    _assert_polar_coverage(_png_array(png), "behrmann")
+
+
+def test_polar_globe_samples_only_interior_source_rows(monkeypatch):
+    def solid_map(_, projection, view, width, height, *_args):
+        padding = render_image.PADDING_PX * width / render_image.REFERENCE_WIDTH_PX
+        cy = height / 2
+        half = (width - 2 * padding) / (2 * np.pi * 0.75)
+        pixels = np.full((height, width, 3), render_image.BACKGROUND_RGB, dtype=np.uint8)
+        pixels[np.abs(np.arange(height) + 0.5 - cy) <= half] = 255
+        return render_image._encode_image(Image.fromarray(pixels))
+
+    monkeypatch.setattr(render_image, "_render_map_png", solid_map)
+    png = render_image.render_png(None, "globe", "wind", 508, 282)
+    _assert_polar_coverage(_png_array(png), "globe")
 
 
 def test_rotation_arc_direction_mirrors_when_omega_sign_flips():

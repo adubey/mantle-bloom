@@ -2303,26 +2303,24 @@ def _encode_biome_cells(
     comment) -- the shared output of the Biome and Combined views."""
     pixel_scale = _stroke_scale(width)
     padding_px = PADDING_PX * width / REFERENCE_WIDTH_PX
-    pixels = np.full((height, width, 3), BACKGROUND_RGB, dtype=np.uint8)
     lat_deg, lon_deg, world_xyz = fields[:3]
     cell_alpha = (255 - id_code).astype(np.uint8)
 
     centers, half_w, half_h, scale, offset_x, offset_y = _project_climate_grid(
         lat_deg, lon_deg, world_xyz, projection, view_rotation, width, height, padding_px
     )
-    _fill_rects(pixels, centers, half_w, half_h, colors)
+    # Keep each colour and its unblurred class ID together, including cells
+    # recovered at the seam. Alpha 255 is reserved for the background (#502).
+    rgba = np.full((height, width, 4), (*BACKGROUND_RGB, 255), dtype=np.uint8)
+    cells = np.column_stack((colors, cell_alpha.reshape(-1)))
+    _fill_sphere(rgba, centers, half_w, half_h, cells, projection, view_rotation, world_xyz.shape[:2])
 
-    # Filled at cell resolution and left un-blurred so biome ids stay crisp at boundaries;
-    # gaps between cells keep alpha 255 (code 0), same as ocean.
-    alpha_buf = np.full((height, width, 1), 255, dtype=np.uint8)
-    _fill_rects(alpha_buf, centers, half_w, half_h, cell_alpha.reshape(-1, 1))
-
-    image = Image.fromarray(pixels, mode="RGB").filter(ImageFilter.GaussianBlur(radius=CELL_BLUR_RADIUS_PX * width / REFERENCE_WIDTH_PX))
+    image = Image.fromarray(rgba[:, :, :3]).filter(ImageFilter.GaussianBlur(radius=CELL_BLUR_RADIUS_PX * width / REFERENCE_WIDTH_PX))
     image = _draw_rivers(
         image, world, projection, scale, offset_x, offset_y, pixel_scale, view_rotation,
         hide_short_networks=True,
     )
-    image.putalpha(Image.fromarray(alpha_buf[:, :, 0], mode="L"))
+    image.putalpha(Image.fromarray(rgba[:, :, 3], mode="L"))
 
     return _encode_image(image)
 
