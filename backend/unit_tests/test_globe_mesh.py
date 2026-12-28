@@ -276,6 +276,22 @@ def test_combined_attributes_sample_per_vertex_biome_shade_and_keep_unshaded_gri
     assert attrs["biome_shade"][0] < attrs["biome_shade"][1]
 
 
+def test_uncached_biome_texture_shares_one_climate_solve(climate_world, monkeypatch):
+    snapshot = climate.require_climate(climate_world)
+    monkeypatch.setattr(climate_world, "steps_taken", 0)
+    monkeypatch.setattr(climate_world, "climate_cache", None)
+    calls = []
+
+    def solve(world, height, width):
+        calls.append((height, width))
+        return snapshot
+
+    monkeypatch.setattr(climate, "compute_climate", solve)
+    globe_mesh.biome_attributes(climate_world, None)
+    assert calls == [climate.grid_dimensions(climate_world.climate_density)]
+    assert climate_world.climate_cache is None
+
+
 def test_combined_attributes_combine_elevation_and_biome_sections(climate_world):
     mesh = globe_mesh.globe_mesh(climate_world)
     current = climate.require_climate(climate_world)

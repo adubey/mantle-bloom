@@ -200,7 +200,11 @@ def _display_rain(current: climate.ClimateFields) -> np.ndarray:
 
 
 def _colour_land(world: World, current: climate.ClimateFields, fields: tuple, rgb: np.ndarray) -> None:
-    """Paint continuous land colours while leaving the hard classification intact (#1392)."""
+    """Paint continuous land colours while leaving the hard classification intact (#1392).
+
+    The neighbour vote still cleans up isolated class IDs for selection. For colour,
+    use each cell's own memberships so those votes cannot introduce sharp steps.
+    """
     if current.is_ocean.all():
         return  # No land rainfall to reconstruct. Keep the original blend.
     lat, lon, _xyz, _bed, ocean, air, sst, _rain, _lake, ice, _sea, _hill = fields

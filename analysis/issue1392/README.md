@@ -68,8 +68,9 @@ At density 4, the added 112 ms and 38 MiB are within the 300 ms and 200 MiB budg
 Treat one-world peak memory differences as estimates. The extra work applies when
 building a mesh payload, including recording frames. Rotation reuses the textures.
 
-The blend can soften real local rain contrasts. The existing soft classifier can give
-cool classes some weight near a warm dry transition. Its weights control colour only.
+The blend can soften real local rain contrasts. The soft classifier assigns any weight
+left over after all of its tests to Subpolar Oceanic (Cfc), so even a warm dry
+transition can include a small cool tint. These weights control colour only.
 The rainfall kernel wraps in longitude, with a capped width near the poles. Distance
 from the coast uses the classifier's existing nonperiodic approximation. Where no
 climate cell resolves any land, the original colours are retained.
