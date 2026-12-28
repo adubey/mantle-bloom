@@ -17,7 +17,7 @@ from . import _routing_rust
 
 # How established a downhill neighbor's own channel needs to be before flow direction
 # prefers it over the literal steepest candidate -- see _compute_flow_direction. Deliberately
-# far below erosion.CHANNEL_BOOST_REFERENCE_M (200m, where channel_boost saturates): this
+# far below river_incision.CHANNEL_BOOST_REFERENCE_M (200m, where channel_boost saturates): this
 # only needs to detect "a real channel exists here at all," not "a mature one," so routing
 # starts favoring it as soon as there's genuine, non-noise incision.
 CHANNEL_PREFERENCE_THRESHOLD_M = 5.0

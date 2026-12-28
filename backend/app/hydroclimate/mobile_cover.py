@@ -70,6 +70,21 @@ SIGNED = ("clipped_m3", "fault_advection_m3")
 ACCOUNTS = SOURCES + SINKS
 
 
+# Loose sediment yields faster than coherent substrate (#297).
+MOBILE_COVER_ERODIBILITY_FACTOR = 5.0
+
+
+def strip_cover(cover_m: np.ndarray, capacity_m: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Return metres of cover entrained and substrate detached for a bare-rock
+    capacity in metres. Cover goes first at the higher rate. Only the remaining
+    time detaches rock, so splitting a constant forcing gives the same result.
+    """
+    capacity = np.asarray(capacity_m, dtype=float)
+    entrained = np.minimum(cover_m, MOBILE_COVER_ERODIBILITY_FACTOR * capacity)
+    detached = np.clip(capacity - entrained / MOBILE_COVER_ERODIBILITY_FACTOR, 0.0, None)
+    return entrained, detached
+
+
 def surface_volume_m3(world: "World") -> float:
     spacing = line_spacing_rad(world.node_density)
     return sum(float(np.dot(p.collect("mobile_cover_m"), p.accounting_areas_m2(spacing))) for p in world.plates)

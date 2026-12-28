@@ -67,6 +67,7 @@ reuses the result for both erosion and the world's cached river/lake fields
 from __future__ import annotations
 
 import heapq
+from functools import partial
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
@@ -74,6 +75,7 @@ import numpy as np
 
 from .. import continental_ledger, cratons, faults, geometry, lithosphere, planet, trace
 from . import biomes, climate, glacier_erosion, hydrology, mobile_cover, river_substeps
+from .river_incision import RiverIncisionInputs, RiverIncisionModel
 from ..elevation_lines import (
     ELEV_CHANGE_COASTAL_LEVELING,
     ELEV_CHANGE_COLLISION,
@@ -155,19 +157,11 @@ WEATHERING_RELIEF_REFERENCE_SLOPE = 0.002
 # old coefficient to keep raw river erosion near the old default-density budget. Breach
 # forcing is added on that same legacy-equivalent scale for erosion only.
 RIVER_EROSION_COEFFICIENT = 190.0
-RIVER_FLOW_EXPONENT = 0.5
-RIVER_SLOPE_EXPONENT = 1.0
-# A river preferentially re-carves its own established channel (real rivers meander within,
-# not across, their valley). Channel depth is a real length (meters), so these values are
-# plain physical quantities, not tied to any grid/unit convention that would need
-# re-derivation.
-CHANNEL_EROSION_BOOST = 0.6
-CHANNEL_BOOST_REFERENCE_M = 200.0
 MAX_CHANNEL_DEPTH_M = river_substeps.depth_cap_m(2000.0)  # #867: MANTLE_BLOOM_DEPTH_CAP_M
 
 # Channel width is a mantle-bloom-original addition. "Larger discharges make a channel larger":
 # standard hydraulic-geometry scaling (width ~ discharge^b, b commonly observed near 0.5 for
-# real rivers) -- same discharge exponent as RIVER_FLOW_EXPONENT above, but width is purely a
+# real rivers) -- same discharge exponent as river_incision.RIVER_FLOW_EXPONENT, but width is purely a
 # function of how much physical water
 # passes through, not of slope (a wide, lazy lowland river and a narrow, steep mountain
 # torrent can carry comparable discharge, but width is driven by the water, not the
@@ -179,21 +173,6 @@ MAX_CHANNEL_DEPTH_M = river_substeps.depth_cap_m(2000.0)  # #867: MANTLE_BLOOM_D
 WIDTH_GROWTH_COEFFICIENT = 75.0
 WIDTH_FLOW_EXPONENT = 0.5
 MAX_CHANNEL_WIDTH_M = 5000.0
-
-
-def _river_erosion_amount(
-    discharge_m3_s: np.ndarray, breach_surge_accum: np.ndarray, slope: np.ndarray,
-    prior_channel_depth: np.ndarray, multiplier: float, dt_myr: float,
-) -> np.ndarray:
-    """Stream-power detachment from fixed-reference discharge plus erosion-only breach force."""
-    water_accum_m = hydrology.discharge_m3_s_to_flow_accum_mm_yr(discharge_m3_s) / 1000.0
-    erosion_flow_m = water_accum_m + breach_surge_accum / 1000.0
-    channel_boost = 1.0 + CHANNEL_EROSION_BOOST * np.clip(prior_channel_depth / CHANNEL_BOOST_REFERENCE_M, 0.0, 1.0)
-    return (
-        RIVER_EROSION_COEFFICIENT * multiplier * channel_boost
-        * np.power(np.clip(erosion_flow_m, 0.0, None), RIVER_FLOW_EXPONENT)
-        * np.power(slope, RIVER_SLOPE_EXPONENT) * dt_myr
-    )
 
 
 def _channel_width_growth(discharge_m3_s: np.ndarray, dt_myr: float) -> np.ndarray:
@@ -620,7 +599,6 @@ OVERFLOW_ICE_SCOUR_MAX_M_PER_MYR = 100.0
 # production yet: the laws above are calibrated against real denudation, and a production
 # term would let every low-relief column entrain up to this factor times its calibrated rate
 # -- a global retune, left to the coupled solve.
-MOBILE_COVER_ERODIBILITY_FACTOR = 5.0
 # Burial consolidates cover: what lies deeper than MOBILE_COVER_CONSOLIDATION_DEPTH_M below the
 # cover's top lithifies back into substrate with an e-folding time of
 # MOBILE_COVER_CONSOLIDATION_TIMESCALE_MYR. Hc does not change; the continental share goes with
@@ -686,19 +664,6 @@ class ErosionResult:
     ice_load_pa: np.ndarray | None = None
     ice_load_change_pa: np.ndarray | None = None
     ice_deflection_change_m: np.ndarray | None = None
-
-
-def _strip_mobile_cover(cover_m: np.ndarray, capacity_m: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """One step of a rate law acting on a column with `cover_m` of mobile cover on top -- see
-    MOBILE_COVER_*. `capacity_m` is the substrate the step's forcing would detach from bare
-    rock. The cover goes first, MOBILE_COVER_ERODIBILITY_FACTOR times faster; whatever part of
-    the step is left once it is gone detaches substrate at the bare rate. Returns (cover
-    entrained, substrate detached), meters. Exact for constant forcing, so one long step and
-    several shorter ones agree."""
-    capacity = np.asarray(capacity_m, dtype=float)
-    entrained = np.minimum(cover_m, MOBILE_COVER_ERODIBILITY_FACTOR * capacity)
-    detached = np.clip(capacity - entrained / MOBILE_COVER_ERODIBILITY_FACTOR, 0.0, None)
-    return entrained, detached
 
 
 def _gather_nodes(
@@ -1969,11 +1934,26 @@ def _weathering_humidity_norm(
     return np.clip(norm, 0.0, 1.0)
 
 
+def _river_forcing(hydro: hydrology.HydrologyFields, n: int) -> tuple[np.ndarray, np.ndarray]:
+    """Keep physical discharge (m³/s) separate from erosion-only breach forcing."""
+    discharge_m3_s = hydro.discharge_m3_s
+    if discharge_m3_s is None or len(discharge_m3_s) != n:
+        # Hand-built/pre-step-1 caches can still be used by internal callers; live loaded saves
+        # with this cache are invalidated before API use and each simulation step rebuilds it.
+        discharge_m3_s = hydrology.flow_accum_mm_yr_to_discharge_m3_s(hydro.flow_accum)
+    breach_surge_accum = hydro.breach_surge_accum
+    if breach_surge_accum is None or len(breach_surge_accum) != n:
+        breach_surge_accum = np.zeros(n)
+    return discharge_m3_s, breach_surge_accum
+
+
 @trace.traced("Eroding and depositing sediment", trace.SURFACE, user=True)
 def apply_erosion(
     world: "World",
     years: float,
     node_cloud: tuple[np.ndarray, list[Plate]] | None = None,
+    *,
+    incision_model: RiverIncisionModel | None = None,
 ) -> ErosionResult | None:
     """Erodes every plate's elevation nodes based on the world's current climate and flow
     routing -- rain/sheet erosion (precipitation x slope), river-channelized erosion
@@ -2060,15 +2040,7 @@ def apply_erosion(
     # deliberately *not* routed to World.log_event: even after the near-sea-level aggregation
     # they churn constantly along a dithering coastline and drown out the genuine tectonic
     # events in the console. The structured events are still computed and available for tests.
-    discharge_m3_s = hydro.discharge_m3_s
-    if discharge_m3_s is None or len(discharge_m3_s) != n:
-        # Hand-built/pre-step-1 caches can still be used by internal callers; live loaded saves
-        # with this cache are invalidated before API use and each simulation step rebuilds it.
-        discharge_m3_s = hydrology.flow_accum_mm_yr_to_discharge_m3_s(hydro.flow_accum)
-    water_accum_m = hydrology.discharge_m3_s_to_flow_accum_mm_yr(discharge_m3_s) / 1000.0
-    breach_surge_accum = hydro.breach_surge_accum
-    if breach_surge_accum is None or len(breach_surge_accum) != n:
-        breach_surge_accum = np.zeros(n)
+    discharge_m3_s, breach_surge_accum = _river_forcing(hydro, n)
 
     # `world.*_erosion_multiplier` (and the deposition/leveling knobs further down) are the
     # user's live geomorphic-budget tuning knobs -- 1.0 everywhere == untuned behaviour (see
@@ -2155,29 +2127,26 @@ def apply_erosion(
         0.0,
         np.minimum(prior_cover, prior_material),
     )
-    # River incision: one stream-power term over the step, or, under the #867 march arm (off by
-    # default), the same term summed over slices that re-route on the terrain the earlier
-    # slices cut (river_substeps.march_rivers). The march's result is a demand like the
-    # one-shot term and goes through the same caps below; its own per-slice cuts
-    # (`working_cut_m`) only widen the drop cap where the valley deepened slice by slice.
-    river_mult = _scale_by_gravity(world.river_erosion_multiplier, erosion_g)
-    river = _river_erosion_amount(
-        discharge_m3_s, breach_surge_accum, slope, prior_channel_depth,
-        river_mult, dt_myr,
-    )
-    march_cut_m = 0.0
-    march = river_substeps.march_rivers(
-        world, hydro, points, elevation, prior_channel_depth, prior_hc, prior_hm, prior_cover, craton_keep, removable_m,
-        years, river_mult,
-    )
-    if march is not None:
-        river = march.demand_m
-        march_cut_m = march.working_cut_m
-        hydro.flow_target = march.flow_target
-        hydro.discharge_m3_s = march.discharge_m3_s
-        discharge_m3_s = march.discharge_m3_s
-        water_accum_m = hydrology.discharge_m3_s_to_flow_accum_mm_yr(discharge_m3_s) / 1000.0
-        hydro.breach_notch_m = (hydro.breach_notch_m if len(hydro.breach_notch_m) == n else 0.0) + march.extra_notch_m
+    # Bind the step's routing only for the experimental march. A model supplies
+    # demand, never a booked removal. All sources still compete for the same rock (#1371).
+    if incision_model is None:
+        incision_model = river_substeps.incision_model(world, hydro, partial(compute_slope, points, world=world))
+    incision = incision_model(RiverIncisionInputs(
+        discharge_m3_s=discharge_m3_s, breach_surge_accum=breach_surge_accum,
+        slope=slope, channel_depth_m=prior_channel_depth, years=years,
+        multiplier=_scale_by_gravity(world.river_erosion_multiplier, erosion_g),
+        coefficient=RIVER_EROSION_COEFFICIENT, max_channel_depth_m=MAX_CHANNEL_DEPTH_M,
+        elevation_m=elevation, crust_m=prior_hc, mantle_lithosphere_m=prior_hm,
+        cover_m=prior_cover, craton_keep=craton_keep, removable_m=removable_m,
+    ))
+    river = incision.demand_m
+    routing = incision.routing
+    if routing is not None:
+        hydro.flow_target = routing.flow_target
+        hydro.discharge_m3_s = routing.discharge_m3_s
+        discharge_m3_s = routing.discharge_m3_s
+        hydro.breach_notch_m = (hydro.breach_notch_m if len(hydro.breach_notch_m) == n else 0.0) + routing.extra_notch_m
+    water_accum_m = hydrology.discharge_m3_s_to_flow_accum_mm_yr(discharge_m3_s) / 1000.0
     # Zeroed over ocean nodes (elevation <= sea level, the same convention climate.py/plates.py
     # use everywhere else): every source here is a subaerial process. The sea floor and the
     # shoreline get their own erosion separately, below (submarine + coastal erosion -- see
@@ -2208,9 +2177,9 @@ def apply_erosion(
     cover_after_glacier = np.clip(prior_cover - glacier_cover, 0.0, None)
     # Other subaerial sources retain the shared neighbor-drop and Hc caps, reduced by the
     # abrasion already removed this step.
-    erosion_cap_m = np.minimum(np.maximum(drop_to_lowest_neighbor_m, march_cut_m), removable_m)
+    erosion_cap_m = np.minimum(np.maximum(drop_to_lowest_neighbor_m, incision.working_cut_m), removable_m)
     remaining_cap_m = np.clip(erosion_cap_m - applied_glacier, 0.0, None)
-    other_cover, substrate_detached = _strip_mobile_cover(cover_after_glacier, detach_capacity)
+    other_cover, substrate_detached = mobile_cover.strip_cover(cover_after_glacier, detach_capacity)
     other_cover = np.minimum(other_cover, remaining_cap_m)
     other_erosion = other_cover + np.minimum(
         substrate_detached, remaining_cap_m - other_cover,
@@ -2290,7 +2259,7 @@ def apply_erosion(
     # ocean_erosion_multiplier scales both the sea-floor slump and the shoreline wave/frost
     # attack together (still capped at the remaining drop to the lowest neighbour). Whatever
     # cover the subaerial sources left goes first, at the cover's higher erodibility.
-    sea_cover, sea_substrate = _strip_mobile_cover(cover_m, np.clip((submarine + coastal) * world.ocean_erosion_multiplier, 0.0, None))
+    sea_cover, sea_substrate = mobile_cover.strip_cover(cover_m, np.clip((submarine + coastal) * world.ocean_erosion_multiplier, 0.0, None))
     sea_cover = np.minimum(sea_cover, remaining_drop_m)
     sea_side_erosion = sea_cover + np.minimum(sea_substrate * craton_keep, remaining_drop_m - sea_cover)
     cover_entrained = cover_entrained + sea_cover

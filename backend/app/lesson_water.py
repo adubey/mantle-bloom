@@ -118,6 +118,7 @@ EXECUTED_BUT_NOT_FINGERPRINTED = {
     "backend/app/trace.py": "wall-clock timing spans only",
     "backend/app/climate_status.py": "the wording of an availability message on the wire",
     "backend/app/continental_ledger.py": "tectonic-mass bookkeeping inside apply_erosion, which a scenario never runs",
+    "backend/app/hydroclimate/river_incision.py": "incision runs only during erosion, outside the water lesson",
     "backend/app/faults.py": "earthquake-triggered landslides inside apply_erosion, which a scenario never runs",
     "backend/app/saved_fields.py": "climate uses only the save metadata key for omitting default tidal forcing (#1288)",
     "backend/app/hydroclimate/stranded_basins.py": "argparse CLI and report formatting; imported only to resolve historical class paths (#1341)",

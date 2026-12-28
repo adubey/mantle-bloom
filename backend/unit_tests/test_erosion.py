@@ -129,6 +129,34 @@ def test_coastal_erosion_confined_to_band_and_peaks_near_freezing():
     assert at_freezing[3] == 0.0 and at_freezing[4] == 0.0  # far above / far below sea level
 
 
+def test_substitute_incision_leaves_final_caps_and_material_accounting_to_erosion():
+    from app.hydroclimate.river_incision import RiverIncision
+    from .quad_fixtures import quad_plate
+
+    elevation = np.arange(16, dtype=float) * 10 + 1000
+    plate = quad_plate(0, "continental", columns=range(16), elevation=elevation)
+    world = World(seed=0, plates=[plate], climate_density=0.25, fluid_density=0.25)
+    world.rain_erosion_multiplier = world.wind_erosion_multiplier = world.seismic_erosion_multiplier = 0.
+    world.glacier_erosion_multiplier = 0.
+    demand = np.full(16, 10_000.)
+
+    def incise(inputs):
+        assert inputs.years == 1000
+        np.testing.assert_array_equal(inputs.elevation_m, elevation)
+        return RiverIncision(demand)
+
+    result = erosion.apply_erosion(world, 1000, incision_model=incise)
+    np.testing.assert_array_equal(result.river, demand)
+    # Only the drop to the lowest neighbour can be cut, even with unlimited demand.
+    _, drop = erosion.compute_slope(result.points, elevation)
+    channel = plate.collect("channel_depth")
+    assert channel.max() > 0
+    assert np.all(channel <= drop + 1e-10)
+    budget = result.budget
+    assert budget["removed_m3"] > 0
+    assert budget["deposited_m3"] + budget["hc_cap_overflow_terminal_m3"] == pytest.approx(budget["removed_m3"], rel=1e-9)
+
+
 def test_apply_erosion_can_lower_a_submerged_range():
     # End to end: over a generated world, some ocean node loses net elevation once submarine +
     # coastal erosion are in play (they were entirely erosion-exempt before).

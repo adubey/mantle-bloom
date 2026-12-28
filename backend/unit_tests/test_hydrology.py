@@ -8,7 +8,7 @@ import pickle
 import numpy as np
 import pytest
 from app import geometry
-from app.hydroclimate import breaching, climate, erosion, hydrology, ice_sheet, lakes
+from app.hydroclimate import breaching, climate, erosion, hydrology, ice_sheet, lakes, river_incision
 
 from .river_fixtures import DRY_SPILL_PATH, segment_pairs, spill_hop_fields
 
@@ -916,8 +916,8 @@ def test_fixed_catchment_has_the_same_outlet_discharge_at_two_node_densities():
     assert hydrology.compute_river_speed(np.array([0.01, 0.01]), np.array(outflows))[0] == pytest.approx(
         hydrology.compute_river_speed(np.array([0.01, 0.01]), np.array(outflows))[1]
     )
-    river = erosion._river_erosion_amount(
-        np.array(outflows), np.zeros(2), np.array([0.01, 0.01]), np.zeros(2), 1.0, 1.0,
+    river = river_incision.stream_power_demand_m(
+        np.array(outflows), np.zeros(2), np.array([0.01, 0.01]), np.zeros(2), 1.0, 1.0, erosion.RIVER_EROSION_COEFFICIENT,
     )
     width = erosion._channel_width_growth(np.array(outflows), 1.0)
     assert river[0] > 0.0 and river[0] == pytest.approx(river[1])

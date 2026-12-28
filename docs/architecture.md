@@ -971,13 +971,16 @@ hydroclimate/lakes.py              every-step lake growth/evaporation/merge/spli
                      also rebuilt fresh, on demand, by main.py to answer the Lake Inspector's
                      GET /worlds/{world_id}/lakes and GET /worlds/{world_id}/lake_at (see
                      simulation-model/lakes-and-rivers.md)
+hydroclimate/river_incision.py    RiverIncisionModel accepts node arrays and returns stream-power
+                     demand in metres and optional routing changes. The single step and
+                     march share the demand law and mobile_cover.strip_cover. Erosion
+                     caps removals, writes channels and accounts for sediment (#1371).
 hydroclimate/river_substeps.py    the #867 exploration's river-substep arms, every one off by default:
                      a module knob (like hydrology.MARCH_GLACIERS) that lets a breached
                      threatened outlet carve beyond the ordinary budget (the outlet and
                      uplift bounds, through breaching.OutletRelief) or marches one step's
-                     river incision and routing in slices (march_rivers, called from
-                     erosion.apply_erosion). Driven by bin/debug/river_substep_arms.py
-                     (see simulation-model/lakes-and-rivers.md#river-substep-arms)
+                     river incision and routing in slices (incision_model selects
+                     march_rivers). Driven by bin/debug/river_substep_arms.py
 hydroclimate/stranded_basin_tracking.py  pure stranded-basin detection and cross-step
                      tracking (find_stranded_basins, enrich_with_persistence,
                      reconcile_world_tracks) used by world.step_world_progress,

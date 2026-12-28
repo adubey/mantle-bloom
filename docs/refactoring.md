@@ -156,14 +156,18 @@ mask, neighbours and discharge in m³/s even if a later operation replaces the h
 cache. It writes soil and deposits in routing order. The plates stay live so the shelf
 calculation can still query distance to land after volcanism. Missing routing skips formation.
 
-## Where to look next
+### Separate river incision demand from material removal
 
-These are design options from [#1371](https://github.com/adubey/mantle-bloom/issues/1371).
-The names below are sketches. Check the current call sites before starting work.
+[Erosion](../backend/app/hydroclimate/erosion.py) asks a
+[RiverIncisionModel](../backend/app/hydroclimate/river_incision.py) for the depth in metres
+that rivers could cut. The [selector](../backend/app/hydroclimate/river_substeps.py) uses one
+stream-power calculation by default. A multi-slice march can reroute flow as it cuts a
+working copy of the terrain. It returns updated targets, discharge and additional notches.
 
-| Handoff | Where the dependency shows up | Smallest useful change and a check |
-|---|---|---|
-| River incision | [Erosion](../backend/app/hydroclimate/erosion.py) calls the experimental [river march](../backend/app/hydroclimate/river_substeps.py), which calls private erosion helpers. | Extract shared equations first. If two policies still need to vary, let `RiverIncisionModel` return demand and routing changes. Keep final caps and material accounting in erosion. Check [one-slice equivalence and ledger closure](../backend/unit_tests/test_river_substeps.py). |
+Erosion applies those updates before deposition. It limits the cut against the available
+rock and accounts for the sediment once. The [substitution test](../backend/unit_tests/test_erosion.py)
+asks for more rock than a slope can supply. The [march tests](../backend/unit_tests/test_river_substeps.py)
+check one-slice equivalence, rerouting and ledger closure.
 
 ## Check what improved
 
