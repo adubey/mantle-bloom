@@ -229,6 +229,7 @@ function recordCuts() {
     const custom = params.has("lon");
     return Response.json(profile({
       kind: custom ? "custom" : "tail", bearing: 90, radius_km: 1800 / Math.PI,
+      lines: [{ kind: "fault", points: [[0, 0], [2, 3]] }],
       position: [Number(params.get("lon")), Number(params.get("lat"))],
       counts: { slab: 0, volcano: 0, boundary: 0, fault: 0, plume: 1 },
     }));
@@ -283,4 +284,23 @@ it("previews drags, cancels on interruption or a new snapshot, and samples only 
   fireEvent.keyDown(svg, { key: "ArrowRight" });
   await screen.findByText(/0.00° E/);
   assert.equal(requests.length, 4);
+});
+
+it("keeps focus for repeated arrow moves on the expanded world map", async () => {
+  const requests = recordCuts();
+  render(view());
+  await screen.findByText("1 of 1");
+  click("Learn");
+  click("World map");
+  screen.getByText(/Click a different part of the world/);
+  const svg = drawing(/^World map/);
+  svg.focus();
+  for (const longitude of [5, 10]) {
+    fireEvent.keyDown(svg, { key: "ArrowRight" });
+    await screen.findByText(new RegExp(longitude + "[.]00° E"));
+    assert.ok(document.activeElement === svg);
+    assert.equal(requests.at(-1)?.get("lon"), String(longitude));
+  }
+  click("Back to cut");
+  screen.getByText("Custom section");
 });

@@ -213,7 +213,7 @@ function guide(data: SectionProfile) {
 export function SiteDescription({ data, lesson, wide }: View & { wide: boolean }) {
   const context = setting(data);
   const sketch = !wide && context;
-  const mapGuide = data.lines.length
+  const mapGuide = data.lines.some(line => line.kind !== "fault")
     ? "The white ring marks the centre of your cut. Pick a point along a coloured boundary to compare the crust on either side."
     : "The white ring marks the centre of your cut. Click a different part of the world to compare crust thickness.";
   return <div className="section-note">

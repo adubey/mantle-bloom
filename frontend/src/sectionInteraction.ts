@@ -3,7 +3,7 @@ import type { Cut, SectionProfile } from "./crossSectionApi";
 import { latLonToXyz, vecCross, vecDot, xyzToLatLon, type Vec3 } from "./rotation";
 
 const rad = Math.PI / 180;
-export type Move = (cut: Cut) => void;
+export type Move = (cut: Cut, keepMapOpen?: boolean) => void;
 
 function east(lon: number): Vec3 {
   return [-Math.sin(lon), Math.cos(lon), 0];
@@ -38,9 +38,9 @@ function svgPoint(event: MouseEvent<SVGSVGElement>) {
 }
 
 export function mapControls(data: SectionProfile, move: Move, world: boolean) {
-  const place = (x: number, y: number) => {
+  const place = (x: number, y: number, keepMapOpen = false) => {
     if (!world) return move(localCut(data, x, y));
-    move({ lon: ((x + 540) % 360) - 180, lat: Math.max(-90, Math.min(90, -y)), bearing: data.bearing });
+    move({ lon: ((x + 540) % 360) - 180, lat: Math.max(-90, Math.min(90, -y)), bearing: data.bearing }, keepMapOpen);
   };
   return {
     tabIndex: 0, className: "section-picker", role: "group",
@@ -54,7 +54,8 @@ export function mapControls(data: SectionProfile, move: Move, world: boolean) {
       if (!dx && !dy) return;
       event.preventDefault();
       const [lon, lat] = data.position;
-      if (world) place(lon + dx * 5, -lat + dy * 5);
+      // Keep the focused map mounted for the next keystroke.
+      if (world) place(lon + dx * 5, -lat + dy * 5, true);
       else place(dx * 50, dy * 50);
     },
   };

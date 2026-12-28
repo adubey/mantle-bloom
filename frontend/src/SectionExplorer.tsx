@@ -109,10 +109,10 @@ export default function SectionExplorer({ worldId, worldRevision }: Props) {
   const [wide, setWide] = useState(false);
   const [target, setTarget] = useState<Target>({ category: "auto", index: 0 });
   const { data, error, retry, updating, pending } = useProfile(worldId, worldRevision, target);
-  const move: Move = cut => {
+  const move: Move = (cut, keepMapOpen) => {
     if (!data || pending || updating) return;
     setTarget({ category: data.category, index: data.index, cut });
-    setWide(false);
+    if (!keepMapOpen) setWide(false);
   };
   return <section className="section-explorer" aria-label="Mantle cross-section">
     <div className="section-toolbar">
