@@ -91,6 +91,8 @@ function MotionKey({ data }: { data: SectionProfile }) {
   if (!data.pair || (data.kind === "transform" && data.slip === 0)) return null;
   return <>
     {data.kind === "transform" && <span>⊗ Away · ⊙ Toward you</span>}
+    {data.kind !== "convergent" && data.lower !== null && data.owners[40] === data.lower &&
+      <span>A · attached plate {data.lower}</span>}
     <span>Arrows · relative motion</span>
   </>;
 }
@@ -119,7 +121,7 @@ export function SectionLegend({ data, wide, lesson }: { data: SectionProfile; wi
       {data.kind === "volcano" && <span>▲ Volcano flag</span>}
       {data.kind === "fault" && <span>Yellow dot · fault crossing</span>}
       {data.kind === "tail" && <span>Gold · plume axis</span>}
-      {data.kind === "head" && <span>Gold · plume head footprint</span>}
+      {data.kind === "head" && <span>Gold · {data.footprint_km === null ? "plume head position" : "plume head radius"}</span>}
       {lesson && showPath(data) && <span>Dashed gold · teaching sketch</span>}
     </>}
   </div>;

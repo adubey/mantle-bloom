@@ -1059,7 +1059,7 @@ reports a nearby setting within 150 km of a trace vertex or plume tail. `context
   inventories, up to 100 local traces, 400 world traces and 256 plumes plus the selection.
 - For fronts, `pair` lists plate IDs, `lower` is nullable and `slip` is signed relative
   motion along strike in cm/year. Fault `dip` is in degrees. `footprint_km` is the plume
-  head radius and is null for a tail.
+  head emplacement kernel radius and is null for a tail or an unrecorded host.
 
 ## `GET /worlds/{world_id}/cross-section?plane_angle_deg=0&position_index=0&width=1100&height=611&depth_km=350&show_boundaries=false&show_faults=false&show_plumes=false&show_slabs=true`
 

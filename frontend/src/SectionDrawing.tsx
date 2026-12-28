@@ -41,7 +41,7 @@ function Layers({ data }: { data: SectionProfile }) {
   const supported = !sides(data).includes(null);
   const arriving = (i: number) => {
     const owner = data.owners[i];
-    if (supported && data.lower !== null && data.pair?.includes(owner) && sinking.has(data.lower)) return i < 60;
+    if (i >= 40 && i < 80 && supported && data.lower !== null && data.pair?.includes(owner) && sinking.has(data.lower)) return i < 60;
     return sinking.has(owner);
   };
   // Keep the arriving and descending portions of the same plate recognisable.
@@ -115,7 +115,6 @@ function SurfaceMarks({ data }: { data: SectionProfile }) {
 export function SectionDrawing({ data, lesson }: View) {
   const id = useId();
   const mantle = id + "mantle", gold = id + "gold", hatch = id + "hatch";
-  const [a, b] = sides(data);
   return <svg role="img" aria-label="Section A to B, 300 kilometres below sea level, equal horizontal and vertical scale"
     viewBox="-356 -53 672 397" className="section-drawing">
     <defs>
@@ -135,7 +134,7 @@ export function SectionDrawing({ data, lesson }: View) {
       {lesson && data.kind !== "convergent" && <Upwelling data={data} gradient={gold}/>}
       <Layers data={data}/>
       {data.slabs.map(slab => <SlabBand key={slab.front} slab={slab} hatch={hatch}/>)}
-      {data.kind === "head" && <path d={"M-" + data.footprint_km + " " + data.base[60] + "H" + data.footprint_km}
+      {data.kind === "head" && data.footprint_km !== null && <path d={"M-" + data.footprint_km + " " + data.base[60] + "H" + data.footprint_km}
         stroke="#ffc754" strokeWidth="6"/>}
       {data.kind === "tail" && !lesson && <path d="M0 0V300" stroke="#ffc754" strokeWidth="3" strokeDasharray="2 6"/>}
       {lesson && data.kind === "convergent" && <Upwelling data={data} gradient={gold}/>}
@@ -147,7 +146,7 @@ export function SectionDrawing({ data, lesson }: View) {
       {[0, 100, 200, 300].map(z => <text key={z} x="-309" y={z + 6}>{z}</text>)}
     </g>
     <g textAnchor="middle" fill="white" fontWeight="600">
-      <text x="-202" y="-17">{a === null ? "Unclear" : "Plate " + a}</text><text x="202" y="-17">{b === null ? "Unclear" : "Plate " + b}</text>
+      {[20, 100].map(i => <text key={i} x={i * 5 - 300} y="-17">Plate {data.owners[i]}</text>)}
       <text x="-290" y="329">A</text><text x="0" y="329">Depth below sea level</text><text x="290" y="329">B</text>
     </g>
   </svg>;
@@ -205,8 +204,10 @@ function describe(data: SectionProfile, context: Setting | null) {
     case "fault": return faultText(data);
     case "tail": return "Plume " + data.id + " lies beneath plate " + data.owners[60] + ". The surface is " + relief
       + " The model records the tail position. The conduit shape is unknown.";
-    case "head": return "Plume " + data.id + " has a head footprint with a radius of " + data.footprint_km?.toFixed(0)
-      + " km. Its tail is not active yet.";
+    case "head": return data.footprint_km === null
+      ? "Plume " + data.id + " has a live head. Its original host and emplacement radius are unknown."
+      : "Plume " + data.id + " has a head emplacement radius of " + data.footprint_km.toFixed(0)
+        + " km. The radius describes how the material spreads. Its tail is not active yet.";
     case "volcano": return (data.active ? "Active" : "Inactive") + " volcano flag " + relief
       + (context ? " Within 150 km of " + ({ convergent: "a sinking plate", divergent: "a ridge", tail: "a plume tail" })[context] + "." : "")
       + " The flag records no cause. Stops group nearby flags.";

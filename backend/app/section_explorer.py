@@ -86,7 +86,11 @@ def _plume_sites(world):
         radius = None
         if not plume.is_tail_only and plume.born_years <= now < plume.head_end_years:
             stage = "head"
-            radius = plumes.head_kernel_radius_m(plumes.head_footprint_area_m2(plume.head_volume_m3)) / 1000
+            # The continental Gaussian has a different length scale from
+            # the oceanic head. Never infer a legacy host from today's plate.
+            host = getattr(plume, "oceanic_host", None)
+            if host is not None:
+                radius = plumes._stage_kernel(plume, stage, host)[0] / 1000
         elif plume.tail_flux_m3_per_yr > 0 and plume.tail_start_years <= now < plume.tail_end_years:
             stage = "tail"
         else:

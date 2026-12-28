@@ -94,7 +94,7 @@ it("puts a shallow-dip arc sketch above the slab and omits it when there is no w
   globalThis.fetch = async () => Response.json(slab);
   const { container, rerender } = render(view());
   await screen.findByText(/plate 29 toward B/);
-  screen.getByText("Unclear");
+  screen.getByText(/Unclear side/);
   assert.ok(container.querySelector('clipPath rect[x="-45"][width="334"]'));
   click("Lesson");
   screen.getByText(/Dashed gold/);
@@ -126,4 +126,17 @@ it("marks the old snapshot during Play and hides slide arrows at zero slip", asy
   await act(async () => finish(Response.json({ ...sliding, elapsed_years: 121e6 })));
   screen.getByText(/121 Myr/);
   assert.equal(screen.queryByText(/showing previous step/), null);
+});
+
+it("labels the owners at the actual label positions and leaves unknown head radii out", async () => {
+  const owners = Array(121).fill(45);
+  owners.fill(7, 0, 25);
+  owners.fill(9, 96);
+  globalThis.fetch = async () => Response.json(profile({ kind: "head", owners }));
+  render(view());
+  const a = await screen.findByText("Plate 7");
+  assert.equal(a.getAttribute("x"), "-200");
+  assert.equal(screen.getByText("Plate 9").getAttribute("x"), "200");
+  screen.getByText(/emplacement radius are unknown/);
+  screen.getByText(/plume head position/);
 });

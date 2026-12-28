@@ -21,7 +21,7 @@ def _saved_fields(world):
 def test_unclassified_world_and_polar_plume_are_read_only():
     world = generate_world(3, num_plates=8, climate_density=0.5, fluid_density=0.5)
     world.contact_fronts = []
-    world.mantle_plumes = [_live_head([0., 0., 1.])]
+    world.mantle_plumes = [replace(_live_head([0., 0., 1.]), oceanic_host=True)]
     before = _saved_fields(world)
     empty = ex.explore(world, "slab", -1)
     assert empty["counts"]["slab"] == 0
@@ -33,6 +33,18 @@ def test_unclassified_world_and_polar_plume_are_read_only():
     assert len(result["surface"]) == len(result["base"]) == 121
     json.dumps(result, allow_nan=False)
     assert _saved_fields(world) == before
+
+
+@pytest.mark.parametrize("host", [True, False, None])
+def test_head_radius_uses_emplacement_host(host):
+    plume = replace(_live_head([1., 0., 0.]), oceanic_host=host, head_volume_m3=1e15)
+    world = SimpleNamespace(mantle_plumes=[plume], elapsed_years=1e6)
+    site, = ex._plume_sites(world)
+    if host is None:
+        assert site.footprint is None
+    else:
+        expected = ex.plumes._stage_kernel(plume, "head", host)[0] / 1000
+        assert site.footprint == pytest.approx(expected)
 
 
 def test_missing_data_and_stage_boundaries():

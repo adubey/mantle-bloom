@@ -44,7 +44,7 @@ and depth come from the stored ribbon walk. The drawing estimates thickness from
 mantle volume per area and incoming crust.
 
 Teeth mark the upper plate when the lower plate is known. A dashed line marks a fault
-inside a plate. A live plume tail has an axis marker. A head shows its footprint.
+inside a plate. A live plume tail has an axis marker. A head shows its emplacement radius when the original host is known.
 **Lesson** adds possible melt paths and sketches of volcanic settings. Proximity to a
 plume, ridge or sinking plate cannot establish what caused a volcano flag. The sketches
 do not add vents or change relief.
