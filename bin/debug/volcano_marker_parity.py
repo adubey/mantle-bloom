@@ -185,6 +185,11 @@ def _step_record(world, step: int, arm: str, wall_s: float, topo_bumps: int, cou
         [int(p.plate_id), int(p.node_count()), int(getattr(p, "topology_revision", 0))]
         for p in sorted(world.plates, key=lambda pl: pl.plate_id)
     ]
+    markers = _marker_metrics(world, counts)
+    if sources:
+        # #1316's transition spies are disabled in provenance runs.
+        for name in ("arc_added", "tail_added", "arc_band_marked_frac"):
+            del markers[name]
     return {
         "step": step,
         "elapsed_years": float(world.elapsed_years),
@@ -201,7 +206,7 @@ def _step_record(world, step: int, arm: str, wall_s: float, topo_bumps: int, cou
         "topo_bumps": topo_bumps,
         "ledgers": ledgers,
         "sources": evidence,
-        "markers": _marker_metrics(world, counts),
+        "markers": markers,
         "wall_s": wall_s,
     }
 
@@ -296,10 +301,14 @@ def cmd_run(args: argparse.Namespace) -> int:
     }
     (out_dir / "summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
     final_m = records[-1]["markers"]
+    detail = ""
+    if not args.sources:
+        detail = f" (arc+={final_m['arc_added']}, tail+={final_m['tail_added']})"
+    elif evidence := records[-1]["sources"]:
+        detail = f" (arc={evidence['arc']}, tail={evidence['tail']})"
     print(
         f"{args.arm} ({args.split_method}): {args.steps} steps, wall={total_wall:.2f}s, "
-        f"topo_bumps={total_topo_bumps}, final_markers={final_m['marked_cells']} "
-        f"(arc+={final_m['arc_added']}, tail+={final_m['tail_added']}), "
+        f"topo_bumps={total_topo_bumps}, final_markers={final_m['marked_cells']}{detail}, "
         f"cont_frac={final_m['marked_cont_area_frac']:.5f}, peak_rss={peak_rss_mb:.1f} MB"
     )
     return 0
@@ -311,9 +320,15 @@ def _check_sources(base, branch, failures):
         return
     if not base.get("save_sha256") or base["save_sha256"] != branch.get("save_sha256"):
         failures.append("Different or missing input save checksums.")
+    if base["steps"] != branch["steps"]:
+        failures.append("Different requested horizons.")
     for arm in (base, branch):
         if [r["step"] for r in arm["records"]] != list(range(branch["steps"] + 1)):
             failures.append("Missing steps.")
+        accounts = {"phase_budget", "hm_suture_budget", "ocean_water_volume_m3",
+                    "reference_water_volume_m3", "glacier_water_account_m3"}
+        if any(not accounts.issubset(r["ledgers"]) for r in arm["records"]):
+            failures.append("Missing diagnostic or water accounts.")
         if not arm["records"][-1]["ledgers"].get("phase_budget"):
             failures.append("Phase diagnostics missing.")
     start = branch["records"][0]
@@ -395,6 +410,10 @@ def cmd_compare(args: argparse.Namespace) -> int:
     wall_diff_pct = (
         100.0 * (branch["total_wall_s"] - base["total_wall_s"]) / max(base["total_wall_s"], 1e-9)
     )
+    if sources:
+        # #1316's transition spies are off here. Don't report their default
+        # zeros as measured additions or arc density (#1415).
+        final_m = {k: final_m[k] for k in ("marked_cells", "physical_volcanoes", "marked_cont_area_frac")}
     report = {
         "split_method": branch["split_method"],
         "steps": branch["steps"],
