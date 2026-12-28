@@ -393,8 +393,11 @@ mod tests {
                 for lon in [-PI, -0.4, 0.0, 1.8, PI] {
                     let [x, y] = project_latlon(proj, lat, lon);
                     let (latitude, half_width) = flat_row(proj, y);
-                    assert!((latitude - lat).abs() < 1e-10);
-                    assert!((PI * x / half_width - lon).abs() < 1e-10);
+                    // At a pole, asin and the Eckert IV half-width both amplify
+                    // a one-ulp rounding error in the normalized ordinate (#1420).
+                    let tolerance = if lat.abs() == PI / 2.0 { 1e-7 } else { 1e-10 };
+                    assert!((latitude - lat).abs() < tolerance);
+                    assert!((PI * x / half_width - lon).abs() < tolerance);
                 }
             }
         }
