@@ -1763,6 +1763,8 @@ def _fill_sphere(
     recover its colour on the sphere before adding strokes or blurring the map.
     """
     height, width = pixels.shape[:2]
+    # Both passes use flat cell indices, even for a grid of colours (#1420).
+    colors = np.asarray(colors).reshape(len(centers), pixels.shape[2])
     coverage = np.zeros((height, width, 1), dtype=np.uint8)
     _fill_rects(pixels, centers, half_w, half_h, colors, coverage=coverage)
 
@@ -3456,6 +3458,14 @@ def _globe_source_size(width: int, height: int) -> tuple[int, int]:
     return map_width, map_height
 
 
+def _globe_source_rows(y: np.ndarray, scale: float, cy: float, height: int) -> np.ndarray:
+    # Just inside the limb, rounding can select a pixel centred in the padding (#502).
+    cos_phi0 = np.cos(projections.BEHRMANN_STANDARD_PARALLEL)
+    # A tiny source may have no interior pixel centre. Keep the middle rows (#1420).
+    first = min(int(np.ceil(cy - scale / cos_phi0 - 0.5)), (height - 1) // 2)
+    return np.clip(np.floor(cy - scale * y / cos_phi0), first, height - 1 - first).astype(np.intp)
+
+
 def _render_globe(
     world: World,
     view: str,
@@ -3501,10 +3511,7 @@ def _render_globe(
     depth = np.sqrt(np.clip(1.0 - x * x - y * y, 0.0, 1.0))
     lon = np.arctan2(x, depth)
     map_x = np.clip(np.floor(map_scale * lon * cos_phi0 + map_offset_x), 0, map_width - 1).astype(np.intp)
-    # Rounding a point just inside the limb can select a pixel centred in the
-    # source padding. Clamp to the first and last Behrmann pixel centres (#502).
-    first = int(np.ceil(map_offset_y - map_scale / cos_phi0 - 0.5))
-    map_y = np.clip(np.floor(map_offset_y - map_scale * y / cos_phi0), first, map_height - 1 - first).astype(np.intp)
+    map_y = _globe_source_rows(y, map_scale, map_offset_y, map_height)
 
     # The map's own corner is its background, alpha included (Combined/Biome encode ids there).
     out = np.broadcast_to(source[0, 0], (height, width) + source.shape[2:]).copy()
