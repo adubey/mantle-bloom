@@ -1,0 +1,103 @@
+{
+  "shared": {
+    "config": {
+      "kind": "config",
+      "sha256": "52e4c0c473c6d2a6aaa421fa87677c2e476fb628d17ac68fb1e99ad74cb6377a",
+      "seed": 1,
+      "years": 0.0,
+      "nodes": 124564,
+      "plates": 66,
+      "frames": 3,
+      "steps": 1,
+      "missing": [],
+      "controls": {
+        "lake_step_years": 50,
+        "lake_stop_mode": "resolve",
+        "glacier_step_years": 250.0,
+        "glacier_stop_mode": "resolve",
+        "simulate_glacier_march": true,
+        "wind_model": "diagnostic",
+        "node_density": 4.0,
+        "climate_density": 4.0,
+        "fluid_density": 2.0,
+        "ocean_nside": 16,
+        "groundwater_share": 0.0
+      }
+    },
+    "checkpoints": [
+      {
+        "manifest": "35aaefe2930a04f4cc78d39b2f5c464c23685149f02d891601dd8929a52213b6",
+        "arrays": "25029d4cc327f1dac4b52b4707b72f360199ec734d2a89a1aa92fa2d6c0b8d41",
+        "count": 5310
+      },
+      {
+        "manifest": "7dcc714b598f84d32bddaa5e5ec2be7614bd6bff65f6663fcb796536155c5446",
+        "arrays": "f7a205b56eff65690cbb2770820e354a30532eda44499c8ef304b427b0776d5a",
+        "count": 5366
+      }
+    ],
+    "rgb_frames": [
+      "0e830a8bc8413b2693936c52435c157a0969044e55e4c4f8f191a65331f88c0d",
+      "d0ac2ab923958d021d37b0efed42f542e0d52a2d62e40ca97bb905e061fca8ba",
+      "b30ffde68b6816a62c1352b252322083a77f1697c6773bb3301b5b88cfb3c3b3"
+    ]
+  },
+  "runs": {
+    "earth-base1": {
+      "steps_s": 35.4222437919816,
+      "per_step_s": [
+        20.795935500063933,
+        14.626308291917667
+      ],
+      "lake_s": 15.894494293141179,
+      "recording_s": 40.97089999997616,
+      "verification_s": 0.584769583074376,
+      "recording_minus_verification_s": 40.386130416901786,
+      "mapping_builds": 3266,
+      "mapping_build_s": 4.28579530492425,
+      "peak_backend_gib": 2.0444793701171875
+    },
+    "earth-base2": {
+      "steps_s": 35.10095966712106,
+      "per_step_s": [
+        20.591665583080612,
+        14.509294084040448
+      ],
+      "lake_s": 15.797411413979717,
+      "recording_s": 40.61189999997616,
+      "verification_s": 0.5864908751100302,
+      "recording_minus_verification_s": 40.02540912486613,
+      "mapping_builds": 3266,
+      "mapping_build_s": 4.271403692080639,
+      "peak_backend_gib": 2.1755218505859375
+    },
+    "earth-cache1": {
+      "steps_s": 31.32971495797392,
+      "per_step_s": [
+        18.435708499979228,
+        12.894006457994692
+      ],
+      "lake_s": 11.859552165027708,
+      "recording_s": 36.94679999995232,
+      "verification_s": 0.6037764170905575,
+      "recording_minus_verification_s": 36.34302358286176,
+      "mapping_builds": 77,
+      "mapping_build_s": 0.10479054739698768,
+      "peak_backend_gib": 1.9925537109375
+    },
+    "earth-cache2": {
+      "steps_s": 31.024912333115935,
+      "per_step_s": [
+        18.323896791087463,
+        12.701015542028472
+      ],
+      "lake_s": 11.766768083907664,
+      "recording_s": 36.555700000047686,
+      "verification_s": 0.5993687079753727,
+      "recording_minus_verification_s": 35.95633129207231,
+      "mapping_builds": 77,
+      "mapping_build_s": 0.1022998740663752,
+      "peak_backend_gib": 2.175628662109375
+    }
+  }
+}

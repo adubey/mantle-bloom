@@ -259,6 +259,39 @@ def test_prognostic_lake_solver_grows_and_closes_single_basin_budget():
     assert 0.0 < deposited_silt_m3 <= lakes.SILT_ACCUMULATION_COEFFICIENT * 1.0e13
 
 
+def test_stable_lake_mapping_is_built_once_per_solve(monkeypatch):
+    forest = lakes.build_lake_hierarchy(_SINK_ELEVATION, _SINK_IS_OCEAN, _SINK_NEIGHBORS)
+    hyps = lakes.CellHypsometry.whole_cells(_SINK_ELEVATION)
+    original = lakes._body_leaf_mapping
+    builds = []
+
+    def counted(bodies, leaf_of_node):
+        builds.append(tuple(map(id, bodies)))
+        return original(bodies, leaf_of_node)
+
+    monkeypatch.setattr(lakes, "_body_leaf_mapping", counted)
+    for _ in range(2):
+        lakes.solve_lakes_prognostic(
+            forest, _SINK_ELEVATION, np.zeros(3), 1.0, _climate([1e13, 0, 0]), hyps,
+            substeps=8, stop_on_settle=False,
+        )
+    assert builds == [(id(forest[0]),)] * 2
+
+
+def test_body_mapping_tracks_order_merges_and_splits():
+    forest = lakes.build_lake_hierarchy(_MERGE_ELEVATION, _MERGE_IS_OCEAN, _MERGE_NEIGHBORS)
+    leaves = _leaves(forest)
+    leaf_of_node = np.full(len(_MERGE_ELEVATION), -1, dtype=np.int64)
+    for i, leaf in enumerate(leaves):
+        leaf_of_node[leaf.members] = i
+    mapping_for = lakes._mapping_for_solve(leaf_of_node)
+    for bodies in (leaves, leaves[::-1], forest, leaves):
+        owners, ids = mapping_for(bodies)
+        expected_owners, expected_ids = lakes._body_leaf_mapping(bodies, leaf_of_node)
+        assert list(owners.items()) == list(expected_owners.items())
+        assert list(ids.items()) == list(expected_ids.items())
+
+
 def test_lake_substeps_caps_the_slice_at_every_step_length():
     # #875: the slice is the step's hundredth clamped to [50, 1000] yr.
     assert hydrology.lake_substeps(0.0) == 1

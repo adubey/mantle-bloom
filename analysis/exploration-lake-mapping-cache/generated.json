@@ -1,0 +1,139 @@
+{
+  "shared": {
+    "config": {
+      "kind": "config",
+      "sha256": "53869a4234a09268a3b663dd8de05e624671b6b1f818da82475376636fdd39ae",
+      "seed": 2095303944,
+      "years": 0.0,
+      "nodes": 123403,
+      "plates": 23,
+      "frames": 5,
+      "steps": 1,
+      "missing": [],
+      "controls": {
+        "lake_step_years": 50,
+        "lake_stop_mode": "resolve",
+        "glacier_step_years": 250.0,
+        "glacier_stop_mode": "resolve",
+        "simulate_glacier_march": true,
+        "wind_model": "diagnostic",
+        "node_density": 4.0,
+        "climate_density": 4.0,
+        "fluid_density": 1.0,
+        "ocean_nside": 16,
+        "groundwater_share": 0.0
+      }
+    },
+    "checkpoints": [
+      {
+        "manifest": "dff2b30fa6ef48c90aacd41ad4884190c28e77fb74f5325810c88b13d34e94e8",
+        "arrays": "946bf12b5de1eecb888ac6763ca6ac86481bdf9ace7a49f5f44bec69a12f8a6a",
+        "count": 2022
+      },
+      {
+        "manifest": "bde22f935a199f03db9a373a7458fe6aefb1aad9c7af67f23080b3106fb3f512",
+        "arrays": "9061c1529af316df149a9a72e249978941871e424925a6b9daf44d2e14ce161f",
+        "count": 2043
+      },
+      {
+        "manifest": "ec411de9dfa593bdf37892d6cdb1d19d3a0b22145a0b26b89793b5b53759d0b3",
+        "arrays": "4f6be937069fb554b07b4641dce098a56ca72f17271a59210539739af5a12937",
+        "count": 2043
+      },
+      {
+        "manifest": "b3344a19dc318282eaea155a977e027fcc2c15f8f2ca9e0051fce0b9ae23ae92",
+        "arrays": "e3ebd3f53f368455f2a82f992350ea0df761d2ff7e6474963759f14f79b492da",
+        "count": 2044
+      }
+    ],
+    "rgb_frames": [
+      "3476df3f2681f700ab21910b5b0353ee01fb0867220d5647341a43b72dec0199",
+      "25f6c52e40b90acf593d0c830a4592f6d59c2ee7e6c0e195a1dd7818bca76a56",
+      "86858330e6ec1607c25114462d91de1eaf153bad9664c99fb251858ae25c9b0d",
+      "27bf110c2540e6fd1da1d5646ef2388dda7ac14b540efd42a8799fa2125db4be",
+      "ca4447c558db537196d17f0230cb4acff6f03d327368b635366f91f5a733cf09"
+    ]
+  },
+  "runs": {
+    "generated-base1": {
+      "steps_s": 51.114963290980086,
+      "per_step_s": [
+        21.34551949996967,
+        13.507613542024046,
+        8.192513708025217,
+        8.069316540961154
+      ],
+      "lake_s": 24.809070747811347,
+      "recording_s": 60.91170000004768,
+      "verification_s": 0.9634411679580808,
+      "recording_minus_verification_s": 59.9482588320896,
+      "mapping_builds": 7701,
+      "mapping_build_s": 11.042838762979954,
+      "peak_backend_gib": 1.9534149169921875
+    },
+    "generated-base2": {
+      "steps_s": 47.16477854095865,
+      "per_step_s": [
+        20.68920170806814,
+        12.47679658292327,
+        6.873224374954589,
+        7.125555875012651
+      ],
+      "lake_s": 23.15660270745866,
+      "recording_s": 55.55529999995232,
+      "verification_s": 0.8325742087326944,
+      "recording_minus_verification_s": 54.722725791219624,
+      "mapping_builds": 7701,
+      "mapping_build_s": 10.380859018536285,
+      "peak_backend_gib": 2.4015350341796875
+    },
+    "generated-base3": {
+      "steps_s": 47.36833741806913,
+      "per_step_s": [
+        20.906218584044836,
+        12.220741749973968,
+        7.127068709000014,
+        7.114308375050314
+      ],
+      "lake_s": 23.311959707876667,
+      "recording_s": 55.91989999997616,
+      "verification_s": 0.849073750898242,
+      "recording_minus_verification_s": 55.07082624907792,
+      "mapping_builds": 7701,
+      "mapping_build_s": 10.523945753113367,
+      "peak_backend_gib": 2.1980438232421875
+    },
+    "generated-cache1": {
+      "steps_s": 36.156097501167096,
+      "per_step_s": [
+        15.171358459047042,
+        8.791088833007962,
+        6.007246875087731,
+        6.186403334024362
+      ],
+      "lake_s": 12.493083624984138,
+      "recording_s": 44.538299999952315,
+      "verification_s": 0.8149042509030551,
+      "recording_minus_verification_s": 43.72339574904926,
+      "mapping_builds": 106,
+      "mapping_build_s": 0.1461381649132818,
+      "peak_backend_gib": 2.3172454833984375
+    },
+    "generated-cache2": {
+      "steps_s": 36.19752379192505,
+      "per_step_s": [
+        15.245296792010777,
+        8.826172832981683,
+        5.94572491699364,
+        6.18032924993895
+      ],
+      "lake_s": 12.571268874569796,
+      "recording_s": 44.54189999997616,
+      "verification_s": 0.8188117921818048,
+      "recording_minus_verification_s": 43.723088207794355,
+      "mapping_builds": 106,
+      "mapping_build_s": 0.14758391585201025,
+      "peak_backend_gib": 2.369903564453125
+    }
+  }
+}

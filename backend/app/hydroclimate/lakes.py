@@ -405,6 +405,26 @@ def _body_leaf_mapping(bodies, leaf_of_node):
     return body_for_leaf, body_leaf_ids
 
 
+def _mapping_for_solve(leaf_of_node):
+    """Reuse the last read-only ownership maps while the same bodies remain active.
+
+    The forest keeps the bodies alive and their catchments fixed for this solve
+    (#147). Water levels change every pass, but only a different active list
+    changes ownership. Keep order too, so iteration matches a fresh build.
+    """
+    previous = mapping = None
+
+    def mapping_for(bodies):
+        nonlocal previous, mapping
+        key = tuple(map(id, bodies))
+        if key != previous:
+            mapping = _body_leaf_mapping(bodies, leaf_of_node)
+            previous = key
+        return mapping
+
+    return mapping_for
+
+
 def _record_body_transitions(previous_bodies, current_bodies, events, seen_events):
     previous_ids = {id(body) for body in previous_bodies}
     current_ids = {id(body) for body in current_bodies}
@@ -1210,7 +1230,7 @@ def _export_final_surplus(
 def _settle_prognostic_slice(
     forest, depth, prev_lake_depth, dt, rates, climate, evaporation, sublimation,
     hypsometry, is_ocean, accounting, leaves, leaf_of_node, parent_by_id, events, seen_events,
-    planet_radius_km: float = PLANET_RADIUS_KM,
+    mapping_for, planet_radius_km: float = PLANET_RADIUS_KM,
 ):
     """Settle one implicit time slice, replacing losses after transfers and topology changes."""
     n = len(depth)
@@ -1231,7 +1251,7 @@ def _settle_prognostic_slice(
         bodies = _active_bodies(forest, elevation, depth, hypsometry, prev_lake_depth, node_area_km2)
         body_by_id = {id(body): body for body in bodies}
         refreshed.intersection_update(body_by_id)
-        body_for_leaf, body_leaf_ids = _body_leaf_mapping(bodies, leaf_of_node)
+        body_for_leaf, body_leaf_ids = mapping_for(bodies)
         pending: dict[int, float] = {}
         for leaf_id, volume in accounting.deferred.items():
             receiver = body_for_leaf.get(leaf_id)
@@ -1258,13 +1278,13 @@ def _settle_prognostic_slice(
                 seen_states, next_bodies, refreshed, depth, accounting, routed_surplus_sources,
             )
         if not changed and not accounting.deferred and accounting.cycle_surplus:
-            owners, _ = _body_leaf_mapping(next_bodies, leaf_of_node)
+            owners, _ = mapping_for(next_bodies)
             _reroute_final_surplus(
                 accounting, leaves, leaf_of_node, parent_by_id, is_ocean, depth, routed_surplus_sources,
                 current_owners=owners,
             )
         if not changed and not accounting.deferred:
-            owners, _ = _body_leaf_mapping(next_bodies, leaf_of_node)
+            owners, _ = mapping_for(next_bodies)
             _export_final_surplus(
                 accounting, leaves, leaf_of_node, parent_by_id, is_ocean, depth, current_owners=owners
             )
@@ -1384,6 +1404,7 @@ def solve_lakes_prognostic(
     leaf_of_node = np.full(n, -1, dtype=np.int64)
     for i, leaf in enumerate(leaves):
         leaf_of_node[leaf.members] = i
+    mapping_for = _mapping_for_solve(leaf_of_node)
     parent_by_id = {
         id(child): parent
         for parent in iter_all_lakes(forest)
@@ -1416,7 +1437,7 @@ def solve_lakes_prognostic(
         _settle_prognostic_slice(
             forest, depth, prev_lake_depth, dt, rates, climate, evaporation, sublimation,
             hypsometry, is_ocean, accounting, leaves, leaf_of_node, parent_by_id, events, seen_events,
-            planet_radius_km=planet_radius_km,
+            mapping_for=mapping_for, planet_radius_km=planet_radius_km,
         )
         ever_spilling_ids |= accounting.final_spilling_ids
         volume = float((depth * hypsometry.area_m2).sum())
@@ -1435,7 +1456,7 @@ def solve_lakes_prognostic(
             _settle_prognostic_slice(
                 forest, depth, prev_lake_depth, dt * remaining, rates, climate, evaporation, sublimation,
                 hypsometry, is_ocean, accounting, leaves, leaf_of_node, parent_by_id, events, seen_events,
-                planet_radius_km=planet_radius_km,
+                mapping_for=mapping_for, planet_radius_km=planet_radius_km,
             )
             ever_spilling_ids |= accounting.final_spilling_ids
             break
@@ -1454,7 +1475,7 @@ def solve_lakes_prognostic(
         if id(body) in ever_spilling_ids or body.drains_at_floor
     }
     effective_outlets = _acyclic_spill_outlets(forest, final_bodies, draining_body_ids)
-    _, final_body_leaf_ids = _body_leaf_mapping(final_bodies, leaf_of_node)
+    _, final_body_leaf_ids = mapping_for(final_bodies)
     silt_supply = _final_body_silt_supply(accounting, final_bodies, final_body_leaf_ids)
     for body, supply in zip(final_bodies, silt_supply):
         wet_members = body.members[depth[body.members] > 0.0]
