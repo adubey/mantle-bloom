@@ -14,10 +14,11 @@ import base64
 import logging
 import os
 import threading
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import checkpoint, lesson_glacier, lesson_rain, lesson_river, persistence, range_model, render_image, stats
+from . import checkpoint, lesson_glacier, lesson_rain, lesson_river, persistence, range_model, stats
 from .hydroclimate import climate, eustasy
 from .lesson_params import (
     LESSON_SAVE_FILES, SEA_LEVEL_LESSON_HEIGHT, SEA_LEVEL_LESSON_WIDTH,
@@ -27,6 +28,10 @@ _logger = logging.getLogger(__name__)
 
 LESSON_DIR_ENV = "MANTLE_BLOOM_LESSON_DIR"
 LESSONS_SUBDIR = "lessons"
+
+# (world, projection, view, width, height) -> PNG bytes. The app passes the renderer in, so the
+# store and everything that imports it stay clear of `render_image` (#1184).
+RenderPng = Callable[[object, str, str, int, int], bytes]
 
 
 class LessonUnavailable(RuntimeError):
@@ -41,7 +46,7 @@ class SeaLevelFrame:
 
 
 class SeaLevelLesson:
-    def __init__(self, world) -> None:
+    def __init__(self, world, render_png: RenderPng) -> None:
         # The climate grid is built lazily, once, at whatever sea level is rendered first, and
         # nothing refreshes it here. Build it now at the save's own level so that every
         # level renders against the same grid; otherwise a map would depend on which levels
@@ -50,6 +55,7 @@ class SeaLevelLesson:
         if climate.climate_availability(world) == "available" and world.climate_cache is None:
             climate.publish_climate(world, climate.compute_climate(world, *climate.grid_dimensions(world.climate_density)))
         self._world = world
+        self._render_png = render_png
         self._lock = threading.Lock()
         self._frames: dict[int, SeaLevelFrame] = {}
 
@@ -63,7 +69,7 @@ class SeaLevelLesson:
             # recompute: a lesson changes the water level and nothing else.
             eustasy.set_sea_level_via_water_budget(world, float(sea_level_m))
             world.node_hillshade_cache = None
-            png = render_image.render_png(
+            png = self._render_png(
                 world, "eckert4", "elevation", SEA_LEVEL_LESSON_WIDTH, SEA_LEVEL_LESSON_HEIGHT,
             )
             frame = SeaLevelFrame(sea_level_m, stats.land_area_km2(world), base64.b64encode(png).decode("ascii"))
@@ -74,8 +80,9 @@ class SeaLevelLesson:
 class LessonStore:
     """Loads each lesson's world on first use and keeps it."""
 
-    def __init__(self, directory: str | os.PathLike[str] | None) -> None:
+    def __init__(self, directory: str | os.PathLike[str] | None, *, render_png: RenderPng | None = None) -> None:
         self.directory = Path(directory) if directory else None
+        self._render_png = render_png
         self._lock = threading.Lock()
         self._sea_level: SeaLevelLesson | None = None
         self._river: lesson_river.RiverLesson | None = None
@@ -83,19 +90,22 @@ class LessonStore:
         self._rain: lesson_rain.RainLesson | None = None
 
     @classmethod
-    def from_env(cls) -> LessonStore:
+    def from_env(cls, *, render_png: RenderPng | None = None) -> LessonStore:
         configured = os.environ.get(LESSON_DIR_ENV, "").strip()
         if configured:
-            return cls(configured)
+            return cls(configured, render_png=render_png)
         volume = checkpoint.CheckpointStore.from_env()
-        return cls(volume.directory / LESSONS_SUBDIR if volume else None)
+        return cls(volume.directory / LESSONS_SUBDIR if volume else None, render_png=render_png)
 
     def sea_level(self) -> SeaLevelLesson:
+        # A wiring mistake, not a missing save, so not the LessonUnavailable that becomes a 503.
+        if self._render_png is None:
+            raise RuntimeError("the sea-level lesson needs a renderer: pass render_png to LessonStore")
         with self._lock:
             if self._sea_level is None:
                 world = self._load(LESSON_SAVE_FILES["sea-level"])
                 try:
-                    self._sea_level = SeaLevelLesson(world)
+                    self._sea_level = SeaLevelLesson(world, self._render_png)
                 except Exception as exc:  # a save that reads but cannot be set up is also unavailable
                     raise LessonUnavailable("the lesson save could not be set up") from exc
             return self._sea_level

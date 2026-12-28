@@ -1,5 +1,6 @@
 """The lesson routes and their store (#1229)."""
 
+import base64
 import math
 
 import pytest
@@ -21,6 +22,14 @@ def lesson_dir(tmp_path_factory):
     world = generate_world(seed=321, num_plates=8, continental_fraction=0.5, node_density=0.3, cratons_first=False)
     (directory / SAVE).write_bytes(persistence.save_world_bytes(world, name="lesson test world"))
     return directory
+
+
+def _fake_png(world, projection, view, width, height) -> bytes:
+    return b"\x89PNG fake"
+
+
+def _store(directory, render_png=_fake_png) -> lesson_store.LessonStore:
+    return lesson_store.LessonStore(directory, render_png=render_png)
 
 
 def test_levels_snap_to_the_grid_and_clamp_to_the_range():
@@ -47,9 +56,9 @@ def test_rate_limiter_counts_per_client_and_forgets_old_events():
 
 
 def test_an_answer_depends_only_on_the_level_asked_for(lesson_dir):
-    lesson = lesson_store.LessonStore(lesson_dir).sea_level()
+    lesson = _store(lesson_dir, render_image.render_png).sea_level()
     first = {level: lesson.frame(level) for level in (0, 100, -120)}
-    fresh = lesson_store.LessonStore(lesson_dir).sea_level()
+    fresh = _store(lesson_dir, render_image.render_png).sea_level()
     # Visit in a different order on a new world: the same level gives the same map and area.
     # (The climate grid used to be built at the first level rendered, so this failed.)
     for level in (-120, 100, 0):
@@ -59,23 +68,42 @@ def test_an_answer_depends_only_on_the_level_asked_for(lesson_dir):
     assert first[-120].land_area_km2 > first[0].land_area_km2 > first[100].land_area_km2
 
 
-def test_each_level_is_rendered_once(lesson_dir, monkeypatch):
-    lesson = lesson_store.LessonStore(lesson_dir).sea_level()
+def test_each_level_is_rendered_once(lesson_dir):
     calls = []
-    real = render_image.render_png
-    monkeypatch.setattr(render_image, "render_png", lambda *a, **k: calls.append(a[0].sea_level_m) or real(*a, **k))
+
+    def recording(world, *args):
+        calls.append((world.sea_level_m, *args))
+        return b"png"
+
+    lesson = _store(lesson_dir, recording).sea_level()
     for level in (30, 40, 30, 40, 30):
         lesson.frame(level)
-    assert calls == [30, 40]
+    assert calls == [(level, "eckert4", "elevation", 1100, 611) for level in (30, 40)]
+
+
+def test_a_store_with_no_renderer_is_a_wiring_error_not_a_missing_save(lesson_dir):
+    with pytest.raises(RuntimeError, match="renderer") as raised:
+        lesson_store.LessonStore(lesson_dir).sea_level()
+    assert not isinstance(raised.value, lesson_store.LessonUnavailable)
+
+
+@pytest.mark.parametrize("variable", [lesson_store.LESSON_DIR_ENV, "RAILWAY_VOLUME_MOUNT_PATH"])
+def test_from_env_passes_the_renderer_on(tmp_path, monkeypatch, variable):
+    monkeypatch.delenv(lesson_store.LESSON_DIR_ENV, raising=False)
+    monkeypatch.delenv("MANTLE_BLOOM_CHECKPOINT_DIR", raising=False)
+    monkeypatch.delenv("RAILWAY_VOLUME_MOUNT_PATH", raising=False)
+    monkeypatch.setenv(variable, str(tmp_path))
+    store = lesson_store.LessonStore.from_env(render_png=_fake_png)
+    assert store.directory is not None and store._render_png is _fake_png
 
 
 def test_missing_or_damaged_save_is_unavailable_not_a_crash(tmp_path):
-    for store in (lesson_store.LessonStore(None), lesson_store.LessonStore(tmp_path)):
+    for store in (_store(None), _store(tmp_path)):
         with pytest.raises(lesson_store.LessonUnavailable):
             store.sea_level()
     (tmp_path / SAVE).write_bytes(b"not a save")
     with pytest.raises(lesson_store.LessonUnavailable, match="could not be read"):
-        lesson_store.LessonStore(tmp_path).sea_level()
+        _store(tmp_path).sea_level()
 
 
 def _client(store):
@@ -85,21 +113,22 @@ def _client(store):
 
 
 def test_route_returns_the_snapped_map_and_area(lesson_dir):
-    client = _client(lesson_store.LessonStore(lesson_dir))
+    client = _client(_store(lesson_dir))
     reply = client.get("/public/lessons/sea-level", params={"level": 104})
     assert reply.status_code == 200
     body = reply.json()
-    assert body["sea_level_m"] == 100 and body["land_area_km2"] > 0 and body["image_base64"]
+    assert body["sea_level_m"] == 100 and body["land_area_km2"] > 0
+    assert base64.b64decode(body["image_base64"]) == _fake_png(None, "", "", 0, 0)
     assert "max-age" in reply.headers["cache-control"]
     assert client.get("/public/lessons/sea-level", params={"level": 1e9}).json()["sea_level_m"] == 250
     assert client.get("/public/lessons/sea-level").json()["sea_level_m"] == 0
 
 
 def test_route_rejects_nonsense_and_reports_a_missing_save(lesson_dir, tmp_path):
-    client = _client(lesson_store.LessonStore(lesson_dir))
+    client = _client(_store(lesson_dir))
     assert client.get("/public/lessons/sea-level", params={"level": "nan"}).status_code == 400
     assert client.get("/public/lessons/sea-level", params={"level": "deep"}).status_code == 422
-    missing = _client(lesson_store.LessonStore(tmp_path)).get("/public/lessons/sea-level")
+    missing = _client(_store(tmp_path)).get("/public/lessons/sea-level")
     assert missing.status_code == 503
 
 
@@ -117,7 +146,7 @@ def test_lesson_environment_variable_and_volume_default(tmp_path, monkeypatch):
 def test_lessons_do_not_use_up_the_user_world_limit(lesson_dir):
     from app import main
 
-    client = _client(lesson_store.LessonStore(lesson_dir))
+    client = _client(_store(lesson_dir))
     before = len(main._registry.list())
     assert client.get("/public/lessons/sea-level").status_code == 200
     assert len(main._registry.list()) == before
@@ -156,7 +185,7 @@ def test_hosted_process_validates_and_limits_before_waking_the_worker(tmp_path, 
 
 
 def test_worker_serves_the_lesson_under_both_prefixes(lesson_dir):
-    client = _client(lesson_store.LessonStore(lesson_dir))
+    client = _client(_store(lesson_dir))
     public = client.get("/public/lessons/sea-level", params={"level": 20})
     classroom = client.get("/classroom/lessons/sea-level", params={"level": 20})
     assert public.status_code == classroom.status_code == 200
@@ -192,7 +221,7 @@ def test_classroom_lesson_needs_a_joined_class_and_is_limited_per_session(tmp_pa
 
 
 def test_only_the_public_lesson_may_be_cached_by_a_shared_cache(lesson_dir):
-    client = _client(lesson_store.LessonStore(lesson_dir))
+    client = _client(_store(lesson_dir))
     assert client.get("/public/lessons/sea-level").headers["cache-control"].startswith("public")
     assert client.get("/classroom/lessons/sea-level").headers["cache-control"].startswith("private")
 
@@ -200,7 +229,7 @@ def test_only_the_public_lesson_may_be_cached_by_a_shared_cache(lesson_dir):
 def test_sea_level_lesson_does_not_recompute_climate_across_frames(lesson_dir, monkeypatch):
     from app.hydroclimate import climate
 
-    lesson = lesson_store.LessonStore(lesson_dir).sea_level()
+    lesson = _store(lesson_dir, render_image.render_png).sea_level()
     calls = []
     real = climate.compute_climate
 
