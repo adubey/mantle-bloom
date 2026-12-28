@@ -18,6 +18,7 @@ from app.world_registry import WorldRegistry
 def catalog(tmp_path, monkeypatch):
     registry = WorldRegistry(2)
     monkeypatch.setattr(main, "_registry", registry)
+    monkeypatch.setattr(main, "_checkpoint_error", None)
     monkeypatch.setattr(main, "_checkpoint_root", checkpoint.CheckpointStore(tmp_path))
     monkeypatch.setattr(main, "_hosted_worker", False)
     sessions = [main._wire_session(registry.create(name, enforce_limit=False)) for name in "ABC"]
@@ -570,3 +571,84 @@ def test_recording_stopped_before_first_frame_allows_later_saves(catalog, client
     assert a.checkpoint_store.load()[0].elapsed_years == 140
     with a.lock:
         assert main._evict_locked(a)
+
+
+def _saved_catalog(catalog, monkeypatch, running):
+    root = main._checkpoint_root
+    monkeypatch.setenv(checkpoint.CHECKPOINT_DIR_ENV, str(root.directory))
+    monkeypatch.setattr(main.run_control.WorldRunner, "_ensure_thread", lambda self: None)
+    root.save_index([session.record() for session in catalog])
+    for seed, session in enumerate(catalog):
+        store = session.checkpoint_store
+        store.save_world(World(seed=seed))
+        store.save_status(checkpoint.RunStatus(session.name in running, 10 + seed))
+
+
+def test_backfill_precedes_full_play_and_excess_runs_stay_stopped(catalog, monkeypatch, client):
+    _saved_catalog(catalog, monkeypatch, "ABC")
+    a, b, c = catalog
+    a.checkpoint_store.save_hosted_summary({
+        "revision": "12345678-5", "seed": 0, "elapsed_years": 0, "climate_availability": "off",
+    })
+    a.checkpoint_store.save_world(World(seed=9))
+    main._restore_checkpoint()
+    assert [s.runner.status().running for s in catalog] == [False, True, True]
+    assert a.deferred_summary["seed"] == 9 and a.world is None
+    assert a.checkpoint_store.load_status() == checkpoint.RunStatus(False, 10)
+    assert client.get(_path(a)).status_code == 503
+    assert client.post(_path(b, "run"), json={"running": False}).status_code == 200
+    assert client.get(_path(a)).json()["seed"] == 9
+    assert c.runner.status().running and c.world is not None
+
+
+def test_corrupt_newest_play_does_not_consume_a_slot(catalog, monkeypatch):
+    _saved_catalog(catalog, monkeypatch, "ABC")
+    a, b, c = catalog
+    c.checkpoint_store.world_path.write_bytes(b"broken")
+    main._restore_checkpoint()
+    assert c.load_error and not c.checkpoint_store.load_status().running
+    assert all(s.runner.status().running and s.world is not None for s in (a, b))
+
+
+def test_large_summary_upgrade_keeps_health_live_and_excludes_traffic(catalog, client, monkeypatch):
+    _saved_catalog(catalog, monkeypatch, "")
+    entered, release = threading.Event(), threading.Event()
+    load = persistence.load_world_file
+    peaks = []
+
+    def blocked(file):
+        entered.set()
+        assert release.wait(5)
+        peaks.append(sum(s.world is not None for s in catalog) + 1)
+        return load(file)
+
+    monkeypatch.setattr(persistence, "load_world_file", blocked)
+    thread = main._restore_checkpoint(background=True)
+    try:
+        assert entered.wait(5)
+        assert client.get("/healthz").status_code == 200
+        assert not main._worker_idle()["idle"]
+        assert client.get("/worlds").status_code == 503
+    finally:
+        release.set()
+        thread.join(5)
+    assert not thread.is_alive()
+    assert peaks == [1, 1, 1]
+    assert all(row["summary"] for row in client.get("/worlds").json()["worlds"])
+    assert not any(session.world for session in catalog)
+
+
+def test_failed_background_upgrade_blocks_partial_catalog(catalog, client, monkeypatch):
+    _saved_catalog(catalog, monkeypatch, "")
+    monkeypatch.setattr(main, "_hosted_worker", True)
+
+    def fail(sessions):
+        raise RuntimeError("recovery interrupted")
+
+    monkeypatch.setattr(main, "_recover_worlds", fail)
+    thread = main._restore_checkpoint(background=True)
+    thread.join(5)
+    assert not thread.is_alive()
+    assert client.get("/healthz").status_code == 503
+    assert client.get("/worlds").status_code == 503
+    assert not main._worker_idle()["idle"]

@@ -543,3 +543,23 @@ def test_hosted_downgraded_free_user_can_list_and_export_own_worlds_only(tmp_pat
         assert exported.status_code == 200
         assert exported.content == b"bloom-bytes"
         assert proxy_paths == [f"/worlds/{WORLD_ID}/save"]
+
+
+def test_private_paid_run_beyond_cap_wakes_worker_but_never_leaks(tmp_path, monkeypatch):
+    from app import users
+
+    root, record, store = _checkpoint(tmp_path, monkeypatch)
+    monkeypatch.setenv("MANTLE_BLOOM_MAX_WORLDS", "1")
+    record.update(is_public=False, is_default=False)
+    root.save_index([record, {**record, "world_id": "b" * 32, "updated_at": 2}])
+    store.save_status(checkpoint.RunStatus(running=True))
+    accounts = users.MemoryUserStore()
+    accounts.add_world(WORLD_ID, accounts.create_user().id)
+    monkeypatch.setattr(users, "_shared", accounts)
+    monkeypatch.setattr(HostedWorker, "prepare", AsyncMock())
+    with TestClient(hosted.create_app()) as client:
+        assert hosted._saved_run_to_resume(root)
+        assert client.get("/public/worlds").json()["worlds"] == []
+        assert client.get(f"{PATH}/world").status_code == 404
+        assert client.get(f"{PATH}/render").status_code == 404
+        assert client.post(f"{PATH}/step", json={"revision": "old"}).status_code == 404

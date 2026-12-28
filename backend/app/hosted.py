@@ -70,7 +70,7 @@ async def _lifespan(app: FastAPI):
     public_view.share_fallback_secret()
     idle_seconds = _idle_seconds()
     records = _records(root)
-    stores = [root.for_world(row["world_id"]) for row in records[:checkpoint.max_worlds()]]
+    stores = [root.for_world(row["world_id"]) for row in records]
     for store in stores:
         store.check_writable()
     with tempfile.TemporaryDirectory(prefix="mb-worker-") as directory:
@@ -97,7 +97,7 @@ async def _lifespan(app: FastAPI):
 
 def _saved_run_to_resume(root: checkpoint.CheckpointStore) -> bool:
     records = _records(root)
-    stores = [root.for_world(row["world_id"]) for row in records[:checkpoint.max_worlds()]]
+    stores = [root.for_world(row["world_id"]) for row in records]
     if not records:
         stores = [root]
     return any(store.world_path.is_file() and store.load_status().running for store in stores)
@@ -132,10 +132,10 @@ async def _warm(app: FastAPI, world_id: str) -> None:
 
 def _public_record(world_id: str, *, include_running: bool = False) -> tuple[dict, checkpoint.CheckpointStore]:
     root = _root()
-    for record in _records(root)[:checkpoint.max_worlds()]:
+    for record in _records(root):
         if record["world_id"] == world_id:
             store = root.for_world(world_id)
-            if record["is_public"] or (include_running and store.load_status().running):
+            if public_view.is_publicly_visible(world_id, record["is_public"], include_running and store.load_status().running):
                 return record, store
             break
     raise HTTPException(404, "no such public world")
@@ -209,24 +209,16 @@ async def _proxy(request: Request) -> Response:
 
 def _admin_records(root: checkpoint.CheckpointStore, *, allowed_ids: set[str] | None = None) -> dict:
     worlds = []
-    cap = checkpoint.max_worlds()
-    rows = _records(root)
-    if allowed_ids is not None:
-        rows = [row for row in rows if row.get("world_id") in allowed_ids]
-    for index, row in enumerate(rows):
+    for row in _records(root):
+        if allowed_ids is not None and row["world_id"] not in allowed_ids:
+            continue
         store = root.for_world(row["world_id"])
-        load_error = None
-        summary = None
-        status = checkpoint.RunStatus()
-        if index < cap:
-            status = store.load_status()
-            summary = store.load_hosted_summary()
-            if summary is not None:
-                summary["replay_logs"] = []
-        else:
-            load_error = checkpoint.world_limit_error(cap)
+        status = store.load_status()
+        summary = store.load_hosted_summary()
+        if summary is not None:
+            summary["replay_logs"] = []
         worlds.append({
-            **row, "load_error": load_error, "summary": summary,
+            **row, "load_error": None, "summary": summary,
             "run": {"running": status.running, "step_years": status.step_years, "stepping": False, "error": None},
         })
     return {"worlds": worlds}
@@ -239,10 +231,10 @@ async def _public_records(request: Request) -> Response:
     root = _root()
     records = _records(root)
     worlds = []
-    for row in records[:checkpoint.max_worlds()]:
+    for row in records:
         store = root.for_world(row["world_id"])
         running = store.load_status().running
-        if not (row["is_public"] or (running and users.shared_store().world_owner(row["world_id"]) is None)):
+        if not public_view.is_publicly_visible(row["world_id"], row["is_public"], running):
             continue
         summary = _summary(store)
         if summary is None and store.world_path.is_file():
@@ -653,7 +645,7 @@ async def _admin_run(request: Request) -> Response:
     active = await _active(request)
     if active is not None:
         return active
-    world = next((row for row in _admin_records(_root())["worlds"] if row["world_id"] == world_id), None)
+    world = next(iter(_admin_records(_root(), allowed_ids={world_id})["worlds"]), None)
     if world is None:
         raise HTTPException(404, "unknown world")
     status = world["run"]

@@ -6,6 +6,7 @@ import logging
 import threading
 from collections.abc import Callable
 
+from .checkpoint import RunStatus
 from .hydroclimate import climate
 
 
@@ -74,20 +75,34 @@ class SessionCheckpointService:
             "discarded incomplete operation for world %s", session.world_id
         )
 
-    def restore_session(self, session, hosted: bool, save_summary: Callable) -> None:
-        """Restore one locked session, preserving hosted summaries while it sleeps."""
+    def restore_session(self, session) -> RunStatus:
+        """Rebuild metadata only. The registry resumes saved runs after backfill (#1024)."""
         store = session.checkpoint_store
-        if hosted:
-            status = store.load_status()
-            summary = store.load_hosted_summary()
-            if summary is not None and not status.running:
-                session.world = None
-                session.load_error = None
-                session.deferred_summary = summary
-                session.feed.restore(summary, session.name)
-                session.runner.set_status(status, persist=False)
-                return
-        self.load_session(session, save_summary)
+        session.world = None
+        session.load_error = None
+        session.incomplete = session.checkpoint_dirty = session.retry_load = False
+        session.deferred_summary = None
+        session.public_renders.clear()
+        status = store.load_status()
+        stopped = RunStatus(False, status.step_years)
+        session.runner.set_status(stopped, persist=False)
+        try:
+            store.prepare()
+            if not store.has_world():
+                if status.running:
+                    store.save_status(stopped)
+                status = stopped
+            else:
+                session.deferred_summary = store.load_hosted_summary()
+                session.retry_load = session.deferred_summary is None
+        except OSError as exc:
+            session.load_error = f"checkpoint unavailable: {exc}"
+            session.retry_load = True
+        if session.deferred_summary is not None:
+            session.feed.restore(session.deferred_summary, session.name)
+        else:
+            session.feed.publish(None, session.name)
+        return status
 
     def load_session(
         self,

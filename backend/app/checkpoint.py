@@ -1,10 +1,7 @@
-"""The hosted world's checkpoint on persistent storage (#375).
+"""Per-world checkpoints on persistent storage (#375, #1024).
 
-A hosted instance (Railway) sleeps when idle and restarts on every deploy, and both throw away
-the one in-memory world. So after every completed change to the world, main.py writes it here,
-along with the owner's run/stopped status (run_control.py), and loads both back at startup:
-the world resumes from exactly the saved point, without simulating the time it spent asleep,
-and keeps running only if it was running before.
+The registry recovers metadata for every world. The worker loads arrays on demand
+or to resume Play, up to its active budget. Time spent asleep is never simulated.
 
 Nothing depends on a hook before sleep or shutdown, which may never run. Each file is instead
 replaced atomically (written to a temporary file in the same directory, flushed to disk, then
@@ -13,7 +10,7 @@ checkpoint intact. The world and the status are separate files because the statu
 its own (Play/Stop), and rewriting a 50+ MB world to flip one flag would be wasteful; each file
 is self-consistent, and any pairing of the two is a valid state to resume.
 
-The world file is an ordinary `.mbworld` save (persistence.py), so it follows
+The world file uses the v5 save format (persistence.py), so it follows
 docs/save-compatibility.md and can be downloaded and opened in the full app or bin/debug.
 
 Checkpointing is off unless `MANTLE_BLOOM_CHECKPOINT_DIR` (or, failing that, Railway's
@@ -92,13 +89,6 @@ def max_worlds() -> int:
         _logger.warning("MANTLE_BLOOM_MAX_WORLDS=%r must be a positive integer; using 4", raw)
         return 4
     return value
-
-
-def world_limit_error(cap: int) -> str:
-    return (
-        f"not restored: the checkpoint holds more worlds than MANTLE_BLOOM_MAX_WORLDS allows ({cap}); "
-        "raise the cap and restart, or delete this record"
-    )
 
 
 class _CheckpointInput:
@@ -323,14 +313,7 @@ class CheckpointStore:
 
         Raises OSError if the directory can't be created or written: a volume that can't hold
         a checkpoint must fail the deploy's health check (#376), not the first step's write."""
-        self.check_writable()
-        # A Stop can save its status during lazy hydration. Never sweep a
-        # writer's temporary file out from under its atomic replace (#1024).
-        if self._mutex.acquire(blocking=False):
-            try:
-                self._remove_partial_writes()
-            finally:
-                self._mutex.release()
+        self.prepare()
         world = self._load_world()
         status = self.load_status()
         if status.running and world is None:
@@ -339,6 +322,17 @@ class CheckpointStore:
             # Saved too, or the next world the owner makes would start running at the next restart.
             self.save_status(status)
         return world, status
+
+    def prepare(self) -> None:
+        """Check the directory and clean abandoned writes without loading arrays."""
+        self.check_writable()
+        # A Stop can save its status during lazy hydration. Never sweep a
+        # writer's temporary file out from under its atomic replace (#1024).
+        if self._mutex.acquire(blocking=False):
+            try:
+                self._remove_partial_writes()
+            finally:
+                self._mutex.release()
 
     def has_world(self) -> bool:
         # Path.exists() can swallow transient I/O errors as well as ENOENT.

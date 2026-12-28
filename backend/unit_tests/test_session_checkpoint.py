@@ -89,6 +89,9 @@ def test_stopped_hosted_restore_keeps_the_committed_revision_for_lazy_load():
     world = SimpleNamespace(seed=7, elapsed_years=100_000.0)
 
     class Store:
+        def prepare(self):
+            pass
+
         def has_world(self):
             return True
 
@@ -117,10 +120,11 @@ def test_stopped_hosted_restore_keeps_the_committed_revision_for_lazy_load():
         checkpoint_dirty=False,
         checkpoint_store=Store(),
         feed=WorldFeed(),
+        public_renders=SimpleNamespace(clear=lambda: None),
         runner=Runner(),
     )
 
-    service.restore_session(session, hosted=True, save_summary=lambda _session: None)
+    service.restore_session(session)
 
     assert session.world is None
     assert session.load_error is None

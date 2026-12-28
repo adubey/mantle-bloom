@@ -461,7 +461,7 @@ or Stop. The full app follows a running world by long-polling
 revision moves. It keeps following after Stop until the server reports no step under way,
 so the last step still reaches the map, and a run-state change (Stop from another tab)
 wakes the poll through that world's `WorldFeed.wake`. `POST /worlds/{world_id}/step` and
-animations still work alongside it; the run just waits its turn at the gate.
+animations still work alongside it. The run waits for the same world’s session lock.
 
 When `MANTLE_BLOOM_CHECKPOINT_DIR` (or, failing that, Railway's `RAILWAY_VOLUME_MOUNT_PATH`)
 names a directory, every world and run status is checkpointed there, so a hosted instance
@@ -474,18 +474,19 @@ The layout is a registry index plus one subdirectory per world:
   worlds/<world_id>/world.mbworld
   worlds/<world_id>/run_status.json
   worlds/<world_id>/viewer_image.json   (cached canonical public map)
-  worlds/<world_id>/hosted_summary.json (hosted checkpoint generation and summary)
+  worlds/<world_id>/hosted_summary.json (checkpoint generation and summary)
 ```
 
-- `worlds.json` is metadata only (id, name, visibility, timestamps): written on record
-  create, rename, publish/unpublish, import and delete -- not on every step.
+- `worlds.json` holds IDs, names, visibility, presentation and timestamps. Registry
+  changes and completed steps update the index. SQLite stores paid ownership separately.
 - `worlds/<world_id>/world.mbworld` is an ordinary save (see
   [save-compatibility.md](save-compatibility.md)), rewritten after every *completed* change:
   `_world_changed(session)` writes it under the session lock for generate, load, controls,
   and every whole step (owner, guest or run loop). An animation writes it after each frame,
-  so one that ends badly keeps the frames it finished. A step that raises partway still
-  publishes what it left to viewers, but isn't checkpointed, so a restart returns to the
-  last whole step. Serializing a default world takes about 0.04 s and writes about 53 MB (v5 keeps the step-read caches so a post-load step matches; only the erosion cache and derived scratch are dropped).
+  so one that ends badly keeps the frames it finished. The hosted worker rolls back a
+  failed step. Local sessions expose a partial step for inspection and report an error.
+  Reload or replace that world, or restart from the last complete checkpoint, to resume
+  saving. Serializing a default world takes about 0.04 s and writes about 53 MB (v5 keeps the step-read caches so a post-load step matches; only the erosion cache and derived scratch are dropped).
 - `worlds/<world_id>/run_status.json` holds `running` and `step_years`, rewritten on every
   Play/Stop and when a run stops on its own. If that write fails, `POST
   /worlds/{world_id}/run` answers `500` and the status is written again with the next world
@@ -493,9 +494,30 @@ The layout is a registry index plus one subdirectory per world:
 - Each file is written to a temporary file in the same directory, fsynced, and renamed over
   the old one, so a process killed mid-write leaves the previous checkpoint whole; leftover
   temporaries are deleted at startup. Nothing relies on a pre-sleep or shutdown hook.
-- On restore, the world resumes at its saved age. An unreadable world is moved aside
-  with an `.invalid-<time>` suffix. An unreadable run status is treated as stopped.
-  The local and desktop entry point loads checkpoints at startup.
+- The loader moves confirmed corruption aside with an `.invalid-<time>` suffix.
+  It leaves unavailable and unsupported files in place and retries on access.
+  An unreadable run status counts as stopped.
+
+`main._restore_checkpoint` wires every indexed session (#1024). Local and hosted
+workers restore the feed from `hosted_summary.json` when its generation matches the
+world file. Stopped worlds stay on disk until needed. A missing or stale summary
+requires one load to rebuild it. The worker releases each world before rebuilding
+the next, then resumes saved Play sessions in descending order of `updated_at`.
+Only successful restores count toward the active limit. The worker persists excess
+runs as stopped with their saved step size. When more summaries need rebuilding than
+there are slots, the hosted worker finishes recovery in the background. Health
+checks remain responsive, ordinary requests return `503` and idle retirement waits.
+
+`WorldRegistry.pin` counts resident worlds and incoming reservations against
+`MANTLE_BLOOM_MAX_WORLDS`. A reader holds the session lock or a request pin.
+Background recordings keep their own pin after disconnect. To make room the registry
+tries idle sessions in least recently used order, taking each lock without waiting.
+It releases the registry lock before disk I/O. `main._evict_locked` retries unsaved
+changes and checks the file generation, published revision and durable stopped
+status before releasing the arrays and globe mesh. The session keeps the feed,
+preview cache and ownership. Busy, running or unsaved sessions stay in memory.
+Access recency never changes the saved update time. See the
+[hosting limits](hosting.md#idle-worker-and-memory) for sizing and retry behavior.
 
 The [hosted entry point](../backend/app/hosted.py) reads the index and snapshots without
 importing the simulation. It also answers the water lesson (`/public/lessons/water`) itself from a committed
@@ -506,9 +528,7 @@ the worker; the same dataset carries the lesson's prepared map (`/public/lessons
 one [worker process](../backend/app/hosted_worker.py). The request path is forwarded exactly as
 received; a path the HTTP client would rewrite on the way (one with `.` or `..` segments)
 gets `404` instead, so the worker never routes a path other than the one this process
-matched and authorised (#920). The worker defers loading stopped
-worlds with a valid hosted summary until a request needs the world. It restores running
-worlds on startup. A snapshot is served only when its checkpoint generation matches the
+matched and authorised (#920). A snapshot is served only when its checkpoint generation matches the
 current world file and the index still marks the world public. The saved revision survives
 worker retirement so a guest can advance the world shown in a snapshot.
 

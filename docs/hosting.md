@@ -22,17 +22,17 @@ The service is a small hosted deployment with three access levels (see
   same viewer access; a paid subscription (Polar, #945) lets a signed-in user create, run,
   save and export their own worlds (#953, #1022). Free users may list and export only
   their own worlds.
-- All worlds live in one multi-world registry in one process, each addressed by world ID;
-  the public viewer opens whichever ones their owner marks public. On Railway the registry
-  holds at most two worlds (`MANTLE_BLOOM_MAX_WORLDS: "2"` in `.railway/railway.ts`); the
-  app default is 4.
-- A Railway volume stores the registry index, world checkpoints, run status, and public
-  previews. One simulation worker owns checkpoint writes. Compute is not serialized
-  across worlds (#1043): independently running worlds step concurrently, each under its
-  own session lock.
-- `MANTLE_BLOOM_MAX_WORLDS` caps the registry (default 4 records). Size memory for active
-  simulation and rendering at the detail you use -- since #1043 every world may step at
-  once, so budget for all worlds' step temporaries live simultaneously, not one.
+- One simulation worker owns the registry and writes the index, world checkpoints,
+  run status and previews to the Railway volume. Each paid user has a separate allowance
+  for saved records. The admin's allowance counts worlds without a paid owner. Both
+  allowances currently use the number configured by `MANTLE_BLOOM_MAX_WORLDS`.
+- The same setting limits the **total number of active worlds in RAM** across all users
+  (#1024). Railway sets it to 2 in `.railway/railway.ts`. The application default is 4.
+  For example, two paid users and the admin can each have a saved world on Railway.
+  Opening the third world moves an idle world out of memory. Empty records use no slot.
+- Size memory for simultaneous steps on all active worlds (#1043), rendering, serialization
+  and temporary copies during generation or replacement. The slot count limits resident
+  worlds, while the actual peak memory use depends on their size and concurrent work.
 
 ## Lesson worlds
 
@@ -92,7 +92,18 @@ finishes. Explicit admin and step requests can wake the worker immediately.
 with active simulation work, and unsaved checkpoint changes keep the worker alive.
 If the worker exits unexpectedly, the public process restarts it for any checkpointed
 Play session. A failed hosted step returns the world to its last committed checkpoint.
-The public list omits worlds beyond the registry cap. The admin list shows their load error.
+The lists include all visible worlds even when the worker is asleep. A warm hint can
+use a free slot. An explicit request can also replace the least recently used idle
+world once its latest completed state is safe on disk. If all slots are busy or cannot
+be saved, the request returns `503`. Stop a running world or wait for work to finish
+and retry. Without a checkpoint directory the worker cannot evict any world.
+
+After a restart, Play resumes in order of most recent update. If more runs were saved
+than the worker can hold, the worker logs which ones it stops and keeps their step
+sizes. Start them again when slots are available. During a large upgrade of old
+checkpoint summaries the worker can temporarily return `503` while it rebuilds them.
+See [startup and eviction](architecture.md#run-and-checkpoint).
+
 Every completed change to a public world can trigger a canonical 2200 × 1222 render,
 including worlds other than the default. Allow memory for that render when raising the cap.
 Railway Serverless is disabled so the public process can always serve the saved map and

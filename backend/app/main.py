@@ -138,8 +138,10 @@ _hosted_worker = os.environ.get("MANTLE_BLOOM_HOSTED_WORKER") == "1"
 
 @asynccontextmanager
 async def _lifespan(_app: FastAPI):
-    _restore_checkpoint()
+    recovery = _restore_checkpoint(background=_hosted_worker)
     yield
+    if recovery is not None:
+        await asyncio.to_thread(recovery.join)
     for session in _registry.list():
         session.animation_stop_event.set()
         if (job := session.get_animation_job()) is not None:
@@ -181,6 +183,11 @@ class _WorldRequest:
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
             return await self.app(scope, receive, send)
+        unavailable = _restoring.is_set() or (_hosted_worker and _checkpoint_error is not None)
+        if unavailable and scope.get("path") not in ("/healthz", "/_worker/idle"):
+            detail = "world recovery failed" if _checkpoint_error else "restoring saved worlds; try again shortly"
+            response = JSONResponse({"detail": detail}, status_code=503)
+            return await response(scope, receive, send)
         with contextlib.ExitStack() as stack:
             token = _request_resources.set(stack)
             try:
@@ -727,11 +734,6 @@ def _apply_generate_identity(session: WorldSession, name: str | None, is_public:
             changed = True
     if changed:
         _save_index()
-
-
-def _is_publicly_visible(world_id: str, is_public: bool, running: bool) -> bool:
-    """Public worlds are always visible; private worlds only while running if admin-owned (#597, #953)."""
-    return is_public or (running and users.shared_store().world_owner(world_id) is None)
 
 
 def _public_session_or_404(world_id: str) -> WorldSession:
@@ -4466,10 +4468,11 @@ def _wire_session(session: WorldSession) -> WorldSession:
     return session
 
 
-def _restore_checkpoint() -> None:
-    """At startup: load every checkpointed world and run status, if checkpointing
-    is configured, and resume running where it was. Worlds are restored exactly
-    as saved; the time the server spent asleep isn't simulated."""
+_restoring = threading.Event()
+
+
+def _restore_checkpoint(*, background: bool = False) -> threading.Thread | None:
+    """Read every record before allocating any resident slots (#1024)."""
     global _checkpoint_root, _checkpoint_error
     store = checkpoint.CheckpointStore.from_env()
     if store is None:
@@ -4494,11 +4497,8 @@ def _restore_checkpoint() -> None:
     if records is None:
         _import_legacy_checkpoint(store)
         return
-    # Most recently updated first: when the index holds more worlds than the cap
-    # allows (a lowered cap, a tampered index), the least relevant ones are the
-    # ones left unloaded below.
-    by_recency = sorted(records, key=lambda r: float(r.get("updated_at") or 0.0), reverse=True)
-    restored = 0
+    by_recency = sorted(records, key=lambda r: r["updated_at"], reverse=True)
+    catalog = []
     # At most one record is the /view default (#755): a tampered index naming
     # two keeps the most recently updated one and demotes the rest.
     default_claimed = False
@@ -4531,27 +4531,60 @@ def _restore_checkpoint() -> None:
                 session.viewer_view = viewer_view
             session.viewer_rotation = None if viewer_rotation is None else [float(v) for v in viewer_rotation]
         _wire_session(session)
-        if restored >= _registry.max_worlds:
-            # Memory bound: adopt() deliberately bypasses the create cap so saved
-            # work is never lost, but eagerly loading every indexed world would let
-            # an over-cap index (or a lowered cap) exhaust RAM and spawn unbounded
-            # runners. The record stays visible and deletable, its files stay on
-            # disk, and raising the cap + restarting resumes it.
-            session.load_error = checkpoint.world_limit_error(_registry.max_worlds)
-            if session.world is not None:
-                # Same-process restart (tests) reusing a live populated session:
-                # don't keep serving a world that is over the cap.
-                with session.lock:
-                    session.world = None
-                    session.feed.publish(None)
-            continue
-        restored += 1
         with session.lock:
-            _restore_checkpoint_session(session)
+            catalog.append((session, _restore_checkpoint_session(session)))
+
+    # A catalog-wide summary upgrade can outlast the hosted worker's readiness
+    # deadline. Keep health responsive, but do not serve a partial catalog.
+    if background and sum(s.retry_load for s, _ in catalog) > _registry.max_worlds:
+        _restoring.set()
+        thread = threading.Thread(target=_restore_in_background, args=(catalog,), name="checkpoint-recovery")
+        thread.start()
+        return thread
+    _recover_worlds(catalog)
+    return None
 
 
-def _restore_checkpoint_session(session: WorldSession) -> None:
-    _checkpoint_service.restore_session(session, _hosted_worker, _save_hosted_summary)
+def _restore_in_background(catalog) -> None:
+    global _checkpoint_error
+    try:
+        _recover_worlds(catalog)
+    except Exception:
+        _logger.exception("checkpoint: recovery failed")
+        _checkpoint_error = "world recovery failed"
+    finally:
+        _restoring.clear()
+
+
+def _recover_worlds(catalog: list[tuple[WorldSession, checkpoint.RunStatus]]) -> None:
+    # Complete metadata upgrades even when every slot will be needed for Play.
+    for session, _ in catalog:
+        if session.retry_load:
+            with session.lock, _admit_world(session):
+                if _load_checkpoint_session(session, restore_run_status=False) and session.world is not None:
+                    session.deferred_summary = _summary(session, session.world)
+                    session.deferred_summary.pop("replay_logs")
+                    session.world = None
+
+    resumed = 0
+    for session, status in catalog:
+        if not status.running or session.deferred_summary is None:
+            continue
+        if resumed >= _registry.max_worlds:
+            _logger.warning("checkpoint: pausing %s because all Play slots are occupied", session.world_id)
+            try:
+                session.runner.set_status(checkpoint.RunStatus(False, status.step_years))
+            except run_control.StatusNotSaved:
+                _logger.exception("checkpoint: couldn't persist paused run; will retry before sleep")
+            continue
+        with session.lock, _admit_world(session):
+            if _load_checkpoint_session(session, restore_run_status=False) and session.world is not None:
+                session.runner.set_status(status, persist=False)
+                resumed += 1
+
+
+def _restore_checkpoint_session(session: WorldSession) -> checkpoint.RunStatus:
+    return _checkpoint_service.restore_session(session)
 
 
 def _load_checkpoint_session(session: WorldSession, *, restore_run_status: bool = True) -> bool:
@@ -4616,7 +4649,7 @@ _public_router = public_routes.PublicRoutes(public_routes.PublicRouteServices(
     find_session=lambda world_id: _registry.find(world_id),
     list_sessions=lambda: _registry.list(),
     is_running=lambda session: _session_running(session),
-    is_visible=lambda world_id, is_public, running: _is_publicly_visible(world_id, is_public, running),
+    is_visible=public_view.is_publicly_visible,
     guest_allowance=lambda request, guest_demo: _guest_allowance(request, guest_demo),
     hydrate_locked=lambda session: _hydrate_locked(session),
     require_world=lambda session: _require_world(session),
@@ -4730,8 +4763,8 @@ def set_run(world_id: str, req: RunRequest) -> dict:
 @app.get("/healthz", include_in_schema=False)
 def healthz() -> dict:
     """Railway's deploy health check (.railway/railway.ts, #376). Public and lock-free: a step
-    or render holding the world lock mustn't fail a deploy. It can't answer before the
-    lifespan's checkpoint restore finishes. `503` when a checkpoint directory is configured
+    or render holding the world lock mustn't fail a deploy. It can answer during a
+    background upgrade of legacy summaries. `503` when a checkpoint directory is configured
     but couldn't be used, so a deploy whose volume can't be written fails instead of running
     a world that the next sleep would lose."""
     if _checkpoint_error is not None:
@@ -4740,7 +4773,7 @@ def healthz() -> dict:
 
 
 def _worker_idle() -> dict:
-    if _checkpoint_root is None:
+    if _checkpoint_root is None or _restoring.is_set() or _checkpoint_error is not None:
         return {"idle": False}
     if _checkpoint_service.index_dirty:
         _save_index()
@@ -4761,8 +4794,14 @@ def _session_can_sleep(session: WorldSession) -> bool:
         session.runner.retry_unsaved_status()
         if not session.runner.can_sleep():
             return False
-        if session.checkpoint_dirty and session.deferred_summary is None and session.world is not None:
+        if session.checkpoint_dirty and session.world is not None:
             _checkpoint_world(session)
+        elif session.checkpoint_dirty and session.deferred_summary is not None:
+            try:
+                session.checkpoint_store.save_hosted_summary(session.deferred_summary)
+                session.checkpoint_dirty = False
+            except OSError:
+                return False
         return not session.checkpoint_dirty and (
             session.replay_log is None or session.replay_log.flush(timeout_s=0)
         )
