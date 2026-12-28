@@ -59,8 +59,10 @@ def test_lessons_do_not_use_up_the_user_world_limit(lesson_dir, monkeypatch):
     assert reply.status_code == 200
     body = reply.json()
     assert body["land_area_km2"] > 0
-    image = Image.open(io.BytesIO(base64.b64decode(body["image_base64"])))
-    assert image.format == "PNG" and image.size == (lesson_params.SEA_LEVEL_LESSON_WIDTH, lesson_params.SEA_LEVEL_LESSON_HEIGHT)
+    with Image.open(io.BytesIO(base64.b64decode(body["image_base64"]))) as image:
+        image.load()  # opening reads only the header, so decode the pixels too
+        assert image.format == "PNG"
+        assert image.size == (lesson_params.SEA_LEVEL_LESSON_WIDTH, lesson_params.SEA_LEVEL_LESSON_HEIGHT)
     assert len(main._registry.list()) == before
 
 
@@ -126,8 +128,6 @@ def test_classroom_lesson_needs_a_joined_class_and_is_limited_per_session(tmp_pa
 @pytest.fixture
 def worker_calls(monkeypatch):
     """Every request the hosted process forwards to the worker, which a prepared lesson must never make."""
-
-
     calls: list[str] = []
 
     async def forward(self, request, activity=True):

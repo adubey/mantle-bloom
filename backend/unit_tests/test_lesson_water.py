@@ -453,9 +453,6 @@ def test_the_guided_rule_needs_a_five_percent_move_two_qualified_rows_and_conver
     assert builder.ocean_guided_verdict(ocean(2730.0), ocean(2289.0, "still_filling"), True)[0] is False
 
 
-# --- the two entry points ---------------------------------------------------------------------------------
-
-
 # --- the planet and the prepared map (milestone 9) -------------------------------------------------------------
 
 
