@@ -28,14 +28,10 @@ The method follows the issue's sketch, made concrete as evenly-spaced streamline
    spacing does, the arrow is the traced path itself. Drawing (the tapered body and the head)
    is `render_image._draw_flow_arrows`.
 
-**Coasts.** A current that meets land has to turn. The model turns it with
-`climate._deflect_into_coast`: the part of the flow aimed into land is cancelled and sent
-along the coast, clockwise around land in the northern hemisphere and anticlockwise in the
-southern, at `climate.DEFLECTION_SPEEDUP_FACTOR` times its speed. It does so only in the
-ocean cells touching land, a band too narrow to see at map scale or for an arrow to follow
-(on present-day Earth the flow one cell further out still points into the coast), and the
-smoothed field blurs it away. Within `coast_band_deg` of an invalid cell the tracer
-therefore applies the same rule to its smoothed field, scaled from nothing at the band's
+**Coasts.** The ocean solver blocks flux through land, but interpolation and smoothing
+can leave arrows pointing into a coast. Within `coast_band_deg` the tracer redirects that
+component along the coast, clockwise around land in the northern hemisphere and anticlockwise
+in the southern. This affects only the drawing. The turn scales from nothing at the band's
 edge to the full rule `coast_hold_off_deg` from land, so arrows curve before they reach the
 coast and then run parallel to it. The coast normal is the gradient of a smoothed proximity
 to land, steady where the cell outline steps.
@@ -68,8 +64,6 @@ from dataclasses import dataclass
 import numpy as np
 from scipy import interpolate, ndimage
 from scipy.spatial import cKDTree
-
-from .hydroclimate import climate
 
 from ._native import require_rust
 
@@ -116,6 +110,7 @@ class FlowArrowParams:
 # parallel arrows; spacing them wider keeps a few arrows per belt, like the reference figure.
 WIND_PARAMS = FlowArrowParams(separation_deg=18.0, stop_deg=6.0)
 CURRENT_PARAMS = FlowArrowParams(separation_deg=10.0)
+_COAST_ARROW_SPEEDUP = 1.35
 
 
 @dataclass(frozen=True)
@@ -195,9 +190,8 @@ def trace_flow_arrows(u: np.ndarray, v: np.ndarray, valid: np.ndarray, params: F
 
 
 def _turn_along_coast(u: np.ndarray, v: np.ndarray, coast: np.ndarray, valid: np.ndarray, params: FlowArrowParams) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """`climate._deflect_into_coast`'s rule applied across the coastal band: the part of
-    (u, v) aimed into land is cancelled and redirected along the coast in the model's
-    hemisphere sense at its speed-up. The rule's share grows from 0 at the band's edge to all
+    """Turn the smoothed arrow field parallel to the coast.
+    The rule's share grows from 0 at the band's edge to all
     of it `coast_hold_off_deg` from land, so arrows run parallel to the coast that far out
     rather than tracing the grid's stepped shoreline. The outward normal is minus the gradient
     of proximity to land (`coast`, with land counted as 1), smoothed over
@@ -214,11 +208,10 @@ def _turn_along_coast(u: np.ndarray, v: np.ndarray, coast: np.ndarray, valid: np
     nx = np.where(has_normal, -d_east / np.where(has_normal, norm, 1.0), 0.0)
     ny = np.where(has_normal, -d_north / np.where(has_normal, norm, 1.0), 0.0)
     hemisphere = np.where(lat >= 0, 1.0, -1.0)
-    # climate._rotate_90(nx, ny, hemisphere): the along-coast direction the model uses.
     tx, ty = -hemisphere * ny, hemisphere * nx
     share = np.clip(coast * params.coast_band_deg / max(params.coast_band_deg - params.coast_hold_off_deg, 1e-9), 0.0, 1.0)
     into = np.clip(-(u * nx + v * ny), 0.0, None) * share
-    redirected = into * climate.DEFLECTION_SPEEDUP_FACTOR
+    redirected = into * _COAST_ARROW_SPEEDUP
     return u + into * nx + redirected * tx, v + into * ny + redirected * ty, into
 
 

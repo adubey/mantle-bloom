@@ -48,7 +48,7 @@ def _world(seed=1, num_plates=12, continental_fraction=0.7, land_fraction=0.29, 
 
 def test_compute_climate_handles_extreme_land_ocean_fractions():
     # All-ocean and mostly-land worlds shouldn't crash or produce NaNs -- these exercise the
-    # "no land"/"almost no ocean" guard branches in swirl, coastal deflection, and humidity.
+    # "no land"/"almost no ocean" limits of the circulation and humidity solvers.
     all_ocean = climate.compute_climate(_world(seed=2, continental_fraction=0.0, land_fraction=0.0))
     assert np.all(all_ocean.is_ocean)
     assert np.all(np.isfinite(all_ocean.current_u))
@@ -105,48 +105,6 @@ def test_land_temperature_warmer_at_equator_than_poles_and_cooler_with_elevation
     high_elevation = np.full((3, 1), 4000.0)
     temp_high = climate.compute_land_temperature(insolation, high_elevation)
     assert temp_high[1, 0] < temp_flat[1, 0]  # lapse-rate cooling
-
-
-def test_coastal_deflection_cancels_into_land_component():
-    height, width = 30, 60
-    is_ocean = np.ones((height, width), dtype=bool)
-    is_ocean[:, width // 2 :] = False  # land fills the eastern half
-    lat_deg = 90.0 - (np.arange(height) + 0.5) * (180.0 / height)
-
-    u = np.full((height, width), 5.0)  # blowing due east, straight into the coastline
-    v = np.zeros((height, width))
-    u2, v2 = climate._deflect_into_coast(u, v, is_ocean, lat_deg)
-
-    coast_col = width // 2 - 1
-    probe_row = height // 2
-    assert u2[probe_row, coast_col] < u[probe_row, coast_col]
-
-
-def test_land_swirl_current_is_zero_with_no_land():
-    height, width = 20, 40
-    is_ocean = np.ones((height, width), dtype=bool)
-    lat_deg = 90.0 - (np.arange(height) + 0.5) * (180.0 / height)
-    lon_deg = -180.0 + (np.arange(width) + 0.5) * (360.0 / width)
-    lat_grid = np.repeat(lat_deg[:, None], width, axis=1)
-    lon_grid = np.repeat(lon_deg[None, :], height, axis=0)
-    from app import geometry
-
-    world_xyz = geometry.latlon_to_xyz(np.radians(lat_grid), np.radians(lon_grid))
-    wind_u = np.full((height, width), 5.0)
-    wind_v = np.zeros((height, width))
-
-    swirl_u, swirl_v = climate._land_swirl_current(wind_u, wind_v, is_ocean, lat_deg, world_xyz)
-    assert np.allclose(swirl_u, 0.0)
-    assert np.allclose(swirl_v, 0.0)
-
-
-def test_circumglobal_boost_applies_only_to_fully_open_rows():
-    height, width = 10, 20
-    is_ocean = np.ones((height, width), dtype=bool)
-    is_ocean[3, 5] = False  # row 3 has one land cell -- not fully open
-    boost = climate._circumglobal_row_boost(is_ocean)
-    assert np.allclose(boost[3], 1.0)
-    assert np.allclose(boost[0], climate.CIRCUMGLOBAL_SPEEDUP_FACTOR)
 
 
 def test_ocean_swells_detects_convergence_between_opposing_currents():
@@ -352,6 +310,28 @@ def test_compute_climate_uses_seasonal_wind_and_air_temperature_for_legacy_mode(
     assert fields.precipitation_mm[~fields.is_ocean].max() > 50.0
     assert fields.moisture_history.atmospheric_residual < 1e-10
     assert fields.moisture_history.interface_residual < 1e-12
+
+
+def test_no_connected_ocean_faces_leave_still_water_at_baseline(monkeypatch):
+    world = World(seed=1, plates=[globe_plate("continental", elevation=-500.0)], node_density=0.5)
+    original = coupled_climate.SeasonalSurface
+
+    def isolated(*args):
+        surface = original(*args)
+        surface.coarse_ocean[:] = False
+        surface.coarse_ocean[0] = True
+        return surface
+
+    monkeypatch.setattr(coupled_climate, "SeasonalSurface", isolated)
+    fields = climate.compute_climate(world, height=30, width=60, skip_moisture=True)
+    assert fields.is_ocean.all() and np.any(fields.wind_u)
+    assert not fields.current_u.any() and not fields.current_v.any()
+    forcing = climate.ClimateForcing.from_world(world)
+    heating = climate.compute_heating_index(fields.lat_deg, forcing.effective_axial_tilt_deg, 1.0)
+    baseline = climate.compute_ocean_temperature_baseline(
+        heating, 30, 60, world=world, spectral_gain=forcing.resolved_ocean_gain,
+    )
+    np.testing.assert_array_equal(fields.ocean_temperature_c, baseline - climate.ice_age_cooling_c(world))
 
 
 def test_compute_climate_activates_the_rust_ocean_solver(monkeypatch):
@@ -699,37 +679,6 @@ def test_compute_climate_runs_end_to_end_under_healpix_mode():
     fields = climate.compute_climate(world, height=30, width=60)
     assert np.all(np.isfinite(fields.humidity_g_kg))
     assert np.all(np.isfinite(fields.precipitation_mm))
-
-
-@pytest.mark.parametrize("bad", [np.nan, np.inf, 1001.0])
-def test_offset_sampler_falls_back_for_nonfinite_and_out_of_range_directions(monkeypatch, bad):
-    from app.hydroclimate import _climate_rust
-
-    field = np.arange(8).reshape(2, 4)
-    u = np.zeros((2, 4))
-    u[0, 0] = bad
-    lat = np.array([45., -45.])
-    with np.errstate(invalid="ignore"):
-        result = climate._sample_at_offset(field, u, np.zeros_like(u), 1.0, lat)
-    monkeypatch.setattr(_climate_rust, "can_sample_offset", lambda *args: False)
-    with np.errstate(invalid="ignore"):
-        expected = climate._sample_at_offset(field, u, np.zeros_like(u), 1.0, lat)
-    np.testing.assert_array_equal(result, expected)
-
-
-def test_climate_native_float32_guards_use_numpy(monkeypatch):
-    from app.hydroclimate import _climate_rust
-
-    def unexpected(*_args):
-        raise AssertionError("float32 inputs must use NumPy")
-
-    monkeypatch.setattr(_climate_rust, "smooth_along_coast", unexpected)
-    monkeypatch.setattr(_climate_rust, "sample_at_offset", unexpected)
-    field = np.ones((2, 4), dtype=np.float32)
-    ocean = np.ones(field.shape, dtype=bool)
-    lat = np.array([45., -45.], dtype=np.float64)
-    climate._smooth_along_coast(field, field, ocean, lat, field, field)
-    climate._sample_at_offset(field, field, field, 1.0, lat.astype(np.float32))
 
 
 def test_land_temperature_radiative_scaling_precedes_lapse():

@@ -5,7 +5,9 @@ For examples of how to change one subsystem independently of its callers, see
 
 `backend/app/hydroclimate/climate_moisture.py` prepares the RFC 0022 seasonal
 HEALPix moisture solve. `lfpm_transport.py` assembles shared curved-face upwind
-advection and positive dual diffusion. `lfpm.py` calls the Rust vapor and cloud
+advection and positive dual diffusion. Rust's `column_wind.rs` projects the two layers'
+horizontal fluxes onto a mass-balanced column and returns the vertical air exchange.
+`lfpm.py` calls the Rust vapor and cloud
 kernel. Offline diagnostics in `lfpm_reference.py` solve arbitrary sparse transport
 matrices with SciPy.
 `lfpm_remap.py` conserves effective rainfall through the nested grid and
@@ -15,9 +17,10 @@ ocean SST to HEALPix and supplies cached rainfall for H2 vegetation recycling.
 HEALPix ocean solver from the annual wind, bathymetry and baseline SST, then smoothly
 interpolates its surface currents and SST onto the climate grid from nearest solver cell
 centers (normalized over wet cells, with a conservative-overlap fallback where no wet
-neighbour exists; #1383). The solver mesh
-nside is `World.ocean_nside`, default 16, optionally 32 for finer detail. Offline callers can observe the
-native solve with `on_moisture_solved`. Generation, stepping and rendering use the annual
+neighbour exists, #1383). The solver mesh uses `World.ocean_nside`, default 16, optionally
+32 for finer detail. If no ocean cells share a face even on the moisture grid, currents
+are zero and SST stays at the local equilibrium temperature. Offline callers can observe
+the moisture solve with `on_moisture_solved`. Generation, stepping and rendering use the annual
 climate fields. Persistence discards saved atmospheric CFD state on load.
 See [RFC 0022](../rfc/0022-annual-climate-wind-and-lfpm.md#phase-2-production-healpix-lfpm-moisture-solve)
 and [the Phase 2 checks](../analysis/issue1111/README.md).
@@ -53,12 +56,12 @@ irregular latitude grids and overlapping river-routing buffers.
   `_generation_rust.py` for world generation's priority flood, small-source
   nearest distances, plate-label component counts (#1042) and plate-boundary
   refinement (#1043), and via
-  `hydroclimate/_climate_rust.py` for coastal smoothing and offset sampling, plus the RFC 0022 HEALPix
-  seasonal wind engine in `backend/rust/src/climate_wind.rs` and
-  `backend/app/hydroclimate/climate_wind.py` (called by `compute_climate`) and the standalone HEALPix wind diagnostic in `healpix_wind_probe.rs`, and via
+  `hydroclimate/_climate_rust.py` for the HEALPix seasonal wind engine in
+  `backend/rust/src/climate_wind.rs`. The standalone HEALPix wind diagnostic uses
+  `healpix_wind_probe.rs`. Rendering calls
   `_render_rust.py` for
   the server-rendered maps used by the public viewer, lessons and small globe thumbnails
-  (`combined`, `biome`, `elevation`, and `globe`) on a dedicated bounded `rayon` pool, and via `flow_arrows.py` for
+  (`combined`, `biome`, `elevation`, and `globe`) on a dedicated bounded `rayon` pool, and `flow_arrows.py` for
   streamline growth, occupancy stamping and water-mask checks, and via
   `healpix_grid.py` for nested pixel lookup), Pillow
   (fallback and debug map rendering, see `render_image.py`), pytest.
@@ -994,9 +997,9 @@ hydroclimate/coastline.py          traces the land/ocean and lake boundary as li
                      GET /worlds/{world_id}/rivers and GET /worlds/{world_id}/lakes (see simulation-model/lakes-and-rivers.md#coastline)
 hydroclimate/atmosphere_cfd.py      legacy atmospheric CFD state dataclass retained for old-save
                      deserialization and v5 qualified-name stability (#1109, #1342)
-hydroclimate/atmosphere_cfd_solver.py  standalone legacy atmospheric CFD solver retained for
-                     diagnostics and tests; depends on atmosphere_cfd.py, fluid_dynamics.py,
-                     and fluid_dynamics_healpix.py (#1342)
+hydroclimate/atmosphere_cfd_solver.py  initializes legacy diagnostic fields and calls the Rust
+                     AtmosphereContext in cfd.rs for all time integration. The HEALPix
+                     stencil and advection bindings are in fluid_dynamics_healpix.py
 main.py              FastAPI routes
 public_routes.py     the production public-world router, wired to session lookup, stepping,
                      rendering and checkpoint services by main.py

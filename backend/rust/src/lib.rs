@@ -1,6 +1,7 @@
 mod cfd;
 mod climate;
 mod climate_wind;
+mod column_wind;
 mod distance;
 mod generation;
 mod eustasy;
@@ -27,7 +28,7 @@ use pyo3::prelude::*;
 #[pymodule]
 fn mantle_bloom_rust(m: &Bound<'_, PyModule>) -> PyResult<()> {
     // Bump alongside app/_native.py for incompatible signature changes (#1354).
-    m.add("API_VERSION", 4)?;
+    m.add("API_VERSION", 5)?;
     m.add_function(wrap_pyfunction!(lfpm::solve_lfpm_rs, m)?)?;
     m.add_class::<ocean::OceanSolver>()?;
     m.add_function(wrap_pyfunction!(ocean::ocean_backend_name, m)?)?;
@@ -71,8 +72,7 @@ fn mantle_bloom_rust(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(eustasy::seeded_connected_mask, m)?)?;
     m.add_function(wrap_pyfunction!(eustasy::flood_adjacency, m)?)?;
     m.add_function(wrap_pyfunction!(eustasy::connected_ocean_mask, m)?)?;
-    m.add_function(wrap_pyfunction!(climate::smooth_along_coast_rs, m)?)?;
-    m.add_function(wrap_pyfunction!(climate::offset_indices_rs, m)?)?;
+    m.add_function(wrap_pyfunction!(column_wind::project_column_winds_rs, m)?)?;
     m.add_function(wrap_pyfunction!(climate::march_substep_prep, m)?)?;
     m.add_function(wrap_pyfunction!(climate::apply_march_abrasion, m)?)?;
     m.add_function(wrap_pyfunction!(render::render_pool_threads, m)?)?;

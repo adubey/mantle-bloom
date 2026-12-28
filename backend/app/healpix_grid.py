@@ -1,14 +1,4 @@
-"""HEALPix background grid (spec section 4.1/4.2): equal-area, isolatitude pixels, replacing
-the equirectangular lat/lon grid `fluid_dynamics.py`/`atmosphere_cfd.py`/`ocean_cfd.py` run
-on -- see fluid_dynamics_healpix.py for the stencils built on top of this module's neighbour
-table, and this module's own docstring note on `resample_to_equirect` for how v2's CFD state
-still hands wind/current vectors back to v1's `climate.py` (kept equirectangular; out of
-scope to also port -- see the plan).
-
-Uses `astropy_healpix` (pip-installable, pure Cython/numpy, no `healpy`/cfitsio system
-dependency) rather than hand-rolling nested-scheme pixel indexing, which is notoriously easy
-to get subtly wrong at base-pixel boundaries.
-"""
+"""Equal-area HEALPix grids shared by the climate, transport and sampling kernels."""
 
 from __future__ import annotations
 
@@ -26,22 +16,7 @@ _rust_healpix = require_rust("healpix_ang2pix_rs")
 PLANET_RADIUS_M = PLANET_RADIUS_KM * 1000.0
 
 def ang2pix_nest_scalar(nside: int, order: int, lon_rad: float, lat_rad: float) -> int:
-    """Standard z/phi HEALPix nested-scheme pixel lookup (Gorski et al. 2005's own
-    `ang2pix_nest`) for one point -- a hand-rolled reimplementation of what
-    `astropy_healpix`'s compiled `lonlat_to_healpix` already does, taken on despite this
-    module's own prior docstring caution about nested-scheme indexing being "notoriously easy
-    to get subtly wrong at base-pixel boundaries": validated bit-for-bit against
-    `astropy_healpix` across every pixel center at every `NSIDE_CHOICES` value (an exact
-    round-trip -- every pixel's own center must map back to itself) plus 200,000 uniformly-
-    sampled random sphere points per nside, zero mismatches (see
-    unit_tests/v2/test_healpix_grid.py's own regression test). Exists purely for speed: this
-    was `semi_lagrangian_advect`'s single costliest call (profiling showed ~700us/call going
-    through astropy's own Quantity-wrapped, single-threaded path). A scalar function (not
-    array-in/array-out) so `fluid_dynamics_healpix._semi_lagrangian_advect_kernel` can inline
-    it directly inside its fallback per-pixel loop -- fusing offset/normalize/lon-lat/pixel-lookup
-    into one pass instead of allocating separate (npix,)/(npix, 3) intermediates and making a
-    second jitted call for this step alone (`_ang2pix_nested_kernel` below still wraps this
-    as a fallback array lookup for `HealpixGrid.ang2pix`, which prefers Rust when available)."""
+    """HEALPix nested pixel index for one point in the scalar lookup path."""
     two_pi = 2.0 * np.pi
     half_pi = np.pi / 2.0
     z = np.sin(lat_rad)
@@ -240,13 +215,7 @@ def build(nside: int, planet_radius_m: float = PLANET_RADIUS_M) -> HealpixGrid:
         pixel_area_m2=pixel_area_m2,
         east=east,
         north=north,
-        # float32 (not float64, despite the float64 math above) -- these feed directly into
-        # fluid_dynamics_healpix.gradient's per-substep hot loop against u/v/eta/... state
-        # that ocean_cfd.py/atmosphere_cfd.py already keep float32 throughout (mirroring
-        # v1's own fluid_dynamics.py discipline, see that module's dtype comment); leaving
-        # these float64 silently promoted every gradient/laplacian/divergence call's output
-        # back to float64 regardless of the input field's own dtype, doubling memory traffic
-        # through the exact loop profiling identified as this solver's single biggest cost.
+        # The native wind and CFD stencils share float32 geometry to limit memory traffic.
         neighbour_dx_m=neighbour_dx_m.astype(np.float32),
         neighbour_dy_m=neighbour_dy_m.astype(np.float32),
         gradient_inv=gradient_inv.astype(np.float32),
@@ -268,11 +237,7 @@ def resample_from_equirect(grid: HealpixGrid, field_hw: np.ndarray, lat_deg_rows
 
 
 def resample_to_equirect(grid: HealpixGrid, field_pix: np.ndarray, height: int, width: int) -> np.ndarray:
-    """The reverse of `resample_from_equirect` -- HEALPix `(npix,)` values onto a fresh
-    `(H, W)` equirectangular grid, nearest-pixel lookup via `ang2pix`. This is the seam
-    `climate.py`'s `resample_uv_to_equirect` (added to both v1 and v2 CFD state classes)
-    calls so `compute_climate`'s render/erosion grid stays equirectangular and oblivious to
-    which grid actually produced the wind/current field it's reading."""
+    """Sample the nearest HEALPix value at each latitude–longitude cell centre."""
     lat_deg = 90.0 - (np.arange(height) + 0.5) * (180.0 / height)
     lon_deg = (np.arange(width) + 0.5) * (360.0 / width) - 180.0
     lat_grid, lon_grid = np.meshgrid(np.radians(lat_deg), np.radians(lon_deg), indexing="ij")

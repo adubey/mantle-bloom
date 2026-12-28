@@ -36,6 +36,10 @@ Here the ocean is a thin upper layer of water on the planet's coastal-grid cells
 
 The reason is the same bargain as in [Wind and rain](wind-and-rain.md): the basins themselves are being rebuilt by plate motion, so the currents must be cheap enough to redraw whenever a strait opens or a sea closes. The spin-up is kept short and runs on an equal-area grid like the winds and rain so a moving world can still afford to resolve it. That ocean grid is coarser than the map you see, so its currents and sea temperature are smoothly blended onto the climate grid rather than drawn as coarse blocks. A higher-resolution ocean solver is available as a birth choice in the Generate World dialog; it resolves sharper coastal currents at a higher solve cost.
 
+If the ocean grid is too coarse to connect any water cells, the model tries the finer
+moisture grid. If no two ocean cells share an edge there either, the water stays still
+and the sea surface keeps its local baseline temperature.
+
 ## Tidal mixing
 
 Earth's own tides are already built into how the ocean is tuned. If a world has

@@ -12,8 +12,6 @@ from dataclasses import dataclass
 from functools import lru_cache
 
 import numpy as np
-from scipy import sparse
-from scipy.sparse import linalg as spla
 
 from .. import healpix_faces, healpix_grid, planet
 
@@ -327,84 +325,3 @@ def solve_ocean_spinup(
     n_steps = max(1, int(np.ceil(total_s / dt_s)))
     solver.step(n_steps, total_s / n_steps)
     return read_state(solver, include_surface_velocity=include_surface_velocity)
-
-
-def solve_steady_sst_implicit(
-    mesh: OceanMesh,
-    u_surf_east: np.ndarray,
-    u_surf_north: np.ndarray,
-    wind_east: np.ndarray,
-    wind_north: np.ndarray,
-    sst_eq_c: np.ndarray,
-    *,
-    tau_equator_days: float = 90.0,
-    tau_pole_days: float = 240.0,
-    diffusivity_m2_s: float = 5.0e3,
-    westerly_fetch_coeff: float = 0.04,
-    prograde: bool = True,
-) -> np.ndarray:
-    """Solve steady-state advective-form donor-cell SST advection-diffusion on wet-wet faces (#234).
-
-    Combines the solved surface ocean current with a smooth mid-latitude storm-track
-    marine heat fetch (`sin^2(lat)` weighted, aligned with mid-latitude westerlies on
-    prograde planets or easterlies on retrograde RFC 0025 planets) while leaving
-    trade-wind western boundary currents untouched. Uses an exact M-matrix (discrete
-    maximum principle: zero new extrema, exact zero flux across coastlines).
-    """
-    n = mesh.n_wet
-    u_se = np.asarray(u_surf_east, dtype=np.float64)
-    u_sn = np.asarray(u_surf_north, dtype=np.float64)
-    we = np.asarray(wind_east, dtype=np.float64)
-    wn = np.asarray(wind_north, dtype=np.float64)
-    eq = np.asarray(sst_eq_c, dtype=np.float64)
-    for name, arr in (
-        ("u_surf_east", u_se), ("u_surf_north", u_sn),
-        ("wind_east", we), ("wind_north", wn), ("sst_eq_c", eq),
-    ):
-        if arr.shape != (n,):
-            raise ValueError(f"{name} must have shape ({n},), got {arr.shape}")
-        if not np.all(np.isfinite(arr)):
-            raise ValueError(f"{name} contains non-finite values")
-    if not np.isfinite(diffusivity_m2_s) or diffusivity_m2_s < 0.0:
-        raise ValueError("diffusivity_m2_s must be finite and >= 0")
-    if not np.isfinite(westerly_fetch_coeff) or westerly_fetch_coeff < 0.0:
-        raise ValueError("westerly_fetch_coeff must be finite and >= 0")
-    if not np.isfinite(tau_equator_days) or tau_equator_days <= 0.0:
-        raise ValueError("tau_equator_days must be finite and > 0")
-    if not np.isfinite(tau_pole_days) or tau_pole_days <= 0.0:
-        raise ValueError("tau_pole_days must be finite and > 0")
-    if mesh.n_faces == 0:
-        return eq.copy()
-
-    ci = mesh.cell_i
-    cj = mesh.cell_j
-    area = mesh.area_m2
-
-    sin2 = np.sin(mesh.lat_rad) ** 2
-    tau_d = float(tau_equator_days) + (float(tau_pole_days) - float(tau_equator_days)) * sin2
-    inv_tau = 1.0 / (np.maximum(tau_d, 1.0) * SECONDS_PER_DAY)
-
-    # Smooth gate selecting the mid-latitude storm-track wind direction (westerly on prograde planets).
-    dir_sign = 1.0 if prograde else -1.0
-    storm_gate = 0.5 * (1.0 + np.tanh(dir_sign * we / 2.0))
-    fetch = float(westerly_fetch_coeff) * sin2 * storm_gate
-    u_adv = u_se + fetch * we
-    v_adv = u_sn + fetch * wn
-
-    vec_i = u_adv[ci, None] * mesh.east_xyz[ci] + v_adv[ci, None] * mesh.north_xyz[ci]
-    vec_j = u_adv[cj, None] * mesh.east_xyz[cj] + v_adv[cj, None] * mesh.north_xyz[cj]
-    un = 0.5 * (np.sum(vec_i * mesh.normal_xyz, axis=-1) + np.sum(vec_j * mesh.normal_xyz, axis=-1))
-
-    pos = un >= 0.0
-    q_pos = mesh.length_m[pos] * un[pos] / area[cj[pos]]
-    q_neg = mesh.length_m[~pos] * (-un[~pos]) / area[ci[~pos]]
-    df_i = float(diffusivity_m2_s) * mesh.length_m / (mesh.distance_m * area[ci])
-    df_j = float(diffusivity_m2_s) * mesh.length_m / (mesh.distance_m * area[cj])
-
-    diag = np.arange(n)
-    rows = np.concatenate([diag, cj[pos], cj[pos], ci[~pos], ci[~pos], ci, ci, cj, cj])
-    cols = np.concatenate([diag, cj[pos], ci[pos], ci[~pos], cj[~pos], ci, cj, cj, ci])
-    vals = np.concatenate([inv_tau, q_pos, -q_pos, q_neg, -q_neg, df_i, -df_i, df_j, -df_j])
-    mat = sparse.coo_matrix((vals, (rows, cols)), shape=(n, n)).tocsc()
-    rhs = inv_tau * eq
-    return np.asarray(spla.spsolve(mat, rhs), dtype=np.float64)

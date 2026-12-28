@@ -253,19 +253,6 @@ def test_build_node_pixel_index_query_matches_cktree_for_nodes_that_own_their_pi
     assert np.array_equal(idx, tree_idx)
 
 
-def test_native_stencils_preserve_nonstandard_grid_precision(monkeypatch):
-    grid = healpix_grid.build(2)
-    grid.neighbour_dx_m = grid.neighbour_dx_m.astype(np.float64)
-    field = np.random.default_rng(1045).normal(size=grid.npix)
-    expected = fdh._gradient_kernel(field, grid.neighbours, grid.neighbour_valid, grid.neighbour_dx_m, grid.neighbour_dy_m, grid.gradient_inv)
-    class NoNative:
-        def cfd_stencil_f64_rs(self, *args):
-            raise AssertionError("nonstandard grid must use the existing fallback")
-    monkeypatch.setattr(fdh, "_rust_cfd", NoNative())
-    for actual, reference in zip(fdh.gradient(field, grid), expected, strict=True):
-        np.testing.assert_array_equal(actual, reference)
-
-
 def test_native_stencil_rejects_unknown_operation_for_both_dtypes():
     grid = healpix_grid.build(2)
     for dtype, kernel in ((np.float32, fdh._rust_cfd.cfd_stencil_rs), (np.float64, fdh._rust_cfd.cfd_stencil_f64_rs)):

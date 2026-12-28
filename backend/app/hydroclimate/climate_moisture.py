@@ -5,10 +5,10 @@ from dataclasses import dataclass, replace
 from functools import lru_cache, partial
 
 import numpy as np
-from scipy.sparse import coo_matrix, csr_matrix, diags
-from scipy.sparse.linalg import cg
+from scipy.sparse import csr_matrix
 
 from .. import planet
+from .._native import require_rust
 from ..healpix_faces import build_transport_faces
 from ..healpix_grid import HealpixGrid, build
 from . import lfpm
@@ -21,6 +21,8 @@ from .climate_wind import (
 )
 from .lfpm_remap import area_remap, parent_transfer_residual, prolong
 from .lfpm_transport import DualTransport, outward, prepare_dual_transport
+
+_rust = require_rust("project_column_winds_rs")
 
 SECONDS_PER_YEAR = 365.25 * 86400.0
 AIR_DENSITY_KG_M3 = planet.EARTH_AIR_DENSITY_KG_M3
@@ -117,8 +119,6 @@ class MoistureGridGeometry:
     coarse: HealpixGrid
     target_shape: tuple[int, int]
     transport: DualTransport
-    continuity_incidence: csr_matrix
-    continuity_laplacian: csr_matrix
     convergence_ring: np.ndarray
     ring_latitudes: np.ndarray
     ring_groups: np.ndarray
@@ -178,22 +178,13 @@ def build_moisture_geometry(
     transport = prepare_dual_transport(
         coarse, build_transport_faces(coarse.nside, planet_radius_m=planet_radius_m), east, north,
     )
-    pairs = transport.pairs[transport.adv_indices]
-    edge_ids = np.arange(len(pairs))
-    incidence = coo_matrix(
-        (np.r_[np.ones(len(pairs)), -np.ones(len(pairs))],
-         (np.r_[pairs[:, 0], pairs[:, 1]], np.tile(edge_ids, 2))),
-        shape=(coarse.npix, len(pairs)),
-    ).tocsr()
-    reduced_incidence = incidence[:-1]
-    laplacian = (reduced_incidence @ reduced_incidence.T).tocsc()
     ring = sample_ring_neighbors(coarse, east, north, 500.0, angular_radius=planet.RELIEF_RING_RAD)
     latitudes, groups = np.unique(coarse.lat_rad, return_inverse=True)
     mass_map, target_areas = area_remap(fine, target_shape)
     for array in (ring, latitudes, groups, target_areas, mass_map.data, mass_map.indices, mass_map.indptr):
         array.flags.writeable = False
     return MoistureGridGeometry(
-        fine, coarse, target_shape, transport, incidence, laplacian, ring, latitudes, groups, mass_map, target_areas,
+        fine, coarse, target_shape, transport, ring, latitudes, groups, mass_map, target_areas,
     )
 
 
@@ -350,34 +341,12 @@ def _project_column_winds(
     upper_mass: float,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Balance the two horizontal air fluxes and return the lower-to-upper flux."""
-    indices = geometry.transport.adv_indices
-    incidence = geometry.continuity_incidence
-    low_flux = low_rates[indices, 0] - low_rates[indices, 1]
-    high_flux = high_rates[indices, 0] - high_rates[indices, 1]
-    low_diffusion = np.minimum(low_rates[indices, 0], low_rates[indices, 1])
-    high_diffusion = np.minimum(high_rates[indices, 0], high_rates[indices, 1])
-    total_divergence = incidence @ (lower_mass * low_flux + upper_mass * high_flux)
-    rhs = total_divergence[:-1]
-    diagonal = geometry.continuity_laplacian.diagonal()
-    potential, info = cg(
-        geometry.continuity_laplacian, rhs, M=diags(1.0 / diagonal), rtol=1e-10, atol=0.0, maxiter=6000,
+    transport = geometry.transport
+    upward = _rust.project_column_winds_rs(
+        geometry.coarse.npix, transport.pairs, transport.adv_indices,
+        low_rates, high_rates, lower_mass, upper_mass,
     )
-    if info != 0:
-        raise RuntimeError(f"moisture column wind balance did not converge: {info}")
-    correction = geometry.continuity_incidence[:-1].T @ potential
-    total_mass = lower_mass + upper_mass
-    low_flux -= correction / total_mass
-    high_flux -= correction / total_mass
-    lower_divergence = incidence @ (lower_mass * low_flux)
-    residual = incidence @ (lower_mass * low_flux + upper_mass * high_flux)
-    scale = max(float(np.max(np.abs(total_divergence))), 1e-30)
-    if float(np.max(np.abs(residual))) / scale >= 1e-8:
-        raise RuntimeError("moisture column wind balance residual exceeds tolerance")
-    low_rates[indices, 0] = low_diffusion + np.maximum(low_flux, 0.0)
-    low_rates[indices, 1] = low_diffusion + np.maximum(-low_flux, 0.0)
-    high_rates[indices, 0] = high_diffusion + np.maximum(high_flux, 0.0)
-    high_rates[indices, 1] = high_diffusion + np.maximum(-high_flux, 0.0)
-    return low_rates, high_rates, -lower_divergence
+    return low_rates, high_rates, upward
 
 
 def _solve_layered_season(

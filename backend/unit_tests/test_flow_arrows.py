@@ -195,7 +195,7 @@ def test_coast_weight_reaches_cells_next_to_land_on_a_coarse_grid():
 
 
 def test_currents_turn_along_a_coast_in_the_models_hemisphere_sense():
-    # climate._deflect_into_coast sends flow that meets land along the coast: clockwise around
+    # The tracer sends flow that meets land along the coast: clockwise around
     # the land in the north, anticlockwise in the south. Flow striking a coast that faces west
     # therefore turns south in the northern hemisphere and north in the southern one. The
     # arrows must show that turn rather than stop at the coast.

@@ -361,3 +361,29 @@ def test_evaporation_rate_does_not_change_with_pressure_at_fixed_gravity(forcing
     assert np.any(rates[0] > 0)
     for other in rates[1:]:
         np.testing.assert_allclose(other, rates[0], rtol=1e-12)
+
+
+def test_native_column_wind_projection_only_corrects_advective_faces():
+    # Removing the mean flux leaves opposite flows on the first edge and
+    # only diffusion on the second. The third edge carries diffusion alone.
+    pairs = np.array([[0, 1], [1, 2], [0, 2]], dtype=np.int64)
+    low = np.array([[2., 1.], [5., 4.], [3., 3.]])
+    high = np.array([[6., 3.], [7., 6.], [2., 2.]])
+    upward = climate_moisture._rust.project_column_winds_rs(
+        3, pairs, np.array([0, 1], dtype=np.int64), low, high, 1., 1.,
+    )
+    np.testing.assert_allclose(low, [[1., 2.], [4., 4.], [3., 3.]])
+    np.testing.assert_allclose(high, [[4., 3.], [6., 6.], [2., 2.]])
+    np.testing.assert_allclose(upward, [1., -1., 0.], atol=1e-14)
+
+
+@pytest.mark.parametrize("indices", [[0, 0], [-1], [3]])
+def test_native_column_wind_rejects_bad_face_indices_without_changing_rates(indices):
+    pairs = np.array([[0, 1], [1, 2], [0, 2]], dtype=np.int64)
+    low, high = np.ones((3, 2)), np.full((3, 2), 2.)
+    with pytest.raises(ValueError, match="face index"):
+        climate_moisture._rust.project_column_winds_rs(
+            3, pairs, np.array(indices, dtype=np.int64), low, high, 1., 1.,
+        )
+    np.testing.assert_array_equal(low, 1.)
+    np.testing.assert_array_equal(high, 2.)
