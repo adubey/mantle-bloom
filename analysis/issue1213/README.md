@@ -24,7 +24,7 @@ reads. Offer Start immediately and Retry if loading fails.
 | 2. Predict | “We’ll take away 1,000 metres of rock at the summit. How far will the **base of the crust** rise there?” Enter a guess in metres, including zero. | Save the guess before revealing any change. |
 | 3. Remove rock | Move **Rock removed at the summit** from 0 to 1,000 m in 250 m steps. Overlay the original surface, keep the water line fixed and show the change at the base on a separate displacement scale. | The 1,000 m result is on screen. |
 | 4. Compare and explain | Show the card below. Ask the student to explain why the summit and base moved in different directions in one sentence. | A sentence has been entered. |
-| 5. Explore | Try any of the five settings, putting rock back or taking it away. Can the ground rise without the shoreline moving to another pair of samples? | Done ends the run. |
+| 5. Explore | Try any of the five settings. Compare 500 m and 750 m of removal. Does the ground at the 52 km marker rise? Does the shoreline move to another pair of samples? | Done ends the run. |
 
 **Example of the on-screen card** with an illustrative student response
 
@@ -75,6 +75,10 @@ ground moves solely because the plate bends. At 52 km that removes about
 | 500 | 39 | 581 | 56–60 |
 | 750 | 58 | 351 | 56–60 |
 | 1,000 | 78 | 120 | 60–64 |
+
+The table rounds each column independently, so differences calculated from
+the displayed heights can be off by 1 m. From 500 to 750 m of removal, the marker rises from
+about 17 to 29 m above water while the shore stays in the 56–60 km interval.
 
 Read from the right-hand sea toward land to the first sample above zero.
 Report that sample and its wet neighbour. If the interval repeats, report
