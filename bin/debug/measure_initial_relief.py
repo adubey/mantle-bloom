@@ -39,7 +39,10 @@ import json
 import time
 from pathlib import Path
 
-from experiment_threads import QUERY_WORKERS
+if __package__:
+    from .experiment_threads import QUERY_WORKERS
+else:
+    from experiment_threads import QUERY_WORKERS
 
 import numpy as np
 from scipy.sparse import coo_matrix, csr_matrix

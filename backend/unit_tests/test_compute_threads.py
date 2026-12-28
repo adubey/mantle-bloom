@@ -203,3 +203,26 @@ def test_desktop_resolves_option_before_startup(monkeypatch):
     monkeypatch.setattr(os, "environ", dict(os.environ, MANTLE_BLOOM_THREADS="bad"))
     with pytest.raises(StopIteration):
         desktop.main()
+
+
+@pytest.mark.parametrize("module", [
+    "measure_initial_relief", "measure_plate_layout", "render_craton_map",
+    "rfc0022_g3_current_bands", "rfc0022_g4_coupled",
+])
+@pytest.mark.parametrize("as_module", [True, False])
+def test_diagnostics_start_as_modules_and_files(module, as_module):
+    env = dict(os.environ, PYTHONPATH=str(ROOT / "backend"), MANTLE_BLOOM_THREADS="2")
+    args = ["-m", f"bin.debug.{module}"] if as_module else [f"bin/debug/{module}.py"]
+    subprocess.run([sys.executable, *args, "--help"], cwd=ROOT, env=env, check=True, stdout=subprocess.DEVNULL)
+
+
+@pytest.mark.parametrize(("limit", "outer", "native"), [("auto", 4, 2), ("1", 1, 1), ("3", 1, 3)])
+def test_wind_diagnostics_do_not_stack_seasons_on_native_workers(limit, outer, native):
+    env = dict(os.environ, PYTHONPATH=str(ROOT / "bin/debug"), MANTLE_BLOOM_THREADS=limit, RAYON_NUM_THREADS="2")
+    code = """
+import rfc0022_runtime as runtime
+import rfc0022_healpix_native as probe
+print(runtime.EXPERIMENT_WORKERS, probe.EXPERIMENT_WORKERS, runtime.rust.simulation_pool_threads())
+"""
+    result = subprocess.check_output([sys.executable, "-c", code], env=env, text=True)
+    assert result.strip() == f"{outer} {outer} {native}"

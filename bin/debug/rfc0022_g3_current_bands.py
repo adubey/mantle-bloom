@@ -17,15 +17,16 @@ from __future__ import annotations
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor
-from experiment_threads import EXPERIMENT_WORKERS
 import json
 from pathlib import Path
 import sys
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from experiment_threads import EXPERIMENT_WORKERS
+
 import numpy as np
 from scipy.spatial import cKDTree
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
 from rfc0022_g3_worlds import (  # noqa: E402
     KNOWN_TUNING_SEEDS, WorldExperiment, _base_params, world_module,
 )

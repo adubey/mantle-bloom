@@ -28,7 +28,6 @@ from __future__ import annotations
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor
-from experiment_threads import EXPERIMENT_WORKERS
 import dataclasses
 import hashlib
 import json
@@ -38,10 +37,12 @@ import platform
 import sys
 import time
 
+sys.path.insert(0, str(Path(__file__).parent))
+from experiment_threads import EXPERIMENT_WORKERS
+
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(Path(__file__).parent))
 
 from replay_lib import load_replay, run_replay  # noqa: E402
 

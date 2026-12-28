@@ -34,7 +34,10 @@ import argparse
 import sys
 from pathlib import Path
 
-from experiment_threads import QUERY_WORKERS
+if __package__:
+    from .experiment_threads import QUERY_WORKERS
+else:
+    from experiment_threads import QUERY_WORKERS
 
 import numpy as np
 from PIL import Image, ImageDraw
