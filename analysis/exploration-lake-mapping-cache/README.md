@@ -43,7 +43,7 @@ The stable-basin regression counted 34 builds across two solves on the control a
 
 ## How to reproduce
 
-Use the local investigation commit `5bea179b` on `codex/exploration-animation-combined` for both runs. Build its browser bundle once using the command in the profiler's docstring at `bin/debug/profile_combined.py`. From that profiler worktree, set `TREE` to the absolute control or candidate checkout, `SAVE` to the appropriate input, `OUT` to a fresh capture directory and `FRAMES` to 5 for generated or 3 for Earth. Check the compute budget before each arm. The harness asserts that the loaded simulator comes from the selected checkout.
+Use the [recording harness](../../bin/debug/profile_combined.py) and [comparison script](../../bin/debug/compare_animation_exact.py) in this branch for both versions. On macOS with Chrome installed, build the bundle once using the command in the recording harness docstring. From this worktree, set `CAP` to a private capture directory, `TREE` to the absolute control or candidate checkout, `SAVE` to the appropriate input, `OUT` to a fresh subdirectory of `CAP` named as in the capture table and `FRAMES` to 5 for generated or 3 for Earth. Check the compute budget before each arm. The harness asserts that the loaded simulator comes from the selected checkout.
 
 ```sh
 PYTHONHASHSEED=0 PROFILE_EXACT=1 PYTHONPATH="$TREE/backend" \
@@ -60,7 +60,7 @@ The benchmark covers the local animation API, browser recorder, WebGL drawing, P
 
 Starting at `e11cd315`, compare a detached main worktree with only the mapping optimization in another worktree. Design principle 2 favors sharing unchanged work. Principles 3 and 6 require keeping the same substeps, transitions, transfers and ledgers. No changes to climate, hydrology, controls or rendering are intended.
 
-Use the same two inputs and cadence as the detailed profiling runs on `4061aae3`, reloading each input for each arm.
+Use the two settled saves below at the original profiling cadence, reloading each input for each arm.
 
 | Save | Seed | SHA-256 | 10,000-year steps |
 | --- | ---: | --- | ---: |
