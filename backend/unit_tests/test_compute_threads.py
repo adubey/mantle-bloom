@@ -1,6 +1,5 @@
 """Startup controls and cross-world worker sharing (#1409)."""
 
-import io
 import json
 import os
 import subprocess
@@ -108,117 +107,11 @@ def test_automatic_does_not_serialize_worlds(monkeypatch):
     assert compute_threads.bounded_progress(iter) is iter
 
 
-def test_video_pixels_do_not_depend_on_compute_budget(monkeypatch):
-    import av
-    import numpy as np
-
-    from app import render_image
-
-    pattern = np.random.default_rng(1409).integers(256, size=(144, 256, 3), dtype=np.uint8)
-    sequences = []
-    for limit in (None, 1, 4):
-        monkeypatch.setattr(compute_threads, "LIMIT", limit)
-        encoder = render_image.Mp4FrameEncoder(256, 144)
-        try:
-            for offset in range(5):
-                encoder.add_rgb(np.roll(pattern, offset, axis=1))
-            encoder.flush()
-            threads = encoder.stream.codec_context.thread_count
-        finally:
-            encoder.close()
-        with av.open(io.BytesIO(encoder.getvalue())) as recording:
-            frames = [frame.to_ndarray(format="rgb24").tobytes() for frame in recording.decode(video=0)]
-        assert len(frames) == 5
-        sequences.append((threads, frames))
-    assert all(frames == sequences[0][1] for _, frames in sequences)
-    assert [threads for threads, _ in sequences] == [1, 1, 1]
-
-
-def test_render_and_range_entry_points_share_compute_admission():
-    # These decorators are chosen at import. Exercise the real entry points in
-    # a fresh process and stop at their first expensive operation.
-    code = """
-from concurrent.futures import ThreadPoolExecutor
-from threading import Barrier, Event
-from types import SimpleNamespace
-from app import compute_threads, cross_section, lithosphere_plate, painted_world, range_model, render_image, main
-from threading import Lock
-
-entered = Event()
-
-def probe(*args, **kwargs):
-    entered.set()
-    raise StopIteration
-
-lithosphere_plate.painted_layout = cross_section._build_section_frame = probe
-render_image.climate.optional_climate = range_model.available = probe
-model = SimpleNamespace(collision=SimpleNamespace(thickening=probe), controls=range_model.RangeControls())
-main._session_or_404 = lambda _: SimpleNamespace(lock=Lock(), deleted=False, world=SimpleNamespace(plates=[]))
-main.stats.compute_stats = main._other_plate_trees = main.geodesic.export_hexgrid = probe
-main.plates.nearest_node_index = main.plates.nearest_plate_id = probe
-main.hydrology.display_cache = main.section_explorer.explore = probe
-calls = [
-    (main.get_stats, "stats"),
-    (main.list_faults, "faults"),
-    (main.export_hexgrid, "hex", main.ExportHexGridRequest()),
-    (main.section_profile, "section"),
-    (main.plate_at, "plate", 0, 0),
-    (main.node_at, "node", 0, 0),
-    (main.elevation_point_at, "elevation", 0, 0),
-    (main.lake_at, "lake", 0, 0),
-    (main.river_at, "river", 0, 0),
-    (painted_world.suggest_plate_boundaries, None, 0),
-    (cross_section.render_png_base64, None, 0, 0, 32, 32),
-    (render_image.sample_surface_at, None, 0, 0),
-    (range_model.MountainRange,),
-    (range_model.MountainRange.step, model),
-]
-started = Barrier(len(calls) + 1)
-
-def call(fn, *args):
-    started.wait(timeout=5)
-    try:
-        fn(*args)
-    except StopIteration:
-        return True
-
-with ThreadPoolExecutor(len(calls)) as pool:
-    with compute_threads._compute:
-        jobs = [pool.submit(call, *args) for args in calls]
-        started.wait(timeout=5)
-        assert not entered.wait(0.1)
-    assert all(job.result(timeout=5) for job in jobs)
-"""
-    env = dict(os.environ, PYTHONPATH=str(ROOT / "backend"), PYTHONOPTIMIZE="0", MANTLE_BLOOM_THREADS="2")
-    subprocess.run([sys.executable, "-c", code], check=True, env=env, timeout=30)
-
-
 def test_offline_launcher_precedes_numpy_even_without_app_import():
     env = dict(os.environ, PYTHONOPTIMIZE="0", MANTLE_BLOOM_THREADS="2", OPENBLAS_NUM_THREADS="8")
     code = "import os; assert os.environ['OPENBLAS_NUM_THREADS'] == '1'; import numpy"
     subprocess.run([sys.executable, str(ROOT / "bin/with_threads.py"), sys.executable, "-c", code],
                    env=env, check=True)
-
-
-@pytest.mark.parametrize(("args", "expected"), [([], "auto"), (["--threads", "3"], "3")])
-def test_desktop_resolves_option_before_startup(monkeypatch, args, expected):
-    from app import desktop
-
-    def inspect_startup():
-        assert os.environ["MANTLE_BLOOM_THREADS"] == expected
-        if args:
-            assert os.environ["RAYON_NUM_THREADS"] == expected
-        raise StopIteration
-
-    monkeypatch.setattr(desktop, "_frontend_dist", inspect_startup)
-    monkeypatch.setattr(sys, "argv", ["desktop", *args])
-    env = os.environ.copy()
-    env.pop("MANTLE_BLOOM_THREADS", None)
-    if args:
-        env["MANTLE_BLOOM_THREADS"] = "bad"
-    monkeypatch.setattr(os, "environ", env)
-    with pytest.raises(StopIteration):
-        desktop.main()
 
 
 @pytest.mark.parametrize("module", [

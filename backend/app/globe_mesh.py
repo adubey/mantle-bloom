@@ -25,7 +25,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 from scipy.ndimage import gaussian_filter1d
 
-from . import geometry, globe_mesh_core, node_sampling, render_image
+from . import elevation_palette, geometry, globe_mesh_core, node_sampling, render_image
 from .globe_mesh_core import (
     ATTRIBUTE_SECTIONS as ATTRIBUTE_SECTIONS,
     FAR_FROM_LAKE_M as FAR_FROM_LAKE_M,
@@ -340,8 +340,8 @@ def field_attributes(
 
 def _base_palette() -> dict:
     return {
-        "stops_m": render_image._ELEVATION_STOP_E.tolist(),
-        "stops_rgb": render_image._ELEVATION_STOP_RGB.tolist(),
+        "stops_m": elevation_palette._ELEVATION_STOP_E.tolist(),
+        "stops_rgb": elevation_palette._ELEVATION_STOP_RGB.tolist(),
         "lake_rgb": list(render_image.LAKE_COLOR_RGB),
         "sea_rgb": list(render_image.SEA_COLOR_RGB),
         "glacier_rgb": list(render_image.GLACIER_COLOR_RGB),
