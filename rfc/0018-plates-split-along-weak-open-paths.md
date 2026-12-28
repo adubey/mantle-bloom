@@ -644,7 +644,7 @@ any new design, threshold, sample or acceptance attempt.
      splits from new fragments. The damage pass runs on every plate, but only one
      split can be applied per step. Count skipped opportunities without mutating the
      run. Check whether the difference first appears in strain, line selection, eligibility
-     or scheduling. A larger number of allowed splits alone does not establish causation.
+     or scheduling. Compare skipped opportunities with later completions before attributing the gap to this cap.
    - **Decision.** Compare each seed against its 1 Myr count. A zero baseline requires
      zero at half steps. If both are zero, report no evidence about a nonzero rate.
      If the difference exceeds 20%, isolate the cause and test the smallest correction
@@ -652,7 +652,7 @@ any new design, threshold, sample or acceptance attempt.
      If all three converge, record whether the historical effect persists under its
      original controls and proceed without a speculative fix. If the sample has no
      events, measure the other two stage 1 worlds before drawing a conclusion.
-     Report uncertainty and the great-circle response separately. D3 remains binding.
+     Report uncertainty and the great-circle response separately. D3 remains binding. Report D2’s realism scores at both step sizes on the D3 subset.
    - **Line check (before any stepping search).** On the 20 development worlds at 0 Myr, and
      after 50 Myr of plates-only stepping with the great-circle control at 1 Myr steps, compute
      every eligible plate's rift line (step 3) without straining anything. Report the smaller
@@ -708,8 +708,8 @@ any new design, threshold, sample or acceptance attempt.
    - **Shadow shell.** During confirmation, solve the thin shell in shadow every 10 Myr.
      Report D0's statistics for C on evolving worlds. Investigate a drop below the D0
      thresholds under the load falsification rule before proceeding to D2.
-   - **Resolution.** Repeat the leading setting on the five stage 1 seeds at half the default
-     node density. Median onset-to-breakup duration must stay within 25% of the default-density
+   - **Resolution.** Repeat the leading setting on the five stage 1 seeds at half the
+     default node density. Median onset-to-breakup duration must stay within 25% of the default-density
      value, or tip speed is following the grid. Onset width is not compared: a band cannot be
      narrower than a cell, so it is 125 km at default density and 177 km at half density by
      construction (see Starting values). It is reported at both densities and scored against its
@@ -746,7 +746,8 @@ any new design, threshold, sample or acceptance attempt.
    must stay within 2% of the paired great-circle control. Record timing noise. Measure
    recorder cost separately. Require craton loss of at most 2% per Gyr and 10–40 plates
    at every output.
-   Repeat both methods at 0.5 Myr on those seeds for the same duration. Compare rift-line
+   Repeat both methods at 0.5 Myr on those seeds for the same duration. For D2
+   sensitivity, repeat the plates-only comparison on this subset at 0.5 Myr too. Compare rift-line
    results per seed at common times. Keep plate count, craton loss, tiny-breakup share,
    breakup count and median rift duration within 20% of the 1 Myr results. For a zero
    reference require zero at half steps. Missing durations are unevaluable.
@@ -885,7 +886,7 @@ in a shared projection and legend.
 - **Healing.** One thermal time constant stands in for lithospheric cooling and strengthening.
   The permanent part stands in for fault damage.
 - **Plume load.** `N_plume` is a design choice; plume weakening already exists (RFC 0007).
-- **Sutures.** Belts carry inherited weakness. The model has no separate suture field.
+- **Sutures.** Belts carry inherited weakness. The rift strength calculation has no separate suture field.
   Do not double-count belts as sutures. #804 concerned the retired graph-cut search.
 - **Oceanic columns.** The model's reference oceanic crust (`REFERENCE_HC_OCEANIC_M`, 11 km)
   reaches the 5 km floor after a strain of about 0.79, against about 1.95 for 35 km continental
@@ -919,6 +920,9 @@ in a shared projection and legend.
 
 ### 2026-12-27 — Validate the shipped method under slab-driven flow
 
+[Revision PR #1398](https://github.com/adubey/mantle-bloom/pull/1398) records the
+[impact on existing work](#impact-on-existing-work).
+
 The owner stopped [#888's prototype search](https://github.com/adubey/mantle-bloom/issues/888#issuecomment-6962738632)
 and transferred tuning to RFC 0021. The production port changed plume handling, flank
 transfer and plate order. The [production scores](../analysis/issue888/rift-lines-baseline/README.md)
@@ -946,7 +950,7 @@ measure plate motion under the new forces. They do not establish rift realism or
 | [#957](https://github.com/adubey/mantle-bloom/issues/957) and [#995](https://github.com/adubey/mantle-bloom/issues/995) | Superseded | [#1172](https://github.com/adubey/mantle-bloom/issues/1172) owns the force model. This RFC owns the rift targets. |
 
 **2026-11-15 — the `k_cap` search range extends down to 0.1 (revision after the #888 line check).** D1's line check on the 20
-development worlds ([`analysis/issue888/`](../analysis/issue888/README.md)) measured the section load `Λ`
+development worlds ([`analysis/issue888/`](https://github.com/adubey/mantle-bloom/blob/90f55a29c13a1a2cb4f88ad9c11a09dab31f111c/analysis/issue888/README.md)) measured the section load `Λ`
 on 581 rift lines at 0 and 50 Myr: median 0.08, with 4% of continental lines and 28% of oceanic lines at or above
 `Λ_grow = 0.3`; the median continental line is at 0.04. Growth starts when `Λ / Λ_grow` passes 1 and `Λ` scales as
 `1 / k_cap`, so the median continental line starts only if `k_cap × Λ_grow` is below about 0.04. The RFC's ranges
@@ -972,7 +976,7 @@ whatever the parameters are. The owner chose to drop width from the comparison (
 | Realism target: onset width | 100–150 km | 100–150 km at default node density; reported at half density | Same |
 
 **2026-11-15 — integrator and mesh-spacing corrections (revision after the #888 D1 checks).** D1's
-integration and propagation checks ([`analysis/issue888/`](../analysis/issue888/README.md),
+integration and propagation checks ([`analysis/issue888/`](https://github.com/adubey/mantle-bloom/blob/90f55a29c13a1a2cb4f88ad9c11a09dab31f111c/analysis/issue888/README.md),
 [PR #890](https://github.com/adubey/mantle-bloom/pull/890)) found:
 
 - **The integrator as written fails the integration check.** At the starting rate, steps of 0.5
