@@ -121,3 +121,18 @@ def test_apply_volcanic_activity_erupting_grows_mineral_deposit_monotonically():
         prior = current.copy()
     assert np.any(prior > 0.0)  # at least one node actually erupted somewhere over 5 steps
     assert np.all(prior <= volcanism.MAX_MINERAL_DEPOSIT_M)
+
+
+def test_recorded_sources_have_no_effect_on_eruptions_or_material_accounts():
+    from app import surface_parity
+
+    worlds = [World(seed=0, plates=[_volcano_field(volcano_sources=bits)]) for bits in (0, 8)]
+    for world in worlds:
+        before = world.plates[0].collect("elevation")
+        volcanism.apply_volcanic_activity(world, years=500_000)
+        assert np.any(world.plates[0].collect("elevation") > before)
+    first, second = worlds
+    assert first.continental_material_ledger == second.continental_material_ledger
+    assert surface_parity.state_hash(first, exclude=("volcano_sources",)) == surface_parity.state_hash(
+        second, exclude=("volcano_sources",)
+    )

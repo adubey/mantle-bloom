@@ -76,6 +76,7 @@ from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
 
+from . import volcano_sources
 from . import cratons, geometry, lithosphere, rheology
 from .elevation_lines import (
     CRUST_TYPE_CONTINENTAL,
@@ -310,6 +311,7 @@ def read_line_plate(plate: object) -> LegacyPlate:
         raise ValueError(f"plate {state.get('_plate_id')!r}: line coordinates hold non-finite values")
     local = geometry.local_xyz(phi, theta) if len(phi) else np.zeros((0, 3))
     frame, omega, age_steps, internal_stress, crust_type = _plate_motion_state(state)
+    fields["volcano_sources"] = volcano_sources.history(fields)
     return LegacyPlate(
         plate_id=int(state["_plate_id"]),
         frame=frame,
@@ -823,8 +825,9 @@ def _cell_fields(
             out[name] = np.where(np.isfinite(earliest), earliest, spec.sentinel)
         elif spec.remap_class == RemapClass.MAJORITY_HISTORY:
             out[name] = majority_history(cell, values, weight, count, spec.sentinel)
-        elif spec.remap_class == RemapClass.BOOLEAN_PROVENANCE:
-            out[name] = np.bincount(cell, weights=values.astype(float), minlength=count) > 0.0
+        elif spec.remap_class in (RemapClass.BITSET, RemapClass.BOOLEAN_PROVENANCE):
+            out[name] = np.zeros(count, dtype=spec.dtype)
+            np.bitwise_or.at(out[name], cell, values)
         elif spec.remap_class == RemapClass.CATEGORICAL:
             out[name] = vote(values, weight)
         elif name in ("soil_mineral_content", "soil_organic_content"):
@@ -850,7 +853,7 @@ def _cell_fields(
         _, nearest = cKDTree(plate.local_xyz).query(lattice_points(face, i + 0.5, j + 0.5, n))
         for name, values in plate.fields.items():
             spec = SURFACE_FIELDS[name]
-            point_feature = spec.remap_class in (RemapClass.BOOLEAN_PROVENANCE, RemapClass.COUNTDOWN)
+            point_feature = spec.remap_class in (RemapClass.BOOLEAN_PROVENANCE, RemapClass.BITSET, RemapClass.COUNTDOWN)
             out[name][empty] = spec.default if point_feature else values[nearest]
     cratons.keep_belts_off_cratons(out)
 
@@ -950,8 +953,8 @@ def _stack_foreign(
             elif spec.remap_class == RemapClass.MAJORITY_HISTORY:
                 voted = majority_history(cell, values, node_area, count, spec.sentinel, own[name], area)
                 fields[name] = np.where(receiving, voted, own[name])
-            elif spec.remap_class == RemapClass.BOOLEAN_PROVENANCE:
-                fields[name] = own[name] | (np.bincount(cell, weights=values.astype(float), minlength=count) > 0.0)
+            elif spec.remap_class in (RemapClass.BITSET, RemapClass.BOOLEAN_PROVENANCE):
+                np.bitwise_or.at(fields[name], cell, values)
             elif name == "channel_depth" or spec.remap_class == RemapClass.COUNTDOWN:
                 np.maximum.at(fields[name], cell, values)
             elif spec.remap_class in (RemapClass.HISTORY, RemapClass.WRITE_ONCE_HISTORY):

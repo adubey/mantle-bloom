@@ -443,6 +443,7 @@ def _profile(world, catalog, selected, xyz, fields):
         "kind": site.kind, "id": site.number, "lower": site.lower, "pair": site.pair,
         "slip": site.slip, "active": site.active, "context": site.context, "dip": site.dip,
         "context_id": site.context_id,
+        **({"provenance": plates.volcano_provenance(world.plates, site.number)} if site.kind == "volcano" else {}),
         "footprint_km": site.footprint,
         "surface": surface.round(3).tolist(), "crust": crust.round(3).tolist(), "base": base.round(3).tolist(),
         "owners": owners, "slabs": _crossings(world, frame, catalog, surface, tree, fields),
@@ -453,23 +454,6 @@ def _profile(world, catalog, selected, xyz, fields):
         "settings": [{"position": _map_point(s.center), "kind": s.kind}
                      for s in {s.kind: s for s in reversed(catalog.settings)}.values()],
     }
-
-
-@dataclass
-class _ReadOnlyPlate:
-    """Avoid materialising unwritten sparse fields in the next save (#1318)."""
-
-    plate: plates.Plate
-
-    def __getattr__(self, name):
-        return getattr(self.plate, name)
-
-    def collect(self, name):
-        storage = getattr(self.plate, "_fields", None)
-        if storage is None or name in storage:
-            return self.plate.collect(name)
-        spec = self.plate.field_metadata()[name]
-        return np.full(self.plate.node_count(), spec.default, dtype=spec.dtype)
 
 
 def custom_site(lon: float, lat: float, bearing: float) -> Site:
@@ -485,7 +469,7 @@ def custom_site(lon: float, lat: float, bearing: float) -> Site:
 def explore(world, category: Category, index: int, cut: Site | None = None):
     """Return one coherent snapshot, even for worlds without any classified features."""
     world = copy.copy(world)
-    world.plates = [_ReadOnlyPlate(p) for p in world.plates]
+    world.plates = [plates.ReadOnlyPlate(p) for p in world.plates]
     xyz, fields, _ = cs._world_surface(world)
     if not len(xyz):
         raise ValueError("world has no active surface nodes")

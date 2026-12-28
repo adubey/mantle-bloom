@@ -303,3 +303,24 @@ def test_custom_cut_bearing(lat):
     assert np.linalg.norm(site.right) == pytest.approx(1)
     assert site.center @ site.right == pytest.approx(0)
     assert ex.bearing_deg(site.center, site.right) == pytest.approx(315)
+
+
+def test_grouped_volcano_keeps_its_own_history_when_plate_rotates_away_from_tail():
+    from app.world import World
+    from .quad_fixtures import quad_plate
+
+    plate = quad_plate(1, columns=range(2), n=1000, volcano_marker=True, volcano_sources=np.array([2, 1]),
+                       is_volcano=np.array([False, True]), volcano_active_years_remaining=np.array([0., 5.]))
+    point = plate.all_points_and_elevation()[0][1]
+    world = World(seed=0, plates=[plate], elapsed_years=5e6, mantle_plumes=[_live_head(point)])
+    plate._fields.pop("elevation", None)
+    before = {key: values.copy() for key, values in plate._fields.items()}
+    near = ex.explore(world, "volcano", 0)
+    assert near["context"] == "tail" and near["active"] and near["counts"]["volcano"] == 1
+    plate.rotate(np.diag([-1., -1., 1.]))
+    far = ex.explore(world, "volcano", 0)
+    assert far["context"] is None and far["position"] != near["position"]
+    assert far["provenance"] == near["provenance"] == {"marker": ["continental_arc"], "vent": ["unknown"]}
+    assert before.keys() == plate._fields.keys()
+    for key in before:
+        np.testing.assert_array_equal(before[key], plate._fields[key])

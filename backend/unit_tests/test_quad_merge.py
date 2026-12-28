@@ -814,3 +814,14 @@ def test_a_cratonic_receiver_is_never_left_a_belt_by_the_merge_vote():
     assert np.any(craton & stacked) and np.any(~craton & stacked)
     assert np.all(belt[craton] == BELT_UNMARKED_YEARS)
     assert np.all(belt[stacked & ~craton] == 3.0e8)
+
+
+@pytest.mark.parametrize("left,right,expected", [(1, 2, 3), (1, None, 5), (None, 2, 6)])
+def test_coincident_markers_union_known_and_unclassified_histories(left, right, expected):
+    keep, absorb = [_cap(i, np.eye(3), _direction(0.0)) for i in (1, 2)]
+    for plate, bits in ((keep, left), (absorb, right)):
+        plate.set_fields_on_plate(volcano_marker=np.ones(plate.node_count(), bool))
+        if bits is not None:
+            plate.set_fields_on_plate(volcano_sources=np.full(plate.node_count(), bits))
+    quad_merge.merge(keep, absorb, np.zeros((0, 3)))
+    assert np.all(keep.collect("volcano_sources") == expected)

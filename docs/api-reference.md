@@ -1058,7 +1058,9 @@ The JSON includes the session feed `revision`, `elapsed_years`, group `counts`, 
 `category` and `index`, site `kind`, `id`, `position` (longitude, latitude in degrees)
 and A-to-B `bearing` clockwise from north. These indices describe one snapshot and can
 change after a step. Volcano stops group flags in 150 km Cartesian cells. Their `context`
-reports a nearby setting within 150 km of a trace vertex or plume tail. `context_id` identifies the nearby front or plume. Cause is unknown.
+reports a nearby setting within 150 km of a trace vertex or plume tail. `context_id` identifies the nearby front or plume. For `kind: "volcano"`, `provenance` describes only the
+selected node, using the same fields as the volcano list below. Other flags in the group
+and the current setting contribute no evidence.
 
 - `surface`, `crust` and `base` are depths below sea level in km. Together with plate IDs
   in `owners`, they cover −300 through +300 km at 5 km intervals. Each item in `slabs`
@@ -1663,13 +1665,26 @@ Un-rotated/true-frame world positions; `active` is `true` only while a physical 
 Marker-only continental arc and hotspot-tail locations (`volcano_marker`, #1316) appear
 with `active: false` and add no elevation, crust, or eruption behaviour. Cross-sections
 render them as schematic dormant cutaways without altering sampled elevation or thickness.
-`[]` on a world with no volcanoes yet. `404` if no world has been generated yet.
+The two `provenance` arrays list distinct observations in the following order.
+
+* `marker` can contain `continental_arc`, `hotspot_tail`, and `unknown`.
+* `vent` can contain `decompression_melting` (melt through), `early_rift` (thinning
+  past the ignition threshold), `magmatic_opening` (a mostly magmatic new cell),
+  and `unknown`.
+
+An empty array means that flag is absent. A flag without evidence contributes
+`unknown`, including on older saves. Merged cells can carry several sources and
+an unknown contribution together. These are observations over the cell's history.
+They do not identify the cause of a particular eruption.
+
+The list is `[]` on a world with no volcanoes yet. `404` if no world has been generated yet.
 
 ```json
 {
   "elapsed_years": 12000000,
   "volcanoes": [
-    { "position": [-0.73, 0.15, -0.67], "active": false }
+    { "position": [-0.73, 0.15, -0.67], "active": false,
+      "provenance": { "marker": ["hotspot_tail"], "vent": [] } }
   ]
 }
 ```

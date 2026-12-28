@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Callable, NamedTuple
 import numpy as np
 from scipy.spatial import cKDTree
 
+from . import volcano_sources
 from . import geometry
 from .elevation_lines import (
     ELEV_CHANGE_COLLISION,
@@ -614,6 +615,7 @@ COLUMN_FIELDS = (
     "is_volcano",
     "volcano_active_years_remaining",
     "volcano_marker",
+    "volcano_sources",
     "elev_change_reason",
     "crust_type_code",
     "craton_crust_m",
@@ -1020,6 +1022,13 @@ def deform_columns(
     phase_budget.record(world, plate, "decompression_melting", checkpoint_hc, checkpoint_hm, codes0, hc, hm, crust_type_code, **budget_areas)
     _ignite_early_rift_volcanoes(world, plate.plate_id, rng_index, is_volcano, volcano_remaining, newly_below_rift_onset)
 
+    # Only newly accepted arc representatives have arc evidence. A prior
+    # marker can exclude a candidate regardless of its original source (#1415).
+    sources = volcano_sources.history(fields)
+    sources[volcano_marker & ~fields["volcano_marker"]] |= volcano_sources.ARC
+    sources[melting] |= volcano_sources.MELT
+    sources[newly_below_rift_onset] |= volcano_sources.EARLY_RIFT
+
     # Transform (strike-slip) pressure-ridge uplift: a modest, always-transpressional
     # bump on the transform band, kept as a direct elevation delta (like erosion's
     # own contributions) rather than an Hc change -- a strike-slip contact shoulders
@@ -1107,6 +1116,7 @@ def deform_columns(
         "is_volcano": is_volcano,
         "volcano_active_years_remaining": volcano_remaining,
         "volcano_marker": volcano_marker,
+        "volcano_sources": sources,
         "elev_change_reason": reason,
         "crust_type_code": crust_type_code,
         "craton_crust_m": new_craton,

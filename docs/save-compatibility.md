@@ -449,6 +449,14 @@ and small containers, one entry per plate (header scalars, cell keys, frames, an
 traces, magma parcels, quakes). Anything else in a world fails the save loudly instead
 of being dropped silently.
 
+All three profiles preserve the optional `volcano_sources` uint8 array (#1415).
+Bits 0–2 record continental arc, hotspot tail and unknown marker history.
+Bits 3–6 record decompression melting, early rift ignition, magmatic opening and
+unknown vent history. Missing arrays on v5 or pickle loads default to zero.
+`volcano_sources.history` gives each existing flag with no evidence its own unknown
+bit before inspection, a new observation or a union with known history. When both
+inputs lack the array the flags alone still encode unknown. No format bump is needed.
+
 Three profiles share the codec with different drop sets. The default
 (`save_world_bytes` -- what File > Save, checkpoints and diagnostics write) drops
 only the erosion cache and derived scratch: the erosion cache is overwritten whole

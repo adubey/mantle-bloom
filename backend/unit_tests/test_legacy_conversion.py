@@ -205,6 +205,7 @@ def test_point_features_and_history_are_neither_lost_nor_multiplied():
     report = legacy_conversion.convert_world_to_quad(world)
     quad = world.plates[2]
     assert int(quad.collect("is_volcano").sum()) == 1
+    np.testing.assert_array_equal(quad.collect("volcano_sources"), quad.collect("is_volcano") * 64)
     assert quad.collect("volcano_active_years_remaining")[quad.collect("is_volcano")][0] == 2.5e6
     created = quad.collect("node_created_years")
     assert created[created >= 0].min() == earliest
@@ -226,6 +227,7 @@ def test_every_surface_field_is_handled_by_the_transfer():
         RemapClass.INTENSIVE,
         RemapClass.CATEGORICAL,
         RemapClass.BOOLEAN_PROVENANCE,
+        RemapClass.BITSET,
         RemapClass.COUNTDOWN,
         RemapClass.CLOCK,
         RemapClass.HISTORY,

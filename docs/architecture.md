@@ -773,7 +773,8 @@ Each `Plate` (`backend/app/plates.py`) is:
   (persistent -- see simulation-model/lithosphere.md), `volcano_marker` (display-only
   provenance for sparse continental arc representatives and hotspot tails, never read by
   eruption or rift physics, and distinct from RFC 0006's proposed `arc_crust_m` crust tracer --
-  #1316) and the provenance fields -- is one
+  #1316) and `volcano_sources` (the observation byte decoded by `volcano_sources.py`
+  for the volcano list and section explorer) -- is one
   parallel array over the plate's cells, so it rotates with the plate for free, no advection
   scheme needed. Read fields with `Plate.collect` / `Plate.surface_nodes` and write them with
   `Plate.set_fields_on_plate`; a cell edit (insert, remove, refine, merge) carries every
