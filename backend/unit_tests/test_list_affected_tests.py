@@ -495,6 +495,8 @@ def boundary_repo(fake_repo) -> Path:
     _write(app / "desktop.py", "def run():\n    from .main import app\n")
     _write(app / "hosted.py", "VALUE = 1\n")
     _write(app / "hosted_worker.py", "VALUE = 1\n")
+    _write(app / "sub/__init__.py", "")
+    _write(app / "sub/wiring.py", "from .. import hosted as x\n")
     _write(fake_repo / "backend/unit_tests/test_main.py", "from app.main import app\n")
     _write(fake_repo / "backend/unit_tests/test_hosted.py", "from app import hosted\n")
     _write(fake_repo / "backend/unit_tests/test_worker.py",
@@ -534,6 +536,8 @@ def test_import_boundaries_accept_the_allowed_imports(boundary_repo):
      "test_a.py loads app.hosted"),
     ("unit_tests/test_a.py", 'ROUTE = "/x"\nCODE = f"from app import main\\nprint({ROUTE!r})\\n"\n',
      "test_a.py loads app.main"),
+    ("unit_tests/test_a.py", 'CODE = """\\n    from app import main\\n"""\n', "test_a.py loads app.main"),
+    ("unit_tests/test_a.py", 'CODE = "from app.sub.wiring import x"\n', "test_a.py loads app.hosted through sub.wiring"),
     ("unit_tests/test_a.py", "def broken(:\n", "test_a.py does not parse"),
     ("app/store.py", "def broken(:\n", "app/store.py does not parse"),
 ])

@@ -1,7 +1,7 @@
 """The elevation maps' hypsometric colours.
 
 A leaf, so code that only needs to colour a height (the section explorer's matching maps) does
-not import the renderer (#1184). `render_image` re-exports these names.
+not import the renderer (#1184). `render_image` imports `elevation_colors` from here.
 """
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ import numpy as np
 # backend/rust/src/render/raster.rs (enforced by unit_tests/test_render_rust.py;
 # frontend/src/elevationColor.ts was deleted). Deliberately no
 # stop here is pure (255, 255, 255) white, even at the highest peaks -- white is reserved
-# exclusively for actual ice cover (GLACIER_COLOR_RGB, applied as an overlay below) so it
+# exclusively for actual ice cover (render_image.GLACIER_COLOR_RGB, applied there as an overlay) so it
 # reads unambiguously as "glaciated," not "merely high/rocky."
 # The whole ocean ramp stays blue right up to the waterline: the 0 stop is a pale light
 # blue (shallowest water), and the sandy beach tan sits just above sea level (the +40 stop)

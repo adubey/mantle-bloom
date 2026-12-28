@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from app import elevation_palette, geometry, projections, render_image, _render_rust
+from app import _render_rust, elevation_palette, geometry, projections, render_image
 from app.hydroclimate import biomes, climate, sea_ice
 
 from .render_fixtures import stepped_world

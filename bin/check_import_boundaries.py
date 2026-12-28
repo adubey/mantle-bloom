@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import ast
 import sys
+import textwrap
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -94,12 +95,12 @@ def _string_sources(tree: ast.AST) -> list[str]:
     return found
 
 
-def _imports_in_source(source: str) -> set[str]:
+def _imports_in_source(source: str, known: set[str]) -> set[str]:
     """The `app` modules that `source` imports, if it is Python source at all."""
     if "import" not in source:
         return set()
     try:
-        tree = ast.parse(source)
+        tree = ast.parse(textwrap.dedent(source))
     except (SyntaxError, ValueError):
         return set()
     names: list[str] = []
@@ -108,7 +109,14 @@ def _imports_in_source(source: str) -> set[str]:
             names += [f"{node.module}.{alias.name}" for alias in node.names]
         elif isinstance(node, ast.Import):
             names += [alias.name for alias in node.names]
-    return {parts[1] for name in names if (parts := name.split("."))[0] == "app" and len(parts) > 1}
+    found = set()
+    for name in names:
+        package, *parts = name.split(".")
+        # the longest prefix that is a module, as the selector resolves a real import
+        prefixes = (".".join(parts[:n]) for n in range(len(parts), 0, -1))
+        if package == "app" and (module := next((p for p in prefixes if p in known), None)):
+            found.add(module)
+    return found
 
 
 def _app_violations(deps: dict[str, set[str]]) -> list[str]:
@@ -139,7 +147,7 @@ def _test_violations(deps: dict[str, set[str]], known: set[str]) -> list[str]:
                 found.append(f"{relative} does not parse")
                 continue
             sources = [] if relative in EXAMPLE_STRINGS else _string_sources(ast.parse(path.read_text()))
-            in_strings = set().union(set(), *map(_imports_in_source, sources))
+            in_strings = set().union(set(), *(_imports_in_source(source, known) for source in sources))
             for target, allowed in TEST_IMPORTERS.items():
                 via = (imported | in_strings) & loaders[target]
                 if via and relative not in allowed:
