@@ -1,5 +1,5 @@
 import type { ClimateAvailability } from "./climateAvailability";
-import { asArrayBuffer, asBlob, asJson, expandColumnarStatsHistory, type ColumnarStatsHistory } from "./apiResponse";
+import { ApiError, asArrayBuffer, asBlob, asJson, expandColumnarStatsHistory, type ColumnarStatsHistory } from "./apiResponse";
 import { requestProfile, type SectionTarget } from "./crossSectionApi";
 import { worldBase, type WorldId } from "./worldRoutes";
 import type { MapOverlayLayer } from "./mapOverlays";
@@ -530,6 +530,8 @@ export interface WorldStats {
   biome_ocean_fraction?: Record<string, number>;
 }
 
+class StreamInterrupted extends Error {}
+
 // Shared by readProgressStream and animateWorld below -- both consume a newline-delimited
 // JSON stream the same way: read a chunk, decode it, split on "\n", hand each complete line
 // to `onLine`, and keep the last (possibly partial) line buffered for the next chunk.
@@ -547,7 +549,9 @@ async function readNdjsonLines(
   let buffered = "";
   try {
     for (;;) {
-      const { value, done: streamDone } = await reader.read();
+      const { value, done: streamDone } = await reader.read().catch((cause: unknown) => {
+        throw new StreamInterrupted(String(cause), { cause });
+      });
       if (streamDone) break;
       onChunk?.(value?.byteLength ?? 0);
       buffered += decoder.decode(value, { stream: true });
@@ -557,7 +561,15 @@ async function readNdjsonLines(
         if (line.trim()) onLine(line);
       }
     }
-    if (buffered.trim()) onLine(buffered);
+    if (buffered.trim()) {
+      // A disconnect can leave half a JSON line (especially a large final MP4).
+      try {
+        onLine(buffered);
+      } catch (error) {
+        if (error instanceof SyntaxError) throw new StreamInterrupted("truncated stream message", { cause: error });
+        throw error;
+      }
+    }
   } finally {
     reader.releaseLock();
   }
@@ -1502,6 +1514,110 @@ export interface AnimateProgress {
 // being slow.
 const ANIMATE_IDLE_TIMEOUT_MS = 3 * 60 * 1000;
 
+// #1432: Losing the HTTP response leaves the background job (including pending
+// browser draws) alive. Only GET is safe to retry. Keep the same recorder and
+// its frame deduplication queue for the entire job.
+export class AnimationDisconnected extends Error {}
+
+const RECONNECT_DELAYS_MS = [0, 1000, 2000, 4000, 8000];
+
+async function reconnectDelay(attempt: number, signal?: AbortSignal): Promise<void> {
+  signal?.throwIfAborted();
+  const ms = RECONNECT_DELAYS_MS[attempt];
+  if (!ms) return;
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", abort);
+      resolve();
+    }, ms);
+    function abort() {
+      clearTimeout(timer);
+      reject(signal?.reason);
+    }
+    signal?.addEventListener("abort", abort, { once: true });
+  });
+}
+
+async function recordingStatus(worldId: WorldId, signal?: AbortSignal) {
+  const timeout = AbortSignal.timeout(10_000);
+  const run = await fetchRunState(worldId, undefined, undefined, signal ? AbortSignal.any([signal, timeout]) : timeout);
+  return run.animation;
+}
+
+function matchesRecording(job: AnimationJobStatus, id: string | undefined, context: Record<string, unknown>) {
+  if (id) return job.job_id === id;
+  // The initial status probe can itself lose connectivity.
+  return context.reconnected === true || (job.total === context.requestedFrames &&
+    job.projection === context.projection && job.view === context.view);
+}
+
+function streamFailure(error: unknown, method: string | undefined, stage: string, status: number | null, idle: boolean) {
+  const retryable = error instanceof StreamInterrupted || idle ||
+    (method === "GET" && (stage === "request" || (status ?? 0) >= 500));
+  return retryable ? StreamInterrupted : Error;
+}
+
+async function followAnimation(
+  worldId: WorldId,
+  initial: RequestInit,
+  context: Record<string, unknown>,
+  onProgress?: (progress: AnimateProgress) => void,
+  signal?: AbortSignal,
+  onFrameReady?: (frame: number) => void,
+  jobId?: string,
+): Promise<AnimateResponse> {
+  const url = W(worldId, "/animate");
+  let highest = 0;
+  let attempts = 0;
+  const progress = (p: AnimateProgress) => {
+    // Reattaching replays the latest progress. Only new frames replenish the retry budget.
+    if (!p.isPreview && p.frame > highest) {
+      highest = p.frame;
+      attempts = 0;
+    }
+    onProgress?.(p);
+  };
+  // The POST identifies its job only in the final line. Pin it through /run
+  // as soon as the server accepts the request, without delaying the reader.
+  let accepted: Promise<string | undefined> | undefined;
+  const opened = () => {
+    accepted = recordingStatus(worldId, signal).then(job => job?.job_id).catch(() => undefined);
+  };
+  const starting = initial.method === "POST";
+  let failure: StreamInterrupted;
+  try {
+    return await consumeAnimationStream(starting ? url : url + "/stream", initial, context,
+      progress, signal, onFrameReady, starting ? opened : undefined);
+  } catch (error) {
+    if (!(error instanceof StreamInterrupted)) throw error;
+    failure = error;
+  }
+
+  jobId ??= await accepted;
+  while (attempts < RECONNECT_DELAYS_MS.length) {
+    await reconnectDelay(attempts++, signal);
+    let job;
+    try {
+      job = await recordingStatus(worldId, signal);
+    } catch (error) {
+      signal?.throwIfAborted();
+      if (error instanceof RunStateRefused) throw error;
+      continue;
+    }
+    if (!job || !matchesRecording(job, jobId, context)) throw failure;
+    if (!job.active && !job.has_result) throw new Error(job.error ?? failure.message);
+    jobId = job.job_id;
+    try {
+      return await consumeAnimationStream(url + "/stream", { method: "GET" }, { reconnected: true },
+        progress, signal, onFrameReady);
+    } catch (error) {
+      if (!(error instanceof StreamInterrupted)) throw error;
+      failure = error;
+    }
+  }
+  throw new AnimationDisconnected(failure.message, { cause: failure });
+}
+
 // The "Record" toolbar action -- renders `numFrames` frames of `view`/`projection`'s
 // progress, starting from the world's current state (frame 0). Each subsequent frame costs
 // `stepsPerFrame` real simulation steps of `stepYears` each -- only the last of which gets
@@ -1520,10 +1636,8 @@ const ANIMATE_IDLE_TIMEOUT_MS = 3 * 60 * 1000;
 // also return a partial video with `error` set. A mid-stream `{type: "error"}`
 // line (rendering blew up after the response already 200'd) is re-thrown here like any other
 // failure. `cancelSignal` is a harder escape hatch than stopAnimation() -- aborting it (or the
-// stream going silent for ANIMATE_IDLE_TIMEOUT_MS) drops the connection outright and this
-// call rejects, losing whatever video was in progress; the toolbar's "Stop" button
-// deliberately doesn't use it, going through stopAnimation() instead so the run still
-// finishes cleanly.
+// stream going silent for ANIMATE_IDLE_TIMEOUT_MS) drops this connection. Only a
+// transport failure or idle timeout is eligible for reattachment.
 async function consumeAnimationStream(
   url: string,
   init: RequestInit,
@@ -1531,6 +1645,7 @@ async function consumeAnimationStream(
   onProgress?: (progress: AnimateProgress) => void,
   cancelSignal?: AbortSignal,
   onFrameReady?: (frame: number) => void,
+  onOpened?: () => void,
 ): Promise<AnimateResponse> {
   const startedAt = Date.now();
   let stage = "request";
@@ -1575,6 +1690,7 @@ async function consumeAnimationStream(
       ...logContext,
     });
 
+    onOpened?.();
     stage = "reading animation stream";
     const done = await readStreamMessages(
       resp.body.getReader(),
@@ -1615,7 +1731,7 @@ async function consumeAnimationStream(
       },
     );
 
-    if (!done) throw new Error("animation stream ended without a result");
+    if (!done) throw new StreamInterrupted("animation stream ended without a result");
     console.info("[mantle-bloom] Animation stream completed", {
       lastFrame,
       chunksReceived,
@@ -1652,7 +1768,8 @@ async function consumeAnimationStream(
       errorMessage: error instanceof Error ? error.message : String(error),
     };
     console.error("[mantle-bloom] Animation stream failed", diagnostic, error);
-    throw new Error(
+    const Failure = streamFailure(error, init.method, stage, responseStatus, idleAbort.signal.aborted);
+    throw new Failure(
       `Animation failed during ${stage} after frame ${lastFrame} (${chunksReceived} chunks, ${bytesReceived} bytes): ${diagnostic.errorName}: ${diagnostic.errorMessage}`,
       { cause: error },
     );
@@ -1679,8 +1796,8 @@ export async function animateWorld(
   clientRender?: ClientRenderParams,
   onFrameReady?: (frame: number) => void,
 ): Promise<AnimateResponse> {
-  return consumeAnimationStream(
-    `${worldBase(API_BASE, worldId)}/animate`,
+  return followAnimation(
+    worldId,
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -1766,34 +1883,47 @@ export function parseRecordingFrame(body: ArrayBuffer): RecordingFrameData {
   return { mesh, lines: JSON.parse(json) as RecordingFrameData["lines"] };
 }
 
-// A frame transfer is between this tab and the server's already-published snapshot, so it
-// should finish in well under this; a silently hung fetch/upload must fail the recorder loudly
-// instead of leaving the server waiting on a frame and the stream silent until its watchdog
-// trips three minutes later.
+// Bound each attempt. A timeout can affect an in-flight transfer independently
+// of the event stream. Both snapshot reads and duplicate PNG submissions are
+// idempotent (#1166), so retry the transfer without redrawing or stopping the job.
 const FRAME_TRANSFER_TIMEOUT_MS = 60 * 1000;
 
-function frameTransferSignal(signal: AbortSignal | undefined): AbortSignal {
-  const timeout = AbortSignal.timeout(FRAME_TRANSFER_TIMEOUT_MS);
-  return signal ? AbortSignal.any([signal, timeout]) : timeout;
+async function transferFrame<T>(signal: AbortSignal | undefined, transfer: (attempt: AbortSignal) => Promise<T>): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    signal?.throwIfAborted();
+    const timeout = AbortSignal.timeout(FRAME_TRANSFER_TIMEOUT_MS);
+    try {
+      return await transfer(signal ? AbortSignal.any([signal, timeout]) : timeout);
+    } catch (error) {
+      signal?.throwIfAborted();
+      const transient = error instanceof TypeError || timeout.aborted ||
+        (error instanceof DOMException && error.name === "TimeoutError") ||
+        (error instanceof ApiError && error.status >= 500);
+      if (!transient) throw error;
+      if (attempt >= RECONNECT_DELAYS_MS.length) throw new AnimationDisconnected("Frame transfer failed", { cause: error });
+      await reconnectDelay(attempt, signal);
+    }
+  }
 }
 
 // Null when the frame is no longer waiting (another tab already drew it).
-export async function fetchAnimationFrame(worldId: WorldId, frame: number, signal?: AbortSignal): Promise<ArrayBuffer | null> {
-  const resp = await fetch(`${worldBase(API_BASE, worldId)}/animate/frames/${frame}`, {
-    signal: frameTransferSignal(signal),
+export function fetchAnimationFrame(worldId: WorldId, frame: number, signal?: AbortSignal): Promise<ArrayBuffer | null> {
+  return transferFrame(signal, async attempt => {
+    const resp = await fetch(W(worldId, `/animate/frames/${frame}`), { signal: attempt });
+    return resp.status === 404 ? null : asArrayBuffer(resp);
   });
-  if (resp.status === 404) return null;
-  return asArrayBuffer(resp);
 }
 
-export async function uploadAnimationFrame(worldId: WorldId, frame: number, png: Blob, signal?: AbortSignal): Promise<void> {
-  const resp = await fetch(`${worldBase(API_BASE, worldId)}/animate/frames/${frame}`, {
-    method: "POST",
-    headers: { "Content-Type": "image/png" },
-    body: png,
-    signal: frameTransferSignal(signal),
+export function uploadAnimationFrame(worldId: WorldId, frame: number, png: Blob, signal?: AbortSignal): Promise<void> {
+  return transferFrame(signal, async attempt => {
+    const resp = await fetch(W(worldId, `/animate/frames/${frame}`), {
+      method: "POST",
+      headers: { "Content-Type": "image/png" },
+      body: png,
+      signal: attempt,
+    });
+    if (!resp.ok) throw new ApiError(resp.status, resp.statusText, await resp.text());
   });
-  if (!resp.ok) throw new Error(`${resp.status} ${resp.statusText}: ${await resp.text()}`);
 }
 
 // Reconnect to an in-progress or finished-but-uncollected background animation (#1033).
@@ -1802,14 +1932,16 @@ export async function attachAnimationStream(
   onProgress?: (progress: AnimateProgress) => void,
   cancelSignal?: AbortSignal,
   onFrameReady?: (frame: number) => void,
+  jobId?: string,
 ): Promise<AnimateResponse> {
-  return consumeAnimationStream(
-    `${worldBase(API_BASE, worldId)}/animate/stream`,
+  return followAnimation(
+    worldId,
     { method: "GET" },
     { reconnected: true },
     onProgress,
     cancelSignal,
     onFrameReady,
+    jobId,
   );
 }
 

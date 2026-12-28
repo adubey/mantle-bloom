@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import "./index.css";
 import {
-  animateWorld, attachAnimationStream, fetchAnimationFrame, parseRecordingFrame, uploadAnimationFrame, createWorld, deleteWorld, dismissAnimationResult, fetchAnimationRecovery, fetchControls, fetchDebugScenarios, fetchEarthquakes, fetchElevationPointAt, fetchFaults, fetchLakes, fetchNodeAt, fetchPlates, fetchPointSample, fetchRivers, fetchRunState, fetchStats, fetchStatsHistory, fetchSuggestedName, fetchVolcanoes, fetchWorldSummary, fetchWorlds, generateDebugWorld, generateWorld, patchWorld, renderWorld, setRunState, stopAnimation, suggestPaintPlates, updateControls, worldLabel,
+  AnimationDisconnected, animateWorld, attachAnimationStream, fetchAnimationFrame, parseRecordingFrame, uploadAnimationFrame, createWorld, deleteWorld, dismissAnimationResult, fetchAnimationRecovery, fetchControls, fetchDebugScenarios, fetchEarthquakes, fetchElevationPointAt, fetchFaults, fetchLakes, fetchNodeAt, fetchPlates, fetchPointSample, fetchRivers, fetchRunState, fetchStats, fetchStatsHistory, fetchSuggestedName, fetchVolcanoes, fetchWorldSummary, fetchWorlds, generateDebugWorld, generateWorld, patchWorld, renderWorld, setRunState, stopAnimation, suggestPaintPlates, updateControls, worldLabel,
   planetValuesFromControls, RunStateRefused, TUNING_MULTIPLIER_KEYS, isTessellatedView, linesFromClientRender, tessellatedField,
 } from "./api";
 import type {
@@ -1373,10 +1373,11 @@ export default function App() {
   const finishAnimationError = useCallback(
     async (id: WorldId, error: unknown, numFrames: number, unbounded: boolean) => {
       if (worldIdRef.current !== id) return;
-      const recovery = await fetchAnimationRecovery(id).catch(() => null);
+      const disconnected = error instanceof AnimationDisconnected;
+      const recovery = disconnected ? null : await fetchAnimationRecovery(id).catch(() => null);
       if (worldIdRef.current !== id) return;
       setAnimationFailure({
-        failure: { frame: animationFrameRef.current, total: numFrames, unbounded, error: String(error) },
+        failure: { frame: animationFrameRef.current, total: numFrames, unbounded, error: String(error), disconnected },
         recovery,
       });
     },
@@ -1400,11 +1401,11 @@ export default function App() {
       const recorder = createTessellatedRecorder(
         source,
         {
-          fetchFrame: async (frame) => {
-            const body = await fetchAnimationFrame(id, frame);
+          fetchFrame: async (frame, signal) => {
+            const body = await fetchAnimationFrame(id, frame, signal);
             return body === null ? null : parseRecordingFrame(body);
           },
-          uploadFrame: (frame, png) => uploadAnimationFrame(id, frame, png),
+          uploadFrame: (frame, png, signal) => uploadAnimationFrame(id, frame, png, signal),
         },
         (_frame, png) => {
           setRecordingPreviewUrl((prev) => {
@@ -1413,6 +1414,11 @@ export default function App() {
           });
         },
         (e) => {
+          if (e instanceof AnimationDisconnected) {
+            setOverlayCollapsed(true);
+            setError("Frame transfer interrupted. Reload this page to reconnect, or stop to save the partial video.");
+            return;
+          }
           // The server keeps every frame encoded so far: ending the run gives a partial video.
           setError(`Recording stopped: this tab couldn't draw a frame (${String(e)})`);
           stopAnimation(id).catch(() => {});
@@ -1709,15 +1715,18 @@ export default function App() {
     refreshWorlds().catch(() => {
       // best-effort: the empty state still offers Add, which surfaces errors
     });
-    const onFocus = () => refreshWorlds().catch(() => {});
+    // #1432: /worlds waits on the recording's world lock. Stacked requests
+    // can take every connection the browser needs to draw the next frame.
+    const onFocus = () => {
+      if (!activeAnimationWorldRef.current) refreshWorlds().catch(() => {});
+    };
     window.addEventListener("focus", onFocus);
     // Re-polls the world list so worlds created, renamed, published, or
     // started elsewhere show up without a reload or refocus (#597). Never
     // touches the selection: with no world selected the page stays empty.
     // Skipped while the tab is hidden.
     const timer = window.setInterval(() => {
-      if (document.hidden) return;
-      refreshWorlds().catch(() => {});
+      if (!document.hidden) onFocus();
     }, WORLDS_POLL_MS);
     return () => {
       window.removeEventListener("focus", onFocus);
@@ -2136,6 +2145,7 @@ export default function App() {
         .then((run) => {
           if (cancelled || worldIdRef.current !== recordingWorldId) return;
           setAnimationPhase(run.phase ? { label: run.phase.label, group: run.phase.group } : null);
+          if (run.animation?.stopping) setAnimationStopping(true);
           const rate = run.animation?.seconds_per_step;
           if (typeof rate === "number") {
             setAnimation((prev) => (prev ? { ...prev, secondsPerStep: rate } : prev));
@@ -2261,48 +2271,29 @@ export default function App() {
               return null;
             });
           };
-          const attachActive = async (retriesLeft: number) => {
-            const recorder = await attachRecorder();
-            if (controller.signal.aborted) {
-              stopRecorder();
-              return;
+          const attachActive = async () => {
+            try {
+              const recorder = await attachRecorder();
+              if (controller.signal.aborted) return;
+              const result = await attachAnimationStream(
+                worldId,
+                (p) => applyAnimationProgress(worldId, job.projection, job.unbounded, p),
+                controller.signal,
+                recorder ? (frame) => recorder.frameReady(frame) : undefined,
+                job.job_id,
+              );
+              if (!controller.signal.aborted) await finishAnimationSuccess(worldId, result, job.total, job.unbounded);
+            } catch (e) {
+              if (!controller.signal.aborted) await finishAnimationError(worldId, e, job.total, job.unbounded);
+            } finally {
+              clearAttached();
             }
-            attachAnimationStream(
-              worldId,
-              (p) => applyAnimationProgress(worldId, job.projection, job.unbounded, p),
-              controller.signal,
-              recorder ? (frame) => recorder.frameReady(frame) : undefined,
-            )
-              .then(async (result) => {
-                await finishAnimationSuccess(worldId, result, job.total, job.unbounded);
-                clearAttached();
-              })
-              .catch(async (e) => {
-                if (controller.signal.aborted) {
-                  clearAttached();
-                  return;
-                }
-                if (retriesLeft > 0) {
-                  const nextRun = await fetchRunState(worldId, undefined, undefined, controller.signal).catch(() => null);
-                  if (controller.signal.aborted || worldIdRef.current !== worldId) {
-                    clearAttached();
-                    return;
-                  }
-                  if (nextRun?.animation?.active || nextRun?.animation?.has_result) {
-                    setAnimationStopping(Boolean(nextRun.animation.stopping));
-                    attachActive(retriesLeft - 1);
-                    return;
-                  }
-                }
-                await finishAnimationError(worldId, e, job.total, job.unbounded);
-                clearAttached();
-              });
           };
-          attachActive(1);
+          void attachActive();
           return;
         }
         if (job.has_result) {
-          attachAnimationStream(worldId, undefined, controller.signal)
+          attachAnimationStream(worldId, undefined, controller.signal, undefined, job.job_id)
             .then(async (result) => {
               if (controller.signal.aborted || worldIdRef.current !== worldId) return;
               if (result.error) {
