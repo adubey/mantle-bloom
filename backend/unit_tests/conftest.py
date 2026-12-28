@@ -11,6 +11,7 @@ import contextlib
 
 import pytest
 
+from app import compute_threads
 from app.hydroclimate import hydrology
 from app.world import World
 
@@ -66,6 +67,15 @@ def climate_on():
     _climate_default["on"] = True
     yield
     _climate_default["on"] = False
+
+
+@pytest.fixture
+def concurrent_compute(monkeypatch):
+    """Exercise automatic scheduling without resizing native pools (#1409)."""
+    # Decorators installed at import already use the lock. Allow actual
+    # overlap in concurrency tests even with the serial programmatic default.
+    monkeypatch.setattr(compute_threads, "LIMIT", None)
+    monkeypatch.setattr(compute_threads, "_compute", contextlib.nullcontext())
 
 
 @pytest.fixture

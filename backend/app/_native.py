@@ -2,6 +2,8 @@
 
 from types import ModuleType
 
+from . import compute_threads
+
 # Keep in sync with backend/rust/src/lib.rs when a signature changes (#1354).
 _API_VERSION = 5
 _REBUILD = "Rebuild with `backend/.venv/bin/python bin/build_rust.py --locked` and restart."
@@ -21,3 +23,11 @@ def require_rust(*exports: str) -> ModuleType:
     if missing:
         raise ImportError(f"mantle_bloom_rust is missing {', '.join(missing)}. {_REBUILD}")
     return mantle_bloom_rust
+
+
+# Rayon reads its environment only once. Catch a pool already initialized by
+# an embedding process instead of silently running with the wrong limit.
+if compute_threads.LIMIT is not None:
+    _actual = require_rust("simulation_pool_threads").simulation_pool_threads()
+    if _actual != compute_threads.LIMIT:
+        raise RuntimeError(f"Rayon already has {_actual} workers, requested {compute_threads.LIMIT}. Restart the process.")

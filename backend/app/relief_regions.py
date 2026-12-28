@@ -10,6 +10,8 @@ from __future__ import annotations
 
 from typing import Callable
 
+from .compute_threads import QUERY_WORKERS
+
 import numpy as np
 from scipy.spatial import cKDTree
 
@@ -63,7 +65,7 @@ def build_belt_mask(belts: dict[str, Ring], buffer_rad: float = _BELT_BUFFER_RAD
     chord_buffer = _chord_for_angle(buffer_rad)
 
     def mask(xyz: np.ndarray) -> np.ndarray:
-        dist, _ = tree.query(np.asarray(xyz, dtype=float), workers=-1)
+        dist, _ = tree.query(np.asarray(xyz, dtype=float), workers=QUERY_WORKERS)
         return _smoothstep(chord_buffer, 0.0, dist)
 
     return mask
@@ -83,7 +85,7 @@ def build_plateau_mask(plateaus: dict[str, Ring], edge_buffer_rad: float = _PLAT
     def mask(xyz: np.ndarray) -> np.ndarray:
         xyz = np.asarray(xyz, dtype=float)
         inside = geometry.points_in_any_spherical_polygon(xyz, polygons)
-        dist, _ = tree.query(xyz, workers=-1)
+        dist, _ = tree.query(xyz, workers=QUERY_WORKERS)
         outside_falloff = _smoothstep(chord_buffer, 0.0, dist)
         return np.where(inside, 1.0, outside_falloff)
 

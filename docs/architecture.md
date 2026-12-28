@@ -83,10 +83,15 @@ irregular latitude grids and overlapping river-routing buffers.
   share `InspectorCanvas.tsx` (the focusable canvas, rotate-drag, click-to-select and
   Tab/Shift+Tab cycling), and with `MapCanvas.tsx` they share `screenProjector.ts`, which
   projects true world points through the live view rotation. The mantle cross-section
-  (`MantleCrossSection.tsx`) draws a terrain-textured globe locator, dragged up or down to tilt
-  the great circle, and controls; its selected slice and optional boundary/fault markers are
-  sampled and rendered by `cross_section.py`. The locator and the sidebar's map-centre globe
-  selector (`GlobeSelector.tsx`) share `globeTexture.ts`.
+  opens in `SectionExplorer.tsx`. It requests a feature or custom cut and both maps together
+  from `GET /worlds/{world_id}/cross-section/profile`. Under the session lock,
+  `section_explorer.py` orders live sites, samples one cut and projects the traces.
+  `SectionDrawing.tsx` and `SectionMaps.tsx` render the same snapshot as SVG.
+  `sectionInteraction.ts` maps clicks and drags to geographic coordinates. It uses the
+  snapshot’s planet radius and A–B bearing to invert the local terrain projection.
+  Dragging shifts the drawing locally and requests a profile on release. Learn adds
+  measured comparisons and illustrative melt paths positioned by `sectionLesson.ts`.
+  The sidebar globe selector (`GlobeSelector.tsx`) uses `globeTexture.ts`.
 - The tessellated views, Elevation & Biome, Elevation, and Biome (`TessellatedMap.tsx`, loaded with
   `React.lazy` so three.js stays out of the main bundle), draw the world's plate nodes as a
   WebGL triangle mesh. They fetch
@@ -129,15 +134,13 @@ Browser then fetches, for whichever projection/map view/resolution/rotation is s
     simulation-model/maps-and-inspectors.md#render-image. `rotation` (see simulation-model/maps-and-inspectors.md#rotating-the-view)
     is the map's current view orientation, driven by a long-press-and-drag gesture on the
     canvas -- client-local view state, not simulation state, so it's sent fresh with every
-    render call rather than stored server-side. The zoomable mantle cross-section has its own
+    render call rather than stored server-side. The API also offers a separate radial PNG via the
     `GET /worlds/{world_id}/cross-section` request path for plane angle, arc position, depth
     (`350–2,890 km`), slab toggle, and output size; `cross_section.py` projects surface columns,
     mantle shells (`660 km` transition zone and `2,890 km` CMB horizons), plume conduits, attached
     `SlabRibbon` polygons, and `SlabInventory` volume symbols onto a unified radial spherical-polar
     wedge. Surface-sampled mantle-flow directions are projected into the upper mantle (`<= 660 km`);
-    deeper mantle flow remains unresolved. The frontend (`MantleCrossSection.tsx`) renders the
-    depth zoom controls, dual-fit placeholder, and shared legend, capping deep prefetch to `24`
-    frames when `depth_km > 400`.
+    deeper mantle flow remains unresolved.
 
 For Rust-supported map views, `main.render` asks `render_image.MapRenderer` to prepare a detached
 `RenderSnapshot` while holding the session lock, then renders that snapshot after releasing the
@@ -439,6 +442,48 @@ running, the request waits for it and then gets that result for free. At most on
 runs at a time, and a guest never queues behind the owner: guest steps get `503` while the
 owner holds the world, and guest renders get `503` after waiting 10 s.
 
+## Compute threads
+
+[Launch options](../README.md#choosing-a-thread-count) apply to the process. They never
+enter a saved world. [thread_options.py](../backend/app/thread_options.py) sets native
+environment variables before the simulator starts. Desktop and offline CLIs parse their
+override first. Hosted workers inherit the parent's environment. The worker reads the initialized
+Rayon pool size through [compute_threads.rs](../backend/rust/src/compute_threads.rs)
+and checks it against the requested count before logging the setting. Use `python -m app.compute_threads`
+with the backend on the import path to inspect both initialized pool sizes in a
+fresh process. Use the offline launcher for scripts that load NumPy first.
+
+Programmatic calls and offline tools default to one worker. The restart script,
+desktop launcher and hosted service select `auto` when no setting is supplied.
+A CLI flag overrides `MANTLE_BLOOM_THREADS`, which overrides that default.
+
+With `auto`, Rayon and numerical libraries retain their defaults and
+any existing low-level overrides. Large SciPy queries can use all cores, two solstices
+can run together, and rendering keeps its separate pool (`MANTLE_BLOOM_RENDER_THREADS`)
+and optional animation pipeline.
+
+With a number, [compute_threads.py](../backend/app/compute_threads.py) coordinates
+generation, stepping, climate, paint suggestions, map layers, cross-sections,
+point sampling, stats, fault inspection, hex-grid export, rendering and encoding
+across worlds. Mountain-range calculations
+and live lesson simulations use the same limit. A reentrant lock lets a phase
+use the worker budget. Progress iterators release it before yielding to
+a consumer. Server animation renders in order without overlapping a step. Native
+simulation, spatial queries and rendering share Rayon. Large SciPy queries use the
+requested count. Small queries can stay serial. Two seasons use at most two workers,
+or run sequentially at one. BLAS and OpenMP inner teams stay serial to avoid multiplying
+the budget.
+
+Both server and client recordings use one libx264 worker in every mode. Changing
+codec parallelism can change the decoded pixels of identical input frames. Serial
+encoding also prevents background encoder workers from overlapping later steps.
+
+The limit governs compute parallelism per backend process. Web requests, background
+coordination and browser GPU work have independent scheduling. A batch running several
+processes has one budget per child. Offline process pools use `spawn` so children
+start their own native workers without inheriting a partially initialized pool from
+a fork. Restart to resize native pools.
+
 <a id="run-and-checkpoint"></a>
 ## Running and checkpointing (`backend/app/run_control.py`, `backend/app/checkpoint.py`)
 
@@ -446,9 +491,9 @@ Play and Stop in the full app set a run status on one world (`POST
 /worlds/{world_id}/run`, behind the `/worlds/*` guard, #375, #563). While it's running,
 that world's background thread (`WorldRunner`) steps it by the chosen "Years per step",
 pausing 0.4 s between steps so renders and viewers get the session lock. Every world has
-its own runner, so several can be set to Play at once; since Numba's removal (#1043)
-there is no process-wide compute gate, so runners on different worlds step concurrently,
-each under its own session lock. A step that raises stops the run, and
+its own runner, so several can be set to Play at once. In automatic mode they step
+concurrently under their own session locks. An explicit [thread limit](#compute-threads)
+makes runners take turns at compute boundaries. A step that raises stops the run, and
 `GET /worlds/{world_id}/run` reports why; an automatic stop never overrides a newer Play
 or Stop. The full app follows a running world by long-polling
 `GET /worlds/{world_id}/run?after=<revision>&run_version=<n>` and refreshing whenever the

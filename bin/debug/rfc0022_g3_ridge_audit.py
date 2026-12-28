@@ -8,6 +8,7 @@ and lagged vegetation are shared by the two runs.
 """
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+from experiment_threads import EXPERIMENT_WORKERS
 import json
 from pathlib import Path
 from types import SimpleNamespace
@@ -104,7 +105,7 @@ def main():
     params = json.loads((Path(__file__).resolve().parents[2] /
                         "analysis/issue1093/eval20-single-layer-params.json").read_text())
     cases = []
-    with ThreadPoolExecutor(max_workers=4) as pool:
+    with ThreadPoolExecutor(max_workers=EXPERIMENT_WORKERS) as pool:
         for seed in sorted(KNOWN_TUNING_SEEDS):
             world = world_module.generate_world(seed, node_density=1.0, climate_density=1.0, fluid_density=0.5)
             for density in (1, 4):

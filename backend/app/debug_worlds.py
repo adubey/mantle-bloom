@@ -19,13 +19,14 @@ just picked directly here instead of emerging from torque.py's own force balance
 
 from __future__ import annotations
 
+from .world import World, finish_generation  # world sets the compute budget before NumPy loads (#1409).
+
 import numpy as np
 from scipy.spatial import cKDTree
 
 from . import geometry, mantle
 from .elevation_lines import line_spacing_rad
 from .lithosphere_plate import new_plate
-from .world import World, finish_generation
 
 # Coarsest real node_density choice (elevation_lines.NODE_DENSITY_CHOICES) -- these scenarios
 # are meant for fast iteration, not visual fidelity, so the fewer nodes per plate the better.

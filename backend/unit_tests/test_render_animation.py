@@ -5,6 +5,8 @@ worker behind the HTTP route is tested in test_render_routes.py."""
 from __future__ import annotations
 
 import copy
+from concurrent.futures import Future
+from functools import partial
 import io
 import threading
 import time
@@ -24,6 +26,7 @@ pytestmark = pytest.mark.usefixtures("climate_on")
 
 
 @pytest.mark.parametrize("view", ["combined", "elevation"])
+@pytest.mark.usefixtures("concurrent_compute")
 def test_parallel_animation_matches_sequential_deterministically(view):
     w_seq = stepped_world(seed=9, steps=1, mutate=True)
     w_par = copy.deepcopy(w_seq)
@@ -58,6 +61,7 @@ def test_parallel_animation_matches_sequential_deterministically(view):
         assert sum(1 for _ in c_par.decode(video=0)) == sum(1 for _ in c_seq.decode(video=0)) == 4
 
 
+@pytest.mark.usefixtures("concurrent_compute")
 def test_parallel_animation_stop_event_and_previews_leak_zero_threads():
     w = stepped_world(seed=13, steps=1, mutate=True)
     stop_event = threading.Event()
@@ -99,7 +103,11 @@ def test_parallel_animation_stop_event_and_previews_leak_zero_threads():
     assert leaked == []
 
 
-def test_parallel_animation_mid_batch_failure_keeps_mp4_frame_without_progress_yield():
+@pytest.mark.parametrize(("limit", "reported"), [(None, [1]), (1, [1, 2])])
+def test_mid_batch_failure_keeps_mp4_frame(monkeypatch, limit, reported):
+    # Bounded rendering reports frames immediately. The pipeline can still
+    # have the second frame pending when the third step fails.
+    monkeypatch.setattr(render_image.compute_threads, "LIMIT", limit)
     w = stepped_world(seed=15, steps=1, mutate=True)
     step_calls = 0
 
@@ -118,7 +126,7 @@ def test_parallel_animation_mid_batch_failure_keeps_mp4_frame_without_progress_y
         )
     )
     progress_frames = [m[1] for m in msgs if m[0] == "progress"]
-    assert progress_frames == [1]
+    assert progress_frames == reported
 
     done = msgs[-1]
     assert done[0] == "done"
@@ -129,6 +137,7 @@ def test_parallel_animation_mid_batch_failure_keeps_mp4_frame_without_progress_y
         assert sum(1 for _ in container.decode(video=0)) == 2
 
 
+@pytest.mark.usefixtures("concurrent_compute")
 def test_parallel_animation_keeps_stream_ages_monotonic_and_never_clobbers_preview(monkeypatch):
     w = stepped_world(seed=21, steps=1, mutate=True)
     now = [0.0]
@@ -157,3 +166,40 @@ def test_parallel_animation_keeps_stream_ages_monotonic_and_never_clobbers_previ
     assert ages == sorted(ages)
     assert any(kind == "preview" for kind, _ in events)
     assert any(kind == "heartbeat" for kind, _ in events)
+
+
+@pytest.mark.usefixtures("concurrent_compute")
+def test_late_preview_cannot_follow_a_newer_heartbeat(monkeypatch):
+    world = stepped_world(seed=21, steps=1, mutate=True)
+    monkeypatch.setattr(render_image.HeartbeatClock, "due", lambda self: True)
+    # Queue the real snapshot and callback until the second heartbeat. A
+    # simulation step on a shared CI runner can take seconds (#1409).
+    pending = []
+
+    def defer(fn, *args):
+        pending.append(partial(fn, *args))
+        return Future()
+
+    class DeferredPreview(render_image._ParallelRustPreviewRenderer):
+        def __init__(self, *args):
+            super().__init__(*args)
+            self._pool.submit = defer
+
+    def advance_age(world, years):
+        world.elapsed_years += years
+
+    monkeypatch.setattr(render_image, "_ParallelRustPreviewRenderer", DeferredPreview)
+    previews = []
+    heartbeats = []
+    for msg in render_image.stream_animation_mp4(
+        world, "behrmann", "combined", 120, 68, None, 250_000.0, 2, 2,
+        step_fn=advance_age, parallel_render=True, on_preview=lambda *args: previews.append(args[1]),
+    ):
+        if msg[0] == "heartbeat":
+            heartbeats.append(msg[3])
+            if len(heartbeats) == 2:
+                assert heartbeats[0] < heartbeats[1]
+                (preview,) = pending
+                preview()
+    assert len(heartbeats) == 2
+    assert previews == []

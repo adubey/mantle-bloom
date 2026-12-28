@@ -3,10 +3,7 @@ import type { WorldId } from "./worldRoutes";
 import type { Vec3 } from "./rotation";
 import { getRenderTransform, project, toPixels } from "./rotation";
 
-// The small textured globes beside the map: the cross-section's locator and the sidebar's
-// globe selector (#497). Both paint an orthographic disc client-side from one small elevation
-// map, so dragging them repaints on every pointer move without a server round trip.
-
+// The sidebar globe repaints from one elevation map while the user drags (#497).
 export interface MapPixels {
   data: Uint8ClampedArray;
   width: number;

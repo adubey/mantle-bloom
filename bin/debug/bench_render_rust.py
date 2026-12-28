@@ -5,12 +5,13 @@ prior runs, and measures:
   1. Single-frame render wall-clock time (cold and warm) and peak RSS for `combined`, `biome`,
      `elevation`, and `globe` (`combined`) at 2200x1222 on Density 1 (`1/1/1`) and Density 4 (`4/4/2`).
   2. Animation wall-clock time, per-frame time, and peak RSS across `steps_per_frame` (1, 10)
-     comparing sequential Rust, pipelined parallel Rust (2 render threads),
-     and constrained parallel Rust (1 render thread).
+     using the configured worker count. Set MANTLE_BLOOM_THREADS=auto to compare
+     sequential Rust, pipelined parallel Rust (2 render threads), and constrained
+     parallel Rust (1 render thread).
 
 Usage (from the repository or worktree root, after checking `compute_budget.py`):
 
-    backend/.venv/bin/python bin/debug/bench_render_rust.py --densities 1,4
+    MANTLE_BLOOM_THREADS=auto backend/.venv/bin/python bin/debug/bench_render_rust.py --densities 1,4
     backend/.venv/bin/python bin/debug/bench_render_rust.py --densities 1 --json /tmp/bench.json
 """
 
@@ -137,7 +138,20 @@ def _spawn_arm(args_list: list[str], extra_env: dict[str, str]) -> dict:
     return json.loads(proc.stdout.strip().splitlines()[-1])
 
 
+def _animation_arms(limit):
+    # A numeric limit disables pipelining and the separate render pool (#1409).
+    if limit is not None:
+        return [(f"rust_seq_{limit}t", False, {})]
+    return [
+        ("rust_seq_2t", False, {"MANTLE_BLOOM_RENDER_THREADS": "2"}),
+        ("rust_par_2t", True, {"MANTLE_BLOOM_RENDER_THREADS": "2"}),
+        ("rust_par_1t", True, {"MANTLE_BLOOM_RENDER_THREADS": "1"}),
+    ]
+
+
 def main() -> int:
+    from app import thread_options
+
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--densities", default="1,4")
@@ -151,7 +165,10 @@ def main() -> int:
     ap.add_argument("--worker-density", type=int, default=1)
     ap.add_argument("--worker-spf", type=int, default=1)
     ap.add_argument("--worker-parallel", action="store_true")
+    thread_options.add_option(ap)
     args = ap.parse_args()
+    thread_options.apply_option(ap, args)
+    from app import compute_threads
 
     if args.worker == "single":
         print(json.dumps(_run_single_worker(args.seed, args.worker_density, args.width, args.height)))
@@ -179,18 +196,13 @@ def main() -> int:
     for d in densities:
         rs_res = _spawn_arm(
             ["--worker", "single", "--seed", str(args.seed), "--worker-density", str(d), "--width", str(args.width), "--height", str(args.height)],
-            {"MANTLE_BLOOM_RENDER_THREADS": "2"},
+            {} if compute_threads.LIMIT else {"MANTLE_BLOOM_RENDER_THREADS": "2"},
         )
-        report["single"][f"d{d}"] = {"rust_2t": rs_res}
+        report["single"][f"d{d}"] = {f"rust_{rs_res['render_threads']}t": rs_res}
 
         anim_rows = []
         for spf in spfs:
-            arms = [
-                ("rust_seq_2t", False, {"MANTLE_BLOOM_RENDER_THREADS": "2"}),
-                ("rust_par_2t", True, {"MANTLE_BLOOM_RENDER_THREADS": "2"}),
-                ("rust_par_1t", True, {"MANTLE_BLOOM_RENDER_THREADS": "1"}),
-            ]
-            for label, par, env in arms:
+            for label, par, env in _animation_arms(compute_threads.LIMIT):
                 cmd_args = [
                     "--worker", "anim",
                     "--seed", str(args.seed),

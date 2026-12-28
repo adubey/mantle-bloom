@@ -18,6 +18,8 @@ from __future__ import annotations
 
 import json
 
+from experiment_threads import QUERY_WORKERS
+
 import numpy as np
 from replay_lib import load_replay, parse_replay_args
 from scipy.spatial import cKDTree
@@ -52,7 +54,7 @@ largest = int(counts.argmax())
 counts[largest] = 0
 body_points = hydro.points[below & (labels == int(counts.argmax()))]
 fields = world.climate_cache
-dist, _ = cKDTree(body_points).query(fields.world_xyz.reshape(-1, 3), distance_upper_bound=chord(args.near_km), workers=-1)
+dist, _ = cKDTree(body_points).query(fields.world_xyz.reshape(-1, 3), distance_upper_bound=chord(args.near_km), workers=QUERY_WORKERS)
 dist = dist.reshape(fields.precipitation_mm.shape)
 regions = {"basin": dist <= chord(args.exclude_km), "ring": (dist > chord(args.exclude_km)) & np.isfinite(dist)}
 

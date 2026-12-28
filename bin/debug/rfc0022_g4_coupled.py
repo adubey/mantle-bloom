@@ -37,10 +37,12 @@ import platform
 import sys
 import time
 
+sys.path.insert(0, str(Path(__file__).parent))
+from experiment_threads import EXPERIMENT_WORKERS
+
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(Path(__file__).parent))
 
 from replay_lib import load_replay, run_replay  # noqa: E402
 
@@ -281,7 +283,7 @@ def generate(args):
 
 
 def run(args):
-    pool = ThreadPoolExecutor(max_workers=4)
+    pool = ThreadPoolExecutor(max_workers=EXPERIMENT_WORKERS)
     candidate = comparison = params = None
     if args.climate in ("candidate", "paired-fields"):
         sys.path.insert(0, str(args.backend.resolve()))

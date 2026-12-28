@@ -10,6 +10,7 @@ frozen binary carries `frontend/dist` inside it (see bin/mantle-bloom.spec).
 
 from __future__ import annotations
 
+import argparse
 import os
 import socket
 import sys
@@ -47,6 +48,11 @@ def _open_when_up(url: str, host: str, port: int) -> None:
 
 
 def main() -> None:
+    from app import thread_options
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    thread_options.add_option(parser, default="auto")
+    thread_options.apply_option(parser, parser.parse_args())
     dist = _frontend_dist()
     if not (dist / "index.html").is_file():
         sys.exit(
@@ -61,8 +67,10 @@ def main() -> None:
 
     import uvicorn
 
+    from app import compute_threads
     from app.main import app
 
+    print("Compute threads:", compute_threads.LIMIT or "auto")
     print(f"Mantle-Bloom running at {url}  (Ctrl+C to quit)", flush=True)
     # MANTLE_BLOOM_NO_BROWSER=1 keeps this from spawning a tab -- bin/restart.sh sets it so a
     # dev restart doesn't open a new browser window every time.

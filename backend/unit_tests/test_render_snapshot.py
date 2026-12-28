@@ -20,6 +20,7 @@ from .render_fixtures import stepped_world
 pytestmark = pytest.mark.usefixtures("climate_on")
 
 
+@pytest.mark.usefixtures("concurrent_compute")
 def test_concurrent_rust_render_matches_sequential_while_stepping():
     w = stepped_world(seed=3, steps=1)
     climate.compute_climate_cached(w)
@@ -27,8 +28,8 @@ def test_concurrent_rust_render_matches_sequential_while_stepping():
     seq_png, _ = _render_rust.render_snapshot(snap, want_png=True, want_rgb=False)
     assert seq_png is not None
 
-    # Run step_world concurrently on a clone (#1043: no compute gate serializes
-    # worlds anymore); Rust snapshot rendering must still match sequential bytes.
+    # Run step_world concurrently on a clone in automatic mode (#1043).
+    # Rust snapshot rendering must still match sequential bytes.
     w_step = copy.deepcopy(w)
     stepping = threading.Event()
     step_done = threading.Event()

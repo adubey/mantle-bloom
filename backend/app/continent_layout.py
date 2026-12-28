@@ -42,6 +42,8 @@ import functools
 import heapq
 from dataclasses import dataclass, field, fields
 
+from .compute_threads import QUERY_WORKERS
+
 import numpy as np
 from scipy.spatial import cKDTree
 
@@ -178,7 +180,7 @@ class ContinentGeography:
 
     def nearest(self, points_xyz: np.ndarray) -> np.ndarray:
         """Index of the lattice point nearest each of `points_xyz`."""
-        return self.lattice.tree.query(points_xyz, workers=-1)[1]
+        return self.lattice.tree.query(points_xyz, workers=QUERY_WORKERS)[1]
 
 
 @dataclass
@@ -218,7 +220,7 @@ class ContinentLayout(ContinentGeography):
         ocean = ~self.is_continental
         near = 0
         if len(ids) and np.any(ocean):
-            gap = arc_km(cKDTree(self.lattice.xyz[ocean]).query(self.lattice.xyz[self.is_core], workers=-1)[0])
+            gap = arc_km(cKDTree(self.lattice.xyz[ocean]).query(self.lattice.xyz[self.is_core], workers=QUERY_WORKERS)[0])
             nearest_gap = np.full(int(ids.max()) + 1, np.inf)
             np.minimum.at(nearest_gap, self.core[self.is_core], gap)
             near = int(np.sum(nearest_gap[ids] <= edge_km))
@@ -587,7 +589,7 @@ def _nearest_km(
     """Great-circle km to the nearest of `sources` for each of `points`."""
     if _generation_rust.use_nearest(sources):
         return _generation_rust.nearest_distance(sources, points, planet_radius_km=planet_radius_km)[0]
-    return arc_km(cKDTree(sources).query(points, workers=-1)[0], planet_radius_km)
+    return arc_km(cKDTree(sources).query(points, workers=QUERY_WORKERS)[0], planet_radius_km)
 
 
 def _belts(lat: Lattice, core: np.ndarray, craton_continent: np.ndarray) -> np.ndarray:
@@ -631,7 +633,7 @@ def _lens(lat: Lattice, core: np.ndarray, cratons: np.ndarray, points: np.ndarra
             )[0]
             d = np.where(d <= lens_km, d, np.inf)
         else:
-            chord = cKDTree(sources).query(lat.xyz[points], distance_upper_bound=bound, workers=-1)[0]
+            chord = cKDTree(sources).query(lat.xyz[points], distance_upper_bound=bound, workers=QUERY_WORKERS)[0]
             d = np.where(np.isfinite(chord), arc_km(np.where(np.isfinite(chord), chord, 0.0), lat.planet_radius_km), np.inf)
         d2 = np.where(d < d1, d1, np.minimum(d2, d))
         d1 = np.minimum(d1, d)
