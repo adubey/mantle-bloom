@@ -27,6 +27,7 @@ import argparse
 import json
 import sys
 from concurrent.futures import ProcessPoolExecutor
+from multiprocessing import get_context
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -111,7 +112,7 @@ def main() -> None:
     cps = tuple(int(float(c) * 1e6) for c in args.checkpoints.split(","))
     jobs = [(float(m), int(seed), cps) for m in args.multipliers.split(",") for seed in args.seeds.split(",")]
     args.out.parent.mkdir(parents=True, exist_ok=True)
-    with args.out.open("a") as f, ProcessPoolExecutor(max_workers=args.workers) as pool:
+    with args.out.open("a") as f, ProcessPoolExecutor(mp_context=get_context("spawn"), max_workers=args.workers) as pool:
         for rows in pool.map(run, *zip(*jobs)):
             for r in rows:
                 f.write(json.dumps(r) + "\n")

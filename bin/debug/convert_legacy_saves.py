@@ -31,6 +31,7 @@ import json
 import sys
 import time
 from concurrent.futures import ProcessPoolExecutor
+from multiprocessing import get_context
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
@@ -214,7 +215,7 @@ def main() -> None:
             path.write_text(json.dumps(surface_parity.sig(document), indent=2, sort_keys=True) + "\n")
             documents.append(document)
     else:
-        with ProcessPoolExecutor(max_workers=args.jobs) as pool:
+        with ProcessPoolExecutor(mp_context=get_context("spawn"), max_workers=args.jobs) as pool:
             futures = [pool.submit(convert_one, path, args.out, args.steps, args.step_years, args.render, args.write_converted) for path in args.saves]
             for future in futures:
                 documents.append(future.result())

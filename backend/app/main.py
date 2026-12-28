@@ -1932,16 +1932,17 @@ async def load_world(world_id: str, request: Request) -> dict:
     upload_path = await _spool_upload_to_tempfile(request)
     _, world = await _load_uploaded_world(upload_path)
     _discard_stale_hydrology_cache(world)
-    # Under the lock, so a step can't still be mutating the world viewers are told replaced it.
+    # Publishing a watched world can wait for another world's render budget.
+    # Keep the busy flag, lock and publication together on the worker (#1409).
+    return await asyncio.to_thread(_replace_uploaded_world, session, world)
+
+
+def _replace_uploaded_world(session: WorldSession, world: World) -> dict:
     if not session.begin_operation():
         raise HTTPException(status_code=503, detail="a generation, step, or animation is already in progress")
     try:
-        # Non-blocking: this route is `async`, so parking on the session lock here
-        # would freeze the event loop -- every long-poll and async route on every
-        # world -- for as long as the step or animation holding it runs. The runner
-        # and guest steps hold the lock without setting the busy flag, so refuse
-        # instead, like an overlapping manual operation would. Only this world's
-        # lock matters: another world's compute no longer blocks a load (#1043).
+        # Runner and guest steps hold the lock without setting the busy flag.
+        # Preserve the immediate 503 for a competing step on this world.
         if not session.lock.acquire(blocking=False):
             raise HTTPException(status_code=503, detail="a generation, step, or animation is already in progress")
         try:
@@ -3516,7 +3517,7 @@ def get_stats(world_id: str) -> dict:
     for a full-history response. `404` if no world has been generated yet."""
     session = _session_or_404(world_id)
     world = _require_world(session)
-    with session.lock:
+    with session.lock, compute_threads.admission():
         return stats.compute_stats(world)
 
 
@@ -3802,7 +3803,7 @@ def list_faults(world_id: str) -> dict:
     client renders and drives interaction itself. `404` if no world has been generated yet."""
     session = _session_or_404(world_id)
     world = _require_world(session)
-    with session.lock:
+    with session.lock, compute_threads.admission():
         by_id = {p.plate_id: p for p in world.plates}
         trees = _other_plate_trees(world)
         summaries = [

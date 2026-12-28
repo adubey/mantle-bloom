@@ -25,6 +25,7 @@ import sys
 import time
 from collections import defaultdict
 from concurrent.futures import ProcessPoolExecutor, as_completed
+from multiprocessing import get_context
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "backend"))
@@ -208,7 +209,7 @@ def main() -> None:
     if args.save_dir is not None:
         args.save_dir.mkdir(parents=True, exist_ok=True)
     jobs = [(int(seed), variant) for seed in args.seeds.split(",") for variant in args.variants.split(",")]
-    with ProcessPoolExecutor(max_workers=args.workers) as pool, args.out.open("a") as out:
+    with ProcessPoolExecutor(mp_context=get_context("spawn"), max_workers=args.workers) as pool, args.out.open("a") as out:
         futures = {
             pool.submit(run_job, seed, variant, args.years, args.every, args.step, overrides, args.save_dir): (seed, variant)
             for seed, variant in jobs

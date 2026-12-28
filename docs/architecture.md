@@ -451,7 +451,7 @@ and optional animation pipeline.
 
 With a number, [compute_threads.py](../backend/app/compute_threads.py) coordinates
 generation, stepping, climate, paint suggestions, map layers, cross-sections,
-point sampling, rendering and encoding across worlds. Mountain-range calculations
+point sampling, stats, fault inspection, rendering and encoding across worlds. Mountain-range calculations
 and live lesson simulations use the same limit. A reentrant lock lets a phase
 use the worker budget. Progress iterators release it before yielding to
 a consumer. Server animation renders in order without overlapping a step. Native
@@ -466,7 +466,9 @@ encoding also prevents background encoder workers from overlapping later steps.
 
 The limit governs compute parallelism per backend process. Web requests, background
 coordination and browser GPU work have independent scheduling. A batch running several
-processes has one budget per child. Restart to resize native pools.
+processes has one budget per child. Offline process pools use `spawn` so children
+start their own native workers without inheriting a partially initialized pool from
+a fork. Restart to resize native pools.
 
 <a id="run-and-checkpoint"></a>
 ## Running and checkpointing (`backend/app/run_control.py`, `backend/app/checkpoint.py`)

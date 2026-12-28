@@ -35,16 +35,16 @@ import tempfile
 import time
 from pathlib import Path
 
-from app import compute_threads
-
-import numpy as np
-
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from planet_gate_lib import (  # noqa: E402
     checkpoint_config, cohort_entries, commit, load_checkpoint, prepare_starting_world,
     save_checkpoint, write_report,
 )
+from app import compute_threads
+
+import numpy as np
+
 from app import continental_ledger, cratons, persistence, planet, stats, world as world_mod  # noqa: E402
 from app.hydroclimate import biomes, climate, eustasy, hydrology  # noqa: E402
 

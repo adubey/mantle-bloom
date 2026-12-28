@@ -41,6 +41,7 @@ import json
 import sys
 import time
 from concurrent.futures import ProcessPoolExecutor, as_completed
+from multiprocessing import get_context
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -121,6 +122,11 @@ def build_jobs(params: list[str], multipliers: list[float], seeds: list[int]) ->
     return sorted(jobs)
 
 
+def _worker_pool(workers: int) -> ProcessPoolExecutor:
+    # A fork would inherit Rayon's registry without its worker threads (#1409).
+    return ProcessPoolExecutor(max_workers=workers, mp_context=get_context("spawn"))
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument(
@@ -157,7 +163,7 @@ def main() -> None:
 
     t0 = time.perf_counter()
     completed = 0
-    with args.out.open("a") as f, ProcessPoolExecutor(max_workers=args.workers) as pool:
+    with args.out.open("a") as f, _worker_pool(args.workers) as pool:
         futures = {
             pool.submit(run_one_job, param, multiplier, seed, node_density, tuple(checkpoint_years)): (
                 param,

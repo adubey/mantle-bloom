@@ -1,5 +1,6 @@
 """Process-wide compute policy. Import before NumPy and the native extension."""
 
+from contextlib import nullcontext
 from functools import wraps
 from threading import RLock
 
@@ -13,6 +14,11 @@ SEASON_WORKERS = min(2, LIMIT or 2)
 # worlds and map renders, but never hold it across a streamed progress yield.
 # Nested generation, stepping and rendering on the same thread are safe.
 _compute = RLock()
+
+
+def admission():
+    """For routes that must acquire their session lock before the compute lock."""
+    return _compute if LIMIT is not None else nullcontext()
 
 
 def bounded(function):

@@ -28,6 +28,7 @@ import sys
 import time
 from collections import Counter
 from concurrent.futures import ProcessPoolExecutor, as_completed
+from multiprocessing import get_context
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -95,7 +96,7 @@ def main() -> None:
 
     all_rows: list[dict] = []
     t0 = time.perf_counter()
-    with ProcessPoolExecutor(max_workers=8) as pool:
+    with ProcessPoolExecutor(mp_context=get_context("spawn"), max_workers=8) as pool:
         futures = {pool.submit(run_one, seed, m): (seed, m) for seed, m in jobs}
         for n, future in enumerate(as_completed(futures), start=1):
             seed, m = futures[future]

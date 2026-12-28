@@ -156,7 +156,8 @@ def test_render_and_range_entry_points_share_compute_admission():
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier, Event
 from types import SimpleNamespace
-from app import compute_threads, cross_section, lithosphere_plate, painted_world, range_model, render_image
+from app import compute_threads, cross_section, lithosphere_plate, painted_world, range_model, render_image, main
+from threading import Lock
 
 entered = Event()
 
@@ -167,7 +168,11 @@ def probe(*args, **kwargs):
 lithosphere_plate.painted_layout = cross_section._build_section_frame = probe
 render_image.climate.optional_climate = range_model.available = probe
 model = SimpleNamespace(collision=SimpleNamespace(thickening=probe), controls=range_model.RangeControls())
+main._session_or_404 = lambda _: SimpleNamespace(lock=Lock(), world=SimpleNamespace(plates=[]))
+main.stats.compute_stats = main._other_plate_trees = probe
 calls = [
+    (main.get_stats, "stats"),
+    (main.list_faults, "faults"),
     (painted_world.suggest_plate_boundaries, None, 0),
     (cross_section.render_png_base64, None, 0, 0, 32, 32),
     (render_image.sample_surface_at, None, 0, 0),
@@ -236,3 +241,27 @@ print(runtime.EXPERIMENT_WORKERS, probe.EXPERIMENT_WORKERS, runtime.rust.simulat
 """
     result = subprocess.check_output([sys.executable, "-c", code], env=env, text=True)
     assert result.strip() == f"{outer} {outer} {native}"
+
+def test_stepped_gate_starts_without_pythonpath():
+    env = dict(os.environ, MANTLE_BLOOM_THREADS="1")
+    env.pop("PYTHONPATH", None)
+    subprocess.run([sys.executable, "bin/debug/planet_stepped_gate.py", "--help"],
+                   cwd=ROOT, env=env, check=True, stdout=subprocess.DEVNULL)
+
+
+def test_sweep_child_can_use_rayon_after_parent_initialization():
+    # Use a subprocess timeout so a fork regression cannot hang pytest (#1409).
+    code = """
+from run_sweep import _worker_pool
+from app.spatial_index import SpatialIndex
+import numpy as np
+import mantle_bloom_rust as native
+
+assert native.simulation_pool_threads() == 2
+index = SpatialIndex(np.zeros((1, 3)))
+with _worker_pool(1) as pool:
+    distances, _ = pool.submit(index.query, np.ones((2048, 3))).result(timeout=10)
+    assert len(distances) == 2048 and np.isfinite(distances).all()
+"""
+    env = dict(os.environ, PYTHONPATH=str(ROOT / "bin/debug"), MANTLE_BLOOM_THREADS="2", PYTHONOPTIMIZE="0")
+    subprocess.run([sys.executable, "-c", code], env=env, check=True, timeout=20)
