@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Render side-by-side Control vs. Experiment maps + changed-pixel mask from saved worlds (#1141).
+r"""Render side-by-side Control vs. Experiment maps + changed-pixel mask from saved worlds (#1141).
 
 Loads two saved `.bloom` or `.mbworld` worlds sequentially (one world in memory at a time)
 using the current backend tree so old control saves stay loadable alongside experiment saves.
@@ -10,7 +10,7 @@ pixel-change mask rather than a physical node-by-node Δ, because tectonic nodes
 Usage:
     PYTHONPATH=backend backend/.venv/bin/python bin/debug/render_ab_maps.py \
         --control control.bloom --experiment experiment.bloom --out ab_maps.png \
-        --view combined --view precipitation --view wind --width 1200
+        --view plates --view precipitation --view wind --width 1200
 """
 
 from __future__ import annotations
@@ -39,6 +39,7 @@ import render_craton_map  # noqa: E402
 CHANGED_HIGHLIGHT_RGB = np.array([255, 80, 32], dtype=np.uint8)
 BADGE_BG_RGB = (16, 18, 24)
 BADGE_FG_RGB = (240, 240, 240)
+DEFAULT_VIEW = "plates"
 EXTRA_VIEWS = ("plainCraton",)
 
 
@@ -207,7 +208,7 @@ def build_parser() -> argparse.ArgumentParser:
         action="append",
         dest="views",
         default=None,
-        help=f"Map view to render (repeatable; default: combined). Valid: {', '.join(valid_views())}",
+        help=f"Map view to render (repeatable; default: {DEFAULT_VIEW}). Valid: {', '.join(valid_views())}",
     )
     parser.add_argument(
         "--projection",
@@ -229,7 +230,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    views = args.views or ["combined"]
+    views = args.views or [DEFAULT_VIEW]
     changed_pcts = render_ab_maps(
         args.control,
         args.experiment,

@@ -108,7 +108,7 @@ PYTHONPATH=backend backend/.venv/bin/python bin/debug/render_ab_maps.py \
   --control "$captures/control.bloom" \
   --experiment "$captures/experiment.bloom" \
   --out "$captures/ab_maps.png" \
-  --view combined --view precipitation --view wind
+  --view plates --view precipitation --view wind
 ```
 
 Inspect the rendered sheet directly for misplaced features, boundary artifacts, or masked

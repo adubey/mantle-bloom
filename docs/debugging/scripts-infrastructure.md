@@ -163,12 +163,13 @@ Side-by-side Control vs. Experiment maps plus a changed-pixel mask from two save
 or `.mbworld` worlds (#1141). Loads one world at a time via `persistence.load_world_bytes` on
 the current backend tree (no in-process dual-backend stepping), validates `--view` against
 `render_image.VIEWS` (plus `plainCraton`), and arranges `[Control | Experiment | Changed
-pixels]` rows with `image_sheet_lib.compose_contact_sheet`.
+pixels]` rows with `image_sheet_lib.compose_contact_sheet`. Omit `--view` to compare plates
+without requiring climate data. Repeat `--view` to select the rows in order.
 
 ```bash
 PYTHONPATH=backend backend/.venv/bin/python bin/debug/render_ab_maps.py \
   --control control.bloom --experiment experiment.bloom --out ab_maps.png \
-  --view combined --view precipitation --view wind --width 1200
+  --view plates --view precipitation --view wind --width 1200
 ```
 
 ## Shared libraries
