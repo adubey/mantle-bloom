@@ -78,6 +78,35 @@
         "peak_rss_mb": 756.6
       },
       "weathering_delta_fraction": -0.3827146266
+    },
+    {
+      "name": "Mature G4 save",
+      "seed": 910211954,
+      "elapsed_myr": 225.1,
+      "save_sha256": "c5b1f5d832e83e63f2a90a9f9f7bff03c885e831a0c6e585e22678a718168043",
+      "pre_phase3": {
+        "weathering_m3": 38426343370939.555,
+        "land_wind_m_s": 4.218,
+        "land_humidity_g_kg": 2.4348,
+        "land_saturated_fraction": 0.0593,
+        "land_rain_mm_yr": 451.5317,
+        "runtime_s": 15.3,
+        "peak_rss_mb": 1110.8
+      },
+      "phase3": null,
+      "phase3_error": "CorruptSaveError: v5 dataclass list 'app.faults.Fault' changed fields"
+    }
+  ],
+  "discarded_runs": [
+    {
+      "state": "Earth ETOPO2022 age zero",
+      "arm": "pre-Phase-3",
+      "reason": "Initial historical loader failed on the newer ClimateMoistureHistory class; a local compatibility shim was applied before the successful run."
+    },
+    {
+      "state": "Fresh G4 start seed 1789257378",
+      "arm": "pre-Phase-3",
+      "reason": "Duplicate weathering result recorded before humidity diagnostics were added; repeated to capture humidity consistently."
     }
   ]
 }

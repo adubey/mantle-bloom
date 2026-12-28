@@ -45,6 +45,8 @@ per-node erosion cap. No code changes to the weathering coefficient are included
 | Seed 1789257378, age 0 | Phase 3 + #1356 | 1.321e13 | 4.3345 | 0.7390 | 0% | 472.01 |
 | Seed 2095303944, age 0 | Pre-Phase 3 | 2.362e13 | 4.4136 | 1.3503 | 1.49% | 342.55 |
 | Seed 2095303944, age 0 | Phase 3 + #1356 | 1.458e13 | 3.5506 | 0.8463 | 0% | 611.69 |
+| Seed 910211954, 225.1 Myr | Pre-Phase 3 | 3.843e13 | 4.2180 | 2.4348 | 5.93% | 451.53 |
+| Seed 910211954, 225.1 Myr | Phase 3 + #1356 | Not measured | — | — | — | — |
 
 The weathering demand fell 61.5% on the age-zero Earth snapshot, 43.5% on fresh seed
 1789257378, and 38.3% on fresh seed 2095303944. On Earth, mean land wind fell 34.2%
@@ -70,15 +72,20 @@ own.
 Save SHA-256 values: Earth ETOPO2022
 `a707bbd6ab0f07d61fede1350f67f6723fffd6af18d2e5bf8b4b1dd8c49a25b7`; seed 1789257378
 `928f4987ec98c6911879928b9ef3ff6e193bac71dce7c225321a85a97a56208b`; seed 2095303944
-`4d7dd42dc78dd1cf9ce58976ae9b96d1e47b4e02a657e784535b3b3eee9b775b`.
+`4d7dd42dc78dd1cf9ce58976ae9b96d1e47b4e02a657e784535b3b3eee9b775b`; mature seed 910211954
+`c5b1f5d832e83e63f2a90a9f9f7bff03c885e831a0c6e585e22678a718168043`.
 
 The Phase 3
 arm used commit `dc0e3637523969e701e2ff432b4240bdd8d631f1`; the historical arm used
 `161201473a7ec7b19bbbde80dc2214108d910989`. The six commands ran one at a time, but
 overlapped another saved-world replay; recorded runtime and peak RSS are in
 [`comparison.json`](comparison.json), and runtime should not be compared across arms.
-Each state has one paired run, so the three-state spread is coverage across states,
-not run-to-run noise or a statistical estimate.
+The three paired states have one run per arm, so their spread is coverage across states,
+not run-to-run noise or a statistical estimate. The mature-state Phase 3 arm failed to
+load before stepping because the save's `app.faults.Fault` dataclass list has an older
+field schema; no weathering value was produced. An earlier attempt to open the Earth
+snapshot in the historical tree failed on its newer `ClimateMoistureHistory` type; a
+local compatibility shim in that private worktree allowed the recorded historical arm.
 
 The measured command in each arm was:
 
