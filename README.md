@@ -136,7 +136,10 @@ with, if any).
 
 ### Choosing a thread count
 
-Leave the setting unset for automatic selection. Use a positive number to limit compute
+`bin/restart.sh`, the standalone desktop app and the hosted service default to
+`auto`. Programmatic use, including importing `app.main` directly, and offline
+commands under `bin/debug` default to **one** compute worker so parallel jobs can
+share a machine. Use a positive number to limit compute
 workers for **every world in the backend process**, including generation, Step, Play,
 animations and server-side rendering. Use 1 for serial computation. Restart to change it.
 
@@ -154,7 +157,7 @@ are `auto` and integers from 1 through 1024. Choose a count your machine can sup
 
 For any offline script, use `bin/with_threads.py`. This sets the
 limit before the command imports numerical libraries. Omit its flag to use the
-environment setting. For example, run a profiler or check the settings in a fresh
+environment setting or the one-worker default. For example, run a profiler or check the settings in a fresh
 process with the same environment.
 
 ```bash

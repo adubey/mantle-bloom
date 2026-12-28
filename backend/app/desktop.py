@@ -51,7 +51,7 @@ def main() -> None:
     from app import thread_options
 
     parser = argparse.ArgumentParser(description=__doc__)
-    thread_options.add_option(parser)
+    thread_options.add_option(parser, default="auto")
     thread_options.apply_option(parser, parser.parse_args())
     dist = _frontend_dist()
     if not (dist / "index.html").is_file():

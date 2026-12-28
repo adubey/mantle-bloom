@@ -23,6 +23,13 @@ from .render_fixtures import stepped_world
 pytestmark = pytest.mark.usefixtures("climate_on")
 
 
+@pytest.fixture(autouse=True)
+def _allow_animation_pipeline(monkeypatch):
+    # The default programmatic budget disables pipelining. Exercise the same
+    # scheduling branch as restart.sh without resizing native pools (#1409).
+    monkeypatch.setattr(render_image.compute_threads, "LIMIT", None)
+
+
 @pytest.mark.parametrize("view", ["combined", "elevation"])
 def test_parallel_animation_matches_sequential_deterministically(view):
     w_seq = stepped_world(seed=9, steps=1, mutate=True)
@@ -99,7 +106,11 @@ def test_parallel_animation_stop_event_and_previews_leak_zero_threads():
     assert leaked == []
 
 
-def test_parallel_animation_mid_batch_failure_keeps_mp4_frame_without_progress_yield():
+@pytest.mark.parametrize(("limit", "reported"), [(None, [1]), (1, [1, 2])])
+def test_mid_batch_failure_keeps_mp4_frame(monkeypatch, limit, reported):
+    # Bounded rendering reports frames immediately. The pipeline can still
+    # have the second frame pending when the third step fails.
+    monkeypatch.setattr(render_image.compute_threads, "LIMIT", limit)
     w = stepped_world(seed=15, steps=1, mutate=True)
     step_calls = 0
 
@@ -118,7 +129,7 @@ def test_parallel_animation_mid_batch_failure_keeps_mp4_frame_without_progress_y
         )
     )
     progress_frames = [m[1] for m in msgs if m[0] == "progress"]
-    assert progress_frames == [1]
+    assert progress_frames == reported
 
     done = msgs[-1]
     assert done[0] == "done"
@@ -157,3 +168,32 @@ def test_parallel_animation_keeps_stream_ages_monotonic_and_never_clobbers_previ
     assert ages == sorted(ages)
     assert any(kind == "preview" for kind, _ in events)
     assert any(kind == "heartbeat" for kind, _ in events)
+
+
+def test_late_preview_cannot_follow_a_newer_heartbeat(monkeypatch):
+    world = stepped_world(seed=21, steps=1, mutate=True)
+    monkeypatch.setattr(render_image.HeartbeatClock, "due", lambda self: True)
+    release = threading.Event()
+    finished = threading.Event()
+    renderer = render_image._ParallelRustPreviewRenderer
+    render = renderer._render_one
+
+    def delayed_preview(*args):
+        if release.wait(5):
+            render(*args)
+            finished.set()
+
+    monkeypatch.setattr(renderer, "_render_one", delayed_preview)
+    previews = []
+    heartbeats = []
+    for msg in render_image.stream_animation_mp4(
+        world, "behrmann", "combined", 120, 68, None, 250_000.0, 2, 2,
+        parallel_render=True, on_preview=lambda *args: previews.append(args[1]),
+    ):
+        if msg[0] == "heartbeat":
+            heartbeats.append(msg[3])
+            if len(heartbeats) == 2:
+                release.set()
+                assert finished.wait(5)
+    assert len(heartbeats) == 2
+    assert previews == []

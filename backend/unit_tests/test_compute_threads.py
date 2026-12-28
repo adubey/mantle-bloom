@@ -108,21 +108,6 @@ def test_automatic_does_not_serialize_worlds(monkeypatch):
     assert compute_threads.bounded_progress(iter) is iter
 
 
-def test_restart_rejects_bad_values_before_stopping_a_server(tmp_path):
-    # Give the copied launcher a harmless stop script even if guard order regresses.
-    scripts = tmp_path / "bin"
-    scripts.mkdir()
-    (tmp_path / "backend").symlink_to(ROOT / "backend", target_is_directory=True)
-    (tmp_path / "frontend").symlink_to(ROOT / "frontend", target_is_directory=True)
-    (scripts / "restart.sh").write_bytes((ROOT / "bin/restart.sh").read_bytes())
-    (scripts / "stop.sh").write_text("#!/bin/sh\ntouch stopped\nexit 1\n")
-    (scripts / "stop.sh").chmod(0o755)
-    result = subprocess.run(["bash", str(scripts / "restart.sh"), "--dev", "--threads", "0"],
-                            text=True, capture_output=True)
-    assert result.returncode != 0 and "MANTLE_BLOOM_THREADS" in result.stderr
-    assert not (tmp_path / "stopped").exists()
-
-
 def test_video_pixels_do_not_depend_on_compute_budget(monkeypatch):
     import av
     import numpy as np
@@ -206,16 +191,23 @@ def test_offline_launcher_precedes_numpy_even_without_app_import():
                    env=env, check=True)
 
 
-def test_desktop_resolves_option_before_startup(monkeypatch):
+@pytest.mark.parametrize(("args", "expected"), [([], "auto"), (["--threads", "3"], "3")])
+def test_desktop_resolves_option_before_startup(monkeypatch, args, expected):
     from app import desktop
 
     def inspect_startup():
-        assert os.environ["MANTLE_BLOOM_THREADS"] == os.environ["RAYON_NUM_THREADS"] == "3"
+        assert os.environ["MANTLE_BLOOM_THREADS"] == expected
+        if args:
+            assert os.environ["RAYON_NUM_THREADS"] == expected
         raise StopIteration
 
     monkeypatch.setattr(desktop, "_frontend_dist", inspect_startup)
-    monkeypatch.setattr(sys, "argv", ["desktop", "--threads", "3"])
-    monkeypatch.setattr(os, "environ", dict(os.environ, MANTLE_BLOOM_THREADS="bad"))
+    monkeypatch.setattr(sys, "argv", ["desktop", *args])
+    env = os.environ.copy()
+    env.pop("MANTLE_BLOOM_THREADS", None)
+    if args:
+        env["MANTLE_BLOOM_THREADS"] = "bad"
+    monkeypatch.setattr(os, "environ", env)
     with pytest.raises(StopIteration):
         desktop.main()
 
@@ -265,3 +257,53 @@ with _worker_pool(1) as pool:
 """
     env = dict(os.environ, PYTHONPATH=str(ROOT / "bin/debug"), MANTLE_BLOOM_THREADS="2", PYTHONOPTIMIZE="0")
     subprocess.run([sys.executable, "-c", code], env=env, check=True, timeout=20)
+
+
+def test_programmatic_and_offline_defaults_are_serial():
+    env = dict(os.environ, PYTHONPATH=str(ROOT / "backend"), RAYON_NUM_THREADS="3", MANTLE_BLOOM_RENDER_THREADS="2")
+    env.pop("MANTLE_BLOOM_THREADS", None)
+    check = [sys.executable, "-m", "app.compute_threads"]
+    for prefix in ([], [sys.executable, str(ROOT / "bin/with_threads.py")]):
+        assert json.loads(subprocess.check_output(prefix + check, env=env)) == {
+            "limit": 1, "rayon": 1, "render": 1, "season_max": 1, "scipy": 1,
+        }
+    env["PYTHONPATH"] = str(ROOT / "bin/debug")
+    code = "import experiment_threads as t; print(t.QUERY_WORKERS, t.EXPERIMENT_WORKERS)"
+    assert subprocess.check_output([sys.executable, "-c", code], env=env, text=True).strip() == "1 1"
+
+
+@pytest.mark.parametrize(("setting", "flags", "expected"), [
+    (None, [], "auto"), ("2", [], "2"), ("2", ["--threads", "auto"], "auto"),
+    ("bad", ["--threads=3"], "3"), ("", [], None), (None, ["--threads", "0"], None),
+])
+def test_restart_validates_and_exports_auto_unless_overridden(tmp_path, setting, flags, expected):
+    # Stop at the first handoff. Never invoke the real stop script or start a server.
+    scripts = tmp_path / "bin"
+    scripts.mkdir()
+    (tmp_path / "backend").mkdir()
+    (tmp_path / "backend/app").symlink_to(ROOT / "backend/app", target_is_directory=True)
+    marker = tmp_path / "frontend/node_modules/.package-lock.json"
+    marker.parent.mkdir(parents=True)
+    marker.touch()
+    (scripts / "restart.sh").write_bytes((ROOT / "bin/restart.sh").read_bytes())
+    (scripts / "stop.sh").write_text('#!/bin/sh\necho "$MANTLE_BLOOM_THREADS" > setting\nexit 42\n')
+    (scripts / "stop.sh").chmod(0o755)
+    env = dict(os.environ)
+    env.pop("MANTLE_BLOOM_THREADS", None)
+    if setting is not None:
+        env["MANTLE_BLOOM_THREADS"] = setting
+    result = subprocess.run(["bash", str(scripts / "restart.sh"), "--dev", *flags], env=env,
+                            text=True, capture_output=True)
+    if expected is None:
+        assert result.returncode != 0 and "MANTLE_BLOOM_THREADS" in result.stderr
+        assert not (tmp_path / "setting").exists()
+        return
+    assert result.returncode == 42
+    assert (tmp_path / "setting").read_text().strip() == expected
+
+def test_render_benchmark_labels_only_effective_modes(monkeypatch):
+    monkeypatch.syspath_prepend(str(ROOT / "bin/debug"))
+    from bench_render_rust import _animation_arms
+
+    assert _animation_arms(1) == [("rust_seq_1t", False, {})]
+    assert [parallel for _, parallel, _ in _animation_arms(None)] == [False, True, True]

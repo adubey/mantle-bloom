@@ -15,16 +15,16 @@ SETTING = "MANTLE_BLOOM_THREADS"
 MAX_THREADS = 1024
 
 
-def add_option(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--threads", metavar="N|auto", help=f"Compute workers (default: ${SETTING} or auto)")
+def add_option(parser: argparse.ArgumentParser, *, default: str = "1") -> None:
+    parser.add_argument("--threads", metavar="N|auto", default=os.environ.get(SETTING, default),
+                        help=f"Compute workers (default: ${SETTING} or {default})")
 
 
-def configure(value: str | None = None) -> int | None:
+def configure(value: str | None = None, *, default: str = "1") -> int | None:
     """Resolve CLI over environment at startup. Auto preserves library defaults."""
-    raw = os.environ.get(SETTING, "auto") if value is None else value
+    raw = os.environ.get(SETTING, default) if value is None else value
     if raw == "auto":
-        if value is not None:
-            os.environ[SETTING] = raw
+        os.environ[SETTING] = raw
         return None
     if not (raw.isascii() and raw.isdecimal() and len(raw) <= 4 and 1 <= int(raw) <= MAX_THREADS):
         raise ValueError(f"--threads / {SETTING} must be auto or an integer from 1 to {MAX_THREADS}")

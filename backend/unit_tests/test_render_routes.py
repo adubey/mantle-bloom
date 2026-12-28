@@ -130,6 +130,9 @@ def test_http_render_endpoint_answers_while_another_world_steps():
 
 
 def test_pipelined_animation_boundary_checkpoint_controls_and_failure_match_sequential(tmp_path, monkeypatch):
+    # Exercise both pipelined and sequential recording even though direct
+    # Python calls now default to serial compute (#1409).
+    monkeypatch.setattr(render_image.compute_threads, "LIMIT", None)
     base_world = stepped_world(seed=19, steps=1, mutate=True)
     world_bytes = persistence.save_world_bytes(base_world)
 

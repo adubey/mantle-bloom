@@ -3845,7 +3845,8 @@ class _ParallelRustPreviewRenderer:
                 if self._closed.is_set() or elapsed_years < self._min_elapsed_years:
                     return
                 self._min_elapsed_years = elapsed_years
-            self._on_preview(png_bytes, elapsed_years, stats, seconds_per_step)
+                # Publish before a newer heartbeat or frame can advance the floor (#1409).
+                self._on_preview(png_bytes, elapsed_years, stats, seconds_per_step)
         except Exception:  # noqa: BLE001 -- preview render must never fail the real animation
             logging.getLogger(__name__).debug("intermediate Rust animation preview render failed", exc_info=True)
 
@@ -3977,6 +3978,8 @@ def _run_animation_step_batch(
                     pending_box, frames_box, enc_w, enc_h, stream, container, preview_renderer
                 )
                 yield ("progress", prev_num, num_frames, prev_png, prev_elapsed)
+            if preview_renderer is not None:
+                preview_renderer.advance_floor(world.elapsed_years)
             yield ("heartbeat", frame_num, num_frames, world.elapsed_years)
     return stopped_early
 

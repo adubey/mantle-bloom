@@ -25,6 +25,8 @@ export MANTLE_BLOOM_RIVER_ARM="${MANTLE_BLOOM_RIVER_ARM:-outlet-bound}"
 export MANTLE_BLOOM_DEPTH_CAP_M="${MANTLE_BLOOM_DEPTH_CAP_M:-20000}"
 cd "$REPO_ROOT"
 
+# Interactive launches default to auto. Preserve an empty setting for validation.
+export MANTLE_BLOOM_THREADS="${MANTLE_BLOOM_THREADS-auto}"
 dev=false
 port=8000
 frontend_port=5173

@@ -449,7 +449,11 @@ Rayon's initialized count and logs the explicit setting on startup. Use `python 
 with the backend on the import path to inspect both initialized pool sizes in a
 fresh process. Use the offline launcher for scripts that load NumPy first.
 
-With `auto` or no setting, Rayon and numerical libraries retain their defaults and
+Programmatic calls and offline tools default to one worker. The restart script,
+desktop launcher and hosted service select `auto` when no setting is supplied.
+A CLI flag overrides `MANTLE_BLOOM_THREADS`, which overrides that default.
+
+With `auto`, Rayon and numerical libraries retain their defaults and
 any existing low-level overrides. Large SciPy queries can use all cores, two solstices
 can run together, and rendering keeps its separate pool (`MANTLE_BLOOM_RENDER_THREADS`)
 and optional animation pipeline.

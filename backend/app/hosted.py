@@ -65,7 +65,7 @@ def _idle_seconds() -> float:
 
 @asynccontextmanager
 async def _lifespan(app: FastAPI):
-    configure_threads()  # Validate before the first on-demand worker starts.
+    configure_threads(default="auto")  # Validate before the first on-demand worker starts.
     root = _root()
     root.check_writable()
     # Shared with every child in this container when OAuth signing is unconfigured.
