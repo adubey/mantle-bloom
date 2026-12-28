@@ -387,6 +387,20 @@ mod tests {
     use super::*;
 
     #[test]
+    fn flat_row_inverts_projected_coordinates() {
+        for proj in [Projection::Behrmann, Projection::Eckert4] {
+            for lat in [-PI / 2.0, -1.2, 0.0, 0.6, PI / 2.0] {
+                for lon in [-PI, -0.4, 0.0, 1.8, PI] {
+                    let [x, y] = project_latlon(proj, lat, lon);
+                    let (latitude, half_width) = flat_row(proj, y);
+                    assert!((latitude - lat).abs() < 1e-10);
+                    assert!((PI * x / half_width - lon).abs() < 1e-10);
+                }
+            }
+        }
+    }
+
+    #[test]
     fn eckert4_and_behrmann_roundtrip_sanity() {
         let [bx, by] = project_latlon(Projection::Behrmann, 0.5, -1.0);
         assert!((bx + (30.0f64.to_radians()).cos()).abs() < 1e-12);

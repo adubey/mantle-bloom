@@ -806,6 +806,10 @@ mod tests {
 
     #[test]
     fn globe_limb_samples_interior_rows() {
+        // With no interior pixel centre, keep the two middle rows available (#1420).
+        assert_eq!(globe_source_row(0.9, 0.25, 1.0, 2), 0);
+        assert_eq!(globe_source_row(-0.9, 0.25, 1.0, 2), 1);
+
         let (w, h) = (508, 282);
         let (mw, mh) = globe_source_size(w, h);
         let (radius, _, cy) = globe_transform(w, h);
