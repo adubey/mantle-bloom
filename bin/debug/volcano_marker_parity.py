@@ -8,6 +8,10 @@ Usage:
 
   backend/.venv/bin/python bin/debug/volcano_marker_parity.py compare <base_dir> <branch_dir>
 
+For #1415 add --sources to both runs. This enables phase diagnostics and
+compares marker placement too, excluding only the producer history byte.
+Use a pre-marker lesson save with physical vents.
+
 Set ``MANTLE_BLOOM_BACKEND=<worktree>/backend`` when running the detached baseline arm
 so each arm imports its own ``app`` package and compiled Rust extension.
 """
@@ -143,11 +147,38 @@ def _marker_metrics(world, counts: dict[str, int]) -> dict[str, float | int]:
     }
 
 
-def _step_record(world, step: int, arm: str, wall_s: float, topo_bumps: int, counts: dict[str, int]) -> dict:
+def _source_counts(world) -> dict[str, int]:
+    from app import plates, volcano_sources as vs
+
+    visible, active, bits = plates.volcano_inspection([plates.ReadOnlyPlate(p) for p in world.plates])
+    return {
+        "arc": int(np.count_nonzero(bits & vs.ARC)),
+        "tail": int(np.count_nonzero(bits & vs.TAIL)),
+        "unknown_marker": int(np.count_nonzero(bits & vs.UNKNOWN_MARKER)),
+        "unknown_vent": int(np.count_nonzero(bits & vs.UNKNOWN_VENT)),
+        "known_vent": int(np.count_nonzero(bits & (vs.MELT | vs.EARLY_RIFT | vs.OPENING))),
+        "both_markers": int(np.count_nonzero((bits & (vs.ARC | vs.TAIL)) == (vs.ARC | vs.TAIL))),
+        "visible": int(visible.sum()),
+        "active": int(active.sum()),
+    }
+
+
+def _step_record(world, step: int, arm: str, wall_s: float, topo_bumps: int, counts: dict[str, int],
+                 *, sources: bool = False) -> dict:
     from app import surface_parity as sp
     from app.surface_fields import SURFACE_FIELDS
 
-    exclude = ("volcano_marker",) if (arm == "branch" and "volcano_marker" in SURFACE_FIELDS) else ()
+    # The original #1316 control predates both marker and producer metadata.
+    exclude = tuple(k for k in ("volcano_marker", "volcano_sources") if k in SURFACE_FIELDS) if arm == "branch" else ()
+    ledgers = _ledger_snapshot(world)
+    evidence = {}
+    if sources:
+        exclude = ("volcano_sources",) if arm == "branch" else ()
+        for name in ("phase_budget", "hm_suture_budget", "ocean_water_volume_m3",
+                     "reference_water_volume_m3", "glacier_water_account_m3"):
+            ledgers[name] = _normalize_ledger(getattr(world, name))
+        if arm == "branch":
+            evidence = _source_counts(world)
     plate_summary = [
         [int(p.plate_id), int(p.node_count()), int(getattr(p, "topology_revision", 0))]
         for p in sorted(world.plates, key=lambda pl: pl.plate_id)
@@ -166,7 +197,8 @@ def _step_record(world, step: int, arm: str, wall_s: float, topo_bumps: int, cou
         "event_count": len(getattr(world, "events", ()) or ()),
         "events_digest": _events_digest(world),
         "topo_bumps": topo_bumps,
-        "ledgers": _ledger_snapshot(world),
+        "ledgers": ledgers,
+        "sources": evidence,
         "markers": _marker_metrics(world, counts),
         "wall_s": wall_s,
     }
@@ -209,16 +241,21 @@ def cmd_run(args: argparse.Namespace) -> int:
 
     out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)
-    world = persistence.load_world_bytes(Path(args.load).read_bytes())
+    data = Path(args.load).read_bytes()
+    save_sha = hashlib.sha256(data).hexdigest()
+    world = persistence.load_world_bytes(data)
+    del data
+    if args.sources:
+        world.debug_diagnostics = True
     world.split_method = args.split_method
     world.simulate_climate_biomes = False
 
     counts = {"arc": 0, "tail": 0, "arc_band_cells": 0, "arc_band_marked": 0}
-    if args.arm == "branch" and "volcano_marker" in SURFACE_FIELDS:
+    if not args.sources and args.arm == "branch" and "volcano_marker" in SURFACE_FIELDS:
         _install_source_spies(counts)
 
     prev_revs = {p.plate_id: int(getattr(p, "topology_revision", 0)) for p in world.plates}
-    records = [_step_record(world, 0, args.arm, 0.0, 0, counts)]
+    records = [_step_record(world, 0, args.arm, 0.0, 0, counts, sources=args.sources)]
     checkpoints = [0]
     total_wall = 0.0
     total_topo_bumps = 0
@@ -235,7 +272,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         ) + sum(1 for pid in prev_revs if pid not in cur_revs)
         total_topo_bumps += bumps
         prev_revs = cur_revs
-        records.append(_step_record(world, step, args.arm, dt, bumps, counts))
+        records.append(_step_record(world, step, args.arm, dt, bumps, counts, sources=args.sources))
         if args.checkpoint_every > 0 and step % args.checkpoint_every == 0:
             checkpoints.append(step)
 
@@ -243,6 +280,8 @@ def cmd_run(args: argparse.Namespace) -> int:
     peak_rss_mb = raw_rss / (1024 * 1024) if sys.platform == "darwin" else raw_rss / 1024.0
     summary = {
         "arm": args.arm,
+        "compare_sources": args.sources,
+        "save_sha256": save_sha,
         "split_method": args.split_method,
         "steps": args.steps,
         "step_years": args.step_years,
@@ -264,6 +303,28 @@ def cmd_run(args: argparse.Namespace) -> int:
     return 0
 
 
+def _check_sources(base, branch, failures):
+    if not base.get("compare_sources") or not branch.get("compare_sources"):
+        failures.append("Both arms must use --sources.")
+        return
+    if not base.get("save_sha256") or base["save_sha256"] != branch.get("save_sha256"):
+        failures.append("Different or missing input save checksums.")
+    for arm in (base, branch):
+        if [r["step"] for r in arm["records"]] != list(range(branch["steps"] + 1)):
+            failures.append("Missing steps.")
+        if not arm["records"][-1]["ledgers"].get("phase_budget"):
+            failures.append("Phase diagnostics missing.")
+    start = branch["records"][0]
+    vents = start["markers"]["physical_volcanoes"]
+    if not vents or start["sources"]["unknown_vent"] != vents or start["sources"]["known_vent"]:
+        failures.append("Expected only unclassified physical vents on load.")
+    for key in ("arc", "tail", "known_vent"):
+        if not any(r["sources"][key] for r in branch["records"][1:]):
+            failures.append(f"No recorded {key} evidence.")
+    if any(r["sources"]["unknown_marker"] for r in branch["records"]):
+        failures.append("Unclassified marker on a replay that started without markers.")
+
+
 def cmd_compare(args: argparse.Namespace) -> int:
     base = json.loads((Path(args.base_dir) / "summary.json").read_text(encoding="utf-8"))
     branch = json.loads((Path(args.branch_dir) / "summary.json").read_text(encoding="utf-8"))
@@ -278,7 +339,11 @@ def cmd_compare(args: argparse.Namespace) -> int:
     if len(base["records"]) != len(branch["records"]):
         failures.append("Step count mismatch between baseline and branch.")
 
+    sources = base.get("compare_sources") or branch.get("compare_sources")
+    if sources:
+        _check_sources(base, branch, failures)
     required_fields = (
+        "step", "elapsed_years",
         "state_hash",
         "cell_keys_digest",
         "plates",
@@ -298,6 +363,8 @@ def cmd_compare(args: argparse.Namespace) -> int:
                 failures.append(f"Step {step}: missing required field {field!r} in summary.")
             elif b[field] != n[field]:
                 failures.append(f"Step {step}: physical field {field!r} diverged.")
+        if sources:
+            continue
         m = n.get("markers", {})
         if "marked_cont_area_frac" not in m or "arc_band_marked_frac" not in m:
             failures.append(f"Step {step}: missing required marker density metrics.")
@@ -316,9 +383,9 @@ def cmd_compare(args: argparse.Namespace) -> int:
     final_m = branch["records"][-1]["markers"]
     if not final_m.get("has_field"):
         failures.append("Branch is missing volcano_marker field.")
-    if final_m.get("arc_added", 0) <= 0:
+    if not sources and final_m.get("arc_added", 0) <= 0:
         failures.append("Coverage gate failed: zero arc markers added during replay.")
-    if final_m.get("tail_added", 0) <= 0:
+    if not sources and final_m.get("tail_added", 0) <= 0:
         failures.append("Coverage gate failed: zero hotspot-tail markers added during replay.")
     if branch.get("total_topo_bumps", 0) <= 0:
         failures.append("Coverage gate failed: zero topology changes observed during replay.")
@@ -334,6 +401,8 @@ def cmd_compare(args: argparse.Namespace) -> int:
         "wall_diff_pct": round(wall_diff_pct, 2),
         "topo_bumps": branch["total_topo_bumps"],
         "final_markers": final_m,
+        "initial_sources": branch["records"][0].get("sources"),
+        "final_sources": branch["records"][-1].get("sources"),
         "peak_rss_mb": {"base": round(base["peak_rss_mb"], 1), "branch": round(branch["peak_rss_mb"], 1)},
         "passed": not failures,
         "failures": failures,
@@ -347,6 +416,7 @@ def main() -> int:
     sub = parser.add_subparsers(dest="cmd", required=True)
 
     run_p = sub.add_parser("run")
+    run_p.add_argument("--sources", action="store_true")
     run_p.add_argument("--load", required=True)
     run_p.add_argument("--split-method", choices=("great_circle", "rift_lines"), required=True)
     run_p.add_argument("--steps", type=int, default=200)
