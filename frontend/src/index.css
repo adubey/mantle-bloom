@@ -45,7 +45,7 @@ button:disabled {
 }
 
 
-/* The draggable globes (GlobeSelector.tsx, MantleCrossSection.tsx's locator): a focus ring for
+/* The draggable globe (GlobeSelector.tsx): a focus ring for
    keyboard focus only, not after every drag. */
 .globe-control:focus {
   outline: none;
@@ -55,23 +55,6 @@ button:disabled {
   outline: 2px solid #61ded0;
   outline-offset: 2px;
   border-radius: 50%;
-}
-
-/* The cross-section's "still computing" hourglass (see MantleCrossSection.tsx). */
-@keyframes hourglass-turn {
-  0%, 70% { transform: rotate(0deg); }
-  100% { transform: rotate(180deg); }
-}
-
-.hourglass-turning {
-  display: inline-block;
-  animation: hourglass-turn 1.6s ease-in-out infinite;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .hourglass-turning {
-    animation: none;
-  }
 }
 
 /* Progress bars shown while world generation (`busy`) or a step (`stepping`) is in flight
@@ -256,7 +239,7 @@ button:disabled {
 .section-layout > :last-child {
   min-width: 0;
   width: 100%;
-  max-width: 1142px; /* 1100 px Overview plus the explorer padding and border */
+  max-width: 1142px; /* 1100 px section plus the explorer padding and border */
 }
 .section-nav button[aria-disabled="true"] { opacity: .55; cursor: default; }
 .section-explorer small { display: block; margin-top: 12px; color: #becde2; }
@@ -355,3 +338,10 @@ button:disabled {
   .section-layout > :first-child { width: 100% !important; }
   #root > div:has(> .section-layout) { padding: 8px !important; }
 }
+
+.section-picker { cursor: crosshair; }
+.section-drawing { cursor: grab; touch-action: pan-y; user-select: none; }
+.section-drawing:active { cursor: grabbing; }
+.section-explorer svg:focus-visible { outline: 2px solid #a9daff; outline-offset: 3px; }
+.section-caption, .section-location { line-height: 1.4; }
+.section-snapshot[aria-busy="true"] svg { cursor: progress; }

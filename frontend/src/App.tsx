@@ -16,7 +16,6 @@ import {
 import { withWorldId, worldIdFromSearch, type WorldId } from "./worldRoutes";
 import MapCanvas from "./MapCanvas";
 import SectionExplorer from "./SectionExplorer";
-import MantleCrossSection from "./MantleCrossSection";
 // three.js comes with it, so only the tessellated views load that chunk.
 const TessellatedMap = lazy(() => import("./TessellatedMap"));
 const createGlFrameRenderer = () => import("./tessellatedFrameRenderer").then((m) => m.createGlFrameRenderer);
@@ -422,15 +421,6 @@ export default function App() {
   }, [climateAvailability]);
   // The mesh field when a tessellated view (#1157) is shown, else null.
   const meshField = tessellatedField(mapView);
-  // These controls describe only the cross-section's great-circle cut. Keep them independent
-  // of the map projection/rotation state, and retain their values when switching views.
-  const [crossSectionPlaneAngleDeg, setCrossSectionPlaneAngleDeg] = useState(0);
-  const [crossSectionArcPosition, setCrossSectionArcPosition] = useState(0);
-  const [crossSectionDepthKm, setCrossSectionDepthKm] = useState(350);
-  const [crossSectionShowBoundaries, setCrossSectionShowBoundaries] = useState(false);
-  const [crossSectionShowFaults, setCrossSectionShowFaults] = useState(false);
-  const [crossSectionShowPlumes, setCrossSectionShowPlumes] = useState(false);
-  const [crossSectionShowSlabs, setCrossSectionShowSlabs] = useState(true);
   // Local cache epoch: advance it after every operation that can change sampled section data.
   // The globes (see globeTexture.ts) key their world map on it too, and the tessellated views
   // (TessellatedMap.tsx) their mesh, so it is shared now despite the name.
@@ -712,15 +702,6 @@ export default function App() {
   const [planetGenerate, setPlanetGenerate] = useState<PlanetValues>(DEFAULT_PLANET_VALUES);
   const [planetLive, setPlanetLive] = useState<PlanetValues>(DEFAULT_PLANET_VALUES);
   const [planetDiagnostics, setPlanetDiagnostics] = useState<PlanetDiagnostics | null>(null);
-  const crossSectionPlanetRadiusKm = planetLive.planetRadiusKm;
-  const previousCrossSectionPlanetRadiusRef = useRef(crossSectionPlanetRadiusKm);
-  useEffect(() => {
-    const previous = previousCrossSectionPlanetRadiusRef.current;
-    if (previous > 0 && crossSectionPlanetRadiusKm > 0 && previous !== crossSectionPlanetRadiusKm) {
-      setCrossSectionDepthKm((depth) => depth * (crossSectionPlanetRadiusKm / previous));
-    }
-    previousCrossSectionPlanetRadiusRef.current = crossSectionPlanetRadiusKm;
-  }, [crossSectionPlanetRadiusKm]);
   const [showControlsModal, setShowControlsModal] = useState(false);
   const [showTimeModal, setShowTimeModal] = useState(false);
   const [showFileModal, setShowFileModal] = useState(false);
@@ -2969,31 +2950,7 @@ export default function App() {
         <div>
           <div ref={mapWrapperRef} style={{ position: "relative", width: mapView === "crossSection" ? "100%" : DISPLAY_WIDTH, height: mapView === "crossSection" ? "auto" : DISPLAY_HEIGHT }}>
           {mapView === "crossSection" ? (
-            <SectionExplorer key={worldId} worldId={worldId ?? ""} worldRevision={crossSectionWorldRevision}>
-              <MantleCrossSection
-                worldId={worldId ?? ""}
-                width={DISPLAY_WIDTH}
-                height={DISPLAY_HEIGHT}
-                worldRevision={crossSectionWorldRevision}
-                planeAngleDeg={crossSectionPlaneAngleDeg}
-                arcPosition={crossSectionArcPosition}
-                depthKm={crossSectionDepthKm}
-                planetRadiusKm={crossSectionPlanetRadiusKm}
-                showBoundaries={crossSectionShowBoundaries}
-                showFaults={crossSectionShowFaults}
-                showPlumes={crossSectionShowPlumes}
-                showSlabs={crossSectionShowSlabs}
-                onLayerToggle={(layer, enabled) => {
-                  if (layer === "boundaries") setCrossSectionShowBoundaries(enabled);
-                  else if (layer === "plumes") setCrossSectionShowPlumes(enabled);
-                  else if (layer === "slabs") setCrossSectionShowSlabs(enabled);
-                  else setCrossSectionShowFaults(enabled);
-                }}
-                onPlaneAngleChange={setCrossSectionPlaneAngleDeg}
-                onArcPositionChange={setCrossSectionArcPosition}
-                onDepthKmChange={setCrossSectionDepthKm}
-              />
-            </SectionExplorer>
+            <SectionExplorer key={worldId} worldId={worldId ?? ""} worldRevision={crossSectionWorldRevision} />
           ) : meshField ? (
             <Suspense fallback={<div style={{ padding: 8, fontSize: 12, opacity: 0.75 }}>Loading map…</div>}>
               <div style={{ position: "relative", width: DISPLAY_WIDTH, maxWidth: "100%" }}>
@@ -3291,7 +3248,7 @@ export default function App() {
                 ? "Drag to rotate the globe and scroll to zoom. Both happen in the browser, with no new map render."
                 : "Drag to rotate the map. It is drawn in the browser, with no new map render."
               : mapView === "crossSection"
-              ? "Choose Overview to tilt the globe, move the cut or change depth and layers."
+              ? "Click either map to move the cut. Drag the section or use the left and right arrow keys to pan."
               : mapView === "plateInspector"
               ? "Click a plate to select it. Tab / Shift+Tab cycles plates. Press and hold, then drag to rotate."
               : mapView === "riverInspector"

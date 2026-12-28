@@ -1,4 +1,5 @@
-import { arcPocket, setting, showPath } from "./sectionLesson";
+import { usePan, type Move } from "./sectionInteraction";
+import { rocks, arcPocket, setting, showPath } from "./sectionLesson";
 import { useId } from "react";
 import type { Point, SectionProfile, Setting } from "./crossSectionApi";
 
@@ -9,7 +10,7 @@ function band(top: Point[], base: Point[]) {
   return top.concat([...base].reverse()).join(" ");
 }
 
-function SlabBand({ slab, hatch }: { slab: Slab; hatch: string }) {
+function SlabBand({ slab }: { slab: Slab }) {
   const { top, base, crust_fraction } = slab;
   const crust = top.map(([x, z], i): Point => [
     x + (base[i][0] - x) * crust_fraction, z + (base[i][1] - z) * crust_fraction,
@@ -19,10 +20,9 @@ function SlabBand({ slab, hatch }: { slab: Slab; hatch: string }) {
   const [left, right] = slab.window;
   return <g clipPath={"url(#" + clip + ")"}>
     <defs><clipPath id={clip}><rect x={left} y="-25" width={right - left} height="325"/></clipPath></defs>
-    <polygon points={body} fill="#396686" stroke="#223b58" strokeWidth="1.4"/>
-    <polygon points={body} fill={"url(#" + hatch + ")"}/>
-    <polygon points={band(top, crust)} fill="#9be5e7"/>
-    <polyline points={top.join(" ")} fill="none" stroke="#d8fffe" strokeWidth="1.5"/>
+    <polygon points={body} fill={rocks["Plate mantle"]} stroke="#312239" strokeWidth="1.4"/>
+    <polygon points={band(top, crust)} fill={rocks.Crust}/>
+    <polyline points={top.join(" ")} fill="none" stroke="#f1e3d2" strokeWidth="1.5"/>
   </g>;
 }
 
@@ -35,33 +35,12 @@ function sides(data: SectionProfile) {
 function Layers({ data }: { data: SectionProfile }) {
   const points = (depth: number[]) => depth.map((z, i): Point => [i * 5 - 300, z]);
   const surface = points(data.surface), crust = points(data.crust), base = points(data.base);
-  const sinking = new Set(data.slabs.map(s => s.source));
-  // The smoothed front and nearest-node ownership can differ by a sample
-  // spacing. End the arriving colour at the trench, where the ribbon starts.
-  const supported = !sides(data).includes(null);
-  const arriving = (i: number) => {
-    const owner = data.owners[i];
-    if (i >= 40 && i < 80 && supported && data.lower !== null && data.pair?.includes(owner) && sinking.has(data.lower)) return i < 60;
-    return sinking.has(owner);
-  };
-  // Keep the arriving and descending portions of the same plate recognisable.
-  const bands = [];
-  for (let start = 0; start < surface.length - 1;) {
-    const cold = arriving(start);
-    let end = start + 1;
-    while (end < surface.length - 1 && arriving(end) === cold) end++;
-    const cut = (p: Point[]) => p.slice(start, end + 1);
-    bands.push(<g key={start}>
-      <polygon points={band(cut(crust), cut(base))} fill={cold ? "#396686" : "#5b5969"}/>
-      <polygon points={band(cut(surface), cut(crust))} fill={cold ? "#9be5e7" : "#d2af8b"}/>
-    </g>);
-    start = end;
-  }
   return <>
-    {bands}
+    <polygon points={band(crust, base)} fill={rocks["Plate mantle"]}/>
+    <polygon points={band(surface, crust)} fill={rocks.Crust}/>
     <polyline points={base.join(" ")} fill="none" stroke="#312239" strokeWidth="1.4"/>
     <polyline points={crust.join(" ")} fill="none" stroke="#292b36"/>
-    <polygon points={band(surface, points(data.surface.map(z => Math.min(z, 0))))} fill="#56badc"/>
+    <polygon points={band(surface, points(data.surface.map(z => Math.min(z, 0))))} fill={rocks.Ocean}/>
     <polyline points={surface.join(" ")} fill="none" stroke="#f1e3d2"/>
   </>;
 }
@@ -112,10 +91,11 @@ function SurfaceMarks({ data }: { data: SectionProfile }) {
   </g>;
 }
 
-export function SectionDrawing({ data, lesson }: View) {
+export function SectionDrawing({ data, lesson, move }: View & { move: Move }) {
+  const { shift, handlers } = usePan(data, move);
   const id = useId();
-  const mantle = id + "mantle", gold = id + "gold", hatch = id + "hatch";
-  return <svg role="img" aria-label="Section A to B, 300 kilometres below sea level, equal horizontal and vertical scale"
+  const mantle = id + "mantle", gold = id + "gold";
+  return <svg {...handlers} role="group" aria-label="Section A to B · drag or use left and right arrows to pan"
     viewBox="-356 -53 672 397" className="section-drawing">
     <defs>
       <linearGradient id={mantle} x2="0" y2="1">
@@ -124,37 +104,37 @@ export function SectionDrawing({ data, lesson }: View) {
       <linearGradient id={gold}>
         <stop stopColor="#ee692b"/><stop offset=".5" stopColor="#ffe584"/><stop offset="1" stopColor="#ee692b"/>
       </linearGradient>
-      <pattern id={hatch} patternUnits="userSpaceOnUse" width="9" height="9" patternTransform="rotate(38)">
-        <path d="M0 0V9" stroke="#e8fcff" strokeWidth="1.5" opacity=".22"/>
-      </pattern>
       <clipPath id={id}><rect x="-300" y="-25" width="600" height="325"/></clipPath>
     </defs>
     <g clipPath={"url(#" + id + ")"}>
-      <rect x="-300" width="600" height="300" fill={"url(#" + mantle + ")"}/>
-      {lesson && data.kind !== "convergent" && <Upwelling data={data} gradient={gold}/>}
-      <Layers data={data}/>
-      {data.slabs.map(slab => <SlabBand key={slab.front} slab={slab} hatch={hatch}/>)}
-      {data.kind === "head" && data.footprint_km !== null && <path d={"M-" + data.footprint_km + " " + data.base[60] + "H" + data.footprint_km}
-        stroke="#ffc754" strokeWidth="6"/>}
-      {data.kind === "tail" && !lesson && <path d="M0 0V300" stroke="#ffc754" strokeWidth="3" strokeDasharray="2 6"/>}
-      {lesson && data.kind === "convergent" && <Upwelling data={data} gradient={gold}/>}
+      <g transform={"translate(" + shift + " 0)"}>
+        <rect x="-300" width="600" height="300" fill={"url(#" + mantle + ")"}/>
+        {lesson && data.kind !== "convergent" && <Upwelling data={data} gradient={gold}/>}
+        <Layers data={data}/>
+        {data.slabs.map(slab => <SlabBand key={slab.front} slab={slab}/>)}
+        {data.kind === "head" && data.footprint_km !== null && <path d={"M-" + data.footprint_km + " " + data.base[60] + "H" + data.footprint_km}
+          stroke="#ffc754" strokeWidth="6"/>}
+        {data.kind === "tail" && !lesson && <path d="M0 0V300" stroke="#ffc754" strokeWidth="3" strokeDasharray="2 6"/>}
+        {lesson && data.kind === "convergent" && <Upwelling data={data} gradient={gold}/>}
+      </g>
       {[100, 200, 300].map(z => <path key={z} d={"M-300 " + z + "H300"} stroke="#fff8" strokeDasharray="3 5"/>)}
     </g>
-    <SurfaceMarks data={data}/>
+    {!shift && <SurfaceMarks data={data}/>}
     <g fill="#bdcde1" textAnchor="end">
       <text x="-309" y="-22">km</text>
       {[0, 100, 200, 300].map(z => <text key={z} x="-309" y={z + 6}>{z}</text>)}
     </g>
     <g textAnchor="middle" fill="white" fontWeight="600">
-      {[20, 100].map(i => <text key={i} x={i * 5 - 300} y="-17">Plate {data.owners[i]}</text>)}
+      {shift ? <text y="-17">Pan {Math.round(Math.abs(shift))} km toward {shift > 0 ? "A" : "B"}</text>
+        : [20, 100].map(i => <text key={i} x={i * 5 - 300} y="-17">Plate {data.owners[i]}</text>)}
       <text x="-290" y="329">A</text><text x="0" y="329">Depth below sea level</text><text x="290" y="329">B</text>
     </g>
   </svg>;
 }
 
 const settings = {
-  convergent: ["Volcanic arc", "Water released from a sinking plate helps rock melt above it. Melt can feed a chain of steep volcanoes."],
-  divergent: ["Spreading ridge", "As plates separate, mantle rises and pressure falls. Melt can erupt through cracks along the ridge."],
+  convergent: ["Volcanic arc", "Water released by a sinking slab helps the mantle above it melt. Melt can feed a chain of steep volcanoes."],
+  divergent: ["Spreading ridge", "As plates separate, mantle rises between them and pressure falls. Melt can erupt through cracks along the ridge."],
   tail: ["Hotspot", "Rising hot rock can melt as pressure falls. Repeated eruptions can build a broad shield on the seafloor."],
 };
 
@@ -211,25 +191,41 @@ function describe(data: SectionProfile, context: Setting | null) {
     case "volcano": return (data.active ? "Active" : "Inactive") + " volcano flag " + relief
       + (context ? " Within 150 km of " + ({ convergent: "a sinking plate", divergent: "a ridge", tail: "a plume tail" })[context] + "." : "")
       + " The flag records no cause. Stops group nearby flags.";
+    case "custom": return "At the centre of this cut, plate " + data.owners[60] + " lies " + relief;
     case "free": return "The cut shows sampled terrain, crust and plate mantle.";
   }
 }
 
-export function SiteDescription({ data, lesson }: View) {
+function guide(data: SectionProfile) {
+  if (data.kind === "divergent") return "Follow the arrows away from the ridge.";
+  if (data.kind === "convergent" && setting(data)) return "Follow the slab under the plate on the right.";
+  if (data.kind === "tail") return "Look for the gold plume beneath the plate.";
+  if (data.kind === "fault") return "Find the yellow dot on the surface. The dashed line on the local map shows where that fault crosses the plate.";
+  if (data.kind === "transform" && data.slip !== 0) return "Follow the arrows along the boundary. A cross points away from you, a dot toward you.";
+  if (data.kind === "head" && data.footprint_km !== null) return "The gold line under the plate marks how far the plume head spread sideways.";
+  if (data.kind === "volcano") return "The triangle marks a volcano. Compare the crust beneath it with the crust toward A and B.";
+  const thickness = (data.crust[60] - data.surface[60]).toFixed(1);
+  return "At the centre, the tan crust is " + thickness + " km thick. "
+    + (data.slabs.length ? "Trace the grey plate as it sinks into the red mantle."
+      : "Follow its lower edge toward A and B. Where does the crust get thicker?");
+}
+
+export function SiteDescription({ data, lesson, wide }: View & { wide: boolean }) {
   const context = setting(data);
+  const sketch = !wide && context;
+  const mapGuide = data.lines.some(line => line.kind !== "fault")
+    ? "The white ring marks the centre of your cut. Pick a point along a coloured boundary to compare the crust on either side."
+    : "The white ring marks the centre of your cut. Click a different part of the world to compare crust thickness.";
   return <div className="section-note">
     <div><b>Model</b><p>{describe(data, context)}</p>
-      {sides(data).includes(null) && <p>Unclear side · the sampled plate 100 km from the crossing differs from the recorded contact.</p>}
+      {data.pair && sides(data).includes(null) && <p>Unclear side · the sampled plate 100 km from the crossing differs from the recorded contact.</p>}
       {data.slabs.some(s => s.incoming_crust_km === null) && <p>Where incoming crust is unknown, only the slab mantle is drawn.</p>}
     </div>
-    {lesson && context && <div className="section-sketch">
+    {lesson && sketch && <div className="section-sketch">
       <VolcanoSketch kind={context}/>
       <div><b>{settings[context][0]} · sketch, not to scale</b>
-        <p>{settings[context][1]}{showPath(data) && " Gold shows a possible path, without assuming a vent here."}</p></div>
+        <p>{guide(data)} {settings[context][1]}{showPath(data) && " Gold shows a possible path, without assuming a vent here."}</p></div>
     </div>}
-    {lesson && !context && <div><b>Lesson</b><p>{data.kind === "fault"
-      ? "A fault can break the interior of a plate. Follow the dashed trace on the local map."
-      : data.kind === "transform" && data.slip !== 0 ? "Follow the arrows along the boundary. A cross points away from you, a dot toward you."
-      : "Choose an attached slab, a plume tail or a spreading ridge to see how rock can melt."}</p></div>}
+    {lesson && !sketch && <div><b>Learn</b><p>{wide ? mapGuide : guide(data)}</p></div>}
   </div>;
 }

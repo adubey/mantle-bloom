@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import io
+
 import numpy as np
 import pytest
+from PIL import Image
 
-from app import _render_rust, render_image
+from app import _render_rust, geometry, projections, render_image
 from app.hydroclimate import biomes, climate, sea_ice
 
 from .render_fixtures import stepped_world
@@ -17,6 +20,66 @@ pytestmark = pytest.mark.usefixtures("climate_on")
 
 def test_render_pool_has_workers():
     assert _render_rust.render_pool_threads() >= 1
+
+
+def _checkerboard_snapshot(view, projection):
+    # A one-cell error in either direction swaps Ice Cap and Hot Desert (#1420).
+    rows, cols = 10, 20
+    lat, _, xyz = render_image._biome_grid(rows, cols)
+    n = rows * cols
+    ice = (np.indices((rows, cols)).sum(axis=0) % 2 == 0).ravel()
+    rotation = geometry.rotation_matrix(np.array([0., 0., 1.]), 0.98 * np.pi / cols)
+    return _render_rust.RenderSnapshot(
+        view=view, projection=projection, width=550, height=306, view_rotation=rotation,
+        stroke_scale_override=1., grid_h=rows, grid_w=cols, grid_spacing_rad=np.pi / rows,
+        sea_level_m=0., planet_radius_km=6371., axial_tilt_deg=0., solar_multiplier=1.,
+        radiative_factor=1., pressure_factor=1., year_factor_land=1., year_factor_ocean=1.,
+        ice_contrast=1., year_length_earth_years=1., smooth_sea_ice=False, soft_sea_ice_edge=False,
+        show_mountains=False, show_plains_plateaus=False, tectonics_bbox=None,
+        points=xyz.reshape(n, 3), elevation=np.full(n, 100.), lake_depth=np.zeros(n),
+        lake_ice=np.zeros(n), glacier_depth=1000. * ice, hillshade=np.ones(n),
+        channel_depth=None, channel_width=None, terrain_relief=None, hydro_points_same=False,
+        hydro_points=None, hydro_is_ocean=None, hydro_is_sea=None, hydro_perennial_lake_ice=None,
+        clim_air_temp=np.full(n, 25.), clim_ocean_temp=np.full(n, 25.), clim_precip=np.zeros(n),
+        clim_lat_deg=lat, clim_elev_m=None, clim_is_ocean=None, clim_h=rows, clim_w=cols,
+        river_from_xyz=np.empty((0, 3)), river_to_xyz=np.empty((0, 3)), river_width_frac=np.empty(0),
+        river_color_alpha=np.empty(0), river_canyon_fill=np.empty(0, dtype=np.int32),
+    )
+
+
+@pytest.mark.parametrize("projection", ["behrmann", "eckert4"])
+@pytest.mark.parametrize("view", ["biome", "combined"])
+def test_native_seam_recovers_exact_class(view, projection):
+    snap = _checkerboard_snapshot(view, projection)
+    png, _ = _render_rust.render_snapshot(snap)
+    alpha = np.asarray(Image.open(io.BytesIO(png)))[:, :, 3]
+    ice = 254 - biomes.ICE_CAP
+    desert = 254 - biomes.koppen_index("BWh")
+    assert set(np.unique(alpha)) == {255, ice, desert}
+
+    # Locate holes in the rectangle pass independently of Rust's repaired alpha.
+    grid = render_image._biome_grid(snap.grid_h, snap.grid_w)
+    padding = render_image.PADDING_PX * snap.width / render_image.REFERENCE_WIDTH_PX
+    centers, hw, hh, scale, cx, cy = render_image._project_climate_grid(
+        *grid, projection, snap.view_rotation, snap.width, snap.height, padding,
+    )
+    painted = np.zeros((*alpha.shape, 1), dtype=np.uint8)
+    render_image._fill_rects(np.zeros_like(painted), centers, hw, hh, np.zeros(len(centers)), coverage=painted)
+    a, b = render_image._sphere_extent(projection)[1]
+    x = (np.arange(snap.width) + 0.5 - cx) / (scale * a)
+    y = (cy - np.arange(snap.height)[:, None] - 0.5) / (scale * b)
+    limit = 1 if projection == "behrmann" else (1 + np.sqrt(np.maximum(0, 1 - y*y))) / 2
+    missing = (np.abs(y) <= 1) & (np.abs(x) <= limit) & (painted[:, :, 0] == 0)
+    row, col = np.nonzero(missing)
+    assert row.size and np.all(x[col] < 0)
+
+    # The last column wraps west. Project latitude edges forward to get its row
+    # without depending on the inverse projection used by the repair (#1420).
+    edges = np.linspace(np.pi / 2, -np.pi / 2, snap.grid_h + 1)
+    _, northing = projections.project(projection, edges, np.zeros_like(edges))
+    source_row = np.searchsorted(cy - scale * northing, row + 0.5) - 1
+    expected = np.where((source_row + snap.grid_w - 1) % 2 == 0, ice, desert)
+    np.testing.assert_array_equal(alpha[row, col], expected)
 
 
 def test_render_entrypoints_validate_inputs_without_panicking():

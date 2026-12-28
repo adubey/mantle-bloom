@@ -961,8 +961,7 @@ hemisphere facing the viewer as an orthographic disc (see
 
 ## `GET /worlds/{world_id}/elevation-map?width=720&height=360`
 
-A small unrotated Behrmann elevation PNG for the sidebar globe selector and the
-cross-section locator (`globeTexture.ts`). It is an internal thumbnail endpoint, not a Map
+A small unrotated Behrmann elevation PNG for the sidebar globe selector (`globeTexture.ts`). It is an internal thumbnail endpoint, not a Map
 View mode; the app's Elevation view is tessellated. Returns `{"image_base64"}` and the same
 `400` dimension checks as `/render`.
 
@@ -1048,7 +1047,12 @@ generate. Access rules are the same as `/render`'s.
 Returns one focused cut with both locators. `category` accepts `auto` (the first nonempty
 group), `slab`, `volcano`, `plume`, `boundary` or `fault`. The zero-based integer `index`
 wraps in either direction. An empty group returns `kind: "free"` at 0° latitude, 0° longitude.
-A missing world gives 404, no active nodes gives 409 and invalid parameters give 422.
+To place a custom cut, supply all three angles in degrees. `lon` ranges from −180 to 180,
+`lat` from −90 to 90 and `bearing` from 0 to 360 clockwise from north. At a pole the
+zero-longitude meridian defines the local frame. The response has `kind: "custom"`,
+`id: -1` and no selected feature. The category and index still track the position in the
+tour, even when the category is empty. Every profile includes the planet’s `radius_km`.
+A missing world gives 404, no active nodes gives 409 and invalid or partial coordinates give 422.
 
 The JSON includes the session feed `revision`, `elapsed_years`, group `counts`, resolved
 `category` and `index`, site `kind`, `id`, `position` (longitude, latitude in degrees)
@@ -1120,9 +1124,7 @@ mantle shells, conduits, horizons (`660 km transition zone` for `depth_km >= 660
 depth), and slabs all project along radii toward the planet center. Geometry is drawn at 3× and filtered
 down, with text added at output size. Tangential mantle-flow directions are sampled from the surface
 field and drawn inside the upper mantle (`<= 660 km`) to distinguish them from surface features; this
-is not depth-resolved mantle flow. The color legend is rendered by the client. Client-side surface zoom
-changes display magnification without changing the server request size, while section depth triggers a
-re-render (prefetch capped at `24` frames when `depth_km > 400`).
+is not depth-resolved mantle flow.
 
 **Known geometric limits:**
 - Trace-only front intersection misses cuts that pass through a slab's footprint without crossing the

@@ -791,9 +791,12 @@ mod tests {
         let mut mask = vec![255; w * h];
         let mid = (h / 2) * w + w / 2;
         mask[mid] = 0; // An already painted black cell.
+        // A quarter turn around Y puts -X up north and +Z at map centre (#1420).
         let rot = [0., 0., 1., 0., 1., 0., -1., 0., 0.];
         fill_gaps(&mut rgb, &mut mask, w, proj, &rot, fit, |point| {
-            ([if point[0] < 0.0 { 1 } else { 2 }, 0, 0], 0)
+            let north = if point[0] < 0.0 { 1 } else { 2 };
+            let front = if point[2] > 0.0 { 3 } else { 4 };
+            ([north, front, 0], 0)
         });
         assert_eq!(mask[0], 255);
         assert_eq!(rgb[3 * mid], 0);
@@ -802,10 +805,16 @@ mod tests {
         }
         assert_eq!(rgb[3 * (mid - w)], 1);
         assert_eq!(rgb[3 * (mid + w)], 2);
+        assert_eq!(rgb[3 * (mid - 1) + 1], 3);
+        assert_eq!(rgb[3 * (mid - w / 3) + 1], 4);
     }
 
     #[test]
     fn globe_limb_samples_interior_rows() {
+        // With no interior pixel centre, keep the two middle rows available (#1420).
+        assert_eq!(globe_source_row(0.9, 0.25, 1.0, 2), 0);
+        assert_eq!(globe_source_row(-0.9, 0.25, 1.0, 2), 1);
+
         let (w, h) = (508, 282);
         let (mw, mh) = globe_source_size(w, h);
         let (radius, _, cy) = globe_transform(w, h);
