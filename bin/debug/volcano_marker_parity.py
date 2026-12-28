@@ -338,6 +338,11 @@ def _check_sources(base, branch, failures):
     for key in ("arc", "tail", "known_vent"):
         if not any(r["sources"][key] for r in branch["records"][1:]):
             failures.append(f"No recorded {key} evidence.")
+    for record in branch["records"]:
+        observed = record["sources"]
+        classified = observed["arc"] + observed["tail"] - observed["both_markers"]
+        if classified != record["markers"]["marked_cells"]:
+            failures.append(f"Step {record['step']}: source counts do not cover all markers.")
     if any(r["sources"]["unknown_marker"] for r in branch["records"]):
         failures.append("Unclassified marker on a replay that started without markers.")
 

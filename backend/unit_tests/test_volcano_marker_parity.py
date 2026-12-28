@@ -36,15 +36,23 @@ def test_source_replay_keeps_visibility_physical_flags_and_countdowns_in_hash():
 def test_marker_counts_alone_cannot_pass_source_coverage():
     accounts = dict.fromkeys(("hm_suture_budget", "ocean_water_volume_m3", "reference_water_volume_m3",
                               "glacier_water_account_m3", "phase_budget"))
-    initial = {"step": 0, "ledgers": accounts, "markers": {"physical_volcanoes": 1},
-               "sources": {"unknown_vent": 1, "known_vent": 0, "unknown_marker": 0}}
+    initial = {"step": 0, "ledgers": accounts, "markers": {"physical_volcanoes": 1, "marked_cells": 0},
+               "sources": {"unknown_vent": 1, "known_vent": 0, "unknown_marker": 0,
+                           "arc": 0, "tail": 0, "both_markers": 0}}
     final = {"step": 1, "ledgers": {**accounts, "phase_budget": {"calls": 1}},
-             "markers": {"arc_added": 5, "tail_added": 5},
-             "sources": {"arc": 0, "tail": 0, "known_vent": 1, "unknown_marker": 0}}
+             "markers": {"arc_added": 5, "tail_added": 5, "marked_cells": 0},
+             "sources": {"arc": 0, "tail": 0, "both_markers": 0, "known_vent": 1, "unknown_marker": 0}}
     arm = {"records": [initial, final], "steps": 1, "compare_sources": True, "save_sha256": "same"}
     failures = []
     diagnostic["_check_sources"](arm, arm, failures)
     assert failures == ["No recorded arc evidence.", "No recorded tail evidence."]
+
+    # Both producers reached one shared cell but another marker lost its history.
+    final["sources"].update(arc=1, tail=1, both_markers=1)
+    final["markers"]["marked_cells"] = 2
+    failures.clear()
+    diagnostic["_check_sources"](arm, arm, failures)
+    assert failures == ["Step 1: source counts do not cover all markers."]
 
 
 def test_normalize_saved_magma_coordinates():
