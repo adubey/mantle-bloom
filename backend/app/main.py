@@ -3564,6 +3564,19 @@ def _columnar_stats_history(history: list[dict]) -> dict:
     return {"format": "columnar-v1", "length": len(history), "columns": columns}
 
 
+@contextlib.contextmanager
+def _inspect_at(world_id: str, lat_deg: float, lon_deg: float):
+    # Even a single click can build a full-world spatial index. As for Stats,
+    # lock the world before waiting for shared compute admission (#1409).
+    session = _session_or_404(world_id)
+    with session.lock:
+        world = _require_world(session)
+        if not (np.isfinite(lat_deg) and np.isfinite(lon_deg)):
+            raise HTTPException(status_code=400, detail="lat_deg/lon_deg must be finite")
+        with compute_threads.admission():
+            yield world, geometry.latlon_to_xyz(np.radians(lat_deg), np.radians(lon_deg))
+
+
 @app.get("/worlds/{world_id}/plate_at")
 def plate_at(world_id: str, lat_deg: float, lon_deg: float) -> dict:
     """Which plate owns the node nearest (lat_deg, lon_deg) -- the Plate Inspector's click
@@ -3571,11 +3584,8 @@ def plate_at(world_id: str, lat_deg: float, lon_deg: float) -> dict:
     active) to a true lat/lon before calling this, so this endpoint itself never needs to
     know about rotation. `400` for non-finite input, `404` if no world has been generated
     yet."""
-    world = _require_world(_session_or_404(world_id))
-    if not (np.isfinite(lat_deg) and np.isfinite(lon_deg)):
-        raise HTTPException(status_code=400, detail="lat_deg/lon_deg must be finite")
-    query_xyz = geometry.latlon_to_xyz(np.radians(lat_deg), np.radians(lon_deg))
-    return {"plate_id": plates.nearest_plate_id(world.plates, query_xyz)}
+    with _inspect_at(world_id, lat_deg, lon_deg) as (world, query_xyz):
+        return {"plate_id": plates.nearest_plate_id(world.plates, query_xyz)}
 
 
 # A click near a genuinely removed point should register as "there was something here" even
@@ -3601,12 +3611,7 @@ def node_at(world_id: str, lat_deg: float, lon_deg: float) -> dict:
     created with (see geometry.py's module docstring for the phi/theta convention). `node` is `null` if no world has any live nodes yet (shouldn't happen via the
     API, but see `plates.nearest_node_index`'s own docstring). `400` for non-finite input,
     `404` if no world has been generated yet."""
-    session = _session_or_404(world_id)
-    world = _require_world(session)
-    if not (np.isfinite(lat_deg) and np.isfinite(lon_deg)):
-        raise HTTPException(status_code=400, detail="lat_deg/lon_deg must be finite")
-    query_xyz = geometry.latlon_to_xyz(np.radians(lat_deg), np.radians(lon_deg))
-    with session.lock:
+    with _inspect_at(world_id, lat_deg, lon_deg) as (world, query_xyz):
         node_info = None
         idx = plates.nearest_node_index(world.plates, query_xyz)
         if idx is not None:
@@ -3711,12 +3716,7 @@ def elevation_point_at(world_id: str, lat_deg: float, lon_deg: float) -> dict:
     """The "Points" (`platesDetail`) debug view's click-to-inspect: the nearest terrain node
     (see `_surface_point_summary`). `400` for non-finite input, `404` if no world has been
     generated yet or no plate has any live nodes."""
-    session = _session_or_404(world_id)
-    world = _require_world(session)
-    if not (np.isfinite(lat_deg) and np.isfinite(lon_deg)):
-        raise HTTPException(status_code=400, detail="lat_deg/lon_deg must be finite")
-    query_xyz = geometry.latlon_to_xyz(np.radians(lat_deg), np.radians(lon_deg))
-    with session.lock:
+    with _inspect_at(world_id, lat_deg, lon_deg) as (world, query_xyz):
         idx = plates.nearest_node_index(world.plates, query_xyz)
         if idx is None:
             raise HTTPException(status_code=404, detail="world has no live nodes")
@@ -3878,12 +3878,7 @@ def fault_at(world_id: str, lat_deg: float, lon_deg: float) -> dict:
     """Which fault trace is nearest (lat_deg, lon_deg), or `null` if none is within a small
     threshold -- the Fault Line Inspector's click hit-test. Same true-frame / finite-input
     contract as `/worlds/{world_id}/plate_at`."""
-    session = _session_or_404(world_id)
-    world = _require_world(session)
-    if not (np.isfinite(lat_deg) and np.isfinite(lon_deg)):
-        raise HTTPException(status_code=400, detail="lat_deg/lon_deg must be finite")
-    query_xyz = geometry.latlon_to_xyz(np.radians(lat_deg), np.radians(lon_deg))
-    with session.lock:
+    with _inspect_at(world_id, lat_deg, lon_deg) as (world, query_xyz):
         by_id = {p.plate_id: p for p in world.plates}
         threshold_rad = 120.0 / float(getattr(world, "planet_radius_km", mantle.PLANET_RADIUS_KM))
         best_id = None
@@ -3949,15 +3944,12 @@ def river_at(world_id: str, lat_deg: float, lon_deg: float) -> dict:
     given a persistent identity -- see hydrology.group_rivers), so the client should treat it
     as only meaningful against its most recent /worlds/{world_id}/rivers response. `400` for non-finite
     input, `404` if no world has been generated yet."""
-    world = _require_world(_session_or_404(world_id))
-    if not (np.isfinite(lat_deg) and np.isfinite(lon_deg)):
-        raise HTTPException(status_code=400, detail="lat_deg/lon_deg must be finite")
-    hydro = hydrology.display_cache(world)
-    if hydro is None:
-        return {"river_id": None}
-    query_xyz = geometry.latlon_to_xyz(np.radians(lat_deg), np.radians(lon_deg))
-    rivers = hydrology.group_rivers(hydro)
-    return {"river_id": hydrology.river_at(hydro, rivers, query_xyz)}
+    with _inspect_at(world_id, lat_deg, lon_deg) as (world, query_xyz):
+        hydro = hydrology.display_cache(world)
+        if hydro is None:
+            return {"river_id": None}
+        rivers = hydrology.group_rivers(hydro)
+        return {"river_id": hydrology.river_at(hydro, rivers, query_xyz)}
 
 
 @app.get("/worlds/{world_id}/lakes")
@@ -4012,37 +4004,34 @@ def lake_at(world_id: str, lat_deg: float, lon_deg: float) -> dict:
       of any basin (see lakes.py's own `_OCEAN_CATCHMENT`). `basin` is `null`.
     - `"ocean"` -- the nearest node is open ocean. `basin` is `null`.
     """
-    world = _require_world(_session_or_404(world_id))
-    if not (np.isfinite(lat_deg) and np.isfinite(lon_deg)):
-        raise HTTPException(status_code=400, detail="lat_deg/lon_deg must be finite")
-    fields = hydrology.display_cache(world)
-    if fields is None or len(fields.points) == 0:
-        return {"kind": "no_basin", "basin": None}
+    with _inspect_at(world_id, lat_deg, lon_deg) as (world, query_xyz):
+        fields = hydrology.display_cache(world)
+        if fields is None or len(fields.points) == 0:
+            return {"kind": "no_basin", "basin": None}
 
-    query_xyz = geometry.latlon_to_xyz(np.radians(lat_deg), np.radians(lon_deg))
-    tree = cKDTree(fields.points)
-    _, nearest = tree.query(query_xyz.reshape(1, 3), k=1)
-    node_idx = int(nearest[0])
+        tree = cKDTree(fields.points)
+        _, nearest = tree.query(query_xyz.reshape(1, 3), k=1)
+        node_idx = int(nearest[0])
 
-    if fields.is_ocean[node_idx]:
-        return {"kind": "ocean", "basin": None}
+        if fields.is_ocean[node_idx]:
+            return {"kind": "ocean", "basin": None}
 
-    forest = fields.lake_forest
-    leaf = _leaf_lakes_by_node(forest).get(node_idx)
-    if leaf is None:
-        return {"kind": "no_basin", "basin": None}
+        forest = fields.lake_forest
+        leaf = _leaf_lakes_by_node(forest).get(node_idx)
+        if leaf is None:
+            return {"kind": "no_basin", "basin": None}
 
-    rivers = hydrology.group_rivers(fields)
-    river_by_node = _river_by_node(rivers)
-    if fields.lake_depth[node_idx] > hydrology.LAKE_MIN_VISIBLE_DEPTH_M:
-        components = _lake_components_sorted(fields)
-        lake_id, members = next((i, m) for i, m in enumerate(components) if node_idx in m.tolist())
-        lake_obj = _smallest_lake_containing(forest, set(members.tolist())) or leaf
-        basin = _lake_basin_summary(fields, lake_obj, lake_id, rivers, river_by_node, is_lake=True)
-        return {"kind": "lake", "basin": basin}
+        rivers = hydrology.group_rivers(fields)
+        river_by_node = _river_by_node(rivers)
+        if fields.lake_depth[node_idx] > hydrology.LAKE_MIN_VISIBLE_DEPTH_M:
+            components = _lake_components_sorted(fields)
+            lake_id, members = next((i, m) for i, m in enumerate(components) if node_idx in m.tolist())
+            lake_obj = _smallest_lake_containing(forest, set(members.tolist())) or leaf
+            basin = _lake_basin_summary(fields, lake_obj, lake_id, rivers, river_by_node, is_lake=True)
+            return {"kind": "lake", "basin": basin}
 
-    basin = _lake_basin_summary(fields, leaf, None, rivers, river_by_node, is_lake=False)
-    return {"kind": "basin", "basin": basin}
+        basin = _lake_basin_summary(fields, leaf, None, rivers, river_by_node, is_lake=False)
+        return {"kind": "basin", "basin": basin}
 
 
 @app.get("/worlds/{world_id}/stranded_basins")
