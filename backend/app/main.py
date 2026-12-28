@@ -2208,13 +2208,23 @@ def map_layers(world_id: str, layers: str) -> dict:
 
 
 @app.get("/worlds/{world_id}/cross-section/profile")
-def section_profile(world_id: str, category: section_explorer.Category = "auto", index: int = 0):
-    """Sample the selected feature, both maps and the cut at a single revision."""
+def section_profile(
+    world_id: str, category: section_explorer.Category = "auto", index: int = 0,
+    lon: float | None = Query(None, ge=-180, le=180),
+    lat: float | None = Query(None, ge=-90, le=90),
+    bearing: float | None = Query(None, ge=0, le=360),
+):
+    """Sample the feature or custom cut and both maps at a single revision."""
+    cut = None
+    if lon is not None and lat is not None and bearing is not None:
+        cut = section_explorer.custom_site(lon, lat, bearing)
+    elif (lon, lat, bearing) != (None, None, None):
+        raise HTTPException(status_code=422, detail="Provide lon, lat and bearing together")
     session = _session_or_404(world_id)
     with session.lock:
         world = _require_world(session)
         try:
-            result = section_explorer.explore(world, category, index)
+            result = section_explorer.explore(world, category, index, cut)
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         return {"revision": session.feed.revision(), **result}

@@ -1,5 +1,7 @@
 import type { Point, SectionProfile, Setting } from "./crossSectionApi";
 
+export const rocks = { Ocean: "#56badc", Crust: "#d2af8b", "Plate mantle": "#5b5969", Mantle: "#b7442d" };
+
 export function setting(data: SectionProfile): Setting | null {
   const kind = data.kind === "volcano" ? data.context : data.kind;
   if (kind === "tail" || kind === "divergent") return kind;

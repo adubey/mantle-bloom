@@ -1,4 +1,5 @@
-import { showPath } from "./sectionLesson";
+import { mapControls, type Move } from "./sectionInteraction";
+import { showPath, rocks } from "./sectionLesson";
 import type { Point, SectionProfile, Setting, TraceKind } from "./crossSectionApi";
 
 const colors = { divergent: "#50e5da", convergent: "#ff8873", transform: "#d5afff", fault: "#ffe486" };
@@ -43,10 +44,12 @@ function SettingMark({ kind }: { kind: Setting }) {
     fill={colors[kind]}/>;
 }
 
-export function WorldMap({ data, mini, lesson }: { data: SectionProfile; mini?: boolean; lesson: boolean }) {
+export function WorldMap({ data, mini, lesson, move }: { data: SectionProfile; move: Move; mini?: boolean; lesson: boolean }) {
   const [x, y] = data.position;
-  return <svg role="img" aria-label="World map with the cut centre ringed" viewBox="-180 -90 360 180">
-    <image x="-180" y="-90" width="360" height="180" href={"data:image/jpeg;base64," + data.world_map}/>
+  return <svg {...mapControls(data, move, true)} aria-label="World map · click or use arrow keys to move the cut" viewBox="-180 -90 360 180">
+    {/* Both JPEG grids include the endpoints. Centre the outer pixels on the map edges. */}
+    <image x={-180 - 180 / 399} y={-90 - 90 / 199} width={360 + 360 / 399} height={180 + 180 / 199}
+      preserveAspectRatio="none" href={"data:image/jpeg;base64," + data.world_map}/>
     {!mini && <>
       {data.lines.map((line, i) => <Trace key={i} {...line} world/>)}
       {data.plumes.map(p => <circle key={p.id} cx={p.position[0]} cy={-p.position[1]} r="1.75"
@@ -66,9 +69,9 @@ function SlideArrows({ slip }: { slip: number }) {
   </g>;
 }
 
-export function LocalMap({ data }: { data: SectionProfile }) {
-  return <svg role="img" aria-label="Local terrain with the section from A to B" viewBox="-420 -280 840 560">
-    <image x="-420" y="-280" width="840" height="560" preserveAspectRatio="none"
+export function LocalMap({ data, move }: { data: SectionProfile; move: Move }) {
+  return <svg {...mapControls(data, move, false)} aria-label="Local map · click or use arrow keys to move the cut" viewBox="-420 -280 840 560">
+    <image x="-422.5" y="-282.5" width="845" height="565" preserveAspectRatio="none"
       href={"data:image/jpeg;base64," + data.terrain}/>
     {data.local.map(line => <Trace key={line.kind + line.id} {...line} teeth={line.selected && data.lower !== null && line.kind === "convergent"}/>)}
     <path d="M-300 0H300" stroke={dark} strokeWidth="12"/>
@@ -84,7 +87,6 @@ export function LocalMap({ data }: { data: SectionProfile }) {
   </svg>;
 }
 
-const rocks = { Ocean: "#56badc", Crust: "#d2af8b", "Plate mantle": "#5b5969", Mantle: "#b7442d" };
 const names = { convergent: "Converging", divergent: "Spreading", transform: "Sliding", fault: "Fault within plate" };
 
 function MotionKey({ data }: { data: SectionProfile }) {
@@ -99,16 +101,14 @@ function MotionKey({ data }: { data: SectionProfile }) {
 
 export function SectionLegend({ data, wide, lesson }: { data: SectionProfile; wide: boolean; lesson: boolean }) {
   const lines = new Set((wide ? data.lines : data.local).map(line => line.kind));
-  const swatches: Record<string, string> = { ...rocks };
-  if (data.slabs.length) Object.assign(swatches, { "Sinking plate": "#447da0", "Carried crust": "#9be5e7" });
   return <div className="section-legend" aria-label="Legend">
-    {!wide && Object.entries(swatches).map(([name, color]) =>
+    {!wide && Object.entries(rocks).map(([name, color]) =>
       <span key={name}><i className="rock" style={{ background: color }}/>{name}</span>)}
     {Array.from(lines).map(kind => <span key={kind}>
       <i style={{ borderTop: "3px " + (kind === "fault" ? "dashed" : kind === "divergent" ? "double" : "solid") + " " + colors[kind] }}/>
       {names[kind]}</span>)}
     {!data.counts.boundary && wide && <span>White lines · unclassified plate edges</span>}
-    <span>○ Selected site</span>
+    <span>○ Cut centre</span>
     {wide ? <>
       <span style={{ color: gold }}>● Tail · ○ Plume head</span>
       {lesson && data.settings.map(s => <span key={s.kind}>

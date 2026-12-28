@@ -31,6 +31,13 @@ def test_unclassified_world_and_polar_plume_are_read_only():
     assert result["plumes"] == [dict(position=result["position"], kind="head", id=result["id"])]
     assert result["footprint_km"] > 0
     assert len(result["surface"]) == len(result["base"]) == 121
+    custom = ex.explore(world, "plume", 79, ex.custom_site(-179.98, 68, 140))
+    assert custom["kind"] == "custom" and custom["pair"] is None and custom["lower"] is None
+    assert custom["category"] == "plume" and custom["index"] == 0
+    assert custom["counts"] == result["counts"] and custom["radius_km"] == ex.planet.radius_km(world)
+    assert custom["position"] == [-179.98, 68] and custom["bearing"] == 140
+    assert custom["surface"] != result["surface"]
+    json.dumps(custom, allow_nan=False)
     json.dumps(result, allow_nan=False)
     assert _saved_fields(world) == before
 
@@ -276,3 +283,11 @@ def test_map_traces_and_terrain_share_the_section_frame(monkeypatch):
     monkeypatch.setattr(ex.cs, "_sample_fields", sample)
     _, surface, *_ = ex._terrain(SimpleNamespace(sea_level_m=0.), frame)
     np.testing.assert_allclose(surface, -ex.DISTANCE / 1000, atol=1e-10)
+
+
+@pytest.mark.parametrize("lat", [90, -90, 0, 45])
+def test_custom_cut_bearing(lat):
+    site = ex.custom_site(180, lat, 315)
+    assert np.linalg.norm(site.right) == pytest.approx(1)
+    assert site.center @ site.right == pytest.approx(0)
+    assert ex.bearing_deg(site.center, site.right) == pytest.approx(315)

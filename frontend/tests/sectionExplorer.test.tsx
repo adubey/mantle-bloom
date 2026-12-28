@@ -2,6 +2,7 @@ import "./domSetup";
 import assert from "node:assert/strict";
 import { afterEach, it } from "node:test";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { localCut } from "../src/sectionInteraction";
 import SectionExplorer from "../src/SectionExplorer";
 import type { SectionProfile } from "../src/crossSectionApi";
 
@@ -10,7 +11,7 @@ afterEach(() => { cleanup(); globalThis.fetch = original; });
 
 function profile(overrides: Partial<SectionProfile> = {}): SectionProfile {
   return {
-    revision: "example", elapsed_years: 120e6, position: [10, 20], bearing: 30,
+    revision: "example", radius_km: 6371, elapsed_years: 120e6, position: [10, 20], bearing: 30,
     category: "plume", counts: { slab: 0, boundary: 0, plume: 3, volcano: 0, fault: 0 },
     kind: "tail", id: 28, index: 0, context: null, context_id: null, lower: null, pair: null,
     dip: null, slip: 0, active: false, footprint_km: null,
@@ -21,9 +22,7 @@ function profile(overrides: Partial<SectionProfile> = {}): SectionProfile {
   };
 }
 
-const view = (revision = 0) => <SectionExplorer worldId="a/b" worldRevision={revision}>
-  <span>Globe locator</span>
-</SectionExplorer>;
+const view = (revision = 0) => <SectionExplorer worldId="a/b" worldRevision={revision}/>;
 const button = (name: string) => screen.getByRole("button", { name }) as HTMLButtonElement;
 const click = (name: string) => fireEvent.click(button(name));
 
@@ -46,14 +45,13 @@ it("starts in Model, wraps in both directions and shares one response across map
   assert.equal(urls[1].search, "?category=plume&index=2");
   click("Next ▶");
   await screen.findByText("1 of 3");
-  click("Lesson");
+  click("Learn");
   screen.getByText(/Hotspot · sketch/);
   click("World map");
   screen.getByText("Hotspot setting");
   assert.equal(urls.length, 3);
-  click("Overview");
-  screen.getByText("Globe locator");
-  assert.equal(screen.queryByRole("combobox"), null);
+  assert.equal(screen.queryByRole("button", { name: "Overview" }), null);
+  assert.equal(screen.queryByRole("button", { name: "Lesson" }), null);
 });
 
 it("discards late responses from older revisions and handles an empty category", async () => {
@@ -79,8 +77,10 @@ it("identifies a recorded vent without asserting its origin and labels sketches 
   await screen.findByText(/flag records no cause/);
   assert.ok(button("Next ▶").disabled);
   screen.getByText("▲ Volcano flag");
-  click("Lesson");
+  click("Learn");
   screen.getByText(/Volcanic arc · sketch/);
+  screen.getByText(/triangle marks a volcano/);
+  assert.equal(screen.queryByText(/Follow the slab/), null);
   assert.equal(screen.queryByText(/Dashed gold/), null);
   click("Model");
   assert.equal(screen.queryByText(/Dashed gold/), null);
@@ -96,7 +96,11 @@ it("puts a shallow-dip arc sketch above the slab and omits it when there is no w
   await screen.findByText(/plate 29 toward B/);
   screen.getByText(/Unclear side/);
   assert.ok(container.querySelector('clipPath rect[x="-45"][width="334"]'));
-  click("Lesson");
+  assert.equal(container.querySelector("pattern"), null);
+  for (const fill of ["#5b5969", "#d2af8b"]) {
+    assert.equal(container.querySelectorAll('polygon[fill="' + fill + '"]').length, 2);
+  }
+  click("Learn");
   screen.getByText(/Dashed gold/);
   const transform = container.querySelector("ellipse")?.parentElement?.getAttribute("transform");
   assert.ok(transform);
@@ -191,4 +195,92 @@ it("keeps keyboard focus and prevents repeat jumps while a selection loads", asy
   await act(async () => finish(Response.json(profile({ index: 1 }))));
   screen.getByText("2 of 3");
   assert.ok(document.activeElement === next);
+});
+
+it("transports the section across a seam and a pole using the world's radius", () => {
+  const radius_km = 1800 / Math.PI; // 10 km per degree
+  const data = profile({ radius_km, position: [179, 0], bearing: 90 });
+  const moved = localCut(data, 20, 30);
+  assert.ok(Math.abs(moved.lon + 179) < 1e-8);
+  assert.ok(Math.abs(moved.lat + 3) < 1e-8);
+  assert.equal(moved.bearing, 90);
+  const polar = localCut(profile({ radius_km, position: [0, 89], bearing: 0 }), 20, 0);
+  assert.ok(Math.abs(polar.lat - 89) < 1e-8);
+  assert.equal(polar.bearing, 180);
+});
+
+// Stand in for SVG layout in happy-dom. The simulated view has a 2x scale.
+function drawing(name: RegExp) {
+  const svg = screen.getByRole("group", { name });
+  return Object.assign(svg, {
+    setPointerCapture() {},
+    getScreenCTM: () => ({ inverse: () => 0.5 }),
+    createSVGPoint: () => ({ x: 0, y: 0, matrixTransform(scale: number) {
+      return { x: this.x * scale, y: this.y * scale };
+    } }),
+  });
+}
+
+function recordCuts() {
+  const requests: URLSearchParams[] = [];
+  globalThis.fetch = async input => {
+    const params = new URL(String(input), "https://example.test").searchParams;
+    requests.push(params);
+    const custom = params.has("lon");
+    return Response.json(profile({
+      kind: custom ? "custom" : "tail", bearing: 90, radius_km: 1800 / Math.PI,
+      position: [Number(params.get("lon")), Number(params.get("lat"))],
+      counts: { slab: 0, volcano: 0, boundary: 0, fault: 0, plume: 1 },
+    }));
+  };
+  return requests;
+}
+
+it("places cuts from either world map and the local map, then resumes a single-site tour", async () => {
+  const requests = recordCuts();
+  render(view());
+  await screen.findByText("1 of 1");
+  click("Learn");
+  click("World map");
+  fireEvent.click(drawing(/^World map/), { clientX: 40, clientY: -20 });
+  await screen.findByText("Custom section");
+  screen.getByText(/tan crust is 7.0 km/);
+  assert.equal(screen.queryByText(/Hotspot · sketch/), null);
+  assert.equal(requests[1].get("lon"), "20");
+  assert.equal(requests[1].get("lat"), "10");
+  assert.equal(requests[1].get("bearing"), "90");
+  fireEvent.click(drawing(/^World map/), { clientX: 0, clientY: 0 });
+  await screen.findByText(/0.00° N · 0.00° E/);
+  fireEvent.click(drawing(/^Local map/), { clientX: -40, clientY: 60 });
+  await screen.findByText(/3.00° S · 2.00° W/);
+  assert.equal(button("◀ Previous").disabled, false);
+  click("Next ▶");
+  await screen.findByText("1 of 1");
+  assert.equal(requests[4].toString(), "category=plume&index=0");
+});
+
+it("previews drags, cancels on interruption or a new snapshot, and samples only on release", async () => {
+  const requests = recordCuts();
+  const { rerender } = render(view());
+  await screen.findByText("1 of 1");
+  const svg = drawing(/^Section A to B/);
+  const start = { button: 0, pointerId: 7, clientX: 40 };
+  const end = { ...start, clientX: 140 };
+  fireEvent.pointerDown(svg, start);
+  fireEvent.pointerMove(svg, end);
+  screen.getByText("Pan 50 km toward A");
+  fireEvent.pointerCancel(svg, end);
+  fireEvent.pointerUp(svg, end);
+  assert.equal(requests.length, 1);
+  fireEvent.pointerDown(svg, start);
+  await act(async () => rerender(view(1)));
+  fireEvent.pointerUp(svg, end);
+  assert.equal(requests.length, 2);
+  fireEvent.pointerDown(svg, start);
+  fireEvent.pointerUp(svg, end);
+  await screen.findByText(/5.00° W/);
+  assert.equal(requests.length, 3);
+  fireEvent.keyDown(svg, { key: "ArrowRight" });
+  await screen.findByText(/0.00° E/);
+  assert.equal(requests.length, 4);
 });

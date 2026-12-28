@@ -83,16 +83,15 @@ irregular latitude grids and overlapping river-routing buffers.
   share `InspectorCanvas.tsx` (the focusable canvas, rotate-drag, click-to-select and
   Tab/Shift+Tab cycling), and with `MapCanvas.tsx` they share `screenProjector.ts`, which
   projects true world points through the live view rotation. The mantle cross-section
-  opens in `SectionExplorer.tsx`. It requests the selected feature and both maps together
+  opens in `SectionExplorer.tsx`. It requests a feature or custom cut and both maps together
   from `GET /worlds/{world_id}/cross-section/profile`. Under the session lock,
   `section_explorer.py` orders live sites, samples one cut and projects the traces.
   `SectionDrawing.tsx` and `SectionMaps.tsx` render the same snapshot as SVG.
-  `sectionLesson.ts` locates illustrative melt paths where the cut leaves room. Lesson adds
-  illustrations locally. Switching to Overview mounts the separate curved viewer.
-  Overview (`MantleCrossSection.tsx`) draws a terrain-textured globe locator, dragged up or down to tilt
-  the great circle, and controls; its selected slice and optional boundary/fault markers are
-  sampled and rendered by `cross_section.py`. The locator and the sidebar's map-centre globe
-  selector (`GlobeSelector.tsx`) share `globeTexture.ts`.
+  `sectionInteraction.ts` maps clicks and drags to geographic coordinates. It uses the
+  snapshot’s planet radius and A–B bearing to invert the local terrain projection.
+  Dragging shifts the drawing locally and requests a profile on release. Learn adds
+  measured comparisons and illustrative melt paths positioned by `sectionLesson.ts`.
+  The sidebar globe selector (`GlobeSelector.tsx`) uses `globeTexture.ts`.
 - The tessellated views, Elevation & Biome, Elevation, and Biome (`TessellatedMap.tsx`, loaded with
   `React.lazy` so three.js stays out of the main bundle), draw the world's plate nodes as a
   WebGL triangle mesh. They fetch
@@ -135,15 +134,13 @@ Browser then fetches, for whichever projection/map view/resolution/rotation is s
     simulation-model/maps-and-inspectors.md#render-image. `rotation` (see simulation-model/maps-and-inspectors.md#rotating-the-view)
     is the map's current view orientation, driven by a long-press-and-drag gesture on the
     canvas -- client-local view state, not simulation state, so it's sent fresh with every
-    render call rather than stored server-side. The zoomable Overview has its own
+    render call rather than stored server-side. The API also offers a separate radial PNG via the
     `GET /worlds/{world_id}/cross-section` request path for plane angle, arc position, depth
     (`350–2,890 km`), slab toggle, and output size; `cross_section.py` projects surface columns,
     mantle shells (`660 km` transition zone and `2,890 km` CMB horizons), plume conduits, attached
     `SlabRibbon` polygons, and `SlabInventory` volume symbols onto a unified radial spherical-polar
     wedge. Surface-sampled mantle-flow directions are projected into the upper mantle (`<= 660 km`);
-    deeper mantle flow remains unresolved. The frontend (`MantleCrossSection.tsx`) renders the
-    depth zoom controls, dual-fit placeholder, and shared legend, capping deep prefetch to `24`
-    frames when `depth_km > 400`.
+    deeper mantle flow remains unresolved.
 
 For Rust-supported map views, `main.render` asks `render_image.MapRenderer` to prepare a detached
 `RenderSnapshot` while holding the session lock, then renders that snapshot after releasing the
