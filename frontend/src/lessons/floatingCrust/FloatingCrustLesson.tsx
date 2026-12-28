@@ -7,7 +7,7 @@ import { LESSON_IDLE_MS, useIdleTimeout } from "../useIdleTimeout";
 import { Wizard, type WizardStep } from "../Wizard";
 import { Intro } from "./Intro";
 import { SectionView } from "./SectionView";
-import { STEP, TARGET, shoreText, measurements, validGuess, type Coast } from "./floatingCrustModel";
+import { STEP, TARGET, measurements, validGuess, type Coast } from "./floatingCrustModel";
 import { fetchCoast, useFloatingCrust } from "./useFloatingCrust";
 
 function Removal({ value, set }: { value: number; set: (m: number) => void }) {
@@ -23,9 +23,7 @@ function Comparison({ coast, guess }: { coast: Coast; guess: string }) {
       <div>{t("crust.compare.guess")}<strong>{t("crust.compare.value", { rise: formatNumber(Number(guess)) })}</strong></div>
       <div>{t("crust.compare.model")}<strong>{t("crust.compare.value", { rise: formatNumber(rise) })}</strong></div>
     </div>
-    <p>{t("crust.compare.summary", {
-      drop: formatNumber(drop), before: shoreText(coast.frames[0]), after: shoreText(final),
-    })}</p>
+    <p>{t("crust.compare.summary", { drop: formatNumber(drop) })}</p>
   </>;
 }
 

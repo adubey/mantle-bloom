@@ -78,7 +78,7 @@ it("locks the prediction, gates the trial and keeps exploration separate across 
   assert.equal((screen.getByRole("slider") as HTMLInputElement).value, "500");
   remove("1000");
   click("Next");
-  assert.ok(screen.getByText(/summit fell 920 m/));
+  assert.ok(screen.getByText(/summit fell 920 m\. The shoreline moved farther out to sea/));
   enter("   ");
   assert.ok(button("Next").disabled);
   enter("Less weight lets the crust rise.");
