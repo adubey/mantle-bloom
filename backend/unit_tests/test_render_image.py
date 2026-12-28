@@ -2309,7 +2309,8 @@ def test_hillshade_observing_empty_drops_old_geometry_before_count_returns(mode)
 
 def test_paused_climate_cannot_be_classified_as_biomes():
     world = _world()
-    climate.compute_climate_cached(world)
+    # A paused world still holds the fields it had.
+    climate.publish_climate(world, climate.compute_climate(world, *climate.grid_dimensions(world.climate_density)))
     world.simulate_climate_biomes = False
     # What a paused world holds no longer describes it, so no reader shows it (#1295).
     with pytest.raises(climate.ClimateUnavailable) as refused:

@@ -48,9 +48,12 @@ def built(builder, small_save, tmp_path_factory):
     with pytest.MonkeyPatch.context() as patch:
         _pass_every_site(patch)
         # The real picture is test_lesson_render.py's job, so this file stays clear of the renderer (#1184).
-        patch.setattr(builder.render_image, "render_png", lambda *_args: _blank_png())
+        drawn = []
+        patch.setattr(builder.render_image, "render_png", lambda _world, *args: drawn.append(args) or _blank_png())
         world = persistence.load_world_bytes(small_save)
         picture = builder.picture_bytes(world)
+        # What the builder asks the renderer for is checked here, since a builder edit selects this file.
+        assert drawn == [(sections.PICTURE_PROJECTION, "elevation", *sections.PICTURE_SIZE)]
         dataset = builder.build_dataset(world, "small.bloom", hashlib.sha256(small_save).hexdigest(), picture, "abc123")
     out = tmp_path_factory.mktemp("melting")
     builder.write(dataset, picture, out / "melting_lesson.json", out / "pictures")
