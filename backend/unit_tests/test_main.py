@@ -327,6 +327,25 @@ def test_globe_route_serves_the_mesh_and_refreshes_after_a_step(client):
     assert after["steps_taken"] == before["steps_taken"] + 1
 
 
+def test_section_profile_validation_and_revision(client, monkeypatch):
+    url = "/world/cross-section/profile"
+    assert client.get(url).status_code == 404
+    _default_session.world = object()
+
+    def explore(world, category, index):
+        assert world is _default_session.world
+        if category == "auto":
+            raise ValueError("world has no active surface nodes")
+        return {"category": category, "index": index}
+
+    monkeypatch.setattr(main.section_explorer, "explore", explore)
+    assert client.get(url).status_code == 409
+    assert client.get(url, params={"category": "bad"}).status_code == 422
+    assert client.get(url, params={"category": "plume", "index": -1}).json() == {
+        "revision": _default_session.feed.revision(), "category": "plume", "index": -1,
+    }
+
+
 def test_cross_section_route_renders_image_and_keeps_request_validation(client, monkeypatch):
     assert client.get("/world/cross-section").status_code == 404
 
