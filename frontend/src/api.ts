@@ -1567,7 +1567,9 @@ async function consumeAnimationStream(
   let chunksReceived = 0;
   let bytesReceived = 0;
   let lastFrame = 0;
+  let lastFrameReady = 0;
   let lastProgressAt: number | null = null;
+  let lastChunkAt: number | null = null;
   let responseStatus: number | null = null;
   let responseContentType: string | null = null;
   // Idle watchdog: abort the fetch if no bytes arrive for ANIMATE_IDLE_TIMEOUT_MS. Rearmed
@@ -1623,6 +1625,7 @@ async function consumeAnimationStream(
       (byteLength) => {
         chunksReceived++;
         bytesReceived += byteLength;
+        lastChunkAt = Date.now();
         rearmIdleTimer();
       },
       (msg) => {
@@ -1636,7 +1639,10 @@ async function consumeAnimationStream(
           });
         }
       },
-      onFrameReady,
+      (frame) => {
+        lastFrameReady = Math.max(lastFrameReady, frame);
+        onFrameReady?.(frame);
+      },
     );
 
     if (!done) throw new Error("animation stream ended without a result");
@@ -1664,9 +1670,11 @@ async function consumeAnimationStream(
       responseStatus,
       responseContentType,
       lastFrame,
+      lastFrameReady,
       chunksReceived,
       bytesReceived,
       elapsedMs: Date.now() - startedAt,
+      msSinceLastChunk: lastChunkAt === null ? null : Date.now() - lastChunkAt,
       msSinceLastProgress: lastProgressAt === null ? null : Date.now() - lastProgressAt,
       aborted: idleAbort.signal.aborted,
       abortReason: idleAbort.signal.reason instanceof Error ? idleAbort.signal.reason.message : undefined,
@@ -1788,9 +1796,22 @@ export function parseRecordingFrame(body: ArrayBuffer): RecordingFrameData {
   return { mesh, lines: JSON.parse(json) as RecordingFrameData["lines"] };
 }
 
+// A frame transfer is between this tab and the server's already-published snapshot, so it
+// should finish in well under this; a silently hung fetch/upload must fail the recorder loudly
+// instead of leaving the server waiting on a frame and the stream silent until its watchdog
+// trips three minutes later.
+const FRAME_TRANSFER_TIMEOUT_MS = 60 * 1000;
+
+function frameTransferSignal(signal: AbortSignal | undefined): AbortSignal {
+  const timeout = AbortSignal.timeout(FRAME_TRANSFER_TIMEOUT_MS);
+  return signal ? AbortSignal.any([signal, timeout]) : timeout;
+}
+
 // Null when the frame is no longer waiting (another tab already drew it).
 export async function fetchAnimationFrame(worldId: WorldId, frame: number, signal?: AbortSignal): Promise<ArrayBuffer | null> {
-  const resp = await fetch(`${worldBase(API_BASE, worldId)}/animate/frames/${frame}`, { signal });
+  const resp = await fetch(`${worldBase(API_BASE, worldId)}/animate/frames/${frame}`, {
+    signal: frameTransferSignal(signal),
+  });
   if (resp.status === 404) return null;
   return asArrayBuffer(resp);
 }
@@ -1800,7 +1821,7 @@ export async function uploadAnimationFrame(worldId: WorldId, frame: number, png:
     method: "POST",
     headers: { "Content-Type": "image/png" },
     body: png,
-    signal,
+    signal: frameTransferSignal(signal),
   });
   if (!resp.ok) throw new Error(`${resp.status} ${resp.statusText}: ${await resp.text()}`);
 }

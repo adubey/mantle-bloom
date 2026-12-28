@@ -64,6 +64,10 @@ export function createGlFrameRenderer(options: FrameRendererOptions): FrameSourc
       const mapLayers = frame.lines.map_layers ?? null;
       syncShading(globe, { shading: null }, lines, mapLayers);
       renderFrame(globe, projection, { width, height }, lines);
+      // Give each frame a fresh 2D canvas backing store rather than drawing over the last one:
+      // a toBlob() whose callback Firefox dropped can still hold the old canvas's encoder.
+      composite.width = width;
+      composite.height = height;
       context.drawImage(canvas, 0, 0);
       drawArrowLayers(context, arrowLayers(mapLayers, lines), project, width);
       return canvasPngBlob(composite);
