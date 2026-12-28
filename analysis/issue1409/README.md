@@ -8,6 +8,7 @@ Automatic, one and four workers each reproduced all six simulation checkpoints. 
 | --- | ---: | ---: | ---: | --- | --- | --- |
 | Checkpoint differences vs main `6c98aa1c` | 0 | 0 of 18 | 0 | None allowed | 0 | PASS |
 | One-worker recheck vs main | 0 | 0 of 6 | 0 | None allowed | 0 | PASS |
+| Launcher recheck vs main, 1 and 4 workers | 0 | 0 of 12 | 0 | None allowed | 0 | PASS |
 | Different source RGB sequences vs candidate auto | 0 | 0 of 2 | 0 | None allowed | 0 | PASS |
 | Different decoded RGB sequences vs auto, variable encoder | 0 | 2 of 2 | +2 | None allowed | 0 | FAIL |
 | Different decoded RGB sequences vs auto, serial encoder | 0 | 0 of 2 | 0 | None allowed | 0 | PASS |
@@ -23,6 +24,14 @@ Each cell gives elapsed seconds for the full run and average cores (process CPU 
 
 [Checkpoint fingerprints, CPU time and peak memory](checkpoints.json) record one copy of each identical fingerprint. The main references also match the #1403 reference fingerprints. We took the measurements while developing `1145aada`. After tightening the scheduling locks and restoring direct exception propagation in the single-season path, we repeated both one-worker runs (`1-final`). Fresh-process tests separately verified native pool sizes, query workers, season limits, encoder configuration and environment precedence.
 
+The original runs set `MANTLE_BLOOM_THREADS` directly. The profiler imports NumPy
+through `animation_exact` and `app.persistence` before loading the compute policy,
+so those runs alone cannot establish that BLAS was limited. We repeated both explicit
+modes with the offline launcher on the simulation path from `096ed4a5`. This put the
+library settings in place before Python started. All 12 checkpoints matched the same
+main references. The generated one-worker run overlapped other tests. The timing
+and peak memory for each run are under `launcher-1` and `launcher-4` in the JSON.
+
 Use the profiler from `d4889bea`, the saves and checksums in the linked investigation below and a release build in each tree. Resolve `made-up-seed2095303944-d4-settled.bloom` for `generated` or `earth-etopo2022-settled.bloom` for `earth` via `bin/b2_saves.py resolve`. Set `BASE`, `TREE`, `PROFILER`, `CAP`, `WORLD` and `SAVE` to the baseline, candidate, profiler and capture directories, world label and resolved save. Run one process at a time with a budget check before each launch. Omit the profiler's own thread override.
 
 ```bash
@@ -31,7 +40,7 @@ unset MANTLE_BLOOM_THREADS
 PYTHONPATH="$BASE/backend" "$BASE/backend/.venv/bin/python" \
   "$PROFILER/bin/debug/profile_step_scaling.py" "$WORLD" "$SAVE" --out "$CAP/$WORLD-base.json"
 # Repeat with MODE set to auto, 1 and 4.
-MANTLE_BLOOM_THREADS="$MODE" PYTHONPATH="$TREE/backend" "$TREE/backend/.venv/bin/python" \
+PYTHONPATH="$TREE/backend" "$TREE/bin/with_threads.py" --threads "$MODE" "$TREE/backend/.venv/bin/python" \
   "$PROFILER/bin/debug/profile_step_scaling.py" "$WORLD" "$SAVE" \
   --reference "$CAP/$WORLD-base.json" --out "$CAP/$WORLD-$MODE.json"
 ```

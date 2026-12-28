@@ -149,21 +149,32 @@ def test_video_pixels_do_not_depend_on_compute_budget(monkeypatch):
     assert [threads for threads, _ in sequences] == [1, 1, 1]
 
 
-def test_paint_and_cross_section_share_compute_admission():
+def test_render_and_range_entry_points_share_compute_admission():
     # These decorators are chosen at import. Exercise the real entry points in
     # a fresh process and stop at their first expensive operation.
     code = """
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier, Event
-from app import compute_threads, cross_section, lithosphere_plate, painted_world
+from types import SimpleNamespace
+from app import compute_threads, cross_section, lithosphere_plate, painted_world, range_model, render_image
 
-started, entered = Barrier(3), Event()
+entered = Event()
 
 def probe(*args, **kwargs):
     entered.set()
     raise StopIteration
 
 lithosphere_plate.painted_layout = cross_section._build_section_frame = probe
+render_image.climate.optional_climate = range_model.available = probe
+model = SimpleNamespace(collision=SimpleNamespace(thickening=probe), controls=range_model.RangeControls())
+calls = [
+    (painted_world.suggest_plate_boundaries, None, 0),
+    (cross_section.render_png_base64, None, 0, 0, 32, 32),
+    (render_image.sample_surface_at, None, 0, 0),
+    (range_model.MountainRange,),
+    (range_model.MountainRange.step, model),
+]
+started = Barrier(len(calls) + 1)
 
 def call(fn, *args):
     started.wait(timeout=5)
@@ -172,13 +183,12 @@ def call(fn, *args):
     except StopIteration:
         return True
 
-with ThreadPoolExecutor(2) as pool:
+with ThreadPoolExecutor(len(calls)) as pool:
     with compute_threads._compute:
-        paint = pool.submit(call, painted_world.suggest_plate_boundaries, None, 0)
-        section = pool.submit(call, cross_section.render_png_base64, None, 0, 0, 32, 32)
+        jobs = [pool.submit(call, *args) for args in calls]
         started.wait(timeout=5)
         assert not entered.wait(0.1)
-    assert paint.result(timeout=5) and section.result(timeout=5)
+    assert all(job.result(timeout=5) for job in jobs)
 """
     env = dict(os.environ, PYTHONPATH=str(ROOT / "backend"), PYTHONOPTIMIZE="0", MANTLE_BLOOM_THREADS="2")
     subprocess.run([sys.executable, "-c", code], check=True, env=env, timeout=30)

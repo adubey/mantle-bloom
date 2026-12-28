@@ -3217,6 +3217,7 @@ def _restore_controls_rollback(world: World, saved: dict) -> None:
             hydro.is_sea = saved["is_sea"]
 
 
+@compute_threads.bounded
 def _mutate_controls(world: World, req: ControlsRequest, tuning_updates: dict[str, float]) -> None:
     """Write each requested control to `world`; the caller rolls back if any of them raises."""
     # Water is applied before sea level; if both are supplied, the level view wins last.

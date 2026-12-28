@@ -1106,6 +1106,7 @@ def _terrain_surface_sample(world: World, xyz: np.ndarray) -> dict:
     }
 
 
+@compute_threads.bounded
 def sample_surface_at(world: World, lat_deg: float, lon_deg: float) -> dict:
     """Point-inspector values at one geographic location (RFC 0015 D7). The climate fields are
     `None` while the world has no current climate (`_terrain_surface_sample`)."""

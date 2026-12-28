@@ -451,8 +451,9 @@ and optional animation pipeline.
 
 With a number, [compute_threads.py](../backend/app/compute_threads.py) coordinates
 generation, stepping, climate, paint suggestions, map layers, cross-sections,
-map rendering and encoding across worlds. A reentrant
-lock lets a phase use the worker budget. Progress iterators release it before yielding to
+point sampling, rendering and encoding across worlds. Mountain-range calculations
+and live lesson simulations use the same limit. A reentrant lock lets a phase
+use the worker budget. Progress iterators release it before yielding to
 a consumer. Server animation renders in order without overlapping a step. Native
 simulation, spatial queries and rendering share Rayon. Large SciPy queries use the
 requested count. Small queries can stay serial. Two seasons use at most two workers,

@@ -51,6 +51,18 @@
       "cpu_s": 44.404,
       "peak_gib": 1.921,
       "differences": 0
+    },
+    "launcher-1": {
+      "wall_s": 43.777,
+      "cpu_s": 43.73,
+      "peak_gib": 2.006,
+      "differences": 0
+    },
+    "launcher-4": {
+      "wall_s": 36.378,
+      "cpu_s": 43.564,
+      "peak_gib": 2.218,
+      "differences": 0
     }
   },
   "earth": {
@@ -94,6 +106,18 @@
       "wall_s": 35.29,
       "cpu_s": 35.287,
       "peak_gib": 1.792,
+      "differences": 0
+    },
+    "launcher-1": {
+      "wall_s": 35.438,
+      "cpu_s": 35.439,
+      "peak_gib": 1.794,
+      "differences": 0
+    },
+    "launcher-4": {
+      "wall_s": 31.328,
+      "cpu_s": 36.082,
+      "peak_gib": 1.797,
       "differences": 0
     }
   }
