@@ -148,6 +148,14 @@ use the same annual precipitation, seasonal amplitude and air temperature refere
 [Initial drainage](../backend/app/initial_terrain.py) calls `compute_hydrology` directly
 because its zero-duration bootstrap uses a separate drainage history.
 
+### Keep river discharge with the erosion it drove
+
+[The step driver](../backend/app/world.py) captures `ResourceFormationInputs` as soon as
+erosion returns. [Geology](../backend/app/hydroclimate/geology.py) uses that step's ocean
+mask, neighbours and discharge in m³/s even if a later operation replaces the hydrology
+cache. It writes soil and deposits in routing order. The plates stay live so the shelf
+calculation can still query distance to land after volcanism. Missing routing skips formation.
+
 ## Where to look next
 
 These are design options from [#1371](https://github.com/adubey/mantle-bloom/issues/1371).
@@ -155,7 +163,6 @@ The names below are sketches. Check the current call sites before starting work.
 
 | Handoff | Where the dependency shows up | Smallest useful change and a check |
 |---|---|---|
-| Erosion to geology | [apply_resource_formation](../backend/app/hydroclimate/geology.py) receives an erosion result but reads the matching routing from the world cache. | Pass those inputs together as `ResourceFormationInputs`. Exercise a shelf and river mouth with known discharge in m³/s. Check plate order, soil and deposit changes and the missing-cache case. |
 | River incision | [Erosion](../backend/app/hydroclimate/erosion.py) calls the experimental [river march](../backend/app/hydroclimate/river_substeps.py), which calls private erosion helpers. | Extract shared equations first. If two policies still need to vary, let `RiverIncisionModel` return demand and routing changes. Keep final caps and material accounting in erosion. Check [one-slice equivalence and ledger closure](../backend/unit_tests/test_river_substeps.py). |
 
 ## Check what improved
