@@ -1,0 +1,120 @@
+import { useEffect, useState, type ReactNode } from "react";
+import { fetchSectionProfile } from "./api";
+import type { Category, SectionProfile } from "./crossSectionApi";
+import { SectionDrawing, SiteDescription } from "./SectionDrawing";
+import { LocalMap, WorldMap, SectionLegend } from "./SectionMaps";
+
+const categories: Record<Category, string> = {
+  slab: "Falling slab", volcano: "Volcano", plume: "Mantle Plume", boundary: "Plate Boundary", fault: "Fault",
+};
+const titles = {
+  convergent: "Converging plates", divergent: "Spreading ridge", transform: "Sliding plates",
+  head: "Plume head", tail: "Plume tail", fault: "Fault within a plate", volcano: "Volcano", free: "Equatorial cut",
+};
+
+interface Props {
+  worldId: string;
+  worldRevision: number;
+  children: ReactNode;
+}
+
+type Target = { category: Category | "auto"; index: number };
+type Result = { key: string; data?: SectionProfile; error?: string };
+
+function useProfile(worldId: string, revision: number, { category, index }: Target, enabled: boolean) {
+  const [result, setResult] = useState<Result>();
+  const [attempt, setAttempt] = useState(0);
+  // The app invalidates on every world update. Never show a map from a previous
+  // selection while fetching the new cut, even if the server ignores abort.
+  const key = JSON.stringify([worldId, revision, category, index, attempt]);
+  useEffect(() => {
+    if (!enabled || !worldId) return;
+    const controller = new AbortController();
+    const signal = controller.signal;
+    fetchSectionProfile(worldId, category, index, signal).then(
+      data => { if (!signal.aborted) setResult({ key, data }); },
+      error => { if (!signal.aborted) setResult({ key, error: String(error) }); },
+    );
+    return () => controller.abort();
+  }, [key, enabled, worldId, category, index]);
+  return { ...(result?.key === key ? result : {}), retry: () => setAttempt(n => n + 1) };
+}
+
+function Navigator({ selection, data, navigate }: {
+  selection: Target; data?: SectionProfile; navigate: (target: Target) => void;
+}) {
+  const category = data?.category ?? (selection.category === "auto" ? "slab" : selection.category);
+  const count = data?.counts[category] ?? 0;
+  const index = data?.index ?? 0;
+  const step = (delta: number) => navigate({ category, index: (index + delta + count) % count });
+  return <div className="section-nav">
+    <select aria-label="Feature" value={category}
+      onChange={e => navigate({ category: e.target.value as Category, index: 0 })}>
+      {Object.entries(categories).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+    </select>
+    <button disabled={count < 2} onClick={() => step(-1)}>◀ Previous</button>
+    <span aria-live="polite">{data ? (count ? (index + 1) + " of " + count : "None") : "…"}</span>
+    <button disabled={count < 2} onClick={() => step(1)}>Next ▶</button>
+  </div>;
+}
+
+function coordinate(degrees: number, positive: string, negative: string) {
+  return Math.abs(degrees).toFixed(2) + "° " + (degrees < 0 ? negative : positive);
+}
+
+function Focus({ data, lesson, wide, toggle }: {
+  data: SectionProfile; lesson: boolean; wide: boolean; toggle: () => void;
+}) {
+  const [lon, lat] = data.position;
+  return <>
+    {data.kind === "free" && <p role="status">No {categories[data.category].toLowerCase()} sites at this time.
+      Showing a reference cut at the equator. Choose another feature or open Overview.</p>}
+    <div className="section-heading">
+      <div>
+        <h2>{data.category === "slab" && data.lower !== null ? "Sinking plate " + data.lower : titles[data.kind]}</h2>
+        <span>{coordinate(lat, "N", "S")} · {coordinate(lon, "E", "W")} · {(data.elapsed_years / 1e6).toLocaleString()} Myr</span>
+      </div>
+      <button aria-expanded={wide} onClick={toggle}>{wide ? "Back to cut" : "World map"}</button>
+    </div>
+    {wide ? <WorldMap data={data} lesson={lesson} /> :
+      <div className="section-stage">
+        <div>
+          <div className="section-caption"><b>Section A–B</b><span>600 km wide · true scale</span></div>
+          <SectionDrawing data={data} lesson={lesson}/>
+        </div>
+        <div>
+          <div className="section-caption"><b>Local map</b><span>A → B · {Math.round(data.bearing)}°</span></div>
+          <LocalMap data={data}/>
+          <div className="section-location">
+            <WorldMap data={data} mini lesson={false} />
+            <span>White ring<br/>Selected site</span>
+          </div>
+        </div>
+      </div>}
+    <SectionLegend data={data} wide={wide} lesson={lesson}/>
+    <SiteDescription data={data} lesson={lesson}/>
+  </>;
+}
+
+export default function SectionExplorer({ worldId, worldRevision, children }: Props) {
+  const [overview, setOverview] = useState(false);
+  const [lesson, setLesson] = useState(false);
+  const [wide, setWide] = useState(false);
+  const [target, setTarget] = useState<Target>({ category: "auto", index: 0 });
+  const { data, error, retry } = useProfile(worldId, worldRevision, target, !overview);
+  return <section className="section-explorer" aria-label="Mantle cross-section">
+    <div className="section-toolbar">
+      <div role="group" aria-label="Cross-section view">
+        <button aria-pressed={!overview && !lesson} onClick={() => { setOverview(false); setLesson(false); }}>Model</button>
+        <button aria-pressed={!overview && lesson} onClick={() => { setOverview(false); setLesson(true); }}>Lesson</button>
+        <button aria-pressed={overview} onClick={() => setOverview(true)}>Overview</button>
+      </div>
+      {!overview && <Navigator selection={target} data={data} navigate={setTarget}/>}
+    </div>
+    {overview ? <div style={{ overflowX: "auto" }}>{children}</div>
+      : !worldId ? <p>Open a world to explore its plates.</p>
+      : error ? <p role="alert">{error} <button onClick={retry}>Retry</button></p>
+      : data ? <Focus data={data} lesson={lesson} wide={wide} toggle={() => setWide(!wide)}/>
+      : <p role="status">Sampling the section…</p>}
+  </section>;
+}
