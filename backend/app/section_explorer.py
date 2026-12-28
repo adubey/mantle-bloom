@@ -395,4 +395,3 @@ def explore(world, category: Category, index: int):
     counts, category, index, site = catalog.choose(category, index, xyz, active, planet.radius_km(world))
     return {"counts": counts, "category": category, "index": index, "elapsed_years": world.elapsed_years,
             **_profile(world, catalog, site, xyz, fields)}
-

@@ -36,7 +36,20 @@ Maps show patterns. Inspectors answer questions about one thing.
 
 The **Plate Inspector** is covered in [Plates](plates.md#the-plate-inspector). The **River Inspector** lists and draws the river network and reports how much water each reach carries. The **Lake Inspector** shows each lake, its level, its spill point, and the family of lakes above and below it. The **Plates & Faults** view lays plate outlines over cracks inside plates and recent shakes, so you can see how boundary quakes and interior faults differ.
 
-The **Mantle cross-section** view cuts the planet along a great circle from `350 km` down to the `2,890 km` core–mantle boundary (with a dashed `660 km` transition zone horizon; both depths and the horizon labels scale with the world's radius on non-Earth planets, as does the arc length so the angular wedge stays the same) and shows the radial rock columns under the line: surface, crust, mantle lithosphere, upper and lower mantle, dipping subducting slabs (with hatched flat-slab segments), and sinking slab volume symbols below. It is the best companion to [Lithosphere](lithosphere.md), because it shows how thick the crust and mantle lithosphere are along the line.
+**Mantle cross-section** opens in **Model**. Choose a feature and use **Previous** or **Next**
+to follow the white ring around the world. A–B on the local map runs left to right across the
+section. One kilometre down has the same length as one kilometre across. The cut is 600 km
+wide and reaches 300 km below sea level. A slab's tip can lie below the picture. Its dip
+and depth come from the stored ribbon walk. The drawing estimates thickness from mean
+mantle volume per area and incoming crust.
+
+Teeth mark the upper plate when the lower plate is known. A dashed line marks a fault
+inside a plate. A live plume tail has an axis marker. A head shows its footprint.
+**Lesson** adds possible melt paths and sketches of volcanic settings. Proximity to a
+plume, ridge or sinking plate cannot establish what caused a volcano flag. The sketches
+do not add vents or change relief.
+
+**Overview** cuts the planet along a great circle from `350 km` down to the `2,890 km` core–mantle boundary (with a dashed `660 km` transition zone horizon; both depths and the horizon labels scale with the world's radius on non-Earth planets, as does the arc length so the angular wedge stays the same) and shows the radial rock columns under the line: surface, crust, mantle lithosphere, upper and lower mantle, dipping subducting slabs (with hatched flat-slab segments), and sinking slab volume symbols below. It is the best companion to [Lithosphere](lithosphere.md), because it shows how thick the crust and mantle lithosphere are along the line.
 
 ## Reading maps well
 
