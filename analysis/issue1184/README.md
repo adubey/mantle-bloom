@@ -405,7 +405,9 @@ above (branch at `918937a4`):
 | `main` (`e65899cc`) | 33 | 1,076 | 19 min 21 s | 1,071 passed, 5 failed |
 | This branch | 22 | 726 | 16 min 26 s | 726 passed |
 
-A render edit runs 15% faster. The five failures on `main` are the four stale lesson-data checks
+This is one run per arm on the committed, stale lesson data, at different test counts and with
+the failures noted here, so read it as an observed difference rather than a benchmark: the branch's
+selection took 15% less time. The five failures on `main` are the four stale lesson-data checks
 described below and one compute-thread case that #1424 broke (fixed on `main` since). Most of
 the remaining time is in animation and rendering tests that a render edit should run.
 
@@ -414,17 +416,11 @@ is two files fewer than the static count.
 
 ### Full suite
 
-The whole backend suite, lesson tests included, at ef5c1705 (`pytest unit_tests`, `-n 1`):
-4,825 passed and 6 failed in 48 min 54 s. All six fail the same way on `main` 3fef31c6: the
-committed lesson data is stale against the engine, which routine runs allow and the release
-workflow regenerates ([docs/lessons.md](../../docs/lessons.md)). This branch does not regenerate
-it. They are:
+The whole backend suite, lesson tests included, at `cd37d213`: **4,837 passed, none failed**, in
+46 min 8 s (`pytest unit_tests -n 1` on the same machine). It ran in a disposable checkout with
+the lesson data rebuilt first by `bin/debug/regenerate_lesson_worlds.py`, as the release workflow
+does ([docs/lessons.md](../../docs/lessons.md)); `bin/check_lesson_data.py` reported the water and
+melting datasets valid and current. The rebuilt datasets are not committed.
 
-- `test_check_lesson_data`: `test_committed_data_passes_without_site_packages_or_repo_cwd` and
-  `test_preflight_accepts_real_comment_edits_without_restamping`
-- `test_lesson_melting`: `test_the_committed_data_was_extracted_by_the_current_code`
-- `test_lesson_water`: `test_the_dataset_matches_the_engine_files_it_was_built_from`, and
-  `test_every_prepared_planet_is_complete_converged_and_current` for `earth` and `made_up`
-
-Changes after ef5c1705 to the boundary checker and its tests were run on their own, not in this
-full run.
+On the committed data, six lesson-data freshness checks fail, here as on `main` `3fef31c6`: the
+data is stale against the engine, which routine runs allow.
