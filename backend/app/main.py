@@ -1234,6 +1234,13 @@ def list_worlds() -> dict:
         # The summary reads world arrays a concurrent step mutates in place;
         # hold the session lock so a record can't tear mid-step.
         with session.lock:
+            if session.retry_load and session.deferred_summary is None:
+                try:
+                    _hydrate_locked(session)
+                except HTTPException as exc:
+                    if exc.status_code != 503:
+                        raise
+                    # Retain the load error alongside other accessible records.
             worlds.append(_record_json(session))
     return {"worlds": worlds}
 

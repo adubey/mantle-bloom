@@ -496,7 +496,8 @@ The layout is a registry index plus one subdirectory per world:
   temporaries are deleted at startup. Nothing relies on a pre-sleep or shutdown hook.
 - The loader moves confirmed corruption aside with an `.invalid-<time>` suffix.
   It leaves unavailable and unsupported files in place and retries on access.
-  An unreadable run status counts as stopped.
+  Missing or malformed run status counts as stopped. A status read I/O error
+  gets one retry before the worker fails startup to avoid silently restarting Play.
 
 `main._restore_checkpoint` wires every indexed session (#1024). Local and hosted
 workers restore the feed from `hosted_summary.json` when its generation matches the

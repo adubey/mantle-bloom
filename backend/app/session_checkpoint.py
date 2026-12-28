@@ -83,7 +83,12 @@ class SessionCheckpointService:
         session.incomplete = session.checkpoint_dirty = session.retry_load = False
         session.deferred_summary = None
         session.public_renders.clear()
-        status = store.load_status()
+        try:
+            status = store.load_status()
+        except OSError:
+            # Retry once, then fail startup. Guessing Stop here leaves a saved
+            # Play that the supervisor could silently restart later (#1024).
+            status = store.load_status()
         stopped = RunStatus(False, status.step_years)
         session.runner.set_status(stopped, persist=False)
         try:

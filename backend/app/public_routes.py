@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import threading
 import time
 from dataclasses import dataclass
@@ -59,18 +60,25 @@ class PublicRoutes:
             "/public/worlds/{world_id}/step", self.public_step, methods=["POST"]
         )
 
+    def _visible(self, session) -> bool:
+        return not session.deleted and self.services.is_visible(
+            session.world_id, session.is_public, self.services.is_running(session)
+        )
+
     def session_or_404(self, world_id: str):
-        """Resolve the single production visibility rule for public route lookups."""
+        """Check visibility before retrying a missing summary and after any load."""
         session = self.services.find_session(world_id)
-        if (
-            session is None
-            or session.deleted
-            or (session.world is None and session.deferred_summary is None)
-        ):
+        if session is None or not self._visible(session):
             raise HTTPException(status_code=404, detail="no such public world")
-        if not self.services.is_visible(
-            world_id, session.is_public, self.services.is_running(session)
-        ):
+        if session.world is None and session.deferred_summary is None and session.retry_load:
+            if not session.lock.acquire(blocking=False):
+                raise HTTPException(status_code=503, detail="world busy; try again shortly")
+            try:
+                if self._visible(session) and session.retry_load:
+                    self.services.hydrate_locked(session)
+            finally:
+                session.lock.release()
+        if not self._visible(session) or (session.world is None and session.deferred_summary is None):
             raise HTTPException(status_code=404, detail="no such public world")
         return session
 
@@ -135,11 +143,16 @@ class PublicRoutes:
         worlds = []
         for session in self.services.list_sessions():
             with session.lock:
+                if session.feed.summary() is None and session.retry_load and self._visible(session):
+                    try:
+                        self.services.hydrate_locked(session)
+                    except HTTPException as exc:
+                        if exc.status_code != 503:
+                            raise
+                        continue  # Keep other public worlds visible during an outage.
                 summary = session.feed.summary()
                 running = self.services.is_running(session)
-                if summary is not None and self.services.is_visible(
-                    session.world_id, session.is_public, running
-                ):
+                if summary is not None and self._visible(session):
                     worlds.append(
                         {
                             "world_id": session.world_id,
@@ -160,6 +173,9 @@ class PublicRoutes:
         following: bool = False,
         progress: int | None = None,
     ) -> dict:
+        session = self.services.find_session(world_id)
+        if session is not None and session.world is None and session.deferred_summary is None and session.retry_load:
+            await asyncio.to_thread(self.session_or_404, world_id)
         session = self.session_or_404(world_id)
         if self.services.hosted() and following:
             session.feed.note_follower()

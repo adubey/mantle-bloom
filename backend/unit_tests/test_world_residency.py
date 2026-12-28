@@ -5,6 +5,7 @@ import gc
 import threading
 import weakref
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -709,3 +710,50 @@ def test_failed_play_restore_stays_stopped_after_retry(catalog, client, monkeypa
     assert not c.runner.status().running
     main._restore_checkpoint()
     assert not c.runner.status().running and b.runner.status().running
+
+
+def test_status_read_retry_preserves_play_across_retirement(catalog, monkeypatch):
+    _saved_catalog(catalog, monkeypatch, "A")
+    a = catalog[0]
+    read = Path.read_text
+    failed = False
+
+    def fail_once(path, *args, **kwargs):
+        nonlocal failed
+        if path == a.checkpoint_store.status_path and not failed:
+            failed = True
+            _fail()
+        return read(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", fail_once)
+    main._restore_checkpoint()
+    assert failed and a.runner.status() == checkpoint.RunStatus(True, 10)
+    assert not main._worker_idle()["idle"]
+    a.runner.set_status(checkpoint.RunStatus(False, 10))
+    assert main._worker_idle()["idle"]
+    main._restore_checkpoint()
+    assert a.runner.status() == checkpoint.RunStatus(False, 10)
+
+
+@pytest.mark.parametrize("route", ["public_list", "public_world", "owner"])
+def test_public_backfill_retries_without_a_restart(catalog, client, monkeypatch, route):
+    a, b, c = catalog
+    a.is_public = True
+    b.is_public = False
+    _saved_catalog(catalog, monkeypatch, "C")
+    path = f"/public/worlds/{a.world_id}/world"
+    with monkeypatch.context() as fault:
+        for session in (a, b):
+            fault.setattr(session.checkpoint_store, "load", _fail)
+        main._restore_checkpoint()
+        assert client.get(path).status_code == 503
+        assert client.get(f"/public/worlds/{b.world_id}/world").status_code == 404
+    if route == "public_list":
+        assert a.world_id in {r["world_id"] for r in client.get("/public/worlds").json()["worlds"]}
+    elif route == "owner":
+        records = client.get("/worlds").json()["worlds"]
+        assert next(r for r in records if r["world_id"] == a.world_id)["summary"]["seed"] == 0
+    else:
+        assert client.get(path).json()["world"]["seed"] == 0
+    assert c.runner.status().running and not a.retry_load
+    assert client.get(path).json()["world"]["seed"] == 0

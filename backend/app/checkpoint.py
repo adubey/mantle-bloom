@@ -58,6 +58,10 @@ WORLDS_DIR = "worlds"
 INDEX_VERSION = 1
 
 
+class MetadataUnavailable(OSError):
+    """A temporary read error must not turn a populated world into an empty one."""
+
+
 class RegistryIndexError(ValueError):
     """The registry index exists but cannot be trusted. Startup must fail its
     health check rather than silently start with an empty registry."""
@@ -149,8 +153,6 @@ class CheckpointStore:
         pre-multi-world checkpoint directory). Raises RegistryIndexError when
         an index exists but is unreadable or malformed."""
         path = self.index_path
-        if not path.exists():
-            return None
         try:
             payload = json.loads(path.read_text())
             if payload.get("version") != INDEX_VERSION or not isinstance(payload.get("worlds"), list):
@@ -186,6 +188,8 @@ class CheckpointStore:
                     or not self._is_timestamp(record.get("updated_at"))
                 ):
                     raise ValueError(f"unexpected record {record!r}")
+        except FileNotFoundError:
+            return None
         except Exception as exc:  # noqa: BLE001 - any bad index must fail closed
             raise RegistryIndexError(f"can't read registry index {path}: {exc}") from exc
         return payload["worlds"]
@@ -339,6 +343,8 @@ class CheckpointStore:
             self.world_path.stat()
         except FileNotFoundError:
             return False
+        except OSError as exc:
+            raise MetadataUnavailable(str(exc)) from exc
         return True
 
     def _load_world(self) -> World | None:
@@ -382,14 +388,16 @@ class CheckpointStore:
 
     def load_status(self) -> RunStatus:
         path = self.status_path
-        if not path.exists():
-            return RunStatus()
         try:
             payload = json.loads(path.read_text())
             running, step_years = payload["running"], payload["step_years"]
             if payload.get("version") != STATUS_VERSION or not isinstance(running, bool) or not valid_step_years(step_years):
                 raise ValueError(f"unexpected contents {payload!r}")
-        except Exception as exc:  # noqa: BLE001 - same as _load_world
+        except FileNotFoundError:
+            return RunStatus()
+        except OSError as exc:
+            raise MetadataUnavailable(str(exc)) from exc
+        except (ValueError, KeyError, TypeError, AttributeError) as exc:
             _logger.error("checkpoint: can't read %s (%s: %s); staying stopped", path, type(exc).__name__, exc)
             return RunStatus()
         return RunStatus(running=running, step_years=float(step_years))

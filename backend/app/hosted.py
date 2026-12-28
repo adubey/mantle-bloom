@@ -100,7 +100,7 @@ def _saved_run_to_resume(root: checkpoint.CheckpointStore) -> bool:
     stores = [root.for_world(row["world_id"]) for row in records]
     if not records:
         stores = [root]
-    return any(store.world_path.is_file() and store.load_status().running for store in stores)
+    return any(store.has_world() and store.load_status().running for store in stores)
 
 
 async def _supervise_worker(root: checkpoint.CheckpointStore, worker: HostedWorker) -> None:
@@ -225,13 +225,21 @@ def _admin_records(root: checkpoint.CheckpointStore, *, allowed_ids: set[str] | 
 
 
 async def _public_records(request: Request) -> Response:
-    active = await _active(request)
-    if active is not None:
-        return active
-    worlds = await asyncio.to_thread(_saved_public_records, _root())
-    if worlds is None:
-        return await _proxy(request)
-    return JSONResponse({"worlds": worlds}, headers=_NO_STORE)
+    worker = request.app.state.worker
+    for _ in range(2):
+        generation = worker.generation
+        active = await _active(request)
+        if active is not None:
+            return active
+        worlds = await asyncio.to_thread(_saved_public_records, _root())
+        # A worker can unpublish and replace a world between the index and
+        # summary reads, even if it has retired again by now (#1024).
+        if worker.ready or generation != worker.generation:
+            continue
+        if worlds is None:
+            return await _proxy(request)
+        return JSONResponse({"worlds": worlds}, headers=_NO_STORE)
+    raise HTTPException(503, "world list changed during startup; try again shortly")
 
 
 def _saved_public_records(root: checkpoint.CheckpointStore) -> list[dict] | None:
@@ -244,7 +252,7 @@ def _saved_public_records(root: checkpoint.CheckpointStore) -> list[dict] | None
         if not public_view.is_publicly_visible(row["world_id"], row["is_public"], running):
             continue
         summary = _summary(store)
-        if summary is None and store.world_path.is_file():
+        if summary is None and store.has_world():
             # A checkpoint from an older version needs a one-time metadata upgrade.
             return None
         if summary is not None:
@@ -252,7 +260,7 @@ def _saved_public_records(root: checkpoint.CheckpointStore) -> list[dict] | None
                 **summary, "world_id": row["world_id"], "name": row["name"], "running": running,
                 "is_default": row.get("is_default", False),
             })
-    if not records and root.world_path.is_file():
+    if not records and root.has_world():
         return None
     return worlds
 
@@ -319,7 +327,7 @@ async def _current_state(world_id: str, request: Request, guest_demo: bool) -> d
     record, store = _public_record(world_id, include_running=True)
     world = _summary(store)
     if world is None:
-        if store.world_path.is_file():
+        if store.has_world():
             return None
         raise HTTPException(404, "no such public world")
     return _state(record, world, request, guest_demo, running=store.load_status().running)
@@ -363,7 +371,7 @@ def _matches_active_preview(response: httpx.Response, revision: str, view: str, 
 
 async def _warm_world(world_id: str, request: Request) -> Response:
     _, store = _public_record(world_id)
-    if not store.world_path.is_file():
+    if not store.has_world():
         raise HTTPException(404, "no such public world")
     now = asyncio.get_running_loop().time()
     # Apply the cooldown across worlds so rotating IDs cannot keep the worker
@@ -377,7 +385,7 @@ async def _step(world_id: str, request: Request, guest_demo: bool = False) -> Re
     worker = request.app.state.worker
     if not worker.running:
         record, store = _public_record(world_id, include_running=True)
-        if not store.world_path.is_file():
+        if not store.has_world():
             raise HTTPException(404, "no such public world")
         # Exhausted and stale requests can be answered from committed metadata.
         # Bound the body this process inspects. Request.stream() can forward
@@ -413,7 +421,7 @@ async def _render(
         raise HTTPException(400, f"width/height must be in [1, {limit}]")
     if not request.app.state.worker.running:
         record, store = _public_record(world_id, include_running=True)
-        if not store.world_path.is_file():
+        if not store.has_world():
             raise HTTPException(404, "no such public world")
         if (width, height) == (public_view.GUEST_DEFAULT_WIDTH, public_view.GUEST_DEFAULT_HEIGHT):
             snapshot = _snapshot(store, record)
@@ -628,9 +636,9 @@ async def _admin_list(request: Request) -> Response:
     root = _root()
     payload = await asyncio.to_thread(_admin_records, root, allowed_ids=allowed_ids)
     if any(
-        row["summary"] is None and row["load_error"] is None and root.for_world(row["world_id"]).world_path.is_file()
+        row["summary"] is None and row["load_error"] is None and root.for_world(row["world_id"]).has_world()
         for row in payload["worlds"]
-    ) or (actor.is_admin and not payload["worlds"] and root.world_path.is_file()):
+    ) or (actor.is_admin and not payload["worlds"] and root.has_world()):
         return await _proxy(request)
     return JSONResponse(payload, headers=_NO_STORE)
 
@@ -657,7 +665,7 @@ async def _admin_run(request: Request) -> Response:
         raise HTTPException(404, "unknown world")
     status = world["run"]
     saved = world["summary"]
-    if saved is None and world["load_error"] is None and _root().for_world(world_id).world_path.is_file():
+    if saved is None and world["load_error"] is None and _root().for_world(world_id).has_world():
         return await _proxy(request)
     if status["running"]:
         return await _proxy(request)
@@ -698,6 +706,12 @@ def create_app(dist: str | None = None) -> FastAPI:
     # MANTLE_BLOOM_USER_DB_PATH stops startup instead of failing someone's first sign-in.
     users.shared_store()
     app.add_middleware(auth.AuthMiddleware, allow_local=False)
+
+    @app.exception_handler(checkpoint.MetadataUnavailable)
+    async def unavailable_metadata(request: Request, exc: checkpoint.MetadataUnavailable):
+        _logger.warning("hosted: failed to read %s: %s", request.url.path, exc)
+        return JSONResponse({"detail": "service temporarily unavailable"}, status_code=503)
+
     # Bodies are capped here as well as in the worker (#920): a declared oversize is refused
     # before it reaches the worker, and a chunked one stops streaming to it at the cap.
     body_limit.install(app)
