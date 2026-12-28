@@ -102,8 +102,6 @@ export type MapView =
   | "riverInspector"
   | "lakeInspector"
   | "platesAndFaults"
-  | "hc"
-  | "hm"
   | "craton"
   | "plumes"
   | TessellatedView;

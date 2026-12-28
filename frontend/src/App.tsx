@@ -54,7 +54,7 @@ import {
   type PersistedTessellatedLines, type TessellatedLines,
 } from "./tessellatedLines";
 import { displayLatLonAt, type TessellatedCamera } from "./tessellatedPicking";
-import { DEFAULT_MAP_VIEW, migratedMapView, VIEW_COOKIE_VERSION } from "./viewDefaults";
+import { DEFAULT_MAP_VIEW, mapViewForMenu, mapViewGroups, migratedMapView, VIEW_COOKIE_VERSION } from "./viewDefaults";
 import MeasureOverlay from "./MeasureOverlay";
 import ProgressBar from "./ProgressBar";
 import RunOverlay from "./RunOverlay";
@@ -79,20 +79,6 @@ import {
 } from "./uiDefaults";
 import { maxSubstepsBound } from "./timeSettings";
 
-// The map is displayed at DISPLAY_WIDTH x DISPLAY_HEIGHT (CSS pixels, unchanged from
-// before), but the image requested from the server is RENDER_SCALE times bigger -- a
-// sharper, retina-style render at the same on-screen size, rather than a bigger map.
-// Whether the page was loaded with ?deb in the URL -- gates a cluster of developer-only UI:
-// the Generate World dialog's "Debugging Worlds" tab (see backend debug_worlds.py), the Event
-// Console and corner-notch log side panels, and the "Debug >" group of Map View choices.
-// Without it, none of that is present at all (not just disabled), so an ordinarily-generated
-// world's sidebar/dialogs stay uncluttered by default. Read once at module load (this is a
-// browser-only SPA bundle, so `window` is always available) since it's a one-time flag for the
-// whole page load, not something that changes while the app is open. Works identically on the
-// packaged prod server and the dev/debug server -- it only ever looks at the URL the browser
-// actually loaded, never which backend is serving it.
-const HAS_DEB_PARAM = new URLSearchParams(window.location.search).has("deb");
-
 // How often the World list re-polls itself (see the worlds effect below): new,
 // renamed, published, or newly running worlds show up without a reload (#597).
 // Infrequent on purpose -- selection changes stream through their own effects.
@@ -112,6 +98,7 @@ function debugUrl(): string {
   return `${url.href}${separator}deb${hash}`;
 }
 
+// Request a larger image than the display size for sharper maps on high-density screens.
 const DISPLAY_WIDTH = 1100;
 const DISPLAY_HEIGHT = 611;
 const RENDER_SCALE = 2;
@@ -231,20 +218,7 @@ function isIdentityRotation(rotation: Mat3): boolean {
 // as its own small cookie rather than folded into anything server-side since it's display
 // state, not simulation state -- same reasoning `rotation` itself already gets.
 const VIEW_COOKIE_NAME = "mantle-bloom-view";
-const MAP_VIEW_CHOICES = new Set<MapView>([
-  "crossSection", "platesDetail", "speckle", "resources", "soilQuality", "geomorph", "elevReason",
-  "overlapAge", "nodeAge", "plateInspector", "riverInspector", "lakeInspector", "platesAndFaults",
-  "hc", "hm", "craton", "plumes", "combinedTessellated", "elevationTessellated", "biomeTessellated",
-]);
 const PROJECTION_CHOICES = new Set<Projection>(["behrmann", "eckert4", "globe"]);
-// The Map View select's "Debug >" optgroup (see the HAS_DEB_PARAM comment above) -- kept as its own
-// set so a restored VIEW_COOKIE_NAME cookie pointing at one of these can be sanitized back to
-// the default when the page loads without ?deb, rather than landing on a view whose picker
-// option is no longer there to switch away from.
-const DEBUG_MAP_VIEWS = new Set<MapView>([
-  "platesDetail", "speckle", "platesAndFaults", "geomorph", "elevReason", "overlapAge", "nodeAge",
-  "plateInspector", "riverInspector", "lakeInspector", "hc", "hm", "craton", "plumes",
-]);
 
 interface ViewCookie {
   projection: Projection;
@@ -276,14 +250,13 @@ function loadViewCookie(): ViewCookie | null {
         ? "combinedTessellated"
         : "elevationTessellated";
     }
-    parsed.mapView = migratedMapView(parsed.mapView, parsed.version);
-    if (!PROJECTION_CHOICES.has(parsed.projection) || !MAP_VIEW_CHOICES.has(parsed.mapView)) return null;
+    if (!PROJECTION_CHOICES.has(parsed.projection)) return null;
     if (!Array.isArray(parsed.rotation) || parsed.rotation.length !== 9 || !parsed.rotation.every((v: unknown) => typeof v === "number" && Number.isFinite(v))) {
       return null;
     }
     return {
       projection: parsed.projection,
-      mapView: parsed.mapView,
+      mapView: migratedMapView(parsed.mapView, parsed.version),
       rotation: parsed.rotation,
       overlays: normalizeOverlays(parsed.overlays),
       tessellatedLines: normalizePersistedTessellatedLines(parsed.tessellatedLines),
@@ -374,8 +347,6 @@ export default function App() {
 
   const [stepYears, setStepYears] = useState(DEFAULT_STEP_YEARS);
   const [projection, setProjection] = useState<Projection>(initialView?.projection ?? "eckert4");
-  // Never start on a debug view before `session` resolves: a paid user visiting `/?deb`
-  // with a debug view in their saved cookie must not fire a debug render on initial load.
   const [summary, setSummary] = useState<WorldSummary | null>(null);
   // The Controls toggle as the form shows it: an edit is a draft until the server applies it.
   const [simulateClimateBiomes, setSimulateClimateBiomes] = useState(DEFAULT_SIMULATE_CLIMATE_BIOMES);
@@ -396,9 +367,9 @@ export default function App() {
   const climateGate = climateMessage(climateAvailability);
   const summaryRef = useRef(summary);
   summaryRef.current = summary;
-  const [savedMapView, setMapView] = useState<MapView>(
-    initialView && !DEBUG_MAP_VIEWS.has(initialView.mapView) ? initialView.mapView : DEFAULT_MAP_VIEW,
-  );
+  const [preferredMapView, setMapView] = useState<MapView>(initialView?.mapView ?? DEFAULT_MAP_VIEW);
+  // Wait for debug access without replaying the initial cookie over later selections (#1400).
+  const savedMapView = mapViewForMenu(preferredMapView, debugUi);
   // The view actually drawn and requested; `savedMapView` is the user's choice, which
   // availability never rewrites (and the cookie keeps).
   const mapView = effectiveMapView(savedMapView, climateAvailability);
@@ -417,13 +388,6 @@ export default function App() {
       ),
     [],
   );
-  useEffect(() => {
-    if (session?.admin && HAS_DEB_PARAM && initialView && DEBUG_MAP_VIEWS.has(initialView.mapView)) {
-      setMapView(initialView.mapView);
-    } else if (session && !session.admin && DEBUG_MAP_VIEWS.has(savedMapView)) {
-      setMapView(DEFAULT_MAP_VIEW);
-    }
-  }, [session, savedMapView]);
   // Overlays on the Elevation/Biome/Combined maps (#1132): kept across view switches, drawn
   // only on those three views.
   const [savedMapOverlays, setSavedMapOverlays] = useState<MapOverlay[]>(initialView?.overlays ?? []);
@@ -2638,32 +2602,18 @@ export default function App() {
               disabled={animating || !summary}
               style={{ width: "100%", marginBottom: 6, fontSize: 12 }}
             >
-              <optgroup label="Maps">
-                <option value="combinedTessellated" disabled={climateGate !== null} title={climateGate ?? undefined}>Elevation &amp; Biome</option>
-                <option value="elevationTessellated">Elevation</option>
-                <option value="biomeTessellated" disabled={climateGate !== null} title={climateGate ?? undefined}>Biome</option>
-                <option value="crossSection">Mantle cross-section</option>
-                <option value="resources">Resources</option>
-                <option value="soilQuality">Soil Quality</option>
-              </optgroup>
-              {debugUi && (
-                <optgroup label="Debug &gt;">
-                  <option value="platesDetail">Points</option>
-                  <option value="speckle">Coastal dither (speckle)</option>
-                  <option value="platesAndFaults">Plates &amp; Faults</option>
-                  <option value="geomorph">Erosion &amp; Deposition</option>
-                  <option value="elevReason">Last elevation change</option>
-                  <option value="overlapAge">Plate overlap age</option>
-                  <option value="nodeAge">Added/removed points</option>
-                  <option value="plateInspector">Plate Inspector</option>
-                  <option value="riverInspector">Rivers</option>
-                  <option value="lakeInspector">Lake Inspector</option>
-                  <option value="hc">Hc (crustal thickness)</option>
-                  <option value="hm">Hm (mantle lithosphere thickness)</option>
-                  <option value="craton">Cratons</option>
-                  <option value="plumes">Plumes</option>
+              {mapViewGroups(debugUi).map(({ label, options }) => (
+                <optgroup key={label} label={label}>
+                  {options.map(([value, name]) => {
+                    const reason = viewNeedsClimate(value) ? climateGate : null;
+                    return (
+                      <option key={value} value={value} disabled={reason !== null} title={reason ?? undefined}>
+                        {name}
+                      </option>
+                    );
+                  })}
                 </optgroup>
-              )}
+              ))}
             </select>
             {climateNote && (
               <div role="status" style={{ fontSize: 11, opacity: 0.75, margin: "0 0 6px" }}>{climateNote}</div>
@@ -2783,8 +2733,6 @@ export default function App() {
             )}
           </fieldset>
 
-          {/* Reloads the same page with &deb added, turning on the developer-only UI
-              described at HAS_DEB_PARAM above. Hidden for non-admins and once already in debug mode. */}
           {Boolean(session?.admin) && !debugUi && (
             <a href={debugUrl()} style={{ fontSize: 11, color: "#5b8cff" }}>
               Debug...
