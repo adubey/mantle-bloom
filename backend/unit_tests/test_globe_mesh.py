@@ -125,7 +125,8 @@ def test_display_rain_uses_moisture_scale_wraps_and_preserves_poles():
     assert rain[0].min() > 1000 and rain[-1].max() < 400
     source.moisture_history.moisture_nside = 16
     assert globe_mesh._display_rain(source)[45, 0] < rain[45, 0]
-    for history in (None, SimpleNamespace(moisture_nside=None), SimpleNamespace(moisture_nside=0)):
+    legacy = [SimpleNamespace(moisture_nside=n) for n in (None, 0, True)]
+    for history in [None, *legacy]:
         source.moisture_history = history
         np.testing.assert_array_equal(globe_mesh._display_rain(source), rain)
     np.testing.assert_array_equal(source.precipitation_mm, original)
@@ -136,7 +137,8 @@ def _land_texture(monkeypatch, source, lat, lon, ids, temp):
     ocean = np.isin(ids, list(biomes.OCEAN_IDS))
     depth = np.zeros(shape)
     lake = np.zeros(shape, dtype=bool)
-    depth[0, 0], lake[0, 1] = 100, True
+    if ids[0, 0] == biomes.ICE_CAP:
+        depth[0, 0], lake[0, 1] = 100, True
     sea = SimpleNamespace(perennial=np.zeros_like(lake), temperature_c=np.zeros(shape))
     ice = render_image._SurfaceIce(depth, lake, sea)
     air = np.full(shape, temp)
@@ -160,7 +162,20 @@ def test_tessellated_land_colours_cross_seasonal_threshold_without_an_id_step(mo
     np.testing.assert_array_equal(grids["biome_land_id"][..., 0], ids + 1)
     np.testing.assert_array_equal(grids["biome_ocean_rgb"], biomes.BIOME_COLORS[ids])
     assert np.all(rgb[0, :2] == biomes.BIOME_COLORS[biomes.ICE_CAP])
-    np.testing.assert_array_equal(rgb[1:, 0], rgb[1:, -1])
+    # A rain peak just west of the seam should also affect its eastern neighbour.
+    source.precipitation_mm[:, -1] = 1500
+    wrapped = _land_texture(monkeypatch, source, lat, lon, ids, 19.)["biome_land_rgb"]
+    assert np.any(wrapped[1:, 0] != rgb[1:, 0])
+    assert np.abs(wrapped[1:, 0].astype(int) - wrapped[1:, -1]).max() < 5
+
+
+def test_fully_submerged_biome_grid_preserves_ocean_colours(monkeypatch):
+    # The sampled terrain and the climate mask can disagree on a tiny island.
+    ocean_id = min(biomes.OCEAN_IDS)
+    ids = np.full((2, 2), ocean_id)
+    grids = _land_texture(monkeypatch, _rain_source(), np.array([1., -1.]), np.array([-1., 1.]), ids, 25.)
+    assert np.all(grids["biome_ocean_rgb"] == biomes.BIOME_COLORS[ocean_id])
+    np.testing.assert_array_equal(grids["biome_land_rgb"], grids["biome_ocean_rgb"])
 
 
 def test_warm_dry_transition_retains_a_gradual_colour_change(monkeypatch):
@@ -186,6 +201,7 @@ def test_coastal_and_island_colours_use_only_land_rain_and_saved_forcing(monkeyp
     ocean_id = min(biomes.OCEAN_IDS)
     ids = np.array([[biomes.ICE_CAP, biomes.ICE_CAP, ocean_id, ocean_id], [3, 3, 3, 3]])
     source.precipitation_mm[source.is_ocean] = 5000
+    source.precipitation_mm[39, 1] = np.nan
     source.precipitation_mm[39, 0] = 820
     grids = _land_texture(monkeypatch, source, lat, lon, ids, 27.)
     rain = np.full(4, 820.)

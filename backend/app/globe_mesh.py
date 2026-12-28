@@ -178,14 +178,14 @@ def _display_rain(current: climate.ClimateFields) -> np.ndarray:
     """
     history = getattr(current, "moisture_history", None)
     nside = getattr(history, "moisture_nside", None)
-    if not isinstance(nside, (int, np.integer)) or nside <= 0:
+    if isinstance(nside, bool) or not isinstance(nside, (int, np.integer)) or nside <= 0:
         nside = 32  # Both production moisture grids use 32. Older saves omit it.
     # Half a typical HEALPix cell width in radians, independent of texture resolution.
     sigma = 0.5 * np.sqrt(4 * np.pi / (12 * nside**2))
     rain = current.precipitation_mm
     cosine = np.cos(np.deg2rad(current.lat_deg))
     area = cosine[:, None] * ~current.is_ocean
-    pair = np.stack((area * rain, area))
+    pair = np.stack((area * np.where(current.is_ocean, 0.0, rain), area))
     gaussian_filter1d(pair, sigma * rain.shape[0] / np.pi, axis=1, mode="constant", output=pair)
     # Bound the longitudinal footprint near the poles. Latitude never wraps.
     widths = sigma * rain.shape[1] / (2 * np.pi * np.maximum(cosine, 0.1))
