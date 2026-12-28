@@ -325,13 +325,7 @@ def _solve_hydrology(world, node_cloud, fields, years: float):
     elevation = plates.collect_all_elevation(plates_in_order)
     sampled = erosion.sample_climate_at_nodes(world, fields, points, elevation)
     climate.publish_climate(world, fields)
-    return hydrology.compute_hydrology(
-        world, sampled.precipitation_mm, sampled.temperature_c, years, node_cloud=node_cloud,
-        seasonal_amplitude_at_nodes=sampled.seasonal_amplitude_c,
-        air_temperature_at_nodes=sampled.air_temperature_c,
-        ocean_temperature_at_nodes=sampled.ocean_temperature_c,
-        air_temperature_elevation_at_nodes=sampled.air_temperature_elevation_m,
-    )
+    return hydrology.solve_with_forcing(world, sampled, years, node_cloud)
 
 
 def run_hydrology_arm(

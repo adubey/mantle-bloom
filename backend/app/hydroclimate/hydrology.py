@@ -2397,6 +2397,34 @@ def _transfer_lake_cap(lake_ice_m, handoff, glacier_depth, ice, areas, melt=None
     return float(np.dot(cap, areas[handoff]))
 
 
+@dataclass(frozen=True)
+class HydrologyForcing:
+    """One climate sample in node-cloud order. Borrow all (N,) arrays read-only for
+    the solve. Precipitation is annual, temperature is the bed climate selected
+    with the climate ocean mask, and air temperature refers to the sampled height.
+    """
+
+    precipitation_mm: np.ndarray
+    temperature_c: np.ndarray
+    air_temperature_c: np.ndarray
+    ocean_temperature_c: np.ndarray
+    air_temperature_elevation_m: np.ndarray
+    seasonal_amplitude_c: np.ndarray
+
+
+def solve_with_forcing(
+    world: World, forcing: HydrologyForcing, years: float, node_cloud: tuple[np.ndarray, list[Plate]],
+) -> HydrologyFields:
+    """Bind live and offline climate samples alike. Initial drainage has its own history (#1371)."""
+    return compute_hydrology(
+        world, forcing.precipitation_mm, forcing.temperature_c, years, node_cloud=node_cloud,
+        seasonal_amplitude_at_nodes=forcing.seasonal_amplitude_c,
+        air_temperature_at_nodes=forcing.air_temperature_c,
+        ocean_temperature_at_nodes=forcing.ocean_temperature_c,
+        air_temperature_elevation_at_nodes=forcing.air_temperature_elevation_m,
+    )
+
+
 @trace.traced("Resolving rivers and lakes", trace.HYDRO, user=True)
 def compute_hydrology(
     world: "World",

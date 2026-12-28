@@ -34,6 +34,34 @@ def _flow_line_plate_with_lake(plate_id, theta, elevation, lake_depth, glacier_d
     )
 
 
+def test_hydrology_forcing_binds_the_same_node_order_without_an_erosion_step(monkeypatch):
+    # Deliberately different order and scale for each field, including the air reference height.
+    forcing = hydrology.HydrologyForcing(
+        precipitation_mm=np.array([900., 120., 540.]),
+        temperature_c=np.array([9., -2., 12.]),
+        air_temperature_c=np.array([9., -2., 7.]),
+        ocean_temperature_c=np.array([4., 14., 12.]),
+        air_temperature_elevation_m=np.array([380., 1300., 0.]),
+        seasonal_amplitude_c=np.array([6., 22., 3.]),
+    )
+    world = World(seed=0, plates=[])
+    cloud = (np.eye(3), [])
+    result = object()
+
+    def capture(w, rain, bed, years, *, node_cloud, seasonal_amplitude_at_nodes, air_temperature_at_nodes,
+                ocean_temperature_at_nodes, air_temperature_elevation_at_nodes):
+        assert w is world and node_cloud is cloud and years == 750
+        assert rain is forcing.precipitation_mm and bed is forcing.temperature_c
+        assert seasonal_amplitude_at_nodes is forcing.seasonal_amplitude_c
+        assert air_temperature_at_nodes is forcing.air_temperature_c
+        assert ocean_temperature_at_nodes is forcing.ocean_temperature_c
+        assert air_temperature_elevation_at_nodes is forcing.air_temperature_elevation_m
+        return result
+
+    monkeypatch.setattr(hydrology, "compute_hydrology", capture)
+    assert hydrology.solve_with_forcing(world, forcing, 750, cloud) is result
+
+
 def test_compute_hydrology_exposes_wet_precipitation_once_in_external_supply():
     theta = 0.05 * np.arange(40)
     elevation = np.full(40, 300.0)

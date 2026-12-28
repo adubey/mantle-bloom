@@ -69,7 +69,7 @@ If an interface would list most of `World`, pick a smaller consumer.
 State the ownership rule before sharing an array or taking a snapshot. Freezing
 a dataclass prevents field reassignment but leaves mutable NumPy arrays writable.
 
-## Four more examples in the code
+## Examples in the code
 
 ### Read only the planetary inputs a calculation needs
 
@@ -138,6 +138,16 @@ the step has finished. A streaming client can disconnect during an in-place step
 The route still has to finish driving the step and release the session safely.
 Keep an integration test for that responsibility when changing the stream.
 
+### Share one climate sample with hydrology
+
+[Live erosion](../backend/app/hydroclimate/erosion.py) and [offline runs](../backend/app/hydroclimate/reservoir_run.py)
+pass the same kind of sample to [solve_with_forcing](../backend/app/hydroclimate/hydrology.py).
+`ClimateAtNodes` extends `HydrologyForcing` with wind, humidity and the sampled ocean mask.
+Hydrology borrows the six forcing arrays in terrain node order for one solve. Both paths
+use the same annual precipitation, seasonal amplitude and air temperature reference height.
+[Initial drainage](../backend/app/initial_terrain.py) calls `compute_hydrology` directly
+because its zero-duration bootstrap uses a separate drainage history.
+
 ## Where to look next
 
 These are design options from [#1371](https://github.com/adubey/mantle-bloom/issues/1371).
@@ -145,7 +155,6 @@ The names below are sketches. Check the current call sites before starting work.
 
 | Handoff | Where the dependency shows up | Smallest useful change and a check |
 |---|---|---|
-| Climate to hydrology | [Live erosion](../backend/app/hydroclimate/erosion.py) and [offline runs](../backend/app/hydroclimate/reservoir_run.py) both unpack `ClimateAtNodes` into arguments for [compute_hydrology](../backend/app/hydroclimate/hydrology.py). | Try a shared adapter or a `HydrologyForcing` view. Compare seasonal amplitude, temperature reference heights and annual precipitation in node order. Keep the [zero-duration bootstrap](../backend/app/initial_terrain.py) distinct. |
 | Erosion to geology | [apply_resource_formation](../backend/app/hydroclimate/geology.py) receives an erosion result but reads the matching routing from the world cache. | Pass those inputs together as `ResourceFormationInputs`. Exercise a shelf and river mouth with known discharge in m³/s. Check plate order, soil and deposit changes and the missing-cache case. |
 | River incision | [Erosion](../backend/app/hydroclimate/erosion.py) calls the experimental [river march](../backend/app/hydroclimate/river_substeps.py), which calls private erosion helpers. | Extract shared equations first. If two policies still need to vary, let `RiverIncisionModel` return demand and routing changes. Keep final caps and material accounting in erosion. Check [one-slice equivalence and ledger closure](../backend/unit_tests/test_river_substeps.py). |
 

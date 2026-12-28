@@ -864,21 +864,15 @@ def climate_grid_indices(world_xyz: np.ndarray, height: int, width: int) -> tupl
 
 
 @dataclass(frozen=True)
-class ClimateAtNodes:
+class ClimateAtNodes(hydrology.HydrologyForcing):
     """One climate solve read at every terrain node (`sample_climate_at_nodes`), in the node
     order of the `points` it was sampled with. Units follow `ClimateFields`."""
 
-    precipitation_mm: np.ndarray
     wind_u: np.ndarray
     wind_v: np.ndarray
     wind_speed: np.ndarray
     humidity_g_kg: np.ndarray
     is_ocean: np.ndarray
-    temperature_c: np.ndarray
-    air_temperature_c: np.ndarray
-    ocean_temperature_c: np.ndarray
-    air_temperature_elevation_m: np.ndarray
-    seasonal_amplitude_c: np.ndarray
 
 
 def sample_climate_at_nodes(
@@ -2050,23 +2044,12 @@ def apply_erosion(
     wind_v_at_nodes = sampled.wind_v
     wind_speed = sampled.wind_speed
     humidity = sampled.humidity_g_kg
-    is_ocean_node = sampled.is_ocean
     temperature = sampled.temperature_c
 
     slope, drop_to_lowest_neighbor_m = compute_slope(points, elevation, world=world)
     dt_myr = years / 1_000_000.0
 
-    hydro = hydrology.compute_hydrology(
-        world,
-        precipitation_mm,
-        temperature,
-        years,
-        node_cloud=node_cloud,
-        seasonal_amplitude_at_nodes=sampled.seasonal_amplitude_c,
-        air_temperature_at_nodes=sampled.air_temperature_c,
-        ocean_temperature_at_nodes=sampled.ocean_temperature_c,
-        air_temperature_elevation_at_nodes=sampled.air_temperature_elevation_m,
-    )
+    hydro = hydrology.solve_with_forcing(world, sampled, years, node_cloud)
     world.hydrology_cache = hydro
     world.hydrology_cache_step = world.steps_taken
     # From here on use hydrology's connectivity-aware mask: an interior pit that dipped below
