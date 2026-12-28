@@ -1,0 +1,80 @@
+[
+  {
+    "split_method": "great_circle",
+    "steps": 20,
+    "base_wall_s": 135.085,
+    "branch_wall_s": 112.529,
+    "wall_diff_pct": -16.7,
+    "topo_bumps": 712,
+    "final_markers": {
+      "marked_cells": 813,
+      "physical_volcanoes": 54119,
+      "marked_cont_area_frac": 0.011217165303103283
+    },
+    "initial_sources": {
+      "arc": 0,
+      "tail": 0,
+      "unknown_marker": 0,
+      "unknown_vent": 45111,
+      "known_vent": 0,
+      "both_markers": 0,
+      "visible": 45111,
+      "active": 0
+    },
+    "final_sources": {
+      "arc": 515,
+      "tail": 298,
+      "unknown_marker": 0,
+      "unknown_vent": 36552,
+      "known_vent": 18478,
+      "both_markers": 0,
+      "visible": 54736,
+      "active": 0
+    },
+    "peak_rss_mb": {
+      "base": 899,
+      "branch": 913.2
+    },
+    "passed": true,
+    "failures": []
+  },
+  {
+    "split_method": "rift_lines",
+    "steps": 20,
+    "base_wall_s": 122.971,
+    "branch_wall_s": 120.78,
+    "wall_diff_pct": -1.78,
+    "topo_bumps": 634,
+    "final_markers": {
+      "marked_cells": 740,
+      "physical_volcanoes": 53109,
+      "marked_cont_area_frac": 0.010092999001722917
+    },
+    "initial_sources": {
+      "arc": 0,
+      "tail": 0,
+      "unknown_marker": 0,
+      "unknown_vent": 45111,
+      "known_vent": 0,
+      "both_markers": 0,
+      "visible": 45111,
+      "active": 0
+    },
+    "final_sources": {
+      "arc": 457,
+      "tail": 283,
+      "unknown_marker": 0,
+      "unknown_vent": 36841,
+      "known_vent": 16941,
+      "both_markers": 0,
+      "visible": 53675,
+      "active": 0
+    },
+    "peak_rss_mb": {
+      "base": 908.8,
+      "branch": 1644.6
+    },
+    "passed": true,
+    "failures": []
+  }
+]

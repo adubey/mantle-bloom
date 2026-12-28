@@ -746,6 +746,7 @@ def test_hotspot_tail_marks_single_marker_without_touching_physical_volcano():
     tail_out = plumes.apply(tail_world, 1e6)
     assert tail_out["tail_volume_m3"] > 0.0
     assert int(tail_world.plates[0].collect("volcano_marker").sum()) == 1
+    np.testing.assert_array_equal(tail_world.plates[0].collect("volcano_sources"), 2 * tail_world.plates[0].collect("volcano_marker"))
     assert not np.any(tail_world.plates[0].collect("is_volcano"))
     assert not np.any(tail_world.plates[0].collect("volcano_active_years_remaining") > 0.0)
 
@@ -848,8 +849,8 @@ def test_hotspot_marker_writes_are_physically_neutral(monkeypatch):
     assert marked_out == plain_out
     assert int(marked_world.plates[0].collect("volcano_marker").sum()) == 1
     assert int(plain_world.plates[0].collect("volcano_marker").sum()) == 0
-    assert sp.state_hash(marked_world, exclude=("volcano_marker",)) == sp.state_hash(
-        plain_world, exclude=("volcano_marker",),
+    assert sp.state_hash(marked_world, exclude=("volcano_marker", "volcano_sources")) == sp.state_hash(
+        plain_world, exclude=("volcano_marker", "volcano_sources"),
     )
     assert marked_world.continental_material_ledger == plain_world.continental_material_ledger
     assert marked_world.buoyant_crust_ledger == plain_world.buoyant_crust_ledger
@@ -877,3 +878,11 @@ def test_hotspot_cross_plate_tie_and_moving_track():
     world.elapsed_years = 2e6
     plumes.apply(world, 1e6)
     assert int(plate_low.collect("volcano_marker").sum()) == 2
+
+
+def test_hotspot_on_existing_markers_keeps_known_and_unknown_history():
+    plate = quad_plate(1, columns=range(2), volcano_marker=True, volcano_sources=np.array([1, 0]))
+    entry = {"plate": plate, "volcano_marker": plate.collect("volcano_marker")}
+    for index in (0, 1, 0):
+        plumes._mark_hotspot_tail([(0., 1, index, entry, index)])
+    np.testing.assert_array_equal(entry["volcano_sources"], [3, 6])

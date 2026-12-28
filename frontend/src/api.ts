@@ -310,7 +310,13 @@ export interface EarthquakesResponse {
   earthquakes: EarthquakeSummary[];
 }
 
+export type VolcanoProvenance = {
+  marker: ("continental_arc" | "hotspot_tail" | "unknown")[];
+  vent: ("decompression_melting" | "early_rift" | "magmatic_opening" | "unknown")[];
+};
+
 export interface VolcanoSummary {
+  provenance?: VolcanoProvenance;
   // A single *true* world-space point (see Segment for the frame convention).
   position: [number, number, number];
   // Still has eruption potential (volcano_active_years_remaining > 0) vs. a dormant cone.

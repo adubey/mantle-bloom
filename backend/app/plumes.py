@@ -18,6 +18,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from . import volcano_sources
 from . import trace
 
 KM3_TO_M3 = 1e9
@@ -562,6 +563,11 @@ def _mark_hotspot_tail(candidates: list[tuple[float, int, int, dict, int]]) -> N
     if not candidates:
         return
     _dist_m, _plate_id, _node_key, entry, cell_idx = min(candidates, key=lambda c: c[:3])
+    # A tail can revisit an existing marker, even one of unknown origin (#1415).
+    if "volcano_sources" not in entry:
+        entry["volcano_sources"] = entry["plate"].collect("volcano_sources")
+        entry["volcano_sources"] = volcano_sources.history(entry)
+    entry["volcano_sources"][cell_idx] |= volcano_sources.TAIL
     entry["volcano_marker"][cell_idx] = True
 
 
@@ -708,6 +714,7 @@ def apply(world, years: float) -> dict:
             plateau_crust_m=entry["plateau"],
             buoyant_crust_time_m_yr=entry["moment"],
             volcano_marker=entry["volcano_marker"],
+            **({"volcano_sources": entry["volcano_sources"]} if "volcano_sources" in entry else {}),
         )
     world.mantle_plumes = [p for p in world.mantle_plumes if p.tail_end_years > t1_years]
     return result

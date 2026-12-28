@@ -54,9 +54,13 @@ Teeth mark the upper plate when the lower plate is known. A dashed line marks a 
 inside a plate. A live plume tail has an axis marker. A head shows its emplacement radius when the original host is known.
 **Learn** points out features of the cut and adds possible melt paths and sketches of
 volcanic settings. On a custom cut, compare the crust thickness at the centre with its
-thickness at A and B. Proximity to a
-plume, ridge or sinking plate cannot establish what caused a volcano flag. The sketches
-do not add vents or change relief.
+thickness at A and B. The sketches do not add vents or change relief.
+
+At a volcano stop, **Model** gives the sources recorded for the selected marker and
+vent. A hotspot marker can move with its plate until it sits beside a trench. The
+nearby setting changes while the recorded hotspot stays with the marker. **Unknown**
+means the simulation has no record for at least one contribution, as on older saves.
+A nearby plume, ridge or sinking plate cannot fill that gap.
 
 ## Reading maps well
 
