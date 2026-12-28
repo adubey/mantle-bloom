@@ -1718,6 +1718,22 @@ def test_public_map_polar_coverage_preserves_ids(polar_world, view, native):
     _assert_polar_coverage(_png_array(png), "behrmann")
 
 
+def test_biome_seam_wraps_colour_and_class_together(polar_world, monkeypatch):
+    monkeypatch.setattr(render_image, "CELL_BLUR_RADIUS_PX", 0.0)
+    monkeypatch.setattr(render_image, "_draw_rivers", lambda image, *args, **kwargs: image)
+    grid = render_image._biome_grid(10, 20)
+    ids = np.tile(np.arange(1, 21), 10)
+    colors = np.column_stack((ids, ids + 20, ids + 40)).astype(np.uint8)
+    rotation = geometry.rotation_matrix(np.array([0., 0., 1.]), 0.98 * np.pi / 20)
+    png = render_image._encode_biome_cells(
+        polar_world, "behrmann", 550, 306, rotation, grid, colors, ids,
+    )
+    row = _png_array(png)[153]
+    # The final eastern cell wraps into the first interior pixel on the west.
+    np.testing.assert_array_equal(row[10], [20, 40, 60, 235])
+    np.testing.assert_array_equal(row[36], [1, 21, 41, 254])
+
+
 def test_polar_globe_samples_only_interior_source_rows(monkeypatch):
     def solid_map(_, projection, view, width, height, *_args):
         padding = render_image.PADDING_PX * width / render_image.REFERENCE_WIDTH_PX
