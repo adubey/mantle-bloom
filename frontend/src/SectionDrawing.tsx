@@ -165,6 +165,18 @@ export function SectionDrawing({ data, lesson, move }: View & { move: Move }) {
   </svg>;
 }
 
+function recordedSources({ provenance }: SectionProfile) {
+  if (!provenance) return " The flag records no cause.";
+  const names = {
+    continental_arc: "continental arc", hotspot_tail: "hotspot tail",
+    decompression_melting: "decompression melting", early_rift: "early rift ignition",
+    magmatic_opening: "opening of a mostly magmatic cell", unknown: "unknown",
+  };
+  const { marker, vent } = provenance;
+  return (marker.length ? " Marker source: " + marker.map(s => names[s]).join(", ") + "." : "")
+    + (vent.length ? " Vent source: " + vent.map(s => names[s]).join(", ") + "." : "");
+}
+
 const settings = {
   convergent: ["Volcanic arc", "Water released by a sinking slab helps the mantle above it melt. Melt can feed a chain of steep volcanoes."],
   divergent: ["Spreading ridge", "As plates separate, mantle rises between them and pressure falls. Melt can erupt through cracks along the ridge."],
@@ -223,7 +235,7 @@ function describe(data: SectionProfile, context: Setting | null) {
         + " km. The radius describes how the material spreads. Its tail is not active yet.";
     case "volcano": return (data.active ? "Active" : "Inactive") + " volcano flag " + relief
       + (context ? " Within 150 km of " + ({ convergent: "a sinking plate", divergent: "a ridge", tail: "a plume tail" })[context] + "." : "")
-      + " The flag records no cause. Stops group nearby flags.";
+      + recordedSources(data) + " Stops group nearby flags.";
     case "custom": return "At the centre of this cut, plate " + data.owners[60] + " lies " + relief;
     case "free": return "The cut shows sampled terrain, crust and plate mantle.";
   }

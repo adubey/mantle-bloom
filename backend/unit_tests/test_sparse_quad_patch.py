@@ -390,7 +390,8 @@ def test_coarsen_applies_every_field_policy_and_conserves_extensive_integrals():
         crustal_thickness_m=np.array([10.0, 20.0, 30.0, 40.0]),
         crust_type_code=np.array([2, 1, 2, 1], dtype=np.int8),
         is_volcano=np.array([False, False, True, False]),
-        volcano_marker=np.array([True, False, False, False]),
+        volcano_marker=np.array([True, True, False, True]),
+        volcano_sources=np.array([1, 2, 0, 0], dtype=np.uint8),
         volcano_active_years_remaining=np.array([1.0, 7.0, 3.0, 2.0]),
         node_created_years=np.array([-1.0, 9.0, 5.0, -1.0]),
     )
@@ -403,12 +404,14 @@ def test_coarsen_applies_every_field_policy_and_conserves_extensive_integrals():
     assert plate.collect("crust_type_code")[0] == 0  # winning plate type stays inherited
     assert plate.collect("is_volcano")[0]
     assert plate.collect("volcano_marker")[0]
+    assert plate.collect("volcano_sources")[0] == 1 | 2 | 4 | 64
     assert plate.collect("volcano_active_years_remaining")[0] == 7.0
     assert plate.collect("node_created_years")[0] == 5.0
 
     # Round-trip refine copies Boolean provenance independently of countdowns (#1316).
     plate.refine_cells(np.array([root]))
     assert np.all(plate.collect("volcano_marker"))
+    assert np.all(plate.collect("volcano_sources") == 71)
     assert np.all(plate.collect("volcano_active_years_remaining") == 7.0)
 
 
@@ -518,7 +521,7 @@ def test_split_partitions_cells_and_fields_without_resampling():
         "continental",
         N,
         keys,
-        fields={"elevation": values},
+        fields={"elevation": values, "volcano_marker": values > 103, "volcano_sources": (values > 103).astype(np.uint8)},
         omega=np.array([1.0, 2.0, 3.0]),
         age_years=9e5,
         internal_stress=4.0,
@@ -528,6 +531,8 @@ def test_split_partitions_cells_and_fields_without_resampling():
 
     assert result is not None
     left, right = result
+    for daughter in result:
+        np.testing.assert_array_equal(daughter.collect("volcano_sources"), daughter.collect("elevation") > 103)
     assert (left.plate_id, right.plate_id) == (7, 12)
     assert (left.age_years, right.age_years) == (0.0, 0.0)
     assert (left.internal_stress, right.internal_stress) == (4.0, 0.0)

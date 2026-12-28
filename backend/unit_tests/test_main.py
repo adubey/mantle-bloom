@@ -1433,6 +1433,21 @@ def test_faults_returns_well_formed_entries_after_stepping(client):
     assert client.get("/world/fault_at", params={"lat_deg": lat, "lon_deg": lon}).json()["fault_id"] == f["fault_id"]
 
 
+def test_volcanoes_preserve_sparse_legacy_fields(client, validation_world):
+    from .quad_fixtures import quad_plate
+
+    plate = quad_plate(1, columns=range(1), is_volcano=True)
+    plate._fields.pop("elevation", None)
+    validation_world.plates = [plate]
+    before = {key: values.copy() for key, values in plate._fields.items()}
+    for _ in range(2):
+        entry, = client.get("/world/volcanoes").json()["volcanoes"]
+        assert entry["provenance"] == {"vent": ["unknown"], "marker": []}
+    assert before.keys() == plate._fields.keys()
+    for key in before:
+        np.testing.assert_array_equal(plate._fields[key], before[key])
+
+
 def test_volcanoes_returns_well_formed_entries(client):
     # Control the two activity states here. The 144 Myr emergence check runs nightly (#1340).
     _post_generate(client, json={"seed": 20, "num_plates": 10, "continental_fraction": 0.5})
@@ -1458,6 +1473,9 @@ def test_volcanoes_returns_well_formed_entries(client):
 
     entries = client.get("/world/volcanoes").json()["volcanoes"]
     assert len(entries) == 5
+    assert entries[0]["provenance"] == {"vent": ["unknown"], "marker": []}
+    assert entries[2]["provenance"] == {"vent": [], "marker": ["unknown"]}
+    assert entries[4]["provenance"] == {"vent": ["unknown"], "marker": ["unknown"]}
     for entry, point, active in zip(entries, points[:5], (True, False, False, False, True), strict=True):
         assert len(entry["position"]) == 3 and all(isinstance(c, float) for c in entry["position"])
         assert entry["position"] == pytest.approx(point, abs=1e-6)
@@ -1541,6 +1559,11 @@ def test_real_arc_and_hotspot_producers_reach_volcano_endpoint_and_cross_section
     entries = client.get("/world/volcanoes").json()["volcanoes"]
     assert len(entries) == int(visible.sum()) and len(entries) >= 2
     assert all(e["active"] is False for e in entries)
+    owners = sec_fields["plate_id"][visible]
+    assert [e["provenance"] for e in entries] == [
+        {"marker": ["continental_arc" if owner == cont_plate.plate_id else "hotspot_tail"], "vent": []}
+        for owner in owners
+    ]
     for entry, pt in zip(entries, all_pts[visible], strict=True):
         assert entry["position"] == pytest.approx(pt, abs=1e-6)
         assert not np.any(active)
@@ -1866,7 +1889,7 @@ def test_world_replacement_can_wait_for_compute_without_stalling_async_requests(
 
     monkeypatch.setattr(main, "_spool_upload_to_tempfile", AsyncMock(return_value="ignored"))
     world = SimpleNamespace(hydrology_cache=None)
-    monkeypatch.setattr(main, "_load_uploaded_world", AsyncMock(return_value=(None, world)))
+    monkeypatch.setattr(main, "_load_uploaded_world", lambda path: (None, world))
     monkeypatch.setattr(main, "_summary", lambda *args: {})
     monkeypatch.setattr(main, "_session_or_404", lambda *args, **kwargs: _default_session)
     released = threading.Event()
@@ -2369,13 +2392,9 @@ def test_animate_sidecar_never_passes_a_failed_checkpoint(tmp_path, monkeypatch)
     from app import checkpoint
 
     store = checkpoint.CheckpointStore(tmp_path)
-    session = SimpleNamespace(
-        checkpoint_store=store,
-        deleted=False,
-        runner=None,
+    session = main.WorldSession(
+        world_id="sidecar", checkpoint_store=store,
         world=SimpleNamespace(seed=9, elapsed_years=200_000.0),
-        feed=main.public_view.WorldFeed(),
-        public_renders=main.public_view.RenderCache(),
     )
 
     def _boom(world):

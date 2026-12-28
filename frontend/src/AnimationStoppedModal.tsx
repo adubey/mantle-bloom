@@ -8,6 +8,7 @@ export interface FailedAnimation {
   unbounded: boolean;
   error: string;
   partialVideo?: boolean;
+  disconnected?: boolean;
 }
 
 interface Props {
@@ -27,28 +28,35 @@ export default function AnimationStoppedModal({ failure, recovery, recovering, o
   const remaining = recovery ? recovery.total_frames - recovery.completed_frames : 0;
   const canRecover = !recovering && recovery !== null && remaining >= 1;
   return (
-    <ModalShell title="Animation stopped" onClose={onClose}>
-      <div style={{ fontSize: 12, marginBottom: 10 }}>
-        {failure.frame} of {failure.total} frames finished before the run failed. {failure.partialVideo
-          ? "The partial video was offered for saving. "
-          : "The video could not be saved. "}The world kept the completed frames&apos; simulation
-        work -- {canRecover
-          ? `Recover records the remaining ${remaining} frame${remaining === 1 ? "" : "s"} from the last checkpoint.`
-          : "There is nothing on the server to resume from."}
-      </div>
+    <ModalShell title={failure.disconnected ? "Recording disconnected" : "Animation stopped"} onClose={onClose}>
+      {failure.disconnected ? (
+        <div style={{ fontSize: 12, marginBottom: 10 }}>
+          The connection dropped after frame {failure.frame}. The server may still have the recording.
+          Keep the server running and reload this page to reconnect.
+        </div>
+      ) : (
+        <div style={{ fontSize: 12, marginBottom: 10 }}>
+          {failure.frame} of {failure.total} frames finished before the run failed. {failure.partialVideo
+            ? "The partial video was offered for saving. "
+            : "The video could not be saved. "}The world kept the completed frames&apos; simulation
+          work -- {canRecover
+            ? `Recover records the remaining ${remaining} frame${remaining === 1 ? "" : "s"} from the last checkpoint.`
+            : "There is nothing on the server to resume from."}
+        </div>
+      )}
       <details style={{ fontSize: 11, opacity: 0.85, marginBottom: 12 }}>
         <summary style={{ cursor: "pointer" }}>Error details</summary>
         <pre style={{ whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{failure.error}</pre>
       </details>
       <div style={{ display: "flex", gap: 8 }}>
-        <button
+        {!failure.disconnected && <button
           onClick={onRecover}
           disabled={!canRecover}
           title={!recovery ? "The server has no interrupted run to resume" : remaining < 1 ? "No frames left to record" : undefined}
           style={{ flex: 1, fontSize: 12 }}
         >
           {recovering ? "Recovering…" : "Recover…"}
-        </button>
+        </button>}
         <button onClick={onClose} style={{ flex: 1, fontSize: 12 }}>
           Dismiss
         </button>

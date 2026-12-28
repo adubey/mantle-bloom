@@ -38,6 +38,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 from scipy.spatial import cKDTree
 
+from . import volcano_sources
 from . import cratons, geometry, lithosphere
 from .elevation_lines import CRUST_TYPE_CONTINENTAL, CRUST_TYPE_INHERIT, CRUST_TYPE_OCEANIC
 from .lithosphere_plate import SUTURE_ACCRETION_MAX_HC_M
@@ -241,6 +242,13 @@ def _place_craton_on_new_cells(
     return new_values, added
 
 
+def _transfer_fields(plate, names):
+    fields = {name: plate.collect(name) for name in names}
+    if "volcano_sources" in fields:
+        fields["volcano_sources"] = volcano_sources.history(fields)
+    return fields
+
+
 def _transfer(
     keep: "PlateWithSparseQuadPatch",
     absorb: "PlateWithSparseQuadPatch",
@@ -270,7 +278,7 @@ def _transfer(
         chosen[at[_on_other_plates(keep, absorb, cell_keys[at], other_points_xyz, other_plates)]] = False
 
     old_keys = keep.cell_keys.copy()
-    old_fields = {name: keep.collect(name) for name in _materialised(keep, absorb)}
+    old_fields = _transfer_fields(keep, _materialised(keep, absorb))
     inserted = keep.insert_cells(cell_keys[chosen])
     new_keys = cell_keys[chosen][inserted]
 
@@ -292,7 +300,7 @@ def _transfer(
     target_area = keep.node_areas_m2()
     mapped_area = np.bincount(target[mapped], weights=sub_area[mapped], minlength=n)
 
-    absorb_fields = {name: absorb.collect(name) for name in old_fields}
+    absorb_fields = _transfer_fields(absorb, old_fields)
     absorb_fields["crust_type_code"] = _relative_codes(
         _explicit_codes(absorb_fields["crust_type_code"], absorb.crust_type), keep.crust_type
     )
@@ -387,9 +395,8 @@ def _transfer(
         elif spec.remap_class == RemapClass.MAJORITY_HISTORY:
             voted = majority_history(target[mapped], values[mapped], sub_area[mapped], n, spec.sentinel, own, own_weight)
             merged[receiving] = voted[receiving]
-        elif spec.remap_class == RemapClass.BOOLEAN_PROVENANCE:
-            absorbed = summed(values.astype(float), np.ones(len(values))) > 0.0
-            merged[receiving] = ((~is_new & own.astype(bool)) | absorbed)[receiving]
+        elif spec.remap_class in (RemapClass.BITSET, RemapClass.BOOLEAN_PROVENANCE):
+            np.bitwise_or.at(merged, target[mapped], values[mapped])
         elif spec.remap_class == RemapClass.CATEGORICAL:
             # Composition votes by crust volume -- a stacked column's density follows the
             # crust that makes it up; other categories by area. Ties keep the survivor's.

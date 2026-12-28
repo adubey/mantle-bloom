@@ -1495,6 +1495,7 @@ def test_decompression_melting_types_the_erupted_crust_by_its_pre_melt_elevation
     np.testing.assert_array_equal(columns["crust_type_code"], [CRUST_TYPE_CONTINENTAL, CRUST_TYPE_OCEANIC])
     np.testing.assert_allclose(columns["crustal_thickness_m"], [lithosphere.REFERENCE_HC_CONTINENTAL_M, lithosphere.REFERENCE_HC_OCEANIC_M])
     assert columns["is_volcano"].all()
+    np.testing.assert_array_equal(columns["volcano_sources"], [8, 8])
     assert np.all(columns["elev_change_reason"] == ELEV_CHANGE_VOLCANO)
     assert columns["elevation"][1] < -3_000.0  # a fresh oceanic column floats at abyssal depth
 
@@ -1574,6 +1575,7 @@ def test_arc_markers_are_sparse_contact_proximal_and_keep_capped_columns_eligibl
 
     m = marked["volcano_marker"]
     assert m.any()
+    np.testing.assert_array_equal(marked["volcano_sources"], m.astype(np.uint8))
     assert m[0]  # capped trench-side contact cell remains eligible
     assert not np.any(m[8:])  # fringe outside 1.5 * spacing excluded
     assert not np.any(marked["is_volcano"])
@@ -1586,7 +1588,7 @@ def test_arc_markers_are_sparse_contact_proximal_and_keep_capped_columns_eligibl
             assert float(np.linalg.norm(chosen[i] - chosen[j])) > excl_chord
     # Every non-marker output matches exactly.
     for key in plain:
-        if key != "volcano_marker":
+        if key not in ("volcano_marker", "volcano_sources"):
             np.testing.assert_array_equal(marked[key], plain[key], err_msg=key)
 
 
@@ -1610,9 +1612,10 @@ def test_arc_markers_are_idempotent_on_stationary_steps():
     ctx.inputs.dist_to_neighbor = np.full(n, 0.8 * SPACING)
 
     _, step1 = _columns_after(a, ctx)
-    a.set_fields_on_plate(volcano_marker=step1["volcano_marker"])
+    a.set_fields_on_plate(volcano_marker=step1["volcano_marker"])  # legacy flags with no evidence
     _, step2 = _columns_after(a, ctx)
     np.testing.assert_array_equal(step2["volcano_marker"], step1["volcano_marker"])
+    np.testing.assert_array_equal(step2["volcano_sources"], 4 * step1["volcano_marker"])
 
 
 def test_arc_markers_filter_non_arc_and_oceanic_cells_and_break_ties_by_key():
@@ -2168,7 +2171,7 @@ def test_rift_melt_donor_books_reset_only_on_the_retained_share():
     keys = _block((10, 20), (20, 21))
     a = _plate(1, keys, "continental")
     thin_hc = np.full(len(keys), 6_000.0)
-    a.set_fields_on_plate(crustal_thickness_m=thin_hc)
+    a.set_fields_on_plate(crustal_thickness_m=thin_hc, is_volcano=np.ones(len(keys), dtype=bool))
     world = _world(a)
     world.elapsed_years = 100_000_000.0
     plateau = np.full(len(keys), 2_000.0)
@@ -2184,6 +2187,8 @@ def test_rift_melt_donor_books_reset_only_on_the_retained_share():
 
     quad_tectonics._open_rift(a, world, 1, new, new, np.array([1.0]))
 
+    donor_sources = np.delete(a.collect("volcano_sources"), new)
+    assert 72 in donor_sources and set(donor_sources) <= {64, 72}
     assert ledger["plume_head"]["reset_m3"] > 0.0
     assert ledger["plume_head"]["thinned_m3"] == 0.0
     assert _buoyant_live(a) + ledger["plume_head"]["reset_m3"] == pytest.approx(emplaced, rel=1e-9)
@@ -2241,3 +2246,19 @@ def test_nearest_node_over_matches_one_concatenated_index():
     np.testing.assert_array_equal(dist, want_dist)
     np.testing.assert_array_equal(where, joined[want_idx])
     assert dist[-1] == 0.0
+
+
+def test_rift_vent_sources_distinguish_ignition_from_opening_and_melting():
+    from app import rheology
+
+    plate = _plate(1, _block((10, 13), (20, 21)), "continental",
+                   crustal_thickness_m=np.array([20_001., 7_000., 4_000.]))
+    ctx = _quiet_ctx(3, divergent=np.array([True, False, False]),
+                     closing_rate=np.full(3, -0.05 / rheology.SECONDS_PER_YEAR))
+    _, columns = _columns_after(plate, ctx)
+    np.testing.assert_array_equal(columns["volcano_sources"], [16, 0, 0])
+
+    new = np.array([1, 2])
+    quad_tectonics._open_rift(plate, _world(plate), 1, new, new, np.zeros(2))
+    np.testing.assert_array_equal(plate.collect("volcano_sources"), [0, 32, 8])
+    np.testing.assert_array_equal(plate.collect("is_volcano"), [False, True, True])

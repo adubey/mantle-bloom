@@ -86,6 +86,16 @@ it("identifies a recorded vent without asserting its origin and labels sketches 
   assert.equal(screen.queryByText(/Dashed gold/), null);
 });
 
+it("keeps the selected marker and vent history separate from nearby settings", async () => {
+  globalThis.fetch = async () => Response.json(profile({
+    kind: "volcano", category: "volcano", context: "divergent", active: true,
+    provenance: { marker: ["continental_arc", "hotspot_tail"], vent: ["early_rift", "unknown"] },
+    counts: { slab: 0, volcano: 1, plume: 0, fault: 0, boundary: 0 },
+  }));
+  render(view());
+  await screen.findByText(/Within 150 km of a ridge.*Marker source: continental arc, hotspot tail.*Vent source: early rift ignition, unknown/);
+});
+
 it("puts a shallow-dip arc sketch above the slab and omits it when there is no wedge", async () => {
   const slab = profile({
     kind: "convergent", category: "slab", lower: 21, pair: [21, 29],

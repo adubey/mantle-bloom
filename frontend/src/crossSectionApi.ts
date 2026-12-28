@@ -1,3 +1,4 @@
+import type { VolcanoProvenance } from "./api.js";
 import { asJson } from "./apiResponse.js";
 
 export type Category = "slab" | "volcano" | "plume" | "boundary" | "fault";
@@ -26,6 +27,7 @@ export interface SectionProfile {
   dip: number | null;
   active: boolean;
   context: string | null;
+  provenance?: VolcanoProvenance;
   context_id: number | null;
   footprint_km: number | null;
   // Depth below sea level every 5 km, from A (-300) to B (+300).

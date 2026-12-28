@@ -258,8 +258,9 @@ World identity and management metadata live outside the pickled `World` (#563),
 so saves carry no registry information except the record's display name, stamped into
 the v5 manifest for `POST /worlds/import` to restore (#652):
 
-- `GET /worlds` returns every record: metadata plus, when populated, the world
-  summary and run state.
+- `GET /worlds` returns every record visible to the caller, including worlds
+  currently on disk. It includes metadata, run state and the summary when populated.
+  The admin sees all owners. Other users see only their own records.
 - `GET /worlds/suggest-name` returns `{"name"}`: an unused exoplanet-style pick
   for the Generate World dialog to offer up front (advisory only; duplicate
   display names are allowed).
@@ -267,8 +268,9 @@ the v5 manifest for `POST /worlds/import` to restore (#652):
   (`201`); the record holds no world until Generate or Load populates it. An
   omitted name defaults to an exoplanet-style pick (a star name plus a lowercase
   discovery letter, `c`/`d`/`e` weighted more, #597).
-  World IDs are server-generated UUIDs. `409` past `MANTLE_BLOOM_MAX_WORLDS`
-  records (default 4).
+  World IDs are server-generated UUIDs. The server returns `409` at
+  `MANTLE_BLOOM_MAX_WORLDS` records per owner (default 4). The admin's allowance
+  counts unowned records.
 - `PATCH /worlds/{world_id}` renames (`{"name"}`), changes visibility
   (`{"is_public"}`), sets or clears the one `/view` default (`{"is_default"}`,
   #755: setting it also makes the world public, and clears the flag on every
@@ -277,7 +279,14 @@ the v5 manifest for `POST /worlds/import` to restore (#652):
   `{"viewer_rotation": [9 finite floats]}`; `400` for anything else).
 - `DELETE /worlds/{world_id}` removes the world's record and checkpoint. `409`
   while its run loop is on, or while a generate, step, or animation is in progress
-  on it.
+  on it or while a request holds the world for use.
+
+A request that needs world data loads it on demand. Generation, import and
+loading share a process-wide active limit of `MANTLE_BLOOM_MAX_WORLDS`. If no
+idle world can safely leave memory, the API returns `503` before starting the
+operation. Wait for work to finish or stop a running world and retry. Without
+checkpoint storage, freeing a slot requires deleting a world. See
+[hosting](hosting.md#idle-worker-and-memory) for restart behavior.
 
 ## `POST /worlds/{world_id}/generate`
 
@@ -614,7 +623,7 @@ with a JSON `detail` carrying the duplicate-name dialog's options: `duplicate_na
 `existing_world_id`, `same_planet` (equal seeds -- the upload is the same planet at
 another date), `uploaded_elapsed_years`, `existing_elapsed_years` (`null` when the
 existing record is empty), and `suggested_name` (the first unused `"<name> (1)"`).
-`409` past the world cap, like `POST /worlds`. The new record is private.
+`409` at the owner’s record limit and `503` when no active slot is available. The new record is private.
 
 Same spooling, size cap, v5-only rule, and `400` contract as `POST /worlds/{world_id}/load` below.
 The optional `name` query parameter is 1–100 characters; an overlong saved manifest name is
@@ -1049,7 +1058,9 @@ The JSON includes the session feed `revision`, `elapsed_years`, group `counts`, 
 `category` and `index`, site `kind`, `id`, `position` (longitude, latitude in degrees)
 and A-to-B `bearing` clockwise from north. These indices describe one snapshot and can
 change after a step. Volcano stops group flags in 150 km Cartesian cells. Their `context`
-reports a nearby setting within 150 km of a trace vertex or plume tail. `context_id` identifies the nearby front or plume. Cause is unknown.
+reports a nearby setting within 150 km of a trace vertex or plume tail. `context_id` identifies the nearby front or plume. For `kind: "volcano"`, `provenance` describes only the
+selected node, using the same fields as the volcano list below. Other flags in the group
+and the current setting contribute no evidence.
 
 - `surface`, `crust` and `base` are depths below sea level in km. Together with plate IDs
   in `owners`, they cover −300 through +300 km at 5 km intervals. Each item in `slabs`
@@ -1654,13 +1665,26 @@ Un-rotated/true-frame world positions; `active` is `true` only while a physical 
 Marker-only continental arc and hotspot-tail locations (`volcano_marker`, #1316) appear
 with `active: false` and add no elevation, crust, or eruption behaviour. Cross-sections
 render them as schematic dormant cutaways without altering sampled elevation or thickness.
-`[]` on a world with no volcanoes yet. `404` if no world has been generated yet.
+The two `provenance` arrays list distinct observations in the following order.
+
+* `marker` can contain `continental_arc`, `hotspot_tail`, and `unknown`.
+* `vent` can contain `decompression_melting` (melt through), `early_rift` (thinning
+  past the ignition threshold), `magmatic_opening` (a mostly magmatic new cell),
+  and `unknown`.
+
+An empty array means that flag is absent. A flag without evidence contributes
+`unknown`, including on older saves. Merged cells can carry several sources and
+an unknown contribution together. These are observations over the cell's history.
+They do not identify the cause of a particular eruption.
+
+The list is `[]` on a world with no volcanoes yet. `404` if no world has been generated yet.
 
 ```json
 {
   "elapsed_years": 12000000,
   "volcanoes": [
-    { "position": [-0.73, 0.15, -0.67], "active": false }
+    { "position": [-0.73, 0.15, -0.67], "active": false,
+      "provenance": { "marker": ["hotspot_tail"], "vent": [] } }
   ]
 }
 ```

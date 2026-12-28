@@ -436,9 +436,12 @@ def test_strike_slip_fault_shears_the_field_along_strike_without_crossing_the_tr
     elevation = plate.collect("elevation").copy()
     marker_value = 123456.0
     elevation[marker_idx] = marker_value
-    plate.set_fields_on_plate(elevation=elevation)
+    marker = elevation == marker_value
+    plate.set_fields_on_plate(elevation=elevation, volcano_marker=marker, volcano_sources=marker.astype(np.uint8))
 
     faults._apply_plate_fault_shear(world, plate, years_myr=10.0)
+    np.testing.assert_array_equal(plate.collect("volcano_sources"), plate.collect("volcano_marker"))
+    assert plate.collect("volcano_sources")[neighbour_idx] == 1
 
     new_elevation = plate.collect("elevation")
     assert new_elevation[marker_idx] != marker_value  # overwritten by whatever was upstream
