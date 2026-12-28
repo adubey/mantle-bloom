@@ -332,7 +332,9 @@ def test_section_profile_validation_and_revision(client, monkeypatch):
     assert client.get(url).status_code == 404
     _default_session.world = object()
 
-    def explore(world, category, index):
+    def explore(world, category, index, cut):
+        if cut is not None:
+            return {"kind": cut.kind, "center": cut.center.tolist()}
         assert world is _default_session.world
         if category == "auto":
             raise ValueError("world has no active surface nodes")
@@ -341,6 +343,12 @@ def test_section_profile_validation_and_revision(client, monkeypatch):
     monkeypatch.setattr(main.section_explorer, "explore", explore)
     assert client.get(url).status_code == 409
     assert client.get(url, params={"category": "bad"}).status_code == 422
+    params = {"lat": 0, "lon": 0, "bearing": 90}
+    custom = client.get(url, params=params).json()
+    assert custom["kind"] == "custom" and custom["center"] == [1, 0, 0]
+    for invalid in ({"lat": 0}, {"lon": 1, "lat": 0}, params | {"lon": 181},
+                    params | {"lat": -91}, params | {"bearing": "NaN"}, params | {"lat": "inf"}):
+        assert client.get(url, params=invalid).status_code == 422
     assert client.get(url, params={"category": "plume", "index": -1}).json() == {
         "revision": _default_session.feed.revision(), "category": "plume", "index": -1,
     }

@@ -1,7 +1,7 @@
 """Read-only local cuts and matching locator maps for the mantle explorer (#1318).
 
-A cut's origin is its selected feature. Positive x runs towards B, z is km below
-sea level. Overview's restricted great-circle family cannot express these cuts.
+A cut starts at a feature or a chosen point. Positive x runs towards B,
+z is km below sea level.
 """
 from __future__ import annotations
 
@@ -385,7 +385,7 @@ def _global_map(world, xyz, fields, outlines):
 
 def _map_point(p):
     lat, lon = geometry.xyz_to_latlon(p)
-    return [round(float(np.degrees(lon)), 3), round(float(np.degrees(lat)), 3)]
+    return [round(float(np.degrees(lon)), 8), round(float(np.degrees(lat)), 8)]
 
 
 def _map_lines(frame, catalog, selected):
@@ -439,7 +439,8 @@ def _profile(world, catalog, selected, xyz, fields):
     terrain, surface, crust, base, owners = _terrain(world, frame)
     local, lines = _map_lines(frame, catalog, selected)
     return {
-        "position": _map_point(site.center), "bearing": round(bearing_deg(site.center, site.right), 2),
+        "position": _map_point(site.center), "radius_km": radius,
+        "bearing": round(bearing_deg(site.center, site.right), 6) % 360,
         "kind": site.kind, "id": site.number, "lower": site.lower, "pair": site.pair,
         "slip": site.slip, "active": site.active, "context": site.context, "dip": site.dip,
         "context_id": site.context_id,
@@ -472,7 +473,17 @@ class _ReadOnlyPlate:
         return np.full(self.plate.node_count(), spec.default, dtype=spec.dtype)
 
 
-def explore(world, category: Category, index: int):
+def custom_site(lon: float, lat: float, bearing: float) -> Site:
+    """A user-placed cut has no implied feature or plate motion (#1424)."""
+    center = geometry.latlon_to_xyz(math.radians(lat), math.radians(lon))
+    # Match bearing_deg’s reference meridian at a pole.
+    east = _east(center) if abs(lat) < 90 else np.array([0., 1., 0.])
+    angle = math.radians(bearing)
+    right = math.cos(angle) * np.cross(center, east) + math.sin(angle) * east
+    return Site("custom", -1, center, right)
+
+
+def explore(world, category: Category, index: int, cut: Site | None = None):
     """Return one coherent snapshot, even for worlds without any classified features."""
     world = copy.copy(world)
     world.plates = [_ReadOnlyPlate(p) for p in world.plates]
@@ -482,4 +493,4 @@ def explore(world, category: Category, index: int):
     catalog, active = _catalog(world, xyz, fields)
     counts, category, index, site = catalog.choose(category, index, xyz, active, planet.radius_km(world))
     return {"counts": counts, "category": category, "index": index, "elapsed_years": world.elapsed_years,
-            **_profile(world, catalog, site, xyz, fields)}
+            **_profile(world, catalog, cut or site, xyz, fields)}
