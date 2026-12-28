@@ -164,7 +164,8 @@ or `.mbworld` worlds (#1141). Loads one world at a time via `persistence.load_wo
 the current backend tree (no in-process dual-backend stepping), validates `--view` against
 `render_image.VIEWS` (plus `plainCraton`), and arranges `[Control | Experiment | Changed
 pixels]` rows with `image_sheet_lib.compose_contact_sheet`. Omit `--view` to compare plates
-without requiring climate data. Repeat `--view` to select the rows in order.
+without requiring climate data. Repeat `--view` to select the rows in order. The precipitation
+and wind rows below require climate data in both saves.
 
 ```bash
 PYTHONPATH=backend backend/.venv/bin/python bin/debug/render_ab_maps.py \
