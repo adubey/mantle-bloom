@@ -304,3 +304,35 @@ it("keeps focus for repeated arrow moves on the expanded world map", async () =>
   click("Back to cut");
   screen.getByText("Custom section");
 });
+
+it("joins a slab to its own plate while keeping the outline below it and against the other plate", async () => {
+  const data = profile({ kind: "custom" });
+  // Plate 8 spans the trench sample. Its base slopes across the join.
+  data.owners.fill(8, 59, 62);
+  data.base[60] = 60;
+  data.slabs = [{
+    front: 92, source: 8, top: [[0, 3], [200, 203]], base: [[-30, 33], [170, 233]],
+    window: [-300, 300], incoming_crust_km: 7, crust_fraction: .15,
+  }];
+  globalThis.fetch = async () => Response.json(data);
+  const { container, rerender } = render(view());
+  await screen.findByText("Custom section");
+  const outline = () => {
+    const stroke = container.querySelector('polygon[fill="none"][stroke="#000"]');
+    assert.ok(stroke);
+    const clip = container.querySelector('clipPath path[clip-rule="evenodd"]');
+    assert.ok(clip);
+    assert.equal(stroke.getAttribute("clip-path"), "url(#" + clip.parentElement?.id + ")");
+    return clip.getAttribute("d");
+  };
+  const frame = "M-300 -25H300V300H-300Z";
+  assert.equal(outline(), frame + "M-7.5,3 -5,3 0,3 0,60 -5,80 -7.5,80Z");
+  // Looking along the cut from the other end reverses the incoming side.
+  data.slabs[0].base = [[30, 33], [-170, 233]];
+  data.slabs[0].top[1][0] = -200;
+  await act(async () => rerender(view(1)));
+  assert.equal(outline(), frame + "M0,3 5,3 7.5,3 7.5,80 5,80 0,60Z");
+  data.owners.fill(43);
+  await act(async () => rerender(view(2)));
+  assert.equal(outline(), frame);
+});
