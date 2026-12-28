@@ -652,3 +652,60 @@ def test_failed_background_upgrade_blocks_partial_catalog(catalog, client, monke
     assert client.get("/healthz").status_code == 503
     assert client.get("/worlds").status_code == 503
     assert not main._worker_idle()["idle"]
+
+
+def test_backfill_retries_unsaved_summary_before_sleep(catalog, monkeypatch):
+    _saved_catalog(catalog, monkeypatch, "")
+    a = catalog[0]
+    with monkeypatch.context() as fault:
+        fault.setattr(a.checkpoint_store, "save_hosted_summary", _fail)
+        main._restore_checkpoint()
+        assert a.world is None and a.deferred_summary and a.checkpoint_dirty
+        assert not main._worker_idle()["idle"]
+    assert main._worker_idle()["idle"]
+    assert not a.checkpoint_dirty and a.world is None
+    assert a.checkpoint_store.load_hosted_summary() == a.deferred_summary
+
+
+def test_excess_play_retries_failed_pause_before_sleep(catalog, monkeypatch):
+    _saved_catalog(catalog, monkeypatch, "ABC")
+    a, b, c = catalog
+    with monkeypatch.context() as fault:
+        fault.setattr(a.checkpoint_store, "save_status", _fail)
+        main._restore_checkpoint()
+        assert b.runner.status().running and c.runner.status().running
+        assert not a.runner.status().running and not a.runner.can_sleep()
+        assert a.checkpoint_store.load_status().running
+    for session in (b, c):
+        session.runner.set_status(checkpoint.RunStatus(False, 20))
+    assert main._worker_idle()["idle"]
+    assert a.checkpoint_store.load_status() == checkpoint.RunStatus(False, 10)
+
+
+@pytest.mark.parametrize("failure", ["load", "summary", "runner"])
+def test_failed_play_restore_stays_stopped_after_retry(catalog, client, monkeypatch, failure):
+    _saved_catalog(catalog, monkeypatch, "BC")
+    a, b, c = catalog
+    with monkeypatch.context() as fault:
+        if failure == "load":
+            main._restore_checkpoint()
+            fault.setattr(c.checkpoint_store, "load", _fail)
+        elif failure == "runner":
+            fault.setattr(c.runner, "_ensure_thread", _fail)
+        else:
+            summary = main._summary
+
+            def fail_one(session, world):
+                if session is c:
+                    raise MemoryError
+                return summary(session, world)
+
+            fault.setattr(main, "_summary", fail_one)
+        main._restore_checkpoint()
+        assert b.runner.status().running
+        assert c.load_error and c.retry_load and c.world is None
+        assert c.checkpoint_store.load_status() == checkpoint.RunStatus(False, 12)
+    assert client.get(_path(c)).status_code == 200
+    assert not c.runner.status().running
+    main._restore_checkpoint()
+    assert not c.runner.status().running and b.runner.status().running

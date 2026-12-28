@@ -4556,31 +4556,52 @@ def _restore_in_background(catalog) -> None:
         _restoring.clear()
 
 
+def _recover_one(session: WorldSession, play: checkpoint.RunStatus | None = None) -> bool:
+    with session.lock, _admit_world(session):
+        try:
+            if not _load_checkpoint_session(session, restore_run_status=False) or session.world is None:
+                return False
+            if play is not None:
+                session.runner.set_status(play, persist=False)
+            else:
+                summary = _summary(session, session.world)
+                summary.pop("replay_logs")
+                session.deferred_summary = summary
+                session.world = None
+            return True
+        except Exception:
+            # One failed upgrade or runner launch must not strand the entire
+            # hosted catalog behind the recovery gate (#1024).
+            _logger.exception("checkpoint: couldn't recover %s", session.world_id)
+            session.world = None
+            session.retry_load = True
+            session.load_error = "couldn't restore this world at startup; retry on access"
+            return False
+
+
 def _recover_worlds(catalog: list[tuple[WorldSession, checkpoint.RunStatus]]) -> None:
     # Complete metadata upgrades even when every slot will be needed for Play.
     for session, _ in catalog:
         if session.retry_load:
-            with session.lock, _admit_world(session):
-                if _load_checkpoint_session(session, restore_run_status=False) and session.world is not None:
-                    session.deferred_summary = _summary(session, session.world)
-                    session.deferred_summary.pop("replay_logs")
-                    session.world = None
+            _recover_one(session)
 
     resumed = 0
     for session, status in catalog:
-        if not status.running or session.deferred_summary is None:
+        if not status.running:
             continue
         if resumed >= _registry.max_worlds:
             _logger.warning("checkpoint: pausing %s because all Play slots are occupied", session.world_id)
-            try:
-                session.runner.set_status(checkpoint.RunStatus(False, status.step_years))
-            except run_control.StatusNotSaved:
-                _logger.exception("checkpoint: couldn't persist paused run; will retry before sleep")
+        elif session.deferred_summary is not None and _recover_one(session, status):
+            resumed += 1
             continue
-        with session.lock, _admit_world(session):
-            if _load_checkpoint_session(session, restore_run_status=False) and session.world is not None:
-                session.runner.set_status(status, persist=False)
-                resumed += 1
+        else:
+            _logger.warning("checkpoint: pausing %s after a failed restore", session.world_id)
+        # Also pause transient failures. Otherwise the supervisor could restart
+        # a world that its owner saw as stopped after a successful retry (#1024).
+        try:
+            session.runner.set_status(checkpoint.RunStatus(False, status.step_years))
+        except run_control.StatusNotSaved:
+            _logger.exception("checkpoint: couldn't persist paused run; will retry before sleep")
 
 
 def _restore_checkpoint_session(session: WorldSession) -> checkpoint.RunStatus:

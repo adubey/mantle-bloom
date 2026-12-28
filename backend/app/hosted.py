@@ -111,7 +111,7 @@ async def _supervise_worker(root: checkpoint.CheckpointStore, worker: HostedWork
             await worker.retire_if_idle()
         elif clock() >= retry_at:
             try:
-                if _saved_run_to_resume(root):
+                if await asyncio.to_thread(_saved_run_to_resume, root):
                     await worker.prepare()
             except (OSError, WorkerUnavailable, httpx.RequestError, HTTPException):
                 _logger.exception("could not resume saved Play sessions")
@@ -228,7 +228,14 @@ async def _public_records(request: Request) -> Response:
     active = await _active(request)
     if active is not None:
         return active
-    root = _root()
+    worlds = await asyncio.to_thread(_saved_public_records, _root())
+    if worlds is None:
+        return await _proxy(request)
+    return JSONResponse({"worlds": worlds}, headers=_NO_STORE)
+
+
+def _saved_public_records(root: checkpoint.CheckpointStore) -> list[dict] | None:
+    """Scan the full catalog off the event loop. Older checkpoints need a worker."""
     records = _records(root)
     worlds = []
     for row in records:
@@ -239,15 +246,15 @@ async def _public_records(request: Request) -> Response:
         summary = _summary(store)
         if summary is None and store.world_path.is_file():
             # A checkpoint from an older version needs a one-time metadata upgrade.
-            return await _proxy(request)
+            return None
         if summary is not None:
             worlds.append({
                 **summary, "world_id": row["world_id"], "name": row["name"], "running": running,
                 "is_default": row.get("is_default", False),
             })
     if not records and root.world_path.is_file():
-        return await _proxy(request)
-    return JSONResponse({"worlds": worlds}, headers=_NO_STORE)
+        return None
+    return worlds
 
 
 async def _world_state(
@@ -619,7 +626,7 @@ async def _admin_list(request: Request) -> Response:
             return JSONResponse(data, headers=_NO_STORE)
         allowed_ids = set(users.shared_store().user_worlds(actor.user_id)) if actor.user_id is not None else set()
     root = _root()
-    payload = _admin_records(root, allowed_ids=allowed_ids)
+    payload = await asyncio.to_thread(_admin_records, root, allowed_ids=allowed_ids)
     if any(
         row["summary"] is None and row["load_error"] is None and root.for_world(row["world_id"]).world_path.is_file()
         for row in payload["worlds"]

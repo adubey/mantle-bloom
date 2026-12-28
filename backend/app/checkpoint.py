@@ -140,8 +140,7 @@ class CheckpointStore:
         return self.directory / WORLDS_INDEX_FILE
 
     def save_index(self, records: list[dict]) -> None:
-        """Atomically replace the registry index. Called on record create,
-        rename, publish/unpublish, import and delete -- not on every step."""
+        """Atomically replace the index after registry changes and completed steps."""
         data = json.dumps({"version": INDEX_VERSION, "worlds": records})
         self._replace(self.index_path, data.encode())
 

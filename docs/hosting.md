@@ -100,8 +100,10 @@ and retry. Without a checkpoint directory the worker cannot evict any world.
 
 After a restart, Play resumes in order of most recent update. If more runs were saved
 than the worker can hold, the worker logs which ones it stops and keeps their step
-sizes. Start them again when slots are available. During a large upgrade of old
+sizes. A failed restore also pauses the affected run so it cannot restart unexpectedly.
+Start it again after the world loads and a slot is available. During a large upgrade of old
 checkpoint summaries the worker can temporarily return `503` while it rebuilds them.
+If recovery itself fails and the worker health check returns `503`, restart the worker.
 See [startup and eviction](architecture.md#run-and-checkpoint).
 
 Every completed change to a public world can trigger a canonical 2200 × 1222 render,

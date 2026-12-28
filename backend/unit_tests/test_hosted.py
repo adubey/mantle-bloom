@@ -230,12 +230,15 @@ def test_supervisor_retries_a_saved_run_and_recovers_after_a_child_exit(tmp_path
     monkeypatch.setattr(hosted, "_RECOVERY_RETRY_SECONDS", 0)
     calls = []
     worker = SimpleNamespace(ready=False, idle_seconds=1)
+    restarted = asyncio.Event()
 
     async def prepare():
         calls.append("start")
         if len(calls) == 1:
             raise OSError("startup transient")
         worker.ready = True
+        if len(calls) >= 4:
+            restarted.set()
 
     async def retire():
         calls.append("exit")
@@ -246,11 +249,13 @@ def test_supervisor_retries_a_saved_run_and_recovers_after_a_child_exit(tmp_path
 
     async def run():
         task = asyncio.create_task(hosted._supervise_worker(root, worker))
-        for _ in range(5):
-            await asyncio.sleep(0)
-        task.cancel()
-        with pytest.raises(asyncio.CancelledError):
-            await task
+        try:
+            # The saved-run scan now runs on a thread (#1024).
+            await asyncio.wait_for(restarted.wait(), timeout=2)
+        finally:
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
 
     asyncio.run(run())
     assert calls[:4] == ["start", "start", "exit", "start"]
