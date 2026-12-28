@@ -5,6 +5,8 @@ worker behind the HTTP route is tested in test_render_routes.py."""
 from __future__ import annotations
 
 import copy
+from concurrent.futures import Future
+from functools import partial
 import io
 import threading
 import time
@@ -170,27 +172,34 @@ def test_parallel_animation_keeps_stream_ages_monotonic_and_never_clobbers_previ
 def test_late_preview_cannot_follow_a_newer_heartbeat(monkeypatch):
     world = stepped_world(seed=21, steps=1, mutate=True)
     monkeypatch.setattr(render_image.HeartbeatClock, "due", lambda self: True)
-    release = threading.Event()
-    finished = threading.Event()
-    renderer = render_image._ParallelRustPreviewRenderer
-    render = renderer._render_one
+    # Queue the real snapshot and callback until the second heartbeat. A
+    # simulation step on a shared CI runner can take seconds (#1409).
+    pending = []
 
-    def delayed_preview(*args):
-        if release.wait(5):
-            render(*args)
-            finished.set()
+    def defer(fn, *args):
+        pending.append(partial(fn, *args))
+        return Future()
 
-    monkeypatch.setattr(renderer, "_render_one", delayed_preview)
+    class DeferredPreview(render_image._ParallelRustPreviewRenderer):
+        def __init__(self, *args):
+            super().__init__(*args)
+            self._pool.submit = defer
+
+    def advance_age(world, years):
+        world.elapsed_years += years
+
+    monkeypatch.setattr(render_image, "_ParallelRustPreviewRenderer", DeferredPreview)
     previews = []
     heartbeats = []
     for msg in render_image.stream_animation_mp4(
         world, "behrmann", "combined", 120, 68, None, 250_000.0, 2, 2,
-        parallel_render=True, on_preview=lambda *args: previews.append(args[1]),
+        step_fn=advance_age, parallel_render=True, on_preview=lambda *args: previews.append(args[1]),
     ):
         if msg[0] == "heartbeat":
             heartbeats.append(msg[3])
             if len(heartbeats) == 2:
-                release.set()
-                assert finished.wait(5)
+                assert heartbeats[0] < heartbeats[1]
+                (preview,) = pending
+                preview()
     assert len(heartbeats) == 2
     assert previews == []
