@@ -96,6 +96,12 @@ opened on an older build whose `SURFACE_FIELDS` registry does not know the field
 operations index `SURFACE_FIELDS[name]`); rolling back requires either keeping the field
 registered or explicitly dropping it on load.
 
+**Ocean memory.** Issue #1421 added `ClimateFields.ocean_memory`, the last ocean solution and
+the inputs of the last full solve, so a reload continues the same refresh schedule. A save from
+before it loads with `None`, and its first step solves the ocean in full. Compact saves omit the
+climate cache and rebuild it with a full solve, so their first steps only approximate an
+uninterrupted run.
+
 **Contact fronts and slab ribbons.** RFC 0023 Phase 1a (#1174) added `World.contact_fronts`,
 `World.slab_ribbons`, `World.slab_inventory`, `World.slab_ledger`, `World.warmup_centres`,
 `World.slab_memory` (default `False`), `World.slab_diagnostics` (default `False`),

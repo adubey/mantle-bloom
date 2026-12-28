@@ -19,7 +19,10 @@ interpolates its surface currents and SST onto the climate grid from nearest sol
 centers (normalized over wet cells, with a conservative-overlap fallback where no wet
 neighbour exists, #1383). The solver mesh uses `World.ocean_nside`, default 16, optionally
 32 for finer detail. If no ocean cells share a face even on the moisture grid, currents
-are zero and SST stays at the local equilibrium temperature. Offline callers can observe
+are zero and SST stays at the local equilibrium temperature. A step's own solve (erosion's
+`compute_climate(..., reuse_ocean=True)`) may carry the previous solution forward instead of
+spinning up from rest; every other caller solves in full (`hydroclimate/ocean_reuse.py`,
+#1421). Offline callers can observe
 the moisture solve with `on_moisture_solved`. Generation, stepping and rendering use the annual
 climate fields. Persistence discards saved atmospheric CFD state on load.
 See [RFC 0022](../rfc/0022-annual-climate-wind-and-lfpm.md#phase-2-production-healpix-lfpm-moisture-solve)
@@ -969,6 +972,11 @@ hydroclimate/insolation.py        the annual heating index, the W/m² insolation
                      climate_moisture.py take arrays without importing climate.py (#1184)
 hydroclimate/sea_ice.py           annual floating sea-ice state from the climate grid (RFC 0015 D6)
                      for map renders and the point inspector, with no stored mass
+hydroclimate/ocean_reuse.py       carries the last ocean solution across steps between full solves
+                     (#1421): cells by global HEALPix ID, SST as its anomaly from equilibrium, a
+                     10-day correction, and a full solve every 1 Myr or on a large
+                     coastline, wind, heating or connectivity change. `OceanMemory` is saved on
+                     `ClimateFields.ocean_memory`
 hydroclimate/ocean.py             Rust conservative HEALPix C-grid finite-volume ocean solver (#234):
                      1.5-layer/barotropic shallow-water + donor-cell mixed-layer SST, skew-symmetric
                      Coriolis, semi-implicit drag, and surface Ekman velocity (`backend/rust/src/ocean.rs`);
