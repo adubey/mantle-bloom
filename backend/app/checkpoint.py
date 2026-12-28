@@ -329,7 +329,15 @@ class CheckpointStore:
             # beside the world it builds doubles restore-time RAM (#648).
             with open(path, "rb") as checkpoint_file:
                 world = persistence.load_world_file(checkpoint_file)
-        except Exception as exc:  # noqa: BLE001 - any unreadable file must leave the server startable
+        except Exception as exc:  # noqa: BLE001 - only proven corruption justifies quarantine
+            # Both archive and legacy decoders can wrap transient failures (#1024).
+            cause = exc
+            while cause.__cause__ is not None:
+                cause = cause.__cause__
+                if isinstance(cause, (OSError, MemoryError)):
+                    raise OSError("checkpoint read interrupted") from exc
+            if not isinstance(exc, persistence.CorruptSaveError):
+                raise OSError("checkpoint temporarily unavailable or unsupported") from exc
             aside = path.with_name(f"{path.name}.invalid-{int(time.time())}")
             _logger.error(
                 "checkpoint: can't load %s (%s: %s); starting without a world and moving it to %s",

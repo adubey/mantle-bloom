@@ -254,3 +254,19 @@ def test_animation_progress_ignores_garbage(tmp_path):
     assert store.load_animation_progress() is None
     store.clear_animation_progress()  # a missing file must not raise either
     assert store.load_animation_progress() is None
+
+
+@pytest.mark.parametrize("failure", [OSError, MemoryError, persistence.UnsupportedSaveVersionError])
+def test_unavailable_checkpoint_is_not_quarantined(monkeypatch, tmp_path, failure):
+    store = CheckpointStore(tmp_path)
+    store.world_path.write_bytes(b"preserve")
+
+    def unavailable(_file):
+        if failure is persistence.UnsupportedSaveVersionError:
+            raise failure("new version")
+        raise persistence.CorruptSaveError("decode failed") from failure("temporary failure")
+
+    monkeypatch.setattr(persistence, "load_world_file", unavailable)
+    with pytest.raises(OSError):
+        store.load()
+    assert store.world_path.read_bytes() == b"preserve"

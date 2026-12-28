@@ -32,7 +32,7 @@ class SessionCheckpointService:
                 self.index_dirty = True
                 self._logger.exception("checkpoint: couldn't save the registry index")
 
-    def save_world(self, session, hosted: bool, save_summary: Callable) -> bool:
+    def save_world(self, session, save_summary: Callable) -> bool:
         """Best-effort checkpoint; false means animation progress must not advance (#638).
 
         The animation recovery sidecar is written only after this returns true, so a failed
@@ -48,8 +48,7 @@ class SessionCheckpointService:
             self._logger.exception("checkpoint: couldn't save the world")
             return False
         session.checkpoint_dirty = False
-        if hosted:
-            save_summary(session)
+        save_summary(session)
         if session.runner is not None:
             session.runner.retry_unsaved_status()
         return True
@@ -61,11 +60,14 @@ class SessionCheckpointService:
         store = session.checkpoint_store
         session.public_renders.clear()
         session.deferred_summary = store.load_hosted_summary() if store else None
-        session.world = None
+        # Retain the occupied slot through a fallback reload when no summary
+        # survived. Otherwise an admission could take it between drop and load.
         if session.deferred_summary is not None:
+            session.world = None
             session.feed.restore(session.deferred_summary, session.name)
             session.checkpoint_dirty = False
         elif store is None or not load_checkpoint(session, restore_run_status=False):
+            session.world = None
             session.feed.publish(None, session.name)
             session.checkpoint_dirty = False
         self._logger.warning(
@@ -85,12 +87,11 @@ class SessionCheckpointService:
                 session.feed.restore(summary, session.name)
                 session.runner.set_status(status, persist=False)
                 return
-        self.load_session(session, hosted, save_summary)
+        self.load_session(session, save_summary)
 
     def load_session(
         self,
         session,
-        hosted: bool,
         save_summary: Callable,
         *,
         restore_run_status: bool = True,
@@ -106,7 +107,7 @@ class SessionCheckpointService:
             )
             session.load_error = f"couldn't load the checkpointed world: {exc}"
             return False
-        saved = store.load_hosted_summary() if hosted else None
+        saved = store.load_hosted_summary()
         session.world = world
         session.load_error = None
         if (
@@ -126,7 +127,7 @@ class SessionCheckpointService:
                 "the checkpointed world couldn't be loaded; the unreadable file "
                 "was moved aside with an `.invalid-` suffix for inspection"
             )
-        if hosted and world is not None:
+        if world is not None:
             # A pre-sleep checkpoint can acquire metadata without rewriting its arrays.
             session.checkpoint_dirty = False
             if saved is None or saved["revision"] != session.feed.revision():

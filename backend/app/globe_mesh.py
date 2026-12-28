@@ -66,6 +66,12 @@ _mesh_cache: OrderedDict[int, tuple[tuple, GlobeMesh]] = OrderedDict()
 _mesh_cache_lock = threading.Lock()
 
 
+def discard_mesh(world: World) -> None:
+    """Release the cached node cloud when the registry evicts a world (#1024)."""
+    with _mesh_cache_lock:
+        _mesh_cache.pop(id(world), None)
+
+
 def globe_mesh(world: World) -> GlobeMesh | None:
     """The world's node mesh, cached until the node cloud changes. None for an empty world."""
     cloud = render_image._node_cloud_and_tree(world)

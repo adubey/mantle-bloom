@@ -334,6 +334,8 @@ def test_paid_user_can_open_root_and_isolate_worlds(monkeypatch, remote):
         bob.post("/worlds", json={"name": "Bob Own", "is_public": False}).status_code
         == 201
     )
+    # Paid records do not consume admin's own allowance (#1024).
+    assert admin_client.post("/worlds", json={"name": "Admin"}).status_code == 201
 
 
 @pytest.mark.usefixtures("google")

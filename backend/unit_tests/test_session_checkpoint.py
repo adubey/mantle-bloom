@@ -48,7 +48,7 @@ def test_world_save_failure_keeps_checkpoint_dirty():
     )
 
     assert (
-        service.save_world(session, hosted=False, save_summary=lambda _session: None)
+        service.save_world(session, save_summary=lambda _session: None)
         is False
     )
     assert session.checkpoint_dirty is True
@@ -128,7 +128,7 @@ def test_stopped_hosted_restore_keeps_the_committed_revision_for_lazy_load():
     assert session.runner.status_calls == [(status, False)]
 
     assert service.load_session(
-        session, hosted=True, save_summary=lambda _session: None
+        session, save_summary=lambda _session: None
     )
     assert session.world is world
     assert session.feed.revision() == summary["revision"]
