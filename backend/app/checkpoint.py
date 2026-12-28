@@ -22,6 +22,7 @@ Checkpointing is off unless `MANTLE_BLOOM_CHECKPOINT_DIR` (or, failing that, Rai
 
 from __future__ import annotations
 
+import errno
 import json
 import logging
 import math
@@ -113,6 +114,8 @@ class _CheckpointInput:
         try:
             return self.stream.seek(*args)
         except OSError as exc:
+            if exc.errno == errno.EINVAL and args == (-22, os.SEEK_END):
+                raise  # A truncated ZIP lacks even the minimum footer.
             raise RuntimeError("checkpoint seek failed") from exc
 
 

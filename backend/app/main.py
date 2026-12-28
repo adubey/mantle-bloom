@@ -754,6 +754,7 @@ def _world_changed(session: WorldSession, completed: bool = True) -> None:
         return
     if not completed:
         session.incomplete = True
+        session.load_error = "Step incomplete. Reload the world or restart before continuing to save changes."
     session.touch()
     if _hosted_worker:
         session.checkpoint_dirty = True
@@ -1400,7 +1401,7 @@ def delete_world(world_id: str) -> dict:
     # `deleted` under the session lock when their turn arrives and bail out instead
     # of working on a detached session (see each _stream's check). A runner waking
     # between here and close() sees the same flag in _run_step_once and stands down.
-    if not session.lock.acquire(timeout=0.02):
+    if not session.lock.acquire(timeout=0.2):
         raise HTTPException(409, "world in use")
     try:
         if not _idle_locked(session) or not _registry.mark_deleted(session):
@@ -2646,6 +2647,20 @@ def _make_animation_stream(session, world, req: AnimateRequest, view_rotation, j
     )
 
 
+def _finish_recording_locked(session: WorldSession, completed: bool) -> None:
+    if completed and _hosted_worker:
+        return  # The done message has already committed the last step.
+    if not completed and not _hosted_worker:
+        # Recording steps are staged on a copy (#1024). Stop or an encoder
+        # failure cannot taint future saves. Keep the last whole-frame file.
+        session.public_renders.clear()
+        session.feed.publish(session.world, session.name)
+        if session.checkpoint_store is not None:
+            session.checkpoint_dirty = True
+        return
+    _world_changed(session, completed)
+
+
 def _run_animation_worker(
     session: WorldSession,
     req: AnimateRequest,
@@ -2765,8 +2780,7 @@ def _run_animation_worker(
                     session.set_controls_snapshot(_controls_state(session.world))
                 else:
                     session.drain_pending_controls(close_queue=True)
-                if not (completed and _hosted_worker):
-                    _world_changed(session, completed)
+                _finish_recording_locked(session, completed)
         finally:
             if acquired:
                 session.lock.release()
@@ -2868,6 +2882,8 @@ def animate(world_id: str, req: AnimateRequest) -> StreamingResponse:
         )
     _require_valid_step_years(req.step_years, field="step_years")
     view_rotation = _parse_view_rotation(req.rotation)
+    if session.retry_load:
+        _hydrate(session)
     try:
         _require_climate_for_animation(session, req)
     except climate.ClimateUnavailable:
@@ -4646,7 +4662,7 @@ def _run_summary(session: WorldSession) -> dict:
         "running": status.running,
         "step_years": status.step_years,
         "stepping": runner.stepping(),
-        "error": runner.error(),
+        "error": session.load_error if session.incomplete else runner.error(),
         "run_version": run_version,
         "phase": runner.phase(),
         "world": session.feed.summary(),

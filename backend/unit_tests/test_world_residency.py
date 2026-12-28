@@ -545,3 +545,28 @@ def test_duplicate_import_check_is_serialized_with_creation(catalog, client, mon
         jobs = [pool.submit(client.post, "/worlds/import?name=Same", content=data) for _ in range(2)]
         assert sorted(job.result().status_code for job in jobs) == [201, 409]
     assert len(main._registry) == 1
+
+
+def test_recording_stopped_before_first_frame_allows_later_saves(catalog, client, monkeypatch):
+    from unit_tests.test_main import _tessellated_animate_body, _wait_until
+
+    a = catalog[0]
+    _load(client, a, 1)
+    monkeypatch.setattr(main, "_client_frame_snapshot", lambda *_args: b"frame")
+    with ThreadPoolExecutor(1) as pool:
+        recording = pool.submit(client.post, _path(a, "animate"), json=_tessellated_animate_body(num_frames=1))
+        try:
+            assert _wait_until(lambda: client.get(_path(a, "animate/frames/0")).status_code == 200)
+        finally:
+            client.post(_path(a, "animate/stop"))
+        assert "stopped before the first frame" in recording.result().text
+
+    def advance(world, years):
+        world.elapsed_years += years
+        yield "progress", 1.0, "Complete"
+
+    monkeypatch.setattr(main, "step_world_progress", advance)
+    assert '"done"' in client.post(_path(a, "step"), json={"years": 40}).text
+    assert a.checkpoint_store.load()[0].elapsed_years == 140
+    with a.lock:
+        assert main._evict_locked(a)

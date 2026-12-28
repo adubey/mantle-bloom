@@ -330,3 +330,10 @@ def test_lazy_load_keeps_an_inflight_status_write(tmp_path, monkeypatch):
             release.set()
         stop.result()
     assert store.load_status().step_years == 22
+
+
+def test_truncated_zip_is_corrupt_not_a_transient_seek_error(tmp_path):
+    store = CheckpointStore(tmp_path)
+    store.world_path.write_bytes(b"PK\x03\x04")
+    assert store.load()[0] is None
+    assert not store.world_path.exists()
