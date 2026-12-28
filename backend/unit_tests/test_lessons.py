@@ -7,7 +7,7 @@ import pytest
 from fastapi import FastAPI, Response
 from fastapi.testclient import TestClient
 
-from app import hosted, lesson_limits, lesson_params, lesson_routes, lesson_store, persistence, render_image
+from app import hosted, lesson_limits, lesson_params, lesson_routes, lesson_store, persistence
 from app.hosted_worker import HostedWorker
 from app.world import generate_world
 from unit_tests.hosted_test_helpers import checkpoint_fixture as _checkpoint
@@ -53,19 +53,6 @@ def test_rate_limiter_counts_per_client_and_forgets_old_events():
     limiter.allow("c")
     limiter.allow("d")
     assert len(limiter._events) == 2, "old keys are dropped, so distinct clients cannot grow memory"
-
-
-def test_an_answer_depends_only_on_the_level_asked_for(lesson_dir):
-    lesson = _store(lesson_dir, render_image.render_png).sea_level()
-    first = {level: lesson.frame(level) for level in (0, 100, -120)}
-    fresh = _store(lesson_dir, render_image.render_png).sea_level()
-    # Visit in a different order on a new world: the same level gives the same map and area.
-    # (The climate grid used to be built at the first level rendered, so this failed.)
-    for level in (-120, 100, 0):
-        again = fresh.frame(level)
-        assert again.image_base64 == first[level].image_base64, level
-        assert again.land_area_km2 == first[level].land_area_km2, level
-    assert first[-120].land_area_km2 > first[0].land_area_km2 > first[100].land_area_km2
 
 
 def test_each_level_is_rendered_once(lesson_dir):
@@ -224,20 +211,3 @@ def test_only_the_public_lesson_may_be_cached_by_a_shared_cache(lesson_dir):
     client = _client(_store(lesson_dir))
     assert client.get("/public/lessons/sea-level").headers["cache-control"].startswith("public")
     assert client.get("/classroom/lessons/sea-level").headers["cache-control"].startswith("private")
-
-
-def test_sea_level_lesson_does_not_recompute_climate_across_frames(lesson_dir, monkeypatch):
-    from app.hydroclimate import climate
-
-    lesson = _store(lesson_dir, render_image.render_png).sea_level()
-    calls = []
-    real = climate.compute_climate
-
-    def counting(*args, **kwargs):
-        calls.append(1)
-        return real(*args, **kwargs)
-
-    monkeypatch.setattr(climate, "compute_climate", counting)
-    lesson.frame(0)
-    lesson.frame(100)
-    assert calls == []

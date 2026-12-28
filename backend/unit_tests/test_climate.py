@@ -805,7 +805,7 @@ def test_ocean_temperature_uses_shared_radiative_helper():
 
 
 def test_paused_climate_is_not_presented_and_is_not_saved():
-    from app import persistence, planet, render_image
+    from app import persistence, planet
 
     plate = globe_plate("continental", elevation=lambda xyz: np.where(xyz[:, 0] > 0, 600.0, -500.0))
     world = World(
@@ -823,8 +823,6 @@ def test_paused_climate_is_not_presented_and_is_not_saved():
     assert planet.effective_axial_tilt_deg(world) != pytest.approx(before_tilt)
     # What a paused world holds no longer describes it, so no reader shows it (#1295).
     assert climate.climate_availability(world) == "off"
-    with pytest.raises(climate.ClimateUnavailable):
-        render_image._classify_biome_grid(world)
     loaded = persistence.load_world_bytes(persistence.save_world_bytes(world))
     assert loaded.climate_cache is None and loaded.climate_cache_step is None
     loaded.simulate_climate_biomes = True

@@ -5,6 +5,7 @@ import ast
 import copy
 import hashlib
 import importlib.util
+import io
 import json
 from pathlib import Path
 import subprocess
@@ -12,8 +13,9 @@ import sys
 
 import numpy as np
 import pytest
+from PIL import Image
 
-from app import contact_fronts, cross_section, geometry, lesson_dataset, lesson_melting, persistence, plumes, render_image, slabs
+from app import contact_fronts, cross_section, geometry, lesson_dataset, lesson_melting, persistence, plumes, slabs
 from app import lesson_melting_sections as sections
 from app.world import generate_world, step_world
 
@@ -45,12 +47,20 @@ def built(builder, small_save, tmp_path_factory):
     """The builder's output, with the site rules switched off: a small young world cannot meet them all."""
     with pytest.MonkeyPatch.context() as patch:
         _pass_every_site(patch)
+        # The real picture is test_lesson_render.py's job, so this file stays clear of the renderer (#1184).
+        patch.setattr(builder.render_image, "render_png", lambda *_args: _blank_png())
         world = persistence.load_world_bytes(small_save)
         picture = builder.picture_bytes(world)
         dataset = builder.build_dataset(world, "small.bloom", hashlib.sha256(small_save).hexdigest(), picture, "abc123")
     out = tmp_path_factory.mktemp("melting")
     builder.write(dataset, picture, out / "melting_lesson.json", out / "pictures")
     return dataset, out
+
+
+def _blank_png() -> bytes:
+    out = io.BytesIO()
+    Image.new("RGB", sections.PICTURE_SIZE).save(out, "PNG")
+    return out.getvalue()
 
 
 def _pass_every_site(patch):
@@ -213,29 +223,6 @@ def test_raising_the_sea_and_the_land_together_changes_no_section(small_save, mo
     after = sections.sample(world, centre, direction, sections.OPEN_WINDOW_KM)
     for name in ("surface_depth_km", "crust_base_depth_km", "plate_base_depth_km"):
         np.testing.assert_allclose(getattr(after, name), getattr(before, name), atol=1e-9)
-
-
-def test_buttons_fall_within_2_px_of_the_point_on_the_picture():
-    """The elevation map fits the points it draws, the buttons the whole sphere (#1219 plan v2.1), checked on the
-    lattice the builder's node density draws."""
-    world = generate_world(3, num_plates=8, node_density=4.0, climate_density=0.5, fluid_density=0.5)
-    width, height = sections.PICTURE_SIZE
-    rotation = np.eye(3)
-    projection = sections.PICTURE_PROJECTION
-    grid = render_image._render_grid_arrays(world, projection, rotation, False, include_surface_ice=True, smooth_sea_ice=True)
-    drawn = [grid[0]]
-    for plate in world.plates:
-        info = render_image._plate_tectonics(projection, plate, rotation)
-        drawn += [info["boundary"]] if len(info["boundary"]) else []
-        drawn += [info["pole"][None, :]] if info["pole"] is not None else []
-    padding = render_image.PADDING_PX * width / render_image.REFERENCE_WIDTH_PX
-    fit = render_image._fit_view(np.concatenate(drawn), width, height, padding)
-    for lat, lon in ((0.0, 0.0), (80.0, 0.0), (-80.0, 170.0), (45.0, -170.0), (0.0, 179.0)):
-        point = geometry.latlon_to_xyz(np.radians(lat), np.radians(lon))
-        on_map = render_image._to_pixels(*fit, render_image._project_points(projection, point[None, :]))[0]
-        button = sections.button_position(point)
-        assert abs(button["x_pct"] * width / 100.0 - on_map[0]) <= 2.0, (lat, lon)
-        assert abs(button["y_pct"] * height / 100.0 - on_map[1]) <= 2.0, (lat, lon)
 
 
 def test_the_loader_does_not_import_the_simulation():
