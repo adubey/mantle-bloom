@@ -78,6 +78,7 @@ class WorldSession:
     # Why the checkpointed world could not be restored at startup, if it could
     # not. Shown on the record rather than silently starting empty.
     load_error: str | None = None
+    retry_load: bool = False
     # A plain Lock, like the old process-wide `_world_lock`: a client
     # disconnect can finalize a streaming generator on a different thread
     # than the one that acquired it, and only Lock tolerates that release.

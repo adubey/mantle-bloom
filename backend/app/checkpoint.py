@@ -100,6 +100,22 @@ def world_limit_error(cap: int) -> str:
     )
 
 
+class _CheckpointInput:
+    """Preserve seek failures that zipfile would turn into a missing footer (#1024)."""
+
+    def __init__(self, stream):
+        self.stream = stream
+
+    def __getattr__(self, name):
+        return getattr(self.stream, name)
+
+    def seek(self, *args):
+        try:
+            return self.stream.seek(*args)
+        except OSError as exc:
+            raise RuntimeError("checkpoint seek failed") from exc
+
+
 class CheckpointStore:
     def __init__(self, directory: str | os.PathLike[str]) -> None:
         self.directory = Path(directory)
@@ -305,7 +321,13 @@ class CheckpointStore:
         Raises OSError if the directory can't be created or written: a volume that can't hold
         a checkpoint must fail the deploy's health check (#376), not the first step's write."""
         self.check_writable()
-        self._remove_partial_writes()
+        # A Stop can save its status during lazy hydration. Never sweep a
+        # writer's temporary file out from under its atomic replace (#1024).
+        if self._mutex.acquire(blocking=False):
+            try:
+                self._remove_partial_writes()
+            finally:
+                self._mutex.release()
         world = self._load_world()
         status = self.load_status()
         if status.running and world is None:
@@ -315,19 +337,29 @@ class CheckpointStore:
             self.save_status(status)
         return world, status
 
+    def has_world(self) -> bool:
+        # Path.exists() can swallow transient I/O errors as well as ENOENT.
+        try:
+            self.world_path.stat()
+        except FileNotFoundError:
+            return False
+        return True
+
     def _load_world(self) -> World | None:
         from . import persistence
 
         path = self.world_path
-        if not path.exists():
+        try:
+            stream = open(path, "rb")
+        except FileNotFoundError:
             # A warning, so a volume mounted at the wrong path shows in the deploy log.
             _logger.warning("checkpoint: no saved world in %s; starting without one", self.directory)
             return None
         try:
             # Stream from disk: a checkpoint is a whole world, and holding its bytes
             # beside the world it builds doubles restore-time RAM (#648).
-            with open(path, "rb") as checkpoint_file:
-                world = persistence.load_world_file(checkpoint_file)
+            with stream:
+                world = persistence.load_world_file(_CheckpointInput(stream))
         except Exception as exc:  # noqa: BLE001 - only proven corruption justifies quarantine
             # Both archive and legacy decoders can wrap transient failures (#1024).
             cause = exc

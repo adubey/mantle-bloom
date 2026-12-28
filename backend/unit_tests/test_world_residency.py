@@ -393,3 +393,155 @@ def test_background_animation_owns_pin_after_disconnect(catalog, client, monkeyp
         for worker in started:
             worker.join(5)
     assert not main._registry._pins
+
+
+@pytest.mark.parametrize("hosted", [False, True])
+def test_failed_disconnect_drain_preserves_last_whole_step(catalog, client, monkeypatch, hosted):
+    from unit_tests.test_main import _post_streaming_then_disconnect, _wait_until
+
+    a = catalog[0]
+    monkeypatch.setattr(main, "_hosted_worker", hosted)
+    _load(client, a, 1)
+
+    def fail(world, _years):
+        yield "progress", 0.5, "partial"
+        world.elapsed_years = 999
+        raise RuntimeError("interrupted")
+
+    monkeypatch.setattr(main, "step_world_progress", fail)
+    assert _post_streaming_then_disconnect(_path(a, "step"), {"years": 10}, 1) == 1
+    assert _wait_until(lambda: not a.operation_busy())
+    assert a.checkpoint_store.load()[0].elapsed_years == 100
+    assert a.world is None if hosted else a.incomplete
+
+
+def test_missing_summary_and_transient_rollback_can_retry(catalog, client, monkeypatch):
+    a = catalog[0]
+    _load(client, a, 1)
+    with monkeypatch.context() as patch:
+        patch.setattr(a.checkpoint_store, "load_hosted_summary", lambda: None)
+        patch.setattr(a.checkpoint_store, "load", _fail)
+        with a.lock:
+            main._rollback_hosted_world(a)
+        assert a.world is None
+        assert _load(client, a, 2).status_code == 503
+    assert client.get(_path(a)).json()["seed"] == 1
+
+
+def test_transient_stat_error_never_clears_a_deferred_world(catalog, client, monkeypatch):
+    from pathlib import Path
+
+    a = catalog[0]
+    for seed, session in enumerate(catalog):
+        _load(client, session, seed)
+    revision = a.feed.revision()
+    stat = Path.stat
+
+    def unavailable(path, *args, **kwargs):
+        if path == a.checkpoint_store.world_path:
+            raise OSError("volume busy")
+        return stat(path, *args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "stat", unavailable)
+        assert client.get(_path(a)).status_code == 503
+        assert a.feed.revision() == revision and a.deferred_summary
+    assert client.get(_path(a)).json()["revision"] == revision
+
+
+def test_local_recording_persists_the_new_frame_revision(catalog, client):
+    a = catalog[0]
+    before = _load(client, a, 1).json()
+    with a.lock:
+        a.world.elapsed_years += 50
+        main._record_frame_checkpoint_locked(a, a.world, {}, 2)
+        revision = a.feed.revision()
+        assert revision != before["revision"]
+        assert main._evict_locked(a)
+    after = client.get(_path(a)).json()
+    assert after["revision"] == revision and after["elapsed_years"] == 150
+
+
+def test_detached_render_drops_world_before_waiting_for_permit(catalog, client, monkeypatch):
+    a, b, c = catalog
+    _load(client, a, 1)
+    _load(client, b, 2)
+    ref = weakref.ref(a.world)
+    renderer = main.render_image.map_renderer
+    monkeypatch.setattr(renderer, "prepare", lambda *_args: "snapshot")
+
+    def render(*_args):
+        with b.lock:
+            assert _load(client, c, 3).status_code == 200
+        gc.collect()
+        assert ref() is None
+        return b"png", None
+
+    monkeypatch.setattr(renderer, "render", render)
+    assert client.get(_path(a, "render?view=plates")).status_code == 200
+
+
+def test_cancelled_upload_drops_spool_and_does_not_commit(catalog, client, tmp_path, monkeypatch):
+    a = catalog[0]
+    _load(client, a, 1)
+    path = tmp_path / "spool"
+    started, release = threading.Event(), threading.Event()
+
+    def blocked(_path):
+        started.set()
+        release.wait(5)
+        return None, World(seed=99)
+
+    monkeypatch.setattr(main, "_load_uploaded_world", blocked)
+
+    async def cancel():
+        loop = asyncio.get_running_loop()
+        loop.set_default_executor(ThreadPoolExecutor(1))
+        path.touch()
+        task = asyncio.create_task(main._install_upload(path, a))
+        while not started.is_set():
+            await asyncio.sleep(0.001)
+        queued_path = tmp_path / "queued"
+        queued_path.touch()
+        queued = asyncio.create_task(main._install_upload(queued_path, a))
+        await asyncio.sleep(0)
+        for future in (queued, task):
+            future.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await future
+        release.set()
+        assert not path.exists() and not queued_path.exists()
+
+    asyncio.run(cancel())
+    assert a.world.seed == 1 and not main._registry._pins
+
+
+def test_import_install_failure_releases_record_and_slot(catalog, client, monkeypatch):
+    for session in catalog:
+        main._registry.remove(session.world_id)
+    data = persistence.save_world_bytes(World(seed=1))
+    with monkeypatch.context() as patch:
+        patch.setattr(main, "_controls_state", _fail)
+        with pytest.raises(OSError):
+            client.post("/worlds/import", content=data)
+    assert not main._registry.list() and not main._registry._pins
+    assert client.post("/worlds/import", content=data).status_code == 201
+
+
+def test_duplicate_import_check_is_serialized_with_creation(catalog, client, monkeypatch):
+    for session in catalog:
+        main._registry.remove(session.world_id)
+    data = persistence.save_world_bytes(World(seed=2))
+    barrier = threading.Barrier(2)
+    load = main._load_uploaded_world
+
+    def overlap(*args, **kwargs):
+        decoded = load(*args, **kwargs)
+        barrier.wait(timeout=5)
+        return decoded
+
+    monkeypatch.setattr(main, "_load_uploaded_world", overlap)
+    with ThreadPoolExecutor(2) as pool:
+        jobs = [pool.submit(client.post, "/worlds/import?name=Same", content=data) for _ in range(2)]
+        assert sorted(job.result().status_code for job in jobs) == [201, 409]
+    assert len(main._registry) == 1

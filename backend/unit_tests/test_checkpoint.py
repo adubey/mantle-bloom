@@ -270,3 +270,63 @@ def test_unavailable_checkpoint_is_not_quarantined(monkeypatch, tmp_path, failur
     with pytest.raises(OSError):
         store.load()
     assert store.world_path.read_bytes() == b"preserve"
+
+
+def test_zip_footer_io_error_preserves_the_checkpoint(tmp_path, monkeypatch):
+    from app.world import World
+
+    store = CheckpointStore(tmp_path)
+    store.save_world(World(seed=12))
+    original = open
+
+    class UnavailableFooter:
+        def __init__(self, file):
+            self.file = file
+
+        def __getattr__(self, name):
+            return getattr(self.file, name)
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            self.file.close()
+
+        def seek(self, offset, whence=0):
+            if offset == -22 and whence == 2:
+                raise OSError("volume busy")
+            return self.file.seek(offset, whence)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(checkpoint, "open", lambda *args: UnavailableFooter(original(*args)), raising=False)
+        with pytest.raises(OSError):
+            store.load()
+    assert store.load()[0].seed == 12
+
+
+def test_lazy_load_keeps_an_inflight_status_write(tmp_path, monkeypatch):
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+
+    from app.world import World
+
+    store = CheckpointStore(tmp_path)
+    store.save_world(World(seed=9))
+    writing, release = threading.Event(), threading.Event()
+    replace = os.replace
+
+    def pause(src, dst):
+        writing.set()
+        assert release.wait(5)
+        replace(src, dst)
+
+    monkeypatch.setattr(os, "replace", pause)
+    with ThreadPoolExecutor(1) as pool:
+        stop = pool.submit(store.save_status, RunStatus(False, 22))
+        try:
+            assert writing.wait(5)
+            assert store.load()[0].seed == 9
+        finally:
+            release.set()
+        stop.result()
+    assert store.load_status().step_years == 22

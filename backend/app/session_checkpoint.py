@@ -98,18 +98,20 @@ class SessionCheckpointService:
     ) -> bool:
         """Load one world with the session locked, keeping a committed revision on wake."""
         store = session.checkpoint_store
-        had_world_file = store.world_path.exists()
         try:
+            had_world_file = store.has_world()
             world, status = store.load()
         except OSError as exc:
             self._logger.exception(
                 "checkpoint: couldn't load world %s", session.world_id
             )
+            session.retry_load = True
             session.load_error = f"couldn't load the checkpointed world: {exc}"
             return False
         saved = store.load_hosted_summary()
         session.world = world
         session.incomplete = False
+        session.retry_load = False
         session.load_error = None
         if (
             world is not None

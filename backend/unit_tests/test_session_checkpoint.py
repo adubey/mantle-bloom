@@ -89,7 +89,8 @@ def test_stopped_hosted_restore_keeps_the_committed_revision_for_lazy_load():
     world = SimpleNamespace(seed=7, elapsed_years=100_000.0)
 
     class Store:
-        world_path = SimpleNamespace(exists=lambda: True)
+        def has_world(self):
+            return True
 
         def load_status(self):
             return status
