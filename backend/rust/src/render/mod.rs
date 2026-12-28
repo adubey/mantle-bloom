@@ -31,7 +31,7 @@ use crate::render::projection::{
 };
 use crate::render::raster::{
     crop_even_rgb24, draw_rivers_rgb, elevation_colors_float, elevation_colors_u8, encode_png_rgb,
-    encode_png_rgba, fill_rects_generic, fill_rects_rgb, fill_rects_rgb_and_alpha,
+    encode_png_rgba, fill_gaps, fill_rects_generic, fill_rects_rgb_and_alpha,
     gaussian_blur_rgb, globe_source_size, resample_globe_rgb, resample_globe_rgba, RiverSegments,
     BACKGROUND_RGB, CELL_BLUR_RADIUS_PX, CELL_OVERLAP_FACTOR, ELEVATION_STOP_E,
     ELEVATION_STOP_RGB, GLACIER_COLOR_RGB, LAKE_COLOR_RGB, MOUNTAIN_OVERLAY_RGB,
@@ -1280,7 +1280,19 @@ pub fn render_biome_or_combined(
                 &pgrid.y0,
                 &pgrid.y1,
                 &colors,
-                &cell_alpha,
+                Some(&cell_alpha),
+            );
+            fill_gaps(
+                &mut rgb, &mut alpha, map_w, render_proj, &rot,
+                (pgrid.scale, pgrid.offset_x, pgrid.offset_y),
+                |point| {
+                    let (lat, lon) = xyz_to_latlon(point);
+                    let (row, col) = grid_cell_indices_scalar(
+                        lat.to_degrees(), lon.to_degrees(), grid_h, grid_w,
+                    );
+                    let i = row * grid_w + col;
+                    (colors[i], cell_alpha[i])
+                },
             );
 
             let blur_radius = CELL_BLUR_RADIUS_PX * (map_w as f64) / REFERENCE_WIDTH_PX;
@@ -1813,7 +1825,23 @@ pub fn render_elevation(
             for px in rgb.chunks_exact_mut(3) {
                 px.copy_from_slice(&BACKGROUND_RGB);
             }
-            fill_rects_rgb(&mut rgb, map_w, &x0, &x1, &y0, &y1, &colors);
+            let mut coverage = vec![255u8; map_w * map_h];
+            fill_rects_rgb_and_alpha(
+                &mut rgb, &mut coverage, map_w, &x0, &x1, &y0, &y1, &colors, None,
+            );
+            let mut lattice_tree = None;
+            fill_gaps(
+                &mut rgb, &mut coverage, map_w, render_proj, &rot,
+                (scale, offset_x, offset_y),
+                |point| {
+                    // Most small renders have no holes, so build only on the first miss.
+                    let tree = lattice_tree.get_or_insert_with(|| {
+                        let positions: Vec<_> = lattice.iter().map(|cell| cell.2).collect();
+                        KdTree::build(&positions)
+                    });
+                    (colors[tree.query_nearest(point)], 0)
+                },
+            );
 
             let blur_radius = CELL_BLUR_RADIUS_PX * (map_w as f64) / REFERENCE_WIDTH_PX;
             gaussian_blur_rgb(&mut rgb, map_w, map_h, blur_radius);

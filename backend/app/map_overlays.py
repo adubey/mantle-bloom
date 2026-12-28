@@ -206,7 +206,9 @@ def _scalar_layer(
     code = np.round(1.0 + 254.0 * np.clip(spec.encode(values), 0.0, 1.0)).astype(np.uint8)
     cells = np.concatenate([spec.colors(values).astype(np.uint8), code[:, None]], axis=1)
     raster = np.zeros((height, width, 4), dtype=np.uint8)
-    render_image._fill_rects(raster, centers, half_w, half_h, cells)
+    sphere = render_image._fill_sphere(
+        raster, centers, half_w, half_h, cells, projection, view_rotation, world_xyz.shape[:2],
+    )
 
     blur = ImageFilter.GaussianBlur(radius=SCALAR_BLUR_PX * width / render_image.REFERENCE_WIDTH_PX)
     painted = (raster[:, :, 3] > 0).astype(np.uint8) * 255
@@ -216,7 +218,8 @@ def _scalar_layer(
     safe = np.maximum(coverage, 1.0)[:, :, None]
     rgb = np.asarray(Image.fromarray(raster[:, :, :3], mode="RGB").filter(blur), dtype=np.float32) * 255.0 / safe
     value = np.asarray(Image.fromarray(raster[:, :, 3], mode="L").filter(blur), dtype=np.float32) * 255.0 / safe[:, :, 0]
-    inside = coverage >= 127.5
+    # The blur can push a painted corner below half strength (#502).
+    inside = sphere | (coverage >= 127.5)
 
     pixel_scale = render_image._stroke_scale(width)
     minor, major = _isoline_masks(value, inside, spec)

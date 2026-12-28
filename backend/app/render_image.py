@@ -1652,15 +1652,10 @@ def _compute_projected_climate_grid(
 def _project_healpix_grid(
     grid: "healpix_grid.HealpixGrid", projection: str, view_rotation: np.ndarray, width: int, height: int, padding_px: float,
 ) -> tuple[np.ndarray, float, float, float, float]:
-    """HEALPix analogue of `_project_climate_grid`, for the world's native (npix,) grid. HEALPix
-    pixels are equal-area but not axis-aligned rectangles, so there's no true per-cell rect the
-    way the equirectangular grid's corner math produces -- draws each pixel as a fixed-size
-    square instead (the same "approximate cue over an expensive exact one" tradeoff this module
-    already makes elsewhere), sized from the grid's own known (equal, by construction)
-    `pixel_area_m2` -> an equal-area circle-equivalent angular radius -> a pixel-space
-    half-width via the already-fitted `scale`. Returns (centers, half_px, scale, offset_x,
-    offset_y) -- `half_px` is a scalar, not a per-point array, since every HEALPix pixel is the
-    same size; `_fill_rects` already broadcasts a scalar half_w/half_h."""
+    """First pass for HEALPix fields. Equal-area squares keep small cells visible.
+    Near the poles and seams their projected footprints leave gaps, which
+    _fill_sphere resolves from the underlying grid (#502).
+    """
     centers, _, scale, offset_x, offset_y = _fit_and_project_sphere(
         grid.world_xyz, projection, view_rotation, width, height, padding_px
     )
@@ -1728,7 +1723,10 @@ def _fill_rects_kernel(
             pixels[y0[i]:y1[i], x0[i]:x1[i]] = colors[i]
 
 
-def _fill_rects(pixels: np.ndarray, centers: np.ndarray, half_w, half_h, colors: np.ndarray) -> None:
+def _fill_rects(
+    pixels: np.ndarray, centers: np.ndarray, half_w, half_h, colors: np.ndarray,
+    *, coverage: np.ndarray | None = None,
+) -> None:
     """Fills each point's axis-aligned rectangle (centers[i] +/- (half_w, half_h)) directly
     into the pixel buffer (see `_fill_rects_kernel`). Used for both the render-grid cells and
     (in "Plates (details)") the per-node dots -- at tens of thousands of points, painting each
@@ -1746,10 +1744,70 @@ def _fill_rects(pixels: np.ndarray, centers: np.ndarray, half_w, half_h, colors:
     # np.where on RGB tuples, float blends) -- normalize to the buffer's dtype and layout once
     # so the kernel is a single specialization.
     colors = np.ascontiguousarray(colors).reshape(len(centers), -1).astype(pixels.dtype, copy=False)
+    if coverage is not None:
+        # Use exactly the same rounded bounds. A valid cell can have the background colour.
+        _render_rust.fill_rects(coverage, x0, x1, y0, y1, np.ones((len(centers), 1), dtype=np.uint8))
     if pixels.dtype == np.uint8 and pixels.flags["C_CONTIGUOUS"]:
         _render_rust.fill_rects(pixels, x0, x1, y0, y1, colors)
         return
     _fill_rects_kernel(pixels, x0, x1, y0, y1, colors)
+
+
+def _fill_sphere(
+    pixels: np.ndarray, centers: np.ndarray, half_w, half_h, colors: np.ndarray,
+    projection: str, view_rotation: np.ndarray,
+    grid: healpix_grid.HealpixGrid | tuple[int, int] | np.ndarray,
+    *, lattice_fit: tuple[float, float, float] | None = None,
+) -> np.ndarray:
+    """Paint a continuous flat map and return its pixel-centre outline (#502).
+
+    Retain the original rectangle order wherever it painted a cell. At a pole or
+    longitude seam the centre of a missing cell can be far away on the page, so
+    recover its colour on the sphere before adding strokes or blurring the map.
+    """
+    height, width = pixels.shape[:2]
+    coverage = np.zeros((height, width, 1), dtype=np.uint8)
+    _fill_rects(pixels, centers, half_w, half_h, colors, coverage=coverage)
+
+    extent = _sphere_extent(projection)
+    scale, cx, cy = _fit_view(extent, width, height, PADDING_PX * width / REFERENCE_WIDTH_PX)
+    x = (np.arange(width) + 0.5 - cx) / scale
+    y = (cy - np.arange(height) - 0.5) / scale
+    lat, limit = projections.flat_row(projection, y)
+    # Include centres exactly on the outline despite roundoff in the inverse (#502).
+    eps = 1e-12
+    inside = (np.abs(y) <= extent[1, 1] + eps)[:, None] & (np.abs(x) <= limit[:, None] + eps)
+    rows, cols = np.nonzero(inside & (coverage[:, :, 0] == 0))
+    if not len(rows):
+        return inside
+
+    # The plate lattice has a different number of samples per row. Its projected
+    # coordinates already include the view rotation, so query it in that frame.
+    if isinstance(grid, np.ndarray):
+        # Plate maps fit the points they draw. Only the coverage mask uses the
+        # full extent, so a repaired colour lines up with its painted neighbours.
+        assert lattice_fit is not None
+        scale, cx, cy = lattice_fit
+        x = (np.arange(width) + 0.5 - cx) / scale
+        lat, limit = projections.flat_row(projection, (cy - np.arange(height) - 0.5) / scale)
+        point_lat, point_limit = projections.flat_row(projection, grid[:, 1])
+        tree = SpatialIndex(geometry.latlon_to_xyz(point_lat, np.pi * grid[:, 0] / point_limit))
+
+    batch = 65536
+    for start in range(0, len(rows), batch):
+        r, c = rows[start:start + batch], cols[start:start + batch]
+        xyz = geometry.latlon_to_xyz(lat[r], np.pi * x[c] / limit[r])
+        if isinstance(grid, np.ndarray):
+            _, indices = tree.query(xyz)
+        else:
+            true_lat, true_lon = geometry.xyz_to_latlon(xyz @ view_rotation)
+            if isinstance(grid, tuple):
+                i, j = climate.grid_cell_indices(np.degrees(true_lat), np.degrees(true_lon), grid)
+                indices = i * grid[1] + j
+            else:
+                indices = grid.ang2pix(true_lon, true_lat)
+        pixels[r, c] = colors[indices]
+    return inside
 
 
 def _stroke_robust_loop(draw: ImageDraw.ImageDraw, pixel_pts: np.ndarray, color: tuple[int, int, int], width_px: float) -> None:
@@ -1981,6 +2039,10 @@ def _draw_flow_arrows(
     if not arrows:
         return image
     layer = flow_arrow_layer(image.size, arrows, colors, projection, scale, offset_x, offset_y, pixel_scale, view_rotation)
+    # Lanczos can undershoot even a lighter halo. Keep the standalone arrow and
+    # both backdrops above the background in one channel after filtering (#502).
+    red = [max(value, BACKGROUND_RGB[0] + 1) for value in range(256)]
+    layer = layer.point(red + list(range(256)) * 3)
     return Image.alpha_composite(image.convert("RGBA"), layer).convert("RGB")
 
 
@@ -2095,9 +2157,9 @@ def _render_climate_view(
         return healpix_grid.resample_from_equirect(grid, field_hw, cfields.lat_deg)
 
     if view == "humidity":
-        _fill_rects(pixels, centers, half_px, half_px, humidity_colors(_to_healpix(cfields.humidity_g_kg)))
+        cell_colors = humidity_colors(_to_healpix(cfields.humidity_g_kg))
     elif view == "precipitation":
-        _fill_rects(pixels, centers, half_px, half_px, precipitation_colors(_to_healpix(cfields.precipitation_mm)))
+        cell_colors = precipitation_colors(_to_healpix(cfields.precipitation_mm))
     elif view == "temperature":
         # D7 displays ice-surface temperature at glaciers and perennial sea ice.
         is_ocean_hp = _to_healpix(cfields.is_ocean)
@@ -2108,11 +2170,12 @@ def _render_climate_view(
         display_temp = ice.temperature(
             _to_healpix(cfields.air_temperature_c), _to_healpix(cfields.ocean_temperature_c), point_is_ocean,
         )
-        _fill_rects(pixels, centers, half_px, half_px, temperature_colors(display_temp))
-    elif view in ("wind", "oceanCurrents"):
+        cell_colors = temperature_colors(display_temp)
+    else:  # Wind and ocean currents share a land/ocean backdrop.
         is_ocean_hp = _to_healpix(cfields.is_ocean)
-        backdrop = np.where(is_ocean_hp[:, None], CLIMATE_OCEAN_BACKDROP_RGB, CLIMATE_LAND_BACKDROP_RGB)
-        _fill_rects(pixels, centers, half_px, half_px, backdrop)
+        cell_colors = np.where(is_ocean_hp[:, None], CLIMATE_OCEAN_BACKDROP_RGB, CLIMATE_LAND_BACKDROP_RGB)
+
+    _fill_sphere(pixels, centers, half_px, half_px, cell_colors, projection, view_rotation, grid)
 
     image = Image.fromarray(pixels, mode="RGB")
     draw = ImageDraw.Draw(image)
@@ -2243,26 +2306,24 @@ def _encode_biome_cells(
     comment) -- the shared output of the Biome and Combined views."""
     pixel_scale = _stroke_scale(width)
     padding_px = PADDING_PX * width / REFERENCE_WIDTH_PX
-    pixels = np.full((height, width, 3), BACKGROUND_RGB, dtype=np.uint8)
     lat_deg, lon_deg, world_xyz = fields[:3]
     cell_alpha = (255 - id_code).astype(np.uint8)
 
     centers, half_w, half_h, scale, offset_x, offset_y = _project_climate_grid(
         lat_deg, lon_deg, world_xyz, projection, view_rotation, width, height, padding_px
     )
-    _fill_rects(pixels, centers, half_w, half_h, colors)
+    # Keep each colour and its unblurred class ID together, including cells
+    # recovered at the seam. Alpha 255 is reserved for the background (#502).
+    rgba = np.full((height, width, 4), (*BACKGROUND_RGB, 255), dtype=np.uint8)
+    cells = np.column_stack((colors, cell_alpha.reshape(-1)))
+    _fill_sphere(rgba, centers, half_w, half_h, cells, projection, view_rotation, world_xyz.shape[:2])
 
-    # Filled at cell resolution and left un-blurred so biome ids stay crisp at boundaries;
-    # gaps between cells keep alpha 255 (code 0), same as ocean.
-    alpha_buf = np.full((height, width, 1), 255, dtype=np.uint8)
-    _fill_rects(alpha_buf, centers, half_w, half_h, cell_alpha.reshape(-1, 1))
-
-    image = Image.fromarray(pixels, mode="RGB").filter(ImageFilter.GaussianBlur(radius=CELL_BLUR_RADIUS_PX * width / REFERENCE_WIDTH_PX))
+    image = Image.fromarray(rgba[:, :, :3]).filter(ImageFilter.GaussianBlur(radius=CELL_BLUR_RADIUS_PX * width / REFERENCE_WIDTH_PX))
     image = _draw_rivers(
         image, world, projection, scale, offset_x, offset_y, pixel_scale, view_rotation,
         hide_short_networks=True,
     )
-    image.putalpha(Image.fromarray(alpha_buf[:, :, 0], mode="L"))
+    image.putalpha(Image.fromarray(rgba[:, :, 3], mode="L"))
 
     return _encode_image(image)
 
@@ -2417,7 +2478,7 @@ def _render_resource_view(world: World, projection: str, view: str, width: int, 
     centers, half_w, half_h, scale, offset_x, offset_y = _project_climate_grid(
         lat_deg, lon_deg, world_xyz, projection, view_rotation, width, height, padding_px
     )
-    _fill_rects(pixels, centers, half_w, half_h, colors)
+    _fill_sphere(pixels, centers, half_w, half_h, colors, projection, view_rotation, world_xyz.shape[:2])
 
     image = Image.fromarray(pixels, mode="RGB")
     if view == "soilQuality":
@@ -2515,7 +2576,10 @@ class _DotOverlayCanvas:
             (elev <= world.sea_level_m)[:, None], SPECKLE_OCEAN_BACKDROP_RGB, SPECKLE_LAND_BACKDROP_RGB
         )
         cell_scale = self.scale * CELL_OVERLAP_FACTOR
-        _fill_rects(self.pixels, self.to_pixels(xy), half_w * cell_scale, half_h * cell_scale, backdrop)
+        _fill_sphere(
+            self.pixels, self.to_pixels(xy), half_w * cell_scale, half_h * cell_scale, backdrop,
+            projection, view_rotation, xy, lattice_fit=(self.scale, self.offset_x, self.offset_y),
+        )
 
     def to_pixels(self, xy: np.ndarray) -> np.ndarray:
         return _to_pixels(self.scale, self.offset_x, self.offset_y, xy)
@@ -2675,7 +2739,7 @@ def _render_resampled_view(
     centers, half_w, half_h, scale, offset_x, offset_y = _project_climate_grid(
         lat_deg, lon_deg, world_xyz, projection, view_rotation, width, height, padding_px
     )
-    _fill_rects(pixels, centers, half_w, half_h, colors)
+    _fill_sphere(pixels, centers, half_w, half_h, colors, projection, view_rotation, world_xyz.shape[:2])
 
     image = Image.fromarray(pixels, mode="RGB")
     draw = ImageDraw.Draw(image)
@@ -3442,7 +3506,10 @@ def _render_globe(
     depth = np.sqrt(np.clip(1.0 - x * x - y * y, 0.0, 1.0))
     lon = np.arctan2(x, depth)
     map_x = np.clip(np.floor(map_scale * lon * cos_phi0 + map_offset_x), 0, map_width - 1).astype(np.intp)
-    map_y = np.clip(np.floor(map_offset_y - map_scale * y / cos_phi0), 0, map_height - 1).astype(np.intp)
+    # Rounding a point just inside the limb can select a pixel centred in the
+    # source padding. Clamp to the first and last Behrmann pixel centres (#502).
+    first = int(np.ceil(map_offset_y - map_scale / cos_phi0 - 0.5))
+    map_y = np.clip(np.floor(map_offset_y - map_scale * y / cos_phi0), first, map_height - 1 - first).astype(np.intp)
 
     # The map's own corner is its background, alpha included (Combined/Biome encode ids there).
     out = np.broadcast_to(source[0, 0], (height, width) + source.shape[2:]).copy()
@@ -3620,7 +3687,10 @@ def _render_map_png(  # noqa: C901
             colors = np.where(
                 (glacier_depth >= hydrology.GLACIER_VISIBLE_DEPTH_M)[:, None], GLACIER_COLOR_RGB, colors,
             ).astype(np.uint8)
-        _fill_rects(pixels, centers, hw_px, hh_px, colors)
+        _fill_sphere(
+            pixels, centers, hw_px, hh_px, colors, projection, view_rotation, xy,
+            lattice_fit=(scale, offset_x, offset_y),
+        )
 
     if detail_lines:
         dot_radius = NODE_DOT_RADIUS_PX * pixel_scale

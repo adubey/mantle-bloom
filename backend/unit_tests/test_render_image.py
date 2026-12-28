@@ -1622,23 +1622,130 @@ def test_render_grid_stays_gap_free_under_a_nontrivial_rotation():
     assert len(set(half_w.round(6).tolist())) > 1  # genuinely per-cell now, not one value per row
 
 
-def test_climate_grid_stays_gap_free_under_a_nontrivial_rotation():
-    """A rotation reorients the oval map's *content*, not its outer shape (Eckert4's own
-    coverage is unchanged), so identity and rotated renders should paint the same fraction of
-    the canvas -- any gap the per-cell extent fix failed to close would show up as a lower
-    non-background fraction specifically at the rotated orientation, not baked into the oval
-    shape itself the way an absolute threshold would be."""
-    world = _world(seed=8)
-    rotation = geometry.rotation_matrix(np.array([0.4, -0.5, 0.7]), 1.3)
+def _assert_polar_coverage(pixels, projection):
+    # Pixel centres on the full sphere, independent of any sampled grid bounds (#502).
+    height, width = pixels.shape[:2]
+    padding = render_image.PADDING_PX * width / render_image.REFERENCE_WIDTH_PX
+    a, b = render_image._sphere_extent(projection)[1]
+    scale = min((width / 2 - padding) / a, (height / 2 - padding) / b)
+    x = np.abs(np.arange(width) + 0.5 - width / 2) / (scale * a)
+    y = (height / 2 - np.arange(height)[:, None] - 0.5) / (scale * b)
+    if projection == "globe":
+        inside = x*x + y*y <= 1
+    else:
+        limit = 1 if projection == "behrmann" else (1 + np.sqrt(np.maximum(0, 1 - y*y))) / 2
+        inside = (np.abs(y) <= 1) & (x <= limit)
+    # In biome maps, blur can hide missing colour but alpha 255 still means no class.
+    blank = pixels[:, :, 3] == 255 if pixels.shape[2] == 4 else np.all(pixels == render_image.BACKGROUND_RGB, axis=-1)
+    assert blank[0, 0] and blank[-1, -1]
+    if projection == "globe":
+        assert blank[~inside].all()
+    for region in (inside & (y > 0.95), inside & (y < -0.95), inside):
+        assert region.any()
+        assert np.count_nonzero(blank & region) == 0
 
-    def non_background_fraction(rotation_matrix):
-        png = render_image.render_png(world, "eckert4", "temperature", 550, 306, rotation_matrix)
-        pixels = np.asarray(Image.open(io.BytesIO(png)).convert("RGB"))
-        return np.mean(np.any(pixels != np.array(render_image.BACKGROUND_RGB), axis=-1))
 
-    frac_identity = non_background_fraction(np.eye(3))
-    frac_rotated = non_background_fraction(rotation)
-    assert abs(frac_identity - frac_rotated) < 0.01
+@pytest.fixture(scope="module")
+def polar_world(_default_world_template):
+    # Share a single solved field across the render matrix (#502).
+    world = copy.deepcopy(_default_world_template)
+    climate.publish_climate(world, climate.require_climate(world))
+    return world
+
+
+def test_polar_repair_uses_the_rotated_source_and_preserves_painted_cells():
+    grid = climate_wind.cached_wind_grid(32)
+    colors = np.rint((grid.world_xyz + 1) * 127).astype(np.uint8)
+    width, height = 550, 306
+    rotation = geometry.rotation_matrix(np.array([0., 1., 0.]), np.pi / 2)
+    centers, half_px, *_ = render_image._project_healpix_grid(grid, "behrmann", rotation, width, height, 10)
+    original = np.zeros((height, width, 3), dtype=np.uint8)
+    render_image._fill_rects(original, centers, half_px, half_px, colors)
+    pixels = np.zeros_like(original)
+    render_image._fill_sphere(pixels, centers, half_px, half_px, colors, "behrmann", rotation, grid)
+    painted = np.any(original, axis=-1)
+    np.testing.assert_array_equal(pixels[painted], original[painted])
+    # The top of the map looks toward true -X, the bottom toward +X.
+    rows, cols = np.nonzero(~painted & np.any(pixels, axis=-1))
+    north = pixels[rows[rows < 45], cols[rows < 45]]
+    south = pixels[rows[rows >= height - 45], cols[rows >= height - 45]]
+    assert north.size and north[:, 0].max() < 15
+    assert south.size and south[:, 0].min() > 240
+
+
+@pytest.mark.parametrize("projection", ["behrmann", "eckert4", "globe"])
+@pytest.mark.parametrize("view", render_image.CLIMATE_VIEWS)
+@pytest.mark.parametrize("angle", [0.0, 0.67])
+def test_climate_polar_coverage(polar_world, projection, view, angle):
+    rotation = geometry.rotation_matrix(np.array([0., 1., 0.]), angle)
+    png = render_image.render_png(polar_world, projection, view, 550, 306, rotation)
+    _assert_polar_coverage(_png_array(png), projection)
+
+
+@pytest.mark.parametrize("view", ["wind", "plates", "speckle"])
+@pytest.mark.parametrize("angle", [0.0, 0.67])
+def test_behrmann_polar_coverage_at_display_size(polar_world, view, angle):
+    rotation = geometry.rotation_matrix(np.array([0., 1., 0.]), angle)
+    png = render_image.render_png(polar_world, "behrmann", view, 2200, 1222, rotation)
+    _assert_polar_coverage(_png_array(png), "behrmann")
+
+
+@pytest.mark.parametrize("view", ["resources", "soilQuality", "crustType"])
+def test_regular_map_polar_coverage_across_seam(polar_world, view):
+    # Shift by half a column, so the outermost cell is split across the map edges.
+    _, columns = render_image.biome_grid_dimensions(polar_world.climate_density)
+    rotation = geometry.rotation_matrix(np.array([0., 0., 1.]), np.pi / columns)
+    png = render_image.render_png(polar_world, "behrmann", view, 550, 306, rotation)
+    _assert_polar_coverage(_png_array(png), "behrmann")
+
+
+@pytest.mark.parametrize("view", ["biome", "combined", "elevation"])
+@pytest.mark.parametrize("native", [False, True])
+def test_public_map_polar_coverage_preserves_ids(polar_world, view, native):
+    width, height = 2200, 1222
+    if view == "elevation":
+        rotation = geometry.rotation_matrix(np.array([0., 1., 0.]), 0.67)
+    else:
+        _, columns = render_image.biome_grid_dimensions(polar_world.climate_density)
+        rotation = geometry.rotation_matrix(np.array([0., 0., 1.]), 0.98 * np.pi / columns)
+    args = ("behrmann", view, width, height, rotation)
+    if native:
+        snap = render_image.map_renderer.prepare(polar_world, render_image.MapRenderRequest(*args))
+        assert snap is not None
+        png, _ = render_image.map_renderer.render(snap)
+    else:
+        png = render_image.render_python_png(polar_world, *args)
+    _assert_polar_coverage(_png_array(png), "behrmann")
+
+
+def test_biome_seam_wraps_colour_and_class_together(polar_world, monkeypatch):
+    monkeypatch.setattr(render_image, "CELL_BLUR_RADIUS_PX", 0.0)
+    monkeypatch.setattr(render_image, "_draw_rivers", lambda image, *args, **kwargs: image)
+    grid = render_image._biome_grid(10, 20)
+    ids = np.tile(np.arange(1, 21), 10)
+    colors = np.column_stack((ids, ids + 20, ids + 40)).astype(np.uint8)
+    rotation = geometry.rotation_matrix(np.array([0., 0., 1.]), 0.98 * np.pi / 20)
+    png = render_image._encode_biome_cells(
+        polar_world, "behrmann", 550, 306, rotation, grid, colors, ids,
+    )
+    row = _png_array(png)[153]
+    # The final eastern cell wraps into the first interior pixel on the west.
+    np.testing.assert_array_equal(row[10], [20, 40, 60, 235])
+    np.testing.assert_array_equal(row[36], [1, 21, 41, 254])
+
+
+def test_polar_globe_samples_only_interior_source_rows(monkeypatch):
+    def solid_map(_, projection, view, width, height, *_args):
+        padding = render_image.PADDING_PX * width / render_image.REFERENCE_WIDTH_PX
+        cy = height / 2
+        half = (width - 2 * padding) / (2 * np.pi * 0.75)
+        pixels = np.full((height, width, 3), render_image.BACKGROUND_RGB, dtype=np.uint8)
+        pixels[np.abs(np.arange(height) + 0.5 - cy) <= half] = 255
+        return render_image._encode_image(Image.fromarray(pixels))
+
+    monkeypatch.setattr(render_image, "_render_map_png", solid_map)
+    png = render_image.render_png(None, "globe", "wind", 508, 282)
+    _assert_polar_coverage(_png_array(png), "globe")
 
 
 def test_rotation_arc_direction_mirrors_when_omega_sign_flips():
