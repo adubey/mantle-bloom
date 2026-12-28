@@ -132,3 +132,28 @@ the re-run: the same two saves and control commit, all four arms run again, 110 
 years so that one scheduled full solve falls inside the run. Limits are unchanged: median step at
 least 0.6 s faster, mean SST RMSE at most 0.3 °C, mean current RMSE at most 10%. The earlier
 results above are for the 5-step / 50,000-year schedule.
+
+### Results: 1 Myr refresh
+
+`ab-1myr-earth.json`, `ab-1myr-mature.json`.
+
+| measure | Earth control | Earth branch | mature control | mature branch | limit |
+|---|---:|---:|---:|---:|---|
+| median step time (s) | 11.49 | 10.06 | 13.46 | 12.06 | at least 0.6 s faster |
+| full ocean solves in 110 steps | 110 | 2 | 110 | 3 | |
+| SST RMSE, mean (°C) | | 0.18 | | 0.15 | at most 0.3 |
+| current RMSE, mean (share of RMS) | | 12.4% | | 14.3% | at most 10% |
+| land air temperature RMSE (°C) | | 0.25 | | 0.07 | none |
+| mean land rain (mm/yr) | 810 | 804 | 1949 | 1932 | none |
+| land rain RMSE by cell (mm/yr) | | 76 | | 67 | none |
+
+Speed and SST pass. **The current limit fails on both worlds.** The error climbs along each chain of
+reused steps (about 5% at 100 kyr, 9% at 200 kyr, 12% at 300 kyr, 18 to 23% just before 1 Myr) and
+drops at each full solve. The mature world's extra full solve is the early trigger at step 3.
+
+Checked after seeing that failure, so it does not change the result above
+(`bin/debug/ocean_spinup_length.py`, inputs of one captured step held fixed). Against a 20-year
+spin-up, the 180-day full solve is 23% (Earth) and 27% (mature) off in current; 1,180 days, which
+100 reused steps amount to, is 14% and 13% off. So the reference is the less settled of the two,
+and each scheduled full solve steps back from the settled ocean. The test holds winds and coasts
+fixed, so it does not show that a real chain tracks a changing ocean.
