@@ -63,7 +63,8 @@ def test_each_level_is_rendered_once(lesson_dir):
     lesson = _store(lesson_dir, recording).sea_level()
     for level in (30, 40, 30, 40, 30):
         lesson.frame(level)
-    assert calls == [(level, "eckert4", "elevation", 1100, 611) for level in (30, 40)]
+    assert calls == [(level, "eckert4", "elevation", lesson_params.SEA_LEVEL_LESSON_WIDTH,
+                      lesson_params.SEA_LEVEL_LESSON_HEIGHT) for level in (30, 40)]
 
 
 def test_a_store_with_no_renderer_is_a_wiring_error_not_a_missing_save(lesson_dir):

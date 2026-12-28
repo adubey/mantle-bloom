@@ -79,55 +79,109 @@ def _reaching(deps: dict[str, set[str]], target: str) -> set[str]:
     return found
 
 
-def _assignments(tree: ast.AST) -> dict[str, list[ast.expr]]:
-    """Every value a plain name is given anywhere in the file, scopes merged."""
-    found: dict[str, list[ast.expr]] = {}
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Assign):
-            targets = node.targets
-        elif isinstance(node, (ast.AnnAssign, ast.AugAssign)):
-            targets = [node.target]
-        else:
-            continue
-        for target in targets:
-            if isinstance(target, ast.Name) and node.value is not None:
-                found.setdefault(target.id, []).append(node.value)
-    return found
+SCOPES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)
+Env = dict[str, list[ast.expr]]
+# the `subprocess` functions that take the whole command as their first argument
+RUNNERS = {"run", "Popen", "call", "check_call", "check_output"}
 
 
-def _texts(node: ast.expr, assigned: dict[str, list[ast.expr]], seen: frozenset[str] = frozenset()) -> list[str]:
+def _scope_nodes(scope: ast.AST) -> list[ast.AST]:
+    """The nodes of one scope in source order, leaving nested functions and classes to their own."""
+    found: list[ast.AST] = []
+    pending = list(ast.iter_child_nodes(scope))
+    while pending:
+        node = pending.pop()
+        found.append(node)
+        if not isinstance(node, SCOPES):
+            pending += ast.iter_child_nodes(node)
+    return sorted(found, key=lambda n: (getattr(n, "lineno", 0), getattr(n, "col_offset", 0)))
+
+
+def _assignments(nodes: list[ast.AST], outer: Env) -> Env:
+    """What each plain name can hold in a scope: every value assigned to it, `+=` appended to each."""
+    local: Env = {}
+    for node in nodes:
+        if isinstance(node, ast.AugAssign) and isinstance(node.target, ast.Name):
+            before = local.get(node.target.id) or outer.get(node.target.id, [])
+            local[node.target.id] = [ast.BinOp(value, node.op, node.value) for value in before] or [node.value]
+        elif isinstance(node, (ast.Assign, ast.AnnAssign)) and node.value is not None:
+            for target in node.targets if isinstance(node, ast.Assign) else [node.target]:
+                if isinstance(target, ast.Name):
+                    local.setdefault(target.id, []).append(node.value)
+    return {**outer, **local}
+
+
+def _texts(node: ast.expr, env: Env, seen: frozenset[str] = frozenset()) -> list[str]:
     """What a string expression can be, as far as the file says; "x" stands for the rest."""
     if isinstance(node, ast.Constant) and isinstance(node.value, str):
         return [node.value]
     if isinstance(node, ast.JoinedStr):
-        parts = []
+        found = [""]
         for value in node.values:
             if isinstance(value, ast.Constant):
-                parts.append(value.value)
-                continue
-            text = _texts(value.value, assigned, seen)[0]
-            # `{path!r}` supplies its own quotes; without them the rebuilt source doesn't parse
-            parts.append(repr(text) if value.conversion == ord("r") else text)
-        return ["".join(parts)]
+                texts = [value.value]
+            else:
+                texts = _texts(value.value, env, seen)
+                # `{path!r}` supplies its own quotes; without them the rebuilt source doesn't parse
+                texts = [repr(t) for t in texts] if value.conversion == ord("r") else texts
+            found = [a + b for a in found for b in texts]
+        return found
     if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
-        return [a + b for a in _texts(node.left, assigned, seen) for b in _texts(node.right, assigned, seen)]
+        return [a + b for a in _texts(node.left, env, seen) for b in _texts(node.right, env, seen)]
     if isinstance(node, ast.Name) and node.id not in seen:
-        values = [t for v in assigned.get(node.id, []) for t in _texts(v, assigned, seen | {node.id})]
+        values = [t for v in env.get(node.id, []) for t in _texts(v, env, seen | {node.id})]
         if values:
             return values
     return ["x"]
 
 
+def _argvs(node: ast.expr, env: Env, seen: frozenset[str] = frozenset()) -> list[list[ast.expr]]:
+    """The argument lists a command expression can be."""
+    if isinstance(node, (ast.List, ast.Tuple)):
+        return [list(node.elts)]
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+        return [a + b for a in _argvs(node.left, env, seen) for b in _argvs(node.right, env, seen)]
+    if isinstance(node, ast.Name) and node.id not in seen:
+        return [argv for v in env.get(node.id, []) for argv in _argvs(v, env, seen | {node.id})]
+    return []
+
+
+def _commands(call: ast.Call, imported: set[str], env: Env) -> list[list[ast.expr]]:
+    """The argument lists `call` starts a process with; none if it doesn't start one."""
+    func = call.func
+    if isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name):
+        owner, name = func.value.id, func.attr
+    else:
+        owner, name = None, func.id if isinstance(func, ast.Name) else None
+    if name == "create_subprocess_exec":
+        return [list(call.args)]
+    if name not in RUNNERS or not (owner == "subprocess" or (owner is None and name in imported)):
+        return []
+    args = call.args[:1] or [k.value for k in call.keywords if k.arg == "args"]
+    return [argv for arg in args for argv in _argvs(arg, env)]
+
+
 def _command_sources(tree: ast.AST) -> list[str]:
-    """The Python source each `[..., "-c", source, ...]` command in the file would run."""
-    assigned = _assignments(tree)
-    found = []
-    for node in ast.walk(tree):
-        if not isinstance(node, (ast.List, ast.Tuple)):
-            continue
-        for flag, source in zip(node.elts, node.elts[1:]):
-            if isinstance(flag, ast.Constant) and flag.value == "-c":
-                found += _texts(source, assigned)
+    """The Python source each subprocess command with a `-c` argument in the file would run."""
+    imported = {
+        alias.asname or alias.name
+        for node in ast.walk(tree) if isinstance(node, ast.ImportFrom) and node.module == "subprocess"
+        for alias in node.names
+    }
+    found: list[str] = []
+    pending: list[tuple[ast.AST, Env]] = [(tree, {})]
+    while pending:
+        scope, outer = pending.pop()
+        nodes = _scope_nodes(scope)
+        env = _assignments(nodes, outer)
+        pending += [(node, env) for node in nodes if isinstance(node, SCOPES)]
+        for node in nodes:
+            if not isinstance(node, ast.Call):
+                continue
+            for argv in _commands(node, imported, env):
+                for flag, source in zip(argv, argv[1:]):
+                    if isinstance(flag, ast.Constant) and flag.value == "-c":
+                        found += _texts(source, env)
     return found
 
 

@@ -509,7 +509,15 @@ def boundary_repo(fake_repo) -> Path:
            "from app import hosted_worker\n"
            "from app.phase_budget_diagnostics import main  # from app import main\n"
            'NOTE = "the hosted process imports app.main"\n'
-           'expected = "from app import hosted"\n')
+           'expected = "from app import hosted"\n'
+           'argv = ["python", "-c", "from app import hosted"]\n'
+           "def test_other():\n"
+           "    import subprocess\n"
+           "    code = 'from app import hosted'\n"
+           "def test_run():\n"
+           "    import subprocess, sys\n"
+           "    code = 'print(1)'\n"
+           "    subprocess.run([sys.executable, '-c', code])\n")
     return fake_repo
 
 
@@ -547,6 +555,14 @@ def test_import_boundaries_accept_the_allowed_imports(boundary_repo):
     ("unit_tests/test_a.py", _command('CODE = "import sys\\n"\nCODE += "from app import hosted"'), "test_a.py loads app.hosted"),
     ("unit_tests/test_a.py", _command('CODE = """\\n    from app import main\\n"""'), "test_a.py loads app.main"),
     ("unit_tests/test_a.py", _command('CODE = "from app.sub.wiring import x"'), "test_a.py loads app.hosted through sub.wiring"),
+    ("unit_tests/test_a.py", _command('CODE = "from app import "\nCODE += "hosted"'), "test_a.py loads app.hosted"),
+    ("unit_tests/test_a.py", "import subprocess, sys\n"
+     "def test_a():\n    name = 'os'\n    subprocess.run([sys.executable, '-c', f'import {name}'])\n"
+     "def test_b():\n    name = 'app.hosted'\n    subprocess.run([sys.executable, '-c', f'import {name}'])\n",
+     "test_a.py loads app.hosted"),
+    ("unit_tests/test_a.py", "from subprocess import check_output\nimport sys\n"
+     "command = [sys.executable] + ['-c', 'from app import hosted']\ncheck_output(args=command)\n",
+     "test_a.py loads app.hosted"),
     ("unit_tests/test_a.py", "def broken(:\n", "test_a.py does not parse"),
     ("app/store.py", "def broken(:\n", "app/store.py does not parse"),
 ])
