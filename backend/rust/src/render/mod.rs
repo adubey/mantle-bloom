@@ -92,7 +92,10 @@ fn render_task<T: Send>(work: impl FnOnce() -> T + Send) -> T {
 
 #[pyfunction]
 pub fn render_pool_threads() -> usize {
-    render_pool().map_or_else(rayon::current_num_threads, rayon::ThreadPool::current_num_threads)
+    render_pool().map_or_else(
+        crate::compute_threads::simulation_pool_threads,
+        rayon::ThreadPool::current_num_threads,
+    )
 }
 
 #[pyfunction]

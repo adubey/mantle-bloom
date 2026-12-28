@@ -444,8 +444,9 @@ owner holds the world, and guest renders get `503` after waiting 10 s.
 [Launch options](../README.md#choosing-a-thread-count) apply to the process. They never
 enter a saved world. [thread_options.py](../backend/app/thread_options.py) sets native
 environment variables before the simulator starts. Desktop and offline CLIs parse their
-override first. Hosted workers inherit the parent's environment. The worker verifies
-Rayon's initialized count and logs the explicit setting on startup. Use `python -m app.compute_threads`
+override first. Hosted workers inherit the parent's environment. The worker reads the initialized
+Rayon pool size through [compute_threads.rs](../backend/rust/src/compute_threads.rs)
+and checks it against the requested count before logging the setting. Use `python -m app.compute_threads`
 with the backend on the import path to inspect both initialized pool sizes in a
 fresh process. Use the offline launcher for scripts that load NumPy first.
 

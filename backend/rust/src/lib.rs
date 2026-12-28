@@ -2,6 +2,7 @@ mod cfd;
 mod climate;
 mod climate_wind;
 mod column_wind;
+mod compute_threads;
 mod distance;
 mod generation;
 mod eustasy;
@@ -25,16 +26,11 @@ mod tectonics;
 
 use pyo3::prelude::*;
 
-#[pyfunction]
-fn simulation_pool_threads() -> usize {
-    rayon::current_num_threads()
-}
-
 #[pymodule]
 fn mantle_bloom_rust(m: &Bound<'_, PyModule>) -> PyResult<()> {
     // Bump alongside app/_native.py for incompatible signature changes (#1354).
     m.add("API_VERSION", 5)?;
-    m.add_function(wrap_pyfunction!(simulation_pool_threads, m)?)?;
+    m.add_function(wrap_pyfunction!(compute_threads::simulation_pool_threads, m)?)?;
     m.add_function(wrap_pyfunction!(lfpm::solve_lfpm_rs, m)?)?;
     m.add_class::<ocean::OceanSolver>()?;
     m.add_function(wrap_pyfunction!(ocean::ocean_backend_name, m)?)?;
