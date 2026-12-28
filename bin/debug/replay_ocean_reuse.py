@@ -48,6 +48,8 @@ def run(args) -> None:
                            ("rain", c.precipitation_mm), ("air", c.air_temperature_c), ("ocean_mask", c.is_ocean)):
             fields[key].append(np.asarray(value, dtype=np.float32))
         print(f"step {step + 1}: {fields['seconds'][-1]:.1f} s, ocean {fields['days'][-1]:.0f} d", flush=True)
+        if (step + 1) % 10 and step + 1 < args.steps:
+            continue
         args.out.parent.mkdir(parents=True, exist_ok=True)
         np.savez_compressed(args.out, lat=c.lat_deg, **{k: np.array(v) for k, v in fields.items()})
 

@@ -657,7 +657,7 @@ def solve_ocean_climate(
         params = replace(params, tidal_diffusivity_m2_s=tidal_diffusivity_m2_s)
     state = ocean_reuse.solve(
         mesh, wind_e[mesh.wet_indices], wind_n[mesh.wet_indices], sst_eq,
-        reuse if reuse is not None else OceanReuse(None, 0, 0.0),
+        reuse if reuse is not None else OceanReuse(None, 0.0),
         omega_rad_s=planet.angular_velocity_rad_s(world, "wind"), params=params, deep_temp_c=deep_temp,
     )
 
@@ -777,7 +777,7 @@ def compute_climate(
     # (generation, load, edits, displays) solves in full (#1421).
     ocean_carry = OceanReuse(
         getattr(world.climate_cache, "ocean_memory", None) if reuse_ocean else None,
-        getattr(world, "steps_taken", 0), world.elapsed_years,
+        world.elapsed_years,
     )
     ocean_solution = solve_ocean_climate(
         world, seasonal,

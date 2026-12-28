@@ -124,3 +124,11 @@ The accuracy limits were met. The speed limit was not shown: step times in these
 8.5 to 20 s, far more than the roughly 1 s being measured, with the machine under memory pressure
 at the end. The cause of the spread was not established. In the offline scoring a full solve took
 1 to 1.3 s and a 10-day solve 50 to 75 ms. At most 38 climate cells differ in land or ocean.
+
+## Refresh after 1 Myr (preregistration)
+
+The project owner raised the schedule to 1 Myr, and the 5-step limit went with it. Written before
+the re-run: the same two saves and control commit, all four arms run again, 110 steps of 10,000
+years so that one scheduled full solve falls inside the run. Limits are unchanged: median step at
+least 0.6 s faster, mean SST RMSE at most 0.3 °C, mean current RMSE at most 10%. The earlier
+results above are for the 5-step / 50,000-year schedule.

@@ -17,9 +17,8 @@ from scipy.sparse.csgraph import connected_components
 
 from . import ocean
 
-# A full solve every fifth step, or sooner once this much time has passed since the last one.
-REFRESH_STEPS = 5
-REFRESH_YEARS = 50_000.0
+# A full solve once this much time has passed since the last one, however many steps that took.
+REFRESH_YEARS = 1_000_000.0
 # Simulated days integrated on top of a carried state.
 CORRECTION_DAYS = 10.0
 # Early refresh, all measured against the last full solve. Ordinary 10,000-year steps move up to
@@ -49,7 +48,6 @@ class OceanMemory:
     sst_c: np.ndarray
     sst_eq_c: np.ndarray
     # The last full solve.
-    full_step: int
     full_elapsed_years: float
     full_wet_indices: np.ndarray
     full_wind_east: np.ndarray
@@ -63,7 +61,6 @@ class OceanReuse:
     `memory` is what the solve leaves behind."""
 
     previous: OceanMemory | None
-    step: int
     elapsed_years: float
     memory: OceanMemory | None = None
     # Why the solve was full (None: it reused).
@@ -111,8 +108,7 @@ def refresh_reason(
         mesh.nside, mesh.planet_radius_m, omega_rad_s, tidal_diffusivity_m2_s,
     ):
         return "solver setup changed"
-    steps = reuse.step - m.full_step
-    if not 0 <= steps < REFRESH_STEPS or reuse.elapsed_years - m.full_elapsed_years >= REFRESH_YEARS:
+    if not 0.0 <= reuse.elapsed_years - m.full_elapsed_years < REFRESH_YEARS:
         return "schedule"
     changed = np.setxor1d(m.full_wet_indices, mesh.wet_indices).size
     if changed > MAX_WET_CHANGE * m.full_wet_indices.size:
@@ -196,11 +192,11 @@ def solve(
         include_surface_velocity=True, **start,
     )
     full = (
-        dict(full_step=reuse.step, full_elapsed_years=reuse.elapsed_years, full_wet_indices=mesh.wet_indices,
+        dict(full_elapsed_years=reuse.elapsed_years, full_wet_indices=mesh.wet_indices,
              full_wind_east=wind_east, full_wind_north=wind_north, full_sst_eq_c=sst_eq_c)
         if reason else
         {name: getattr(previous, name) for name in (
-            "full_step", "full_elapsed_years", "full_wet_indices", "full_wind_east", "full_wind_north",
+            "full_elapsed_years", "full_wet_indices", "full_wind_east", "full_wind_north",
             "full_sst_eq_c",
         )}
     )

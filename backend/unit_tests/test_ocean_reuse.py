@@ -22,9 +22,9 @@ def _inputs(mask):
     return mesh, wind_e, wind_n, sst_eq
 
 
-def _solve(mask, previous, step, years=None, wind_scale=1.0):
+def _solve(mask, previous, years, wind_scale=1.0):
     mesh, wind_e, wind_n, sst_eq = _inputs(mask)
-    reuse = ocean_reuse.OceanReuse(previous, step, 10_000.0 * step if years is None else years)
+    reuse = ocean_reuse.OceanReuse(previous, years)
     state = ocean_reuse.solve(
         mesh, wind_scale * wind_e, wind_n, sst_eq, reuse, omega_rad_s=OMEGA,
         params=ocean.CLIMATE_OCEAN_PARAMS, deep_temp_c=sst_eq - 5.0,
@@ -37,26 +37,24 @@ def _open_ocean():
     return ~((np.abs(np.degrees(grid.lat_rad)) < 50) & (np.abs(np.degrees(grid.lon_rad) - 90) < 30))
 
 
-def test_every_fifth_step_and_long_gaps_solve_in_full():
+def test_a_full_solve_follows_the_years_not_the_step_count():
     mask = _open_ocean()
     memory, reasons = None, []
-    for step in range(7):
-        _, reuse = _solve(mask, memory, step, years=1_000.0 * step)
+    for years in [1_000.0 * step for step in range(8)] + [ocean_reuse.REFRESH_YEARS, 1.001 * ocean_reuse.REFRESH_YEARS]:
+        _, reuse = _solve(mask, memory, years)
         memory = reuse.memory
         reasons.append(reuse.refresh)
-    assert reasons == ["no previous solution", None, None, None, None, "schedule", None]
-    _, late = _solve(mask, memory, 7, years=memory.full_elapsed_years + ocean_reuse.REFRESH_YEARS)
-    assert late.refresh == "schedule"
+    assert reasons == ["no previous solution"] + [None] * 7 + ["schedule", None]
 
 
 def test_changed_inputs_force_a_full_solve():
     mask = _open_ocean()
-    _, first = _solve(mask, None, 0)
-    _, windy = _solve(mask, first.memory, 1, wind_scale=1.5)
+    _, first = _solve(mask, None, 0.0)
+    _, windy = _solve(mask, first.memory, 10_000.0, wind_scale=1.5)
     assert windy.refresh == "wind changed"
     flooded = mask.copy()
     flooded[np.flatnonzero(~mask)] = True
-    _, wet = _solve(flooded, first.memory, 1)
+    _, wet = _solve(flooded, first.memory, 10_000.0)
     assert wet.refresh == "coastline changed"
 
 
@@ -72,7 +70,7 @@ def test_a_basin_split_is_noticed():
 
 def test_a_new_coast_carries_the_rest_unchanged_and_fills_new_water():
     mask = _open_ocean()
-    state, first = _solve(mask, None, 0)
+    state, first = _solve(mask, None, 0.0)
     changed = mask.copy()
     changed[np.flatnonzero(~mask)[0]] = True  # one cell floods
     changed[np.flatnonzero(mask)[0]] = False  # one dries
@@ -96,6 +94,6 @@ def test_a_saved_world_keeps_the_refresh_schedule_and_solution(climate_on):
     memory = world.climate_cache.ocean_memory
 
     loaded = persistence.load_world_bytes(persistence.save_world_bytes(world)).climate_cache.ocean_memory
-    assert (loaded.full_step, loaded.full_elapsed_years) == (memory.full_step, memory.full_elapsed_years)
+    assert loaded.full_elapsed_years == memory.full_elapsed_years
     for name in ("wet_indices", "eta_m", "u_n", "sst_c", "full_wind_east"):
         np.testing.assert_array_equal(getattr(loaded, name), getattr(memory, name))
