@@ -1,0 +1,9 @@
+# Parallel work inside a world step
+
+## Measurement plan for #1403
+
+Profile unchanged main `2439bad0` on the two [mapping cache inputs and exact references](../exploration-lake-mapping-cache/README.md). Use generated seed 2095303944 for four steps and Earth seed 1 for two. Reload in a fresh process per run. Preserve saved densities, diagnostic wind, zero groundwater share, resolve modes, 50-year lake and 250-year glacier slices, 10 kyr steps, hash seed zero and release Rust. Time the cancellable step including staging, excluding rendering and exact verification. Report process and caller CPU, elapsed time and peak RSS. Require zero checkpoint differences in canonical manifest except the prepass timer and in all array payloads including budgets and routing. Check decoded RGB separately.
+
+Expect 8–10 and 14–17 seconds per step respectively, with about 3–5% variation and about one third in lakes. Compare automatic settings to requested 1 and 4 workers per parallel region in forward then reverse order, one run at a time. Expect one worker to cost at least 10% over automatic, four to be within 10%. Differences within the larger relative range are inconclusive. No model changes.
+
+In a separate instrumented replay per save, build the potential receiver graph per pass, count real transfers, cycles, deferrals and active-set changes, and schedule connected components by measured body time at 1, 2, 4 and 8 workers. Expect components small enough for at least 2× scaling of body work at four workers before overhead. Estimate sensitivity to ordered serial bookkeeping, dispatch and data movement. Recommend a bounded performance experiment only if a plausible scenario saves over 5% of total step time on both inputs beyond measured spread. Preserve pass boundaries and exact accounting regardless of speed.
