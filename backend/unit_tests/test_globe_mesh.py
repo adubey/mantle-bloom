@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 from app import globe_mesh, globe_mesh_core, plates, render_image
-from app.hydroclimate import biomes, hydrology
+from app.hydroclimate import biomes, climate, hydrology
 from app.world import World, generate_world
 from .quad_fixtures import node_points, quad_plate
 
@@ -104,6 +104,104 @@ def test_elevation_attributes_line_up_with_the_node_order(small_world):
         assert attributes[name].dtype == np.dtype(dtype)
 
 
+def _rain_source(nside=32):
+    lat, lon, _ = climate._build_grid(90, 180)
+    rain = np.full((90, 180), 420.0)
+    return SimpleNamespace(
+        lat_deg=lat, lon_deg=lon, precipitation_mm=rain, is_ocean=np.zeros_like(rain, dtype=bool),
+        moisture_history=SimpleNamespace(moisture_nside=nside),
+        forcing=climate.ClimateForcing(23.5, 1, 1, 1, 1, 1, 1),
+    )
+
+
+def test_display_rain_uses_moisture_scale_wraps_and_preserves_poles():
+    source = _rain_source()
+    source.precipitation_mm[:, 0] = 900
+    source.precipitation_mm[0] = 1200
+    source.precipitation_mm[-1] = 300
+    original = source.precipitation_mm.copy()
+    rain = globe_mesh._display_rain(source)
+    assert 420 < rain[45, -1] == rain[45, 1] < rain[45, 0] < 900
+    assert rain[0].min() > 1000 and rain[-1].max() < 400
+    source.moisture_history.moisture_nside = 16
+    assert globe_mesh._display_rain(source)[45, 0] < rain[45, 0]
+    for history in (None, SimpleNamespace(moisture_nside=None), SimpleNamespace(moisture_nside=0)):
+        source.moisture_history = history
+        np.testing.assert_array_equal(globe_mesh._display_rain(source), rain)
+    np.testing.assert_array_equal(source.precipitation_mm, original)
+
+
+def _land_texture(monkeypatch, source, lat, lon, ids, temp):
+    shape = ids.shape
+    ocean = np.isin(ids, list(biomes.OCEAN_IDS))
+    depth = np.zeros(shape)
+    lake = np.zeros(shape, dtype=bool)
+    depth[0, 0], lake[0, 1] = 100, True
+    sea = SimpleNamespace(perennial=np.zeros_like(lake), temperature_c=np.zeros(shape))
+    ice = render_image._SurfaceIce(depth, lake, sea)
+    air = np.full(shape, temp)
+    fields = (lat, lon, None, depth, ocean, air, air, None, None, ice, None, None)
+    monkeypatch.setattr(render_image, "biome_grid_dimensions", lambda _: shape)
+    monkeypatch.setattr(render_image, "_classify_biome_grid", lambda *_a, **_kw: (
+        fields, ids.ravel(), np.ones(ids.size), ids.ravel(),
+    ))
+    return globe_mesh.biome_attributes(_fake_world(climate_cache=source), None)
+
+
+def test_tessellated_land_colours_cross_seasonal_threshold_without_an_id_step(monkeypatch):
+    source = _rain_source()
+    lat, lon = np.array([38., 37.53, 37.31]), np.array([-179.9, -20., 20., 179.9])
+    ids = np.full((3, 4), biomes.koppen_index("BSh"))
+    ids[2] = biomes.koppen_index("Cfa")
+    ids[0, :2] = biomes.ICE_CAP
+    grids = _land_texture(monkeypatch, source, lat, lon, ids, 19.)
+    rgb = grids["biome_land_rgb"].astype(float)
+    assert np.linalg.norm(rgb[1] - rgb[2], axis=1).max() < 5
+    np.testing.assert_array_equal(grids["biome_land_id"][..., 0], ids + 1)
+    np.testing.assert_array_equal(grids["biome_ocean_rgb"], biomes.BIOME_COLORS[ids])
+    assert np.all(rgb[0, :2] == biomes.BIOME_COLORS[biomes.ICE_CAP])
+    np.testing.assert_array_equal(rgb[1:, 0], rgb[1:, -1])
+
+
+def test_warm_dry_transition_retains_a_gradual_colour_change(monkeypatch):
+    source = _rain_source()
+    source.precipitation_mm[:] = np.linspace(640, 1000, 180)
+    ids = np.full((2, 180), biomes.koppen_index("BSh"))
+    ids[0, :2] = biomes.ICE_CAP
+    ids[:, 90:] = biomes.koppen_index("Aw")
+    grids = _land_texture(monkeypatch, source, np.array([14., 12.]), source.lon_deg, ids, 27.)
+    # Through the 820 mm/year warm aridity threshold, the hard ID jumps but the red
+    # channel should change progressively from the drier to the wetter palette.
+    red = grids["biome_land_rgb"][1, 30:-30, 0].astype(int)
+    assert red[0] > red[-1] + 20
+    assert np.abs(np.diff(red)).max() < 5
+
+
+def test_coastal_and_island_colours_use_only_land_rain_and_saved_forcing(monkeypatch):
+    source = _rain_source()
+    source.forcing = climate.ClimateForcing(31, 0.75, 1.2, 1, 1, 1, 1, eccentricity=0.2, perihelion_sin_mean=0.6)
+    source.is_ocean[:] = True
+    source.is_ocean[39, 0] = False
+    lat, lon = np.array([13., 11.]), np.array([-180., -178., 0., 179.9])
+    ocean_id = min(biomes.OCEAN_IDS)
+    ids = np.array([[biomes.ICE_CAP, biomes.ICE_CAP, ocean_id, ocean_id], [3, 3, 3, 3]])
+    source.precipitation_mm[source.is_ocean] = 5000
+    source.precipitation_mm[39, 0] = 820
+    grids = _land_texture(monkeypatch, source, lat, lon, ids, 27.)
+    rain = np.full(4, 820.)
+    weights = biomes.classify_koppen_soft(
+        np.full(4, 27.), rain, np.full(4, 11.), biomes.grid_continentality(ids == ocean_id)[1],
+        axial_tilt_deg=31, **source.forcing.seasonal_kwargs("land"),
+    )
+    np.testing.assert_array_equal(grids["biome_land_rgb"][1], np.rint(weights.T @ biomes.BIOME_COLORS))
+    assert np.all(grids["biome_ocean_rgb"] == biomes.BIOME_COLORS[ocean_id])
+    assert np.all(grids["biome_ocean_id"] == ocean_id + 1)
+    np.testing.assert_allclose(globe_mesh._display_rain(source), 820.)
+    source.is_ocean[:] = True
+    fallback = _land_texture(monkeypatch, source, lat, lon, ids, 27.)
+    assert np.all(fallback["biome_land_rgb"][1] == biomes.BIOME_COLORS[3])
+
+
 def test_biome_attributes_send_land_and_ocean_colour_grids(monkeypatch):
     height, width = 18, 36
     _rows, cols = np.indices((height, width))
@@ -114,7 +212,9 @@ def test_biome_attributes_send_land_and_ocean_colour_grids(monkeypatch):
         render_image, "_classify_biome_grid",
         lambda _world, **_kw: (None, ids.reshape(-1), np.ones(height * width), ids.reshape(-1)),
     )
-    grids = globe_mesh.biome_attributes(_fake_world(), None)
+    source = _rain_source()
+    source.is_ocean[:] = True
+    grids = globe_mesh.biome_attributes(_fake_world(climate_cache=source), None)
     land, ocean = grids["biome_land_rgb"], grids["biome_ocean_rgb"]
     assert land.shape == ocean.shape == (height, width, 3) and land.dtype == np.uint8
     # Each grid is its own side's colour everywhere: the land grid's ocean half takes the
@@ -125,8 +225,6 @@ def test_biome_attributes_send_land_and_ocean_colour_grids(monkeypatch):
 
 
 def test_combined_attributes_sample_per_vertex_biome_shade_and_keep_unshaded_grids(monkeypatch):
-    from app.hydroclimate import climate
-
     height, width = 18, 36
     _rows, cols = np.indices((height, width))
     ocean_id = min(biomes.OCEAN_IDS)
@@ -161,7 +259,9 @@ def test_combined_attributes_sample_per_vertex_biome_shade_and_keep_unshaded_gri
             "flags": np.zeros(4, np.uint8), "sea_ice_cover": np.zeros(4, np.uint8),
         },
     )
-    attrs = globe_mesh.combined_attributes(_fake_world(), mesh)
+    source = _rain_source()
+    source.is_ocean[:] = True
+    attrs = globe_mesh.combined_attributes(_fake_world(climate_cache=source), mesh)
     # Grids stay unshaded, matching the Biome view.
     assert np.all(attrs["biome_land_rgb"] == biomes.BIOME_COLORS[land_id])
     assert np.all(attrs["biome_ocean_rgb"] == biomes.BIOME_COLORS[ocean_id])
@@ -178,7 +278,17 @@ def test_combined_attributes_sample_per_vertex_biome_shade_and_keep_unshaded_gri
 
 def test_combined_attributes_combine_elevation_and_biome_sections(climate_world):
     mesh = globe_mesh.globe_mesh(climate_world)
+    current = climate.require_climate(climate_world)
+    arrays_to_preserve = [current.precipitation_mm, current.biome_ids]
+    if current.moisture_history is not None:
+        arrays_to_preserve.append(current.moisture_history.rain_mm)
+    originals = [a.copy() for a in arrays_to_preserve]
     attributes = globe_mesh.field_attributes(climate_world, mesh, "combined")
+    biome = globe_mesh.biome_attributes(climate_world, mesh)
+    for key in ("biome_land_rgb", "biome_ocean_rgb", "biome_land_id", "biome_ocean_id"):
+        np.testing.assert_array_equal(attributes[key], biome[key])
+    for original, array in zip(originals, arrays_to_preserve, strict=True):
+        np.testing.assert_array_equal(original, array)
     payload = globe_mesh.encode(climate_world, "combined", mesh, attributes, world_id="combo")
     header, arrays = decode(payload)
     assert header["field"] == "combined"
@@ -255,8 +365,6 @@ def test_encode_rejects_an_unknown_field():
 def test_node_selection_and_terrain_flags_match_each_modes_baseline(mode, expected):
     # Captured at b65af81f (#1374). All twelve nodes share one coarse pixel,
     # but the 50 km relief search still distinguishes the plain from the ridge.
-    from app.hydroclimate import climate
-
     plate = quad_plate(1, rows=range(3), n=240, elevation=np.tile([-10., 100., 120., 800.], 3))
     world = World(seed=1, plates=[plate], node_cloud_resample_mode=mode)
     xyz = node_points(plate)[[11, 0, 1, 5, 7, 0]]

@@ -23,6 +23,7 @@ from collections import OrderedDict
 from typing import TYPE_CHECKING
 
 import numpy as np
+from scipy.ndimage import gaussian_filter1d
 
 from . import geometry, globe_mesh_core, node_sampling, render_image
 from .globe_mesh_core import (
@@ -165,26 +166,88 @@ def _terrain_flags(world: World) -> np.ndarray:
     )
 
 
+# Bound the 41 membership planes and intermediate arrays even at the highest map detail.
+_LAND_COLOUR_BATCH = 32_768
+
+
+def _display_rain(current: climate.ClimateFields) -> np.ndarray:
+    """Reconstruct a display field across the moisture solver's cell edges (#1392).
+
+    The model keeps its conservative rain transfer. Filter rainfall and land support
+    together, including offshore, so bilinear sampling cannot pull in ocean rain.
+    """
+    history = getattr(current, "moisture_history", None)
+    nside = getattr(history, "moisture_nside", None)
+    if not isinstance(nside, (int, np.integer)) or nside <= 0:
+        nside = 32  # Both production moisture grids use 32. Older saves omit it.
+    # Half a typical HEALPix cell width in radians, independent of texture resolution.
+    sigma = 0.5 * np.sqrt(4 * np.pi / (12 * nside**2))
+    rain = current.precipitation_mm
+    cosine = np.cos(np.deg2rad(current.lat_deg))
+    area = cosine[:, None] * ~current.is_ocean
+    pair = np.stack((area * rain, area))
+    gaussian_filter1d(pair, sigma * rain.shape[0] / np.pi, axis=1, mode="constant", output=pair)
+    # Bound the longitudinal footprint near the poles. Latitude never wraps.
+    widths = sigma * rain.shape[1] / (2 * np.pi * np.maximum(cosine, 0.1))
+    for row, width in enumerate(widths):
+        band = pair[:, row]
+        gaussian_filter1d(band, width, axis=1, mode="wrap", output=band)
+    total, support = pair
+    valid = support > 0
+    np.divide(total, support, out=total, where=valid)
+    # A fine-grid island may have no nearby climate land sample.
+    return fill_from_nearest(total, valid)
+
+
+def _colour_land(world: World, current: climate.ClimateFields, fields: tuple, rgb: np.ndarray) -> None:
+    """Paint continuous land colours while leaving the hard classification intact (#1392)."""
+    if current.is_ocean.all():
+        return  # No land rainfall to reconstruct. Keep the original blend.
+    lat, lon, _xyz, _bed, ocean, air, sst, _rain, _lake, ice, _sea, _hill = fields
+    climate_ocean = ocean & (ice.glacier_depth_m == 0)
+    land = np.flatnonzero(~(climate_ocean | ice.glacier | ice.lake))
+    if not land.size:
+        return
+    rain = render_image._bilinear_resample(
+        _display_rain(current), current.lat_deg, current.lon_deg, lat, lon,
+    )
+    temperature = ice.temperature(air, sst, ocean)
+    inland = biomes.grid_continentality(climate_ocean)
+    forcing = climate.forcing_for_fields(world, current)
+    for start in range(0, land.size, _LAND_COLOUR_BATCH):
+        cells = land[start:start + _LAND_COLOUR_BATCH]
+        weights = biomes.classify_koppen_soft(
+            temperature.flat[cells], rain.flat[cells], lat[cells // len(lon)], inland.flat[cells],
+            axial_tilt_deg=forcing.effective_axial_tilt_deg, **forcing.seasonal_kwargs("land"),
+        )
+        # A minimum share for the winning class would restore the sharp latitude stripes.
+        rgb[cells] = weights.T @ biomes.BIOME_COLORS
+
+
 def _biome_grids(
     world: World, *, smooth_sea_ice: bool = True, soft_sea_ice_edge: bool = True,
 ) -> tuple[dict[str, np.ndarray], tuple, np.ndarray, np.ndarray, tuple[int, int]]:
-    """The 2D Biome/Combined views' unshaded blended colour grids (`_biome_blend_rgb` over
-    `_classify_biome_grid`), each filled across the coast from its own side
-    (`fill_from_nearest`), plus the grid classification outputs for callers that need them."""
+    """Shared unshaded textures and discrete classes, each filled across the coast."""
+    current = climate.require_climate(world)
     fields, ids, share, runner = render_image._classify_biome_grid(
-        world, smooth_sea_ice=smooth_sea_ice, soft_sea_ice_edge=soft_sea_ice_edge,
+        world, smooth_sea_ice=smooth_sea_ice, soft_sea_ice_edge=soft_sea_ice_edge, current=current,
     )
     grid_h, grid_w = render_image.biome_grid_dimensions(world.climate_density)
     ids = np.asarray(ids)
     rgb = render_image._biome_blend_rgb(ids, np.asarray(share, dtype=float), np.asarray(runner))
-    rgb = np.clip(np.rint(rgb), 0, 255).astype(np.uint8).reshape(grid_h, grid_w, 3)
     ocean_cells = np.isin(ids, list(biomes.OCEAN_IDS)).reshape(grid_h, grid_w)
+    # Preserve the ocean texture even when there are no ocean seeds to fill from.
+    ocean_rgb = None if ocean_cells.any() else np.rint(rgb).astype(np.uint8).reshape(grid_h, grid_w, 3)
+    _colour_land(world, current, fields, rgb)
+    rgb = np.clip(np.rint(rgb), 0, 255).astype(np.uint8).reshape(grid_h, grid_w, 3)
+    if ocean_rgb is None:
+        ocean_rgb = fill_from_nearest(rgb, ocean_cells)
     # The dominant class as `biome_id + 1`, the code the 2D maps carry in alpha, for the
     # legend's click-to-highlight.
     codes = (ids.reshape(grid_h, grid_w, 1) + 1).astype(np.uint8)
     grids = {
         "biome_land_rgb": fill_from_nearest(rgb, ~ocean_cells),
-        "biome_ocean_rgb": fill_from_nearest(rgb, ocean_cells),
+        "biome_ocean_rgb": ocean_rgb,
         "biome_land_id": fill_from_nearest(codes, ~ocean_cells),
         "biome_ocean_id": fill_from_nearest(codes, ocean_cells),
     }
@@ -194,8 +257,7 @@ def _biome_grids(
 def biome_attributes(
     world: World, mesh: GlobeMesh, *, smooth_sea_ice: bool = True, soft_sea_ice_edge: bool = True,
 ) -> dict[str, np.ndarray]:
-    """The 2D Biome view's blended colours per biome-grid cell (`_biome_blend_rgb` over
-    `_classify_biome_grid`) as two (H, W, 3) grids, plus each vertex's elevation and ocean flag.
+    """Land and ocean textures, class codes and each vertex's elevation and ocean flag.
 
     The grid's own coast steps at the node spacing (each cell takes the nearest node's land or
     ocean), so the browser draws the coast from the subdivided mesh instead and colours each
