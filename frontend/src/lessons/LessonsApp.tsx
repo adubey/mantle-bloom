@@ -11,6 +11,7 @@ const RiverLesson = lazy(() => import("./river/RiverLesson"));
 const RainShadowLesson = lazy(() => import("./rainShadow/RainShadowLesson"));
 const GlacierLesson = lazy(() => import("./glacier/GlacierLesson"));
 const WaterLesson = lazy(() => import("./water/WaterLesson"));
+const FloatingCrustLesson = lazy(() => import("./floatingCrust/FloatingCrustLesson"));
 const MeltingLesson = lazy(() => import("./melting/MeltingLesson"));
 
 function Index() {
@@ -37,7 +38,14 @@ export default function LessonsApp({ pathname = window.location.pathname }: { pa
   return (
     <div className="lesson-app">
       <Suspense fallback={<p className="lesson-index" role="status">{t("app.loading")}</p>}>
-        {slug === "sea-level" ? <SeaLevelLesson /> : slug === "river" ? <RiverLesson /> : slug === "rain-shadow" ? <RainShadowLesson /> : slug === "glacier" ? <GlacierLesson /> : slug === "water" ? <WaterLesson /> : slug === "melting" ? <MeltingLesson /> : slug === null ? <Index /> : (
+        {slug === "sea-level" ? <SeaLevelLesson /> :
+          slug === "river" ? <RiverLesson /> :
+          slug === "rain-shadow" ? <RainShadowLesson /> :
+          slug === "glacier" ? <GlacierLesson /> :
+          slug === "water" ? <WaterLesson /> :
+          slug === "melting" ? <MeltingLesson /> :
+          slug === "floating-crust" ? <FloatingCrustLesson /> :
+          slug === null ? <Index /> : (
           <main className="lesson-index"><p>{t("app.noSuchLesson", { slug })}</p><a href="/lessons">{t("nav.allLessons")}</a></main>
         )}
       </Suspense>
