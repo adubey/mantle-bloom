@@ -2,6 +2,7 @@
 // recording size, drawn by the live view's renderer (tessellatedRenderer.ts).
 
 import { type Projection, type RecordingFrameData } from "./api";
+import { canvasPngBlob } from "./canvasPng";
 import { decodeGlobeMesh } from "./globeMesh";
 import { globeSurface } from "./globeSurface";
 import { drawArrowLayers } from "./arrowDrawing";
@@ -65,9 +66,7 @@ export function createGlFrameRenderer(options: FrameRendererOptions): FrameSourc
       renderFrame(globe, projection, { width, height }, lines);
       context.drawImage(canvas, 0, 0);
       drawArrowLayers(context, arrowLayers(mapLayers, lines), project, width);
-      return new Promise<Blob>((resolve, reject) => {
-        composite.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("couldn't encode the frame as PNG"))), "image/png");
-      });
+      return canvasPngBlob(composite);
     },
     dispose() {
       disposeGlobeScene(globe);
