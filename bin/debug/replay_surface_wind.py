@@ -69,6 +69,10 @@ def _snapshot(world, weathering_m3: float, myr: float) -> tuple[dict, np.ndarray
         "weathering_m3_since_last": weathering_m3,
         "wind_land_m_s": mean(wind, land),
         "wind_ocean_m_s": mean(wind, ocean),
+        "humidity_land_g_kg": mean(fields.humidity_g_kg, land),
+        "humidity_saturated_land_fraction": mean(
+            (fields.humidity_g_kg >= erosion.HUMIDITY_REFERENCE_G_KG).astype(float), land
+        ),
         "current_ocean_mean": mean(current, ocean),
         "precipitation_mm": mean(fields.precipitation_mm, land | ocean),
         "precipitation_land_mm": mean(fields.precipitation_mm, land),
