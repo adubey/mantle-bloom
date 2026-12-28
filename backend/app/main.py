@@ -472,7 +472,7 @@ class AnimateRequest(BaseModel):
     # animation-specific knobs below. `rotation` is a 9-comma-separated-float string, same
     # convention _parse_view_rotation already expects.
     projection: str = "behrmann"
-    view: str = "elevation"
+    view: str = "plates"
     width: int = 1100
     height: int = 611
     rotation: str | None = None
@@ -2012,11 +2012,27 @@ async def import_world(
     return _record_json(session)
 
 
+@app.get("/worlds/{world_id}/elevation-map")
+def elevation_map(
+    world_id: str,
+    width: int = 720,
+    height: int = 360,
+) -> dict:
+    """Small unrotated Behrmann elevation map for the sidebar/cross-section globes."""
+    session = _session_or_404(world_id)
+    if not (1 <= width <= MAX_RENDER_DIMENSION_PX and 1 <= height <= MAX_RENDER_DIMENSION_PX):
+        raise HTTPException(status_code=400, detail=f"width/height must be in [1, {MAX_RENDER_DIMENSION_PX}]")
+    with session.lock:
+        world = _require_world(session)
+        image = render_image.render_png_base64(world, "behrmann", "elevation", width, height)
+    return {"image_base64": image}
+
+
 @app.get("/worlds/{world_id}/render")
 def render(
     world_id: str,
     projection: str = "behrmann",
-    view: str = "elevation",
+    view: str = "plates",
     width: int = 1100,
     height: int = 611,
     rotation: str | None = None,
@@ -2033,8 +2049,9 @@ def render(
     yet.
 
     `view` may also name a transparent layer: render_image.LAYER_VIEWS (the Plates & Faults
-    view's own) or map_overlays.OVERLAY_LAYERS, the climate and plate-boundary overlays the
-    client composites over the Elevation, Biome and Elevation & Biome maps (#1132).
+    view's own) or map_overlays.OVERLAY_LAYERS, the public viewer's climate and plate-boundary
+    overlay layers (#1132). Elevation, Biome and Elevation & Biome are tessellated-only map
+    views now, so their old 2D `elevation`, `biome` and `combined` values are rejected here.
 
     `show_mountains`/`show_plains_plateaus` are the Elevation view's own legend toggles (see
     render_image._classify_terrain_relief) -- both default `False`, and are silently ignored

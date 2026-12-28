@@ -8,13 +8,12 @@ export type TessellatedLineLayer =
   "wind" | "oceanCurrents" | "plateBoundaries" | "plateMotion" | "rivers" | "coastline" | "graticule";
 
 export type TessellatedLines = Record<TessellatedLineLayer, boolean> & {
-  // At most one climate wash, as on the 2D maps.
+  // At most one climate wash, as in the public viewer.
   shading: ScalarOverlay | null;
 };
 
 // The shading, wind, ocean currents and plate boundaries live in App's shared `mapOverlays`, so
-// they stay in sync with the 2D views and persist in the same cookie field; the tessellated-only
-// layers persist beside it.
+// they persist in the same cookie field as before; the tessellated-only layers persist beside it.
 export type PersistedTessellatedLines = Pick<TessellatedLines, "rivers" | "coastline" | "graticule" | "plateMotion">;
 
 export const DEFAULT_PERSISTED_TESSELLATED_LINES: PersistedTessellatedLines = {

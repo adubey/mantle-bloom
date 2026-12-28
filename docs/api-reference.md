@@ -98,7 +98,7 @@ Open to anyone, for the logged-out `/view` page (#373). See
   also answers early when a guest step publishes new progress without a new revision yet,
   so the wait progress bar moves mid-step (#653), and on an owner rename or visibility change.
   A world that went private during the wait answers `404`.
-- `GET /public/worlds/{world_id}/render?view=elevation|biome|combined&width=&height=`: like `/worlds/{world_id}/render`, but always
+- `GET /public/worlds/{world_id}/render?view=elevation|biome|combined&width=&height=`: the public viewer's server-drawn surface map, always
   Eckert IV in the world's shared view and orientation (below) -- a `view` naming another
   viewer view is answered with the shared one, not a render of its own -- with width and
   height at most 2400. It returns
@@ -837,7 +837,7 @@ The public viewer routes follow the same rule: `/public/worlds/{world_id}/overla
 for a climate layer, a world's shared biome-bearing view falls back to Elevation, and a world's
 published summary carries `climate_availability`.
 
-## `GET /worlds/{world_id}/render?projection=behrmann|eckert4|globe&view=elevation|plates|platesDetail|speckle|combined|temperature|wind|oceanCurrents|humidity|precipitation|biome|resources|soilQuality|geomorph|elevReason|overlapAge|oceanCfdSediment|oceanCfdDeposition&width=1100&height=611&rotation=1,0,0,0,1,0,0,0,1`
+## `GET /worlds/{world_id}/render?projection=behrmann|eckert4|globe&view=plates|platesDetail|speckle|temperature|wind|oceanCurrents|humidity|precipitation|resources|soilQuality|geomorph|elevReason|overlapAge|oceanCfdSediment|oceanCfdDeposition&width=1100&height=611&rotation=1,0,0,0,1,0,0,0,1`
 
 Renders the current world as a PNG, base64-encoded. All drawing (elevation fill, plate-color
 fill, boundary outlines, pole markers, rotation arcs, per-node dots) happens server-side
@@ -856,25 +856,19 @@ hemisphere facing the viewer as an orthographic disc (see
 }
 ```
 
-- `view` selects what gets drawn: `"elevation"` (colored by height/depth), `"plates"`
+- `view` selects what gets drawn: `"plates"`
   (colored by owning plate, plus boundary outlines/pole markers/rotation arcs), or
   `"platesDetail"` (each plate's raw terrain nodes as dots, colored by elevation,
-  plus boundary outlines) -- the frontend's Map View dropdown picks this directly.
-  `"speckle"` is a debug overlay for diagnosing dithered coastlines (see
+  plus boundary outlines) -- the frontend's Map View dropdown picks this directly for its
+  non-tessellated views. Elevation, Biome and Elevation & Biome are tessellated-only map
+  views now; their old `"elevation"`, `"biome"` and `"combined"` values are rejected with
+  `400` (as are `/animate` recordings of them). `"speckle"` is a debug overlay for
+  diagnosing dithered coastlines (see
   [debugging/map-views.md#speckle-coastal-dither-overlay](debugging/map-views.md#speckle-coastal-dither-overlay)):
   a muted land/ocean backdrop with every node within 120 m of sea level drawn as a dot
   colored by its *coastal-dither fraction* -- the share of its nearest neighbours on the
   opposite side of the waterline -- and an oversized magenta marker on nodes at/above `0.75`
-  (a near-isolated land speck or pond). `"biome"`
-  and `"combined"` (Köppen-colored land, pelagic-province + hypsometric ocean,
-  lakes/glaciers/rivers overlaid) are a categorical classification -- 31 Köppen-Geiger land
-  classes + 10 pelagic ocean classes (see
-  [simulation-model/wind-and-rain.md#biomes](simulation-model/biomes-resources-soil.md)). `"combined"` alone returns an
-  **RGBA** PNG whose alpha channel encodes a per-pixel class id for the client's
-  click-to-identify feature: `code = 255 - alpha`, where `code` is `0` for a gap between
-  cells, `biome_index + 1` (`1`..`41`, land Köppen then ocean pelagic) for a classified cell,
-  `42` for a lake, or `43` for glacier cover. Alpha is a data channel, not real transparency
-  (the range is only ~`212`..`255`). Five more views come from
+  (a near-isolated land speck or pond). Five more views come from
   `climate.py` (see [simulation-model/wind-and-rain.md](simulation-model/wind-and-rain.md)):
   `"temperature"`, `"humidity"`, and `"precipitation"` are heatmaps (each also drawing the
   current coastline -- see [simulation-model/lakes-and-rivers.md#coastline](simulation-model/lakes-and-rivers.md) --
@@ -915,7 +909,7 @@ hemisphere facing the viewer as an orthographic disc (see
   visible lakes/seas, for the client-drawn "Plates & Faults" view to composite under its
   vectors. `/worlds/{world_id}/render` accepts them and `/worlds/{world_id}/animate` doesn't.
   The map overlays (`map_overlays.OVERLAY_LAYERS`, #1132) are transparent RGBA layers of the
-  same kind, which the app composites over the `"elevation"`, `"biome"` and `"combined"` maps:
+  same kind, which the public viewer composites over its server-rendered surface maps:
   `"temperatureLayer"`, `"humidityLayer"` and `"precipitationLayer"` are a translucent colour
   wash plus haloed isolines (every 10 °C with a bold 0 °C line; 1, 2, 4, 8, 12 and 16 g/kg; 250,
   500 and 2,000 mm/yr). Temperature uses the standalone heatmap's colour scale at a flat alpha
@@ -941,15 +935,20 @@ hemisphere facing the viewer as an orthographic disc (see
   padding all scale with the requested width (see `render_image.py`'s `pixel_scale`) so a
   higher-resolution request doesn't also make those features look thinner.
 - `smooth_sea_ice` (default `true`): evaluates D6 floating sea ice at display resolution by
-  bilinearly interpolating `fields.ocean_temperature_c` to the rendered points (reusing
-  `_biome_fields`'s upsampled SST on Biome/Combined). Passing `false` falls back to coarse
-  climate-grid nearest-cell indexing (`sea_ice.sample`).
-- `soft_sea_ice_edge` (default `true`): blends the sea-ice / ocean boundary smoothly — via
-  `SeaIce.perennial_cover` on Elevation and Combined, and `biomes.soft_sea_ice_weight` on
-  Biome (keeping alpha-channel biome IDs crisp). Passing `false` restores the hard binary
-  edge. Ignored on views without sea-ice color blending.
+  bilinearly interpolating `fields.ocean_temperature_c` to the rendered points. Passing
+  `false` falls back to coarse climate-grid nearest-cell indexing (`sea_ice.sample`).
+- `soft_sea_ice_edge` (default `true`): blends the sea-ice / ocean boundary smoothly.
+  Passing `false` restores the hard binary edge. Ignored on views without sea-ice color
+  blending.
 - `image_base64` decodes to a PNG. The frontend builds `data:image/png;base64,<this>` as an
   `<img>` source and draws it onto the canvas with `drawImage` -- see `MapCanvas.tsx`.
+
+## `GET /worlds/{world_id}/elevation-map?width=720&height=360`
+
+A small unrotated Behrmann elevation PNG for the sidebar globe selector and the
+cross-section locator (`globeTexture.ts`). It is an internal thumbnail endpoint, not a Map
+View mode; the app's Elevation view is tessellated. Returns `{"image_base64"}` and the same
+`400` dimension checks as `/render`.
 
 ## `GET /worlds/{world_id}/globe?field=elevation|biome|combined&smooth_sea_ice=true&soft_sea_ice_edge=true&terrain_relief=false`
 
@@ -1098,7 +1097,7 @@ plus more, each `years_per_frame` further along:
 ```json
 {
   "projection": "eckert4",
-  "view": "elevation",
+  "view": "plates",
   "width": 1100,
   "height": 611,
   "rotation": null,

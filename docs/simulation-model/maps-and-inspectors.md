@@ -12,7 +12,7 @@ Most flat maps are drawn on a wrapping map projection that keeps areas fair, so 
 
 ## The main views
 
-The **elevation** view shows height and depth with colour and shading. It is the best first map for new land, because drainage, coasts, and rain shadows all follow height. The **biome** view shows the living cover worked out from temperature and rain, and the **combined** view lays that cover over the shaded height. See [Biomes, resources, and soil](biomes-resources-soil.md).
+The **elevation** view shows height and depth with colour and shading. It is the best first map for new land, because drainage, coasts, and rain shadows all follow height. The **biome** view shows the living cover worked out from temperature and rain, and the **combined** view lays that cover over the shaded height. All three are drawn in the browser as a tessellated WebGL mesh; the old server-drawn 2D versions are gone. See [Biomes, resources, and soil](biomes-resources-soil.md).
 
 On the tessellated **Biome** and **Elevation & Biome** maps, land colours blend gradually across climate boundaries. The renderer averages nearby land rainfall over about half a moisture cell and mixes the colours of the climate classes that fit each place. A small dry patch surrounded by wet forest can look greener than its label suggests. The inspector and legend highlighting still use the discrete classes derived from the original rainfall. Rivers, glaciers and the simulation use the same climate data as before.
 

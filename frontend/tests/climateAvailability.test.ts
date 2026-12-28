@@ -50,14 +50,14 @@ describe("resolveClimateAvailability (GitHub #1295)", () => {
 });
 
 describe("effectiveMapView", () => {
-  const biomeBearing: [MapView, MapView][] = [
+  const biomeBearing: [string, string][] = [
     ["biome", "elevation"],
     ["combined", "elevation"],
     ["biomeTessellated", "elevationTessellated"],
     ["combinedTessellated", "elevationTessellated"],
   ];
 
-  it("falls back to terrain alone in both the 2D and the tessellated families", () => {
+  it("falls back to terrain alone in both the public surface and tessellated families", () => {
     for (const [saved, fallback] of biomeBearing) {
       assert.equal(effectiveMapView(saved, "off"), fallback, saved);
       assert.equal(effectiveMapView(saved, "pending"), fallback, saved);
@@ -68,7 +68,7 @@ describe("effectiveMapView", () => {
 
   it("leaves every view that needs no climate alone", () => {
     const independent: MapView[] = [
-      "elevation", "elevationTessellated", "crossSection", "platesDetail", "resources", "soilQuality",
+      "elevationTessellated", "crossSection", "platesDetail", "resources", "soilQuality",
       "plateInspector", "platesAndFaults", "hc", "hm", "craton", "plumes",
     ];
     for (const view of independent) {

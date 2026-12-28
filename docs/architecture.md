@@ -57,8 +57,8 @@ irregular latitude grids and overlapping river-routing buffers.
   seasonal wind engine in `backend/rust/src/climate_wind.rs` and
   `backend/app/hydroclimate/climate_wind.py` (called by `compute_climate`) and the standalone HEALPix wind diagnostic in `healpix_wind_probe.rs`, and via
   `_render_rust.py` for
-  `combined`, `biome`, `elevation`, and `globe`
-  rendering on a dedicated bounded `rayon` pool, and via `flow_arrows.py` for
+  the server-rendered maps used by the public viewer, lessons and small globe thumbnails
+  (`combined`, `biome`, `elevation`, and `globe`) on a dedicated bounded `rayon` pool, and via `flow_arrows.py` for
   streamline growth, occupancy stamping and water-mask checks, and via
   `healpix_grid.py` for nested pixel lookup), Pillow
   (fallback and debug map rendering, see `render_image.py`), pytest.
@@ -97,11 +97,12 @@ irregular latitude grids and overlapping river-routing buffers.
   wind, current and plate-motion arrows (#1179) come from `GET /worlds/{world_id}/map-layers`
   (`mapLayers.ts`): the wash is a full-screen pass (`globeShadingPass.ts`) and the arrows are
   drawn on a 2D canvas above (`arrowDrawing.ts`). Probing and measuring unproject through
-  `tessellatedPicking.ts`. These are the default map views (`viewDefaults.ts`). The globe projection is a
+  `tessellatedPicking.ts`. These are the only Elevation, Biome and Elevation & Biome map views
+  (`viewDefaults.ts`); the old 2D "(2D)" choices are gone. The globe projection is a
   perspective camera on the mesh; Behrmann and Eckert IV render the mesh once into a cube map
   and unproject each pixel into it. Drag and wheel only change a rotation, the camera distance
   (`globeCamera.ts`) or one uniform, so rotating or zooming makes no request; the committed
-  rotation is App's shared `rotation`, so the 2D maps follow it. See
+  rotation is App's shared `rotation`, so the other maps follow it. See
   [simulation-model/maps-and-inspectors.md](simulation-model/maps-and-inspectors.md).
 
 ## Request flow
@@ -226,16 +227,17 @@ completely different kind of content (translucent plate ellipses, click-to-selec
 Tab/Shift+Tab). The tessellated views are the other exception to the PNG flow: they re-fetch their mesh
 from `/worlds/{world_id}/globe` (debounced to one request per second during Play) and draws
 it in WebGL, and rotation and zoom never reach the server. On the Elevation, Biome and Elevation & Biome views the sidebar's Map View
-box adds climate and plate-boundary overlays (#1132; `OverlayControls.tsx`'s `OverlayPicker`,
-state rules in `mapOverlays.ts`): a shading select ("Orbital view", the plain map, or one
-scalar wash: temperature, moisture, precipitation) and an "Overlays" dropdown for any of wind,
-ocean currents and plate boundaries. Each active overlay is
-its own `GET /worlds/{world_id}/render?view=<overlay>Layer` transparent PNG
-(`map_overlays.py`), fetched by `useMapOverlayImages.ts` for the committed projection and
-rotation, kept while it stays on, refetched after each step, and composited over the base frame by
-`MapCanvas.tsx`; the legend adds an entry per active overlay. The selection persists in the
-`mantle-bloom-view` cookie, where a saved standalone climate view (from before #1132) opens as
-that overlay over Elevation & Biome. Recordings show no overlays. The event console is the one other exception: it just displays whatever
+box adds climate and plate-boundary layers (`OverlayControls.tsx`'s `TessellatedLinePicker`,
+state rules in `tessellatedLines.ts` / `mapLayers.ts`): a shading select ("Orbital view", the
+plain map, or one scalar wash: temperature, moisture, precipitation) and an "Overlays"
+dropdown for wind, ocean currents, plate boundaries, plate motion, rivers, coastline and the
+graticule. The selected layers come from `GET /worlds/{world_id}/map-layers` and existing
+river/plate/coastline data, and the selection persists in the `mantle-bloom-view` cookie,
+where a saved standalone climate view (from before #1132) opens as that shading over
+Elevation & Biome. Recordings show no overlays. The public `/view` pages still use
+server-rendered surface maps, the overlay PNGs (`map_overlays.py`) and
+`useMapOverlayImages.ts`; the `MapCanvas` overlay path serves that viewer. The event console
+is the one other exception: it just displays whatever
 `events` the last `generate`/`step` response carried, which is already the full current log
 -- see api-reference.md).
 

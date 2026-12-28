@@ -1,4 +1,4 @@
-import { renderWorld } from "./api";
+import { renderElevationMap } from "./api";
 import type { WorldId } from "./worldRoutes";
 import type { Vec3 } from "./rotation";
 import { getRenderTransform, project, toPixels } from "./rotation";
@@ -46,7 +46,7 @@ function decodeMap(dataUrl: string): Promise<MapPixels> {
 // both globes.
 export function loadWorldMapPixels(worldId: WorldId, worldRevision: number): Promise<MapPixels> {
   if (cachedMap?.worldId === worldId && cachedMap?.worldRevision === worldRevision) return cachedMap.pixels;
-  const pixels = renderWorld(worldId, "behrmann", "elevation", MAP_WIDTH, MAP_HEIGHT)
+  const pixels = renderElevationMap(worldId, MAP_WIDTH, MAP_HEIGHT)
     .then((map) => decodeMap(`data:image/png;base64,${map.image_base64}`));
   const entry = { worldId, worldRevision, pixels };
   cachedMap = entry;

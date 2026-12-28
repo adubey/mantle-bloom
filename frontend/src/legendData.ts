@@ -14,7 +14,7 @@
 // "at whatever sea level currently is," accurate regardless of that live-adjustable value
 // without this legend needing to know it.
 
-import type { FaultKind, MapView } from "./api";
+import type { FaultKind, GlobeField, MapView } from "./api";
 import type { MapOverlay } from "./mapOverlays";
 
 export type SwatchKind = "line" | "square" | "circle" | "ring" | "arrow" | "arc";
@@ -537,7 +537,7 @@ export interface HighlightTarget {
 // so a click highlights every member: Biome and Combined both match on the members'
 // alpha-channel id codes (see biomeIdCode above -- both views carry the same dominant-class
 // coding), including the Ice Cap and Sea Ice groups.
-export function highlightTargetFor(view: MapView, label: string): HighlightTarget | null {
+export function highlightTargetFor(view: MapView | GlobeField, label: string): HighlightTarget | null {
   if (view === "elevReason") {
     // The "Last elevation change" view draws every cell as exactly one _ELEV_REASON_RGB
     // colour (the coastline overlay aside, which matches no entry) -- nearest-neighbour
@@ -588,7 +588,7 @@ export function faultKindForLegendLabel(label: string): FaultKind | null {
 // the same click-to-isolate gesture as the fault-type rows above.
 export const CRATON_LEGEND_LABEL = "Cratons (red = predate run, orange = formed)";
 
-export function legendFor(view: MapView): LegendSpec | null {
+export function legendFor(view: MapView | GlobeField): LegendSpec | null {
   switch (view) {
     case "elevation":
       return {

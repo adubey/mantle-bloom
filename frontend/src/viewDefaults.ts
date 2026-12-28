@@ -14,10 +14,10 @@ const TESSELLATED_TWINS: Record<string, MapView> = {
   biome: "biomeTessellated",
 };
 
-// The view a saved cookie opens on. A cookie from before the tessellated views were the default
-// names a 2D surface map because that was the default, so it moves to the tessellated twin once;
-// a "(2D)" choice made since carries `version` and stays.
-export function migratedMapView(mapView: unknown, version: unknown): unknown {
-  if (version === VIEW_COOKIE_VERSION || typeof mapView !== "string") return mapView;
+// The view a saved cookie opens on. The old 2D Elevation, Biome and Elevation & Biome views are
+// gone, so any cookie naming one (from before the default change or a later "(2D)" choice)
+// moves to its tessellated view.
+export function migratedMapView(mapView: unknown, _version: unknown): unknown {
+  if (typeof mapView !== "string") return mapView;
   return Object.hasOwn(TESSELLATED_TWINS, mapView) ? TESSELLATED_TWINS[mapView] : mapView;
 }

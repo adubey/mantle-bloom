@@ -31,14 +31,6 @@ export const LINE_OVERLAYS: { id: LineOverlay; label: string }[] = [
 const DRAW_ORDER: MapOverlay[] = ["temperature", "humidity", "precipitation", "plateBoundaries", "oceanCurrents", "wind"];
 const SCALAR_IDS = new Set<string>(SCALAR_OVERLAYS.map((o) => o.id));
 
-// The map views overlays draw over.
-export const OVERLAY_BASE_VIEWS = ["elevation", "biome", "combined"] as const;
-export type OverlayBaseView = (typeof OVERLAY_BASE_VIEWS)[number];
-
-export function supportsOverlays(view: string): view is OverlayBaseView {
-  return (OVERLAY_BASE_VIEWS as readonly string[]).includes(view);
-}
-
 export function isScalarOverlay(id: MapOverlay): id is ScalarOverlay {
   return SCALAR_IDS.has(id);
 }

@@ -11,7 +11,7 @@
 // frame, and a full-screen pass unprojects each pixel, rotates it and samples that cube map
 // (globeShaders.ts FLAT_MAP_*), so no triangle ever has to be cut at the antimeridian.
 // Either way rotating and zooming redraw one frame and make no server call. The committed
-// rotation is App's shared `rotation`, so the 2D maps, the "Center:" readout and GlobeSelector
+// rotation is App's shared `rotation`, so the other maps, the "Center:" readout and GlobeSelector
 // stay in step with it. WebGL line overlays (rivers, plate boundaries, coastline, graticule)
 // render on top via instanced screen-space capsules (globeLinePass.ts), the climate wash as a
 // full-screen pass (globeShadingPass.ts), and wind, current and plate-motion arrows on a 2D
@@ -73,14 +73,12 @@ interface TessellatedMapProps {
   displayHeight: number;
   disabled: boolean;
   onError: (error: unknown) => void;
-  // Switches to a 2D view when this browser can't draw the mesh.
-  onFallback: () => void;
 }
 
 export default function TessellatedMap({
   worldId, worldRevision, field, projection, rotation, lines, mapRivers, coastlineSegments, plates,
   onRotationCommitted, onRotationPreview, onCameraChange, highlight, onProbe, displayWidth, displayHeight,
-  disabled, onError, onFallback,
+  disabled, onError,
 }: TessellatedMapProps) {
   const arrowCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const mapLayersRef = useRef<MapLayerData | null>(null);
@@ -378,7 +376,7 @@ export default function TessellatedMap({
     requestRender();
   }, [requestRender]);
 
-  // The perspective globe's drag is calibrated to its perspective; the flat maps use the 2D views'.
+  // The perspective globe's drag is calibrated to its perspective; the flat maps use the shared view math.
   const ppr = centerPixelsPerRadian(distance, GLOBE_FOV_DEG, viewport.height);
   useRotationDrag({
     elementRef: canvasRef,
@@ -405,11 +403,8 @@ export default function TessellatedMap({
 
   if (unsupported) {
     return (
-      <div style={{ width: displayWidth, maxWidth: "100%", height: displayHeight, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 8, background: "#0b1020" }}>
-        <div>The tessellated views need WebGL2, which this browser isn't providing.</div>
-        <button onClick={onFallback}>
-          Switch to {field === "combined" ? "Elevation & Biome" : field === "biome" ? "Biome" : "Elevation"} (2D)
-        </button>
+      <div style={{ width: displayWidth, maxWidth: "100%", height: displayHeight, display: "flex", alignItems: "center", justifyContent: "center", background: "#0b1020" }}>
+        <div>The maps need WebGL2, which this browser isn't providing.</div>
       </div>
     );
   }
@@ -423,8 +418,7 @@ export default function TessellatedMap({
         ref={arrowCanvasRef}
         style={{ position: "absolute", left: 0, top: 0, width: "100%", height: "100%", pointerEvents: "none" }}
       />
-      {/* No world yet (revision 0): nothing is loading, so show the empty map area as the
-          2D views do. */}
+      {/* No world yet (revision 0): nothing is loading, so show the empty map area. */}
       {loading && worldRevision > 0 && (
         <div style={{ position: "absolute", top: 8, left: 8, fontSize: 12, opacity: 0.75 }}>Loading map…</div>
       )}

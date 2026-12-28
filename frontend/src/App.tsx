@@ -42,12 +42,12 @@ import AnimationModal from "./AnimationModal";
 import AnimationStoppedModal, { type FailedAnimation } from "./AnimationStoppedModal";
 import SaveAnimationModal from "./SaveAnimationModal";
 import Legend from "./Legend";
-import { OverlayPicker, TessellatedLinePicker } from "./OverlayControls";
+import { TessellatedLinePicker } from "./OverlayControls";
 import { appClimateAvailability, climateMessage, effectiveMapView, effectiveOverlays, mergeOverlayChange, viewNeedsClimate } from "./climateAvailability";
 import { createTessellatedRecorder, type TessellatedRecorder } from "./tessellatedRecorder";
 import { GLOBE_FOV_DEG, initialDistance } from "./globeCamera";
 import {
-  normalizeOverlays, overlayForLegacyView, supportsOverlays, withLineOverlay, withScalarOverlay, type MapOverlay,
+  normalizeOverlays, overlayForLegacyView, withLineOverlay, withScalarOverlay, type MapOverlay,
 } from "./mapOverlays";
 import {
   DEFAULT_PERSISTED_TESSELLATED_LINES, normalizePersistedTessellatedLines, tessellatedLinesFor,
@@ -55,8 +55,6 @@ import {
 } from "./tessellatedLines";
 import { displayLatLonAt, type TessellatedCamera } from "./tessellatedPicking";
 import { DEFAULT_MAP_VIEW, migratedMapView, VIEW_COOKIE_VERSION } from "./viewDefaults";
-import { useMapOverlayImages } from "./useMapOverlayImages";
-import { isClimateUnavailableError } from "./apiResponse";
 import MeasureOverlay from "./MeasureOverlay";
 import ProgressBar from "./ProgressBar";
 import RunOverlay from "./RunOverlay";
@@ -234,9 +232,9 @@ function isIdentityRotation(rotation: Mat3): boolean {
 // state, not simulation state -- same reasoning `rotation` itself already gets.
 const VIEW_COOKIE_NAME = "mantle-bloom-view";
 const MAP_VIEW_CHOICES = new Set<MapView>([
-
-  "crossSection", "elevation", "platesDetail", "speckle", "biome", "combined",
-  "resources", "soilQuality", "geomorph", "elevReason", "overlapAge", "nodeAge", "plateInspector", "riverInspector", "lakeInspector", "platesAndFaults", "hc", "hm", "craton", "plumes", "combinedTessellated", "elevationTessellated", "biomeTessellated",
+  "crossSection", "platesDetail", "speckle", "resources", "soilQuality", "geomorph", "elevReason",
+  "overlapAge", "nodeAge", "plateInspector", "riverInspector", "lakeInspector", "platesAndFaults",
+  "hc", "hm", "craton", "plumes", "combinedTessellated", "elevationTessellated", "biomeTessellated",
 ]);
 const PROJECTION_CHOICES = new Set<Projection>(["behrmann", "eckert4", "globe"]);
 // The Map View select's "Debug >" optgroup (see the HAS_DEB_PARAM comment above) -- kept as its own
@@ -267,7 +265,7 @@ function loadViewCookie(): ViewCookie | null {
     // Elevation & Biome, rather than dropping the whole saved view.
     const legacyOverlay = overlayForLegacyView(parsed.mapView);
     if (legacyOverlay) {
-      parsed.mapView = "combined";
+      parsed.mapView = "combinedTessellated";
       parsed.overlays = [...(Array.isArray(parsed.overlays) ? parsed.overlays : []), legacyOverlay];
     }
     // The single "3D Globe" view with its own field select, before the tessellated views.
@@ -432,10 +430,6 @@ export default function App() {
   // The overlays drawn and requested: the saved ones without the climate ones while climate
   // isn't current. They return, as saved, when it is.
   const mapOverlays = useMemo(() => effectiveOverlays(savedMapOverlays, climateAvailability), [savedMapOverlays, climateAvailability]);
-  const handleOverlaysChange = useCallback(
-    (next: MapOverlay[]) => setSavedMapOverlays((prev) => mergeOverlayChange(prev, next, climateAvailability)),
-    [climateAvailability],
-  );
   const [persistedTessellatedLines, setPersistedTessellatedLines] = useState<PersistedTessellatedLines>(
     initialView?.tessellatedLines ?? DEFAULT_PERSISTED_TESSELLATED_LINES,
   );
@@ -544,8 +538,6 @@ export default function App() {
     () => ({ idCodes: highlightTarget?.idCodes ?? [], mountains: showMountains, plainsPlateaus: showPlainsPlateaus }),
     [highlightTarget, showMountains, showPlainsPlateaus],
   );
-  const terrainOverlayRef = useRef({ showMountains, showPlainsPlateaus });
-  terrainOverlayRef.current = { showMountains, showPlainsPlateaus };
   // Every world in this server process and the one this tab is showing (#563).
   // The selection lives in `?world=<id>` so tabs can show different worlds and
   // a refresh returns to the same one.
@@ -884,12 +876,10 @@ export default function App() {
       return;
     }
     const requestId = ++renderRequestIdRef.current;
-    const { showMountains: mountains, showPlainsPlateaus: plainsPlateaus } = terrainOverlayRef.current;
     setRendering(true);
     try {
       const data = await renderWorld(
         worldIdRef.current!, proj, view, RENDER_WIDTH, RENDER_HEIGHT, viewRotation,
-        mountains, plainsPlateaus,
       );
       if (requestId === renderRequestIdRef.current) {
         shownRenderViewRef.current = view;
@@ -1004,19 +994,6 @@ export default function App() {
       cancelled = true;
     };
   }, [mapView, summary, projection, rotation, wantCratonLayer, showWater]);
-
-  // The overlay layers for the committed projection + rotation (#1132). A recording streams its
-  // own frames, which overlays aren't part of, so none are shown or fetched while one runs.
-  const overlayImages = useMapOverlayImages(
-    // Availability is part of the geometry, so a climate overlay rendered before climate went off
-    // never reappears (or lands late) over the map once it is back (#1295).
-    summary && supportsOverlays(mapView) && !animating ? `${worldId}|${projection}|${rotation.join(",")}|${climateAvailability}` : null,
-    summary?.revision ?? "",
-    mapOverlays,
-    (layer) => renderWorld(worldIdRef.current!, projection, layer, RENDER_WIDTH, RENDER_HEIGHT, rotation),
-    // A "no climate" refusal is the world's state, which the picker already shows.
-    (e) => { if (!isClimateUnavailableError(e)) setError(String(e)); },
-  );
 
   // Shared by recordStats below and the animation progress handler (see handleStartAnimation)
   // -- both just land a WorldStats snapshot, one fetched, one riding along an animate() stream
@@ -1741,17 +1718,16 @@ export default function App() {
   const visibleRivers = riversData.filter(isVisibleRiver);
   const selectedRiver = visibleRivers.find((r) => r.river_id === selectedRiverId) ?? null;
 
-  // Re-render with the current world whenever the projection, map view, view rotation, or the
-  // Elevation view's terrain-relief toggles change -- all baked server-side into the returned
-  // image (see api.ts's renderWorld). A completed drag (see MapCanvas's onRotationCommitted
-  // below) just updates `rotation` state; this effect is what actually re-fetches, the same
-  // pattern projection/mapView already used before rotation existed.
+  // Re-render with the current world whenever the projection, map view or view rotation
+  // changes. A completed drag (see MapCanvas's onRotationCommitted below) just updates
+  // `rotation` state; this effect is what actually re-fetches, the same pattern
+  // projection/mapView already used before rotation existed.
   useEffect(() => {
     if (summary) {
       refresh(projection, mapView, rotation);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [projection, mapView, rotation, showMountains, showPlainsPlateaus]);
+  }, [projection, mapView, rotation]);
 
   // Persists projection/mapView/rotation to VIEW_COOKIE_NAME on every change, so the next
   // page load's `initialView` (see loadViewCookie above) picks up wherever the user left off.
@@ -2666,9 +2642,6 @@ export default function App() {
                 <option value="combinedTessellated" disabled={climateGate !== null} title={climateGate ?? undefined}>Elevation &amp; Biome</option>
                 <option value="elevationTessellated">Elevation</option>
                 <option value="biomeTessellated" disabled={climateGate !== null} title={climateGate ?? undefined}>Biome</option>
-                <option value="combined" disabled={climateGate !== null} title={climateGate ?? undefined}>Elevation &amp; Biome (2D)</option>
-                <option value="elevation">Elevation (2D)</option>
-                <option value="biome" disabled={climateGate !== null} title={climateGate ?? undefined}>Biome (2D)</option>
                 <option value="crossSection">Mantle cross-section</option>
                 <option value="resources">Resources</option>
                 <option value="soilQuality">Soil Quality</option>
@@ -2694,10 +2667,6 @@ export default function App() {
             </select>
             {climateNote && (
               <div role="status" style={{ fontSize: 11, opacity: 0.75, margin: "0 0 6px" }}>{climateNote}</div>
-            )}
-            {/* Climate and plate-boundary overlays over the three surface maps (#1132). */}
-            {supportsOverlays(mapView) && (
-              <OverlayPicker overlays={mapOverlays} onChange={handleOverlaysChange} disabled={animating || !summary} climateMessage={climateGate} />
             )}
             {meshField && (
               <TessellatedLinePicker lines={tessellatedLines} onChange={handleTessellatedLinesChange} disabled={animating || !summary} climateMessage={climateGate} />
@@ -3093,7 +3062,6 @@ export default function App() {
                 displayHeight={DISPLAY_HEIGHT}
                 disabled={animating}
                 onError={(e) => setError(String(e))}
-                onFallback={() => setMapView(tessellatedField(savedMapView) ?? meshField)}
                 onCameraChange={handleCameraChange}
                 highlight={meshHighlight}
                 onProbe={handleProbe}
@@ -3175,15 +3143,11 @@ export default function App() {
                     ? handleNodeProbe
                     : mapView === "platesDetail"
                       ? handlePointProbe
-                      : mapView === "combined" || mapView === "elevation" || mapView === "biome"
-                        ? handleProbe
-                        : undefined
+                      : undefined
                 }
                 highlightPoint={mapView === "platesDetail" && pointProbe?.result ? pointProbe.result.point_xyz : null}
-                alphaEncodedIds={mapView === "combined" || mapView === "biome"}
                 interactionDisabled={animating}
                 coastlineSegments={coastlineSegments}
-                overlayImages={overlayImages}
               />
             </div>
           )}
@@ -3365,13 +3329,9 @@ export default function App() {
             showPlainsPlateaus={showPlainsPlateaus}
             onTogglePlainsPlateaus={() => setShowPlainsPlateaus((cur) => !cur)}
             overlays={
-              animating
+              animating || !meshField
                 ? undefined
-                : supportsOverlays(mapView)
-                  ? mapOverlays
-                  : meshField
-                    ? tessellatedLines.plateMotion ? [...mapOverlays, "plateMotion"] : mapOverlays
-                    : undefined
+                : tessellatedLines.plateMotion ? [...mapOverlays, "plateMotion"] : mapOverlays
             }
           />
           <p style={{ fontSize: 11, opacity: 0.6, marginTop: 4 }}>
@@ -3389,9 +3349,7 @@ export default function App() {
                   ? "Click a lake or any point on land to inspect its basin. Tab / Shift+Tab cycles lakes. Press and hold, then drag to rotate."
                   : mapView === "platesAndFaults"
                   ? "Click a plate to select it (its fault strands emphasise, and its Euler pole + a speed-scaled motion arc appear). Tab / Shift+Tab cycles plates. Click a fault type or Cratons in the legend to isolate it. Toggle faults, cratons, ocean/lake and the earthquake & volcano overlay in the sidebar. Press and hold, then drag to rotate."
-                  : mapView === "combined" || mapView === "elevation" || mapView === "biome"
-                    ? "Click any point for its elevation, biome, precipitation, temperature, and plate. Press and hold, then drag to rotate."
-                    : mapView === "platesDetail"
+                  : mapView === "platesDetail"
                       ? "Click a point for its plate, phi/theta and elevation. Press and hold, then drag to rotate."
                       : "Press and hold, then drag the map to rotate it."}
           </p>
@@ -3837,7 +3795,7 @@ export default function App() {
           hasWorld={!!summary}
           stepYears={stepYears}
           mapView={mapView}
-          overlaysActive={supportsOverlays(mapView) && mapOverlays.length > 0}
+          overlaysActive={!!meshField && mapOverlays.length > 0}
           onClose={() => setShowAnimationModal(false)}
           onStartAnimation={handleStartAnimation}
         />
