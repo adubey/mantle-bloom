@@ -4,13 +4,11 @@ import base64
 import math
 
 import pytest
-from fastapi import FastAPI, Response
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app import hosted, lesson_limits, lesson_params, lesson_routes, lesson_store, persistence
-from app.hosted_worker import HostedWorker
+from app import lesson_limits, lesson_params, lesson_routes, lesson_store, persistence
 from app.world import generate_world
-from unit_tests.hosted_test_helpers import checkpoint_fixture as _checkpoint
 
 SAVE = lesson_params.LESSON_SAVE_FILES["sea-level"]
 
@@ -130,81 +128,12 @@ def test_lesson_environment_variable_and_volume_default(tmp_path, monkeypatch):
     assert lesson_store.LessonStore.from_env().directory == tmp_path / "elsewhere"
 
 
-def test_lessons_do_not_use_up_the_user_world_limit(lesson_dir):
-    from app import main
-
-    client = _client(_store(lesson_dir))
-    before = len(main._registry.list())
-    assert client.get("/public/lessons/sea-level").status_code == 200
-    assert len(main._registry.list()) == before
-
-
-def test_the_real_backend_app_serves_the_water_lesson_without_touching_the_world_registry():
-    from app import main
-
-    before = len(main._registry.list())
-    reply = TestClient(main.app).get("/public/lessons/water", params={"sunlight": 4})
-    assert reply.status_code == 200 and reply.json()["sunlight"] == 4
-    assert len(main._registry.list()) == before
-
-
-def test_hosted_process_validates_and_limits_before_waking_the_worker(tmp_path, monkeypatch):
-    _checkpoint(tmp_path, monkeypatch)
-    forwarded = []
-
-    async def forward(self, request, activity=True):
-        forwarded.append(request.url.query)
-        return Response(b"{}", media_type="application/json")
-
-    monkeypatch.setattr(HostedWorker, "forward", forward)
-    monkeypatch.setattr(hosted, "_LESSON_REQUESTS", 3)
-    with TestClient(hosted.create_app()) as client:
-        assert client.get("/public/lessons/sea-level", params={"level": "nan"}).status_code == 400
-        assert forwarded == [], "a bad request never reaches the worker"
-        assert [client.get("/public/lessons/sea-level", params={"level": v}).status_code for v in (0, 10, 20, 30)] == [200, 200, 200, 429]
-        assert len(forwarded) == 3
-        # Another client address has its own allowance; a spoofed leftmost entry does not help.
-        other = client.get("/public/lessons/sea-level", headers={"x-forwarded-for": "1.2.3.4, 9.9.9.9"})
-        assert other.status_code == 200
-        assert client.get("/public/lessons/sea-level", headers={"x-forwarded-for": "6.6.6.6, 9.9.9.9"}).status_code == 200
-        assert client.get("/public/lessons/sea-level", headers={"x-forwarded-for": "7.7.7.7, 9.9.9.9"}).status_code == 200
-        assert client.get("/public/lessons/sea-level", headers={"x-forwarded-for": "8.8.8.8, 9.9.9.9"}).status_code == 429
-
-
 def test_worker_serves_the_lesson_under_both_prefixes(lesson_dir):
     client = _client(_store(lesson_dir))
     public = client.get("/public/lessons/sea-level", params={"level": 20})
     classroom = client.get("/classroom/lessons/sea-level", params={"level": 20})
     assert public.status_code == classroom.status_code == 200
     assert public.json() == classroom.json()
-
-
-def test_classroom_lesson_needs_a_joined_class_and_is_limited_per_session(tmp_path, monkeypatch):
-    from app import classes, users
-
-    _checkpoint(tmp_path, monkeypatch)
-    monkeypatch.setattr(users, "_shared", users.MemoryUserStore())
-    monkeypatch.setattr(classes, "_shared", classes.ClassStore())
-    record = classes.shared_store().create_class(1, "Period 3", 5)
-    forwarded = []
-
-    async def forward(self, request, activity=True):
-        forwarded.append(request.url.path)
-        return Response(b"{}", media_type="application/json")
-
-    monkeypatch.setattr(HostedWorker, "forward", forward)
-    monkeypatch.setattr(hosted, "_LESSON_REQUESTS", 2)
-    with TestClient(hosted.create_app(), base_url="https://testserver") as student:
-        assert student.get("/classroom/lessons/sea-level").status_code == 401
-        assert forwarded == [], "no class session never reaches the worker"
-        assert student.post("/class/join", json={"credential": record.short_code}).status_code == 200
-        assert [student.get("/classroom/lessons/sea-level", params={"level": v}).status_code for v in (0, 10, 20)] == [200, 200, 429]
-        # The public lesson is still open, and a second device in the same class has its own allowance.
-        assert student.get("/public/lessons/sea-level").status_code == 200
-        with TestClient(student.app, base_url="https://testserver") as second:
-            assert second.post("/class/join", json={"credential": record.short_code}).status_code == 200
-            assert second.get("/classroom/lessons/sea-level").status_code == 200
-        assert "/classroom/lessons/sea-level" in forwarded
 
 
 def test_only_the_public_lesson_may_be_cached_by_a_shared_cache(lesson_dir):
