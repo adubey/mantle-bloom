@@ -23,6 +23,7 @@ import argparse
 import json
 import sys
 from concurrent.futures import ProcessPoolExecutor, as_completed
+from multiprocessing import get_context
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -96,7 +97,7 @@ def run_arms(payloads: list[dict], cache: EvaluationCache, out: Path, workers: i
             records.append({"cached": True, "objective_value": value, **payload_meta(payload)})
     if pending:
         out.parent.mkdir(parents=True, exist_ok=True)
-        with ProcessPoolExecutor(max_workers=workers) as pool:
+        with ProcessPoolExecutor(mp_context=get_context("spawn"), max_workers=workers) as pool:
             futures = {pool.submit(evaluate_arm_job, p): p for p in pending}
             for future in as_completed(futures):
                 payload = futures[future]

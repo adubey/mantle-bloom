@@ -717,7 +717,13 @@ def test_g7_child_argv_carries_shard_and_cache_options(tmp_path):
     assert cfg2 != cfg8
 
 
-def test_g7_parallel_rejects_failed_shards_and_bounds_threads(monkeypatch):
+@pytest.mark.parametrize("limit", [None, 3])
+def test_g7_parallel_rejects_failed_shards_and_bounds_threads(monkeypatch, limit):
+    monkeypatch.setattr(stepped.compute_threads, "LIMIT", limit)
+    if limit is not None:
+        monkeypatch.setenv("RAYON_NUM_THREADS", str(limit))
+        monkeypatch.setenv("OPENBLAS_NUM_THREADS", "1")
+
     class FakeProcess:
         def __init__(self, exit_code):
             self.exit_code = exit_code
@@ -758,6 +764,11 @@ def test_g7_parallel_rejects_failed_shards_and_bounds_threads(monkeypatch):
     assert processes[0].terminated is True
     assert all(call[1]["stdout"] is stepped.subprocess.DEVNULL for call in calls)
     assert all("RAYON_NUM_THREADS" in call[1]["env"] for call in calls)
+    if limit is not None:
+        for argv, options in calls:
+            assert options["env"]["RAYON_NUM_THREADS"] == str(limit)
+            assert options["env"]["OPENBLAS_NUM_THREADS"] == "1"
+            assert argv[argv.index("--g7-worker-threads") + 1] == str(limit)
 
 
 def test_main_rejects_nonpositive_g7_workers(tmp_path, monkeypatch):

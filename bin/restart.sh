@@ -25,6 +25,8 @@ export MANTLE_BLOOM_RIVER_ARM="${MANTLE_BLOOM_RIVER_ARM:-outlet-bound}"
 export MANTLE_BLOOM_DEPTH_CAP_M="${MANTLE_BLOOM_DEPTH_CAP_M:-20000}"
 cd "$REPO_ROOT"
 
+# Interactive launches default to auto. Preserve an empty setting for validation.
+export MANTLE_BLOOM_THREADS="${MANTLE_BLOOM_THREADS-auto}"
 dev=false
 port=8000
 frontend_port=5173
@@ -32,6 +34,10 @@ stay_awake=false
 replay_log=false
 while [ $# -gt 0 ]; do
   case "$1" in
+    --threads)
+      export MANTLE_BLOOM_THREADS="${2:?--threads requires a positive integer or auto}"
+      shift 2 ;;
+    --threads=*) export MANTLE_BLOOM_THREADS="${1#*=}"; shift ;;
     --dev) dev=true; shift ;;
     --stay-awake) stay_awake=true; shift ;;
     --replay-log) replay_log=true; shift ;;
@@ -40,11 +46,14 @@ while [ $# -gt 0 ]; do
     --frontend-port)
       frontend_port="$2"; shift 2 ;;
     *)
-      echo "Unknown argument: $1 (supported: --dev, --stay-awake, --replay-log, --port PORT, --frontend-port PORT)" >&2
+      echo "Unknown argument: $1 (supported: --threads N|auto, --dev, --stay-awake, --replay-log, --port PORT, --frontend-port PORT)" >&2
       exit 1
       ;;
   esac
 done
+
+# Validate before setup or stopping a working server (#1409).
+PYTHONPATH=backend python3 -m app.thread_options
 
 # Both modes need the frontend's node_modules (the production build below, or
 # the Vite dev server with --dev). setup.sh leaves

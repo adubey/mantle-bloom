@@ -24,6 +24,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Callable
 
+from . import compute_threads
+
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
@@ -145,6 +147,7 @@ SCALAR_OVERLAYS = {
 }
 
 
+@compute_threads.bounded
 def render_overlay_layer(
     world: World, layer: str, projection: str, width: int, height: int, view_rotation: np.ndarray,
 ) -> bytes:

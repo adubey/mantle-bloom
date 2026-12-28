@@ -27,6 +27,8 @@ import json
 import resource
 import time
 
+from experiment_threads import QUERY_WORKERS
+
 import numpy as np
 from replay_lib import load_replay, parse_replay_args
 from scipy.spatial import cKDTree
@@ -82,7 +84,7 @@ def enclosed_bodies(hydro, areas, oceanic, below, labels):
 def class_changes(prev, hydro, areas, below):
     """Groups of cells below sea level before and after this step whose class flipped."""
     prev_points, prev_ocean, prev_below = prev
-    _, idx = cKDTree(prev_points).query(hydro.points, workers=-1)
+    _, idx = cKDTree(prev_points).query(hydro.points, workers=QUERY_WORKERS)
     flipped = below & prev_below[idx] & (prev_ocean[idx] != hydro.is_ocean)
     if not flipped.any():
         return []
@@ -106,7 +108,7 @@ def near_body_cells(hydro, below, labels, bodies):
     body_points = hydro.points[below & (labels == bodies[0]["label"])]
     chord = 2.0 * np.sin(args.near_km / PLANET_RADIUS_KM / 2.0)
     inner = 2.0 * np.sin(args.exclude_km / PLANET_RADIUS_KM / 2.0)
-    dist, _ = cKDTree(body_points).query(fields.world_xyz.reshape(-1, 3), distance_upper_bound=chord, workers=-1)
+    dist, _ = cKDTree(body_points).query(fields.world_xyz.reshape(-1, 3), distance_upper_bound=chord, workers=QUERY_WORKERS)
     return ((dist > inner) & np.isfinite(dist)).reshape(fields.precipitation_mm.shape)
 
 

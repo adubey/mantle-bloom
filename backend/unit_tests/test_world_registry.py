@@ -73,8 +73,9 @@ def test_set_default_keeps_exactly_one_default_under_concurrency():
     assert not any(s.is_default for s in registry.list())
 
 
+@pytest.mark.usefixtures("concurrent_compute")
 def test_worlds_step_concurrently_with_sequential_results():
-    # #1043: with the compute gate gone, several worlds step at the same time
+    # #1043: in automatic mode, several worlds step at the same time
     # and land exactly where sequential stepping lands. This is the
     # thread-safety claim the gate used to make unnecessary, exercised through
     # the real step path: a barrier guarantees the steps overlap, and the

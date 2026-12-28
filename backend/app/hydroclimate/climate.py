@@ -12,6 +12,8 @@ from dataclasses import dataclass, field, replace
 from functools import lru_cache
 from typing import TYPE_CHECKING, Literal
 
+from .. import compute_threads
+
 import numpy as np
 
 from .. import climate_status, node_sampling, planet, plates, trace
@@ -722,6 +724,7 @@ def _compute_land_temperature_grid(
 
 
 @trace.traced("Resolving climate", trace.HYDRO, user=True)
+@compute_threads.bounded
 def compute_climate(
     world: World,
     height: int = GRID_HEIGHT,

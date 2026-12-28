@@ -8,6 +8,7 @@ Terrain gradients and local relief are precomputed as static geometry, outside t
 """
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+from experiment_threads import EXPERIMENT_WORKERS
 import json
 from pathlib import Path
 import statistics
@@ -80,7 +81,7 @@ def main():
                        'effective_max_abs_m_s': float(np.max(np.abs(ne-pe))),
                        'native_residual': nr, 'oracle_residual': pr})
     samples = []
-    with ThreadPoolExecutor(max_workers=4) as pool:
+    with ThreadPoolExecutor(max_workers=EXPERIMENT_WORKERS) as pool:
         for _ in range(2): list(pool.map(lambda d: native(d, True), decs))
         for _ in range(20):
             start = time.perf_counter()

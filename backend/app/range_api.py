@@ -10,6 +10,8 @@ import json
 import struct
 import threading
 
+from . import compute_threads
+
 import numpy as np
 from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel, Field
@@ -74,6 +76,7 @@ def _describe(model: range_model.MountainRange) -> dict:
     }
 
 
+@compute_threads.bounded
 def encode_frame(model: range_model.MountainRange) -> bytes:
     """Header `MBR2, n, coarse_n, state_bytes` (little-endian uint32), the state as JSON
     (space-padded to a multiple of 4), then row-major arrays, south row first: uint16

@@ -270,6 +270,7 @@ def test_full_budget_rejects_warm_invalid_inspector_and_animation_without_evicti
     a.is_public = True
     assert main._worker_warm(a.world_id) == {"warmed": False}
     assert client.get(_path(a, "cross-section?plane_angle_deg=999")).status_code == 400
+    assert client.get(_path(a, "plate_at?lat_deg=nan&lon_deg=0")).status_code == 400
     params = {"view": "temperature", "step_years": 100, "num_frames": 2}
     assert client.post(_path(a, "animate"), json=params).status_code == 409
     assert a.world is None
@@ -296,27 +297,37 @@ def test_rollback_keeps_slot_until_fallback_load_finishes(catalog, client, monke
         main._checkpoint_service.rollback_hosted_world(a, fallback)
 
 
-def test_unlocked_inspector_pins_its_world_until_return(catalog, client, monkeypatch):
+@pytest.mark.parametrize("route", ["plate_at?lat_deg=0&lon_deg=0", "rivers"])
+def test_inspector_protects_its_world_until_return(catalog, client, monkeypatch, route):
     a, b, c = catalog
     _load(client, a, 1)
     _load(client, b, 2)
     entered, release = threading.Event(), threading.Event()
 
-    def nearest(*_args):
+    def inspect(*_args):
         entered.set()
         assert release.wait(5)
-        return 7
+        return None if route == "rivers" else 7
 
-    monkeypatch.setattr(main.plates, "nearest_plate_id", nearest)
+    # Point queries hold the session lock (#1409). The river list still
+    # relies on its request pin to prevent eviction and deletion (#1024).
+    if route == "rivers":
+        monkeypatch.setattr(main.hydrology, "display_cache", inspect)
+    else:
+        monkeypatch.setattr(main.plates, "nearest_plate_id", inspect)
     with ThreadPoolExecutor(1) as pool, b.lock:
-        read = pool.submit(client.get, _path(a, "plate_at?lat_deg=0&lon_deg=0"))
+        read = pool.submit(client.get, _path(a, route))
         try:
             assert entered.wait(5)
             assert _load(client, c, 3).status_code == 503
             assert client.delete(f"/worlds/{a.world_id}").status_code == 409
         finally:
             release.set()
-        assert read.result().json() == {"plate_id": 7}
+        result = read.result().json()
+        if route == "rivers":
+            assert result["rivers"] == []
+        else:
+            assert result == {"plate_id": 7}
 
 
 @pytest.mark.parametrize("stale", ["generation", "revision"])

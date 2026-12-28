@@ -50,7 +50,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "backend"))
 
-from app import trace  # noqa: E402 -- needs the path above
+from app import thread_options, trace  # noqa: E402 -- needs the path above
 
 # (group, label, "module:attribute") -- attribute may be dotted for a method ("Class.method").
 # `group` is "<bar>/<group>", the user-visible hierarchy from analysis/issue801/traces.md. The
@@ -236,7 +236,9 @@ def main() -> None:  # noqa: C901
     ap.add_argument("--min-pct", type=float, default=1.0)
     ap.add_argument("--synthetic-relief", action="store_true", help="generate with the synthetic tectonic history (#218), off by default in the app")
     ap.add_argument("--wind-model", choices=("diagnostic", "cfd"), help="set the legacy wind_model field for paired comparisons")
+    thread_options.add_option(ap)
     args = ap.parse_args()
+    thread_options.apply_option(ap, args)
     scenarios = set(args.scenarios.split(","))
 
     from app import persistence, render_image, world as world_mod

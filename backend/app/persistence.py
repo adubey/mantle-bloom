@@ -27,6 +27,8 @@ import json
 import zipfile
 from typing import BinaryIO
 
+from .world import World  # world sets the compute budget before NumPy loads (#1409).
+
 import numpy as np
 
 from . import node_sampling, npz_save
@@ -35,7 +37,6 @@ from .save_errors import (
     SaveFormatError as SaveFormatError,
     UnsupportedSaveVersionError as UnsupportedSaveVersionError,
 )
-from .world import World
 
 
 # The saved file is a versioned envelope:

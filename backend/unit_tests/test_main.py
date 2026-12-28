@@ -1861,6 +1861,31 @@ def test_upload_routes_load_saves_off_the_event_loop(client, monkeypatch, route)
     assert all(loader_thread not in loop_threads for loader_thread in loader_threads)
 
 
+def test_world_replacement_can_wait_for_compute_without_stalling_async_requests(client, monkeypatch):
+    from unittest.mock import AsyncMock
+
+    monkeypatch.setattr(main, "_spool_upload_to_tempfile", AsyncMock(return_value="ignored"))
+    world = SimpleNamespace(hydrology_cache=None)
+    monkeypatch.setattr(main, "_load_uploaded_world", lambda path: (None, world))
+    monkeypatch.setattr(main, "_summary", lambda *args: {})
+    monkeypatch.setattr(main, "_session_or_404", lambda *args, **kwargs: _default_session)
+    released = threading.Event()
+
+    async def run():
+        loop = asyncio.get_running_loop()
+
+        def publish(session, replacement):
+            assert session.lock.locked()
+            # A different request on the same event loop can release the wait.
+            loop.call_soon_threadsafe(released.set)
+            assert released.wait(2)
+
+        monkeypatch.setattr(main, "_set_world", publish)
+        await main.load_world(_default_session.world_id, None)
+
+    asyncio.run(run())
+
+
 def test_import_adds_a_new_record_and_leaves_the_open_world_alone(client):
     # #652: File > Load World must not destroy the current planet.
     saved = _saved_bytes(client, seed=5)

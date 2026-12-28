@@ -387,3 +387,14 @@ def test_native_column_wind_rejects_bad_face_indices_without_changing_rates(indi
         )
     np.testing.assert_array_equal(low, 1.)
     np.testing.assert_array_equal(high, 2.)
+
+
+def test_one_thread_runs_both_seasons_inline_in_order(forcing, monkeypatch):
+    monkeypatch.setattr(climate_moisture.compute_threads, "SEASON_WORKERS", 2)
+    parallel = compute_seasonal_moisture(*forcing)
+    monkeypatch.setattr(climate_moisture.compute_threads, "SEASON_WORKERS", 1)
+    monkeypatch.setattr(climate_moisture, "ThreadPoolExecutor", lambda **kwargs: pytest.fail("unexpected pool"))
+    serial = compute_seasonal_moisture(*forcing)
+    np.testing.assert_array_equal(serial.precipitation_mm, parallel.precipitation_mm)
+    for a, b in zip(serial.seasons, parallel.seasons, strict=True):
+        np.testing.assert_array_equal(a.water.vapor_kg_m2, b.water.vapor_kg_m2)
