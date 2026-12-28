@@ -124,15 +124,21 @@ def test_apply_volcanic_activity_erupting_grows_mineral_deposit_monotonically():
 
 
 def test_recorded_sources_have_no_effect_on_eruptions_or_material_accounts():
-    from app import surface_parity
+    from app import surface_parity, volcano_sources
 
-    worlds = [World(seed=0, plates=[_volcano_field(volcano_sources=bits)]) for bits in (0, 8)]
+    fields = dict(mobile_cover_m=20., crustal_thickness_m=35_000., mantle_lithosphere_thickness_m=100_000.)
+    worlds = [World(seed=0, plates=[_volcano_field(volcano_sources=bits, **fields)])
+              for bits in (0, volcano_sources.MELT)]
     for world in worlds:
-        before = world.plates[0].collect("elevation")
+        continental_ledger.ensure_initialized(world)
+        before = world.plates[0].collect("elevation").copy()
         volcanism.apply_volcanic_activity(world, years=500_000)
         assert np.any(world.plates[0].collect("elevation") > before)
     first, second = worlds
+    assert first.continental_material_ledger["juvenile_additions_m3"] > 0
     assert first.continental_material_ledger == second.continental_material_ledger
+    assert first.mobile_cover_ledger["volcanic_buried_m3"] > 0
+    assert first.mobile_cover_ledger == second.mobile_cover_ledger
     assert surface_parity.state_hash(first, exclude=("volcano_sources",)) == surface_parity.state_hash(
         second, exclude=("volcano_sources",)
     )
