@@ -156,11 +156,12 @@ model = SimpleNamespace(collision=SimpleNamespace(thickening=probe), controls=ra
 main._session_or_404 = lambda _: SimpleNamespace(lock=Lock(), deleted=False, world=SimpleNamespace(plates=[]))
 main.stats.compute_stats = main._other_plate_trees = main.geodesic.export_hexgrid = probe
 main.plates.nearest_node_index = main.plates.nearest_plate_id = probe
-main.hydrology.display_cache = probe
+main.hydrology.display_cache = main.section_explorer.explore = probe
 calls = [
     (main.get_stats, "stats"),
     (main.list_faults, "faults"),
     (main.export_hexgrid, "hex", main.ExportHexGridRequest()),
+    (main.section_profile, "section"),
     (main.plate_at, "plate", 0, 0),
     (main.node_at, "node", 0, 0),
     (main.elevation_point_at, "elevation", 0, 0),

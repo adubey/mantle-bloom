@@ -2224,7 +2224,7 @@ def map_layers(world_id: str, layers: str) -> dict:
 def section_profile(world_id: str, category: section_explorer.Category = "auto", index: int = 0):
     """Sample the selected feature, both maps and the cut at a single revision."""
     session = _session_or_404(world_id)
-    with session.lock:
+    with session.lock, compute_threads.admission():
         world = _require_world(session)
         try:
             result = section_explorer.explore(world, category, index)
