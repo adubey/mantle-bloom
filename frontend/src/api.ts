@@ -1,6 +1,6 @@
 import type { ClimateAvailability } from "./climateAvailability";
 import { asArrayBuffer, asBlob, asJson, expandColumnarStatsHistory, type ColumnarStatsHistory } from "./apiResponse";
-import { requestCrossSection, type CrossSectionResponse } from "./crossSectionApi";
+import { requestProfile, type Category, requestCrossSection, type CrossSectionResponse } from "./crossSectionApi";
 import { worldBase, type WorldId } from "./worldRoutes";
 import type { MapOverlayLayer } from "./mapOverlays";
 import type { MapLayerData, MapLayerName, ScalarLayerName } from "./mapLayers";
@@ -1242,6 +1242,10 @@ export function fetchGlobeMesh(worldId: WorldId, field: GlobeField, terrainRelie
 export function fetchMapLayers(worldId: WorldId, layers: MapLayerName[]): Promise<MapLayerData> {
   const params = new URLSearchParams({ layers: layers.join(",") });
   return fetch(`${worldBase(API_BASE, worldId)}/map-layers?${params}`).then(asJson<MapLayerData>);
+}
+
+export function fetchSectionProfile(worldId: WorldId, category: Category | "auto", index: number, signal: AbortSignal) {
+  return requestProfile(worldBase(API_BASE, worldId), category, index, signal);
 }
 
 // Fetch one rendered frame from the shallow mantle cross-section route. The output size is
