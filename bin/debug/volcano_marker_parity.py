@@ -42,12 +42,14 @@ def _bootstrap_backend() -> None:
 def _normalize_ledger(value):
     if dataclasses.is_dataclass(value) and not isinstance(value, type):
         return _normalize_ledger(dataclasses.asdict(value))
+    if isinstance(value, np.ndarray):
+        return _normalize_ledger(value.tolist())
+    if isinstance(value, np.generic):
+        return value.item()
     if isinstance(value, dict):
         return {str(k): _normalize_ledger(v) for k, v in sorted(value.items())}
     if isinstance(value, (list, tuple)):
         return [_normalize_ledger(v) for v in value]
-    if isinstance(value, (int, float, np.integer, np.floating)):
-        return float(value)
     return value
 
 

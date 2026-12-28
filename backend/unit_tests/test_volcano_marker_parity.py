@@ -43,3 +43,7 @@ def test_marker_counts_alone_cannot_pass_source_coverage():
     failures = []
     diagnostic["_check_sources"](arm, arm, failures)
     assert failures == ["No recorded arc evidence.", "No recorded tail evidence."]
+
+
+def test_normalize_saved_magma_coordinates():
+    assert diagnostic["_normalize_ledger"]({"origin_xyz": np.eye(3)[0]}) == {"origin_xyz": [1., 0., 0.]}
