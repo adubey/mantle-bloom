@@ -1415,7 +1415,10 @@ def _bilinear_resample(
     return top * (1 - row_t) + bot * row_t
 
 
-def _biome_fields(world: World, grid_h: int, grid_w: int, *, smooth_sea_ice: bool = True):
+def _biome_fields(
+    world: World, grid_h: int, grid_w: int, *, smooth_sea_ice: bool = True,
+    current: climate.ClimateFields | None = None,
+):
     """The fine equirectangular grid shared by the Biome and Combined views: elevation/lake
     depth/glacier depth are a fresh nearest-node resample of the actual plate data at this
     grid's resolution (the same cKDTree technique _render_grid_arrays already uses for the
@@ -1465,7 +1468,7 @@ def _biome_fields(world: World, grid_h: int, grid_w: int, *, smooth_sea_ice: boo
         is_ocean = hydrology.sample_is_ocean(world, world_xyz, elevation_m <= world.sea_level_m)
         is_sea = hydrology.sample_is_sea(world, world_xyz, np.zeros(shape, dtype=bool))
 
-    fields = climate.require_climate(world)
+    fields = current if current is not None else climate.require_climate(world)
     air_temp = _bilinear_resample(fields.air_temperature_c, fields.lat_deg, fields.lon_deg, lat_deg, lon_deg)
     ocean_temp = _bilinear_resample(fields.ocean_temperature_c, fields.lat_deg, fields.lon_deg, lat_deg, lon_deg)
     precip = _bilinear_resample(fields.precipitation_mm, fields.lat_deg, fields.lon_deg, lat_deg, lon_deg)
@@ -2189,12 +2192,17 @@ def _biome_blend_rgb(winner_ids: np.ndarray, winner_share: np.ndarray, runner_up
 
 def _classify_biome_grid(
     world: World, *, smooth_sea_ice: bool = True, soft_sea_ice_edge: bool = True,
+    current: climate.ClimateFields | None = None,
 ):
     """`_biome_fields` on the fine biome grid plus its smoothed biome classification
     (biomes.smooth_biome_field_blend). Returns `(fields, winner_ids, winner_share,
     runner_up_ids)`, the last three flattened to one entry per cell."""
-    current = climate.require_climate(world)
-    fields = _biome_fields(world, *biome_grid_dimensions(world.climate_density), smooth_sea_ice=smooth_sea_ice)
+    # Share one read with the tessellated land colours. Unstepped worlds may solve on each read (#1392).
+    if current is None:
+        current = climate.require_climate(world)
+    fields = _biome_fields(
+        world, *biome_grid_dimensions(world.climate_density), smooth_sea_ice=smooth_sea_ice, current=current,
+    )
     lat_deg, _lon_deg, _xyz, bed, is_ocean, air_temp, ocean_temp, precip, _lake, ice, _is_sea, _hillshade = fields
     display_temp = ice.temperature(air_temp, ocean_temp, is_ocean)
     surface = bed + ice.glacier_depth_m

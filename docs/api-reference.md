@@ -998,9 +998,9 @@ column 0 starting at longitude −180°, the layout of the 2D Biome view's grid
 | all | `flags` | uint8 | bit 0 ocean; Elevation and Combined only: bit 1 inland sea, bit 2 grounded glacier, bit 3 frozen lake (bits 1 and 3 grown one vertex ring past the water); Elevation with `terrain_relief=true`: bit 4 mountain, bit 5 plains or plateau |
 | elevation, combined | `sea_ice_cover` | uint8 | sea-ice colour weight × 255 (0 under glacier or frozen lake) |
 | combined | `biome_shade` | float32 | per-vertex elevation-rank brightness multiplier within each biome (`biomes.biome_relative_shade_factor`), sampled from the land grid filled across the coast |
-| biome, combined | `biome_land_rgb` | uint8 × 3 | grid: the 2D Biome view's blended colour on land cells, each ocean cell taking the nearest land cell's colour |
-| biome, combined | `biome_ocean_rgb` | uint8 × 3 | grid: the same on ocean cells, each land cell taking the nearest ocean cell's colour |
-| biome, combined | `biome_land_id`, `biome_ocean_id` | uint8 | grids: each cell's dominant class as `biome_id + 1`, filled across the coast the same way, for the legend highlight |
+| biome, combined | `biome_land_rgb` | uint8 × 3 | grid of land colours blended across Köppen classes using display-smoothed land rainfall, extended offshore from the nearest land cell |
+| biome, combined | `biome_ocean_rgb` | uint8 × 3 | grid of the 2D Biome view's ocean colours, extended inland from the nearest ocean cell |
+| biome, combined | `biome_land_id`, `biome_ocean_id` | uint8 | grids of discrete class codes (`biome_id + 1`) for legend highlighting, classified with the original rainfall and filled across the coast the same way |
 
 The elevation `palette` holds `stops_m`, `stops_rgb`, `lake_rgb`, `sea_rgb`, `glacier_rgb`,
 `glacier_tone_base`, `glacier_tone_range`, `glacier_tone_full_elevation_m`,
