@@ -39,7 +39,8 @@ def test_unusable_extension_reports_forced_rebuild_before_stepping(fault, messag
 
 
 def test_missing_face_wind_kernel_fails_at_world_import():
-    # Ocean defaults load face winds eagerly. Keep this import visible to affected-test selection (#1390).
+    # Ocean defaults load face winds eagerly. This import also lets the affected-test
+    # selector see the world dependency of both the wind and LFPM subprocesses (#1390).
     from app import world
 
     _assert_import_error("del rust.project_face_wind_rs", world.__name__, "missing project_face_wind_rs")
