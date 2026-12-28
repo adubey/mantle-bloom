@@ -44,6 +44,7 @@ class Site:
     context: str | None = None
     dip: float | None = None
     length: float = 0.
+    context_id: int | None = None
 
 
 def _east(center):
@@ -57,7 +58,8 @@ def _front_site(front, by_id, spacing, radius):
         return None
     attached = front.attached_side
     lower = attached if attached in (a, b) else getattr(front.polarity, "lower_plate_id", None)
-    if front.boundary_class != "convergent" or lower not in (a, b):
+    # Closure rate can change class while a slab is still attached (#1318).
+    if lower not in (a, b) or (attached not in (a, b) and front.boundary_class != "convergent"):
         lower = None
     # The trace builder needs a side to orient its bins. For unresolved, sliding
     # and spreading contacts orient A to B on a copy, without claiming polarity.
@@ -68,7 +70,8 @@ def _front_site(front, by_id, spacing, radius):
     trace, _, normal, *_ = info
     center = trace[len(trace) // 2]
     right = unit_tangent(center, normal)
-    relative = np.cross(by_id[a].omega - by_id[b].omega, center)
+    other = b if first == a else a
+    relative = np.cross(by_id[first].omega - by_id[other].omega, center)
     slip = float(relative @ np.cross(center, right)) * radius * 1e5
     return Site(front.boundary_class, int(front.front_id), center, right, trace,
                 None if lower is None else int(lower), (int(a), int(b)), slip, length=front.length_m)
@@ -97,7 +100,7 @@ def _plume_sites(world):
 
 
 def _fault_sites(world, by_id):
-    for fault in getattr(world, "faults", ()):
+    for fault in getattr(world, "faults", ()) or ():
         if not fault.active or fault.plate_id not in by_id or getattr(fault, "boundary", False):
             continue
         trace = getattr(fault, "world_polyline", None)
@@ -117,6 +120,13 @@ def _round_robin(groups):
     return [group[i] for i in range(max(map(len, groups), default=0)) for group in groups if i < len(group)]
 
 
+def _setting_points(settings):
+    # Long fronts have vents along their whole length, far from the middle
+    # vertex that represents them in the boundary tour (#1318).
+    traces = [s.trace if s.trace is not None else s.center[None, :] for s in settings]
+    return np.concatenate(traces), np.repeat(np.arange(len(settings)), list(map(len, traces)))
+
+
 def _vent_indices(xyz, visible, active, radius, settings):
     """One real flag per Cartesian cell, active first. Lead with one example
     near each setting so thousands of neighbouring vents don't bury rare ones."""
@@ -130,11 +140,12 @@ def _vent_indices(xyz, visible, active, radius, settings):
     if not settings:
         return selected
     tree = cKDTree(xyz[selected])
-    dist, near = tree.query([s.center for s in settings])
+    points, owners = _setting_points(settings)
+    dist, near = tree.query(points)
     lead = {}
     for i in np.argsort(dist, kind="stable"):
         if dist[i] * radius <= CONTEXT_KM:
-            lead.setdefault(settings[i].kind, near[i])
+            lead.setdefault(settings[owners[i]].kind, near[i])
     first = list(dict.fromkeys(lead[k] for k in ("convergent", "tail", "divergent") if k in lead))
     return selected[np.r_[np.array(first, dtype=int), np.delete(np.arange(len(selected)), first)]]
 
@@ -162,15 +173,17 @@ class Catalog:
             return counts, category, index, options[index]
         node = int(options[index])
         center = xyz[node]
-        right, context = _east(center), None
+        right, context, context_id = _east(center), None, None
         if self.settings:
-            distances = np.linalg.norm(np.array([s.center for s in self.settings]) - center, axis=1)
+            points, owners = _setting_points(self.settings)
+            distances = np.linalg.norm(points - center, axis=1)
             nearest = int(np.argmin(distances))
             if distances[nearest] * radius <= CONTEXT_KM:
-                site = self.settings[nearest]
-                context = site.kind
+                site = self.settings[owners[nearest]]
+                context, context_id = site.kind, site.number
                 right = unit_tangent(center, site.right)
-        return counts, category, index, Site("volcano", node, center, right, active=bool(active[node]), context=context)
+        return counts, category, index, Site("volcano", node, center, right, active=bool(active[node]),
+                                            context=context, context_id=context_id)
 
 
 def _catalog(world, xyz, fields):
@@ -190,12 +203,13 @@ def _catalog(world, xyz, fields):
     attached = {f.front_id for f in contacts if f.attached_side in f.plate_ids}
     sinking = [s for s in fronts if s.lower is not None and s.number in ids and s.number in attached]
     # Start with the clearest ocean–ocean examples for the melting lesson.
-    sinking.sort(key=lambda s: any(by_id[i].crust_type != "oceanic" for i in s.pair))
+    sinking.sort(key=lambda s: (s.kind != "convergent", any(by_id[i].crust_type != "oceanic" for i in s.pair)))
     live = sorted(_plume_sites(world), key=lambda s: (s.kind != "tail", s.number))
     breaks = sorted(_fault_sites(world, by_id), key=lambda s: (-s.length, s.number))
     visible, active = plates.volcano_display_masks(
         fields["is_volcano"], fields.get("volcano_marker", False), fields["volcano_active_years_remaining"])
-    settings = sinking + [s for s in live if s.kind == "tail"] + [s for s in fronts if s.kind == "divergent"]
+    settings = ([s for s in sinking if s.kind == "convergent"] +
+                [s for s in live if s.kind == "tail"] + [s for s in fronts if s.kind == "divergent"])
     vents = _vent_indices(xyz, visible, active, radius, settings)
     return Catalog(fronts, sinking, live, breaks, vents, settings), active
 
@@ -209,7 +223,22 @@ def _cut(site, radius):
                    arc_length_km=600., depth_km=300., ve=1.)
 
 
-def _slab_profile(world, frame, site, rows, start, direction, surface, crust):
+def _trench_columns(world, frame, offsets, surface, crust):
+    """Sample off-screen trenches and incoming columns together, without clamping to A/B."""
+    positions = np.asarray(offsets)
+    heights = np.interp(positions, DISTANCE, surface)
+    thickness = np.interp(positions, DISTANCE, crust - surface)
+    outside = np.abs(positions) > DISTANCE[-1]
+    if outside.any():
+        angle = positions[outside, None] / frame.planet_radius_km
+        points = np.cos(angle) * frame.plane_axis + np.sin(angle) * frame.along_axis
+        sample, _, _ = cs._sample_fields(world, points)
+        heights[outside] = (world.sea_level_m - sample["elevation"]) / 1000
+        thickness[outside] = sample["crustal_thickness_m"] / 1000
+    return heights[::2], np.maximum(thickness[1::2], 0.)
+
+
+def _slab_profile(world, frame, site, rows, start, direction, anchor, veneer):
     """Project a ribbon along the cut. The mantle inventory excludes arriving crust."""
     upper = next(p for p in world.plates if p.plate_id in site.pair and p.plate_id != site.lower)
     fallback = slabs.compute_dips_rad(upper.crust_type == "continental")[1]
@@ -219,7 +248,6 @@ def _slab_profile(world, frame, site, rows, start, direction, surface, crust):
     if not walk:
         return None
     x = np.array([0., *(s.x_bot_m / 1000 for s in walk)]) / direction + start
-    anchor = float(np.interp(start, DISTANCE, surface))
     z = np.array([0., *(s.z_bot_m / 1000 for s in walk)]) + anchor
     # Average across the displayed incoming rows as in the lesson, rather than
     # projecting every change in mantle inventory as a break in the plate.
@@ -227,8 +255,6 @@ def _slab_profile(world, frame, site, rows, start, direction, surface, crust):
                  if rows.area_m2[s.row] > 0 and s.z_top_m / 1000 + anchor < frame.depth_km]
     if not thickness or np.mean(thickness) <= 0:
         return None
-    arriving = start - math.copysign(100., direction)
-    veneer = max(0., float(np.interp(arriving, DISTANCE, crust - surface)))
     thick = float(np.mean(thickness)) + veneer
     # Oblique cuts can leave the finite strike before reaching the bottom.
     if abs(direction) < 1 - 1e-8:
@@ -248,10 +274,25 @@ def _slab_profile(world, frame, site, rows, start, direction, surface, crust):
             z[keep] = np.interp(limit, abs(x - start), z)
             x[keep] = start + math.copysign(limit, direction)
             x, z = x[:keep + 1], z[:keep + 1]
-    sign = math.copysign(1., direction)
-    bx, bz = lower_face(x * sign, z, thick)
+    # Mitre in the true dip plane. Stretching both faces into the section
+    # preserves vertical thickness even for oblique cuts (#1318).
+    bx, bz = lower_face((x - start) * direction, z, thick)
+    bx = start + bx / direction
+    if not _reaches_window(x, z, bx, bz, frame.depth_km):
+        return None
     return {"source": site.lower, "front": site.number, "top": _pairs(x, z),
-            "base": _pairs(bx * sign, bz), "crust_fraction": round(veneer / thick, 4)}
+            "base": _pairs(bx, bz), "crust_fraction": round(float(veneer / thick), 4)}
+
+
+def _reaches_window(x, z, bx, bz, depth):
+    # Test the part of each face above the section floor, including the two
+    # end caps. SVG then clips the retained polygons to the exact viewport.
+    xs = np.r_[x, bx[::-1], x[0]]
+    zs = np.r_[z, bz[::-1], z[0]]
+    visible = list(xs[zs <= depth])
+    for i in np.flatnonzero(np.diff(zs <= depth)):
+        visible.append(xs[i] + (xs[i + 1] - xs[i]) * (depth - zs[i]) / (zs[i + 1] - zs[i]))
+    return bool(visible) and max(visible) >= DISTANCE[0] and min(visible) <= DISTANCE[-1]
 
 
 def _pairs(x, y):
@@ -262,9 +303,9 @@ def _crossings(world, frame, catalog, surface, crust):
     if not catalog.sinking:
         return []
     rows = cs._group_ribbons_by_front(world.slab_ribbons)
-    result = []
+    crossings, offsets = [], []
     for front in catalog.sinking:
-        hits = cs._intersect_trace_with_plane(front.trace, frame, 1e-9)
+        hits = cs._intersect_trace_with_plane(front.trace, frame, 1e-9, max_reach_km=None)
         if not hits:
             continue
         # A hooked front may cross more than once. Keep one unambiguous local
@@ -274,7 +315,12 @@ def _crossings(world, frame, catalog, surface, crust):
         direction = float(unit_tangent(hit, front.right) @ tangent)
         if abs(direction) <= cs.SLAB_STRIKE_PARALLEL_COS:
             continue
-        profile = _slab_profile(world, frame, front, rows[front.number], start, direction, surface, crust)
+        crossings.append((front, start, direction))
+        offsets.extend((start, start - math.copysign(100., direction)))
+    anchors, veneers = _trench_columns(world, frame, offsets, surface, crust)
+    result = []
+    for (front, start, direction), anchor, veneer in zip(crossings, anchors, veneers, strict=True):
+        profile = _slab_profile(world, frame, front, rows[front.number], start, direction, anchor, veneer)
         if profile:
             result.append(profile)
     return result
@@ -355,6 +401,7 @@ def _profile(world, catalog, site, xyz, fields):
         "position": _map_point(site.center), "bearing": round(bearing_deg(site.center, site.right), 2),
         "kind": site.kind, "id": site.number, "lower": site.lower, "pair": site.pair,
         "slip": site.slip, "active": site.active, "context": site.context, "dip": site.dip,
+        "context_id": site.context_id,
         "footprint_km": site.footprint,
         "surface": surface.round(3).tolist(), "crust": crust.round(3).tolist(), "base": base.round(3).tolist(),
         "owners": owners, "slabs": _crossings(world, frame, catalog, surface, crust),

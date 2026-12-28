@@ -1045,7 +1045,7 @@ The JSON includes the session feed `revision`, `elapsed_years`, group `counts`, 
 `category` and `index`, site `kind`, `id`, `position` (longitude, latitude in degrees)
 and A-to-B `bearing` clockwise from north. These indices describe one snapshot and can
 change after a step. Volcano stops group flags in 150 km Cartesian cells. Their `context`
-reports a nearby setting within 150 km of a representative site. Cause is unknown.
+reports a nearby setting within 150 km of a trace vertex or plume tail. `context_id` identifies the nearby front or plume. Cause is unknown.
 
 - `surface`, `crust` and `base` are depths below sea level in km. Together with plate IDs
   in `owners`, they cover −300 through +300 km at 5 km intervals. Each item in `slabs`

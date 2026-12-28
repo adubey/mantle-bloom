@@ -304,7 +304,9 @@ button:disabled {
 .section-stage > div { border-radius: 10px; background: #091426; padding: 12px; }
 .section-caption { margin-bottom: 10px; }
 .section-caption b { font-size: 15px; color: #f2f7ff; }
-.section-stage svg, .section-explorer > svg { display: block; width: 100%; border-radius: 6px; }
+.section-updating { float: right; color: #ffcf7d; }
+.section-snapshot[aria-busy="true"] { opacity: .68; }
+.section-stage svg, .section-snapshot > svg { display: block; width: 100%; border-radius: 6px; }
 .section-drawing { font-size: clamp(13px, 1.35cqw, 16px); }
 .section-location { justify-content: center; margin-top: 12px; gap: 16px; }
 .section-location svg { width: 48%; }

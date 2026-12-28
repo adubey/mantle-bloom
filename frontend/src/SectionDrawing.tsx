@@ -56,13 +56,40 @@ function Layers({ data }: { data: SectionProfile }) {
   </>;
 }
 
+function roofAt(top: Point[], x: number) {
+  for (let i = 1; i < top.length; i++) {
+    const [a, z] = top[i - 1], [b, end] = top[i];
+    if (a !== b && (x - a) * (x - b) <= 0) return z + (end - z) * (x - a) / (b - a);
+  }
+  return undefined;
+}
+
+function ArcMelt({ data }: { data: SectionProfile }) {
+  // Fit the entire sketch in the mantle wedge. A thick lid or short slab may
+  // leave no space at all, in which case only the separate illustration applies.
+  const slab = data.slabs.find(s => s.front === (data.kind === "volcano" ? data.context_id : data.id));
+  if (!slab) return null;
+  const candidates = [];
+  for (let i = 4; i < data.base.length - 4; i++) {
+    const x = i * 5 - 300;
+    const left = roofAt(slab.top, x - 15), right = roofAt(slab.top, x + 15);
+    if (left === undefined || right === undefined) continue;
+    const floor = Math.min(left, right, 280);
+    const lid = Math.max(...data.base.slice(i - 3, i + 4));
+    if (floor - lid >= 22 && floor < 210) candidates.push({ x, z: floor - 11 });
+  }
+  const best = candidates.sort((a, b) => Math.abs(a.z - 100) - Math.abs(b.z - 100))[0];
+  if (!best) return null;
+  return <g transform={"translate(" + best.x + " " + best.z + ")"} stroke="#ffdb6c" strokeDasharray="5 4">
+    <ellipse rx="14" ry="7" fill="#ffb649"/>
+    <path d={"M0 -7V" + (10 - best.z) + "m-6 9l6 -9l6 9"} fill="none" strokeWidth="3"/>
+  </g>;
+}
+
 function Upwelling({ data, gradient }: { data: SectionProfile; gradient: string }) {
   const kind = setting(data);
   if (!kind) return null;
-  if (kind === "convergent") return <g transform={data.kind === "volcano" ? undefined : "translate(115 0)"}>
-    <path d="M-42 116Q0 81 20 104T-42 116Z" fill="#ffb649" stroke="#ffe397" strokeDasharray="5 4"/>
-    <path d="M0 99V10M-7 21L0 10L7 21" fill="none" stroke="#ffdb6c" strokeWidth="3" strokeDasharray="6 4"/>
-  </g>;
+  if (kind === "convergent") return <ArcMelt data={data}/>;
   const top = data.base[60], half = kind === "tail" ? 38 : 78;
   return <g transform={"translate(0 " + top + ")"}>
     <path d={"M-" + half + " 320 Q-16 40 -94 0 Q0 -36 94 0 Q16 40 " + half + " 320Z"}
@@ -169,19 +196,25 @@ function slabText(slab: Slab) {
     + ". Its tip reaches " + Math.round(points[points.length - 1][1]) + " km below sea level.";
 }
 
+function faultText(data: SectionProfile) {
+  return "This " + data.context?.replaceAll("_", " ") + " fault dips " + data.dip?.toFixed(0)
+    + "°. The dot marks its surface crossing. Its underground path is unresolved.";
+}
+
 function describe(data: SectionProfile, context: Setting | null) {
   const slab = data.slabs.find(s => s.front === data.id);
   const depth = data.surface[60];
   const relief = Math.abs(depth).toFixed(1) + " km " + (depth > 0 ? "below" : "above") + " sea level.";
+  const attached = data.pair && slab ? " Plate " + slab.source + " remains attached." + slabText(slab) : "";
   switch (data.kind) {
     case "convergent":
       return data.lower === null ? "The plates converge here. The lower plate is unresolved."
         : "Plate " + data.lower + " passes beneath plate " + data.pair?.find(n => n !== data.lower)
           + " toward B." + (slab ? slabText(slab) : " No attached slab is resolved in this cut.");
-    case "divergent": return "The plates move apart. The ridge surface lies " + relief;
-    case "transform": return "The plates slide along the boundary. The section shows motion into and out of the page.";
-    case "fault": return "This " + data.context?.replaceAll("_", " ") + " fault dips " + data.dip?.toFixed(0)
-      + "°. The dot marks its surface crossing. Its underground path is unresolved.";
+    case "divergent": return "The plates move apart. The surface lies " + relief + attached;
+    case "transform": return (data.slip === 0 ? "No sliding motion is resolved."
+      : "The plates slide along the boundary. The section shows motion into and out of the page.") + attached;
+    case "fault": return faultText(data);
     case "tail": return "Plume " + data.id + " lies beneath plate " + data.owners[60] + ". The surface is " + relief
       + " The model records the tail position. The conduit shape is unknown.";
     case "head": return "Plume " + data.id + " has a head footprint with a radius of " + data.footprint_km?.toFixed(0)
@@ -204,7 +237,7 @@ export function SiteDescription({ data, lesson }: View) {
     </div>}
     {lesson && !context && <div><b>Lesson</b><p>{data.kind === "fault"
       ? "A fault can break the interior of a plate. Follow the dashed trace on the local map."
-      : data.kind === "transform" ? "Follow the arrows along the boundary. A cross points away from you, a dot toward you."
+      : data.kind === "transform" && data.slip !== 0 ? "Follow the arrows along the boundary. A cross points away from you, a dot toward you."
       : "Choose an attached slab, a plume tail or a spreading ridge to see how rock can melt."}</p></div>}
   </div>;
 }

@@ -84,7 +84,8 @@ def test_lower_plate_must_be_recorded_and_live():
 
     assert chosen(inactive_since_years=0.) is None
     assert chosen(attached_side=-1).lower is None
-    assert chosen(boundary_class="transform").lower is None
+    assert chosen(boundary_class="transform").lower == 1
+    assert chosen(boundary_class="transform", attached_side=-1).lower is None
     assert chosen(attached_side=-1, polarity=SimpleNamespace(lower_plate_id=2)).lower == 2
     assert chosen().right @ chosen(attached_side=2).right == pytest.approx(-1)
     assert front.attached_side == 1
@@ -106,4 +107,64 @@ def test_projected_slab_dip_datum_and_scale(angle):
     assert slab["top"][0] == [0, 3]
     x, z = slab["top"][-1]
     assert (z - 3) / x == pytest.approx(np.cos(np.radians(angle)), abs=.02)
+    # Apparent thickness changes, but true dip-plane thickness is invariant.
+    bx, bz = slab["base"][0]
+    assert np.hypot(bx * np.cos(np.radians(angle)), bz - 3) == pytest.approx(57, abs=.002)
     assert slab["crust_fraction"] == pytest.approx(7 / 57, abs=.0001)
+
+
+def test_offscreen_slow_trench_agrees_with_overview(monkeypatch):
+    by_id = _plates()
+    front = replace(_front(), boundary_class="transform")
+    world = SimpleNamespace(plates=list(by_id.values()), contact_fronts=[front], node_density=4., elapsed_years=0.,
+                            slab_ribbons=_make_ribbon([1], [0], [220000.]), sea_level_m=1000.)
+    xyz = np.array([[1., 0., 0.]])
+    fields = {k: np.zeros(1) for k in ("is_volcano", "volcano_marker", "volcano_active_years_remaining")}
+    catalog, _ = ex._catalog(world, xyz, fields)
+    site, = catalog.sinking
+    assert site.kind == "transform" and not catalog.settings
+    angle = 320 / 6371
+    cut = replace(site, center=np.array([np.cos(angle), np.sin(angle), 0.]),
+                  right=np.array([-np.sin(angle), np.cos(angle), 0.]))
+    frame = ex._cut(cut, 6371)
+
+    def sample(_world, points):
+        return {"elevation": np.full(len(points), -5000.),
+                "crustal_thickness_m": np.zeros(len(points))}, None, None
+
+    monkeypatch.setattr(ex.cs, "_sample_fields", sample)
+    surface = np.zeros_like(ex.DISTANCE)
+    slab, = ex._crossings(world, frame, catalog, surface, surface)
+    segment = ex.cs._ribbon_section_segments(world, frame)[0]
+    assert segment.front_id == slab["front"]
+    assert slab["top"][0] == [-320., 6.]
+    assert slab["top"][-1][0] > -300
+    assert np.linalg.norm(np.subtract(slab["base"][0], slab["top"][0])) == pytest.approx(segment.h_perp_km, abs=.002)
+
+
+def test_volcano_near_end_of_long_front_uses_trace_and_local_normal():
+    site = ex._front_site(_front(), _plates(), .001, 6371)
+    xyz = site.trace[-1:]
+    active = np.array([True])
+    ids = ex._vent_indices(xyz, active, active, 6371, [site])
+    catalog = ex.Catalog([site], [site], [], [], ids, [site])
+    _, _, _, vent = catalog.choose("volcano", 0, xyz, active, 6371)
+    assert np.linalg.norm(vent.center - site.center) * 6371 > ex.CONTEXT_KM
+    assert vent.context == site.kind and vent.context_id == site.number
+    assert vent.right @ site.right == pytest.approx(1.)
+
+
+def test_slip_sign_and_fault_eligibility():
+    by_id = _plates()
+    by_id[1].omega[1] = -1e-9
+    sliding = replace(_front(), attached_side=-1, boundary_class="transform")
+    assert ex._front_site(sliding, by_id, .001, 6371).slip == pytest.approx(.6371)
+    world = SimpleNamespace(faults=None)
+    assert not list(ex._fault_sites(world, by_id))
+    fault = SimpleNamespace(active=True, boundary=False, plate_id=1, fault_id=7,
+                            world_polyline=sliding.side_a_points, kind="normal", dip_deg=52)
+    world.faults = [fault]
+    site, = ex._fault_sites(world, by_id)
+    assert site.number == 7 and site.dip == 52
+    fault.boundary = True
+    assert not list(ex._fault_sites(world, by_id))

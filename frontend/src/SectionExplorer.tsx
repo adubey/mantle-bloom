@@ -19,25 +19,29 @@ interface Props {
 }
 
 type Target = { category: Category | "auto"; index: number };
-type Result = { key: string; data?: SectionProfile; error?: string };
+type Result = { target: string; revision: number; data?: SectionProfile; error?: string };
 
 function useProfile(worldId: string, revision: number, { category, index }: Target, enabled: boolean) {
   const [result, setResult] = useState<Result>();
   const [attempt, setAttempt] = useState(0);
   // The app invalidates on every world update. Never show a map from a previous
   // selection while fetching the new cut, even if the server ignores abort.
-  const key = JSON.stringify([worldId, revision, category, index, attempt]);
+  const target = JSON.stringify([worldId, category, index, attempt]);
   useEffect(() => {
     if (!enabled || !worldId) return;
     const controller = new AbortController();
     const signal = controller.signal;
     fetchSectionProfile(worldId, category, index, signal).then(
-      data => { if (!signal.aborted) setResult({ key, data }); },
-      error => { if (!signal.aborted) setResult({ key, error: String(error) }); },
+      data => { if (!signal.aborted) setResult({ target, revision, data }); },
+      error => { if (!signal.aborted) setResult({ target, revision, error: String(error) }); },
     );
     return () => controller.abort();
-  }, [key, enabled, worldId, category, index]);
-  return { ...(result?.key === key ? result : {}), retry: () => setAttempt(n => n + 1) };
+  }, [target, revision, enabled, worldId, category, index]);
+  // During Play, keep the previous complete snapshot visibly marked until the
+  // next one arrives. A different world or stop never inherits the old cut.
+  const same = result?.target === target ? result : undefined;
+  return { data: same?.data, updating: !!same?.data && same.revision !== revision,
+    error: same?.revision === revision ? same.error : undefined, retry: () => setAttempt(n => n + 1) };
 }
 
 function Navigator({ selection, data, navigate }: {
@@ -101,7 +105,7 @@ export default function SectionExplorer({ worldId, worldRevision, children }: Pr
   const [lesson, setLesson] = useState(false);
   const [wide, setWide] = useState(false);
   const [target, setTarget] = useState<Target>({ category: "auto", index: 0 });
-  const { data, error, retry } = useProfile(worldId, worldRevision, target, !overview);
+  const { data, error, retry, updating } = useProfile(worldId, worldRevision, target, !overview);
   return <section className="section-explorer" aria-label="Mantle cross-section">
     <div className="section-toolbar">
       <div role="group" aria-label="Cross-section view">
@@ -114,7 +118,12 @@ export default function SectionExplorer({ worldId, worldRevision, children }: Pr
     {overview ? <div style={{ overflowX: "auto" }}>{children}</div>
       : !worldId ? <p>Open a world to explore its plates.</p>
       : error ? <p role="alert">{error} <button onClick={retry}>Retry</button></p>
-      : data ? <Focus data={data} lesson={lesson} wide={wide} toggle={() => setWide(!wide)}/>
+      : data ? <>
+        {updating && <span role="status" className="section-updating">Updating · showing previous step</span>}
+        <div className="section-snapshot" aria-busy={updating}>
+          <Focus data={data} lesson={lesson} wide={wide} toggle={() => setWide(!wide)}/>
+        </div>
+      </>
       : <p role="status">Sampling the section…</p>}
   </section>;
 }

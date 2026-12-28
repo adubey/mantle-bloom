@@ -77,6 +77,7 @@ export interface SectionProfile {
   dip: number | null;
   active: boolean;
   context: string | null;
+  context_id: number | null;
   footprint_km: number | null;
   // Depth below sea level every 5 km, from A (-300) to B (+300).
   surface: number[];

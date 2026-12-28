@@ -20,9 +20,13 @@ function Trace({ points, kind, world, teeth }: {
     <path d={d} stroke={dark} strokeWidth={width * 1.6}/>
     <path d={d} stroke={colors[kind]} strokeWidth={width}/>
     {kind === "divergent" && <path d={d} stroke={dark} strokeWidth={width * .36}/>}
-    {teeth && points.filter((_, i) => i % Math.max(1, Math.ceil(points.length / 9)) === 0)
-      .map(([x, y], i) => <path key={i} transform={"translate(" + x + " " + y + ")"}
-        d="M0 -13L27 0L0 13Z" fill={colors.convergent}/>)}
+    {teeth && points.map(([x, y], i) => {
+      if (i % Math.max(1, Math.ceil(points.length / 9))) return null;
+      const [a, b] = points[i - 1] ?? points[i], [c, d] = points[i + 1] ?? points[i];
+      const angle = Math.atan2(c - a, b - d) * 180 / Math.PI;
+      return <path key={i} transform={"translate(" + x + " " + y + ") rotate(" + angle + ")"}
+        d="M0 -13L27 0L0 13Z" fill={colors.convergent}/>;
+    })}
   </g>;
 }
 
@@ -66,14 +70,14 @@ export function LocalMap({ data }: { data: SectionProfile }) {
   return <svg role="img" aria-label="Local terrain with the section from A to B" viewBox="-420 -280 840 560">
     <image x="-420" y="-280" width="840" height="560" preserveAspectRatio="none"
       href={"data:image/jpeg;base64," + data.terrain}/>
-    {data.local.map(line => <Trace key={line.kind + line.id} {...line} teeth={line.selected && data.lower !== null}/>)}
+    {data.local.map(line => <Trace key={line.kind + line.id} {...line} teeth={line.selected && data.lower !== null && line.kind === "convergent"}/>)}
     <path d="M-300 0H300" stroke={dark} strokeWidth="12"/>
     <path d="M-300 0H300" stroke="white" strokeWidth="5"/>
     {[-300, 300].map(x => <g key={x}>
       <circle cx={x} r="31" fill={dark} stroke="white" strokeWidth="4"/>
       <text x={x} y="13" textAnchor="middle" fontSize="39" fill="white">{x < 0 ? "A" : "B"}</text>
     </g>)}
-    {data.kind === "transform" && <SlideArrows slip={data.slip}/>}
+    {data.kind === "transform" && data.slip !== 0 && <SlideArrows slip={data.slip}/>}
     <Ring point={[0, 0]} r={32}/>
     {data.kind === "volcano" && <path d="M-17 12L0 -17L17 12Z" fill="#ff8873" stroke={dark} strokeWidth="4"/>}
     {(data.kind === "tail" || data.kind === "head") && <circle r="13" fill={gold} stroke={dark} strokeWidth="4"/>}
@@ -83,6 +87,14 @@ export function LocalMap({ data }: { data: SectionProfile }) {
 const rocks = { Ocean: "#56badc", Crust: "#d2af8b", "Plate mantle": "#5b5969", Mantle: "#b7442d" };
 const names = { convergent: "Converging", divergent: "Spreading", transform: "Sliding", fault: "Fault within plate" };
 
+function MotionKey({ data }: { data: SectionProfile }) {
+  if (!data.pair || (data.kind === "transform" && data.slip === 0)) return null;
+  return <>
+    {data.kind === "transform" && <span>⊗ Away · ⊙ Toward you</span>}
+    <span>Arrows · relative motion</span>
+  </>;
+}
+
 export function SectionLegend({ data, wide, lesson }: { data: SectionProfile; wide: boolean; lesson: boolean }) {
   const lines = new Set((wide ? data.lines : data.local).map(line => line.kind));
   const swatches: Record<string, string> = { ...rocks };
@@ -91,7 +103,7 @@ export function SectionLegend({ data, wide, lesson }: { data: SectionProfile; wi
     {!wide && Object.entries(swatches).map(([name, color]) =>
       <span key={name}><i className="rock" style={{ background: color }}/>{name}</span>)}
     {Array.from(lines).map(kind => <span key={kind}>
-      <i style={{ borderTop: "3px " + (kind === "fault" ? "dashed" : kind === "divergent" ? "double" : "solid") + colors[kind] }}/>
+      <i style={{ borderTop: "3px " + (kind === "fault" ? "dashed" : kind === "divergent" ? "double" : "solid") + " " + colors[kind] }}/>
       {names[kind]}</span>)}
     {!data.counts.boundary && wide && <span>White lines · unclassified plate edges</span>}
     <span>○ Selected site</span>
@@ -102,9 +114,8 @@ export function SectionLegend({ data, wide, lesson }: { data: SectionProfile; wi
         {{ convergent: "Arc", tail: "Hotspot", divergent: "Ridge" }[s.kind]} setting
       </span>)}
     </> : <>
-      {data.lower !== null && <span>▶ Teeth on upper plate</span>}
-      {data.kind === "transform" && <span>⊗ Away · ⊙ Toward you</span>}
-      {data.pair && (data.kind !== "transform" || data.slip !== 0) && <span>Arrows · relative motion</span>}
+      {data.lower !== null && data.kind === "convergent" && <span>▶ Teeth on upper plate</span>}
+      <MotionKey data={data}/>
       {data.kind === "volcano" && <span>▲ Volcano flag</span>}
       {data.kind === "fault" && <span>Yellow dot · fault crossing</span>}
       {data.kind === "tail" && <span>Gold · plume axis</span>}

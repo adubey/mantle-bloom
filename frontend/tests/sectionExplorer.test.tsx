@@ -12,7 +12,7 @@ function profile(overrides: Partial<SectionProfile> = {}): SectionProfile {
   return {
     revision: "example", elapsed_years: 120e6, position: [10, 20], bearing: 30,
     category: "plume", counts: { slab: 0, boundary: 0, plume: 3, volcano: 0, fault: 0 },
-    kind: "tail", id: 28, index: 0, context: null, lower: null, pair: null,
+    kind: "tail", id: 28, index: 0, context: null, context_id: null, lower: null, pair: null,
     dip: null, slip: 0, active: false, footprint_km: null,
     surface: Array(121).fill(3), base: Array(121).fill(80), crust: Array(121).fill(10),
     owners: Array(121).fill(21), slabs: [], terrain: "", world_map: "",
@@ -84,4 +84,41 @@ it("identifies a recorded vent without asserting its origin and labels sketches 
   screen.getByText(/Dashed gold/);
   click("Model");
   assert.equal(screen.queryByText(/Dashed gold/), null);
+});
+
+it("puts a shallow-dip arc sketch above the slab and omits it when there is no wedge", async () => {
+  const slab = profile({
+    kind: "convergent", category: "slab", lower: 21, pair: [21, 29],
+    slabs: [{ front: 28, source: 21, top: [[0, 5], [300, 161]], base: [[-35, 67], [265, 223]], crust_fraction: .1 }],
+  });
+  globalThis.fetch = async () => Response.json(slab);
+  const { container, rerender } = render(view());
+  await screen.findByText(/plate 29 toward B/);
+  click("Lesson");
+  const transform = container.querySelector("ellipse")?.parentElement?.getAttribute("transform");
+  assert.ok(transform);
+  const [x, z] = transform.slice("translate(".length, -1).split(" ").map(Number);
+  assert.ok(z - 7 > 80 && z + 7 < 5 + (x - 14) * .52);
+  slab.base.fill(180);
+  slab.elapsed_years = 125e6;
+  rerender(view(1));
+  await screen.findByText(/125 Myr/);
+  assert.equal(container.querySelector("ellipse"), null);
+});
+
+it("marks the old snapshot during Play and hides slide arrows at zero slip", async () => {
+  const sliding = profile({ kind: "transform", category: "boundary", pair: [1, 2], slip: 0 });
+  globalThis.fetch = async () => Response.json(sliding);
+  const { container, rerender } = render(view());
+  await screen.findByText("No sliding motion is resolved.");
+  assert.equal(screen.queryByText(/Away/), null);
+  assert.equal(container.querySelector('[transform="scale(1 0)"]'), null);
+  let finish!: (response: Response) => void;
+  globalThis.fetch = () => new Promise(resolve => { finish = resolve; });
+  rerender(view(1));
+  screen.getByText(/showing previous step/);
+  screen.getByText(/120 Myr/);
+  await act(async () => finish(Response.json({ ...sliding, elapsed_years: 121e6 })));
+  screen.getByText(/121 Myr/);
+  assert.equal(screen.queryByText(/showing previous step/), null);
 });
