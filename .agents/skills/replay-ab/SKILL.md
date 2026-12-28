@@ -108,8 +108,11 @@ PYTHONPATH=backend backend/.venv/bin/python bin/debug/render_ab_maps.py \
   --control "$captures/control.bloom" \
   --experiment "$captures/experiment.bloom" \
   --out "$captures/ab_maps.png" \
-  --view combined --view precipitation --view wind
+  --view plates --view precipitation --view wind
 ```
+
+The wind and precipitation rows require climate data in both saves. If either save lacks
+climate data, omit all `--view` flags to compare plates alone.
 
 Inspect the rendered sheet directly for misplaced features, boundary artifacts, or masked
 failures. Keep bulk diagnostic images in `"$captures"` and out of Git. Attach only selected
