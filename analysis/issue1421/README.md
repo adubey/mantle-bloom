@@ -89,7 +89,7 @@ No accuracy tolerance was given by the project owner; these limits are the autho
 ### Results: Earth
 
 Branch `claude/issue-1421-ocean-reuse` against `origin/main` at `e65899cc`, `ab-earth.json`. Every
-ocean and climate limit was met. The mature-world arms had not finished when this was written.
+ocean and climate limit was met.
 
 | measure | control | branch | limit |
 |---|---:|---:|---|
@@ -105,3 +105,22 @@ The two runs drift apart over the 30 steps: land rain RMSE grows from 0 to 64 mm
 of climate cells that are ocean in one run and not in the other grows to about 2,500 of 259,200.
 Each arm ran once, so this says nothing about how much of that drift any small perturbation would
 cause. Timing is from one run per arm with no other heavy run of this agent's.
+
+### Results: mature world
+
+`ab-mature.json`, same commits.
+
+| measure | control | branch | limit |
+|---|---:|---:|---|
+| median step time (s) | 12.07 | 12.10 | at least 0.6 s faster |
+| full ocean solves in 30 steps | 30 | 7 | about 1 in 5 |
+| SST RMSE, mean over steps (°C) | | 0.03 | at most 0.3 |
+| current RMSE, mean over steps (share of RMS) | | 1.3% | at most 10% |
+| land air temperature RMSE (°C) | | 0.05 | none |
+| mean land rain (mm/yr) | 1905 | 1902 | none |
+| land rain RMSE by cell (mm/yr) | | 13 | none |
+
+The accuracy limits were met. The speed limit was not shown: step times in these two arms ran from
+8.5 to 20 s, far more than the roughly 1 s being measured, with the machine under memory pressure
+at the end. The cause of the spread was not established. In the offline scoring a full solve took
+1 to 1.3 s and a 10-day solve 50 to 75 ms. At most 38 climate cells differ in land or ocean.
