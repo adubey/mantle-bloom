@@ -476,3 +476,78 @@ def test_local_and_type_checking_imports_remain_visible(fake_repo):
         "unit_tests/test_b.py",
         "unit_tests/test_c.py",
     }
+
+
+# --- bin/check_import_boundaries.py (#1184) -----------------------------------------------------------------
+
+BOUNDARY_SCRIPT = REPO_ROOT / "bin" / "check_import_boundaries.py"
+
+
+@pytest.fixture
+def boundary_repo(fake_repo) -> Path:
+    """fake_repo plus the checker and the modules its rules name, importing only as allowed."""
+    shutil.copy(BOUNDARY_SCRIPT, fake_repo / "bin" / BOUNDARY_SCRIPT.name)
+    app = fake_repo / "backend/app"
+    _write(app / "render_image.py", "from . import _render_rust\n")
+    _write(app / "_render_rust.py", "def draw():\n    from . import render_image\n")
+    _write(app / "map_overlays.py", "from . import render_image\n")
+    _write(app / "main.py", "from . import map_overlays\n")
+    _write(app / "desktop.py", "def run():\n    from .main import app\n")
+    _write(app / "hosted.py", "VALUE = 1\n")
+    _write(app / "hosted_worker.py", "VALUE = 1\n")
+    _write(fake_repo / "backend/unit_tests/test_main.py", "from app.main import app\n")
+    _write(fake_repo / "backend/unit_tests/test_hosted.py", "from app import hosted\n")
+    _write(fake_repo / "backend/unit_tests/test_worker.py",
+           '"""from app import hosted"""\n'
+           "from app import hosted_worker\n"
+           "from app.phase_budget_diagnostics import main  # from app import main\n"
+           'NOTE = "the hosted process imports app.main"\n')
+    return fake_repo
+
+
+def _check(repo: Path) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        [sys.executable, str(repo / "bin" / BOUNDARY_SCRIPT.name)], cwd=repo, capture_output=True, text=True,
+    )
+
+
+def test_import_boundaries_accept_the_allowed_imports(boundary_repo):
+    result = _check(boundary_repo)
+    assert result.returncode == 0, result.stderr
+
+
+@pytest.mark.parametrize(("path", "source", "complaint"), [
+    ("app/store.py", "from . import render_image\n", "app module store imports render_image"),
+    ("app/store.py", "from app.render_image import (\n    draw,\n)\n", "app module store imports render_image"),
+    ("app/store.py", "def f():\n    import app.render_image as renderer\n", "app module store imports render_image"),
+    ("app/store.py", "from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    from . import render_image\n",
+     "app module store imports render_image"),
+    ("app/hydroclimate/__init__.py", "from .. import render_image\n", "app module hydroclimate.__init__ imports"),
+    ("app/store.py", "from . import _render_rust\n", "app module store imports _render_rust"),
+    ("app/store.py", "from . import map_overlays\n", "store reaches render_image through map_overlays"),
+    ("unit_tests/test_a.py", "from app import main as web\n", "test_a.py loads app.main"),
+    ("unit_tests/test_a.py", "def test_a():\n    from app import hosted\n", "test_a.py loads app.hosted"),
+    ("unit_tests/test_a.py", "from app import desktop\n", "test_a.py loads app.main through desktop"),
+    ("unit_tests/helpers.py", "from app.main import app\n", "helpers.py loads app.main"),
+    ("unit_tests/conftest.py", "from app import hosted\n", "conftest.py loads app.hosted"),
+    ("unit_tests/test_a.py", 'CODE = (\n    "import sys\\n"\n    "from app import hosted\\n"\n)\n',
+     "test_a.py loads app.hosted"),
+    ("unit_tests/test_a.py", 'ROUTE = "/x"\nCODE = f"from app import main\\nprint({ROUTE!r})\\n"\n',
+     "test_a.py loads app.main"),
+    ("unit_tests/test_a.py", "def broken(:\n", "test_a.py does not parse"),
+    ("app/store.py", "def broken(:\n", "app/store.py does not parse"),
+])
+def test_import_boundaries_report_a_crossing(boundary_repo, path, source, complaint):
+    _write(boundary_repo / "backend" / path, source)
+    result = _check(boundary_repo)
+    assert result.returncode == 1, result.stderr
+    assert complaint in result.stderr, result.stderr
+
+
+def test_a_checker_edit_selects_its_test(boundary_repo):
+    _write(boundary_repo / "backend/unit_tests/test_list_affected_tests.py", "def test_selector():\n    pass\n")
+    _git(boundary_repo, "add", "-A")
+    _git(boundary_repo, "commit", "-q", "-m", "add the checker")
+    with (boundary_repo / "bin" / BOUNDARY_SCRIPT.name).open("a") as script:
+        script.write("\n# edited\n")
+    assert _affected(_run(boundary_repo)) == {"unit_tests/test_list_affected_tests.py"}
