@@ -85,3 +85,23 @@ Written before the runs. Control is `origin/main` at `e65899cc`; experiment is t
 - Expected full solves: about one step in five.
 
 No accuracy tolerance was given by the project owner; these limits are the author's proposal.
+
+### Results: Earth
+
+Branch `claude/issue-1421-ocean-reuse` against `origin/main` at `e65899cc`, `ab-earth.json`. Every
+ocean and climate limit was met. The mature-world arms had not finished when this was written.
+
+| measure | control | branch | limit |
+|---|---:|---:|---|
+| median step time (s) | 11.31 | 10.43 | at least 0.6 s faster |
+| full ocean solves in 30 steps | 30 | 6 | about 1 in 5 |
+| SST RMSE, mean over steps (°C) | | 0.05 | at most 0.3 |
+| current RMSE, mean over steps (share of RMS) | | 2.7% | at most 10% |
+| land air temperature RMSE (°C) | | 0.14 | none |
+| mean land rain (mm/yr) | 829 | 828 | none |
+| land rain RMSE by cell (mm/yr) | | 32 | none |
+
+The two runs drift apart over the 30 steps: land rain RMSE grows from 0 to 64 mm/yr, and the number
+of climate cells that are ocean in one run and not in the other grows to about 2,500 of 259,200.
+Each arm ran once, so this says nothing about how much of that drift any small perturbation would
+cause. Timing is from one run per arm with no other heavy run of this agent's.

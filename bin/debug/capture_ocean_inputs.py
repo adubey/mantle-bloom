@@ -43,7 +43,12 @@ def main() -> None:
         state = solve(mesh, wind_east, wind_north, sst_eq_c, **kwargs)
         records.append(dict(
             current, mesh=mesh, wind_east=wind_east.copy(), wind_north=wind_north.copy(),
-            sst_eq_c=sst_eq_c.copy(), kwargs=kwargs, solve_seconds=time.perf_counter() - started,
+            sst_eq_c=sst_eq_c.copy(), solve_seconds=time.perf_counter() - started,
+            # The reference is the full solve from rest, whatever the step itself did.
+            kwargs=dict(
+                {k: v for k, v in kwargs.items() if not k.startswith("initial_")},
+                days=ocean.CLIMATE_OCEAN_SPINUP_DAYS,
+            ),
         ))
         return state
 
