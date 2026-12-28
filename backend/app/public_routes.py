@@ -93,7 +93,7 @@ class PublicRoutes:
                 status_code=503, detail="the world is busy; try again shortly"
             )
         try:
-            self.session_or_404(session.world_id)
+            self.session_or_404(session.world_id, retry=False)
             # Hydration can restore a deferred private world; recheck visibility after it.
             self.services.hydrate_locked(session)
             self.session_or_404(session.world_id)
@@ -162,6 +162,16 @@ class PublicRoutes:
                     )
         return {"worlds": worlds}
 
+    async def _poll_session(self, world_id: str):
+        # A rollback can require disk I/O even after a long poll wakes (#1024).
+        session = self.session_or_404(world_id, retry=False)
+        if session.world is None and session.deferred_summary is None:
+            await asyncio.to_thread(self.session_or_404, world_id)
+            session = self.session_or_404(world_id, retry=False)
+            if session.world is None and session.deferred_summary is None:
+                raise HTTPException(status_code=503, detail="world busy; try again shortly")
+        return session
+
     async def public_world(
         self,
         world_id: str,
@@ -171,10 +181,7 @@ class PublicRoutes:
         following: bool = False,
         progress: int | None = None,
     ) -> dict:
-        session = self.services.find_session(world_id)
-        if session is not None and session.world is None and session.deferred_summary is None and session.retry_load:
-            await asyncio.to_thread(self.session_or_404, world_id)
-        session = self.session_or_404(world_id)
+        session = await self._poll_session(world_id)
         if self.services.hosted() and following:
             session.feed.note_follower()
         if after is not None:
@@ -187,7 +194,7 @@ class PublicRoutes:
                 changed=lambda: session.progress_seq() != seen_seq,
             )
             # A world may have gone private while this request was waiting (#711).
-            session = self.session_or_404(world_id)
+            session = await self._poll_session(world_id)
         _, remaining = self.services.guest_allowance(request, guest_demo)
         # Read the cursor before the payload so a change landing after it was read can pair
         # newer progress only with an older cursor, never vice versa (#801).
@@ -288,7 +295,7 @@ class PublicRoutes:
                 )
             try:
                 # Hydration can change visibility, so repeat the lookup after it completes.
-                self.session_or_404(session.world_id)
+                self.session_or_404(session.world_id, retry=False)
                 self.services.hydrate_locked(session)
                 self.session_or_404(session.world_id)
                 self.require_climate_for_layer(session, layer)

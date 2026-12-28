@@ -4343,7 +4343,7 @@ def _run_guest_step(session: WorldSession) -> None:
     # world's long-polling viewers) so /view shows a live wait progress bar for the
     # step, whatever viewer triggered it (#653). Heartbeats carry no new position, so
     # they don't republish.
-    _public_session_or_404(session.world_id)
+    _public_router.session_or_404(session.world_id, retry=False)
     _hydrate_locked(session)
     world = _require_world(_public_session_or_404(session.world_id))
     completed = False

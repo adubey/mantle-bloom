@@ -783,3 +783,48 @@ def test_missing_summary_poll_and_warm_never_evict(catalog, client, monkeypatch)
     assert a.retry_load and a.world is None and b.world is not None and c.world is not None
     assert client.get(f"/public/worlds/{a.world_id}/world").status_code == 200
     assert a.world is not None and b.world is None
+
+
+def test_empty_rollback_releases_dirty_flag_after_failed_initial_write(catalog, monkeypatch):
+    a = catalog[0]
+    a.world = World(seed=1)
+    monkeypatch.setattr(a.checkpoint_store, "save_world", _fail)
+    with a.lock:
+        assert not main._checkpoint_world(a) and a.checkpoint_dirty
+        main._rollback_hosted_world(a)
+    assert a.world is None and not a.checkpoint_dirty
+    assert main._session_can_sleep(a)
+
+
+def test_render_retries_after_rollback_under_existing_lock(catalog, client, monkeypatch):
+    a = catalog[0]
+    a.is_public = True
+    _load(client, a, 1)
+    a.world = None
+    a.retry_load = True
+    monkeypatch.setattr(main.render_image, "render_png_base64", lambda *args: "image")
+    assert main._public_router.render_uncached(a, 32, 16)["image_base64"] == "image"
+    assert a.world.seed == 1
+
+
+def test_long_poll_retry_loads_off_event_loop(catalog, client, monkeypatch):
+    a = catalog[0]
+    a.is_public = True
+    _load(client, a, 1)
+    load = a.checkpoint_store.load
+    calls = []
+
+    async def rollback(*args, **kwargs):
+        calls.append(threading.get_ident())
+        a.world = None
+        a.retry_load = True
+
+    def retry():
+        calls.append(threading.get_ident())
+        return load()
+
+    monkeypatch.setattr(a.feed, "wait_past", rollback)
+    monkeypatch.setattr(a.checkpoint_store, "load", retry)
+    response = client.get(f"/public/worlds/{a.world_id}/world", params={"after": a.feed.revision()})
+    assert response.json()["world"]["seed"] == 1
+    assert len(calls) == 2 and calls[0] != calls[1]

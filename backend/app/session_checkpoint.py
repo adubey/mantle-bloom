@@ -150,9 +150,11 @@ class SessionCheckpointService:
                 "the checkpointed world couldn't be loaded; the unreadable file "
                 "was moved aside with an `.invalid-` suffix for inspection"
             )
+        # A completed rollback may have discarded the only unsaved world.
+        # An empty session has no pending write to keep the worker awake (#1024).
+        session.checkpoint_dirty = False
         if world is not None:
             # A pre-sleep checkpoint can acquire metadata without rewriting its arrays.
-            session.checkpoint_dirty = False
             if saved is None or saved["revision"] != session.feed.revision():
                 save_summary(session)
         if restore_run_status:
