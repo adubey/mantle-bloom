@@ -757,3 +757,29 @@ def test_public_backfill_retries_without_a_restart(catalog, client, monkeypatch,
         assert client.get(path).json()["world"]["seed"] == 0
     assert c.runner.status().running and not a.retry_load
     assert client.get(path).json()["world"]["seed"] == 0
+
+
+def test_persistent_status_read_failure_aborts_before_play(catalog, monkeypatch):
+    _saved_catalog(catalog, monkeypatch, "ABC")
+    a, b, c = catalog
+    monkeypatch.setattr(a.checkpoint_store, "load_status", _fail)
+    with pytest.raises(OSError, match="volume unavailable"):
+        main._restore_checkpoint()
+    assert not any(s.runner.status().running for s in (a, b, c))
+
+
+def test_missing_summary_poll_and_warm_never_evict(catalog, client, monkeypatch):
+    a, b, c = catalog
+    a.is_public = True
+    _saved_catalog(catalog, monkeypatch, "")
+    with monkeypatch.context() as fault:
+        fault.setattr(a.checkpoint_store, "load", _fail)
+        main._restore_checkpoint()
+    for session in (b, c):
+        assert client.get(_path(session)).status_code == 200
+    assert client.get("/worlds").status_code == 200
+    assert client.get("/public/worlds").status_code == 200
+    assert main._worker_warm(a.world_id) == {"warmed": False}
+    assert a.retry_load and a.world is None and b.world is not None and c.world is not None
+    assert client.get(f"/public/worlds/{a.world_id}/world").status_code == 200
+    assert a.world is not None and b.world is None

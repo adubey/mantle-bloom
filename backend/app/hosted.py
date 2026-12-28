@@ -614,6 +614,16 @@ def _filter_worlds_for_actor(worlds: list[dict], actor: auth.Actor) -> list[dict
 
 
 async def _admin_list(request: Request) -> Response:
+    worker = request.app.state.worker
+    for _ in range(2):
+        generation = worker.generation
+        response = await _owner_catalog(request, generation)
+        if response is not None:
+            return response
+    raise HTTPException(503, "world list changed during startup; try again shortly")
+
+
+async def _owner_catalog(request: Request, generation: int) -> Response | None:
     actor = auth.current_actor()
     if actor.is_admin:
         active = await _active(request)
@@ -635,6 +645,9 @@ async def _admin_list(request: Request) -> Response:
         allowed_ids = set(users.shared_store().user_worlds(actor.user_id)) if actor.user_id is not None else set()
     root = _root()
     payload = await asyncio.to_thread(_admin_records, root, allowed_ids=allowed_ids)
+    worker = request.app.state.worker
+    if worker.ready or worker.generation != generation:
+        return None
     if any(
         row["summary"] is None and row["load_error"] is None and root.for_world(row["world_id"]).has_world()
         for row in payload["worlds"]

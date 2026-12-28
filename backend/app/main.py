@@ -707,6 +707,19 @@ def _hydrate_locked(session: WorldSession, *, warm: bool = False) -> bool:
     return True
 
 
+def _retry_summary_locked(session: WorldSession) -> None:
+    # A periodic list must not evict an idle world for a save that might
+    # still be unavailable. Explicit access can make room (#1024).
+    if session.retry_load and session.deferred_summary is None:
+        try:
+            _hydrate_locked(session, warm=True)
+        except WorldLimitReached:
+            return
+        except HTTPException as exc:
+            if exc.status_code != 503:
+                raise
+
+
 def _session_running(session: WorldSession) -> bool:
     """Whether this world's run loop is on: what /view calls live (#597)."""
     runner = session.runner
@@ -1234,13 +1247,7 @@ def list_worlds() -> dict:
         # The summary reads world arrays a concurrent step mutates in place;
         # hold the session lock so a record can't tear mid-step.
         with session.lock:
-            if session.retry_load and session.deferred_summary is None:
-                try:
-                    _hydrate_locked(session)
-                except HTTPException as exc:
-                    if exc.status_code != 503:
-                        raise
-                    # Retain the load error alongside other accessible records.
+            _retry_summary_locked(session)
             worlds.append(_record_json(session))
     return {"worlds": worlds}
 
@@ -4680,6 +4687,7 @@ _public_router = public_routes.PublicRoutes(public_routes.PublicRouteServices(
     is_visible=public_view.is_publicly_visible,
     guest_allowance=lambda request, guest_demo: _guest_allowance(request, guest_demo),
     hydrate_locked=lambda session: _hydrate_locked(session),
+    retry_summary_locked=_retry_summary_locked,
     require_world=lambda session: _require_world(session),
     viewer_view=lambda session: _viewer_effective_view(session),
     climate_availability=lambda session: _published_climate_availability(session),
@@ -4838,11 +4846,11 @@ def _session_can_sleep(session: WorldSession) -> bool:
 
 
 def _worker_warm(world_id: str) -> dict:
-    session = _public_session_or_404(world_id)
+    session = _public_router.session_or_404(world_id, retry=False)
     if session.deferred_summary is None:
         return {"warmed": False}
     with session.lock:
-        _public_session_or_404(world_id)
+        _public_router.session_or_404(world_id, retry=False)
         try:
             return {"warmed": _hydrate_locked(session, warm=True)}
         except WorldLimitReached:

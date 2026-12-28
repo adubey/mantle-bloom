@@ -619,3 +619,22 @@ def test_unavailable_metadata_is_not_an_empty_listing(tmp_path, monkeypatch, fil
             assert client.get("/worlds").status_code == 503
             assert client.get("/public/worlds").status_code == 503
         assert client.get("/worlds").json()["worlds"][0]["summary"]["seed"] == 7
+
+
+def test_owner_scan_rechecks_after_worker_cycle(tmp_path, monkeypatch):
+    root, record, _ = _checkpoint(tmp_path, monkeypatch)
+    scan = hosted._admin_records
+
+    with TestClient(hosted.create_app()) as client:
+        _owner_client(client, monkeypatch)
+
+        def rename_after_scan(*args, **kwargs):
+            result = scan(*args, **kwargs)
+            if record["name"] != "Renamed":
+                client.app.state.worker.generation += 1
+                record["name"] = "Renamed"
+                root.save_index([record])
+            return result
+
+        monkeypatch.setattr(hosted, "_admin_records", rename_after_scan)
+        assert client.get("/worlds").json()["worlds"][0]["name"] == "Renamed"

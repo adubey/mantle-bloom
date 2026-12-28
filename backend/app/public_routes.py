@@ -22,6 +22,7 @@ class PublicRouteServices:
     is_visible: Callable[[str, bool, bool], bool]
     guest_allowance: Callable[[Request, bool], tuple]
     hydrate_locked: Callable[[object], bool]
+    retry_summary_locked: Callable[[object], None]
     require_world: Callable[[object], object]
     viewer_view: Callable[[object], str]
     climate_availability: Callable[[object], str | None]
@@ -65,12 +66,14 @@ class PublicRoutes:
             session.world_id, session.is_public, self.services.is_running(session)
         )
 
-    def session_or_404(self, world_id: str):
+    def session_or_404(self, world_id: str, *, retry: bool = True):
         """Check visibility before retrying a missing summary and after any load."""
         session = self.services.find_session(world_id)
         if session is None or not self._visible(session):
             raise HTTPException(status_code=404, detail="no such public world")
         if session.world is None and session.deferred_summary is None and session.retry_load:
+            if not retry:
+                return session
             if not session.lock.acquire(blocking=False):
                 raise HTTPException(status_code=503, detail="world busy; try again shortly")
             try:
@@ -143,13 +146,8 @@ class PublicRoutes:
         worlds = []
         for session in self.services.list_sessions():
             with session.lock:
-                if session.feed.summary() is None and session.retry_load and self._visible(session):
-                    try:
-                        self.services.hydrate_locked(session)
-                    except HTTPException as exc:
-                        if exc.status_code != 503:
-                            raise
-                        continue  # Keep other public worlds visible during an outage.
+                if session.feed.summary() is None and self._visible(session):
+                    self.services.retry_summary_locked(session)
                 summary = session.feed.summary()
                 running = self.services.is_running(session)
                 if summary is not None and self._visible(session):
