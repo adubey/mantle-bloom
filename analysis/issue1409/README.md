@@ -2,14 +2,15 @@
 
 ## Results
 
-Automatic, one and four workers each reproduced all six simulation checkpoints. The five source images were pixel-identical in all three modes. Changing the H.264 encoder thread count changed the decoded pixels, so compare source images when testing the renderer across worker counts.
+Automatic, one and four workers each reproduced all six simulation checkpoints. The five source images were pixel-identical in all three modes. The five decoded video frames also matched after fixing H.264 encoding at one worker. The first experiment varied encoder parallelism and failed this check.
 
 | Metric | Control | Experiment (#1409, see run notes) | Δ | Variability | Target | Status |
 | --- | ---: | ---: | ---: | --- | --- | --- |
 | Checkpoint differences vs main `6c98aa1c` | 0 | 0 of 18 | 0 | None allowed | 0 | PASS |
 | One-worker recheck vs main | 0 | 0 of 6 | 0 | None allowed | 0 | PASS |
 | Different source RGB sequences vs candidate auto | 0 | 0 of 2 | 0 | None allowed | 0 | PASS |
-| Different decoded RGB sequences vs candidate auto | 0 | 2 of 2 | +2 | None allowed | 0 | FAIL |
+| Different decoded RGB sequences vs auto, variable encoder | 0 | 2 of 2 | +2 | None allowed | 0 | FAIL |
+| Different decoded RGB sequences vs auto, serial encoder | 0 | 0 of 2 | 0 | None allowed | 0 | PASS |
 
 ### Replay details
 
@@ -37,9 +38,18 @@ MANTLE_BLOOM_THREADS="$MODE" PYTHONPATH="$TREE/backend" "$TREE/backend/.venv/bin
 
 ### Render and video checks
 
+The generated save has SHA-256 `53869a4234a09268a3b663dd8de05e624671b6b1f818da82475376636fdd39ae`.
+Run [the render check](../../bin/debug/check_thread_render.py) once per mode with that save.
+Check the compute budget before each run. Use the same codec build throughout.
+
+```bash
+# Repeat with MODE set to auto, 1 and 4.
+MANTLE_BLOOM_THREADS="$MODE" PYTHONPATH=backend backend/.venv/bin/python bin/debug/check_thread_render.py "$SAVE"
+```
+
 In a fresh process per mode, load the same generated save without stepping. Render five 640 × 360 Eckert IV elevation images with `render_image.render_png` using Z rotations of 0, 0.03, 0.06, 0.09 and 0.12 radians. Convert each PNG to RGB with Pillow and feed the same bytes to `Mp4FrameEncoder.add_rgb`. Flush, close and decode all five frames with PyAV as RGB24. Hash concatenated frames in order with SHA-256.
 
-All three source sequences gave `270f3904b58b74f4c14f9b77bca94f6ca47c2f5cec183e7ece139315fa8a2bb0`. Decoded hashes differed.
+All three source sequences gave `270f3904b58b74f4c14f9b77bca94f6ca47c2f5cec183e7ece139315fa8a2bb0`. The initial experiment at `e758f04e` varied libx264 parallelism and gave different decoded hashes.
 
 | Workers | SHA-256 after H.264 |
 | --- | --- |
@@ -47,7 +57,7 @@ All three source sequences gave `270f3904b58b74f4c14f9b77bca94f6ca47c2f5cec183e7
 | 1 | `b4f48da746341b4ce551801cfa696b0d8a0ba42f6af5de5f0d3c3a36fe563f93` |
 | 4 | `15f1bf2a59650e8f2f04e9cb65792da394cd66326f1bdaf785c3e00c158d84b9` |
 
-The #1403 experiment kept codec settings fixed. Here the requested count also controls libx264. Encoding the same synthetic input at different counts reproduced the difference independently of the simulation. Keep the encoder setting fixed for comparisons that require identical decoded video.
+The #1403 experiment kept codec settings fixed. The initial #1409 implementation let the requested count control libx264. Encoding the same synthetic input at different counts reproduced the difference independently of the simulation. The final check uses one encoder worker for all three runs. Every source hash still matched the one above and all three decoded hashes matched the initial one-worker result, `b4f48da746341b4ce551801cfa696b0d8a0ba42f6af5de5f0d3c3a36fe563f93`. This checks the decoded pixels on the same build. Serial encoding may reduce export throughput.
 
 ## Verification plan
 

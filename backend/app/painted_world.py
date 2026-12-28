@@ -43,9 +43,7 @@ from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
 
-from .compute_threads import QUERY_WORKERS
-
-from . import geometry, lithosphere, mantle, worldsketch
+from . import compute_threads, geometry, lithosphere, mantle, worldsketch
 from .continent_layout import ContinentGeography
 from .layout_lattice import Lattice
 from .plate_partition import MICROPLATE_MIN_CELLS, PlatePartition
@@ -209,7 +207,7 @@ def painted_geography(
         land_idx = np.flatnonzero(land)
         continent[land_idx] = labels
         shelf_chord = 2.0 * np.sin(PAINTED_SHELF_KM / lat.planet_radius_km / 2.0)
-        dist, nearest = cKDTree(lat.xyz[land_idx]).query(lat.xyz, distance_upper_bound=shelf_chord, workers=QUERY_WORKERS)
+        dist, nearest = cKDTree(lat.xyz[land_idx]).query(lat.xyz, distance_upper_bound=shelf_chord, workers=compute_threads.QUERY_WORKERS)
         shelf = ~land & np.isfinite(dist)
         if shelf_allowed is not None:
             shelf &= shelf_allowed
@@ -305,6 +303,7 @@ def parse_plate_image(image_bytes: bytes, plates: list[PaintedPlate]) -> Painted
     return PaintedPlates(label=label, plates=list(plates))
 
 
+@compute_threads.bounded
 def suggest_plate_boundaries(masks: worldsketch.SketchMasks, seed: int, num_plates: int | None = None, node_density: float = 1.0) -> bytes:
     """The plate boundaries a painted world without drawn plates would get
     (`lithosphere_plate.painted_layout`), as a PNG on the paint grid: opaque white lines

@@ -1,5 +1,6 @@
 """Startup controls and cross-world worker sharing (#1409)."""
 
+import io
 import json
 import os
 import subprocess
@@ -54,15 +55,14 @@ print(json.dumps([native.simulation_pool_threads(), native.render_pool_threads()
 def test_direct_environment_and_auto_render_override():
     env = dict(os.environ, PYTHONPATH=str(ROOT / "backend"), MANTLE_BLOOM_THREADS="auto",
                RAYON_NUM_THREADS="3", MANTLE_BLOOM_RENDER_THREADS="2")
-    code = """
-from app import compute_threads
-from app._native import require_rust
-rust = require_rust()
-print(compute_threads.LIMIT, rust.simulation_pool_threads(), rust.render_pool_threads())
-"""
-    assert subprocess.check_output([sys.executable, "-c", code], env=env, text=True).strip() == "None 3 2"
+    command = [sys.executable, "-m", "app.compute_threads"]
+    assert json.loads(subprocess.check_output(command, env=env)) == {
+        "limit": "auto", "rayon": 3, "render": 2, "season_max": 2, "scipy": "all",
+    }
     env["MANTLE_BLOOM_THREADS"] = "1"
-    assert subprocess.check_output([sys.executable, "-c", code], env=env, text=True).strip() == "1 1 1"
+    assert json.loads(subprocess.check_output(command, env=env)) == {
+        "limit": 1, "rayon": 1, "render": 1, "season_max": 1, "scipy": 1,
+    }
 
 
 def test_limit_gates_concurrent_work_but_releases_between_progress_messages(monkeypatch):
@@ -123,12 +123,83 @@ def test_restart_rejects_bad_values_before_stopping_a_server(tmp_path):
     assert not (tmp_path / "stopped").exists()
 
 
-def test_explicit_limit_applies_to_video(monkeypatch):
+def test_video_pixels_do_not_depend_on_compute_budget(monkeypatch):
+    import av
+    import numpy as np
+
     from app import render_image
 
-    monkeypatch.setattr(compute_threads, "LIMIT", 1)
-    encoder = render_image.Mp4FrameEncoder(64, 64)
+    pattern = np.random.default_rng(1409).integers(256, size=(144, 256, 3), dtype=np.uint8)
+    sequences = []
+    for limit in (None, 1, 4):
+        monkeypatch.setattr(compute_threads, "LIMIT", limit)
+        encoder = render_image.Mp4FrameEncoder(256, 144)
+        try:
+            for offset in range(5):
+                encoder.add_rgb(np.roll(pattern, offset, axis=1))
+            encoder.flush()
+            threads = encoder.stream.codec_context.thread_count
+        finally:
+            encoder.close()
+        with av.open(io.BytesIO(encoder.getvalue())) as recording:
+            frames = [frame.to_ndarray(format="rgb24").tobytes() for frame in recording.decode(video=0)]
+        assert len(frames) == 5
+        sequences.append((threads, frames))
+    assert all(frames == sequences[0][1] for _, frames in sequences)
+    assert [threads for threads, _ in sequences] == [1, 1, 1]
+
+
+def test_paint_and_cross_section_share_compute_admission():
+    # These decorators are chosen at import. Exercise the real entry points in
+    # a fresh process and stop at their first expensive operation.
+    code = """
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier, Event
+from app import compute_threads, cross_section, lithosphere_plate, painted_world
+
+started, entered = Barrier(3), Event()
+
+def probe(*args, **kwargs):
+    entered.set()
+    raise StopIteration
+
+lithosphere_plate.painted_layout = cross_section._build_section_frame = probe
+
+def call(fn, *args):
+    started.wait(timeout=5)
     try:
-        assert encoder.stream.codec_context.thread_count == 1
-    finally:
-        encoder.close()
+        fn(*args)
+    except StopIteration:
+        return True
+
+with ThreadPoolExecutor(2) as pool:
+    with compute_threads._compute:
+        paint = pool.submit(call, painted_world.suggest_plate_boundaries, None, 0)
+        section = pool.submit(call, cross_section.render_png_base64, None, 0, 0, 32, 32)
+        started.wait(timeout=5)
+        assert not entered.wait(0.1)
+    assert paint.result(timeout=5) and section.result(timeout=5)
+"""
+    env = dict(os.environ, PYTHONPATH=str(ROOT / "backend"), PYTHONOPTIMIZE="0", MANTLE_BLOOM_THREADS="2")
+    subprocess.run([sys.executable, "-c", code], check=True, env=env, timeout=30)
+
+
+def test_offline_launcher_precedes_numpy_even_without_app_import():
+    env = dict(os.environ, PYTHONOPTIMIZE="0", MANTLE_BLOOM_THREADS="2", OPENBLAS_NUM_THREADS="8")
+    code = "import os; assert os.environ['OPENBLAS_NUM_THREADS'] == '1'; import numpy"
+    subprocess.run([sys.executable, str(ROOT / "bin/with_threads.py"), sys.executable, "-c", code],
+                   env=env, check=True)
+
+
+def test_desktop_resolves_option_before_startup(monkeypatch):
+    from app import desktop
+
+    def inspect_startup():
+        assert os.environ["MANTLE_BLOOM_THREADS"] == os.environ["RAYON_NUM_THREADS"] == "3"
+        raise StopIteration
+
+    monkeypatch.setattr(desktop, "_frontend_dist", inspect_startup)
+    monkeypatch.setattr(sys, "argv", ["desktop", "--threads", "3"])
+    monkeypatch.setattr(os, "environ", dict(os.environ, MANTLE_BLOOM_THREADS="bad"))
+    with pytest.raises(StopIteration):
+        desktop.main()

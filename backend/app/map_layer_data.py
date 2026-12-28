@@ -12,7 +12,7 @@ import base64
 
 import numpy as np
 
-from . import geometry, map_overlays, mantle, planet, render_image
+from . import compute_threads, geometry, map_overlays, mantle, planet, render_image
 from .world import World
 
 PLATE_MOTION_LAYER = "plateMotion"
@@ -37,6 +37,7 @@ PLATE_MOTION_RGB = (255, 214, 92)
 _PLATE_MOTION_POINTS = 7
 
 
+@compute_threads.bounded
 def layer_data(world: World, layers: set[str]) -> dict:
     """JSON-serialisable data for each requested layer of `LAYERS`, keyed by layer name."""
     unknown = layers.difference(LAYERS)

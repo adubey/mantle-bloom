@@ -440,8 +440,9 @@ owner holds the world, and guest renders get `503` after waiting 10 s.
 enter a saved world. [thread_options.py](../backend/app/thread_options.py) sets native
 environment variables before the simulator starts. Desktop and offline CLIs parse their
 override first. Hosted workers inherit the parent's environment. The worker verifies
-Rayon's initialized count and logs the explicit setting on startup. For code that loads
-NumPy first, use the offline launcher to set limits before imports.
+Rayon's initialized count and logs the explicit setting on startup. Use `python -m app.compute_threads`
+with the backend on the import path to inspect both initialized pool sizes in a
+fresh process. Use the offline launcher for scripts that load NumPy first.
 
 With `auto` or no setting, Rayon and numerical libraries retain their defaults and
 any existing low-level overrides. Large SciPy queries can use all cores, two solstices
@@ -449,14 +450,18 @@ can run together, and rendering keeps its separate pool (`MANTLE_BLOOM_RENDER_TH
 and optional animation pipeline.
 
 With a number, [compute_threads.py](../backend/app/compute_threads.py) coordinates
-generation, stepping, climate, map rendering and encoding across worlds. A reentrant
+generation, stepping, climate, paint suggestions, map layers, cross-sections,
+map rendering and encoding across worlds. A reentrant
 lock lets a phase use the worker budget. Progress iterators release it before yielding to
 a consumer. Server animation renders in order without overlapping a step. Native
 simulation, spatial queries and rendering share Rayon. Large SciPy queries use the
 requested count. Small queries can stay serial. Two seasons use at most two workers,
 or run sequentially at one. BLAS and OpenMP inner teams stay serial to avoid multiplying
-the budget. The encoder uses the selected thread count. H.264 is lossy and changing
-codec parallelism can change decoded pixels even when source images are identical.
+the budget.
+
+Both server and client recordings use one libx264 worker in every mode. Changing
+codec parallelism can change the decoded pixels of identical input frames. Serial
+encoding also prevents background encoder workers from overlapping later steps.
 
 The limit governs compute parallelism per backend process. Web requests, background
 coordination and browser GPU work have independent scheduling. A batch running several

@@ -35,6 +35,8 @@ import tempfile
 import time
 from pathlib import Path
 
+from app import compute_threads
+
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -43,7 +45,7 @@ from planet_gate_lib import (  # noqa: E402
     checkpoint_config, cohort_entries, commit, load_checkpoint, prepare_starting_world,
     save_checkpoint, write_report,
 )
-from app import compute_threads, continental_ledger, cratons, persistence, planet, stats, world as world_mod  # noqa: E402
+from app import continental_ledger, cratons, persistence, planet, stats, world as world_mod  # noqa: E402
 from app.hydroclimate import biomes, climate, eustasy, hydrology  # noqa: E402
 
 REPRESENTATIVE_WORLDS = {
@@ -1436,7 +1438,7 @@ def _run_g7_parallel(args: argparse.Namespace, cohort: str) -> dict:
     worker_threads = compute_threads.LIMIT or max(1, (os.cpu_count() or 1) // workers)
     child_env = os.environ.copy()
     # Explicit launches already pin inner numerical libraries to one thread.
-    # Children import NumPy before the app so preserve those limits here.
+    # Preserve those limits when launching each shard (#1409).
     if compute_threads.LIMIT is None:
         for variable in (
             "RAYON_NUM_THREADS", "OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS",

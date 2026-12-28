@@ -17,7 +17,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 from scipy.spatial import cKDTree
 
-from . import contact_fronts, faults, geometry, mantle, orogeny, planet, plates, plumes, slabs
+from . import compute_threads, contact_fronts, faults, geometry, mantle, orogeny, planet, plates, plumes, slabs
 from .elevation_lines import (
     CRUST_TYPE_CONTINENTAL,
     CRUST_TYPE_INHERIT,
@@ -1824,6 +1824,7 @@ def _draw_flow_arrows(
     image.paste(layer, (0, 0), mask)
 
 
+@compute_threads.bounded
 def render_png_base64(
     world, plane_angle_deg: float, position_index: int, width: int, height: int,
     *, show_boundaries: bool = False, show_faults: bool = False,

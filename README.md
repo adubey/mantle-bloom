@@ -152,12 +152,20 @@ accept `--threads N` or `--threads auto`. For Uvicorn or hosted deployments set
 `MANTLE_BLOOM_THREADS` on the service. The flag wins over the environment. Valid values
 are `auto` and integers from 1 through 1024. Choose a count your machine can support.
 
-For **any offline command**, put the launcher first so numerical libraries get the
-setting even if the script imports them before the simulator.
+For any offline script, use `bin/with_threads.py`. This sets the
+limit before the command imports numerical libraries. Omit its flag to use the
+environment setting. For example, run a profiler or check the settings in a fresh
+process with the same environment.
 
 ```bash
 PYTHONPATH=backend ./bin/with_threads.py --threads 2 backend/.venv/bin/python bin/debug/profile_phases.py --scenarios step --steps 1
+PYTHONPATH=backend ./bin/with_threads.py --threads 2 backend/.venv/bin/python -m app.compute_threads
 ```
+
+The check prints the initialized Rayon and render pool sizes, the seasonal worker
+limit and the large SciPy query setting. The count is a ceiling. H.264 encoding
+always uses one worker so changing the count keeps decoded frames reproducible
+on the same build. This can slow video export.
 
 Each process gets its own budget. Batch job counts and pytest's `-n` are separate.
 Request handling, I/O, browser rendering and other support threads can still appear in

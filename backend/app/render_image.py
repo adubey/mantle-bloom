@@ -3995,8 +3995,9 @@ class Mp4FrameEncoder:
         self.stream = self.container.add_stream("libx264", rate=ANIMATION_FPS)
         self.stream.width, self.stream.height = self.width, self.height
         self.stream.pix_fmt = "yuv420p"
-        if compute_threads.LIMIT is not None:
-            self.stream.codec_context.thread_count = compute_threads.LIMIT
+        # Frame threading changes decoded pixels and can overlap a later step
+        # after encode() returns. Keep the same serial codec in all modes (#1409).
+        self.stream.codec_context.thread_count = 1
         self.stream.options = {"crf": ANIMATION_CRF, "movflags": "+faststart"}
 
     def add_rgb(self, rgb24: np.ndarray) -> None:

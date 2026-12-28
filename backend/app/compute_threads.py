@@ -47,3 +47,20 @@ def bounded_progress(function):
                 progress.close()
 
     return run
+
+
+if __name__ == "__main__":
+    # Inspect in a fresh process without making automatic server launches
+    # allocate either pool just to report its size (#1409).
+    import json
+
+    from ._native import require_rust
+
+    native = require_rust("simulation_pool_threads", "render_pool_threads")
+    print(json.dumps({
+        "limit": LIMIT or "auto",
+        "rayon": native.simulation_pool_threads(),
+        "render": native.render_pool_threads(),
+        "season_max": SEASON_WORKERS,
+        "scipy": LIMIT or "all",
+    }))

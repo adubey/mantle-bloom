@@ -27,7 +27,7 @@ from typing import Callable
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
-from . import flow_arrows, render_image
+from . import compute_threads, flow_arrows, render_image
 from .hydroclimate import climate
 from .world import World
 
@@ -145,6 +145,7 @@ SCALAR_OVERLAYS = {
 }
 
 
+@compute_threads.bounded
 def render_overlay_layer(
     world: World, layer: str, projection: str, width: int, height: int, view_rotation: np.ndarray,
 ) -> bytes:

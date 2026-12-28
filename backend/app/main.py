@@ -977,6 +977,7 @@ def _summary(session: WorldSession, world: World) -> dict:
 
 
 
+@compute_threads.bounded
 def _coastline_segments_json(world: World) -> list:
     point_a, point_b = coastline.compute_coastline_segments(world)
     if len(point_a) == 0:
@@ -984,6 +985,7 @@ def _coastline_segments_json(world: World) -> list:
     return np.round(np.stack([point_a, point_b], axis=1), _COORD_DECIMALS).tolist()
 
 
+@compute_threads.bounded
 def _map_rivers_json(world: World) -> dict:
     """2D map-filtered, meandered river segments and per-segment styling for WebGL tessellated lines."""
     from_xyz, to_xyz, water_alpha, canyon_alpha, width_frac = render_image.drawn_river_segments(
@@ -1141,6 +1143,7 @@ def create_world(req: CreateWorldRequest) -> dict:
 
 
 @app.post("/worlds/paint/import")
+@compute_threads.bounded
 def import_paint_image(req: PaintImportRequest) -> dict:
     """An image from another program converted to a painted map the "Human-made" tab's
     painter can open (#1161): blue is water and everything else land, or, for an image with

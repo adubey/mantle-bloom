@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from . import geometry, mantle, plates
+from . import compute_threads, geometry, mantle, plates
 from .inspector_format import round_coords as _round_coords
 from .world import World
 
@@ -117,6 +117,7 @@ def plate_summary(
     }
 
 
+@compute_threads.bounded
 def plates_payload(world: World) -> dict:
     overlaps = plate_overlaps(world)
     return {

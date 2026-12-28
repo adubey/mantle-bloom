@@ -4,6 +4,9 @@ Keep this module free of numerical imports. Native libraries may read their
 environment once, even before the first world is loaded.
 """
 
+# The preflight in restart.sh can run on the system Python before setup.
+from __future__ import annotations
+
 import argparse
 import os
 

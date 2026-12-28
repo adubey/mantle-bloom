@@ -25,16 +25,17 @@ import statistics
 import sys
 import time
 
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "backend"))
+sys.path.insert(0, str(Path(__file__).parent))
+
+from experiment_threads import EXPERIMENT_WORKERS
+
 from astropy import units
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 from scipy.spatial import cKDTree
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "backend"))
-sys.path.insert(0, str(Path(__file__).parent))
-
-from experiment_threads import EXPERIMENT_WORKERS  # noqa: E402
 from app import plates, world as world_module  # noqa: E402
 from app.geometry import xyz_to_latlon  # noqa: E402
 from app.healpix_faces import build_transport_faces  # noqa: E402
