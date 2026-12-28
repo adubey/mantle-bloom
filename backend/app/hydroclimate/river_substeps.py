@@ -23,9 +23,8 @@ checkpoint with the same tectonic forcing:
 
 The arms act through two hooks, both no-ops when `ARM.mode == "off"`:
 `hydrology.compute_hydrology` passes `outlet_relief` to `breaching.breach_depressions`
-(the two bounds), and `erosion.apply_erosion` replaces its one-shot river term with
-`march_rivers`'s summed demand (the march). With `substeps == 1` the march is skipped, so a
-one-slice march is bit-identical to the baseline.
+(the two bounds), and `incision_model` selects `march_rivers` to supply summed demand.
+With `substeps == 1` the march is skipped, so a one-slice march is bit-identical to the baseline.
 
 The knobs live on this module (like `hydrology.MARCH_GLACIERS` and `ice_sheet.MARCH_COST`),
 not on `World`: saves stay unchanged. The driver `bin/debug/river_substep_arms.py` sets `ARM`,
@@ -42,10 +41,13 @@ import os
 import time
 from collections import deque
 from dataclasses import dataclass
+from functools import partial
 
 import numpy as np
 
 from .. import node_sampling
+from . import mobile_cover, river_incision
+from .river_incision import RiverIncision, RiverIncisionInputs, RiverIncisionModel, RoutingUpdate
 from ..plates import (
     collect_all_breach_notch_depth,
     collect_all_channel_reference_elevation,
@@ -246,27 +248,6 @@ def note_breach(relief, breach, elevation: np.ndarray, is_ocean: np.ndarray, nei
 # --- The river march ----------------------------------------------------------------------------
 
 
-@dataclass
-class RiverMarch:
-    """What `march_rivers` hands back to `erosion.apply_erosion`, all per node unless noted."""
-
-    # The stream-power demand summed over the slices. Replaces the one-shot `river` term and
-    # goes through erosion.py's usual cover-first, headroom-capped, craton-resisted pipeline.
-    demand_m: np.ndarray
-    # The cut the march applied to its working terrain, slice by slice, each slice capped at
-    # that slice's drop to the lowest neighbour. erosion.py lets the step's cap rise to this
-    # where it exceeds the opening drop, since the march already honoured the drop as the
-    # valley deepened.
-    working_cut_m: np.ndarray
-    # Routing on the terrain the last slice left: what deposition and channel width read.
-    flow_target: np.ndarray
-    discharge_m3_s: np.ndarray
-    # Breach notches the later slices invented (the opening slice's are already on `hydro`).
-    extra_notch_m: np.ndarray
-    substeps: int
-    seconds: float
-
-
 def _reroute(world, hydro, elevation, channel, cover, notch, remaining_years, solved_water_m, areas):
     """One slice's routing on the march's working terrain: breach, rebuild the hierarchy,
     choose flow directions against the held lake surface, and re-route the step's steady
@@ -313,23 +294,20 @@ def _reroute(world, hydro, elevation, channel, cover, notch, remaining_years, so
     return flow_target, discharge, breach
 
 
-def march_rivers(
-    world,
-    hydro,
-    points: np.ndarray,
-    elevation: np.ndarray,
-    prior_channel_depth: np.ndarray,
-    prior_hc: np.ndarray,
-    prior_hm: np.ndarray,
-    cover_m: np.ndarray,
-    craton_keep: np.ndarray,
-    removable_m: np.ndarray,
-    years: float,
-    multiplier: float,
-) -> RiverMarch | None:
-    """March the step's river incision in `ARM.substeps` slices (see the module docstring).
-    None when the march is off or has one slice, or when `hydro` carries no routable sources
-    (a hand-built cache).
+def incision_model(world, hydro, slope_at) -> RiverIncisionModel:
+    """Select once per step. Loaded or hand-built fields may lack transient sources."""
+    arm = ARM
+    if arm.mode != "march" or arm.substeps <= 1:
+        return river_incision.single_step
+    sources = getattr(hydro, "river_source_m3_per_yr", None)
+    if sources is None or len(sources) != len(hydro.points) or hydro.hypsometry is None or getattr(hydro, "breach_carve_rate", None) is None:
+        LOG.append({"mode": "march", "substeps": arm.substeps, "skipped": "no routable sources on the hydrology cache"})
+        return river_incision.single_step
+    return partial(march_rivers, world, hydro, slope_at, arm.substeps)
+
+
+def march_rivers(world, hydro, slope_at, substeps: int, inputs: RiverIncisionInputs) -> RiverIncision:
+    """March the step's river incision in equal slices (see the module docstring).
 
     Slice 0 reads the opening routing exactly as the baseline does, over `years / substeps`.
     Every later slice re-routes on the terrain the earlier slices cut (`_reroute`), with the
@@ -347,54 +325,48 @@ def march_rivers(
     mid-step keeps its opening water until the next step's solve drains it, the same one-step
     lag a breach has today."""
     from .. import lithosphere
-    from . import erosion
 
-    arm = ARM
-    if arm.mode != "march" or arm.substeps <= 1:
-        return None
-    n = len(points)
-    sources = getattr(hydro, "river_source_m3_per_yr", None)
-    if sources is None or len(sources) != n or hydro.hypsometry is None or getattr(hydro, "breach_carve_rate", None) is None:
-        LOG.append({"mode": "march", "substeps": arm.substeps, "skipped": "no routable sources on the hydrology cache"})
-        return None
     started = time.perf_counter()
+    n = len(inputs.elevation_m)
+    years = inputs.years
     plates_in_order = hydro.plates_in_order
     is_ocean = np.asarray(hydro.is_ocean, dtype=bool)
     areas = hydro.hypsometry.area_m2
     rho_c = np.concatenate([lithosphere.node_crust_density(p.collect("crust_type_code"), p.crust_type) for p in plates_in_order])
-    has_column = prior_hc > 0.0
+    has_column = inputs.crust_m > 0.0
     lake_ice = collect_all_lake_ice(plates_in_order)
     solved_water = np.asarray(hydro.lake_depth, dtype=float) + (lake_ice if len(lake_ice) == n else 0.0)
     opening_notch = hydro.breach_notch_m if len(hydro.breach_notch_m) == n else np.zeros(n)
     notch = collect_all_breach_notch_depth(plates_in_order) + opening_notch
 
-    elev = np.asarray(elevation, dtype=float).copy()
-    channel = np.asarray(prior_channel_depth, dtype=float).copy()
-    cover = np.clip(np.asarray(cover_m, dtype=float), 0.0, None).copy()
-    room = np.asarray(removable_m, dtype=float).copy()
-    hc = np.asarray(prior_hc, dtype=float).copy()
+    elev = np.asarray(inputs.elevation_m, dtype=float).copy()
+    channel = np.asarray(inputs.channel_depth_m, dtype=float).copy()
+    cover = np.clip(np.asarray(inputs.cover_m, dtype=float), 0.0, None).copy()
+    room = np.asarray(inputs.removable_m, dtype=float).copy()
+    hc = np.asarray(inputs.crust_m, dtype=float).copy()
     flow_target = np.asarray(hydro.flow_target).copy()
-    discharge = np.asarray(hydro.discharge_m3_s, dtype=float).copy()
-    surge = hydro.breach_surge_accum if hydro.breach_surge_accum is not None and len(hydro.breach_surge_accum) == n else np.zeros(n)
+    discharge = np.asarray(inputs.discharge_m3_s, dtype=float).copy()
     extra_notch = np.zeros(n)
     demand_total = np.zeros(n)
     cut_total = np.zeros(n)
     later_breached = 0
-    dt = years / arm.substeps
+    dt = years / substeps
     dt_myr = dt / 1_000_000.0
-    for k in range(arm.substeps):
+    for k in range(substeps):
         if k > 0:
             flow_target, discharge, breach = _reroute(
                 world, hydro, elev, channel, cover, notch + extra_notch, years - k * dt, solved_water, areas,
             )
             extra_notch = extra_notch + breach.notch_m
             later_breached += int(len(breach.breached_pits))
-        slope, drop = erosion.compute_slope(points, elev, world=world)
-        demand = np.where(is_ocean, 0.0, erosion._river_erosion_amount(discharge, surge, slope, channel, multiplier, dt_myr))
+        slope, drop = slope_at(elev)
+        demand = np.where(is_ocean, 0.0, river_incision.stream_power_demand_m(
+            discharge, inputs.breach_surge_accum, slope, channel, inputs.multiplier, dt_myr, inputs.coefficient,
+        ))
         limit = np.minimum(drop, room)
-        cover_cut, substrate = erosion._strip_mobile_cover(cover, demand)
+        cover_cut, substrate = mobile_cover.strip_cover(cover, demand)
         cover_cut = np.minimum(cover_cut, limit)
-        cut = np.clip(cover_cut + np.minimum(substrate * craton_keep, limit - cover_cut), 0.0, None)
+        cut = np.clip(cover_cut + np.minimum(substrate * inputs.craton_keep, limit - cover_cut), 0.0, None)
         cover = cover - cover_cut
         room = room - cut
         new_hc = np.where(has_column, hc - cut, hc)
@@ -402,22 +374,22 @@ def march_rivers(
         delta = np.where(
             has_column,
             lithosphere.isostatic_elevation(
-                new_hc, prior_hm, rho_c, max_elevation_m=max_z,
+                new_hc, inputs.mantle_lithosphere_m, rho_c, max_elevation_m=max_z,
             ) - lithosphere.isostatic_elevation(
-                hc, prior_hm, rho_c, max_elevation_m=max_z,
+                hc, inputs.mantle_lithosphere_m, rho_c, max_elevation_m=max_z,
             ),
             -cut,
         )
         elev = elev + delta
         hc = new_hc
-        channel = np.where(is_ocean, 0.0, np.clip(channel + cut, 0.0, erosion.MAX_CHANNEL_DEPTH_M))
+        channel = np.where(is_ocean, 0.0, np.clip(channel + cut, 0.0, inputs.max_channel_depth_m))
         demand_total += demand
         cut_total += cut
     seconds = time.perf_counter() - started
     rerouted = int(np.count_nonzero(flow_target != hydro.flow_target))
     LOG.append({
         "mode": "march",
-        "substeps": arm.substeps,
+        "substeps": substeps,
         "seconds": seconds,
         "rerouted_nodes": rerouted,
         "later_breached_pits": later_breached,
@@ -425,12 +397,8 @@ def march_rivers(
         "demand_sum_m": float(demand_total.sum()),
         "working_cut_sum_m": float(cut_total.sum()),
     })
-    return RiverMarch(
+    return RiverIncision(
         demand_m=demand_total,
         working_cut_m=cut_total,
-        flow_target=flow_target,
-        discharge_m3_s=discharge,
-        extra_notch_m=extra_notch,
-        substeps=arm.substeps,
-        seconds=seconds,
+        routing=RoutingUpdate(flow_target, discharge, extra_notch),
     )

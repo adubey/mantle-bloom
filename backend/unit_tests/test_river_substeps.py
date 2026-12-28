@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 
 from app import surface_parity
-from app.hydroclimate import breaching, hydrology, river_substeps
+from app.hydroclimate import breaching, hydrology, river_incision, river_substeps
 from app.world import generate_world, step_world
 
 
@@ -179,9 +179,13 @@ def test_march_reroute_preserves_direct_marine_discharge():
     assert discharge[ocean_node] == pytest.approx(7.0 / hydrology.SECONDS_PER_YEAR)
 
 
+@pytest.mark.usefixtures("climate_on")
 def test_a_one_slice_march_is_the_baseline_bit_for_bit():
-    baseline = surface_parity.state_hash(_run("off"))
-    assert surface_parity.state_hash(_run("march:1")) == baseline
+    baseline = _run("off", steps=1)
+    one_slice = _run("march:1", steps=1)
+    assert baseline.erosion_cache.river.max() > 0
+    np.testing.assert_array_equal(one_slice.erosion_cache.river, baseline.erosion_cache.river)
+    assert surface_parity.state_hash(one_slice) == surface_parity.state_hash(baseline)
     assert not river_substeps.LOG
 
 
@@ -229,13 +233,8 @@ def test_march_inputs_stay_out_of_saves():
     assert not hasattr(pickle.loads(pickle.dumps(world.hydrology_cache)), "river_source_m3_per_yr")
     # A loaded cache can't march on its first step, and says so instead of failing.
     river_substeps.set_arm(river_substeps.parse_arm("march:2"))
-    march = river_substeps.march_rivers(
-        loaded, loaded.hydrology_cache, loaded.hydrology_cache.points, loaded.hydrology_cache.elevation,
-        np.zeros(len(loaded.hydrology_cache.points)), np.ones(len(loaded.hydrology_cache.points)), np.ones(len(loaded.hydrology_cache.points)),
-        np.zeros(len(loaded.hydrology_cache.points)), np.ones(len(loaded.hydrology_cache.points)), np.full(len(loaded.hydrology_cache.points), np.inf),
-        100_000, 1.0,
-    )
-    assert march is None
+    model = river_substeps.incision_model(loaded, loaded.hydrology_cache, slope_at=None)
+    assert model is river_incision.single_step
     assert river_substeps.LOG[-1]["skipped"]
     # A real step computes fresh inputs before erosion asks for the march, so the first step
     # after a load marches like any other.

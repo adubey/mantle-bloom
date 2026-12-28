@@ -5,10 +5,10 @@ import sys
 
 import pytest
 
-from app.hydroclimate import hydrology_ocean, hydrology_routing, hydrology_seasonal
+from app.hydroclimate import hydrology_ocean, hydrology_routing, hydrology_seasonal, river_incision
 
 
-@pytest.mark.parametrize("module", [hydrology_routing, hydrology_ocean, hydrology_seasonal])
+@pytest.mark.parametrize("module", [hydrology_routing, hydrology_ocean, hydrology_seasonal, river_incision])
 def test_leaf_import_does_not_load_world_or_coupled_processes(module):
     # conftest imports hydrology, so test the production import boundary in a fresh process.
     subprocess.run(

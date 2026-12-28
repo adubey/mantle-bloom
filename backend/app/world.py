@@ -1660,6 +1660,7 @@ def step_world_progress(world: World, years: float, *, motion_diagnostics: list[
                 yield ("heartbeat", done_units / total_units)
 
         erosion_result = None
+        resource_inputs = None
         if world.simulate_climate_biomes:
             # Gathered once here since node positions are fixed for the rest of this step --
             # nothing between here and the next step's shift() moves a node or changes line
@@ -1682,6 +1683,8 @@ def step_world_progress(world: World, years: float, *, motion_diagnostics: list[
                 before_erosion = {p.plate_id: phase_budget.snapshot(p, spacing_rad) for p in world.plates}
             audit = cratons.PhaseAudit(world)
             erosion_result = erosion.apply_erosion(world, years, node_cloud=node_cloud)
+            # Bind the matching routing before any progress yield or volcanism (#1371).
+            resource_inputs = geology.ResourceFormationInputs.from_step(erosion_result, world.hydrology_cache)
             audit.settle("eroded_m3")
             # Erosion thins columns without touching tracers: the audit holds them to
             # the new bounds, booking erosion's share as "eroded" (RFC 0007, #581).
@@ -1706,7 +1709,7 @@ def step_world_progress(world: World, years: float, *, motion_diagnostics: list[
             volcanism.apply_volcanic_activity(world, years)
         if erosion_result is not None:
             yield ("progress", done_units / total_units, "Forming natural resources")
-            geology.apply_resource_formation(world, years, erosion_result)
+            geology.apply_resource_formation(world, years, resource_inputs)
             # Reconcile the stranded-basin tracker against this step's freshly-rebuilt depression
             # hierarchy (world.hydrology_cache, just set by erosion) -- only on a step that
             # actually recomputed hydrology, so persistence timers count simulated hydrology steps.

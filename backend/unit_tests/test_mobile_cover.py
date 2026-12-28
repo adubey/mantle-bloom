@@ -11,7 +11,7 @@ from app.elevation_lines import line_spacing_rad
 from app.sparse_quad_patch import PlateWithSparseQuadPatch, cells_per_face_edge, pack_cell_keys
 from app.world import World, generate_world
 
-K = erosion.MOBILE_COVER_ERODIBILITY_FACTOR
+K = mobile_cover.MOBILE_COVER_ERODIBILITY_FACTOR
 
 
 COVER_FIELDS = ("mobile_cover_m", "mobile_cover_continental_m")
@@ -41,7 +41,7 @@ def _assert_nested(world) -> None:
 
 
 def test_cover_is_entrained_faster_than_substrate_and_exposes_the_substrate_law():
-    entrained, detached = erosion._strip_mobile_cover(np.array([0.0, 100.0, 1.0]), np.full(3, 2.0))
+    entrained, detached = mobile_cover.strip_cover(np.array([0.0, 100.0, 1.0]), np.full(3, 2.0))
     # Bare rock erodes by the substrate law, unchanged.
     assert entrained[0] == 0.0 and detached[0] == 2.0
     # Thick cover: the same forcing moves K times as much and shields the bed.
@@ -53,10 +53,10 @@ def test_cover_is_entrained_faster_than_substrate_and_exposes_the_substrate_law(
 def test_cover_strip_agrees_across_step_splits():
     cover = np.array([0.0, 3.0, 7.5, 40.0])
     capacity = np.array([2.0, 2.0, 1.0, 0.5])
-    entrained, detached = erosion._strip_mobile_cover(cover, capacity)
+    entrained, detached = mobile_cover.strip_cover(cover, capacity)
     split_entrained, split_detached, left = np.zeros(4), np.zeros(4), cover.copy()
     for _ in range(16):
-        e, d = erosion._strip_mobile_cover(left, capacity / 16)
+        e, d = mobile_cover.strip_cover(left, capacity / 16)
         split_entrained += e
         split_detached += d
         left -= e
