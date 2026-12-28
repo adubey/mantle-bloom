@@ -30,10 +30,11 @@ size, which never changes a result.
 
 from __future__ import annotations
 
+from . import compute_threads
+
 import numpy as np
 from scipy.spatial import cKDTree
 
-from . import compute_threads
 from ._native import require_rust
 
 _KdIndex = require_rust("KdIndex").KdIndex

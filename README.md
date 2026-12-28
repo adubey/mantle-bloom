@@ -155,10 +155,14 @@ accept `--threads N` or `--threads auto`. For Uvicorn or hosted deployments set
 `MANTLE_BLOOM_THREADS` on the service. The flag wins over the environment. Valid values
 are `auto` and integers from 1 through 1024. Choose a count your machine can support.
 
-For any offline script, use `bin/with_threads.py`. This sets the
-limit before the command imports numerical libraries. Omit its flag to use the
-environment setting or the one-worker default. For example, run a profiler or check the settings in a fresh
-process with the same environment.
+In Python, import `app.compute_threads` before NumPy or SciPy. The world, save,
+render and server entry points do this for you. A library that has already
+initialized its own thread pool may ignore later environment changes.
+
+For offline scripts, including those that import NumPy first, use
+`bin/with_threads.py` to set the limit before the command starts. Omit its flag
+to use the environment setting or the one-worker default. For example, run a
+profiler or check the settings in a fresh process with the same environment.
 
 ```bash
 PYTHONPATH=backend ./bin/with_threads.py --threads 2 backend/.venv/bin/python bin/debug/profile_phases.py --scenarios step --steps 1

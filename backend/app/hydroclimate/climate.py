@@ -12,9 +12,11 @@ from dataclasses import dataclass, field, replace
 from functools import lru_cache
 from typing import TYPE_CHECKING, Literal
 
+from .. import compute_threads
+
 import numpy as np
 
-from .. import climate_status, compute_threads, node_sampling, planet, plates, trace
+from .. import climate_status, node_sampling, planet, plates, trace
 from ..saved_fields import OMIT_WHEN_DEFAULT
 from . import biomes, hydrology
 from .climate_grid import (

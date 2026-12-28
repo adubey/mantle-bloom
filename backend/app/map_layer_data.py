@@ -10,9 +10,11 @@ from __future__ import annotations
 
 import base64
 
+from . import compute_threads
+
 import numpy as np
 
-from . import compute_threads, geometry, map_overlays, mantle, planet, render_image
+from . import geometry, map_overlays, mantle, planet, render_image
 from .world import World
 
 PLATE_MOTION_LAYER = "plateMotion"

@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+from . import compute_threads
+
 import numpy as np
 
-from . import compute_threads, geometry, mantle, plates
+from . import geometry, mantle, plates
 from .inspector_format import round_coords as _round_coords
 from .world import World
 

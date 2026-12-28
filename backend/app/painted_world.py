@@ -36,6 +36,8 @@ import io
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from . import compute_threads
+
 import numpy as np
 from PIL import Image
 from scipy import ndimage
@@ -43,7 +45,7 @@ from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
 
-from . import compute_threads, geometry, lithosphere, mantle, worldsketch
+from . import geometry, lithosphere, mantle, worldsketch
 from .continent_layout import ContinentGeography
 from .layout_lattice import Lattice
 from .plate_partition import MICROPLATE_MIN_CELLS, PlatePartition

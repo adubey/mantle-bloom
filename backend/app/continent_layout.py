@@ -42,10 +42,10 @@ import functools
 import heapq
 from dataclasses import dataclass, field, fields
 
+from .compute_threads import QUERY_WORKERS
+
 import numpy as np
 from scipy.spatial import cKDTree
-
-from .compute_threads import QUERY_WORKERS
 
 from . import _generation_rust, trace
 from .elevation_lines import PLANET_RADIUS_KM

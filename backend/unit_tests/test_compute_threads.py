@@ -153,11 +153,12 @@ def probe(*args, **kwargs):
 lithosphere_plate.painted_layout = cross_section._build_section_frame = probe
 render_image.climate.optional_climate = range_model.available = probe
 model = SimpleNamespace(collision=SimpleNamespace(thickening=probe), controls=range_model.RangeControls())
-main._session_or_404 = lambda _: SimpleNamespace(lock=Lock(), world=SimpleNamespace(plates=[]))
-main.stats.compute_stats = main._other_plate_trees = probe
+main._session_or_404 = lambda _: SimpleNamespace(lock=Lock(), deleted=False, world=SimpleNamespace(plates=[]))
+main.stats.compute_stats = main._other_plate_trees = main.geodesic.export_hexgrid = probe
 calls = [
     (main.get_stats, "stats"),
     (main.list_faults, "faults"),
+    (main.export_hexgrid, "hex", main.ExportHexGridRequest()),
     (painted_world.suggest_plate_boundaries, None, 0),
     (cross_section.render_png_base64, None, 0, 0, 32, 32),
     (render_image.sample_surface_at, None, 0, 0),
@@ -301,9 +302,32 @@ def test_restart_validates_and_exports_auto_unless_overridden(tmp_path, setting,
     assert result.returncode == 42
     assert (tmp_path / "setting").read_text().strip() == expected
 
+
 def test_render_benchmark_labels_only_effective_modes(monkeypatch):
     monkeypatch.syspath_prepend(str(ROOT / "bin/debug"))
     from bench_render_rust import _animation_arms
 
     assert _animation_arms(1) == [("rust_seq_1t", False, {})]
     assert [parallel for _, parallel, _ in _animation_arms(None)] == [False, True, True]
+
+
+@pytest.mark.parametrize("entry", ["world", "main", "persistence", "render_image", "debug_worlds", "spatial_index"])
+def test_programmatic_policy_precedes_numpy(entry):
+    # Reading the environment after import would miss an already initialized
+    # BLAS pool. Stop the subprocess at the first request for NumPy (#1409).
+    code = """
+import importlib, os, sys
+
+class Probe:
+    def find_spec(self, fullname, *args):
+        if fullname == "numpy":
+            print(os.environ["OPENBLAS_NUM_THREADS"])
+            raise SystemExit(0)
+
+sys.meta_path.insert(0, Probe())
+importlib.import_module("app." + sys.argv[1])
+raise SystemExit("did not observe numpy import")
+"""
+    env = dict(os.environ, PYTHONPATH=str(ROOT / "backend"), OPENBLAS_NUM_THREADS="8")
+    env.pop("MANTLE_BLOOM_THREADS", None)
+    assert subprocess.check_output([sys.executable, "-c", code, entry], text=True, env=env).strip() == "1"

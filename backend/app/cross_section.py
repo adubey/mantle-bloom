@@ -13,11 +13,13 @@ import io
 import math
 from dataclasses import dataclass
 
+from . import compute_threads
+
 import numpy as np
 from PIL import Image, ImageDraw
 from scipy.spatial import cKDTree
 
-from . import compute_threads, contact_fronts, faults, geometry, mantle, orogeny, planet, plates, plumes, slabs
+from . import contact_fronts, faults, geometry, mantle, orogeny, planet, plates, plumes, slabs
 from .elevation_lines import (
     CRUST_TYPE_CONTINENTAL,
     CRUST_TYPE_INHERIT,

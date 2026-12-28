@@ -23,14 +23,8 @@ from .render_fixtures import stepped_world
 pytestmark = pytest.mark.usefixtures("climate_on")
 
 
-@pytest.fixture(autouse=True)
-def _allow_animation_pipeline(monkeypatch):
-    # The default programmatic budget disables pipelining. Exercise the same
-    # scheduling branch as restart.sh without resizing native pools (#1409).
-    monkeypatch.setattr(render_image.compute_threads, "LIMIT", None)
-
-
 @pytest.mark.parametrize("view", ["combined", "elevation"])
+@pytest.mark.usefixtures("concurrent_compute")
 def test_parallel_animation_matches_sequential_deterministically(view):
     w_seq = stepped_world(seed=9, steps=1, mutate=True)
     w_par = copy.deepcopy(w_seq)
@@ -65,6 +59,7 @@ def test_parallel_animation_matches_sequential_deterministically(view):
         assert sum(1 for _ in c_par.decode(video=0)) == sum(1 for _ in c_seq.decode(video=0)) == 4
 
 
+@pytest.mark.usefixtures("concurrent_compute")
 def test_parallel_animation_stop_event_and_previews_leak_zero_threads():
     w = stepped_world(seed=13, steps=1, mutate=True)
     stop_event = threading.Event()
@@ -140,6 +135,7 @@ def test_mid_batch_failure_keeps_mp4_frame(monkeypatch, limit, reported):
         assert sum(1 for _ in container.decode(video=0)) == 2
 
 
+@pytest.mark.usefixtures("concurrent_compute")
 def test_parallel_animation_keeps_stream_ages_monotonic_and_never_clobbers_preview(monkeypatch):
     w = stepped_world(seed=21, steps=1, mutate=True)
     now = [0.0]
@@ -170,6 +166,7 @@ def test_parallel_animation_keeps_stream_ages_monotonic_and_never_clobbers_previ
     assert any(kind == "heartbeat" for kind, _ in events)
 
 
+@pytest.mark.usefixtures("concurrent_compute")
 def test_late_preview_cannot_follow_a_newer_heartbeat(monkeypatch):
     world = stepped_world(seed=21, steps=1, mutate=True)
     monkeypatch.setattr(render_image.HeartbeatClock, "due", lambda self: True)

@@ -10,9 +10,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from . import compute_threads
+
 import numpy as np
 
-from . import compute_threads, geometry, node_sampling, planet, plates, projections
+from . import geometry, node_sampling, planet, plates, projections
 from .elevation_lines import line_spacing_rad
 from .hydroclimate import hydrology, ice_sheet
 

@@ -49,10 +49,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterator
 
+from .compute_threads import QUERY_WORKERS
+
 import numpy as np
 from scipy.spatial import cKDTree
-
-from .compute_threads import QUERY_WORKERS
 
 from . import (
     elevation_lines,

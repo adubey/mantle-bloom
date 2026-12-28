@@ -43,12 +43,12 @@ import heapq
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from .compute_threads import QUERY_WORKERS
+
 import numpy as np
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
-
-from .compute_threads import QUERY_WORKERS
 
 from . import _generation_rust, cratons, lithosphere, orogeny, rheology, torque, trace
 from .elevation_lines import effective_is_continental_from_codes, line_spacing_rad

@@ -10,11 +10,13 @@ import json
 import struct
 import threading
 
+from . import compute_threads
+
 import numpy as np
 from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel, Field
 
-from . import compute_threads, range_model
+from . import range_model
 
 router = APIRouter(prefix="/range/api", tags=["mountain range"])
 _lock = threading.Lock()

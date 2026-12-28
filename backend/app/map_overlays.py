@@ -24,10 +24,12 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Callable
 
+from . import compute_threads
+
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
-from . import compute_threads, flow_arrows, render_image
+from . import flow_arrows, render_image
 from .hydroclimate import climate
 from .world import World
 

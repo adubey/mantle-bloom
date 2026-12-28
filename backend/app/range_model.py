@@ -10,10 +10,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 
+from . import compute_threads
+
 import numpy as np
 from scipy.ndimage import map_coordinates
 
-from . import compute_threads
 from .range_climate import precipitation, snow_and_melt, snowline_elevation_m
 from .range_tectonics import Collision, coarse_noise, flexure, gravitational_spreading
 

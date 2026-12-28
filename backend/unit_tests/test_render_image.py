@@ -436,7 +436,7 @@ def test_stream_animation_mp4_preserves_frames_when_step_fails(default_world):
         world, "behrmann", "elevation", 64, 64, None, 1_000_000, 1, 4,
         step_fn=failing_step,
     ))
-    pipelined = os.environ.get("MANTLE_BLOOM_PARALLEL_RENDER") != "0"
+    pipelined = render_image.compute_threads.LIMIT is None and os.environ.get("MANTLE_BLOOM_PARALLEL_RENDER") != "0"
     # In pipelined mode frame 2 is rendered in the background during step 3 and flushed into
     # the MP4 on step-3 failure without emitting a "progress" checkpoint trigger (#638, #1039).
     assert [m[1] for m in messages if m[0] == "progress"] == ([1] if pipelined else [1, 2])

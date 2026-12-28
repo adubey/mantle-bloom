@@ -10,10 +10,10 @@ from __future__ import annotations
 
 from typing import Callable
 
+from .compute_threads import QUERY_WORKERS
+
 import numpy as np
 from scipy.spatial import cKDTree
-
-from .compute_threads import QUERY_WORKERS
 
 from . import geometry, real_plates
 

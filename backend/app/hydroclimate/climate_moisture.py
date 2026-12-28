@@ -4,10 +4,12 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from functools import lru_cache, partial
 
+from .. import compute_threads
+
 import numpy as np
 from scipy.sparse import csr_matrix
 
-from .. import compute_threads, planet
+from .. import planet
 from .._native import require_rust
 from ..healpix_faces import build_transport_faces
 from ..healpix_grid import HealpixGrid, build

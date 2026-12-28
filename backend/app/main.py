@@ -4103,7 +4103,7 @@ def export_hexgrid(world_id: str, req: ExportHexGridRequest) -> dict:
         raise HTTPException(status_code=400, detail=f"unknown frequency {req.frequency!r}; choices are {geodesic.FREQUENCY_CHOICES}")
     # Sampling reads elevation/ocean/biome arrays a step mutates in place, so hold the
     # session lock; deleted worlds 404 rather than exporting a detached session's leftovers.
-    with session.lock:
+    with session.lock, compute_threads.admission():
         if session.deleted:
             raise HTTPException(status_code=404, detail="no such world")
         return geodesic.export_hexgrid(_require_world(session), req.frequency)
