@@ -142,7 +142,6 @@ from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier, Event
 from types import SimpleNamespace
 from app import compute_threads, cross_section, lithosphere_plate, painted_world, range_model, render_image, main
-from threading import Lock
 
 entered = Event()
 
@@ -153,7 +152,7 @@ def probe(*args, **kwargs):
 lithosphere_plate.painted_layout = cross_section._build_section_frame = probe
 render_image.climate.optional_climate = range_model.available = probe
 model = SimpleNamespace(collision=SimpleNamespace(thickening=probe), controls=range_model.RangeControls())
-main._session_or_404 = lambda _: SimpleNamespace(lock=Lock(), deleted=False, world=SimpleNamespace(plates=[]))
+main._session_or_404 = lambda key: main.WorldSession(world_id=key, world=SimpleNamespace(plates=[]))
 main.stats.compute_stats = main._other_plate_trees = main.geodesic.export_hexgrid = probe
 main.plates.nearest_node_index = main.plates.nearest_plate_id = probe
 main.hydrology.display_cache = main.section_explorer.explore = probe
@@ -161,7 +160,8 @@ calls = [
     (main.get_stats, "stats"),
     (main.list_faults, "faults"),
     (main.export_hexgrid, "hex", main.ExportHexGridRequest()),
-    (main.section_profile, "section"),
+    # Direct calls bypass FastAPI resolution of the optional cut coordinates.
+    (main.section_profile, "section", "auto", 0, None, None, None),
     (main.plate_at, "plate", 0, 0),
     (main.node_at, "node", 0, 0),
     (main.elevation_point_at, "elevation", 0, 0),

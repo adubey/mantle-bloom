@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import threading
 import time
 from dataclasses import dataclass
@@ -21,6 +22,7 @@ class PublicRouteServices:
     is_visible: Callable[[str, bool, bool], bool]
     guest_allowance: Callable[[Request, bool], tuple]
     hydrate_locked: Callable[[object], bool]
+    retry_summary_locked: Callable[[object], None]
     require_world: Callable[[object], object]
     viewer_view: Callable[[object], str]
     climate_availability: Callable[[object], str | None]
@@ -59,18 +61,27 @@ class PublicRoutes:
             "/public/worlds/{world_id}/step", self.public_step, methods=["POST"]
         )
 
-    def session_or_404(self, world_id: str):
-        """Resolve the single production visibility rule for public route lookups."""
+    def _visible(self, session) -> bool:
+        return not session.deleted and self.services.is_visible(
+            session.world_id, session.is_public, self.services.is_running(session)
+        )
+
+    def session_or_404(self, world_id: str, *, retry: bool = True):
+        """Check visibility before retrying a missing summary and after any load."""
         session = self.services.find_session(world_id)
-        if (
-            session is None
-            or session.deleted
-            or (session.world is None and session.deferred_summary is None)
-        ):
+        if session is None or not self._visible(session):
             raise HTTPException(status_code=404, detail="no such public world")
-        if not self.services.is_visible(
-            world_id, session.is_public, self.services.is_running(session)
-        ):
+        if session.world is None and session.deferred_summary is None and session.retry_load:
+            if not retry:
+                return session
+            if not session.lock.acquire(blocking=False):
+                raise HTTPException(status_code=503, detail="world busy; try again shortly")
+            try:
+                if self._visible(session) and session.retry_load:
+                    self.services.hydrate_locked(session)
+            finally:
+                session.lock.release()
+        if not self._visible(session) or (session.world is None and session.deferred_summary is None):
             raise HTTPException(status_code=404, detail="no such public world")
         return session
 
@@ -82,7 +93,7 @@ class PublicRoutes:
                 status_code=503, detail="the world is busy; try again shortly"
             )
         try:
-            self.session_or_404(session.world_id)
+            self.session_or_404(session.world_id, retry=False)
             # Hydration can restore a deferred private world; recheck visibility after it.
             self.services.hydrate_locked(session)
             self.session_or_404(session.world_id)
@@ -135,11 +146,11 @@ class PublicRoutes:
         worlds = []
         for session in self.services.list_sessions():
             with session.lock:
+                if session.feed.summary() is None and self._visible(session):
+                    self.services.retry_summary_locked(session)
                 summary = session.feed.summary()
                 running = self.services.is_running(session)
-                if summary is not None and self.services.is_visible(
-                    session.world_id, session.is_public, running
-                ):
+                if summary is not None and self._visible(session):
                     worlds.append(
                         {
                             "world_id": session.world_id,
@@ -151,6 +162,16 @@ class PublicRoutes:
                     )
         return {"worlds": worlds}
 
+    async def _poll_session(self, world_id: str):
+        # A rollback can require disk I/O even after a long poll wakes (#1024).
+        session = self.session_or_404(world_id, retry=False)
+        if session.world is None and session.deferred_summary is None:
+            await asyncio.to_thread(self.session_or_404, world_id)
+            session = self.session_or_404(world_id, retry=False)
+            if session.world is None and session.deferred_summary is None:
+                raise HTTPException(status_code=503, detail="world busy; try again shortly")
+        return session
+
     async def public_world(
         self,
         world_id: str,
@@ -160,7 +181,7 @@ class PublicRoutes:
         following: bool = False,
         progress: int | None = None,
     ) -> dict:
-        session = self.session_or_404(world_id)
+        session = await self._poll_session(world_id)
         if self.services.hosted() and following:
             session.feed.note_follower()
         if after is not None:
@@ -173,7 +194,7 @@ class PublicRoutes:
                 changed=lambda: session.progress_seq() != seen_seq,
             )
             # A world may have gone private while this request was waiting (#711).
-            session = self.session_or_404(world_id)
+            session = await self._poll_session(world_id)
         _, remaining = self.services.guest_allowance(request, guest_demo)
         # Read the cursor before the payload so a change landing after it was read can pair
         # newer progress only with an older cursor, never vice versa (#801).
@@ -274,7 +295,7 @@ class PublicRoutes:
                 )
             try:
                 # Hydration can change visibility, so repeat the lookup after it completes.
-                self.session_or_404(session.world_id)
+                self.session_or_404(session.world_id, retry=False)
                 self.services.hydrate_locked(session)
                 self.session_or_404(session.world_id)
                 self.require_climate_for_layer(session, layer)

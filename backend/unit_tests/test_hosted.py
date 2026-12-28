@@ -4,6 +4,9 @@ import os
 import time
 import asyncio
 import sys
+import threading
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -231,12 +234,15 @@ def test_supervisor_retries_a_saved_run_and_recovers_after_a_child_exit(tmp_path
     monkeypatch.setattr(hosted, "_RECOVERY_RETRY_SECONDS", 0)
     calls = []
     worker = SimpleNamespace(ready=False, idle_seconds=1)
+    restarted = asyncio.Event()
 
     async def prepare():
         calls.append("start")
         if len(calls) == 1:
             raise OSError("startup transient")
         worker.ready = True
+        if len(calls) >= 4:
+            restarted.set()
 
     async def retire():
         calls.append("exit")
@@ -247,11 +253,13 @@ def test_supervisor_retries_a_saved_run_and_recovers_after_a_child_exit(tmp_path
 
     async def run():
         task = asyncio.create_task(hosted._supervise_worker(root, worker))
-        for _ in range(5):
-            await asyncio.sleep(0)
-        task.cancel()
-        with pytest.raises(asyncio.CancelledError):
-            await task
+        try:
+            # The saved-run scan now runs on a thread (#1024).
+            await asyncio.wait_for(restarted.wait(), timeout=2)
+        finally:
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
 
     asyncio.run(run())
     assert calls[:4] == ["start", "start", "exit", "start"]
@@ -544,6 +552,93 @@ def test_hosted_downgraded_free_user_can_list_and_export_own_worlds_only(tmp_pat
         assert exported.status_code == 200
         assert exported.content == b"bloom-bytes"
         assert proxy_paths == [f"/worlds/{WORLD_ID}/save"]
+
+
+def test_private_paid_run_beyond_cap_wakes_worker_but_never_leaks(tmp_path, monkeypatch):
+    from app import users
+
+    root, record, store = _checkpoint(tmp_path, monkeypatch)
+    monkeypatch.setenv("MANTLE_BLOOM_MAX_WORLDS", "1")
+    record.update(is_public=False, is_default=False)
+    root.save_index([record, {**record, "world_id": "b" * 32, "updated_at": 2}])
+    store.save_status(checkpoint.RunStatus(running=True))
+    accounts = users.MemoryUserStore()
+    accounts.add_world(WORLD_ID, accounts.create_user().id)
+    monkeypatch.setattr(users, "_shared", accounts)
+    monkeypatch.setattr(HostedWorker, "prepare", AsyncMock())
+    with TestClient(hosted.create_app()) as client:
+        assert hosted._saved_run_to_resume(root)
+        assert client.get("/public/worlds").json()["worlds"] == []
+        assert client.get(f"{PATH}/world").status_code == 404
+        assert client.get(f"{PATH}/render").status_code == 404
+        assert client.post(f"{PATH}/step", json={"revision": "old"}).status_code == 404
+
+
+def test_public_scan_discards_replacement_after_worker_cycle(tmp_path, monkeypatch):
+    root, record, store = _checkpoint(tmp_path, monkeypatch)
+    private = {**store.load_hosted_summary(), "seed": 99, "revision": "abcdabcd-7"}
+    entered, release = threading.Event(), threading.Event()
+    summary = hosted._summary
+
+    def pause(current):
+        entered.set()
+        assert release.wait(5)
+        return summary(current)
+
+    monkeypatch.setattr(hosted, "_summary", pause)
+    with TestClient(hosted.create_app()) as client, ThreadPoolExecutor(1) as pool:
+        request = pool.submit(client.get, "/public/worlds")
+        try:
+            assert entered.wait(5)
+            client.app.state.worker.generation += 1
+            record["is_public"] = False
+            root.save_index([record])
+            store.world_path.write_bytes(b"private replacement")
+            store.save_hosted_summary(private)
+        finally:
+            release.set()
+        assert request.result().json() == {"worlds": []}
+
+
+@pytest.mark.parametrize("file", ["index", "world", "status"])
+def test_unavailable_metadata_is_not_an_empty_listing(tmp_path, monkeypatch, file):
+    root, _, store = _checkpoint(tmp_path, monkeypatch)
+    store.save_status(checkpoint.RunStatus())
+    path = {"index": root.index_path, "world": store.world_path, "status": store.status_path}[file]
+    method = "stat" if file == "world" else "read_text"
+    read = getattr(Path, method)
+
+    def unavailable(current, *args, **kwargs):
+        if current == path:
+            raise OSError("read failed")
+        return read(current, *args, **kwargs)
+
+    with TestClient(hosted.create_app()) as client:
+        _owner_client(client, monkeypatch)
+        with monkeypatch.context() as fault:
+            fault.setattr(Path, method, unavailable)
+            assert client.get("/worlds").status_code == 503
+            assert client.get("/public/worlds").status_code == 503
+        assert client.get("/worlds").json()["worlds"][0]["summary"]["seed"] == 7
+
+
+def test_owner_scan_rechecks_after_worker_cycle(tmp_path, monkeypatch):
+    root, record, _ = _checkpoint(tmp_path, monkeypatch)
+    scan = hosted._admin_records
+
+    with TestClient(hosted.create_app()) as client:
+        _owner_client(client, monkeypatch)
+
+        def rename_after_scan(*args, **kwargs):
+            result = scan(*args, **kwargs)
+            if record["name"] != "Renamed":
+                client.app.state.worker.generation += 1
+                record["name"] = "Renamed"
+                root.save_index([record])
+            return result
+
+        monkeypatch.setattr(hosted, "_admin_records", rename_after_scan)
+        assert client.get("/worlds").json()["worlds"][0]["name"] == "Renamed"
 
 
 def test_worker_inherits_compute_policy(tmp_path, monkeypatch):

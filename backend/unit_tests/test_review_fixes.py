@@ -301,27 +301,26 @@ def test_guest_step_waiters_are_bounded(client):
             assert not holder.is_alive()
 
 
-def test_restore_skips_worlds_over_the_cap(client, tmp_path):
-    """Round-5 P1-memory: an index holding more worlds than the cap allows must
-    not load them all. The most recently updated up to the cap restore; the rest
-    are adopted as visible, deletable records with load_error, files preserved."""
-    from app import checkpoint as checkpoint_mod
-    from app.world_registry import WorldRegistry
+def test_restore_keeps_records_beyond_the_active_cap(client, tmp_path, monkeypatch):
+    from app import checkpoint
+    from app.world import World
+    from app.world_registry import WorldRegistry, WorldSession
 
-    checkpoint_mod.CheckpointStore(tmp_path).save_index([
-        {"world_id": "a" * 32, "name": "Old", "is_public": False, "created_at": 1.0, "updated_at": 1.0},
-        {"world_id": "b" * 32, "name": "New", "is_public": False, "created_at": 2.0, "updated_at": 2.0},
-    ])
-    real_registry = main._registry
-    main._registry = WorldRegistry(max_worlds=1)
-    try:
-        main._restore_checkpoint()
-        sessions = {s.world_id: s for s in main._registry.list()}
-        assert set(sessions) == {"a" * 32, "b" * 32}
-        assert sessions["b" * 32].load_error is None
-        assert "MANTLE_BLOOM_MAX_WORLDS" in (sessions["a" * 32].load_error or "")
-    finally:
-        main._registry = real_registry
+    root = checkpoint.CheckpointStore(tmp_path)
+    records = [WorldSession(letter * 32, name=letter).record() for letter in "abc"]
+    root.save_index(records)
+    for seed, record in enumerate(records[:2]):
+        root.for_world(record["world_id"]).save_world(World(seed=seed))
+    monkeypatch.setattr(main, "_registry", WorldRegistry(max_worlds=1))
+    main._restore_checkpoint()
+    listed = client.get("/worlds").json()["worlds"]
+    assert all(row["load_error"] is None for row in listed)
+    assert [row["summary"] and row["summary"]["seed"] for row in listed] == [0, 1, None]
+    assert all(s.world is None for s in main._registry.list())
+    for seed in (0, 1, 0):
+        world_id = records[seed]["world_id"]
+        assert client.get(f"/worlds/{world_id}/summary").json()["seed"] == seed
+        assert sum(s.world is not None for s in main._registry.list()) == 1
 
 
 def test_animation_rejects_steps_per_frame_over_dialog_max(client):

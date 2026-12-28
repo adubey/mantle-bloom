@@ -1866,7 +1866,7 @@ def test_world_replacement_can_wait_for_compute_without_stalling_async_requests(
 
     monkeypatch.setattr(main, "_spool_upload_to_tempfile", AsyncMock(return_value="ignored"))
     world = SimpleNamespace(hydrology_cache=None)
-    monkeypatch.setattr(main, "_load_uploaded_world", AsyncMock(return_value=(None, world)))
+    monkeypatch.setattr(main, "_load_uploaded_world", lambda path: (None, world))
     monkeypatch.setattr(main, "_summary", lambda *args: {})
     monkeypatch.setattr(main, "_session_or_404", lambda *args, **kwargs: _default_session)
     released = threading.Event()
@@ -2369,13 +2369,9 @@ def test_animate_sidecar_never_passes_a_failed_checkpoint(tmp_path, monkeypatch)
     from app import checkpoint
 
     store = checkpoint.CheckpointStore(tmp_path)
-    session = SimpleNamespace(
-        checkpoint_store=store,
-        deleted=False,
-        runner=None,
+    session = main.WorldSession(
+        world_id="sidecar", checkpoint_store=store,
         world=SimpleNamespace(seed=9, elapsed_years=200_000.0),
-        feed=main.public_view.WorldFeed(),
-        public_renders=main.public_view.RenderCache(),
     )
 
     def _boom(world):
