@@ -40,6 +40,11 @@ export const LESSONS: LessonEntry[] = [
     title: "lesson.melting.title",
     blurb: "lesson.melting.blurb",
   },
+  {
+    slug: "floating-crust",
+    title: "lesson.crust.title",
+    blurb: "lesson.crust.blurb",
+  },
 ];
 
 // The lesson slug in a page path, or null for the index. `/lessons` and `/lessons/` are the index.

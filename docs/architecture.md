@@ -258,6 +258,11 @@ state wrapper. These arrays represent the live view, not retained historical sna
 `rangeTextures.ts` updates existing three.js textures; grid dimensions or pixel type changes
 dispose and replace the affected textures. See [mountain-range.md](mountain-range.md).
 
+The Floating crust lesson uses [`lesson_floating_crust.py`](../backend/app/lesson_floating_crust.py)
+to call `range_tectonics.flexure` on a fixed grid for five rock loads. The lesson worker caches
+the [sections](api-reference.md#lesson-routes) together. The page changes the selected section
+locally, without stepping or editing the shared range.
+
 ## Access control (`backend/app/auth.py`)
 
 The full app is single-owner (#372). `auth.AuthMiddleware` sits inside the CORS middleware

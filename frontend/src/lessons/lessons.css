@@ -330,3 +330,38 @@
   .melting-map .melting-place::before { content: attr(data-mark); font-weight: 700; margin-right: 5px; }
   .melting-dot { display: grid; }
 }
+
+/* Floating crust (#1410). Separate height scales keep the small change at the coast visible. */
+.crust-section {
+  --crust-rock: #e6be8c;
+  --crust-line: #824622;
+  --crust-sky: #f4f8fa;
+  --crust-water: #69bfda;
+  --crust-dot: #ee570f;
+  container-type: inline-size; width: min(100%, 660px); margin: auto; font-variant-numeric: tabular-nums;
+}
+.crust-section p { margin: 8px 0 0; }
+.crust-caption, .crust-legend, .crust-marker {
+  display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 4px 14px;
+}
+.crust-caption { margin: 8px 0 2px; font-size: 15px; }
+.crust-caption span { font-size: 14px; color: var(--accent); font-weight: 600; }
+.crust-legend { justify-content: flex-start; font-size: 14px; color: var(--muted); }
+.crust-legend span, .crust-marker strong { display: inline-flex; align-items: center; gap: 6px; }
+.crust-legend span::before { content: ""; width: 18px; height: 10px; border-radius: 2px; background: var(--crust-rock); }
+.crust-legend [data-key="sea"]::before { background: var(--crust-water); }
+.crust-legend [data-key="start"]::before { height: 0; border-top: 2px dashed var(--ink); background: none; }
+.crust-marker { background: var(--paper); border-radius: 8px; font-size: 14px; padding: 6px 12px; }
+.crust-marker strong::before { content: ""; width: 11px; height: 11px; background: var(--crust-dot); border-radius: 50%; }
+.crust-plot { display: block; width: 100%; fill: var(--muted); font-size: 15px; }
+@container (max-width: 540px) { .crust-plot { font-size: 19px; } }
+@container (max-width: 400px) { .crust-plot { font-size: 23px; } }
+.crust-original { fill: none; stroke: var(--ink); stroke-dasharray: 6 5; stroke-width: 2; }
+.crust-field { display: grid; gap: 6px; font-weight: 600; }
+.crust-field input, .crust-field textarea {
+  box-sizing: border-box; min-width: 0; width: 100%; padding: 10px;
+  border: 1px solid var(--muted); border-radius: 8px; background: var(--card); color: inherit;
+  font: inherit; font-weight: 400; resize: vertical;
+}
+.crust-card, .lesson-compare strong { overflow-wrap: anywhere; }
+.crust-card blockquote { margin: 0; border-left: 3px solid var(--accent); padding-left: 12px; }

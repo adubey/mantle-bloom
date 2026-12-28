@@ -5,7 +5,7 @@ from __future__ import annotations
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
 
-from . import lesson_melting, lesson_params, lesson_rain_render, lesson_rain_sandbox, lesson_water, range_model
+from . import lesson_floating_crust, lesson_melting, lesson_params, lesson_rain_render, lesson_rain_sandbox, lesson_water, range_model
 from .lesson_params import (
     clamp_glacier_bed, parse_sandbox_terrain, snap_glacier_temp, snap_rain_wind,
     snap_river_change, snap_sandbox_wind, snap_sea_level,
@@ -171,6 +171,10 @@ def create_router(store: LessonStore) -> APIRouter:
         except LessonUnavailable as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
         return JSONResponse(_glacier_payload(run))
+
+    @router.get("/public/lessons/floating-crust")
+    def floating_crust_lesson() -> JSONResponse:
+        return JSONResponse(lesson_floating_crust.sections(), headers=_PUBLIC_CACHE)
 
     @router.get("/public/lessons/rain-shadow")
     def rain_shadow_lesson(wind_from: float = 180.0) -> JSONResponse:
