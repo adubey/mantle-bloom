@@ -90,7 +90,7 @@ def test_a_new_coast_carries_the_rest_unchanged_and_fills_new_water():
             assert start["initial_u_n"][face] == old[key]
 
 
-def test_a_saved_world_keeps_the_refresh_schedule_and_solution():
+def test_a_saved_world_keeps_the_refresh_schedule_and_solution(climate_on):
     world = World(seed=1, plates=[globe_plate("continental", elevation=-500.0)], climate_density=0.5)
     climate.publish_climate(world, climate.compute_climate(world, *climate.grid_dimensions(world.climate_density)))
     memory = world.climate_cache.ocean_memory
