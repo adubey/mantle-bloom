@@ -67,9 +67,9 @@ revision of the same RFC is open, wait for it or build on it, and tell the user.
   A later rebase of the working branch then can't lose the commit. This branch never becomes a
   PR, so it doesn't need `pre-push-check`. Leave it in place after the RFC closes. Never use
   `git stash`.
-- Put saves and large outputs in `~/mantle-bloom-captures/<rfc-or-issue>/`, as
-  [`AGENTS.md`](../../../AGENTS.md#workflow) describes, not in a temporary directory or the
-  handoff directory. If another machine needs them, use the
+- Keep task saves and large outputs in `~/Documents/Mantle-Bloom Saves/<rfc-or-issue>/`
+  with `SHA256SUMS`, as [`AGENTS.md`](../../../AGENTS.md#workflow) describes.
+  If another machine needs them, use the
   [`b2-saves`](../b2-saves/SKILL.md) skill. Compare checksums after any copy.
 
 **Create the tracker.** Use [`create-issue`](../create-issue/SKILL.md) to create one new issue

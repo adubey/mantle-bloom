@@ -67,15 +67,16 @@ extension is old; a few are pickles (format 1-4). `bin/convert_saves.py` moves b
 
 ## Move evidence to another machine
 
-Automatic sync covers only saves in the local directory. Anything else, including files in
-`~/mantle-bloom-captures/<rfc-or-issue>/` and private handoff notes, stays on this machine
-until you push it by name. Purge never touches those files.
+Automatic sync and purge cover only top-level saves. Push files in
+`~/Documents/Mantle-Bloom Saves/<rfc-or-issue>/` and private handoff notes explicitly.
+Set `captures` on each machine and run the commands from the repository root.
 
 ```bash
-# On the machine that has the files:
-bin/b2_saves.py push ~/mantle-bloom-captures/<rfc-or-issue>/* --note "<rfc-or-issue>"
-# On the other machine, naming the destination:
-bin/b2_saves.py pull <name> --dest ~/mantle-bloom-captures/<rfc-or-issue>
+captures="$HOME/Documents/Mantle-Bloom Saves/<rfc-or-issue>"
+# On the sending machine, repeat for each file
+bin/b2_saves.py push "$captures/<file>" --note "<rfc-or-issue>"
+# On the receiving machine
+bin/b2_saves.py pull "<bucket name>" --dest "$captures"
 ```
 
 A file whose name is taken by different contents, such as a generic `world.mbworld`, gets a
