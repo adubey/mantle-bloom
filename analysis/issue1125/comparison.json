@@ -1,0 +1,83 @@
+{
+  "metric": "land weathering demand before per-node cap",
+  "units": "m3 per 100000 years",
+  "baseline_commit": "161201473a7ec7b19bbbde80dc2214108d910989",
+  "phase3_commit": "dc0e3637523969e701e2ff432b4240bdd8d631f1",
+  "step_years": 100000,
+  "single_run_per_arm": true,
+  "runs_overlapped_other_replay": true,
+  "states": [
+    {
+      "name": "Earth ETOPO2022 age zero",
+      "seed": null,
+      "save_sha256": "a707bbd6ab0f07d61fede1350f67f6723fffd6af18d2e5bf8b4b1dd8c49a25b7",
+      "pre_phase3": {
+        "weathering_m3": 46565800802729.01,
+        "land_wind_m_s": 6.331,
+        "land_humidity_g_kg": 3.1036,
+        "land_saturated_fraction": 0.0828,
+        "land_rain_mm_yr": 546.1473,
+        "runtime_s": 9.6,
+        "peak_rss_mb": 783.8
+      },
+      "phase3": {
+        "weathering_m3": 17917171401389.062,
+        "land_wind_m_s": 4.1677,
+        "land_humidity_g_kg": 1.495,
+        "land_saturated_fraction": 0.0,
+        "land_rain_mm_yr": 836.8029,
+        "runtime_s": 30.8,
+        "peak_rss_mb": 1109.9
+      },
+      "weathering_delta_fraction": -0.6152289643
+    },
+    {
+      "name": "Fresh G4 start",
+      "seed": 1789257378,
+      "save_sha256": "928f4987ec98c6911879928b9ef3ff6e193bac71dce7c225321a85a97a56208b",
+      "pre_phase3": {
+        "weathering_m3": 23401880025707.637,
+        "land_wind_m_s": 4.1895,
+        "land_humidity_g_kg": 1.5211,
+        "land_saturated_fraction": 0.014,
+        "land_rain_mm_yr": 355.798,
+        "runtime_s": 3.4,
+        "peak_rss_mb": 411.8
+      },
+      "phase3": {
+        "weathering_m3": 13213391663308.035,
+        "land_wind_m_s": 4.3345,
+        "land_humidity_g_kg": 0.739,
+        "land_saturated_fraction": 0.0,
+        "land_rain_mm_yr": 472.0082,
+        "runtime_s": 14.1,
+        "peak_rss_mb": 887.3
+      },
+      "weathering_delta_fraction": -0.4353705066
+    },
+    {
+      "name": "Fresh G4 start",
+      "seed": 2095303944,
+      "save_sha256": "4d7dd42dc78dd1cf9ce58976ae9b96d1e47b4e02a657e784535b3b3eee9b775b",
+      "pre_phase3": {
+        "weathering_m3": 23616931390960.76,
+        "land_wind_m_s": 4.4136,
+        "land_humidity_g_kg": 1.3503,
+        "land_saturated_fraction": 0.0149,
+        "land_rain_mm_yr": 342.5497,
+        "runtime_s": 3.4,
+        "peak_rss_mb": 433.2
+      },
+      "phase3": {
+        "weathering_m3": 14578386311202.43,
+        "land_wind_m_s": 3.5506,
+        "land_humidity_g_kg": 0.8463,
+        "land_saturated_fraction": 0.0,
+        "land_rain_mm_yr": 611.69,
+        "runtime_s": 11.6,
+        "peak_rss_mb": 756.6
+      },
+      "weathering_delta_fraction": -0.3827146266
+    }
+  ]
+}
