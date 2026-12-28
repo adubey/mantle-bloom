@@ -6,6 +6,8 @@ from dataclasses import dataclass, field
 import time
 from typing import TYPE_CHECKING
 
+from . import compute_threads
+
 import numpy as np
 from scipy.spatial import ConvexHull, QhullError
 
@@ -973,6 +975,7 @@ def _validate_generation_planet_options(**values) -> dict[str, object]:
     return overrides
 
 
+@compute_threads.bounded_progress
 def generate_world_progress(
     seed: int,
     num_plates: int | None = None,
@@ -1348,6 +1351,7 @@ def _needs_post_bootstrap_water_rebalance(world: World) -> bool:
     return not planet.is_earth_default(world, fields=planet.BOOTSTRAP_DEFAULT_FIELDS)
 
 
+@compute_threads.bounded_progress
 def finish_generation(world: World, log_message: str, initialize_rivers: bool = False, fill_basins: bool = False):
     """Seed the water budget, optional rivers, and the generation stats baseline. With
     `fill_basins`, closed basins that would overflow are filled once the rivers are seeded and
@@ -1442,6 +1446,7 @@ def step_world(world: World, years: float, *, motion_diagnostics: list[dict] | N
         pass
 
 
+@compute_threads.bounded_progress
 def step_world_progress(world: World, years: float, *, motion_diagnostics: list[dict] | None = None):  # noqa: C901
     """Generator form of step_world, advancing the world by `years` exactly as it did before
     this function existed, but yielding `("progress", fraction, phase)` tuples --

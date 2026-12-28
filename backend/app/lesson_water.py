@@ -116,6 +116,7 @@ FINGERPRINT_MANIFEST = (
 # `--verify` is a manual check (run it after a numpy, scipy or Rust toolchain upgrade); it compares to 1e-9.
 EXECUTED_BUT_NOT_FINGERPRINTED = {
     "backend/app/trace.py": "wall-clock timing spans only",
+    "backend/app/compute_threads.py": "schedules independent seasons and gates concurrent work without changing the solves (#1409)",
     "backend/app/climate_status.py": "the wording of an availability message on the wire",
     "backend/app/continental_ledger.py": "tectonic-mass bookkeeping inside apply_erosion, which a scenario never runs",
     "backend/app/hydroclimate/river_incision.py": "incision runs only during erosion, outside the water lesson",

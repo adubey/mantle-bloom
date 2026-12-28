@@ -9,6 +9,7 @@ evaporation inputs and vegetation field remain fixed.
 """
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+from experiment_threads import EXPERIMENT_WORKERS
 import json
 from pathlib import Path
 
@@ -188,7 +189,7 @@ def main():
     params_file = Path(__file__).resolve().parents[2] / "analysis/issue1093/eval20-single-layer-params.json"
     params = json.loads(params_file.read_text())
     cases = []
-    with ThreadPoolExecutor(max_workers=4) as pool:
+    with ThreadPoolExecutor(max_workers=EXPERIMENT_WORKERS) as pool:
         seeds = [args.fine_moisture_seed] if args.fine_moisture_seed else sorted(KNOWN_TUNING_SEEDS)
         for seed in seeds:
             world = world_module.generate_world(seed, node_density=1.0, climate_density=1.0, fluid_density=0.5)

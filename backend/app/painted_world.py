@@ -36,6 +36,8 @@ import io
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from . import compute_threads
+
 import numpy as np
 from PIL import Image
 from scipy import ndimage
@@ -207,7 +209,7 @@ def painted_geography(
         land_idx = np.flatnonzero(land)
         continent[land_idx] = labels
         shelf_chord = 2.0 * np.sin(PAINTED_SHELF_KM / lat.planet_radius_km / 2.0)
-        dist, nearest = cKDTree(lat.xyz[land_idx]).query(lat.xyz, distance_upper_bound=shelf_chord, workers=-1)
+        dist, nearest = cKDTree(lat.xyz[land_idx]).query(lat.xyz, distance_upper_bound=shelf_chord, workers=compute_threads.QUERY_WORKERS)
         shelf = ~land & np.isfinite(dist)
         if shelf_allowed is not None:
             shelf &= shelf_allowed
@@ -303,6 +305,7 @@ def parse_plate_image(image_bytes: bytes, plates: list[PaintedPlate]) -> Painted
     return PaintedPlates(label=label, plates=list(plates))
 
 
+@compute_threads.bounded
 def suggest_plate_boundaries(masks: worldsketch.SketchMasks, seed: int, num_plates: int | None = None, node_density: float = 1.0) -> bytes:
     """The plate boundaries a painted world without drawn plates would get
     (`lithosphere_plate.painted_layout`), as a PNG on the paint grid: opaque white lines

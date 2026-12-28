@@ -9,6 +9,7 @@ four-season control, map rendering and verification are outside the timed loop.
 """
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+from experiment_threads import EXPERIMENT_WORKERS
 import json
 import os
 from pathlib import Path
@@ -177,14 +178,14 @@ def main():
         parser.error("--samples must be positive")
     args.out_dir.mkdir(parents=True, exist_ok=True)
     load_before = os.getloadavg()
-    with ThreadPoolExecutor(max_workers=4) as pool:
+    with ThreadPoolExecutor(max_workers=EXPERIMENT_WORKERS) as pool:
         pipelines = {str(d): run_pipeline(d, pool, args.samples, args.out_dir) for d in (1, 4)}
     fixtures = {str(d): diagnostics(n, True, coarse=d == 4, mvp=True) for d, n in ((1, 32), (4, 128))}
     result = {"g1_pr": 1086, "inputs": "deterministic synthetic globe, ridge and polar land", "world_seeds": [],
               "host": {"platform": platform.platform(), "processor": platform.processor(),
                        "logical_cpus": os.cpu_count(), "load_before": load_before, "load_after": os.getloadavg()},
               "four_season_declinations_rad": [SOLSTICES[0], 0.0, SOLSTICES[1], 0.0],
-              "thread_pool_workers": 4, "blas_threads": os.getenv("OPENBLAS_NUM_THREADS"),
+              "thread_pool_workers": EXPERIMENT_WORKERS, "blas_threads": os.getenv("OPENBLAS_NUM_THREADS"),
               "omp_threads": os.getenv("OMP_NUM_THREADS"), "remap_samples_per_dimension": 16, "nested_warm_start": False,
               "ledger_tolerances": LEDGER_TOLERANCE, "transfer_tolerance": TRANSFER_TOLERANCE,
               "pipelines": pipelines, "fixtures": fixtures, "gate": gate_result(pipelines, fixtures)}

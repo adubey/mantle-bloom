@@ -33,6 +33,7 @@ import json
 import sys
 import time
 from concurrent.futures import ProcessPoolExecutor
+from multiprocessing import get_context
 from pathlib import Path
 
 import numpy as np
@@ -228,7 +229,7 @@ def main() -> None:
         _compare(*args.compare)
         return
     backend = str(args.backend.resolve())
-    with ProcessPoolExecutor(max_workers=args.workers) as pool:
+    with ProcessPoolExecutor(mp_context=get_context("spawn"), max_workers=args.workers) as pool:
         if args.controlled:
             futures = [
                 pool.submit(_run_controlled, backend, s, args.steps, args.years, args.every, args.controlled_steps)
