@@ -314,13 +314,10 @@ def test_animation_frame_publishes_for_viewers():
     # instead of nothing until the run's final publish. No checkpoint store: the
     # checkpoint/sidecar helpers no-op, isolating the publish. No waiter follows it,
     # so the viewer preview pre-render (#658) stays skipped.
-    session = SimpleNamespace(
+    session = main.WorldSession(
+        world_id="viewer-test",
         world=SimpleNamespace(seed=7, elapsed_years=0.0, stats_history=[]),
-        checkpoint_store=None,
-        deleted=False,
         is_public=True,
-        feed=public_view.WorldFeed(),
-        public_renders=public_view.RenderCache(),
     )
     before = session.feed.revision()
     line, frame, completed = main._animate_message_line(

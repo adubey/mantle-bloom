@@ -2061,10 +2061,10 @@ async def load_world(world_id: str, request: Request) -> dict:
 
 
 def _replace_upload(path: str, session: WorldSession, cancelled: threading.Event) -> dict:
-    _guard_replacement(session)
     if not session.begin_operation():
         raise HTTPException(status_code=503, detail="a generation, step, or animation is already in progress")
     try:
+        _guard_replacement(session)
         _, world = _load_uploaded_world(path)
         # As for other manual operations, refuse overlap with a runner or guest step.
         if not session.lock.acquire(blocking=False):
@@ -2653,6 +2653,8 @@ def _finish_recording_locked(session: WorldSession, completed: bool) -> None:
     if not completed and not _hosted_worker:
         # Recording steps are staged on a copy (#1024). Stop or an encoder
         # failure cannot taint future saves. Keep the last whole-frame file.
+        if session.is_default:
+            _clear_disk_viewer_image(session)
         session.public_renders.clear()
         session.feed.publish(session.world, session.name)
         if session.checkpoint_store is not None:
@@ -2882,7 +2884,7 @@ def animate(world_id: str, req: AnimateRequest) -> StreamingResponse:
         )
     _require_valid_step_years(req.step_years, field="step_years")
     view_rotation = _parse_view_rotation(req.rotation)
-    if session.retry_load:
+    if session.retry_load and not session.operation_busy() and not session.has_pending_animation_result():
         _hydrate(session)
     try:
         _require_climate_for_animation(session, req)
@@ -2923,7 +2925,7 @@ def animate(world_id: str, req: AnimateRequest) -> StreamingResponse:
             detail="a completed animation video is still waiting to be saved or discarded",
         )
     if refusal == "no_world":
-        raise HTTPException(status_code=404, detail="no world generated yet")
+        _raise_missing_world(session)
 
     _start_animation(session, req, view_rotation, job)
     return StreamingResponse(job.iter_stream_async(sub), media_type="application/x-ndjson")
