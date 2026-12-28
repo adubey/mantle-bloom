@@ -54,6 +54,16 @@ def test_eckert4_vectorized_matches_scalar():
         assert np.isclose(y_vec[i], y_s, atol=1e-9)
 
 
+def test_flat_row_inverts_projected_latitudes_and_longitudes():
+    lat = np.radians([-90, -86, -20, 0, 70, 89, 90])
+    lon = np.radians([0, -160, 75, 180, -40, -179, 90])
+    for projection in ("behrmann", "eckert4"):
+        x, y = projections.project(projection, lat, lon)
+        recovered, limit = projections.flat_row(projection, y)
+        np.testing.assert_allclose(recovered, lat, atol=1e-10)
+        np.testing.assert_allclose(x * np.pi / limit, lon, atol=1e-10)
+
+
 def test_project_registry_dispatch():
     x, y = projections.project("behrmann", 0.0, 0.0)
     assert np.isclose(x, 0.0) and np.isclose(y, 0.0)
