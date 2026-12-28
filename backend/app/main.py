@@ -4443,6 +4443,8 @@ _public_router = public_routes.PublicRoutes(public_routes.PublicRouteServices(
     run_guest_step=lambda session: _run_guest_step(session),
 ))
 app.include_router(_public_router.router)
+
+
 def _create_lesson_store() -> lesson_store.LessonStore:
     """The lessons' store with this app's renderer, looked up at call time."""
     return lesson_store.LessonStore.from_env(render_png=lambda *args: render_image.render_png(*args))

@@ -32,8 +32,8 @@ def _rotate(world_pts: np.ndarray, view_rotation: np.ndarray) -> np.ndarray:
     """Applies the current view rotation to real world positions -- `view_rotation @ p` for
     each column-vector p, vectorized over row-shaped points as `world_pts @ view_rotation.T`
     (see geometry.py's to_world for the same row/column convention). Named `view_rotation`
-    (not just `rotation`) throughout this module to keep it unambiguous next to
-    `_plate_tectonics`'s unrelated `rotation_arc` (a plate's own Euler-pole tectonic
+    (not just `rotation`) here and in `render_image` to keep it unambiguous next to
+    `render_image._plate_tectonics`'s unrelated `rotation_arc` (a plate's own Euler-pole tectonic
     rotation). This is a pure render-time transform: it only ever runs on positions
     immediately before they're projected to pixels, never on anything climate.py uses for
     actual physics (insolation, Coriolis, latitude-banded wind/currents all key off the
@@ -72,8 +72,8 @@ def _fit_and_project_sphere(
     """Fits the view's scale/offset to a full sphere's projected extent (identical regardless
     of rotation -- rotation only permutes which physical points land at which lat/lon, never
     changes the set of lat/lon values a full sphere covers) and projects `flat_xyz` (N, 3) to
-    pixel-space `centers` (N, 2). Shared by `_project_climate_grid`'s (H, W) equirectangular
-    grid and `_project_healpix_grid`'s flat (npix,) HEALPix point cloud, so every view places
+    pixel-space `centers` (N, 2). Shared by `render_image._project_climate_grid`'s (H, W) equirectangular
+    grid and `render_image._project_healpix_grid`'s flat (npix,) HEALPix point cloud, so every view places
     the sphere identically and never rescales or re-centers relative to one another when the
     user switches views."""
     flat_xy = _project_points(projection, _rotate(flat_xyz, view_rotation))
