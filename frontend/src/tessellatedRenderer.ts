@@ -539,4 +539,7 @@ export function disposeGlobeScene(globe: GlobeScene) {
   disposeLinePass(globe.linePass);
   disposeShadingPass(globe.shading);
   globe.renderer.dispose();
+  // Release the WebGL context now rather than on GC: a long-lived Firefox can exploit the
+  // browser's context limit across repeated recordings without this.
+  globe.renderer.forceContextLoss();
 }

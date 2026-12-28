@@ -39,8 +39,13 @@ function attribute(data: GlobeMeshData, name: string): Float32Array | Uint8Array
   return values;
 }
 
+// TypedArray.from(source, mapFn) can materialize an intermediate JS value per element in
+// Firefox; on a big mesh that extra churn caused the animation recorder's PNG encoding to
+// stall. Fill a normal typed array in a loop instead (#1202).
 function flagChannel(flags: Float32Array | Uint8Array, bit: number): Float32Array {
-  return Float32Array.from(flags, (value) => (value & bit ? 1 : 0));
+  const out = new Float32Array(flags.length);
+  for (let i = 0; i < flags.length; i++) out[i] = flags[i] & bit ? 1 : 0;
+  return out;
 }
 
 // +1 on land, -min(depth / SHORE_GRADE_M, 1) at sea. The Elevation view's sea is everything
@@ -50,10 +55,13 @@ export function coastChannel(data: GlobeMeshData): Float32Array {
   const elevation = attribute(data, "elevation_m");
   const seaLevel = data.header.sea_level_m;
   const flags = data.header.field === "elevation" ? null : attribute(data, "flags");
-  return Float32Array.from(elevation, (e, i) => {
+  const out = new Float32Array(elevation.length);
+  for (let i = 0; i < elevation.length; i++) {
+    const e = elevation[i];
     const ocean = flags ? (flags[i] & FLAG_OCEAN) !== 0 : e < seaLevel;
-    return ocean ? -Math.min(Math.max(seaLevel - e, 0) / SHORE_GRADE_M, 1) : 1;
-  });
+    out[i] = ocean ? -Math.min(Math.max(seaLevel - e, 0) / SHORE_GRADE_M, 1) : 1;
+  }
+  return out;
 }
 
 // +1 where the server's lake_shore_m shows visible water, else minus the vertex's height above
@@ -61,8 +69,13 @@ export function coastChannel(data: GlobeMeshData): Float32Array {
 // globe_mesh_core.lake_shore_field).
 export function lakeChannel(data: GlobeMeshData): Float32Array {
   const visible = (data.header.palette as ElevationPalette | CombinedPalette).lake_visible_depth_m;
-  return Float32Array.from(attribute(data, "lake_shore_m"), (value) =>
-    value > visible ? 1 : Math.max(Math.min(value, 0) / SHORE_GRADE_M, -1));
+  const source = attribute(data, "lake_shore_m");
+  const out = new Float32Array(source.length);
+  for (let i = 0; i < source.length; i++) {
+    const value = source[i];
+    out[i] = value > visible ? 1 : Math.max(Math.min(value, 0) / SHORE_GRADE_M, -1);
+  }
+  return out;
 }
 
 // Channels by shader attribute name. All are Loop-smoothed (globeSubdivide.ts): land or sea
@@ -73,10 +86,13 @@ function channelsFor(data: GlobeMeshData): Record<string, Float32Array> {
   const coast = coastChannel(data);
   if (data.header.field === "biome") return { coast };
   const flags = attribute(data, "flags");
+  const seaIceSource = attribute(data, "sea_ice_cover");
+  const seaIce = new Float32Array(seaIceSource.length);
+  for (let i = 0; i < seaIceSource.length; i++) seaIce[i] = seaIceSource[i] / 255;
   const channels: Record<string, Float32Array> = {
-    elevation_m: Float32Array.from(attribute(data, "elevation_m")),
-    hillshade: Float32Array.from(attribute(data, "hillshade")),
-    sea_ice: Float32Array.from(attribute(data, "sea_ice_cover"), (value) => value / 255),
+    elevation_m: new Float32Array(attribute(data, "elevation_m")),
+    hillshade: new Float32Array(attribute(data, "hillshade")),
+    sea_ice: seaIce,
     coast,
     lake: lakeChannel(data),
     inland_sea: flagChannel(flags, FLAG_INLAND_SEA),
@@ -88,7 +104,7 @@ function channelsFor(data: GlobeMeshData): Record<string, Float32Array> {
     channels.plains_plateau = flagChannel(flags, FLAG_PLAINS_PLATEAU);
   }
   if (data.header.field === "combined") {
-    channels.biome_shade = Float32Array.from(attribute(data, "biome_shade"));
+    channels.biome_shade = new Float32Array(attribute(data, "biome_shade"));
   }
   return channels;
 }
