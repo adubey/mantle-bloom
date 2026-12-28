@@ -904,7 +904,9 @@ class PlateWithSparseQuadPatch(Plate):
                 return 0
             return winner
         if spec.remap_class == RemapClass.BITSET:
-            return np.bitwise_or.reduce(volcano_sources.history(all_fields))
+            if name == "volcano_sources":
+                values = volcano_sources.history(all_fields)
+            return np.bitwise_or.reduce(values)
         if spec.remap_class == RemapClass.BOOLEAN_PROVENANCE:
             return bool(np.any(values))
         if spec.remap_class == RemapClass.COUNTDOWN:
