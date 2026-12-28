@@ -14,16 +14,27 @@ BACKEND = Path(__file__).resolve().parents[1]
 REBUILD_COMMAND = "backend/.venv/bin/python bin/build_rust.py --locked"
 
 
+def _run_isolated(code):
+    # The child runs plain Python, so optimization would strip its assertions.
+    env = {**os.environ, "PYTHONPATH": str(BACKEND), "PYTHONOPTIMIZE": "0"}
+    subprocess.run([sys.executable, "-c", code], env=env, check=True)
+
+
 def _assert_import_error(fault, target, message):
-    code = f"import sys, mantle_bloom_rust as rust; {fault}; import {target}"
-    result = subprocess.run(
-        [sys.executable, "-c", code], env={**os.environ, "PYTHONPATH": str(BACKEND)},
-        capture_output=True, text=True,
-    )
-    assert result.returncode != 0
-    assert "ImportError: " in result.stderr
-    assert message in result.stderr
-    assert REBUILD_COMMAND in result.stderr
+    # A chained traceback can mention ImportError even when a different exception escaped (#1390).
+    code = f"""
+import sys
+import mantle_bloom_rust as rust
+{fault}
+try:
+    import {target}
+except ImportError as exc:
+    assert {message!r} in str(exc)
+    assert {REBUILD_COMMAND!r} in str(exc)
+else:
+    raise AssertionError("unusable extension accepted")
+"""
+    _run_isolated(code)
 
 
 @pytest.mark.parametrize(("fault", "message"), [
@@ -61,7 +72,7 @@ else:
     raise AssertionError("incomplete extension accepted")
 assert (world.steps_taken, world.elapsed_years) == (0, 0.0)
 """
-    subprocess.run([sys.executable, "-c", code], env={**os.environ, "PYTHONPATH": str(BACKEND)}, check=True)
+    _run_isolated(code)
 
 
 def test_surface_kernel_loads_without_glacier_support():
@@ -72,7 +83,7 @@ from app import range_model
 assert range_model.available()
 assert not range_model.glacier_available()
 """
-    subprocess.run([sys.executable, "-c", code], env={**os.environ, "PYTHONPATH": str(BACKEND)}, check=True)
+    _run_isolated(code)
 
 
 def test_native_consumers_cover_the_simulation_exports():
