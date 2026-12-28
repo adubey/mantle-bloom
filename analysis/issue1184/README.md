@@ -369,11 +369,11 @@ Cohort replay of the 30 PRs:
 | [#1158](https://github.com/adubey/mantle-bloom/pull/1158) | 36 (1,233) | 24 (875) |
 | [#1133](https://github.com/adubey/mantle-bloom/pull/1133) | 40 (1,260) | 29 (919) |
 | [#1163](https://github.com/adubey/mantle-bloom/pull/1163) | 17 (738) | 13 (688) |
-| [#1118](https://github.com/adubey/mantle-bloom/pull/1118) (full suite) | 207 (4,800) | 209 (4,831) |
+| [#1118](https://github.com/adubey/mantle-bloom/pull/1118) (full suite) | 207 (4,800) | 209 (4,837) |
 | 18 PRs that edit world stepping, climate or hydrology | 133 to 168 | 134 to 170 |
 | Other 5 PRs | unchanged | unchanged |
 | Median of 30 | 133 (3,731) | 134 (3,697) |
-| Total cases over 30 | 82,523 | 80,484 |
+| Total cases over 30 | 82,523 | 80,532 |
 
 The four rendering PRs are within the 25-file target, #1167 with no margin. #1133 also edited web
 modules; its two rendering modules alone select 22. Edits to world stepping select one or two
@@ -381,8 +381,8 @@ more files because of the two new test files.
 
 ### No test lost
 
-The suite collects 4,831 tests against 4,800 on `main`. 34 moved between files under the same
-names, none disappeared and none is collected twice. The 31 new ones cover the button positions,
+The suite collects 4,837 tests against 4,800 on `main`. 34 moved between files under the same
+names, none disappeared and none is collected twice. The 37 new ones cover the button positions,
 the renderer and range-route wiring, the real melting picture, the paused-climate renderer check
 and the import check.
 
