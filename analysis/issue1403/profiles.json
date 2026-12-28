@@ -1,0 +1,1041 @@
+{
+ "generated": {
+  "reference": {
+   "steps": [
+    14.72524,
+    8.67898,
+    5.7743,
+    6.11269
+   ],
+   "total": [
+    35.2912,
+    47.67057,
+    31.30806
+   ],
+   "peak_gib": 2.215,
+   "phases": {
+    "solve_plates_quasistatic": [
+     2.06482,
+     3.10967,
+     1.93863,
+     4
+    ],
+    "compute_seasonal_winds": [
+     0.11793,
+     0.39294,
+     0.08609,
+     4
+    ],
+    "compute_seasonal_moisture": [
+     1.03102,
+     1.90889,
+     0.01171,
+     4
+    ],
+    "compute_climate": [
+     9.04961,
+     14.66018,
+     7.38466,
+     4
+    ],
+    "step_ice": [
+     2.22766,
+     4.20631,
+     0.57209,
+     160
+    ],
+    "_ordered_spill_bodies": [
+     0.67225,
+     0.67124,
+     0.66747,
+     4289
+    ],
+    "solve_lakes_prognostic": [
+     12.4265,
+     12.36689,
+     12.36686,
+     24
+    ]
+   }
+  },
+  "auto2": {
+   "steps": [
+    15.28994,
+    8.77255,
+    5.95783,
+    6.20225
+   ],
+   "total": [
+    36.22256,
+    48.71317,
+    32.18406
+   ],
+   "peak_gib": 2.217,
+   "phases": {
+    "solve_plates_quasistatic": [
+     2.11097,
+     3.16045,
+     1.98392,
+     4
+    ],
+    "compute_seasonal_winds": [
+     0.12236,
+     0.40094,
+     0.08928,
+     4
+    ],
+    "compute_seasonal_moisture": [
+     1.0595,
+     1.95802,
+     0.01262,
+     4
+    ],
+    "compute_climate": [
+     9.40169,
+     14.90619,
+     7.70013,
+     4
+    ],
+    "step_ice": [
+     2.3252,
+     4.37708,
+     0.6015,
+     160
+    ],
+    "_ordered_spill_bodies": [
+     0.68116,
+     0.68101,
+     0.67637,
+     4289
+    ],
+    "solve_lakes_prognostic": [
+     12.57407,
+     12.56899,
+     12.56894,
+     24
+    ]
+   }
+  },
+  "one1": {
+   "steps": [
+    18.0758,
+    11.90217,
+    7.39819,
+    7.87963
+   ],
+   "total": [
+    45.25579,
+    44.74648,
+    33.72316
+   ],
+   "peak_gib": 2.246,
+   "phases": {
+    "solve_plates_quasistatic": [
+     2.58588,
+     2.58723,
+     2.02386,
+     4
+    ],
+    "compute_seasonal_winds": [
+     0.27387,
+     0.27356,
+     0.08916,
+     4
+    ],
+    "compute_seasonal_moisture": [
+     1.90307,
+     1.90235,
+     0.0127,
+     4
+    ],
+    "compute_climate": [
+     12.39192,
+     12.45412,
+     7.6257,
+     4
+    ],
+    "step_ice": [
+     3.57102,
+     3.54887,
+     0.62348,
+     160
+    ],
+    "_ordered_spill_bodies": [
+     0.76837,
+     0.75546,
+     0.75179,
+     4289
+    ],
+    "solve_lakes_prognostic": [
+     14.2787,
+     13.79006,
+     13.79003,
+     24
+    ]
+   }
+  },
+  "one2": {
+   "steps": [
+    18.22252,
+    10.06849,
+    7.17633,
+    7.59485
+   ],
+   "total": [
+    43.06218,
+    43.12739,
+    32.21089
+   ],
+   "peak_gib": 2.214,
+   "phases": {
+    "solve_plates_quasistatic": [
+     2.52638,
+     2.52882,
+     1.97692,
+     4
+    ],
+    "compute_seasonal_winds": [
+     0.26832,
+     0.26831,
+     0.08962,
+     4
+    ],
+    "compute_seasonal_moisture": [
+     1.87681,
+     1.87674,
+     0.01218,
+     4
+    ],
+    "compute_climate": [
+     12.51277,
+     12.57983,
+     7.7641,
+     4
+    ],
+    "step_ice": [
+     3.4712,
+     3.4763,
+     0.59907,
+     160
+    ],
+    "_ordered_spill_bodies": [
+     0.68397,
+     0.68361,
+     0.67967,
+     4289
+    ],
+    "solve_lakes_prognostic": [
+     12.6097,
+     12.60194,
+     12.60192,
+     24
+    ]
+   }
+  },
+  "four1": {
+   "steps": [
+    15.97757,
+    9.09688,
+    6.00103,
+    6.33615
+   ],
+   "total": [
+    37.41163,
+    44.5318,
+    32.66547
+   ],
+   "peak_gib": 2.245,
+   "phases": {
+    "solve_plates_quasistatic": [
+     2.32734,
+     2.84473,
+     2.11873,
+     4
+    ],
+    "compute_seasonal_winds": [
+     0.14143,
+     0.28713,
+     0.09186,
+     4
+    ],
+    "compute_seasonal_moisture": [
+     1.0475,
+     1.93872,
+     0.01265,
+     4
+    ],
+    "compute_climate": [
+     9.7014,
+     12.88737,
+     7.77468,
+     4
+    ],
+    "step_ice": [
+     2.36683,
+     3.6436,
+     0.61467,
+     160
+    ],
+    "_ordered_spill_bodies": [
+     0.69475,
+     0.69395,
+     0.68972,
+     4289
+    ],
+    "solve_lakes_prognostic": [
+     12.71701,
+     12.70282,
+     12.70278,
+     24
+    ]
+   }
+  },
+  "four2": {
+   "steps": [
+    15.72491,
+    8.87508,
+    6.08078,
+    6.43978
+   ],
+   "total": [
+    37.12054,
+    44.61709,
+    32.38636
+   ],
+   "peak_gib": 2.217,
+   "phases": {
+    "solve_plates_quasistatic": [
+     2.19551,
+     2.70142,
+     2.01076,
+     4
+    ],
+    "compute_seasonal_winds": [
+     0.14238,
+     0.2938,
+     0.09109,
+     4
+    ],
+    "compute_seasonal_moisture": [
+     1.04063,
+     1.92444,
+     0.01239,
+     4
+    ],
+    "compute_climate": [
+     9.8833,
+     13.43775,
+     7.85598,
+     4
+    ],
+    "step_ice": [
+     2.35941,
+     3.6185,
+     0.61213,
+     160
+    ],
+    "_ordered_spill_bodies": [
+     0.67979,
+     0.67966,
+     0.67717,
+     4289
+    ],
+    "solve_lakes_prognostic": [
+     12.53229,
+     12.52701,
+     12.52699,
+     24
+    ]
+   }
+  },
+  "trace": {
+   "steps": [
+    15.86046,
+    9.7298,
+    6.30804,
+    6.5961
+   ],
+   "total": [
+    38.49441,
+    50.41214,
+    34.04595
+   ],
+   "peak_gib": 2.073,
+   "phases": {
+    "solve_plates_quasistatic": [
+     2.19147,
+     3.11981,
+     2.04348,
+     4
+    ],
+    "compute_seasonal_winds": [
+     0.13483,
+     0.39714,
+     0.09376,
+     4
+    ],
+    "compute_seasonal_moisture": [
+     1.06595,
+     1.98132,
+     0.01259,
+     4
+    ],
+    "compute_climate": [
+     9.39851,
+     14.86025,
+     7.68343,
+     4
+    ],
+    "step_ice": [
+     2.64132,
+     4.49358,
+     0.62787,
+     160
+    ],
+    "_ordered_spill_bodies": [
+     0.70637,
+     0.70463,
+     0.70049,
+     4289
+    ],
+    "solve_lakes_prognostic": [
+     14.15692,
+     14.13153,
+     14.1315,
+     24
+    ]
+   },
+   "components": {
+    "counts": {
+     "slices": 847,
+     "passes": 4289,
+     "active": 951161,
+     "cycles": 104853,
+     "cycle_nodes": 209706,
+     "longest_cycle": 2,
+     "longest_forward": 9,
+     "member_visits": 29936111,
+     "advances": 213837,
+     "max_hops_in_call": 1,
+     "integrate_ns": 812109176,
+     "integrations": 176028,
+     "internal_hops": 99819,
+     "forward_deliveries": 76216,
+     "deferred_leaves": 7792,
+     "longest_delivery": 8,
+     "changed_passes": 82,
+     "parent_entries": 127,
+     "parent_exits": 103,
+     "cyclic_component_ns": 5034113032,
+     "critical_ns": 1733633502,
+     "active_passes": 4289,
+     "released_leaves": 0,
+     "flush_advances": 25978,
+     "held_for_rerouting": 4898,
+     "deferred_owner_leaves": 4898,
+     "max_passes_per_slice": 12
+    },
+    "by_size_upper_bound": {
+     "4": {
+      "components": 60070,
+      "bodies": 187763,
+      "ns": 1390257850
+     },
+     "16": {
+      "components": 10429,
+      "bodies": 97885,
+      "ns": 869137298
+     },
+     "8": {
+      "components": 36303,
+      "bodies": 221902,
+      "ns": 1996758573
+     },
+     "2": {
+      "components": 74385,
+      "bodies": 148770,
+      "ns": 1107471817
+     },
+     "1": {
+      "components": 111931,
+      "bodies": 111931,
+      "ns": 550030921
+     },
+     "larger": {
+      "components": 4289,
+      "bodies": 182910,
+      "ns": 1460191486
+     }
+    },
+    "scheduled_ns": {
+     "1": 7373847945,
+     "2": 3774933778,
+     "4": 2052819705,
+     "8": 1753425552
+    },
+    "working_components": {
+     "p50": 3.0,
+     "p90": 69.0,
+     "p99": 77.0,
+     "max": 78.0
+    },
+    "component_ns": {
+     "p50": 63667.0,
+     "p90": 228542.0,
+     "p99": 1507616.4800000004,
+     "max": 3360294.0
+    },
+    "largest_share": {
+     "p50": 0.49691250007414745,
+     "p90": 1.0,
+     "p99": 1.0,
+     "max": 1.0
+    }
+   }
+  },
+  "auto1": {
+   "steps": [
+    14.65567,
+    8.53718,
+    5.74031,
+    6.17342
+   ],
+   "total": [
+    35.10658,
+    47.31231,
+    31.15581
+   ],
+   "peak_gib": 2.186,
+   "phases": {
+    "solve_plates_quasistatic": [
+     2.04481,
+     3.08392,
+     1.91757,
+     4
+    ],
+    "compute_seasonal_winds": [
+     0.12194,
+     0.39539,
+     0.08863,
+     4
+    ],
+    "compute_seasonal_moisture": [
+     1.02406,
+     1.89422,
+     0.01206,
+     4
+    ],
+    "compute_climate": [
+     9.05941,
+     14.44301,
+     7.39449,
+     4
+    ],
+    "step_ice": [
+     2.22337,
+     4.1853,
+     0.58045,
+     160
+    ],
+    "_ordered_spill_bodies": [
+     0.66693,
+     0.66644,
+     0.66224,
+     4289
+    ],
+    "solve_lakes_prognostic": [
+     12.30067,
+     12.28359,
+     12.28355,
+     24
+    ]
+   }
+  }
+ },
+ "earth": {
+  "reference": {
+   "steps": [
+    18.08307,
+    12.56875
+   ],
+   "total": [
+    30.65182,
+    40.02475,
+    28.57057
+   ],
+   "peak_gib": 1.805,
+   "phases": {
+    "solve_plates_quasistatic": [
+     2.01528,
+     2.8938,
+     1.91296,
+     2
+    ],
+    "compute_seasonal_winds": [
+     0.06071,
+     0.20286,
+     0.04463,
+     2
+    ],
+    "compute_seasonal_moisture": [
+     0.42656,
+     0.83535,
+     0.00601,
+     2
+    ],
+    "compute_climate": [
+     6.65335,
+     11.08321,
+     5.67876,
+     2
+    ],
+    "step_ice": [
+     0.95869,
+     2.06565,
+     0.35068,
+     80
+    ],
+    "_ordered_spill_bodies": [
+     1.26977,
+     1.2683,
+     1.26618,
+     1753
+    ],
+    "solve_lakes_prognostic": [
+     11.54778,
+     11.53069,
+     11.53069,
+     12
+    ]
+   }
+  },
+  "auto2": {
+   "steps": [
+    18.24955,
+    12.58458
+   ],
+   "total": [
+    30.83413,
+    40.21226,
+    28.77288
+   ],
+   "peak_gib": 1.812,
+   "phases": {
+    "solve_plates_quasistatic": [
+     2.04759,
+     2.93325,
+     1.94557,
+     2
+    ],
+    "compute_seasonal_winds": [
+     0.06248,
+     0.20564,
+     0.0457,
+     2
+    ],
+    "compute_seasonal_moisture": [
+     0.42671,
+     0.83504,
+     0.00623,
+     2
+    ],
+    "compute_climate": [
+     6.78468,
+     11.17201,
+     5.79152,
+     2
+    ],
+    "step_ice": [
+     0.97185,
+     2.09321,
+     0.35429,
+     80
+    ],
+    "_ordered_spill_bodies": [
+     1.26521,
+     1.26499,
+     1.26298,
+     1753
+    ],
+    "solve_lakes_prognostic": [
+     11.56903,
+     11.56596,
+     11.56595,
+     12
+    ]
+   }
+  },
+  "one1": {
+   "steps": [
+    25.22443,
+    15.49709
+   ],
+   "total": [
+    40.72152,
+    39.29592,
+    32.48477
+   ],
+   "peak_gib": 1.75,
+   "phases": {
+    "solve_plates_quasistatic": [
+     2.77435,
+     2.54941,
+     2.08203,
+     2
+    ],
+    "compute_seasonal_winds": [
+     0.1463,
+     0.14623,
+     0.04988,
+     2
+    ],
+    "compute_seasonal_moisture": [
+     0.90301,
+     0.89937,
+     0.00793,
+     2
+    ],
+    "compute_climate": [
+     9.70351,
+     9.61542,
+     6.23048,
+     2
+    ],
+    "step_ice": [
+     1.63103,
+     1.63114,
+     0.37525,
+     80
+    ],
+    "_ordered_spill_bodies": [
+     1.62625,
+     1.52975,
+     1.52838,
+     1753
+    ],
+    "solve_lakes_prognostic": [
+     14.35299,
+     13.58563,
+     13.58564,
+     12
+    ]
+   }
+  },
+  "one2": {
+   "steps": [
+    21.12262,
+    14.17655
+   ],
+   "total": [
+    35.29917,
+    35.31663,
+    28.84768
+   ],
+   "peak_gib": 1.797,
+   "phases": {
+    "solve_plates_quasistatic": [
+     2.37863,
+     2.3813,
+     1.95182,
+     2
+    ],
+    "compute_seasonal_winds": [
+     0.13917,
+     0.13913,
+     0.04581,
+     2
+    ],
+    "compute_seasonal_moisture": [
+     0.81546,
+     0.81537,
+     0.00639,
+     2
+    ],
+    "compute_climate": [
+     9.03897,
+     9.0735,
+     5.8307,
+     2
+    ],
+    "step_ice": [
+     1.5775,
+     1.58017,
+     0.35438,
+     80
+    ],
+    "_ordered_spill_bodies": [
+     1.29328,
+     1.29202,
+     1.29042,
+     1753
+    ],
+    "solve_lakes_prognostic": [
+     11.69678,
+     11.66034,
+     11.66034,
+     12
+    ]
+   }
+  },
+  "four1": {
+   "steps": [
+    21.83173,
+    13.92128
+   ],
+   "total": [
+    35.75301,
+    40.13775,
+    31.53384
+   ],
+   "peak_gib": 1.808,
+   "phases": {
+    "solve_plates_quasistatic": [
+     2.19026,
+     2.64608,
+     2.02567,
+     2
+    ],
+    "compute_seasonal_winds": [
+     0.08845,
+     0.17538,
+     0.05445,
+     2
+    ],
+    "compute_seasonal_moisture": [
+     0.46927,
+     0.91762,
+     0.0072,
+     2
+    ],
+    "compute_climate": [
+     7.35431,
+     10.14617,
+     5.94488,
+     2
+    ],
+    "step_ice": [
+     1.36655,
+     2.06609,
+     0.42405,
+     80
+    ],
+    "_ordered_spill_bodies": [
+     1.66955,
+     1.52783,
+     1.5256,
+     1753
+    ],
+    "solve_lakes_prognostic": [
+     14.49229,
+     13.44979,
+     13.44978,
+     12
+    ]
+   }
+  },
+  "four2": {
+   "steps": [
+    19.91736,
+    13.07212
+   ],
+   "total": [
+    32.98948,
+    37.42632,
+    30.0575
+   ],
+   "peak_gib": 1.82,
+   "phases": {
+    "solve_plates_quasistatic": [
+     2.20345,
+     2.57328,
+     2.04669,
+     2
+    ],
+    "compute_seasonal_winds": [
+     0.07135,
+     0.14781,
+     0.0456,
+     2
+    ],
+    "compute_seasonal_moisture": [
+     0.43559,
+     0.85265,
+     0.00628,
+     2
+    ],
+    "compute_climate": [
+     7.05546,
+     9.44828,
+     5.902,
+     2
+    ],
+    "step_ice": [
+     1.07897,
+     1.76916,
+     0.3765,
+     80
+    ],
+    "_ordered_spill_bodies": [
+     1.30612,
+     1.29957,
+     1.2989,
+     1753
+    ],
+    "solve_lakes_prognostic": [
+     11.88447,
+     11.8579,
+     11.85789,
+     12
+    ]
+   }
+  },
+  "trace": {
+   "steps": [
+    19.91299,
+    13.6024
+   ],
+   "total": [
+    33.5154,
+    43.14563,
+    31.29976
+   ],
+   "peak_gib": 1.814,
+   "phases": {
+    "solve_plates_quasistatic": [
+     2.11935,
+     3.01089,
+     2.00866,
+     2
+    ],
+    "compute_seasonal_winds": [
+     0.06525,
+     0.20996,
+     0.04642,
+     2
+    ],
+    "compute_seasonal_moisture": [
+     0.47513,
+     0.93012,
+     0.00664,
+     2
+    ],
+    "compute_climate": [
+     6.92467,
+     11.53069,
+     5.8493,
+     2
+    ],
+    "step_ice": [
+     1.02176,
+     2.22608,
+     0.37063,
+     80
+    ],
+    "_ordered_spill_bodies": [
+     1.32894,
+     1.32797,
+     1.32605,
+     1753
+    ],
+    "solve_lakes_prognostic": [
+     13.84478,
+     13.83213,
+     13.83213,
+     12
+    ]
+   },
+   "components": {
+    "counts": {
+     "slices": 234,
+     "passes": 1753,
+     "active": 1609579,
+     "cycles": 84669,
+     "cycle_nodes": 169338,
+     "longest_cycle": 2,
+     "longest_forward": 11,
+     "integrate_ns": 436639098,
+     "integrations": 188897,
+     "internal_hops": 107205,
+     "member_visits": 5342885,
+     "advances": 229504,
+     "forward_deliveries": 97668,
+     "max_hops_in_call": 1,
+     "deferred_leaves": 2436,
+     "longest_delivery": 11,
+     "changed_passes": 65,
+     "parent_entries": 137,
+     "parent_exits": 113,
+     "cyclic_component_ns": 3031840375,
+     "critical_ns": 589278537,
+     "active_passes": 1753,
+     "released_leaves": 6,
+     "flush_advances": 14888,
+     "held_for_rerouting": 3379,
+     "deferred_owner_leaves": 3111,
+     "max_passes_per_slice": 9
+    },
+    "by_size_upper_bound": {
+     "32": {
+      "components": 4404,
+      "bodies": 106611,
+      "ns": 350391751
+     },
+     "larger": {
+      "components": 8765,
+      "bodies": 344382,
+      "ns": 1630399899
+     },
+     "16": {
+      "components": 16443,
+      "bodies": 201701,
+      "ns": 918443450
+     },
+     "4": {
+      "components": 64522,
+      "bodies": 215336,
+      "ns": 900287838
+     },
+     "8": {
+      "components": 60525,
+      "bodies": 361105,
+      "ns": 1399054628
+     },
+     "1": {
+      "components": 245214,
+      "bodies": 245214,
+      "ns": 767532219
+     },
+     "2": {
+      "components": 67615,
+      "bodies": 135230,
+      "ns": 545181436
+     }
+    },
+    "scheduled_ns": {
+     "1": 6511291221,
+     "2": 3312692155,
+     "4": 1759586268,
+     "8": 991187632
+    },
+    "working_components": {
+     "p50": 3.0,
+     "p90": 264.0,
+     "p99": 270.0,
+     "max": 271.0
+    },
+    "component_ns": {
+     "p50": 35916.0,
+     "p90": 193584.0,
+     "p99": 1136009.56,
+     "max": 1759041.0
+    },
+    "largest_share": {
+     "p50": 0.5076288973982117,
+     "p90": 1.0,
+     "p99": 1.0,
+     "max": 1.0
+    }
+   }
+  }
+ }
+}
