@@ -45,6 +45,7 @@ class Site:
     dip: float | None = None
     length: float = 0.
     context_id: int | None = None
+    strike_extent: tuple[np.ndarray, np.ndarray, float, float] | None = None
 
 
 def _east(center):
@@ -67,11 +68,12 @@ def _front_site(front, by_id, spacing, radius):
     info = cs._front_trace_world(replace(front, attached_side=first), by_id[a], by_id[b], spacing, radius)
     if info is None:
         return None
-    trace, _, normal, *_ = info
+    trace, origin, normal, strike, low, high = info
     center = trace[len(trace) // 2]
     right = unit_tangent(center, normal)
     return Site(front.boundary_class, int(front.front_id), center, right, trace,
-                None if lower is None else int(lower), (int(a), int(b)), length=front.length_m)
+                None if lower is None else int(lower), (int(a), int(b)), length=front.length_m,
+                strike_extent=(origin, strike, low, high))
 
 
 def _plume_sites(world):
@@ -110,7 +112,9 @@ def _fault_sites(world, by_id):
         norm = np.linalg.norm(normal)
         if norm > 1e-9:
             yield Site("fault", int(fault.fault_id), center, normal / norm, np.asarray(trace),
-                       context=fault.kind, dip=float(fault.dip_deg), length=len(trace))
+                       context=fault.kind, dip=float(fault.dip_deg),
+                       length=float(np.arccos(np.clip(np.sum(trace[1:] * trace[:-1], axis=1), -1, 1)).sum())
+                       * planet.radius_km(world) * 1000)
 
 
 def _round_robin(groups):
@@ -245,13 +249,14 @@ def _incoming_crust(tree, fields, source, hit, radius):
 def _strike_window(frame, front, hit, start, tangent):
     # A near-parallel cut can project the underside hundreds of kilometres
     # back past the trench. Limit the entire body at both ends of strike.
-    strike = np.cross(front.center, front.right)
-    signed = front.trace @ strike
+    # Bin centres omit the final half-bin. Use the bounds of the original
+    # points and the front's physical length, in Overview's strike frame.
+    origin, strike, low, high = front.strike_extent
     along = float(tangent @ strike)
     radius = frame.planet_radius_km
-    at = float(hit @ strike)
-    left = cs._exit_run_km(at, signed.min(), signed.max(), -along, radius)
-    right = cs._exit_run_km(at, signed.min(), signed.max(), along, radius)
+    at = float((hit - origin) @ strike)
+    left = cs._exit_run_km(at, low, high, -along, radius)
+    right = cs._exit_run_km(at, low, high, along, radius)
     return max(float(start - left), -300.), min(float(start + right), 300.)
 
 
@@ -315,7 +320,9 @@ def _crossings(world, frame, catalog, surface, tree, fields):
         direction = float(unit_tangent(hit, front.right) @ tangent)
         if abs(direction) <= cs.SLAB_STRIKE_PARALLEL_COS:
             continue
-        window = _strike_window(frame, front, hit, start, tangent)
+        # A normal cut has no strike displacement, even at a bent end bin.
+        window = ((-300., 300.) if math.isclose(abs(direction), 1., abs_tol=1e-9)
+                  else _strike_window(frame, front, hit, start, tangent))
         if window[0] >= window[1]:
             continue
         veneer = _incoming_crust(tree, fields, front.lower, hit, frame.planet_radius_km)

@@ -1,4 +1,4 @@
-import { setting } from "./crossSectionApi";
+import { arcPocket, setting, showPath } from "./sectionLesson";
 import { useId } from "react";
 import type { Point, SectionProfile, Setting } from "./crossSectionApi";
 
@@ -66,30 +66,8 @@ function Layers({ data }: { data: SectionProfile }) {
   </>;
 }
 
-function roofAt(top: Point[], x: number) {
-  for (let i = 1; i < top.length; i++) {
-    const [a, z] = top[i - 1], [b, end] = top[i];
-    if (a !== b && (x - a) * (x - b) <= 0) return z + (end - z) * (x - a) / (b - a);
-  }
-  return undefined;
-}
-
 function ArcMelt({ data }: { data: SectionProfile }) {
-  // Fit the entire sketch in the mantle wedge. A thick lid or short slab may
-  // leave no space at all, in which case only the separate illustration applies.
-  const slab = data.slabs.find(s => s.front === (data.kind === "volcano" ? data.context_id : data.id));
-  if (!slab) return null;
-  const candidates = [];
-  for (let i = 4; i < data.base.length - 4; i++) {
-    const x = i * 5 - 300;
-    if (x - 15 < slab.window[0] || x + 15 > slab.window[1]) continue;
-    const left = roofAt(slab.top, x - 15), right = roofAt(slab.top, x + 15);
-    if (left === undefined || right === undefined) continue;
-    const floor = Math.min(left, right, 280);
-    const lid = Math.max(...data.base.slice(i - 3, i + 4));
-    if (floor - lid >= 22 && floor < 210) candidates.push({ x, z: floor - 11 });
-  }
-  const best = candidates.sort((a, b) => Math.abs(a.z - 100) - Math.abs(b.z - 100))[0];
+  const best = arcPocket(data);
   if (!best) return null;
   return <g transform={"translate(" + best.x + " " + best.z + ")"} stroke="#ffdb6c" strokeDasharray="5 4">
     <ellipse rx="14" ry="7" fill="#ffb649"/>
@@ -98,8 +76,8 @@ function ArcMelt({ data }: { data: SectionProfile }) {
 }
 
 function Upwelling({ data, gradient }: { data: SectionProfile; gradient: string }) {
-  const kind = setting(data);
-  if (!kind) return null;
+  const kind = data.kind;
+  if (kind !== "divergent" && kind !== "tail" && kind !== "convergent") return null;
   if (kind === "convergent") return <ArcMelt data={data}/>;
   const top = data.base[60], half = kind === "tail" ? 38 : 78;
   return <g transform={"translate(0 " + top + ")"}>
@@ -154,13 +132,13 @@ export function SectionDrawing({ data, lesson }: View) {
     </defs>
     <g clipPath={"url(#" + id + ")"}>
       <rect x="-300" width="600" height="300" fill={"url(#" + mantle + ")"}/>
-      {lesson && setting(data) !== "convergent" && <Upwelling data={data} gradient={gold}/>}
+      {lesson && data.kind !== "convergent" && <Upwelling data={data} gradient={gold}/>}
       <Layers data={data}/>
       {data.slabs.map(slab => <SlabBand key={slab.front} slab={slab} hatch={hatch}/>)}
       {data.kind === "head" && <path d={"M-" + data.footprint_km + " " + data.base[60] + "H" + data.footprint_km}
         stroke="#ffc754" strokeWidth="6"/>}
       {data.kind === "tail" && !lesson && <path d="M0 0V300" stroke="#ffc754" strokeWidth="3" strokeDasharray="2 6"/>}
-      {lesson && setting(data) === "convergent" && <Upwelling data={data} gradient={gold}/>}
+      {lesson && data.kind === "convergent" && <Upwelling data={data} gradient={gold}/>}
       {[100, 200, 300].map(z => <path key={z} d={"M-300 " + z + "H300"} stroke="#fff8" strokeDasharray="3 5"/>)}
     </g>
     <SurfaceMarks data={data}/>
@@ -246,7 +224,7 @@ export function SiteDescription({ data, lesson }: View) {
     {lesson && context && <div className="section-sketch">
       <VolcanoSketch kind={context}/>
       <div><b>{settings[context][0]} · sketch, not to scale</b>
-        <p>{settings[context][1]} Gold shows a possible path, without assuming a vent here.</p></div>
+        <p>{settings[context][1]}{showPath(data) && " Gold shows a possible path, without assuming a vent here."}</p></div>
     </div>}
     {lesson && !context && <div><b>Lesson</b><p>{data.kind === "fault"
       ? "A fault can break the interior of a plate. Follow the dashed trace on the local map."

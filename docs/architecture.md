@@ -86,7 +86,8 @@ irregular latitude grids and overlapping river-routing buffers.
   opens in `SectionExplorer.tsx`. It requests the selected feature and both maps together
   from `GET /worlds/{world_id}/cross-section/profile`. Under the session lock,
   `section_explorer.py` orders live sites, samples one cut and projects the traces.
-  `SectionDrawing.tsx` and `SectionMaps.tsx` render the same snapshot as SVG. Lesson adds
+  `SectionDrawing.tsx` and `SectionMaps.tsx` render the same snapshot as SVG.
+  `sectionLesson.ts` locates illustrative melt paths where the cut leaves room. Lesson adds
   illustrations locally. Switching to Overview mounts the separate curved viewer.
   Overview (`MantleCrossSection.tsx`) draws a terrain-textured globe locator, dragged up or down to tilt
   the great circle, and controls; its selected slice and optional boundary/fault markers are

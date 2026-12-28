@@ -186,7 +186,7 @@ def test_near_parallel_cut_cannot_see_past_either_strike_end():
         normal = .1 * tangent + np.sqrt(.99) * np.array([0., 0., 1.])
         strike = np.cross(hit, normal)
         trace = np.array([hit + a * strike for a in [-.01, 0., .01]])
-        short = replace(site, center=hit, right=normal, trace=trace)
+        short = replace(site, center=hit, right=normal, trace=trace, strike_extent=(hit, strike, -.01, .01))
         lo, hi = ex._strike_window(frame, short, hit, sign * 514., tangent)
         assert lo > hi
 
@@ -213,3 +213,26 @@ def test_prefer_supported_crossing_when_midpoint_misses_second_plate():
     owners = np.array([1, 1, 1, 1, 1, 2])
     cut = ex._supported_cut(site, 6371, ex.cKDTree(xyz), owners, by_id)
     np.testing.assert_allclose(cut.center, trace[2])
+
+
+@pytest.mark.parametrize("end", [0, 2])
+def test_supported_normal_cut_at_a_bent_end_keeps_both_faces(end):
+    by_id = _plates()
+    front = ex._front_site(_front(), by_id, .001, 6371)
+    trace = np.array([[1., -.02, -.08], [1., 0., 0.], [1., -.02, .08]])
+    trace /= np.linalg.norm(trace, axis=1)[:, None]
+    site = replace(front, trace=trace)
+    xyz = np.repeat(trace, 2, axis=0)
+    xyz[:, 1] += np.tile([-.015, .015], len(trace))
+    owners = np.ones(6)
+    owners[end * 2 + 1] = 2
+    tree = ex.cKDTree(xyz)
+    cut = ex._supported_cut(site, 6371, tree, owners, by_id)
+    np.testing.assert_allclose(cut.center, trace[end])
+    frame = ex._cut(cut, 6371)
+    world = SimpleNamespace(plates=list(by_id.values()), slab_ribbons=_make_ribbon([1], [0], [120000.]))
+    catalog = ex.Catalog([site], [site], [], [], np.array([]), [])
+    fields = {"plate_id": owners, "crustal_thickness_m": np.ones(6) * 7000}
+    slab, = ex._crossings(world, frame, catalog, np.zeros_like(ex.DISTANCE), tree, fields)
+    assert slab["window"][0] < slab["base"][0][0] < 0
+    assert 0 < slab["top"][-1][0] < slab["window"][1]

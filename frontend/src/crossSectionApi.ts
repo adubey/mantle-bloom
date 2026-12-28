@@ -97,10 +97,3 @@ export function requestProfile(base: string, category: Category | "auto", index:
   const query = new URLSearchParams({ category, index: String(index) });
   return fetch(base + "/cross-section/profile?" + query, { signal }).then(asJson<SectionProfile>);
 }
-
-export function setting(data: SectionProfile): Setting | null {
-  const kind = data.kind === "volcano" ? data.context : data.kind;
-  if (kind === "tail" || kind === "divergent") return kind;
-  return kind === "convergent" && (data.kind === "volcano" || data.slabs.some(s => s.front === data.id))
-    ? kind : null;
-}

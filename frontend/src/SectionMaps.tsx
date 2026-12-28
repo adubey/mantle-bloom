@@ -1,4 +1,4 @@
-import { setting } from "./crossSectionApi";
+import { showPath } from "./sectionLesson";
 import type { Point, SectionProfile, Setting, TraceKind } from "./crossSectionApi";
 
 const colors = { divergent: "#50e5da", convergent: "#ff8873", transform: "#d5afff", fault: "#ffe486" };
@@ -120,7 +120,7 @@ export function SectionLegend({ data, wide, lesson }: { data: SectionProfile; wi
       {data.kind === "fault" && <span>Yellow dot · fault crossing</span>}
       {data.kind === "tail" && <span>Gold · plume axis</span>}
       {data.kind === "head" && <span>Gold · plume head footprint</span>}
-      {lesson && setting(data) && <span>Dashed gold · teaching sketch</span>}
+      {lesson && showPath(data) && <span>Dashed gold · teaching sketch</span>}
     </>}
   </div>;
 }

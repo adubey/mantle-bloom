@@ -81,7 +81,7 @@ it("identifies a recorded vent without asserting its origin and labels sketches 
   screen.getByText("▲ Volcano flag");
   click("Lesson");
   screen.getByText(/Volcanic arc · sketch/);
-  screen.getByText(/Dashed gold/);
+  assert.equal(screen.queryByText(/Dashed gold/), null);
   click("Model");
   assert.equal(screen.queryByText(/Dashed gold/), null);
 });
@@ -97,6 +97,7 @@ it("puts a shallow-dip arc sketch above the slab and omits it when there is no w
   screen.getByText("Unclear");
   assert.ok(container.querySelector('clipPath rect[x="-45"][width="334"]'));
   click("Lesson");
+  screen.getByText(/Dashed gold/);
   const transform = container.querySelector("ellipse")?.parentElement?.getAttribute("transform");
   assert.ok(transform);
   const [x, z] = transform.slice("translate(".length, -1).split(" ").map(Number);
@@ -106,6 +107,8 @@ it("puts a shallow-dip arc sketch above the slab and omits it when there is no w
   rerender(view(1));
   await screen.findByText(/125 Myr/);
   assert.equal(container.querySelector("ellipse"), null);
+  assert.equal(screen.queryByText(/Dashed gold/), null);
+  assert.equal(screen.queryByText(/Gold shows/), null);
 });
 
 it("marks the old snapshot during Play and hides slide arrows at zero slip", async () => {
