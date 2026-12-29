@@ -517,7 +517,13 @@ def boundary_repo(fake_repo) -> Path:
            "def test_run():\n"
            "    import subprocess, sys\n"
            "    code = 'print(1)'\n"
-           "    subprocess.run([sys.executable, '-c', code])\n")
+           "    subprocess.run([sys.executable, '-c', code])\n"
+           "    code = 'from app import hosted'\n"
+           "def test_arguments():\n"
+           "    import subprocess, sys\n"
+           "    subprocess.run([sys.executable, '-c', 'print(1)', '-c', 'from app import hosted'])\n"
+           "    subprocess.run([sys.executable, 'script.py', '-c', 'from app import hosted'])\n"
+           "    subprocess.run(['echo', '-c', 'from app import hosted'])\n")
     return fake_repo
 
 
@@ -562,6 +568,18 @@ def test_import_boundaries_accept_the_allowed_imports(boundary_repo):
      "test_a.py loads app.hosted"),
     ("unit_tests/test_a.py", "from subprocess import check_output\nimport sys\n"
      "command = [sys.executable] + ['-c', 'from app import hosted']\ncheck_output(args=command)\n",
+     "test_a.py loads app.hosted"),
+    # the command is what the names held at the call, not what they hold later
+    ("unit_tests/test_a.py", _command('CODE = "from app import hosted"')
+     + 'CODE += "_worker"\n', "test_a.py loads app.hosted"),
+    ("unit_tests/test_a.py", "from subprocess import run as launch\nimport sys\n"
+     "launch([sys.executable, '-c', 'from app import hosted'])\n", "test_a.py loads app.hosted"),
+    ("unit_tests/test_a.py", "import subprocess as sp, sys\n"
+     "sp.check_call([sys.executable, '-I', '-X', 'utf8', '-c', 'from app import hosted'])\n", "test_a.py loads app.hosted"),
+    ("unit_tests/test_a.py", _command('if sys.argv:\n    CODE = "from app import hosted"\nelse:\n    CODE = "pass"'),
+     "test_a.py loads app.hosted"),
+    ("unit_tests/test_a.py", "import asyncio, sys\nasync def test_a():\n"
+     "    await asyncio.create_subprocess_exec(sys.executable, '-c', 'from app import hosted')\n",
      "test_a.py loads app.hosted"),
     ("unit_tests/test_a.py", "def broken(:\n", "test_a.py does not parse"),
     ("app/store.py", "def broken(:\n", "app/store.py does not parse"),
