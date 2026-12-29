@@ -27,7 +27,7 @@ inventory residual was below 0.000012 m over 360 million km² and the
 relative ice residual below 3 × 10⁻¹⁶. Preparation checked both source hashes.
 A read-only replay verified the settled save hash and reproduced the [checkpoints](../../backend/app/data/ice_sea_lesson.json).
 The [map extension](https://github.com/adubey/mantle-bloom/issues/1436#issuecomment-8178748873)
-rebuilt Earth at `8e3e8029`. The maps retain the surface under each highlight
+rebuilt Earth at `8163c426`. The maps retain the surface under each highlight
 and use the solved sea level at the end of the step for the shoreline.
 The same command emitted 22 maps, including
 both copies of the opening globe. Every numeric checkpoint matched the
