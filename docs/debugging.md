@@ -177,6 +177,7 @@ Gate 2 load, mesh and capacity diagnostics.
 | [`river_substep_arms.py`](debugging/scripts-water-ice.md#river_substep_armspy) | #867's river-substep arms: a reference trajectory with checkpoints, then branches from one |
 | [`measure_ice_sheet.py`](debugging/scripts-water-ice.md#measure_ice_sheetpy) | glacier extent, volume, erosion and the ice ledger |
 | [`probe_1263_glacier_approx.py`](debugging/scripts-water-ice.md#probe_1263_glacier_approxpy) | benchmark and compare #1263 approximate glacier-march presets, per-stage timings and downstream fields |
+| [`probe_cold_drainage.py`](debugging/scripts-water-ice.md#probe_cold_drainagepy) | cold ice paths, lake handoff and sea-level sensitivity on two ETOPO grids |
 | [`replay_d8_meltwater.py`](debugging/scripts-water-ice.md#replay_d8_meltwaterpy) | RFC 0015 G6 source budgets, drainage and ice-margin river networks |
 | [`measure_seasonal_melt.py`](debugging/scripts-water-ice.md#measure_seasonal_meltpy) | glaciated land by annual-mean temperature |
 | [`measure_ice_loading.py`](debugging/scripts-water-ice.md#measure_ice_loadingpy) | isostatic ice-load deflection |
