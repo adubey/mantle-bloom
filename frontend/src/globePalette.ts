@@ -5,7 +5,7 @@
 import type { BaseElevationPalette, CombinedPalette, ElevationPalette } from "./globeMesh";
 
 // GLSL array sizes are fixed at compile time, so the shader's uStopE/uStopRGB arrays have this
-// many entries (render_image._ELEVATION_STOP_E has 11).
+// many entries (elevation_palette._ELEVATION_STOP_E has 11).
 export const ELEVATION_STOP_COUNT = 11;
 
 export interface BaseElevationUniformValues {

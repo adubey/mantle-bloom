@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
-from app import globe_mesh, globe_mesh_core, plates, render_image
+from app import elevation_palette, globe_mesh, globe_mesh_core, plates, render_image
 from app.hydroclimate import biomes, climate, hydrology
 from app.world import World, generate_world
 from .quad_fixtures import node_points, quad_plate
@@ -354,13 +354,13 @@ def test_terrain_flags_are_sent_only_when_asked_and_only_on_land(small_world, mo
 
 def test_palette_carries_the_render_constants():
     elevation = globe_mesh.palette("elevation")
-    np.testing.assert_array_equal(elevation["stops_m"], render_image._ELEVATION_STOP_E)
-    np.testing.assert_array_equal(elevation["stops_rgb"], render_image._ELEVATION_STOP_RGB)
+    np.testing.assert_array_equal(elevation["stops_m"], elevation_palette._ELEVATION_STOP_E)
+    np.testing.assert_array_equal(elevation["stops_rgb"], elevation_palette._ELEVATION_STOP_RGB)
     assert elevation["glacier_tone_full_elevation_m"] == render_image.GLACIER_TONE_FULL_ELEVATION_M
     assert globe_mesh.palette("biome") == {}
     combined = globe_mesh.palette("combined")
-    np.testing.assert_array_equal(combined["stops_m"], render_image._ELEVATION_STOP_E)
-    np.testing.assert_array_equal(combined["stops_rgb"], render_image._ELEVATION_STOP_RGB)
+    np.testing.assert_array_equal(combined["stops_m"], elevation_palette._ELEVATION_STOP_E)
+    np.testing.assert_array_equal(combined["stops_rgb"], elevation_palette._ELEVATION_STOP_RGB)
     assert combined["relief_blend_max"] == render_image.RELIEF_BLEND_MAX
     assert combined["relief_elevation_range_m"] == render_image.RELIEF_ELEVATION_RANGE_M
     assert combined["ocean_pelagic_relief_blend"] == render_image.OCEAN_PELAGIC_RELIEF_BLEND

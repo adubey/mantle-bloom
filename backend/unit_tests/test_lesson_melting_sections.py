@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 from app import lesson_melting_sections as sections
-from app import plumes, slabs
+from app import geometry, plumes, slabs
 
 TRENCH_DEPTH_KM = 5.0
 # (crust, mantle lid) in km for an upper plate: a mature ocean floor, and a continent.
@@ -244,6 +244,18 @@ def test_button_positions_are_percentages_of_the_picture():
 def _sites(*ids):
     return [{"id": name, "lat_deg": 10.0, "lon_deg": 20.0, "bearing_deg": 359.8, "gates": {"base": 50.0},
              "profile": {"plate_base_depth_km": [54.0, 30.0]}} for name in ids]
+
+
+@pytest.mark.parametrize(("lat", "lon", "x_pct", "y_pct"), [
+    (0, 0, 50.0, 50.0),
+    (80, 0, 50.0, 4.6238),
+    (-80, 170, 77.6764, 95.3762),
+    (45, -170, 10.0878, 19.4801),
+    (0, 179, 97.9141, 50.0),
+])
+def test_button_positions_did_not_move_when_the_projection_became_a_leaf(lat, lon, x_pct, y_pct):
+    centre = geometry.latlon_to_xyz(np.radians(lat), np.radians(lon))
+    assert sections.button_position(centre) == {"x_pct": x_pct, "y_pct": y_pct}
 
 
 def test_a_rebuild_is_held_to_the_approved_sites():

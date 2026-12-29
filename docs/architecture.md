@@ -799,6 +799,11 @@ geometry.py       unit-vector <-> lat/lon conversion, Rodrigues-formula rotation
 ellipse.py         minimum-volume enclosing ellipse (Khachiyan's algorithm), sphere-agnostic
                    pure 2D math -- see simulation-model/maps-and-inspectors.md#plate-inspector
 projections.py     Behrmann and Eckert IV map projections, vectorized
+elevation_palette.py  the elevation maps' colour ramp. A leaf, for code that colours heights without
+                    rendering a map; render_image.py imports `elevation_colors` from it (#1184)
+sphere_projection.py  how the flat maps fit the whole sphere onto an image (rotate, project,
+                    fit, pixels). A leaf, so the melting lesson can place its buttons on a picture
+                    without importing render_image.py, which re-exports these names (#1184)
 noise.py           cheap smooth sphere noise for initial terrain texture: SphereNoise (one
                    sinusoid per octave) and IsotropicSphereNoise (many random-direction waves
                    per octave, no preferred direction)
@@ -1126,6 +1131,8 @@ render_image.py      renders /worlds/{world_id}/render's requested view/resoluti
                      (see simulation-model/maps-and-inspectors.md#render-image and simulation-model/wind-and-rain.md#climate-climatepy),
                      plus /worlds/{world_id}/animate's streamed H.264/MP4 rendering (stream_animation_mp4)
                      and the "speckle" coastal-dither debug overlay (see debugging/map-views.md)
+                     The sea-level lesson's store takes its PNG renderer from main.py
+                     (`_create_lesson_store`) and imports nothing from here (#1184)
 globe_mesh.py        the tessellated views' data for /worlds/{world_id}/globe: the node mesh
                      (cached per node cloud), per-vertex elevation/biome-shade values sampled
                      from the world, the biome colour grids and the palette (see
