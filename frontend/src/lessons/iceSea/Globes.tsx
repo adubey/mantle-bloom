@@ -91,7 +91,9 @@ function Globe({ encoded, year, id, centre, turn, highlight }: GlobeView & { enc
     const dy = Number(event.key === "ArrowUp") - Number(event.key === "ArrowDown");
     if (!dx && !dy) return;
     event.preventDefault();
-    turn(wrapPanLatLon(centre[0] + dy * 10 * degree, centre[1] + dx * 10 * degree));
+    // Repeated key presses should stop at the pole instead of bouncing across it.
+    const lat = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, centre[0] + dy * 10 * degree));
+    turn(wrapPanLatLon(lat, centre[1] + dx * 10 * degree));
   }
 
   const surface = classAt(map, centre[0] / degree, centre[1] / degree);
