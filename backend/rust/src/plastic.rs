@@ -149,8 +149,7 @@ pub(crate) fn bounded_marine_margin(
 /// Half-edge plastic thickness bound for a member edge facing excluded connected ocean (#1451).
 ///
 /// Steep/high islands (e.g. bed ≥ ~1,600 m at 100 kPa yield stress and 100 km edge) can yield a
-/// bound of 0 m, calving their positive balance every substep—matching how steep peaks stay bare
-/// in the plastic solver.
+/// bound of 0 m, calving their positive balance every substep.
 #[inline]
 pub fn coastal_half_edge_max_depth(
     member_bed: f64,
@@ -197,11 +196,15 @@ fn margin_point(
     if t > cap {
         t = cap;
     }
-    let raw_b_m = dom.bed[i] + t * (dom.nbr_bed[e] - dom.bed[i]);
     let wet = dom.nbr_ocean[e] || dom.ocean[i];
     let deep_ocean_wall = j < 0
         && dom.nbr_ocean[e]
         && sea_level - dom.nbr_bed[e] > GLACIER_MAX_GROUNDING_WATER_DEPTH_M;
+    // For a deep-ocean wall, evaluate the effective margin bed at the wall midpoint (t = 0.5)
+    // rather than interpolating linearly down a steep cliff: keeping (b_m, h_m) constant in t
+    // guarantees `upwind` is monotone nondecreasing in t for every bed elevation (#1451).
+    let t_bed = if deep_ocean_wall { 0.5 } else { t };
+    let raw_b_m = dom.bed[i] + t_bed * (dom.nbr_bed[e] - dom.bed[i]);
     let (b_m, h_m) = bounded_marine_margin(raw_b_m, sea_level, wet, deep_ocean_wall);
     (t, b_m, h_m)
 }
@@ -2196,20 +2199,31 @@ mod physics_tests {
         assert!((b_m - (-shelf_cap)).abs() < 1e-12);
         assert!((h_m - expected_h).abs() < 1e-9);
 
-        // Saturated shelf-less coast (phi == d): t = 0, so wall contributes zero overhang.
-        let (t_sat, b_sat, h_sat) = margin_point(&dom_shelf, 0, 0, -1, &dom_shelf.phi, 0.0, -50_000.0);
-        assert_eq!(t_sat, 0.0);
-        assert_eq!(b_sat, -150.0);
-        assert!((h_sat - FLOTATION_RATIO * 150.0).abs() < 1e-9);
-
-        // Coastal land cliff (+100 m) next to -4000 m wall: small t stays dry, t = 0.5 clamps to -500 m.
+        // Coastal land cliff (+100 m) next to -4000 m wall: midpoint-evaluated wall bed stays
+        // clamped at -500 m for all t in [0, 0.5] so `upwind` is strictly monotone in t (#1451).
         let dom_cliff = single_edge_wall_domain(100.0, -4000.0, false, true, -50_000.0, 100_000.0, 0.0);
-        let (t_dry, b_dry, h_dry) = margin_point(&dom_cliff, 0, 0, -1, &dom_cliff.phi, 0.0, -49_000.0);
-        assert!(t_dry > 0.0 && b_dry > 0.0 && h_dry == 0.0);
+        let (t_small, b_small, h_small) = margin_point(&dom_cliff, 0, 0, -1, &dom_cliff.phi, 0.0, -49_000.0);
+        assert!(t_small > 0.0 && (b_small - (-shelf_cap)).abs() < 1e-12);
+        assert!((h_small - expected_h).abs() < 1e-9);
         let (t_half, b_half, h_half) = margin_point(&dom_cliff, 0, 0, -1, &dom_cliff.phi, 0.0, 0.0);
         assert!((t_half - 0.5).abs() < 1e-12);
         assert!((b_half - (-shelf_cap)).abs() < 1e-12);
         assert!((h_half - expected_h).abs() < 1e-9);
+        // Steep land (+1000 m) next to -4000 m wall: surface at t=0.10 <= surface at t=0.20 <= t=0.50.
+        let dom_steep = single_edge_wall_domain(1000.0, -4000.0, false, true, -50_000.0, 100_000.0, 0.0);
+        let mut prev_s = 0.0_f64;
+        for d in [-40_000.0, -30_000.0, 0.0] {
+            let (tt, bb, hh) = margin_point(&dom_steep, 0, 0, -1, &dom_steep.phi, 0.0, d);
+            let s = upwind(bb + hh, bb, 1000.0, C, tt * 100_000.0);
+            assert!(s >= prev_s - 1e-12, "steep cliff upwind dropped at d={d}: {s} < {prev_s}");
+            prev_s = s;
+        }
+
+        // Saturated shelf-less coast (phi == d): t = 0, midpoint bed still clamped to -500 m.
+        let (t_sat, b_sat, h_sat) = margin_point(&dom_shelf, 0, 0, -1, &dom_shelf.phi, 0.0, -50_000.0);
+        assert_eq!(t_sat, 0.0);
+        assert!((b_sat - (-shelf_cap)).abs() < 1e-12);
+        assert!((h_sat - expected_h).abs() < 1e-9);
 
         // Shallow eligible ocean wall (-400 m) is untouched; dry wall has h_m = 0.
         let dom_shallow = single_edge_wall_domain(-150.0, -400.0, true, true, -50_000.0, 100_000.0, 0.0);
@@ -2306,10 +2320,8 @@ mod physics_tests {
         let d_max = deep_ocean_wall_d_max(&dom, 0.0);
         assert!(d_max > dom.phi_max);
 
-        // Prime monotone flotation cache at `d_max` and compare against fresh exact solves
-        // across the wall clamp transition (`dom.phi_max..=d_max`).
-        let mut cache = ShapeCache::new(&dom, 0.0, ICE_FLOTATION_PASSES, true);
-        let top_vol = cache.get(d_max).volume;
+        // 1) Ascending exact sweep: previously grounded active cells stay active and volume is
+        //    nondecreasing across the wall-clamp transition (`dom.phi_max..=d_max`).
         let mut prev_vol = 0.0_f64;
         let mut prev_active = vec![false; dom.nodes.len()];
         let mut saw_increase = false;
@@ -2320,18 +2332,18 @@ mod physics_tests {
             let mut scratch = SweepScratch::new(dom.nodes.len());
             let (exact, _, _, _) =
                 build_shape(&dom, d as f64, 0.0, ICE_FLOTATION_PASSES, None, &mut scratch);
-            let cached = cache.get(d as f64);
-            assert_eq!(cached.active, exact.active);
-            assert!((cached.volume - exact.volume).abs() <= 1e-6 * exact.volume.max(1.0));
             if prev_vol > 0.0 {
+                for i in 0..dom.nodes.len() {
+                    if prev_active[i] {
+                        assert!(exact.active[i], "grounded node {i} deactivated at d={d}");
+                    }
+                }
                 assert!(
                     exact.volume >= prev_vol * (1.0 - 1e-9) - 1e-6,
                     "volume dropped at d={d}: {} < {}",
                     exact.volume,
                     prev_vol
                 );
-                // Measure continuity across the wall-edge clamp while the active set is fixed
-                // and past the infinite-slope sqrt(t) onset at d == phi_max.
                 if (d as f64) > dom.phi_max + 250.0 && exact.active == prev_active {
                     max_clamp_jump = max_clamp_jump.max(exact.volume - prev_vol);
                 }
@@ -2342,11 +2354,38 @@ mod physics_tests {
             prev_vol = exact.volume;
             prev_active = exact.active;
         }
-        assert!(saw_increase && top_vol > 0.0);
+        assert!(saw_increase && prev_vol > 0.0);
         assert!(
-            max_clamp_jump < 0.01 * top_vol,
-            "max_clamp_jump={max_clamp_jump} top_vol={top_vol} ratio={}",
-            max_clamp_jump / top_vol
+            max_clamp_jump < 0.01 * prev_vol,
+            "max_clamp_jump={max_clamp_jump} top_vol={prev_vol} ratio={}",
+            max_clamp_jump / prev_vol
         );
+
+        // 2) Verify monotone-flotation `ShapeCache` actually inherits a true dropped bit:
+        //    use a shelf node at -490 m (flotation ~534 m) so it drops on activation at `d = phi_max`,
+        //    prime at `d = phi_max`, then query downward with `phi <= d` and confirm inheritance.
+        let mut drop_dom = build_local_domain(
+            &nodes, &g2l, &indptr, &indices, &lengths, &phi, &bed, &vec![C; n_all],
+            &vec![spacing * spacing; n_all], 0.0, &ocean, &vec![0.0; n_all],
+            &vec![-20.0; n_all], &vec![0.0; n_all], None, None, &vec![0.0; n_all],
+            &vec![0.0; n_all], 1.0, 1.0,
+        );
+        for i in 0..drop_dom.nodes.len() {
+            if drop_dom.ocean[i] {
+                drop_dom.bed[i] = -490.0;
+                drop_dom.water_depth[i] = 490.0;
+            }
+        }
+        let d_hi = drop_dom.phi_max;
+        let mut drop_scratch = SweepScratch::new(drop_dom.nodes.len());
+        let (_, _, _, hi_dropped) =
+            build_shape(&drop_dom, d_hi, 0.0, ICE_FLOTATION_PASSES, None, &mut drop_scratch);
+        let dropped_idx = hi_dropped.iter().position(|&b| b).expect("expected a dropped shelf cell");
+        let mut cache_m = ShapeCache::new(&drop_dom, 0.0, ICE_FLOTATION_PASSES, true);
+        let _ = cache_m.get(d_hi);
+        let inherited_idx = cache_m.pre_dropped_for(d_hi).expect("expected inherited mask");
+        assert!(cache_m.dropped_masks[inherited_idx][dropped_idx]);
+        let cached_shape = cache_m.get(d_hi);
+        assert!(!cached_shape.active[dropped_idx]);
     }
 }
