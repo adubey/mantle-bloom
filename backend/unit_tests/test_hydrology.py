@@ -912,21 +912,25 @@ def test_recent_substep_entry_excludes_opening_deep_ocean_rejection():
 
 
 def test_recent_substep_entry_refuses_hold_when_opening_rejection_is_only_loss():
+    # Compensated total > NumPy sum of rejected cells ([1e16, 1.0, 1.0]): deriving the
+    # projection scalar from `proj_calved.sum()` must yield exact 0.0 and refuse the hold.
     ledger = ice_sheet.IceLedger(
-        opening_m3=1000.0, accumulation_m3=5.0, surface_melt_m3=0.0, basal_melt_m3=0.0,
-        calved_m3=1000.0, overflow_m3=0.0, closing_m3=5.0, capped_m3=0.0,
+        opening_m3=1e16 + 2.0, accumulation_m3=5.0, surface_melt_m3=0.0, basal_melt_m3=0.0,
+        calved_m3=1e16 + 2.0, overflow_m3=0.0, closing_m3=5.0, capped_m3=0.0,
     )
     frozen = ice_sheet.FrozenPrecipitation(land_m3=5.0, ocean_retained_m3=0.0, retained_m3=5.0, bare_melted_m3=0.0)
     ice = ice_sheet.IceStep(
-        thickness=np.zeros(2), covered=np.zeros(2),
-        warm_based=np.zeros(2, dtype=bool), balance_flux_m3_per_yr=np.zeros(2),
-        sliding_speed_m_per_yr=np.zeros(2),
+        thickness=np.zeros(4), covered=np.zeros(4),
+        warm_based=np.zeros(4, dtype=bool), balance_flux_m3_per_yr=np.zeros(4),
+        sliding_speed_m_per_yr=np.zeros(4),
         bodies=[], ledger=ledger,
-        calved_m3=np.array([0.0, 1000.0]),
-        ice_release_depth_m=np.zeros(2), surface_melt_depth_m=np.zeros(2), bare_snowmelt_depth_m=np.zeros(2),
+        calved_m3=np.array([0.0, 1e16, 1.0, 1.0]),
+        ice_release_depth_m=np.zeros(4), surface_melt_depth_m=np.zeros(4), bare_snowmelt_depth_m=np.zeros(4),
         frozen_precipitation=frozen,
     )
-    entry = hydrology._recent_substep_entry(250.0, np.array([0.0, 4500.0]), np.array([False, True]), ice)
+    entry = hydrology._recent_substep_entry(
+        250.0, np.array([0.0, 4500.0, 4500.0, 4500.0]), np.array([False, True, True, True]), ice,
+    )
     assert entry[5].calved_m3 == 0.0
     assert hydrology._project_hold([entry], 2500.0) is None
 

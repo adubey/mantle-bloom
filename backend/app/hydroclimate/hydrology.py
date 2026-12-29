@@ -1743,9 +1743,11 @@ def _recent_substep_entry(dt: float, opening_depth: np.ndarray, ocean_mask: np.n
     rejected_mask = candidate & (~in_domain)
     if not np.any(rejected_mask):
         return entry
-    rejected_total = float(ice.calved_m3[rejected_mask].sum())
     proj_calved = np.where(rejected_mask, 0.0, ice.calved_m3)
-    proj_ledger = replace(ice.ledger, calved_m3=max(ice.ledger.calved_m3 - rejected_total, 0.0))
+    # Derive the projection scalar directly from the filtered array rather than subtracting
+    # NumPy's sum from Rust's Neumaier-compensated ledger sum, which can leave positive last-bit
+    # residue and defeat `_project_hold`'s zero-loss refusal (#1451).
+    proj_ledger = replace(ice.ledger, calved_m3=float(proj_calved.sum()))
     return (
         dt, ice.ice_release_depth_m, ice.surface_melt_depth_m, ice.bare_snowmelt_depth_m,
         proj_calved, proj_ledger, ice.frozen_precipitation, ice.sliding_speed_m_per_yr,
