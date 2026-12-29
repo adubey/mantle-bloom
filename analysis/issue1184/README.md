@@ -380,6 +380,42 @@ The four rendering PRs are within the 25-file target, #1167 with no margin. #113
 modules; its two rendering modules alone select 22. Edits to world stepping select one or two
 more files because of the two new test files.
 
+All 30 PRs, files with collected cases in parentheses (`bin/debug/affected_test_graph.py`, the
+same revisions as above):
+
+| PR | `main` | This branch |
+|---|---:|---:|
+| #1182 | 34 (1,132) | 22 (773) |
+| #1181 | 170 (4,394) | 172 (4,436) |
+| #1178 | 135 (3,749) | 136 (3,715) |
+| #1177 | 135 (3,749) | 136 (3,715) |
+| #1167 | 37 (1,150) | 25 (791) |
+| #1165 | 34 (1,132) | 22 (773) |
+| #1164 | 162 (4,191) | 163 (4,157) |
+| #1163 | 17 (739) | 13 (689) |
+| #1162 | 135 (3,749) | 136 (3,715) |
+| #1158 | 36 (1,235) | 24 (876) |
+| #1155 | 1 (2) | 1 (2) |
+| #1151 | 135 (3,749) | 136 (3,715) |
+| #1148 | 135 (3,749) | 136 (3,715) |
+| #1147 | 138 (3,834) | 139 (3,800) |
+| #1145 | 3 (76) | 3 (76) |
+| #1144 | 1 (6) | 1 (6) |
+| #1143 | 1 (31) | 1 (31) |
+| #1139 | 2 (81) | 2 (81) |
+| #1133 | 40 (1,262) | 29 (920) |
+| #1128 | 145 (3,972) | 146 (3,938) |
+| #1127 | 163 (4,254) | 165 (4,296) |
+| #1122 | 163 (4,254) | 165 (4,296) |
+| #1121 | 136 (3,771) | 137 (3,737) |
+| #1120 | 141 (3,928) | 142 (3,894) |
+| #1118 | 209 (4,819) | 211 (4,861) |
+| #1117 | 163 (4,254) | 165 (4,296) |
+| #1115 | 135 (3,749) | 136 (3,715) |
+| #1114 | 164 (4,258) | 166 (4,300) |
+| #1106 | 138 (3,804) | 139 (3,801) |
+| #1105 | 138 (3,804) | 139 (3,801) |
+
 ### No test lost
 
 The suite collects 4,861 tests against 4,819 on `main`. 34 moved between files under the same
@@ -396,24 +432,21 @@ re-verifying the dataset.
 
 ### Wall time
 
-The unfiltered static selection of a `render_image.py` edit, each tree with its own venv and
-native build, run one after the other with `pytest -n 1 --durations=15` (the worker count
-`compute-budget` allowed on this 8 GB machine). Timed one merge of `main` earlier than the counts
-above (branch at `918937a4`):
+Both trees were prepared the same way: `bin/setup.sh`, then `bin/debug/regenerate_lesson_worlds.py`
+and `bin/check_lesson_data.py`, so each has its own venv, its native build and freshly rebuilt
+lesson data (not committed). Each then ran the unfiltered static selection of a `render_image.py`
+edit, one after the other, with `pytest -n 1 --durations=15` (the worker count `compute-budget`
+allowed on this 8 GB machine).
 
-| Tree | Files | Tests | pytest | Result |
-|---|---:|---:|---:|---|
-| `main` (`e65899cc`) | 33 | 1,076 | 19 min 21 s | 1,071 passed, 5 failed |
-| This branch | 22 | 726 | 16 min 26 s | 726 passed |
+| Tree | Commit | Files | Tests | pytest | Result |
+|---|---|---:|---:|---:|---|
+| `main` | `a6e19703` | 34 | 1,132 | 17 min 49 s | 1,132 passed |
+| This branch | `496be072` | 22 | 773 | 15 min 24 s | 773 passed |
 
-This is one run per arm on the committed, stale lesson data, at different test counts and with
-the failures noted here, so read it as an observed difference rather than a benchmark: the branch's
-selection took 15% less time. The five failures on `main` are the four stale lesson-data checks
-described below and one compute-thread case that #1424 broke (fixed on `main` since). Most of
-the remaining time is in animation and rendering tests that a render edit should run.
-
-`bin/affected_test.sh` leaves lesson files out of routine runs, so what CI runs for a render edit
-is two files fewer than the static count.
+A render edit runs about 14% faster on this pair. It is one run per arm on one machine, so read it
+as an observed difference, not a benchmark. Both arms pass every test, so neither carries
+failures into the comparison. The slowest cases are the same animation and render-route tests in
+both arms, which a render edit should run.
 
 ### Full suite
 
@@ -425,3 +458,7 @@ melting datasets valid and current. The rebuilt datasets are not committed.
 
 On the committed data, six lesson-data freshness checks fail, here as on `main` `3fef31c6`: the
 data is stale against the engine, which routine runs allow.
+
+Commits after `cd37d213` changed the subprocess checker and its tests, `test_web_assembly.py`, and
+merged later `main` (which brought in other PRs' backend changes). The files those commits touched
+were rerun on their own and pass. The complete suite was not rerun at the final head.
