@@ -185,26 +185,41 @@ cratonic crust in proportion.
 
 ### Phase 1 (MVS): fault conservation (#1312)
 
-This is solution 5 of RFC 0002, with the receivers' demand added. Each `relief_transfer`
-call first fixes the share of its requested slip that the receivers can take, from the
-**unresisted** volumes: λ = min(1, requested credit / requested debit). λ does not change
-with the craton or with the step length. A donor's keeled share ρ_K = K / Hc stays constant
-while it gives, so with r its unresisted debit rate (m/Myr) its thickness follows
-dHc/dt = −λ r (1 − s), with s = ρ_K Hc / H*, H* = 25 km, a = ρ_K / H*. If a Hc₀ ≥ 1 the
-donor gives nothing. Otherwise the debit over time t is
+This is solution 5 of RFC 0002, with the receivers' demand and the refused slip added. A
+strong block does not remove convergence; weaker crust around it takes more
+[[Clark & Royden, 2000]](#ref-clark2000). So what a craton refuses, the ordinary donors on the
+same fault give. That evidence is at the scale of whole collisions, so applying it to one
+fault is a design choice.
 
-    debit = (1 − a Hc₀) · expm1(a λ r t) / a
+Each `relief_transfer` call (one fault, one crust type) first finds what would move with no
+craton, from the **unresisted** volumes: λ = min(1, requested credit / requested debit), and
+the target rate T = λ × requested debit rate (m³/Myr). λ and T do not change with the craton
+or with the step length.
 
-floored at the minimum crust, and λ r t when a = 0. The receivers share the actual debit in
-proportion to their requests. Slip that a craton refuses is not taken from other donors.
-With no cratonic donor this is what the kernel does today. The result does not depend on how
-the step is divided, except where a receiver reaches its thickness cap or a donor its floor,
-as today.
+- **A keeled donor** (K > 0) keeps a constant keeled share ρ_K = K / Hc while it gives, so
+  with r its unresisted debit rate (m/Myr) its thickness follows dHc/dt = −λ r (1 − s), with
+  s = ρ_K Hc / H*, H* = 25 km, a = ρ_K / H*. If a Hc₀ ≥ 1 it gives nothing. Otherwise its
+  debit over time t is
 
-Scale check: λ = 1, r = 2,000 m/Myr, Hc = 35 km, K = 12.5 km, t = 10 Myr gives 11,575 m of
-debit, against 20,000 m with no craton. With that donor beside an ordinary one of equal area
-and rate, and one receiver asking 1,500 m/Myr, λ = 0.375 and the cratonic donor gives
-3,958 m over 1 × 10 or 10 × 1 Myr.
+      debit = (1 − a Hc₀) · expm1(a λ r t) / a
+
+  floored at the minimum crust.
+- **Ordinary donors** (K = 0) together give T t less what the keeled donors gave, in volume,
+  shared in proportion to their requests. Slightly keeled donors do not make up slip.
+- **If there is no ordinary donor**, less moves: the receivers get only what the keeled
+  donors gave.
+
+The receivers share the actual debit in proportion to their requests. With no cratonic donor
+this is what the kernel does today. Because the keeled debit has a closed form and T is
+constant, the ordinary total is exact too: the result does not depend on how the step is
+divided, except where a receiver reaches its thickness cap or a donor its floor. A donor at
+its floor gives no more, and that volume is not passed on, as today.
+
+Scale check: a keeled donor (Hc = 35 km, K = 12.5 km) and an ordinary one of equal area, each
+asked for r = 2,000 m/Myr, over t = 10 Myr, with one receiver of that area asking
+1,500 m/Myr. λ = 0.375; the keeled donor gives 3,958 m, the ordinary one 11,042 m instead of
+7,500 m, and the receiver gets its full 15,000 m, over 1 × 10 or 10 × 1 Myr. A lone keeled
+donor with r = 2,000 m/Myr and λ = 1 gives 11,575 m, against 20,000 m with no craton.
 
 From a donor's actual debit t, the transfer takes C t/Hc and K t/Hc from its starting
 column, so K ≤ C holds afterwards. Each receiver gets cratonic crust in proportion to the Hc
@@ -287,8 +302,8 @@ No model change is chosen until its gate.
 
 ### Diagnosis gates
 
-One new script, `bin/debug/measure_craton_rfc0026.py`, records all five. G0 runs on
-`origin/main` before Phase 1; G1–G4 run after Phase 1 merges. Development seeds:
+One new script, `bin/debug/measure_craton_rfc0026.py`, records all six. G0 runs on
+`origin/main` before Phase 1; G1–G5 run after Phase 1 merges. Development seeds:
 326494039, 111065103, 748935664 and 580014012 (#1001 and #493). Held-out worlds are not
 used in any gate. Runs are 500 Myr at 1 Myr steps, repeated at 0.5 Myr, with rift lines,
 slab pull and slab flow on as for new worlds, glacier march off, and the flags recorded.
@@ -301,6 +316,7 @@ Iteration budget: 3 per gate.
 | G2 relief | The two relief quantities above | Both hold: close as a metric problem. Either fails: test craton resistance in suture placement and underthrust, `CRATON_FLOW_RESISTANCE`, and `CASCADE_CRATON_YIELD_GAIN`, one at a time |
 | G3 formation | Share of formed area whose host had D above 10%, following columns through remaps; eligible and formed area | Above 25%: add the strain memory. No formation on a seed: inconclusive |
 | G4 docking | Distinct terranes that meet a continental overrider, before the craton veto and before retreat (cratonic and not): each component's area counted once; repeated exposures and area actually transferred reported separately | At least 1% of genuine continental area per Gyr: build ladder step 1. Less, or no events: leave it |
+| G5 craton against craton | Distinct contacts jammed with K > 0 on both sides: count, length, time until merge, and convergence during the jam, per Gyr | No change in this RFC. The figures go to the owner; a proposed design would be a separate RFC |
 
 A terrane is counted at its first encounter and its cells are tagged; a later component
 holding tagged cells is not counted again, however many steps it stays jammed.
@@ -359,7 +375,13 @@ before this change stay ordinary. New worlds set K = C at the end of generation,
 
 - Keel is all or nothing under a given piece of crust. Real keels thin by degrees; the
   keeled share of a column stands in for that.
-- A craton's refused slip is dropped, not redistributed to other donors.
+- Slip a craton refuses is moved to the ordinary donors on the same fault, with no limit but
+  their thickness floor. One ordinary donor among many cratonic ones could be thinned much
+  faster than requested. G0 cannot show this, so the Phase 1 replay reports how far ordinary
+  donors exceed their requests; a limit is a later knob if needed.
+- Craton against craton is measured (G5) but not designed. The model lets neither side's
+  craton be consumed, so the pair stalls until the plates merge, and no edge is pushed over
+  or under the other. The literature on such collisions has not been reviewed here.
 - Crust moved over the mantle leaves its root behind, so thrust or flowed cratonic crust
   is unprotected where it lands.
 - Handing a terrane over moves a plate boundary. How persistent boundaries and slabs
@@ -379,7 +401,7 @@ before this change stay ordinary. New worlds set K = C at the end of generation,
 
 Gates:
 
-- [ ] G0–G4 recorded at 1 and 0.5 Myr, and this RFC updated with each decision.
+- [ ] G0–G5 recorded at 1 and 0.5 Myr, and this RFC updated with each decision.
 
 Phase 1:
 
@@ -394,6 +416,8 @@ Phase 1:
 - [ ] A mixed donor with C > K keeps K / Hc through a fault transfer, and K ≤ C.
 - [ ] Each writer in the contract table is tested on its gross flows before the phase audit
       settles, including both suture paths: no share of C is both placed and booked to a sink.
+- [ ] Beside a keeled donor, an ordinary donor makes up the refused volume, and the receiver
+      gets what it would with no craton. With only keeled donors, it gets only what they gave.
 - [ ] With receiver demand binding and no cap or floor binding, the mixed two-donor case
       matches for 1 × 10 Myr and 10 × 1 Myr.
 - [ ] With synthetic relief on, a new world has K = C and both ledgers open balanced.
