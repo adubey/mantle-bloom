@@ -67,6 +67,7 @@
   "iceSea.comparePrompt": "Look at where both lines finish on each chart.",
   "iceSea.compare": "Compare the oceans",
   "iceSea.result": "At model year 1,000, sea level in the 800 ppm world is {gap} higher. Both oceans moved, so we compare them at the same time.",
+  "iceSea.approximate": "The model estimates these volumes and we round them, so the changes may not add up to exactly zero.",
   "iceSea.cause": "The warmer world stores less water in ice on land. More water is in its ocean. Some water also moves into or out of lakes and rivers.",
   "iceSea.difference": "800 ppm minus 400 ppm at year 1,000",
   "iceSea.glaciers": "Water in land ice",

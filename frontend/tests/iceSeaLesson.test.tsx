@@ -54,6 +54,8 @@ it("subtracts matching solved levels before rounding, including a moving referen
   assert.equal(measurement("level_m", gap(pair, 500).level_m), "+0.23 m");
   assert.equal(measurement("level_m", -0.004), "0.00 m");
   assert.equal(measurement("ice_km3", -3456.6), "−3,457 km³");
+  // Release regeneration must still support the explanation on the result card (#1436).
+  assert.ok(gap(pair, 1000).ocean_km3 > 0, "Revisit the claim that the warmer ocean holds more water");
   assert.ok(gap(pair, 1000).ice_km3 < 0);
   assert.ok(gap(pair, 1000).level_m >= 0.10);
 });
@@ -85,6 +87,7 @@ it("warms once, preserves a prediction, and explores every recorded year of eith
   slide(1000);
   assert.equal(document.querySelectorAll("polyline").length, 4);
   press("Next");
+  assert.ok(screen.getByText(/may not add up to exactly zero/));
   const answer = measurement("level_m", gap(pair, 1000).level_m, false);
   assert.ok(screen.getByText("Lower"));
   assert.ok(document.body.textContent?.includes(answer + " higher"));

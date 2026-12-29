@@ -61,6 +61,7 @@ function Stores({ values, title }: { values: ReturnType<typeof change>; title: s
         <dt>{t("iceSea.other")}</dt><dd>{measurement("other_km3", values.other_km3)}</dd>
         <dt>{t("iceSea.ocean")}</dt><dd>{measurement("ocean_km3", values.ocean_km3)}</dd>
       </dl>
+      <p className="lesson-note">{t("iceSea.approximate")}</p>
     </div>
   );
 }
