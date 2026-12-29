@@ -157,3 +157,32 @@ spin-up, the 180-day full solve is 23% (Earth) and 27% (mature) off in current; 
 100 reused steps amount to, is 14% and 13% off. So the reference is the less settled of the two,
 and each scheduled full solve steps back from the settled ocean. The test holds winds and coasts
 fixed, so it does not show that a real chain tracks a changing ocean.
+
+## Longer full solves (offline)
+
+`bin/debug/ocean_full_solve_length.py` replays the production reuse chain over 110 captured steps
+of 10,000 years per world, so winds and coasts change as they do in a run. `full-length-earth.json`
+and `full-length-mature.json`. Each variant changes every full solve's length, except the two
+"continuing" rows, which keep the 180-day first solve and replace the scheduled refresh only.
+
+| scheduled refresh | cost (s) | Earth: from settled | Earth: jump | mature: from settled | mature: jump |
+|---|---:|---:|---:|---:|---:|
+| 180 days from rest (current) | 1.0 | 19.1% | 20.2% | 19.1% | 24.0% |
+| 720 days from rest | 4 | 15.0% | 12.2% | 13.4% | 13.3% |
+| 1,440 days from rest | 8 | 11.9% | 10.7% | 9.5% | 7.1% |
+| 3,600 days from rest | 20 to 24 | 5.9% | 10.0% | 4.8% | 3.4% |
+| 180 days continuing from the previous step | 1.0 | 16.4% | 8.3% | 17.7% | 3.2% |
+| 720 days continuing from the previous step | 4 to 6 | 15.8% | 9.8% | 17.5% | 7.3% |
+| ordinary step, for scale | | | 5.1% | | 0.9% |
+
+"From settled" is the current difference from a 7,200-day spin-up on the same inputs, averaged over
+the sampled steps. "Jump" is the change in current over the one step that does the scheduled
+refresh. Both are shares of the RMS current.
+
+- A longer full solve lands closer to settled and jumps less. The 3,600-day solve is near the limit
+  of what a 7,200-day reference can resolve (those two differed by about 5% on a single step).
+- Continuing from the previous step costs nothing extra and jumps far less than today, but stays as
+  far from settled as the chain it continues.
+- Longer solves are also paid by every step of 1 Myr or more, every early refresh and every
+  non-step solve, which all use the full length.
+- One scheduled refresh per run was observed, so error building over several refreshes is untested.
