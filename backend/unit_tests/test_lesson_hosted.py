@@ -493,14 +493,15 @@ ICE_SEA_PATH = "/public/lessons/ice-sea"
 
 @pytest.fixture(params=["local", "hosted"])
 def ice_sea_client(request, tmp_path, monkeypatch):
-    lesson_ice_sea.shared.cache_clear()
+    clear = lesson_ice_sea.shared.cache_clear
+    clear()
     app = main.app
     if request.param == "hosted":
         checkpoint_fixture(tmp_path, monkeypatch)
         app = hosted.create_app()
     with TestClient(app) as session:
         yield session
-    lesson_ice_sea.shared.cache_clear()
+    clear()
 
 
 def test_pair_has_only_recorded_stops(ice_sea_client):

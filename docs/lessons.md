@@ -178,6 +178,51 @@ ocean floor, and an undersea hotspot volcano on one made-up planet, stepped with
   commit on `main`.
 - **It needs no worker.** `GET /public/lessons/melting` reads the committed file with the standard library.
 
+## Ice and sea level
+
+`/lessons/ice-sea` compares two copies of a settled model Earth. The question is
+which ocean is higher at the same model year. Both can move relative to year zero.
+The [builder](../bin/debug/build_ice_sea_lesson.py) reloads identical settled bytes
+for each concentration and interval. It sets composition mode to 400 or 800 ppm
+with Earth's background pressure and solves climate once. The temperature is a
+latitude-weighted annual mean of the model's air field, which uses surface water
+temperature over the ocean. The land stays fixed. Hydrology carries lake, glacier
+and river stores and basal heat forward. The solver recomputes the ocean level,
+including partial fills, at the opening and after each step.
+
+The [reader](../backend/app/lesson_ice_sea.py) checks both 100- and 250-year runs
+through 1,000 model years. Only the 100-year pair goes to the browser. Both pairs
+must end with higher temperature, less glacier water and at least 0.10 m higher
+sea level at 800 ppm. Each interval must finish its glacier march, with no unresolved
+glacier drainage or ice lost at the depth guard. The relative ice residual may
+reach 10⁻⁶. Total inventory stays fixed and the water error may reach 0.01 m
+over 360 million km². This area is for checking error only. The lesson compares
+solved levels, since lake and river stores and ice occupying ocean space also matter.
+
+### Refresh and verify the pair
+
+From a clean checkout after setup, choose a saves directory and check the compute
+budget before each run. The targeted build keeps both saves and the settlement
+history in its own subdirectory. A full release shares the initial Earth build and
+settlement with the water lesson. Add `--new-etopo` to refresh the NOAA grids.
+
+```sh
+SAVES="$HOME/Documents/Mantle-Bloom Saves"
+python3 bin/compute_budget.py check --run sim --gb 3
+backend/.venv/bin/python bin/debug/regenerate_lesson_worlds.py --only ice-sea --saves-dir "$SAVES"
+python3 bin/compute_budget.py check --run sim --gb 1.5
+backend/.venv/bin/python bin/debug/verify_lesson_data.py ice-sea --save "$SAVES/ice-sea/earth-etopo2022-settled.bloom"
+python3 bin/check_lesson_data.py
+```
+
+Check the printed control drifts and the change in the gap between intervals.
+A difference in size limits what students can conclude about rates and magnitudes.
+The verifier checks the pinned save and compares every value at both intervals
+to 10⁻⁹ relative or absolute tolerance. Replaying a settled save cannot verify
+changes to Earth generation or settlement. A stale fingerprint therefore requires
+regeneration. The ice-sea verifier rejects `--record`. Commit the resulting
+`backend/app/data/ice_sea_lesson.json` only after the checks pass.
+
 ## Verify or rebuild a prepared lesson
 
 The [shared fingerprint code](../backend/app/lesson_dataset.py) checks manifest paths and file contents.

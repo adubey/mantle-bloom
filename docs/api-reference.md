@@ -247,6 +247,16 @@ counted toward `MANTLE_BLOOM_MAX_WORLDS`.
   `Cache-Control: public, max-age=3600`. **No simulation runs.** `400` for an unknown `planet`, `429` past the lesson limit,
   `503` as for the numbers route.
 
+- `GET /public/lessons/ice-sea` returns both [prepared CO₂ runs](lessons.md#ice-and-sea-level)
+  in one response. It accepts no query parameters. The reply contains `revision`, `prepared` (UTC date),
+  `node_density` and `runs`. Each of `runs["400"]` and `runs["800"]` specifies the held climate's
+  `mean_c` and 11 `points`, from model year 0 to 1,000 in 100-year steps. Each point has `year`,
+  absolute `level_m`, glacier water equivalent `ice_km3`, `other_km3` (counted lake water, lake ice and
+  rivers) and liquid `ocean_km3`. Subtract the common opening level for movement, or the 400 ppm level
+  at the same year for the paired difference. Local and hosted servers return `400` for parameters,
+  `429` past 60 requests per client in 10 seconds and `503` for unavailable or invalid data.
+  Successful responses use `Cache-Control: public, max-age=3600`. No simulation runs.
+
 - `GET /public/lessons/melting`: the melting lesson's prepared dataset (#1219), returned whole: the planet's picture name
   and checksum, the lesson's own guide depths, and the sites of each kind with their true-scale cross-sections (depths in
   km below sea level). At most 64 KB, `Cache-Control: public, max-age=3600`, no simulation. `429` past the lesson limit

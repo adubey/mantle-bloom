@@ -999,6 +999,8 @@ hydroclimate/reservoir_run.py     runs the engine for that lesson: climate passe
                      a spin-up and measured hydrology interval whose ledgers become the five reservoirs'
                      rows (atmosphere, ocean, rivers, lakes, ice). Offline use only (the builder and tests);
                      `lesson_water.py` serves what it produced
+lesson_ice_sea.py                 validates fixed-bed CO₂ experiments and selects the two 100-year series
+lesson_ice_sea_route.py           checks and serves one pair locally and on the hosted front without the worker
 lesson_melting.py                 loads and validates the melting lesson's prepared dataset (standard library only)
 lesson_melting_sections.py        picks the melting lesson's ridge, trench and hotspot and extracts their
                      cross-sections from a stepped world. Builder only (numpy)

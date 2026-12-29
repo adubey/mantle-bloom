@@ -1,8 +1,36 @@
 # Qualifying Earth for the ice and sea level lesson
 
-## Default ETOPO build
+## Qualified after the drainage fix
 
-The current seed-1 Earth at node and climate density 4 **fails the drainage gate**.
+After [#1444](https://github.com/adubey/mantle-bloom/pull/1444), a fresh seed-1
+ETOPO 2022 build at density 4 settled after 4,200 model years. At revision
+`fbf91c8f`, all four runs started at 20.99223 m. The 800 ppm climate was
+1.126 °C warmer. This table shows changes from the shared opening at year 1,000.
+
+| Interval (years) | CO₂ (ppm) | Sea (m) | Glacier water (km³) | Other stores (km³) | Liquid ocean (km³) |
+|---:|---:|---:|---:|---:|---:|
+| 100 | 400 | −0.28273 | +97,498 | +1,976 | −99,467 |
+| 100 | 800 | +0.41643 | −168,636 | +2,821 | +165,819 |
+| 250 | 400 | −0.44856 | +163,344 | −2,177 | −161,167 |
+| 250 | 800 | +0.23755 | −93,865 | −1,906 | +95,773 |
+
+The paired gap was +0.69916 m at 100 years and +0.68611 m at 250 years.
+The difference of 0.01305 m between gaps is smaller than the change in
+reference drift. Compare the two oceans at the same time. These experiments
+support the direction of the difference, not a rate or an Earth forecast.
+
+All 28 advances had zero unresolved drainage and zero ice removed by the
+depth guard. Lake overflow went through routing. The maximum absolute
+inventory residual was below 0.000012 m over 360 million km² and the
+relative ice residual below 3 × 10⁻¹⁶. A read-only replay reproduced the
+[checkpoints, controls and source hashes](../../backend/app/data/ice_sea_lesson.json).
+See [lesson regeneration](../../docs/lessons.md) for commands.
+
+## Earlier investigation before #1444
+
+### Default ETOPO build
+
+The original seed-1 Earth at node and climate density 4 **fails the drainage gate**.
 On engine `7efa8734` the 800 ppm ocean finishes higher by 0.665 m at 100-year
 intervals and 0.571 m at 250-year intervals. The reference itself moves −0.080 m
 and −0.124 m respectively. Every run includes water with no resolved route from
@@ -21,7 +49,7 @@ the largest relative ice residual below 4 × 10⁻¹⁶. No glacier depth guard 
 The [drainage diagnostic](../../backend/app/hydroclimate/hydrology.py) sums source
 volume at ice nodes without a finite route. These volumes are not measured losses.
 
-### Reproduction
+#### Reproduction
 
 Use the [#1227 probe](https://github.com/adubey/mantle-bloom/blob/fc2eeec27f0865ecacaac1763917ceee2de6ccd9/bin/debug/probe_lesson_sea_level.py)
 at `fc2eeec27` (same backend). Check compute capacity before each run. Set
@@ -52,7 +80,7 @@ but 10 glacier depth arrays differ. Initial channel fields and caches also
 differ. The ETOPO builder initializes rivers and ice during generation. This
 comparison establishes different initial conditions without isolating the cause.
 
-## Separate Earth at node density 2
+### Separate Earth at node density 2
 
 The [approved second test](https://github.com/adubey/mantle-bloom/issues/1436#issuecomment-8169435197)
 also fails drainage. Add `--node-density 2` to the build command above in a
@@ -81,7 +109,7 @@ No glacier guard fired in the four scenario runs.
 | Raw | `e55ef728e75be7ae5bbd9605f0c7747b8ea46e88f15148a72b13080b118e632c` |
 | Settled | `b5d62db4676768e8ae3aae92021042356892771b8e168e447a9975d8b2bedcb0` |
 
-## What the warning means
+### What the warning means
 
 The model searches for a path to the ice edge using water pressure and
 elevation beneath warm ice, and surface flow over cold ice. A cell with
@@ -107,7 +135,7 @@ that settlement interval**, not estimates of error in the net sea-level
 difference. The [earlier routing investigation](../issue1019/README.md)
 also distinguished delivery from finding a path to the margin.
 
-## Locating the missing paths
+### Locating the missing paths
 
 The [first-interval probe](../../bin/debug/probe_ice_sea_drainage.py) observes the
 existing diagnostic during the solve. It reproduced all four year-100 unresolved
