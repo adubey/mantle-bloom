@@ -83,3 +83,15 @@ def test_rain_and_release_arrive_once_before_river_storage_and_losses():
     assert ledger.input_m3 == 700.
     assert min(ledger.transit_loss_m3, ledger.ocean_export_m3, ledger.river_storage_m3) > 0
     assert ledger.residual_m3 == pytest.approx(0.)
+
+    # On the next interval the retained water is opening inventory, even
+    # if the reach dries out and sends all of it on to the sea.
+    prior = np.array([0., 0., ledger.river_storage_m3, 0.])
+    zeros = np.zeros(4)
+    following = h.route_river_reservoirs(
+        points, bed, ocean, np.array([-1, -1, 3, -1]), np.zeros(4, bool), zeros, zeros,
+        prior, zeros, 100., zeros, zeros,
+    ).ledger
+    assert following.input_m3 == following.final_storage_m3 == 0.
+    assert following.ocean_export_m3 == pytest.approx(ledger.river_storage_m3)
+    assert ledger.ocean_export_m3 + ledger.transit_loss_m3 + following.ocean_export_m3 == pytest.approx(700.)
