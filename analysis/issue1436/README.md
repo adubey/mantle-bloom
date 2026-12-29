@@ -3,9 +3,9 @@
 ## Qualified after the drainage fix
 
 After [#1444](https://github.com/adubey/mantle-bloom/pull/1444), a fresh seed-1
-ETOPO 2022 build at density 4 (`58d05865`) settled after 4,200 model years.
-The builder at `e1f8752e` checked every measurement in that history and ran
-all four experiments from the same opening level of 20.99223 m. The 800 ppm climate was
+ETOPO 2022 build at density 4 (`889a13fe`) settled after 4,200 model years.
+The builder checked every measurement in that history. All four experiments
+started at the same level of 20.99223 m. The 800 ppm climate was
 1.126 °C warmer. This table shows changes from the shared opening at year 1,000.
 
 | Interval (years) | CO₂ (ppm) | Sea (m) | Glacier water (km³) | Other stores (km³) | Liquid ocean (km³) |
@@ -32,7 +32,7 @@ See [lesson regeneration](../../docs/lessons.md) for commands.
 
 ### Default ETOPO build
 
-The original seed-1 Earth at node and climate density 4 **fails the drainage gate**.
+The original seed-1 Earth at node and climate density 4 **failed the drainage gate**.
 On engine `7efa8734` the 800 ppm ocean finishes higher by 0.665 m at 100-year
 intervals and 0.571 m at 250-year intervals. The reference itself moves −0.080 m
 and −0.124 m respectively. Every run includes water with no resolved route from
@@ -85,7 +85,7 @@ comparison establishes different initial conditions without isolating the cause.
 ### Separate Earth at node density 2
 
 The [approved second test](https://github.com/adubey/mantle-bloom/issues/1436#issuecomment-8169435197)
-also fails drainage. Add `--node-density 2` to the build command above in a
+also failed drainage. Add `--node-density 2` to the build command above in a
 separate directory. Keep climate density 4, seed 1, the same ETOPO grids and
 all other settings. The 61,518-node build settled at 10,000 model years.
 The last window changed lake water by 0.42% and ice by 0.23%.
@@ -117,16 +117,16 @@ The model searches for a path to the ice edge using water pressure and
 elevation beneath warm ice, and surface flow over cold ice. A cell with
 no path stays a terminal in that search. The solver passes water deposited
 there into ordinary ground routing at the same cell. The
-[no-margin test](../../backend/unit_tests/test_hydrology.py#L203)
+[historical no-margin test](https://github.com/adubey/mantle-bloom/blob/a539e366430a9ead034ef4776e5d6fcdefcc5454/backend/unit_tests/test_hydrology.py#L203)
 checks that handoff. Rain on ice and water released by ice both count.
 Cumulative unresolved volume cannot be subtracted from the ocean or
 converted directly into a sea-level error.
 
-Before teaching the lesson, identify the affected cells and distinguish
-cold surface sinks from disconnected warm ice. Trace their water through
-ground routing to its stores and measure the sensitivity of the paired
-gap to the handling of those cells. A different grid can change paths
-as well as the climate response. Neither grid qualifies under #1436.
+Neither grid qualified at that revision. The [investigation](../issue1438/README.md)
+traced the 25 sources to five depressions in cold ice. Each had an outlet that
+the ice search missed but the lake solver could use. The
+[spill routing fix](../issue1442/README.md) cleared all 56 checkpoints on
+the original saves. The fresh build above is the one used for the lesson.
 
 For scale, read the last settlement interval from the settled save's
 `hydrology_cache`. Divide `glacier_drainage.unresolved_m3` by
