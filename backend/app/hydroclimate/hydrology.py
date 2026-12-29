@@ -1122,6 +1122,55 @@ def _ice_surface_flow_target(
     return np.where(on_ice & has_lower, neighbor_idx[rows, col], ground_target).astype(np.int64)
 
 
+def _cold_exit_height(node, surface, on_ice, warm, targets, heights):
+    """Price the entire fixed cold path up to the margin or thawed handoff (#1442)."""
+    path = []
+    while node not in heights and on_ice[node] and not warm[node] and targets[node] >= 0:
+        path.append(node)
+        node = targets[node]
+    height = heights.get(node, surface[node])
+    for cell in reversed(path):
+        height = heights[cell] = max(surface[cell], height)
+    return height
+
+
+def _fill_cold_depressions(surface, on_ice, warm, neighbors, targets, levels):
+    """Attach stranded cold ice to the lowest reachable surface spill (#1442).
+
+    Only the unresolved subgraph is free to change. The first flood already
+    proved that each finite boundary cell drains. A cold boundary cell may
+    have a higher pass farther along its fixed route. Count that rise too.
+    """
+    missing = on_ice & ~warm & ~np.isfinite(levels)
+    if not missing.any():
+        return
+
+    # Neighbours are directed. Reverse only real edges, never the failed
+    # ground shortcuts. A thawed bed is a handoff only if it already drains.
+    upstream = {}
+    heights = {}
+    heap = []
+    for node in np.flatnonzero(missing):
+        for dest in neighbors[node]:
+            if missing[dest]:
+                upstream.setdefault(dest, []).append(node)
+            elif not on_ice[dest] or np.isfinite(levels[dest]):
+                exit_height = _cold_exit_height(dest, surface, on_ice, warm, targets, heights)
+                heapq.heappush(heap, (max(surface[node], exit_height), node, dest))
+
+    # Each proposed successor has already settled. This breaks flats without
+    # cycles, with node indices breaking ties independently of neighbour order.
+    while heap:
+        height, node, dest = heapq.heappop(heap)
+        if np.isfinite(levels[node]):
+            continue
+        levels[node] = height
+        targets[node] = dest
+        for other in upstream.get(node, ()):
+            if not np.isfinite(levels[other]):
+                heapq.heappush(heap, (max(height, surface[other]), other, node))
+
+
 def _glacier_water_targets(
     bed: np.ndarray,
     thickness: np.ndarray,
@@ -1133,11 +1182,12 @@ def _glacier_water_targets(
     points: np.ndarray | None = None,
     planet_radius_m: float = PLANET_RADIUS_KM * 1000.0,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Find acyclic routes to an ice margin and filled hydraulic potential in metres.
+    """Find acyclic routes to an ice margin and their ordering levels in metres.
 
-    Warm ice uses a minimax flood of hydraulic head. Cold ice contributes only its
-    ice-surface edge to the reverse search. A node without a route to a margin stays a
-    terminal, so its water remains accounted for in ground routing (#1019).
+    Warm ice uses a minimax flood of hydraulic head. Cold ice first contributes
+    its preferred surface or ground edge. Only stranded cold cells receive a
+    second flood, with levels measured on the ice surface. Disconnected ice
+    retains infinite levels and deposits water locally for ground routing.
     """
     from . import ice_sheet
 
@@ -1150,7 +1200,8 @@ def _glacier_water_targets(
     warm = on_ice & warm_based
     # Cold ice follows surface edges; head there only orders the shared flood.
     head = bed + (ice_sheet.RHO_ICE / ice_sheet.RHO_WATER) * thickness
-    cold_targets = _ice_surface_flow_target(bed + thickness, neighbor_idx, glacier_depth, ground_target)
+    surface = bed + thickness
+    cold_targets = _ice_surface_flow_target(surface, neighbor_idx, glacier_depth, ground_target)
     rows = np.repeat(np.arange(n), k)
     cold_nodes = np.flatnonzero(on_ice & ~warm & (cold_targets >= 0))
     reverse = coo_matrix(
@@ -1233,6 +1284,9 @@ def _glacier_water_targets(
     has_target = np.any(usable, axis=1)
     rows_with_target = np.flatnonzero(has_target)
     targets[rows_with_target] = neighbor_idx[rows_with_target, best_col[rows_with_target]]
+
+    # Freeze both warm and cold routes before repairing depressions (#1442).
+    _fill_cold_depressions(surface, on_ice, warm, neighbor_idx, targets, levels)
     return targets, levels
 
 
