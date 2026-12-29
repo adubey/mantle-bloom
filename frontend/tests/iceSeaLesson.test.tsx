@@ -70,6 +70,13 @@ it("warms once, preserves a prediction, and explores every recorded year of eith
   press("Lower");
   press("Next");
   slide(600);
+  const lines = document.querySelectorAll("polyline");
+  assert.equal(lines.length, 4);
+  for (const line of lines) {
+    const points = line.getAttribute("points")!.split(" ");
+    assert.equal(points[0], "0,50");
+    assert.deepEqual(points.map((p) => Number(p.split(",")[0])), [0, 10, 20, 30, 40, 50, 60]);
+  }
   assert.ok(button("Next").disabled);
   press("Back");
   assert.ok(screen.getByText("Lower"));
