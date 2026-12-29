@@ -205,7 +205,9 @@ solved levels, since lake and river stores and ice occupying ocean space also ma
 
 From a clean checkout after setup, choose a saves directory and check the compute
 budget before each run. The targeted build keeps both saves and the settlement
-history in its own subdirectory. A full release shares the initial Earth build and
+history in its own subdirectory. Keep `ice-sea-inputs.json` alongside them.
+It binds all three files to the preparation fingerprint captured before the build.
+The scenario builder rejects a missing or stale record. A full release shares the initial Earth build and
 settlement with the water lesson. Add `--new-etopo` to refresh the NOAA grids.
 
 ```sh

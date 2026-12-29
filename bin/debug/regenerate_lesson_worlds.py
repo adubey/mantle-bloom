@@ -36,6 +36,8 @@ Nothing is uploaded: the script ends by listing what is left to do by hand.
 from __future__ import annotations
 
 import argparse
+import hashlib
+import json
 import os
 from pathlib import Path
 import shutil
@@ -66,6 +68,7 @@ MELTING_WORLD = {"seed": 1789257378, "steps_myr": 120}
 MELTING_SAVE = "melting-lesson.bloom"
 MELTING_APPROVED = ROOT / "analysis" / "issue1219" / "approved_sites.json"
 ICE_SEA = "ice-sea"
+ICE_INPUTS = "ice-sea-inputs.json"
 TARGETS = (MELTING, *lesson_params.WATER_PLANETS, ICE_SEA)
 EARTH_HISTORY = f"{Path(SETTLED_SAVES['earth']).stem}.settle.json"
 
@@ -177,6 +180,18 @@ def _install_melting(work: Path, saves: Path, data_dir: Path, public_dir: Path) 
             old.unlink()
 
 
+def _build_steps(planets, cache, work, run):
+    # Only this workflow witnesses the fresh Earth build and settlement. The standalone
+    # scenario builder must not stamp an earlier input bundle with today's engine (#1436).
+    stamp = lesson_ice_sea.engine_input_fingerprint(ROOT) if ICE_SEA in planets else None
+    for command in plan(planets, cache, work):
+        if Path(command[1]).name == "build_ice_sea_lesson.py":
+            inputs = (source_save("earth"), SETTLED_SAVES["earth"], EARTH_HISTORY)
+            hashes = {name: hashlib.sha256((work / name).read_bytes()).hexdigest() for name in inputs}
+            (work / ICE_INPUTS).write_text(json.dumps({"engine_input": stamp, "sha256": hashes}) + "\n")
+        run(command, ROOT)
+
+
 def regenerate(planets: list[str], saves: Path, cache: Path, work: Path, data_dir: Path, run, *,
                public_dir: Path | None = None) -> None:
     """Run the plan, then install the saves and datasets and repaint the pictures. `run(command, cwd)` raises on
@@ -184,8 +199,7 @@ def regenerate(planets: list[str], saves: Path, cache: Path, work: Path, data_di
     write into the checkout by omission."""
     if MELTING in planets and public_dir is None:
         raise ValueError("building the melting lesson needs public_dir")
-    for command in plan(planets, cache, work):
-        run(command, ROOT)
+    _build_steps(planets, cache, work, run)
     saves.mkdir(parents=True, exist_ok=True)
     water = _water(planets)
     if MELTING in planets:
@@ -195,7 +209,7 @@ def regenerate(planets: list[str], saves: Path, cache: Path, work: Path, data_di
         destination = saves / ICE_SEA
         destination.mkdir(exist_ok=True)
         name = lesson_ice_sea.DATA_PATH.name
-        files = [(work / item, destination / item) for item in (source_save("earth"), SETTLED_SAVES["earth"], EARTH_HISTORY)]
+        files = [(work / item, destination / item) for item in (source_save("earth"), SETTLED_SAVES["earth"], EARTH_HISTORY, ICE_INPUTS)]
         _replace_together([*files, (work / name, data_dir / name)])
     water_saves = [name for name in kept_saves(planets) if name != MELTING_SAVE]
     for name in water_saves + [f"{Path(SETTLED_SAVES[planet]).stem}.settle.json" for planet in water]:
@@ -224,7 +238,7 @@ def follow_up(planets: list[str], saves: Path) -> str:
     tests = ["unit_tests/test_lesson_melting.py"] if MELTING in planets else []
     if ICE_SEA in planets:
         tests.append("unit_tests/test_lesson_ice_sea*.py")
-        lines.append(f"  keep the two input saves and settlement record in {saves / ICE_SEA}")
+        lines.append(f"  keep the input saves, settlement record and fingerprint file in {saves / ICE_SEA}")
     if _water(planets):
         tests += ["unit_tests/test_lesson_water.py", "unit_tests/test_lesson_water_map.py"]
     lines.append(f"  cd backend && .venv/bin/python -m pytest {' '.join(tests)}")

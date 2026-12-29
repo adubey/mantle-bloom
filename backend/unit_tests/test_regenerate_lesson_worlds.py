@@ -1,6 +1,7 @@
 """`bin/debug/regenerate_lesson_worlds.py` (#1220): it must cover every stored lesson world, in an order that leaves
 the repository unchanged when a step fails. The engine steps themselves are replaced by a fake."""
 
+import json
 from pathlib import Path
 import sys
 
@@ -198,3 +199,31 @@ def test_ice_sea_isolated_refresh_rolls_back_on_install_failure(tmp_path, monkey
     assert [_script(c) for c in calls] == ["build_earth_save.py", "settle_water_world.py", "build_ice_sea_lesson.py"]
     assert dataset.read_text() == (saves / "ice-sea" / regen.EARTH_HISTORY).read_text() == "new"
     assert shared.read_text() == "old"
+
+def test_previous_earth_cannot_be_recertified_after_a_preparation_change(tmp_path, monkeypatch):
+    import build_ice_sea_lesson as builder
+
+    work = tmp_path / "work"
+    work.mkdir()
+    raw, saved, history = [work / name for name in (regen.source_save("earth"), regen.SETTLED_SAVES["earth"], regen.EARTH_HISTORY)]
+    stamp = "a" * 64
+    monkeypatch.setattr(regen.lesson_ice_sea, "engine_input_fingerprint", lambda root: stamp)
+
+    def run(command, cwd):
+        if _script(command) == "build_ice_sea_lesson.py":
+            return
+        _fake_run([])(command, cwd)
+        if _script(command) == "settle_water_world.py":
+            history.write_text("{}")
+
+    regen._build_steps(["ice-sea"], tmp_path, work, run)
+    record = json.loads((work / regen.ICE_INPUTS).read_bytes())
+    assert record["engine_input"] == stamp
+    assert set(record["sha256"]) == {raw.name, saved.name, history.name}
+    stamp = "b" * 64
+    with pytest.raises(ValueError, match="stale"):
+        builder.build(raw, saved, history)
+    stamp = "a" * 64
+    raw.write_bytes(b"different")
+    with pytest.raises(ValueError, match="mismatched"):
+        builder.build(raw, saved, history)

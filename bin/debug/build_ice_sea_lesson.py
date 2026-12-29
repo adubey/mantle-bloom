@@ -138,9 +138,18 @@ def experiment(saved, total):
 
 
 def build(raw_path, save_path, history_path):
-    report = json.loads(history_path.read_bytes())
+    from regenerate_lesson_worlds import ICE_INPUTS
+
+    history = history_path.read_bytes()
+    report = json.loads(history)
     saved = save_path.read_bytes()
     raw = raw_path.read_bytes()
+    stamp = lesson.engine_input_fingerprint(ROOT)
+    inputs = ((raw_path, raw), (save_path, saved), (history_path, history))
+    expected = {path.name: hashlib.sha256(payload).hexdigest() for path, payload in inputs}
+    record = history_path.with_name(ICE_INPUTS)
+    if not record.exists() or json.loads(record.read_bytes()) != {"engine_input": stamp, "sha256": expected}:
+        raise ValueError("stale or mismatched Earth inputs, regenerate the ice and sea lesson")
     check_history(report, raw, saved)
     if (report["source_save"], report["settled_save"]) != (raw_path.name, save_path.name):
         raise ValueError("settlement record names different saves")
@@ -151,7 +160,6 @@ def build(raw_path, save_path, history_path):
         "raw_name": raw_path.name, "raw_sha256": report["source_sha256"],
         "settled_years": int(report["years"]), "rule": report["rule"],
     }
-    stamp = lesson.engine_input_fingerprint(ROOT)
     data = {
         "schema": 1, "prepared": datetime.now(timezone.utc).date().isoformat(),
         "engine_revision": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
