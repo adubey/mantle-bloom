@@ -30,7 +30,23 @@ The D1–D8 behavior remains in production and its current description in `docs/
 of truth. Ice-age forcing remains outside this RFC's acceptance scope by the owner's
 2026-11-15 decision. The long-step per-step glacier-ledger residual is separate follow-up
 [#852](https://github.com/adubey/mantle-bloom/issues/852); the accepted averaged ledger
-criterion is met, and #852 is not a child issue of this RFC.
+criterion is met, and #852 is not a child issue of this RFC. See the
+[subsequent hold correction](#glacier-hold-follow-up).
+
+### Glacier hold follow-up
+
+On 2026-12-29, [#852](https://github.com/adubey/mantle-bloom/issues/852)
+documented an exception to D2's hold. A fixed stock requires losses to balance
+incoming snow. The march scales the window's ice losses to match accumulation,
+leaving bare snowmelt independent. If accumulation is positive with zero loss,
+or the multiplier is nonfinite, it continues normal substeps and retries,
+even past the Max setting. Otherwise a closed ice ledger can conceal snow
+missing from the ice but still counted as retained water.
+
+The [verification](../analysis/issue852/README.md) found both per-step residual
+ratios below 0.1% on 20 measured steps across the two reference saves. Neither
+save exposed the zero-loss case. A synthetic cold sheet did. This bounded check
+leaves the original averaged acceptance criterion and substep ceiling unchanged.
 
 ## Revision note
 
@@ -601,7 +617,8 @@ sliding speed (`ICE_SLIDING_FRACTION` = 0.7 of it; `_diagnose_flow`). Till rides
 ice-surface flow (`hydrology._ice_surface_flow_target`). Under D1 these velocities become
 physical m/yr.
 
-**Settling and hold.** Substeps start at 250 yr (below). Every 30 substeps (a window of
+**Settling and hold.** See the [later correction to hold accounting](#glacier-hold-follow-up)
+for the exception to this design. Substeps start at 250 yr (below). Every 30 substeps (a window of
 15 settle pairs) the march compares the window-mean depth fields of the last two windows
 (area-weighted L1 change as a fraction of the ice). While that change shrinks by a ratio
 r < 1, the change still to come is projected as D·r/(1−r); otherwise it is D times the

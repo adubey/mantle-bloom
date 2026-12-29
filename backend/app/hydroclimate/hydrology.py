@@ -1597,6 +1597,20 @@ class _MarchStop:
     last_refusal: int = 0
     refused_pair: bool = False
     user_capped: bool = False
+    final_hold_loss_factor: float | None = None
+
+    def refuse(self, substeps: int, pair: bool) -> None:
+        # A pair, the watch and a jump can all request a hold on one interval.
+        self.refused_pair |= pair
+        if substeps == self.last_refusal:
+            return
+        self.refused += 1
+        self.last_refusal = substeps
+        if substeps == self.limit:
+            _logger.warning(
+                "glacier march cannot balance snow at glacier_max_substeps=%d; "
+                "continuing until the ice can be held or the step ends", self.limit,
+            )
 
     def should_hold(
         self, recent: deque[tuple], watch: _SettleWatch, substeps: int, remaining: float,
@@ -1608,19 +1622,12 @@ class _MarchStop:
         settled = (pair or observed) and bed_cut <= MARCH_RESOLVE_MAX_BED_CUT_M
         if not (capped or settled):
             return False
-        if _project_hold(list(recent)[-watch.hold_window:], remaining) is None:
-            # Both the pair and the watch can request a hold on the same interval.
-            self.refused_pair |= pair
-            if substeps == self.last_refusal:
-                return False
-            self.refused += 1
-            self.last_refusal = substeps
-            if substeps == self.limit:
-                _logger.warning(
-                    "glacier march cannot balance snow at glacier_max_substeps=%d; "
-                    "continuing until the ice can be held or the step ends", self.limit,
-                )
+        projection = _project_hold(list(recent)[-watch.hold_window:], remaining)
+        if projection is None:
+            self.refuse(substeps, pair)
             return False
+        # A trace loss after a refusal can receive a large multiplier (#852).
+        self.final_hold_loss_factor = projection[2]
         self.user_capped = capped and not settled
         if self.user_capped and bed_cut > MARCH_RESOLVE_MAX_BED_CUT_M:
             _logger.warning(
@@ -1762,7 +1769,8 @@ def _march_substep_reference(
 
 def _try_bed_budget_jump(
     cost,
-    stop_on_settle: bool,
+    stop: _MarchStop,
+    substeps: int,
     settled: int,
     watch_settled: bool,
     watch,
@@ -1789,7 +1797,7 @@ def _try_bed_budget_jump(
     from . import ice_sheet
 
     if (
-        not stop_on_settle
+        not stop.enabled
         or cost.bed_budget_max_cut_m <= 0.0
         or not recent
         or remaining <= 1e-6
@@ -1801,7 +1809,10 @@ def _try_bed_budget_jump(
         window, remaining, sub, cost.bed_budget_max_cut_m, multiplier,
         ocean_mask, cover_remaining, substrate_headroom, areas=areas,
     )
-    if dt_jump <= 0.0 or u_mean is None or _project_hold(window, dt_jump) is None:
+    if dt_jump <= 0.0 or u_mean is None:
+        return 0.0, None, None
+    if _project_hold(window, dt_jump) is None:
+        stop.refuse(substeps, settled >= ice_sheet.MARCH_SETTLE_PATIENCE)
         return 0.0, None, None
     h_rel, h_sm, h_bsm, h_calv = _hold_remainder(window, dt_jump, ledger_total, frozen)
     ice_release_total += h_rel
@@ -2235,7 +2246,7 @@ def _march_glacier(
             break
         frozen = [frozen_land_total, frozen_ocean_retained_total, frozen_retained_total, frozen_bare_melted_total]
         dt_jump, j_test, j_period = _try_bed_budget_jump(
-            cost, stop_on_settle, settled, watch_settled, watch, recent, years - elapsed, sub,
+            cost, stop, substeps, settled, watch_settled, watch, recent, years - elapsed, sub,
             world.glacier_erosion_multiplier, ocean_mask, cover_remaining, substrate_headroom,
             craton_keep, areas, raw_abrasion_depth, abrasion_depth, working_elevation, ledger_total, frozen,
             ice_release_total, surface_melt_total, bare_snowmelt_total, calved_total,
@@ -2304,6 +2315,7 @@ def _march_glacier(
         "substeps": substeps, "marched_years": elapsed - held_jump_years, "held_years": total_held_years,
         "settled": settle_diagnostic_fired,
         "refused_holds": stop.refused,
+        "final_hold_loss_factor": stop.final_hold_loss_factor,
         "capped_by": "max" if stop.user_capped else ("cost" if capped else None),
         "settle_test": watch.settled_by or ("pair" if pair_fired else ever_settle_test),
         "period": watch.period if watch.settled_by == "recurrence" else ever_period,
@@ -2320,9 +2332,10 @@ def _march_glacier(
         "bed_budget_jumps": bed_budget_jumps,
     })
     _logger.info(
-        "glacier march: %d substeps, %.0f marched + %.0f held of %.0f yr, settled=%s, last_change=%s",
+        "glacier march: %d substeps, %.0f marched + %.0f held of %.0f yr, settled=%s, last_change=%s, "
+        "refused_holds=%d, final_hold_loss_factor=%s",
         substeps, elapsed - held_jump_years, total_held_years, years,
-        settle_diagnostic_fired, last_change,
+        settle_diagnostic_fired, last_change, stop.refused, stop.final_hold_loss_factor,
     )
     ice.calved_m3 = calved_total
     ice.ice_release_depth_m = ice_release_total

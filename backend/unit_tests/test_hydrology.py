@@ -759,9 +759,11 @@ def test_user_limit_retries_until_the_trailing_window_can_balance():
     assert not stop.should_hold(recent, watch, 2, 750., 0., pair=True)
     assert not stop.should_hold(recent, watch, 2, 750., 0., pair=True, observed=True)
     assert stop.refused == 1 and not stop.user_capped
-    recent.append(_hold_input(1., 0.5))
+    assert stop.final_hold_loss_factor is None
+    recent.append(_hold_input(1., 1.e-6))
     assert stop.should_hold(recent, watch, 3, 500., 0., pair=False)
     assert stop.user_capped and stop.refused_pair
+    assert stop.final_hold_loss_factor == pytest.approx(1.e6)
 
 
 def test_hold_remainder_closes_ice_stock_and_preserves_bare_snowmelt():

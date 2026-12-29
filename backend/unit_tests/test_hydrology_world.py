@@ -1961,6 +1961,20 @@ def test_zero_loss_declines_watch_and_bed_budget_jump(monkeypatch):
 
 
 @pytest.mark.usefixtures("march_glaciers")
+def test_refused_bed_jump_counts_even_when_bed_cut_prevents_an_ordinary_hold(monkeypatch):
+    monkeypatch.setattr(ice_sheet, "MARCH_COST", ice_sheet.MarchCost(bed_budget_max_cut_m=5.))
+    monkeypatch.setattr(ice_sheet, "MARCH_SETTLE_TOLERANCE", 100.)
+    monkeypatch.setattr(hydrology, "_apply_march_abrasion", lambda *args: 0.025)
+    w = _flow_line_march_world()
+    hydrology.compute_hydrology(w, np.full(12, 10.), np.full(12, -60.), years=2750.)
+    entry = ice_sheet.MARCH_LOG[-1]
+    assert entry["settle_test"] == "pair"
+    # Pairs settle at interval 8. Only intervals 8, 9 and 10 have time left to jump.
+    assert entry["refused_holds"] == 3
+    assert entry["bed_budget_jumps"] == 0 and entry["held_years"] == 0.
+
+
+@pytest.mark.usefixtures("march_glaciers")
 def test_glacier_step_years_and_stop_mode_resolve_vs_exhaust():
     # #999: glacier_step_years sets the march substep length, and glacier_stop_mode="resolve"
     # stops early once settled and holds the remainder with a closed ice ledger, whereas

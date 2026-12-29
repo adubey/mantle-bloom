@@ -16,8 +16,10 @@ the march checks the selected window before it freezes the ice depth. If
 snow accumulates without a loss to balance it, the ice keeps moving. The
 same check protects bed-budget jumps and rejects nonfinite loss scaling.
 Bare snowmelt stays separate. Small positive losses can still receive a
-large finite multiplier. Changing that policy would require an accuracy
-criterion beyond the conservation check here.
+large finite multiplier, particularly at the first melt after a refusal.
+The march log records `refused_holds` and the final hold's multiplier
+(`final_hold_loss_factor`) to help identify this case. Changing that policy
+would require an accuracy criterion beyond the conservation check here.
 
 The direct test now rejects the 10 m³ ice / 9.17 m³ water projection before
 either account changes. In a cold 12-node world with matched precipitation,
@@ -26,9 +28,9 @@ The fix advances all eleven 250-year intervals. Retained water matches
 the water equivalent of ice accumulation within 1e-10 relative, and the
 land-water and glacier-meltwater accounts close to that tolerance. Over
 100 kyr with lighter snowfall, limits of 1 and 40 produce exactly the same
-depth, ice ledger, frozen precipitation and solve count as Exhaust. A user
-limit can therefore cost as much as a full march on a persistently cold
-sheet. The solver warns when it continues past the limit.
+depth, ice ledger, frozen precipitation and solve count as Exhaust. Both
+Resolve and Max can cost as much as a full march on a persistently cold
+sheet. The solver warns when it continues past the user limit in Max.
 
 The two production comparisons below each start from the warmed bytes
 identified in [results.json](results.json). Run the current driver with the
@@ -36,16 +38,22 @@ identified in [results.json](results.json). Run the current driver with the
 and backend. Compare `depth` and `areas` in the two `parity.npz` files by
 bytes and compare `ledger`, `frozen`, `sea_m` and `substeps` in the corresponding
 `parity.json` steps by value. All matched exactly. Neither world requested
-an unsafe hold. These comparisons check for unintended changes elsewhere.
+an unsafe hold. The [paired records](parity.json) include SHA-256 hashes
+of the depth and area bytes. To reproduce them, put each arm's captures
+under `fix/{baseline,candidate}/{997,910}/` and run
+`backend/.venv/bin/python bin/debug/score_852_ice.py "$out/fix" --parity`.
+These comparisons check for unintended changes elsewhere.
 The synthetic tests above exercise the fix.
 
 | Seed | Substeps in both | Held years in both | Ice residual in both (m³) | Time (s), main → fix | Peak RSS (GB), main → fix |
 |---|---:|---:|---:|---:|---:|
-| 997271774 | 228 | 0 | +1,536 | 36.40 → 34.44 | 1.48 → 1.53 |
-| 910211954 | 213 | 0 | −2,592 | 35.69 → 36.91 | 1.35 → 1.74 |
+| 997271774 | 228 | 0 | +1,536 | 34.77 → 35.09 | 1.53 → 1.59 |
+| 910211954 | 213 | 0 | −2,592 | 35.71 → 37.18 | 1.85 → 1.30 |
 
-Times are single samples. The rest of this report and the checked-in
-JSON describe the earlier investigation on `a6e19703`, before this fix.
+Times are single samples from the repeat after review. The driver checked
+every element of the ice depth, release, surface melt, bare melt and calving
+fields in these four runs. The rest of this report and the checked-in
+`results.json` describe the earlier investigation on `a6e19703`, before this fix.
 
 ## Pre-fix results at 100 kyr
 
@@ -101,7 +109,12 @@ See [per-step records](results.json) for the individual values and controls.
 | 910 | 250 kyr | 1/1 | 2.36e-13 | 6.36e-16 | 46.27 | 1.65 |
 | 910 | 1 Myr | 1/1 | 2.81e-13 | 2.05e-16 | 131.09 | 1.80 |
 
-The recorded stocks and fluxes were finite and nonnegative. Area-integrated
+The recorded ledger values and field minima were finite and nonnegative.
+These historical captures did not check each element before reducing the
+arrays. A finite minimum can hide an infinity or a NaN in another field.
+The updated driver rejects invalid elements before reducing the depth,
+release, melt and calving fields, including the held flows. The
+`fields_checked` flag distinguishes the new captures. Area-integrated
 depth matched closing ice within 3.60e-16 relative. Daily accumulation is a
 small denominator, which pushed the daily ratio above the forecast despite
 at most 16 m³ absolute error. No result approached the replication threshold.

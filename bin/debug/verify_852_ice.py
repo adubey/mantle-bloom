@@ -29,6 +29,14 @@ def loss(ledger):
     return sum(getattr(ledger, k) for k in LOSS)
 
 
+def checked_minimum(*fields):
+    """A finite minimum alone cannot exclude infinity or NaN in another array."""
+    for index, field in enumerate(fields):
+        if not np.isfinite(field).all() or np.any(field < 0):
+            raise ValueError(f"negative or nonfinite ice field at index {index}")
+    return float(min(a.min() for a in fields))
+
+
 def audit_hold(real, recent, remaining, ledger, frozen, areas, records):
     scale = remaining / sum(r[0] for r in recent)
     projected = sum(r[5].accumulation_m3 * scale for r in recent)
@@ -38,6 +46,7 @@ def audit_hold(real, recent, remaining, ledger, frozen, areas, records):
     closing = recent[-1][5].closing_m3
     before = ledger.residual_m3 + ledger.closing_m3 - closing
     out = real(recent, remaining, ledger, frozen)
+    minimum = checked_minimum(*out)
     change = {k: getattr(ledger, k) - v for k, v in start.items()}
     booked = change["accumulation_m3"]
     booked_loss = sum(change[k] for k in LOSS)
@@ -56,7 +65,7 @@ def audit_hold(real, recent, remaining, ledger, frozen, areas, records):
         raw_gap_water_m3=frozen[2] - retained - TO_WATER * projected,
         added_gap_water_m3=TO_WATER * (projected - booked),
         zero_loss=bool(projected > 0 and projected_loss == 0),
-        min_field=float(min(a.min() for a in out)),
+        min_field=minimum,
         fields_m3=fields,
     ))
     return out
@@ -90,13 +99,16 @@ def measure(w, years, state, holds):
     led = ice.ledger
     log = ice_sheet.MARCH_LOG[-1]
     depth = np.asarray(h.glacier_depth, dtype=float)
+    min_depth = checked_minimum(depth)
+    min_flux = checked_minimum(
+        ice.ice_release_depth_m, ice.surface_melt_depth_m, ice.bare_snowmelt_depth_m, ice.calved_m3,
+    )
     areas = state["areas"]
     record = dict(
         years=years, wall_s=wall, sea_m=float(w.sea_level_m), ledger=vars(led).copy(),
         frozen=vars(ice.frozen_precipitation).copy(), refused=log.get("refused_holds", 0),
         residual_m3=led.residual_m3, integrated_m3=float(depth @ areas),
-        min_depth_m=float(depth.min()), min_flux=float(min(a.min() for a in (
-            ice.ice_release_depth_m, ice.surface_melt_depth_m, ice.bare_snowmelt_depth_m, ice.calved_m3))),
+        min_depth_m=min_depth, min_flux=min_flux, fields_checked=True,
         holds=list(holds), substeps=log["substeps"], held_years=log["held_years"],
         settled=log["settled"], nodes=len(depth),
     )
