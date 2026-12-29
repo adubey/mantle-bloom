@@ -51,7 +51,7 @@ With the fix the same 4.714 survives at 100 Myr. The other 1.286 is reported as 
 | Columns end below 11 km | All clipped, M = 0 | `test_shear_clips_everything_or_nothing_below_the_oceanic_reference` |
 | Slip under a node spacing | Nothing moves | `test_shear_moves_plateau_only_once_slip_reaches_another_node` |
 | Overlapping or separate faults | No transfer between zones | `test_shear_keeps_plateau_within_its_own_fault_zone` |
-| Continental hosts in the footprint | P removed from them | `test_shear_drops_plateau_carried_onto_continental_hosts` |
+| Continental hosts in the footprint | P moved off them, within the zone | `test_shear_moves_plateau_off_continental_hosts_within_its_zone` |
 
 ## Writer inventory
 
@@ -83,3 +83,15 @@ Two defects in the topology bracket of `world.step_world_progress` were found in
 and are not fixed here: a failed rift's `thinned_m3` booking is counted again in
 `topology_removed_m3`, and merge remapping can leave P above the column's excess with no
 audit until erosion.
+
+## Replay (registered before running)
+
+`bin/debug/fault_buoyant_replay.py`, five 1 Myr steps of `melting-lesson.bloom` (120 Myr,
+5,280 plateau cells), on `b11f374c` and on the branch.
+
+- Expected: on `main`, plateau volume changes across `update_faults` with nothing booked, or
+  its mean date moves. On the branch the unbooked change is zero to 1e-9 of the volume.
+- Primary metric: unbooked volume change across fault processing. Threshold: 1e-9 of the
+  plateau volume on the branch.
+- Secondary: mean emplacement date, docked volume, median step time (investigate over 5%).
+- Trajectories may differ afterwards, because the docking draw keys on the date.
