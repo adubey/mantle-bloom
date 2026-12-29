@@ -36,7 +36,7 @@ A plateau is remembered as part of its column, together with the date it erupted
 - **Faults that push columns up and down** move only the plateau rock a thinned column can no longer hold, into the columns that grew.
 - **Plate merges** give each new cell its own rock first, then top it up with mixed-age rock from the rest of the absorbed plate.
 
-On faults, whatever still has nowhere to go is dropped and written into the plateau account as lost. The full list of rules is in [RFC 0007](../../rfc/0007-mantle-plumes-and-plateaus.md).
+On faults, whatever still has nowhere to go is dropped and written into the plateau account as lost. [RFC 0007](../../rfc/0007-mantle-plumes-and-plateaus.md) describes a plateau's whole life.
 
 The plumes map shows where this heat reaches the surface. On this imported Earth the map is quiet. On a world grown by the model, hot spots mark active plumes and the plateaus they built.
 

@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """What fault processing does to plateau crust over a few steps of a saved world (issue #838).
 
-For each step it brackets `faults.update_faults`: plateau volume before and after, what the
-buoyant ledger booked as clipped inside the bracket (the difference is unbooked), and the
-volume-weighted emplacement date of the surviving plateau on either side. Run it from the
-tree under test (it imports that tree's `backend/app`):
+For each step it brackets the whole fault phase (`faults.update_faults` and the
+`fault_relief` audit after it): plateau volume before and after, what the buoyant ledger
+booked as clipped by phase (the difference is unbooked), the volume-weighted emplacement
+date either side, and how many plateau cells the faults changed. A step with no changed
+cells measured only runtime. Run it from the tree under test (it imports that tree's
+`backend/app`; copy it into a baseline tree that lacks it):
 
     backend/.venv/bin/python bin/debug/fault_buoyant_replay.py <save> [--steps 5] [--myr 1]
 """
@@ -34,8 +36,56 @@ def totals(world) -> tuple[float, float]:
     return volume, moment
 
 
-def clipped(world) -> float:
-    return terranes.ensure_ledger(world)["plume_head"]["clipped_m3"]
+def account(world, name: str) -> float:
+    return terranes.ensure_ledger(world)["plume_head"][name]
+
+
+def by_phase(world) -> dict[str, float]:
+    return dict(account(world, terranes.CLIPPED_BY_PHASE))
+
+
+def plateau_cells(world) -> dict[int, np.ndarray]:
+    return {plate.plate_id: plate.collect("plateau_crust_m").copy() for plate in world.plates}
+
+
+def date_myr(volume: float, moment: float) -> float:
+    return moment / volume / 1e6 if volume > 0.0 else float("nan")
+
+
+class FaultPhase:
+    """Measures across `update_faults` and the fault audit that follows it (absent on a
+    tree without the audit, where the bracket closes after the faults)."""
+
+    def __init__(self):
+        self.rows = []
+        self.real_faults, self.real_audit = faults.update_faults, terranes.audit_world
+        faults.update_faults, terranes.audit_world = self.faults, self.audit
+        self.opened = None
+
+    def faults(self, world, years):
+        self.close(world)
+        self.opened = (totals(world), by_phase(world), plateau_cells(world))
+        self.real_faults(world, years)
+        cells = self.opened[2]
+        changed = sum(
+            int(np.count_nonzero(plate.collect("plateau_crust_m") != cells[plate.plate_id])) for plate in world.plates
+        )
+        self.opened = (*self.opened[:2], changed)
+
+    def audit(self, world, phase, *args):
+        booked = self.real_audit(world, phase, *args)
+        if phase == "fault_relief":
+            self.close(world)
+        return booked
+
+    def close(self, world):
+        if self.opened is None:
+            return
+        before, phases, changed = self.opened
+        booked = {name: value - phases.get(name, 0.0) for name, value in by_phase(world).items()}
+        booked = {name: value for name, value in booked.items() if value}
+        self.rows.append((before, totals(world), booked, changed))
+        self.opened = None
 
 
 def main() -> None:
@@ -45,33 +95,25 @@ def main() -> None:
     parser.add_argument("--myr", type=float, default=1.0)
     args = parser.parse_args()
     world = persistence.load_world_bytes(args.save.read_bytes())
-    real = faults.update_faults
-    brackets = []
-
-    def measured(target, years):
-        before, booked = totals(target), clipped(target)
-        real(target, years)
-        brackets.append((before, totals(target), clipped(target) - booked))
-
-    faults.update_faults = measured
-    start = totals(world)
+    phase = FaultPhase()
+    start, docked = totals(world), account(world, "docked_m3")
     seconds = []
     for _ in range(args.steps):
         tick = time.perf_counter()
         step_world(world, args.myr * 1e6)
         seconds.append(time.perf_counter() - tick)
+        phase.close(world)  # a tree with no fault audit
 
-    ledger = terranes.ensure_ledger(world)["plume_head"]
-    print(f"start plateau {start[0]:.6e} m3, date {start[1] / start[0] / 1e6:.3f} Myr")
-    for step, ((v0, m0), (v1, m1), booked) in enumerate(brackets, 1):
+    print(f"start plateau {start[0]:.6e} m3, moment {start[1]:.6e}, date {date_myr(*start):.3f} Myr")
+    for step, ((v0, m0), (v1, m1), booked, changed) in enumerate(phase.rows, 1):
         print(
-            f"step {step} faults: {v0:.6e} -> {v1:.6e} m3, booked {booked:.3e}, unbooked {v0 - v1 - booked:.3e}, "
-            f"date {m0 / v0 / 1e6:.4f} -> {m1 / v1 / 1e6:.4f} Myr"
+            f"step {step} faults: {changed} cells changed, {v0:.6e} -> {v1:.6e} m3, booked "
+            f"{ {name: f'{value:.3e}' for name, value in booked.items()} }, "
+            f"unbooked {v0 - v1 - sum(booked.values()):.3e}, date {date_myr(v0, m0):.4f} -> {date_myr(v1, m1):.4f} Myr"
         )
     end = totals(world)
-    print(f"end plateau {end[0]:.6e} m3, date {end[1] / end[0] / 1e6:.3f} Myr")
-    print(f"clipped {ledger['clipped_m3']:.3e} by phase {ledger['clipped_by_phase']}")
-    print(f"docked {ledger['docked_m3']:.3e}  median step {np.median(seconds):.2f} s")
+    print(f"end plateau {end[0]:.6e} m3, moment {end[1]:.6e}, date {date_myr(*end):.3f} Myr")
+    print(f"docked delta {account(world, 'docked_m3') - docked:.3e}  median step {np.median(seconds):.2f} s")
 
 
 if __name__ == "__main__":

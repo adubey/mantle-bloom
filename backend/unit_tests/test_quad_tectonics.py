@@ -37,6 +37,8 @@ from app.sparse_quad_patch import (
 )
 from app.world import World
 
+from .quad_fixtures import assert_dated
+
 DENSITY = 0.5
 SPACING = line_spacing_rad(DENSITY)
 N = cells_per_face_edge(SPACING)
@@ -1987,15 +1989,8 @@ def test_docking_patch_joins_donors_minus_lower_crust_loss(monkeypatch):
     assert hc_after == pytest.approx(hc_before - lost_vol - foundered, rel=1e-9)
     residual = terranes.balance_residual(ledger, terranes.world_live_volumes_m3(world))
     assert residual["plume_head"] == pytest.approx(0.0, abs=1e-9 * emplaced)
-    _assert_dated(a, 49_000_000.0)
+    assert_dated(a, 49_000_000.0)
     assert ledger["plume_head"]["unattributed_m3"] == 0.0
-
-
-def _assert_dated(plate, years):
-    """Whatever plateau a plate still holds is dated `years`, and nothing else carries a
-    moment: the date travelled with the material (issue #838)."""
-    plateau, moment = plate.collect("plateau_crust_m"), plate.collect("buoyant_crust_time_m_yr")
-    np.testing.assert_allclose(moment, plateau * years, rtol=1e-9, atol=1.0)
 
 
 def test_subducting_patch_books_whole(monkeypatch):
@@ -2016,7 +2011,7 @@ def test_subducting_patch_books_whole(monkeypatch):
     assert _buoyant_live(a) == pytest.approx(tracer_before - consumed_vol, rel=1e-9)
     residual = terranes.balance_residual(ledger, terranes.world_live_volumes_m3(world))
     assert residual["plume_head"] == pytest.approx(0.0, abs=1e-9 * emplaced)
-    _assert_dated(a, 50_000_000.0)
+    assert_dated(a, 50_000_000.0)
 
 
 def test_young_thick_patch_docks_and_old_thin_patch_subducts():
@@ -2172,7 +2167,7 @@ def test_rift_stretch_transfers_buoyant_crust_live_without_booking():
     assert _buoyant_live(a) == pytest.approx(emplaced, rel=1e-9)
     residual = terranes.balance_residual(ledger, terranes.world_live_volumes_m3(world))
     assert residual["plume_head"] == pytest.approx(0.0, abs=1e-9 * emplaced)
-    _assert_dated(a, 90_000_000.0)
+    assert_dated(a, 90_000_000.0)
 
 
 def test_rift_melt_donor_books_reset_only_on_the_retained_share():
@@ -2204,7 +2199,7 @@ def test_rift_melt_donor_books_reset_only_on_the_retained_share():
     assert _buoyant_live(a) + ledger["plume_head"]["reset_m3"] == pytest.approx(emplaced, rel=1e-9)
     residual = terranes.balance_residual(ledger, terranes.world_live_volumes_m3(world))
     assert residual["plume_head"] == pytest.approx(0.0, abs=1e-9 * emplaced)
-    _assert_dated(a, 90_000_000.0)
+    assert_dated(a, 90_000_000.0)
 
 
 def test_audit_world_holds_tracers_to_columns_and_books_phase():

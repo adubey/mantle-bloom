@@ -30,6 +30,8 @@ from app.sparse_quad_patch import (
 from app.torque import shift_plates_quasistatic
 from app.world import generate_world
 
+from .quad_fixtures import assert_dated
+
 N = 12
 
 
@@ -415,13 +417,6 @@ def test_coarsen_applies_every_field_policy_and_conserves_extensive_integrals():
     assert np.all(plate.collect("volcano_active_years_remaining") == 7.0)
 
 
-def _assert_dated(plate, years):
-    """Whatever plateau a plate still holds is dated `years`, and nothing else carries a
-    moment: the date travelled with the material (issue #838)."""
-    plateau, moment = plate.collect("plateau_crust_m"), plate.collect("buoyant_crust_time_m_yr")
-    np.testing.assert_allclose(moment, plateau * years, rtol=1e-9, atol=1.0)
-
-
 def test_coarsening_keeps_the_deepest_channel_and_breach_notch():
     # A notch through one of four children must survive coarsening, as channel_depth does,
     # rather than being averaged to a quarter and closing the breach (issue #297).
@@ -782,9 +777,9 @@ def test_coarsen_and_refine_carry_the_plateaus_date_with_it():
     date = moment / volume
 
     plate.coarsen_cells(np.array([root]))
-    _assert_dated(plate, date)
+    assert_dated(plate, date)
     plate.refine_cells(np.array([root]))
-    _assert_dated(plate, date)
+    assert_dated(plate, date)
     assert plate.collect("plateau_crust_m") @ plate.node_areas_m2() == pytest.approx(volume, rel=1e-9)
 
 
@@ -801,4 +796,4 @@ def test_failed_rift_thins_plateau_and_moment_alike():
     plate.apply_failed_rift(np.array([0.0, 1.0, 0.0]), spacing_rad=0.1)
 
     assert np.any(plate.collect("plateau_crust_m") < 10_000.0)
-    _assert_dated(plate, 40e6)
+    assert_dated(plate, 40e6)

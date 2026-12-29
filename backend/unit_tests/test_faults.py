@@ -1272,7 +1272,7 @@ _SHEAR_COLUMNS = np.arange(-50, 51)
 _SHEAR_ROWS = np.arange(-20, 21, 10)
 
 
-def _plateau_shear(thetas, years_myr=10.0, codes=None):
+def _plateau_shear(thetas, years_myr=10.0, codes=None, background_hc_m=None, worlds=None):
     """Strike-slip faults along phi at each of `thetas`, over an oceanic plate with a single
     100 Myr plateau patch straddling theta = -0.03. Returns (plate, before, areas)."""
     count = len(_SHEAR_ROWS) * len(_SHEAR_COLUMNS)
@@ -1283,7 +1283,11 @@ def _plateau_shear(thetas, years_myr=10.0, codes=None):
         plateau[codes(theta) == CRUST_TYPE_CONTINENTAL] = 0.0  # a valid column to start with
     plate = quad_plate(
         0, "oceanic", columns=_SHEAR_COLUMNS, rows=_SHEAR_ROWS, n=int(round((np.pi / 2) / 0.001)),
-        crustal_thickness_m=np.random.default_rng(5).uniform(20_000.0, 30_000.0, size=count),
+        crustal_thickness_m=(
+            np.random.default_rng(5).uniform(20_000.0, 30_000.0, size=count)
+            if background_hc_m is None
+            else np.where(plateau > 0.0, 17_000.0, background_hc_m)  # only the patch has room
+        ),
         plateau_crust_m=plateau, buoyant_crust_time_m_yr=plateau * 100e6,
     )
     if codes is not None:
@@ -1308,6 +1312,8 @@ def _plateau_shear(thetas, years_myr=10.0, codes=None):
     residual = terranes.balance_residual(world.buoyant_crust_ledger, {"plume_head": live})["plume_head"]
     assert abs(residual) <= 1e-9 * accounts["emplaced_m3"]
     assert accounts["clipped_m3"] == pytest.approx(sum(accounts[terranes.CLIPPED_BY_PHASE].values()))
+    if worlds is not None:
+        worlds.append(world)
     return plate, before, plate.node_areas_m2()
 
 
@@ -1438,3 +1444,39 @@ def test_opposing_relief_leaves_hc_alone_but_still_mixes_the_dates(monkeypatch):
     np.testing.assert_allclose(dates, [100e6 / 7.0, 600e6 / 7.0], rtol=1e-5)
     volume = float(plate.collect("plateau_crust_m") @ plate.node_areas_m2())
     assert world.buoyant_crust_ledger["plume_head"]["clipped_m3"] <= 1e-6 * volume
+
+
+@pytest.mark.parametrize("background_hc_m", [8_000.0, 2_000.0])
+def test_shear_books_what_its_zone_cannot_hold_once(background_hc_m):
+    """A thin floor around a saturated patch: shear spreads the thickness, so the zone can't
+    hold all the plateau. The loss is booked by the writer and by nothing after it."""
+    worlds: list = []
+    plate, before, areas = _plateau_shear([-0.03], background_hc_m=background_hc_m, worlds=worlds)
+    lost = float((before - plate.collect("plateau_crust_m")) @ areas)
+
+    assert lost > 1e-3 * float(before @ areas)
+    by_phase = worlds[0].buoyant_crust_ledger["plume_head"][terranes.CLIPPED_BY_PHASE]
+    assert by_phase == {"fault_shear": pytest.approx(lost, rel=1e-9)}
+    assert terranes.audit_world(worlds[0], "fault_relief") == pytest.approx(0.0, abs=1e-9 * lost)
+    _assert_single_date(plate)
+
+
+def test_shear_and_relief_book_each_loss_once_through_update_faults():
+    plate, before, areas = _plateau_shear([-0.03], background_hc_m=8_000.0)
+    world = World(seed=0, plates=[plate])
+    emplaced = float(plate.collect("plateau_crust_m") @ areas)
+    terranes.record(world.buoyant_crust_ledger, "plume_head", "emplaced_m3", emplaced)
+    world.fault_deformation_mode = "boundary"
+    world.faults = [
+        _fault(fault_id=i, kind=kind, local_phi=np.linspace(-0.03, 0.03, 7), local_theta=np.full(7, -0.03),
+               dip_dir_local=np.array([0.0, 1.0, 0.0]), lifespan_myr=1e9, plate_id=0)
+        for i, kind in enumerate((_KIND_STRIKE_SLIP, _KIND_NORMAL))
+    ]
+
+    update_faults(world, 1_000_000.0)
+
+    accounts = world.buoyant_crust_ledger["plume_head"]
+    live = float(plate.collect("plateau_crust_m") @ areas)
+    assert abs(emplaced - live - accounts["clipped_m3"]) <= 1e-9 * emplaced
+    assert set(accounts[terranes.CLIPPED_BY_PHASE]) <= {"fault_shear", "fault_relief"}
+    assert terranes.audit_world(world, "fault_relief") == pytest.approx(0.0, abs=1e-9 * emplaced)

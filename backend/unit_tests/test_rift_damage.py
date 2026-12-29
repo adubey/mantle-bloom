@@ -8,11 +8,11 @@ from app import rift_lines as lines
 from app.lithosphere_plate import K_NEIGHBOUR_ROWS_FOR_MASS_CONSERVATION
 from app.world import generate_world, step_world
 
+from .quad_fixtures import quad_plate
+
 MYR = 1e6
 # Easy-to-rift knobs, so a small test world strains within one step.
 EAGER = {"k_cap": 0.05, "eps_dot0": 3e-7}
-
-from .quad_fixtures import quad_plate
 
 
 @pytest.fixture(scope="module")

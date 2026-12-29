@@ -371,3 +371,22 @@ def test_phase_audit_clears_a_moment_with_no_material():
 
     assert terranes.audit_world(world, "tectonic") == 0.0
     assert np.all(plate.collect("buoyant_crust_time_m_yr") == 0.0)
+
+
+def test_loading_a_save_clears_orphan_moments_before_any_transfer():
+    """A transfer would mix an old save's orphan moment into real plateau before the first
+    audit, so the load clears it; a moment with material under it is kept (#838)."""
+    plateau = np.array([3_000.0, 0.0, 0.0, 0.0])
+    world = generate_world(seed=11, node_density=0.5, num_plates=6)
+    plate = world.plates[0]
+    moment = np.zeros(plate.node_count())
+    moment[:4] = [3_000.0 * 90e6, 3e11, 0.0, 0.0]
+    stored = np.zeros(plate.node_count())
+    stored[:4] = plateau
+    plate.set_fields_on_plate(plateau_crust_m=stored, buoyant_crust_time_m_yr=moment)
+
+    loaded = persistence.load_world_bytes(persistence.save_world_bytes(world))
+
+    after = loaded.plates[0].collect("buoyant_crust_time_m_yr")
+    assert after[0] == pytest.approx(3_000.0 * 90e6)
+    assert np.all(after[1:] == 0.0)

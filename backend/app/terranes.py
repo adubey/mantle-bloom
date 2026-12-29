@@ -152,6 +152,18 @@ def audit_world(world, phase: str, reference_hc_m: float = 0.0) -> float:
     return booked
 
 
+def clear_orphan_moments(world) -> None:
+    """Zero age moments that have no buoyant crust under them. Saves from before fault
+    shear moved the pair together can hold them, and a transfer would mix one into real
+    plateau crust before any audit ran (issue #838). No volume changes."""
+    for plate in world.plates:
+        plateau, arc, moment = plate_tracers(plate)
+        orphan = (plateau + arc <= 0.0) & (moment != 0.0)
+        if np.any(orphan):
+            moment[orphan] = 0.0
+            plate.set_fields_on_plate(buoyant_crust_time_m_yr=moment)
+
+
 def new_ledger() -> dict:
     """A fresh buoyant-crust ledger: zeroed balance accounts per source, with the
     outside-balance keys (`docked_m3`, per-phase clips) present so readers never

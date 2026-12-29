@@ -80,7 +80,7 @@ could not work: shear has already removed the volume by then.
 ## Out of this issue
 
 Two defects in the topology bracket of `world.step_world_progress` were found in plan review
-and are not fixed here: a failed rift's `thinned_m3` booking is counted again in
+and are not fixed here ([#1453](https://github.com/adubey/mantle-bloom/issues/1453)): a failed rift's `thinned_m3` booking is counted again in
 `topology_removed_m3`, and merge remapping can leave P above the column's excess with no
 audit until erosion.
 

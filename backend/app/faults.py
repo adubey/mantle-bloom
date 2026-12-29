@@ -1634,7 +1634,7 @@ class _BuoyantRelief:
     """A plate's buoyant-crust pair while fault relief moves its crust (issue #838).
 
     Plateau crust is a share of oceanic excess, so relief moves only what a donor's thinner
-    column can no longer hold, into the room its receivers gain, within the same raw
+    column can no longer hold, into the headroom of the receivers it thickens, within the same raw
     crust-type code the solver balances. `clipped_m3` totals what had nowhere to go."""
 
     plateau: np.ndarray
