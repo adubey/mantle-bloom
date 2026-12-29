@@ -3,9 +3,129 @@
 [Issue #852](https://github.com/adubey/mantle-bloom/issues/852) describes a real
 conservation error in the original D2 hold. [PR #1000](https://github.com/adubey/mantle-bloom/pull/1000)
 changed the accounting in [d80b8abb](https://github.com/adubey/mantle-bloom/commit/d80b8abb2f57fc965b67ab86a4419fc62d903e9c).
-The fix is still present on `origin/main` at `a6e19703`. The remaining question is
-whether the reference replays meet a per-step bound, including on steps that hold
-ice fixed. The checks below do not establish that acceptance result.
+On `a6e19703`, all six production steps at 100 kyr and both forced holds passed
+the [preregistered](https://github.com/adubey/mantle-bloom/issues/852#issuecomment-8169894107)
+0.1% limits. A direct test exposed a different problem. When a window gains
+ice but loses none, the hold drops the projected accumulation while still
+counting its snowfall as retained.
+
+## Results at 100 kyr
+
+Both presets use the same corrected hold. No standard 100 kyr step held time,
+so a comparison of presets alone would have missed the accounting path.
+Each scorecard row compares the first step from identical warmed bytes.
+Fractions are absolute residuals divided by the named quantity.
+
+| Metric | Control (d2 @ a6e19703) | Experiment (production @ a6e19703) | Δ | Variability / Noise | Gate / Target | Status |
+|---|---:|---:|---:|---|---|---|
+| 997271774, residual / closing ice | 2.62e-15 | 4.51e-15 | +1.89e-15 | rounding scale | <0.001 each | PASS |
+| 997271774, residual / accumulation | 1.87e-16 | 2.50e-16 | +6.3e-17 | rounding scale | <0.001 each | PASS |
+| 910211954, residual / closing ice | 2.45e-14 | 5.50e-14 | +3.06e-14 | rounding scale | <0.001 each | PASS |
+| 910211954, residual / accumulation | 1.79e-16 | 3.97e-16 | +2.18e-16 | rounding scale | <0.001 each | PASS |
+
+The maximum production errors across three steps were 2.03e-14 of closing ice
+and 8.54e-16 of accumulation on 997271774, and 6.24e-14 and 3.97e-16 on
+910211954. Maximum absolute errors were 12,544 and 2,592 m³ of ice. The three
+steps took 190.53 and 93.78 seconds respectively. This bounds the observed
+steps only. The original sweep covered 200 per save.
+
+### All schedules
+
+All 20 measured world steps and the 20 daily warm-ups passed both limits.
+Only the two forced caps invoked the hold. The pair or trend diagnostic
+reported settlement once on 997 production and once on 910 d2 without
+stopping either march. We observed no natural zero-loss holds, so the
+direct failure below establishes a reachable function branch with synthetic
+inputs only. It does not estimate how often a world can enter it.
+
+The table gives maxima per schedule. Each ratio uses the absolute residual.
+Time is total stepping time in seconds for the row. Peak RSS is in decimal GB.
+See [per-step records](results.json) for the individual values and controls.
+
+| Seed prefix | Schedule | Passed | / closing | / accumulation | Time (s) | Peak (GB) |
+|---|---|---:|---:|---:|---:|---:|
+| 997 | daily warm-up | 10/10 | 3.59e-16 | 4.48e-11 | 55.25 | 1.41 |
+| 997 | 1 yr | 1/1 | 1.18e-16 | 3.22e-14 | 10.75 | 1.17 |
+| 997 | 100 yr | 1/1 | 1.24e-16 | 3.19e-16 | 10.89 | 1.21 |
+| 997 | 250 yr | 1/1 | 3.36e-16 | 3.68e-16 | 10.65 | 1.53 |
+| 997 | 100 kyr | 3/3 | 2.03e-14 | 8.54e-16 | 190.53 | 1.19 |
+| 997 | 100 kyr d2 | 1/1 | 2.62e-15 | 1.87e-16 | 95.71 | 1.27 |
+| 997 | 100 kyr forced | 1/1 | 2.01e-14 | 5.59e-17 | 12.02 | 1.05 |
+| 997 | 250 kyr | 1/1 | 2.24e-14 | 5.86e-16 | 79.75 | 1.55 |
+| 997 | 1 Myr | 1/1 | 2.27e-13 | 9.08e-16 | 215.32 | 1.52 |
+| 910 | daily warm-up | 10/10 | 2.16e-16 | 8.46e-11 | 74.45 | 1.87 |
+| 910 | 1 yr | 1/1 | 0 | 0 | 13.44 | 1.69 |
+| 910 | 100 yr | 1/1 | 5.24e-16 | 1.95e-15 | 12.98 | 1.29 |
+| 910 | 250 yr | 1/1 | 5.61e-16 | 7.82e-16 | 12.62 | 1.29 |
+| 910 | 100 kyr | 3/3 | 6.24e-14 | 3.97e-16 | 93.78 | 1.87 |
+| 910 | 100 kyr d2 | 1/1 | 2.45e-14 | 1.79e-16 | 65.52 | 1.31 |
+| 910 | 100 kyr forced | 1/1 | 2.72e-14 | 9.57e-17 | 22.49 | 1.56 |
+| 910 | 250 kyr | 1/1 | 2.36e-13 | 6.36e-16 | 46.27 | 1.65 |
+| 910 | 1 Myr | 1/1 | 2.81e-13 | 2.05e-16 | 131.09 | 1.80 |
+
+The recorded stocks and fluxes were finite and nonnegative. Area-integrated
+depth matched closing ice within 3.60e-16 relative. Daily accumulation is a
+small denominator, which pushed the daily ratio above the forecast despite
+at most 16 m³ absolute error. No result approached the replication threshold.
+The 910 one-million-year run overlapped another simulation.
+
+### Field sensitivity
+
+| Quantity at first 100 kyr step | 997271774 d2 | 997271774 production | 910211954 d2 | 910211954 production |
+|---|---:|---:|---:|---:|
+| Closing ice (million km³) | 512.20 | 340.29 | 47.75 | 47.11 |
+| Change from d2 | — | −33.56% | — | −1.34% |
+| Area-weighted absolute depth difference / d2 volume | — | 38.56% | — | 9.93% |
+| Sea level (m) | −506.62 | −482.44 | −778.97 | −777.58 |
+| Elapsed (s) | 95.71 | 38.27 | 65.52 | 36.83 |
+| Substeps | 400 | 228 | 400 | 213 |
+| Held years | 0 | 0 | 0 | 0 |
+
+Both presets grew a large sheet from 5.47 million km³ on 997271774. Production
+reached 594.86 and 618.34 million km³ on steps two and three. Its first-step
+sea level was 24.18 m above d2's, compared with 1.39 m on 910211954.
+The positions and areas of all nodes matched within each pair. Of the
+area-weighted absolute difference in depth, **98.75%** on 997271774 was over
+cells both hydrology snapshots classify as ocean, compared with 4.49% on
+910211954. The first map shows the largest contiguous divergence in the
+northern ocean. The mask alone does not establish whether that ice floats.
+These results warrant a separate investigation of marine ice sensitivity.
+Neither run held time, so the hold cannot explain this difference. Several
+solver options differ between presets and the comparison does not identify
+which caused it. Timings are single samples on a shared host.
+
+### Held intervals and the zero-loss case
+
+The forced cap stopped both marches after one 250 yr interval, leaving 99,750 yr.
+The last bed cuts were 11.83 and 21.34 m, far over the 0.01 m settlement limit.
+This exercises accounting under a deliberately unsettled hold.
+
+| Seed | Projected accumulation (m³ ice) | Projected losses (m³ ice) | Booked losses (m³ ice) | Residual before → after hold (m³) | Final residual / closing | Final residual / accumulation |
+|---|---:|---:|---:|---:|---:|---:|
+| 997271774 | 1.625e18 | 2.003e18 | 1.625e18 | 0 → −80 | 2.01e-14 | 5.59e-17 |
+| 910211954 | 6.129e18 | 2.676e19 | 6.129e18 | −40 → −652 | 2.72e-14 | 9.57e-17 |
+
+Held release, calving, surface melt and bare snowmelt agreed with their
+respective ledger movements within 2.09e-16 relative. In both forced holds,
+the projection of retained precipitation already differed from the water
+equivalent of projected accumulation (−6.215e16 and +4.594e16 m³ of water).
+The hold added zero discrepancy. The [retention diagnostic](../../backend/rust/src/ice_step.rs#L1151-L1166)
+uses the supplied snowfall partition, while [ice accumulation](../../backend/rust/src/climate.rs#L204-L222)
+recomputes the snow fraction at the trial surface temperature. The difference
+between those quantities alone does not identify a loss due to the hold.
+
+| Matched 250 yr input, held for 2,500 yr | Projected → booked accumulation (m³ ice) | Retained water (m³) | Water mismatch (m³) | Ice residual (m³) | Source check |
+|---|---:|---:|---:|---:|---|
+| 1 m³ accumulation, zero loss | 10 → 0 | 9.17 | 9.17 | 0 | FAIL |
+| 1 m³ accumulation, 2 m³ melt | 10 → 10 | 9.17 | 0 | 0 | PASS |
+| No accumulation or loss | 0 → 0 | 0 | 0 | 0 | PASS |
+
+The direct test isolates the branch by matching snowfall to the input ice by
+mass. In the first row the two accounts disagree by the entire projected
+input. A zero ice residual cannot detect it. A future change should either
+continue integration where possible or give the rejected snow an explicit
+physical destination, including when a user cap forces a hold. The comparison
+does not validate any particular remedy.
 
 ## How the error grew
 
@@ -46,13 +166,6 @@ when the maximum bed cut in the last interval is at most 0.01 m. The user cap
 in `max` can also trigger a hold. Check `held_years` directly. The march docstring
 still describes an earlier implementation that always continued through settlement.
 
-One edge case deserves a separate check. If the window has positive accumulation
-and zero loss, the code zeros held accumulation after extrapolating retained
-frozen precipitation. An ice residual of zero can then hide inconsistent inputs
-between the two accounts. Check whether this branch is reached and report the
-discarded volume and retained snowfall in water-equivalent units. Its frequency
-on the reference saves is unknown.
-
 ## Evidence and proposed gate
 
 The [original sweep](../issue811/ice-trend-adapt.json) used diagnostic wind,
@@ -81,15 +194,6 @@ the quantity called throughput in #852. For a zero denominator, report that
 ratio as undefined and require absolute closure within floating-point summation
 error relative to the total unsigned ledger terms. Keep the RFC's ensemble
 average separate from this proposed per-step criterion.
-
-For verification, use the two original opening ages and controls above. Record
-held time and residual before and after the hold. Include a case that enters
-the hold if the default marches every interval. Compare ice volume,
-area-weighted absolute depth difference relative to reference volume, sea level
-and step time at 100 kyr. Today's `d2` and production presets share the corrected
-hold. A comparison between them measures preset differences. To isolate the fix,
-compare the old and corrected hold rules with all other code and controls identical.
-Retain the 1, 100 and 250 year controls and both long bridges.
 
 ## Local checks at a6e19703
 
@@ -124,3 +228,50 @@ I will test the existing hold accounting on `a6e1970341a531a999729157b77635303e7
 **Primary gate.** On every measured step, require absolute ice residual below 0.001 of both closing ice and accumulation (the #822 denominator). For a zero denominator, require absolute error ≤ 1e-10 times the sum of unsigned ledger volumes, floored at 1 m³. Report maxima and counts separately by save and schedule. Check the physical closing volume against area-integrated depth, check held liquid release and calving against ledger losses, and flag any negative or nonfinite stocks or fluxes. Expect errors around 1e-15 to 1e-11 relative on positive-stock steps versus historical 100 kyr failures on 183/200 and 137/200 steps. Expect no holds at ≤250 yr. Preset field differences and timing are descriptive. There is no estimated timing spread. If closure is within a factor of two of its limit, repeat the affected comparison from the identical opening to bound numerical variability.
 
 **Separate conservation check (principle 6).** Expect zero or rare natural zero-loss holds. Independently feed the actual hold function one 250 yr interval with 1 m³ ice accumulation, no losses, and its mass-equivalent retained snowfall, then hold 2,500 yr. Predict 10 m³ ice equivalent of retained snowfall omitted from held accumulation even though the ice residual is zero. Use a positive-loss control and a zero-input control. Flag a cross-account mismatch above 1e-10 of the larger water volume, floored at 1 m³, for these matched inputs. On real windows distinguish raw precipitation partition differences from the extra mismatch caused by dropping projected accumulation. Report edge-case failures separately from the stock gate, including null results.
+
+## Reproduction and scope
+
+The [published plan](https://github.com/adubey/mantle-bloom/issues/852#issuecomment-8169894107)
+and the local preregistration in `052d22bb` preceded the experiments. The two
+interpreters used separate backend-only setups at `a6e19703` with the same
+model source. The d2 control used a detached baseline. The
+[driver](../../bin/debug/verify_852_ice.py) adds observers outside the model
+and saves the exact warmed opening once per seed. Each measured arm loads
+that opening in a fresh process. Both saves have node and climate densities
+of 4 and fluid density of 2. "997" and "910" below abbreviate the two seeds.
+
+The first load attempt stopped before stepping. The default loader rejected a
+legacy fault table without `planet_radius_km`. The existing #1263 compatibility
+loader backfills that field with its Earth default. The save labelled 220.2 Myr
+contains 220.4 Myr on its internal clock. Its legacy SHA-256 starts with
+`bd487409`, matching the #811 input. Both converted file hashes match the plan.
+No source save was modified. The first warm-up used the approved memory
+override with another simulation present. Subsequent arms passed the budget
+check before launch. Another simulation temporarily delayed the 910 production
+run. No elapsed comparison includes queuing, loading or output serialization.
+The two daily warm-ups took 55.25 and 74.45 s respectively for ten steps each.
+The runs emitted HEALPix neighbour, ice depth, glacier drainage and lake cap
+warnings. Passing the stock gate gives no assurance about downstream routing.
+
+Run these commands from the issue worktree, substituting the two save paths,
+detached baseline directory and private output root. Run each invocation
+separately after checking the available simulation memory. The original order
+was 910 warm-up, synthetic cases, 910 forced hold, 997 warm-up and forced hold,
+production 997 then 910, d2 997 then 910, short steps by seed, and long steps
+by duration. The first 100 kyr fields use the original hydrology nodes, before
+any map projection. The standard map views do not include glacier depth.
+The [map script](../../bin/debug/map_852_ice.py) checks coordinates and areas
+for exact equality, then projects both fields and their signed difference
+onto the same longitude and latitude grid for visual inspection.
+
+```sh
+driver="$PWD/bin/debug/verify_852_ice.py"
+PYTHONPATH=backend backend/.venv/bin/python "$driver" - "$out/checks" edge
+# For each seed set dir="$out/997" or dir="$out/910" and save to the corresponding input path.
+PYTHONPATH=backend backend/.venv/bin/python "$driver" "$save" "$dir" warm
+# Run separately with arm set to max, production, 1, 100, 250, 250000 and 1000000.
+PYTHONPATH=backend backend/.venv/bin/python "$driver" "$dir/warm.bloom" "$dir" "$arm"
+(cd "$baseline" && PYTHONPATH=backend backend/.venv/bin/python "$driver" "$dir/warm.bloom" "$dir" d2)
+backend/.venv/bin/python bin/debug/map_852_ice.py "$out"
+backend/.venv/bin/python bin/debug/score_852_ice.py "$out" > analysis/issue852/results.json
+```
