@@ -2,7 +2,8 @@
 
 Run with PYTHONPATH=backend backend/.venv/bin/python bin/debug/verify_852_ice.py
 <save> <capture-dir> warm, then use the exact warmed .bloom as <save> for
-production, d2, max, or a single step length in years. Use '-' as <save> for edge.
+production, d2, max, parity (one 100 kyr production step), or a step length in years.
+Use '-' as <save> for edge.
 Run each arm separately after a compute-budget check. Use the baseline interpreter
 and its backend on PYTHONPATH for d2. No model state is changed by the logging.
 """
@@ -92,6 +93,7 @@ def measure(w, years, state, holds):
     areas = state["areas"]
     record = dict(
         years=years, wall_s=wall, sea_m=float(w.sea_level_m), ledger=vars(led).copy(),
+        frozen=vars(ice.frozen_precipitation).copy(), refused=log.get("refused_holds", 0),
         residual_m3=led.residual_m3, integrated_m3=float(depth @ areas),
         min_depth_m=float(depth.min()), min_flux=float(min(a.min() for a in (
             ice.ice_release_depth_m, ice.surface_melt_depth_m, ice.bare_snowmelt_depth_m, ice.calved_m3))),
@@ -119,15 +121,17 @@ def simulate(data, raw, arm, target):
     data.update(seed=int(w.seed), age_years=float(w.elapsed_years), mode=w.glacier_stop_mode,
                 interval=w.glacier_step_years, wind=w.wind_model, ice_age_period=w.ice_age_period_years,
                 preset=next(k for k, v in ice_sheet.MARCH_COST_PRESETS.items() if v == ice_sheet.MARCH_COST))
-    schedules = {"warm": [1 / 365.25] * 10, "production": [100000] * 3, "d2": [100000], "max": [100000]}
+    schedules = {"warm": [1 / 365.25] * 10, "production": [100000] * 3,
+                 "d2": [100000], "max": [100000], "parity": [100000]}
     years = schedules[arm] if arm in schedules else [float(arm)]
     holds = []
     state = install_audit(holds)
     for i, dt in enumerate(years):
         rec, depth, areas = measure(w, dt, state, holds)
         data["steps"].append(rec)
-        if not i and arm in ("production", "d2"):
+        if not i and arm in ("production", "d2", "parity"):
             np.savez(target.with_suffix(".npz"), depth=depth, areas=areas)
+        if not i and arm in ("production", "d2"):
             target.with_suffix(".bloom").write_bytes(persistence.save_exact_bytes(w))
         write_record(target, data)
     if arm == "warm":
@@ -149,7 +153,16 @@ def edge_cases():
         zeros = np.zeros(1)
         recent = [(250., np.array([melt]), np.array([melt]), zeros, zeros, ledger, snow)]
         results = []
-        audit_hold(hydrology._hold_remainder, recent, 2500., ledger, frozen, np.ones(1), results)
+        before = vars(ledger).copy(), frozen.copy()
+        try:
+            audit_hold(hydrology._hold_remainder, recent, 2500., ledger, frozen, np.ones(1), results)
+        except ValueError as exc:
+            # #852 rejects this hold before modifying either account. The caller
+            # must still integrate the interval, which the world tests exercise.
+            if label != "no loss" or "cannot hold" not in str(exc) or before != (vars(ledger), frozen):
+                raise
+            yield dict(case=label, refused=True, unchanged=True)
+            continue
         rec = results[0]
         recorded = rec["booked_acc_m3"] * TO_WATER
         delta = rec["retained_water_m3"] - recorded

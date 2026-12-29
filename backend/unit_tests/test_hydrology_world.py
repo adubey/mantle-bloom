@@ -1884,6 +1884,83 @@ def test_world_flag_off_takes_the_same_path_as_the_test_knob_off(monkeypatch):
 
 
 @pytest.mark.usefixtures("march_glaciers")
+@pytest.mark.parametrize("limit", [1, 3, 9, None])
+def test_march_zero_loss_growth_cannot_hold(monkeypatch, limit):
+    # A cold sheet has no loss to rescale. Force the pair test to fire so the test
+    # reaches optional settlement, then (for limit=9) the user limit too (#852).
+    w = _flow_line_march_world()
+    w.glacier_stop_mode = "resolve" if limit is None else "max"
+    w.glacier_max_substeps = limit or 40
+    w.glacier_erosion_multiplier = 0.
+    monkeypatch.setattr(ice_sheet, "MARCH_SETTLE_TOLERANCE", 100.)
+    trials = []
+    real = ice_sheet.step_ice
+
+    def observe(*args, **kwargs):
+        result = real(*args, **kwargs)
+        trials.append(result[2].ledger)
+        return result
+
+    monkeypatch.setattr(ice_sheet, "step_ice", observe)
+    fields = hydrology.compute_hydrology(w, np.full(12, 10.), np.full(12, -60.), years=2750.)
+    entry = ice_sheet.MARCH_LOG[-1]
+    ledger = fields.ice.ledger
+    for sub in trials:
+        assert sub.accumulation_m3 > 0
+        assert sub.meltwater_m3 == sub.snow_melted_m3
+        assert sub.calved_m3 == 0
+    assert entry["held_years"] == 0
+    assert entry["marched_years"] == 2750.
+    assert entry["substeps"] == len(trials) == 11
+    assert entry["max_substep_years"] == 250.
+    assert entry["capped_by"] is None
+    assert entry["settled"] and entry["refused_holds"] > 0
+    areas = _node_areas(w)
+    assert ledger.closing_m3 == pytest.approx(fields.glacier_depth @ areas)
+    assert ledger.accumulation_m3 == pytest.approx(ledger.closing_m3)
+    assert abs(ledger.residual_m3) < 1e-10 * ledger.closing_m3
+    retained = fields.ice.frozen_precipitation.retained_m3
+    assert retained == pytest.approx(ledger.accumulation_m3 * lithosphere.RHO_ICE / lithosphere.RHO_WATER, rel=1e-10)
+    assert abs(fields.land_water_ledger.residual_m3) < 1e-10 * retained
+    assert abs(fields.glacier_meltwater_ledger.residual_m3) < 1e-10 * retained
+
+
+@pytest.mark.usefixtures("march_glaciers")
+def test_zero_loss_cap_matches_exhaust_over_100_kyr():
+    def run(mode, limit):
+        w = _flow_line_march_world()
+        w.glacier_stop_mode = mode
+        w.glacier_max_substeps = limit
+        h = hydrology.compute_hydrology(w, np.full(12, 0.1), np.full(12, -60.), years=100_000.)
+        return h, ice_sheet.MARCH_LOG[-1]
+
+    control, baseline = run("exhaust", 40)
+    assert control.ice.ledger.accumulation_m3 > 0.
+    for limit in (1, 40):
+        fields, entry = run("max", limit)
+        assert entry["refused_holds"] > 0
+        assert entry["substeps"] == baseline["substeps"]
+        assert entry["held_years"] == 0.
+        np.testing.assert_array_equal(fields.glacier_depth, control.glacier_depth)
+        assert fields.ice.ledger == control.ice.ledger
+        assert fields.ice.frozen_precipitation == control.ice.frozen_precipitation
+
+
+@pytest.mark.usefixtures("march_glaciers")
+def test_zero_loss_declines_watch_and_bed_budget_jump(monkeypatch):
+    cost = ice_sheet.MarchCost(trend=True, trend_window=2, trend_tol=10., trend_grow=False,
+                               bed_budget_max_cut_m=5.)
+    monkeypatch.setattr(ice_sheet, "MARCH_COST", cost)
+    w = _flow_line_march_world()
+    h = hydrology.compute_hydrology(w, np.full(12, 10.), np.full(12, -60.), years=2750.)
+    entry = ice_sheet.MARCH_LOG[-1]
+    assert entry["settle_test"] == "trend"
+    assert entry["refused_holds"] > 0
+    assert entry["bed_budget_jumps"] == 0 and entry["held_years"] == 0.
+    assert h.ice.ledger.accumulation_m3 == pytest.approx(h.ice.ledger.closing_m3)
+
+
+@pytest.mark.usefixtures("march_glaciers")
 def test_glacier_step_years_and_stop_mode_resolve_vs_exhaust():
     # #999: glacier_step_years sets the march substep length, and glacier_stop_mode="resolve"
     # stops early once settled and holds the remainder with a closed ice ledger, whereas

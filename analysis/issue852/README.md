@@ -5,11 +5,49 @@ conservation error in the original D2 hold. [PR #1000](https://github.com/adubey
 changed the accounting in [d80b8abb](https://github.com/adubey/mantle-bloom/commit/d80b8abb2f57fc965b67ab86a4419fc62d903e9c).
 On `a6e19703`, all six production steps at 100 kyr and both forced holds passed
 the [preregistered](https://github.com/adubey/mantle-bloom/issues/852#issuecomment-8169894107)
-0.1% limits. A direct test exposed a different problem. When a window gains
-ice but loses none, the hold drops the projected accumulation while still
+0.1% limits. A direct test exposed a different problem. When a window gained
+ice but lost none, the hold dropped the projected accumulation while still
 counting its snowfall as retained.
 
-## Results at 100 kyr
+## Fix and verification against `dfdaf965`
+
+Under [the amended plan](https://github.com/adubey/mantle-bloom/issues/852#issuecomment-8173941309),
+the march checks the selected window before it freezes the ice depth. If
+snow accumulates without a loss to balance it, the ice keeps moving. The
+same check protects bed-budget jumps and rejects nonfinite loss scaling.
+Bare snowmelt stays separate. Small positive losses can still receive a
+large finite multiplier. Changing that policy would require an accuracy
+criterion beyond the conservation check here.
+
+The direct test now rejects the 10 m³ ice / 9.17 m³ water projection before
+either account changes. In a cold 12-node world with matched precipitation,
+the old code held 2,500, 2,000 or 750 years depending on the stop condition.
+The fix advances all eleven 250-year intervals. Retained water matches
+the water equivalent of ice accumulation within 1e-10 relative, and the
+land-water and glacier-meltwater accounts close to that tolerance. Over
+100 kyr with lighter snowfall, limits of 1 and 40 produce exactly the same
+depth, ice ledger, frozen precipitation and solve count as Exhaust. A user
+limit can therefore cost as much as a full march on a persistently cold
+sheet. The solver warns when it continues past the limit.
+
+The two production comparisons below each start from the warmed bytes
+identified in [results.json](results.json). Run the current driver with the
+`parity` arm once per opening in each worktree, using its own interpreter
+and backend. Compare `depth` and `areas` in the two `parity.npz` files by
+bytes and compare `ledger`, `frozen`, `sea_m` and `substeps` in the corresponding
+`parity.json` steps by value. All matched exactly. Neither world requested
+an unsafe hold. These comparisons check for unintended changes elsewhere.
+The synthetic tests above exercise the fix.
+
+| Seed | Substeps in both | Held years in both | Ice residual in both (m³) | Time (s), main → fix | Peak RSS (GB), main → fix |
+|---|---:|---:|---:|---:|---:|
+| 997271774 | 228 | 0 | +1,536 | 36.40 → 34.44 | 1.48 → 1.53 |
+| 910211954 | 213 | 0 | −2,592 | 35.69 → 36.91 | 1.35 → 1.74 |
+
+Times are single samples. The rest of this report and the checked-in
+JSON describe the earlier investigation on `a6e19703`, before this fix.
+
+## Pre-fix results at 100 kyr
 
 Both presets use the same corrected hold. No standard 100 kyr step held time,
 so a comparison of presets alone would have missed the accounting path.
@@ -89,7 +127,8 @@ area-weighted absolute difference in depth, **98.75%** on 997271774 was over
 cells both hydrology snapshots classify as ocean, compared with 4.49% on
 910211954. The first map shows the largest contiguous divergence in the
 northern ocean. The mask alone does not establish whether that ice floats.
-These results warrant a separate investigation of marine ice sensitivity.
+The [marine ice investigation](https://github.com/adubey/mantle-bloom/issues/1441)
+tracks this sensitivity separately.
 Neither run held time, so the hold cannot explain this difference. Several
 solver options differ between presets and the comparison does not identify
 which caused it. Timings are single samples on a shared host.
@@ -122,10 +161,7 @@ between those quantities alone does not identify a loss due to the hold.
 
 The direct test isolates the branch by matching snowfall to the input ice by
 mass. In the first row the two accounts disagree by the entire projected
-input. A zero ice residual cannot detect it. A future change should either
-continue integration where possible or give the rejected snow an explicit
-physical destination, including when a user cap forces a hold. The comparison
-does not validate any particular remedy.
+input. A zero ice residual cannot detect it.
 
 ## How the error grew
 
@@ -153,18 +189,17 @@ totals. The compact data do not include the raw six-substep windows.
 
 ## What changed
 
-The current [hold](../../backend/app/hydroclimate/hydrology.py#L1630-L1675)
+The [pre-fix hold](https://github.com/adubey/mantle-bloom/blob/a6e1970341a531a999729157b77635303e7490d2/backend/app/hydroclimate/hydrology.py#L1630-L1675)
 multiplies the five held loss terms and corresponding release fields by
 held accumulation divided by held loss when loss is positive. This makes the
 net held change zero to rounding. Bare-ground snowmelt scales with time alone.
 Changing only those flows leaves the held ice depth unchanged, though downstream
 routing can respond to changed meltwater.
 
-The [default stop mode](../../backend/app/world.py#L681) is `resolve`.
-It can [stop on settlement](../../backend/app/hydroclimate/hydrology.py#L1590-L1604)
+The [default stop mode](../../backend/app/world.py#L682) is `resolve`.
+It could [stop on settlement](https://github.com/adubey/mantle-bloom/blob/a6e1970341a531a999729157b77635303e7490d2/backend/app/hydroclimate/hydrology.py#L1590-L1604)
 when the maximum bed cut in the last interval is at most 0.01 m. The user cap
-in `max` can also trigger a hold. Check `held_years` directly. The march docstring
-still describes an earlier implementation that always continued through settlement.
+in `max` could also trigger a hold. Check `held_years` directly.
 
 ## Evidence and proposed gate
 
@@ -232,7 +267,7 @@ I will test the existing hold accounting on `a6e1970341a531a999729157b77635303e7
 ## Reproduction and scope
 
 The [published plan](https://github.com/adubey/mantle-bloom/issues/852#issuecomment-8169894107)
-and the local preregistration in `052d22bb` preceded the experiments. The two
+and the local preregistration preceded the experiments. The two
 interpreters used separate backend-only setups at `a6e19703` with the same
 model source. The d2 control used a detached baseline. The
 [driver](../../bin/debug/verify_852_ice.py) adds observers outside the model
@@ -246,9 +281,8 @@ loader backfills that field with its Earth default. The save labelled 220.2 Myr
 contains 220.4 Myr on its internal clock. Its legacy SHA-256 starts with
 `bd487409`, matching the #811 input. Both converted file hashes match the plan.
 No source save was modified. The first warm-up used the approved memory
-override with another simulation present. Subsequent arms passed the budget
-check before launch. Another simulation temporarily delayed the 910 production
-run. No elapsed comparison includes queuing, loading or output serialization.
+override with another simulation present. An override was also approved
+for a 910 replay at 100 kyr. No elapsed comparison includes queuing, loading or output serialization.
 The two daily warm-ups took 55.25 and 74.45 s respectively for ten steps each.
 The runs emitted HEALPix neighbour, ice depth, glacier drainage and lake cap
 warnings. Passing the stock gate gives no assurance about downstream routing.
