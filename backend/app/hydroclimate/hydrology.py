@@ -1122,6 +1122,55 @@ def _ice_surface_flow_target(
     return np.where(on_ice & has_lower, neighbor_idx[rows, col], ground_target).astype(np.int64)
 
 
+def _cold_exit_height(node, surface, on_ice, warm, targets, heights):
+    """Price the entire fixed cold path up to the margin or thawed handoff (#1442)."""
+    path = []
+    while node not in heights and on_ice[node] and not warm[node] and targets[node] >= 0:
+        path.append(node)
+        node = targets[node]
+    height = heights.get(node, surface[node])
+    for cell in reversed(path):
+        height = heights[cell] = max(surface[cell], height)
+    return height
+
+
+def _fill_cold_depressions(surface, on_ice, warm, neighbors, targets, levels):
+    """Attach stranded cold ice to the lowest reachable surface spill (#1442).
+
+    Only the unresolved subgraph is free to change. The first flood already
+    proved that each finite boundary cell drains. A cold boundary cell may
+    have a higher pass farther along its fixed route. Count that rise too.
+    """
+    missing = on_ice & ~warm & ~np.isfinite(levels)
+    if not missing.any():
+        return
+
+    # Neighbours are directed. Reverse only real edges, never the failed
+    # ground shortcuts. A thawed bed is a handoff only if it already drains.
+    upstream = {}
+    heights = {}
+    heap = []
+    for node in np.flatnonzero(missing):
+        for dest in neighbors[node]:
+            if missing[dest]:
+                upstream.setdefault(dest, []).append(node)
+            elif not on_ice[dest] or np.isfinite(levels[dest]):
+                exit_height = _cold_exit_height(dest, surface, on_ice, warm, targets, heights)
+                heapq.heappush(heap, (max(surface[node], exit_height), node, dest))
+
+    # Each proposed successor has already settled. This breaks flats without
+    # cycles, with node indices breaking ties independently of neighbour order.
+    while heap:
+        height, node, dest = heapq.heappop(heap)
+        if np.isfinite(levels[node]):
+            continue
+        levels[node] = height
+        targets[node] = dest
+        for other in upstream.get(node, ()):
+            if not np.isfinite(levels[other]):
+                heapq.heappush(heap, (max(height, surface[other]), other, node))
+
+
 def _glacier_water_targets(
     bed: np.ndarray,
     thickness: np.ndarray,

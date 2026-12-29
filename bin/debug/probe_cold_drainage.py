@@ -192,7 +192,7 @@ def save_network(file, call, control):
     np.savez(file, overflow=overflow, **(network if control else {}))
 
 
-def observe(solve, areas, years, control, network=None):
+def observe(solve, areas, years, control, network=None, inspect_step=None):
     graph = []
     original = h._glacier_water_targets
 
@@ -255,6 +255,8 @@ def observe(solve, areas, years, control, network=None):
             budget, settled, cycles = split_ledger(glacier.args, tag, hydro.glacier_meltwater_ledger)
             row.update(tag=budget, cycle_km3=cycles,
                        receivers=receivers(lake.call_args.args, hydro.lake_solve_trace, settled))
+    if inspect_step is not None:
+        inspect_step(graph, route.call_args.args, glacier.args[0], lake.call_args.args, row)
     return hydro, row
 
 
@@ -269,7 +271,7 @@ def inventory(world, areas, total):
                 liquid=readout["liquid_ocean_water_volume_m3"] / KM3)
 
 
-def run(args):
+def run(args, inspect_step=None):
     data = args.save.read_bytes()
     digest = hashlib.sha256(data).hexdigest()
     density, = [d for d, expected in SAVES.items() if digest == expected]
@@ -294,10 +296,11 @@ def run(args):
     args.out.mkdir(parents=True, exist_ok=True)
     name = args.out / f"{density}-{args.years}-{args.ppm}-{args.arm}"
     steps = []
-    for year in range(args.years, 1001, args.years):
+    stop = args.years if args.arm == "candidates" else 1000
+    for year in range(args.years, stop + 1, args.years):
         hydro, row = observe(
             lambda: reservoir_run._solve_hydrology(world, cloud, fields, args.years),
-            areas, args.years, args.arm == "control", None if steps else name.with_suffix(".npz"),
+            areas, args.years, args.arm != "ocean", None if steps else name.with_suffix(".npz"), inspect_step,
         )
         reservoir_run.commit_hydrology_state(world, cloud[1], hydro)
         world.hydrology_cache = hydro  # Carry basal heat as in #1436.
@@ -306,6 +309,7 @@ def run(args):
     result = dict(sha256=digest, climate=climate_hash.hexdigest(), ppm=args.ppm, years=args.years, arm=args.arm, opening=opening,
                   tolerance_m=eustasy.solver_tolerance_m3(world) / AREA, steps=steps)
     name.with_suffix(".json").write_text(json.dumps(result, allow_nan=False) + "\n")
+    return result
 
 
 def replay_overflow(net, rate):
@@ -496,7 +500,9 @@ def main():
     report.add_argument("--reference", type=Path, help="optional #1436 control archive including d2/")
     args = parser.parse_args()
     if args.cmd == "run":
-        run(args)
+        # Preserve the #1438 control and diversion after #1442.
+        with patch.object(h, "_fill_cold_depressions", return_value=None):
+            run(args)
     else:
         data = compare(args.directory, args.reference)
         print(compact(data) if args.compact else json.dumps(data, allow_nan=False, indent=2))
