@@ -110,3 +110,106 @@ Use plates 10 and 129 as contrasting cases. Require matching peak node speed wit
 1e-8 relative, converged solves, orthogonal speed decomposition, nonnegative basal
 dissipation and unchanged input world evolution up to each event. A discrepancy invalidates
 that attribution. The same deterministic inputs should give zero spread.
+
+## Interface results
+
+**The two largest rotation spikes involved oceanic fragments pulling away from oceanic
+neighbors.** At their fastest nodes the opening component was about eight to ten times
+the sideways component. Another case shows fast sideways motion beside a different
+plate from the one bearing a solved normal load. A single friction coefficient applied
+to every near neighbor would blur these distinctions.
+
+### What the rock moved against
+
+The rows are the four maxima of speed **at occupied nodes**. Rates are cm/yr. Motion
+relative to the named neighbor is evaluated at the fastest node. Positive closing means
+approach and negative closing means separation. Each of these four samples uses a
+mapped front normal. The mantle column reports the largest basal slip anywhere on the
+plate, which may occur elsewhere.
+
+| Seed, step | Plate → neighbor | Local crust types | Node speed | Closing | Sideways | Peak slip over mantle |
+| --- | --- | --- | ---: | ---: | ---: | ---: |
+| 326494039, 404 | 130 → 126 | oceanic / oceanic | 98.72 | −97.61 | 12.30 | 84.77 |
+| 580014012, 93 | 8 → 3 | oceanic / oceanic | 56.63 | −57.42 | 5.69 | 56.10 |
+| 111065103, 127 | 10 → 37 | continental / oceanic | 60.03 | +3.52 | 54.65 | 42.04 |
+| 748935664, 491 | 129 → 127 | oceanic / oceanic | 37.28 | +10.59 | 28.77 | 34.43 |
+
+- **130.** All six samples facing 126 were opening. One approached 147 with 42.69
+  cm/yr of estimated sideways motion, using the nearest-node direction because no
+  matching front normal was available. No bounded normal load was recorded on 130.
+- **8.** All six samples faced 3 and opened. All had mapped normals. No bounded normal
+  load was recorded on 8. Both 8 and 130 disappeared before the next solve.
+- **10.** Of 63 near-boundary samples, 57 were continental against oceanic and six
+  oceanic against oceanic. The neighbors were 8, 11, 27 and 37. All 63 had mapped
+  normals. The bounded normal response reached its capacity of 6.53 × 10¹¹ N/m
+  against **11**, with 55.1 cm/yr of closing in the solver constraint. Plate **37**
+  was the neighbor at maximum sideways speed. The observation supplies no measured
+  clamping pressure for that sliding point.
+- **129.** Fourteen samples faced 91, seven faced 127 and seven faced 138. All were
+  oceanic on both sides. Fourteen were opening. Seven lacked a mapped normal,
+  including the largest estimated sideways speed of 41.99 cm/yr facing 91.
+  No bounded normal load was recorded on 129. It retained six nodes at step 492.
+
+These are crust tags at corresponding nodes, not measured mineralogy or a resolved
+fault plane. In the [compact results](interfaces.json), `land` denotes continental
+crust regardless of elevation. The sign of opening here uses the newly solved motion.
+The solver's incoming classifications can differ. The normal response list combines
+blocked collision and initiation rows. An empty list cannot exclude other drag terms.
+
+### Where the mechanical power goes
+
+| Plate | Ridge power on plate (GW) | Basal power on plate (GW) | Inferred basal dissipation (GW) | Mean flux at base (mW/m²) |
+| ---: | ---: | ---: | ---: | ---: |
+| 130 | +28.53 | −28.53 | 24.39 | 220.45 |
+| 8 | +10.86 | −10.86 | 10.75 | 97.99 |
+| 10 | +104.48 | −68.93 | 52.17 | 49.37 |
+| 129 | +22.55 | −22.53 | 20.19 | 42.55 |
+
+Ridge power is Σ **F**ridge · **v**plate using the actual driving mask. At the peaks
+on 130 and 8, ridge and basal powers on the fragment cancel to within 0.03 W.
+Their small net power is consistent with a quasi-static balance. It cannot establish
+that the ridge force is correctly normalized or persists for the entire step.
+
+The basal traction is proportional to **w** = **v**plate − **v**mantle. Work on the plate
+alone is −Σ (η/d) A **w** · **v**plate. Dissipation is Σ (η/d) A ‖**w**‖², including
+the opposite reaction on the moving mantle. This estimate uses the actual mantle
+snapshot and the existing 5 × 10¹⁴ Pa s/m coefficient. The difference is mechanical
+exchange with the mantle. For plate 130 the mantle gains about 4.14 GW. Plate 10's
+other forces matter, so the first two columns alone do not close its budget.
+These powers are instantaneous. They are neither stored heat in the current model
+nor predictions of surface heat flow, temperature, melting or earthquake yield.
+
+### Checks and limits
+
+Both preselected remnants passed all three descriptive predictions. Oceanic pairs
+accounted for 7/7 and 6/6 samples, basal slip exceeded 30 cm/yr, and basal dissipation
+exceeded 0.01 W/m². Both also had a majority of opening samples. The other two cases
+demonstrate why an opening-only model would be incomplete. These are selected events,
+not estimates of global prevalence or an intervention test.
+
+The local protocol and observer are in commit `c3d48e99` on model `b11f374caa22`.
+Run from generation through the step following the peak, in order 580014012,
+111065103, 326494039, 748935664. Use one process at a time and check memory before
+each. Some runs overlapped other jobs. Timing is not compared. Raw captures are
+local only. SHA-256 digests are in the compact results. The original rate digests
+are for uncompressed JSON lines.
+
+```sh
+out="$HOME/mantle-bloom-captures/issue-494"
+for seed in 580014012 111065103 326494039 748935664
+do
+  python3 bin/compute_budget.py check --run sim --gb 2 || break
+  PYTHONPATH=backend backend/.venv/bin/python bin/debug/trace_plate_interfaces.py \
+    "$seed" "$out/interfaces-$seed.jsonl" || break
+  (cd "$out" && shasum -a 256 "interfaces-$seed.jsonl" >> SHA256SUMS)
+done
+python3 bin/debug/summarize_plate_interfaces.py "$out" > analysis/issue494/interfaces.json
+```
+
+The [summary check](../../bin/debug/summarize_plate_interfaces.py) verified all 12
+plate-presence observations and, where present, node counts, maximum node and relative
+speeds, sample counts, normal/tangential decomposition and basal flux times area.
+The original peaks matched within 10⁻⁸ relative and all replayed solves converged.
+The observer records solver inputs without writing to the world. We did not compare a
+full serialized state hash or measure substep contact lifetimes. One Myr reproduces
+these events but cannot establish timestep robustness.
