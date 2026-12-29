@@ -979,7 +979,7 @@ hydroclimate/sea_ice.py           annual floating sea-ice state from the climate
                      for map renders and the point inspector, with no stored mass
 hydroclimate/ocean_reuse.py       carries the last ocean solution across steps between full solves
                      (#1421): cells by global HEALPix ID, SST as its anomaly from equilibrium, a
-                     10-day correction, and a full solve every 1 Myr or on a large
+                     10-day correction, and a 180-day correction every 1 Myr, and a solve from rest on a large
                      coastline, wind, heating or connectivity change. `OceanMemory` is saved on
                      `ClimateFields.ocean_memory`
 hydroclimate/ocean.py             Rust conservative HEALPix C-grid finite-volume ocean solver (#234):
