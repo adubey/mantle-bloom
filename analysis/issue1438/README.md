@@ -199,7 +199,8 @@ glacier-source and land residuals matched the external diversion within
 [Results](results.json) uses density–interval keys. Each checkpoint and
 cumulative array lists 400 control, 400 ocean, 800 control, 800 ocean.
 Lengths and signed inventory residuals are in metres, volumes in km³,
-coordinates in degrees. Source rows give the attempted ice path, actual
+coordinates in degrees. `lake_liquid_change` is the interval change in lake liquid
+storage for each arm. Source rows give the attempted ice path, actual
 ground path, thermal state (`warm`), both elevations, attempted edge and
 final target. At pits, `filled`, `offset` and `spill` record the opening spill test.
 Transfers list receiving lake ID (null for export), target node

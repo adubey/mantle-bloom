@@ -438,7 +438,8 @@ def compare(directory, reference=None):
                 rows.append(dict(year=steps[0]["year"], control=c-a, ocean=d-b, effect=(d-b)-(c-a),
                                  drift=a-opening["level"], errors=[s["error_m"] for s in steps],
                                  levels=[a, b, c, d], ice=[s["ice"] for s in steps],
-                                 other=[s["other"] for s in steps]))
+                                 other=[s["other"] for s in steps],
+                                 lake_liquid_change=[s["lake"]["storage_change"] for s in steps]))
             for_grid[f"{density}-{years}"] = dict(
                 opening=opening, tolerance=cold[0]["tolerance_m"], checkpoints=rows,
                 handoff=[cold_delta, warm_delta],
