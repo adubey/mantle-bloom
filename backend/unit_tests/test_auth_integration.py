@@ -88,6 +88,7 @@ def test_view_and_login_stay_public(remote):
         "login": None,
         "login_available": True,
         "billing_available": False,
+        "email_available": False,
         "user": None,
     }
 
@@ -119,6 +120,7 @@ def test_owner_signs_in_and_reaches_the_full_app(monkeypatch, remote):
         "login": "owner",
         "login_available": True,
         "billing_available": False,
+        "email_available": False,
         "user": None,
     }
     assert remote.get("/login").headers["location"] == "/"
@@ -213,6 +215,7 @@ def test_google_account_signs_in_as_a_free_user_not_admin(monkeypatch, remote):
         "login": None,
         "login_available": True,
         "billing_available": False,
+        "email_available": False,
         "user": {
             "name": "Ada Lovelace",
             "provider": "google",

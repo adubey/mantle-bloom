@@ -7,7 +7,7 @@
 .class-hint { margin: 0; color: var(--muted); font-size: 14px; }
 .class-link { display: flex; gap: 8px; }
 .class-link input { flex: 1; min-width: 0; }
-.class-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.class-actions:not([hidden]) { display: flex; flex-wrap: wrap; gap: 8px; }
 .class-page button, .class-page input, .class-primary { font: inherit; padding: 8px 14px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--ink); }
 .class-page button { cursor: pointer; min-height: 44px; }
 .class-page .class-primary, a.class-primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); text-decoration: none; justify-self: start; }
@@ -21,7 +21,7 @@
 .class-page label { display: grid; gap: 4px; }
 .class-code-input { font-size: 32px; letter-spacing: 0.12em; text-transform: uppercase; text-align: center; }
 @media print {
-  .lesson-header, .class-actions, .class-link, .class-signout, .class-new, .class-hint, .class-students { display: none; }
+  .lesson-header, .class-actions:not([hidden]), .class-link, .class-signout, .class-new, .class-hint, .class-students { display: none; }
   .lesson-app { position: static; }
 }
 .class-page input { box-sizing: border-box; width: 100%; min-width: 0; }

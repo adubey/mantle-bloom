@@ -45,12 +45,32 @@ a world. An unusable volume fails startup or returns `503`. [Hosting](hosting.md
   (#929).
 - `POST /logout`: clears the session cookie and redirects (`303`) to `/view`.
 - `GET /auth/session`: `{"admin": bool, "local": bool, "login": str | null,
-  "login_available": bool, "billing_available": bool, "user": {"name": str | null,
+  "login_available": bool, "billing_available": bool, "email_available": bool, "user": {"name": str | null,
   "provider": str, "tier": "free" | "paid", "manage_subscription": bool} | null}`. `local`
   means the no-login local rule applied. `login` is the GitHub login of the owner's
   session. `user` is a signed-in account; it is `null` for the owner and for anyone
   signed out. `login_available` is true when either sign-in is configured;
   `billing_available` is true when Polar billing is configured.
+
+## Classroom email
+
+`GET /auth/session` reports whether the server has email configured in `email_available`.
+It does not check domain verification or inbox delivery. See [classroom access](hosting.md#classroom-access)
+for the teacher and student flows.
+
+`POST /classes/{class_id}/email-qr` takes an empty body and no query parameters. The teacher
+must own the class. The server attaches the current join QR as a PNG and sends the link to
+the verified Google address for this session. A paused class can receive a QR for later use.
+A successful submission returns `202 {"status":"submitted"}` with `Cache-Control: no-store`.
+Resend has accepted the request at this point. Delivery may still fail.
+
+| Status | Reason |
+| --- | --- |
+| 400 | Unexpected body or query |
+| 401, 403 | Sign-in, teacher access or origin check failed. A response with `code: "google_sign_in_required"` means sign in again with a verified Google address. |
+| 404, 409 | Class missing or owned by someone else (404), closed or expired (409) |
+| 429 | Teacher or service email allowance exhausted |
+| 502, 503 | Provider rejected the message or submission is uncertain (502), server email settings incomplete (503) |
 
 ## Billing routes
 

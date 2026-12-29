@@ -42,6 +42,8 @@ export default defineRailway(() => {
       MANTLE_BLOOM_GITHUB_OWNER_ID: preserve(),
       MANTLE_BLOOM_SESSION_SECRET: preserve(),
       MANTLE_BLOOM_PUBLIC_URL: preserve(),
+      MANTLE_BLOOM_EMAIL_FROM: preserve(),
+      RESEND_API_KEY: preserve(),
       // Two worlds fit the container's RAM: about 135 MB steady state per default-detail
       // world on top of a ~170 MB baseline, with a fresh generate peaking near 480 MB (see
       // docs/hosting.md). Raise this only alongside the service's memory.
