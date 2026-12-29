@@ -213,7 +213,8 @@ def _norm_residual(residual: float, terms: list[float]) -> float:
 
 def _cmd_bathymetry(args: argparse.Namespace) -> None:
     root, origins, load_compat = _prepare_active_imports()
-    from app.hydroclimate import eustasy, hydrology, lithosphere
+    from app import lithosphere
+    from app.hydroclimate import eustasy, hydrology
 
     out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -239,14 +240,14 @@ def _cmd_bathymetry(args: argparse.Namespace) -> None:
 
 
 def _world_arrays(world, hydrology, eustasy):
-    from app import area_accounting
-    from app.hydroclimate import hydrology as h_mod
+    from app.elevation_lines import line_spacing_rad
+    from app.plates import collect_all_accounting_areas_m2
 
-    points = np.concatenate([pl.world_positions() for pl in world.plates]) if hasattr(world.plates[0], "world_positions") else None
-    if points is None:
-        fields = hydrology.compute_hydrology(world, np.zeros(sum(p.node_count() for p in world.plates)), np.full(sum(p.node_count() for p in world.plates), 0.0), years=0.0)
-        return fields.points, area_accounting.collect_all_accounting_areas_m2(world.plates, h_mod.line_spacing_rad(world.node_density)), np.concatenate([p.collect("elevation") for p in world.plates]), fields.is_ocean
-    raise RuntimeError("Unexpected world array layout")
+    n = sum(p.node_count() for p in world.plates)
+    fields = hydrology.compute_hydrology(world, np.zeros(n), np.zeros(n), years=0.0)
+    areas = collect_all_accounting_areas_m2(world.plates, line_spacing_rad(world.node_density))
+    elev = np.concatenate([p.collect("elevation") for p in world.plates])
+    return fields.points, areas, elev, fields.is_ocean
 
 
 def _cmd_warm(args: argparse.Namespace) -> None:
@@ -352,10 +353,10 @@ def _cmd_run(args: argparse.Namespace) -> None:
     hydro = world.hydrology_cache
     ice = hydro.ice
     lat, lon = _extract_lat_lon(hydro.points)
-    from app.area_accounting import collect_all_accounting_areas_m2
-    from app.hydroclimate import hydrology as h_mod
+    from app.elevation_lines import line_spacing_rad
+    from app.plates import collect_all_accounting_areas_m2
 
-    areas = collect_all_accounting_areas_m2(world.plates, h_mod.line_spacing_rad(world.node_density))
+    areas = collect_all_accounting_areas_m2(world.plates, line_spacing_rad(world.node_density))
     elev = np.concatenate([p.collect("elevation") for p in world.plates])
     defl = np.concatenate([p.collect("ice_load_deflection_m") for p in world.plates])
     gd = np.concatenate([p.collect("glacier_depth") for p in world.plates])
