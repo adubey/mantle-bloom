@@ -322,8 +322,8 @@ file names.
 ## Closing: the lesson and app edges
 
 Lesson code and tests added since step 3 had widened a `render_image.py` edit from 17 files to 34
-on `main` (`3fef31c6`, the baseline here unless noted; the issue's 31 was measured earlier, at
-`cf6c32d2`).
+on `main` (the issue's 31 was measured earlier, at `cf6c32d2`). The timing and full-suite runs below
+name the commits they measured.
 
 ### What changed
 
@@ -345,16 +345,17 @@ on `main` (`3fef31c6`, the baseline here unless noted; the issue's 31 was measur
 
 ### Selection
 
-Test files, with collected test cases in parentheses:
+Test files, with collected test cases in parentheses, on `main` `a6e19703` and on this branch with
+that commit merged:
 
 | Edit to | `main` | This branch |
 |---|---:|---:|
-| `render_image.py`, `_render_rust.py`, `map_overlays.py` | 34 (1,130) | 22 (772) |
-| `auth.py`, `billing.py` | 30 (929) | 24 (727) |
-| `public_view.py` | 25 (805) | 18 (594) |
-| `body_limit.py` | 22 (760) | 15 (549) |
-| `persistence.py`, `npz_save.py` | 63 (2,057) | 64 (2,015) |
-| `world.py`, `hydrology.py` | 133 (3,731) | 134 (3,697) |
+| `render_image.py`, `_render_rust.py`, `map_overlays.py` | 34 (1,132) | 22 (773) |
+| `auth.py`, `billing.py` | 30 (930) | 24 (728) |
+| `public_view.py` | 25 (806) | 18 (595) |
+| `body_limit.py` | 22 (761) | 15 (550) |
+| `persistence.py`, `npz_save.py` | 66 (2,078) | 67 (2,036) |
+| `world.py`, `hydrology.py` | 135 (3,749) | 136 (3,715) |
 
 Of the lesson files, an auth, billing, public-view or body-limit edit now selects only
 `test_lesson_hosted.py`.
@@ -363,17 +364,17 @@ Cohort replay of the 30 PRs:
 
 | PR | `main` | This branch |
 |---|---:|---:|
-| [#1182](https://github.com/adubey/mantle-bloom/pull/1182) | 34 (1,130) | 22 (772) |
-| [#1167](https://github.com/adubey/mantle-bloom/pull/1167) | 37 (1,148) | 25 (790) |
-| [#1165](https://github.com/adubey/mantle-bloom/pull/1165) | 34 (1,130) | 22 (772) |
-| [#1158](https://github.com/adubey/mantle-bloom/pull/1158) | 36 (1,233) | 24 (875) |
-| [#1133](https://github.com/adubey/mantle-bloom/pull/1133) | 40 (1,260) | 29 (919) |
-| [#1163](https://github.com/adubey/mantle-bloom/pull/1163) | 17 (738) | 13 (688) |
-| [#1118](https://github.com/adubey/mantle-bloom/pull/1118) (full suite) | 207 (4,800) | 209 (4,837) |
-| 18 PRs that edit world stepping, climate or hydrology | 133 to 168 | 134 to 170 |
+| [#1182](https://github.com/adubey/mantle-bloom/pull/1182) | 34 (1,132) | 22 (773) |
+| [#1167](https://github.com/adubey/mantle-bloom/pull/1167) | 37 (1,150) | 25 (791) |
+| [#1165](https://github.com/adubey/mantle-bloom/pull/1165) | 34 (1,132) | 22 (773) |
+| [#1158](https://github.com/adubey/mantle-bloom/pull/1158) | 36 (1,235) | 24 (876) |
+| [#1133](https://github.com/adubey/mantle-bloom/pull/1133) | 40 (1,262) | 29 (920) |
+| [#1163](https://github.com/adubey/mantle-bloom/pull/1163) | 17 (739) | 13 (689) |
+| [#1118](https://github.com/adubey/mantle-bloom/pull/1118) (full suite) | 209 (4,819) | 211 (4,861) |
+| 18 PRs that edit world stepping, climate or hydrology | 135 to 170 | 136 to 172 |
 | Other 5 PRs | unchanged | unchanged |
-| Median of 30 | 133 (3,731) | 134 (3,697) |
-| Total cases over 30 | 82,523 | 80,532 |
+| Median of 30 | 135 (3,749) | 136 (3,715) |
+| Total cases over 30 | 82,877 | 80,921 |
 
 The four rendering PRs are within the 25-file target, #1167 with no margin. #1133 also edited web
 modules; its two rendering modules alone select 22. Edits to world stepping select one or two
@@ -381,8 +382,8 @@ more files because of the two new test files.
 
 ### No test lost
 
-The suite collects 4,837 tests against 4,800 on `main`. 34 moved between files under the same
-names, none disappeared and none is collected twice. The 37 new ones cover the button positions,
+The suite collects 4,861 tests against 4,819 on `main`. 34 moved between files under the same
+names, none disappeared and none is collected twice. The 42 new ones cover the button positions,
 the renderer and range-route wiring, the real melting picture, the paused-climate renderer check
 and the import check.
 
