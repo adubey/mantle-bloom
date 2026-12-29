@@ -2093,7 +2093,7 @@ def _march_glacier(
         ice_sheet.warn_if_capped(ice.ledger)
         ice_sheet.MARCH_LOG.append({
             "substeps": 0, "marched_years": 0.0, "held_years": 0.0, "settled": True,
-            "refused_holds": 0,
+            "refused_holds": 0, "final_hold_loss_factor": None,
             "last_change": 0.0, "sea_level_m": sea_level,
             "volume_path_km3": [round(float(np.dot(depth, areas)) / 1e9, 6)], "tipping_growth": None,
         })
@@ -2112,7 +2112,7 @@ def _march_glacier(
         ice_sheet.warn_if_capped(ice.ledger)
         ice_sheet.MARCH_LOG.append({
             "substeps": 0, "marched_years": float(years), "held_years": 0.0, "settled": True,
-            "refused_holds": 0,
+            "refused_holds": 0, "final_hold_loss_factor": None,
             "last_change": 0.0, "sea_level_m": sea_level,
             "volume_path_km3": [round(float(np.dot(depth, areas)) / 1e9, 6)], "tipping_growth": None,
         })
@@ -2309,6 +2309,8 @@ def _march_glacier(
     tipping_growth = None
     if settled < ice_sheet.MARCH_SETTLE_PATIENCE and len(pair_changes) >= 2 and pair_changes[0] > 0.0:
         tipping_growth = pair_changes[-1] / pair_changes[0]
+    # "settled" records whether a diagnostic ever fired, even if the sheet
+    # moved again after a refusal. Tipping growth uses the current pair count.
     pair_fired = stop.refused_pair or settled >= ice_sheet.MARCH_SETTLE_PATIENCE
     settle_diagnostic_fired = ever_settled or pair_fired or watch.settled_by is not None
     total_held_years = max(remaining, 0.0) + held_jump_years

@@ -301,8 +301,13 @@ The two daily warm-ups took 55.25 and 74.45 s respectively for ten steps each.
 The runs emitted HEALPix neighbour, ice depth, glacier drainage and lake cap
 warnings. Passing the stock gate gives no assurance about downstream routing.
 
-Run these commands from the issue worktree, substituting the two save paths,
-detached baseline directory and private output root. Run each invocation
+To reproduce the **historical** comparison, set `historical` and `baseline`
+to separate worktrees at `a6e19703`. The current backend refuses the
+zero-loss case, so using it for `edge` would erase the original failure
+from the comparison. Use the current driver and scorer from the issue
+worktree. New captures also include elementwise validation, and timings
+vary, so keep the regenerated JSON separate from the historical data.
+Substitute the two save paths and private output root. Run each invocation
 separately after checking the available simulation memory. The original order
 was 910 warm-up, synthetic cases, 910 forced hold, 997 warm-up and forced hold,
 production 997 then 910, d2 997 then 910, short steps by seed, and long steps
@@ -314,12 +319,12 @@ onto the same longitude and latitude grid for visual inspection.
 
 ```sh
 driver="$PWD/bin/debug/verify_852_ice.py"
-PYTHONPATH=backend backend/.venv/bin/python "$driver" - "$out/checks" edge
+(cd "$historical" && PYTHONPATH=backend backend/.venv/bin/python "$driver" - "$out/checks" edge)
 # For each seed set dir="$out/997" or dir="$out/910" and save to the corresponding input path.
-PYTHONPATH=backend backend/.venv/bin/python "$driver" "$save" "$dir" warm
+(cd "$historical" && PYTHONPATH=backend backend/.venv/bin/python "$driver" "$save" "$dir" warm)
 # Run separately with arm set to max, production, 1, 100, 250, 250000 and 1000000.
-PYTHONPATH=backend backend/.venv/bin/python "$driver" "$dir/warm.bloom" "$dir" "$arm"
+(cd "$historical" && PYTHONPATH=backend backend/.venv/bin/python "$driver" "$dir/warm.bloom" "$dir" "$arm")
 (cd "$baseline" && PYTHONPATH=backend backend/.venv/bin/python "$driver" "$dir/warm.bloom" "$dir" d2)
 backend/.venv/bin/python bin/debug/map_852_ice.py "$out"
-backend/.venv/bin/python bin/debug/score_852_ice.py "$out" > analysis/issue852/results.json
+backend/.venv/bin/python bin/debug/score_852_ice.py "$out" > "$out/regenerated.json"
 ```
