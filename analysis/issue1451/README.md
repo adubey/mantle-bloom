@@ -67,7 +67,11 @@ Ocean area removed from former eligible domain (`>500–4,585 m`): `997` 199.60 
 
 ## Results
 
-**Conclusion:** All **16/16** preregistered hard acceptance gates **PASS**. Capping grounded marine ice eligibility at 500 m (with midpoint-evaluated deep-ocean wall beds, extended `deep_ocean_wall_d_max`, and bounded coastal uniform islands) eliminates the abyssal ocean ice runaway across all four worlds, collapses the `997271774` `approx-pred-tight` vs `d2` gap from **−31.4%** to **−0.26%**, collapses the fixed `125 yr` vs `250 yr` gap from **+18.4%** to **+2.49%**, calves all **230.9 M km³** of legacy abyssal ice on `439372461` with **0.0** relative opening-rejection error, preserves Earth's Antarctica (**−0.13%**), Greenland (**+0.69%**), and polar shallow-shelf grounded area (**98.84%**), and speeds up the `997271774` replays **1.8×–5.3×**.
+**Conclusion:** All **16/16** preregistered hard acceptance gates **PASS**. Capping grounded marine ice eligibility at 500 m (with midpoint-evaluated deep-ocean wall beds, extended `deep_ocean_wall_d_max`, and bounded coastal uniform islands) eliminates the abyssal ocean ice runaway across all four worlds, collapses the `997271774` `approx-pred-tight` vs `d2` gap from **−31.4%** to **−0.26%**, collapses the fixed `125 yr` vs `250 yr` gap from **+18.4%** to **+2.49%**, calves **230.735 M km³** (`first-250`) / **230.481 M km³** (`production`) of legacy abyssal ice on `439372461` with **0.0** relative opening-rejection error, preserves Earth's Antarctica (**−0.13%** prod vs 7.942 M km³ control), Greenland-region (**+0.69%** prod), and polar shallow-shelf grounded area (**98.84%** prod / **96.73%** d2-250; Antarctic shelf **95.64%** d2-250), and speeds up the `997271774` replays **1.8×–5.3×**.
+
+*Solve-time vs post-step state:* The `0.0` deep-ocean ice gate is measured at every glacier solve. After `eustasy.update_sea_level` raises sea level (~45 m) following the `439` `first-250` solve, `final.deep_ocean_vol_km3` is 3,103 km³ (cells pushed past 500 m by that end-of-step sea-level rise; they calve on the next solve).
+
+*Polar shallow-shelf retention across all four worlds:* On Earth (where control had no abyssal runaway), polar shelf retention is **98.84%** (`production`) and **96.73%** (`d2-250`). On the three synthetic worlds, control shelf ice was contiguous with the runaway abyssal sheet, so `final.polar_shelf_grounded_covered_km2` drops sharply once the abyssal sheet is removed: `910` `production` 251,048 → 111,260 km² (**44%**), `910` `d2-250` 249,069 → 190,006 km² (**76%**), `997` `production` 108,590 → 69,806 km² (**64%**), `997` `d2-250` 334,615 → 72,578 km² (**22%**), `997` `d2-125` 349,898 → 67,250 km² (**19%**), `439` `first-250` 228,492 → 14,844 km² (**6%**), `439` `production` 235,190 → 998 km² (**0.4%**).
 
 ### Scorecard
 
@@ -83,12 +87,12 @@ Ocean area removed from former eligible domain (`>500–4,585 m`): `997` 199.60 
 | `997` fixed `d2-125` vs `d2-250` (%) | +18.4% | **+2.49%** | `<= 5% abs` | **PASS** |
 | `910` production vs `d2-250` (%) | −6.8% | **+1.48%** | `<= 5% abs` | **PASS** |
 | `910` land volume vs baseline (%) | — | **+3.45%** | `<= 5% abs` | **PASS** |
-| `439` tropical deep-ocean ice (any solve, km³) | 232.3 M (peak) | **0.0** | `== 0` | **PASS** |
+| `439` tropical deep-ocean ice (any solve, km³) | 90.70 M (tropical peak; 232.3 M global peak) | **0.0** | `== 0` | **PASS** |
 | `439` opening rejection rel. err. | — | **0.0** | `<= 1e-10` | **PASS** |
 | Land nodes at 5,000 m cap (closing & peak) | 9 matched arms | **0 increases** | 0 increases | **PASS** |
-| Earth Antarctica volume (1 kyr, vs baseline) | 13.96 M km³ | **−0.13%** | within ±10% | **PASS** |
-| Earth Greenland-region volume (1 kyr, vs baseline) | — | **+0.69%** | within ±10% | **PASS** |
-| Earth polar grounded shelf area retained (1 kyr) | — | **98.84%** | `>= 80%` | **PASS** |
+| Earth Antarctica volume (1 kyr, prod vs baseline) | 7.942 M km³ | **−0.13%** | within ±10% | **PASS** |
+| Earth Greenland-region volume (1 kyr, prod vs baseline) | — | **+0.69%** | within ±10% | **PASS** |
+| Earth polar grounded shelf area retained (1 kyr, prod / d2-250) | 507,971 km² (prod) | **98.84% / 96.73%** | `>= 80%` | **PASS** |
 
 ### Full 18-arm matrix
 

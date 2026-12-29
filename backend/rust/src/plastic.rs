@@ -148,8 +148,9 @@ pub(crate) fn bounded_marine_margin(
 
 /// Half-edge plastic thickness bound for a member edge facing excluded connected ocean (#1451).
 ///
-/// Steep/high islands (e.g. bed ≥ ~1,600 m at 100 kPa yield stress and 100 km edge) can yield a
-/// bound of 0 m, calving their positive balance every substep.
+/// Steep/high islands can yield a bound of 0 m, calving their positive balance every substep
+/// (e.g. bed ≥ ~1,600 m at 100 kPa yield stress and 100 km edge, or ≥ ~1,200 m at 62 km edge;
+/// softer beds lower the threshold further).
 #[inline]
 pub fn coastal_half_edge_max_depth(
     member_bed: f64,

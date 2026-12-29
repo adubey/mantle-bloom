@@ -86,3 +86,13 @@ def test_evaluate_scorecard_flags_solve_time_deep_ice_and_missing_arms():
     assert sc["exp_any_deep_domain_member"]["status"] == "FAIL"
     assert sc["439_tropical_deep_solve_km3"]["status"] == "FAIL"
     assert "997_prod_vs_d2_pct" not in sc
+
+
+def test_resume_record_valid_rejects_mismatched_hash_head_or_corrupt_json(tmp_path):
+    p = tmp_path / "arm.json"
+    p.write_text('{"input_sha256": "aaa", "git_head": "111"}')
+    assert probe._resume_record_valid(p, "aaa", expected_head="111")
+    assert not probe._resume_record_valid(p, "bbb", expected_head="111")
+    assert not probe._resume_record_valid(p, "aaa", expected_head="222")
+    p.write_text("{corrupt")
+    assert not probe._resume_record_valid(p, "aaa", expected_head="111")
