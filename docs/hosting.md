@@ -16,12 +16,15 @@ this repository.
 The service is a small hosted deployment with three access levels (see
 [architecture](architecture.md#access-control) and the [API reference](api-reference.md)):
 
-- The one configured GitHub account is the admin and has the full app and API.
+- The configured GitHub owner is the admin and has the full app and API. Local/desktop
+  loopback access is also unlocked without sign-in.
 - Logged-out visitors can use the public viewer at `/view` and its limited step allowance.
-  Visitors can also sign in with Google for a free account (#929), which today grants the
-  same viewer access; a paid subscription (Polar, #945) lets a signed-in user create, run,
-  save and export their own worlds (#953, #1022). Free users may list and export only
-  their own worlds.
+  Google sign-in (#929) adds a free account with the same viewer access. An active Polar
+  subscription (#945) gives a signed-in user access to create, run, save and export their own
+  worlds (#953, #1022). If a subscription ends or becomes past due, those worlds are preserved
+  and the user can list and export them, but cannot continue to manage them. GitHub remains the
+  admin login; Google is the only general user sign-in provider currently configured. The
+  other providers scoped in #560 remain a follow-up.
 - One simulation worker owns the registry and writes the index, world checkpoints,
   run status and previews to the Railway volume. Each paid user has a separate allowance
   for saved records. The admin's allowance counts worlds without a paid owner. Both
@@ -33,6 +36,9 @@ The service is a small hosted deployment with three access levels (see
 - Size memory for simultaneous steps on all active worlds (#1043), rendering, serialization
   and temporary copies during generation or replacement. The slot count limits resident
   worlds, while the actual peak memory use depends on their size and concurrent work.
+
+These are current operational settings, not published plan promises. Pricing, customer-facing
+limits and launch capacity targets remain open under [#560](https://github.com/adubey/mantle-bloom/issues/560).
 
 ## Lesson worlds
 
@@ -88,7 +94,7 @@ runs happen entirely in the browser.
 
 On `/view`, the public process reads the last committed map from the volume. After painting
 the map, the browser asks the worker to restore the selected world in the background.
-Admin requests for a world and authorized step requests start or join the same worker.
+Admin and paid-user requests for a world, and authorized public step requests, start or join the same worker.
 The first open of a world saved before snapshot support may need to restore and render it.
 Public warm hints share a cooldown of twice the idle timeout, starting when a hint
 finishes. Explicit admin and step requests can wake the worker immediately.
@@ -133,8 +139,9 @@ when measuring (#1229). Figures are null off Linux. On cgroup v1 `anon_bytes` is
 (`/public/lessons/sea-level?level=0` loads the lesson into the worker), then read `/statusz`.
 
 To avoid generating on the host at all, generate locally and upload the result: File > Save
-World on the local app, then File > Load World on the hosted app (admin only, like every
-`/worlds/*` route). The upload streams to a temp file and loads from disk rather than
+World on the local app, then File > Load World on the hosted app. A paid user can import a
+world or replace their own; other owners' worlds remain hidden. Free users can export their
+own saves but cannot import or replace them. The upload streams to a temp file and loads from disk rather than
 holding the whole body in RAM, and bodies past 512 MB (`MAX_LOAD_WORLD_BYTES` in
 `backend/app/main.py`) are refused with `413` while still streaming.
 
@@ -148,14 +155,23 @@ and apply them with `railway config apply`. Secrets and environment-specific val
 Railway's variables, not committed to the repository:
 
 - GitHub OAuth client ID and secret
-- Google OAuth client ID and secret, when free accounts are offered (see below)
+- Google OAuth client ID and secret (see below)
 - The numeric GitHub user ID allowed into the full app
 - Session signing secret
 - Public service URL
-- User database file (`MANTLE_BLOOM_USER_DB_PATH`, a SQLite file on the volume;
-  unset means the in-memory store, the desktop default -- see #620)
 - Polar billing credentials (`POLAR_ACCESS_TOKEN`, `POLAR_WEBHOOK_SECRET`,
   `POLAR_PRODUCT_ID`, and optional `POLAR_ENVIRONMENT`, see below)
+
+`.railway/railway.ts` sets `MANTLE_BLOOM_USER_DB_PATH` to `/data/database.db` under the
+checkpoint volume. Do not set a separate user database path in Railway variables. Before
+applying configuration, inspect `railway config plan` for variable removal or replacement,
+database-path changes, and volume-mount changes. The current infrastructure code does not
+declare `preserve()` entries for the Google and Polar variables listed above. If a future
+config plan proposes a path change, stop the service, copy the existing SQLite database to
+the new path, confirm both public and worker processes resolve that same file, and only then
+apply the change. #1025 owns the configuration fix and the recheck/removal of this warning.
+Without Google credentials users cannot sign in; without the webhook secret or product ID,
+`/billing/webhook` returns `503`, so subscription updates can be missed.
 
 ### Hosted hydrology stop-gap
 
@@ -172,10 +188,10 @@ effect on the next deploy.
 
 ### Reaching the admin dashboard
 
-The full app at `/` needs the owner's session. Behind Railway's proxy the
+The full app at `/` is available to paid users and the owner admin. Behind Railway's proxy the
 local-request bypass never applies (forwarding headers mark the traffic as relayed),
-so GitHub OAuth is the only remote admin path, and without it `/view` is all anyone
-gets. Checklist when the dashboard is unreachable (#626):
+so GitHub OAuth is the remote admin path. Google sign-in gives free users viewer and own-world
+listing/export access; it does not grant admin access. Checklist when the dashboard is unreachable (#626):
 
 1. Create a GitHub OAuth app whose authorization callback URL is
    `https://<service-domain>/auth/github/callback`.
@@ -187,14 +203,15 @@ gets. Checklist when the dashboard is unreachable (#626):
 3. Redeploy, open `/view`, and use its Sign in entry, which lands on `/login` (with
    setup help while login is still unconfigured) and then GitHub.
 
-Rotating the session secret signs everyone out; changing the owner ID invalidates
-existing sessions.
+Rotating the session secret invalidates all signed sessions; changing the GitHub owner ID
+invalidates the prior owner's authorization.
 
-### Offering Google sign-in
+### Google sign-in
 
-Google sign-in gives visitors a free account (#929). It grants nothing beyond `/view`
-today; it exists so a subscription and a user's worlds have an account to attach to
-(#560). It is off until both variables are set:
+Google sign-in gives visitors a free account (#929). It grants the same viewer access as a
+signed-out visitor and provides the account used to attach a Polar subscription and owned
+worlds (#560). Google is currently the only general user sign-in provider; other providers
+from #560 are deferred. It is off until both variables are set:
 
 1. In the Google Cloud console, configure the OAuth consent screen (external, with the
    `openid`, `email` and `profile` scopes) and create an OAuth client of type "Web
@@ -203,9 +220,10 @@ today; it exists so a subscription and a user's worlds have an account to attach
 2. Set `MANTLE_BLOOM_GOOGLE_CLIENT_ID` and `MANTLE_BLOOM_GOOGLE_CLIENT_SECRET`.
    `MANTLE_BLOOM_SESSION_SECRET` and `MANTLE_BLOOM_PUBLIC_URL` are shared with the GitHub
    login.
-3. Set `MANTLE_BLOOM_USER_DB_PATH` to a file on the volume (for example
-   `/data/users.db`). Without it accounts are kept in memory: every restart forgets them
-   and signs their users out, and a returning user gets a new account.
+3. The deployed path is set by `.railway/railway.ts` to `/data/database.db`. The public
+   process and worker must share this persistent SQLite file. Without a configured path,
+   separate processes use separate in-memory stores and hosted identities, entitlements and
+   ownership cannot be shared reliably.
 
 While the consent screen is in Google's "Testing" state, only the test users listed there
 can sign in.
@@ -241,8 +259,8 @@ accounts and nothing is stored about them except the optional nickname (30 chara
 - Classes and sessions are tables in the user database (`MANTLE_BLOOM_USER_DB_PATH`); without
   it they live in memory and a restart forgets them. Desktop/local mode never mounts these routes.
 - A code proves possession, not identity: a student can pass it on. The cap, expiry and rotation
-  bound that. Who may hold a class is `classes.can_own_classes`, which is where a paid
-  entitlement will be checked once billing (#560) works.
+  bound that. `classes.can_own_classes` currently allows every signed-in account to hold
+  classes; subscription status does not gate classroom access.
 
 ### Classroom email
 
@@ -272,6 +290,13 @@ signed-in users can upgrade and manage their subscription from `/view`. Billing 
 (and remote billing routes fail closed with `503`) until all three required variables are
 set:
 
+`active` and `trialing` are paid entitlements. A cancellation event remains `active` until
+Polar sends `subscription.revoked` at period end; the app does not independently expire
+access from `current_period_end`. If a revocation webhook is missed, cached paid access can
+remain until a later event or operator correction. Billing being configured in Railway does
+not by itself establish that production credentials or sandbox lifecycle behavior have been
+verified; #1025 tracks that deployment check.
+
 1. Create a recurring product in Polar (sandbox or production) and a webhook endpoint
    pointing at `https://<service-domain>/billing/webhook` subscribed to subscription
    lifecycle events (`subscription.created`, `subscription.active`, `subscription.updated`,
@@ -281,9 +306,33 @@ set:
 2. Set `POLAR_ACCESS_TOKEN`, `POLAR_WEBHOOK_SECRET`, and `POLAR_PRODUCT_ID` in Railway's
    variables. Set `POLAR_ENVIRONMENT=sandbox` when using Polar's sandbox (defaults to
    `production` when unset).
-3. Ensure `MANTLE_BLOOM_USER_DB_PATH` is set on the persistent volume so subscription state
-   survives service restarts. Local/desktop loopback mode remains unlocked with no Polar
-   configuration required.
+3. The same `/data/database.db` file must be available to the public process and worker so
+   subscription state survives restarts. Local/desktop loopback mode remains unlocked with no
+   Polar configuration required.
+
+### Persistent user data and database recovery
+
+The `/data/database.db` SQLite file stores account identities, cached subscription state,
+world ownership, classes and student sessions. World checkpoints, registry records, run status
+and rendered snapshots are separate files on the same persistent volume. A healthy `/healthz`
+only proves the volume is writable; it does not prove the process opened the intended user
+database.
+
+If the database path is wrong or the file is lost, keep the service stopped and restore the
+original database before restarting. Starting with a missing file creates a new empty database;
+the worker can then resume saved Play runs without their ownership rows. An unowned private
+running world may become visible to public viewer routes. Do not restart until the original
+database is restored, or, if it cannot be recovered, until saved runs are prevented from
+resuming and ownership and publication have been reconciled.
+
+An empty replacement database can reuse numeric user IDs. Existing Google session cookies
+identify users by that ID, and Polar uses its string form as `external_customer_id`, so a stale
+cookie or later webhook could resolve to a different account. After unrecoverable database
+loss, rotate `MANTLE_BLOOM_SESSION_SECRET` before reopening sign-in, keep Polar webhooks
+disabled by leaving `POLAR_WEBHOOK_SECRET` unset until customer mappings are reconciled, and
+manually verify subscriptions, world ownership, publication, classes and sessions. Secret
+rotation only invalidates sessions; it does not repair Polar or ownership mappings. Restoring
+the original database together with the world data is preferred.
 
 The Railway service mounts its persistent volume at `/data`. `RAILWAY_VOLUME_MOUNT_PATH` is
 provided by Railway, and the app uses it for checkpoints. The service definition requires the
@@ -325,11 +374,16 @@ dependency scan, frontend XSS audit and local checks in
 ## Hosting boundary
 
 The Docker image keeps the application build portable, while the deployment contract is still
-Railway-specific: one replica, one multi-world registry, and one persistent checkpoint volume.
-Accounts, paid access and per-user worlds now run inside that contract (SQLite user store on
-the volume, one simulation worker serializing compute across worlds); adding parallel physics
-workers, a separate database or object store, or sharding still requires an explicit storage
-and execution design.
+Railway-specific: one replica, one multi-world registry, one persistent checkpoint volume, and
+one SQLite user database at `/data/database.db`. The worker can host multiple resident worlds
+and concurrent runners subject to configured memory and compute limits; it does not serialize
+all compute across worlds. Adding replicas, parallel physics workers, a separate database or
+object store, or sharding still requires an explicit storage and execution design.
 
-The current service has no published capacity or availability target. Set those targets and
-choose which hosting responsibilities to keep before designing scale-out.
+The current service has no published capacity or availability target. Pricing and customer-facing
+limits remain open under [#560](https://github.com/adubey/mantle-bloom/issues/560). Additional
+identity providers and verified-email account linking remain tracked in
+[#1023](https://github.com/adubey/mantle-bloom/issues/1023). Railway variable preservation and
+Polar sandbox restart verification remain tracked in
+[#1025](https://github.com/adubey/mantle-bloom/issues/1025); its config warning above should be
+rechecked when that issue lands.

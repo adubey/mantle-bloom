@@ -250,11 +250,11 @@ is the one other exception: it just displays whatever
 `events` the last `generate`/`step` response carried, which is already the full current log
 -- see api-reference.md).
 
-<a id="access-control"></a>
 ## Mountain-range view (`/range`)
 
-A separate regional model beside the planet simulation. `range_api.py` serves `/range/api/*`
-and holds one `range_model.MountainRange`, which uses `range_tectonics.py`,
+A separate regional model beside the planet simulation. `range_api.py` serves admin-only
+`/range/api/*` routes in the full local/desktop app; the hosted entry point does not proxy
+these routes. It holds one `range_model.MountainRange`, which uses `range_tectonics.py`,
 `range_climate.py` and the `rust/src/range.rs` kernel; `range_glacier.py` provides a 1D
 transient flowline glacier solver on a traced valley without changing the geological step.
 The page is `frontend/src/range/`,
@@ -271,8 +271,13 @@ locally, without stepping or editing the shared range.
 
 ## Access control (`backend/app/auth.py`)
 
-The full app is single-owner (#372). `auth.AuthMiddleware` sits inside the CORS middleware
-and checks every request before routing:
+<a id="access-control"></a>
+
+The full app gives the configured GitHub owner admin access, signed-in users free or paid
+access, and local/desktop loopback requests an unlocked admin path. Polar subscription state
+and per-user world ownership are stored through `UserStore` (SQLite on the hosted persistent
+volume, in-memory when no database path is configured). `auth.AuthMiddleware` sits inside the
+CORS middleware and checks every request before routing:
 
 - `GET /` from someone who isn't the admin or a `paid` user redirects to `/view`, the
   logged-out/free page (the frontend's `main.tsx` renders `Viewer.tsx` there and `App.tsx`
@@ -294,8 +299,9 @@ and checks every request before routing:
 The guard matches paths the way the router does, with any `root_path` prefix stripped, so
 serving the app under a prefix doesn't open `/<prefix>/worlds/{world_id}/*`.
 
-A request is the admin when it carries a valid session cookie, or when it was made on this
-machine. A session cookie (`mb_session`) is an HMAC-signed `{uid, login, exp}` that
+A request is the admin when it carries a valid owner GitHub session cookie, or when the
+local/desktop no-login rule applies. A session cookie (`mb_session`) is an HMAC-signed
+`{uid, login, exp}` that
 `/auth/github/callback` sets only when GitHub's numeric user ID matches the configured owner.
 It's `Secure`, `HttpOnly` and `SameSite=Lax`, lasts 14 days, and isn't stored server-side.
 A request counts as made on this machine when the client is loopback, `Host` is loopback,
@@ -303,7 +309,8 @@ and there are no proxy headers (`Forwarded`, `Via`, any `X-Forwarded-*`, `X-Real
 `CF-Connecting-IP` and similar). That covers `bin/restart.sh` and the desktop build, so
 neither needs login. The OAuth flow uses PKCE and a signed, short-lived `state` cookie.
 
-Google sign-in makes signed-in free users (#929, the first provider of #560). Its callback,
+Google sign-in makes signed-in free users (#929). Google is currently the only general
+user sign-in provider; the other providers in #560 remain deferred. Its callback,
 `/auth/google/callback`, finds or creates the row in the user store (`users.py`) for the
 Google account, keyed by Google's `sub`, and sets the same `mb_session` cookie with a
 different payload: `{user, via, exp}`, where `user` is the store's user ID. Admin is read
@@ -319,7 +326,9 @@ share one store per process (`users.shared_store`); on Railway the front process
 worker are separate processes, so they share users only through the SQLite file at
 `MANTLE_BLOOM_USER_DB_PATH`.
 
-Configuration is read from the environment on every request:
+Most route and auth settings are read from the environment on each request. The user-store
+path is read once when each process opens its store; changing it requires a restart, and the
+hosted public process and worker must resolve the same database file.
 
 | Variable | Meaning |
 |---|---|
@@ -330,6 +339,7 @@ Configuration is read from the environment on every request:
 | `MANTLE_BLOOM_PUBLIC_URL` | Optional. The public `https://` URL. The OAuth callback is built from it, and its origin is trusted for writes. Needed behind a TLS-terminating or `Host`-rewriting proxy. |
 | `MANTLE_BLOOM_LOCAL_NO_LOGIN` | `0` turns off the local no-login rule. Set it behind a same-host proxy that rewrites `Host` to loopback and adds no forwarding headers. |
 | `POLAR_ACCESS_TOKEN`, `POLAR_WEBHOOK_SECRET`, `POLAR_PRODUCT_ID`, `POLAR_ENVIRONMENT` | Optional. Polar subscription billing (#945); `POLAR_ENVIRONMENT` is `sandbox` or `production` (default `production`). |
+| `MANTLE_BLOOM_USER_DB_PATH` | Read once per process when `users.shared_store` opens. Hosted public process and worker must use the same persistent SQLite file; restart after changing it. Railway sets `/data/database.db` in `.railway/railway.ts`. |
 
 Missing any of the three GitHub variables or the session secret leaves the owner login
 unconfigured, and the guard fails closed: remote requests never get admin access. Google
@@ -382,7 +392,7 @@ takes a large body needs its own entry in `body_limit.limit_for`.
 ### The public viewer (`backend/app/public_view.py`)
 
 Logged-out visitors land on `/view` (#373), which shows public worlds in the Eckert IV
-projection, in the biome or elevation view only, and can step them by a fixed 100 kyr.
+projection, in the combined, biome or elevation view, and can step them by a fixed 10,000 years.
 A "Views" strip above the map (#1132, `OverlayControls.tsx`'s `ViewPicker`) lets a viewer put
 one of the full app's climate or plate-boundary overlays over it at a time, fetched from
 `/public/worlds/{world_id}/overlay` and composited in the browser. A

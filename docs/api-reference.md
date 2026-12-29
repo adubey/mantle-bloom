@@ -1,7 +1,7 @@
 # API Reference
 
 Routes over the server's worlds (see
-[architecture.md#world-state](architecture.md#world-state)). Every world-scoped admin route
+[architecture.md#world-state](architecture.md#world-state)). Every world-scoped management route
 lives under `/worlds/{world_id}/...`: the server holds several worlds in one process, and
 the world is always addressed explicitly (#563). Registry routes (`GET /worlds`,
 `POST /worlds`, `PATCH /worlds/{world_id}`, `DELETE /worlds/{world_id}`) manage the
@@ -13,11 +13,19 @@ signed-in `free` users (including downgraded or past-due subscribers) may list t
 worlds (`GET /worlds`) and export their own `.bloom` saves (`GET /worlds/{world_id}/save`,
 returning `404` on others' or admin's worlds) (#1022). Paid users see and manage only the
 worlds they own (other users' and admin worlds return `404`), may mark their own worlds
-`is_public`, and cannot set the global `/view` `is_default` or call debug routes (`/debug/*`,
+`is_public`, and cannot set the global `/view` `is_default` field or call debug routes (`/debug/*`,
 `POST /worlds/{world_id}/generate_debug`, `GET /worlds/{world_id}/replay-logs`, which return
 `403`). Free users get `403` on all other `/worlds/*` routes, and signed-out callers get `401`
 on all `/worlds/*` routes. Cross-site writes get `403`. See
 [architecture.md#access-control](architecture.md#access-control).
+
+On the hosted entry point, `/openapi.json`, `/docs`, `/redoc`, and `/statusz` require the
+owner admin session and answer `401` to all other callers, including signed-in paid users.
+
+The owner GitHub session and local/desktop bypass are admin-only. Google sign-in creates a
+general user account and never grants admin access. On the hosted entry point, the local
+bypass is disabled and `/range/api/*` is not proxied; those admin-only mountain-range routes
+are available only through the local/desktop app.
 
 ## `GET /healthz`
 
@@ -38,7 +46,8 @@ a world. An unusable volume fails startup or returns `503`. [Hosting](hosting.md
   `/`. Otherwise it redirects to `/login?error=...` without a session.
 - `GET /auth/google`: starts Google sign-in (authorization code with PKCE, scope
   `openid email profile`), with its own signed `state` cookie. Redirects to
-  `/login?error=unconfigured` when no Google client is configured.
+  `/login?error=unconfigured` when no Google client is configured. Google is currently the
+  only general user sign-in provider; additional providers from #560 are deferred.
 - `GET /auth/google/callback`: checks `state`, exchanges the code and reads the account
   from Google's userinfo endpoint. It finds or creates the store user for that account,
   sets a session cookie for it and redirects to `/view`. This session is never the admin
@@ -76,27 +85,34 @@ Resend has accepted the request at this point. Delivery may still fail.
 
 - `POST /billing/checkout`: requires a signed-in `UserStore` session (`401` otherwise).
   Creates a Polar checkout session with `external_customer_id` set to the store `user_id`
-  and returns `{"url": str}`. Returns `409` if the user already has a `paid`
-  subscription, and `503` when Polar billing is unconfigured.
+  and returns `{"url": str}`. Returns `409` if the user already has a subscription with
+  status `active`, `trialing`, `past_due`, or `incomplete`; `403` for a cross-site request;
+  `502` when Polar fails or returns no checkout URL; and `503` when billing is unconfigured.
 - `POST /billing/portal`: requires a signed-in `UserStore` session (`401` otherwise).
   Creates a Polar customer portal session for `external_customer_id` and returns
-  `{"url": str}`. Returns `503` when Polar billing is unconfigured.
+  `{"url": str}`. Returns `409` when no manageable subscription exists, `403` for a
+  cross-site request, `502` when Polar fails or returns no portal URL, and `503` when billing
+  is unconfigured.
 - `POST /billing/webhook`: verifies Polar's Standard Webhooks signature headers
-  (`webhook-id`, `webhook-timestamp`, `webhook-signature`) against `POLAR_WEBHOOK_SECRET`
-  (`403` on invalid or missing signatures, `503` when unconfigured) and syncs
-  subscription lifecycle events for `POLAR_PRODUCT_ID` into `UserStore.set_subscription(...)`.
+  (`webhook-id`, `webhook-timestamp`, `webhook-signature`) against `POLAR_WEBHOOK_SECRET` and
+  syncs subscription lifecycle events for `POLAR_PRODUCT_ID` into
+  `UserStore.set_subscription(...)`. Returns `400` for invalid payloads, `403` for invalid
+  or missing signatures, `202` when an event is accepted or ignored, and `503` when billing
+  is unconfigured. All these JSON routes can also return `413` when the shared request body
+  cap is exceeded (32 MiB; see [body cap](architecture.md#request-body-cap-backendappbody_limitpy)).
 
 ## Public viewer routes
 
 Open to anyone, for the logged-out `/view` page (#373). See
 [architecture.md#public-viewer](architecture.md#public-viewer).
 
-- `GET /public/worlds` lists every generated public world, plus any generated
-  world whose run loop is on even when private, so anyone can watch a planet
-  that is currently stepping (#597): `{"worlds": [{"world_id", "name",
+- `GET /public/worlds` lists every generated public world, plus generated worlds with no
+  owner whose run loop is on, so anyone can watch an admin/legacy private planet while it is
+  stepping (#597): `{"worlds": [{"world_id", "name",
   "running", "is_default", "revision", "seed", "elapsed_years"}]}`. A private world drops back
   out of the list when its run stops. `is_default` marks the owner's one
-  default world (#755), which `/view` opens on before any other heuristic.
+  default world (#755), which `/view` opens on before any other heuristic. Private paid-owned
+  worlds remain private.
 - `GET /public/worlds/{world_id}/world`: `{"name", "world": {"revision", "seed", "elapsed_years"},
   "running": bool, "is_default": bool, "view", "rotation": [9 floats], "steps_remaining": int | null, "step_limit": 30, "step_years": 10000,
   "step_progress": {"fraction", "phase", "group"} | null, "progress_seq": int}`. `view` and `rotation` are
@@ -150,7 +166,7 @@ Open to anyone, for the logged-out `/view` page (#373). See
   `POST /public/worlds/{world_id}/warm` returns `202` and starts or joins a background
   restore for the selected public world.
 - `POST /public/worlds/{world_id}/step` with `{"revision": str}`, the revision the viewer is showing: advances
-  the world by 100 kyr and returns `{"world": {...}, "computed": bool, "steps_remaining"}`.
+  the world by 10,000 years and returns `{"world": {...}, "computed": bool, "steps_remaining"}`.
   Only a request that runs the step (`computed: true`) uses up allowance, and the response then
   sets the updated `mb_guest` cookie. When `revision` is stale, or another guest's step is
   already running, the request gets the resulting world without computing. A request refused
@@ -312,6 +328,9 @@ the v5 manifest for `POST /worlds/import` to restore (#652):
   other world), or changes the shared `/view` presentation
   (`{"viewer_view": "elevation"|"biome"|"combined"}`,
   `{"viewer_rotation": [9 finite floats]}`; `400` for anything else).
+  Only the admin can send `is_default`. If an admin has made a paid user's world the global
+  default, that owner clearing `is_public` also clears the default flag as part of visibility
+  handling.
 - `DELETE /worlds/{world_id}` removes the world's record and checkpoint. `409`
   while its run loop is on, or while a generate, step, or animation is in progress
   on it or while a request holds the world for use.
@@ -1831,7 +1850,11 @@ finds a tile's neighbors from it.
 
 ## Mountain-range routes (`/range/api/*`)
 
-Owner-only. One range per process, in memory (see [mountain-range.md](mountain-range.md)).
+These routes are admin-only in the full local/desktop app. The hosted entry point does not
+proxy `/range/api/*`, so they are unavailable on the hosted service, including to its owner.
+
+Owner-only when available in the local/desktop app. One range per process, in memory (see
+[mountain-range.md](mountain-range.md)).
 
 | Route | Body | Returns |
 |---|---|---|
