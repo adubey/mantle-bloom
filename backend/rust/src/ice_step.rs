@@ -6,16 +6,17 @@ use rayon::prelude::*;
 
 use crate::climate::{
     air_temperature_at_elevation_scalar, bare_rates_scalar, clip_min, compensated_dot,
-    compensated_dot_indexed, is_grounded_scalar, node_rates_scalar, snow_fraction_scalar,
-    warm_based_scalar, yield_stress_scalar, NeumaierSum, FLOTATION_RATIO, GLACIER_MAX_DEPTH_M,
-    ICE_BODY_MIN_NODES, ICE_FLOTATION_PASSES, ICE_ROOT_TOLERANCE_M, ICE_SLIDING_FRACTION,
+    compensated_dot_indexed, floating_water_depth_scalar, is_grounded_scalar, node_rates_scalar,
+    snow_fraction_scalar, warm_based_scalar, yield_stress_scalar, NeumaierSum, FLOTATION_RATIO,
+    GLACIER_MAX_DEPTH_M, GLACIER_MAX_GROUNDING_WATER_DEPTH_M, ICE_BODY_MIN_NODES,
+    ICE_FLOTATION_PASSES, ICE_ROOT_TOLERANCE_M, ICE_SLIDING_FRACTION,
     ICE_VELOCITY_MIN_THICKNESS_M, RHO_ICE,
 };
 use crate::distance::signed_distance;
 use crate::graph::{connected_components_masked, MarchGraph};
 use crate::plastic::{
-    balance_flux, build_local_domain, solve_plastic_body_with_config, solve_uniform_body,
-    BodyPredictor, LocalDomain, PlasticSolveStats, PlasticSolverConfig,
+    balance_flux, build_local_domain, coastal_half_edge_max_depth, solve_plastic_body_with_config,
+    solve_uniform_body, BodyPredictor, LocalDomain, PlasticSolveStats, PlasticSolverConfig,
 };
 
 fn sliding_speed(flux: f64, area: f64, thickness: f64, warm: bool) -> f64 {
@@ -124,6 +125,12 @@ fn solve_one_uniform_body(
     area: &[f64],
     bed: &[f64],
     is_ocean: &[bool],
+    eligible: &[bool],
+    c_coef: &[f64],
+    indptr: &[u32],
+    indices: &[u32],
+    lengths: &[f64],
+    sea_level_m: f64,
     precip: &[f64],
     temp_c: &[f64],
     amp_c: &[f64],
@@ -135,6 +142,30 @@ fn solve_one_uniform_body(
     ice_contrast: f64,
     snow_contrast: f64,
 ) -> BodyOut {
+    let mut marine = body_nodes.iter().any(|&u| is_ocean[u]);
+    let mut max_depth_m = GLACIER_MAX_DEPTH_M;
+    for &u in body_nodes {
+        let start = indptr[u] as usize;
+        let end = indptr[u + 1] as usize;
+        for e in start..end {
+            let v = indices[e] as usize;
+            if is_ocean[v] {
+                marine = true;
+                if !eligible[v] {
+                    let lim = coastal_half_edge_max_depth(
+                        bed[u],
+                        bed[v],
+                        c_coef[u],
+                        lengths[e],
+                        sea_level_m,
+                    );
+                    if lim < max_depth_m {
+                        max_depth_m = lim;
+                    }
+                }
+            }
+        }
+    }
     let (h, acc, sm, bm, excess) = solve_uniform_body(
         body_nodes,
         opening,
@@ -147,13 +178,13 @@ fn solve_one_uniform_body(
         dt_myr,
         ice_contrast,
         snow_contrast,
+        max_depth_m,
     );
     let mut body_area_acc = NeumaierSum::default();
     for &u in body_nodes {
         body_area_acc.add(area[u]);
     }
     let body_area_sum = body_area_acc.finish();
-    let marine = body_nodes.iter().any(|&u| is_ocean[u]);
     let (excess_calved, excess_melt, calved_m3, overflow_m3) =
         shed_excess_items(excess, body_nodes, marine, area);
 
@@ -626,12 +657,9 @@ pub fn step_ice<'py>(
         let setup_node = |i: usize| {
             let b = elev[i] - defl[i];
             let od = clip_min(prev[i], 0.0);
-            let wd = if ocean[i] {
-                clip_min(sea_level_m - b, 0.0)
-            } else {
-                0.0
-            };
-            let elig = FLOTATION_RATIO * wd <= GLACIER_MAX_DEPTH_M;
+            let wd = floating_water_depth_scalar(b, sea_level_m, ocean[i]);
+            let elig = wd <= GLACIER_MAX_GROUNDING_WATER_DEPTH_M
+                && FLOTATION_RATIO * wd <= GLACIER_MAX_DEPTH_M;
             let stray = od > 0.0 && (!elig || !is_grounded_scalar(od, b, sea_level_m, ocean[i]));
             let (calv, h_val) = if stray {
                 (od * area[i], 0.0)
@@ -916,8 +944,10 @@ pub fn step_ice<'py>(
                 let d_nodes = &dom_nodes_all[b];
                 let opening = compensated_dot_indexed(b_nodes, &h0, area);
                 let out_b = solve_one_uniform_body(
-                    b_nodes, d_nodes, opening, area, &bed, ocean, precip, temp, amp, fric, bfs,
-                    &bare_acc, dt_myr, &members, ice_contrast, snow_contrast,
+                    b_nodes, d_nodes, opening, area, &bed, ocean, &eligible, &c_coef,
+                    &rust_graph.indptr, &rust_graph.indices, &rust_graph.lengths, sea_level_m,
+                    precip, temp, amp, fric, bfs, &bare_acc, dt_myr, &members, ice_contrast,
+                    snow_contrast,
                 );
                 ordered_outs[b] = Some(out_b);
             }

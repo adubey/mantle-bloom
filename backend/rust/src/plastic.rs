@@ -4,8 +4,8 @@ use rayon::prelude::*;
 
 use crate::climate::{
     clip_min, compensated_dot, floating_water_depth_scalar, is_grounded_scalar, node_rates_scalar,
-    NeumaierSum, FLOTATION_RATIO, GLACIER_MAX_DEPTH_M, ICE_FLOTATION_PASSES,
-    ICE_ROOT_MAX_ITERATIONS, ICE_ROOT_TOLERANCE_M,
+    NeumaierSum, FLOTATION_RATIO, GLACIER_MAX_DEPTH_M, GLACIER_MAX_GROUNDING_WATER_DEPTH_M,
+    ICE_FLOTATION_PASSES, ICE_ROOT_MAX_ITERATIONS, ICE_ROOT_TOLERANCE_M,
 };
 use crate::distance::IndexedHeap;
 
@@ -120,6 +120,48 @@ fn upwind(s_up: f64, b_up: f64, b_i: f64, c_i: f64, step_m: f64) -> f64 {
     s.max(b_i)
 }
 
+/// Effective `(bed_m, flotation_h_m)` at a marine margin (#1451).
+///
+/// When a wall edge leads into connected ocean deeper than
+/// `GLACIER_MAX_GROUNDING_WATER_DEPTH_M`, clamp the interpolated bed to the
+/// shelf-depth floor before deriving flotation thickness so an excluded abyssal
+/// neighbour cannot seed a ~4.5 km grounded ice wall.
+#[inline]
+pub(crate) fn bounded_marine_margin(
+    raw_b_m: f64,
+    sea_level: f64,
+    wet: bool,
+    deep_ocean_wall: bool,
+) -> (f64, f64) {
+    let b_m = if deep_ocean_wall {
+        raw_b_m.max(sea_level - GLACIER_MAX_GROUNDING_WATER_DEPTH_M)
+    } else {
+        raw_b_m
+    };
+    let h_m = if wet {
+        FLOTATION_RATIO * (sea_level - b_m).max(0.0)
+    } else {
+        0.0
+    };
+    (b_m, h_m)
+}
+
+/// Half-edge plastic thickness bound for a member edge facing excluded connected ocean (#1451).
+#[inline]
+pub fn coastal_half_edge_max_depth(
+    member_bed: f64,
+    nbr_bed: f64,
+    member_c: f64,
+    edge_length_m: f64,
+    sea_level: f64,
+) -> f64 {
+    let raw_b_m = 0.5 * (member_bed + nbr_bed);
+    let deep_ocean_wall = sea_level - nbr_bed > GLACIER_MAX_GROUNDING_WATER_DEPTH_M;
+    let (b_m, h_m) = bounded_marine_margin(raw_b_m, sea_level, true, deep_ocean_wall);
+    let surf = upwind(b_m + h_m, b_m, member_bed, member_c, 0.5 * edge_length_m);
+    (surf - member_bed).clamp(0.0, GLACIER_MAX_DEPTH_M)
+}
+
 #[inline]
 fn margin_point(
     dom: &LocalDomain,
@@ -151,13 +193,12 @@ fn margin_point(
     if t > cap {
         t = cap;
     }
-    let b_m = dom.bed[i] + t * (dom.nbr_bed[e] - dom.bed[i]);
+    let raw_b_m = dom.bed[i] + t * (dom.nbr_bed[e] - dom.bed[i]);
     let wet = dom.nbr_ocean[e] || dom.ocean[i];
-    let h_m = if wet {
-        FLOTATION_RATIO * (sea_level - b_m).max(0.0)
-    } else {
-        0.0
-    };
+    let deep_ocean_wall = j < 0
+        && dom.nbr_ocean[e]
+        && sea_level - dom.nbr_bed[e] > GLACIER_MAX_GROUNDING_WATER_DEPTH_M;
+    let (b_m, h_m) = bounded_marine_margin(raw_b_m, sea_level, wet, deep_ocean_wall);
     (t, b_m, h_m)
 }
 
@@ -1118,6 +1159,7 @@ pub fn solve_uniform_body(
     dt_myr: f64,
     ice_contrast: f64,
     snow_contrast: f64,
+    max_depth_m: f64,
 ) -> (f64, f64, f64, f64, f64) {
     let mut total_area_acc = NeumaierSum::default();
     for &u in nodes {
@@ -1154,7 +1196,7 @@ pub fn solve_uniform_body(
         let (acc, _, _) = budget(0.0);
         return (0.0, acc, opening_m3 + acc, 0.0, 0.0);
     }
-    let h_max = GLACIER_MAX_DEPTH_M;
+    let h_max = max_depth_m.clamp(0.0, GLACIER_MAX_DEPTH_M);
     let g_max = g(h_max);
     if g_max < 0.0 {
         let (acc, sm, bm) = budget(h_max);
@@ -2053,5 +2095,125 @@ mod physics_tests {
             assert!(ice.thickness[peak.nbr[e as usize] as usize] > 1000.0);
         }
         assert!((ice.volume / shape(&flat, 0.0).volume - 1.0).abs() < 0.05);
+    }
+
+    fn single_edge_wall_domain(
+        bed_i: f64,
+        nbr_bed: f64,
+        ocean_i: bool,
+        nbr_ocean: bool,
+        phi_i: f64,
+        edge_len: f64,
+        sea_level: f64,
+    ) -> LocalDomain {
+        LocalDomain {
+            nodes: vec![0],
+            indptr: vec![0, 1],
+            nbr: vec![-1],
+            length: vec![edge_len],
+            nbr_bed: vec![nbr_bed],
+            nbr_ocean: vec![nbr_ocean],
+            phi: vec![phi_i],
+            bed: vec![bed_i],
+            c: vec![C],
+            area: vec![edge_len * edge_len],
+            water_depth: vec![if ocean_i {
+                (sea_level - bed_i).max(0.0)
+            } else {
+                0.0
+            }],
+            ocean: vec![ocean_i],
+            precip: vec![500.0],
+            temp_c: vec![-20.0],
+            amp_c: vec![5.0],
+            frictional: None,
+            bed_frozen_snow: None,
+            bare_acc: vec![0.0],
+            bare_sm: vec![0.0],
+            ice_contrast: 1.0,
+            snow_contrast: 1.0,
+            has_wall: true,
+            phi_min: phi_i,
+            phi_max: phi_i,
+        }
+    }
+
+    #[test]
+    fn margin_point_clamps_deep_ocean_walls_and_preserves_shallow_and_dry_edges() {
+        let shelf_cap = GLACIER_MAX_GROUNDING_WATER_DEPTH_M;
+        let expected_h = FLOTATION_RATIO * shelf_cap;
+
+        // Shelf cell (-150 m) next to deep ocean wall (-4000 m) at half-edge (t = 0.5).
+        let dom_shelf = single_edge_wall_domain(-150.0, -4000.0, true, true, -50_000.0, 100_000.0, 0.0);
+        let (t, b_m, h_m) = margin_point(&dom_shelf, 0, 0, -1, &dom_shelf.phi, 0.0, 0.0);
+        assert!((t - 0.5).abs() < 1e-12);
+        assert!((b_m - (-shelf_cap)).abs() < 1e-12);
+        assert!((h_m - expected_h).abs() < 1e-9);
+
+        // Saturated shelf-less coast (phi == d): t = 0, so wall contributes zero overhang.
+        let (t_sat, b_sat, h_sat) = margin_point(&dom_shelf, 0, 0, -1, &dom_shelf.phi, 0.0, -50_000.0);
+        assert_eq!(t_sat, 0.0);
+        assert_eq!(b_sat, -150.0);
+        assert!((h_sat - FLOTATION_RATIO * 150.0).abs() < 1e-9);
+
+        // Coastal land cliff (+100 m) next to -4000 m wall: small t stays dry, t = 0.5 clamps to -500 m.
+        let dom_cliff = single_edge_wall_domain(100.0, -4000.0, false, true, -50_000.0, 100_000.0, 0.0);
+        let (t_dry, b_dry, h_dry) = margin_point(&dom_cliff, 0, 0, -1, &dom_cliff.phi, 0.0, -49_000.0);
+        assert!(t_dry > 0.0 && b_dry > 0.0 && h_dry == 0.0);
+        let (t_half, b_half, h_half) = margin_point(&dom_cliff, 0, 0, -1, &dom_cliff.phi, 0.0, 0.0);
+        assert!((t_half - 0.5).abs() < 1e-12);
+        assert!((b_half - (-shelf_cap)).abs() < 1e-12);
+        assert!((h_half - expected_h).abs() < 1e-9);
+
+        // Shallow eligible ocean wall (-400 m) is untouched; dry wall has h_m = 0.
+        let dom_shallow = single_edge_wall_domain(-150.0, -400.0, true, true, -50_000.0, 100_000.0, 0.0);
+        let (_, b_sh, h_sh) = margin_point(&dom_shallow, 0, 0, -1, &dom_shallow.phi, 0.0, 0.0);
+        assert!((b_sh - (-275.0)).abs() < 1e-12);
+        assert!((h_sh - FLOTATION_RATIO * 275.0).abs() < 1e-9);
+        let dom_dry = single_edge_wall_domain(100.0, -4000.0, false, false, -50_000.0, 100_000.0, 0.0);
+        let (_, b_dw, h_dw) = margin_point(&dom_dry, 0, 0, -1, &dom_dry.phi, 0.0, 0.0);
+        assert!((b_dw - (-1950.0)).abs() < 1e-12);
+        assert_eq!(h_dw, 0.0);
+
+        // Nonzero sea level translates cleanly.
+        let dom_sl = single_edge_wall_domain(-250.0, -4100.0, true, true, -50_000.0, 100_000.0, -100.0);
+        let (_, b_sl, h_sl) = margin_point(&dom_sl, 0, 0, -1, &dom_sl.phi, -100.0, 0.0);
+        assert!((b_sl - (-600.0)).abs() < 1e-12);
+        assert!((h_sl - expected_h).abs() < 1e-9);
+    }
+
+    #[test]
+    fn expanding_marine_margin_is_monotone_across_shelf_clamp() {
+        // Test the wall-edge clamp transition on a grounded coastal domain whose
+        // boundary edges face excluded -4000 m ocean walls. As d sweeps past phi_max,
+        // t increases continuously from 0 to 0.5 across the -500 m effective-bed clamp.
+        let mut dom = dome(125_000.0, 300_000.0, true, |x, _| {
+            if x > 0.0 { 20.0 } else { 150.0 }
+        });
+        for i in 0..dom.nodes.len() {
+            for e in dom.indptr[i] as usize..dom.indptr[i + 1] as usize {
+                if dom.nbr[e] < 0 {
+                    dom.nbr_bed[e] = -4000.0;
+                    dom.nbr_ocean[e] = true;
+                }
+            }
+        }
+        let mut prev_vol = 0.0_f64;
+        let mut prev_d = -350_000;
+        for d in (-350_000..=300_000).step_by(5_000) {
+            let mut scratch = SweepScratch::new(dom.nodes.len());
+            let (exact, converged, _, _) =
+                build_shape(&dom, 0.0, d as f64, ICE_FLOTATION_PASSES, None, &mut scratch);
+            assert!(converged);
+            assert!(
+                exact.volume >= prev_vol * (1.0 - 1e-9) - 1e-6,
+                "volume dropped at d={d} (prev_d={prev_d}): {} < {}",
+                exact.volume,
+                prev_vol
+            );
+            prev_vol = exact.volume;
+            prev_d = d;
+        }
+        assert!(prev_vol > 0.0);
     }
 }
