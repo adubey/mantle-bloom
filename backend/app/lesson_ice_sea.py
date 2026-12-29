@@ -15,7 +15,9 @@ DATA_PATH = lesson_water.DATA_DIR / "ice_sea_lesson.json"
 MAX_BYTES = 1024 * 1024
 MAP_COLS, MAP_ROWS = 720, 360
 CHANGE_M = 10
-OCEAN, LAND, ICE, LAKE, RIVER, GAIN, LOSS = range(7)
+OCEAN, LAND, ICE, LAKE, RIVER = range(5)
+# Keep the underlying surface recoverable even after complete ice loss (#1436).
+GAIN, LOSS = 5, 10
 DENSITY = 4
 PPM = (400, 800)
 INTERVALS = (100, 250)
@@ -52,7 +54,7 @@ def _number(value) -> bool:
 def _provenance(data):
     source = data["source"]
     _require(data["fingerprints"].keys() == {"engine_input", "content"}, "unexpected verification record")
-    _require(type(data["schema"]) is int and data["schema"] == 2 and data["control"] == CONTROL, "unexpected controls")
+    _require(type(data["schema"]) is int and data["schema"] == 3 and data["control"] == CONTROL, "unexpected controls")
     _require(re.fullmatch("[0-9a-f]{40}", data["engine_revision"]), "invalid engine revision")
     _require(date.fromisoformat(data["prepared"]).isoformat() == data["prepared"], "invalid build date")
     _require(type(source["seed"]) is int and source["seed"] == 1 and source["node_density"] == DENSITY and source["climate_density"] == 4, "wrong Earth")
@@ -72,12 +74,12 @@ DIAGNOSTICS = {"ice_error_fraction", "capped_m3", "unresolved_m3", "marched_year
 
 
 def _check_map(encoded, year):
-    # Three bits of class and five of (run length - 1), row major from the north-west.
+    # Four bits of class and four of (run length - 1), row major from the north-west.
     _require(isinstance(encoded, str), "missing globe")
     runs = base64.b64decode(encoded, validate=True)
-    _require(sum((byte & 31) + 1 for byte in runs) == MAP_COLS * MAP_ROWS, "wrong globe size")
-    classes = {byte >> 5 for byte in runs}
-    _require({OCEAN, LAND}.issubset(classes) and max(classes) <= (LOSS if year else RIVER), "bad globe classes")
+    _require(sum((byte & 15) + 1 for byte in runs) == MAP_COLS * MAP_ROWS, "wrong globe size")
+    classes = {byte >> 4 for byte in runs}
+    _require({OCEAN, LAND}.issubset(classes) and max(classes) <= (LOSS + RIVER if year else RIVER), "bad globe classes")
 
 
 def check_point(row, year, interval, total):

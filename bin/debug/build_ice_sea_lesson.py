@@ -88,17 +88,17 @@ def _map_frame(hydro, ocean, water, opening, indices):
     # Show even a completely melted cell. The overlay measures the same water column
     # as the chart, including grounded ice at the coast, and takes precedence over terrain.
     delta = water - opening
-    cells[delta >= lesson.CHANGE_M] = lesson.GAIN
-    cells[delta <= -lesson.CHANGE_M] = lesson.LOSS
+    cells[delta >= lesson.CHANGE_M] += lesson.GAIN
+    cells[delta <= -lesson.CHANGE_M] += lesson.LOSS
     grid = cells[indices]
     starts = np.r_[0, np.flatnonzero(grid[1:] != grid[:-1]) + 1]
     lengths = np.diff(np.r_[starts, len(grid)])
     runs = bytearray()
     for color, length in zip(grid[starts].tolist(), lengths.tolist()):
-        full, rest = divmod(length, 32)
-        runs.extend(bytes([(color << 5) | 31]) * full)
+        full, rest = divmod(length, 16)
+        runs.extend(bytes([(color << 4) | 15]) * full)
         if rest:
-            runs.append((color << 5) | (rest - 1))
+            runs.append((color << 4) | (rest - 1))
     return base64.b64encode(runs).decode("ascii")
 
 
@@ -217,7 +217,7 @@ def build(raw_path, save_path, history_path):
         "settled_years": int(report["years"]), "rule": report["rule"],
     }
     data = {
-        "schema": 2, "prepared": datetime.now(timezone.utc).date().isoformat(),
+        "schema": 3, "prepared": datetime.now(timezone.utc).date().isoformat(),
         "engine_revision": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
         "source": source, "control": lesson.CONTROL, "pairs": experiment(saved, total),
     }

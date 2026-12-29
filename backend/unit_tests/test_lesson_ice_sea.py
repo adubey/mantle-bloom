@@ -141,13 +141,15 @@ def test_changing_earth_partition_inputs_invalidates_pair(monkeypatch, name):
     assert lesson.engine_input_fingerprint(ROOT) != stamp
 
 def test_globe_uses_local_ice_change_including_complete_loss(builder):
-    fields = SimpleNamespace(is_ocean=np.arange(7) == 0, is_river=np.arange(7) == 4,
-                             lake_depth=np.where(np.arange(7) == 3, 100.0, 0.0))
-    opening = np.array([0, 0, 20, 0, 0, 0, 10])
-    final = np.array([0, 0, 21, 0, 0, 10, 0])
-    sample = np.repeat(np.arange(7), 35)
+    fields = SimpleNamespace(is_ocean=np.arange(8) == 0, is_river=np.arange(8) == 4,
+                             lake_depth=np.where(np.arange(8) == 3, 100.0, 0.0))
+    opening = np.array([0, 0, 20, 0, 0, 0, 10, 30])
+    final = np.array([0, 0, 21, 0, 0, 10, 0, 20])
+    sample = np.repeat(np.arange(8), 35)
     runs = base64.b64decode(builder._map_frame(fields, fields.is_ocean, final, opening, sample))
-    assert [b >> 5 for b in runs for _ in range((b & 31) + 1)] == sample.tolist()
+    codes = [b >> 4 for b in runs for _ in range((b & 15) + 1)]
+    # Expose bare land after complete melt and remaining ice after partial melt.
+    assert codes == np.repeat([0, 1, 2, 3, 4, 7, 11, 12], 35).tolist()
 
 
 def test_maps_only_at_displayed_checkpoints():
