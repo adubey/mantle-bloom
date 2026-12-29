@@ -194,7 +194,9 @@ The [reader](../backend/app/lesson_ice_sea.py) checks both 100- and 250-year run
 through 1,000 model years. Only the 100-year pair goes to the browser. Both pairs
 must end with higher temperature, less glacier water and at least 0.10 m higher
 sea level at 800 ppm. Each interval must finish its glacier march, with no unresolved
-glacier drainage or ice lost at the depth guard. The relative ice residual may
+glacier drainage or ice lost at the depth guard. Check the lake budget before
+routing and the land budget after routing. No exported overflow may be stranded.
+The relative ice residual may
 reach 10⁻⁶. Total inventory stays fixed and the water error may reach 0.01 m
 over 360 million km². This area is for checking error only. The lesson compares
 solved levels, since lake and river stores and ice occupying ocean space also matter.
