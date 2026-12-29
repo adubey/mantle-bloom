@@ -147,6 +147,10 @@ pub(crate) fn bounded_marine_margin(
 }
 
 /// Half-edge plastic thickness bound for a member edge facing excluded connected ocean (#1451).
+///
+/// Steep/high islands (e.g. bed ≥ ~1,600 m at 100 kPa yield stress and 100 km edge) can yield a
+/// bound of 0 m, calving their positive balance every substep—matching how steep peaks stay bare
+/// in the plastic solver.
 #[inline]
 pub fn coastal_half_edge_max_depth(
     member_bed: f64,
@@ -1204,13 +1208,25 @@ pub fn solve_uniform_body(
         return (h_max, acc, sm, bm, excess);
     }
     let (lo, hi) = bracketed_root(g, 0.0, h_max, g0, g_max, 1e-3);
-    let (mut acc, mut sm, mut bm) = budget(hi);
-    let mut target = opening_m3 + acc - sm - bm;
+    let (acc, mut sm, mut bm) = budget(hi);
+    let target = opening_m3 + acc - sm - bm;
     if target < 0.0 {
-        (acc, sm, bm) = budget(lo);
-        target = (opening_m3 + acc - sm - bm).max(0.0);
+        // Depletion discontinuity at h = 0 (ice and basal melt switch off when h == 0):
+        // cap total melt proportionally to available ice so closing depth is 0 and the
+        // ledger closes identically (#1451).
+        let _ = lo;
+        let avail = opening_m3 + acc;
+        let loss = sm + bm;
+        if loss > 0.0 {
+            let scale = avail / loss;
+            sm *= scale;
+            bm *= scale;
+        }
+        return (0.0, acc, sm, bm, 0.0);
     }
-    (target / total_area, acc, sm, bm, 0.0)
+    let h_out = (target / total_area).min(h_max);
+    let excess = (target - h_out * total_area).max(0.0);
+    (h_out, acc, sm, bm, excess)
 }
 
 pub fn balance_flux(
@@ -2184,36 +2200,107 @@ mod physics_tests {
 
     #[test]
     fn expanding_marine_margin_is_monotone_across_shelf_clamp() {
-        // Test the wall-edge clamp transition on a grounded coastal domain whose
-        // boundary edges face excluded -4000 m ocean walls. As d sweeps past phi_max,
-        // t increases continuously from 0 to 0.5 across the -500 m effective-bed clamp.
-        let mut dom = dome(125_000.0, 300_000.0, true, |x, _| {
-            if x > 0.0 { 20.0 } else { 150.0 }
-        });
-        for i in 0..dom.nodes.len() {
-            for e in dom.indptr[i] as usize..dom.indptr[i + 1] as usize {
-                if dom.nbr[e] < 0 {
-                    dom.nbr_bed[e] = -4000.0;
-                    dom.nbr_ocean[e] = true;
+        // Build a wall-bounded land domain surrounded by excluded deep-ocean nodes (-4000 m),
+        // so `dom.has_wall == true` and wall edges cross the -500 m effective-bed clamp as d sweeps
+        // across `phi` at fixed sea level 0.0.
+        let spacing = 125_000.0;
+        let half = 300_000.0;
+        let m = (half / spacing) as i32;
+        let stride = (2 * m + 1) as usize;
+        let mut nodes = Vec::new();
+        let mut g2l = vec![-1_i32; stride * stride];
+        let mut bed = vec![100.0_f64; stride * stride];
+        let mut ocean = vec![false; stride * stride];
+        for iy in -m..=m {
+            for ix in -m..=m {
+                let id = ((iy + m) as usize) * stride + (ix + m) as usize;
+                let inside = ix.abs() < m && iy.abs() < m;
+                if inside {
+                    g2l[id] = nodes.len() as i32;
+                    nodes.push(id);
+                } else {
+                    bed[id] = -4000.0;
+                    ocean[id] = true;
                 }
             }
         }
+        let mut indptr = vec![0_u32];
+        let mut indices = Vec::new();
+        let mut lengths = Vec::new();
+        let mut phi = vec![0.0_f64; stride * stride];
+        for iy in -m..=m {
+            for ix in -m..=m {
+                let id = ((iy + m) as usize) * stride + (ix + m) as usize;
+                phi[id] = (ix.abs().max(iy.abs()) as f64 - m as f64) * spacing;
+                for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                    let nx = ix + dx;
+                    let ny = iy + dy;
+                    if nx.abs() <= m && ny.abs() <= m {
+                        let nid = ((ny + m) as usize) * stride + (nx + m) as usize;
+                        indices.push(nid as u32);
+                        lengths.push(spacing);
+                    }
+                }
+                indptr.push(indices.len() as u32);
+            }
+        }
+        let n_all = stride * stride;
+        let dom = build_local_domain(
+            &nodes,
+            &g2l,
+            &indptr,
+            &indices,
+            &lengths,
+            &phi,
+            &bed,
+            &vec![C; n_all],
+            &vec![spacing * spacing; n_all],
+            0.0,
+            &ocean,
+            &vec![0.0; n_all],
+            &vec![-20.0; n_all],
+            &vec![0.0; n_all],
+            None,
+            None,
+            &vec![0.0; n_all],
+            &vec![0.0; n_all],
+            1.0,
+            1.0,
+        );
+        assert!(dom.has_wall);
+        let deep_walls = (0..dom.nodes.len())
+            .flat_map(|i| dom.indptr[i] as usize..dom.indptr[i + 1] as usize)
+            .filter(|&e| dom.nbr[e] < 0 && dom.nbr_ocean[e] && -dom.nbr_bed[e] > GLACIER_MAX_GROUNDING_WATER_DEPTH_M)
+            .count();
+        assert!(deep_walls > 0);
+
+        let d_start = (dom.phi_min - 5_000.0) as i64;
+        let d_end = (dom.phi_max + spacing) as i64;
         let mut prev_vol = 0.0_f64;
-        let mut prev_d = -350_000;
-        for d in (-350_000..=300_000).step_by(5_000) {
+        let mut prev_active = vec![false; dom.nodes.len()];
+        let mut saw_increase = false;
+        for d in (d_start..=d_end).step_by(5_000) {
             let mut scratch = SweepScratch::new(dom.nodes.len());
-            let (exact, converged, _, _) =
-                build_shape(&dom, 0.0, d as f64, ICE_FLOTATION_PASSES, None, &mut scratch);
-            assert!(converged);
+            let (exact, exact_flotation, _, _) =
+                build_shape(&dom, d as f64, 0.0, ICE_FLOTATION_PASSES, None, &mut scratch);
+            assert!(exact_flotation);
+            for i in 0..dom.nodes.len() {
+                if prev_active[i] {
+                    assert!(exact.active[i], "grounded node {i} deactivated at d={d}");
+                }
+            }
+            if exact.volume > prev_vol + 1e-3 {
+                saw_increase = true;
+            }
             assert!(
                 exact.volume >= prev_vol * (1.0 - 1e-9) - 1e-6,
-                "volume dropped at d={d} (prev_d={prev_d}): {} < {}",
+                "volume dropped at d={d}: {} < {}",
                 exact.volume,
                 prev_vol
             );
             prev_vol = exact.volume;
-            prev_d = d;
+            prev_active = exact.active;
         }
-        assert!(prev_vol > 0.0);
+        assert!(saw_increase && prev_vol > 0.0);
     }
 }

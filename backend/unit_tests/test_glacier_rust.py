@@ -122,8 +122,8 @@ def test_step_ice_uniform_body_split_snow_and_ice_sensitivity():
 
 
 def test_step_ice_deep_ocean_node_cannot_bridge_separate_bodies():
-    # Two land nodes (0, 2) separated only by a deep abyssal ocean node (1 at -4000 m).
-    # With the 500 m shelf cap, node 1 is ineligible and cannot bridge or own a domain cell.
+    # Cold land node (0) separated from a warm ice-free eligible land node (2) only by an ocean
+    # bridge node (1). Deep (-4000 m) ocean blocks traversal; shallow (-200 m) ocean allows it.
     n = 3
     rows = [0, 1, 1, 2]
     cols = [1, 0, 2, 1]
@@ -135,21 +135,26 @@ def test_step_ice_deep_ocean_node_cannot_bridge_separate_bodies():
     pts = np.eye(3)
     nb = np.zeros((n, 3), dtype=int)
     area = np.full(n, 1.0e10)
-    elev = np.array([200.0, -4000.0, 200.0])
     defl = np.zeros(n)
-    prev_depth = np.array([500.0, 0.0, 500.0])
-    temp = np.array([-20.0, -20.0, -20.0])
+    prev_depth = np.array([500.0, 0.0, 0.0])
+    temp = np.array([-20.0, -20.0, 20.0])
     amp = np.full(n, 5.0)
     precip = np.full(n, 500.0)
     is_ocean = np.array([False, True, False])
     climate = ice_sheet.SurfaceClimate(precip, temp, amp, temp < 0.0)
 
-    depth, _, ice = ice_sheet.step_ice(
-        pts, nb, area, elev, defl, 0.0, prev_depth, climate, np.zeros(n), is_ocean, 250.0,
-        graph=graph, graph_step_m=step_m, rust_graph=rg,
+    depth_deep, _, ice_deep = ice_sheet.step_ice(
+        pts, nb, area, np.array([200.0, -4000.0, 200.0]), defl, 0.0, prev_depth, climate,
+        np.zeros(n), is_ocean, 250.0, graph=graph, graph_step_m=step_m, rust_graph=rg,
     )
+    assert len(ice_deep.bodies) == 1
+    assert ice_deep.bodies[0].domain_nodes.tolist() == [0]
+    assert depth_deep[1] == 0.0 and depth_deep[2] == 0.0
+    assert ice_deep.covered[1] == 0.0
 
-    assert len(ice.bodies) == 2
-    assert [b.domain_nodes.tolist() for b in ice.bodies] == [[0], [2]]
-    assert depth[1] == 0.0
-    assert ice.covered[1] == 0.0
+    _, _, ice_shallow = ice_sheet.step_ice(
+        pts, nb, area, np.array([200.0, -200.0, 200.0]), defl, 0.0, prev_depth, climate,
+        np.zeros(n), is_ocean, 250.0, graph=graph, graph_step_m=step_m, rust_graph=rg,
+    )
+    assert len(ice_shallow.bodies) == 1
+    assert sorted(ice_shallow.bodies[0].domain_nodes.tolist()) == [0, 1, 2]

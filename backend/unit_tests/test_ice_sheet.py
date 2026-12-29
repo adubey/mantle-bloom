@@ -930,6 +930,9 @@ def test_saturated_shelfless_coast_calves_without_overflow():
     n = len(points)
     ocean = elevation < 0.0
     land = ~ocean
+    neighbors = _neighbors(points)
+    shore = land & np.any(ocean[neighbors], axis=1)
+    assert np.any(shore)
     depth = np.zeros(n)
     climate = _cold(n, 500.0)
     total_calved = 0.0
@@ -941,6 +944,52 @@ def test_saturated_shelfless_coast_calves_without_overflow():
         total_overflow += ice.ledger.overflow_m3
     assert total_calved > 0.0
     assert total_overflow == 0.0
-    # Shore cells (land nodes with an ocean neighbor) remain valid and below the 5000 m cap.
-    assert np.any(depth[land] > 0.0)
+    assert any(b.saturated for b in ice.bodies)
+    # Shore cells (land nodes with an ocean neighbor) remain partially covered from interior edges
+    # at t = 0 on the wall edges, with positive mean depth and thickness below the 5000 m cap.
+    assert np.any((ice.covered[shore] > 0.0) & (ice.covered[shore] < 1.0))
+    assert np.any(depth[shore] > 0.0)
     assert np.all(ice.thickness[land] < hydrology.GLACIER_MAX_DEPTH_M * (1.0 - 1e-9))
+
+
+def test_warm_over_limit_coastal_island_respects_bound_and_conserves_melt():
+    pts, nb, area, elevation, is_ocean, graph, edge_m = _island_graph(1, ocean_depth_m=-4000.0, edge_m=100_000.0)
+    n = len(pts)
+    opening_h = 1000.0
+    limit_m = _expected_coastal_half_edge_depth_m(100.0, -4000.0, edge_m)
+    assert opening_h > limit_m
+    prev_depth = np.zeros(n)
+    prev_depth[0] = opening_h
+    climate = ice_sheet.SurfaceClimate(np.zeros(n), np.full(n, 10.0), np.zeros(n), np.zeros(n, dtype=bool))
+    depth, melt, ice = ice_sheet.step_ice(
+        pts, nb, area, elevation, np.zeros(n), 0.0, prev_depth, climate, np.zeros(n), is_ocean, 250.0,
+        graph=graph, graph_step_m=edge_m,
+    )
+    assert depth[0] == 0.0
+    assert depth[0] <= limit_m
+    assert ice.ledger.surface_melt_m3 + ice.ledger.basal_melt_m3 == pytest.approx(opening_h * area[0], rel=1e-12)
+    assert ice.ledger.calved_m3 == 0.0
+    assert ice.ledger.overflow_m3 == 0.0
+    assert abs(ice.ledger.residual_m3) <= max(1.0, 1e-10 * ice.ledger.opening_m3)
+    assert melt[0] == pytest.approx(opening_h, rel=1e-12)
+
+
+def test_inland_uniform_body_keeps_5000m_cap_and_overflows_to_meltwater():
+    # Single all-land node with no ocean neighbors: must stay terrestrial (5000 m cap, overflow_m3).
+    n = 1
+    graph = csr_matrix((n, n), dtype=float)
+    pts = np.array([[1.0, 0.0, 0.0]])
+    nb = np.zeros((n, 3), dtype=int)
+    area = np.array([1.0e10])
+    elevation = np.array([200.0])
+    is_ocean = np.array([False])
+    prev_depth = np.array([4950.0])
+    climate = _cold(n, 500.0)
+    depth, _, ice = ice_sheet.step_ice(
+        pts, nb, area, elevation, np.zeros(n), 0.0, prev_depth, climate, np.zeros(n), is_ocean, 250.0,
+        graph=graph, graph_step_m=100_000.0,
+    )
+    assert depth[0] == pytest.approx(hydrology.GLACIER_MAX_DEPTH_M, rel=1e-12)
+    assert ice.ledger.overflow_m3 > 0.0
+    assert ice.ledger.calved_m3 == 0.0
+    assert abs(ice.ledger.residual_m3) <= max(1.0, 1e-10 * (ice.ledger.opening_m3 + ice.ledger.accumulation_m3))
