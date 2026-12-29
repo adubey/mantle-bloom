@@ -170,11 +170,22 @@ C. It gives the model the separation principle 7 asks for at the cost of one fie
 |---|---|---|
 | Fault relief (new, Phase 1) | C t/Hc, arrives on the receivers with its date; no sink | K t/Hc, keel `removed` |
 | Suture thrust, underthrust, overrider handover (`_accrete_onto_survivors`, `crust_transfer`) | As today: `collision_reworked_m3` or `subducted_m3`; receivers get none | `removed` |
-| Rift stretch | As today: the donor thins, `rifted_stretch_m3`; new cells get none | Thins in the same ratio, `removed` |
-| Orogenic flow, melt, delamination (drawing only from Hc − K) | (C − K) t/(Hc − K), `keelless_reworked_m3` (new); receivers get none | None |
-| Erosion, attrition | As today; then K = min(K, C) | The amount that minimum takes, `removed` |
+| Rift stretch, divergent-boundary thinning, failed rifts, rift-line flank thinning | As today: the donor thins into the existing sink; new and receiving cells get none | Thins in the same ratio, `removed` |
+| Orogenic flow and melt relaminated out of the column (drawing only from Hc − K) | (C − K) t/(Hc − K), `keelless_reworked_m3` (new); receivers get none | None |
+| Delamination, including shed roots (`_place_suture_crust`, `_book_shed_roots`, `_place_on_overrider`) | (C − K) t/(Hc − K), the existing `delaminated_m3` | None |
+| Merge stacking overflow (`_place_stacking_overflow`) | As today, carried with the overflow | K above the capped Hc, keel `merge_capped_m3` |
+| Relocation of a consumed front (`_relocate_consumed_front`) | As today, carried | None: the retreat veto keeps keeled cells out |
+| Erosion | As today, net of same-step deposition (an exception to rule 5; see G1) | The amount K = min(K, C) takes, `removed` |
+| Attrition (margin wear, K > 0 cells only) | As today | K × loss / C, `removed` |
 | Trench retreat and subduction | As today, `subducted_m3` | `removed` |
 | Strike-slip shear, spatial remaps, merges, cell handover | Carried | Carried |
+
+Attrition takes K in proportion, not by K = min(K, C): otherwise a cell with 1 km of keel
+under 35 km of craton would have to lose 34 km before it could retreat. For melt, t is only
+the thickness that leaves the column; melt that stays in it changes no label. Anatexis,
+orogenic relaxation, root shedding and delamination capacity read K where they read C
+today, including which receivers refuse melt, so a column with K = 0 exports its continental
+material along with its crust.
 
 A column with K = 0 and C > 0 jams, resists and buoys exactly as an ordinary continental
 column with the same Hc and Hm. It still jams where ordinary buoyant crust would.
@@ -201,9 +212,11 @@ or with the step length.
   s = ρ_K Hc / H*, H* = 25 km, a = ρ_K / H*. If a Hc₀ ≥ 1 it gives nothing. Otherwise its
   debit over time t is
 
-      debit = (1 − a Hc₀) · expm1(a λ r t) / a
+      debit = (1 − a Hc₀) · expm1(a λ u) / a
 
-  floored at the minimum crust.
+  where u = min(r t, Hc₀ − minimum crust) is the unresisted debit already held to the floor,
+  as λ uses. So a λ u < 1 however long the step, and no donor gives more than the receivers
+  asked for.
 - **Ordinary donors** (K = 0) together give T t less what the keeled donors gave, in volume,
   shared in proportion to their requests. Slightly keeled donors do not make up slip.
 - **If there is no ordinary donor**, less moves: the receivers get only what the keeled
@@ -224,20 +237,27 @@ donor with r = 2,000 m/Myr and λ = 1 gives 11,575 m, against 20,000 m with no c
 From a donor's actual debit t, the transfer takes C t/Hc and K t/Hc from its starting
 column, so K ≤ C holds afterwards. Each receiver gets cratonic crust in proportion to the Hc
 volume it receives, with the oldest contributor's date. C volume in equals C volume out, and
-the K is booked once as keel `removed`. Anything still clipped is booked to a new
-`fault_clipped_m3` account. Strike-slip shear adds K to the fields it conserves.
+the K is booked once as keel `removed`. A receiver keeps the older of its own craton date
+and those of the donors that gave it C. Anything still clipped is booked to a new `fault_clipped_m3` account. Strike-slip shear
+adds K to the fields it conserves. The resisted debit, the make-up share and the carry go
+into `relief_transfer_rs` itself, which already balances each crust type separately; redoing
+that grouping in Python could leak continental C to oceanic cells and would cost step
+time.
 
 ### Phase 1 (MVS): keel and crust (#1003)
 
-- A plume head sets K to 0 and leaves C and `craton_formed_years`. It acts only on cells
-  with K > 0, so a second hit books nothing. `decratonized_area_m2` records the area.
+- A plume head sets K to 0 and leaves C and `craton_formed_years`; it still resets the
+  stable-time clock, as today. It acts
+  only on cells with K > 0, so a second hit books nothing. `decratonized_area_m2` records the area.
   `decratonized_m3` stops being written; it stays so old saves balance.
 - Formation requires K = 0. It sets C and K to Hc, books Hc − C to `formed_m3`, and keeps
   an older date. Re-formation on stripped crust under the same clock and budget leaves the
   #1001 calibration unchanged.
-- A keel ledger balances beside the crust ledger, in m³: initial + formed − decratonized −
-  removed = live K. "Removed" covers every other loss, bracketed by the same phase audits
-  as C. Volume is used because it stays additive when cells overlap; keeled area (cells
+- A keel ledger balances beside the crust ledger, in m³: initial + formed − every sink =
+  live K. The sinks are `decratonized`, `removed` (instrumented writers), `merge_capped`,
+  `audit_clipped`, `fault_clipped` and a signed `unattributed`, so a writer that forgets K
+  shows up in the last three and cannot hide inside `removed`. The same phase audits
+  bracket it as C. Volume is used because it stays additive when cells overlap; keeled area (cells
   with K > 0) is a diagnostic, not a balance.
 - Hm is unchanged. The model's cratonic keel is already a buoyancy term (RFC 0008), which
   now reads K.
@@ -258,8 +278,13 @@ and faults. If other writers cause the loss, this floor would not help; revise i
 
 ### Phase 2: terranes added as area (#331), after gate G4
 
-The candidate is to hand over the whole connected continental terrane, separated from its
-carrier's other continental crust by ocean floor, when its front meets a continental
+A **terrane** here is a connected patch of continental crust with ocean floor between it and
+any other continental crust, and no larger than 3 M km² (a design choice, to keep
+microcontinents apart from continents, whose collisions stay with RFC 0008's jamming and the
+merge rules). If it meets two continental overriders, the one with the longer contact takes
+it, then the lower plate id.
+
+The candidate is to hand over the whole terrane when its front meets a continental
 overrider. It runs in the topology pass after all plates have deformed, using the same
 fusion as `_accrete_stranded_terrane`, so no plate's cells change during the deform pass
 and collision evidence is handed on as for a merge. Columns, C, K, dates and mantle
@@ -287,7 +312,9 @@ No model change is chosen until its gate.
 - **Erosion.** The `eroded_m3` ledger is a net figure: removal and deposition are applied
   together, so rock stripped and re-covered in one step books nothing. G1 therefore
   measures gross bedrock removal (after mobile cover) on keeled cells, by source, against
-  rooted area-time, and reports the net ledger loss beside it. The gross rate decides.
+  rooted area-time, and reports the net ledger loss beside it. Rates are reported over
+  emergent keeled area and over all keeled area; submerged shelf would dilute the second, so
+  the **emergent gross rate** decides.
 - **Relief.** #340's "rise against `main`" no longer has a meaning. The proposed
   replacement is absolute. Relief is max(elevation − sea level, 0) on continental cells,
   and the edge and front masks are those of `bin/debug/split_craton_rework.py`, with
@@ -298,7 +325,9 @@ No model change is chosen until its gate.
 - **Formation.** If G3 finds deforming hosts often win the budget, keep a strain memory D
   per column: thickness change from strain only (not erosion or magmatism), accumulated as
   |Δ ln Hc| with a 200 Myr decay, integrated exactly for a constant rate within a step and
-  reset with the clock. A column above the threshold does not qualify.
+  reset with the clock. It is an intensive field, fed by boundary strain, suture accretion,
+  orogenic flow, fault relief and every kind of rift thinning. A column above the threshold
+  does not qualify.
 
 ### Diagnosis gates
 
@@ -306,7 +335,7 @@ One new script, `bin/debug/measure_craton_rfc0026.py`, records all six. G0 runs 
 `origin/main` before Phase 1; G1–G5 run after Phase 1 merges. Development seeds:
 326494039, 111065103, 748935664 and 580014012 (#1001 and #493). Held-out worlds are not
 used in any gate. Runs are 500 Myr at 1 Myr steps, repeated at 0.5 Myr, with rift lines,
-slab pull and slab flow on as for new worlds, glacier march off, and the flags recorded.
+slab pull, slab flow and glacier march on, as for new worlds, and the flags recorded.
 Iteration budget: 3 per gate.
 
 | Gate | Measures | Decision (thresholds are design choices) |
@@ -315,11 +344,17 @@ Iteration budget: 3 per gate.
 | G1 erosion | Gross bedrock removal on keeled cells, m/Myr: mean, median, 90th percentile, by source | Mean ≤ 5: plausible, no change. Above 5: propose a fix |
 | G2 relief | The two relief quantities above | Both hold: close as a metric problem. Either fails: test craton resistance in suture placement and underthrust, `CRATON_FLOW_RESISTANCE`, and `CASCADE_CRATON_YIELD_GAIN`, one at a time |
 | G3 formation | Share of formed area whose host had D above 10%, following columns through remaps; eligible and formed area | Above 25%: add the strain memory. No formation on a seed: inconclusive |
-| G4 docking | Distinct terranes that meet a continental overrider, before the craton veto and before retreat (cratonic and not): each component's area counted once; repeated exposures and area actually transferred reported separately | At least 1% of genuine continental area per Gyr: build ladder step 1. Less, or no events: leave it |
+| G4 docking | Distinct terranes that meet a continental overrider, before the craton veto and before retreat (cratonic and not), with the size distribution of all such patches, including those over the 3 M km² limit: each component's area counted once; repeated exposures and area actually transferred reported separately | At least 1% of genuine continental area per Gyr: build ladder step 1. Less, or no events: leave it |
 | G5 craton against craton | Distinct contacts jammed with K > 0 on both sides: count, length, time until merge, and convergence during the jam, per Gyr | No change in this RFC. The figures go to the owner; a proposed design would be a separate RFC |
 
 A terrane is counted at its first encounter and its cells are tagged; a later component
 holding tagged cells is not counted again, however many steps it stays jammed.
+
+G2 uses three masks, with cratonic meaning K > 0: the non-cratonic side of a
+convergent-facing craton edge (`_edge_window` and `_convergent_front`); the cratonic cells
+within 300 km of that side; and, as control, non-cratonic continental cells within 300 km of
+a convergent front and more than 600 km from any cratonic cell. Means are area-weighted over
+snapshots every 10 Myr from 100 to 500 Myr, pooled across seeds, with each seed reported.
 
 G2 also reports shortening and placed volume at matched front types and convergence rates,
 since relief includes inherited topography and erosion. An empty window on a seed, or the two
@@ -336,11 +371,22 @@ One float per node; no new per-step search. The fault change adds a few array op
 per active fault. Terrane handover is per front and rare. Phase 1 must stay within 2% of
 baseline step time.
 
-Old saves: a missing node field is normally filled with its default, which would leave
-every craton without a keel. A load-time backfill instead sets `keeled_craton_m` to
-`craton_crust_m` and opens the keel ledger's initial balance from it. Columns stripped
-before this change stay ordinary. New worlds set K = C at the end of generation, after
-`synthetic_relief` has rewritten C to Hc less basin fill.
+Old saves: a missing node field is filled with its default, which would leave every craton
+without a keel. The backfill in `persistence.py` is keyed on the **world** lacking a keel
+ledger, not on a plate lacking the field (unmaterialised default fields are omitted, so a
+stripped plate could be re-keeled). It sets `keeled_craton_m` to `craton_crust_m` and opens
+the ledger from it. Columns stripped before this change stay ordinary.
+
+New worlds set K with C where C is set, in `cratons.seed_cores` and
+`cratons.seed_initial_cratons`, and `synthetic_relief` rewrites both together. Setting K only
+at the end of generation would leave its relief solve and river initialisation seeing no
+keels.
+
+Remap rules split between the two fields. "A craton is not a belt"
+(`keep_belts_off_cratons`, and `MAJORITY_HISTORY` in `coarsen_cells`) reads K > 0. "A craton
+stays on continental crust" (`_keep_craton_continental`, legacy conversion, and the crust
+type in `coarsen_cells`) stays on C > 0. K placed on new cells in a merge is held to the
+remapped C.
 
 | Knob | Start | Source | Tuning |
 |---|---|---|---|
@@ -358,9 +404,12 @@ before this change stay ordinary. New worlds set K = C at the end of generation,
   `keep_belts_off_cratons`, ledgers, `PhaseAudit`, `diagnostics`.
 - `backend/app/faults.py` (`_apply_plate_fault_relief`, shear conservation) and
   `backend/app/world.py` (fault audit account). The resisted debit and carry are computed
-  around the Rust `relief_transfer` kernel. K also joins C in the rescale that follows fault
+  in `backend/rust/src/faults.rs`. K also joins C in the rescale that follows fault
   displacement, bounded by the new C.
-- `backend/app/synthetic_relief.py`: initialise K from the final C.
+- `backend/app/synthetic_relief.py`: rewrite K with C.
+- `lithosphere_plate.py` (`COLUMN_FIELDS`, `deform_columns`), `merge_split.py` (failed
+  rifts), `rift_strength.py` and `rift_damage.py` (flank thinning), `quad_merge.py`
+  (stacking overflow, new cells).
 - `backend/app/orogeny.py` (per-transfer booking), `shortening.py`, `torque.py`,
   `collision_polarity.py`, `rift_damage.py`, `rift_strength.py`, `quad_tectonics.py`,
   `lithosphere_plate.py`, `sparse_quad_patch.py`, `legacy_conversion.py`,
@@ -402,6 +451,8 @@ before this change stay ordinary. New worlds set K = C at the end of generation,
 Gates:
 
 - [ ] G0–G5 recorded at 1 and 0.5 Myr, and this RFC updated with each decision.
+- [ ] The stripped-crust cohorts recorded at both step sizes, in the same runs as G1–G5, and
+      the fallback applied or not.
 
 Phase 1:
 
@@ -424,7 +475,7 @@ Phase 1:
 - [ ] Merging two fully keeled cells, and saving and reloading, keeps 0 ≤ K ≤ C ≤ Hc.
 - [ ] Crust and keel ledgers balance to 1e-9 of the live value; `audit_clipped_m3` and
       `fault_clipped_m3` each under 0.1% of live craton per Gyr, and so is the sum of the
-      absolute unexplained residuals of every audit, so that `unattributed_m3` cannot hide
+      absolute unexplained residuals of every audit, for **both** ledgers, so that `unattributed_m3` cannot hide
       a missing transfer by netting.
 - [ ] Gross keel area stripped by plume heads is 5–10% per Gyr, pooled over the development
       seeds (the #1001 rule). Formation, other losses and net change are reported
@@ -442,8 +493,9 @@ Gated items:
 
 - [ ] #413, #348, #493 and #331 each have a recorded decision.
 - [ ] After mechanisms and knobs are frozen, the three `heldout` `t0` worlds of
-      `bin/debug/build_save_corpus.py` are scored once against the thresholds, at 1 Myr:
-      500 Myr for the two density-1 worlds and 200 Myr for the density-4 world, to limit
+      `bin/debug/build_save_corpus.py` are scored once against the thresholds, at 1 Myr with
+      the gates' evolution flags (`generate_world` otherwise defaults to other split
+      settings): 500 Myr for the two density-1 worlds and 200 Myr for the density-4 world, to limit
       its cost (the corpus builder estimates 2 hours to reach that age).
 
 ## Falsification criteria
