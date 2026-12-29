@@ -153,7 +153,13 @@ def receivers(lake_args, trace, settled):
         if supply <= 0:
             continue
         outgoing = [t for t in trace.transfers if t.source_lake_id == body.lake_id]
+        wet = idx[opening[idx] > 0]
+        if terrain.glacier_mask is not None:
+            wet = wet[~terrain.glacier_mask[wet]]
+        levels = terrain.level_from_depth(opening[wet], wet)
         bodies.append(dict(
+            rim_m=float(body.max_depth) if body.max_depth is not None else None,
+            wet_levels_m=[float(levels.min()), float(levels.max())] if len(wet) else [],
             lake=int(body.lake_id), ice_only=bool(lakes._ice_only(body, terrain)),
             sinks=idx[settled[idx] > 0].tolist(), tagged=supply / KM3,
             external=float(trace.external_supply_m3[idx].sum()) / KM3,
@@ -415,6 +421,11 @@ def first_interval(step):
                                        "paths", "cells", "receivers")}
 
 
+def max_errors(run):
+    return {name: max(abs(s[name]) for s in run["steps"]) for name in
+            ("glacier_error", "land_error", "lake_error", "river_error", "ice_error")}
+
+
 def compare(directory, reference=None):
     for_grid = {}
     for density in SAVES:
@@ -441,6 +452,8 @@ def compare(directory, reference=None):
                                  other=[s["other"] for s in steps],
                                  lake_liquid_change=[s["lake"]["storage_change"] for s in steps]))
             for_grid[f"{density}-{years}"] = dict(
+                save_sha256=SAVES[density], reference_engine="a6e1970341a531a999729157b77635303e7490d2",
+                max_errors_m3=[max_errors(r) for r in runs],
                 opening=opening, tolerance=cold[0]["tolerance_m"], checkpoints=rows,
                 handoff=[cold_delta, warm_delta],
                 first_controls=[first_interval(r["steps"][0]) for r in (cold[0], warm[0])],
@@ -456,7 +469,7 @@ def compact(report):
         def add(kind, **values):
             rows.append(json.dumps(dict(grid=grid, kind=kind, **values), allow_nan=False))
 
-        add("summary", opening=data["opening"], tolerance=data["tolerance"], cumulative_km3=data["cumulative_km3"])
+        add("summary", **{k: v for k, v in data.items() if k not in ("first_controls", "handoff", "checkpoints")})
         for checkpoint in data["checkpoints"]:
             add("checkpoint", **checkpoint)
         for ppm, first, delta in zip((400, 800), data["first_controls"], data["handoff"], strict=True):

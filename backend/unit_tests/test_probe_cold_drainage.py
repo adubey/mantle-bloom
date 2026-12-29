@@ -166,3 +166,52 @@ def test_compare_rejects_late_cycle():
     later = dict(first, paths=[dict(node=1, path=[1, 1], end="cycle")])
     with pytest.raises(ValueError, match="ending"):
         probe.check_paths([first, later], first)
+
+
+@pytest.mark.parametrize("change", ["sources", "warm", "flat", "terminal", "extra_pit"])
+def test_compare_rejects_changed_ice_obstruction(change):
+    def interval():
+        return dict(cells={"1": dict(low=None, warm=False), "2": dict(low="pit", warm=False)},
+                    paths=[dict(node=1, path=[1, 2], end="missing")])
+
+    first, later = interval(), interval()
+    if change == "sources":
+        later["paths"][0]["node"] = 2
+    elif change == "terminal":
+        later["paths"][0]["path"] = [1]
+    else:
+        later["cells"]["1"].update({"warm": dict(warm=True), "flat": dict(low="flat"),
+                                     "extra_pit": dict(low="pit")}[change])
+    with pytest.raises(ValueError):
+        probe.check_paths([first, later], first)
+
+
+def test_reference_uses_archived_precision_and_rejects_changed_drainage(tmp_path):
+    import json
+
+    row = dict(level=1.123451, ice=5., other=3., liquid=7.)
+    run = dict(years=250, ppm=400, sha256="save", opening=row,
+               steps=[dict(row, year=250, unresolved=3.2111)])
+    old = dict(level_m=1.12345, ice_we_km3=5., other_km3=3., ocean_km3=7.)
+    reference = dict(sha256="save", opening=old,
+                     steps=[dict(old, year=250, unresolved_drainage_km3=3.211)])
+    (tmp_path / "run-250-400.json").write_text(json.dumps(reference))
+    probe.verify_control(run, tmp_path)
+    run["steps"][0]["unresolved"] += 0.001
+    with pytest.raises(ValueError, match="drainage"):
+        probe.verify_control(run, tmp_path)
+
+
+def test_receivers_measure_only_exposed_opening_columns(monkeypatch):
+    from types import SimpleNamespace
+
+    body = SimpleNamespace(members=np.arange(3), lake_id=42, max_depth=60.)
+    monkeypatch.setattr(probe.lakes, "governing_bodies", lambda *args: [body])
+    terrain = probe.lakes.CellHypsometry(np.array([10., 50., 55.]), np.ones(3), np.zeros(3), 1.,
+                                         glacier_mask=np.array([True, False, False]))
+    trace = SimpleNamespace(transfers=[], external_supply_m3=np.array([100., 0., 0.]))
+    args = (None, terrain.elevation, np.array([3., 10., 5.]), 100, None, terrain)
+    result, = probe.receivers(args, trace, np.array([80., 0., 0.]))
+    assert result["wet_levels_m"] == [60., 60.]
+    assert result["rim_m"] == 60.
+    assert not result["ice_only"]

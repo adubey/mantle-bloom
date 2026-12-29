@@ -14,12 +14,14 @@ changes which pits occur. Both grids exhibit the limitation.
 
 **Keep [#1436](https://github.com/adubey/mantle-bloom/issues/1436) on hold.**
 Ordinary routing already sends nearly all the extra first-interval supply
-to the ocean. Sending it there directly mostly removes a short delay. The
+to the ocean. Sending it there directly mostly removes a short delay.
+The gap measures sensitivity to that small perturbation. A change to
+the cold-ice rule could send water somewhere else entirely. The
 largest year-1,000 gap change was 0.631 mm in these runs, with a larger
 temporary shift. This comparison cannot bound retention or refreezing.
 
-First test whether the existing spill edges can serve as cold fallback routes
-in a separate RFC experiment. Distinguish fully ice-covered pass-through basins
+In a separate RFC experiment, compare the existing basin spill edges with
+spill levels computed on the cold ice surface itself. Distinguish fully ice-covered pass-through basins
 from exposed basins that could retain water. Simply bypassing their storage
 test risks draining a lake before it fills. Require acyclic margin delivery or
 explicit accounting for retention. The lesson still needs a freshly prepared
@@ -72,8 +74,11 @@ solve. A final spill map would give a different account.
 At all five sinks the lowest ground neighbour is higher than the sink. The
 [ground flow rule](../../backend/rust/src/hydrology.rs) can redirect a sink
 when its elevation plus water offset reaches the filled elevation.
-`compute_hydrology` excludes visible ice from the opening water offset.
-That leaves **0 m** at each pit at both concentrations. The table shows
+Covered cells have no lake column by construction. `CellHypsometry.mean_depth`
+gives them zero depth and `level_from_depth` returns their own elevation.
+`compute_hydrology` also excludes them from the opening water offset.
+Removing that exclusion alone would still leave **0 m** at each pit
+at both concentrations. The table shows
 the resulting first-interval test in metres (400 / 800 ppm), before lake
 routing can replace the targets.
 
@@ -87,8 +92,23 @@ routing can replace the targets.
 
 Thus every candidate leads off ice or to an already resolved node in the
 observed graph. A basin outlet can be nonlocal and uphill from the sink.
-Its existence alone does not establish a physically valid surface route.
+At 400 ppm the four Antarctic rims stand 783–1,266 m above their sinks on
+the ground graph and above the corresponding ice surfaces. The Arctic rim
+is 31 m above the ground sink. The model passes water through ice-only
+basins without filling them to these heights. This accounting convention
+alone cannot justify a physical surface route.
 The direct-export experiment below never activates these edges.
+
+The partly exposed density 4 basin illustrates the difference between a
+cell and a basin. Its wet exposed cells opened at 1,353.45 m, using the
+persisted water column and the terrain supplied to the lake solve. The
+first 100-year rims were 1,350.33 m at 400 ppm and 1,352.43 m at 800 ppm.
+The exposed water was already above both rims, yet the covered sinks
+could not activate their spill edges. With 250-year intervals the opening
+level was the same but the rims were 1,354.01 and 1,350.31 m respectively.
+The 400 ppm case therefore opened below its rim. A test based on the
+whole basin's opening level would distinguish these cases and still
+leave the ice-only basins without a water level to compare.
 
 ## Water accounting
 
@@ -196,9 +216,11 @@ Each ice residual was within 10⁻⁶ of opening plus accumulation. The raw
 glacier-source and land residuals matched the external diversion within
 10⁻⁹ of input, with less than 8 m³ left in either account.
 
-[Results](results.json) uses density–interval keys. Each checkpoint and
-cumulative array lists 400 control, 400 ocean, 800 control, 800 ocean.
-Lengths and signed inventory residuals are in metres, volumes in km³,
+[Results](results.json) uses density–interval keys. Each checkpoint, cumulative array and list of maximum absolute ledger residuals
+uses the order 400 control, 400 ocean, 800 control, 800 ocean.
+`max_errors_m3` reports cubic metres after crediting direct export, with ice
+in physical ice volume. `reference_engine` names the simulation baseline for
+this experiment. Lengths and signed inventory residuals are in metres, other volumes in km³,
 coordinates in degrees. `lake_liquid_change` is the interval change in lake liquid
 storage for each arm. Source rows give the attempted ice path, actual
 ground path, thermal state (`warm`), both elevations, attempted edge and
