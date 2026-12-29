@@ -146,7 +146,7 @@ def test_globe_uses_local_ice_change_including_complete_loss(builder):
     opening = np.array([0, 0, 20, 0, 0, 0, 10])
     final = np.array([0, 0, 21, 0, 0, 10, 0])
     sample = np.repeat(np.arange(7), 35)
-    runs = base64.b64decode(builder._map_frame(fields, final, opening, sample))
+    runs = base64.b64decode(builder._map_frame(fields, fields.is_ocean, final, opening, sample))
     assert [b >> 5 for b in runs for _ in range((b & 31) + 1)] == sample.tolist()
 
 
@@ -157,3 +157,16 @@ def test_maps_only_at_displayed_checkpoints():
     assert first["points"][-1]["map"] != second["points"][-1]["map"]
     for run in data["pairs"]["250"].values():
         assert all("map" not in point for point in run["points"])
+
+def test_globe_tracks_solved_shore_without_changing_the_routing_seed(builder, monkeypatch):
+    seed = np.array([True, False, True])
+    hydro = SimpleNamespace(points=np.zeros((3, 3)), is_ocean=seed.copy(),
+                            neighbor_idx=np.array([[1, 2], [0, 2], [0, 1]], dtype=np.int32))
+    world = SimpleNamespace(hydrology_cache=hydro, sea_level_m=21.03, partial_ocean_fill=None)
+    bed = np.array([-100., 21., 20.])
+    ice = np.array([0., 0., 3.])
+    monkeypatch.setattr(builder.eustasy, "hypsometry", lambda w: (bed, np.ones(3)))
+    assert builder._mapped_ocean(world, ice).tolist() == [True, True, False]
+    world.sea_level_m = 20.82
+    assert builder._mapped_ocean(world, ice).tolist() == [True, False, False]
+    np.testing.assert_array_equal(hydro.is_ocean, seed)

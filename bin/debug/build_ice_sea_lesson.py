@@ -62,14 +62,29 @@ def _map_indices(points):
     return cKDTree(points).query(geometry.latlon_to_xyz(y.ravel(), x.ravel()))[1]
 
 
-def _map_frame(hydro, water, opening, indices):
+def _mapped_ocean(world, water):
+    # Hydrology's mask is the opening routing seed. Recompute the liquid footprint at
+    # the chart's closing level without overwriting that seed for the next step (#1436).
+    elevations, areas = eustasy.hypsometry(world)
+    level = world.sea_level_m
+    connected = eustasy._ocean_connected_mask(world, elevations, level, areas_m2=areas)
+    wet = connected & (eustasy._liquid_floor(elevations, water) < level)
+    if eustasy._partial_fill_volume_m3(world, elevations, areas, level, water) > 0:
+        fill = world.partial_ocean_fill
+        indices = fill["node_indices"]
+        floor = eustasy._occupied_liquid_floor(world, elevations, water)
+        wet[indices] |= floor[indices] < fill["fill_level_m"]
+    return wet
+
+
+def _map_frame(hydro, ocean, water, opening, indices):
     if hydro is None:
         raise ValueError("missing checkpoint hydrology")
     cells = np.full(len(water), lesson.LAND, dtype=np.uint8)
     cells[hydro.is_river] = lesson.RIVER
     cells[water > 0] = lesson.ICE
     cells[hydro.lake_depth > hydrology.LAKE_MIN_VISIBLE_DEPTH_M] = lesson.LAKE
-    cells[hydro.is_ocean] = lesson.OCEAN
+    cells[ocean] = lesson.OCEAN
     # Show even a completely melted cell. The overlay measures the same water column
     # as the chart, including grounded ice at the coast, and takes precedence over terrain.
     delta = water - opening
@@ -98,7 +113,7 @@ def _snapshot(world, areas, year, interval, total, diagnostics, globe):
     row = dict(year=year, level_m=level, ice_km3=ice, other_km3=other, ocean_km3=ocean,
                water_error_m=(math.fsum((ice, other, ocean)) * 1e9 - total) / lesson.AREA_M2, **diagnostics)
     if globe is not None:
-        row["map"] = _map_frame(hydrology.display_cache(world), water, *globe)
+        row["map"] = _map_frame(hydrology.display_cache(world), _mapped_ocean(world, water), water, *globe)
     lesson.check_point(row, year, interval, total)
     return row
 
