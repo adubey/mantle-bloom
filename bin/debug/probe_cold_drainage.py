@@ -85,6 +85,20 @@ def ice_paths(graph, source, mask, on_ice, targets, levels, years):
     return paths, cells
 
 
+def spill_gates(cells, flow_args, on_ice, levels):
+    """Observe the opening spill decision before the final lake solve redirects outlets."""
+    elevation, ocean, neighbors, offset, filled, spill, _ = flow_args
+    for i, cell in cells.items():
+        if not cell["low"]:
+            continue
+        j = int(spill[i])
+        cell.update(filled=float(filled[i]) if np.isfinite(filled[i]) else None,
+                    offset=float(offset[i]), spill=j, ocean=bool(ocean[i]),
+                    min_ground=float(elevation[neighbors[i]].min()),
+                    spill_on_ice=bool(on_ice[j]) if j >= 0 else None,
+                    spill_resolved=bool(np.isfinite(levels[j])) if j >= 0 and on_ice[j] else None)
+
+
 def partition(source, on_ice, targets, levels, diverted, route=h._route_glacier_water_to_margin):
     deposited = route(source, on_ice, targets, levels)
     mask = on_ice & ~np.isfinite(levels)
@@ -192,6 +206,7 @@ def observe(solve, areas, years, control, network=None):
             return stack.enter_context(patch.object(h, name, **(kwargs or {"wraps": getattr(h, name)})))
 
         stack.enter_context(patch.dict(os.environ, MANTLE_BLOOM_LAKE_LINEAGE_TRACE="1"))
+        flow = watch("_compute_flow_direction")
         targets = watch("_glacier_water_targets", side_effect=snapshot)
         route = watch("_route_glacier_water_to_margin", side_effect=handoff)
         sources = watch("_meltwater_source_ledger")
@@ -200,7 +215,7 @@ def observe(solve, areas, years, control, network=None):
         river = watch("route_river_reservoirs")
         hydro = solve()
 
-    for spy in (targets, route, rain, lake):
+    for spy in (flow, targets, route, rain, lake):
         spy.assert_called_once()
     if sources.call_count != 2 or river.call_count != 2:
         raise ValueError("expected glacier and snow ledgers, supply and overflow passes")
@@ -213,6 +228,8 @@ def observe(solve, areas, years, control, network=None):
     diverted = 0.0 if control else volume
     row = audit(hydro, diverted, years)
     paths, cells = ice_paths(graph, source, mask, on_ice, edges, levels, years)
+    if control and years == 100:
+        spill_gates(cells, flow.call_args.args, on_ice, levels)
     rain_rate = h.glacier_rain_partition_mm(*rain.call_args.args, **rain.call_args.kwargs)[2] / 1000 * areas
     release = h.meltwater_m3_per_yr(hydro.ice.ice_release_depth_m, areas, years)
     np.testing.assert_allclose(source, rain_rate + release, rtol=1e-12)
@@ -375,6 +392,24 @@ def verify_control(run, directory):
             check(path["km3"] - node["km3"], node["km3"], "source volume")
 
 
+def check_paths(steps, reference):
+    """Fail visibly if a later interval no longer fits the five-pit finding."""
+    sources = {p["node"] for p in reference["paths"]}
+    pits = {i for i, c in reference["cells"].items() if c["low"] == "pit"}
+    for step in steps:
+        cells = step["cells"]
+        if {p["node"] for p in step["paths"]} != sources:
+            raise ValueError("unresolved sources changed")
+        if any(c["warm"] or c["low"] == "flat" for c in cells.values()):
+            raise ValueError("unexpected thawed or flat cell")
+        if any(p["end"] != "missing" for p in step["paths"]):
+            raise ValueError("unexpected ice path ending")
+        if {str(p["path"][-1]) for p in step["paths"]} != pits:
+            raise ValueError("path terminals changed")
+        if {i for i, c in cells.items() if c["low"] == "pit"} != pits:
+            raise ValueError("surface pits changed")
+
+
 def first_interval(step):
     return {key: step[key] for key in ("rain", "release", "glacier", "tag", "cycle_km3",
                                        "paths", "cells", "receivers")}
@@ -383,6 +418,7 @@ def first_interval(step):
 def compare(directory, reference=None):
     for_grid = {}
     for density in SAVES:
+        reference_step = None
         for years in (100, 250):
             cold, cold_delta = load_pair(directory, density, years, 400)
             warm, warm_delta = load_pair(directory, density, years, 800)
@@ -390,6 +426,9 @@ def compare(directory, reference=None):
                 for control in (cold[0], warm[0]):
                     verify_control(control, reference if density == 4 else reference / "d2")
             runs = cold + warm
+            reference_step = reference_step or cold[0]["steps"][0]
+            for run_data in runs:
+                check_paths(run_data["steps"], reference_step)
             opening = cold[0]["opening"]
             if any(r["opening"] != opening for r in runs):
                 raise ValueError("different openings")

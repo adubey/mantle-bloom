@@ -1,21 +1,30 @@
 # Where water goes when cold ice has no route to a margin
 
-**Five local depressions explain all 25 sources.** Each depression also lacks
-a ground exit when the ice solver asks for one. This is a limitation of the
-cold-ice rule in [RFC 0015 D8](../../rfc/0015-frozen-water-in-physical-units.md#d8-meltwater-rivers).
-D8 expects margin delivery and specifies filling hydraulic lows under warm ice.
-It leaves cold surface lows unspecified. The implementation follows the chosen
-edges correctly. Grid resolution changes which depressions exist. Both grids
-fail the delivery requirement.
+**All 25 sources lead to five cold surface depressions. Each basin has a
+spill outlet.** The ground rule withholds those edges during the ice search
+because it sees zero water height above an ice-covered sink. Later in the same
+interval the lake solver exports overflow through those outlets.
+
+This is a mismatch between two routing rules. [RFC 0015 D8](../../rfc/0015-frozen-water-in-physical-units.md#d8-meltwater-rivers)
+expects margin delivery and specifies filling warm hydraulic lows. It leaves
+cold surface lows unspecified. The search correctly follows the edges it gets.
+The implementation falls short of D8's delivery goal because it uses a
+water-height test that the covered sink cannot satisfy here. Grid resolution
+changes which pits occur. Both grids exhibit the limitation.
 
 **Keep [#1436](https://github.com/adubey/mantle-bloom/issues/1436) on hold.**
-Sending just the unresolved deposits straight to the ocean changed the year-1,000
-warm-minus-reference gap by at most **0.631 mm** in these runs. The response was
-larger at an intermediate checkpoint. The evidence supports neither a general
-bound nor a waiver of the zero-unresolved gate. A separate RFC should compare a
-cold surface spill path to explicit retention or refreezing. Require acyclic
-delivery or a named store, conservation, and a fresh two-interval qualification
-before using the lesson. This probe leaves the simulator and lesson unchanged.
+Ordinary routing already sends nearly all the extra first-interval supply
+to the ocean. Sending it there directly mostly removes a short delay. The
+largest year-1,000 gap change was 0.631 mm in these runs, with a larger
+temporary shift. This comparison cannot bound retention or refreezing.
+
+First test whether the existing spill edges can serve as cold fallback routes
+in a separate RFC experiment. Distinguish fully ice-covered pass-through basins
+from exposed basins that could retain water. Simply bypassing their storage
+test risks draining a lake before it fills. Require acyclic margin delivery or
+explicit accounting for retention. The lesson still needs a freshly prepared
+pair passing every gate, including zero unresolved water at both intervals.
+This investigation leaves the simulator and lesson unchanged.
 
 | Density | Pit node | Sources at both ppm | Lowest neighbour above pit at 400 / 800 ppm (m) |
 |---|---:|---:|---:|
@@ -57,6 +66,29 @@ A unit of input at 92849 stays there until ground routing takes it. Another
 source, 93527, tries 93583 on ice but follows 93469, 93411, 93353 and 93293 to
 93232 on the ground. The ground pass uses floor-drain targets before the lake
 solve. A final spill map would give a different account.
+
+### Why the fallback is missing
+
+At all five sinks the lowest ground neighbour is higher than the sink. The
+[ground flow rule](../../backend/rust/src/hydrology.rs) can redirect a sink
+when its elevation plus water offset reaches the filled elevation.
+`compute_hydrology` excludes visible ice from the opening water offset.
+That leaves **0 m** at each pit at both concentrations. The table shows
+the resulting first-interval test in metres (400 / 800 ppm), before lake
+routing can replace the targets.
+
+| Pit | Ground elevation | Filled elevation | Spill target | Target during ice search |
+|---|---:|---:|---:|---|
+| 92913 | 89.52 / 89.57 | 1350.33 / 1352.43 | 93475 | Ice, finite route |
+| 93426 | 364.50 / 365.10 | 1630.38 / 1634.18 | 93424 | Ice, finite route |
+| 93583 | 395.15 / 395.57 | 1350.33 / 1352.43 | 93475 | Ice, finite route |
+| 37478 | 43.19 / 43.21 | 74.17 / 74.17 | 37427 | Off ice |
+| 46095 | 355.69 / 351.45 | 1138.54 / 1138.38 | 46135 | Ice, finite route |
+
+Thus every candidate leads off ice or to an already resolved node in the
+observed graph. A basin outlet can be nonlocal and uphill from the sink.
+Its existence alone does not establish a physically valid surface route.
+The direct-export experiment below never activates these edges.
 
 ## Water accounting
 
@@ -131,12 +163,15 @@ feedback can move the shoreline. Gross throughput alone cannot predict it.
 
 Each gap is 800 minus 400 ppm at year 1,000. Each change is ocean minus
 control, calculated before rounding. At density 4 with 100-year intervals,
-the gap change reached +7.094 mm at year 800, then −0.092 mm at 900.
+the gap change stayed below 0.001 mm through year 700 and reached +7.094 mm at year 800, then −0.092 mm at 900.
 At 800 the diverted warm arm had 2,631.7 km³ less net lake liquid storage
 change that interval. Most of this reversed in the next interval. At 1,000
 it had 236.1 km³ less glacier water and 1.3 km³ more in other counted stores
 than its control. The paired run does not identify the particular lake threshold
-or establish whether the feedback is numerically stable.
+or establish whether the feedback is numerically stable. The abrupt jump is
+consistent with threshold amplification. The 0.631 mm endpoint is specific
+to this trajectory. A similarly small unrelated perturbation could test how
+much amplification occurs independently of the drainage choice.
 
 The other three final changes fall below numerical resolution (principle 9).
 The solver's per-level volume tolerance expressed over 360 million km² is
@@ -166,7 +201,8 @@ cumulative array lists 400 control, 400 ocean, 800 control, 800 ocean.
 Lengths and signed inventory residuals are in metres, volumes in km³,
 coordinates in degrees. Source rows give the attempted ice path, actual
 ground path, thermal state (`warm`), both elevations, attempted edge and
-final target. Transfers list receiving lake ID (null for export), target node
+final target. At pits, `filled`, `offset` and `spill` record the opening spill test.
+Transfers list receiving lake ID (null for export), target node
 and volume. Handoff differences use control minus ocean. The `ice_only`
 budget follows the identified tag, while `overflow` replays the signed
 difference at fixed control discharge. `unlocated` is included in ocean export.

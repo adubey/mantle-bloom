@@ -141,3 +141,28 @@ def test_only_ice_covered_pass_through_has_known_tagged_overflow():
     assert actual["ocean"] == pytest.approx(200e-9)
     with pytest.raises(ValueError, match="ice-only"):
         probe.ice_only_export(net, [dict(body, transfers=[[5, 2, 300e-9]])])
+
+
+def test_spill_exists_but_covered_sink_cannot_reach_rim():
+    elevation = np.array([20., 30., 0.])
+    ocean = np.array([False, False, True])
+    neighbors = np.array([[1], [2], [1]])
+    filled = np.array([35., 30., 0.])
+    spill = np.array([1, -1, -1])
+    zero = np.zeros(3)
+    args = (elevation, ocean, neighbors, zero, filled, spill, zero)
+    ground, redirects = h._compute_flow_direction(*args)
+    assert ground[0] == -1 and not redirects[0]
+    cells = {0: {"low": "pit"}}
+    probe.spill_gates(cells, args, ~ocean, np.array([np.inf, 30., np.inf]))
+    assert cells[0]["spill"] == 1 and cells[0]["spill_resolved"]
+    full, redirects = h._compute_flow_direction(*args[:3], np.array([15., 0., 0.]), *args[4:])
+    assert full[0] == 1 and redirects[0]
+
+
+def test_compare_rejects_late_cycle():
+    first = dict(cells={"1": dict(low="pit", warm=False)},
+                 paths=[dict(node=1, path=[1], end="missing")])
+    later = dict(first, paths=[dict(node=1, path=[1, 1], end="cycle")])
+    with pytest.raises(ValueError, match="ending"):
+        probe.check_paths([first, later], first)
