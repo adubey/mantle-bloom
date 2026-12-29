@@ -187,7 +187,7 @@ exceeded 0.01 W/m². Both also had a majority of opening samples. The other two 
 demonstrate why an opening-only model would be incomplete. These are selected events,
 not estimates of global prevalence or an intervention test.
 
-The local protocol and observer are in commit `c3d48e99` on model `b11f374caa22`.
+The [observer](../../bin/debug/trace_plate_interfaces.py) ran on model `b11f374caa22`.
 Run from generation through the step following the peak, in order 580014012,
 111065103, 326494039, 748935664. Use one process at a time and check memory before
 each. Some runs overlapped other jobs. Timing is not compared. Raw captures are

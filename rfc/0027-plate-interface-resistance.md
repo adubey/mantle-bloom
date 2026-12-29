@@ -1,6 +1,6 @@
 # RFC 0027 — Where fast plates lose mechanical energy
 
-- **Status** Draft for local review. No change to the simulation.
+- **Status** Draft. No change to the simulation.
 - **Date** 2026-12-29
 - **Related** [#494](https://github.com/adubey/mantle-bloom/issues/494), [RFC 0012](0012-physics-first-simulation.md), [RFC 0018](0018-plates-split-along-weak-open-paths.md), [RFC 0023](0023-slabs-and-persistent-boundaries.md)
 
