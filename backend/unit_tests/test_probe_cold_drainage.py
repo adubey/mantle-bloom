@@ -19,7 +19,9 @@ import probe_cold_drainage as probe
     (3, False, "margin", [0, 1, 2, 3]),
     (1, True, "thawed", [0, 1, 2]),
 ])
-def test_follow_cold_surface_through_pit(fallback, thawed, expected, path):
+def test_follow_cold_surface_through_pit(fallback, thawed, expected, path, monkeypatch):
+    # Exercise the historical #1438 control, including its failures.
+    monkeypatch.setattr(h, "_fill_cold_depressions", lambda *args: None)
     bed = np.array([3., 2., 1., 30.])
     depth = np.array([20., 20., 20., 0.])
     neighbors = np.array([[1, 3], [0, 2], [1, 3], [2, 0]])

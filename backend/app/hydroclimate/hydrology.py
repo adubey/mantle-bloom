@@ -1182,11 +1182,12 @@ def _glacier_water_targets(
     points: np.ndarray | None = None,
     planet_radius_m: float = PLANET_RADIUS_KM * 1000.0,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Find acyclic routes to an ice margin and filled hydraulic potential in metres.
+    """Find acyclic routes to an ice margin and their ordering levels in metres.
 
-    Warm ice uses a minimax flood of hydraulic head. Cold ice contributes only its
-    ice-surface edge to the reverse search. A node without a route to a margin stays a
-    terminal, so its water remains accounted for in ground routing (#1019).
+    Warm ice uses a minimax flood of hydraulic head. Cold ice first contributes
+    its preferred surface or ground edge. Only stranded cold cells receive a
+    second flood, with levels measured on the ice surface. Disconnected ice
+    retains infinite levels and deposits water locally for ground routing.
     """
     from . import ice_sheet
 
@@ -1199,7 +1200,8 @@ def _glacier_water_targets(
     warm = on_ice & warm_based
     # Cold ice follows surface edges; head there only orders the shared flood.
     head = bed + (ice_sheet.RHO_ICE / ice_sheet.RHO_WATER) * thickness
-    cold_targets = _ice_surface_flow_target(bed + thickness, neighbor_idx, glacier_depth, ground_target)
+    surface = bed + thickness
+    cold_targets = _ice_surface_flow_target(surface, neighbor_idx, glacier_depth, ground_target)
     rows = np.repeat(np.arange(n), k)
     cold_nodes = np.flatnonzero(on_ice & ~warm & (cold_targets >= 0))
     reverse = coo_matrix(
@@ -1282,6 +1284,9 @@ def _glacier_water_targets(
     has_target = np.any(usable, axis=1)
     rows_with_target = np.flatnonzero(has_target)
     targets[rows_with_target] = neighbor_idx[rows_with_target, best_col[rows_with_target]]
+
+    # Freeze both warm and cold routes before repairing depressions (#1442).
+    _fill_cold_depressions(surface, on_ice, warm, neighbor_idx, targets, levels)
     return targets, levels
 
 

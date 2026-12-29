@@ -91,6 +91,66 @@ def test_cold_surface_pit_follows_a_nonlocal_ground_spill_to_warm_ice():
     np.testing.assert_allclose(routed, [0.0, 0.0, 0.0, 7.0])
 
 
+@pytest.mark.parametrize("fallback", [-1, 1], ids=["missing", "cycle"])
+def test_cold_pit_and_upstream_rain_take_the_lower_complete_pass(fallback):
+    # The lower immediate saddle (25 m) leads to a 40 m exit. The other
+    # path climbs to 30 m in total. Neither saddle can drain downhill (#1442).
+    surface = np.array([20., 25., 28., 40., 30., 35.])
+    ice = np.array([10., 10., 10., 0., 0., 10.])
+    neighbors = np.array([[1, 2], [0, 3], [0, 4], [1, 1], [2, 2], [0, 0]])
+    ground = np.array([fallback, -1, -1, -1, -1, 0])
+    targets, levels = hydrology._glacier_water_targets(
+        surface - ice, ice, ice, np.zeros(6, bool), neighbors, ground,
+    )
+    assert targets.tolist() == [2, 0, 4, -1, -1, 0]
+    np.testing.assert_array_equal(levels[ice > 0], [30, 30, 30, 35])
+    deposits = hydrology._route_glacier_water_to_margin(
+        np.array([2., 1., 0., 3., 0., 7.]), ice > 0, targets, levels,
+    )
+    np.testing.assert_array_equal(deposits, [0, 0, 0, 3, 10, 0])
+
+
+def test_cold_spill_counts_the_rest_of_an_existing_cold_route():
+    # Cell 1 has a valid nonlocal ground shortcut to 60 m. Joining it
+    # would cost more than crossing the 30 m margin directly.
+    surface = np.array([20., 25., 30., 60.])
+    ice = np.array([10., 10., 0., 0.])
+    neighbors = np.array([[1, 2], [2, 2], [0, 0], [1, 1]])
+    targets, levels = hydrology._glacier_water_targets(
+        surface - ice, ice, ice, np.zeros(4, bool), neighbors, np.array([-1, 3, -1, -1]),
+    )
+    assert targets.tolist() == [2, 3, -1, -1]
+    assert levels[0] == 30.
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_cold_flat_drains_deterministically_through_a_thawed_bed(reverse):
+    ice = np.array([20., 20., 20., 20., 0.])
+    warm = np.array([False, False, False, True, False])
+    neighbors = np.array([[1, 2], [0, 3], [3, 0], [4, 4], [3, 3]])
+    targets, levels = hydrology._glacier_water_targets(
+        np.zeros(5), ice, ice, warm, neighbors[:, ::-1] if reverse else neighbors, np.full(5, -1),
+    )
+    assert targets.tolist() == [1, 3, 0, 4, -1]
+    deposits = hydrology._route_glacier_water_to_margin(np.ones(5), ice > 0, targets, levels)
+    np.testing.assert_array_equal(deposits, [0, 0, 0, 0, 5])
+
+
+def test_cold_pit_can_reach_a_grounded_marine_sink_but_not_a_stranded_warm_bed():
+    ice = np.full(4, 20.)
+    warm = np.array([False, True, False, False])
+    ocean = np.array([False, False, False, True])
+    neighbors = np.array([[1, 2], [1, 1], [0, 3], [3, 3]])
+    targets, levels = hydrology._glacier_water_targets(
+        np.array([0., 1., 5., 10.]), ice, ice, warm, neighbors, np.full(4, -1), ocean,
+    )
+    assert targets.tolist() == [2, -1, 3, -1]
+    assert np.isinf(levels[1])
+    source = np.array([1., 2., 3., 4.])
+    deposits = hydrology._route_glacier_water_to_margin(source, ice > 0, targets, levels)
+    np.testing.assert_array_equal(deposits, [0, 2, 0, 8])
+
+
 def test_warm_ice_pit_uses_the_lower_of_two_margin_spills():
     bed = np.array([0.0, 8.0, 0.0, 3.0, 0.0])
     thickness = np.array([0.0, 10.0, 10.0, 10.0, 0.0])
