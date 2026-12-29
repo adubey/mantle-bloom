@@ -2591,3 +2591,81 @@ def test_legacy_deep_ocean_calving_excluded_from_max_mode_hold_window(max_subste
     world.plates[0].set_fields_on_plate(glacier_depth=fields.glacier_depth)
     fields_next = hydrology.compute_hydrology(world, np.zeros(12), np.full(12, -60.0), years=250.0)
     assert fields_next.ice.ledger.calved_m3 == 0.0
+
+
+@pytest.mark.usefixtures("march_glaciers")
+@pytest.mark.parametrize("max_substeps", [1, 6])
+def test_legacy_deep_ocean_mixed_early_hold_preserves_melt_and_shelf_split(monkeypatch, max_substeps):
+    # Controlled substep fixture: land melt (node 0) + recurring shelf calving inside
+    # body.domain_nodes (node 5) + one-time deep-ocean opening rejection outside all domains
+    # (node 6) on substep 1 only. Early max-mode hold must preserve the 1:1 melt/shelf split
+    # and assign zero held calving to node 6.
+    ice_sheet.MARCH_LOG.clear()
+    theta = 0.002 * np.arange(12)
+    elevation = np.where(np.arange(12) < 6, 400.0, -4000.0)
+    plate = _flow_line_plate(0, theta, elevation)
+    opening = np.zeros(12)
+    opening[0] = 100.0
+    opening[5] = 100.0
+    opening[6] = 4500.0
+    plate.set_fields_on_plate(glacier_depth=opening)
+    world = World(
+        seed=0, plates=[plate], simulate_glacier_march=True,
+        glacier_stop_mode="max", glacier_max_substeps=max_substeps,
+    )
+    areas = _node_areas(world)
+    call_count = 0
+    expected_reject = 4500.0 * float(areas[6])
+
+    def fake_step_ice(points, neighbor_idx, area_m2, elev, defl, sea_level_m, prev_depth, climate, mobile, is_ocean, years, *a, **kw):
+        nonlocal call_count
+        call_count += 1
+        n = len(points)
+        new_d = np.zeros(n)
+        new_d[0] = 100.0
+        new_d[5] = 100.0
+        calved = np.zeros(n)
+        calved[5] = 1.0 * float(area_m2[5])
+        rej = expected_reject if call_count == 1 else 0.0
+        if call_count == 1:
+            calved[6] = rej
+        melt_depth = np.zeros(n)
+        melt_depth[0] = 1.0 * float(area_m2[5]) / float(area_m2[0])
+        sm = float(melt_depth[0] * area_m2[0])
+        shelf_c = float(calved[5])
+        acc = sm + shelf_c
+        body = ice_sheet.BodyBalance(
+            nodes=np.array([0, 5]), domain_nodes=np.array([0, 5]),
+            opening_m3=float(opening[0] * area_m2[0] + opening[5] * area_m2[5]),
+            accumulation_m3=acc, surface_melt_m3=sm, basal_melt_m3=0.0,
+            calved_m3=shelf_c, overflow_m3=0.0,
+            closing_m3=float(new_d[0] * area_m2[0] + new_d[5] * area_m2[5]),
+            capped_m3=0.0, margin_m=0.0, saturated=False,
+        )
+        ledger = ice_sheet.IceLedger(
+            opening_m3=float(np.dot(prev_depth, area_m2)),
+            accumulation_m3=acc, surface_melt_m3=sm, basal_melt_m3=0.0,
+            calved_m3=shelf_c + rej, overflow_m3=0.0,
+            closing_m3=float(np.dot(new_d, area_m2)), capped_m3=0.0,
+        )
+        frozen = ice_sheet.FrozenPrecipitation(land_m3=acc, ocean_retained_m3=0.0, retained_m3=acc, bare_melted_m3=0.0)
+        ice = ice_sheet.IceStep(
+            thickness=new_d.copy(), covered=(new_d > 0.0).astype(float),
+            warm_based=np.zeros(n, dtype=bool), balance_flux_m3_per_yr=np.zeros(n),
+            sliding_speed_m_per_yr=np.zeros(n), calved_m3=calved, ledger=ledger,
+            bodies=[body], frozen_precipitation=frozen,
+            ice_release_depth_m=melt_depth, surface_melt_depth_m=melt_depth,
+            bare_snowmelt_depth_m=np.zeros(n),
+        )
+        return new_d, melt_depth, ice
+
+    monkeypatch.setattr(ice_sheet, "step_ice", fake_step_ice)
+    fields = hydrology.compute_hydrology(world, np.full(12, 10.0), np.full(12, -30.0), years=2500.0)
+    entry = ice_sheet.MARCH_LOG[-1]
+    assert entry["substeps"] == max_substeps
+    assert entry["held_years"] > 0.0
+    assert fields.ice.calved_m3[6] == pytest.approx(expected_reject, rel=1e-12)
+    recurring_calved = fields.ice.ledger.calved_m3 - expected_reject
+    assert recurring_calved == pytest.approx(fields.ice.ledger.surface_melt_m3, rel=1e-12)
+    assert fields.ice.calved_m3[5] == pytest.approx(recurring_calved, rel=1e-12)
+    assert abs(fields.ice.ledger.residual_m3) <= max(1.0, 1e-10 * (fields.ice.ledger.opening_m3 + fields.ice.ledger.accumulation_m3))
