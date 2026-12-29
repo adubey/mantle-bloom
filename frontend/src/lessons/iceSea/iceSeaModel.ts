@@ -31,8 +31,8 @@ const fields = ["level_m", "ice_km3", "other_km3", "ocean_km3"] as const;
 type Field = typeof fields[number];
 export type Metric = "level_m" | "ice_km3";
 
-// Match the offline builder. Each byte stores a surface class and a run of 1 to 32 cells.
-export function decodeGlobe(encoded: string, year: number) {
+// Match the offline builder. Each byte stores a surface with an optional change and a run of 1 to 16 cells.
+export function decodeGlobe(encoded: string, year: number, highlight = true) {
   const cols = 720, rows = 360;
   const classes = new Uint8Array(cols * rows);
   if (typeof encoded !== "string" || encoded.length > 4 * classes.length / 3) throw new Error("Invalid globe");
@@ -40,10 +40,13 @@ export function decodeGlobe(encoded: string, year: number) {
   let offset = 0;
   for (let i = 0; i < bytes.length; i++) {
     const code = bytes.charCodeAt(i);
-    const end = offset + (code & 31) + 1;
-    const kind = code >> 5;
-    if (kind > (year === 0 ? 4 : 6) || end > classes.length) throw new Error("Invalid globe cell");
-    classes.fill(kind, offset, end);
+    const end = offset + (code & 15) + 1;
+    const kind = code >> 4;
+    if (kind > (year === 0 ? 4 : 14) || end > classes.length) throw new Error("Invalid globe cell");
+    // Groups of five retain ocean, land, ice, lake or river under each highlight.
+    const surface = kind % 5;
+    const change = Math.floor(kind / 5);
+    classes.fill(highlight && change ? 4 + change : surface, offset, end);
     offset = end;
   }
   if (offset !== classes.length) throw new Error("Incomplete globe");

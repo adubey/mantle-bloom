@@ -202,9 +202,11 @@ over 360 million km². This area is for checking error only. The lesson compares
 solved levels, since lake and river stores and ice occupying ocean space also matter.
 
 The 100-year checkpoints include maps for the [linked globes](../frontend/src/lessons/iceSea/Globes.tsx).
-At each half-degree cell centre the builder samples the nearest model node. It uses the
-current hydrology masks for ocean, visible lakes and rivers. Ice gain and loss take
-precedence over the surface class, including where a glacier has melted away. They
+At each half-degree cell centre the builder samples the nearest model node. It maps the liquid
+ocean at the chart's solved level, including partially filled basins, and takes
+visible lakes and rivers from the current hydrology state. Turning off **Highlight
+ice changes** shows both worlds' surfaces at the selected year. Students can see
+where ice remains after thinning and where it has melted away. The highlights
 measure the change in the local water-equivalent ice column since year zero. The
 10 m threshold affects only the colours. The charts use the full area-weighted
 quantities, so counting coloured map cells cannot reproduce the volumes. Read sea

@@ -46,6 +46,8 @@
   "iceSea.map.loss": "Ice lost",
   "iceSea.map.how": "Drag or use arrow keys to turn the globe. Select a spot to centre it.",
   "iceSea.map.linked": "Drag or use arrow keys to turn both globes. Select a spot to compare the same place.",
+  "iceSea.map.highlight": "Highlight ice changes",
+  "iceSea.map.surface": "White shows where land ice remains. Ice can get thinner without disappearing.",
   "iceSea.map.key": "Purple marks ice gain and orange marks ice loss since the start. We colour changes worth at least {amount} of water if melted. The charts count smaller changes too.",
   "iceSea.map.origin": "Model Earth at the start",
   "iceSea.map.world": "Earth at {ppm} in model year {year}",

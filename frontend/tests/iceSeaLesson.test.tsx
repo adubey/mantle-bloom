@@ -61,6 +61,18 @@ it("rejects broken maps, non-opening overlays at year zero and mismatched starti
   assert.throws(() => parsePair(pair));
 });
 
+it("reveals the current surface after thinning, complete melt and ice gain", () => {
+  const rest = String.fromCharCode(15).repeat(720 * 360 / 16 - 3);
+  const encoded = btoa(String.fromCharCode(0xcf, 0xbf, 0x7f) + rest);
+  const sample = (highlight: boolean) => {
+    const { classes } = decodeGlobe(encoded, 100, highlight);
+    return [classes[0], classes[16], classes[32]];
+  };
+  assert.deepEqual(sample(true), [6, 6, 5]);
+  assert.deepEqual(sample(false), [2, 1, 2]);
+  assert.throws(() => decodeGlobe(btoa(String.fromCharCode(0xff).repeat(720 * 360 / 16)), 100, false));
+});
+
 it("subtracts matching solved levels before rounding, including a moving reference", () => {
   const pair = example();
   const first = pair.runs["400"].points[0].level_m;
@@ -85,6 +97,7 @@ it("warms once, preserves a prediction, and explores every recorded year of eith
   assert.ok(button("Next").disabled);
   assert.equal(document.querySelectorAll("polyline").length, 0);
   assert.equal(screen.getAllByRole("img", { name: /Model Earth at the start/ }).length, 1);
+  assert.equal(screen.queryByRole("checkbox"), null);
   press("Lower");
   press("Next");
   slide(600);
@@ -104,6 +117,13 @@ it("warms once, preserves a prediction, and explores every recorded year of eith
   press("Next");
   assert.equal((screen.getByRole("slider") as HTMLInputElement).value, "600");
   slide(1000);
+  const highlight = () => screen.getByRole("checkbox", { name: "Highlight ice changes" }) as HTMLInputElement;
+  assert.ok(highlight().checked);
+  assert.ok(screen.getByText("At the centre · Ice lost"));
+  fireEvent.click(highlight());
+  assert.equal(screen.queryByText("Ice lost"), null);
+  assert.equal(screen.getAllByText("At the centre · Land ice").length, 2);
+  assert.equal((screen.getByRole("slider") as HTMLInputElement).value, "1000");
   assert.equal(document.querySelectorAll("polyline").length, 4);
   press("Next");
   assert.ok(screen.getByText(/may not add up to exactly zero/));
@@ -125,6 +145,16 @@ it("warms once, preserves a prediction, and explores every recorded year of eith
     }
   }
   slide(300);
+  press("Antarctica");
+  assert.equal(highlight().checked, false);
+  assert.ok(screen.getByText("At the centre · Land ice"));
+  fireEvent.click(highlight());
+  assert.ok(screen.getByText("At the centre · Ice lost"));
+  press("400 ppm");
+  assert.ok(screen.getByText("At the centre · Land ice"));
+  press("800 ppm");
+  press("Greenland");
+  assert.ok(screen.getByText("At the centre · Land ice"));
   press("Back");
   assert.ok(screen.getByText("Lower"));
   assert.ok(document.body.textContent?.includes(answer + " higher"));

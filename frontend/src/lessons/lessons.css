@@ -407,6 +407,8 @@
   background: var(--card); color: var(--accent); border: 1px solid var(--line); border-radius: 99px;
   padding: 5px 12px; font: inherit; font-size: 14px; cursor: pointer;
 }
+.ice-views label { display: flex; align-items: center; gap: 6px; padding: 5px; font-size: 14px; cursor: pointer; }
+.ice-views input { margin: 0; width: 17px; height: 17px; accent-color: var(--accent); cursor: pointer; }
 .ice-views button:hover { background: var(--accent-soft); }
 .ice-views button:focus-visible, .ice-sphere canvas:focus-visible { outline: 3px solid var(--accent); }
 .ice-globes { gap: clamp(12px, 5vw, 80px); }

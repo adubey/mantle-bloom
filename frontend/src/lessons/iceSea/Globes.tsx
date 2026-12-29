@@ -15,7 +15,7 @@ const views = [
   { key: "iceSea.map.equator", lat: 0, lon: 15 },
 ] as const;
 
-// Index order matches the classes in lesson_ice_sea.py.
+// The five surfaces and two optional highlights returned by decodeGlobe.
 const surfaces = [
   ["iceSea.map.ocean", [28, 76, 131]],
   ["iceSea.map.land", [133, 152, 100]],
@@ -44,15 +44,16 @@ function draw(canvas: HTMLCanvasElement, map: GlobeRaster, [lat, lon]: Centre) {
   ctx.putImageData(image, 0, 0);
 }
 
-interface Rotation {
+interface GlobeView {
+  highlight: boolean;
   centre: Centre;
   turn: (next: Centre) => void;
 }
 
-function Globe({ encoded, year, id, centre, turn }: Rotation & { encoded: string; year: number; id?: World }) {
+function Globe({ encoded, year, id, centre, turn, highlight }: GlobeView & { encoded: string; year: number; id?: World }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const drag = useRef<{ pointer: number; x: number; y: number; origin: Centre; moved: boolean } | null>(null);
-  const map = useMemo(() => decodeGlobe(encoded, year), [encoded, year]);
+  const map = useMemo(() => decodeGlobe(encoded, year, highlight), [encoded, year, highlight]);
   useEffect(() => {
     const frame = requestAnimationFrame(() => { if (ref.current) draw(ref.current, map, centre); });
     return () => cancelAnimationFrame(frame);
@@ -118,6 +119,8 @@ interface Props {
 
 export function Globes({ pair, year, opening, focus }: Props) {
   const [centre, turn] = useState<Centre>([views[0].lat * degree, views[0].lon * degree]);
+  const [highlight, setHighlight] = useState(true);
+  const showChanges = !opening && highlight;
   const ids = opening ? ["400" as const] : focus ? [focus] : worlds;
   return (
     <div className="ice-atlas">
@@ -125,19 +128,23 @@ export function Globes({ pair, year, opening, focus }: Props) {
         {views.map(({ key, lat, lon }) => (
           <button key={key} type="button" onClick={() => turn([lat * degree, lon * degree])}>{t(key)}</button>
         ))}
+        {!opening && <label>
+          <input type="checkbox" checked={highlight} onChange={(event) => setHighlight(event.target.checked)} />
+          {t("iceSea.map.highlight")}
+        </label>}
       </div>
       <div className="ice-globes">
         {ids.map((id) => <Globe key={id} id={opening ? undefined : id} year={year}
-          encoded={at(pair.runs[id], year).map} centre={centre} turn={turn} />)}
+          encoded={at(pair.runs[id], year).map} centre={centre} turn={turn} highlight={showChanges} />)}
       </div>
       <div className="ice-legend">
-        {surfaces.slice(0, opening ? 5 : 7).map(([key, rgb]) => (
+        {surfaces.slice(0, showChanges ? 7 : 5).map(([key, rgb]) => (
           <span key={key}><i style={{ backgroundColor: `rgb(${rgb.join(",")})` }} />{t(key)}</span>
         ))}
       </div>
-      {!opening && <div className="lesson-note">{t("iceSea.map.key", {
+      {!opening && <div className="lesson-note">{showChanges ? t("iceSea.map.key", {
         amount: t("iceSea.levelUnit", { n: formatNumber(pair.map_change_m) }),
-      })}</div>}
+      }) : t("iceSea.map.surface")}</div>}
       <div className="lesson-note">{t(ids.length === 2 ? "iceSea.map.linked" : "iceSea.map.how")}</div>
     </div>
   );

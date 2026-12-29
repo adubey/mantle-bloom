@@ -273,9 +273,10 @@ counted toward `MANTLE_BLOOM_MAX_WORLDS`.
   `mean_c` and 11 `points`, from model year 0 to 1,000 in 100-year steps. Each point has `year`,
   absolute `level_m`, glacier water equivalent `ice_km3`, `other_km3` (counted lake water, lake ice and
   rivers), liquid `ocean_km3` and a `map`. Decode the map from base64. Each byte packs a class in
-  the top three bits and a repeat count minus one in the lower five. Expand to 720 × 360 cells
-  in row order from the northwest, starting at longitude −180°. Classes 0–6 denote ocean, land,
-  glacier ice, lake, river, ice gain and ice loss. Both worlds share the opening map.
+  the top four bits and a repeat count minus one in the lower four. Expand to 720 × 360 cells
+  in row order from the northwest, starting at longitude −180°. Classes 0–4 denote ocean, land,
+  glacier ice, lake and river. Add 5 for ice gain or 10 for ice loss. Taking the class modulo 5
+  recovers the surface at that year. Both worlds share the opening map.
   Subtract the common opening level for movement, or the 400 ppm level
   at the same year for the paired difference. Local and hosted servers return `400` for parameters,
   `429` past 60 requests per client in 10 seconds and `503` for unavailable or invalid data.
