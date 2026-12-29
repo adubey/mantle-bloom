@@ -19,7 +19,7 @@ from fastapi.testclient import TestClient
 from PIL import Image
 
 from app import (
-    classes, hosted, lesson_melting, lesson_params, lesson_routes, lesson_store, lesson_water, main, persistence,
+    classes, hosted, lesson_ice_sea, lesson_limits, lesson_melting, lesson_params, lesson_routes, lesson_store, lesson_water, main, persistence,
     range_model, users,
 )
 from app.hosted_worker import HostedWorker
@@ -266,6 +266,7 @@ def test_a_water_request_in_a_fresh_hosted_process_still_imports_no_simulation(t
         "    assert reply.status_code == 200, reply.text\n"
         "reply = client.get('/public/lessons/water/map')\n"
         "assert reply.status_code == 200, reply.text\n"
+        "assert client.get('/public/lessons/ice-sea').status_code == 200\n"
         "banned = {'app.main', 'numpy', 'scipy', 'app.lesson_routes', 'app.lesson_store', 'app.plates', 'app.lesson_water_map'}\n"
         "found = sorted(banned & sys.modules.keys())\n"
         "assert not found, found\n"
@@ -483,3 +484,53 @@ def test_a_fresh_hosted_process_answers_without_numpy(tmp_path, monkeypatch):
         "assert 'numpy' not in sys.modules, 'numpy was imported'\n"
     )
     subprocess.run([sys.executable, "-c", code], cwd=BACKEND, check=True)
+
+
+# --- the ice and sea level lesson (#1436) ---
+
+ICE_SEA_PATH = "/public/lessons/ice-sea"
+
+
+@pytest.fixture(params=["local", "hosted"])
+def ice_sea_client(request, tmp_path, monkeypatch):
+    clear = lesson_ice_sea.shared.cache_clear
+    clear()
+    app = main.app
+    if request.param == "hosted":
+        checkpoint_fixture(tmp_path, monkeypatch)
+        app = hosted.create_app()
+    with TestClient(app) as session:
+        yield session
+    clear()
+
+
+def test_pair_has_only_recorded_stops(ice_sea_client):
+    response = ice_sea_client.get(ICE_SEA_PATH)
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "public, max-age=3600"
+    assert len(response.content) <= lesson_ice_sea.MAX_BYTES
+    assert response.json()["map_change_m"] == lesson_ice_sea.CHANGE_M
+    runs = response.json()["runs"]
+    assert set(runs) == {"400", "800"}
+    for ppm, run in runs.items():
+        assert [row["year"] for row in run["points"]] == list(range(0, 1001, 100))
+        assert all(row["map"] for row in run["points"])
+        assert run["points"][-1]["level_m"] == lesson_ice_sea.load()["pairs"]["100"][ppm]["points"][-1]["level_m"]
+
+
+def test_validate_and_limit_before_loading(ice_sea_client, monkeypatch):
+    monkeypatch.setattr(lesson_ice_sea, "shared", lambda: pytest.fail("read dataset"))
+    monkeypatch.setattr(lesson_limits.RateLimiter, "allow", lambda self, key: False)
+    assert ice_sea_client.get(ICE_SEA_PATH + "?ppm=200").status_code == 400
+    assert ice_sea_client.get(ICE_SEA_PATH + "?year=50").status_code == 400
+    assert ice_sea_client.get(ICE_SEA_PATH).status_code == 429
+
+
+def test_bad_dataset_can_be_retried(ice_sea_client, tmp_path, monkeypatch):
+    bad = tmp_path / "secret.json"
+    bad.write_text('{"pairs": []}')
+    with monkeypatch.context() as patch:
+        patch.setattr(lesson_ice_sea, "DATA_PATH", bad)
+        result = ice_sea_client.get(ICE_SEA_PATH)
+        assert result.status_code == 503 and "secret" not in result.text
+    assert ice_sea_client.get(ICE_SEA_PATH).status_code == 200

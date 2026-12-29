@@ -1,6 +1,7 @@
 """`bin/debug/regenerate_lesson_worlds.py` (#1220): it must cover every stored lesson world, in an order that leaves
 the repository unchanged when a step fails. The engine steps themselves are replaced by a fake."""
 
+import json
 from pathlib import Path
 import sys
 
@@ -91,6 +92,7 @@ def test_follow_up_names_the_saves_to_keep():
     text = regen.follow_up(["earth"], Path("saves"))
     assert "earth-etopo2022.bloom" in text and "earth-etopo2022-settled.bloom" in text
     assert "made-up" not in text
+    assert "npm run test:lessons" in regen.follow_up(["ice-sea"], Path("saves"))
 
 
 def _melting_tree(tmp_path):
@@ -161,9 +163,68 @@ def test_installing_leaves_files_it_did_not_make(tmp_path, monkeypatch, fail):
 def test_melting_needs_a_public_directory_and_builds_first(tmp_path):
     with pytest.raises(ValueError, match="public_dir"):
         regen.regenerate(["melting"], tmp_path, tmp_path, tmp_path, tmp_path, _fake_run([]))
-    assert regen.TARGETS == ("melting", "earth", "made_up")
+    assert regen.TARGETS == ("melting", "earth", "made_up", "ice-sea")
     everything = regen.plan(list(regen.TARGETS), tmp_path, tmp_path)
     assert [_script(command) for command in everything[:3]] == ["build_melting_lesson.py"] * 3
-    assert len(everything) == 9
+    assert len(everything) == 10
+    scripts = [_script(command) for command in everything]
+    assert scripts.count("build_earth_save.py") == scripts.count("build_ice_sea_lesson.py") == 1
+    assert everything[5][everything[5].index("--save") + 1] == everything[6][everything[6].index("--save") + 1]
     assert "test_lesson_melting.py" in regen.follow_up(["melting"], tmp_path)
     assert "test_lesson_water" not in regen.follow_up(["melting"], tmp_path)
+
+
+def test_ice_sea_isolated_refresh_rolls_back_on_install_failure(tmp_path, monkeypatch):
+    work, saves, data = (tmp_path / item for item in ("work", "saves", "data"))
+    for directory in (work, saves / "ice-sea", data):
+        directory.mkdir(parents=True)
+    raw = regen.source_save("earth")
+    dataset = data / "ice_sea_lesson.json"
+    shared = saves / raw
+    for path in (shared, saves / "ice-sea" / raw, dataset):
+        path.write_text("old")
+    replace = Path.replace
+
+    def fail_last(path, target):
+        if target == dataset and path.read_text() == "new":
+            raise OSError("dataset installation failed")
+        return replace(path, target)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "replace", fail_last)
+        with pytest.raises(OSError, match="installation"):
+            regen.regenerate(["ice-sea"], saves, tmp_path, work, data, _fake_run([]))
+    assert dataset.read_text() == (saves / "ice-sea" / raw).read_text() == "old"
+    calls = []
+    regen.regenerate(["ice-sea"], saves, tmp_path, work, data, _fake_run(calls))
+    assert [_script(c) for c in calls] == ["build_earth_save.py", "settle_water_world.py", "build_ice_sea_lesson.py"]
+    assert dataset.read_text() == (saves / "ice-sea" / regen.EARTH_HISTORY).read_text() == "new"
+    assert shared.read_text() == "old"
+
+def test_previous_earth_cannot_be_recertified_after_a_preparation_change(tmp_path, monkeypatch):
+    import build_ice_sea_lesson as builder
+
+    work = tmp_path / "work"
+    work.mkdir()
+    raw, saved, history = [work / name for name in (regen.source_save("earth"), regen.SETTLED_SAVES["earth"], regen.EARTH_HISTORY)]
+    stamp = "a" * 64
+    monkeypatch.setattr(regen.lesson_ice_sea, "engine_input_fingerprint", lambda root: stamp)
+
+    def run(command, cwd):
+        if _script(command) == "build_ice_sea_lesson.py":
+            return
+        _fake_run([])(command, cwd)
+        if _script(command) == "settle_water_world.py":
+            history.write_text("{}")
+
+    regen._build_steps(["ice-sea"], tmp_path, work, run)
+    record = json.loads((work / regen.ICE_INPUTS).read_bytes())
+    assert record["engine_input"] == stamp
+    assert set(record["sha256"]) == {raw.name, saved.name, history.name}
+    stamp = "b" * 64
+    with pytest.raises(ValueError, match="stale"):
+        builder.build(raw, saved, history)
+    stamp = "a" * 64
+    raw.write_bytes(b"different")
+    with pytest.raises(ValueError, match="mismatched"):
+        builder.build(raw, saved, history)

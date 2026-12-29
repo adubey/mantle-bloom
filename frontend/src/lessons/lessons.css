@@ -365,3 +365,78 @@
 }
 .crust-card, .lesson-compare strong { overflow-wrap: anywhere; }
 .crust-card blockquote { margin: 0; border-left: 3px solid var(--accent); padding-left: 12px; }
+
+/* Ice and sea level (#1436). Axis labels are HTML so narrow charts keep readable type. */
+.ice-world, .ice-plot [data-ppm] { color: var(--accent); }
+.ice-world[data-ppm="800"], .ice-plot [data-ppm="800"] { color: var(--warn); }
+.ice-world { display: inline-flex; align-items: center; gap: 6px; font-weight: 650; white-space: nowrap; }
+.ice-world::before { content: ""; width: 24px; border-top: 3px solid; }
+.ice-world[data-ppm="800"]::before { border-top-style: dashed; }
+.ice-start td, .ice-chart, .ice-stores { font-variant-numeric: tabular-nums; }
+.ice-chart { margin: 0; padding-top: 12px; border-top: 1px solid var(--line); }
+.ice-chart figcaption { display: flex; flex-wrap: wrap; gap: 6px 20px; font-size: 14px; }
+.ice-chart figcaption strong { margin-right: auto; font-size: 16px; }
+.ice-plot { position: relative; margin: 24px 20px 28px 108px; height: clamp(110px, 17vh, 215px); }
+.ice-plot svg, .ice-cursor { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.ice-plot, .ice-axis { color: var(--muted); font-size: 13px; }
+.ice-grid { position: absolute; width: 100%; border-top: 1px solid var(--line); }
+.ice-grid:nth-child(2) { border-color: var(--muted); }
+.ice-grid span { position: absolute; right: calc(100% + 10px); transform: translateY(-50%); white-space: nowrap; }
+.ice-cursor { width: 0; border-left: 1px dotted var(--muted); }
+.ice-marker { position: absolute; width: 10px; height: 10px; transform: translate(-50%, -50%); background: currentColor; border-radius: 50%; }
+[data-ppm="800"] .ice-marker { border-radius: 0; width: 8px; height: 8px; transform: translate(-50%, -50%) rotate(45deg); }
+.ice-tick { position: absolute; top: calc(100% + 6px); transform: translateX(-50%); }
+.ice-axis { text-align: center; margin-left: 88px; }
+.ice-guess { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; background: var(--accent-soft); padding: 10px; border-radius: 10px; }
+.ice-stores, .ice-limits { font-size: 14px; }
+.ice-stores dl { display: grid; grid-template-columns: 1fr auto; margin: 6px 0 0; }
+.ice-stores dd, .ice-stores dt { border-top: 1px solid var(--line); margin: 0; padding: 6px 0; }
+.ice-stores dd { text-align: right; }
+.ice-limits p { margin-top: 6px; }
+@media (max-width: 600px) {
+  .ice-chart figcaption strong { width: 100%; }
+  .ice-tick:nth-of-type(2), .ice-tick:nth-of-type(4) { display: none; }
+  .ice-start th, .ice-start td { padding: 6px 3px; }
+  .ice-start .ice-world::before { display: none; }
+}
+
+.ice-atlas { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; text-align: center; }
+.ice-views, .ice-legend, .ice-globes { display: flex; justify-content: center; align-items: center; gap: 8px; }
+.ice-views, .ice-legend { flex-wrap: wrap; }
+.ice-views button {
+  background: var(--card); color: var(--accent); border: 1px solid var(--line); border-radius: 99px;
+  padding: 5px 12px; font: inherit; font-size: 14px; cursor: pointer;
+}
+.ice-views label { display: flex; align-items: center; gap: 6px; padding: 5px; font-size: 14px; cursor: pointer; }
+.ice-views input { margin: 0; width: 17px; height: 17px; accent-color: var(--accent); cursor: pointer; }
+.ice-views button:hover { background: var(--accent-soft); }
+.ice-views button:focus-visible, .ice-sphere canvas:focus-visible { outline: 3px solid var(--accent); }
+.ice-globes { gap: clamp(12px, 5vw, 80px); }
+.ice-globes figure { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 5px; margin: 0; min-width: 0; width: min(32vh, 320px); }
+.ice-globes figure:only-child { width: min(38vh, 320px); }
+.ice-sphere { position: relative; min-width: 0; width: 100%; }
+.ice-sphere canvas { display: block; width: 100%; height: auto; touch-action: none; cursor: grab; border-radius: 50%; }
+.ice-sphere canvas:active { cursor: grabbing; }
+.ice-sphere::after {
+  content: ""; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid white;
+  box-shadow: 0 0 0 1px var(--ink), inset 0 0 0 1px var(--ink); pointer-events: none;
+}
+.ice-globes figcaption, .ice-legend { font-size: 13px; }
+.ice-legend { gap: 4px 14px; }
+.ice-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.ice-legend i { width: 11px; height: 11px; border-radius: 3px; border: 1px solid #1b2a4133; }
+.ice-plots { display: grid; gap: var(--gap); grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ice-plots figcaption { gap: 3px 10px; }
+.ice-plots figcaption strong { width: 100%; }
+.ice-plots .ice-plot { height: clamp(90px, 12vh, 160px); }
+@media (max-width: 1180px) {
+  .ice-plots .ice-tick:nth-of-type(even) { display: none; }
+}
+@media (max-width: 1060px) {
+  .ice-plots { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 500px) {
+  .ice-views button { padding: 6px 8px; font-size: 13px; }
+  .ice-globes figcaption { font-size: 12px; }
+}

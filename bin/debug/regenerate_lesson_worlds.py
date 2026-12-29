@@ -6,6 +6,7 @@ Run it when the Earth ETOPO map changes, or when an engine change asks for the w
   python3 bin/compute_budget.py check --run sim --gb 3
   backend/.venv/bin/python bin/debug/regenerate_lesson_worlds.py              # everything
   backend/.venv/bin/python bin/debug/regenerate_lesson_worlds.py --new-etopo  # download ETOPO again first
+  backend/.venv/bin/python bin/debug/regenerate_lesson_worlds.py --only ice-sea
   backend/.venv/bin/python bin/debug/regenerate_lesson_worlds.py --only made_up
   backend/.venv/bin/python bin/debug/regenerate_lesson_worlds.py --only melting
   backend/.venv/bin/python bin/debug/regenerate_lesson_worlds.py --dry-run    # print the steps, run nothing
@@ -15,6 +16,7 @@ For a new ETOPO release, change `ETOPO_BED_URL` and `ETOPO_SURFACE_URL` in `buil
 
 What it rebuilds:
 
+- `ice-sea` builds both CO₂ experiments, keeping its Earth saves separately under ice-sea/.
 - `earth`: the Earth save the sea-level lesson serves, the settled save, and `water_lesson.json`.
 - `made_up`: the made-up planet's settled save (generated from `MADE_UP` below) and `water_lesson_made_up.json`.
 - both planets' still pictures on the water lesson's opening screen.
@@ -35,6 +37,8 @@ Nothing is uploaded: the script ends by listing what is left to do by hand.
 from __future__ import annotations
 
 import argparse
+import hashlib
+import json
 import os
 from pathlib import Path
 import shutil
@@ -45,7 +49,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "backend"))
 
-from app import lesson_melting, lesson_params, lesson_water  # noqa: E402
+from app import lesson_ice_sea, lesson_melting, lesson_params, lesson_water  # noqa: E402
 
 DEBUG = ROOT / "bin" / "debug"
 DEFAULT_SAVES = Path.home() / "Documents" / "Mantle-Bloom Saves"
@@ -64,7 +68,10 @@ MELTING = "melting"
 MELTING_WORLD = {"seed": 1789257378, "steps_myr": 120}
 MELTING_SAVE = "melting-lesson.bloom"
 MELTING_APPROVED = ROOT / "analysis" / "issue1219" / "approved_sites.json"
-TARGETS = (MELTING, *lesson_params.WATER_PLANETS)
+ICE_SEA = "ice-sea"
+ICE_INPUTS = "ice-sea-inputs.json"
+TARGETS = (MELTING, *lesson_params.WATER_PLANETS, ICE_SEA)
+EARTH_HISTORY = f"{Path(SETTLED_SAVES['earth']).stem}.settle.json"
 
 
 def source_save(planet: str) -> str:
@@ -80,7 +87,7 @@ def kept_saves(planets: list[str]) -> list[str]:
 
 
 def _water(targets: list[str]) -> list[str]:
-    return [target for target in targets if target != MELTING]
+    return [target for target in targets if target in lesson_params.WATER_PLANETS]
 
 
 def _melting_plan(work: Path) -> list[list[str]]:
@@ -98,17 +105,25 @@ def plan(planets: list[str], cache: Path, work: Path) -> list[list[str]]:
     """The commands that build each planet's saves and dataset into `work`, in order."""
     python = sys.executable
     commands = _melting_plan(work) if MELTING in planets else []
-    for planet in _water(planets):
+    worlds = _water(planets)
+    if ICE_SEA in planets and "earth" not in worlds:
+        worlds.append("earth")
+    for planet in worlds:
         source = work / source_save(planet)
         settled = work / SETTLED_SAVES[planet]
+        history = work / f"{settled.stem}.settle.json"
         if planet == "earth":
             commands.append([python, str(DEBUG / "build_earth_save.py"), "--out", str(source), "--cache-dir", str(cache)])
         else:
             commands.append([python, str(Path(__file__).resolve()), "--generate-made-up", str(source)])
         commands.append([python, str(DEBUG / "settle_water_world.py"), "--save", str(source), "--out", str(settled),
-                         "--history", str(work / f"{settled.stem}.settle.json")])
-        commands.append([python, str(DEBUG / "build_water_lesson.py"), "--save", str(settled), "--build",
-                         "--planet", planet, "--out", str(work / lesson_water.PLANET_FILES[planet])])
+                         "--history", str(history)])
+        if planet == "earth" and ICE_SEA in planets:
+            commands.append([python, str(DEBUG / "build_ice_sea_lesson.py"), "--raw", str(source), "--save", str(settled),
+                             "--history", str(history), "--out", str(work / lesson_ice_sea.DATA_PATH.name)])
+        if planet in planets:
+            commands.append([python, str(DEBUG / "build_water_lesson.py"), "--save", str(settled), "--build",
+                             "--planet", planet, "--out", str(work / lesson_water.PLANET_FILES[planet])])
     return commands
 
 
@@ -166,6 +181,18 @@ def _install_melting(work: Path, saves: Path, data_dir: Path, public_dir: Path) 
             old.unlink()
 
 
+def _build_steps(planets, cache, work, run):
+    # Only this workflow witnesses the fresh Earth build and settlement. The standalone
+    # scenario builder must not stamp an earlier input bundle with today's engine (#1436).
+    stamp = lesson_ice_sea.engine_input_fingerprint(ROOT) if ICE_SEA in planets else None
+    for command in plan(planets, cache, work):
+        if Path(command[1]).name == "build_ice_sea_lesson.py":
+            inputs = (source_save("earth"), SETTLED_SAVES["earth"], EARTH_HISTORY)
+            hashes = {name: hashlib.sha256((work / name).read_bytes()).hexdigest() for name in inputs}
+            (work / ICE_INPUTS).write_text(json.dumps({"engine_input": stamp, "sha256": hashes}) + "\n")
+        run(command, ROOT)
+
+
 def regenerate(planets: list[str], saves: Path, cache: Path, work: Path, data_dir: Path, run, *,
                public_dir: Path | None = None) -> None:
     """Run the plan, then install the saves and datasets and repaint the pictures. `run(command, cwd)` raises on
@@ -173,12 +200,18 @@ def regenerate(planets: list[str], saves: Path, cache: Path, work: Path, data_di
     write into the checkout by omission."""
     if MELTING in planets and public_dir is None:
         raise ValueError("building the melting lesson needs public_dir")
-    for command in plan(planets, cache, work):
-        run(command, ROOT)
+    _build_steps(planets, cache, work, run)
     saves.mkdir(parents=True, exist_ok=True)
     water = _water(planets)
     if MELTING in planets:
         _install_melting(work, saves, data_dir, public_dir)
+    if ICE_SEA in planets:
+        # A targeted refresh must leave the water and sea-level lessons' pinned bytes alone.
+        destination = saves / ICE_SEA
+        destination.mkdir(exist_ok=True)
+        name = lesson_ice_sea.DATA_PATH.name
+        files = [(work / item, destination / item) for item in (source_save("earth"), SETTLED_SAVES["earth"], EARTH_HISTORY, ICE_INPUTS)]
+        _replace_together([*files, (work / name, data_dir / name)])
     water_saves = [name for name in kept_saves(planets) if name != MELTING_SAVE]
     for name in water_saves + [f"{Path(SETTLED_SAVES[planet]).stem}.settle.json" for planet in water]:
         shutil.move(work / name, saves / name)
@@ -204,10 +237,13 @@ def follow_up(planets: list[str], saves: Path) -> str:
     if "earth" in planets:
         lines.append(f"  copy {lesson_params.LESSON_SAVE_FILES['sea-level']} into the server's lesson directory (docs/hosting.md)")
     tests = ["unit_tests/test_lesson_melting.py"] if MELTING in planets else []
+    if ICE_SEA in planets:
+        tests.append("unit_tests/test_lesson_ice_sea*.py")
+        lines.append(f"  keep the input saves, settlement record and fingerprint file in {saves / ICE_SEA}")
     if _water(planets):
         tests += ["unit_tests/test_lesson_water.py", "unit_tests/test_lesson_water_map.py"]
-    lines.append(f"  cd backend && .venv/bin/python -m pytest {' '.join(tests)}")
-    lines.append("  cd frontend && npm test   # text or tests that quote the old numbers fail here")
+    lines.append(f"  (cd backend && .venv/bin/python -m pytest {' '.join(tests)})")
+    lines.append("  (cd frontend && npm run test:lessons)")
     lines.append("  review `git diff`, then commit the datasets and pictures together")
     return "\n".join(lines)
 
@@ -242,7 +278,7 @@ def main() -> int:
     if _dirty():
         print("FAIL: commit the changes in backend/ and bin/ first; the datasets record the revision they came from")
         return 1
-    if args.new_etopo and "earth" in planets:
+    if args.new_etopo and ("earth" in planets or ICE_SEA in planets):
         for name in ETOPO_FILES:
             (args.cache_dir / name).unlink(missing_ok=True)
     with tempfile.TemporaryDirectory(prefix="lesson-worlds-") as work:

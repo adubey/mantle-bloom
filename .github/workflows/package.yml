@@ -49,7 +49,7 @@ jobs:
         run: ./bin/release_lesson_check.sh
 
       - name: Collect generated lesson data
-        run: tar -czf "$RUNNER_TEMP/lesson-data.tar.gz" backend/app/data/water_lesson.json backend/app/data/water_lesson_made_up.json backend/app/data/melting_lesson.json frontend/public/water-lesson frontend/public/melting-lesson
+        run: tar -czf "$RUNNER_TEMP/lesson-data.tar.gz" backend/app/data/water_lesson.json backend/app/data/water_lesson_made_up.json backend/app/data/melting_lesson.json backend/app/data/ice_sea_lesson.json frontend/public/water-lesson frontend/public/melting-lesson
 
       - uses: actions/upload-artifact@v6
         with:

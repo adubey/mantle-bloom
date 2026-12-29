@@ -78,6 +78,12 @@ The melting lesson (`/public/lessons/melting`, #1219) works the same way: a comm
 `backend/app/data/melting_lesson.json` (about 16 KiB) is answered by the hosted public process itself, with the same
 limit, and the map picture is a static file of the frontend. A missing or damaged file answers `503` for this route only.
 
+The [ice and sea level lesson](lessons.md#ice-and-sea-level) uses one public request
+to `/public/lessons/ice-sea`. The hosted process applies the shared limit and serves
+`backend/app/data/ice_sea_lesson.json` without a save or a worker. One response
+includes all 22 globes and their measurements. Rotation, scrubbing and switching
+runs happen entirely in the browser.
+
 ## Idle worker and memory
 
 On `/view`, the public process reads the last committed map from the volume. After painting

@@ -3,7 +3,7 @@
 
   backend/.venv/bin/python bin/debug/verify_lesson_data.py earth --save "$SAVE" [--record]
 
-Choose earth, made_up or melting. Check the simulation budget first. Without --record this
+Choose earth, made_up, melting or ice-sea (read only). Check the simulation budget first. Without --record this
 only compares. The original build and all lesson outputs are retained in either case.
 """
 
@@ -20,7 +20,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "backend"))
 
-from app import lesson_dataset, lesson_melting, lesson_params, lesson_water  # noqa: E402
+from app import lesson_dataset, lesson_ice_sea, lesson_melting, lesson_params, lesson_water  # noqa: E402
 
 
 def _load_native(directory: Path) -> None:
@@ -59,6 +59,15 @@ def _compare_melting(dataset: dict, save: bytes) -> bool:
 
 
 def _compare(lesson, path: Path, dataset: dict, save: bytes) -> bool:
+    if lesson is lesson_ice_sea:
+        import build_ice_sea_lesson
+        from build_melting_lesson import differences
+
+        rebuilt = build_ice_sea_lesson.experiment(save, dataset["source"]["total_m3"])
+        found = differences(dataset["pairs"], rebuilt)
+        for line in found[:40]:
+            print("DIFF", line)
+        return not found
     if lesson is lesson_melting:
         return _compare_melting(dataset, save)
     import build_water_lesson as builder
@@ -85,14 +94,18 @@ def _record(lesson, path: Path, dataset: dict, current: str, original: bytes) ->
 
 
 def verify(name: str, save_path: Path, record: bool) -> int:
-    lesson = lesson_melting if name == "melting" else lesson_water
-    path = lesson.DATA_PATH if lesson is lesson_melting else lesson.planet_path(name)
+    lesson = {"melting": lesson_melting, "ice-sea": lesson_ice_sea}.get(name, lesson_water)
+    if lesson is lesson_ice_sea and record:
+        raise ValueError("replaying a settled save cannot verify changed Earth preparation, regenerate ice-sea")
+    path = lesson.DATA_PATH if lesson is not lesson_water else lesson.planet_path(name)
     original = path.read_bytes()
-    dataset = lesson.load(path) if lesson is lesson_melting else lesson.load(path, name)
+    dataset = lesson.load(path) if lesson is not lesson_water else lesson.load(path, name)
     save = save_path.read_bytes()
     if hashlib.sha256(save).hexdigest() != dataset["source"]["sha256"]:
         raise ValueError(f"wrong save for {name}, expected {dataset['source']['save_name']} and its recorded checksum")
     current = lesson.engine_input_fingerprint(ROOT)
+    if lesson is lesson_ice_sea and dataset["fingerprints"]["engine_input"] != current:
+        raise ValueError("stale ice-sea data, regenerate from ETOPO")
     with tempfile.TemporaryDirectory() as directory:
         _load_native(Path(directory))
         if not _compare(lesson, path, dataset, save):
@@ -107,7 +120,7 @@ def verify(name: str, save_path: Path, record: bool) -> int:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("name", choices=(*lesson_params.WATER_PLANETS, "melting"))
+    parser.add_argument("name", choices=(*lesson_params.WATER_PLANETS, "melting", "ice-sea"))
     parser.add_argument("--save", required=True, type=Path)
     parser.add_argument("--record", action="store_true", help="record matching results in this dataset only")
     args = parser.parse_args()

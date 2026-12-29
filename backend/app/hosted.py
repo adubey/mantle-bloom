@@ -20,7 +20,8 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from starlette.routing import Route
 
 from . import (
-    auth, billing, body_limit, checkpoint, class_email, class_routes, climate_status, lesson_limits, lesson_melting, lesson_params, lesson_water, memory_probe, public_view,
+    auth, billing, body_limit, checkpoint, class_email, class_routes, climate_status, lesson_ice_sea_route,
+    lesson_limits, lesson_melting, lesson_params, lesson_water, memory_probe, public_view,
     security_headers, users,
 )
 from .frontend_files import mount_frontend
@@ -544,6 +545,10 @@ async def _lesson_water_map(request: Request, planet: str = lesson_params.WATER_
     return JSONResponse(answer, headers=lesson_water.CACHE_HEADERS)
 
 
+async def _lesson_ice_sea(request: Request) -> Response:
+    return lesson_ice_sea_route.answer(request, request.app.state.lesson_limiter, _client_key(request))
+
+
 async def _lesson_melting(request: Request) -> Response:
     """The melting lesson's prepared planet (#1219), served here from the committed dataset so it never wakes the
     worker. The request is counted before the file is read."""
@@ -760,6 +765,7 @@ def create_app(dist: str | None = None) -> FastAPI:
     app.add_api_route("/public/lessons/floating-crust", _lesson_floating_crust)
     app.add_api_route("/public/lessons/water", _lesson_water)
     app.add_api_route("/public/lessons/water/map", _lesson_water_map)
+    app.add_api_route(lesson_ice_sea_route.PATH, _lesson_ice_sea)
     app.add_api_route("/public/lessons/melting", _lesson_melting)
     app.add_api_route("/public/lessons/rain-shadow", _lesson_rain_shadow)
     app.add_api_route("/public/lessons/rain-shadow/sandbox", _lesson_rain_sandbox)
