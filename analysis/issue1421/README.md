@@ -186,3 +186,21 @@ refresh. Both are shares of the RMS current.
 - Longer solves are also paid by every step of 1 Myr or more, every early refresh and every
   non-step solve, which all use the full length.
 - One scheduled refresh per run was observed, so error building over several refreshes is untested.
+
+## Continuing over several refreshes (offline)
+
+`ocean_full_solve_length.py --variants rest180,180` on captured steps, `refreshes-earth.json` and
+`refreshes-mature.json`. "From rest" is the refresh #1429 merged. Differences are shares of the RMS
+current.
+
+| 50 steps of 100,000 years, four refreshes | Earth: from rest | Earth: continuing | 67 Myr world: from rest | 67 Myr world: continuing |
+|---|---:|---:|---:|---:|
+| From a 7,200-day solve, step 1 | 23% | 23% | 27% | 27% |
+| From a 7,200-day solve, step 50 | 21% | 14% | 26% | 14% |
+| SST from a 7,200-day solve, mean (°C) | 0.23 | 0.17 | 0.23 | 0.21 |
+| Current change on an ordinary step | 5.3% | 5.7% | 2.3% | 2.7% |
+| Current change at the refreshes | 7.4 to 8.1% | 6.1 to 8.2% | 5.8 to 7.8% | 4.6 to 7.5% |
+
+Continuing moves steadily toward the settled solve and showed no build-up of error over 5 Myr.
+At 100,000-year steps the jump at a refresh is close to the old one; the large difference in jumps
+above was at 10,000-year steps, where a chain is long.
