@@ -1599,11 +1599,13 @@ class _MarchStop:
     user_capped: bool = False
     final_hold_loss_factor: float | None = None
 
+    def can_attempt(self, substeps: int, remaining: float) -> bool:
+        # The watch can widen the window after a pair refusal. Older losses
+        # cannot undo that refusal until the next ice solve (#852).
+        return self.enabled and remaining > 1e-6 and substeps != self.last_refusal
+
     def refuse(self, substeps: int, pair: bool) -> None:
-        # A pair, the watch and a jump can all request a hold on one interval.
         self.refused_pair |= pair
-        if substeps == self.last_refusal:
-            return
         self.refused += 1
         self.last_refusal = substeps
         if substeps == self.limit:
@@ -1616,7 +1618,7 @@ class _MarchStop:
         self, recent: deque[tuple], watch: _SettleWatch, substeps: int, remaining: float,
         bed_cut: float, pair: bool, observed: bool = False,
     ) -> bool:
-        if not self.enabled or remaining <= 1e-6:
+        if not self.can_attempt(substeps, remaining):
             return False
         capped = self.limit is not None and substeps >= self.limit
         settled = (pair or observed) and bed_cut <= MARCH_RESOLVE_MAX_BED_CUT_M
@@ -1797,10 +1799,9 @@ def _try_bed_budget_jump(
     from . import ice_sheet
 
     if (
-        not stop.enabled
+        not stop.can_attempt(substeps, remaining)
         or cost.bed_budget_max_cut_m <= 0.0
         or not recent
-        or remaining <= 1e-6
         or not (settled >= ice_sheet.MARCH_SETTLE_PATIENCE or watch_settled)
     ):
         return 0.0, None, None

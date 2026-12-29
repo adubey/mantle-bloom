@@ -1975,6 +1975,42 @@ def test_refused_bed_jump_counts_even_when_bed_cut_prevents_an_ordinary_hold(mon
 
 
 @pytest.mark.usefixtures("march_glaciers")
+@pytest.mark.parametrize("jump_budget", [0., 5.])
+def test_refused_max_waits_for_next_solve_when_trend_widens_window(monkeypatch, jump_budget):
+    # At 90, the last six intervals have no loss. The trend watch then widens
+    # to 30 and sees the older loss. Neither Max nor a jump may skip solve 91.
+    cost = ice_sheet.MarchCost(trend=True, trend_window=30, trend_tol=100., trend_grow=False,
+                               bed_budget_max_cut_m=jump_budget)
+    monkeypatch.setattr(ice_sheet, "MARCH_COST", cost)
+    monkeypatch.setattr(hydrology, "_apply_march_abrasion", lambda *args: 0.025)
+    w = _flow_line_march_world()
+    w.glacier_stop_mode = "max"
+    w.glacier_max_substeps = 90
+    solve = ice_sheet.step_ice
+    calls = 0
+
+    def with_early_loss(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        depth, melt, ice = solve(*args, **kwargs)
+        if calls == 80:
+            # Inject matched snow and calving without changing the closing depth.
+            extra = ice.ledger.accumulation_m3
+            ice.ledger.accumulation_m3 += extra
+            ice.ledger.calved_m3 += extra
+            ice.calved_m3[0] += extra
+        return depth, melt, ice
+
+    monkeypatch.setattr(ice_sheet, "step_ice", with_early_loss)
+    hydrology.compute_hydrology(w, np.full(12, 0.1), np.full(12, -60.), years=100_000.)
+    entry = ice_sheet.MARCH_LOG[-1]
+    assert entry["settle_test"] == "trend"
+    assert entry["substeps"] == calls == 91
+    assert entry["refused_holds"] == 1 and entry["bed_budget_jumps"] == 0
+    assert entry["held_years"] == 100_000. - 91 * 250.
+
+
+@pytest.mark.usefixtures("march_glaciers")
 def test_glacier_step_years_and_stop_mode_resolve_vs_exhaust():
     # #999: glacier_step_years sets the march substep length, and glacier_stop_mode="resolve"
     # stops early once settled and holds the remainder with a closed ice ledger, whereas
