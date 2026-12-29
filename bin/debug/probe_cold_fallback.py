@@ -124,12 +124,8 @@ def run(args):
     with patch.object(h, "_fill_cold_depressions", side_effect=observe_fill):
         result = probe.run(args, inspect_step)
     density, = [d for d, digest in probe.SAVES.items() if digest == result["sha256"]]
-    control = read(args.control, density, args.years, args.ppm, "control")
+    control = probe.read_run(args.control, density, args.years, args.ppm, "control")
     verify_pair(control, result)
-
-
-def read(directory, density, years, ppm, arm):
-    return json.loads((directory / f"{density}-{years}-{ppm}-{arm}.json").read_text())
 
 
 def verify_pair(control, run):
@@ -162,8 +158,8 @@ def compare(directory, control_dir, reference):
         for years in (100, 250):
             runs, candidates = [], {}
             for ppm in (400, 800):
-                control = read(control_dir, density, years, ppm, "control")
-                trial, fixed = [read(directory, density, years, ppm, arm) for arm in ("candidates", "fixed")]
+                control = probe.read_run(control_dir, density, years, ppm, "control")
+                trial, fixed = [probe.read_run(directory, density, years, ppm, arm) for arm in ("candidates", "fixed")]
                 probe.verify_control(control, reference if density == 4 else reference / "d2")
                 verify_pair(control, trial)
                 verify_pair(control, fixed)

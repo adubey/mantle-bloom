@@ -1,4 +1,5 @@
 """Cold-ice spill comparison and endpoint audit (#1442)."""
+import json
 from pathlib import Path
 import sys
 
@@ -7,7 +8,20 @@ import pytest
 from app.hydroclimate import hydrology as h, lakes
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "bin" / "debug"))
+import probe_cold_drainage as control
 import probe_cold_fallback as probe
+
+
+@pytest.mark.parametrize("field, wrong", [
+    ("sha256", "other grid"), ("years", 250), ("ppm", 400), ("arm", "control"),
+])
+def test_comparison_rejects_misfiled_captures(tmp_path, field, wrong):
+    # Even a whole matching set of 400 ppm files must fail under 800 ppm names.
+    record = dict(sha256=control.SAVES[4], years=100, ppm=800, arm="fixed")
+    record[field] = wrong
+    (tmp_path / "4-100-800-fixed.json").write_text(json.dumps(record))
+    with pytest.raises(ValueError, match="4-100-800-fixed"):
+        control.read_run(tmp_path, 4, 100, 800, "fixed")
 
 
 def test_balanced_finite_cycle_is_not_delivery():

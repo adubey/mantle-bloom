@@ -363,13 +363,20 @@ def handoff_delta(directory, stem, control, ocean):
     return dict(lake=lake, overflow=overflow, ice_only=tagged, unlocated=control["unlocated"] - ocean["unlocated"])
 
 
+def read_run(directory, density, years, ppm, arm):
+    """Verify each file independently, as both arms could be mislabeled (#1442)."""
+    path = directory / f"{density}-{years}-{ppm}-{arm}.json"
+    data = json.loads(path.read_text())
+    if (data["sha256"], data["ppm"], data["years"], data["arm"]) != (SAVES[density], ppm, years, arm):
+        raise ValueError(f"capture labels disagree with {path.name}")
+    return data
+
+
 def load_pair(directory, density, years, ppm):
     stem = f"{density}-{years}-{ppm}"
     runs = []
     for arm in ("control", "ocean"):
-        data = json.loads((directory / f"{stem}-{arm}.json").read_text())
-        if (data["sha256"], data["ppm"], data["years"], data["arm"]) != (SAVES[density], ppm, years, arm):
-            raise ValueError(stem)
+        data = read_run(directory, density, years, ppm, arm)
         if [s["year"] for s in data["steps"]] != list(range(years, 1001, years)):
             raise ValueError("missing checkpoint")
         runs.append(data)
