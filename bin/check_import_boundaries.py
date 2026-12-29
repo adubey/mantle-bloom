@@ -10,6 +10,9 @@ file counts (those grow with the test inventory):
   - only the listed test files may import `app.main` or `app.hosted`, directly, through an app
     module that imports it, or in the Python source of a subprocess's `-c` argument.
 
+The check reads source, so it follows only what a file spells out: not a `-c` source passed to a
+helper as a parameter, nor a module name built for `importlib.import_module`.
+
 A new entry here is a decision that edits to that module or test should follow the renderer (or
 the app's wiring). Prefer injecting the dependency, or moving the test case to a file already
 listed.
@@ -108,26 +111,32 @@ def _texts(values: list[Value]) -> list[str]:
     return [v for v in values if isinstance(v, str)] or [UNKNOWN]
 
 
+class _ClassBody(list):
+    """The statements of a class, whose names its methods don't see."""
+
+
 class _Commands:
     """Follow a file's statements in order, noting the `-c` source of each Python command it runs."""
 
     def __init__(self, tree: ast.Module):
         # local name -> dotted name, for `import subprocess as sp`, `from subprocess import run as launch`
         self.names: dict[str, str] = {}
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Import):
-                self.names |= {a.asname or a.name: a.name for a in node.names}
-            elif isinstance(node, ast.ImportFrom) and node.module:
-                self.names |= {a.asname or a.name: f"{node.module}.{a.name}" for a in node.names}
+        self.nested: list[ast.stmt] = []  # functions and classes met in the scope being followed
         self.sources: list[str] = []
-        self.scopes: list[tuple[ast.AST, Env]] = []  # functions and classes still to follow
-        env = self.run(tree.body, {})
-        while self.scopes:
-            scope, outer = self.scopes.pop()
+        self.follow(tree.body, {}, {})
+
+    def follow(self, body: list[ast.stmt], env: Env, names: dict[str, str]) -> None:
+        """One scope, then the scopes inside it, which see its names as it leaves them."""
+        self.names, self.nested = dict(names), []
+        final = self.run(body, env)
+        names, nested = self.names, self.nested
+        for scope in nested:
             arguments = getattr(scope, "args", None)
             params = {a.arg for a in ast.walk(arguments) if isinstance(a, ast.arg)} if arguments else set()
-            # a function sees its enclosing scope as that scope leaves it
-            self.run(scope.body, {k: v for k, v in (outer or env).items() if k not in params})
+            # a class body's names are not visible to its methods
+            seen, known = (env, names) if isinstance(body, _ClassBody) else (final, names)
+            inner = _ClassBody(scope.body) if isinstance(scope, ast.ClassDef) else scope.body
+            self.follow(inner, {k: v for k, v in seen.items() if k not in params}, known)
 
     def dotted(self, node: ast.expr) -> str:
         if isinstance(node, ast.Attribute):
@@ -208,8 +217,12 @@ class _Commands:
     def step(self, node: ast.stmt, env: Env) -> Env:
         """The state after `node`."""
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-            self.scopes.append((node, {}))
+            self.nested.append(node)
             return env
+        if isinstance(node, ast.Import):
+            self.names |= {a.asname or a.name: a.name for a in node.names}
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            self.names |= {a.asname or a.name: f"{node.module}.{a.name}" for a in node.names}
         self.calls(node, env)
         if isinstance(node, (ast.Assign, ast.AnnAssign, ast.AugAssign)) and node.value is not None:
             value = self.value(node.value, env)

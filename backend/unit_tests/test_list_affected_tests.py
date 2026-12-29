@@ -523,7 +523,13 @@ def boundary_repo(fake_repo) -> Path:
            "    import subprocess, sys\n"
            "    subprocess.run([sys.executable, '-c', 'print(1)', '-c', 'from app import hosted'])\n"
            "    subprocess.run([sys.executable, 'script.py', '-c', 'from app import hosted'])\n"
-           "    subprocess.run(['echo', '-c', 'from app import hosted'])\n")
+           "    subprocess.run(['echo', '-c', 'from app import hosted'])\n"
+           "banned = 'from app import hosted'\n"
+           "def test_shadow():\n"
+           "    import subprocess, sys\n"
+           "    banned = 'pass'\n"
+           "    def go():\n"
+           "        subprocess.run([sys.executable, '-c', banned])\n")
     return fake_repo
 
 
@@ -581,6 +587,14 @@ def test_import_boundaries_accept_the_allowed_imports(boundary_repo):
     ("unit_tests/test_a.py", "import asyncio, sys\nasync def test_a():\n"
      "    await asyncio.create_subprocess_exec(sys.executable, '-c', 'from app import hosted')\n",
      "test_a.py loads app.hosted"),
+    # an import or a variable in one function says nothing about another
+    ("unit_tests/test_a.py", "import sys\n"
+     "def test_a():\n    from subprocess import run\n    run([sys.executable, '-c', 'from app import hosted'])\n"
+     "def test_b():\n    from asyncio import run, sleep\n    run(sleep(0))\n", "test_a.py loads app.hosted"),
+    # a nested helper sees the enclosing function's variable, not the module's
+    ("unit_tests/test_a.py", "import subprocess, sys\ncode = 'pass'\n"
+     "def test_a():\n    code = 'from app import hosted'\n"
+     "    def go():\n        subprocess.run([sys.executable, '-c', code])\n    go()\n", "test_a.py loads app.hosted"),
     ("unit_tests/test_a.py", "def broken(:\n", "test_a.py does not parse"),
     ("app/store.py", "def broken(:\n", "app/store.py does not parse"),
 ])

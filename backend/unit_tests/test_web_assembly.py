@@ -8,7 +8,7 @@ import sys
 import pytest
 from fastapi.testclient import TestClient
 
-from app import body_limit, desktop, hosted, main
+from app import body_limit, desktop, hosted, main, range_api
 from app.body_limit import MAX_BODY_BYTES, MAX_PUBLIC_BODY_BYTES
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -122,7 +122,11 @@ def test_desktop_resolves_option_before_startup(monkeypatch, args, expected):
         desktop.main()
 
 
-def test_the_simulator_app_serves_the_mountain_range_routes():
+def test_the_simulator_app_serves_the_mountain_range_routes(monkeypatch):
     # test_range_api.py exercises the router on a small app (#1184); this checks that the app mounts it.
     assert {"/range/api/new", "/range/api/state", "/range/api/step", "/range/api/lower", "/range/api/frame"} <= set(
         main.app.openapi()["paths"])
+    # and that nothing in front of the router turns a local request away
+    monkeypatch.setattr(range_api, "_range", None)
+    reply = TestClient(main.app, base_url="http://127.0.0.1", client=("127.0.0.1", 50000)).get("/range/api/state")
+    assert (reply.status_code, reply.json()["detail"]) == (404, "no mountain range yet")
