@@ -82,7 +82,7 @@ const ISOLINE_COLOR = rgb(246, 246, 246);
 const MOUNTAIN_OVERLAY_COLOR = rgb(196, 64, 56);
 const PLAINS_PLATEAU_OVERLAY_COLOR = rgb(214, 188, 74);
 
-// _ELEVATION_STOP_E / _ELEVATION_STOP_RGB.
+// _ELEVATION_STOP_E / _ELEVATION_STOP_RGB (now in app/elevation_palette.py).
 const ELEVATION_GRADIENT: LegendGradient = {
   min: -11000,
   max: 9000,

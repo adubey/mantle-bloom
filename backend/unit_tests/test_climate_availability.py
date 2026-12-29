@@ -6,7 +6,7 @@ import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
-from app import _render_rust, climate_status, hosted, public_routes
+from app import climate_status, hosted, public_routes
 from app.hosted_worker import HostedWorker
 from app.hydroclimate import climate, hydrology
 from unit_tests.hosted_test_helpers import PATH, REVISION, checkpoint_fixture
@@ -80,14 +80,6 @@ def test_the_solver_may_start_from_the_previous_step_but_not_older():
     assert hydrology.solver_cache(_world(steps=7, hydro_step=5)) is None
     assert hydrology.solver_cache(_world(steps=7, hydro_step=None)) is not None
     assert hydrology.solver_cache(_world(hydro=None)) is None
-
-
-def test_a_snapshot_is_only_taken_of_a_world_with_a_current_climate_and_routing():
-    assert _render_rust.snapshot_eligible(_world())
-    assert not _render_rust.snapshot_eligible(_world(simulate=False))
-    assert not _render_rust.snapshot_eligible(_world(steps=6, hydro_step=5, climate_step=6))
-    assert not _render_rust.snapshot_eligible(_world(steps=6, hydro_step=6, climate_step=5))
-    assert _render_rust.snapshot_eligible(_world(hydro=None))
 
 
 def test_shared_view_falls_back_to_elevation_without_a_climate():

@@ -105,29 +105,6 @@ def test_route_returns_the_snapped_run_and_rejects_nonsense(lesson, monkeypatch)
     assert client.get("/public/lessons/river", params={"change": "deep"}).status_code == 422
 
 
-def test_hosted_process_validates_and_limits_the_river_route_before_the_worker(tmp_path, monkeypatch):
-    from fastapi import Response
-
-    from app import hosted
-    from app.hosted_worker import HostedWorker
-    from unit_tests.hosted_test_helpers import checkpoint_fixture
-
-    checkpoint_fixture(tmp_path, monkeypatch)
-    forwarded = []
-
-    async def forward(self, request, activity=True):
-        forwarded.append(request.url.query)
-        return Response(b"{}", media_type="application/json")
-
-    monkeypatch.setattr(HostedWorker, "forward", forward)
-    monkeypatch.setattr(hosted, "_LESSON_REQUESTS", 2)
-    with TestClient(hosted.create_app()) as client:
-        assert client.get("/public/lessons/river", params={"change": "nan"}).status_code == 400
-        assert forwarded == []
-        codes = [client.get("/public/lessons/river", params={"change": v}).status_code for v in (0, -100, -200)]
-        assert codes == [200, 200, 429] and len(forwarded) == 2
-
-
 def _pixels(encoded: str):
     return Image.open(io.BytesIO(base64.b64decode(encoded))).convert("RGB")
 

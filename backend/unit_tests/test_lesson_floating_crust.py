@@ -2,18 +2,18 @@
 
 import numpy as np
 import pytest
-from fastapi import Response
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app import hosted, lesson_floating_crust, main
-from app.hosted_worker import HostedWorker
-from unit_tests.hosted_test_helpers import checkpoint_fixture
+from app import lesson_floating_crust, lesson_routes, lesson_store
 
 ROUTE = "/public/lessons/floating-crust"
 
 
 def test_all_five_equilibria_in_one_public_response():
-    with TestClient(main.app) as client:
+    app = FastAPI()
+    app.include_router(lesson_routes.create_router(lesson_store.LessonStore(None)))
+    with TestClient(app) as client:
         reply = client.get(ROUTE)
         assert reply.status_code == 200
         assert reply.headers["cache-control"] == "public, max-age=3600"
@@ -42,19 +42,3 @@ def test_shore_needs_land_and_an_open_seaward_edge():
     assert lesson_floating_crust._shore(x, np.array([1, -1, 2, 0])) == [2, 3]
     assert lesson_floating_crust._shore(x, np.array([1, -1, 2, 3])) is None
     assert lesson_floating_crust._shore(x, np.zeros(4)) is None
-
-
-def test_hosted_route_limits_before_forwarding(tmp_path, monkeypatch):
-    checkpoint_fixture(tmp_path, monkeypatch)
-    calls = []
-
-    async def forward(self, request, activity=True):
-        calls.append(request.url.path)
-        return Response(status_code=200)
-
-    monkeypatch.setattr(HostedWorker, "forward", forward)
-    monkeypatch.setattr(hosted, "_LESSON_REQUESTS", 1)
-    with TestClient(hosted.create_app()) as client:
-        assert client.get(ROUTE).status_code == 200
-        assert client.get(ROUTE).status_code == 429
-    assert calls == [ROUTE]

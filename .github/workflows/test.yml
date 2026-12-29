@@ -1,5 +1,5 @@
 # Checks every pull request (and main after a merge): ruff (incl. complexity), vulture dead
-# code and the backend unit tests *affected* by the change (bin/affected_test.sh -- the
+# code, import boundaries and the backend unit tests *affected* by the change (bin/affected_test.sh -- the
 # import-graph subset, or everything when that can't be trusted); the frontend's lint (incl.
 # complexity), knip dead code, jscpd duplicate code (over the whole repo) and
 # typecheck/build. Lesson tests and prepared-data checks run from package.yml on version tags,
@@ -62,6 +62,9 @@ jobs:
 
       - name: Dead code (vulture)
         run: backend/.venv/bin/vulture --config vulture.toml
+
+      - name: Import boundaries
+        run: backend/.venv/bin/python bin/check_import_boundaries.py
 
       - name: Unit tests (affected)
         env:

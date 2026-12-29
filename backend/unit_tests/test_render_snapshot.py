@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import copy
 import threading
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -124,3 +125,18 @@ def test_rust_relief_uses_exact_neighbors_after_healpix_render():
     resized = _render_rust.build_render_snapshot(world, "behrmann", "elevation", 120, 68, None)
     world.node_hillshade_cache = None
     np.testing.assert_array_equal(resized.hillshade, render_image._hillshade_for_world(world))
+
+
+def _eligibility_world(*, simulate=True, steps=5, hydro_step=5, hydro=object(), climate_step=5):
+    return SimpleNamespace(
+        simulate_climate_biomes=simulate, steps_taken=steps, hydrology_cache=hydro, hydrology_cache_step=hydro_step,
+        climate_cache=object(), climate_cache_step=climate_step,
+    )
+
+
+def test_a_snapshot_is_only_taken_of_a_world_with_a_current_climate_and_routing():
+    assert _render_rust.snapshot_eligible(_eligibility_world())
+    assert not _render_rust.snapshot_eligible(_eligibility_world(simulate=False))
+    assert not _render_rust.snapshot_eligible(_eligibility_world(steps=6, hydro_step=5, climate_step=6))
+    assert not _render_rust.snapshot_eligible(_eligibility_world(steps=6, hydro_step=6, climate_step=5))
+    assert _render_rust.snapshot_eligible(_eligibility_world(hydro=None))

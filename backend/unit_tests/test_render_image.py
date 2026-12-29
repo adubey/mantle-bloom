@@ -2329,3 +2329,14 @@ def test_hillshade_observing_empty_drops_old_geometry_before_count_returns(mode)
     assert world.node_position_tree_cache[1] is not original
     fresh = World(seed=1, plates=world.plates, node_cloud_resample_mode=mode)
     np.testing.assert_array_equal(actual, render_image._hillshade_for_world(fresh))
+
+
+def test_paused_climate_cannot_be_classified_as_biomes():
+    world = _world()
+    # A paused world still holds the fields it had.
+    climate.publish_climate(world, climate.compute_climate(world, *climate.grid_dimensions(world.climate_density)))
+    world.simulate_climate_biomes = False
+    # What a paused world holds no longer describes it, so no reader shows it (#1295).
+    with pytest.raises(climate.ClimateUnavailable) as refused:
+        render_image._classify_biome_grid(world)
+    assert refused.value.availability == "off"

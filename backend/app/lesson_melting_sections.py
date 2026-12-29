@@ -15,7 +15,7 @@ import math
 
 import numpy as np
 
-from . import contact_fronts, cross_section, geometry, lithosphere, plumes, render_image, slabs
+from . import contact_fronts, cross_section, geometry, lithosphere, plumes, slabs, sphere_projection
 
 # The lesson's own numbers, served in the dataset's `guide` block so the gates and the page cannot disagree.
 HOT_ROCK_DEPTH_KM = 80.0
@@ -353,8 +353,8 @@ def _site(kind: str, number: int, centre: np.ndarray, direction: np.ndarray, pro
 def button_position(centre: np.ndarray) -> dict:
     """Where `centre` falls on the lesson's picture, in percent of its width and height."""
     width, height = PICTURE_SIZE
-    padding = render_image.PADDING_PX * width / render_image.REFERENCE_WIDTH_PX
-    pixels = render_image._fit_and_project_sphere(
+    padding = sphere_projection.PADDING_PX * width / sphere_projection.REFERENCE_WIDTH_PX
+    pixels = sphere_projection._fit_and_project_sphere(
         np.asarray(centre, dtype=float)[None, :], PICTURE_PROJECTION, np.eye(3), width, height, padding)[0]
     return {"x_pct": round(float(pixels[0, 0]) * 100.0 / width, DECIMALS),
             "y_pct": round(float(pixels[0, 1]) * 100.0 / height, DECIMALS)}
