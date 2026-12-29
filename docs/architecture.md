@@ -396,8 +396,10 @@ projection, in the combined, biome or elevation view, and can step them by a fix
 A "Views" strip above the map (#1132, `OverlayControls.tsx`'s `ViewPicker`) lets a viewer put
 one of the full app's climate or plate-boundary overlays over it at a time, fetched from
 `/public/worlds/{world_id}/overlay` and composited in the browser. A
-world whose run loop is on lists even when private, with a live marker, so anyone can
-watch a planet that is currently stepping (#597); it drops back out when the run stops. It
+world with no `UserStore` owner (admin or legacy) whose run loop is on can be listed while
+private, with a live marker, so anyone can watch it while it is stepping (#597); it drops
+back out when the run stops. A private world owned by a signed-in user remains hidden while
+running. It
 reaches the world only through `/public/worlds/{world_id}/world`, `/public/worlds/{world_id}/render`, `/public/worlds/{world_id}/overlay` and `/public/worlds/{world_id}/step` (see
 api-reference.md). Those routes accept no projection, rotation, step size or other setting,
 so creating, saving, loading, animating and reconfiguring a world all stay behind the

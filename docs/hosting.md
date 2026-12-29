@@ -22,8 +22,11 @@ The service is a small hosted deployment with three access levels (see
   Google sign-in (#929) adds a free account with the same viewer access. An active Polar
   subscription (#945) gives a signed-in user access to create, run, save and export their own
   worlds (#953, #1022). If a subscription ends or becomes past due, those worlds are preserved
-  and the user can list and export them, but cannot continue to manage them. GitHub remains the
-  admin login; Google is the only general user sign-in provider currently configured. The
+  and the user can list and export them, but cannot continue to manage them. An already-running
+  Play session keeps running and can resume after restart; an existing public setting also
+  remains. The owner cannot stop, unpublish or delete it after downgrade. An admin must stop
+  the run or change its publication, and a run continues to occupy an active-world slot until
+  stopped. GitHub remains the admin login; Google is the only general user sign-in provider currently configured. The
   other providers scoped in #560 remain a follow-up.
 - One simulation worker owns the registry and writes the index, world checkpoints,
   run status and previews to the Railway volume. Each paid user has a separate allowance
@@ -168,8 +171,9 @@ applying configuration, inspect `railway config plan` for variable removal or re
 database-path changes, and volume-mount changes. The current infrastructure code does not
 declare `preserve()` entries for the Google and Polar variables listed above. If a future
 config plan proposes a path change, stop the service, copy the existing SQLite database to
-the new path, confirm both public and worker processes resolve that same file, and only then
-apply the change. #1025 owns the configuration fix and the recheck/removal of this warning.
+the new path, and verify that the plan points to the copy and the intended volume. Apply the
+change, start the service, and confirm existing accounts and world ownership before reopening
+it to users. #1025 owns the configuration fix and the recheck/removal of this warning.
 Without Google credentials users cannot sign in; without the webhook secret or product ID,
 `/billing/webhook` returns `503`, so subscription updates can be missed.
 
@@ -290,13 +294,6 @@ signed-in users can upgrade and manage their subscription from `/view`. Billing 
 (and remote billing routes fail closed with `503`) until all three required variables are
 set:
 
-`active` and `trialing` are paid entitlements. A cancellation event remains `active` until
-Polar sends `subscription.revoked` at period end; the app does not independently expire
-access from `current_period_end`. If a revocation webhook is missed, cached paid access can
-remain until a later event or operator correction. Billing being configured in Railway does
-not by itself establish that production credentials or sandbox lifecycle behavior have been
-verified; #1025 tracks that deployment check.
-
 1. Create a recurring product in Polar (sandbox or production) and a webhook endpoint
    pointing at `https://<service-domain>/billing/webhook` subscribed to subscription
    lifecycle events (`subscription.created`, `subscription.active`, `subscription.updated`,
@@ -309,6 +306,13 @@ verified; #1025 tracks that deployment check.
 3. The same `/data/database.db` file must be available to the public process and worker so
    subscription state survives restarts. Local/desktop loopback mode remains unlocked with no
    Polar configuration required.
+
+`active` and `trialing` are paid entitlements. A cancellation event remains `active` until
+Polar sends `subscription.revoked` at period end; the app does not independently expire
+access from `current_period_end`. If a revocation webhook is missed, cached paid access can
+remain until a later event or operator correction. Billing being configured in Railway does
+not by itself establish that production credentials or sandbox lifecycle behavior have been
+verified; #1025 tracks that deployment check.
 
 ### Persistent user data and database recovery
 

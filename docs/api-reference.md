@@ -97,8 +97,8 @@ Resend has accepted the request at this point. Delivery may still fail.
   (`webhook-id`, `webhook-timestamp`, `webhook-signature`) against `POLAR_WEBHOOK_SECRET` and
   syncs subscription lifecycle events for `POLAR_PRODUCT_ID` into
   `UserStore.set_subscription(...)`. Returns `400` for invalid payloads, `403` for invalid
-  or missing signatures, `202` when an event is accepted or ignored, and `503` when billing
-  is unconfigured. All these JSON routes can also return `413` when the shared request body
+  or missing signatures, `202` when an event is accepted or ignored, and `503` when the
+  webhook secret or product ID is unset. All these JSON routes can also return `413` when the shared request body
   cap is exceeded (32 MiB; see [body cap](architecture.md#request-body-cap-backendappbody_limitpy)).
 
 ## Public viewer routes
