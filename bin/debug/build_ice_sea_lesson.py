@@ -5,6 +5,7 @@ For a read-only replay use bin/debug/verify_lesson_data.py ice-sea --save SETTLE
 """
 
 import argparse
+from dataclasses import fields as dataclass_fields
 from datetime import datetime, timezone
 import hashlib
 import json
@@ -22,21 +23,32 @@ from app import lesson_dataset, lesson_ice_sea as lesson, persistence, planet, p
 from app.hydroclimate import climate, eustasy, ice_sheet, reservoir_run, settle
 
 
+def _settlement_point(row):
+    # SettlePoint supplies defaults for older reports. A missing measurement cannot certify zero loss.
+    required = {field.name for field in dataclass_fields(settle.SettlePoint)}
+    if (not isinstance(row, dict) or row.keys() != required
+            or not all(type(v) in (int, float) and math.isfinite(v) for v in row.values())):
+        raise ValueError("missing or nonfinite settlement measurement")
+    point = settle.SettlePoint(**row)
+    if min(point.lake_m3, point.ice_m3, point.max_lake_depth_m, point.ice_outflow_m3_per_year) < 0:
+        raise ValueError("negative settlement store or outflow")
+    return point
+
+
 def check_history(report, raw, saved):
     if (report["settled"] is not True or report["rule"] != lesson.RULE
             or report["source_sha256"] != hashlib.sha256(raw).hexdigest()
             or report["settled_sha256"] != hashlib.sha256(saved).hexdigest()):
         raise ValueError("wrong settlement, settings or checksums")
-    history = [settle.SettlePoint(**point) for point in report["history"]]
-    chunk = settle.DEFAULT_CHUNK_YEARS
-    if not history or report["years"] != len(history) * chunk:
+    history = [_settlement_point(point) for point in report["history"]]
+    chunk = lesson.RULE["chunk_years"]
+    if not history or report["years"] != len(history) * chunk or report["years"] > lesson.RULE["max_years"]:
         raise ValueError("incomplete settlement history")
     for i, point in enumerate(history, 1):
-        if (point.years != i * chunk or point.ice_m3 is None or point.ice_capped_m3 != 0
-                or not np.isfinite([point.lake_m3, point.ice_m3, point.sea_level_m]).all()
-                or not abs(point.inventory_residual_m3) <= 0.01 * lesson.AREA_M2):
+        if (point.years != i * chunk or point.ice_capped_m3 != 0
+                or abs(point.inventory_residual_m3) > 0.01 * lesson.AREA_M2):
             raise ValueError("missing or clipped settlement step")
-    if not settle.is_settled(history, settle.DEFAULT_WINDOW_YEARS):
+    if not settle.is_settled(history, lesson.RULE["window_years"], lesson.RULE["tolerance"]):
         raise ValueError("Earth has not settled")
 
 

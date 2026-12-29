@@ -23,8 +23,8 @@ All 28 advances had zero unresolved drainage and zero ice removed by the
 depth guard. No lake overflow was stranded and the absolute land budget
 residual stayed below 7 m³ after routing. The maximum absolute
 inventory residual was below 0.000012 m over 360 million km² and the
-relative ice residual below 3 × 10⁻¹⁶. A read-only replay reproduced the
-[checkpoints, controls and source hashes](../../backend/app/data/ice_sea_lesson.json).
+relative ice residual below 3 × 10⁻¹⁶. Preparation checked both source hashes. A read-only replay verified the settled
+save hash and reproduced the [checkpoints](../../backend/app/data/ice_sea_lesson.json).
 See [lesson regeneration](../../docs/lessons.md) for commands.
 
 ## Earlier investigation before #1444

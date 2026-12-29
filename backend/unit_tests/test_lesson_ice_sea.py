@@ -78,7 +78,8 @@ def test_require_a_complete_hash_bound_settlement(builder):
     report = {
         "settled": True, "rule": lesson.RULE, "years": 1100,
         "source_sha256": hashlib.sha256(b"raw").hexdigest(), "settled_sha256": hashlib.sha256(b"settled").hexdigest(),
-        "history": [dict(years=i * 100, lake_m3=100, ice_m3=100, ice_outflow_m3_per_year=0, ice_capped_m3=0)
+        "history": [dict(years=i * 100, lake_m3=100, ice_m3=100, ice_outflow_m3_per_year=0, ice_capped_m3=0,
+                         sea_level_m=10, inventory_residual_m3=0, max_lake_depth_m=5)
                     for i in range(1, 12)],
     }
     builder.check_history(report, b"raw", b"settled")
@@ -87,6 +88,15 @@ def test_require_a_complete_hash_bound_settlement(builder):
     for changes in ({"settled": False}, {"rule": {}}, {"history": report["history"][1:]}):
         with pytest.raises(ValueError):
             builder.check_history({**report, **changes}, b"raw", b"settled")
+    for key in report["history"][0]:
+        for bad in (None, float("nan")):
+            rows = [dict(row) for row in report["history"]]
+            if bad is None:
+                del rows[4][key]
+            else:
+                rows[4][key] = bad
+            with pytest.raises(ValueError, match="measurement"):
+                builder.check_history({**report, "history": rows}, b"raw", b"settled")
     report["history"][4]["ice_m3"] = 103
     with pytest.raises(ValueError, match="not settled"):
         builder.check_history(report, b"raw", b"settled")
