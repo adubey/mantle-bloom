@@ -2,9 +2,10 @@
 
 A full solve spins up 180 days from rest. Coastlines move far less than one ocean cell between
 steps, so most steps instead start from the previous solution and integrate a short correction.
-Cells keep their values by global HEALPix ID, SST travels as its anomaly from the radiative
-equilibrium SST, and a full solve is forced on a refresh schedule or when the ocean has changed too
-much. See analysis/issue1421/README.md for the measurements behind the thresholds.
+Cells keep their values by global HEALPix ID and SST travels as its anomaly from the radiative
+equilibrium SST. On a schedule the correction is as long as a full spin-up but still starts from
+the previous solution, so the currents don't jump. A solve starts from rest again only when there
+is nothing to carry or the ocean has changed too much. See analysis/issue1421/README.md for the measurements behind the thresholds.
 """
 
 from __future__ import annotations
@@ -17,11 +18,12 @@ from scipy.sparse.csgraph import connected_components
 
 from . import ocean
 
-# A full solve once this much time has passed since the last one, however many steps that took.
+# A long (full-length) correction once this much time has passed since the last one, however many
+# steps that took.
 REFRESH_YEARS = 1_000_000.0
 # Simulated days integrated on top of a carried state.
 CORRECTION_DAYS = 10.0
-# Early refresh, all measured against the last full solve. Ordinary 10,000-year steps move up to
+# Solve from rest when the ocean has changed this much since the last full-length solve. Ordinary 10,000-year steps move up to
 # 3% of the wet cells and 0.08 of the wind; the flood measured in #1421 moved 27% and 0.2.
 MAX_WET_CHANGE = 0.05
 MAX_WIND_CHANGE = 0.12  # RMS vector change over RMS speed, on cells wet both times
@@ -32,7 +34,7 @@ MIN_BASIN_CELLS = 8
 
 @dataclass(frozen=True, eq=False)
 class OceanMemory:
-    """The last ocean solution, and the inputs of the last full solve it descends from. Saved with
+    """The last ocean solution, and the inputs of the last full-length solve (`full_*`). Saved with
     the climate cache, so a reload continues the same schedule."""
 
     nside: int
@@ -47,7 +49,7 @@ class OceanMemory:
     u_north: np.ndarray
     sst_c: np.ndarray
     sst_eq_c: np.ndarray
-    # The last full solve.
+    # The last full-length solve.
     full_elapsed_years: float
     full_wet_indices: np.ndarray
     full_wind_east: np.ndarray
@@ -63,7 +65,8 @@ class OceanReuse:
     previous: OceanMemory | None
     elapsed_years: float
     memory: OceanMemory | None = None
-    # Why the solve was full (None: it reused).
+    # Why the solve ran full-length (None: a short correction). Only "schedule" still starts from
+    # the previous solution.
     refresh: str | None = None
 
 
@@ -100,7 +103,8 @@ def refresh_reason(
     mesh: ocean.OceanMesh, reuse: OceanReuse, wind_east: np.ndarray, wind_north: np.ndarray,
     sst_eq_c: np.ndarray, *, omega_rad_s: float, tidal_diffusivity_m2_s: float,
 ) -> str | None:
-    """Why this solve must be full, or None when the previous solution can be carried forward."""
+    """Why this solve must run full-length, or None when a short correction is enough. "schedule" is
+    returned only when nothing else applies, because it alone keeps the previous solution."""
     m = reuse.previous
     if m is None:
         return "no previous solution"
@@ -108,8 +112,8 @@ def refresh_reason(
         mesh.nside, mesh.planet_radius_m, omega_rad_s, tidal_diffusivity_m2_s,
     ):
         return "solver setup changed"
-    if not 0.0 <= reuse.elapsed_years - m.full_elapsed_years < REFRESH_YEARS:
-        return "schedule"
+    if reuse.elapsed_years < m.full_elapsed_years:
+        return "clock went back"
     changed = np.setxor1d(m.full_wet_indices, mesh.wet_indices).size
     if changed > MAX_WET_CHANGE * m.full_wet_indices.size:
         return "coastline changed"
@@ -124,6 +128,8 @@ def refresh_reason(
         return "heating changed"
     if changed and _connectivity_changed(mesh, m.full_wet_indices):
         return "connectivity changed"
+    if reuse.elapsed_years - m.full_elapsed_years >= REFRESH_YEARS:
+        return "schedule"
     return None
 
 
@@ -184,7 +190,7 @@ def solve(
         mesh, reuse, wind_east, wind_north, sst_eq_c, omega_rad_s=omega_rad_s, tidal_diffusivity_m2_s=tidal,
     )
     previous = reuse.previous
-    start = {} if reason else carry(previous, mesh, sst_eq_c)
+    start = carry(previous, mesh, sst_eq_c) if reason in (None, "schedule") else {}
     state = ocean.solve_ocean_spinup(
         mesh, wind_east, wind_north, sst_eq_c,
         days=ocean.CLIMATE_OCEAN_SPINUP_DAYS if reason else CORRECTION_DAYS,

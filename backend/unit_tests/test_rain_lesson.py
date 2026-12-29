@@ -153,29 +153,6 @@ def test_route_returns_the_snapped_answer_and_rejects_nonsense(lesson):
     assert client.get("/public/lessons/rain-shadow", params={"wind_from": "north"}).status_code == 422
 
 
-def test_hosted_process_validates_and_limits_the_rain_route_before_the_worker(tmp_path, monkeypatch):
-    from fastapi import Response
-
-    from app import hosted
-    from app.hosted_worker import HostedWorker
-    from unit_tests.hosted_test_helpers import checkpoint_fixture
-
-    checkpoint_fixture(tmp_path, monkeypatch)
-    forwarded = []
-
-    async def forward(self, request, activity=True):
-        forwarded.append(request.url.query)
-        return Response(b"{}", media_type="application/json")
-
-    monkeypatch.setattr(HostedWorker, "forward", forward)
-    monkeypatch.setattr(hosted, "_LESSON_REQUESTS", 2)
-    with TestClient(hosted.create_app()) as client:
-        assert client.get("/public/lessons/rain-shadow", params={"wind_from": "nan"}).status_code == 400
-        assert forwarded == []
-        codes = [client.get("/public/lessons/rain-shadow", params={"wind_from": v}).status_code for v in (0, 180, 0)]
-        assert codes == [200, 200, 429] and len(forwarded) == 2
-
-
 def _ridge_levels(column=20, width=4, level=8):
     """A north-south ridge `width` cells wide, the way a brush stroke paints one."""
     cells = lesson_params.SANDBOX_CELLS
@@ -224,27 +201,3 @@ def test_the_sandbox_route_answers_from_the_request_alone_and_rejects_bad_ones()
     assert client.get("/public/lessons/rain-shadow/sandbox", params={"terrain": "123"}).status_code == 400
     assert client.get("/public/lessons/rain-shadow/sandbox", params={"terrain": terrain, "wind_from": "nan"}).status_code == 400
     assert client.get("/public/lessons/rain-shadow/sandbox").status_code == 422
-
-
-def test_hosted_process_validates_and_limits_the_sandbox_route_before_the_worker(tmp_path, monkeypatch):
-    from fastapi import Response
-
-    from app import hosted
-    from app.hosted_worker import HostedWorker
-    from unit_tests.hosted_test_helpers import checkpoint_fixture
-
-    checkpoint_fixture(tmp_path, monkeypatch)
-    forwarded = []
-
-    async def forward(self, request, activity=True):
-        forwarded.append(request.url.query)
-        return Response(b"{}", media_type="application/json")
-
-    monkeypatch.setattr(HostedWorker, "forward", forward)
-    monkeypatch.setattr(hosted, "_LESSON_REQUESTS", 2)
-    terrain = _ridge_levels()
-    with TestClient(hosted.create_app()) as client:
-        assert client.get("/public/lessons/rain-shadow/sandbox", params={"terrain": "12"}).status_code == 400
-        assert forwarded == []
-        codes = [client.get("/public/lessons/rain-shadow/sandbox", params={"terrain": terrain, "wind_from": w}).status_code for w in (0, 90, 180)]
-        assert codes == [200, 200, 429] and len(forwarded) == 2

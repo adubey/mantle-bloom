@@ -15,7 +15,7 @@ import av
 import numpy as np
 import pytest
 
-from app import render_image
+from app import compute_threads, render_image
 from app.world import step_world
 
 from .render_fixtures import stepped_world
@@ -203,3 +203,24 @@ def test_late_preview_cannot_follow_a_newer_heartbeat(monkeypatch):
                 preview()
     assert len(heartbeats) == 2
     assert previews == []
+
+
+def test_video_pixels_do_not_depend_on_compute_budget(monkeypatch):
+    pattern = np.random.default_rng(1409).integers(256, size=(144, 256, 3), dtype=np.uint8)
+    sequences = []
+    for limit in (None, 1, 4):
+        monkeypatch.setattr(compute_threads, "LIMIT", limit)
+        encoder = render_image.Mp4FrameEncoder(256, 144)
+        try:
+            for offset in range(5):
+                encoder.add_rgb(np.roll(pattern, offset, axis=1))
+            encoder.flush()
+            threads = encoder.stream.codec_context.thread_count
+        finally:
+            encoder.close()
+        with av.open(io.BytesIO(encoder.getvalue())) as recording:
+            frames = [frame.to_ndarray(format="rgb24").tobytes() for frame in recording.decode(video=0)]
+        assert len(frames) == 5
+        sequences.append((threads, frames))
+    assert all(frames == sequences[0][1] for _, frames in sequences)
+    assert [threads for threads, _ in sequences] == [1, 1, 1]

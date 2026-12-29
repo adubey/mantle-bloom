@@ -318,3 +318,147 @@ of coverage: for example, a `render` edit now selects `test_biomes_rust.py`, and
 `lfpm.rs` edit selects `test_lfpm.py`. `test_every_native_export_is_traceable` fails if
 `lib.rs` gains a registration the selector can't parse, or a module whose exports no Python
 file names.
+
+## Closing: the lesson and app edges
+
+Lesson code and tests added since step 3 had widened a `render_image.py` edit from 17 files to 34
+on `main` (the issue's 31 was measured earlier, at `cf6c32d2`). The timing and full-suite runs below
+name the commits they measured.
+
+### What changed
+
+- `LessonStore` takes its PNG renderer from `main.py` (`_create_lesson_store`), and the melting
+  lesson's button projection moved to the `sphere_projection` leaf, so neither imports
+  `render_image`.
+- The elevation colour ramp moved to the `elevation_palette` leaf, which `section_explorer`
+  (added on `main` during this work) imports in place of the renderer.
+- Real-renderer lesson cases moved to `test_lesson_render.py`, the snapshot case to
+  `test_render_snapshot.py`, and every lesson case that loads `app.hosted` or `app.main`,
+  including the two subprocess ones, to `test_lesson_hosted.py`. Three compute-thread cases
+  from #1409 that load the renderer or the app moved to `test_render_animation.py` and
+  `test_web_assembly.py`.
+- `test_range_api.py` exercises the range router on a small app; `test_web_assembly.py` checks
+  that the simulator app mounts it. Without this, a full-app test added on `main`
+  (`test_world_residency.py`) would have put #1167 at 26 files.
+- `bin/check_import_boundaries.py`, run by `bin/quality_check.sh` and CI, lists who may import
+  `render_image`, `app.main` and `app.hosted`.
+
+### Selection
+
+Test files, with collected test cases in parentheses, on `main` `a6e19703` and on this branch with
+that commit merged:
+
+| Edit to | `main` | This branch |
+|---|---:|---:|
+| `render_image.py`, `_render_rust.py`, `map_overlays.py` | 34 (1,132) | 22 (773) |
+| `auth.py`, `billing.py` | 30 (930) | 24 (728) |
+| `public_view.py` | 25 (806) | 18 (595) |
+| `body_limit.py` | 22 (761) | 15 (550) |
+| `persistence.py`, `npz_save.py` | 66 (2,078) | 67 (2,036) |
+| `world.py`, `hydrology.py` | 135 (3,749) | 136 (3,715) |
+
+Of the lesson files, an auth, billing, public-view or body-limit edit now selects only
+`test_lesson_hosted.py`.
+
+Cohort replay of the 30 PRs:
+
+| PR | `main` | This branch |
+|---|---:|---:|
+| [#1182](https://github.com/adubey/mantle-bloom/pull/1182) | 34 (1,132) | 22 (773) |
+| [#1167](https://github.com/adubey/mantle-bloom/pull/1167) | 37 (1,150) | 25 (791) |
+| [#1165](https://github.com/adubey/mantle-bloom/pull/1165) | 34 (1,132) | 22 (773) |
+| [#1158](https://github.com/adubey/mantle-bloom/pull/1158) | 36 (1,235) | 24 (876) |
+| [#1133](https://github.com/adubey/mantle-bloom/pull/1133) | 40 (1,262) | 29 (920) |
+| [#1163](https://github.com/adubey/mantle-bloom/pull/1163) | 17 (739) | 13 (689) |
+| [#1118](https://github.com/adubey/mantle-bloom/pull/1118) (full suite) | 209 (4,819) | 211 (4,861) |
+| 18 PRs that edit world stepping, climate or hydrology | 135 to 170 | 136 to 172 |
+| Other 5 PRs | unchanged | unchanged |
+| Median of 30 | 135 (3,749) | 136 (3,715) |
+| Total cases over 30 | 82,877 | 80,921 |
+
+The four rendering PRs are within the 25-file target, #1167 with no margin. #1133 also edited web
+modules; its two rendering modules alone select 22. Edits to world stepping select one or two
+more files because of the two new test files.
+
+All 30 PRs, files with collected cases in parentheses (`bin/debug/affected_test_graph.py`, the
+same revisions as above):
+
+| PR | `main` | This branch |
+|---|---:|---:|
+| #1182 | 34 (1,132) | 22 (773) |
+| #1181 | 170 (4,394) | 172 (4,436) |
+| #1178 | 135 (3,749) | 136 (3,715) |
+| #1177 | 135 (3,749) | 136 (3,715) |
+| #1167 | 37 (1,150) | 25 (791) |
+| #1165 | 34 (1,132) | 22 (773) |
+| #1164 | 162 (4,191) | 163 (4,157) |
+| #1163 | 17 (739) | 13 (689) |
+| #1162 | 135 (3,749) | 136 (3,715) |
+| #1158 | 36 (1,235) | 24 (876) |
+| #1155 | 1 (2) | 1 (2) |
+| #1151 | 135 (3,749) | 136 (3,715) |
+| #1148 | 135 (3,749) | 136 (3,715) |
+| #1147 | 138 (3,834) | 139 (3,800) |
+| #1145 | 3 (76) | 3 (76) |
+| #1144 | 1 (6) | 1 (6) |
+| #1143 | 1 (31) | 1 (31) |
+| #1139 | 2 (81) | 2 (81) |
+| #1133 | 40 (1,262) | 29 (920) |
+| #1128 | 145 (3,972) | 146 (3,938) |
+| #1127 | 163 (4,254) | 165 (4,296) |
+| #1122 | 163 (4,254) | 165 (4,296) |
+| #1121 | 136 (3,771) | 137 (3,737) |
+| #1120 | 141 (3,928) | 142 (3,894) |
+| #1118 | 209 (4,819) | 211 (4,861) |
+| #1117 | 163 (4,254) | 165 (4,296) |
+| #1115 | 135 (3,749) | 136 (3,715) |
+| #1114 | 164 (4,258) | 166 (4,300) |
+| #1106 | 138 (3,804) | 139 (3,801) |
+| #1105 | 138 (3,804) | 139 (3,801) |
+
+### No test lost
+
+The suite collects 4,861 tests against 4,819 on `main`. 34 moved between files under the same
+names, none disappeared and none is collected twice. The 42 new ones cover the button positions,
+the renderer and range-route wiring, the real melting picture, the paused-climate renderer check
+and the import check.
+
+### Same lesson output
+
+From one copy of `melting-lesson.bloom`, the builder's extracted sites and picture are
+byte-identical before and after the projection moved (compared at `88db2ede`). That local save is
+not the one the committed dataset records, so this compares the two revisions rather than
+re-verifying the dataset.
+
+### Wall time
+
+Both trees were prepared the same way: `bin/setup.sh`, then `bin/debug/regenerate_lesson_worlds.py`
+and `bin/check_lesson_data.py`, so each has its own venv, its native build and freshly rebuilt
+lesson data (not committed). Each then ran the unfiltered static selection of a `render_image.py`
+edit, one after the other, with `pytest -n 1 --durations=15` (the worker count `compute-budget`
+allowed on this 8 GB machine).
+
+| Tree | Commit | Files | Tests | pytest | Result |
+|---|---|---:|---:|---:|---|
+| `main` | `a6e19703` | 34 | 1,132 | 17 min 49 s | 1,132 passed |
+| This branch | `496be072` | 22 | 773 | 15 min 24 s | 773 passed |
+
+A render edit runs about 14% faster on this pair. It is one run per arm on one machine, so read it
+as an observed difference, not a benchmark. Both arms pass every test, so neither carries
+failures into the comparison. The slowest cases are the same animation and render-route tests in
+both arms, which a render edit should run.
+
+### Full suite
+
+The whole backend suite, lesson tests included, at `cd37d213`: **4,837 passed, none failed**, in
+46 min 8 s (`pytest unit_tests -n 1` on the same machine). It ran in a disposable checkout with
+the lesson data rebuilt first by `bin/debug/regenerate_lesson_worlds.py`, as the release workflow
+does ([docs/lessons.md](../../docs/lessons.md)); `bin/check_lesson_data.py` reported the water and
+melting datasets valid and current. The rebuilt datasets are not committed.
+
+On the committed data, six lesson-data freshness checks fail, here as on `main` `3fef31c6`: the
+data is stale against the engine, which routine runs allow.
+
+Commits after `cd37d213` changed the subprocess checker and its tests, `test_web_assembly.py`, and
+merged later `main` (which brought in other PRs' backend changes). The files those commits touched
+were rerun on their own and pass. The complete suite was not rerun at the final head.

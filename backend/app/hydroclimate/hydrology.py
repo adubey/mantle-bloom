@@ -1122,6 +1122,55 @@ def _ice_surface_flow_target(
     return np.where(on_ice & has_lower, neighbor_idx[rows, col], ground_target).astype(np.int64)
 
 
+def _cold_exit_height(node, surface, on_ice, warm, targets, heights):
+    """Price the entire fixed cold path up to the margin or thawed handoff (#1442)."""
+    path = []
+    while node not in heights and on_ice[node] and not warm[node] and targets[node] >= 0:
+        path.append(node)
+        node = targets[node]
+    height = heights.get(node, surface[node])
+    for cell in reversed(path):
+        height = heights[cell] = max(surface[cell], height)
+    return height
+
+
+def _fill_cold_depressions(surface, on_ice, warm, neighbors, targets, levels):
+    """Attach stranded cold ice to the lowest reachable surface spill (#1442).
+
+    Only the unresolved subgraph is free to change. The first flood already
+    proved that each finite boundary cell drains. A cold boundary cell may
+    have a higher pass farther along its fixed route. Count that rise too.
+    """
+    missing = on_ice & ~warm & ~np.isfinite(levels)
+    if not missing.any():
+        return
+
+    # Neighbours are directed. Reverse only real edges, never the failed
+    # ground shortcuts. A thawed bed is a handoff only if it already drains.
+    upstream = {}
+    heights = {}
+    heap = []
+    for node in np.flatnonzero(missing):
+        for dest in neighbors[node]:
+            if missing[dest]:
+                upstream.setdefault(dest, []).append(node)
+            elif not on_ice[dest] or np.isfinite(levels[dest]):
+                exit_height = _cold_exit_height(dest, surface, on_ice, warm, targets, heights)
+                heapq.heappush(heap, (max(surface[node], exit_height), node, dest))
+
+    # Each proposed successor has already settled. This breaks flats without
+    # cycles, with node indices breaking ties independently of neighbour order.
+    while heap:
+        height, node, dest = heapq.heappop(heap)
+        if np.isfinite(levels[node]):
+            continue
+        levels[node] = height
+        targets[node] = dest
+        for other in upstream.get(node, ()):
+            if not np.isfinite(levels[other]):
+                heapq.heappush(heap, (max(height, surface[other]), other, node))
+
+
 def _glacier_water_targets(
     bed: np.ndarray,
     thickness: np.ndarray,
@@ -1133,11 +1182,12 @@ def _glacier_water_targets(
     points: np.ndarray | None = None,
     planet_radius_m: float = PLANET_RADIUS_KM * 1000.0,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Find acyclic routes to an ice margin and filled hydraulic potential in metres.
+    """Find acyclic routes to an ice margin and their ordering levels in metres.
 
-    Warm ice uses a minimax flood of hydraulic head. Cold ice contributes only its
-    ice-surface edge to the reverse search. A node without a route to a margin stays a
-    terminal, so its water remains accounted for in ground routing (#1019).
+    Warm ice uses a minimax flood of hydraulic head. Cold ice first contributes
+    its preferred surface or ground edge. Only stranded cold cells receive a
+    second flood, with levels measured on the ice surface. Disconnected ice
+    retains infinite levels and deposits water locally for ground routing.
     """
     from . import ice_sheet
 
@@ -1150,7 +1200,8 @@ def _glacier_water_targets(
     warm = on_ice & warm_based
     # Cold ice follows surface edges; head there only orders the shared flood.
     head = bed + (ice_sheet.RHO_ICE / ice_sheet.RHO_WATER) * thickness
-    cold_targets = _ice_surface_flow_target(bed + thickness, neighbor_idx, glacier_depth, ground_target)
+    surface = bed + thickness
+    cold_targets = _ice_surface_flow_target(surface, neighbor_idx, glacier_depth, ground_target)
     rows = np.repeat(np.arange(n), k)
     cold_nodes = np.flatnonzero(on_ice & ~warm & (cold_targets >= 0))
     reverse = coo_matrix(
@@ -1233,6 +1284,9 @@ def _glacier_water_targets(
     has_target = np.any(usable, axis=1)
     rows_with_target = np.flatnonzero(has_target)
     targets[rows_with_target] = neighbor_idx[rows_with_target, best_col[rows_with_target]]
+
+    # Freeze both warm and cold routes before repairing depressions (#1442).
+    _fill_cold_depressions(surface, on_ice, warm, neighbor_idx, targets, levels)
     return targets, levels
 
 
@@ -1587,44 +1641,80 @@ class _SettleWatch:
 MARCH_RESOLVE_MAX_BED_CUT_M = 1.0e-2
 
 
-def _march_settled_or_capped(
-    stop_on_settle: bool,
-    settled: int,
-    settle_patience: int,
-    watch_settled: bool,
-    max_bed_cut_m: float,
-    substeps: int,
-    max_march_substeps: int | None,
-) -> bool:
-    """True when the glacier march has settled or reached its max substep cap."""
-    if max_march_substeps is not None and substeps >= max_march_substeps:
+@dataclass
+class _MarchStop:
+    """Settlement and the user cap can request a hold, but cannot erase snow (#852)."""
+
+    enabled: bool
+    limit: int | None
+    refused: int = 0
+    last_refusal: int = 0
+    refused_pair: bool = False
+    user_capped: bool = False
+    final_hold_loss_factor: float | None = None
+
+    def can_attempt(self, substeps: int, remaining: float) -> bool:
+        # The watch can widen the window after a pair refusal. Older losses
+        # cannot undo that refusal until the next ice solve (#852).
+        return self.enabled and remaining > 1e-6 and substeps != self.last_refusal
+
+    def refuse(self, substeps: int, pair: bool) -> None:
+        self.refused_pair |= pair
+        self.refused += 1
+        self.last_refusal = substeps
+        if substeps == self.limit:
+            _logger.warning(
+                "glacier march cannot balance snow at glacier_max_substeps=%d; "
+                "continuing until the ice can be held or the step ends", self.limit,
+            )
+
+    def should_hold(
+        self, recent: deque[tuple], watch: _SettleWatch, substeps: int, remaining: float,
+        bed_cut: float, pair: bool, observed: bool = False,
+    ) -> bool:
+        if not self.can_attempt(substeps, remaining):
+            return False
+        capped = self.limit is not None and substeps >= self.limit
+        settled = (pair or observed) and bed_cut <= MARCH_RESOLVE_MAX_BED_CUT_M
+        if not (capped or settled):
+            return False
+        projection = _project_hold(list(recent)[-watch.hold_window:], remaining)
+        if projection is None:
+            self.refuse(substeps, pair)
+            return False
+        # A trace loss after a refusal can receive a large multiplier (#852).
+        self.final_hold_loss_factor = projection[2]
+        self.user_capped = capped and not settled
+        if self.user_capped and bed_cut > MARCH_RESOLVE_MAX_BED_CUT_M:
+            _logger.warning(
+                "glacier march reached glacier_max_substeps=%d while bed cut %.3f m > %.3f m; "
+                "holding and scaling unsettled flows for remaining %.0f yr",
+                self.limit, bed_cut, MARCH_RESOLVE_MAX_BED_CUT_M, remaining,
+            )
         return True
-    if not stop_on_settle or max_bed_cut_m > MARCH_RESOLVE_MAX_BED_CUT_M:
-        return False
-    return settled >= settle_patience or watch_settled
 
 
-def _check_user_max_cap(
-    max_march_substeps: int | None,
-    substeps: int,
-    remaining: float,
-    settle_diagnostic_fired: bool,
-    max_bed_cut_m: float,
-) -> bool:
-    """Return True when the user's max substep cap ended an unsettled march, warning on active bed cut."""
-    user_capped = (
-        max_march_substeps is not None
-        and substeps >= max_march_substeps
-        and remaining > 1e-6
-        and not settle_diagnostic_fired
-    )
-    if user_capped and max_bed_cut_m > MARCH_RESOLVE_MAX_BED_CUT_M:
-        _logger.warning(
-            "glacier march reached glacier_max_substeps=%d while bed cut %.3f m > %.3f m; "
-            "holding and scaling unsettled flows for remaining %.0f yr",
-            max_march_substeps, max_bed_cut_m, MARCH_RESOLVE_MAX_BED_CUT_M, remaining,
-        )
-    return user_capped
+_ICE_LOSS_KEYS = ("surface_melt_m3", "basal_melt_m3", "calved_m3", "overflow_m3", "capped_m3")
+
+
+def _project_hold(window: list[tuple], remaining: float) -> tuple[float, dict[str, float], float] | None:
+    """Return scale, ledger flows and balancing factor, or None if ice must keep moving.
+
+    A fixed stock requires held losses equal to held accumulation. With no
+    loss pathway we cannot discharge new snow or erase its accumulation (#852).
+    Check before touching either the ice or frozen precipitation account.
+    """
+    scale = remaining / sum(entry[0] for entry in window)
+    flows = {key: 0.0 for key in ("accumulation_m3", *_ICE_LOSS_KEYS, "snow_melted_m3")}
+    for entry in window:
+        for key in flows:
+            flows[key] += getattr(entry[5], key) * scale
+    acc = flows["accumulation_m3"]
+    loss = sum(flows[k] for k in _ICE_LOSS_KEYS)
+    if loss == 0.0:
+        return (scale, flows, 1.0) if acc == 0.0 else None
+    factor = acc / loss
+    return (scale, flows, factor) if np.isfinite(factor) else None
 
 
 def _hold_remainder(
@@ -1636,39 +1726,30 @@ def _hold_remainder(
     """Extrapolate the settled window over the remaining years. Scale glacial losses
     to balance the fixed closing stock, and extrapolate bare-ground snowmelt at its own
     rate (#1019). Return glacier release, surface melt, bare-ground snowmelt, and calving."""
-    span = sum(r[0] for r in recent)
-    scale = remaining / span
+    projection = _project_hold(recent, remaining)
+    if projection is None:
+        raise ValueError("cannot hold growing ice without a finite loss scale")
+    scale, hold_flows, loss_factor = projection
     hold_ice_melt = np.zeros_like(recent[0][1])
     hold_surface_melt = np.zeros_like(hold_ice_melt)
     hold_bare_snowmelt = np.zeros_like(hold_ice_melt)
     hold_calved = np.zeros_like(hold_ice_melt)
-    hold_flows: dict[str, float] = {}
     for entry in recent:
-        _, ice_release, sub_surface_melt, sub_bare_snowmelt, sub_calved, sub_ledger, sub_frozen = entry[:7]
+        _, ice_release, sub_surface_melt, sub_bare_snowmelt, sub_calved, _, sub_frozen = entry[:7]
         hold_ice_melt += ice_release * scale
         hold_surface_melt += sub_surface_melt * scale
         hold_bare_snowmelt += sub_bare_snowmelt * scale
         hold_calved += sub_calved * scale
-        for key in ("accumulation_m3", "surface_melt_m3", "basal_melt_m3", "calved_m3", "overflow_m3", "snow_melted_m3", "capped_m3"):
-            hold_flows[key] = hold_flows.get(key, 0.0) + getattr(sub_ledger, key) * scale
         frozen[0] += sub_frozen.land_m3 * scale
         frozen[1] += sub_frozen.ocean_retained_m3 * scale
         frozen[2] += sub_frozen.retained_m3 * scale
         frozen[3] += sub_frozen.bare_melted_m3 * scale
 
-    ice_loss_keys = ("surface_melt_m3", "basal_melt_m3", "calved_m3", "overflow_m3", "capped_m3")
-    hold_acc = hold_flows.get("accumulation_m3", 0.0)
-    hold_ice_loss = sum(hold_flows.get(key, 0.0) for key in ice_loss_keys)
-
-    if hold_ice_loss > 0.0:
-        loss_factor = hold_acc / hold_ice_loss
-        for key in ice_loss_keys:
-            hold_flows[key] = hold_flows.get(key, 0.0) * loss_factor
-        hold_calved *= loss_factor
-        hold_ice_melt *= loss_factor
-        hold_surface_melt *= loss_factor
-    else:
-        hold_flows["accumulation_m3"] = 0.0
+    for key in _ICE_LOSS_KEYS:
+        hold_flows[key] *= loss_factor
+    hold_calved *= loss_factor
+    hold_ice_melt *= loss_factor
+    hold_surface_melt *= loss_factor
 
     for key, value in hold_flows.items():
         setattr(ledger_total, key, getattr(ledger_total, key) + value)
@@ -1744,7 +1825,8 @@ def _march_substep_reference(
 
 def _try_bed_budget_jump(
     cost,
-    stop_on_settle: bool,
+    stop: _MarchStop,
+    substeps: int,
     settled: int,
     watch_settled: bool,
     watch,
@@ -1771,10 +1853,9 @@ def _try_bed_budget_jump(
     from . import ice_sheet
 
     if (
-        not stop_on_settle
+        not stop.can_attempt(substeps, remaining)
         or cost.bed_budget_max_cut_m <= 0.0
         or not recent
-        or remaining <= 1e-6
         or not (settled >= ice_sheet.MARCH_SETTLE_PATIENCE or watch_settled)
     ):
         return 0.0, None, None
@@ -1784,6 +1865,9 @@ def _try_bed_budget_jump(
         ocean_mask, cover_remaining, substrate_headroom, areas=areas,
     )
     if dt_jump <= 0.0 or u_mean is None:
+        return 0.0, None, None
+    if _project_hold(window, dt_jump) is None:
+        stop.refuse(substeps, settled >= ice_sheet.MARCH_SETTLE_PATIENCE)
         return 0.0, None, None
     h_rel, h_sm, h_bsm, h_calv = _hold_remainder(window, dt_jump, ledger_total, frozen)
     ice_release_total += h_rel
@@ -1924,11 +2008,10 @@ def _march_glacier(
     (a one-step lag); only the lapse correction sees the equilibrium target each interval.
 
     MARCH_COST still selects substep adaptation, sea-level skips and distance-search
-    options. Settle tests remain diagnostic and may adapt interval lengths, but cannot hold
-    time at equilibrium: ongoing abrasion changes the working bed and may move the ice away
-    from that state. A configured max_substeps records when the D2 cost guard is reached;
-    D3 preserves the current adaptive interval instead of filling the remainder with a held
-    state or one endpoint solve.
+    options. Resolve may hold settled ice if the bed cut is small. Max also requests
+    a hold at the user's substep limit. Neither mode can freeze a growing sheet
+    without losses to balance incoming snow (#852). Exhaust always keeps marching.
+    The preset's max_substeps is a separate cost diagnostic.
 
     Every interval is a full ice solve and may trigger a sea-level re-solve. A world with
     no ice and no snowfall still takes a one-solve fast path. Re-solves warm-start their
@@ -2064,6 +2147,7 @@ def _march_glacier(
         ice_sheet.warn_if_capped(ice.ledger)
         ice_sheet.MARCH_LOG.append({
             "substeps": 0, "marched_years": 0.0, "held_years": 0.0, "settled": True,
+            "refused_holds": 0, "final_hold_loss_factor": None,
             "last_change": 0.0, "sea_level_m": sea_level,
             "volume_path_km3": [round(float(np.dot(depth, areas)) / 1e9, 6)], "tipping_growth": None,
         })
@@ -2082,6 +2166,7 @@ def _march_glacier(
         ice_sheet.warn_if_capped(ice.ledger)
         ice_sheet.MARCH_LOG.append({
             "substeps": 0, "marched_years": float(years), "held_years": 0.0, "settled": True,
+            "refused_holds": 0, "final_hold_loss_factor": None,
             "last_change": 0.0, "sea_level_m": sea_level,
             "volume_path_km3": [round(float(np.dot(depth, areas)) / 1e9, 6)], "tipping_growth": None,
         })
@@ -2107,6 +2192,7 @@ def _march_glacier(
     max_march_substeps = (
         max(1, int(raw_max_substeps)) if glacier_stop_mode == "max" and raw_max_substeps is not None else None
     )
+    stop = _MarchStop(stop_on_settle, max_march_substeps)
     base_sub = min(glacier_step_years, years)
     sub = base_sub
     capped = False
@@ -2200,23 +2286,22 @@ def _march_glacier(
             last_change = abs(pair_now - pair_before) / max(pair_before, 1.0)
             pair_changes.append(last_change)
             settled = settled + 1 if last_change < ice_sheet.MARCH_SETTLE_TOLERANCE else 0
-            if _march_settled_or_capped(
-                stop_on_settle, settled, ice_sheet.MARCH_SETTLE_PATIENCE, False,
-                max_bed_cut_m, substeps, max_march_substeps,
+            if stop.should_hold(
+                recent, watch, substeps, years - elapsed, max_bed_cut_m, settled >= ice_sheet.MARCH_SETTLE_PATIENCE,
             ):
                 break
             # Pair boundaries only, so both substeps of a pair share one length (#822).
             sub = _adapt_pair_substep(cost, sub, base_sub, last_change, volumes)
         # The #822 recurrence and trend tests (no-ops at the D2 default).
         watch_settled, watch_sub = watch.observe(depth, volumes, sub, years - elapsed, dt=dt)
-        if _march_settled_or_capped(
-            stop_on_settle, settled, ice_sheet.MARCH_SETTLE_PATIENCE, watch_settled,
-            max_bed_cut_m, substeps, max_march_substeps,
+        if stop.should_hold(
+            recent, watch, substeps, years - elapsed, max_bed_cut_m,
+            settled >= ice_sheet.MARCH_SETTLE_PATIENCE, watch_settled,
         ):
             break
         frozen = [frozen_land_total, frozen_ocean_retained_total, frozen_retained_total, frozen_bare_melted_total]
         dt_jump, j_test, j_period = _try_bed_budget_jump(
-            cost, stop_on_settle, settled, watch_settled, watch, recent, years - elapsed, sub,
+            cost, stop, substeps, settled, watch_settled, watch, recent, years - elapsed, sub,
             world.glacier_erosion_multiplier, ocean_mask, cover_remaining, substrate_headroom,
             craton_keep, areas, raw_abrasion_depth, abrasion_depth, working_elevation, ledger_total, frozen,
             ice_release_total, surface_melt_total, bare_snowmelt_total, calved_total,
@@ -2278,14 +2363,18 @@ def _march_glacier(
     tipping_growth = None
     if settled < ice_sheet.MARCH_SETTLE_PATIENCE and len(pair_changes) >= 2 and pair_changes[0] > 0.0:
         tipping_growth = pair_changes[-1] / pair_changes[0]
-    settle_diagnostic_fired = ever_settled or settled >= ice_sheet.MARCH_SETTLE_PATIENCE or watch.settled_by is not None
-    user_capped = _check_user_max_cap(max_march_substeps, substeps, remaining, settle_diagnostic_fired, max_bed_cut_m)
+    # "settled" records whether a diagnostic ever fired, even if the sheet
+    # moved again after a refusal. Tipping growth uses the current pair count.
+    pair_fired = stop.refused_pair or settled >= ice_sheet.MARCH_SETTLE_PATIENCE
+    settle_diagnostic_fired = ever_settled or pair_fired or watch.settled_by is not None
     total_held_years = max(remaining, 0.0) + held_jump_years
     ice_sheet.MARCH_LOG.append({
         "substeps": substeps, "marched_years": elapsed - held_jump_years, "held_years": total_held_years,
         "settled": settle_diagnostic_fired,
-        "capped_by": "max" if user_capped else ("cost" if capped else None),
-        "settle_test": watch.settled_by or ("pair" if settled >= ice_sheet.MARCH_SETTLE_PATIENCE else ever_settle_test),
+        "refused_holds": stop.refused,
+        "final_hold_loss_factor": stop.final_hold_loss_factor,
+        "capped_by": "max" if stop.user_capped else ("cost" if capped else None),
+        "settle_test": watch.settled_by or ("pair" if pair_fired else ever_settle_test),
         "period": watch.period if watch.settled_by == "recurrence" else ever_period,
         "trend_changes": [round(c, 8) for c in watch.trend_changes[-8:]],
         "last_change": None if last_change is None else round(last_change, 6), "sea_level_m": sea_level,
@@ -2300,9 +2389,10 @@ def _march_glacier(
         "bed_budget_jumps": bed_budget_jumps,
     })
     _logger.info(
-        "glacier march: %d substeps, %.0f marched + %.0f held of %.0f yr, settled=%s, last_change=%s",
+        "glacier march: %d substeps, %.0f marched + %.0f held of %.0f yr, settled=%s, last_change=%s, "
+        "refused_holds=%d, final_hold_loss_factor=%s",
         substeps, elapsed - held_jump_years, total_held_years, years,
-        settle_diagnostic_fired, last_change,
+        settle_diagnostic_fired, last_change, stop.refused, stop.final_hold_loss_factor,
     )
     ice.calved_m3 = calved_total
     ice.ice_release_depth_m = ice_release_total

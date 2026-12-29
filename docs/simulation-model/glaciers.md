@@ -32,6 +32,8 @@ So glaciers run on a faster clock inside the step. The step hands ice a climate,
 
 Settling raises a question: when is the ice done settling? The answer used here is **convergence**. The ice calculation repeats its passes, and after each pass it asks how much changed. While the change is large, it keeps going. When the change per pass falls below a small limit, it calls the ice converged and stops. Converged does not mean exact. It means further passes would change the picture by less than the limit, so the remaining error is smaller than other errors already accepted.
 
+Even a nearly settled sheet can still gain snow. If no ice melts, breaks off or spills away to balance that snow, the model keeps advancing the ice so the new snow has somewhere to go. This can take more passes than the limit chosen in Time settings.
+
 The same idea appears in the lake and river settling in the next page. Fast systems converge inside the step; slow systems, like the plates themselves, simply take the step.
 
 ## How this compares with other models
@@ -43,6 +45,12 @@ Landscape models often skip flowing ice and treat glaciers as extra erosion in c
 ## Ice on the whole planet
 
 The same story runs on the full planet, in a simpler form. Snow that survives the summer becomes ice, ice flows toward lower ground, and meltwater joins the rivers. Lakes can freeze over in winter. A frozen lake still counts as a lake, and its ice cap can join a glacier that grows over it. Cold poles grow ice caps, and when the planet cools, those caps march toward the equator just as the range ice marches downhill.
+
+Where does rain or meltwater go on a glacier? Where the ice is frozen to its bed, water follows the slope of the ice surface. In a hollow it first tries the ground’s drainage route. Where the bed has thawed, water can flow beneath the ice. There, both the height of the bed and the pressure from the ice above it drive the flow.
+
+If a hollow or a flat patch still traps water on cold ice, the model looks for the lowest pass out. It works back from the glacier’s edge and from routes that already drain, keeping those routes intact. It measures each pass by the highest surface along the way, using bed height plus local ice thickness up to the edge or a draining thawed bed. On a flat, each new cell points to one that already has a way out. This prevents loops.
+
+The model assumes the water crosses the pass within the step. It does not calculate how long a pool on the ice would take to fill or how much might freeze again. At the edge, water joins [ordinary drainage](lakes-and-rivers.md), where lakes can hold it until they fill. A low point on ice resting on the seabed can also deliver water to the ocean. If there is no route, the water enters ordinary drainage where it fell or melted. The [drainage diagnostics](../../backend/app/hydroclimate/hydrology.py) report that volume as `unresolved_m3`.
 
 Surface melt allocates positive degree-days snow-first: snow melts at **4 mm water-equivalent per degree-day** scaled by the snow spectral melt gain (`snow_melt_gain`, derived from `snow_albedo_short` and `snow_albedo_long`), and any remaining degree-days melt exposed ice at **8 mm water-equivalent per degree-day** scaled by the ice spectral melt gain (`ice_melt_gain`, derived from `ice_albedo_short` and `ice_albedo_long`). Bare lake ice and sea ice use `ice_melt_gain` directly (lake ice uses a single lumped melt rate with no separate snow-first allocation for snow retained on the cap). When both snow albedos are set to `1.0` (`snow_melt_gain = 0`), snow stops melting and shields any underlying ice from surface ablation until snow is absent; exposed ice with no snow cover continues to melt using `ice_melt_gain`.
 

@@ -476,3 +476,139 @@ def test_local_and_type_checking_imports_remain_visible(fake_repo):
         "unit_tests/test_b.py",
         "unit_tests/test_c.py",
     }
+
+
+# --- bin/check_import_boundaries.py (#1184) -----------------------------------------------------------------
+
+BOUNDARY_SCRIPT = REPO_ROOT / "bin" / "check_import_boundaries.py"
+
+
+def _command(assignments: str) -> str:
+    """A test file that runs `CODE`, built by `assignments`, in a subprocess."""
+    return f'import subprocess, sys\n{assignments}\nsubprocess.run([sys.executable, "-c", CODE])\n'
+
+
+@pytest.fixture
+def boundary_repo(fake_repo) -> Path:
+    """fake_repo plus the checker and the modules its rules name, importing only as allowed."""
+    shutil.copy(BOUNDARY_SCRIPT, fake_repo / "bin" / BOUNDARY_SCRIPT.name)
+    app = fake_repo / "backend/app"
+    _write(app / "render_image.py", "from . import _render_rust\n")
+    _write(app / "_render_rust.py", "def draw():\n    from . import render_image\n")
+    _write(app / "map_overlays.py", "from . import render_image\n")
+    _write(app / "main.py", "from . import map_overlays\n")
+    _write(app / "desktop.py", "def run():\n    from .main import app\n")
+    _write(app / "hosted.py", "VALUE = 1\n")
+    _write(app / "hosted_worker.py", "VALUE = 1\n")
+    _write(app / "sub/__init__.py", "")
+    _write(app / "sub/wiring.py", "from .. import hosted as x\n")
+    _write(fake_repo / "backend/unit_tests/test_main.py", "from app.main import app\n")
+    _write(fake_repo / "backend/unit_tests/test_hosted.py", "from app import hosted\n")
+    _write(fake_repo / "backend/unit_tests/test_worker.py",
+           '"""from app import hosted"""\n'
+           "from app import hosted_worker\n"
+           "from app.phase_budget_diagnostics import main  # from app import main\n"
+           'NOTE = "the hosted process imports app.main"\n'
+           'expected = "from app import hosted"\n'
+           'argv = ["python", "-c", "from app import hosted"]\n'
+           "def test_other():\n"
+           "    import subprocess\n"
+           "    code = 'from app import hosted'\n"
+           "def test_run():\n"
+           "    import subprocess, sys\n"
+           "    code = 'print(1)'\n"
+           "    subprocess.run([sys.executable, '-c', code])\n"
+           "    code = 'from app import hosted'\n"
+           "def test_arguments():\n"
+           "    import subprocess, sys\n"
+           "    subprocess.run([sys.executable, '-c', 'print(1)', '-c', 'from app import hosted'])\n"
+           "    subprocess.run([sys.executable, 'script.py', '-c', 'from app import hosted'])\n"
+           "    subprocess.run(['echo', '-c', 'from app import hosted'])\n"
+           "banned = 'from app import hosted'\n"
+           "def test_shadow():\n"
+           "    import subprocess, sys\n"
+           "    banned = 'pass'\n"
+           "    def go():\n"
+           "        subprocess.run([sys.executable, '-c', banned])\n")
+    return fake_repo
+
+
+def _check(repo: Path) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        [sys.executable, str(repo / "bin" / BOUNDARY_SCRIPT.name)], cwd=repo, capture_output=True, text=True,
+    )
+
+
+def test_import_boundaries_accept_the_allowed_imports(boundary_repo):
+    result = _check(boundary_repo)
+    assert result.returncode == 0, result.stderr
+
+
+@pytest.mark.parametrize(("path", "source", "complaint"), [
+    ("app/store.py", "from . import render_image\n", "app module store imports render_image"),
+    ("app/store.py", "from app.render_image import (\n    draw,\n)\n", "app module store imports render_image"),
+    ("app/store.py", "def f():\n    import app.render_image as renderer\n", "app module store imports render_image"),
+    ("app/store.py", "from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    from . import render_image\n",
+     "app module store imports render_image"),
+    ("app/hydroclimate/__init__.py", "from .. import render_image\n", "app module hydroclimate.__init__ imports"),
+    ("app/store.py", "from . import _render_rust\n", "app module store imports _render_rust"),
+    ("app/store.py", "from . import map_overlays\n", "store reaches render_image through map_overlays"),
+    ("unit_tests/test_a.py", "from app import main as web\n", "test_a.py loads app.main"),
+    ("unit_tests/test_a.py", "def test_a():\n    from app import hosted\n", "test_a.py loads app.hosted"),
+    ("unit_tests/test_a.py", "from app import desktop\n", "test_a.py loads app.main through desktop"),
+    ("unit_tests/helpers.py", "from app.main import app\n", "helpers.py loads app.main"),
+    ("unit_tests/conftest.py", "from app import hosted\n", "conftest.py loads app.hosted"),
+    ("unit_tests/test_a.py", _command('CODE = (\n    "import sys\\n"\n    "from app import hosted\\n"\n)'),
+     "test_a.py loads app.hosted"),
+    ("unit_tests/test_a.py", _command('ROUTE = "/x"\nCODE = f"from app import main\\nprint({ROUTE!r})\\n"'),
+     "test_a.py loads app.main"),
+    ("unit_tests/test_a.py", _command('CODE = "from app import " + "hosted"'), "test_a.py loads app.hosted"),
+    ("unit_tests/test_a.py", _command('NAME = "hosted"\nCODE = f"from app import {NAME}"'), "test_a.py loads app.hosted"),
+    ("unit_tests/test_a.py", _command('CODE = "import sys\\n"\nCODE += "from app import hosted"'), "test_a.py loads app.hosted"),
+    ("unit_tests/test_a.py", _command('CODE = """\\n    from app import main\\n"""'), "test_a.py loads app.main"),
+    ("unit_tests/test_a.py", _command('CODE = "from app.sub.wiring import x"'), "test_a.py loads app.hosted through sub.wiring"),
+    ("unit_tests/test_a.py", _command('CODE = "from app import "\nCODE += "hosted"'), "test_a.py loads app.hosted"),
+    ("unit_tests/test_a.py", "import subprocess, sys\n"
+     "def test_a():\n    name = 'os'\n    subprocess.run([sys.executable, '-c', f'import {name}'])\n"
+     "def test_b():\n    name = 'app.hosted'\n    subprocess.run([sys.executable, '-c', f'import {name}'])\n",
+     "test_a.py loads app.hosted"),
+    ("unit_tests/test_a.py", "from subprocess import check_output\nimport sys\n"
+     "command = [sys.executable] + ['-c', 'from app import hosted']\ncheck_output(args=command)\n",
+     "test_a.py loads app.hosted"),
+    # the command is what the names held at the call, not what they hold later
+    ("unit_tests/test_a.py", _command('CODE = "from app import hosted"')
+     + 'CODE += "_worker"\n', "test_a.py loads app.hosted"),
+    ("unit_tests/test_a.py", "from subprocess import run as launch\nimport sys\n"
+     "launch([sys.executable, '-c', 'from app import hosted'])\n", "test_a.py loads app.hosted"),
+    ("unit_tests/test_a.py", "import subprocess as sp, sys\n"
+     "sp.check_call([sys.executable, '-I', '-X', 'utf8', '-c', 'from app import hosted'])\n", "test_a.py loads app.hosted"),
+    ("unit_tests/test_a.py", _command('if sys.argv:\n    CODE = "from app import hosted"\nelse:\n    CODE = "pass"'),
+     "test_a.py loads app.hosted"),
+    ("unit_tests/test_a.py", "import asyncio, sys\nasync def test_a():\n"
+     "    await asyncio.create_subprocess_exec(sys.executable, '-c', 'from app import hosted')\n",
+     "test_a.py loads app.hosted"),
+    # an import or a variable in one function says nothing about another
+    ("unit_tests/test_a.py", "import sys\n"
+     "def test_a():\n    from subprocess import run\n    run([sys.executable, '-c', 'from app import hosted'])\n"
+     "def test_b():\n    from asyncio import run, sleep\n    run(sleep(0))\n", "test_a.py loads app.hosted"),
+    # a nested helper sees the enclosing function's variable, not the module's
+    ("unit_tests/test_a.py", "import subprocess, sys\ncode = 'pass'\n"
+     "def test_a():\n    code = 'from app import hosted'\n"
+     "    def go():\n        subprocess.run([sys.executable, '-c', code])\n    go()\n", "test_a.py loads app.hosted"),
+    ("unit_tests/test_a.py", "def broken(:\n", "test_a.py does not parse"),
+    ("app/store.py", "def broken(:\n", "app/store.py does not parse"),
+])
+def test_import_boundaries_report_a_crossing(boundary_repo, path, source, complaint):
+    _write(boundary_repo / "backend" / path, source)
+    result = _check(boundary_repo)
+    assert result.returncode == 1, result.stderr
+    assert complaint in result.stderr, result.stderr
+
+
+def test_a_checker_edit_selects_its_test(boundary_repo):
+    _write(boundary_repo / "backend/unit_tests/test_list_affected_tests.py", "def test_selector():\n    pass\n")
+    _git(boundary_repo, "add", "-A")
+    _git(boundary_repo, "commit", "-q", "-m", "add the checker")
+    with (boundary_repo / "bin" / BOUNDARY_SCRIPT.name).open("a") as script:
+        script.write("\n# edited\n")
+    assert _affected(_run(boundary_repo)) == {"unit_tests/test_list_affected_tests.py"}

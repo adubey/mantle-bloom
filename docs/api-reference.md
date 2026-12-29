@@ -697,10 +697,10 @@ that reaches it; not yet in the UI), `World.lake_stop_mode` (`"resolve"` default
 remaining time into one slice once settled; `"exhaust"`: run every slice; `"max"`: stop on
 settle or after `World.lake_max_substeps` normal slices and lump the remaining time into one
 final slice), `World.lake_max_substeps` (default `20`, `>= 1`), `World.glacier_step_years`
-(default `250.0`, range `100`–`1000` yr), `World.glacier_stop_mode` (`"resolve"` default: hold
-the settled state for the remainder of the step; `"exhaust"`: march the full step; `"max"`:
-stop on settle or after `World.glacier_max_substeps` normal substeps and hold/scale flows for
-the remainder of the step), `World.glacier_max_substeps` (default `40`, `>= 1`), `World.wind_model`
+(default `250.0`, range `100`–`1000` yr), `World.glacier_stop_mode` (`"resolve"` by default
+holds settled ice when the bed cut is small, `"exhaust"` marches the full step, and
+`"max"` also requests a hold after `World.glacier_max_substeps` normal substeps),
+`World.glacier_max_substeps` (default `40`, `>= 1`), `World.wind_model`
 (`"diagnostic"` default, or `"cfd"` -- a `400` for any other value), and/or
 `World.fault_deformation_mode` (`"boundary"` default, or `"fault"` / `"both"`) on the
 *current* world
@@ -709,6 +709,10 @@ mid-simulation: every `is_ocean` check in the codebase (`climate.py`, `hydrology
 `bathymetry.py`) keys off `sea_level_m` instead of a bare `elevation <= 0.0`, and
 `render_image.py`'s elevation-view hypsometric coloring shifts by it too, so raising sea
 level visibly floods the elevation map immediately.
+
+If ice gains snow without a loss to balance it, the solver continues past a requested
+hold, including the user limit, until it can balance the flows or the step ends.
+In this case both `"resolve"` and `"max"` can take as many substeps as `"exhaust"`.
 
 `simulate_plate_movement`/`simulate_climate_biomes` let the user run just one half of
 `world.step_world` -- see that function's own docstring. With `simulate_plate_movement`

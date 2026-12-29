@@ -75,6 +75,7 @@ EXECUTED_BUT_NOT_FINGERPRINTED = {
     "backend/app/node_sampling.py": "loading invalidates cached sampling geometry; no section reads it",
     "backend/app/projections.py": "the map picture and button positions, which the dataset stores together",
     "backend/app/render_image.py": "the map picture and button positions, which the dataset stores together",
+    "backend/app/sphere_projection.py": "the map picture and button positions, which the dataset stores together",
 }
 
 

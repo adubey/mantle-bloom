@@ -43,6 +43,11 @@ from PIL import Image, ImageDraw, ImageFilter
 from . import _render_rust, climate_status, cratons, flow_arrows, geometry, healpix_grid, lithosphere, mantle, plates, plumes, projections, trace
 from .hydroclimate import biomes, climate, coastline, geology, hydrology, ice_sheet, sea_ice, volcanism
 from . import node_sampling, planet
+from .elevation_palette import elevation_colors
+from .sphere_projection import (
+    PADDING_PX, REFERENCE_WIDTH_PX, _fit_and_project_sphere, _fit_view, _project_points, _rotate, _sphere_extent,
+    _to_pixels,
+)
 from .elevation_lines import DEFAULT_NODE_DENSITY, PLANET_RADIUS_KM, effective_is_continental_from_codes, line_spacing_rad
 from .spatial_index import SpatialIndex
 from .world import PROGRESS_HEARTBEAT_INTERVAL_S, HeartbeatClock, World, step_world
@@ -397,12 +402,6 @@ _SOIL_STOP_RGB = np.array(
 )
 SOIL_OCEAN_BACKDROP_RGB = np.array([18, 28, 55], dtype=float)
 
-# Visual constants below are all in pixel terms tuned at this reference width; render_png
-# scales them by (requested width / REFERENCE_WIDTH_PX) so a higher-resolution request (e.g.
-# doubling it for a sharper, same-*displayed*-size map) doesn't also make lines/dots/padding
-# look proportionally thinner -- see render_png's `px` scale factor.
-REFERENCE_WIDTH_PX = 1100
-PADDING_PX = 20
 
 # Multiplies every line width and marker size (not padding or the cell blur). The globe draws
 # its Behrmann source map wider than the image it returns and shrinks strokes back by this
@@ -485,39 +484,6 @@ PLATE_PALETTE = np.array(
     ],
     dtype=np.uint8,
 )
-
-# A simple hypsometric tint: deep blue -> shallow blue -> coastal green -> tan -> brown ->
-# pale rocky gray peaks. Kept in sync with the elevation color table in
-# backend/rust/src/render/raster.rs (enforced by unit_tests/test_render_rust.py;
-# frontend/src/elevationColor.ts was deleted). Deliberately no
-# stop here is pure (255, 255, 255) white, even at the highest peaks -- white is reserved
-# exclusively for actual ice cover (GLACIER_COLOR_RGB, applied as an overlay below) so it
-# reads unambiguously as "glaciated," not "merely high/rocky."
-# The whole ocean ramp stays blue right up to the waterline: the 0 stop is a pale light
-# blue (shallowest water), and the sandy beach tan sits just above sea level (the +40 stop)
-# so it colors the first sliver of dry land rather than bleeding back into shallow water.
-_ELEVATION_STOP_E = np.array([-11000, -4000, -1500, -200, 0, 40, 200, 1200, 3000, 6000, 9000], dtype=float)
-_ELEVATION_STOP_RGB = np.array(
-    [
-        (10, 10, 40), (15, 40, 110), (40, 110, 190), (90, 160, 205), (150, 195, 222),
-        (205, 205, 155), (90, 150, 60), (170, 160, 90), (120, 90, 60), (195, 188, 178),
-        (222, 217, 210),
-    ],
-    dtype=float,
-)
-
-
-def elevation_colors(elevations: np.ndarray, sea_level_m: float = 0.0) -> np.ndarray:
-    """Vectorized elevation -> RGB: piecewise-linear interpolation through the hypsometric
-    stops above, clamped at the ends (numpy.interp's default behavior already matches the
-    old manual clamp). `sea_level_m` (World.sea_level_m, live-adjustable -- see
-    World.sea_level_m/main.py's /world/controls) shifts every stop together, so the
-    ocean/land color transition (the stop at 0) always tracks the *current* sea level rather
-    than the fixed elevation value 0 -- the whole point of a real-time sea-level control is
-    seeing the coastline visibly rise or recede on this same map."""
-    channels = [np.interp(elevations - sea_level_m, _ELEVATION_STOP_E, _ELEVATION_STOP_RGB[:, c]) for c in range(3)]
-    return np.clip(np.round(np.stack(channels, axis=-1)), 0, 255).astype(np.uint8)
-
 
 # Spectral rainbow, degrees C: white at the cold end, violet -> indigo -> blue -> green ->
 # yellow -> orange -> red through the middle, black at the hot end -- white/black are hard
@@ -756,13 +722,6 @@ def plate_colors(plate_ids: np.ndarray) -> np.ndarray:
     return PLATE_PALETTE[np.asarray(plate_ids, dtype=int) % len(PLATE_PALETTE)]
 
 
-def _project_points(projection: str, world_pts: np.ndarray) -> np.ndarray:
-    """World unit vectors (N, 3) -> projected (x, y), shape (N, 2)."""
-    lat, lon = geometry.xyz_to_latlon(world_pts)
-    x, y = projections.project(projection, lat, lon)
-    return np.stack([x, y], axis=-1)
-
-
 def _project_offset(projection: str, world_pts: np.ndarray, reference_lon: np.ndarray) -> np.ndarray:
     """Like _project_points, but for a point known to be a *small* true angular step away
     from another point whose own longitude is `reference_lon` -- e.g. measuring a cell's
@@ -778,19 +737,6 @@ def _project_offset(projection: str, world_pts: np.ndarray, reference_lon: np.nd
     lon = reference_lon + ((lon - reference_lon + np.pi) % (2 * np.pi) - np.pi)
     x, y = projections.project(projection, lat, lon)
     return np.stack([x, y], axis=-1)
-
-
-def _rotate(world_pts: np.ndarray, view_rotation: np.ndarray) -> np.ndarray:
-    """Applies the current view rotation to real world positions -- `view_rotation @ p` for
-    each column-vector p, vectorized over row-shaped points as `world_pts @ view_rotation.T`
-    (see geometry.py's to_world for the same row/column convention). Named `view_rotation`
-    (not just `rotation`) throughout this module to keep it unambiguous next to
-    `_plate_tectonics`'s unrelated `rotation_arc` (a plate's own Euler-pole tectonic
-    rotation). This is a pure render-time transform: it only ever runs on positions
-    immediately before they're projected to pixels, never on anything climate.py uses for
-    actual physics (insolation, Coriolis, latitude-banded wind/currents all key off the
-    true, un-rotated planetary frame -- see docs/simulation-model/maps-and-inspectors.md)."""
-    return world_pts @ view_rotation.T
 
 
 def _render_nodes(world: World) -> node_sampling.NodeFields | None:
@@ -1524,49 +1470,6 @@ def _resource_fields(world: World, grid_h: int, grid_w: int):
     return lat_deg, lon_deg, world_xyz, is_ocean, soil_depth, soil_mineral, soil_organic, coal, oil_gas, mineral
 
 
-def _fit_view(all_xy: np.ndarray, width: int, height: int, padding_px: float) -> tuple[float, float, float]:
-    """`(scale, offset_x, offset_y)` that fit projected points `all_xy` (N, 2) inside the
-    image, `padding_px` from every edge, centred (see `_to_pixels`)."""
-    min_x, min_y = all_xy.min(axis=0)
-    max_x, max_y = all_xy.max(axis=0)
-    data_w = max(max_x - min_x, 1e-9)
-    data_h = max(max_y - min_y, 1e-9)
-    scale = min((width - 2 * padding_px) / data_w, (height - 2 * padding_px) / data_h)
-    offset_x = width / 2 - scale * (min_x + max_x) / 2
-    offset_y = height / 2 + scale * (min_y + max_y) / 2
-    return scale, offset_x, offset_y
-
-
-@functools.lru_cache(maxsize=None)
-def _sphere_extent(projection: str) -> np.ndarray:
-    """The full sphere's projected bounding box, `[[min_x, min_y], [max_x, max_y]]`, sampled on
-    the same 1-degree lat/lon lattice rotation.ts's computeExtent uses, so a fit to it matches
-    the frontend's render transform. A grid's cell centres stop half a cell short of the poles
-    and the antimeridian, so fitting them instead left climate views a few pixels off what the
-    frontend unprojects clicks with (#497)."""
-    lat, lon = np.meshgrid(np.radians(np.linspace(-90.0, 90.0, 181)), np.radians(np.linspace(-180.0, 180.0, 361)))
-    x, y = projections.project(projection, lat, lon)
-    return np.array([[x.min(), y.min()], [x.max(), y.max()]])
-
-
-def _fit_and_project_sphere(
-    flat_xyz: np.ndarray, projection: str, view_rotation: np.ndarray, width: int, height: int, padding_px: float,
-) -> tuple[np.ndarray, np.ndarray, float, float, float]:
-    """Fits the view's scale/offset to a full sphere's projected extent (identical regardless
-    of rotation -- rotation only permutes which physical points land at which lat/lon, never
-    changes the set of lat/lon values a full sphere covers) and projects `flat_xyz` (N, 3) to
-    pixel-space `centers` (N, 2). Shared by `_project_climate_grid`'s (H, W) equirectangular
-    grid and `_project_healpix_grid`'s flat (npix,) HEALPix point cloud, so every view places
-    the sphere identically and never rescales or re-centers relative to one another when the
-    user switches views."""
-    flat_xy = _project_points(projection, _rotate(flat_xyz, view_rotation))
-
-    scale, offset_x, offset_y = _fit_view(_sphere_extent(projection), width, height, padding_px)
-
-    centers = _to_pixels(scale, offset_x, offset_y, flat_xy)
-    return centers, flat_xy, scale, offset_x, offset_y
-
-
 # Small ring of recently-computed `_project_climate_grid` results. The projection geometry is
 # a pure function of (grid size, projection, view rotation, output dimensions, padding) -- none
 # of which change across the frames of an animation or across a static-camera re-render -- yet
@@ -1700,14 +1603,6 @@ def _plate_tectonics(projection: str, plate, view_rotation: np.ndarray) -> dict:
     boundary = _project_points(projection, _rotate(outline_world, view_rotation)) if len(outline_world) > 0 else np.zeros((0, 2))
 
     return {"pole": pole, "rotation_arc": rotation_arc, "boundary": boundary}
-
-
-def _to_pixels(scale: float, offset_x: float, offset_y: float, xy: np.ndarray) -> np.ndarray:
-    """(N, 2) projected coords -> (N, 2) pixel coords. y is flipped: projected y grows
-    "up" (north), image y grows down, same as MapCanvas.tsx's old toPixel."""
-    px = scale * xy[:, 0] + offset_x
-    py = -scale * xy[:, 1] + offset_y
-    return np.stack([px, py], axis=-1)
 
 
 def _fill_rects_kernel(

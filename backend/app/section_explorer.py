@@ -16,7 +16,7 @@ import numpy as np
 from PIL import Image
 from scipy.spatial import cKDTree
 
-from . import cross_section as cs, faults, geometry, planet, plates, plumes, render_image, slabs
+from . import cross_section as cs, elevation_palette, faults, geometry, planet, plates, plumes, slabs
 from .lesson_melting_sections import bearing_deg, lower_face, unit_tangent
 
 Category = Literal["auto", "slab", "volcano", "plume", "boundary", "fault"]
@@ -355,7 +355,7 @@ def _terrain(world, frame):
     grid = np.cos(across[:, None, None]) * arc + np.sin(across[:, None, None]) * frame.plane_normal
     sample, _, _ = cs._sample_fields(world, grid.reshape(-1, 3))
     elevation = sample["elevation"].reshape(len(across), -1) - world.sea_level_m
-    rgb = render_image.elevation_colors(elevation)
+    rgb = elevation_palette.elevation_colors(elevation)
     dy, dx = np.gradient(elevation)
     shade = 40 * np.tanh((dy + dx) / 100)
     terrain = np.clip(rgb.astype(float) + shade[:, :, None], 0, 255).astype(np.uint8)
@@ -374,7 +374,7 @@ def _global_map(world, xyz, fields, outlines):
     tree = plates.cached_node_position_tree(world, xyz)
     _, ids = tree.query(pts.reshape(-1, 3), k=1)
     ids = np.asarray(ids).reshape(lat.shape)
-    rgb = render_image.elevation_colors(fields["elevation"][ids], world.sea_level_m)
+    rgb = elevation_palette.elevation_colors(fields["elevation"][ids], world.sea_level_m)
     if outlines:
         owners = fields["plate_id"][ids]
         rgb[:, 1:][np.diff(owners, axis=1) != 0] = 225

@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from app import _render_rust, geometry, projections, render_image
+from app import _render_rust, elevation_palette, geometry, projections, render_image
 from app.hydroclimate import biomes, climate, sea_ice
 
 from .render_fixtures import stepped_world
@@ -132,8 +132,8 @@ def test_rust_render_constants_match_python_tables():
     c = rust.render_constants_rs()
 
     assert np.array_equal(np.asarray([list(row) for row in c["biome_colors"]], dtype=np.uint8), biomes.BIOME_COLORS)
-    np.testing.assert_allclose(c["elevation_stop_e"], render_image._ELEVATION_STOP_E)
-    np.testing.assert_allclose(c["elevation_stop_rgb"], render_image._ELEVATION_STOP_RGB)
+    np.testing.assert_allclose(c["elevation_stop_e"], elevation_palette._ELEVATION_STOP_E)
+    np.testing.assert_allclose(c["elevation_stop_rgb"], elevation_palette._ELEVATION_STOP_RGB)
     assert tuple(c["background_rgb"]) == render_image.BACKGROUND_RGB
     assert tuple(c["lake_color_rgb"]) == render_image.LAKE_COLOR_RGB
     assert tuple(c["sea_color_rgb"]) == render_image.SEA_COLOR_RGB
