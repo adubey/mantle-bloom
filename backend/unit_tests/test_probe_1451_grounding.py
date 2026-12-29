@@ -54,3 +54,35 @@ def test_check_finite_nonneg_rejects_bad_inputs():
         probe.check_finite_nonneg("x", np.array([1.0, np.nan]))
     with pytest.raises(ValueError, match="negative"):
         probe.check_finite_nonneg("x", np.array([1.0, -0.1]))
+
+
+def test_compute_budget_cmd_excludes_driver_pid():
+    cmd = probe._compute_budget_cmd(Path("/repo"), 6, exclude_pid=4242)
+    assert "--exclude-pid" in cmd
+    assert "4242" in cmd
+
+
+def test_evaluate_scorecard_flags_solve_time_deep_ice_and_missing_arms():
+    def arm(deep=0.0, land_cap=0, trop=0.0, rej_err=0.0):
+        return {
+            "observer": {
+                "max_deep_ocean_closing_vol_km3": deep,
+                "max_tropical_deep_vol_km3": trop,
+                "any_deep_domain_member": deep > 0.0,
+                "peak_land_cap_nodes": land_cap,
+                "first_substep": {"rel_err": rej_err},
+            },
+            "final": {"total_vol_km3": 100.0, "land_vol_km3": 100.0, "land_cap_nodes": land_cap},
+            "ledgers": {
+                "ice_residual_norm": 1e-12,
+                "gw_residual_norm": 1e-12,
+                "closing_integrated_rel_err": 1e-12,
+                "calving_node_vs_ledger_rel_err": 1e-12,
+            },
+        }
+
+    sc = probe.evaluate_scorecard({"997": {"experiment": {"production": arm(deep=5.0)}}, "439": {"experiment": {"first-250": arm(trop=1.0)}}})
+    assert sc["exp_max_deep_ocean_solve_km3"]["status"] == "FAIL"
+    assert sc["exp_any_deep_domain_member"]["status"] == "FAIL"
+    assert sc["439_tropical_deep_solve_km3"]["status"] == "FAIL"
+    assert "997_prod_vs_d2_pct" not in sc

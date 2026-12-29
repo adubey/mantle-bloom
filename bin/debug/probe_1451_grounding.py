@@ -300,9 +300,11 @@ def _cmd_run(args: argparse.Namespace) -> None:
 
     obs: dict[str, Any] = {
         "first_substep": None,
+        "last_substep": None,
         "peak_land_cap_nodes": 0,
         "peak_ocean_cap_nodes": 0,
         "max_deep_ocean_closing_vol_km3": 0.0,
+        "max_tropical_deep_vol_km3": 0.0,
         "any_deep_domain_member": False,
         "substeps_observed": 0,
     }
@@ -317,6 +319,8 @@ def _cmd_run(args: argparse.Namespace) -> None:
         obs["peak_land_cap_nodes"] = max(obs["peak_land_cap_nodes"], summ["land_cap_nodes"])
         obs["peak_ocean_cap_nodes"] = max(obs["peak_ocean_cap_nodes"], summ["ocean_cap_nodes"])
         obs["max_deep_ocean_closing_vol_km3"] = max(obs["max_deep_ocean_closing_vol_km3"], summ["deep_ocean_vol_km3"])
+        obs["max_tropical_deep_vol_km3"] = max(obs["max_tropical_deep_vol_km3"], summ["tropical_deep_vol_km3"])
+        obs["last_substep"] = summ
         bed = np.asarray(elevation, dtype=float) - np.asarray(prior_deflection_m, dtype=float)
         ocean = np.asarray(is_ocean, dtype=bool)
         wd = np.where(ocean, np.maximum(float(sea_level_m) - bed, 0.0), 0.0)
@@ -388,6 +392,15 @@ def _cmd_run(args: argparse.Namespace) -> None:
         "step_years": float(args.step_years),
         "input_sha256": hashlib.sha256(raw).hexdigest(),
         "git_head": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
+        "rust_so_sha256": sha256_file(Path(origins["rust_file"])),
+        "effective_settings": {
+            "wind_model": getattr(world, "wind_model", None),
+            "ice_ages_enabled": getattr(world, "ice_ages_enabled", None),
+            "simulate_plate_movement": getattr(world, "simulate_plate_movement", None),
+            "node_density": getattr(world, "node_density", None),
+            "ocean_density": getattr(world, "ocean_density", None),
+            "river_density": getattr(world, "river_density", None),
+        },
         "wall_s": wall_s,
         "peak_rss_mb": peak_rss_mb,
         "march_log": dict(ice_sheet.MARCH_LOG[-1]) if ice_sheet.MARCH_LOG else None,
@@ -411,12 +424,19 @@ def _cmd_run(args: argparse.Namespace) -> None:
         bloom_path.write_bytes(persistence.save_exact_bytes(world))
         record["bloom_sha256"] = sha256_file(bloom_path)
     (out_dir / f"{args.label}.json").write_text(json.dumps(record, indent=2))
-    print(f"done {args.label}: vol={final_summ['total_vol_km3']:.3f}M*1e-3?={final_summ['total_vol_km3']/1e6:.2f}M km3 deep={final_summ['deep_ocean_vol_km3']:.3f} km3 wall={wall_s:.1f}s")
+    print(f"done {args.label}: vol={final_summ['total_vol_km3']/1e6:.3f}M km3 deep_solve_max={obs['max_deep_ocean_closing_vol_km3']:.3f} km3 wall={wall_s:.1f}s")
+
+
+def _compute_budget_cmd(tree: Path, gb: int, exclude_pid: int | None = None) -> list[str]:
+    cmd = [sys.executable, str(tree / "bin" / "compute_budget.py"), "check", "--run", "sim", "--gb", str(gb)]
+    if exclude_pid is not None:
+        cmd.extend(["--exclude-pid", str(exclude_pid)])
+    return cmd
 
 
 def _run_worker(tree: Path, gb: int, sub_args: list[str]) -> None:
     check = subprocess.run(
-        [sys.executable, str(tree / "bin" / "compute_budget.py"), "check", "--run", "sim", "--gb", str(gb)],
+        _compute_budget_cmd(tree, gb, exclude_pid=os.getpid()),
         cwd=tree, capture_output=True, text=True,
     )
     print(check.stdout.strip())
@@ -461,6 +481,83 @@ def _cmd_matrix(args: argparse.Namespace) -> None:
             )
 
 
+def evaluate_scorecard(data: dict[str, Any]) -> dict[str, Any]:
+    """Evaluate every frozen acceptance gate from arm records using solve-time observer values."""
+    def pct(a: float, b: float) -> float | None:
+        return None if b == 0.0 else 100.0 * (a - b) / b
+
+    def gate(value: Any, threshold: str, passed: bool | None) -> dict[str, Any]:
+        return {"value": value, "threshold": threshold, "status": "NOT_EVALUATED" if passed is None else ("PASS" if passed else "FAIL")}
+
+    sc: dict[str, Any] = {}
+    exp_arms = [arm for wk in data.values() for arm in wk.get("experiment", {}).values()]
+    if exp_arms:
+        max_deep = max(a["observer"]["max_deep_ocean_closing_vol_km3"] for a in exp_arms)
+        any_dom = any(a["observer"]["any_deep_domain_member"] for a in exp_arms)
+        max_ice_res = max(a["ledgers"]["ice_residual_norm"] for a in exp_arms)
+        max_gw_res = max(a["ledgers"]["gw_residual_norm"] for a in exp_arms)
+        max_close_err = max(a["ledgers"]["closing_integrated_rel_err"] for a in exp_arms)
+        max_calv_err = max(a["ledgers"]["calving_node_vs_ledger_rel_err"] for a in exp_arms)
+        sc["exp_max_deep_ocean_solve_km3"] = gate(max_deep, "== 0", max_deep == 0.0)
+        sc["exp_any_deep_domain_member"] = gate(any_dom, "False", not any_dom)
+        sc["exp_max_ice_residual_norm"] = gate(max_ice_res, "<= 1e-10", max_ice_res <= 1e-10)
+        sc["exp_max_gw_residual_norm"] = gate(max_gw_res, "<= 1e-10", max_gw_res <= 1e-10)
+        sc["exp_max_closing_rel_err"] = gate(max_close_err, "<= 1e-10", max_close_err <= 1e-10)
+        sc["exp_max_calving_rel_err"] = gate(max_calv_err, "<= 1e-10", max_calv_err <= 1e-10)
+
+    e997 = data.get("997", {}).get("experiment", {})
+    if {"d2-250", "production", "d2-125"} <= e997.keys():
+        v_d2 = e997["d2-250"]["final"]["total_vol_km3"]
+        v_pr = e997["production"]["final"]["total_vol_km3"]
+        v_125 = e997["d2-125"]["final"]["total_vol_km3"]
+        g_pr = pct(v_pr, v_d2)
+        g_125 = pct(v_125, v_d2)
+        sc["997_prod_vs_d2_pct"] = gate(g_pr, "<= 5% abs", None if g_pr is None else abs(g_pr) <= 5.0)
+        sc["997_125_vs_250_pct"] = gate(g_125, "<= 5% abs", None if g_125 is None else abs(g_125) <= 5.0)
+
+    c910 = data.get("910", {}).get("control", {})
+    e910 = data.get("910", {}).get("experiment", {})
+    if {"d2-250", "production"} <= e910.keys():
+        g_910 = pct(e910["production"]["final"]["total_vol_km3"], e910["d2-250"]["final"]["total_vol_km3"])
+        sc["910_prod_vs_d2_pct"] = gate(g_910, "<= 5% abs", None if g_910 is None else abs(g_910) <= 5.0)
+    if "production" in c910 and "production" in e910:
+        g_land = pct(e910["production"]["final"]["land_vol_km3"], c910["production"]["final"]["land_vol_km3"])
+        sc["910_land_change_pct"] = gate(g_land, "<= 5% abs", None if g_land is None else abs(g_land) <= 5.0)
+
+    e439 = data.get("439", {}).get("experiment", {})
+    if e439:
+        max_trop = max(a["observer"]["max_tropical_deep_vol_km3"] for a in e439.values())
+        max_rej_err = max(a["observer"]["first_substep"]["rel_err"] for a in e439.values() if a["observer"].get("first_substep"))
+        sc["439_tropical_deep_solve_km3"] = gate(max_trop, "== 0", max_trop == 0.0)
+        sc["439_opening_rejection_rel_err"] = gate(max_rej_err, "<= 1e-10", max_rej_err <= 1e-10)
+
+    cap_ok = True
+    cap_pairs = 0
+    for wk in ("997", "910", "439", "earth"):
+        cw = data.get(wk, {}).get("control", {})
+        ew = data.get(wk, {}).get("experiment", {})
+        for label in set(cw) & set(ew):
+            cap_pairs += 1
+            if ew[label]["final"]["land_cap_nodes"] > cw[label]["final"]["land_cap_nodes"]:
+                cap_ok = False
+            if ew[label]["observer"]["peak_land_cap_nodes"] > cw[label]["observer"]["peak_land_cap_nodes"]:
+                cap_ok = False
+    sc["land_cap_no_increase"] = gate(cap_pairs, "0 increases across matched arms", None if cap_pairs == 0 else cap_ok)
+
+    ce = data.get("earth", {}).get("control", {}).get("production", {})
+    ee = data.get("earth", {}).get("experiment", {}).get("production", {})
+    if ce and ee:
+        cf = ce["observer"].get("last_substep") or ce["final"]
+        ef = ee["observer"].get("last_substep") or ee["final"]
+        g_ant = pct(ef["antarctica_vol_km3"], cf["antarctica_vol_km3"])
+        g_grn = pct(ef["greenland_vol_km3"], cf["greenland_vol_km3"])
+        r_sh = None if cf["polar_shelf_grounded_covered_km2"] == 0.0 else 100.0 * ef["polar_shelf_grounded_covered_km2"] / cf["polar_shelf_grounded_covered_km2"]
+        sc["earth_antarctica_pct"] = gate(g_ant, "within ±10%", None if g_ant is None else abs(g_ant) <= 10.0)
+        sc["earth_greenland_pct"] = gate(g_grn, "within ±10%", None if g_grn is None else abs(g_grn) <= 10.0)
+        sc["earth_polar_shelf_retained_pct"] = gate(r_sh, ">= 80%", None if r_sh is None else r_sh >= 80.0)
+    return sc
+
+
 def _cmd_compare(args: argparse.Namespace) -> None:
     root = Path(args.captures)
     data: dict[str, Any] = {}
@@ -474,31 +571,7 @@ def _cmd_compare(args: argparse.Namespace) -> None:
             for jf in sorted(rev_dir.glob("*.json")):
                 data[wk][rev][jf.stem] = json.loads(jf.read_text())
 
-    def pct(a: float, b: float) -> float | None:
-        return None if b == 0.0 else 100.0 * (a - b) / b
-
-    summary: dict[str, Any] = {"arms": data, "scorecard": {}}
-    if "experiment" in data["997"]:
-        e997 = data["997"]["experiment"]
-        v_d2 = e997["d2-250"]["final"]["total_vol_km3"]
-        v_pr = e997["production"]["final"]["total_vol_km3"]
-        v_125 = e997["d2-125"]["final"]["total_vol_km3"]
-        summary["scorecard"]["997_prod_vs_d2_pct"] = pct(v_pr, v_d2)
-        summary["scorecard"]["997_125_vs_250_pct"] = pct(v_125, v_d2)
-        summary["scorecard"]["997_exp_deep_ocean_km3"] = e997["production"]["final"]["deep_ocean_vol_km3"]
-    if "control" in data["910"] and "experiment" in data["910"]:
-        c910 = data["910"]["control"]["production"]["final"]["land_vol_km3"]
-        e910 = data["910"]["experiment"]["production"]["final"]["land_vol_km3"]
-        summary["scorecard"]["910_land_change_pct"] = pct(e910, c910)
-    if "control" in data["earth"] and "experiment" in data["earth"]:
-        ce = data["earth"]["control"]["production"]["final"]
-        ee = data["earth"]["experiment"]["production"]["final"]
-        summary["scorecard"]["earth_antarctica_pct"] = pct(ee["antarctica_vol_km3"], ce["antarctica_vol_km3"])
-        summary["scorecard"]["earth_greenland_pct"] = pct(ee["greenland_vol_km3"], ce["greenland_vol_km3"])
-        summary["scorecard"]["earth_polar_shelf_retained_pct"] = (
-            None if ce["polar_shelf_grounded_covered_km2"] == 0.0
-            else 100.0 * ee["polar_shelf_grounded_covered_km2"] / ce["polar_shelf_grounded_covered_km2"]
-        )
+    summary: dict[str, Any] = {"arms": data, "scorecard": evaluate_scorecard(data)}
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)
     Path(args.out).write_text(json.dumps(summary, indent=2))
     print(json.dumps(summary["scorecard"], indent=2))
