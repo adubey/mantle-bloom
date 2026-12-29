@@ -32,14 +32,14 @@ onto that plate's lattice by exact area:
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import TYPE_CHECKING
 
 import numpy as np
 from scipy.spatial import cKDTree
 
 from . import volcano_sources
-from . import cratons, geometry, lithosphere
+from . import cratons, geometry, lithosphere, terranes
 from .elevation_lines import CRUST_TYPE_CONTINENTAL, CRUST_TYPE_INHERIT, CRUST_TYPE_OCEANIC
 from .lithosphere_plate import SUTURE_ACCRETION_MAX_HC_M
 from .surface_fields import CRATON_UNFORMED_YEARS, SURFACE_FIELDS, RemapClass, majority_history
@@ -242,6 +242,37 @@ def _place_craton_on_new_cells(
     return new_values, added
 
 
+def _date_new_plateau(
+    moments: np.ndarray,
+    plateau: np.ndarray,
+    extensive: Callable[[np.ndarray], tuple[np.ndarray, np.ndarray]],
+    sub_area: np.ndarray,
+    target: np.ndarray,
+    orphan: np.ndarray,
+    is_new: np.ndarray,
+    target_area: np.ndarray,
+) -> tuple[np.ndarray, np.ndarray]:
+    """`extensive` for the plateau's emplacement moment (issue #838). Restoring the moment
+    by its own ratio could date a partly covered cell later than any contributor. Instead
+    each new cell takes its own mapped material, and the coverage it is topped up by comes
+    from the other cells and the orphans at their mixed time."""
+    new_moments, added = extensive(moments)
+    mapped_new = ~orphan & is_new[target]
+    volume = np.bincount(target[mapped_new], weights=(plateau * sub_area)[mapped_new], minlength=len(is_new))[is_new]
+    if not np.any(volume > 0.0):  # `extensive` stacked both on the same nearest cells
+        return new_moments, added
+    moment = np.bincount(target[mapped_new], weights=(moments * sub_area)[mapped_new], minlength=len(is_new))[is_new]
+    new_plateau, _ = extensive(plateau)
+    dated, _, _ = terranes.allocate_buoyant_moment(
+        np.append(volume, np.sum((plateau * sub_area)[orphan])),
+        np.append(moment, np.sum((moments * sub_area)[orphan])),
+        new_plateau[is_new] * target_area[is_new],
+        np.arange(len(volume)),
+    )
+    new_moments[is_new] = dated / target_area[is_new]
+    return new_moments, added
+
+
 def _transfer_fields(plate, names):
     fields = {name: plate.collect(name) for name in names}
     if "volcano_sources" in fields:
@@ -358,7 +389,12 @@ def _transfer(
             cap_hc=cap_hc,
         )
 
-    extensive_remappers = {"craton_crust_m": extensive_craton}
+    extensive_remappers = {
+        "craton_crust_m": extensive_craton,
+        "buoyant_crust_time_m_yr": lambda values: _date_new_plateau(
+            values, absorb_fields["plateau_crust_m"][source], extensive, sub_area, target, orphan, is_new, target_area
+        ),
+    }
 
     # Existing cells that take in absorbed sub-cells (the suture) combine both plates' values
     # by each field's remap class, with the survivor's own value weighted by its cell area;
@@ -586,6 +622,9 @@ def _materialised(keep: "PlateWithSparseQuadPatch", absorb: "PlateWithSparseQuad
     writes -- a field neither plate has touched stays at its registry default for free."""
     names = set(keep._fields) | set(absorb._fields)
     names |= {"elevation", "crustal_thickness_m", "mantle_lithosphere_thickness_m", "crust_type_code"}
+    buoyant = {"plateau_crust_m", "buoyant_crust_time_m_yr"}
+    if names & buoyant:
+        names |= buoyant  # the remap dates one from the other (issue #838)
     return sorted(names)
 
 

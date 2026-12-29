@@ -825,3 +825,44 @@ def test_coincident_markers_union_known_and_unclassified_histories(left, right, 
             plate.set_fields_on_plate(volcano_sources=np.full(plate.node_count(), bits))
     quad_merge.merge(keep, absorb, np.zeros((0, 3)))
     assert np.all(keep.collect("volcano_sources") == expected)
+
+
+def test_merge_dates_topped_up_plateau_from_the_cells_that_gave_it():
+    """A half-covered new cell is topped up from a fully covered one, so it takes that
+    cell's material at that cell's date: (33.3, 100) Myr, both integrals kept (#838)."""
+    sub_area = np.ones(3) * 0.5
+    target = np.array([0, 1, 1])  # cell 0 half covered, cell 1 fully
+    plateau = np.full(3, 6.0)
+    moments = np.array([0.0, 600.0, 600.0])
+    is_new, target_area = np.ones(2, dtype=bool), np.ones(2)
+
+    def extensive(values):
+        volume = np.bincount(target, weights=values * sub_area, minlength=2)
+        mean = volume / np.bincount(target, weights=sub_area, minlength=2)
+        return mean * (volume.sum() / mean.sum()), np.zeros(2)
+
+    new_moments, _ = quad_merge._date_new_plateau(
+        moments, plateau, extensive, sub_area, target, np.zeros(3, dtype=bool), is_new, target_area
+    )
+    new_plateau, _ = extensive(plateau)
+
+    np.testing.assert_allclose(new_plateau, [4.5, 4.5])
+    np.testing.assert_allclose(new_moments, [150.0, 450.0])
+
+def test_merge_keeps_plateau_dates_within_the_contributors():
+    keep = _cap(1, np.eye(3), _direction(0.0))
+    absorb = _cap(2, ROTATED, _direction(2 * RADIUS - 3 * SPACING), crust_type="oceanic")
+    world = absorb.all_points_and_elevation()[0]
+    plateau = np.full(len(world), 3_000.0)
+    absorb.set_fields_on_plate(
+        plateau_crust_m=plateau, buoyant_crust_time_m_yr=plateau * np.where(world[:, 2] > 0.0, 100e6, 20e6)
+    )
+    before = {name: _volume([absorb], name) for name in ("plateau_crust_m", "buoyant_crust_time_m_yr")}
+
+    quad_merge.merge(keep, absorb, np.zeros((0, 3)))
+
+    for name, volume in before.items():
+        assert _volume([keep], name) == pytest.approx(volume, rel=1e-9), name
+    live = keep.collect("plateau_crust_m") > 0.0
+    dates = keep.collect("buoyant_crust_time_m_yr")[live] / keep.collect("plateau_crust_m")[live]
+    assert dates.min() >= 20e6 * (1.0 - 1e-9) and dates.max() <= 100e6 * (1.0 + 1e-9)

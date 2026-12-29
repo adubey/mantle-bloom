@@ -30,6 +30,8 @@ There is a cap on how thick the mantle layer may grow. Without a cap, a collisio
 
 Not all change comes from plate edges. A **mantle plume** is a column of hot rock rising slowly from deep below, like a blob in a lava lamp. Where a plume reaches the shell it can dome the land up, thin the column from below, and feed huge eruptions that flood the surface with lava. The cooled lava can become a plateau in the middle of a plate, far from any boundary.
 
+A plateau is remembered as part of its column, together with the date it erupted. When a sideways fault, a mountain fault or a plate merge moves that crust, the date goes with it. A column can only hold as much plateau rock as it is thicker than ordinary seafloor, so anything that no longer fits is dropped and counted as lost, not spread far away.
+
 The plumes map shows where this heat reaches the surface. On this imported Earth the map is quiet. On a world grown by the model, hot spots mark active plumes and the plateaus they built.
 
 ### Mantle flow
