@@ -32,6 +32,8 @@ So glaciers run on a faster clock inside the step. The step hands ice a climate,
 
 Settling raises a question: when is the ice done settling? The answer used here is **convergence**. The ice calculation repeats its passes, and after each pass it asks how much changed. While the change is large, it keeps going. When the change per pass falls below a small limit, it calls the ice converged and stops. Converged does not mean exact. It means further passes would change the picture by less than the limit, so the remaining error is smaller than other errors already accepted.
 
+Even a nearly settled sheet can still gain snow. If no ice melts, breaks off or spills away to balance that snow, the model keeps advancing the ice so the new snow has somewhere to go. This can take more passes than the limit chosen in Time settings.
+
 The same idea appears in the lake and river settling in the next page. Fast systems converge inside the step; slow systems, like the plates themselves, simply take the step.
 
 ## How this compares with other models
