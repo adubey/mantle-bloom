@@ -67,4 +67,54 @@ Ocean area removed from former eligible domain (`>500–4,585 m`): `997` 199.60 
 
 ## Results
 
-*Pending replay execution (waiting for `compute_budget.py` `RUN`).*
+**Conclusion:** All **16/16** preregistered hard acceptance gates **PASS**. Capping grounded marine ice eligibility at 500 m (with midpoint-evaluated deep-ocean wall beds, extended `deep_ocean_wall_d_max`, and bounded coastal uniform islands) eliminates the abyssal ocean ice runaway across all four worlds, collapses the `997271774` `approx-pred-tight` vs `d2` gap from **−31.4%** to **−0.26%**, collapses the fixed `125 yr` vs `250 yr` gap from **+18.4%** to **+2.49%**, calves all **230.9 M km³** of legacy abyssal ice on `439372461` with **0.0** relative opening-rejection error, preserves Earth's Antarctica (**−0.13%**), Greenland (**+0.69%**), and polar shallow-shelf grounded area (**98.84%**), and speeds up the `997271774` replays **1.8×–5.3×**.
+
+### Scorecard
+
+| Metric (units) | Control (`b11f374c`) | Experiment (`ae71915d`) | Gate / Target | Status |
+|---|---:|---:|---|---|
+| Experiment max deep-ocean closing ice (any solve, km³) | 584,967,074 | **0.0** | `== 0` | **PASS** |
+| Excluded deep-ocean nodes in body/domain ownership | — | **False** | `False` | **PASS** |
+| Max normalized ice residual | — | **5.99e-16** | `<= 1e-10` | **PASS** |
+| Max normalized glacier-water residual | — | **8.35e-17** | `<= 1e-10` | **PASS** |
+| Max closing integrated vs ledger rel. err. | — | **1.65e-16** | `<= 1e-10` | **PASS** |
+| Max per-node vs ledger calving rel. err. | — | **5.47e-15** | `<= 1e-10` | **PASS** |
+| `997` production vs `d2-250` (%) | −31.4% | **−0.26%** | `<= 5% abs` | **PASS** |
+| `997` fixed `d2-125` vs `d2-250` (%) | +18.4% | **+2.49%** | `<= 5% abs` | **PASS** |
+| `910` production vs `d2-250` (%) | −6.8% | **+1.48%** | `<= 5% abs` | **PASS** |
+| `910` land volume vs baseline (%) | — | **+3.45%** | `<= 5% abs` | **PASS** |
+| `439` tropical deep-ocean ice (any solve, km³) | 232.3 M (peak) | **0.0** | `== 0` | **PASS** |
+| `439` opening rejection rel. err. | — | **0.0** | `<= 1e-10` | **PASS** |
+| Land nodes at 5,000 m cap (closing & peak) | 9 matched arms | **0 increases** | 0 increases | **PASS** |
+| Earth Antarctica volume (1 kyr, vs baseline) | 13.96 M km³ | **−0.13%** | within ±10% | **PASS** |
+| Earth Greenland-region volume (1 kyr, vs baseline) | — | **+0.69%** | within ±10% | **PASS** |
+| Earth polar grounded shelf area retained (1 kyr) | — | **98.84%** | `>= 80%` | **PASS** |
+
+### Full 18-arm matrix
+
+| World | Revision | Arm | Total (M km³) | Land (M km³) | Shelf (M km³) | Solve-max deep (M km³) | Land cap (end / peak) | Wall (s) | Peak RSS (MB) |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|
+| `997` | control | `d2-125` | 603.346 | 21.372 | 0.444 | 584.967 | 0 / 1 | 215.8 | 1,368.9 |
+| `997` | control | `d2-250` | 509.708 | 21.324 | 0.417 | 487.869 | 0 / 0 | 91.3 | 1,467.1 |
+| `997` | control | `production` | 349.739 | 20.124 | 0.213 | 329.381 | 0 / 1 | 32.8 | 1,580.3 |
+| `997` | experiment | `d2-125` | 17.786 | 17.720 | 0.030 | 0.000 | 0 / 1 | 40.5 | 1,171.5 |
+| `997` | experiment | `d2-250` | 17.354 | 17.288 | 0.033 | 0.000 | 0 / 0 | 25.8 | 1,235.8 |
+| `997` | experiment | `production` | 17.308 | 17.242 | 0.032 | 0.000 | 0 / 0 | 18.5 | 1,110.9 |
+| `910` | control | `d2-250` | 53.277 | 47.513 | 0.169 | 9.319 | 4 / 7 | 78.6 | 1,017.9 |
+| `910` | control | `production` | 49.671 | 47.276 | 0.191 | 9.486 | 2 / 7 | 48.1 | 1,107.3 |
+| `910` | experiment | `d2-250` | 48.396 | 48.126 | 0.101 | 0.000 | 2 / 5 | 53.0 | 1,116.1 |
+| `910` | experiment | `production` | 49.114 | 48.908 | 0.048 | 0.000 | 2 / 6 | 34.1 | 1,243.3 |
+| `439` | control | `first-250` | 234.032 | 2.478 | 0.299 | 230.851 | 0 / 0 | 13.7 | 1,277.3 |
+| `439` | control | `production` | 235.208 | 2.495 | 0.299 | 232.303 | 0 / 1 | 46.3 | 1,126.7 |
+| `439` | experiment | `first-250` | 2.055 | 1.918 | 0.004 | 0.000 | 0 / 0 | 13.2 | 1,251.7 |
+| `439` | experiment | `production` | 1.542 | 1.463 | 0.000 | 0.000 | 0 / 0 | 21.6 | 1,231.4 |
+| Earth | control | `d2-250` | 14.175 | 13.921 | 0.242 | 0.010 | 0 / 0 | 10.2 | 1,089.3 |
+| Earth | control | `production` | 14.210 | 13.963 | 0.234 | 0.010 | 0 / 0 | 10.3 | 1,079.8 |
+| Earth | experiment | `d2-250` | 14.208 | 13.977 | 0.228 | 0.000 | 0 / 0 | 10.0 | 1,171.5 |
+| Earth | experiment | `production` | 14.192 | 13.962 | 0.227 | 0.000 | 0 / 0 | 10.1 | 1,152.0 |
+
+### Execution notes
+
+- Matrix ran with the project owner's explicit budget override for concurrent host work; all 18 arms ran strictly serially in fresh backend-isolated worker processes.
+- Control `997` `.bloom` outputs were deleted after JSON capture to free disk space before restart; compact JSON summaries are checked in at `analysis/issue1451/comparison.json`, and raw capture hashes are recorded in `SHA256SUMS` in the private capture directory.
+- Prepared lesson regeneration (`water_lesson.json`, `water_lesson_made_up.json`, `ice_sea_lesson.json`) is handled separately in Milestone 4 / noted in the PR body.

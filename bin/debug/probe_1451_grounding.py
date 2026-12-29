@@ -434,14 +434,15 @@ def _compute_budget_cmd(tree: Path, gb: int, exclude_pid: int | None = None) -> 
     return cmd
 
 
-def _run_worker(tree: Path, gb: int, sub_args: list[str]) -> None:
-    check = subprocess.run(
-        _compute_budget_cmd(tree, gb, exclude_pid=os.getpid()),
-        cwd=tree, capture_output=True, text=True,
-    )
-    print(check.stdout.strip())
-    if check.returncode != 0:
-        raise RuntimeError(f"compute_budget returned WAIT ({check.returncode}): {check.stdout.strip()}")
+def _run_worker(tree: Path, gb: int, sub_args: list[str], *, override_budget: bool = False) -> None:
+    if not override_budget:
+        check = subprocess.run(
+            _compute_budget_cmd(tree, gb, exclude_pid=os.getpid()),
+            cwd=tree, capture_output=True, text=True,
+        )
+        print(check.stdout.strip())
+        if check.returncode != 0:
+            raise RuntimeError(f"compute_budget returned WAIT ({check.returncode}): {check.stdout.strip()}")
     env = dict(os.environ)
     env["PYTHONPATH"] = str(tree / "backend")
     cmd = [str(tree / "backend" / ".venv" / "bin" / "python"), str(Path(__file__).resolve()), *sub_args]
@@ -455,7 +456,7 @@ def _cmd_matrix(args: argparse.Namespace) -> None:
     for wk, src in [("997", args.save_997), ("910", args.save_910)]:
         warm_json = out / wk / "warm.json"
         if not (args.resume and warm_json.exists()):
-            _run_worker(base, 2, ["warm", "--input", src, "--out", str(out / wk)])
+            _run_worker(base, 2, ["warm", "--input", src, "--out", str(out / wk)], override_budget=args.override_budget)
     jobs = [
         ("997", str(out / "997" / "warm.bloom"), "d2", 250, 100000, "d2-250", 2),
         ("997", str(out / "997" / "warm.bloom"), "approx-pred-tight", 250, 100000, "production", 2),
@@ -477,7 +478,8 @@ def _cmd_matrix(args: argparse.Namespace) -> None:
             _run_worker(
                 tree, gb,
                 ["run", "--world-kind", wk, "--input", inp, "--out", str(dst), "--preset", preset,
-                 "--base-substep", str(sub), "--step-years", str(sy), "--label", label, "--save-bloom"],
+                 "--base-substep", str(sub), "--step-years", str(sy), "--label", label],
+                override_budget=args.override_budget,
             )
 
 
@@ -612,6 +614,7 @@ def main() -> None:
     pm.add_argument("--earth", required=True)
     pm.add_argument("--out", required=True)
     pm.add_argument("--resume", action="store_true")
+    pm.add_argument("--override-budget", action="store_true")
 
     pc = sub.add_parser("compare")
     pc.add_argument("captures")
