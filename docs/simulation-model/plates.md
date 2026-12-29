@@ -22,6 +22,8 @@ Two things are worth noticing in the picture. First, plates come in very differe
 
 When two plates **push together**, the land can crumple up into mountains. If one plate is under the ocean, it usually dives under the other plate instead. The diving plate gives off water, which helps the hot rock above it melt, and the melt can rise and build a line of volcanoes.
 
+When buoyant rock resists being pushed down, the contact can jam. The two plates sharing that edge resist motion relative to each other. The model averages the resistance measured from the two sides and applies equal and opposite torques. A third plate nearby feels that resistance only through its own contacts with the moving plates.
+
 When two plates **pull apart**, the ground thins and sinks. A valley can open on land, and if the pulling goes on long enough, a new ocean can fill the gap. New ocean floor is made in the middle of that gap.
 
 When two plates **slide past** each other, the ground mostly shakes and cracks along the line where they grind. The land may lift a little, but it does not grow tall mountains the way a head-on push does.
