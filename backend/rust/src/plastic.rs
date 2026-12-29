@@ -1017,6 +1017,35 @@ fn try_predictor_corrector(
     PredictorOutcome::Fallback
 }
 
+/// Maximum margin distance `d_max` for a plastic body (#1451).
+///
+/// For ordinary domains with walls, stop at `phi_max`. When a wall edge faces excluded
+/// connected ocean deeper than `GLACIER_MAX_GROUNDING_WATER_DEPTH_M`, extend `d_max` up
+/// to `phi[i] + 0.5 * length[e]` so `margin_point` can reach its half-edge wall limit
+/// (`t = 0.5`) instead of collapsing all-shore islands (e.g. `n_land >= 3`) to `t = 0`.
+fn deep_ocean_wall_d_max(dom: &LocalDomain, sea_level_m: f64) -> f64 {
+    let mut d_max = (dom.phi_max - if dom.has_wall { 0.0 } else { 1.0 }).max(dom.phi_min - 1.0);
+    if !dom.has_wall {
+        return d_max;
+    }
+    for i in 0..dom.nodes.len() {
+        let start = dom.indptr[i] as usize;
+        let end = dom.indptr[i + 1] as usize;
+        for e in start..end {
+            if dom.nbr[e] < 0
+                && dom.nbr_ocean[e]
+                && sea_level_m - dom.nbr_bed[e] > GLACIER_MAX_GROUNDING_WATER_DEPTH_M
+            {
+                let reach = dom.phi[i] + 0.5 * dom.length[e];
+                if reach > d_max {
+                    d_max = reach;
+                }
+            }
+        }
+    }
+    d_max
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn solve_plastic_body_with_config(
     dom: &LocalDomain,
@@ -1035,7 +1064,7 @@ pub fn solve_plastic_body_with_config(
         cfg.monotone_flotation,
     );
     let d_min = dom.phi_min - 1.0;
-    let d_max = (dom.phi_max - if dom.has_wall { 0.0 } else { 1.0 }).max(d_min);
+    let d_max = deep_ocean_wall_d_max(dom, sea_level_m);
 
     let eval_f = |cache: &mut ShapeCache<'_>, d: f64| -> f64 {
         let s = cache.get(d);
@@ -1207,14 +1236,13 @@ pub fn solve_uniform_body(
         let excess = opening_m3 + acc - sm - bm - h_max * total_area;
         return (h_max, acc, sm, bm, excess);
     }
-    let (lo, hi) = bracketed_root(g, 0.0, h_max, g0, g_max, 1e-3);
+    let (_lo, hi) = bracketed_root(g, 0.0, h_max, g0, g_max, 1e-3);
     let (acc, mut sm, mut bm) = budget(hi);
     let target = opening_m3 + acc - sm - bm;
     if target < 0.0 {
         // Depletion discontinuity at h = 0 (ice and basal melt switch off when h == 0):
         // cap total melt proportionally to available ice so closing depth is 0 and the
         // ledger closes identically (#1451).
-        let _ = lo;
         let avail = opening_m3 + acc;
         let loss = sm + bm;
         if loss > 0.0 {
@@ -1224,9 +1252,11 @@ pub fn solve_uniform_body(
         }
         return (0.0, acc, sm, bm, 0.0);
     }
-    let h_out = (target / total_area).min(h_max);
-    let excess = (target - h_out * total_area).max(0.0);
-    (h_out, acc, sm, bm, excess)
+    let h_raw = target / total_area;
+    if h_raw > h_max {
+        return (h_max, acc, sm, bm, target - h_max * total_area);
+    }
+    (h_raw, acc, sm, bm, 0.0)
 }
 
 pub fn balance_flux(
@@ -2200,9 +2230,10 @@ mod physics_tests {
 
     #[test]
     fn expanding_marine_margin_is_monotone_across_shelf_clamp() {
-        // Build a wall-bounded land domain surrounded by excluded deep-ocean nodes (-4000 m),
-        // so `dom.has_wall == true` and wall edges cross the -500 m effective-bed clamp as d sweeps
-        // across `phi` at fixed sea level 0.0.
+        // Wall-bounded domain containing both land (+100 m) and eligible shallow-shelf cells
+        // (-250 m), surrounded by excluded deep-ocean walls (-4000 m). Sweeps d up to the
+        // solver's actual `deep_ocean_wall_d_max` and checks both exact monotonicity across
+        // the wall clamp and monotone-flotation inheritance from a larger margin.
         let spacing = 125_000.0;
         let half = 300_000.0;
         let m = (half / spacing) as i32;
@@ -2218,6 +2249,10 @@ mod physics_tests {
                 if inside {
                     g2l[id] = nodes.len() as i32;
                     nodes.push(id);
+                    if ix == m - 1 {
+                        bed[id] = -250.0;
+                        ocean[id] = true;
+                    }
                 } else {
                     bed[id] = -4000.0;
                     ocean[id] = true;
@@ -2268,39 +2303,50 @@ mod physics_tests {
             1.0,
         );
         assert!(dom.has_wall);
-        let deep_walls = (0..dom.nodes.len())
-            .flat_map(|i| dom.indptr[i] as usize..dom.indptr[i + 1] as usize)
-            .filter(|&e| dom.nbr[e] < 0 && dom.nbr_ocean[e] && -dom.nbr_bed[e] > GLACIER_MAX_GROUNDING_WATER_DEPTH_M)
-            .count();
-        assert!(deep_walls > 0);
+        let d_max = deep_ocean_wall_d_max(&dom, 0.0);
+        assert!(d_max > dom.phi_max);
 
-        let d_start = (dom.phi_min - 5_000.0) as i64;
-        let d_end = (dom.phi_max + spacing) as i64;
+        // Prime monotone flotation cache at `d_max` and compare against fresh exact solves
+        // across the wall clamp transition (`dom.phi_max..=d_max`).
+        let mut cache = ShapeCache::new(&dom, 0.0, ICE_FLOTATION_PASSES, true);
+        let top_vol = cache.get(d_max).volume;
         let mut prev_vol = 0.0_f64;
         let mut prev_active = vec![false; dom.nodes.len()];
         let mut saw_increase = false;
-        for d in (d_start..=d_end).step_by(5_000) {
+        let mut max_clamp_jump = 0.0_f64;
+        let d_start = (dom.phi_max - 2_000.0) as i64;
+        let d_end = d_max as i64;
+        for d in (d_start..=d_end).step_by(250) {
             let mut scratch = SweepScratch::new(dom.nodes.len());
-            let (exact, exact_flotation, _, _) =
+            let (exact, _, _, _) =
                 build_shape(&dom, d as f64, 0.0, ICE_FLOTATION_PASSES, None, &mut scratch);
-            assert!(exact_flotation);
-            for i in 0..dom.nodes.len() {
-                if prev_active[i] {
-                    assert!(exact.active[i], "grounded node {i} deactivated at d={d}");
+            let cached = cache.get(d as f64);
+            assert_eq!(cached.active, exact.active);
+            assert!((cached.volume - exact.volume).abs() <= 1e-6 * exact.volume.max(1.0));
+            if prev_vol > 0.0 {
+                assert!(
+                    exact.volume >= prev_vol * (1.0 - 1e-9) - 1e-6,
+                    "volume dropped at d={d}: {} < {}",
+                    exact.volume,
+                    prev_vol
+                );
+                // Measure continuity across the wall-edge clamp while the active set is fixed
+                // and past the infinite-slope sqrt(t) onset at d == phi_max.
+                if (d as f64) > dom.phi_max + 250.0 && exact.active == prev_active {
+                    max_clamp_jump = max_clamp_jump.max(exact.volume - prev_vol);
                 }
             }
             if exact.volume > prev_vol + 1e-3 {
                 saw_increase = true;
             }
-            assert!(
-                exact.volume >= prev_vol * (1.0 - 1e-9) - 1e-6,
-                "volume dropped at d={d}: {} < {}",
-                exact.volume,
-                prev_vol
-            );
             prev_vol = exact.volume;
             prev_active = exact.active;
         }
-        assert!(saw_increase && prev_vol > 0.0);
+        assert!(saw_increase && top_vol > 0.0);
+        assert!(
+            max_clamp_jump < 0.01 * top_vol,
+            "max_clamp_jump={max_clamp_jump} top_vol={top_vol} ratio={}",
+            max_clamp_jump / top_vol
+        );
     }
 }

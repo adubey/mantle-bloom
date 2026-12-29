@@ -844,7 +844,7 @@ def test_abyssal_ocean_blocks_advance_and_calves_legacy_grounded_ice():
     n = len(points)
     ocean = elevation < 0.0
     # 1) Advance barrier: cold land cannot march grounded ice onto 4 km abyssal ocean.
-    prev = np.where(r < 250.0, 2000.0, 0.0)
+    prev = np.where(r < 250e3, 2000.0, 0.0)
     depth, _, ice = _step(points, area, elevation, prev, _cold(n, 500.0), 2000.0)
     assert np.all(depth[ocean] == 0.0)
     assert np.all(ice.covered[ocean] == 0.0)
@@ -893,7 +893,7 @@ def test_grounding_eligibility_uses_unloaded_bed_and_translates_with_sea_level()
     assert ice_shift.calved_m3[0] == 0.0
 
 
-@pytest.mark.parametrize("n_land", [1, 2])
+@pytest.mark.parametrize("n_land", [1, 2, 3])
 def test_coastal_island_uniform_body_is_bounded_and_calves(n_land):
     pts, nb, area, elevation, is_ocean, graph, edge_m = _island_graph(n_land, ocean_depth_m=-4000.0, edge_m=100_000.0)
     n = len(pts)
@@ -945,10 +945,10 @@ def test_saturated_shelfless_coast_calves_without_overflow():
     assert total_calved > 0.0
     assert total_overflow == 0.0
     assert any(b.saturated for b in ice.bodies)
-    # Shore cells (land nodes with an ocean neighbor) remain partially covered from interior edges
-    # at t = 0 on the wall edges, with positive mean depth and thickness below the 5000 m cap.
-    assert np.any((ice.covered[shore] > 0.0) & (ice.covered[shore] < 1.0))
-    assert np.any(depth[shore] > 0.0)
+    # With `deep_ocean_wall_d_max`, shore cells reach the half-edge wall limit (t = 0.5)
+    # and stay fully covered with positive grounded depth below the 5000 m cap.
+    assert np.all(ice.covered[shore] == 1.0)
+    assert np.all(depth[shore] > 0.0)
     assert np.all(ice.thickness[land] < hydrology.GLACIER_MAX_DEPTH_M * (1.0 - 1e-9))
 
 
@@ -993,3 +993,22 @@ def test_inland_uniform_body_keeps_5000m_cap_and_overflows_to_meltwater():
     assert ice.ledger.overflow_m3 > 0.0
     assert ice.ledger.calved_m3 == 0.0
     assert abs(ice.ledger.residual_m3) <= max(1.0, 1e-10 * (ice.ledger.opening_m3 + ice.ledger.accumulation_m3))
+
+
+def test_unsaturated_inland_uniform_body_has_zero_excess():
+    n = 1
+    graph = csr_matrix((n, n), dtype=float)
+    pts = np.array([[1.0, 0.0, 0.0]])
+    nb = np.zeros((n, 3), dtype=int)
+    area = np.array([1.2e10])
+    elevation = np.array([200.0])
+    is_ocean = np.array([False])
+    climate = _still(n, precipitation=300.0, temperature=-30.0, amplitude=0.0)
+    depth, _, ice = ice_sheet.step_ice(
+        pts, nb, area, elevation, np.zeros(n), 0.0, np.zeros(n), climate, np.zeros(n), is_ocean, 250.0,
+        graph=graph, graph_step_m=100_000.0,
+    )
+    assert 0.0 < depth[0] < hydrology.GLACIER_MAX_DEPTH_M
+    assert not ice.bodies[0].saturated
+    assert ice.ledger.overflow_m3 == 0.0
+    assert ice.ledger.calved_m3 == 0.0
