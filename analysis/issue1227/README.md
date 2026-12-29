@@ -17,3 +17,7 @@ The raw save failed before the first climate run. At the stored 0 m shoreline th
 ### Matched starting state
 
 The historical settled save still moves −1.37 m in the 250-year control. To separate model drift from changing the build, use the current engine's standard `settle_water_world.py` on the original seed-1 save above (100-year chunks, climate refreshed every 1,000 years, 1% ice and lake criteria, 30,000-year limit). If settled, repeat the historical settled comparison on that output with the same tests. Expect control drift under half the historical settled drift and a positive visible doubling response. Check unresolved glacier drainage as a separate caveat. No tuning or further settlement attempts if it fails.
+
+### Cooling control at the lesson cadence
+
+Before choosing free-exploration stops, complete the matched matrix with 200 ppm at 100-year intervals on the same newly settled seed-1 Earth (`15bbae3b…`). Expect sea level at least 0.1 m below 400 ppm at year 1,000, order 1 m. Use the same cadence and accounting tests. Report unresolved drainage separately, as the 250-year cooling case logged missing routes. Prefer clean scenarios for the guided experiment.
