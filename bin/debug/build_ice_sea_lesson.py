@@ -5,6 +5,7 @@ For a read-only replay use bin/debug/verify_lesson_data.py ice-sea --save SETTLE
 """
 
 import argparse
+import base64
 from dataclasses import fields as dataclass_fields
 from datetime import datetime, timezone
 import hashlib
@@ -15,12 +16,13 @@ import subprocess
 import sys
 
 import numpy as np
+from scipy.spatial import cKDTree
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "backend"))
 
-from app import lesson_dataset, lesson_ice_sea as lesson, persistence, planet, plates
-from app.hydroclimate import climate, eustasy, ice_sheet, reservoir_run, settle
+from app import geometry, lesson_dataset, lesson_ice_sea as lesson, persistence, planet, plates
+from app.hydroclimate import climate, eustasy, hydrology, ice_sheet, reservoir_run, settle
 
 
 def _settlement_point(row):
@@ -52,15 +54,51 @@ def check_history(report, raw, saved):
         raise ValueError("Earth has not settled")
 
 
-def _snapshot(world, areas, year, interval, total, diagnostics):
+def _map_indices(points):
+    # The bed is fixed. All checkpoints sample the same mesh at half-degree cell centres.
+    lat = 90 - (np.arange(lesson.MAP_ROWS) + 0.5) * 180 / lesson.MAP_ROWS
+    lon = -180 + (np.arange(lesson.MAP_COLS) + 0.5) * 360 / lesson.MAP_COLS
+    x, y = np.meshgrid(np.radians(lon), np.radians(lat))
+    return cKDTree(points).query(geometry.latlon_to_xyz(y.ravel(), x.ravel()))[1]
+
+
+def _map_frame(hydro, water, opening, indices):
+    if hydro is None:
+        raise ValueError("missing checkpoint hydrology")
+    cells = np.full(len(water), lesson.LAND, dtype=np.uint8)
+    cells[hydro.is_river] = lesson.RIVER
+    cells[water > 0] = lesson.ICE
+    cells[hydro.lake_depth > hydrology.LAKE_MIN_VISIBLE_DEPTH_M] = lesson.LAKE
+    cells[hydro.is_ocean] = lesson.OCEAN
+    # Show even a completely melted cell. The overlay measures the same water column
+    # as the chart, including grounded ice at the coast, and takes precedence over terrain.
+    delta = water - opening
+    cells[delta >= lesson.CHANGE_M] = lesson.GAIN
+    cells[delta <= -lesson.CHANGE_M] = lesson.LOSS
+    grid = cells[indices]
+    starts = np.r_[0, np.flatnonzero(grid[1:] != grid[:-1]) + 1]
+    lengths = np.diff(np.r_[starts, len(grid)])
+    runs = bytearray()
+    for color, length in zip(grid[starts].tolist(), lengths.tolist()):
+        full, rest = divmod(length, 32)
+        runs.extend(bytes([(color << 5) | 31]) * full)
+        if rest:
+            runs.append((color << 5) | (rest - 1))
+    return base64.b64encode(runs).decode("ascii")
+
+
+def _snapshot(world, areas, year, interval, total, diagnostics, globe):
     level = float(world.sea_level_m)
-    ice = float(np.sum(eustasy.ice_water_column_m(world) * areas)) / 1e9
+    water = eustasy.ice_water_column_m(world)
+    ice = float(np.sum(water * areas)) / 1e9
     other = float(eustasy.other_trapped_water_volume_m3(world, areas)) / 1e9
     ocean = float(eustasy.water_volume_for_sea_level(world, level)) / 1e9
     if world.ocean_water_volume_m3 != total:
         raise ValueError("total water changed")
     row = dict(year=year, level_m=level, ice_km3=ice, other_km3=other, ocean_km3=ocean,
                water_error_m=(math.fsum((ice, other, ocean)) * 1e9 - total) / lesson.AREA_M2, **diagnostics)
+    if globe is not None:
+        row["map"] = _map_frame(hydrology.display_cache(world), water, *globe)
     lesson.check_point(row, year, interval, total)
     return row
 
@@ -108,7 +146,10 @@ def _run(saved, total, ppm, interval):
     if world.ocean_water_volume_m3 != total:
         raise ValueError("settlement changed total water")
     eustasy.update_sea_level(world, partial_fill=True)
-    rows = [_snapshot(world, areas, 0, interval, total, {})]
+    globe = None
+    if interval == lesson.INTERVALS[0]:
+        globe = (eustasy.ice_water_column_m(world), _map_indices(cloud[0]))
+    rows = [_snapshot(world, areas, 0, interval, total, {}, globe)]
     fields = climate.compute_climate(
         world, *climate.grid_dimensions(world.climate_density), node_cloud=cloud, moisture_warm_start=False,
     )
@@ -116,7 +157,7 @@ def _run(saved, total, ppm, interval):
     for year in range(interval, lesson.END_YEAR + 1, interval):
         step = _advance(world, cloud, fields, interval)
         try:
-            rows.append(_snapshot(world, areas, year, interval, total, step))
+            rows.append(_snapshot(world, areas, year, interval, total, step, globe))
         except ValueError as error:
             raise ValueError(f"{ppm} ppm, {interval}-year intervals, year {year}: {error}") from error
     return {"mean_c": float(mean), "points": rows}
@@ -161,7 +202,7 @@ def build(raw_path, save_path, history_path):
         "settled_years": int(report["years"]), "rule": report["rule"],
     }
     data = {
-        "schema": 1, "prepared": datetime.now(timezone.utc).date().isoformat(),
+        "schema": 2, "prepared": datetime.now(timezone.utc).date().isoformat(),
         "engine_revision": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
         "source": source, "control": lesson.CONTROL, "pairs": experiment(saved, total),
     }

@@ -1,5 +1,6 @@
 """Two fixed-bed Earth experiments (#1436). The hosted process needs only the standard library."""
 
+import base64
 from datetime import date
 from functools import lru_cache
 import json
@@ -11,7 +12,10 @@ import re
 from . import lesson_dataset, lesson_water
 
 DATA_PATH = lesson_water.DATA_DIR / "ice_sea_lesson.json"
-MAX_BYTES = 64 * 1024
+MAX_BYTES = 1024 * 1024
+MAP_COLS, MAP_ROWS = 720, 360
+CHANGE_M = 10
+OCEAN, LAND, ICE, LAKE, RIVER, GAIN, LOSS = range(7)
 DENSITY = 4
 PPM = (400, 800)
 INTERVALS = (100, 250)
@@ -48,7 +52,7 @@ def _number(value) -> bool:
 def _provenance(data):
     source = data["source"]
     _require(data["fingerprints"].keys() == {"engine_input", "content"}, "unexpected verification record")
-    _require(type(data["schema"]) is int and data["schema"] == 1 and data["control"] == CONTROL, "unexpected controls")
+    _require(type(data["schema"]) is int and data["schema"] == 2 and data["control"] == CONTROL, "unexpected controls")
     _require(re.fullmatch("[0-9a-f]{40}", data["engine_revision"]), "invalid engine revision")
     _require(date.fromisoformat(data["prepared"]).isoformat() == data["prepared"], "invalid build date")
     _require(type(source["seed"]) is int and source["seed"] == 1 and source["node_density"] == DENSITY and source["climate_density"] == 4, "wrong Earth")
@@ -67,9 +71,22 @@ DIAGNOSTICS = {"ice_error_fraction", "capped_m3", "unresolved_m3", "marched_year
                "substeps", "lake_overflow_m3", "lake_residual_m3", "stranded_overflow_m3", "land_residual_m3"}
 
 
+def _check_map(encoded, year):
+    # Three bits of class and five of (run length - 1), row major from the north-west.
+    _require(isinstance(encoded, str), "missing globe")
+    runs = base64.b64decode(encoded, validate=True)
+    _require(sum((byte & 31) + 1 for byte in runs) == MAP_COLS * MAP_ROWS, "wrong globe size")
+    classes = {byte >> 5 for byte in runs}
+    _require({OCEAN, LAND}.issubset(classes) and max(classes) <= (LOSS if year else RIVER), "bad globe classes")
+
+
 def check_point(row, year, interval, total):
-    _require(row.keys() == (STOCKS | DIAGNOSTICS if year else STOCKS)
-             and all(map(_number, row.values())) and row["year"] == year, "invalid checkpoint")
+    keys = STOCKS | DIAGNOSTICS if year else STOCKS
+    if interval == INTERVALS[0]:
+        _check_map(row.get("map"), year)
+        keys = keys | {"map"}
+    _require(row.keys() == keys and all(_number(v) for k, v in row.items() if k != "map")
+             and row["year"] == year, "invalid checkpoint")
     stores = (row["ice_km3"], row["other_km3"], row["ocean_km3"])
     error = (math.fsum(stores) * 1e9 - total) / AREA_M2
     _require(min(stores) >= 0 and abs(error) <= 0.01 and math.isclose(error, row["water_error_m"], abs_tol=1e-12), "water inventory")
@@ -93,7 +110,9 @@ def _check_pair(pair, interval, opening, total):
                  "incomplete run")
         for index, row in enumerate(rows):
             check_point(row, index * interval, interval, total)
-        _require(rows[0] == opening, "different opening")
+        _require(all(rows[0][k] == opening[k] for k in STOCKS), "different opening")
+        if interval == INTERVALS[0]:
+            _require(rows[0]["map"] == opening["map"], "different opening globe")
     reference, warm = pair["400"], pair["800"]
     a, b = reference["points"][-1], warm["points"][-1]
     _require(warm["mean_c"] > reference["mean_c"] and b["ice_km3"] < a["ice_km3"]
@@ -130,7 +149,7 @@ def shared():
         logging.getLogger(__name__).exception("Cannot read ice and sea lesson")
         raise
     runs = {ppm: {"mean_c": run["mean_c"], "points": [
-        {k: v for k, v in row.items() if k in STOCKS - {"water_error_m"}} for row in run["points"]
+        {k: v for k, v in row.items() if k in (STOCKS - {"water_error_m"}) | {"map"}} for row in run["points"]
     ]} for ppm, run in data["pairs"]["100"].items()}
     return {"revision": data["engine_revision"], "prepared": data["prepared"],
-            "node_density": data["source"]["node_density"], "runs": runs}
+            "node_density": data["source"]["node_density"], "map_change_m": CHANGE_M, "runs": runs}

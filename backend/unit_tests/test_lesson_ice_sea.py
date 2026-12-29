@@ -1,11 +1,14 @@
 """Offline acceptance gates for #1436, without rerunning a millennium in a unit test."""
 
+import base64
 import hashlib
 import json
 from pathlib import Path
 import shlex
 import tarfile
+from types import SimpleNamespace
 
+import numpy as np
 import pytest
 
 from app import lesson_dataset, lesson_ice_sea as lesson
@@ -36,6 +39,7 @@ def test_prepared_runs_current_and_in_release_archive(tmp_path):
 
 
 @pytest.mark.parametrize("field,value", [
+    ("map", "!"), ("map", "AA=="),
     ("ice_error_fraction", 1.01e-6), ("capped_m3", 0.001), ("unresolved_m3", 1e-5),
     ("marched_years", 99), ("held_years", 1), ("substeps", 0), ("lake_overflow_m3", -1),
     ("stranded_overflow_m3", 1), ("land_residual_m3", -4e12),
@@ -135,3 +139,21 @@ def test_changing_earth_partition_inputs_invalidates_pair(monkeypatch, name):
     stamp = lesson.engine_input_fingerprint(ROOT)
     monkeypatch.setattr(Path, "read_bytes", changed)
     assert lesson.engine_input_fingerprint(ROOT) != stamp
+
+def test_globe_uses_local_ice_change_including_complete_loss(builder):
+    fields = SimpleNamespace(is_ocean=np.arange(7) == 0, is_river=np.arange(7) == 4,
+                             lake_depth=np.where(np.arange(7) == 3, 100.0, 0.0))
+    opening = np.array([0, 0, 20, 0, 0, 0, 10])
+    final = np.array([0, 0, 21, 0, 0, 10, 0])
+    sample = np.repeat(np.arange(7), 35)
+    runs = base64.b64decode(builder._map_frame(fields, final, opening, sample))
+    assert [b >> 5 for b in runs for _ in range((b & 31) + 1)] == sample.tolist()
+
+
+def test_maps_only_at_displayed_checkpoints():
+    data = lesson.load()
+    first, second = data["pairs"]["100"].values()
+    assert first["points"][0]["map"] == second["points"][0]["map"]
+    assert first["points"][-1]["map"] != second["points"][-1]["map"]
+    for run in data["pairs"]["250"].values():
+        assert all("map" not in point for point in run["points"])

@@ -508,10 +508,13 @@ def test_pair_has_only_recorded_stops(ice_sea_client):
     response = ice_sea_client.get(ICE_SEA_PATH)
     assert response.status_code == 200
     assert response.headers["cache-control"] == "public, max-age=3600"
+    assert len(response.content) <= lesson_ice_sea.MAX_BYTES
+    assert response.json()["map_change_m"] == lesson_ice_sea.CHANGE_M
     runs = response.json()["runs"]
     assert set(runs) == {"400", "800"}
     for ppm, run in runs.items():
         assert [row["year"] for row in run["points"]] == list(range(0, 1001, 100))
+        assert all(row["map"] for row in run["points"])
         assert run["points"][-1]["level_m"] == lesson_ice_sea.load()["pairs"]["100"][ppm]["points"][-1]["level_m"]
 
 
