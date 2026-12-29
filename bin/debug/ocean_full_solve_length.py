@@ -17,14 +17,13 @@ from __future__ import annotations
 import argparse
 import json
 import pickle
-import sys
 import time
 from pathlib import Path
 
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "backend"))
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+# Also puts `backend/` on the path, for the `app` imports below.
+from compare_ocean_reuse import score, solve_from
 
 
 def chain(records: list, variant: str) -> tuple[list, list[int]]:
@@ -73,8 +72,6 @@ def main() -> None:
     ap.add_argument("--sample", default="1,10,30,50,70,90,100,101,102,110", help="steps scored against the reference")
     ap.add_argument("--out", type=Path, required=True)
     args = ap.parse_args()
-
-    from compare_ocean_reuse import score, solve_from
 
     records = pickle.loads(args.capture.read_bytes())
     samples = [int(s) - 1 for s in args.sample.split(",") if int(s) <= len(records)]
