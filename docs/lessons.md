@@ -203,14 +203,18 @@ solved levels, since lake and river stores and ice occupying ocean space also ma
 
 ### Refresh and verify the pair
 
-From a clean checkout after setup, choose a saves directory and check the compute
-budget before each run. The targeted build keeps both saves and the settlement
+Run setup from a clean checkout after switching revisions. It refreshes the
+installed Rust extension used to build and settle Earth. Replaying a settled
+save alone cannot detect an older extension used during settlement.
+Choose a saves directory and check the compute budget before each run.
+The targeted build keeps both saves and the settlement
 history in its own subdirectory. Keep `ice-sea-inputs.json` alongside them.
 It binds all three files to the preparation fingerprint captured before the build.
 The scenario builder rejects a missing or stale record. A full release shares the initial Earth build and
 settlement with the water lesson. Add `--new-etopo` to refresh the NOAA grids.
 
 ```sh
+./bin/setup.sh
 SAVES="$HOME/Documents/Mantle-Bloom Saves"
 python3 bin/compute_budget.py check --run sim --gb 3
 backend/.venv/bin/python bin/debug/regenerate_lesson_worlds.py --only ice-sea --saves-dir "$SAVES"
