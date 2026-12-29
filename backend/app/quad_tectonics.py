@@ -44,6 +44,7 @@ import numpy as np
 from scipy.sparse import csr_matrix
 from scipy.sparse.csgraph import breadth_first_order, connected_components
 
+from . import volcano_sources
 from . import (
     collision_polarity,
     contact_fronts,
@@ -2277,6 +2278,7 @@ def _open_rift(
     hm = plate.collect("mantle_lithosphere_thickness_m")
     codes = plate.collect("crust_type_code")
     is_volcano = plate.collect("is_volcano")
+    sources = volcano_sources.history({"is_volcano": is_volcano, "volcano_sources": plate.collect("volcano_sources")})
     remaining = plate.collect("volcano_active_years_remaining")
     elevation = plate.collect("elevation")
     reason = plate.collect("elev_change_reason")
@@ -2313,6 +2315,7 @@ def _open_rift(
         # rifted cells live, so it is never booked here: only the retained share
         # a melting donor's reset column destroys books to `reset_m3`.
         melt_donors = donors[melting]
+        sources[melt_donors] |= volcano_sources.MELT
         for source, values in (("plume_head", plateau), ("arc", arc)):
             if np.any(melt_donors):
                 reset_volume = float(np.dot(values[melt_donors] * ratio[melting], areas[melt_donors]))
@@ -2409,7 +2412,12 @@ def _open_rift(
         continental_ledger.record(
             world, "rift_thinned_m3", float(np.dot(removed, cell_area))
         )
-    _ignite_early_rift_volcanoes(world, plate.plate_id, rng_index, sub_volcano, sub_remaining, ~melting & (stretch_share < 0.5))
+    # This ignition records a mostly magmatic opening, not a thinning
+    # threshold crossing like the column pass (#1415).
+    opening = ~melting & (stretch_share < 0.5)
+    _ignite_early_rift_volcanoes(world, plate.plate_id, rng_index, sub_volcano, sub_remaining, opening)
+    sources[rifted[melting]] |= volcano_sources.MELT
+    sources[rifted[opening]] |= volcano_sources.OPENING
     # A rifted cell that melts through resets, like a melted donor.
     if np.any(melting):
         for source, cell_values in (("plume_head", cell_plateau), ("arc", cell_arc)):
@@ -2437,6 +2445,7 @@ def _open_rift(
         mantle_lithosphere_thickness_m=hm,
         crust_type_code=codes,
         is_volcano=is_volcano,
+        volcano_sources=sources,
         volcano_active_years_remaining=remaining,
         elevation=elevation,
         elev_change_reason=reason,

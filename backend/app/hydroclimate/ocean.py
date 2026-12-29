@@ -305,10 +305,13 @@ def solve_ocean_spinup(
     cfl_safety: float = 0.4,
     params: OceanParams = DEFAULT_OCEAN_PARAMS,
     initial_sst_c: np.ndarray | None = None,
+    initial_eta_m: np.ndarray | None = None,
+    initial_u_n: np.ndarray | None = None,
     deep_temp_c: np.ndarray | None = None,
     include_surface_velocity: bool = True,
 ) -> OceanState:
-    """Spin up the Rust ocean solver from rest under steady wind and equilibrium SST."""
+    """Integrate the Rust ocean solver under steady wind and equilibrium SST, from rest unless an
+    initial state is given."""
     solver = create_ocean_solver(mesh, params)
     solver.set_wind_cells(
         np.ascontiguousarray(wind_east, dtype=np.float64),
@@ -319,6 +322,11 @@ def solve_ocean_spinup(
     if deep_temp_c is not None:
         solver.set_deep_temp(np.ascontiguousarray(deep_temp_c, dtype=np.float64))
     solver.set_sst(eq if initial_sst_c is None else np.ascontiguousarray(initial_sst_c, dtype=np.float64))
+
+    if initial_eta_m is not None:
+        solver.set_eta(np.ascontiguousarray(initial_eta_m, dtype=np.float64))
+    if initial_u_n is not None:
+        solver.set_u_n(np.ascontiguousarray(initial_u_n, dtype=np.float64))
 
     total_s = float(days) * SECONDS_PER_DAY
     dt_s = float(solver.max_stable_dt(cfl_safety))

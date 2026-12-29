@@ -4073,14 +4073,13 @@ def list_volcanoes(world_id: str) -> dict:
     session = _session_or_404(world_id)
     with session.lock:
         world = _require_world(session)
-        collected = plates.collect_all_points(world.plates)
-        if collected is None:
-            return {"elapsed_years": world.elapsed_years, "volcanoes": []}
-        points, _elev, _owner = collected
-        visible, active = plates.collect_all_volcano_display(world.plates)
+        snapshot = [plates.ReadOnlyPlate(p) for p in world.plates]
+        points, live = plates.gather_node_positions(snapshot)
+        visible, active, histories = plates.volcano_inspection(live)
         idx = np.flatnonzero(visible)
         volcanoes = [
-            {"position": _round_coords(points[i]), "active": bool(active[i])}
+            {"position": _round_coords(points[i]), "active": bool(active[i]),
+             "provenance": plates.volcano_sources.describe(histories[i])}
             for i in idx
         ]
         return {"elapsed_years": world.elapsed_years, "volcanoes": volcanoes}

@@ -393,7 +393,7 @@ def test_moisture_uses_connected_ocean_and_solved_sst(monkeypatch):
     captured = []
 
     def solved(world, seasonal, *, effective_tilt_deg, cooling_c, spectral_gain, height, width,
-               tidal_diffusivity_m2_s):
+               tidal_diffusivity_m2_s, reuse):
         lat_deg = climate._build_grid(height, width)[0]
         row = climate.compute_heating_index(lat_deg, effective_tilt_deg, 1.0)
         baseline = climate.compute_ocean_temperature_baseline(

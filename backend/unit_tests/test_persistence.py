@@ -749,7 +749,7 @@ def test_volcano_marker_round_trips_and_absent_field_v5_defaults_false():
     with zipfile.ZipFile(io.BytesIO(raw_absent)) as zf:
         manifest = json.loads(zf.read("manifest.json"))
     for p_meta in manifest["plates"]:
-        assert "volcano_marker" not in p_meta.get("fields", {})
+        assert "volcano_marker" not in dict(p_meta["_fields"]["__dict__"])
     absent = persistence.load_world_bytes(raw_absent)
     for old, new in zip(world.plates, absent.plates):
         assert not np.any(new.collect("volcano_marker"))
@@ -1886,3 +1886,24 @@ def test_combined_melt_and_tidal_changes_rebuild_once(monkeypatch):
     world.climate_cache = SimpleNamespace(forcing=_tidal_forcing(0.0, convention=2))
     persistence._restore_incompatible_planet_climate_cache(world)
     assert len(seen) == 1
+
+
+def test_volcano_source_profiles_and_unclassified_legacy_flags():
+    from app import plates
+    from .quad_fixtures import quad_plate
+
+    plate = quad_plate(1, columns=range(2), is_volcano=True, volcano_marker=True)
+    world = World(seed=2, plates=[plate])
+    for raw in (pickle.dumps(world), persistence.save_world_bytes(world)):
+        loaded = persistence.load_world_bytes(raw)
+        assert plates.volcano_provenance(loaded.plates, 0) == {"marker": ["unknown"], "vent": ["unknown"]}
+
+    plate.set_fields_on_plate(volcano_sources=np.array([3 | 64, 2 | 8 | 16]))
+    for save in (persistence.save_world_bytes, persistence.save_exact_bytes, persistence.save_compact_bytes):
+        loaded = persistence.load_world_bytes(save(world))
+        assert plates.volcano_provenance(loaded.plates, 0) == {
+            "marker": ["continental_arc", "hotspot_tail"], "vent": ["unknown"],
+        }
+        assert plates.volcano_provenance(loaded.plates, 1) == {
+            "marker": ["hotspot_tail"], "vent": ["decompression_melting", "early_rift"],
+        }

@@ -96,6 +96,12 @@ opened on an older build whose `SURFACE_FIELDS` registry does not know the field
 operations index `SURFACE_FIELDS[name]`); rolling back requires either keeping the field
 registered or explicitly dropping it on load.
 
+**Ocean memory.** Issue #1421 added `ClimateFields.ocean_memory`, the last ocean solution and
+the inputs of the last full solve, so a reload continues the same refresh schedule. A save from
+before it loads with `None`, and its first step solves the ocean in full. Compact saves omit the
+climate cache and rebuild it with a full solve, so their first steps only approximate an
+uninterrupted run.
+
 **Contact fronts and slab ribbons.** RFC 0023 Phase 1a (#1174) added `World.contact_fronts`,
 `World.slab_ribbons`, `World.slab_inventory`, `World.slab_ledger`, `World.warmup_centres`,
 `World.slab_memory` (default `False`), `World.slab_diagnostics` (default `False`),
@@ -448,6 +454,14 @@ and small containers, one entry per plate (header scalars, cell keys, frames, an
 `SURFACE_FIELDS` arrays), and packed ragged array columns for dataclass lists (fault
 traces, magma parcels, quakes). Anything else in a world fails the save loudly instead
 of being dropped silently.
+
+All three profiles preserve the optional `volcano_sources` uint8 array (#1415).
+Bits 0–2 record continental arc, hotspot tail and unknown marker history.
+Bits 3–6 record decompression melting, early rift ignition, magmatic opening and
+unknown vent history. Missing arrays on v5 or pickle loads default to zero.
+`volcano_sources.history` gives each existing flag with no evidence its own unknown
+bit before inspection, a new observation or a union with known history. When both
+inputs lack the array the flags alone still encode unknown. No format bump is needed.
 
 Three profiles share the codec with different drop sets. The default
 (`save_world_bytes` -- what File > Save, checkpoints and diagnostics write) drops

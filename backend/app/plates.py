@@ -17,6 +17,7 @@ import numpy as np
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 
+from . import volcano_sources
 from . import ellipse, geometry, healpix_grid, node_sampling
 from . import elevation_lines
 from .elevation_lines import (
@@ -828,6 +829,48 @@ def collect_all_channel_width(plate_list: list[Plate]) -> np.ndarray:
     of a channel's depth actually incises the hillshade relief (`_hillshade_for_world`) -- a
     channel too narrow for either purpose reads as a barely-there creek instead."""
     return _collect_all(plate_list, "channel_width")
+
+
+@dataclass
+class ReadOnlyPlate:
+    """Avoid materialising unwritten sparse fields in the next save (#1318)."""
+
+    plate: Plate
+
+    def __getattr__(self, name):
+        return getattr(self.plate, name)
+
+    def collect(self, name):
+        storage = getattr(self.plate, "_fields", None)
+        if storage is None or name in storage:
+            return self.plate.collect(name)
+        spec = self.plate.field_metadata()[name]
+        return np.full(self.plate.node_count(), spec.default, dtype=spec.dtype)
+
+    def all_points_and_elevation(self):
+        storage = getattr(self.plate, "_fields", None)
+        if storage is not None and "elevation" not in storage:
+            return self.plate.surface_nodes().world_xyz, self.collect("elevation")
+        return self.plate.all_points_and_elevation()
+
+
+def volcano_inspection(plate_list):
+    """Collect flags once for both the activity masks and the source histories."""
+    fields = {name: _collect_all(plate_list, name) for name in ("is_volcano", "volcano_marker", "volcano_sources")}
+    visible, active = volcano_display_masks(
+        fields["is_volcano"], fields["volcano_marker"], collect_all_volcano_active_years_remaining(plate_list),
+    )
+    return visible, active, volcano_sources.history(fields)
+
+
+def volcano_provenance(plate_list, node: int) -> dict[str, list[str]]:
+    """Read the selected node only, never combining a group of nearby flags."""
+    for plate in plate_list:
+        if node < plate.node_count():
+            fields = {name: plate.collect(name)[node:node + 1] for name in ("is_volcano", "volcano_marker", "volcano_sources")}
+            return volcano_sources.describe(volcano_sources.history(fields)[0])
+        node -= plate.node_count()
+    raise IndexError(node)
 
 
 def collect_all_is_volcano(plate_list: list[Plate]) -> np.ndarray:

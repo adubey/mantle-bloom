@@ -35,6 +35,7 @@ from typing import Callable, Iterator, Mapping, Sequence
 import numpy as np
 from scipy.spatial import cKDTree
 
+from . import volcano_sources
 from . import geometry
 from .elevation_lines import (
     CRUST_TYPE_CONTINENTAL,
@@ -902,6 +903,10 @@ class PlateWithSparseQuadPatch(Plate):
             if name == "crust_type_code" and winner == inherited:
                 return 0
             return winner
+        if spec.remap_class == RemapClass.BITSET:
+            if name == "volcano_sources":
+                values = volcano_sources.history(all_fields)
+            return np.bitwise_or.reduce(values)
         if spec.remap_class == RemapClass.BOOLEAN_PROVENANCE:
             return bool(np.any(values))
         if spec.remap_class == RemapClass.COUNTDOWN:
