@@ -280,8 +280,8 @@ volume, in-memory when no database path is configured). `auth.AuthMiddleware` si
 CORS middleware and checks every request before routing:
 
 - `GET /` from someone who isn't the admin or a `paid` user redirects to `/view`, the
-  logged-out/free page (the frontend's `main.tsx` renders `Viewer.tsx` there and `App.tsx`
-  everywhere else).
+  logged-out/free page. The frontend's `main.tsx` renders `Viewer.tsx` at `/view`, `App.tsx`
+  at `/`, and separate classroom and mountain-range pages at their own paths.
 - Every `/worlds/{world_id}/*` route answers `401` to signed-out callers, including direct
   API calls. Signed-in `free` users (including downgraded or past-due accounts) may only list
   their own worlds (`GET /worlds`) and export their own `.bloom` saves
@@ -310,21 +310,31 @@ and there are no proxy headers (`Forwarded`, `Via`, any `X-Forwarded-*`, `X-Real
 neither needs login. The OAuth flow uses PKCE and a signed, short-lived `state` cookie.
 
 Google sign-in makes signed-in free users (#929). Google is currently the only general
-user sign-in provider; the other providers in #560 remain deferred. Its callback,
+user sign-in provider; the other providers in #560 remain deferred. The OAuth state may
+carry the allowed return path `/teacher`; otherwise the callback returns to `/view`. Its callback,
 `/auth/google/callback`, finds or creates the row in the user store (`users.py`) for the
 Google account, keyed by Google's `sub`, and sets the same `mb_session` cookie with a
 different payload: `{user, via, exp}`, where `user` is the store's user ID. Admin is read
 only from `uid`, which only the GitHub callback writes, so a Google session is never the
 admin: as a `free` user, it gets `403` from mutating or non-export `/worlds/*` routes (while
 able to list and export its own preserved worlds if downgraded, #1022) and the same guest step
-allowance as a signed-out visitor. `auth.signed_in_user` looks the user up in the store on each call, so
-a session ends when its user is gone. Each Google sign-in refreshes the verified address
+allowance as a signed-out visitor. `auth.signed_in_user` looks the user up in the store on
+each call; when the row is absent, that lookup fails. Since the signed cookie carries a
+numeric user ID rather than Google's subject, a replacement database can reuse that ID and
+make an old cookie resolve to a different account; see [database recovery](hosting.md#persistent-user-data-and-database-recovery).
+Each Google sign-in refreshes the verified address
 or clears it when verification is missing. For a verified address, the signed session carries Google's subject ID.
 For classroom email, `auth.google_session_email` matches that subject and the current user
 against the same identity row. Older sessions need another sign-in to email a QR. Nothing links accounts across providers yet. Sign-in and the simulator
 share one store per process (`users.shared_store`); on Railway the front process and its
 worker are separate processes, so they share users only through the SQLite file at
 `MANTLE_BLOOM_USER_DB_PATH`.
+
+`active` and `trialing` are the paid entitlement statuses. `past_due` and `incomplete`
+remain free but can manage a subscription in the Polar portal; checkout also refuses those
+statuses so the user can resolve the existing subscription. Other or absent statuses allow a
+new checkout, but the redirect itself grants no access. Accepted, non-stale subscription
+webhooks update the cached status used by authorization.
 
 Most route and auth settings are read from the environment on each request. The user-store
 path is read once when each process opens its store; changing it requires a restart, and the
@@ -564,6 +574,13 @@ Only successful restores count toward the active limit. The worker persists exce
 runs as stopped with their saved step size. When more summaries need rebuilding than
 there are slots, the hosted worker finishes recovery in the background. Health
 checks remain responsive, ordinary requests return `503` and idle retirement waits.
+
+Subscription checks gate new requests; they do not stop a `WorldRunner` already recorded as
+running. If an owner loses paid status, Play continues and the saved run status resumes after
+restart. Existing publication also remains unchanged. The former owner cannot call Stop,
+unpublish or delete while free; an admin must intervene, or the owner can regain those controls
+when paid access returns. Downgrade preserves the owner's ownership rows, so those records do
+not become unowned or count against the admin's record allowance.
 
 `WorldRegistry.pin` counts resident worlds and incoming reservations against
 `MANTLE_BLOOM_MAX_WORLDS`. A reader holds the session lock or a request pin.

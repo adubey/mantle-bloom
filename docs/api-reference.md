@@ -46,11 +46,14 @@ a world. An unusable volume fails startup or returns `503`. [Hosting](hosting.md
   `/`. Otherwise it redirects to `/login?error=...` without a session.
 - `GET /auth/google`: starts Google sign-in (authorization code with PKCE, scope
   `openid email profile`), with its own signed `state` cookie. Redirects to
-  `/login?error=unconfigured` when no Google client is configured. Google is currently the
+  `/login?error=unconfigured` when no Google client is configured. An optional `next=/teacher`
+  return path is accepted and signed into state; all other values fall back to `/view`.
+  Google is currently the
   only general user sign-in provider; additional providers from #560 are deferred.
 - `GET /auth/google/callback`: checks `state`, exchanges the code and reads the account
   from Google's userinfo endpoint. It finds or creates the store user for that account,
-  sets a session cookie for it and redirects to `/view`. This session is never the admin
+  sets a session cookie for it and redirects to `/view` or the allowed `/teacher` return
+  path. This session is never the admin
   (#929).
 - `POST /logout`: clears the session cookie and redirects (`303`) to `/view`.
 - `GET /auth/session`: `{"admin": bool, "local": bool, "login": str | null,
@@ -83,22 +86,30 @@ Resend has accepted the request at this point. Delivery may still fail.
 
 ## Billing routes
 
+`active` and `trialing` subscriptions grant paid access. `past_due` and `incomplete` accounts
+remain free but may manage their subscription through the portal; checkout also returns `409`
+for those statuses. Other or absent statuses can start a fresh checkout. A checkout redirect
+does not grant access; accepted, non-stale Polar subscription webhooks update the cached user
+status that drives entitlement.
+
 - `POST /billing/checkout`: requires a signed-in `UserStore` session (`401` otherwise).
   Creates a Polar checkout session with `external_customer_id` set to the store `user_id`
   and returns `{"url": str}`. Returns `409` if the user already has a subscription with
   status `active`, `trialing`, `past_due`, or `incomplete`; `403` for a cross-site request;
-  `502` when Polar fails or returns no checkout URL; and `503` when billing is unconfigured.
+  `502` when Polar fails or returns no checkout URL; and `503` when the access token,
+  webhook secret, or product ID is missing, or `POLAR_ENVIRONMENT` is invalid.
 - `POST /billing/portal`: requires a signed-in `UserStore` session (`401` otherwise).
   Creates a Polar customer portal session for `external_customer_id` and returns
   `{"url": str}`. Returns `409` when no manageable subscription exists, `403` for a
-  cross-site request, `502` when Polar fails or returns no portal URL, and `503` when billing
-  is unconfigured.
+  cross-site request, `502` when Polar fails or returns no portal URL, and `503` when the
+  access token, webhook secret, or product ID is missing, or `POLAR_ENVIRONMENT` is invalid.
 - `POST /billing/webhook`: verifies Polar's Standard Webhooks signature headers
   (`webhook-id`, `webhook-timestamp`, `webhook-signature`) against `POLAR_WEBHOOK_SECRET` and
   syncs subscription lifecycle events for `POLAR_PRODUCT_ID` into
   `UserStore.set_subscription(...)`. Returns `400` for invalid payloads, `403` for invalid
   or missing signatures, `202` when an event is accepted or ignored, and `503` when the
-  webhook secret or product ID is unset. All these JSON routes can also return `413` when the shared request body
+  webhook secret or product ID is unset. All these JSON routes can also return `413` when the
+  shared request body
   cap is exceeded (32 MiB; see [body cap](architecture.md#request-body-cap-backendappbody_limitpy)).
 
 ## Public viewer routes
@@ -106,11 +117,16 @@ Resend has accepted the request at this point. Delivery may still fail.
 Open to anyone, for the logged-out `/view` page (#373). See
 [architecture.md#public-viewer](architecture.md#public-viewer).
 
+Public world state, long polling, rendering, overlays, and guest steps use the same visibility
+rule: explicitly public worlds are visible; an unowned private world is visible only while
+running; a private user-owned world stays hidden while running. The hosted preview and warm
+routes below require an explicitly public world.
+
 - `GET /public/worlds` lists every generated public world, plus generated worlds with no
   owner whose run loop is on, so anyone can watch an admin/legacy private planet while it is
   stepping (#597): `{"worlds": [{"world_id", "name",
-  "running", "is_default", "revision", "seed", "elapsed_years"}]}`. A private world drops back
-  out of the list when its run stops. `is_default` marks the owner's one
+  "running", "is_default", "revision", "seed", "elapsed_years"}]}`. An unowned private
+  world drops back out of the list when its run stops. `is_default` marks the owner's one
   default world (#755), which `/view` opens on before any other heuristic. Private paid-owned
   worlds remain private.
 - `GET /public/worlds/{world_id}/world`: `{"name", "world": {"revision", "seed", "elapsed_years"},
@@ -126,14 +142,14 @@ Open to anyone, for the logged-out `/view` page (#373). See
   name the running trace span (#801); `group` is null for a progress line from a step that
   runs no spans. `progress_seq` is a cursor that moves on every phase change; send it back
   as `progress=<seq>` with the next long poll so a change landing between two polls
-  answers at once. `404` for a private,
-  unknown, or still-empty world -- the listing never advertises the other cases.
+  answers at once. `404` for a world that is not public under the visibility rule above,
+  unknown, or still-empty.
 - `GET /public/worlds/{world_id}/world?after=<revision>`: the same response, but held open until the world's
   revision differs from `after`, or for at most 25 s (then answered with the unchanged
   world). Viewers poll this to pick up steps that other viewers or the owner take. The poll
   also answers early when a guest step publishes new progress without a new revision yet,
   so the wait progress bar moves mid-step (#653), and on an owner rename or visibility change.
-  A world that went private during the wait answers `404`.
+  A world that becomes invisible under the visibility rule during the wait answers `404`.
 - `GET /public/worlds/{world_id}/render?view=elevation|biome|combined&width=&height=`: the public viewer's server-drawn surface map, always
   Eckert IV in the world's shared view and orientation (below) -- a `view` naming another
   viewer view is answered with the shared one, not a render of its own -- with width and
@@ -147,7 +163,7 @@ Open to anyone, for the logged-out `/view` page (#373). See
   canonical image is also written through to `viewer_image.json` beside its checkpoint:
   a cold in-memory cache (a restart) is served that file, key-checked against the published
   seed and age, without re-rendering. `400` for
-  any other view or size, `404` before a world exists, `503` if a render is needed and the
+  any other view or size, `404` for an invisible or still-empty world, `503` if a render is needed and the
   owner holds the world for more than 10 s.
 - `GET /public/worlds/{world_id}/overlay?layer=<layer>&width=&height=`: one map overlay layer
   (#1132; `public_view.GUEST_OVERLAY_LAYERS`, the same names as the `*Layer` overlays of
@@ -158,13 +174,14 @@ Open to anyone, for the logged-out `/view` page (#373). See
   once per revision into the world's `RenderCache`, in a store of its own capped at one entry per
   layer, so overlays never evict the map image and no combination of layers is ever cached;
   nothing is pre-rendered, since overlays start off. `400` for any other layer or an oversize
-  image, `404` for a private or unknown world, `503` if a render is needed and the owner holds
+  image, `404` for an invisible or unknown world, `503` if a render is needed and the owner holds
   the world for more than 10 s, or too many public renders are already waiting.
 - On the hosted entry point, `GET /public/worlds/{world_id}/preview.png` with `revision`,
   `view`, and comma-separated `rotation` returns the committed canonical PNG.
-  A missing snapshot, mismatched presentation, or private world returns `404`.
-  `POST /public/worlds/{world_id}/warm` returns `202` and starts or joins a background
-  restore for the selected public world.
+  A missing snapshot, mismatched presentation, or world that is not explicitly public returns
+  `404`. `POST /public/worlds/{world_id}/warm` requires an explicitly public world and returns
+  `202`; it starts or joins a background restore unless the shared warm cooldown is active,
+  in which case it can be a no-op.
 - `POST /public/worlds/{world_id}/step` with `{"revision": str}`, the revision the viewer is showing: advances
   the world by 10,000 years and returns `{"world": {...}, "computed": bool, "steps_remaining"}`.
   Only a request that runs the step (`computed: true`) uses up allowance, and the response then
@@ -175,7 +192,7 @@ Open to anyone, for the logged-out `/view` page (#373). See
   computed (#653). `429` when a
   computation is needed but the allowance is spent, `503` while the owner is using the world
   past that window,
-  `404` for a private, unknown, or still-empty world.
+  `404` for a world that is not public under the visibility rule above, unknown, or still-empty.
 
 ## Lesson routes
 
@@ -592,7 +609,9 @@ Play and Stop (#375, see [architecture.md#run-and-checkpoint](architecture.md#ru
 between steps, until a `running: false` request (or a failed step) stops it. Omit
 `step_years` to keep the current size; changing it while running applies from the next step.
 Stop takes effect before the next step; a step already under way finishes. The status
-survives a restart when checkpointing is configured. `400` for a `step_years` that isn't a
+survives a restart when checkpointing is configured. A downgraded owner gets `403` on Stop
+but their existing Play session continues and can resume after restart; only an admin or an
+owner whose paid access has returned can stop it. `400` for a `step_years` that isn't a
 positive number, `404` for `running: true` with no world, `500` if the status took effect but
 couldn't be saved to the checkpoint (it's retried with the next world checkpoint; until then a
 restart would go back to the previously saved status). `step_years` gets the same validation as
@@ -1853,8 +1872,7 @@ finds a tile's neighbors from it.
 These routes are admin-only in the full local/desktop app. The hosted entry point does not
 proxy `/range/api/*`, so they are unavailable on the hosted service, including to its owner.
 
-Owner-only when available in the local/desktop app. One range per process, in memory (see
-[mountain-range.md](mountain-range.md)).
+One range per process, in memory (see [mountain-range.md](mountain-range.md)).
 
 | Route | Body | Returns |
 |---|---|---|

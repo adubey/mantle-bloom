@@ -24,13 +24,14 @@ The service is a small hosted deployment with three access levels (see
   worlds (#953, #1022). If a subscription ends or becomes past due, those worlds are preserved
   and the user can list and export them, but cannot continue to manage them. An already-running
   Play session keeps running and can resume after restart; an existing public setting also
-  remains. The owner cannot stop, unpublish or delete it after downgrade. An admin must stop
-  the run or change its publication, and a run continues to occupy an active-world slot until
-  stopped. GitHub remains the admin login; Google is the only general user sign-in provider currently configured. The
+  remains. The owner cannot stop, unpublish or delete it while free. An admin can intervene;
+  the owner regains control if paid access is restored. A run continues to occupy an
+  active-world slot until stopped. GitHub remains the admin login; Google is the only general
+  user sign-in provider currently configured. The
   other providers scoped in #560 remain a follow-up.
 - One simulation worker owns the registry and writes the index, world checkpoints,
   run status and previews to the Railway volume. Each paid user has a separate allowance
-  for saved records. The admin's allowance counts worlds without a paid owner. Both
+  for saved records. The admin's allowance counts unowned records. Both
   allowances currently use the number configured by `MANTLE_BLOOM_MAX_WORLDS`.
 - The same setting limits the **total number of active worlds in RAM** across all users
   (#1024). Railway sets it to 2 in `.railway/railway.ts`. The application default is 4.
@@ -290,9 +291,10 @@ scaling to multiple replicas.
 ### Polar subscription billing
 
 Polar handles paid subscriptions (#945), updating `UserStore` via signed webhooks so
-signed-in users can upgrade and manage their subscription from `/view`. Billing is off
-(and remote billing routes fail closed with `503`) until all three required variables are
-set:
+signed-in users can upgrade and manage their subscription from `/view`. Checkout and portal
+require a Polar access token, webhook secret, product ID, and a valid `POLAR_ENVIRONMENT`
+(`sandbox` or `production`, default `production`). Webhook processing has a separate configuration check:
+it requires the webhook secret and product ID, but not the access token or a valid environment.
 
 1. Create a recurring product in Polar (sandbox or production) and a webhook endpoint
    pointing at `https://<service-domain>/billing/webhook` subscribed to subscription
@@ -307,7 +309,15 @@ set:
    subscription state survives restarts. Local/desktop loopback mode remains unlocked with no
    Polar configuration required.
 
-`active` and `trialing` are paid entitlements. A cancellation event remains `active` until
+`active` and `trialing` are paid entitlements. `past_due` and `incomplete` remain free but
+can use the customer portal to recover or manage a subscription; checkout returns `409` for
+all four portal-manageable statuses. Other or absent statuses allow a fresh checkout. A
+checkout redirect alone does not grant paid access; accepted, non-stale subscription webhooks
+update the cached status. Clearing the webhook secret suspends updates and also makes checkout
+and portal return `503`. If only the access token is missing or the environment is invalid,
+checkout and portal return `503` while signed webhooks can still update access.
+
+A cancellation event remains `active` until
 Polar sends `subscription.revoked` at period end; the app does not independently expire
 access from `current_period_end`. If a revocation webhook is missed, cached paid access can
 remain until a later event or operator correction. Billing being configured in Railway does
@@ -323,11 +333,15 @@ only proves the volume is writable; it does not prove the process opened the int
 database.
 
 If the database path is wrong or the file is lost, keep the service stopped and restore the
-original database before restarting. Starting with a missing file creates a new empty database;
-the worker can then resume saved Play runs without their ownership rows. An unowned private
-running world may become visible to public viewer routes. Do not restart until the original
-database is restored, or, if it cannot be recovered, until saved runs are prevented from
-resuming and ownership and publication have been reconciled.
+original database before restarting. Use the platform's supported volume backup or copy
+method while the service is stopped; this repository does not provide a SQLite backup command.
+Starting with a missing file creates a new empty database; the worker can then resume saved
+Play runs without their ownership rows. An unowned private running world may become visible to
+public viewer routes. Do not start the worker with saved Play statuses still set to running if
+the database cannot be restored: while the service is stopped, preserve a copy of the volume
+and set affected `worlds/<world_id>/run_status.json` files to `running: false` before startup.
+Keep the service unavailable to users until world ownership and publication have been
+reconciled or restored.
 
 An empty replacement database can reuse numeric user IDs. Existing Google session cookies
 identify users by that ID, and Polar uses its string form as `external_customer_id`, so a stale
