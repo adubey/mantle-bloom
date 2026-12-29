@@ -58,6 +58,7 @@ def advance(world, cloud, fields, years):
         "ice_error_fraction": float(residual),
         "guard_nodes": int(ledger.capped_nodes),
         "substeps": march["substeps"],
+        "unresolved_drainage_km3": round(float(hydro.glacier_drainage.unresolved_m3) / 1e9, 3),
         **{key + "_ice_km3": round(float(getattr(ledger, key + "_m3")) / 1e9, 2)
            for key in ("accumulation", "surface_melt", "basal_melt", "calved", "overflow", "capped")},
     }
