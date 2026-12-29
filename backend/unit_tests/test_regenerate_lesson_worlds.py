@@ -92,6 +92,7 @@ def test_follow_up_names_the_saves_to_keep():
     text = regen.follow_up(["earth"], Path("saves"))
     assert "earth-etopo2022.bloom" in text and "earth-etopo2022-settled.bloom" in text
     assert "made-up" not in text
+    assert "npm run test:lessons" in regen.follow_up(["ice-sea"], Path("saves"))
 
 
 def _melting_tree(tmp_path):

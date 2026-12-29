@@ -6,6 +6,7 @@ Run it when the Earth ETOPO map changes, or when an engine change asks for the w
   python3 bin/compute_budget.py check --run sim --gb 3
   backend/.venv/bin/python bin/debug/regenerate_lesson_worlds.py              # everything
   backend/.venv/bin/python bin/debug/regenerate_lesson_worlds.py --new-etopo  # download ETOPO again first
+  backend/.venv/bin/python bin/debug/regenerate_lesson_worlds.py --only ice-sea
   backend/.venv/bin/python bin/debug/regenerate_lesson_worlds.py --only made_up
   backend/.venv/bin/python bin/debug/regenerate_lesson_worlds.py --only melting
   backend/.venv/bin/python bin/debug/regenerate_lesson_worlds.py --dry-run    # print the steps, run nothing
@@ -241,8 +242,8 @@ def follow_up(planets: list[str], saves: Path) -> str:
         lines.append(f"  keep the input saves, settlement record and fingerprint file in {saves / ICE_SEA}")
     if _water(planets):
         tests += ["unit_tests/test_lesson_water.py", "unit_tests/test_lesson_water_map.py"]
-    lines.append(f"  cd backend && .venv/bin/python -m pytest {' '.join(tests)}")
-    lines.append("  cd frontend && npm test   # text or tests that quote the old numbers fail here")
+    lines.append(f"  (cd backend && .venv/bin/python -m pytest {' '.join(tests)})")
+    lines.append("  (cd frontend && npm run test:lessons)")
     lines.append("  review `git diff`, then commit the datasets and pictures together")
     return "\n".join(lines)
 
