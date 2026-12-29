@@ -101,10 +101,10 @@ describe("teacher page", () => {
     assert.match((await screen.findByRole("alert")).textContent ?? "", /Check your inbox/);
   });
 
-  it("offers a fresh Google login for old sessions", async () => {
+  for (const status of [401, 403]) it("offers a fresh Google login for status " + status, async () => {
     await openQr(true, new Response(JSON.stringify({
-      code: "google_sign_in_required", detail: "Please sign in again.",
-    }), { status: 403 }));
+      code: status === 403 ? "google_sign_in_required" : undefined, detail: "Please sign in again.",
+    }), { status }));
     fireEvent.click(screen.getByText("Email me the QR"));
     const link = await screen.findByRole("link", { name: "Sign in with Google" });
     assert.match(link.getAttribute("href") ?? "", /\/auth\/google\?next=\/teacher$/);

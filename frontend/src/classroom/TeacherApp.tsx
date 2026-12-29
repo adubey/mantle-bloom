@@ -68,7 +68,7 @@ function EmailQrButton({ id, available }: { id: string; available: boolean }) {
       {state === "submitted" && <span role="status">Email submitted. Check your Google account’s inbox.</span>}
       {state instanceof ClassRequestError && (
         <span role="alert" className="class-error">
-          {state.message} {state.code === "google_sign_in_required" &&
+          {state.message} {(state.status === 401 || state.code === "google_sign_in_required") &&
             <a href={`${API_BASE}/auth/google?next=/teacher`}>Sign in with Google</a>}
         </span>
       )}

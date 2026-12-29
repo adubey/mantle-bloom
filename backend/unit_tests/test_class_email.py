@@ -23,6 +23,7 @@ def test_requires_a_trusted_origin_and_fixed_sender(monkeypatch):
     for url in ("", "http://example.com", "https://", "https://a@b.com", "https://a.com?x", "https://a.com/x"):
         assert not class_email.configured(url)
     origin = "https://mantle-bloom.com"
+    monkeypatch.setenv("MANTLE_BLOOM_EMAIL_FROM", " noreply@mantle-bloom.com ")
     assert class_email.configured(origin)
     monkeypatch.setenv("RESEND_API_KEY", "Bearer secret")
     assert not class_email.configured(origin)

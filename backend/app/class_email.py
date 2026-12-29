@@ -21,7 +21,7 @@ def configured(public_url: str) -> bool:
     key = os.environ.get("RESEND_API_KEY", "").strip()
     return (
         bool(key) and key.isascii() and key.isprintable() and " " not in key
-        and os.environ.get("MANTLE_BLOOM_EMAIL_FROM") == _SENDER
+        and os.environ.get("MANTLE_BLOOM_EMAIL_FROM", "").strip() == _SENDER
         and len(public_url) <= 261
         and re.fullmatch(r"https://(?:(?!-)[a-zA-Z0-9-]{1,63}(?<!-)\.)+[a-zA-Z]{2,63}", public_url) is not None
     )
