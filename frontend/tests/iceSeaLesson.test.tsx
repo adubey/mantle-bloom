@@ -4,14 +4,14 @@ import { readFileSync } from "node:fs";
 import { afterEach, it, mock } from "node:test";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import IceSeaLesson from "../src/lessons/iceSea/IceSeaLesson";
-import { change, gap, measurement, parsePair, worlds } from "../src/lessons/iceSea/iceSeaModel";
+import { change, decodeGlobe, gap, measurement, parsePair, worlds } from "../src/lessons/iceSea/iceSeaModel";
 import { LESSONS } from "../src/lessons/lessonCatalog";
 import { LESSON_IDLE_MS } from "../src/lessons/useIdleTimeout";
 
 function example() {
   const data = JSON.parse(readFileSync(new URL("../../backend/app/data/ice_sea_lesson.json", import.meta.url), "utf8"));
   return parsePair({ prepared: data.prepared, revision: data.engine_revision, node_density: data.source.node_density,
-    runs: data.pairs["100"] });
+    map_change_m: 10, runs: data.pairs["100"] });
 }
 
 afterEach(() => {
@@ -46,6 +46,21 @@ it("requires both complete, aligned experiments and the same initial stores", ()
   assert.throws(() => parsePair(null));
 });
 
+it("rejects broken maps, non-opening overlays at year zero and mismatched starting Earths", () => {
+  const pair = example();
+  const opening = pair.runs["400"].points[0].map;
+  const grid = decodeGlobe(opening, 0);
+  assert.equal(grid.classes.length, 720 * 360);
+  assert.ok(grid.classes.includes(2));
+  assert.throws(() => decodeGlobe(opening.slice(4), 0));
+  assert.throws(() => decodeGlobe(pair.runs["800"].points[10].map, 0));
+  pair.runs["800"].points[0].map = opening.slice(4);
+  assert.throws(() => parsePair(pair));
+  pair.runs["800"].points[0].map = opening;
+  pair.runs["400"].points[6].map = "AA==";
+  assert.throws(() => parsePair(pair));
+});
+
 it("subtracts matching solved levels before rounding, including a moving reference", () => {
   const pair = example();
   const first = pair.runs["400"].points[0].level_m;
@@ -69,9 +84,13 @@ it("warms once, preserves a prediction, and explores every recorded year of eith
   await screen.findByText("Two worlds at model year 0");
   assert.ok(button("Next").disabled);
   assert.equal(document.querySelectorAll("polyline").length, 0);
+  assert.equal(screen.getAllByRole("img", { name: /Model Earth at the start/ }).length, 1);
   press("Lower");
   press("Next");
   slide(600);
+  assert.equal(screen.getAllByRole("img", { name: /Earth at .* in model year 600/ }).length, 2);
+  press("Antarctica");
+  press("Greenland");
   const lines = document.querySelectorAll("polyline");
   assert.equal(lines.length, 4);
   for (const line of lines) {
@@ -97,6 +116,8 @@ it("warms once, preserves a prediction, and explores every recorded year of eith
     assert.equal(document.querySelectorAll("polyline").length, 2);
     for (const { year } of pair.runs[id].points) {
       slide(year);
+      assert.equal(screen.getAllByRole("img", { name: /Earth at/ }).length, 1);
+      assert.ok(screen.getByRole("img", { name: `Earth at ${id} ppm in model year ${year.toLocaleString("en")}` }));
       const delta = change(pair.runs[id], year);
       for (const key of ["level_m", "ice_km3", "ocean_km3", "other_km3"] as const) {
         assert.ok(document.body.textContent?.includes(measurement(key, delta[key])));

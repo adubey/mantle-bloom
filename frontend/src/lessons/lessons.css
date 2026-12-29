@@ -399,3 +399,42 @@
   .ice-start th, .ice-start td { padding: 6px 3px; }
   .ice-start .ice-world::before { display: none; }
 }
+
+.ice-atlas { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; text-align: center; }
+.ice-views, .ice-legend, .ice-globes { display: flex; justify-content: center; align-items: center; gap: 8px; }
+.ice-views, .ice-legend { flex-wrap: wrap; }
+.ice-views button {
+  background: var(--card); color: var(--accent); border: 1px solid var(--line); border-radius: 99px;
+  padding: 5px 12px; font: inherit; font-size: 14px; cursor: pointer;
+}
+.ice-views button:hover { background: var(--accent-soft); }
+.ice-views button:focus-visible, .ice-sphere canvas:focus-visible { outline: 3px solid var(--accent); }
+.ice-globes { gap: clamp(12px, 5vw, 80px); }
+.ice-globes figure { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 5px; margin: 0; min-width: 0; width: min(32vh, 320px); }
+.ice-globes figure:only-child { width: min(38vh, 320px); }
+.ice-sphere { position: relative; min-width: 0; width: 100%; }
+.ice-sphere canvas { display: block; width: 100%; height: auto; touch-action: none; cursor: grab; border-radius: 50%; }
+.ice-sphere canvas:active { cursor: grabbing; }
+.ice-sphere::after {
+  content: ""; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid white;
+  box-shadow: 0 0 0 1px var(--ink), inset 0 0 0 1px var(--ink); pointer-events: none;
+}
+.ice-globes figcaption, .ice-legend { font-size: 13px; }
+.ice-legend { gap: 4px 14px; }
+.ice-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.ice-legend i { width: 11px; height: 11px; border-radius: 3px; border: 1px solid #1b2a4133; }
+.ice-plots { display: grid; gap: var(--gap); grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ice-plots figcaption { gap: 3px 10px; }
+.ice-plots figcaption strong { width: 100%; }
+.ice-plots .ice-plot { height: clamp(90px, 12vh, 160px); }
+@media (max-width: 1180px) {
+  .ice-plots .ice-tick:nth-of-type(even) { display: none; }
+}
+@media (max-width: 1060px) {
+  .ice-plots { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 500px) {
+  .ice-views button { padding: 6px 8px; font-size: 13px; }
+  .ice-globes figcaption { font-size: 12px; }
+}

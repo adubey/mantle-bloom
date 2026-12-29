@@ -7,6 +7,7 @@ export const lastYear = 1000;
 
 interface Point {
   year: number;
+  map: string;
   level_m: number;
   ice_km3: number;
   other_km3: number;
@@ -22,12 +23,32 @@ export interface Pair {
   revision: string;
   prepared: string;
   node_density: number;
+  map_change_m: number;
   runs: Record<World, Run>;
 }
 
 const fields = ["level_m", "ice_km3", "other_km3", "ocean_km3"] as const;
 type Field = typeof fields[number];
 export type Metric = "level_m" | "ice_km3";
+
+// Match the offline builder. Each byte stores a surface class and a run of 1 to 32 cells.
+export function decodeGlobe(encoded: string, year: number) {
+  const cols = 720, rows = 360;
+  const classes = new Uint8Array(cols * rows);
+  if (typeof encoded !== "string" || encoded.length > 4 * classes.length / 3) throw new Error("Invalid globe");
+  const bytes = atob(encoded);
+  let offset = 0;
+  for (let i = 0; i < bytes.length; i++) {
+    const code = bytes.charCodeAt(i);
+    const end = offset + (code & 31) + 1;
+    const kind = code >> 5;
+    if (kind > (year === 0 ? 4 : 6) || end > classes.length) throw new Error("Invalid globe cell");
+    classes.fill(kind, offset, end);
+    offset = end;
+  }
+  if (offset !== classes.length) throw new Error("Incomplete globe");
+  return { cols, rows, classes };
+}
 
 function validRun(run: Run) {
   return Number.isFinite(run?.mean_c) && Array.isArray(run.points) && run.points.length === lastYear / interval + 1 &&
@@ -39,13 +60,17 @@ export function parsePair(value: unknown): Pair {
   const pair = value as Pair;
   if (typeof pair?.revision !== "string" || !/^[a-f0-9]{40}$/.test(pair.revision) ||
       typeof pair.prepared !== "string" || !/^\d{4}-\d\d-\d\d$/.test(pair.prepared) || pair.node_density !== 4 ||
+      !Number.isFinite(pair.map_change_m) || pair.map_change_m <= 0 ||
       !pair.runs || Object.keys(pair.runs).length !== 2 || !worlds.every((id) => validRun(pair.runs[id]))) {
     throw new Error("Incomplete ice and sea dataset");
   }
   const a = pair.runs["400"], b = pair.runs["800"];
-  if (fields.some((key) => a.points[0][key] !== b.points[0][key]) || b.mean_c <= a.mean_c ||
+  if (a.points[0].map !== b.points[0].map || fields.some((key) => a.points[0][key] !== b.points[0][key]) || b.mean_c <= a.mean_c ||
       gap(pair, lastYear).level_m < 0.1 || gap(pair, lastYear).ice_km3 >= 0) {
     throw new Error("Incompatible worlds");
+  }
+  for (const run of [a, b]) {
+    for (const point of run.points) decodeGlobe(point.map, point.year);
   }
   return pair;
 }
@@ -59,7 +84,7 @@ function difference(b: Point, a: Point) {
   };
 }
 
-function at(run: Run, year: number) {
+export function at(run: Run, year: number) {
   const point = run.points[year / interval];
   if (!point || point.year !== year) throw new Error("Missing model year");
   return point;

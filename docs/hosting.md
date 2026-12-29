@@ -80,7 +80,8 @@ limit, and the map picture is a static file of the frontend. A missing or damage
 
 The [ice and sea level lesson](lessons.md#ice-and-sea-level) uses one public request
 to `/public/lessons/ice-sea`. The hosted process applies the shared limit and serves
-`backend/app/data/ice_sea_lesson.json` without a save or a worker. Scrubbing and switching
+`backend/app/data/ice_sea_lesson.json` without a save or a worker. One response
+includes all 22 globes and their measurements. Rotation, scrubbing and switching
 runs happen entirely in the browser.
 
 ## Idle worker and memory

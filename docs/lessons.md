@@ -201,12 +201,23 @@ reach 10⁻⁶. Total inventory stays fixed and the water error may reach 0.01 m
 over 360 million km². This area is for checking error only. The lesson compares
 solved levels, since lake and river stores and ice occupying ocean space also matter.
 
+The 100-year checkpoints include maps for the [linked globes](../frontend/src/lessons/iceSea/Globes.tsx).
+At each half-degree cell centre the builder samples the nearest model node. It uses the
+current hydrology masks for ocean, visible lakes and rivers. Ice gain and loss take
+precedence over the surface class, including where a glacier has melted away. They
+measure the change in the local water-equivalent ice column since year zero. The
+10 m threshold affects only the colours. The charts use the full area-weighted
+quantities, so counting coloured map cells cannot reproduce the volumes. Read sea
+level on the chart. A sub-metre change can be invisible at this map scale.
+
 ### Refresh and verify the pair
 
 Run setup from a clean checkout after switching revisions. It refreshes the
 installed Rust extension used to build and settle Earth. Replaying a settled
 save alone cannot detect an older extension used during settlement.
 Choose a saves directory and check the compute budget before each run.
+The same command produces the maps and numbers together. Keep them on the same
+settled Earth when updating lakes and rivers (see [#1448](https://github.com/adubey/mantle-bloom/issues/1448)).
 The targeted build keeps both saves and the settlement
 history in its own subdirectory. Keep `ice-sea-inputs.json` alongside them.
 It binds all three files to the preparation fingerprint captured before the build.
@@ -226,7 +237,7 @@ python3 bin/check_lesson_data.py
 Check the printed control drifts and the change in the gap between intervals.
 A difference in size limits what students can conclude about rates and magnitudes.
 The verifier checks the pinned save and compares every value at both intervals
-to 10⁻⁹ relative or absolute tolerance. Replaying a settled save cannot verify
+to 10⁻⁹ relative or absolute tolerance and each encoded globe exactly. Replaying a settled save cannot verify
 changes to Earth generation or settlement. A stale fingerprint therefore requires
 regeneration. The ice-sea verifier rejects `--record`. Commit the resulting
 `backend/app/data/ice_sea_lesson.json` only after the checks pass.

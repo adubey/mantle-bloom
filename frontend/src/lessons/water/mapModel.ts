@@ -46,6 +46,9 @@ export type Feature =
   | { kind: "lake"; index: number }
   | { kind: "river"; index: number };
 
+// The ice and sea lesson shares the projection without the water lesson's inspector metadata.
+export type GlobeRaster = Pick<WaterMapData, "cols" | "rows" | "classes">;
+
 type Raw = Record<string, unknown>;
 const isObject = (v: unknown): v is Raw => typeof v === "object" && v !== null && !Array.isArray(v);
 const isNumber = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
@@ -141,7 +144,7 @@ export function parseMapBody(body: unknown): WaterMapData | null {
 // --- reading the raster ---------------------------------------------------------------------------------------------
 
 // The class of the cell holding a point on the sphere (latitude and longitude in degrees, longitude wrapping).
-export function classAt(map: WaterMapData, latDeg: number, lonDeg: number): number {
+export function classAt(map: GlobeRaster, latDeg: number, lonDeg: number): number {
   const row = Math.min(map.rows - 1, Math.max(0, Math.floor((90 - latDeg) / (180 / map.rows))));
   const wrapped = ((((lonDeg + 180) % 360) + 360) % 360);
   const col = Math.min(map.cols - 1, Math.floor(wrapped / (360 / map.cols)));
@@ -173,7 +176,7 @@ export function bestViewCentre(map: WaterMapData): [number, number] {
   return best;
 }
 
-function classAtXyz(map: WaterMapData, [x, y, z]: Vec3): number {
+function classAtXyz(map: GlobeRaster, [x, y, z]: Vec3): number {
   return classAt(map, Math.asin(Math.min(1, Math.max(-1, z))) / DEG, Math.atan2(y, x) / DEG);
 }
 
@@ -296,7 +299,7 @@ export interface PaintOptions {
 }
 
 // The class of the raster cell under each pixel of a size x size picture of the planet (OUTSIDE off the globe).
-export function classGrid(map: WaterMapData, size: number, projection: Projection, rotation: Mat3): Uint8Array {
+export function classGrid(map: GlobeRaster, size: number, projection: Projection, rotation: Mat3): Uint8Array {
   const transform = getRenderTransform(projection, size, size);
   const inverse = matTranspose(rotation);
   const cells = new Uint8Array(size * size).fill(OUTSIDE);

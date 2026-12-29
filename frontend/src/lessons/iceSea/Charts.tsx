@@ -1,9 +1,6 @@
 import { formatNumber, t } from "../i18n";
 import { change, chartScale, lastYear, measurement, worlds, type Metric, type Pair, type World } from "./iceSeaModel";
-
-export function WorldLabel({ id }: { id: World }) {
-  return <span className="ice-world" data-ppm={id}>{t(id === "400" ? "iceSea.reference" : "iceSea.double")}</span>;
-}
+import { WorldLabel } from "./WorldLabel";
 
 interface Props {
   pair: Pair;
@@ -60,11 +57,11 @@ function Plot({ pair, year, focus, metric }: Props & { metric: Metric }) {
 export function Charts(props: Props) {
   return (
     <>
-      <h2>{t("iceSea.at", { year: formatNumber(props.year) })}</h2>
       <div className="lesson-note">{t("iceSea.zero")}</div>
-      <Plot {...props} metric="ice_km3" />
-      <Plot {...props} metric="level_m" />
-      <div className="lesson-note">{t("iceSea.iceNote")}</div>
+      <div className="ice-plots">
+        <Plot {...props} metric="ice_km3" />
+        <Plot {...props} metric="level_m" />
+      </div>
     </>
   );
 }

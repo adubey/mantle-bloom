@@ -6,7 +6,7 @@ export type LoadPair = (signal: AbortSignal, fresh: boolean) => Promise<Pair>;
 
 const loadPair: LoadPair = async (signal, fresh) => {
   const response = await fetch(`${API_BASE}/public/lessons/ice-sea`, {
-    signal, cache: fresh ? "reload" : "default",
+    signal, cache: fresh ? "reload" : "no-cache",
   });
   if (!response.ok) throw new Error(String(response.status));
   return parsePair(await response.json());

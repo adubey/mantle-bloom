@@ -4,7 +4,9 @@ import { Restartable, type EndReason } from "../Ended";
 import { formatNumber, t } from "../i18n";
 import { LESSON_IDLE_MS, useIdleTimeout } from "../useIdleTimeout";
 import { Wizard, type WizardStep } from "../Wizard";
-import { Charts, WorldLabel } from "./Charts";
+import { Charts } from "./Charts";
+import { WorldLabel } from "./WorldLabel";
+import { Globes } from "./Globes";
 import { Intro } from "./Intro";
 import { change, gap, interval, lastYear, measurement, worlds, type Pair, type World } from "./iceSeaModel";
 import { useIceSea, type LoadPair } from "./useIceSea";
@@ -24,8 +26,6 @@ type Guess = typeof predictions[number]["id"];
 function Opening() {
   return (
     <>
-      <h2>{t("iceSea.start")}</h2>
-      <div>{t("iceSea.copies")}</div>
       <table className="lesson-table ice-start">
         <thead><tr>
           <th scope="col">{t("iceSea.air")}</th>
@@ -139,13 +139,21 @@ function Session({ load, skipIntro, onEnd }: Props & { skipIntro: boolean; onEnd
     setLocked(true);
     setIndex(next);
   }
-  let stage = <Opening />;
+  let stage;
   if (failed) {
     stage = <div role="alert">{t("iceSea.failed")} <button type="button" className="lesson-btn" onClick={retry}>{t("common.tryAgain")}</button></div>;
   } else if (!pair) {
     stage = <p role="status">{t("iceSea.loading")}</p>;
-  } else if (index > 0) {
-    stage = <Charts pair={pair} year={index === 3 ? exploreYear : year} focus={index === 3 ? focus : undefined} />;
+  } else {
+    const opening = index === 0;
+    const view = { pair, year: opening ? 0 : index === 3 ? exploreYear : year, focus: index === 3 ? focus : undefined };
+    // Keep the globes mounted so Back, Next and Explore preserve the student's chosen location.
+    stage = <>
+      <h2>{opening ? t("iceSea.start") : t("iceSea.at", { year: formatNumber(view.year) })}</h2>
+      {opening && <div>{t("iceSea.copies")}</div>}
+      <Globes {...view} opening={opening} />
+      {opening ? <Opening /> : <Charts {...view} />}
+    </>;
   }
   return <Wizard title={t("lesson.iceSea.title")} steps={steps} index={index} onIndex={navigate}
     stage={stage} aside={index === 2 && pair && <Limits pair={pair} />}

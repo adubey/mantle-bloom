@@ -269,10 +269,14 @@ counted toward `MANTLE_BLOOM_MAX_WORLDS`.
 
 - `GET /public/lessons/ice-sea` returns both [prepared CO₂ runs](lessons.md#ice-and-sea-level)
   in one response. It accepts no query parameters. The reply contains `revision`, `prepared` (UTC date),
-  `node_density` and `runs`. Each of `runs["400"]` and `runs["800"]` specifies the held climate's
+  `node_density`, `map_change_m` (ice change threshold in metres of water) and `runs`. Each of `runs["400"]` and `runs["800"]` specifies the held climate's
   `mean_c` and 11 `points`, from model year 0 to 1,000 in 100-year steps. Each point has `year`,
   absolute `level_m`, glacier water equivalent `ice_km3`, `other_km3` (counted lake water, lake ice and
-  rivers) and liquid `ocean_km3`. Subtract the common opening level for movement, or the 400 ppm level
+  rivers), liquid `ocean_km3` and a `map`. Decode the map from base64. Each byte packs a class in
+  the top three bits and a repeat count minus one in the lower five. Expand to 720 × 360 cells
+  in row order from the northwest, starting at longitude −180°. Classes 0–6 denote ocean, land,
+  glacier ice, lake, river, ice gain and ice loss. Both worlds share the opening map.
+  Subtract the common opening level for movement, or the 400 ppm level
   at the same year for the paired difference. Local and hosted servers return `400` for parameters,
   `429` past 60 requests per client in 10 seconds and `503` for unavailable or invalid data.
   Successful responses use `Cache-Control: public, max-age=3600`. No simulation runs.
