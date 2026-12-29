@@ -348,7 +348,9 @@ original database before restarting. Use the platform's supported volume backup 
 method while the service is stopped; this repository does not provide a SQLite backup command.
 Starting with a missing file creates a new empty database; the worker can then resume saved
 Play runs without their ownership rows. An unowned private running world may become visible to
-public viewer routes. Do not start the worker with saved Play statuses still set to running if
+public viewer routes. With ownership rows gone, those records count as unowned against the
+admin's record allowance; if it is full, new create/import requests can fail with `409`. Do not
+start the worker with saved Play statuses still set to running if
 the database cannot be restored: while the service is stopped, preserve a copy of the volume
 and set affected `worlds/<world_id>/run_status.json` files to `running: false` before startup.
 Keep the service unavailable to users until world ownership and publication have been

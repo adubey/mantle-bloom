@@ -470,8 +470,9 @@ Only a request that runs the simulation is charged. A step request names the opa
 revision that its viewer is looking at. If the world has already moved past
 that revision, the request gets the current world for free. If another guest's step is
 running, the request waits for it and then gets that result for free. At most one guest step
-runs at a time. If the owner holds the world, a guest step waits up to 60 s for the world
-revision to advance and returns that result for free if it does; otherwise it gets `503`.
+runs at a time. If the owner holds the world, up to eight guest step requests wait up to 60 s
+for the world revision to advance and return that result for free if it does; additional
+waiters get `503` immediately, as do waiting requests when the revision does not advance.
 Guest renders get `503` after waiting 10 s for the owner-held world.
 
 ## Compute threads
@@ -581,9 +582,10 @@ there are slots, the hosted worker finishes recovery in the background. Health
 checks remain responsive, ordinary requests return `503` and idle retirement waits.
 
 Subscription checks gate new requests; they do not stop a `WorldRunner` already recorded as
-running. If an owner loses paid status, Play continues and the saved run status resumes after
-restart. Existing publication also remains unchanged. The former owner cannot call Stop,
-unpublish or delete while free; an admin must intervene, or the owner can regain those controls
+running. If an owner loses paid status, Play continues and the saved run status can resume after
+restart when restore succeeds and an active-world slot is available. Existing publication also
+remains unchanged. The downgraded owner cannot call Stop, unpublish or delete while free; an
+admin must intervene, or the owner can regain those controls
 when paid access returns. Downgrade preserves the owner's ownership rows, so those records do
 not become unowned or count against the admin's record allowance.
 

@@ -129,7 +129,7 @@ routes below require an explicitly public world.
   stepping (#597): `{"worlds": [{"world_id", "name",
   "running", "is_default", "revision", "seed", "elapsed_years"}]}`. An unowned private
   world drops back out of the list when its run stops. `is_default` marks the owner's one
-  default world (#755), which `/view` opens on before any other heuristic. Private paid-owned
+  default world (#755), which `/view` opens on before any other heuristic. Private user-owned
   worlds remain private.
 - `GET /public/worlds/{world_id}/world`: `{"name", "world": {"revision", "seed", "elapsed_years"},
   "running": bool, "is_default": bool, "view", "rotation": [9 floats], "steps_remaining": int | null, "step_limit": 30, "step_years": 10000,
