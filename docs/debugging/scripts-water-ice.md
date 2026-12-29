@@ -245,6 +245,20 @@ backend/.venv/bin/python bin/debug/replay_d8_meltwater.py <save> --backend <back
   --myr 10 --step-years 250000 --checkpoint-myr 1 --out <output.json>
 ```
 
+### `probe_lesson_sea_level.py`
+
+Solve climate once on a fresh save and advance its water stores for 1,000 model years
+with fixed terrain. Choose either a signed temperature input in °C (`--offset`, applied
+only inside this diagnostic) or the engine's composition mode (`--ppm`, Earth background
+pressure). `--years` sets the interval between sea-level solves to 250 or 100 years.
+Compare each output with the same save at the same interval and zero shift or 400 ppm.
+The [lesson investigation](../../analysis/issue1227/README.md) explains the water budget
+and the limits of comparing the results with Earth.
+
+```bash
+backend/.venv/bin/python bin/debug/probe_lesson_sea_level.py earth-etopo2022.bloom --ppm 800 --years 250
+```
+
 ### `measure_ice_sheet.py`
 
 Measures glacier ice on a save (#353). At each checkpoint: land fraction; the visible ice cap

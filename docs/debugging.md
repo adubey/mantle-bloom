@@ -175,6 +175,7 @@ Gate 2 load, mesh and capacity diagnostics.
 | [`gate_lake_endpoint.py`](debugging/scripts-water-ice.md#gate_lake_endpointpy) | RFC 0014 G1 endpoint-vs-C qualification under D2(c) |
 | [`measure_breaching.py`](debugging/scripts-water-ice.md#measure_breachingpy) | depression breaching on and off |
 | [`river_substep_arms.py`](debugging/scripts-water-ice.md#river_substep_armspy) | #867's river-substep arms: a reference trajectory with checkpoints, then branches from one |
+| [`probe_lesson_sea_level.py`](debugging/scripts-water-ice.md#probe_lesson_sea_levelpy) | ice and sea level under a temperature shift or CO₂ change on fixed terrain |
 | [`measure_ice_sheet.py`](debugging/scripts-water-ice.md#measure_ice_sheetpy) | glacier extent, volume, erosion and the ice ledger |
 | [`probe_1263_glacier_approx.py`](debugging/scripts-water-ice.md#probe_1263_glacier_approxpy) | benchmark and compare #1263 approximate glacier-march presets, per-stage timings and downstream fields |
 | [`replay_d8_meltwater.py`](debugging/scripts-water-ice.md#replay_d8_meltwaterpy) | RFC 0015 G6 source budgets, drainage and ice-margin river networks |
