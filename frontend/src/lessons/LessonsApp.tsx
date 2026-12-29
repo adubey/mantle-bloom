@@ -7,6 +7,7 @@ import { LESSONS, lessonSlug } from "./lessonCatalog";
 import "./lessons.css";
 
 const SeaLevelLesson = lazy(() => import("./seaLevel/SeaLevelLesson"));
+const IceSeaLesson = lazy(() => import("./iceSea/IceSeaLesson"));
 const RiverLesson = lazy(() => import("./river/RiverLesson"));
 const RainShadowLesson = lazy(() => import("./rainShadow/RainShadowLesson"));
 const GlacierLesson = lazy(() => import("./glacier/GlacierLesson"));
@@ -39,6 +40,7 @@ export default function LessonsApp({ pathname = window.location.pathname }: { pa
     <div className="lesson-app">
       <Suspense fallback={<p className="lesson-index" role="status">{t("app.loading")}</p>}>
         {slug === "sea-level" ? <SeaLevelLesson /> :
+          slug === "ice-sea" ? <IceSeaLesson /> :
           slug === "river" ? <RiverLesson /> :
           slug === "rain-shadow" ? <RainShadowLesson /> :
           slug === "glacier" ? <GlacierLesson /> :

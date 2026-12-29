@@ -6,6 +6,7 @@ const lessonFiles = [
   "floatingCrustLesson.test.tsx",
   "flowArrows.test.ts",
   "glacierModel.test.ts",
+  "iceSeaLesson.test.tsx",
   "lessonText.test.tsx",
   "lessons.test.tsx",
   "meltingLesson.test.tsx",

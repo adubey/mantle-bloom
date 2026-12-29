@@ -16,6 +16,11 @@ export const LESSONS: LessonEntry[] = [
     blurb: "lesson.seaLevel.blurb",
   },
   {
+    slug: "ice-sea",
+    title: "lesson.iceSea.title",
+    blurb: "lesson.iceSea.blurb",
+  },
+  {
     slug: "river",
     title: "lesson.river.title",
     blurb: "lesson.river.blurb",
