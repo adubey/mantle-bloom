@@ -82,6 +82,9 @@ def run(args):
     }
     _, areas = eustasy.hypsometry(world)
     budget = world.ocean_water_volume_m3
+    # A legacy save's stored level need not close under today's connected ocean (#1227).
+    stored_level = float(world.sea_level_m)
+    eustasy.update_sea_level(world, partial_fill=True)
     opening = snapshot(world, areas, regions, budget)
     print(world.seed, world.node_density, world.climate_density, opening, file=sys.stderr, flush=True)
     # #1227 tests a signed shift at the existing land and ocean input, before transport.
@@ -102,7 +105,7 @@ def run(args):
         "node_density": world.node_density, "climate_density": world.climate_density,
         "offset_c": args.offset, "ppm": args.ppm, "interval_years": args.years,
         "mean_air_c": round(float(mean), 5), "tau": planet.effective_atmosphere(world).greenhouse_optical_depth,
-        "opening": opening, "steps": rows, "seconds": round(time.perf_counter() - start, 2),
+        "stored_level_m": stored_level, "opening": opening, "steps": rows, "seconds": round(time.perf_counter() - start, 2),
         "peak_mib": round(rss / (1024**2 if sys.platform == "darwin" else 1024)),
     }
 

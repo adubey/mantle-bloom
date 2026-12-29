@@ -9,3 +9,7 @@ Primary measure is sea level at 1,000 model years minus the unchanged run at the
 ### Additional control before the runs
 
 The [prepared lesson guidance](https://github.com/adubey/mantle-bloom/blob/7efa8734/docs/lessons.md#prepared-engine-scenarios) calls for a settled source. Compare the same 200/400/800 ppm experiment on `earth-etopo2022-settled.bloom` (seed 1 expected, SHA-256 `52e4c0c473c6d2a6aaa421fa87677c2e476fb628d17ac68fb1e99ad74cb6377a`, #1220). Also check the 400/800 pair at 100-year intervals. Same horizon, metrics, gates and controls. Expect the unchanged drift to shrink by at least half versus the raw save, and the warming difference to remain positive and visible. These are different builds of ETOPO Earth. This tests whether an existing lesson input is usable, without isolating the effect of settling alone.
+
+### Opening water check
+
+The raw save failed before the first climate run. At the stored 0 m shoreline the engine accounts for 3.69005 m less water (over the reference area) than its inventory. No trajectory was produced. Keep the stored water inventory. Re-solve the opening level once with the current eustasy solver, including partial fills, on both inputs before measuring change. Record the shift separately and apply the original closure tests from that consistent opening onward. This prevents treating a save adjustment as climate response.
