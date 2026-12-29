@@ -2,7 +2,7 @@ import copy
 
 import numpy as np
 import pytest
-from app import faults, geometry, lithosphere, persistence
+from app import faults, geometry, lithosphere, persistence, terranes
 from app.elevation_lines import (
     ELEV_CHANGE_FAULT_NORMAL,
     ELEV_CHANGE_FAULT_REVERSE,
@@ -1138,3 +1138,46 @@ def test_step_world_hands_this_steps_unloading_to_the_faults(monkeypatch):
     points, change, years = calls[0]
     assert points is world.erosion_cache.points and change is world.erosion_cache.ice_load_change_pa
     assert years == 1_000_000
+
+
+def _two_cell_shear(hc_m, plateau_m, areas, emplaced_years=50e6):
+    """Swap two oceanic columns, as a nearest-upstream shear copy would, then run the
+    extensive-field restoration over them (issue #838)."""
+    from app.surface_fields import SURFACE_FIELDS
+
+    plate = quad_plate(
+        0, "oceanic", columns=range(2), crustal_thickness_m=np.asarray(hc_m, dtype=float),
+        plateau_crust_m=np.asarray(plateau_m, dtype=float),
+        buoyant_crust_time_m_yr=np.asarray(plateau_m, dtype=float) * emplaced_years,
+    )
+    originals = {name: plate.collect(name) for name in SURFACE_FIELDS}
+    overrides = {name: values[::-1].copy() for name, values in originals.items()}
+    areas = np.asarray(areas, dtype=float)
+    faults._conserve_sheared_extensive_fields(plate, originals, overrides, np.ones(2, dtype=bool), areas)
+    return originals, overrides
+
+
+@pytest.mark.parametrize("hc_m", [(17_000.0, 17_000.0), (30_000.0, 15_000.0)])
+def test_shear_keeps_plateau_volume_when_the_zone_has_capacity(hc_m):
+    areas = np.array([1.0, 2.0])
+    originals, overrides = _two_cell_shear(hc_m, (3_000.0, 0.0), areas)
+
+    assert overrides["plateau_crust_m"] @ areas == pytest.approx(originals["plateau_crust_m"] @ areas, rel=1e-12)
+    excess = np.maximum(overrides["crustal_thickness_m"] - lithosphere.REFERENCE_HC_OCEANIC_M, 0.0)
+    assert np.all(overrides["plateau_crust_m"] <= excess + 1e-6)
+
+
+def test_phase_audit_cannot_see_a_loss_shear_already_took():
+    """Shear bounds the plateau itself, so the later audit finds nothing to book: the loss
+    has to be booked by the writer (issue #838)."""
+    areas = np.array([1.0, 2.0])
+    originals, overrides = _two_cell_shear((17_000.0, 8_000.0), (6_000.0, 0.0), areas)
+    plateau = overrides["plateau_crust_m"]
+    assert plateau @ areas < originals["plateau_crust_m"] @ areas
+
+    ledger = terranes.new_ledger()
+    booked = terranes.apply_phase_audit(
+        plateau.copy(), np.zeros(2), overrides["buoyant_crust_time_m_yr"].copy(),
+        overrides["crustal_thickness_m"], areas, np.zeros(2, dtype=bool), ledger, "plume_head", "fault_shear",
+    )
+    assert booked == 0.0
