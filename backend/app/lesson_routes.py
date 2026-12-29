@@ -6,7 +6,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 
-from . import compute_threads, lesson_floating_crust, lesson_melting, lesson_params, lesson_rain_render, lesson_rain_sandbox, lesson_water, range_model
+from . import compute_threads, lesson_floating_crust, lesson_ice_sea_route, lesson_limits, lesson_melting, lesson_params, lesson_rain_render, lesson_rain_sandbox, lesson_water, range_model
 from .lesson_params import (
     clamp_glacier_bed, parse_sandbox_terrain, snap_glacier_temp, snap_rain_wind,
     snap_river_change, snap_sandbox_wind, snap_sea_level,
@@ -83,9 +83,15 @@ def _water_router() -> APIRouter:
     return router
 
 
-def _melting_router() -> APIRouter:
-    """The melting lesson (#1219): a prepared dataset, so it needs no store and no simulation."""
+def _prepared_router() -> APIRouter:
+    """Prepared datasets need no store or simulation."""
     router = APIRouter()
+
+    limiter = lesson_limits.RateLimiter(60, 10)
+
+    @router.get(lesson_ice_sea_route.PATH)
+    def ice_sea_lesson(request: Request) -> JSONResponse:
+        return lesson_ice_sea_route.answer(request, limiter, request.client.host if request.client else "unknown")
 
     @router.get("/public/lessons/melting")
     def melting_lesson() -> JSONResponse:
@@ -103,7 +109,7 @@ def _melting_router() -> APIRouter:
 def create_router(store: LessonStore) -> APIRouter:
     router = APIRouter()
     router.include_router(_water_router())
-    router.include_router(_melting_router())
+    router.include_router(_prepared_router())
 
     # The same lesson under two prefixes (#1236): /public is open to everyone, and the hosted
     # front process admits /classroom only to students who have joined a class. A lesson that is

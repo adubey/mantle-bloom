@@ -13,7 +13,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
 
-from app import lesson_dataset, lesson_melting, lesson_params, lesson_water  # noqa: E402
+from app import lesson_dataset, lesson_ice_sea, lesson_melting, lesson_params, lesson_water  # noqa: E402
 
 
 def _check_lesson(lesson, datasets, builder: str) -> list[str]:
@@ -45,10 +45,12 @@ def _check(data_dir: Path) -> int:
     errors = _check_lesson(lesson_water, water, "build_water_lesson.py")
     melting = [(data_dir / lesson_melting.DATA_PATH.name, ())]
     errors.extend(_check_lesson(lesson_melting, melting, "build_melting_lesson.py"))
+    ice_sea = [(data_dir / lesson_ice_sea.DATA_PATH.name, ())]
+    errors.extend(_check_lesson(lesson_ice_sea, ice_sea, "regenerate_lesson_worlds.py --only ice-sea"))
     if errors:
         print("\n".join(errors), file=sys.stderr)
         return 1
-    print("Water and melting lesson datasets are valid and current.")
+    print("Prepared lesson datasets are valid and current.")
     return 0
 
 

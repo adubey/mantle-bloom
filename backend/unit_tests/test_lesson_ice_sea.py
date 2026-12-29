@@ -1,0 +1,114 @@
+"""Offline acceptance gates for #1436, without rerunning a millennium in a unit test."""
+
+import hashlib
+import json
+from pathlib import Path
+import shlex
+import tarfile
+
+import pytest
+
+from app import lesson_dataset, lesson_ice_sea as lesson
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+@pytest.fixture
+def builder(monkeypatch):
+    monkeypatch.syspath_prepend(str(ROOT / "bin/debug"))
+    import build_ice_sea_lesson
+
+    return build_ice_sea_lesson
+
+
+def test_prepared_runs_current_and_in_release_archive(tmp_path):
+    data = lesson.load()
+    assert data["fingerprints"]["engine_input"] == lesson.engine_input_fingerprint(ROOT)
+    workflow = (ROOT / ".github/workflows/package.yml").read_text()
+    files = shlex.split(next(line for line in workflow.splitlines() if "run: tar -czf" in line))[4:]
+    path = lesson.DATA_PATH.relative_to(ROOT).as_posix()
+    archive = tmp_path / "lesson-data.tar.gz"
+    with tarfile.open(archive, "w:gz") as output:
+        for name in files:
+            output.add(ROOT / name, arcname=name)
+    with tarfile.open(archive) as saved:
+        assert saved.extractfile(path).read() == lesson.DATA_PATH.read_bytes()
+
+
+@pytest.mark.parametrize("field,value", [
+    ("ice_error_fraction", 1.01e-6), ("capped_m3", 0.001), ("unresolved_m3", 1e-5),
+    ("marched_years", 99), ("held_years", 1), ("substeps", 0), ("lake_overflow_m3", -1),
+    ("lake_residual_m3", 4e12), ("level_m", float("nan")), ("year", 250), ("ocean_km3", 0),
+])
+def test_reject_a_bad_interval_even_with_new_checksum(field, value):
+    data = lesson.load()
+    data["pairs"]["100"]["400"]["points"][1][field] = value
+    data["fingerprints"]["content"] = lesson_dataset.content_fingerprint(data)
+    with pytest.raises(ValueError):
+        lesson.validate(data)
+
+
+@pytest.mark.parametrize("cadence", ["100", "250"])
+@pytest.mark.parametrize("problem", ["opening", "missing", "cold", "ice", "gap", "inventory"])
+def test_both_intervals_must_qualify(cadence, problem):
+    data = lesson.load()
+    pair = data["pairs"][cadence]
+    warm = pair["800"]
+    rows = warm["points"]
+    reference = pair["400"]["points"][-1]
+    if problem == "opening":
+        rows[0]["level_m"] += 1
+    elif problem == "missing":
+        rows.pop(2)
+    elif problem == "cold":
+        warm["mean_c"] = pair["400"]["mean_c"]
+    elif problem == "ice":
+        rows[-1] = {**reference, "level_m": rows[-1]["level_m"]}
+    elif problem == "gap":
+        rows[-1]["level_m"] = reference["level_m"] + 0.0999
+    else:
+        data["source"]["total_m3"] += 1e14
+    data["fingerprints"]["content"] = lesson_dataset.content_fingerprint(data)
+    with pytest.raises(ValueError):
+        lesson.validate(data)
+
+
+def test_require_a_complete_hash_bound_settlement(builder):
+    report = {
+        "settled": True, "rule": lesson.RULE, "years": 1100,
+        "source_sha256": hashlib.sha256(b"raw").hexdigest(), "settled_sha256": hashlib.sha256(b"settled").hexdigest(),
+        "history": [dict(years=i * 100, lake_m3=100, ice_m3=100, ice_outflow_m3_per_year=0, ice_capped_m3=0)
+                    for i in range(1, 12)],
+    }
+    builder.check_history(report, b"raw", b"settled")
+    with pytest.raises(ValueError):
+        builder.check_history(report, b"raw", b"wrong")
+    for changes in ({"settled": False}, {"rule": {}}, {"history": report["history"][1:]}):
+        with pytest.raises(ValueError):
+            builder.check_history({**report, **changes}, b"raw", b"settled")
+    report["history"][4]["ice_m3"] = 103
+    with pytest.raises(ValueError, match="not settled"):
+        builder.check_history(report, b"raw", b"settled")
+
+
+def test_save_replay_only_checks_current_data(builder, tmp_path, monkeypatch):
+    import verify_lesson_data as verifier
+
+    path = tmp_path / "dataset.json"
+    saved = tmp_path / "earth.bloom"
+    saved.write_bytes(b"saved")
+    data = lesson.load()
+    data["source"]["sha256"] = hashlib.sha256(b"saved").hexdigest()
+    data["fingerprints"]["content"] = lesson_dataset.content_fingerprint(data)
+    path.write_text(json.dumps(data))
+    monkeypatch.setattr(lesson, "DATA_PATH", path)
+    monkeypatch.setattr(verifier, "_load_native", lambda directory: None)
+    monkeypatch.setattr(builder, "experiment", lambda save, total: data["pairs"])
+    with pytest.raises(ValueError, match="regenerate"):
+        verifier.verify("ice-sea", saved, True)
+    assert verifier.verify("ice-sea", saved, False) == 0
+    data["pairs"]["250"]["800"]["points"][1]["level_m"] += 1
+    assert verifier.verify("ice-sea", saved, False) == 1
+    monkeypatch.setattr(lesson, "engine_input_fingerprint", lambda root: "f" * 64)
+    with pytest.raises(ValueError, match="stale"):
+        verifier.verify("ice-sea", saved, False)

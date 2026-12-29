@@ -9,7 +9,7 @@ import sys
 
 import pytest
 
-from app import lesson_melting, lesson_water
+from app import lesson_ice_sea, lesson_melting, lesson_water
 
 BIN = Path(__file__).resolve().parents[2] / "bin"
 CHECK = BIN / "check_lesson_data.py"
@@ -36,6 +36,7 @@ def _stale_copy(path, directory):
 def test_reports_both_stale_lessons_and_an_invalid_planet_together(check, tmp_path, capsys, malformed_row):
     _stale_copy(lesson_water.planet_path("made_up"), tmp_path)
     _stale_copy(lesson_melting.DATA_PATH, tmp_path)
+    _stale_copy(lesson_ice_sea.DATA_PATH, tmp_path)
     earth = tmp_path / lesson_water.DATA_PATH.name
     if malformed_row:
         data = json.loads(lesson_water.DATA_PATH.read_bytes())
@@ -46,7 +47,7 @@ def test_reports_both_stale_lessons_and_an_invalid_planet_together(check, tmp_pa
     assert check(tmp_path) == 1
     errors = capsys.readouterr().err
     assert "Invalid water_lesson.json" in errors
-    for name in ("water_lesson_made_up.json", "melting_lesson.json"):
+    for name in ("water_lesson_made_up.json", "melting_lesson.json", "ice_sea_lesson.json"):
         assert f"stale {name}" in errors
     assert "build_water_lesson.py" in errors and "build_melting_lesson.py" in errors
 
@@ -87,7 +88,7 @@ def test_preflight_accepts_real_comment_edits_without_restamping(check, tmp_path
     from app import lesson_dataset
 
     root = BIN.parent
-    manifest = lesson_water.FINGERPRINT_MANIFEST + lesson_melting.FINGERPRINT_MANIFEST
+    manifest = lesson_water.FINGERPRINT_MANIFEST + lesson_melting.FINGERPRINT_MANIFEST + lesson_ice_sea.FINGERPRINT_MANIFEST
     for source in lesson_dataset.manifest_files(root, manifest):
         dest = tmp_path / source.relative_to(root)
         dest.parent.mkdir(parents=True, exist_ok=True)
