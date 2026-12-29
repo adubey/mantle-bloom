@@ -201,11 +201,12 @@ byte. Exact repeatability cannot resolve differences below the solver scale.
 
 ### Integration check
 
-Main advanced to `5dd255a2` during the comparison. Its glacier hold change
-affects the same module. Repeat the eight control and eight fixed runs
-on this base and the merged branch, respectively. Require matching raw
-checkpoint JSON with each corresponding arm before carrying this comparison
-forward. Investigate any difference.
+After the glacier hold change landed, all eight controls on the new
+detached base `5dd255a2` and all eight fixed runs on the merged branch
+`d995074f` produced byte-for-byte identical JSON to their respective
+original runs. The new control matrix took 107.57 s (peak RSS 1.27 GB)
+and the fixed matrix took 108.68 s (1.26 GB), about 1% longer including
+the independent deposit audit. These totals exclude waits between runs.
 
 ## Reproduction
 
