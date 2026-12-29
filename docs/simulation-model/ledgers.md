@@ -24,6 +24,8 @@ The **ice account** tracks snowfall kept, meltwater released, and ice lost at th
 
 The **craton account** records each way old core rock is destroyed: torn by rifting, dragged down where plates dive, broken off from below, reworked in collisions, worn away, or removed when tiles are deleted. One catch-all entry is kept apart from the real causes. If that entry grows, the account is confessing that it does not know where the rock went.
 
+The **plateau account** follows the thick rock that mantle plumes erupt onto the seafloor. It records what was erupted, what is still there, and each way it left: thinned, dragged down, turned into land crust, or dropped because the column it rode on became too thin to hold it, for example after a sideways fault moved it.
+
 The **air account** tracks water vapour taken up from the sea, rain dropped, and vapour given back by forests. Over a full step, global rain and global evaporation must nearly match, because the air cannot store much water for long.
 
 ## How to read a leftover amount

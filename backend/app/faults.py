@@ -1456,8 +1456,11 @@ def _conserve_sheared_extensive_fields(
     for name, spec in SURFACE_FIELDS.items():
         if spec.remap_class == RemapClass.EXTENSIVE and name not in handled:
             _rescale_bounded_extensive(overrides[name], originals[name], areas, shifted, zeros, inf)
+    local = np.full(n, -1, dtype=np.int64)  # node -> index within its zone; zones are disjoint
+    for zone in zones:
+        local[zone] = np.arange(len(zone))
     clipped = sum(
-        _restore_sheared_buoyant(originals, overrides, areas, zone, source, plateau_upper) for zone in zones
+        _restore_sheared_buoyant(originals, overrides, areas, zone, local, source, plateau_upper) for zone in zones
     )
 
     valid_formed = originals["craton_formed_years"] != CRATON_UNFORMED_YEARS
@@ -1483,6 +1486,7 @@ def _restore_sheared_buoyant(
     overrides: dict[str, np.ndarray],
     areas: np.ndarray,
     zone: np.ndarray,
+    local: np.ndarray,
     source: np.ndarray,
     plateau_upper: np.ndarray,
 ) -> float:
@@ -1498,8 +1502,7 @@ def _restore_sheared_buoyant(
     _rescale_bounded_extensive(
         plateau, original, area, np.ones(len(zone), dtype=bool), np.zeros(len(zone)), plateau_upper[zone]
     )
-    local = np.full(len(areas), -1, dtype=np.int64)
-    local[zone] = np.arange(len(zone))
+    # A sampled source is in this zone (`_shear_zones` joins them) or was never displaced (-1).
     supply = original * area
     moved_moment, unplaced, _ = terranes.allocate_buoyant_moment(
         supply, original_moment * area, plateau * area, local[source[zone]]
@@ -1605,12 +1608,25 @@ def _apply_plate_fault_shear(world: "World", plate: Plate, years_myr: float, _ca
         # (issue #299); rescale extensive fields over the sheared set so volumes and ledgers
         # stay closed.
         areas = plate.accounting_areas_m2(line_spacing_rad(world.node_density))
-        buoyant = np.any(originals["plateau_crust_m"]) or np.any(originals["buoyant_crust_time_m_yr"])
+        buoyant = any(
+            np.any(fields[name][shifted])
+            for fields in (originals, overrides)
+            for name in ("plateau_crust_m", "buoyant_crust_time_m_yr")
+        )
         zones = _shear_zones(shifted, source, moves) if buoyant else []
-        _conserve_sheared_extensive_fields(plate, originals, overrides, shifted, areas, zones, source)
+        clipped = _conserve_sheared_extensive_fields(plate, originals, overrides, shifted, areas, zones, source)
+        _book_buoyant_clip(world, "fault_shear", clipped)
         plate.set_fields_on_plate(**overrides)
         change = float(np.dot(originals["mobile_cover_m"] - overrides["mobile_cover_m"], areas))
         mobile_cover.record(world, "fault_advection_m3", change)
+
+
+def _book_buoyant_clip(world: "World", phase: str, volume_m3: float) -> None:
+    """Book plateau crust a fault had no column room for. The writer has to: it has already
+    removed the volume, so no later audit can see it (issue #838). Only plume heads lay
+    down plateau crust (see `terranes.live_volumes_m3`)."""
+    if volume_m3 > 0.0:
+        terranes.record_clipped_by_phase(terranes.ensure_ledger(world), "plume_head", phase, volume_m3)
 
 
 @dataclass
@@ -1662,7 +1678,9 @@ class _BuoyantRelief:
             given = room * (placed / room_m3)
             self.plateau[receivers] += given
             self.moment[receivers] += given * (moment / volume)
-        self.clipped_m3 += volume - placed
+        unplaced = volume - placed
+        if unplaced > 1e-12 * volume:  # not the rounding of a transfer that fit
+            self.clipped_m3 += unplaced
 
 
 def _apply_plate_fault_relief(world: "World", plate: Plate, years_myr: float, _cache: dict | None = None) -> None:
@@ -1750,6 +1768,7 @@ def _apply_plate_fault_relief(world: "World", plate: Plate, years_myr: float, _c
             reason[affected] = _KIND_REASON[fault.kind]
 
     if buoyant is not None:
+        _book_buoyant_clip(world, "fault_relief", buoyant.clipped_m3)
         # Before the early return: opposing faults can cancel in Hc but not in the tracers.
         plate.set_fields_on_plate(plateau_crust_m=buoyant.plateau, buoyant_crust_time_m_yr=buoyant.moment)
     if not np.any(hc != original_hc):

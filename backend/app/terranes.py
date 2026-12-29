@@ -390,14 +390,17 @@ def allocate_buoyant_moment(
     """
     supply = np.asarray(supply_m3, dtype=float)
     demand = np.asarray(demand_m3, dtype=float)
-    donor = np.asarray(preferred_donor, dtype=np.int64)
-    if not (np.all(np.isfinite(supply)) and np.all(np.isfinite(demand))) or np.any(supply < 0.0) or np.any(demand < 0.0):
-        raise ValueError("buoyant supply and demand must be finite and non-negative")
-    if np.any(donor >= len(supply)):
-        raise ValueError("preferred donor out of range")
+    donor = np.asarray(preferred_donor)
+    moment = np.asarray(moment_m3_yr, dtype=float)
+    if not all(np.all(np.isfinite(values)) for values in (supply, moment, demand)):
+        raise ValueError("buoyant supply, moment and demand must be finite")
+    if np.any(supply < 0.0) or np.any(demand < 0.0):
+        raise ValueError("buoyant supply and demand must be non-negative")
+    if donor.dtype.kind != "i" or np.any(donor < -1) or np.any(donor >= len(supply)):
+        raise ValueError("preferred donors must be -1 or a donor index")
     if float(demand.sum()) > float(supply.sum()) * (1.0 + 1e-9):
         raise ValueError("buoyant demand exceeds supply")
-    moment = np.where(supply > 0.0, np.asarray(moment_m3_yr, dtype=float), 0.0)
+    moment = np.where(supply > 0.0, moment, 0.0)
     if not len(supply):
         return np.zeros(len(demand)), 0.0, 0.0
 

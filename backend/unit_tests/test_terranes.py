@@ -303,6 +303,8 @@ def test_round_trip_preserves_buoyant_ledger():
     world = generate_world(seed=11, node_density=0.5, num_plates=6)
     terranes.record(world.buoyant_crust_ledger, "plume_head", "emplaced_m3", 1e12)
     terranes.record_docked(world.buoyant_crust_ledger, "plume_head", 2e12)
+    terranes.record_clipped_by_phase(world.buoyant_crust_ledger, "plume_head", "fault_shear", 3e9)
+    terranes.record_clipped_by_phase(world.buoyant_crust_ledger, "plume_head", "fault_relief", 4e9)
     loaded = persistence.load_world_bytes(persistence.save_world_bytes(world))
     assert loaded.buoyant_crust_ledger == world.buoyant_crust_ledger
 
@@ -351,6 +353,14 @@ def test_allocation_handles_nothing_and_refuses_to_create():
         terranes.allocate_buoyant_moment(np.ones(1), np.ones(1), np.array([-1.0]), np.array([0]))
     with pytest.raises(ValueError):
         terranes.allocate_buoyant_moment(np.ones(1), np.ones(1), np.ones(1), np.array([1]))
+    with pytest.raises(ValueError):
+        terranes.allocate_buoyant_moment(np.ones(2), np.ones(2), np.ones(1), np.array([-2]))
+    with pytest.raises(ValueError):
+        terranes.allocate_buoyant_moment(np.ones(1), np.ones(1), np.ones(1), np.array([0.5]))
+    with pytest.raises(ValueError):
+        terranes.allocate_buoyant_moment(np.ones(1), np.array([np.nan]), np.ones(1), np.array([0]))
+    result, _, _ = terranes.allocate_buoyant_moment(np.ones(1), np.zeros(1), np.ones(1), np.array([0]))
+    assert result.tolist() == [0.0]  # material dated 0 is ordinary material
 
 
 def test_phase_audit_clears_a_moment_with_no_material():

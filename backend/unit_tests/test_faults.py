@@ -1155,9 +1155,11 @@ def _two_cell_shear(hc_m, plateau_m, areas, emplaced_years=50e6):
     originals = {name: plate.collect(name) for name in SURFACE_FIELDS}
     overrides = {name: values[::-1].copy() for name, values in originals.items()}
     areas = np.asarray(areas, dtype=float)
-    faults._conserve_sheared_extensive_fields(
+    clipped = faults._conserve_sheared_extensive_fields(
         plate, originals, overrides, np.ones(2, dtype=bool), areas, [np.arange(2)], np.array([1, 0])
     )
+    lost = float((originals["plateau_crust_m"] - overrides["plateau_crust_m"]) @ areas)
+    assert clipped == pytest.approx(lost, abs=1e-9 * (1.0 + float(originals["plateau_crust_m"] @ areas)))
     return originals, overrides
 
 
@@ -1277,6 +1279,8 @@ def _plateau_shear(thetas, years_myr=10.0, codes=None):
     theta = np.tile(_SHEAR_COLUMNS * 0.001, len(_SHEAR_ROWS))
     phi = np.repeat(_SHEAR_ROWS * 0.001, len(_SHEAR_COLUMNS))
     plateau = np.where((np.abs(theta + 0.03) < 0.008) & (np.abs(phi) < 0.005), 6_000.0, 0.0)
+    if codes is not None:
+        plateau[codes(theta) == CRUST_TYPE_CONTINENTAL] = 0.0  # a valid column to start with
     plate = quad_plate(
         0, "oceanic", columns=_SHEAR_COLUMNS, rows=_SHEAR_ROWS, n=int(round((np.pi / 2) / 0.001)),
         crustal_thickness_m=np.random.default_rng(5).uniform(20_000.0, 30_000.0, size=count),
@@ -1297,7 +1301,13 @@ def _plateau_shear(thetas, years_myr=10.0, codes=None):
         ))
     world.faults = faults_list
     before = plate.collect("plateau_crust_m").copy()
+    terranes.record(world.buoyant_crust_ledger, "plume_head", "emplaced_m3", float(before @ plate.node_areas_m2()))
     faults._apply_plate_fault_shear(world, plate, years_myr=years_myr)
+    accounts = world.buoyant_crust_ledger["plume_head"]
+    live = float(plate.collect("plateau_crust_m") @ plate.node_areas_m2())
+    residual = terranes.balance_residual(world.buoyant_crust_ledger, {"plume_head": live})["plume_head"]
+    assert abs(residual) <= 1e-9 * accounts["emplaced_m3"]
+    assert accounts["clipped_m3"] == pytest.approx(sum(accounts[terranes.CLIPPED_BY_PHASE].values()))
     return plate, before, plate.node_areas_m2()
 
 
@@ -1327,11 +1337,104 @@ def test_shear_keeps_plateau_within_its_own_fault_zone(thetas):
     _assert_single_date(plate)
 
 
-def test_shear_drops_plateau_carried_onto_continental_hosts():
+def test_shear_moves_plateau_off_continental_hosts_within_its_zone():
     codes = lambda theta: np.where(theta < -0.03, CRUST_TYPE_CONTINENTAL, CRUST_TYPE_OCEANIC)
     plate, before, areas = _plateau_shear([-0.03], codes=codes)
     after = plate.collect("plateau_crust_m")
 
     assert np.all(after[plate.collect("crust_type_code") == CRUST_TYPE_CONTINENTAL] == 0.0)
-    assert after @ areas <= before @ areas * (1.0 + 1e-9)
+    assert after @ areas == pytest.approx(before @ areas, rel=1e-9)  # the zone had room
     _assert_single_date(plate)
+
+
+@pytest.mark.parametrize(("receiver_hc_m", "clips"), [(20_000.0, False), (8_000.0, True)])
+def test_fault_relief_books_only_the_plateau_it_could_not_place(receiver_hc_m, clips):
+    """A normal fault thins its +theta side into its -theta shoulder. A shoulder below the
+    11 km reference gains Hc without gaining room for plateau."""
+    columns, rows = np.arange(-20, 21), np.arange(-20, 21, 5)
+    hc = np.where(np.tile(columns, len(rows)) > 0, 20_000.0, receiver_hc_m)
+    plate = quad_plate(
+        0, "oceanic", columns=columns, rows=rows, n=int(round((np.pi / 2) / 0.002)),
+        crustal_thickness_m=hc,
+        plateau_crust_m=np.maximum(hc - lithosphere.REFERENCE_HC_OCEANIC_M, 0.0),  # saturated
+    )
+    world = World(seed=0, plates=[plate])
+    world.fault_deformation_mode = "boundary"
+    world.faults = [_fault(
+        kind=_KIND_NORMAL, local_phi=np.linspace(-0.03, 0.03, 7), local_theta=np.zeros(7),
+        dip_dir_local=np.array([0.0, 1.0, 0.0]), lifespan_myr=1e9,
+    )]
+    areas = plate.node_areas_m2()
+    before = float(plate.collect("plateau_crust_m") @ areas)
+    hc_before = plate.collect("crustal_thickness_m").copy()
+    terranes.record(world.buoyant_crust_ledger, "plume_head", "emplaced_m3", before)
+
+    faults._apply_plate_fault_relief(world, plate, years_myr=1.0)
+
+    assert not np.array_equal(plate.collect("crustal_thickness_m"), hc_before)
+    accounts = world.buoyant_crust_ledger["plume_head"]
+    live = float(plate.collect("plateau_crust_m") @ areas)
+    assert abs(before - live - accounts["clipped_m3"]) <= 1e-9 * before
+    assert accounts[terranes.CLIPPED_BY_PHASE].get("fault_relief", 0.0) == accounts["clipped_m3"]
+    assert (accounts["clipped_m3"] > 0.0) is clips
+    assert terranes.audit_world(world, "fault_relief") == pytest.approx(0.0, abs=1e-9 * before)
+
+
+def test_shear_takes_the_sampled_donor_first_and_pools_the_rest():
+    """Node 0 samples node 1, and node 1 samples node 2 outside the sheared set, which
+    supplies nothing and is not debited (issue #838)."""
+    from app.surface_fields import SURFACE_FIELDS
+
+    plate = quad_plate(
+        0, "oceanic", columns=range(3), crustal_thickness_m=np.full(3, 30_000.0),
+        plateau_crust_m=np.array([3_000.0, 4_000.0, 6_000.0]),
+        buoyant_crust_time_m_yr=np.array([3_000.0 * 20e6, 4_000.0 * 100e6, 6_000.0 * 50e6]),
+    )
+    originals = {name: plate.collect(name) for name in SURFACE_FIELDS}
+    source = np.array([1, 2, -1])
+    overrides = {name: values.copy() for name, values in originals.items()}
+    for values, original in zip(overrides.values(), originals.values()):
+        values[:2] = original[source[:2]]
+    shifted = np.array([True, True, False])
+
+    clipped = faults._conserve_sheared_extensive_fields(
+        plate, originals, overrides, shifted, np.ones(3), [np.arange(2)], source
+    )
+
+    plateau, moment = overrides["plateau_crust_m"], overrides["buoyant_crust_time_m_yr"]
+    assert clipped == 0.0
+    np.testing.assert_allclose(plateau, [2_800.0, 4_200.0, 6_000.0])
+    # Node 0 gets node 1's material; node 1 gets 3 km at 20 Myr plus 1.2 km at 100 Myr.
+    np.testing.assert_allclose(moment / plateau, [100e6, 180.0 / 4.2 * 1e6, 50e6])
+
+
+def test_opposing_relief_leaves_hc_alone_but_still_mixes_the_dates(monkeypatch):
+    """1 km goes from the first column to the second and back: Hc and plateau end where they
+    started, so the tracers must be written before the no-change return (issue #838)."""
+    plate = quad_plate(
+        0, "oceanic", columns=range(2), n=int(round((np.pi / 2) / 0.002)), crustal_thickness_m=17_000.0,
+        plateau_crust_m=6_000.0, buoyant_crust_time_m_yr=np.array([0.0, 6_000.0 * 100e6]),
+    )
+    centre = geometry.xyz_to_latlon(plate.all_points_and_elevation()[0])
+    world = World(seed=0, plates=[plate])
+    fault = _fault(
+        kind=_KIND_NORMAL, local_phi=np.full(5, centre[0][0]), local_theta=np.linspace(-0.01, 0.01, 5) + centre[1][0],
+        dip_dir_local=np.array([0.0, 0.0, 1.0]), lifespan_myr=1e9,
+    )
+    world.faults = [fault, fault]
+    deltas = [np.array([-1_000.0, 1_000.0]), np.array([1_000.0, -1_000.0])]
+    monkeypatch.setattr(
+        faults._faults_rust, "relief_transfer",
+        lambda hc, material, areas, kinds, requested, lo, hi: (hc + deltas.pop(0), material),
+    )
+
+    faults._apply_plate_fault_relief(world, plate, years_myr=1.0)
+
+    assert not deltas
+    np.testing.assert_allclose(plate.collect("crustal_thickness_m"), 17_000.0)
+    # Loose: the two cells' areas differ by about 1e-6, so equal thicknesses are not equal volumes.
+    np.testing.assert_allclose(plate.collect("plateau_crust_m"), 6_000.0, rtol=1e-6)
+    dates = plate.collect("buoyant_crust_time_m_yr") / plate.collect("plateau_crust_m")
+    np.testing.assert_allclose(dates, [100e6 / 7.0, 600e6 / 7.0], rtol=1e-5)
+    volume = float(plate.collect("plateau_crust_m") @ plate.node_areas_m2())
+    assert world.buoyant_crust_ledger["plume_head"]["clipped_m3"] <= 1e-6 * volume

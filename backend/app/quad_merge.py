@@ -256,11 +256,16 @@ def _date_new_plateau(
     by its own ratio could date a partly covered cell later than any contributor. Instead
     each new cell takes its own mapped material, and the coverage it is topped up by comes
     from the other cells and the orphans at their mixed time."""
-    new_moments, added = extensive(moments)
     mapped_new = ~orphan & is_new[target]
     volume = np.bincount(target[mapped_new], weights=(plateau * sub_area)[mapped_new], minlength=len(is_new))[is_new]
     if not np.any(volume > 0.0):  # `extensive` stacked both on the same nearest cells
-        return new_moments, added
+        return extensive(moments)
+    # Existing cells take only their own sub-cells; the orphans are dated onto the new
+    # cells below. `extensive` would choose its branch from the moment, which is zero for
+    # material dated 0, and count the orphans twice.
+    mapped = np.bincount(target[~orphan], weights=(moments * sub_area)[~orphan], minlength=len(is_new))
+    added = np.where(is_new, 0.0, mapped) / target_area
+    new_moments = np.zeros(len(is_new))
     moment = np.bincount(target[mapped_new], weights=(moments * sub_area)[mapped_new], minlength=len(is_new))[is_new]
     new_plateau, _ = extensive(plateau)
     dated, _, _ = terranes.allocate_buoyant_moment(

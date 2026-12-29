@@ -1,3 +1,5 @@
+from types import SimpleNamespace
+
 import numpy as np
 import pytest
 
@@ -9,6 +11,8 @@ from app.world import generate_world, step_world
 MYR = 1e6
 # Easy-to-rift knobs, so a small test world strains within one step.
 EAGER = {"k_cap": 0.05, "eps_dot0": 3e-7}
+
+from .quad_fixtures import quad_plate
 
 
 @pytest.fixture(scope="module")
@@ -258,3 +262,20 @@ def test_a_split_that_cuts_the_plate_into_other_than_two_pieces_is_refused_with_
     counters = world.rift_runtime.counters
     assert counters["split_rejected"] == 1 and counters["rejected_because"] == {"pieces": 1}
     assert world.craton_ledger.get("split_cuts", 0.0) == 0.0
+
+
+def test_thinning_write_back_stores_the_plateau_with_its_moment():
+    plate = quad_plate(
+        0, "oceanic", crustal_thickness_m=20_000.0, plateau_crust_m=4_000.0, buoyant_crust_time_m_yr=4_000.0 * 30e6
+    )
+    hc, hm = plate.collect("crustal_thickness_m").copy(), plate.collect("mantle_lithosphere_thickness_m").copy()
+    zeros = np.zeros(len(hc))
+    out = SimpleNamespace(
+        hc=hc * 0.5, hm=hm, material=zeros, craton=zeros, cover=zeros, cover_material=zeros,
+        plateau=np.full(len(hc), 2_000.0), moment=np.full(len(hc), 2_000.0 * 30e6), arc=zeros, craton_lost_m3=0.0,
+    )
+
+    rift_damage._write_thinning(None, plate, SimpleNamespace(hc=hc, hm=hm), out, np.ones(len(hc)))
+
+    np.testing.assert_allclose(plate.collect("plateau_crust_m"), 2_000.0)
+    np.testing.assert_allclose(plate.collect("buoyant_crust_time_m_yr"), 2_000.0 * 30e6)

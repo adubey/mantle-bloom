@@ -415,6 +415,13 @@ def test_coarsen_applies_every_field_policy_and_conserves_extensive_integrals():
     assert np.all(plate.collect("volcano_active_years_remaining") == 7.0)
 
 
+def _assert_dated(plate, years):
+    """Whatever plateau a plate still holds is dated `years`, and nothing else carries a
+    moment: the date travelled with the material (issue #838)."""
+    plateau, moment = plate.collect("plateau_crust_m"), plate.collect("buoyant_crust_time_m_yr")
+    np.testing.assert_allclose(moment, plateau * years, rtol=1e-9, atol=1.0)
+
+
 def test_coarsening_keeps_the_deepest_channel_and_breach_notch():
     # A notch through one of four children must survive coarsening, as channel_depth does,
     # rather than being averaged to a quarter and closing the breach (issue #297).
@@ -761,3 +768,37 @@ def test_outline_is_stitched_once_per_topology_and_follows_rotation():
     assert not np.allclose(plate.outline_world(), before)
     plate._reset_caches()
     assert plate._local_outline() is not local
+
+
+def test_coarsen_and_refine_carry_the_plateaus_date_with_it():
+    root = int(pack_cell_keys(0, 4, 4))
+    plateau = np.array([4_000.0, 2_000.0, 0.0, 0.0])
+    plate = _plate(
+        child_cell_keys(np.array([root]))[0], crustal_thickness_m=np.full(4, 20_000.0),
+        plateau_crust_m=plateau, buoyant_crust_time_m_yr=plateau * np.array([10e6, 70e6, 0.0, 0.0]),
+    )
+    areas = plate.node_areas_m2()
+    volume, moment = plateau @ areas, plate.collect("buoyant_crust_time_m_yr") @ areas
+    date = moment / volume
+
+    plate.coarsen_cells(np.array([root]))
+    _assert_dated(plate, date)
+    plate.refine_cells(np.array([root]))
+    _assert_dated(plate, date)
+    assert plate.collect("plateau_crust_m") @ plate.node_areas_m2() == pytest.approx(volume, rel=1e-9)
+
+
+def test_failed_rift_thins_plateau_and_moment_alike():
+    keys = pack_cell_keys(np.zeros(5, dtype=int), np.arange(4, 9), np.full(5, 5))
+    plate = PlateWithSparseQuadPatch(
+        7, np.eye(3), "oceanic", N, keys,
+        fields={
+            "crustal_thickness_m": np.full(5, 30_000.0), "mantle_lithosphere_thickness_m": np.full(5, 60_000.0),
+            "plateau_crust_m": np.full(5, 10_000.0), "buoyant_crust_time_m_yr": np.full(5, 10_000.0 * 40e6),
+        },
+    )
+
+    plate.apply_failed_rift(np.array([0.0, 1.0, 0.0]), spacing_rad=0.1)
+
+    assert np.any(plate.collect("plateau_crust_m") < 10_000.0)
+    _assert_dated(plate, 40e6)

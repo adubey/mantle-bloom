@@ -855,6 +855,7 @@ def test_merge_keeps_plateau_dates_within_the_contributors():
     world = absorb.all_points_and_elevation()[0]
     plateau = np.full(len(world), 3_000.0)
     absorb.set_fields_on_plate(
+        crustal_thickness_m=np.full(len(world), 20_000.0),
         plateau_crust_m=plateau, buoyant_crust_time_m_yr=plateau * np.where(world[:, 2] > 0.0, 100e6, 20e6)
     )
     before = {name: _volume([absorb], name) for name in ("plateau_crust_m", "buoyant_crust_time_m_yr")}
@@ -866,3 +867,41 @@ def test_merge_keeps_plateau_dates_within_the_contributors():
     live = keep.collect("plateau_crust_m") > 0.0
     dates = keep.collect("buoyant_crust_time_m_yr")[live] / keep.collect("plateau_crust_m")[live]
     assert dates.min() >= 20e6 * (1.0 - 1e-9) and dates.max() <= 100e6 * (1.0 + 1e-9)
+
+
+@pytest.mark.parametrize("new_date", [0.0, 100.0])
+def test_merge_dates_an_orphan_once_even_when_the_mapped_material_is_dated_zero(new_date):
+    """One new cell and one survivor, with an orphan sub-cell nearest the survivor (#838)."""
+    sub_area, target = np.ones(3), np.array([0, 1, 1])
+    orphan, is_new = np.array([False, False, True]), np.array([True, False])
+    plateau = np.array([6.0, 0.0, 2.0])
+    moments = np.array([6.0 * new_date, 0.0, 2.0 * 100.0])
+
+    def extensive(values):
+        owed = values[0] + values[2]
+        return np.where(is_new, owed, 0.0), np.zeros(2)
+
+    new_moments, added = quad_merge._date_new_plateau(
+        moments, plateau, extensive, sub_area, target, orphan, is_new, np.ones(2)
+    )
+
+    assert added.tolist() == [0.0, 0.0]
+    assert new_moments[0] == pytest.approx(moments.sum())
+
+
+def test_overflow_past_the_suture_cap_keeps_the_plateaus_date():
+    keep = _cap(1, np.eye(3), _direction(0.0))
+    absorb = _cap(2, ROTATED, _direction(2 * RADIUS - 3 * SPACING), crust_type="oceanic")
+    keep.set_fields_on_plate(crustal_thickness_m=np.full(keep.node_count(), 0.8 * SUTURE_ACCRETION_MAX_HC_M))
+    plateau = np.full(absorb.node_count(), 6_000.0)
+    absorb.set_fields_on_plate(
+        crustal_thickness_m=np.full(absorb.node_count(), 30_000.0),
+        plateau_crust_m=plateau, buoyant_crust_time_m_yr=plateau * 40e6,
+    )
+    volume = _volume([absorb], "plateau_crust_m")
+
+    quad_merge.merge(keep, absorb, np.zeros((0, 3)))
+
+    assert _volume([keep], "plateau_crust_m") == pytest.approx(volume, rel=1e-9)
+    plateau, moment = keep.collect("plateau_crust_m"), keep.collect("buoyant_crust_time_m_yr")
+    np.testing.assert_allclose(moment, plateau * 40e6, rtol=1e-9, atol=1.0)

@@ -1573,6 +1573,9 @@ def step_world_progress(world: World, years: float, *, motion_diagnostics: list[
             audit = cratons.PhaseAudit(world)
             faults.update_faults(world, years)
             audit.settle("collision_reworked_m3")
+            # Faults book the plateau crust they clip themselves; this backstop attributes
+            # anything they left over its column here, not to erosion later (issue #838).
+            terranes.audit_world(world, "fault_relief")
             # Lateral magma export (magma_transport.py) just banked this step's own share of
             # exported convergent-boundary melt into world.pending_magma_parcels above (inside
             # deform()) -- bank the elapsed time alongside it so the eventual transport-pass firing

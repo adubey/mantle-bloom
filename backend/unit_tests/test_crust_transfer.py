@@ -632,6 +632,13 @@ def test_transfer_column_partitions_buoyant_tracers_and_closes():
     assert residual["plume_head"] == pytest.approx(0.0, abs=1e-9 * tracer_vol)
 
 
+def _assert_dated(plate, years):
+    """Whatever plateau a plate still holds is dated `years`, and nothing else carries a
+    moment: the date travelled with the material (issue #838)."""
+    plateau, moment = plate.collect("plateau_crust_m"), plate.collect("buoyant_crust_time_m_yr")
+    np.testing.assert_allclose(moment, plateau * years, rtol=1e-9, atol=1.0)
+
+
 def test_consumed_suture_front_conserves_buoyant_crust():
     """A suture donor front carrying plateau crust accretes-converts with the
     buoyant ledger closing: conversion once, remainder booked (review M3)."""
@@ -657,3 +664,5 @@ def test_consumed_suture_front_conserves_buoyant_crust():
     residual = terranes.balance_residual(ledger, terranes.world_live_volumes_m3(world))
     assert residual["plume_head"] == pytest.approx(0.0, abs=1e-9 * front_vol)
     _assert_ledgers_close(world)
+    _assert_dated(lower, 1.0e8)
+    _assert_dated(upper, 1.0e8)
