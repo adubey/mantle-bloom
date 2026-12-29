@@ -2361,31 +2361,42 @@ mod physics_tests {
             max_clamp_jump / prev_vol
         );
 
-        // 2) Verify monotone-flotation `ShapeCache` actually inherits a true dropped bit:
-        //    use a shelf node at -490 m (flotation ~534 m) so it drops on activation at `d = phi_max`,
-        //    prime at `d = phi_max`, then query downward with `phi <= d` and confirm inheritance.
-        let mut drop_dom = build_local_domain(
-            &nodes, &g2l, &indptr, &indices, &lengths, &phi, &bed, &vec![C; n_all],
+        // 2) Verify monotone-flotation `ShapeCache` actually builds a fresh cache-miss shape
+        //    using an inherited dropped bit: set shelf bed to -490 m before building the domain
+        //    so `nbr_bed` matches, prime at `d_hi = phi_max + 250`, then query a fresh smaller
+        //    margin `d_lo = phi_max` and confirm inheritance skips the redundant drop pass.
+        let mut drop_bed = bed.clone();
+        for iy in -m..=m {
+            for ix in -m..=m {
+                let id = ((iy + m) as usize) * stride + (ix + m) as usize;
+                let inside = ix.abs() < m && iy.abs() < m;
+                if inside && ix == m - 1 {
+                    drop_bed[id] = -490.0;
+                }
+            }
+        }
+        let drop_dom = build_local_domain(
+            &nodes, &g2l, &indptr, &indices, &lengths, &phi, &drop_bed, &vec![C; n_all],
             &vec![spacing * spacing; n_all], 0.0, &ocean, &vec![0.0; n_all],
             &vec![-20.0; n_all], &vec![0.0; n_all], None, None, &vec![0.0; n_all],
             &vec![0.0; n_all], 1.0, 1.0,
         );
-        for i in 0..drop_dom.nodes.len() {
-            if drop_dom.ocean[i] {
-                drop_dom.bed[i] = -490.0;
-                drop_dom.water_depth[i] = 490.0;
-            }
-        }
-        let d_hi = drop_dom.phi_max;
-        let mut drop_scratch = SweepScratch::new(drop_dom.nodes.len());
-        let (_, _, _, hi_dropped) =
-            build_shape(&drop_dom, d_hi, 0.0, ICE_FLOTATION_PASSES, None, &mut drop_scratch);
-        let dropped_idx = hi_dropped.iter().position(|&b| b).expect("expected a dropped shelf cell");
+        let d_lo = drop_dom.phi_max;
+        let d_hi = d_lo + 250.0;
+        let mut exact_scratch = SweepScratch::new(drop_dom.nodes.len());
+        let (exact_lo, _, exact_passes, exact_lo_dropped) =
+            build_shape(&drop_dom, d_lo, 0.0, ICE_FLOTATION_PASSES, None, &mut exact_scratch);
+        let dropped_idx = exact_lo_dropped.iter().position(|&b| b).expect("expected a dropped shelf cell");
         let mut cache_m = ShapeCache::new(&drop_dom, 0.0, ICE_FLOTATION_PASSES, true);
         let _ = cache_m.get(d_hi);
-        let inherited_idx = cache_m.pre_dropped_for(d_hi).expect("expected inherited mask");
+        let inherited_idx = cache_m.pre_dropped_for(d_lo).expect("expected inherited mask");
         assert!(cache_m.dropped_masks[inherited_idx][dropped_idx]);
-        let cached_shape = cache_m.get(d_hi);
+        let passes_before = cache_m.flotation_passes;
+        let cached_shape = cache_m.get(d_lo);
+        assert_eq!(cached_shape.active, exact_lo.active);
         assert!(!cached_shape.active[dropped_idx]);
+        assert!((cached_shape.volume - exact_lo.volume).abs() <= 1e-6 * exact_lo.volume.max(1.0));
+        let cached_passes = cache_m.flotation_passes - passes_before;
+        assert!(cached_passes < exact_passes, "expected inheritance to save passes: {cached_passes} vs {exact_passes}");
     }
 }
