@@ -157,11 +157,26 @@ def test_save_keeps_stale_hydrology_when_all_plate_references_remain_live(save_b
     assert loaded.hydrology_cache is not None
 
 
-def test_entry_count_stays_batched(stepped_bytes):
-    _, zf = _manifest(stepped_bytes)
-    # One entry per plate field plus one packed entry per dataclass-list column --
-    # not one entry per array (see #594: ~9,000 entries unbatched).
-    assert len(zf.namelist()) < 700
+def test_entry_count_stays_batched(stepped_world, stepped_bytes):
+    manifest, zf = _manifest(stepped_bytes)
+    with zf:
+        names = zf.namelist()
+
+    # Check a large list directly so new cache fields can grow the archive (#1435).
+    fault_count = len(stepped_world.boundary_faults)
+    assert fault_count > 1
+    columns = manifest["world"]["boundary_faults"]["cols"]
+    for field in ("local_phi", "local_theta", "dip_dir_local"):
+        column = columns[field]
+        path = f"world/boundary_faults.{field}"
+        assert "__packed__" in column
+        assert column["__packed__"] == path
+        assert len(column["lengths"]) == fault_count
+        assert names.count(f"a/{path}.npy") == 1
+    assert not any("[" in name for name in names if name.startswith("a/world/boundary_faults"))
+
+    # Leave room above ~705 entries while guarding against ~9,000 unbatched (#594).
+    assert len(names) < 1_000
 
 
 def test_v5_save_is_smaller_than_the_pickle_it_replaces(stepped_world):
