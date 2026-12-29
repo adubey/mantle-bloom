@@ -54,9 +54,9 @@ function stopModeNote(kind: "lake" | "glacier", mode: StopMode, maxSubsteps: num
     }
     return "Run every lake slice across the full tectonic step.";
   }
-  if (mode === "resolve") return "Stop marching once ice volume settles and hold that state for the remainder of the step.";
+  if (mode === "resolve") return "Hold settled ice when losses can balance incoming snow.";
   if (mode === "max") {
-    return `Stop once ice volume settles, or after ${maxSubsteps} substeps and hold that state for the remainder of the step.`;
+    return `Try to hold ice once it settles or after ${maxSubsteps} substeps. Continue past the limit if losses cannot balance incoming snow.`;
   }
   return "March ice sheets through the full tectonic step without early hold.";
 }

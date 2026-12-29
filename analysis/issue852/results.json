@@ -1,0 +1,1059 @@
+{
+ "910": {
+  "warm_sha256": "00726a31dd38f65deebe7973baafe435962a4348fce04590bc25cf6e9f0630e9",
+  "first_depth_l1": 0.09930930034122457,
+  "arms": {
+   "warm": {
+    "peak_gb": 1.867169792,
+    "steps": [
+     {
+      "passed": true,
+      "gate_fraction": 8.118845149449313e-08,
+      "residual_m3": -16.0,
+      "rel_close": 1.9022415799862123e-16,
+      "rel_acc": 8.118845149449312e-11,
+      "closing_km3": 84111293.5829947,
+      "accumulation_km3": 197.07236319299986,
+      "depth_error": 0.0,
+      "held_field_error": 0.0,
+      "nonnegative": true,
+      "fields_checked": false,
+      "sea_m": -867.8960248091554,
+      "wall_s": 13.549687457998516,
+      "nodes": 133202,
+      "substeps": 1,
+      "held_yr": 0.0,
+      "settled": false,
+      "holds": []
+     },
+     {
+      "passed": true,
+      "gate_fraction": 0.0,
+      "residual_m3": 0.0,
+      "rel_close": 0.0,
+      "rel_acc": 0.0,
+      "closing_km3": 83053126.73527202,
+      "accumulation_km3": 184.70124769482464,
+      "depth_error": 1.9264777412895312e-16,
+      "held_field_error": 0.0,
+      "nonnegative": true,
+      "fields_checked": false,
+      "sea_m": -850.0944223513109,
+      "wall_s": 6.3610282500012545,
+      "nodes": 133144,
+      "substeps": 1,
+      "held_yr": 0.0,
+      "settled": false,
+      "holds": []
+     },
+     {
+      "passed": true,
+      "gate_fraction": 8.464350485178842e-08,
+      "residual_m3": 16.0,
+      "rel_close": 1.9987940671322173e-16,
+      "rel_acc": 8.464350485178842e-11,
+      "closing_km3": 80048266.41774109,
+      "accumulation_km3": 189.0280893733802,
+      "depth_error": 0.0,
+      "held_field_error": 0.0,
+      "nonnegative": true,
+      "fields_checked": false,
+      "sea_m": -834.6907252274585,
+      "wall_s": 6.253361375005625,
+      "nodes": 133102,
+      "substeps": 1,
+      "held_yr": 0.0,
+      "settled": false,
+      "holds": []
+     },
+     {
+      "passed": true,
+      "gate_fraction": 0.0,
+      "residual_m3": 0.0,
+      "rel_close": 0.0,
+      "rel_acc": 0.0,
+      "closing_km3": 78432937.12199572,
+      "accumulation_km3": 192.35541421230275,
+      "depth_error": 2.0399593062686625e-16,
+      "held_field_error": 0.0,
+      "nonnegative": true,
+      "fields_checked": false,
+      "sea_m": -821.0488121707365,
+      "wall_s": 10.064690416002122,
+      "nodes": 133069,
+      "substeps": 1,
+      "held_yr": 0.0,
+      "settled": false,
+      "holds": []
+     },
+     {
+      "passed": true,
+      "gate_fraction": 8.330909744896295e-08,
+      "residual_m3": -16.0,
+      "rel_close": 2.0664971236871005e-16,
+      "rel_acc": 8.330909744896296e-11,
+      "closing_km3": 77425706.60564174,
+      "accumulation_km3": 192.0558557221432,
+      "depth_error": 2.0664971236871005e-16,
+      "held_field_error": 0.0,
+      "nonnegative": true,
+      "fields_checked": false,
+      "sea_m": -810.0351788769628,
+      "wall_s": 6.017939541001397,
+      "nodes": 133054,
+      "substeps": 1,
+      "held_yr": 0.0,
+      "settled": false,
+      "holds": []
+     },
+     {
+      "passed": true,
+      "gate_fraction": 0.0,
+      "residual_m3": 0.0,
+      "rel_close": 0.0,
+      "rel_acc": 0.0,
+      "closing_km3": 75935595.02104583,
+      "accumulation_km3": 193.17642160939505,
+      "depth_error": 2.107048742498895e-16,
+      "held_field_error": 0.0,
+      "nonnegative": true,
+      "fields_checked": false,
+      "sea_m": -804.7395436402497,
+      "wall_s": 5.781704624998383,
+      "nodes": 133043,
+      "substeps": 1,
+      "held_yr": 0.0,
+      "settled": false,
+      "holds": []
+     },
+     {
+      "passed": true,
+      "gate_fraction": 8.426421537101662e-08,
+      "residual_m3": -16.0,
+      "rel_close": 2.129698540264715e-16,
+      "rel_acc": 8.426421537101661e-11,
+      "closing_km3": 75128003.78785652,
+      "accumulation_km3": 189.8789412510608,
+      "depth_error": 2.129698540264715e-16,
+      "held_field_error": 0.0,
+      "nonnegative": true,
+      "fields_checked": false,
+      "sea_m": -809.2478674379165,
+      "wall_s": 5.943027125002118,
+      "nodes": 133036,
+      "substeps": 1,
+      "held_yr": 0.0,
+      "settled": false,
+      "holds": []
+     },
+     {
+      "passed": true,
+      "gate_fraction": 8.455444393041176e-08,
+      "residual_m3": -16.0,
+      "rel_close": 2.1379337298663306e-16,
+      "rel_acc": 8.455444393041175e-11,
+      "closing_km3": 74838615.32508944,
+      "accumulation_km3": 189.22719204644036,
+      "depth_error": 2.1379337298663306e-16,
+      "held_field_error": 0.0,
+      "nonnegative": true,
+      "fields_checked": false,
+      "sea_m": -810.3786918283082,
+      "wall_s": 9.154577750006865,
+      "nodes": 133030,
+      "substeps": 1,
+      "held_yr": 0.0,
+      "settled": false,
+      "holds": []
+     },
+     {
+      "passed": true,
+      "gate_fraction": 8.455629943152432e-08,
+      "residual_m3": 16.0,
+      "rel_close": 2.1585631490341731e-16,
+      "rel_acc": 8.455629943152432e-11,
+      "closing_km3": 74123381.59835182,
+      "accumulation_km3": 189.22303965013484,
+      "depth_error": 0.0,
+      "held_field_error": 0.0,
+      "nonnegative": true,
+      "fields_checked": false,
+      "sea_m": -806.2088839936492,
+      "wall_s": 5.517776207998395,
+      "nodes": 133027,
+      "substeps": 1,
+      "held_yr": 0.0,
+      "settled": false,
+      "holds": []
+     },
+     {
+      "passed": true,
+      "gate_fraction": 0.0,
+      "residual_m3": 0.0,
+      "rel_close": 0.0,
+      "rel_acc": 0.0,
+      "closing_km3": 73346780.18537875,
+      "accumulation_km3": 189.45134887011477,
+      "depth_error": 0.0,
+      "held_field_error": 0.0,
+      "nonnegative": true,
+      "fields_checked": false,
+      "sea_m": -802.7482693158554,
+      "wall_s": 5.803643125000235,
+      "nodes": 133024,
+      "substeps": 1,
+      "held_yr": 0.0,
+      "settled": false,
+      "holds": []
+     }
+    ]
+   },
+   "production": {
+    "peak_gb": 1.86580992,
+    "steps": [
+     {
+      "passed": true,
+      "gate_fraction": 5.5023943375871616e-11,
+      "residual_m3": -2592.0,
+      "rel_close": 5.5023943375871615e-14,
+      "rel_acc": 3.9673405158520204e-16,
+      "closing_km3": 47106765.54557175,
+      "accumulation_km3": 6533343910.469317,
+      "depth_error": 1.698269857279988e-16,
+      "held_field_error": 0.0,
+      "nonnegative": true,
+      "fields_checked": false,
+      "sea_m": -777.5774811483232,
+      "wall_s": 36.82871054200223,
+      "nodes": 133041,
+      "substeps": 213,
+      "held_yr": 0.0,
+      "settled": false,
+      "holds": []
+     },
+     {
+      "passed": true,
+      "gate_fraction": 3.1839072283160445e-11,
+      "residual_m3": -1312.0,
+      "rel_close": 3.1839072283160445e-14,
+      "rel_acc": 1.9717260946146922e-16,
+      "closing_km3": 41207230.79905539,
+      "accumulation_km3": 6654068248.036178,
+      "depth_error": 1.9414068465341735e-16,
+      "held_field_error": 0.0,
+      "nonnegative": true,
+      "fields_checked": false,
+      "sea_m": -766.6363008407845,
+      "wall_s": 29.97670562499843,
+      "nodes": 133043,
+      "substeps": 213,
+      "held_yr": 0.0,
+      "settled": false,
+      "holds": []
+     },
+     {
+      "passed": true,
+      "gate_fraction": 6.236971427681817e-11,
+      "residual_m3": -2584.0,
+      "rel_close": 6.236971427681817e-14,
+      "rel_acc": 3.817974335910725e-16,
+      "closing_km3": 41430364.56013446,
+      "accumulation_km3": 6767986824.048733,
+      "depth_error": 0.0,
+      "held_field_error": 0.0,
+      "nonnegative": true,
+      "fields_checked": false,
+      "sea_m": -767.4037034075529,
+      "wall_s": 26.97512733300391,
+      "nodes": 133048,
+      "substeps": 228,
+      "held_yr": 0.0,
+      "settled": false,
+      "holds": []
+     }
+    ]
+   },
+   "d2": {
+    "peak_gb": 1.308082176,
+    "steps": [
+     {
+      "passed": true,
+      "gate_fraction": 2.4461622813311548e-11,
+      "residual_m3": -1168.0,
+      "rel_close": 2.446162281331155e-14,
+      "rel_acc": 1.787868211318541e-16,
+      "closing_km3": 47748263.02057101,
+      "accumulation_km3": 6532920002.747897,
+      "depth_error": 0.0,
+      "held_field_error": 0.0,
+      "nonnegative": true,
+      "fields_checked": false,
+      "sea_m": -778.9710891825316,
+      "wall_s": 65.51891112499288,
+      "nodes": 133041,
+      "substeps": 400,
+      "held_yr": 0.0,
+      "settled": true,
+      "holds": []
+     }
+    ]
+   },
+   "max": {
+    "peak_gb": 1.55787264,
+    "steps": [
+     {
+      "passed": true,
+      "gate_fraction": 2.717030950947149e-11,
+      "residual_m3": -588.0,
+      "rel_close": 2.7170309509471487e-14,
+      "rel_acc": 9.569136469386323e-17,
+      "closing_km3": 21641269.849908225,
+      "accumulation_km3": 6144755087.1610565,
+      "depth_error": 1.8483203747939783e-16,
+      "held_field_error": 1.753368162920494e-16,
+      "nonnegative": true,
+      "fields_checked": false,
+      "sea_m": -707.390074865266,
+      "wall_s": 22.48824912499549,
+      "nodes": 133041,
+      "substeps": 1,
+      "held_yr": 99750.0,
+      "settled": false,
+      "holds": [
+       {
+        "held_years": 99750.0,
+        "projected_acc_m3": 6.129393199443154e+18,
+        "projected_loss_m3": 2.6759495143134056e+19,
+        "booked_acc_m3": 6.129393199443154e+18,
+        "booked_loss_m3": 6.129393199443154e+18,
+        "before_m3": -40.0,
+        "after_m3": -652.0,
+        "retained_water_m3": 5.666589010149374e+18,
+        "raw_gap_water_m3": 4.593544626000179e+16,
+        "added_gap_water_m3": 0.0,
+        "zero_loss": false,
+        "min_field": 0.0
+       }
+      ]
+     }
+    ]
+   },
+   "1": {
+    "peak_gb": 1.694171136,
+    "steps": [
+     {
+      "passed": true,
+      "gate_fraction": 0.0,
+      "residual_m3": 0.0,
+      "rel_close": 0.0,
+      "rel_acc": 0.0,
+      "closing_km3": 38240054.994930655,
+      "accumulation_km3": 65786.1678102582,
+      "depth_error": 2.0920472005232548e-16,
+      "held_field_error": 0.0,
+      "nonnegative": true,
+      "fields_checked": false,
+      "sea_m": -744.6011502659364,
+      "wall_s": 13.439945207996061,
+      "nodes": 133024,
+      "substeps": 1,
+      "held_yr": 0.0,
+      "settled": false,
+      "holds": []
+     }
+    ]
+   },
+   "100": {
+    "peak_gb": 1.287110656,
+    "steps": [
+     {
+      "passed": true,
+      "gate_fraction": 1.9468229570275492e-12,
+      "residual_m3": -12.0,
+      "rel_close": 5.239512999040925e-16,
+      "rel_acc": 1.946822957027549e-15,
+      "closing_km3": 22902891.93327044,
+      "accumulation_km3": 6163888.686787347,
+      "depth_error": 0.0,
+      "held_field_error": 0.0,
+      "nonnegative": true,
+      "fields_checked": false,
+      "sea_m": -711.3389034497197,
+      "wall_s": 12.977875582997513,
+      "nodes": 133024,
+      "substeps": 1,
+      "held_yr": 0.0,
+      "settled": false,
+      "holds": []
+     }
+    ]
+   },
+   "250": {
+    "peak_gb": 1.291370496,
+    "steps": [
+     {
+      "passed": true,
+      "gate_fraction": 7.817097473832782e-13,
+      "residual_m3": 12.0,
+      "rel_close": 5.612466143420273e-16,
+      "rel_acc": 7.817097473832782e-16,
+      "closing_km3": 21380975.302751888,
+      "accumulation_km3": 15350966.314759675,
+      "depth_error": 0.0,
+      "held_field_error": 0.0,
+      "nonnegative": true,
+      "fields_checked": false,
+      "sea_m": -711.8464685363306,
+      "wall_s": 12.61992308399931,
+      "nodes": 133024,
+      "substeps": 1,
+      "held_yr": 0.0,
+      "settled": false,
+      "holds": []
+     }
+    ]
+   },
+   "250000": {
+    "peak_gb": 1.649754112,
+    "steps": [
+     {
+      "passed": true,
+      "gate_fraction": 2.359300190794277e-10,
+      "residual_m3": 10384.0,
+      "rel_close": 2.359300190794277e-13,
+      "rel_acc": 6.362579262941128e-16,
+      "closing_km3": 44013051.16032794,
+      "accumulation_km3": 16320425366.614536,
+      "depth_error": 1.8176426739555293e-16,
+      "held_field_error": 0.0,
+      "nonnegative": true,
+      "fields_checked": false,
+      "sea_m": -770.528248496706,
+      "wall_s": 46.27401812499738,
+      "nodes": 133049,
+      "substeps": 363,
+      "held_yr": 0.0,
+      "settled": false,
+      "holds": []
+     }
+    ]
+   },
+   "1000000": {
+    "peak_gb": 1.797881856,
+    "steps": [
+     {
+      "passed": true,
+      "gate_fraction": 2.8120450236585097e-10,
+      "residual_m3": -13480.0,
+      "rel_close": 2.8120450236585093e-13,
+      "rel_acc": 2.0532980587692094e-16,
+      "closing_km3": 47936643.56932071,
+      "accumulation_km3": 65650478470.13599,
+      "depth_error": 1.6688694502424388e-16,
+      "held_field_error": 0.0,
+      "nonnegative": true,
+      "fields_checked": false,
+      "sea_m": -794.5360872441686,
+      "wall_s": 131.08852170799946,
+      "nodes": 133083,
+      "substeps": 1435,
+      "held_yr": 0.0,
+      "settled": false,
+      "holds": []
+     }
+    ]
+   }
+  }
+ },
+ "997": {
+  "warm_sha256": "350878a22cd7dfe000d2a9ff87b640d5eea85543bef26e58239da34b3849ac88",
+  "first_depth_l1": 0.38559611157875645,
+  "arms": {
+   "warm": {
+    "peak_gb": 1.406844928,
+    "steps": [
+     {
+      "passed": true,
+      "gate_fraction": 2.2972164243641088e-08,
+      "residual_m3": -1.0,
+      "rel_close": 1.7688452906166075e-16,
+      "rel_acc": 2.2972164243641088e-11,
+      "closing_km3": 5653405.672643122,
+      "accumulation_km3": 43.530944206826724,
+      "depth_error": 0.0,
+      "held_field_error": 0.0,
+      "nonnegative": true,
+      "fields_checked": false,
+      "sea_m": -402.9076036187288,
+      "wall_s": 12.051508333999664,
+      "nodes": 132256,
+      "substeps": 1,
+      "held_yr": 0.0,
+      "settled": false,
+      "holds": []
+     },
+     {
+      "passed": true,
+      "gate_fraction": 2.2310742325987655e-08,
+      "residual_m3": -1.0,
+      "rel_close": 1.7820677922513778e-16,
+      "rel_acc": 2.2310742325987657e-11,
+      "closing_km3": 5611458.802791383,
+      "accumulation_km3": 44.82145799493168,
+      "depth_error": 1.7820677922513778e-16,
+      "held_field_error": 0.0,
+      "nonnegative": true,
+      "fields_checked": false,
+      "sea_m": -402.42816534749596,
+      "wall_s": 5.1021698330005165,
+      "nodes": 132253,
+      "substeps": 1,
+      "held_yr": 0.0,
+      "settled": false,
+      "holds": []
+     },
+     {
+      "passed": true,
+      "gate_fraction": 4.482001511117671e-08,
+      "residual_m3": -2.0,
+      "rel_close": 3.5711496089672377e-16,
+      "rel_acc": 4.482001511117671e-11,
+      "closing_km3": 5600437.447308157,
+      "accumulation_km3": 44.622921144470176,
+      "depth_error": 1.7855748044836189e-16,
+      "held_field_error": 0.0,
+      "nonnegative": true,
+      "fields_checked": false,
+      "sea_m": -402.4028265807657,
+      "wall_s": 4.29008229199826,
+      "nodes": 132253,
+      "substeps": 1,
+      "held_yr": 0.0,
+      "settled": false,
+      "holds": []
+     },
+     {
+      "passed": true,
+      "gate_fraction": 2.2003993432539566e-08,
+      "residual_m3": -1.0,
+      "rel_close": 1.7898298257688993e-16,
+      "rel_acc": 2.2003993432539563e-11,
+      "closing_km3": 5587123.343250839,
+      "accumulation_km3": 45.44629605829628,
+      "depth_error": 1.7898298257688993e-16,
+      "held_field_error": 0.0,
+      "nonnegative": true,
+      "fields_checked": false,
+      "sea_m": -402.2827507119231,
+      "wall_s": 4.557640874998469,
+      "nodes": 132253,
+      "substeps": 1,
+      "held_yr": 0.0,
+      "settled": false,
+      "holds": []
+     },
+     {
+      "passed": true,
+      "gate_fraction": 4.4163982555089925e-08,
+      "residual_m3": -2.0,
+      "rel_close": 3.5929728017642207e-16,
+      "rel_acc": 4.4163982555089926e-11,
+      "closing_km3": 5566421.207023778,
+      "accumulation_km3": 45.28577099008701,
+      "depth_error": 3.5929728017642207e-16,
+      "held_field_error": 0.0,
+      "nonnegative": true,
+      "fields_checked": false,
+      "sea_m": -402.3324232175977,
+      "wall_s": 5.076023250003345,
+      "nodes": 132253,
+      "substeps": 1,
+      "held_yr": 0.0,
+      "settled": false,
+      "holds": []
+     },
+     {
+      "passed": true,
+      "gate_fraction": 2.217226730872043e-08,
+      "residual_m3": -1.0,
+      "rel_close": 1.799812175774911e-16,
+      "rel_acc": 2.2172267308720432e-11,
+      "closing_km3": 5556135.320450585,
+      "accumulation_km3": 45.10138661402014,
+      "depth_error": 1.799812175774911e-16,
+      "held_field_error": 0.0,
+      "nonnegative": true,
+      "fields_checked": false,
+      "sea_m": -402.2371615326769,
+      "wall_s": 4.981749875005335,
+      "nodes": 132253,
+      "substeps": 1,
+      "held_yr": 0.0,
+      "settled": false,
+      "holds": []
+     },
+     {
+      "passed": true,
+      "gate_fraction": 2.249499486157419e-08,
+      "residual_m3": 1.0,
+      "rel_close": 1.8096349722955755e-16,
+      "rel_acc": 2.249499486157419e-11,
+      "closing_km3": 5525976.3173756,
+      "accumulation_km3": 44.454333337421374,
+      "depth_error": 0.0,
+      "held_field_error": 0.0,
+      "nonnegative": true,
+      "fields_checked": false,
+      "sea_m": -402.2275913562622,
+      "wall_s": 5.01006204100122,
+      "nodes": 132253,
+      "substeps": 1,
+      "held_yr": 0.0,
+      "settled": false,
+      "holds": []
+     },
+     {
+      "passed": true,
+      "gate_fraction": 0.0,
+      "residual_m3": 0.0,
+      "rel_close": 0.0,
+      "rel_acc": 0.0,
+      "closing_km3": 5504670.934479446,
+      "accumulation_km3": 45.39666429650555,
+      "depth_error": 1.8166390178499668e-16,
+      "held_field_error": 0.0,
+      "nonnegative": true,
+      "fields_checked": false,
+      "sea_m": -402.15930919298097,
+      "wall_s": 4.926790666999295,
+      "nodes": 132253,
+      "substeps": 1,
+      "held_yr": 0.0,
+      "settled": false,
+      "holds": []
+     },
+     {
+      "passed": true,
+      "gate_fraction": 0.0,
+      "residual_m3": 0.0,
+      "rel_close": 0.0,
+      "rel_acc": 0.0,
+      "closing_km3": 5489842.825020524,
+      "accumulation_km3": 44.83193195210569,
+      "depth_error": 0.0,
+      "held_field_error": 0.0,
+      "nonnegative": true,
+      "fields_checked": false,
+      "sea_m": -402.1552830866574,
+      "wall_s": 4.461516750001465,
+      "nodes": 132253,
+      "substeps": 1,
+      "held_yr": 0.0,
+      "settled": false,
+      "holds": []
+     },
+     {
+      "passed": true,
+      "gate_fraction": 0.0,
+      "residual_m3": 0.0,
+      "rel_close": 0.0,
+      "rel_acc": 0.0,
+      "closing_km3": 5481654.525004173,
+      "accumulation_km3": 44.87040304978421,
+      "depth_error": 1.8242667345024607e-16,
+      "held_field_error": 0.0,
+      "nonnegative": true,
+      "fields_checked": false,
+      "sea_m": -402.09378041059404,
+      "wall_s": 4.7883164579980075,
+      "nodes": 132253,
+      "substeps": 1,
+      "held_yr": 0.0,
+      "settled": false,
+      "holds": []
+     }
+    ]
+   },
+   "production": {
+    "peak_gb": 1.186643968,
+    "steps": [
+     {
+      "passed": true,
+      "gate_fraction": 4.513845910447787e-12,
+      "residual_m3": 1536.0,
+      "rel_close": 4.513845910447788e-15,
+      "rel_acc": 2.4961795615516963e-16,
+      "closing_km3": 340286316.91763353,
+      "accumulation_km3": 6153403479.696704,
+      "depth_error": 0.0,
+      "held_field_error": 0.0,
+      "nonnegative": true,
+      "fields_checked": false,
+      "sea_m": -482.4399437645785,
+      "wall_s": 38.266146499998285,
+      "nodes": 132249,
+      "substeps": 228,
+      "held_yr": 0.0,
+      "settled": false,
+      "holds": []
+     },
+     {
+      "passed": true,
+      "gate_fraction": 0.0,
+      "residual_m3": 0.0,
+      "rel_close": 0.0,
+      "rel_acc": 0.0,
+      "closing_km3": 594862307.6699196,
+      "accumulation_km3": 11724765110.334305,
+      "depth_error": 0.0,
+      "held_field_error": 0.0,
+      "nonnegative": true,
+      "fields_checked": false,
+      "sea_m": -521.4067700967812,
+      "wall_s": 57.44863187499868,
+      "nodes": 132246,
+      "substeps": 220,
+      "held_yr": 0.0,
+      "settled": false,
+      "holds": []
+     },
+     {
+      "passed": true,
+      "gate_fraction": 2.0286527901039938e-11,
+      "residual_m3": 12544.0,
+      "rel_close": 2.0286527901039938e-14,
+      "rel_acc": 8.536313535807484e-16,
+      "closing_km3": 618341396.8714164,
+      "accumulation_km3": 14694867927.919207,
+      "depth_error": 2.0700538674530545e-16,
+      "held_field_error": 0.0,
+      "nonnegative": true,
+      "fields_checked": false,
+      "sea_m": -525.5465723287452,
+      "wall_s": 94.8148566670061,
+      "nodes": 132246,
+      "substeps": 273,
+      "held_yr": 0.0,
+      "settled": true,
+      "holds": []
+     }
+    ]
+   },
+   "d2": {
+    "peak_gb": 1.2689408,
+    "steps": [
+     {
+      "passed": true,
+      "gate_fraction": 2.6239736153797467e-12,
+      "residual_m3": -1344.0,
+      "rel_close": 2.6239736153797467e-15,
+      "rel_acc": 1.8700398335803797e-16,
+      "closing_km3": 512200272.18356526,
+      "accumulation_km3": 7187012682.11371,
+      "depth_error": 0.0,
+      "held_field_error": 0.0,
+      "nonnegative": true,
+      "fields_checked": false,
+      "sea_m": -506.6239198877597,
+      "wall_s": 95.70596820799983,
+      "nodes": 132249,
+      "substeps": 400,
+      "held_yr": 0.0,
+      "settled": false,
+      "holds": []
+     }
+    ]
+   },
+   "max": {
+    "peak_gb": 1.045495808,
+    "steps": [
+     {
+      "passed": true,
+      "gate_fraction": 2.013688228142477e-11,
+      "residual_m3": 91.0,
+      "rel_close": 2.0136882281424768e-14,
+      "rel_acc": 5.587576839425009e-17,
+      "closing_km3": 4519070.962834341,
+      "accumulation_km3": 1628612950.0344265,
+      "depth_error": 0.0,
+      "held_field_error": 2.078613380519238e-16,
+      "nonnegative": true,
+      "fields_checked": false,
+      "sea_m": -403.5713292139551,
+      "wall_s": 12.01696924999851,
+      "nodes": 132249,
+      "substeps": 1,
+      "held_yr": 99750.0,
+      "settled": false,
+      "holds": [
+       {
+        "held_years": 99750.0,
+        "projected_acc_m3": 1.6245414176593403e+18,
+        "projected_loss_m3": 2.003461385667689e+18,
+        "booked_acc_m3": 1.6245414176593403e+18,
+        "booked_loss_m3": 1.6245414176593403e+18,
+        "before_m3": 0.0,
+        "after_m3": -80.0,
+        "retained_water_m3": 1.4275496013996306e+18,
+        "raw_gap_water_m3": -6.215487859398451e+16,
+        "added_gap_water_m3": 0.0,
+        "zero_loss": false,
+        "min_field": 0.0
+       }
+      ]
+     }
+    ]
+   },
+   "1": {
+    "peak_gb": 1.174994944,
+    "steps": [
+     {
+      "passed": true,
+      "gate_fraction": 3.215497682033317e-11,
+      "residual_m3": -0.5,
+      "rel_close": 1.1757628204548212e-16,
+      "rel_acc": 3.215497682033317e-14,
+      "closing_km3": 4252558.350217135,
+      "accumulation_km3": 15549.692440886023,
+      "depth_error": 0.0,
+      "held_field_error": 0.0,
+      "nonnegative": true,
+      "fields_checked": false,
+      "sea_m": -399.2023501584615,
+      "wall_s": 10.752215417000116,
+      "nodes": 132253,
+      "substeps": 1,
+      "held_yr": 0.0,
+      "settled": false,
+      "holds": []
+     }
+    ]
+   },
+   "100": {
+    "peak_gb": 1.211793408,
+    "steps": [
+     {
+      "passed": true,
+      "gate_fraction": 3.186315526488611e-13,
+      "residual_m3": -0.5,
+      "rel_close": 1.2385496802219984e-16,
+      "rel_acc": 3.186315526488611e-16,
+      "closing_km3": 4036979.76741942,
+      "accumulation_km3": 1569210.5688949483,
+      "depth_error": 0.0,
+      "held_field_error": 0.0,
+      "nonnegative": true,
+      "fields_checked": false,
+      "sea_m": -399.4547468472522,
+      "wall_s": 10.894195542001398,
+      "nodes": 132253,
+      "substeps": 1,
+      "held_yr": 0.0,
+      "settled": false,
+      "holds": []
+     }
+    ]
+   },
+   "250": {
+    "peak_gb": 1.533313024,
+    "steps": [
+     {
+      "passed": true,
+      "gate_fraction": 3.6795776728345765e-13,
+      "residual_m3": -1.5,
+      "rel_close": 3.3552971068742133e-16,
+      "rel_acc": 3.679577672834576e-16,
+      "closing_km3": 4470543.001771298,
+      "accumulation_km3": 4076554.7934322297,
+      "depth_error": 1.118432368958071e-16,
+      "held_field_error": 0.0,
+      "nonnegative": true,
+      "fields_checked": false,
+      "sea_m": -401.04989165852993,
+      "wall_s": 10.650938500002667,
+      "nodes": 132253,
+      "substeps": 1,
+      "held_yr": 0.0,
+      "settled": false,
+      "holds": []
+     }
+    ]
+   },
+   "250000": {
+    "peak_gb": 1.551466496,
+    "steps": [
+     {
+      "passed": true,
+      "gate_fraction": 2.2381576719244444e-11,
+      "residual_m3": 13184.0,
+      "rel_close": 2.2381576719244443e-14,
+      "rel_acc": 5.85575656129167e-16,
+      "closing_km3": 589055908.1418043,
+      "accumulation_km3": 22514597152.39914,
+      "depth_error": 2.172968613518878e-16,
+      "held_field_error": 0.0,
+      "nonnegative": true,
+      "fields_checked": false,
+      "sea_m": -528.5522505339347,
+      "wall_s": 79.75466666599823,
+      "nodes": 132246,
+      "substeps": 460,
+      "held_yr": 0.0,
+      "settled": false,
+      "holds": []
+     }
+    ]
+   },
+   "1000000": {
+    "peak_gb": 1.519812608,
+    "steps": [
+     {
+      "passed": true,
+      "gate_fraction": 2.271677107657355e-10,
+      "residual_m3": 81664.0,
+      "rel_close": 2.271677107657355e-13,
+      "rel_acc": 9.081147813948327e-16,
+      "closing_km3": 359487709.4316243,
+      "accumulation_km3": 89926958213.99023,
+      "depth_error": 0.0,
+      "held_field_error": 0.0,
+      "nonnegative": true,
+      "fields_checked": false,
+      "sea_m": -497.0982868467097,
+      "wall_s": 215.31982316700305,
+      "nodes": 132215,
+      "substeps": 1120,
+      "held_yr": 0.0,
+      "settled": false,
+      "holds": []
+     }
+    ]
+   }
+  }
+ },
+ "controls": [
+  {
+   "case": "no loss",
+   "residual_m3": 0.0,
+   "holds": [
+    {
+     "held_years": 2500.0,
+     "projected_acc_m3": 10.0,
+     "projected_loss_m3": 0.0,
+     "booked_acc_m3": 0.0,
+     "booked_loss_m3": 0.0,
+     "before_m3": 0.0,
+     "after_m3": 0.0,
+     "retained_water_m3": 9.17,
+     "raw_gap_water_m3": 0.0,
+     "added_gap_water_m3": 9.17,
+     "zero_loss": true,
+     "min_field": 0.0,
+     "fields_m3": {
+      "release": [
+       0.0,
+       0.0
+      ],
+      "calved": [
+       0.0,
+       0.0
+      ],
+      "surface": [
+       0.0,
+       0.0
+      ],
+      "bare": [
+       0.0,
+       0.0
+      ]
+     }
+    }
+   ],
+   "gap_water_m3": 9.17,
+   "tolerance_m3": 9.17e-10,
+   "consistent": false
+  },
+  {
+   "case": "positive loss",
+   "residual_m3": 0.0,
+   "holds": [
+    {
+     "held_years": 2500.0,
+     "projected_acc_m3": 10.0,
+     "projected_loss_m3": 20.0,
+     "booked_acc_m3": 10.0,
+     "booked_loss_m3": 10.0,
+     "before_m3": 0.0,
+     "after_m3": 0.0,
+     "retained_water_m3": 9.17,
+     "raw_gap_water_m3": 0.0,
+     "added_gap_water_m3": 0.0,
+     "zero_loss": false,
+     "min_field": 0.0,
+     "fields_m3": {
+      "release": [
+       10.0,
+       10.0
+      ],
+      "calved": [
+       0.0,
+       0.0
+      ],
+      "surface": [
+       10.0,
+       10.0
+      ],
+      "bare": [
+       0.0,
+       0.0
+      ]
+     }
+    }
+   ],
+   "gap_water_m3": 0.0,
+   "tolerance_m3": 9.17e-10,
+   "consistent": true
+  },
+  {
+   "case": "no input",
+   "residual_m3": 0.0,
+   "holds": [
+    {
+     "held_years": 2500.0,
+     "projected_acc_m3": 0.0,
+     "projected_loss_m3": 0.0,
+     "booked_acc_m3": 0.0,
+     "booked_loss_m3": 0.0,
+     "before_m3": 0.0,
+     "after_m3": 0.0,
+     "retained_water_m3": 0.0,
+     "raw_gap_water_m3": 0.0,
+     "added_gap_water_m3": 0.0,
+     "zero_loss": false,
+     "min_field": 0.0,
+     "fields_m3": {
+      "release": [
+       0.0,
+       0.0
+      ],
+      "calved": [
+       0.0,
+       0.0
+      ],
+      "surface": [
+       0.0,
+       0.0
+      ],
+      "bare": [
+       0.0,
+       0.0
+      ]
+     }
+    }
+   ],
+   "gap_water_m3": 0.0,
+   "tolerance_m3": 1e-10,
+   "consistent": true
+  }
+ ]
+}

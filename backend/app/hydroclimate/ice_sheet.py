@@ -101,11 +101,9 @@ class MarchCost:
     combination.
 
     1. `max_substeps` records when the former D2 cost guard would have triggered.
-       D3 cannot hold or fill the remainder with one endpoint solve without omitting
-       within-step bed feedback. It leaves the current
-       adaptive interval unchanged. `cap_fill` and the `cap-hold`/`cap-endpoint` names
-       are retained for configuration compatibility; they do not bound D3 cost or alter
-       its integration.
+       It leaves the current adaptive interval unchanged. `cap_fill` and the
+       `cap-hold`/`cap-endpoint` names remain for configuration compatibility.
+       The user's stop mode and glacier_max_substeps separately control holds.
     2. Adaptive substeps (#806 latency review item 3): after each settle pair whose
        pair-mean change is below `adaptive_grow_below`, the substep grows by
        `adaptive_growth`, up to `adaptive_max_substep_years`; a pair change above
@@ -123,8 +121,9 @@ class MarchCost:
        sweeps, so it cuts most of a substep's cost; it moves results, because a body's
        extent search bisects over its own domain's range of distances (#1100).
 
-    Two extra settle tests run beside D2's pair test. Under D3 they report equilibrium and
-    guide substep adaptation; they do not end the march early:
+    Two extra settle tests run beside D2's pair test. They report equilibrium and
+    guide substep adaptation. Resolve and Max can hold only when the bed cut permits
+    it or the user cap is reached, and held losses can balance accumulation (#852).
 
     - `recurrence`: the march settles once its depth field repeats itself, i.e. the
       area-weighted L1 distance to the state p substeps back is below `recurrence_tol`
@@ -319,7 +318,7 @@ _FLOTATION_RATIO = RHO_WATER / RHO_ICE
 
 # End-of-step march log (RFC 0015, #789): one entry per marched step, with substeps,
 # marched/held years, whether an equilibrium diagnostic fired, the volume path, and any
-# tipping-point growth. Under D3 `settled` is diagnostic only; it does not mean the march held.
+# tipping-point growth. `settled` records a diagnostic. Read `held_years` for actual holds.
 # Bounded: a long-running server would otherwise grow this list forever, and readers only
 # ever need the latest entry (#806 review).
 MARCH_LOG: deque[dict] = deque(maxlen=64)

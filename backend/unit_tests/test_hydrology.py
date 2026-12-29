@@ -768,6 +768,64 @@ def test_d1_precipitation_partition_sums_to_p():
     assert bare_rain == pytest.approx(dry * (1.0 - cover) * (1.0 - snow_ground))
 
 
+def _hold_input(acc, loss, retained=None):
+    water = acc * ice_sheet.RHO_ICE / ice_sheet.RHO_WATER if retained is None else retained
+    frozen = ice_sheet.FrozenPrecipitation(water, 0., water, 0.)
+    ledger = ice_sheet.IceLedger(accumulation_m3=acc, calved_m3=loss)
+    zeros = np.zeros(2)
+    return (250., zeros, zeros, zeros, np.array([loss, 0.]), ledger, frozen, zeros)
+
+
+@pytest.mark.parametrize("loss", [0., 5e-324])
+def test_hold_remainder_refuses_unbalanceable_snow_before_mutation(loss):
+    # #852: 10 m³ of held accumulation would disappear while 9.17 m³ of water stayed.
+    window = [_hold_input(1., loss)]
+    ledger = ice_sheet.IceLedger(opening_m3=10., closing_m3=11., accumulation_m3=1.)
+    before = vars(ledger).copy()
+    frozen = [0.917, 0., 0.917, 0.]
+    with pytest.raises(ValueError, match="hold"):
+        hydrology._hold_remainder(window, 2500., ledger, frozen)
+    assert vars(ledger) == before
+    assert frozen == [0.917, 0., 0.917, 0.]
+
+
+@pytest.mark.parametrize(("acc", "loss", "retained"), [(0., 0., 0.), (6., 1.e-6, 5.), (1., 2., 0.917)])
+def test_hold_preserves_supplied_partition_and_finite_scaling(acc, loss, retained):
+    # A finite trace loss can still receive a large multiplier. #852 leaves that policy unchanged.
+    ledger = ice_sheet.IceLedger()
+    frozen = [0.] * 4
+    *_, calved = hydrology._hold_remainder([_hold_input(acc, loss, retained)], 2500., ledger, frozen)
+    assert ledger.accumulation_m3 == pytest.approx(10 * acc)
+    assert ledger.calved_m3 == pytest.approx(10 * acc)
+    assert ledger.residual_m3 == pytest.approx(0.)
+    np.testing.assert_allclose(calved, [10 * acc, 0.])
+    assert frozen[2] == pytest.approx(10 * retained)
+
+
+def test_hold_uses_trailing_window_and_excludes_bare_snowmelt():
+    recent = [_hold_input(1., 1.), _hold_input(1., 0.)]
+    recent[-1][5].snow_melted_m3 = 3.
+    assert hydrology._project_hold(recent, 2500.) is not None
+    assert hydrology._project_hold(recent[-1:], 2500.) is None
+
+
+def test_user_limit_retries_until_the_trailing_window_can_balance():
+    from collections import deque
+
+    # A past loss outside the current window cannot discharge the new snow.
+    recent = deque([_hold_input(1., 1.), _hold_input(1., 0.)])
+    watch = hydrology._SettleWatch(ice_sheet.MARCH_COST, np.ones(2), 250., hold_window=1, patience=1)
+    stop = hydrology._MarchStop(enabled=True, limit=2)
+    assert not stop.should_hold(recent, watch, 2, 750., 0., pair=True)
+    assert not stop.should_hold(recent, watch, 2, 750., 0., pair=True, observed=True)
+    assert stop.refused == 1 and not stop.user_capped
+    assert stop.final_hold_loss_factor is None
+    recent.append(_hold_input(1., 1.e-6))
+    assert stop.should_hold(recent, watch, 3, 500., 0., pair=False)
+    assert stop.user_capped and stop.refused_pair
+    assert stop.final_hold_loss_factor == pytest.approx(1.e6)
+
+
 def test_hold_remainder_closes_ice_stock_and_preserves_bare_snowmelt():
     # The held ice loss and bare snowmelt begin at different cells. Only the
     # ice loss can be adjusted to balance the held glacier stock (#1019).

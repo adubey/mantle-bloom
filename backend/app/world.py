@@ -663,6 +663,7 @@ class World:
     # - glacier_stop_mode: "resolve" (default: hold the settled state for the remainder
     #   of the step, D2), "exhaust" (march the full step, D3), or "max" (stop on settle or
     #   after glacier_max_substeps substeps, then hold and scale flows for the remainder).
+    #   A hold that cannot balance incoming snow waits for a loss pathway (#852).
     lake_step_years: float = 1000.0
     lake_stop_mode: str = "resolve"
     # Groundwater and lake-sediment options (#1285). Class defaults are off, so old pickles and
