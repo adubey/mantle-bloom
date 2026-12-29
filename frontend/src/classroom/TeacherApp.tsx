@@ -144,10 +144,11 @@ function ClassCard({ summary, onChanged, emailAvailable }: {
           Close class
         </button>
       </div>
-      {showQr && !summary.expired && (
+      {!summary.expired && (
         <>
-          <QrCode text={summary.join_url} />
-          <div className="class-actions">
+          {showQr && <QrCode text={summary.join_url} />}
+          {/* Keep the pending send mounted when the teacher hides the QR (#1445). */}
+          <div hidden={!showQr} className="class-actions">
             <button type="button" onClick={downloadQr}>Download QR code</button>
             <button type="button" onClick={() => window.print()}>Print</button>
             <EmailQrButton id={summary.id} available={emailAvailable} />

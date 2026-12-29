@@ -22,6 +22,7 @@ function serve(session: object, routes: Record<string, unknown> = {}) {
     const key = `${init?.method ?? "GET"} ${path}`;
     calls.push(key);
     const body = key.includes("/auth/session") ? session : routes[key];
+    if (body instanceof Error) throw body;
     if (body instanceof Response || body instanceof Promise) return body;
     if (body === undefined) return new Response(JSON.stringify({ detail: "A teacher account is required" }), { status: 403 });
     return new Response(JSON.stringify(body), { status: 200 });
@@ -56,7 +57,7 @@ describe("teacher page", () => {
     assert.equal((screen.getByLabelText("Join link") as HTMLInputElement).value, CLASS.join_url);
   });
 
-  async function openQr(available: boolean, response?: Response | Promise<Response>) {
+  async function openQr(available: boolean, response?: Response | Promise<Response> | Error) {
     const calls = serve(
       { email_available: available, user: { name: "Ada", provider: "google" } },
       { "GET /classes": { classes: [CLASS] }, "POST /classes/c1/email-qr": response },
@@ -79,10 +80,19 @@ describe("teacher page", () => {
     fireEvent.click(screen.getByText("Email me the QR"));
     const pending = await screen.findByText("Sending…");
     assert.ok((pending as HTMLButtonElement).disabled);
-    fireEvent.click(pending);
+    fireEvent.click(screen.getByText("Hide QR code"));
+    fireEvent.click(screen.getByText("Show QR code"));
+    assert.ok((screen.getByText("Sending…") as HTMLButtonElement).disabled);
+    fireEvent.click(screen.getByText("Sending…"));
     finish(new Response(JSON.stringify({ status: "submitted" }), { status: 202 }));
     assert.ok(await screen.findByText(/Email submitted/));
     assert.equal(calls.filter((key) => key === "POST /classes/c1/email-qr").length, 1);
+  });
+
+  it("suggests checking the inbox if the connection drops", async () => {
+    await openQr(true, new TypeError("network error"));
+    fireEvent.click(screen.getByText("Email me the QR"));
+    assert.match((await screen.findByRole("alert")).textContent ?? "", /Check your inbox/);
   });
 
   it("offers a fresh Google login for old sessions", async () => {

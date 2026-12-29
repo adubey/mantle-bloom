@@ -20,7 +20,7 @@ def configured(public_url: str) -> bool:
     """Never build a mailed bearer link from a browser's Host header."""
     key = os.environ.get("RESEND_API_KEY", "").strip()
     return (
-        bool(key) and key.isascii() and key.isprintable()
+        bool(key) and key.isascii() and key.isprintable() and " " not in key
         and os.environ.get("MANTLE_BLOOM_EMAIL_FROM") == _SENDER
         and len(public_url) <= 261
         and re.fullmatch(r"https://(?:(?!-)[a-zA-Z0-9-]{1,63}(?<!-)\.)+[a-zA-Z]{2,63}", public_url) is not None
@@ -85,11 +85,14 @@ def submit(recipient: str, name: str, join_url: str) -> None:
             json=message, timeout=8.0, follow_redirects=False,
         )
         if not response.is_success:
-            _LOG.warning("Class QR email refused (HTTP %d)", response.status_code)
+            _LOG.warning("Class QR email service returned HTTP %d", response.status_code)
+            if response.is_server_error:
+                raise DeliveryError(uncertain)
             raise DeliveryError("Email service unavailable. Try again later or download the QR code.")
         result = response.json()
     except (httpx.HTTPError, ValueError):
         _LOG.warning("Class QR email submission could not be confirmed")
         raise DeliveryError(uncertain) from None
-    if not isinstance(result, dict) or not result.get("id"):
+    if not isinstance(result, dict) or not isinstance(result.get("id"), str) or not result["id"].strip():
+        _LOG.warning("Class QR email service returned no message ID")
         raise DeliveryError(uncertain)

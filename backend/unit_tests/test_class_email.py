@@ -24,6 +24,9 @@ def test_requires_a_trusted_origin_and_fixed_sender(monkeypatch):
         assert not class_email.configured(url)
     origin = "https://mantle-bloom.com"
     assert class_email.configured(origin)
+    monkeypatch.setenv("RESEND_API_KEY", "Bearer secret")
+    assert not class_email.configured(origin)
+    monkeypatch.setenv("RESEND_API_KEY", "secret")
     monkeypatch.setenv("MANTLE_BLOOM_EMAIL_FROM", "someone@example.com")
     assert not class_email.configured(origin)
 
@@ -62,17 +65,20 @@ def test_email_contains_only_the_current_link_and_printable_png(monkeypatch, cap
 
 
 @pytest.mark.usefixtures("mail")
-@pytest.mark.parametrize("status", [None, 200, 302, 422, 500])
+@pytest.mark.parametrize("status", [None, 200, 202, 302, 422, 500])
 def test_provider_failure_never_echoes_secrets(monkeypatch, caplog, status):
     def post(*args, **kwargs):
         if status is None:
             raise httpx.ReadTimeout("private-token")
+        if status == 202:
+            return httpx.Response(status, json={"error": "private-token"})
         return httpx.Response(status, text="private-token")
 
     monkeypatch.setattr(httpx, "post", post)
     with pytest.raises(class_email.DeliveryError) as error:
         class_email.submit("owner@example.org", "Class", "https://example.org/join?c=private-token")
-    assert ("Check your inbox" in str(error.value)) == (status in (None, 200))
+    assert ("Check your inbox" in str(error.value)) == (status in (None, 200, 202, 500))
+    assert "Class QR email" in caplog.text
     for sensitive in ("private-token", "owner@example.org", "secret-test-only"):
         assert sensitive not in caplog.text + str(error.value)
 
