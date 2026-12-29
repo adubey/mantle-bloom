@@ -38,6 +38,7 @@ def test_prepared_runs_current_and_in_release_archive(tmp_path):
 @pytest.mark.parametrize("field,value", [
     ("ice_error_fraction", 1.01e-6), ("capped_m3", 0.001), ("unresolved_m3", 1e-5),
     ("marched_years", 99), ("held_years", 1), ("substeps", 0), ("lake_overflow_m3", -1),
+    ("stranded_overflow_m3", 1), ("land_residual_m3", -4e12),
     ("lake_residual_m3", 4e12), ("level_m", float("nan")), ("year", 250), ("ocean_km3", 0),
 ])
 def test_reject_a_bad_interval_even_with_new_checksum(field, value):
@@ -112,3 +113,15 @@ def test_save_replay_only_checks_current_data(builder, tmp_path, monkeypatch):
     monkeypatch.setattr(lesson, "engine_input_fingerprint", lambda root: "f" * 64)
     with pytest.raises(ValueError, match="stale"):
         verifier.verify("ice-sea", saved, False)
+
+@pytest.mark.parametrize("name", ["backend/app/data/real_land_mask.npz", "backend/app/worldsketch.py"])
+def test_changing_earth_partition_inputs_invalidates_pair(monkeypatch, name):
+    original = Path.read_bytes
+
+    def changed(path):
+        data = original(path)
+        return data + b"\nx = 1\n" if path == ROOT / name else data
+
+    stamp = lesson.engine_input_fingerprint(ROOT)
+    monkeypatch.setattr(Path, "read_bytes", changed)
+    assert lesson.engine_input_fingerprint(ROOT) != stamp

@@ -62,6 +62,7 @@ def _advance(world, cloud, fields, interval):
     march = ice_sheet.MARCH_LOG[-1]
     ledger = hydro.ice.ledger
     lake = hydro.lake_water_ledger
+    land = hydro.land_water_ledger
     reservoir_run.commit_hydrology_state(world, cloud[1], hydro)
     # The next glacier step reads basal heat from the previous hydrology cache (#1227).
     world.hydrology_cache = hydro
@@ -72,6 +73,7 @@ def _advance(world, cloud, fields, interval):
         "ice_error_fraction": float(abs(ledger.residual_m3) / max(ledger.opening_m3 + ledger.accumulation_m3, 1.0)),
         "capped_m3": float(ledger.capped_m3), "unresolved_m3": float(hydro.glacier_drainage.unresolved_m3),
         # Lake depth limits discharge through the lake solver's overflow ledger, unlike lost ice at a depth guard.
+        "stranded_overflow_m3": float(land.stranded_overflow_m3), "land_residual_m3": float(land.residual_m3),
         "lake_overflow_m3": float(lake.overflow_out_m3), "lake_residual_m3": float(lake.residual_m3),
     }
 

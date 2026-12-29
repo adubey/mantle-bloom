@@ -26,6 +26,7 @@ CONTROL = {
 FINGERPRINT_MANIFEST = (*lesson_water.FINGERPRINT_MANIFEST,
     "backend/app/lesson_ice_sea.py", "bin/debug/build_ice_sea_lesson.py", "bin/debug/build_earth_save.py",
     "bin/debug/regenerate_lesson_worlds.py", "backend/app/initial_terrain.py", "backend/app/real_plates.py", "backend/app/hydroclimate/geology.py",
+    "backend/app/worldsketch.py", "backend/app/data/real_land_mask.npz",
     "backend/app/initial_rock_ages.py", "backend/app/torque.py", "backend/app/data/major_plates.json",
     "backend/app/data/ridge_trench_centers.json", "backend/app/data/plate_owner_grid.npz",
 )
@@ -63,7 +64,7 @@ def _provenance(data):
 
 STOCKS = {"year", "level_m", "ice_km3", "other_km3", "ocean_km3", "water_error_m"}
 DIAGNOSTICS = {"ice_error_fraction", "capped_m3", "unresolved_m3", "marched_years", "held_years",
-               "substeps", "lake_overflow_m3", "lake_residual_m3"}
+               "substeps", "lake_overflow_m3", "lake_residual_m3", "stranded_overflow_m3", "land_residual_m3"}
 
 
 def check_point(row, year, interval, total):
@@ -80,6 +81,8 @@ def check_point(row, year, interval, total):
         _require(row["unresolved_m3"] == 0, f"unresolved glacier drainage {row['unresolved_m3']} m³")
         _require(row["lake_overflow_m3"] >= 0 and abs(row["lake_residual_m3"]) <= 0.01 * AREA_M2,
                  "unaccounted lake water")
+        _require(row["stranded_overflow_m3"] == 0 and abs(row["land_residual_m3"]) <= 0.01 * AREA_M2,
+                 f"stranded overflow or downstream imbalance: {row['stranded_overflow_m3']}, {row['land_residual_m3']} m³")
 
 
 def _check_pair(pair, interval, opening, total):

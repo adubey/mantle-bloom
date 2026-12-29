@@ -153,7 +153,8 @@ of sources, which may be upstream of the underlying obstruction.
 | 2 | 400 | 1,520,305 | 1,187 | 0.078% |
 | 2 | 800 | 1,659,579 | 2,268 | 0.137% |
 
-For each grid and ppm, run the following on the corresponding settled save.
+Check out `a539e366` for this historical probe. For each grid and ppm, run the
+following on the corresponding settled save.
 
 ```sh
 python3 bin/compute_budget.py check --run sim --gb 1.1
