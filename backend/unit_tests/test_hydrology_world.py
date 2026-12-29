@@ -2504,3 +2504,63 @@ def test_empty_ice_snapshot_has_no_opening_frictional_heat(mode):
     hydro = SimpleNamespace(points=np.empty((0, 3)), ice=ice)
     world = World(seed=0, plates=[], node_cloud_resample_mode=mode, hydrology_cache=hydro)
     np.testing.assert_array_equal(hydrology._opening_frictional_heat(world, np.eye(3), np.zeros(3)), np.zeros(3))
+
+
+def _deep_ocean_legacy_world(march_enabled: bool = True, stop_mode: str = "resolve", max_substeps: int | None = None):
+    theta = 0.002 * np.arange(12)
+    elevation = np.where(np.arange(12) < 6, 400.0, -4000.0)
+    plate = _flow_line_plate(0, theta, elevation)
+    # Place 4500 m physically grounded legacy ice on deep ocean nodes (6..11).
+    legacy = np.where(np.arange(12) >= 6, 4500.0, 0.0)
+    plate.set_fields_on_plate(glacier_depth=legacy)
+    world = World(
+        seed=0,
+        plates=[plate],
+        simulate_glacier_march=march_enabled,
+        glacier_stop_mode=stop_mode,
+        glacier_max_substeps=max_substeps,
+    )
+    return world
+
+
+def test_legacy_deep_ocean_calves_under_zero_duration_and_disabled_march():
+    # 1) Direct compute_hydrology(..., years=0.0): returns zeroed deep-ocean ice as diagnostic,
+    #    leaves persisted plate glacier_depth and glacier_water_account_m3 untouched.
+    world = _deep_ocean_legacy_world(march_enabled=False)
+    world.glacier_water_account_m3 = 2.48e9
+    fields = hydrology.compute_hydrology(world, np.zeros(12), np.full(12, -30.0), years=0.0)
+    assert np.all(fields.glacier_depth[6:] == 0.0)
+    assert fields.glacier_water_ledger is None
+    assert np.all(world.plates[0].collect("glacier_depth")[6:] == 4500.0)
+    assert world.glacier_water_account_m3 == pytest.approx(2.48e9)
+
+    # 2) simulate_glacier_march=False on years > 0 via erosion.apply_erosion: commits zeroed
+    #    deep-ocean ice and closes both ice and glacier-water ledgers.
+    from app.hydroclimate import erosion
+
+    areas = _node_areas(world)
+    expected_calved = float(np.dot(np.full(6, 4500.0), areas[6:]))
+    fields2 = hydrology.compute_hydrology(world, np.zeros(12), np.full(12, -30.0), years=250.0)
+    assert fields2.glacier_water_ledger is not None
+    assert fields2.ice.ledger.calved_m3 == pytest.approx(expected_calved, rel=1e-12)
+    assert abs(fields2.ice.ledger.residual_m3) <= max(1.0, 1e-10 * fields2.ice.ledger.opening_m3)
+    assert abs(fields2.glacier_water_ledger.residual_m3) <= max(1.0, 1e-10 * fields2.glacier_water_ledger.opening_m3)
+    world.hydrology_cache = fields2
+    erosion.apply_erosion(world, 250.0)
+    assert np.all(world.plates[0].collect("glacier_depth")[6:] == 0.0)
+
+
+@pytest.mark.parametrize("max_substeps", [1, 6])
+def test_legacy_deep_ocean_calving_excluded_from_max_mode_hold_window(max_substeps):
+    world = _deep_ocean_legacy_world(march_enabled=True, stop_mode="max", max_substeps=max_substeps)
+    areas = _node_areas(world)
+    expected_calved = float(np.dot(np.full(6, 4500.0), areas[6:]))
+    fields = hydrology.compute_hydrology(world, np.zeros(12), np.full(12, -30.0), years=2500.0)
+    assert np.all(fields.glacier_depth[6:] == 0.0)
+    # Actual opening rejection is conserved exactly once in the ice ledger.
+    assert fields.ice.ledger.calved_m3 == pytest.approx(expected_calved, rel=1e-12)
+    assert abs(fields.ice.ledger.residual_m3) <= max(1.0, 1e-10 * fields.ice.ledger.opening_m3)
+    # Next interval does not repeat the legacy calving loss.
+    world.plates[0].set_fields_on_plate(glacier_depth=fields.glacier_depth)
+    fields_next = hydrology.compute_hydrology(world, np.zeros(12), np.full(12, -30.0), years=250.0)
+    assert fields_next.ice.ledger.calved_m3 == 0.0

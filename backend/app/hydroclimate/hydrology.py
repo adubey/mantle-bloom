@@ -1717,6 +1717,41 @@ def _project_hold(window: list[tuple], remaining: float) -> tuple[float, dict[st
     return (scale, flows, factor) if np.isfinite(factor) else None
 
 
+def _recent_substep_entry(dt: float, opening_depth: np.ndarray, ocean_mask: np.ndarray, ice) -> tuple:
+    """Build a projection-only recent-window entry, excluding one-time opening rejection (#1451).
+
+    Ineligible deep-ocean opening ice calves during `setup_node` before any body is formed, so
+    those nodes sit outside every `body.domain_nodes`. Keep actual `calved_total` and
+    `ledger_total` untouched, while removing that one-time stock from the loss rates fed to
+    `_project_hold` / `_hold_remainder` so early holds (e.g. `glacier_stop_mode="max"`) do not
+    skew held loss shares onto emptied deep-ocean cells or invent a sink when no recurring loss
+    exists.
+    """
+    entry = (
+        dt, ice.ice_release_depth_m, ice.surface_melt_depth_m, ice.bare_snowmelt_depth_m,
+        ice.calved_m3, ice.ledger, ice.frozen_precipitation, ice.sliding_speed_m_per_yr,
+    )
+    if ice.ledger.calved_m3 <= 0.0:
+        return entry
+    candidate = ocean_mask & (opening_depth > 0.0) & (ice.calved_m3 > 0.0)
+    if not np.any(candidate):
+        return entry
+    in_domain = np.zeros(len(opening_depth), dtype=bool)
+    for body in ice.bodies:
+        if len(body.domain_nodes) > 0:
+            in_domain[body.domain_nodes] = True
+    rejected_mask = candidate & (~in_domain)
+    if not np.any(rejected_mask):
+        return entry
+    rejected_total = float(ice.calved_m3[rejected_mask].sum())
+    proj_calved = np.where(rejected_mask, 0.0, ice.calved_m3)
+    proj_ledger = replace(ice.ledger, calved_m3=max(ice.ledger.calved_m3 - rejected_total, 0.0))
+    return (
+        dt, ice.ice_release_depth_m, ice.surface_melt_depth_m, ice.bare_snowmelt_depth_m,
+        proj_calved, proj_ledger, ice.frozen_precipitation, ice.sliding_speed_m_per_yr,
+    )
+
+
 def _hold_remainder(
     recent: list[tuple],
     remaining: float,
@@ -2248,10 +2283,7 @@ def _march_glacier(
         frozen_bare_melted_total += ice.frozen_precipitation.bare_melted_m3
         _accumulate_substep_ledger(ledger_total, ice.ledger)
         if stop_on_settle:
-            recent.append((
-                dt, ice.ice_release_depth_m, ice.surface_melt_depth_m, ice.bare_snowmelt_depth_m,
-                ice.calved_m3, ice.ledger, ice.frozen_precipitation, ice.sliding_speed_m_per_yr,
-            ))
+            recent.append(_recent_substep_entry(dt, depth, ocean_mask, ice))
         prev_depth, depth = depth, new_depth
         prev_heat, heat = heat, ice_sheet.frictional_heat_w_m2(
             ice_sheet.yield_stress_pa(np.asarray(mobile_cover_m, dtype=float), ice.warm_based),

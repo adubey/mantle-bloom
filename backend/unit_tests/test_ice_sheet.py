@@ -1012,3 +1012,29 @@ def test_unsaturated_inland_uniform_body_has_zero_excess():
     assert not ice.bodies[0].saturated
     assert ice.ledger.overflow_m3 == 0.0
     assert ice.ledger.calved_m3 == 0.0
+
+
+@pytest.mark.parametrize("prior_balance", [None, 2.48e9])
+def test_update_glacier_water_account_handles_legacy_deep_ocean_calving(prior_balance):
+    points, r, elevation, area = _continent(land_radius_km=350.0, half_km=900.0, ocean_floor=-4000.0)
+    n = len(points)
+    ocean = elevation < 0.0
+    legacy = np.where(ocean, 4500.0, 0.0)
+    _, _, ice = _step(points, area, elevation, legacy, _still(n, precipitation=0.0, temperature=-30.0), 250.0)
+    assert ice.ledger.calved_m3 == pytest.approx(float(np.dot(legacy[ocean], area[ocean])), rel=1e-12)
+
+    gw_ledger = ice_sheet.update_glacier_water_account(
+        prior_balance, ice.ledger, ice.frozen_precipitation,
+    )
+    closing_balance = gw_ledger.closing_m3
+    assert np.isfinite(closing_balance) and closing_balance >= 0.0
+    assert abs(gw_ledger.residual_m3) <= max(1.0, 1e-10 * (gw_ledger.opening_m3 + gw_ledger.calving_release_m3))
+    assert gw_ledger.calving_release_m3 > 0.0
+    if prior_balance is None:
+        assert closing_balance == pytest.approx(0.0, abs=1.0)
+        assert gw_ledger.calving_release_m3 == pytest.approx(
+            ice.ledger.opening_m3 * (lithosphere.RHO_ICE / lithosphere.RHO_WATER), rel=1e-10,
+        )
+    else:
+        assert gw_ledger.opening_m3 == pytest.approx(prior_balance, rel=1e-12)
+        assert closing_balance == pytest.approx(0.0, abs=1.0)
