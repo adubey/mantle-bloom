@@ -324,3 +324,40 @@ def test_old_plates_default_tracers_to_zero():
     plate = quad_plate(0, "oceanic")
     assert np.all(plate.collect("plateau_crust_m") == 0.0)
     assert np.all(plate.collect("buoyant_crust_time_m_yr") == 0.0)
+
+
+def test_allocation_shares_a_donor_and_conserves_both_integrals():
+    """Two recipients sample one donor, one samples none; the leftovers are pooled (#838)."""
+    supply = np.array([4.0, 6.0, 0.0])
+    moment = supply * np.array([10.0, 30.0, 0.0])
+    demand = np.array([4.0, 4.0, 1.0, 0.0])
+
+    result, unplaced, unplaced_moment = terranes.allocate_buoyant_moment(supply, moment, demand, np.array([0, 0, -1, 2]))
+
+    np.testing.assert_allclose(result[:2], 2.0 * 10.0 + 2.0 * 30.0)  # half from donor 0, half pooled
+    assert result[2] == pytest.approx(30.0)
+    assert result[3] == 0.0
+    assert unplaced == pytest.approx(1.0)
+    assert result.sum() + unplaced_moment == pytest.approx(moment.sum(), rel=1e-12)
+
+
+def test_allocation_handles_nothing_and_refuses_to_create():
+    empty = np.zeros(0)
+    result, unplaced, moment = terranes.allocate_buoyant_moment(empty, empty, np.zeros(2), np.full(2, -1))
+    assert result.tolist() == [0.0, 0.0] and unplaced == 0.0 and moment == 0.0
+    with pytest.raises(ValueError):
+        terranes.allocate_buoyant_moment(np.ones(1), np.ones(1), np.array([2.0]), np.array([0]))
+    with pytest.raises(ValueError):
+        terranes.allocate_buoyant_moment(np.ones(1), np.ones(1), np.array([-1.0]), np.array([0]))
+    with pytest.raises(ValueError):
+        terranes.allocate_buoyant_moment(np.ones(1), np.ones(1), np.ones(1), np.array([1]))
+
+
+def test_phase_audit_clears_a_moment_with_no_material():
+    """An orphan moment would misdate the next deposit, and a plate holding only that must
+    still be audited (#838)."""
+    plate = quad_plate(0, "oceanic", buoyant_crust_time_m_yr=np.array([5e11, 0.0, 0.0, 0.0]))
+    world = World(seed=1, plates=[plate])
+
+    assert terranes.audit_world(world, "tectonic") == 0.0
+    assert np.all(plate.collect("buoyant_crust_time_m_yr") == 0.0)
