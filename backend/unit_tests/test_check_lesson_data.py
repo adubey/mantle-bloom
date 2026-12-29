@@ -50,6 +50,9 @@ def test_reports_both_stale_lessons_and_an_invalid_planet_together(check, tmp_pa
     for name in ("water_lesson_made_up.json", "melting_lesson.json", "ice_sea_lesson.json"):
         assert f"stale {name}" in errors
     assert "build_water_lesson.py" in errors and "build_melting_lesson.py" in errors
+    ice_help = errors.split("stale ice_sea_lesson.json", 1)[1]
+    assert "regenerate_lesson_worlds.py --only ice-sea" in ice_help
+    assert "verify_lesson_data.py" not in ice_help
 
 
 def test_missing_engine_input_does_not_hide_missing_data(check, tmp_path, monkeypatch, capsys):
