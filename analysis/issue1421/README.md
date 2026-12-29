@@ -132,3 +132,57 @@ the re-run: the same two saves and control commit, all four arms run again, 110 
 years so that one scheduled full solve falls inside the run. Limits are unchanged: median step at
 least 0.6 s faster, mean SST RMSE at most 0.3 °C, mean current RMSE at most 10%. The earlier
 results above are for the 5-step / 50,000-year schedule.
+
+### Results: 1 Myr refresh
+
+`ab-1myr-earth.json`, `ab-1myr-mature.json`.
+
+| measure | Earth control | Earth branch | mature control | mature branch | limit |
+|---|---:|---:|---:|---:|---|
+| median step time (s) | 11.49 | 10.06 | 13.46 | 12.06 | at least 0.6 s faster |
+| full ocean solves in 110 steps | 110 | 2 | 110 | 3 | |
+| SST RMSE, mean (°C) | | 0.18 | | 0.15 | at most 0.3 |
+| current RMSE, mean (share of RMS) | | 12.4% | | 14.3% | at most 10% |
+| land air temperature RMSE (°C) | | 0.25 | | 0.07 | none |
+| mean land rain (mm/yr) | 810 | 804 | 1949 | 1932 | none |
+| land rain RMSE by cell (mm/yr) | | 76 | | 67 | none |
+
+Speed and SST pass. **The current limit fails on both worlds.** The error climbs along each chain of
+reused steps (about 5% at 100 kyr, 9% at 200 kyr, 12% at 300 kyr, 18 to 23% just before 1 Myr) and
+drops at each full solve. The mature world's extra full solve is the early trigger at step 3.
+
+Checked after seeing that failure, so it does not change the result above
+(`bin/debug/ocean_spinup_length.py`, inputs of one captured step held fixed). Against a 20-year
+spin-up, the 180-day full solve is 23% (Earth) and 27% (mature) off in current; 1,180 days, which
+100 reused steps amount to, is 14% and 13% off. So the reference is the less settled of the two,
+and each scheduled full solve steps back from the settled ocean. The test holds winds and coasts
+fixed, so it does not show that a real chain tracks a changing ocean.
+
+## Longer full solves (offline)
+
+`bin/debug/ocean_full_solve_length.py` replays the production reuse chain over 110 captured steps
+of 10,000 years per world, so winds and coasts change as they do in a run. `full-length-earth.json`
+and `full-length-mature.json`. Each variant changes every full solve's length, except the two
+"continuing" rows, which keep the 180-day first solve and replace the scheduled refresh only.
+
+| scheduled refresh | cost (s) | Earth: from settled | Earth: jump | mature: from settled | mature: jump |
+|---|---:|---:|---:|---:|---:|
+| 180 days from rest (current) | 1.0 | 19.1% | 20.2% | 19.1% | 24.0% |
+| 720 days from rest | 4 | 15.0% | 12.2% | 13.4% | 13.3% |
+| 1,440 days from rest | 8 | 11.9% | 10.7% | 9.5% | 7.1% |
+| 3,600 days from rest | 20 to 24 | 5.9% | 10.0% | 4.8% | 3.4% |
+| 180 days continuing from the previous step | 1.0 | 16.4% | 8.3% | 17.7% | 3.2% |
+| 720 days continuing from the previous step | 4 to 6 | 15.8% | 9.8% | 17.5% | 7.3% |
+| ordinary step, for scale | | | 5.1% | | 0.9% |
+
+"From settled" is the current difference from a 7,200-day spin-up on the same inputs, averaged over
+the sampled steps. "Jump" is the change in current over the one step that does the scheduled
+refresh. Both are shares of the RMS current.
+
+- A longer full solve lands closer to settled and jumps less. The 3,600-day solve is near the limit
+  of what a 7,200-day reference can resolve (those two differed by about 5% on a single step).
+- Continuing from the previous step costs nothing extra and jumps far less than today, but stays as
+  far from settled as the chain it continues.
+- Longer solves are also paid by every step of 1 Myr or more, every early refresh and every
+  non-step solve, which all use the full length.
+- One scheduled refresh per run was observed, so error building over several refreshes is untested.
