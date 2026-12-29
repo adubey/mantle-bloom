@@ -53,7 +53,9 @@ function EmailQrButton({ id, available }: { id: string; available: boolean }) {
       await emailClassQr(id);
       setState("submitted");
     } catch (error) {
-      setState(error instanceof ClassRequestError ? error :
+      const known = error instanceof ClassRequestError &&
+        (error.status < 500 || error.code === "email_disabled" || error.code === "email_service");
+      setState(known ? error :
         new ClassRequestError("We couldn't confirm the email. Check your inbox before trying again."));
     }
   }

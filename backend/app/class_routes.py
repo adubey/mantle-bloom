@@ -119,13 +119,15 @@ def _register_email_route(router: APIRouter, limits: class_email.EmailLimits) ->
             raise _refuse(exc) from exc
         base = auth.load_config(request).public_url
         if not class_email.configured(base):
-            raise HTTPException(503, "Class email is unavailable. Download or print the QR code instead.")
+            return JSONResponse({
+                "code": "email_disabled", "detail": "Class email is unavailable. Download or print the QR code instead.",
+            }, status_code=503, headers=headers)
         if not limits.allow(teacher):
             raise HTTPException(429, "Email limit reached. Try again later or download the QR code.")
         try:
             class_email.submit(recipient, record.name, _join_url(base, record))
         except class_email.DeliveryError as exc:
-            raise HTTPException(502, str(exc)) from None
+            return JSONResponse({"code": "email_service", "detail": str(exc)}, status_code=502, headers=headers)
         return JSONResponse({"status": "submitted"}, status_code=202, headers=headers)
 
 

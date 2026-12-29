@@ -651,6 +651,13 @@ def google_session_email(request: Request, user_id: int) -> str | None:
     return users.shared_store().identity_email("google", subject, user_id)
 
 
+def _verified_google_email(info: dict) -> str | None:
+    email = info.get("email")
+    if info.get("email_verified") is not True or not isinstance(email, str) or not email.isprintable():
+        return None
+    return email if re.fullmatch(r"[^@,;<>\s]+@[^@,;<>\s]+", email) else None
+
+
 def _google_store_user(info: dict) -> users.User | None:
     """Find or create the store user behind a Google account (#929). The account is keyed
     by Google's `sub`, which never changes, not by its email, which can. Refresh or clear
@@ -660,19 +667,18 @@ def _google_store_user(info: dict) -> users.User | None:
         return None
     store = users.shared_store()
     user = store.user_for_identity("google", subject)
-    name, email = info.get("name"), info.get("email")
+    name, email = info.get("name"), _verified_google_email(info)
     if user is None:
         display_name = name.strip()[:users.MAX_DISPLAY_NAME_LEN] if isinstance(name, str) else None
         user = store.create_user(display_name or None)
-    verified = (
-        info.get("email_verified") is True and isinstance(email, str) and email.isprintable()
-        and re.fullmatch(r"[^@,;<>\s]+@[^@,;<>\s]+", email) is not None
-    )
     try:
-        store.link_identity("google", subject, user.id, email=email if verified else None)
+        store.link_identity("google", subject, user.id, email=email)
     except ValueError:
-        # Two first sign-ins raced and the other linked first: use its user.
-        return store.user_for_identity("google", subject)
+        # A competing first login won the link. Refresh its row too, even to clear an address (#1445).
+        user = store.user_for_identity("google", subject)
+        if user is None:
+            return None
+        store.link_identity("google", subject, user.id, email=email)
     return user
 
 
@@ -696,7 +702,8 @@ def google_callback(
     # `user`, never `uid`: this session can't satisfy session_user, so it is never admin.
     destination = _state_return_path(request, config, "google", "/view")
     return _signed_in(config, "google", {
-        "user": user.id, "via": "google", "google_sub": info["sub"],
+        "user": user.id, "via": "google",
+        "google_sub": info["sub"] if _verified_google_email(info) else None,
     }, destination)
 
 

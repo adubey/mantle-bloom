@@ -312,7 +312,7 @@ admin: as a `free` user, it gets `403` from mutating or non-export `/worlds/*` r
 able to list and export its own preserved worlds if downgraded, #1022) and the same guest step
 allowance as a signed-out visitor. `auth.signed_in_user` looks the user up in the store on each call, so
 a session ends when its user is gone. Each Google sign-in refreshes the verified address
-or clears it when verification is missing. The signed session carries Google's subject ID.
+or clears it when verification is missing. For a verified address, the signed session carries Google's subject ID.
 For classroom email, `auth.google_session_email` matches that subject and the current user
 against the same identity row. Older sessions need another sign-in to email a QR. Nothing links accounts across providers yet. Sign-in and the simulator
 share one store per process (`users.shared_store`); on Railway the front process and its

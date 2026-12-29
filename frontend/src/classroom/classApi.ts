@@ -29,8 +29,11 @@ export interface ClassDetail extends ClassSummary {
 export class ClassRequestError extends Error {
   readonly code?: string;
 
-  constructor(message: string, code?: string) {
+  readonly status: number;
+
+  constructor(message: string, status = 0, code?: string) {
     super(message);
+    this.status = status;
     this.code = code;
   }
 }
@@ -53,7 +56,7 @@ async function request<T>(path: string, method = "GET", body?: unknown): Promise
     } catch {
       // Keep the status line.
     }
-    throw new ClassRequestError(message, code);
+    throw new ClassRequestError(message, resp.status, code);
   }
   return resp.json() as Promise<T>;
 }

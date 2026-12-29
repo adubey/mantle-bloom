@@ -95,6 +95,12 @@ describe("teacher page", () => {
     assert.match((await screen.findByRole("alert")).textContent ?? "", /Check your inbox/);
   });
 
+  it("warns about possible delivery after a gateway timeout", async () => {
+    await openQr(true, new Response("Gateway Timeout", { status: 504 }));
+    fireEvent.click(screen.getByText("Email me the QR"));
+    assert.match((await screen.findByRole("alert")).textContent ?? "", /Check your inbox/);
+  });
+
   it("offers a fresh Google login for old sessions", async () => {
     await openQr(true, new Response(JSON.stringify({
       code: "google_sign_in_required", detail: "Please sign in again.",
@@ -105,7 +111,7 @@ describe("teacher page", () => {
   });
 
   it("reports uncertain delivery without losing the QR actions", async () => {
-    await openQr(true, new Response(JSON.stringify({ detail: "Check your inbox before retrying." }), { status: 502 }));
+    await openQr(true, new Response(JSON.stringify({ code: "email_service", detail: "Check your inbox before retrying." }), { status: 502 }));
     fireEvent.click(screen.getByText("Email me the QR"));
     assert.match((await screen.findByRole("alert")).textContent ?? "", /Check your inbox/);
     assert.ok(screen.getByText("Email me the QR"));

@@ -415,6 +415,32 @@ def test_email_qr_rejects_untrusted_content_and_cross_origin(monkeypatch, outbox
     assert not outbox
 
 
+def test_racing_first_login_clears_the_winning_address_if_unverified(monkeypatch, outbox):
+    store = users.shared_store()
+    link = store.link_identity
+    winner = store.create_user()
+    race = True
+
+    def competing_login(provider, subject, user_id, email=None):
+        nonlocal race
+        if race:
+            race = False
+            link(provider, subject, winner.id, "previous@example.org")
+        link(provider, subject, user_id, email)
+
+    monkeypatch.setattr(store, "link_identity", competing_login)
+    _fake_google(monkeypatch, {**GOOGLE_USER, "email_verified": False})
+    teacher = _client()
+    teacher.get("/auth/google/callback", params={"code": "abc", "state": _state(teacher)})
+    path = f"/classes/{_make_class(teacher)['id']}/email-qr"
+    assert store.identity_email("google", GOOGLE_USER["sub"], winner.id) is None
+    assert teacher.post(path).status_code == 403
+    # A later verified login on a different device cannot upgrade this unverified session.
+    _teacher(monkeypatch)
+    assert teacher.post(path).status_code == 403
+    assert not outbox
+
+
 def test_github_admin_cannot_email_a_teacher_qr(monkeypatch, outbox):
     made = _make_class(_teacher(monkeypatch))
     monkeypatch.setenv("MANTLE_BLOOM_GITHUB_CLIENT_ID", "client")
