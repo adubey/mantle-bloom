@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import numpy as np
+import pytest
 
 from app import healpix_grid, persistence
 from app.hydroclimate import climate, ocean, ocean_reuse
@@ -46,6 +47,22 @@ def test_a_full_solve_follows_the_years_not_the_step_count():
         reasons.append(reuse.refresh)
     assert reasons == ["no previous solution"] + [None] * 7 + ["schedule", None]
 
+
+@pytest.mark.parametrize("wind_scale, reason, from_rest", [(1.0, "schedule", False), (1.5, "wind changed", True)])
+def test_the_schedule_continues_the_previous_solution_unless_the_ocean_changed(
+    monkeypatch, wind_scale, reason, from_rest,
+):
+    mask = _open_ocean()
+    _, first = _solve(mask, None, 0.0)
+    calls = []
+    spinup = ocean.solve_ocean_spinup
+    monkeypatch.setattr(ocean, "solve_ocean_spinup", lambda *a, **k: calls.append(k) or spinup(*a, **k))
+
+    _, due = _solve(mask, first.memory, ocean_reuse.REFRESH_YEARS, wind_scale=wind_scale)
+    assert due.refresh == reason
+    assert calls[0]["days"] == ocean.CLIMATE_OCEAN_SPINUP_DAYS
+    assert ("initial_u_n" not in calls[0]) == from_rest
+    assert due.memory.full_elapsed_years == ocean_reuse.REFRESH_YEARS
 
 def test_changed_inputs_force_a_full_solve():
     mask = _open_ocean()
