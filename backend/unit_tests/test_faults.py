@@ -1272,7 +1272,7 @@ _SHEAR_COLUMNS = np.arange(-50, 51)
 _SHEAR_ROWS = np.arange(-20, 21, 10)
 
 
-def _plateau_shear(thetas, years_myr=10.0, codes=None, background_hc_m=None, worlds=None):
+def _plateau_world(thetas, codes=None, background_hc_m=None):
     """Strike-slip faults along phi at each of `thetas`, over an oceanic plate with a single
     100 Myr plateau patch straddling theta = -0.03. Returns (plate, before, areas)."""
     count = len(_SHEAR_ROWS) * len(_SHEAR_COLUMNS)
@@ -1304,6 +1304,12 @@ def _plateau_shear(thetas, years_myr=10.0, codes=None, background_hc_m=None, wor
             slip_rate_m_per_myr=faults.SLIP_RATE_MAX_M_PER_MYR, lifespan_myr=1e9, plate_id=0,
         ))
     world.faults = faults_list
+    return world, plate
+
+
+def _plateau_shear(thetas, years_myr=10.0, codes=None, background_hc_m=None, worlds=None):
+    """`_plateau_world` after one shear. Returns (plate, plateau before, areas)."""
+    world, plate = _plateau_world(thetas, codes, background_hc_m)
     before = plate.collect("plateau_crust_m").copy()
     terranes.record(world.buoyant_crust_ledger, "plume_head", "emplaced_m3", float(before @ plate.node_areas_m2()))
     faults._apply_plate_fault_shear(world, plate, years_myr=years_myr)
@@ -1462,21 +1468,58 @@ def test_shear_books_what_its_zone_cannot_hold_once(background_hc_m):
 
 
 def test_shear_and_relief_book_each_loss_once_through_update_faults():
-    plate, before, areas = _plateau_shear([-0.03], background_hc_m=8_000.0)
-    world = World(seed=0, plates=[plate])
+    world, plate = _plateau_world([-0.03], background_hc_m=8_000.0)
+    world.faults.append(_fault(
+        fault_id=1, kind=_KIND_NORMAL, local_phi=np.linspace(-0.03, 0.03, 7), local_theta=np.full(7, -0.03),
+        dip_dir_local=np.array([0.0, 1.0, 0.0]), lifespan_myr=1e9, plate_id=0,
+    ))
+    areas = plate.node_areas_m2()
     emplaced = float(plate.collect("plateau_crust_m") @ areas)
     terranes.record(world.buoyant_crust_ledger, "plume_head", "emplaced_m3", emplaced)
-    world.fault_deformation_mode = "boundary"
-    world.faults = [
-        _fault(fault_id=i, kind=kind, local_phi=np.linspace(-0.03, 0.03, 7), local_theta=np.full(7, -0.03),
-               dip_dir_local=np.array([0.0, 1.0, 0.0]), lifespan_myr=1e9, plate_id=0)
-        for i, kind in enumerate((_KIND_STRIKE_SLIP, _KIND_NORMAL))
-    ]
 
-    update_faults(world, 1_000_000.0)
+    update_faults(world, 10_000_000.0)
 
     accounts = world.buoyant_crust_ledger["plume_head"]
     live = float(plate.collect("plateau_crust_m") @ areas)
+    by_phase = accounts[terranes.CLIPPED_BY_PHASE]
+    assert set(by_phase) == {"fault_shear", "fault_relief"}
+    assert min(by_phase.values()) > 1e-6 * emplaced
     assert abs(emplaced - live - accounts["clipped_m3"]) <= 1e-9 * emplaced
-    assert set(accounts[terranes.CLIPPED_BY_PHASE]) <= {"fault_shear", "fault_relief"}
-    assert terranes.audit_world(world, "fault_relief") == pytest.approx(0.0, abs=1e-9 * emplaced)
+    untouched = set(terranes.BALANCE_ACCOUNTS) - {"emplaced_m3", "clipped_m3"}
+    assert all(accounts[name] == 0.0 for name in untouched)
+    booked = accounts["clipped_m3"]
+    for phase in ("fault_relief", "eroded", "capped"):
+        terranes.audit_world(world, phase)
+    assert accounts["clipped_m3"] == pytest.approx(booked, rel=1e-12)
+
+
+def test_overlapping_shear_faults_keep_the_last_actual_copy(monkeypatch):
+    """The second fault overwrites node 0's donor and self-samples node 1, which must keep
+    the first fault's copy (issue #838). Dates tell the three donors apart."""
+    plate = quad_plate(
+        0, "oceanic", columns=range(3), n=int(round((np.pi / 2) / 0.002)), crustal_thickness_m=30_000.0,
+        plateau_crust_m=4_000.0, buoyant_crust_time_m_yr=4_000.0 * np.array([10e6, 50e6, 90e6]),
+    )
+    points = plate.all_points_and_elevation()[0]
+    lat, lon = geometry.xyz_to_latlon(points)
+    world = World(seed=0, plates=[plate])
+    world.fault_deformation_mode = "boundary"
+    fault = _fault(
+        kind=_KIND_STRIKE_SLIP, local_phi=np.full(5, lat[1]), local_theta=np.linspace(-0.01, 0.01, 5) + lon[1],
+        dip_dir_local=np.array([0.0, 0.0, 1.0]), lifespan_myr=1e9, plate_id=0,
+    )
+    world.faults = [fault, fault]
+    copies = [([0, 1, 2], [1, 2, 0]), ([0, 1], [2, 1])]  # (destination, source) per fault
+
+    def backtrace(*_args):
+        moved, source = copies.pop(0)
+        return np.array(moved), points[source]
+
+    monkeypatch.setattr(faults._faults_rust, "shear_backtrace", backtrace)
+
+    faults._apply_plate_fault_shear(world, plate, years_myr=1.0)
+
+    assert not copies
+    dates = plate.collect("buoyant_crust_time_m_yr") / plate.collect("plateau_crust_m")
+    # Nodes 0 and 1 both end on node 2 and share it, topped up with unsampled node 1 at 50.
+    np.testing.assert_allclose(dates, [70e6, 70e6, 10e6], rtol=1e-4)

@@ -44,8 +44,12 @@ def by_phase(world) -> dict[str, float]:
     return dict(account(world, terranes.CLIPPED_BY_PHASE))
 
 
-def plateau_cells(world) -> dict[int, np.ndarray]:
-    return {plate.plate_id: plate.collect("plateau_crust_m").copy() for plate in world.plates}
+def tracer_cells(world) -> dict[int, np.ndarray]:
+    """Each plate's (plateau, moment) per cell; a swap of dates alone counts as a change."""
+    return {
+        plate.plate_id: np.stack([plate.collect("plateau_crust_m"), plate.collect("buoyant_crust_time_m_yr")])
+        for plate in world.plates
+    }
 
 
 def date_myr(volume: float, moment: float) -> float:
@@ -53,22 +57,25 @@ def date_myr(volume: float, moment: float) -> float:
 
 
 class FaultPhase:
-    """Measures across `update_faults` and the fault audit that follows it (absent on a
-    tree without the audit, where the bracket closes after the faults)."""
+    """Measures across `update_faults` and the fault audit that follows it. A tree without
+    that audit closes at the next thing the step does, the pre-topology volume snapshot,
+    so topology, erosion and caps are never counted as fault losses."""
 
     def __init__(self):
         self.rows = []
         self.real_faults, self.real_audit = faults.update_faults, terranes.audit_world
+        self.real_snapshot = terranes.world_live_volumes_m3
         faults.update_faults, terranes.audit_world = self.faults, self.audit
+        terranes.world_live_volumes_m3 = self.snapshot
         self.opened = None
 
     def faults(self, world, years):
         self.close(world)
-        self.opened = (totals(world), by_phase(world), plateau_cells(world))
+        self.opened = (totals(world), by_phase(world), tracer_cells(world))
         self.real_faults(world, years)
         cells = self.opened[2]
         changed = sum(
-            int(np.count_nonzero(plate.collect("plateau_crust_m") != cells[plate.plate_id])) for plate in world.plates
+            int(np.count_nonzero(np.any(now != cells[plate_id], axis=0))) for plate_id, now in tracer_cells(world).items()
         )
         self.opened = (*self.opened[:2], changed)
 
@@ -77,6 +84,10 @@ class FaultPhase:
         if phase == "fault_relief":
             self.close(world)
         return booked
+
+    def snapshot(self, world):
+        self.close(world)
+        return self.real_snapshot(world)
 
     def close(self, world):
         if self.opened is None:
@@ -102,7 +113,7 @@ def main() -> None:
         tick = time.perf_counter()
         step_world(world, args.myr * 1e6)
         seconds.append(time.perf_counter() - tick)
-        phase.close(world)  # a tree with no fault audit
+        phase.close(world)  # no topology snapshot: plate movement is switched off
 
     print(f"start plateau {start[0]:.6e} m3, moment {start[1]:.6e}, date {date_myr(*start):.3f} Myr")
     for step, ((v0, m0), (v1, m1), booked, changed) in enumerate(phase.rows, 1):

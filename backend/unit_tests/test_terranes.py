@@ -390,3 +390,16 @@ def test_loading_a_save_clears_orphan_moments_before_any_transfer():
     after = loaded.plates[0].collect("buoyant_crust_time_m_yr")
     assert after[0] == pytest.approx(3_000.0 * 90e6)
     assert np.all(after[1:] == 0.0)
+
+
+def test_orphan_cleanup_leaves_a_plate_without_tracers_untouched():
+    """Creating the zero fields would change an otherwise identical save (#838)."""
+    bare = quad_plate(0, "oceanic")
+    orphaned = quad_plate(1, "oceanic", buoyant_crust_time_m_yr=np.array([5e11, 0.0, 0.0, 0.0]))
+    stored = set(bare._fields)
+
+    terranes.clear_orphan_moments(World(seed=1, plates=[bare, orphaned]))
+
+    assert set(bare._fields) == stored
+    assert np.all(orphaned.collect("buoyant_crust_time_m_yr") == 0.0)
+    assert "plateau_crust_m" not in orphaned._fields

@@ -157,7 +157,14 @@ def clear_orphan_moments(world) -> None:
     shear moved the pair together can hold them, and a transfer would mix one into real
     plateau crust before any audit ran (issue #838). No volume changes."""
     for plate in world.plates:
-        plateau, arc, moment = plate_tracers(plate)
+        # Reading an absent field creates it, which would change an untouched save.
+        stored = getattr(plate, "_fields", {})
+        if "buoyant_crust_time_m_yr" not in stored:
+            continue
+        moment = plate.collect("buoyant_crust_time_m_yr").copy()
+        absent = np.zeros(len(moment))
+        plateau = plate.collect("plateau_crust_m") if "plateau_crust_m" in stored else absent
+        arc = plate.collect("arc_crust_m") if "arc_crust_m" in stored else absent
         orphan = (plateau + arc <= 0.0) & (moment != 0.0)
         if np.any(orphan):
             moment[orphan] = 0.0
