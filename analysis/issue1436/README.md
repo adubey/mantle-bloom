@@ -3,8 +3,9 @@
 ## Qualified after the drainage fix
 
 After [#1444](https://github.com/adubey/mantle-bloom/pull/1444), a fresh seed-1
-ETOPO 2022 build at density 4 settled after 4,200 model years. At revision
-`58d05865`, all four runs started at 20.99223 m. The 800 ppm climate was
+ETOPO 2022 build at density 4 (`58d05865`) settled after 4,200 model years.
+The builder at `e1f8752e` checked every measurement in that history and ran
+all four experiments from the same opening level of 20.99223 m. The 800 ppm climate was
 1.126 °C warmer. This table shows changes from the shared opening at year 1,000.
 
 | Interval (years) | CO₂ (ppm) | Sea (m) | Glacier water (km³) | Other stores (km³) | Liquid ocean (km³) |
@@ -23,8 +24,8 @@ All 28 advances had zero unresolved drainage and zero ice removed by the
 depth guard. No lake overflow was stranded and the absolute land budget
 residual stayed below 7 m³ after routing. The maximum absolute
 inventory residual was below 0.000012 m over 360 million km² and the
-relative ice residual below 3 × 10⁻¹⁶. Preparation checked both source hashes. A read-only replay verified the settled
-save hash and reproduced the [checkpoints](../../backend/app/data/ice_sea_lesson.json).
+relative ice residual below 3 × 10⁻¹⁶. Preparation checked both source hashes.
+A read-only replay verified the settled save hash and reproduced the [checkpoints](../../backend/app/data/ice_sea_lesson.json).
 See [lesson regeneration](../../docs/lessons.md) for commands.
 
 ## Earlier investigation before #1444
