@@ -11,12 +11,14 @@ Every `/worlds/*` route requires either the admin (a GitHub session for the conf
 or a request made on the server's own machine) or a signed-in `paid` user (#953), except that
 signed-in `free` users (including downgraded or past-due subscribers) may list their own
 worlds (`GET /worlds`) and export their own `.bloom` saves (`GET /worlds/{world_id}/save`,
-returning `404` on others' or admin's worlds) (#1022). Paid users see and manage only the
+returning `404` on others' or admin's worlds) (#1022). The auth guard also permits `HEAD`
+for those two paths; whether a specific route implements `HEAD` is separate. Paid users see and manage only the
 worlds they own (other users' and admin worlds return `404`), may mark their own worlds
 `is_public`, and cannot set the global `/view` `is_default` field or call debug routes (`/debug/*`,
 `POST /worlds/{world_id}/generate_debug`, `GET /worlds/{world_id}/replay-logs`, which return
 `403`). Free users get `403` on all other `/worlds/*` routes, and signed-out callers get `401`
-on all `/worlds/*` routes. Cross-site writes get `403`. See
+on all `/worlds/*` routes. Cross-site non-safe requests are refused with `403`; the auth guard
+exempts `GET`, `HEAD`, and `OPTIONS`. See
 [architecture.md#access-control](architecture.md#access-control).
 
 On the hosted entry point, `/openapi.json`, `/docs`, `/redoc`, and `/statusz` require the
@@ -37,8 +39,8 @@ a world. An unusable volume fails startup or returns `503`. [Hosting](hosting.md
 
 - `GET /login`: the sign-in page. It redirects to `/` when the request is already the admin.
   `?error=denied|state|github|google|forbidden|unconfigured` shows a fixed message for a
-  failed attempt. It offers Google when that is configured, with the owner's GitHub login
-  as a text link beside it.
+  failed attempt. It offers Google when the Google client and session secret are configured,
+  and the owner's GitHub login when the owner ID, GitHub client and session secret are configured.
 - `GET /auth/github`: starts GitHub OAuth (with PKCE). It sets a short-lived signed `state`
   cookie and redirects to GitHub.
 - `GET /auth/github/callback`: checks `state`, exchanges the code and fetches the GitHub
@@ -180,8 +182,8 @@ routes below require an explicitly public world.
   `view`, and comma-separated `rotation` returns the committed canonical PNG.
   A missing snapshot, mismatched presentation, or world that is not explicitly public returns
   `404`. `POST /public/worlds/{world_id}/warm` requires an explicitly public world and returns
-  `202`; it starts or joins a background restore unless the shared warm cooldown is active,
-  in which case it can be a no-op.
+  `202`; it is a best-effort hint and may be a no-op while another warm is active or the shared
+  cooldown is active.
 - `POST /public/worlds/{world_id}/step` with `{"revision": str}`, the revision the viewer is showing: advances
   the world by 10,000 years and returns `{"world": {...}, "computed": bool, "steps_remaining"}`.
   Only a request that runs the step (`computed: true`) uses up allowance, and the response then

@@ -27,8 +27,8 @@ The service is a small hosted deployment with three access levels (see
   remains. The owner cannot stop, unpublish or delete it while free. An admin can intervene;
   the owner regains control if paid access is restored. A run continues to occupy an
   active-world slot until stopped. GitHub remains the admin login; Google is the only general
-  user sign-in provider currently configured. The
-  other providers scoped in #560 remain a follow-up.
+  user sign-in provider implemented so far; its sign-in availability depends on Google client
+  credentials and the session secret. The other providers scoped in #560 remain a follow-up.
 - One simulation worker owns the registry and writes the index, world checkpoints,
   run status and previews to the Railway volume. Each paid user has a separate allowance
   for saved records. The admin's allowance counts unowned records. Both
@@ -98,7 +98,13 @@ runs happen entirely in the browser.
 
 On `/view`, the public process reads the last committed map from the volume. After painting
 the map, the browser asks the worker to restore the selected world in the background.
-Admin and paid-user requests for a world, and authorized public step requests, start or join the same worker.
+Requests that need a world loaded or require simulation work, including Play and steps that
+actually compute a new result, start or join the worker. Some reads can return from committed
+metadata or snapshots while the worker sleeps, and a public step request for a stale revision
+can return the saved result without waking it. The hosted preview route also serves a committed
+snapshot without starting the worker. `/public/worlds/{world_id}/warm` is only a best-effort
+hint: it can return `202` without starting a restore when another warm is active or the shared
+cooldown has not expired.
 The first open of a world saved before snapshot support may need to restore and render it.
 Public warm hints share a cooldown of twice the idle timeout, starting when a hint
 finishes. Explicit admin and step requests can wake the worker immediately.
@@ -160,7 +166,7 @@ Railway's variables, not committed to the repository:
 
 - GitHub OAuth client ID and secret
 - Google OAuth client ID and secret (see below)
-- The numeric GitHub user ID allowed into the full app
+- The numeric GitHub user ID that receives admin privileges
 - Session signing secret
 - Public service URL
 - Polar billing credentials (`POLAR_ACCESS_TOKEN`, `POLAR_WEBHOOK_SECRET`,
@@ -299,9 +305,11 @@ it requires the webhook secret and product ID, but not the access token or a val
 1. Create a recurring product in Polar (sandbox or production) and a webhook endpoint
    pointing at `https://<service-domain>/billing/webhook` subscribed to subscription
    lifecycle events (`subscription.created`, `subscription.active`, `subscription.updated`,
-   `subscription.canceled`, `subscription.past_due`, `subscription.revoked`). Note that
-   Polar's `subscription.canceled` means "will not renew" and still carries `status:
-   active` until period end, when `subscription.revoked` downgrades the user to `free`.
+   `subscription.canceled`, `subscription.past_due`, `subscription.revoked`). A
+   `subscription.canceled` event can report `status: active` for a scheduled end or
+   `status: canceled` for an immediate cancellation. The received status drives the cached
+   entitlement. At period end, `subscription.revoked` downgrades the user if it reports a
+   still-paid status.
 2. Set `POLAR_ACCESS_TOKEN`, `POLAR_WEBHOOK_SECRET`, and `POLAR_PRODUCT_ID` in Railway's
    variables. Set `POLAR_ENVIRONMENT=sandbox` when using Polar's sandbox (defaults to
    `production` when unset).
@@ -312,16 +320,19 @@ it requires the webhook secret and product ID, but not the access token or a val
 `active` and `trialing` are paid entitlements. `past_due` and `incomplete` remain free but
 can use the customer portal to recover or manage a subscription; checkout returns `409` for
 all four portal-manageable statuses. Other or absent statuses allow a fresh checkout. A
-checkout redirect alone does not grant paid access; accepted, non-stale subscription webhooks
-update the cached status. Clearing the webhook secret suspends updates and also makes checkout
-and portal return `503`. If only the access token is missing or the environment is invalid,
-checkout and portal return `503` while signed webhooks can still update access.
+checkout redirect alone does not grant paid access; matching, non-stale subscription webhooks
+for a known user update the cached status. A `202` webhook response can also mean that the event
+was ignored as unknown, stale, or unrelated to this product or a known user. Clearing the
+webhook secret suspends updates and also makes checkout and portal return `503`. If only the
+access token is missing or the environment is invalid, checkout and portal return `503` while
+signed webhooks can still update access.
 
-A cancellation event remains `active` until
-Polar sends `subscription.revoked` at period end; the app does not independently expire
-access from `current_period_end`. If a revocation webhook is missed, cached paid access can
-remain until a later event or operator correction. Billing being configured in Railway does
-not by itself establish that production credentials or sandbox lifecycle behavior have been
+A scheduled cancellation that still reports `active` remains paid until Polar sends
+`subscription.revoked` at period end; an event reporting `canceled` makes the account free
+immediately. The app does not independently expire access from `current_period_end`. If a
+revocation webhook is missed, cached paid access can remain until a later event or operator
+correction. Billing being configured in Railway does not by itself establish that production
+credentials or sandbox lifecycle behavior have been
 verified; #1025 tracks that deployment check.
 
 ### Persistent user data and database recovery

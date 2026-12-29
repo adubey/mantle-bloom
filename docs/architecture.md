@@ -285,14 +285,16 @@ CORS middleware and checks every request before routing:
 - Every `/worlds/{world_id}/*` route answers `401` to signed-out callers, including direct
   API calls. Signed-in `free` users (including downgraded or past-due accounts) may only list
   their own worlds (`GET /worlds`) and export their own `.bloom` saves
-  (`GET /worlds/{world_id}/save`, `404` on others' or admin's worlds), while all other
+  (`GET /worlds/{world_id}/save`, `404` on others' or admin's worlds). The auth guard also
+  permits `HEAD` on those paths, though route-level HEAD support is separate; all other
   `/worlds/*` routes return `403` (#1022). Paid users see and manage only their own worlds
   (`404` on others' worlds) and may mark them `is_public`, while the global `/view` default
   (`is_default`) and debug routes (`/debug/*`, `/worlds/{world_id}/generate_debug`,
   `/worlds/{world_id}/replay-logs`) remain admin-only (`403` for paid and free users, and
   `&deb` / `Debug...` are hidden in the UI) (#953).
-- Any non-GET request whose `Origin` is another site (or `Sec-Fetch-Site: cross-site` when
-  there's no `Origin`) is refused with `403`. This is the CSRF guard. Same-site means the
+- Any non-safe request whose `Origin` is another site (or `Sec-Fetch-Site: cross-site` when
+  there's no `Origin`) is refused with `403`. `GET`, `HEAD`, and `OPTIONS` are exempt. This is
+  the CSRF guard. Same-site means the
   request's own `Host` or the origin of `MANTLE_BLOOM_PUBLIC_URL`, so a proxy that rewrites
   `Host` still works. The Vite dev origin counts as same-site only for local requests.
 
@@ -343,7 +345,7 @@ hosted public process and worker must resolve the same database file.
 | Variable | Meaning |
 |---|---|
 | `MANTLE_BLOOM_GITHUB_CLIENT_ID`, `MANTLE_BLOOM_GITHUB_CLIENT_SECRET` | The GitHub OAuth app. Its callback URL is `<public URL>/auth/github/callback`. |
-| `MANTLE_BLOOM_GITHUB_OWNER_ID` | The one GitHub user ID allowed in (`gh api user -q .id`). |
+| `MANTLE_BLOOM_GITHUB_OWNER_ID` | The GitHub user ID that receives admin privileges (`gh api user -q .id`). |
 | `MANTLE_BLOOM_GOOGLE_CLIENT_ID`, `MANTLE_BLOOM_GOOGLE_CLIENT_SECRET` | Optional. The Google OAuth client for free accounts. Its redirect URI is `<public URL>/auth/google/callback`. |
 | `MANTLE_BLOOM_SESSION_SECRET` | At least 32 bytes, used to sign cookies. Rotating it signs everyone out. |
 | `MANTLE_BLOOM_PUBLIC_URL` | Optional. The public `https://` URL. The OAuth callback is built from it, and its origin is trusted for writes. Needed behind a TLS-terminating or `Host`-rewriting proxy. |
@@ -409,9 +411,11 @@ one of the full app's climate or plate-boundary overlays over it at a time, fetc
 world with no `UserStore` owner (admin or legacy) whose run loop is on can be listed while
 private, with a live marker, so anyone can watch it while it is stepping (#597); it drops
 back out when the run stops. A private world owned by a signed-in user remains hidden while
-running. It
-reaches the world only through `/public/worlds/{world_id}/world`, `/public/worlds/{world_id}/render`, `/public/worlds/{world_id}/overlay` and `/public/worlds/{world_id}/step` (see
-api-reference.md). Those routes accept no projection, rotation, step size or other setting,
+running. It reaches the world through `/public/worlds/{world_id}/world`, `/public/worlds/{world_id}/render`,
+`/public/worlds/{world_id}/overlay`, and `/public/worlds/{world_id}/step`. On the hosted entry
+point, `/public/worlds/{world_id}/preview.png` and `/public/worlds/{world_id}/warm` are also
+available and require an explicitly public world (see api-reference.md). The other viewer
+routes accept no projection, rotation, step size or other setting,
 so creating, saving, loading, animating and reconfiguring a world all stay behind the
 `/worlds/*` guard above.
 
@@ -462,12 +466,13 @@ world also shares one presentation: the owner-chosen map view and orientation
 the disk-cache key both use, so viewers are served the same cached image rather than each
 rendering their own.
 
-Only a request that runs the simulation is charged. A step request names the world revision
-(seed and elapsed years) that its viewer is looking at. If the world has already moved past
+Only a request that runs the simulation is charged. A step request names the opaque world
+revision that its viewer is looking at. If the world has already moved past
 that revision, the request gets the current world for free. If another guest's step is
 running, the request waits for it and then gets that result for free. At most one guest step
-runs at a time, and a guest never queues behind the owner: guest steps get `503` while the
-owner holds the world, and guest renders get `503` after waiting 10 s.
+runs at a time. If the owner holds the world, a guest step waits up to 60 s for the world
+revision to advance and returns that result for free if it does; otherwise it gets `503`.
+Guest renders get `503` after waiting 10 s for the owner-held world.
 
 ## Compute threads
 
