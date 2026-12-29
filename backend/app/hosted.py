@@ -20,7 +20,7 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from starlette.routing import Route
 
 from . import (
-    auth, billing, body_limit, checkpoint, class_routes, climate_status, lesson_limits, lesson_melting, lesson_params, lesson_water, memory_probe, public_view,
+    auth, billing, body_limit, checkpoint, class_email, class_routes, climate_status, lesson_limits, lesson_melting, lesson_params, lesson_water, memory_probe, public_view,
     security_headers, users,
 )
 from .frontend_files import mount_frontend
@@ -734,7 +734,7 @@ def create_app(dist: str | None = None) -> FastAPI:
     security_headers.install(app)
     app.include_router(auth.router)
     app.include_router(billing.router)
-    app.include_router(class_routes.create_router())
+    app.include_router(class_routes.create_router(email_limits=class_email.EmailLimits()))
     app.add_api_route("/healthz", _health)
     # The schema describes the admin API and waking the worker to build it costs memory, so
     # the schema and its viewers are owner-only (#555 follow-up). Guarded here, not in

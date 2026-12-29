@@ -311,8 +311,10 @@ only from `uid`, which only the GitHub callback writes, so a Google session is n
 admin: as a `free` user, it gets `403` from mutating or non-export `/worlds/*` routes (while
 able to list and export its own preserved worlds if downgraded, #1022) and the same guest step
 allowance as a signed-out visitor. `auth.signed_in_user` looks the user up in the store on each call, so
-a session ends when its user is gone. The account's email is stored only when Google
-reports it verified. Nothing links accounts across providers yet. Sign-in and the simulator
+a session ends when its user is gone. Each Google sign-in refreshes the verified address
+or clears it when verification is missing. The signed session carries Google's subject ID.
+For classroom email, `auth.google_session_email` matches that subject and the current user
+against the same identity row. Older sessions need another sign-in to email a QR. Nothing links accounts across providers yet. Sign-in and the simulator
 share one store per process (`users.shared_store`); on Railway the front process and its
 worker are separate processes, so they share users only through the SQLite file at
 `MANTLE_BLOOM_USER_DB_PATH`.
@@ -1104,6 +1106,8 @@ auth.py              the request guard, the owner's GitHub login, Google sign-in
                      accounts (#929) and signed session cookies (see #access-control above)
 billing.py           Polar subscription billing (#945): checkout, customer portal, and
                      Standard Webhooks sync into UserStore
+class_routes.py      teacher controls, student sessions and the owner-only QR email action
+class_email.py       classroom email limits, QR PNG generation and Resend submission
 users.py             per-user store behind the paid tier (#620): users, linked identities,
                      the subscription cache and world ownership; SQLite at
                      MANTLE_BLOOM_USER_DB_PATH, in-memory when unset, tier() for

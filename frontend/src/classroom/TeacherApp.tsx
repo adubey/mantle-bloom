@@ -7,7 +7,7 @@ import { useSession } from "../session";
 import { QrCode } from "./QrCode";
 import { qrSvgFile } from "./qr";
 import {
-  classDetail, closeClass, createClass, listClasses, removeStudent, rotateCode, setJoining, spacedCode,
+  ClassRequestError, classDetail, closeClass, createClass, emailClassQr, listClasses, removeStudent, rotateCode, setJoining, spacedCode,
   type ClassDetail, type ClassSummary,
 } from "./classApi";
 
@@ -43,7 +43,40 @@ function codeLabel(summary: ClassSummary, codeExpired: boolean): string {
   return codeExpired ? "Code expired" : spacedCode(summary.short_code);
 }
 
-function ClassCard({ summary, onChanged }: { summary: ClassSummary; onChanged: () => void }) {
+function EmailQrButton({ id, available }: { id: string; available: boolean }) {
+  const [state, setState] = useState<"idle" | "pending" | "submitted" | ClassRequestError>("idle");
+  if (!available) return null;
+
+  async function send() {
+    setState("pending");
+    try {
+      await emailClassQr(id);
+      setState("submitted");
+    } catch (error) {
+      setState(error instanceof ClassRequestError ? error :
+        new ClassRequestError("We couldn't confirm the email. Check your inbox before trying again."));
+    }
+  }
+
+  return (
+    <>
+      <button type="button" disabled={state === "pending"} onClick={send}>
+        {state === "pending" ? "Sending…" : "Email me the QR"}
+      </button>
+      {state === "submitted" && <span role="status">Email submitted. Check your Google account’s inbox.</span>}
+      {state instanceof ClassRequestError && (
+        <span role="alert" className="class-error">
+          {state.message} {state.code === "google_sign_in_required" &&
+            <a href={`${API_BASE}/auth/google?next=/teacher`}>Sign in with Google</a>}
+        </span>
+      )}
+    </>
+  );
+}
+
+function ClassCard({ summary, onChanged, emailAvailable }: {
+  summary: ClassSummary; onChanged: () => void; emailAvailable: boolean;
+}) {
   const [detail, setDetail] = useState<ClassDetail | null>(null);
   const [showStudents, setShowStudents] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -117,6 +150,7 @@ function ClassCard({ summary, onChanged }: { summary: ClassSummary; onChanged: (
           <div className="class-actions">
             <button type="button" onClick={downloadQr}>Download QR code</button>
             <button type="button" onClick={() => window.print()}>Print</button>
+            <EmailQrButton id={summary.id} available={emailAvailable} />
           </div>
         </>
       )}
@@ -136,7 +170,7 @@ function ClassCard({ summary, onChanged }: { summary: ClassSummary; onChanged: (
   );
 }
 
-function Classes() {
+function Classes({ emailAvailable }: { emailAvailable: boolean }) {
   const [classes, setClasses] = useState<ClassSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const load = useCallback(() => {
@@ -152,7 +186,7 @@ function Classes() {
   if (classes === null) return <p role="status">Loading…</p>;
   return (
     <>
-      {classes.map((c) => <ClassCard key={c.id} summary={c} onChanged={load} />)}
+      {classes.map((c) => <ClassCard key={c.id} summary={c} onChanged={load} emailAvailable={emailAvailable} />)}
       {classes.length === 0 && <p>You have no classes yet. Make one to get a code for your students.</p>}
       <NewClassForm onCreated={load} />
     </>
@@ -178,7 +212,7 @@ export default function TeacherApp() {
             <form method="post" action={`${API_BASE}/logout`} className="class-signout">
               {session.user.name ?? "Signed in"} · <button type="submit">Sign out</button>
             </form>
-            <Classes />
+            <Classes emailAvailable={session.email_available === true} />
           </>
         )}
       </main>

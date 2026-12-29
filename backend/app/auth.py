@@ -37,6 +37,7 @@ import html
 import ipaddress
 import json
 import os
+import re
 import secrets
 import time
 import urllib.error
@@ -640,20 +641,33 @@ def google_start(request: Request, next: str | None = None) -> Response:
     }, back=next)
 
 
+def google_session_email(request: Request, user_id: int) -> str | None:
+    """Older cookies lack a subject. Require another Google sign-in before emailing a join link (#1445)."""
+    config = load_config(request)
+    payload = read_token(request.cookies.get(SESSION_COOKIE), config.session_secret, "session") or {}
+    subject = payload.get("google_sub")
+    if payload.get("via") != "google" or payload.get("user") != user_id or not isinstance(subject, str):
+        return None
+    return users.shared_store().identity_email("google", subject, user_id)
+
+
 def _google_store_user(info: dict) -> users.User | None:
     """Find or create the store user behind a Google account (#929). The account is keyed
-    by Google's `sub`, which never changes, not by its email, which can. The email is kept
-    only when Google says it is verified, for linking other providers to this user later."""
+    by Google's `sub`, which never changes, not by its email, which can. Refresh or clear
+    the verified delivery address on every sign-in so a class link cannot go to an old address."""
     subject = info.get("sub")
     if not isinstance(subject, str) or not subject:
         return None
     store = users.shared_store()
     user = store.user_for_identity("google", subject)
-    if user is not None:
-        return user
     name, email = info.get("name"), info.get("email")
-    user = store.create_user(name.strip()[:users.MAX_DISPLAY_NAME_LEN] or None if isinstance(name, str) else None)
-    verified = isinstance(email, str) and info.get("email_verified") is True
+    if user is None:
+        display_name = name.strip()[:users.MAX_DISPLAY_NAME_LEN] if isinstance(name, str) else None
+        user = store.create_user(display_name or None)
+    verified = (
+        info.get("email_verified") is True and isinstance(email, str) and email.isprintable()
+        and re.fullmatch(r"[^@,;<>\s]+@[^@,;<>\s]+", email) is not None
+    )
     try:
         store.link_identity("google", subject, user.id, email=email if verified else None)
     except ValueError:
@@ -681,7 +695,9 @@ def google_callback(
         return _login_failure("google", "google")
     # `user`, never `uid`: this session can't satisfy session_user, so it is never admin.
     destination = _state_return_path(request, config, "google", "/view")
-    return _signed_in(config, "google", {"user": user.id, "via": "google"}, destination)
+    return _signed_in(config, "google", {
+        "user": user.id, "via": "google", "google_sub": info["sub"],
+    }, destination)
 
 
 @router.post("/logout", include_in_schema=False)
@@ -695,7 +711,7 @@ def logout() -> Response:
 @router.get("/auth/session")
 def auth_session(request: Request) -> dict:
     # Function-local import breaks the circular dependency with billing (which imports auth).
-    from . import billing
+    from . import billing, class_email
 
     config = load_config(request)
     session = session_user(request, config)
@@ -717,6 +733,7 @@ def auth_session(request: Request) -> dict:
         "login": session.get("login") if session else None,
         "login_available": config.login_configured or config.google_configured,
         "billing_available": billing.load_config().configured,
+        "email_available": class_email.configured(config.public_url),
         # A signed-in user (#929, #945): identity and subscription status for UI controls.
         "user": user_payload,
     }
