@@ -54,6 +54,17 @@ def test_same_owner_relink_updates_email(store):
     assert store.user_for_identity("github", "123") == user
 
 
+def test_email_is_bound_to_the_exact_login_and_owner(store):
+    owner = store.create_user()
+    store.link_identity("google", "one", owner.id, "one@example.com")
+    store.link_identity("google", "two", owner.id, "two@example.com")
+    assert store.identity_email("google", "two", owner.id) == "two@example.com"
+    assert store.identity_email("google", "two", store.create_user().id) is None
+    assert store.identity_email("other", "two", owner.id) is None
+    store.link_identity("google", "two", owner.id, None)
+    assert store.identity_email("google", "two", owner.id) is None
+
+
 def test_identity_for_unknown_user_fails(store):
     with pytest.raises(KeyError) as exc:
         store.link_identity("github", "123", 999_999)

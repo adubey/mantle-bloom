@@ -225,6 +225,9 @@ accounts and nothing is stored about them except the optional nickname (30 chara
   the code large for a projector, the join link, a QR code (drawn in the browser, downloadable as
   SVG or printable), the seats and each joined device. Students open the link or go to `/join`
   and type the code; a device that has joined is not asked again.
+- **Email me the QR** appears beside Download and Print when [classroom email](#classroom-email)
+  is configured. It sends only to the teacher's verified Google address. A teacher can prepare
+  a QR while joining is paused. Students must wait for the teacher to reopen joining.
 - Lessons exist under two prefixes: `/public/lessons/...` for everyone and
   `/classroom/lessons/...` for a joined student, rate-limited per device session because a
   class often shares one school address. A lesson that is costly to compute belongs under
@@ -234,6 +237,27 @@ accounts and nothing is stored about them except the optional nickname (30 chara
 - A code proves possession, not identity: a student can pass it on. The cap, expiry and rotation
   bound that. Who may hold a class is `classes.can_own_classes`, which is where a paid
   entitlement will be checked once billing (#560) works.
+
+### Classroom email
+
+1. Add `mantle-bloom.com` as a [sending domain in Resend](https://resend.com/docs/dashboard/domains/introduction).
+   Copy its DKIM record and the return-path MX and SPF records into Name.com DNS at the
+   hostnames Resend shows. Keep the existing root MX and SPF records. Leave inbound mail
+   and click and open tracking off. Wait for Resend to show the domain as verified.
+2. Create a [sending-only key](https://resend.com/docs/dashboard/api-keys/permissions) restricted
+   to this domain. Set `RESEND_API_KEY` in Railway, `MANTLE_BLOOM_EMAIL_FROM` to
+   `noreply@mantle-bloom.com` and `MANTLE_BLOOM_PUBLIC_URL` to `https://mantle-bloom.com`.
+   Deploy the service with those variables. Remove the key and redeploy to disable email.
+3. Sign in with Google at `/teacher` and try a test class. Check that the attachment scans
+   to the same join link the page displays. A timeout can follow a successful submission,
+   so check the inbox before trying again.
+
+Resend processes the teacher's address, class name and join link, including its QR image.
+Treat the link as a credential. No student records are sent. The single hosted process limits
+each teacher to five submissions per hour and ten per day, and all teachers together to 90
+per day. These rolling limits count provider failures and reset on restart. The provider
+also enforces [its own quotas](https://resend.com/pricing). Use shared counters before
+scaling to multiple replicas.
 
 ### Polar subscription billing
 

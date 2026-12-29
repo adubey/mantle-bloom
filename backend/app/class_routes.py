@@ -15,7 +15,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-from . import auth, classes
+from . import auth, class_email, classes
 from .lesson_limits import RateLimiter
 
 CLASS_COOKIE = "mb_class"
@@ -59,6 +59,19 @@ def _teacher_id(request: Request) -> int:
     return actor.user_id
 
 
+async def _empty_request(request: Request) -> None:
+    # Reject even chunked uploads before assembling the body. No message fields come from the caller.
+    if request.url.query:
+        raise HTTPException(400, "Email requests take no parameters")
+    async for chunk in request.stream():
+        if chunk:
+            raise HTTPException(400, "Email requests take no body")
+
+
+def _join_url(base: str, record: classes.ClassRecord) -> str:
+    return f"{base}/join?c={quote(record.link_token, safe='')}"
+
+
 def _class_view(record: classes.ClassRecord, request: Request, sessions: int | None = None) -> dict:
     base = auth.load_config(request).public_url or str(request.base_url).rstrip("/")
     view = {
@@ -70,7 +83,7 @@ def _class_view(record: classes.ClassRecord, request: Request, sessions: int | N
         "joining_open": record.joining_open,
         "expires_at": record.expires_at,
         "expired": record.expired,
-        "join_url": f"{base}/join?c={quote(record.link_token, safe='')}",
+        "join_url": _join_url(base, record),
     }
     if sessions is not None:
         view["seats_used"] = sessions
@@ -89,11 +102,42 @@ def _refuse(error: classes.ClassError) -> HTTPException:
     return HTTPException(error.status, str(error))
 
 
+def _register_email_route(router: APIRouter, limits: class_email.EmailLimits) -> None:
+    @router.post("/classes/{class_id}/email-qr", dependencies=[Depends(_empty_request)])
+    def email_qr(class_id: str, request: Request) -> JSONResponse:
+        teacher = _teacher_id(request)
+        recipient = auth.google_session_email(request, teacher)
+        headers = {"Cache-Control": "no-store"}
+        if not recipient:
+            return JSONResponse({
+                "code": "google_sign_in_required",
+                "detail": "Sign in again with a verified Google email to get the QR code.",
+            }, status_code=403, headers=headers)
+        try:
+            record = classes.shared_store().owned_class(teacher, class_id, live=True)
+        except classes.ClassError as exc:
+            raise _refuse(exc) from exc
+        base = auth.load_config(request).public_url
+        if not class_email.configured(base):
+            return JSONResponse({
+                "code": "email_disabled", "detail": "Class email is unavailable. Download or print the QR code instead.",
+            }, status_code=503, headers=headers)
+        if not limits.allow(teacher):
+            raise HTTPException(429, "Email limit reached. Try again later or download the QR code.")
+        try:
+            class_email.submit(recipient, record.name, _join_url(base, record))
+        except class_email.DeliveryError as exc:
+            return JSONResponse({"code": "email_service", "detail": str(exc)}, status_code=502, headers=headers)
+        return JSONResponse({"status": "submitted"}, status_code=202, headers=headers)
+
+
 def create_router(
     attempts: RateLimiter | None = None, client_failures: RateLimiter | None = None,
     global_failures: RateLimiter | None = None,
+    email_limits: class_email.EmailLimits | None = None,
 ) -> APIRouter:
     router = APIRouter()
+    _register_email_route(router, email_limits or class_email.EmailLimits())
     attempts = attempts or RateLimiter(CLIENT_ATTEMPTS, CLIENT_ATTEMPT_WINDOW_S)
     client_failures = client_failures or RateLimiter(CLIENT_FAILURES, CLIENT_FAILURE_WINDOW_S)
     global_failures = global_failures or RateLimiter(GLOBAL_FAILURES, GLOBAL_FAILURE_WINDOW_S, max_keys=1)

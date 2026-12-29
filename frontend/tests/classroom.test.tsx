@@ -22,6 +22,8 @@ function serve(session: object, routes: Record<string, unknown> = {}) {
     const key = `${init?.method ?? "GET"} ${path}`;
     calls.push(key);
     const body = key.includes("/auth/session") ? session : routes[key];
+    if (body instanceof Error) throw body;
+    if (body instanceof Response || body instanceof Promise) return body;
     if (body === undefined) return new Response(JSON.stringify({ detail: "A teacher account is required" }), { status: 403 });
     return new Response(JSON.stringify(body), { status: 200 });
   };
@@ -53,6 +55,67 @@ describe("teacher page", () => {
     assert.ok(await screen.findByText("ABC DEF"));
     assert.ok(screen.getByText("2 of 30 seats"));
     assert.equal((screen.getByLabelText("Join link") as HTMLInputElement).value, CLASS.join_url);
+  });
+
+  async function openQr(available: boolean, response?: Response | Promise<Response> | Error) {
+    const calls = serve(
+      { email_available: available, user: { name: "Ada", provider: "google" } },
+      { "GET /classes": { classes: [CLASS] }, "POST /classes/c1/email-qr": response },
+    );
+    render(<TeacherApp />);
+    fireEvent.click(await screen.findByRole("button", { name: "Show QR code" }));
+    return calls;
+  }
+
+  it("keeps print and download without a mail service", async () => {
+    await openQr(false);
+    assert.ok(screen.getByText("Print"));
+    assert.ok(screen.getByText("Download QR code"));
+    assert.equal(screen.queryByText("Email me the QR"), null);
+  });
+
+  it("disables duplicate sends and reports submission", async () => {
+    let finish!: (response: Response) => void;
+    const calls = await openQr(true, new Promise<Response>((resolve) => { finish = resolve; }));
+    fireEvent.click(screen.getByText("Email me the QR"));
+    const pending = await screen.findByText("Sending…");
+    assert.ok((pending as HTMLButtonElement).disabled);
+    fireEvent.click(screen.getByText("Hide QR code"));
+    fireEvent.click(screen.getByText("Show QR code"));
+    assert.ok((screen.getByText("Sending…") as HTMLButtonElement).disabled);
+    fireEvent.click(screen.getByText("Sending…"));
+    finish(new Response(JSON.stringify({ status: "submitted" }), { status: 202 }));
+    assert.ok(await screen.findByText(/Email submitted/));
+    assert.equal(calls.filter((key) => key === "POST /classes/c1/email-qr").length, 1);
+  });
+
+  it("suggests checking the inbox if the connection drops", async () => {
+    await openQr(true, new TypeError("network error"));
+    fireEvent.click(screen.getByText("Email me the QR"));
+    assert.match((await screen.findByRole("alert")).textContent ?? "", /Check your inbox/);
+  });
+
+  it("warns about possible delivery after a gateway timeout", async () => {
+    await openQr(true, new Response("Gateway Timeout", { status: 504 }));
+    fireEvent.click(screen.getByText("Email me the QR"));
+    assert.match((await screen.findByRole("alert")).textContent ?? "", /Check your inbox/);
+  });
+
+  for (const status of [401, 403]) it("offers a fresh Google login for status " + status, async () => {
+    await openQr(true, new Response(JSON.stringify({
+      code: status === 403 ? "google_sign_in_required" : undefined, detail: "Please sign in again.",
+    }), { status }));
+    fireEvent.click(screen.getByText("Email me the QR"));
+    const link = await screen.findByRole("link", { name: "Sign in with Google" });
+    assert.match(link.getAttribute("href") ?? "", /\/auth\/google\?next=\/teacher$/);
+  });
+
+  it("reports uncertain delivery without losing the QR actions", async () => {
+    await openQr(true, new Response(JSON.stringify({ code: "email_service", detail: "Check your inbox before retrying." }), { status: 502 }));
+    fireEvent.click(screen.getByText("Email me the QR"));
+    assert.match((await screen.findByRole("alert")).textContent ?? "", /Check your inbox/);
+    assert.ok(screen.getByText("Email me the QR"));
+    assert.ok(screen.getByText("Download QR code"));
   });
 
   it("says when the short code has expired", async () => {

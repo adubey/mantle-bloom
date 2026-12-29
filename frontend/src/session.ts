@@ -11,6 +11,7 @@ export interface Session {
   login: string | null;
   login_available: boolean;
   billing_available?: boolean;
+  email_available?: boolean;
   user: {
     name: string | null;
     provider: string;

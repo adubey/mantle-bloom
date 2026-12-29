@@ -479,6 +479,7 @@ def test_same_google_account_reaches_the_same_user(monkeypatch, remote):
         {**GOOGLE_USER, "name": "Ada King", "email": "new@example.com"},
     )
     assert store.user_for_identity("google", "1077") == first
+    assert store.identity_email("google", "1077", first.id) == "new@example.com"
     assert remote.get("/auth/session").json()["user"] == {
         "name": "Ada Lovelace",
         "provider": "google",
@@ -531,10 +532,14 @@ def test_google_response_without_a_subject_gets_no_session(monkeypatch, remote, 
         (GOOGLE_USER, "ada@example.com"),
         ({**GOOGLE_USER, "email_verified": False}, None),
         ({**GOOGLE_USER, "email_verified": "true"}, None),
+        ({**GOOGLE_USER, "email": " "}, None),
+        ({**GOOGLE_USER, "email": "bad\n@example.com"}, None),
+        ({**GOOGLE_USER, "email": "a@x.com,b@x.com"}, None),
         ({"sub": "1077"}, None),
     ],
 )
 def test_only_a_verified_google_email_is_stored(monkeypatch, remote, info, email):
+    _google_sign_in(remote, monkeypatch)
     seen = []
     store = users.shared_store()
     link = store.link_identity
@@ -545,6 +550,8 @@ def test_only_a_verified_google_email_is_stored(monkeypatch, remote, info, email
     )
     assert _google_sign_in(remote, monkeypatch, info).headers["location"] == "/view"
     assert seen == [email]
+    user = store.user_for_identity("google", "1077")
+    assert store.identity_email("google", "1077", user.id) == email
 
 
 @pytest.mark.usefixtures("google")
