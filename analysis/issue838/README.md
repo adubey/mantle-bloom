@@ -95,3 +95,31 @@ audit until erosion.
   plateau volume on the branch.
 - Secondary: mean emplacement date, docked volume, median step time (investigate over 5%).
 - Trajectories may differ afterwards, because the docking draw keys on the date.
+
+### Results
+
+Save SHA-256 `74cc83be702702e95742801ecc21ce26f5fb6d7cd26f29cf36f24d5f4418e486`; branch at
+`99b502bd` plus the script's whole-run totals, `main` at `b11f374c`; four runs per arm. Ledger
+and volume figures repeated exactly across runs.
+
+| Five 1 Myr steps | `main` | branch |
+|---|---:|---:|
+| Plateau cells changed by faults, per step | 0 | 52–94 |
+| Unbooked volume change across the fault phase, m³ | 0 | ≤ 2 (of 1.6e16) |
+| Clipped as `fault_relief`, m³ | — | 3.2e6 |
+| Clipped as `capped`, m³ | 4.53e13 | 3.26e13 |
+| Clipped as `tectonic`, m³ | 1.61e13 | 1.54e13 |
+| End plateau, m³ | 1.61504e16 | 1.61629e16 |
+| End mean date, Myr | 64.815 | 64.847 |
+| Docked over the run, m³ | 8.55e13 | 8.60e13 |
+| Median step, s (four runs) | 4.37–4.69 | 4.44–4.78 |
+
+- **The expectation for `main` was wrong.** Nothing changed inside its fault phase: relief
+  leaves the tracers where they are. The columns it overfills are clipped later, which is why
+  `main` books 1.27e13 m³ more under `capped` and ends with that much less plateau.
+- **The threshold was met on the branch:** unbooked change is about 1e-16 of the volume.
+- **Only relief was exercised.** On `main`, where shear is the one fault path that writes the
+  tracers, no plateau cell changed, so no shear copied plateau in this run. Shear is covered
+  by unit tests only.
+- **Runtime:** the first pair differed by 6%; three repeats overlap, so no slowdown is shown.
+

@@ -107,7 +107,7 @@ def main() -> None:
     args = parser.parse_args()
     world = persistence.load_world_bytes(args.save.read_bytes())
     phase = FaultPhase()
-    start, docked = totals(world), account(world, "docked_m3")
+    start, docked, phases = totals(world), account(world, "docked_m3"), by_phase(world)
     seconds = []
     for _ in range(args.steps):
         tick = time.perf_counter()
@@ -124,6 +124,8 @@ def main() -> None:
         )
     end = totals(world)
     print(f"end plateau {end[0]:.6e} m3, moment {end[1]:.6e}, date {date_myr(*end):.3f} Myr")
+    run = {name: f"{value - phases.get(name, 0.0):.3e}" for name, value in by_phase(world).items()}
+    print(f"clipped over the whole run, by phase {run}")
     print(f"docked delta {account(world, 'docked_m3') - docked:.3e}  median step {np.median(seconds):.2f} s")
 
 
