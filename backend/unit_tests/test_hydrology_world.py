@@ -2544,6 +2544,9 @@ def test_legacy_deep_ocean_calves_under_zero_duration_and_disabled_march():
     erosion.apply_erosion(world, 250.0)
     committed = world.hydrology_cache
     assert np.all(world.plates[0].collect("glacier_depth")[6:] == 0.0)
+    assert np.all(committed.ice.ice_release_depth_m[6:] == 0.0)
+    assert committed.glacier_meltwater_ledger is not None
+    assert committed.glacier_meltwater_ledger.input_m3 == 0.0
     assert committed.ice.ledger.calved_m3 == pytest.approx(expected_calved, rel=1e-12)
     assert abs(committed.ice.ledger.residual_m3) <= max(1.0, 1e-10 * committed.ice.ledger.opening_m3)
     gw = committed.glacier_water_ledger
@@ -2577,6 +2580,12 @@ def test_legacy_deep_ocean_calving_excluded_from_max_mode_hold_window(max_subste
     assert np.all(fields.glacier_depth[6:] == 0.0)
     assert fields.ice.calved_m3.sum() == pytest.approx(fields.ice.ledger.calved_m3, rel=1e-12)
     assert fields.ice.ledger.calved_m3 == pytest.approx(expected_calved, rel=1e-12)
+    assert np.all(fields.ice.ice_release_depth_m[6:] == 0.0)
+    assert fields.glacier_water_ledger is not None
+    assert abs(fields.glacier_water_ledger.residual_m3) <= max(
+        1.0, 1e-10 * (fields.glacier_water_ledger.opening_m3 + fields.glacier_water_ledger.frozen.retained_m3),
+    )
+    assert fields.glacier_water_ledger.calving_release_m3 > 0.0
     assert abs(fields.ice.ledger.residual_m3) <= max(1.0, 1e-10 * (fields.ice.ledger.opening_m3 + fields.ice.ledger.accumulation_m3))
     # Next interval does not repeat the legacy calving loss.
     world.plates[0].set_fields_on_plate(glacier_depth=fields.glacier_depth)
