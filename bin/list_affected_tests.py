@@ -71,6 +71,7 @@ EXTRA_TEST_DEPENDENCIES = {
     REPO_ROOT / "bin" / "list_affected_tests.py": TESTS_DIR / "test_list_affected_tests.py",
     REPO_ROOT / "bin" / "peer_review.py": TESTS_DIR / "test_peer_review.py",
     REPO_ROOT / "bin" / "debug" / "render_ab_maps.py": TESTS_DIR / "test_render_ab_maps.py",
+    REPO_ROOT / "bin" / "debug" / "probe_cold_drainage.py": TESTS_DIR / "test_probe_cold_drainage.py",
     REPO_ROOT / "bin" / "debug" / "ledger_history.py": TESTS_DIR / "test_ledger_history.py",
     REPO_ROOT / "bin" / "debug" / "build_earth_save.py": TESTS_DIR / "test_build_earth_save.py",
     REPO_ROOT / "bin" / "debug" / "build_water_lesson.py": TESTS_DIR / "test_lesson_water.py",
