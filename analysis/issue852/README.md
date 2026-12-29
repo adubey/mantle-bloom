@@ -17,8 +17,9 @@ snow accumulates without a loss to balance it, the ice keeps moving. The
 same check protects bed-budget jumps and rejects nonfinite loss scaling.
 Bare snowmelt stays separate. Small positive losses can still receive a
 large finite multiplier, particularly at the first melt after a refusal.
-The march log records `refused_holds` and the final hold's multiplier
-(`final_hold_loss_factor`) to help identify this case. Changing that policy
+The march log records `refused_holds` and the multiplier for a hold that
+ends the march (`final_hold_loss_factor`). This multiplier excludes experimental
+bed-budget jumps, even if a jump fills the remaining time. Changing that policy
 would require an accuracy criterion beyond the conservation check here.
 
 The direct test now rejects the 10 m³ ice / 9.17 m³ water projection before
