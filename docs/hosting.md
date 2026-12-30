@@ -9,9 +9,9 @@ The public service runs on Railway from the repository's root [Dockerfile](../Do
 configured as code in [.railway/railway.ts](../.railway/railway.ts). The multi-stage image
 builds the React frontend, compiles the `mantle_bloom_rust` PyO3 extension (`backend/rust/`)
 in a `rust-builder` stage, and installs the pinned Python runtime. One public Uvicorn process
-serves the frontend and API from the same origin and starts a private simulation worker on demand. Railway builds from `main` and uses `GET /healthz` as its
-health check. The Docker image is portable; Railway is the only deployment configured in
-this repository.
+serves the frontend and API from the same origin and starts a private simulation worker on
+demand. The Railway definition builds from `main` and specifies `GET /healthz` as its health
+check. The [configuration](#configuration) differs from the live service.
 
 The service is a small hosted deployment with three access levels (see
 [architecture](architecture.md#access-control) and the [API reference](api-reference.md)):
@@ -34,15 +34,15 @@ The service is a small hosted deployment with three access levels (see
   for saved records. The admin's allowance counts unowned records. Both
   allowances currently use the number configured by `MANTLE_BLOOM_MAX_WORLDS`.
 - The same setting limits the **total number of active worlds in RAM** across all users
-  (#1024). Railway sets it to 2 in `.railway/railway.ts`. The application default is 4.
-  For example, two paid users and the admin can each have a saved world on Railway.
+  (#1024). The checked-in definition sets it to 2. The application default is 4.
+  For example, with a limit of 2, two paid users and the admin can each have a saved world.
   Opening the third world moves an idle world out of memory. Empty records use no slot.
 - Size memory for simultaneous steps on all active worlds (#1043), rendering, serialization
   and temporary copies during generation or replacement. The slot count limits resident
   worlds, while the actual peak memory use depends on their size and concurrent work.
 
-These are current operational settings, not published plan promises. Pricing, customer-facing
-limits and launch capacity targets remain open under [#560](https://github.com/adubey/mantle-bloom/issues/560).
+Pricing, customer-facing limits and launch capacity targets remain open under
+[#560](https://github.com/adubey/mantle-bloom/issues/560).
 
 ## Lesson worlds
 
@@ -160,9 +160,21 @@ The checkpoint and startup behavior are in [architecture](architecture.md#run-an
 
 ## Configuration
 
-Infrastructure settings belong in `.railway/railway.ts`; review them with `railway config plan`
-and apply them with `railway config apply`. Secrets and environment-specific values are set in
-Railway's variables, not committed to the repository:
+**Do not run `railway config apply` while the storage and variable changes in
+[#1025](https://github.com/adubey/mantle-bloom/issues/1025#issuecomment-8208242455)
+remain unresolved.** The production preview would replace the volume mounted at `/data`,
+change the SQLite path and delete `RAILPACK_SHELL_SCRIPT`. A new volume or an empty
+database can separate worlds from their owners even if the health check passes.
+
+Run `npm --prefix .railway ci` and then `railway config plan` from the repository root.
+Check the target environment, volume identity, mount path and `MANTLE_BLOOM_USER_DB_PATH`.
+The checked-in definition specifies `/data/database.db`. Verify the live path before
+using it. Review variable removals and replacements, build and deployment changes,
+world limits and hydrology settings before any apply.
+
+Keep secrets and environment-specific values in Railway. The service definition
+uses `preserve()` for the following settings. It leaves existing values in place and
+does not supply missing credentials.
 
 - GitHub OAuth client ID and secret
 - Google OAuth client ID and secret (see below)
@@ -172,28 +184,25 @@ Railway's variables, not committed to the repository:
 - Polar billing credentials (`POLAR_ACCESS_TOKEN`, `POLAR_WEBHOOK_SECRET`,
   `POLAR_PRODUCT_ID`, and optional `POLAR_ENVIRONMENT`, see below)
 
-`.railway/railway.ts` sets `MANTLE_BLOOM_USER_DB_PATH` to `/data/database.db` under the
-checkpoint volume. Do not set a separate user database path in Railway variables. Before
-applying configuration, inspect `railway config plan` for variable removal or replacement,
-database-path changes, and volume-mount changes. The current infrastructure code does not
-declare `preserve()` entries for the Google and Polar variables listed above. If a future
-config plan proposes a path change, stop the service, copy the existing SQLite database to
-the new path, and verify that the plan points to the copy and the intended volume. Apply the
-change, start the service, and confirm existing accounts and world ownership before reopening
-it to users. #1025 owns the configuration fix and the recheck/removal of this warning.
-Without Google credentials users cannot sign in; without the webhook secret or product ID,
-`/billing/webhook` returns `503`, so subscription updates can be missed.
+Without both Google credentials, Google sign-in is unavailable. Without the Polar
+webhook secret or product ID, `/billing/webhook` returns `503` and updates can be missed.
+
+Keep the existing database and volume together. If a migration is intentional, stop the
+service, securely back up the variables and volume, and copy the complete SQLite database
+and world files to their intended locations. Verify the backups and the revised plan
+before switching. Confirm existing accounts, subscriptions, ownership and exports after
+restart before reopening access. See [database recovery](#persistent-user-data-and-database-recovery).
 
 ### Hosted hydrology stop-gap
 
-The hosted service doesn't run the production lake and river model. `.railway/railway.ts` sets
+The checked-in `.railway/railway.ts` sets
 `MANTLE_BLOOM_RIVER_ARM=outlet-bound` and `MANTLE_BLOOM_DEPTH_CAP_M=20000`, two experiment
 knobs from #867 (see [hydrology](simulation-model/lakes-and-rivers.md)). The first lets a basin whose
 water reached the ocean on the previous step cut its outlet open. The second raises the
 per-node notch and channel-depth ceilings from 2,000 m to 20 km. Neither is physical: both
 hold back the oversized inland water the production model makes, and that excess comes from
-the water balance, not incision. Lake outcomes on the hosted world therefore differ from local
-runs, which leave both variables unset. [#882](https://github.com/adubey/mantle-bloom/issues/882)
+the water balance, not incision. Check the deployed values before comparing lake outcomes
+with local runs that leave both variables unset. [#882](https://github.com/adubey/mantle-bloom/issues/882)
 tracks removing them once lakes are fixed. Both are read once at startup, so a change takes
 effect on the next deploy.
 
@@ -231,8 +240,8 @@ from #560 are deferred. It is off until both variables are set:
 2. Set `MANTLE_BLOOM_GOOGLE_CLIENT_ID` and `MANTLE_BLOOM_GOOGLE_CLIENT_SECRET`.
    `MANTLE_BLOOM_SESSION_SECRET` and `MANTLE_BLOOM_PUBLIC_URL` are shared with the GitHub
    login.
-3. The deployed path is set by `.railway/railway.ts` to `/data/database.db`. The public
-   process and worker must share this persistent SQLite file. Without a configured path,
+3. Check [the deployed database path](#configuration). The public process and worker
+   must share the same persistent SQLite file. Without a configured path,
    separate processes use separate in-memory stores and hosted identities, entitlements and
    ownership cannot be shared reliably.
 
@@ -313,7 +322,7 @@ it requires the webhook secret and product ID, but not the access token or a val
 2. Set `POLAR_ACCESS_TOKEN`, `POLAR_WEBHOOK_SECRET`, and `POLAR_PRODUCT_ID` in Railway's
    variables. Set `POLAR_ENVIRONMENT=sandbox` when using Polar's sandbox (defaults to
    `production` when unset).
-3. The same `/data/database.db` file must be available to the public process and worker so
+3. The same persistent SQLite file must be available to the public process and worker so
    subscription state survives restarts. Local/desktop loopback mode remains unlocked with no
    Polar configuration required.
 
@@ -331,14 +340,20 @@ A scheduled cancellation that still reports `active` remains paid until Polar se
 `subscription.revoked` at period end; an event reporting `canceled` makes the account free
 immediately. The app does not independently expire access from `current_period_end`. If a
 revocation webhook is missed, cached paid access can remain until a later event or operator
-correction. Billing being configured in Railway does not by itself establish that production
-credentials or sandbox lifecycle behavior have been
-verified; #1025 tracks that deployment check.
+correction.
+
+For the pending [sandbox check](https://github.com/adubey/mantle-bloom/issues/1025),
+use an isolated test service with its own volume, credentials and webhook endpoint.
+Confirm the account stays free until the activation webhook arrives. Create, step and
+export a private world, restart the service, then check the same account can reopen it.
+Check past-due and revoked access separately. Confirm the free owner can still list and
+export the world but cannot step or delete it. Revoke remaining test subscriptions and
+verify the test accounts are free before retiring the environment.
 
 ### Persistent user data and database recovery
 
-The `/data/database.db` SQLite file stores account identities, cached subscription state,
-world ownership, classes and student sessions. World checkpoints, registry records, run status
+The SQLite file at `MANTLE_BLOOM_USER_DB_PATH` stores account identities, cached subscription
+state, world ownership, classes and student sessions. World checkpoints, registry records, run status
 and rendered snapshots are separate files on the same persistent volume. A healthy `/healthz`
 only proves the volume is writable; it does not prove the process opened the intended user
 database.
@@ -406,7 +421,7 @@ dependency scan, frontend XSS audit and local checks in
 
 The Docker image keeps the application build portable, while the deployment contract is still
 Railway-specific: one replica, one multi-world registry, one persistent checkpoint volume, and
-one SQLite user database at `/data/database.db`. The worker can host multiple resident worlds
+one SQLite user database on that volume. The worker can host multiple resident worlds
 and concurrent runners subject to configured memory and compute limits; it does not serialize
 all compute across worlds. Adding replicas, parallel physics workers, a separate database or
 object store, or sharding still requires an explicit storage and execution design.
@@ -414,7 +429,6 @@ object store, or sharding still requires an explicit storage and execution desig
 The current service has no published capacity or availability target. Pricing and customer-facing
 limits remain open under [#560](https://github.com/adubey/mantle-bloom/issues/560). Additional
 identity providers and verified-email account linking remain tracked in
-[#1023](https://github.com/adubey/mantle-bloom/issues/1023). Railway variable preservation and
-Polar sandbox restart verification remain tracked in
-[#1025](https://github.com/adubey/mantle-bloom/issues/1025); its config warning above should be
-rechecked when that issue lands.
+[#1023](https://github.com/adubey/mantle-bloom/issues/1023). See
+[#1025](https://github.com/adubey/mantle-bloom/issues/1025) for the outstanding Railway
+[configuration](#configuration) differences and Polar sandbox restart verification.

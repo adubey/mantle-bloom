@@ -1,6 +1,6 @@
 // The hosted mantle-bloom (#376): one Railway service built from the root Dockerfile, serving
 // the frontend and the API from one origin, with a volume for the world checkpoint.
-// `railway config plan` / `railway config apply` from the repo root; see docs/hosting.md.
+// Run `railway config plan` from the repo root. Check docs/hosting.md before applying (#1025).
 import { defineRailway, github, preserve, project, service, volume } from "railway/iac";
 
 // checkpoint.py finds the volume through RAILWAY_VOLUME_MOUNT_PATH, which Railway sets to this.
@@ -40,6 +40,12 @@ export default defineRailway(() => {
       MANTLE_BLOOM_GITHUB_CLIENT_ID: preserve(),
       MANTLE_BLOOM_GITHUB_CLIENT_SECRET: preserve(),
       MANTLE_BLOOM_GITHUB_OWNER_ID: preserve(),
+      MANTLE_BLOOM_GOOGLE_CLIENT_ID: preserve(),
+      MANTLE_BLOOM_GOOGLE_CLIENT_SECRET: preserve(),
+      POLAR_ACCESS_TOKEN: preserve(),
+      POLAR_WEBHOOK_SECRET: preserve(),
+      POLAR_PRODUCT_ID: preserve(),
+      POLAR_ENVIRONMENT: preserve(),
       MANTLE_BLOOM_SESSION_SECRET: preserve(),
       MANTLE_BLOOM_PUBLIC_URL: preserve(),
       MANTLE_BLOOM_EMAIL_FROM: preserve(),
