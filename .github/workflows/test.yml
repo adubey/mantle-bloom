@@ -107,9 +107,12 @@ jobs:
       - run: npm test
       # Railway applies .railway/railway.ts only at `railway config apply`, so check it here
       # against the SDK version it pins (#376).
-      - name: Typecheck the Railway config
+      - name: Typecheck and test the Railway config
         working-directory: .railway
-        run: npm ci --no-audit --no-fund && npm run typecheck
+        run: |
+          npm ci --no-audit --no-fund
+          npm run typecheck
+          node --test railway.test.mjs
 
   docker:
     runs-on: ubuntu-latest

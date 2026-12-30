@@ -63,8 +63,7 @@ class MetadataUnavailable(OSError):
 
 
 class RegistryIndexError(ValueError):
-    """The registry index exists but cannot be trusted. Startup must fail its
-    health check rather than silently start with an empty registry."""
+    """An unreadable registry must stop recovery to avoid serving an empty registry."""
 # The full app's default "Years per step" (App.tsx), for a status written before any Play.
 DEFAULT_STEP_YEARS = 100_000.0
 # Prefix of in-progress writes. Any left behind were cut off by a killed process.
@@ -314,8 +313,8 @@ class CheckpointStore:
         raises for missing or corrupt files. Confirmed corruption is moved aside for inspection.
         Transient read failures and unsupported formats raise OSError and preserve the file.
 
-        Raises OSError if the directory can't be created or written: a volume that can't hold
-        a checkpoint must fail the deploy's health check (#376), not the first step's write."""
+        Raises OSError if the directory can't be created or written. Detect an unusable
+        volume at startup, before the first step needs to write a checkpoint (#376)."""
         self.prepare()
         world = self._load_world()
         status = self.load_status()

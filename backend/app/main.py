@@ -4818,11 +4818,9 @@ def set_run(world_id: str, req: RunRequest) -> dict:
 
 @app.get("/healthz", include_in_schema=False)
 def healthz() -> dict:
-    """Railway's deploy health check (.railway/railway.ts, #376). Public and lock-free: a step
-    or render holding the world lock mustn't fail a deploy. It can answer during a
-    background upgrade of legacy summaries. `503` when a checkpoint directory is configured
-    but couldn't be used, so a deploy whose volume can't be written fails instead of running
-    a world that the next sleep would lose."""
+    """HostedWorker checks readiness without a session (#1025). Keep this lock-free
+    so a step, render or background upgrade cannot block the check. Return `503`
+    when the configured checkpoint directory couldn't be used."""
     if _checkpoint_error is not None:
         raise HTTPException(status_code=503, detail=_checkpoint_error)
     return {"status": "ok"}

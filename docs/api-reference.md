@@ -31,9 +31,10 @@ are available only through the local/desktop app.
 
 ## `GET /healthz`
 
-`{"status": "ok"}`, open to anyone, and doesn't wait for the world lock. It's Railway's deploy
-health check (#376). The hosted endpoint checks the checkpoint volume without restoring
-a world. An unusable volume fails startup or returns `503`. [Hosting](hosting.md)
+`{"status": "ok"}`, open to anyone, without waiting for the world lock. The hosted
+endpoint checks checkpoint volume writability without restoring a world. An unusable
+volume fails startup or returns `503`. The worker also exposes this route for readiness
+checks by the public process. See [hosting](hosting.md#configuration).
 
 ## Login routes
 

@@ -1,6 +1,4 @@
-import re
 import urllib.parse
-from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -94,14 +92,11 @@ def test_view_and_login_stay_public(remote):
     }
 
 
-def test_railway_health_check_is_public(remote):
-    # Railway's deploy health check (.railway/railway.ts) carries no session (#376).
-    config = (
-        Path(__file__).resolve().parents[2] / ".railway" / "railway.ts"
-    ).read_text()
-    match = re.search(r'healthcheckPath:\s*"([^"]+)"', config)
-    assert match, "no healthcheckPath in .railway/railway.ts"
-    assert remote.get(match.group(1)).json() == {"status": "ok"}
+def test_health_check_is_public(remote):
+    # HostedWorker checks readiness without a session even when Railway has no probe (#1025).
+    response = remote.get("/healthz")
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok"}
 
 
 def test_owner_signs_in_and_reaches_the_full_app(monkeypatch, remote):
