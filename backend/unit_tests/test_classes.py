@@ -417,18 +417,9 @@ def test_email_qr_rejects_untrusted_content_and_cross_origin(monkeypatch, outbox
 
 def test_racing_first_login_clears_the_winning_address_if_unverified(monkeypatch, outbox):
     store = users.shared_store()
-    link = store.link_identity
-    winner = store.create_user()
-    race = True
-
-    def competing_login(provider, subject, user_id, email=None):
-        nonlocal race
-        if race:
-            race = False
-            link(provider, subject, winner.id, "previous@example.org")
-        link(provider, subject, user_id, email)
-
-    monkeypatch.setattr(store, "link_identity", competing_login)
+    # Resolution now holds the lock throughout (#1023). A competing login can
+    # finish before resolution begins, never between its lookup and insert.
+    winner = store.resolve_identity("google", GOOGLE_USER["sub"], None, "previous@example.org")
     _fake_google(monkeypatch, {**GOOGLE_USER, "email_verified": False})
     teacher = _client()
     teacher.get("/auth/google/callback", params={"code": "abc", "state": _state(teacher)})
@@ -458,7 +449,9 @@ def test_email_qr_requires_fresh_google_login_and_ownership(monkeypatch, outbox)
     visitor = _client()
     assert visitor.post(path).status_code == 401
     user = users.shared_store().user_for_identity("google", GOOGLE_USER["sub"])
-    for extra in ({}, {"google_sub": "wrong"}, {"google_sub": GOOGLE_USER["sub"], "via": "other"}):
+    monkeypatch.setenv("MANTLE_BLOOM_GITHUB_CLIENT_ID", "client")
+    monkeypatch.setenv("MANTLE_BLOOM_GITHUB_CLIENT_SECRET", "test")
+    for extra in ({}, {"google_sub": "wrong"}, {"google_sub": GOOGLE_USER["sub"], "via": "github"}):
         payload = {"user": user.id, "via": "google", **extra}
         visitor.cookies.set(auth.SESSION_COOKIE, auth.sign_token(payload, SECRET.encode(), "session", 60))
         refused = visitor.post(path)

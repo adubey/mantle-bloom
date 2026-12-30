@@ -20,16 +20,15 @@ The service is a small hosted deployment with three access levels (see
 - The configured GitHub owner is the admin and has the full app and API. Local/desktop
   loopback access is also unlocked without sign-in.
 - Logged-out visitors can use the public viewer at `/view` and its limited step allowance.
-  Google sign-in (#929) adds a free account with the same viewer access. An active Polar
+  Signing in creates a free account with the same viewer access. An active Polar
   subscription (#945) gives a signed-in user access to create, run, save and export their own
   worlds (#953, #1022). If a subscription ends or becomes past due, those worlds are preserved
   and the user can list and export them, but cannot continue to manage them. An already-running
   Play session keeps running and can resume after restart; an existing public setting also
   remains. The owner cannot stop, unpublish or delete it while free. An admin can intervene;
   the owner regains control if paid access is restored. A run continues to occupy an
-  active-world slot until stopped. GitHub remains the admin login; Google is the only general
-  user sign-in provider implemented so far; its sign-in availability depends on Google client
-  credentials and the session secret. The other providers scoped in #560 remain a follow-up.
+  active-world slot until stopped. Visitors can [sign in](#sign-in-providers) with Google, Microsoft
+  or GitHub. Only the configured GitHub owner gets administrator access remotely.
 - One simulation worker owns the registry and writes the index, world checkpoints,
   run status and previews to the Railway volume. Each paid user has a separate allowance
   for saved records. The admin's allowance counts unowned records. Both
@@ -185,8 +184,7 @@ Keep secrets and environment-specific values in Railway. The service definition
 uses `preserve()` for the following settings. It leaves existing values in place and
 does not supply missing credentials.
 
-- GitHub OAuth client ID and secret
-- Google OAuth client ID and secret (see below)
+- Client ID and secret for each [sign-in provider](#sign-in-providers) you enable
 - The numeric GitHub user ID that receives admin privileges
 - Session signing secret
 - Public service URL
@@ -198,8 +196,9 @@ does not supply missing credentials.
 - Optional world limit, worker idle timeout and lesson directory
   (`MANTLE_BLOOM_MAX_WORLDS`, `MANTLE_BLOOM_IDLE_SECONDS` and `MANTLE_BLOOM_LESSON_DIR`)
 
-Without both Google credentials, Google sign-in is unavailable. Without the Polar
-webhook secret or product ID, `/billing/webhook` returns `503` and updates can be missed.
+A provider stays hidden until both its credentials and the shared session secret are set.
+Without the Polar webhook secret or product ID, `/billing/webhook` returns `503` and
+updates can be missed.
 
 Keep the existing database and volume together. If a migration is intentional, stop the
 service, securely back up the variables and volume, and copy the complete SQLite database
@@ -211,8 +210,7 @@ restart before reopening access. See [database recovery](#persistent-user-data-a
 
 The full app at `/` is available to paid users and the owner admin. Behind Railway's proxy the
 local-request bypass never applies (forwarding headers mark the traffic as relayed),
-so GitHub OAuth is the remote admin path. Google sign-in gives free users viewer and own-world
-listing/export access; it does not grant admin access. Checklist when the dashboard is unreachable (#626):
+so GitHub OAuth is the remote admin path. To check dashboard access (#626), follow these steps.
 
 1. Create a GitHub OAuth app whose authorization callback URL is
    `https://<service-domain>/auth/github/callback`.
@@ -227,31 +225,42 @@ listing/export access; it does not grant admin access. Checklist when the dashbo
 Rotating the session secret invalidates all signed sessions; changing the GitHub owner ID
 invalidates the prior owner's authorization.
 
-### Google sign-in
+### Sign-in providers
 
-Google sign-in gives visitors a free account (#929). It grants the same viewer access as a
-signed-out visitor and provides the account used to attach a Polar subscription and owned
-worlds (#560). Google is currently the only general user sign-in provider; other providers
-from #560 are deferred. It is off until both variables are set:
+Each provider needs its own credentials plus the shared `MANTLE_BLOOM_SESSION_SECRET`
+(at least 32 random bytes). Set `MANTLE_BLOOM_PUBLIC_URL` to the public HTTPS origin and
+register the exact return URL below. Set credentials in the Railway service’s Variables tab,
+then review and deploy the staged changes. The configuration preserves existing values.
+The public process and worker must share [the same persistent database](#configuration).
+Separate in-memory stores cannot share accounts or ownership.
 
-1. In the Google Cloud console, configure the OAuth consent screen (external, with the
-   `openid`, `email` and `profile` scopes) and create an OAuth client of type "Web
-   application" whose authorized redirect URI is
-   `https://<service-domain>/auth/google/callback`.
-2. Set `MANTLE_BLOOM_GOOGLE_CLIENT_ID` and `MANTLE_BLOOM_GOOGLE_CLIENT_SECRET`.
-   `MANTLE_BLOOM_SESSION_SECRET` and `MANTLE_BLOOM_PUBLIC_URL` are shared with the GitHub
-   login.
-3. Check [the deployed database path](#configuration). The public process and worker
-   must share the same persistent SQLite file. Without a configured path,
-   separate processes use separate in-memory stores and hosted identities, entitlements and
-   ownership cannot be shared reliably.
+| Button | Railway variables | Registered return URL |
+|---|---|---|
+| GitHub | `MANTLE_BLOOM_GITHUB_CLIENT_ID`, `MANTLE_BLOOM_GITHUB_CLIENT_SECRET` | `https://<service-domain>/auth/github/callback` |
+| Google | `MANTLE_BLOOM_GOOGLE_CLIENT_ID`, `MANTLE_BLOOM_GOOGLE_CLIENT_SECRET` | `https://<service-domain>/auth/google/callback` |
+| Microsoft | `MANTLE_BLOOM_MICROSOFT_CLIENT_ID`, `MANTLE_BLOOM_MICROSOFT_CLIENT_SECRET` | `https://<service-domain>/auth/microsoft/callback` |
 
-While the consent screen is in Google's "Testing" state, only the test users listed there
-can sign in.
+- **GitHub** uses an OAuth app with [`user:email`](https://docs.github.com/en/rest/users/emails)
+  to check the primary email. Leave the owner ID unset to allow regular accounts only.
+- **Google** uses a Web application OAuth client with `openid email profile`. In Testing mode,
+  add visitors to the consent screen's test users.
+- **Microsoft** uses a [Microsoft Entra app registration](https://learn.microsoft.com/en-us/entra/identity-platform/quickstart-register-app).
+  Choose accounts in any organizational directory and personal Microsoft accounts.
+  Select the **Web** platform because the backend exchanges the authorization code.
+  Register the exact callback. For production this is
+  `https://mantle-bloom.com/auth/microsoft/callback`. Use the Application (client) ID
+  and the client secret **Value** from Certificates & secrets. Replace the secret before
+  it expires. Only `openid profile` is requested. A school or employer can require admin consent.
+
+After redeploying, open `/login` in a signed-out browser. Only configured providers appear.
+A new Google or GitHub identity can reuse an existing account's subscription and worlds
+when both providers verify the same address and exactly one account matches. Microsoft
+sign-ins stay separate even if the displayed email matches. To access existing worlds,
+use the original sign-in method. See [access control](architecture.md#access-control).
 
 ### Classroom access
 
-A signed-in teacher account (Google sign-in, above) can create classes (#1236). Each class has a
+A signed-in teacher account can create classes (#1236). Each class has a
 seat cap, a long join link and a short code (6 characters, no look-alike letters, expiring after
 24 hours or when the teacher rotates it). A student opens the link or types the code, optionally
 gives a nickname, and receives an httpOnly device cookie (`mb_class`); that cookie, not the code,
@@ -266,12 +275,12 @@ accounts and nothing is stored about them except the optional nickname (30 chara
   cannot be changed; an ended class stays on the teacher page, marked, until it is closed, and
   does not count toward the 20 open classes. Every rotation, pause, removal and refused-full join is in the class's
   audit log.
-- Teachers manage classes at `/teacher` (sign in with Google; the sign-in returns there). It shows
+- Teachers manage classes at `/teacher`. Sign-in returns them there. The page shows
   the code large for a projector, the join link, a QR code (drawn in the browser, downloadable as
   SVG or printable), the seats and each joined device. Students open the link or go to `/join`
   and type the code; a device that has joined is not asked again.
-- **Email me the QR** appears beside Download and Print when [classroom email](#classroom-email)
-  is configured. It sends only to the teacher's verified Google address. A teacher can prepare
+- **Email me the QR** appears beside Download and Print when Google sign-in and
+  [classroom email](#classroom-email) are configured. It sends only to the teacher's verified Google address. A teacher can prepare
   a QR while joining is paused. Students must wait for the teacher to reopen joining.
 - Lessons exist under two prefixes: `/public/lessons/...` for everyone and
   `/classroom/lessons/...` for a joined student, rate-limited per device session because a
@@ -374,7 +383,7 @@ and set affected `worlds/<world_id>/run_status.json` files to `running: false` b
 Keep the service unavailable to users until world ownership and publication have been
 reconciled or restored.
 
-An empty replacement database can reuse numeric user IDs. Existing Google session cookies
+An empty replacement database can reuse numeric user IDs. Existing user session cookies
 identify users by that ID, and Polar uses its string form as `external_customer_id`, so a stale
 cookie or later webhook could resolve to a different account. After unrecoverable database
 loss, rotate `MANTLE_BLOOM_SESSION_SECRET` before reopening sign-in, keep Polar webhooks
@@ -429,8 +438,6 @@ all compute across worlds. Adding replicas, parallel physics workers, a separate
 object store, or sharding still requires an explicit storage and execution design.
 
 The current service has no published capacity or availability target. Pricing and customer-facing
-limits remain open under [#560](https://github.com/adubey/mantle-bloom/issues/560). Additional
-identity providers and verified-email account linking remain tracked in
-[#1023](https://github.com/adubey/mantle-bloom/issues/1023). See
+limits remain open under [#560](https://github.com/adubey/mantle-bloom/issues/560). See
 [#1025](https://github.com/adubey/mantle-bloom/issues/1025) for the pending Polar sandbox
 lifecycle and restart verification.

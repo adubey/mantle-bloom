@@ -387,6 +387,7 @@ def _owner_only(path: str) -> bool:
 # added here on purpose, or the test below fails: nothing becomes public by accident.
 _HOSTED_PUBLIC_ROUTES = {
     "/login", "/auth/github", "/auth/github/callback", "/auth/google", "/auth/google/callback", "/logout", "/auth/session", "/healthz", "/demo",
+    "/auth/microsoft", "/auth/microsoft/callback",
     "/billing/checkout", "/billing/portal", "/billing/webhook",
     "/public/worlds", "/public/worlds/{world_id}/world", "/public/worlds/{world_id}/render",
     "/public/worlds/{world_id}/overlay",
