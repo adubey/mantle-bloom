@@ -255,3 +255,36 @@ def test_seed_test_users_shape():
 
     assert set(ids) == {"free", "paid", "admin"}
     assert len(set(ids.values())) == 3
+
+
+def test_resolve_identity_links_only_new_cross_provider_subjects(store):
+    first = store.resolve_identity("google", "g", "Ada", "Ada@example.com")
+    assert store.resolve_identity("github", "1", "other", "ada@example.com") == first
+    # A new Google subject or an unverified identity stays separate.
+    other = store.resolve_identity("google", "h", None, "Ada@example.com")
+    assert other != first
+    blank = store.resolve_identity("third", "a", None, None)
+    assert blank not in (first, other)
+    assert store.resolve_identity("third", "a", None, "Ada@example.com") == blank
+    # Conflicting verified claims cannot select either account.
+    assert store.resolve_identity("third", "b", None, "Ada@example.com") not in (first, other, blank)
+
+
+def test_verification_loss_disables_future_linking(store):
+    first = store.resolve_identity("github", "1", "Ada", "ada@example.com")
+    assert store.resolve_identity("github", "1", None, None) == first
+    assert store.resolve_identity("google", "g", None, "ada@example.com") != first
+
+
+def test_concurrent_first_sign_ins_share_one_user(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+
+    path = str(tmp_path / "users.db")
+    stores = [SqliteUserStore(path), SqliteUserStore(path)]
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = [
+            pool.submit(store.resolve_identity, provider, "id", None, "ada@example.com")
+            for store, provider in zip(stores, ("google", "github"))
+        ]
+    assert results[0].result() == results[1].result()
+    assert stores[0].get_user(2) is None

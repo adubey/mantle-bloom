@@ -39,11 +39,11 @@ describe("teacher page", () => {
     assert.equal(spacedCode("AB"), "AB");
   });
 
-  it("asks a signed-out visitor to sign in with Google", async () => {
+  it("returns a signed-out visitor to class after provider selection", async () => {
     serve({ admin: false, local: false, login: null, login_available: true, user: null });
     render(<TeacherApp />);
-    const link = await screen.findByRole("link", { name: "Sign in with Google" });
-    assert.match(link.getAttribute("href") ?? "", /\/auth\/google\?next=\/teacher$/);
+    const link = await screen.findByRole("link", { name: "Sign in" });
+    assert.match(link.getAttribute("href") ?? "", /\/login\?next=\/teacher$/);
   });
 
   it("shows a teacher's class with its code, seats and link", async () => {

@@ -16,13 +16,15 @@ GOOGLE_USER = {
 }
 
 
-def _fake_github(monkeypatch, user: dict, token: dict | None = None) -> list:
+def _fake_github(monkeypatch, user: dict, token: dict | None = None, emails: list | None = None) -> list:
     calls = []
 
     def fake(req):
         calls.append(req)
         if req.full_url == auth.GITHUB_TOKEN_URL:
             return {"access_token": "gho_x"} if token is None else token
+        if req.full_url == auth.GITHUB_EMAILS_URL:
+            return emails or []
         assert req.full_url == auth.GITHUB_USER_URL
         assert req.get_header("Authorization") == "Bearer gho_x"
         return user

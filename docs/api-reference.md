@@ -17,15 +17,15 @@ worlds they own (other users' and admin worlds return `404`), may mark their own
 `is_public`, and cannot set the global `/view` `is_default` field or call debug routes (`/debug/*`,
 `POST /worlds/{world_id}/generate_debug`, `GET /worlds/{world_id}/replay-logs`, which return
 `403`). Free users get `403` on all other `/worlds/*` routes, and signed-out callers get `401`
-on all `/worlds/*` routes. Cross-site non-safe requests are refused with `403`; the auth guard
-exempts `GET`, `HEAD`, and `OPTIONS`. See
+on all `/worlds/*` routes. The CSRF guard rejects cross-site writes with `403`.
+It exempts `GET`, `HEAD` and `OPTIONS`. See
 [architecture.md#access-control](architecture.md#access-control).
 
 On the hosted entry point, `/openapi.json`, `/docs`, `/redoc`, and `/statusz` require the
 owner admin session and answer `401` to all other callers, including signed-in paid users.
 
-The owner GitHub session and local/desktop bypass are admin-only. Google sign-in creates a
-general user account and never grants admin access. On the hosted entry point, the local
+The owner GitHub session and local/desktop bypass are admin-only. Other sign-ins resolve a
+general user account and never grant admin access. On the hosted entry point, the local
 bypass is disabled and `/range/api/*` is not proxied; those admin-only mountain-range routes
 are available only through the local/desktop app.
 
@@ -38,38 +38,38 @@ checks by the public process. See [hosting](hosting.md#configuration).
 
 ## Login routes
 
-- `GET /login`: the sign-in page. It redirects to `/` when the request is already the admin.
-  `?error=denied|state|github|google|forbidden|unconfigured` shows a fixed message for a
-  failed attempt. It offers Google when the Google client and session secret are configured,
-  and the owner's GitHub login when the owner ID, GitHub client and session secret are configured.
-- `GET /auth/github`: starts GitHub OAuth (with PKCE). It sets a short-lived signed `state`
-  cookie and redirects to GitHub.
-- `GET /auth/github/callback`: checks `state`, exchanges the code and fetches the GitHub
-  user. If the user ID is the configured owner, it sets the session cookie and redirects to
-  `/`. Otherwise it redirects to `/login?error=...` without a session.
-- `GET /auth/google`: starts Google sign-in (authorization code with PKCE, scope
-  `openid email profile`), with its own signed `state` cookie. Redirects to
-  `/login?error=unconfigured` when no Google client is configured. An optional `next=/teacher`
-  return path is accepted and signed into state; all other values fall back to `/view`.
-  Google is currently the
-  only general user sign-in provider; additional providers from #560 are deferred.
-- `GET /auth/google/callback`: checks `state`, exchanges the code and reads the account
-  from Google's userinfo endpoint. It finds or creates the store user for that account,
-  sets a session cookie for it and redirects to `/view` or the allowed `/teacher` return
-  path. This session is never the admin
-  (#929).
+`GET /login` shows configured providers and redirects an existing admin to `/`.
+Each row needs both `MANTLE_BLOOM_<PREFIX>_CLIENT_ID` and
+`MANTLE_BLOOM_<PREFIX>_CLIENT_SECRET` plus `MANTLE_BLOOM_SESSION_SECRET` (32+ bytes).
+Register the callback under `MANTLE_BLOOM_PUBLIC_URL`. See [provider setup](hosting.md#sign-in-providers).
+
+| Prefix | Start | Callback | Identity |
+|---|---|---|---|
+| `GITHUB` | `GET /auth/github` | `GET /auth/github/callback` | Numeric ID and verified primary email via `user:email` |
+| `GOOGLE` | `GET /auth/google` | `GET /auth/google/callback` | Userinfo `sub` and verified email via `openid email profile` |
+| `MICROSOFT` | `GET /auth/microsoft` | `GET /auth/microsoft/callback` | ID token `tid` and `sub` via `openid profile`, no email linking |
+
+Each start sends a PKCE challenge and sets a provider-specific signed state cookie.
+Callbacks validate state before exchanging the code. A GitHub ID matching
+`MANTLE_BLOOM_GITHUB_OWNER_ID` gets the admin session and returns to `/`.
+Other sign-ins find or create a store user and return to `/view`. The picker and starts
+accept `next=/teacher` as the only alternate destination. A new Google or GitHub identity can link
+to one existing user by an address verified by both providers. Existing identities keep
+their ownership. Failures redirect to `/login?error=denied|state|github|google|microsoft|unconfigured`
+with a fixed message. Disabled providers redirect with `unconfigured`.
+
 - `POST /logout`: clears the session cookie and redirects (`303`) to `/view`.
 - `GET /auth/session`: `{"admin": bool, "local": bool, "login": str | null,
   "login_available": bool, "billing_available": bool, "email_available": bool, "user": {"name": str | null,
   "provider": str, "tier": "free" | "paid", "manage_subscription": bool} | null}`. `local`
   means the no-login local rule applied. `login` is the GitHub login of the owner's
   session. `user` is a signed-in account; it is `null` for the owner and for anyone
-  signed out. `login_available` is true when either sign-in is configured;
+  signed out. `login_available` is true when any provider is configured.
   `billing_available` is true when Polar billing is configured.
 
 ## Classroom email
 
-`GET /auth/session` reports whether the server has email configured in `email_available`.
+`GET /auth/session` reports whether the server has both Google sign-in and email configured in `email_available`.
 It does not check domain verification or inbox delivery. See [classroom access](hosting.md#classroom-access)
 for the teacher and student flows.
 

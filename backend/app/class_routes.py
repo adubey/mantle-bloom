@@ -1,6 +1,6 @@
 """Classroom access routes (#1236): teachers manage classes, students join with a link or code.
 
-Teacher routes need a signed-in account (a Google sign-in today; the check that the account may
+Teacher routes need a signed-in account (the check that the account may
 hold classes is `classes.can_own_classes`, where a paid entitlement will go). Student routes need
 no account: `POST /class/join` trades a credential for a device session cookie, and
 `require_class_session` is the dependency lesson routes use to demand one.

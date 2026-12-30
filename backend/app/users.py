@@ -8,9 +8,9 @@ function that builds it, so a new version is one entry plus its test). `MemoryUs
 is the desktop default when no path is configured: same behavior, no persistence.
 
 Only metadata lives here, never world bytes -- per-user worlds stay `.bloom` files on
-disk (see `docs/save-compatibility.md`), recorded by id in the `worlds` table. The
-identity providers (item 2) and Polar webhooks (item 4) are later writers to these
-same tables; tier checks read them now. Admin is an override, never stored: pass
+disk (see `docs/save-compatibility.md`), recorded by id in the `worlds` table.
+Sign-in and Polar webhooks write these tables. Tier checks read them on each request.
+Admin is an override, never stored: pass
 `admin=True` for the owner account and local/desktop mode (#560).
 
 A missing user is "free", never an error: route gating (item 3) treats unknown
@@ -78,8 +78,16 @@ class UserStore(ABC):
         """The user, or None for an unknown id (unknown callers are free)."""
 
     @abstractmethod
+    def resolve_identity(
+        self, provider: str, subject: str, display_name: str | None, verified_email: str | None,
+    ) -> User:
+        """Find or create a user and refresh this login's verified address atomically (#1023).
+        A known subject always wins. Only new subjects can join an unambiguous account
+        by verified address, and only across providers. Never merge two existing users."""
+
+    @abstractmethod
     def link_identity(self, provider: str, subject: str, user_id: int, email: str | None = None) -> None:
-        """Attach a provider login to a user. Raises `KeyError` for an unknown user and
+        """Attach a login with a verified address or None. Raises `KeyError` for an unknown user and
         `ValueError` if the login is already attached to a different user (merging
         accounts needs an explicit, separately authorized flow -- never a silent
         transfer on link)."""
@@ -155,11 +163,23 @@ def _tier_for_status(sub: Subscription | None, admin: bool) -> Tier:
     return "free"
 
 
+# Match SQLite NOCASE semantics in memory, including addresses outside ASCII.
+_ASCII_LOWER = str.maketrans("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz")
+
+
+def _matching_user(provider: str, matches: list[tuple[str, int]]) -> int | None:
+    # Recycled addresses and conflicting ownership must never select an arbitrary account.
+    owners = {user_id for _, user_id in matches}
+    if len(owners) == 1 and all(source != provider for source, _ in matches):
+        return owners.pop()
+    return None
+
+
 class MemoryUserStore(UserStore):
     """In-process store: the desktop default and the unit-test backend."""
 
     def __init__(self) -> None:
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
         self._users: dict[int, User] = {}
         self._identities: dict[tuple[str, str], tuple[int, str | None]] = {}
         self._subscriptions: dict[int, Subscription] = {}
@@ -176,6 +196,25 @@ class MemoryUserStore(UserStore):
 
     def get_user(self, user_id: int) -> User | None:
         return self._users.get(user_id)
+
+    def resolve_identity(
+        self, provider: str, subject: str, display_name: str | None, verified_email: str | None,
+    ) -> User:
+        with self._lock:
+            user = self.user_for_identity(provider, subject)
+            if user is None and verified_email:
+                needle = verified_email.translate(_ASCII_LOWER)
+                matches = [
+                    (source, uid) for (source, _), (uid, address) in self._identities.items()
+                    if address and address.translate(_ASCII_LOWER) == needle
+                ]
+                uid = _matching_user(provider, matches)
+                if uid is not None:
+                    user = self._users[uid]
+            if user is None:
+                user = self.create_user(display_name)
+            self.link_identity(provider, subject, user.id, verified_email)
+            return user
 
     def link_identity(self, provider: str, subject: str, user_id: int, email: str | None = None) -> None:
         with self._lock:
@@ -349,44 +388,73 @@ class SqliteUserStore(UserStore):
 
     def _run(self, query: str, args: tuple, user_id: int) -> None:
         try:
-            with self._lock:
+            with self._lock, self._conn:
                 self._conn.execute(query, args)
-                self._conn.commit()
         except sqlite3.IntegrityError:
             self._integrity_owner(user_id)
 
-    def create_user(self, display_name: str | None = None) -> User:
+    def _insert_user(self, display_name: str | None) -> User:
         _check_display_name(display_name)
-        with self._lock:
-            row = self._conn.execute(
-                "INSERT INTO users(display_name, created_at) VALUES (?, ?) RETURNING id, created_at",
-                (display_name, _now()),
-            ).fetchone()
-            self._conn.commit()
+        row = self._conn.execute(
+            "INSERT INTO users(display_name, created_at) VALUES (?, ?) RETURNING id, created_at",
+            (display_name, _now()),
+        ).fetchone()
         return User(id=row[0], created_at=row[1], display_name=display_name)
+
+    def create_user(self, display_name: str | None = None) -> User:
+        with self._lock, self._conn:
+            return self._insert_user(display_name)
 
     def get_user(self, user_id: int) -> User | None:
         row = self._one("SELECT id, created_at, display_name FROM users WHERE id = ?", (user_id,))
-        return User(id=row[0], created_at=row[1], display_name=row[2]) if row else None
+        return User(*row) if row else None
+
+    def _write_identity(self, provider: str, subject: str, user_id: int, email: str | None) -> None:
+        self._conn.execute(
+            "INSERT INTO identities(provider, subject, user_id, email, created_at)"
+            " VALUES (?, ?, ?, ?, ?)"
+            " ON CONFLICT(provider, subject) DO UPDATE SET email = excluded.email",
+            (provider, subject, user_id, email, _now()),
+        )
+
+    def _identity_owner(self, provider: str, subject: str) -> int | None:
+        row = self._conn.execute(
+            "SELECT user_id FROM identities WHERE provider = ? AND subject = ?", (provider, subject)
+        ).fetchone()
+        return row[0] if row else None
+
+    def resolve_identity(
+        self, provider: str, subject: str, display_name: str | None, verified_email: str | None,
+    ) -> User:
+        with self._lock, self._conn:
+            # The hosted processes have different locks. Serialize even the initial
+            # lookup so simultaneous first logins cannot create separate users (#1023).
+            self._conn.execute("BEGIN IMMEDIATE")
+            uid = self._identity_owner(provider, subject)
+            if uid is None and verified_email:
+                matches = self._conn.execute(
+                    "SELECT provider, user_id FROM identities WHERE email = ? COLLATE NOCASE",
+                    (verified_email,),
+                ).fetchall()
+                uid = _matching_user(provider, matches)
+            if uid is None:
+                user = self._insert_user(display_name)
+            else:
+                user = User(*self._conn.execute(
+                    "SELECT id, created_at, display_name FROM users WHERE id = ?", (uid,)
+                ).fetchone())
+            self._write_identity(provider, subject, user.id, verified_email)
+            return user
 
     def link_identity(self, provider: str, subject: str, user_id: int, email: str | None = None) -> None:
-        # Check and write under one lock hold: the owner check and the upsert must be
-        # atomic, and a login attached elsewhere is never silently transferred.
-        with self._lock:
+        with self._lock, self._conn:
+            self._conn.execute("BEGIN IMMEDIATE")
             if self._conn.execute("SELECT 1 FROM users WHERE id = ?", (user_id,)).fetchone() is None:
                 raise KeyError(user_id)
-            row = self._conn.execute(
-                "SELECT user_id FROM identities WHERE provider = ? AND subject = ?", (provider, subject)
-            ).fetchone()
-            if row is not None and row[0] != user_id:
-                raise ValueError(f"identity {provider}:{subject} is already linked to user {row[0]}")
-            self._conn.execute(
-                "INSERT INTO identities(provider, subject, user_id, email, created_at)"
-                " VALUES (?, ?, ?, ?, ?)"
-                " ON CONFLICT(provider, subject) DO UPDATE SET user_id = excluded.user_id, email = excluded.email",
-                (provider, subject, user_id, email, _now()),
-            )
-            self._conn.commit()
+            owner = self._identity_owner(provider, subject)
+            if owner is not None and owner != user_id:
+                raise ValueError(f"identity {provider}:{subject} is already linked to user {owner}")
+            self._write_identity(provider, subject, user_id, email)
 
     def user_for_identity(self, provider: str, subject: str) -> User | None:
         row = self._one(

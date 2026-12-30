@@ -27,8 +27,9 @@ def configured(monkeypatch):
     monkeypatch.delenv("MANTLE_BLOOM_PUBLIC_URL", raising=False)
     monkeypatch.delenv("MANTLE_BLOOM_LOCAL_NO_LOGIN", raising=False)
     # Google is off unless a test turns it on, and every test gets an empty user store.
-    monkeypatch.delenv("MANTLE_BLOOM_GOOGLE_CLIENT_ID", raising=False)
-    monkeypatch.delenv("MANTLE_BLOOM_GOOGLE_CLIENT_SECRET", raising=False)
+    for provider in ("GOOGLE", "MICROSOFT"):
+        monkeypatch.delenv(f"MANTLE_BLOOM_{provider}_CLIENT_ID", raising=False)
+        monkeypatch.delenv(f"MANTLE_BLOOM_{provider}_CLIENT_SECRET", raising=False)
     monkeypatch.delenv("POLAR_ACCESS_TOKEN", raising=False)
     monkeypatch.delenv("POLAR_WEBHOOK_SECRET", raising=False)
     monkeypatch.delenv("POLAR_PRODUCT_ID", raising=False)
@@ -144,6 +145,7 @@ _PUBLIC_ROUTES = {
     "/logout",
     "/auth/session",
     "/healthz",
+    "/auth/microsoft", "/auth/microsoft/callback",
     "/billing/checkout",
     "/billing/portal",
     "/billing/webhook",

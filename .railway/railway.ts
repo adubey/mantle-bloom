@@ -33,6 +33,8 @@ export default defineRailway(() => {
       MANTLE_BLOOM_GITHUB_OWNER_ID: preserve(),
       MANTLE_BLOOM_GOOGLE_CLIENT_ID: preserve(),
       MANTLE_BLOOM_GOOGLE_CLIENT_SECRET: preserve(),
+      MANTLE_BLOOM_MICROSOFT_CLIENT_ID: preserve(),
+      MANTLE_BLOOM_MICROSOFT_CLIENT_SECRET: preserve(),
       POLAR_ACCESS_TOKEN: preserve(),
       POLAR_WEBHOOK_SECRET: preserve(),
       POLAR_PRODUCT_ID: preserve(),
