@@ -36,7 +36,7 @@ The service is a small hosted deployment with three access levels (see
   allowances currently use the number configured by `MANTLE_BLOOM_MAX_WORLDS`.
 - The same setting limits the **total number of active worlds in RAM** across all users
   (#1024). Railway preserves any operator override. With the variable unset the limit
-  is 4. Opening a fifth world at that limit moves an idle world out of memory.
+  is 4. Opening a fifth world at that limit requires an idle world that can be evicted.
   Empty records use no slot.
 - Size memory for simultaneous steps on all active worlds (#1043), rendering, serialization
   and temporary copies during generation or replacement. The slot count limits resident
@@ -177,6 +177,9 @@ specifies the root Dockerfile and restart on failure. Railway supplies the build
 and retry count. The definition leaves the deployment health check, required-mount
 rule and drain timeout unset. The hosted process itself requires a writable checkpoint
 directory. That check cannot distinguish the intended volume from an empty replacement.
+When setting a drain timeout, allow for the public process to drain requests for 2 seconds
+and then wait up to 7 seconds for the worker to exit. An interrupted shutdown can lose
+work since the last committed checkpoint.
 
 Keep secrets and environment-specific values in Railway. The service definition
 uses `preserve()` for the following settings. It leaves existing values in place and
@@ -192,7 +195,8 @@ does not supply missing credentials.
 - [Classroom email](#classroom-email) sender and API key (`MANTLE_BLOOM_EMAIL_FROM`
   and `RESEND_API_KEY`)
 - Railway's `RAILPACK_SHELL_SCRIPT`
-- Optional world limit (`MANTLE_BLOOM_MAX_WORLDS`)
+- Optional world limit, worker idle timeout and lesson directory
+  (`MANTLE_BLOOM_MAX_WORLDS`, `MANTLE_BLOOM_IDLE_SECONDS` and `MANTLE_BLOOM_LESSON_DIR`)
 
 Without both Google credentials, Google sign-in is unavailable. Without the Polar
 webhook secret or product ID, `/billing/webhook` returns `503` and updates can be missed.
@@ -343,9 +347,10 @@ For the pending [sandbox check](https://github.com/adubey/mantle-bloom/issues/10
 use an isolated test service with its own volume, credentials and webhook endpoint.
 Confirm checkout alone leaves the account free. Verify that the first matching webhook
 that updates the subscription to `active` or `trialing` unlocks paid access. Create, step
-and export a private world, restart the service, then check the same account can reopen it.
-Check past-due and revoked access separately. Confirm the free owner can still list and
-export the world but cannot step or delete it. Revoke remaining test subscriptions and
+and export a private world, then restart the service. Confirm `GET /auth/session` still
+reports `user.tier` as `paid` and step the same world again. Check past-due and revoked
+access separately. Confirm the free owner can still list and export the world, while
+step and delete requests return `403`. Revoke remaining test subscriptions and
 verify the test accounts are free before retiring the environment.
 
 ### Persistent user data and database recovery

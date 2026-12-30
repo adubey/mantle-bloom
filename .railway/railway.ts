@@ -42,8 +42,10 @@ export default defineRailway(() => {
       MANTLE_BLOOM_EMAIL_FROM: preserve(),
       RESEND_API_KEY: preserve(),
       RAILPACK_SHELL_SCRIPT: preserve(),
-      // Leave the world limit at its application default unless the operator sets one.
+      // Keep application defaults unless the operator has set an override.
       MANTLE_BLOOM_MAX_WORLDS: preserve(),
+      MANTLE_BLOOM_IDLE_SECONDS: preserve(),
+      MANTLE_BLOOM_LESSON_DIR: preserve(),
     },
   });
 

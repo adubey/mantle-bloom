@@ -23,6 +23,8 @@ test("Railway preserves operator settings, including optional overrides", () => 
     "RESEND_API_KEY",
     "RAILPACK_SHELL_SCRIPT",
     "MANTLE_BLOOM_MAX_WORLDS",
+    "MANTLE_BLOOM_IDLE_SECONDS",
+    "MANTLE_BLOOM_LESSON_DIR",
   ]) {
     assert.deepEqual(service.variables[name], preserve(), name);
   }
