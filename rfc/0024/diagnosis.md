@@ -1,6 +1,6 @@
 # RFC 0024 — Phase 1 startup study
 
-[Decision](../0024-edge-river-channels.md) · [Capture and replay](reporting.md) ·
+[Decision](../0024-edge-river-channels.md) · [Probe measurements](reporting.md) ·
 [Matching a drop](#matching-a-drop) · [Budget](#run-budget)
 
 ## What the old trace can tell us
@@ -8,9 +8,17 @@
 [Issue #856](https://github.com/adubey/mantle-bloom/issues/856#issuecomment-8102811205)
 found drops on calls 3, 6 and 8 on seed 1789257378 through 0, 5,
 10 and 20 daily warm-up calls. These are **sums across six attempts**
-in km³, rounded. Ocean-bound orphans are a subset of orphan exports.
+in km³, rounded. The author hooked [orphan export](https://github.com/adubey/mantle-bloom/blob/7d377e33705357297d89ea88ec0c4f0d621f0946/backend/app/hydroclimate/lakes.py#L443-L461),
+[cap accounting](https://github.com/adubey/mantle-bloom/blob/7d377e33705357297d89ea88ec0c4f0d621f0946/backend/app/hydroclimate/lakes.py#L659-L669) and the lake solver
+at `7d377e33`. The reported orphan/ocean pair is consistent with
+total orphan volume and the increment in `ocean_overflow_total`
+inside that hook. Only an origin already classified as ocean adds
+to that increment. The published comment does not include the hook
+source. Verify the mapping on reproduction. The separate `oo`
+total can contain other ocean exports. Neither column tracks the
+eventual destination of a land orphan.
 
-| World and hourly call | Storage change | Orphans | Of which to ocean | Cap overflow |
+| World and hourly call | Storage change | Orphans | Ocean origins (inferred) | Lake-tier overflow |
 |---|---:|---:|---:|---:|
 | Earth, 1 | −1,080,685 | 177,205 | 152,479 | 915,738 |
 | Earth, 2 | −1,062,926 | 1,033,941 | 643,585 | 158,522 |
@@ -24,8 +32,14 @@ a 21.6% difference from hourly using the larger magnitude. That
 exceeds the proposed matching tolerance. The difference between
 the hourly drop and orphan exports exceeds a million km³ in the
 old sums. Look for ordinary exports and loss terms before inferring
-a missing volume. On call 6 orphaning and tier caps are already
-excluded in this trace. Check where capacity changed.
+a missing volume. On call 6 the reported orphan and lake-tier sums
+exclude those postings. The separate sea tier remains untested.
+
+The old `dS` sums are from the [solve boundary](https://github.com/adubey/mantle-bloom/blob/7d377e33705357297d89ea88ec0c4f0d621f0946/backend/app/hydroclimate/lakes.py#L1496-L1514).
+At that boundary neither the [opening](https://github.com/adubey/mantle-bloom/blob/7d377e33705357297d89ea88ec0c4f0d621f0946/backend/app/hydroclimate/hydrology.py#L2724)
+nor [closing](https://github.com/adubey/mantle-bloom/blob/7d377e33705357297d89ea88ec0c4f0d621f0946/backend/app/hydroclimate/hydrology.py#L2906) ice transfer is part
+of the storage change. Confirm the old hook used this field before
+equating the historical measurement with a new one.
 
 Use the same driver, forcing and settings where recoverable. Label
 differences, including the melt fix. A new comparison cannot refute
@@ -35,44 +49,38 @@ what happened in an unavailable historical build.
 
 ### First decision
 
-Use the generated 1789257378 save, zero warm-up, diagnostic wind,
-ice-age cycle off. Start with ten hourly calls, then repeat ten
-daily calls from the same reload. Read the returned
-`world.hydrology_cache.lake_water_ledger` and
-`lake_solve_trace.transfers` with `MANTLE_BLOOM_LAKE_LINEAGE_TRACE=1`.
-Capture accepted combined-column totals before the phase rewrite
-separately from the final ledger. Record orphan and cap counters,
-opening and closing stocks, effective capacity and outlet per body,
-ice coverage, routing mask and sea level. Use existing fields and
-boundary observations first. Record gaps explicitly.
+Time one matched 100 kyr control and probe pair on the generated
+pilot first. It has the greatest cost uncertainty. Then use the
+1789257378 save with diagnostic wind, no warm-up and ice-age cycle
+off. Run ten hourly calls and repeat ten daily calls from reload.
+Keep the melt deficit visible even when #1475 prevents interpretation.
 
-1. Compare the two ledgers and reconstruct the [system change](#where-did-the-water-go).
-   Check the named calls and the preceding capacity on matched cells.
-   Use the original build for a diagnostic with the melt deficit
-   visible. Do not score affected short runs until #1475 is resolved.
-2. If the probe supports every applicable verdict and reconciles the
-   stocks, use it for the [paired sample](reporting.md#schedules-and-cohorts).
-   Apply the same gap check to each new case. Stop there if sufficient.
-3. If missing lineage, phase, slice order, displacement, a hold or a
-   broken cycle could change a verdict, publish the first missing link
-   and use [detailed replay](reporting.md#capture-and-replay) on the
-   affected cases. Repeat affected parity and accounting tests.
-   If the boundary still cannot be observed, withhold that verdict
-   and return for review. No solver change is authorized.
+**Decide whether the observation is sufficient, independently of
+whether the short run is valid for science.** For each named window
+list the required accounts, which are present and whether the missing
+terms could change a classification.
+
+1. [Read existing records](reporting.md#first-read-the-existing-records).
+   Compare stock changes and receipts. If the aggregate bounds
+   already settle the question, skip any search for slice order.
+2. [Wrap missing boundaries](reporting.md#observe-only-missing-boundaries).
+   Capture the accepted combined ledger, both tier counters and
+   displacement where needed. Repeat the gap check. Require the
+   same tests on later saves and schedules.
+3. If a missing link could change a finding, show the first such
+   case, the possible range and the price of resolving it. **Stop
+   that comparison for owner review.** Proceed with unaffected work.
+   [Detailed replay](reporting.md#only-after-a-new-decision) requires
+   a separate decision. A source error alone never triggers it.
 
 ### Run budget
 
-At 7 s per call the first ten probe calls cost about 70 seconds,
-140 s including the daily repeat before controls. Price probe-only
-runs, their matched controls and any repeated builds in the pilot.
-Count compatible runs once. The following table prices the larger
-fallback if every case requires detailed replay.
-
-One attempt pairs ordinary and wrapped runs. Each wrapped call feeds
-two offline passes. The Phase 1 sample replaces the proposed fourteen
-world coverage study. Include native mixed-source bounds, mask comparisons and capacity
-checks in the offline allowance and measure them separately. Phase
-2A path, backwater and hydraulic allocation searches are excluded.
+At 7 s per call the twenty startup probe calls cost about 140 s
+before controls. The matched 100 kyr pair could add 104 s at the
+provisional rate. Measure this first. Reuse compatible results.
+The table covers one full attempt including the probe when inputs
+match. Include wrappers in the observed arm. Additional reruns
+and corrected builds count separately.
 
 | Cases per arm | 10 kyr | 100 kyr | Hourly or daily |
 |---|---:|---:|---:|
@@ -91,23 +99,20 @@ The matched 50-year setting allows **2,000** lake slices per coarse
 call instead of 100, though settling can end early. Loaded worlds
 also differ in age and ice.
 
-Provisionally allow 10 s per offline pass including comparison.
-The first 55 cases cost 1,670 live seconds and 1,100 offline seconds
-(0.77 worker-hours). The extra 200 cases bring the total to 9,570 s
-(2.66 hours). A blocked save removes 50 short cases until cleared.
-No allowance here predicts generation, pilot overhead, I/O overruns,
-repeated schedules on a corrected build or later studies.
+The first 55 paired cases require about 1,670 s of live stepping.
+The extra 200 pairs bring that to 4,470 s (1.24 worker-hours).
+These figures exclude generation, collection overhead, analysis,
+storage, retries and any later replay design. Reprice using measured
+costs before expanding. Include a blocked run’s actual cost.
 
 #### Timing sample
 
-After the fixtures, run the first call at 10 and 100 kyr three times
-per arm on the [generated seed](reporting.md#schedules-and-cohorts)
-and the 997271774 save, always from the same start. Count the first
-pair in its schedule. Sample the shipped setting and the first
-eligible hourly and daily calls. Measure capture, both offline passes,
-high-precision sums, native attribution, mask and capacity checks, comparison, I/O, trials, slices, memory and disk
-[separately](reporting.md#runtime-and-storage). Reprice the rest
-before expanding. Reuse exact matching captures and results only.
+Run the first 10 and 100 kyr calls three times per arm on the
+[generated seed](reporting.md#schedules-and-cohorts) and the 997271774
+save from identical reloads. Count the first pair in its schedule.
+Sample the shipped setting and both short durations. Include native
+mixed-source bounds, capacity, [time and memory](reporting.md#runtime-and-storage)
+and trial counts in the projection.
 
 #### Revision budget
 
@@ -120,9 +125,9 @@ attempt count. No later phase draws on this budget.
 
 ### Startup comparison
 
-Use the proposed `bin/debug/lake_river.py` commands in order.
-`capture --suite startup` runs each live pair and writes the snapshot
-manifest. Run `reference`, `report` and `compare` on that manifest.
+Use the proposed `bin/debug/lake_river.py probe --suite startup`
+to run control and observation pairs and write the manifest.
+Record failed and deferred comparisons separately.
 
 For [#754](https://github.com/adubey/mantle-bloom/issues/754), [#855](https://github.com/adubey/mantle-bloom/issues/855) and [#856](https://github.com/adubey/mantle-bloom/issues/856), use both [#811](https://github.com/adubey/mantle-bloom/issues/811) snapshots
 and the two settled worlds below. These private files are unavailable
@@ -158,7 +163,7 @@ comparison. Keep a separate result for each save.
 | Does the drop follow the call number? | Reuse those short runs | Compare calls 1–24 by index, including 3, 6, 8, 13 and 23. Use days 25–26 for follow-up only. |
 
 Call 13 **after ten warm-up calls** and call 23 **since load** can be the
-same event. Keep both indices in the [later warm-up study](https://github.com/adubey/mantle-bloom/blob/3bc25a94f41c9221a25d16e0e3d510eb01300316/rfc/0024/diagnosis.md#startup-and-reversals).
+same event. Keep both indices in the [later warm-up study](experiments.md#startup-and-reversals).
 A repeated call number suggests a mechanism to investigate. It cannot
 by itself establish a cause.
 
@@ -196,8 +201,7 @@ steps separate. The RFC proposal author tracks this dependency.
 
 ### Where did the water go?
 
-Issue #856 measured **all lake storage**. For each accepted solve,
-reconcile the change in combined-column stock against signed external
+Sum over **all lakes** in each accepted solve. Reconcile the change in combined-column stock against signed external
 terms in m³ using the [lake ledger](reporting.md#reconciling-the-lake-log).
 
     closing − opening = supply − evaporation − sublimation
@@ -210,6 +214,9 @@ Cancel all internal moves, including holds and returns. Distinguish
 gross tier overflow from export out of the system. Trace each share
 of opening water to its closing lake or its first external exit.
 Preserve both the initiating mechanism and final exit mechanism.
+For aggregate external exports X and fresh supply S, at least
+max(0, X − S) and at most min(X, opening stock) came from opening
+water in a closed account. Widen for residual uncertainty.
 
 Give **two verdicts**. For an individual pool, report where the
 water went first and how much returned. For the system, attribute
@@ -229,7 +236,45 @@ and 6 fresh, two exports of 8 can each contain 2–8 opening m³, but
 together contain exactly 10. Neither mechanism has a proven majority.
 Use conservative ranges and leave ambiguous attribution open.
 
+### What the counters mean
+
+Classify the **first departure** from each losing pool and, separately,
+the **final exit** from all lakes. Use the latter for the system
+verdict. Count each share once in each view. A rim → capped lake →
+ocean sequence can be entirely rim spill on departure and entirely
+cap-tagged at exit. Never add those percentages. If the tag at a
+given exit cannot be recovered from aggregate counters, bound its
+share or label it unknown. Keep orphan exports, lake-tier tags,
+sea-tier tags, other spills and unknowns separate. Report observed
+ice exclusion and changes in available capacity alongside those
+classes.
+
+Call a **posting category** a majority only if its lower bound
+exceeds half of opening water depleted at that boundary, including
+unclassified volume in the denominator. Reject a majority when
+its upper bound is at most half. Otherwise leave it open. No
+majority is defined for zero depletion. A tag says what the solver
+recorded. Phase 1 makes no causal majority claim.
+
+Check two cases before interpreting the tier counters.
+
+- A flat 1 m² pool has 2,800 m³ available, a 1,900 m natural rim,
+  a 1,800 m limit and no losses. The solver tags all 1,000 m³ of
+  spill. With the limit removed, 900 m³ would still leave. Only
+  100 m³ is additional. A downstream lake could retain that excess.
+- In the [ice-only root fixture](../../backend/unit_tests/test_lakes.py)
+  (`test_ice_only_closed_root_routes_unstorable_opening_water_to_its_sink`),
+  glacier cover makes 10¹⁰ m³ unstorable. Preserve the tier tag even
+  though removing the limit changes the spill by zero. Give the cap
+  no causal credit.
+
+These are hand-computable controls. A general estimate of the
+incremental effect would need a separate comparison changing only
+the limit and following downstream retention.
+
 ### Matching a drop
+
+
 
 Freeze this rule before the first run. Track surface cells by stable
 key, including the supplying cells of orphan exports. Record the
@@ -247,25 +292,32 @@ Separate cells with no surviving owner by their previous footprint.
 Keep unmapped stock in the system total. Repeat with visible liquid
 above 1 m and report excluded volume and any changed verdict.
 
-For every positive net loss group the origin by its connected
-opening pool. Carry surface keys across gathers using recorded
-transfers and remaps. Compare footprints on the common starting
+For each call rank opening pools by net decrease above the arithmetic
+bound, largest first. Score the smallest prefix reaching 90% of summed
+positive decreases, including ties, plus every specifically named
+event. If no decrease exceeds the bound, report none. Aggregate the
+remaining pools and report their count, volume and unknown shares.
+Never trim the system balance.
+
+Carry surface keys across gathers using recorded transfers and remaps. Compare footprints on the common starting
 mesh by area. If no trustworthy mapping exists, withhold a match.
 Do not reuse solve-local IDs across runs. Identify a lake recipient
 by the same footprint rule, a river by its receiving surface key
 and an ocean export by the distribution of volume over mapped
 coastal keys. For several recipients aggregate per key and require
 half the sum of absolute differences in normalized shares ≤0.1.
-An 80/20 split becoming 20/80 fails even at unchanged total volume. For reclassification match
-the old keys and the type of change. Compare the same save across schedules. Match by a
+An 80/20 split becoming 20/80 fails even at unchanged total volume.
+For reclassification match the old keys and the type of change.
+
+Compare the same save across schedules. Match by a
 unique mutual best overlap of opening footprints (area of intersection
 divided by area of union ≥0.8), the same receiving account or
-reclassification and the same leading mechanism. Require the lower
-bound for that mechanism’s depletion to exceed each competitor’s
+reclassification and the same leading posting category in the same view.
+Require the lower bound for that category’s depletion to exceed each competitor’s
 upper bound, including unassigned loss. Require net losses
 within 10% of the larger and above the arithmetic error bound.
 Ties, uncertain lineage, multiple plausible split or merge matches
-and missing recipients are inconclusive. Report changed mechanisms
+and missing recipients are inconclusive. Report changed categories
 and near misses separately. The overlap and volume cutoffs are proposed
 identification rules, not estimates of physical accuracy. Show raw
 values and sensitivity at 5% and 20% volume tolerance and 0.7 and
@@ -285,21 +337,22 @@ distinguish them.
 Inspect calls 1–2 on both settled worlds. Test Earth cap and orphan
 exports, generated call 3 orphaning, and changes in capacity on
 generated calls 2, 6 and 8. Apply the following tests separately
-to each losing pool and to the reconciled system. Include the
+to each selected pool and to the reconciled system. Include the
 [#811](../../analysis/issue811/README.md) windows at 13 and 23.
 Identify events on each schedule before matching across schedules.
-Report a missing drop explicitly. An omitted measurement boundary
-fails the study even if the report labels the result inconclusive.
+Report a missing drop explicitly. A gap that can change a finding
+keeps that comparison open. Record why any skipped detail cannot
+change the finding.
 
-- **Orphan or cap as the main cause.** Trace accepted exports of
-  opening water from the losing cells to their first recipient,
-  net of returns. For each mechanism require more than half of
-  the total depletion of opening water to support dominance.
-  Allocate losses once across mechanisms, with unknown contributions
-  still in the denominator. Report concurrent gains separately.
-  Reject dominance if its upper bound is at most half. An absent posting rules out that
-  mechanism when the accounts close. Bound mixed supplies and flag
-  an interval straddling half as inconclusive.
+- **Loss of a land catchment.** For each land orphan compare its
+  old leaf with its current downhill route to a minimum or ocean.
+  If the label never changed, reject a newly lost catchment.
+  Rebuild the graph restoring prior channel depth, glacier surface,
+  terrain and mask one at a time on matched cells. Report which
+  restores membership. Leave interactions or missing correspondence
+  unresolved. Trace the actual overflow river pass through storage,
+  loss, settlement and ocean export, including subsequent corrections.
+  An orphan’s trace target of −1 cannot identify its recipient.
 - **Glacier expulsion or an opening outlet.** Compare previous
   and current capacity on matched cells, the opening stock and
   actual spill. Record the binding rim, passage, dry floor, cap
@@ -315,8 +368,12 @@ fails the study even if the report labels the result inconclusive.
   and the ocean water budget fixed. Trace changed keys to the loss.
   A −50 m bed can become ocean when the sea rises from 0 to 2 m
   over a remote +1 m sill. Test that and a terrain-only opening at
-  fixed level. Reject sea level alone if the masks agree on all
-  relevant keys. A matching link is consistent with lag, not proof.
+  fixed level. If the masks agree on all relevant keys, reject
+  **direct reclassification only**. Test the ice pathway separately.
+  With a bed at −100 m and 110 m of ice (100.87 m water equivalent),
+  raising the sea from 0 to 2 m can change grounding without changing
+  ocean membership. Keep that pathway open unless glacier geometry,
+  passages and ownership exclude a link to the losing pool. A matching link is consistent with lag, not proof.
   Leave mixed changes or uncertain mapping inconclusive.
 - **Trapped glacier storage.** Reconcile trapped ice before and
   after each update with melt, calving, accumulation, movement,
@@ -336,6 +393,6 @@ Publish by save, schedule and event the amount, origin, first writer,
 recipient, competing sources and verdict. Include unresolved shares
 and all source checks. Require a paired result for every window, even
 when the verdict is no match. On a common footprint use the same
-volume and mechanism rules at both alignments. If none of the explanations survives, report
+volume and category rules at both alignments. If none of the explanations survives, report
 the first different posting or the unassigned residual. Do not infer
 a cause from call number alone.

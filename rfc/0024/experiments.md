@@ -83,6 +83,129 @@ fill (R3) can start with synthetic transport tests. Coupling sediment
 to managed cuts requires a shared rock account and evidence from
 Phase 4. No refinement substitutes for a failed prerequisite.
 
+## What the nine closures promised
+
+The [issue map](../0024-edge-river-channels.md#work-carried-forward)
+links to the closing comments. The items below are outstanding
+deliverables, not a claim that the model has changed. Preserve
+the original controls, a reproducible script and a findings summary
+for each study. If an input is lost, label the replacement and keep
+historical reproduction open.
+
+### Startup and reversals
+
+**[#856](https://github.com/adubey/mantle-bloom/issues/856).** Use the
+[accepted solve](diagnosis.md#first-decision) on the two post-#758
+saves. Report whether a spill moves one link per call and identify
+the mechanism or establish that the transient is absent. Repeat
+with 0, 5, 10 and 20 daily warm-up calls followed by ten hourly
+steps, retaining all warm-up events. Compare both time since load
+and absolute call number. Isolate orphaning, both cap tiers, trapped
+glacier storage and the next sea-level update. The warm-up matrix
+is a separate 2B study beyond the Phase 1 zero-warm-up sample.
+An unresolved chain stays open.
+
+**[#754](https://github.com/adubey/mantle-bloom/issues/754).** The earlier
+D and E reversals were traced to lake-ice sublimation. Keep one
+step-by-step regression through the fixes for #757 and #758. Revisit
+A and F on 910211954 and the eight checkpoints on 317739385 at
+100 and 10 kyr. Compare equivalent histories before #632 and #661
+where compatible. Track water, hierarchy, spill targets, breaches,
+caps, ocean masks, calving and ice. Classify each event as a defect,
+numerical artifact, physical response or unresolved. Report where
+glacier movement leads or follows, what that implies for RFC 0015
+and #552, and which old RFC 0016 windows remain useful as tests of
+land storage. A startup comparison cannot replace this history.
+
+### Spill volume and discharge
+
+**[#855](https://github.com/adubey/mantle-bloom/issues/855).** First test
+whether a change is still needed and whether it can be bounded.
+Inject a known one-off volume into a reach. Keep released volume,
+change in reach storage, losses, delivered volume and interval-mean
+discharge distinct. At hourly and daily steps require mean discharge
+times duration to recover the volume at that reporting point.
+Close lake and land accounts to the issue’s residual target below
+10⁻⁵. If a fix is warranted, require a regression that fails before
+it and a table against detached `origin/main` for **both #811 saves**
+at hour, day and 100 kyr. Include peak rates and integrated volumes.
+Hold affected short comparisons for #1475. Any broader timing
+redesign needs its own Phase 3 decision.
+
+### Passes and ice
+
+**[#1274](https://github.com/adubey/mantle-bloom/issues/1274).** Compare
+ordinary node passages, boundary minima and connected routes through
+each cell against fine-scale drainage at matched resolution. Repeat
+on the same generated seeds across densities. Report false ponding,
+inland sink recall, area, basin counts and sensitivity to grid size.
+[The through-cell study](https://github.com/adubey/mantle-bloom/issues/1274#issuecomment-7865155901)
+found dams in raw ETOPO itself. Use conditioned channels and observed
+sinks as independent checks. At matched hollows contrast bed passes
+with ice-surface slopes, blocked caps and actual ice motion. Report
+which traps survive refinement before proposing a new pass rule.
+
+### Regrowth after generation
+
+**[#1279](https://github.com/adubey/mantle-bloom/issues/1279).** Repeat
+the step-30 census on the earlier run with both the supply gate and
+cut clamp relaxed. Separate never-drained hollows, reclosed fills
+and new pits. Record runoff, aridity and the first terrain writer.
+On the original four seeds and then untouched seeds compare shipped
+[#1285](https://github.com/adubey/mantle-bloom/issues/1285) fill with
+eligible incision, including separate gate and clamp controls.
+Compare lake share at steps 1 and 30 on the 10 kyr schedule and
+at matched ages on a second schedule. Report retained closed basins,
+area and height of terrain changes, water and rock balances. Keep
+fill if cutting fails. Track the dry-climate discrepancy separately
+from the drainage choice.
+
+### Inland pits
+
+**[#1264](https://github.com/adubey/mantle-bloom/issues/1264).** Replay
+the original ETOPO save from load through two 10 kyr steps. Trace
+11.57°S 35.33°E and 9.52°S 33.21°E at insertion, before later
+deposition overwrites the reason. Record plate IDs, step, crust and
+mantle thickness, and whether boundary growth, gap fill or rift
+insertion created each cell. Classify the other 19 reported inland
+nodes below −1,500 m. Publish the script and counts at load and
+after each step in `analysis/`. Repeat before and after any proposed
+fix and at a second step size. Identify what a continental rift
+would need to avoid the pits. Tectonic changes require a separate decision.
+
+### Coastal spillways
+
+**[#835](https://github.com/adubey/mantle-bloom/issues/835), R2.**
+Recover the [fixed-datum diagnostic](https://github.com/adubey/mantle-bloom/blob/aa362d36/analysis/issue835/README.md).
+Compare exposed and sheltered 0.5, 1 and 6 m sills at two densities
+and 5 and 10 kyr steps. Trace wave attack, relief limits, rebound
+and deposition separately. Reconstruct seed 407 from 0.6 to 0.7 Myr
+and through the next coastal interval. Track both old and recomputed
+spill paths. Report when the 276,240 km² component reconnects under
+the simulation’s ocean rule, or how long it stays isolated. Require
+a justified breach interval, closure of water accounts and a destination
+for every removed rock volume. Defer new wave or tidal physics.
+
+### Sediment and cover
+
+**[#367](https://github.com/adubey/mantle-bloom/issues/367), R3.** Test
+SPACE transport on the river pathway. Match bare-bed erosion with
+zero load, calibrate settling and cover scales, and test exponential
+bed exposure as cover thickens. Verify increasing deposition with
+load and the change from entrainment to deposition at capacity.
+Conserve rock volume and continental provenance through lakes, coasts
+and declared sinks. Compare one 1 Myr step with ten 100 kyr steps
+for elevation, cover and outlet flux under predeclared tolerances.
+The optional abrasion by moving sediment needs separate evidence.
+
+Any implementation must replace speed-based retention, migrate
+channel growth, riparian classification and budgets, retain old
+saves and the deposition multiplier’s meaning and default, and update
+the model documentation. Publish a paired replay against `origin/main`
+with land area, crust and mantle thickness, cover, deposits by pathway
+and runtime. Keep the added cost within one downstream sweep. The
+proposal alone cannot satisfy the original implementation criteria.
+
 ## The two pits
 
 [Why do rivers run so straight across smooth plains?](https://github.com/adubey/mantle-bloom/issues/935)
@@ -109,6 +232,16 @@ up everything that reached the sea over the whole century. Did the
 pits spill for 99 years and close in the last one? Or did other rivers
 deliver enough extra water to hide the loss? Neither number tells us.
 
+**[#935](https://github.com/adubey/mantle-bloom/issues/935), R1.** Use the
+[four pinned inputs](https://github.com/adubey/mantle-bloom/issues/935#issuecomment-8083209442)
+and matched seeds at two densities. Change receiver choice and pass
+height separately, then together. Hold weather and geography fixed.
+Score directions against lattice axes, long straight runs, staircases,
+river count, lake area, basin gains and losses, outlet state and mouth
+discharge at years 1, 10 and 100. Compare routing with terrain
+roughness. Keep display-only changes separate. Reject a smoother
+route that silently captures a different basin.
+
 For [#935](https://github.com/adubey/mantle-bloom/issues/935)
 reconstruct the original and both alternatives on the same Earth save
 and 100-year schedule. All three used `e06cc0dd`. Pin driver and
@@ -119,6 +252,13 @@ Phase 1. If the inputs cannot be recovered, label a replacement study
 separately.
 
 ## Historical evidence
+
+[#1239 closed with a playable map](https://github.com/adubey/mantle-bloom/issues/1239#issuecomment-8212991311).
+It did not verify the isolated effect of minor channels on lake counts
+by size over 100 years, all Great Lakes inflows through the St. Lawrence
+or agreement of every displayed river. Report these separately in
+the Earth comparison. A better starting map cannot establish stability
+under changing weather and terrain.
 
 **Earth.** The [original matched comparison](https://github.com/adubey/mantle-bloom/issues/1239#issuecomment-7851100370)
 at `ec0399f3` used two 10 kyr steps from
