@@ -405,12 +405,15 @@ def test_orphan_cleanup_leaves_a_plate_without_tracers_untouched():
     assert "plateau_crust_m" not in orphaned._fields
 
 
-def test_sink_snapshot_excludes_emplacement_and_diagnostics():
-    ledger = terranes.new_ledger()
+def test_sink_snapshot_repairs_partial_ledger_and_excludes_diagnostics():
+    world = World(seed=0, plates=[])
+    ledger = world.buoyant_crust_ledger
+    del ledger["arc"]
+    del ledger["plume_head"]["reset_m3"]
     terranes.record(ledger, "plume_head", "emplaced_m3", 20.0)
     terranes.record_docked(ledger, "plume_head", 7.0)
     terranes.record_clipped_by_phase(ledger, "plume_head", "tectonic", 3.0)
-    before = terranes.sink_snapshot_m3(ledger)
+    before = terranes.sink_snapshot_m3(world)
     terranes.record(ledger, "plume_head", "thinned_m3", 2.0)
 
     assert set(before["plume_head"]) == set(terranes.BALANCE_ACCOUNTS) - {"emplaced_m3"}

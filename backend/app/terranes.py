@@ -531,8 +531,9 @@ def apply_phase_audit(
     return clipped
 
 
-def sink_snapshot_m3(ledger: dict) -> dict[str, dict[str, float]]:
+def sink_snapshot_m3(world) -> dict[str, dict[str, float]]:
     """Copy each balance sink separately so a large historical total can't mask a new booking."""
+    ledger = ensure_ledger(world)
     return {source: {name: ledger[source][name] for name in SINK_ACCOUNTS} for source in SOURCES}
 
 

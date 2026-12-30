@@ -1592,7 +1592,7 @@ def step_world_progress(world: World, years: float, *, motion_diagnostics: list[
             yield ("progress", done_units / total_units, "Merging and splitting plates")
             audit = cratons.PhaseAudit(world)
             frames_before = collision_polarity.begin_topology(world)
-            buoyant_sinks_before = terranes.sink_snapshot_m3(terranes.ensure_ledger(world))
+            buoyant_sinks_before = terranes.sink_snapshot_m3(world)
             buoyant_live_before = terranes.world_live_volumes_m3(world)
             try:
                 for message in merge_split.apply_topology_changes(world, years):
