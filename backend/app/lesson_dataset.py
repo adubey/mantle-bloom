@@ -111,3 +111,10 @@ def is_current(dataset: dict, current: str) -> bool:
     """Call after loader validation so the content checksum has already been checked."""
     stamps = dataset["fingerprints"]
     return stamps["engine_input"] == current or stamps.get("verified") == verification_record(dataset, current)
+
+
+def valid_earth_source(source: dict) -> bool:
+    """The served dataset is self-contained. Only the offline preflight needs the registry."""
+    return bool(re.fullmatch(r"etopo-[0-9a-f]{16}", str(source.get("earth_version"))) and
+                all(re.fullmatch("[0-9a-f]{64}", str(source.get(key)))
+                    for key in ("raw_sha256", "history_sha256", "sha256")))

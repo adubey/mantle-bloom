@@ -120,6 +120,7 @@ def breakdown(result: rr.ScenarioResult) -> str:
 def _args() -> argparse.Namespace:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--save", type=Path, required=True, help="saved world (.bloom) to read")
+    ap.add_argument("--earth-version", help="registered preparation, defaults to the water pin")
     ap.add_argument("--pilot", action="store_true", help="two scenarios: baseline and --candidate")
     ap.add_argument("--build", action="store_true", help="every prepared stop, written to --out as the lesson dataset")
     ap.add_argument("--verify", type=Path, help="rebuild with this dataset's recorded settings and compare")
@@ -273,6 +274,8 @@ def verify(path: Path, save_bytes: bytes, sha: str) -> int:
     rebuilt = build_dataset(
         results, committed["source"]["save_name"], sha, committed["settings"], committed["planet"], build_map(save_bytes, results),
     )
+    if committed["planet"] == "earth":
+        _bind_earth(rebuilt, committed["source"]["earth_version"])
     # Require the same valid, finite output as --build before certifying reuse (#1335).
     try:
         lesson_water.validate(rebuilt)
@@ -291,6 +294,18 @@ def verify(path: Path, save_bytes: bytes, sha: str) -> int:
         print("DIFF", line)
     print("reproduced" if not differences else f"FAIL: {len(differences)} differences")
     return 0 if not differences else 1
+
+
+def _bind_earth(dataset, version):
+    import lesson_earth_inputs as earth
+
+    pins, versions = earth.registry()
+    selected = version or pins["earth"]
+    source = earth.provenance(selected, versions[selected])
+    if dataset["source"]["sha256"] != source["sha256"]:
+        raise ValueError("wrong settled Earth for the selected preparation")
+    dataset["source"] = source
+    dataset["fingerprints"]["content"] = lesson_water.content_fingerprint(dataset)
 
 
 def build(args: argparse.Namespace, save_bytes: bytes, sha: str) -> int:
@@ -317,6 +332,8 @@ def build(args: argparse.Namespace, save_bytes: bytes, sha: str) -> int:
         print("FAIL: " + "; ".join(problems))
         return 1
     dataset = build_dataset(results, args.save.name, sha, settings, args.planet, map_data)
+    if args.planet == "earth":
+        _bind_earth(dataset, args.earth_version)
     lesson_water.validate(dataset)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(dataset, indent=1, sort_keys=True, default=float, allow_nan=False) + "\n")
@@ -332,6 +349,12 @@ def main() -> int:
     if args.verify:
         return verify(args.verify, save_bytes, sha)
     if args.build:
+        if args.planet == "earth":
+            import lesson_earth_inputs as earth
+
+            pins, versions = earth.registry()
+            if sha != versions[args.earth_version or pins["earth"]]["settled"]["sha256"]:
+                raise ValueError("wrong settled Earth for the selected preparation")
         return build(args, save_bytes, sha)
     started = time.time()
     results = run_stops(save_bytes, (0.0, args.candidate), _settings(args))

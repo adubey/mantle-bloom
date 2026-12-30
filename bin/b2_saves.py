@@ -869,17 +869,29 @@ def push_corpus(client, cfg: Config, manifest_path: Path, *, cohort: str = "all"
     return uploaded
 
 
+def _lesson_objects() -> set[str]:
+    # Cron sync and local purge still work from the standalone copy. Remote deletion
+    # requires the checkout so missing evidence cannot unprotect a rollback (#1448).
+    sys.path.insert(0, str(Path(__file__).resolve().parent / "debug"))
+    import lesson_earth_inputs
+
+    _, versions = lesson_earth_inputs.registry()
+    return {entry[kind]["object"] for entry in versions.values() for kind in ("raw", "settled")}
+
+
 def prune_remote_candidates(
     remotes: list[Remote],
     protected_sha1s: set[str],
     now: float,
     older_than_days: float,
 ) -> list[Remote]:
+    retained = _lesson_objects()
     cutoff_ms = (now - older_than_days * 86400.0) * 1000.0
     return [
         remote
         for remote in remotes
-        if remote.uploaded_ms < cutoff_ms
+        if remote.name not in retained
+        and remote.uploaded_ms < cutoff_ms
         and not (remote.known_sha1s & protected_sha1s)
         and not str(remote.info.get("note", "")).strip()
     ]
@@ -1168,6 +1180,8 @@ def cmd_unpin(_cfg: Config, args: argparse.Namespace) -> int:
 def cmd_delete_remote(cfg: Config, args: argparse.Namespace) -> int:
     if not args.yes:
         sys.exit("Deleting from the bucket can't be undone; pass --yes to confirm.")
+    if args.name in _lesson_objects():
+        sys.exit("Remove the reviewed lesson version before deleting its input")
     print(f"deleted {client_for(cfg).delete(args.name)} versions of {args.name}")
     return 0
 

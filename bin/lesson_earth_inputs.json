@@ -1,0 +1,39 @@
+{
+  "pins": {
+    "earth": "etopo-bc79cf1097b12d40",
+    "ice-sea": "etopo-bc79cf1097b12d40",
+    "sea-level": "etopo-bc79cf1097b12d40"
+  },
+  "versions": {
+    "etopo-bc79cf1097b12d40": {
+      "grid": {
+        "seed": 1,
+        "node_density": 4,
+        "climate_density": 4
+      },
+      "etopo": {
+        "bed": {
+          "url": "https://www.ngdc.noaa.gov/mgg/global/relief/ETOPO2022/data/60s/60s_bed_elev_gtif/ETOPO_2022_v1_60s_N90W180_bed.tif",
+          "sha256": "a2cc72f8a4292dee928f439069457cdefc1fba319876807c626edce40258ba7a"
+        },
+        "surface": {
+          "url": "https://www.ngdc.noaa.gov/mgg/global/relief/ETOPO2022/data/60s/60s_surface_elev_gtif/ETOPO_2022_v1_60s_N90W180_surface.tif",
+          "sha256": "9d27d4b8ea8e76977e2988bca667d7c8fa68b927355feffcddd6b4875a7fd08e"
+        }
+      },
+      "raw": {
+        "object": "lesson-etopo2022-1436-6da8103feaa3.bloom",
+        "sha256": "6da8103feaa3aaf0afacae4b4702dd92744b9e73a4bc26796c30e1a5ea1890df",
+        "revision": "8163c4264bfa13eec4e548e75f80609adb5ce71e"
+      },
+      "settled": {
+        "object": "lesson-etopo2022-1436-settled-7ea851057d1d.bloom",
+        "sha256": "7ea851057d1d80a9b66d4414935f17daf9dfca974b8d8de6c97b8f987b890322",
+        "revision": "8163c4264bfa13eec4e548e75f80609adb5ce71e"
+      },
+      "history_sha256": "70ccc83049f465b65145d67ef55c658731b7183eed388a6aa93e9ae896fa7066",
+      "settler_sha256": "7c0213142b0b1402757337525d5a0acd50864d929a24eb93102fc0e54782570a",
+      "preparation_fingerprint": "cba2a17ba7b515f5fa3d74a2ff3fd8870d7b93434bb0041bbd48e018c1ee07a4"
+    }
+  }
+}

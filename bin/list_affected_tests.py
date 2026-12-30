@@ -67,6 +67,9 @@ RUST_PATH = re.compile(r"\b(?:crate|super)::(\w+)")
 RUST_PATH_GROUP = re.compile(r"\b(?:crate|super)::\{([^;]*)\}")
 # Files outside backend/ that a test exercises without importing them.
 EXTRA_TEST_DEPENDENCIES = {
+    REPO_ROOT / "bin" / "b2_saves.py": TESTS_DIR / "test_b2_saves.py",
+    REPO_ROOT / "bin" / "lesson_earth_inputs.json": TESTS_DIR / "test_earth_inputs.py",
+    REPO_ROOT / "bin" / "debug" / "lesson_earth_inputs.py": TESTS_DIR / "test_earth_inputs.py",
     REPO_ROOT / "bin" / "check_import_boundaries.py": TESTS_DIR / "test_list_affected_tests.py",
     REPO_ROOT / "bin" / "check_lesson_data.py": TESTS_DIR / "test_check_lesson_data.py",
     REPO_ROOT / "bin" / "list_affected_tests.py": TESTS_DIR / "test_list_affected_tests.py",

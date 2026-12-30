@@ -7,12 +7,21 @@
 // (the pictures are checked in, so the page loads them as ordinary files and the lesson needs no extra request to a server).
 
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { parseArgs } from "node:util";
+import { pathToFileURL } from "node:url";
 import { deflateSync } from "node:zlib";
 import { rotationForCenter } from "../../frontend/src/rotation";
 import { bestViewCentre, paintGlobe, parseMapBody } from "../../frontend/src/lessons/water/mapModel";
 
 const SIZE = 280;
-const OUT = new URL("../../frontend/public/water-lesson/", import.meta.url);
+const { values } = parseArgs({ options: {
+  planet: { type: "string" }, "data-dir": { type: "string" }, "out-dir": { type: "string" },
+} });
+const directory = (path: string | undefined, fallback: string) =>
+  path ? pathToFileURL(resolve(path) + "/") : new URL(fallback, import.meta.url);
+const OUT = directory(values["out-dir"], "../../frontend/public/water-lesson/");
+const DATA = directory(values["data-dir"], "../../backend/app/data/");
 const FILES = { earth: "water_lesson.json", made_up: "water_lesson_made_up.json" } as const;
 
 const crcTable = Array.from({ length: 256 }, (_, n) => {
@@ -46,9 +55,12 @@ function png(rgba: Uint8ClampedArray, size: number): Buffer {
   return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", header), chunk("IDAT", deflateSync(rows, { level: 9 })), chunk("IEND", Buffer.alloc(0))]);
 }
 
+if (values.planet && !Object.hasOwn(FILES, values.planet)) throw new Error("Unknown water planet");
 mkdirSync(OUT, { recursive: true });
 for (const [planet, file] of Object.entries(FILES)) {
-  const data = JSON.parse(readFileSync(new URL(`../../backend/app/data/${file}`, import.meta.url), "utf8"));
+  if (values.planet && planet !== values.planet) continue;
+  const data = JSON.parse(readFileSync(new URL(file, DATA), "utf8"));
+  if (data.planet !== planet) throw new Error(`${file}: wrong planet`);
   const map = parseMapBody({ dataset: { fingerprint: data.fingerprints.content }, planet: data.planet, map: data.map });
   if (!map) throw new Error(`${file}: the committed map does not parse`);
   const [lat, lon] = bestViewCentre(map);

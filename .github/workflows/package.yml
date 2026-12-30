@@ -45,6 +45,13 @@ jobs:
       - name: Install dependencies
         run: ./bin/setup.sh
 
+      - name: Fetch pinned Earth inputs
+        env:
+          B2_APPLICATION_KEY_ID: ${{ secrets.LESSON_B2_APPLICATION_KEY_ID }}
+          B2_APPLICATION_KEY: ${{ secrets.LESSON_B2_APPLICATION_KEY }}
+          B2_BUCKET: ${{ secrets.LESSON_B2_BUCKET }}
+        run: backend/.venv/bin/python bin/debug/regenerate_lesson_worlds.py --fetch-only --cache-dir "$RUNNER_TEMP/mantle-bloom-lesson-cache"
+
       - name: Regenerate lesson data and run lesson tests
         run: ./bin/release_lesson_check.sh
 

@@ -29,12 +29,9 @@ CONTROL = {
     "atmosphere_mode": "composition", "background_pressure_bar": 1.0128447, "ice_age_period_years": 0,
     "held_climate": True, "fixed_bed": True, "glacier_march": True, "march_cost": "approx-pred-tight",
 }
+# Earth generation is historical. Only the current experiments run during a refresh (#1448).
 FINGERPRINT_MANIFEST = (*lesson_water.FINGERPRINT_MANIFEST,
-    "backend/app/lesson_ice_sea.py", "bin/debug/build_ice_sea_lesson.py", "bin/debug/build_earth_save.py",
-    "bin/debug/regenerate_lesson_worlds.py", "backend/app/initial_terrain.py", "backend/app/real_plates.py", "backend/app/hydroclimate/geology.py",
-    "backend/app/worldsketch.py", "backend/app/data/real_land_mask.npz",
-    "backend/app/initial_rock_ages.py", "backend/app/torque.py", "backend/app/data/major_plates.json",
-    "backend/app/data/ridge_trench_centers.json", "backend/app/data/plate_owner_grid.npz",
+    "backend/app/lesson_ice_sea.py", "bin/debug/build_ice_sea_lesson.py",
 )
 
 
@@ -57,6 +54,7 @@ def _provenance(data):
     _require(type(data["schema"]) is int and data["schema"] == 3 and data["control"] == CONTROL, "unexpected controls")
     _require(re.fullmatch("[0-9a-f]{40}", data["engine_revision"]), "invalid engine revision")
     _require(date.fromisoformat(data["prepared"]).isoformat() == data["prepared"], "invalid build date")
+    _require(lesson_dataset.valid_earth_source(source), "invalid Earth preparation")
     _require(type(source["seed"]) is int and source["seed"] == 1 and source["node_density"] == DENSITY and source["climate_density"] == 4, "wrong Earth")
     _require(source["save_name"] == "earth-etopo2022-settled.bloom" and
              source["raw_name"] == "earth-etopo2022.bloom", "unexpected save names")
