@@ -73,9 +73,9 @@ A prepared lesson is still the model's own result, and it keeps these limits:
   from a clean checkout and refuses to write one that missed its fixed rules. `--verify` rebuilds it and compares
   numbers to a relative tolerance of 1e-9; that proves the file reproduces, not that the physics is right (the
   ledger-closure and atmosphere-budget tests in `test_reservoirs.py` and `test_reservoir_run.py` do that).
-- **One command rebuilds every stored lesson world.** `bin/debug/regenerate_lesson_worlds.py` builds Earth from
-  ETOPO (`--new-etopo` downloads it again), generates the made-up planet, settles both, rebuilds both datasets and
-  repaints their pictures. It changes the repository only after every build has passed, and uploads nothing.
+- **One command refreshes every stored lesson world.** [Versioned Earth inputs](#versioned-earth-inputs)
+  keep water, ice and sea-level independent. The same command generates and settles the made-up
+  planet and rebuilds the melting lesson against its approved sites.
 - **Release checks the engine inputs.** Each water dataset tracks the files in `lesson_water.FINGERPRINT_MANIFEST`.
   A changed fingerprint requires independent verification or a rebuild for each affected planet.
   The manifest is held to the files a scenario run executes and the ones the hydroclimate modules import. It does
@@ -214,17 +214,9 @@ level on the chart. A sub-metre change can be invisible at this map scale.
 
 ### Refresh and verify the pair
 
-Run setup from a clean checkout after switching revisions. It refreshes the
-installed Rust extension used to build and settle Earth. Replaying a settled
-save alone cannot detect an older extension used during settlement.
-Choose a saves directory and check the compute budget before each run.
-The same command produces the maps and numbers together. Keep them on the same
-settled Earth when updating lakes and rivers (see [#1448](https://github.com/adubey/mantle-bloom/issues/1448)).
-The targeted build keeps both saves and the settlement
-history in its own subdirectory. Keep `ice-sea-inputs.json` alongside them.
-It binds all three files to the preparation fingerprint captured before the build.
-The scenario builder rejects a missing or stale record. A full release shares the initial Earth build and
-settlement with the water lesson. Add `--new-etopo` to refresh the NOAA grids.
+Run setup from a clean checkout to refresh the Rust extension. The
+[versioned input](#versioned-earth-inputs) supplies the same settled save to
+both scenarios. The builder produces their maps and numbers together.
 
 ```sh
 ./bin/setup.sh
@@ -232,7 +224,8 @@ SAVES="$HOME/Documents/Mantle-Bloom Saves"
 python3 bin/compute_budget.py check --run sim --gb 3
 backend/.venv/bin/python bin/debug/regenerate_lesson_worlds.py --only ice-sea --saves-dir "$SAVES"
 python3 bin/compute_budget.py check --run sim --gb 1.5
-backend/.venv/bin/python bin/debug/verify_lesson_data.py ice-sea --save "$SAVES/ice-sea/earth-etopo2022-settled.bloom"
+ID=$(python3 -c 'import json; print(json.load(open("bin/lesson_earth_inputs.json"))["pins"]["ice-sea"])')
+backend/.venv/bin/python bin/debug/verify_lesson_data.py ice-sea --save "$SAVES/ice-sea/$ID/earth-etopo2022-settled.bloom"
 python3 bin/check_lesson_data.py
 ```
 
@@ -243,6 +236,93 @@ to 10⁻⁹ relative or absolute tolerance and each encoded globe exactly. Repla
 changes to Earth generation or settlement. A stale fingerprint therefore requires
 regeneration. The ice-sea verifier rejects `--record`. Commit the resulting
 `backend/app/data/ice_sea_lesson.json` only after the checks pass.
+
+## Versioned Earth inputs
+
+[The registry](../bin/lesson_earth_inputs.json) pins three independent consumers.
+`earth` builds the water lesson, `ice-sea` builds both CO₂ experiments and
+`sea-level` supplies the raw save for [manual deployment](hosting.md#lesson-worlds).
+Each ID is the first 16 hexadecimal digits of the SHA-256 of the complete, sorted,
+compact JSON entry, prefixed with `etopo-`. It covers generation and settlement
+revisions, NOAA grids, object names, full checksums and the settlement record.
+A new settlement of the same raw Earth gets a new ID. Never edit an existing entry.
+
+### Refresh a lesson
+
+Run setup in a clean checkout. Check the [compute budget](../.agents/skills/compute-budget/SKILL.md)
+before each simulation. With an empty cache, configure a private bucket as in
+[b2-saves](../.agents/skills/b2-saves/SKILL.md) using a read-only key with
+`listBuckets`, `listFiles` and `readFiles`. Only the build machine needs access.
+
+```sh
+./bin/setup.sh
+PY=backend/.venv/bin/python
+REGEN=bin/debug/regenerate_lesson_worlds.py
+"$PY" "$REGEN" --dry-run
+"$PY" "$REGEN" --fetch-only
+python3 bin/compute_budget.py check --run sim --gb 3
+"$PY" "$REGEN" --only earth
+```
+
+Repeat `--only` to select several targets. Omit it to rebuild everything.
+`--fetch-only` is optional. It fills `~/Documents/Mantle-Bloom Saves/lesson-cache`
+or the supplied `--cache-dir` before going offline. Use the same cache for the build.
+Each object is stored under its B2 name. On a cache miss the
+[resolver](../bin/debug/lesson_earth_inputs.py) fetches that exact object into a
+temporary directory. Missing credentials, an absent object or a checksum mismatch
+stop the build. Move a corrupt cached file aside before retrying. A new NOAA download
+cannot recover the bytes of a missing save because the archive includes timestamps.
+
+A build checks each selected save's SHA-256 and grid before loading it. Water
+and ice require the raw and settled checksums in the full history, the recorded
+settlement rule, every 100-year measurement, inventory closure, no ice clipping
+and a settled final window. Each version is staged once. Matching versions share
+their inputs and distinct settlements can reuse a raw save. The current engine
+runs the scenarios and builds their maps. The offline preflight compares each
+dataset with its own pin separately from its scenario code fingerprint.
+The server needs only the prepared data.
+
+The command stages selected pictures and datasets before replacing files. A failed
+build or copy leaves the previous lesson usable. Earth saves land under
+`<saves-dir>/<target>/<ID>/`. The raw file for sea-level is `earth-etopo2022.bloom`.
+The two water pictures are independent. Keep a selected dataset and its picture in
+the same commit.
+
+### Add, test and restore a version
+
+1. To generate a fresh Earth, use `"$PY" "$REGEN" --new-etopo --out-dir "$NEW"`
+   with an unused directory outside Git. This downloads NOAA grids, builds and
+   settles a world, and writes proposed object names and a `registration.json`.
+   Review the grid sources, checksums, revisions and trajectory. The command
+   never publishes or uploads a candidate.
+2. Copy the history to `bin/lesson_earth_history/<first 12 digits of settled SHA-256>.json`.
+   Add the registration entry to `versions` without changing `pins`. Commit those
+   small files on the issue branch. Keep the proposed saves in a separate cache
+   under their object names. Check the candidate from the clean commit.
+
+   ```sh
+   "$PY" "$REGEN" --only earth --candidate "$ID" --cache-dir "$NEW" --out-dir "$TRIAL"
+   ```
+
+   Use a new directory for `TRIAL`. Review its `data/`, `public/` and `saves/`.
+   Run each intended consumer separately. Passing water does not establish that
+   the ice experiments pass. Stay on the old pin if any required check fails.
+3. With upload approval, run `bin/b2_saves.py push "$FILE" --note "Retain lesson Earth $ID"`
+   for each missing object. Check the name and note in `bin/b2_saves.py list`.
+   A duplicate upload can return a different existing name. If names change,
+   update the proposed entry, recompute its ID with `lesson_earth_inputs.version_id`
+   and retest. Verify a fresh download by name and SHA-256 before promotion.
+   Never overwrite an object. Keep every released or rollback version in the
+   registry, even without a current pin. Remote pruning and named deletion check
+   all registered object names. Nonempty notes also protect them from older
+   pruning scripts. Keep the bucket lifecycle from expiring these objects.
+4. Change just the chosen pin. Copy its tested dataset and picture from the
+   trial into `backend/app/data/` and `frontend/public/water-lesson/` as applicable.
+   Run `python3 bin/check_lesson_data.py`, the lesson tests and the read-only
+   replay below. Commit the pin and matching files together. To roll back,
+   revert that commit and repeat the checks. If scenario code has changed,
+   build a trial with the old ID on the new checkout before restoring the pin.
+   Sea-level also needs the [manual provisioning step](hosting.md#lesson-worlds).
 
 ## Verify or rebuild a prepared lesson
 

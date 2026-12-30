@@ -52,7 +52,10 @@ the world registry, so it does not count toward `MANTLE_BLOOM_MAX_WORLDS`: that 
 user-created worlds, and lesson worlds come on top of it. The worker loads one on the first
 request and keeps it, never steps it and never checkpoints it. A lesson's save is read from
 `MANTLE_BLOOM_LESSON_DIR`, else `lessons/` on the volume; the sea-level lesson needs
-`earth-etopo2022.bloom` there (build it with `bin/debug/build_earth_save.py`, about 29 MB).
+`earth-etopo2022.bloom` there. Run `backend/.venv/bin/python bin/debug/regenerate_lesson_worlds.py --only sea-level`
+and copy the raw file from the printed [version directory](lessons.md#versioned-earth-inputs).
+Verify the destination SHA-256 against the selected entry's `raw.sha256`, then restart the
+worker to clear its cached world. Follow the same steps with the previous version for rollback.
 A missing or unusable save answers `503` and nothing else is affected.
 
 Lesson saves are provisioned by hand. They are not in git and a deploy never creates them, so a

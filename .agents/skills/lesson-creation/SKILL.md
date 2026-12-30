@@ -145,9 +145,10 @@ stored like that must be rebuilt by one command, so it cannot be left behind whe
 
 ```bash
 python3 bin/compute_budget.py check --run sim --gb 3
-backend/.venv/bin/python bin/debug/regenerate_lesson_worlds.py --new-etopo   # after changing the ETOPO URLs
+backend/.venv/bin/python bin/debug/regenerate_lesson_worlds.py
 ```
 
+- For Earth, follow [version registration and rollback](../../../docs/lessons.md#versioned-earth-inputs).
 - Add a new lesson's stored world, dataset and pictures to
   [`regenerate_lesson_worlds.py`](../../../bin/debug/regenerate_lesson_worlds.py) in the same pull request, with its
   generation settings written there; never depend on a save only your machine has.
