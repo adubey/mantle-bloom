@@ -4,8 +4,8 @@ use rayon::prelude::*;
 
 use crate::climate::{
     clip_min, compensated_dot, floating_water_depth_scalar, is_grounded_scalar, node_rates_scalar,
-    NeumaierSum, FLOTATION_RATIO, GLACIER_MAX_DEPTH_M, ICE_FLOTATION_PASSES,
-    ICE_ROOT_MAX_ITERATIONS, ICE_ROOT_TOLERANCE_M,
+    NeumaierSum, FLOTATION_RATIO, GLACIER_MAX_DEPTH_M, GLACIER_MAX_GROUNDING_WATER_DEPTH_M,
+    ICE_FLOTATION_PASSES, ICE_ROOT_MAX_ITERATIONS, ICE_ROOT_TOLERANCE_M,
 };
 use crate::distance::IndexedHeap;
 
@@ -120,6 +120,52 @@ fn upwind(s_up: f64, b_up: f64, b_i: f64, c_i: f64, step_m: f64) -> f64 {
     s.max(b_i)
 }
 
+/// Effective `(bed_m, flotation_h_m)` at a marine margin (#1451).
+///
+/// When a wall edge leads into connected ocean deeper than
+/// `GLACIER_MAX_GROUNDING_WATER_DEPTH_M`, clamp the interpolated bed to the
+/// shelf-depth floor before deriving flotation thickness so an excluded abyssal
+/// neighbour cannot seed a ~4.5 km grounded ice wall.
+#[inline]
+pub(crate) fn bounded_marine_margin(
+    raw_b_m: f64,
+    sea_level: f64,
+    wet: bool,
+    deep_ocean_wall: bool,
+) -> (f64, f64) {
+    let b_m = if deep_ocean_wall {
+        raw_b_m.max(sea_level - GLACIER_MAX_GROUNDING_WATER_DEPTH_M)
+    } else {
+        raw_b_m
+    };
+    let h_m = if wet {
+        FLOTATION_RATIO * (sea_level - b_m).max(0.0)
+    } else {
+        0.0
+    };
+    (b_m, h_m)
+}
+
+/// Half-edge plastic thickness bound for a member edge facing excluded connected ocean (#1451).
+///
+/// Steep/high islands can yield a bound of 0 m, calving their positive balance every substep
+/// (e.g. bed ≥ ~1,600 m at 100 kPa yield stress and 100 km edge, or ≥ ~1,200 m at 62 km edge;
+/// softer beds lower the threshold further).
+#[inline]
+pub fn coastal_half_edge_max_depth(
+    member_bed: f64,
+    nbr_bed: f64,
+    member_c: f64,
+    edge_length_m: f64,
+    sea_level: f64,
+) -> f64 {
+    let raw_b_m = 0.5 * (member_bed + nbr_bed);
+    let deep_ocean_wall = sea_level - nbr_bed > GLACIER_MAX_GROUNDING_WATER_DEPTH_M;
+    let (b_m, h_m) = bounded_marine_margin(raw_b_m, sea_level, true, deep_ocean_wall);
+    let surf = upwind(b_m + h_m, b_m, member_bed, member_c, 0.5 * edge_length_m);
+    (surf - member_bed).clamp(0.0, GLACIER_MAX_DEPTH_M)
+}
+
 #[inline]
 fn margin_point(
     dom: &LocalDomain,
@@ -151,13 +197,16 @@ fn margin_point(
     if t > cap {
         t = cap;
     }
-    let b_m = dom.bed[i] + t * (dom.nbr_bed[e] - dom.bed[i]);
     let wet = dom.nbr_ocean[e] || dom.ocean[i];
-    let h_m = if wet {
-        FLOTATION_RATIO * (sea_level - b_m).max(0.0)
-    } else {
-        0.0
-    };
+    let deep_ocean_wall = j < 0
+        && dom.nbr_ocean[e]
+        && sea_level - dom.nbr_bed[e] > GLACIER_MAX_GROUNDING_WATER_DEPTH_M;
+    // For a deep-ocean wall, evaluate the effective margin bed at the wall midpoint (t = 0.5)
+    // rather than interpolating linearly down a steep cliff: keeping (b_m, h_m) constant in t
+    // guarantees `upwind` is monotone nondecreasing in t for every bed elevation (#1451).
+    let t_bed = if deep_ocean_wall { 0.5 } else { t };
+    let raw_b_m = dom.bed[i] + t_bed * (dom.nbr_bed[e] - dom.bed[i]);
+    let (b_m, h_m) = bounded_marine_margin(raw_b_m, sea_level, wet, deep_ocean_wall);
     (t, b_m, h_m)
 }
 
@@ -972,6 +1021,35 @@ fn try_predictor_corrector(
     PredictorOutcome::Fallback
 }
 
+/// Maximum margin distance `d_max` for a plastic body (#1451).
+///
+/// For ordinary domains with walls, stop at `phi_max`. When a wall edge faces excluded
+/// connected ocean deeper than `GLACIER_MAX_GROUNDING_WATER_DEPTH_M`, extend `d_max` up
+/// to `phi[i] + 0.5 * length[e]` so `margin_point` can reach its half-edge wall limit
+/// (`t = 0.5`) instead of collapsing all-shore islands (e.g. `n_land >= 3`) to `t = 0`.
+fn deep_ocean_wall_d_max(dom: &LocalDomain, sea_level_m: f64) -> f64 {
+    let mut d_max = (dom.phi_max - if dom.has_wall { 0.0 } else { 1.0 }).max(dom.phi_min - 1.0);
+    if !dom.has_wall {
+        return d_max;
+    }
+    for i in 0..dom.nodes.len() {
+        let start = dom.indptr[i] as usize;
+        let end = dom.indptr[i + 1] as usize;
+        for e in start..end {
+            if dom.nbr[e] < 0
+                && dom.nbr_ocean[e]
+                && sea_level_m - dom.nbr_bed[e] > GLACIER_MAX_GROUNDING_WATER_DEPTH_M
+            {
+                let reach = dom.phi[i] + 0.5 * dom.length[e];
+                if reach > d_max {
+                    d_max = reach;
+                }
+            }
+        }
+    }
+    d_max
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn solve_plastic_body_with_config(
     dom: &LocalDomain,
@@ -990,7 +1068,7 @@ pub fn solve_plastic_body_with_config(
         cfg.monotone_flotation,
     );
     let d_min = dom.phi_min - 1.0;
-    let d_max = (dom.phi_max - if dom.has_wall { 0.0 } else { 1.0 }).max(d_min);
+    let d_max = deep_ocean_wall_d_max(dom, sea_level_m);
 
     let eval_f = |cache: &mut ShapeCache<'_>, d: f64| -> f64 {
         let s = cache.get(d);
@@ -1118,6 +1196,7 @@ pub fn solve_uniform_body(
     dt_myr: f64,
     ice_contrast: f64,
     snow_contrast: f64,
+    max_depth_m: f64,
 ) -> (f64, f64, f64, f64, f64) {
     let mut total_area_acc = NeumaierSum::default();
     for &u in nodes {
@@ -1154,21 +1233,34 @@ pub fn solve_uniform_body(
         let (acc, _, _) = budget(0.0);
         return (0.0, acc, opening_m3 + acc, 0.0, 0.0);
     }
-    let h_max = GLACIER_MAX_DEPTH_M;
+    let h_max = max_depth_m.clamp(0.0, GLACIER_MAX_DEPTH_M);
     let g_max = g(h_max);
     if g_max < 0.0 {
         let (acc, sm, bm) = budget(h_max);
         let excess = opening_m3 + acc - sm - bm - h_max * total_area;
         return (h_max, acc, sm, bm, excess);
     }
-    let (lo, hi) = bracketed_root(g, 0.0, h_max, g0, g_max, 1e-3);
-    let (mut acc, mut sm, mut bm) = budget(hi);
-    let mut target = opening_m3 + acc - sm - bm;
+    let (_lo, hi) = bracketed_root(g, 0.0, h_max, g0, g_max, 1e-3);
+    let (acc, mut sm, mut bm) = budget(hi);
+    let target = opening_m3 + acc - sm - bm;
     if target < 0.0 {
-        (acc, sm, bm) = budget(lo);
-        target = (opening_m3 + acc - sm - bm).max(0.0);
+        // Depletion discontinuity at h = 0 (ice and basal melt switch off when h == 0):
+        // cap total melt proportionally to available ice so closing depth is 0 and the
+        // ledger closes identically (#1451).
+        let avail = opening_m3 + acc;
+        let loss = sm + bm;
+        if loss > 0.0 {
+            let scale = avail / loss;
+            sm *= scale;
+            bm *= scale;
+        }
+        return (0.0, acc, sm, bm, 0.0);
     }
-    (target / total_area, acc, sm, bm, 0.0)
+    let h_raw = target / total_area;
+    if h_raw > h_max {
+        return (h_max, acc, sm, bm, target - h_max * total_area);
+    }
+    (h_raw, acc, sm, bm, 0.0)
 }
 
 pub fn balance_flux(
@@ -2053,5 +2145,259 @@ mod physics_tests {
             assert!(ice.thickness[peak.nbr[e as usize] as usize] > 1000.0);
         }
         assert!((ice.volume / shape(&flat, 0.0).volume - 1.0).abs() < 0.05);
+    }
+
+    fn single_edge_wall_domain(
+        bed_i: f64,
+        nbr_bed: f64,
+        ocean_i: bool,
+        nbr_ocean: bool,
+        phi_i: f64,
+        edge_len: f64,
+        sea_level: f64,
+    ) -> LocalDomain {
+        LocalDomain {
+            nodes: vec![0],
+            indptr: vec![0, 1],
+            nbr: vec![-1],
+            length: vec![edge_len],
+            nbr_bed: vec![nbr_bed],
+            nbr_ocean: vec![nbr_ocean],
+            phi: vec![phi_i],
+            bed: vec![bed_i],
+            c: vec![C],
+            area: vec![edge_len * edge_len],
+            water_depth: vec![if ocean_i {
+                (sea_level - bed_i).max(0.0)
+            } else {
+                0.0
+            }],
+            ocean: vec![ocean_i],
+            precip: vec![500.0],
+            temp_c: vec![-20.0],
+            amp_c: vec![5.0],
+            frictional: None,
+            bed_frozen_snow: None,
+            bare_acc: vec![0.0],
+            bare_sm: vec![0.0],
+            ice_contrast: 1.0,
+            snow_contrast: 1.0,
+            has_wall: true,
+            phi_min: phi_i,
+            phi_max: phi_i,
+        }
+    }
+
+    #[test]
+    fn margin_point_clamps_deep_ocean_walls_and_preserves_shallow_and_dry_edges() {
+        let shelf_cap = GLACIER_MAX_GROUNDING_WATER_DEPTH_M;
+        let expected_h = FLOTATION_RATIO * shelf_cap;
+
+        // Shelf cell (-150 m) next to deep ocean wall (-4000 m) at half-edge (t = 0.5).
+        let dom_shelf = single_edge_wall_domain(-150.0, -4000.0, true, true, -50_000.0, 100_000.0, 0.0);
+        let (t, b_m, h_m) = margin_point(&dom_shelf, 0, 0, -1, &dom_shelf.phi, 0.0, 0.0);
+        assert!((t - 0.5).abs() < 1e-12);
+        assert!((b_m - (-shelf_cap)).abs() < 1e-12);
+        assert!((h_m - expected_h).abs() < 1e-9);
+
+        // Coastal land cliff (+100 m) next to -4000 m wall: midpoint-evaluated wall bed stays
+        // clamped at -500 m for all t in [0, 0.5] so `upwind` is strictly monotone in t (#1451).
+        let dom_cliff = single_edge_wall_domain(100.0, -4000.0, false, true, -50_000.0, 100_000.0, 0.0);
+        let (t_small, b_small, h_small) = margin_point(&dom_cliff, 0, 0, -1, &dom_cliff.phi, 0.0, -49_000.0);
+        assert!(t_small > 0.0 && (b_small - (-shelf_cap)).abs() < 1e-12);
+        assert!((h_small - expected_h).abs() < 1e-9);
+        let (t_half, b_half, h_half) = margin_point(&dom_cliff, 0, 0, -1, &dom_cliff.phi, 0.0, 0.0);
+        assert!((t_half - 0.5).abs() < 1e-12);
+        assert!((b_half - (-shelf_cap)).abs() < 1e-12);
+        assert!((h_half - expected_h).abs() < 1e-9);
+        // Steep land (+1000 m) next to -4000 m wall: surface at t=0.10 <= surface at t=0.20 <= t=0.50.
+        let dom_steep = single_edge_wall_domain(1000.0, -4000.0, false, true, -50_000.0, 100_000.0, 0.0);
+        let mut prev_s = 0.0_f64;
+        for d in [-40_000.0, -30_000.0, 0.0] {
+            let (tt, bb, hh) = margin_point(&dom_steep, 0, 0, -1, &dom_steep.phi, 0.0, d);
+            let s = upwind(bb + hh, bb, 1000.0, C, tt * 100_000.0);
+            assert!(s >= prev_s - 1e-12, "steep cliff upwind dropped at d={d}: {s} < {prev_s}");
+            prev_s = s;
+        }
+
+        // Saturated shelf-less coast (phi == d): t = 0, midpoint bed still clamped to -500 m.
+        let (t_sat, b_sat, h_sat) = margin_point(&dom_shelf, 0, 0, -1, &dom_shelf.phi, 0.0, -50_000.0);
+        assert_eq!(t_sat, 0.0);
+        assert!((b_sat - (-shelf_cap)).abs() < 1e-12);
+        assert!((h_sat - expected_h).abs() < 1e-9);
+
+        // Shallow eligible ocean wall (-400 m) is untouched; dry wall has h_m = 0.
+        let dom_shallow = single_edge_wall_domain(-150.0, -400.0, true, true, -50_000.0, 100_000.0, 0.0);
+        let (_, b_sh, h_sh) = margin_point(&dom_shallow, 0, 0, -1, &dom_shallow.phi, 0.0, 0.0);
+        assert!((b_sh - (-275.0)).abs() < 1e-12);
+        assert!((h_sh - FLOTATION_RATIO * 275.0).abs() < 1e-9);
+        let dom_dry = single_edge_wall_domain(100.0, -4000.0, false, false, -50_000.0, 100_000.0, 0.0);
+        let (_, b_dw, h_dw) = margin_point(&dom_dry, 0, 0, -1, &dom_dry.phi, 0.0, 0.0);
+        assert!((b_dw - (-1950.0)).abs() < 1e-12);
+        assert_eq!(h_dw, 0.0);
+
+        // Nonzero sea level translates cleanly.
+        let dom_sl = single_edge_wall_domain(-250.0, -4100.0, true, true, -50_000.0, 100_000.0, -100.0);
+        let (_, b_sl, h_sl) = margin_point(&dom_sl, 0, 0, -1, &dom_sl.phi, -100.0, 0.0);
+        assert!((b_sl - (-600.0)).abs() < 1e-12);
+        assert!((h_sl - expected_h).abs() < 1e-9);
+    }
+
+    #[test]
+    fn expanding_marine_margin_is_monotone_across_shelf_clamp() {
+        // Wall-bounded domain containing both land (+100 m) and eligible shallow-shelf cells
+        // (-250 m), surrounded by excluded deep-ocean walls (-4000 m). Sweeps d up to the
+        // solver's actual `deep_ocean_wall_d_max` and checks both exact monotonicity across
+        // the wall clamp and monotone-flotation inheritance from a larger margin.
+        let spacing = 125_000.0;
+        let half = 300_000.0;
+        let m = (half / spacing) as i32;
+        let stride = (2 * m + 1) as usize;
+        let mut nodes = Vec::new();
+        let mut g2l = vec![-1_i32; stride * stride];
+        let mut bed = vec![100.0_f64; stride * stride];
+        let mut ocean = vec![false; stride * stride];
+        for iy in -m..=m {
+            for ix in -m..=m {
+                let id = ((iy + m) as usize) * stride + (ix + m) as usize;
+                let inside = ix.abs() < m && iy.abs() < m;
+                if inside {
+                    g2l[id] = nodes.len() as i32;
+                    nodes.push(id);
+                    if ix == m - 1 {
+                        bed[id] = -250.0;
+                        ocean[id] = true;
+                    }
+                } else {
+                    bed[id] = -4000.0;
+                    ocean[id] = true;
+                }
+            }
+        }
+        let mut indptr = vec![0_u32];
+        let mut indices = Vec::new();
+        let mut lengths = Vec::new();
+        let mut phi = vec![0.0_f64; stride * stride];
+        for iy in -m..=m {
+            for ix in -m..=m {
+                let id = ((iy + m) as usize) * stride + (ix + m) as usize;
+                phi[id] = (ix.abs().max(iy.abs()) as f64 - m as f64) * spacing;
+                for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                    let nx = ix + dx;
+                    let ny = iy + dy;
+                    if nx.abs() <= m && ny.abs() <= m {
+                        let nid = ((ny + m) as usize) * stride + (nx + m) as usize;
+                        indices.push(nid as u32);
+                        lengths.push(spacing);
+                    }
+                }
+                indptr.push(indices.len() as u32);
+            }
+        }
+        let n_all = stride * stride;
+        let dom = build_local_domain(
+            &nodes,
+            &g2l,
+            &indptr,
+            &indices,
+            &lengths,
+            &phi,
+            &bed,
+            &vec![C; n_all],
+            &vec![spacing * spacing; n_all],
+            0.0,
+            &ocean,
+            &vec![0.0; n_all],
+            &vec![-20.0; n_all],
+            &vec![0.0; n_all],
+            None,
+            None,
+            &vec![0.0; n_all],
+            &vec![0.0; n_all],
+            1.0,
+            1.0,
+        );
+        assert!(dom.has_wall);
+        let d_max = deep_ocean_wall_d_max(&dom, 0.0);
+        assert!(d_max > dom.phi_max);
+
+        // 1) Ascending exact sweep: previously grounded active cells stay active and volume is
+        //    nondecreasing across the wall-clamp transition (`dom.phi_max..=d_max`).
+        let mut prev_vol = 0.0_f64;
+        let mut prev_active = vec![false; dom.nodes.len()];
+        let mut saw_increase = false;
+        let mut max_clamp_jump = 0.0_f64;
+        let d_start = (dom.phi_max - 2_000.0) as i64;
+        let d_end = d_max as i64;
+        for d in (d_start..=d_end).step_by(250) {
+            let mut scratch = SweepScratch::new(dom.nodes.len());
+            let (exact, _, _, _) =
+                build_shape(&dom, d as f64, 0.0, ICE_FLOTATION_PASSES, None, &mut scratch);
+            if prev_vol > 0.0 {
+                for i in 0..dom.nodes.len() {
+                    if prev_active[i] {
+                        assert!(exact.active[i], "grounded node {i} deactivated at d={d}");
+                    }
+                }
+                assert!(
+                    exact.volume >= prev_vol * (1.0 - 1e-9) - 1e-6,
+                    "volume dropped at d={d}: {} < {}",
+                    exact.volume,
+                    prev_vol
+                );
+                if (d as f64) > dom.phi_max + 250.0 && exact.active == prev_active {
+                    max_clamp_jump = max_clamp_jump.max(exact.volume - prev_vol);
+                }
+            }
+            if exact.volume > prev_vol + 1e-3 {
+                saw_increase = true;
+            }
+            prev_vol = exact.volume;
+            prev_active = exact.active;
+        }
+        assert!(saw_increase && prev_vol > 0.0);
+        assert!(
+            max_clamp_jump < 0.01 * prev_vol,
+            "max_clamp_jump={max_clamp_jump} top_vol={prev_vol} ratio={}",
+            max_clamp_jump / prev_vol
+        );
+
+        // 2) Verify monotone-flotation `ShapeCache` actually builds a fresh cache-miss shape
+        //    using an inherited dropped bit: set shelf bed to -490 m before building the domain
+        //    so `nbr_bed` matches, prime at `d_hi = phi_max + 250`, then query a fresh smaller
+        //    margin `d_lo = phi_max` and confirm inheritance skips the redundant drop pass.
+        let mut drop_bed = bed.clone();
+        for iy in -m..=m {
+            for ix in -m..=m {
+                let id = ((iy + m) as usize) * stride + (ix + m) as usize;
+                let inside = ix.abs() < m && iy.abs() < m;
+                if inside && ix == m - 1 {
+                    drop_bed[id] = -490.0;
+                }
+            }
+        }
+        let drop_dom = build_local_domain(
+            &nodes, &g2l, &indptr, &indices, &lengths, &phi, &drop_bed, &vec![C; n_all],
+            &vec![spacing * spacing; n_all], 0.0, &ocean, &vec![0.0; n_all],
+            &vec![-20.0; n_all], &vec![0.0; n_all], None, None, &vec![0.0; n_all],
+            &vec![0.0; n_all], 1.0, 1.0,
+        );
+        let d_lo = drop_dom.phi_max;
+        let d_hi = d_lo + 250.0;
+        let mut exact_scratch = SweepScratch::new(drop_dom.nodes.len());
+        let (exact_lo, _, exact_passes, exact_lo_dropped) =
+            build_shape(&drop_dom, d_lo, 0.0, ICE_FLOTATION_PASSES, None, &mut exact_scratch);
+        let dropped_idx = exact_lo_dropped.iter().position(|&b| b).expect("expected a dropped shelf cell");
+        let mut cache_m = ShapeCache::new(&drop_dom, 0.0, ICE_FLOTATION_PASSES, true);
+        let _ = cache_m.get(d_hi);
+        let inherited_idx = cache_m.pre_dropped_for(d_lo).expect("expected inherited mask");
+        assert!(cache_m.dropped_masks[inherited_idx][dropped_idx]);
+        let passes_before = cache_m.flotation_passes;
+        let cached_shape = cache_m.get(d_lo);
+        assert_eq!(cached_shape.active, exact_lo.active);
+        assert!(!cached_shape.active[dropped_idx]);
+        assert!((cached_shape.volume - exact_lo.volume).abs() <= 1e-6 * exact_lo.volume.max(1.0));
+        let cached_passes = cache_m.flotation_passes - passes_before;
+        assert!(cached_passes < exact_passes, "expected inheritance to save passes: {cached_passes} vs {exact_passes}");
     }
 }

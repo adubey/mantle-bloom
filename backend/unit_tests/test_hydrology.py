@@ -867,6 +867,75 @@ def test_hold_remainder_closes_ice_stock_and_preserves_bare_snowmelt():
     assert frozen[3] == pytest.approx(55.0)
 
 
+def test_recent_substep_entry_excludes_opening_deep_ocean_rejection():
+    # Node 0: land inside body domain (recurring melt).
+    # Node 1: eligible shallow-shelf ocean inside body domain (recurring marine calving — MUST be kept).
+    # Node 2: deep ocean outside all body domains (one-time opening rejection of 1000 m³ — excluded).
+    body = ice_sheet.BodyBalance(
+        nodes=np.array([0, 1]), domain_nodes=np.array([0, 1]),
+        opening_m3=20.0, accumulation_m3=2.0, surface_melt_m3=1.0, basal_melt_m3=0.0,
+        calved_m3=1.0, overflow_m3=0.0, closing_m3=20.0, capped_m3=0.0,
+        margin_m=0.0, saturated=False,
+    )
+    ledger = ice_sheet.IceLedger(
+        opening_m3=1020.0, accumulation_m3=2.0, surface_melt_m3=1.0, basal_melt_m3=0.0,
+        calved_m3=1001.0, overflow_m3=0.0, closing_m3=20.0, capped_m3=0.0,
+    )
+    frozen = ice_sheet.FrozenPrecipitation(land_m3=2.0, ocean_retained_m3=0.0, retained_m3=2.0, bare_melted_m3=0.0)
+    ice = ice_sheet.IceStep(
+        thickness=np.array([10.0, 10.0, 0.0]), covered=np.array([1.0, 1.0, 0.0]),
+        warm_based=np.array([False, False, False]), balance_flux_m3_per_yr=np.zeros(3),
+        sliding_speed_m_per_yr=np.zeros(3),
+        bodies=[body], ledger=ledger,
+        calved_m3=np.array([0.0, 1.0, 1000.0]),
+        ice_release_depth_m=np.array([1.0, 0.0, 0.0]),
+        surface_melt_depth_m=np.array([1.0, 0.0, 0.0]),
+        bare_snowmelt_depth_m=np.zeros(3),
+        frozen_precipitation=frozen,
+    )
+    entry = hydrology._recent_substep_entry(
+        250.0, np.array([10.0, 10.0, 4500.0]), np.array([False, True, True]), ice,
+    )
+    # Original IceStep is never mutated.
+    assert ice.ledger.calved_m3 == 1001.0
+    assert ice.calved_m3[2] == 1000.0
+    # Projection entry drops only node 2's 1000 m³ rejection, preserving node 1's recurring shelf calving.
+    assert entry[5].calved_m3 == pytest.approx(1.0)
+    np.testing.assert_allclose(entry[4], [0.0, 1.0, 0.0])
+
+    # Holding splits held loss 50/50 between melt and shelf calving, zero on emptied deep-ocean node 2.
+    out_ledger = ice_sheet.IceLedger()
+    out_frozen = [0.0] * 4
+    *_, hold_calved = hydrology._hold_remainder([entry], 2500.0, out_ledger, out_frozen)
+    assert out_ledger.surface_melt_m3 == pytest.approx(10.0)
+    assert out_ledger.calved_m3 == pytest.approx(10.0)
+    np.testing.assert_allclose(hold_calved, [0.0, 10.0, 0.0])
+
+
+def test_recent_substep_entry_refuses_hold_when_opening_rejection_is_only_loss():
+    # Compensated total > NumPy sum of rejected cells ([1e16, 1.0, 1.0]): deriving the
+    # projection scalar from `proj_calved.sum()` must yield exact 0.0 and refuse the hold.
+    ledger = ice_sheet.IceLedger(
+        opening_m3=1e16 + 2.0, accumulation_m3=5.0, surface_melt_m3=0.0, basal_melt_m3=0.0,
+        calved_m3=1e16 + 2.0, overflow_m3=0.0, closing_m3=5.0, capped_m3=0.0,
+    )
+    frozen = ice_sheet.FrozenPrecipitation(land_m3=5.0, ocean_retained_m3=0.0, retained_m3=5.0, bare_melted_m3=0.0)
+    ice = ice_sheet.IceStep(
+        thickness=np.zeros(4), covered=np.zeros(4),
+        warm_based=np.zeros(4, dtype=bool), balance_flux_m3_per_yr=np.zeros(4),
+        sliding_speed_m_per_yr=np.zeros(4),
+        bodies=[], ledger=ledger,
+        calved_m3=np.array([0.0, 1e16, 1.0, 1.0]),
+        ice_release_depth_m=np.zeros(4), surface_melt_depth_m=np.zeros(4), bare_snowmelt_depth_m=np.zeros(4),
+        frozen_precipitation=frozen,
+    )
+    entry = hydrology._recent_substep_entry(
+        250.0, np.array([0.0, 4500.0, 4500.0, 4500.0]), np.array([False, True, True, True]), ice,
+    )
+    assert entry[5].calved_m3 == 0.0
+    assert hydrology._project_hold([entry], 2500.0) is None
+
+
 def test_adaptive_substep_shrinks_back_on_a_jump():
     cost = ice_sheet.MarchCost(adaptive=True)
     assert hydrology._adapt_substep_years(cost, 250.0, 250.0, None) == 250.0
