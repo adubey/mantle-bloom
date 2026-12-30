@@ -12,10 +12,10 @@
   "id": "sunlight",
   "unit": "percent change in the sun's strength"
  },
- "engine_revision": "197f9d9c2820db73cb7cb21b4bc5f95514151b28",
+ "engine_revision": "045c15f6832ac9778f952ef46f1841dd32a5dda7",
  "fingerprints": {
-  "content": "37f70ac8a6723d2edb99585e726afcd70aec0c4f6c36ac8eaa5c1b4e8ff8aec4",
-  "engine_input": "5d8c6ce168c2121cf3004a235d7d83bc81a1f995b45742aceb69354b6480a670"
+  "content": "692f54e75f896d8e3a52f358400547eb6a50e4bda156e0189ec905c5fae0ac87",
+  "engine_input": "81905d64d387fcf8554d663144953772944e2b6e0c3aae980427bf9376a44626"
  },
  "id": "water-sunlight",
  "interval": {
@@ -17497,6 +17497,6 @@
  },
  "source": {
   "save_name": "made-up-seed2095303944-d4-settled.bloom",
-  "sha256": "079f8be872ce52fa963e3da28d496b741fc464f053a78887a18960da16977c36"
+  "sha256": "d3e937b26aad034a781d5cdecf2e310c416076df7955344a61af09295869f2de"
  }
 }
