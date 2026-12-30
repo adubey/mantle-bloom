@@ -113,3 +113,38 @@ def test_mismatched_settlement_cannot_be_recertified(tmp_path, monkeypatch):
     path.write_bytes(content)
     with pytest.raises(ValueError, match="mismatched"):
         earth.history_bytes({**entry, "raw": {"sha256": "0" * 64}})
+
+
+def test_unknown_pin_or_duplicate_version_is_rejected(tmp_path, monkeypatch):
+    pins, versions = earth.registry()
+    path = tmp_path / "manifest.json"
+    monkeypatch.setattr(earth, "MANIFEST", path)
+    path.write_text(json.dumps({"pins": {**pins, "earth": "not-registered"}, "versions": versions}))
+    with pytest.raises(ValueError, match="unknown Earth pin"):
+        earth.registry()
+    path.write_text('{"versions":{"old": 1, "old": 2}}')
+    with pytest.raises(ValueError, match="duplicate"):
+        earth.registry()
+
+
+def test_missing_or_incompatible_preparation_never_reaches_a_scenario(tmp_path, monkeypatch):
+    import regenerate_lesson_worlds as regen
+
+    target = tmp_path / "water_lesson.json"
+    target.write_text("published")
+    raw, settled = b"raw", b"settled"
+    entry = {"raw": {"sha256": earth.digest(raw)}, "settled": {"sha256": earth.digest(settled)}}
+    pins = {"earth": "trial"}
+    monkeypatch.setattr(earth, "registry", lambda: (pins, {"trial": entry}))
+    monkeypatch.setattr(earth, "history_bytes", lambda _: b'{"settled":false}')
+
+    def fake_save(save, cache):
+        path = cache / save["sha256"]
+        path.write_bytes(raw if save == entry["raw"] else settled)
+        return path
+
+    monkeypatch.setattr(earth, "cached", fake_save)
+    with pytest.raises(ValueError, match="wrong settlement"):
+        regen.regenerate(["earth"], tmp_path, tmp_path, tmp_path, tmp_path,
+                         lambda *_: pytest.fail("ran a scenario"), public_dir=tmp_path)
+    assert target.read_text() == "published"
