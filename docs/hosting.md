@@ -183,6 +183,8 @@ does not supply missing credentials.
 - Public service URL
 - Polar billing credentials (`POLAR_ACCESS_TOKEN`, `POLAR_WEBHOOK_SECRET`,
   `POLAR_PRODUCT_ID`, and optional `POLAR_ENVIRONMENT`, see below)
+- [Classroom email](#classroom-email) sender and API key (`MANTLE_BLOOM_EMAIL_FROM`
+  and `RESEND_API_KEY`)
 
 Without both Google credentials, Google sign-in is unavailable. Without the Polar
 webhook secret or product ID, `/billing/webhook` returns `503` and updates can be missed.
