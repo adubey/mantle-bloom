@@ -1251,8 +1251,7 @@ def _settle_prognostic_slice(
         if repeated:
             _warn_repeated_state(len(graph.active(depth)))
         return counts
-    # Offline probes that instrument individual transfers need the reference
-    # implementation. Production and the parity audit use the native loop (#1474).
+    # Reference loop for instrumented probes and dtype-sensitive sources (#1474).
     n = len(depth)
     node_area_km2 = (4.0 * np.pi * float(planet_radius_km) ** 2) / max(n, 1)
     accounting.slice_years = dt
@@ -1404,8 +1403,9 @@ def solve_lakes_prognostic(
     cascades settle through hierarchy receivers rather than repeated terrain-routing rounds.
     `prev_lake_depth` is the opening water column: hydrology passes liquid and lake ice
     together, because floating ice displaces its own mass of water (#757).
-    The native slice loop also records the optional diagnostic trace. Only offline
-    instruments needing Python hooks inside a pass use `_reference=True` (#1474).
+    The native loop also records the optional diagnostic trace. Offline probes
+    can request the Python loop with `_reference=True`. Non-float64 components
+    use that same loop to preserve their original rounding (#1474).
     """
     n = len(elevation)
     depth = np.asarray(prev_lake_depth, dtype=float).copy()
@@ -1446,22 +1446,27 @@ def solve_lakes_prognostic(
             forest, terrain, depth, hypsometry, prev_lake_depth, node_area_km2, saddle_volumes
         )
 
-    parent_by_id = {
+    # Unlike total supply, component reductions and per-node trace products
+    # use the input dtype in #1473. Widening first changes both ledgers (#1474).
+    sources = (climate.wet_precip_m3_per_yr, climate.dry_runoff_m3_per_yr,
+               climate.meltwater_m3_per_yr, climate.river_storage_m3_per_yr)
+    use_native = not _reference and all(a is None or a.dtype == np.float64 for a in sources)
+    parent_by_id = {} if use_native else {
         id(child): parent
         for parent in iter_all_lakes(forest)
         for child in parent.children
-    } if _reference else {}
+    }
 
     total_initial = float((depth * hypsometry.area_m2).sum())
     accounting = _new_prognostic_accounting(len(leaves), n, diagnostic_trace)
     accounting.leaf_rates = [float(rates[leaf.members].sum()) for leaf in leaves]
-    if not _reference:
+    if use_native:
         accounting.native = _lakes_rust.LakeForest(
             forest, list(iter_all_lakes(forest)), hypsometry, prev_lake_depth, leaf_of_node,
             (node_area_km2, SEA_MIN_FLOODED_AREA_KM2, LAKE_MAX_DEPTH_M, SEA_MAX_DEPTH_M),
         )
         accounting.native.configure(
-            climate, rates, evaporation, sublimation, accounting.leaf_rates,
+            sources, rates, evaporation, sublimation, accounting.leaf_rates,
             (SHALLOW_EVAPORATION_BOOST, _LEVEL_SOLVE_MAX_ITERATIONS, _NEWTON_ITERATIONS,
              _LEVEL_SOLVE_STORAGE_TOLERANCE), diagnostic_trace,
         )

@@ -147,10 +147,8 @@ class LakeForest:
     def active(self, depth):
         return [self.bodies[i] for i in self.native.active(depth, self.supported)]
 
-    def configure(self, climate, rates, evaporation, sublimation, leaf_rates, params, trace):
+    def configure(self, sources, rates, evaporation, sublimation, leaf_rates, params, trace):
         zero = np.zeros_like(rates)
-        sources = (climate.wet_precip_m3_per_yr, climate.dry_runoff_m3_per_yr,
-                   climate.meltwater_m3_per_yr, climate.river_storage_m3_per_yr)
         fields = [_f64(self.hypsometry.area_m2), _f64(evaporation),
                   zero if sublimation is None else _f64(sublimation), _f64(rates)]
         fields.extend(zero if a is None else np.maximum(_f64(a), 0.) for a in sources)

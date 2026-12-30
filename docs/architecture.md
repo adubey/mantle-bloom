@@ -1120,8 +1120,12 @@ hydroclimate/lakes.py              every-step lake growth/evaporation/merge/spli
                      lake_settling/routing.rs settles transfers, including closed cycles, and
                      records events in order. Each pass checks cancellation. Saddle storage
                      tests use NumPy dot products to preserve threshold decisions (#1474).
-                     Offline probes can select _reference=True to observe individual Python
-                     transfers. The native solver also supports diagnostic_trace. Both write the flat
+                     With no deferred transfers, a first visit to a new topology ends the
+                     pass sequence unless rerouting releases more water, as in #1473.
+                     Non-float64 source components use the Python loop to preserve NumPy
+                     rounding in ledger and trace values. Offline probes can also select
+                     _reference=True to observe individual transfers. The native solver
+                     supports diagnostic_trace. Both paths write the flat
                      lake_depth array used by other systems (see simulation-model/lakes-and-rivers.md);
                      also rebuilt fresh, on demand, by main.py to answer the Lake Inspector's
                      GET /worlds/{world_id}/lakes and GET /worlds/{world_id}/lake_at (see

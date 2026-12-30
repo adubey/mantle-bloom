@@ -254,8 +254,8 @@ impl LakeSettler {
         cancel: &Bound<'_, PyAny>,
         digest: &Bound<'_, PyAny>,
     ) -> PyResult<(Vec<usize>, bool, [usize; 3])> {
-        // No mutable NumPy borrow across Python calls. Only publish a
-        // successfully settled slice, including the lumped remainder.
+        // The NumPy write guard stays live across Python calls. Callbacks
+        // receive copies. Publish depth only after the whole slice succeeds.
         let mut d = depth.as_slice_mut()?.to_vec();
         if d.len() != self.elevation.len() {
             return Err(invalid("invalid lake depth length"));

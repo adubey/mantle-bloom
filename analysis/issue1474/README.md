@@ -155,3 +155,16 @@ time from stage 1, 30–50% cumulatively from stage 2 and 50–75% from stage 3.
 Require exact agreement on every audited solve, a mean lake time improvement
 over #1473 exceeding 5% and both arms' relative ranges, and no step regression
 beyond noise. Report process peak RSS. Investigate any mismatch before advancing.
+
+## Plan for the review rerun
+
+Repeat the two workloads above with fresh release builds at the pinned #1473
+control, S1, S2 and the corrected S3. The two intermediate revisions measure
+the original stages. Compare the full fix with the control on both a fresh
+audit and two timed processes per arm, reversing the arm order for the second
+repeat. Expect roughly 85–90% less lake time in S3 and 2–12% relative ranges.
+Keep the original gates, with exact per-solve digests and equal counts by
+body size and slice. Also count checks for a topology change with no deferred
+water on each arm and confirm S3 uses Rust in both workloads. Test the
+saddle transition and mixed-precision component cases separately, regardless
+of their frequency in these workloads.

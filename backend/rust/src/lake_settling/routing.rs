@@ -570,9 +570,12 @@ impl LakeSettler {
             let next = self.detect(depth, supported)?;
             let mut changed = s.transition(flow, &self.bodies, &active, &next);
             if changed && s.deferred.is_empty() {
-                changed =
+                // Match #1473's `not _first_visit`: a new topology with no
+                // pending water settles before reapplying child caps (#1474).
+                let first =
                     s.first_visit(&next, depth, &self.water.as_ref().unwrap().losses, digest)?;
-                repeated |= !changed;
+                changed = !first;
+                repeated |= !first;
             }
             if !changed && s.deferred.is_empty() {
                 self.prepare_order(&next);

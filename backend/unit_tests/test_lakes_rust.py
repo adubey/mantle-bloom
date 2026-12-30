@@ -193,11 +193,11 @@ def test_slice_balance_matches_reference_reduction_order(n):
                 np.testing.assert_array_equal(value, getattr(b, key))
 
 
-def test_native_repeat_guard_stops_a_saddle_flicker(monkeypatch, caplog):
+def test_native_stops_on_first_saddle_change_without_pending_water(monkeypatch, caplog):
     from app.hydroclimate import _lakes_rust
 
-    # Isolate the repeat guard from the level solver (#905). Fixed columns
-    # support both forms, but the saddle decision alternates on every pass.
+    # With no deferred transfers #1473 stops at the first new state. Another
+    # pass would toggle the saddle back and record a spurious split (#1474).
     decisions = iter([True, False] * 10)
     monkeypatch.setattr(_lakes_rust.LakeForest, "supported", lambda *_: next(decisions))
     z = np.zeros(2)
@@ -206,7 +206,68 @@ def test_native_repeat_guard_stops_a_saddle_flicker(monkeypatch, caplog):
     result = lakes.solve_lakes_prognostic(
         [parent], z, np.full(2, 2.), 1., lakes.LakeClimate(z, z), lakes.CellHypsometry.whole_cells(z),
     )
-    assert "repeat a merge/split cycle" in caplog.text
-    assert [event.kind for event in result.events] == ["merge", "split"]
+    assert "repeat a merge/split cycle" not in caplog.text
+    assert [event.kind for event in result.events] == ["merge"]
     np.testing.assert_array_equal(result.lake_depth, [2., 2.])
     assert result.ledger.residual_m3 == 0.
+
+
+@pytest.mark.parametrize("event", ["split", "merge"])
+def test_saddle_change_without_deferred_water_matches_reference(event):
+    # At this radius two wet cells qualify as a sea, one as a lake. On a split
+    # the 1,800 m child cap must wait for the next slice (#1474, #1473).
+    splitting = event == "split"
+    z = np.array([0., 2200. if splitting else 1000., 0.])
+    sea = np.zeros(3, dtype=bool)
+    hyps = lakes.CellHypsometry.whole_cells(z, planet_radius_km=170.)
+    zero = np.zeros(3)
+    opening = np.array([2200., 0., 2200.]) if splitting else zero
+    supply = zero if splitting else np.array([10., 0., 10.]) * hyps.area_m2
+    climate = lakes.LakeClimate(
+        supply, np.ones(3) if splitting else zero, wet_precip_m3_per_yr=supply,
+        dry_runoff_m3_per_yr=zero, meltwater_m3_per_yr=zero,
+    )
+
+    def solve(reference):
+        roots = lakes.build_lake_hierarchy(z, sea, np.array([[1, 1], [0, 2], [1, 1]]))
+        return lakes.solve_lakes_prognostic(
+            roots, z, opening, 100., climate, hyps, is_ocean=sea, planet_radius_km=170.,
+            diagnostic_trace=True, _reference=reference,
+        )
+
+    expected, actual = solve(True), solve(False)
+    assert [e.kind for e in expected.events] == [event]
+    assert actual.events == expected.events
+    assert actual.ledger.overflow_out_m3 == expected.ledger.overflow_out_m3 == 0.
+    assert actual.ledger == expected.ledger
+    assert actual.trace.transfers == expected.trace.transfers
+    level = 2100. if splitting else 1000.
+    np.testing.assert_allclose(actual.lake_depth, [level, 0., level], atol=1.e-10, rtol=0.)
+    for field in ("lake_depth", "should_spill", "overflow_m3", "silt_deposited"):
+        np.testing.assert_array_equal(getattr(actual, field), getattr(expected, field))
+
+
+@pytest.mark.parametrize("source", ["wet_precip", "dry_runoff", "meltwater", "river_storage"])
+def test_float32_source_keeps_ledger_and_trace_rounding(source):
+    # A mixed-dtype solve must reduce and scale each component in its original
+    # precision, even though the external supply is promoted to float64 (#1474).
+    zero = np.zeros(2)
+    rate = np.array([.1, .2], dtype=np.float32)
+    components = dict(wet_precip_m3_per_yr=zero, dry_runoff_m3_per_yr=zero, meltwater_m3_per_yr=zero)
+    components[source + "_m3_per_yr"] = rate
+    climate = lakes.LakeClimate(rate, zero, **components)
+    hyps = lakes.CellHypsometry(zero, np.ones(2), zero, 1.)
+
+    def solve(reference):
+        body = lakes.Lake(0, np.arange(2), 0., 0., 2., sink_node_idx=0)
+        return lakes.solve_lakes_prognostic(
+            [body], zero, zero, 3., climate, hyps, diagnostic_trace=True, _reference=reference,
+        )
+
+    expected, actual = solve(True), solve(False)
+    assert getattr(actual.ledger, source + "_m3") == 0.9000000357627869
+    assert actual.ledger == expected.ledger
+    if source != "river_storage":
+        field = source + "_m3"
+        np.testing.assert_array_equal(getattr(actual.trace, field), getattr(expected.trace, field))
+        np.testing.assert_array_equal(getattr(actual.trace, field), np.array([.3, .6], dtype=np.float32))

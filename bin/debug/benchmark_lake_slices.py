@@ -75,6 +75,17 @@ class Audit:
         advance = lakes._advance_prognostic_body
         settle = lakes._settle_prognostic_slice
 
+        # Every topology check with no deferred water hashes the columns.
+        # Before the Rust port the digest was inline in _first_visit (#1474).
+        hook = "_column_digest" if hasattr(lakes, "_column_digest") else "_first_visit"
+        visit = getattr(lakes, hook)
+
+        def topology_check(*args, **kwargs):
+            self.counts["topology_checks"] += 1
+            return visit(*args, **kwargs)
+
+        stack.enter_context(patch.object(lakes, hook, topology_check))
+
         def body_update(body, *args, **kwargs):
             self.counts["body_" + size(len(body.members))] += 1
             return advance(body, *args, **kwargs)
@@ -84,6 +95,7 @@ class Audit:
             counts = settle(*args, **kwargs)
             # Native slices cross the Python boundary once per slice (#1474).
             if counts is not None:
+                self.counts["native_slices"] += 1
                 for label, count in zip(("single", "small", "large"), counts, strict=True):
                     self.counts["body_" + label] += count
             return counts
