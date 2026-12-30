@@ -303,6 +303,8 @@ def test_round_trip_preserves_buoyant_ledger():
     world = generate_world(seed=11, node_density=0.5, num_plates=6)
     terranes.record(world.buoyant_crust_ledger, "plume_head", "emplaced_m3", 1e12)
     terranes.record_docked(world.buoyant_crust_ledger, "plume_head", 2e12)
+    terranes.record_clipped_by_phase(world.buoyant_crust_ledger, "plume_head", "fault_shear", 3e9)
+    terranes.record_clipped_by_phase(world.buoyant_crust_ledger, "plume_head", "fault_relief", 4e9)
     loaded = persistence.load_world_bytes(persistence.save_world_bytes(world))
     assert loaded.buoyant_crust_ledger == world.buoyant_crust_ledger
 
@@ -324,3 +326,80 @@ def test_old_plates_default_tracers_to_zero():
     plate = quad_plate(0, "oceanic")
     assert np.all(plate.collect("plateau_crust_m") == 0.0)
     assert np.all(plate.collect("buoyant_crust_time_m_yr") == 0.0)
+
+
+def test_allocation_shares_a_donor_and_conserves_both_integrals():
+    """Two recipients sample one donor, one samples none; the leftovers are pooled (#838)."""
+    supply = np.array([4.0, 6.0, 0.0])
+    moment = supply * np.array([10.0, 30.0, 0.0])
+    demand = np.array([4.0, 4.0, 1.0, 0.0])
+
+    result, unplaced, unplaced_moment = terranes.allocate_buoyant_moment(supply, moment, demand, np.array([0, 0, -1, 2]))
+
+    np.testing.assert_allclose(result[:2], 2.0 * 10.0 + 2.0 * 30.0)  # half from donor 0, half pooled
+    assert result[2] == pytest.approx(30.0)
+    assert result[3] == 0.0
+    assert unplaced == pytest.approx(1.0)
+    assert result.sum() + unplaced_moment == pytest.approx(moment.sum(), rel=1e-12)
+
+
+def test_allocation_handles_nothing_and_refuses_to_create():
+    empty = np.zeros(0)
+    result, unplaced, moment = terranes.allocate_buoyant_moment(empty, empty, np.zeros(2), np.full(2, -1))
+    assert result.tolist() == [0.0, 0.0] and unplaced == 0.0 and moment == 0.0
+    with pytest.raises(ValueError):
+        terranes.allocate_buoyant_moment(np.ones(1), np.ones(1), np.array([2.0]), np.array([0]))
+    with pytest.raises(ValueError):
+        terranes.allocate_buoyant_moment(np.ones(1), np.ones(1), np.array([-1.0]), np.array([0]))
+    with pytest.raises(ValueError):
+        terranes.allocate_buoyant_moment(np.ones(1), np.ones(1), np.ones(1), np.array([1]))
+    with pytest.raises(ValueError):
+        terranes.allocate_buoyant_moment(np.ones(2), np.ones(2), np.ones(1), np.array([-2]))
+    with pytest.raises(ValueError):
+        terranes.allocate_buoyant_moment(np.ones(1), np.ones(1), np.ones(1), np.array([0.5]))
+    with pytest.raises(ValueError):
+        terranes.allocate_buoyant_moment(np.ones(1), np.array([np.nan]), np.ones(1), np.array([0]))
+    result, _, _ = terranes.allocate_buoyant_moment(np.ones(1), np.zeros(1), np.ones(1), np.array([0]))
+    assert result.tolist() == [0.0]  # material dated 0 is ordinary material
+
+
+def test_phase_audit_clears_a_moment_with_no_material():
+    """An orphan moment would misdate the next deposit, and a plate holding only that must
+    still be audited (#838)."""
+    plate = quad_plate(0, "oceanic", buoyant_crust_time_m_yr=np.array([5e11, 0.0, 0.0, 0.0]))
+    world = World(seed=1, plates=[plate])
+
+    assert terranes.audit_world(world, "tectonic") == 0.0
+    assert np.all(plate.collect("buoyant_crust_time_m_yr") == 0.0)
+
+
+def test_loading_a_save_clears_orphan_moments_before_any_transfer():
+    """A transfer would mix an old save's orphan moment into real plateau before the first
+    audit, so the load clears it; a moment with material under it is kept (#838)."""
+    plateau = np.array([3_000.0, 0.0, 0.0, 0.0])
+    world = generate_world(seed=11, node_density=0.5, num_plates=6)
+    plate = world.plates[0]
+    moment = np.zeros(plate.node_count())
+    moment[:4] = [3_000.0 * 90e6, 3e11, 0.0, 0.0]
+    stored = np.zeros(plate.node_count())
+    stored[:4] = plateau
+    plate.set_fields_on_plate(plateau_crust_m=stored, buoyant_crust_time_m_yr=moment)
+
+    loaded = persistence.load_world_bytes(persistence.save_world_bytes(world))
+
+    after = loaded.plates[0].collect("buoyant_crust_time_m_yr")
+    assert after[0] == pytest.approx(3_000.0 * 90e6)
+    assert np.all(after[1:] == 0.0)
+
+
+def test_orphan_cleanup_leaves_a_plate_without_tracers_untouched():
+    """Creating the zero fields would change an otherwise identical save (#838)."""
+    bare = quad_plate(0, "oceanic")
+    orphaned = quad_plate(1, "oceanic", buoyant_crust_time_m_yr=np.array([5e11, 0.0, 0.0, 0.0]))
+    stored = set(bare._fields)
+
+    terranes.clear_orphan_moments(World(seed=1, plates=[bare, orphaned]))
+
+    assert set(bare._fields) == stored
+    assert np.all(orphaned.collect("buoyant_crust_time_m_yr") == 0.0)
+    assert "plateau_crust_m" not in orphaned._fields

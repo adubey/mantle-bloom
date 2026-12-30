@@ -23,6 +23,8 @@ from app.lithosphere_plate import CONTINENTAL_CONTESTED_RETREAT_MIN_RUN, SUTURE_
 from app.sparse_quad_patch import PlateWithSparseQuadPatch, cells_per_face_edge, pack_cell_keys, unpack_cell_keys
 from app.world import World
 
+from .quad_fixtures import assert_dated
+
 DENSITY = 0.5
 SPACING = line_spacing_rad(DENSITY)
 N = cells_per_face_edge(SPACING)
@@ -657,3 +659,5 @@ def test_consumed_suture_front_conserves_buoyant_crust():
     residual = terranes.balance_residual(ledger, terranes.world_live_volumes_m3(world))
     assert residual["plume_head"] == pytest.approx(0.0, abs=1e-9 * front_vol)
     _assert_ledgers_close(world)
+    assert_dated(lower, 1.0e8)
+    assert_dated(upper, 1.0e8)
