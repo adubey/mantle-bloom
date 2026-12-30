@@ -1,5 +1,10 @@
 # RFC 0024 — Phase 1 reporting specification
 
+Start with the [accepted ledger probe](diagnosis.md#first-decision).
+For a probe-only release apply the applicable stock, source, identity
+and parity checks to existing records. Detailed branch capture and
+two-pass fixtures apply when escalating to the fallback.
+
 Read [capture and replay](#capture-and-replay), [accounting](#reconciling-the-lake-log)
 and the [startup comparison](diagnosis.md#startup-comparison).
 The [implementation map](#implementation-map) lists the code and tests.
@@ -15,7 +20,7 @@ where routed water leaves the river for a lake, a land sink or the sea.
 A **posting** is a debit or credit in the native accounts. Keep
 every posting in order, including errors. Follow a transfer through
 later accounts without counting it as new water. Whether the water
-could make that journey belongs to [Phase 2A](access.md).
+could make that journey belongs to [Phase 2A](https://github.com/adubey/mantle-bloom/blob/f0b4875b765edd5d7df78b349e79b68ed509b687/rfc/0024/access.md).
 
 ## Capture and replay
 
@@ -100,6 +105,15 @@ a wrong revision or any mismatch. No replay writes back to the world.
    and interval. Compare every identified transfer and residual.
    Deliberately suppress a posting and alter an owner in separate tests.
    Both mutations must fail with the reference unchanged.
+
+The detailed **report replay** uses an instrumented copy of the
+pinned Python function in an isolated process. Insert read-only
+observations immediately after the effective target, `route_source`
+and hold or defer choice are known, before any early return. Strip
+the inserted calls and require the same syntax tree as the original.
+Compare every exit, mutated buffer and returned value with the
+unmodified reference, including held and deferred fixtures. Never
+patch the live run. If a branch cannot be observed this way, stop.
 
 Pin the source revision, compiled extensions and boundary signatures.
 This plan assumes the Python body advances on the proposal revision.
@@ -350,7 +364,7 @@ duration. A zero-duration bootstrap has no physical discharge.
 `compute_hydrology` spreads settled inputs over the step. Neither
 the posting time nor the total proves arrival or even the amount
 available at a later outlet before the step ends. See the
-[two-reach example](access.md#when-averaging-creates-a-spill).
+[two-reach example](https://github.com/adubey/mantle-bloom/blob/f0b4875b765edd5d7df78b349e79b68ed509b687/rfc/0024/access.md#when-averaging-creates-a-spill).
 
 ## Verification
 
@@ -382,7 +396,10 @@ Use a dedicated detached `origin/main` control. Pin the SHA and run
 the original control and the wrapped build from identical starts.
 Set `MANTLE_BLOOM_RIVER_ARM=off` and verify `river_substeps.ARM.mode`
 is `off` so no later river march reroutes the captured water. Compare
-the two live runs before scoring either offline replay.
+the two live runs before scoring either offline replay. For probe parity use the same
+trace setting in both arms to isolate readout overhead. Also compare
+trace on and off for physical fields and random state. Strip only
+documented diagnostic-only fields when comparing different trace modes.
 
 Use seed 910211954 for the generated sample, one 10 kyr call
 and one 100 kyr call from identical starts. Repeat the 100 kyr call
@@ -458,7 +475,7 @@ equilibrium. Check that capture records the actual injected target.
 
 Use `backend/app/hydroclimate/` and tests under `backend/unit_tests/`.
 
-| Work | Existing code to exercise or change | Tests under `backend/unit_tests/` |
+| Work | Existing code to observe | Tests under `backend/unit_tests/` |
 |---|---|---|
 | Relocations | `groundwater_emergence`, `relocate_groundwater`, `meltwater_m3_per_yr` and `_route_glacier_water_to_margin` | `test_groundwater.py`, `test_hydrology_world.py` |
 | Phase 1 lake observations | `hydroclimate/lakes.py` in `solve_lakes_prognostic`, `_receive_displaced_opening_water`, `_export_orphaned_storage`, `_empty_lake_solve_result`, `_settle_prognostic_slice`, `_advance_prognostic_body`, `_release_broken_cycles`, `_deliver_surplus_to_owner`, `_reroute_final_surplus`, `_export_final_surplus` and `_export_at_node`. In replay derive local `observer_node_ids` from the captured gather order and snapshot the accepted lake result before the phase rewrite. | `test_lakes.py`, `test_hydrology_world.py` |

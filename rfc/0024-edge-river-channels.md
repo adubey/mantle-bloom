@@ -10,41 +10,45 @@
 
 ## Problem
 
-### Where did the lake go on the sixth step?
+### What changed on the second step?
 
-Load a saved planet. Advance it one hour at a time. On the third
-step, the lakes shrink. It happens again on the sixth and eighth.
-Start over, this time advancing a day at a time for the first
-ten steps. The drops still come on steps **3, 6 and 8**.
+Load a saved planet. Advance it one hour. Then another.
+[The old trace](https://github.com/adubey/mantle-bloom/issues/856#issuecomment-8102811205)
+shows its biggest early drop on that second step. It also shows a
+surprising destination. Of the water left without a basin, **none**
+went straight to sea. On step three almost all of it did.
 
-[The experiment](https://github.com/adubey/mantle-bloom/issues/856#issuecomment-8102811205)
-on seed 1789257378 found the same pattern even when the first few
-steps lasted a day and the rest an hour. Two familiar ways to lose
-lake water showed up in the records. A cell can lose its basin
-when the map changes, leaving its water **orphaned**. A lake can
-also exceed a storage limit, or **cap**. On the Earth map the cap
-account was large on the first step. On the generated planet the orphan
-counter jumped on the third. **On step six both counters read zero.**
+The trace added six attempts to settle lake temperature. Each began
+with the same water. Only one became the next state of the planet.
+The totals can point us to a step worth investigating. They cannot
+tell us the volume that actually left.
 
-There is a catch. The solver made six attempts to settle the lake
-temperature. Each began with the same water. The trace added them all.
-Only one became the next state of the planet. Dividing by six would
-give an average of the guesses. We need the one the solver kept.
+The timing offers another clue. On seed 1789257378, the trace shows
+drops on calls 3, 6 and 8 even when we switch the first few steps
+from hours to days. The size of the second drop, however, differs
+by 22% between the hourly and daily runs. On step six, two counters
+read zero across **all** attempts. No water was exported for losing
+its basin (orphaning) or for exceeding a storage limit (a tier cap).
+Both counters only add water, so neither explains that event.
 
 ### Decision requested
 
-Approve **Phase 1 only**. Record the accepted transfers, replay them
-exactly and [check four saved worlds](0024/diagnosis.md#startup-comparison).
-Do the apparent causes survive when we count just the accepted trial?
-Which transfer or change of ownership explains step six?
+Approve **Phase 1 only**. Start with a [ten-call probe](0024/diagnosis.md#first-decision)
+using the accepted ledger and existing transfer trace. Where did
+the stored water leave the lake system on step two? On step six,
+did ice displace it, did an outlet open, or did an earlier spill
+finally reach the next lake? Compare capacity before and after each
+drop. Build a more detailed replay tool only if the probe shows
+which records are missing.
 
-Keep the simulation and saves unchanged. The [provisional estimate](0024/diagnosis.md#run-budget)
-is **0.8 worker-hours** for the long steps and parity sample, **2.7
-including short steps**, before pilot overhead and reruns. Measure
-the real cost before scaling up. Stop before projected spending
-exceeds 60 worker-hours across all attempts. Check each save for
-[missing meltwater](https://github.com/adubey/mantle-bloom/issues/1475)
-before interpreting hourly or daily results.
+Keep the simulation and saves unchanged. [Budget](0024/diagnosis.md#run-budget)
+about 70 seconds of stepping provisionally for the first probe.
+The full fallback comparison would take roughly 2.7 worker-hours
+before pilot overhead and retries. Reprice after measurement.
+Stop for review before projecting more than 60 worker-hours across
+all attempts. [#1475](https://github.com/adubey/mantle-bloom/issues/1475)
+is a prerequisite for interpreting affected short runs. We may
+inspect the original defect with the missing water explicitly recorded.
 
 [Reporting specification](0024/reporting.md) · [Release checks](#acceptance-criteria) ·
 [Issue map](#work-carried-forward)
@@ -57,10 +61,10 @@ branch stops only work that uses its results.
 
 | Phase | Question and deliverable | What must come first |
 |---|---|---|
-| **1. Water accounts and startup** | Which transfers did the simulation keep? Produce the replay tool and the startup report. | Nothing else in this RFC. The tool can ship while individual short runs wait for the meltwater fix. |
-| **2A. Access** | Could liquid reach the credited pool under the model’s imposed supplies? Pilot a separate [access test](0024/access.md). | Phase 1 replay and accounts. No need to wait for startup attribution. |
+| **1. Water accounts and startup** | Which transfers did the simulation keep? Produce an accepted ledger probe, startup report and, if needed, detailed replay. | Nothing else in this RFC. The tool can ship while individual short runs wait for the meltwater fix. |
+| **2A. Access** | Could liquid reach the credited pool under the model’s imposed supplies? Pilot a separate [access test](https://github.com/adubey/mantle-bloom/blob/f0b4875b765edd5d7df78b349e79b68ed509b687/rfc/0024/access.md). | Detailed log and parity. If Phase 1 stops at the probe, 2A must first fund the missing capture. No need to wait for startup attribution. |
 | **2B. Timing** | Does averaging create or hide a spill? Compare reach and lake timing. | Analytic tests can start independently. World comparisons need Phase 1 accounts. |
-| **2C. Drainage and terrain** | Compare fixed outlets and river directions. Separately trace which terrain changes create pits. | Both investigations can start independently of Phase 1 and each other. Explaining individual transfers needs the log. |
+| **2C. Drainage and terrain** | Compare fixed outlets and river directions offline. Separately trace which terrain changes create pits. | Both investigations can start independently of Phase 1 and each other. Explaining individual transfers needs the log. |
 | **3. Fixed-world experiments** | Test timed routing and fixed Earth outlets as separate model changes. | Timing needs a defect demonstrated in 2B. Outlets need geometry evidence from 2C and verified paths from 2A. Either can retain the existing behavior of the other. |
 | **4. Moving outlets** | Try persistence under motion and burial, then consider powered incision. | Fixed outlets, terrain provenance, timing checks, physical access and a closed rock budget. Cutting also needs evidence of available power and a decision on erosion forcing. |
 | **5. Generated worlds** | Test whether persistent outlets prevent regrowth without spoiling drainage. | Phase 4 persistence and a matched fill control. Cutting is optional. |
@@ -85,11 +89,11 @@ How can we see which of those connections the simulation used?
 
 | How to observe a call | What it gives us | Main limitation |
 |---|---|---|
-| Use existing outputs and legacy trace | Low cost, useful totals | Cannot recover each slice, rejected trial or original water source |
+| **Start with the accepted ledger and lineage trace** | Accepted storage change, spills and orphan exports at low cost | Missing slice order, displacement details and some hold releases |
 | Record every transfer in the running solver | Sees transient state directly | Buffers grow with passes and temperature trials, and writing the log can slow the simulation |
-| **Capture inputs and replay offline** | Reproduces intermediate decisions on demand and lets us check them against the live result | Extra offline runs, snapshot storage and a strict dependence on matching code and settings |
+| Capture inputs and replay offline if needed | Reproduces intermediate decisions on demand and lets us check them against the live result | Extra offline runs, snapshot storage and a strict dependence on matching code and settings |
 
-Choose the third approach. The existing [failure capture tool](../bin/debug/capture_lake_solve_failure.py)
+If the first approach cannot resolve the missing handoffs, use the third. The existing [failure capture tool](../bin/debug/capture_lake_solve_failure.py)
 already replays a lake call from its arguments. Extend that idea across
 the river passes and source relocations. If replay cannot reproduce a
 live result exactly, discard the report for that call and fail the check.
@@ -117,7 +121,8 @@ before the end of the step. Those are different tests.
 
 ### Detailed design
 
-An external [debugging tool](0024/reporting.md#capture-and-replay)
+First read the returned ledger, trace and capacities. If those
+records leave a decision unresolved, an external [debugging tool](0024/reporting.md#capture-and-replay)
 copies inputs at the boundaries of the normal solve. Two offline
 replays must reproduce its outputs exactly. One reads changes in
 the accounts. The other records each posting in order. Compare
@@ -134,7 +139,11 @@ defines a match before looking at the new runs.
 A faithful record can expose a model error. It cannot prove the
 reported route was possible. The solver can spread a brief release
 over a whole step, changing even the volume available downstream.
-Publish native times and volumes only. This follows
+For example, supply 100 m³ uniformly to two empty, lossless river
+reaches in series over one shared residence time. With 12 m³ of room
+in the next lake, averaging at each reach delivers 13.53 m³ and
+creates a spill. Continuous routing delivers 10.36 m³ and the lake
+never spills. Publish native times and volumes only. This follows
 [design principles](../docs/design-principles.md) 3–6, 8 and 9.
 Keep rates distinct from volumes and track area, elapsed time,
 ownership, phase and destination.
@@ -145,11 +154,13 @@ All checks start at **0 of 3 attempts** under the [shared budget](0024/diagnosis
 The first two release the diagnostic tool. The third completes the
 study. A short run blocked by a source error stays open.
 
-- [ ] **P1-accounts.** Both offline replays reproduce the live result.
-      Preserve the accepted trial, every debit and receipt, all known
-      reclassifications and residuals. Detect a suppressed posting and
-      a changed owner even with unchanged totals.
-- [ ] **P1-parity.** Runs with and without capture have identical
+- [ ] **P1-accounts.** Reconcile the returned ledger with opening
+      and closing stocks, distinguish internal movement from system
+      loss and account for every relevant debit, receipt and residual.
+      If detailed replay is needed, both replays must reproduce the
+      live result and detect suppressed or reassigned postings.
+      They share the native solver and test observation fidelity only.
+- [ ] **P1-parity.** Runs with and without the chosen observer have identical
       state, caches, random sequence and saves on the [paired sample](0024/reporting.md#schedules-and-cohorts).
       Report timing, storage and failures.
 - [ ] **P1-startup.** For all four saves pass source checks, accounts
@@ -168,10 +179,10 @@ study. A short run blocked by a source error stays open.
 | A proposed delayed mask change has no matching earlier sea-level change or affected cell | Reject that sequence for the drop. A matching sequence alone cannot prove causation. |
 | No matching drop appears | Report which schedules rule out recurrence there. Do not infer a fix on a different revision. |
 
-Return to step six. If the lake shrinks but its water is still sitting
-in another basin, we should be able to point to that basin. If the
-drop disappears when we count only the accepted trial, we can
-retire that particular mystery without changing the simulation.
+Return to step two. If a lake sends its water to a neighbor,
+the first lake shrinks. The planet’s total lake water stays the
+same. To explain a drop in that total we must find where the water
+left the system, and what changed to let it go.
 
 ## Work carried forward
 
@@ -199,6 +210,7 @@ the follow-up for the short comparisons.
 | [#935](https://github.com/adubey/mantle-bloom/issues/935) | Can a river leave the grid axes without changing its destination? | [The two pits](0024/experiments.md#the-two-pits), R1 |
 | [#855](https://github.com/adubey/mantle-bloom/issues/855) | How should a one-off release enter a reach and its reported discharge? | 2B timing and Phase 3 |
 | [#856](https://github.com/adubey/mantle-bloom/issues/856) | What makes a lake drop on the same call after load at different step lengths? | Phase 1, then 2B |
+| [#856 ice follow-up](https://github.com/adubey/mantle-bloom/issues/856#issuecomment-8102811205) | Which changes in trapped glacier storage alter sea level or displace lake water? | Phase 1 capacity check |
 | [#754](https://github.com/adubey/mantle-bloom/issues/754) | Which reversals survive the lake-ice fixes, and are glaciers involved? | Phase 1, then 2A and 2B |
 | [#1264](https://github.com/adubey/mantle-bloom/issues/1264) | Which terrain writer creates the deep Malawi cells and the other inland pits? | 2C terrain provenance |
 | [#835](https://github.com/adubey/mantle-bloom/issues/835) | Why can an exposed coastal sill stay closed after sea level falls? | R2 coastal exchange |

@@ -14,19 +14,20 @@ G1–G7 were checks, and R1–R3 were refinements.
 
 ### Phase 2. Independent investigations
 
-- **2A. Which outlets are reachable?** Start with [the access pilot](access.md#access-pilot)
-  after exact replay. Measure the unknown share before choosing
+- **2A. Which outlets are reachable?** Start with [the access pilot](https://github.com/adubey/mantle-bloom/blob/f0b4875b765edd5d7df78b349e79b68ed509b687/rfc/0024/access.md#access-pilot)
+  after exact replay. Fund the detailed log here if the Phase 1 probe
+  proved sufficient on its own. Measure the unknown share before choosing
   coverage targets. If it stays large, publish the limit. Do not use
   a destination score to judge the startup report.
 - **2B. When does the water arrive?** Compare constant flow and
   short pulses through the same reaches and lakes. Use the
-  [two-reach example](access.md#when-averaging-creates-a-spill) without
+  [two-reach example](https://github.com/adubey/mantle-bloom/blob/f0b4875b765edd5d7df78b349e79b68ed509b687/rfc/0024/access.md#when-averaging-creates-a-spill) without
   waiting for 2A. Use Phase 1 accounts to check whether the error
   changes release, storage or erosion in real worlds. If a defect
   does not reproduce, keep current timing. Investigate reversals
   after reload with fixed masks, then fixed ice, then both.
 - **2C. Where can a river go?** Two teams can start separately.
-  Compare fixed Earth crossings to valley-bottom passages with
+  Compare fixed Earth crossings offline to valley-bottom passages with
   identical forcing and receiver rules. Score named mouths and lake
   area together. Separately identify the first writer that creates
   the Malawi pits and distinguish new pits, closing sills and runoff
@@ -45,7 +46,7 @@ Test the artificial erosion surge separately, including its interaction
 with timing. Require water and ice balances, convergence under smaller
 steps and a measured improvement at acceptable cost.
 
-For outlets compare a shared crossing on each cell boundary with
+For outlets run paired solver builds with verified paths. Compare a shared crossing on each cell boundary with
 one low passage per cell. Keep the simpler method if it preserves
 separate lakes and correct destinations as well as the alternative.
 Reject either if a better map hides a worse river. Keep existing
