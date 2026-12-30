@@ -1169,11 +1169,12 @@ widens from `3,000 km` to `9,000 km`. The renderer uses a two-axis viewport fit 
 so the curved bottom arc stays in frame on compact thumbnails.
 
 `show_boundaries` and `show_faults` optionally draw radial surface markers where the arc crosses plate
-boundaries and fault traces. `show_plumes` optionally draws live mantle plumes intersecting the section:
-a head-stage plume gets an ellipse over its surface footprint band, and a tail-stage plume gets an
-ellipse plus a schematic 60 km radius radial conduit, domed under the local column's lithosphere base and
-extending flush to the current section depth (`depth_km`, rather than stopping at a fixed 350 km floor;
-head and tail stages never overlap, so a head never shows a conduit). `show_slabs` (default `true`)
+boundaries and fault traces. `show_plumes` draws live mantle plumes intersecting the section.
+An ellipse marks a nearby head. Its footprint band follows the original host's emplacement
+radius, which depends on head volume for oceanic crust and is 1,100 km for continental crust.
+If the save lacks the original host, only the centre is marked. A tail gets an ellipse and
+a schematic 60 km radius conduit extending from beneath the lithosphere to `depth_km`.
+Head and tail stages never overlap. `show_slabs` (default `true`)
 draws passive Stage 1a slabs:
 - **Attached ribbons (`SlabRibbon`):** Each attached front's finite along-strike trace (using
   `plate_a.frame` and `plate_b.frame`) is intersected with the section plane (within `1.0` node spacing
