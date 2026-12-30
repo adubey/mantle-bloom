@@ -5,6 +5,12 @@ The [sequence](../0024-edge-river-channels.md#delivery-sequence) and
 [physical gates](../0024-edge-river-channels.md#provisional-physical-gates)
 apply only after the relevant owner decision.
 
+**C** gives a shared boundary its own crossing floor. **D** lowers
+the passage through a whole cell. [Stage 2](#stage-2-fixed-outlets)
+compares them on fixed terrain. [Stage 3](#stage-3-moving-outlets)
+asks whether an outlet survives motion and can erode without losing
+rock. [Stage 4](#stage-4-generated-planets) tests generated planets.
+
 ## Stage 2. Fixed outlets
 
 ### One outlet and a connected path
@@ -132,8 +138,12 @@ the ordinary receiver array. In the example route overflow through
 0 → 1 → 2 → 3 → sea, even where surface runoff drains 1 → 0. Each channel
 record has its own share of storage and timed flow. At a dry intermediate
 cell leave local rain and hillslope tributaries on native slopes. Only an
-explicitly connected channel tributary joins the chain. At a wetted pool
-stop the chain, credit that pool and re-evaluate its exit. Do not issue
+explicitly connected channel tributary joins the chain. Stop the chain at the first
+wet interface connected to a receiving pool. Credit that pool and
+re-evaluate its exit. This takes precedence over the [1 m reach cutoff](water.md#changes-of-owner).
+Test 100 m³ arriving at a 0.5 m wet cell with a valid downhill target.
+With a connected pool require one lake receipt and no onward reach
+input. Isolate the puddle and require the opposite. Do not issue
 an ordinary outflow for the same lake volume. Validate the combined graph
 using distinct channel and surface vertices. Test a local tracer returning
 to 0, a channel tracer reaching the sea, transit losses, work at 1 and 2,
@@ -188,10 +198,28 @@ river input. Follow downstream reaches only where they actually carry water.
 For C store the absolute floor F, with one controlling bank per crossing.
 For D store one absolute bed per affected node and select the higher
 effective passage on the controlling pair. A native side that controls a
-mapped edge must acquire its own record before earning any new relief. In either case select the higher reference bank for C
-or controlling node for D, breaking ties by stable cell key. Lock that owner
-through each segment, splitting when control switches. Read cover, strength,
-available rock and local deposition there. Never charge both endpoints or
+mapped edge must acquire its own record before earning any new relief. Use the higher
+reference bank for C or higher effective passage for D. Lock that
+owner while the ordering is strict. Read cover, strength, available
+rock and local deposition there.
+
+**At equal heights suspend managed cutting on that crossing.** Keep
+the previous material owner for bookkeeping. For a new record use
+stable key order only to initialize ownership. Bracket the first tie,
+accept the cut up to that instant and advance water and other writers
+with zero managed demand. Resume only when independent motion or
+deposition establishes a unique controller. Treat overlapping numerical
+height bounds as a tie. Never retry the same zero-duration switch.
+Report lost opportunity and excluded volume of flow in G2.
+
+Test C with two 150 m banks, F = 120 m and P/A = 0.00075. Lowering
+one bank by 0.00075 X would immediately hand control to the other.
+Test D with two 120 m passages where a unilateral cut leaves the
+maximum unchanged. Under positive flow require zero managed cut,
+normal water delivery and forward progress for both. Repeat with key
+permutation, reload, a tie reached mid-step and later independent uplift.
+
+Never charge both endpoints or
 give several edges the same `applied_river`. Aggregate flows sharing a physical
 cut before computing demand. If distinct cuts compete in one column, scale
 requests together by the remaining volume and preserve each accepted share.
@@ -207,7 +235,9 @@ rate R_native. Test two interpretations consistently on G2 and
   (reference area divided by reference length) and w the active strip
   width, wₛ on ordinary sediment corridors. Never use actual cell area
   to amplify the rate. An unclipped half-link then removes R_native W₀ L/2
-  per unit time, regardless of width.
+  per unit time, regardless of width. This assumes one active strip.
+  With R3 [share that volume](refinements.md#one-demand-per-half-link)
+  across the managed and ordinary parts.
 
 Use the [power screen](diagnosis.md#power-screen) to resolve the
 choice. Report both depths and volumes. For slope use max(0, F − b)/ℓ,
@@ -251,7 +281,7 @@ and has no established mapping to the instantaneous area being excavated.
 Fixing the strip isolates that assumption. Test 50 and 200 m without tuning.
 At A = 4,000 km² and L = 60 km, P = 3 km². A 3 m cut removes 9 million
 m³ or 2.25 mm of cell mean. Doubling w doubles the uncapped local-law debit.
-Under reference scaling it halves the cut at fixed initial slope for an
+For a solitary strip under reference scaling it halves the cut at fixed initial slope for an
 infinitesimal interval. If G3 or G4 changes verdict, report width dependence and
 defer rollout. Reject the former A/P amplification of vertical rate.
 

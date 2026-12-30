@@ -17,7 +17,9 @@ frame from each tectonic, fault, isostatic and thermal writer. Keep separate
 records for both endpoints. Apply U of the old owner even if the other
 bank moves differently. Re-evaluate control after each writer. At a switch
 split the motion at equality, retain the common absolute floor and use the
-successor's displacement only from then on. For discontinuous replacement,
+successor's displacement only from then on. While the banks remain
+equal, retain the previous material owner, advance their common motion
+and [suspend managed cutting](outlets.md#g2-what-moves-a-floor). For discontinuous replacement,
 invalidate if the original crossing cannot be located. Never difference
 against an unset `channel_reference_elevation_m` or estimate U from the
 net change of terrain.
@@ -231,7 +233,9 @@ that share water, material or placement capacity before solving. From a
 private snapshot bracket changes of owner, binding limit, cover exhaustion,
 spill, adjacency or competing outlet. Integrate smooth head changes within
 the segment. Re-solve only affected lakes, reaches, local placement and
-incision. Replay joined components from opening state on unexpected contact.
+incision. Consume a tie event once. A tied crossing advances with
+zero managed demand until an independent change breaks the tie.
+Replay joined components from opening state on unexpected contact.
 Use 64 restarts per component per outer interval, counting retries across
 joins. Compare against full subdivision and require identical unrelated
 basins when another component splits.

@@ -112,16 +112,36 @@ For a fully shielded, uniform reach with Bₕ = 0, J = Q Eₛ/V gives
 outgoing = J and D = Eₛ at any length. Use stable exponential differences.
 At x = 0 pass all load. At Q = 0 suppress detachment and settle arriving
 material locally. Apply the G2 cover and provenance partition to the corridor.
+
+### One demand per half-link
+
 Where a managed sill overlaps, split the full transport reach at the
 interface. In the controlling half remove the area of the G2 strip from
 ordinary detachment. Use only its accepted G2 load, injected downstream
 of the sill. The ordinary width there is max(wₛ − w, 0), capped by
 available land. If w ≥ wₛ no ordinary strip remains in that half.
-The entire receiving half uses R3. Test w below, equal to and above wₛ. Integrate settling over the wetted corridor of each part
+The entire receiving half uses R3.
+
+Under reference scaling allocate one potential volume per unit time
+before applying strength, cover and caps. For an unclipped controlling
+half let u = max(w, wₛ). Allocate fractions w/u to the managed strip
+and (u − w)/u to ordinary erosion. Equivalently use W₀/u as the rate
+multiplier for both strips, each with its own local bare rate. Clip
+allocations to actual land area without redistributing unused demand.
+A tied or inactive sill gets zero cut. Its share cannot increase the
+ordinary rate. The local vertical law uses the same disjoint areas
+with multiplier one.
+
+For equal positive bare rates and no limits, w = 100 m and wₛ = 1 km
+give 10% and 90% of R_native W₀ L/2. At w = 1 and 2 km require 100%
+and 0% with the same total. Test both sides of equality, partial land
+and an inactive managed strip. Integrate settling over the wetted corridor of each part
 once, including the managed area if wet. Allocate its actual deposition
 to G2 infill once. The two half-lengths sum to L. Keep a fixture with
 labeled sill load, no duplicate upstream settling and the same total
 area under segmentation.
+
+### Settling and remaining relief
 
 Using A V / Q in the old well-mixed proposal gives about 11%, 51% and 77%
 retention for 4,000 km², V = 1 m/yr and Q = 1,000, 120 and 38 m³/s respectively.

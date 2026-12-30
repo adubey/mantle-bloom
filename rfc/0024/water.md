@@ -103,7 +103,12 @@ lake stock. Wet area alone transfers nothing. Split when depth exceeds
 1 m, credit the entire remaining reach and tags once as lake settlement
 without further loss, then route incoming water to the lake. On exposure
 initialize an empty reach. A lost target triggers topology reconciliation.
-Apply the same rule to local overlay stock. Test 0.99 → 1 → 1.01 → 1 m,
+Apply this rule to overlay stock unless the [connected path](outlets.md#one-outlet-and-a-connected-path)
+enters a receiving pool. A shared wet interface with that pool ends the
+channel even at 0.5 m. Settle its stock once and suppress the continuing
+channel edge. A separate local puddle at the same depth leaves the channel
+active. Ordinary surface routing still uses the native cutoff in both
+cases. Test 0.99 → 1 → 1.01 → 1 m,
 partial wetting, mixed stock and reload at every transition. This cutoff
 governs routing only.
 
@@ -239,7 +244,9 @@ and climate disabled.
 
 ## Meltwater audits
 
-The two loss classes determine attenuation. They cannot identify origin.
+Preserve the [loss shares](diagnosis.md#separating-losses) through
+every internal subdivision, even when only one total survives the true
+outer boundary. The two loss classes determine attenuation. They cannot identify origin.
 Track interval glacier input and bare snowmelt separately inside the
 accepted solve. Include upstream ice transfers and direct ocean input.
 Advect each tag at its fraction of mixed stock, then apply its class loss.

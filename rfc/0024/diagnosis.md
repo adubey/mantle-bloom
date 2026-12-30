@@ -1,9 +1,15 @@
 # RFC 0024 — Evidence and diagnosis protocols
 
 This appendix is part of [Lake & River](../0024-edge-river-channels.md).
-Use the [shared settings](../0024-edge-river-channels.md#g0-diagnosis-before-implementation)
+Use the [shared settings](../0024-edge-river-channels.md#g0-diagnosis-before-physical-changes)
 and [acceptance tests](../0024-edge-river-channels.md#acceptance-criteria).
 Historical results describe the controls available at the time.
+
+| Question | Procedure |
+|---|---|
+| What must Phase 1 measure? | [Cost](#run-budget) · [Destinations](#destination-coverage) · [Startup](#startup-and-reversals) |
+| Can we tell when water arrived? | [Reach evidence](#reach-timing-evidence) · [Work](#work-test) · [Arrival](#measuring-arrival-time) |
+| What would justify changing the model? | [Noise controls](#noise-controls) · [Timing](#entry-to-stage-1a) · [Cutting power](#power-screen) · [Outlets](#geometry-and-receivers) · [Regrowth](#regrowth-and-terrain-provenance) |
 
 ## Historical evidence
 
@@ -91,12 +97,20 @@ scaling up. Use the compute budget and reuse matching trajectories.
 | Shipped setting, 7 worlds × one 100 kyr call × 3 | 21 | 0.12 | Yes |
 | Startup, 4 saves × (48 hourly + 2 daily + 10 fine + 1 coarse) × 3 | 732 | 4.07 | Yes |
 | Timing repeats, 2 checkpoints × 2 schedules × 3 arms × 2 extra runs | 24 | 0.13 | Yes |
+| Density 2, first 2 seeds × 110 control calls | 220 | 1.22 | No |
+| Exhaust, 7 seeds × 2 durations × 2 solvers | 28 | Measure separately | No |
 | Reversal history, 12 starts × (120 + 12) per revision | 1,584 | 8.8 | No |
 | Noise, 7 seeds × 110 × 4 trajectories × 2 panels per cohort | 6,160 | 34.2 | No |
 | Surge pilot, 2 seeds × 2 grids × 110 × 2 settings | 880 | 4.89 | No |
 | Earth comparison, 4 arms × (4 + 2 + 110) per import | 464 | 2.58 | No |
 
 Reporting totals 5,397 calls or about 30 worker-hours at that rate.
+Reuse the first development on/off pair at each duration for the
+[buffer pilot](../0024-edge-river-channels.md#buffer-size-and-failure-behavior).
+If the pilot changes the observer, repeat those four calls and charge
+them separately. Report offline sizing separately too. Run density 2
+and exhaust only for extended diagnosis. Time each exhaust configuration
+before extrapolating. A 100 kyr call can force all 2,000 lake slices.
 Time three paired repetitions of the first call at each step size on
 the first development seed and first mature #811 save, counting the
 original pass once. Use fixture tests for switch combinations. Report
@@ -106,46 +120,100 @@ scheduling them. No review or proposal edit runs this campaign.
 
 ### Destination coverage
 
-For #935 and #1274, freeze this diagnostic rule before examining
-output. On the unmodified terrain independently enumerate neighboring
-passes from native elevation, notch and ice inputs. Use an independent
-priority queue from the sending pool to minimize the maximum pass
-height on paths to a different pool or the ocean. Stop at the first
-receiving water. Require pass height no higher than sending head and
-positive head drop. For a dry exit follow strictly descending native
-surface slopes to first settlement, reconstructing the steepest slope
-from elevation difference and distance. Preserve a closed destination
-where no escape exists. Treat unequal destinations at tied cost,
-ambiguous head order, cycles and changing topology without separable
-volumes as unknown. Use stable keys to order equivalent paths only.
-This fixed diagnostic uses no imported cuts, Stage 2 storage changes,
-display paths or logged targets as ground truth.
+A disagreement can mean three different things. Freeze these comparisons
+before inspecting either cohort.
 
-Measure separately by cohort and schedule. Freeze the denominator
-from the control. Report (a) independently certified volume divided
-by **all positive native posted volume**, showing repeated visits, and
-(b) coverage of distinct candidate hydraulic transfers. For (b) count
-one sender-to-first-receiver amount per origin and supported time
-window. Join duplicate credits, holds, returns and reissues. Exclude
-only proven nonhydraulic actions such as mask changes. For ambiguous
-pooled groups include an upper bound of opening volume plus new inputs
-and outside credits once, without internal recirculation. Count a
-missing expected transfer from the independent reconstruction as
-uncovered. Publish all exclusions, raw totals and bounds.
+| Question | Independent reference | Consequence of disagreement |
+|---|---|---|
+| Did the observer record the native route? | Replay the production rules below | Fail G1 on a missed or misreported handoff |
+| Did the native transfer reach its intended recipient? | Follow the reconstructed route to first settlement, before any ocean correction | Record a routing defect for G0 if the control diverges from its own rule |
+| Would another routing rule change the basin? | Use the geometry comparison below | Report sensitivity for #935 and #1274 separately |
 
-Require ≥90% by volume on (b) in development and reserved reporting
-cohorts separately at each schedule. This proposed utility floor allows
-at most one tenth of potential flow to remain unclassified. The raw
-posting fraction (a) is diagnostic because traversal order changes
-its denominator. A zero denominator is inconclusive. Certification
-requires a verified directed crossing and independently identifiable
-first recipient. Count genuine routing disagreements as known
-disagreements, never matches. Publish counts and volumes of every
-mismatch and ambiguous group. Even one disagreement prevents rejecting
-the routing hypothesis. At 90–100% coverage with no disagreement limit
-the negative result to the certified fraction. Timing has a separate,
-stricter threshold. Report coverage on historical starts without
-pooling them into the release denominator.
+#### Reconstruct the native route
+
+Use an independent implementation with the same lake elevation, prior
+channel depths, ocean mask and neighbor order. Among strictly lower
+neighbors choose the deepest channel strictly over 5 m. If none qualifies,
+take the lowest neighbor. Keep the first in native order on exact ties.
+Distance plays no role. Ocean cells and pits initially have no target.
+
+Rebuild the hierarchy on the native passes. Apply the acyclic floor
+overrides for source routing, then separately reconstruct the final spill
+and floor overrides for overflow. Resolve cycles and non-storing nodes as
+in each sweep. Check the wet precipitation path separately. Follow actual
+volumes through storage and loss to first settlement. Compare requested
+target, effective edge, first recipient and later correction individually.
+An internal lake credit stops at that lake. A volume in transit has a
+known handoff but no invented arrival. Keep it in the arrival audit.
+Use neither display paths nor the observer's answers as inputs.
+
+For the **geometry comparison** enumerate native passes from terrain,
+notch and ice. Minimize the maximum pass to a different pool or ocean
+by priority flood. Require a pass no higher than the sending head and
+a positive drop. From a dry exit follow the largest positive elevation
+drop per distance to first settlement. Report competing equal paths,
+uncertain heads and unresolved cycles as ambiguous. Report where this
+rule differs, even when native routing passes. A preference for a channel
+over a steeper slope alone cannot fail either native test.
+
+#### Count each handoff once
+
+Freeze candidate amounts from the unmodified control before scoring the
+observer. Use one origin, outlet and first receiving account per supported
+time window. Match debits and credits once. Collapse holds, retries,
+returns and reissues. Count a later spill from a different storage account
+as a new handoff. Exclude proven bookkeeping, mask changes and artificial
+disposals. Include the source sweep's floor bypasses even when there is
+no lake posting. Check three quantities independently.
+
+- **Amount due.** At a verified active outlet reconstruct the balance in
+  m³ without the posting being tested. For a full lake take the positive
+  part of opening stock plus fresh inputs and independently matched
+  credits, less withdrawals, loss, other disjoint commitments and closing
+  capacity. Split at changes of capacity or ownership. For a floor reach
+  subtract actual closing river stock and transit loss instead of lake
+  capacity. Account for opening excess separately from ongoing supply.
+  A reachable exit alone implies no volume.
+- **Amount accounted for.** Match each candidate to distinct observed
+  amounts. With expected E and observed O for an otherwise identified
+  group, count max(E, O) once. Credit at most min(E, O), and only for a
+  proven crossing with known recipient. Flag the difference. Include
+  unposted expected transfers as uncovered. Missing observations of
+  real events fail G1 regardless of the score. A native deficit faithfully
+  observed goes to G0.
+- **Uncertainty.** If activation, attribution, competing outlets or
+  closing stock cannot be resolved, pool the affected accounts and use
+  opening volume plus external inputs and credits once as an upper bound
+  for the first exit. Deduct already matched portions. Never count internal
+  circulation. Report the remainder as uncovered. If even that bound
+  cannot be justified, withhold the result.
+
+For each cohort and schedule publish the following side by side.
+
+1. Report the certified part of gross positive native lake postings
+   divided by all those postings. Include repeated visits in the raw
+   total. This diagnostic depends on traversal order.
+2. Divide certified hydraulic volume by the distinct candidate amount
+   above. Require **at least 90%** in development and reserved runs
+   separately on each schedule. A zero denominator is inconclusive.
+   Known wrong destinations count as identified and must be flagged
+   separately. Require 100% coverage and zero disagreements to rule
+   out a native routing mismatch across the cohort.
+3. Report unique tier-cap, ice-only and closed-root disposal with no
+   physical crossing **outside** the hydraulic denominator. Also publish
+   the fraction of unique water affected by such disposal. Within a
+   call follow each origin to its final disposition, counting the union
+   of hydraulic and disposal volumes once. A rim spill followed by cap
+   disposal enters the hydraulic test for the first hop and this union
+   only once. Use the upper affected fraction for inseparable shares.
+   Sum per-call volumes over the schedule. Withhold the physical summary
+   if more than 10% of this union is affected or the fraction is unknown.
+   This proposed safeguard uses the same one-tenth allowance as the
+   coverage test. Report both failures independently.
+
+Use gross `lake_cap_overflow_m3` and `sea_cap_overflow_m3` in the pilot
+to flag large disposals. Never substitute gross counters for the union.
+Show historical starts separately. The timing test has its own threshold.
 
 ### Control validity
 
@@ -229,6 +297,53 @@ Use the [frozen receiver test](#destination-coverage) on the development
 worlds. Compare actual first settlement, reported receiver and
 reconstruction by origin. File display-only defects separately.
 
+#### Reach timing evidence
+
+The native lake inputs are call means. Estimate what the averaging erased
+offline from the [two river sweeps](../0024-edge-river-channels.md#where-to-observe-the-water).
+This calculation bounds delivery under the model's fixed forcing. It
+cannot recover an unknown storm from a total.
+
+For constant inflow I (m³/s), opening stock S₀ (m³) and travel time τ (s),
+the release through time t before loss is
+
+    B(t) = I t + (S₀ − I τ)(1 − exp(−t/τ))
+
+The transient differs from I t by at most |S₀ − I τ|. For the departure
+from the **posted mean**, subtract t B(H)/H over the call of duration H.
+The same absolute bound holds. At equilibrium it vanishes. A 1,000 m³
+opening pulse with no inflow instead releases almost all its water
+in the first few τ. Neither case requires guessing a spill time.
+
+For each loss class use its own opening share and forcing. Multiply
+outflow by the retained fraction before adding it downstream. For a
+cascade, flow into the next reach varies with time. Propagate the full
+cumulative input A(t) through each storing reach using
+
+    B(t) = S₀(1 − exp(−t/τ)) + ∫₀ᵗ (1 − exp(−(t−s)/τ)) dA(s)
+
+Pass non-storing flow through directly, including any opening release.
+Use the earliest and latest cumulative inputs for upper and lower
+outputs. The nonnegative kernel gives earlier supply more time to drain.
+Sum concurrent contributions. Subdivide until the arrival score changes
+by <0.1 percentage point. Check against a pair of identical empty
+reservoirs fed by a unit impulse. At t = τ require 1 − 2/e delivered.
+
+Keep this continuous reference separate from the native replay that
+re-averages at each hop. Report differences in closing stock as well
+as delivery. Carry the resulting bounds through the receiving lake's
+capacity, withdrawals and losses. Use event brackets at contact and
+release. When changing topology, unresolved losses or mixed input
+preclude a bound, retain the whole call and publish the affected volume.
+Never narrow a native posting to an inferred physical timestamp.
+
+Before comparing arms, report the fraction with bounded timing, the
+fraction proven uniform and the unresolved fraction by schedule.
+Expect complete resolution for the fixed, known-input fixtures and
+require the [95% volume and work coverage](#measuring-arrival-time)
+for a timing decision on worlds. Count call-wide unknowns against it.
+If the evidence falls short, stop at accounting and destination reports.
+
 #### Common reference
 
 Capture geometry, opening lake and reach stocks, forcing, evaporation,
@@ -310,7 +425,13 @@ work and spurious work. Require nonzero reference work. Score net
 storage release separately from sustained overflow so a rare outburst
 cannot disappear under steady flow. Define release intervals by
 declining reference storage during verified outflow after accounting
-for withdrawals. Freeze those paths and integration windows for every
+for withdrawals. Also include independently verified downward stock
+jumps at opening or an event boundary. The jump itself contributes zero
+W. Start its downstream window at that instant, even if the lake stays
+full thereafter. For volume V into an empty lossless reach require
+2√(Vτ)(1 − exp(−H/(2τ))) through H from opening. Repeat with a later
+jump using the remaining duration. Merge overlapping windows and score
+concurrent flow once. Freeze those paths and integration windows for every
 arm, including the downstream recession through H. Report affected
 shares of total work and actual rock separately.
 
@@ -345,7 +466,8 @@ through. Direct overflow to sea uses the native uniform rate. Reproduce
 the committed totals at H by origin where available and by destination
 and stock in aggregate. For direct internal credits and all releases driven by averaged
 river settlement, carry the coarsest defensible upstream bounds
-through downstream groups, up to the entire outer call. Keep the
+through downstream groups using [reach evidence](#reach-timing-evidence),
+up to the entire outer call. Keep the
 native modeled curve separate from physical timing evidence. Use
 the full uncertainty envelope for coverage and benefit decisions.
 For the prototype and reference use their actual time series. Refine
@@ -382,7 +504,18 @@ from 0.30H to 0.32H costs 2% with either volume.
 
 #### Separating losses
 
-Hold the native loss convention fixed in the timing comparison. Separately
+Within one outer call retain dry, melt, overflow and opening-prior shares
+of each reach across all artificial slices and retries. Release stored
+shares under the same linear law, applying their original losses.
+Opening prior uses dry loss. Only at a true outer boundary does the
+native arm collapse remaining shares to dry prior. Test a stored 100 m³
+melt pulse with no inflow, zero dry loss and 20% melt loss over one τ.
+At one slice and ten subdivisions require 80(1 − 1/e) m³ delivered.
+At an actual boundary before release the native convention instead
+delivers 100(1 − 1/e) m³. Keep these loss classes separate from the
+[first-settlement audit tags](water.md#meltwater-audits).
+
+Separately
 cross routing with native prior-stock dry loss versus persistent class
 M. Report stored melt and overflow by wet fraction, loss contrast and
 destination. Test whether any affected release encounters unequal loss
