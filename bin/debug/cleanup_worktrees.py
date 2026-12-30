@@ -12,15 +12,14 @@ A linked worktree is removed only when all of these hold:
   - its directory is present (missing directories are only reported for `--prune`),
   - it is not the primary checkout and not locked,
   - `git status --porcelain` is empty, so modified, staged and untracked files all block it,
-  - either it is a review tree (a `<...>review-<pr>-<slot>` directory) with no live reviewer,
-    or its checked-out branch belongs to a merged pull request or is already an ancestor of
-    `origin/main` (falling back to `main`) with an upstream branch.
+  - no visible process has its working directory in the tree or any subdirectory,
+  - review trees (`<...>review-<pr>-<slot>`) have no live, unsettled peer-review slot,
+  - detached trees are eligible only for reviews. A branch needs an upstream and a HEAD
+    reachable from the selected base, or its exact branch and HEAD must match a PR merged
+    into that base (including squash merges).
 
-A review tree counts as live when its peer-review slot is unsettled and its pid is alive, or
-when any process's working directory is inside it. Dirty trees, open/unmerged branches and
-detached baseline trees are left alone. Like `git worktree remove` without `--force`, this
-tool never deletes uncommitted work; ignored build artifacts inside a clean tree do not block
-removal.
+The base defaults to `origin/main`, falling back to `main`. Ignored files do not block
+removal and will be lost with the worktree. Inspect the dry run before using `--apply`.
 """
 
 from __future__ import annotations
@@ -46,6 +45,15 @@ class Worktree:
     branch: str
     locked: bool
     prunable: bool
+
+
+@dataclass(frozen=True)
+class Base:
+    commit: str
+    pr_branch: str | None
+
+
+MergedHeads = set[tuple[str, str, str]]  # base branch, head branch, head commit
 
 
 def git(cwd: Path, *args: str) -> subprocess.CompletedProcess[str]:
@@ -93,31 +101,48 @@ def resolve_common_dir(cwd: Path) -> Path:
     return common.resolve()
 
 
-def resolve_base(cwd: Path, requested: str | None) -> str:
-    candidates = [requested] if requested else ["origin/main", "main"]
+def resolve_base(cwd: Path, requested: str | None) -> Base | None:
+    # Shorthand can resolve to a same-named tag before the intended branch (#1461).
+    candidates = [requested] if requested is not None else ["refs/remotes/origin/main", "refs/heads/main"]
     for ref in candidates:
-        if ref and git(cwd, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}").returncode == 0:
-            return ref
-    return ""
+        commit = git(cwd, "rev-parse", "--verify", "--quiet", "--end-of-options", f"{ref}^{{commit}}")
+        if commit.returncode != 0:
+            continue
+        # Resolve once in the invoking checkout. A tag or raw revision has no PR target.
+        name = git(cwd, "rev-parse", "--symbolic-full-name", "--verify", "--end-of-options", ref)
+        if name.returncode != 0 or name.stderr:
+            return None
+        full_ref = name.stdout.strip()
+        for prefix in ("refs/remotes/origin/", "refs/heads/"):
+            if full_ref.startswith(prefix):
+                return Base(commit.stdout.strip(), full_ref.removeprefix(prefix))
+        return Base(commit.stdout.strip(), None)
+    return None
 
 
-def merged_pr_branches(cwd: Path) -> set[str] | None:
-    """Head branches of merged PRs, or None when gh is unavailable or not authenticated."""
+def merged_pr_heads(cwd: Path) -> MergedHeads:
+    """Branch names can be reused after merging. Only the merged tip counts (#1461)."""
     if not shutil.which("gh"):
-        return None
+        return set()
     result = subprocess.run(
-        ["gh", "pr", "list", "--state", "merged", "--limit", "1000", "--json", "headRefName"],
+        [
+            "gh", "pr", "list", "--state", "merged", "--limit", "1000",
+            "--json", "baseRefName,headRefName,headRefOid",
+        ],
         cwd=str(cwd),
         capture_output=True,
         text=True,
         check=False,
     )
     if result.returncode != 0:
-        return None
+        return set()
     try:
-        return {str(item["headRefName"]) for item in json.loads(result.stdout)}
+        return {
+            (item["baseRefName"], item["headRefName"], item["headRefOid"])
+            for item in json.loads(result.stdout)
+        }
     except (KeyError, TypeError, json.JSONDecodeError):
-        return None
+        return set()
 
 
 def pid_alive(pid: object) -> bool:
@@ -196,28 +221,28 @@ def is_review_tree(path: Path) -> bool:
     return bool(REVIEW_RE.search(path.name))
 
 
-def branch_is_merged(worktree: Worktree, base: str, merged_prs: set[str] | None) -> bool:
-    if not worktree.branch:
+def branch_is_merged(worktree: Worktree, base: Base | None, merged_prs: MergedHeads) -> bool:
+    if not worktree.branch or not worktree.head or base is None:
         return False
-    if merged_prs is not None and worktree.branch in merged_prs:
+    if base.pr_branch and (base.pr_branch, worktree.branch, worktree.head) in merged_prs:
         return True
-    if not base or git(worktree.path, "merge-base", "--is-ancestor", "HEAD", base).returncode != 0:
+    if git(worktree.path, "merge-base", "--is-ancestor", worktree.head, base.commit).returncode != 0:
         return False
-    # An upstream keeps a never-committed fresh branch (which also sits at an ancestor of the
-    # base) from looking merged; ls-remote/PR state covers merged branches whose upstream is gone.
+    # A fresh local branch can also sit at an ancestor of the base.
     upstream = git(worktree.path, "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}")
     return upstream.returncode == 0 and bool(upstream.stdout.strip())
 
 
-def review_tree_blocker(
-    worktree: Worktree,
-    active_reviews: set[Path],
-    live_cwds: set[Path],
-) -> str:
-    if worktree.path.resolve(strict=False) in active_reviews:
-        return "live peer-review slot"
+def checkout_blocker(worktree: Worktree, live_cwds: set[Path]) -> str:
+    if not live_cwds:
+        return "process working directories unavailable"
     if path_in_use(worktree.path, live_cwds):
         return "process cwd inside tree"
+    # The checkout may have moved while fetching PRs or processing other trees (#1461).
+    current = git(worktree.path, "rev-parse", "HEAD", "--symbolic-full-name", "HEAD")
+    ref = f"refs/heads/{worktree.branch}" if worktree.branch else "HEAD"
+    if current.returncode != 0 or current.stdout.splitlines() != [worktree.head, ref]:
+        return "checkout changed or unavailable"
     return ""
 
 
@@ -225,8 +250,8 @@ def classify(
     worktree: Worktree,
     *,
     primary: Path,
-    base: str,
-    merged_prs: set[str] | None,
+    base: Base | None,
+    merged_prs: MergedHeads,
     active_reviews: set[Path],
     live_cwds: set[Path],
 ) -> tuple[str, str]:
@@ -237,14 +262,19 @@ def classify(
         return "prune", "missing directory"
     if worktree.locked:
         return "keep", "locked"
+    blocker = checkout_blocker(worktree, live_cwds)
+    if blocker:
+        return "keep", blocker
     status = git(worktree.path, "status", "--porcelain")
     if status.returncode != 0:
         return "keep", "git status failed"
     if status.stdout.strip():
         return "keep", "dirty or has untracked files"
     if is_review_tree(worktree.path):
-        blocker = review_tree_blocker(worktree, active_reviews, live_cwds)
-        return ("keep", blocker) if blocker else ("remove", "review worktree")
+        if worktree.path.resolve(strict=False) in active_reviews:
+            return "keep", "live peer-review slot"
+        if not worktree.branch:
+            return "remove", "review worktree"
     if branch_is_merged(worktree, base, merged_prs):
         return "remove", f"merged branch {worktree.branch}"
     if worktree.branch:
@@ -257,8 +287,8 @@ def build_plan(
     entries: list[Worktree],
     *,
     primary: Path,
-    base: str,
-    merged_prs: set[str] | None,
+    base: Base | None,
+    merged_prs: MergedHeads,
     active_reviews: set[Path],
     live_cwds: set[Path],
 ) -> tuple[list[tuple[Worktree, str]], list[tuple[Worktree, str]]]:
@@ -326,6 +356,10 @@ def apply_plan(root: Path, removals: list[tuple[Worktree, str]], prune: bool) ->
         if worktree.prunable:
             prunable_found = True
             continue
+        blocker = checkout_blocker(worktree, process_cwds())
+        if blocker:
+            failures.append(f"{worktree.path}: {blocker}")
+            continue
         result = git(root, "worktree", "remove", str(worktree.path))
         if result.returncode != 0:
             failures.append(f"{worktree.path}: {(result.stderr or result.stdout).strip()}")
@@ -355,7 +389,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     primary = entries[0].path.resolve()
     base = resolve_base(root, args.base)
-    merged_prs = merged_pr_branches(root)
+    merged_prs = merged_pr_heads(root) if base and base.pr_branch else set()
     common = resolve_common_dir(root)
     env_reviews = os.environ.get("MANTLE_BLOOM_REVIEWS_DIR")
     reviews_dir = (
