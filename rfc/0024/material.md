@@ -21,10 +21,16 @@ invalidate if the original crossing cannot be located. Never difference
 against an unset `channel_reference_elevation_m` or estimate U from the
 net change of terrain.
 
-For pure translation F_open = F_prev + U_owner. Treat erupted material as
-burial, including any redirected amount actually placed. Raise the floor
-by local deposited thickness plus the applied isostatic response minus
-mean added thickness, as below. Lava remains crust, never mobile cover.
+For pure translation F_open = F_prev + U_owner. In `volcanism.py`
+use the applied surface proxy lava_m = max(ΔZ, 0) on erupting cells.
+Assume uniform lava cover. Move F by U + lava_m with U = ΔZ − lava_m.
+Intrusive-only motion has lava_m = 0 and U = ΔZ. The crustal backing
+ΔHc already supports the rise. Never subtract it as surface thickness.
+For ΔZ = 300 m, ΔHc = 1,800 m and initial relief 30 m require F to rise
+300 m with relief unchanged. Lava stays crust. Reconcile the actual
+`mobile_cover.end` volcanic burial debit once across partitions in
+proportion to available cover, carrying continental shares. Test a
+partly sealed strip and an intrusive-only uplift separately.
 For cap trimming use actual clipped changes and the traced material fate.
 If displacement and replacement cannot be separated, retire the record
 before solving. Check translation on unequal moving plates, owner swap,
@@ -97,8 +103,7 @@ A dry 35 m bank loss eliminates a 30 m gorge. Test repeated retirement,
 reload, upper depth violations from displacement and adjacent unaffected
 divides. Reject or shorten managed work before it can violate a bound.
 
-Z′ includes the full cell response once. Apply ice work only on its actual
-path. Test equal vertical translation of bank and bed under ice loading and
+Z′ includes the full cell response once. Use the reserved glacier withdrawal below for Xᵢ. Test equal vertical translation of bank and bed under ice loading and
 unloading without erosion. With no rebound or uplift, Z = 150 m and F = 120 m,
 dry bank loss of 5 m leaves F = 120 m. The 3 m strip cut above alone gives
 Z′ = 149.99775 m and F′ = 117 m. Require X ≤ 10 m for b = 110 m.
@@ -139,13 +144,20 @@ factor to Myr once before evaluating the erosion coefficient.
 
 ## Local solve and outer placement
 
-Inside `erosion.apply_erosion` advance glacier march
-and unmanaged breaching once on the original interval. Freeze positions,
-datum, ice, climate, unmanaged breach results and non-fluvial demands.
-Before the retry snapshot reserve substrate and cover for glacier work
-once. Draw Xᵢ from the traversed strip first and distribute nonlocalized
-ice demand proportionally across remaining partition stocks. Reconcile
-both reservations against tags and exclude them from fluvial headroom. Distribute recorded melt
+Split `hydrology.compute_hydrology` into preparation and retryable
+routing, called from `erosion.apply_erosion`. Preparation runs the existing
+`_march_glacier` and unmanaged `breach_depressions` once. Freeze positions,
+datum, climate, ice, breach results and non-fluvial demands. Preserve the
+march's cell-wide abrasion and scour with native cover and `craton_keep`.
+Reserve the resulting cover and substrate withdrawals before the retry
+snapshot. Divide cover debit in proportion to each partition's available
+cover, substrate by area within available headroom. For each strip use
+its actual reserved volume divided by P for Xᵢ. This is an unlocated
+cell-wide process. Never presume ice traversed a bare strip first.
+Check a bare strip beside deep tagged cover against the same cell mean
+without strips. Require unchanged glacier work, zero strip cover debit
+and identical totals across retries. Exclude reservations from subsequent
+headroom. Distribute recorded melt
 and abrasion by event overlap, or uniformly by elapsed time for step totals.
 Do not rerun a duration-thresholded breach on shorter trials. Keep global
 marine spread, leveling and mass wasting outside the retry loop. Reserve
@@ -175,4 +187,6 @@ means no new work, sediment demand or second silt credit. Persist boundary
 stocks before a save. If a late change invalidates an assumed continuous
 cut, reject the trial and use the fixed-geometry fallback from opening
 state. Require a final-segment deposit and forced redirection fixture to
-close with and without reload. Commit once, then advance eustasy once.
+close with and without reload. Commit erosion once.
+Repeat zero-time reconciliation for later changes through the final
+column clamps, then follow the [sea-level sequence](water.md#sea-level-and-step-order).

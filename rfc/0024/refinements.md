@@ -67,27 +67,29 @@ effect requires new wave or tidal physics, retain control and propose that separ
 (`sediment`, [#367](https://github.com/adubey/mantle-bloom/issues/367)). The present speed test retains
 15% of passing sediment at eligible nodes by default, regardless of transport capacity.
 Test a rock-equivalent adaptation of SPACE
-[Shobe et al., 2017](../0024-edge-river-channels.md#ref-shobe2017).
+[[Shobe et al., 2017]](../0024-edge-river-channels.md#ref-shobe2017).
 Both entrainment and settling act on the same physical corridor. With reach
 length L (m) and effective width wₛ (m) use area Pₛ = wₛ L, intersected with
 actual land. Apportion the strip by overlap across cells without duplication.
 Use Pₛ for the represented area below. Cell area A converts accepted volume
 to column mean only. Non-river hillslope supply enters once as Bₕ (m³/yr).
-**Bare detachment calibration.** Native demand is a cell-mean rate.
-Direct substitution into a 60 km² corridor inside a 4,000 km² cell would
-retain just 1.5% of native volume. Use an independently frozen reference
-width W₀ = A₀/L₀, where A₀ is the model reference area (62.5 km square)
-and L₀ = 62.5 km. Define R = R_native × W₀/wₛ on ordinary reaches,
-with R_native evaluated at the same physical slope, discharge and channel
-state before cover and strength. This is a proposed calibration to preserve
-native gross volume per unit **reference** length. It gives a factor 62.5
-for a 1 km corridor. Never recompute W₀ from actual grid area. A uniform
-bare segment thus supplies R_native W₀ L before caps at any resolution.
-Match native total on the reference fixture, then compare the same physical
-length across both grids. Matching every grid's native cell totals would
-violate that constraint. Report departures from native, exposure, cap hits
-and local depths on both grids. Repeat at half and twice W₀ on development
-data. Defer R3 if the conclusion depends on that calibration.
+
+Use the same [incision calibration](../0024-edge-river-channels.md#incision-calibration)
+as G2. For a 1 km ordinary corridor the local reading gives R_native,
+the reference reading 62.5 R_native. In a 4,000 km² cell with a 60 km²
+corridor the former preserves 1.5% of the native bare volume. The latter
+preserves volume per reference length. Compare both with native demand
+before cover and strength, using matched slope, discharge and channel
+state. Report exposure, limits, local depth and total supply across
+densities and half and double W₀. Defer R3 if the verdict changes
+without independent rate evidence.
+
+Persist corridor cover volume and continental share as ordinary reach
+partitions even without a managed crossing. H is volume divided by Pₛ.
+Initialize from the available parent by area. Apply the [partition
+lifecycle](material.md#local-material) through overlap, remap, retirement,
+new exposure and both save formats. In overlap the G2 strip owns its
+own subset exclusively. Never allocate a second copy to ordinary cover.
 
 For corridor cover H (m), water Q (m³/yr), incoming solid load J (m³/yr)
 and local bare demand R (m/yr) use
@@ -136,14 +138,15 @@ Use the same transfer fractions for each provenance class, mixing cover by
 available volume and preserving substrate origin. Include other cover inputs,
 consolidation, glacial stripping, rain and seismic demand in the same update.
 Scale competing withdrawals to available stock, split at exhaustion and bound
-gross removal by accessible material. Apply the slope cap to net lowering
-Eᵣ + Eₛ − D, re-solving placement, exposure and downstream load after each
+gross removal by accessible material. Limit local net lowering
+(Eᵣ + Eₛ − D)Δt to `drop_to_lowest_neighbor_m` before multiplying by
+Pₛ/A on ordinary reaches, re-solving placement, exposure and downstream load after each
 limit. Keep 0 ≤ continental cover ≤ H at every substep. Retain lake capture
 and marine spread. Define `is_river_depositing` for geology by positive net
 aggradation D > Eᵣ + Eₛ on river-sized reaches. Require no riparian boost on
 a bare incising canyon with zero upstream or lateral supply.
 
-Test bare detachment against protected reference-scale control before deposition, shielded
+Test bare detachment under both readings before deposition, shielded
 bed, rising load through zero net deposition and tagged stock exhaustion. On real
 two-dimensional meshes at densities 2 and 4 (cell area growing with the
 square of spacing) trace the same corridor and split the same length with identical Q, initial cover mass,
@@ -152,9 +155,13 @@ fixed-source outlet flux and the equilibrium J above to rounding on
 unclipped straight fixtures. On the spherical meshes require ≤1% difference
 in equilibrium outlet flux and total local supply at fixed slope and discharge.
 Include a partial-cell edge and a tributary. Compare corridor depths separately
-from grid means. Compare evolving cover, bed change and
-cumulative outlet flux with a refined solve, 1 Myr versus 10 × 100 kyr and both
-densities within 1% (1 mm height floor). Require G1–G2, paired land area,
+from grid means. For uniform evolving fixtures compare cover, bed change
+and cumulative outlet flux with a refined solve, 1 Myr versus 10 × 100 kyr
+and both densities within 1% (1 mm height floor). For varying H(s) with
+x near one, compare each grid against temporal refinement of its own
+resolved profile to the same tolerance. Report spatial error against a
+common high-resolution solution and differences between densities separately.
+Require G1–G2, paired land area,
 crust, mantle, cover and pathway totals and incremental runtime ≤ one measured
 downstream sweep. Otherwise retain current transport. Consider abrasion by
 moving grains separately only if the measured response warrants it.

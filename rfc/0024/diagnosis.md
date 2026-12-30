@@ -100,69 +100,135 @@ edits. Measure how many could remain adjacent for 1 Myr, by writer and
 relative displacement divided by initial spacing (<0.5, 0.5–1, >1). Publish
 the survival ceiling before interpreting G6.
 
-Estimate G3 and G4 background divergence with control against itself and against
-the same control with a single +1 μm perturbation to the lowest stable-key
-interior land elevation at initialization. Keep material and forcing fixed
-and document this synthetic height adjustment. Run the same scorer on both
-schedules for all seven development seeds. Publish all fourteen perturbed
-net scores and corresponding differences in lake-share regrowth. If the 95th percentile of absolute net scores reaches the proposed 25%
-threshold, treat G3 as inconclusive and revisit the metric before selection.
+### Noise controls
 
-Use the same perturbation for each G7 metric on coupled controls, including
-the 1 Myr cumulative exports and erosion, time-mean areas and relief.
-Compute the 95th percentile absolute paired fractional difference per metric
-and schedule over the seven development seeds. Freeze those noise estimates
-before comparing variants. Keep time series and endpoint results separately.
+Compare the control with an identical repeat and with two deterministic
+perturbations of opposite sign over **all** initial land cells. For each
+world seed and stable plate/cell key, use parity of the first byte of
+SHA-256 of their decimal strings joined by slashes to choose ±1 μm.
+Subtract the area-weighted mean. Perturb elevation only on a disposable
+copy, leaving material stocks and random streams unchanged. Verify the
+perturbation survives storage precision and the first terrain refresh.
+If erased, reapply once just before routing and label the run separately.
+Trace nonzero height differences and downstream changes by catchment
+after one step and at each common age. If no perturbation survives to a
+solver input, the comparison is invalid. A verified zero response is a
+measurement. Report the number of responding basins.
+
+For each metric and schedule take the largest absolute difference
+against the original over both signs and the repeat **per seed**.
+Use the nearest-rank p95 over seven development seeds, hence the maximum
+of seven. Publish all seven values alongside G3, G4 and G7. For a single
+Earth map use the maximum across the three comparisons. Freeze these
+noise estimates before scoring any candidate. For G3 use the absolute
+net score as a fraction of C. For G4 use changes in lake-share growth
+and net score in their original units. For G7 use relative differences
+on each declared time mean or integral. If G3 noise reaches 0.25, defer
+the test. Otherwise require median net score **minus** that noise ≥0.25
+at each schedule, including on validation with the frozen noise estimate.
+A raw 26% gain at 24% noise fails.
+
+### Entry to Stage 1a
+
+G0 uses the reporting log, observed opening states and disposable
+prototypes. It requires no production replacement. Measure **physical
+delivery timing** separately from reporting accuracy.
+
+1. Replay marked components at 10 and 100 kyr on the seven development
+   worlds. Compare native output to a converged offline event integration.
+   At each receiving lake and ocean mouth integrate the absolute difference
+   of cumulative arrivals over time and divide by interval length times
+   released volume. Aggregate by released volume, matching origin and
+   destination once at first settlement. Treat zero-volume cases separately.
+   Compare identical checkpoints within each interval, resolving peaks by
+   refinement until error changes by <0.1 percentage point. Include the
+   same timing metric in the noise protocol above.
+2. Require median native timing error above noise by ≥1 percentage point
+   on at least one production schedule and at least a halving of this
+   excess by the candidate, with no worsening beyond noise on the other.
+   Otherwise stop at reporting. A short-step-only intervention would need
+   a separate owner decision and a new scope.
+3. Try the cheaper prototype first. Retain the native two passes but feed
+   the overflow sweep actual onset, active rate and duration from resolved
+   events. Keep the incoming lake settlement order. Measure unresolved
+   volume explicitly. Require G1 delivery, including 16.64 h downstream
+   onset and 1% cumulative transfer and work bounds. Prefer this arm
+   if it passes. Prototype interleaving only for a demonstrated miss
+   caused by the pass boundary. If neither passes, keep native physics.
+4. Before implementing either arm run the chosen kernel on recorded
+   inputs. Include marshaling, all temperature trials and unchanged
+   work. On each schedule require p95 paired whole-step runtime ratio
+   ≤1.10, p95 accepted subdivisions ≤4,096 per component per trial,
+   <1% of spill volume degraded and no global retries. Report maxima,
+   peak memory and the resolved tail effort. Failure stops development
+   of that arm. A microbenchmark without whole-step costs is inconclusive.
+
+Hold the native loss convention fixed in the timing comparison. Separately
+cross routing with native prior-stock dry loss versus persistent class
+M. Report stored melt and overflow by wet fraction, loss contrast and
+destination. Test whether any affected release encounters unequal loss
+fractions. If they are equal throughout **and** the stock cannot later
+enter a reach with differing losses, omit M there. Otherwise keep exact
+class identity. Prefer sparse nonzero entries if they reduce measured
+memory and save cost. The persistent variant must independently meet
+G1 under subdivision, with attribution and delivery checked on forced
+fallback. Report the incremental effect before selecting it.
 
 ### Timing and surge
 
-On the seven development worlds cross native versus 1a routing with native
-versus zero surge, using identical forcing and both schedules. Include the
-short-step captures below. The native `LAKE_BREACH_EROSION_COEFFICIENT`
-is 4,000 mm/yr per connected wet cell at the sink and again at a distinct
-rim. Over the reference 62.5 km square this is about 495 m³/s equivalent
-per cell at each injection. It is an erosion calibration, never a water
-source. Track each injection, its downstream footprint, outlet demand
-before and after material limits and total applied river volume. Estimate
-the surge share by recomputing with only the surge zeroed at identical
-opening state. Report transit losses and the timing × surge interaction.
+First use the same disposable traces. Cross native and candidate delivery
+with three erosion settings, keeping water inputs fixed within each pair.
+Test native whole-call surge, surge only during actual spill, and zero
+surge. The native coefficient is 4,000 mm/yr per connected wet cell at
+the sink and again at a distinct rim, about 495 m³/s equivalent per
+injection per wet cell on the 62.5 km reference square. Its node count
+and evaporation attenuation can vary with density and step size. Report
+each source separately and repeat the first two seeds at density 2.
 
-At fixed volume, concentrating discharge reduces square-root work.
-Removing the surge can further reduce erosion and leave more area wet.
-Measure changes in receiver, release time, storage, loss, W, actual erosion
-and wet area separately. Verify the 1a time correction against a refined
-event reference. Report whether the timing-only arm changes any production
-metric beyond G7 noise. If neither schedule shows an effect, claim only
-the demonstrated short-step benefit. Retain the surge in 1a. For 1c
-compare removal on managed paths to the matching surge-on arm using the
-same predeclared candidate paths and also report the global knockout.
-Require G7 and a reduction in median absolute outlet work error against
-the refined **physical** hydrograph on both schedules. A pass establishes
-agreement with that law only. It does not establish real outburst erosion.
-Keep the surge and defer 3b if the comparison fails.
+G0 measures demand and counterfactual applied amounts from snapshots,
+including the zero-surge recomputation with identical rock availability.
+Only after the entry gate passes repeat the comparison on coupled runs
+for 1a and 1c. Track physical W separately from demand including surge,
+actual rock volumes, deposition, terminal and timing, transit loss and
+wet area. Require G7 on **total** applied erosion from 1a onward. For
+equal volume, concentrated discharge reduces square-root work. Removing
+surge can further reduce erosion and leave more wet land. Test both
+effects and their interaction. In 1c compare zero versus active-time
+surge on the same predeclared paths. Require the schedule limits plus
+reduced median absolute erosion-demand error against the refined
+physical-only law on both schedules. Report the global knockout separately.
+Failure leaves active-time surge on native paths and bars managed cuts.
+Agreement with that law alone cannot establish real outburst erosion.
 
 ### Power screen
 
-Before building 3b or committing to generated-world incision, evaluate the proposed law on the actual time-varying
-controlling edges in the seven development traces. Use a disposable offline
-calculation with 10 and 100 kyr schedules. For each G3 spilling body derive
-from connected hypsometry the sill drop needed to remove 25% of its final
-wet area at fixed bed. Include competing passes. Integrate available
-power over its observed spilling intervals, including changing slope,
-cover, strength and base, assuming no refill by sediment. Report achievable
-drop, required drop and their ratio. Mark unreachable targets as failures.
-Trace each body by overlap, counting lost lineage as zero projected gain.
+Before building 3b run both [rate interpretations](../0024-edge-river-channels.md#incision-calibration)
+with no surge on each recorded real controlling edge. Use both schedules
+and all seven development traces. From connected hypsometry compute
+the drop needed to remove 25% of each G3 spilling body's final wet area
+at fixed bed. Integrate accessible lowering over observed spill intervals
+with changing slope length, cover, strength, downstream head and competing
+passes. Omit sediment refill for this optimistic bound. Report achievable
+and required depths, their ratio, rock volumes under both laws and the
+area fraction with ratio ≥1. Count lost lineage and unreachable targets
+as zero gain.
 
-At the resulting sill heights estimate the area that could drain, capping
-each saving by its control area. Show the area share with ratio ≥1 and
-aggregate projected saving divided by C. This deliberately optimistic
-screen omits off-footprint penalties. Require positive projected savings
-in ≥6/7 and a median ≥25% on **both** schedules before proceeding to 3b.
-Repeat with the maximum G4b history for context only. If the screen fails,
-skip 3b, G4a and G4b. Continue testing 3a and persistence alone. Never
-retune the local coefficient to force the screen through. Show native
-whole-column and proposed local rock volumes at the same rate, since the
-inherited coefficient was calibrated on column totals.
+At the resulting sills estimate the area saved, capped by each control
+body's area. Sum once and divide by C. Require positive projected savings
+in ≥6/7 worlds and median saving minus frozen G3 noise ≥0.25 on both
+schedules. Repeat with synthetic initial history for context only.
+
+- If both readings fail, skip 3b and G4a–b. Continue with persistence.
+- If they disagree, record **undetermined by calibration**. Seek independent
+  paired measurements of bed lowering, active width, discharge, geology
+  and slope. Require a lower median absolute log rate error under both
+  width sensitivities on held-back positive measurements, reporting
+  zero-cut cases separately. Without discriminating evidence keep 3a.
+- If both pass, carry both through the disposable comparison. Require
+  the same G3–G4 decision under both before claiming robust improvement.
+  Select one common law for G2 and R3 before validation. Use the smaller
+  departure from observed rates where available. If tied, prefer the
+  local law and report the range. Never tune against generated lake area.
 
 ### Geometry and receivers
 
@@ -180,14 +246,20 @@ select uninspected HydroRIVERS coastal drainages with a unique mapped mouth
 and an upstream trunk point at least five nominal cell spacings inland.
 Take the first such point walking upstream along the largest drainage-area
 branch, breaking ties by reach ID. Require a unique land cell there and no
-competing reference mouth within two spacings of the outlet. Exclude basins
+competing reference mouth within two spacings of the outlet. For each
+import separately require a connected input line chain matching the trunk
+within 20 km and the mouth within 30 km **before** applying any cuts.
+Classify coverage once from source lines only. Score uncovered basins
+separately against burn-only, with no absolute success threshold. Report
+their fraction. Use a common split assignment across imports so the same
+drainage never serves as development and validation. Exclude basins
 used in historical work, tuning or named river tests. Publish versioned IDs,
 point coordinates, mapping, spacing and exclusions. Sort basins by SHA-256
 of UTF-8 `0024/<terminal HYRIV_ID>` (decimal, no padding), cycling through fixed, moving-without-incision and moving-with-incision sets. Mask entire reserved drainage areas from selection maps,
 aggregate metrics and tuning. Freeze all three sets before development. On the
 moving Earth follow the original source and outlet land cells by lineage.
 A lost or ambiguous endpoint counts as a miss for both the relevant map and
-its reported coverage. Require at least 20 eligible drainages per set and
+its reported coverage. Require at least 20 covered drainages per set per tested import and
 documented independence or defer validation. Evaluate each set once.
 
 1. Rebuild the [original line set](https://github.com/adubey/mantle-bloom/issues/1239#issuecomment-7821619403)

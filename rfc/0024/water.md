@@ -8,12 +8,14 @@ in m³. Stock fields expressed as depths use the owner's actual cell area.
 
 1. Reconcile topology, ocean mask and prior storage by lineage. Resolve a
    genuinely orphaned stock against the new connected graph. Snapshot land,
-   ice, lake, reach and retained surplus inventories. Freeze the outer ice
-   march, forcing and the unmanaged breach result for all trials.
-2. Build the hierarchy and assign each wet or dry area fraction once. Run
-   groundwater relocation on dry runoff, preserving the direct ocean term.
-   Route bare snowmelt with the dry class after relocation. Record glacier
-   supply separately. A shared boundary flux belongs to exactly one component.
+   ice, lake, reach and retained surplus inventories. Freeze forcing and the unmanaged breach result.
+2. Use RFC 0015's opening wet fraction once. Before ET or phase changes
+   require wet precipitation + ice snow + ice rain + bare snow + bare
+   rain = imposed precipitation per cell. Freeze these allocations, the
+   glacier march, dry ET, dry runoff, opening dry fraction for transit
+   loss and groundwater relocation including direct ocean supply. Route
+   bare snowmelt in the dry class after relocation. Track glacier input
+   separately. Each boundary flux belongs to one component.
 3. Partition sources and reach stocks **before** calling either native sweep.
    Mark the complete upstream and downstream closure of each timed path,
    including tributaries, receiving lakes, storage and potential reversals.
@@ -23,18 +25,25 @@ in m³. Stock fields expressed as depths use the owner's actual cell area.
    crosses it. Check disjoint ownership by source, path, event and time.
 4. Inside each trial of `_solve_lakes_self_consistent_temp`, restore both lake
    and reach opening stocks, loss shares, tags and prior temperatures from
-   the snapshot. Apply the trial temperature field. Solve marked lakes and
-   reaches in interleaved upstream order, updating evaporation, transit loss
-   and actual delivery at each event. Repartition wet/dry sources when masks
-   change. Compute updated temperatures for the next trial. Charge up to the
+   the snapshot. Apply the trial temperature field. Run the selected two-pass or interleaved
+   solve on marked components, updating evaporation, transit loss
+   and actual delivery at each event. Changing masks affect storage
+   and receivers. Never repartition the frozen sources mid-trial.
+   Compute updated temperatures for the next trial. Charge up to the
    current six complete routing trials to G7, including discarded work.
    If the convergence criterion fails, use the bounded fallback.
 5. Keep only the accepted trajectory. Combine its disjoint contributions
    with the untouched native results. Build silt inputs, source audits,
    erosion forcing, discharge and storage changes from those same transfers.
    Where incision is enabled the entire coupled trial remains private until
-   the [material update](material.md) also passes. Reconcile closing capacity
-   and inventory before eustasy, then book ocean reclassification once.
+   the [material update](material.md) also passes. Follow the
+   [outer sequence](#sea-level-and-step-order) through sea level and stats.
+
+With 100 m³ of bare snowfall fully melted locally, wetting halfway through
+cannot add another 50 m³ of wet precipitation. Count the snow once, melt
+as a transfer and zero new precipitation at wetting. Repeat with a rejected
+trial and two calls. In split calls recompute from each opening mask and
+close against the same total forcing, even if the partition changes.
 
 For the partition test, let N be all native sources, X the marked subset
 and T the inputs to the timed solve. Require T = X by source and the sum
@@ -74,13 +83,16 @@ or the same delivery again. These shares are annotations within M.
 
 ## Changes of owner
 
-Split at the instant a reach becomes lake-owned. Transfer its remaining
-stock to the lake as land settlement with no extra transit loss. Move tags
-and terminate the old reach. At exposure leave existing water with the
-lake until physically released. Initialize the new reach empty. Use the
-same rule by area for partial overlap. Test a wet–dry cycle with mixed
-stock and a reload at each transition. Apply the same ownership rule to
-an overlay reach without duplicating the surface inventory.
+Use the native whole-cell reach condition on the current state
+`~is_ocean & (lake_depth + lake_ice_m <= 1.0) & (source_targets >= 0)`
+(depths in m). Where eligible, reach stock is distinct from any shallow
+lake stock. Wet area alone transfers nothing. Split when depth exceeds
+1 m, credit the entire remaining reach and tags once as lake settlement
+without further loss, then route incoming water to the lake. On exposure
+initialize an empty reach. A lost target triggers topology reconciliation.
+Apply the same rule to local overlay stock. Test 0.99 → 1 → 1.01 → 1 m,
+partial wetting, mixed stock and reload at every transition. This cutoff
+governs routing only.
 
 A closed, capacity-limited basin can have **no** physical outlet. Give its
 unplaceable liquid a named, persistent local inventory in m³, keyed by
@@ -110,6 +122,42 @@ repeated reconciliation, forced fallback and reload. Then thaw, provide
 half-capacity and finally open a verified outlet. Recover every m³ once.
 Legacy saves have no retained stock or source tags. Persist both in both
 formats. Trace all parent writers and bound each tagged sum by its stock.
+
+## Sea level and step order
+
+From 1a share one inventory between `other_trapped_water_volume_m3`,
+`_occupied_liquid_floor` for partial ocean fill, `water_inventory_readout`
+and the glacier march's `lakes_trapped`. Include all positive lake liquid
+(even below 1 m), lake ice in water equivalent, native river, overlay
+and retained stock once each. Use physical cell areas and distribute
+extensive records over their actual footprints. Add glaciers separately
+once under existing ice conventions. Exclude all nested tags. Debit the
+same non-glacial volume from available ocean water and occupy that
+much cavity space using equivalent depth in Branch B. Version this
+change. On first opt-in from legacy state preserve every stock, report
+the formerly omitted shallow volume and recompute sea level against the
+same planetary total. Never repeat the adjustment on reload.
+
+In `step_world_progress` keep erosion, resource input capture, unloading
+faults, volcanism, resource formation, tracking, column clamps and craton
+update in order. After each geometry writer update the affected records.
+After the last writer reconcile capacity and all boundary transfers before
+`update_sea_level(partial_fill=True)`. Immediately afterwards, before stats
+or save, settle newly ocean-owned liquid and ice equivalents once at their
+named cells. Transfer only cells classified as ocean by the solved mask.
+Keep the remaining land share of spanning records. Reduce occupied volume
+and increase available ocean volume together. Recheck the partial-fill
+solution from the pre-transfer snapshot with the proposed ownership.
+Iterate masks without advancing time, applying only the final transfer
+set. Require stable ownership and G1 closure within 16 solves. A cycle or
+exhaustion rejects the step. No extra runoff, surge, work or ocean input.
+
+Thaw 5 × 10⁹ m³ of retained water over 10,000 km² into 0.5 m of liquid.
+Repeat across 1 m at fixed total with the balance in reach or retained
+stock. Require unchanged ocean residual and free cavity at fixed terrain
+through conversion, overlay routing and reload. Then drown part of the
+footprint after a final clamp. Require the exact paired credit, unchanged
+global water, no inland stocks on ocean cells and idempotent reconciliation.
 
 ## Meltwater audits
 
@@ -143,11 +191,26 @@ to exiting volume, never to the surviving stock on every subdivision.
 
 Use the same resolved hydrograph for optional river marching or explicitly
 disable that combination. Never add synthetic erosion forcing to real water.
-In 1a and 1b retain the native surge at the sink and distinct rim. Calculate
-it once per outer call using accepted spill flags and connected wet extent.
-For the native incision law integrate the square root of instantaneous
-physical accumulation plus the routed surge in matching units. Keep W
-as a separate physical diagnostic. Only 1c tests removing the surge.
+Native `breach_surge` uses `lake_component_size` (node count, about
+4× as large at density 4 versus 2 for equal area), step-scaled
+`river_evap_fraction` and whole-call forcing if `should_spill` fires even
+once. Keep that behavior only in the control. In 1a and 1b apply the
+4,000 mm/yr per wet node calibration at the sink and again at a distinct
+rim **only during verified positive physical spill**. Split on start,
+stop and wet-count change. For this synthetic signal alone fix attenuation
+at the one-year reference, independent of outer duration. Route the
+signal separately. Integrate √(physical accumulation + routed signal)
+in common rate units over each active interval, including physical flow
+alone outside it. Never take the root of an outer mean. This can increase
+native river demand and its actual rock debit. It contributes nothing
+to discharge, W, managed cutting power or managed `applied_river`.
+Book all extra native removal and sediment in the rock ledger.
+Require 1c to remove that influence throughout the managed chain,
+including upstream signal, before 3b. Compare one year of spill in
+1, 10,000 and 100,000 years of otherwise quiescent conditions. Require
+identical integrated synthetic forcing, demand and applied rock at fixed
+geometry and nonbinding limits.
+
 For equal duration the larger Q does more work. For fixed volume V over
 duration T, W = √(VT) under uniform flow. One year gives just 1% of the
 work over 10 kyr. A threshold or a superlinear discharge law could instead
