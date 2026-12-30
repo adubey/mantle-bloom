@@ -112,9 +112,9 @@ as a later change so its effects remain measurable separately.
 
 ### Delivery sequence
 
-| Stage | Decision after the relevant G0 diagnosis | Required checks before release |
+| Stage | Scope | Required checks before release |
 |---|---|---|
-| **Phase 1. Minimum Viable Solution (MVS)** | Report committed transfers, time bounds and rates where resolved | G1 reporting and G7 parity |
+| **Phase 1. Minimum Viable Solution (MVS)** | Report committed transfers, time bounds and rates where resolved | G1 fixtures, G7 parity, G0 reporting coverage |
 | 1a. Delivery | Compare slice means, timed inputs and interleaving at fixed speed. Limit surge to active spill time | Entry screen, G1 delivery, G2 paired and ice, G7 timing |
 | 1b. Speed experiment | Compare storage-dependent travel times to 1a | G1 nonlinear, G2 paired, G7 timing |
 | 1c. Erosion forcing | Test removing the erosion surge independently of timing | G0 factorial, G1, G2 paired, G7 timing |
@@ -136,6 +136,21 @@ stay unchanged through Stage 3. Record proceed, stop or revise separately
 for every row. Later stages retain all applicable invariants.
 
 ### G0. Diagnosis before implementation
+
+**Sequence after acceptance.** Freeze the control, fixtures, scorer
+and sampling plan. Build the read-only Phase 1 observer first. Run
+G1 fixtures and G7 development parity before relying on its output.
+Use those runs for G0 reporting coverage and the required startup
+comparisons. Freeze the observer, then run reserved parity and coverage
+once. Release only after the [three checks](#reporting-release) pass.
+The longer reversal history, noise panels, physical prototypes and
+Earth comparisons do not gate reporting. See the [run budget](0024/diagnosis.md#run-budget).
+
+G0 authorizes measurement only. For a native defect publish the first
+failing handoff and file a linked issue. Any repair needs a separate
+owner decision and matched before/after evidence. If one lands, freeze
+a new control, repeat affected parity and noise measurements and
+reserve fresh validation cases before scoring affected arms.
 
 Run the three diagnosis strands separately. Use offline prototypes for geometry and
 a read-only trace for timing and terrain. A strand can support a later decision
@@ -169,7 +184,8 @@ For the production comparison enable `slab_memory`, `slab_pull_enabled`,
 `slab_couplings_enabled` and `slab_flow_enabled` with `slab_f_seed=0.20` and
 `mantle_flow_multiplier=0`. Verify Stage 3 slabs initialized and the startup guard
 passes. Report a missing driver as invalid. Reproduce the historical 4× random
-mantle run only as a separate control with those four flags off and zero seeding.
+mantle run only as a separate control with `mantle_flow_multiplier=4.0`,
+those four flags off and `slab_f_seed=0`.
 Use `basin_fill=True`, `groundwater_share=0.6`, `lake_sediment_capture=True`
 and both deposition multipliers at 1 except in named ablations. Measure the full
 runoff seen by the breach screen before groundwater relocation separately from the
@@ -192,7 +208,7 @@ of G0. Publish the [control audit](0024/diagnosis.md#control-validity) and
 
 | Strand | Decision |
 |---|---|
-| [Startup and reversals](0024/diagnosis.md#startup-and-reversals) | Trace the accepted lake solve, ice, mask and reload. Correct the first failing handoff. Require a reproducible timing defect before 1a and the [surge comparison](0024/diagnosis.md#timing-and-surge) before 1c. |
+| [Startup and reversals](0024/diagnosis.md#startup-and-reversals) | Trace the accepted lake solve, ice, mask and reload. Identify and document the first failing handoff. Require a reproducible timing defect before 1a and the [surge comparison](0024/diagnosis.md#timing-and-surge) before 1c. |
 | [Geometry and receivers](0024/diagnosis.md#geometry-and-receivers) | Compare C and D at fixed receivers, then vary receivers alone. Prefer D among G5 development passes if it preserves as many destinations and ≥85% of C's area benefit. Reserve disjoint uninspected drainage basins for G5. |
 | [Regrowth and terrain](0024/diagnosis.md#regrowth-and-terrain-provenance) | Separate runoff, pass closure and newly created pits. Only test gradual cutting where existing outlets fail to progress under positive supply. |
 
@@ -211,7 +227,14 @@ buffer. No new solve, mutation of solver objects, reordering, feedback,
 RNG draw or change to a reduction. Build the summary outside the loop
 from the accepted buffer alone. Discard other trials. The buffer and
 summary are the only new outputs. With logging off allocate neither.
-An independent offline replay checks the observations. Neither output
+An independent offline replay checks the observations.
+Limit all reporting allocations together to 128 MiB per active call,
+including key tables, staging and summaries. Stream ordered chunks to
+trial-local scratch, discard rejected trials and publish the accepted
+stream atomically. Limit scratch to 2 GiB per call. Include I/O in G7.
+On exhaustion or write failure invalidate the whole report, discard all
+partial output and finish the native solve unchanged. Fail the reporting
+gate for any such run. Force each limit in a parity test. Neither output
 enters the world, caches, old trace or save. Charge both to G7.
 
 | Field | Rule |
@@ -228,11 +251,13 @@ column in one accepted `solve_lakes_prognostic` call. Start with
 `lake_opening_column` after the opening cap handoff. Copy closing values
 before `advance_lake_ice` and the in-place phase rewrite. Reconcile cap
 transfers, snowfall, subsequent ice partition, sea level and between-call
-remaps separately in the startup study. They cannot enter this balance.
+remaps separately in the startup study. This within-solve account cannot
+establish conservation across a world step.
 
-In `hydrology.compute_hydrology` reuse the `trace_node_ids` construction
-(surface key and plate ID) independently of the legacy trace switch.
-Pass the read-only mapping to the observer. Key a leaf by its sink cell,
+In `hydrology.compute_hydrology` build a separate local read-only
+`observer_node_ids` from surface key and plate ID in gather order.
+Keep `trace_node_ids` and cached `lake_trace_node_ids` under the legacy
+switch alone. Never cache the observer mapping. Key a leaf by its sink cell,
 requiring unique keys within the solve. Use explicit fixture keys in
 standalone tests. Fail identity coverage on collisions. Intern each
 sorted set of leaf keys once. Reference it by ID plus an activation
@@ -298,39 +323,93 @@ routing, with separate totals for the following accounts.
   other mask reclassifications outside both transfer totals. Retain
   unmatched origins until their actual disposition is known.
 
-Independently balance each body over its lifetime. Opening storage plus
-supply and credits minus debits and net evaporative and sublimation losses
-must equal closing storage. Use actual changes in charged losses on
-repeated passes. At splits and merges carry the same cell stocks across
-the boundary without inventing a spill. Balance pending, deferred and
-held volumes as separate temporary owners. Match each sending debit
-to one credit or closing balance, including any held amount rerouted
-more than once. Require empty transit accounts after successful settlement.
+**Body accounting in m³.** For each lifetime compute the signed raw
+residual R = opening + supply + credits − debits − net losses − closing.
+Use changes in charged losses on repeated passes. Carry actual cell
+stocks between lifetimes on a split or merge. Balance pending, deferred
+and held accounts separately. Require empty transit accounts at successful
+settlement and one receiving credit or closing balance per debit.
 
-**Observation error.** Preserve the signed native residual. Capture
-the target volume returned by `_integrate_body_volume` and the area
-integral of the depths actually written. Record target minus written
-as a separate signed term on each update. A positive term explains
-that much missing storage. Sum these terms over each lifetime. Measure
-the residual independently from the postings and stocks, never using
-the residual itself as a correction.
+For each update capture the native values before and after the depth
+write. Let A be available water including restored prior losses. Let
+(V, L, O, h) be the returned volume, booked loss, overflow and level.
+Let S be the area integral of written depth. Preserve two signed terms.
 
-For a flat cell bound level round-off by area times the sum of one
-floating-point spacing at each of bed and solved level, plus rounding
-of the depth and volume products. For multiple cells propagate the
-recorded inverse bracket and floating-point spacings through each
-monotone depth curve, summing area-weighted upper and lower deviations.
-Bound reduction error separately against a high-precision sum. Use the
-actual storage precision. A missing error bound is **unexplained**.
-Compare against an unmodified control and independent fixtures. A leak,
-wrong recipient or excess residual reproduced in control is a G0 solver
-finding with its own issue. Preserve it visibly. It blocks physical use
-of that case, but a faithful observer can pass. A changed stock, missing
-posting, hidden discrepancy or unexplained observer difference fails G1.
+    integration residual = A − V − L − O
+    write-back residual  = V − S
+
+Compute R independently of those terms. Require
+|R − Σ(integration residual + write-back residual)| ≤ ε per lifetime,
+where ε = 10⁻⁹ × max(1 m³, gross throughput, opening stock). Include
+the signed sum of measured input accumulation and reduction rounding
+if needed, itemized separately against a high-precision sum of the
+same operands. Never use R as a correction. Require each native amount
+and residual reproduced to ε or better. For the 400 m³ fixture ε is
+4 × 10⁻⁷ m³ **on the difference**, while R remains +0.0001374341 m³.
+Keep the raw residual and the following physical checks visible.
+
+**Independent numerical checks.** Use a read-only offline calculation
+on the captured operands. No additional level solve or Rust search
+state is needed. Compare V and S at fixed h. Bound only arithmetic
+rounding in their conversions, using outward rounding at each operation
+in the actual precision, including casts, fused operations and reduction
+order. Enclose alternative floating-point branches at a threshold.
+Use the sum of both absolute conversion bounds as B in |V − S| ≤ B.
+
+- For a flat cell include rounding of the analytic level construction
+  (area times the level uncertainty) and the subtraction of bed from
+  level, clipping and area product.
+- For one cell with relief include the returned-volume and level
+  formulas from the same solved wet fraction, then the independent
+  piecewise depth write. Capture the scalar fraction where used.
+- For multiple cells compare both implementations of mean depth at
+  the returned level against a high-precision area sum, including
+  glacier exclusions. Do not include root-finding tolerance in B.
+
+Separately evaluate loss E(h) using the unscaled wet-area rates in
+`_loss_by_node`, including shallow boost, sublimation and slice duration.
+Report L − E(h) and V + E(h) + O − A. Below cap, Rust can absorb level
+error into L even with zero integration residual. For a smooth interior
+multi-cell solution with positive slope J = d(V + E)/dh and wet area U,
+compare the absolute equation discrepancy to
+
+    J × max(level_floor, _LEVEL_SOLVE_STORAGE_TOLERANCE × max(1 m³, V) / U)
+
+plus the evaluated arithmetic bound. Use the native level floor of eight
+binary64 epsilons times the largest of 1 m and absolute finite endpoint
+levels. This is a diagnostic scale from the stopping test, not certified
+head precision. At dry limits report unmet potential loss separately.
+At cap check the actual surplus equation. Flag nonpositive slopes,
+zero U, discontinuities and missing bounds for independent diagnosis.
+Never broaden the opening-cap test by an inverse-solver tolerance.
+
+A physical error or excess residual reproduced in the unmodified
+control is a G0 finding. It prevents physical certification of that
+case. A faithful observer can still pass G1. Changed state, missing
+postings, hidden discrepancies and unexplained observer error fail G1.
 
 **Clock.** Keep every pass index and actual parent slice interval.
 Flushes add no elapsed time. A settled remainder spans its whole duration.
 Only explicit boundary actions outside the slice have timestamps alone.
+
+**Input timing limits the physical summary.** Before the lake solve,
+`compute_hydrology` divides settled runoff, melt and prior river water
+by the outer duration. Record that averaging boundary with each input.
+A uniform rate in the resulting array proves no within-call uniformity.
+Track the interval supported by the original supply or by independent
+reach evidence. A truly constant supply requires proof of steady input,
+equilibrium opening stock, invariant routing and losses along the path.
+
+Propagate timing uncertainty through mixing, storage, holds and downstream
+credits. Without independently separable shares use the enclosing interval
+of all possible contributing inputs and releases, bounded below by known
+causal constraints. When only a call total is supported, aggregate once
+over the call. Withhold narrower physical bounds and active rates even
+if every native slice has equal postings. For previously stored water
+distinguish unknown age from the time of its present release. Publish
+posting bounds and physical bounds separately. Carry the latter through
+arrival, work and coverage tests. Never feed an inferred hydrograph back
+into the simulation.
 
 Wait for settlement before publishing any rates. Group by accepted call,
 slice, sending body lifetime, outlet and recipient. Use one aggregate
@@ -339,7 +418,9 @@ rates per posting. Require all of the following for a full-slice rate.
 
 1. Compare opening storage **before the first pass**, after any opening
    displacement, to capacity at that same cap. Require absolute difference
-   no larger than the certified storage rounding bound above. Exclude
+   no larger than a fresh arithmetic bound on opening storage and cap
+   capacity evaluated at the known cap level. Uncertain head or capacity
+   cannot establish a full opening. Exclude
    any identifiable opening excess. Withhold the rate for mixed opening
    dumps and ongoing supply. Do not manufacture a split from their sum.
 2. Require stable membership, cap, recipient and outlet and positive
@@ -520,11 +601,14 @@ on development cases. No hourly loop across geological time is authorized.
 **Work and timing.** The physical output `discharge_m3_s` remains
 delivered volume divided by elapsed seconds. Integrate W = ∫√Q dt for
 each reach after losses and at each actual spill edge before downstream
-loss. At constant slope and exposure the equivalent square-root forcing
+loss. On a moving sill keep this diagnostic separate from the
+[throughflow that can cut it](0024/material.md#water-released-by-cutting).
+At constant slope and exposure the equivalent square-root forcing
 is (W/Δ)². With Q in m³/s and time in seconds W has units m³ᐟ² s¹ᐟ².
 W is an integrated erosion forcing. It has no energy or water balance.
 Dividing by elapsed seconds and squaring recovers an equivalent m³/s
-for the square-root term only. In segments of fixed slope and exposure
+for the square-root term only. On managed sills use the integral
+of √Q_drive for this conversion. In segments of fixed slope and exposure
 without surge, pass this equivalent to the `discharge_m3_s` argument of
 `stream_power_demand_m` and zero to `breach_surge_accum`. The function
 converts to reference m/yr then applies `RIVER_FLOW_EXPONENT = 0.5`.
@@ -658,7 +742,7 @@ production wrappers require Rust. Reuse existing Python routing comparisons.
 
 | Work | Existing code to exercise or change | Tests under `backend/unit_tests/` |
 |---|---|---|
-| Phase 1 observations | `hydroclimate/lakes.py` in `solve_lakes_prognostic`, `_receive_displaced_opening_water`, `_export_orphaned_storage`, `_empty_lake_solve_result`, `_settle_prognostic_slice`, `_advance_prognostic_body`, `_release_broken_cycles`, `_deliver_surplus_to_owner`, `_reroute_final_surplus`, `_export_final_surplus` and `_export_at_node`. Pass `trace_node_ids` from `hydroclimate/hydrology.py` and emit after its `_solve_lakes_self_consistent_temp`, before the phase rewrite. | `test_lakes.py`, `test_hydrology_world.py` |
+| Phase 1 observations | `hydroclimate/lakes.py` in `solve_lakes_prognostic`, `_receive_displaced_opening_water`, `_export_orphaned_storage`, `_empty_lake_solve_result`, `_settle_prognostic_slice`, `_advance_prognostic_body`, `_release_broken_cycles`, `_deliver_surplus_to_owner`, `_reroute_final_surplus`, `_export_final_surplus` and `_export_at_node`. Pass local `observer_node_ids` from `hydroclimate/hydrology.py` and emit after its `_solve_lakes_self_consistent_temp`, before the phase rewrite. | `test_lakes.py`, `test_hydrology_world.py` |
 | Generation and cell provenance | `world.finish_generation`, `synthetic_relief.drain_land`, `basin_fill.fill_overflowing_basins`, `initial_terrain.initialize_river_channels`, `gaps.py`, `quad_tectonics._open_rift` | `test_basin_fill.py`, new writer trace |
 | Crossings | New table and resolver, `hydroclimate/breaching.channel_passage_elevation`, `interface_pass_elevation`, `least_climb_to_ocean`, `breach_depressions`, `hydroclimate/hydrology._lake_interface_pass`, `_spill_path`, `hydroclimate/river_substeps.py`, `hydro_inspector.py` | `test_breaching.py`, `test_river_substeps.py`, new connected-valley fixtures |
 | Catchment and water | `hydroclimate/hydrology.compute_hydrology`, `_solve_lakes_self_consistent_temp`, `hydroclimate/hydrology_routing._downhill_flow_target`, `_compute_flow_direction`, `route_river_reservoirs`, `hydroclimate/lakes.build_lake_hierarchy`, `_catchment_roots`, `_acyclic_spill_outlets`, `_export_orphaned_storage`, `solve_lakes_prognostic`, `hydroclimate/groundwater.py` | `test_hydrology_routing.py`, `test_hydrology_world.py`, `test_lakes.py`, Python/Rust parity via `hydroclimate/_routing_rust.py`, `hydroclimate/_lakes_rust.py`, `hydroclimate/_spill_path_rust.py` and `backend/rust/` |
@@ -714,12 +798,13 @@ and [API units](../docs/api-reference.md) with implementation.
 
 ### Reporting release
 
-These three checks govern Phase 1. They have not run. Reporting can
-establish a time bound even if the native solve cannot resolve onset.
+These three checks govern Phase 1. They have not run. Only original
+controls and passive observation enter them. Measure time bounds
+separately for accounting entries and physical transfers.
 
 - [ ] **G0 — coverage.** On each development seed also run the first 100 kyr
       interval at the shipped 1,000 yr slice setting in resolve mode.
-      Include its bound widths, unresolved fractions and parity. Publish the [startup comparisons](0024/diagnosis.md#startup-and-reversals),
+      Include its bound widths, unresolved fractions and parity. Publish the required [startup subset](0024/diagnosis.md#startup-and-reversals),
       replay settings, failures or negative results and trace overhead.
       By schedule and hop mechanism report posted, verified and unresolved
       volumes separately, unknown outlet and
@@ -729,7 +814,10 @@ establish a time bound even if the native solve cannot resolve onset.
       zero-volume groups as empty. Require bounds and an explicit
       disposition for every transfer. Any unknown on an independently
       identifiable outlet or recipient fails. Unresolved cases cannot
-      support hydraulic or timing claims. Insufficient coverage under
+      support hydraulic or timing claims. Require [certified destination
+      coverage](0024/diagnosis.md#destination-coverage) ≥90% by volume on
+      each generated cohort and schedule. Below that, withhold release
+      and report only the diagnostic log. Insufficient coverage under
       the [timing test](0024/diagnosis.md#entry-to-stage-1a) stops 1a.
 - [ ] **G1 — reporting.** Require the [three accounts and body balances](#reporting-contract)
       to reproduce the control, including its signed residuals. Bound
@@ -741,11 +829,13 @@ establish a time bound even if the native solve cannot resolve onset.
       as in aggregate so a sub-floor event cannot disappear in tolerance.
 - [ ] **G7 — parity.** Run the seven development seeds then frozen
       24101–24107 on both schedules and the G0 startup saves at their
-      specified steps. Include the shipped-slice replay above.
+      required reporting steps only. Include the shipped-slice replay above.
       Compare diagnostic off and on separately to the
       unmodified solver after each call and reload. Require identical
       physical fields, RNG state, inventories, cached outputs and legacy
-      trace. Never serialize the log. Apply [cost limits](#fallback-ladder-cost-and-saves)
+      trace. Test all four combinations of legacy trace and observer,
+      matching each to its own legacy control in the fixtures. Keep the
+      log out of the save. Never score W against volume tolerances. Apply [cost limits](#fallback-ladder-cost-and-saves)
       with logging on, including emission. With logging off require no
       log allocation and median overhead within the largest absolute
       paired control-repeat difference on the same machine.
@@ -760,7 +850,11 @@ establish a time bound even if the native solve cannot resolve onset.
 | Concurrent posts | Same full body and outlet export 3,600 and 7,200 m³ in two passes over one hour from proven steady supplies. Require two postings and one 3 m³/s rate. Withhold that rate if either onset is unknown. |
 | Capped sibling pair at 1 and 4 slices | Extend `test_capped_pair_delivers_its_surplus_once_to_the_parent_outlet_owner` with a distinct parent rim. Each handoff exports once at that rim to node 4, totaling 10¹⁵ m³. No hydraulic child → 4 edge. Check sibling transfers separately. |
 | Merged sender | Repeat with body 5 over cells 2 and 3 at −200 m above a −300 m saddle. Permute children. Require the same pooled sender, unknown leaf, parent outlet and volume even if the legacy representative changes. |
-| Split during hold | Extend `test_capped_pair_surplus_returns_to_the_flush_when_the_capped_body_splits`. Match each hold to one unbooked release and deferred receipt. No extra native internal credit. |
+| Hold escalation | Keep `test_capped_pair_surplus_returns_to_the_flush_when_the_capped_body_splits` for escalation. Require the below-saddle parent to stay inactive and zero broken-cycle releases. |
+| Broken hold | Seed a 7 m³ `_CycleSurplus` on an active merged sender. Replace it by its children with a surviving receiver and room to spare. Call `_release_broken_cycles` and the next flush. Require exactly one release, one 7 m³ deferred receipt, no internal increment and no second release. Suppressing the observation must fail. |
+| River clock | Drain 1,000 m³ of prior stock with τ = 1 yr into a full lossless lake for 100 yr. Compare genuinely steady 10 m³/yr. Both post about 500 m³ per 50 yr slice. Only the steady case can certify that rate. The recession delivers ≈1.93 × 10⁻¹⁹ m³ in the second half. Without finer evidence require call-wide physical bounds, including downstream. |
+| Relief and evaporation | Test a partly wet one-cell quadratic and two unequal cells with evaporation, including an uncapped root and an early-converged level below the rim. Check both signed terms and the independently evaluated loss. Require finite arithmetic bounds and no false full-slice classification. Perturb loss alone to verify detection. |
+| Buffer limits | Force memory exhaustion, scratch exhaustion and I/O failure separately. Require explicit invalidation, no partial report and identical simulation state. |
 | Glacier displacement | Move 6 m³ from cell 0 via 1 to lake cell 2 at opening. Require one reclassification, no crossing and zero internal or external posting. Repeat after a rejected trial. |
 | Exceptional exports | Force a sub-floor amount, a capped cycle break, a valid closed-root sink and an invalid final index. Check mechanism, disposition, no physical crossing and indexed versus total volume separately. |
 | Empty forest and ordinary orphans | Mix land and ocean origins. Check depth × area per origin, ocean subset, absent crossing, zero years, empty arrays and a second reconciliation. |
@@ -845,7 +939,8 @@ before one reserved comparison. Publish failures too.
       on each affected pathway from 3a and on R3 corridors.
 
       For powered cuts in 3b and Stage 4 include the changing-capacity, finite-strip, ice-load
-      and exhaustion tests. Require local depth, placement and integrated
+      and exhaustion tests. Verify vanishing incision with vanishing
+      throughflow under both rate laws. Require local depth, placement and integrated
       work within 1% of the analytic or refined solution on each schedule.
       For each managed cut reconcile P X to its unique accepted river volume,
       provenance and destination. Test internal and skipped rims, ownership
@@ -862,13 +957,14 @@ before one reserved comparison. Publish failures too.
 
 - [ ] **G3 — generated response.** Report persistence alone. For Stage 4 require
       the selected arm, including persistence alone, to achieve positive **net** reduction (C − T − P)/C
-      in ≥6/7 worlds and median net reduction **minus frozen noise** ≥25%
+      in ≥6/7 worlds and median of the **paired per-seed margins** ≥25%
       at 1 Myr on **each** of
       the 10 and 100 kyr schedules. Apply separately on development and reserved
       seeds. For powered arms on development repeat the frozen G3 and G4 decisions at 50 and
       200 m strip widths. Require both to agree with 100 m. Apply the [noise protocol](0024/diagnosis.md#noise-controls).
-      Publish all seven differences and their maximum (nearest-rank p95)
-      for G3, G4 and G7. Defer G3 at noise ≥25%. Report total area and closed-basin changes without a global quota.
+      Publish all seven differences, median, IQR and maximum for G3,
+      G4 and G7. Defer G3 at median noise ≥25% or unresolved outlier
+      dependence. Report total area and closed-basin changes without a global quota.
 
 - [ ] **G4 — cause.** Compare G4a against persistence, then G4b against G4a.
       Require the chosen arm to pass G3 against shipped fill and reduce regrowth
@@ -881,7 +977,7 @@ before one reserved comparison. Publish failures too.
       and G4b to G4a. Add a mechanism only if on **each** schedule its
       median net reduction improves and its median lake-share regrowth
       decreases versus the immediate predecessor beyond the corresponding
-      control perturbation (p95 absolute difference). If persistence
+      control perturbation (paired median absolute difference). If persistence
       improves regrowth by 70% and G4a by 55%, reject G4a and skip G4b.
       Prefer the simplest passing arm. If none pass retain shipped fill.
       Lock the sequence before validation. A failed validation defers the
@@ -967,7 +1063,8 @@ before one reserved comparison. Publish failures too.
       larger magnitude, with two zeros agreeing exactly.
 
       For 1a, 1b and 1c compare each generated cohort with its matched
-      control on each schedule. Use time means of the same ten 100 kyr
+      control on each schedule. Isolate [inventory effects](0024/water.md#sea-level-and-step-order)
+      before interpreting the paired timing difference. Use time means of the same ten 100 kyr
       endpoints for areas and p95 minus p5 land elevation. Use integrated
       export and erosion over 1 Myr. Require median absolute paired
       differences ≤5% in land area, relief and cumulative river erosion
@@ -993,13 +1090,14 @@ Tighter Earth calibration is follow-up work.
 
 | Observation in the same diagnostics | Consequence |
 |---|---|
-| On generated terrain every testable physical destination agrees with independent reconstruction on both schedules, with no unexplained transfers or uncovered cases | Reject the proposed generated routing defect for this cohort. Publish the negative result. Pursue only independently demonstrated reporting, timing or terrain defects. Earth scores cannot substitute for that evidence. |
+| On generated terrain coverage reaches 90% on both schedules and all certified destinations agree with the frozen G0 reconstruction | Reject a routing mismatch for the certified subset only. Require 100% coverage to extend the negative result to the cohort. Publish the negative result. Pursue only independently demonstrated reporting, timing or terrain defects. Earth scores cannot substitute for that evidence. |
 | The native and diagnostic totals agree but a known owner, transfer or parent interval is lost | Fail reporting. Repair the observation point and repeat the independent fixture. |
-| Timing coverage is inadequate or a volume-only change improves the timing score | Withhold any timing conclusion and stop 1a pending a valid comparison. |
+| Physical coverage falls below 90% | Withhold the physical summary and report the shortfall. Keep the posting log diagnostic only. |
+| Timing coverage falls below the independent 95% threshold or a volume-only change improves the timing score | Withhold any timing conclusion and stop 1a pending a valid comparison. |
 | The simpler node passage keeps destinations and meets the G0 comparison | Edge identity adds insufficient value. Use D for that scope. |
 | Correcting the rim changes little at fixed forcing, but receiver choice moves whole basins | Reject a sill explanation there. Trace catchment assignment before changing incision. |
 | New pits or rain explain regrowth while existing outlets remain open | Stop accumulating cuts as a general cure. Address the attributed writer or forcing. |
-| Call-locked drops vanish when ice and masks are fixed, with the same spill chain | Reject one-hop-per-call propagation as the cause of those drops. Correct the state handoff. |
+| Call-locked drops vanish when ice and masks are fixed, with the same spill chain | Reject one-hop-per-call propagation as the cause of those drops. Document the failing handoff and open a separate issue. |
 | Lowering a sill requires deleting sediment, or disconnected valleys must share water | Reject that mechanism. Keep the native result until there is a conservative connected alternative. |
 | With caps inactive and equal duration, a trickle cuts as deeply as a flood, or changing width changes the implied rock debit without changing the ledger | Reject the gorge rule. Recheck the forcing integral and volume conversion before calibration. |
 | Realistic delivery occurs only with v2's artificial transfers or ice replacement | Limit the claim to map preparation. Do not enable it in the evolving model. |

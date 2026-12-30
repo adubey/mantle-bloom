@@ -24,15 +24,22 @@ net change of terrain.
 
 For pure translation F_open = F_prev + U_owner. In `volcanism.py`
 use the applied surface proxy lava_m = max(ΔZ, 0) on erupting cells.
-Assume uniform lava cover. Move F by U + lava_m with U = ΔZ − lava_m.
-Intrusive-only motion has lava_m = 0 and U = ΔZ. The crustal backing
-ΔHc already supports the rise. Never subtract it as surface thickness.
-For ΔZ = 300 m, ΔHc = 1,800 m and initial relief 30 m require F to rise
-300 m with relief unchanged. Lava stays crust. Apply the surface proxy per partition up to available cover.
-Book the sum once through `mobile_cover.end` as volcanic burial,
-moving the corresponding continental shares into local substrate.
-Reconcile the backing separately. Test a
-partly sealed strip and an intrusive-only uplift separately.
+For an erupting cell set F_open = F_prev + ΔZ. A uniform blanket
+preserves relief, a simplification distinct from preferential sediment
+infill. Intrusive uplift alone translates the frame without sealing
+cover. Crustal backing already supports the rise. For ΔZ = 300 m,
+ΔHc = 1,800 m and initial relief 30 m require F to rise 300 m with
+relief unchanged. Lava stays crust.
+
+Use the native seal fraction
+s = clip(lava_m / `mobile_cover.VOLCANIC_SEAL_THICKNESS_M`, 0, 1)
+with the existing 20 m scale. Transfer fraction s of **each** local
+cover volume and its continental component into local substrate.
+Reconcile those sums against the single `mobile_cover.end` call for
+`volcanic_buried_m3`. Never debit twice. Test 10 m of lava over 200 m
+and 5 m of cover. Require 100 m and 2.5 m sealed respectively, matching
+the native area-weighted totals and tags. Test zero and full sealing.
+
 For cap trimming use actual clipped changes and the traced material fate.
 If displacement and replacement cannot be separated, retire the record
 before solving. Check translation on unequal moving plates, owner swap,
@@ -160,20 +167,46 @@ records under motion without inventing a transfer.
 
 ## Water released by cutting
 
-While full, a lake with time-dependent
-capacity C(t) spills at net supply minus dC/dt. At negative surplus stop
-spilling and integrate free volume. Recompute C from connected hypsometry
-including changing bed and area. Solve Q, work, cut and capacity together
-on private copies with time refinement. Use the first continuous physical
-solution from zero incremental cut. Treat ambiguous or nonconvergent
-feedback as an exhausted solve. Debit declining storage during the segment,
-including the final one. Never queue it as a cap flush. For a full 1,000 km²
-lake with fixed area and bed, prescribe 1 m linear sill retreat over T
-seconds. At constant net supply I require discharge I + 10⁹/T m³/s, extra
-delivery of 1 km³ at the sill and work T√(I + 10⁹/T). Check both schedules,
-including a change ending exactly at the outer boundary and a downstream
-reach with finite travel time. If W uses seconds, convert the elapsed
-factor to Myr once before evaluating the erosion coefficient.
+Distinguish water leaving the lake from water that can drive the cut.
+Use seconds, m³ and m³/s throughout the water solve. Let I be incoming
+supply minus withdrawals **before** capacity changes. At a full outlet
+let Ċ₀ be the instantaneous signed change of capacity with that outlet's
+own cut frozen. Compute available throughflow first.
+
+    Q_drive = max(0, min(I, I − Ċ₀))
+    r = accepted lowering rate from Q_drive at the current slope
+    Q_out = max(0, I − dC/dt) including the accepted cut
+
+For a fixed bed apart from that outlet, dC/dt = Ċ₀ − A_wet r.
+Require lowering not to increase capacity in this segment. Rebuild
+on a controller change. If not full, stop cutting and spilling and
+integrate free storage until contact. At I ≤ 0 no self-cut is possible.
+An externally shrinking capacity can still displace water. When
+I − dC/dt < 0 leave the rim and integrate the deficit. Split at zero,
+exhaustion, competing outlets and changes of head. Use the actual
+connected volume curve, including bed and area changes.
+
+Only Q_drive powers this sill. Route **all** Q_out downstream, including
+storage release. Report ∫√Q_out dt and ∫√Q_drive dt separately. Never
+recycle the cut's own release into its instantaneous demand. In a
+cascade, discharge delivered from upstream counts as incoming supply
+at a distinct lower sill, even when it came from released storage.
+Track its origin through settlement. Require a strictly downstream
+order so none of it can power the cut that released it.
+At a pooled or reversing path without a unique upstream order stop
+managed cutting until the topology is resolved. This conservative
+choice leaves self-accelerating breach physics outside 3b.
+
+For a full 1,000 km² lake prescribe 1 m linear sill retreat over T
+seconds with steady I ≥ 0. Require Q_out = I + 10⁹/T, one extra km³
+delivered, physical work T√Q_out and potential cutting work T√I.
+Use prescribed motion alone here. Separately test a free sill with
+fixed coefficients r = α√Q_drive, Ċ₀ = 0. At I = 0 require r = 0.
+Reduce I by 100× and require a tenfold rate decrease with caps off,
+even on a 100,000 km² lake under both calibrations. Test I < 0 with
+and without imposed motion. Check both schedules, a final-segment
+change, downstream lag, reload and exact storage debit. Require the
+free lowering rate to approach zero as supply goes to zero.
 
 ## Local solve and outer placement
 

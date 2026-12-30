@@ -76,12 +76,83 @@ interpreted as six physical releases.
 
 ## Required measurements
 
+### Run budget
+
+Plan serial worker-hours from **20 s per outer call** as a budgeting
+assumption. [Historical timings](../../analysis/issue811/README.md)
+range from about 5 to 55 s across settings and saves. These are
+estimates before setup, generation and I/O. Time the first ten calls
+of each schedule, record peak memory and revise estimates before
+scaling up. Use the compute budget and reuse matching trajectories.
+
+| Work | Calls before reuse | Hours | Required for reporting |
+|---|---:|---:|---|
+| Parity, 14 worlds × (100 + 10) × control/off/on | 4,620 | 25.7 | Yes |
+| Shipped setting, 7 worlds × one 100 kyr call × 3 | 21 | 0.12 | Yes |
+| Startup, 4 saves × (48 hourly + 2 daily + 10 fine + 1 coarse) × 3 | 732 | 4.07 | Yes |
+| Timing repeats, 2 checkpoints × 2 schedules × 3 arms × 2 extra runs | 24 | 0.13 | Yes |
+| Reversal history, 12 starts × (120 + 12) per revision | 1,584 | 8.8 | No |
+| Noise, 7 seeds × 110 × 4 trajectories × 2 panels per cohort | 6,160 | 34.2 | No |
+| Surge pilot, 2 seeds × 2 grids × 110 × 2 settings | 880 | 4.89 | No |
+| Earth comparison, 4 arms × (4 + 2 + 110) per import | 464 | 2.58 | No |
+
+Reporting totals 5,397 calls or about 30 worker-hours at that rate.
+Time three paired repetitions of the first call at each step size on
+the first development seed and first mature #811 save, counting the
+original pass once. Use fixture tests for switch combinations. Report
+additional offline validation cost separately. Price the full factorial,
+warm-ups, geometry imports and sensitivity runs from the pilot before
+scheduling them. No review or proposal edit runs this campaign.
+
+### Destination coverage
+
+For #935 and #1274, freeze this diagnostic rule before examining
+output. On the unmodified terrain independently enumerate neighboring
+passes from native elevation, notch and ice inputs. Use an independent
+priority queue from the sending pool to minimize the maximum pass
+height on paths to a different pool or the ocean. Stop at the first
+receiving water. Require pass height no higher than sending head and
+positive head drop. For a dry exit follow strictly descending native
+surface slopes to first settlement, reconstructing the steepest slope
+from elevation difference and distance. Preserve a closed destination
+where no escape exists. Treat unequal destinations at tied cost,
+ambiguous head order, cycles and changing topology without separable
+volumes as unknown. Use stable keys to order equivalent paths only.
+This fixed diagnostic uses no imported cuts, Stage 2 storage changes,
+display paths or logged targets as ground truth.
+
+Measure separately by cohort and schedule. Freeze the denominator
+from the control. Report (a) independently certified volume divided
+by **all positive native posted volume**, showing repeated visits, and
+(b) coverage of distinct candidate hydraulic transfers. For (b) count
+one sender-to-first-receiver amount per origin and supported time
+window. Join duplicate credits, holds, returns and reissues. Exclude
+only proven nonhydraulic actions such as mask changes. For ambiguous
+pooled groups include an upper bound of opening volume plus new inputs
+and outside credits once, without internal recirculation. Count a
+missing expected transfer from the independent reconstruction as
+uncovered. Publish all exclusions, raw totals and bounds.
+
+Require ≥90% by volume on (b) in development and reserved reporting
+cohorts separately at each schedule. This proposed utility floor allows
+at most one tenth of potential flow to remain unclassified. The raw
+posting fraction (a) is diagnostic because traversal order changes
+its denominator. A zero denominator is inconclusive. Certification
+requires a verified directed crossing and independently identifiable
+first recipient. Count genuine routing disagreements as known
+disagreements, never matches. Publish counts and volumes of every
+mismatch and ambiguous group. Even one disagreement prevents rejecting
+the routing hypothesis. At 90–100% coverage with no disagreement limit
+the negative result to the certified fraction. Timing has a separate,
+stricter threshold. Report coverage on historical starts without
+pooling them into the release denominator.
+
 ### Control validity
 
 (`budgets`). The [#1285 rock audit](../../analysis/issue1285/README.md#the-rock-residual)
 found relative residuals of 10⁻⁵ to 2 × 10⁻⁵ on some controls and 2.185 × 10⁻⁴ on
-seed 204924154, step 10, while cohort B closed to rounding. Before comparing any
-variant, record the old and G2 definitions side by side on that seed and the seven
+seed 204924154, step 10, while cohort B closed to rounding. Before comparing physical
+variants, record the old and G2 definitions side by side on that seed and the seven
 development controls, at 10 and 100 kyr to 1 Myr. Reconcile terminal lake silt,
 knob transfers and roundoff by pathway. Track unexplained control residuals
 under **Reconcile the #1285 live rock residual** at acceptance. Audit
@@ -128,21 +199,24 @@ not convergence to a population percentile.
 
 For each metric and schedule take the largest absolute difference
 against the original over both signs and the repeat **per seed**.
-Use the nearest-rank p95 over seven development seeds, hence the maximum
-of seven. Publish all seven values alongside G3, G4 and G7. For a single
-Earth map use the maximum across the three comparisons. Freeze these
-noise estimates before scoring any candidate. For G3 use the absolute
-net score as a fraction of C. For G4 use changes in lake-share growth
-and net score in their original units. For G7 use relative differences
-on each declared time mean or integral.
+Freeze noise by seed and schedule from controls alone before unblinding
+candidate scores. Run the same fixed procedure on reserved controls
+after choices are locked. Report all seven, median, interquartile
+range and maximum (nearest-rank p95). For one Earth map use the maximum
+of the three comparisons. In cohort-level timing, G4 and G7 comparisons
+use median seed noise in the units of the corresponding score, time
+mean or integral.
 
-For G3 a quarter of spilling area is the proposed minimum gain worth
-changing generated terrain. It is a design threshold, not a measured
-natural constant. If the largest control shift reaches that effect size
-(0.25), the experiment cannot reliably separate the target from noise.
-Defer the entire comparison regardless of raw gain. Otherwise require median net score **minus** that noise ≥0.25
-at each schedule, including on validation with the frozen noise estimate.
-A raw 26% gain at 24% noise fails.
+For G3 subtract each seed's own absolute net-score noise from that
+seed's net gain, in fractions of C. Require a median margin ≥0.25
+on each schedule and cohort. A quarter of spilling area is the minimum
+gain proposed to justify changing generated terrain. A 26% gain at
+24% noise contributes a 2% margin. Defer if median noise reaches 25%.
+Trace the first divergent basin and writer for every seed at or above
+25% noise. Keep all seeds in the decision. Also report the median margin
+omitting each such seed in turn. A change of pass/fail or an untraced
+outlier makes the result inconclusive. A single threshold crossing
+cannot by itself veto a reproducible improvement in the other worlds.
 
 ### Entry to Stage 1a
 
@@ -151,15 +225,9 @@ development seeds. Freeze the following inputs and independent reference
 before comparing methods. The reference tests numerical delivery under
 a stated law. It cannot validate a velocity law against nature.
 
-First test whether there is a destination defect to explain. For each
-generated seed and schedule reconstruct physical receivers from frozen
-terrain, heads and connectivity independently of both the transfer log
-and display paths. Compare observed first settlement, reported receiver
-and reconstructed destination by keyed origin. Publish disagreement
-by count and volume and all uncovered transfers. A display-only mismatch
-calls for a reporting fix. Complete agreement with full coverage rejects
-the routing premise on that sample. Missing hydraulic evidence is
-inconclusive, not a match.
+Use the [frozen receiver test](#destination-coverage) on the development
+worlds. Compare actual first settlement, reported receiver and
+reconstruction by origin. File display-only defects separately.
 
 #### Common reference
 
@@ -179,8 +247,10 @@ and lakes filling to connected capacity before spilling. Integrate loss
 against changing lake area, resolving crossings, mergers and shutoffs
 in time order. Initialize from the captured stocks, never equilibrium.
 Refine time and event brackets independently to the tolerances below
-and G1 analytic bounds. Exclude unproved hydraulic postings from all
-physical arms, retaining them in uncertainty and coverage. Match by
+and G1 analytic bounds. Evolve every arm with its full inputs and all physical fluxes.
+For scoring only, mask the same basin/origin groups in every arm if
+native postings lack hydraulic proof. Keep those groups in coverage
+and uncertainty denominators. Never remove an input from an ODE. Match by
 physical origin, common interval [0,H] and first receiving lake or ocean
 mouth, never by arrival time. Use identical paths, inputs, travel times
 and loss convention across the following timing arms.
@@ -273,8 +343,11 @@ outflow through t from its constant inflow I and opening stock S₀.
 Apply class loss before settlement. Pass non-storing inputs straight
 through. Direct overflow to sea uses the native uniform rate. Reproduce
 the committed totals at H by origin where available and by destination
-and stock in aggregate. For direct internal lake credits use proven rates
-only. Otherwise carry the whole parent slice as timing uncertainty.
+and stock in aggregate. For direct internal credits and all releases driven by averaged
+river settlement, carry the coarsest defensible upstream bounds
+through downstream groups, up to the entire outer call. Keep the
+native modeled curve separate from physical timing evidence. Use
+the full uncertainty envelope for coverage and benefit decisions.
 For the prototype and reference use their actual time series. Refine
 independently until the score varies by <0.1 percentage point.
 
@@ -367,7 +440,9 @@ Before building 3b run both [rate interpretations](outlets.md#incision-calibrati
 with no surge on each recorded real controlling edge. Use both schedules
 and all seven development traces. From connected hypsometry compute
 the drop needed to remove 25% of each G3 spilling body's final wet area
-at fixed bed. Integrate accessible lowering over observed spill intervals
+at fixed bed. Use only [external throughflow](material.md#water-released-by-cutting)
+for the power bound. Exclude self-released storage from cutting demand.
+Integrate accessible lowering over observed spill intervals
 with changing slope length, cover, strength, downstream head and competing
 passes. Omit sediment refill for this optimistic bound. Report achievable
 and required depths, their ratio, rock volumes under both laws and the
@@ -376,8 +451,8 @@ as zero gain.
 
 At the resulting sills estimate the area saved, capped by each control
 body's area. Sum once and divide by C. Require positive projected savings
-in ≥6/7 worlds and median saving minus frozen G3 noise ≥0.25 on both
-schedules. Repeat with synthetic initial history for context only.
+in ≥6/7 worlds and median of (saving − seed noise) ≥0.25 on both
+schedules, with the same G3 outlier test. Repeat with synthetic initial history for context only.
 
 - If both readings fail, skip 3b and G4a–b. Continue with persistence.
 - If they disagree, record **undetermined by calibration**. Seek independent
@@ -489,8 +564,16 @@ to hide a newly inserted pit.
 
 (`events`, [#754](https://github.com/adubey/mantle-bloom/issues/754), [#855](https://github.com/adubey/mantle-bloom/issues/855) and [#856](https://github.com/adubey/mantle-bloom/issues/856)). Use both [#811](https://github.com/adubey/mantle-bloom/issues/811) snapshots
 (997271774 at 87.4 Myr and 910211954 at [220.2 Myr](../../analysis/issue811/README.md#second-save-seed-910211954-2202-myr-at-every-mode), SHA-256 prefix `bd487409`) plus `earth-etopo2022-settled.bloom`
-and `made-up-seed1789257378-settled.bloom`. Ice-age cycle off. Compare 0, 5, 10 and 20
-day warm-ups followed by 48 hourly calls, then equivalent elapsed time with day steps.
+and `made-up-seed1789257378-settled.bloom`. Ice-age cycle off.
+
+**Reporting release subset.** From each unmodified reload with zero
+warm-up, compare 48 hourly calls with two daily calls, and 10 × 10 kyr
+with one 100 kyr call. Run control, observer off and observer on from
+identical starts. Check the two clocks, displacement, handoffs and
+opening/closing inventory in these runs. Other interventions below
+are independent G0 follow-ups.
+
+**Extended diagnosis.** Repeat after 5, 10 and 20 daily warm-up calls.
 Record by call and simulated time, and include 100 kyr and 10 × 10 kyr from reload.
 Log only the returned temperature iteration in physical totals. Reconcile opening/closing
 storage, cap surplus, abandoned storage, ordinary spill, river inventory, grounded ice,
@@ -506,6 +589,7 @@ post-solve sublimation artifacts addressed by [#757](https://github.com/adubey/m
 checks. Classify each remaining reversal by first writer, water destination and whether
 glaciers led, followed or were independent. Compare trapped ice against open valleys at
 matched climate and surface slope. Report volume ratios and lag-one change correlation.
-A fixed chain advancing one link per call requires in-slice propagation. A jump that
-disappears with a fixed mask or ice state requires correcting that handoff first. If
+A chain advancing one link per call motivates testing in-slice propagation.
+For jumps that disappear under fixed masks or ice, identify the failing
+handoff and open an issue. No correction is authorized here. If
 no event reproduces, preserve the negative result and skip that mechanism's patch.

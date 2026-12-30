@@ -52,45 +52,61 @@ Use the leaf floor for leaf `min_depth`, the limiting exit for an open
 root and no maximum for a closed root. Cache limiting edges separately
 from outlet targets. Never duplicate shared member area.
 
-For a transit cell with positive relief, let D(h) be its native mean
-depth, w(h) its native wet fraction and a its minimum access level.
-Exclude the subcell area below access from this pool. Set both quantities
-to zero through a. For h > a use
+**Storage behind an access pass.** Keep the entire native hypsometry
+D(h), w(h) of every cell. Treat low ground isolated below its minimum
+access level a as a separate potential pool until inundation connects
+it. Use the same pass-ordered flood to group connected low cells below
+a. A downhill escape below a drains a pocket first. Create a storage
+child only for strictly positive trapped capacity below the lowest
+actual exit. On a simple slope with no trapped pocket retain ordinary
+runoff and admit each area once its local floor is wetted. Never give
+a zero-capacity transit vertex a standing lake.
 
-    w_connected(h) = max(0, w(h) − w(a))
-    D_connected(h) = D(h) − D(a) − w(a)(h − a)
+For a depression behind a, maintain its own head and extensive water.
+At contact, hold the sending pool at a while its surplus fills that
+child from its own level to a, accounting for child losses and any
+lower exit. The deficit is the sum of area × D(a) less water already
+present, never an instantaneous addition. Merge only when both sides
+have reached the saddle. Where multiple pockets meet at one level
+split excess by remaining connected capacity, re-evaluating at each
+event. On drawdown split at the saddle using each child's actual
+storage there. Share no cell between active children. Preserve it
+through later isolation, remap and reload. No lower exit may bypass
+the connected-path test. This replaces the single-level approximation
+during filling. Each active body still has one water level.
 
-Integrate the latter over full cell area. Its derivative is continuous
-at access. The excluded fraction never stores water for this pool,
-even above the cell crest. This is an approximation to disconnected
-pockets, not a horizontal terrace. If w(a) = 1 the entire cell is transit
-only. Never truncate actual depression seeds. For 140 ±20 m and access
-130 m, w(a) = 0.25. At 135 m require 0.125 connected wet fraction
-and 0.3125 m mean depth. Approach access from both sides with zero
-limiting storage and wet fraction. Check the excluded volume separately
-against the fine-terrain reference.
+For a 140 ±20 m cell behind a 130 m pass with no lower exit, storage
+at contact needs 1.25 m mean depth if initially dry. With half that
+input the source stays at 130 m and the child is below it. Once
+merged, require 2.8125 m mean depth and 37.5% wet at 135 m, 20 m and
+100% at 160 m, and 30 m and 100% at 170 m. Repeat with a = 170 m.
+The cell then needs 30 m to connect and remains fully wet above a.
+Check volume, losses and head through filling, reversal and reload,
+including a previously wet child. No permanently excluded area.
 
-Build a per-member access table keyed to each geometry revision.
-Use the same connected curves for capacity, `_active_bodies`,
-`governing_bodies`, depth write-back, `_loss_by_node` and
-`_lake_water_surface_temperature_c`. Invert the sum on the active
-body by bracketing. Replace native `level_from_depth` on these paths.
-A dry member cannot determine a head. Use the solved body level,
-or the dry state if the whole body is empty. Rebuild access from the
-same frozen geometry before interpreting saved depths. On geometry
-change preserve extensive stocks and reconcile against the new capacity
-before evaluating new depths.
+Use one active-body/level map and the **native** depth and wet-area
+curves on all paths. Keep the previous accepted geometry and ownership
+for lagged reads. Reconstruct from conserved depths before changing
+geometry. At zero depth do not infer a wet head from an inverse.
+Use the body's solved level where active. Audit the following callers.
 
-For an actual flat cell (zero relief) use its whole area above the
-higher of bed and access. Only here can loss jump. Split at the threshold.
-Pass the effective exposure from the [pinned-level rule](../0024-edge-river-channels.md#provisional-experiments)
-to the per-node loss allocator, including a zero-depth contact.
-Keep the contact level and effective fraction as trial data, with no
-invented storage. With losses 2 and 6 m³/s on either side and input
-3 m³/s require one quarter of the incremental exposure, total loss
-3 m³/s and no spill at contact. Approach from both directions. From
-contact test input 1 then 7 and the reverse with split steps and reload.
-Check node losses as well as the sum.
+- In `lakes.py` cover `_active_bodies`, `governing_bodies`, capacity,
+  `_sink_water_surface`, `_loss_by_node`, `lake_evaporation_m3_per_yr`,
+  `_water_balance`, `CellHypsometry.wet_area` and the final
+  `current_water_elevation` and silt wet fractions in
+  `solve_lakes_prognostic`. Exercise the Rust hierarchy and loss path.
+- In `hydrology.py` cover `_lagged_lake_wet_fraction` before precipitation
+  partition, `_lake_water_surface_temperature_c` and `lake_surface_offset`
+  in `compute_hydrology`. Preserve the opening partition through retries.
+  Compare every `level_from_depth` and `wet_fraction` call with the
+  independent pocket fixture, including both sides of a merge.
+
+For flat cells split at their actual bed, not the access pass. Pass
+the [pinned-level rule](../0024-edge-river-channels.md#provisional-experiments)
+to the loss allocator. With losses 2 and 6 m³/s on either side and
+supply 3 m³/s require one quarter of the incremental flux and no
+storage jump. Enter from both sides and leave with supply 1 or 7.
+Check node and total losses in split calls and after reload.
 
 Keep `root.members` equal to the union of complete downhill catchments,
 including transit cells. For groundwater set `root.outlet_target_idx`
@@ -182,7 +198,7 @@ requests together by the remaining volume and preserve each accepted share.
 
 ### Incision calibration
 
-Use `stream_power_demand_m` at actual Q to define the native bare
+Use `stream_power_demand_m` at [Q_drive](material.md#water-released-by-cutting) for managed sills and actual Q for ordinary reaches to define the native bare
 rate R_native. Test two interpretations consistently on G2 and
 [R3](refinements.md#r3-sediment-and-valley-fill) before caps.
 

@@ -84,12 +84,17 @@ state. Report exposure, limits, local depth and total supply across
 densities and half and double W₀. Defer R3 if the verdict changes
 without independent rate evidence.
 
-Persist corridor cover volume and continental share as ordinary reach
+Persist an absolute corridor floor F, cover volume and continental share as ordinary reach
 partitions even without a managed crossing. H is volume divided by Pₛ.
 Initialize from the available parent by area. Apply the [partition
 lifecycle](material.md#local-material) through overlap, remap, retirement,
 new exposure and both save formats. In overlap the G2 strip owns its
 own subset exclusively. Never allocate a second copy to ordinary cover.
+Initialize F at the local bed once. Preserve the floor even when the
+river dries. Apply measured frame displacement, rebound and local
+withdrawals and deposits as in G2. Remap surviving corridors by overlap
+and lineage. Retire only on physical filling or loss of the path, with
+material reconciled first. Include the extra float64 per record in G7.
 
 For corridor cover H (m), water Q (m³/yr), incoming solid load J (m³/yr)
 and local bare demand R (m/yr) use
@@ -110,8 +115,9 @@ material locally. Apply the G2 cover and provenance partition to the corridor.
 Where a managed sill overlaps, split the full transport reach at the
 interface. In the controlling half remove the area of the G2 strip from
 ordinary detachment. Use only its accepted G2 load, injected downstream
-of the sill. The remaining width in that half and the entire receiving
-half use R3. Integrate settling over the wetted corridor of each part
+of the sill. The ordinary width there is max(wₛ − w, 0), capped by
+available land. If w ≥ wₛ no ordinary strip remains in that half.
+The entire receiving half uses R3. Test w below, equal to and above wₛ. Integrate settling over the wetted corridor of each part
 once, including the managed area if wet. Allocate its actual deposition
 to G2 infill once. The two half-lengths sum to L. Keep a fixture with
 labeled sill load, no duplicate upstream settling and the same total
@@ -138,10 +144,21 @@ Use the same transfer fractions for each provenance class, mixing cover by
 available volume and preserving substrate origin. Include other cover inputs,
 consolidation, glacial stripping, rain and seismic demand in the same update.
 Scale competing withdrawals to available stock, split at exhaustion and bound
-gross removal by accessible material. Limit local net lowering
-(Eᵣ + Eₛ − D)Δt to `drop_to_lowest_neighbor_m` before multiplying by
-Pₛ/A on ordinary reaches, re-solving placement, exposure and downstream load after each
-limit. Keep 0 ≤ continental cover ≤ H at every substep. Retain lake capture
+gross removal by accessible material. On ordinary reaches compute slope
+and remaining drop to the next resolved bed or higher receiving head
+b from the evolving F. Bound local net lowering (Eᵣ + Eₛ − D)Δt by
+max(0, F − b). Update F by that actual lowering and the separate frame
+terms. Never reset F to the cell mean on a new call. Apply
+`drop_to_lowest_neighbor_m` only as an additional cell-mean stability
+limit on total mean removal after area conversion. At either limit
+re-solve placement, exposure and downstream load for the remaining time.
+
+Prescribe a constant uncapped 25,000 m/Myr request, 100 m initial
+drop, Pₛ/A = 0.015 and no deposition, uplift or rebound. In 100 kyr
+and 10 × 10 kyr exhaust exactly 100 m of relief once, removing 1.5 m
+of column mean. Require zero subsequent lowering against the same
+base, including after reload. Repeat with evolving slope versus a
+refined reference. Keep 0 ≤ continental cover ≤ H at every substep. Retain lake capture
 and marine spread. Define `is_river_depositing` for geology by positive net
 aggradation D > Eᵣ + Eₛ on river-sized reaches. Require no riparian boost on
 a bare incising canyon with zero upstream or lateral supply.

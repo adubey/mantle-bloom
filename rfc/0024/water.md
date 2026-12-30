@@ -81,6 +81,19 @@ the same lineage as storage. A vanished source with no successor is an
 external silt input at first arrival. Never count the original gross spill
 or the same delivery again. These shares are annotations within M.
 
+For a pooled release the native representative leaf cannot identify
+provenance. Use an explicitly modeled well-mixed allocation **for silt
+only**. At release weight each leaf by water volume on its disjoint
+footprint just before withdrawal, including attributable new inputs.
+Persist the normalized vector with in-transit volume. With no identifiable
+positive weights, mark the case unresolved and defer that arm. Never
+use this convention to certify a physical origin in Phase 1. After a
+split, map each share to its successor. At settlement sum between-body
+shares then cancel same-body and cyclic amounts. If A and B supply
+3:1 weights on 100 m³ and 80 arrive back at A after separation, cancel
+60 and count 20 from B. If still merged count zero. Require identical
+results under leaf permutation, remap and reload.
+
 ## Changes of owner
 
 Use the native whole-cell reach condition on the current state
@@ -125,6 +138,16 @@ formats. Trace all parent writers and bound each tagged sum by its stock.
 
 ## Sea level and step order
 
+**Separate accounting from timing.** Before any 1a claim run matched
+controls with native delivery under (A) shipped accounting and (B)
+only the inventory and boundary changes below. Compare (C) timed
+delivery with the same accounting as B, holding loss and surge choices
+fixed. Use B versus A for the inventory effect and C versus B for
+timing. Report C versus A as the total change. On both schedules
+apply G1 and G7 to each change and the combined result. Publish ocean
+level, land area, grounding and calving differences separately. A
+failed accounting comparison cannot be offset by better timing.
+
 From 1a distinguish the ocean budget from occupied cavity space.
 Use `other_trapped_water_volume_m3`, the glacier march's `lakes_trapped`
 and `water_inventory_readout` to subtract all lake liquid including
@@ -147,7 +170,7 @@ The previous world mutations stay committed. Do not rely on a whole-step
 rollback.
 
 1. Evaluate `update_sea_level(partial_fill=True)` on the unchanged
-   boundary inputs and retain that result as the fallback. Freeze
+   boundary inputs as an initial proposal only. Freeze
    terrain, glacier field, connectivity and flood anchor. Only the
    connected main ocean takes ownership. Branch B's partially filled
    receiving cells remain inland until actually admitted.
@@ -160,18 +183,27 @@ rollback.
    only with a valid descriptor or ordinary solution and G1 closure.
 3. On mask shrinkage, endpoint oscillation, insufficient cavity or
    exhaustion after 16 solves, discard only these proposed transfers.
-   Commit the unchanged-budget fallback level and descriptor. Quarantine
-   newly ocean-covered inland stocks as pending ownership transfers
-   keyed by cell, retaining their original budget debit, with no
-   discharge or work. Remove them from active flow and report them
-   separately. Persist source kind, amount, tags and footprint through
-   remap and both save formats. Include each pending debit once in
-   trapped water, with its original occupancy convention. Reconsider
-   once at the next boundary from saved state,
-   returning them to land if exposed. Preserve any native residual
-   visibly as in #1321. Count this as degraded operation and fail the
-   physical gate for any unresolved ownership or residual outside
-   tolerance. Never force the upper endpoint or a bare-floor fill.
+   Freeze ownership for one final conservative level solve. Keep
+   every untransferred stock in trapped water once. For **every**
+   candidate main-ocean cell add the resolved non-glacial depth still
+   debited there to `_liquid_floor` above the glacier floor. Use that
+   same occupancy once in partial cavities and inventory readout.
+   Do not add unresolved retained depth. Recompute the level and
+   descriptor against these floors with fixed connectivity. Never
+   reuse the initial level with uncorrected main-ocean capacity.
+   Keep covered land stocks pending and out of active flow, with no
+   discharge or work. Persist the pending flag, amount, source kind,
+   tags and footprint. Restore on exposure or settle exactly once at
+   the next successful boundary. Use this convention on remap and
+   reload until resolution. Report any remaining residual as in #1321.
+   Count fallback as degraded and fail the physical gate for persistent
+   unresolved ownership or excess residual. Never force an upper endpoint.
+
+Test 1 m³ pending over 1 m² under a 3 m water column with no ice.
+Only 2 m³ are available to ocean water. On settlement remove the
+1 m occupancy and add 1 m³ to the ocean budget, preserving level.
+Repeat with a shelf reaching above the proposed sea level, limiting
+the free depth to zero there.
 
 Use current plate fields even with `simulate_climate_biomes=False`.
 After committing, explicitly call `_update_hydrology_ocean_mask` for
