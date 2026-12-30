@@ -153,7 +153,9 @@ class MantlePlume:
 
 
 def live_stage(plume: MantlePlume, elapsed_years: float) -> Literal["head", "tail"] | None:
-    """Stage visible at this instant. Rounding can leave head volume past expiry (#676)."""
+    """Stage visible at this instant. Rounding or switching plumes off mid-head
+    can leave unused volume after the head expires (#676).
+    """
     if not plume.is_tail_only and plume.born_years <= elapsed_years < plume.head_end_years:
         return "head"
     if plume.tail_flux_m3_per_yr > 0 and plume.tail_start_years <= elapsed_years < plume.tail_end_years:

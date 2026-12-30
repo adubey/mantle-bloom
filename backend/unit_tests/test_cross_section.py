@@ -527,8 +527,12 @@ def test_plume_markers_draw_cut_footprint_without_ellipse_outside_corridor():
     # the ~438 km footprint radius. (Plane 0 samples lie in the x-y plane.)
     off = sample_xyz[middle] + 0.0314 * np.array([0.0, 0.0, 1.0])
     off = tuple(off / np.linalg.norm(off))
-    markers = dict(cross_section._plume_markers(_marker_world([_live_head(off)]), sample_xyz, 60.0))
+    head = _live_head(off)
+    markers = dict(cross_section._plume_markers(_marker_world([head]), sample_xyz, 60.0))
     assert "head" not in markers.values()
+    # The centre misses the cut, and a legacy save gives no radius for a band (#676).
+    head.oceanic_host = None
+    assert cross_section._plume_markers(_marker_world([head]), sample_xyz, 60.0) == []
     radius_km = (
         plumes_mod.head_kernel_radius_m(plumes_mod.head_footprint_area_m2(8e15)) / 1000.0
     )
