@@ -143,14 +143,27 @@ faults, volcanism, resource formation, tracking, column clamps and craton
 update in order. After each geometry writer update the affected records.
 After the last writer reconcile capacity and all boundary transfers before
 `update_sea_level(partial_fill=True)`. Immediately afterwards, before stats
-or save, settle newly ocean-owned liquid and ice equivalents once at their
-named cells. Transfer only cells classified as ocean by the solved mask.
+or save, settle only newly ocean-owned inland water at its named cells.
+Transfer lake liquid, lake ice equivalents, native river, overlay and
+retained stocks. Leave `glacier_depth` under RFC 0015 D6, including
+marine ice. Transfer only cells classified as ocean by the solved mask.
 Keep the remaining land share of spanning records. Reduce occupied volume
 and increase available ocean volume together. Recheck the partial-fill
 solution from the pre-transfer snapshot with the proposed ownership.
 Iterate masks without advancing time, applying only the final transfer
 set. Require stable ownership and G1 closure within 16 solves. A cycle or
 exhaustion rejects the step. No extra runoff, surge, work or ocean input.
+
+Commit a boundary record keyed by step, cell and source inventory.
+Include late capacity transfers as well as final drowning. Post the
+signed change to each affected closing stock and matching transfer or
+ocean credit once. Rebuild `hydrology_cache` closing fields and lake,
+river and land ledgers from the accepted flow plus these records before
+`record_stats`. Cancel internal moves in the land balance. Preserve
+the pre-boundary flow ledger for diagnosis. Never count drowning as
+spill or add it again to discharge. Require cached and live stocks,
+ice, sea-level inventory and step residuals to agree before save and
+on reload, including a submerged cell with persistent marine ice.
 
 Thaw 5 × 10⁹ m³ of retained water over 10,000 km² into 0.5 m of liquid.
 Repeat across 1 m at fixed total with the balance in reach or retained
@@ -198,7 +211,11 @@ once. Keep that behavior only in the control. In 1a and 1b apply the
 4,000 mm/yr per wet node calibration at the sink and again at a distinct
 rim **only during verified positive physical spill**. Split on start,
 stop and wet-count change. For this synthetic signal alone fix attenuation
-at the one-year reference, independent of outer duration. Route the
+with `river_transit_loss_fraction` at
+`RIVER_TRANSIT_LOSS_REFERENCE_YEARS` (100,000 yr), independent of outer
+duration. Retain native ocean, spilling-source and rim exclusions.
+At 25 °C on 100 non-excluded hops require 0.98¹⁰⁰ ≈ 13.26% survival.
+Repeat at 50 and 200 kyr with per-hop losses of 1% and 4%. Route the
 signal separately. Integrate √(physical accumulation + routed signal)
 in common rate units over each active interval, including physical flow
 alone outside it. Never take the root of an outer mean. This can increase

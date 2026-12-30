@@ -123,8 +123,13 @@ Earth map use the maximum across the three comparisons. Freeze these
 noise estimates before scoring any candidate. For G3 use the absolute
 net score as a fraction of C. For G4 use changes in lake-share growth
 and net score in their original units. For G7 use relative differences
-on each declared time mean or integral. If G3 noise reaches 0.25, defer
-the test. Otherwise require median net score **minus** that noise ≥0.25
+on each declared time mean or integral.
+
+For G3 a quarter of spilling area is the proposed minimum gain worth
+changing generated terrain. It is a design threshold, not a measured
+natural constant. If the largest control shift reaches that effect size
+(0.25), the experiment cannot reliably separate the target from noise.
+Defer the entire comparison regardless of raw gain. Otherwise require median net score **minus** that noise ≥0.25
 at each schedule, including on validation with the frozen noise estimate.
 A raw 26% gain at 24% noise fails.
 
@@ -134,20 +139,18 @@ G0 uses the reporting log, observed opening states and disposable
 prototypes. It requires no production replacement. Measure **physical
 delivery timing** separately from reporting accuracy.
 
-1. Replay marked components at 10 and 100 kyr on the seven development
-   worlds. Compare native output to a converged offline event integration.
-   At each receiving lake and ocean mouth integrate the absolute difference
-   of cumulative arrivals over time and divide by interval length times
-   released volume. Aggregate by released volume, matching origin and
-   destination once at first settlement. Treat zero-volume cases separately.
-   Compare identical checkpoints within each interval, resolving peaks by
-   refinement until error changes by <0.1 percentage point. Include the
-   same timing metric in the noise protocol above.
-2. Require median native timing error above noise by ≥1 percentage point
-   on at least one production schedule and at least a halving of this
-   excess by the candidate, with no worsening beyond noise on the other.
-   Otherwise stop at reporting. A short-step-only intervention would need
-   a separate owner decision and a new scope.
+1. Replay the seven development worlds at both schedules. Match the same
+   opening state and imposed forcing against a converged offline event
+   solve. Give each released cohort an origin and common outer interval
+   [0,H]. Follow it to first settlement by receiving lake or ocean mouth.
+   Keep earlier in-transit stock separate. Group by origin, interval and
+   receiver, without matching on arrival time. See the protocol below.
+2. Require median native timing error above frozen noise by ≥1 percentage
+   point on at least one schedule and at least a halving of this excess by
+   the candidate, with no worsening beyond noise on the other. Apply the
+   noise protocol above to timing on identical matched groups. Otherwise
+   stop at reporting. A short-step-only intervention needs a separate
+   owner decision.
 3. Try the cheaper prototype first. Retain the native two passes but feed
    the overflow sweep actual onset, active rate and duration from resolved
    events. Keep the incoming lake settlement order. Measure unresolved
@@ -162,6 +165,59 @@ delivery timing** separately from reporting accuracy.
    <1% of spill volume degraded and no global retries. Report maxima,
    peak memory and the resolved tail effort. Failure stops development
    of that arm. A microbenchmark without whole-step costs is inconclusive.
+
+The 50 yr slice setting isolates outer-step effects. Repeat the first
+100 kyr interval of each seed at the shipped `lake_step_years=1000`
+in resolve mode. Report actual slice widths, timing coverage and runtime
+ratios including settled remainders. A reversal of the benefit verdict
+on matched 100 kyr inputs, failure of coverage or cost overrun at the
+default blocks a production recommendation.
+
+#### Measuring arrival time
+
+Reconstruct the timing implied by native routing within a call.
+Replay the overflow pass on a copy with tagged sources at the native
+whole-call mean, the original targets, losses and frozen travel times.
+Keep each upstream output uniform when supplied to the next reach, as
+the native sweep does. At the **last** reach recover cumulative gross
+outflow through t from its constant inflow I and opening stock S₀.
+
+    B(t) = I t + (S₀ − I τ)(1 − exp(−t/τ))
+
+Apply class loss before settlement. Pass non-storing inputs straight
+through. Direct overflow to sea uses the native uniform rate. Reproduce
+the committed totals at H by origin where available and by destination
+and stock in aggregate. For direct internal lake credits use proven rates
+only. Otherwise carry the whole parent slice as timing uncertainty.
+For the prototype and reference use their actual time series. Refine
+independently until the score varies by <0.1 percentage point.
+
+For a common group with positive delivery in all arms, define
+F(t) = B_delivered(t)/B_delivered(H) **separately in each arm**.
+Use the same H and compute
+
+    timing error = ∫₀ᴴ |F_arm(t) − F_reference(t)| dt / H
+
+Weight groups by fixed reference delivered volume within each world.
+For uncertain event times bound each cumulative curve by assigning
+its ambiguous arrivals to their earliest and latest possible times.
+Integrate the minimum and maximum absolute distance between these
+bands. Require the benefit test even at the least favorable bounds
+(lower native, upper candidate, upper noise). Treat a comparison that
+cannot decide as inconclusive. Never score a missing arrival as on time.
+
+Publish delivery volume, loss, final stock, unresolved origins, wrong
+destinations and zero arrivals separately. Preserve every excluded group
+in the denominator for coverage. Require the common positive groups to
+represent ≥95% of delivered volume in **each** arm per world and schedule,
+and nonzero reference coverage. Report how much released water never
+arrived by H. Insufficient coverage stops 1a. Fail any new wrong destination
+or failed G1 balance independently. For example, a reference delivering 100 m³ uniformly
+and an arm delivering 96 m³ uniformly with 4 m³ lost have zero timing
+difference. Recovering 2 m³ earns no timing gain. Moving an entire pulse
+from 0.30H to 0.32H costs 2% with either volume.
+
+#### Separating losses
 
 Hold the native loss convention fixed in the timing comparison. Separately
 cross routing with native prior-stock dry loss versus persistent class
@@ -183,7 +239,19 @@ surge. The native coefficient is 4,000 mm/yr per connected wet cell at
 the sink and again at a distinct rim, about 495 m³/s equivalent per
 injection per wet cell on the 62.5 km reference square. Its node count
 and evaporation attenuation can vary with density and step size. Report
-each source separately and repeat the first two seeds at density 2.
+each source separately. For the active-time arm use the [100 kyr
+attenuation reference](water.md#downstream-consumers) regardless of
+step size. Also hold attenuation fixed when comparing durations alone.
+Repeat at 50 and 200 kyr reference times.
+
+During G0 run paired disposable copies of the first two development
+worlds on both schedules at densities 4 and 2. Switch off only the
+synthetic source, retaining the routing masks and all physical inputs.
+At fixed terrain and forcing require unchanged physical discharge and
+timing, then measure the change in applied erosion. Replay with terrain
+feedback to measure secondary changes separately. Any direct water
+change requires tracing the coupling before interpreting surge effects.
+Keep these interventions out of the Phase 1 parity runs.
 
 G0 measures demand and counterfactual applied amounts from snapshots,
 including the zero-surge recomputation with identical rock availability.
@@ -196,7 +264,10 @@ surge can further reduce erosion and leave more wet land. Test both
 effects and their interaction. In 1c compare zero versus active-time
 surge on the same predeclared paths. Require the schedule limits plus
 reduced median absolute erosion-demand error against the refined
-physical-only law on both schedules. Report the global knockout separately.
+physical-only law on both schedules. Repeat that decision on the first
+two seeds at both densities. Require the same direction of improvement
+and passing schedule checks at each density before 1c can authorize 3b.
+Report the global knockout separately.
 Failure leaves active-time surge on native paths and bars managed cuts.
 Agreement with that law alone cannot establish real outburst erosion.
 

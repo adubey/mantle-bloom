@@ -91,7 +91,7 @@ geomorphic column change. Measure rebound as the actual clipped elevation
 change across the rock update minus g, before ice loading. Use the actual
 change J of stored ice-load deflection after limits. Keep both separate
 from opening displacement. With X the local fluvial cut, Xᵢ independently
-booked local ice abrasion or scour, and Y local settled thickness, use
+booked local basal abrasion, flattening and overflow scour, and Y local settled thickness, use
 
     F′ = F_open + rebound + J − X − Xᵢ + Y
     d′ = Z′ − F′
@@ -147,12 +147,12 @@ factor to Myr once before evaluating the erosion coefficient.
 Split `hydrology.compute_hydrology` into preparation and retryable
 routing, called from `erosion.apply_erosion`. Preparation runs the existing
 `_march_glacier` and unmanaged `breach_depressions` once. Freeze positions,
-datum, climate, ice, breach results and non-fluvial demands. Preserve the
-march's cell-wide abrasion and scour with native cover and `craton_keep`.
-Reserve the resulting cover and substrate withdrawals before the retry
+datum, climate, ice, breach results and known non-fluvial demands.
+Preserve the march's cell-wide basal abrasion with native cover and
+`craton_keep`. Of the ice withdrawals reserve only this abrasion before the retry
 snapshot. Divide cover debit in proportion to each partition's available
 cover, substrate by area within available headroom. For each strip use
-its actual reserved volume divided by P for Xᵢ. This is an unlocated
+its actual reserved volume divided by P for the first term of Xᵢ. This is an unlocated
 cell-wide process. Never presume ice traversed a bare strip first.
 Check a bare strip beside deep tagged cover against the same cell mean
 without strips. Require unchanged glacier work, zero strip cover debit
@@ -160,9 +160,9 @@ and identical totals across retries. Exclude reservations from subsequent
 headroom. Distribute recorded melt
 and abrasion by event overlap, or uniformly by elapsed time for step totals.
 Do not rerun a duration-thresholded breach on shorter trials. Keep global
-marine spread, leveling and mass wasting outside the retry loop. Reserve
-their competing stocks and apply final returned deposits at the outer
-boundary, reconciling capacity and storage before commit.
+marine spread, leveling and mass wasting outside the retry loop.
+Apply final withdrawals against remaining stocks and return deposits
+at the outer boundary, reconciling capacity and storage before commit.
 
 Solve only connected components affected by active releases. Join components
 that share water, material or placement capacity before solving. From a
@@ -174,8 +174,16 @@ Use 64 restarts per component per outer interval, counting retries across
 joins. Compare against full subdivision and require identical unrelated
 basins when another component splits.
 
-Apply global mass wasting, marine spread, leveling and cap overflow once
-to the accepted local results. Reconcile each provisional deposit with
+After subaerial erosion follow native outer placement order. Charge
+the leveling grind before `flatten_removed`, both cover first. Book
+received material separately. Run mass wasting, marine spread and
+cap overflow once. Apply
+`carry.scour_m` only when `_carry_overflow` has resolved placement.
+Charge both late withdrawals to the current partitions with their
+actual cover and substrate tags. Add each strip's accepted volumes
+divided by P to Xᵢ at that boundary only. Include their net column
+changes in g once. Test zero basal abrasion with positive flattening
+and late scour, and the converse, through retries and reload. Reconcile each provisional deposit with
 its final destination, including silt, so only the difference updates an
 already charged strip. Rebuild all affected capacities. Treat a discrete
 closing reduction as displacement at the boundary, separate from the
