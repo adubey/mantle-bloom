@@ -21,6 +21,7 @@ mod plate_partition;
 mod range;
 mod range_glacier;
 mod render;
+mod rift;
 mod spatial;
 mod tectonics;
 
@@ -104,5 +105,6 @@ fn mantle_bloom_rust(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(tectonics::gap_contains_rs, m)?)?;
     m.add_function(wrap_pyfunction!(tectonics::magma_allocate_rs, m)?)?;
     m.add_function(wrap_pyfunction!(plate_partition::refine_boundaries_rs, m)?)?;
+    m.add_function(wrap_pyfunction!(rift::rift_cut_sweep_rs, m)?)?;
     Ok(())
 }

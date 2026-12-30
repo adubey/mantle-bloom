@@ -48,26 +48,17 @@ class Sections:
     scale: float  # total balanced force magnitude (N): a peak below `PULL_NOISE` of it is not a positive pull
 
 
-def section_profile(points, areas, balanced, k_cut: float, radius_m: float = RADIUS_M) -> Sections:
+def section_profile(points, areas, balanced, k_cut: float, radius_m: float = RADIUS_M,
+                    sweep: "strength.CutSweep | None" = None) -> Sections:
     """Per direction, sort cells along `n`; the pull across the section through cell `x` is the balanced force
     (`rift_strength.balanced_tangent_force`) beyond `x`, plus half its own cell, projected on `n`, times `k_cut`; the
-    far share is the area beyond."""
-    e_u, e_v, coords = strength.plane_frame(points, radius_m)
-    force_2d = np.column_stack([balanced @ e_u, balanced @ e_v])
-    total = float(areas.sum())
-    n = len(points)
-    pull, share, strike = np.zeros((n, N_DIRECTIONS)), np.zeros((n, N_DIRECTIONS)), np.zeros((n, N_DIRECTIONS))
+    far share is the area beyond. `sweep` reuses a `rift_strength.cut_sweep` of the same inputs."""
+    sweep = sweep or strength.cut_sweep(points, areas, balanced, None, radius_m)
+    coords = sweep.coords
     normals = np.column_stack([np.cos(strength.CUT_ANGLES), np.sin(strength.CUT_ANGLES)])
-    for d, normal in enumerate(normals):
-        position, push = coords @ normal, force_2d @ normal
-        order = np.argsort(position, kind="stable")
-        beyond = np.empty(n)
-        beyond[order] = np.cumsum(push[order][::-1])[::-1] - 0.5 * push[order]
-        far_area = np.empty(n)
-        far_area[order] = np.cumsum(areas[order][::-1])[::-1] - 0.5 * areas[order]
-        pull[:, d], share[:, d] = k_cut * beyond, far_area / total
-        strike[:, d] = coords @ np.array([-normal[1], normal[0]])
-    return Sections(coords, normals, pull, share, strike, float(np.abs(force_2d).sum()))
+    strike = np.column_stack([coords @ np.array([-normal[1], normal[0]]) for normal in normals])
+    return Sections(coords, normals, k_cut * sweep.beyond, sweep.far_area / float(areas.sum()), strike,
+                    float(np.abs(sweep.force_2d).sum()))
 
 
 @dataclass
@@ -114,6 +105,14 @@ def candidate_corridors(sections: Sections, p: RiftLineParams) -> list[Corridor]
         cells[order[lo:hi + 1]] = True
         out.append(Corridor(d, cells, peak, float(min(sections.far_share[best, d], 1.0 - sections.far_share[best, d]))))
     return out
+
+
+def peak_pull_per_width(sections: Sections, areas, a_min: float) -> float:
+    """The largest pull across any straight cut leaving `a_min` of the plate on each side, over the diameter of a
+    disc of the plate's area (N/m); 0 when no cut is pulled apart. The screen's measure of two opposing pulls."""
+    valid = np.minimum(sections.far_share, 1.0 - sections.far_share) >= a_min
+    peak = float(np.where(valid, sections.pull, 0.0).max())
+    return max(peak, 0.0) / (2.0 * np.sqrt(float(areas.sum()) / np.pi))
 
 
 # --- the line ------------------------------------------------------------------------------------

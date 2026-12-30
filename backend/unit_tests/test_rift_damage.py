@@ -279,3 +279,37 @@ def test_thinning_write_back_stores_the_plateau_with_its_moment():
 
     np.testing.assert_allclose(plate.collect("plateau_crust_m"), 2_000.0)
     np.testing.assert_allclose(plate.collect("buoyant_crust_time_m_yr"), 2_000.0 * 30e6)
+
+
+def test_the_screen_skips_quiet_plates_and_keeps_heated_damaged_and_stale_ones(saved_world):
+    # #1419: with an unreachable limit every quiet plate is left out, so what is still computed is computed for a reason.
+    world = _rift_world(saved_world)
+    world.rift_line_params = {"screen_limit": 1e9}
+    step_world(world, MYR)  # no strength measured yet: every plate is computed
+    state = world.rift_runtime
+    assert state.counters["screen_skipped"] == 0 and set(state.screen_strength) == {p.plate_id for p in world.plates}
+
+    def passed(**fields):
+        state.screen_pull = {p.plate_id: 0.0 for p in world.plates}
+        first = world.plates[0]
+        saved = {name: first.collect(name) for name in fields}
+        first.set_fields_on_plate(**{name: np.full(first.node_count(), value) for name, value in fields.items()})
+        rift_damage.damage_pass(world, 1e3)
+        first.set_fields_on_plate(**saved)
+        return set(state.steps)
+
+    for plate in world.plates:
+        zero = np.zeros(plate.node_count())
+        plate.set_fields_on_plate(rift_strain=zero, rift_warm_strain=zero, plume_heat_myr=zero)
+    assert passed() == set()
+    heated = world.plates[0].plate_id
+    assert passed(plume_heat_myr=5.0) == {heated} and passed(rift_strain=0.05) == {heated}
+    world.elapsed_years += state.params.screen_refresh_yr
+    assert passed() == {p.plate_id for p in world.plates}
+
+
+def test_the_screen_is_off_by_default(saved_world):
+    world = _rift_world(saved_world)
+    step_world(world, MYR)
+    step_world(world, MYR)
+    assert world.rift_runtime.screen_pull == {} and world.rift_runtime.counters["screen_skipped"] == 0

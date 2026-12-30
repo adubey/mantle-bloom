@@ -117,7 +117,7 @@ class PlateStep:
 
 def _new_counters() -> dict:
     return {"held": 0, "far_flank": 0, "line_none": 0, "line_steps": 0, "growing_steps": 0, "substeps_max": 0, "break_tests": 0,
-            "split_rejected": 0, "rejected_because": {}, "cap_held_m3": 0.0}
+            "split_rejected": 0, "rejected_because": {}, "cap_held_m3": 0.0, "screen_skipped": 0}
 
 
 @dataclass
@@ -130,6 +130,8 @@ class RiftRuntime:
     events: list = field(default_factory=list)  # one dict per split
     counters: dict = field(default_factory=_new_counters)
     ledger_gap: dict = field(default_factory=dict)  # worst relative closure error of interior thinning, per quantity
+    screen_pull: dict = field(default_factory=dict)  # plate_id -> peak pull per width (N/m) from this step's motion solve
+    screen_strength: dict = field(default_factory=dict)  # plate_id -> (median N_eff, elapsed_years) when last computed
 
 
 def runtime(world) -> RiftRuntime:
@@ -169,6 +171,37 @@ def fault_mask(world, plate, points, spacing_m, radius_m: float = RADIUS_M) -> n
         return np.zeros(len(points), dtype=bool)
     distance, _ = cKDTree(np.concatenate(traces)).query(points)
     return distance * float(radius_m) <= spacing_m
+
+
+def record_screen_pull(world, plate, neighbours, inputs, divergent, collision, subducting, spacing_rad, reach_rad) -> None:
+    """Keep a plate's opposing-pull measure from the motion solve's boundary inputs, for the next damage pass's screen
+    (#1419). The solve's velocities and pre-rotation positions are close enough: the score moves little with them."""
+    if world.split_method != "rift_lines":
+        return
+    state = runtime(world)
+    p = state.params
+    if p.screen_limit <= 0.0:
+        return
+    craton = torque.contact_craton_m(plate, neighbours, inputs)
+    jam = torque.contact_jam_factor(plate, world, neighbours, inputs, reach_rad)
+    forces = torque.gather_per_node_force_field(plate, world, inputs, spacing_rad, subducting, divergent, collision, craton, jam)
+    radius_m = float(getattr(plate, "planet_radius_m", RADIUS_M))
+    points, areas = forces.points_xyz, forces.areas_m2
+    balanced = strength.balanced_tangent_force(points, areas, forces.total_n, radius_m)
+    sections = lines.section_profile(points, areas, balanced, p.k_cut, radius_m)
+    state.screen_pull[plate.plate_id] = lines.peak_pull_per_width(sections, areas, p.a_min)
+
+
+def _screened_out(world, plate, state: RiftRuntime) -> bool:
+    """Whether the screen leaves `plate` out of this pass. Anything unknown, damaged or heated is computed."""
+    p = state.params
+    pull, known = state.screen_pull.get(plate.plate_id), state.screen_strength.get(plate.plate_id)
+    if p.screen_limit <= 0.0 or pull is None or known is None:
+        return False
+    median_n_eff, measured_at = known
+    if world.elapsed_years - measured_at >= p.screen_refresh_yr or pull >= p.screen_limit * median_n_eff:
+        return False
+    return not any(np.any(plate.collect(name)) for name in ("rift_strain", "rift_warm_strain", "rift_broken", "plume_heat_myr"))
 
 
 def plate_graph(plate, points, radius_m: float = RADIUS_M) -> csr_matrix:
@@ -224,8 +257,9 @@ def prepare_plate(world, plate, p: RiftLineParams, years: float, eps=None, warm=
     forces, divergent = force_inputs(world, plate)
     areas = forces.areas_m2
     balanced = strength.balanced_tangent_force(points, areas, forces.total_n, radius_m)
-    tensor = p.k_cut * strength.cut_tensor(points, areas, balanced, spacing_m, radius_m)
-    sections = lines.section_profile(points, areas, balanced, p.k_cut, radius_m)
+    sweep = strength.cut_sweep(points, areas, balanced, spacing_m, radius_m)
+    tensor = p.k_cut * strength.cut_tensor(points, areas, balanced, spacing_m, radius_m, sweep)
+    sections = lines.section_profile(points, areas, balanced, p.k_cut, radius_m, sweep)
     heated = heat > 0.0
     # The plume's true remaining time, not capped at the step: the breakthrough test reads the line at t = years, and
     # capping would switch every plume off there, though the sub-steps saw it (PR #950 review). `advance_rift` only
@@ -441,6 +475,7 @@ def _commit_step(world, plate, years: float, state: RiftRuntime, pending: _Pendi
         step.strength_end = float(np.sum((n_eff * fresh.ds)[fresh.intact]))
         step.broken_share = float(line.geometry.ds[broken_now[line.chain]].sum() / max(line.geometry.ds.sum(), 1e-9))
     state.steps[plate.plate_id] = step
+    state.screen_strength[plate.plate_id] = (float(np.median(prep.n_eff)), world.elapsed_years)
     return step
 
 
@@ -453,8 +488,11 @@ def damage_pass(world, years: float) -> None:
 
     contact_fronts.ensure_fronts(world)
     state = runtime(world)
-    pending = [(plate, _compute_step(world, plate, years, state)) for plate in world.plates]
+    computed = [plate for plate in world.plates if not _screened_out(world, plate, state)]
+    state.counters["screen_skipped"] += len(world.plates) - len(computed)
+    pending = [(plate, _compute_step(world, plate, years, state)) for plate in computed]
     state.steps = {}
+    state.screen_pull = {}  # each motion solve's measure serves one pass
     for plate, step in pending:
         if step is not None:
             _commit_step(world, plate, years, state, step)

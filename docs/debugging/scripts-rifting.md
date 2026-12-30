@@ -11,6 +11,13 @@ replay a full world and use substantial memory, so follow the
 [`compute-budget` skill](../../.agents/skills/compute-budget/SKILL.md) before starting one. Keep full saves and captures in scratch space; the compact outputs and findings belong
 in `analysis/issue487/`. Each script's module docstring gives its complete usage and arguments.
 
+### `compare_rift_runs.py`, `profile_rift_pass.py`, `score_rift_screen.py`
+
+Rift-pass cost and the quiet-plate screen (#1419). `compare_rift_runs.py` steps one save under a given tree and
+records a digest and timings per step, so two trees or settings can be compared to the bit. `profile_rift_pass.py`
+profiles the pass on a frozen save, and `score_rift_screen.py` records the screen's score beside the load ratio.
+Findings are in [analysis/issue1419/rifts](../../analysis/issue1419/rifts/README.md).
+
 ### `audit_gate2_assumption_basis.py`
 
 Calculates independent input-scale quantities for heat flow, strain rate, pore pressure and the

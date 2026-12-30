@@ -1655,6 +1655,8 @@ def _solve_plates_quasistatic_impl(
     world, *, dt_yr: float, diagnostics: dict | None,
     contact_force_at_capacity, solve_quasistatic_contacts, slabs,
 ) -> dict[int, np.ndarray]:
+    from . import rift_damage
+
     spacing_rad = line_spacing_rad(world.node_density)
     reach_rad = boundary_force_reach_rad(spacing_rad)
     plates = sorted((p for p in world.plates if p.node_count() > 0), key=lambda p: p.plate_id)
@@ -1732,6 +1734,7 @@ def _solve_plates_quasistatic_impl(
         }
 
         add_contact_drag_side(pair_side_k, plate, world, neighbours, inputs, collision_mask, spacing_rad, reach_rad)
+        rift_damage.record_screen_pull(world, plate, neighbours, inputs, divergent, collision_mask, subducting, spacing_rad, reach_rad)
 
     for (plate_a, plate_b), side_matrices in pair_side_k.items():
         if plate_a not in index_by_id or plate_b not in index_by_id:

@@ -948,7 +948,10 @@ rift_damage.py       optional plate breakup along rift lines (RFC 0018), used wh
 rift_lines.py        array kernels behind it: section pull, corridors, the line search, the
                      sub-stepped strain integrator, and the two-daughter split masks
 rift_strength.py     `RiftLineParams`, the line-cut load tensor, the capacity table lookup,
-                     weakness multipliers, softening and the flank-transfer thinning
+                     weakness multipliers, softening and the flank-transfer thinning. The sort
+                     and running sums over its straight cuts are native (`rust/src/rift.rs`,
+                     #1419). The `screen_limit` knob (off by default) leaves quiet plates out of
+                     a damage pass, scored from the motion solve's boundary inputs
 contact_fronts.py    persistent ~1,250 km contact fronts (RFC 0023, #1261, #1271): unconditional
                      plate-local matching, overlap-weighted remapping, split/merge/expiry,
                      topology re-homing, frozen `CollisionPolarity` attachment, persisted
