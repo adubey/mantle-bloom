@@ -367,6 +367,18 @@ def test_plate_bounding_ellipse_contains_a_clustered_point_cloud():
     assert np.all(np.hypot(rel[:, 0], rel[:, 1]) <= max(semi_a, semi_b) + 1e-6)
 
 
+def test_plate_bounding_ellipse_keeps_interior_on_left():
+    # The globe fill follows the rim in this direction, including at a pole (#500).
+    for center in (np.array([1., 0., 0.]), np.array([0., 0., 1.])):
+        east, north = geometry.local_tangent_basis(center)
+        offsets = np.array([[0.3, 0.], [-0.3, 0.], [0., 0.1], [0., -0.1]])
+        points = geometry.azimuthal_equidistant_inverse(center, east, north, offsets)
+        ellipse = plate_bounding_ellipse(points)
+        assert ellipse is not None
+        outline = ellipse.outline_xyz
+        assert np.all(np.cross(outline, np.roll(outline, -1, axis=0)) @ center > 0)
+
+
 def test_plate_bounding_ellipse_handles_more_than_a_hemisphere():
     """Adversarial case per azimuthal_equidistant_forward's documented antipodal-singularity
     limitation: points spread across more than a hemisphere from their own mean-direction
