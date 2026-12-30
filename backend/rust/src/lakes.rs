@@ -593,6 +593,84 @@ fn max_zero_numpy(v: f64) -> f64 {
     }
 }
 
+#[inline]
+fn depth_and_wet(level: f64, z: f64, relief: f64) -> (f64, f64) {
+    if level >= z + relief {
+        let wet = if level > z - relief { 1.0 } else { 0.0 };
+        (max_zero_numpy(level - z), wet)
+    } else if relief > 0.0 {
+        let height = level - (z - relief);
+        let above_low = max_zero_numpy(height);
+        (
+            above_low * above_low / (4.0 * relief),
+            (height / (2.0 * relief)).clamp(0.0, 1.0),
+        )
+    } else {
+        (0.0, 0.0)
+    }
+}
+
+/// Project one solved surface onto all its cells. Leave the reductions in NumPy
+/// so its summation order (and hence the next spill decision) stays intact (#1422).
+#[pyfunction]
+#[allow(clippy::too_many_arguments)]
+pub fn project_lake_body_rs<'py>(
+    py: Python<'py>,
+    members: PyReadonlyArray1<'py, i64>,
+    level: f64,
+    dt: f64,
+    boost: f64,
+    elevation: PyReadonlyArray1<'py, f64>,
+    relief: PyReadonlyArray1<'py, f64>,
+    area: PyReadonlyArray1<'py, f64>,
+    evaporation: PyReadonlyArray1<'py, f64>,
+    sublimation: Option<PyReadonlyArray1<'py, f64>>,
+    glacier: Option<PyReadonlyArray1<'py, bool>>,
+) -> PyResult<(
+    Bound<'py, PyArray1<f64>>,
+    Bound<'py, PyArray1<f64>>,
+    Bound<'py, PyArray1<f64>>,
+)> {
+    let n = elevation.len();
+    if relief.len() != n
+        || area.len() != n
+        || evaporation.len() != n
+        || sublimation.as_ref().is_some_and(|a| a.len() != n)
+        || glacier.as_ref().is_some_and(|a| a.len() != n)
+    {
+        return Err(PyValueError::new_err("lake fields must have equal length"));
+    }
+    let z = elevation.as_slice()?;
+    let r = relief.as_slice()?;
+    let area = area.as_slice()?;
+    let evap = evaporation.as_slice()?;
+    let sub = sublimation.as_ref().map(|a| a.as_slice()).transpose()?;
+    let ice = glacier.as_ref().map(|a| a.as_slice()).transpose()?;
+    let mut depths = Vec::with_capacity(members.len());
+    let mut evaporated = Vec::with_capacity(members.len());
+    let mut sublimated = Vec::with_capacity(members.len());
+    for &member in members.as_slice()? {
+        let i = member as usize;
+        if i >= n {
+            return Err(PyValueError::new_err("lake member out of range"));
+        }
+        let (depth, wet) = if ice.is_some_and(|mask| mask[i]) {
+            (0.0, 0.0)
+        } else {
+            depth_and_wet(level, z[i], r[i])
+        };
+        depths.push(depth);
+        let wet_area = area[i] * wet;
+        evaporated.push(wet_area * evap[i] * (1.0 + boost * (1.0 - wet)) * dt);
+        sublimated.push(wet_area * sub.map_or(0.0, |a| a[i]) * dt);
+    }
+    Ok((
+        PyArray1::from_vec(py, depths),
+        PyArray1::from_vec(py, evaporated),
+        PyArray1::from_vec(py, sublimated),
+    ))
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn integrate_body_volume_core(
     available: f64,
@@ -656,22 +734,7 @@ pub fn integrate_body_volume_core(
             let ai = a[i];
             let evi = ev[i];
             let sui = su[i];
-            let full = level >= zi + ri;
-            let depth = if full {
-                max_zero_numpy(level - zi)
-            } else if ri > 0.0 {
-                let above_low = max_zero_numpy(level - (zi - ri));
-                (above_low * above_low) / (4.0 * ri)
-            } else {
-                0.0
-            };
-            let wet = if full {
-                if level > zi - ri { 1.0 } else { 0.0 }
-            } else if ri > 0.0 {
-                ((level - (zi - ri)) / (2.0 * ri)).clamp(0.0, 1.0)
-            } else {
-                0.0
-            };
+            let (depth, wet) = depth_and_wet(level, zi, ri);
             volume += depth * ai;
             evap_rate_sum += (ai * wet) * (evi * (1.0 + shallow_evaporation_boost * (1.0 - wet)) + sui);
             wet_area += ai * wet;
