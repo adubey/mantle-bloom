@@ -35,6 +35,7 @@ Withdrawn RFCs are archived in [abandoned/](abandoned/).
 | [0023](0023-slabs-and-persistent-boundaries.md) | Plates are pulled by slabs that exist: persistent boundaries, slab ribbons and slab-driven flow | Accepted (revised 2026-12-18 after #1180 G2 failure and #1261 unified boundaries; accepted 2026-12-06; [#1172](https://github.com/adubey/mantle-bloom/issues/1172)) |
 | [0025](0025-planet-parameters.md) | Non-Earth planet parameters: size, atmosphere, water, star, wobble, moons, day and year | Accepted (2026-12-20; [#1283](https://github.com/adubey/mantle-bloom/issues/1283)) |
 | [0026](0026-craton-strength-and-inventory.md) | Craton strength, inventory and formation | Draft |
+| [0027](0027-plate-interface-resistance.md) | Where fast plates lose mechanical energy | Draft |
 
 
 RFCs 0001–0007 come from one investigation: a 19.2 Gyr run (seed 456862899) that lost
