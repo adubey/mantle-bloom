@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { IDENTITY_ROTATION, rotationMatrix, toPixels, type Vec3 } from "../src/rotation";
+import { IDENTITY_ROTATION, matApply, rotationMatrix, toPixels, type Vec3 } from "../src/rotation";
 import { ScreenProjector, type Pixel } from "../src/screenProjector";
 
 const front: Vec3 = [1, 0, 0];
@@ -80,6 +80,20 @@ test("touching the rim does not open a gap or flood the disc", () => {
   assert.deepEqual(rotated(120, 30), []);
   assert.ok(filled(rotated(-60, 150), 0, 0));
   assert.ok(!filled(rotated(60, 30), 0, 0));
+});
+
+test("a rounded sliver viewed edge-on never tints the whole disc", () => {
+  // A nearly collinear fit, rounded to the six decimals sent by plate_summary.
+  const major = 0.03;
+  const minor = major * Math.sqrt(1e-9);
+  const tilt = rotationMatrix([2, 3, 1], 33 * Math.PI / 360);
+  const points = ellipse(major * 180 / Math.PI, minor * 180 / Math.PI).map((p) =>
+    matApply(tilt, p).map((n) => Math.round(n * 1e6) / 1e6) as Vec3);
+  // Undo the tilt in the view, leaving the plate barely inside the rim.
+  const view = rotationMatrix([0, 1, 0], Math.PI / 2 - 1.5 * minor);
+  const rotation = [0, 3, 6].flatMap((i) => matApply(tilt, view.slice(i, i + 3) as Vec3));
+  const rings = new ScreenProjector("globe", rotation, 800, 600).fillRings(points, matApply(tilt, front));
+  assert.ok(!filled(rings, 0, 0));
 });
 
 test("invalid or collapsed globe outlines have no fill", () => {

@@ -30,11 +30,15 @@ function rimArc(start: number, sweep: number): Pixel[] {
 
 function uncutRings(points: Vec3[], visible: boolean): Pixel[][] {
   const outline: Pixel[] = points.map(([, y, z]) => [y, z]);
+  // Measure winding in a stereographic projection from the opposite pole.
+  // Orthographic projection flattens slivers at the rim so much that rounding
+  // the API coordinates can reverse the sign of their area (#500).
   let area = 0;
-  let [a, b] = outline.at(-1)!;
-  for (const [y, z] of outline) {
-    area += a * z - b * y;
-    [a, b] = [y, z];
+  let previous = points.at(-1)!;
+  for (const p of points) {
+    const cross = previous[1] * p[2] - previous[2] * p[1];
+    area += cross / ((1 + Math.abs(previous[0])) * (1 + Math.abs(p[0])));
+    previous = p;
   }
   // Projection reverses winding on the far side. A positive hidden loop
   // encloses the whole face. A negative visible loop cuts a hole in it.
@@ -164,7 +168,8 @@ export class ScreenProjector {
     return [start, end];
   }
 
-  // plate_bounding_ellipse orders its outline with the interior on the left.
+  // Requires a simple, non-collapsed loop with the interior on the left,
+  // as emitted by plate_bounding_ellipse for a nonzero minor diameter.
   // Fill the resulting rings in one path so opposite windings cancel (#500).
   fillRings(points: Vec3[], center: Vec3): Pixel[][] {
     if (this.projection !== "globe") return [this.loop(points, center)];
