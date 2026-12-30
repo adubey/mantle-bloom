@@ -241,3 +241,11 @@ comparison of all three stages. Use the same two timing repeats, reversed
 order, separate audits and gates. Expect 80–95% less lake time with 2–12%
 variability. Check that all 1,574 audited slices still use Rust. Check
 float32 terrain and duration separately against the Python reference.
+
+## Plan for the direct-call routing check
+
+Repeat the final precision comparison with a fresh control after checking
+body levels and terrain agreement at dispatch. Keep the same workloads,
+reversed order, 80–95% expected lake improvement, exact audits and gates.
+Allow 2–16% timing spread based on the previous round. Pin the direct-call
+cases with regression tests for an ocean outlet and unequal surfaces.

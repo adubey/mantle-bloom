@@ -273,7 +273,7 @@ def test_stable_lake_mapping_is_built_once_per_solve(monkeypatch):
     for _ in range(2):
         lakes.solve_lakes_prognostic(
             forest, _SINK_ELEVATION, np.zeros(3), 1.0, _climate([1e13, 0, 0]), hyps,
-            substeps=8, stop_on_settle=False,
+            substeps=8, stop_on_settle=False, _reference=True,
         )
     assert builds == [(id(forest[0]),)] * 2
 

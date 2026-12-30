@@ -1373,6 +1373,24 @@ def _unsettled_summary(bodies, next_bodies, accounting):
     )
 
 
+def _can_settle_native(bodies, elevation, hypsometry, dt, sources):
+    """The native forest caches one floor selection and computes in float64 (#1474)."""
+    # The reference selects floors from the storage surface inside a pass
+    # and from the caller's terrain at settle-stop and final publication.
+    if elevation is not hypsometry.elevation and not np.array_equal(elevation, hypsometry.elevation):
+        return False
+    # #1473 preserves the input precision at saddles and rims, and when
+    # reducing component rates and multiplying them by the slice duration.
+    geometry = (elevation, hypsometry.elevation, hypsometry.relief_m, hypsometry.area_m2)
+    if any(a is not None and a.dtype != np.float64 for a in (*geometry, np.asarray(dt), *sources)):
+        return False
+    return all(
+        level is None or isinstance(level, (float, int))
+        for body in bodies
+        for level in (body.floor_elevation, body.min_depth, body.max_depth)
+    )
+
+
 def solve_lakes_prognostic(
     forest: list[Lake],
     elevation: np.ndarray,
@@ -1405,8 +1423,8 @@ def solve_lakes_prognostic(
     `prev_lake_depth` is the opening water column: hydrology passes liquid and lake ice
     together, because floating ice displaces its own mass of water (#757).
     The native loop also records the optional diagnostic trace. Offline probes
-    can request the Python loop with `_reference=True`. Non-float64 terrain,
-    slice durations and source components also use it for exact rounding (#1474).
+    can request the Python loop with `_reference=True`. Inputs outside the
+    native contract also use it to preserve exact rounding and routing (#1474).
     """
     n = len(elevation)
     depth = np.asarray(prev_lake_depth, dtype=float).copy()
@@ -1416,7 +1434,8 @@ def solve_lakes_prognostic(
             export_prior_water=bool(n) and years > 0.0,
         )
 
-    for lake in iter_all_lakes(forest):
+    all_bodies = list(iter_all_lakes(forest))
+    for lake in all_bodies:
         lake.is_spilling = False
 
     steps = max(1, int(substeps))
@@ -1431,7 +1450,7 @@ def solve_lakes_prognostic(
         np.asarray(climate.sublimation_m_per_yr, dtype=float), 0.0
     )
     node_area_km2 = (4.0 * np.pi * float(planet_radius_km) ** 2) / max(n, 1)
-    leaves = [lake for lake in iter_all_lakes(forest) if not lake.children]
+    leaves = [lake for lake in all_bodies if not lake.children]
     leaf_of_node = np.full(n, -1, dtype=np.int64)
     for i, leaf in enumerate(leaves):
         leaf_of_node[leaf.members] = i
@@ -1447,18 +1466,12 @@ def solve_lakes_prognostic(
             forest, terrain, depth, hypsometry, prev_lake_depth, node_area_km2, saddle_volumes
         )
 
-    # #1473 keeps the original precision for floor levels, component sums
-    # and slice products. Widening first can change saddle decisions as well
-    # as ledger and trace values (#1474).
     sources = (climate.wet_precip_m3_per_yr, climate.dry_runoff_m3_per_yr,
                climate.meltwater_m3_per_yr, climate.river_storage_m3_per_yr)
-    geometry = (elevation, hypsometry.elevation, hypsometry.relief_m, hypsometry.area_m2)
-    use_native = not _reference and all(
-        a is None or a.dtype == np.float64 for a in (*geometry, np.asarray(dt), *sources)
-    )
+    use_native = not _reference and _can_settle_native(all_bodies, elevation, hypsometry, dt, sources)
     parent_by_id = {} if use_native else {
         id(child): parent
-        for parent in iter_all_lakes(forest)
+        for parent in all_bodies
         for child in parent.children
     }
 
@@ -1467,7 +1480,7 @@ def solve_lakes_prognostic(
     accounting.leaf_rates = [float(rates[leaf.members].sum()) for leaf in leaves]
     if use_native:
         accounting.native = _lakes_rust.LakeForest(
-            forest, list(iter_all_lakes(forest)), hypsometry, prev_lake_depth, leaf_of_node,
+            forest, all_bodies, hypsometry, prev_lake_depth, leaf_of_node,
             (node_area_km2, SEA_MIN_FLOODED_AREA_KM2, LAKE_MAX_DEPTH_M, SEA_MAX_DEPTH_M),
         )
         accounting.native.configure(

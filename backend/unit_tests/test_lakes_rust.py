@@ -313,3 +313,50 @@ def test_float32_slice_duration_keeps_supply_rounding():
     assert actual.ledger == expected.ledger
     assert actual.events == expected.events
     np.testing.assert_array_equal(actual.lake_depth, expected.lake_depth)
+
+
+def test_float32_rim_does_not_create_an_ocean_transfer():
+    # Widening the rim before subtracting the floor changes the spill volume
+    # by more than the routing threshold on a large cell (#1474).
+    z = np.array([.1, -1.])
+    zero = np.zeros(2)
+    hyps = lakes.CellHypsometry(z, np.full(2, 1.e10), zero, 1.e10)
+    supply = np.array([2_000_000_120., 0.])
+    climate = lakes.LakeClimate(
+        supply, zero, wet_precip_m3_per_yr=supply, dry_runoff_m3_per_yr=zero, meltwater_m3_per_yr=zero,
+    )
+
+    def solve(reference):
+        lake = lakes.Lake(0, np.array([0]), .1, .1, np.float32(.3), sink_node_idx=0, outlet_target_idx=1)
+        return lakes.solve_lakes_prognostic(
+            [lake], z, zero, 1., climate, hyps, _reference=reference,
+            diagnostic_trace=True, is_ocean=np.array([False, True]),
+        )
+
+    expected, actual = solve(True), solve(False)
+    assert not expected.should_spill.any()
+    np.testing.assert_array_equal(actual.should_spill, expected.should_spill)
+    assert actual.ledger == expected.ledger
+    assert actual.trace.transfers == expected.trace.transfers == ()
+
+
+def test_outer_terrain_selects_the_governing_floor_for_publication():
+    # The inner pass uses the storage surface. Final routing uses the supplied
+    # terrain, where the lowest member of the merged child is different (#1474).
+    z = np.array([999.9, 999.95, 999.91, 1000., 0.])
+    terrain = np.array([1000.01, 1000.02, 999.91, 1000., 0.])
+    neighbors = np.array([[1, 1], [0, 2], [1, 3], [2, 4], [3, 3]])
+    zero = np.zeros(5)
+    hyps = lakes.CellHypsometry(terrain, np.array([1., 1., 1., 1., 20.]), zero, 1.)
+    opening = np.array([0., 0., .0899985, 0., 1000.])
+
+    def solve(reference):
+        forest = lakes.build_lake_hierarchy(z, np.zeros(5, bool), neighbors)
+        return lakes.solve_lakes_prognostic(
+            forest, z, opening, 1., lakes.LakeClimate(zero, zero), hyps, _reference=reference,
+        )
+
+    expected, actual = solve(True), solve(False)
+    assert np.all(expected.spill_target == -1)
+    for field in ("spill_target", "rim_node_idx", "filled_elevation"):
+        np.testing.assert_array_equal(getattr(actual, field), getattr(expected, field))
