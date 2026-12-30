@@ -1034,7 +1034,7 @@ def _plume_markers(world, sample_xyz: np.ndarray, spacing_km: float) -> list[tup
     """Live plume markers per section sample: (sample index, role).
 
     Roles are `"head"` (nearest sample to a head-stage plume), `"head_footprint"`
-    (further samples inside the head's emplacement radius), and `"tail"` (nearest
+    (further samples inside a known head emplacement radius), and `"tail"` (nearest
     sample to a tail-stage plume). The head ellipse and tail glyphs require the
     plume centre within the same corridor rule as `_parcel_markers`, but the
     footprint band is drawn wherever the section cuts it -- a head just outside
@@ -1057,36 +1057,23 @@ def _plume_markers(world, sample_xyz: np.ndarray, spacing_km: float) -> list[tup
     distance_km = np.arccos(dots[np.arange(len(live)), nearest]) * radius_km
     corridor_km = max(spacing_km * 1.5, 1.0)
     markers: list[tuple[int, str]] = []
-    unit = positions / norms[:, None]
     for rank, (plume, index, dist) in enumerate(zip(live, nearest, distance_km)):
         if not np.isfinite(dist):
             continue
-        head_live = (
-            not plume.is_tail_only
-            and plume.born_years <= elapsed < plume.head_end_years
-        )
-        tail_live = (
-            plume.tail_flux_m3_per_yr > 0.0
-            and plume.tail_start_years <= elapsed < plume.tail_end_years
-        )
-        if head_live:
-            radius_m = plumes.head_kernel_radius_m(
-                plumes.head_footprint_area_m2(plume.head_volume_m3)
-            )
-            # along-arc distance in km (radius_m is meters -- see the /1000).
-            along_km = np.arccos(np.clip(sample_xyz @ unit[rank], -1.0, 1.0)) * radius_km
-            inside = np.flatnonzero(along_km <= radius_m / 1000.0)
-            if dist > corridor_km:
-                # Centre off-section: show where the plane cuts the footprint,
-                # but no head ellipse.
-                markers.extend((int(other), "head_footprint") for other in inside)
-            else:
-                for other in inside:
-                    if int(other) != int(index):
-                        markers.append((int(other), "head_footprint"))
-                markers.append((int(index), "head"))
-        elif tail_live and dist <= corridor_km:
-            markers.append((int(index), "tail"))
+        stage = plumes.live_stage(plume, elapsed)
+        if stage is None:
+            continue
+        on_section = dist <= corridor_km
+        if on_section:
+            markers.append((int(index), stage))
+        # A known footprint can intersect the cut even when its centre misses the corridor.
+        radius_m = plumes.head_radius_m(plume) if stage == "head" else None
+        if radius_m is None:
+            continue
+        along_km = np.arccos(dots[rank]) * radius_km
+        for other in np.flatnonzero(along_km <= radius_m / 1000.0):
+            if not on_section or other != index:
+                markers.append((int(other), "head_footprint"))
     return markers
 
 

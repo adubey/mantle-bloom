@@ -15,6 +15,7 @@ import hashlib
 import math
 import statistics
 from dataclasses import dataclass
+from typing import Literal
 
 import numpy as np
 
@@ -149,6 +150,17 @@ class MantlePlume:
     @property
     def tail_start_years(self) -> float:
         return self.head_end_years if not self.is_tail_only else self.born_years
+
+
+def live_stage(plume: MantlePlume, elapsed_years: float) -> Literal["head", "tail"] | None:
+    """Stage visible at this instant. Rounding or switching plumes off mid-head
+    can leave unused volume after the head expires (#676).
+    """
+    if not plume.is_tail_only and plume.born_years <= elapsed_years < plume.head_end_years:
+        return "head"
+    if plume.tail_flux_m3_per_yr > 0 and plume.tail_start_years <= elapsed_years < plume.tail_end_years:
+        return "tail"
+    return None
 
 
 def _base_rate_per_myr(stream: str) -> float:
@@ -532,6 +544,14 @@ def _stage_kernel(plume: MantlePlume, stage: str, oceanic_host: bool) -> tuple[f
             return head_kernel_radius_m(head_footprint_area_m2(plume.head_volume_m3)), False, 4.0
         return PLUME_HEAD_RADIUS_KM * 1000.0, True, 4.0
     return PLUME_TAIL_RADIUS_KM * 1000.0 / 2.0, False, 2.0
+
+
+def head_radius_m(plume: MantlePlume) -> float | None:
+    """Head kernel radius at emplacement. Today's plate cannot recover a missing host (#676)."""
+    host = getattr(plume, "oceanic_host", None)
+    if host is None:
+        return None
+    return _stage_kernel(plume, "head", host)[0]
 
 
 def _collect_tail_candidates(

@@ -169,7 +169,7 @@ RESOURCE_VIEWS = ("resources", "soilQuality")
 # "plumes" is node-cloud-derived from the plume fields (plumes.py): the heat halo
 # (`plume_heat_myr`) ramping ember-to-orange and live head plateau (`plateau_crust_m`)
 # tinting green, with live plume positions and head/tail footprints overlaid as rings
-# (orange head ring at PLUME_HEAD_RADIUS_KM, blue tail ring at PLUME_TAIL_RADIUS_KM
+# (orange head ring at the known emplacement radius, blue tail ring at PLUME_TAIL_RADIUS_KM
 # fading with tail age). Its own dispatch branch (_render_plumes_view).
 DEBUG_VIEWS = ("plates", "platesDetail", "speckle", "geomorph", "elevReason", "overlapAge", "crustType", "nodeAge", "craton", "plumes")
 # Elevation, Biome and Elevation & Biome are tessellated-only map views now. Their old
@@ -2827,12 +2827,12 @@ def _draw_plume_markers(
     draw: ImageDraw.ImageDraw, world: World, projection: str, scale: float, offset_x: float, offset_y: float,
     pixel_scale: float, view_rotation: np.ndarray,
 ) -> None:
-    """Live plume positions and footprints (RFC 0007, #583): an orange ring at the head
-    radius around head-active plumes, a blue ring at the tail radius around tail-stage
-    ones, fading with tail age, each with a centre dot. Rings are sampled small
-    circles in 3D so they stay true on every projection. Stage-based: a head plume
-    whose head is exhausted draws the tail ring, while the stats census still counts
-    it as a head (origin-based) -- see plumes.diagnostics."""
+    """Mark live stages with a centre dot and a projected small circle (#583, #676).
+
+    Orange rings show the head kernel radius when the original host is known.
+    Blue rings show the 150 km tail cutoff and fade with age. The stats census
+    separately counts plumes by origin (see plumes.diagnostics).
+    """
     if not world.mantle_plumes:
         return
     earth_m = planet.radius_m(world)
@@ -2841,17 +2841,26 @@ def _draw_plume_markers(
     angles = np.linspace(0.0, 2.0 * np.pi, 49)
     up = np.array([0.0, 0.0, 1.0])
     for plume in world.mantle_plumes:
+        if plume is None:
+            continue
+        stage = plumes.live_stage(plume, world.elapsed_years)
+        if stage is None:
+            continue
         pos = np.asarray(plume.position, dtype=float)
         pos = pos / max(float(np.linalg.norm(pos)), 1e-12)
-        head_stage = not plume.is_tail_only and plume.head_remaining_m3 > 0.0
-        if head_stage:
-            radius_rad = plumes.PLUME_HEAD_RADIUS_KM * 1000.0 / earth_m
+        if stage == "head":
+            radius_m = plumes.head_radius_m(plume)
             color = PLUME_VIEW_HEAD_RGB
         else:
-            radius_rad = plumes.PLUME_TAIL_RADIUS_KM * 1000.0 / earth_m
+            radius_m = plumes.PLUME_TAIL_RADIUS_KM * 1000.0
             span = max(float(plume.tail_end_years - plume.tail_start_years), 1e-9)
             age = float(np.clip((world.elapsed_years - plume.tail_start_years) / span, 0.0, 1.0))
             color = tuple(int(v) for v in PLUME_VIEW_TAIL_RGB + age * (PLUME_VIEW_TAIL_OLD_RGB - PLUME_VIEW_TAIL_RGB))
+        cx, cy = _to_pixels(scale, offset_x, offset_y, _project_points(projection, _rotate(pos[None, :], view_rotation)))[0]
+        draw.ellipse([cx - dot_r, cy - dot_r, cx + dot_r, cy + dot_r], fill=color)
+        if radius_m is None:
+            continue
+        radius_rad = radius_m / earth_m
         axis = up if abs(float(pos @ up)) < 0.9 else np.array([1.0, 0.0, 0.0])
         e1 = np.cross(pos, axis)
         e1 = e1 / max(float(np.linalg.norm(e1)), 1e-12)
@@ -2862,8 +2871,6 @@ def _draw_plume_markers(
         )
         pts = _to_pixels(scale, offset_x, offset_y, _project_points(projection, _rotate(ring, view_rotation)))
         draw.line([tuple(p) for p in pts], fill=color, width=width_px)
-        cx, cy = _to_pixels(scale, offset_x, offset_y, _project_points(projection, _rotate(pos[None, :], view_rotation)))[0]
-        draw.ellipse([cx - dot_r, cy - dot_r, cx + dot_r, cy + dot_r], fill=color)
 
 
 def _render_plumes_view(world: World, projection: str, width: int, height: int, view_rotation: np.ndarray) -> bytes:

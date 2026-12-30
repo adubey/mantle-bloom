@@ -342,6 +342,55 @@ def test_render_png_is_decodable_at_requested_size(default_world):
         assert image.size == (320, 180)
 
 
+@pytest.mark.parametrize(("now", "remaining", "host", "flux", "stage", "radius_km"), [
+    (0, 1e15, True, 1e8, None, None),           # Before birth
+    (1e6, 1e15, True, 1e8, "head", 189.519),   # Oceanic head at birth
+    (2e6, 0, False, 1e8, "head", 1100),        # Exhaustion does not end the window
+    (2e6, 1e15, None, 1e8, "head", None),      # Unknown original host
+    (4e6, 0.125, True, 1e8, "tail", 150),      # Residue at the exact transition
+    (4e6, 0, True, 0, None, None),             # No tail flux
+    (84e6, 0, True, 1e8, None, None),          # Tail expiry
+])
+def test_plume_map_matches_explorer(now, remaining, host, flux, stage, radius_km):
+    """Check the projected marker itself, including the stage boundaries (#676)."""
+    from unittest.mock import Mock
+
+    from app import plumes, section_explorer
+
+    plume = plumes.MantlePlume(
+        position=(1., 0., 0.), born_years=1e6, head_end_years=4e6, tail_end_years=84e6,
+        head_volume_m3=1e15, head_remaining_m3=remaining, oceanic_host=host, tail_flux_m3_per_yr=flux,
+    )
+    world = World(seed=0, plates=[], elapsed_years=now, mantle_plumes=[plume])
+    draw = Mock()
+    render_image._draw_plume_markers(draw, world, "globe", 1, 0, 0, 1, np.eye(3))
+    sites = list(section_explorer._plume_sites(world))
+    if stage is None:
+        assert not sites
+        draw.ellipse.assert_not_called()
+        draw.line.assert_not_called()
+        return
+
+    site, = sites
+    assert site.kind == stage
+    color = render_image.PLUME_VIEW_HEAD_RGB if stage == "head" else tuple(render_image.PLUME_VIEW_TAIL_RGB)
+    draw.ellipse.assert_called_once()
+    assert draw.ellipse.call_args.kwargs["fill"] == color
+    if radius_km is None:
+        assert site.footprint is None
+        draw.line.assert_not_called()
+        return
+
+    draw.line.assert_called_once()
+    assert draw.line.call_args.kwargs["fill"] == color
+    # At the centre of an orthographic projection every ring point is sin(angle) from the origin.
+    distances = np.linalg.norm(draw.line.call_args.args[0], axis=1)
+    radii_km = np.arcsin(distances) * world.planet_radius_km
+    np.testing.assert_allclose(radii_km, radius_km, atol=0.001)
+    if stage == "head":
+        np.testing.assert_allclose(radii_km, site.footprint)
+
+
 def test_plumes_view_marks_active_heads_and_heat_halo(default_world):
     """RFC 0007 (#583): the plumes debug view paints the heat halo and marks
     active head centres, unlike a plume-free world."""

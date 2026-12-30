@@ -139,6 +139,13 @@ def _tail_plume(position: tuple[float, float, float]) -> plumes.MantlePlume:
     )
 
 
+def test_tail_only_plume_is_live_from_birth_until_expiry():
+    plume = _tail_plume((1., 0., 0.))
+    assert plumes.live_stage(plume, plume.born_years - 1) is None
+    assert plumes.live_stage(plume, plume.born_years) == "tail"
+    assert plumes.live_stage(plume, plume.tail_end_years) is None
+
+
 def _plume_world(position: tuple[float, float, float]) -> World:
     world = World(seed=11, plates=[globe_plate("oceanic")])
     world.plume_stream = _stream_silenced()

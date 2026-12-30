@@ -77,24 +77,15 @@ def _front_site(front, by_id, spacing, radius):
 
 
 def _plume_sites(world):
-    # Same disjoint windows as cross_section._plume_markers. Keep the ID and
-    # footprint for both maps instead of inferring a head from leftover volume.
     now = world.elapsed_years
     for plume in getattr(world, "mantle_plumes", ()) or ():
         if plume is None:
             continue
-        radius = None
-        if not plume.is_tail_only and plume.born_years <= now < plume.head_end_years:
-            stage = "head"
-            # The continental Gaussian has a different length scale from
-            # the oceanic head. Never infer a legacy host from today's plate.
-            host = getattr(plume, "oceanic_host", None)
-            if host is not None:
-                radius = plumes._stage_kernel(plume, stage, host)[0] / 1000
-        elif plume.tail_flux_m3_per_yr > 0 and plume.tail_start_years <= now < plume.tail_end_years:
-            stage = "tail"
-        else:
+        stage = plumes.live_stage(plume, now)
+        if stage is None:
             continue
+        radius_m = plumes.head_radius_m(plume) if stage == "head" else None
+        radius = radius_m / 1000 if radius_m is not None else None
         pos = np.asarray(plume.position, dtype=float)
         norm = np.linalg.norm(pos)
         if norm > 0:

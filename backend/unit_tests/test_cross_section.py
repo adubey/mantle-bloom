@@ -264,6 +264,7 @@ def _live_head(position, head_end_years=3_000_000.0, tail_end_years=80_000_000.0
         born_years=0.0,
         head_volume_m3=8e15,
         head_remaining_m3=8e15,
+        oceanic_host=True,
         head_end_years=head_end_years,
         tail_flux_m3_per_yr=1e8,
         tail_end_years=tail_end_years,
@@ -280,6 +281,17 @@ def _tail_only(position):
         head_remaining_m3=0.0,
         head_end_years=0.0,
     )
+
+
+@pytest.mark.parametrize(("host", "footprint"), [(True, [1]), (False, [1, 2]), (None, [])])
+def test_plume_section_uses_original_host_for_footprint(host, footprint):
+    # An 8e15 m³ head reaches about 438 km on oceanic crust and 1,100 km on land (#676).
+    angles = np.array([0., 300., 800., 1200.]) / cross_section.PLANET_RADIUS_KM
+    samples = np.column_stack((np.cos(angles), np.sin(angles), np.zeros_like(angles)))
+    plume = _live_head(samples[0])
+    plume.oceanic_host = host
+    markers = cross_section._plume_markers(_marker_world([plume]), samples, 60.)
+    assert sorted(markers) == [(0, "head")] + [(i, "head_footprint") for i in footprint]
 
 
 def test_plume_markers_flag_head_footprint_and_tail_roles():
@@ -515,8 +527,12 @@ def test_plume_markers_draw_cut_footprint_without_ellipse_outside_corridor():
     # the ~438 km footprint radius. (Plane 0 samples lie in the x-y plane.)
     off = sample_xyz[middle] + 0.0314 * np.array([0.0, 0.0, 1.0])
     off = tuple(off / np.linalg.norm(off))
-    markers = dict(cross_section._plume_markers(_marker_world([_live_head(off)]), sample_xyz, 60.0))
+    head = _live_head(off)
+    markers = dict(cross_section._plume_markers(_marker_world([head]), sample_xyz, 60.0))
     assert "head" not in markers.values()
+    # The centre misses the cut, and a legacy save gives no radius for a band (#676).
+    head.oceanic_host = None
+    assert cross_section._plume_markers(_marker_world([head]), sample_xyz, 60.0) == []
     radius_km = (
         plumes_mod.head_kernel_radius_m(plumes_mod.head_footprint_area_m2(8e15)) / 1000.0
     )
