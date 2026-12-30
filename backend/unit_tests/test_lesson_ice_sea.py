@@ -113,6 +113,9 @@ def test_save_replay_only_checks_current_data(builder, tmp_path, monkeypatch):
     saved = tmp_path / "earth.bloom"
     saved.write_bytes(b"saved")
     data = lesson.load()
+    # This fixture uses a toy save. Exercise the real registry checks in test_earth_inputs.
+    import lesson_earth_inputs
+    monkeypatch.setattr(lesson_earth_inputs, "check_source", lambda *args: None)
     data["source"]["sha256"] = hashlib.sha256(b"saved").hexdigest()
     data["fingerprints"]["content"] = lesson_dataset.content_fingerprint(data)
     path.write_text(json.dumps(data))
@@ -129,7 +132,7 @@ def test_save_replay_only_checks_current_data(builder, tmp_path, monkeypatch):
         verifier.verify("ice-sea", saved, False)
 
 @pytest.mark.parametrize("name", ["backend/app/data/real_land_mask.npz", "backend/app/worldsketch.py"])
-def test_changing_earth_partition_inputs_invalidates_pair(monkeypatch, name):
+def test_changing_generation_does_not_change_pinned_experiments(monkeypatch, name):
     original = Path.read_bytes
 
     def changed(path):
@@ -138,7 +141,7 @@ def test_changing_earth_partition_inputs_invalidates_pair(monkeypatch, name):
 
     stamp = lesson.engine_input_fingerprint(ROOT)
     monkeypatch.setattr(Path, "read_bytes", changed)
-    assert lesson.engine_input_fingerprint(ROOT) != stamp
+    assert lesson.engine_input_fingerprint(ROOT) == stamp
 
 def test_globe_uses_local_ice_change_including_complete_loss(builder):
     fields = SimpleNamespace(is_ocean=np.arange(8) == 0, is_river=np.arange(8) == 4,

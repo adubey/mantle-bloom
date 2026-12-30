@@ -50,10 +50,10 @@ TARGETS = (MELTING, *lesson_params.WATER_PLANETS, ICE_SEA, SEA_LEVEL)
 
 def selection(targets, candidate=None):
     consumers = [name for name in targets if name in earth.TARGETS]
-    if not consumers:
+    if not consumers and candidate is None:
         return {}
     pins, versions = earth.registry()
-    if candidate is not None and (len(targets) != 1 or candidate not in versions):
+    if candidate is not None and (not consumers or len(targets) != 1 or candidate not in versions):
         raise ValueError("expected one Earth lesson and a registered candidate")
     return {name: candidate or pins[name] for name in consumers}
 

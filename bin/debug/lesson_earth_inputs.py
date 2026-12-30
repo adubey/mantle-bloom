@@ -185,11 +185,17 @@ def prepare(out):
 
     from build_earth_save import ETOPO_BED_URL, ETOPO_SURFACE_URL
     from build_ice_sea_lesson import check_history
-    from app import lesson_ice_sea
+    from app import lesson_dataset, lesson_water
 
     root = BIN.parent
     revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip()
-    fingerprint = lesson_ice_sea.engine_input_fingerprint(root)
+    fingerprint = lesson_dataset.engine_input_fingerprint(root, (
+        *lesson_water.FINGERPRINT_MANIFEST, "bin/debug/build_earth_save.py", "bin/debug/settle_water_world.py",
+        "backend/app/real_plates.py", "backend/app/initial_terrain.py", "backend/app/initial_rock_ages.py",
+        "backend/app/worldsketch.py", "backend/app/torque.py", "backend/app/hydroclimate/geology.py",
+        "backend/app/data/real_land_mask.npz", "backend/app/data/major_plates.json",
+        "backend/app/data/ridge_trench_centers.json", "backend/app/data/plate_owner_grid.npz",
+    ))
     debug = BIN / "debug"
     raw, settled, history = (out / name for name in (RAW, SETTLED, HISTORY))
     subprocess.run([sys.executable, debug / "build_earth_save.py", "--out", raw, "--cache-dir", out], check=True)

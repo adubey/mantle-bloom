@@ -772,3 +772,18 @@ def test_adopt_unlinks_identical_duplicate_and_migrate_skips_foreign_sha256sums(
     (dl / "SHA256SUMS").write_text("deadbeef  unrelated-distro.iso\n")
     assert b2.migrate_saves(dl, saves_dir) == []
     assert (dl / "SHA256SUMS").is_file()
+
+
+def test_retention_protects_versions_even_without_notes_or_active_pins(monkeypatch, tmp_path):
+    protected = b2._lesson_objects()
+    import lesson_earth_inputs as earth
+
+    pins, versions = earth.registry()
+    pins = dict.fromkeys(pins, pins["ice-sea"])
+    monkeypatch.setattr(earth, "MANIFEST", tmp_path / "manifest.json")
+    earth.MANIFEST.write_text(json.dumps({"versions": versions, "pins": pins}))
+    remotes = [b2.Remote(name, 42, "1" * 40, 0) for name in protected]
+    assert remotes and not b2.prune_remote_candidates(remotes, set(), NOW, 30)
+    earth.MANIFEST.write_text("invalid")
+    with pytest.raises(ValueError):
+        b2.prune_remote_candidates(remotes, set(), NOW, 30)

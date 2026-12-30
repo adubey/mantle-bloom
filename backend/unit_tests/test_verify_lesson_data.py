@@ -40,6 +40,11 @@ def pinned(tmp_path, monkeypatch, verifier):
 @pytest.fixture
 def water(pinned, monkeypatch, verifier):
     import build_water_lesson as builder
+    import lesson_earth_inputs
+
+    # Only this toy fixture replaces the pin. Keep the comparison and recording paths real.
+    monkeypatch.setattr(lesson_earth_inputs, "check_source", lambda *args: None)
+    monkeypatch.setattr(builder, "_bind_earth", lambda *args: None)
 
     monkeypatch.setattr(verifier, "ROOT", pinned.parent)
     rebuilt = lesson_water.load(lesson_water.DATA_PATH)
