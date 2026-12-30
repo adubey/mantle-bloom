@@ -1918,3 +1918,37 @@ def test_slab_pull_closing_gate_filters_transform_without_flickering_jam_mask():
     # jam_mask still uses _jam_contact so braked continental jams do not flicker.
     inputs.own_crust_type_codes[:] = CRUST_TYPE_CONTINENTAL
     assert torque.jam_mask(plate, inputs, np.array([True, True, True]), reach).all()
+
+
+def test_jam_transmits_motion_only_across_its_own_plate_pair():
+    """A–B is jammed outside the collision mask. Sliding C must not tow A through B's jam (#1457)."""
+    from app.world import World
+    from .quad_fixtures import quad_plate
+
+    # A continental terrane between two ocean cells on A's west edge jams against B.
+    # A's east edge and C are both oceanic, with no jam or contested land.
+    terrane = np.array([False, False, True, False, False, False])
+    a = quad_plate(
+        0, columns=[0, 1], rows=range(3),
+        crust_type_code=np.where(terrane, CRUST_TYPE_CONTINENTAL, CRUST_TYPE_OCEANIC).astype(np.int8),
+        crustal_thickness_m=np.where(terrane, 35_000.0, 7_000.0),
+    )
+    b = quad_plate(1, columns=[-2, -1], rows=range(3))
+    c = quad_plate(2, columns=[2, 3], rows=range(3))
+    world = World(seed=1, plates=[a, b, c], node_density=1.0, mantle_centers=[])
+    # Pins enter only at solve time so every run classifies the same stationary geometry.
+    spin = np.array([0.0, 0.0, mantle.cm_per_yr_to_rad_per_yr(4.0)])
+    rest = np.zeros(3)
+
+    def solve(b_spin, c_spin):
+        world.pinned_omegas = {b.plate_id: b_spin, c.plate_id: c_spin}
+        diagnostics = {}
+        rates = torque.solve_plates_quasistatic(world, diagnostics=diagnostics)
+        assert diagnostics["solver_converged"]
+        return rates[a.plate_id]
+
+    still = solve(rest, rest)
+    driven = solve(spin, rest)
+    assert driven[2] > still[2]
+    np.testing.assert_allclose(solve(rest, spin), still, atol=1e-20)
+    np.testing.assert_allclose(solve(spin, spin), driven, atol=1e-20)

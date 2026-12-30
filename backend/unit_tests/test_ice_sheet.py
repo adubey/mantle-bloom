@@ -1,5 +1,6 @@
 import numpy as np
 import pytest
+from scipy.sparse import csr_matrix
 from scipy.spatial import cKDTree
 
 from app import lithosphere
@@ -753,3 +754,287 @@ def test_surface_climate_split_snow_and_ice_gains_and_zero_snow_shield():
     acc_b, sm_b, _ = bare_ice.rates(np.array([100.0]))
     assert acc_b[0] == 0.0
     assert sm_b[0] > 0.0
+
+
+def _island_graph(n_land: int, ocean_depth_m: float = -4000.0, edge_m: float = 100_000.0):
+    """Build a small symmetric graph with `n_land` land nodes surrounded by deep ocean."""
+    n = n_land + 2
+    rows, cols = [], []
+    for u in range(n_land):
+        for v in range(n):
+            if u != v:
+                rows.append(u)
+                cols.append(v)
+                rows.append(v)
+                cols.append(u)
+    pairs = sorted(set(zip(rows, cols)))
+    r_idx = [p[0] for p in pairs]
+    c_idx = [p[1] for p in pairs]
+    graph = csr_matrix((np.full(len(pairs), edge_m), (r_idx, c_idx)), shape=(n, n))
+    pts = np.eye(3)[np.arange(n) % 3]
+    nb = np.zeros((n, 3), dtype=int)
+    area = np.full(n, 1.0e10)
+    is_ocean = np.arange(n) >= n_land
+    elevation = np.where(is_ocean, ocean_depth_m, 100.0)
+    return pts, nb, area, elevation, is_ocean, graph, edge_m
+
+
+def _expected_coastal_half_edge_depth_m(
+    member_bed: float,
+    nbr_bed: float,
+    edge_m: float,
+    sea_level_m: float = 0.0,
+    yield_stress_pa: float = ice_sheet.ICE_YIELD_STRESS_HARD_PA,
+    gravity_m_s2: float = 9.81,
+    shelf_cap_m: float = 500.0,
+) -> float:
+    raw_b_m = 0.5 * (member_bed + nbr_bed)
+    b_m = max(raw_b_m, sea_level_m - shelf_cap_m) if sea_level_m - nbr_bed > shelf_cap_m else raw_b_m
+    h_m = (lithosphere.RHO_WATER / lithosphere.RHO_ICE) * max(sea_level_m - b_m, 0.0)
+    s_up = b_m + h_m
+    c_i = yield_stress_pa / (lithosphere.RHO_ICE * gravity_m_s2)
+    x = max(2.0 * s_up - member_bed - b_m, 0.0)
+    s = 0.5 * ((member_bed + b_m) + np.sqrt(x * x + 8.0 * c_i * (0.5 * edge_m)))
+    return float(np.clip(max(s, member_bed) - member_bed, 0.0, hydrology.GLACIER_MAX_DEPTH_M))
+
+
+def test_shallow_shelf_hosts_grounded_marine_ice():
+    points, r, elevation, area = _continent(land_radius_km=400.0, half_km=900.0, ocean_floor=-150.0)
+    n = len(points)
+    shelf = elevation < 0.0
+    depth, _, ice = _step(points, area, elevation, np.zeros(n), _cold(n, 500.0), 5000.0)
+    assert np.any(depth[shelf] > 0.0)
+    grounded = ice_sheet.is_grounded(depth, elevation, 0.0, shelf)
+    assert np.any(grounded & shelf)
+    assert np.isclose(ice.ledger.residual_m3, 0.0, atol=max(1.0, 1e-10 * ice.ledger.closing_m3))
+
+
+@pytest.mark.parametrize("water_depth_m,should_keep", [(500.0, True), (500.01, False)])
+def test_grounding_water_depth_threshold_is_inclusive_at_500m(water_depth_m, should_keep):
+    # Single connected-ocean node with opening ice well above flotation (grounded physically).
+    n = 4
+    rows = [0, 1, 1, 2, 2, 3, 3, 0]
+    cols = [1, 0, 2, 1, 3, 2, 0, 3]
+    graph = csr_matrix((np.full(len(rows), 100_000.0), (rows, cols)), shape=(n, n))
+    pts = np.eye(3)[np.arange(n) % 3]
+    nb = np.zeros((n, 3), dtype=int)
+    area = np.full(n, 1.0e10)
+    is_ocean = np.array([True, False, False, False])
+    elevation = np.array([-water_depth_m, 200.0, 200.0, 200.0])
+    opening_h = 1000.0
+    prev_depth = np.array([opening_h, 0.0, 0.0, 0.0])
+    assert ice_sheet.is_grounded(prev_depth, elevation, 0.0, is_ocean)[0]
+
+    depth, _, ice = ice_sheet.step_ice(
+        pts, nb, area, elevation, np.zeros(n), 0.0, prev_depth, _still(n, precipitation=0.0, temperature=-30.0),
+        np.zeros(n), is_ocean, 250.0, graph=graph, graph_step_m=100_000.0,
+    )
+    if should_keep:
+        assert depth[0] > 0.0
+        assert ice.calved_m3[0] == 0.0
+    else:
+        assert depth[0] == 0.0
+        assert ice.thickness[0] == 0.0
+        assert ice.covered[0] == 0.0
+        assert ice.calved_m3[0] == pytest.approx(opening_h * area[0], rel=1e-12)
+
+
+def test_abyssal_ocean_blocks_advance_and_calves_legacy_grounded_ice():
+    points, r, elevation, area = _continent(land_radius_km=350.0, half_km=900.0, ocean_floor=-4000.0)
+    n = len(points)
+    ocean = elevation < 0.0
+    # 1) Advance barrier: cold land cannot march grounded ice onto 4 km abyssal ocean.
+    prev = np.where(r < 250e3, 2000.0, 0.0)
+    depth, _, ice = _step(points, area, elevation, prev, _cold(n, 500.0), 2000.0)
+    assert np.all(depth[ocean] == 0.0)
+    assert np.all(ice.covered[ocean] == 0.0)
+
+    # 2) Legacy grounded abyssal ice (4500 m on 4000 m ocean -> physically grounded!) calves cleanly.
+    legacy = np.where(ocean, 4500.0, 0.0)
+    assert np.all(ice_sheet.is_grounded(legacy, elevation, 0.0, ocean)[ocean])
+    depth2, _, ice2 = _step(points, area, elevation, legacy, _still(n, precipitation=0.0, temperature=-30.0), 250.0)
+    assert np.all(depth2[ocean] == 0.0)
+    assert np.all(ice2.thickness[ocean] == 0.0)
+    assert np.all(ice2.covered[ocean] == 0.0)
+    expected_calved = float(np.dot(legacy[ocean], area[ocean]))
+    assert ice2.calved_m3[ocean].sum() == pytest.approx(expected_calved, rel=1e-12)
+    assert ice2.ledger.calved_m3 == pytest.approx(expected_calved, rel=1e-12)
+    assert ice2.ledger.capped_m3 == 0.0
+    assert ice2.ledger.overflow_m3 == 0.0
+
+
+def test_grounding_eligibility_uses_unloaded_bed_and_translates_with_sea_level():
+    n = 4
+    rows = [0, 1, 1, 2, 2, 3, 3, 0]
+    cols = [1, 0, 2, 1, 3, 2, 0, 3]
+    graph = csr_matrix((np.full(len(rows), 100_000.0), (rows, cols)), shape=(n, n))
+    pts = np.eye(3)[np.arange(n) % 3]
+    nb = np.zeros((n, 3), dtype=int)
+    area = np.full(n, 1.0e10)
+    is_ocean = np.array([True, False, False, False])
+    prev_depth = np.array([1000.0, 0.0, 0.0, 0.0])
+
+    # Loaded elevation is -400 m, prior deflection is +200 m -> unloaded bed = -600 m (ineligible).
+    d_inelig, _, ice_inelig = ice_sheet.step_ice(
+        pts, nb, area, np.array([-400.0, 200.0, 200.0, 200.0]), np.array([200.0, 0.0, 0.0, 0.0]),
+        0.0, prev_depth, _still(n, precipitation=0.0, temperature=-30.0), np.zeros(n), is_ocean, 250.0,
+        graph=graph, graph_step_m=100_000.0,
+    )
+    assert d_inelig[0] == 0.0
+    assert ice_inelig.calved_m3[0] == pytest.approx(1000.0 * area[0], rel=1e-12)
+
+    # Translate bed and sea level together by -300 m: water depth stays 500 m (eligible).
+    d_shift, _, ice_shift = ice_sheet.step_ice(
+        pts, nb, area, np.array([-800.0, -100.0, -100.0, -100.0]), np.zeros(n),
+        -300.0, prev_depth, _still(n, precipitation=0.0, temperature=-30.0), np.zeros(n), is_ocean, 250.0,
+        graph=graph, graph_step_m=100_000.0,
+    )
+    assert d_shift[0] > 0.0
+    assert ice_shift.calved_m3[0] == 0.0
+
+
+@pytest.mark.parametrize("n_land", [1, 2, 3])
+def test_coastal_island_uniform_body_is_bounded_and_calves(n_land):
+    pts, nb, area, elevation, is_ocean, graph, edge_m = _island_graph(n_land, ocean_depth_m=-4000.0, edge_m=100_000.0)
+    n = len(pts)
+    limit_m = _expected_coastal_half_edge_depth_m(100.0, -4000.0, edge_m)
+    assert 500.0 < limit_m < 1000.0
+
+    depth = np.zeros(n)
+    climate = _cold(n, 500.0)
+    total_calved = 0.0
+    total_overflow = 0.0
+    total_capped = 0.0
+    for _ in range(80):  # 80 * 250 yr = 20 kyr
+        depth, _, ice = ice_sheet.step_ice(
+            pts, nb, area, elevation, np.zeros(n), 0.0, depth, climate, np.zeros(n), is_ocean, 250.0,
+            graph=graph, graph_step_m=edge_m,
+        )
+        assert np.all(depth[is_ocean] == 0.0)
+        assert np.all(depth[~is_ocean] <= limit_m + 1e-6)
+        assert np.all(ice.thickness[~is_ocean] < hydrology.GLACIER_MAX_DEPTH_M * (1.0 - 1e-9))
+        assert ice.frozen_precipitation.ocean_retained_m3 == 0.0
+        assert abs(ice.ledger.residual_m3) <= max(1.0, 1e-10 * (ice.ledger.opening_m3 + ice.ledger.accumulation_m3))
+        total_calved += ice.ledger.calved_m3
+        total_overflow += ice.ledger.overflow_m3
+        total_capped += ice.ledger.capped_m3
+
+    assert np.all(depth[~is_ocean] > 0.0)
+    assert total_calved > 0.0
+    assert total_overflow == 0.0
+    assert total_capped == 0.0
+
+
+def test_saturated_shelfless_coast_calves_without_overflow():
+    points, r, elevation, area = _continent(land_radius_km=350.0, half_km=900.0, ocean_floor=-4000.0)
+    n = len(points)
+    ocean = elevation < 0.0
+    land = ~ocean
+    neighbors = _neighbors(points)
+    shore = land & np.any(ocean[neighbors], axis=1)
+    assert np.any(shore)
+    depth = np.zeros(n)
+    climate = _cold(n, 500.0)
+    total_calved = 0.0
+    total_overflow = 0.0
+    for _ in range(40):
+        depth, _, ice = _step(points, area, elevation, depth, climate, 250.0)
+        assert np.all(depth[ocean] == 0.0)
+        total_calved += ice.ledger.calved_m3
+        total_overflow += ice.ledger.overflow_m3
+    assert total_calved > 0.0
+    assert total_overflow == 0.0
+    assert any(b.saturated for b in ice.bodies)
+    # With `deep_ocean_wall_d_max`, shore cells reach the half-edge wall limit (t = 0.5)
+    # and stay fully covered with positive grounded depth below the 5000 m cap.
+    assert np.all(ice.covered[shore] == 1.0)
+    assert np.all(depth[shore] > 0.0)
+    assert np.all(ice.thickness[land] < hydrology.GLACIER_MAX_DEPTH_M * (1.0 - 1e-9))
+
+
+def test_warm_over_limit_coastal_island_respects_bound_and_conserves_melt():
+    pts, nb, area, elevation, is_ocean, graph, edge_m = _island_graph(1, ocean_depth_m=-4000.0, edge_m=100_000.0)
+    n = len(pts)
+    opening_h = 1000.0
+    limit_m = _expected_coastal_half_edge_depth_m(100.0, -4000.0, edge_m)
+    assert opening_h > limit_m
+    prev_depth = np.zeros(n)
+    prev_depth[0] = opening_h
+    climate = ice_sheet.SurfaceClimate(np.zeros(n), np.full(n, 10.0), np.zeros(n), np.zeros(n, dtype=bool))
+    depth, melt, ice = ice_sheet.step_ice(
+        pts, nb, area, elevation, np.zeros(n), 0.0, prev_depth, climate, np.zeros(n), is_ocean, 250.0,
+        graph=graph, graph_step_m=edge_m,
+    )
+    assert depth[0] == 0.0
+    assert depth[0] <= limit_m
+    assert ice.ledger.surface_melt_m3 + ice.ledger.basal_melt_m3 == pytest.approx(opening_h * area[0], rel=1e-12)
+    assert ice.ledger.calved_m3 == 0.0
+    assert ice.ledger.overflow_m3 == 0.0
+    assert abs(ice.ledger.residual_m3) <= max(1.0, 1e-10 * ice.ledger.opening_m3)
+    assert melt[0] == pytest.approx(opening_h, rel=1e-12)
+
+
+def test_inland_uniform_body_keeps_5000m_cap_and_overflows_to_meltwater():
+    # Single all-land node with no ocean neighbors: must stay terrestrial (5000 m cap, overflow_m3).
+    n = 1
+    graph = csr_matrix((n, n), dtype=float)
+    pts = np.array([[1.0, 0.0, 0.0]])
+    nb = np.zeros((n, 3), dtype=int)
+    area = np.array([1.0e10])
+    elevation = np.array([200.0])
+    is_ocean = np.array([False])
+    prev_depth = np.array([4950.0])
+    climate = _cold(n, 500.0)
+    depth, _, ice = ice_sheet.step_ice(
+        pts, nb, area, elevation, np.zeros(n), 0.0, prev_depth, climate, np.zeros(n), is_ocean, 250.0,
+        graph=graph, graph_step_m=100_000.0,
+    )
+    assert depth[0] == pytest.approx(hydrology.GLACIER_MAX_DEPTH_M, rel=1e-12)
+    assert ice.ledger.overflow_m3 > 0.0
+    assert ice.ledger.calved_m3 == 0.0
+    assert abs(ice.ledger.residual_m3) <= max(1.0, 1e-10 * (ice.ledger.opening_m3 + ice.ledger.accumulation_m3))
+
+
+def test_unsaturated_inland_uniform_body_has_zero_excess():
+    n = 1
+    graph = csr_matrix((n, n), dtype=float)
+    pts = np.array([[1.0, 0.0, 0.0]])
+    nb = np.zeros((n, 3), dtype=int)
+    area = np.array([1.2e10])
+    elevation = np.array([200.0])
+    is_ocean = np.array([False])
+    climate = _still(n, precipitation=300.0, temperature=-30.0, amplitude=0.0)
+    depth, _, ice = ice_sheet.step_ice(
+        pts, nb, area, elevation, np.zeros(n), 0.0, np.zeros(n), climate, np.zeros(n), is_ocean, 250.0,
+        graph=graph, graph_step_m=100_000.0,
+    )
+    assert 0.0 < depth[0] < hydrology.GLACIER_MAX_DEPTH_M
+    assert not ice.bodies[0].saturated
+    assert ice.ledger.overflow_m3 == 0.0
+    assert ice.ledger.calved_m3 == 0.0
+
+
+@pytest.mark.parametrize("prior_balance", [None, 2.48e9])
+def test_update_glacier_water_account_handles_legacy_deep_ocean_calving(prior_balance):
+    points, r, elevation, area = _continent(land_radius_km=350.0, half_km=900.0, ocean_floor=-4000.0)
+    n = len(points)
+    ocean = elevation < 0.0
+    legacy = np.where(ocean, 4500.0, 0.0)
+    _, _, ice = _step(points, area, elevation, legacy, _still(n, precipitation=0.0, temperature=-30.0), 250.0)
+    assert ice.ledger.calved_m3 == pytest.approx(float(np.dot(legacy[ocean], area[ocean])), rel=1e-12)
+
+    gw_ledger = ice_sheet.update_glacier_water_account(
+        prior_balance, ice.ledger, ice.frozen_precipitation,
+    )
+    closing_balance = gw_ledger.closing_m3
+    assert np.isfinite(closing_balance) and closing_balance >= 0.0
+    assert abs(gw_ledger.residual_m3) <= max(1.0, 1e-10 * (gw_ledger.opening_m3 + gw_ledger.calving_release_m3))
+    assert gw_ledger.calving_release_m3 > 0.0
+    if prior_balance is None:
+        assert closing_balance == pytest.approx(0.0, abs=1.0)
+        assert gw_ledger.calving_release_m3 == pytest.approx(
+            ice.ledger.opening_m3 * (lithosphere.RHO_ICE / lithosphere.RHO_WATER), rel=1e-10,
+        )
+    else:
+        assert gw_ledger.opening_m3 == pytest.approx(prior_balance, rel=1e-12)
+        assert closing_balance == pytest.approx(0.0, abs=1.0)

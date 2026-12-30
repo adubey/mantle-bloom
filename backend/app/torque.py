@@ -1567,6 +1567,26 @@ def contact_jam_factor(plate, world, neighbours: list, inputs: BoundaryForceInpu
     return np.maximum(own, np.where(jam_contact, other, 0.0))
 
 
+def add_contact_drag_side(
+    pair_side_k: dict[tuple[int, int], dict[int, np.ndarray]],
+    plate, world, neighbours: list, inputs: BoundaryForceInputs,
+    collision_mask: np.ndarray, spacing_rad: float, reach_rad: float,
+) -> None:
+    """Collect this plate's resistance matrix for each pair before averaging the two sides."""
+    jam = contact_jam_factor(plate, world, neighbours, inputs, reach_rad)
+    craton_m = contact_craton_m(plate, neighbours, inputs)
+    for neighbour in neighbours:
+        pair = (min(plate.plate_id, neighbour.plate_id), max(plate.plate_id, neighbour.plate_id))
+        # Jam acts even outside the contested mask. Restrict it independently or every
+        # neighbour in the search cache inherits the same jammed edge (#1457).
+        facing = inputs.neighbor_plate_id == neighbour.plate_id
+        _, k_side = collision_drag_coefficients(
+            plate, inputs, collision_mask & facing, spacing_rad, craton_m, np.where(facing, jam, 0.0),
+            contact_gain=world.contact_drag_multiplier, craton_gain=world.craton_drag_multiplier,
+        )
+        pair_side_k.setdefault(pair, {})[plate.plate_id] = k_side
+
+
 def capture_solve_inputs(plate, inputs: BoundaryForceInputs, subducting: np.ndarray, spacing_rad: float, reach_rad: float) -> dict:
     """One plate's boundary band as the solve sees it (RFC 0023 G0): per band node its position, neighbour, line weight
     (`boundary_node_length_m`), applied pull in N (zero off the subducting mask), the pull it would have at full
@@ -1711,16 +1731,7 @@ def _solve_plates_quasistatic_impl(
             "subducting_nodes": int(np.count_nonzero(subducting)),
         }
 
-        jam = contact_jam_factor(plate, world, neighbours, inputs, reach_rad)
-        craton_m = contact_craton_m(plate, neighbours, inputs)
-        for neighbour in neighbours:
-            pair = (min(plate.plate_id, neighbour.plate_id), max(plate.plate_id, neighbour.plate_id))
-            pair_mask = collision_mask & (inputs.neighbor_plate_id == neighbour.plate_id)
-            _b_side, k_side = collision_drag_coefficients(
-                plate, inputs, pair_mask, spacing_rad, craton_m, jam,
-                contact_gain=world.contact_drag_multiplier, craton_gain=world.craton_drag_multiplier,
-            )
-            pair_side_k.setdefault(pair, {})[plate.plate_id] = k_side
+        add_contact_drag_side(pair_side_k, plate, world, neighbours, inputs, collision_mask, spacing_rad, reach_rad)
 
     for (plate_a, plate_b), side_matrices in pair_side_k.items():
         if plate_a not in index_by_id or plate_b not in index_by_id:

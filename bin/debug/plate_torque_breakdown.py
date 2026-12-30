@@ -225,16 +225,7 @@ def sample(world) -> dict:
         subducting = torque.subducting_boundary_mask(plate, inputs, reach)
         basal_b, basal_k = torque.basal_drag_coefficients(plate, world, spacing)
         slab_k = torque.slab_drag_coefficient_matrix(inputs, torque.slab_drag_nodes(plate, inputs, subducting), spacing)
-        jam = torque.contact_jam_factor(plate, world, neighbours, inputs, reach)
-        craton_m = torque.contact_craton_m(plate, neighbours, inputs)
-        for neighbour in neighbours:
-            pair = (min(plate.plate_id, neighbour.plate_id), max(plate.plate_id, neighbour.plate_id))
-            mask = collision & (inputs.neighbor_plate_id == neighbour.plate_id)
-            _b, k = torque.collision_drag_coefficients(
-                plate, inputs, mask, spacing, craton_m, jam,
-                contact_gain=world.contact_drag_multiplier, craton_gain=world.craton_drag_multiplier,
-            )
-            side_k.setdefault(pair, {})[plate.plate_id] = k
+        torque.add_contact_drag_side(side_k, plate, world, neighbours, inputs, collision, spacing, reach)
 
         # The motion gate. `closing` is read from the plates' current (previous step's) omegas, as the solver reads it.
         band = inputs.dist_to_neighbor <= reach

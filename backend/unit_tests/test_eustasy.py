@@ -302,6 +302,30 @@ def test_floating_ice_and_ice_at_flotation_leave_sea_level_unchanged(ice_m):
     assert _old_full_debit_level(world) < -100.0
 
 
+def test_calving_legacy_deep_ocean_ice_conserves_water_and_restores_sea_level():
+    elevation = np.full(40, 300.0)
+    elevation[_OCEAN_CELLS] = -4000.0
+    plate = quad_plate(0, "continental", columns=np.arange(40) - 20, elevation=elevation)
+    world = World(seed=0, plates=[plate])
+    eustasy.initialize_water_budget(world)
+    ice_free_water = world.ocean_water_volume_m3
+    ice_free_level = world.sea_level_m
+
+    # Place physically grounded legacy ice (4500 m) on deep ocean (-4000 m), resolve sea level.
+    _set_ice(plate, _ICE_CELLS, 4500.0)
+    eustasy.update_sea_level(world)
+    assert world.sea_level_m < ice_free_level
+
+    # Run hydrology once: deep ocean ice calves completely; re-solving sea level recovers ice-free state.
+    fields = hydrology.compute_hydrology(world, np.zeros(40), np.full(40, -30.0), years=250.0)
+    assert np.all(fields.glacier_depth[_ICE_CELLS] == 0.0)
+    assert fields.ice.ledger.calved_m3 > 0.0
+    plate.set_fields_on_plate(glacier_depth=fields.glacier_depth)
+    eustasy.update_sea_level(world)
+    assert world.ocean_water_volume_m3 == pytest.approx(ice_free_water, rel=1e-12)
+    assert world.sea_level_m == pytest.approx(ice_free_level, abs=0.1)
+
+
 def test_grounded_marine_ice_counts_only_its_volume_above_flotation():
     # 1,500 m of water-equivalent ice on a 1,000 m deep floor: grounded, and the liquid it
     # leaves for the open cells is the budget less all of the ice. The debit, taken at the

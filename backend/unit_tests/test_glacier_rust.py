@@ -119,3 +119,42 @@ def test_step_ice_uniform_body_split_snow_and_ice_sensitivity():
     assert len(ice_a.bodies) == 1
     assert len(ice_a.bodies[0].nodes) == 1
     assert d_a[center] != pytest.approx(d_b[center])
+
+
+def test_step_ice_deep_ocean_node_cannot_bridge_separate_bodies():
+    # Cold land node (0) separated from a warm ice-free eligible land node (2) only by an ocean
+    # bridge node (1). Deep (-4000 m) ocean blocks traversal; shallow (-200 m) ocean allows it.
+    n = 3
+    rows = [0, 1, 1, 2]
+    cols = [1, 0, 2, 1]
+    w_m = np.full(len(rows), 100_000.0)
+    graph = csr_matrix((w_m, (rows, cols)), shape=(n, n))
+    step_m = 100_000.0
+    rg = _glacier_rust.build_march_graph(graph, step_m)
+
+    pts = np.eye(3)
+    nb = np.zeros((n, 3), dtype=int)
+    area = np.full(n, 1.0e10)
+    defl = np.zeros(n)
+    prev_depth = np.array([500.0, 0.0, 0.0])
+    temp = np.array([-20.0, -20.0, 20.0])
+    amp = np.full(n, 5.0)
+    precip = np.full(n, 500.0)
+    is_ocean = np.array([False, True, False])
+    climate = ice_sheet.SurfaceClimate(precip, temp, amp, temp < 0.0)
+
+    depth_deep, _, ice_deep = ice_sheet.step_ice(
+        pts, nb, area, np.array([200.0, -4000.0, 200.0]), defl, 0.0, prev_depth, climate,
+        np.zeros(n), is_ocean, 250.0, graph=graph, graph_step_m=step_m, rust_graph=rg,
+    )
+    assert len(ice_deep.bodies) == 1
+    assert ice_deep.bodies[0].domain_nodes.tolist() == [0]
+    assert depth_deep[1] == 0.0 and depth_deep[2] == 0.0
+    assert ice_deep.covered[1] == 0.0
+
+    _, _, ice_shallow = ice_sheet.step_ice(
+        pts, nb, area, np.array([200.0, -200.0, 200.0]), defl, 0.0, prev_depth, climate,
+        np.zeros(n), is_ocean, 250.0, graph=graph, graph_step_m=step_m, rust_graph=rg,
+    )
+    assert len(ice_shallow.bodies) == 1
+    assert sorted(ice_shallow.bodies[0].domain_nodes.tolist()) == [0, 1, 2]
