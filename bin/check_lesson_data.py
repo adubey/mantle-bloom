@@ -40,7 +40,7 @@ def _check_lesson(lesson, datasets, builder: str) -> list[str]:
             stored = dataset["fingerprints"]["engine_input"]
             errors.append(f"Found stale {path.name} — stored {stored[:12]}, checkout {current[:12]}")
     if errors:
-        # Replaying a settled Earth cannot validate changed preparation inputs (#1436).
+        # Ice verification is read-only. Rebuild both experiments and their maps together (#1436).
         if lesson is lesson_ice_sea:
             errors.append(f"Rebuild with backend/.venv/bin/python bin/debug/{builder} (see docs/lessons.md).")
         else:

@@ -235,9 +235,9 @@ python3 bin/check_lesson_data.py
 Check the printed control drifts and the change in the gap between intervals.
 A difference in size limits what students can conclude about rates and magnitudes.
 The verifier checks the pinned save and compares every value at both intervals
-to 10⁻⁹ relative or absolute tolerance and each encoded globe exactly. Replaying a settled save cannot verify
-changes to Earth generation or settlement. A stale fingerprint therefore requires
-regeneration. The ice-sea verifier rejects `--record`. Commit the resulting
+to 10⁻⁹ relative or absolute tolerance and each encoded globe exactly. Ice verification is read-only.
+When the scenario fingerprint changes, rebuild both experiments and their maps
+from the pinned Earth with `--only ice-sea`. The verifier rejects `--record`. Commit the resulting
 `backend/app/data/ice_sea_lesson.json` only after the checks pass.
 
 ## Versioned Earth inputs
@@ -284,6 +284,11 @@ their inputs and distinct settlements can reuse a raw save. The current engine
 runs the scenarios and builds their maps. The offline preflight compares each
 dataset with its own pin separately from its scenario code fingerprint.
 The server needs only the prepared data.
+
+This registry accepts v5 saves and histories compatible with the current
+settlement rule and measurement fields. When adding fields or save formats,
+keep validation for older records and test each rollback version before release.
+Do not rewrite a historical trajectory to match a new schema.
 
 The command stages selected pictures and datasets before replacing files. A failed
 build or copy leaves the previous lesson usable. Earth saves land under
