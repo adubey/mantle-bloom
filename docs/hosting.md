@@ -10,8 +10,9 @@ configured as code in [.railway/railway.ts](../.railway/railway.ts). The multi-s
 builds the React frontend, compiles the `mantle_bloom_rust` PyO3 extension (`backend/rust/`)
 in a `rust-builder` stage, and installs the pinned Python runtime. One public Uvicorn process
 serves the frontend and API from the same origin and starts a private simulation worker on
-demand. The Railway definition builds from `main` and specifies `GET /healthz` as its health
-check. The [configuration](#configuration) differs from the live service.
+demand. Railway builds from `main`. The hosted process checks storage at startup and
+exposes `GET /healthz`. The [Railway definition](#configuration) leaves the platform's
+deployment health check unset.
 
 The service is a small hosted deployment with three access levels (see
 [architecture](architecture.md#access-control) and the [API reference](api-reference.md)):
@@ -34,9 +35,9 @@ The service is a small hosted deployment with three access levels (see
   for saved records. The admin's allowance counts unowned records. Both
   allowances currently use the number configured by `MANTLE_BLOOM_MAX_WORLDS`.
 - The same setting limits the **total number of active worlds in RAM** across all users
-  (#1024). The checked-in definition sets it to 2. The application default is 4.
-  For example, with a limit of 2, two paid users and the admin can each have a saved world.
-  Opening the third world moves an idle world out of memory. Empty records use no slot.
+  (#1024). Railway preserves any operator override. With the variable unset the limit
+  is 4. Opening a fifth world at that limit moves an idle world out of memory.
+  Empty records use no slot.
 - Size memory for simultaneous steps on all active worlds (#1043), rendering, serialization
   and temporary copies during generation or replacement. The slot count limits resident
   worlds, while the actual peak memory use depends on their size and concurrent work.
@@ -160,17 +161,22 @@ The checkpoint and startup behavior are in [architecture](architecture.md#run-an
 
 ## Configuration
 
-**Do not run `railway config apply` while the storage and variable changes in
-[#1025](https://github.com/adubey/mantle-bloom/issues/1025#issuecomment-8208242455)
-remain unresolved.** The production preview would replace the volume mounted at `/data`,
-change the SQLite path and delete `RAILPACK_SHELL_SCRIPT`. A new volume or an empty
-database can separate worlds from their owners even if the health check passes.
+The service mounts the existing `mantle-bloom-volume` (500 MB in `iad`) at `/data`.
+`MANTLE_BLOOM_USER_DB_PATH` points to `/data/users.db` on that volume. Changing the
+volume name can replace the attachment. Omitting its region or size can also produce
+a destructive plan. Check both the volume identity and database file before any change.
 
-Run `npm --prefix .railway ci` and then `railway config plan` from the repository root.
-Check the target environment, volume identity, mount path and `MANTLE_BLOOM_USER_DB_PATH`.
-The checked-in definition specifies `/data/database.db`. Verify the live path before
-using it. Review variable removals and replacements, build and deployment changes,
-world limits and hydrology settings before any apply.
+From the repository root, run `npm --prefix .railway ci` and then
+`railway config plan --environment production --detailed-exit-code` against the linked
+`mantle-bloom` project. Confirm the project and environment in the preview. Exit 0
+means there is nothing to apply. Exit 2 means changes are pending. Stop if the plan
+would unexpectedly change storage, remove variables or alter the deployment.
+
+The definition keeps one replica with limits of 6 CPUs and 10 GB of memory. It
+specifies the root Dockerfile and restart on failure. Railway supplies the builder
+and retry count. The definition leaves the deployment health check, required-mount
+rule and drain timeout unset. The hosted process itself requires a writable checkpoint
+directory. That check cannot distinguish the intended volume from an empty replacement.
 
 Keep secrets and environment-specific values in Railway. The service definition
 uses `preserve()` for the following settings. It leaves existing values in place and
@@ -185,6 +191,8 @@ does not supply missing credentials.
   `POLAR_PRODUCT_ID`, and optional `POLAR_ENVIRONMENT`, see below)
 - [Classroom email](#classroom-email) sender and API key (`MANTLE_BLOOM_EMAIL_FROM`
   and `RESEND_API_KEY`)
+- Railway's `RAILPACK_SHELL_SCRIPT`
+- Optional world limit (`MANTLE_BLOOM_MAX_WORLDS`)
 
 Without both Google credentials, Google sign-in is unavailable. Without the Polar
 webhook secret or product ID, `/billing/webhook` returns `503` and updates can be missed.
@@ -370,9 +378,8 @@ manually verify subscriptions, world ownership, publication, classes and session
 rotation only invalidates sessions; it does not repair Polar or ownership mappings. Restoring
 the original database together with the world data is preferred.
 
-The Railway service mounts its persistent volume at `/data`. `RAILWAY_VOLUME_MOUNT_PATH` is
-provided by Railway, and the app uses it for checkpoints. The service definition requires the
-mount and its health check verifies that the checkpoint directory can be written. See
+Railway provides `RAILWAY_VOLUME_MOUNT_PATH` for the [configured volume](#configuration).
+The app uses it for checkpoints and checks writability at startup and on `GET /healthz`. See
 [checkpoint.py](../backend/app/checkpoint.py) and [architecture](architecture.md#run-and-checkpoint)
 for the behavior.
 
@@ -420,5 +427,5 @@ The current service has no published capacity or availability target. Pricing an
 limits remain open under [#560](https://github.com/adubey/mantle-bloom/issues/560). Additional
 identity providers and verified-email account linking remain tracked in
 [#1023](https://github.com/adubey/mantle-bloom/issues/1023). See
-[#1025](https://github.com/adubey/mantle-bloom/issues/1025) for the outstanding Railway
-[configuration](#configuration) differences and Polar sandbox restart verification.
+[#1025](https://github.com/adubey/mantle-bloom/issues/1025) for the pending Polar sandbox
+lifecycle and restart verification.

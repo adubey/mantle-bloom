@@ -3,9 +3,10 @@ import test from "node:test";
 import { preserve } from "railway/iac";
 import railway from "./railway.ts";
 
-const service = railway().resources.find(resource => resource.address === "service.mantle-bloom");
+const { resources } = railway();
+const service = resources.find(resource => resource.address === "service.mantle-bloom");
 
-test("Railway preserves externally configured sign-in, billing and email settings", () => {
+test("Railway preserves operator settings, including optional overrides", () => {
   for (const name of [
     "MANTLE_BLOOM_GITHUB_CLIENT_ID",
     "MANTLE_BLOOM_GITHUB_CLIENT_SECRET",
@@ -20,18 +21,24 @@ test("Railway preserves externally configured sign-in, billing and email setting
     "POLAR_ENVIRONMENT",
     "MANTLE_BLOOM_EMAIL_FROM",
     "RESEND_API_KEY",
+    "RAILPACK_SHELL_SCRIPT",
+    "MANTLE_BLOOM_MAX_WORLDS",
   ]) {
     assert.deepEqual(service.variables[name], preserve(), name);
   }
 });
 
-test("accounts and world checkpoints share the declared persistent volume", () => {
+test("accounts and world checkpoints stay on the existing Railway volume", () => {
   assert.deepEqual(service.variables.MANTLE_BLOOM_USER_DB_PATH, {
     type: "literal",
-    value: "/data/database.db",
+    value: "/data/users.db",
   });
-  assert.equal(service.deploy.requiredMountPath, "/data");
-  const attachment = service.volumeAttachments["mantle-bloom-checkpoint"];
-  assert.equal(attachment.volume, "volume.mantle-bloom-checkpoint");
+  assert.deepEqual(Object.keys(service.volumeAttachments), ["mantle-bloom-volume"]);
+  const attachment = service.volumeAttachments["mantle-bloom-volume"];
+  assert.equal(attachment.volume, "volume.mantle-bloom-volume");
   assert.equal(attachment.mountPath, "/data");
+  // Railway plans to clear both fields if the existing volume is declared by name alone (#1025).
+  const volume = resources.find(resource => resource.address === attachment.volume);
+  assert.equal(volume.config.region, "iad");
+  assert.equal(volume.config.sizeMB, 500);
 });

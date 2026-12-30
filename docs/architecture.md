@@ -351,7 +351,7 @@ hosted public process and worker must resolve the same database file.
 | `MANTLE_BLOOM_PUBLIC_URL` | Optional. The public `https://` URL. The OAuth callback is built from it, and its origin is trusted for writes. Needed behind a TLS-terminating or `Host`-rewriting proxy. |
 | `MANTLE_BLOOM_LOCAL_NO_LOGIN` | `0` turns off the local no-login rule. Set it behind a same-host proxy that rewrites `Host` to loopback and adds no forwarding headers. |
 | `POLAR_ACCESS_TOKEN`, `POLAR_WEBHOOK_SECRET`, `POLAR_PRODUCT_ID`, `POLAR_ENVIRONMENT` | Optional. Polar subscription billing (#945); `POLAR_ENVIRONMENT` is `sandbox` or `production` (default `production`). |
-| `MANTLE_BLOOM_USER_DB_PATH` | Read once per process when `users.shared_store` opens. The public process and worker must share one persistent SQLite file. Restart both after changing it. The checked-in Railway definition specifies `/data/database.db`. [Verify the deployed path and volume](hosting.md#configuration) before applying changes. |
+| `MANTLE_BLOOM_USER_DB_PATH` | Read once per process when `users.shared_store` opens. The public process and worker must share one persistent SQLite file. Restart both after changing it. The Railway definition specifies `/data/users.db`. [Verify the deployed path and volume](hosting.md#configuration) before applying changes. |
 
 Missing any of the three GitHub variables or the session secret leaves the owner login
 unconfigured, and the guard fails closed: remote requests never get admin access. Google
@@ -615,7 +615,7 @@ worker retirement so a guest can advance the world shown in a snapshot.
 
 The public process retires the worker after its idle timeout once no requests, runs,
 or unsaved world or index changes need it. The deployment uses one Railway replica and
-one volume at `/data`. Its health check validates the volume independently of world restore.
+one volume at `/data`. The hosted app checks volume writability independently of world restore.
 See [hosting](hosting.md) for deployment settings.
 
 <a id="replay-log"></a>
