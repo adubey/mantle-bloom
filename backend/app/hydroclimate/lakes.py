@@ -326,7 +326,9 @@ class LakeSolveTrace:
     transfers: tuple[LakeTransferTrace, ...]
 
 
-def _active_bodies(forest, elevation, depth, hypsometry, prev_lake_depth=None, node_area_km2=None):
+def _active_bodies(
+    forest, elevation, depth, hypsometry, prev_lake_depth=None, node_area_km2=None, saddle_volumes=None,
+):
     """Return the current connected water bodies, using only current-step levels."""
     bodies = []
     pending = governing_bodies(forest, elevation, depth, hypsometry)
@@ -344,7 +346,11 @@ def _active_bodies(forest, elevation, depth, hypsometry, prev_lake_depth=None, n
             # volume supporting a common surface. Promoting it would lower that surface
             # below the pass and alternate merge/split on every flush (#768).
             stored = float(np.dot(depth[body.members], hypsometry.area_m2[body.members]))
-            saddle_storage = hypsometry.volume(body.min_depth, body.members)
+            saddle_storage = None if saddle_volumes is None else saddle_volumes.get(id(body))
+            if saddle_storage is None:
+                saddle_storage = hypsometry.volume(body.min_depth, body.members)
+                if saddle_volumes is not None:
+                    saddle_volumes[id(body)] = saddle_storage
             if stored < saddle_storage - 1e-10 * max(saddle_storage, 1.0):
                 pending.extend(governing_bodies(body.children, elevation, depth, hypsometry))
                 continue
@@ -530,6 +536,10 @@ class _PrognosticAccounting:
     final_spilling_ids: set[int]
     overflow_by_outlet: np.ndarray
     deferred: dict[int, float]
+    # The forest owns every body for one solve. Parents and children have distinct
+    # identities even when a split reactivates an earlier catchment (#1422).
+    body_inputs: dict[int, "_BodyInputs"] = field(default_factory=dict)
+    leaf_rates: list[float] = field(default_factory=list)
     # Spilled volume by (a leaf of the source body, receiving leaf). Silt reads this once the
     # final bodies are known, because only then can a transfer be judged internal (#693).
     transfer_by_leaf_pair: dict[tuple[int, int], float] = field(default_factory=dict)
@@ -710,29 +720,43 @@ def _spills_back_to(receiver, sender, leaf_of_node, body_for_leaf, node_count):
     return body_for_leaf.get(leaf_id) is sender
 
 
-def _source_volume(rates, members, dt_step):
-    return 0.0 if rates is None or dt_step <= 0.0 else float(np.maximum(rates[members], 0.0).sum() * dt_step)
+@dataclass(frozen=True, slots=True)
+class _BodyInputs:
+    dry_level: float
+    is_sea: bool
+    tier_depth: float
+    external_rate: float
+    wet_precip: float
+    dry_runoff: float
+    meltwater: float
+    river_storage: float
 
 
-def _loss_by_node(evaporated, members, level, dt_step, evaporation, sublimation, hypsometry):
-    """Allocate the integrated body loss to member nodes at the solved water level."""
-    area = hypsometry.area_m2[members]
-    wet = hypsometry.wet_fraction(level, members)
-    evaporation_rate = np.maximum(evaporation[members], 0.0)
-    sublimation_rate = (
-        np.zeros_like(evaporation_rate)
-        if sublimation is None else np.maximum(sublimation[members], 0.0)
+def _body_inputs(body, rates, climate, hypsometry, opening, node_area_km2):
+    members = body.members
+
+    def source_rate(source):
+        return 0.0 if source is None else np.maximum(source[members], 0.0).sum()
+
+    return _BodyInputs(
+        hypsometry.dry_level(members), *_classify_tier(members, opening, node_area_km2),
+        float(rates[members].sum()), source_rate(climate.wet_precip_m3_per_yr),
+        source_rate(climate.dry_runoff_m3_per_yr), source_rate(climate.meltwater_m3_per_yr),
+        source_rate(climate.river_storage_m3_per_yr),
     )
-    evaporation_loss = (
-        area * wet * evaporation_rate * (1.0 + SHALLOW_EVAPORATION_BOOST * (1.0 - wet)) * dt_step
-    )
-    sublimation_loss = area * wet * sublimation_rate * dt_step
-    raw_total = float(evaporation_loss.sum() + sublimation_loss.sum())
+
+
+def _loss_by_node(evaporated, members, evaporation_loss, sublimation_loss, evaporation, sublimation, hypsometry):
+    """Allocate integrated loss, falling back to area weights for a fully dried body."""
     if evaporated <= 0.0:
         return evaporation_loss * 0.0, sublimation_loss * 0.0
+    raw_total = float(evaporation_loss.sum() + sublimation_loss.sum())
     if raw_total > 0.0:
         scale = evaporated / raw_total
         return evaporation_loss * scale, sublimation_loss * scale
+    area = hypsometry.area_m2[members]
+    evaporation_rate = evaporation[members]
+    sublimation_rate = np.zeros_like(evaporation_rate) if sublimation is None else sublimation[members]
     weights = area * (evaporation_rate + sublimation_rate)
     if float(weights.sum()) <= 0.0:
         weights = area
@@ -787,10 +811,14 @@ def _trace_node_source(accounting, rates, climate, members, dt_step):
         ) * dt_step
 
 
-def _book_body_losses(accounting, lost, members, level, dt_step, evaporation, sublimation, hypsometry):
-    """Replace the body's provisional slice losses at its newly solved level (#768)."""
+def _project_body(accounting, lost, members, level, depth, evaporation, sublimation, hypsometry):
+    """Replace both storage and provisional losses at the newly solved level (#768, #1422)."""
+    projected, raw_evap, raw_sub = _lakes_rust.project_lake_body(
+        members, level, accounting.slice_years, SHALLOW_EVAPORATION_BOOST, hypsometry, evaporation, sublimation
+    )
+    depth[members] = projected
     evaporation_loss, sublimation_loss = _loss_by_node(
-        lost, members, level, dt_step, evaporation, sublimation, hypsometry
+        lost, members, raw_evap, raw_sub, evaporation, sublimation, hypsometry
     )
     evaporation_delta = evaporation_loss - accounting.slice_evaporation[members]
     sublimation_delta = sublimation_loss - accounting.slice_sublimation[members]
@@ -909,45 +937,42 @@ def _advance_prognostic_body(
     """Advance one active body and book its evaporation, storage and spill transfers."""
     members = body.members
     accounting.final_spilling_ids.discard(id(body))
-    if len(members) == 1:
-        external_rate = float(rates[members[0]]) if dt_step > 0.0 else 0.0
-    else:
-        external_rate = float(rates[members].sum()) if dt_step > 0.0 else 0.0
+    inputs = accounting.body_inputs.get(id(body))
+    if inputs is None:
+        inputs = _body_inputs(body, rates, climate, hypsometry, prev_lake_depth, node_area_km2)
+        accounting.body_inputs[id(body)] = inputs
+    external_rate = inputs.external_rate if dt_step > 0.0 else 0.0
     pending_volume = pending.pop(id(body), 0.0)
     _complete_owner_handoffs(accounting, body_leaf_ids[id(body)], pending_volume)
     input_volume = external_rate * dt_step + pending_volume
     accounting.external_used_total += external_rate * dt_step
     _trace_node_source(accounting, rates, climate, members, dt_step)
-    accounting.wet_precip_total += _source_volume(climate.wet_precip_m3_per_yr, members, dt_step)
-    accounting.dry_runoff_total += _source_volume(climate.dry_runoff_m3_per_yr, members, dt_step)
-    accounting.meltwater_total += _source_volume(climate.meltwater_m3_per_yr, members, dt_step)
-    accounting.river_storage_total += _source_volume(climate.river_storage_m3_per_yr, members, dt_step)
-    body_leafs = body_leaf_ids[id(body)]
-    if body_leafs and external_rate > 0.0 and dt_step > 0.0:
-        total_rate = float(rates[members].sum())
-        if total_rate > 0.0:
-            for leaf_id in body_leafs:
-                leaf = leaves[leaf_id]
-                accounting.external_supply_at_leaf[leaf_id] += (
-                    external_rate * dt_step * float(rates[leaf.members].sum()) / total_rate
-                )
+    accounting.wet_precip_total += float(inputs.wet_precip * dt_step)
+    accounting.dry_runoff_total += float(inputs.dry_runoff * dt_step)
+    accounting.meltwater_total += float(inputs.meltwater * dt_step)
+    accounting.river_storage_total += float(inputs.river_storage * dt_step)
+    if external_rate > 0.0:
+        for leaf_id in body_leaf_ids[id(body)]:
+            # Preserve the original order of operations, including rounding (#1422).
+            leaf_rate = accounting.leaf_rates[leaf_id]
+            accounting.external_supply_at_leaf[leaf_id] += external_rate * dt_step * leaf_rate / external_rate
     prior_loss = float(
         accounting.slice_evaporation[members].sum() + accounting.slice_sublimation[members].sum()
     )
     if input_volume <= 0.0 and prior_loss <= 0.0 and not np.any(depth[members] > 0.0):
-        body.current_water_elevation = hypsometry.dry_level(members)
+        body.current_water_elevation = inputs.dry_level
         return
     stored = (
         float(depth[members[0]] * hypsometry.area_m2[members[0]])
         if len(members) == 1
         else float((depth[members] * hypsometry.area_m2[members]).sum())
     )
-    is_sea, tier_depth = _classify_tier(members, prev_lake_depth, node_area_km2)
+    is_sea, tier_depth = inputs.is_sea, inputs.tier_depth
     rim_level = body.max_depth if body.max_depth is not None else np.inf
     tier_cap_level = body.floor_elevation + tier_depth
     cap_level = min(rim_level, tier_cap_level)
     tier_cap_limits_body = not body.drains_at_floor and tier_cap_level < rim_level - 1e-6
-    dry_level = hypsometry.dry_level(members)
+    dry_level = inputs.dry_level
     if body.drains_at_floor:
         cap_level = dry_level
     # Restore the loss provisionally charged to this body's cells, including any children
@@ -957,27 +982,10 @@ def _advance_prognostic_body(
     _, lost_volume, overflow, new_level = _integrate_body_volume(
         available, members, cap_level, dry_level, accounting.slice_years, evaporation, sublimation, hypsometry
     )
-    _book_body_losses(
-        accounting, lost_volume, members, new_level, accounting.slice_years, evaporation, sublimation, hypsometry
+    _project_body(
+        accounting, lost_volume, members, new_level, depth, evaporation, sublimation, hypsometry
     )
     _record_tier_cap_overflow(accounting, body, is_sea, overflow, tier_cap_limits_body)
-    # Keep the original scalar inverse for uncovered one-cell lakes; changing its rounding
-    # can flip the saddle merge test back and forth over a long run (#990).
-    single_cell_uncovered = len(members) == 1 and (
-        hypsometry.glacier_mask is None or not hypsometry.glacier_mask[members[0]]
-    )
-    if single_cell_uncovered:
-        node = int(members[0])
-        z = float(hypsometry.elevation[node])
-        relief = float(hypsometry.relief_m[node])
-        above_low = max(new_level - (z - relief), 0.0)
-        depth[node] = (
-            max(new_level - z, 0.0)
-            if new_level >= z + relief
-            else above_low * above_low / (4.0 * relief) if relief > 0.0 else 0.0
-        )
-    else:
-        depth[members] = hypsometry.mean_depth(new_level, members)
     body.current_water_elevation = new_level
     body.is_spilling = overflow > _SPILL_FLOOR_M3
     if body.is_spilling:
@@ -1228,13 +1236,12 @@ def _export_final_surplus(
 
 
 def _settle_prognostic_slice(
-    forest, depth, prev_lake_depth, dt, rates, climate, evaporation, sublimation,
+    active_bodies, depth, prev_lake_depth, dt, rates, climate, evaporation, sublimation,
     hypsometry, is_ocean, accounting, leaves, leaf_of_node, parent_by_id, events, seen_events,
     mapping_for, planet_radius_km: float = PLANET_RADIUS_KM,
 ):
     """Settle one implicit time slice, replacing losses after transfers and topology changes."""
     n = len(depth)
-    elevation = hypsometry.elevation
     node_area_km2 = (4.0 * np.pi * float(planet_radius_km) ** 2) / max(n, 1)
     accounting.slice_years = dt
     accounting.slice_evaporation = np.zeros(n)
@@ -1248,7 +1255,7 @@ def _settle_prognostic_slice(
     for pass_index in range(2 * max(1, len(leaves)) + 3):
         sim_trace.check_cancelled()
         dt_input = dt if pass_index == 0 else 0.0
-        bodies = _active_bodies(forest, elevation, depth, hypsometry, prev_lake_depth, node_area_km2)
+        bodies = active_bodies(hypsometry.elevation)
         body_by_id = {id(body): body for body in bodies}
         refreshed.intersection_update(body_by_id)
         body_for_leaf, body_leaf_ids = mapping_for(bodies)
@@ -1269,7 +1276,7 @@ def _settle_prognostic_slice(
                 )
                 refreshed.add(id(body))
             processed.add(id(body))
-        next_bodies = _active_bodies(forest, elevation, depth, hypsometry, prev_lake_depth, node_area_km2)
+        next_bodies = active_bodies(hypsometry.elevation)
         _record_body_transitions(bodies, next_bodies, events, seen_events)
         _release_broken_cycles(accounting, next_bodies)
         changed = {id(body) for body in next_bodies} != set(body_by_id)
@@ -1405,6 +1412,15 @@ def solve_lakes_prognostic(
     for i, leaf in enumerate(leaves):
         leaf_of_node[leaf.members] = i
     mapping_for = _mapping_for_solve(leaf_of_node)
+    # Only the volume required at a fixed saddle is invariant. Retest actual
+    # storage and connectivity on the live depth array on every pass (#1422).
+    saddle_volumes = {}
+
+    def active_bodies(terrain=elevation):
+        return _active_bodies(
+            forest, terrain, depth, hypsometry, prev_lake_depth, node_area_km2, saddle_volumes
+        )
+
     parent_by_id = {
         id(child): parent
         for parent in iter_all_lakes(forest)
@@ -1413,6 +1429,7 @@ def solve_lakes_prognostic(
 
     total_initial = float((depth * hypsometry.area_m2).sum())
     accounting = _new_prognostic_accounting(len(leaves), n, diagnostic_trace)
+    accounting.leaf_rates = [float(rates[leaf.members].sum()) for leaf in leaves]
     _receive_displaced_opening_water(depth, hypsometry, leaf_of_node, displaced_water_targets)
     _export_orphaned_storage(depth, hypsometry.area_m2, leaf_of_node, is_ocean, accounting)
     events: list[LakeEvent] = []
@@ -1430,12 +1447,12 @@ def solve_lakes_prognostic(
     # in the final slice.
     settled_slices = 0
     prev_depth = depth.copy()
-    prev_bodies = {id(body) for body in _active_bodies(forest, elevation, depth, hypsometry, prev_lake_depth, node_area_km2)}
+    prev_bodies = {id(body) for body in active_bodies()}
     ever_spilling_ids: set[int] = set()
     for slice_index in range(steps):
         sim_trace.check_cancelled()
         _settle_prognostic_slice(
-            forest, depth, prev_lake_depth, dt, rates, climate, evaporation, sublimation,
+            active_bodies, depth, prev_lake_depth, dt, rates, climate, evaporation, sublimation,
             hypsometry, is_ocean, accounting, leaves, leaf_of_node, parent_by_id, events, seen_events,
             mapping_for=mapping_for, planet_radius_km=planet_radius_km,
         )
@@ -1443,7 +1460,7 @@ def solve_lakes_prognostic(
         volume = float((depth * hypsometry.area_m2).sum())
         gross = float((np.abs(depth - prev_depth) * hypsometry.area_m2).sum())
         scale = max(volume, float(rates.sum()) * dt, 1.0)
-        bodies = {id(body) for body in _active_bodies(forest, elevation, depth, hypsometry, prev_lake_depth, node_area_km2)}
+        bodies = {id(body) for body in active_bodies()}
         if gross <= LAKE_SETTLE_TOLERANCE * scale and bodies == prev_bodies:
             settled_slices += 1
         else:
@@ -1454,7 +1471,7 @@ def solve_lakes_prognostic(
         hit_max = max_steps is not None and (slice_index + 1) >= max_steps
         if stop_on_settle and (settled_slices >= 2 or hit_max) and remaining > 0:
             _settle_prognostic_slice(
-                forest, depth, prev_lake_depth, dt * remaining, rates, climate, evaporation, sublimation,
+                active_bodies, depth, prev_lake_depth, dt * remaining, rates, climate, evaporation, sublimation,
                 hypsometry, is_ocean, accounting, leaves, leaf_of_node, parent_by_id, events, seen_events,
                 mapping_for=mapping_for, planet_radius_km=planet_radius_km,
             )
@@ -1464,7 +1481,7 @@ def solve_lakes_prognostic(
     lake_depth = np.zeros(n)
     lake_is_sea = np.zeros(n, dtype=bool)
     silt_deposited = np.zeros(n)
-    final_bodies = _active_bodies(forest, elevation, depth, hypsometry, prev_lake_depth, node_area_km2)
+    final_bodies = active_bodies()
     should_spill = np.zeros(n, dtype=bool)
     floor_draining = np.zeros(n, dtype=bool)
     filled_elevation = np.asarray(elevation, dtype=float).copy()

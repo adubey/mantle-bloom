@@ -8,6 +8,7 @@ from .._native import require_rust
 
 _rust = require_rust(
     "catchment_roots_rs", "integrate_body_volume_rs", "lake_components_rs", "lake_hierarchy_events_rs",
+    "project_lake_body_rs",
 )
 
 
@@ -96,4 +97,15 @@ def integrate_body_volume(
         int(max_iterations),
         int(newton_iterations),
         float(storage_tolerance),
+    )
+
+
+def project_lake_body(members, level, dt, boost, hypsometry, evaporation, sublimation):
+    """Cell depths and unscaled losses at one body's solved level (#1422)."""
+    mask = hypsometry.glacier_mask
+    return _rust.project_lake_body_rs(
+        _i64(members), level, dt, boost,
+        _f64(hypsometry.elevation), _f64(hypsometry.relief_m), _f64(hypsometry.area_m2),
+        _f64(evaporation), None if sublimation is None else _f64(sublimation),
+        None if mask is None else _bool(mask),
     )
