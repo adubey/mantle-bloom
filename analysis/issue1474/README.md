@@ -1,26 +1,26 @@
 # Staged Rust lake settling (#1474)
 
-After the precision fixes, the Rust solver cut lake time by **84.45%
-on the young world and 90.33% on the mature world** against the pinned
+After the precision fixes, the Rust solver cut lake time by **84.29%
+on the young world and 90.80% on the mature world** against the pinned
 [#1473 control](https://github.com/adubey/mantle-bloom/pull/1473).
-Whole steps took **15.07% and 17.76% less time**. All 42 solve checkpoints
+Whole steps took **14.63% and 17.95% less time**. All 42 solve checkpoints
 matched, including 220,106 ordered transfers.
 
 ## Final precision check
 
-| Metric (s/step) | Control @ 5848122f | Final S3 @ 23897830 | Δ | Relative range, control / S3 | Gate | Status |
+| Metric (s/step) | Control @ 5848122f | Final S3 @ 8263bc29 | Δ | Relative range, control / S3 | Gate | Status |
 | --- | ---: | ---: | ---: | ---: | --- | --- |
-| S3 young lakes | 1.222 | 0.190 | -84.45% | 0.47% / 1.19% | Reduction >5% and spread | PASS |
-| S3 young step | 6.945 | 5.898 | -15.07% | 0.60% / 0.99% | No regression | PASS |
-| S3 mature lakes | 2.727 | 0.264 | -90.33% | 0.40% / 15.01% | Reduction >5% and spread | PASS |
-| S3 mature step | 13.913 | 11.442 | -17.76% | 0.11% / 0.13% | No regression | PASS |
+| S3 young lakes | 1.217 | 0.191 | -84.29% | 0.98% / 0.17% | Reduction >5% and spread | PASS |
+| S3 young step | 6.922 | 5.910 | -14.63% | 0.52% / 0.42% | No regression | PASS |
+| S3 mature lakes | 2.717 | 0.250 | -90.80% | 0.79% / 3.27% | Reduction >5% and spread | PASS |
+| S3 mature step | 13.854 | 11.367 | -17.95% | 0.37% / 0.12% | No regression | PASS |
 
 | Workload and arm | Lake s/step, 1 / 2 | Step s, 1 / 2 | Peak RSS MiB, 1 / 2 |
 | --- | ---: | ---: | ---: |
-| Young BASE | 1.225 / 1.219 | 6.966 / 6.925 | 1,570 / 1,663 |
-| Young S3 | 0.191 / 0.189 | 5.869 / 5.928 | 1,632 / 1,539 |
-| Mature BASE | 2.732 / 2.721 | 13.905 / 13.921 | 1,369 / 1,378 |
-| Mature S3 | 0.283 / 0.244 | 11.450 / 11.435 | 1,339 / 1,375 |
+| Young BASE | 1.223 / 1.211 | 6.940 / 6.904 | 1,644 / 1,793 |
+| Young S3 | 0.191 / 0.191 | 5.898 / 5.922 | 1,654 / 1,740 |
+| Mature BASE | 2.706 / 2.727 | 13.828 / 13.880 | 1,465 / 1,469 |
+| Mature S3 | 0.254 / 0.246 | 11.374 / 11.360 | 1,470 / 1,457 |
 
 [The second review](https://github.com/adubey/mantle-bloom/pull/1476#issuecomment-8231915566)
 found that widening float32 terrain before subtracting sub-cell relief could
@@ -30,14 +30,25 @@ cell area, slice duration or an optional source component has a dtype other
 than float64. New tests keep the two sinks separate with no split event and
 book 0.30000001192092896 m³ for 0.1 m³/yr over three float32 years.
 
+[The routing review](https://github.com/adubey/mantle-bloom/pull/1476#issuecomment-8232795412)
+found two more cases outside the native solver's assumptions. With a float32
+rim, widening before subtracting the floor created an ocean transfer of
+0.79071044921875 m³. With separate routing and storage surfaces, selecting
+the lowest member on the storage surface changed three published spill
+targets. The solver now also uses the reference loop for precision-sensitive
+floor, saddle or rim levels and for unequal surfaces. Regression tests check
+the absence of the ocean spill, the exact ledger and trace, spill targets,
+rim nodes and filled elevations.
+
 The [final data](precision.json) compare the two revisions in fresh processes
 using the same driver and workloads described below. The first round ran
 the control then S3. The second reversed both build and world order.
-No other heavy runs were active at any of the 12 starts. Both arms matched the earlier digests and counts. All
-1,574 audited S3 slices used Rust. The larger mature lake time spread
-(15.01%) is well below the observed reduction. Mean process peaks fell by
-31 MiB and 17 MiB. The earlier round saw small increases, so these short
-replays give no consistent evidence of a memory improvement.
+No other heavy runs were active at any of the 12 starts. Both arms matched
+the earlier digests and counts. All 1,574 audited S3 slices used Rust.
+Mean process peaks fell by 22 MiB and 4 MiB. The staged rerun saw small
+increases, so these short replays give no consistent evidence of a memory
+improvement. The [preceding comparison](https://github.com/adubey/mantle-bloom/blob/0a1cf316/analysis/issue1474/README.md)
+records the results before the scalar and terrain routing checks.
 
 ## Three-stage rerun after the first review
 
@@ -165,7 +176,7 @@ Keep the exact comparisons when upgrading NumPy.
 ## Reproduction
 
 Use the [benchmark driver](../../bin/debug/benchmark_lake_slices.py) from
-`dd956a72` (unchanged at `23897830`) with each revision in a separate release-built tree. The same driver
+`dd956a72` (unchanged at `8263bc29`) with each revision in a separate release-built tree. The same driver
 counts Python body calls in the first three builds and reads the three
 native counts returned per slice in S3. Set TREE to the absolute path of the
 selected tree and OUT to a fresh private file. Check the compute budget
