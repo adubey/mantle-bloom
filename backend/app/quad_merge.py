@@ -556,9 +556,8 @@ def _place_stacking_overflow(
     material_volume = float(moving @ areas)
     material -= moving
     # Buoyant-crust tracers ride the overflow like any other Hc share (RFC 0007,
-    # issue #581). Overflow receivers are continental, so a nonzero carried share
-    # converts at the next phase audit or accretion pass, not here: the merge
-    # machinery is world-free. The arc channel rides symmetrically once RFC 0006
+    # issue #581). The topology audit clips any plateau left on continental
+    # receivers after the merge (#1453). The arc channel rides symmetrically once RFC 0006
     # registers it (`out` carries no `arc_crust_m` key until then).
     plateau = out["plateau_crust_m"]
     moment = out["buoyant_crust_time_m_yr"]
