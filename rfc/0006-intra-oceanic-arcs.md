@@ -23,10 +23,13 @@ The model has no intra-oceanic arc source:
 pre-existing continental codes. `_erupt_melted_nodes` resets a melted column to continental
 crust whenever its *pre-melt elevation* is above 0 m, and `deform_columns` and
 `quad_tectonics._open_rift` book the resulting juvenile material. An exposed oceanic-coded
-column can therefore become continental through an existing elevation rule. Continental
-arc production depends on continental margin, but a continent-free state has not been
-shown to be absorbing. The source-attribution gate below must distinguish that existing
-route from the proposed oceanic-arc maturation route.
+column can therefore become continental through an existing elevation rule. The
+[#406 runs](../analysis/issue406/README.md) (model `797411b8`, seeds 7, 11 and 2024,
+500 Myr) started all-ocean and never used that rule: every melting node was at least 3.8 km
+below the datum, and no cell or plate became continental. One existing route did create
+continental material there: conversion of docked plume plateau (RFC 0007), 165–361 M km³
+gross per run, mostly lost to deep subduction and left on oceanic-coded columns. Oceanic-arc
+maturation must be reported separately from it.
 
 **Historical evidence, pre-#358.** The run behind RFCs 0001–0007 showed an end state.
 The run is seed 456862899, 19.2 Gyr, saved locally as
@@ -69,9 +72,9 @@ preserved in RFC 0005, but these different experiments do not measure #358's cau
 Juvenile additions at 0–100 Myr are 10.70, 10.36 and 6.76 km³/yr on seeds 7, 11 and
 2024; by 500–1,000 Myr they are 4.96, 4.22 and 3.14 as the inventories shrink. These are
 aggregate ledger additions, not measured arc production. The refresh confirms rapid
-loss on these current baselines, but neither a continent-free state nor its recovery is tested. No oceanic-arc
-maturation or docking has been implemented or measured, and the source-attribution gate
-in [#406](https://github.com/adubey/mantle-bloom/issues/406) remains open.
+loss on these current baselines, but not a continent-free state. No oceanic-arc maturation
+or docking has been implemented or measured. Recovery from a continent-free state without
+them was measured later ([#406](https://github.com/adubey/mantle-bloom/issues/406), above).
 
 The existing `stats.plate_overlap_area_fraction` sums each plate's accounting area on
 nodes whose `cover_count > 0`, then divides by sphere area (`stats._overlap_once_totals`).
@@ -157,11 +160,10 @@ records, terranes, docking, the juvenile ledger. The #403 refresh retains that m
 recommendation because the source is still absent in current code. It does not establish
 a need to tune oceanic-arc production to offset the private pre-#358 run's loss rate;
 RFC 0005's unpassed sink diagnosis and this RFC's source-attribution gate remain separate
-requirements. Measure the existing elevation-driven route before using a stripped world
-as evidence that oceanic arcs are the missing route back.
-[#406](https://github.com/adubey/mantle-bloom/issues/406) tracks that diagnosis; the arc
-design and knobs remain proposed and unchanged. No oceanic-arc output has been measured
-in this refresh.
+requirements. The elevation-driven route does not rebuild continent in a stripped world
+([#406](https://github.com/adubey/mantle-bloom/issues/406)); plume-plateau conversion adds
+material there but no continental crust. The arc design and knobs remain proposed and
+unchanged. No oceanic-arc output has been measured.
 
 ## Design
 
@@ -407,13 +409,14 @@ oceanic-coded.
 
 ## Acceptance criteria
 
-- [ ] **Source-attribution gate ([#406](https://github.com/adubey/mantle-bloom/issues/406),
-      raised by #403):** run the stripped world below on the matched,
-      pinned current-main baseline first. Record continental recoding and juvenile volume
-      from `_erupt_melted_nodes` (both column and `_open_rift` callers), with prior effective
-      crust type and elevation. Establish which existing routes can create continent before
-      attributing recovery to intra-oceanic arcs. The aggregate juvenile account cannot
-      pass this gate by itself.
+- [x] **Source-attribution gate ([#406](https://github.com/adubey/mantle-bloom/issues/406),
+      raised by #403):** run the stripped world below first, without oceanic arcs. Record
+      continental recoding and juvenile volume from `_erupt_melted_nodes` (both column and
+      `_open_rift` callers), with prior effective crust type and elevation, and every other
+      juvenile path. The aggregate juvenile account cannot pass this gate by itself.
+      **Result ([analysis/issue406](../analysis/issue406/README.md), model `797411b8`):**
+      no recoding and no reset-route juvenile on seeds 7, 11 and 2024 over 500 Myr. All
+      booked juvenile is plume-plateau conversion, and no continental-coded area appears.
 - [ ] On seeds 7, 11 and 2024 to 1 Gyr, gross arc production, matured, foundered, docked
       and subducted arc crust are each reported, and the buoyant-crust ledger closes.
       Matured continental material from intra-oceanic arcs is 0.05–0.5 km³/yr at the
@@ -424,8 +427,9 @@ oceanic-coded.
       With no continental plates, the continental-arc machinery can't fire. Over 500 Myr,
       arc-derived recoded continental area appears and grows. Report
       `juvenile_oceanic_arc_m3` separately from the existing elevation-driven reset
-      source measured by the gate; do not require every juvenile addition to be from
-      oceanic arcs.
+      source and plume-plateau conversion (`juvenile_plateau_m3`) measured by the gate; do
+      not require every juvenile addition to be from oceanic arcs. Strip the world as
+      [analysis/issue406](../analysis/issue406/README.md) does.
 - [ ] Combined with RFC 0005, the continental inventory on seed 456862899 changes by less
       than 15% per Gyr over the first 3 Gyr, and never falls below 50% of its initial value
       over 5 Gyr.
