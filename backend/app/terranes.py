@@ -36,6 +36,7 @@ BALANCE_ACCOUNTS = (
     "topology_removed_m3",
     "unattributed_m3",
 )
+SINK_ACCOUNTS = tuple(name for name in BALANCE_ACCOUNTS if name != "emplaced_m3")
 DOCKED_ACCOUNT = "docked_m3"
 CLIPPED_BY_PHASE = "clipped_by_phase"
 
@@ -530,6 +531,24 @@ def apply_phase_audit(
     return clipped
 
 
+def sink_snapshot_m3(world) -> dict[str, dict[str, float]]:
+    """Copy each balance sink separately so a large historical total can't mask a new booking."""
+    ledger = ensure_ledger(world)
+    return {source: {name: ledger[source][name] for name in SINK_ACCOUNTS} for source in SOURCES}
+
+
+def book_topology_removals(world, live_before: dict[str, float], sinks_before: dict[str, dict[str, float]]) -> None:
+    """Charge only disappearance left unexplained by topology's own bookings (#1453)."""
+    ledger = ensure_ledger(world)
+    live_after = world_live_volumes_m3(world)
+    for source, before in live_before.items():
+        booked = sum(ledger[source][name] - value for name, value in sinks_before[source].items())
+        removed = before - live_after[source] - booked
+        # Ignore remap roundoff. Net gains stay visible in balance_residual, never as negative sinks.
+        if removed > 1e-12 * max(before, 1.0):
+            record(ledger, source, "topology_removed_m3", removed)
+
+
 def balance_residual(ledger: dict, live_by_source: dict[str, float]) -> dict[str, float]:
     """Per-source `emplaced - (live + sinks)`; closure means ~0 next to emplaced.
 
@@ -541,6 +560,6 @@ def balance_residual(ledger: dict, live_by_source: dict[str, float]) -> dict[str
             raise KeyError(f"unknown buoyant-crust source in ledger: {source!r}")
         if not isinstance(accounts, dict):
             raise KeyError(f"buoyant-crust accounts for {source!r} must be a dict")
-        sinks = sum(accounts.get(account, 0.0) for account in BALANCE_ACCOUNTS if account != "emplaced_m3")
+        sinks = sum(accounts.get(account, 0.0) for account in SINK_ACCOUNTS)
         residual[source] = accounts.get("emplaced_m3", 0.0) - float(live_by_source.get(source, 0.0)) - sinks
     return residual

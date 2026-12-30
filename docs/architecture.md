@@ -958,9 +958,12 @@ slab_seeding.py      deterministic `t=0` initial slab seeding onto starting `con
 terranes.py          shared buoyant-crust tracers and ledger (RFC 0007): per-plate plateau,
                      arc and mobile-cover moments, docking-probability draws, and the
                      emplaced/thinned/reset/subducted/converted/foundered/clipped balance
-                     accounts behind the stats buoyant-ledger keys
-                     (fault shear and relief book what a column can't hold to `clipped_m3`,
-                     by phase, and a `fault_relief` audit follows the faults, #838)
+                     accounts behind the stats buoyant-ledger keys. Fault shear and relief
+                     book excess to `clipped_m3` by phase, followed by a `fault_relief` audit
+                     (#838). Topology subtracts losses already booked during merges and splits
+                     (including failed-rift thinning) before charging the remaining loss to
+                     `topology_removed_m3`. A `topology` audit then clips overfilled columns
+                     before gap filling, plumes or erosion (#1453).
 plumes.py            mantle-plume event stream, head/tail emplacement, heat countdown and
                      head stress (RFC 0007): index-keyed arrivals, interval-overlap exact
                      delivery, `plume_heat_myr` weakening halo, `PLUME_HEAD_STRESS` breakup

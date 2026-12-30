@@ -1,13 +1,23 @@
 import copy
+from contextlib import closing
 
 import numpy as np
 import pytest
-from app import faults, terranes, trace
+from app import faults, geometry, lithosphere, merge_split, terranes, trace
+from app.elevation_lines import line_spacing_rad
 from app.hydroclimate import climate
 from app.torque import shift_plates_quasistatic
-from app.world import PROGRESS_HEARTBEAT_INTERVAL_S, generate_world, generate_world_progress, step_world, step_world_progress
+from app.world import (
+    PROGRESS_HEARTBEAT_INTERVAL_S,
+    World,
+    generate_world,
+    generate_world_progress,
+    step_world,
+    step_world_progress,
+)
 
 from .conftest import climate_enabled
+from .quad_fixtures import quad_plate
 
 
 def _step_world_factory(*, climate_on):
@@ -421,6 +431,9 @@ def test_step_world_audits_buoyant_crust_straight_after_the_faults(make_step_wor
     calls = []
     real_audit, real_faults = terranes.audit_world, faults.update_faults
     real_snapshot = terranes.world_live_volumes_m3
+    real_topology, real_reconcile = merge_split.apply_topology_changes, faults.reconcile_faults
+    monkeypatch.setattr(merge_split, "apply_topology_changes", lambda w, y: calls.append("changes") or real_topology(w, y))
+    monkeypatch.setattr(faults, "reconcile_faults", lambda w: calls.append("reconcile") or real_reconcile(w))
     monkeypatch.setattr(terranes, "audit_world", lambda w, phase: calls.append(phase) or real_audit(w, phase))
     monkeypatch.setattr(faults, "update_faults", lambda w, y: calls.append("faults") or real_faults(w, y))
     monkeypatch.setattr(
@@ -429,4 +442,95 @@ def test_step_world_audits_buoyant_crust_straight_after_the_faults(make_step_wor
 
     step_world(world, 1_000_000)
 
-    assert calls[:4] == ["tectonic", "faults", "fault_relief", "snapshot"]
+    assert calls[:8] == [
+        "tectonic", "faults", "fault_relief", "snapshot", "changes", "snapshot", "topology", "reconcile",
+    ]
+
+
+def _plateau_volume(plate):
+    return plate.collect("plateau_crust_m") @ plate.node_areas_m2()
+
+
+def _check_buoyant_topology(monkeypatch, plates, change):
+    """Isolate topology between progress yields, before gap fill can grow the tiny patches (#1453)."""
+    world = World(seed=0, plates=[], node_density=1.0, simulate_climate_biomes=False, plume_multiplier=0.0)
+    expected = {}
+
+    def apply(w, years):
+        expected.update(change(w, years))
+        return []
+
+    monkeypatch.setattr(merge_split, "apply_topology_changes", apply)
+    with closing(step_world_progress(world, 1e6)) as progress:
+        assert next(progress)[2] == "Merging and splitting plates"
+        world.plates = plates
+        ledger = terranes.ensure_ledger(world)
+        initial = sum(map(_plateau_volume, plates))
+        # Existing thinning belongs to an earlier step and must not offset today's removal.
+        prior = 0.1 * initial
+        terranes.record(ledger, "plume_head", "emplaced_m3", initial + prior)
+        terranes.record(ledger, "plume_head", "thinned_m3", prior)
+        assert next(progress)[2] == "Filling seafloor gaps"
+
+        accounts = ledger["plume_head"]
+        residual = terranes.balance_residual(ledger, terranes.world_live_volumes_m3(world))
+        expected["thinned_m3"] = prior + expected.get("thinned_m3", 0.0)
+        for name in terranes.BALANCE_ACCOUNTS:
+            if name != "emplaced_m3":
+                assert accounts[name] == pytest.approx(expected.get(name, 0.0), rel=1e-12), name
+        clip = expected.get("clipped_m3", 0.0)
+        assert accounts["clipped_by_phase"] == pytest.approx({"topology": clip} if clip else {}, rel=1e-12)
+        for source, error in residual.items():
+            assert abs(error) <= 1e-9 * max(ledger[source]["emplaced_m3"], 1.0)
+        for plate in world.plates:
+            capacity = np.maximum(plate.collect("crustal_thickness_m") - lithosphere.REFERENCE_HC_OCEANIC_M, 0)
+            assert np.all(plate.collect("plateau_crust_m") <= capacity + 1e-9)
+
+
+@pytest.mark.parametrize("hc,remove_sliver", [(20_000.0, False), (17_000.0, False), (20_000.0, True)])
+def test_buoyant_topology_failed_rift(monkeypatch, hc, remove_sliver):
+    plate = quad_plate(1, crustal_thickness_m=hc, plateau_crust_m=6_000.0)
+    plates = [plate]
+    if remove_sliver:
+        plates.append(quad_plate(2, columns=[10], crustal_thickness_m=17_000.0, plateau_crust_m=6_000.0))
+
+    def rift(world, years):
+        removed = _plateau_volume(plates[1]) if remove_sliver else 0.0
+        merge_split.remove_defunct_plates(world)
+        assert world.plates == [plate]
+        before = _plateau_volume(plate)
+        plate.apply_failed_rift(np.array([0.0, 0.0, 1.0]), line_spacing_rad(world.node_density), world, years)
+        thinned = before - _plateau_volume(plate)
+        assert thinned > 0
+        over = plate.collect("plateau_crust_m") - (plate.collect("crustal_thickness_m") - 11_000.0)
+        clip = np.maximum(over, 0) @ plate.node_areas_m2()
+        assert (clip > 0) == (hc == 17_000.0)
+        return {"thinned_m3": thinned, "topology_removed_m3": removed, "clipped_m3": clip}
+
+    _check_buoyant_topology(monkeypatch, plates, rift)
+
+
+def test_buoyant_topology_partial_merge(monkeypatch):
+    keep = quad_plate(1, columns=range(-8, -3))
+    # The rotated patch partially covers a rim of new cells. Their combined area
+    # exceeds the donor's, so volume restoration scales down both thicknesses (#1453).
+    frame = geometry.rotation_matrix(np.array([1.0, 0.0, 0.0]), np.deg2rad(10))
+    absorb = quad_plate(
+        2, columns=range(6), rows=range(6), frame=frame, crustal_thickness_m=17_000.0, plateau_crust_m=6_000.0
+    )
+
+    def merge(world, years):
+        old_keys = keep.cell_keys.copy()
+        merge_split.merge_plates(world, 1, 2)
+        new = ~np.isin(keep.cell_keys, old_keys)
+        assert new.any()
+        area = keep.node_areas_m2()[new].sum()
+        ratio = absorb.node_areas_m2().sum() / area
+        assert 0 < ratio < 1
+        # A 17/6 km column scaled by r overfills by 6r - (17r - 11) km.
+        clip = 11_000.0 * (1 - ratio) * area
+        over = keep.collect("plateau_crust_m") - (keep.collect("crustal_thickness_m") - 11_000.0)
+        assert np.maximum(over, 0) @ keep.node_areas_m2() == pytest.approx(clip, rel=1e-12)
+        return {"clipped_m3": clip}
+
+    _check_buoyant_topology(monkeypatch, [keep, absorb], merge)
