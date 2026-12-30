@@ -1332,8 +1332,9 @@ def _first_visit(seen_states, next_bodies, refreshed, depth, accounting, routed_
 
     With no transfer in flight, a pass is a deterministic function of this state, so a repeat
     can only cycle until the pass bound. That is a body alternating between its merged and
-    child forms at its saddle, each within the merge test of the other (#905). Either form
-    holds the same water and has booked its losses, so the slice ends on the current one.
+    child forms at its saddle, each within the merge test of the other (#905). The caller
+    preserves #1473's stopping rule: a first visit clears the topology change and a
+    repeat keeps it set. Changing that decision can reapply child caps (#1474).
     The state is everything a later pass reads: depths and charged losses, the active and
     refreshed bodies, held surplus, the capped (spilling) bodies, owner handoffs and the
     sources already rerouted. A body's `current_water_elevation` is not in it, because a
@@ -1404,8 +1405,8 @@ def solve_lakes_prognostic(
     `prev_lake_depth` is the opening water column: hydrology passes liquid and lake ice
     together, because floating ice displaces its own mass of water (#757).
     The native loop also records the optional diagnostic trace. Offline probes
-    can request the Python loop with `_reference=True`. Non-float64 components
-    use that same loop to preserve their original rounding (#1474).
+    can request the Python loop with `_reference=True`. Non-float64 terrain,
+    slice durations and source components also use it for exact rounding (#1474).
     """
     n = len(elevation)
     depth = np.asarray(prev_lake_depth, dtype=float).copy()
@@ -1446,11 +1447,15 @@ def solve_lakes_prognostic(
             forest, terrain, depth, hypsometry, prev_lake_depth, node_area_km2, saddle_volumes
         )
 
-    # Unlike total supply, component reductions and per-node trace products
-    # use the input dtype in #1473. Widening first changes both ledgers (#1474).
+    # #1473 keeps the original precision for floor levels, component sums
+    # and slice products. Widening first can change saddle decisions as well
+    # as ledger and trace values (#1474).
     sources = (climate.wet_precip_m3_per_yr, climate.dry_runoff_m3_per_yr,
                climate.meltwater_m3_per_yr, climate.river_storage_m3_per_yr)
-    use_native = not _reference and all(a is None or a.dtype == np.float64 for a in sources)
+    geometry = (elevation, hypsometry.elevation, hypsometry.relief_m, hypsometry.area_m2)
+    use_native = not _reference and all(
+        a is None or a.dtype == np.float64 for a in (*geometry, np.asarray(dt), *sources)
+    )
     parent_by_id = {} if use_native else {
         id(child): parent
         for parent in iter_all_lakes(forest)

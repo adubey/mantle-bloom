@@ -271,3 +271,45 @@ def test_float32_source_keeps_ledger_and_trace_rounding(source):
         field = source + "_m3"
         np.testing.assert_array_equal(getattr(actual.trace, field), getattr(expected.trace, field))
         np.testing.assert_array_equal(getattr(actual.trace, field), np.array([.3, .6], dtype=np.float32))
+
+
+def test_float32_floor_level_keeps_sinks_separate_at_a_saddle():
+    # In the partial-cell inverse, z - relief rounds before the square root
+    # is added. Widening first connects these sinks for one pass (#1474).
+    z = np.array([1000., 1000.05, 1000.], dtype=np.float32)
+    neighbors = np.array([[1, 1], [0, 2], [1, 1]])
+    hyps = lakes.CellHypsometry.from_terrain(z, np.ones(3), neighbors)
+    climate = lakes.LakeClimate(np.zeros(3), np.full(3, .012))
+
+    def solve(reference):
+        forest = lakes.build_lake_hierarchy(
+            z, np.zeros(3, bool), neighbors, interface_pass_elevation=np.full((3, 2), 1000.01),
+        )
+        return lakes.solve_lakes_prognostic(
+            forest, z, np.array([.01225, 0., .02]), 1., climate, hyps, _reference=reference,
+        )
+
+    expected, actual = solve(True), solve(False)
+    assert not expected.events
+    assert actual.events == expected.events
+    assert actual.lake_depth[0] < actual.lake_depth[2]
+    np.testing.assert_array_equal(actual.lake_depth, expected.lake_depth)
+    assert actual.ledger == expected.ledger
+
+
+def test_float32_slice_duration_keeps_supply_rounding():
+    zero = np.zeros(1)
+    hyps = lakes.CellHypsometry(zero, np.ones(1), zero, 1.)
+    climate = lakes.LakeClimate(np.array([.1]), zero)
+
+    def solve(reference):
+        body = lakes.Lake(0, np.array([0]), 0., 0., 10., sink_node_idx=0)
+        return lakes.solve_lakes_prognostic(
+            [body], zero, zero, np.float32(3.), climate, hyps, _reference=reference,
+        )
+
+    expected, actual = solve(True), solve(False)
+    assert actual.ledger.external_supply_m3 == float(np.float32(.3))
+    assert actual.ledger == expected.ledger
+    assert actual.events == expected.events
+    np.testing.assert_array_equal(actual.lake_depth, expected.lake_depth)

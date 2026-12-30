@@ -198,3 +198,12 @@ body size and slice. Also count checks for a topology change with no deferred
 water on each arm and confirm S3 uses Rust in both workloads. Test the
 saddle transition and mixed-precision component cases separately, regardless
 of their frequency in these workloads.
+
+## Plan for the terrain and duration check
+
+After extending the input precision check, repeat the pinned control and
+the final S3 build on both workloads. Keep the first review rerun for the
+comparison of all three stages. Use the same two timing repeats, reversed
+order, separate audits and gates. Expect 80–95% less lake time with 2–12%
+variability. Check that all 1,574 audited slices still use Rust. Check
+float32 terrain and duration separately against the Python reference.

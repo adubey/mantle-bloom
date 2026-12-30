@@ -1122,8 +1122,9 @@ hydroclimate/lakes.py              every-step lake growth/evaporation/merge/spli
                      tests use NumPy dot products to preserve threshold decisions (#1474).
                      With no deferred transfers, a first visit to a new topology ends the
                      pass sequence unless rerouting releases more water, as in #1473.
-                     Non-float64 source components use the Python loop to preserve NumPy
-                     rounding in ledger and trace values. Offline probes can also select
+                     Non-float64 terrain, areas, slice durations or source components use
+                     the Python loop to preserve NumPy rounding at saddles and in the
+                     ledger and trace. Offline probes can also select
                      _reference=True to observe individual transfers. The native solver
                      supports diagnostic_trace. Both paths write the flat
                      lake_depth array used by other systems (see simulation-model/lakes-and-rivers.md);

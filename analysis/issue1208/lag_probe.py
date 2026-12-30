@@ -4,6 +4,10 @@
     backend/.venv/bin/python -I analysis/issue1208/lag_probe.py <earth-etopo2022.bloom> \
         --tau 0|10|100|1000 --schedule 2x10k|20x1k --out <dir>
 
+Historical probe. Run at 0287772e, the G2b result commit. The solver now caches
+source rates for an entire solve (#1422, #1474), so changing the rates at the
+slice hook below no longer reproduces this experiment.
+
 The lake solve runs in 100-year slices without early stop. Each slice's dry-runoff supply is replaced by
 the outflow of a per-node linear store of time constant tau (exact update for constant inflow), starting
 empty at step 1 and carried across steps. Wet-cell rain and meltwater are not lagged. tau = 0 is the control.
