@@ -538,6 +538,7 @@ class _PrognosticAccounting:
     deferred: dict[int, float]
     # The forest owns every body for one solve. Parents and children have distinct
     # identities even when a split reactivates an earlier catchment (#1422).
+    native: _lakes_rust.LakeForest | None = None
     body_inputs: dict[int, "_BodyInputs"] = field(default_factory=dict)
     leaf_rates: list[float] = field(default_factory=list)
     # Spilled volume by (a leaf of the source body, receiving leaf). Silt reads this once the
@@ -1241,6 +1242,16 @@ def _settle_prognostic_slice(
     mapping_for, planet_radius_km: float = PLANET_RADIUS_KM,
 ):
     """Settle one implicit time slice, replacing losses after transfers and topology changes."""
+    graph = accounting.native
+    if graph is not None:
+        spilling, repeated, counts = graph.native.settle(
+            depth, dt, graph.supported, sim_trace.check_cancelled, _column_digest
+        )
+        accounting.final_spilling_ids = {id(graph.bodies[i]) for i in spilling}
+        if repeated:
+            _warn_repeated_state(len(graph.active(depth)))
+        return counts
+    # Reference loop for instrumented probes and dtype-sensitive sources (#1474).
     n = len(depth)
     node_area_km2 = (4.0 * np.pi * float(planet_radius_km) ** 2) / max(n, 1)
     accounting.slice_years = dt
@@ -1302,26 +1313,38 @@ def _settle_prognostic_slice(
     )
 
 
+def _column_digest(depth, evaporation, sublimation):
+    digest = hashlib.blake2b(digest_size=16)
+    for array in (depth, evaporation, sublimation):
+        digest.update(np.ascontiguousarray(array).tobytes())
+    return digest.digest()
+
+
+def _warn_repeated_state(count):
+    _logger.warning(
+        "lake slice: active bodies repeat a merge/split cycle with no transfers in flight; "
+        "settling on the current form (%d bodies)", count,
+    )
+
+
 def _first_visit(seen_states, next_bodies, refreshed, depth, accounting, routed_surplus_sources):
     """Record this flush state; False when an earlier pass of the slice ended in it exactly.
 
     With no transfer in flight, a pass is a deterministic function of this state, so a repeat
     can only cycle until the pass bound. That is a body alternating between its merged and
-    child forms at its saddle, each within the merge test of the other (#905). Either form
-    holds the same water and has booked its losses, so the slice ends on the current one.
+    child forms at its saddle, each within the merge test of the other (#905). The caller
+    preserves #1473's stopping rule: a first visit clears the topology change and a
+    repeat keeps it set. Changing that decision can reapply child caps (#1474).
     The state is everything a later pass reads: depths and charged losses, the active and
     refreshed bodies, held surplus, the capped (spilling) bodies, owner handoffs and the
     sources already rerouted. A body's `current_water_elevation` is not in it, because a
     pass only writes that, after solving the body from depth.
     """
     # A digest, not the arrays: a long merge ladder records one state per pass.
-    digest = hashlib.blake2b(digest_size=16)
-    for array in (depth, accounting.slice_evaporation, accounting.slice_sublimation):
-        digest.update(np.ascontiguousarray(array).tobytes())
     state = (
         frozenset(id(body) for body in next_bodies),
         frozenset(refreshed),
-        digest.digest(),
+        _column_digest(depth, accounting.slice_evaporation, accounting.slice_sublimation),
         tuple(sorted((leaf_id, held.volume) for leaf_id, held in accounting.cycle_surplus.items())),
         frozenset(accounting.final_spilling_ids),
         frozenset(
@@ -1331,10 +1354,7 @@ def _first_visit(seen_states, next_bodies, refreshed, depth, accounting, routed_
         frozenset(routed_surplus_sources),
     )
     if state in seen_states:
-        _logger.warning(
-            "lake slice: active bodies repeat a merge/split cycle with no transfers in flight; "
-            "settling on the current form (%d bodies)", len(next_bodies),
-        )
+        _warn_repeated_state(len(next_bodies))
         return False
     seen_states.add(state)
     return True
@@ -1353,6 +1373,33 @@ def _unsettled_summary(bodies, next_bodies, accounting):
     )
 
 
+def _native_fallback_reason(bodies, elevation, hypsometry, dt, sources) -> str | None:
+    """The native forest caches one floor selection and computes in float64 (#1474)."""
+    # The reference selects floors from the storage surface inside a pass
+    # and from the caller's terrain at settle-stop and final publication.
+    if elevation is not hypsometry.elevation and not np.array_equal(elevation, hypsometry.elevation):
+        return "routing and storage terrain differ"
+    # #1473 preserves the input precision at saddles and rims, and when
+    # reducing component rates and multiplying them by the slice duration.
+    fields = {
+        "elevation": elevation,
+        "hypsometry.elevation": hypsometry.elevation,
+        "hypsometry.relief_m": hypsometry.relief_m,
+        "hypsometry.area_m2": hypsometry.area_m2,
+        "slice duration": np.asarray(dt),
+        **sources,
+    }
+    for name, array in fields.items():
+        if array is not None and array.dtype != np.float64:
+            return f"{name} has dtype {array.dtype}"
+    for body in bodies:
+        for name in ("floor_elevation", "min_depth", "max_depth"):
+            level = getattr(body, name)
+            if level is not None and not isinstance(level, (float, int)):
+                return f"lake {body.lake_id} {name} has type {type(level).__name__}"
+    return None
+
+
 def solve_lakes_prognostic(
     forest: list[Lake],
     elevation: np.ndarray,
@@ -1366,6 +1413,7 @@ def solve_lakes_prognostic(
     max_substeps: int | None = None,
     is_ocean: np.ndarray | None = None,
     diagnostic_trace: bool = False,
+    _reference: bool = False,
     displaced_water_targets: np.ndarray | None = None,
     planet_radius_km: float = PLANET_RADIUS_KM,
 ) -> LakeSolveResult:
@@ -1383,6 +1431,9 @@ def solve_lakes_prognostic(
     cascades settle through hierarchy receivers rather than repeated terrain-routing rounds.
     `prev_lake_depth` is the opening water column: hydrology passes liquid and lake ice
     together, because floating ice displaces its own mass of water (#757).
+    The native loop also records the optional diagnostic trace. Offline probes
+    can request the Python loop with `_reference=True`. Inputs outside the
+    native contract also use it to preserve exact rounding and routing (#1474).
     """
     n = len(elevation)
     depth = np.asarray(prev_lake_depth, dtype=float).copy()
@@ -1392,7 +1443,8 @@ def solve_lakes_prognostic(
             export_prior_water=bool(n) and years > 0.0,
         )
 
-    for lake in iter_all_lakes(forest):
+    all_bodies = list(iter_all_lakes(forest))
+    for lake in all_bodies:
         lake.is_spilling = False
 
     steps = max(1, int(substeps))
@@ -1407,31 +1459,54 @@ def solve_lakes_prognostic(
         np.asarray(climate.sublimation_m_per_yr, dtype=float), 0.0
     )
     node_area_km2 = (4.0 * np.pi * float(planet_radius_km) ** 2) / max(n, 1)
-    leaves = [lake for lake in iter_all_lakes(forest) if not lake.children]
+    leaves = [lake for lake in all_bodies if not lake.children]
     leaf_of_node = np.full(n, -1, dtype=np.int64)
     for i, leaf in enumerate(leaves):
         leaf_of_node[leaf.members] = i
     mapping_for = _mapping_for_solve(leaf_of_node)
-    # Only the volume required at a fixed saddle is invariant. Retest actual
+    # Cache the fixed saddle volume in the reference path. Retest actual
     # storage and connectivity on the live depth array on every pass (#1422).
     saddle_volumes = {}
 
     def active_bodies(terrain=elevation):
+        if accounting.native is not None:
+            return accounting.native.active(depth)
         return _active_bodies(
             forest, terrain, depth, hypsometry, prev_lake_depth, node_area_km2, saddle_volumes
         )
 
-    parent_by_id = {
+    # Keep component order aligned with the native ledger (#1474).
+    sources = {
+        name: getattr(climate, name)
+        for name in ("wet_precip_m3_per_yr", "dry_runoff_m3_per_yr", "meltwater_m3_per_yr", "river_storage_m3_per_yr")
+    }
+    fallback = None if _reference else _native_fallback_reason(all_bodies, elevation, hypsometry, dt, sources)
+    if fallback:
+        _logger.debug("Lake solver falling back to Python because %s", fallback)
+    use_native = not _reference and fallback is None
+    parent_by_id = {} if use_native else {
         id(child): parent
-        for parent in iter_all_lakes(forest)
+        for parent in all_bodies
         for child in parent.children
     }
 
     total_initial = float((depth * hypsometry.area_m2).sum())
     accounting = _new_prognostic_accounting(len(leaves), n, diagnostic_trace)
     accounting.leaf_rates = [float(rates[leaf.members].sum()) for leaf in leaves]
+    if use_native:
+        accounting.native = _lakes_rust.LakeForest(
+            forest, all_bodies, hypsometry, prev_lake_depth, leaf_of_node,
+            (node_area_km2, SEA_MIN_FLOODED_AREA_KM2, LAKE_MAX_DEPTH_M, SEA_MAX_DEPTH_M),
+        )
+        accounting.native.configure(
+            sources.values(), rates, evaporation, sublimation, accounting.leaf_rates,
+            (SHALLOW_EVAPORATION_BOOST, _LEVEL_SOLVE_MAX_ITERATIONS, _NEWTON_ITERATIONS,
+             _LEVEL_SOLVE_STORAGE_TOLERANCE), diagnostic_trace,
+        )
     _receive_displaced_opening_water(depth, hypsometry, leaf_of_node, displaced_water_targets)
     _export_orphaned_storage(depth, hypsometry.area_m2, leaf_of_node, is_ocean, accounting)
+    if accounting.native is not None:
+        accounting.native.start_routing(accounting, is_ocean, _SPILL_FLOOR_M3)
     events: list[LakeEvent] = []
     seen_events: set[tuple[int, str]] = set()
 
@@ -1478,6 +1553,9 @@ def solve_lakes_prognostic(
             ever_spilling_ids |= accounting.final_spilling_ids
             break
 
+    if accounting.native is not None:
+        accounting.native.publish_balance(accounting)
+        accounting.native.publish_routing(accounting, events, LakeEvent, LakeTransferTrace)
     lake_depth = np.zeros(n)
     lake_is_sea = np.zeros(n, dtype=bool)
     silt_deposited = np.zeros(n)

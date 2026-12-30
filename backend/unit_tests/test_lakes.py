@@ -273,7 +273,7 @@ def test_stable_lake_mapping_is_built_once_per_solve(monkeypatch):
     for _ in range(2):
         lakes.solve_lakes_prognostic(
             forest, _SINK_ELEVATION, np.zeros(3), 1.0, _climate([1e13, 0, 0]), hyps,
-            substeps=8, stop_on_settle=False,
+            substeps=8, stop_on_settle=False, _reference=True,
         )
     assert builds == [(id(forest[0]),)] * 2
 
@@ -533,24 +533,24 @@ def test_merging_lake_charges_full_slice_losses_on_newly_flooded_area(
     assert result.ledger.residual_m3 == pytest.approx(0.0, abs=1e-8)
 
 
-def test_late_transfer_replaces_an_unchanged_receivers_losses(monkeypatch):
-    # Force the receiver to run before its upstream donor, so it receives the overflow
+@pytest.mark.parametrize("reference", [False, True])
+def test_late_transfer_replaces_an_unchanged_receivers_losses(reference):
+    # Equal-floor cycle. The lower-ID receiver runs first and gets the overflow
     # during a flush without a merger. Its initial 2 m³ must not pay evaporation twice.
-    elevation = np.array([0.0, 5.0])
+    elevation = np.array([0.0, 0.0])
     receiver = lakes.Lake(
         lake_id=0, members=np.array([0]), floor_elevation=0.0, min_depth=0.0,
-        max_depth=100.0, sink_node_idx=0,
+        max_depth=100.0, sink_node_idx=0, outlet_target_idx=1,
     )
     donor = lakes.Lake(
-        lake_id=1, members=np.array([1]), floor_elevation=5.0, min_depth=5.0,
-        max_depth=6.0, sink_node_idx=1, outlet_node_idx=1, outlet_target_idx=0,
+        lake_id=1, members=np.array([1]), floor_elevation=0.0, min_depth=0.0,
+        max_depth=1.0, sink_node_idx=1, outlet_node_idx=1, outlet_target_idx=0,
     )
-    monkeypatch.setattr(lakes, "_ordered_spill_bodies", lambda bodies, *_: sorted(bodies, key=lambda b: b.lake_id))
     supply = np.array([0.0, 30.0])
     climate = lakes.LakeClimate(supply, np.ones(2), external_supply_m3_per_yr=supply)
     hyps = lakes.CellHypsometry(elevation, np.ones(2), np.zeros(2), 1.0)
     result = lakes.solve_lakes_prognostic(
-        [receiver, donor], elevation, np.array([2.0, 0.0]), 1.0, climate, hyps,
+        [receiver, donor], elevation, np.array([2.0, 0.0]), 1.0, climate, hyps, _reference=reference,
     )
 
     assert result.lake_depth == pytest.approx([29.0, 1.0])
@@ -1900,11 +1900,16 @@ def test_final_parent_outlet_transfer_is_consumed_by_receiving_lake():
     assert any(t.internal and t.receiver_lake_id == 4 for t in result.trace.transfers)
 
 
-def test_two_capped_pairs_deliver_final_surplus_to_a_third_owner():
+@pytest.mark.parametrize("feed_second_pair", [False, True])
+def test_two_capped_pairs_deliver_final_surplus_to_a_third_owner(feed_second_pair, monkeypatch):
     import copy
 
     supply = 1.0e15
     forest, elevation, previous, climate, hyps = _capped_pair_fixture(4, supply)
+    # When both pairs start spilling, the second pair must use the same
+    # still-roomy owner again after the first pair's late handoff (#794).
+    if feed_second_pair:
+        climate.external_supply_m3_per_yr[3] = supply
     first = forest[0]
     second = copy.deepcopy(first)
     for lake in lakes.iter_all_lakes([second]):
@@ -1918,11 +1923,15 @@ def test_two_capped_pairs_deliver_final_surplus_to_a_third_owner():
     first.outlet_target_idx = 3
     second.outlet_target_idx = 6
     receiver = forest[-1]
+    monkeypatch.setattr(lakes, "_advance_prognostic_body", _unexpected_python_pass)
     result = lakes.solve_lakes_prognostic(
         [first, second, receiver], elevation, previous, 1.0, climate,
-        lakes.CellHypsometry.whole_cells(elevation),
+        lakes.CellHypsometry.whole_cells(elevation), diagnostic_trace=True,
     )
-    assert result.lake_depth[6] * hyps.area_m2[6] == pytest.approx(supply)
+    deliveries = [t.volume_m3 for t in result.trace.transfers if t.receiver_lake_id == receiver.lake_id]
+    count = 2 if feed_second_pair else 1
+    assert deliveries == pytest.approx([supply] * count)
+    assert result.lake_depth[6] * hyps.area_m2[6] == pytest.approx(supply * count)
     assert result.ledger.overflow_out_m3 == 0.0
     assert result.ledger.residual_m3 == pytest.approx(0.0, abs=1.0)
 
@@ -2096,7 +2105,7 @@ def test_a_slice_flickering_between_merged_and_child_forms_settles(monkeypatch):
     monkeypatch.setattr(lakes, "_active_bodies", alternating)
     result = lakes.solve_lakes_prognostic(
         forest, elevation, np.zeros(len(elevation)), years, climate, hyps,
-        substeps=1, is_ocean=_MERGE_IS_OCEAN,
+        substeps=1, is_ocean=_MERGE_IS_OCEAN, _reference=True,
     )
 
     saddle_storage = hyps.volume(parent.min_depth, parent.members)
@@ -2356,3 +2365,97 @@ def test_solve_reuses_saddle_volume_only_until_terrain_or_ice_can_change(monkeyp
         assert (result.lake_depth[2] == 0.) == frozen
     # At 12 m the four cells hold 10 + 0 + 3 + 8, then 10 + 1 + 0 + 8.
     assert volumes == [21., 19.]
+
+
+def test_slice_cancellation_interrupts_deferred_owner_flush(monkeypatch):
+    forest, z, opening, climate, hyps = _capped_pair_fixture(2, 1.e15)
+    forest[0].outlet_target_idx = 4
+    checks = 0
+
+    def cancel():
+        nonlocal checks
+        checks += 1
+        # The slice and its first pass ran. Cancel inside the next flush.
+        if checks == 3:
+            raise InterruptedError("stop lake flush")
+
+    monkeypatch.setattr(lakes.sim_trace, "check_cancelled", cancel)
+    before = opening.copy()
+    with pytest.raises(InterruptedError, match="stop lake flush"):
+        lakes.solve_lakes_prognostic(forest, z, opening, 1., climate, hyps)
+    np.testing.assert_array_equal(opening, before)
+
+
+@pytest.mark.parametrize("owner", [-1, 4])
+def test_native_slice_matches_ordered_capped_cycle_trace(owner):
+    def solve(reference):
+        forest, z, opening, climate, hyps = _capped_pair_fixture(2, 1.e15)
+        forest[0].outlet_target_idx = owner
+        return lakes.solve_lakes_prognostic(
+            forest, z, opening, 1., climate, hyps, substeps=4, diagnostic_trace=True, _reference=reference,
+        )
+
+    native, reference = solve(False), solve(True)
+    assert native.trace.transfers == reference.trace.transfers
+    assert native.ledger == reference.ledger
+    assert native.events == reference.events
+    np.testing.assert_array_equal(native.silt_deposited, reference.silt_deposited)
+    np.testing.assert_array_equal(native.overflow_m3, reference.overflow_m3)
+    np.testing.assert_array_equal(native.spill_target, reference.spill_target)
+
+
+@pytest.mark.parametrize("higher_outlet", [False, True])
+def test_native_capped_cycle_returns_from_full_owner(monkeypatch, higher_outlet):
+    # The owner stores one metre and sends the excess back through the
+    # capped pair. Only the excess can escalate or leave the forest (#731).
+    supply = 1.e15
+
+    def solve(reference):
+        forest, z, opening, climate, hyps = _capped_pair_fixture(2, supply)
+        parent, spare, owner = forest
+        parent.outlet_target_idx = 4
+        owner.max_depth = 1.
+        owner.outlet_target_idx = 0
+        if higher_outlet:
+            root = lakes.Lake(
+                5, np.array([0, 1, 2, 4]), parent.floor_elevation, 1., None,
+                children=[parent, owner], outlet_target_idx=3,
+            )
+            forest = [root, spare]
+        result = lakes.solve_lakes_prognostic(
+            forest, z, opening, 1., climate, hyps, diagnostic_trace=True, _reference=reference,
+        )
+        return result, hyps.area_m2[4]
+
+    expected, area = solve(True)
+    monkeypatch.setattr(lakes, "_advance_prognostic_body", _unexpected_python_pass)
+    actual, _ = solve(False)
+    assert actual.trace.transfers == expected.trace.transfers
+    assert actual.ledger == expected.ledger
+    assert actual.lake_depth[4] == 1.
+    assert actual.should_spill[4]
+    remainder = supply - area
+    assert [t.target_node_idx for t in actual.trace.transfers] == [2, 4, 0, 2, 3 if higher_outlet else 4]
+    assert actual.trace.transfers[-1].internal == higher_outlet
+    assert actual.trace.transfers[-1].volume_m3 == pytest.approx(remainder)
+    assert actual.lake_depth[3] * area == pytest.approx(remainder if higher_outlet else 0.)
+    assert actual.ledger.overflow_out_m3 == pytest.approx(0. if higher_outlet else remainder)
+    np.testing.assert_array_equal(actual.overflow_m3, expected.overflow_m3)
+
+
+def _unexpected_python_pass(*args, **kwargs):
+    pytest.fail("Expected the native slice solver")
+
+
+def test_native_unsettled_cycle_reports_water_at_the_pass_bound(monkeypatch):
+    # These separate roots have natural rims and no common parent. The same
+    # cubic metre keeps returning to an already processed body (#1474).
+    z = np.zeros(2)
+    forest = [
+        lakes.Lake(i, np.array([i]), 0., 0., 1., sink_node_idx=i, outlet_target_idx=1 - i)
+        for i in range(2)
+    ]
+    hyps = lakes.CellHypsometry(z, np.ones(2), z, 1.)
+    monkeypatch.setattr(lakes, "_advance_prognostic_body", _unexpected_python_pass)
+    with pytest.raises(RuntimeError, match=r"pass bound.*deferred 1 m\^3 at leaves \[1\]"):
+        lakes.solve_lakes_prognostic(forest, z, np.ones(2), 1., _climate([1., 0.], 0.), hyps)

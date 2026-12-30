@@ -1,0 +1,429 @@
+{
+  "young": {
+    "audit": [
+      {
+        "topology_checks": 0,
+        "year": 20000.0,
+        "slices": 173,
+        "body_updates": 53936,
+        "digests": [
+          "ed38fb19ec6e1912f538436731a109d5002dd1e9bf29a8ff1838aebe48119373",
+          "7fbe3e0e19f3444ee5a11c27494afc5e48be6d498e89c8475fd7a1899f323efa",
+          "a1ccef6b4069d6f43d61e509b8b033e256ce749f8c053c562df72781b7c7d28a",
+          "a8b4e7694fc16421156eeed8a63dbb615c05cfcd1bb9086b692b1b7e614defa1",
+          "7f2ddf74dac7860268509336d3077ba7a78b617e99c7cdd2f9950a914968aac3",
+          "dcf45366ebdd785b64267dc2f42a169c3deca5fb501950595988d9e8b8da3a60"
+        ],
+        "transfers": 29224,
+        "events": {
+          "merge": 54,
+          "split": 6
+        },
+        "max_relative_residual": 1.101595093090714e-15,
+        "s3_native_slices": 173,
+        "updates_by_size": {
+          "single": 692,
+          "small": 40759,
+          "large": 12485
+        }
+      },
+      {
+        "topology_checks": 0,
+        "year": 30000.0,
+        "slices": 224,
+        "body_updates": 72836,
+        "digests": [
+          "830e033e0f51196d6700bdf2ee353a45fdb74d58cccf7f4ae1861f464dd74fd9",
+          "306ff5c1fdb24cc4f8631277850bd241383ac3513f5c53f61631ab83ba1307ce",
+          "6b20993b377151b2d9dc049b27da171409edb77eea8326b2ce3788016ee692be",
+          "46e5c7b6e65618c3be3ab2d3548851e57424ff023d8a42e13db120679c74db18",
+          "f25592a0d4444b32ab490dc0afd88434511496a5181e3e8d0caa720f9c1eeca3",
+          "39cb6d13ee13c90bfa447b73a00e4a54d1867ef2352608c858449c7bd9c34aba"
+        ],
+        "transfers": 42015,
+        "events": {
+          "merge": 30,
+          "split": 12
+        },
+        "max_relative_residual": 1.329537843041626e-15,
+        "s3_native_slices": 224,
+        "updates_by_size": {
+          "single": 1304,
+          "small": 55448,
+          "large": 16084
+        }
+      },
+      {
+        "topology_checks": 0,
+        "year": 40000.0,
+        "slices": 97,
+        "body_updates": 31682,
+        "digests": [
+          "fb8c39d30f5f9166d4587cc111678f88592d01f54819fb022fcec5ff3c516e79",
+          "a337cf34974a6c98249fdec5549ceba72b56eebf73478ab72d517732200322f7",
+          "66bf3b60946fc6176a9086d9e84a03320454c0c40a2761207a90cd25c0584c08",
+          "ba5b4f3ff434ff5207420026a64e5ec090c16e784509bf840cbb376c35394f05",
+          "c794e3563b32555b7600fd001998a1203ad2a20279a7f607fac46d914d1ab66d",
+          "c0efe4954956704b549dcc3d958ca58583b074830fb84539a9e13f87b76efb61"
+        ],
+        "transfers": 18180,
+        "events": {
+          "merge": 30,
+          "split": 6
+        },
+        "max_relative_residual": 4.4179456455176257e-16,
+        "s3_native_slices": 97,
+        "updates_by_size": {
+          "single": 582,
+          "small": 24298,
+          "large": 6802
+        }
+      },
+      {
+        "topology_checks": 0,
+        "year": 50000.0,
+        "slices": 230,
+        "body_updates": 72316,
+        "digests": [
+          "dc605c4d072a6234b76f2d48c6dddcfc24026b5efa5f6a418dd89b3c7ca1b7bf",
+          "e75ac774cae1ee62d7fb1bb6a5b3167476747aaca060955d7c089e184bdfea97",
+          "d5fa17180210bd88bb25070427f8caaae46ceb3914c0dc94ee542ace89c3e049",
+          "c01240702144107eabb6edad16a97d3de2d58385e284df9f66094b552b967e1d",
+          "7c484a960a7436db573862c5db7945db275c8eaf6c66a976d9c6fa88bb938371",
+          "111c35cec89a0892c5b54788c8473ddf5a961171416b30b9968390a22dba8ab4"
+        ],
+        "transfers": 39855,
+        "events": {
+          "merge": 6,
+          "split": 6
+        },
+        "max_relative_residual": 9.842782670085663e-16,
+        "s3_native_slices": 230,
+        "updates_by_size": {
+          "single": 920,
+          "small": 53770,
+          "large": 17626
+        }
+      },
+      {
+        "topology_checks": 0,
+        "year": 60000.0,
+        "slices": 48,
+        "body_updates": 15764,
+        "digests": [
+          "045838946629a5a75181eb7643f261453cc23b798004ed4a3451ac260a40553a",
+          "13e1ebd42abea47ede224a96a0242cd5db55a3da07b1198430b4146b8302e20f",
+          "5a78f7381ce54cd4ffd175d4c95fd241a3cc68e3c0d0dea747629462439ce383",
+          "96308362362335612b52b6b029f9da2041c510874387e1c4a3a0dbd7ac4025b5",
+          "7f9e057c6ec0e6319175bc9b768ee5126cc3e33ed7025a76070ea3505e6a40e7",
+          "109dab95fd4596421e22d89944f3b9c4f518e029727ed4b30a51cc96abe6d078"
+        ],
+        "transfers": 8684,
+        "events": {},
+        "max_relative_residual": 3.2487046993012655e-16,
+        "s3_native_slices": 48,
+        "updates_by_size": {
+          "single": 192,
+          "small": 11943,
+          "large": 3629
+        }
+      }
+    ],
+    "base": [
+      {
+        "peak_mib": 1567.44,
+        "lake_s": [
+          1.14911,
+          2.04569,
+          0.902256,
+          1.557284,
+          0.468425
+        ],
+        "step_s": [
+          6.899445,
+          7.604784,
+          6.932607,
+          7.083801,
+          6.195691
+        ]
+      },
+      {
+        "peak_mib": 1594.19,
+        "lake_s": [
+          1.17368,
+          1.976684,
+          0.901739,
+          1.576362,
+          0.442265
+        ],
+        "step_s": [
+          7.043464,
+          7.607217,
+          6.881189,
+          7.074288,
+          6.16129
+        ]
+      }
+    ],
+    "s1": [
+      {
+        "peak_mib": 1501.25,
+        "lake_s": [
+          0.881901,
+          1.307988,
+          0.601408,
+          1.121406,
+          0.314657
+        ],
+        "step_s": [
+          6.712596,
+          6.923678,
+          6.589681,
+          6.614727,
+          6.02615
+        ]
+      },
+      {
+        "peak_mib": 1568.19,
+        "lake_s": [
+          0.849823,
+          1.330216,
+          0.633723,
+          1.148043,
+          0.338026
+        ],
+        "step_s": [
+          6.666546,
+          6.921265,
+          6.608353,
+          6.629018,
+          6.108612
+        ]
+      }
+    ],
+    "s2": [
+      {
+        "peak_mib": 1624.86,
+        "lake_s": [
+          0.47923,
+          0.725046,
+          0.359863,
+          0.56169,
+          0.201388
+        ],
+        "step_s": [
+          6.267363,
+          6.31639,
+          6.296403,
+          6.056395,
+          5.92842
+        ]
+      },
+      {
+        "peak_mib": 1588.52,
+        "lake_s": [
+          0.456613,
+          0.759807,
+          0.36752,
+          0.573319,
+          0.186631
+        ],
+        "step_s": [
+          6.179877,
+          6.318194,
+          6.284829,
+          6.034307,
+          5.891092
+        ]
+      }
+    ],
+    "s3": [
+      {
+        "peak_mib": 1614.5,
+        "lake_s": [
+          0.227901,
+          0.252411,
+          0.143797,
+          0.249052,
+          0.102573
+        ],
+        "step_s": [
+          5.950466,
+          5.846574,
+          6.134573,
+          5.733135,
+          5.823223
+        ]
+      },
+      {
+        "peak_mib": 1627.84,
+        "lake_s": [
+          0.198549,
+          0.264873,
+          0.142253,
+          0.279629,
+          0.10955
+        ],
+        "step_s": [
+          5.897988,
+          5.8511,
+          6.109411,
+          5.748902,
+          5.807531
+        ]
+      }
+    ]
+  },
+  "mature": {
+    "audit": [
+      {
+        "topology_checks": 0,
+        "year": 226710000.0,
+        "slices": 288,
+        "body_updates": 68593,
+        "digests": [
+          "b214b2ec43a38a57d3d0f8f06c6f9002205e4f16a27a6d87e1accdded744f60a",
+          "4da800f355cff808982a65d657a0d1167552d28c558f8f230af34ce0193a1117",
+          "cdd5d45ad44495352122a6c7a663c100b0d1e9b31fec8f4ecb49890cdbd409ee",
+          "8686e200d35f6518a3cf63d0fc5258e5922466dc2a5a172d5a680faa74160231",
+          "8c7bc1177498dcba613b673923883ea3f9fa6c57a2abc8226eed1fade65af122",
+          "7a0f6ad70fa76ae58eeb6652e5a7115b319fab7a08fa18790b7af245a00c1b1a"
+        ],
+        "transfers": 17067,
+        "events": {
+          "merge": 42,
+          "split": 36
+        },
+        "max_relative_residual": 2.824910237980538e-15,
+        "s3_native_slices": 288,
+        "updates_by_size": {
+          "single": 2880,
+          "small": 59576,
+          "large": 6137
+        }
+      },
+      {
+        "topology_checks": 0,
+        "year": 226720000.0,
+        "slices": 514,
+        "body_updates": 151532,
+        "digests": [
+          "8a51965ec0c0c767107cbc4c604be5cd606b02d3e3ff148e9a7e318500e7170a",
+          "ee07a5a1b4c175ddf15a633e1d27764d366bd1dead4e4b2798a72005bd7e81b9",
+          "a9d56443b2d2bd22f655713d5c5553f5cf0c3006d4b6e478b073961a975c8eeb",
+          "ea8684e2550d00f5d1d935938ea0a90dc7e0c7deea1e95c895f2f375cadb4d23",
+          "728aea2a8a54951757981bbaf6d3edd9c13eebf9eeda134ad75b4f796c7ab82a",
+          "76dd8beeb4d35806eb11a26ac432c69ab7d2796a524115d292e97c036c74917e"
+        ],
+        "transfers": 65081,
+        "events": {
+          "merge": 126,
+          "split": 78
+        },
+        "max_relative_residual": 1.2625827513791609e-14,
+        "s3_native_slices": 514,
+        "updates_by_size": {
+          "single": 19071,
+          "small": 117997,
+          "large": 14464
+        }
+      }
+    ],
+    "base": [
+      {
+        "peak_mib": 1235.8,
+        "lake_s": [
+          1.355168,
+          4.029417
+        ],
+        "step_s": [
+          16.649004,
+          11.366004
+        ]
+      },
+      {
+        "peak_mib": 1460.41,
+        "lake_s": [
+          1.352737,
+          4.018106
+        ],
+        "step_s": [
+          16.596544,
+          11.192458
+        ]
+      }
+    ],
+    "s1": [
+      {
+        "peak_mib": 1396.89,
+        "lake_s": [
+          0.779372,
+          2.247955
+        ],
+        "step_s": [
+          15.989706,
+          9.33041
+        ]
+      },
+      {
+        "peak_mib": 1356.83,
+        "lake_s": [
+          0.78811,
+          2.207609
+        ],
+        "step_s": [
+          16.083198,
+          9.456993
+        ]
+      }
+    ],
+    "s2": [
+      {
+        "peak_mib": 1459.5,
+        "lake_s": [
+          0.551009,
+          1.494845
+        ],
+        "step_s": [
+          15.697872,
+          8.592336
+        ]
+      },
+      {
+        "peak_mib": 1429.58,
+        "lake_s": [
+          0.542156,
+          1.454061
+        ],
+        "step_s": [
+          16.131178,
+          8.662518
+        ]
+      }
+    ],
+    "s3": [
+      {
+        "peak_mib": 1314.17,
+        "lake_s": [
+          0.152969,
+          0.34057
+        ],
+        "step_s": [
+          15.391225,
+          7.421804
+        ]
+      },
+      {
+        "peak_mib": 1463.48,
+        "lake_s": [
+          0.156229,
+          0.338658
+        ],
+        "step_s": [
+          15.385385,
+          7.436742
+        ]
+      }
+    ]
+  }
+}

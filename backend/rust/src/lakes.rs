@@ -594,7 +594,7 @@ fn max_zero_numpy(v: f64) -> f64 {
 }
 
 #[inline]
-fn depth_and_wet(level: f64, z: f64, relief: f64) -> (f64, f64) {
+pub(crate) fn depth_and_wet(level: f64, z: f64, relief: f64) -> (f64, f64) {
     if level >= z + relief {
         let wet = if level > z - relief { 1.0 } else { 0.0 };
         (max_zero_numpy(level - z), wet)

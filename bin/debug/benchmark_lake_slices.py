@@ -13,6 +13,7 @@ import sys
 from collections import Counter
 from contextlib import ExitStack
 from dataclasses import fields
+from functools import partial
 from pathlib import Path
 from time import perf_counter
 from unittest.mock import patch
@@ -74,13 +75,30 @@ class Audit:
         advance = lakes._advance_prognostic_body
         settle = lakes._settle_prognostic_slice
 
+        # Every topology check with no deferred water hashes the columns.
+        # Before the Rust port the digest was inline in _first_visit (#1474).
+        hook = "_column_digest" if hasattr(lakes, "_column_digest") else "_first_visit"
+        visit = getattr(lakes, hook)
+
+        def topology_check(*args, **kwargs):
+            self.counts["topology_checks"] += 1
+            return visit(*args, **kwargs)
+
+        stack.enter_context(patch.object(lakes, hook, topology_check))
+
         def body_update(body, *args, **kwargs):
             self.counts["body_" + size(len(body.members))] += 1
             return advance(body, *args, **kwargs)
 
         def slice_update(*args, **kwargs):
             self.counts["slices"] += 1
-            return settle(*args, **kwargs)
+            counts = settle(*args, **kwargs)
+            # Native slices cross the Python boundary once per slice (#1474).
+            if counts is not None:
+                self.counts["native_slices"] += 1
+                for label, count in zip(("single", "small", "large"), counts, strict=True):
+                    self.counts["body_" + label] += count
+            return counts
 
         stack.enter_context(patch.object(lakes, "_advance_prognostic_body", body_update))
         stack.enter_context(patch.object(lakes, "_settle_prognostic_slice", slice_update))
@@ -145,6 +163,9 @@ def main():
     args = parser.parse_args()
     with ExitStack() as stack:
         if args.numpy:
+            if hasattr(lakes._lakes_rust, "LakeForest"):
+                reference = partial(lakes.solve_lakes_prognostic, _reference=True)
+                stack.enter_context(patch.object(lakes, "solve_lakes_prognostic", reference))
             stack.enter_context(patch.object(lakes._lakes_rust, "project_lake_body", numpy_projection))
         run(args)
 

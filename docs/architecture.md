@@ -51,8 +51,8 @@ irregular latitude grids and overlapping river-routing buffers.
   `gaps.py` and `magma_transport.py` for native tectonic kernels, via
   `hydroclimate/_glacier_rust.py` for the glacier march, plastic ice-sheet sweeps, and
   connected-ocean sea-level flood/bisection, via `hydroclimate/_lakes_rust.py` for lake
-  component grouping, catchment roots, depression hierarchy events, multi-member volume
-  integration and projection of solved levels onto cell depths and water losses,
+  component grouping, catchment roots, depression hierarchy events, volume integration
+  and the lake slice solver,
   via `hydroclimate/_routing_rust.py` for flow direction, DAG ordering, downstream
   accumulation, and river-reservoir sweeps, via `hydroclimate/_spill_path_rust.py` for lake
   spill paths, via `hydroclimate/_biomes_rust.py` for biome classification, distance
@@ -1112,10 +1112,24 @@ hydroclimate/groundwater.py        rain runoff that bypasses surface transport (
 hydroclimate/lakes.py              every-step lake growth/evaporation/merge/split/silt, an explicit n-ary
                      tree of Lake objects built from a depression-hierarchy pass over
                      hydroclimate/hydrology.py's own k-NN graph. hydrology.compute_hydrology
-                     calls the solver, which reuses each body's dry level, tier, source rates and
-                     saddle capacity within one solve. Rust computes cell depths and unscaled
-                     losses in one pass. NumPy sums the losses in member order before Python
-                     books them and routes overflow (#1422). The solver writes the flat
+                     calls the solver. Python owns the temperature iterations, slice durations,
+                     settle-stop test and final silt and ledger output. Each solve builds one
+                     _lakes_rust.LakeForest. Its Rust LakeSettler (lake_settling.rs) selects
+                     active bodies and caches spill order for the current ordered body list.
+                     lake_settling/balance.rs advances storage and replaces provisional losses.
+                     lake_settling/routing.rs settles transfers, including closed cycles, and
+                     records events in order. Each pass checks cancellation. Saddle storage
+                     tests use NumPy dot products to preserve threshold decisions (#1474).
+                     With no deferred transfers, a first visit to a new topology ends the
+                     pass sequence unless rerouting releases more water, as in #1473.
+                     The native forest assumes a shared terrain and float64 arithmetic.
+                     Distinct storage and routing surfaces or precision-sensitive terrain,
+                     areas, body levels, durations and source components use the Python
+                     loop to preserve floor selection and rounding. Set the app.hydroclimate.lakes
+                     logger and its output handler to DEBUG to see the reason once per
+                     automatic fallback. Offline probes can select _reference=True to
+                     observe individual transfers without a fallback message. The native solver
+                     supports diagnostic_trace. Both paths write the flat
                      lake_depth array used by other systems (see simulation-model/lakes-and-rivers.md);
                      also rebuilt fresh, on demand, by main.py to answer the Lake Inspector's
                      GET /worlds/{world_id}/lakes and GET /worlds/{world_id}/lake_at (see

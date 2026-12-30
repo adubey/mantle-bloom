@@ -8,7 +8,7 @@ from .._native import require_rust
 
 _rust = require_rust(
     "catchment_roots_rs", "integrate_body_volume_rs", "lake_components_rs", "lake_hierarchy_events_rs",
-    "project_lake_body_rs",
+    "project_lake_body_rs", "LakeSettler",
 )
 
 
@@ -109,3 +109,84 @@ def project_lake_body(members, level, dt, boost, hypsometry, evaporation, sublim
         _f64(evaporation), None if sublimation is None else _f64(sublimation),
         None if mask is None else _bool(mask),
     )
+
+
+class LakeForest:
+    """Solve-local translation between Lake objects and dense native indices (#1474)."""
+
+    def __init__(self, roots, bodies, hypsometry, opening, leaf_of, tiers):
+        self.bodies = bodies
+        index = {id(b): i for i, b in enumerate(bodies)}
+        self.hypsometry = hypsometry
+        self.thresholds = {}
+        specs = [
+            (b.lake_id, b.floor_elevation, b.min_depth, b.max_depth, b.drains_at_floor,
+             b.sink_node_idx, b.outlet_target_idx,
+             b.outlet_node_idx if b.outlet_node_idx >= 0 else b.sink_node_idx,
+             [index[id(c)] for c in b.children], _i64(b.members))
+            for b in bodies
+        ]
+        mask = hypsometry.glacier_mask
+        self.native = _rust.LakeSettler(
+            specs, [index[id(b)] for b in roots], _f64(hypsometry.elevation),
+            _f64(hypsometry.relief_m), _f64(opening), leaf_of, tiers,
+            None if mask is None else _bool(mask),
+        )
+
+    def supported(self, index, depths):
+        # Keep the two reductions at this decision boundary in NumPy (#768).
+        if index not in self.thresholds:
+            body = self.bodies[index]
+            volume = self.hypsometry.volume(body.min_depth, body.members)
+            self.thresholds[index] = (
+                volume - 1e-10 * max(volume, 1.), self.hypsometry.area_m2[body.members],
+            )
+        threshold, area = self.thresholds[index]
+        return float(np.dot(depths, area)) >= threshold
+
+    def active(self, depth):
+        return [self.bodies[i] for i in self.native.active(depth, self.supported)]
+
+    def configure(self, sources, rates, evaporation, sublimation, leaf_rates, params, trace):
+        zero = np.zeros_like(rates)
+        fields = [_f64(self.hypsometry.area_m2), _f64(evaporation),
+                  zero if sublimation is None else _f64(sublimation), _f64(rates)]
+        fields.extend(zero if a is None else np.maximum(_f64(a), 0.) for a in sources)
+        self.native.configure(fields, leaf_rates, params, trace)
+
+    def publish_balance(self, accounting):
+        totals, accounting.external_supply_at_leaf, trace = self.native.balance()
+        (accounting.external_used_total, accounting.wet_precip_total, accounting.dry_runoff_total,
+         accounting.meltwater_total, accounting.river_storage_total, accounting.evaporation_total,
+         accounting.sublimation_total) = totals
+        if trace:
+            (accounting.trace_external_by_node, accounting.trace_wet_precip_by_node,
+             accounting.trace_dry_runoff_by_node, accounting.trace_meltwater_by_node,
+             accounting.trace_evaporation_by_node, accounting.trace_sublimation_by_node) = trace
+
+    def start_routing(self, accounting, is_ocean, spill_floor):
+        overflow = accounting.overflow_by_outlet
+        self.native.start_routing(
+            np.zeros(len(overflow), dtype=bool) if is_ocean is None else _bool(is_ocean), overflow,
+            (accounting.overflow_out_total, accounting.ocean_overflow_total),
+            spill_floor, accounting.trace_transfers is not None,
+        )
+
+    def publish_routing(self, accounting, events, event_type, transfer_type):
+        out = self.native.routing()
+        for body, level, spilling in zip(self.bodies, out["levels"], out["spilling"], strict=True):
+            if level is not None:
+                body.current_water_elevation = level
+            body.is_spilling = spilling
+        lake, sea = out["cap_bodies"]
+        accounting.lake_cap_body_ids = {id(self.bodies[i]) for i in lake}
+        accounting.sea_cap_body_ids = {id(self.bodies[i]) for i in sea}
+        accounting.lake_cap_overflow_m3, accounting.sea_cap_overflow_m3 = out["cap_volume"]
+        accounting.overflow_by_outlet = out["overflow"]
+        accounting.overflow_out_total, accounting.ocean_overflow_total, accounting.internal_transfer_total = out["totals"]
+        accounting.transfer_by_leaf_pair = {(a, b): v for a, b, v in out["silt"]}
+        for i, merge in out["events"]:
+            body = self.bodies[i]
+            events.append(event_type("merge" if merge else "split", len(body.members), body.min_depth, len(body.children)))
+        if accounting.trace_transfers is not None:
+            accounting.trace_transfers.extend(transfer_type(*row) for row in out["transfers"])

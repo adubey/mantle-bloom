@@ -14,6 +14,7 @@ mod healpix_wind_probe;
 mod hydrology;
 mod ice_step;
 mod lakes;
+mod lake_settling;
 mod lfpm;
 mod ocean;
 mod plastic;
@@ -33,6 +34,7 @@ fn mantle_bloom_rust(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(compute_threads::simulation_pool_threads, m)?)?;
     m.add_function(wrap_pyfunction!(lfpm::solve_lfpm_rs, m)?)?;
     m.add_class::<ocean::OceanSolver>()?;
+    m.add_class::<lake_settling::LakeSettler>()?;
     m.add_function(wrap_pyfunction!(ocean::ocean_backend_name, m)?)?;
     m.add_function(wrap_pyfunction!(range::range_surface_step_rs, m)?)?;
     m.add_function(wrap_pyfunction!(range_glacier::range_glacier_sia_step_rs, m)?)?;

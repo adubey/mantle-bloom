@@ -38,6 +38,7 @@ last_is_ocean: list[np.ndarray] = []
 trace_transfer = lakes._trace_transfer
 trace_deferred_export = lakes._trace_deferred_export
 active_bodies = lakes._active_bodies
+# This probe instruments the reference loop at individual transfers (#1474).
 solve_lakes_prognostic = lakes.solve_lakes_prognostic
 
 
@@ -82,7 +83,7 @@ def observing_active_bodies(*body_args, **body_kwargs):
 
 def observing_solve(*solve_args, **solve_kwargs):
     last_is_ocean[:] = [np.asarray(solve_kwargs["is_ocean"])] if solve_kwargs.get("is_ocean") is not None else []
-    return solve_lakes_prognostic(*solve_args, **solve_kwargs)
+    return solve_lakes_prognostic(*solve_args, _reference=True, **solve_kwargs)
 
 
 lakes._trace_transfer = observing_transfer
