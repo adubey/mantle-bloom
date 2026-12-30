@@ -37,7 +37,9 @@ the caller resolves, before stepping, and restore them on exit. Run
 one world at a time. Use the same application build without wrappers
 as the control. This design adds no application switch or third run.
 
-Wrap `compute_hydrology` and its stage calls. Snapshot the gathered
+Wrap `compute_hydrology` and its stage calls. Capture the sea surface
+`world.sea_level_m` used to form the routing mask, with its vertical
+datum, at every scored call. Snapshot the gathered
 plate keys and the arguments and results of `_lake_cap_handoff_mask`,
 `_transfer_lake_cap`, `_lake_interface_pass`, `_downhill_flow_target`,
 `build_lake_hierarchy` and `advance_lake_ice` as well as the
@@ -92,8 +94,8 @@ a wrong revision or any mismatch. No replay writes back to the world.
    arrays. Record transitions at splits, mergers and releases of holds.
    Read these values before and after the transition, even inside a
    single pass. Check aggregate sums against the captured live outputs.
-   Use before/after deltas and independently calculated capacity and
-   loss to [freeze the amounts due](diagnosis.md#count-each-handoff-once).
+   Use before/after deltas for observed amounts. Use independent
+   capacity, release and loss calculations to [freeze the amounts due](diagnosis.md#count-each-handoff-once).
    Include zero-posting intervals. Use sparse changes and running sums.
    This harness reads native state directly. It cannot use the reporting
    callbacks, their IDs, their event list or their inferred routes.
@@ -219,11 +221,45 @@ losses and times. For a posted volume V with liquid available to this transfer i
 [L, U], at most min(V, U) can flow. The excess is proven blocked.
 Only min(V, L) can qualify for verification if both path checks pass.
 If the path is clear, keep the remainder unresolved. A proven
-barrier blocks the whole amount regardless of phase. Where phase or timing is unknown,
+barrier blocks only the volume it can stop even after accounting for
+[water that backs up](#where-does-the-blocked-water-go). Where phase or timing is unknown,
 widen the bounds. Carry debits through mergers and splits. Competing
 outlets must share the same stock. Only certify amounts supported
 simultaneously, never the sum of competing maxima. Reject impossible
 bounds for diagnosis. The later phase rewrite cannot repair the proof.
+
+#### Where does the blocked water go?
+
+A failed crossing changes **both** sides. Keep a separate physical
+balance from the opening state through the accepted lake trial and both
+river sweeps. Carry it across slices and passes. Keep the
+native accounts unchanged.
+
+For each feasible allocation follow the available supply as far as
+it can travel. If 10 m³ reaches a ridge and only q m³ crosses, credit
+q downstream and retain 10 − q at the last reachable location, before
+further losses. If the ridge lies beyond the rim, that location may
+be a hollow between lakes. Never put the same water on both sides.
+An unsupported debit creates no water to retain. Ice stays ice unless
+there is evidence of thaw.
+
+Recompute head, storage, competing exits and connectivity as water
+accumulates, including during the transfer being tested. A blockage
+must hold over the full range of attainable levels for the portion
+counted as blocked. Carry the resulting bounds forward. If backwater
+could change a route or level and the effect cannot be bounded,
+mark every dependent amount unresolved until independent evidence
+restores a bound. Never reset to the native capped level mid-step.
+See the [two-slice test](#ridges-on-either-side-of-a-transfer).
+
+**Stop at the world-step boundary.** Start the next check from its
+native opening state. For example, let an empty lake of capacity
+10 m³ receive a blocked credit of 10 m³ and close full on paper.
+Next step it gets 10 m³ of genuine inflow and exports 10 m³ through
+a clear outlet. Require a blocked first receipt and a second export
+verified **only given the recorded full opening**. Starting physically
+empty would instead give zero spill across the two steps. Test that
+the report makes no claim of verified delivery across those steps.
 
 #### Can a blocked credit cause a second spill?
 
@@ -241,7 +277,8 @@ credit alone raise the physical level to the sill. For unresolved
 cycles or topology changes without safe bounds withhold verification.
 
 Let B start with 100 m³ of liquid, 104 m³ capacity and no local supply
-or loss. A posts 10 m³ to B over a proven barrier. Preserve the 10 m³
+or loss. A posts 10 m³ to B over a barrier above every attainable
+level, even if A retains all 10 m³. Preserve the 10 m³
 credit and B's 6 m³ export. In the physical calculation B stays below
 the sill. Both transfers are blocked. If A's contribution is instead
 0–10 m³, B's possible overflow is 0–6 m³. Verify none of it. With
@@ -296,6 +333,15 @@ the way down. Require a lower receiving head, sufficient water to
 fill intermediate storage, and no earlier settlement. A direct ocean
 entry ends at that cell. A reach receipt proves entry to the river
 only. Keep water still in transit distinct from final delivery.
+
+For an ocean recipient compare the available exit head with the
+**sea surface at routing time**, in the same datum. A deep seabed
+cannot supply the drop. Keep the subsequent sea-level update separate.
+If the surface is unknown, withhold verification. Test an isolated
+outlet with water at 110 m and a submerged bed at 80 m. Hold the
+path and mask fixed. With no earlier barrier, loss or alternative
+exit, require positive drop at sea level 109 m. At 110 and 111 m
+require no gravity-driven crossing while the source head stays fixed.
 
 For an internal credit, `leaf_of_node[target]` identifies the recipient
 the solver chose. It cannot prove that pool was reachable. Record
@@ -581,6 +627,8 @@ equilibrium. Verify access independently of the injected target.
 | Floor bypass | For 100 m³/yr at node 0 for one year through a parent outlet to ocean node 2 require 100 m³ exported once, unchanged stocks and zero lake supply or overflow. Suppress the source observation and fail. Repeat with loss, storage and an inaccessible rim. |
 | Groundwater | With 100 m³ rain runoff, share 0.6 and no reach limit require 40 remaining and 60 emerging. Test land and ocean separately. Only the latter credits the ocean directly. Suppress the move and require failure. |
 | Ice margin | Supply two ice sources and one off-ice source. Test land, sea and unreachable margin with known volumes. Remove one origin and fail even if the sum is preserved. |
+| Balanced but missing release | Give a storing floor reach 100 m³ opening stock, no inflow or loss and duration τ. Expect 36.788 m³ left and 63.212 m³ released. Inject a native result that holds all 100 and routes zero. A faithful report passes accounts, flags the defect and includes this sender. With 90 m³ verified elsewhere require 90/153.212 ≈ 58.74% coverage. |
+| Wrong recipient | A owes B 10 m³ but sends that debit to C over a verified path. Require a single 10 m³ candidate, all verified for physical access to C, and one routing defect. Alter the report alone to name B and fail accounts. |
 | Hidden ridge | Preserve the posting in the example below. Count it as blocked, with zero verified volume. Lower the interior pass and repeat. |
 | One-way rim | Let only the near node list the far node. Verify the downhill transfer over a clear pass and report it in the one-way subtotal. Repeat with a one-way interior link, then remove both directions and fail access. |
 | Reload adjustment | Start with zero persisted stock, positive cached discharge and no forcing. Show Qτ initialized and its subsequent release. Without the cache require zero initialization. With positive persisted stock verify no second initialization. |
@@ -603,6 +651,16 @@ routes 2 → 1 → 0. Supply only cell 0 at 110 m head. The chosen
 2 → 3 rim at 110 m is inaccessible across 134 m. In the paired case
 lower the interior passage to 110 m, holding the tested rim and path
 fixed. Require access at equality with positive downstream drop.
+
+**Two slices.** Keep the 134 m barrier. Give the sending pool
+1 m² of flat storage, starting at 110 m, no other exit, no losses
+and negligible transit storage. Add 20 m³ per slice. Keep both
+native postings of 20 m³ at the 110 m rim. The first cannot cross.
+Retaining it raises the pool to 130 m. Of the next 20 m³, 4 m³
+fills the remaining space to the barrier. At most 16 m³ can pass.
+With no evidence of how much of that remainder passed, require
+24 m³ blocked and 16 m³ unresolved across the two postings. Verify
+none. Reporting coverage for those postings is 60%.
 
 **False shortcut.** Call the same cells S–I–N–R–O. Add S–X–O–Y–N
 with X at 110 m and Y at 95 m, both unnotched. Use a stable order

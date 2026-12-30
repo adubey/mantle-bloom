@@ -13,12 +13,13 @@
 ### Why did the ocean get more water?
 
 [Why do rivers run so straight across smooth plains?](https://github.com/adubey/mantle-bloom/issues/935)
-A river on a grid has only a few directions to choose from. In
-[one experiment](https://github.com/adubey/mantle-bloom/issues/935#issuecomment-8086068041),
-the model estimated the downhill direction from the surrounding
-terrain. One version chose the closest available direction at each
-step. The other remembered how far it had missed and compensated
-on the next turn.
+A river on a grid has only a few directions to choose from.
+[One experiment](https://github.com/adubey/mantle-bloom/issues/935#issuecomment-8086068041)
+compared three ways to pick the next turn. All three favored existing
+channels. Otherwise the original rule sent water to the lowest neighbor.
+Two alternatives estimated the slope of the surrounding land. The
+first took the closest available direction downhill. The second
+remembered how far it had missed and compensated on the next turn.
 
 On the Earth map, the rivers bent a little more. The surprise was
 where they ended.
@@ -39,10 +40,16 @@ deliver enough extra water to hide the loss? Neither number tells us.
 
 Approve **Phase 1**, an optional report that follows the water through
 one simulation step, plus a [startup comparison on four saves](0024/diagnosis.md#startup-comparison).
-Keep the simulation and saved worlds unchanged. The [initial estimate](0024/diagnosis.md#run-budget)
-is **21 worker-hours** for one full comparison, including two offline
-replays. Stop for review before projected spending across all attempts
-exceeds **60 worker-hours**.
+When a lake shrinks just after reload, where did its water go?
+Does the drop recur after the same number of steps or the same
+amount of time?
+
+Keep the simulation and saved worlds unchanged. [Budget](0024/diagnosis.md#run-budget)
+about **19 worker-hours** for the initial comparison. The hourly and
+daily runs must wait for a separate meltwater fix. Including those
+runs brings the estimate to **21 worker-hours** before any repeats
+needed for the fix. Stop for review before projected spending across
+all attempts exceeds **60 worker-hours**.
 
 Phase 1 tests whether we can trust the report. Explaining the two
 pits would take a [separate comparison](0024/diagnosis.md#geometry-and-receivers)
@@ -100,24 +107,23 @@ live result exactly, discard the report for that call and fail the check.
 
 ### Phase 1. Minimum Viable Solution (MVS)
 
-**Follow 100 m³ of rain.** In this example a dry basin has a
-groundwater outlet at sea and a surface drain at its floor. Set
-the groundwater share to 60%. Assume no evaporation or change in
-river storage. Here is what the report should show after one step.
+**Follow 100 m³ of rain.** A river crosses a dry lake bed and
+continues downhill to the sea. In this example 60% of the rain
+goes underground and reaches the coast. Assume no evaporation or
+change in river storage. What would a lake gauge tell us?
 
 | Where we look | What we find | Water reaching the sea |
 |---|---|---:|
-| Groundwater | 60 m³ travels underground to the coast | 60 m³ |
-| Incoming river | The other 40 m³ passes the floor drain before the lake fills | 40 m³ |
+| Groundwater | Water travels underground to the coast | 60 m³ |
+| River | A surface channel carries the rest across the basin floor | 40 m³ |
 | Lake | Nothing enters storage or spills over the rim | 0 m³ |
-| River carrying lake overflow | No further delivery | 0 m³ |
-| **Total** | **The lake balance closes at zero** | **100 m³** |
+| **Total** | **The lake gauge never moves** | **100 m³** |
 
-Now put a ridge between a lake and its assigned outlet. A transfer
-can still appear in the accounts. Could liquid water reach the rim,
-cross it and get all the way to the lake that received the credit?
-Test each part of the journey. The [ridge examples](0024/reporting.md#routing-fixtures)
-show why a correct cell number alone cannot answer that question.
+Now put a ridge across that channel. The accounts still show 40 m³
+reaching the sea. Could the water climb high enough to cross?
+If it stopped at the ridge, how much more rain would send it over?
+The [ridge examples](0024/reporting.md#ridges-on-either-side-of-a-transfer)
+show how to check both questions.
 
 ### Detailed design
 
@@ -136,7 +142,8 @@ problem.
 
 For example, if 75 m³ is verified, 20 m³ is blocked and 5 m³ is
 unresolved, the report explains 95% of the volume. Only 75 m³ qualifies
-as physical delivery. Publish both numbers. A large blocked share is a
+as possible delivery given the starting water and that step's inputs. Summing such checks cannot establish a continuous journey
+across steps. Publish both numbers. A large blocked share is a
 reason to investigate the model.
 
 ### Assumptions and uncertainty
@@ -172,6 +179,12 @@ under one [shared budget](0024/diagnosis.md#run-budget). None has run.
       seven worlds and in at least six individually, on both schedules.
       At least 90% of sending basins must also meet that standard.
       Show unresolved, blocked and artificially disposed volumes separately.
+- [ ] **P1-startup.** For each save publish the [reload comparison](0024/diagnosis.md#startup-comparison)
+      with the first change in storage, its destination or the gap in
+      evidence, and results by step and elapsed time. Report long steps
+      separately. Leave this check pending until both short schedules
+      pass the meltwater test and the paired comparisons are complete.
+      The reporting tool can pass its three checks independently.
 
 **If the full report falls short**, stop at the last demonstrated
 result and seek approval for that narrower release. Exact replay,
@@ -187,14 +200,14 @@ A failure of replay or parity rules out all three releases.
 | An entry vanishes despite equal totals, or replay differs from the original | Reject the report and locate the first divergence. |
 | The report matches the original but a recipient violates the routing rule | File a model defect with the first wrong transfer. Keep the evidence. |
 | Any coverage floor fails or cannot be bounded | Publish the diagnostic log and limits. Withhold a general conclusion. |
-| All verified destinations agree with the independent reconstruction | Rule out a mismatch only for the verified transfers. A basin-wide claim needs complete evidence with no blocked or unresolved transfers. |
+| All verified destinations agree with the independent reconstruction | Rule out a mismatch only for the verified transfers within each step. A basin-wide history requires independent evidence across steps. |
 
 Phase 1 tests whether watching a river leaves its course unchanged.
 The [later routing comparison](0024/diagnosis.md#geometry-and-receivers)
-could take us back to the two pits. Follow one outlet in the original
-and fitted runs until their records first diverge. Did the supply
-dry up? Did the sill rise? Or did the river take a different turn
-hundreds of kilometres upstream?
+could take us back to the two pits. Follow one outlet in the original run
+and the two alternatives, with and without memory, until their
+records first diverge. Did the supply dry up? Did the sill rise?
+Or did the river take a different turn hundreds of kilometres upstream?
 
 ## Work carried forward
 

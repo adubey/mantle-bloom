@@ -114,7 +114,11 @@ run generates a snapshot. There is no separate disabled build.
 | **1,799 cases** | **1,444** | **155** | **200** |
 
 This gives 3,598 live calls (10.87 hours) and 3,598 offline passes
-(9.99 hours). No cost here authorizes future studies.
+(9.99 hours). Until the meltwater check passes, defer the 200 short
+cases per arm. That saves 400 live calls and 400 offline passes,
+leaving **18.98 hours**. Charge any new parity checks or reruns on
+the corrected build to the same 60-hour limit. No cost here authorizes
+future studies.
 
 #### Access pilot
 
@@ -160,7 +164,8 @@ Use the proposed `bin/debug/lake_river.py` commands in order.
 manifest. Run `reference`, `report` and `compare` on that manifest.
 
 For [#754](https://github.com/adubey/mantle-bloom/issues/754), [#855](https://github.com/adubey/mantle-bloom/issues/855) and [#856](https://github.com/adubey/mantle-bloom/issues/856), use both [#811](https://github.com/adubey/mantle-bloom/issues/811) snapshots
-and the two settled worlds below. Resolve each from the standard
+and the two settled worlds below. These private files are unavailable
+for public download. Resolve each from the standard
 saves library with `bin/b2_saves.py resolve <filename>`. Verify
 SHA-256 before loading. Keep the ice-age cycle off.
 
@@ -179,24 +184,44 @@ Use it as a stress case only. Ice and sea-level evidence is provisional.
 If a file is missing, leave its historical comparison open. The first
 development world at 1 Myr can test the harness in its place.
 
-From each unmodified reload with zero warm-up, compare 10 × 10 kyr
-with one 100 kyr call. Reserve 200 additional calls per arm for
-48 hourly versus two daily steps per save, subject to the check below. Run paired control and capture from
-identical starts. Compare posting order, displacement, handoffs and opening/closing inventory. Before attributing a delay,
-compare integrated glacier and bare-snow releases in water-equivalent
-m³ with their respective first-sweep inputs plus direct ocean supply.
-Subtract rain on ice and report unresolved margin amounts separately.
+**Start every schedule from a fresh reload, with no warm-up.**
+Use paired control and capture runs on the same revision with the
+same settings and random state. Record the wind mode and use the
+diagnostic wind setting for the [#856](https://github.com/adubey/mantle-bloom/issues/856)
+comparison. Keep a separate result for each save.
 
-`meltwater_m3_per_yr` divides by max(years, 1) while the routing
-sweep multiplies by elapsed years. With 100 m³ water equivalent in
-half a year expect just 50 m³ in routing and 50 m³ discrepancy.
-Repeat this source fixture for hourly, daily and annual steps. Preserve native arithmetic,
-flag the first discrepancy and withhold timing claims for affected
-water even if downstream ledgers balance. Track this conversion as
-a separate model defect. Defer the subannual runs until a separately
-validated fix passes the source fixtures. Pin the corrected revision
-for both arms and repeat parity there. Until then publish the long
-steps alone and mark the subannual comparison pending.
+| Question | Schedules | What to compare |
+|---|---|---|
+| What changed over 100 kyr? | 10 × 10 kyr and 1 × 100 kyr | First call separately, then cumulative transfers and final stocks at 100 kyr |
+| What changed in the first day? | 24 hourly and 26 daily calls | First 24 hours against the first daily call |
+| Does the drop follow the call number? | Reuse those short runs | Compare calls 1–24 by index, including 3, 6, 8, 13 and 23. Use days 25–26 for follow-up only. |
+
+Call 13 **after ten warm-up calls** and call 23 **since load** can be the
+same event. Keep both indices in the [warm-up study](#startup-and-reversals).
+A repeated call number suggests a mechanism to investigate. It cannot
+by itself establish a cause.
+
+**Prerequisite for the short runs.** Compare integrated glacier and
+bare-snow releases in water-equivalent m³ with their respective
+first-sweep inputs plus direct ocean supply. Separate rain on ice
+and report unresolved margin amounts. `meltwater_m3_per_yr` divides
+by max(years, 1) while routing multiplies by elapsed years. With
+100 m³ released in half a year only 50 m³ reaches routing. Test the
+current arithmetic at hourly, daily, half-year and annual durations.
+Track the conversion as a separate model defect. Require a separately
+validated fix that accounts for all 100 m³ at every duration in a
+lossless fixture for each source before running either short schedule.
+Pin the corrected build for both arms and repeat parity there.
+Until then report only long steps. Leave the short comparison pending.
+
+**Deliverable.** List each call's opening and closing stocks, change
+in lake volume, posting order, displacement and handoffs. Trace the
+first change, largest drop and each historical event window to a
+recipient, reclassification or explicit residual. Use only the returned
+temperature trial. Include a row if no drop occurs. For each comparison
+show matching and differing events and which cannot be reconciled.
+Withhold timing claims if source volumes disagree. A missing save,
+failed parity or incomplete schedule leaves that comparison open.
 
 Show the [reload adjustment](reporting.md#the-river-at-reload)
 between persisted and initialized river stock before the first
@@ -232,6 +257,39 @@ to the credited pool as well as the outlet itself. A volume in transit has a
 known handoff but no invented arrival. Keep it in the arrival audit.
 Use neither display paths nor the observer's answers as inputs.
 
+#### How much should the river release?
+
+Compute the expected transfer E independently at each floor bypass,
+even if the river reported no outflow. Use the reconstructed graph
+and storage rules above. For each reservoir sweep rebuild opening
+stock S, including [initialization](reporting.md#the-river-at-reload),
+and incoming volumes by class. Start from the supplied forcing and
+propagate expected releases in sweep order. Reconstruct residence
+time τ from the effective edge length and the sweep's discharge input
+using the [native limits](../../backend/app/hydroclimate/hydrology_routing.py).
+Use great-circle length in metres (minimum 1 m) divided by
+0.19 × Q^0.29 with Q in m³/s. Clip τ to 1 s through one model
+year and use the upper limit for nonpositive Q.
+Never infer it from the observed closing stock.
+
+On a storing reach let x be elapsed seconds divided by τ and
+d = 1 − exp(−x). For x > 0 and total incoming volume I, in m³,
+
+- expected closing stock = S × (1 − d) + I × d/x,
+- gross release from opening stock = S × d,
+- gross release from each incoming class = its volume × (1 − d/x).
+
+Use `-expm1(-x)` for d and the small-x limit for the passing
+fraction (x/2 to first order). A zero-duration storing reach releases
+nothing. A non-storing land reach passes the entire opening stock
+and input. Apply clipped runoff loss to runoff and prior water,
+including released stock, and clipped melt loss to melt. E is the
+sum **after** losses. Treat terminal settlement, drowned stock and
+the separate wet precipitation path under their own native rules.
+Check both river sweeps separately. Use observed stock and losses
+only for reconciliation. At a mismatch show the first divergent
+reach and distinguish its effects downstream from new defects.
+
 #### Count each handoff once
 
 Freeze candidate amounts in the reference replay before reading
@@ -240,10 +298,16 @@ It does not expose per-slice state. Use the separate replay's changes
 in stocks and accounts to identify native amounts O, including floor
 bypasses and unbooked credits. Compute amounts due E independently
 from the inputs and measured boundary states below. Keep both even
-when one is zero. Use one origin, outlet and first receiving account per supported
-time window. Match debits and credits once. Collapse holds, retries,
-returns and reissues. Count a later spill from a different storage account
-as a new handoff. Exclude proven bookkeeping, mask changes and artificial
+when one is zero.
+
+Match by source account, activation, sweep and supported time window
+**before** comparing outlets and recipients. Pair the same source debit
+only once. Preserve expected and observed destinations, matching common
+routes first and pairing any identifiable redirected remainder. Never
+offset unrelated debits or match across activations. For inseparable
+splits use bounds over feasible pairings and withhold uncertain credit.
+Collapse holds, retries, returns and reissues. Count a later spill
+from a different storage account as a new handoff. Exclude proven bookkeeping, mask changes and artificial
 disposals. Include the source sweep's floor bypasses even when there is
 no lake posting. Check three quantities independently.
 
@@ -255,10 +319,10 @@ no lake posting. Check three quantities independently.
   less withdrawals, loss, other disjoint commitments and closing capacity.
   Keep even a blocked upstream credit here. Only the separate
   [physical calculation](reporting.md#can-a-blocked-credit-cause-a-second-spill)
-  restricts what that credit can support downstream. Split at changes of capacity or ownership. For a floor reach
-  subtract actual closing river stock and transit loss instead of lake
-  capacity. Account for opening excess separately from ongoing supply.
-  A reachable exit alone implies no volume.
+  restricts what that credit can support downstream. Split at changes
+  of capacity or ownership. For floor exits use the [independent river
+  calculation](#how-much-should-the-river-release). Separate opening
+  excess from ongoing supply. A reachable exit alone implies no volume.
 - **Amount accounted for.** With expected E and native O count
   max(E, O) once. Keep the unmatched difference unresolved and
   publish the signed discrepancy. A missing observation of a real
@@ -302,6 +366,12 @@ to count B. A known wrong destination is a model finding regardless
 of class. No blocked or unresolved water earns hydraulic work,
 delivery or a physical rate.
 
+**Every score is conditional on the native opening state of each world
+step.** Carry physical constraints [through the entire step](reporting.md#where-does-the-blocked-water-go).
+Start the next check from its recorded opening state. Label all sums
+as conditional checks of individual transfers. They cannot certify
+the history of a parcel or cumulative physical delivery across steps.
+
 For every cohort and schedule publish three distinct results.
 
 1. **Reporting coverage** = (V + B) / (V + B + U). Require ≥90%
@@ -309,10 +379,10 @@ For every cohort and schedule publish three distinct results.
    Use the lower bound if allocation is ambiguous. An empty or
    unbounded denominator is inconclusive. At 75 verified, 20 blocked
    and 5 unresolved m³ this volume score is 95%.
-2. **Verified delivery** = V / (V + B + U), 75% in that example.
+2. **Verified delivery within a step** = V / (V + B + U), 75% in that example.
    Publish B and U in m³ and as shares. Flag B above 10% for model
-   diagnosis without failing a faithful report. A cohort-wide claim
-   of correct routing requires full verification and zero recipient
+   diagnosis without failing a faithful report. A claim covering all
+   choices in those steps requires full verification and zero recipient
    mismatches. Also publish gross native postings including repeated
    visits as a separate accounting diagnostic.
 3. Report unique tier-cap, ice-only and closed-root disposal with no
@@ -884,9 +954,10 @@ documented independence or defer validation. Evaluate each set once.
    `UPLAND_SKM` for connected upstream area at the reach pour point. Exclude
    nested closed drainage. Track location and coastal ambiguity separately.
 2. Revisit [the two pits](https://github.com/adubey/mantle-bloom/issues/935#issuecomment-8086068041)
-   first. Pin the original Earth save hash, step schedule and separate
-   builds for the original lowest-neighbor rule, fitted slope alone
-   and fitted slope with memory. Replay each against its own control
+   first. Pin the original Earth save hash, step schedule and
+   each arm's build, driver and switches. The original rule, slope
+   fit alone and fit with memory all used `e06cc0dd` and retained
+   channel preference. Replay each against its own control
    over the same 100 years. For each pit trace the first divergent
    transfer, years of spill and cumulative export. Compare original
    to fit, then fit to fit with memory. If the historical inputs or
@@ -940,8 +1011,10 @@ Use `events` for the extended study of [#754](https://github.com/adubey/mantle-b
 [#856](https://github.com/adubey/mantle-bloom/issues/856). Start with
 the four saves and controls in the [startup comparison](#startup-comparison).
 
-**Extended diagnosis.** Repeat after 5, 10 and 20 daily warm-up calls.
-Record by call and simulated time, and include 100 kyr and 10 × 10 kyr from reload.
+**Extended diagnosis.** Repeat the same 24 hourly and 26 daily
+calls after 5, 10 and 20 daily warm-up calls. Retain warm-up events.
+Record time and call number since load and since warm-up ended.
+Include 100 kyr and 10 × 10 kyr from reload.
 Log only the returned temperature iteration in physical totals. Reconcile opening/closing
 storage, cap surplus, abandoned storage, ordinary spill, river inventory, grounded ice,
 calving, ocean mask and sea level in execution order. Track actual hops down a three-lake
