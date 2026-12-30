@@ -8,7 +8,7 @@ import sys
 
 import pytest
 
-from app import lesson_dataset, lesson_melting, lesson_water
+from app import lesson_dataset, lesson_ice_sea, lesson_melting, lesson_water
 
 
 @pytest.fixture
@@ -164,3 +164,40 @@ def test_concurrent_data_edit_is_preserved(verifier, pinned, water, monkeypatch)
     with pytest.raises(ValueError, match="changed during verification"):
         verifier.verify("earth", pinned, record=True)
     assert path.read_bytes() == b"concurrent edit"
+
+
+@pytest.mark.parametrize("name", ["earth", "ice-sea"])
+@pytest.mark.parametrize("field", ["history_sha256", "raw_sha256"])
+def test_serving_loaders_require_string_earth_hashes(name, field, tmp_path):
+    lesson = lesson_water if name == "earth" else lesson_ice_sea
+    data = lesson.load()
+    data["source"][field] = int("1" * 64)
+    data["fingerprints"]["content"] = lesson_dataset.content_fingerprint(data)
+    path = tmp_path / lesson.DATA_PATH.name
+    path.write_text(json.dumps(data))
+    error = lesson_water.WaterDataUnavailable if name == "earth" else ValueError
+    with pytest.raises(error, match="invalid Earth preparation"):
+        lesson.load(path)
+
+
+@pytest.mark.parametrize("name", ["earth", "ice-sea"])
+def test_repin_same_bytes_stops_verification_before_replay(name, tmp_path, monkeypatch, verifier):
+    import lesson_earth_inputs as earth
+
+    pins, versions = earth.registry()
+    entry = dict(versions[pins[name]], preparation_fingerprint="1" * 64)
+    pins[name] = earth.version_id(entry)
+    versions[pins[name]] = entry
+    monkeypatch.setattr(earth, "MANIFEST", tmp_path / "registry.json")
+    earth.MANIFEST.write_text(json.dumps({"pins": pins, "versions": versions}))
+
+    lesson = lesson_water if name == "earth" else lesson_ice_sea
+    original = lesson.DATA_PATH.read_bytes()
+    path = tmp_path / lesson.DATA_PATH.name
+    path.write_bytes(original)
+    monkeypatch.setattr(lesson, "DATA_PATH", path)
+    monkeypatch.setattr(lesson_water, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(verifier, "_load_native", lambda *_: pytest.fail("started replay"))
+    with pytest.raises(ValueError, match="does not match Earth pin"):
+        verifier.verify(name, tmp_path / "unread.bloom", record=name == "earth")
+    assert path.read_bytes() == original

@@ -115,6 +115,8 @@ def is_current(dataset: dict, current: str) -> bool:
 
 def valid_earth_source(source: dict) -> bool:
     """The served dataset is self-contained. Only the offline preflight needs the registry."""
-    return bool(re.fullmatch(r"etopo-[0-9a-f]{16}", str(source.get("earth_version"))) and
-                all(re.fullmatch("[0-9a-f]{64}", str(source.get(key)))
-                    for key in ("raw_sha256", "history_sha256", "sha256")))
+    version = source.get("earth_version")
+    if not isinstance(version, str) or not re.fullmatch("etopo-[0-9a-f]{16}", version):
+        return False
+    return all(isinstance(source.get(key), str) and re.fullmatch("[0-9a-f]{64}", source[key])
+               for key in ("raw_sha256", "history_sha256", "sha256"))
