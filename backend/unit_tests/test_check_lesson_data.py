@@ -102,3 +102,19 @@ def test_preflight_accepts_real_comment_edits_without_restamping(check, tmp_path
     world.write_bytes(b"# Describe the shared world\n" + world.read_bytes())
     monkeypatch.setitem(check.__globals__, "ROOT", tmp_path)
     assert check(lesson_water.DATA_DIR) == 0
+
+
+def test_repinning_water_rejects_old_data_without_invalidating_ice(check, tmp_path, monkeypatch, capsys):
+    earth = check.__globals__["lesson_earth_inputs"]
+    pins, versions = earth.registry()
+    # A newly registered preparation may even have the same bytes with a different object name.
+    current = versions[pins["earth"]]
+    other = {**current, "settled": {**current["settled"], "object": "another.bloom"}}
+    candidate = earth.version_id(other)
+    path = tmp_path / "registry.json"
+    path.write_text(json.dumps({"pins": {**pins, "earth": candidate}, "versions": {**versions, candidate: other}}))
+    monkeypatch.setattr(earth, "MANIFEST", path)
+    assert check(lesson_water.DATA_DIR) == 1
+    errors = capsys.readouterr().err
+    assert "does not match Earth pin" in errors
+    assert "ice_sea_lesson.json" not in errors and "water_lesson_made_up.json" not in errors

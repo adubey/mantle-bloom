@@ -1,7 +1,6 @@
 """`bin/debug/regenerate_lesson_worlds.py` (#1220): it must cover every stored lesson world, in an order that leaves
 the repository unchanged when a step fails. The engine steps themselves are replaced by a fake."""
 
-import json
 from pathlib import Path
 import sys
 
@@ -47,52 +46,26 @@ def _fake_run(calls, fail_at=None):
 
 
 def test_it_covers_every_stored_lesson_world():
-    assert set(regen.SETTLED_SAVES) == set(lesson_params.WATER_PLANETS)
-    assert set(lesson_water.PLANET_FILES) == set(lesson_params.WATER_PLANETS)
-    # The sea-level lesson's save is the one the Earth steps build.
-    assert set(lesson_params.LESSON_SAVE_FILES) == {"sea-level"}
-    assert regen.source_save("earth") == lesson_params.LESSON_SAVE_FILES["sea-level"]
-    assert lesson_params.LESSON_SAVE_FILES["sea-level"] in regen.kept_saves(["earth"])
-
-
-def test_each_planet_is_built_settled_then_measured():
-    commands = regen.plan(["earth", "made_up"], Path("cache"), Path("work"))
-    assert [_script(command) for command in commands] == [
-        "build_earth_save.py", "settle_water_world.py", "build_water_lesson.py",
-        "regenerate_lesson_worlds.py", "settle_water_world.py", "build_water_lesson.py",
-    ]
-    for built, settled, measured in (commands[:3], commands[3:]):
-        source = built[built.index("--out") + 1] if "--out" in built else built[-1]
-        assert settled[settled.index("--save") + 1] == source
-        assert measured[measured.index("--save") + 1] == settled[settled.index("--out") + 1]
-
-
-def test_nothing_is_replaced_unless_every_build_passed(tmp_path):
-    work, data, saves = tmp_path / "work", tmp_path / "data", tmp_path / "saves"
-    work.mkdir(), data.mkdir(), saves.mkdir()
-    old_files = [data / name for name in lesson_water.PLANET_FILES.values()]
-    old_files += [saves / name for name in regen.kept_saves(["earth", "made_up"])]
-    for path in old_files:
-        path.write_text("old")
-
-    with pytest.raises(RuntimeError):
-        regen.regenerate(["earth", "made_up"], saves, tmp_path, work, data, _fake_run([], fail_at=6))
-    assert {path.read_text() for path in old_files} == {"old"}
-
-    calls = []
-    regen.regenerate(["made_up"], saves, tmp_path, work, data, _fake_run(calls))
-    assert (data / lesson_water.PLANET_FILES["made_up"]).read_text() == "new"
-    assert (saves / regen.SETTLED_SAVES["made_up"]).read_text() == "new"
-    assert (data / lesson_water.PLANET_FILES["earth"]).read_text() == "old"
-    assert (saves / regen.SETTLED_SAVES["earth"]).read_text() == "old"
-    assert _script(calls[-1]) == "render_water_planets.ts", "the pictures are repainted from the new datasets"
-
-
-def test_follow_up_names_the_saves_to_keep():
-    text = regen.follow_up(["earth"], Path("saves"))
-    assert "earth-etopo2022.bloom" in text and "earth-etopo2022-settled.bloom" in text
-    assert "made-up" not in text
+    assert set(regen.SETTLED_SAVES) == set(lesson_params.WATER_PLANETS) == set(lesson_water.PLANET_FILES)
+    assert lesson_params.LESSON_SAVE_FILES == {"sea-level": regen.earth.RAW}
+    assert set(regen.TARGETS) == {"melting", "earth", "made_up", "ice-sea", "sea-level"}
     assert "npm run test:lessons" in regen.follow_up(["ice-sea"], Path("saves"))
+
+
+def test_plan_uses_selected_versions_and_stages_only_requested_pictures():
+    selected = {"earth": "a", "ice-sea": "b"}
+    commands = regen.plan(["earth", "ice-sea", "made_up"], selected, Path("work"))
+    assert [_script(command) for command in commands] == [
+        "build_ice_sea_lesson.py", "build_water_lesson.py", "render_water_planets.ts",
+        "regenerate_lesson_worlds.py", "settle_water_world.py", "build_water_lesson.py", "render_water_planets.ts",
+    ]
+    ice, water, render, generate, settle, measure, other = commands
+    assert Path(ice[ice.index("--save") + 1]).parent == Path("work/b")
+    assert Path(water[water.index("--save") + 1]).parent == Path("work/a")
+    assert generate[-1] == settle[settle.index("--save") + 1]
+    assert settle[settle.index("--out") + 1] == measure[measure.index("--save") + 1]
+    assert [cmd[cmd.index("--planet") + 1] for cmd in (render, other)] == ["earth", "made_up"]
+    assert render[-1] == str(Path("work/water-lesson"))
 
 
 def _melting_tree(tmp_path):
@@ -163,68 +136,88 @@ def test_installing_leaves_files_it_did_not_make(tmp_path, monkeypatch, fail):
 def test_melting_needs_a_public_directory_and_builds_first(tmp_path):
     with pytest.raises(ValueError, match="public_dir"):
         regen.regenerate(["melting"], tmp_path, tmp_path, tmp_path, tmp_path, _fake_run([]))
-    assert regen.TARGETS == ("melting", "earth", "made_up", "ice-sea")
-    everything = regen.plan(list(regen.TARGETS), tmp_path, tmp_path)
+    everything = regen.plan(list(regen.TARGETS), regen.selection(regen.TARGETS), tmp_path)
     assert [_script(command) for command in everything[:3]] == ["build_melting_lesson.py"] * 3
-    assert len(everything) == 10
-    scripts = [_script(command) for command in everything]
-    assert scripts.count("build_earth_save.py") == scripts.count("build_ice_sea_lesson.py") == 1
-    assert everything[5][everything[5].index("--save") + 1] == everything[6][everything[6].index("--save") + 1]
     assert "test_lesson_melting.py" in regen.follow_up(["melting"], tmp_path)
     assert "test_lesson_water" not in regen.follow_up(["melting"], tmp_path)
 
 
-def test_ice_sea_isolated_refresh_rolls_back_on_install_failure(tmp_path, monkeypatch):
-    work, saves, data = (tmp_path / item for item in ("work", "saves", "data"))
-    for directory in (work, saves / "ice-sea", data):
-        directory.mkdir(parents=True)
-    raw = regen.source_save("earth")
-    dataset = data / "ice_sea_lesson.json"
-    shared = saves / raw
-    for path in (shared, saves / "ice-sea" / raw, dataset):
+def _fake_inputs(selected, cache, work):
+    for version in set(selected.values()):
+        directory = work / version
+        directory.mkdir()
+        for name in (regen.earth.RAW, regen.earth.SETTLED, regen.earth.HISTORY):
+            (directory / name).write_text("new")
+
+
+@pytest.mark.parametrize("failure", ["render", "install", None])
+def test_selected_picture_and_all_requested_lessons_roll_back_together(tmp_path, monkeypatch, failure):
+    work, data, saves, public, old = _melting_tree(tmp_path)
+    monkeypatch.setattr(regen.earth, "resolve", _fake_inputs)
+    version = regen.selection(["earth"])["earth"]
+    source = regen.earth.provenance(version, regen.earth.registry()[1][version])
+    monkeypatch.setattr(lesson_water, "load", lambda path, planet: {"source": source})
+    (public / "water-lesson").mkdir()
+    picture = public / "water-lesson/planet-earth.png"
+    other = [public / "water-lesson/planet-made-up.png", data / "ice_sea_lesson.json", saves / regen.earth.RAW]
+    dataset = data / lesson_water.PLANET_FILES["earth"]
+    for path in [dataset, picture, *other]:
         path.write_text("old")
-    replace = Path.replace
-
-    def fail_last(path, target):
-        if target == dataset and path.read_text() == "new":
-            raise OSError("dataset installation failed")
-        return replace(path, target)
-
-    with monkeypatch.context() as patch:
-        patch.setattr(Path, "replace", fail_last)
-        with pytest.raises(OSError, match="installation"):
-            regen.regenerate(["ice-sea"], saves, tmp_path, work, data, _fake_run([]))
-    assert dataset.read_text() == (saves / "ice-sea" / raw).read_text() == "old"
-    calls = []
-    regen.regenerate(["ice-sea"], saves, tmp_path, work, data, _fake_run(calls))
-    assert [_script(c) for c in calls] == ["build_earth_save.py", "settle_water_world.py", "build_ice_sea_lesson.py"]
-    assert dataset.read_text() == (saves / "ice-sea" / regen.EARTH_HISTORY).read_text() == "new"
-    assert shared.read_text() == "old"
-
-def test_previous_earth_cannot_be_recertified_after_a_preparation_change(tmp_path, monkeypatch):
-    import build_ice_sea_lesson as builder
-
-    work = tmp_path / "work"
-    work.mkdir()
-    raw, saved, history = [work / name for name in (regen.source_save("earth"), regen.SETTLED_SAVES["earth"], regen.EARTH_HISTORY)]
-    stamp = "a" * 64
-    monkeypatch.setattr(regen.lesson_ice_sea, "engine_input_fingerprint", lambda root: stamp)
+    fake = _fake_run([])
 
     def run(command, cwd):
-        if _script(command) == "build_ice_sea_lesson.py":
-            return
-        _fake_run([])(command, cwd)
-        if _script(command) == "settle_water_world.py":
-            history.write_text("{}")
+        if _script(command) != "render_water_planets.ts":
+            return fake(command, cwd)
+        if failure == "render":
+            raise OSError("render")
+        staged = Path(command[-1])
+        staged.mkdir()
+        (staged / picture.name).write_text("new")
 
-    regen._build_steps(["ice-sea"], tmp_path, work, run)
-    record = json.loads((work / regen.ICE_INPUTS).read_bytes())
-    assert record["engine_input"] == stamp
-    assert set(record["sha256"]) == {raw.name, saved.name, history.name}
-    stamp = "b" * 64
-    with pytest.raises(ValueError, match="stale"):
-        builder.build(raw, saved, history)
-    stamp = "a" * 64
-    raw.write_bytes(b"different")
-    with pytest.raises(ValueError, match="mismatched"):
-        builder.build(raw, saved, history)
+    original = Path.replace
+
+    def replace(path, target):
+        if failure == "install" and target == picture and path.read_text() == "new":
+            raise OSError("install")
+        return original(path, target)
+
+    monkeypatch.setattr(Path, "replace", replace)
+    args = (["melting", "earth"], saves, tmp_path, work, data, run)
+    saved = saves / "earth" / version / regen.earth.SETTLED
+    if failure:
+        with pytest.raises(OSError, match=failure):
+            regen.regenerate(*args, public_dir=public)
+        assert not saved.exists()
+        assert all(path.read_text() == "old" for path in [dataset, picture, *old])
+    else:
+        regen.regenerate(*args, public_dir=public)
+        assert saved.read_text() == picture.read_text() == dataset.read_text() == "new"
+    assert all(path.read_text() == "old" for path in other)
+    assert not list(tmp_path.rglob("*.install"))
+
+
+def test_targeted_ice_build_cannot_install_a_different_version(tmp_path, monkeypatch):
+    work, data, saves, _, _ = _melting_tree(tmp_path)
+    monkeypatch.setattr(regen.earth, "resolve", _fake_inputs)
+    monkeypatch.setattr(regen.lesson_ice_sea, "load", lambda path: {"source": {"earth_version": "wrong"}})
+    dataset = data / "ice_sea_lesson.json"
+    dataset.write_text("old")
+    with pytest.raises(ValueError, match="does not match Earth pin"):
+        regen.regenerate(["ice-sea"], saves, tmp_path, work, data, _fake_run([]))
+    assert dataset.read_text() == "old"
+    assert not (saves / "ice-sea").exists()
+
+
+def test_dry_run_is_offline_and_candidate_needs_a_new_directory(tmp_path, monkeypatch):
+    version = regen.selection(["earth"])["earth"]
+    argv = ["regen", "--only", "earth", "--candidate", version, "--out-dir", str(tmp_path)]
+    monkeypatch.setattr(sys, "argv", [*argv, "--dry-run"])
+    monkeypatch.setattr(regen.earth, "resolve", lambda *args: pytest.fail("resolved during dry run"))
+    monkeypatch.setattr(regen, "_dirty", lambda: False)
+    assert regen.main() == 0 and not list(tmp_path.iterdir())
+    monkeypatch.setattr(sys, "argv", argv)
+    with pytest.raises(FileExistsError):
+        regen.main()
+    monkeypatch.setattr(sys, "argv", argv[:-2])
+    with pytest.raises(SystemExit):
+        regen.main()

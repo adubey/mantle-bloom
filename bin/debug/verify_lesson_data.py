@@ -96,16 +96,19 @@ def _record(lesson, path: Path, dataset: dict, current: str, original: bytes) ->
 def verify(name: str, save_path: Path, record: bool) -> int:
     lesson = {"melting": lesson_melting, "ice-sea": lesson_ice_sea}.get(name, lesson_water)
     if lesson is lesson_ice_sea and record:
-        raise ValueError("replaying a settled save cannot verify changed Earth preparation, regenerate ice-sea")
+        raise ValueError("ice-sea verification is read-only, rebuild both experiments with regenerate_lesson_worlds.py --only ice-sea")
     path = lesson.DATA_PATH if lesson is not lesson_water else lesson.planet_path(name)
     original = path.read_bytes()
     dataset = lesson.load(path) if lesson is not lesson_water else lesson.load(path, name)
+    if name in ("earth", "ice-sea"):
+        import lesson_earth_inputs
+        lesson_earth_inputs.check_source(dataset["source"], name)
     save = save_path.read_bytes()
     if hashlib.sha256(save).hexdigest() != dataset["source"]["sha256"]:
         raise ValueError(f"wrong save for {name}, expected {dataset['source']['save_name']} and its recorded checksum")
     current = lesson.engine_input_fingerprint(ROOT)
     if lesson is lesson_ice_sea and dataset["fingerprints"]["engine_input"] != current:
-        raise ValueError("stale ice-sea data, regenerate from ETOPO")
+        raise ValueError("stale ice-sea data, rebuild from the pinned Earth with regenerate_lesson_worlds.py --only ice-sea")
     with tempfile.TemporaryDirectory() as directory:
         _load_native(Path(directory))
         if not _compare(lesson, path, dataset, save):

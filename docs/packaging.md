@@ -65,6 +65,16 @@ notarization harder. onedir starts fast and signs cleanly.
 **PyInstaller does not cross-compile.** Build the macOS app on macOS, the Windows `.exe`
 on Windows. Use a CI matrix (`.github/workflows/package.yml`) so both come out of one tag.
 
+Before tagging a release, configure the Actions secrets `LESSON_B2_APPLICATION_KEY_ID`,
+`LESSON_B2_APPLICATION_KEY` and `LESSON_B2_BUCKET` for a read-only key restricted to the
+private saves bucket. The [Earth input prefetch](lessons.md#refresh-a-lesson) is the only
+step that receives them. It populates `$RUNNER_TEMP/mantle-bloom-lesson-cache` for
+`./bin/release_lesson_check.sh`. A missing secret or wrong object stops the tag build.
+A clean local machine can run that same script with B2 configured, or prefetch with
+`--cache-dir "$MANTLE_BLOOM_LESSON_TMP/mantle-bloom-lesson-cache"` after setting
+`MANTLE_BLOOM_LESSON_TMP` to a private working directory. Saves and credentials stay
+outside the release artifact.
+
 For a version tag, the package workflow first regenerates prepared lesson datasets and pictures, then runs the backend and frontend lesson test suites. It passes those generated files to each platform build as an artifact, so the release binaries contain the freshly generated lesson data. A manual package workflow run uses the committed data and skips lesson regeneration.
 
 ### macOS

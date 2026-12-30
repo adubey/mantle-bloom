@@ -107,7 +107,6 @@ FINGERPRINT_MANIFEST = (
     "backend/rust/Cargo.toml",
     "backend/rust/src/**/*.rs",
     "bin/debug/build_water_lesson.py",
-    "bin/debug/settle_water_world.py",
 )
 # Engine files a scenario run executes or the hydroclimate modules import, which cannot move a prepared number,
 # and why. Two tests hold the manifest to this: one profiles a real run (called code) and one reads the imports of
@@ -260,6 +259,8 @@ def _check_provenance(dataset: dict) -> None:
             raise _fail(f"missing {name}")
     if not _is_sha256(dataset["source"].get("sha256")) or not isinstance(dataset["prepared"].get("date"), str):
         raise _fail("source checksum or preparation date missing")
+    if dataset["planet"] == "earth" and not lesson_dataset.valid_earth_source(dataset["source"]):
+        raise _fail("invalid Earth preparation")
     fingerprints = dataset.get("fingerprints")
     if not isinstance(fingerprints, dict) or not all(_is_sha256(fingerprints.get(n)) for n in ("engine_input", "content")):
         raise _fail("missing fingerprints")

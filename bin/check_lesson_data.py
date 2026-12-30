@@ -13,6 +13,8 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
 
+sys.path.insert(0, str(ROOT / "bin/debug"))
+import lesson_earth_inputs  # noqa: E402
 from app import lesson_dataset, lesson_ice_sea, lesson_melting, lesson_params, lesson_water  # noqa: E402
 
 
@@ -27,6 +29,8 @@ def _check_lesson(lesson, datasets, builder: str) -> list[str]:
     for path, args in datasets:
         try:
             dataset = lesson.load(path, *args)
+            if lesson is lesson_ice_sea or args == ("earth",):
+                lesson_earth_inputs.check_source(dataset["source"], "ice-sea" if lesson is lesson_ice_sea else "earth")
         except Exception as error:
             # Malformed fields can also raise built-in errors inside validation. Report the
             # exception and fail the check, but still diagnose the remaining files (#1333).
@@ -36,7 +40,7 @@ def _check_lesson(lesson, datasets, builder: str) -> list[str]:
             stored = dataset["fingerprints"]["engine_input"]
             errors.append(f"Found stale {path.name} — stored {stored[:12]}, checkout {current[:12]}")
     if errors:
-        # Replaying a settled Earth cannot validate changed preparation inputs (#1436).
+        # Ice verification is read-only. Rebuild both experiments and their maps together (#1436).
         if lesson is lesson_ice_sea:
             errors.append(f"Rebuild with backend/.venv/bin/python bin/debug/{builder} (see docs/lessons.md).")
         else:

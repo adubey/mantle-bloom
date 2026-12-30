@@ -2,17 +2,12 @@
 """Settle a saved world's lakes and ice for the "Where the water is" lesson (#1220, milestone 8).
 
 Runs the world's hydrology on, with the geography held fixed, until the lake stock and the ice stock
-each change by under 0.5% over 1,000 model years (`backend/app/hydroclimate/settle.py`), and writes the
+each change by under 1% over 1,000 model years (`backend/app/hydroclimate/settle.py`), and writes the
 settled world as a save plus the trajectory.
 
-  python3 bin/compute_budget.py check --run sim --gb 3
-  backend/.venv/bin/python bin/debug/settle_water_world.py \\
-      --save "$HOME/Documents/Mantle-Bloom Saves/earth-etopo2022.bloom" \\
-      --out "$HOME/Documents/Mantle-Bloom Saves/earth-etopo2022-settled.bloom" \\
-      --history analysis/issue1220/settle.json
-
-Then keep the save in B2 (`python3 bin/b2_saves.py push --note "..." <out>`) and build the dataset from it
-(`bin/debug/build_water_lesson.py --save <out> --build ...`), which records the save's SHA-256.
+For a new lesson Earth, follow the registration steps in docs/lessons.md#versioned-earth-inputs.
+Use bin/debug/regenerate_lesson_worlds.py --new-etopo --out-dir NEW to run this step,
+review its trajectory and obtain versioned object names before any approved upload.
 """
 
 from __future__ import annotations

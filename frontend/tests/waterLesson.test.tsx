@@ -287,7 +287,8 @@ describe("step 3: estimating", () => {
     enter(/Your estimate for Glaciers/, "days");
     assert.equal(button("Next").disabled, false, "a wrong pick does not hold the student back");
     assert.equal(screen.getAllByText(/^Further off\. The model gets /).length, 2, "the ocean's and the glaciers' picks are far off");
-    assert.ok(screen.getByText(/^One range away\. The model gets 47\.9 years\.$/), "years for 46.8 years is the range next to decades");
+    const lakeYears = formatSig(DATASET.scenarios["0"].rows.lakes.residence_years);
+    assert.ok(screen.getByText(`One range away. The model gets ${lakeYears} years.`), "years is the range next to decades");
     assert.ok(screen.getByText(/^Further off\. The model gets 2,?610 years\.$/), "the model's value is given beside the choice that was wrong");
     assert.ok(screen.getByText(/^Right range\. The model gets 3\.9 days\.$/));
     enter(/Your estimate for Liquid ocean/, "centuries");

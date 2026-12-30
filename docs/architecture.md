@@ -266,6 +266,10 @@ state wrapper. These arrays represent the live view, not retained historical sna
 `rangeTextures.ts` updates existing three.js textures; grid dimensions or pixel type changes
 dispose and replace the affected textures. See [mountain-range.md](mountain-range.md).
 
+The offline [Earth resolver](../bin/debug/lesson_earth_inputs.py) verifies
+[versioned lesson inputs](lessons.md#versioned-earth-inputs) before regeneration.
+Only prepared datasets and pictures ship with the application.
+
 The Floating crust lesson uses [`lesson_floating_crust.py`](../backend/app/lesson_floating_crust.py)
 to call `range_tectonics.flexure` on a fixed grid for five rock loads. The lesson worker caches
 the [sections](api-reference.md#lesson-routes) together. The page changes the selected section

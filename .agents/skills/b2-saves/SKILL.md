@@ -106,6 +106,10 @@ time.
   `--yes`. `prune-remote --older-than-days N` previews stale remote saves (skipping every
   SHA-1 in checked-in `analysis/eval-corpus/*.json` manifests), and runs with `--yes` only
   after the user confirms the printed list.
+- Run both remote cleanup commands from a current repository checkout. The standalone
+  cron copy lacks the [lesson registry](../../../bin/lesson_earth_inputs.json).
+  `prune-remote` skips every registered Earth object and `delete-remote` refuses it,
+  even when the version is kept only for rollback. See [Earth registration](../../../docs/lessons.md#versioned-earth-inputs).
 - **Don't change the retention settings to get a file deleted.** Ask the user.
 
 ## What purge deletes

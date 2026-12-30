@@ -193,29 +193,23 @@ def experiment(saved, total):
     return pairs
 
 
-def build(raw_path, save_path, history_path):
-    from regenerate_lesson_worlds import ICE_INPUTS
+def build(raw_path, save_path, history_path, version):
+    import lesson_earth_inputs as earth
 
+    _, versions = earth.registry()
+    entry = versions[version]
     history = history_path.read_bytes()
+    if history != earth.history_bytes(entry):
+        raise ValueError("stale or mismatched Earth history")
     report = json.loads(history)
     saved = save_path.read_bytes()
     raw = raw_path.read_bytes()
-    stamp = lesson.engine_input_fingerprint(ROOT)
-    inputs = ((raw_path, raw), (save_path, saved), (history_path, history))
-    expected = {path.name: hashlib.sha256(payload).hexdigest() for path, payload in inputs}
-    record = history_path.with_name(ICE_INPUTS)
-    if not record.exists() or json.loads(record.read_bytes()) != {"engine_input": stamp, "sha256": expected}:
-        raise ValueError("stale or mismatched Earth inputs, regenerate the ice and sea lesson")
     check_history(report, raw, saved)
     if (report["source_save"], report["settled_save"]) != (raw_path.name, save_path.name):
         raise ValueError("settlement record names different saves")
     total = persistence.load_world_bytes(raw).ocean_water_volume_m3
-    source = {
-        "seed": 1, "node_density": lesson.DENSITY, "climate_density": 4, "total_m3": total,
-        "save_name": save_path.name, "sha256": report["settled_sha256"],
-        "raw_name": raw_path.name, "raw_sha256": report["source_sha256"],
-        "settled_years": int(report["years"]), "rule": report["rule"],
-    }
+    source = {**earth.provenance(version, entry), "total_m3": total}
+    stamp = lesson.engine_input_fingerprint(ROOT)
     data = {
         "schema": 3, "prepared": datetime.now(timezone.utc).date().isoformat(),
         "engine_revision": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
@@ -230,12 +224,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("raw", "save", "history", "out"):
         parser.add_argument("--" + name, required=True, type=Path)
+    parser.add_argument("--earth-version", required=True)
     args = parser.parse_args()
     import regenerate_lesson_worlds
 
     if regenerate_lesson_worlds._dirty():
         raise ValueError("commit backend and bin changes before preparing the ice and sea lesson")
-    data = build(args.raw, args.save, args.history)
+    data = build(args.raw, args.save, args.history, args.earth_version)
     args.out.write_text(json.dumps(data, indent=1, sort_keys=True, allow_nan=False) + "\n")
     lesson.load(args.out)
 
