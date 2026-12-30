@@ -2,7 +2,7 @@
 
 From the issue checkout, after checking the compute budget for TREE, run
 PYTHONHASHSEED=0 PYTHONPATH="$TREE/backend" "$TREE/backend/.venv/bin/python" \
-    bin/debug/benchmark_lake_slices.py [--load SAVE] [--audit] --out result.json
+    bin/debug/benchmark_lake_slices.py [--load SAVE] [--audit] [--numpy] --out result.json
 Use separate fresh processes for wall times and instrumented parity checks.
 """
 import argparse
@@ -127,12 +127,29 @@ def measure(planet, render, audit):
     return row
 
 
+def numpy_projection(members, level, dt, boost, hypsometry, evaporation, sublimation):
+    """Keep reuse enabled but price the two separate array passes on the same solves."""
+    wet = hypsometry.wet_fraction(level, members)
+    wet_area = hypsometry.area_m2[members] * wet
+    evaporated = wet_area * evaporation[members] * (1.0 + boost * (1.0 - wet)) * dt
+    sublimated = np.zeros_like(wet) if sublimation is None else wet_area * sublimation[members] * dt
+    return hypsometry.mean_depth(level, members), evaporated, sublimated
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--load", type=Path)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--audit", action="store_true")
+    parser.add_argument("--numpy", action="store_true", help="candidate only, disable native projection")
     args = parser.parse_args()
+    with ExitStack() as stack:
+        if args.numpy:
+            stack.enter_context(patch.object(lakes._lakes_rust, "project_lake_body", numpy_projection))
+        run(args)
+
+
+def run(args):
     if args.load:
         # The Earth-radius control save predates these two columns. Allow the
         # dataclass defaults only during this offline load on both arms (#1422).

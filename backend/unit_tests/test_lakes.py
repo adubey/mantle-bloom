@@ -2325,3 +2325,34 @@ def test_nested_acyclic_spill_outlets_escalates_multiple_levels():
     assert outlets[id(b)] is q
     assert outlets[id(c)] is q
     assert id(d) not in outlets
+
+
+def test_solve_reuses_saddle_volume_only_until_terrain_or_ice_can_change(monkeypatch):
+    forest = lakes.build_lake_hierarchy(_MERGE_ELEVATION, _MERGE_IS_OCEAN, _MERGE_NEIGHBORS)
+    z = _MERGE_ELEVATION.copy()
+    ice = np.zeros(6, dtype=bool)
+    hyps = lakes.CellHypsometry(z, np.ones(6), np.zeros(6), 1., ice)
+    original = lakes.CellHypsometry.volume
+    volumes = []
+
+    def counted(self, level, members):
+        volume = original(self, level, members)
+        volumes.append(volume)
+        return volume
+
+    monkeypatch.setattr(lakes.CellHypsometry, "volume", counted)
+    climate = _climate(np.zeros(6), 0.)
+    for frozen in (False, True):
+        ice[2] = frozen
+        hyps.relief_m[1] = 4. if frozen else 0.
+        climate.inflow_m3_per_yr[0] = 2. if frozen else 0.
+        opening = np.maximum(15. - z, 0.)
+        opening[ice | _MERGE_IS_OCEAN] = 0.
+        result = lakes.solve_lakes_prognostic(
+            forest, z, opening, 1., climate, hyps, substeps=4, stop_on_settle=False,
+        )
+        assert result.ledger.external_supply_m3 == (2. if frozen else 0.)
+        assert result.ledger.residual_m3 == pytest.approx(0., abs=1e-10)
+        assert (result.lake_depth[2] == 0.) == frozen
+    # At 12 m the four cells hold 10 + 0 + 3 + 8, then 10 + 1 + 0 + 8.
+    assert volumes == [21., 19.]

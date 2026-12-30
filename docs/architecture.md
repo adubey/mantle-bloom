@@ -51,8 +51,9 @@ irregular latitude grids and overlapping river-routing buffers.
   `gaps.py` and `magma_transport.py` for native tectonic kernels, via
   `hydroclimate/_glacier_rust.py` for the glacier march, plastic ice-sheet sweeps, and
   connected-ocean sea-level flood/bisection, via `hydroclimate/_lakes_rust.py` for lake
-  component grouping, catchment roots, depression hierarchy events, and multi-member volume
-  integration, via `hydroclimate/_routing_rust.py` for flow direction, DAG ordering, downstream
+  component grouping, catchment roots, depression hierarchy events, multi-member volume
+  integration and projection of solved levels onto cell depths and water losses,
+  via `hydroclimate/_routing_rust.py` for flow direction, DAG ordering, downstream
   accumulation, and river-reservoir sweeps, via `hydroclimate/_spill_path_rust.py` for lake
   spill paths, via `hydroclimate/_biomes_rust.py` for biome classification, distance
   transforms and relief shading, via
@@ -1110,9 +1111,12 @@ hydroclimate/groundwater.py        rain runoff that bypasses surface transport (
                      hydrology.compute_hydrology before any routing;
 hydroclimate/lakes.py              every-step lake growth/evaporation/merge/split/silt, an explicit n-ary
                      tree of Lake objects built from a depression-hierarchy pass over
-                     hydroclimate/hydrology.py's own k-NN graph -- called from hydrology.compute_hydrology,
-                     projects back down into the same flat lake_depth array every other
-                     consumer already reads (see simulation-model/lakes-and-rivers.md);
+                     hydroclimate/hydrology.py's own k-NN graph. hydrology.compute_hydrology
+                     calls the solver, which reuses each body's dry level, tier, source rates and
+                     saddle capacity within one solve. Rust computes cell depths and unscaled
+                     losses in one pass. NumPy sums the losses in member order before Python
+                     books them and routes overflow (#1422). The solver writes the flat
+                     lake_depth array used by other systems (see simulation-model/lakes-and-rivers.md);
                      also rebuilt fresh, on demand, by main.py to answer the Lake Inspector's
                      GET /worlds/{world_id}/lakes and GET /worlds/{world_id}/lake_at (see
                      simulation-model/lakes-and-rivers.md)

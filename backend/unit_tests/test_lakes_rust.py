@@ -87,3 +87,38 @@ def test_downhill_target_rejects_non_downhill():
             np.array([[1], [0]], dtype=np.int64),
             downhill_target=bad,
         )
+
+
+@pytest.mark.parametrize("level", [2., np.nextafter(2., 3.), 3.75, 6.])
+def test_project_lake_body_matches_cell_geometry_and_loss_order(level):
+    from app.hydroclimate import _lakes_rust
+
+    z = np.array([2., 4., 1., 0., 7.])
+    area = np.array([3., 1.3, 2., 5., 9.])
+    hyps = lakes.CellHypsometry(
+        z, area, np.array([0., 2., 1., 3., 0.]), 1., np.array([False, False, False, True, False]),
+    )
+    evap = np.linspace(0., 1.2, 5)
+    sub = np.linspace(.61, .1, 5)
+    boost = lakes.SHALLOW_EVAPORATION_BOOST
+    for members in (np.array([1]), np.arange(5)[::-1]):
+        depth, evaporated, sublimated = _lakes_rust.project_lake_body(
+            members, level, 23., boost, hyps, evap, sub,
+        )
+        wet = hyps.wet_fraction(level, members)
+        np.testing.assert_array_equal(depth, hyps.mean_depth(level, members))
+        np.testing.assert_array_equal(
+            evaporated, area[members] * wet * evap[members] * (1. + boost * (1. - wet)) * 23.,
+        )
+        np.testing.assert_array_equal(sublimated, area[members] * wet * sub[members] * 23.)
+
+
+def test_project_lake_body_checks_members_and_optional_fields():
+    from app.hydroclimate import _lakes_rust
+
+    hyps = lakes.CellHypsometry.whole_cells(np.zeros(2))
+    for bad in (-1, 2):
+        with pytest.raises(ValueError, match="out of range"):
+            _lakes_rust.project_lake_body(np.array([bad]), 1., 1., .3, hyps, np.ones(2), None)
+    with pytest.raises(ValueError, match="equal length"):
+        _lakes_rust.project_lake_body(np.array([0]), 1., 1., .3, hyps, np.ones(2), np.zeros(1))
