@@ -914,6 +914,58 @@ def _complete_owner_handoffs(accounting, leaf_ids, pending_volume):
             accounting.completed_owner_handoffs.add((source_id, leaf_id))
 
 
+def _reference_balance(
+    body, members, dt_step, rates, climate, evaporation, sublimation, depth, prev_lake_depth,
+    hypsometry, node_area_km2, accounting, body_leaf_ids, pending_volume,
+):
+    inputs = accounting.body_inputs.get(id(body))
+    if inputs is None:
+        inputs = _body_inputs(body, rates, climate, hypsometry, prev_lake_depth, node_area_km2)
+        accounting.body_inputs[id(body)] = inputs
+    external_rate = inputs.external_rate if dt_step > 0.0 else 0.0
+    input_volume = external_rate * dt_step + pending_volume
+    accounting.external_used_total += external_rate * dt_step
+    _trace_node_source(accounting, rates, climate, members, dt_step)
+    accounting.wet_precip_total += float(inputs.wet_precip * dt_step)
+    accounting.dry_runoff_total += float(inputs.dry_runoff * dt_step)
+    accounting.meltwater_total += float(inputs.meltwater * dt_step)
+    accounting.river_storage_total += float(inputs.river_storage * dt_step)
+    if external_rate > 0.0:
+        for leaf_id in body_leaf_ids[id(body)]:
+            # Preserve the original order of operations, including rounding (#1422).
+            leaf_rate = accounting.leaf_rates[leaf_id]
+            accounting.external_supply_at_leaf[leaf_id] += external_rate * dt_step * leaf_rate / external_rate
+    prior_loss = float(
+        accounting.slice_evaporation[members].sum() + accounting.slice_sublimation[members].sum()
+    )
+    if input_volume <= 0.0 and prior_loss <= 0.0 and not np.any(depth[members] > 0.0):
+        return inputs.dry_level, 0., True, inputs.is_sea, False
+    stored = (
+        float(depth[members[0]] * hypsometry.area_m2[members[0]])
+        if len(members) == 1
+        else float((depth[members] * hypsometry.area_m2[members]).sum())
+    )
+    is_sea, tier_depth = inputs.is_sea, inputs.tier_depth
+    rim_level = body.max_depth if body.max_depth is not None else np.inf
+    tier_cap_level = body.floor_elevation + tier_depth
+    cap_level = min(rim_level, tier_cap_level)
+    tier_cap_limits_body = not body.drains_at_floor and tier_cap_level < rim_level - 1e-6
+    dry_level = inputs.dry_level
+    if body.drains_at_floor:
+        cap_level = dry_level
+    # Restore the loss provisionally charged to this body's cells, including any children
+    # it superseded. Re-solve their combined budget over the same slice, without adding
+    # external supply again. Flush passes settle equations; they do not advance time (#768).
+    available = stored + input_volume + prior_loss
+    _, lost_volume, overflow, new_level = _integrate_body_volume(
+        available, members, cap_level, dry_level, accounting.slice_years, evaporation, sublimation, hypsometry
+    )
+    _project_body(
+        accounting, lost_volume, members, new_level, depth, evaporation, sublimation, hypsometry
+    )
+    return new_level, overflow, False, is_sea, tier_cap_limits_body
+
+
 def _advance_prognostic_body(
     body,
     dt_step,
@@ -938,54 +990,20 @@ def _advance_prognostic_body(
     """Advance one active body and book its evaporation, storage and spill transfers."""
     members = body.members
     accounting.final_spilling_ids.discard(id(body))
-    inputs = accounting.body_inputs.get(id(body))
-    if inputs is None:
-        inputs = _body_inputs(body, rates, climate, hypsometry, prev_lake_depth, node_area_km2)
-        accounting.body_inputs[id(body)] = inputs
-    external_rate = inputs.external_rate if dt_step > 0.0 else 0.0
     pending_volume = pending.pop(id(body), 0.0)
     _complete_owner_handoffs(accounting, body_leaf_ids[id(body)], pending_volume)
-    input_volume = external_rate * dt_step + pending_volume
-    accounting.external_used_total += external_rate * dt_step
-    _trace_node_source(accounting, rates, climate, members, dt_step)
-    accounting.wet_precip_total += float(inputs.wet_precip * dt_step)
-    accounting.dry_runoff_total += float(inputs.dry_runoff * dt_step)
-    accounting.meltwater_total += float(inputs.meltwater * dt_step)
-    accounting.river_storage_total += float(inputs.river_storage * dt_step)
-    if external_rate > 0.0:
-        for leaf_id in body_leaf_ids[id(body)]:
-            # Preserve the original order of operations, including rounding (#1422).
-            leaf_rate = accounting.leaf_rates[leaf_id]
-            accounting.external_supply_at_leaf[leaf_id] += external_rate * dt_step * leaf_rate / external_rate
-    prior_loss = float(
-        accounting.slice_evaporation[members].sum() + accounting.slice_sublimation[members].sum()
-    )
-    if input_volume <= 0.0 and prior_loss <= 0.0 and not np.any(depth[members] > 0.0):
-        body.current_water_elevation = inputs.dry_level
+    graph = accounting.native
+    if graph is not None:
+        result = graph.native.advance(graph.index[id(body)], depth, dt_step, accounting.slice_years, pending_volume)
+    else:
+        result = _reference_balance(
+            body, members, dt_step, rates, climate, evaporation, sublimation, depth, prev_lake_depth,
+            hypsometry, node_area_km2, accounting, body_leaf_ids, pending_volume,
+        )
+    new_level, overflow, dry, is_sea, tier_cap_limits_body = result
+    if dry:
+        body.current_water_elevation = new_level
         return
-    stored = (
-        float(depth[members[0]] * hypsometry.area_m2[members[0]])
-        if len(members) == 1
-        else float((depth[members] * hypsometry.area_m2[members]).sum())
-    )
-    is_sea, tier_depth = inputs.is_sea, inputs.tier_depth
-    rim_level = body.max_depth if body.max_depth is not None else np.inf
-    tier_cap_level = body.floor_elevation + tier_depth
-    cap_level = min(rim_level, tier_cap_level)
-    tier_cap_limits_body = not body.drains_at_floor and tier_cap_level < rim_level - 1e-6
-    dry_level = inputs.dry_level
-    if body.drains_at_floor:
-        cap_level = dry_level
-    # Restore the loss provisionally charged to this body's cells, including any children
-    # it superseded. Re-solve their combined budget over the same slice, without adding
-    # external supply again. Flush passes settle equations; they do not advance time (#768).
-    available = stored + input_volume + prior_loss
-    _, lost_volume, overflow, new_level = _integrate_body_volume(
-        available, members, cap_level, dry_level, accounting.slice_years, evaporation, sublimation, hypsometry
-    )
-    _project_body(
-        accounting, lost_volume, members, new_level, depth, evaporation, sublimation, hypsometry
-    )
     _record_tier_cap_overflow(accounting, body, is_sea, overflow, tier_cap_limits_body)
     body.current_water_elevation = new_level
     body.is_spilling = overflow > _SPILL_FLOOR_M3
@@ -1244,6 +1262,8 @@ def _settle_prognostic_slice(
     """Settle one implicit time slice, replacing losses after transfers and topology changes."""
     n = len(depth)
     node_area_km2 = (4.0 * np.pi * float(planet_radius_km) ** 2) / max(n, 1)
+    if accounting.native is not None:
+        accounting.native.native.begin()
     accounting.slice_years = dt
     accounting.slice_evaporation = np.zeros(n)
     accounting.slice_sublimation = np.zeros(n)
@@ -1442,6 +1462,12 @@ def solve_lakes_prognostic(
             (node_area_km2, SEA_MIN_FLOODED_AREA_KM2, LAKE_MAX_DEPTH_M, SEA_MAX_DEPTH_M),
         )
     accounting.leaf_rates = [float(rates[leaf.members].sum()) for leaf in leaves]
+    if accounting.native is not None:
+        accounting.native.configure(
+            climate, rates, evaporation, sublimation, accounting.leaf_rates,
+            (SHALLOW_EVAPORATION_BOOST, _LEVEL_SOLVE_MAX_ITERATIONS, _NEWTON_ITERATIONS,
+             _LEVEL_SOLVE_STORAGE_TOLERANCE), diagnostic_trace,
+        )
     _receive_displaced_opening_water(depth, hypsometry, leaf_of_node, displaced_water_targets)
     _export_orphaned_storage(depth, hypsometry.area_m2, leaf_of_node, is_ocean, accounting)
     events: list[LakeEvent] = []
@@ -1490,6 +1516,8 @@ def solve_lakes_prognostic(
             ever_spilling_ids |= accounting.final_spilling_ids
             break
 
+    if accounting.native is not None:
+        accounting.native.publish_balance(accounting)
     lake_depth = np.zeros(n)
     lake_is_sea = np.zeros(n, dtype=bool)
     silt_deposited = np.zeros(n)

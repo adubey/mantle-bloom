@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """RFC 0014 G4: record depth-cap binding by lake body during a saved-world replay.
 
-The probe wraps the production prognostic body integrator. An event is a lake body in a
+The probe wraps the Python reference prognostic body integrator. An event is a lake body in a
 step whose artificial lake/sea tier depth cap returns positive overflow. Rim-limited
 spilling and floor drains are excluded. Event surplus is the volume routed out while
 the body is held at its active tier cap; the record also includes the body's external
@@ -15,6 +15,7 @@ Run from ``backend/`` with the issue worktree's environment:
 
 from __future__ import annotations
 
+from functools import partial
 import json
 import time
 
@@ -93,6 +94,7 @@ def tap_integrate(available, members, cap_level, dry_level, dt_step, evaporation
     return output
 
 
+lakes.solve_lakes_prognostic = partial(lakes.solve_lakes_prognostic, _reference=True)
 lakes._advance_prognostic_body = tap_advance
 lakes._integrate_body_volume = tap_integrate
 

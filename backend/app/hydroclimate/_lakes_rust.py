@@ -148,3 +148,22 @@ class LakeForest:
     def ordered(self, bodies):
         indices = [self.index[id(b)] for b in bodies]
         return [self.bodies[i] for i in self.native.ordered(indices)]
+
+    def configure(self, climate, rates, evaporation, sublimation, leaf_rates, params, trace):
+        zero = np.zeros_like(rates)
+        sources = (climate.wet_precip_m3_per_yr, climate.dry_runoff_m3_per_yr,
+                   climate.meltwater_m3_per_yr, climate.river_storage_m3_per_yr)
+        fields = [_f64(self.hypsometry.area_m2), _f64(evaporation),
+                  zero if sublimation is None else _f64(sublimation), _f64(rates)]
+        fields.extend(zero if a is None else np.maximum(_f64(a), 0.) for a in sources)
+        self.native.configure(fields, leaf_rates, params, trace)
+
+    def publish_balance(self, accounting):
+        totals, accounting.external_supply_at_leaf, trace = self.native.balance()
+        (accounting.external_used_total, accounting.wet_precip_total, accounting.dry_runoff_total,
+         accounting.meltwater_total, accounting.river_storage_total, accounting.evaporation_total,
+         accounting.sublimation_total) = totals
+        if trace:
+            (accounting.trace_external_by_node, accounting.trace_wet_precip_by_node,
+             accounting.trace_dry_runoff_by_node, accounting.trace_meltwater_by_node,
+             accounting.trace_evaporation_by_node, accounting.trace_sublimation_by_node) = trace

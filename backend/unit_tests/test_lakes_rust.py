@@ -157,3 +157,38 @@ def test_native_saddle_rechecks_live_storage_and_exposed_floors():
     for left, expected in [(2., [1, 2]), (3., [3]), (3. - 1e-7, [1, 2]), (3., [3])]:
         # The last split passes the 1e-6 level tolerance but lacks saddle storage.
         assert [x.lake_id for x in graph.active(np.array([0., left, 2.]))] == expected
+
+
+@pytest.mark.parametrize("n", [1, 7, 8, 15, 128, 129, 8193, 16401])
+def test_slice_balance_matches_reference_reduction_order(n):
+    # Exercise the pairwise reduction tree even beyond the NumPy iterator buffer.
+    # Nonuniform, non-sorted values expose reassociation of either loss (#1474).
+    rng = np.random.default_rng(1474)
+    z = rng.uniform(0., 2., n)
+    mask = rng.random(n) < .07
+    mask[0] = False
+    mask[-1] = False
+    area = rng.uniform(.01, 1e6, n)
+    hyps = lakes.CellHypsometry(z, area, rng.uniform(0., 5., n), float(area.mean()), mask)
+    supply = area * rng.uniform(0., 4., n)
+    zero = np.zeros(n)
+    climate = lakes.LakeClimate(
+        supply, rng.random(n), wet_precip_m3_per_yr=supply, dry_runoff_m3_per_yr=zero,
+        meltwater_m3_per_yr=zero, sublimation_m_per_yr=rng.random(n),
+    )
+    members = rng.permutation(n)
+
+    def solve(reference):
+        body = lakes.Lake(5, members, 0., 0., 3., sink_node_idx=0)
+        return lakes.solve_lakes_prognostic(
+            [body], z, zero, 3., climate, hyps, substeps=3, diagnostic_trace=True,
+            stop_on_settle=False, _reference=reference,
+        )
+
+    expected, actual = solve(True), solve(False)
+    assert actual.ledger == expected.ledger
+    assert actual.trace.transfers == expected.trace.transfers
+    for a, b in ((actual, expected), (actual.trace, expected.trace)):
+        for key, value in vars(a).items():
+            if isinstance(value, np.ndarray):
+                np.testing.assert_array_equal(value, getattr(b, key))

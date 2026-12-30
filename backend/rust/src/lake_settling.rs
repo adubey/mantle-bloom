@@ -1,6 +1,8 @@
 //! One indexed lake forest per temperature solve (#1474). Indices are local
 //! to this forest, independent of Python object addresses and public lake IDs.
-use numpy::{PyArray1, PyReadonlyArray1};
+mod balance;
+use balance::Water;
+use numpy::{PyArray1, PyReadonlyArray1, PyReadwriteArray1};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use std::cmp::Ordering;
@@ -28,6 +30,12 @@ struct Body {
     members: Vec<i64>,
     leaves: Vec<usize>,
     outlet: i64,
+    exposed: Vec<i64>,
+    covered: Vec<bool>,
+    cap: f64,
+    dry: f64,
+    is_sea: bool,
+    limited: bool,
 }
 
 #[derive(PartialEq)]
@@ -51,6 +59,7 @@ impl Ord for Ready {
 
 #[pyclass]
 pub struct LakeSettler {
+    water: Option<Water>,
     bodies: Vec<Body>,
     roots: Vec<usize>,
     elevation: Vec<f64>,
@@ -105,7 +114,7 @@ impl LakeSettler {
         }
         let (node_area, sea_threshold, lake_cap, sea_cap) = tiers;
         let mut bodies = Vec::with_capacity(count);
-        for (id, floor, saddle, _rim, drains, sink, outlet, children, members) in specs {
+        for (id, floor, saddle, rim, drains, sink, outlet, children, members) in specs {
             let members = members.as_slice()?;
             // A parent precedes all descendants in iter_all_lakes. Enforce that
             // invariant at the boundary so malformed input cannot loop forever.
@@ -136,12 +145,33 @@ impl LakeSettler {
             }
             leaves.sort_unstable();
             leaves.dedup();
-            let cap = if wet as f64 * node_area >= sea_threshold {
-                sea_cap
+            let is_sea = wet as f64 * node_area >= sea_threshold;
+            let cap = if is_sea { sea_cap } else { lake_cap };
+            let covered: Vec<_> = members
+                .iter()
+                .map(|&m| ice.is_some_and(|a| a[m as usize]))
+                .collect();
+            let exposed: Vec<_> = members
+                .iter()
+                .zip(&covered)
+                .filter_map(|(&m, &masked)| (!masked).then_some(m))
+                .collect();
+            let dry = if exposed.is_empty() {
+                members
             } else {
-                lake_cap
-            };
+                &exposed
+            }
+            .iter()
+            .map(|&m| z[m as usize] - relief[m as usize])
+            .fold(f64::INFINITY, f64::min);
+            let rim = rim.unwrap_or(f64::INFINITY);
             bodies.push(Body {
+                exposed,
+                covered,
+                dry,
+                is_sea,
+                cap: if drains { dry } else { rim.min(floor + cap) },
+                limited: !drains && floor + cap < rim - 1e-6,
                 id,
                 floor,
                 saddle,
@@ -154,6 +184,7 @@ impl LakeSettler {
             });
         }
         Ok(Self {
+            water: None,
             bodies,
             roots,
             elevation: z.to_vec(),
@@ -163,6 +194,93 @@ impl LakeSettler {
             order: Vec::new(),
             owners: vec![None; count],
         })
+    }
+
+    fn configure(
+        &mut self,
+        arrays: Vec<PyReadonlyArray1<'_, f64>>,
+        leaf_rates: Vec<f64>,
+        params: (f64, usize, usize, f64),
+        trace: bool,
+    ) -> PyResult<()> {
+        self.water = Some(Water::new(
+            &self.bodies,
+            self.elevation.len(),
+            arrays,
+            leaf_rates,
+            params,
+            trace,
+        )?);
+        Ok(())
+    }
+
+    fn begin(&mut self) -> PyResult<()> {
+        self.water
+            .as_mut()
+            .ok_or_else(|| invalid("missing lake forcing"))?
+            .begin();
+        Ok(())
+    }
+
+    fn advance(
+        &mut self,
+        index: usize,
+        mut depth: PyReadwriteArray1<'_, f64>,
+        dt: f64,
+        years: f64,
+        pending: f64,
+    ) -> PyResult<(f64, f64, bool, bool, bool)> {
+        let b = self
+            .bodies
+            .get(index)
+            .ok_or_else(|| invalid("invalid lake index"))?;
+        let d = depth.as_slice_mut()?;
+        if d.len() != self.elevation.len() {
+            return Err(invalid("invalid lake depth length"));
+        }
+        let water = self
+            .water
+            .as_mut()
+            .ok_or_else(|| invalid("missing lake forcing"))?;
+        let update = water.advance(
+            index,
+            b,
+            &self.elevation,
+            &self.relief,
+            d,
+            dt,
+            years,
+            pending,
+        )?;
+        Ok((
+            update.level,
+            update.overflow,
+            update.dry,
+            b.is_sea,
+            b.limited,
+        ))
+    }
+
+    fn balance<'py>(
+        &self,
+        py: Python<'py>,
+    ) -> PyResult<(
+        Vec<f64>,
+        Bound<'py, PyArray1<f64>>,
+        Vec<Bound<'py, PyArray1<f64>>>,
+    )> {
+        let w = self
+            .water
+            .as_ref()
+            .ok_or_else(|| invalid("missing lake forcing"))?;
+        Ok((
+            w.totals.to_vec(),
+            PyArray1::from_slice(py, &w.supply),
+            w.trace
+                .iter()
+                .map(|a| PyArray1::from_slice(py, a))
+                .collect(),
+        ))
     }
 
     fn active(

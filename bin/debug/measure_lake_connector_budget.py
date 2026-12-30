@@ -55,6 +55,7 @@ liquid_depth_after_solve: list[np.ndarray] = []
 max_body_implied_supply: list[float] = []
 max_body_unbounded_supply: list[float | None] = [None]
 trace_transfer = lakes._trace_transfer
+# This probe instruments the reference loop at individual transfers (#1474).
 solve_lakes_prognostic = lakes.solve_lakes_prognostic
 
 
@@ -67,7 +68,7 @@ def counting_trace_transfer(accounting, source, receiver, target, volume, *, int
 
 def observing_solve(*solve_args, **solve_kwargs):
     """Keep the solver's own depth, before `advance_lake_ice` rewrites it in place."""
-    result = solve_lakes_prognostic(*solve_args, **solve_kwargs)
+    result = solve_lakes_prognostic(*solve_args, _reference=True, **solve_kwargs)
     liquid_depth_after_solve[:] = [result.lake_depth.copy()]
     forest, elevation, hypsometry = solve_args[0], solve_args[1], solve_args[5]
     bodies = lakes.governing_bodies(forest, elevation, result.lake_depth, hypsometry)
