@@ -1,0 +1,454 @@
+{
+  "seed": 580014012,
+  "density": 1,
+  "step_yr": 1000000,
+  "plates_only": true,
+  "speed_units": "cm/yr",
+  "observer": "599a2e03",
+  "control": {
+    "plate_observations": 2419,
+    "median_of_node_medians": 4.165778438738626,
+    "last_step_with_plate8": 93,
+    "head": "934a74e0",
+    "sha256": "8feaf9dc96bdac6ff87b1debdfdf0f53b00ed145296c78f84b2942eeffa460bc",
+    "solves": 94,
+    "max_residual": 1.0746887885754433e-13,
+    "wall_seconds": 136.57134341700294,
+    "peak_rss_mib": 1014.515625,
+    "maxima": {
+      "node_max": {
+        "step": 93,
+        "plate_id": 8,
+        "node_count": 6,
+        "node_max": 56.62881487818968,
+        "rate_cm_per_yr": 332.7983297610419,
+        "relative_max": 57.69644107796416,
+        "partner": 3,
+        "overlap_nodes": 0,
+        "subducting_nodes": 0,
+        "nearest_boundary_node_counts": {
+          "3": 6,
+          "6": 0
+        },
+        "driving_torque_components_nm": {
+          "slab_pull_nm": 0.0,
+          "ridge_push_nm": 4.771687315921505e+24,
+          "basal_flow_nm": 1.6530512325065965e+23
+        },
+        "present_next_step": false
+      },
+      "rate_cm_per_yr": {
+        "step": 93,
+        "plate_id": 8,
+        "node_count": 6,
+        "node_max": 56.62881487818968,
+        "rate_cm_per_yr": 332.7983297610419,
+        "relative_max": 57.69644107796416,
+        "partner": 3,
+        "overlap_nodes": 0,
+        "subducting_nodes": 0,
+        "nearest_boundary_node_counts": {
+          "3": 6,
+          "6": 0
+        },
+        "driving_torque_components_nm": {
+          "slab_pull_nm": 0.0,
+          "ridge_push_nm": 4.771687315921505e+24,
+          "basal_flow_nm": 1.6530512325065965e+23
+        },
+        "present_next_step": false
+      },
+      "relative_max": {
+        "step": 93,
+        "plate_id": 3,
+        "node_count": 5870,
+        "node_max": 1.4990335597201656,
+        "rate_cm_per_yr": 1.4990335761681037,
+        "relative_max": 74.31270871085306,
+        "partner": 8,
+        "overlap_nodes": 0,
+        "subducting_nodes": 0,
+        "nearest_boundary_node_counts": {
+          "4": 173,
+          "5": 29,
+          "6": 168,
+          "7": 59,
+          "8": 31,
+          "13": 7,
+          "28": 131,
+          "30": 131,
+          "34": 124
+        },
+        "driving_torque_components_nm": {
+          "slab_pull_nm": 0.0,
+          "ridge_push_nm": 2.6729560396630165e+25,
+          "basal_flow_nm": 9.060238833888114e+25
+        },
+        "present_next_step": true
+      }
+    },
+    "plate_8_step_93": {
+      "plate_id": 8,
+      "node_count": 6,
+      "node_max": 56.62881487818968,
+      "rate_cm_per_yr": 332.7983297610419,
+      "relative_max": 57.69644107796416,
+      "partner": 3,
+      "overlap_nodes": 0,
+      "subducting_nodes": 0,
+      "nearest_boundary_node_counts": {
+        "3": 6,
+        "6": 0
+      },
+      "driving_torque_components_nm": {
+        "slab_pull_nm": 0.0,
+        "ridge_push_nm": 4.771687315921505e+24,
+        "basal_flow_nm": 1.6530512325065965e+23
+      }
+    }
+  },
+  "fixed": {
+    "plate_observations": 2607,
+    "median_of_node_medians": 6.744192185437047,
+    "last_step_with_plate8": 61,
+    "head": "9c6e0916",
+    "sha256": "9183e51f063be3f98cd338908b4a653b6970fea5121e4459f2684a27d6cda937",
+    "solves": 94,
+    "max_residual": 4.997406503275934e-14,
+    "wall_seconds": 158.83292275000713,
+    "peak_rss_mib": 1056.296875,
+    "maxima": {
+      "node_max": {
+        "step": 15,
+        "plate_id": 10,
+        "node_count": 9,
+        "node_max": 58.55284553164082,
+        "rate_cm_per_yr": 591.281553890403,
+        "relative_max": 60.05292710068354,
+        "partner": 1,
+        "overlap_nodes": 0,
+        "subducting_nodes": 0,
+        "nearest_boundary_node_counts": {
+          "1": 4,
+          "14": 5
+        },
+        "driving_torque_components_nm": {
+          "slab_pull_nm": 0.0,
+          "ridge_push_nm": 4.95042573721828e+24,
+          "basal_flow_nm": 1.7589614360883663e+24
+        },
+        "present_next_step": false
+      },
+      "rate_cm_per_yr": {
+        "step": 15,
+        "plate_id": 10,
+        "node_count": 9,
+        "node_max": 58.55284553164082,
+        "rate_cm_per_yr": 591.281553890403,
+        "relative_max": 60.05292710068354,
+        "partner": 1,
+        "overlap_nodes": 0,
+        "subducting_nodes": 0,
+        "nearest_boundary_node_counts": {
+          "1": 4,
+          "14": 5
+        },
+        "driving_torque_components_nm": {
+          "slab_pull_nm": 0.0,
+          "ridge_push_nm": 4.95042573721828e+24,
+          "basal_flow_nm": 1.7589614360883663e+24
+        },
+        "present_next_step": false
+      },
+      "relative_max": {
+        "step": 15,
+        "plate_id": 1,
+        "node_count": 1024,
+        "node_max": 13.606751608854289,
+        "rate_cm_per_yr": 14.832058468745885,
+        "relative_max": 83.51085662390823,
+        "partner": 10,
+        "overlap_nodes": 2,
+        "subducting_nodes": 50,
+        "nearest_boundary_node_counts": {
+          "2": 0,
+          "7": 50,
+          "10": 12,
+          "14": 91,
+          "16": 0,
+          "17": 102,
+          "21": 106
+        },
+        "driving_torque_components_nm": {
+          "slab_pull_nm": 1.0296426861282085e+26,
+          "ridge_push_nm": 5.322295402607073e+25,
+          "basal_flow_nm": 1.2517270686989352e+26
+        },
+        "present_next_step": true
+      }
+    },
+    "plate_8_step_93": null
+  },
+  "first_difference": 1,
+  "frozen": {
+    "sha256": "99884348b5282fa05232d799e237e24a53e545aaa187b95f2c4f48715b3921c7",
+    "wall_seconds_to_last_solve": 134.52230729199073,
+    "peak_rss_mib": 1058.796875,
+    "steps": [
+      {
+        "step": 1,
+        "control_plate8": {
+          "plate_id": 8,
+          "node_count": 50,
+          "node_max": 0.16746171989943684,
+          "rate_cm_per_yr": 0.30626152490423875,
+          "relative_max": 0.5065325875879299,
+          "partner": 5,
+          "overlap_nodes": 8,
+          "subducting_nodes": 0,
+          "nearest_boundary_node_counts": {
+            "3": 34,
+            "5": 15,
+            "6": 0
+          },
+          "driving_torque_components_nm": {
+            "slab_pull_nm": 0.0,
+            "ridge_push_nm": 0.0,
+            "basal_flow_nm": 1.435235341210923e+22
+          }
+        },
+        "fixed_plate8": {
+          "plate_id": 8,
+          "node_count": 50,
+          "node_max": 0.09678903000063661,
+          "rate_cm_per_yr": 0.16490966326491668,
+          "relative_max": 0.5050183805647931,
+          "partner": 5,
+          "overlap_nodes": 8,
+          "subducting_nodes": 0,
+          "nearest_boundary_node_counts": {
+            "3": 34,
+            "5": 15,
+            "6": 0
+          },
+          "driving_torque_components_nm": {
+            "slab_pull_nm": 0.0,
+            "ridge_push_nm": 0.0,
+            "basal_flow_nm": 1.435235341210923e+22
+          }
+        },
+        "largest_change_plate": 10,
+        "control_speed": 3.4037516525065663,
+        "fixed_speed": 7.826740810133497
+      },
+      {
+        "step": 92,
+        "control_plate8": {
+          "plate_id": 8,
+          "node_count": 9,
+          "node_max": 25.000934749090874,
+          "rate_cm_per_yr": 100.92442515873022,
+          "relative_max": 26.16710459279035,
+          "partner": 3,
+          "overlap_nodes": 0,
+          "subducting_nodes": 0,
+          "nearest_boundary_node_counts": {
+            "3": 9,
+            "6": 0
+          },
+          "driving_torque_components_nm": {
+            "slab_pull_nm": 0.0,
+            "ridge_push_nm": 3.471693495494798e+24,
+            "basal_flow_nm": 2.6654236465244338e+23
+          }
+        },
+        "fixed_plate8": {
+          "plate_id": 8,
+          "node_count": 9,
+          "node_max": 25.000934749248707,
+          "rate_cm_per_yr": 100.92442516319184,
+          "relative_max": 25.846987366370495,
+          "partner": 3,
+          "overlap_nodes": 0,
+          "subducting_nodes": 0,
+          "nearest_boundary_node_counts": {
+            "3": 9,
+            "6": 0
+          },
+          "driving_torque_components_nm": {
+            "slab_pull_nm": 0.0,
+            "ridge_push_nm": 3.471693495494798e+24,
+            "basal_flow_nm": 2.6654236465244338e+23
+          }
+        },
+        "largest_change_plate": 15,
+        "control_speed": 4.6541858117911845,
+        "fixed_speed": 13.380466933291684
+      },
+      {
+        "step": 93,
+        "control_plate8": {
+          "plate_id": 8,
+          "node_count": 6,
+          "node_max": 56.62881487818968,
+          "rate_cm_per_yr": 332.7983297610419,
+          "relative_max": 57.69644107796416,
+          "partner": 3,
+          "overlap_nodes": 0,
+          "subducting_nodes": 0,
+          "nearest_boundary_node_counts": {
+            "3": 6,
+            "6": 0
+          },
+          "driving_torque_components_nm": {
+            "slab_pull_nm": 0.0,
+            "ridge_push_nm": 4.771687315921505e+24,
+            "basal_flow_nm": 1.6530512325065965e+23
+          }
+        },
+        "fixed_plate8": {
+          "plate_id": 8,
+          "node_count": 6,
+          "node_max": 56.62881487740421,
+          "rate_cm_per_yr": 332.7983297415359,
+          "relative_max": 57.38802119505384,
+          "partner": 3,
+          "overlap_nodes": 0,
+          "subducting_nodes": 0,
+          "nearest_boundary_node_counts": {
+            "3": 6,
+            "6": 0
+          },
+          "driving_torque_components_nm": {
+            "slab_pull_nm": 0.0,
+            "ridge_push_nm": 4.771687315921505e+24,
+            "basal_flow_nm": 1.6530512325065965e+23
+          }
+        },
+        "largest_change_plate": 34,
+        "control_speed": 3.426149166467707,
+        "fixed_speed": 10.706490351352734
+      }
+    ]
+  },
+  "fixed_interface_trace": {
+    "sha256": "766d98cd01ff32dd8fd89da91f43c3cc6360baabae73fb1ded6832b07afa2057",
+    "peak": {
+      "step": 15,
+      "plate_id": 10,
+      "present": true,
+      "nodes": 9,
+      "continental_nodes": 0,
+      "fastest_node": 4,
+      "speed_cm_yr": 58.55284553164083,
+      "ridge_plate_power_w": 11194101602.990604,
+      "boundary": [
+        {
+          "node": 0,
+          "neighbor": 14,
+          "own": "ocean",
+          "other": "ocean",
+          "front": true,
+          "relative_cm_yr": 48.402138176937434,
+          "closing_cm_yr": -46.07137389985008,
+          "sliding_cm_yr": 14.83898537904654
+        },
+        {
+          "node": 1,
+          "neighbor": 14,
+          "own": "ocean",
+          "other": "ocean",
+          "front": true,
+          "relative_cm_yr": 24.081077988013053,
+          "closing_cm_yr": -18.24398780397865,
+          "sliding_cm_yr": 15.717990522743198
+        },
+        {
+          "node": 2,
+          "neighbor": 14,
+          "own": "ocean",
+          "other": "ocean",
+          "front": true,
+          "relative_cm_yr": 30.793085318561197,
+          "closing_cm_yr": -29.192101967168803,
+          "sliding_cm_yr": 9.79975949575338
+        },
+        {
+          "node": 3,
+          "neighbor": 14,
+          "own": "ocean",
+          "other": "ocean",
+          "front": true,
+          "relative_cm_yr": 40.32551578963147,
+          "closing_cm_yr": -40.13618363780292,
+          "sliding_cm_yr": 3.9030740054959456
+        },
+        {
+          "node": 4,
+          "neighbor": 1,
+          "own": "ocean",
+          "other": "ocean",
+          "front": true,
+          "relative_cm_yr": 60.05292710068353,
+          "closing_cm_yr": 59.62656623435469,
+          "sliding_cm_yr": 7.143294230264155
+        },
+        {
+          "node": 5,
+          "neighbor": 14,
+          "own": "ocean",
+          "other": "ocean",
+          "front": true,
+          "relative_cm_yr": 10.86748146131311,
+          "closing_cm_yr": -1.322850738209946,
+          "sliding_cm_yr": 10.786668588419765
+        },
+        {
+          "node": 6,
+          "neighbor": 1,
+          "own": "ocean",
+          "other": "ocean",
+          "front": true,
+          "relative_cm_yr": 21.068111321409067,
+          "closing_cm_yr": 20.912672948176834,
+          "sliding_cm_yr": 2.554491106635072
+        },
+        {
+          "node": 7,
+          "neighbor": 1,
+          "own": "ocean",
+          "other": "ocean",
+          "front": true,
+          "relative_cm_yr": 33.01116669562863,
+          "closing_cm_yr": 33.011067494138,
+          "sliding_cm_yr": 0.08092900621378807
+        },
+        {
+          "node": 8,
+          "neighbor": 1,
+          "own": "ocean",
+          "other": "ocean",
+          "front": true,
+          "relative_cm_yr": 45.15590613587509,
+          "closing_cm_yr": 45.09194721194668,
+          "sliding_cm_yr": 2.4025310792944836
+        }
+      ],
+      "peak_mantle_relative_cm_yr": 52.71603816251736,
+      "mean_basal_flux_w_m2": 0.05923906324079333,
+      "basal_dissipation_w": 9711028996.021328,
+      "basal_plate_power_w": -11194101603.003046
+    },
+    "bounded_responses": [
+      {
+        "lower_plate_id": 10,
+        "upper_plate_id": 14,
+        "force_n_per_m": 0.0,
+        "capacity_n_per_m": 1029364854478.2468,
+        "closing_rate_m_per_s": -7.499802567281507e-09,
+        "yielded": false
+      }
+    ],
+    "present_step16": false
+  }
+}
