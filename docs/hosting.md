@@ -26,8 +26,8 @@ The service is a small hosted deployment with three access levels (see
   Play session keeps running and can resume after restart; an existing public setting also
   remains. The owner cannot stop, unpublish or delete it while free. An admin can intervene;
   the owner regains control if paid access is restored. A run continues to occupy an
-  active-world slot until stopped. Visitors can [sign in](#sign-in-providers) with GitHub, Google,
-  Apple or Facebook. Only the configured GitHub owner gets administrator access remotely.
+  active-world slot until stopped. Visitors can [sign in](#sign-in-providers) with Google, Microsoft
+  or GitHub. Only the configured GitHub owner gets administrator access remotely.
 - One simulation worker owns the registry and writes the index, world checkpoints,
   run status and previews to the Railway volume. Each paid user has a separate allowance
   for saved records. The admin's allowance counts unowned records. Both
@@ -213,24 +213,24 @@ persistent volume. Separate in-memory stores cannot share accounts or ownership.
 |---|---|---|
 | GitHub | `MANTLE_BLOOM_GITHUB_CLIENT_ID`, `MANTLE_BLOOM_GITHUB_CLIENT_SECRET` | `https://<service-domain>/auth/github/callback` |
 | Google | `MANTLE_BLOOM_GOOGLE_CLIENT_ID`, `MANTLE_BLOOM_GOOGLE_CLIENT_SECRET` | `https://<service-domain>/auth/google/callback` |
-| Apple | `MANTLE_BLOOM_APPLE_CLIENT_ID`, `MANTLE_BLOOM_APPLE_CLIENT_SECRET` | `https://<service-domain>/auth/apple/callback` |
-| Facebook | `MANTLE_BLOOM_META_CLIENT_ID`, `MANTLE_BLOOM_META_CLIENT_SECRET` | `https://<service-domain>/auth/meta/callback` |
+| Microsoft | `MANTLE_BLOOM_MICROSOFT_CLIENT_ID`, `MANTLE_BLOOM_MICROSOFT_CLIENT_SECRET` | `https://<service-domain>/auth/microsoft/callback` |
 
 - **GitHub** uses an OAuth app with [`user:email`](https://docs.github.com/en/rest/users/emails)
   to check the primary email. Leave the owner ID unset to allow regular accounts only.
 - **Google** uses a Web application OAuth client with `openid email profile`. In Testing mode,
   add visitors to the consent screen's test users.
-- **Apple** uses a [Sign in with Apple](https://developer.apple.com/documentation/signinwithapple/incorporating-sign-in-with-apple-into-other-platforms)
-  Services ID and a signed client-secret JWT. Register the domain and return URL, allow the
-  form POST through the proxy, and replace the JWT before it expires.
-- **Facebook** uses the Meta app ID and app secret. Enable [Facebook Login](https://developers.facebook.com/docs/facebook-login/)
-  for the web and add the return URL to Valid OAuth Redirect URIs. Only the public profile is requested.
+- **Microsoft** uses a [Microsoft Entra app registration](https://learn.microsoft.com/en-us/entra/identity-platform/quickstart-register-app).
+  Choose accounts in any organizational directory and personal Microsoft accounts.
+  Select the **Web** platform and register the exact callback. For production this is
+  `https://mantle-bloom.com/auth/microsoft/callback`. Use the Application (client) ID
+  and the client secret **Value** from Certificates & secrets. Replace the secret before
+  it expires. Only `openid profile` is requested. A school or employer can require admin consent.
 
 After redeploying, open `/login` in a signed-out browser. Only configured providers appear.
-A new sign-in can reuse a subscription and worlds when its provider verifies the same
-address as a single existing account at another provider. Apple's Hide My Email may use a
-different relay address. Facebook sign-ins stay separate. Use the original sign-in method
-if a different address creates a free account. See [access control](architecture.md#access-control).
+A new Google or GitHub identity can reuse an existing account's subscription and worlds
+when both providers verify the same address and exactly one account matches. Microsoft
+sign-ins stay separate even if the displayed email matches. To access existing worlds,
+use the original sign-in method. See [access control](architecture.md#access-control).
 
 ### Classroom access
 

@@ -1,12 +1,13 @@
 """Focused auth middleware and provider behavior on production auth routes."""
 
+import base64
+import hashlib
 import time
 import urllib.parse
 
 import jwt
-from cryptography.hazmat.primitives.asymmetric import rsa
-
 import pytest
+from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 
@@ -34,7 +35,7 @@ def configured(monkeypatch):
     monkeypatch.setenv("MANTLE_BLOOM_SESSION_SECRET", SECRET)
     monkeypatch.delenv("MANTLE_BLOOM_PUBLIC_URL", raising=False)
     monkeypatch.delenv("MANTLE_BLOOM_LOCAL_NO_LOGIN", raising=False)
-    for provider in ("GOOGLE", "APPLE", "META"):
+    for provider in ("GOOGLE", "MICROSOFT"):
         monkeypatch.delenv(f"MANTLE_BLOOM_{provider}_CLIENT_ID", raising=False)
         monkeypatch.delenv(f"MANTLE_BLOOM_{provider}_CLIENT_SECRET", raising=False)
     monkeypatch.delenv("POLAR_ACCESS_TOKEN", raising=False)
@@ -656,20 +657,22 @@ def _enable(monkeypatch, provider):
 
 
 def test_login_provider_order_and_return_path(monkeypatch, remote):
-    for provider in ("google", "apple", "meta"):
+    for provider in ("google", "microsoft"):
         _enable(monkeypatch, provider)
     page = remote.get("/login?next=/teacher").text
-    for name, size, label in (
-        ("github", "primary", "GitHub"), ("google", "primary", "Google"),
-        ("apple", "secondary", "Apple"), ("meta", "secondary", "Facebook"),
-    ):
-        assert f'class="{size} {name}" href="/auth/{name}?next=/teacher"' in page
-        assert f'aria-label="Sign in with {label}"' in page
-    assert page.count('href="/auth/') == 4
+    positions = []
+    for name, size, pixels in (("Google", "primary", 30), ("Microsoft", "primary", 30), ("GitHub", "secondary", 18)):
+        provider = name.lower()
+        start = page.index(f'class="{size} {provider}" href="/auth/{provider}?next=/teacher"')
+        positions.append(start)
+        button = page[start:page.index("</a>", start)]
+        assert f'Sign in with {name}' in button and f'width="{pixels}"' in button
+    assert positions == sorted(positions)
+    assert page.count('href="/auth/') == 3
     assert "?next=" not in remote.get("/login?next=//evil.example").text
 
 
-@pytest.mark.parametrize("provider", ["github", "google", "apple", "meta"])
+@pytest.mark.parametrize("provider", ["github", "google", "microsoft"])
 def test_incomplete_provider_is_hidden_and_refused(monkeypatch, remote, provider):
     _enable(monkeypatch, provider)
     monkeypatch.delenv(f"MANTLE_BLOOM_{provider.upper()}_CLIENT_SECRET")
@@ -677,7 +680,7 @@ def test_incomplete_provider_is_hidden_and_refused(monkeypatch, remote, provider
     assert f'href="{path}"' not in remote.get("/login").text
     assert remote.get(path).headers["location"] == "/login?error=unconfigured"
     callback = path + "/callback"
-    resp = remote.post(callback, data={"code": "x"}) if provider == "apple" else remote.get(callback)
+    resp = remote.get(callback)
     assert resp.headers["location"] == "/login?error=unconfigured"
 
 
@@ -706,98 +709,100 @@ def test_github_email_link_preserves_account_only_when_verified(monkeypatch, rem
         assert account != user and session["user"]["tier"] == "free"
 
 
-def _new_flow(remote, provider):
-    resp = remote.get(f"/auth/{provider}?next=/teacher")
-    query = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(resp.headers["location"]).query))
-    assert query["redirect_uri"] == f"https://testserver/auth/{provider}/callback"
-    assert query["code_challenge_method"] == "S256"
-    assert f"path=/auth/{provider}" in resp.headers["set-cookie"].lower()
-    if provider == "apple":
-        assert "samesite=none" in resp.headers["set-cookie"].lower()
-        assert query["scope"] == "email" and query["response_mode"] == "form_post"
-    return query
-
-
-@pytest.mark.usefixtures("google")
-def test_facebook_login_never_trusts_profile_email_or_owner_id(monkeypatch, remote):
-    _google_sign_in(remote, monkeypatch)
-    _enable(monkeypatch, "meta")
-
-    def facebook(req):
-        if req.full_url.endswith("/oauth/access_token"):
-            assert urllib.parse.parse_qs(req.data.decode())["code_verifier"]
-            return {"access_token": "access"}
-        assert req.full_url.startswith(auth.META_GRAPH + "/me?fields=id,name")
-        assert req.get_header("Authorization") == "Bearer access"
-        return {"id": str(OWNER_ID), "name": "Ada", "email": "ada@example.com", "verified": True}
-
-    monkeypatch.setattr(auth, "_http_json", facebook)
-    query = _new_flow(remote, "meta")
-    assert query["scope"] == "public_profile"
-    done = remote.get("/auth/meta/callback", params={"state": query["state"], "code": "x"})
-    assert done.headers["location"] == "/teacher"
-    store = users.shared_store()
-    assert store.user_for_identity("meta", str(OWNER_ID)) != store.user_for_identity("google", "1077")
-    session = remote.get("/auth/session").json()
-    assert session["user"]["provider"] == "meta" and not session["admin"]
-    monkeypatch.delenv("MANTLE_BLOOM_META_CLIENT_ID")
-    assert remote.get("/auth/session").json()["user"] is None
+_PERSONAL = "9188040d-6c67-4c5b-b112-36a304b66dad"
+_SCHOOL = "4be56c39-6977-47b2-b986-b7a369fd551b"
+_ISSUER = "https://login.microsoftonline.com/{tenantid}/v2.0"
 
 
 @pytest.fixture(scope="module")
-def apple_key():
+def microsoft_key():
     return rsa.generate_private_key(public_exponent=65537, key_size=2048)
 
 
-def _apple_callback(remote, monkeypatch, key, **changes):
-    _enable(monkeypatch, "apple")
-    query = _new_flow(remote, "apple")
+def _microsoft_callback(remote, monkeypatch, key, *, tenant=_SCHOOL, key_issuer=_ISSUER, **changes):
+    _enable(monkeypatch, "microsoft")
+    resp = remote.get("/auth/microsoft?next=/teacher")
+    url = urllib.parse.urlsplit(resp.headers["location"])
+    assert f"{url.scheme}://{url.netloc}{url.path}" == "https://login.microsoftonline.com/common/oauth2/v2.0/authorize"
+    query = dict(urllib.parse.parse_qsl(url.query))
+    assert query["redirect_uri"] == "https://testserver/auth/microsoft/callback"
+    assert query["scope"] == "openid profile" and query["code_challenge_method"] == "S256"
+    assert "path=/auth/microsoft" in resp.headers["set-cookie"].lower()
+    assert "samesite=lax" in resp.headers["set-cookie"].lower()
     now = int(time.time())
     claims = {
-        "sub": str(OWNER_ID), "aud": "client", "iss": auth.APPLE_ISSUER, "iat": now, "exp": now + 300,
-        "nonce": query["nonce"], "email_verified": "true", "email": "ada@example.com", **changes,
+        "sub": str(OWNER_ID), "aud": "client", "tid": tenant, "iss": _ISSUER.format(tenantid=tenant),
+        "iat": now, "exp": now + 300, "nonce": query["nonce"], "name": "Ada",
+        "email": GOOGLE_USER["email"], "email_verified": True, "preferred_username": GOOGLE_USER["email"],
+        **changes,
     }
     token = jwt.encode(claims, key, algorithm="RS256", headers={"kid": "test"})
     jwk = jwt.algorithms.RSAAlgorithm.to_jwk(key.public_key(), as_dict=True)
-    monkeypatch.setattr(auth._APPLE_KEYS, "fetch_data", lambda: {"keys": [{**jwk, "kid": "test"}]})
-    monkeypatch.setattr(auth, "_http_json", lambda req: {"id_token": token})
-    return remote.post("/auth/apple/callback", headers={"Origin": auth.APPLE_ISSUER},
-                       data={"code": "x", "state": query["state"]})
+    jwk.update(kid="test", issuer=key_issuer)
+    # A cached key with the same kid would hide a change to the key issuer.
+    keys = jwt.PyJWKClient(auth._MICROSOFT_KEYS.uri, cache_jwk_set=False)
+    monkeypatch.setattr(keys, "fetch_data", lambda: {"keys": [jwk]})
+    monkeypatch.setattr(auth, "_MICROSOFT_KEYS", keys)
+
+    def exchange(req):
+        assert req.full_url == "https://login.microsoftonline.com/common/oauth2/v2.0/token"
+        form = dict(urllib.parse.parse_qsl(req.data.decode()))
+        assert form["client_secret"] == "secret" and form["redirect_uri"] == query["redirect_uri"]
+        digest = hashlib.sha256(form["code_verifier"].encode()).digest()
+        assert base64.urlsafe_b64encode(digest).decode().rstrip("=") == query["code_challenge"]
+        return {"id_token": token}
+
+    monkeypatch.setattr(auth, "_http_json", exchange)
+    return remote.get("/auth/microsoft/callback", params={"code": "x", "state": query["state"]})
 
 
 @pytest.mark.usefixtures("google")
-@pytest.mark.parametrize("verified", [True, "true", "false", False])
-def test_apple_sign_in_checks_email_and_never_grants_admin(remote, monkeypatch, apple_key, verified):
+def test_microsoft_sign_in_never_links_profile_email_or_grants_admin(remote, monkeypatch, microsoft_key):
     _google_sign_in(remote, monkeypatch)
-    done = _apple_callback(remote, monkeypatch, apple_key, email_verified=verified)
+    store = users.shared_store()
+    google = store.user_for_identity("google", GOOGLE_USER["sub"])
+    store.set_subscription(google.id, status="active")
+    done = _microsoft_callback(remote, monkeypatch, microsoft_key)
     assert done.headers["location"] == "/teacher"
     assert auth.STATE_COOKIE not in remote.cookies
-    assert "samesite=lax" in done.headers["set-cookie"].lower()
     session = remote.get("/auth/session").json()
-    assert not session["admin"] and session["user"]["provider"] == "apple"
+    assert session["user"]["provider"] == "microsoft" and not session["admin"]
+    assert session["user"]["tier"] == "free" and session["user"]["name"] == "Ada"
+    assert remote.get("/debug/scenarios").status_code == 403
+    monkeypatch.delenv("MANTLE_BLOOM_MICROSOFT_CLIENT_ID")
+    assert remote.get("/auth/session").json()["user"] is None
+
+
+def test_microsoft_subject_is_stable_and_scoped_to_tenant(remote, monkeypatch, microsoft_key):
+    monkeypatch.delenv("MANTLE_BLOOM_GITHUB_CLIENT_ID")
+    _enable(monkeypatch, "microsoft")
+    page = remote.get("/login").text
+    assert 'href="/auth/microsoft"' in page and 'class="or"' not in page
     store = users.shared_store()
-    apple = store.user_for_identity("apple", str(OWNER_ID))
-    assert (apple == store.user_for_identity("google", "1077")) == (verified in (True, "true"))
+    assert _microsoft_callback(remote, monkeypatch, microsoft_key).headers["location"] == "/teacher"
+    school = store.user_for_identity("microsoft", f"{_SCHOOL}:{OWNER_ID}")
+    store.set_subscription(school.id, status="active")
+    again = _microsoft_callback(remote, monkeypatch, microsoft_key, email="new@example.com")
+    assert again.headers["location"] == "/teacher"
+    assert remote.get("/auth/session").json()["user"]["tier"] == "paid"
+    personal = _microsoft_callback(
+        remote, monkeypatch, microsoft_key, tenant=_PERSONAL, key_issuer=_ISSUER.format(tenantid=_PERSONAL),
+    )
+    assert personal.headers["location"] == "/teacher"
+    assert remote.get("/auth/session").json()["user"]["tier"] == "free"
 
 
-@pytest.mark.parametrize("invalid", [{"aud": "other"}, {"iss": "other"}, {"nonce": "other"}, {"exp": 1}, {"sub": ""}])
-def test_invalid_apple_token_is_rejected(remote, monkeypatch, apple_key, invalid):
-    done = _apple_callback(remote, monkeypatch, apple_key, **invalid)
-    assert done.headers["location"] == "/login?error=apple"
+@pytest.mark.parametrize("invalid", [
+    {"aud": "other"}, {"iss": _ISSUER.format(tenantid=_PERSONAL)}, {"tenant": "common"},
+    {"nonce": "other"}, {"exp": 1}, {"sub": ""}, {"key_issuer": _ISSUER.format(tenantid=_PERSONAL)},
+])
+def test_invalid_microsoft_token_is_rejected(remote, monkeypatch, microsoft_key, invalid):
+    done = _microsoft_callback(remote, monkeypatch, microsoft_key, **invalid)
+    assert done.headers["location"] == "/login?error=microsoft"
     assert auth.SESSION_COOKIE not in remote.cookies
 
 
-def test_apple_post_exception_is_scoped_and_requires_state(remote, monkeypatch):
-    _enable(monkeypatch, "apple")
-    origin = {"Origin": auth.APPLE_ISSUER}
-    assert remote.post("/logout", headers=origin).status_code == 403
-    path = "/auth/apple/callback"
-    assert remote.post(path, headers={"Origin": "https://other.example"}).status_code == 403
-    wrong = remote.post(path, headers=origin, data={"code": "x", "state": _start(remote)})
-    assert wrong.headers["location"] == "/login?error=state"
-
-
-def test_apple_rejects_invalid_signature(remote, monkeypatch, apple_key):
+def test_microsoft_rejects_invalid_signature(remote, monkeypatch, microsoft_key):
     encode = jwt.encode
 
     def tampered(*args, **kwargs):
@@ -805,8 +810,16 @@ def test_apple_rejects_invalid_signature(remote, monkeypatch, apple_key):
         return payload + "." + ("A" if signature[0] != "A" else "B") + signature[1:]
 
     monkeypatch.setattr(jwt, "encode", tampered)
-    assert _apple_callback(remote, monkeypatch, apple_key).headers["location"] == "/login?error=apple"
+    assert _microsoft_callback(remote, monkeypatch, microsoft_key).headers["location"] == "/login?error=microsoft"
     assert auth.SESSION_COOKIE not in remote.cookies
+
+
+def test_microsoft_requires_its_own_state_and_refuses_cross_site_posts(monkeypatch, remote):
+    _enable(monkeypatch, "microsoft")
+    path = "/auth/microsoft/callback"
+    assert remote.post(path, headers={"Origin": "https://login.microsoftonline.com"}).status_code == 403
+    wrong = remote.get(path, params={"code": "x", "state": _start(remote)})
+    assert wrong.headers["location"] == "/login?error=state"
 
 
 @pytest.mark.parametrize("uid", [None, False, True, 0, -1, str(OWNER_ID)])

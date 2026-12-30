@@ -263,11 +263,11 @@ def test_resolve_identity_links_only_new_cross_provider_subjects(store):
     # A new Google subject or an unverified identity stays separate.
     other = store.resolve_identity("google", "h", None, "Ada@example.com")
     assert other != first
-    blank = store.resolve_identity("apple", "a", None, None)
+    blank = store.resolve_identity("third", "a", None, None)
     assert blank not in (first, other)
-    assert store.resolve_identity("apple", "a", None, "Ada@example.com") == blank
+    assert store.resolve_identity("third", "a", None, "Ada@example.com") == blank
     # Conflicting verified claims cannot select either account.
-    assert store.resolve_identity("apple", "b", None, "Ada@example.com") not in (first, other, blank)
+    assert store.resolve_identity("third", "b", None, "Ada@example.com") not in (first, other, blank)
 
 
 def test_verification_loss_disables_future_linking(store):

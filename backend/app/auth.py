@@ -30,7 +30,6 @@ from dataclasses import dataclass
 import jwt
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
-from starlette.concurrency import run_in_threadpool
 
 from . import login_page, users
 
@@ -51,9 +50,11 @@ GOOGLE_AUTHORIZE_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
 GOOGLE_USERINFO_URL = "https://openidconnect.googleapis.com/v1/userinfo"
 PROVIDER_TIMEOUT_S = 10
-APPLE_ISSUER = "https://appleid.apple.com"
-_APPLE_KEYS = jwt.PyJWKClient(f"{APPLE_ISSUER}/auth/keys", timeout=PROVIDER_TIMEOUT_S)
-META_GRAPH = "https://graph.facebook.com/v27.0"
+MICROSOFT_AUTHORITY = "https://login.microsoftonline.com"
+MICROSOFT_ENDPOINT = f"{MICROSOFT_AUTHORITY}/common/oauth2/v2.0"
+_MICROSOFT_KEYS = jwt.PyJWKClient(
+    f"{MICROSOFT_AUTHORITY}/common/discovery/v2.0/keys", timeout=PROVIDER_TIMEOUT_S,
+)
 
 
 @dataclass(frozen=True)
@@ -66,8 +67,7 @@ class Provider:
 PROVIDERS = {
     "github": Provider(GITHUB_AUTHORIZE_URL, GITHUB_TOKEN_URL, "user:email"),
     "google": Provider(GOOGLE_AUTHORIZE_URL, GOOGLE_TOKEN_URL, "openid email profile"),
-    "apple": Provider(f"{APPLE_ISSUER}/auth/authorize", f"{APPLE_ISSUER}/auth/token", "email"),
-    "meta": Provider("https://www.facebook.com/v27.0/dialog/oauth", f"{META_GRAPH}/oauth/access_token", "public_profile"),
+    "microsoft": Provider(f"{MICROSOFT_ENDPOINT}/authorize", f"{MICROSOFT_ENDPOINT}/token", "openid profile"),
 }
 
 _SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
@@ -86,8 +86,7 @@ LOGIN_ERRORS = {
     "denied": "Sign-in was cancelled.",
     "state": "That sign-in attempt expired or was already used. Please try again.",
     "github": "Couldn't reach GitHub to finish signing in. Please try again.",
-    "apple": "Couldn’t finish signing in with Apple. Please try again.",
-    "meta": "Couldn’t finish signing in with Facebook. Please try again.",
+    "microsoft": "Couldn’t finish signing in with Microsoft. Please try again.",
     "google": "Couldn't reach Google to finish signing in. Please try again.",
     "unconfigured": "Sign-in isn't configured on this server.",
 }
@@ -273,11 +272,6 @@ def is_cross_site_write(request: Request, config: AuthConfig, extra_origins: fro
     origin = request.headers.get("origin")
     if origin is None:
         return request.headers.get("sec-fetch-site") == "cross-site"
-    # Apple requires a cross-site form POST for email scope. Only this callback
-    # accepts that origin, and still checks provider-bound state and nonce (#1023).
-    if (origin == APPLE_ISSUER and request.method == "POST"
-            and _route_path(request.scope)[1] == "/auth/apple/callback"):
-        return False
     if config.public_url and origin == _origin_of(config.public_url):
         return False
     if origin in extra_origins and is_local_request(request, config):
@@ -436,27 +430,37 @@ def _github_identity(headers: dict, owner_id: int | None) -> Identity:
     return Identity(str(uid), login if uid == owner_id else info.get("name") or login, email)
 
 
-def _apple_nonce(verifier: str) -> str:
-    return _b64(hashlib.sha256(f"apple-nonce:{verifier}".encode()).digest())
+def _microsoft_nonce(verifier: str) -> str:
+    return _b64(hashlib.sha256(f"microsoft-nonce:{verifier}".encode()).digest())
 
 
-def _apple_identity(token: dict, client_id: str, verifier: str) -> Identity:
-    # Apple has no userinfo endpoint. Trust only the signed token received directly
-    # from the token endpoint, never profile data posted by the browser.
+def _microsoft_identity(token: dict, client_id: str, verifier: str) -> Identity:
+    """Validate a personal or work/school ID token from Microsoft's common endpoint (#1023)."""
     encoded = _subject(token, "id_token")
     try:
-        key = _APPLE_KEYS.get_signing_key_from_jwt(encoded)
+        key = _MICROSOFT_KEYS.get_signing_key_from_jwt(encoded)
         info = jwt.decode(
-            encoded, key.key, algorithms=["RS256"], audience=client_id, issuer=APPLE_ISSUER,
-            options={"require": ["exp", "iat", "sub", "nonce"]},
+            encoded, key.key, algorithms=["RS256"], audience=client_id,
+            options={"require": ["exp", "iat", "sub", "iss", "tid", "nonce"], "strict_aud": True},
         )
     except (jwt.PyJWTError, ValueError, TypeError, OSError) as exc:
-        raise ProviderError("invalid Apple token") from exc
-    if not _same(_subject(info, "nonce"), _apple_nonce(verifier)):
-        raise ProviderError("wrong Apple nonce")
-    verified = info.get("email_verified")
-    email = _verified_address(info.get("email")) if verified is True or verified == "true" else None
-    return Identity(_subject(info, "sub"), None, email)
+        raise ProviderError("invalid Microsoft token") from exc
+
+    # Microsoft scopes both subjects and signing keys by tenant. The common endpoint
+    # issues tenant-specific tokens. Only a GUID can fill its issuer template.
+    tenant = _subject(info, "tid")
+    if not re.fullmatch(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", tenant):
+        raise ProviderError("invalid Microsoft tenant")
+    issuer = f"{MICROSOFT_AUTHORITY}/{tenant}/v2.0"
+    # PyJWT exposes no public accessor for Microsoft's custom JWK issuer field.
+    if info["iss"] != issuer or key._jwk_data.get("issuer") not in (
+        issuer, f"{MICROSOFT_AUTHORITY}/{{tenantid}}/v2.0",
+    ):
+        raise ProviderError("wrong Microsoft issuer")
+    if not _same(_subject(info, "nonce"), _microsoft_nonce(verifier)):
+        raise ProviderError("wrong Microsoft nonce")
+    # Neither email nor preferred_username is an authoritative mailbox claim.
+    return Identity(f"{tenant}:{_subject(info, 'sub')}", info.get("name"))
 
 
 def _fetch_identity(config: AuthConfig, provider: str, code: str, verifier: str, redirect_uri: str) -> Identity:
@@ -468,18 +472,12 @@ def _fetch_identity(config: AuthConfig, provider: str, code: str, verifier: str,
     token = _object(urllib.request.Request(
         PROVIDERS[provider].token_url, data=form, headers={"Accept": "application/json"}, method="POST",
     ))
-    if provider == "apple":
-        return _apple_identity(token, client_id, verifier)
+    if provider == "microsoft":
+        return _microsoft_identity(token, client_id, verifier)
     access = _subject(token, "access_token")
     headers = {"Accept": "application/json", "Authorization": f"Bearer {access}", "User-Agent": "mantle-bloom"}
     if provider == "github":
         return _github_identity(headers, config.owner_id)
-    if provider == "meta":
-        # Facebook Login has no per-address verification claim. Request no email.
-        proof = hmac.new(secret.encode(), access.encode(), hashlib.sha256).hexdigest()
-        url = f"{META_GRAPH}/me?fields=id,name&appsecret_proof={proof}"
-        profile = _object(urllib.request.Request(url, headers=headers))
-        return Identity(_subject(profile, "id"), profile.get("name"))
     info = _object(urllib.request.Request(GOOGLE_USERINFO_URL, headers=headers))
     email = _verified_address(info.get("email")) if info.get("email_verified") is True else None
     return Identity(_subject(info, "sub"), info.get("name"), email)
@@ -517,11 +515,10 @@ def _start_oauth(
     """Redirect to a provider's authorize page with fresh state and a PKCE challenge, both
     kept in a signed cookie scoped to that provider's routes."""
     state = secrets.token_urlsafe(24)
-    # Send S256 on every flow. Apple also binds the identity token to this browser via nonce.
     verifier = secrets.token_urlsafe(48)
     challenge = _b64(hashlib.sha256(verifier.encode()).digest())
-    if provider == "apple":
-        params.update(response_mode="form_post", nonce=_apple_nonce(verifier))
+    if provider == "microsoft":
+        params["nonce"] = _microsoft_nonce(verifier)
     query = urllib.parse.urlencode({
         **params, "state": state, "code_challenge": challenge, "code_challenge_method": "S256",
     })
@@ -531,10 +528,7 @@ def _start_oauth(
     if back in _RETURN_PATHS:
         payload["next"] = back
     token = sign_token(payload, config.session_secret, f"oauth-state-{provider}", STATE_MAX_AGE_S)
-    response.set_cookie(
-        STATE_COOKIE, token, max_age=STATE_MAX_AGE_S, path=f"/auth/{provider}",
-        secure=True, httponly=True, samesite="none" if provider == "apple" else "lax",
-    )
+    _set_cookie(response, STATE_COOKIE, token, STATE_MAX_AGE_S, path=f"/auth/{provider}")
     return response
 
 
@@ -613,25 +607,13 @@ def _register_provider(provider: str, settings: Provider) -> None:
             "scope": settings.scope,
         }, back=next)
 
-    if provider != "apple":
-        @router.get(f"/auth/{provider}/callback", include_in_schema=False)
-        def callback(request: Request) -> Response:
-            return _complete_login(request, provider, dict(request.query_params))
+    @router.get(f"/auth/{provider}/callback", include_in_schema=False)
+    def callback(request: Request) -> Response:
+        return _complete_login(request, provider, dict(request.query_params))
 
 
 for _provider, _settings in PROVIDERS.items():
     _register_provider(_provider, _settings)
-
-
-@router.post("/auth/apple/callback", include_in_schema=False)
-async def apple_callback(request: Request) -> Response:
-    if request.headers.get("content-type", "").split(";")[0].strip().lower() != "application/x-www-form-urlencoded":
-        return _login_failure("state", "apple")
-    try:
-        params = dict(urllib.parse.parse_qsl((await request.body()).decode(), max_num_fields=12))
-    except ValueError:
-        return _login_failure("state", "apple")
-    return await run_in_threadpool(_complete_login, request, "apple", params)
 
 
 @router.post("/logout", include_in_schema=False)

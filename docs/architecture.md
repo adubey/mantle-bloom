@@ -294,7 +294,6 @@ CORS middleware and checks every request before routing:
   `&deb` / `Debug...` are hidden in the UI) (#953).
 - Any non-safe request whose `Origin` is another site (or `Sec-Fetch-Site: cross-site` when
   there's no `Origin`) is refused with `403`. `GET`, `HEAD`, and `OPTIONS` are exempt.
-  The Apple callback also accepts a POST from `https://appleid.apple.com` with signed state.
   Same-site means the
   request's own `Host` or the origin of `MANTLE_BLOOM_PUBLIC_URL`, so a proxy that rewrites
   `Host` still works. The Vite dev origin counts as same-site only for local requests.
@@ -313,16 +312,20 @@ and there are no proxy headers (`Forwarded`, `Via`, any `X-Forwarded-*`, `X-Real
 neither needs login.
 
 `auth.py` starts a code flow with an S256 challenge and a ten-minute signed state cookie
-scoped to the provider. Apple returns a cross-site POST, so only its state cookie uses
-`SameSite=None`. The guard allows Apple's origin only on that POST. PyJWT checks the Apple
-token against Apple's signing keys, issuer, audience, expiry and the sign-in nonce.
-The other providers return profiles over authenticated HTTPS.
+scoped to the provider. All three providers use GET callbacks and `SameSite=Lax` cookies.
+GitHub and Google return profiles over authenticated HTTPS. For Microsoft, the common
+endpoint accepts personal, work and school accounts. PyJWT verifies the signature,
+audience and expiry. The callback checks the nonce and validates the issuer against
+both the tenant ID and the signing key's issuer. The Microsoft identity uses the tenant ID
+and subject together, so identical subjects in different tenants stay separate.
+[Microsoft email and username claims](https://learn.microsoft.com/en-us/entra/identity-platform/id-token-claims-reference)
+are mutable and never used to link accounts.
 
 `UserStore.resolve_identity` resolves the provider and stable subject first. A new subject
 can join an account by a verified email match (ignoring ASCII case) across providers (#1023).
-Only one user may match and the matching rows must belong to other providers. Conflicts,
-missing verification and Facebook's profile-only sign-in create separate accounts. GitHub
-uses the verified primary email, Google and Apple the verified email claim. A returning
+Only one user may match and the matching rows must belong to other providers. GitHub uses
+the verified primary email and Google uses the verified email claim. Conflicting ownership
+or missing verification creates a separate user for a new identity. A returning
 subject refreshes or clears its address and keeps its original user ID, subscription and
 worlds. Resolution runs under one lock in memory or one SQLite `BEGIN IMMEDIATE` transaction.
 The GitHub owner bypasses this lookup entirely.
@@ -355,8 +358,7 @@ hosted public process and worker must resolve the same database file.
 | `MANTLE_BLOOM_GITHUB_CLIENT_ID`, `MANTLE_BLOOM_GITHUB_CLIENT_SECRET` | The GitHub OAuth app. Its callback URL is `<public URL>/auth/github/callback`. |
 | `MANTLE_BLOOM_GITHUB_OWNER_ID` | The GitHub user ID that receives admin privileges (`gh api user -q .id`). |
 | `MANTLE_BLOOM_GOOGLE_CLIENT_ID`, `MANTLE_BLOOM_GOOGLE_CLIENT_SECRET` | Optional. The Google OAuth client for free accounts. Its redirect URI is `<public URL>/auth/google/callback`. |
-| `MANTLE_BLOOM_APPLE_CLIENT_ID`, `MANTLE_BLOOM_APPLE_CLIENT_SECRET` | Services ID and client-secret JWT. Return URL `<public URL>/auth/apple/callback`. |
-| `MANTLE_BLOOM_META_CLIENT_ID`, `MANTLE_BLOOM_META_CLIENT_SECRET` | Facebook Login app ID and secret. Redirect URI `<public URL>/auth/meta/callback`. |
+| `MANTLE_BLOOM_MICROSOFT_CLIENT_ID`, `MANTLE_BLOOM_MICROSOFT_CLIENT_SECRET` | Microsoft Entra application ID and secret. Web redirect URI `<public URL>/auth/microsoft/callback`. |
 | `MANTLE_BLOOM_SESSION_SECRET` | At least 32 bytes, used to sign cookies. Rotating it signs everyone out. |
 | `MANTLE_BLOOM_PUBLIC_URL` | Optional. The public `https://` URL. The OAuth callback is built from it, and its origin is trusted for writes. Needed behind a TLS-terminating or `Host`-rewriting proxy. |
 | `MANTLE_BLOOM_LOCAL_NO_LOGIN` | `0` turns off the local no-login rule. Set it behind a same-host proxy that rewrites `Host` to loopback and adds no forwarding headers. |

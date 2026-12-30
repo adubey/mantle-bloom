@@ -17,8 +17,8 @@ worlds they own (other users' and admin worlds return `404`), may mark their own
 `is_public`, and cannot set the global `/view` `is_default` field or call debug routes (`/debug/*`,
 `POST /worlds/{world_id}/generate_debug`, `GET /worlds/{world_id}/replay-logs`, which return
 `403`). Free users get `403` on all other `/worlds/*` routes, and signed-out callers get `401`
-on all `/worlds/*` routes. The CSRF guard rejects cross-site writes with `403` except for
-the [Apple callback](#login-routes). It exempts `GET`, `HEAD` and `OPTIONS`. See
+on all `/worlds/*` routes. The CSRF guard rejects cross-site writes with `403`.
+It exempts `GET`, `HEAD` and `OPTIONS`. See
 [architecture.md#access-control](architecture.md#access-control).
 
 On the hosted entry point, `/openapi.json`, `/docs`, `/redoc`, and `/statusz` require the
@@ -46,17 +46,15 @@ Register the callback under `MANTLE_BLOOM_PUBLIC_URL`. See [provider setup](host
 |---|---|---|---|
 | `GITHUB` | `GET /auth/github` | `GET /auth/github/callback` | Numeric ID and verified primary email via `user:email` |
 | `GOOGLE` | `GET /auth/google` | `GET /auth/google/callback` | Userinfo `sub` and verified email via `openid email profile` |
-| `APPLE` | `GET /auth/apple` | `POST /auth/apple/callback` | Form-encoded code and state exchanged for a signed ID token with `sub`, nonce and optional verified email |
-| `META` | `GET /auth/meta` | `GET /auth/meta/callback` | Facebook Login app-scoped ID and name, no email linking |
+| `MICROSOFT` | `GET /auth/microsoft` | `GET /auth/microsoft/callback` | ID token `tid` and `sub` via `openid profile`, no email linking |
 
 Each start sends a PKCE challenge and sets a provider-specific signed state cookie.
-Callbacks validate state before exchanging the code. Only the Apple callback accepts a
-cross-site POST from `https://appleid.apple.com`. A GitHub ID matching
+Callbacks validate state before exchanging the code. A GitHub ID matching
 `MANTLE_BLOOM_GITHUB_OWNER_ID` gets the admin session and returns to `/`.
 Other sign-ins find or create a store user and return to `/view`. The picker and starts
-accept `next=/teacher` as the only alternate destination. A new identity can link to
-one existing user by a verified email shared across providers. Existing identities keep
-their ownership. Failures redirect to `/login?error=denied|state|github|google|apple|meta|unconfigured`
+accept `next=/teacher` as the only alternate destination. A new Google or GitHub identity can link
+to one existing user by an address verified by both providers. Existing identities keep
+their ownership. Failures redirect to `/login?error=denied|state|github|google|microsoft|unconfigured`
 with a fixed message. Disabled providers redirect with `unconfigured`.
 
 - `POST /logout`: clears the session cookie and redirects (`303`) to `/view`.
