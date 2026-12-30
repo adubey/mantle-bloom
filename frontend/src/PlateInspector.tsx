@@ -68,13 +68,15 @@ export default function PlateInspector({ worldId, plates, selectedPlateId, onSel
       const centerXyz: Vec3 = ellipse ? ellipse.center_xyz : plate.outline[0];
       if (!centerXyz) return;
 
-      if (ellipse) {
-        const pixels = projector.loop(ellipse.outline, centerXyz);
+      if (ellipse && (projection !== "globe" || ellipse.diameter_b_km !== 0)) {
+        const rings = projector.fillRings(ellipse.outline, centerXyz);
         ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${fillAlpha})`;
         ctx.beginPath();
-        pixels.forEach(([px, py], i) => (i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py)));
-        ctx.closePath();
-        ctx.fill();
+        for (const pixels of rings) {
+          pixels.forEach(([px, py], i) => (i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py)));
+          ctx.closePath();
+        }
+        if (rings.length) ctx.fill();
       }
 
       if (plate.outline.length > 0) {
