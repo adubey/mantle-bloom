@@ -310,3 +310,19 @@ def test_cut_sweep_matches_numpy_to_the_bit_including_tied_positions(n):
         for got, want in zip((sweep.beyond, sweep.far_area, sweep.resultants), expected):
             assert got[:, d].tobytes() == want.tobytes()
     assert strength.cut_sweep(points, areas, balanced, None).resultants is None
+
+
+def test_cut_sweep_window_takes_cells_exactly_half_a_spacing_away_on_both_sides():
+    position, areas = np.array([[0.0, 1.0, 2.0, 4.0]]), np.array([10.0, 20.0, 30.0, 40.0])
+    beyond, _, resultants = strength._rust.rift_cut_sweep_rs(position, np.ones((1, 4)), areas, 2.0)
+    window_area = np.array([30.0, 60.0, 50.0, 40.0])  # cells within [at - 1, at + 1], edges included
+    assert resultants[:, 0].tolist() == (beyond[:, 0] / (window_area / 2.0)).tolist()
+
+
+def test_cut_sweep_refuses_arrays_it_would_read_wrongly():
+    position, areas = np.zeros((2, 3)), np.ones(3)
+    for bad in ((position, np.zeros((3, 2)), areas, 1.0), (position, np.asfortranarray(np.zeros((2, 3))), areas, 1.0),
+                (np.asfortranarray(position), position, areas, 1.0), (position, position, np.ones(2), 1.0),
+                (position, position, areas, 0.0), (position, position, areas, float("nan"))):
+        with pytest.raises(ValueError):
+            strength._rust.rift_cut_sweep_rs(*bad)

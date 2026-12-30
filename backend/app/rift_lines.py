@@ -53,7 +53,8 @@ def section_profile(points, areas, balanced, k_cut: float, radius_m: float = RAD
     """Per direction, sort cells along `n`; the pull across the section through cell `x` is the balanced force
     (`rift_strength.balanced_tangent_force`) beyond `x`, plus half its own cell, projected on `n`, times `k_cut`; the
     far share is the area beyond. `sweep` reuses a `rift_strength.cut_sweep` of the same inputs."""
-    sweep = sweep or strength.cut_sweep(points, areas, balanced, None, radius_m)
+    if sweep is None:
+        sweep = strength.cut_sweep(points, areas, balanced, None, radius_m)
     coords = sweep.coords
     normals = np.column_stack([np.cos(strength.CUT_ANGLES), np.sin(strength.CUT_ANGLES)])
     strike = np.column_stack([coords @ np.array([-normal[1], normal[0]]) for normal in normals])

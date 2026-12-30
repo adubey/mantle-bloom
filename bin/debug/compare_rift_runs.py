@@ -48,6 +48,7 @@ def run(args) -> None:
         spent.update({"pass": 0.0})
         start = time.perf_counter()
         world_mod.step_world(world, args.years)
+        seconds = time.perf_counter() - start  # before the digest, which is not part of a step
         digest = hashlib.sha256()
         strained = broken = 0
         for plate in sorted(world.plates, key=lambda p: p.plate_id):
@@ -58,7 +59,7 @@ def run(args) -> None:
             strained += int((plate.collect("rift_strain") > 0).sum())
             broken += int(plate.collect("rift_broken").astype(bool).sum())
         state = world.rift_runtime
-        rows.append(dict(seconds=time.perf_counter() - start, pass_s=spent["pass"], digest=digest.hexdigest(),
+        rows.append(dict(seconds=seconds, pass_s=spent["pass"], digest=digest.hexdigest(),
                          plates=len(world.plates), strained=strained, broken=broken, splits=len(state.events)))
         Path(args.out).write_text(json.dumps(rows))
     print(f"steps {len(rows)} pass {np.median([r['pass_s'] for r in rows]):.3f} s step {np.median([r['seconds'] for r in rows]):.3f} s "

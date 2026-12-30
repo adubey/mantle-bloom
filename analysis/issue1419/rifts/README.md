@@ -5,7 +5,8 @@ Base: origin/main 797411b8. 16 GB Mac mini (M-series, 10 cores). Climate and bio
 
 ## Where the time went before the change
 
-Kappa Ceti save (125,839 cells, 20 plates, 3.9 Myr), one pass on a frozen state, 755 ms under cProfile
+Kappa Ceti save (125,839 cells, 20 plates, 3.9 Myr), one pass of 755 ms under cProfile (these passes ran one after
+another on the same world, so the state advanced slightly between them; the script now copies it for each)
 (`bin/debug/profile_rift_pass.py`):
 
 | Part | ms | Share |
@@ -35,14 +36,16 @@ sorts each direction once, in parallel, and returns the running sums both need. 
 
 The digest covers each plate's rift damage, column thicknesses, elevation and rotation. Over the three saves the
 pass total fell by 6–13%, about 1–3% of the plates-only step. One run per arm, and another agent's tests were
-running for part of the time, so treat the timings as rough. The full step with climate was not measured.
+running for part of the time, so treat the timings as rough. The step times in that fraction also include the
+script's own digest of each step, which the script no longer counts. The full step with climate was not measured.
 
 ## Trial, not adopted: screen out quiet plates
 
 A plate was skipped when it had no damage and no plume heat and the largest pull across any straight cut, over
 plate width times median strength, was under 0.17. The pull came from the motion solver's boundary inputs. A
 skipped plate was computed again after 1 Myr. The limit was fitted on the first two saves below
-(`bin/debug/score_rift_screen.py`).
+(`bin/debug/score_rift_screen.py`). The code that applies the screen is not in this change; it is on the branch
+`claude/issue-1419-rift-screen`, which the table below needs to be reproduced.
 
 | Save | Plate-passes skipped | Rift state against no screen | Net saving per step |
 |---|---|---|---|

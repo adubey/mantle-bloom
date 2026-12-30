@@ -83,9 +83,16 @@ pub fn rift_cut_sweep_rs<'py>(
     spacing_m: Option<f64>,
 ) -> PyResult<Sweep<'py>> {
     let (directions, n) = (position.shape()[0], position.shape()[1]);
+    // Rows are sliced out of the flat buffer below, so a Fortran-ordered array would mix directions.
+    if push.shape() != position.shape() || !position.is_c_contiguous() || !push.is_c_contiguous() {
+        return Err(PyValueError::new_err("position and push must be C-ordered (directions, cells) arrays of one shape"));
+    }
     let (position, push, areas) = (position.as_slice()?, push.as_slice()?, areas.as_slice()?);
-    if push.len() != position.len() || areas.len() != n || n > u32::MAX as usize {
-        return Err(PyValueError::new_err("position and push must be (directions, cells) with one area per cell"));
+    if areas.len() != n || n > u32::MAX as usize {
+        return Err(PyValueError::new_err("areas must hold one value per cell"));
+    }
+    if spacing_m.is_some_and(|spacing| !(spacing > 0.0)) {
+        return Err(PyValueError::new_err("spacing_m must be positive"));
     }
     let cuts: Vec<Cut> = py.detach(|| {
         (0..directions)

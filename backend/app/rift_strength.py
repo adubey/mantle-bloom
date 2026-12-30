@@ -176,7 +176,8 @@ def cut_sweep(points, areas, balanced, spacing_m: float | None, radius_m: float 
 def cut_tensor(points, areas, balanced, spacing_m, radius_m: float = RADIUS_M, sweep: CutSweep | None = None) -> np.ndarray:
     """Proxy C: the membrane tensor (xx, yy, xy in each cell's `thin_shell._tangent_basis`, N/m) fitted to the
     line-cut resultants of the balanced force in six directions. `sweep` reuses a `cut_sweep` of the same inputs."""
-    sweep = sweep or cut_sweep(points, areas, balanced, spacing_m, radius_m)
+    if sweep is None:
+        sweep = cut_sweep(points, areas, balanced, spacing_m, radius_m)
     e_u, e_v = sweep.e_u, sweep.e_v
     frame = sweep.resultants @ _CUT_INVERSE.T  # (N, 3): xx, yy, xy in the (e_u, e_v) frame
     first, second = thin_shell._tangent_basis(points)
