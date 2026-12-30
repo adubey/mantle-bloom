@@ -533,24 +533,24 @@ def test_merging_lake_charges_full_slice_losses_on_newly_flooded_area(
     assert result.ledger.residual_m3 == pytest.approx(0.0, abs=1e-8)
 
 
-def test_late_transfer_replaces_an_unchanged_receivers_losses(monkeypatch):
-    # Force the receiver to run before its upstream donor, so it receives the overflow
+@pytest.mark.parametrize("reference", [False, True])
+def test_late_transfer_replaces_an_unchanged_receivers_losses(reference):
+    # Equal-floor cycle. The lower-ID receiver runs first and gets the overflow
     # during a flush without a merger. Its initial 2 m³ must not pay evaporation twice.
-    elevation = np.array([0.0, 5.0])
+    elevation = np.array([0.0, 0.0])
     receiver = lakes.Lake(
         lake_id=0, members=np.array([0]), floor_elevation=0.0, min_depth=0.0,
-        max_depth=100.0, sink_node_idx=0,
+        max_depth=100.0, sink_node_idx=0, outlet_target_idx=1,
     )
     donor = lakes.Lake(
-        lake_id=1, members=np.array([1]), floor_elevation=5.0, min_depth=5.0,
-        max_depth=6.0, sink_node_idx=1, outlet_node_idx=1, outlet_target_idx=0,
+        lake_id=1, members=np.array([1]), floor_elevation=0.0, min_depth=0.0,
+        max_depth=1.0, sink_node_idx=1, outlet_node_idx=1, outlet_target_idx=0,
     )
-    monkeypatch.setattr(lakes, "_ordered_spill_bodies", lambda bodies, *_: sorted(bodies, key=lambda b: b.lake_id))
     supply = np.array([0.0, 30.0])
     climate = lakes.LakeClimate(supply, np.ones(2), external_supply_m3_per_yr=supply)
     hyps = lakes.CellHypsometry(elevation, np.ones(2), np.zeros(2), 1.0)
     result = lakes.solve_lakes_prognostic(
-        [receiver, donor], elevation, np.array([2.0, 0.0]), 1.0, climate, hyps, _reference=True,
+        [receiver, donor], elevation, np.array([2.0, 0.0]), 1.0, climate, hyps, _reference=reference,
     )
 
     assert result.lake_depth == pytest.approx([29.0, 1.0])

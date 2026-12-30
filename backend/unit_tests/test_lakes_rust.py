@@ -191,3 +191,22 @@ def test_slice_balance_matches_reference_reduction_order(n):
         for key, value in vars(a).items():
             if isinstance(value, np.ndarray):
                 np.testing.assert_array_equal(value, getattr(b, key))
+
+
+def test_native_repeat_guard_stops_a_saddle_flicker(monkeypatch, caplog):
+    from app.hydroclimate import _lakes_rust
+
+    # Isolate the repeat guard from the level solver (#905). Fixed columns
+    # support both forms, but the saddle decision alternates on every pass.
+    decisions = iter([True, False] * 10)
+    monkeypatch.setattr(_lakes_rust.LakeForest, "supported", lambda *_: next(decisions))
+    z = np.zeros(2)
+    children = [lakes.Lake(i, np.array([i]), 0., 0., 3., sink_node_idx=i) for i in range(2)]
+    parent = lakes.Lake(2, np.arange(2), 0., 1., 3., children=children)
+    result = lakes.solve_lakes_prognostic(
+        [parent], z, np.full(2, 2.), 1., lakes.LakeClimate(z, z), lakes.CellHypsometry.whole_cells(z),
+    )
+    assert "repeat a merge/split cycle" in caplog.text
+    assert [event.kind for event in result.events] == ["merge", "split"]
+    np.testing.assert_array_equal(result.lake_depth, [2., 2.])
+    assert result.ledger.residual_m3 == 0.
