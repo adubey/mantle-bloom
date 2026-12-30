@@ -31,7 +31,8 @@ The node experiment showed adjacent wet cells across Superior, Huron and Michiga
 and retained only three of six Erie cells. Adjacency alone cannot establish a shared
 water level or a transfer. Unguarded cuts drained Victoria, Great Bear and Great Slave.
 Even guarded cuts moved the Amazon from 13,803 to just 18,291 m³/s against a modeled
-205,604. The Ganges–Brahmaputra worsened. The Nile moved from 1,820 to 13,248 against
+205,604. The Ganges–Brahmaputra worsened. The [Nile comparison](https://github.com/adubey/mantle-bloom/issues/1239#issuecomment-7851100370)
+moved from 1,822 m³/s with depths alone to 13,248 against
 3,569, leaving the factor-of-two band. The Yenisei, Amur and Columbia overshot their
 references, although the Yenisei's absolute log error improved. The historical measure
 picked a maximum near a mapped reach. Verify the actual outlet separately.
@@ -139,7 +140,7 @@ Then freeze the scorer and open one untouched validation block.
 Time three paired repetitions of **only the first call** at both 10
 and 100 kyr on the first development seed and the 997271774 mature
 save from #811. Count the original call once. Reload the same input
-for each repetition. Apply the [runtime and storage limits](reporting.md#runtime-and-storage)
+for each repetition. Report the [runtime and storage measurements](reporting.md#runtime-and-storage)
 at each checkpoint and duration.
 
 #### Revision budget
@@ -159,12 +160,28 @@ Use the proposed `bin/debug/lake_river.py` commands in order.
 manifest. Run `reference`, `report` and `compare` on that manifest.
 
 For [#754](https://github.com/adubey/mantle-bloom/issues/754), [#855](https://github.com/adubey/mantle-bloom/issues/855) and [#856](https://github.com/adubey/mantle-bloom/issues/856), use both [#811](https://github.com/adubey/mantle-bloom/issues/811) snapshots
-(997271774 at 87.4 Myr and 910211954 at [220.2 Myr](../../analysis/issue811/README.md#second-save-seed-910211954-2202-myr-at-every-mode), SHA-256 prefix `bd487409`) plus `earth-etopo2022-settled.bloom`
-and `made-up-seed1789257378-settled.bloom`. Ice-age cycle off.
+and the two settled worlds below. Resolve each from the standard
+saves library with `bin/b2_saves.py resolve <filename>`. Verify
+SHA-256 before loading. Keep the ice-age cycle off.
 
-From each unmodified reload with zero
-warm-up, compare 48 hourly calls with two daily calls, and 10 × 10 kyr
-with one 100 kyr call. Run paired control and capture from
+| Input | SHA-256 |
+|---|---|
+| `mantle-bloom-seed997271774-87400000y.bloom` | `07971ee25cdbc364cd887ea8f4fffc69ceed49b1933d09ea38e3864ea95328b8` |
+| `mantle-bloom-seed910211954-220200000y.bloom` | `8a51374c6b95335db7642be356b064d8237b2262909c3b4771fffa5cb8de43ed` |
+| `earth-etopo2022-settled.bloom` | `52e4c0c473c6d2a6aaa421fa87677c2e476fb628d17ac68fb1e99ad74cb6377a` |
+| `made-up-seed1789257378-settled.bloom` | `a2fcecca5307179d9e6269005516f4ae60f16916564e4a10b6b9aba6d4788d49` |
+
+The 220.2 Myr file is a conversion of the #811 save (legacy SHA-256
+`bd4874092efc805e8b174e115fe567c82d35fc2ee606686938b5b6eb96b060d2`).
+[That world](../../analysis/issue811/README.md#second-save-seed-910211954-2202-myr-at-every-mode)
+lost 10% of 82.9 million km³ of glacier ice in 200 daily steps.
+Use it as a stress case only. Ice and sea-level evidence is provisional.
+If a file is missing, leave its historical comparison open. The first
+development world at 1 Myr can test the harness in its place.
+
+From each unmodified reload with zero warm-up, compare 10 × 10 kyr
+with one 100 kyr call. Reserve 200 additional calls per arm for
+48 hourly versus two daily steps per save, subject to the check below. Run paired control and capture from
 identical starts. Compare posting order, displacement, handoffs and opening/closing inventory. Before attributing a delay,
 compare integrated glacier and bare-snow releases in water-equivalent
 m³ with their respective first-sweep inputs plus direct ocean supply.
@@ -175,7 +192,11 @@ sweep multiplies by elapsed years. With 100 m³ water equivalent in
 half a year expect just 50 m³ in routing and 50 m³ discrepancy.
 Repeat this source fixture for hourly, daily and annual steps. Preserve native arithmetic,
 flag the first discrepancy and withhold timing claims for affected
-water even if downstream ledgers balance.
+water even if downstream ledgers balance. Track this conversion as
+a separate model defect. Defer the subannual runs until a separately
+validated fix passes the source fixtures. Pin the corrected revision
+for both arms and repeat parity there. Until then publish the long
+steps alone and mark the subannual comparison pending.
 
 Show the [reload adjustment](reporting.md#the-river-at-reload)
 between persisted and initialized river stock before the first
@@ -226,11 +247,15 @@ as a new handoff. Exclude proven bookkeeping, mask changes and artificial
 disposals. Include the source sweep's floor bypasses even when there is
 no lake posting. Check three quantities independently.
 
-- **Amount due.** At a verified active outlet reconstruct the balance in
-  m³ without the posting being tested. For a full lake take the positive
-  part of opening stock plus fresh inputs and independently matched
-  credits, less withdrawals, loss, other disjoint commitments and closing
-  capacity. Split at changes of capacity or ownership. For a floor reach
+- **Amount due.** Reconstruct the **native** active outlet and expected
+  volume E independently of the posting being tested. Do this before
+  checking phase or physical access. For a full lake use the combined
+  liquid and lake-ice column in water-equivalent m³. Take the positive
+  part of opening stock plus fresh inputs and matched native credits,
+  less withdrawals, loss, other disjoint commitments and closing capacity.
+  Keep even a blocked upstream credit here. Only the separate
+  [physical calculation](reporting.md#can-a-blocked-credit-cause-a-second-spill)
+  restricts what that credit can support downstream. Split at changes of capacity or ownership. For a floor reach
   subtract actual closing river stock and transit loss instead of lake
   capacity. Account for opening excess separately from ongoing supply.
   A reachable exit alone implies no volume.
@@ -283,7 +308,7 @@ For every cohort and schedule publish three distinct results.
    separately in development and validation on each matched schedule.
    Use the lower bound if allocation is ambiguous. An empty or
    unbounded denominator is inconclusive. At 75 verified, 20 blocked
-   and 5 unresolved m³ the report passes at 95%.
+   and 5 unresolved m³ this volume score is 95%.
 2. **Verified delivery** = V / (V + B + U), 75% in that example.
    Publish B and U in m³ and as shares. Flag B above 10% for model
    diagnosis without failing a faithful report. A cohort-wide claim
@@ -303,6 +328,26 @@ For every cohort and schedule publish three distinct results.
    does not fail reporting. If the fraction cannot be bounded, withhold
    the disposal fraction and any interpretation of the combined
    system. Keep the verified subtotal. A zero union is empty.
+
+#### Can one wet world carry the test?
+
+Freeze three floors before the pilot. In each seven-world group on
+each schedule require ≥90% pooled reporting coverage, ≥6 of 7 worlds
+individually at ≥90%, and ≥90% of sending basins at ≥90% each.
+A river carrying 91 m³ can pass the volume test alongside nine
+unresolved 1 m³ streams. Only one of ten basins passes.
+
+Count one sending basin per world and call for each native drainage
+leaf with a candidate exit, including a floor bypass. Identify leaves
+from the input hierarchy and floor catchments independently of postings.
+Assign each outgoing hop once to the basin containing its departure
+cell. Group repeat exits there. Use the same V, B and U volume score
+within each basin. For ambiguous pooled exits count every possible
+sender as unresolved for this test, retaining the shared volume only
+once in the pooled score. Withhold the count score if senders cannot
+be bounded. List dry and other no-candidate basins and their areas
+separately. These tests cannot establish how much land lost access
+to the ocean.
 
 Use gross `lake_cap_overflow_m3` and `sea_cap_overflow_m3` in the pilot
 to flag large disposals. Never substitute gross counters for the union.
@@ -838,7 +883,17 @@ documented independence or defer validation. Evaluate each set once.
    matches before running the arms. Use [HydroRIVERS v1.0, p. 5](https://data.hydrosheds.org/file/technical-documentation/HydroRIVERS_TechDoc_v10.pdf#page=5)
    `UPLAND_SKM` for connected upstream area at the reach pour point. Exclude
    nested closed drainage. Track location and coastal ambiguity separately.
-2. On the [four pinned saves](https://github.com/adubey/mantle-bloom/issues/935#issuecomment-8083209442),
+2. Revisit [the two pits](https://github.com/adubey/mantle-bloom/issues/935#issuecomment-8086068041)
+   first. Pin the original Earth save hash, step schedule and separate
+   builds for the original lowest-neighbor rule, fitted slope alone
+   and fitted slope with memory. Replay each against its own control
+   over the same 100 years. For each pit trace the first divergent
+   transfer, years of spill and cumulative export. Compare original
+   to fit, then fit to fit with memory. If the historical inputs or
+   builds cannot be recovered, label the result inconclusive. Keep
+   the following sensitivity study separate.
+
+   On the [four pinned saves](https://github.com/adubey/mantle-bloom/issues/935#issuecomment-8083209442),
    freeze geography, sea level, channels and weather. Cross current versus fitted strictly
    downhill receivers with unchanged versus lowered passes. Use 1 + 9 + 90 years and
    100 × 1 yr. At years 1, 10 and 100 trace the same source areas to receiving lake,

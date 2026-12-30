@@ -3,7 +3,8 @@
 This is the implementation contract for the [current decision](../0024-edge-river-channels.md).
 Read [capture and replay](#capture-and-replay) first. Then check
 [physical access](#access-to-the-outlet), [accounting](#reconciling-the-lake-log)
-and [time bounds](#posting-time-and-release-time). The [fixtures](#routing-fixtures)
+and [time bounds](#posting-time-and-release-time). The [implementation map](#implementation-map) lists code and tests.
+The [fixtures](#routing-fixtures)
 and [paired runs](#schedules-and-cohorts) test different failure modes.
 
 An **outer call** advances the world once. The lake solver divides that
@@ -57,9 +58,18 @@ arrays and mutated inputs used downstream.
 In `_solve_lakes_self_consistent_temp` retain just the latest candidate
 input image and result identity. Replace both on each invocation of
 `solve_lakes_prognostic`. Commit only the image whose result is returned
-by the wrapper, before phase rewrite. Capture the forest afresh for
-each attempt. Never reconstruct its input from the final forest.
-Rejected trials contribute only a count and capture cost.
+by the wrapper, before phase rewrite. Save the static hierarchy once
+per call as a flat table of parent and ordered child indices, leaf
+members and scalar fields. Avoid recursive pickling. Reconstruct
+iteratively, preserving aliases and exact member order. Stream any
+extra ordering data needed for exact reconstruction. Check static
+fields for changes and start a new version if they differ. Before
+each trial snapshot the mutable fields, including
+`current_water_elevation` and `is_spilling`. Never infer them from
+the final forest. Retain only the accepted trial, retry count and cost.
+Before the pilot round-trip a 3,500-level chain and check exact
+membership, ordering, aliases and peak memory. Report the deepest
+observed hierarchy and capture size in the pilot.
 
 No live per-body log, extra solve or change to ordering, arithmetic,
 random draws, legacy traces or caches. Publish a complete call snapshot
@@ -215,6 +225,32 @@ outlets must share the same stock. Only certify amounts supported
 simultaneously, never the sum of competing maxima. Reject impossible
 bounds for diagnosis. The later phase rewrite cannot repair the proof.
 
+#### Can a blocked credit cause a second spill?
+
+Keep the native accounts intact. In a separate physical calculation
+carry admissible receipt bounds into **both storage and head** before
+assessing the next exit. A blocked input contributes zero, a verified
+one its proven amount and an unresolved one its feasible range.
+Carry the same constraints through storage changes, splits and merges.
+Recompute reachable level, available liquid and surplus from these
+bounds, including losses and competing withdrawals. Reserve the
+recorded closing stock before certifying any surplus. If the available
+supply cannot cover that stock, record the shortfall and allow no
+surplus for that allocation. Never let a native
+credit alone raise the physical level to the sill. For unresolved
+cycles or topology changes without safe bounds withhold verification.
+
+Let B start with 100 m³ of liquid, 104 m³ capacity and no local supply
+or loss. A posts 10 m³ to B over a proven barrier. Preserve the 10 m³
+credit and B's 6 m³ export. In the physical calculation B stays below
+the sill. Both transfers are blocked. If A's contribution is instead
+0–10 m³, B's possible overflow is 0–6 m³. Verify none of it. With
+the full 10 m³ verified and a clear exit, verify all 6 m³.
+
+Repeat with B opening and closing full and A posting 6 m³. A clear
+exit and a lake full of liquid still prove no delivery if the receipt
+is blocked or uncertain. Lower the ridge and verify all 6 m³.
+
 #### Can water reach the selected rim?
 
 Replay native routing on its original **directed** neighbor lists.
@@ -224,6 +260,17 @@ passage from its original neighbors before taking the union. Use the
 higher passage at the interface, raised to either glacier surface
 where applicable. If the native interface array is absent use the
 higher endpoint elevation. Report the volume using one-way entries separately.
+
+Check lake ice on **every** transit cell on both sides, even a cell
+that contributes no water. A glacier mask alone cannot rule out a
+bed-frozen seal. Require evidence of a liquid path beneath or around
+the ice, prior thaw or enough head to overtop it. With an intact
+full-width seal across the only path, no thaw and no liquid underneath,
+test a flat 1 m² transit cell at 0 m. At the native density ratio,
+0.917 m³ water equivalent gives 1 m of ice. A head of 0.8 m cannot
+pass. Repeat without ice and require access. On partial or uncertain
+footprints mark access unresolved unless the path can be established
+independently. Never infer seal geometry from a mean depth alone.
 
 Start at the contributing wet cells and use the supported water
 level. Flood only within the connected sending pool and independently
@@ -279,6 +326,15 @@ before `advance_lake_ice` and the in-place phase rewrite. Reconcile cap
 transfers, snowfall, subsequent ice partition, sea level and between-call
 remaps separately in the startup study. This within-solve account cannot
 establish conservation across a world step.
+
+For startup also wrap the world step and its call to
+`update_sea_level`. Record liquid inventories and masks by surface
+key before and after each boundary, the trapped volume actually
+supplied to the sea-level calculation and partial fills. Reconcile
+storage changes separately from threshold changes. On 1 m² a fall
+from 1.01 to 0.99 m removes 1.01 m³ from the trapped total at the
+1 m cutoff. Storage fell by only 0.02 m³. Neither figure alone proves
+delivery to the sea.
 
 From the snapshot build a separate local read-only
 `observer_node_ids` from surface key and plate ID in gather order.
@@ -444,8 +500,9 @@ asks what additional evidence would support such a claim.
 
 Use the [two-checkpoint timing sample](diagnosis.md#timing-sample).
 With capture enabled include copying all trials, serialization and I/O.
-Require median elapsed time per call ≤110% of matched control at
-each checkpoint and duration. Use the median of the three paired
+Target ≤110% of control time at each checkpoint and duration.
+Use measured overhead to update the worker-hour projection. Missing
+this target alone does not fail parity. Use the median of the three paired
 time ratios and report their range. Compare on the same machine with
 identical settings. Require identical saves under the same codec,
 metadata and cache policy. Check state after each step and reload.
@@ -458,7 +515,7 @@ buffers and 2 GiB scratch per call per running process, including
 keys, pending snapshots and indexes. Stream completed records. Process
 one call at a time and retain compact results and representative inputs
 by checksum. Budget retained disk separately before scaling up. If a
-limit fails, redesign and repeat the pilot. Never truncate a report
+storage or memory limit fails, redesign and repeat the pilot. Never truncate a report
 to meet a limit. Force memory, disk and I/O failures independently.
 
 ### Schedules and cohorts
@@ -493,9 +550,10 @@ saves. Freeze the manifest. Reserve 24101–24107, 24141–24147 and
 24151–24157 exclusively for successive reporting attempts. Use the
 next untouched block if any reserved result informed a revision.
 Retire exposed cases even after an interrupted run.
-Use the same scorer on both schedules. Include the first 100 kyr at
-the shipped 1,000 yr slice setting on all seven development seeds and
-the [startup subset](diagnosis.md#startup-comparison) for parity.
+Use the same scorer on both schedules. Add seven parity calls at
+the shipped 1,000 yr slice setting, one 100 kyr call on each
+development seed. Run the [startup pairs](diagnosis.md#startup-comparison)
+separately with the settings resolved at load time.
 Report these extra comparisons separately from matched coverage.
 
 By world, mechanism and schedule show posted, verified, blocked and
@@ -526,12 +584,13 @@ equilibrium. Verify access independently of the injected target.
 | Hidden ridge | Preserve the posting in the example below. Count it as blocked, with zero verified volume. Lower the interior pass and repeat. |
 | One-way rim | Let only the near node list the far node. Verify the downhill transfer over a clear pass and report it in the one-way subtotal. Repeat with a one-way interior link, then remove both directions and fail access. |
 | Reload adjustment | Start with zero persisted stock, positive cached discharge and no forcing. Show Qτ initialized and its subsequent release. Without the cache require zero initialization. With positive persisted stock verify no second initialization. |
-| Frozen lake | On 1 m² with a newly lowered 1 m³ capacity, open with 2 m³ liquid or 2 m³ water equivalent frozen to bed. Use a clear outlet, lower receiver and no glacier handoff, inflow, loss or thaw. Require the same 1 m³ native export in both runs. Verify only the liquid one. Count the frozen one as blocked. |
+| Frozen lake | On 1 m² with a newly lowered 1 m³ capacity, open with 1.8 m³ liquid or 1.8 m³ water equivalent frozen to bed. Use a clear outlet, lower receiver and no glacier handoff, inflow, loss or thaw. Require the same 0.8 m³ native export in both runs. Verify only the liquid one. Count the frozen one as blocked. |
 | Partial phase evidence | Against 10 m³ posted on an open path, bound mobile water at 4–7 m³. Require 4 verified, 3 blocked and 3 unresolved. Repeat with frozen wet precipitation and competing exits. |
 | Classification | From 75 m³ verified, 20 blocked and 5 unresolved require 95% coverage, 75% verified and a high blocked share. Delete evidence for the barrier and require 75% coverage. |
 | Dry fork | From 100 m choose between bare 90 m at 50 km and 95 m at 60 km with a 6 m channel. Native takes the second, grade the first. Require native fidelity to fail on a swapped report. Repeat at exactly 5 m channel depth and with equal elevations. |
 | Later correction | Force land settlement subsequently booked to sea. Preserve both destinations in order. Reject an observer that shows only the ocean. |
 | Missing spill | With 90 m³ certified and a separate 11 m³ due but absent, require 90/101 ≈ 89.1% coverage. If losses consume all 11 before spill, require 90/90. |
+| Blocked spill | Post the same 11 m³ across a proven ridge. Require native E = O = 11, 100% reporting coverage and only 90/101 verified delivery. |
 | Two hops | With 90 m³ known and 6 m³ unresolved at each of A → B and B → C, require 90/102 ≈ 88.24%. One hold and reissue instead gives 90/96 = 93.75%. |
 | Artificial disposal | For 90 m³ hydraulic and 10 separate m³ disposed, require 100% hydraulic coverage and 10% affected. With 11 disposed flag high disposal. If 10 came from the 90, use 10/90. Retain known results. |
 

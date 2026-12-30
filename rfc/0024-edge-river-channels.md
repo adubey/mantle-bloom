@@ -12,18 +12,23 @@
 
 ### Why did the ocean get more water?
 
-The experiment began with a question about the shape of rivers.
-[Why did they run so straight across smooth plains?](https://github.com/adubey/mantle-bloom/issues/935)
-A river on a grid has only a few directions to choose from. One
-experiment let it remember how far its last turn missed the downhill
-direction and compensate on the next turn. On the Earth map the
-rivers bent a little more. The surprise was where they ended.
+[Why do rivers run so straight across smooth plains?](https://github.com/adubey/mantle-bloom/issues/935)
+A river on a grid has only a few directions to choose from. In
+[one experiment](https://github.com/adubey/mantle-bloom/issues/935#issuecomment-8086068041),
+the model estimated the downhill direction from the surrounding
+terrain. One version chose the closest available direction at each
+step. The other remembered how far it had missed and compensated
+on the next turn.
+
+On the Earth map, the rivers bent a little more. The surprise was
+where they ended.
 
 At year 100, **two inland pits accounted for 12.57 million km² of land
 that had lost its route to the ocean**. Both pits had outlets in the
-original run. Neither had one in the variant. Yet the ocean received
-**0.24% more water** over the century, according to the
-[experiment log](https://github.com/adubey/mantle-bloom/issues/935#issuecomment-8086068041).
+original run. Both lost their outlets under the new routing rule,
+with or without memory. Yet over the century the version with
+memory delivered **0.24% more water** to the ocean than the original
+and 0.02% less than the version without memory.
 
 The map shows where a drop could go at year 100. The counter adds
 up everything that reached the sea over the whole century. Did the
@@ -39,6 +44,10 @@ is **21 worker-hours** for one full comparison, including two offline
 replays. Stop for review before projected spending across all attempts
 exceeds **60 worker-hours**.
 
+Phase 1 tests whether we can trust the report. Explaining the two
+pits would take a [separate comparison](0024/diagnosis.md#geometry-and-receivers)
+of all three historical runs.
+
 The [later experiments](0024/experiments.md) need separate decisions.
 They include reconstructing flood timing, changing river paths and
 letting a river cut its own outlet.
@@ -51,7 +60,7 @@ letting a river cut its own outlet.
 A better-looking lake map can conceal a river problem. On Earth,
 lowering selected river crossings reduced the wet area outside the
 reference lakes from 13.29 to 5.09 million km² compared with adding
-lake depths alone. Near the Nile, modeled flow jumped from 1,820 to
+lake depths alone. Near the Nile, modeled flow jumped from 1,822 to
 13,248 m³/s against a reference of 3,569.
 
 On generated terrain, using existing beds alone increased lake area
@@ -156,11 +165,20 @@ under one [shared budget](0024/diagnosis.md#run-budget). None has run.
       Every known debit, receipt and residual survives, including
       incorrect native transfers. Missing or duplicating one fails.
 - [ ] **P1-parity.** Compare paired runs with and without the capture tool.
-      Require identical state, caches, random sequence and saves. Meet the [runtime limits](0024/reporting.md#runtime-and-storage)
+      Require identical state, caches, random sequence and saves. Report [capture cost](0024/reporting.md#runtime-and-storage)
       on the [timing sample](0024/diagnosis.md#timing-sample).
 - [ ] **P1-coverage.** Resolve at least 90% of [candidate transfer volume](0024/diagnosis.md#destination-coverage)
-      as verified or proven blocked in each cohort on each schedule.
+      as verified or proven blocked. Require this across each group of
+      seven worlds and in at least six individually, on both schedules.
+      At least 90% of sending basins must also meet that standard.
       Show unresolved, blocked and artificially disposed volumes separately.
+
+**If the full report falls short**, stop at the last demonstrated
+result and seek approval for that narrower release. Exact replay,
+accounts and parity come first. Add the first divergent transfer
+only after reproducing native routes on the routing fixtures. Reserve
+physical conclusions for verified transfers after coverage passes.
+A failure of replay or parity rules out all three releases.
 
 ## Falsification criteria
 
@@ -168,14 +186,15 @@ under one [shared budget](0024/diagnosis.md#run-budget). None has run.
 |---|---|
 | An entry vanishes despite equal totals, or replay differs from the original | Reject the report and locate the first divergence. |
 | The report matches the original but a recipient violates the routing rule | File a model defect with the first wrong transfer. Keep the evidence. |
-| Coverage is below 90% or cannot be bounded | Publish the diagnostic log and limits. Withhold a general conclusion. |
+| Any coverage floor fails or cannot be bounded | Publish the diagnostic log and limits. Withhold a general conclusion. |
 | All verified destinations agree with the independent reconstruction | Rule out a mismatch only for the verified transfers. A basin-wide claim needs complete evidence with no blocked or unresolved transfers. |
 
-Return to the two pits. Follow one outlet in the two runs until
-their records first diverge. Did the supply dry up? Did the sill
-rise? Did the river turn toward a different basin? The report
-should show the first step where the answers differ and how much
-water took each route. If the evidence ends at the rim, say so.
+Phase 1 tests whether watching a river leaves its course unchanged.
+The [later routing comparison](0024/diagnosis.md#geometry-and-receivers)
+could take us back to the two pits. Follow one outlet in the original
+and fitted runs until their records first diverge. Did the supply
+dry up? Did the sill rise? Or did the river take a different turn
+hundreds of kilometres upstream?
 
 ## Work carried forward
 
