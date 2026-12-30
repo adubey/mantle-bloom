@@ -1,0 +1,125 @@
+{
+ "protocol": "RFC0023-Stage2b-k-suction-ref-v1",
+ "target_rms_x1_cm_per_yr": 3.873643367485177,
+ "target_rms_x1_rad_per_yr": 6.080118297732188e-09,
+ "k_suction_ref_rad_yr_per_n": 1.2847832592769849e-28,
+ "pooled_unit_rms_rad_per_yr": 4.732407784604689e+19,
+ "elapsed_s": 34.87,
+ "recipe": {
+  "seeds_file": "analysis/issue958/development-seeds.json",
+  "n_seeds": 20,
+  "t_myr": 0.0,
+  "node_density": 1.0,
+  "slab_f_seed": 0.2,
+  "slab_attached_flow": "split",
+  "z_pull_m": 212000.0,
+  "z_att_m": 1000000.0,
+  "f0_rad": 0.4,
+  "settings_file": "analysis/issue1170/settings.json",
+  "setting": "flow4-brake0.5",
+  "age_force_column": true,
+  "plates_only": true
+ },
+ "per_seed": [
+  {
+   "seed": 106533960,
+   "sources": 1998,
+   "unit_rms_rad_yr": 6.110050863400707e+19
+  },
+  {
+   "seed": 146046339,
+   "sources": 2093,
+   "unit_rms_rad_yr": 8.055585280804933e+19
+  },
+  {
+   "seed": 487506346,
+   "sources": 980,
+   "unit_rms_rad_yr": 3.9392526803323896e+19
+  },
+  {
+   "seed": 494568917,
+   "sources": 1025,
+   "unit_rms_rad_yr": 4.190948720691098e+19
+  },
+  {
+   "seed": 591453549,
+   "sources": 1510,
+   "unit_rms_rad_yr": 5.753242816167544e+19
+  },
+  {
+   "seed": 600370317,
+   "sources": 254,
+   "unit_rms_rad_yr": 1.9409424850131485e+19
+  },
+  {
+   "seed": 604997962,
+   "sources": 1218,
+   "unit_rms_rad_yr": 5.300615510851899e+19
+  },
+  {
+   "seed": 704718994,
+   "sources": 1542,
+   "unit_rms_rad_yr": 5.369624307969258e+19
+  },
+  {
+   "seed": 763144949,
+   "sources": 1426,
+   "unit_rms_rad_yr": 5.357441629293443e+19
+  },
+  {
+   "seed": 870996356,
+   "sources": 1331,
+   "unit_rms_rad_yr": 5.059728807655402e+19
+  },
+  {
+   "seed": 954941394,
+   "sources": 834,
+   "unit_rms_rad_yr": 3.4424837224058495e+19
+  },
+  {
+   "seed": 969845080,
+   "sources": 827,
+   "unit_rms_rad_yr": 4.077574660083769e+19
+  },
+  {
+   "seed": 1097624328,
+   "sources": 661,
+   "unit_rms_rad_yr": 3.5973274245408956e+19
+  },
+  {
+   "seed": 1097710202,
+   "sources": 1039,
+   "unit_rms_rad_yr": 4.508851624929634e+19
+  },
+  {
+   "seed": 1397817354,
+   "sources": 334,
+   "unit_rms_rad_yr": 2.276994907077003e+19
+  },
+  {
+   "seed": 1439649077,
+   "sources": 1459,
+   "unit_rms_rad_yr": 5.479752991190413e+19
+  },
+  {
+   "seed": 1629738962,
+   "sources": 1396,
+   "unit_rms_rad_yr": 5.1585106045384606e+19
+  },
+  {
+   "seed": 1630166320,
+   "sources": 757,
+   "unit_rms_rad_yr": 3.724988064921641e+19
+  },
+  {
+   "seed": 1643146570,
+   "sources": 1179,
+   "unit_rms_rad_yr": 4.638978792665612e+19
+  },
+  {
+   "seed": 1854897345,
+   "sources": 472,
+   "unit_rms_rad_yr": 2.3539616863155556e+19
+  }
+ ]
+}

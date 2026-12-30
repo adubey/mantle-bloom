@@ -33,7 +33,7 @@ if str(BACKEND_DIR) not in sys.path:
 
 import numpy as np  # noqa: E402
 
-from app import mantle, render_image, stats
+from app import mantle, node_sampling, planet, render_image, stats
 from app.hydroclimate import biomes  # noqa: E402
 from app.elevation_lines import line_spacing_rad  # noqa: E402
 from app import lithosphere  # noqa: E402
@@ -209,14 +209,17 @@ def _plains_fraction_of_world(world: World) -> float | None:
     MOUNTAIN_RELIEF_THRESHOLD_M -- i.e. the exact "Plains & Plateaus" legend toggle's own
     definition, reused rather than reinvented so this stat means the same thing here as it does
     on screen. None for a degenerate empty-world edge case (never expected in practice)."""
-    cloud = render_image._node_cloud_and_tree(world)
+    cloud = render_image._render_nodes(world)
     if cloud is None:
         return None
-    all_points, all_elevation, _all_owner, tree = cloud
+    all_points, all_elevation, _all_owner = cloud
     n = len(all_points)
     if n == 0:
         return None
-    codes = render_image._classify_terrain_relief(all_points, all_elevation, tree, world.sea_level_m)
+    tree = node_sampling.neighborhood(world, all_points)
+    codes = render_image._classify_terrain_relief(
+        all_points, all_elevation, tree, world.sea_level_m, planet_radius_m=planet.radius_m(world),
+    )
     return float(np.count_nonzero(codes == render_image._TERRAIN_PLAINS_PLATEAU)) / n
 
 
@@ -229,6 +232,8 @@ def compute_outcome_stats(world: World) -> dict:
     same as the live app's own Stats panel vs. Elevation-view legend never are either."""
     snapshot = stats.compute_stats(world)
     land_fraction = snapshot["land_fraction"]
+    if land_fraction is None:
+        raise RuntimeError("the sweep's land and ice outcomes need a world that simulates climate (#1295)")
     # biomes.BIOME_NAMES holds display names ("Ice Cap"), not the Koppen letter code -- look the
     # key up via biomes.ICE_CAP rather than hardcoding "EF" (confirmed by hand this actually
     # matters: a first pass of this sweep silently read 0.0 for every one of 660 records because

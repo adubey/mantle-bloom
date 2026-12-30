@@ -32,13 +32,14 @@ onto that plate's lattice by exact area:
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import TYPE_CHECKING
 
 import numpy as np
 from scipy.spatial import cKDTree
 
-from . import cratons, geometry, lithosphere, rheology
+from . import volcano_sources
+from . import cratons, geometry, lithosphere, terranes
 from .elevation_lines import CRUST_TYPE_CONTINENTAL, CRUST_TYPE_INHERIT, CRUST_TYPE_OCEANIC
 from .lithosphere_plate import SUTURE_ACCRETION_MAX_HC_M
 from .surface_fields import CRATON_UNFORMED_YEARS, SURFACE_FIELDS, RemapClass, majority_history
@@ -98,7 +99,7 @@ def subsample_cells(plate: "PlateWithSparseQuadPatch", per_side: int) -> tuple[n
     active cell, on the plate's own lattice. Each cell's sub-cell areas are normalised to sum
     to its `node_areas_m2` exactly, so any partition of the sub-cells partitions the plate's
     area (and hence its volume) with no residual beyond floating-point summation."""
-    from .sparse_quad_patch import PLANET_RADIUS_M, cell_areas_sr, lattice_points, unpack_cell_keys
+    from .sparse_quad_patch import cell_areas_sr, lattice_points, unpack_cell_keys
 
     face, level, i, j = unpack_cell_keys(plate.cell_keys)
     count = per_side * per_side
@@ -114,7 +115,7 @@ def subsample_cells(plate: "PlateWithSparseQuadPatch", per_side: int) -> tuple[n
         at = sub_level == lev
         resolution = plate.cells_per_edge * (1 << int(lev)) * per_side
         local[at] = lattice_points(sub_face[at], sub_i[at] + 0.5, sub_j[at] + 0.5, resolution)
-        area[at] = cell_areas_sr(sub_i[at], sub_j[at], resolution) * PLANET_RADIUS_M**2
+        area[at] = cell_areas_sr(sub_i[at], sub_j[at], resolution) * plate.planet_radius_m**2
     area *= (plate.node_areas_m2() / np.bincount(source, weights=area, minlength=len(face)))[source]
     return source, local, area
 
@@ -202,6 +203,7 @@ def _place_craton_on_new_cells(
     target_area: np.ndarray,
     hc_new_values: np.ndarray,
     added: np.ndarray,
+    cap_hc: float = SUTURE_ACCRETION_MAX_HC_M,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Keep craton local on new cells; use host-column headroom for any orphaned share."""
     n = len(target_area)
@@ -219,7 +221,7 @@ def _place_craton_on_new_cells(
     host_hc = np.clip(
         hc_new_values,
         lithosphere.MIN_CRUSTAL_THICKNESS_M,
-        SUTURE_ACCRETION_MAX_HC_M,
+        float(cap_hc),
     )
     new_values = np.minimum(craton_mean * hc_ratio, host_hc)
     owed = float(np.sum(craton_volume[is_new])) + float(np.sum((values * sub_area)[orphan]))
@@ -240,6 +242,49 @@ def _place_craton_on_new_cells(
     return new_values, added
 
 
+def _date_new_plateau(
+    moments: np.ndarray,
+    plateau: np.ndarray,
+    extensive: Callable[[np.ndarray], tuple[np.ndarray, np.ndarray]],
+    sub_area: np.ndarray,
+    target: np.ndarray,
+    orphan: np.ndarray,
+    is_new: np.ndarray,
+    target_area: np.ndarray,
+) -> tuple[np.ndarray, np.ndarray]:
+    """`extensive` for the plateau's emplacement moment (issue #838). Restoring the moment
+    by its own ratio could date a partly covered cell later than any contributor. Instead
+    each new cell takes its own mapped material, and the coverage it is topped up by comes
+    from the other cells and the orphans at their mixed time."""
+    mapped_new = ~orphan & is_new[target]
+    volume = np.bincount(target[mapped_new], weights=(plateau * sub_area)[mapped_new], minlength=len(is_new))[is_new]
+    if not np.any(volume > 0.0):  # `extensive` stacked both on the same nearest cells
+        return extensive(moments)
+    # Existing cells take only their own sub-cells; the orphans are dated onto the new
+    # cells below. `extensive` would choose its branch from the moment, which is zero for
+    # material dated 0, and count the orphans twice.
+    mapped = np.bincount(target[~orphan], weights=(moments * sub_area)[~orphan], minlength=len(is_new))
+    added = np.where(is_new, 0.0, mapped) / target_area
+    new_moments = np.zeros(len(is_new))
+    moment = np.bincount(target[mapped_new], weights=(moments * sub_area)[mapped_new], minlength=len(is_new))[is_new]
+    new_plateau, _ = extensive(plateau)
+    dated, _, _ = terranes.allocate_buoyant_moment(
+        np.append(volume, np.sum((plateau * sub_area)[orphan])),
+        np.append(moment, np.sum((moments * sub_area)[orphan])),
+        new_plateau[is_new] * target_area[is_new],
+        np.arange(len(volume)),
+    )
+    new_moments[is_new] = dated / target_area[is_new]
+    return new_moments, added
+
+
+def _transfer_fields(plate, names):
+    fields = {name: plate.collect(name) for name in names}
+    if "volcano_sources" in fields:
+        fields["volcano_sources"] = volcano_sources.history(fields)
+    return fields
+
+
 def _transfer(
     keep: "PlateWithSparseQuadPatch",
     absorb: "PlateWithSparseQuadPatch",
@@ -248,6 +293,11 @@ def _transfer(
 ) -> np.ndarray:
     """Remap `absorb` onto `keep` in place and return welded cells: those stacked at the
     suture and those the stacking overflow was placed on (`merge` marks them as belt)."""
+    gravity = float(getattr(keep, "surface_gravity_m_s2", lithosphere.GRAVITY_M_S2))
+    scale = lithosphere.crust_cap_gravity_scale(gravity)
+    cap_hc = SUTURE_ACCRETION_MAX_HC_M * scale
+    cap_hm = lithosphere.MAX_MANTLE_LITHOSPHERE_THICKNESS_M * scale
+    max_z = lithosphere.max_elevation_m(gravity)
     source, absorb_local, sub_area = subsample_cells(absorb, MERGE_REMAP_SUBSAMPLES)
     sub_world = geometry.to_world(absorb.frame, absorb_local)
     sub_local = geometry.to_local(keep.frame, sub_world)
@@ -264,7 +314,7 @@ def _transfer(
         chosen[at[_on_other_plates(keep, absorb, cell_keys[at], other_points_xyz, other_plates)]] = False
 
     old_keys = keep.cell_keys.copy()
-    old_fields = {name: keep.collect(name) for name in _materialised(keep, absorb)}
+    old_fields = _transfer_fields(keep, _materialised(keep, absorb))
     inserted = keep.insert_cells(cell_keys[chosen])
     new_keys = cell_keys[chosen][inserted]
 
@@ -286,7 +336,7 @@ def _transfer(
     target_area = keep.node_areas_m2()
     mapped_area = np.bincount(target[mapped], weights=sub_area[mapped], minlength=n)
 
-    absorb_fields = {name: absorb.collect(name) for name in old_fields}
+    absorb_fields = _transfer_fields(absorb, old_fields)
     absorb_fields["crust_type_code"] = _relative_codes(
         _explicit_codes(absorb_fields["crust_type_code"], absorb.crust_type), keep.crust_type
     )
@@ -341,9 +391,15 @@ def _transfer(
             target_area,
             hc_new_values,
             added,
+            cap_hc=cap_hc,
         )
 
-    extensive_remappers = {"craton_crust_m": extensive_craton}
+    extensive_remappers = {
+        "craton_crust_m": extensive_craton,
+        "buoyant_crust_time_m_yr": lambda values: _date_new_plateau(
+            values, absorb_fields["plateau_crust_m"][source], extensive, sub_area, target, orphan, is_new, target_area
+        ),
+    }
 
     # Existing cells that take in absorbed sub-cells (the suture) combine both plates' values
     # by each field's remap class, with the survivor's own value weighted by its cell area;
@@ -380,9 +436,8 @@ def _transfer(
         elif spec.remap_class == RemapClass.MAJORITY_HISTORY:
             voted = majority_history(target[mapped], values[mapped], sub_area[mapped], n, spec.sentinel, own, own_weight)
             merged[receiving] = voted[receiving]
-        elif spec.remap_class == RemapClass.BOOLEAN_PROVENANCE:
-            absorbed = summed(values.astype(float), np.ones(len(values))) > 0.0
-            merged[receiving] = ((~is_new & own.astype(bool)) | absorbed)[receiving]
+        elif spec.remap_class in (RemapClass.BITSET, RemapClass.BOOLEAN_PROVENANCE):
+            np.bitwise_or.at(merged, target[mapped], values[mapped])
         elif spec.remap_class == RemapClass.CATEGORICAL:
             # Composition votes by crust volume -- a stacked column's density follows the
             # crust that makes it up; other categories by area. Ties keep the survivor's.
@@ -418,12 +473,12 @@ def _transfer(
     hc, hm = out["crustal_thickness_m"], out["mantle_lithosphere_thickness_m"]
     uncapped_hc = hc.copy()
     stacked = ~is_new & ((hc != old_hc) | (hm != old_hm))
-    hc[stacked] = np.maximum(old_hc[stacked], np.minimum(hc[stacked], SUTURE_ACCRETION_MAX_HC_M))
-    hm[stacked] = np.maximum(old_hm[stacked], np.minimum(hm[stacked], lithosphere.MAX_MANTLE_LITHOSPHERE_THICKNESS_M))
+    hc[stacked] = np.maximum(old_hc[stacked], np.minimum(hc[stacked], cap_hc))
+    hm[stacked] = np.maximum(old_hm[stacked], np.minimum(hm[stacked], cap_hm))
     # New cells are held to both caps: `extensive`'s restoring ratio can lift a column the
     # absorbed plate held at a cap past it, or lower one held at a floor below it (issue #256).
-    hc[is_new] = np.clip(hc[is_new], lithosphere.MIN_CRUSTAL_THICKNESS_M, SUTURE_ACCRETION_MAX_HC_M)
-    hm[is_new] = np.clip(hm[is_new], lithosphere.MIN_MANTLE_LITHOSPHERE_THICKNESS_M, lithosphere.MAX_MANTLE_LITHOSPHERE_THICKNESS_M)
+    hc[is_new] = np.clip(hc[is_new], lithosphere.MIN_CRUSTAL_THICKNESS_M, cap_hc)
+    hm[is_new] = np.clip(hm[is_new], lithosphere.MIN_MANTLE_LITHOSPHERE_THICKNESS_M, cap_hm)
     overflow = np.where(stacked | is_new, np.maximum(uncapped_hc - hc, 0.0), 0.0)
     spread = _place_stacking_overflow(keep, out, overflow, target_area)
 
@@ -434,15 +489,20 @@ def _transfer(
         absorb.collect("crustal_thickness_m"),
         absorb.collect("mantle_lithosphere_thickness_m"),
         lithosphere.node_crust_density(absorb.collect("crust_type_code"), absorb.crust_type),
+        max_elevation_m=max_z,
     )
     own_residual = own_values("elevation") - lithosphere.isostatic_elevation(
-        old_hc, old_hm, lithosphere.node_crust_density(own_values("crust_type_code"), keep.crust_type)
+        old_hc, old_hm, lithosphere.node_crust_density(own_values("crust_type_code"), keep.crust_type),
+        max_elevation_m=max_z,
     )
     total = own_weight + mapped_area
     residual = (own_weight * own_residual + summed(absorb_residual[source], sub_area)) / np.where(total > 0.0, total, 1.0)
     changed = receiving | stacked | spread
     elevation = out["elevation"]
-    elevation[changed] = rheology.clip_elevation_bounds(lithosphere.isostatic_elevation(hc, hm, density) + residual)[changed]
+    elevation[changed] = np.clip(
+        lithosphere.isostatic_elevation(hc, hm, density, max_elevation_m=max_z) + residual,
+        lithosphere.MIN_ELEVATION_M, max_z,
+    )[changed]
     out["elevation"] = elevation
     # After the overflow placement, which can carry craton onto cells the vote marked.
     cratons.keep_belts_off_cratons(out)
@@ -485,6 +545,8 @@ def _place_stacking_overflow(
     from . import quad_tectonics
     from .elevation_lines import effective_is_continental_from_codes
 
+    gravity = float(getattr(keep, "surface_gravity_m_s2", lithosphere.GRAVITY_M_S2))
+    cap_hc = SUTURE_ACCRETION_MAX_HC_M * lithosphere.crust_cap_gravity_scale(gravity)
     hc = out["crustal_thickness_m"]
     material = out["continental_material_m"]
     continental = effective_is_continental_from_codes(out["crust_type_code"], keep.crust_type == "continental")
@@ -528,7 +590,7 @@ def _place_stacking_overflow(
         front,
         continental if np.any(continental) else np.ones(len(hc), dtype=bool),
         volume,
-        SUTURE_ACCRETION_MAX_HC_M,
+        cap_hc,
         None,
         None,
     )
@@ -565,6 +627,9 @@ def _materialised(keep: "PlateWithSparseQuadPatch", absorb: "PlateWithSparseQuad
     writes -- a field neither plate has touched stays at its registry default for free."""
     names = set(keep._fields) | set(absorb._fields)
     names |= {"elevation", "crustal_thickness_m", "mantle_lithosphere_thickness_m", "crust_type_code"}
+    buoyant = {"plateau_crust_m", "buoyant_crust_time_m_yr"}
+    if names & buoyant:
+        names |= buoyant  # the remap dates one from the other (issue #838)
     return sorted(names)
 
 
@@ -577,11 +642,11 @@ def _relative_codes(explicit: np.ndarray, crust_type: str) -> np.ndarray:
 
 def _cell_areas_m2(plate: "PlateWithSparseQuadPatch", keys: np.ndarray) -> np.ndarray:
     """Exact area of each (not necessarily active) cell of `plate`'s lattice."""
-    from .sparse_quad_patch import PLANET_RADIUS_M, cell_areas_sr, unpack_cell_keys
+    from .sparse_quad_patch import cell_areas_sr, unpack_cell_keys
 
     _, level, i, j = unpack_cell_keys(keys)
     areas = np.zeros(len(keys))
     for lev in np.unique(level):
         at = level == lev
         areas[at] = cell_areas_sr(i[at], j[at], plate.cells_per_edge * (1 << int(lev)))
-    return areas * PLANET_RADIUS_M**2
+    return areas * plate.planet_radius_m**2

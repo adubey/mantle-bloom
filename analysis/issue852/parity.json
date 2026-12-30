@@ -1,0 +1,162 @@
+{
+ "997271774": {
+  "baseline": {
+   "warm_sha256": "350878a22cd7dfe000d2a9ff87b640d5eea85543bef26e58239da34b3849ac88",
+   "peak_gb": 1.532051456,
+   "depth_sha256": "addbe5e870d1153bda3db9933edf59fcd161f8deffca0cec94e8201565048ef2",
+   "areas_sha256": "ca9145c5b6d8c87aedbf4973151dfb7b5b5f8d80041d957b50872424ce9e31d9",
+   "years": 100000,
+   "wall_s": 34.76508974999888,
+   "sea_m": -482.4399437645785,
+   "ledger": {
+    "opening_m3": 5468738739565634.0,
+    "accumulation_m3": 6.153403479696703e+18,
+    "surface_melt_m3": 5.62148902643776e+18,
+    "basal_melt_m3": 1.4638736612072506e+17,
+    "calved_m3": 4.993224876641505e+16,
+    "overflow_m3": 177994812620546.66,
+    "closing_m3": 3.4028631691763354e+17,
+    "snow_melted_m3": 1.0676176197058029e+18,
+    "capped_m3": 599272125833746.6,
+    "capped_nodes": 1456,
+    "lake_cap_transfer_m3": 6744720764.942883
+   },
+   "frozen": {
+    "land_m3": 2.80409163008869e+18,
+    "ocean_retained_m3": 1.6436128882361872e+17,
+    "retained_m3": 1.986331876305985e+18,
+    "bare_melted_m3": 9.821210426063218e+17
+   },
+   "refused": 0,
+   "residual_m3": 1536.0,
+   "integrated_m3": 3.4028631691763354e+17,
+   "min_depth_m": 0.0,
+   "min_flux": 0.0,
+   "fields_checked": true,
+   "holds": [],
+   "substeps": 228,
+   "held_years": 0.0,
+   "settled": false,
+   "nodes": 132249
+  },
+  "candidate": {
+   "warm_sha256": "350878a22cd7dfe000d2a9ff87b640d5eea85543bef26e58239da34b3849ac88",
+   "peak_gb": 1.590657024,
+   "depth_sha256": "addbe5e870d1153bda3db9933edf59fcd161f8deffca0cec94e8201565048ef2",
+   "areas_sha256": "ca9145c5b6d8c87aedbf4973151dfb7b5b5f8d80041d957b50872424ce9e31d9",
+   "years": 100000,
+   "wall_s": 35.08999841600598,
+   "sea_m": -482.4399437645785,
+   "ledger": {
+    "opening_m3": 5468738739565634.0,
+    "accumulation_m3": 6.153403479696703e+18,
+    "surface_melt_m3": 5.62148902643776e+18,
+    "basal_melt_m3": 1.4638736612072506e+17,
+    "calved_m3": 4.993224876641505e+16,
+    "overflow_m3": 177994812620546.66,
+    "closing_m3": 3.4028631691763354e+17,
+    "snow_melted_m3": 1.0676176197058029e+18,
+    "capped_m3": 599272125833746.6,
+    "capped_nodes": 1456,
+    "lake_cap_transfer_m3": 6744720764.942883
+   },
+   "frozen": {
+    "land_m3": 2.80409163008869e+18,
+    "ocean_retained_m3": 1.6436128882361872e+17,
+    "retained_m3": 1.986331876305985e+18,
+    "bare_melted_m3": 9.821210426063218e+17
+   },
+   "refused": 0,
+   "residual_m3": 1536.0,
+   "integrated_m3": 3.4028631691763354e+17,
+   "min_depth_m": 0.0,
+   "min_flux": 0.0,
+   "fields_checked": true,
+   "holds": [],
+   "substeps": 228,
+   "held_years": 0.0,
+   "settled": false,
+   "nodes": 132249
+  }
+ },
+ "910211954": {
+  "baseline": {
+   "warm_sha256": "00726a31dd38f65deebe7973baafe435962a4348fce04590bc25cf6e9f0630e9",
+   "peak_gb": 1.850753024,
+   "depth_sha256": "42dbac57a2429ac91e74dd9b46b26eb5cc78ae9e8d56efaacfbf56da79ff214a",
+   "areas_sha256": "f9acb2476d0bd2b3199af4f66227b6b52ce5321f9af081b9e792238c147f207a",
+   "years": 100000,
+   "wall_s": 35.71041054200032,
+   "sea_m": -777.5774811483232,
+   "ledger": {
+    "opening_m3": 7.3345716147371e+16,
+    "accumulation_m3": 6.533343910469318e+18,
+    "surface_melt_m3": 6.227632820805717e+18,
+    "basal_melt_m3": 3.228966344069665e+17,
+    "calved_m3": 5441575782678521.0,
+    "overflow_m3": 18205863623269.59,
+    "closing_m3": 4.710676554557175e+16,
+    "snow_melted_m3": 1.273547412360317e+18,
+    "capped_m3": 3593641524343063.5,
+    "capped_nodes": 7,
+    "lake_cap_transfer_m3": 17312208618.780735
+   },
+   "frozen": {
+    "land_m3": 7.181104445393261e+18,
+    "ocean_retained_m3": 1.8163861411321164e+16,
+    "retained_m3": 5.997654222257061e+18,
+    "bare_melted_m3": 1.2016140845475195e+18
+   },
+   "refused": 0,
+   "residual_m3": -2592.0,
+   "integrated_m3": 4.710676554557174e+16,
+   "min_depth_m": 0.0,
+   "min_flux": 0.0,
+   "fields_checked": true,
+   "holds": [],
+   "substeps": 213,
+   "held_years": 0.0,
+   "settled": false,
+   "nodes": 133041
+  },
+  "candidate": {
+   "warm_sha256": "00726a31dd38f65deebe7973baafe435962a4348fce04590bc25cf6e9f0630e9",
+   "peak_gb": 1.298530304,
+   "depth_sha256": "42dbac57a2429ac91e74dd9b46b26eb5cc78ae9e8d56efaacfbf56da79ff214a",
+   "areas_sha256": "f9acb2476d0bd2b3199af4f66227b6b52ce5321f9af081b9e792238c147f207a",
+   "years": 100000,
+   "wall_s": 37.175851708001574,
+   "sea_m": -777.5774811483232,
+   "ledger": {
+    "opening_m3": 7.3345716147371e+16,
+    "accumulation_m3": 6.533343910469318e+18,
+    "surface_melt_m3": 6.227632820805717e+18,
+    "basal_melt_m3": 3.228966344069665e+17,
+    "calved_m3": 5441575782678521.0,
+    "overflow_m3": 18205863623269.59,
+    "closing_m3": 4.710676554557175e+16,
+    "snow_melted_m3": 1.273547412360317e+18,
+    "capped_m3": 3593641524343063.5,
+    "capped_nodes": 7,
+    "lake_cap_transfer_m3": 17312208618.780735
+   },
+   "frozen": {
+    "land_m3": 7.181104445393261e+18,
+    "ocean_retained_m3": 1.8163861411321164e+16,
+    "retained_m3": 5.997654222257061e+18,
+    "bare_melted_m3": 1.2016140845475195e+18
+   },
+   "refused": 0,
+   "residual_m3": -2592.0,
+   "integrated_m3": 4.710676554557174e+16,
+   "min_depth_m": 0.0,
+   "min_flux": 0.0,
+   "fields_checked": true,
+   "holds": [],
+   "substeps": 213,
+   "held_years": 0.0,
+   "settled": false,
+   "nodes": 133041
+  }
+ }
+}

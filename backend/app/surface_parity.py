@@ -49,6 +49,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterator
 
+from .compute_threads import QUERY_WORKERS
+
 import numpy as np
 from scipy.spatial import cKDTree
 
@@ -61,12 +63,13 @@ from . import (
     lithosphere,
     magma_transport,
     merge_split,
+    node_sampling,
     persistence,
     plates as plates_mod,
     torque,
     world as world_mod,
 )
-from .hydroclimate import erosion, eustasy, geology, hydrology, stranded_basins, volcanism
+from .hydroclimate import erosion, eustasy, geology, stranded_basin_tracking, volcanism
 from .elevation_lines import PLANET_RADIUS_KM, line_spacing_rad
 from .plates import Plate
 from .spatial_index import SpatialIndex
@@ -212,12 +215,13 @@ def live_plates(world) -> list[Plate]:
     return [p for p in world.plates if p.node_count() > 0]
 
 
-def state_hash(world) -> str:
+def state_hash(world, *, exclude: tuple[str, ...] | set[str] | frozenset[str] = ()) -> str:
     """SHA-256 of the world's authoritative plate state (frames, rotation, local node set and
-    every surface field) plus sea level and age. Derived caches never contribute."""
+    every surface field not in `exclude`) plus sea level and age. Derived caches never contribute."""
     digest = hashlib.sha256()
     digest.update(np.float64([world.elapsed_years, world.sea_level_m]).tobytes())
-    names = tuple(sorted(SURFACE_FIELDS))
+    excluded = set(exclude)
+    names = tuple(sorted(name for name in SURFACE_FIELDS if name not in excluded))
     for plate in sorted(world.plates, key=lambda p: p.plate_id):
         digest.update(np.int64([plate.plate_id, plate.node_count()]).tobytes())
         digest.update(plate.crust_type.encode())
@@ -250,7 +254,7 @@ _PHASES = (
     (erosion, "apply_erosion", "climate_erosion_hydrology"),
     (volcanism, "apply_volcanic_activity", "volcanism"),
     (geology, "apply_resource_formation", "resource_formation"),
-    (stranded_basins, "reconcile_world_tracks", "stranded_basins"),
+    (stranded_basin_tracking, "reconcile_world_tracks", "stranded_basins"),
     (eustasy, "update_sea_level", "sea_level"),
     (world_mod.World, "record_stats", "record_stats"),
 )
@@ -264,10 +268,10 @@ _PLATE_INDEXES = (
     (PlateWithSparseQuadPatch, "_neighbour_indices", "_adjacency_cache", "quad_adjacency"),
     (PlateWithSparseQuadPatch, "_local_boundary_loops", "_local_loops_cache", "quad_boundary_loops"),
 )
-# Module-level world caches: modules that import the helper by name are patched too.
+# Count at the provider boundary so plate delegates and direct calls count once (#1374).
 _WORLD_INDEXES = (
-    ("cached_node_position_tree", "node_position_tree_cache", "world_node_kdtree", (plates_mod, hydrology)),
-    ("cached_node_healpix_index", "node_healpix_index_cache", "world_node_healpix", (plates_mod,)),
+    ("cached_node_position_tree", "node_position_tree_cache", "world_node_kdtree"),
+    ("cached_node_healpix_index", "node_healpix_index_cache", "world_node_healpix"),
 )
 
 
@@ -353,16 +357,16 @@ class Instrumentation:
         instrumentation = self
 
         @functools.wraps(original)
-        def counted(world, points, *args, **kwargs):
-            if world is not None and getattr(world, cache_attr, None) is not None:
-                instrumentation.index_hits[name] += 1
-                return original(world, points, *args, **kwargs)
+        def counted(cache, points, *args, **kwargs):
+            before = getattr(cache, cache_attr, None)
             started = time.perf_counter()
-            try:
-                return original(world, points, *args, **kwargs)
-            finally:
+            index = original(cache, points, *args, **kwargs)
+            if before is not None and before is getattr(cache, cache_attr):
+                instrumentation.index_hits[name] += 1
+            else:
                 instrumentation.index_builds[name] += 1
                 instrumentation.index_build_seconds[name] += time.perf_counter() - started
+            return index
 
         return counted
 
@@ -379,10 +383,9 @@ class Instrumentation:
                 patch(owner, attribute, self._timed(getattr(owner, attribute), bucket))
             for owner, method, cache_attr, name in _PLATE_INDEXES:
                 patch(owner, method, self._counted_method(getattr(owner, method), cache_attr, name))
-            for function, cache_attr, name, modules in _WORLD_INDEXES:
-                counted = self._counted_world(getattr(plates_mod, function), cache_attr, name)
-                for module in modules:
-                    patch(module, function, counted)
+            for function, cache_attr, name in _WORLD_INDEXES:
+                counted = self._counted_world(getattr(node_sampling, function), cache_attr, name)
+                patch(node_sampling, function, counted)
             yield self
         finally:
             for owner, attribute, original in reversed(patches):
@@ -544,10 +547,11 @@ def _field_problems(plate: Plate) -> tuple[list[str], list[str]]:
             problems.append(f"{label}: non-finite values")
     if not np.all(nodes.area_m2 > 0):
         problems.append(f"area_m2: {int(np.count_nonzero(nodes.area_m2 <= 0))} non-positive areas")
+    gravity = float(getattr(plate, "surface_gravity_m_s2", lithosphere.GRAVITY_M_S2))
     bounds = (
-        ("elevation", elevation_lines.MIN_ELEVATION_M, elevation_lines.MAX_ELEVATION_M),
-        ("crustal_thickness_m", lithosphere.MIN_CRUSTAL_THICKNESS_M, lithosphere.MAX_CRUSTAL_THICKNESS_M),
-        ("mantle_lithosphere_thickness_m", lithosphere.MIN_MANTLE_LITHOSPHERE_THICKNESS_M, lithosphere.MAX_MANTLE_LITHOSPHERE_THICKNESS_M),
+        ("elevation", elevation_lines.MIN_ELEVATION_M, lithosphere.max_elevation_m(gravity)),
+        ("crustal_thickness_m", lithosphere.MIN_CRUSTAL_THICKNESS_M, lithosphere.max_crustal_thickness_m(gravity)),
+        ("mantle_lithosphere_thickness_m", lithosphere.MIN_MANTLE_LITHOSPHERE_THICKNESS_M, lithosphere.max_mantle_lithosphere_thickness_m(gravity)),
     )
     for name, low, high in bounds:
         values = nodes.fields[name]
@@ -729,8 +733,9 @@ def totals(world) -> dict:
         return {"plates": len(world.plates), "nodes": 0}
     elevation, area, hc, hm, continental = map(np.concatenate, (elevation, area, hc, hm, continental))
     land = elevation > world.sea_level_m
-    sphere_m2 = 4.0 * np.pi * (PLANET_RADIUS_KM * 1000.0) ** 2
-    spacing_m = line_spacing_rad(world.node_density) * PLANET_RADIUS_KM * 1000.0
+    radius_km = float(getattr(world, "planet_radius_km", PLANET_RADIUS_KM))
+    sphere_m2 = 4.0 * np.pi * (radius_km * 1000.0) ** 2
+    spacing_m = line_spacing_rad(world.node_density) * radius_km * 1000.0
     return {
         "plates": len(world.plates),
         "live_plates": len(live_plates(world)),
@@ -761,7 +766,7 @@ def coverage(world, sample: np.ndarray, node_tree: cKDTree | None) -> dict:
     uncovered = count == 0
     void = np.zeros(len(sample), dtype=bool)
     if node_tree is not None and np.any(uncovered):
-        distance, _ = node_tree.query(sample[uncovered], workers=-1)
+        distance, _ = node_tree.query(sample[uncovered], workers=QUERY_WORKERS)
         void[uncovered] = distance > VOID_SPACING * spacing
     inside = total = 0
     for plate in live:
@@ -949,20 +954,23 @@ def index_parity(world, sample: np.ndarray) -> tuple[dict, dict]:
     tree = cKDTree(points)
     timings["kdtree_build_s"] = time.perf_counter() - started
     started = time.perf_counter()
-    distance, nearest = tree.query(sample, workers=-1)
+    distance, nearest = tree.query(sample, workers=QUERY_WORKERS)
     timings["kdtree_query_s"] = time.perf_counter() - started
     timings["kdtree_bytes"] = int(tree.data.nbytes + tree.indices.nbytes)
 
     metrics: dict = {"nodes": int(len(points)), "nearest_distance_spacing": {k: v / spacing for k, v in _percentiles(distance).items()}}
     cached = world.node_position_tree_cache
     if cached is not None and cached[0].shape == points.shape:
-        cached_distance, cached_nearest = cached[1].query(sample, workers=-1)
+        cached_distance, cached_nearest = cached[1].query(sample, workers=QUERY_WORKERS)
         metrics["cached_kdtree_mismatches"] = int(np.count_nonzero((cached_nearest != nearest) & (cached_distance != distance)))
     else:
         metrics["cached_kdtree_mismatches"] = None
 
     started = time.perf_counter()
-    grid = healpix_grid.build(healpix_grid.nside_for_node_count(len(points)))
+    grid = healpix_grid.build(
+        healpix_grid.nside_for_node_count(len(points)),
+        planet_radius_m=float(getattr(world, "planet_radius_km", PLANET_RADIUS_KM)) * 1000.0,
+    )
     timings["healpix_grid_build_s"] = time.perf_counter() - started
     started = time.perf_counter()
     index = healpix_grid.build_node_pixel_index(grid, points)
@@ -979,7 +987,7 @@ def index_parity(world, sample: np.ndarray) -> tuple[dict, dict]:
     wrong_owner = owner[approximate] != owner[nearest]
     wrong_side = (elevation[approximate] > world.sea_level_m) != (elevation[nearest] > world.sea_level_m)
 
-    _, near8 = tree.query(sample, k=min(8, len(points)), workers=-1)
+    _, near8 = tree.query(sample, k=min(8, len(points)), workers=QUERY_WORKERS)
     near8 = near8.reshape(len(sample), -1)
     land8 = elevation[near8] > world.sea_level_m
     owner8 = owner[near8]
@@ -988,7 +996,7 @@ def index_parity(world, sample: np.ndarray) -> tuple[dict, dict]:
     holes = hole_vertices(world)
     near_hole = np.zeros(len(sample), dtype=bool)
     if len(holes):
-        hole_distance, _ = cKDTree(holes).query(sample, workers=-1)
+        hole_distance, _ = cKDTree(holes).query(sample, workers=QUERY_WORKERS)
         near_hole = hole_distance <= CATEGORY_SPACING * spacing
     categories = {
         "all": np.ones(len(sample), dtype=bool),

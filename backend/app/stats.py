@@ -99,8 +99,13 @@ off, it freezes at whatever the world looked like when erosion last ran and sile
 tracking tectonics/eustasy moving the coastline underneath it. `land_fraction_node` is a raw,
 always-fresh `elevation > sea_level_m` node count (like `total_land_area_km2`, immune to the
 staleness, but a *fraction* comparable to `land_fraction` rather than an area) and `land_
-fraction_stale` flags the frozen-cache case explicitly rather than leaving the Stats panel to
-guess. See GitHub issue #121.
+fraction_stale` flags a hydrology cache that wasn't rebuilt this step explicitly rather than
+leaving the Stats panel to guess. See GitHub issue #121.
+
+With `simulate_climate_biomes` off, every grid-derived metric (`land_fraction` and the rest of
+`_grid_stats`) is null instead: any cached grid then describes an earlier plate geometry, so
+reporting it would present a different world as current (#1295). `land_fraction_stale` is false
+there, since nothing is reported; `land_fraction_node` and the node-derived metrics stay exact.
 """
 
 from __future__ import annotations
@@ -109,10 +114,10 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from . import cratons, crust_transfer, lithosphere, mantle, orogeny
+from . import cratons, crust_transfer, lithosphere, mantle, orogeny, planet
 from . import plates as plates_mod
 from .hydroclimate import biomes, climate, hydrology
-from .elevation_lines import PLANET_RADIUS_KM, line_spacing_rad
+from .elevation_lines import line_spacing_rad
 from .world import World
 
 
@@ -204,9 +209,6 @@ def _reconcile_land_ocean(fields: "climate.ClimateFields", sea_level_m: float) -
     return is_ocean, ~is_ocean
 
 
-SPHERE_AREA_M2 = 4.0 * np.pi * (PLANET_RADIUS_KM * 1000.0) ** 2
-
-
 def _node_overlap(world: World) -> dict[int, dict]:
     from .plates import compute_node_overlap
 
@@ -251,11 +253,12 @@ def _overlap_once_totals(world: World) -> dict[str, float]:
         continental = plates_mod.node_is_continental(plate)
         continental_once_m2 = np.where(continental, area_m2 * continental_weights[plate.plate_id], 0.0)
         continental_volume += float(np.dot(plate.collect("crustal_thickness_m"), continental_once_m2))
+    sphere_area = planet.sphere_area_m2(world)
     return {
         "total_land_area_dedup_km2": land_area / 1.0e6,
         "total_continental_crust_volume_dedup_km3": continental_volume / 1.0e9,
-        "plate_overlap_area_fraction": overlapped / SPHERE_AREA_M2,
-        "represented_area_fraction": represented / SPHERE_AREA_M2,
+        "plate_overlap_area_fraction": overlapped / sphere_area,
+        "represented_area_fraction": represented / sphere_area,
     }
 
 
@@ -299,18 +302,42 @@ def _is_water(fields: "climate.ClimateFields", is_ocean: np.ndarray) -> np.ndarr
     return is_ocean | is_lake_or_sea
 
 
-def compute_stats(world: World) -> dict:
-    from . import continental_ledger
+def without_grid_metrics(row: dict | None) -> dict | None:
+    """`row` with its climate-grid metrics nulled, for a row that would otherwise carry them past the
+    point the world lost its climate (#1295). The node-derived metrics are kept."""
+    return None if row is None else {**row, **_unavailable_grid_stats()}
 
-    hc = np.concatenate([p.collect("crustal_thickness_m") for p in world.plates]) if world.plates else np.empty(0)
-    hm = np.concatenate([p.collect("mantle_lithosphere_thickness_m") for p in world.plates]) if world.plates else np.empty(0)
-    hc_stats = Stat4.of(hc)
-    hm_stats = Stat4.of(hm)
-    plate_speed_cm_per_yr = np.asarray([
-        mantle.rad_per_yr_to_cm_per_yr(float(np.linalg.norm(plate.omega)))
-        for plate in world.plates
-    ])
-    plate_speed_stats = Stat4.of(plate_speed_cm_per_yr)
+
+def _unavailable_grid_stats() -> dict:
+    """The grid-derived keys of `_grid_stats` for a world whose climate grid isn't current: null
+    scalars (`Stat4.of` of nothing), empty biome maps, nothing flagged stale. Same key set as the
+    available case, so a history of mixed rows stays rectangular. See #1295."""
+    empty = Stat4.of(np.empty(0))
+    return {
+        "land_fraction": None,
+        "ocean_fraction": None,
+        "land_fraction_stale": False,
+        "land_near_max_elevation_fraction": None,
+        **empty.to_dict("elevation", "_m"),
+        **empty.to_dict("ocean_depth", "_m"),
+        **empty.to_dict("land_temperature", "_c"),
+        **empty.to_dict("air_temperature", "_c"),
+        **empty.to_dict("ocean_temperature", "_c"),
+        **empty.to_dict("precipitation", "_mm"),
+        "biome_land_fraction": {},
+        "biome_ocean_fraction": {},
+    }
+
+
+def _grid_stats(world: World) -> dict:
+    """The metrics that read the climate grid (land/ocean fractions, elevation, temperature,
+    precipitation and biome statistics). A world with `simulate_climate_biomes` off doesn't
+    step its climate, so any cached grid describes an earlier plate geometry (and a fresh one
+    would cost a solve the run opted out of): report these as
+    unavailable instead of presenting that frozen grid as current (#1295). Everything else in
+    `compute_stats` reads nodes and plates directly and stays exact."""
+    if climate.climate_availability(world) != "available":
+        return _unavailable_grid_stats()
     fields = climate.compute_climate_cached(world)
     area_weights = _spherical_area_weights(fields.lat_deg, fields.elevation_m.shape[1])
     is_ocean, is_land = _reconcile_land_ocean(fields, world.sea_level_m)
@@ -336,11 +363,6 @@ def compute_stats(world: World) -> dict:
     ocean_temp_stats = Stat4.of(fields.ocean_temperature_c[is_ocean], ocean_weights)
     precip_stats = Stat4.of(fields.precipitation_mm.ravel(), area_weights.ravel())
 
-    land_area_m2, continental_crust_volume_m3, land_node_count = _total_land_area_and_continental_volume(world)
-    elevation_point_count = sum(p.node_count() for p in world.plates)
-
-    craton = cratons.diagnostics(world)
-
     land_biome_ids = fields.biome_ids[is_land]
     land_weight = float(land_weights.sum())
     biome_land_fraction = {
@@ -355,36 +377,11 @@ def compute_stats(world: World) -> dict:
         for i, name in enumerate(biomes.BIOME_NAMES)
         if i in biomes.OCEAN_IDS and ocean_weight > 0.0
     }
-
     return {
-        "continental_material_ledger": continental_ledger.inventories(world),
-        "orogenic_relief_budget": dict(orogeny.ensure_budget(world)),
-        "suture_crust_transfer": crust_transfer.summary(world),
-        "crust_state_area_m2": orogeny.crust_state_areas_m2(world),
-        "hc_at_max_fraction": float(np.mean(hc >= lithosphere.MAX_CRUSTAL_THICKNESS_M - 1e-6)) if hc.size else None,
-        **hc_stats.to_dict("hc", "_m"),
-        "hm_at_max_fraction": float(np.mean(hm >= lithosphere.MAX_MANTLE_LITHOSPHERE_THICKNESS_M - 1e-6)) if hm.size else None,
-        **hm_stats.to_dict("hm", "_m"),
-        "elapsed_years": world.elapsed_years,
-        "plate_count": len(world.plates),
-        **plate_speed_stats.to_dict("plate_speed", "_cm_per_yr"),
-        "elevation_point_count": elevation_point_count,
-        "sea_level_m": world.sea_level_m,
-        "total_land_area_km2": land_area_m2 / 1.0e6,
-        "total_continental_crust_volume_km3": continental_crust_volume_m3 / 1.0e9,
-        **_overlap_once_totals(world),
         "land_fraction": _weighted_fraction(~is_water, area_weights),
         "ocean_fraction": _weighted_fraction(is_water, area_weights),
-        # A raw `elevation > sea_level_m` node count (see `_total_land_area_and_continental_
-        # volume`'s docstring) -- unlike `land_fraction` above, not connectivity-aware (an
-        # enclosed sub-sea-level pit with no lake fill yet still counts as land here) and not
-        # cos(lat)-weighted, but always reflects the *current* world, never `hydrology_cache`.
-        # See GitHub issue #121.
-        "land_fraction_node": float(land_node_count) / elevation_point_count if elevation_point_count > 0 else None,
         # True when `land_fraction`/`ocean_fraction` above were resampled from a
-        # `world.hydrology_cache` that wasn't (re)built this step -- i.e. `simulate_climate_
-        # biomes` has been off for at least one step since the cache was last refreshed, so
-        # tectonics/eustasy may have moved the coastline out from under it. Never true while
+        # `world.hydrology_cache` that wasn't (re)built this step. Never true while
         # `hydrology_cache` is `None`: that case computes `is_ocean` fresh (elevation-only
         # fallback, see `hydrology.sample_is_ocean`), not from a frozen cache. See issue #121.
         "land_fraction_stale": (
@@ -400,6 +397,54 @@ def compute_stats(world: World) -> dict:
         **precip_stats.to_dict("precipitation", "_mm"),
         "biome_land_fraction": biome_land_fraction,
         "biome_ocean_fraction": biome_ocean_fraction,
+    }
+
+
+def compute_stats(world: World) -> dict:
+    from . import continental_ledger
+
+    hc = np.concatenate([p.collect("crustal_thickness_m") for p in world.plates]) if world.plates else np.empty(0)
+    hm = np.concatenate([p.collect("mantle_lithosphere_thickness_m") for p in world.plates]) if world.plates else np.empty(0)
+    hc_stats = Stat4.of(hc)
+    hm_stats = Stat4.of(hm)
+    plate_speed_cm_per_yr = np.asarray([
+        mantle.rad_per_yr_to_cm_per_yr(float(np.linalg.norm(plate.omega)), planet.radius_km(world))
+        for plate in world.plates
+    ])
+    plate_speed_stats = Stat4.of(plate_speed_cm_per_yr)
+    land_area_m2, continental_crust_volume_m3, land_node_count = _total_land_area_and_continental_volume(world)
+    elevation_point_count = sum(p.node_count() for p in world.plates)
+
+    craton = cratons.diagnostics(world)
+
+    return {
+        "continental_material_ledger": continental_ledger.inventories(world),
+        "orogenic_relief_budget": dict(orogeny.ensure_budget(world)),
+        "suture_crust_transfer": crust_transfer.summary(world),
+        "crust_state_area_m2": orogeny.crust_state_areas_m2(world),
+        "hc_at_max_fraction": float(np.mean(
+            hc >= lithosphere.max_crustal_thickness_m(planet.gravity_m_s2(world)) - 1e-6
+        )) if hc.size else None,
+        **hc_stats.to_dict("hc", "_m"),
+        "hm_at_max_fraction": float(np.mean(
+            hm >= lithosphere.max_mantle_lithosphere_thickness_m(planet.gravity_m_s2(world)) - 1e-6
+        )) if hm.size else None,
+        **hm_stats.to_dict("hm", "_m"),
+        "elapsed_years": world.elapsed_years,
+        "plate_count": len(world.plates),
+        **plate_speed_stats.to_dict("plate_speed", "_cm_per_yr"),
+        "elevation_point_count": elevation_point_count,
+        "sea_level_m": world.sea_level_m,
+        "total_land_area_km2": land_area_m2 / 1.0e6,
+        "total_continental_crust_volume_km3": continental_crust_volume_m3 / 1.0e9,
+        **_overlap_once_totals(world),
+        **_grid_stats(world),
+        # A raw `elevation > sea_level_m` node count (see `_total_land_area_and_continental_
+        # volume`'s docstring) -- unlike `land_fraction` above, not connectivity-aware (an
+        # enclosed sub-sea-level pit with no lake fill yet still counts as land here) and not
+        # cos(lat)-weighted, but always reflects the *current* world, never `hydrology_cache`.
+        # See GitHub issue #121.
+        "land_fraction_node": float(land_node_count) / elevation_point_count if elevation_point_count > 0 else None,
         # Cratons (cratons.py): live extent, and the persisted ledger's cumulative formation
         # and destruction by mechanism -- the per-snapshot history makes destruction events
         # attributable over a long run.

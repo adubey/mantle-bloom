@@ -8,7 +8,6 @@ from scipy.sparse import coo_matrix, triu
 from scipy.spatial import ConvexHull
 
 from ..healpix_faces import FaceWindProjection, _edge_pairs, _xyz
-from ..healpix_grid import PLANET_RADIUS_M
 
 
 def dot(left, right):
@@ -84,7 +83,7 @@ def curved_wind(grid, faces, east, north):
         xyz_weight = np.swapaxes(inverse, 1, 2) @ integrals
         # The segment integral times radius is volumetric transport per unit
         # column. Divide by pixel area here so rates can go straight to Rust.
-        xyz_weight *= PLANET_RADIUS_M / grid.pixel_area_m2
+        xyz_weight *= grid.planet_radius_m / grid.pixel_area_m2
         all_ids.append(ids)
         local = np.stack((dot(xyz_weight, east[ids]), dot(xyz_weight, north[ids])), axis=-1)
         all_weights.append(local.reshape(len(ids), -1))

@@ -1,8 +1,9 @@
 # Checks every pull request (and main after a merge): ruff (incl. complexity), vulture dead
-# code and the backend unit tests *affected* by the change (bin/affected_test.sh -- the
+# code, import boundaries and the backend unit tests *affected* by the change (bin/affected_test.sh -- the
 # import-graph subset, or everything when that can't be trusted); the frontend's lint (incl.
 # complexity), knip dead code, jscpd duplicate code (over the whole repo) and
-# typecheck/build. bin/quality_check.sh runs the dead/duplicate-code checks locally.
+# typecheck/build. Lesson tests and prepared-data checks run from package.yml on version tags,
+# after the release job regenerates their data. bin/quality_check.sh runs dead/duplicate checks locally.
 #
 # The full unit suite and the slow stress_tests/ run on a schedule instead -- see
 # full-suite.yml. A manual run (workflow_dispatch) here runs the full unit suite.
@@ -62,6 +63,9 @@ jobs:
       - name: Dead code (vulture)
         run: backend/.venv/bin/vulture --config vulture.toml
 
+      - name: Import boundaries
+        run: backend/.venv/bin/python bin/check_import_boundaries.py
+
       - name: Unit tests (affected)
         env:
           EVENT: ${{ github.event_name }}
@@ -103,9 +107,12 @@ jobs:
       - run: npm test
       # Railway applies .railway/railway.ts only at `railway config apply`, so check it here
       # against the SDK version it pins (#376).
-      - name: Typecheck the Railway config
+      - name: Typecheck and test the Railway config
         working-directory: .railway
-        run: npm ci --no-audit --no-fund && npm run typecheck
+        run: |
+          npm ci --no-audit --no-fund
+          npm run typecheck
+          node --test railway.test.mjs
 
   docker:
     runs-on: ubuntu-latest

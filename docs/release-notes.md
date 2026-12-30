@@ -1,5 +1,14 @@
 # Release notes
 
+## 2D surface maps removed
+
+The old pixel-drawn **Elevation (2D)**, **Biome (2D)** and **Elevation & Biome (2D)** map views
+are gone. **Elevation**, **Biome** and **Elevation & Biome** are now always the tessellated
+WebGL views, including for a browser that had previously saved a "(2D)" choice; old view
+cookies move to the tessellated version. The `/worlds/{world_id}/render` and `/animate` APIs
+no longer accept `elevation`, `biome` or `combined` as views. The public `/view` pages and
+the sea-level lesson keep their server-rendered maps, which are not map-view choices in the app.
+
 ## Tessellated views are the default
 
 **Elevation & Biome**, **Elevation** and **Biome** are now the tessellated views, and open by

@@ -4,7 +4,6 @@ Lengths approximate curved boundaries by spherical segments. Normals are tangent
 edge midpoints and point from cell_i to cell_j; distances join cell centers.
 """
 from dataclasses import dataclass
-import os
 
 import astropy.units as u
 from astropy_healpix import HEALPix
@@ -12,12 +11,9 @@ import numpy as np
 
 from .healpix_grid import PLANET_RADIUS_M
 
-try:
-    if os.environ.get("MANTLE_BLOOM_DISABLE_RUST") == "1":
-        raise ImportError
-    from mantle_bloom_rust import project_face_wind_rs
-except ImportError:
-    project_face_wind_rs = None
+from ._native import require_rust
+
+project_face_wind_rs = require_rust("project_face_wind_rs").project_face_wind_rs
 
 
 @dataclass(frozen=True)
@@ -30,6 +26,7 @@ class HealpixFaces:
     normal_xyz: np.ndarray
     distance_m: np.ndarray
     segments_per_edge: int
+    planet_radius_m: float = PLANET_RADIUS_M
 
 
 def _xyz(lon, lat):
@@ -62,7 +59,9 @@ def _edge_pairs(corners):
     return pairs
 
 
-def build_transport_faces(nside: int, segments_per_edge: int = 8) -> HealpixFaces:
+def build_transport_faces(
+    nside: int, segments_per_edge: int = 8, planet_radius_m: float = PLANET_RADIUS_M,
+) -> HealpixFaces:
     """Build unique edges; use an even number of boundary segments for midpoint normals."""
     if nside < 1 or nside & (nside - 1):
         raise ValueError('nside must be a positive power of two')
@@ -79,7 +78,7 @@ def build_transport_faces(nside: int, segments_per_edge: int = 8) -> HealpixFace
     arc = points[i[:, None], offsets % (4 * segments_per_edge)]
     cross = np.linalg.norm(np.cross(arc[:, :-1], arc[:, 1:]), axis=-1)
     dot = np.sum(arc[:, :-1] * arc[:, 1:], axis=-1)
-    length = PLANET_RADIUS_M * np.sum(np.arctan2(cross, dot), axis=1)
+    length = planet_radius_m * np.sum(np.arctan2(cross, dot), axis=1)
     middle = segments_per_edge // 2
     midpoint = arc[:, middle]
     tangent = arc[:, middle + 1] - arc[:, middle - 1]
@@ -89,8 +88,14 @@ def build_transport_faces(nside: int, segments_per_edge: int = 8) -> HealpixFace
     centers = _xyz(lon_c.to_value(u.rad), lat_c.to_value(u.rad))
     direction = centers[j] - centers[i]
     normal *= np.where(np.sum(normal * direction, axis=1) >= 0, 1, -1)[:, None]
-    distance = PLANET_RADIUS_M * np.arctan2(np.linalg.norm(np.cross(centers[i], centers[j]), axis=1), np.sum(centers[i] * centers[j], axis=1))
-    return HealpixFaces(nside, i, j, length, midpoint, normal, distance, segments_per_edge)
+    distance = planet_radius_m * np.arctan2(
+        np.linalg.norm(np.cross(centers[i], centers[j]), axis=1),
+        np.sum(centers[i] * centers[j], axis=1),
+    )
+    return HealpixFaces(
+        nside, i, j, length, midpoint, normal, distance, segments_per_edge,
+        planet_radius_m=float(planet_radius_m),
+    )
 
 
 def face_normal_wind(faces: HealpixFaces, center_xyz: np.ndarray, east: np.ndarray,
@@ -131,20 +136,7 @@ class FaceWindProjection:
         north = np.ascontiguousarray(north_m_s, dtype=np.float64)
         if east.shape != (self.npix,) or north.shape != (self.npix,):
             raise ValueError("invalid wind shape")
-        if project_face_wind_rs is not None:
-            return project_face_wind_rs(self.pairs, self.coefficients, east, north)
-        if not np.isfinite(east).all() or not np.isfinite(north).all():
-            raise ValueError("nonfinite wind")
-        # Curved LFPM faces integrate a wider stencil than the two-cell midpoint fit.
-        if np.any(self.pairs < 0) or np.any(self.pairs >= self.npix):
-            raise ValueError("HEALPix face index outside wind field")
-        velocity = np.zeros(len(self.pairs))
-        for slot, cells in enumerate(self.pairs.T):
-            velocity += (self.coefficients[:, 2 * slot] * east[cells]
-                         + self.coefficients[:, 2 * slot + 1] * north[cells])
-        if not np.isfinite(velocity).all():
-            raise ValueError("nonfinite HEALPix face velocity")
-        return velocity
+        return project_face_wind_rs(self.pairs, self.coefficients, east, north)
 
 
 def prepare_face_wind(faces: HealpixFaces, center_xyz: np.ndarray,

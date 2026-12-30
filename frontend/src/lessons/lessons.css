@@ -55,8 +55,9 @@
   flex: 1;
   min-height: 0;
 }
+.lesson-body[data-wide] { grid-template-columns: minmax(0, 1fr) minmax(360px, 560px); }
 @media (max-width: 820px) {
-  .lesson-body { grid-template-columns: minmax(0, 1fr); padding: 12px; }
+  .lesson-body, .lesson-body[data-wide] { grid-template-columns: minmax(0, 1fr); padding: 12px; }
 }
 
 .lesson-stage, .lesson-panel, .lesson-aside {
@@ -99,6 +100,10 @@
   font: inherit;
 }
 .lesson-choice[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+/* A choice with a picture (the water lesson's planets): the choices sit side by side, each a picture over its name. */
+.lesson-choices[data-pictures] { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.lesson-choices[data-pictures] .lesson-choice { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.lesson-choice img { max-width: 100%; height: auto; border-radius: 50%; }
 
 .lesson-slider { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; }
 .lesson-slider-label { display: flex; align-items: center; gap: 8px; font-weight: 600; }
@@ -221,3 +226,217 @@
 .lesson-toolbar { display: flex; gap: 8px; flex-wrap: wrap; }
 .lesson-paint { cursor: crosshair; touch-action: none; background: #ececec; }
 .lesson-paint-empty { align-self: center; }
+
+/* The water lesson (#1220): the reservoir table is the stage. Status is always written out, never colour alone. */
+.lesson-tablewrap { overflow-x: auto; }
+.lesson-tablewrap:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.lesson-table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+.lesson-table caption { text-align: left; color: var(--muted); padding-bottom: 6px; }
+.lesson-table th, .lesson-table td { border-bottom: 1px solid var(--line); padding: 8px 10px; text-align: left; vertical-align: top; }
+.lesson-table thead th { font-size: 13px; color: var(--muted); font-weight: 600; }
+.lesson-table tr[data-selected] th, .lesson-table tr[data-selected] td { background: var(--accent-soft); }
+.lesson-rowbutton { background: none; border: 0; padding: 0; font: inherit; font-weight: 600; color: var(--ink); cursor: pointer; text-align: left; text-decoration: underline dotted; text-underline-offset: 3px; }
+.lesson-rowbutton[aria-pressed="true"] { text-decoration: underline; }
+.lesson-rowbutton:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.lesson-table .lesson-btn { display: block; margin-top: 4px; padding: 3px 10px; border-radius: 10px; font-size: 12px; line-height: 1.4; text-align: left; }
+.lesson-was, .lesson-feedback { display: block; color: var(--muted); font-size: 12px; }
+.lesson-answer { display: inline-flex; align-items: center; gap: 6px; }
+.lesson-answer input, .lesson-answer select { font: inherit; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: inherit; }
+.lesson-answer input { width: 7em; }
+.lesson-answer select { max-width: 11em; }
+.lesson-compare span { display: block; }
+.lesson-visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.lesson-breakdown ul, .lesson-absent ul, .lesson-explained { margin: 6px 0 0; padding-left: 20px; }
+.lesson-explained { list-style: none; padding-left: 0; display: grid; gap: 12px; }
+.lesson-explained p { margin: 0 0 4px; }
+.lesson-absent h3 { font-size: 15px; margin: 12px 0 4px; }
+.lesson-planet { display: flex; flex-direction: column; gap: 8px; align-items: center; }
+.lesson-planet-frame { display: inline-block; max-width: 100%; border-radius: 12px; background: #0b1020; touch-action: none; cursor: grab; }
+.lesson-planet-frame:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.lesson-planet-frame canvas { display: block; max-width: 100%; }
+.lesson-planet-kinds { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: center; }
+.lesson-planet-kinds .lesson-btn[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.lesson-planet-land { font-size: 13px; color: var(--muted); }
+.lesson-planet-swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; border: 1px solid rgba(0, 0, 0, 0.35); vertical-align: -1px; }
+.lesson-planet-info { margin: 0; min-height: 3em; align-self: stretch; }
+.lesson-planet .lesson-note { margin: 0; align-self: stretch; }
+@media (max-width: 760px) { .lesson-table th, .lesson-table td { padding: 6px; } .lesson-answer input { width: 5.5em; } .lesson-answer select { max-width: 8.5em; } }
+.lesson-planet-choice { margin: 16px 0; }
+.lesson-planet-choice h2 { font-size: 17px; margin: 0 0 8px; }
+
+/* The melting lesson (#1219). The section and chart share one SVG, so their depths line up. */
+.melting-scene { display: block; width: 100%; height: auto; font-size: 14px; fill: var(--ink); }
+.melting-narrow { display: none; }
+.melting-scene text { fill: var(--ink); }
+.melting-mantle { fill: #e8b98a; }
+.melting-sea { fill: #3d7fc4; }
+.melting-crust { fill: #6b4a32; }
+.melting-lid { fill: #9a8f7a; }
+.melting-slab { fill: #4b5563; stroke: #111827; stroke-width: 1; }
+.melting-drawn path { fill: #8b6b52; stroke: var(--ink); stroke-width: 1; }
+.melting-drawn line { stroke: var(--ink); stroke-width: 1; stroke-dasharray: 3 3; }
+.melting-marker path { fill: #b91c1c; }
+.melting-marker line { stroke: #b91c1c; stroke-width: 1.5; stroke-dasharray: 4 3; }
+.melting-rock { fill: #ffffff; stroke: #111827; stroke-width: 2.5; }
+.melting-rock[data-melting] { fill: #ff7a00; }
+.melting-axis line { stroke: var(--line); }
+.melting-axis line[data-scale] { stroke: var(--ink); stroke-width: 3; }
+.melting-dry, .melting-wet, .melting-rise { fill: none; stroke-width: 2.5; }
+.melting-dry { stroke: #dc2626; }
+.melting-wet { stroke: #7c3aed; stroke-dasharray: 7 4; }
+.melting-rise { stroke: var(--ink); stroke-dasharray: 2 3; }
+.melting-key { display: flex; flex-wrap: wrap; gap: 6px 16px; list-style: none; padding: 0; margin: 0; font-size: 13px; }
+.melting-key li { display: flex; align-items: center; gap: 6px; }
+.melting-swatch { width: 16px; height: 12px; display: inline-block; border: 1px solid #00000033; }
+.melting-swatch[data-swatch="sea"] { background: #3d7fc4; }
+.melting-swatch[data-swatch="crust"] { background: #6b4a32; }
+.melting-swatch[data-swatch="lid"] { background: #9a8f7a; }
+.melting-swatch[data-swatch="slab"] { background: #4b5563; }
+.melting-swatch[data-swatch="mantle"] { background: #e8b98a; }
+.melting-swatch[data-swatch="solid"], .melting-swatch[data-swatch="melt"] { width: 12px; border-radius: 50%; border: 2px solid #111827; background: #ffffff; }
+.melting-swatch[data-swatch="melt"] { background: #ff7a00; }
+.melting-swatch[data-swatch="dry"], .melting-swatch[data-swatch="wet"], .melting-swatch[data-swatch="rise"] { height: 0; border: 0; border-top: 3px solid #dc2626; }
+.melting-swatch[data-swatch="wet"] { border-top: 3px dashed #7c3aed; }
+.melting-swatch[data-swatch="rise"] { border-top: 3px dotted var(--ink); }
+.melting-map { position: relative; width: 100%; max-width: 560px; margin: 0 auto; }
+.melting-map .melting-place { position: absolute; transform: translate(-50%, -50%); }
+.melting-place { background: #ffffff; color: #111827; border: 2px solid #b91c1c; border-radius: 999px; padding: 0 8px; font: inherit; font-size: 12px; line-height: 20px; cursor: pointer; }
+.melting-place[aria-pressed="true"] { background: #b91c1c; color: #ffffff; }
+.melting-picture { position: relative; }
+.melting-dot { display: none; position: absolute; transform: translate(-50%, -50%); place-items: center; min-width: 22px; height: 18px; border-radius: 9px; background: #ffffff; color: #111827; border: 2px solid #b91c1c; font-size: 11px; font-weight: 700; pointer-events: none; }
+.melting-dot::after { content: attr(data-mark); }
+.melting-dot[data-pressed] { background: #b91c1c; color: #ffffff; }
+.melting-placelist { display: flex; flex-wrap: wrap; gap: 8px; }
+.melting-placename { font-weight: 600; margin: 0; }
+.melting-switch { display: flex; align-items: center; gap: 8px; }
+.melting-picks { display: grid; gap: 10px; }
+.melting-picks fieldset { border: 1px solid var(--line); border-radius: 10px; display: grid; gap: 6px; min-width: 0; }
+.melting-picks label { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; font-size: 14px; }
+.melting-picks select { font: inherit; width: 100%; min-width: 0; }
+.melting-sketches { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.melting-sketch { margin: 0; text-align: center; font-size: 12px; color: var(--muted); }
+.melting-sketch svg { width: 100%; max-width: 110px; }
+.melting-sketch path { fill: #8b6b52; stroke: var(--ink); }
+@media (max-width: 820px) {
+  .melting-wide { display: none; }
+  .melting-narrow { display: block; }
+  .melting-narrow .melting-scene { font-size: 18px; }
+  .melting-narrow .melting-scene[data-part="chart"] { max-width: 290px; margin: 8px auto 0; font-size: 14px; }
+}
+@media (max-width: 980px) {
+  .melting-map { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+  .melting-map .melting-picture { width: 100%; }
+  .melting-map .melting-place { position: static; transform: none; }
+  .melting-map .melting-place::before { content: attr(data-mark); font-weight: 700; margin-right: 5px; }
+  .melting-dot { display: grid; }
+}
+
+/* Floating crust (#1410). Separate height scales keep the small change at the coast visible. */
+.crust-section {
+  --crust-rock: #e6be8c;
+  --crust-line: #824622;
+  --crust-sky: #f4f8fa;
+  --crust-water: #69bfda;
+  --crust-dot: #ee570f;
+  container-type: inline-size; width: min(100%, 660px); margin: auto; font-variant-numeric: tabular-nums;
+}
+.crust-section p { margin: 8px 0 0; }
+.crust-caption, .crust-legend, .crust-marker {
+  display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 4px 14px;
+}
+.crust-caption { margin: 8px 0 2px; font-size: 15px; }
+.crust-caption span { font-size: 14px; color: var(--accent); font-weight: 600; }
+.crust-legend { justify-content: flex-start; font-size: 14px; color: var(--muted); }
+.crust-legend span, .crust-marker strong { display: inline-flex; align-items: center; gap: 6px; }
+.crust-legend span::before { content: ""; width: 18px; height: 10px; border-radius: 2px; background: var(--crust-rock); }
+.crust-legend [data-key="sea"]::before { background: var(--crust-water); }
+.crust-legend [data-key="start"]::before { height: 0; border-top: 2px dashed var(--ink); background: none; }
+.crust-marker { background: var(--paper); border-radius: 8px; font-size: 14px; padding: 6px 12px; }
+.crust-marker strong::before { content: ""; width: 11px; height: 11px; background: var(--crust-dot); border-radius: 50%; }
+.crust-plot { display: block; width: 100%; fill: var(--muted); font-size: 15px; }
+@container (max-width: 540px) { .crust-plot { font-size: 19px; } }
+@container (max-width: 400px) { .crust-plot { font-size: 23px; } }
+.crust-original { fill: none; stroke: var(--ink); stroke-dasharray: 6 5; stroke-width: 2; }
+.crust-field { display: grid; gap: 6px; font-weight: 600; }
+.crust-field input, .crust-field textarea {
+  box-sizing: border-box; min-width: 0; width: 100%; padding: 10px;
+  border: 1px solid var(--muted); border-radius: 8px; background: var(--card); color: inherit;
+  font: inherit; font-weight: 400; resize: vertical;
+}
+.crust-card, .lesson-compare strong { overflow-wrap: anywhere; }
+.crust-card blockquote { margin: 0; border-left: 3px solid var(--accent); padding-left: 12px; }
+
+/* Ice and sea level (#1436). Axis labels are HTML so narrow charts keep readable type. */
+.ice-world, .ice-plot [data-ppm] { color: var(--accent); }
+.ice-world[data-ppm="800"], .ice-plot [data-ppm="800"] { color: var(--warn); }
+.ice-world { display: inline-flex; align-items: center; gap: 6px; font-weight: 650; white-space: nowrap; }
+.ice-world::before { content: ""; width: 24px; border-top: 3px solid; }
+.ice-world[data-ppm="800"]::before { border-top-style: dashed; }
+.ice-start td, .ice-chart, .ice-stores { font-variant-numeric: tabular-nums; }
+.ice-chart { margin: 0; padding-top: 12px; border-top: 1px solid var(--line); }
+.ice-chart figcaption { display: flex; flex-wrap: wrap; gap: 6px 20px; font-size: 14px; }
+.ice-chart figcaption strong { margin-right: auto; font-size: 16px; }
+.ice-plot { position: relative; margin: 24px 20px 28px 108px; height: clamp(110px, 17vh, 215px); }
+.ice-plot svg, .ice-cursor { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.ice-plot, .ice-axis { color: var(--muted); font-size: 13px; }
+.ice-grid { position: absolute; width: 100%; border-top: 1px solid var(--line); }
+.ice-grid:nth-child(2) { border-color: var(--muted); }
+.ice-grid span { position: absolute; right: calc(100% + 10px); transform: translateY(-50%); white-space: nowrap; }
+.ice-cursor { width: 0; border-left: 1px dotted var(--muted); }
+.ice-marker { position: absolute; width: 10px; height: 10px; transform: translate(-50%, -50%); background: currentColor; border-radius: 50%; }
+[data-ppm="800"] .ice-marker { border-radius: 0; width: 8px; height: 8px; transform: translate(-50%, -50%) rotate(45deg); }
+.ice-tick { position: absolute; top: calc(100% + 6px); transform: translateX(-50%); }
+.ice-axis { text-align: center; margin-left: 88px; }
+.ice-guess { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; background: var(--accent-soft); padding: 10px; border-radius: 10px; }
+.ice-stores, .ice-limits { font-size: 14px; }
+.ice-stores dl { display: grid; grid-template-columns: 1fr auto; margin: 6px 0 0; }
+.ice-stores dd, .ice-stores dt { border-top: 1px solid var(--line); margin: 0; padding: 6px 0; }
+.ice-stores dd { text-align: right; }
+.ice-limits p { margin-top: 6px; }
+@media (max-width: 600px) {
+  .ice-chart figcaption strong { width: 100%; }
+  .ice-tick:nth-of-type(2), .ice-tick:nth-of-type(4) { display: none; }
+  .ice-start th, .ice-start td { padding: 6px 3px; }
+  .ice-start .ice-world::before { display: none; }
+}
+
+.ice-atlas { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; text-align: center; }
+.ice-views, .ice-legend, .ice-globes { display: flex; justify-content: center; align-items: center; gap: 8px; }
+.ice-views, .ice-legend { flex-wrap: wrap; }
+.ice-views button {
+  background: var(--card); color: var(--accent); border: 1px solid var(--line); border-radius: 99px;
+  padding: 5px 12px; font: inherit; font-size: 14px; cursor: pointer;
+}
+.ice-views label { display: flex; align-items: center; gap: 6px; padding: 5px; font-size: 14px; cursor: pointer; }
+.ice-views input { margin: 0; width: 17px; height: 17px; accent-color: var(--accent); cursor: pointer; }
+.ice-views button:hover { background: var(--accent-soft); }
+.ice-views button:focus-visible, .ice-sphere canvas:focus-visible { outline: 3px solid var(--accent); }
+.ice-globes { gap: clamp(12px, 5vw, 80px); }
+.ice-globes figure { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 5px; margin: 0; min-width: 0; width: min(32vh, 320px); }
+.ice-globes figure:only-child { width: min(38vh, 320px); }
+.ice-sphere { position: relative; min-width: 0; width: 100%; }
+.ice-sphere canvas { display: block; width: 100%; height: auto; touch-action: none; cursor: grab; border-radius: 50%; }
+.ice-sphere canvas:active { cursor: grabbing; }
+.ice-sphere::after {
+  content: ""; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid white;
+  box-shadow: 0 0 0 1px var(--ink), inset 0 0 0 1px var(--ink); pointer-events: none;
+}
+.ice-globes figcaption, .ice-legend { font-size: 13px; }
+.ice-legend { gap: 4px 14px; }
+.ice-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.ice-legend i { width: 11px; height: 11px; border-radius: 3px; border: 1px solid #1b2a4133; }
+.ice-plots { display: grid; gap: var(--gap); grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ice-plots figcaption { gap: 3px 10px; }
+.ice-plots figcaption strong { width: 100%; }
+.ice-plots .ice-plot { height: clamp(90px, 12vh, 160px); }
+@media (max-width: 1180px) {
+  .ice-plots .ice-tick:nth-of-type(even) { display: none; }
+}
+@media (max-width: 1060px) {
+  .ice-plots { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 500px) {
+  .ice-views button { padding: 6px 8px; font-size: 13px; }
+  .ice-globes figcaption { font-size: 12px; }
+}

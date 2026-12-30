@@ -361,8 +361,8 @@ def _spawn_branch(args, text: str) -> None:
 
 
 def cmd_branch(args) -> None:
-    """Each arm runs in its own process, one after the other: hydrology's per-process caches
-    (`_LAST_OCEAN_TREE`, the nearest-node cache) keep the previous arm's world alive
+    """Each arm runs in its own process, one after the other: the per-process hydrology
+    snapshot caches in `node_sampling` keep the previous arm's data alive
     otherwise, and a process per arm also gives each arm its own peak RSS. `summary.json`
     collects the per-arm summaries."""
     args.out_dir.mkdir(parents=True, exist_ok=True)

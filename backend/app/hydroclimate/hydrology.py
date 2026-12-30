@@ -96,9 +96,9 @@ import numpy as np
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 
-from .. import cratons, geometry, healpix_grid, trace
+from .. import cratons, geometry, node_sampling, planet, trace
 from . import _routing_rust as _routing_rust
-from . import _glacier_rust, _lakes_rust, _spill_path_rust, breaching, lakes, river_substeps
+from . import _glacier_rust, _lakes_rust, _spill_path_rust, breaching, groundwater, lakes, river_substeps
 from ..elevation_lines import DEFAULT_NODE_DENSITY as DEFAULT_NODE_DENSITY, PLANET_RADIUS_KM, line_spacing_rad
 from ..spatial_index import SpatialIndex
 
@@ -131,7 +131,6 @@ from .hydrology_routing import (
     compute_river_speed as compute_river_speed,
     _routing_order as _routing_order,
     flow_cycles as flow_cycles,
-    _apply_downstream_node_losses as _apply_downstream_node_losses,
     route_downstream as route_downstream,
     _deliver_unowned_river_overflow_to_ocean as _deliver_unowned_river_overflow_to_ocean,
     _route_external_water_sources as _route_external_water_sources,
@@ -145,6 +144,8 @@ from .hydrology_routing import (
 from .hydrology_seasonal import (
     FREEZE_POINT_C as FREEZE_POINT_C,
     GLACIER_MELT_THRESHOLD_C as GLACIER_MELT_THRESHOLD_C,
+    degree_days_per_earth_year as degree_days_per_earth_year,
+    degree_days_per_orbit as degree_days_per_orbit,
     seasonal_positive_degrees as seasonal_positive_degrees,
     seasonal_fraction_above as seasonal_fraction_above,
     seasonal_open_mean_c as seasonal_open_mean_c,
@@ -155,7 +156,6 @@ from .hydrology_ocean import (
     ENCLOSED_OCEAN_MIN_AREA_KM2 as ENCLOSED_OCEAN_MIN_AREA_KM2,
     ENCLOSED_OCEAN_KEEP_AREA_KM2 as ENCLOSED_OCEAN_KEEP_AREA_KM2,
     ENCLOSED_OCEAN_KEEP_OVERLAP_FRACTION as ENCLOSED_OCEAN_KEEP_OVERLAP_FRACTION,
-    _below_sea_components_kernel as _below_sea_components_kernel,
     _below_sea_components as _below_sea_components,
     _enclosed_ocean_components as _enclosed_ocean_components,
 )
@@ -174,7 +174,6 @@ from ..plates import (
     collect_all_river_water,
     collect_all_silt_depth,
     gather_node_positions,
-    query_workers,
 )
 
 if TYPE_CHECKING:
@@ -216,6 +215,17 @@ LAKE_MIN_VISIBLE_DEPTH_M = 1.0
 LAKE_MAX_SLICE_YEARS = 1000.0
 LAKE_MIN_SLICE_YEARS = 50.0
 LAKE_MAX_SUBSTEPS = 100
+
+# Self-consistent lake surface temperature (#769, principle 3): the opening pass
+# reads last step's water level, so a deep basin that drops or fills over the
+# step evaluates evaporation and sublimation at a stale air temperature.
+# Re-solving from the same opening column with damped surface-temperature
+# updates reduces the temperature lag without changing external supply, river
+# routing, or land/glacier ledgers.
+CONSISTENT_LAKE_TEMPERATURE = True
+LAKE_TEMP_MAX_ITERS = 6
+LAKE_TEMP_DAMPING = 0.5
+LAKE_TEMP_DELTA_C = 0.5
 
 
 def lake_substeps(years: float, step_years: float | None = None) -> int:
@@ -330,6 +340,7 @@ class HydrologyFields:
     lake_depth: np.ndarray  # (N,) this step's final standing lake depth
     glacier_depth: np.ndarray  # (N,) this step's final accumulated ice depth
     plates_in_order: list[Plate]
+    planet_radius_m: float = PLANET_RADIUS_KM * 1000.0
     # This step's lake merge/split transitions from lakes.solve_lakes_prognostic, as structured
     # `lakes.LakeEvent`s. erosion.py runs them through `lakes.summarize_lake_events` (which
     # collapses the near-sea-level coastal-pond churn a dithering low-relief shelf produces)
@@ -518,6 +529,11 @@ class LandWaterLedger:
     stranded_overflow_m3: float
     land_sink_settlement_m3: float
     lake_to_glacier_m3: float = 0.0
+    # Groundwater bypass (#1285). `groundwater_bypass_m3` is rain runoff moved between land
+    # nodes, a diagnostic that cancels. `groundwater_to_ocean_m3` is the part that re-emerges at
+    # the sea; it is already inside `ocean_export_m3`, so neither term enters the residual.
+    groundwater_bypass_m3: float = 0.0
+    groundwater_to_ocean_m3: float = 0.0
 
     @property
     def residual_m3(self) -> float:
@@ -598,6 +614,7 @@ def connected_ocean_mask(
     areas_m2: np.ndarray | None = None,
     prior_ocean: np.ndarray | None = None,
     rust_graph=None,
+    planet_radius_km: float = PLANET_RADIUS_KM,
 ) -> np.ndarray:
     """Classify supplied arrays using the current hydrology ocean thresholds (#1193)."""
     return hydrology_ocean.connected_ocean_mask(
@@ -606,6 +623,7 @@ def connected_ocean_mask(
         enclosed_min_area_km2=ENCLOSED_OCEAN_MIN_AREA_KM2,
         enclosed_keep_area_km2=ENCLOSED_OCEAN_KEEP_AREA_KM2,
         enclosed_keep_overlap_fraction=ENCLOSED_OCEAN_KEEP_OVERLAP_FRACTION,
+        planet_radius_km=planet_radius_km,
     )
 
 
@@ -650,105 +668,49 @@ def force_earth_strait_connections(
     return is_ocean
 
 
-# Holds the most recent (hydro, query_xyz, idx, resample_mode) from either
-# `sample_is_ocean`/`sample_is_sea` below, so a call to one immediately followed by a call to
-# the other *for the same (hydrology cache, query points, resample mode)* -- climate.py's
-# `_sample_elevation_and_crust` and render_image.py's `_biome_fields` both do exactly this,
-# back-to-back, against the same `world_xyz` -- reuses the first call's tree/index build+query
-# instead of repeating an identical one just to read out a different boolean field. Keyed by
-# real object identity (`is`, not `id()`, which CPython can recycle once an object is freed)
-# held in the tuple itself, so a mismatch can only ever cause an extra (still-correct) rebuild,
-# never a stale hit. `resample_mode` (issue #133 phase 2) joins the key alongside identity, not
-# just to pick the source below, but because it's plain data -- unlike `hydro`/`query_xyz`,
-# comparing it by value rather than `is` is correct and cheap.
-_LAST_NEAREST_HYDRO_NODE: tuple[object, object, np.ndarray, str] | None = None
-
-# The cKDTree half of the cache above, held separately (and keyed on `hydro` alone, not also
-# `query_xyz`) because a *different* query_xyz this same step -- the climate grid, then later
-# the render grid, both resampling the same `hydro.points` -- still shouldn't pay a fresh
-# ~130K-node tree build just because the point above's exact-match cache misses on
-# `query_xyz`. Not stored as a field on `HydrologyFields` itself: `World.hydrology_cache` is
-# part of the pickled save-file object graph (see persistence.py), so a tree living there
-# would round-trip through every save/load for no benefit -- a plain module global, like
-# `_LAST_NEAREST_HYDRO_NODE` above, never enters that graph at all. Same identity-keyed,
-# worst-case-is-an-extra-rebuild safety as that cache.
-_LAST_OCEAN_TREE: tuple[object, SpatialIndex] | None = None
-
-# The "healpix" World.node_cloud_resample_mode analogue of _LAST_OCEAN_TREE above (issue #133
-# phase 2) -- same module-global, not-on-World placement (and the same reasoning: a save/load
-# round-trip through World.hydrology_cache would carry a HealpixGrid/NodePixelIndex for no
-# benefit), split the same way plates.cached_node_healpix_index splits World's own pair: the
-# HealpixGrid itself (keyed by nside, a pure function of hydro.points' node *count*) versus the
-# per-hydro-cache scatter+fill population, since hydro.points only actually changes identity
-# once per step_world (a new HydrologyFields object), the same cadence _LAST_OCEAN_TREE reuses
-# at today.
-_LAST_OCEAN_HEALPIX_GRID: tuple[int, healpix_grid.HealpixGrid] | None = None
-_LAST_OCEAN_HEALPIX_INDEX: tuple[object, healpix_grid.NodePixelIndex] | None = None
-
-# Issue #133 phase 4: phase 2 measured "healpix" mode's is_ocean disagreeing with "kdtree" in a
-# dilated/eroded coastal band 16.1% of the time (vs. 0.03% interior) at the default 1:1
-# node-count sizing -- real, not a formality, since this is exactly where is_ocean correctness
-# matters most. A finer ocean grid was one of the two levers that write-up flagged (the other,
-# an is_ocean-aware scatter tie-break, is unimplemented). Measured directly (throwaway spike,
-# same seed=0/node_density=4.0/4-step world the phase 2/3 numbers above used): 2x -> 11.4%
-# coastal, 4x -> 7.2%, 8x -> 5.4% -- diminishing returns, and 8x's one-time HealpixGrid.build()
-# cost (~67s at this node count) makes it impractical. 4x was chosen as the best cost/accuracy
-# trade: ~55% relative reduction in coastal mismatch for a per-`step_world` fill cost of
-# ~65-90ms (vs. ~24ms at 1x) against a step that otherwise takes several *seconds* -- and the
-# grid itself (unlike the fill) is built once per node-count bracket, not every step. Still not
-# zero, so this alone doesn't clear the phase-4 default-flip gate; see docs/profiling.md's
-# "Phase 4" section for the full numbers and that decision.
-_OCEAN_NSIDE_OVERSAMPLE = 4
-
-
 def _ocean_node_tree(hydro: "HydrologyFields") -> SpatialIndex:
-    global _LAST_OCEAN_TREE
-    cached = _LAST_OCEAN_TREE
-    if cached is not None and cached[0] is hydro:
-        return cached[1]
-    tree = SpatialIndex(hydro.points)
-    _LAST_OCEAN_TREE = (hydro, tree)
-    return tree
-
-
-def _ocean_node_healpix_index(hydro: "HydrologyFields") -> healpix_grid.NodePixelIndex:
-    """The `"healpix"` counterpart to `_ocean_node_tree` immediately above -- see
-    `_LAST_OCEAN_HEALPIX_GRID`/`_LAST_OCEAN_HEALPIX_INDEX`'s own comment for the caching split."""
-    global _LAST_OCEAN_HEALPIX_GRID, _LAST_OCEAN_HEALPIX_INDEX
-    cached_index = _LAST_OCEAN_HEALPIX_INDEX
-    if cached_index is not None and cached_index[0] is hydro:
-        return cached_index[1]
-    nside = healpix_grid.nside_for_node_count(len(hydro.points), oversample=_OCEAN_NSIDE_OVERSAMPLE)
-    cached_grid = _LAST_OCEAN_HEALPIX_GRID
-    if cached_grid is not None and cached_grid[0] == nside:
-        grid = cached_grid[1]
-    else:
-        grid = healpix_grid.build(nside)
-        _LAST_OCEAN_HEALPIX_GRID = (nside, grid)
-    index = healpix_grid.build_node_pixel_index(grid, hydro.points)
-    _LAST_OCEAN_HEALPIX_INDEX = (hydro, index)
-    return index
+    """Exact snapshot index for callers comparing ocean resampling modes."""
+    return node_sampling.snapshot_tree(hydro)
 
 
 def _nearest_hydro_node_idx(hydro: "HydrologyFields", query_xyz: np.ndarray, resample_mode: str = "kdtree") -> np.ndarray:
-    """Nearest-node index from last step's `hydro.points` for each `query_xyz` point --
-    `resample_mode` (`World.node_cloud_resample_mode`, issue #133 phase 2) picks `_ocean_node_tree`
-    (`cKDTree`, default) or `_ocean_node_healpix_index` (`NodePixelIndex`); folded into the
-    single-entry cache key below alongside `hydro`/`query_xyz` identity so a mode flip
-    mid-process (e.g. a test flipping `World.node_cloud_resample_mode`) can't serve a stale
-    cross-mode hit."""
-    global _LAST_NEAREST_HYDRO_NODE
-    cached = _LAST_NEAREST_HYDRO_NODE
-    if cached is not None and cached[0] is hydro and cached[1] is query_xyz and cached[3] == resample_mode:
-        return cached[2]
-    flat_xyz = np.asarray(query_xyz).reshape(-1, 3)
-    source = _ocean_node_healpix_index(hydro) if resample_mode == "healpix" else _ocean_node_tree(hydro)
-    _, idx = source.query(flat_xyz, workers=query_workers(len(flat_xyz)))
-    _LAST_NEAREST_HYDRO_NODE = (hydro, query_xyz, idx, resample_mode)
-    return idx
+    """Use the snapshot's own geometry and share the original query across masks."""
+    return node_sampling.snapshot_indices(hydro, query_xyz, resample_mode)
 
 
-def sample_is_ocean(world: "World", query_xyz: np.ndarray, fallback_is_ocean: np.ndarray) -> np.ndarray:
+def display_is_stale(world: "World") -> bool:
+    """Whether the routing last solved (`hydrology_cache_step`) describes an earlier plate
+    geometry than the world has now. A world with no recorded step (hand-built, or from before
+    steps were recorded) is taken as current."""
+    step = getattr(world, "hydrology_cache_step", None)
+    return step is not None and step != world.steps_taken
+
+
+def display_cache(world: "World") -> "HydrologyFields | None":
+    """`world.hydrology_cache` when it may be *shown*: it was routed for the current plate
+    geometry (`hydrology_cache_step == steps_taken`, GitHub #1295). A world that stopped
+    simulating climate keeps its last routing for physical bookkeeping, but its historical
+    positions no longer describe where the nodes are now, so a map must not draw its oceans,
+    lakes or rivers. A cache with no recorded step (hand-built, or from before steps were
+    recorded) is taken as current."""
+    hydro = getattr(world, "hydrology_cache", None)
+    return None if hydro is None or display_is_stale(world) else hydro
+
+
+def solver_cache(world: "World") -> "HydrologyFields | None":
+    """`world.hydrology_cache` when a solve may *start from* it: current, or from the step just
+    before (the one-step-stale tolerance the climate and hydrology solvers were built on)."""
+    hydro = getattr(world, "hydrology_cache", None)
+    step = getattr(world, "hydrology_cache_step", None)
+    if hydro is None or (step is not None and step not in (world.steps_taken, world.steps_taken - 1)):
+        return None
+    return hydro
+
+
+def sample_is_ocean(
+    world: "World", query_xyz: np.ndarray, fallback_is_ocean: np.ndarray, *, solver: bool = False,
+    seed: bool = False,
+) -> np.ndarray:
     """Connectivity-aware `is_ocean` (see `connected_ocean_mask`) resampled onto arbitrary
     `query_xyz` (any shape, trailing axis 3) from last step's `world.hydrology_cache` --
     nearest-node, the same self-contained cKDTree resample `coastline._lake_mask_on_grid` does
@@ -758,15 +720,27 @@ def sample_is_ocean(world: "World", query_xyz: np.ndarray, fallback_is_ocean: np
     first step, when no hydrology cache exists yet; the result otherwise has
     `fallback_is_ocean`'s shape. Resamples through `_nearest_hydro_node_idx` under
     `world.node_cloud_resample_mode` (issue #133 phase 2) the same way every other node-cloud
-    resample in this codebase now does."""
-    hydro = getattr(world, "hydrology_cache", None)
-    if hydro is None or len(hydro.points) == 0 or len(hydro.is_ocean) != len(hydro.points):
+    resample in this codebase now does.
+
+    Display callers get the routing only while it is current (`display_cache`); a solve passes
+    `solver=True` to start from the previous step's as well (`solver_cache`). `seed=True` reads the
+    cache whatever its age: the enclosed-ocean hysteresis prior of a solve, a positional latch that
+    plates barely move in a few steps, so a world resumed after climate-off steps keeps its seas
+    (`eustasy` seeds from the same raw cache)."""
+    if getattr(world, "ocean_water_volume_m3", None) is not None and world.ocean_water_volume_m3 <= 0.0:
+        return np.zeros_like(fallback_is_ocean)
+    hydro = world.hydrology_cache if seed else solver_cache(world) if solver else display_cache(world)
+    points = getattr(hydro, "points", None) if hydro is not None else None
+    is_ocean = getattr(hydro, "is_ocean", None) if hydro is not None else None
+    if points is None or len(points) == 0 or is_ocean is None or len(is_ocean) != len(points):
         return fallback_is_ocean
-    idx = _nearest_hydro_node_idx(hydro, query_xyz, getattr(world, "node_cloud_resample_mode", "kdtree"))
-    return hydro.is_ocean[idx].reshape(fallback_is_ocean.shape)
+    idx = _nearest_hydro_node_idx(hydro, query_xyz, node_sampling.resample_mode(world))
+    return is_ocean[idx].reshape(fallback_is_ocean.shape)
 
 
-def sample_is_sea(world: "World", query_xyz: np.ndarray, fallback_is_sea: np.ndarray) -> np.ndarray:
+def sample_is_sea(
+    world: "World", query_xyz: np.ndarray, fallback_is_sea: np.ndarray, *, solver: bool = False,
+) -> np.ndarray:
     """Same resample-from-cache contract as `sample_is_ocean` immediately above, for
     `HydrologyFields.is_sea` (lakes.py's sea-tier classification, see `lakes._classify_tier`):
     climate.py's own moisture source and render_image.py's overlay both need this on their own
@@ -774,21 +748,24 @@ def sample_is_sea(world: "World", query_xyz: np.ndarray, fallback_is_sea: np.nda
     -- nothing is a sea before the world's first hydrology pass) is returned unchanged when no
     cache exists yet, or when a loaded cache predates this field (`HydrologyFields.is_sea`'s own
     comment -- an old save's cached object simply has no such attribute at all)."""
-    hydro = getattr(world, "hydrology_cache", None)
+    if getattr(world, "ocean_water_volume_m3", None) is not None and world.ocean_water_volume_m3 <= 0.0:
+        return np.zeros_like(fallback_is_sea)
+    hydro = solver_cache(world) if solver else display_cache(world)
+    points = getattr(hydro, "points", None) if hydro is not None else None
     hydro_is_sea = getattr(hydro, "is_sea", None) if hydro is not None else None
-    if hydro is None or len(hydro.points) == 0 or hydro_is_sea is None or len(hydro_is_sea) != len(hydro.points):
+    if points is None or len(points) == 0 or hydro_is_sea is None or len(hydro_is_sea) != len(points):
         return fallback_is_sea
-    idx = _nearest_hydro_node_idx(hydro, query_xyz, getattr(world, "node_cloud_resample_mode", "kdtree"))
+    idx = _nearest_hydro_node_idx(hydro, query_xyz, node_sampling.resample_mode(world))
     return hydro_is_sea[idx].reshape(fallback_is_sea.shape)
 
 
 def sample_perennial_lake_ice(world: "World", query_xyz: np.ndarray) -> np.ndarray | None:
     """Read the lake solve's D7 mask, when the cache records it (#1014)."""
-    hydro = world.hydrology_cache
+    hydro = display_cache(world)
     mask = getattr(hydro, "perennial_lake_ice", None)
     if hydro is None or mask is None or mask.shape != (len(hydro.points),) or len(hydro.points) == 0:
         return None
-    idx = _nearest_hydro_node_idx(hydro, query_xyz, world.node_cloud_resample_mode)
+    idx = _nearest_hydro_node_idx(hydro, query_xyz, node_sampling.resample_mode(world))
     return mask[idx].reshape(query_xyz.shape[:-1])
 
 
@@ -803,39 +780,12 @@ def lake_components(is_lake: np.ndarray, neighbor_idx: np.ndarray) -> list[np.nd
     Shared building block for `_lake_component_sizes` (below) and main.py's Lake Inspector
     (`GET /world/lakes`/`GET /world/lake_at`), which needs the actual per-lake node groups, not
     just their sizes."""
-    n = len(is_lake)
     if not np.any(is_lake):
         return []
-    if _lakes_rust.RUST_AVAILABLE:
-        indptr, members = _lakes_rust.lake_components(is_lake, neighbor_idx)
-        if len(members) == 0:
-            return []
-        return np.split(members, indptr[1:-1])
-
-    parent = list(range(n))
-
-    def find(x: int) -> int:
-        while parent[x] != x:
-            parent[x] = parent[parent[x]]
-            x = parent[x]
-        return x
-
-    lake_list = is_lake.tolist()
-    neighbor_list = neighbor_idx.tolist()
-    for i in range(n):
-        if not lake_list[i]:
-            continue
-        for j in neighbor_list[i]:
-            if lake_list[j]:
-                ri, rj = find(i), find(j)
-                if ri != rj:
-                    parent[ri] = rj
-
-    lake_idx = np.nonzero(is_lake)[0]
-    groups: dict[int, list[int]] = {}
-    for i in lake_idx.tolist():
-        groups.setdefault(find(i), []).append(i)
-    return [np.array(members, dtype=np.int64) for members in groups.values()]
+    indptr, members = _lakes_rust.lake_components(is_lake, neighbor_idx)
+    if len(members) == 0:
+        return []
+    return np.split(members, indptr[1:-1])
 
 
 def _lake_component_sizes(is_lake: np.ndarray, neighbor_idx: np.ndarray) -> np.ndarray:
@@ -900,6 +850,89 @@ def _partition_precipitation_sources(
 def _warn_if_stranded_overflow(volume_m3: float, node_idx: int) -> None:
     if volume_m3 > 0.0:
         _logger.warning("Lake overflow stranded on land: %.6g m^3 total; largest settlement at node %d", volume_m3, node_idx)
+
+
+def _lake_surface_losses(
+    air_temp_c: np.ndarray,
+    ocean_temp_c: np.ndarray,
+    is_ocean: np.ndarray,
+    elevation_m: np.ndarray,
+    water_column_m: np.ndarray,
+    hypsometry: "lakes.CellHypsometry",
+    air_temp_elevation_m: np.ndarray | None,
+    seasonal_amplitude_c: np.ndarray,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Return `(lake_temp_c, ice_free_fraction, open_evap_m_per_yr, sublimation_m_per_yr)`."""
+    temp_c = _lake_water_surface_temperature_c(
+        air_temp_c, ocean_temp_c, is_ocean, elevation_m, water_column_m, hypsometry,
+        air_temp_elevation_m,
+    )
+    free_frac = seasonal_fraction_above(temp_c, seasonal_amplitude_c, FREEZE_POINT_C)
+    open_temp_c = seasonal_open_mean_c(temp_c, seasonal_amplitude_c, FREEZE_POINT_C)
+    evap = breaching.open_water_evaporation_mm(open_temp_c) / 1000.0 * free_frac
+    sub = LAKE_ICE_SUBLIMATION_M_PER_YR * (1.0 - free_frac)
+    return temp_c, free_frac, evap, sub
+
+
+def _solve_lakes_self_consistent_temp(
+    forest,
+    lake_elevation: np.ndarray,
+    opening_column: np.ndarray,
+    years: float,
+    lake_climate: "lakes.LakeClimate",
+    hypsometry: "lakes.CellHypsometry",
+    *,
+    air_temp_c: np.ndarray,
+    ocean_temp_c: np.ndarray,
+    is_ocean: np.ndarray,
+    elevation_m: np.ndarray,
+    air_temp_elevation_m: np.ndarray | None,
+    seasonal_amplitude_c: np.ndarray,
+    lake_temp_c: np.ndarray,
+    ice_free_fraction: np.ndarray,
+    solve_kwargs: dict,
+) -> tuple["lakes.LakeSolveResult", np.ndarray, np.ndarray]:
+    """Solve lakes from `opening_column`, iterating surface temperature until consistent (#769)."""
+    result = lakes.solve_lakes_prognostic(
+        forest, lake_elevation, opening_column, years, lake_climate, hypsometry, **solve_kwargs
+    )
+    if not CONSISTENT_LAKE_TEMPERATURE or years <= 0.0 or len(opening_column) == 0:
+        return result, lake_temp_c, ice_free_fraction
+
+    cur_temp = lake_temp_c
+    cur_free = ice_free_fraction
+    guess_col = opening_column
+    for _ in range(LAKE_TEMP_MAX_ITERS - 1):
+        solved_col = result.lake_depth
+        wet_or_changed = ~is_ocean & ((solved_col > 0.0) | (guess_col > 0.0))
+        if not np.any(wet_or_changed):
+            break
+        next_temp, _, _, _ = _lake_surface_losses(
+            air_temp_c, ocean_temp_c, is_ocean, elevation_m, solved_col, hypsometry,
+            air_temp_elevation_m, seasonal_amplitude_c,
+        )
+        max_dt = float(np.max(np.abs(next_temp[wet_or_changed] - cur_temp[wet_or_changed])))
+        if max_dt <= LAKE_TEMP_DELTA_C:
+            break
+        guess_col = (1.0 - LAKE_TEMP_DAMPING) * guess_col + LAKE_TEMP_DAMPING * solved_col
+        cur_temp, cur_free, cur_evap, cur_sub = _lake_surface_losses(
+            air_temp_c, ocean_temp_c, is_ocean, elevation_m, guess_col, hypsometry,
+            air_temp_elevation_m, seasonal_amplitude_c,
+        )
+        iter_climate = lakes.LakeClimate(
+            inflow_m3_per_yr=lake_climate.inflow_m3_per_yr,
+            evaporation_m_per_yr=cur_evap,
+            sublimation_m_per_yr=cur_sub,
+            external_supply_m3_per_yr=lake_climate.external_supply_m3_per_yr,
+            wet_precip_m3_per_yr=lake_climate.wet_precip_m3_per_yr,
+            dry_runoff_m3_per_yr=lake_climate.dry_runoff_m3_per_yr,
+            meltwater_m3_per_yr=lake_climate.meltwater_m3_per_yr,
+            river_storage_m3_per_yr=lake_climate.river_storage_m3_per_yr,
+        )
+        result = lakes.solve_lakes_prognostic(
+            forest, lake_elevation, opening_column, years, iter_climate, hypsometry, **solve_kwargs
+        )
+    return result, cur_temp, cur_free
 
 
 def _lake_water_surface_temperature_c(
@@ -1011,6 +1044,7 @@ def advance_lake_ice(
     *,
     frozen_snow_we_m: np.ndarray | float = 0.0,
     glacier_covered: np.ndarray | bool = False,
+    ice_contrast: float = 1.0,
 ) -> tuple[np.ndarray, np.ndarray, dict[str, float]]:
     """Split each cell's solved lake water between its capped ice layer and liquid (#757).
 
@@ -1036,10 +1070,10 @@ def advance_lake_ice(
         rho_i = 917.0
         latent_heat = 334_000.0
         conductivity = 2.1
-        fdd_c_days_yr = seasonal_freezing_degrees(mean_c, amplitude_c) * 365.25
+        fdd_c_days_yr = degree_days_per_earth_year(seasonal_freezing_degrees(mean_c, amplitude_c))
         pdd_c_years = seasonal_positive_degrees(mean_c, amplitude_c, GLACIER_MELT_THRESHOLD_C)
         q = conductivity * fdd_c_days_yr * 86_400.0 / (rho_i * latent_heat)
-        melt_rate = (GLACIER_MELT_RATE_M_PER_MYR / 1.0e6) * np.clip(
+        melt_rate = (GLACIER_MELT_RATE_M_PER_MYR / 1.0e6) * ice_contrast * np.clip(
             pdd_c_years / GLACIER_MELT_REFERENCE_DEGREES_C, 0.0, GLACIER_MELT_MAX_FACTOR
         )
         sublimation_rate = LAKE_ICE_SUBLIMATION_M_PER_YR * np.clip(ice_cover_fraction, 0.0, 1.0) / ratio
@@ -1088,6 +1122,55 @@ def _ice_surface_flow_target(
     return np.where(on_ice & has_lower, neighbor_idx[rows, col], ground_target).astype(np.int64)
 
 
+def _cold_exit_height(node, surface, on_ice, warm, targets, heights):
+    """Price the entire fixed cold path up to the margin or thawed handoff (#1442)."""
+    path = []
+    while node not in heights and on_ice[node] and not warm[node] and targets[node] >= 0:
+        path.append(node)
+        node = targets[node]
+    height = heights.get(node, surface[node])
+    for cell in reversed(path):
+        height = heights[cell] = max(surface[cell], height)
+    return height
+
+
+def _fill_cold_depressions(surface, on_ice, warm, neighbors, targets, levels):
+    """Attach stranded cold ice to the lowest reachable surface spill (#1442).
+
+    Only the unresolved subgraph is free to change. The first flood already
+    proved that each finite boundary cell drains. A cold boundary cell may
+    have a higher pass farther along its fixed route. Count that rise too.
+    """
+    missing = on_ice & ~warm & ~np.isfinite(levels)
+    if not missing.any():
+        return
+
+    # Neighbours are directed. Reverse only real edges, never the failed
+    # ground shortcuts. A thawed bed is a handoff only if it already drains.
+    upstream = {}
+    heights = {}
+    heap = []
+    for node in np.flatnonzero(missing):
+        for dest in neighbors[node]:
+            if missing[dest]:
+                upstream.setdefault(dest, []).append(node)
+            elif not on_ice[dest] or np.isfinite(levels[dest]):
+                exit_height = _cold_exit_height(dest, surface, on_ice, warm, targets, heights)
+                heapq.heappush(heap, (max(surface[node], exit_height), node, dest))
+
+    # Each proposed successor has already settled. This breaks flats without
+    # cycles, with node indices breaking ties independently of neighbour order.
+    while heap:
+        height, node, dest = heapq.heappop(heap)
+        if np.isfinite(levels[node]):
+            continue
+        levels[node] = height
+        targets[node] = dest
+        for other in upstream.get(node, ()):
+            if not np.isfinite(levels[other]):
+                heapq.heappush(heap, (max(height, surface[other]), other, node))
+
+
 def _glacier_water_targets(
     bed: np.ndarray,
     thickness: np.ndarray,
@@ -1097,12 +1180,14 @@ def _glacier_water_targets(
     ground_target: np.ndarray,
     is_ocean: np.ndarray | None = None,
     points: np.ndarray | None = None,
+    planet_radius_m: float = PLANET_RADIUS_KM * 1000.0,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Find acyclic routes to an ice margin and filled hydraulic potential in metres.
+    """Find acyclic routes to an ice margin and their ordering levels in metres.
 
-    Warm ice uses a minimax flood of hydraulic head. Cold ice contributes only its
-    ice-surface edge to the reverse search. A node without a route to a margin stays a
-    terminal, so its water remains accounted for in ground routing (#1019).
+    Warm ice uses a minimax flood of hydraulic head. Cold ice first contributes
+    its preferred surface or ground edge. Only stranded cold cells receive a
+    second flood, with levels measured on the ice surface. Disconnected ice
+    retains infinite levels and deposits water locally for ground routing.
     """
     from . import ice_sheet
 
@@ -1115,7 +1200,8 @@ def _glacier_water_targets(
     warm = on_ice & warm_based
     # Cold ice follows surface edges; head there only orders the shared flood.
     head = bed + (ice_sheet.RHO_ICE / ice_sheet.RHO_WATER) * thickness
-    cold_targets = _ice_surface_flow_target(bed + thickness, neighbor_idx, glacier_depth, ground_target)
+    surface = bed + thickness
+    cold_targets = _ice_surface_flow_target(surface, neighbor_idx, glacier_depth, ground_target)
     rows = np.repeat(np.arange(n), k)
     cold_nodes = np.flatnonzero(on_ice & ~warm & (cold_targets >= 0))
     reverse = coo_matrix(
@@ -1173,7 +1259,7 @@ def _glacier_water_targets(
     else:
         edge_length_m = np.maximum(
             geometry.angular_distance(np.asarray(points)[:, None, :], np.asarray(points)[neighbor_idx])
-            * PLANET_RADIUS_KM * 1000.0,
+            * (float(planet_radius_m) / 1000.0) * 1000.0,
             1.0,
         )
     candidate_surface = np.where(on_ice[neighbor_idx], levels[neighbor_idx], bed[neighbor_idx])
@@ -1198,6 +1284,9 @@ def _glacier_water_targets(
     has_target = np.any(usable, axis=1)
     rows_with_target = np.flatnonzero(has_target)
     targets[rows_with_target] = neighbor_idx[rows_with_target, best_col[rows_with_target]]
+
+    # Freeze both warm and cold routes before repairing depressions (#1442).
+    _fill_cold_depressions(surface, on_ice, warm, neighbor_idx, targets, levels)
     return targets, levels
 
 
@@ -1323,13 +1412,12 @@ def _opening_frictional_heat(
     if (
         sliding is None
         or warm is None
+        or len(np.asarray(sliding)) == 0
         or len(getattr(hydro, "points", ())) != len(np.asarray(sliding))
         or len(np.asarray(warm)) != len(np.asarray(sliding))
     ):
         return zeros
-    idx = _nearest_hydro_node_idx(
-        hydro, query, getattr(world, "node_cloud_resample_mode", "kdtree")
-    )
+    idx = _nearest_hydro_node_idx(hydro, query, node_sampling.resample_mode(world))
     tau_b = _ice_sheet.yield_stress_pa(
         np.asarray(mobile_cover_m, dtype=float), np.asarray(warm, dtype=bool)[idx]
     )
@@ -1393,15 +1481,20 @@ def _march_sea_level(
 
     ice_water_m = to_water * depth
     debit = float(np.dot(areas, ice_water_m))
+    if total_water <= 0.0 or total_water - lakes_trapped - debit <= 0.0:
+        if len(elevations) == 0:
+            return 0.0, np.zeros(0, dtype=bool)
+        return float(np.min(elevations)) - 1.0, np.zeros(len(elevations), dtype=bool)
     sea_level = eustasy._solve_sea_level_connected(
         world, elevations, hyps_areas, max(0.0, total_water - lakes_trapped - debit),
         seed_is_ocean=ocean_mask, seed_neighbor_idx=neighbor_idx,
         bracket=(sea_level - warm_half_width_m, sea_level + warm_half_width_m),
         seed_adjacency=flood_adjacency, ice_water_m=ice_water_m,
-        rust_graph=rust_graph,
+        rust_graph=rust_graph, strict_gap=False,
     )
     ocean_mask = connected_ocean_mask(
-        points, elevation, sea_level, neighbor_idx, areas_m2=areas, prior_ocean=ocean_mask, rust_graph=rust_graph,
+        points, elevation, sea_level, neighbor_idx, areas_m2=areas, prior_ocean=ocean_mask,
+        rust_graph=rust_graph, planet_radius_km=planet.radius_km(world),
     )
     if getattr(world, "premade_world_id", None) == "earth":
         ocean_mask = force_earth_strait_connections(points, ocean_mask, elevation, sea_level, neighbor_idx)
@@ -1461,6 +1554,7 @@ class _SettleWatch:
         self._hits = 0
         self._block_sum: np.ndarray | None = None
         self._block_n = 0
+        self._block_dt = 0.0
         self._prev_block: np.ndarray | None = None
         self._prev_change: float | None = None
         self.trend_changes: list[float] = []
@@ -1497,14 +1591,19 @@ class _SettleWatch:
         self.settled_by = "recurrence"
         return True
 
-    def _trend(self, depth: np.ndarray, sub: float, remaining: float) -> tuple[bool, float | None]:
+    def _trend(self, depth: np.ndarray, sub: float, remaining: float, dt: float | None = None) -> tuple[bool, float | None]:
         cost = self.cost
-        self._block_sum = depth.copy() if self._block_sum is None else self._block_sum + depth
+        if cost.trend_fast_ramp and dt is not None and dt > 0.0:
+            self._block_sum = depth * dt if self._block_sum is None else self._block_sum + depth * dt
+            self._block_dt += dt
+        else:
+            self._block_sum = depth.copy() if self._block_sum is None else self._block_sum + depth
         self._block_n += 1
         if self._block_n < cost.trend_window:
             return False, None
-        block = self._block_sum / self._block_n
-        self._block_sum, self._block_n = None, 0
+        denom = self._block_dt if (cost.trend_fast_ramp and self._block_dt > 0.0) else float(self._block_n)
+        block = self._block_sum / denom
+        self._block_sum, self._block_n, self._block_dt = None, 0, 0.0
         prev, self._prev_block = self._prev_block, block
         if prev is None:
             return False, None
@@ -1527,11 +1626,13 @@ class _SettleWatch:
             return settled, grown
         return settled, None
 
-    def observe(self, depth: np.ndarray, volumes: list[float], sub: float, remaining: float) -> tuple[bool, float | None]:
+    def observe(
+        self, depth: np.ndarray, volumes: list[float], sub: float, remaining: float, dt: float | None = None,
+    ) -> tuple[bool, float | None]:
         if self.cost.recurrence and self._recurs(depth, volumes):
             return True, None
         if self.cost.trend:
-            return self._trend(depth, sub, remaining)
+            return self._trend(depth, sub, remaining, dt=dt)
         return False, None
 
 
@@ -1540,44 +1641,119 @@ class _SettleWatch:
 MARCH_RESOLVE_MAX_BED_CUT_M = 1.0e-2
 
 
-def _march_settled_or_capped(
-    stop_on_settle: bool,
-    settled: int,
-    settle_patience: int,
-    watch_settled: bool,
-    max_bed_cut_m: float,
-    substeps: int,
-    max_march_substeps: int | None,
-) -> bool:
-    """True when the glacier march has settled or reached its max substep cap."""
-    if max_march_substeps is not None and substeps >= max_march_substeps:
+@dataclass
+class _MarchStop:
+    """Settlement and the user cap can request a hold, but cannot erase snow (#852)."""
+
+    enabled: bool
+    limit: int | None
+    refused: int = 0
+    last_refusal: int = 0
+    refused_pair: bool = False
+    user_capped: bool = False
+    final_hold_loss_factor: float | None = None
+
+    def can_attempt(self, substeps: int, remaining: float) -> bool:
+        # The watch can widen the window after a pair refusal. Older losses
+        # cannot undo that refusal until the next ice solve (#852).
+        return self.enabled and remaining > 1e-6 and substeps != self.last_refusal
+
+    def refuse(self, substeps: int, pair: bool) -> None:
+        self.refused_pair |= pair
+        self.refused += 1
+        self.last_refusal = substeps
+        if substeps == self.limit:
+            _logger.warning(
+                "glacier march cannot balance snow at glacier_max_substeps=%d; "
+                "continuing until the ice can be held or the step ends", self.limit,
+            )
+
+    def should_hold(
+        self, recent: deque[tuple], watch: _SettleWatch, substeps: int, remaining: float,
+        bed_cut: float, pair: bool, observed: bool = False,
+    ) -> bool:
+        if not self.can_attempt(substeps, remaining):
+            return False
+        capped = self.limit is not None and substeps >= self.limit
+        settled = (pair or observed) and bed_cut <= MARCH_RESOLVE_MAX_BED_CUT_M
+        if not (capped or settled):
+            return False
+        projection = _project_hold(list(recent)[-watch.hold_window:], remaining)
+        if projection is None:
+            self.refuse(substeps, pair)
+            return False
+        # A trace loss after a refusal can receive a large multiplier (#852).
+        self.final_hold_loss_factor = projection[2]
+        self.user_capped = capped and not settled
+        if self.user_capped and bed_cut > MARCH_RESOLVE_MAX_BED_CUT_M:
+            _logger.warning(
+                "glacier march reached glacier_max_substeps=%d while bed cut %.3f m > %.3f m; "
+                "holding and scaling unsettled flows for remaining %.0f yr",
+                self.limit, bed_cut, MARCH_RESOLVE_MAX_BED_CUT_M, remaining,
+            )
         return True
-    if not stop_on_settle or max_bed_cut_m > MARCH_RESOLVE_MAX_BED_CUT_M:
-        return False
-    return settled >= settle_patience or watch_settled
 
 
-def _check_user_max_cap(
-    max_march_substeps: int | None,
-    substeps: int,
-    remaining: float,
-    settle_diagnostic_fired: bool,
-    max_bed_cut_m: float,
-) -> bool:
-    """Return True when the user's max substep cap ended an unsettled march, warning on active bed cut."""
-    user_capped = (
-        max_march_substeps is not None
-        and substeps >= max_march_substeps
-        and remaining > 1e-6
-        and not settle_diagnostic_fired
+_ICE_LOSS_KEYS = ("surface_melt_m3", "basal_melt_m3", "calved_m3", "overflow_m3", "capped_m3")
+
+
+def _project_hold(window: list[tuple], remaining: float) -> tuple[float, dict[str, float], float] | None:
+    """Return scale, ledger flows and balancing factor, or None if ice must keep moving.
+
+    A fixed stock requires held losses equal to held accumulation. With no
+    loss pathway we cannot discharge new snow or erase its accumulation (#852).
+    Check before touching either the ice or frozen precipitation account.
+    """
+    scale = remaining / sum(entry[0] for entry in window)
+    flows = {key: 0.0 for key in ("accumulation_m3", *_ICE_LOSS_KEYS, "snow_melted_m3")}
+    for entry in window:
+        for key in flows:
+            flows[key] += getattr(entry[5], key) * scale
+    acc = flows["accumulation_m3"]
+    loss = sum(flows[k] for k in _ICE_LOSS_KEYS)
+    if loss == 0.0:
+        return (scale, flows, 1.0) if acc == 0.0 else None
+    factor = acc / loss
+    return (scale, flows, factor) if np.isfinite(factor) else None
+
+
+def _recent_substep_entry(dt: float, opening_depth: np.ndarray, ocean_mask: np.ndarray, ice) -> tuple:
+    """Build a projection-only recent-window entry, excluding one-time opening rejection (#1451).
+
+    Ineligible deep-ocean opening ice calves during `setup_node` before any body is formed, so
+    those nodes sit outside every `body.domain_nodes`. The same mask also covers any ocean node
+    with opening ice that calves outside every body domain (for instance floating eligible shelf
+    ice with no body in reach, or a shelf cell crossing 500 m after a sea-level re-solve). Keep
+    actual `calved_total` and `ledger_total` untouched, while removing that one-time stock from
+    the loss rates fed to `_project_hold` / `_hold_remainder` so early holds (e.g.
+    `glacier_stop_mode="max"`) do not skew held loss shares onto emptied deep-ocean cells or
+    invent a sink when no recurring loss exists.
+    """
+    entry = (
+        dt, ice.ice_release_depth_m, ice.surface_melt_depth_m, ice.bare_snowmelt_depth_m,
+        ice.calved_m3, ice.ledger, ice.frozen_precipitation, ice.sliding_speed_m_per_yr,
     )
-    if user_capped and max_bed_cut_m > MARCH_RESOLVE_MAX_BED_CUT_M:
-        _logger.warning(
-            "glacier march reached glacier_max_substeps=%d while bed cut %.3f m > %.3f m; "
-            "holding and scaling unsettled flows for remaining %.0f yr",
-            max_march_substeps, max_bed_cut_m, MARCH_RESOLVE_MAX_BED_CUT_M, remaining,
-        )
-    return user_capped
+    if ice.ledger.calved_m3 <= 0.0:
+        return entry
+    candidate = ocean_mask & (opening_depth > 0.0) & (ice.calved_m3 > 0.0)
+    if not np.any(candidate):
+        return entry
+    in_domain = np.zeros(len(opening_depth), dtype=bool)
+    for body in ice.bodies:
+        if len(body.domain_nodes) > 0:
+            in_domain[body.domain_nodes] = True
+    rejected_mask = candidate & (~in_domain)
+    if not np.any(rejected_mask):
+        return entry
+    proj_calved = np.where(rejected_mask, 0.0, ice.calved_m3)
+    # Derive the projection scalar directly from the filtered array rather than subtracting
+    # NumPy's sum from Rust's Neumaier-compensated ledger sum, which can leave positive last-bit
+    # residue and defeat `_project_hold`'s zero-loss refusal (#1451).
+    proj_ledger = replace(ice.ledger, calved_m3=float(proj_calved.sum()))
+    return (
+        dt, ice.ice_release_depth_m, ice.surface_melt_depth_m, ice.bare_snowmelt_depth_m,
+        proj_calved, proj_ledger, ice.frozen_precipitation, ice.sliding_speed_m_per_yr,
+    )
 
 
 def _hold_remainder(
@@ -1589,42 +1765,187 @@ def _hold_remainder(
     """Extrapolate the settled window over the remaining years. Scale glacial losses
     to balance the fixed closing stock, and extrapolate bare-ground snowmelt at its own
     rate (#1019). Return glacier release, surface melt, bare-ground snowmelt, and calving."""
-    span = sum(r[0] for r in recent)
-    scale = remaining / span
+    projection = _project_hold(recent, remaining)
+    if projection is None:
+        raise ValueError("cannot hold growing ice without a finite loss scale")
+    scale, hold_flows, loss_factor = projection
     hold_ice_melt = np.zeros_like(recent[0][1])
     hold_surface_melt = np.zeros_like(hold_ice_melt)
     hold_bare_snowmelt = np.zeros_like(hold_ice_melt)
     hold_calved = np.zeros_like(hold_ice_melt)
-    hold_flows: dict[str, float] = {}
-    for _, ice_release, sub_surface_melt, sub_bare_snowmelt, sub_calved, sub_ledger, sub_frozen in recent:
+    for entry in recent:
+        _, ice_release, sub_surface_melt, sub_bare_snowmelt, sub_calved, _, sub_frozen = entry[:7]
         hold_ice_melt += ice_release * scale
         hold_surface_melt += sub_surface_melt * scale
         hold_bare_snowmelt += sub_bare_snowmelt * scale
         hold_calved += sub_calved * scale
-        for key in ("accumulation_m3", "surface_melt_m3", "basal_melt_m3", "calved_m3", "overflow_m3", "snow_melted_m3", "capped_m3"):
-            hold_flows[key] = hold_flows.get(key, 0.0) + getattr(sub_ledger, key) * scale
         frozen[0] += sub_frozen.land_m3 * scale
         frozen[1] += sub_frozen.ocean_retained_m3 * scale
         frozen[2] += sub_frozen.retained_m3 * scale
         frozen[3] += sub_frozen.bare_melted_m3 * scale
 
-    ice_loss_keys = ("surface_melt_m3", "basal_melt_m3", "calved_m3", "overflow_m3", "capped_m3")
-    hold_acc = hold_flows.get("accumulation_m3", 0.0)
-    hold_ice_loss = sum(hold_flows.get(key, 0.0) for key in ice_loss_keys)
-
-    if hold_ice_loss > 0.0:
-        loss_factor = hold_acc / hold_ice_loss
-        for key in ice_loss_keys:
-            hold_flows[key] = hold_flows.get(key, 0.0) * loss_factor
-        hold_calved *= loss_factor
-        hold_ice_melt *= loss_factor
-        hold_surface_melt *= loss_factor
-    else:
-        hold_flows["accumulation_m3"] = 0.0
+    for key in _ICE_LOSS_KEYS:
+        hold_flows[key] *= loss_factor
+    hold_calved *= loss_factor
+    hold_ice_melt *= loss_factor
+    hold_surface_melt *= loss_factor
 
     for key, value in hold_flows.items():
         setattr(ledger_total, key, getattr(ledger_total, key) + value)
     return hold_ice_melt, hold_surface_melt, hold_bare_snowmelt, hold_calved
+
+
+def _bed_budget_jump_years(
+    window: list[tuple],
+    remaining: float,
+    sub: float,
+    max_cut_m: float,
+    multiplier: float,
+    ocean_mask: np.ndarray,
+    cover_remaining: np.ndarray,
+    substrate_headroom: np.ndarray,
+    areas: np.ndarray | None = None,
+) -> tuple[float, np.ndarray | None]:
+    """Safe duration for a D3 settled bed-budget abrasion jump (#1263).
+
+    Bounds the area-weighted mean bed cut across actively abrading land nodes (with remaining
+    headroom) to `<= max_cut_m`, so one fast outlet glacier node does not block an otherwise
+    equilibrated continental sheet. Returns `(0.0, None)` if the jump would be too short.
+    """
+    if max_cut_m <= 0.0 or not window or remaining <= 1e-6:
+        return 0.0, None
+    from . import glacier_erosion
+
+    span = sum(r[0] for r in window)
+    if span <= 0.0:
+        return 0.0, None
+    u_mean = np.zeros_like(window[0][7])
+    for entry in window:
+        u_mean += entry[7] * (entry[0] / span)
+    rate_per_yr = glacier_erosion.abrasion_depth_m(u_mean, 1.0, multiplier)
+    active_land = (~ocean_mask) & (rate_per_yr > 0.0) & ((cover_remaining > 0.0) | (substrate_headroom > 0.0))
+    if not np.any(active_land):
+        dt_jump = remaining
+    else:
+        w = np.ones_like(rate_per_yr) if areas is None else areas
+        mean_rate = float(np.dot(rate_per_yr[active_land], w[active_land]) / max(float(np.sum(w[active_land])), 1e-30))
+        dt_jump = remaining if mean_rate <= 0.0 else min(remaining, max_cut_m / mean_rate)
+    if dt_jump < remaining - 1e-6 and dt_jump < 1.5 * sub:
+        return 0.0, None
+    return dt_jump, u_mean
+
+
+def _fast_ramp_substep(cost, sub: float, base_sub: float, last_change: float, volumes: list[float]) -> float:
+    """Pair-gated substep ramp for `trend_fast_ramp`, keeping `trend_max_substep_years` ceiling (#1263)."""
+    m1 = abs(volumes[-1] - volumes[-2]) / max(volumes[-2], 1.0)
+    m2 = abs(volumes[-2] - volumes[-3]) / max(volumes[-3], 1.0)
+    pair_max_move = max(m1, m2)
+    if last_change > cost.adaptive_shrink_above or pair_max_move > cost.adaptive_shrink_above:
+        return base_sub
+    if last_change < cost.adaptive_grow_below and pair_max_move < 0.02:
+        return min(sub * cost.adaptive_growth, max(cost.trend_max_substep_years, base_sub))
+    return sub
+
+
+def _march_substep_reference(
+    cost, depth: np.ndarray, prev_depth: np.ndarray, heat: np.ndarray, prev_heat: np.ndarray,
+    dt: float, prev_dt: float,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Lapse/heat reference fields for the next substep; lagged midpoint by default, or
+    clamped midpoint extrapolation when `cost.extrapolate_outer` is enabled (#1263)."""
+    if cost.extrapolate_outer and prev_dt > 0.0:
+        alpha = 0.5 * min(dt / prev_dt, 2.0)
+        return (
+            np.clip(depth + alpha * (depth - prev_depth), 0.0, GLACIER_MAX_DEPTH_M),
+            np.clip(heat + alpha * (heat - prev_heat), 0.0, None),
+        )
+    return 0.5 * (depth + prev_depth), 0.5 * (heat + prev_heat)
+
+
+def _try_bed_budget_jump(
+    cost,
+    stop: _MarchStop,
+    substeps: int,
+    settled: int,
+    watch_settled: bool,
+    watch,
+    recent: deque,
+    remaining: float,
+    sub: float,
+    multiplier: float,
+    ocean_mask: np.ndarray,
+    cover_remaining: np.ndarray,
+    substrate_headroom: np.ndarray,
+    craton_keep: np.ndarray,
+    areas: np.ndarray,
+    raw_abrasion_depth: np.ndarray,
+    abrasion_depth: np.ndarray,
+    working_elevation: np.ndarray,
+    ledger_total,
+    frozen: list[float],
+    ice_release_total: np.ndarray,
+    surface_melt_total: np.ndarray,
+    bare_snowmelt_total: np.ndarray,
+    calved_total: np.ndarray,
+) -> tuple[float, str | None, int | None]:
+    """Attempt a D3 settled bed-budget abrasion jump in place; return `(dt_jump, test, period)` (#1263)."""
+    from . import ice_sheet
+
+    if (
+        not stop.can_attempt(substeps, remaining)
+        or cost.bed_budget_max_cut_m <= 0.0
+        or not recent
+        or not (settled >= ice_sheet.MARCH_SETTLE_PATIENCE or watch_settled)
+    ):
+        return 0.0, None, None
+    window = list(recent)[-watch.hold_window:]
+    dt_jump, u_mean = _bed_budget_jump_years(
+        window, remaining, sub, cost.bed_budget_max_cut_m, multiplier,
+        ocean_mask, cover_remaining, substrate_headroom, areas=areas,
+    )
+    if dt_jump <= 0.0 or u_mean is None:
+        return 0.0, None, None
+    if _project_hold(window, dt_jump) is None:
+        stop.refuse(substeps, settled >= ice_sheet.MARCH_SETTLE_PATIENCE)
+        return 0.0, None, None
+    h_rel, h_sm, h_bsm, h_calv = _hold_remainder(window, dt_jump, ledger_total, frozen)
+    ice_release_total += h_rel
+    surface_melt_total += h_sm
+    bare_snowmelt_total += h_bsm
+    calved_total += h_calv
+    _apply_march_abrasion(
+        u_mean, dt_jump, multiplier, ocean_mask, cover_remaining,
+        substrate_headroom, craton_keep, raw_abrasion_depth, abrasion_depth, working_elevation,
+    )
+    test = watch.settled_by or ("pair" if settled >= ice_sheet.MARCH_SETTLE_PATIENCE else None)
+    period = watch.period if watch.settled_by == "recurrence" else None
+    return dt_jump, test, period
+
+
+def _adapt_pair_substep(cost, sub: float, base_sub: float, last_change: float, volumes: list[float]) -> float:
+    """Update substep length at a pair boundary for adaptive or fast-ramp presets (#822, #1263)."""
+    if cost.adaptive:
+        return _adapt_substep_years(cost, sub, base_sub, last_change)
+    if cost.trend_fast_ramp:
+        return _fast_ramp_substep(cost, sub, base_sub, last_change, volumes)
+    return sub
+
+
+def _accumulate_substep_ledger(ledger_total, sub_ledger) -> None:
+    """Fold one substep's ledger increments into the march's cumulative ledger."""
+    for key, value in vars(sub_ledger).items():
+        if key not in ("opening_m3", "closing_m3", "capped_nodes"):
+            setattr(ledger_total, key, getattr(ledger_total, key) + value)
+    ledger_total.capped_nodes = max(ledger_total.capped_nodes, sub_ledger.capped_nodes)
+
+
+def _next_watch_substep(cost, sub: float, base_sub: float, watch_sub: float | None) -> float:
+    """Apply `_SettleWatch`'s suggested substep while preserving `trend_fast_ramp` growth (#1263)."""
+    if watch_sub is None:
+        return sub
+    if cost.trend_fast_ramp and watch_sub > base_sub:
+        return max(sub, watch_sub)
+    return watch_sub
 
 
 def _apply_march_abrasion(
@@ -1641,26 +1962,10 @@ def _apply_march_abrasion(
 ) -> float:
     """Book one interval's glacial abrasion against cover and substrate headroom in place.
     Returns the maximum bed cut (m) across all nodes for this interval."""
-    if _glacier_rust.RUST_AVAILABLE:
-        return _glacier_rust.apply_march_abrasion(
-            sliding_speed_m_per_yr, dt, multiplier, ocean_mask, cover_remaining,
-            substrate_headroom, craton_keep, raw_abrasion_depth, abrasion_depth, working_elevation,
-        )
-    from . import glacier_erosion
-
-    raw = glacier_erosion.abrasion_depth_m(sliding_speed_m_per_yr, dt, multiplier)
-    raw = np.where(ocean_mask, 0.0, raw)
-    raw_abrasion_depth += raw
-    cover_cut = np.minimum(raw, cover_remaining)
-    substrate_demand = np.clip(raw - cover_cut, 0.0, None)
-    substrate_take = np.minimum(substrate_demand, substrate_headroom)
-    substrate_cut = substrate_take * craton_keep
-    interval_abrasion = cover_cut + substrate_cut
-    cover_remaining -= cover_cut
-    substrate_headroom -= substrate_cut
-    abrasion_depth += interval_abrasion
-    working_elevation -= interval_abrasion
-    return float(interval_abrasion.max(initial=0.0))
+    return _glacier_rust.apply_march_abrasion(
+        sliding_speed_m_per_yr, dt, multiplier, ocean_mask, cover_remaining,
+        substrate_headroom, craton_keep, raw_abrasion_depth, abrasion_depth, working_elevation,
+    )
 
 
 def _worst_substep_move(volumes: list[float]) -> float:
@@ -1686,25 +1991,21 @@ def _march_substep_climate(
     amp_f64: np.ndarray,
     dry_snow_mm: np.ndarray,
     bed_frozen_snow_mm: np.ndarray,
+    ice_contrast: float = 1.0,
+    snow_contrast: float | None = None,
 ):
-    from .. import lithosphere
     from . import ice_sheet
 
-    if _glacier_rust.RUST_AVAILABLE:
-        temperature, frozen = _glacier_rust.march_substep_prep(
-            working_elevation, deflection_f64, ref_depth, sea_level, ocean_mask,
-            crust_h_m, mantle_h_m, rho_crust, temp_nodes_f64,
-        )
-    else:
-        unloaded_bed = working_elevation - deflection_f64
-        load = lithosphere.grounded_ice_load_kg_m2(ref_depth, unloaded_bed, sea_level, ocean_mask)
-        target = lithosphere.ice_load_deflection(crust_h_m, mantle_h_m, rho_crust, load)
-        temperature = ice_sheet.air_temperature_at_elevation(temp_nodes_f64, deflection_f64, target)
-        frozen = (temperature < FREEZE_POINT_C) | (ref_depth >= GLACIER_VISIBLE_DEPTH_M)
+    temperature, frozen = _glacier_rust.march_substep_prep(
+        working_elevation, deflection_f64, ref_depth, sea_level, ocean_mask,
+        crust_h_m, mantle_h_m, rho_crust, temp_nodes_f64,
+    )
     return ice_sheet.SurfaceClimate(
         dry_precip_f64, temperature, amp_f64,
         frozen, np.asarray(ref_heat, dtype=float),
         dry_snow_mm=dry_snow_mm, bed_frozen_snow_mm=bed_frozen_snow_mm,
+        ice_contrast=ice_contrast,
+        snow_contrast=snow_contrast,
     )
 
 
@@ -1746,11 +2047,10 @@ def _march_glacier(
     (a one-step lag); only the lapse correction sees the equilibrium target each interval.
 
     MARCH_COST still selects substep adaptation, sea-level skips and distance-search
-    options. Settle tests remain diagnostic and may adapt interval lengths, but cannot hold
-    time at equilibrium: ongoing abrasion changes the working bed and may move the ice away
-    from that state. A configured max_substeps records when the D2 cost guard is reached;
-    D3 preserves the current adaptive interval instead of filling the remainder with a held
-    state or one endpoint solve.
+    options. Resolve may hold settled ice if the bed cut is small. Max also requests
+    a hold at the user's substep limit. Neither mode can freeze a growing sheet
+    without losses to balance incoming snow (#852). Exhaust always keeps marching.
+    The preset's max_substeps is a separate cost diagnostic.
 
     Every interval is a full ice solve and may trigger a sea-level re-solve. A world with
     no ice and no snowfall still takes a one-solve fast path. Re-solves warm-start their
@@ -1783,7 +2083,9 @@ def _march_glacier(
     # The node cloud never moves mid-march, so one graph serves every substep's
     # step_ice (which otherwise rebuilds it twice per call, ~19% of a long march).
     with _phase("Building the glacier-march graph"):
-        march_graph = ice_sheet.symmetric_graph(np.asarray(points), np.asarray(neighbor_idx))
+        march_graph = ice_sheet.symmetric_graph(
+            np.asarray(points), np.asarray(neighbor_idx), planet.radius_m(world),
+        )
         march_step_m = ice_sheet.median_edge_m(march_graph)
         neighbor_idx = np.asarray(neighbor_idx)
         rust_graph = _glacier_rust.build_march_graph(march_graph, march_step_m, neighbor_idx)
@@ -1844,16 +2146,25 @@ def _march_glacier(
     # its current state, the way eustasy does on a real step.
     total_water = world.ocean_water_volume_m3
     if total_water is None:
-        total_water = eustasy.water_volume_for_sea_level(world, sea_level) + eustasy.trapped_water_volume_m3(world)
+        total_water = (
+            eustasy.water_volume_for_sea_level(world, sea_level, include_partial_fill=False)
+            + eustasy.trapped_water_volume_m3(world)
+        )
     total_water = float(total_water)
 
     cost = ice_sheet.MARCH_COST
+    predictor_state: dict = {}
+    gains = planet.surface_spectral_gains(world)
+    march_snow_gain = gains.snow.melt_gain
+    march_ice_gain = gains.ice.melt_gain
 
     def solve_once(sub_years: float, ref_depth: np.ndarray, ref_heat: np.ndarray, margin_hint_m: np.ndarray | None = None):
         climate = _march_substep_climate(
             working_elevation, deflection_f64, ref_depth, ref_heat, sea_level, ocean_mask,
             crust_h_m, mantle_h_m, rho_crust, temp_nodes_f64, dry_precip_f64, amp_f64,
             dry_snow_mm, bed_frozen_snow_mm,
+            ice_contrast=march_ice_gain,
+            snow_contrast=march_snow_gain,
         )
         return ice_sheet.step_ice(
             points, neighbor_idx, areas, working_elevation, deflection_f64, sea_level, depth,
@@ -1863,6 +2174,8 @@ def _march_glacier(
             # #1100 no march solve was given them, and every substep searched the whole
             # eligible graph.
             cost=cost, rust_graph=rust_graph,
+            planet_radius_m=planet.radius_m(world), gravity_m_s2=planet.gravity_m_s2(world),
+            predictor_state=predictor_state if cost.plastic_predictor_tol is not None else None,
         )
 
     if years <= 1e-6:
@@ -1873,6 +2186,7 @@ def _march_glacier(
         ice_sheet.warn_if_capped(ice.ledger)
         ice_sheet.MARCH_LOG.append({
             "substeps": 0, "marched_years": 0.0, "held_years": 0.0, "settled": True,
+            "refused_holds": 0, "final_hold_loss_factor": None,
             "last_change": 0.0, "sea_level_m": sea_level,
             "volume_path_km3": [round(float(np.dot(depth, areas)) / 1e9, 6)], "tipping_growth": None,
         })
@@ -1891,6 +2205,7 @@ def _march_glacier(
         ice_sheet.warn_if_capped(ice.ledger)
         ice_sheet.MARCH_LOG.append({
             "substeps": 0, "marched_years": float(years), "held_years": 0.0, "settled": True,
+            "refused_holds": 0, "final_hold_loss_factor": None,
             "last_change": 0.0, "sea_level_m": sea_level,
             "volume_path_km3": [round(float(np.dot(depth, areas)) / 1e9, 6)], "tipping_growth": None,
         })
@@ -1916,6 +2231,7 @@ def _march_glacier(
     max_march_substeps = (
         max(1, int(raw_max_substeps)) if glacier_stop_mode == "max" and raw_max_substeps is not None else None
     )
+    stop = _MarchStop(stop_on_settle, max_march_substeps)
     base_sub = min(glacier_step_years, years)
     sub = base_sub
     capped = False
@@ -1936,11 +2252,16 @@ def _march_glacier(
         2,
     )
     recent: deque[tuple] = deque(maxlen=max_hold_window)
+    prev_dt = 0.0
+    held_jump_years = 0.0
+    bed_budget_jumps = 0
+    ever_settled = False
+    ever_settle_test: str | None = None
+    ever_period: int | None = None
     while elapsed < years - 1e-6:
         trace.check_cancelled()
         dt = min(sub, years - elapsed)
-        ref_depth = 0.5 * (depth + prev_depth)
-        ref_heat = 0.5 * (heat + prev_heat)
+        ref_depth, ref_heat = _march_substep_reference(cost, depth, prev_depth, heat, prev_heat, dt, prev_dt)
         max_dt = max(max_dt, dt)
         with _phase("Solving march ice"):
             # Each body's margin barely moves in a substep, so the last solve's margins
@@ -1955,6 +2276,7 @@ def _march_glacier(
         )
         substeps += 1
         elapsed += dt
+        prev_dt = dt
         ice_release_total += ice.ice_release_depth_m
         surface_melt_total += ice.surface_melt_depth_m
         bare_snowmelt_total += ice.bare_snowmelt_depth_m
@@ -1963,15 +2285,9 @@ def _march_glacier(
         frozen_ocean_retained_total += ice.frozen_precipitation.ocean_retained_m3
         frozen_retained_total += ice.frozen_precipitation.retained_m3
         frozen_bare_melted_total += ice.frozen_precipitation.bare_melted_m3
-        for key, value in vars(ice.ledger).items():
-            if key not in ("opening_m3", "closing_m3", "capped_nodes"):
-                setattr(ledger_total, key, getattr(ledger_total, key) + value)
-        ledger_total.capped_nodes = max(ledger_total.capped_nodes, ice.ledger.capped_nodes)
+        _accumulate_substep_ledger(ledger_total, ice.ledger)
         if stop_on_settle:
-            recent.append((
-                dt, ice.ice_release_depth_m, ice.surface_melt_depth_m, ice.bare_snowmelt_depth_m,
-                ice.calved_m3, ice.ledger, ice.frozen_precipitation,
-            ))
+            recent.append(_recent_substep_entry(dt, depth, ocean_mask, ice))
         prev_depth, depth = depth, new_depth
         prev_heat, heat = heat, ice_sheet.frictional_heat_w_m2(
             ice_sheet.yield_stress_pa(np.asarray(mobile_cover_m, dtype=float), ice.warm_based),
@@ -2006,22 +2322,44 @@ def _march_glacier(
             last_change = abs(pair_now - pair_before) / max(pair_before, 1.0)
             pair_changes.append(last_change)
             settled = settled + 1 if last_change < ice_sheet.MARCH_SETTLE_TOLERANCE else 0
-            if _march_settled_or_capped(
-                stop_on_settle, settled, ice_sheet.MARCH_SETTLE_PATIENCE, False,
-                max_bed_cut_m, substeps, max_march_substeps,
+            if stop.should_hold(
+                recent, watch, substeps, years - elapsed, max_bed_cut_m, settled >= ice_sheet.MARCH_SETTLE_PATIENCE,
             ):
                 break
             # Pair boundaries only, so both substeps of a pair share one length (#822).
-            if cost.adaptive:
-                sub = _adapt_substep_years(cost, sub, base_sub, last_change)
+            sub = _adapt_pair_substep(cost, sub, base_sub, last_change, volumes)
         # The #822 recurrence and trend tests (no-ops at the D2 default).
-        watch_settled, watch_sub = watch.observe(depth, volumes, sub, years - elapsed)
-        if _march_settled_or_capped(
-            stop_on_settle, settled, ice_sheet.MARCH_SETTLE_PATIENCE, watch_settled,
-            max_bed_cut_m, substeps, max_march_substeps,
+        watch_settled, watch_sub = watch.observe(depth, volumes, sub, years - elapsed, dt=dt)
+        if stop.should_hold(
+            recent, watch, substeps, years - elapsed, max_bed_cut_m,
+            settled >= ice_sheet.MARCH_SETTLE_PATIENCE, watch_settled,
         ):
             break
-        sub = sub if watch_sub is None else watch_sub
+        frozen = [frozen_land_total, frozen_ocean_retained_total, frozen_retained_total, frozen_bare_melted_total]
+        dt_jump, j_test, j_period = _try_bed_budget_jump(
+            cost, stop, substeps, settled, watch_settled, watch, recent, years - elapsed, sub,
+            world.glacier_erosion_multiplier, ocean_mask, cover_remaining, substrate_headroom,
+            craton_keep, areas, raw_abrasion_depth, abrasion_depth, working_elevation, ledger_total, frozen,
+            ice_release_total, surface_melt_total, bare_snowmelt_total, calved_total,
+        )
+        if dt_jump > 0.0:
+            frozen_land_total, frozen_ocean_retained_total, frozen_retained_total, frozen_bare_melted_total = frozen
+            ever_settled = True
+            ever_settle_test = j_test or ever_settle_test
+            ever_period = j_period if j_period is not None else ever_period
+            elapsed += dt_jump
+            held_jump_years += dt_jump
+            bed_budget_jumps += 1
+            if elapsed >= years - 1e-6:
+                break
+            settled = 0
+            watch = _SettleWatch(cost, areas, base_sub, ice_sheet.MARCH_HOLD_WINDOW, ice_sheet.MARCH_SETTLE_PATIENCE)
+            recent.clear()
+            predictor_state.clear()
+            prev_depth, prev_heat, prev_dt = depth.copy(), heat.copy(), 0.0
+            sub = min(sub, base_sub * 2.0)
+            continue
+        sub = _next_watch_substep(cost, sub, base_sub, watch_sub)
         if not capped and cost.max_substeps is not None and substeps >= cost.max_substeps and elapsed < years - 1e-6:
             capped = True
             # D3 cannot fill the remaining interval with a held state or one endpoint solve.
@@ -2061,14 +2399,19 @@ def _march_glacier(
     tipping_growth = None
     if settled < ice_sheet.MARCH_SETTLE_PATIENCE and len(pair_changes) >= 2 and pair_changes[0] > 0.0:
         tipping_growth = pair_changes[-1] / pair_changes[0]
-    settle_diagnostic_fired = settled >= ice_sheet.MARCH_SETTLE_PATIENCE or watch.settled_by is not None
-    user_capped = _check_user_max_cap(max_march_substeps, substeps, remaining, settle_diagnostic_fired, max_bed_cut_m)
+    # "settled" records whether a diagnostic ever fired, even if the sheet
+    # moved again after a refusal. Tipping growth uses the current pair count.
+    pair_fired = stop.refused_pair or settled >= ice_sheet.MARCH_SETTLE_PATIENCE
+    settle_diagnostic_fired = ever_settled or pair_fired or watch.settled_by is not None
+    total_held_years = max(remaining, 0.0) + held_jump_years
     ice_sheet.MARCH_LOG.append({
-        "substeps": substeps, "marched_years": elapsed, "held_years": max(remaining, 0.0),
+        "substeps": substeps, "marched_years": elapsed - held_jump_years, "held_years": total_held_years,
         "settled": settle_diagnostic_fired,
-        "capped_by": "max" if user_capped else ("cost" if capped else None),
-        "settle_test": watch.settled_by or ("pair" if settled >= ice_sheet.MARCH_SETTLE_PATIENCE else None),
-        "period": watch.period if watch.settled_by == "recurrence" else None,
+        "refused_holds": stop.refused,
+        "final_hold_loss_factor": stop.final_hold_loss_factor,
+        "capped_by": "max" if stop.user_capped else ("cost" if capped else None),
+        "settle_test": watch.settled_by or ("pair" if pair_fired else ever_settle_test),
+        "period": watch.period if watch.settled_by == "recurrence" else ever_period,
         "trend_changes": [round(c, 8) for c in watch.trend_changes[-8:]],
         "last_change": None if last_change is None else round(last_change, 6), "sea_level_m": sea_level,
         "volume_path_km3": [round(v / 1e9, 6) for v in volumes[:: max(1, len(volumes) // 25)]],
@@ -2079,11 +2422,13 @@ def _march_glacier(
         "tipping_growth": None if tipping_growth is None else round(tipping_growth, 6),
         "capped": capped, "max_substep_years": max_dt,
         "sea_level_resolves": resolves, "sea_level_skipped": skipped_resolves,
+        "bed_budget_jumps": bed_budget_jumps,
     })
     _logger.info(
-        "glacier march: %d substeps, %.0f marched + %.0f held of %.0f yr, settled=%s, last_change=%s",
-        substeps, elapsed, max(remaining, 0.0), years,
-        settle_diagnostic_fired, last_change,
+        "glacier march: %d substeps, %.0f marched + %.0f held of %.0f yr, settled=%s, last_change=%s, "
+        "refused_holds=%d, final_hold_loss_factor=%s",
+        substeps, elapsed - held_jump_years, total_held_years, years,
+        settle_diagnostic_fired, last_change, stop.refused, stop.final_hold_loss_factor,
     )
     ice.calved_m3 = calved_total
     ice.ice_release_depth_m = ice_release_total
@@ -2125,7 +2470,8 @@ def _bed_frozen_cap(lake_depth: np.ndarray, lake_ice_m: np.ndarray) -> np.ndarra
 
 def _lake_cap_handoff_mask(
     glacier_depth, lake_depth, lake_ice_m, is_ocean, dry_precip_mm, bed_frozen_snow_mm,
-    temperature_c, seasonal_amplitude, *, allow_bare,
+    temperature_c, seasonal_amplitude, *, allow_bare, ice_contrast: float = 1.0,
+    snow_contrast: float | None = None,
 ):
     from . import ice_sheet
 
@@ -2137,7 +2483,8 @@ def _lake_cap_handoff_mask(
     idx = np.flatnonzero(bare)
     climate = ice_sheet.SurfaceClimate(
         dry_precip_mm[idx], temperature_c[idx], seasonal_amplitude[idx], np.ones(len(idx), dtype=bool),
-        bed_frozen_snow_mm=bed_frozen_snow_mm[idx],
+        bed_frozen_snow_mm=bed_frozen_snow_mm[idx], ice_contrast=ice_contrast,
+        snow_contrast=snow_contrast,
     )
     thickness = glacier_depth[idx] + lake_ice_m[idx] * ice_sheet.RHO_WATER / ice_sheet.RHO_ICE
     accumulation, surface_melt, basal_melt = climate.rates(thickness)
@@ -2174,6 +2521,34 @@ def _transfer_lake_cap(lake_ice_m, handoff, glacier_depth, ice, areas, melt=None
     ice.ledger.lake_cap_transfer_m3 += transferred_m3
     lake_ice_m[handoff] = 0.0
     return float(np.dot(cap, areas[handoff]))
+
+
+@dataclass(frozen=True)
+class HydrologyForcing:
+    """One climate sample in node-cloud order. Borrow all (N,) arrays read-only for
+    the solve. Precipitation is annual, temperature is the bed climate selected
+    with the climate ocean mask, and air temperature refers to the sampled height.
+    """
+
+    precipitation_mm: np.ndarray
+    temperature_c: np.ndarray
+    air_temperature_c: np.ndarray
+    ocean_temperature_c: np.ndarray
+    air_temperature_elevation_m: np.ndarray
+    seasonal_amplitude_c: np.ndarray
+
+
+def solve_with_forcing(
+    world: World, forcing: HydrologyForcing, years: float, node_cloud: tuple[np.ndarray, list[Plate]],
+) -> HydrologyFields:
+    """Bind live and offline climate samples alike. Initial drainage has its own history (#1371)."""
+    return compute_hydrology(
+        world, forcing.precipitation_mm, forcing.temperature_c, years, node_cloud=node_cloud,
+        seasonal_amplitude_at_nodes=forcing.seasonal_amplitude_c,
+        air_temperature_at_nodes=forcing.air_temperature_c,
+        ocean_temperature_at_nodes=forcing.ocean_temperature_c,
+        air_temperature_elevation_at_nodes=forcing.air_temperature_elevation_m,
+    )
 
 
 @trace.traced("Resolving rivers and lakes", trace.HYDRO, user=True)
@@ -2259,6 +2634,7 @@ def compute_hydrology(
             silt_depth=prev_silt_depth, silt_deposited=np.zeros(n), ice_flow_target=empty_i,
             channel_width=prev_channel_width,
             river_water_m=prev_river_water_m,
+            planet_radius_m=planet.radius_m(world),
         )
 
     neighbor_idx = _build_neighbor_graph(points, world=world)
@@ -2272,9 +2648,12 @@ def compute_hydrology(
     is_ocean = connected_ocean_mask(
         points, elevation, world.sea_level_m, neighbor_idx,
         areas_m2=areas,
-        prior_ocean=sample_is_ocean(world, points, np.zeros(n, dtype=bool)),
+        prior_ocean=sample_is_ocean(world, points, np.zeros(n, dtype=bool), seed=True),
+        planet_radius_km=planet.radius_km(world),
     )
-    if world.premade_world_id == "earth":
+    if getattr(world, "ocean_water_volume_m3", None) is not None and world.ocean_water_volume_m3 <= 0.0:
+        is_ocean = np.zeros(n, dtype=bool)
+    elif world.premade_world_id == "earth":
         is_ocean = force_earth_strait_connections(points, is_ocean, elevation, world.sea_level_m, neighbor_idx)
 
     # Runoff passes through cold reaches and supplies lakes at sinks. The lake solver
@@ -2411,9 +2790,14 @@ def compute_hydrology(
     # Hand off an opening cap only where closing glacier geometry can own it. Ice that
     # retreated or calved during the march cannot receive a lake cap after the guard ran.
     prior_cap = prior_lake_ice_m.copy()
+    _melt_gains = planet.surface_spectral_gains(world)
+    _hydro_ice_gain = _melt_gains.ice.melt_gain
+    _hydro_snow_gain = _melt_gains.snow.melt_gain
     handoff = _lake_cap_handoff_mask(
         new_glacier_depth, prev_lake_depth, prior_cap, is_ocean, dry_precip_mm, bed_frozen_snow_mm,
         temperature_at_nodes, seasonal_amplitude, allow_bare=march_active,
+        ice_contrast=_hydro_ice_gain,
+        snow_contrast=_hydro_snow_gain,
     ) & (years > 0.0)
     lake_to_glacier_m3 = _transfer_lake_cap(prior_cap, handoff, new_glacier_depth, ice, areas, melt)
     lake_opening_column = prev_lake_depth + prior_cap
@@ -2458,11 +2842,27 @@ def compute_hydrology(
     # temperature.
     bare_snowmelt_source_m3 = meltwater_m3_per_yr(ice.bare_snowmelt_depth_m, areas, years)
     ice_release_source_m3 = meltwater_m3_per_yr(ice.ice_release_depth_m, areas, years)
+    # Rain runoff that travels underground past closed basins (#1285). Relocated before any
+    # routing, so rivers, the lake supply and the #867 march all see the moved water. The
+    # ledger's rain input stays the unrelocated amount (`rain_runoff_pre_m3`).
+    rain_runoff_pre_m3 = dry_runoff_m3.copy()
+    groundwater_share = float(getattr(world, "groundwater_share", 0.0))
+    groundwater_to_ocean_m3_per_yr = np.zeros(n)
+    groundwater_moved_m3_per_yr = 0.0
+    if groundwater_share > 0.0:
+        gw_emergence = groundwater.groundwater_emergence(
+            forest, is_ocean, points, getattr(world, "groundwater_reach_km", None),
+            planet.radius_m(world),
+        )
+        relocation = groundwater.relocate_groundwater(dry_runoff_m3, groundwater_share, gw_emergence, is_ocean)
+        dry_runoff_m3 = relocation.runoff_m3
+        groundwater_to_ocean_m3_per_yr = relocation.to_ocean_m3
+        groundwater_moved_m3_per_yr = relocation.moved_m3
     dry_runoff_m3 += bare_snowmelt_source_m3
     on_ice = new_glacier_depth >= GLACIER_VISIBLE_DEPTH_M
     ice_water_targets, ice_water_head = _glacier_water_targets(
         elevation, ice.thickness, new_glacier_depth, ice.warm_based,
-        neighbor_idx, flow_target, is_ocean, points,
+        neighbor_idx, flow_target, is_ocean, points, planet_radius_m=planet.radius_m(world),
     )
     meltwater_source_m3 = _route_glacier_water_to_margin(
         ice_release_source_m3 + ice_rain_m3, on_ice, ice_water_targets, ice_water_head,
@@ -2508,7 +2908,7 @@ def compute_hydrology(
     river_route = route_river_reservoirs(
         points, lake_elevation, is_ocean, source_targets, river_reach, dry_runoff_m3, meltwater_source_m3,
         prior_river_storage_m3, runoff_q_m3_s, interval_years, dry_transit_loss, transit_loss,
-        initial_discharge_m3_s=initial_q_m3_s,
+        initial_discharge_m3_s=initial_q_m3_s, planet_radius_m=planet.radius_m(world),
     )
     dry_settled = river_route.settled_runoff_m3 / interval_years
     melt_settled = river_route.settled_meltwater_m3 / interval_years
@@ -2548,24 +2948,39 @@ def compute_hydrology(
     # `advance_lake_ice` then splits what is left between ice and liquid (#757). Ice on a cell
     # the solve empties goes with its water.
     lake_stop_mode = getattr(world, "lake_stop_mode", "resolve")
-    lake_result = lakes.solve_lakes_prognostic(
+    lake_solve_kwargs = {
+        "substeps": lake_substeps(years, getattr(world, "lake_step_years", None)) if SUBSTEP_LAKES else 1,
+        "stop_on_settle": lake_stop_mode != "exhaust",
+        "max_substeps": getattr(world, "lake_max_substeps", None) if lake_stop_mode == "max" else None,
+        "is_ocean": is_ocean,
+        "diagnostic_trace": diagnostic_trace,
+        "displaced_water_targets": source_targets,
+        "planet_radius_km": planet.radius_km(world),
+    }
+    lake_result, lake_temperature_c, ice_free_fraction = _solve_lakes_self_consistent_temp(
         forest, lake_elevation, lake_opening_column, years, lake_climate, hypsometry,
-        substeps=lake_substeps(years, getattr(world, "lake_step_years", None)) if SUBSTEP_LAKES else 1,
-        stop_on_settle=lake_stop_mode != "exhaust",
-        max_substeps=getattr(world, "lake_max_substeps", None) if lake_stop_mode == "max" else None,
+        air_temp_c=temperature_at_nodes if air_temperature_at_nodes is None else air_temperature_at_nodes,
+        ocean_temp_c=temperature_at_nodes if ocean_temperature_at_nodes is None else ocean_temperature_at_nodes,
         is_ocean=is_ocean,
-        diagnostic_trace=diagnostic_trace,
-        displaced_water_targets=source_targets,
+        elevation_m=elevation,
+        air_temp_elevation_m=air_temperature_elevation_at_nodes,
+        seasonal_amplitude_c=seasonal_amplitude,
+        lake_temp_c=lake_temperature_c,
+        ice_free_fraction=ice_free_fraction,
+        solve_kwargs=lake_solve_kwargs,
     )
     lake_ice_m, lake_depth_after_phase, ice_budget = advance_lake_ice(
         prior_cap, lake_result.lake_depth, areas, lake_temperature_c,
         seasonal_amplitude, 1.0 - ice_free_fraction, years,
         frozen_snow_we_m=frozen_wet_snow_mm * max(years, 0.0) / 1000.0,
         glacier_covered=handoff | ((new_glacier_depth >= GLACIER_VISIBLE_DEPTH_M) & (years > 0.0)),
+        ice_contrast=_hydro_ice_gain,
     )
     handoff = _lake_cap_handoff_mask(
         new_glacier_depth, lake_depth_after_phase, lake_ice_m, is_ocean, dry_precip_mm, bed_frozen_snow_mm,
         temperature_at_nodes, seasonal_amplitude, allow_bare=march_active,
+        ice_contrast=_hydro_ice_gain,
+        snow_contrast=_hydro_snow_gain,
     ) & (years > 0.0)
     lake_to_glacier_m3 += _transfer_lake_cap(lake_ice_m, handoff, new_glacier_depth, ice, areas)
     ice_flow_target = _ice_surface_flow_target(
@@ -2626,7 +3041,7 @@ def compute_hydrology(
     )
     # The steady sources the #867 river march re-routes on its cut terrain (see
     # HydrologyFields.river_source_m3_per_yr); the march reads them off the cache below.
-    march_source_m3_per_yr = dry_runoff_m3 + meltwater_source_m3 + overflow_source
+    march_source_m3_per_yr = dry_runoff_m3 + meltwater_source_m3 + overflow_source + groundwater_to_ocean_m3_per_yr
     # Exported overflow is river water too, so an outlet river holds its share of `V = Q tau`.
     # It is a separate reservoir pass because lake supply had to be settled before the lake
     # solve produced it; the reservoir law is linear in inflow, so the two passes add.
@@ -2634,6 +3049,7 @@ def compute_hydrology(
     overflow_route = route_river_reservoirs(
         points, lake_elevation, is_ocean, flow_target, river_reach, np.zeros(n), overflow_source,
         np.zeros(n), runoff_q_m3_s + overflow_q_m3_s, interval_years, transit_loss, transit_loss,
+        planet_radius_m=planet.radius_m(world),
     )
     stranded_m3, stranded_node = _deliver_unowned_river_overflow_to_ocean(overflow_route, is_ocean)
     _warn_if_stranded_overflow(stranded_m3, stranded_node)
@@ -2681,6 +3097,7 @@ def compute_hydrology(
     lake_water_ledger = replace(phase_ledger, residual_m3=liquid_residual_m3 + ice_residual_m3)
     through_m3 = (river_route.routed_m3 + overflow_route.routed_m3) / interval_years + wet_through
     settled_m3 = river_route.settled_m3 / interval_years + wet_settled + overflow_settled
+    settled_m3 += groundwater_to_ocean_m3_per_yr
     settled_m3 += np.where(is_ocean, meltwater_source_m3, 0.0)
     river_water_m = (
         np.divide(river_route.storage_m3 + overflow_route.storage_m3, areas, out=np.zeros(n), where=areas > 0.0)
@@ -2689,7 +3106,7 @@ def compute_hydrology(
     river_ledger = _merge_river_passes(river_route, overflow_route)
     land = ~is_ocean
     rain_m3 = (
-        float((wet_precip_m3 + dry_runoff_m3 - bare_snowmelt_source_m3 + dry_et_m3)[land].sum())
+        float((wet_precip_m3 + rain_runoff_pre_m3 + dry_et_m3)[land].sum())
         + float(ice_rain_m3.sum())
     ) * interval_years
     meltwater_m3 = (
@@ -2701,6 +3118,7 @@ def compute_hydrology(
         river_route.ledger.ocean_export_m3 + phase_ledger.overflow_to_ocean_m3
         + float(wet_settled[is_ocean].sum()) * interval_years
         + float(meltwater_source_m3[is_ocean].sum()) * interval_years
+        + float(groundwater_to_ocean_m3_per_yr.sum()) * interval_years
     )
     land_water_ledger = None if not has_interval else LandWaterLedger(
         rain_m3=rain_m3,
@@ -2716,6 +3134,8 @@ def compute_hydrology(
         stranded_overflow_m3=overflow_route.ledger.land_settlement_m3,
         land_sink_settlement_m3=float(external_supply[land & ~lake_owned].sum()) * interval_years,
         lake_to_glacier_m3=lake_to_glacier_m3,
+        groundwater_bypass_m3=groundwater_moved_m3_per_yr * interval_years,
+        groundwater_to_ocean_m3=float(groundwater_to_ocean_m3_per_yr.sum()) * interval_years,
     )
     glacier_water_ledger = None if not has_interval else ice_sheet.update_glacier_water_account(
         world.glacier_water_account_m3, ice.ledger, ice.frozen_precipitation
@@ -2758,6 +3178,7 @@ def compute_hydrology(
         river_water_evaporation_m3=river_route.evaporation_m3 + overflow_route.evaporation_m3,
         river_water_residual_m3=river_route.reach_residual_m3 + overflow_route.reach_residual_m3,
         river_water_initial_m3=river_route.initial_storage_m3,
+        planet_radius_m=planet.radius_m(world),
     )
     # Ocean targets hold land-to-ocean flux in `settled_m3`, since ocean nodes are sinks rather
     # than members of the river routing graph. Expose mouth discharge there for shelf geology;
@@ -2919,86 +3340,6 @@ def _spill_path_ceiling(fields: HydrologyFields, source: int) -> float:
     return filled + breaching.BREACH_MAX_NOTCH_M if np.isfinite(filled) else np.inf
 
 
-def _spill_pass_level(indptr, indices, elevation, is_ocean, source, target, ceiling, max_nodes):
-    """`_spill_path`'s minimax search fallback: the lowest pass between `source` and
-    `target`, or inf if the search gives up."""
-    n = len(elevation)
-    best = np.full(n, np.inf)
-    best[source] = elevation[source]
-    heap = [(elevation[source], np.int64(source))]
-    level = np.inf
-    found = False
-    explored = 0
-    while len(heap) > 0:
-        pass_m, node = heapq.heappop(heap)
-        if node == target:
-            level = pass_m
-            found = True
-            break
-        if pass_m > best[node]:
-            continue
-        # The heap pops passes in rising order, so nothing left can come in under the ceiling.
-        explored += 1
-        if pass_m > ceiling or explored > max_nodes:
-            break
-        for j in range(indptr[node], indptr[node + 1]):
-            nxt = np.int64(indices[j])
-            if is_ocean[nxt] and nxt != target:
-                continue
-            candidate = max(pass_m, elevation[nxt])
-            if candidate < best[nxt]:
-                best[nxt] = candidate
-                heapq.heappush(heap, (candidate, nxt))
-    return level if found else np.inf
-
-
-def _fewest_hops_path(indptr, indices, elevation, is_ocean, source, target, level):
-    """`_spill_path`'s breadth-first search fallback: the fewest-hop path from `source` to
-    `target` through nodes no higher than `level`."""
-    n = len(elevation)
-    came_from = np.full(n, -2, dtype=np.int64)
-    came_from[source] = -1
-    queue = np.empty(n, dtype=np.int64)
-    queue[0] = source
-    head, tail = 0, 1
-    while head < tail and came_from[target] == -2:
-        node = queue[head]
-        head += 1
-        for j in range(indptr[node], indptr[node + 1]):
-            nxt = np.int64(indices[j])
-            if came_from[nxt] == -2 and (nxt == target or not is_ocean[nxt]) and elevation[nxt] <= level:
-                came_from[nxt] = node
-                queue[tail] = nxt
-                tail += 1
-    length = 1
-    node = target
-    while came_from[node] >= 0:
-        node = came_from[node]
-        length += 1
-    path = np.empty(length, dtype=np.int64)
-    node = target
-    for i in range(length - 1, -1, -1):
-        path[i] = node
-        node = came_from[node]
-    return path
-
-
-# The reference implementations as defined, so a test that monkeypatches either one also
-# routes `_spill_path` through it rather than through the native kernel.
-_REFERENCE_SPILL_PASS_LEVEL = _spill_pass_level
-_REFERENCE_FEWEST_HOPS_PATH = _fewest_hops_path
-
-
-def _spill_path_can_use_rust() -> bool:
-    """True when the native spill-path kernel is loaded and neither reference search is
-    monkeypatched."""
-    return (
-        _spill_path_rust.RUST_AVAILABLE
-        and _spill_pass_level is _REFERENCE_SPILL_PASS_LEVEL
-        and _fewest_hops_path is _REFERENCE_FEWEST_HOPS_PATH
-    )
-
-
 def _spill_path(fields: HydrologyFields, adjacency: tuple[np.ndarray, np.ndarray], source: int, target: int) -> list[int]:
     """The nodes a spill from `source` to `target` crosses over `adjacency`'s neighbour edges:
     the fewest hops among paths that never rise above the lowest pass between them (found
@@ -3011,16 +3352,9 @@ def _spill_path(fields: HydrologyFields, adjacency: tuple[np.ndarray, np.ndarray
     elevation = np.asarray(fields.elevation, dtype=np.float64)
     is_ocean = np.asarray(fields.is_ocean, dtype=np.bool_)
     ceiling = float(_spill_path_ceiling(fields, source))
-    if _spill_path_can_use_rust():
-        return _spill_path_rust.spill_path(
-            indptr, indices, elevation, is_ocean, source, target, ceiling, SPILL_PATH_MAX_NODES
-        )
-    level = _spill_pass_level(
+    return _spill_path_rust.spill_path(
         indptr, indices, elevation, is_ocean, source, target, ceiling, SPILL_PATH_MAX_NODES
     )
-    if not np.isfinite(level):
-        return []
-    return _fewest_hops_path(indptr, indices, elevation, is_ocean, source, target, level).tolist()
 
 
 def flow_segments(fields: HydrologyFields, sources: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
@@ -3133,12 +3467,16 @@ def group_rivers(fields: HydrologyFields) -> list[RiverInfo]:
     for i in river_list:
         groups.setdefault(find(i), []).append(i)
 
-    slope_to_target = _slope_to_flow_target(fields.points, fields.elevation, fields.flow_target)
+    radius_m = float(getattr(fields, "planet_radius_m", PLANET_RADIUS_KM * 1000.0))
+    slope_to_target = _slope_to_flow_target(
+        fields.points, fields.elevation, fields.flow_target, planet_radius_m=radius_m,
+    )
     edge_length_m = np.zeros(len(fields.points), dtype=float)
     np.add.at(
         edge_length_m,
         river_idx[seg_owner],
-        geometry.angular_distance(fields.points[seg_from], fields.points[seg_to]) * PLANET_RADIUS_KM * 1000.0,
+        geometry.angular_distance(fields.points[seg_from], fields.points[seg_to])
+        * (radius_m / 1000.0) * 1000.0,
     )
     discharge_m3_s = fields.discharge_m3_s
     if discharge_m3_s is None or len(discharge_m3_s) != len(fields.flow_accum):

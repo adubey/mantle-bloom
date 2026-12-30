@@ -1,5 +1,5 @@
 import { TUNING_MULTIPLIER_KEYS } from "./api";
-import type { SplitMethod, StopMode, TuningMultipliers } from "./api";
+import type { PlanetValues, SplitMethod, StopMode, TuningMultipliers } from "./api";
 
 // Standard UI defaults for a fresh session and every freshly generated UI
 // world (#1007). These are UI choices only: the backend model defaults in
@@ -27,26 +27,73 @@ export const DEFAULT_GLACIER_STOP_MODE: StopMode = "resolve";
 export const DEFAULT_GLACIER_MAX_SUBSTEPS = 40;
 // (6) RFC 0018 rift-line plate splitting.
 export const DEFAULT_SPLIT_METHOD: SplitMethod = "rift_lines";
-// (7) The #998 plate-motion setting: collision braking at 0.5x (craton component left at 1x) and the static mantle
-// flow at 4x, every other geomorphic-budget knob at the model's untuned 1x. With the force forms below it is the one
-// setting that reaches Earth's plate speeds and neighbour coherence together (analysis/issue998/README.md, sections
-// 13 and 17: plate speed 3-5 cm/yr, contact median near 3 cm/yr, opposition 0.51, 10 of 20 development seeds accepted
-// at 50 Myr). The 4x flow is a diagnostic amplitude, not a physical claim, and the rift-line parameters those runs
-// used were RFC 0018's calibrated set, which the UI does not push.
+// (7) RFC 0023 Stage 3 + #998 plate-motion setting (#1277): collision braking at 0.5x (craton component
+// left at 1x) and static background mantle flow at 0x so plates run on physical slab suction, while every
+// other geomorphic-budget knob stays at 1x.
 export const DEFAULT_TUNING: TuningMultipliers = {
   ...(Object.fromEntries(TUNING_MULTIPLIER_KEYS.map((k) => [k, 1])) as TuningMultipliers),
   contact_drag_multiplier: 0.5,
-  mantle_flow_multiplier: 4,
+  mantle_flow_multiplier: 0,
 };
+// Generate -> Ocean solver resolution (#1383): HEALPix nside the climate ocean solver runs
+// on. 16 is the calibrated default with smooth interpolation onto the climate grid; 32
+// matches the moisture solve grid for real added ocean detail at about four times the
+// spin-up cost. Values mirror backend app/hydroclimate/ocean.py's
+// CLIMATE_OCEAN_NSIDE_CHOICES / CLIMATE_OCEAN_NSIDE.
+export const DEFAULT_OCEAN_NSIDE = 16;
+export const OCEAN_NSIDE_CHOICES: { value: number; label: string }[] = [
+  { value: 16, label: "Standard (smooth)" },
+  { value: 32, label: "High (finer ocean detail, slower)" },
+];
 // (8) RFC 0021's force forms the #998 setting was run with (B.1 ridge push, B.2 sunk-slab drag, B.3 age force column).
 export const DEFAULT_RIDGE_PUSH_FORM = "potential_energy";
 export const DEFAULT_SLAB_DRAG_FORM = "trench_normal";
 export const DEFAULT_AGE_FORCE_COLUMN = true;
+// RFC 0025 Earth-default planet parameters (UI defaults equal backend defaults).
+// Degrees, matching backend app/world.py's DEFAULT_AXIAL_TILT_DEG (Earth's real tilt).
+export const DEFAULT_AXIAL_TILT_DEG = 23.5;
+
+export const DEFAULT_PLANET_VALUES: PlanetValues = {
+  planetRadiusKm: 6371,
+  surfaceGravityMS2: 9.81,
+  atmospherePressureBar: 1.01325,
+  greenhouseOpticalDepth: 0.62,
+  atmosphereMode: "manual",
+  co2Ppm: 400,
+  backgroundPressureBar: 1.0128447,
+  groundAlbedoShort: 0.2,
+  groundAlbedoLong: 0.3,
+  vegetationAlbedoShort: 0.1,
+  vegetationAlbedoLong: 0.45,
+  oceanAlbedoShort: 0.07,
+  oceanAlbedoLong: 0.05,
+  snowAlbedoShort: 0.85,
+  snowAlbedoLong: 0.55,
+  iceAlbedoShort: 0.55,
+  iceAlbedoLong: 0.3,
+  waterInventoryMultiplier: 1,
+  solarMultiplier: 1,
+  starTemperatureK: 5772,
+  obliquityWobbleDeg: 0,
+  obliquityWobblePeriodYears: 41000,
+  moonCount: 1,
+  moonSizeEarthMoons: 1,
+  moonDistanceKm: 384400,
+  moonWobbleCoupling: 0,
+  dayLengthHours: 23.9345,
+  yearLengthEarthYears: 1,
+  eccentricity: 0,
+  perihelionLongitudeDeg: 282.9,
+};
 
 // The controls payload a freshly generated world needs so its stored values
 // match the UI defaults above. Plate step years travel on step/Play, and
 // keep-land-off-poles / glacier march travel on the generate request itself,
 // so none of those belong here.
+// Matching backend groundwater.GROUNDWATER_SHARE_DEFAULT, the share a newly generated world
+// gets (#1285). Used only until the world's own controls load, so a loaded old save shows 0%.
+export const DEFAULT_GROUNDWATER_SHARE = 0.6;
+
 export function freshWorldControls(): {
   lakeStepYears: number;
   lakeStopMode: StopMode;

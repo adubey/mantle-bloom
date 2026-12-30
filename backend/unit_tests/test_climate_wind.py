@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from functools import partial
 import json
 import math
 from pathlib import Path
@@ -13,7 +12,8 @@ import numpy as np
 import pytest
 
 from app.healpix_grid import build as build_healpix_grid
-from app.hydroclimate import _climate_rust, climate_grid, climate_wind, fluid_dynamics_healpix
+from app import planet
+from app.hydroclimate import climate_grid, climate_wind
 
 
 def _ring_spread(values: np.ndarray, ring_groups: np.ndarray, n_rings: int) -> float:
@@ -169,30 +169,6 @@ def test_seasonal_winds_ignore_ocean_bathymetry(has_land):
         np.testing.assert_array_equal(actual.u_eff, expected.u_eff)
 
 
-def test_rust_and_numpy_fallback_match_to_roundoff(monkeypatch):
-    geom = climate_wind.wind_geometry_for_density(1.0)
-    xyz = geom.grid.world_xyz
-    land = xyz[:, 0] > 0.0
-    terrain = np.where(land, 1500.0 * np.exp(-0.5 * ((xyz[:, 0] - 0.4) / 0.2) ** 2), 0.0)
-
-    native = climate_wind.compute_seasonal_winds(
-        terrain, land, 23.5, climate_density=1.0, geometry=geom
-    )
-    monkeypatch.setattr(_climate_rust, "has_kernel", lambda _name: False)
-    monkeypatch.setattr(fluid_dynamics_healpix, "_rust_cfd", None)
-    fallback = climate_wind.compute_seasonal_winds(
-        terrain, land, 23.5, climate_density=1.0, geometry=geom
-    )
-
-    for s_nat, s_fb in zip(native.seasons, fallback.seasons, strict=True):
-        np.testing.assert_allclose(s_nat.u, s_fb.u, rtol=1e-11, atol=1e-11)
-        np.testing.assert_allclose(s_nat.v, s_fb.v, rtol=1e-11, atol=1e-11)
-        np.testing.assert_allclose(s_nat.u_eff, s_fb.u_eff, rtol=1e-11, atol=1e-11)
-        assert abs(s_nat.max_force_residual - s_fb.max_force_residual) < 1e-12
-    np.testing.assert_allclose(native.annual_wind_u, fallback.annual_wind_u, rtol=1e-11, atol=1e-11)
-    np.testing.assert_allclose(native.annual_wind_v, fallback.annual_wind_v, rtol=1e-11, atol=1e-11)
-
-
 def test_wind_model_seam_and_input_validation():
     geom = climate_wind.build_wind_geometry(16, (45, 90))
     terrain = np.zeros(geom.grid.npix, dtype=np.float64)
@@ -231,7 +207,8 @@ def test_wind_model_seam_and_input_validation():
             params=climate_wind.SeasonalWindParams(relief_ring_km=1000.0),
         )
 
-    rust = pytest.importorskip("mantle_bloom_rust")
+    import mantle_bloom_rust as rust
+
     with pytest.raises(NotImplementedError):
         rust.solve_seasonal_winds_rs(
             1,
@@ -248,6 +225,9 @@ def test_wind_model_seam_and_input_validation():
             geom.grid.neighbour_dx_m,
             geom.grid.neighbour_dy_m,
             geom.grid.gradient_inv,
+            7.2921e-5,
+            1.2,
+            False,
         )
     with pytest.raises(ValueError, match="WindModel"):
         rust.solve_seasonal_winds_rs(
@@ -265,6 +245,9 @@ def test_wind_model_seam_and_input_validation():
             geom.grid.neighbour_dx_m,
             geom.grid.neighbour_dy_m,
             geom.grid.gradient_inv,
+            7.2921e-5,
+            1.2,
+            False,
         )
 
 
@@ -307,24 +290,14 @@ def test_restrict_wind_to_parent_and_passthrough():
         climate_wind.restrict_wind_to_parent(snap, fine_geom, ring_coarse)
 
 
-def test_matches_g3b_wind_fields_and_params_json(monkeypatch):
-    pytest.importorskip("mantle_bloom_rust")
+def test_g3b_wind_defaults():
     repo_root = Path(__file__).resolve().parents[2]
     g3b_params = json.loads((repo_root / "analysis/issue1093/g3b-params.json").read_text())
     assert climate_wind.DEFAULT_WIND_PARAMS.blocking_scale == g3b_params["blocking_scale"]
     assert g3b_params["thermal_mode"] == "broad"
 
-    monkeypatch.syspath_prepend(str(repo_root / "bin/debug"))
-    from rfc0022_g3_worlds import (
-        _latitude_rings,
-        _pixels_at_xyz,
-        _ring_indices,
-        _ring_smooth,
-        _thermal_smoother,
-        _wind_fields,
-    )
-    from rfc0022_runtime import geographic_basis, remap_winds
 
+def test_solar_multiplier_changes_seasonal_winds():
     geom = climate_wind.wind_geometry_for_density(1.0)
     grid = geom.grid
     xyz = grid.world_xyz
@@ -335,47 +308,199 @@ def test_matches_g3b_wind_fields_and_params_json(monkeypatch):
         -3500.0 * (1.0 - np.exp(-((xyz[:, 0] - 0.15) ** 2) / 0.04)),
     )
     tilt_deg = 23.5
-    decs = climate_wind.solstice_declinations(tilt_deg)
-
-    fine_basis = geographic_basis(xyz, grid.lon_rad)
-    rings = _latitude_rings(grid.lat_rad)
-    relief_ring = _ring_indices(grid, fine_basis, 500)
     sea_level_m = 120.0
-    surface = np.where(land, terrain, sea_level_m)
-    ridge_height = np.maximum(surface - _ring_smooth(surface, relief_ring), 0.0) * g3b_params["blocking_scale"]
-    ref_winds = _wind_fields(
-        grid,
-        surface,
-        land,
-        fine_basis[0],
-        rings,
-        ridge_height,
-        decs,
-        tilt_deg,
-        smooth_thermal=partial(_thermal_smoother(grid, 8)),
-    )
-    target_shape = climate_grid.grid_dimensions(1.0)
-    target_lat, target_lon, target_xyz = climate_grid.build_grid(*target_shape)
-    flat_xyz = target_xyz.reshape(-1, 3)
-    target_basis = geographic_basis(flat_xyz, np.tile(np.radians(target_lon), len(target_lat)))
-    target_indices = _pixels_at_xyz(grid, flat_xyz)
-    ref_ann_u, ref_ann_v = remap_winds(
-        ref_winds, fine_basis, target_indices, target_basis, target_shape
-    )
-
     prod = climate_wind.compute_seasonal_winds(
         terrain, land, tilt_deg, geometry=geom, sea_level_m=sea_level_m,
     )
-    for snap, (ru, rv, reff, rres) in zip(prod.seasons, ref_winds, strict=True):
-        np.testing.assert_array_equal(snap.u, ru)
-        np.testing.assert_array_equal(snap.v, rv)
-        np.testing.assert_array_equal(snap.u_eff, reff)
-        assert abs(snap.max_force_residual - rres) < 1e-13
-    np.testing.assert_array_equal(prod.annual_wind_u, ref_ann_u)
-    np.testing.assert_array_equal(prod.annual_wind_v, ref_ann_v)
-
     bright_sun = climate_wind.compute_seasonal_winds(
         terrain, land, tilt_deg, geometry=geom, solar_multiplier=1.2, sea_level_m=sea_level_m,
     )
     assert np.isfinite(bright_sun.annual_wind_u).all() and np.isfinite(bright_sun.annual_wind_v).all()
     assert float(np.max(np.abs(bright_sun.annual_wind_u - prod.annual_wind_u))) > 0.05
+
+
+def test_zonal_pressure_belts_shift_with_rotation():
+    z = np.array([math.sin(math.radians(30.0))])
+    earth = climate_wind._zonal_surface_pressure(z, 0.0, np.zeros(1), 70.0, 30.0, 60.0)
+    slow = climate_wind._zonal_surface_pressure(z, 0.0, np.zeros(1), 70.0, 60.0, 80.0)
+    assert slow[0] < earth[0]
+
+
+def test_day_length_and_pressure_damping_change_seasonal_winds():
+    geom = climate_wind.wind_geometry_for_density(1.0)
+    terrain = np.zeros(geom.grid.npix, dtype=np.float64)
+    land = geom.grid.world_xyz[:, 0] > 0.2
+    base = climate_wind.compute_seasonal_winds(terrain, land, 23.5, geometry=geom)
+    slow = climate_wind.compute_seasonal_winds(
+        terrain, land, 23.5, geometry=geom,
+        omega_rad_s=climate_wind._CORIOLIS_OMEGA_RAD_S * 0.5,
+    )
+    damped = climate_wind.compute_seasonal_winds(
+        terrain, land, 23.5, geometry=geom, pressure_factor=2.0,
+    )
+    assert np.max(np.abs(slow.annual_wind_u - base.annual_wind_u)) > 1e-3
+    assert np.max(np.abs(damped.annual_wind_u - base.annual_wind_u)) > 1e-4
+
+
+def test_thermal_anomalies_fallback_matches_uniform_gains():
+    geom = climate_wind.build_wind_geometry(8, (16, 32))
+    params = climate_wind.SeasonalWindParams()
+    is_land = np.ones(geom.grid.npix, dtype=bool)
+    is_land[::2] = False
+    fallback = climate_wind._compute_thermal_anomalies(
+        is_land, 23.5, (0.0,), geom, params, 1.0,
+        spectral_gain=0.85, land_spectral_gain=None, ocean_spectral_gain=None,
+    )
+    explicit = climate_wind._compute_thermal_anomalies(
+        is_land, 23.5, (0.0,), geom, params, 1.0,
+        spectral_gain=0.85, land_spectral_gain=0.85, ocean_spectral_gain=0.85,
+    )
+    np.testing.assert_array_equal(fallback, explicit)
+
+
+# --- Issue #1287: surface pressure in the pressure-gradient balance ---
+
+
+def test_zonal_pressure_scales_perturbations_with_pressure_and_thermal_term_with_gravity():
+    z = np.linspace(-1.0, 1.0, 9)
+    anomaly = np.linspace(-5.0, 5.0, 9)
+    earth = climate_wind._zonal_surface_pressure(z, 0.3, anomaly, 70.0)
+    reference = planet.hydrostatic_atmosphere(1.01325, 9.81)
+    np.testing.assert_array_equal(
+        climate_wind._zonal_surface_pressure(z, 0.3, anomaly, 70.0, atmosphere=reference), earth,
+    )
+    thick = planet.hydrostatic_atmosphere(5.0, 9.81)
+    np.testing.assert_allclose(
+        climate_wind._zonal_surface_pressure(z, 0.3, anomaly, 70.0, atmosphere=thick),
+        earth * (5e5 / 101325.0), rtol=1e-12,
+    )
+    heavy = planet.hydrostatic_atmosphere(1.01325, 19.62)
+    np.testing.assert_allclose(
+        climate_wind._zonal_surface_pressure(z, 0.3, anomaly, 70.0, atmosphere=heavy),
+        earth - 70.0 * anomaly, rtol=1e-12,
+    )
+
+
+def test_compute_seasonal_winds_passes_pressure_and_density_to_the_balance():
+    geom = climate_wind.build_wind_geometry(8, (18, 36), broad_nside=4)
+    terrain = np.zeros(geom.grid.npix)
+    # A continent, so there is a zonal thermal anomaly for gravity to act on.
+    land = geom.grid.world_xyz[:, 0] > 0.3
+    params = climate_wind.SeasonalWindParams(broad_thermal_nside=4)
+
+    def solve(atmosphere):
+        return climate_wind.compute_seasonal_winds(
+            terrain, land, 23.5, geometry=geom, params=params, atmosphere=atmosphere,
+        )
+
+    earth = solve(None)
+    thick = solve(planet.hydrostatic_atmosphere(5.0, 9.81))
+    heavy = solve(planet.hydrostatic_atmosphere(1.01325, 19.62))
+    for base, scaled, gravity in zip(earth.seasons, thick.seasons, heavy.seasons, strict=True):
+        # At fixed gravity and temperature pattern pressure and density cancel.
+        np.testing.assert_allclose(scaled.u, base.u, rtol=1e-9, atol=1e-9)
+        np.testing.assert_allclose(scaled.v, base.v, rtol=1e-9, atol=1e-9)
+        assert scaled.max_force_residual < 1e-12
+        assert gravity.max_force_residual <= 1e-12
+        assert not np.allclose(gravity.u, base.u)
+    explicit = solve(planet.hydrostatic_atmosphere(1.01325, 9.81))
+    for base, same in zip(earth.seasons, explicit.seasons, strict=True):
+        np.testing.assert_array_equal(same.u, base.u)
+        np.testing.assert_array_equal(same.v, base.v)
+
+
+def test_strong_gravity_forcing_still_closes_the_drag_balance():
+    geom = climate_wind.build_wind_geometry(32, (18, 36))
+    result = climate_wind.compute_seasonal_winds(
+        np.zeros(geom.grid.npix),
+        geom.grid.world_xyz[:, 0] > 0,
+        0.0,
+        geometry=geom,
+        atmosphere=planet.hydrostatic_atmosphere(1.01325, 29.43),
+    )
+    assert result.seasons[0].max_force_residual <= 1e-12
+
+
+@pytest.mark.parametrize("residual, warns", [(1e-15, False), (1e-3, True)])
+def test_an_unconverged_drag_balance_is_logged(monkeypatch, caplog, residual, warns):
+    geom = climate_wind.build_wind_geometry(8, (18, 36), broad_nside=4)
+
+    def solve(*_args):
+        zeros = np.zeros((2, geom.grid.npix))
+        return zeros, zeros, zeros, np.full(2, residual)
+
+    monkeypatch.setattr(climate_wind._climate_rust, "solve_seasonal_winds", solve)
+    climate_wind.compute_seasonal_winds(
+        np.zeros(geom.grid.npix), geom.grid.world_xyz[:, 0] > 0, 23.5, geometry=geom,
+        params=climate_wind.SeasonalWindParams(broad_thermal_nside=4),
+    )
+    assert ("did not converge" in caplog.text) is warns
+
+
+@pytest.mark.parametrize("density", [0.0, -1.2, float("nan"), float("inf")])
+def test_native_wind_solver_rejects_invalid_air_density(density):
+    import mantle_bloom_rust as rust
+
+    geom = climate_wind.build_wind_geometry(8, (18, 36))
+    field = np.zeros(geom.grid.npix)
+    with pytest.raises(ValueError, match="air_density_kg_m3"):
+        rust.solve_seasonal_winds_rs(
+            0,
+            np.zeros((1, geom.grid.npix)),
+            *([field] * 7),
+            geom.grid.neighbours,
+            geom.grid.neighbour_valid,
+            geom.grid.neighbour_dx_m,
+            geom.grid.neighbour_dy_m,
+            geom.grid.gradient_inv,
+            7.2921e-5,
+            density,
+            False,
+        )
+
+
+@pytest.mark.parametrize("density", [0.06, 1.2, 12.0])
+def test_flat_pressure_over_mountains_leaves_only_the_eddy_floor(density):
+    import mantle_bloom_rust as rust
+
+    geom = climate_wind.build_wind_geometry(8, (18, 36))
+    n = geom.grid.npix
+    terrain = 4000.0 * np.abs(geom.grid.world_xyz[:, 0])
+    u, v, u_eff, _ = rust.solve_seasonal_winds_rs(
+        0,
+        np.full((1, n), 101300.0),
+        geom.grid.world_xyz[:, 2].copy(),
+        np.full(n, 0.0014),
+        np.ones(n),
+        np.zeros(n),
+        np.full(n, 1.8),
+        terrain,
+        terrain.copy(),
+        geom.grid.neighbours,
+        geom.grid.neighbour_valid,
+        geom.grid.neighbour_dx_m,
+        geom.grid.neighbour_dy_m,
+        geom.grid.gradient_inv,
+        7.2921e-5,
+        density,
+        False,
+    )
+    np.testing.assert_array_equal(u, 0.0)
+    np.testing.assert_array_equal(v, 0.0)
+    np.testing.assert_allclose(u_eff, 1.8)
+
+
+def test_earth_path_keeps_the_seven_step_drag_solve():
+    # With no ocean spectral gain the legacy solve ends above 1e-12; Earth keeps it (#1287).
+    geom = climate_wind.build_wind_geometry(32, (18, 36))
+
+    def residual(atmosphere):
+        return climate_wind.compute_seasonal_winds(
+            np.zeros(geom.grid.npix), geom.grid.world_xyz[:, 0] > 0, 0.0,
+            geometry=geom, ocean_spectral_gain=0.0, atmosphere=atmosphere,
+        ).seasons[0].max_force_residual
+
+    legacy = residual(None)
+    assert legacy > 1e-11
+    assert residual(planet.hydrostatic_atmosphere(1.01325, 9.81)) == legacy
+    assert residual(planet.hydrostatic_atmosphere(2.0, 9.81)) <= 1e-12

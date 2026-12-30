@@ -62,8 +62,6 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 import numpy as np
-from scipy.sparse import coo_matrix
-from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
 
 from . import contact_fronts, geometry, lithosphere, spatial_index, torque, trace
@@ -71,10 +69,10 @@ from .contact_fronts import CollisionPolarity, ContactFront
 from .elevation_lines import effective_is_continental_from_codes, line_spacing_rad
 from .lithosphere_plate import CONTINENTAL_CONTESTED_RETREAT_MIN_RUN, continental_arc_band
 
-try:
-    import mantle_bloom_rust as _rust
-except ImportError:
-    _rust = None
+from ._native import require_rust
+
+_rust = require_rust("collision_front_labels_rs")
+
 
 if TYPE_CHECKING:
     from .world import World
@@ -116,8 +114,11 @@ FRONT_MIN_NODES = CONTINENTAL_CONTESTED_RETREAT_MIN_RUN
 # twice the evidence lookup, comfortably past the matching tolerance.
 FRONT_INHERIT_SPACINGS = 8.0
 # A record with no matching front for this long expires: contact was lost, or the boundary
-# stopped converging.
-FRONT_EXPIRY_YEARS = 5_000_000.0
+# stopped converging. Single source of truth in contact_fronts.
+FRONT_EXPIRY_YEARS = contact_fronts.FRONT_EXPIRY_YEARS
+# Minimum bidirectional overlap score required before reusing an unmatched front for a
+# small continental fallback patch, keeping 1-node touches from hijacking unrelated fronts.
+MIN_FALLBACK_REUSE_SCORE = 0.25
 
 # Evidence one way is ambiguous when the opposing share exceeds this.
 AMBIGUOUS_MINORITY_SHARE = 0.25
@@ -452,7 +453,12 @@ def observe_contacts(
         c.convergent = convergent
         closing = torque.boundary_closing_rate_m_per_s(plate, c.inputs)
         _observe(world, by_id, c, continental_arc_band(plate, c.inputs, closing), SOURCE_ARC, ROLE_UPPER)
-        _observe(world, by_id, c, torque.subducting_boundary_mask(plate, c.inputs, reach_rad), SOURCE_SLAB, ROLE_LOWER)
+        slab_mask = (
+            torque.attached_to_own_front_mask(plate, c.inputs) & torque._jam_contact(plate, c.inputs, reach_rad)
+            if getattr(world, "slab_couplings_enabled", False)
+            else torque.subducting_boundary_mask(plate, c.inputs, reach_rad)
+        )
+        _observe(world, by_id, c, slab_mask, SOURCE_SLAB, ROLE_LOWER)
     _expire_evidence(world, now)
 
     masks = {
@@ -616,13 +622,7 @@ def _observe(world: "World", by_id: dict, c: _Contact, mask: np.ndarray, source:
 
 
 def _front_component_labels(points: np.ndarray, link: float) -> np.ndarray:
-    kernel = getattr(_rust, "collision_front_labels_rs", None)
-    if kernel is not None and spatial_index.RUST_AVAILABLE:
-        return kernel(np.ascontiguousarray(points, dtype=np.float64), link, spatial_index.FUSED)
-    links = cKDTree(points).query_pairs(link, output_type="ndarray")
-    n = len(points)
-    graph = coo_matrix((np.ones(len(links)), (links[:, 0], links[:, 1])), shape=(n, n)) if len(links) else coo_matrix((n, n))
-    return connected_components(graph, directed=False)[1]
+    return _rust.collision_front_labels_rs(np.ascontiguousarray(points, dtype=np.float64), link, spatial_index.FUSED)
 
 
 def _overlap_points(pts: np.ndarray, stored_pts: np.ndarray, tol: float) -> float:
@@ -658,16 +658,11 @@ def _match_or_create_continental_fallback(
         if score > best_score:
             best_score, best_front = score, f
 
+    if best_front is not None and best_score >= MIN_FALLBACK_REUSE_SCORE:
+        return contact_fronts.make_continental_fallback_front(
+            world, pair, contact_a, idx_a, contact_b, idx_b, spacing_rad, reuse_front=best_front
+        )
     created = contact_fronts.make_continental_fallback_front(world, pair, contact_a, idx_a, contact_b, idx_b, spacing_rad)
-    if best_front is not None:
-        best_front.side_a_points = created.side_a_points
-        best_front.side_b_points = created.side_b_points
-        best_front.normal = created.normal
-        best_front.length_m = created.length_m
-        best_front.boundary_class = created.boundary_class
-        best_front.inactive_since_years = math.nan
-        world.next_contact_front_id -= 1
-        return best_front
     world.contact_fronts.append(created)
     return created
 
@@ -1016,7 +1011,8 @@ def _fallback(
         points = contacts[side].points[seg[side]] if len(seg[side]) else contacts[other].points[seg[other]]
         toward = front.normal if side == a else -front.normal
         velocity = np.cross(np.asarray(contacts[side].plate.omega, dtype=float), points)
-        speed[side] = float(np.mean(np.sum(velocity * toward, axis=-1))) * lithosphere.PLANET_RADIUS_M / torque.SECONDS_PER_YEAR
+        plate_radius_m = float(getattr(contacts[side].plate, "planet_radius_m", lithosphere.PLANET_RADIUS_M))
+        speed[side] = float(np.mean(np.sum(velocity * toward, axis=-1))) * plate_radius_m / torque.SECONDS_PER_YEAR
     if abs(speed[a] - speed[b]) > FALLBACK_SPEED_TIE_M_PER_S:
         return (a if speed[a] > speed[b] else b), "motion"
     area = {side: float(np.sum(contacts[side].plate.accounting_areas_m2(spacing_rad))) for side in (a, b)}
@@ -1028,15 +1024,12 @@ def _fallback(
 # --- Topology --------------------------------------------------------------------------------
 
 
-_TOPOLOGY_STATE: dict[int, tuple[dict[int, np.ndarray], int]] = {}
-
-
 def begin_topology(world: "World") -> dict[int, np.ndarray]:
     """Before `merge_split.apply_topology_changes`: start recording plate lineage and keep
     each plate's frame, so stored local points can still be placed in the world afterwards."""
     world.topology_lineage = []
     frames = {p.plate_id: p.frame.copy() for p in world.plates}
-    _TOPOLOGY_STATE[id(world)] = (frames, 0)
+    world._topology_state = (frames, 0)
     return frames
 
 
@@ -1052,7 +1045,7 @@ def _topology_unchanged(world: "World", frames_before: dict[int, np.ndarray], li
 def rehome_pre_merge(world: "World") -> None:
     """Re-home contact fronts after defunct-plate removal and defragmentation, before
     `merge_split.update_collision_progress` reads active fronts."""
-    state = _TOPOLOGY_STATE.get(id(world))
+    state = getattr(world, "_topology_state", None)
     if state is None:
         return
     frames_before, offset = state
@@ -1060,12 +1053,12 @@ def rehome_pre_merge(world: "World") -> None:
     slice_lin = lineage[offset:]
     if world.contact_fronts and not _topology_unchanged(world, frames_before, slice_lin):
         contact_fronts.rehome_topology(world, frames_before, slice_lin, stats=_stats(world))
-    _TOPOLOGY_STATE[id(world)] = ({p.plate_id: p.frame.copy() for p in world.plates}, len(lineage))
+    world._topology_state = ({p.plate_id: p.frame.copy() for p in world.plates}, len(lineage))
 
 
 def rehome_pre_split(world: "World") -> None:
     """Re-home contact fronts for merges before `rift_damage.damage_pass`, and refresh front classes."""
-    state = _TOPOLOGY_STATE.get(id(world))
+    state = getattr(world, "_topology_state", None)
     if state is None:
         return
     frames_before, offset = state
@@ -1074,14 +1067,15 @@ def rehome_pre_split(world: "World") -> None:
     if world.contact_fronts and not _topology_unchanged(world, frames_before, slice_lin):
         contact_fronts.rehome_topology(world, frames_before, slice_lin, stats=_stats(world))
         contact_fronts.refresh_front_classes(world)
-    _TOPOLOGY_STATE[id(world)] = ({p.plate_id: p.frame.copy() for p in world.plates}, len(lineage))
+    world._topology_state = ({p.plate_id: p.frame.copy() for p in world.plates}, len(lineage))
 
 
 def end_topology(world: "World", frames_before: dict[int, np.ndarray]) -> None:
     """Move evidence and unified `ContactFront` records onto the plates that now carry them."""
     lineage = world.topology_lineage or []
     world.topology_lineage = None
-    state = _TOPOLOGY_STATE.pop(id(world), None)
+    state = getattr(world, "_topology_state", None)
+    world._topology_state = None
     stats = _stats(world)
     if world.contact_fronts:
         if state is not None:

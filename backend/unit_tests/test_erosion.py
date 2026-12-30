@@ -3,10 +3,33 @@ import copy
 import numpy as np
 import pytest
 
-from app import faults, geometry, plates
-from app.hydroclimate import erosion
+from app import faults, geometry, planet, plates
+from app.hydroclimate import climate, climate_moisture, erosion, hydrology
 from app.elevation_lines import MAX_ELEVATION_M, MIN_ELEVATION_M
 from app.world import World, generate_world
+
+from .conftest import climate_enabled
+
+
+def _erosion_world_factory(seed):
+    # Generate before function-scoped hydrology patches can alter the template (#1362).
+    with climate_enabled(False):
+        template = generate_world(seed=seed, num_plates=8)
+
+    def fresh_world():
+        return copy.deepcopy(template)
+
+    return fresh_world
+
+
+@pytest.fixture(scope="module")
+def make_seed_3_world():
+    return _erosion_world_factory(3)
+
+
+@pytest.fixture(scope="module")
+def make_seed_21_world():
+    return _erosion_world_factory(21)
 
 
 def _unloaded_elevation(world) -> np.ndarray:
@@ -106,6 +129,34 @@ def test_coastal_erosion_confined_to_band_and_peaks_near_freezing():
     assert at_freezing[3] == 0.0 and at_freezing[4] == 0.0  # far above / far below sea level
 
 
+def test_substitute_incision_leaves_final_caps_and_material_accounting_to_erosion():
+    from app.hydroclimate.river_incision import RiverIncision
+    from .quad_fixtures import quad_plate
+
+    elevation = np.arange(16, dtype=float) * 10 + 1000
+    plate = quad_plate(0, "continental", columns=range(16), elevation=elevation)
+    world = World(seed=0, plates=[plate], climate_density=0.25, fluid_density=0.25)
+    world.rain_erosion_multiplier = world.wind_erosion_multiplier = world.seismic_erosion_multiplier = 0.
+    world.glacier_erosion_multiplier = 0.
+    demand = np.full(16, 10_000.)
+
+    def incise(inputs):
+        assert inputs.years == 1000
+        np.testing.assert_array_equal(inputs.elevation_m, elevation)
+        return RiverIncision(demand)
+
+    result = erosion.apply_erosion(world, 1000, incision_model=incise)
+    np.testing.assert_array_equal(result.river, demand)
+    # Only the drop to the lowest neighbour can be cut, even with unlimited demand.
+    _, drop = erosion.compute_slope(result.points, elevation)
+    channel = plate.collect("channel_depth")
+    assert channel.max() > 0
+    assert np.all(channel <= drop + 1e-10)
+    budget = result.budget
+    assert budget["removed_m3"] > 0
+    assert budget["deposited_m3"] + budget["hc_cap_overflow_terminal_m3"] == pytest.approx(budget["removed_m3"], rel=1e-9)
+
+
 def test_apply_erosion_can_lower_a_submerged_range():
     # End to end: over a generated world, some ocean node loses net elevation once submarine +
     # coastal erosion are in play (they were entirely erosion-exempt before).
@@ -165,8 +216,8 @@ def test_apply_erosion_thins_crust_where_it_erodes_and_isostasy_compensates():
     assert np.percentile(resid, 99) < 25.0
 
 
-def test_apply_erosion_keeps_elevation_finite_and_changing():
-    world = generate_world(seed=21, num_plates=8)
+def test_apply_erosion_keeps_elevation_finite_and_changing(make_seed_21_world):
+    world = make_seed_21_world()
     _, elevation_before, _, _, _, _ = erosion._gather_nodes(world)
     erosion.apply_erosion(world, years=5_000_000)
     _, elevation_after, _, _, _, _ = erosion._gather_nodes(world)
@@ -177,10 +228,10 @@ def test_apply_erosion_keeps_elevation_finite_and_changing():
     assert not np.allclose(elevation_after, elevation_before)
 
 
-def test_apply_erosion_stamps_geomorphic_provenance_but_leaves_a_sticky_structural_code():
+def test_apply_erosion_stamps_geomorphic_provenance_but_leaves_a_sticky_structural_code(make_seed_21_world):
     from app.elevation_lines import ELEV_CHANGE_COLLISION, ELEV_CHANGE_NONE
 
-    world = generate_world(seed=21, num_plates=8)
+    world = make_seed_21_world()
     # Pre-stamp every land node's provenance as a structural (collision) code -- ordinary
     # background erosion, one step, must leave the overwhelming majority of them alone (only a
     # node with a genuinely large net geomorphic step overrides a structural code).
@@ -196,14 +247,14 @@ def test_apply_erosion_stamps_geomorphic_provenance_but_leaves_a_sticky_structur
     assert np.any((after != ELEV_CHANGE_COLLISION) & (after != ELEV_CHANGE_NONE))
 
 
-def test_apply_erosion_treats_lateral_magma_as_a_sticky_structural_code():
+def test_apply_erosion_treats_lateral_magma_as_a_sticky_structural_code(make_seed_21_world):
     """GitHub issue #205: ELEV_CHANGE_LATERAL_MAGMA is documented (elevation_lines.py,
     magma_transport.py) as getting the same erosion-override protection as every other
     structural code -- confirm `apply_erosion`'s own `prior_structural` mask actually includes
     it, not just the comment claiming so."""
     from app.elevation_lines import ELEV_CHANGE_LATERAL_MAGMA, ELEV_CHANGE_NONE
 
-    world = generate_world(seed=21, num_plates=8)
+    world = make_seed_21_world()
     for p in world.plates:
         p.set_fields_on_plate(elev_change_reason=np.full(p.node_count(), ELEV_CHANGE_LATERAL_MAGMA, dtype=float))
 
@@ -234,8 +285,8 @@ def test_earthquake_erosion_multiplier_bumps_near_the_epicentre_only():
     assert np.all(np.diff(mult) <= 1e-9)
 
 
-def test_earthquakes_increase_seismic_erosion_on_a_generated_world():
-    base = generate_world(seed=21, num_plates=8)
+def test_earthquakes_increase_seismic_erosion_on_a_generated_world(make_seed_21_world):
+    base = make_seed_21_world()
     quaked = copy.deepcopy(base)  # same opening state; the quake below is the only difference
     pts0, elev0, _, _, _, _ = erosion._gather_nodes(base)
     erosion.apply_erosion(base, years=1_000_000)
@@ -510,10 +561,10 @@ def _tracked_continental_m3(world) -> float:
     return inventory["surface_continental_derived_m3"] + sum(inventory[k] for k in _LEDGER_SINKS)
 
 
-def test_apply_erosion_closes_volume_and_continental_ledger_on_a_quad_world():
+def test_apply_erosion_closes_volume_and_continental_ledger_on_a_quad_world(make_seed_3_world):
     from app import continental_ledger
 
-    world = generate_world(seed=3, num_plates=8)
+    world = make_seed_3_world()
     assert continental_ledger.inventories(world)["continental_sediment_on_oceanic_hosts_m3"] == 0.0
     # Two steps: the second has glaciers and spill/ice edges that point uphill.
     for _ in range(2):
@@ -528,10 +579,10 @@ def test_apply_erosion_closes_volume_and_continental_ledger_on_a_quad_world():
     assert continental_ledger.inventories(world)["continental_sediment_on_oceanic_hosts_m3"] > 0.0
 
 
-def test_apply_erosion_never_routes_more_than_a_column_can_give_up():
+def test_apply_erosion_never_routes_more_than_a_column_can_give_up(make_seed_3_world):
     from app import lithosphere
 
-    world = generate_world(seed=3, num_plates=8)
+    world = make_seed_3_world()
     headroom_m = 5.0
     for plate in world.plates:
         hc = np.full(plate.node_count(), lithosphere.MIN_CRUSTAL_THICKNESS_M + headroom_m)
@@ -673,8 +724,8 @@ def test_capped_lake_spread_leaves_what_no_member_can_hold_where_it_landed():
     assert np.allclose(tagged, out)
 
 
-def test_apply_erosion_routes_landslide_debris_into_basins_and_closes_the_ledger():
-    world = generate_world(seed=3, num_plates=8)
+def test_apply_erosion_routes_landslide_debris_into_basins_and_closes_the_ledger(make_seed_3_world):
+    world = make_seed_3_world()
     world.seismic_erosion_multiplier = 4.0
     tracked_before = _tracked_continental_m3(world)
     budget = erosion.apply_erosion(world, years=5_000_000).budget
@@ -710,8 +761,8 @@ def test_landslides_lower_a_frozen_summit_that_water_cannot_drain(monkeypatch):
     assert plates.collect_all_crustal_thickness(order)[summit] < hc_before - 1.0
 
 
-def test_ocean_deposition_knob_below_one_declares_the_continental_sediment_it_withholds():
-    world = generate_world(seed=3, num_plates=8)
+def test_ocean_deposition_knob_below_one_declares_the_continental_sediment_it_withholds(make_seed_3_world):
+    world = make_seed_3_world()
     world.ocean_deposition_multiplier = 0.5
     tracked_before = _tracked_continental_m3(world)
     result = erosion.apply_erosion(world, years=5_000_000)
@@ -1041,10 +1092,10 @@ def _saturate_lowlands(world, quantile=0.5):
         plate.set_fields_on_plate(crustal_thickness_m=new_hc, continental_material_m=np.where(full, new_hc, material))
 
 
-def test_apply_erosion_carries_cap_overflow_on_instead_of_booking_numerical_loss():
+def test_apply_erosion_carries_cap_overflow_on_instead_of_booking_numerical_loss(make_seed_3_world):
     from app import continental_ledger, lithosphere
 
-    world = generate_world(seed=3, num_plates=8)
+    world = make_seed_3_world()
     continental_ledger.ensure_initialized(world)
     _saturate_lowlands(world)
     for _ in range(2):
@@ -1175,6 +1226,61 @@ def test_march_limited_glacier_transfer_uses_shared_cover_headroom_and_craton_on
 
 
 @pytest.mark.usefixtures("march_glaciers")
+def test_glacial_load_on_a_node_that_ends_the_step_in_the_sea_is_settled_not_dropped(monkeypatch):
+    # The march masks abrasion against each interval's ocean state, the carried-load routing
+    # uses the closing one, and `route_downstream` only moves what starts on land: a node
+    # abraded earlier in the step and under water at its end lost its carried share, volume
+    # and continental tracer both (#1292).
+    from dataclasses import replace
+
+    from app import continental_ledger
+    from app.hydroclimate import hydrology
+
+    world = generate_world(seed=3, num_plates=2, node_density=0.25, climate_density=0.25, fluid_density=0.25)
+    world.simulate_glacier_march = True
+    for knob in ("rain", "river", "wind", "seismic"):
+        setattr(world, f"{knob}_erosion_multiplier", 0.0)
+    _, _, _, _, _, plates_in_order = erosion._gather_nodes(world)
+    offset = 0
+    seen = {}
+    real_compute = hydrology.compute_hydrology
+
+    def abrade_an_ocean_node(*args, **kwargs):
+        hydro = real_compute(*args, **kwargs)
+        ocean = int(np.flatnonzero(hydro.is_ocean)[0])
+        seen["ocean"] = ocean
+        applied = np.zeros(len(hydro.elevation))
+        applied[ocean] = 50.0
+        return replace(hydro, ice=replace(hydro.ice, abrasion_depth_m=applied, raw_abrasion_depth_m=applied.copy()))
+
+    monkeypatch.setattr(hydrology, "compute_hydrology", abrade_an_ocean_node)
+    continental_ledger.ensure_initialized(world)
+    # A dry call on a copy learns which node the stub abrades, so it can carry continental tracer.
+    erosion.apply_erosion(copy.deepcopy(world), years=750)
+    for plate in plates_in_order:
+        count = plate.node_count()
+        if offset <= seen["ocean"] < offset + count:
+            local = seen["ocean"] - offset
+            material = plate.collect("continental_material_m")
+            material[local] = 2000.0
+            plate.set_fields_on_plate(continental_material_m=material)
+            break
+        offset += count
+    tracked_before = _tracked_continental_m3(world)
+
+    result = erosion.apply_erosion(world, years=750)
+
+    budget = result.budget
+    assert budget["glacial_erosion_m3"] > 0.0
+    assert np.isclose(budget["deposited_m3"], budget["removed_m3"], rtol=1e-9)
+    assert budget["continental_removed_m3"] > 0.0
+    assert np.isclose(
+        budget["continental_deposited_m3"] + budget["continental_discarded_m3"], budget["continental_removed_m3"], rtol=1e-9
+    )
+    assert np.isclose(_tracked_continental_m3(world), tracked_before, rtol=1e-12)
+
+
+@pytest.mark.usefixtures("march_glaciers")
 def test_no_march_glacial_abrasion_integrates_sliding_and_masks_ocean_budget(monkeypatch):
     from dataclasses import replace
 
@@ -1238,8 +1344,8 @@ def _set_channel_state(world, depth_m, uplift_m):
         )
 
 
-def test_apply_erosion_records_the_reference_elevation_for_next_steps_uplift():
-    world = generate_world(seed=21, num_plates=8)
+def test_apply_erosion_records_the_reference_elevation_for_next_steps_uplift(make_seed_21_world):
+    world = make_seed_21_world()
     erosion.apply_erosion(world, years=1_000_000)
     _, elevation, _, _, _, plates_in_order = erosion._gather_nodes(world)
     np.testing.assert_allclose(plates.collect_all_channel_reference_elevation(plates_in_order), elevation)
@@ -1355,3 +1461,208 @@ def test_a_reference_blended_with_the_unset_sentinel_counts_as_no_uplift(monkeyp
     np.testing.assert_allclose(
         plates.collect_all_channel_depth(blended.plates), plates.collect_all_channel_depth(still.plates)
     )
+
+
+def test_submarine_erosion_pressure_depth_follows_sea_level_datum():
+    elevation = np.array([1000.0, 2900.0, 4000.0])
+    is_ocean = np.array([True, True, True])
+    slope = np.full(3, 0.05)
+    at_zero = erosion.submarine_erosion_amount(elevation, slope, is_ocean, dt_myr=1.0)
+    at_3000 = erosion.submarine_erosion_amount(
+        elevation, slope, is_ocean, dt_myr=1.0, sea_level_m=3000.0,
+    )
+    assert at_zero[0] == at_zero[1] == at_zero[2]
+    assert at_3000[0] > at_3000[1] > at_3000[2] == pytest.approx(at_zero[2])
+
+
+def test_beach_sediment_shallow_shelf_follows_sea_level_datum():
+    points = np.array([[1.0, 0.0, 0.0], [np.cos(0.01), np.sin(0.01), 0.0]])
+    elevation = np.array([1000.0, 1000.0])
+    is_ocean = np.array([True, True])
+    deposit = np.array([10.0, 0.0])
+    legacy = erosion._spread_beach_sediment(points, elevation, is_ocean, deposit, sea_level_m=0.0)
+    shifted = erosion._spread_beach_sediment(points, elevation, is_ocean, deposit, sea_level_m=3000.0)
+    assert legacy[1] > 0.0 and legacy[0] < 10.0
+    assert shifted[0] == pytest.approx(10.0) and shifted[1] == 0.0
+
+
+def test_shoreline_datum_ignores_unrelated_forcing_controls():
+    world = World(seed=0, sea_level_m=300.0, moon_count=2, day_length_hours=24.0)
+    assert planet.shoreline_datum_m(world) == 0.0
+    world.water_inventory_multiplier = 2.0
+    assert planet.shoreline_datum_m(world) == 300.0
+
+
+def test_coastal_erosion_follows_supplied_sea_level_datum():
+    elevation = np.array([0.0, 1000.0])
+    temperature = np.full(2, 30.0)
+    at_zero = erosion.coastal_erosion_amount(elevation, temperature, 1.0)
+    at_1000 = erosion.coastal_erosion_amount(elevation, temperature, 1.0, sea_level_m=1000.0)
+    assert at_zero[0] > 0.0 and at_zero[1] == 0.0
+    assert at_1000[0] == 0.0 and at_1000[1] > 0.0
+
+
+def test_tidal_factor_scales_only_the_wave_term():
+    elevation = np.array([0.0])
+    temperature = np.array([erosion.COASTAL_FROST_PEAK_C])
+    base = erosion.coastal_erosion_amount(elevation, temperature, 1.0)
+    doubled = erosion.coastal_erosion_amount(elevation, temperature, 1.0, tidal_factor=2.0)
+    assert doubled[0] - base[0] == pytest.approx(erosion.COASTAL_EROSION_WAVE_RATE_M_PER_MYR)
+
+
+def test_capture_in_lakes_retains_everything_on_wet_land_nodes():
+    # #1285: lake nodes retain fully; ocean, dry land and shallow-film nodes keep their fraction.
+    lake_depth = np.array([0.0, 5.0, 5.0, 0.0])
+    is_ocean = np.array([False, False, True, False])
+    retain = np.array([0.1, 0.2, 0.3, 0.0])
+    out = erosion._capture_in_lakes(retain, lake_depth, is_ocean)
+    assert out.tolist() == [0.1, 1.0, 0.3, 0.0]
+
+
+def test_route_downstream_conserves_at_full_retention_on_a_lake():
+    # A chain 0 -> 1 -> 2 -> ocean where node 1 is a lake that keeps everything: nothing reaches
+    # the sea, and every unit of source is accounted for.
+    elevation = np.array([40.0, 30.0, 20.0, -5.0])
+    is_ocean = np.array([False, False, False, True])
+    flow_target = np.array([1, 2, 3, -1])
+    source = np.array([1.0, 1.0, 1.0, 0.0])
+    retain = np.array([0.0, 1.0, 0.0, 0.0])
+    through, deposited = hydrology.route_downstream(elevation, is_ocean, flow_target, source, retain_fraction=retain)
+    assert deposited[1] == 2.0
+    assert deposited[3] == 1.0  # only node 2's own source gets past the lake
+    assert through[2] == 1.0
+    assert deposited.sum() == pytest.approx(source.sum(), abs=1e-15)
+
+
+def test_apply_erosion_with_lake_sediment_capture_still_closes_the_ledgers(make_seed_3_world):
+    # #1285: capture changes where sediment settles, never how much. Same closure checks as the
+    # default path, and the option is off (class default) unless a world asks for it.
+    from app import continental_ledger
+
+    world = make_seed_3_world()
+    assert World.lake_sediment_capture is False  # the class default; only generation turns it on
+    world.lake_sediment_capture = True
+    for _ in range(2):
+        tracked_before = _tracked_continental_m3(world)
+        result = erosion.apply_erosion(world, years=5_000_000)
+        budget = result.budget
+        assert np.isclose(budget["deposited_m3"], budget["removed_m3"], rtol=1e-9)
+        assert np.isclose(
+            budget["continental_deposited_m3"] + budget["continental_discarded_m3"],
+            budget["continental_removed_m3"], rtol=1e-9,
+        )
+        assert np.isclose(_tracked_continental_m3(world), tracked_before, rtol=1e-12)
+    assert continental_ledger.inventories(world)["continental_sediment_on_oceanic_hosts_m3"] >= 0.0
+
+
+def test_sample_climate_at_nodes_matches_the_inline_sampling_it_replaced(make_seed_3_world):
+    """`sample_climate_at_nodes` was cut out of `apply_erosion` so the water-lesson builder (#1220)
+    feeds hydrology the identical forcing. Rebuild each array here with the original inline
+    expressions and require bit-identical values, shapes and dtypes, on a world with both land
+    and ocean nodes and a non-default climate density."""
+    from app.hydroclimate import biomes, climate
+
+    world = make_seed_3_world()
+    world.climate_density = 3
+    node_cloud = plates.gather_node_positions(world.plates)
+    points, plates_in_order = node_cloud
+    elevation = plates.collect_all_elevation(plates_in_order)
+    fields = climate.compute_climate(world, *climate.grid_dimensions(world.climate_density), node_cloud=node_cloud)
+
+    sampled = erosion.sample_climate_at_nodes(world, fields, points, elevation)
+
+    height, width = fields.precipitation_mm.shape
+    assert (height, width) == climate.grid_dimensions(3)
+    row, col = erosion.climate_grid_indices(points, height, width)
+    is_ocean = fields.is_ocean[row, col]
+    assert is_ocean.any() and (~is_ocean).any()
+    forcing = climate.forcing_for_fields(world, fields)
+    expected = {
+        "precipitation_mm": fields.precipitation_mm[row, col],
+        "wind_u": fields.wind_u[row, col],
+        "wind_v": fields.wind_v[row, col],
+        "wind_speed": np.hypot(fields.wind_u[row, col], fields.wind_v[row, col]),
+        "humidity_g_kg": fields.humidity_g_kg[row, col],
+        "is_ocean": is_ocean,
+        "temperature_c": np.where(is_ocean, fields.ocean_temperature_c[row, col], fields.air_temperature_c[row, col]),
+        "air_temperature_c": fields.air_temperature_c[row, col],
+        "ocean_temperature_c": fields.ocean_temperature_c[row, col],
+        "air_temperature_elevation_m": fields.elevation_m[row, col],
+        "seasonal_amplitude_c": biomes.seasonal_temp_amplitude(
+            fields.lat_deg[row],
+            biomes.grid_continentality(fields.is_ocean)[row, col],
+            forcing.effective_axial_tilt_deg,
+            relief_m=elevation - world.sea_level_m,
+            pressure_factor=forcing.pressure_factor,
+            year_factor=forcing.year_factor_land,
+        ),
+    }
+    for name, want in expected.items():
+        got = getattr(sampled, name)
+        assert got.shape == want.shape and got.dtype == want.dtype, name
+        assert np.array_equal(got, want), name
+    # Land and ocean nodes read different temperature fields.
+    assert np.array_equal(sampled.temperature_c[is_ocean], sampled.ocean_temperature_c[is_ocean])
+    assert np.array_equal(sampled.temperature_c[~is_ocean], sampled.air_temperature_c[~is_ocean])
+
+
+def test_weathering_moisture_follows_the_vapour_column_not_specific_humidity():
+    # #1287: the same vapour column is a smaller specific humidity in a thicker atmosphere.
+    from app import planet
+    from app.world import World
+
+    hmix = 4059.9
+    column = np.array([0.0, 10.0, 30.0, 80.0])
+
+    def factor(**kwargs):
+        world = World(seed=1, **kwargs)
+        humidity = 1000.0 * column / planet.world_atmosphere(world).active_mass_kg_m2(hmix)
+        return erosion._weathering_humidity_norm(humidity, climate.ClimateForcing.from_world(world))
+
+    earth = factor()
+    np.testing.assert_array_equal(
+        earth, np.clip(1000.0 * column / (1.2 * hmix) / erosion.HUMIDITY_REFERENCE_G_KG, 0.0, 1.0),
+    )
+    for kwargs in ({"atmosphere_pressure_bar": 10.0}, {"atmosphere_pressure_bar": 0.05},
+                   {"surface_gravity_m_s2": 3.0}):
+        np.testing.assert_allclose(factor(**kwargs), earth, rtol=1e-12)
+
+
+def test_erosion_phase_trace_wraps_apply_erosion():
+    # The progress overlay's "Eroding and depositing sediment" span belongs to the whole phase.
+    assert hasattr(erosion.apply_erosion, "__wrapped__")
+    assert not hasattr(erosion._weathering_humidity_norm, "__wrapped__")
+
+
+def test_weathering_reads_the_atmosphere_the_humidity_was_solved_in():
+    from types import SimpleNamespace
+
+    humidity = np.array([1.0])
+    solved = SimpleNamespace(effective_pressure_bar=10.0, surface_gravity_m_s2=9.81)
+    unrecorded = SimpleNamespace(effective_pressure_bar=None, surface_gravity_m_s2=None)
+    earth = erosion._weathering_humidity_norm(humidity, None)
+    np.testing.assert_array_equal(erosion._weathering_humidity_norm(humidity, unrecorded), earth)
+    thick = planet.hydrostatic_atmosphere(10.0, 9.81)
+    hmix = climate_moisture.DEFAULT_MOISTURE_PARAMS.hmix_m
+    np.testing.assert_allclose(
+        erosion._weathering_humidity_norm(humidity, solved),
+        earth * thick.active_mass_kg_m2(hmix) / (1.2 * hmix), rtol=1e-12,
+    )
+
+
+def test_submarine_erosion_gravity_scales_pressure_term_before_saturation():
+    elev = np.array([-1000.0, -2000.0, -4000.0])
+    slope = np.array([0.05, 0.05, 0.05])
+    is_ocean = np.array([True, True, True])
+    dt = 1.0
+    earth = erosion.submarine_erosion_amount(elev, slope, is_ocean, dt, gravity_factor=1.0)
+    double_g = erosion.submarine_erosion_amount(elev, slope, is_ocean, dt, gravity_factor=2.0)
+    # At 1000 m depth, normalized pressure is 0.25 at 1 g and 0.5 at 2 g.
+    base = erosion.SUBMARINE_EROSION_COEFFICIENT * slope[0] * dt
+    p_coeff = erosion.SUBMARINE_PRESSURE_COEFFICIENT * slope[0] * dt
+    assert earth[0] == pytest.approx(base + 0.25 * p_coeff, rel=1e-12)
+    assert double_g[0] == pytest.approx(base + 0.5 * p_coeff, rel=1e-12)
+    # At 2000 m depth, 2 g saturates at 1.0 (equal to Earth at 4000 m).
+    assert double_g[1] == pytest.approx(base + p_coeff, rel=1e-12)
+    assert double_g[1] == pytest.approx(earth[2], rel=1e-12)
+    assert double_g[2] == pytest.approx(earth[2], rel=1e-12)

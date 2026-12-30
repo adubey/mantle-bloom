@@ -3,10 +3,10 @@ import struct
 
 import numpy as np
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app import auth, range_api, range_model
-from app.main import app
 
 pytestmark = pytest.mark.skipif(not range_model.available(), reason="needs the Rust extension")
 
@@ -17,7 +17,19 @@ def client(monkeypatch):
     # A small stand-in grid: the routes' smallest real one is too slow for a unit test.
     real = range_model.MountainRange
     monkeypatch.setattr(range_model, "MountainRange", lambda n, **kw: real(n=100, **kw))
-    return TestClient(app, base_url="http://127.0.0.1", client=("127.0.0.1", 5000))
+    app = FastAPI()
+    app.include_router(range_api.router)
+    return TestClient(app)
+
+
+def test_missing_glacier_kernel_only_disables_glacier_lesson(client, monkeypatch):
+    from app import lesson_routes, lesson_store
+
+    monkeypatch.delattr(range_model._rust, "range_glacier_sia_step_rs")
+    assert client.post("/range/api/new", json={"resolution_m": 2000}).status_code == 200
+    lessons = FastAPI()
+    lessons.include_router(lesson_routes.create_router(lesson_store.LessonStore(None)))
+    assert TestClient(lessons).get("/public/lessons/glacier?temp=2").status_code == 503
 
 
 def test_create_step_and_read_a_frame(client):

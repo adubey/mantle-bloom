@@ -86,7 +86,8 @@ def _track_geometry(seed, monkeypatch):
     # alternative (end-state crust maxima) cannot recover per-step ages.
     def tap(world_, plate, fields, mask, weights, norm, volume_m3, stage):
         out = original(world_, plate, fields, mask, weights, norm, volume_m3, stage)
-        if stage == "tail" and out > 0.0 and plate.plate_id == host:
+        got, _ = out
+        if stage == "tail" and got > 0.0 and plate.plate_id == host:
             xyz = np.asarray(plumes._unit_vectors(plate), dtype=float)[mask]
             share = np.asarray(weights, dtype=float)
             centroid = (xyz * (share / share.sum())[:, None]).sum(axis=0)

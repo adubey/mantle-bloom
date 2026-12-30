@@ -8,6 +8,7 @@ from __future__ import annotations
 import argparse
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
+from experiment_threads import EXPERIMENT_WORKERS
 import functools
 import hashlib
 import inspect
@@ -76,7 +77,7 @@ def run_arm(data, use_candidate, trace, params):
     from app.hydroclimate import climate, hydrology, ice_sheet
 
     with ExitStack() as contexts:
-        pool = contexts.enter_context(ThreadPoolExecutor(max_workers=4))
+        pool = contexts.enter_context(ThreadPoolExecutor(max_workers=EXPERIMENT_WORKERS))
         if use_candidate:
             contexts.enter_context(patch.object(climate, "compute_climate", CandidateClimate(climate.compute_climate, params, pool)))
         state = persistence.load_world_bytes(data)

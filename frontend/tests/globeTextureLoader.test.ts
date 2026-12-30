@@ -236,4 +236,53 @@ describe("createGlobeTextureLoader", () => {
     assert.deepEqual(loaded, ["w2:1"]);
     loader.dispose();
   });
+
+  it("reports a permanent error at once instead of backing off and retrying (#1295)", async () => {
+    const timers = createFakeTimers();
+    let calls = 0;
+    const failures: unknown[] = [];
+    const refusal = new Error("409 Conflict: climate is off");
+
+    const loader = createGlobeTextureLoader<string>({
+      loadPixels: async () => {
+        calls += 1;
+        throw refusal;
+      },
+      onLoaded: () => {},
+      onFailed: (error) => failures.push(error),
+      isPermanentError: (error) => error === refusal,
+      setTimer: timers.setTimer,
+      clearTimer: timers.clearTimer,
+    });
+
+    loader.update({ worldId: "w1", worldRevision: 1, visible: true });
+    await flushMicrotasks();
+    await timers.advanceBy(60_000);
+
+    assert.equal(calls, 1);
+    assert.deepEqual(failures, [refusal]);
+    assert.equal(timers.pendingCount(), 0);
+  });
+
+  it("still retries an ordinary failure with backoff", async () => {
+    const timers = createFakeTimers();
+    let calls = 0;
+    const loader = createGlobeTextureLoader<string>({
+      loadPixels: async () => {
+        calls += 1;
+        throw new Error("network");
+      },
+      onLoaded: () => {},
+      isPermanentError: () => false,
+      maxRetries: 2,
+      setTimer: timers.setTimer,
+      clearTimer: timers.clearTimer,
+    });
+
+    loader.update({ worldId: "w1", worldRevision: 1, visible: true });
+    await flushMicrotasks();
+    await timers.advanceBy(60_000);
+
+    assert.equal(calls, 3);
+  });
 });

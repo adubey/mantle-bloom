@@ -10,6 +10,8 @@ import json
 import struct
 import threading
 
+from . import compute_threads
+
 import numpy as np
 from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel, Field
@@ -33,6 +35,7 @@ class Controls(BaseModel):
     rainfall_m_per_yr: float = Field(1.0, ge=0.05, le=4)
     temperature_offset_c: float = Field(0.0, ge=-15, le=10)
     latitude_deg: float = Field(32.0, ge=0, le=70)
+    surface_gravity_m_s2: float = Field(9.81, ge=1.962, le=29.43)
 
 
 class NewRange(BaseModel):
@@ -73,6 +76,7 @@ def _describe(model: range_model.MountainRange) -> dict:
     }
 
 
+@compute_threads.bounded
 def encode_frame(model: range_model.MountainRange) -> bytes:
     """Header `MBR2, n, coarse_n, state_bytes` (little-endian uint32), the state as JSON
     (space-padded to a multiple of 4), then row-major arrays, south row first: uint16

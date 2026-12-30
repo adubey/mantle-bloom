@@ -89,6 +89,10 @@ class UserStore(ABC):
         """The user behind a provider login, or None."""
 
     @abstractmethod
+    def identity_email(self, provider: str, subject: str, user_id: int) -> str | None:
+        """Return the address for this exact login only while it belongs to the user."""
+
+    @abstractmethod
     def set_subscription(
         self,
         user_id: int,
@@ -185,6 +189,11 @@ class MemoryUserStore(UserStore):
     def user_for_identity(self, provider: str, subject: str) -> User | None:
         hit = self._identities.get((provider, subject))
         return self._users.get(hit[0]) if hit else None
+
+    def identity_email(self, provider: str, subject: str, user_id: int) -> str | None:
+        with self._lock:
+            hit = self._identities.get((provider, subject))
+            return hit[1] if hit and hit[0] == user_id else None
 
     def set_subscription(
         self,
@@ -386,6 +395,13 @@ class SqliteUserStore(UserStore):
             (provider, subject),
         )
         return User(id=row[0], created_at=row[1], display_name=row[2]) if row else None
+
+    def identity_email(self, provider: str, subject: str, user_id: int) -> str | None:
+        row = self._one(
+            "SELECT email FROM identities WHERE provider = ? AND subject = ? AND user_id = ?",
+            (provider, subject, user_id),
+        )
+        return row[0] if row else None
 
     def set_subscription(
         self,

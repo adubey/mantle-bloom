@@ -209,7 +209,10 @@ export interface LocalPixelScale {
 // km/radian, independent of latitude), while a parallel's real length per radian of longitude
 // shrinks toward the poles (R*cos(lat) km/radian) -- same reasoning as Legend.tsx's equator-only
 // scale bar, just generalized to any latitude instead of assuming lat=0.
-export function getLocalPixelScale(projection: Projection, width: number, height: number, lat: number, lon: number): LocalPixelScale {
+export function getLocalPixelScale(
+  projection: Projection, width: number, height: number, lat: number, lon: number,
+  planetRadiusKm: number = PLANET_RADIUS_KM,
+): LocalPixelScale {
   const transform = getRenderTransform(projection, width, height);
   const [xLonPlus, yLonPlus] = project(projection, lat, lon + JACOBIAN_EPS_RAD);
   const [xLonMinus, yLonMinus] = project(projection, lat, lon - JACOBIAN_EPS_RAD);
@@ -217,10 +220,11 @@ export function getLocalPixelScale(projection: Projection, width: number, height
   const [xLatMinus, yLatMinus] = project(projection, lat - JACOBIAN_EPS_RAD, lon);
   const pxPerRadianLon = (transform.scale * Math.hypot(xLonPlus - xLonMinus, yLonPlus - yLonMinus)) / (2 * JACOBIAN_EPS_RAD);
   const pxPerRadianLat = (transform.scale * Math.hypot(xLatPlus - xLatMinus, yLatPlus - yLatMinus)) / (2 * JACOBIAN_EPS_RAD);
-  const kmPerRadianLon = PLANET_RADIUS_KM * Math.cos(lat);
+  const radiusKm = Number.isFinite(planetRadiusKm) && planetRadiusKm > 0 ? planetRadiusKm : PLANET_RADIUS_KM;
+  const kmPerRadianLon = radiusKm * Math.cos(lat);
   return {
     pxPerKmHorizontal: kmPerRadianLon > 1e-6 ? pxPerRadianLon / kmPerRadianLon : Infinity,
-    pxPerKmVertical: pxPerRadianLat / PLANET_RADIUS_KM,
+    pxPerKmVertical: pxPerRadianLat / radiusKm,
   };
 }
 
@@ -241,9 +245,13 @@ export function backingPixelsToDisplayLatLon(projection: Projection, width: numb
 // rubber-band tool without needing either point's *true* (un-rotated) lat/lon: rotation is an
 // isometry of the sphere, so the angle between two points (and thus the distance between them)
 // is identical in either frame.
-export function greatCircleDistanceKm(aLat: number, aLon: number, bLat: number, bLon: number): number {
+export function greatCircleDistanceKm(
+  aLat: number, aLon: number, bLat: number, bLon: number,
+  planetRadiusKm: number = PLANET_RADIUS_KM,
+): number {
   const dot = Math.min(1, Math.max(-1, vecDot(latLonToXyz(aLat, aLon), latLonToXyz(bLat, bLon))));
-  return PLANET_RADIUS_KM * Math.acos(dot);
+  const radiusKm = Number.isFinite(planetRadiusKm) && planetRadiusKm > 0 ? planetRadiusKm : PLANET_RADIUS_KM;
+  return radiusKm * Math.acos(dot);
 }
 
 // --- Projections: direct ports of backend/app/projections.py, same formulas, same units

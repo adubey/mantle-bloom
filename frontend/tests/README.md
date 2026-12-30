@@ -1,10 +1,14 @@
 # Frontend tests
 
-Tests run under Node's built-in `node:test` runner, typechecked by `tsc -p tsconfig.test.json` and executed directly with `tsx`:
+Routine tests run under Node's built-in `node:test` runner, typechecked by `tsc -p tsconfig.test.json` and executed with `tsx`:
 
 ```bash
 cd frontend && npm test
 ```
+
+Lesson tests are grouped for release validation. `npm run test:lessons` runs the explicit lesson test list;
+the release workflow runs it after regenerating prepared lesson data. Add each new lesson test file to
+`scripts/run-tests.mjs` so routine and release selection stay in sync.
 
 ## Component testing setup
 

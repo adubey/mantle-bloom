@@ -31,17 +31,85 @@ from collections.abc import Callable
 from contextvars import ContextVar
 from dataclasses import dataclass
 from fractions import Fraction
+from typing import Protocol, TypeVar
+
+from . import compute_threads
 
 import av
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
-from . import _render_rust, cratons, flow_arrows, geometry, healpix_grid, lithosphere, mantle, plates, plumes, projections, trace
+from . import _render_rust, climate_status, cratons, flow_arrows, geometry, healpix_grid, lithosphere, mantle, plates, plumes, projections, trace
 from .hydroclimate import biomes, climate, coastline, geology, hydrology, ice_sheet, sea_ice, volcanism
+from . import node_sampling, planet
+from .elevation_palette import elevation_colors
+from .sphere_projection import (
+    PADDING_PX, REFERENCE_WIDTH_PX, _fit_and_project_sphere, _fit_view, _project_points, _rotate, _sphere_extent,
+    _to_pixels,
+)
 from .elevation_lines import DEFAULT_NODE_DENSITY, PLANET_RADIUS_KM, effective_is_continental_from_codes, line_spacing_rad
 from .spatial_index import SpatialIndex
 from .world import PROGRESS_HEARTBEAT_INTERVAL_S, HeartbeatClock, World, step_world
+
+
+@dataclass(frozen=True)
+class MapRenderRequest:
+    """Immutable options needed to prepare one map render."""
+
+    projection: str
+    view: str
+    width: int
+    height: int
+    view_rotation: np.ndarray
+    show_mountains: bool = False
+    show_plains_plateaus: bool = False
+    smooth_sea_ice: bool = True
+    soft_sea_ice_edge: bool = True
+
+    def __post_init__(self) -> None:
+        rotation = np.array(self.view_rotation, dtype=float, copy=True)
+        rotation.setflags(write=False)
+        object.__setattr__(self, "view_rotation", rotation)
+
+
+_RenderSnapshot = TypeVar("_RenderSnapshot")
+
+
+class MapRenderer(Protocol[_RenderSnapshot]):
+    """Prepare from live world state, then render only the detached snapshot (#1371)."""
+
+    def prepare(self, world: World, request: MapRenderRequest) -> _RenderSnapshot | None: ...
+
+    def render(self, snapshot: _RenderSnapshot, *, want_rgb: bool = False) -> tuple[bytes | None, np.ndarray | None]: ...
+
+
+class RustMapRenderer(MapRenderer[_render_rust.RenderSnapshot]):
+    """MapRenderer backed by the existing immutable Rust render snapshot."""
+
+    def prepare(self, world: World, request: MapRenderRequest) -> _render_rust.RenderSnapshot | None:
+        if not _render_rust.can_render_rust(
+            world, request.projection, request.view,
+            orig_render_map_png=_ORIG_RENDER_MAP_PNG, current_render_map_png=_render_map_png,
+        ):
+            return None
+        return _render_rust.build_render_snapshot(
+            world, request.projection, request.view, request.width, request.height,
+            request.view_rotation,
+            show_mountains=request.show_mountains,
+            show_plains_plateaus=request.show_plains_plateaus,
+            smooth_sea_ice=request.smooth_sea_ice,
+            soft_sea_ice_edge=request.soft_sea_ice_edge,
+            stroke_scale_override=float(_STROKE_SCALE.get()),
+        )
+
+    def render(
+        self, snapshot: _render_rust.RenderSnapshot, *, want_rgb: bool = False,
+    ) -> tuple[bytes | None, np.ndarray | None]:
+        return _render_rust.render_snapshot(snapshot, want_png=True, want_rgb=want_rgb)
+
+
+map_renderer: MapRenderer[_render_rust.RenderSnapshot] = RustMapRenderer()
 
 # Climate views draw from climate.py's own fixed (H, W) grid, not the render grid below --
 # see climate.py's module docstring for why. Handled by a separate code path
@@ -50,6 +118,17 @@ from .world import PROGRESS_HEARTBEAT_INTERVAL_S, HeartbeatClock, World, step_wo
 # Elevation/Biome/Combined maps instead (map_overlays.py, #1132); the standalone views remain
 # for the API, recordings and debugging.
 CLIMATE_VIEWS =("temperature", "wind", "oceanCurrents", "humidity", "precipitation")
+
+
+def view_needs_climate(view: str) -> bool:
+    """Whether `view` is drawn from the world's climate (so it needs one): the standalone climate
+    views, the biome and combined maps, and the climate overlay layers. Elevation, plates,
+    resources, soil, boundaries and plate motion are terrain and plate state."""
+    from . import map_overlays  # imports this module, so not at the top
+
+    return view in CLIMATE_VIEWS or view in climate_status.CLIMATE_GUEST_VIEWS or view in map_overlays.CLIMATE_OVERLAY_LAYERS
+
+
 # Neither "combined" nor "biome" is a CLIMATE_VIEWS member: both render on the fine
 # _biome_fields grid (see biome_grid_dimensions, scaled by World.climate_density -- the same
 # "Very High" detail the Elevation/Points views get from World.node_density), not on
@@ -93,7 +172,10 @@ RESOURCE_VIEWS = ("resources", "soilQuality")
 # (orange head ring at PLUME_HEAD_RADIUS_KM, blue tail ring at PLUME_TAIL_RADIUS_KM
 # fading with tail age). Its own dispatch branch (_render_plumes_view).
 DEBUG_VIEWS = ("plates", "platesDetail", "speckle", "geomorph", "elevReason", "overlapAge", "crustType", "nodeAge", "craton", "plumes")
-VIEWS = ("elevation", "combined", "biome") + CLIMATE_VIEWS + RESOURCE_VIEWS + DEBUG_VIEWS
+# Elevation, Biome and Elevation & Biome are tessellated-only map views now. Their old
+# server-drawn rasterizations remain internal for the public /view maps, lessons and the small
+# globe thumbnail, but are no longer requestable as /render or /animate views.
+VIEWS = CLIMATE_VIEWS + RESOURCE_VIEWS + DEBUG_VIEWS
 # Transparent RGBA layers (not standalone maps, so not in VIEWS -- /world/render accepts them,
 # /world/animate doesn't) that the client-drawn "Plates & Faults" view composites under its own
 # vector geometry. See _render_overlay_layer.
@@ -171,8 +253,8 @@ RIVER_BLUR_RADIUS_PX = 0.6
 RIVER_VISIBLE_MIN_WIDTH_M = 100.0
 # The Elevation, Biome and Elevation & Biome maps (hide_short_networks) and the River Inspector
 # omit networks shorter than the old 30-node cutoff at default density; the Plates views don't.
-# Use summed physical edge length so the threshold does not move with node density; issue #355.
-RIVER_VISIBLE_MIN_LENGTH_M = 30 * PLANET_RADIUS_KM * 1000.0 * line_spacing_rad(DEFAULT_NODE_DENSITY)
+# The cutoff is a fixed angular length (30 default-density node spacings), so it does not move
+# with node density and its physical metres scale with the world's radius; issue #355.
 # Every map view that draws rivers draws only networks whose mouth discharge is above this, so
 # the map shows major rivers rather than every qualifying stream. A fixed physical floor, unlike
 # the old node-density-scaled network-rank cap. The River Inspector doesn't use
@@ -320,12 +402,6 @@ _SOIL_STOP_RGB = np.array(
 )
 SOIL_OCEAN_BACKDROP_RGB = np.array([18, 28, 55], dtype=float)
 
-# Visual constants below are all in pixel terms tuned at this reference width; render_png
-# scales them by (requested width / REFERENCE_WIDTH_PX) so a higher-resolution request (e.g.
-# doubling it for a sharper, same-*displayed*-size map) doesn't also make lines/dots/padding
-# look proportionally thinner -- see render_png's `px` scale factor.
-REFERENCE_WIDTH_PX = 1100
-PADDING_PX = 20
 
 # Multiplies every line width and marker size (not padding or the cell blur). The globe draws
 # its Behrmann source map wider than the image it returns and shrinks strokes back by this
@@ -408,39 +484,6 @@ PLATE_PALETTE = np.array(
     ],
     dtype=np.uint8,
 )
-
-# A simple hypsometric tint: deep blue -> shallow blue -> coastal green -> tan -> brown ->
-# pale rocky gray peaks. Kept in sync with the elevation color table in
-# backend/rust/src/render/raster.rs (enforced by unit_tests/test_render_rust.py;
-# frontend/src/elevationColor.ts was deleted). Deliberately no
-# stop here is pure (255, 255, 255) white, even at the highest peaks -- white is reserved
-# exclusively for actual ice cover (GLACIER_COLOR_RGB, applied as an overlay below) so it
-# reads unambiguously as "glaciated," not "merely high/rocky."
-# The whole ocean ramp stays blue right up to the waterline: the 0 stop is a pale light
-# blue (shallowest water), and the sandy beach tan sits just above sea level (the +40 stop)
-# so it colors the first sliver of dry land rather than bleeding back into shallow water.
-_ELEVATION_STOP_E = np.array([-11000, -4000, -1500, -200, 0, 40, 200, 1200, 3000, 6000, 9000], dtype=float)
-_ELEVATION_STOP_RGB = np.array(
-    [
-        (10, 10, 40), (15, 40, 110), (40, 110, 190), (90, 160, 205), (150, 195, 222),
-        (205, 205, 155), (90, 150, 60), (170, 160, 90), (120, 90, 60), (195, 188, 178),
-        (222, 217, 210),
-    ],
-    dtype=float,
-)
-
-
-def elevation_colors(elevations: np.ndarray, sea_level_m: float = 0.0) -> np.ndarray:
-    """Vectorized elevation -> RGB: piecewise-linear interpolation through the hypsometric
-    stops above, clamped at the ends (numpy.interp's default behavior already matches the
-    old manual clamp). `sea_level_m` (World.sea_level_m, live-adjustable -- see
-    World.sea_level_m/main.py's /world/controls) shifts every stop together, so the
-    ocean/land color transition (the stop at 0) always tracks the *current* sea level rather
-    than the fixed elevation value 0 -- the whole point of a real-time sea-level control is
-    seeing the coastline visibly rise or recede on this same map."""
-    channels = [np.interp(elevations - sea_level_m, _ELEVATION_STOP_E, _ELEVATION_STOP_RGB[:, c]) for c in range(3)]
-    return np.clip(np.round(np.stack(channels, axis=-1)), 0, 255).astype(np.uint8)
-
 
 # Spectral rainbow, degrees C: white at the cold end, violet -> indigo -> blue -> green ->
 # yellow -> orange -> red through the middle, black at the hot end -- white/black are hard
@@ -679,13 +722,6 @@ def plate_colors(plate_ids: np.ndarray) -> np.ndarray:
     return PLATE_PALETTE[np.asarray(plate_ids, dtype=int) % len(PLATE_PALETTE)]
 
 
-def _project_points(projection: str, world_pts: np.ndarray) -> np.ndarray:
-    """World unit vectors (N, 3) -> projected (x, y), shape (N, 2)."""
-    lat, lon = geometry.xyz_to_latlon(world_pts)
-    x, y = projections.project(projection, lat, lon)
-    return np.stack([x, y], axis=-1)
-
-
 def _project_offset(projection: str, world_pts: np.ndarray, reference_lon: np.ndarray) -> np.ndarray:
     """Like _project_points, but for a point known to be a *small* true angular step away
     from another point whose own longitude is `reference_lon` -- e.g. measuring a cell's
@@ -703,77 +739,34 @@ def _project_offset(projection: str, world_pts: np.ndarray, reference_lon: np.nd
     return np.stack([x, y], axis=-1)
 
 
-def _rotate(world_pts: np.ndarray, view_rotation: np.ndarray) -> np.ndarray:
-    """Applies the current view rotation to real world positions -- `view_rotation @ p` for
-    each column-vector p, vectorized over row-shaped points as `world_pts @ view_rotation.T`
-    (see geometry.py's to_world for the same row/column convention). Named `view_rotation`
-    (not just `rotation`) throughout this module to keep it unambiguous next to
-    `_plate_tectonics`'s unrelated `rotation_arc` (a plate's own Euler-pole tectonic
-    rotation). This is a pure render-time transform: it only ever runs on positions
-    immediately before they're projected to pixels, never on anything climate.py uses for
-    actual physics (insolation, Coriolis, latitude-banded wind/currents all key off the
-    true, un-rotated planetary frame -- see docs/simulation-model/maps-and-inspectors.md)."""
-    return world_pts @ view_rotation.T
+def _render_nodes(world: World) -> node_sampling.NodeFields | None:
+    """Collect fields only after erosion settles. A step/load clears this render cache.
+
+    Direct topology edits outside a step can change the count (#1374). Compare
+    per-plate counts without gathering the entire position array on a cache hit.
+    """
+    if world.node_kdtree_cache is not None:
+        node_sampling.retain_node_count(world, sum(p.node_count() for p in world.plates))
+        if world.node_kdtree_cache is not None:
+            return world.node_kdtree_cache[:3]
+    fields = plates.collect_all_points(world.plates)
+    if fields is None:
+        node_sampling.invalidate_geometry(world)
+    return fields
 
 
-def _node_cloud_and_tree(world: World):
-    """`(all_points, all_elevation, all_owner, tree)` for the current node cloud, or
-    `None` for an empty world -- the shared entry point for every render that does a
-    nearest-node resample off the full plate node cloud (`_render_grid_arrays`,
-    `_biome_fields`, `_resource_fields`, `_render_elev_reason_view`, `_render_speckle_view`).
-    `tree` is a `cKDTree` under the default `World.node_cloud_resample_mode` ("kdtree"), or a
-    `healpix_grid.NodePixelIndex` under "healpix" (issue #133 phases 1-2) -- both expose the same
-    `.query(points, workers=...) -> (_, idx)` shape every caller here actually uses; none of
-    them consume the discarded distance. The one exception is `_classify_terrain_relief`'s
-    `query_ball_point` radius search, which a `NodePixelIndex` can't serve at all -- see its own
-    call site in `_render_grid_arrays`, which builds a real `SpatialIndex` on demand for that case
-    instead of getting it from here.
+def _node_cloud_and_tree(world: World) -> node_sampling.RenderCloud | None:
+    """Raw render tuple. Its identity keys the globe mesh between steps."""
+    if not hasattr(world, "plates"):  # Geometry-only mesh callers supply a prebuilt tuple.
+        return world.node_kdtree_cache
+    fields = _render_nodes(world)
+    return None if fields is None else node_sampling.render_cloud(world, fields)
 
-    The tree (a `cKDTree` over ~131 K nodes at node_density 4) costs ~20 ms to build -- not
-    huge next to its own ~165 ms grid query, but a combined/elevation render runs several
-    separate resamples off it, and an animation re-renders every frame without moving a
-    node. It, and the concatenated arrays it indexes into, are cached on
-    `World.node_kdtree_cache` and reused until the next `step_world` moves a node and resets
-    the cache -- node positions are otherwise fixed between steps, and no render ever runs
-    mid-step. Elevation/owner are always gathered fresh here (`collect_all_points`, cheap next
-    to the tree build) rather than trusted from any earlier point in the step -- but the tree
-    itself, built from positions alone, is safe to reuse the instant node positions settle for
-    this step, well before erosion.py finishes mutating elevation; climate.py's own per-step
-    resample (`_sample_elevation_and_crust`) builds exactly that tree early (every step, inside
-    `apply_erosion`) and shares it via `World.node_position_tree_cache` -- or, under "healpix",
-    via `plates.cached_node_healpix_index`/`World.node_healpix_grid_cache`+
-    `node_healpix_index_cache` (issue #133 phase 2) -- so in practice the
-    first render after a step only pays for this function's own elevation/owner gather, not
-    another tree/index build. This is the "left for later" tail of docs/profiling.md #6. Every
-    `plates.collect_all_*` array is built in this same per-plate/per-node order, so the tree's
-    query indices map into any of them, not just the three returned here."""
-    cached = world.node_kdtree_cache
-    if cached is not None:
-        return cached
-    collected = plates.collect_all_points(world.plates)
-    if collected is None:
-        return None
-    all_points, all_elevation, all_owner = collected
-    if world.node_cloud_resample_mode == "healpix":
-        # Shared with climate._sample_elevation_and_crust (issue #133 phase 2) via
-        # World.node_healpix_grid_cache/node_healpix_index_cache -- whichever of the two runs
-        # first this step pays the scatter+fill, the other reuses it, the same "first caller
-        # this step wins" sharing plates.cached_node_position_tree already does for "kdtree".
-        tree = plates.cached_node_healpix_index(world, all_points)
-    else:
-        shared_tree = world.node_position_tree_cache
-        # Only trust the shared tree if it was built over this same node cloud -- normally
-        # guaranteed by step_world resetting both caches together whenever plates move, but a
-        # caller that mutates world.plates directly without going through step_world (e.g. a
-        # test simulating a gap) can leave a stale, differently-sized tree cached from an
-        # earlier topology, whose query indices would then overrun all_elevation/all_owner here.
-        if shared_tree is not None and shared_tree[0].shape[0] == all_points.shape[0]:
-            tree = shared_tree[1]
-        else:
-            tree = SpatialIndex(all_points)
-    result = (all_points, all_elevation, all_owner, tree)
-    world.node_kdtree_cache = result
-    return result
+
+def _sampled_cloud(world: World) -> tuple[np.ndarray, np.ndarray, np.ndarray, node_sampling.NodeSampler] | None:
+    """Return the aligned render arrays and only the sampling capability."""
+    fields = _render_nodes(world)
+    return None if fields is None else (*fields, node_sampling.render_sampler(world, fields))
 
 
 # Real-world radius (not a fixed neighbour *count*) so the mountain/plain split reads the same
@@ -792,43 +785,25 @@ _TERRAIN_MOUNTAIN = 1
 _TERRAIN_PLAINS_PLATEAU = 2
 
 
-def _relief_kdtree(world: World, all_points: np.ndarray) -> SpatialIndex:
-    """A real `SpatialIndex` for `_classify_terrain_relief`'s `query_ball_point` radius search and
-    `_hillshade_for_world`'s own k-nearest-neighbor query, both used only under "healpix"
-    `World.node_cloud_resample_mode` -- a `healpix_grid.NodePixelIndex` has neither a
-    radius-search nor a k-NN equivalent (issue #133 excludes both from its scope; see
-    `_node_cloud_and_tree`'s own docstring). Cached separately (`World.node_kdtree_relief_cache`,
-    reset alongside the other node-cloud caches in `step_world`) so this cost never falls on the
-    common render path under the default "kdtree" mode, which already has a real `SpatialIndex` in
-    `_node_cloud_and_tree`'s own 4th element."""
-    cached = world.node_kdtree_relief_cache
-    if cached is not None and cached.n == all_points.shape[0]:
-        return cached
-    tree = SpatialIndex(all_points)
-    world.node_kdtree_relief_cache = tree
-    return tree
-
-
-def _classify_terrain_relief(all_points: np.ndarray, all_elevation: np.ndarray, tree: SpatialIndex, sea_level_m: float) -> np.ndarray:
+def _classify_terrain_relief(
+    all_points: np.ndarray, all_elevation: np.ndarray, tree: node_sampling.NeighborhoodIndex, sea_level_m: float,
+    planet_radius_m: float = plates.PLANET_RADIUS_KM * 1000.0,
+) -> np.ndarray:
     """Per-node terrain class for the Elevation view's "Mountains" / "Plains & Plateaus"
     legend toggles: `_TERRAIN_MOUNTAIN` or `_TERRAIN_PLAINS_PLATEAU` for every land node
     (mutually exclusive, together covering all of it -- matching the toggles' own "the rest of
     the land" framing), `_TERRAIN_NONE` for ocean. The split is on local *relief* (ruggedness),
     not raw elevation -- a high, flat plateau is not a mountain, and a low coastal bluff is not
-    a plain, the same distinction real geomorphology uses. Under the default "kdtree"
-    `node_cloud_resample_mode`, `all_points`/`all_elevation`/`tree` are `_node_cloud_and_tree`'s
-    own (already cached on `World.node_kdtree_cache`), so this builds no second tree; under
-    "healpix", `tree` is `_relief_kdtree`'s real `SpatialIndex` instead (see that function). Only
-    ever called from the Elevation view's own render path, and only when at least one of the
-    two toggles is on -- see render_png's `view == "elevation"` branch -- so an ordinary render
-    (or any other view) never pays this cost."""
+    a plain, the same distinction real geomorphology uses. The search uses the existing
+    small-angle approximation, passing radius in metres divided by planet radius in
+    metres as the dimensionless chord threshold in either sampling mode."""
     n = len(all_points)
     if n == 0:
         return np.zeros(0, dtype=np.uint8)
-    radius_rad = TERRAIN_RELIEF_RADIUS_KM / plates.PLANET_RADIUS_KM
+    radius_chord = TERRAIN_RELIEF_RADIUS_KM * 1000.0 / float(planet_radius_m)
     # Flat CSR rows rather than a Python list per node (#1042). Every row holds at least the
     # node itself, so no `reduceat` segment is empty.
-    indptr, indices = tree.query_ball_point_csr(all_points, radius_rad)
+    indptr, indices = tree.query_ball_point_csr(all_points, radius_chord)
     near = np.asarray(all_elevation, dtype=np.float64)[indices]
     relief = np.maximum.reduceat(near, indptr[:-1]) - np.minimum.reduceat(near, indptr[:-1])
     is_land = all_elevation > sea_level_m
@@ -881,7 +856,10 @@ HILLSHADE_MIN_MULT = 0.45
 HILLSHADE_MAX_MULT = 1.5
 
 
-def _compute_hillshade(all_points: np.ndarray, all_elevation: np.ndarray, tree) -> np.ndarray:
+def _compute_hillshade(
+    all_points: np.ndarray, all_elevation: np.ndarray, tree: node_sampling.NeighborhoodIndex,
+    planet_radius_m: float = plates.PLANET_RADIUS_KM * 1000.0,
+) -> np.ndarray:
     """Per-node brightness multiplier (1.0 = unlit-neutral, i.e. this node's local surface is
     exactly as bright as flat ground) from a fixed sun direction -- see the module comment
     above. Fits each node's own local surface gradient (dz/d(east), dz/d(north), meters per
@@ -900,7 +878,7 @@ def _compute_hillshade(all_points: np.ndarray, all_elevation: np.ndarray, tree) 
 
     east, north = geometry.local_tangent_frame_batch(all_points)
     offset = all_points[neighbor_idx] - all_points[:, None, :]  # (n, k, 3) chord vectors
-    meters = plates.PLANET_RADIUS_KM * 1000.0
+    meters = float(planet_radius_m)
     de = np.einsum("nkj,nj->nk", offset, east) * meters
     dn = np.einsum("nkj,nj->nk", offset, north) * meters
     d_elev = all_elevation[neighbor_idx] - all_elevation[:, None]
@@ -983,19 +961,40 @@ def _perennial_lake_on_surface(
         fields.air_temperature_c[row, col], fields.elevation_m[row, col], water_elevation,
     )
     continentality = biomes.grid_continentality(fields.is_ocean)[row, col]
+    forcing = climate.forcing_for_fields(world, fields)
     amplitude = biomes.seasonal_temp_amplitude(
-        fields.lat_deg[row], continentality, world.axial_tilt_deg, relief_m=elevation - world.sea_level_m,
+        fields.lat_deg[row], continentality, forcing.effective_axial_tilt_deg,
+        relief_m=elevation - world.sea_level_m,
+        **forcing.seasonal_kwargs("land"),
     )
     return (lake_cap > 0.0) & (hydrology.seasonal_fraction_above(temperature, amplitude) == 0.0)
 
 
+def _display_lake_depth(world: World) -> np.ndarray:
+    """The plates' lake depths as a map may draw them: none while the routing that filled them no
+    longer describes the plate geometry (`hydrology.display_is_stale`, #1295). The stored depths
+    themselves, and the water they hold, are untouched."""
+    depth = plates.collect_all_lake_depth(world.plates)
+    return np.zeros_like(depth) if hydrology.display_is_stale(world) else depth
+
+
+def _display_lake_ice(world: World) -> np.ndarray:
+    """`_display_lake_depth`'s counterpart for the lakes' ice caps."""
+    cap = plates.collect_all_lake_ice(world.plates)
+    return np.zeros_like(cap) if hydrology.display_is_stale(world) else cap
+
+
 def _surface_ice(
-    world: World, fields: climate.ClimateFields, xyz: np.ndarray,
+    world: World, fields: climate.ClimateFields | None, xyz: np.ndarray,
     elevation: np.ndarray, glacier_depth: np.ndarray, lake_depth: np.ndarray, lake_cap: np.ndarray, is_ocean: np.ndarray,
     *, smooth_sea_ice: bool = True,
     lat_deg: np.ndarray | None = None,
     ocean_temperature_c: np.ndarray | None = None,
 ) -> _SurfaceIce:
+    """Ice on the surface. `fields=None` (no current climate) leaves the grounded glaciers, which
+    are plate state, and draws no lake or sea ice: where those freeze is the climate's to say."""
+    if fields is None:
+        return _SurfaceIce(glacier_depth, np.zeros(is_ocean.shape, dtype=bool), sea_ice.SeaIce.absent(is_ocean.shape))
     lat, lon = geometry.xyz_to_latlon(xyz)
     lat_d = np.degrees(lat)
     lon_d = np.degrees(lon)
@@ -1004,7 +1003,10 @@ def _surface_ice(
     ocean_water = is_ocean & (glacier_depth == 0.0)
     if smooth_sea_ice:
         if lat_deg is not None and ocean_temperature_c is not None:
-            sea = sea_ice.climate_grid_balance(world, lat_deg, ocean_temperature_c, ocean_water)
+            sea = sea_ice.climate_grid_balance(
+                world, lat_deg, ocean_temperature_c, ocean_water,
+                forcing=climate.forcing_for_fields(world, fields),
+            )
         else:
             sea = sea_ice.sample_smooth(world, fields, lat_d, lon_d, ocean_water)
     else:
@@ -1013,32 +1015,56 @@ def _surface_ice(
 
 
 def _point_surface_ice(
-    world: World, fields: climate.ClimateFields, xyz: np.ndarray,
+    world: World, fields: climate.ClimateFields | None, xyz: np.ndarray,
     bed: np.ndarray, is_ocean: np.ndarray,
     *, smooth_sea_ice: bool = True,
 ) -> tuple[np.ndarray, _SurfaceIce, np.ndarray | None, np.ndarray]:
     """Sample bed and ice at true points using the same nearest-node data as the maps."""
-    cloud = _node_cloud_and_tree(world)
+    cloud = _sampled_cloud(world)
     if cloud is None:
         zero = np.zeros_like(bed)
         return bed, _surface_ice(world, fields, xyz, bed, zero, zero, zero, is_ocean, smooth_sea_ice=smooth_sea_ice), None, is_ocean
-    points, elevation, owner, tree = cloud
-    _, idx = tree.query(xyz, workers=plates.query_workers(len(xyz)))
+    points, elevation, owner, sampler = cloud
+    idx = sampler.indices(xyz)
     bed = elevation[idx]
     glacier = _grounded_glacier_depth(world, points, elevation)[idx]
-    lake = plates.collect_all_lake_depth(world.plates)[idx]
-    cap = plates.collect_all_lake_ice(world.plates)[idx]
+    lake = _display_lake_depth(world)[idx]
+    cap = _display_lake_ice(world)[idx]
     is_ocean = hydrology.sample_is_ocean(world, xyz, bed <= world.sea_level_m)
     return bed, _surface_ice(world, fields, xyz, bed, glacier, lake, cap, is_ocean, smooth_sea_ice=smooth_sea_ice), owner[idx], is_ocean
 
 
+def _terrain_surface_sample(world: World, xyz: np.ndarray) -> dict:
+    """`sample_surface_at` for a world with no current climate: the terrain, ocean, glacier and
+    plate at the point, and every climate field `None` (the inspector says "unavailable"),
+    rather than a historical climate presented as current (GitHub #1295)."""
+    bed, ice, owner, is_ocean = _point_surface_ice(world, None, xyz, np.zeros(1), np.ones(1, dtype=bool))
+    return {
+        "elevation_m": float((bed + ice.glacier_depth_m)[0]),
+        "bed_elevation_m": float(bed[0]),
+        "is_ocean": bool(is_ocean[0]),
+        "biome_id": None,
+        "biome": None,
+        "surface_climate": None,
+        "temperature_c": None,
+        "precipitation_mm": None,
+        "sea_ice_state": None,
+        "sea_ice_fraction": None,
+        "plate_id": None if owner is None else int(owner[0]),
+    }
+
+
+@compute_threads.bounded
 def sample_surface_at(world: World, lat_deg: float, lon_deg: float) -> dict:
-    """Point-inspector values at one geographic location (RFC 0015 D7)."""
-    fields = climate.compute_climate_cached(world)
+    """Point-inspector values at one geographic location (RFC 0015 D7). The climate fields are
+    `None` while the world has no current climate (`_terrain_surface_sample`)."""
+    fields = climate.optional_climate(world)
     lat = np.array([lat_deg])
     lon = np.array([lon_deg])
-    row, col = climate.grid_cell_indices(lat, lon, fields.is_ocean.shape)
     xyz = geometry.latlon_to_xyz(np.radians(lat), np.radians(lon))
+    if fields is None:
+        return _terrain_surface_sample(world, xyz)
+    row, col = climate.grid_cell_indices(lat, lon, fields.is_ocean.shape)
     bed, ice, owner, is_ocean = _point_surface_ice(
         world, fields, xyz, fields.elevation_m[row, col], fields.is_ocean[row, col],
     )
@@ -1048,10 +1074,17 @@ def sample_surface_at(world: World, lat_deg: float, lon_deg: float) -> dict:
     coast_mismatch = bool(is_ocean[0] != fields.is_ocean[row[0], col[0]])
     if ice.glacier_depth_m[0] > 0.0 or ice.lake[0] or (coast_mismatch and not is_ocean[0]):
         continentality = biomes.grid_continentality(fields.is_ocean)[row, col]
-        climate_ids = biomes.classify_koppen(temperature, precipitation, lat, continentality, world.axial_tilt_deg)
+        forcing = climate.forcing_for_fields(world, fields)
+        climate_ids = biomes.classify_koppen(
+            temperature, precipitation, lat, continentality, forcing.effective_axial_tilt_deg,
+            **forcing.seasonal_kwargs("land"),
+        )
     elif coast_mismatch or ice.sea.perennial[0] or climate_ids[0] == biomes.POLAR_SEA_ICE:
         coast_distance = biomes.grid_dist_to_land_rad(fields.is_ocean)[row, col]
-        climate_ids = biomes.classify_pelagic(temperature, lat, dist_to_land_rad=coast_distance)
+        climate_ids = biomes.classify_pelagic(
+            temperature, lat, dist_to_land_rad=coast_distance,
+            planet_radius_km=planet.radius_km(world),
+        )
     biome_id = int(ice.display_biome(climate_ids)[0])
     sea_state = "perennial" if ice.sea.perennial[0] else "seasonal" if ice.sea.seasonal[0] else "ice-free"
     return {
@@ -1069,41 +1102,44 @@ def sample_surface_at(world: World, lat_deg: float, lon_deg: float) -> dict:
     }
 
 
-def _hillshade_for_world(world: World, glacier_depth: np.ndarray | None = None) -> np.ndarray | None:
-    """`_compute_hillshade`'s result over the current node cloud, cached on
-    `World.node_hillshade_cache` -- a pure function of the same `(all_points, all_elevation,
-    tree)` `_node_cloud_and_tree` already caches on `World.node_kdtree_cache`, so it's reset
-    alongside it (a node moved or its elevation changed) rather than tracked separately. `None`
-    for an empty world.
-
-    Fits the gradient through the glacier surface or through bare terrain with each node's
-    channel incision subtracted (see `_channel_incision_m`) -- channels are grown by erosion.py
-    in this same step (alongside elevation itself), so this stays in step with the same
-    "reset alongside node_kdtree_cache" invalidation as everything else here, no separate cache
-    needed.
-
-    Needs a real k-nearest-neighbor-capable `cKDTree`, which `_node_cloud_and_tree`'s own 4th
-    element only is under the default "kdtree" `node_cloud_resample_mode` -- under "healpix" it's
-    a `healpix_grid.NodePixelIndex`, which (like `_classify_terrain_relief`'s own radius search)
-    has no such query. Reuses `_relief_kdtree`'s own on-demand real tree/cache in that case, the
-    same workaround `_render_grid_arrays` already applies for terrain relief."""
+def _cached_hillshade(world: World, count: int) -> np.ndarray | None:
+    """A shade-first render can cache brightness without a render tuple (#1374)."""
+    node_sampling.retain_node_count(world, count)
     cached = world.node_hillshade_cache
+    if cached is None:
+        return None
+    mode, radius_m, shade = cached
+    # Mode changes can move the sampled coast beneath ice. Radius changes
+    # scale the horizontal offsets in the slope fit. Neither moves the nodes.
+    if mode != node_sampling.resample_mode(world) or radius_m != planet.radius_m(world):
+        return None
+    return shade
+
+
+def _hillshade_for_world(world: World, glacier_depth: np.ndarray | None = None) -> np.ndarray | None:
+    """Shade the incised bed or grounded ice surface using exact neighbors.
+
+    Cache until geometry, elevation or sea-level controls change. The fitted
+    surface uses the current ocean mask to decide which ice is grounded.
+    """
+    count = len(glacier_depth) if glacier_depth is not None else sum(p.node_count() for p in world.plates)
+    cached = _cached_hillshade(world, count)
     if cached is not None:
         return cached
-    node_cloud = _node_cloud_and_tree(world)
-    if node_cloud is None:
+    fields = _render_nodes(world)
+    if fields is None:
         return None
-    all_points, all_elevation, _all_owner, tree = node_cloud
-    if world.node_cloud_resample_mode == "healpix":
-        tree = _relief_kdtree(world, all_points)
+    all_points, all_elevation, _all_owner = fields
+    tree = node_sampling.neighborhood(world, all_points)
     all_channel_depth = plates.collect_all_channel_depth(world.plates)
     all_channel_width = plates.collect_all_channel_width(world.plates)
     incised_elevation = all_elevation - _channel_incision_m(all_channel_depth, all_channel_width)
     if glacier_depth is None:
         glacier_depth = _grounded_glacier_depth(world, all_points, all_elevation)
     surface = np.where(glacier_depth > 0.0, all_elevation + glacier_depth, incised_elevation)
-    result = _compute_hillshade(all_points, surface, tree)
-    world.node_hillshade_cache = result
+    radius_m = planet.radius_m(world)
+    result = _compute_hillshade(all_points, surface, tree, planet_radius_m=radius_m)
+    world.node_hillshade_cache = (node_sampling.resample_mode(world), radius_m, result)
     return result
 
 
@@ -1189,20 +1225,22 @@ def _render_grid_arrays(
     (confirmed directly: this was the source of a handful of huge false cells smearing all
     the way across the render). _project_offset keeps the corner's longitude unwrapped
     relative to the cell's own center, which a true small step should always permit."""
-    node_cloud = _node_cloud_and_tree(world)
+    node_cloud = _sampled_cloud(world)
     if node_cloud is None:
         return None
-    all_points, all_elevation, all_owner, tree = node_cloud
-    all_lake_depth = plates.collect_all_lake_depth(world.plates)
+    all_points, all_elevation, all_owner, sampler = node_cloud
+    all_lake_depth = _display_lake_depth(world)
     all_glacier_depth = _grounded_glacier_depth(world, all_points, all_elevation)
-    all_is_volcano = plates.collect_all_is_volcano(world.plates)
+    all_is_volcano = plates.collect_all_volcano_visible(world.plates)
     all_hillshade = _hillshade_for_world(world, all_glacier_depth)
-    all_lake_cap = plates.collect_all_lake_ice(world.plates) if include_surface_ice else None
+    all_lake_cap = _display_lake_ice(world) if include_surface_ice else None
     xyz_chunks, cap_chunks = [], []
     all_terrain_relief = None
     if include_terrain_relief:
-        relief_tree = _relief_kdtree(world, all_points) if world.node_cloud_resample_mode == "healpix" else tree
-        all_terrain_relief = _classify_terrain_relief(all_points, all_elevation, relief_tree, world.sea_level_m)
+        relief_tree = node_sampling.neighborhood(world, all_points)
+        all_terrain_relief = _classify_terrain_relief(
+            all_points, all_elevation, relief_tree, world.sea_level_m, planet_radius_m=planet.radius_m(world),
+        )
 
     # At the default node_density, GRID_SPACING_RAD (100km) is already finer than the
     # physics resolution (line_spacing_rad(1.0) = 125km), so it's the effective
@@ -1219,7 +1257,7 @@ def _render_grid_arrays(
         [], [], [], [], [], [], [], [], [], [], [],
     )
     for phi, theta_candidates, world_pts in plates.iter_local_lattice(np.eye(3), spacing_rad=grid_spacing_rad):
-        _, idx = tree.query(world_pts)
+        idx = sampler.indices(world_pts)
         rotated = _rotate(world_pts, view_rotation)
         xy = _project_points(projection, rotated)
         xy_chunks.append(xy)
@@ -1274,7 +1312,7 @@ def _render_grid_arrays(
         xyz = np.concatenate(xyz_chunks)
         ocean = hydrology.sample_is_ocean(world, xyz, result[1] <= world.sea_level_m)
         ice = _surface_ice(
-            world, climate.compute_climate_cached(world), xyz, result[1], result[4],
+            world, climate.optional_climate(world), xyz, result[1], result[4],
             result[3], np.concatenate(cap_chunks), ocean, smooth_sea_ice=smooth_sea_ice,
         )
         result = result + (ice,)
@@ -1329,7 +1367,10 @@ def _bilinear_resample(
     return top * (1 - row_t) + bot * row_t
 
 
-def _biome_fields(world: World, grid_h: int, grid_w: int, *, smooth_sea_ice: bool = True):
+def _biome_fields(
+    world: World, grid_h: int, grid_w: int, *, smooth_sea_ice: bool = True,
+    current: climate.ClimateFields | None = None,
+):
     """The fine equirectangular grid shared by the Biome and Combined views: elevation/lake
     depth/glacier depth are a fresh nearest-node resample of the actual plate data at this
     grid's resolution (the same cKDTree technique _render_grid_arrays already uses for the
@@ -1353,7 +1394,7 @@ def _biome_fields(world: World, grid_h: int, grid_w: int, *, smooth_sea_ice: boo
     flat_xyz = world_xyz.reshape(-1, 3)
     shape = (grid_h, grid_w)
 
-    node_cloud = _node_cloud_and_tree(world)
+    node_cloud = _sampled_cloud(world)
     if node_cloud is None:
         elevation_m = np.zeros(shape)
         is_ocean = np.ones(shape, dtype=bool)
@@ -1363,12 +1404,12 @@ def _biome_fields(world: World, grid_h: int, grid_w: int, *, smooth_sea_ice: boo
         is_sea = np.zeros(shape, dtype=bool)
         hillshade = np.ones(shape)
     else:
-        all_points, all_elevation, _owner, tree = node_cloud
-        all_lake_depth = plates.collect_all_lake_depth(world.plates)
-        all_lake_cap = plates.collect_all_lake_ice(world.plates)
+        all_points, all_elevation, _owner, sampler = node_cloud
+        all_lake_depth = _display_lake_depth(world)
+        all_lake_cap = _display_lake_ice(world)
         all_glacier_depth = _grounded_glacier_depth(world, all_points, all_elevation)
         all_hillshade = _hillshade_for_world(world, all_glacier_depth)
-        _, idx = tree.query(flat_xyz, workers=plates.query_workers(len(flat_xyz)))
+        idx = sampler.indices(flat_xyz)
         elevation_m = all_elevation[idx].reshape(shape)
         lake_depth = all_lake_depth[idx].reshape(shape)
         lake_cap = all_lake_cap[idx].reshape(shape)
@@ -1379,7 +1420,7 @@ def _biome_fields(world: World, grid_h: int, grid_w: int, *, smooth_sea_ice: boo
         is_ocean = hydrology.sample_is_ocean(world, world_xyz, elevation_m <= world.sea_level_m)
         is_sea = hydrology.sample_is_sea(world, world_xyz, np.zeros(shape, dtype=bool))
 
-    fields = climate.compute_climate_cached(world)
+    fields = current if current is not None else climate.require_climate(world)
     air_temp = _bilinear_resample(fields.air_temperature_c, fields.lat_deg, fields.lon_deg, lat_deg, lon_deg)
     ocean_temp = _bilinear_resample(fields.ocean_temperature_c, fields.lat_deg, fields.lon_deg, lat_deg, lon_deg)
     precip = _bilinear_resample(fields.precipitation_mm, fields.lat_deg, fields.lon_deg, lat_deg, lon_deg)
@@ -1408,13 +1449,13 @@ def _resource_fields(world: World, grid_h: int, grid_w: int):
     flat_xyz = world_xyz.reshape(-1, 3)
     shape = (grid_h, grid_w)
 
-    node_cloud = _node_cloud_and_tree(world)
+    node_cloud = _sampled_cloud(world)
     if node_cloud is None:
         z = np.zeros(shape)
         return lat_deg, lon_deg, world_xyz, np.ones(shape, dtype=bool), z, z, z, z, z, z
 
-    _all_points, all_elevation, _owner, tree = node_cloud
-    _, idx = tree.query(flat_xyz, workers=plates.query_workers(len(flat_xyz)))
+    _all_points, all_elevation, _owner, sampler = node_cloud
+    idx = sampler.indices(flat_xyz)
     is_ocean = hydrology.sample_is_ocean(world, world_xyz, (all_elevation[idx].reshape(shape)) <= world.sea_level_m)
 
     def resample(collector) -> np.ndarray:
@@ -1427,49 +1468,6 @@ def _resource_fields(world: World, grid_h: int, grid_w: int):
     oil_gas = resample(plates.collect_all_oil_gas_deposit)
     mineral = resample(plates.collect_all_mineral_deposit)
     return lat_deg, lon_deg, world_xyz, is_ocean, soil_depth, soil_mineral, soil_organic, coal, oil_gas, mineral
-
-
-def _fit_view(all_xy: np.ndarray, width: int, height: int, padding_px: float) -> tuple[float, float, float]:
-    """`(scale, offset_x, offset_y)` that fit projected points `all_xy` (N, 2) inside the
-    image, `padding_px` from every edge, centred (see `_to_pixels`)."""
-    min_x, min_y = all_xy.min(axis=0)
-    max_x, max_y = all_xy.max(axis=0)
-    data_w = max(max_x - min_x, 1e-9)
-    data_h = max(max_y - min_y, 1e-9)
-    scale = min((width - 2 * padding_px) / data_w, (height - 2 * padding_px) / data_h)
-    offset_x = width / 2 - scale * (min_x + max_x) / 2
-    offset_y = height / 2 + scale * (min_y + max_y) / 2
-    return scale, offset_x, offset_y
-
-
-@functools.lru_cache(maxsize=None)
-def _sphere_extent(projection: str) -> np.ndarray:
-    """The full sphere's projected bounding box, `[[min_x, min_y], [max_x, max_y]]`, sampled on
-    the same 1-degree lat/lon lattice rotation.ts's computeExtent uses, so a fit to it matches
-    the frontend's render transform. A grid's cell centres stop half a cell short of the poles
-    and the antimeridian, so fitting them instead left climate views a few pixels off what the
-    frontend unprojects clicks with (#497)."""
-    lat, lon = np.meshgrid(np.radians(np.linspace(-90.0, 90.0, 181)), np.radians(np.linspace(-180.0, 180.0, 361)))
-    x, y = projections.project(projection, lat, lon)
-    return np.array([[x.min(), y.min()], [x.max(), y.max()]])
-
-
-def _fit_and_project_sphere(
-    flat_xyz: np.ndarray, projection: str, view_rotation: np.ndarray, width: int, height: int, padding_px: float,
-) -> tuple[np.ndarray, np.ndarray, float, float, float]:
-    """Fits the view's scale/offset to a full sphere's projected extent (identical regardless
-    of rotation -- rotation only permutes which physical points land at which lat/lon, never
-    changes the set of lat/lon values a full sphere covers) and projects `flat_xyz` (N, 3) to
-    pixel-space `centers` (N, 2). Shared by `_project_climate_grid`'s (H, W) equirectangular
-    grid and `_project_healpix_grid`'s flat (npix,) HEALPix point cloud, so every view places
-    the sphere identically and never rescales or re-centers relative to one another when the
-    user switches views."""
-    flat_xy = _project_points(projection, _rotate(flat_xyz, view_rotation))
-
-    scale, offset_x, offset_y = _fit_view(_sphere_extent(projection), width, height, padding_px)
-
-    centers = _to_pixels(scale, offset_x, offset_y, flat_xy)
-    return centers, flat_xy, scale, offset_x, offset_y
 
 
 # Small ring of recently-computed `_project_climate_grid` results. The projection geometry is
@@ -1557,19 +1555,14 @@ def _compute_projected_climate_grid(
 def _project_healpix_grid(
     grid: "healpix_grid.HealpixGrid", projection: str, view_rotation: np.ndarray, width: int, height: int, padding_px: float,
 ) -> tuple[np.ndarray, float, float, float, float]:
-    """HEALPix analogue of `_project_climate_grid`, for the world's native (npix,) grid. HEALPix
-    pixels are equal-area but not axis-aligned rectangles, so there's no true per-cell rect the
-    way the equirectangular grid's corner math produces -- draws each pixel as a fixed-size
-    square instead (the same "approximate cue over an expensive exact one" tradeoff this module
-    already makes elsewhere), sized from the grid's own known (equal, by construction)
-    `pixel_area_m2` -> an equal-area circle-equivalent angular radius -> a pixel-space
-    half-width via the already-fitted `scale`. Returns (centers, half_px, scale, offset_x,
-    offset_y) -- `half_px` is a scalar, not a per-point array, since every HEALPix pixel is the
-    same size; `_fill_rects` already broadcasts a scalar half_w/half_h."""
+    """First pass for HEALPix fields. Equal-area squares keep small cells visible.
+    Near the poles and seams their projected footprints leave gaps, which
+    _fill_sphere resolves from the underlying grid (#502).
+    """
     centers, _, scale, offset_x, offset_y = _fit_and_project_sphere(
         grid.world_xyz, projection, view_rotation, width, height, padding_px
     )
-    pixel_area_sr = grid.pixel_area_m2 / healpix_grid.PLANET_RADIUS_M**2
+    pixel_area_sr = grid.pixel_area_m2 / grid.planet_radius_m**2
     angular_radius_rad = np.sqrt(pixel_area_sr / np.pi)
     # A half-width above 0.5 keeps both rounded bounds distinct, even at ties (#1109).
     half_px = max(0.51, float(scale * angular_radius_rad * CELL_OVERLAP_FACTOR))
@@ -1595,7 +1588,11 @@ def _plate_tectonics(projection: str, plate, view_rotation: np.ndarray) -> dict:
         pole_xyz = plate.omega / speed
         pole = _project_points(projection, _rotate(pole_xyz[None, :], view_rotation))[0]
 
-        intensity = np.clip(speed / mantle.MAX_PLATE_RATE, 0.3, 1.0)
+        max_rate = mantle.rate_for_radius(
+            mantle.MAX_PLATE_RATE,
+            float(getattr(plate, "planet_radius_m", mantle.PLANET_RADIUS_M)) / 1000.0,
+        )
+        intensity = np.clip(speed / max_rate, 0.3, 1.0)
         rotation_arc = {
             "pole_xyz": pole_xyz,
             "omega": plate.omega,
@@ -1606,14 +1603,6 @@ def _plate_tectonics(projection: str, plate, view_rotation: np.ndarray) -> dict:
     boundary = _project_points(projection, _rotate(outline_world, view_rotation)) if len(outline_world) > 0 else np.zeros((0, 2))
 
     return {"pole": pole, "rotation_arc": rotation_arc, "boundary": boundary}
-
-
-def _to_pixels(scale: float, offset_x: float, offset_y: float, xy: np.ndarray) -> np.ndarray:
-    """(N, 2) projected coords -> (N, 2) pixel coords. y is flipped: projected y grows
-    "up" (north), image y grows down, same as MapCanvas.tsx's old toPixel."""
-    px = scale * xy[:, 0] + offset_x
-    py = -scale * xy[:, 1] + offset_y
-    return np.stack([px, py], axis=-1)
 
 
 def _fill_rects_kernel(
@@ -1629,7 +1618,10 @@ def _fill_rects_kernel(
             pixels[y0[i]:y1[i], x0[i]:x1[i]] = colors[i]
 
 
-def _fill_rects(pixels: np.ndarray, centers: np.ndarray, half_w, half_h, colors: np.ndarray) -> None:
+def _fill_rects(
+    pixels: np.ndarray, centers: np.ndarray, half_w, half_h, colors: np.ndarray,
+    *, coverage: np.ndarray | None = None,
+) -> None:
     """Fills each point's axis-aligned rectangle (centers[i] +/- (half_w, half_h)) directly
     into the pixel buffer (see `_fill_rects_kernel`). Used for both the render-grid cells and
     (in "Plates (details)") the per-node dots -- at tens of thousands of points, painting each
@@ -1647,10 +1639,72 @@ def _fill_rects(pixels: np.ndarray, centers: np.ndarray, half_w, half_h, colors:
     # np.where on RGB tuples, float blends) -- normalize to the buffer's dtype and layout once
     # so the kernel is a single specialization.
     colors = np.ascontiguousarray(colors).reshape(len(centers), -1).astype(pixels.dtype, copy=False)
-    if pixels.dtype == np.uint8 and pixels.flags["C_CONTIGUOUS"] and _render_rust.RUST_AVAILABLE:
+    if coverage is not None:
+        # Use exactly the same rounded bounds. A valid cell can have the background colour.
+        _render_rust.fill_rects(coverage, x0, x1, y0, y1, np.ones((len(centers), 1), dtype=np.uint8))
+    if pixels.dtype == np.uint8 and pixels.flags["C_CONTIGUOUS"]:
         _render_rust.fill_rects(pixels, x0, x1, y0, y1, colors)
         return
     _fill_rects_kernel(pixels, x0, x1, y0, y1, colors)
+
+
+def _fill_sphere(
+    pixels: np.ndarray, centers: np.ndarray, half_w, half_h, colors: np.ndarray,
+    projection: str, view_rotation: np.ndarray,
+    grid: healpix_grid.HealpixGrid | tuple[int, int] | np.ndarray,
+    *, lattice_fit: tuple[float, float, float] | None = None,
+) -> np.ndarray:
+    """Paint a continuous flat map and return its pixel-centre outline (#502).
+
+    Retain the original rectangle order wherever it painted a cell. At a pole or
+    longitude seam the centre of a missing cell can be far away on the page, so
+    recover its colour on the sphere before adding strokes or blurring the map.
+    """
+    height, width = pixels.shape[:2]
+    # Both passes use flat cell indices, even for a grid of colours (#1420).
+    colors = np.asarray(colors).reshape(len(centers), pixels.shape[2])
+    coverage = np.zeros((height, width, 1), dtype=np.uint8)
+    _fill_rects(pixels, centers, half_w, half_h, colors, coverage=coverage)
+
+    extent = _sphere_extent(projection)
+    scale, cx, cy = _fit_view(extent, width, height, PADDING_PX * width / REFERENCE_WIDTH_PX)
+    x = (np.arange(width) + 0.5 - cx) / scale
+    y = (cy - np.arange(height) - 0.5) / scale
+    lat, limit = projections.flat_row(projection, y)
+    # Include centres exactly on the outline despite roundoff in the inverse (#502).
+    eps = 1e-12
+    inside = (np.abs(y) <= extent[1, 1] + eps)[:, None] & (np.abs(x) <= limit[:, None] + eps)
+    rows, cols = np.nonzero(inside & (coverage[:, :, 0] == 0))
+    if not len(rows):
+        return inside
+
+    # The plate lattice has a different number of samples per row. Its projected
+    # coordinates already include the view rotation, so query it in that frame.
+    if isinstance(grid, np.ndarray):
+        # Plate maps fit the points they draw. Only the coverage mask uses the
+        # full extent, so a repaired colour lines up with its painted neighbours.
+        assert lattice_fit is not None
+        scale, cx, cy = lattice_fit
+        x = (np.arange(width) + 0.5 - cx) / scale
+        lat, limit = projections.flat_row(projection, (cy - np.arange(height) - 0.5) / scale)
+        point_lat, point_limit = projections.flat_row(projection, grid[:, 1])
+        tree = SpatialIndex(geometry.latlon_to_xyz(point_lat, np.pi * grid[:, 0] / point_limit))
+
+    batch = 65536
+    for start in range(0, len(rows), batch):
+        r, c = rows[start:start + batch], cols[start:start + batch]
+        xyz = geometry.latlon_to_xyz(lat[r], np.pi * x[c] / limit[r])
+        if isinstance(grid, np.ndarray):
+            _, indices = tree.query(xyz)
+        else:
+            true_lat, true_lon = geometry.xyz_to_latlon(xyz @ view_rotation)
+            if isinstance(grid, tuple):
+                i, j = climate.grid_cell_indices(np.degrees(true_lat), np.degrees(true_lon), grid)
+                indices = i * grid[1] + j
+            else:
+                indices = grid.ang2pix(true_lon, true_lat)
+        pixels[r, c] = colors[indices]
+    return inside
 
 
 def _stroke_robust_loop(draw: ImageDraw.ImageDraw, pixel_pts: np.ndarray, color: tuple[int, int, int], width_px: float) -> None:
@@ -1776,16 +1830,17 @@ FLOW_ARROW_SUPERSAMPLE_LARGE = 2
 FLOW_ARROW_SUPERSAMPLE_MAX_PIXELS = 1920 * 1080
 SWELL_MARKER_RADIUS_PX = 4.0
 WIND_ARROW_COLOR = (230, 230, 255)
-# Currents are coloured as on atlas maps: warm where the arrow mostly runs poleward (it carries
-# low-latitude water into cooler seas), cold where it mostly runs equatorward, neutral where it
-# runs mostly east-west. "Mostly" means the poleward share of the arrow's length is beyond
-# CURRENT_MERIDIONAL_SHARE either way. Direction rather than the SST anomaly, because the
-# diagnostic SST has almost no zonal contrast: along present-day Earth's arrows it stays
-# within about 1 C of the latitude's mean, boundary currents included (#805).
-WARM_CURRENT_COLOR = (255, 120, 95)
-COLD_CURRENT_COLOR = (105, 175, 255)
-NEUTRAL_CURRENT_COLOR = (120, 222, 204)  # pale aqua, distinct from the white wind arrows when both overlays show (#1132)
-CURRENT_MERIDIONAL_SHARE = 0.4
+# Ocean current arrows are colored by the actual sea-surface temperature sampled along
+# each streamline (cold blue at -2 C through teal at 14 C to warm red at 27 C), so
+# freezing polar currents never appear red solely because they angle poleward (#234).
+CURRENT_SST_COLOR_STOPS: tuple[tuple[float, tuple[int, int, int]], ...] = (
+    (-2.0, (70, 150, 255)),
+    (6.0, (90, 210, 235)),
+    (14.0, (120, 225, 180)),
+    (21.0, (255, 195, 95)),
+    (27.0, (255, 95, 65)),
+)
+NEUTRAL_CURRENT_COLOR = (120, 222, 204)  # fallback when no SST grid is available (#1132)
 CLIMATE_OCEAN_BACKDROP_RGB = np.array([18, 28, 55], dtype=np.uint8)
 CLIMATE_LAND_BACKDROP_RGB = np.array([40, 46, 34], dtype=np.uint8)
 
@@ -1881,6 +1936,10 @@ def _draw_flow_arrows(
     if not arrows:
         return image
     layer = flow_arrow_layer(image.size, arrows, colors, projection, scale, offset_x, offset_y, pixel_scale, view_rotation)
+    # Lanczos can undershoot even a lighter halo. Keep the standalone arrow and
+    # both backdrops above the background in one channel after filtering (#502).
+    red = [max(value, BACKGROUND_RGB[0] + 1) for value in range(256)]
+    layer = layer.point(red + list(range(256)) * 3)
     return Image.alpha_composite(image.convert("RGBA"), layer).convert("RGB")
 
 
@@ -1929,22 +1988,32 @@ def flow_arrow_layer(
     return layer.resize(size, Image.Resampling.LANCZOS)
 
 
-def _current_arrow_colors(arrows: "list[flow_arrows.FlowArrow]") -> list[tuple[int, int, int]]:
-    """Warm / cold / neutral colour per current arrow, from how much of its length runs
-    poleward (see WARM_CURRENT_COLOR)."""
-    colors = []
+def _current_arrow_colors(
+    arrows: "list[flow_arrows.FlowArrow]",
+    ocean_temperature_c: np.ndarray | None = None,
+) -> list[tuple[int, int, int]]:
+    """Color each current arrow by mean actual SST [deg C] along its streamline (#234)."""
+    if ocean_temperature_c is None or ocean_temperature_c.size == 0:
+        return [NEUTRAL_CURRENT_COLOR] * len(arrows)
+    h, w = ocean_temperature_c.shape
+    ts = np.array([s[0] for s in CURRENT_SST_COLOR_STOPS], dtype=np.float64)
+    cs = np.array([s[1] for s in CURRENT_SST_COLOR_STOPS], dtype=np.float64)
+    colors: list[tuple[int, int, int]] = []
     for arrow in arrows:
-        lat, _ = geometry.xyz_to_latlon(arrow.points_xyz)
-        steps = geometry.angular_distance(arrow.points_xyz[:-1], arrow.points_xyz[1:])
-        length = float(np.sum(steps))
-        poleward = float(np.sum(np.diff(np.abs(lat))))
-        share = poleward / length if length > 0 else 0.0
-        if share > CURRENT_MERIDIONAL_SHARE:
-            colors.append(WARM_CURRENT_COLOR)
-        elif share < -CURRENT_MERIDIONAL_SHARE:
-            colors.append(COLD_CURRENT_COLOR)
-        else:
+        lat_rad, lon_rad = geometry.xyz_to_latlon(arrow.points_xyz)
+        valid = np.isfinite(lat_rad) & np.isfinite(lon_rad)
+        if not valid.any():
             colors.append(NEUTRAL_CURRENT_COLOR)
+            continue
+        rows, cols = climate.grid_cell_indices(np.degrees(lat_rad[valid]), np.degrees(lon_rad[valid]), (h, w))
+        samples = ocean_temperature_c[rows, cols]
+        finite = samples[np.isfinite(samples)]
+        if finite.size == 0:
+            colors.append(NEUTRAL_CURRENT_COLOR)
+            continue
+        t_mean = float(np.mean(finite))
+        rgb = tuple(int(np.clip(round(float(np.interp(t_mean, ts, cs[:, k]))), 0, 255)) for k in range(3))
+        colors.append((rgb[0], rgb[1], rgb[2]))
     return colors
 
 
@@ -1977,17 +2046,17 @@ def _render_climate_view(
     padding_px = PADDING_PX * width / REFERENCE_WIDTH_PX
     pixels = np.full((height, width, 3), BACKGROUND_RGB, dtype=np.uint8)
 
-    cfields = climate.compute_climate_cached(world)
-    grid = cached_wind_grid(wind_nside_for_density(world.climate_density))
+    cfields = climate.require_climate(world)
+    grid = cached_wind_grid(wind_nside_for_density(world.climate_density), planet.radius_m(world))
     centers, half_px, scale, offset_x, offset_y = _project_healpix_grid(grid, projection, view_rotation, width, height, padding_px)
 
     def _to_healpix(field_hw: np.ndarray) -> np.ndarray:
         return healpix_grid.resample_from_equirect(grid, field_hw, cfields.lat_deg)
 
     if view == "humidity":
-        _fill_rects(pixels, centers, half_px, half_px, humidity_colors(_to_healpix(cfields.humidity_g_kg)))
+        cell_colors = humidity_colors(_to_healpix(cfields.humidity_g_kg))
     elif view == "precipitation":
-        _fill_rects(pixels, centers, half_px, half_px, precipitation_colors(_to_healpix(cfields.precipitation_mm)))
+        cell_colors = precipitation_colors(_to_healpix(cfields.precipitation_mm))
     elif view == "temperature":
         # D7 displays ice-surface temperature at glaciers and perennial sea ice.
         is_ocean_hp = _to_healpix(cfields.is_ocean)
@@ -1998,11 +2067,12 @@ def _render_climate_view(
         display_temp = ice.temperature(
             _to_healpix(cfields.air_temperature_c), _to_healpix(cfields.ocean_temperature_c), point_is_ocean,
         )
-        _fill_rects(pixels, centers, half_px, half_px, temperature_colors(display_temp))
-    elif view in ("wind", "oceanCurrents"):
+        cell_colors = temperature_colors(display_temp)
+    else:  # Wind and ocean currents share a land/ocean backdrop.
         is_ocean_hp = _to_healpix(cfields.is_ocean)
-        backdrop = np.where(is_ocean_hp[:, None], CLIMATE_OCEAN_BACKDROP_RGB, CLIMATE_LAND_BACKDROP_RGB)
-        _fill_rects(pixels, centers, half_px, half_px, backdrop)
+        cell_colors = np.where(is_ocean_hp[:, None], CLIMATE_OCEAN_BACKDROP_RGB, CLIMATE_LAND_BACKDROP_RGB)
+
+    _fill_sphere(pixels, centers, half_px, half_px, cell_colors, projection, view_rotation, grid)
 
     image = Image.fromarray(pixels, mode="RGB")
     draw = ImageDraw.Draw(image)
@@ -2018,7 +2088,7 @@ def _render_climate_view(
         image = _draw_flow_arrows(image, arrows, colors, projection, scale, offset_x, offset_y, pixel_scale, view_rotation)
     elif view == "oceanCurrents":
         arrows = flow_arrows.trace_flow_arrows(cfields.current_u, cfields.current_v, cfields.is_ocean, flow_arrows.CURRENT_PARAMS)
-        colors = _current_arrow_colors(arrows)
+        colors = _current_arrow_colors(arrows, cfields.ocean_temperature_c)
         image = _draw_flow_arrows(image, arrows, colors, projection, scale, offset_x, offset_y, pixel_scale, view_rotation)
         draw = ImageDraw.Draw(image)
         swell_xyz = cfields.world_xyz[cfields.swell_rows, cfields.swell_cols]
@@ -2088,11 +2158,17 @@ def _biome_blend_rgb(winner_ids: np.ndarray, winner_share: np.ndarray, runner_up
 
 def _classify_biome_grid(
     world: World, *, smooth_sea_ice: bool = True, soft_sea_ice_edge: bool = True,
+    current: climate.ClimateFields | None = None,
 ):
     """`_biome_fields` on the fine biome grid plus its smoothed biome classification
     (biomes.smooth_biome_field_blend). Returns `(fields, winner_ids, winner_share,
     runner_up_ids)`, the last three flattened to one entry per cell."""
-    fields = _biome_fields(world, *biome_grid_dimensions(world.climate_density), smooth_sea_ice=smooth_sea_ice)
+    # Share one read with the tessellated land colours. Unstepped worlds may solve on each read (#1392).
+    if current is None:
+        current = climate.require_climate(world)
+    fields = _biome_fields(
+        world, *biome_grid_dimensions(world.climate_density), smooth_sea_ice=smooth_sea_ice, current=current,
+    )
     lat_deg, _lon_deg, _xyz, bed, is_ocean, air_temp, ocean_temp, precip, _lake, ice, _is_sea, _hillshade = fields
     display_temp = ice.temperature(air_temp, ocean_temp, is_ocean)
     surface = bed + ice.glacier_depth_m
@@ -2103,10 +2179,14 @@ def _classify_biome_grid(
         if soft_sea_ice_edge
         else None
     )
+    forcing = climate.forcing_for_fields(world, current)
     winner_ids, winner_share, runner_up_ids = biomes.smooth_biome_field_blend(
-        display_temp, precip, surface, biomes.grid_slope(surface, lat_deg), climate_ocean, world.sea_level_m,
-        lat_deg=lat_deg, axial_tilt_deg=world.axial_tilt_deg, has_sea_ice=has_sea_ice,
+        display_temp, precip, surface, biomes.grid_slope(surface, lat_deg, planet.radius_km(world)), climate_ocean, world.sea_level_m,
+        lat_deg=lat_deg, axial_tilt_deg=forcing.effective_axial_tilt_deg,
+        **forcing.seasonal_kwargs("land"),
+        has_sea_ice=has_sea_ice,
         sea_ice_weight=sea_ice_weight,
+        planet_radius_km=planet.radius_km(world),
     )
     display_ids = ice.display_biome(winner_ids)
     flat_ice = ice.glacier | ice.lake if soft_sea_ice_edge else (ice.glacier | ice.lake | has_sea_ice)
@@ -2123,26 +2203,24 @@ def _encode_biome_cells(
     comment) -- the shared output of the Biome and Combined views."""
     pixel_scale = _stroke_scale(width)
     padding_px = PADDING_PX * width / REFERENCE_WIDTH_PX
-    pixels = np.full((height, width, 3), BACKGROUND_RGB, dtype=np.uint8)
     lat_deg, lon_deg, world_xyz = fields[:3]
     cell_alpha = (255 - id_code).astype(np.uint8)
 
     centers, half_w, half_h, scale, offset_x, offset_y = _project_climate_grid(
         lat_deg, lon_deg, world_xyz, projection, view_rotation, width, height, padding_px
     )
-    _fill_rects(pixels, centers, half_w, half_h, colors)
+    # Keep each colour and its unblurred class ID together, including cells
+    # recovered at the seam. Alpha 255 is reserved for the background (#502).
+    rgba = np.full((height, width, 4), (*BACKGROUND_RGB, 255), dtype=np.uint8)
+    cells = np.column_stack((colors, cell_alpha.reshape(-1)))
+    _fill_sphere(rgba, centers, half_w, half_h, cells, projection, view_rotation, world_xyz.shape[:2])
 
-    # Filled at cell resolution and left un-blurred so biome ids stay crisp at boundaries;
-    # gaps between cells keep alpha 255 (code 0), same as ocean.
-    alpha_buf = np.full((height, width, 1), 255, dtype=np.uint8)
-    _fill_rects(alpha_buf, centers, half_w, half_h, cell_alpha.reshape(-1, 1))
-
-    image = Image.fromarray(pixels, mode="RGB").filter(ImageFilter.GaussianBlur(radius=CELL_BLUR_RADIUS_PX * width / REFERENCE_WIDTH_PX))
+    image = Image.fromarray(rgba[:, :, :3]).filter(ImageFilter.GaussianBlur(radius=CELL_BLUR_RADIUS_PX * width / REFERENCE_WIDTH_PX))
     image = _draw_rivers(
         image, world, projection, scale, offset_x, offset_y, pixel_scale, view_rotation,
         hide_short_networks=True,
     )
-    image.putalpha(Image.fromarray(alpha_buf[:, :, 0], mode="L"))
+    image.putalpha(Image.fromarray(rgba[:, :, 3], mode="L"))
 
     return _encode_image(image)
 
@@ -2297,7 +2375,7 @@ def _render_resource_view(world: World, projection: str, view: str, width: int, 
     centers, half_w, half_h, scale, offset_x, offset_y = _project_climate_grid(
         lat_deg, lon_deg, world_xyz, projection, view_rotation, width, height, padding_px
     )
-    _fill_rects(pixels, centers, half_w, half_h, colors)
+    _fill_sphere(pixels, centers, half_w, half_h, colors, projection, view_rotation, world_xyz.shape[:2])
 
     image = Image.fromarray(pixels, mode="RGB")
     if view == "soilQuality":
@@ -2395,7 +2473,10 @@ class _DotOverlayCanvas:
             (elev <= world.sea_level_m)[:, None], SPECKLE_OCEAN_BACKDROP_RGB, SPECKLE_LAND_BACKDROP_RGB
         )
         cell_scale = self.scale * CELL_OVERLAP_FACTOR
-        _fill_rects(self.pixels, self.to_pixels(xy), half_w * cell_scale, half_h * cell_scale, backdrop)
+        _fill_sphere(
+            self.pixels, self.to_pixels(xy), half_w * cell_scale, half_h * cell_scale, backdrop,
+            projection, view_rotation, xy, lattice_fit=(self.scale, self.offset_x, self.offset_y),
+        )
 
     def to_pixels(self, xy: np.ndarray) -> np.ndarray:
         return _to_pixels(self.scale, self.offset_x, self.offset_y, xy)
@@ -2423,11 +2504,11 @@ def _render_speckle_view(world: World, projection: str, width: int, height: int,
     backdrop, then overlays one dot per near-sea-level node from the raw plate node cloud
     (like "platesDetail"), coloured by that node's coastal-dither fraction."""
     grid = _render_grid_arrays(world, projection, view_rotation) if world.plates else None
-    node_cloud = _node_cloud_and_tree(world) if world.plates else None
+    node_cloud = _render_nodes(world)
     if grid is None or node_cloud is None:
         return _blank_image(width, height)
 
-    all_points, all_elevation, _owner, _tree = node_cloud
+    all_points, all_elevation, _owner = node_cloud
     node_xy = _project_points(projection, _rotate(all_points, view_rotation))
     canvas = _DotOverlayCanvas(world, grid, [node_xy], width, height, projection, view_rotation)
 
@@ -2555,7 +2636,7 @@ def _render_resampled_view(
     centers, half_w, half_h, scale, offset_x, offset_y = _project_climate_grid(
         lat_deg, lon_deg, world_xyz, projection, view_rotation, width, height, padding_px
     )
-    _fill_rects(pixels, centers, half_w, half_h, colors)
+    _fill_sphere(pixels, centers, half_w, half_h, colors, projection, view_rotation, world_xyz.shape[:2])
 
     image = Image.fromarray(pixels, mode="RGB")
     draw = ImageDraw.Draw(image)
@@ -2569,11 +2650,11 @@ def _nearest_node_indices(world: World, flat_xyz: np.ndarray) -> np.ndarray | No
     """Index into the plates' collected node arrays of the node nearest each of `flat_xyz`,
     looked up in the true (un-rotated) frame -- _project_climate_grid applies view_rotation
     later, at projection time. None for a world with no plates."""
-    node_cloud = _node_cloud_and_tree(world) if world.plates else None
+    node_cloud = _sampled_cloud(world)
     if node_cloud is None:
         return None
-    _all_points, _all_elev, _owner, tree = node_cloud
-    _, idx = tree.query(flat_xyz, workers=plates.query_workers(len(flat_xyz)))
+    _all_points, _all_elev, _owner, sampler = node_cloud
+    idx = sampler.indices(flat_xyz)
     return idx
 
 
@@ -2754,7 +2835,7 @@ def _draw_plume_markers(
     it as a head (origin-based) -- see plumes.diagnostics."""
     if not world.mantle_plumes:
         return
-    earth_m = PLANET_RADIUS_KM * 1000.0
+    earth_m = planet.radius_m(world)
     width_px = max(int(round(pixel_scale)), 1)
     dot_r = max(2.0 * pixel_scale, 2.0)
     angles = np.linspace(0.0, 2.0 * np.pi, 49)
@@ -2805,13 +2886,13 @@ def _render_overlay_layer(world: World, layer: str, projection: str, width: int,
     ocean and visible lakes/seas opaque, the client choosing how translucent to draw it. Same
     nearest-node resample onto the biome grid as _render_craton_view."""
     pixels = np.zeros((height, width, 4), dtype=np.uint8)
-    node_cloud = _node_cloud_and_tree(world) if world.plates else None
+    node_cloud = _sampled_cloud(world)
     if node_cloud is None:
         return _encode_image(Image.fromarray(pixels, mode="RGBA"))
-    _points, all_elevation, _owner, tree = node_cloud
+    _points, all_elevation, _owner, sampler = node_cloud
     grid_h, grid_w = biome_grid_dimensions(world.climate_density)
     lat_deg, lon_deg, world_xyz = _biome_grid(grid_h, grid_w)
-    _, idx = tree.query(world_xyz.reshape(-1, 3), workers=plates.query_workers(grid_h * grid_w))
+    idx = sampler.indices(world_xyz.reshape(-1, 3))
     live = [p for p in world.plates if p.node_count() > 0]
     if layer == "cratonLayer":
         craton_m = np.concatenate([p.collect("craton_crust_m") for p in live])[idx]
@@ -2821,7 +2902,7 @@ def _render_overlay_layer(world: World, layer: str, projection: str, width: int,
     else:
         elevation = all_elevation[idx].reshape(grid_h, grid_w)
         is_ocean = hydrology.sample_is_ocean(world, world_xyz, elevation <= world.sea_level_m).reshape(-1)
-        is_lake = plates.collect_all_lake_depth(world.plates)[idx] > hydrology.LAKE_MIN_VISIBLE_DEPTH_M
+        is_lake = _display_lake_depth(world)[idx] > hydrology.LAKE_MIN_VISIBLE_DEPTH_M
         is_sea = hydrology.sample_is_sea(world, world_xyz, np.zeros((grid_h, grid_w), dtype=bool)).reshape(-1)
         rgb = np.where(
             is_lake[:, None],
@@ -2843,7 +2924,11 @@ def _render_overlay_layer(world: World, layer: str, projection: str, width: int,
 
 def _render_thickness_view(world: World, projection: str, view: str, width: int, height: int, view_rotation: np.ndarray) -> bytes:
     field = "crustal_thickness_m" if view == "hc" else "mantle_lithosphere_thickness_m"
-    cap = lithosphere.MAX_CRUSTAL_THICKNESS_M if view == "hc" else lithosphere.MAX_MANTLE_LITHOSPHERE_THICKNESS_M
+    gravity = planet.gravity_m_s2(world)
+    cap = (
+        lithosphere.max_crustal_thickness_m(gravity) if view == "hc"
+        else lithosphere.max_mantle_lithosphere_thickness_m(gravity)
+    )
 
     def cell_colors(flat_xyz: np.ndarray) -> np.ndarray | None:
         idx = _nearest_node_indices(world, flat_xyz)
@@ -2891,21 +2976,27 @@ def _percentile_rank(values: np.ndarray) -> np.ndarray:
     return rank / max(len(values) - 1, 1)
 
 
-def _river_network_is_long_enough(river: hydrology.RiverInfo) -> bool:
-    """Whether a network clears the physical-length cutoff (RIVER_VISIBLE_MIN_LENGTH_M)."""
+def _river_network_is_long_enough(
+    river: hydrology.RiverInfo, planet_radius_m: float = PLANET_RADIUS_KM * 1000.0,
+) -> bool:
+    """Whether a network clears the fixed-angle length cutoff (30 default-density node spacings)."""
     if river.length_m is None:
         # Preserve hand-built pre-length fixtures; computed river networks always set length_m.
         return len(river.member_idx) >= 30 or river.num_tributaries >= 5
-    return river.length_m >= RIVER_VISIBLE_MIN_LENGTH_M
+    cutoff = 30.0 * float(planet_radius_m) * line_spacing_rad(DEFAULT_NODE_DENSITY)
+    return river.length_m >= cutoff
 
 
-def _river_network_is_drawn(river: hydrology.RiverInfo, hide_short_networks: bool) -> bool:
+def _river_network_is_drawn(
+    river: hydrology.RiverInfo, hide_short_networks: bool,
+    planet_radius_m: float = PLANET_RADIUS_KM * 1000.0,
+) -> bool:
     """Whether a map view draws this network: its mouth discharge is above
     RIVER_VISIBLE_MIN_FLOW_M3_S in every view, and it is also long enough in the views that
     hide short networks."""
     if river.flow_rate <= RIVER_VISIBLE_MIN_FLOW_M3_S:
         return False
-    return not hide_short_networks or _river_network_is_long_enough(river)
+    return not hide_short_networks or _river_network_is_long_enough(river, planet_radius_m)
 
 
 def _extend_drawn_rivers_downstream(
@@ -2983,7 +3074,7 @@ def _rivers_to_draw(
     that doesn't set channel_width) has no channel_width of the right shape -- treated the same
     as "no cache at all," same guard convention as hydrology.sample_is_sea's own stale-cache
     check."""
-    hydro = world.hydrology_cache
+    hydro = hydrology.display_cache(world)
     channel_width = getattr(hydro, "channel_width", None) if hydro is not None else None
     if hydro is None or channel_width is None or len(channel_width) != len(hydro.points):
         return np.empty(0, dtype=np.int64), np.empty(0), np.empty(0)
@@ -2996,7 +3087,7 @@ def _rivers_to_draw(
     drawn_members = np.zeros(len(hydro.points), dtype=bool)
     rivers = hydrology.group_rivers(hydro)
     for river in rivers:
-        if _river_network_is_drawn(river, hide_short_networks):
+        if _river_network_is_drawn(river, hide_short_networks, planet.radius_m(world)):
             drawn_members[river.member_idx] = True
     visible_mask &= drawn_members
     if not np.any(visible_mask):
@@ -3056,7 +3147,7 @@ def drawn_river_segments(
     length-``N`` arrays: ``water_alpha`` in ``[0, RIVER_COLOR_BLEND_MAX_FRACTION]``,
     ``canyon_alpha`` in ``[0, 1]`` (``1 - water_frac``), and ``width_frac`` in ``[0, 1]``.
     """
-    hydro = world.hydrology_cache
+    hydro = hydrology.display_cache(world)
     if hydro is None:
         empty_pts = np.empty((0, 3), dtype=float)
         empty_val = np.empty(0, dtype=float)
@@ -3180,6 +3271,7 @@ def _draw_coastline(
         draw.line([(x1, y1), (x2, y2)], fill=COASTLINE_COLOR_RGB, width=line_width_px)
 
 
+@compute_threads.bounded
 def render_png(
     world: World,
     projection: str,
@@ -3205,30 +3297,35 @@ def render_png(
     transition between sea ice and open ocean."""
     if view_rotation is None:
         view_rotation = np.eye(3)
-    if _render_rust.can_render_rust(
-        world,
-        projection,
-        view,
-        orig_render_map_png=_ORIG_RENDER_MAP_PNG,
-        current_render_map_png=_render_map_png,
-    ):
-        snap = _render_rust.build_render_snapshot(
-            world,
-            projection,
-            view,
-            width,
-            height,
-            view_rotation,
-            show_mountains=show_mountains,
-            show_plains_plateaus=show_plains_plateaus,
-            smooth_sea_ice=smooth_sea_ice,
-            soft_sea_ice_edge=soft_sea_ice_edge,
-            stroke_scale_override=float(_STROKE_SCALE.get()),
-        )
-        if snap is not None:
-            png_bytes, _ = _render_rust.render_snapshot(snap, want_png=True, want_rgb=False)
-            assert png_bytes is not None
-            return png_bytes
+    request = MapRenderRequest(
+        projection, view, width, height, view_rotation, show_mountains, show_plains_plateaus,
+        smooth_sea_ice, soft_sea_ice_edge,
+    )
+    snap = map_renderer.prepare(world, request)
+    if snap is not None:
+        png_bytes, _ = map_renderer.render(snap)
+        assert png_bytes is not None
+        return png_bytes
+    return render_python_png(
+        world, projection, view, width, height, view_rotation, show_mountains, show_plains_plateaus,
+        smooth_sea_ice, soft_sea_ice_edge,
+    )
+
+
+@compute_threads.bounded
+def render_python_png(
+    world: World,
+    projection: str,
+    view: str,
+    width: int,
+    height: int,
+    view_rotation: np.ndarray,
+    show_mountains: bool = False,
+    show_plains_plateaus: bool = False,
+    smooth_sea_ice: bool = True,
+    soft_sea_ice_edge: bool = True,
+) -> bytes:
+    """Render only with the Python drawing path, without preparing a detached snapshot."""
     if projection == projections.GLOBE:
         return _render_globe(
             world, view, width, height, view_rotation, show_mountains, show_plains_plateaus,
@@ -3259,6 +3356,14 @@ def _globe_source_size(width: int, height: int) -> tuple[int, int]:
     map_padding_px = PADDING_PX * map_width / REFERENCE_WIDTH_PX
     map_height = int(np.ceil((map_width - 2 * map_padding_px) / (np.pi * cos_phi0 * cos_phi0) + 2 * map_padding_px))
     return map_width, map_height
+
+
+def _globe_source_rows(y: np.ndarray, scale: float, cy: float, height: int) -> np.ndarray:
+    # Just inside the limb, rounding can select a pixel centred in the padding (#502).
+    cos_phi0 = np.cos(projections.BEHRMANN_STANDARD_PARALLEL)
+    # A tiny source may have no interior pixel centre. Keep the middle rows (#1420).
+    first = min(int(np.ceil(cy - scale / cos_phi0 - 0.5)), (height - 1) // 2)
+    return np.clip(np.floor(cy - scale * y / cos_phi0), first, height - 1 - first).astype(np.intp)
 
 
 def _render_globe(
@@ -3306,7 +3411,7 @@ def _render_globe(
     depth = np.sqrt(np.clip(1.0 - x * x - y * y, 0.0, 1.0))
     lon = np.arctan2(x, depth)
     map_x = np.clip(np.floor(map_scale * lon * cos_phi0 + map_offset_x), 0, map_width - 1).astype(np.intp)
-    map_y = np.clip(np.floor(map_offset_y - map_scale * y / cos_phi0), 0, map_height - 1).astype(np.intp)
+    map_y = _globe_source_rows(y, map_scale, map_offset_y, map_height)
 
     # The map's own corner is its background, alpha included (Combined/Biome encode ids there).
     out = np.broadcast_to(source[0, 0], (height, width) + source.shape[2:]).copy()
@@ -3484,7 +3589,10 @@ def _render_map_png(  # noqa: C901
             colors = np.where(
                 (glacier_depth >= hydrology.GLACIER_VISIBLE_DEPTH_M)[:, None], GLACIER_COLOR_RGB, colors,
             ).astype(np.uint8)
-        _fill_rects(pixels, centers, hw_px, hh_px, colors)
+        _fill_sphere(
+            pixels, centers, hw_px, hh_px, colors, projection, view_rotation, xy,
+            lattice_fit=(scale, offset_x, offset_y),
+        )
 
     if detail_lines:
         dot_radius = NODE_DOT_RADIUS_PX * pixel_scale
@@ -3562,6 +3670,28 @@ def render_png_base64(
     ).decode("ascii")
 
 
+def render_python_png_base64(
+    world: World,
+    projection: str,
+    view: str,
+    width: int,
+    height: int,
+    view_rotation: np.ndarray | None = None,
+    show_mountains: bool = False,
+    show_plains_plateaus: bool = False,
+    smooth_sea_ice: bool = True,
+    soft_sea_ice_edge: bool = True,
+) -> str:
+    if view_rotation is None:
+        view_rotation = np.eye(3)
+    return base64.b64encode(
+        render_python_png(
+            world, projection, view, width, height, view_rotation, show_mountains, show_plains_plateaus,
+            smooth_sea_ice, soft_sea_ice_edge,
+        )
+    ).decode("ascii")
+
+
 _ORIG_RENDER_PNG = render_png
 _ORIG_RENDER_PNG_BASE64 = render_png_base64
 
@@ -3580,6 +3710,7 @@ ANIMATION_CRF = "20"
 ANIMATION_HEARTBEAT_INTERVAL_S = PROGRESS_HEARTBEAT_INTERVAL_S
 
 
+@compute_threads.bounded
 def _run_cancellable_step(
     world: World,
     step_fn: Callable[[World, float], None],
@@ -3618,6 +3749,7 @@ def _encode_png_to_mp4(png_bytes: bytes, enc_w: int, enc_h: int, stream, contain
         container.mux(packet)
 
 
+@compute_threads.bounded
 def _encode_rgb_to_mp4(rgb24: np.ndarray, enc_w: int, enc_h: int, stream, container) -> None:
     if rgb24.shape[1] != enc_w or rgb24.shape[0] != enc_h:
         rgb24 = rgb24[:enc_h, :enc_w, :]
@@ -3687,7 +3819,8 @@ class _ParallelRustPreviewRenderer:
                 if self._closed.is_set() or elapsed_years < self._min_elapsed_years:
                     return
                 self._min_elapsed_years = elapsed_years
-            self._on_preview(png_bytes, elapsed_years, stats, seconds_per_step)
+                # Publish before a newer heartbeat or frame can advance the floor (#1409).
+                self._on_preview(png_bytes, elapsed_years, stats, seconds_per_step)
         except Exception:  # noqa: BLE001 -- preview render must never fail the real animation
             logging.getLogger(__name__).debug("intermediate Rust animation preview render failed", exc_info=True)
 
@@ -3729,6 +3862,7 @@ def _flush_pending_box(
     return prev_num, prev_png, prev_elapsed
 
 
+@compute_threads.bounded
 def _render_sync_frame(
     world: World,
     projection: str,
@@ -3818,6 +3952,8 @@ def _run_animation_step_batch(
                     pending_box, frames_box, enc_w, enc_h, stream, container, preview_renderer
                 )
                 yield ("progress", prev_num, num_frames, prev_png, prev_elapsed)
+            if preview_renderer is not None:
+                preview_renderer.advance_floor(world.elapsed_years)
             yield ("heartbeat", frame_num, num_frames, world.elapsed_years)
     return stopped_early
 
@@ -3837,11 +3973,15 @@ class Mp4FrameEncoder:
         self.stream = self.container.add_stream("libx264", rate=ANIMATION_FPS)
         self.stream.width, self.stream.height = self.width, self.height
         self.stream.pix_fmt = "yuv420p"
+        # Frame threading changes decoded pixels and can overlap a later step
+        # after encode() returns. Keep the same serial codec in all modes (#1409).
+        self.stream.codec_context.thread_count = 1
         self.stream.options = {"crf": ANIMATION_CRF, "movflags": "+faststart"}
 
     def add_rgb(self, rgb24: np.ndarray) -> None:
         _encode_rgb_to_mp4(rgb24, self.width, self.height, self.stream, self.container)
 
+    @compute_threads.bounded
     def flush(self) -> None:
         for packet in self.stream.encode():
             self.container.mux(packet)
@@ -3943,6 +4083,8 @@ def stream_animation_mp4(
     else:
         use_parallel = bool(parallel_render) and rust_eligible
 
+    # Do not pipeline a second CPU-intensive task alongside a bounded step.
+    use_parallel = use_parallel and compute_threads.LIMIT is None
     stopped_early = False
     failure = None
     frames_box = [0]

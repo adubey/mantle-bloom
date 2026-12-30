@@ -17,7 +17,8 @@ import numpy as np
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 
-from . import ellipse, geometry, healpix_grid
+from . import volcano_sources
+from . import ellipse, geometry, healpix_grid, node_sampling
 from . import elevation_lines
 from .elevation_lines import (
     PLANET_RADIUS_KM,
@@ -34,7 +35,6 @@ from .surface_fields import SURFACE_FIELDS, SurfaceField
 
 if TYPE_CHECKING:
     from . import terrain_noise
-    from .world import World
 
 # Plates-first random worlds: the chance each plate is continental.
 CONTINENTAL_FRACTION = 0.4
@@ -242,6 +242,11 @@ class Plate(PlateSurface, abc.ABC):
     implemented once here; `node_count`/`all_points_and_elevation`/`outline_world`/`collect`
     are representation-specific and left abstract."""
 
+    # Earth defaults for old pickles and lightweight test plates; generated quad plates set
+    # these per world (RFC 0025 MVS-2).
+    planet_radius_m = PLANET_RADIUS_KM * 1000.0
+    surface_gravity_m_s2 = 9.81
+
     def __init__(
         self,
         plate_id: int,
@@ -381,7 +386,11 @@ class Plate(PlateSurface, abc.ABC):
         return self.node_count() < OUTLINE_MIN_NODES_FOR_HULL
 
     def defragment(
-        self, next_id: int, connect_radius_rad: float, min_fragment_nodes: int, world: "World"  # noqa: F821
+        self,
+        next_id: int,
+        connect_radius_rad: float,
+        min_fragment_nodes: int,
+        record_removed_points: Callable[[np.ndarray, int], None],
     ) -> tuple[list["Plate"], int, list["Plate"]] | None:
         """Reconcile "one `Plate` object" with "one contiguous patch of crust."
 
@@ -406,9 +415,9 @@ class Plate(PlateSurface, abc.ABC):
         consumed for the rest, in descending component-size order. `stranded_fragments` are
         the cut-off components as plates that aren't live: they carry this plate's id, omega
         and frame and age 0, for the caller to place or drop (see
-        `merge_split.defragment_plates`). `next_id` is `World.next_plate_id`. `world` is used
-        only to record any stranded/dropped nodes into `World.removed_points_log` (see the
-        "Added/Removed Points" debug view) -- never mutated otherwise."""
+        `merge_split.defragment_plates`). Before placement, `record_removed_points` receives
+        all stranded nodes in one batch of world-frame XYZ positions and the original
+        plate ID (#1373)."""
         points, _ = self.all_points_and_elevation()
         if len(points) < 2:
             return None
@@ -433,7 +442,7 @@ class Plate(PlateSurface, abc.ABC):
             return None
 
         if dropped_nodes > 0:
-            world.record_removed_points(points[dropped_mask], self.plate_id)
+            record_removed_points(points[dropped_mask], self.plate_id)
 
         n_new_ids = len(kept) - 1
         stranded = [int(cid) for cid in component_ids if int(cid) not in kept]
@@ -507,8 +516,8 @@ class Plate(PlateSurface, abc.ABC):
     @abc.abstractmethod
     def collect(self, field_name: str) -> np.ndarray:
         """Every node's current `field_name` value (any `surface_fields.SURFACE_FIELDS` name),
-        concatenated in this plate's own node order. Empty
-        (`np.zeros(0)`, or `dtype=bool` for "is_volcano") if this plate has no nodes."""
+        concatenated in this plate's own node order. Empty array with the field's
+        `SURFACE_FIELDS` dtype if this plate has no nodes."""
         ...
 
     @abc.abstractmethod
@@ -570,7 +579,9 @@ class BoundingEllipse:
     outline_xyz: np.ndarray  # (ELLIPSE_OUTLINE_POINTS, 3) unit vectors, true world frame
 
 
-def plate_bounding_ellipse(points_world_xyz: np.ndarray) -> BoundingEllipse | None:
+def plate_bounding_ellipse(
+    points_world_xyz: np.ndarray, planet_radius_km: float = PLANET_RADIUS_KM,
+) -> BoundingEllipse | None:
     """The minimum-area ellipse enclosing `points_world_xyz` (real diameters in km, "rotated
     to fit as closely as possible" per the map-view feature this backs) -- fit in a local
     azimuthal-equidistant projection centered on the point cloud's own `bounding_sphere`
@@ -592,7 +603,7 @@ def plate_bounding_ellipse(points_world_xyz: np.ndarray) -> BoundingEllipse | No
         return None
     centroid, _ = geometry.bounding_sphere(points_world_xyz)
     east, north = geometry.local_tangent_basis(centroid)
-    xy_km = geometry.azimuthal_equidistant_forward(centroid, east, north, points_world_xyz) * PLANET_RADIUS_KM
+    xy_km = geometry.azimuthal_equidistant_forward(centroid, east, north, points_world_xyz) * planet_radius_km
 
     fit = ellipse.min_enclosing_ellipse(xy_km)
 
@@ -601,8 +612,8 @@ def plate_bounding_ellipse(points_world_xyz: np.ndarray) -> BoundingEllipse | No
     cos_a, sin_a = np.cos(fit.angle_rad), np.sin(fit.angle_rad)
     rotate = np.array([[cos_a, -sin_a], [sin_a, cos_a]])
     boundary_km = fit.center + local @ rotate.T
-    outline_xyz = geometry.azimuthal_equidistant_inverse(centroid, east, north, boundary_km / PLANET_RADIUS_KM)
-    center_xyz = geometry.azimuthal_equidistant_inverse(centroid, east, north, (fit.center / PLANET_RADIUS_KM)[None, :])[0]
+    outline_xyz = geometry.azimuthal_equidistant_inverse(centroid, east, north, boundary_km / planet_radius_km)
+    center_xyz = geometry.azimuthal_equidistant_inverse(centroid, east, north, (fit.center / planet_radius_km)[None, :])[0]
 
     return BoundingEllipse(
         center_xyz=center_xyz,
@@ -638,56 +649,14 @@ def gather_node_positions(plate_list: list[Plate]) -> tuple[np.ndarray, list[Pla
     return points, plates_in_order
 
 
-def cached_node_position_tree(world: "World | None", points: np.ndarray) -> SpatialIndex:  # noqa: F821
-    """A `SpatialIndex` over `points` -- this step's full node cloud, as returned by
-    `gather_node_positions` -- shared via `World.node_position_tree_cache` across every
-    caller that runs after this step's shift/deform/topology changes have already settled
-    (see that field's own docstring on `World` for exactly which window that is -- climate.py's
-    `_sample_elevation_and_crust` already established the pattern this generalizes). Every
-    such caller is handed the *same* `points` array this step (the one `world.py`'s
-    `step_world` gathers once via `gather_node_positions` and threads through
-    `climate.compute_climate`/`hydrology.compute_hydrology`/`erosion.apply_erosion`), so
-    whichever of them runs first this step pays the build and every later one reuses it.
-    `world=None` -- a direct unit-test call against a bare points array, not a real step --
-    always builds fresh instead of risking a stale hit against some other test's leftover
-    cache."""
-    if world is None:
-        return SpatialIndex(points)
-    cached = world.node_position_tree_cache
-    if cached is not None:
-        return cached[1]
-    tree = SpatialIndex(points)
-    world.node_position_tree_cache = (points, tree)
-    return tree
+def cached_node_position_tree(world: node_sampling.PositionCache | None, points: np.ndarray) -> SpatialIndex:
+    """Exact tree shared by the step's settled node positions (#1374)."""
+    return node_sampling.cached_node_position_tree(world, points)
 
 
-def cached_node_healpix_index(world: "World | None", points: np.ndarray) -> healpix_grid.NodePixelIndex:  # noqa: F821
-    """The `"healpix"` `World.node_cloud_resample_mode` analogue of `cached_node_position_tree`
-    immediately above -- shared via `World.node_healpix_grid_cache`/`node_healpix_index_cache`
-    across every this-step-node-cloud caller under that mode
-    (`render_image._node_cloud_and_tree`, `climate._sample_elevation_and_crust` -- issue #133
-    phase 2), the same split phase 1 established: the `HealpixGrid` itself
-    (`node_healpix_grid_cache`, keyed by `nside`, a pure function of node *count*) is reused for
-    a world's whole life unless that count crosses a bracket, while the per-step scatter+fill
-    (`node_healpix_index_cache`) is rebuilt whenever `step_world` resets it (same invalidation
-    event as `node_position_tree_cache`). `world=None` (direct unit-test call) always builds
-    fresh, matching `cached_node_position_tree`'s own testing convention."""
-    if world is None:
-        nside = healpix_grid.nside_for_node_count(points.shape[0])
-        return healpix_grid.build_node_pixel_index(healpix_grid.build(nside), points)
-    cached_index = world.node_healpix_index_cache
-    if cached_index is not None:
-        return cached_index
-    nside = healpix_grid.nside_for_node_count(points.shape[0])
-    cached_grid = world.node_healpix_grid_cache
-    if cached_grid is not None and cached_grid[0] == nside:
-        grid = cached_grid[1]
-    else:
-        grid = healpix_grid.build(nside)
-        world.node_healpix_grid_cache = (nside, grid)
-    index = healpix_grid.build_node_pixel_index(grid, points)
-    world.node_healpix_index_cache = index
-    return index
+def cached_node_healpix_index(world: node_sampling.PixelCache | None, points: np.ndarray) -> healpix_grid.NodePixelIndex:
+    """Approximate index over the same settled positions (#133)."""
+    return node_sampling.cached_node_healpix_index(world, points)
 
 
 def collect_all_points(plate_list: list[Plate]) -> tuple[np.ndarray, np.ndarray, np.ndarray] | None:
@@ -775,7 +744,7 @@ def _contained_node_overlap(active: list[Plate], result: dict[int, dict]) -> Non
     caps = [geometry.bounding_sphere(c) for c in clouds]
     # Cell centres sit up to a cell's half-diagonal inside the territory's edge, so each cap is
     # padded by one of its plate's largest cells before a pair is ruled out.
-    pads = [float(np.sqrt(np.max(p.surface_nodes().area_m2))) / (elevation_lines.PLANET_RADIUS_KM * 1000.0) for p in active]
+    pads = [float(np.sqrt(np.max(p.surface_nodes().area_m2))) / float(getattr(p, "planet_radius_m", PLANET_RADIUS_KM * 1000.0)) for p in active]
     for i, plate in enumerate(active):
         centre_i, radius_i = caps[i]
         for j, other in enumerate(active):
@@ -810,7 +779,7 @@ def _collect_all(plate_list: list[Plate], field_name: str) -> np.ndarray:
     plate's own `collect`, through the abstract `Plate` interface."""
     chunks = [p.collect(field_name) for p in plate_list if p.node_count() > 0]
     if not chunks:
-        return np.zeros(0, dtype=bool) if field_name == "is_volcano" else np.zeros(0)
+        return np.zeros(0, dtype=SURFACE_FIELDS[field_name].dtype)
     return np.concatenate(chunks, axis=0)
 
 
@@ -862,8 +831,86 @@ def collect_all_channel_width(plate_list: list[Plate]) -> np.ndarray:
     return _collect_all(plate_list, "channel_width")
 
 
+@dataclass
+class ReadOnlyPlate:
+    """Avoid materialising unwritten sparse fields in the next save (#1318)."""
+
+    plate: Plate
+
+    def __getattr__(self, name):
+        return getattr(self.plate, name)
+
+    def collect(self, name):
+        storage = getattr(self.plate, "_fields", None)
+        if storage is None or name in storage:
+            return self.plate.collect(name)
+        spec = self.plate.field_metadata()[name]
+        return np.full(self.plate.node_count(), spec.default, dtype=spec.dtype)
+
+    def all_points_and_elevation(self):
+        storage = getattr(self.plate, "_fields", None)
+        if storage is not None and "elevation" not in storage:
+            return self.plate.surface_nodes().world_xyz, self.collect("elevation")
+        return self.plate.all_points_and_elevation()
+
+
+def volcano_inspection(plate_list):
+    """Collect flags once for both the activity masks and the source histories."""
+    fields = {name: _collect_all(plate_list, name) for name in ("is_volcano", "volcano_marker", "volcano_sources")}
+    visible, active = volcano_display_masks(
+        fields["is_volcano"], fields["volcano_marker"], collect_all_volcano_active_years_remaining(plate_list),
+    )
+    return visible, active, volcano_sources.history(fields)
+
+
+def volcano_provenance(plate_list, node: int) -> dict[str, list[str]]:
+    """Read the selected node only, never combining a group of nearby flags."""
+    for plate in plate_list:
+        if node < plate.node_count():
+            fields = {name: plate.collect(name)[node:node + 1] for name in ("is_volcano", "volcano_marker", "volcano_sources")}
+            return volcano_sources.describe(volcano_sources.history(fields)[0])
+        node -= plate.node_count()
+    raise IndexError(node)
+
+
 def collect_all_is_volcano(plate_list: list[Plate]) -> np.ndarray:
     return _collect_all(plate_list, "is_volcano")
+
+
+def collect_all_volcano_marker(plate_list: list[Plate]) -> np.ndarray:
+    """Display-only arc and hotspot-tail volcano provenance (#1316)."""
+    return _collect_all(plate_list, "volcano_marker")
+
+
+def collect_all_volcano_visible(plate_list: list[Plate]) -> np.ndarray:
+    """Every plate's visible volcano mask (`is_volcano | volcano_marker`) without
+    collecting eruption countdowns (#1316)."""
+    return collect_all_is_volcano(plate_list) | collect_all_volcano_marker(plate_list)
+
+
+def volcano_display_masks(
+    is_volcano: np.ndarray,
+    volcano_marker: np.ndarray,
+    volcano_active_years_remaining: np.ndarray,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Return `(visible, active)` masks for presentation consumers (#1316).
+
+    `volcano_marker` contributes visibility only; eruption activity remains strictly tied
+    to physical `is_volcano` vents with positive remaining lifetime.
+    """
+    physical = np.asarray(is_volcano, dtype=bool)
+    marker = np.asarray(volcano_marker, dtype=bool)
+    remaining = np.asarray(volcano_active_years_remaining, dtype=float)
+    return physical | marker, physical & (remaining > 0.0)
+
+
+def collect_all_volcano_display(plate_list: list[Plate]) -> tuple[np.ndarray, np.ndarray]:
+    """Every plate's `(visible, active)` volcano display masks (#1316)."""
+    return volcano_display_masks(
+        collect_all_is_volcano(plate_list),
+        collect_all_volcano_marker(plate_list),
+        collect_all_volcano_active_years_remaining(plate_list),
+    )
 
 
 def collect_all_volcano_active_years_remaining(plate_list: list[Plate]) -> np.ndarray:

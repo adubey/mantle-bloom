@@ -517,6 +517,17 @@ def test_a_wholly_overlapping_merge_keeps_the_absorbed_volcanoes():
     assert not np.any(keep.collect("is_volcano")[~stacked])
 
 
+def test_a_wholly_overlapping_merge_transfers_volcano_marker_without_setting_is_volcano():
+    keep, absorb, stacked = _overlapping_pair()
+    absorb.set_fields_on_plate(volcano_marker=np.ones(absorb.node_count(), dtype=bool))
+
+    quad_merge.merge(keep, absorb, np.zeros((0, 3)))
+
+    assert np.all(keep.collect("volcano_marker")[stacked])
+    assert not np.any(keep.collect("volcano_marker")[~stacked])
+    assert not np.any(keep.collect("is_volcano"))
+
+
 def test_suture_cells_combine_both_plates_by_remap_class():
     keep, absorb, stacked = _overlapping_pair()
     keep.set_fields_on_plate(
@@ -803,3 +814,94 @@ def test_a_cratonic_receiver_is_never_left_a_belt_by_the_merge_vote():
     assert np.any(craton & stacked) and np.any(~craton & stacked)
     assert np.all(belt[craton] == BELT_UNMARKED_YEARS)
     assert np.all(belt[stacked & ~craton] == 3.0e8)
+
+
+@pytest.mark.parametrize("left,right,expected", [(1, 2, 3), (1, None, 5), (None, 2, 6)])
+def test_coincident_markers_union_known_and_unclassified_histories(left, right, expected):
+    keep, absorb = [_cap(i, np.eye(3), _direction(0.0)) for i in (1, 2)]
+    for plate, bits in ((keep, left), (absorb, right)):
+        plate.set_fields_on_plate(volcano_marker=np.ones(plate.node_count(), bool))
+        if bits is not None:
+            plate.set_fields_on_plate(volcano_sources=np.full(plate.node_count(), bits))
+    quad_merge.merge(keep, absorb, np.zeros((0, 3)))
+    assert np.all(keep.collect("volcano_sources") == expected)
+
+
+def test_merge_dates_topped_up_plateau_from_the_cells_that_gave_it():
+    """A half-covered new cell is topped up from a fully covered one, so it takes that
+    cell's material at that cell's date: (33.3, 100) Myr, both integrals kept (#838)."""
+    sub_area = np.ones(3) * 0.5
+    target = np.array([0, 1, 1])  # cell 0 half covered, cell 1 fully
+    plateau = np.full(3, 6.0)
+    moments = np.array([0.0, 600.0, 600.0])
+    is_new, target_area = np.ones(2, dtype=bool), np.ones(2)
+
+    def extensive(values):
+        volume = np.bincount(target, weights=values * sub_area, minlength=2)
+        mean = volume / np.bincount(target, weights=sub_area, minlength=2)
+        return mean * (volume.sum() / mean.sum()), np.zeros(2)
+
+    new_moments, _ = quad_merge._date_new_plateau(
+        moments, plateau, extensive, sub_area, target, np.zeros(3, dtype=bool), is_new, target_area
+    )
+    new_plateau, _ = extensive(plateau)
+
+    np.testing.assert_allclose(new_plateau, [4.5, 4.5])
+    np.testing.assert_allclose(new_moments, [150.0, 450.0])
+
+def test_merge_keeps_plateau_dates_within_the_contributors():
+    keep = _cap(1, np.eye(3), _direction(0.0))
+    absorb = _cap(2, ROTATED, _direction(2 * RADIUS - 3 * SPACING), crust_type="oceanic")
+    world = absorb.all_points_and_elevation()[0]
+    plateau = np.full(len(world), 3_000.0)
+    absorb.set_fields_on_plate(
+        crustal_thickness_m=np.full(len(world), 20_000.0),
+        plateau_crust_m=plateau, buoyant_crust_time_m_yr=plateau * np.where(world[:, 2] > 0.0, 100e6, 20e6)
+    )
+    before = {name: _volume([absorb], name) for name in ("plateau_crust_m", "buoyant_crust_time_m_yr")}
+
+    quad_merge.merge(keep, absorb, np.zeros((0, 3)))
+
+    for name, volume in before.items():
+        assert _volume([keep], name) == pytest.approx(volume, rel=1e-9), name
+    live = keep.collect("plateau_crust_m") > 0.0
+    dates = keep.collect("buoyant_crust_time_m_yr")[live] / keep.collect("plateau_crust_m")[live]
+    assert dates.min() >= 20e6 * (1.0 - 1e-9) and dates.max() <= 100e6 * (1.0 + 1e-9)
+
+
+@pytest.mark.parametrize("new_date", [0.0, 100.0])
+def test_merge_dates_an_orphan_once_even_when_the_mapped_material_is_dated_zero(new_date):
+    """One new cell and one survivor, with an orphan sub-cell nearest the survivor (#838)."""
+    sub_area, target = np.ones(3), np.array([0, 1, 1])
+    orphan, is_new = np.array([False, False, True]), np.array([True, False])
+    plateau = np.array([6.0, 0.0, 2.0])
+    moments = np.array([6.0 * new_date, 0.0, 2.0 * 100.0])
+
+    def extensive(values):
+        owed = values[0] + values[2]
+        return np.where(is_new, owed, 0.0), np.zeros(2)
+
+    new_moments, added = quad_merge._date_new_plateau(
+        moments, plateau, extensive, sub_area, target, orphan, is_new, np.ones(2)
+    )
+
+    assert added.tolist() == [0.0, 0.0]
+    assert new_moments[0] == pytest.approx(moments.sum())
+
+
+def test_overflow_past_the_suture_cap_keeps_the_plateaus_date():
+    keep = _cap(1, np.eye(3), _direction(0.0))
+    absorb = _cap(2, ROTATED, _direction(2 * RADIUS - 3 * SPACING), crust_type="oceanic")
+    keep.set_fields_on_plate(crustal_thickness_m=np.full(keep.node_count(), 0.8 * SUTURE_ACCRETION_MAX_HC_M))
+    plateau = np.full(absorb.node_count(), 6_000.0)
+    absorb.set_fields_on_plate(
+        crustal_thickness_m=np.full(absorb.node_count(), 30_000.0),
+        plateau_crust_m=plateau, buoyant_crust_time_m_yr=plateau * 40e6,
+    )
+    volume = _volume([absorb], "plateau_crust_m")
+
+    quad_merge.merge(keep, absorb, np.zeros((0, 3)))
+
+    assert _volume([keep], "plateau_crust_m") == pytest.approx(volume, rel=1e-9)
+    plateau, moment = keep.collect("plateau_crust_m"), keep.collect("buoyant_crust_time_m_yr")
+    np.testing.assert_allclose(moment, plateau * 40e6, rtol=1e-9, atol=1.0)

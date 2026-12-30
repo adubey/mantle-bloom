@@ -176,6 +176,8 @@ Gate 2 load, mesh and capacity diagnostics.
 | [`measure_breaching.py`](debugging/scripts-water-ice.md#measure_breachingpy) | depression breaching on and off |
 | [`river_substep_arms.py`](debugging/scripts-water-ice.md#river_substep_armspy) | #867's river-substep arms: a reference trajectory with checkpoints, then branches from one |
 | [`measure_ice_sheet.py`](debugging/scripts-water-ice.md#measure_ice_sheetpy) | glacier extent, volume, erosion and the ice ledger |
+| [`probe_1263_glacier_approx.py`](debugging/scripts-water-ice.md#probe_1263_glacier_approxpy) | benchmark and compare #1263 approximate glacier-march presets, per-stage timings and downstream fields |
+| [`probe_cold_drainage.py`](debugging/scripts-water-ice.md#probe_cold_drainagepy) | cold ice paths, lake handoff and sea-level sensitivity on two ETOPO grids |
 | [`replay_d8_meltwater.py`](debugging/scripts-water-ice.md#replay_d8_meltwaterpy) | RFC 0015 G6 source budgets, drainage and ice-margin river networks |
 | [`measure_seasonal_melt.py`](debugging/scripts-water-ice.md#measure_seasonal_meltpy) | glaciated land by annual-mean temperature |
 | [`measure_ice_loading.py`](debugging/scripts-water-ice.md#measure_ice_loadingpy) | isostatic ice-load deflection |
@@ -198,6 +200,7 @@ Gate 2 load, mesh and capacity diagnostics.
 | [`run_sweep.py`](debugging/scripts-infrastructure.md#run_sweeppy) | the multi-parameter sensitivity sweep |
 | [`aggregate_sweep.py`](debugging/scripts-infrastructure.md#aggregate_sweeppy) | sweep rows summarised per parameter and checkpoint |
 | [`profile_animation_60m.py`](debugging/scripts-infrastructure.md#profile_animation_60mpy) | per-frame timings of a 60 Myr animation |
+| [`profile_functions.py`](profiling.md#reproduce-the-profile) | wall time and per-function call counts, self time and cumulative time for the reference world |
 | [`profile_phases.py`](debugging/scripts-infrastructure.md#profile_phasespy) | wall-clock time per user-facing phase of world generation, first render and a step (#801) |
 | [`render_ab_maps.py`](debugging/scripts-infrastructure.md#render_ab_mapspy) | side-by-side Control vs. Experiment map sheets and changed-pixel masks (#1141) |
 | [`image_sheet_lib.py`](debugging/scripts-infrastructure.md#image_sheet_libpy) | library: labelled PIL contact-sheet layout shared by `render_ab_maps.py` and `river_style_sheet.py` |

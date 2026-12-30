@@ -1,7 +1,7 @@
 // The lesson slider: a short name, an optional icon, a value readout and a plain-words tooltip (#1225).
 
 import { useEffect, useId, useState } from "react";
-import { t, type MessageKey } from "./i18n";
+import { formatNumber, t, type MessageKey } from "./i18n";
 import { Icon, type IconName } from "./Icon";
 import { formatSigned } from "./stepMath";
 
@@ -25,11 +25,13 @@ export interface LessonSliderProps {
   step: number;
   // Shown after the value in the readout, e.g. "m".
   unit: string;
+  // False for a quantity that has no direction, such as a depth: "80 km", not "+80 km".
+  signed?: boolean;
   onChange: (value: number) => void;
 }
 
 export function LessonSlider(props: LessonSliderProps) {
-  const { label, tip, icon, value, min, max, step, unit, onChange } = props;
+  const { label, tip, icon, value, min, max, step, unit, signed = true, onChange } = props;
   const id = useId();
   return (
     <div className="lesson-slider">
@@ -38,7 +40,7 @@ export function LessonSlider(props: LessonSliderProps) {
         <label htmlFor={id}>{label}</label>
         <Tip text={tip} />
       </span>
-      <output htmlFor={id}>{formatSigned(value)} {unit}</output>
+      <output htmlFor={id}>{signed ? formatSigned(value) : formatNumber(value)} {unit}</output>
       <input id={id} type="range" min={min} max={max} step={step} value={value}
         onChange={(event) => onChange(Number(event.target.value))} />
     </div>

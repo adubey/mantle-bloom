@@ -1,16 +1,33 @@
 # RFC 0018: Plates split along weak paths that are pulling apart
 
-- **Status:** Accepted (revised 2026-11-15 after the #888 line check, for the `k_cap` range; revised 2026-11-15 after the one-cell band finding, for the half-density check; revised 2026-11-15 after the #888 D1 integration and propagation checks; revised 2026-11-14 after the #894 exploration of the D1 prototype; revised 2026-11-14 after #848 runtime evidence and #876 rift-candidate exploration; revised 2026-11-09 after spectral-weighting, runtime and failed-rift review; revised 2026-11-08 after G2 sample-size review; revised 2026-11-06 after G2 non-worsening criterion review; revised 2026-11-06 after G2 metric review; revised 2026-11-04 after G1 gate review; owner confirmed 2026-11-03)
+- **Status:** Accepted (revised 2026-12-27 after RFC 0021 withdrawal and #1278, for validation under slab-driven flow; revised 2026-11-15 after the #888 line check, for the `k_cap` range; revised 2026-11-15 after the one-cell band finding, for the half-density check; revised 2026-11-15 after the #888 D1 integration and propagation checks; revised 2026-11-14 after the #894 exploration of the D1 prototype; revised 2026-11-14 after #848 runtime evidence and #876 rift-candidate exploration; revised 2026-11-09 after spectral-weighting, runtime and failed-rift review; revised 2026-11-08 after G2 sample-size review; revised 2026-11-06 after G2 non-worsening criterion review; revised 2026-11-06 after G2 metric review; revised 2026-11-04 after G1 gate review; owner confirmed 2026-11-03)
+- **Tracking issue:** [#797](https://github.com/adubey/mantle-bloom/issues/797)
 - **Date:** 2026-11-03
 - **Revisions:** dated entries, newest first, are in the [Revision note](#revision-note) near the end.
 - **Related:** #487, #699, #770, #797, #802, #836, #846, #848, #850, #851, #866, #876, #888, #894; RFC [0007](0007-mantle-plumes-and-plateaus.md) (plumes); RFCs [0009](0009-craton-mosaic.md) (cratons-first worlds), [0010](0010-rifts-follow-weak-lithosphere.md) (withdrawn predecessor, 2026-12-04)
 
 ## Problem
 
-When a plate splits today, the model divides it with a great circle. The line is chosen from
+Rift lines shipped in [#950](https://github.com/adubey/mantle-bloom/pull/950). The
+[viewer](../frontend/src/uiDefaults.ts) selects `rift_lines` for fresh worlds. The
+[World](../backend/app/world.py) field still defaults to `great_circle` for compatibility.
+This RFC now asks whether rifts grow, fail and break plates at credible rates under the
+[slab forces](0023-slabs-and-persistent-boundaries.md) enabled by
+[#1278](https://github.com/adubey/mantle-bloom/pull/1278). RFC 0021's joint calibration
+ended before its rift tests ran. This RFC takes responsibility for those tests.
+
+The [production comparison](../analysis/issue888/rift-lines-baseline/README.md) on five
+development worlds reached at most six of ten scored targets. All four settings missed
+duration (52–70 Myr), acceleration (1.0–2.75×) and failure share (88–93%). A separate
+[step check](../analysis/issue958/README.md) counted 48 splits at 1 Myr and 73 at 0.5 Myr
+over the same 200 Myr on three worlds. That 52% increase exceeds the 20% tolerance and
+challenges principles 3 and 5. Both experiments used older forces with the contact brake
+off. Neither establishes how today's defaults perform.
+
+**Original problem.** The great-circle method chooses the cut from
 the difference between two mantle-flow patterns, but it does not follow the plate's weak
 places or check whether the two new plates would move apart. It can also leave a very small
-piece. A plate's interior never stretches before it splits. Extension happens only at plate
+piece. Under that method a plate’s interior never stretches before it splits. Extension happens only at plate
 margins, where `quad_tectonics._open_rift` thins the cells within two rows of newly inserted
 cells ([#876 step 3](https://github.com/adubey/mantle-bloom/issues/876#issuecomment-6874155833)).
 Rifts therefore do not form, grow, fail or leave scars inside plates. They appear as
@@ -132,13 +149,31 @@ defaults where they exist and a tuning search against Earth targets.
    and can reopen. The rock still carries all the memory, and the cost is one path search on a
    strip.
 
-Alternative 5 matches the documented behavior: slow then fast, along inherited weakness, often
-failing, aided by plumes. It keeps the #699 lesson that damage must soften rock, and adds the
-#894 lesson: failure has to be judged for a whole section, and strain has to be confined to
-one line, or damage follows the weakest rock and spreads. It also addresses principle 2's
-runtime constraint.
+Alternative 5 shipped because it can represent failed rifts, inherited weakness and
+accelerating extension. Its realism and cost still need measurement. Keep alternative 1
+as the comparison and the compatibility path for existing saves.
 
 ## Design
+
+### Phase 1: Minimum Viable Solution (MVS)
+
+Validate the shipped rift-line method with the adopted slab model held fixed. Compare
+it with great-circle splitting on the same generated worlds. Report the reduction in tiny breakups where the control
+produces them. Require D2’s paired tiny-breakup and split-frequency checks. Keep daughter ownership, conservation, runtime, timestep and
+save checks binding. A run with no splits cannot demonstrate success.
+
+**Fallback ladder.** First measure the defaults. If the implementation or recorder breaks
+an invariant, isolate the defect and repeat the affected development checks before fitting
+parameters. If only the realism scores miss, test the bounded D1 alternatives below.
+For excessive oceanic breakup use the existing oceanic fallback. For a failed load proxy
+compare periodic shell solves against the runtime limit. If none is viable, retain the
+existing selectable methods and return the evidence for an owner decision. No automatic
+change to defaults, forces, merge rules or thresholds follows from a failed test.
+
+**Refinement targets.** D1 ranks candidates on appearance and timing. D2 still requires
+every binding target below. Further work on separate suture provenance, supercontinent
+cycles and the size distribution of plates can follow independently. Plate creation and
+loss across all mechanisms belong to [#1276](https://github.com/adubey/mantle-bloom/issues/1276).
 
 ### Breakup bookkeeping kept from the accepted method
 
@@ -155,17 +190,16 @@ Two production rules change (owner decision, 2026-11-14, recorded in the Revisio
 - **Stray pieces.** A wiggly line can cut off small pieces that touch neither end of the plate.
   Pieces of at most `a_stray = 1%` of the parent's area each join the daughter they share the
   most edge length with. A larger extra piece still cancels the split.
-- The success path's craton-loss diagnostic (`cratons.record_rift_cut`) and belt marking use one
+- The success path's craton-loss diagnostic (`cratons.record_cut_areas`) and belt marking use one
   trace-derived band around the split path. No great-circle band remains in the split path.
 - The generated starting world is not changed.
 
-The candidate search, its `O/R/S` breakup prior, proposal distribution, momentum score, keyed
-breakup draws and great-circle failed-rift thinning are removed. Failure is now a band that stops
-growing, not a sampled event.
+The rift-line branch bypasses the great-circle breakup draw and failed-rift thinning.
+A failed rift leaves a band that stops growing. The control keeps its original rules.
 
 ### State in the rock
 
-Three new per-cell surface fields move with the rock:
+Three per-cell surface fields move with the rock:
 
 - `rift_strain` (dimensionless, ≥ 0): accumulated extensional thinning strain, `−ln β` for the
   cell's own thinning. It never decays and records the permanent, fault-like part of the damage.
@@ -263,7 +297,7 @@ at about 2 ms per plate. The shell solve is not on the step path; D1 runs it in 
   ratio `K0` moves the over-capacity share from 3% to 58% of cells, so the absolute scale cannot
   be derived and is calibrated instead.
 - `M` is the product of the accepted inherited-weakness multipliers, clamped to `[0.12, 1]`: belt
-  0.65, suture 0.55, volcano 0.65, plume heat 0.65 and fault 0.60. The plume multiplier applies
+  0.65, volcano 0.65, plume heat 0.65 and fault 0.60. The plume multiplier applies
   only before `t_exp` in the split step. The `thinning` multiplier is dropped, because thinning
   now enters through Hc, Hm and `W`.
 - `W = 1 - min(s_max, s_fault φ(ε̄) + s_warm φ(ε̄_warm))` is strain softening, with
@@ -539,18 +573,46 @@ Production runs, per plate per step: the line-cut load tensor from existing per-
 strength; and up to six corridor path searches, usually one to three, each on a strip of the
 plate. The disk average and the strain update touch only the line's band. The connected-component
 check runs only when a line passes the breakthrough test. The candidate
-recorder runs only in the D1–D3 harness. The hypothesis is milliseconds per plate, small against
-a production step, though under plates-only stepping it could be a noticeable share. This is not
-yet measured; D3 measures it on production settings. The thin-shell solve is not
-on the step path. Saves gain two float surface fields and one boolean, and old saves load with zeros.
+recorder runs only in the D1–D3 harness. The [density-4 profile](../analysis/issue987/README.md)
+measured 20–33 ms per plate for the damage pass with braking off. Over 240 steps plate
+count rose from 19 to 102 and median step time from 4.7 to 10.5 s in the first and last
+40 steps. [#989](https://github.com/adubey/mantle-bloom/issues/989) should repeat that
+profile on seed `106533960` with current controls at 1 and 0.5 Myr over 240 Myr. Report
+time per plate, whole-step p95 relative to the first frame, and counts of births from
+splits and defragmentation separately from losses by consumption and merger. Share the
+counts with #1276. This profile is separate from D3's controlled timing comparison.
+
+The revision adds no save fields or save-size overhead. Retain the three damage fields and zero defaults for
+older worlds. Check that old saves keep their split method and that a saved rift resumes
+with the same strain, broken cells and split decision as uninterrupted stepping.
 
 ### Diagnosis gates
 
-Development worlds are the 20 RFC 0018 development worlds
-([`analysis/issue797/`](../analysis/issue797/README.md)) and the #848 development seeds. The
-held-out sample is the ten-seed revised-method sample already set aside: registry seeds 12–20
-plus the first frozen reserve seed `1479220500`, none of which has been run for a revised method.
-No held-out seed is used for calibration or tuning.
+**Controls and cohorts.** Pin the main commit, generation settings, effective world
+parameters, script versions and step schedule before each comparison. Use the
+[20 development seeds and five stage 1 seeds](../analysis/issue958/development-seeds.json).
+Use #848 snapshots only for load diagnostics. Generate fresh density-1 worlds with
+RFC 0023 Stage 3 defaults (slab memory, pull, couplings and flow enabled, static flow
+multiplier 0, contact brake 0.5). Start with `rift_line_params = {}`. Record resolved
+`RiftLineParams`, including `k_cap = 1` and oceanic age strength enabled. Change only
+`split_method` between `rift_lines` and `great_circle` unless explicitly testing a
+rift parameter. Keep climate and biomes off for the 200 Myr development and realism
+comparisons. The older brake-off runs are historical controls only.
+
+Reserve positions 12–20 (one-based) in the [frozen registry](../analysis/issue797/g2-seed-preregistration.json)
+plus the first reserve `1479220500` for D2. Keep positions 1–11 excluded. Before viewing
+any results, register the D3 subset and the five map seeds. Keep all held-out and reserve
+seeds out of development, including the separate RFC 0021 and 0023 evaluation cohorts.
+Freeze the commit, settings, scorer and exclusions before one held-out evaluation.
+Reuse its outputs for maps and checks. Never tune on them.
+
+**Budget.** Keep D0's fit. Allow up to three development iterations per diagnostic
+or D1 stage. Each iteration changes one implementation or parameter setting and reruns
+the corresponding cohort. Predeclare each change, comparison and stopping rule.
+Unchanged baseline and noise repeats do not count. Stop for diagnosis if the budget
+runs out. D2 and D3 allow one frozen evaluation with the stated sensitivity runs and
+D2 reserve rule. A failed gate requires a recorded explanation and owner review before
+any new design, threshold, sample or acceptance attempt.
 
 1. **D0: calibrate the cheap load.** On development worlds, fit the load proxy's free parameters
    (originally `L_drag` and `L_pull`; for the adopted proxy C, `k_cut`) so the cheap tensor matches the thin-shell resultant under the same forces. First check
@@ -574,9 +636,25 @@ No held-out seed is used for calibration or tuning.
    sign 82.4%, direction 71.9%, Spearman 0.69, ratios 0.57 continental and 0.54 oceanic, and 4 of 4
    manufactured cases, with `k_cut = 1.33`. The owner adopted C, so alternative B is not used
    ([`analysis/issue797/`](../analysis/issue797/README.md), [PR #887](https://github.com/adubey/mantle-bloom/pull/887)).
-2. **D1: check the lines, then tune the mechanism on development worlds.**
+2. **D1: validate the current method before calibration.**
+   - **First run [#969](https://github.com/adubey/mantle-bloom/issues/969).** Pair both split
+     methods at 1 and 0.5 Myr for 200 Myr on `106533960`, `1097624328` and `1397817354`.
+     Record splits per world per 100 Myr, raw counts per seed and pooled, onset counts,
+     tip advance, healing, breakthrough eligibility and completed splits. Distinguish
+     splits from new fragments. The damage pass runs on every plate, but only one
+     split can be applied per step. Count skipped opportunities without mutating the
+     run. Check whether the difference first appears in strain, line selection, eligibility
+     or scheduling. Compare skipped opportunities with later completions before attributing the gap to this cap.
+   - **Decision.** Compare each seed against its 1 Myr count. A zero baseline requires
+     zero at half steps. If both are zero, report no evidence about a nonzero rate.
+     If the difference exceeds 20%, isolate the cause and test the smallest correction
+     against the same pairs before scoring a search. Preserve the 1 Myr realism score.
+     If all three converge, record whether the historical effect persists under its
+     original controls and proceed without a speculative fix. If the sample has no
+     events, measure the other two stage 1 worlds before drawing a conclusion.
+     Report uncertainty and the great-circle response separately. D3 remains binding. Report D2’s realism scores at both step sizes on the D3 subset.
    - **Line check (before any stepping search).** On the 20 development worlds at 0 Myr, and
-     after 50 Myr of plates-only stepping with the production splitter at 1 Myr steps, compute
+     after 50 Myr of plates-only stepping with the great-circle control at 1 Myr steps, compute
      every eligible plate's rift line (step 3) without straining anything. Report the smaller
      side's area share, the line's length over the straight distance between its ends, the
      craton and oceanic shares of its length, `Λ`, and whether cutting along it would give a
@@ -596,39 +674,48 @@ No held-out seed is used for calibration or tuning.
      and half node density, for `ℓ_tip` at 60, 125, 250 and 500 km. Report them against step 3's
      discrete law. If the measured steady speed differs from the law by more than 20%, the scale
      check and `ℓ_tip`'s range are corrected before the stage 1 predeclaration.
-   - **Search.** Run 200 Myr with plates-only stepping (`simulate_climate_biomes = False`) at
-     1 Myr steps, as G2 did, across a predeclared parameter search: a Latin hypercube over
-     `ε̇_0`, `s_warm`, `k_cap`, `N_plume`, `Λ_grow` and `ℓ_tip`, as in #313. Score each setting
-     against the realism targets below. The search runs in two stages (owner decision,
-     2026-11-14):
-     - **Stage 1:** a coarse search on 5 of the 20 development worlds, with the settings and the
-       five seeds predeclared before the first run.
-     - **Stage 2:** the best few stage-1 settings on all 20 development worlds. Freeze the best
-       before D2.
-   - **Timestep.** Repeat the frozen setting at 0.5 Myr steps on three development seeds and
-     report the realism targets. D3's half-step comparison is the binding timestep check.
+   - **Development comparison.** Run the default pair on the five stage 1 worlds.
+     Check the recorder against the target definitions before ranking. In particular,
+     `rift_line_recorder.SCORED` omits the wide-basin test and the existing diagnostic
+     uses thickness as a proxy for heat. Verify basin origin, temperature, thickness and
+     width at common physical times before counting a pass. An unmeasured criterion
+     remains open. The plume link remains descriptive.
+   - **Calibration if needed.** Keep the current defaults as the reference. Use the
+     [deeper and route-only marks](../analysis/issue888/rift-lines-baseline/arms.json)
+     as candidates. Combine `common_params` with each arm’s `params` and omit its
+     `world_knobs`. Apply identical
+     current force settings to every arm. If the comparison identifies a specific
+     deficiency, predeclare a third setting varying only the six D1 parameters from Starting
+     values. Publish bounds before use, including the softening bound for `s_warm`. Record the hypothesis and parameter differences. Rank viable settings by
+     targets met, then smallest total violation, then most splits, as in
+     `score_rift_lines.py`. Disclose every exclusion and missing target.
+   - **Confirmation.** Repeat the leading settings and paired control on all 20
+     development worlds at 1 Myr. Repeat finalists on the three #969 seeds at 0.5 Myr.
+     Report scores and recheck the timestep diagnosis. Complete the following checks
+     before freezing the best setting. Stop before D2 if a hard check fails or a
+     falsification criterion is met.
    - **Fragmentation.** Record the #699 failure mode for every run: the largest damaged share of
      a plate and the number of damaged components at the time of each split.
    - **Oceanic rifts.** Record successful rifts by crust kind: a rift is *oceanic* when more than
      half its line length runs through oceanic crust. If more than one third of successful rifts
-     in the frozen setting are oceanic, apply the predeclared fallback: oceanic cells latch when
+     in the leading setting are oceanic, apply the predeclared fallback: oceanic cells latch when
      both crust and mantle lithosphere reach their floors or at `ε_break` (strain still counts
      only while a layer thins), and `k_cap` gains a separate oceanic factor searched over 1–5.
      Then repeat D1.
    - **Also reported:** held band cells and far flank transfers (step 4), splits cancelled by
      the stray-piece limit, the share of rift strain left off the final line, and sub-step
      counts.
-   - **Shadow shell.** On the stage-2 runs, solve the thin shell every 10 Myr in shadow and
-     report D0's statistics for C on the evolving worlds. This is reporting, not a pass
-     condition.
-   - **Resolution.** Repeat the frozen setting on five development seeds at half the default
-     node density. Median onset-to-breakup duration must stay within 25% of the default-density
+   - **Shadow shell.** During confirmation, solve the thin shell in shadow every 10 Myr.
+     Report D0's statistics for C on evolving worlds. Investigate a drop below the D0
+     thresholds under the load falsification rule before proceeding to D2.
+   - **Resolution.** Repeat the leading setting on the five stage 1 seeds at half the
+     default node density. Median onset-to-breakup duration must stay within 25% of the default-density
      value, or tip speed is following the grid. Onset width is not compared: a band cannot be
      narrower than a cell, so it is 125 km at default density and 177 km at half density by
      construction (see Starting values). It is reported at both densities and scored against its
      realism target at default density only.
 3. **D2: realism on held-out worlds.** With the frozen knobs, compare the rift-line method with
-   the production great-circle method on the ten held-out seeds for 200 Myr at 1 Myr steps, from identical
+   the great-circle control on the ten held-out seeds for 200 Myr at 1 Myr steps, from identical
    generated worlds, settings and step schedules. The method passes when it meets every realism
    target, including the split-frequency target below, which is judged on the rift-line arm
    alone:
@@ -638,11 +725,11 @@ No held-out seed is used for calibration or tuning.
      rescue a method that splits rarely, because the rate test below is computed over every
      pair run.
    - **Rift-arm rate.** Over all `n` pairs, the rift-line arm's pooled split rate (splits per
-     world per 100 Myr) is at least half the production arm's, and at least 70% of worlds have
-     at least one rift-line split. The factor of one half is a design choice. The production
-     splitter keeps plate counts in range today, and D3's 10–40 plate limit is the independent
-     check. Report the rate ratio with a 95% paired seed-bootstrap interval (10,000 resamples of
-     whole seed pairs); the pass uses the point estimate.
+     world per 100 Myr) is at least half the great-circle arm's, and at least 70% of worlds have
+     at least one rift-line split. D3 checks the 10–40 plate limit independently.
+     Report the rate ratio with a 95% paired seed-bootstrap interval (10,000 resamples
+     of whole seed pairs). Judge the point estimate. If the control never splits,
+     report the ratio as undefined and apply the direct count and frequency rules.
    - **Sample sizes.** Each realism target states the events it is computed over. A target
      computed over successful rifts needs at least 20 of them, and one computed over physical
      candidates needs at least 20 with an observed onset; the failure share uses the survival
@@ -653,13 +740,17 @@ No held-out seed is used for calibration or tuning.
      have more tiny breakups than their baseline (`D_s = T_baseline,s - T_rift,s < 0`; smaller
      daughter under 7% of parent area). With `a_min = 15%` the rift-line arm cannot make a tiny
      breakup, so this is met by construction. It is reported for comparison with G2.
-4. **D3: runtime and timestep.** Keep the accepted G3 limits: median runtime within 2% of the
-   paired production baseline on three held-out seeds, from controlled serial runs with profiling
-   kept separate; craton loss at most 2% per Gyr; and 10–40 plates at every output. Repeat at half
-   the step size on three predeclared held-out seeds. Plate count and craton loss must stay
-   within 20% of the normal-step results, as accepted. So must the tiny-breakup share; when the
-   normal-step share is zero, the half-step run must also have zero tiny breakups. Breakup count
-   and median rift duration are added, also within 20%.
+4. **D3: runtime and timestep.** Run both methods serially on the same host over 200 Myr
+   on three predeclared held-out seeds. Time full stepping at 1 Myr with the same settings
+   and instrumentation, excluding profiling and the candidate recorder. Median runtime
+   must stay within 2% of the paired great-circle control. Record timing noise. Measure
+   recorder cost separately. Require craton loss of at most 2% per Gyr and 10–40 plates
+   at every output.
+   Repeat both methods at 0.5 Myr on those seeds for the same duration. For D2
+   sensitivity, repeat the plates-only comparison on this subset at 0.5 Myr too. Compare rift-line
+   results per seed at common times. Keep plate count, craton loss, tiny-breakup share,
+   breakup count and median rift duration within 20% of the 1 Myr results. For a zero
+   reference require zero at half steps. Missing durations are unevaluable.
 
 **Realism targets** (median over physical candidates unless stated):
 
@@ -676,7 +767,7 @@ No held-out seed is used for calibration or tuning.
 | No microplates | Every split leaves both daughters with at least `a_min` of the parent's area. The distribution of the smaller share is reported; no ratio is targeted | Owner's aim: a split makes two plate-sized daughters, not a microplate at the edge (#894) |
 | Line shape | Median line length at least 1.1 times the straight distance between its ends | Owner's aim that rifts are not straight lines (#894); threshold is a design choice |
 | Plume link | Reported: share of breakups with plume heat on the path | 12 of 18 margins [[Buiter & Torsvik, 2014]](#ref-buiter2014); descriptive only |
-| Splits happen | The rift-line arm alone makes at least 30 actual splits, its pooled split rate is at least half the production splitter's on the same worlds, and at least 70% of worlds have a rift-line split. In D1 the production rate comes from one production run per development world at the same settings and steps | Plates must keep splitting, not only thin (PR #897 review); the factor and counts are design choices |
+| Splits happen | The rift-line arm alone makes at least 30 actual splits, its pooled split rate is at least half the great-circle control’s on the same worlds, and at least 70% of worlds have a rift-line split. In D1 the control rate comes from one great-circle run per development world at the same settings and steps | Plates must keep splitting, not only thin (PR #897 review); the factor and counts are design choices |
 
 **Pictures.** For five held-out seeds, show map sequences of one successful and one failed rift,
 from onset to breakup or to failure: land, water, cratons, belts, rift strain and plate outlines,
@@ -686,11 +777,17 @@ in a shared projection and legend.
 
 - [x] D0 records the fitted load proxy with its agreement statistics: C passed with
       `k_cut = 1.33` and was adopted (2026-11-14).
-- [ ] D1 records the line check, the parameter search, the scores and the frozen knob values,
-      using development seeds only.
+- [x] The selectable rift-line implementation shipped in [#950](https://github.com/adubey/mantle-bloom/pull/950)
+      and the [viewer](../frontend/src/uiDefaults.ts) selects it for new worlds.
+- [ ] #969 reports both methods at 1 and 0.5 Myr, stage counts and a decision on the 20% limit.
+- [ ] D1 records the line check, any calibration, the scores and the frozen knob values,
+      using development seeds only. Include the half-step and half-density repeats, the
+      shadow load check and independent wide-basin assessment.
+- [ ] #989 reports how per-plate and whole-step cost change with age under current forces.
+      Give #1276 the separate counts for births and losses.
 - [ ] D2 passes on the ten held-out seeds (with the reserve-list fallback): every realism target
       is met and evaluable, the rift-line arm alone makes at least 30 splits at a pooled rate of
-      at least half the production arm's with a split on at least 70% of worlds, and no more than
+      at least half the great-circle arm's with a split on at least 70% of worlds, and no more than
       `max(1, floor(0.1 n))` pairs have `D_s < 0`.
 - [ ] D3 passes: median runtime within 2% of baseline, craton loss at most 2% per Gyr, 10–40
       plates at every output, and half-step plate count, craton loss, tiny-breakup share (with
@@ -753,45 +850,25 @@ in a shared projection and legend.
 
 ## Detailed design (provisional touchpoints)
 
-- `backend/app/rift_damage.py` (new): load proxy and section pull, strength table, rift-line
-  placement, strain update, healing, flank transfer, physical-candidate diagnostics and the
-  breakthrough rule.
-- `backend/app/surface_fields.py`: add `rift_strain`, `rift_warm_strain` (float, zero default)
-  and `rift_broken` (`BOOLEAN_PROVENANCE`) to `SURFACE_FIELDS`.
-- `backend/app/sparse_quad_patch.py` coarsening and `backend/app/quad_merge.py`: add
-  `rift_strain` to the max-preserving special cases beside `channel_depth`; clamp
-  `rift_warm_strain` to `rift_strain` after remap.
-- `backend/app/lithosphere_plate.py` (`_erupt_melted_nodes`) and `backend/app/quad_tectonics.py`
-  (`_open_rift`, cell insertion): reset or inherit the damage fields as in the lifecycle rules.
-- `backend/app/merge_split.py` (or the step pipeline that calls it): run the damage update for
-  every plate in a pass of its own before the split pass.
-- `backend/app/merge_split.py`: `maybe_split_plate` keeps its age and cooldown gates and calls
-  `rift_damage` for the breakthrough decision and path (step 6 only), replacing the great-circle cut, its flow
-  gates and the 0.55 success roll. Remove its `apply_failed_rift` call: failed rifts are bands
-  that stop growing.
-- `backend/app/plates.py` and `backend/app/sparse_quad_patch.py`: the mask-based split helper
-  around `_plates_from_node_masks()`, as in the accepted design, with the `a_min` daughter
-  minimum and stray-piece attachment. The great-circle `plate.split` and its per-daughter
-  `SPLIT_MIN_NODES` check are no longer on the split path.
-- `backend/app/quad_tectonics.py`: reuse the `_allocate_stretch` volume rule for flank transfer.
-  Interior band cells do not call `lithosphere_plate._erupt_melted_nodes` (see step 4).
-- `backend/app/torque.py`: reuse `gather_per_node_force_field` for the balanced load; no change
-  to plate-motion forces. The line-cut estimate starts from `bin/debug/rift_damage_prototype.cut_tensor`.
-- `backend/app/faults.py`: add a strain-rate term to the spawn weight in `_maybe_spawn_faults`.
-- `backend/app/cratons.py`: change `record_rift_cut(world, plate, points, cut_normal, band_sin,
-  kind)` to take the path's band mask instead of a cut normal and band width, so no great-circle
-  geometry remains at its call site in `maybe_split_plate`. Belt marking
-  (`mark_belt`) already accepts a mask.
-- Strength table: precomputed from the Gate 2 envelope (`bin/debug/diagnose_gate2_column_envelope.py`)
-  as a small checked-in data file, or computed at import; decide in implementation.
-- `bin/debug/` (new scripts): D0 calibration against `thin_shell`, D1 line check and search
-  driver, realism-target scorer and map sequences. `bin/debug/compare_rift_load_maps.py` is the
-  starting point for D0. The #888 prototype (`rift_damage_mechanism.py`, `rift_damage_step.py`,
-  PR #890) keeps its kernels for strength, softening, healing, flank transfer and the recorder;
-  its per-cell strain test and band-first path search are replaced.
-- Tests: `test_rift_damage.py` (new), `test_merge_split.py`, `test_sparse_quad_patch.py`,
-  `test_cratons.py`, `test_faults.py`, `test_persistence.py`.
-- Docs: `docs/simulation-model/plates.md`, `docs/architecture.md`.
+- Verify the two paths in `backend/app/merge_split.py`. `apply_topology_changes` calls
+  `rift_damage.damage_pass` before the split loop. `maybe_split_plate` calls
+  `rift_damage.breakthrough` after eligibility checks. Trace line selection and
+  `advance_rift` in `rift_lines.py` and strength in `rift_strength.py`. Keep diagnostic
+  observations separate from mutations, random draws and ledger writes.
+- Audit damage reset, inheritance, coarsening, flank transfer, belt marking and cut
+  areas against the lifecycle above. Check that a `K_fail` error leaves a recoverable
+  world and that repeating a step cannot double the thinning. Record any gaps from
+  [#950](https://github.com/adubey/mantle-bloom/pull/950) before proposing fixes.
+- Use `bin/debug/run_rift_lines_d1.py` for development, `rift_line_recorder.py` for
+  candidates and `score_rift_lines.py` for pooled rankings. Preserve the driver's
+  rejection of reserved seeds. A separate acceptance driver is needed for D2/D3.
+  Validate the minimum event counts, matched pairs, wide basins and timing without
+  recorder overhead before opening the held-out sample.
+- Check `backend/unit_tests/test_rift_damage.py`, `test_rift_lines.py`, `test_rift_strength.py`,
+  `test_merge_split.py`, `test_sparse_quad_patch.py`, `test_cratons.py`, `test_faults.py`
+  and `test_persistence.py`. Link tests, commit IDs, settings, per-seed scores and maps
+  in the gate report. Update [plates](../docs/simulation-model/plates.md) and the
+  [module map](../docs/architecture.md) with any accepted behaviour changes.
 
 ## Assumptions and uncertainty
 
@@ -809,8 +886,8 @@ in a shared projection and legend.
 - **Healing.** One thermal time constant stands in for lithospheric cooling and strengthening.
   The permanent part stands in for fault damage.
 - **Plume load.** `N_plume` is a design choice; plume weakening already exists (RFC 0007).
-- **Sutures.** Generated pseudo-sutures are still #770 work. Until a per-cell suture field lands,
-  belts carry inherited weakness, so the inherited-weakness target is lowered.
+- **Sutures.** Belts carry inherited weakness. The rift strength calculation has no separate suture field.
+  Do not double-count belts as sutures. #804 concerned the retired graph-cut search.
 - **Oceanic columns.** The model's reference oceanic crust (`REFERENCE_HC_OCEANIC_M`, 11 km)
   reaches the 5 km floor after a strain of about 0.79, against about 1.95 for 35 km continental
   crust. In the #487 reference envelope its capacity is also lower: mature oceanic 4.20 TN/m,
@@ -823,7 +900,7 @@ in a shared projection and legend.
   on development snapshots (direction within 30° on 71.9% of cells, just above the 70% bar), and
   D1's shadow shell solves check it on evolving worlds.
 - **Width scale.** The non-local softening disk `w_0` sets band width directly, which is a
-  regularization choice, not a prediction. D1 checks that width does not follow the node spacing.
+  regularization choice, not a prediction. D1 reports width at both densities and tests duration for resolution dependence.
 - **One line per plate.** A plate grows one rift at a time, along straight-section pull in six
   directions. Triple junctions, branching rifts and curved pull on very large plates are not
   represented. In #894, 20–33% of plates had their largest pull at an edge; with `a_min` those
@@ -841,8 +918,39 @@ in a shared projection and legend.
 
 ## Revision note
 
+### 2026-12-27 — Validate the shipped method under slab-driven flow
+
+[Revision PR #1398](https://github.com/adubey/mantle-bloom/pull/1398) records the
+[impact on existing work](#impact-on-existing-work).
+
+The owner stopped [#888's prototype search](https://github.com/adubey/mantle-bloom/issues/888#issuecomment-6962738632)
+and transferred tuning to RFC 0021. The production port changed plume handling, flank
+transfer and plate order. The [production scores](../analysis/issue888/rift-lines-baseline/README.md)
+replace prototype scores for historical comparison. [RFC 0021's withdrawal](https://github.com/adubey/mantle-bloom/pull/1397)
+returns rift evaluation to this RFC. [RFC 0023's held-out results](../analysis/rfc0023/stage3-calibration.md)
+measure plate motion under the new forces. They do not establish rift realism or convergence.
+
+| Check | Earlier plan | Revised plan and reason |
+|---|---|---|
+| D0 | Fit proxy C | Keep the measured fit. Recheck its assumptions on evolving D1 worlds because loads changed. |
+| D1 | Two-stage Latin hypercube on development worlds, then a step repeat | Diagnose #969 first. Compare the shipped settings and bounded alternatives on five then 20 worlds. The previous search stopped before freezing a setting. |
+| D2 | Judge all targets against the production splitter | Name the great-circle control explicitly because the viewer now selects rift lines. Keep the cohort, thresholds and reserve rule. Audit omissions in the scorer before evaluation. |
+| D3 | Controlled timing and half-step tests | Keep all limits. Separate the #989 age profile from the paired runtime test and record event counts by stage. |
+
+#### Impact on existing work
+
+| Item | Disposition | Next step |
+|---|---|---|
+| [#797](https://github.com/adubey/mantle-bloom/issues/797) | Continue | Track D1–D3, test coverage and maps here. |
+| [#804](https://github.com/adubey/mantle-bloom/issues/804) | Superseded | Retain belt weakness without a separate suture multiplier. |
+| [#846](https://github.com/adubey/mantle-bloom/issues/846) | Implemented | Keep the shipped methods and audit outstanding invariants in #797. |
+| [#888](https://github.com/adubey/mantle-bloom/issues/888) | Superseded | Keep its evidence. Conduct the new comparison on production code. |
+| [#969](https://github.com/adubey/mantle-bloom/issues/969) | Rerun | First development comparison at 1 and 0.5 Myr. |
+| [#989](https://github.com/adubey/mantle-bloom/issues/989) and [#1276](https://github.com/adubey/mantle-bloom/issues/1276) | Related | Share profiles and lifecycle counts. Keep performance and plate balance investigations separate. |
+| [#957](https://github.com/adubey/mantle-bloom/issues/957) and [#995](https://github.com/adubey/mantle-bloom/issues/995) | Superseded | [#1172](https://github.com/adubey/mantle-bloom/issues/1172) owns the force model. This RFC owns the rift targets. |
+
 **2026-11-15 — the `k_cap` search range extends down to 0.1 (revision after the #888 line check).** D1's line check on the 20
-development worlds ([`analysis/issue888/`](../analysis/issue888/README.md)) measured the section load `Λ`
+development worlds ([`analysis/issue888/`](https://github.com/adubey/mantle-bloom/blob/90f55a29c13a1a2cb4f88ad9c11a09dab31f111c/analysis/issue888/README.md)) measured the section load `Λ`
 on 581 rift lines at 0 and 50 Myr: median 0.08, with 4% of continental lines and 28% of oceanic lines at or above
 `Λ_grow = 0.3`; the median continental line is at 0.04. Growth starts when `Λ / Λ_grow` passes 1 and `Λ` scales as
 `1 / k_cap`, so the median continental line starts only if `k_cap × Λ_grow` is below about 0.04. The RFC's ranges
@@ -868,7 +976,7 @@ whatever the parameters are. The owner chose to drop width from the comparison (
 | Realism target: onset width | 100–150 km | 100–150 km at default node density; reported at half density | Same |
 
 **2026-11-15 — integrator and mesh-spacing corrections (revision after the #888 D1 checks).** D1's
-integration and propagation checks ([`analysis/issue888/`](../analysis/issue888/README.md),
+integration and propagation checks ([`analysis/issue888/`](https://github.com/adubey/mantle-bloom/blob/90f55a29c13a1a2cb4f88ad9c11a09dab31f111c/analysis/issue888/README.md),
 [PR #890](https://github.com/adubey/mantle-bloom/pull/890)) found:
 
 - **The integrator as written fails the integration check.** At the starting rate, steps of 0.5

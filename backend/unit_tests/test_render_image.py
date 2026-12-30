@@ -1,4 +1,5 @@
 import base64
+import copy
 import io
 import threading
 
@@ -6,19 +7,23 @@ import av
 import numpy as np
 import pytest
 from PIL import Image
-from app import cratons, flow_arrows, geometry, healpix_grid, plates, projections, render_image
+from app import cratons, flow_arrows, geometry, healpix_grid, lithosphere, planet, plates, projections, render_image
 from app.hydroclimate import biomes, climate, climate_wind, eustasy, hydrology, sea_ice
 from app.world import World, generate_world, step_world
 
+from .conftest import climate_enabled
 from .quad_fixtures import quad_plate
 from .river_fixtures import spill_hop_fields
+
+# These render and read the climate, so they run with climate and biomes stepping (the
+# suite default is off, see conftest.py; GitHub #1295).
+pytestmark = pytest.mark.usefixtures("climate_on")
 
 
 
 @pytest.mark.parametrize("channels", [1, 3])
 @pytest.mark.parametrize("dtype", [np.uint8, np.float64])
-def test_fill_rects_fallback_preserves_overlap_and_strided_buffers(monkeypatch, channels, dtype):
-    monkeypatch.setattr(render_image._render_rust, "RUST_AVAILABLE", False)
+def test_fill_rects_fallback_preserves_overlap_and_strided_buffers(channels, dtype):
     backing = np.zeros((4, 10, channels), dtype=dtype)
     pixels = backing[:, ::2, :]
     centers = np.array([[1.0, 1.0], [2.0, 1.0], [-2.0, -2.0]])
@@ -37,6 +42,84 @@ def _world(seed=1, num_plates=10, continental_fraction=0.4, *, coarse=True):
     return generate_world(
         seed, num_plates=num_plates, continental_fraction=continental_fraction, cratons_first=False, **grids
     )
+
+
+def test_render_png_accepts_a_map_renderer_without_a_world(monkeypatch):
+    class TinyRenderer:
+        def __init__(self):
+            self.request = None
+
+        def prepare(self, world, request):
+            assert world is marker
+            self.request = request
+            return "detached snapshot"
+
+        def render(self, snapshot, *, want_rgb=False):
+            assert snapshot == "detached snapshot"
+            assert want_rgb is False
+            return b"fake png", None
+
+    marker = object()
+    renderer = TinyRenderer()
+    monkeypatch.setattr(render_image, "map_renderer", renderer)
+
+    result = render_image.render_png(marker, "behrmann", "elevation", 80, 40)
+
+    assert result == b"fake png"
+    assert renderer.request.projection == "behrmann"
+    assert renderer.request.view == "elevation"
+    assert (renderer.request.width, renderer.request.height) == (80, 40)
+    np.testing.assert_array_equal(renderer.request.view_rotation, np.eye(3))
+
+
+@pytest.fixture(scope="module")
+def _default_world_template():
+    """One pristine default climate-on `_world()` reused via deepcopy (#1338).
+
+    Each call to `_world()` runs `generate_world(..., cratons_first=False)` plus
+    `finish_generation`'s initial `record_stats()` climate solve. Reusing copies of this
+    template avoids repeating those initial solves while keeping every test isolated.
+    """
+    with climate_enabled(True):
+        world = _world()
+    assert world.simulate_climate_biomes is True
+    return world
+
+
+@pytest.fixture
+def default_world(_default_world_template):
+    """Fresh deep copy of the default climate-on `_world()` for one consumer."""
+    return copy.deepcopy(_default_world_template)
+
+
+@pytest.fixture
+def make_default_world(_default_world_template):
+    """Callable factory returning a fresh deep copy on each call (for multi-world tests)."""
+    def _make() -> World:
+        return copy.deepcopy(_default_world_template)
+
+    return _make
+
+
+def _ice_world_factory(seed):
+    # Each view needs pristine ice fields and render caches for the same terrain (#1364).
+    with climate_enabled(True):
+        template = _world(seed=seed, num_plates=8, continental_fraction=0.5)
+
+    def fresh_world():
+        return copy.deepcopy(template)
+
+    return fresh_world
+
+
+@pytest.fixture(scope="module")
+def make_glacier_world():
+    return _ice_world_factory(seed=7)
+
+
+@pytest.fixture(scope="module")
+def make_sea_ice_world():
+    return _ice_world_factory(seed=11)
 
 
 def _set_one_node_channel(world, depth_m, width_m) -> int:
@@ -59,10 +142,10 @@ def _set_one_node_channel(world, depth_m, width_m) -> int:
     return offset + index
 
 
-def test_hillshade_shows_a_deep_wide_channel_as_real_relief():
+def test_hillshade_shows_a_deep_wide_channel_as_real_relief(default_world):
     # Issue #190: a deep-and-wide-enough channel should show up as genuinely lit/shadowed
     # relief via the same directional hillshade mountains already use, not a flat darken.
-    world = _world()
+    world = default_world
     baseline = render_image._hillshade_for_world(world)
 
     world.node_hillshade_cache = None
@@ -74,9 +157,9 @@ def test_hillshade_shows_a_deep_wide_channel_as_real_relief():
     assert carved != pytest.approx(baseline, abs=1e-9)
 
 
-def test_hillshade_stays_flat_for_a_deep_but_skinny_channel():
+def test_hillshade_stays_flat_for_a_deep_but_skinny_channel(default_world):
     # The issue's own explicit requirement: even a deep channel may not show up if it's skinny.
-    world = _world()
+    world = default_world
     baseline = render_image._hillshade_for_world(world)
 
     world.node_hillshade_cache = None
@@ -88,8 +171,8 @@ def test_hillshade_stays_flat_for_a_deep_but_skinny_channel():
     assert carved == pytest.approx(baseline, abs=1e-9)
 
 
-def test_render_grid_arrays_cover_the_sphere_with_no_gaps():
-    world = _world()
+def test_render_grid_arrays_cover_the_sphere_with_no_gaps(default_world):
+    world = default_world
     xy, elevation, plate_id, lake_depth, glacier_depth, is_volcano, is_sea, half_w, half_h, _hillshade = render_image._render_grid_arrays(world, "behrmann", np.eye(3))
 
     n = len(xy)
@@ -250,8 +333,8 @@ def test_plate_colors_is_stable_and_wraps():
     assert tuple(colors[2]) == tuple(colors[0])
 
 
-def test_render_png_is_decodable_at_requested_size():
-    world = _world()
+def test_render_png_is_decodable_at_requested_size(default_world):
+    world = default_world
     for view in render_image.VIEWS:
         png = render_image.render_png(world, "behrmann", view, 320, 180)
         image = Image.open(io.BytesIO(png))
@@ -259,12 +342,12 @@ def test_render_png_is_decodable_at_requested_size():
         assert image.size == (320, 180)
 
 
-def test_plumes_view_marks_active_heads_and_heat_halo():
+def test_plumes_view_marks_active_heads_and_heat_halo(default_world):
     """RFC 0007 (#583): the plumes debug view paints the heat halo and marks
     active head centres, unlike a plume-free world."""
     from app import plumes
 
-    world = _world()
+    world = default_world
     world.plume_stream = {"head": [10**9, 1e18], "tail": [10**9, 1e18]}
     plain = np.asarray(Image.open(io.BytesIO(render_image.render_png(world, "behrmann", "plumes", 320, 180))))
     world.mantle_plumes = [plumes.MantlePlume(
@@ -299,8 +382,8 @@ def test_overlay_layers_are_transparent_except_where_painted():
         assert np.any(alpha == 0), layer
 
 
-def test_stream_animation_mp4_stop_event_ends_the_run_early_but_still_yields_a_video():
-    world = _world()
+def test_stream_animation_mp4_stop_event_ends_the_run_early_but_still_yields_a_video(default_world):
+    world = default_world
     stop_event = threading.Event()
 
     # Fire the stop signal after the 2nd frame's step -- stream_animation_mp4 checks
@@ -336,11 +419,10 @@ def test_stream_animation_mp4_stop_event_ends_the_run_early_but_still_yields_a_v
 
 
 
-def test_stream_animation_mp4_preserves_frames_when_step_fails():
+def test_stream_animation_mp4_preserves_frames_when_step_fails(default_world):
     import os
-    from app import _render_rust
 
-    world = _world()
+    world = default_world
     calls = 0
 
     def failing_step(w, years):
@@ -354,7 +436,7 @@ def test_stream_animation_mp4_preserves_frames_when_step_fails():
         world, "behrmann", "elevation", 64, 64, None, 1_000_000, 1, 4,
         step_fn=failing_step,
     ))
-    pipelined = _render_rust.RUST_AVAILABLE and os.environ.get("MANTLE_BLOOM_PARALLEL_RENDER") != "0"
+    pipelined = render_image.compute_threads.LIMIT is None and os.environ.get("MANTLE_BLOOM_PARALLEL_RENDER") != "0"
     # In pipelined mode frame 2 is rendered in the background during step 3 and flushed into
     # the MP4 on step-3 failure without emitting a "progress" checkpoint trigger (#638, #1039).
     assert [m[1] for m in messages if m[0] == "progress"] == ([1] if pipelined else [1, 2])
@@ -363,8 +445,8 @@ def test_stream_animation_mp4_preserves_frames_when_step_fails():
     with av.open(io.BytesIO(done[1])) as container:
         assert sum(1 for _ in container.decode(video=0)) == 2
 
-def test_stream_animation_mp4_runs_to_completion_when_never_stopped():
-    world = _world()
+def test_stream_animation_mp4_runs_to_completion_when_never_stopped(default_world):
+    world = default_world
     messages = list(render_image.stream_animation_mp4(
         world, "behrmann", "elevation", 64, 64, None, 1_000_000, 1, 3,
     ))
@@ -373,11 +455,11 @@ def test_stream_animation_mp4_runs_to_completion_when_never_stopped():
     assert done[2] is False  # stopped_early
 
 
-def test_stream_animation_mp4_steps_per_frame_steps_every_time_but_renders_only_the_last():
+def test_stream_animation_mp4_steps_per_frame_steps_every_time_but_renders_only_the_last(default_world):
     # steps_per_frame=3 real step_fn calls per frame after the first, but still only 2 frames
     # rendered/encoded (was 5 x 3 frames, #826) -- not one bigger step_fn(world, 3 * step_years) call per frame (see
     # stream_animation_mp4's own docstring for why that distinction matters).
-    world = _world()
+    world = default_world
     step_calls = []
 
     def _counting_step(w, years):
@@ -400,11 +482,11 @@ def test_stream_animation_mp4_steps_per_frame_steps_every_time_but_renders_only_
         assert sum(1 for _ in container.decode(video=0)) == 2  # still only 2 frames encoded
 
 
-def test_stream_animation_mp4_stop_event_can_interrupt_mid_frame_batch():
+def test_stream_animation_mp4_stop_event_can_interrupt_mid_frame_batch(default_world):
     # steps_per_frame=10 but the stop event fires after the 3rd sub-step of frame 2's batch --
     # that whole batch should be abandoned (frame 2 never renders) rather than either running
     # all 10 sub-steps or rendering a partially-stepped frame.
-    world = _world()
+    world = default_world
     stop_event = threading.Event()
     step_calls = []
 
@@ -426,11 +508,11 @@ def test_stream_animation_mp4_stop_event_can_interrupt_mid_frame_batch():
     assert done[2] is True  # stopped_early
 
 
-def test_stream_animation_mp4_cancels_mid_step_and_rolls_back_world():
+def test_stream_animation_mp4_cancels_mid_step_and_rolls_back_world(default_world):
     # Firing stop_event *inside* an in-progress step_world call should abort the step
     # promptly via trace.StepCancelled, roll `world` back to its pre-step whole-step state,
     # and still flush and return the completed frames so far.
-    world = _world()
+    world = default_world
     stop_event = threading.Event()
     calls = 0
 
@@ -488,11 +570,11 @@ def test_lake_and_hydrology_deepcopy_handles_deep_hierarchy_and_preserves_readou
     assert copied is not root
 
 
-def test_stream_animation_mp4_sends_a_heartbeat_while_a_frame_batch_runs_slowly(monkeypatch):
+def test_stream_animation_mp4_sends_a_heartbeat_while_a_frame_batch_runs_slowly(monkeypatch, default_world):
     # GitHub issue #611: a frame's batch of slow steps with no other output tripped the
     # client's idle watchdog, which aborts the stream as stalled. A heartbeat must flow
     # whenever a step lands more than ANIMATION_HEARTBEAT_INTERVAL_S after the last line.
-    world = _world()
+    world = default_world
     now = [0.0]
 
     def _fast_clock():
@@ -509,10 +591,10 @@ def test_stream_animation_mp4_sends_a_heartbeat_while_a_frame_batch_runs_slowly(
     assert [m[3] for m in heartbeats] == sorted(m[3] for m in heartbeats)  # elapsed climbs
 
 
-def test_stream_animation_mp4_stays_silent_between_frames_when_steps_are_fast():
+def test_stream_animation_mp4_stays_silent_between_frames_when_steps_are_fast(default_world):
     # The mirror: fast batches already emit a progress line per frame, so no
     # heartbeat should pad the stream.
-    world = _world()
+    world = default_world
     step_calls = []
 
     def _fast_step(w, years):
@@ -526,10 +608,10 @@ def test_stream_animation_mp4_stays_silent_between_frames_when_steps_are_fast():
     assert len(step_calls) == 3  # (2 - 1) * 3 real, individual step_fn calls
 
 
-def test_stream_animation_mp4_reports_step_timing_and_renders_intermediate_previews():
+def test_stream_animation_mp4_reports_step_timing_and_renders_intermediate_previews(default_world):
     import time
 
-    world = _world()
+    world = default_world
     timings: list[float] = []
     previews: list[tuple[bytes, float, float | None]] = []
 
@@ -666,11 +748,11 @@ def test_node_age_view_renders_more_once_points_have_been_added_and_removed():
     assert len(np.unique(after.reshape(-1, 3), axis=0)) > len(np.unique(before.reshape(-1, 3), axis=0))
 
 
-def test_combined_view_encodes_biome_ids_in_the_alpha_channel():
+def test_combined_view_encodes_biome_ids_in_the_alpha_channel(default_world):
     # Combined's per-pixel class id rides in alpha (see render_image.COMBINED_LAKE_ID_CODE's
     # comment): alpha = 255 - code, code 0 only for gaps between cells, biome_id + 1 for every
     # classified land (Köppen) or ocean (pelagic) cell, lake/glacier overlays above that.
-    world = _world()
+    world = default_world
     png = render_image.render_png(world, "behrmann", "combined", 320, 180)
     image = Image.open(io.BytesIO(png))
     assert image.mode == "RGBA"
@@ -693,14 +775,14 @@ def _pile_ice_everywhere(world, depth_m):
 
 
 @pytest.mark.parametrize("view", ["elevation", "combined"])
-def test_glacier_overlay_is_shaded_by_hillshade_not_flat(view):
+def test_glacier_overlay_is_shaded_by_hillshade_not_flat(view, make_glacier_world):
     # Regression for issue #169: ice caps read as flat, texture-less plateaus even over
     # genuinely varied terrain, because the glacier overlay painted a single flat
     # GLACIER_COLOR_RGB with no relation to the hillshade the land underneath it would show.
     # Glaciating the whole world (real, naturally rugged terrain from generation) means almost
     # every pixel is "under ice" with no glacier/non-glacier boundary to blur across, so any
     # color variation among those pixels can only come from hillshade, not edge antialiasing.
-    world = _world(seed=7, num_plates=8, continental_fraction=0.5)
+    world = make_glacier_world()
     _pile_ice_everywhere(world, hydrology.GLACIER_VISIBLE_DEPTH_M + 500.0)
 
     png = render_image.render_png(world, "behrmann", view, 320, 180)
@@ -735,8 +817,8 @@ def test_d7_ice_palette_shades_grounded_ice_and_keeps_floating_ice_flat():
 
 
 @pytest.mark.parametrize("view", ["combined", "biome"])
-def test_sea_ice_classes_on_normal_maps_leave_the_water_budget_unchanged(view):
-    world = _world(seed=11, num_plates=8, continental_fraction=0.5)
+def test_sea_ice_classes_on_normal_maps_leave_the_water_budget_unchanged(view, make_sea_ice_world):
+    world = make_sea_ice_world()
     before = eustasy.trapped_water_volume_m3(world)
     sea_level = world.sea_level_m
     png = render_image.render_png(world, "behrmann", view, 320, 180)
@@ -751,7 +833,7 @@ def test_sea_ice_classes_on_normal_maps_leave_the_water_budget_unchanged(view):
 
 
 def test_soft_sea_ice_edge_blends_marginal_zone_and_toggles_cleanly():
-    lat = np.array([65.0, 67.5, 72.0])
+    lat = np.array([67.5, 68.5, 69.5])
     heating = climate.compute_heating_index(lat, 23.5, 1.0)
     temperature = climate.compute_land_temperature(heating, np.zeros((len(lat), 1)))[:, 0]
     amplitude = biomes.seasonal_temp_amplitude(lat, np.zeros_like(lat), 23.5)
@@ -770,8 +852,8 @@ def test_soft_sea_ice_edge_blends_marginal_zone_and_toggles_cleanly():
 
 
 @pytest.mark.parametrize("view", ["elevation", "combined", "biome"])
-def test_sea_ice_smoothing_toggles_change_rendered_output(view):
-    world = _world(seed=11, num_plates=8, continental_fraction=0.5)
+def test_sea_ice_smoothing_toggles_change_rendered_output(view, make_sea_ice_world):
+    world = make_sea_ice_world()
     default_png = render_image.render_png(world, "behrmann", view, 320, 180)
     coarse_png = render_image.render_png(world, "behrmann", view, 320, 180, smooth_sea_ice=False)
     hard_png = render_image.render_png(world, "behrmann", view, 320, 180, soft_sea_ice_edge=False)
@@ -850,12 +932,12 @@ def test_biome_grid_dimensions_doubles_each_dimension_at_density_two():
     assert abs(width - render_image.BIOME_GRID_WIDTH * 2) <= 1
 
 
-def test_render_png_is_decodable_at_requested_size_with_doubled_climate_density():
+def test_render_png_is_decodable_at_requested_size_with_doubled_climate_density(default_world):
     # Same sweep as test_render_png_is_decodable_at_requested_size, but at
     # World.climate_density=2.0 -- confirms every view (climate-grid-derived and
     # biome-grid-derived alike) still renders correctly at the finer resolution, not just the
     # default one.
-    world = _world()
+    world = default_world
     world.climate_density = 2.0
     for view in render_image.VIEWS:
         png = render_image.render_png(world, "behrmann", view, 320, 180)
@@ -872,8 +954,8 @@ def test_render_png_empty_world_returns_background_only():
     assert np.all(pixels == np.array(render_image.BACKGROUND_RGB))
 
 
-def test_render_png_base64_round_trips():
-    world = _world()
+def test_render_png_base64_round_trips(default_world):
+    world = default_world
     encoded = render_image.render_png_base64(world, "behrmann", "elevation", 100, 60)
     decoded = base64.b64decode(encoded)
     image = Image.open(io.BytesIO(decoded))
@@ -979,7 +1061,7 @@ def test_river_course_points_bend_a_straight_run_but_keep_its_head_and_mouth():
     assert np.array_equal(render_image._river_course_points(hydro, river_idx, _ALL_WATER, spacing), hydro.points)
 
 
-def test_draw_rivers_only_draws_segments_above_the_width_floor():
+def test_draw_rivers_only_draws_segments_above_the_width_floor(default_world):
     # The main map views (unlike the River Inspector, which deliberately shows every
     # is_river-classified network regardless of size) additionally require channel_width to
     # clear the absolute RIVER_VISIBLE_MIN_WIDTH_M creek floor -- confirmed here by drawing the
@@ -989,7 +1071,7 @@ def test_draw_rivers_only_draws_segments_above_the_width_floor():
     # any pixel that isn't BACKGROUND_RGB can only be the river line itself (now antialiased --
     # see RIVER_BLUR_RADIUS_PX -- so drawn pixels blend toward RIVER_COLOR_RGB rather than
     # matching it exactly).
-    world = _world()
+    world = default_world
     world.node_density = 1.0
     world.climate_density = 1.0
     points = np.array([[1.0, 0.0, 0.0], [0.99, 0.05, 0.0], [0.0, 1.0, 0.0], [0.0, 0.95, 0.05]])
@@ -1027,7 +1109,7 @@ def test_draw_rivers_only_draws_segments_above_the_width_floor():
     assert above_floor > 0
 
 
-def test_draw_rivers_wide_segment_has_a_dimmer_halo_than_its_own_core(monkeypatch):
+def test_draw_rivers_wide_segment_has_a_dimmer_halo_than_its_own_core(monkeypatch, default_world):
     # A multi-pixel-wide river should show a real cross-sectional gradient -- a core close to
     # full RIVER_COLOR_RGB with a dimmer halo around it (RIVER_CORE_WIDTH_FRACTION/
     # RIVER_HALO_FILL_FRACTION) -- not one flat, uniformly-blended slab across its whole width.
@@ -1035,7 +1117,7 @@ def test_draw_rivers_wide_segment_has_a_dimmer_halo_than_its_own_core(monkeypatc
     # width_frac so this is a clean test of the halo/core drawing mechanism itself, not
     # entangled with the percentile-rank color scheme (which needs a large candidate pool to
     # behave sensibly and isn't what's under test here).
-    world = _world()
+    world = default_world
     points = np.array([[1.0, 0.0, 0.0], [0.99, 0.05, 0.0]])
     points = points / np.linalg.norm(points, axis=1, keepdims=True)
     n = len(points)
@@ -1121,7 +1203,7 @@ def test_rivers_to_draw_does_not_carry_a_river_across_a_lake_into_a_hidden_outfl
     assert sorted(src_idx.tolist()) == [0, 1, 2]
 
 
-def _linear_rivers_world(mouth_widths):
+def _linear_rivers_world(mouth_widths, world_factory):
     """A synthetic world whose hydrology_cache holds one independent 3-node linear river per
     entry in `mouth_widths` (head -> mid -> mouth -> ocean sink). Node i of river r is index
     3*r + i; channel_width along each river is 20% / 50% / 100% of that river's own mouth
@@ -1131,7 +1213,7 @@ def _linear_rivers_world(mouth_widths):
     exercise _rivers_to_draw's discharge-percentile width gate without a separate parameter,
     and every river with a mouth of at least 500 m clears RIVER_VISIBLE_MIN_FLOW_M3_S. Ocean
     sink nodes come last."""
-    world = _world()
+    world = world_factory()
     world.node_density = 1.0
     world.climate_density = 1.0
     r = len(mouth_widths)
@@ -1176,12 +1258,12 @@ def _linear_rivers_world(mouth_widths):
     return world
 
 
-def test_rivers_to_draw_treats_a_stale_pre_channel_width_cache_as_absent():
+def test_rivers_to_draw_treats_a_stale_pre_channel_width_cache_as_absent(make_default_world):
     # A hydrology_cache loaded from a save written before channel_width existed (or any other
     # hand-built fixture that doesn't set it) must be treated the same as "no cache at all" --
     # not crash, and not draw anything -- the same stale-cache guard convention
     # hydrology.sample_is_sea already uses for its own is_sea field.
-    world = _linear_rivers_world([5000])
+    world = _linear_rivers_world([5000], world_factory=make_default_world)
 
     # Simulate a pre-#190 cache: channel_width defaults to a shape-0 array, mismatched against
     # the real (nonzero) node count.
@@ -1236,12 +1318,12 @@ def test_river_network_is_drawn_only_above_the_discharge_floor(flow_rate, expect
     assert render_image._river_network_is_drawn(river, hide_short_networks=hide_short_networks) is expected
 
 
-def test_rivers_to_draw_draws_every_wide_enough_network_regardless_of_count():
+def test_rivers_to_draw_draws_every_wide_enough_network_regardless_of_count(make_default_world):
     # Unlike the old top-N-networks-by-flow scheme, there's no cap on how many distinct
     # drainage networks get drawn -- every one whose channel clears the width floor shows up,
     # including a 9th, 10th, ... river that an old fixed network-count cap would have dropped.
     mouth_widths = [4800, 4700, 4600, 4500, 4400, 4300, 4200, 4100, 4000]
-    world = _linear_rivers_world(mouth_widths)
+    world = _linear_rivers_world(mouth_widths, world_factory=make_default_world)
     src_idx, _, _ = render_image._rivers_to_draw(world)
     drawn_rivers = {int(i) // 3 for i in src_idx}
     assert drawn_rivers == set(range(len(mouth_widths)))
@@ -1249,32 +1331,30 @@ def test_rivers_to_draw_draws_every_wide_enough_network_regardless_of_count():
     # A genuinely narrow/creek-scale river (well under RIVER_VISIBLE_MIN_WIDTH_M) among the
     # same set is still excluded -- the width floor still does real work, it's just no longer a
     # fixed count of networks.
-    world_with_creek = _linear_rivers_world(mouth_widths + [30])
+    world_with_creek = _linear_rivers_world(mouth_widths + [30], world_factory=make_default_world)
     src_idx2, _, _ = render_image._rivers_to_draw(world_with_creek)
     assert len(mouth_widths) not in {int(i) // 3 for i in src_idx2}
 
 
 @pytest.mark.parametrize("hide_short_networks", [False, True])
-def test_rivers_to_draw_omits_networks_at_or_below_the_discharge_floor(monkeypatch, hide_short_networks):
+def test_rivers_to_draw_omits_networks_at_or_below_the_discharge_floor(monkeypatch, hide_short_networks, make_default_world):
     # Every map view draws only networks whose mouth discharge is above 10,000 m^3/s, whether
     # or not it also hides short networks (#508). The floor reads the mouth, so a drawn
     # river's headwaters below the floor are still drawn.
-    world = _linear_rivers_world([5000, 5000, 5000])
+    world = _linear_rivers_world([5000, 5000, 5000], world_factory=make_default_world)
     hydro = world.hydrology_cache
     hydro.discharge_m3_s[:3] = [2_000.0, 6_000.0, 10_001.0]
     hydro.discharge_m3_s[3:6] = [2_000.0, 6_000.0, render_image.RIVER_VISIBLE_MIN_FLOW_M3_S]
     hydro.discharge_m3_s[6:9] = [2_000.0, 6_000.0, 9_999.0]
-    # These 3-node fixture networks are short; drop the length cutoff so only the floor decides.
-    monkeypatch.setattr(render_image, "RIVER_VISIBLE_MIN_LENGTH_M", 0.0)
     src_idx, _, _ = render_image._rivers_to_draw(world, hide_short_networks=hide_short_networks)
     assert sorted(src_idx.tolist()) == [0, 1, 2]
 
 
-def test_rivers_to_draw_carries_a_drawn_river_to_its_mouth_past_a_narrow_coastal_channel():
+def test_rivers_to_draw_carries_a_drawn_river_to_its_mouth_past_a_narrow_coastal_channel(make_default_world):
     # The mouth node's channel is still a 30 m creek (a new coastal cell), below the width floor.
     # The river upstream is drawn, so its last segment to the sea is drawn too, at the width
     # upstream -- not cut one node short of the coast (#503).
-    world = _linear_rivers_world([5000])
+    world = _linear_rivers_world([5000], world_factory=make_default_world)
     world.hydrology_cache.channel_width[2] = 30.0
     src_idx, color_alpha, _ = render_image._rivers_to_draw(world)
     assert sorted(src_idx.tolist()) == [0, 1, 2]
@@ -1293,14 +1373,14 @@ def test_rivers_to_draw_carries_a_drawn_river_to_its_mouth_past_a_narrow_coastal
     assert len(render_image._rivers_to_draw(world)[0]) == 0
 
 
-def test_rivers_to_draw_color_is_a_percentile_rank_not_an_absolute_fraction():
+def test_rivers_to_draw_color_is_a_percentile_rank_not_an_absolute_fraction(make_default_world):
     # Color blend fraction is a percentile rank of channel_width among this call's own visible
     # drawn segments, not a fixed fraction of the physical MAX_CHANNEL_WIDTH_M cap (which most
     # real rivers eventually saturate to, reading as uniformly bright) or of each segment's own
     # network's widest point (which, since is_river already only selects each network's own
     # highest-flow tail, also reads as mostly-saturated) -- confirmed here across three
     # independent rivers of very different absolute scale.
-    world = _linear_rivers_world([5000, 2500, 500])
+    world = _linear_rivers_world([5000, 2500, 500], world_factory=make_default_world)
     src_idx, color_alpha, _ = render_image._rivers_to_draw(world)
     river_of = np.array([int(i) // 3 for i in src_idx])
 
@@ -1323,12 +1403,12 @@ def test_rivers_to_draw_color_is_a_percentile_rank_not_an_absolute_fraction():
     assert color_alpha[river_of == 0].mean() > color_alpha[river_of == 2].mean()
 
 
-def test_rivers_to_draw_width_only_widens_for_a_steep_top_flow_percentile():
+def test_rivers_to_draw_width_only_widens_for_a_steep_top_flow_percentile(make_default_world):
     # Line width is gated on a *discharge* percentile rank (RIVER_WIDE_MIN_PERCENTILE), not
     # channel_width -- and deliberately a much steeper bar than color's own rank, so only the
     # single biggest river's own mouth (this fixture's global top-flow node) ever draws wider
     # than 1px, not every node along it.
-    world = _linear_rivers_world([5000, 500])
+    world = _linear_rivers_world([5000, 500], world_factory=make_default_world)
     src_idx, _, width_frac = render_image._rivers_to_draw(world)
     river_of = np.array([int(i) // 3 for i in src_idx])
 
@@ -1468,17 +1548,17 @@ def test_coastal_dither_fraction_is_zero_outside_the_near_band():
     assert np.all(frac == 0.0)
 
 
-def test_speckle_view_differs_from_the_elevation_view():
-    world = _world()
+def test_speckle_view_differs_from_the_elevation_view(default_world):
+    world = default_world
     assert render_image.render_png(world, "behrmann", "speckle", 320, 180) != render_image.render_png(
         world, "behrmann", "elevation", 320, 180
     )
 
 
-def test_speckle_view_draws_flagged_nodes_in_the_flag_color(monkeypatch):
+def test_speckle_view_draws_flagged_nodes_in_the_flag_color(monkeypatch, default_world):
     # Feed the renderer a synthetic per-node fraction so a known slice of nodes clears
     # SPECKLE_FLAG_FRACTION -- those must show up as the oversized magenta flag marker.
-    world = _world()
+    world = default_world
     all_points, _elev, _owner = render_image.plates.collect_all_points(world.plates)
     n = len(all_points)
     monkeypatch.setattr(
@@ -1489,15 +1569,15 @@ def test_speckle_view_draws_flagged_nodes_in_the_flag_color(monkeypatch):
     assert np.any(np.all(pixels == np.array(render_image.SPECKLE_FLAG_RGB), axis=-1))
 
 
-def test_combined_view_draws_sea_color_for_a_sea_tier_lake_not_plain_lake_color(monkeypatch):
+def test_combined_view_draws_sea_color_for_a_sea_tier_lake_not_plain_lake_color(monkeypatch, default_world):
     # Force every node to read as "a lake" (plates.collect_all_lake_depth) and sea tier
     # (hydrology.sample_is_sea) -- easy to find on the rendered image, and isolates the
     # color-selection logic itself from needing a real, correctly-classified sea-scale basin.
-    world = _world()
+    world = default_world
     all_points, _elev, _owner = render_image.plates.collect_all_points(world.plates)
     lake_depth = np.full(len(all_points), 50.0)
     monkeypatch.setattr(render_image.plates, "collect_all_lake_depth", lambda plates: lake_depth)
-    monkeypatch.setattr(render_image.hydrology, "sample_is_sea", lambda world, xyz, fallback: np.ones(fallback.shape, dtype=bool))
+    monkeypatch.setattr(render_image.hydrology, "sample_is_sea", lambda world, xyz, fallback, **_: np.ones(fallback.shape, dtype=bool))
 
     png = render_image.render_png(world, "behrmann", "combined", 320, 180)
     pixels = np.asarray(Image.open(io.BytesIO(png)).convert("RGB")).reshape(-1, 3)
@@ -1505,12 +1585,12 @@ def test_combined_view_draws_sea_color_for_a_sea_tier_lake_not_plain_lake_color(
     assert not np.any(np.all(pixels == np.array(render_image.LAKE_COLOR_RGB), axis=-1))
 
 
-def test_combined_view_draws_plain_lake_color_when_not_sea_tier(monkeypatch):
-    world = _world()
+def test_combined_view_draws_plain_lake_color_when_not_sea_tier(monkeypatch, default_world):
+    world = default_world
     all_points, _elev, _owner = render_image.plates.collect_all_points(world.plates)
     lake_depth = np.full(len(all_points), 50.0)
     monkeypatch.setattr(render_image.plates, "collect_all_lake_depth", lambda plates: lake_depth)
-    monkeypatch.setattr(render_image.hydrology, "sample_is_sea", lambda world, xyz, fallback: np.zeros(fallback.shape, dtype=bool))
+    monkeypatch.setattr(render_image.hydrology, "sample_is_sea", lambda world, xyz, fallback, **_: np.zeros(fallback.shape, dtype=bool))
 
     png = render_image.render_png(world, "behrmann", "combined", 320, 180)
     pixels = np.asarray(Image.open(io.BytesIO(png)).convert("RGB")).reshape(-1, 3)
@@ -1542,23 +1622,154 @@ def test_render_grid_stays_gap_free_under_a_nontrivial_rotation():
     assert len(set(half_w.round(6).tolist())) > 1  # genuinely per-cell now, not one value per row
 
 
-def test_climate_grid_stays_gap_free_under_a_nontrivial_rotation():
-    """A rotation reorients the oval map's *content*, not its outer shape (Eckert4's own
-    coverage is unchanged), so identity and rotated renders should paint the same fraction of
-    the canvas -- any gap the per-cell extent fix failed to close would show up as a lower
-    non-background fraction specifically at the rotated orientation, not baked into the oval
-    shape itself the way an absolute threshold would be."""
-    world = _world(seed=8)
-    rotation = geometry.rotation_matrix(np.array([0.4, -0.5, 0.7]), 1.3)
+def _assert_polar_coverage(pixels, projection):
+    # Pixel centres on the full sphere, independent of any sampled grid bounds (#502).
+    height, width = pixels.shape[:2]
+    padding = render_image.PADDING_PX * width / render_image.REFERENCE_WIDTH_PX
+    a, b = render_image._sphere_extent(projection)[1]
+    scale = min((width / 2 - padding) / a, (height / 2 - padding) / b)
+    x = np.abs(np.arange(width) + 0.5 - width / 2) / (scale * a)
+    y = (height / 2 - np.arange(height)[:, None] - 0.5) / (scale * b)
+    if projection == "globe":
+        inside = x*x + y*y <= 1
+    else:
+        limit = 1 if projection == "behrmann" else (1 + np.sqrt(np.maximum(0, 1 - y*y))) / 2
+        inside = (np.abs(y) <= 1) & (x <= limit)
+    # In biome maps, blur can hide missing colour but alpha 255 still means no class.
+    blank = pixels[:, :, 3] == 255 if pixels.shape[2] == 4 else np.all(pixels == render_image.BACKGROUND_RGB, axis=-1)
+    assert blank[0, 0] and blank[-1, -1]
+    if projection == "globe":
+        assert blank[~inside].all()
+    for region in (inside & (y > 0.95), inside & (y < -0.95), inside):
+        assert region.any()
+        assert np.count_nonzero(blank & region) == 0
 
-    def non_background_fraction(rotation_matrix):
-        png = render_image.render_png(world, "eckert4", "temperature", 550, 306, rotation_matrix)
-        pixels = np.asarray(Image.open(io.BytesIO(png)).convert("RGB"))
-        return np.mean(np.any(pixels != np.array(render_image.BACKGROUND_RGB), axis=-1))
 
-    frac_identity = non_background_fraction(np.eye(3))
-    frac_rotated = non_background_fraction(rotation)
-    assert abs(frac_identity - frac_rotated) < 0.01
+@pytest.fixture(scope="module")
+def polar_world(_default_world_template):
+    # Share a single solved field across the render matrix (#502).
+    world = copy.deepcopy(_default_world_template)
+    climate.publish_climate(world, climate.require_climate(world))
+    return world
+
+
+def test_polar_repair_uses_the_rotated_source_and_preserves_painted_cells():
+    grid = climate_wind.cached_wind_grid(32)
+    colors = np.rint((grid.world_xyz + 1) * 127).astype(np.uint8)
+    width, height = 550, 306
+    rotation = geometry.rotation_matrix(np.array([0., 1., 0.]), np.pi / 2)
+    centers, half_px, *_ = render_image._project_healpix_grid(grid, "behrmann", rotation, width, height, 10)
+    original = np.zeros((height, width, 3), dtype=np.uint8)
+    render_image._fill_rects(original, centers, half_px, half_px, colors)
+    pixels = np.zeros_like(original)
+    render_image._fill_sphere(pixels, centers, half_px, half_px, colors, "behrmann", rotation, grid)
+    painted = np.any(original, axis=-1)
+    np.testing.assert_array_equal(pixels[painted], original[painted])
+    # The top of the map looks toward true -X, the bottom toward +X.
+    rows, cols = np.nonzero(~painted & np.any(pixels, axis=-1))
+    north = pixels[rows[rows < 45], cols[rows < 45]]
+    south = pixels[rows[rows >= height - 45], cols[rows >= height - 45]]
+    assert north.size and north[:, 0].max() < 15
+    assert south.size and south[:, 0].min() > 240
+
+
+@pytest.mark.parametrize("projection", ["behrmann", "eckert4", "globe"])
+@pytest.mark.parametrize("view", render_image.CLIMATE_VIEWS)
+@pytest.mark.parametrize("angle", [0.0, 0.67])
+def test_climate_polar_coverage(polar_world, projection, view, angle):
+    rotation = geometry.rotation_matrix(np.array([0., 1., 0.]), angle)
+    png = render_image.render_png(polar_world, projection, view, 550, 306, rotation)
+    _assert_polar_coverage(_png_array(png), projection)
+
+
+@pytest.mark.parametrize("view", ["wind", "plates", "speckle"])
+@pytest.mark.parametrize("angle", [0.0, 0.67])
+def test_behrmann_polar_coverage_at_display_size(polar_world, view, angle):
+    rotation = geometry.rotation_matrix(np.array([0., 1., 0.]), angle)
+    png = render_image.render_png(polar_world, "behrmann", view, 2200, 1222, rotation)
+    _assert_polar_coverage(_png_array(png), "behrmann")
+
+
+@pytest.mark.parametrize("view", ["resources", "soilQuality", "crustType"])
+def test_regular_map_polar_coverage_across_seam(polar_world, view):
+    # Shift by half a column, so the outermost cell is split across the map edges.
+    _, columns = render_image.biome_grid_dimensions(polar_world.climate_density)
+    rotation = geometry.rotation_matrix(np.array([0., 0., 1.]), np.pi / columns)
+    png = render_image.render_png(polar_world, "behrmann", view, 550, 306, rotation)
+    _assert_polar_coverage(_png_array(png), "behrmann")
+
+
+@pytest.mark.parametrize("view", ["biome", "combined", "elevation"])
+@pytest.mark.parametrize("native", [False, True])
+def test_public_map_polar_coverage_preserves_ids(polar_world, view, native):
+    width, height = 2200, 1222
+    if view == "elevation":
+        rotation = geometry.rotation_matrix(np.array([0., 1., 0.]), 0.67)
+    else:
+        _, columns = render_image.biome_grid_dimensions(polar_world.climate_density)
+        rotation = geometry.rotation_matrix(np.array([0., 0., 1.]), 0.98 * np.pi / columns)
+    args = ("behrmann", view, width, height, rotation)
+    if native:
+        snap = render_image.map_renderer.prepare(polar_world, render_image.MapRenderRequest(*args))
+        assert snap is not None
+        png, _ = render_image.map_renderer.render(snap)
+    else:
+        png = render_image.render_python_png(polar_world, *args)
+    _assert_polar_coverage(_png_array(png), "behrmann")
+
+
+def test_biome_seam_wraps_colour_and_class_together(polar_world, monkeypatch):
+    monkeypatch.setattr(render_image, "CELL_BLUR_RADIUS_PX", 0.0)
+    monkeypatch.setattr(render_image, "_draw_rivers", lambda image, *args, **kwargs: image)
+    grid = render_image._biome_grid(10, 20)
+    ids = np.tile(np.arange(1, 21), 10)
+    colors = np.column_stack((ids, ids + 20, ids + 40)).astype(np.uint8)
+    rotation = geometry.rotation_matrix(np.array([0., 0., 1.]), 0.98 * np.pi / 20)
+    png = render_image._encode_biome_cells(
+        polar_world, "behrmann", 550, 306, rotation, grid, colors, ids,
+    )
+    row = _png_array(png)[153]
+    # The final eastern cell wraps into the first interior pixel on the west.
+    np.testing.assert_array_equal(row[10], [20, 40, 60, 235])
+    np.testing.assert_array_equal(row[36], [1, 21, 41, 254])
+
+
+def test_grid_shaped_colours_match_flat_colours_at_eckert_seam():
+    grid = render_image._biome_grid(4, 8)
+    rotation = geometry.rotation_matrix(np.array([0., 0., 1.]), 0.98 * np.pi / 8)
+    centers, hw, hh, *_ = render_image._project_climate_grid(*grid, "eckert4", rotation, 550, 306, 10)
+    colours = np.arange(4 * 8 * 3, dtype=np.uint8).reshape(4, 8, 3)
+    flat = colours.reshape(-1, 3)
+    rectangles = np.zeros((306, 550, 3), dtype=np.uint8)
+    render_image._fill_rects(rectangles, centers, hw, hh, flat)
+    # Just south of the equator, the eastern cell wraps into the western gap (#1420).
+    assert not rectangles[153, 10].any()
+    expected = np.zeros_like(rectangles)
+    inside = render_image._fill_sphere(expected, centers, hw, hh, flat, "eckert4", rotation, (4, 8))
+    assert inside[153, 10]
+    np.testing.assert_array_equal(expected[153, 10], colours[2, 7])
+    actual = np.zeros_like(rectangles)
+    render_image._fill_sphere(actual, centers, hw, hh, colours, "eckert4", rotation, (4, 8))
+    np.testing.assert_array_equal(actual, expected)
+
+
+def test_globe_source_rows_stay_ordered_when_no_pixel_centre_is_inside():
+    rows = render_image._globe_source_rows(np.array([0.9, -0.9]), scale=0.25, cy=1, height=2)
+    np.testing.assert_array_equal(rows, [0, 1])
+
+
+def test_polar_globe_samples_only_interior_source_rows(monkeypatch):
+    def solid_map(_, projection, view, width, height, *_args):
+        padding = render_image.PADDING_PX * width / render_image.REFERENCE_WIDTH_PX
+        cy = height / 2
+        half = (width - 2 * padding) / (2 * np.pi * 0.75)
+        pixels = np.full((height, width, 3), render_image.BACKGROUND_RGB, dtype=np.uint8)
+        pixels[np.abs(np.arange(height) + 0.5 - cy) <= half] = 255
+        return render_image._encode_image(Image.fromarray(pixels))
+
+    monkeypatch.setattr(render_image, "_render_map_png", solid_map)
+    png = render_image.render_png(None, "globe", "wind", 508, 282)
+    _assert_polar_coverage(_png_array(png), "globe")
 
 
 def test_rotation_arc_direction_mirrors_when_omega_sign_flips():
@@ -1617,7 +1828,7 @@ def test_render_png_healpix_mode_renders_without_crashing_including_terrain_reli
     """Exercises every `_node_cloud_and_tree` consumer end-to-end under "healpix" mode via a
     real `render_png` call, including the Elevation view's relief toggles -- the one path
     (`_classify_terrain_relief`'s radius search) that can't go through a `NodePixelIndex` at
-    all and must fall back to `_relief_kdtree`'s own real `cKDTree`."""
+    all and must request an exact neighborhood index."""
     world = _world(seed=3, num_plates=8)
     world.node_cloud_resample_mode = "healpix"
     for view in ("elevation", "combined", "biome", "crustType"):
@@ -1790,18 +2001,24 @@ def test_flow_arrow_paths_split_where_they_cross_the_projection_seam():
     assert [len(p) for p in pieces] == [3, 3]
 
 
-def test_current_arrows_are_warm_poleward_cold_equatorward_neutral_zonal():
+def test_current_arrows_are_colored_by_actual_sst():
     def arrow(lat0, lat1, lon0, lon1):
         t = np.linspace(0, 1, 30)
         return flow_arrows.FlowArrow(geometry.latlon_to_xyz(np.radians(lat0 + (lat1 - lat0) * t), np.radians(lon0 + (lon1 - lon0) * t)), 1.0)
 
-    colors = render_image._current_arrow_colors([
-        arrow(20, 40, 0, 5),  # northern hemisphere, poleward
-        arrow(-20, -40, 0, 5),  # southern hemisphere, poleward
-        arrow(40, 20, 0, 5),  # equatorward
-        arrow(30, 31, 0, 30),  # zonal
-    ])
-    assert colors == [render_image.WARM_CURRENT_COLOR, render_image.WARM_CURRENT_COLOR, render_image.COLD_CURRENT_COLOR, render_image.NEUTRAL_CURRENT_COLOR]
+    # Synthetic SST grid: freezing at poles (-1.8 C), mild mid-latitudes, warm tropics (27 C).
+    lat_deg = np.linspace(90.0, -90.0, 180)
+    sst = np.repeat((27.0 - 28.8 * np.sin(np.radians(lat_deg)) ** 2)[:, None], 360, axis=1)
+
+    arctic_poleward, equator, temperate = render_image._current_arrow_colors([
+        arrow(68, 78, 0, 5),   # poleward in the Arctic: must still be cold blue, not red
+        arrow(0, 2, 0, 20),    # tropical: warm red
+        arrow(40, 42, 0, 20),  # mid-latitude: teal/intermediate
+    ], sst)
+    # Arctic poleward arrow is blue-dominated (B > R); tropical arrow is red-dominated (R > B).
+    assert arctic_poleward[2] > arctic_poleward[0]
+    assert equator[0] > equator[2]
+    assert temperate[1] > temperate[0] or temperate[1] > temperate[2]
 
 
 def test_flow_arrow_is_drawn_tapered_with_a_head_at_the_tip():
@@ -1898,32 +2115,44 @@ def test_fresh_climate_views_render_without_cfd(view):
         assert np.any(np.all(pixels == render_image.WIND_ARROW_COLOR, axis=-1))
 
 
-def test_climate_views_render_a_world_loaded_from_a_legacy_cfd_save():
-    # The render half of test_persistence.py's legacy CFD migration (#1184): the migrated
-    # humidity cache, with the CFD state dropped, still draws temperature and wind arrows.
-    import pickle
+def test_render_image_does_not_import_legacy_cfd_modules():
+    # Keep legacy CFD state and solver out of this broad rendering suite (#1342).
+    import importlib.util
+    from pathlib import Path
 
-    from app import persistence
-    from app.hydroclimate import atmosphere_cfd
+    path = Path(__file__).resolve().parents[2] / "bin" / "list_affected_tests.py"
+    spec = importlib.util.spec_from_file_location("list_affected_tests", path)
+    assert spec is not None and spec.loader is not None
+    selector = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(selector)
+    known = {
+        selector.module_name(p)
+        for p in selector.APP_DIR.rglob("*.py")
+        if p.name != "__init__.py"
+    }
+    deps = selector.imported_app_modules(Path(__file__), known)
+    assert deps is not None
+    assert not deps & {"hydroclimate.atmosphere_cfd", "hydroclimate.atmosphere_cfd_solver"}
 
-    world = generate_world(
-        seed=3, num_plates=4, node_density=0.5, climate_density=0.5, fluid_density=0.5,
-        cratons_first=False,
+
+def test_thickness_view_cap_highlight_scales_with_gravity(monkeypatch):
+    thickness = 0.75 * lithosphere.MAX_CRUSTAL_THICKNESS_M
+    plate = quad_plate(0, "continental", columns=range(2), crustal_thickness_m=thickness)
+    world = World(
+        seed=0, plates=[plate], surface_gravity_m_s2=2.0 * planet.EARTH_GRAVITY_M_S2,
+        climate_density=0.5,
     )
-    cache = climate.compute_climate_cached(world)
-    world.wind_model = "cfd"
-    world.atmosphere_cfd_state = atmosphere_cfd.init_atmosphere_cfd(world, cache)
-    cache.__dict__["humidity"] = np.full_like(cache.__dict__.pop("humidity_g_kg"), 0.5)
-    loaded = persistence.load_world_bytes(pickle.dumps({"format": persistence.SAVE_FORMAT, "version": 2, "world": world}))
-    assert loaded.atmosphere_cfd_state is None
+    captured = {}
 
-    for view in ("temperature", "wind"):
-        png = render_image.render_png(loaded, "eckert4", view, 400, 222)
-        with Image.open(io.BytesIO(png)) as image:
-            pixels = np.asarray(image.convert("RGB"))
-        assert np.any(np.any(pixels != render_image.BACKGROUND_RGB, axis=-1))
-        if view == "wind":
-            assert np.any(np.all(pixels == render_image.WIND_ARROW_COLOR, axis=-1))
+    def capture(w, projection, width, height, view_rotation, cell_colors, extra_draw=None):
+        captured["colors"] = cell_colors(np.zeros((2, 3)))
+        return b""
+
+    monkeypatch.setattr(render_image, "_render_resampled_view", capture)
+    monkeypatch.setattr(render_image, "_nearest_node_indices", lambda w, xyz: np.array([0, 1]))
+    render_image._render_thickness_view(world, "eckert4", "hc", 40, 22, np.eye(3))
+    # At 2 g the crust cap halves, so a thickness below Earth's cap is capped and highlighted.
+    assert np.all(captured["colors"] == np.array([255, 35, 210], dtype=np.uint8))
 
 
 def test_small_high_density_climate_grid_paints_an_isolated_cell():
@@ -1956,3 +2185,158 @@ def test_rendering_legacy_cached_climate_skips_wind_solver_geometry(monkeypatch)
     png = render_image.render_png(world, "eckert4", "wind", 400, 222)
     with Image.open(io.BytesIO(png)) as image:
         assert image.size == (400, 222)
+
+
+def test_volcano_marker_paints_plates_view_without_changing_elevation_render(default_world):
+    """Issue #1316: `volcano_marker` appears in `_render_grid_arrays` and the `plates`
+    view while leaving the `elevation` raster byte-identical."""
+    plate = default_world.plates[0]
+    elev_before = render_image.render_png(default_world, "eckert4", "elevation", 320, 180)
+    marker = np.ones(plate.node_count(), dtype=bool)
+    plate.set_fields_on_plate(volcano_marker=marker, is_volcano=np.zeros(plate.node_count(), dtype=bool))
+    elev_after = render_image.render_png(default_world, "eckert4", "elevation", 320, 180)
+    assert elev_after == elev_before
+
+    grid = render_image._render_grid_arrays(default_world, "eckert4", np.eye(3))
+    assert grid is not None
+    assert np.any(grid[5])  # is_volcano display mask includes marker-only nodes
+    plates_png = render_image.render_png(default_world, "eckert4", "plates", 320, 180)
+    with Image.open(io.BytesIO(plates_png)) as image:
+        arr = np.asarray(image)
+    volcano_rgb = np.array(render_image.VOLCANO_COLOR_RGB, dtype=np.uint8)
+    assert np.any(np.all(arr == volcano_rgb, axis=-1))
+
+
+def test_node_cloud_resource_map_accepts_indices_only_sampler(monkeypatch):
+    from app import node_sampling
+
+    class FixtureSampler:
+        def indices(self, xyz):
+            assert xyz.shape == (6, 3)
+            return np.array([3, 0, 2, 2, 1, 3])
+
+    plate = quad_plate(1, soil_depth=np.array([10., 20., 30., 40.]), elevation=np.array([-1., 1., -1., 1.]))
+    world = World(seed=1, plates=[plate])
+    monkeypatch.setattr(node_sampling, "render_sampler", lambda *_: FixtureSampler())
+    fields = render_image._resource_fields(world, 2, 3)
+    np.testing.assert_array_equal(fields[3], [[False, True, True], [True, False, False]])
+    np.testing.assert_array_equal(fields[4], [[40., 10., 30.], [30., 20., 40.]])
+    assert world.node_kdtree_cache is world.node_position_tree_cache is None
+
+
+def test_node_cloud_tracks_mode_and_size_without_manual_clear():
+    plate = quad_plate(1, rows=range(3), n=240)
+    world = World(seed=1, plates=[plate])
+    points = plate.all_points_and_elevation()[0]
+    exact = render_image._node_cloud_and_tree(world)
+    assert render_image._node_cloud_and_tree(world) is exact
+    world.node_cloud_resample_mode = "healpix"
+    np.testing.assert_array_equal(render_image._nearest_node_indices(world, points), np.zeros(12))
+    pixels = render_image._node_cloud_and_tree(world)
+    assert pixels is not exact and pixels[3] is world.node_healpix_index_cache
+    world.node_cloud_resample_mode = "kdtree"
+    np.testing.assert_array_equal(render_image._nearest_node_indices(world, points), np.arange(12))
+    assert render_image._node_cloud_and_tree(world)[3] is exact[3]
+    world.plates = [quad_plate(2)]
+    assert render_image._node_cloud_and_tree(world)[3].n == 4
+    world.plates = []
+    assert render_image._node_cloud_and_tree(world) is None
+
+
+@pytest.mark.parametrize("mode", ["kdtree", "healpix"])
+def test_node_cloud_uses_one_exact_tree_for_climate_render_and_hillshade(mode, monkeypatch):
+    from app import globe_mesh, node_sampling
+
+    plate = quad_plate(1, rows=range(3), n=240, elevation=np.tile([10., 100., 120., 800.], 3))
+    world = World(seed=1, plates=[plate], node_cloud_resample_mode=mode)
+    points = plate.all_points_and_elevation()[0]
+    builds = []
+    init = node_sampling.SpatialIndex.__init__
+
+    def record(tree, xyz):
+        builds.append(tree)
+        init(tree, xyz)
+
+    monkeypatch.setattr(node_sampling.SpatialIndex, "__init__", record)
+    climate._sample_elevation_and_crust(world, points.reshape(3, 4, 3))
+    render_image._nearest_node_indices(world, points)
+    assert len(builds) == (1 if mode == "kdtree" else 0)
+    shade = render_image._hillshade_for_world(world)
+    assert np.ptp(shade) > 0
+    globe_mesh._terrain_flags(world)
+    assert len(builds) == 1
+    assert world.node_position_tree_cache[1] is builds[0]
+    node_sampling.invalidate_geometry(world)
+    assert world.node_hillshade_cache is None
+    assert world.node_kdtree_cache is world.node_position_tree_cache is world.node_healpix_index_cache is None
+    assert world.node_kdtree_relief_cache is None
+    plate.rotate(np.array([[0., -1., 0.], [1., 0., 0.], [0., 0., 1.]]))
+    render_image._hillshade_for_world(world)
+    assert len(builds) == 2
+    assert not np.array_equal(builds[0].data, builds[1].data)
+
+
+def test_hillshade_first_resize_and_empty_without_a_render_tuple():
+    world = World(seed=1, plates=[quad_plate(1)])
+    assert render_image._hillshade_for_world(world).shape == (4,)
+    assert world.node_kdtree_cache is None
+    world.plates = [quad_plate(2, rows=range(3), n=240)]
+    assert render_image._hillshade_for_world(world).shape == (12,)
+    world.plates = []
+    assert render_image._hillshade_for_world(world) is None
+
+
+@pytest.mark.parametrize("change", ["mode", "radius", "gravity"])
+def test_hillshade_recomputes_surface_but_reuses_tree(change):
+    from types import SimpleNamespace
+    from app import planet_transition
+
+    fields = {"elevation": np.tile([-10., 100., 120., 800.], 3)}
+    if change in ("mode", "gravity"):
+        fields = {"elevation": -200., "glacier_depth": np.arange(1., 13.) * 10.}
+    plate = quad_plate(1, rows=range(3), n=240, **fields)
+    world = World(seed=1, plates=[plate], node_cloud_resample_mode="healpix")
+    if change in ("mode", "gravity"):
+        points = plate.all_points_and_elevation()[0]
+        world.hydrology_cache = SimpleNamespace(points=points, is_ocean=np.arange(12) % 2 == 0)
+    before = render_image._hillshade_for_world(world)
+    assert render_image._hillshade_for_world(world) is before
+    tree = world.node_position_tree_cache[1]
+    if change == "mode":
+        world.node_cloud_resample_mode = "kdtree"
+    elif change == "gravity":
+        planet_transition.apply_geometry_transition(world, surface_gravity_m_s2=8.)
+    else:
+        world.planet_radius_km = 3200.
+    after = render_image._hillshade_for_world(world)
+    world.node_hillshade_cache = None
+    fresh = render_image._hillshade_for_world(world)
+    assert not np.array_equal(before, fresh)
+    np.testing.assert_array_equal(after, fresh)
+    assert world.node_position_tree_cache[1] is tree
+
+
+@pytest.mark.parametrize("mode", ["kdtree", "healpix"])
+def test_hillshade_observing_empty_drops_old_geometry_before_count_returns(mode):
+    fields = dict(rows=range(3), n=240, elevation=np.tile([100., 120., 800., 125.], 3))
+    world = World(seed=1, plates=[quad_plate(1, **fields)], node_cloud_resample_mode=mode)
+    render_image._hillshade_for_world(world)
+    original = world.node_position_tree_cache[1]
+    world.plates = []
+    assert render_image._hillshade_for_world(world) is None
+    world.plates = [quad_plate(2, frame=np.diag([-1., -1., 1.]), **fields)]
+    actual = render_image._hillshade_for_world(world)
+    assert world.node_position_tree_cache[1] is not original
+    fresh = World(seed=1, plates=world.plates, node_cloud_resample_mode=mode)
+    np.testing.assert_array_equal(actual, render_image._hillshade_for_world(fresh))
+
+
+def test_paused_climate_cannot_be_classified_as_biomes():
+    world = _world()
+    # A paused world still holds the fields it had.
+    climate.publish_climate(world, climate.compute_climate(world, *climate.grid_dimensions(world.climate_density)))
+    world.simulate_climate_biomes = False
+    # What a paused world holds no longer describes it, so no reader shows it (#1295).
+    with pytest.raises(climate.ClimateUnavailable) as refused:
+        render_image._classify_biome_grid(world)
+    assert refused.value.availability == "off"

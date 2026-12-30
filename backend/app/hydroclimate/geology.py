@@ -17,7 +17,8 @@ real petroleum source rocks. Nutrient input is boosted near a river mouth using 
 discharge recorded at the ocean target node -- an ocean node a river empties into already tells
 this module "land-derived nutrient runoff reaches the sea here," no separate river-mouth search
 needed. Also monotonic, gated to shelf water via the same shelf-distance concept
-bathymetry.py already established (`bathymetry.SHELF_RANGE_RAD`).
+bathymetry.py already established (`bathymetry.SHELF_RANGE_KM` converted to an angle at the
+world's own radius, so the physical shelf stays 200 km wide on any planet).
 
 **Minerals** come from volcanism -- grown directly inside volcanism.apply_volcanic_activity's
 own eruption roll (see that module), not here. This module only *reads* mineral_deposit_m back,
@@ -43,23 +44,22 @@ The richest soil needs *both* high mineral and high organic content at once: the
 map view (render_image.py) scores fertility as `sqrt(mineral * organic)`, which rewards having
 both far more than either alone.
 
-Runs every step, right after erosion.py/bathymetry.py/volcanism.py in world.step_world, reusing
-World.hydrology_cache (populated by erosion.apply_erosion, called first) and the ErosionResult
-that same call returns -- rather than recomputing climate or flow routing a second time. Its own
-node ordering comes directly from `World.hydrology_cache.plates_in_order`, the exact plate list
-(each plate's own node order, via Plate.collect) that produced hydro's own flat arrays, so
-there's no separate gather to keep in sync with it.
+The step driver pairs erosion with its routing before volcanism and passes those
+inputs here afterwards. Resource formation writes to the same plates in routing
+order, using the current distance to land for the shelf boundary.
 """
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 import numpy as np
 
-from .. import trace
-from . import biomes, hydrology
-from .bathymetry import SHELF_RANGE_RAD
+from .. import planet, trace
+from . import biomes
+from .hydrology_routing import flow_accum_mm_yr_to_discharge_m3_s
+from .bathymetry import SHELF_RANGE_KM
 from ..noise import SphereNoise
 from ..plates import (
     Plate,
@@ -73,6 +73,7 @@ from ..plates import (
 
 if TYPE_CHECKING:
     from .erosion import ErosionResult
+    from .hydrology import HydrologyFields
     from ..world import World
 
 # Coal: Carboniferous Forest (warm tropical swamp) accumulates several times faster than plain
@@ -91,7 +92,7 @@ MAX_COAL_DEPOSIT_M = 50.0
 # density) as a physical discharge threshold for the river-mouth boost.
 OIL_GAS_BASE_RATE_M_PER_MYR = 0.02
 OIL_GAS_RIVER_BOOST_RATE_M_PER_MYR = 0.3
-OIL_GAS_RIVER_REFERENCE_M3_S = float(hydrology.flow_accum_mm_yr_to_discharge_m3_s(5.0))
+OIL_GAS_RIVER_REFERENCE_M3_S = float(flow_accum_mm_yr_to_discharge_m3_s(5.0))
 MAX_OIL_GAS_DEPOSIT_M = 30.0
 
 # Soil formation/loss. WEATHERING_TO_REGOLITH is the fraction of this step's weathering erosion
@@ -146,23 +147,40 @@ INITIAL_SOIL_MAX_DEPTH_M = 8.0
 INITIAL_SOIL_NOISE_AMPLITUDE = 0.3
 
 
+@dataclass(frozen=True)
+class ResourceFormationInputs:
+    """Borrow one step's aligned arrays read-only until resource write-back (#1371).
+    The plates themselves stay live. Each (N,) field and each row of neighbor_idx
+    follows their concatenated node order.
+    """
+
+    erosion: ErosionResult
+    plates_in_order: list[Plate]
+    is_ocean: np.ndarray
+    neighbor_idx: np.ndarray
+    discharge_m3_s: np.ndarray
+
+    @classmethod
+    def from_step(
+        cls, erosion: ErosionResult | None, hydro: HydrologyFields | None,
+    ) -> ResourceFormationInputs | None:
+        if erosion is None or hydro is None or not len(erosion.points):
+            return None
+        discharge = hydro.discharge_m3_s
+        if discharge is None or len(discharge) != len(hydro.is_ocean):
+            # Older routing records only have deposited water at the river mouth.
+            discharge = flow_accum_mm_yr_to_discharge_m3_s(hydro.water_deposited)
+        return cls(erosion, hydro.plates_in_order, hydro.is_ocean, hydro.neighbor_idx, discharge)
+
+
 @trace.traced("Forming natural resources", trace.SURFACE, user=True)
-def apply_resource_formation(world: "World", years: float, erosion_result: "ErosionResult") -> None:
-    """Grows/relaxes soil_depth/soil_mineral_content/soil_organic_content and accumulates
-    coal_deposit_m/oil_gas_deposit_m for every plate's elevation nodes, from this step's already
-    -computed erosion terms (`erosion_result`) and flow routing (`world.hydrology_cache`) --
-    see module docstring for the formulas and reasoning. Mutates world.plates' line soil/
-    resource fields in place; never touches node positions, line topology, or elevation, so
-    this can't interact with line regularization, point reassignment, or erosion/bathymetry at
-    all. A no-op if `world.hydrology_cache` hasn't been populated yet (mirrors erosion.py's own
-    empty-world early return -- see World.hydrology_cache)."""
-    hydro = world.hydrology_cache
-    if hydro is None:
+def apply_resource_formation(world: World, years: float, inputs: ResourceFormationInputs | None) -> None:
+    """Update soil, coal and oil/gas on the supplied plates. Skip steps without routing."""
+    if inputs is None:
         return
-    plates_in_order = hydro.plates_in_order
+    erosion_result = inputs.erosion
+    plates_in_order = inputs.plates_in_order
     n = len(erosion_result.points)
-    if n == 0:
-        return
 
     prior_soil_depth = collect_all_soil_depth(plates_in_order)
     prior_soil_mineral_content = collect_all_soil_mineral_content(plates_in_order)
@@ -171,7 +189,7 @@ def apply_resource_formation(world: "World", years: float, erosion_result: "Eros
     prior_oil_gas_deposit_m = collect_all_oil_gas_deposit(plates_in_order)
     prior_mineral_deposit_m = collect_all_mineral_deposit(plates_in_order)
 
-    is_ocean = hydro.is_ocean
+    is_ocean = inputs.is_ocean
     is_land = ~is_ocean
     dt_myr = years / 1_000_000.0
 
@@ -185,12 +203,9 @@ def apply_resource_formation(world: "World", years: float, erosion_result: "Eros
 
     # --- Oil & gas (ocean, monotonic), gated to shelf water and boosted near a river mouth ---
     dist_to_land = world.distance_from_land_approx(erosion_result.points)
-    is_shelf = is_ocean & (dist_to_land <= SHELF_RANGE_RAD)
-    discharge_m3_s = hydro.discharge_m3_s
-    if discharge_m3_s is None or len(discharge_m3_s) != len(is_ocean):
-        # Pre-step-1 caches and hand-built internal fixtures have only legacy deposited water.
-        discharge_m3_s = hydrology.flow_accum_mm_yr_to_discharge_m3_s(hydro.water_deposited)
-    river_boost = np.clip(discharge_m3_s / OIL_GAS_RIVER_REFERENCE_M3_S, 0.0, 1.0)
+    shelf_range_rad = SHELF_RANGE_KM / planet.radius_km(world)
+    is_shelf = is_ocean & (dist_to_land <= shelf_range_rad)
+    river_boost = np.clip(inputs.discharge_m3_s / OIL_GAS_RIVER_REFERENCE_M3_S, 0.0, 1.0)
     oil_gas_rate = np.where(is_shelf, OIL_GAS_BASE_RATE_M_PER_MYR + OIL_GAS_RIVER_BOOST_RATE_M_PER_MYR * river_boost, 0.0)
     new_oil_gas_deposit_m = np.clip(prior_oil_gas_deposit_m + oil_gas_rate * dt_myr, 0.0, MAX_OIL_GAS_DEPOSIT_M)
 
@@ -203,10 +218,15 @@ def apply_resource_formation(world: "World", years: float, erosion_result: "Eros
     )
     # --- Riparian vegetation boost (see RIPARIAN_* above) ---
     is_depositing = erosion_result.is_river_depositing
-    neighbor_idx = hydro.neighbor_idx
+    neighbor_idx = inputs.neighbor_idx
     on_bank = np.any(is_depositing[neighbor_idx], axis=1) if neighbor_idx.shape[1] > 0 else np.zeros(n, dtype=bool)
     riparian_strength = np.where(is_depositing, 1.0, np.where(on_bank, RIPARIAN_NEIGHBOR_FRACTION, 0.0))
     productivity = np.clip(productivity + RIPARIAN_PRODUCTIVITY_BOOST * np.where(is_land, riparian_strength, 0.0), 0.0, 1.0)
+    # Apply the annual-mean PAR × CO2 productivity modifier strictly AFTER the existing clip
+    # so unsaturated and saturated nodes both respond (#1286 plan v2 §2.4).
+    prod_mod = planet.vegetation_productivity_factor(world).multiplier
+    if prod_mod != 1.0:
+        productivity = np.clip(productivity * prod_mod, 0.0, 1.0)
     soil_gain = SOIL_WEATHERING_TO_REGOLITH * erosion_result.weathering + SOIL_ORGANIC_RATE_M_PER_MYR * productivity * dt_myr
     deposition_gain = SOIL_DEPOSITION_FRACTION * erosion_result.sediment_deposited
     soil_loss = SOIL_STRIP_FRACTION * (erosion_result.rain + erosion_result.river)

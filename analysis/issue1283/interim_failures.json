@@ -1,0 +1,347 @@
+{
+  "rfc": "0025",
+  "gate": "G3/G4/G7",
+  "status": "interim",
+  "recorded": "2026-12-25",
+  "commit": "d9ff10bd6e11b04ee4e2f69acd3fafb8b760feda",
+  "note": "Gate jobs were stopped before eval20/heldout G7 and G3 heldout completed. This is an interim snapshot only; gates will be revisited after #1321 and rerun on current main.",
+  "failure_classes": {
+    "transient_shoreline_inventory": {
+      "issue": 1321,
+      "status": "open",
+      "affected": "G7 fine/coarse intermediate shoreline_matches_budget; one G3 multi-Myr row; final ledgers pass"
+    },
+    "land_fraction_small_denominator": {
+      "issue": null,
+      "status": "owner-approved criterion",
+      "detail": "G3 step-size accepts land_fraction relative <=10% or absolute <=0.002 (0.002 is >3x max observed failing absolute 0.000455)"
+    },
+    "controls_snapshot_runtime": {
+      "issue": null,
+      "status": "owner-accepted",
+      "detail": "G4 eval20 animation controls snapshot 1.312x (~8 microsecond absolute difference) accepted"
+    },
+    "save_size_growth": {
+      "issue": null,
+      "status": "not RFC 0025",
+      "detail": "Post-RFC 0023/current-main one-world baseline 46.09 MB exceeds RFC 0025 branch 44.28 MB; old b9999c45 baseline 28.57 MB"
+    }
+  },
+  "g3_step_size_eval20": {
+    "rows": 20,
+    "pass": true,
+    "owner_criterion": {
+      "land_fraction_absolute_limit": 0.002,
+      "relative_limit": 0.1,
+      "issue": 1283,
+      "date": "2026-12-25"
+    }
+  },
+  "g3_heldout": {
+    "rows_completed": 18,
+    "rows_planned": 20,
+    "land_fraction_owner_tolerance_rows": 2,
+    "other_row_failures": 0
+  },
+  "g3_multimyr_eval20": {
+    "rows": 20,
+    "pass": false,
+    "failures": [
+      {
+        "seed": 779928411,
+        "case": "slow_day_large_moon_long_year",
+        "age_myr": 200.0,
+        "density": 1.0,
+        "failed": "intermediate shoreline_matches_budget",
+        "max_shoreline_residual_relative": 0.003449591125288385
+      }
+    ]
+  },
+  "g4_eval20": {
+    "pass": false,
+    "checks": {
+      "matched_default_cohort": true,
+      "defaults_density_1_within_budget": true,
+      "defaults_density_4_within_budget": true,
+      "active_density_1_within_1_15x_same_seed_default": true,
+      "active_density_4_within_1_15x_same_seed_default": true,
+      "active_cohort_present": true,
+      "active_pairs_complete": true,
+      "animation_controls_snapshot_within_1_15x_default": false,
+      "no_new_persistent_arrays": true,
+      "start_ages_and_densities_match": true,
+      "save_size_increase_negligible": false
+    },
+    "rows": [
+      {
+        "kind": "defaults",
+        "climate_density": 1.0,
+        "baseline_median_seconds": 0.6222927915223408,
+        "current_median_seconds": 0.689068979525473,
+        "ratio": 1.107306703392425,
+        "baseline_relative_iqr": 0.07025826408452393,
+        "current_relative_iqr": 0.08577454147565995,
+        "tolerance": 0.25732362442697987,
+        "pass": true
+      },
+      {
+        "kind": "defaults",
+        "climate_density": 4.0,
+        "baseline_median_seconds": 0.8778437704895623,
+        "current_median_seconds": 0.9452947085374035,
+        "ratio": 1.0768370640828546,
+        "baseline_relative_iqr": 0.0560409511292857,
+        "current_relative_iqr": 0.05800500687793232,
+        "tolerance": 0.17401502063379698,
+        "pass": true
+      },
+      {
+        "kind": "animation-frame-controls-snapshot",
+        "baseline_default_median_seconds": 2.5458517484366894e-05,
+        "current_active_median_seconds": 3.339600516483188e-05,
+        "active_over_default_ratio": 1.3117812215632387,
+        "gate_ratio": 1.15,
+        "pass": false
+      }
+    ]
+  },
+  "g7": {
+    "eval20": {
+      "rows_completed": 47,
+      "rows_planned": 60,
+      "rows_pass": 36,
+      "failure_categories": {
+        "fine_shoreline": 11
+      },
+      "failures": [
+        {
+          "key": "small_high_g:3:50511259",
+          "seed": 50511259,
+          "age_myr": 30.0,
+          "density": 1.0,
+          "failure": "fine_shoreline",
+          "max_fine_shoreline_relative": 3.879548969546085e-05,
+          "max_coarse_shoreline_relative": 1.471867163615677e-08
+        },
+        {
+          "key": "earth_control:3:50511259",
+          "seed": 50511259,
+          "age_myr": 30.0,
+          "density": 1.0,
+          "failure": "fine_shoreline",
+          "max_fine_shoreline_relative": 0.001688867630005614,
+          "max_coarse_shoreline_relative": 7.866246343833184e-09
+        },
+        {
+          "key": "small_high_g:7:1391317374",
+          "seed": 1391317374,
+          "age_myr": 30.0,
+          "density": 1.0,
+          "failure": "fine_shoreline",
+          "max_fine_shoreline_relative": 0.0018970774490933604,
+          "max_coarse_shoreline_relative": 9.826551033239105e-09
+        },
+        {
+          "key": "small_high_g:16:50511259",
+          "seed": 50511259,
+          "age_myr": 200.0,
+          "density": 1.0,
+          "failure": "fine_shoreline",
+          "max_fine_shoreline_relative": 0.00037444544296472496,
+          "max_coarse_shoreline_relative": 1.229840790906725e-08
+        },
+        {
+          "key": "small_high_g:18:162868850",
+          "seed": 162868850,
+          "age_myr": 200.0,
+          "density": 1.0,
+          "failure": "fine_shoreline",
+          "max_fine_shoreline_relative": 0.03106998600273598,
+          "max_coarse_shoreline_relative": 1.208732611580374e-08
+        },
+        {
+          "key": "earth_control:18:162868850",
+          "seed": 162868850,
+          "age_myr": 200.0,
+          "density": 1.0,
+          "failure": "fine_shoreline",
+          "max_fine_shoreline_relative": 0.0001332217529784385,
+          "max_coarse_shoreline_relative": 1.0478771850596344e-08
+        },
+        {
+          "key": "small_high_g:1:780323822",
+          "seed": 780323822,
+          "age_myr": 0.0,
+          "density": 1.0,
+          "failure": "fine_shoreline",
+          "max_fine_shoreline_relative": 6.28809865308202e-05,
+          "max_coarse_shoreline_relative": 8.272602047976773e-09
+        },
+        {
+          "key": "small_high_g:6:718682726",
+          "seed": 718682726,
+          "age_myr": 30.0,
+          "density": 1.0,
+          "failure": "fine_shoreline",
+          "max_fine_shoreline_relative": 0.03298003540413005,
+          "max_coarse_shoreline_relative": 1.2065140264866573e-08
+        },
+        {
+          "key": "large_low_g:6:718682726",
+          "seed": 718682726,
+          "age_myr": 30.0,
+          "density": 1.0,
+          "failure": "fine_shoreline",
+          "max_fine_shoreline_relative": 1.9615053596179284e-05,
+          "max_coarse_shoreline_relative": 9.820866273169703e-09
+        },
+        {
+          "key": "small_high_g:11:1868429209",
+          "seed": 1868429209,
+          "age_myr": 30.0,
+          "density": 4.0,
+          "failure": "fine_shoreline",
+          "max_fine_shoreline_relative": 0.00015084712987501505,
+          "max_coarse_shoreline_relative": 3.6635733605443283e-09
+        },
+        {
+          "key": "small_high_g:12:1866315979",
+          "seed": 1866315979,
+          "age_myr": 30.0,
+          "density": 4.0,
+          "failure": "fine_shoreline",
+          "max_fine_shoreline_relative": 7.415620157219154e-05,
+          "max_coarse_shoreline_relative": 3.0789899422190304e-09
+        }
+      ]
+    },
+    "heldout": {
+      "rows_completed": 38,
+      "rows_planned": 60,
+      "rows_pass": 25,
+      "failure_categories": {
+        "fine_shoreline": 12,
+        "coarse_shoreline": 1
+      },
+      "failures": [
+        {
+          "key": "small_high_g:0:62943655",
+          "seed": 62943655,
+          "age_myr": 0.0,
+          "density": 1.0,
+          "failure": "fine_shoreline",
+          "max_fine_shoreline_relative": 4.1241697913592566e-05,
+          "max_coarse_shoreline_relative": 8.657574591159734e-09
+        },
+        {
+          "key": "small_high_g:6:1005701887",
+          "seed": 1005701887,
+          "age_myr": 30.0,
+          "density": 1.0,
+          "failure": "fine_shoreline",
+          "max_fine_shoreline_relative": 0.0001942891140714022,
+          "max_coarse_shoreline_relative": 9.351025245714865e-09
+        },
+        {
+          "key": "small_high_g:8:466706123",
+          "seed": 466706123,
+          "age_myr": 30.0,
+          "density": 1.0,
+          "failure": "fine_shoreline",
+          "max_fine_shoreline_relative": 0.0045622009318609,
+          "max_coarse_shoreline_relative": 8.927777958337106e-09
+        },
+        {
+          "key": "large_low_g:1:14229705",
+          "seed": 14229705,
+          "age_myr": 0.0,
+          "density": 1.0,
+          "failure": "fine_shoreline",
+          "max_fine_shoreline_relative": 0.0003672961369847095,
+          "max_coarse_shoreline_relative": 6.893417229064175e-09
+        },
+        {
+          "key": "large_low_g:3:2035721441",
+          "seed": 2035721441,
+          "age_myr": 30.0,
+          "density": 1.0,
+          "failure": "fine_shoreline",
+          "max_fine_shoreline_relative": 0.0003940615109733379,
+          "max_coarse_shoreline_relative": 1.2477707184106011e-08
+        },
+        {
+          "key": "large_low_g:4:1851838656",
+          "seed": 1851838656,
+          "age_myr": 30.0,
+          "density": 1.0,
+          "failure": "fine_shoreline",
+          "max_fine_shoreline_relative": 9.376937143306249e-05,
+          "max_coarse_shoreline_relative": 8.3002747872192e-09
+        },
+        {
+          "key": "earth_control:4:1851838656",
+          "seed": 1851838656,
+          "age_myr": 30.0,
+          "density": 1.0,
+          "failure": "fine_shoreline",
+          "max_fine_shoreline_relative": 0.0025196636627312138,
+          "max_coarse_shoreline_relative": 1.1454375663456306e-08
+        },
+        {
+          "key": "earth_control:5:359782243",
+          "seed": 359782243,
+          "age_myr": 30.0,
+          "density": 1.0,
+          "failure": "fine_shoreline",
+          "max_fine_shoreline_relative": 9.619117095365145e-05,
+          "max_coarse_shoreline_relative": 1.0258978353811835e-08
+        },
+        {
+          "key": "small_high_g:5:359782243",
+          "seed": 359782243,
+          "age_myr": 30.0,
+          "density": 1.0,
+          "failure": "fine_shoreline",
+          "max_fine_shoreline_relative": 0.00537718750973686,
+          "max_coarse_shoreline_relative": 1.0094400977265697e-08
+        },
+        {
+          "key": "small_high_g:7:1636802431",
+          "seed": 1636802431,
+          "age_myr": 30.0,
+          "density": 1.0,
+          "failure": "fine_shoreline",
+          "max_fine_shoreline_relative": 0.000944520654286693,
+          "max_coarse_shoreline_relative": 9.024272107780015e-09
+        },
+        {
+          "key": "large_low_g:16:2035721441",
+          "seed": 2035721441,
+          "age_myr": 200.0,
+          "density": 1.0,
+          "failure": "fine_shoreline",
+          "max_fine_shoreline_relative": 9.087484040626832e-05,
+          "max_coarse_shoreline_relative": 1.1670672142718717e-08
+        },
+        {
+          "key": "earth_control:17:1851838656",
+          "seed": 1851838656,
+          "age_myr": 200.0,
+          "density": 1.0,
+          "failure": "coarse_shoreline",
+          "max_fine_shoreline_relative": 1.1660955800243648e-08,
+          "max_coarse_shoreline_relative": 0.00048665291702525924
+        },
+        {
+          "key": "small_high_g:17:1851838656",
+          "seed": 1851838656,
+          "age_myr": 200.0,
+          "density": 1.0,
+          "failure": "fine_shoreline",
+          "max_fine_shoreline_relative": 3.7810555410141176e-06,
+          "max_coarse_shoreline_relative": 9.90188755718849e-09
+        }
+      ]
+    }
+  }
+}

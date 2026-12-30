@@ -31,7 +31,7 @@ use crate::render::projection::{
 };
 use crate::render::raster::{
     crop_even_rgb24, draw_rivers_rgb, elevation_colors_float, elevation_colors_u8, encode_png_rgb,
-    encode_png_rgba, fill_rects_generic, fill_rects_rgb, fill_rects_rgb_and_alpha,
+    encode_png_rgba, fill_gaps, fill_rects_generic, fill_rects_rgb_and_alpha,
     gaussian_blur_rgb, globe_source_size, resample_globe_rgb, resample_globe_rgba, RiverSegments,
     BACKGROUND_RGB, CELL_BLUR_RADIUS_PX, CELL_OVERLAP_FACTOR, ELEVATION_STOP_E,
     ELEVATION_STOP_RGB, GLACIER_COLOR_RGB, LAKE_COLOR_RGB, MOUNTAIN_OVERLAY_RGB,
@@ -55,10 +55,15 @@ const HILLSHADE_STRENGTH: f64 = 0.85;
 const HILLSHADE_MIN_MULT: f64 = 0.45;
 const HILLSHADE_MAX_MULT: f64 = 1.5;
 
-static RENDER_POOL: OnceLock<(usize, rayon::ThreadPool)> = OnceLock::new();
+// In explicit mode all par_iter and join calls use the simulation's global
+// Rayon pool. Automatic mode retains the small independent render pool (#1409).
+static RENDER_POOL: OnceLock<Option<rayon::ThreadPool>> = OnceLock::new();
 
-fn render_pool() -> &'static (usize, rayon::ThreadPool) {
+fn render_pool() -> Option<&'static rayon::ThreadPool> {
     RENDER_POOL.get_or_init(|| {
+        if std::env::var("MANTLE_BLOOM_THREADS").is_ok_and(|s| s != "auto") {
+            return None;
+        }
         let threads = std::env::var("MANTLE_BLOOM_RENDER_THREADS")
             .ok()
             .and_then(|s| s.parse::<usize>().ok())
@@ -74,13 +79,23 @@ fn render_pool() -> &'static (usize, rayon::ThreadPool) {
             .thread_name(|i| format!("mb-render-{i}"))
             .build()
             .expect("failed to build dedicated render ThreadPool");
-        (threads, pool)
-    })
+        Some(pool)
+    }).as_ref()
+}
+
+fn render_task<T: Send>(work: impl FnOnce() -> T + Send) -> T {
+    match render_pool() {
+        Some(pool) => pool.install(work),
+        None => work(),
+    }
 }
 
 #[pyfunction]
 pub fn render_pool_threads() -> usize {
-    render_pool().0
+    render_pool().map_or_else(
+        crate::compute_threads::simulation_pool_threads,
+        rayon::ThreadPool::current_num_threads,
+    )
 }
 
 #[pyfunction]
@@ -88,7 +103,7 @@ pub fn grid_edt(py: Python<'_>, mask: PyReadonlyArray2<'_, bool>) -> PyResult<Py
     let view = mask.as_array();
     let (h, w) = (view.nrows(), view.ncols());
     let flat: Vec<bool> = view.iter().copied().collect();
-    let dist = py.detach(|| render_pool().1.install(|| biomes::edt_2d_bool(&flat, h, w)));
+    let dist = py.detach(|| render_task(|| biomes::edt_2d_bool(&flat, h, w)));
     let arr = PyArray2::from_vec2(
         py,
         &dist.chunks(w).map(|c| c.to_vec()).collect::<Vec<_>>(),
@@ -105,6 +120,9 @@ pub fn grid_edt(py: Python<'_>, mask: PyReadonlyArray2<'_, bool>) -> PyResult<Py
     axial_tilt_deg,
     has_sea_ice=None,
     sea_ice_weight=None,
+    pressure_factor=1.0,
+    year_factor=1.0,
+    planet_radius_km=6371.0,
 ))]
 pub fn smooth_biome_field_blend_rs(
     py: Python<'_>,
@@ -115,6 +133,9 @@ pub fn smooth_biome_field_blend_rs(
     axial_tilt_deg: f64,
     has_sea_ice: Option<PyReadonlyArray2<'_, bool>>,
     sea_ice_weight: Option<PyReadonlyArray2<'_, f64>>,
+    pressure_factor: f64,
+    year_factor: f64,
+    planet_radius_km: f64,
 ) -> PyResult<(Py<PyArray2<i64>>, Py<PyArray2<f64>>, Py<PyArray2<i64>>)> {
     let t_arr = temperature_c.as_array();
     let (h, w) = (t_arr.nrows(), t_arr.ncols());
@@ -125,6 +146,12 @@ pub fn smooth_biome_field_blend_rs(
     let ice_vec: Option<Vec<bool>> = has_sea_ice.map(|a| a.as_array().iter().copied().collect());
     let sw_vec: Option<Vec<f64>> = sea_ice_weight.map(|a| a.as_array().iter().copied().collect());
 
+    if !pressure_factor.is_finite() || pressure_factor <= 0.0 || !year_factor.is_finite() || year_factor <= 0.0 {
+        return Err(PyValueError::new_err("biome forcing factors must be finite and positive"));
+    }
+    if !planet_radius_km.is_finite() || planet_radius_km <= 0.0 {
+        return Err(PyValueError::new_err("planet_radius_km must be finite and positive"));
+    }
     if lat_vec.len() != h || p_vec.len() != h * w || o_vec.len() != h * w {
         return Err(PyValueError::new_err("shape mismatch in smooth_biome_field_blend_rs"));
     }
@@ -144,7 +171,7 @@ pub fn smooth_biome_field_blend_rs(
     }
 
     let (ids, shares, runner_ups) = py.detach(|| {
-        render_pool().1.install(|| {
+        render_task(|| {
             smooth_biome_field_blend_core(
                 &t_vec,
                 &p_vec,
@@ -155,6 +182,8 @@ pub fn smooth_biome_field_blend_rs(
                 axial_tilt_deg,
                 ice_vec.as_deref(),
                 sw_vec.as_deref(),
+                pressure_factor * year_factor,
+                planet_radius_km,
             )
         })
     });
@@ -191,9 +220,7 @@ pub fn biome_relative_shade_factor_rs(
         return Err(PyValueError::new_err("biome_ids and elevation_m length mismatch"));
     }
     let out = py.detach(|| {
-        render_pool()
-            .1
-            .install(|| biome_relative_shade_factor_i64(&ids, &elev))
+        render_task(|| biome_relative_shade_factor_i64(&ids, &elev))
     });
     Ok(PyArray1::from_vec(py, out).unbind())
 }
@@ -600,7 +627,7 @@ fn package_outputs(
     let png_bytes = if want_png {
         let data = py
             .detach(|| {
-                render_pool().1.install(|| match alpha {
+                render_task(|| match alpha {
                     Some(a) => encode_png_rgba(rgb, a, width, height),
                     None => encode_png_rgb(rgb, width, height),
                 })
@@ -635,6 +662,7 @@ fn package_outputs(
     grid_h,
     grid_w,
     sea_level_m,
+    planet_radius_km,
     axial_tilt_deg,
     solar_multiplier,
     smooth_sea_ice,
@@ -668,6 +696,12 @@ fn package_outputs(
     want_png,
     want_rgb,
     stroke_scale_override=1.0,
+    radiative_factor=None,
+    pressure_factor=1.0,
+    year_factor_land=1.0,
+    year_factor_ocean=1.0,
+    ice_contrast=1.0,
+    year_length_earth_years=1.0,
 ))]
 #[allow(clippy::too_many_arguments)]
 pub fn render_biome_or_combined(
@@ -680,6 +714,7 @@ pub fn render_biome_or_combined(
     grid_h: usize,
     grid_w: usize,
     sea_level_m: f64,
+    planet_radius_km: f64,
     axial_tilt_deg: f64,
     solar_multiplier: f64,
     smooth_sea_ice: bool,
@@ -713,7 +748,34 @@ pub fn render_biome_or_combined(
     want_png: bool,
     want_rgb: bool,
     stroke_scale_override: f64,
+    radiative_factor: Option<f64>,
+    pressure_factor: f64,
+    year_factor_land: f64,
+    year_factor_ocean: f64,
+    ice_contrast: f64,
+    year_length_earth_years: f64,
 ) -> PyResult<(Option<Py<PyBytes>>, Option<Py<PyArray3<u8>>>)> {
+    let radiative_factor = match radiative_factor {
+        Some(value) => value,
+        None if solar_multiplier == 1.0 => 1.0,
+        None => {
+            return Err(PyValueError::new_err(
+                "radiative_factor is required for non-default solar_multiplier",
+            ))
+        }
+    };
+    if !radiative_factor.is_finite() || radiative_factor <= 0.0
+        || !pressure_factor.is_finite() || pressure_factor <= 0.0
+        || !year_factor_land.is_finite() || year_factor_land <= 0.0
+        || !year_factor_ocean.is_finite() || year_factor_ocean <= 0.0
+        || !ice_contrast.is_finite() || ice_contrast < 0.0
+        || !year_length_earth_years.is_finite() || year_length_earth_years <= 0.0
+    {
+        return Err(PyValueError::new_err("render forcing factors must be finite and positive"));
+    }
+    if !planet_radius_km.is_finite() || planet_radius_km <= 0.0 {
+        return Err(PyValueError::new_err("planet_radius_km must be finite and positive"));
+    }
     let is_combined = match view {
         "combined" => true,
         "biome" => false,
@@ -779,7 +841,7 @@ pub fn render_biome_or_combined(
     )?;
 
     let (out_rgb, out_alpha) = py.detach(|| {
-        render_pool().1.install(|| {
+        render_task(|| {
             let (render_proj, map_w, map_h, stroke_mult) = if req_proj == Projection::Globe {
                 let (mw, mh) = globe_source_size(width, height);
                 let cos_phi0 = BEHRMANN_STANDARD_PARALLEL.cos();
@@ -835,7 +897,11 @@ pub fn render_biome_or_combined(
                             c_sst[r * clim_w + c],
                             clat,
                             axial_tilt_deg,
-                            solar_multiplier,
+                            radiative_factor,
+                            pressure_factor,
+                            year_factor_ocean,
+                            ice_contrast,
+                            year_length_earth_years,
                             true,
                         );
                         g.push((
@@ -921,13 +987,14 @@ pub fn render_biome_or_combined(
                         } else {
                             let water_elev = bed_m + l_depth + l_cap;
                             let base_elev = c_elev.as_ref().map_or(0.0, |ce| ce[cflat]);
-                            let temp = c_air[cflat] - 6.5 * (water_elev - base_elev) / 1000.0;
+                            let temp = c_air[cflat] - crate::climate::LAPSE_RATE_C_PER_KM * (water_elev - base_elev) / 1000.0;
                             let cont = clim_cont.as_ref().map_or(0.0, |cc| cc[cflat]);
                             let amp = seasonal_temp_amplitude(
                                 c_lat[crow],
                                 cont,
                                 axial_tilt_deg,
                                 Some(bed_m - sea_level_m),
+                                pressure_factor * year_factor_land,
                             );
                             seasonal_fraction_above_scalar(temp, amp, 0.0) == 0.0
                         };
@@ -939,7 +1006,11 @@ pub fn render_biome_or_combined(
                                 ocean_t,
                                 lat_d,
                                 axial_tilt_deg,
-                                solar_multiplier,
+                                radiative_factor,
+                                pressure_factor,
+                                year_factor_ocean,
+                                ice_contrast,
+                                year_length_earth_years,
                                 ocean_water,
                             )
                         } else {
@@ -952,7 +1023,7 @@ pub fn render_biome_or_combined(
                             }
                         };
 
-                        let glacier_air = air_t - 6.5 * g_depth / 1000.0;
+                        let glacier_air = air_t - crate::climate::LAPSE_RATE_C_PER_KM * g_depth / 1000.0;
                         let open_surf = if is_ocean && g_depth == 0.0 {
                             ocean_t
                         } else {
@@ -1028,6 +1099,8 @@ pub fn render_biome_or_combined(
                 } else {
                     None
                 },
+                pressure_factor * year_factor_land,
+                planet_radius_km,
             );
 
             let mut display_ids = vec![0u8; n_cells];
@@ -1210,7 +1283,19 @@ pub fn render_biome_or_combined(
                 &pgrid.y0,
                 &pgrid.y1,
                 &colors,
-                &cell_alpha,
+                Some(&cell_alpha),
+            );
+            fill_gaps(
+                &mut rgb, &mut alpha, map_w, render_proj, &rot,
+                (pgrid.scale, pgrid.offset_x, pgrid.offset_y),
+                |point| {
+                    let (lat, lon) = xyz_to_latlon(point);
+                    let (row, col) = grid_cell_indices_scalar(
+                        lat.to_degrees(), lon.to_degrees(), grid_h, grid_w,
+                    );
+                    let i = row * grid_w + col;
+                    (colors[i], cell_alpha[i])
+                },
             );
 
             let blur_radius = CELL_BLUR_RADIUS_PX * (map_w as f64) / REFERENCE_WIDTH_PX;
@@ -1292,6 +1377,12 @@ pub fn render_biome_or_combined(
     want_png,
     want_rgb,
     stroke_scale_override=1.0,
+    radiative_factor=None,
+    pressure_factor=1.0,
+    year_factor_land=1.0,
+    year_factor_ocean=1.0,
+    ice_contrast=1.0,
+    year_length_earth_years=1.0,
 ))]
 #[allow(clippy::too_many_arguments)]
 pub fn render_elevation(
@@ -1338,7 +1429,31 @@ pub fn render_elevation(
     want_png: bool,
     want_rgb: bool,
     stroke_scale_override: f64,
+    radiative_factor: Option<f64>,
+    pressure_factor: f64,
+    year_factor_land: f64,
+    year_factor_ocean: f64,
+    ice_contrast: f64,
+    year_length_earth_years: f64,
 ) -> PyResult<(Option<Py<PyBytes>>, Option<Py<PyArray3<u8>>>)> {
+    let radiative_factor = match radiative_factor {
+        Some(value) => value,
+        None if solar_multiplier == 1.0 => 1.0,
+        None => {
+            return Err(PyValueError::new_err(
+                "radiative_factor is required for non-default solar_multiplier",
+            ))
+        }
+    };
+    if !radiative_factor.is_finite() || radiative_factor <= 0.0
+        || !pressure_factor.is_finite() || pressure_factor <= 0.0
+        || !year_factor_land.is_finite() || year_factor_land <= 0.0
+        || !year_factor_ocean.is_finite() || year_factor_ocean <= 0.0
+        || !ice_contrast.is_finite() || ice_contrast < 0.0
+        || !year_length_earth_years.is_finite() || year_length_earth_years <= 0.0
+    {
+        return Err(PyValueError::new_err("render forcing factors must be finite and positive"));
+    }
     if grid_spacing_rad <= 0.0 || !grid_spacing_rad.is_finite() {
         return Err(PyValueError::new_err("grid_spacing_rad must be positive and finite"));
     }
@@ -1405,7 +1520,7 @@ pub fn render_elevation(
     )?;
 
     let out_rgb = py.detach(|| {
-        render_pool().1.install(|| {
+        render_task(|| {
             let (render_proj, map_w, map_h, stroke_mult) = if req_proj == Projection::Globe {
                 let (mw, mh) = globe_source_size(width, height);
                 let cos_phi0 = BEHRMANN_STANDARD_PARALLEL.cos();
@@ -1453,7 +1568,11 @@ pub fn render_elevation(
                             c_sst[r * clim_w + c],
                             clat,
                             axial_tilt_deg,
-                            solar_multiplier,
+                            radiative_factor,
+                            pressure_factor,
+                            year_factor_ocean,
+                            ice_contrast,
+                            year_length_earth_years,
                             true,
                         );
                         g.push((
@@ -1534,13 +1653,14 @@ pub fn render_elevation(
                     } else {
                         let water_elev = bed + l_depth + l_cap;
                         let base_elev = c_elev.as_ref().map_or(0.0, |ce| ce[cflat]);
-                        let temp = c_air[cflat] - 6.5 * (water_elev - base_elev) / 1000.0;
+                        let temp = c_air[cflat] - crate::climate::LAPSE_RATE_C_PER_KM * (water_elev - base_elev) / 1000.0;
                         let cont = clim_cont.as_ref().map_or(0.0, |cc| cc[cflat]);
                         let amp = seasonal_temp_amplitude(
                             c_lat[crow],
                             cont,
                             axial_tilt_deg,
                             Some(bed - sea_level_m),
+                            pressure_factor * year_factor_land,
                         );
                         seasonal_fraction_above_scalar(temp, amp, 0.0) == 0.0
                     };
@@ -1553,7 +1673,11 @@ pub fn render_elevation(
                             sst,
                             lat_d,
                             axial_tilt_deg,
-                            solar_multiplier,
+                            radiative_factor,
+                            pressure_factor,
+                            year_factor_ocean,
+                            ice_contrast,
+                            year_length_earth_years,
                             ocean_water,
                         )
                     } else {
@@ -1704,7 +1828,23 @@ pub fn render_elevation(
             for px in rgb.chunks_exact_mut(3) {
                 px.copy_from_slice(&BACKGROUND_RGB);
             }
-            fill_rects_rgb(&mut rgb, map_w, &x0, &x1, &y0, &y1, &colors);
+            let mut coverage = vec![255u8; map_w * map_h];
+            fill_rects_rgb_and_alpha(
+                &mut rgb, &mut coverage, map_w, &x0, &x1, &y0, &y1, &colors, None,
+            );
+            let mut lattice_tree = None;
+            fill_gaps(
+                &mut rgb, &mut coverage, map_w, render_proj, &rot,
+                (scale, offset_x, offset_y),
+                |point| {
+                    // Most small renders have no holes, so build only on the first miss.
+                    let tree = lattice_tree.get_or_insert_with(|| {
+                        let positions: Vec<_> = lattice.iter().map(|cell| cell.2).collect();
+                        KdTree::build(&positions)
+                    });
+                    (colors[tree.query_nearest(point)], 0)
+                },
+            );
 
             let blur_radius = CELL_BLUR_RADIUS_PX * (map_w as f64) / REFERENCE_WIDTH_PX;
             gaussian_blur_rgb(&mut rgb, map_w, map_h, blur_radius);

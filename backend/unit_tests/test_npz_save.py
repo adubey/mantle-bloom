@@ -1,3 +1,4 @@
+import copy
 import io
 import json
 import struct
@@ -6,7 +7,7 @@ import zipfile
 import numpy as np
 import pytest
 from app import npz_save, persistence
-from app.hydroclimate import atmosphere_cfd, climate
+from app.hydroclimate import atmosphere_cfd_solver, climate
 from app.replay_log import fingerprint
 from app.surface_parity import state_hash
 from app.world import generate_world, step_world
@@ -156,11 +157,26 @@ def test_save_keeps_stale_hydrology_when_all_plate_references_remain_live(save_b
     assert loaded.hydrology_cache is not None
 
 
-def test_entry_count_stays_batched(stepped_bytes):
-    _, zf = _manifest(stepped_bytes)
-    # One entry per plate field plus one packed entry per dataclass-list column --
-    # not one entry per array (see #594: ~9,000 entries unbatched).
-    assert len(zf.namelist()) < 700
+def test_entry_count_stays_batched(stepped_world, stepped_bytes):
+    manifest, zf = _manifest(stepped_bytes)
+    with zf:
+        names = zf.namelist()
+
+    # Check a large list directly so new cache fields can grow the archive (#1435).
+    fault_count = len(stepped_world.boundary_faults)
+    assert fault_count > 1
+    columns = manifest["world"]["boundary_faults"]["cols"]
+    for field in ("local_phi", "local_theta", "dip_dir_local"):
+        column = columns[field]
+        path = f"world/boundary_faults.{field}"
+        assert "__packed__" in column
+        assert column["__packed__"] == path
+        assert len(column["lengths"]) == fault_count
+        assert names.count(f"a/{path}.npy") == 1
+    assert not any("[" in name for name in names if name.startswith("a/world/boundary_faults"))
+
+    # Leave room above ~705 entries while guarding against ~9,000 unbatched (#594).
+    assert len(names) < 1_000
 
 
 def test_v5_save_is_smaller_than_the_pickle_it_replaces(stepped_world):
@@ -461,6 +477,8 @@ def test_stats_history_is_packed_in_arrays_and_round_trips(stepped_world):
         {"elapsed_years": 0.0, "plate_count": 4, "nullable": None, "nested": {"a": 1.5, "b": 2}},
         {"elapsed_years": 1e6, "plate_count": 5, "nullable": 3.5, "nested": {"a": 2.5}, "extra": "ok"},
         {"elapsed_years": 2e6, "plate_count": 5, "nullable": None, "nested": None},
+        # A climate-off row: null scalar and an empty biome map (#1295).
+        {"elapsed_years": 3e6, "plate_count": 5, "nullable": None, "nested": {}},
     ]
     data = persistence.save_world_bytes(stepped_world)
     with zipfile.ZipFile(io.BytesIO(data)) as zf:
@@ -525,29 +543,39 @@ def test_v5_load_backfills_initial_rock_age_records_for_an_older_save(stepped_by
     assert persistence.load_world_bytes(data).initial_rock_ages == {}
 
 
-def test_compact_profile_drops_step_caches_and_rebuilds_climate_on_load(stepped_world):
+def test_compact_profile_drops_step_caches_and_rebuilds_the_current_climate_on_load(stepped_world):
     assert stepped_world.collision_polarity_frame is not None
 
-    original_steps = stepped_world.steps_taken
-    original_climate = stepped_world.simulate_climate_biomes
-    stepped_world.simulate_climate_biomes = False
-    stepped_world.steps_taken += 1
-    try:
-        data = persistence.save_compact_bytes(stepped_world)
-    finally:
-        stepped_world.steps_taken = original_steps
-        stepped_world.simulate_climate_biomes = original_climate
+    data = persistence.save_compact_bytes(stepped_world)
     loaded = persistence.load_world_bytes(data)
 
     assert loaded.erosion_cache is None
     assert loaded.hydrology_cache is None
-    assert loaded.hydrology_cache_step == original_steps
+    assert loaded.hydrology_cache_step == stepped_world.steps_taken
     assert loaded.atmosphere_cfd_state is None
     assert loaded.collision_polarity_frame is None
-    # The loader rebuilds the climate cache for a stepped world (the safety net in
-    # `_rebuild_climate`); the other step caches rebuild on the first post-load step.
+    # The compact save keeps the revision of the climate it omitted, so the loader solves it again
+    # for that geometry; the other step caches rebuild on the first post-load step.
     assert loaded.climate_cache is not None
+    assert loaded.climate_cache_step == loaded.steps_taken
     assert np.any(loaded.climate_cache.precipitation_mm > 0)
+
+
+def test_compact_profile_never_solves_a_climate_for_a_world_without_one(stepped_world, monkeypatch):
+    world = copy.deepcopy(stepped_world)
+    world.simulate_climate_biomes = False
+    world.steps_taken += 1
+    data = persistence.save_compact_bytes(world)
+    assert world.climate_cache is not None, "the save changed the source world"
+
+    def fail(*_args, **_kwargs):
+        pytest.fail("a climate was solved for a world with climate off")
+
+    monkeypatch.setattr(climate, "compute_climate", fail)
+    loaded = persistence.load_world_bytes(data)
+    assert loaded.climate_cache is None and loaded.climate_cache_step is None
+    loaded.simulate_climate_biomes = True
+    assert climate.climate_availability(loaded) == "pending"
 
 
 def _summarize(world):
@@ -581,16 +609,19 @@ def test_compact_save_is_smaller_than_default(stepped_world, stepped_bytes):
     assert len(persistence.save_compact_bytes(stepped_world)) < len(stepped_bytes)
 
 
+@pytest.mark.usefixtures("climate_on")
 def test_old_v5_atmosphere_state_is_dropped_on_load():
     world = generate_world(seed=3, num_plates=2, node_density=0.5, climate_density=0.5)
     world.wind_model = "cfd"
     fields = climate.compute_climate_cached(world)
-    world.atmosphere_cfd_state = atmosphere_cfd.init_atmosphere_cfd(world, fields)
+    world.atmosphere_cfd_state = atmosphere_cfd_solver.init_atmosphere_cfd(world, fields)
 
     data = persistence.save_world_bytes(world)
     manifest, archive = _manifest(data)
     with archive:
-        assert manifest["world"]["atmosphere_cfd_state"] is not None
+        assert manifest["world"]["atmosphere_cfd_state"]["__dc__"] == (
+            "app.hydroclimate.atmosphere_cfd.AtmosphereCFDState"
+        )
     loaded = persistence.load_world_bytes(data)
 
     assert loaded.wind_model == "cfd"
@@ -764,3 +795,52 @@ def test_populated_polarity_v5_round_trips_and_continues_exact():
     step_world(world, 100_000)
     step_world(loaded, 100_000)
     assert state_hash(loaded) == state_hash(world)
+
+
+def _tiny_zip(manifest_bytes: bytes) -> bytes:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_STORED) as out:
+        out.writestr("manifest.json", manifest_bytes)
+    return buf.getvalue()
+
+
+@pytest.mark.parametrize(
+    ("case", "payload", "expected"),
+    [
+        ("truncated_zip", b"PK\x03\x04truncated", persistence.CorruptSaveError),
+        ("invalid_json", _tiny_zip(b"{not json"), persistence.CorruptSaveError),
+        (
+            "future_envelope",
+            _tiny_zip(json.dumps({
+                "format": npz_save.FORMAT,
+                "version": npz_save.VERSION + 1,
+                "surface": "empty",
+                "plates": [],
+                "world": {},
+            }).encode()),
+            persistence.UnsupportedSaveVersionError,
+        ),
+        (
+            "future_quad",
+            _tiny_zip(json.dumps({
+                "format": npz_save.FORMAT,
+                "version": npz_save.VERSION,
+                "surface": "quad",
+                "plates": [{"_plate_surface_version": 999}],
+                "world": {},
+            }).encode()),
+            persistence.UnsupportedSaveVersionError,
+        ),
+    ],
+    ids=lambda v: v if isinstance(v, str) else "",
+)
+def test_v5_error_classification_matches_across_bytes_and_file(case, payload, expected):
+    # Ensure both the bytes and streaming file entry points preserve exact SaveFormatError subclasses (#1341).
+    for loader in (
+        lambda data: persistence.load_world_bytes(data),
+        lambda data: persistence.load_world_file(io.BytesIO(data)),
+        lambda data: npz_save.load_world_v5(data),
+        lambda data: npz_save.load_world_v5_file(io.BytesIO(data)),
+    ):
+        with pytest.raises(expected):
+            loader(payload)

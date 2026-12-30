@@ -2,13 +2,9 @@
 
 ## The `?deb` URL flag
 
-Load the frontend with `?deb` anywhere in the URL query string (e.g.
-`http://localhost:5173/?deb`) and a cluster of developer-only UI appears that is otherwise
-**absent entirely, not just disabled** -- an ordinarily-generated world's sidebar and dialogs
-stay uncluttered by default. It's a one-time flag read from `window.location.search` at module
-load (`frontend/src/App.tsx`'s `DEBUG_UI` constant), not something that changes while the app
-is open, and it works identically against the packaged prod server and the dev server -- it
-only ever looks at the URL the browser loaded, never which backend is serving it.
+In an admin session, click **Debug...** in the sidebar or add `?deb` to the page address.
+The app checks both the URL and the session in `frontend/src/session.ts` (`isDebugUiEnabled`).
+Other users see the regular controls even with the flag.
 
 `?deb` gates three things:
 

@@ -1,7 +1,7 @@
 # API Reference
 
 Routes over the server's worlds (see
-[architecture.md#world-state](architecture.md#world-state)). Every world-scoped admin route
+[architecture.md#world-state](architecture.md#world-state)). Every world-scoped management route
 lives under `/worlds/{world_id}/...`: the server holds several worlds in one process, and
 the world is always addressed explicitly (#563). Registry routes (`GET /worlds`,
 `POST /worlds`, `PATCH /worlds/{world_id}`, `DELETE /worlds/{world_id}`) manage the
@@ -11,26 +11,37 @@ Every `/worlds/*` route requires either the admin (a GitHub session for the conf
 or a request made on the server's own machine) or a signed-in `paid` user (#953), except that
 signed-in `free` users (including downgraded or past-due subscribers) may list their own
 worlds (`GET /worlds`) and export their own `.bloom` saves (`GET /worlds/{world_id}/save`,
-returning `404` on others' or admin's worlds) (#1022). Paid users see and manage only the
+returning `404` on others' or admin's worlds) (#1022). The auth guard also permits `HEAD`
+for those two paths; whether a specific route implements `HEAD` is separate. Paid users see and manage only the
 worlds they own (other users' and admin worlds return `404`), may mark their own worlds
-`is_public`, and cannot set the global `/view` `is_default` or call debug routes (`/debug/*`,
+`is_public`, and cannot set the global `/view` `is_default` field or call debug routes (`/debug/*`,
 `POST /worlds/{world_id}/generate_debug`, `GET /worlds/{world_id}/replay-logs`, which return
 `403`). Free users get `403` on all other `/worlds/*` routes, and signed-out callers get `401`
-on all `/worlds/*` routes. Cross-site writes get `403`. See
+on all `/worlds/*` routes. Cross-site non-safe requests are refused with `403`; the auth guard
+exempts `GET`, `HEAD`, and `OPTIONS`. See
 [architecture.md#access-control](architecture.md#access-control).
+
+On the hosted entry point, `/openapi.json`, `/docs`, `/redoc`, and `/statusz` require the
+owner admin session and answer `401` to all other callers, including signed-in paid users.
+
+The owner GitHub session and local/desktop bypass are admin-only. Google sign-in creates a
+general user account and never grants admin access. On the hosted entry point, the local
+bypass is disabled and `/range/api/*` is not proxied; those admin-only mountain-range routes
+are available only through the local/desktop app.
 
 ## `GET /healthz`
 
-`{"status": "ok"}`, open to anyone, and doesn't wait for the world lock. It's Railway's deploy
-health check (#376). The hosted endpoint checks the checkpoint volume without restoring
-a world. An unusable volume fails startup or returns `503`. [Hosting](hosting.md)
+`{"status": "ok"}`, open to anyone, without waiting for the world lock. The hosted
+endpoint checks checkpoint volume writability without restoring a world. An unusable
+volume fails startup or returns `503`. The worker also exposes this route for readiness
+checks by the public process. See [hosting](hosting.md#configuration).
 
 ## Login routes
 
 - `GET /login`: the sign-in page. It redirects to `/` when the request is already the admin.
   `?error=denied|state|github|google|forbidden|unconfigured` shows a fixed message for a
-  failed attempt. It offers Google when that is configured, with the owner's GitHub login
-  as a text link beside it.
+  failed attempt. It offers Google when the Google client and session secret are configured,
+  and the owner's GitHub login when the owner ID, GitHub client and session secret are configured.
 - `GET /auth/github`: starts GitHub OAuth (with PKCE). It sets a short-lived signed `state`
   cookie and redirects to GitHub.
 - `GET /auth/github/callback`: checks `state`, exchanges the code and fetches the GitHub
@@ -38,45 +49,89 @@ a world. An unusable volume fails startup or returns `503`. [Hosting](hosting.md
   `/`. Otherwise it redirects to `/login?error=...` without a session.
 - `GET /auth/google`: starts Google sign-in (authorization code with PKCE, scope
   `openid email profile`), with its own signed `state` cookie. Redirects to
-  `/login?error=unconfigured` when no Google client is configured.
+  `/login?error=unconfigured` when no Google client is configured. An optional `next=/teacher`
+  return path is accepted and signed into state; all other values fall back to `/view`.
+  Google is currently the
+  only general user sign-in provider; additional providers from #560 are deferred.
 - `GET /auth/google/callback`: checks `state`, exchanges the code and reads the account
   from Google's userinfo endpoint. It finds or creates the store user for that account,
-  sets a session cookie for it and redirects to `/view`. This session is never the admin
+  sets a session cookie for it and redirects to `/view` or the allowed `/teacher` return
+  path. This session is never the admin
   (#929).
 - `POST /logout`: clears the session cookie and redirects (`303`) to `/view`.
 - `GET /auth/session`: `{"admin": bool, "local": bool, "login": str | null,
-  "login_available": bool, "billing_available": bool, "user": {"name": str | null,
+  "login_available": bool, "billing_available": bool, "email_available": bool, "user": {"name": str | null,
   "provider": str, "tier": "free" | "paid", "manage_subscription": bool} | null}`. `local`
   means the no-login local rule applied. `login` is the GitHub login of the owner's
   session. `user` is a signed-in account; it is `null` for the owner and for anyone
   signed out. `login_available` is true when either sign-in is configured;
   `billing_available` is true when Polar billing is configured.
 
+## Classroom email
+
+`GET /auth/session` reports whether the server has email configured in `email_available`.
+It does not check domain verification or inbox delivery. See [classroom access](hosting.md#classroom-access)
+for the teacher and student flows.
+
+`POST /classes/{class_id}/email-qr` takes an empty body and no query parameters. The teacher
+must own the class. The server attaches the current join QR as a PNG and sends the link to
+the verified Google address for this session. A paused class can receive a QR for later use.
+A successful submission returns `202 {"status":"submitted"}` with `Cache-Control: no-store`.
+Resend has accepted the request at this point. Delivery may still fail.
+
+| Status | Reason |
+| --- | --- |
+| 400 | Unexpected body or query |
+| 401, 403 | Sign-in, teacher access or origin check failed. A response with `code: "google_sign_in_required"` means sign in again with a verified Google address. |
+| 404, 409 | Class missing or owned by someone else (404), closed or expired (409) |
+| 429 | Teacher or service email allowance exhausted |
+| 502, 503 | Provider rejected the message or submission is uncertain (502), server email settings incomplete (503) |
+
 ## Billing routes
+
+`active` and `trialing` subscriptions grant paid access. `past_due` and `incomplete` accounts
+remain free but may manage their subscription through the portal; checkout also returns `409`
+for those statuses. Other or absent statuses can start a fresh checkout. A checkout redirect
+does not grant access; accepted, non-stale Polar subscription webhooks update the cached user
+status that drives entitlement.
 
 - `POST /billing/checkout`: requires a signed-in `UserStore` session (`401` otherwise).
   Creates a Polar checkout session with `external_customer_id` set to the store `user_id`
-  and returns `{"url": str}`. Returns `409` if the user already has a `paid`
-  subscription, and `503` when Polar billing is unconfigured.
+  and returns `{"url": str}`. Returns `409` if the user already has a subscription with
+  status `active`, `trialing`, `past_due`, or `incomplete`; `403` for a cross-site request;
+  `502` when Polar fails or returns no checkout URL; and `503` when the access token,
+  webhook secret, or product ID is missing, or `POLAR_ENVIRONMENT` is invalid.
 - `POST /billing/portal`: requires a signed-in `UserStore` session (`401` otherwise).
   Creates a Polar customer portal session for `external_customer_id` and returns
-  `{"url": str}`. Returns `503` when Polar billing is unconfigured.
+  `{"url": str}`. Returns `409` when no manageable subscription exists, `403` for a
+  cross-site request, `502` when Polar fails or returns no portal URL, and `503` when the
+  access token, webhook secret, or product ID is missing, or `POLAR_ENVIRONMENT` is invalid.
 - `POST /billing/webhook`: verifies Polar's Standard Webhooks signature headers
-  (`webhook-id`, `webhook-timestamp`, `webhook-signature`) against `POLAR_WEBHOOK_SECRET`
-  (`403` on invalid or missing signatures, `503` when unconfigured) and syncs
-  subscription lifecycle events for `POLAR_PRODUCT_ID` into `UserStore.set_subscription(...)`.
+  (`webhook-id`, `webhook-timestamp`, `webhook-signature`) against `POLAR_WEBHOOK_SECRET` and
+  syncs subscription lifecycle events for `POLAR_PRODUCT_ID` into
+  `UserStore.set_subscription(...)`. Returns `400` for invalid payloads, `403` for invalid
+  or missing signatures, `202` when an event is accepted or ignored, and `503` when the
+  webhook secret or product ID is unset. All these JSON routes can also return `413` when the
+  shared request body
+  cap is exceeded (32 MiB; see [body cap](architecture.md#request-body-cap-backendappbody_limitpy)).
 
 ## Public viewer routes
 
 Open to anyone, for the logged-out `/view` page (#373). See
 [architecture.md#public-viewer](architecture.md#public-viewer).
 
-- `GET /public/worlds` lists every generated public world, plus any generated
-  world whose run loop is on even when private, so anyone can watch a planet
-  that is currently stepping (#597): `{"worlds": [{"world_id", "name",
-  "running", "is_default", "revision", "seed", "elapsed_years"}]}`. A private world drops back
-  out of the list when its run stops. `is_default` marks the owner's one
-  default world (#755), which `/view` opens on before any other heuristic.
+Public world state, long polling, rendering, overlays, and guest steps use the same visibility
+rule: explicitly public worlds are visible; an unowned private world is visible only while
+running; a private user-owned world stays hidden while running. The hosted preview and warm
+routes below require an explicitly public world.
+
+- `GET /public/worlds` lists every generated public world, plus generated worlds with no
+  owner whose run loop is on, so anyone can watch an admin/legacy private planet while it is
+  stepping (#597): `{"worlds": [{"world_id", "name",
+  "running", "is_default", "revision", "seed", "elapsed_years"}]}`. An unowned private
+  world drops back out of the list when its run stops. `is_default` marks the owner's one
+  default world (#755), which `/view` opens on before any other heuristic. Private user-owned
+  worlds remain private.
 - `GET /public/worlds/{world_id}/world`: `{"name", "world": {"revision", "seed", "elapsed_years"},
   "running": bool, "is_default": bool, "view", "rotation": [9 floats], "steps_remaining": int | null, "step_limit": 30, "step_years": 10000,
   "step_progress": {"fraction", "phase", "group"} | null, "progress_seq": int}`. `view` and `rotation` are
@@ -90,15 +145,15 @@ Open to anyone, for the logged-out `/view` page (#373). See
   name the running trace span (#801); `group` is null for a progress line from a step that
   runs no spans. `progress_seq` is a cursor that moves on every phase change; send it back
   as `progress=<seq>` with the next long poll so a change landing between two polls
-  answers at once. `404` for a private,
-  unknown, or still-empty world -- the listing never advertises the other cases.
+  answers at once. `404` for a world that is not public under the visibility rule above,
+  unknown, or still-empty.
 - `GET /public/worlds/{world_id}/world?after=<revision>`: the same response, but held open until the world's
   revision differs from `after`, or for at most 25 s (then answered with the unchanged
   world). Viewers poll this to pick up steps that other viewers or the owner take. The poll
   also answers early when a guest step publishes new progress without a new revision yet,
   so the wait progress bar moves mid-step (#653), and on an owner rename or visibility change.
-  A world that went private during the wait answers `404`.
-- `GET /public/worlds/{world_id}/render?view=elevation|biome|combined&width=&height=`: like `/worlds/{world_id}/render`, but always
+  A world that becomes invisible under the visibility rule during the wait answers `404`.
+- `GET /public/worlds/{world_id}/render?view=elevation|biome|combined&width=&height=`: the public viewer's server-drawn surface map, always
   Eckert IV in the world's shared view and orientation (below) -- a `view` naming another
   viewer view is answered with the shared one, not a render of its own -- with width and
   height at most 2400. It returns
@@ -111,7 +166,7 @@ Open to anyone, for the logged-out `/view` page (#373). See
   canonical image is also written through to `viewer_image.json` beside its checkpoint:
   a cold in-memory cache (a restart) is served that file, key-checked against the published
   seed and age, without re-rendering. `400` for
-  any other view or size, `404` before a world exists, `503` if a render is needed and the
+  any other view or size, `404` for an invisible or still-empty world, `503` if a render is needed and the
   owner holds the world for more than 10 s.
 - `GET /public/worlds/{world_id}/overlay?layer=<layer>&width=&height=`: one map overlay layer
   (#1132; `public_view.GUEST_OVERLAY_LAYERS`, the same names as the `*Layer` overlays of
@@ -122,15 +177,16 @@ Open to anyone, for the logged-out `/view` page (#373). See
   once per revision into the world's `RenderCache`, in a store of its own capped at one entry per
   layer, so overlays never evict the map image and no combination of layers is ever cached;
   nothing is pre-rendered, since overlays start off. `400` for any other layer or an oversize
-  image, `404` for a private or unknown world, `503` if a render is needed and the owner holds
+  image, `404` for an invisible or unknown world, `503` if a render is needed and the owner holds
   the world for more than 10 s, or too many public renders are already waiting.
 - On the hosted entry point, `GET /public/worlds/{world_id}/preview.png` with `revision`,
   `view`, and comma-separated `rotation` returns the committed canonical PNG.
-  A missing snapshot, mismatched presentation, or private world returns `404`.
-  `POST /public/worlds/{world_id}/warm` returns `202` and starts or joins a background
-  restore for the selected public world.
+  A missing snapshot, mismatched presentation, or world that is not explicitly public returns
+  `404`. `POST /public/worlds/{world_id}/warm` requires an explicitly public world and returns
+  `202`; it is a best-effort hint and may be a no-op while another warm is active or the shared
+  cooldown is active.
 - `POST /public/worlds/{world_id}/step` with `{"revision": str}`, the revision the viewer is showing: advances
-  the world by 100 kyr and returns `{"world": {...}, "computed": bool, "steps_remaining"}`.
+  the world by 10,000 years and returns `{"world": {...}, "computed": bool, "steps_remaining"}`.
   Only a request that runs the step (`computed: true`) uses up allowance, and the response then
   sets the updated `mb_guest` cookie. When `revision` is stale, or another guest's step is
   already running, the request gets the resulting world without computing. A request refused
@@ -139,7 +195,7 @@ Open to anyone, for the logged-out `/view` page (#373). See
   computed (#653). `429` when a
   computation is needed but the allowance is spent, `503` while the owner is using the world
   past that window,
-  `404` for a private, unknown, or still-empty world.
+  `404` for a world that is not public under the visibility rule above, unknown, or still-empty.
 
 ## Lesson routes
 
@@ -154,6 +210,13 @@ counted toward `MANTLE_BLOOM_MAX_WORLDS`.
   the elevation view. The answer depends only on `level`: nothing is kept per student. `400` for a
   non-finite level, `422` for a non-number, `503` when the lesson save is not on the server, and on the
   hosted entry point `429` past 60 requests in 10 seconds from one client.
+- `GET /public/lessons/floating-crust` takes no parameters. One cacheable response contains
+  `distance_km` (4 km spacing, zero at the original summit, positive toward the sea),
+  `marker_km` (52) and five `frames`. Each frame gives `removed_m` at the summit (0 to 1,000 in
+  250 m steps), parallel profiles `surface_m` above fixed sea level and `base_rise_m` relative
+  to the initial crustal base (positive up), and `shore_km`, the dry and wet distances bracketing
+  the sea edge or null if absent. These are independent equilibria with no elapsed time.
+  The hosted process rate-limits requests before forwarding to the worker.
 - `GET /public/lessons/river?change=<metres>`: one river on a young mountain range after the ground around its
   outlet sinks (negative) or rises (positive) by `change` metres at the middle of a round, gentle bowl or dome 250 km
   in radius, centred on the outlet at the map edge (so half of it is off the map). The reply is
@@ -208,14 +271,67 @@ counted toward `MANTLE_BLOOM_MAX_WORLDS`.
   or non-number parameter; on the hosted entry point the same `429` limit as the other lesson routes, and `503` if the Rust
   extension is not built.
 
+- `GET /public/lessons/water?sunlight=<percent>`: the water lesson's prepared answer (#1220): each reservoir's stored
+  volume and the water leaving it, at the change in the sun's strength nearest `sunlight` among five prepared stops
+  (`-4`, `-2`, `0`, `2`, `4` percent; clamped, a tie goes to the stop nearer today's sunlight; default `0`). The answer
+  is read from the committed `backend/app/data/water_lesson.json` (see [lessons](lessons.md#prepared-engine-scenarios)),
+  made offline by `bin/debug/build_water_lesson.py`; **no simulation runs**, and the hosted entry point answers it
+  itself without waking the worker. The reply is
+  `{"dataset": {"id", "schema_version", "engine_revision", "prepared": {"date"}, "fingerprint"}, "control", "interval",
+  "sunlight", "reservoirs": [...], "not_modelled": [...]}`. `control` gives the unit, the allowed stops, the default and the
+  guided target; `interval` the hydrology years, spin-up and longer check interval and how the atmosphere and ocean are
+  measured (the ocean's volume is held fixed). `reservoirs` lists `atmosphere`, `ocean`, `rivers`, `lakes`, `ice` in that
+  order, each `{"key", "stock_m3", "annual_outflow_m3", "components_m3_per_year", "status", "reason", "residence_years",
+  "longer_residence_years", "storage_change_fraction", "interval_years", "notes"}`. Quantities are unrounded cubic metres
+  and cubic metres per year; the page derives the quotient itself. `status` is `qualified` only where the fixed rules
+  allow a residence time; any other status (`still_filling`, `still_draining`, `interval_sensitive`, `empty`,
+  `no_outflow`, `unavailable`) has `residence_years: null` and a `reason` code. `not_modelled` names the water stores the
+  engine does not track. A single answer is about 3 KiB and sent with `Cache-Control: public, max-age=3600`. `400` for a
+  non-finite `sunlight`, `422` for a non-number; on the hosted entry point `429` past the lesson limit (checked before the
+  dataset is read); `503` if the dataset is missing, unreadable or fails validation (nothing else is affected).
+  `planet` (default `earth`) names the prepared planet; the reply carries it as `planet`, and an unknown name is `400`
+  (checked before the limiter and the file).
+
+- `GET /public/lessons/water/map?planet=<name>`: the same lesson's prepared map (#1220, schema version 2): a half-degree
+  class raster of the settled planet (ocean, land, ice, one class per listed lake), the 250 largest lakes with their
+  volume and depth plus the total of the rest, ice and ocean totals, the 30 largest rivers as line segments in tenths of a
+  degree, and each river's mouth discharge at every prepared sunlight stop. The reply is
+  `{"dataset": {...as above}, "planet", "map": {"version", "cols", "row_count", "rows", "lakes", "other_lakes_km3", "ice",
+  "ocean", "rivers", "river_flow_m3_s"}}`; its `dataset.fingerprint` is the numbers route's, so a client can refuse a map from
+  another dataset than its numbers. About 84 KB (27 KB gzip), validated by the standard-library
+  `lesson_water_map_format.check_map` before it is served, with the numbers route's limiter and
+  `Cache-Control: public, max-age=3600`. **No simulation runs.** `400` for an unknown `planet`, `429` past the lesson limit,
+  `503` as for the numbers route.
+
+- `GET /public/lessons/ice-sea` returns both [prepared CO₂ runs](lessons.md#ice-and-sea-level)
+  in one response. It accepts no query parameters. The reply contains `revision`, `prepared` (UTC date),
+  `node_density`, `map_change_m` (ice change threshold in metres of water) and `runs`. Each of `runs["400"]` and `runs["800"]` specifies the held climate's
+  `mean_c` and 11 `points`, from model year 0 to 1,000 in 100-year steps. Each point has `year`,
+  absolute `level_m`, glacier water equivalent `ice_km3`, `other_km3` (counted lake water, lake ice and
+  rivers), liquid `ocean_km3` and a `map`. Decode the map from base64. Each byte packs a class in
+  the top four bits and a repeat count minus one in the lower four. Expand to 720 × 360 cells
+  in row order from the northwest, starting at longitude −180°. Classes 0–4 denote ocean, land,
+  glacier ice, lake and river. Add 5 for ice gain or 10 for ice loss. Taking the class modulo 5
+  recovers the surface at that year. Both worlds share the opening map.
+  Subtract the common opening level for movement, or the 400 ppm level
+  at the same year for the paired difference. Local and hosted servers return `400` for parameters,
+  `429` past 60 requests per client in 10 seconds and `503` for unavailable or invalid data.
+  Successful responses use `Cache-Control: public, max-age=3600`. No simulation runs.
+
+- `GET /public/lessons/melting`: the melting lesson's prepared dataset (#1219), returned whole: the planet's picture name
+  and checksum, the lesson's own guide depths, and the sites of each kind with their true-scale cross-sections (depths in
+  km below sea level). At most 64 KB, `Cache-Control: public, max-age=3600`, no simulation. `429` past the lesson limit
+  (checked before the file is read), `503` if the file is missing, unreadable or fails validation (this route only).
+
 ## World registry routes
 
 World identity and management metadata live outside the pickled `World` (#563),
 so saves carry no registry information except the record's display name, stamped into
 the v5 manifest for `POST /worlds/import` to restore (#652):
 
-- `GET /worlds` returns every record: metadata plus, when populated, the world
-  summary and run state.
+- `GET /worlds` returns every record visible to the caller, including worlds
+  currently on disk. It includes metadata, run state and the summary when populated.
+  The admin sees all owners. Other users see only their own records.
 - `GET /worlds/suggest-name` returns `{"name"}`: an unused exoplanet-style pick
   for the Generate World dialog to offer up front (advisory only; duplicate
   display names are allowed).
@@ -223,17 +339,28 @@ the v5 manifest for `POST /worlds/import` to restore (#652):
   (`201`); the record holds no world until Generate or Load populates it. An
   omitted name defaults to an exoplanet-style pick (a star name plus a lowercase
   discovery letter, `c`/`d`/`e` weighted more, #597).
-  World IDs are server-generated UUIDs. `409` past `MANTLE_BLOOM_MAX_WORLDS`
-  records (default 4).
+  World IDs are server-generated UUIDs. The server returns `409` at
+  `MANTLE_BLOOM_MAX_WORLDS` records per owner (default 4). The admin's allowance
+  counts unowned records.
 - `PATCH /worlds/{world_id}` renames (`{"name"}`), changes visibility
   (`{"is_public"}`), sets or clears the one `/view` default (`{"is_default"}`,
   #755: setting it also makes the world public, and clears the flag on every
   other world), or changes the shared `/view` presentation
   (`{"viewer_view": "elevation"|"biome"|"combined"}`,
   `{"viewer_rotation": [9 finite floats]}`; `400` for anything else).
+  Only the admin can send `is_default`. If an admin has made a paid user's world the global
+  default, that owner clearing `is_public` also clears the default flag as part of visibility
+  handling.
 - `DELETE /worlds/{world_id}` removes the world's record and checkpoint. `409`
   while its run loop is on, or while a generate, step, or animation is in progress
-  on it.
+  on it or while a request holds the world for use.
+
+A request that needs world data loads it on demand. Generation, import and
+loading share a process-wide active limit of `MANTLE_BLOOM_MAX_WORLDS`. If no
+idle world can safely leave memory, the API returns `503` before starting the
+operation. Wait for work to finish or stop a running world and retry. Without
+checkpoint storage, freeing a slot requires deleting a world. See
+[hosting](hosting.md#idle-worker-and-memory) for restart behavior.
 
 ## `POST /worlds/{world_id}/generate`
 
@@ -250,10 +377,28 @@ Request body:
   "land_fraction": 0.29,
   "keep_land_off_poles": false,
   "axial_tilt_deg": 23.5,
+  "planet_radius_km": 6371.0,
+  "surface_gravity_m_s2": 9.81,
+  "atmosphere_pressure_bar": 1.01325,
+  "greenhouse_optical_depth": 0.62,
+  "water_inventory_multiplier": 1.0,
+  "solar_multiplier": 1.0,
+  "star_temperature_k": 5772.0,
+  "obliquity_wobble_deg": 0.0,
+  "obliquity_wobble_period_years": 41000.0,
+  "moon_count": 1,
+  "moon_size_earth_moons": 1.0,
+  "moon_distance_km": 384400.0,
+  "moon_wobble_coupling": 0.0,
+  "day_length_hours": 23.9345,
+  "year_length_earth_years": 1.0,
+  "eccentricity": 0.0,
+  "perihelion_longitude_deg": 282.9,
   "num_mantle_centers": 8,
   "node_density": 4.0,
   "initial_soil_maturity": 0.0,
   "climate_density": 4.0,
+  "ocean_nside": 16,
   "fluid_density": 2.0,
   "name": null,
   "is_public": null
@@ -286,7 +431,13 @@ Sketches and premade worlds ignore this choice.
 coastlines come from a synthetic tectonic history (sutures between cratons, cordilleras on
 leading margins, interior terrain types), backed by crustal thickness; when false or omitted,
 the cratons-first relief is generated as before (omission follows
-`synthetic_relief.SYNTHETIC_RELIEF_DEFAULT`). `name` and `is_public` are the Generate
+`synthetic_relief.SYNTHETIC_RELIEF_DEFAULT`). `groundwater_share` (optional, `0`–`1`) sets the new
+world's groundwater bypass share (see `/world/controls`; it takes effect once generation has
+finished, so the basin fill sees the full runoff; omitted gives
+`groundwater.GROUNDWATER_SHARE_DEFAULT = 0.6`); every generated world also starts with
+`lake_sediment_capture` on. `basin_fill` (optional boolean, default on) fills closed basins that
+would overflow at the end of generation; it applies only when `cratons_first` and
+`synthetic_relief` both apply, and exists for diagnostics (no UI). `name` and `is_public` are the Generate
 World dialog's name field and Public checkbox: applied to the record being generated
 into (a null name keeps the record's name). See
 [simulation-model/making-and-tuning.md#synthetic-relief](simulation-model/making-and-tuning.md).
@@ -299,7 +450,16 @@ fraction; sketches and premade worlds ignore it.
 `world.DEFAULT_AXIAL_TILT_DEG = 23.5` (Earth's real tilt) -- doesn't affect plate generation,
 only `climate.py`'s insolation on future renders (see
 [simulation-model/wind-and-rain.md](simulation-model/wind-and-rain.md)), which is why it's stored on
-`World` rather than consumed once here. `num_mantle_centers` defaults to
+`World` rather than consumed once here. The RFC 0025 planet fields use Earth defaults and the live `solar_multiplier` range is now 0.25–2.0 (previously any nonnegative value). The
+inclusive ranges in `planet.FIELD_BOUNDS`: radius 0.4–2.5 R⊕, surface gravity
+0.2–3.0 g, pressure 0.05–10 bar, greenhouse optical depth 0–2, water multiplier
+0–5 (0 is a dry world), solar multiplier 0.25–2, star temperature 2500–15000 K, wobble amplitude
+0–30°, wobble period 1,000–1,000,000 Earth yr, moon count 0–4, moon radius 0–2 lunar radii,
+shared centre-to-centre distance 192,200–768,800 km (default 384,400), dimensionless
+moon influence on wobble 0–1 (default 0, off), sidereal day 4–240 h,
+year length 0.1–20 Earth years, orbital eccentricity 0–0.2, and perihelion longitude
+0–360° (measured from the northern spring equinox; flux ratios are relative to semi-major-axis
+flux). Invalid/non-finite values return `400` before generation. `num_mantle_centers` defaults to
 `world.DEFAULT_MANTLE_CENTERS = 8`. `node_density` is the UI's "point density" choice
 (`plates.NODE_DENSITY_CHOICES = (0.5, 1.0, 2.0, 4.0)`, defaults to
 `plates.DEFAULT_NODE_DENSITY = 4.0`) -- `400` if it isn't one of those four values; `2.0` is
@@ -318,7 +478,13 @@ quadruples it (16x the reference cell count), for the sharpest climate/biome map
 halves it, for a coarser but faster grid -- stored on `World` (unlike `initial_soil_maturity`)
 since every future step/render
 reads it again, same reasoning `node_density`'s own storage gives (see
-[simulation-model/wind-and-rain.md](simulation-model/wind-and-rain.md)). For compatibility, generation accepts and stores `fluid_density` values `0.5`, `1.0`,
+[simulation-model/wind-and-rain.md](simulation-model/wind-and-rain.md)). `ocean_nside` is the UI's "ocean solver resolution"
+choice (`ocean.CLIMATE_OCEAN_NSIDE_CHOICES = (16, 32)`, defaults to
+`ocean.CLIMATE_OCEAN_NSIDE = 16`) -- `400` if it isn't one of those two values. It selects
+the HEALPix nside the climate ocean solver runs on and is stored on `World` for future
+solves; 16 is the calibrated default and is smoothly interpolated onto the climate grid,
+while 32 matches the moisture solve grid for finer ocean detail at a higher solve cost
+(#1383). For compatibility, generation accepts and stores `fluid_density` values `0.5`, `1.0`,
 and `2.0`. Climate physics and rendering use `climate_density`.
 Replaces whatever world previously existed.
 
@@ -446,7 +612,9 @@ Play and Stop (#375, see [architecture.md#run-and-checkpoint](architecture.md#ru
 between steps, until a `running: false` request (or a failed step) stops it. Omit
 `step_years` to keep the current size; changing it while running applies from the next step.
 Stop takes effect before the next step; a step already under way finishes. The status
-survives a restart when checkpointing is configured. `400` for a `step_years` that isn't a
+survives a restart when checkpointing is configured. A downgraded owner gets `403` on Stop
+but their existing Play session continues and can resume after restart; only an admin or an
+owner whose paid access has returned can stop it. `400` for a `step_years` that isn't a
 positive number, `404` for `running: true` with no world, `500` if the status took effect but
 couldn't be saved to the checkpoint (it's retried with the next world checkpoint; until then a
 restart would go back to the previously saved status). `step_years` gets the same validation as
@@ -531,7 +699,7 @@ with a JSON `detail` carrying the duplicate-name dialog's options: `duplicate_na
 `existing_world_id`, `same_planet` (equal seeds -- the upload is the same planet at
 another date), `uploaded_elapsed_years`, `existing_elapsed_years` (`null` when the
 existing record is empty), and `suggested_name` (the first unused `"<name> (1)"`).
-`409` past the world cap, like `POST /worlds`. The new record is private.
+`409` at the owner’s record limit and `503` when no active slot is available. The new record is private.
 
 Same spooling, size cap, v5-only rule, and `400` contract as `POST /worlds/{world_id}/load` below.
 The optional `name` query parameter is 1–100 characters; an overlong saved manifest name is
@@ -584,7 +752,7 @@ Request body (all fields optional, independently settable -- the "Controls" wind
 only whichever control the user touched):
 
 ```json
-{ "sea_level_m": 500.0, "solar_multiplier": 1.1, "ice_age_period_years": 300000, "simulate_plate_movement": true, "simulate_climate_biomes": true, "simulate_glacier_march": true, "lake_step_years": 1000.0, "lake_stop_mode": "resolve", "lake_max_substeps": 20, "glacier_step_years": 250.0, "glacier_stop_mode": "resolve", "glacier_max_substeps": 40, "wind_model": "cfd", "fault_deformation_mode": "fault", "split_method": "great_circle" }
+{ "sea_level_m": 500.0, "solar_multiplier": 1.1, "ice_age_period_years": 300000, "simulate_plate_movement": true, "simulate_climate_biomes": true, "simulate_glacier_march": true, "lake_step_years": 1000.0, "lake_stop_mode": "resolve", "lake_max_substeps": 20, "glacier_step_years": 250.0, "glacier_stop_mode": "resolve", "glacier_max_substeps": 40, "wind_model": "cfd", "fault_deformation_mode": "fault", "split_method": "great_circle", "atmosphere_pressure_bar": 1.0, "greenhouse_optical_depth": 0.8, "water_inventory_multiplier": 1.2, "star_temperature_k": 5000.0, "obliquity_wobble_deg": 1.2, "obliquity_wobble_period_years": 41000.0, "moon_count": 1, "moon_size_earth_moons": 1.0, "moon_distance_km": 384400.0, "moon_wobble_coupling": 0.0, "day_length_hours": 24.0, "year_length_earth_years": 1.0, "eccentricity": 0.05, "perihelion_longitude_deg": 90.0 }
 ```
 
 Live-adjusts `World.sea_level_m` (default `0.0`), `World.solar_multiplier` (default `1.0`,
@@ -594,14 +762,21 @@ simulation-model/lakes-and-rivers.md#glaciation, negative is clamped to `0`), `W
 `World.simulate_climate_biomes` (both default `true`), `World.simulate_glacier_march`
 (default `true`; `false` solves the ice once per step and freezes it there -- minutes
 cheaper per long step, see simulation-model/lakes-and-rivers.md#glaciation), `World.lake_step_years`
-(default `1000.0`, range `50`–`1000` yr), `World.lake_stop_mode` (`"resolve"` default: lump
+(default `1000.0`, range `50`–`1000` yr), `World.groundwater_share` (default `0.0` = off, range `0`–`1`; the share of each land node's
+rain runoff that travels underground past closed basins and lakes and re-enters at the first
+node that drains to the sea, global baseflow index 59 ± 7%, Xie et al. 2024; every world keeps
+`0` on a loaded save; generation sets it to `0.6`), `World.groundwater_reach_km`
+(default `null` = unlimited; send `0` to clear a cap, since `null` means "unchanged"; otherwise a
+node farther than this from its emergence node keeps its water),
+`World.lake_sediment_capture` (default `false`; `true` makes every lake keep all the sediment
+that reaches it; not yet in the UI), `World.lake_stop_mode` (`"resolve"` default: lump
 remaining time into one slice once settled; `"exhaust"`: run every slice; `"max"`: stop on
 settle or after `World.lake_max_substeps` normal slices and lump the remaining time into one
 final slice), `World.lake_max_substeps` (default `20`, `>= 1`), `World.glacier_step_years`
-(default `250.0`, range `100`–`1000` yr), `World.glacier_stop_mode` (`"resolve"` default: hold
-the settled state for the remainder of the step; `"exhaust"`: march the full step; `"max"`:
-stop on settle or after `World.glacier_max_substeps` normal substeps and hold/scale flows for
-the remainder of the step), `World.glacier_max_substeps` (default `40`, `>= 1`), `World.wind_model`
+(default `250.0`, range `100`–`1000` yr), `World.glacier_stop_mode` (`"resolve"` by default
+holds settled ice when the bed cut is small, `"exhaust"` marches the full step, and
+`"max"` also requests a hold after `World.glacier_max_substeps` normal substeps),
+`World.glacier_max_substeps` (default `40`, `>= 1`), `World.wind_model`
 (`"diagnostic"` default, or `"cfd"` -- a `400` for any other value), and/or
 `World.fault_deformation_mode` (`"boundary"` default, or `"fault"` / `"both"`) on the
 *current* world
@@ -610,6 +785,10 @@ mid-simulation: every `is_ocean` check in the codebase (`climate.py`, `hydrology
 `bathymetry.py`) keys off `sea_level_m` instead of a bare `elevation <= 0.0`, and
 `render_image.py`'s elevation-view hypsometric coloring shifts by it too, so raising sea
 level visibly floods the elevation map immediately.
+
+If ice gains snow without a loss to balance it, the solver continues past a requested
+hold, including the user limit, until it can balance the flows or the step ends.
+In this case both `"resolve"` and `"max"` can take as many substeps as `"exhaust"`.
 
 `simulate_plate_movement`/`simulate_climate_biomes` let the user run just one half of
 `world.step_world` -- see that function's own docstring. With `simulate_plate_movement`
@@ -621,6 +800,46 @@ step skips erosion (and the `climate.compute_climate` call inside it), hydrology
 bathymetry, and resource formation -- by far the most expensive part of a step. Either can
 be turned off independently to watch (or speed up) just the other half; `elapsed_years`
 always advances regardless of both.
+
+Setting `simulate_climate_biomes` `false` drops the world's climate (see
+[Climate availability](#climate-availability-1295)); setting it `true` solves none. Only an edit
+to a climate forcing (`sea_level_m`, `solar_multiplier`, `ice_age_period_years`, `wind_model`,
+`water_inventory_multiplier` and the RFC 0025 planet fields) on a world whose climate is
+available re-solves it at once, and a queued edit follows the same rule when it is applied.
+For lunar inputs (count, radius, distance and coupling), only a change in effective tilt
+or in tidal ocean mixing (tidal index above 1) triggers this solve. Other edits never solve a climate.
+
+RFC 0025 live planet fields: `atmosphere_pressure_bar`, `greenhouse_optical_depth`,
+`water_inventory_multiplier`, `star_temperature_k`, `obliquity_wobble_deg`,
+`obliquity_wobble_period_years`, `moon_count`, `moon_size_earth_moons`, `moon_distance_km`,
+`moon_wobble_coupling`, `day_length_hours`, `year_length_earth_years`, `eccentricity`,
+`perihelion_longitude_deg` and `solar_multiplier` (validated against the same ranges; `400`
+otherwise). `planet_radius_km` and `surface_gravity_m_s2` are live too; a gravity
+increase that would leave crust or mantle columns over their caps returns `400` without
+mutating state. Effective surface
+pressure (manual or composition) sets the wind and moisture solvers' air density and column
+mass, so `humidity_g_kg` is specific humidity over that column; the same vapour column reads
+lower as pressure rises. A live water edit
+below the currently trapped ice/lake/river volume returns `400`. `GET` and `POST` also return the
+derived diagnostics `planet_mass_earth`, `bulk_density_earth`, `spectral_gain`, `ice_contrast`,
+`star_rgb`, `tidal_index`, `tidal_erosion_factor`, `radiative_factor`, `pressure_factor`,
+`year_factor_land`, `year_factor_ocean`, `effective_axial_tilt_deg`, `boiling_point_c`,
+`year_length_days`, `orbit_mean_flux_factor`, `perihelion_flux_ratio`, `aphelion_flux_ratio`, `earth_ocean_volume_m3`, `ocean_water_volume_m3`,
+`liquid_ocean_water_volume_m3`, `trapped_water_volume_m3`, `water_inventory_residual_m3`,
+`reference_water_volume_m3`, `earth_ocean_equivalent` and `validity_warnings` (boiling/triple-point,
+rotational breakup and implied-density warnings). `liquid_ocean_water_volume_m3` is the measured
+connected-ocean volume at the current shoreline, and `water_inventory_residual_m3` is the budget
+left unrepresented by that single shoreline (normally zero within solver tolerance). Sunlight
+scales the calibrated sea-level temperature through the
+fourth-root radiative helper in Kelvin; `insolation_w_m2` remains the linear physical flux.
+
+The [lunar diagnostics](simulation-model/making-and-tuning.md#moons-tides-and-wobble)
+include `tidal_range_m` (ideal aligned lunar equilibrium range in metres, hypothetical on
+dry worlds), `effective_obliquity_wobble_deg` (amplitude) and
+`effective_obliquity_wobble_period_years` (Earth years). The original wobble fields
+remain the configured values. `validity_warnings` flags an extrapolated tidal index
+above 32, wave saturation from 127, and the phase and model limitations of enabled
+coupling. The raw index and range continue to grow after wave saturation.
 
 The controls route accepts and reports the legacy `wind_model` values `"diagnostic"`
 and `"cfd"`. Both use the seasonal HEALPix climate.
@@ -678,7 +897,43 @@ multipliers:
   "ocean_deposition_multiplier": 1.0, "collision_uplift_multiplier": 1.0, "collision_uplift_reach_multiplier": 1.0, "volcanism_multiplier": 1.0 }
 ```
 
-## `GET /worlds/{world_id}/render?projection=behrmann|eckert4|globe&view=elevation|plates|platesDetail|speckle|combined|temperature|wind|oceanCurrents|humidity|precipitation|biome|resources|soilQuality|geomorph|elevReason|overlapAge|oceanCfdSediment|oceanCfdDeposition&width=1100&height=611&rotation=1,0,0,0,1,0,0,0,1`
+## Climate availability (#1295)
+
+A world that does not simulate climate and biomes (the Controls toggle `simulate_climate_biomes`)
+stops updating its climate, so the stored climate describes an earlier plate geometry. The
+server never presents it as current. Every world summary carries `climate_availability`:
+
+| Value | Meaning |
+|---|---|
+| `available` | The world has a climate for its current plate geometry. |
+| `off` | The world does not simulate climate. |
+| `pending` | Climate is on but has not been solved for the current geometry; one enabled step solves it. |
+
+`pending` also covers a world that has stepped and holds no climate, such as a loaded save whose
+climate could not be shown to fit its geometry. Turning climate off through `/controls` discards
+the climate it had; turning it back on solves nothing, so the world reports `pending` until one
+step with climate on. (A world that has not stepped has no earlier geometry to disagree with, so it
+stays `available` and its climate is solved from its geometry when read, without being kept.) Reads that cannot draw anything without a climate answer `409` with
+
+```json
+{"detail": {"code": "climate_unavailable", "availability": "off", "message": "..."}}
+```
+
+These are: `/render` of a climate view (`temperature`, `wind`, `oceanCurrents`, `humidity`,
+`precipitation`, `biome`, `combined`), `/globe` for `biome` or
+`combined`, `/map-layers` when any requested layer is a climate layer (the whole request is
+refused, never part of it), `/export_hexgrid`, and `POST /worlds/{world_id}/animate` of a
+climate view, which is refused before the world is reserved. Terrain views, plates,
+elevation, and the terrain layers keep working. `/sample_at` answers `200` with the climate fields
+`null` and `climate_availability` set, and `/stats` and `/stats_history` answer `200` with the
+climate metrics left out. Water drawn from a routing (oceans, lakes, rivers) appears only when the
+routing was solved for the current plate geometry.
+
+The public viewer routes follow the same rule: `/public/worlds/{world_id}/overlay` answers `409`
+for a climate layer, a world's shared biome-bearing view falls back to Elevation, and a world's
+published summary carries `climate_availability`.
+
+## `GET /worlds/{world_id}/render?projection=behrmann|eckert4|globe&view=plates|platesDetail|speckle|temperature|wind|oceanCurrents|humidity|precipitation|resources|soilQuality|geomorph|elevReason|overlapAge|oceanCfdSediment|oceanCfdDeposition&width=1100&height=611&rotation=1,0,0,0,1,0,0,0,1`
 
 Renders the current world as a PNG, base64-encoded. All drawing (elevation fill, plate-color
 fill, boundary outlines, pole markers, rotation arcs, per-node dots) happens server-side
@@ -697,32 +952,27 @@ hemisphere facing the viewer as an orthographic disc (see
 }
 ```
 
-- `view` selects what gets drawn: `"elevation"` (colored by height/depth), `"plates"`
+- `view` selects what gets drawn: `"plates"`
   (colored by owning plate, plus boundary outlines/pole markers/rotation arcs), or
   `"platesDetail"` (each plate's raw terrain nodes as dots, colored by elevation,
-  plus boundary outlines) -- the frontend's Map View dropdown picks this directly.
-  `"speckle"` is a debug overlay for diagnosing dithered coastlines (see
+  plus boundary outlines) -- the frontend's Map View dropdown picks this directly for its
+  non-tessellated views. Elevation, Biome and Elevation & Biome are tessellated-only map
+  views now; their old `"elevation"`, `"biome"` and `"combined"` values are rejected with
+  `400` (as are `/animate` recordings of them). `"speckle"` is a debug overlay for
+  diagnosing dithered coastlines (see
   [debugging/map-views.md#speckle-coastal-dither-overlay](debugging/map-views.md#speckle-coastal-dither-overlay)):
   a muted land/ocean backdrop with every node within 120 m of sea level drawn as a dot
   colored by its *coastal-dither fraction* -- the share of its nearest neighbours on the
   opposite side of the waterline -- and an oversized magenta marker on nodes at/above `0.75`
-  (a near-isolated land speck or pond). `"biome"`
-  and `"combined"` (Köppen-colored land, pelagic-province + hypsometric ocean,
-  lakes/glaciers/rivers overlaid) are a categorical classification -- 31 Köppen-Geiger land
-  classes + 10 pelagic ocean classes (see
-  [simulation-model/wind-and-rain.md#biomes](simulation-model/biomes-resources-soil.md)). `"combined"` alone returns an
-  **RGBA** PNG whose alpha channel encodes a per-pixel class id for the client's
-  click-to-identify feature: `code = 255 - alpha`, where `code` is `0` for a gap between
-  cells, `biome_index + 1` (`1`..`41`, land Köppen then ocean pelagic) for a classified cell,
-  `42` for a lake, or `43` for glacier cover. Alpha is a data channel, not real transparency
-  (the range is only ~`212`..`255`). Five more views come from
+  (a near-isolated land speck or pond). Five more views come from
   `climate.py` (see [simulation-model/wind-and-rain.md](simulation-model/wind-and-rain.md)):
   `"temperature"`, `"humidity"`, and `"precipitation"` are heatmaps (each also drawing the
   current coastline -- see [simulation-model/lakes-and-rivers.md#coastline](simulation-model/lakes-and-rivers.md) --
   since a color-scale view carries no land/ocean cue on its own); `"wind"` and
   `"oceanCurrents"` draw a few long, curved arrows along the prevailing flow, wider where it
   is faster (see [simulation-model/wind-and-rain.md](simulation-model/wind-and-rain.md));
-  current arrows are coloured warm (poleward), cold (equatorward) or neutral, and
+  current arrows are coloured by actual sea-surface temperature along each streamline
+  (cold blue at −2 °C through mild teal at 14 °C to warm red at 27 °C; #234), and
   `"oceanCurrents"` also marks detected ocean swells with small circles. All five views use
   `ClimateFields`. Heatmaps and backdrops use the seasonal wind model's HEALPix grid
   resolution. Arrows trace the latitude–longitude wind and current vectors. These five stay
@@ -755,7 +1005,7 @@ hemisphere facing the viewer as an orthographic disc (see
   visible lakes/seas, for the client-drawn "Plates & Faults" view to composite under its
   vectors. `/worlds/{world_id}/render` accepts them and `/worlds/{world_id}/animate` doesn't.
   The map overlays (`map_overlays.OVERLAY_LAYERS`, #1132) are transparent RGBA layers of the
-  same kind, which the app composites over the `"elevation"`, `"biome"` and `"combined"` maps:
+  same kind, which the public viewer composites over its server-rendered surface maps:
   `"temperatureLayer"`, `"humidityLayer"` and `"precipitationLayer"` are a translucent colour
   wash plus haloed isolines (every 10 °C with a bold 0 °C line; 1, 2, 4, 8, 12 and 16 g/kg; 250,
   500 and 2,000 mm/yr). Temperature uses the standalone heatmap's colour scale at a flat alpha
@@ -781,15 +1031,19 @@ hemisphere facing the viewer as an orthographic disc (see
   padding all scale with the requested width (see `render_image.py`'s `pixel_scale`) so a
   higher-resolution request doesn't also make those features look thinner.
 - `smooth_sea_ice` (default `true`): evaluates D6 floating sea ice at display resolution by
-  bilinearly interpolating `fields.ocean_temperature_c` to the rendered points (reusing
-  `_biome_fields`'s upsampled SST on Biome/Combined). Passing `false` falls back to coarse
-  climate-grid nearest-cell indexing (`sea_ice.sample`).
-- `soft_sea_ice_edge` (default `true`): blends the sea-ice / ocean boundary smoothly — via
-  `SeaIce.perennial_cover` on Elevation and Combined, and `biomes.soft_sea_ice_weight` on
-  Biome (keeping alpha-channel biome IDs crisp). Passing `false` restores the hard binary
-  edge. Ignored on views without sea-ice color blending.
+  bilinearly interpolating `fields.ocean_temperature_c` to the rendered points. Passing
+  `false` falls back to coarse climate-grid nearest-cell indexing (`sea_ice.sample`).
+- `soft_sea_ice_edge` (default `true`): blends the sea-ice / ocean boundary smoothly.
+  Passing `false` restores the hard binary edge. Ignored on views without sea-ice color
+  blending.
 - `image_base64` decodes to a PNG. The frontend builds `data:image/png;base64,<this>` as an
   `<img>` source and draws it onto the canvas with `drawImage` -- see `MapCanvas.tsx`.
+
+## `GET /worlds/{world_id}/elevation-map?width=720&height=360`
+
+A small unrotated Behrmann elevation PNG for the sidebar globe selector (`globeTexture.ts`). It is an internal thumbnail endpoint, not a Map
+View mode; the app's Elevation view is tessellated. Returns `{"image_base64"}` and the same
+`400` dimension checks as `/render`.
 
 ## `GET /worlds/{world_id}/globe?field=elevation|biome|combined&smooth_sea_ice=true&soft_sea_ice_edge=true&terrain_relief=false`
 
@@ -838,9 +1092,9 @@ column 0 starting at longitude −180°, the layout of the 2D Biome view's grid
 | all | `flags` | uint8 | bit 0 ocean; Elevation and Combined only: bit 1 inland sea, bit 2 grounded glacier, bit 3 frozen lake (bits 1 and 3 grown one vertex ring past the water); Elevation with `terrain_relief=true`: bit 4 mountain, bit 5 plains or plateau |
 | elevation, combined | `sea_ice_cover` | uint8 | sea-ice colour weight × 255 (0 under glacier or frozen lake) |
 | combined | `biome_shade` | float32 | per-vertex elevation-rank brightness multiplier within each biome (`biomes.biome_relative_shade_factor`), sampled from the land grid filled across the coast |
-| biome, combined | `biome_land_rgb` | uint8 × 3 | grid: the 2D Biome view's blended colour on land cells, each ocean cell taking the nearest land cell's colour |
-| biome, combined | `biome_ocean_rgb` | uint8 × 3 | grid: the same on ocean cells, each land cell taking the nearest ocean cell's colour |
-| biome, combined | `biome_land_id`, `biome_ocean_id` | uint8 | grids: each cell's dominant class as `biome_id + 1`, filled across the coast the same way, for the legend highlight |
+| biome, combined | `biome_land_rgb` | uint8 × 3 | grid of land colours blended across Köppen classes using display-smoothed land rainfall, extended offshore from the nearest land cell |
+| biome, combined | `biome_ocean_rgb` | uint8 × 3 | grid of the 2D Biome view's ocean colours, extended inland from the nearest ocean cell |
+| biome, combined | `biome_land_id`, `biome_ocean_id` | uint8 | grids of discrete class codes (`biome_id + 1`) for legend highlighting, classified with the original rainfall and filled across the coast the same way |
 
 The elevation `palette` holds `stops_m`, `stops_rgb`, `lake_rgb`, `sea_rgb`, `glacier_rgb`,
 `glacier_tone_base`, `glacier_tone_range`, `glacier_tone_full_elevation_m`,
@@ -868,37 +1122,98 @@ generate. Access rules are the same as `/render`'s.
 - An arrow layer is `{arrows: [{points, width_frac, color}], swells}`: unit vectors tail to tip,
   a width from 0 to 1 and an RGB colour. `swells` is non-empty only for ocean currents.
 
-## `GET /worlds/{world_id}/cross-section?plane_angle_deg=0&position_index=0&width=1100&height=611&show_boundaries=false&show_faults=false&show_plumes=false`
+## `GET /worlds/{world_id}/cross-section/profile?category=auto&index=0`
 
-Renders a surface-sampled shallow mantle section for the current world. `plane_angle_deg`
-selects a great-circle plane in `[-90, 90]`; `0` is the equator and either endpoint is a
-pole-crossing plane. `position_index` selects one of 120 evenly spaced centers along that
-circle in `[0, 119]`. `show_boundaries` and `show_faults` optionally draw surface markers
-where the arc crosses plate boundaries and fault traces. `show_plumes` optionally draws
-live mantle plumes intersecting the section: a head-stage plume gets an ellipse over its
-surface footprint band, and a tail-stage plume gets an ellipse plus a schematic 60 km radius
-conduit, domed under the lithosphere and open at the section floor because it continues
-below 350 km (head and tail stages never overlap, so a head never shows a conduit).
-`width` and `height` use the same `[1,
-main.MAX_RENDER_DIMENSION_PX]` limit as `/worlds/{world_id}/render`. `404` means there is no current world;
-`409` means the world has no active surface nodes. The JSON response contains `image_base64`
-(PNG), `world_revision`, `elapsed_years`, the request's plane and position, `arc_length_km`,
-`section_depth_km`, and `vertical_exaggeration`.
+Returns one focused cut with both locators. `category` accepts `auto` (the first nonempty
+group), `slab`, `volcano`, `plume`, `boundary` or `fault`. The zero-based integer `index`
+wraps in either direction. An empty group returns `kind: "free"` at 0° latitude, 0° longitude.
+To place a custom cut, supply all three angles in degrees. `lon` ranges from −180 to 180,
+`lat` from −90 to 90 and `bearing` from 0 to 360 clockwise from north. At a pole the
+zero-longitude meridian defines the local frame. The response has `kind: "custom"`,
+`id: -1` and no selected feature. The category and index still track the position in the
+tour, even when the category is empty. Every profile includes the planet’s `radius_km`.
+A missing world gives 404, no active nodes gives 409 and invalid or partial coordinates give 422.
 
-The PNG samples existing per-column surface fields along the selected 3,000 km arc about once
-per drawn column. Continuous fields (elevation, crust and mantle-lithosphere thickness, ice,
-thermal lag) blend nearby nodes within two line spacings of `World.node_density`, so sharp
-peaks and trenches read lower than their stored values. Categorical crust type and volcano
-flags are nearest-node sampled, with no cross-boundary blending, and biome display colors
-interpolate between climate cells. Geometry is drawn at 3× and filtered down, with text added
-at output size. Crust and mantle-lithosphere thickness are drawn from their stored
-columns; the crustal temperature profile is illustrative and melt eligibility is hatched
-separately. The mantle below the stored lithosphere is schematic. Pending magma parcel origins
-and stored volcano vents are shown at the surface. Tangential mantle-flow directions are
-sampled from the surface field and drawn midway through the schematic asthenosphere to
-distinguish them from surface features; this is not depth-resolved mantle flow or a subsurface
-parcel trajectory. The color legend is rendered by the client. Section zoom is a client-side
-view control and does not change the sampling footprint or server request size.
+The JSON includes the session feed `revision`, `elapsed_years`, group `counts`, resolved
+`category` and `index`, site `kind`, `id`, `position` (longitude, latitude in degrees)
+and A-to-B `bearing` clockwise from north. These indices describe one snapshot and can
+change after a step. Volcano stops group flags in 150 km Cartesian cells. Their `context`
+reports a nearby setting within 150 km of a trace vertex or plume tail. `context_id` identifies the nearby front or plume. For `kind: "volcano"`, `provenance` describes only the
+selected node, using the same fields as the volcano list below. Other flags in the group
+and the current setting contribute no evidence.
+
+- `surface`, `crust` and `base` are depths below sea level in km. Together with plate IDs
+  in `owners`, they cover −300 through +300 km at 5 km intervals. Each item in `slabs`
+  carries top and base polylines in (distance, depth) km, the visible horizontal interval
+  `window` in km along the cut, and the carried crust fraction. Apply the interval to both
+  faces and the crust. `incoming_crust_km` is the median of lower-plate nodes within
+  150 km of the crossing, or null when the drawing has only the ribbon mantle.
+- `terrain` and `world_map` are base64 JPEGs. `local` traces use kilometres right and down
+  from the centre of the 840 × 560 km map. World `lines`, `plumes` and example `settings`
+  use longitude and latitude on an equirectangular map. Locators show a sample of large
+  inventories, up to 100 local traces, 400 world traces and 256 plumes plus the selection.
+- For fronts, `pair` lists plate IDs, `lower` is nullable and `slip` is signed relative
+  motion along strike in cm/year. Fault `dip` is in degrees. `footprint_km` is the plume
+  head emplacement kernel radius and is null for a tail or an unrecorded host.
+
+## `GET /worlds/{world_id}/cross-section?plane_angle_deg=0&position_index=0&width=1100&height=611&depth_km=350&show_boundaries=false&show_faults=false&show_plumes=false&show_slabs=true`
+
+Renders a zoomable spherical-polar mantle cross-section for the current world (RFC 0023 Stage 1b).
+`plane_angle_deg` selects a great-circle plane in `[-90, 90]`; `0` is the equator and either endpoint
+is a pole-crossing plane. `position_index` selects one of 120 evenly spaced centers along that circle
+in `[0, 119]`. `depth_km` controls the radial cut depth in the world's kilometres (finite values clamped to
+`[350, 2890] × R/R⊕`, so a 2 R⊕ world spans 700–5,780 km; non-finite returns `400`). Zooming
+scales logarithmically with `u = log(depth_km / (350 R/R⊕)) / log(2890 / 350)`:
+vertical exaggeration moves smoothly from `2.0×` at `350 km` to `1.0×` at `2,890 km`, and the arc span
+widens from `3,000 km` to `9,000 km`. The renderer uses a two-axis viewport fit (`min(width_fit, height_fit)`)
+so the curved bottom arc stays in frame on compact thumbnails.
+
+`show_boundaries` and `show_faults` optionally draw radial surface markers where the arc crosses plate
+boundaries and fault traces. `show_plumes` optionally draws live mantle plumes intersecting the section:
+a head-stage plume gets an ellipse over its surface footprint band, and a tail-stage plume gets an
+ellipse plus a schematic 60 km radius radial conduit, domed under the local column's lithosphere base and
+extending flush to the current section depth (`depth_km`, rather than stopping at a fixed 350 km floor;
+head and tail stages never overlap, so a head never shows a conduit). `show_slabs` (default `true`)
+draws passive Stage 1a slabs:
+- **Attached ribbons (`SlabRibbon`):** Each attached front's finite along-strike trace (using
+  `plate_a.frame` and `plate_b.frame`) is intersected with the section plane (within `1.0` node spacing
+  for non-crossing fallback), retaining crossings whose down-dip or oblique apparent reach can enter
+  the frame. Apparent dip obeys `tan δ_app = |cos θ| tan δ` before display vertical exaggeration, with
+  upper-face thickness `Hm = volume_m3 / area_m2` anchored at the trench's sampled seafloor elevation.
+  Flat-slab segments (`plateau_crust_m + arc_crust_m > H_FLAT_M`) render with a distinct fill and
+  diagonal hatch.
+- **Detached & lower-mantle slabs (`SlabInventory`):** Parcels within a `250 km` true perpendicular
+  corridor (surface-arc off-plane distance scaled by `(R - depth) / R`) render as oblate volume
+  symbols shaded monotonically from `660 km` to `2,890 km` CMB, capped at `rx <= 0.08 W` and
+  `ry <= 0.12 H`.
+- Setting `show_slabs=false` skips slab rendering entirely for exact 0-pixel parity against the same
+  world with empty `slab_ribbons` and `slab_inventory`.
+
+`width` and `height` use the same `[1, main.MAX_RENDER_DIMENSION_PX]` limit as `/worlds/{world_id}/render`.
+`400` means invalid parameters including non-finite `depth_km` (`nan`/`inf`); FastAPI returns `422` for
+non-numeric query values (e.g. `depth_km=abc`). `404` means there is no current world; `409` means the
+world has no active surface nodes. The JSON response contains `image_base64` (PNG),
+`world_revision`, `elapsed_years`, the request's plane and position, `arc_length_km`,
+`section_depth_km`, `vertical_exaggeration`, and `show_slabs`. The 660 km transition-zone and
+2,890 km CMB horizons and the cutaway tick labels scale proportionally with the world radius.
+
+The PNG samples existing per-column surface fields along the selected arc about once per drawn column.
+Continuous fields (elevation, crust and mantle-lithosphere thickness, ice, thermal lag) blend nearby
+nodes within two line spacings of `World.node_density`, so sharp peaks and trenches read lower than
+their stored values. Categorical crust type and volcano flags are nearest-node sampled, with no
+cross-boundary blending, and biome display colors interpolate between climate cells. Surface columns,
+mantle shells, conduits, horizons (`660 km transition zone` for `depth_km >= 660`, `2,890 km CMB` at full
+depth), and slabs all project along radii toward the planet center. Geometry is drawn at 3× and filtered
+down, with text added at output size. Tangential mantle-flow directions are sampled from the surface
+field and drawn inside the upper mantle (`<= 660 km`) to distinguish them from surface features; this
+is not depth-resolved mantle flow.
+
+**Known geometric limits:**
+- Trace-only front intersection misses cuts that pass through a slab's footprint without crossing the
+  trench trace (including oblique cuts through a slab's end and strike-parallel cuts behind the trench).
+- Midpoint-line point-parcel transfers can leave visual gaps past `660 km` more than `250 km` from the midpoint.
+- Detached/lower-mantle parcel ellipses are volume symbols, not resolved 3-D slab shapes.
+- Fixed `(0, ±1, 0)` great-circle poles fix cut obliquity against arbitrary trenches (an arbitrary trench-normal cut selector is a UX follow-up).
 
 ## `POST /worlds/{world_id}/animate`
 
@@ -909,7 +1224,7 @@ plus more, each `years_per_frame` further along:
 ```json
 {
   "projection": "eckert4",
-  "view": "elevation",
+  "view": "plates",
   "width": 1100,
   "height": 611,
   "rotation": null,
@@ -1423,17 +1738,33 @@ the last few Myr of activity. `[]` before the first step. `404` if no world has 
 
 ## `GET /worlds/{world_id}/volcanoes`
 
-Every current volcano node (see `volcanism.py` / `elevation_lines.is_volcano`) for the
+Every visible volcano node (`is_volcano | volcano_marker`) for the
 "Plates & Faults" view's activity overlay -- same "plain JSON, client renders it" contract.
-Un-rotated/true-frame world positions; `active` is `true` while the vent still has eruption
-potential (`volcano_active_years_remaining > 0`) vs. a dormant cone. `[]` on a world with no
-volcanoes yet. `404` if no world has been generated yet.
+Un-rotated/true-frame world positions; `active` is `true` only while a physical vent
+(`is_volcano`) still has eruption potential (`volcano_active_years_remaining > 0`).
+Marker-only continental arc and hotspot-tail locations (`volcano_marker`, #1316) appear
+with `active: false` and add no elevation, crust, or eruption behaviour. Cross-sections
+render them as schematic dormant cutaways without altering sampled elevation or thickness.
+The two `provenance` arrays list distinct observations in the following order.
+
+* `marker` can contain `continental_arc`, `hotspot_tail`, and `unknown`.
+* `vent` can contain `decompression_melting` (melt through), `early_rift` (thinning
+  past the ignition threshold), `magmatic_opening` (a mostly magmatic new cell),
+  and `unknown`.
+
+An empty array means that flag is absent. A flag without evidence contributes
+`unknown`, including on older saves. Merged cells can carry several sources and
+an unknown contribution together. These are observations over the cell's history.
+They do not identify the cause of a particular eruption.
+
+The list is `[]` on a world with no volcanoes yet. `404` if no world has been generated yet.
 
 ```json
 {
   "elapsed_years": 12000000,
   "volcanoes": [
-    { "position": [-0.73, 0.15, -0.67], "active": false }
+    { "position": [-0.73, 0.15, -0.67], "active": false,
+      "provenance": { "marker": ["hotspot_tail"], "vent": [] } }
   ]
 }
 ```
@@ -1541,7 +1872,10 @@ finds a tile's neighbors from it.
 
 ## Mountain-range routes (`/range/api/*`)
 
-Owner-only. One range per process, in memory (see [mountain-range.md](mountain-range.md)).
+These routes are admin-only in the full local/desktop app. The hosted entry point does not
+proxy `/range/api/*`, so they are unavailable on the hosted service, including to its owner.
+
+One range per process, in memory (see [mountain-range.md](mountain-range.md)).
 
 | Route | Body | Returns |
 |---|---|---|
@@ -1553,3 +1887,16 @@ Owner-only. One range per process, in memory (see [mountain-range.md](mountain-r
 
 `controls` holds `convergence_mm_per_yr`, `wind_from_deg` (compass bearing),
 `rainfall_m_per_yr`, `temperature_offset_c` and `latitude_deg`.
+
+
+## Issue #1286: Spectral albedo and atmospheric composition controls
+
+- `POST /worlds/{world_id}/generate` and `POST /worlds/{world_id}/controls` accept:
+  - `atmosphere_mode`: `"manual"` (default) or `"composition"`.
+  - `co2_ppm`: `10–10000` (default `400.0`, composition mode).
+  - `background_pressure_bar`: `0.05–10.0` (default `1.0128447`, subject to combined `0.05 ≤ P_eff ≤ 10.0`, composition mode).
+  - Ten per-surface spectral albedos: `{ground,vegetation,ocean,snow,ice}_albedo_{short,long}` in `[0, 1]`.
+  - Request-only `reset_atmosphere_to_earth: bool` on live controls (restores both stored atmosphere groups to exact Earth defaults and selects `"manual"`).
+- **Authority rules:** Mixing manual (`atmosphere_pressure_bar`, `greenhouse_optical_depth`) and composition (`co2_ppm`, `background_pressure_bar`) keys in one request, sending inactive-authority keys without switching `atmosphere_mode`, or combining `reset_atmosphere_to_earth` with explicit atmosphere keys returns HTTP 400 without mutating the world or queue. Invalid generation requests return HTTP 400 before renaming or publishing the record.
+- **Pending diagnostics:** During an animation, queued and in-flight responses return `pending: true` and `diagnostics_pending: true` with stale derived diagnostics nulled (including `year_length_days`, water readouts, spectral/productivity diagnostics, and `validity_warnings`).
+- **Derived diagnostics:** `planet_controls_state` adds `effective_atmosphere_pressure_bar`, `effective_greenhouse_optical_depth`, `co2_partial_pressure_bar` (`null` in manual mode), `par_fraction`, `surface_spectral_gains`, `vegetation_light_factor`, `vegetation_co2_factor`, `vegetation_productivity_factor`, and `ocean_radiative_factor`. Historical `spectral_gain`, `ice_contrast`, and `radiative_factor` remain compatibility diagnostics.

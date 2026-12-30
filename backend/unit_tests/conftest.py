@@ -7,8 +7,11 @@ request the `march_glaciers` fixture below. Everything else runs the same zero-l
 path as the world flag off (one opening-state solve, ice frozen for the step).
 """
 
+import contextlib
+
 import pytest
 
+from app import compute_threads
 from app.hydroclimate import hydrology
 from app.world import World
 
@@ -39,6 +42,23 @@ def _unit_tests_do_not_march_glaciers():
 _climate_default = {"on": False}
 
 
+def climate_default_on() -> bool:
+    """Whether worlds made now simulate climate: the suite default, or a test's `climate_on`."""
+    return _climate_default["on"]
+
+
+@contextlib.contextmanager
+def climate_enabled(on: bool = True):
+    """`climate_on` for code that runs outside a test function, such as a module-scoped world
+    fixture, which is set up before any function-scoped fixture. `on=False` pins the default off."""
+    previous = _climate_default["on"]
+    _climate_default["on"] = on
+    try:
+        yield
+    finally:
+        _climate_default["on"] = previous
+
+
 @pytest.fixture
 def climate_on():
     """Create worlds with climate and biomes stepping (the production default) for this test.
@@ -47,6 +67,15 @@ def climate_on():
     _climate_default["on"] = True
     yield
     _climate_default["on"] = False
+
+
+@pytest.fixture
+def concurrent_compute(monkeypatch):
+    """Exercise automatic scheduling without resizing native pools (#1409)."""
+    # Decorators installed at import already use the lock. Allow actual
+    # overlap in concurrency tests even with the serial programmatic default.
+    monkeypatch.setattr(compute_threads, "LIMIT", None)
+    monkeypatch.setattr(compute_threads, "_compute", contextlib.nullcontext())
 
 
 @pytest.fixture

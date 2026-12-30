@@ -66,43 +66,6 @@ def _build_neighbor_graph(points: np.ndarray, *, tree: SpatialIndex | None = Non
     return np.ascontiguousarray(neighbor_idx[:, 1:], dtype=np.int64)
 
 
-def _below_sea_components_kernel(below: np.ndarray, neighbor_idx: np.ndarray) -> np.ndarray:
-    """Union-find over the `neighbor_idx` edges joining two `below` nodes, labelled in
-    order of each component's lowest node index."""
-    n, k = neighbor_idx.shape
-    parent = np.arange(n)
-    for i in range(n):
-        if not below[i]:
-            continue
-        for j in range(k):
-            nb = neighbor_idx[i, j]
-            if not below[nb]:
-                continue
-            ri = i
-            while parent[ri] != ri:
-                parent[ri] = parent[parent[ri]]
-                ri = parent[ri]
-            rj = nb
-            while parent[rj] != rj:
-                parent[rj] = parent[parent[rj]]
-                rj = parent[rj]
-            if ri != rj:
-                parent[ri] = rj
-    labels = np.empty(n, dtype=np.int32)
-    root_label = np.full(n, -1, dtype=np.int32)
-    count = 0
-    for i in range(n):
-        r = i
-        while parent[r] != r:
-            parent[r] = parent[parent[r]]
-            r = parent[r]
-        if root_label[r] < 0:
-            root_label[r] = count
-            count += 1
-        labels[i] = root_label[r]
-    return labels
-
-
 def _below_sea_components(below: np.ndarray, neighbor_idx: np.ndarray, *, rust_graph=None) -> np.ndarray:
     """Connected-component label per node over the `neighbor_idx` edges joining two
     below-sea-level nodes. Shared by `connected_ocean_mask` and
@@ -112,12 +75,7 @@ def _below_sea_components(below: np.ndarray, neighbor_idx: np.ndarray, *, rust_g
     and building a sparse graph for `scipy.sparse.csgraph.connected_components` each time
     cost more than the labelling). Labels are numbered by each component's lowest node,
     as scipy numbers them, so callers that pick a component by label see no change."""
-    if _glacier_rust.RUST_AVAILABLE:
-        return _glacier_rust.below_sea_components(below, neighbor_idx, rust_graph=rust_graph)
-    return _below_sea_components_kernel(
-        np.ascontiguousarray(below, dtype=np.bool_), np.ascontiguousarray(neighbor_idx, dtype=np.int64)
-    )
-
+    return _glacier_rust.below_sea_components(below, neighbor_idx, rust_graph=rust_graph)
 
 def connected_ocean_mask(
     points: np.ndarray,
@@ -131,13 +89,14 @@ def connected_ocean_mask(
     enclosed_min_area_km2: float = ENCLOSED_OCEAN_MIN_AREA_KM2,
     enclosed_keep_area_km2: float = ENCLOSED_OCEAN_KEEP_AREA_KM2,
     enclosed_keep_overlap_fraction: float = ENCLOSED_OCEAN_KEEP_OVERLAP_FRACTION,
+    planet_radius_km: float = PLANET_RADIUS_KM,
 ) -> np.ndarray:
     """Per-node bool, True only where a node is both below sea level *and* part of the world
     ocean -- the single largest connected below-sea-level body, plus any other body that is an
     enclosed ocean (`_enclosed_ocean_components`: at least `ENCLOSED_OCEAN_MIN_AREA_KM2`, or
     `ENCLOSED_OCEAN_KEEP_AREA_KM2` for a body that was ocean last step; see those constants for
     why). Found by a connected-components pass
-    (`scipy.sparse.csgraph`, same tool `plates.node_components` uses) over the k-NN graph
+    over the k-NN graph
     restricted to below-sea-level nodes. Every *other* below-sea-level region -- an enclosed
     interior depression that erosion or plate deformation dropped beneath sea level without
     ever connecting it to open water -- comes back False, so hydrology treats it as an ordinary
@@ -163,7 +122,7 @@ def connected_ocean_mask(
             return below
         neighbor_idx = _build_neighbor_graph(points)
 
-    if _glacier_rust.RUST_AVAILABLE and enclosed_keep_overlap_fraction == 0.5:
+    if enclosed_keep_overlap_fraction == 0.5:
         return _glacier_rust.connected_ocean_mask(
             elevation,
             sea_level_m,
@@ -172,7 +131,7 @@ def connected_ocean_mask(
             prior_ocean=prior_ocean,
             enclosed_min_area_km2=enclosed_min_area_km2,
             enclosed_keep_area_km2=enclosed_keep_area_km2,
-            planet_radius_km=PLANET_RADIUS_KM,
+            planet_radius_km=planet_radius_km,
             rust_graph=rust_graph,
         )
 
@@ -194,6 +153,7 @@ def connected_ocean_mask(
         enclosed_min_area_km2=enclosed_min_area_km2,
         enclosed_keep_area_km2=enclosed_keep_area_km2,
         enclosed_keep_overlap_fraction=enclosed_keep_overlap_fraction,
+        planet_radius_km=planet_radius_km,
     )
     qualifies[component_area_m2.argmax()] = True
     ocean_labels = np.nonzero(qualifies)[0]
@@ -211,6 +171,7 @@ def _enclosed_ocean_components(
     enclosed_min_area_km2: float = ENCLOSED_OCEAN_MIN_AREA_KM2,
     enclosed_keep_area_km2: float = ENCLOSED_OCEAN_KEEP_AREA_KM2,
     enclosed_keep_overlap_fraction: float = ENCLOSED_OCEAN_KEEP_OVERLAP_FRACTION,
+    planet_radius_km: float = PLANET_RADIUS_KM,
 ) -> np.ndarray:
     """Per component label, whether it is an enclosed ocean: at least
     `ENCLOSED_OCEAN_MIN_AREA_KM2`, or `ENCLOSED_OCEAN_KEEP_AREA_KM2` when most of its area
@@ -219,7 +180,7 @@ def _enclosed_ocean_components(
     area rather than by node count."""
     node_area = (
         np.asarray(areas_m2, dtype=float)[below_idx] if areas_m2 is not None
-        else np.full(len(below_idx), 4.0 * np.pi * (PLANET_RADIUS_KM * 1000.0) ** 2 / n)
+        else np.full(len(below_idx), 4.0 * np.pi * (planet_radius_km * 1000.0) ** 2 / n)
     )
     area_m2 = np.bincount(below_labels, weights=node_area, minlength=n_labels)
     prior_ocean_area_m2 = (

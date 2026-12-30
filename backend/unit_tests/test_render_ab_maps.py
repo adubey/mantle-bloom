@@ -10,6 +10,8 @@ import numpy as np
 import pytest
 from PIL import Image
 
+from app import render_image
+
 DEBUG_DIR = Path(__file__).resolve().parents[2] / "bin" / "debug"
 if str(DEBUG_DIR) not in sys.path:
     sys.path.insert(0, str(DEBUG_DIR))
@@ -30,13 +32,14 @@ ab_maps = _load_debug_module("render_ab_maps")
 
 
 def test_validate_views_accepts_render_image_views_and_rejects_typos():
-    assert ab_maps.validate_views(["combined", "biome", "craton", "plainCraton", "combined"]) == [
-        "combined",
-        "biome",
+    assert ab_maps.valid_views() == (*render_image.VIEWS, "plainCraton")
+    assert ab_maps.validate_views(["plates", "wind", "craton", "plainCraton", "plates"]) == [
+        "plates",
+        "wind",
         "craton",
         "plainCraton",
     ]
-    for bad in ("biomes", "cratons", "nonexistentView"):
+    for bad in ("combined", "biome", "elevation", "biomes", "cratons", "nonexistentView"):
         with pytest.raises(ValueError, match="Unknown view"):
             ab_maps.validate_views([bad])
 
@@ -64,23 +67,30 @@ def test_changed_pixel_mask_detects_thresholded_differences():
 
 
 def test_build_ab_sheet_and_compose_contact_sheet():
-    ctrl = {"combined": Image.new("RGB", (120, 60), (20, 40, 60)), "biome": Image.new("RGB", (120, 60), (30, 90, 40))}
-    exp = {"combined": Image.new("RGB", (120, 60), (20, 40, 60)), "biome": Image.new("RGB", (120, 60), (80, 90, 40))}
+    ctrl = {"plates": Image.new("RGB", (120, 60), (20, 40, 60)), "wind": Image.new("RGB", (120, 60), (30, 90, 40))}
+    exp = {"plates": Image.new("RGB", (120, 60), (20, 40, 60)), "wind": Image.new("RGB", (120, 60), (80, 90, 40))}
     sheet, pcts = ab_maps.build_ab_sheet(
         ctrl,
         exp,
-        ["combined", "biome"],
+        ["plates", "wind"],
         control_label="main",
         experiment_label="branch",
     )
-    assert pcts["combined"] == 0.0
-    assert pcts["biome"] == pytest.approx(100.0)
+    assert pcts["plates"] == 0.0
+    assert pcts["wind"] == pytest.approx(100.0)
     expected_w = 3 * 120 + 4 * sheet_lib.GAP_PX
     expected_h = sheet_lib.LABEL_HEIGHT_PX + 2 * 60 + 3 * sheet_lib.GAP_PX
     assert sheet.size == (expected_w, expected_h)
 
 
-def test_cli_renders_one_world_at_a_time_and_writes_png(tmp_path, monkeypatch, capsys):
+@pytest.mark.parametrize(
+    ("view_args", "expected_views"),
+    [
+        pytest.param([], ["plates"], id="omitted_view"),
+        pytest.param(["--view", "wind", "--view", "precipitation"], ["wind", "precipitation"], id="explicit_views"),
+    ],
+)
+def test_cli_renders_one_world_at_a_time_and_writes_png(tmp_path, monkeypatch, capsys, view_args, expected_views):
     ctrl_save = tmp_path / "ctrl.bloom"
     exp_save = tmp_path / "exp.bloom"
     ctrl_save.write_bytes(b"ctrl")
@@ -109,10 +119,7 @@ def test_cli_renders_one_world_at_a_time_and_writes_png(tmp_path, monkeypatch, c
             str(exp_save),
             "--out",
             str(out_png),
-            "--view",
-            "combined",
-            "--view",
-            "precipitation",
+            *view_args,
         ]
     )
     assert rc == 0
@@ -121,19 +128,18 @@ def test_cli_renders_one_world_at_a_time_and_writes_png(tmp_path, monkeypatch, c
         assert img.format == "PNG"
     assert events == [
         "load:ctrl.bloom",
-        "render:ctrl.bloom:combined",
-        "render:ctrl.bloom:precipitation",
+        *(f"render:ctrl.bloom:{view}" for view in expected_views),
         "load:exp.bloom",
-        "render:exp.bloom:combined",
-        "render:exp.bloom:precipitation",
+        *(f"render:exp.bloom:{view}" for view in expected_views),
     ]
     out = capsys.readouterr().out
-    assert "combined=100.00%" in out
+    for view in expected_views:
+        assert f"{view}=100.00%" in out
 
 
 def test_changed_pixel_mask_excludes_shared_background_and_validates_projection(tmp_path, monkeypatch):
     # Half canvas is render_image.BACKGROUND_RGB in both images; only non-background pixels count in denominator.
-    ctrl_arr = np.full((10, 20, 3), ab_maps.render_image.BACKGROUND_RGB, dtype=np.uint8)
+    ctrl_arr = np.full((10, 20, 3), render_image.BACKGROUND_RGB, dtype=np.uint8)
     exp_arr = ctrl_arr.copy()
     ctrl_arr[:, :10] = (40, 80, 120)
     exp_arr[:, :10] = (40, 80, 120)
@@ -142,7 +148,7 @@ def test_changed_pixel_mask_excludes_shared_background_and_validates_projection(
     assert active_pct == pytest.approx(50.0)
 
     # All-background pair returns 0.0 without ZeroDivisionError
-    bg = Image.new("RGB", (10, 10), ab_maps.render_image.BACKGROUND_RGB)
+    bg = Image.new("RGB", (10, 10), render_image.BACKGROUND_RGB)
     _, bg_pct = ab_maps.changed_pixel_mask(bg, bg.copy())
     assert bg_pct == 0.0
 
@@ -150,16 +156,16 @@ def test_changed_pixel_mask_excludes_shared_background_and_validates_projection(
     loaded: list[Path] = []
     monkeypatch.setattr(ab_maps, "load_world", lambda p: loaded.append(p))
     with pytest.raises(ValueError, match="Unknown projection"):
-        ab_maps.render_ab_maps(tmp_path / "a.bloom", tmp_path / "b.bloom", tmp_path / "out.png", ["combined"], projection="mercator")
+        ab_maps.render_ab_maps(tmp_path / "a.bloom", tmp_path / "b.bloom", tmp_path / "out.png", ["plates"], projection="mercator")
     assert loaded == []
 
     # Globe projection uses square width x width canvas
     seen_dims: list[tuple[int, int]] = []
     monkeypatch.setattr(
-        ab_maps.render_image,
+        render_image,
         "render_png",
         lambda _w, _proj, _view, w, h: seen_dims.append((w, h)) or (_ for _ in ()).throw(StopIteration()),
     )
     with pytest.raises(StopIteration):
-        ab_maps.render_world_view(object(), "combined", "globe", 600)
+        ab_maps.render_world_view(object(), "plates", "globe", 600)
     assert seen_dims == [(600, 600)]

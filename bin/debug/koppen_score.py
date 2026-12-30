@@ -140,11 +140,11 @@ def spin_up(world, climate) -> tuple[object, list[float]]:
         before = world.climate_cache
         history = before.moisture_history
         # A same-time refresh reuses the older input by design; date the history earlier so its rain is read.
-        world.climate_cache = dataclasses.replace(
+        climate.publish_climate(world, dataclasses.replace(
             before, moisture_history=dataclasses.replace(history, elapsed_years=history.elapsed_years - 1.0)
-        )
+        ))
         after = climate.compute_climate(world, height, width)
-        world.climate_cache = after
+        climate.publish_climate(world, after)
         old, new = before.precipitation_mm[~before.is_ocean], after.precipitation_mm[~after.is_ocean]
         changes.append(float(np.abs(new - old).mean() / old.mean()))
         if changes[-1] < SPINUP_TOLERANCE:
@@ -226,8 +226,9 @@ def run_score(args: argparse.Namespace) -> None:
     continent = continent_of(lat, lon)
 
     world = persistence.load_world_bytes(args.save.read_bytes())
-    world.climate_cache = None
-    climate.compute_climate_cached(world)
+    # A deliberate cold start: drop whatever the save holds and solve for its current geometry.
+    climate.discard_climate(world)
+    climate.publish_climate(world, climate.compute_climate(world, *climate.grid_dimensions(world.climate_density)))
     first = classified(world, render_image, biomes, lat, lon)
     _, changes = spin_up(world, climate)
     spun = classified(world, render_image, biomes, lat, lon)

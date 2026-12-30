@@ -1,9 +1,11 @@
+use std::f64::consts::PI;
 use std::io::Cursor;
 
 use rayon::prelude::*;
 
 use crate::render::projection::{
-    fit_view, project_offset, project_point, rotate_point, sphere_extent, to_pixel, xyz_to_latlon,
+    fit_view, flat_row, latlon_to_xyz, project_offset, project_point, rotate_point, sphere_extent,
+    to_pixel, xyz_to_latlon,
     BEHRMANN_STANDARD_PARALLEL, Projection,
 };
 
@@ -96,7 +98,7 @@ pub fn fill_rects_rgb_and_alpha(
     y0: &[i32],
     y1: &[i32],
     colors: &[[u8; 3]],
-    cell_alpha: &[u8],
+    cell_alpha: Option<&[u8]>,
 ) {
     let n = x0.len();
     for i in 0..n {
@@ -106,7 +108,7 @@ pub fn fill_rects_rgb_and_alpha(
         let sy1 = y1[i];
         if sx1 > sx0 && sy1 > sy0 {
             let c = colors[i];
-            let a = cell_alpha[i];
+            let a = cell_alpha.map_or(0, |codes| codes[i]);
             for y in sy0..sy1 {
                 let row = y as usize * width;
                 for x in sx0..sx1 {
@@ -122,32 +124,43 @@ pub fn fill_rects_rgb_and_alpha(
     }
 }
 
-pub fn fill_rects_rgb(
+/// Alpha 255 means no class. Elevation uses the same buffer as a temporary
+/// coverage mask. Only invert unpainted pixels, before blurring or rivers (#502).
+pub fn fill_gaps(
     rgb: &mut [u8],
+    alpha: &mut [u8],
     width: usize,
-    x0: &[i32],
-    x1: &[i32],
-    y0: &[i32],
-    y1: &[i32],
-    colors: &[[u8; 3]],
+    proj: Projection,
+    rot: &[f64; 9],
+    drawing_fit: (f64, f64, f64),
+    mut sample: impl FnMut([f64; 3]) -> ([u8; 3], u8),
 ) {
-    let n = x0.len();
-    for i in 0..n {
-        let sx0 = x0[i];
-        let sx1 = x1[i];
-        let sy0 = y0[i];
-        let sy1 = y1[i];
-        if sx1 > sx0 && sy1 > sy0 {
-            let c = colors[i];
-            for y in sy0..sy1 {
-                let row = y as usize * width;
-                for x in sx0..sx1 {
-                    let rgb_idx = (row + x as usize) * 3;
-                    rgb[rgb_idx] = c[0];
-                    rgb[rgb_idx + 1] = c[1];
-                    rgb[rgb_idx + 2] = c[2];
-                }
+    let height = alpha.len() / width;
+    let extent = sphere_extent(proj);
+    let padding = PADDING_PX * width as f64 / REFERENCE_WIDTH_PX;
+    let (scale, cx, cy) = fit_view(extent, width, height, padding);
+    // The lattice fits its sampled bounds. Use those for colour lookup,
+    // but always use the full sphere to decide whether a pixel is inside.
+    let (s, ox, oy) = drawing_fit;
+    let inverse = [rot[0], rot[3], rot[6], rot[1], rot[4], rot[7], rot[2], rot[5], rot[8]];
+    for (row, codes) in alpha.chunks_exact_mut(width).enumerate() {
+        let py = row as f64 + 0.5;
+        let y = (cy - py) / scale;
+        if y.abs() > extent[3] + 1e-12 {
+            continue;
+        }
+        let (_, limit) = flat_row(proj, y);
+        let (lat, half_width) = flat_row(proj, (oy - py) / s);
+        for (col, code) in codes.iter_mut().enumerate() {
+            let px = col as f64 + 0.5;
+            if *code != 255 || ((px - cx) / scale).abs() > limit + 1e-12 {
+                continue;
             }
+            let lon = PI * (px - ox) / (s * half_width);
+            let (color, id) = sample(rotate_point(latlon_to_xyz(lat, lon), &inverse));
+            let start = 3 * (row * width + col);
+            rgb[start..start + 3].copy_from_slice(&color);
+            *code = id;
         }
     }
 }
@@ -585,6 +598,14 @@ pub fn globe_source_size(width: usize, height: usize) -> (usize, usize) {
     (map_width, map_height)
 }
 
+// A point inside the disc can round into a source row centred in the
+// Behrmann padding. Bound the sample to interior pixel centres (#502).
+fn globe_source_row(y: f64, scale: f64, cy: f64, height: usize) -> usize {
+    let half = scale / BEHRMANN_STANDARD_PARALLEL.cos();
+    let first = ((cy - half - 0.5).ceil() as usize).min((height - 1) / 2);
+    ((cy - half * y).floor() as usize).clamp(first, height - 1 - first)
+}
+
 pub fn resample_globe_rgba(
     src_rgb: &[u8],
     src_alpha: &[u8],
@@ -615,8 +636,7 @@ pub fn resample_globe_rgba(
         .for_each(|(py, (rgb_row, alp_row))| {
             let y = (offset_y - (py as f64 + 0.5)) / scale;
             let y2 = y * y;
-            let my = ((map_offset_y - map_scale * y / cos_phi0).floor() as isize)
-                .clamp(0, map_height as isize - 1) as usize;
+            let my = globe_source_row(y, map_scale, map_offset_y, map_height);
             let src_row = my * map_width;
             for px in 0..width {
                 let x = (px as f64 + 0.5 - offset_x) / scale;
@@ -669,8 +689,7 @@ pub fn resample_globe_rgb(
         .for_each(|(py, rgb_row)| {
             let y = (offset_y - (py as f64 + 0.5)) / scale;
             let y2 = y * y;
-            let my = ((map_offset_y - map_scale * y / cos_phi0).floor() as isize)
-                .clamp(0, map_height as isize - 1) as usize;
+            let my = globe_source_row(y, map_scale, map_offset_y, map_height);
             let src_row = my * map_width;
             for px in 0..width {
                 let x = (px as f64 + 0.5 - offset_x) / scale;
@@ -762,6 +781,51 @@ pub fn crop_even_rgb24(rgb: &[u8], width: usize, height: usize) -> (Vec<u8>, usi
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn repair_lattice_before_blur_preserves_painted_pixels_and_padding() {
+        let (w, h) = (110, 70);
+        let proj = Projection::Behrmann;
+        let fit = fit_view(sphere_extent(proj), w, h, 2.0);
+        let mut rgb = vec![0; w * h * 3];
+        let mut mask = vec![255; w * h];
+        let mid = (h / 2) * w + w / 2;
+        mask[mid] = 0; // An already painted black cell.
+        // A quarter turn around Y puts -X up north and +Z at map centre (#1420).
+        let rot = [0., 0., 1., 0., 1., 0., -1., 0., 0.];
+        fill_gaps(&mut rgb, &mut mask, w, proj, &rot, fit, |point| {
+            let north = if point[0] < 0.0 { 1 } else { 2 };
+            let front = if point[2] > 0.0 { 3 } else { 4 };
+            ([north, front, 0], 0)
+        });
+        assert_eq!(mask[0], 255);
+        assert_eq!(rgb[3 * mid], 0);
+        for row in 13..57 {
+            assert!(mask[row * w + 2..row * w + 108].iter().all(|&x| x == 0));
+        }
+        assert_eq!(rgb[3 * (mid - w)], 1);
+        assert_eq!(rgb[3 * (mid + w)], 2);
+        assert_eq!(rgb[3 * (mid - 1) + 1], 3);
+        assert_eq!(rgb[3 * (mid - w / 3) + 1], 4);
+    }
+
+    #[test]
+    fn globe_limb_samples_interior_rows() {
+        // With no interior pixel centre, keep the two middle rows available (#1420).
+        assert_eq!(globe_source_row(0.9, 0.25, 1.0, 2), 0);
+        assert_eq!(globe_source_row(-0.9, 0.25, 1.0, 2), 1);
+
+        let (w, h) = (508, 282);
+        let (mw, mh) = globe_source_size(w, h);
+        let (radius, _, cy) = globe_transform(w, h);
+        let (s, _, my) = fit_view(
+            sphere_extent(Projection::Behrmann), mw, mh, PADDING_PX * mw as f64 / REFERENCE_WIDTH_PX,
+        );
+        let first = (cy - radius - 0.5).ceil();
+        let y = (cy - first - 0.5) / radius;
+        assert_eq!(globe_source_row(y, s, my, mh), 16);
+        assert_eq!(globe_source_row(-y, s, my, mh), mh - 17);
+    }
 
     #[test]
     fn blur_constant_image_is_invariant() {

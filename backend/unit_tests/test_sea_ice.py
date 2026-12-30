@@ -22,10 +22,11 @@ def test_annual_sea_ice_balance_and_half_year_threshold():
 
 @pytest.mark.parametrize(
     ("tilt", "perennial_edge", "freezing_edge"),
-    [(15.0, 64.375, 54.875), (23.5, 67.875, 51.125), (35.0, 81.875, 45.875)],
+    [(15.0, 66.125, 57.875), (23.5, 68.875, 54.625), (35.0, 79.375, 50.125)],
 )
 def test_g5_zonal_edges_match_the_gate(tilt, perennial_edge, freezing_edge):
-    # Match the 0.25° cell centers in analysis/issue548/zonal_bands.json.
+    # Match the 0.25° cell centers after the climate retune; these replace the
+    # historical #548 gate edges and move closer to the observed sea-ice edges.
     latitude = np.arange(0.125, 90.0, 0.25)
     heating = climate.compute_heating_index(latitude, tilt, 1.0)
     temperature = climate.compute_land_temperature(heating, np.zeros((len(latitude), 1)))[:, 0]
@@ -42,7 +43,7 @@ def test_current_anomaly_shifts_the_perennial_edge(cooling):
         axial_tilt_deg=23.5, solar_multiplier=1.0,
         ice_age_period_years=1e6 if cooling else 0.0, elapsed_years=0.5e6,
     )
-    latitude = np.array([55.5 if cooling else 67.9])
+    latitude = np.array([62.0 if cooling else 67.9])
     heating = climate.compute_heating_index(latitude, world.axial_tilt_deg, world.solar_multiplier)
     baseline = climate.compute_ocean_temperature_baseline(heating, 1, 2) - climate.ice_age_cooling_c(world)
     fields = SimpleNamespace(
@@ -80,7 +81,7 @@ def test_sample_smooth_interpolates_between_coarse_climate_cells():
 
 
 def test_perennial_cover_ramps_smoothly_across_perennial_edge():
-    lat = np.array([65.0, 67.5, 72.0])
+    lat = np.array([67.5, 68.5, 69.5])
     heating = climate.compute_heating_index(lat, 23.5, 1.0)
     temperature = climate.compute_land_temperature(heating, np.zeros((len(lat), 1)))[:, 0]
     amplitude = biomes.seasonal_temp_amplitude(lat, np.zeros_like(lat), 23.5)
@@ -89,3 +90,235 @@ def test_perennial_cover_ramps_smoothly_across_perennial_edge():
     assert ice.perennial_cover[0] == 0.0
     assert 0.0 < ice.perennial_cover[1] < 1.0
     assert ice.perennial_cover[2] == 1.0
+
+
+def test_ice_contrast_increases_melt_and_reduces_ice():
+    temperature = np.array([-6.0, -7.0, -8.0])
+    amplitude = np.array([10.0, 10.0, 10.0])
+    ocean = np.ones(3, dtype=bool)
+    normal = sea_ice.annual_balance(temperature, amplitude, ocean)
+    high = sea_ice.annual_balance(temperature, amplitude, ocean, ice_contrast=1.25)
+    low = sea_ice.annual_balance(temperature, amplitude, ocean, ice_contrast=0.75)
+    assert np.all(high.perennial_cover <= normal.perennial_cover)
+    assert np.all(normal.perennial_cover <= low.perennial_cover)
+    assert np.any(high.perennial_cover < low.perennial_cover)
+
+
+def test_balance_at_uses_resolved_ocean_radiative_factor():
+    from app.world import World
+
+    lat = np.array([68.0])
+    sst = np.array([8.5])
+    ocean = np.array([True])
+    f_legacy = climate.ClimateForcing(
+        effective_axial_tilt_deg=23.5,
+        pressure_factor=1.0,
+        year_factor_land=1.0,
+        year_factor_ocean=1.0,
+        radiative_factor=1.05,
+        spectral_gain=1.0,
+        ice_contrast=1.0,
+        forcing_convention=2,
+        ocean_radiative_factor=0.85,
+        year_length_earth_years=1.0,
+    )
+    f_only_global = climate.ClimateForcing(
+        effective_axial_tilt_deg=23.5,
+        pressure_factor=1.0,
+        year_factor_land=1.0,
+        year_factor_ocean=1.0,
+        radiative_factor=1.05,
+        spectral_gain=1.0,
+        ice_contrast=1.0,
+        forcing_convention=2,
+        ocean_radiative_factor=None,
+        year_length_earth_years=1.0,
+    )
+    w = World(seed=1)
+    with_ocean = sea_ice.balance_at(w, lat, sst, ocean, forcing=f_legacy)
+    with_global = sea_ice.balance_at(w, lat, sst, ocean, forcing=f_only_global)
+    assert with_ocean.temperature_c[0] != pytest.approx(with_global.temperature_c[0])
+    assert with_ocean.temperature_c[0] > with_global.temperature_c[0]
+    # Grid balance must match point balance at the same latitude and SST under unequal ocean/global factors.
+    grid_ocean = sea_ice.climate_grid_balance(w, lat, sst[:, None], ocean[:, None], forcing=f_legacy)
+    grid_global = sea_ice.climate_grid_balance(w, lat, sst[:, None], ocean[:, None], forcing=f_only_global)
+    assert grid_ocean.temperature_c[0, 0] == pytest.approx(with_ocean.temperature_c[0])
+    assert grid_ocean.temperature_c[0, 0] != pytest.approx(grid_global.temperature_c[0, 0])
+
+
+def test_sea_ice_uses_resolved_ice_melt_gain_over_snow_and_legacy():
+    from app.world import World
+
+    lat = np.array([68.0])
+    sst = np.array([8.5])
+    ocean = np.array([True])
+    f_high_ice = climate.ClimateForcing(
+        effective_axial_tilt_deg=23.5, pressure_factor=1.0,
+        year_factor_land=1.0, year_factor_ocean=1.0,
+        radiative_factor=1.0, spectral_gain=1.0, ice_contrast=1.0,
+        forcing_convention=3, snow_melt_gain=0.5, ice_melt_gain=1.4,
+        year_length_earth_years=1.0,
+    )
+    f_low_ice = climate.ClimateForcing(
+        effective_axial_tilt_deg=23.5, pressure_factor=1.0,
+        year_factor_land=1.0, year_factor_ocean=1.0,
+        radiative_factor=1.0, spectral_gain=1.0, ice_contrast=1.0,
+        forcing_convention=3, snow_melt_gain=1.4, ice_melt_gain=0.5,
+        year_length_earth_years=1.0,
+    )
+    w = World(seed=1)
+    hi = sea_ice.balance_at(w, lat, sst, ocean, forcing=f_high_ice)
+    lo = sea_ice.balance_at(w, lat, sst, ocean, forcing=f_low_ice)
+    g_hi = sea_ice.climate_grid_balance(w, lat, sst[:, None], ocean[:, None], forcing=f_high_ice)
+    g_lo = sea_ice.climate_grid_balance(w, lat, sst[:, None], ocean[:, None], forcing=f_low_ice)
+    assert hi.perennial_cover[0] < lo.perennial_cover[0]
+    assert g_hi.perennial_cover[0, 0] == pytest.approx(hi.perennial_cover[0])
+    assert g_lo.perennial_cover[0, 0] == pytest.approx(lo.perennial_cover[0])
+
+
+def test_annual_balance_p1_parity_and_invalid_year_length():
+    from app.hydroclimate import hydrology, ice_sheet
+    from app.lithosphere import RHO_ICE, RHO_WATER
+
+    temperature = np.array([-1.5, -5.0, -15.0, 2.0])
+    amplitude = np.array([2.0, 8.0, 12.0, 5.0])
+    ocean = np.ones(4, dtype=bool)
+    default = sea_ice.annual_balance(temperature, amplitude, ocean)
+    explicit = sea_ice.annual_balance(temperature, amplitude, ocean, year_length_earth_years=1.0)
+    # Test-local reference reproducing pre-#1290 (883860a9) arithmetic and operation order.
+    ref_freezing = 365.25 * hydrology.seasonal_freezing_degrees(temperature, amplitude, sea_ice.SEAWATER_FREEZING_C)
+    ref_thawing = 365.25 * hydrology.seasonal_positive_degrees(temperature, amplitude, 0.0)
+    ref_growth = np.sqrt(
+        2.0 * ice_sheet.ICE_THERMAL_CONDUCTIVITY_W_M_K * ref_freezing * 86_400.0
+        / (RHO_ICE * ice_sheet.ICE_LATENT_HEAT_J_KG)
+    )
+    ref_surface = ice_sheet.DDF_ICE_MM_WATER_PER_DAY_K * 1e-3 * ref_thawing * RHO_WATER / RHO_ICE * 1.0
+    ref_bottom = sea_ice.OCEAN_HEAT_FLUX_W_M2 * ice_sheet.W_M2_TO_M_ICE_PER_YR
+    ref_total = ref_surface + ref_bottom
+    ref_freezes = ocean & (ref_freezing > 0.0)
+    ref_perennial = ref_freezes & (ref_growth > ref_total)
+    ref_seasonal = ref_freezes & ~ref_perennial
+    ref_winter = hydrology.seasonal_fraction_above(-temperature, amplitude, -sea_ice.SEAWATER_FREEZING_C)
+    ref_fraction = np.where(ref_perennial, 1.0, np.where(ref_seasonal, ref_winter, 0.0))
+    ref_ratio = ref_growth / ref_total
+    ref_ramp = np.clip((ref_ratio - sea_ice.PERENNIAL_COVER_LOW) / (sea_ice.PERENNIAL_COVER_HIGH - sea_ice.PERENNIAL_COVER_LOW), 0.0, 1.0)
+    ref_cover = np.where(ref_freezes, ref_ramp * ref_ramp * (3.0 - 2.0 * ref_ramp), 0.0)
+    # Non-vacuity guard: second cell has an interior perennial_cover value.
+    assert 0.0 < ref_cover[1] < 1.0
+    for got in (default, explicit):
+        assert np.array_equal(got.perennial, ref_perennial)
+        assert np.array_equal(got.seasonal, ref_seasonal)
+        assert np.array_equal(got.fraction, ref_fraction)
+        assert np.array_equal(got.perennial_cover, ref_cover)
+    for bad in (0.0, -1.0, float("nan"), float("inf")):
+        with pytest.raises(ValueError, match="year_length_earth_years"):
+            sea_ice.annual_balance(temperature, amplitude, ocean, year_length_earth_years=bad)
+
+
+def test_annual_balance_threshold_fixture_p1_vs_p4():
+    # Codex #1290 review fixture: T = -1.5 C, A = 2 C, contrast = 1.
+    # Growth/loss is 0.462/0.448 m at P=1 (perennial) vs 0.925/1.793 m at P=4 (seasonal).
+    from app.hydroclimate import hydrology, ice_sheet
+    from app.lithosphere import RHO_ICE, RHO_WATER
+
+    temperature = np.array([-1.5])
+    amplitude = np.array([2.0])
+    ocean = np.array([True])
+    p1 = sea_ice.annual_balance(temperature, amplitude, ocean, year_length_earth_years=1.0)
+    p4 = sea_ice.annual_balance(temperature, amplitude, ocean, year_length_earth_years=4.0)
+    assert p1.perennial.tolist() == [True]
+    assert p4.perennial.tolist() == [False]
+    assert p4.seasonal.tolist() == [True]
+
+    # Pin the independent physical growth/loss values at P=1 and P=4 (sqrt(P) vs P scaling).
+    fdd_yr = 365.25 * hydrology.seasonal_freezing_degrees(temperature, amplitude, sea_ice.SEAWATER_FREEZING_C)
+    pdd_yr = 365.25 * hydrology.seasonal_positive_degrees(temperature, amplitude, 0.0)
+    g1 = np.sqrt(2.0 * ice_sheet.ICE_THERMAL_CONDUCTIVITY_W_M_K * fdd_yr * 86_400.0 / (RHO_ICE * ice_sheet.ICE_LATENT_HEAT_J_KG))[0]
+    s1 = (ice_sheet.DDF_ICE_MM_WATER_PER_DAY_K * 1e-3 * pdd_yr * RHO_WATER / RHO_ICE)[0]
+    b1 = sea_ice.OCEAN_HEAT_FLUX_W_M2 * ice_sheet.W_M2_TO_M_ICE_PER_YR
+    l1 = s1 + b1
+    assert g1 == pytest.approx(0.4623, abs=5e-4)
+    assert l1 == pytest.approx(0.4483, abs=5e-4)
+
+    def _ramp(ratio: float) -> float:
+        r = np.clip((ratio - sea_ice.PERENNIAL_COVER_LOW) / (sea_ice.PERENNIAL_COVER_HIGH - sea_ice.PERENNIAL_COVER_LOW), 0.0, 1.0)
+        return float(r * r * (3.0 - 2.0 * r))
+
+    assert p1.perennial_cover[0] == pytest.approx(_ramp(g1 / l1), abs=1e-12)
+    assert p4.perennial_cover[0] == pytest.approx(_ramp((2.0 * g1) / (4.0 * l1)), abs=1e-12)
+    # Unclipped interior point of the ramp (P=1.5): catches capping freezing degree-days at P=1.
+    p15 = sea_ice.annual_balance(temperature, amplitude, ocean, year_length_earth_years=1.5)
+    assert 0.0 < p15.perennial_cover[0] < 1.0
+    assert p15.perennial_cover[0] == pytest.approx(_ramp(g1 / (np.sqrt(1.5) * l1)), abs=1e-12)
+
+
+def test_annual_balance_basal_loss_scales_with_period():
+    # Codex #1290 review regression: at T = -2 C, A = 2 C, surface melt is zero, so only
+    # basal heat loss competes with Stefan growth. Without scaling bottom_loss_m by P,
+    # P = 20 wrongly stays perennial instead of melting out as seasonal ice.
+    ice_p1 = sea_ice.annual_balance(np.array([-2.0]), np.array([2.0]), np.array([True]), year_length_earth_years=1.0)
+    ice_p20 = sea_ice.annual_balance(np.array([-2.0]), np.array([2.0]), np.array([True]), year_length_earth_years=20.0)
+    assert ice_p1.perennial.tolist() == [True]
+    assert ice_p20.perennial.tolist() == [False]
+    assert ice_p20.seasonal.tolist() == [True]
+
+
+def test_annual_balance_fixed_swing_scaling_and_monotonicity():
+    temperature = np.array([-1.5, -3.0, -6.0, -12.0])
+    amplitude = np.full_like(temperature, 6.0)
+    ocean = np.ones_like(temperature, dtype=bool)
+    periods = [0.1, 0.25, 0.5, 1.0, 2.0, 4.0, 10.0, 20.0]
+    first_perennial = None
+    prev_perennial = None
+    for p in periods:
+        ice = sea_ice.annual_balance(temperature, amplitude, ocean, year_length_earth_years=p)
+        if first_perennial is None:
+            first_perennial = ice.perennial
+        if prev_perennial is not None:
+            # At fixed seasonal swing, growth ~ sqrt(P) and loss ~ P so perennial ice never grows.
+            assert np.all(ice.perennial <= prev_perennial)
+        prev_perennial = ice.perennial
+    assert not np.array_equal(first_perennial, prev_perennial)
+
+
+def test_short_year_limit_with_year_factor_ocean():
+    from app import planet
+
+    world = SimpleNamespace(
+        axial_tilt_deg=23.5, solar_multiplier=1.0,
+        year_length_earth_years=0.1, ice_age_period_years=0.0, elapsed_years=0.0,
+    )
+    amp = float(biomes.seasonal_temp_amplitude(
+        np.array([70.0]), np.array([0.0]), 23.5,
+        year_factor=planet.year_factor_ocean(world),
+    )[0])
+    # Away from the -1.8 C seawater freezing threshold: -0.5 C stays ice-free, -4 C is perennial.
+    ice = sea_ice.annual_balance(
+        np.array([-0.5, -4.0]), np.array([amp, amp]), np.array([True, True]),
+        year_length_earth_years=0.1,
+    )
+    assert ice.perennial.tolist() == [False, True]
+
+
+def test_perihelion_in_northern_summer_shrinks_northern_perennial_ice():
+    from app import planet
+
+    # At 67.5 N, e = 0.1, SST = +9 C: varpi = 90 deg gives seasonal ice while 270 deg stays perennial.
+    lat = np.array([67.5])
+    sst = np.array([9.0])
+    w90 = SimpleNamespace(
+        axial_tilt_deg=23.5, solar_multiplier=1.0, eccentricity=0.1,
+        perihelion_longitude_deg=90.0, ice_age_period_years=0.0, elapsed_years=0.0,
+    )
+    w270 = SimpleNamespace(
+        axial_tilt_deg=23.5, solar_multiplier=1.0, eccentricity=0.1,
+        perihelion_longitude_deg=270.0, ice_age_period_years=0.0, elapsed_years=0.0,
+    )
+    f90 = climate.ClimateForcing.from_world(w90)
+    f270 = climate.ClimateForcing.from_world(w270)
+    ice90 = sea_ice.balance_at(w90, lat, sst, np.array([True]), forcing=f90)
+    ice270 = sea_ice.balance_at(w270, lat, sst, np.array([True]), forcing=f270)
+    assert planet.orbit_season(w90) is not None
+    assert ice90.perennial.tolist() == [False]
+    assert ice90.seasonal.tolist() == [True]
+    assert ice270.perennial.tolist() == [True]

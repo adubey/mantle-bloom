@@ -1,6 +1,8 @@
 mod cfd;
 mod climate;
 mod climate_wind;
+mod column_wind;
+mod compute_threads;
 mod distance;
 mod generation;
 mod eustasy;
@@ -13,6 +15,7 @@ mod hydrology;
 mod ice_step;
 mod lakes;
 mod lfpm;
+mod ocean;
 mod plastic;
 mod plate_partition;
 mod range;
@@ -25,7 +28,12 @@ use pyo3::prelude::*;
 
 #[pymodule]
 fn mantle_bloom_rust(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    // Bump alongside app/_native.py for incompatible signature changes (#1354).
+    m.add("API_VERSION", 5)?;
+    m.add_function(wrap_pyfunction!(compute_threads::simulation_pool_threads, m)?)?;
     m.add_function(wrap_pyfunction!(lfpm::solve_lfpm_rs, m)?)?;
+    m.add_class::<ocean::OceanSolver>()?;
+    m.add_function(wrap_pyfunction!(ocean::ocean_backend_name, m)?)?;
     m.add_function(wrap_pyfunction!(range::range_surface_step_rs, m)?)?;
     m.add_function(wrap_pyfunction!(range_glacier::range_glacier_sia_step_rs, m)?)?;
     m.add_function(wrap_pyfunction!(climate_wind::solve_seasonal_winds_rs, m)?)?;
@@ -58,6 +66,7 @@ fn mantle_bloom_rust(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(faults::shear_backtrace_rs, m)?)?;
     m.add_class::<graph::MarchGraph>()?;
     m.add_class::<spatial::KdIndex>()?;
+    m.add("SUPPORTS_SPLIT_ICE_CONTRAST", true)?;
     m.add_function(wrap_pyfunction!(ice_step::step_ice, m)?)?;
     m.add_function(wrap_pyfunction!(eustasy::seeded_flood_levels, m)?)?;
     m.add_function(wrap_pyfunction!(eustasy::solve_sea_level_connected, m)?)?;
@@ -65,8 +74,7 @@ fn mantle_bloom_rust(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(eustasy::seeded_connected_mask, m)?)?;
     m.add_function(wrap_pyfunction!(eustasy::flood_adjacency, m)?)?;
     m.add_function(wrap_pyfunction!(eustasy::connected_ocean_mask, m)?)?;
-    m.add_function(wrap_pyfunction!(climate::smooth_along_coast_rs, m)?)?;
-    m.add_function(wrap_pyfunction!(climate::offset_indices_rs, m)?)?;
+    m.add_function(wrap_pyfunction!(column_wind::project_column_winds_rs, m)?)?;
     m.add_function(wrap_pyfunction!(climate::march_substep_prep, m)?)?;
     m.add_function(wrap_pyfunction!(climate::apply_march_abrasion, m)?)?;
     m.add_function(wrap_pyfunction!(render::render_pool_threads, m)?)?;

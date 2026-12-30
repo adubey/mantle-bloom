@@ -6,6 +6,8 @@ from dataclasses import dataclass, field
 import time
 from typing import TYPE_CHECKING
 
+from . import compute_threads
+
 import numpy as np
 from scipy.spatial import ConvexHull, QhullError
 
@@ -24,22 +26,27 @@ from . import (
     magma_transport,
     mantle,
     merge_split,
+    node_sampling,
     painted_world,
     phase_budget,
+    planet,
     plumes,
+    slab_seeding,
     slabs,
     terranes,
     torque,
     trace,
     worldsketch,
 )
+from .hydroclimate.groundwater import GROUNDWATER_SHARE_DEFAULT
 from .hydroclimate import (
     climate,
     erosion,
     eustasy,
     geology,
     hydrology,
-    stranded_basins,
+    ocean,
+    stranded_basin_tracking,
     volcanism,
 )
 from .elevation_lines import DEFAULT_NODE_DENSITY, line_spacing_rad
@@ -65,9 +72,25 @@ MAX_EVENT_LOG_LENGTH = 200
 # past MAX_EVENT_LOG_LENGTH since removal is per-node, not per-event -- see
 # World.record_removed_points and the "Added/Removed Points" (`nodeAge`) debug render view.
 MAX_REMOVED_POINTS_LOG = 20_000
-# Whether a newly generated world runs with slab memory (RFC 0023). False until Phase 1 is adopted; the adopting PR
-# flips it. `generate_world_progress` takes `slab_memory` as a parameter whose default is this.
-SLAB_MEMORY_FOR_NEW_WORLDS = False
+# Frozen RFC 0023 Stage 3 Candidate 2 defaults (#1277), applied when newly generated worlds enter `slab_phase == 3`.
+STAGE3_ADOPTED_KNOBS: dict[str, object] = {
+    "ridge_push_form": "potential_energy",
+    "slab_drag_form": "trench_normal",
+    "age_force_column": True,
+    "contact_drag_multiplier": 0.5,
+    "z_pull_m": 400_000.0,
+    "slab_pull_fraction": 0.72,
+    "slab_drag_scale": 1.40,
+    "slab_init_l_m": 150_000.0,
+    "slab_init_r_peak_n_per_m": 2.5e12,
+    "slab_pull_closing_gate": "threshold",
+    "k_suction_scale": 1.0,
+    "z_att_m": 2_000_000.0,
+}
+
+# Whether a newly generated world runs with slab memory & slab flow (RFC 0023 Stages 1-3, #1277).
+SLAB_MEMORY_FOR_NEW_WORLDS = True
+SLAB_FLOW_FOR_NEW_WORLDS = True
 
 
 # The dimensionless geomorphic-budget tuning knobs on World (see the field group below),
@@ -174,6 +197,10 @@ class World:
     # choice, not a different climate model, but not entirely inconsequential to physics
     # either the way a pure render-quality setting would be.
     climate_density: float = climate.DEFAULT_CLIMATE_DENSITY
+    # HEALPix nside the climate ocean solver runs on (#1383), a generation-time choice like
+    # climate_density. 16 is the calibrated production default; 32 matches the moisture grid
+    # for finer ocean detail. An old save with no such field reads this class default.
+    ocean_nside: int = ocean.CLIMATE_OCEAN_NSIDE
     # Legacy generation/save setting retained for compatibility (#1109).
     fluid_density: float = climate.DEFAULT_FLUID_DENSITY
     # Sustained-collision tracking for merge_split.py: (plate_id, plate_id) -> accumulated
@@ -187,9 +214,9 @@ class World:
     # older save (persistence._backfill_added_fields).
     overlap_progress: dict[tuple[int, int], float] = field(default_factory=dict)
     # Cross-step memory for the stranded-basin diagnostic (docs/debugging/offline-cli.md): one
-    # `stranded_basins.StrandedBasinTrack` per endorheic, below-sea-level, ocean-disconnected
+    # `stranded_basin_tracking.StrandedBasinTrack` per endorheic, below-sea-level, ocean-disconnected
     # basin currently present, reconciled by centroid proximity every hydrology step (see
-    # stranded_basins.reconcile_world_tracks) so the report can say how long each pit has
+    # stranded_basin_tracking.reconcile_world_tracks) so the report can say how long each pit has
     # persisted. Same "lightweight per-key first-seen tracker" role `collision_progress` plays
     # for plate pairs -- diagnostic only, nothing in the physics reads it back. A
     # `default_factory` field, so an older save without it is backfilled on load (see
@@ -298,17 +325,7 @@ class World:
     #   "both" -- boundary bands at full strength *and* the scaled-up fault relief layer.
     # See faults.FAULT_DEFORMATION_MODES and quad_tectonics.deform.
     fault_deformation_mode: str = "fault"
-    # Which structure `render_image._node_cloud_and_tree` resamples the node cloud through --
-    # live-adjustable via POST /world/controls, but backend/API-only for now (no Controls-panel
-    # entry): this is issue #133's phase-1 proving-out flag, not yet a user-facing tuning knob.
-    # See healpix_grid.NODE_CLOUD_RESAMPLE_MODE_CHOICES:
-    #   "kdtree" (default) -- today's `cKDTree(all_points).query(...)`, unchanged.
-    #   "healpix" -- scatter the node cloud onto a `HealpixGrid` sized to the node count
-    #     (healpix_grid.nside_for_node_count), wavefront-fill the empty pixels, and resolve
-    #     every render query through an `ang2pix` lookup instead of a tree query
-    #     (healpix_grid.build_node_pixel_index / NodePixelIndex). `_classify_terrain_relief`'s
-    #     radius search is excluded (see its own call site in render_image.py) and still uses a
-    #     real `SpatialIndex` regardless of this flag -- out of scope for issue #133's phase 1.
+    # Live sampling choice (#133). Relief and hillshade always use exact neighbors.
     node_cloud_resample_mode: str = "kdtree"
     # Human-readable log for the UI's event console, each entry (elapsed_years, message).
     events: list[tuple[float, str]] = field(default_factory=list)
@@ -348,10 +365,29 @@ class World:
     warmup_centres: list = field(default_factory=list)
     slab_memory: bool = False
     slab_diagnostics: bool = False
+    slab_pull_enabled: bool = False
+    slab_couplings_enabled: bool = False
+    slab_flow_enabled: bool = False
     slab_phase: int = 0
     slab_attached_flow: str = "split"
     next_contact_front_id: int = 0
     slab_step: object | None = None
+    # Stage 2/3 tuning knobs (RFC 0023, #1277). Plain defaults so pre-change pickles fall through cleanly.
+    z_pull_m: float = 212_000.0
+    slab_drag_scale: float = 1.0
+    slab_pull_mass_mode: bool = False
+    slab_init_l_m: float = 0.0
+    slab_init_r_peak_n_per_m: float = 0.0
+    slab_pull_closing_gate: str = "jam"
+    k_suction_scale: float = 1.0
+    z_att_m: float = 1_000_000.0
+    slab_flow_f0_rad: float = 0.4
+    slab_flow_allow_null_control: bool = False
+    slab_flow_saturated_steps: int = 0
+    slab_flow_total_steps: int = 0
+    # Step-scoped scratch (never saved; listed in npz_save._DERIVED_SCRATCH and persistence._drop_derived_caches).
+    slab_solve_cache: object | None = None
+    slab_flow_snapshot: object | None = None
     # Step-scoped scratch, None outside the passes that use it: motion creates the boundary
     # cache, the post-rotation prepass repopulates it, and deform() shares those searches
     # (`torque.BoundarySearchCache`); also the (parent, child)
@@ -375,6 +411,12 @@ class World:
     # climate.compute_climate_cached and climate.py's own module docstring for why reusing
     # a value that's up to one step stale is an accepted simplification here, not a bug.
     climate_cache: climate.ClimateFields | None = None
+    # `steps_taken` when `climate_cache` was solved: the revision that says which plate geometry it
+    # describes (#1295). A reader may present the cache as current only while this equals
+    # `steps_taken` (`climate.climate_availability`); a step that skips the solve (climate off, or
+    # interrupted before it) leaves it behind, so the cache can no longer pass as current. `None`
+    # when there is no cache, or in a hand-built world that never recorded one.
+    climate_cache_step: int | None = None
     # This step's flow-routing snapshot (see hydrology.py), populated by erosion.py
     # alongside climate_cache -- same reuse pattern, same one-step-stale simplification.
     hydrology_cache: hydrology.HydrologyFields | None = None
@@ -384,7 +426,8 @@ class World:
     # (stats.compute_stats) tell "one step stale" (this step just hasn't run erosion *yet*)
     # apart from "frozen for N steps" (simulate_climate_biomes toggled off, so hydrology_cache
     # keeps answering for an older coastline -- see GitHub issue #121): compare against
-    # World.steps_taken at read time.
+    # World.steps_taken at read time. With climate off compute_stats reports no grid metrics at
+    # all (#1295), so there it never reads this.
     hydrology_cache_step: int | None = None
     # RFC 0016 G0's interim whole-world glacier water, physical m^3 (#732). Bookkeeping only:
     # nothing reads it but its own ledger, and it stays out of eustasy. `None` until the first
@@ -404,59 +447,28 @@ class World:
     # lazily on first use after that. None means "not built yet this step," not "no land" --
     # distance_from_land_approx itself is what tells those two cases apart.
     land_kdtree_cache: SpatialIndex | None = None
-    # The render path's full node-cloud k-d tree (a cKDTree over plates.collect_all_points'
-    # concatenated node positions -- ~131 K at node_density 4), paired with the concatenated
-    # (points, elevation, owner) arrays it indexes into -- see render_image._node_cloud_and_tree.
-    # The tree build is ~20 ms at that size (docs/profiling.md #6 -- the query over the render
-    # grid is the larger cost and is already workers=parallel); the node cloud is fixed between
-    # steps (only elevation/other per-node fields still move mid-step, and the render path
-    # never runs mid-step), so this is built once by the first render after a step and reused
-    # by every subsequent render -- and by the several separate resamples within a single
-    # combined/elevation render -- until step_world resets it. Elevation is deliberately NOT
-    # shared any earlier than this (e.g. with climate.py's own per-step resample, which runs
-    # before erosion has finished mutating it that same step) -- see
-    # node_position_tree_cache's own docstring for the piece that *is* safe to share mid-step.
-    # Persisted like the other caches but dropped on load (persistence._drop_derived_caches).
-    # The 4th slot is a `cKDTree` under the default "kdtree" node_cloud_resample_mode, or a
-    # `healpix_grid.NodePixelIndex` under "healpix" -- both expose the same `.query()` shape
-    # every caller here actually uses (see render_image._node_cloud_and_tree).
-    node_kdtree_cache: tuple[np.ndarray, np.ndarray, np.ndarray, SpatialIndex | healpix_grid.NodePixelIndex] | None = None
-    # The *positions-only* half of the cache above -- (all_points, cKDTree over them), no
-    # elevation/owner -- shared between climate.py's own per-step resample
-    # (`_sample_elevation_and_crust`, which runs early in a step, before erosion has finished
-    # mutating elevation this same step) and render_image._node_cloud_and_tree (which runs
-    # only after a step fully settles). Node *positions* really are fixed for the rest of a
-    # step the instant shift()/deform()/topology changes finish (nothing moves a node again
-    # until the next step's shift()), so this narrower cache is safe to write and read at any
-    # point in that window -- unlike node_kdtree_cache's own elevation, which erosion.py is
-    # still about to change when climate.py builds this. Reset alongside node_kdtree_cache
-    # (same invalidation event: a node moved). Persisted like the other caches but dropped on
-    # load (persistence._drop_derived_caches).
+    # Ephemeral cache for eustasy.water_inventory_readout's measured connected-ocean volume
+    # and residual `(total_m3, sea_level_m, liquid_m3, trapped_m3, residual_m3)`. Keyed on
+    # the budget+shoreline it was measured at, invalidated whenever the sea-level solve or
+    # water budget changes, and dropped on save/load like the other derived caches.
+    water_inventory_readout_cache: tuple[float, float, float, float, float] | None = field(default=None, repr=False)
+    # Derived spatial data (#1374), excluded from saves. The render tuple includes
+    # elevation and ownership, so only populate it after erosion settles. The globe
+    # mesh uses tuple identity. A mode switch replaces the tuple on the next lookup.
+    node_kdtree_cache: node_sampling.RenderCloud | None = None
+    # Positions settle earlier than elevation. Climate, hydrology, erosion and
+    # rendering can all reuse this exact index until the next geometry change.
     node_position_tree_cache: tuple[np.ndarray, SpatialIndex] | None = None
-    # "healpix" node_cloud_resample_mode's own caches, same invalidation event (a node moved)
-    # as node_kdtree_cache/node_position_tree_cache above, reset alongside them. Split into two
-    # because they vary on different things: the `HealpixGrid` itself (keyed by nside, which
-    # only depends on node *count*) is stable for a world's whole life and only ever rebuilt if
-    # that count actually changes class, while the node-pixel assignment (`NodePixelIndex`, the
-    # scatter+fill result) depends on node *positions* and is rebuilt every step like the
-    # cKDTree caches above. Built/reused via plates.cached_node_healpix_index -- the "healpix"
-    # counterpart to node_position_tree_cache/cached_node_position_tree, shared the same way
-    # across render_image._node_cloud_and_tree and climate._sample_elevation_and_crust (issue
-    # #133 phase 2). Persisted like the other caches but dropped on load
-    # (persistence._drop_derived_caches).
-    node_healpix_grid_cache: tuple[int, healpix_grid.HealpixGrid] | None = None
+    # A grid survives movement within its (nside, radius_m) bracket. Its pixel
+    # assignments depend on the current plate positions and must be rebuilt.
+    node_healpix_grid_cache: node_sampling.GridCache | None = None
     node_healpix_index_cache: healpix_grid.NodePixelIndex | None = None
-    # `_classify_terrain_relief`'s own radius-search tree (see its call site in
-    # render_image._render_grid_arrays) -- only ever built under "healpix" node_cloud_resample_
-    # mode, since the default "kdtree" mode already has a real SpatialIndex in node_kdtree_cache's
-    # 4th slot. `query_ball_point` has no HEALPix-pixel-index equivalent (issue #133 excludes
-    # this call from scope), so this is a real `SpatialIndex`, built lazily only when the Elevation
-    # view's relief toggles are on. Reset alongside the caches above.
+    # HEALPix has no radius or k-nearest search. Cache the exact tree on demand,
+    # sharing the position tree when it already exists.
     node_kdtree_relief_cache: SpatialIndex | None = None
-    # Per-node display hillshade from the terrain and grounded glacier surface, reused by
-    # Elevation and Combined. Reset on a terrain step or a sea-level control change that
-    # can change grounding (render_image._hillshade_for_world, #1014).
-    node_hillshade_cache: np.ndarray | None = None
+    # (sampling mode, radius in metres, brightness per node). Sea-level changes
+    # and terrain steps clear this too because either can change ice grounding.
+    node_hillshade_cache: node_sampling.HillshadeCache | None = None
     # Live-adjustable via POST /world/controls (see main.py) for the UI's "Controls" window
     # -- unlike axial_tilt_deg/node_density (fixed at generation), these are meant to be
     # tweaked mid-simulation. sea_level_m replaces the bare `elevation <= 0.0` convention
@@ -480,6 +492,49 @@ class World:
     # default an old pickle falls through to, so no persistence backfill is needed.
     surface_conversion: dict | None = None
     solar_multiplier: float = 1.0
+    # Per-world planetary parameters (RFC 0025). Plain scalars with Earth defaults so old
+    # pickles fall through to the class attributes and v5 manifests carry them without a new
+    # array schema. Radius and gravity are creation-only; the forcing controls are live-editable.
+    planet_radius_km: float = planet.EARTH_RADIUS_KM
+    surface_gravity_m_s2: float = planet.EARTH_GRAVITY_M_S2
+    atmosphere_pressure_bar: float = planet.EARTH_ATMOSPHERE_PRESSURE_BAR
+    greenhouse_optical_depth: float = planet.GREENHOUSE_OPTICAL_DEPTH_EARTH
+    # Atmospheric composition authority and per-surface spectral albedos (#1286).
+    atmosphere_mode: str = planet.EARTH_ATMOSPHERE_MODE
+    co2_ppm: float = planet.EARTH_CO2_PPM
+    background_pressure_bar: float = planet.EARTH_BACKGROUND_PRESSURE_BAR
+    ground_albedo_short: float = planet.EARTH_SURFACE_ALBEDOS["ground"][0]
+    ground_albedo_long: float = planet.EARTH_SURFACE_ALBEDOS["ground"][1]
+    vegetation_albedo_short: float = planet.EARTH_SURFACE_ALBEDOS["vegetation"][0]
+    vegetation_albedo_long: float = planet.EARTH_SURFACE_ALBEDOS["vegetation"][1]
+    ocean_albedo_short: float = planet.EARTH_SURFACE_ALBEDOS["ocean"][0]
+    ocean_albedo_long: float = planet.EARTH_SURFACE_ALBEDOS["ocean"][1]
+    snow_albedo_short: float = planet.EARTH_SURFACE_ALBEDOS["snow"][0]
+    snow_albedo_long: float = planet.EARTH_SURFACE_ALBEDOS["snow"][1]
+    ice_albedo_short: float = planet.EARTH_SURFACE_ALBEDOS["ice"][0]
+    ice_albedo_long: float = planet.EARTH_SURFACE_ALBEDOS["ice"][1]
+    water_inventory_multiplier: float = 1.0
+    reference_water_volume_m3: float | None = None
+    # Active connected-ocean basin-spill partial fill (#1321): compact dict with
+    # {spill_level_m, fill_level_m, node_indices, node_count, elevations_sum, use_occupied_floor}
+    # written by `eustasy.update_sea_level(..., partial_fill=True)` when the target liquid budget
+    # falls inside a discrete sill capacity jump. Cleared at the start of the next solve. None
+    # for ordinary representable shorelines and legacy saves.
+    partial_ocean_fill: dict | None = None
+    star_temperature_k: float = planet.EARTH_SOLAR_TEMP_K
+    obliquity_wobble_deg: float = 0.0
+    obliquity_wobble_period_years: float = planet.OBLIQUITY_WOBBLE_PERIOD_DEFAULT_YEARS
+    # Persisted duration of the most recent step, used by the complete-period wobble
+    # quadrature (RFC 0025 §5); 0 means no step yet, so renders use the instantaneous tilt.
+    last_step_years: float = 0.0
+    moon_count: int = 1
+    moon_size_earth_moons: float = 1.0
+    moon_distance_km: float = planet.EARTH_MOON_DISTANCE_KM
+    moon_wobble_coupling: float = 0.0
+    day_length_hours: float = planet.EARTH_DAY_HOURS
+    year_length_earth_years: float = 1.0
+    eccentricity: float = 0.0
+    perihelion_longitude_deg: float = planet.EARTH_PERIHELION_LONGITUDE_DEG
     # The "Ice Age Frequency" Controls slider (Climate tab): the full period, in years, of a
     # slow glacial<->interglacial temperature oscillation driven purely by `elapsed_years`.
     # 0.0 (the default) disables it entirely -- no ice-age cycle, bit-identical to before this
@@ -578,10 +633,10 @@ class World:
     # Companion to simulate_plate_movement above, same live-adjustable pattern. When False,
     # step_world skips climate/erosion/hydrology/resource-formation entirely -- by
     # far the most expensive part of a step (climate.py's grid computation and hydrology.py's
-    # flow routing) -- leaving climate_cache/hydrology_cache at whatever they were last
-    # computed to (stale, the same one-step-behind tolerance World.climate_cache already
-    # documents) rather than None, so a render/stats call right after toggling this off still
-    # shows the last real climate snapshot instead of going blank.
+    # flow routing) -- leaving hydrology_cache at whatever it was last computed to (kept for the
+    # solvers' bookkeeping; `hydrology.display_cache` hides it from maps once it is stale). The
+    # climate cache is dropped instead (#1295): it would describe an earlier plate geometry, so no
+    # render or stats call shows it, and turning this back on leaves climate pending until a step.
     simulate_climate_biomes: bool = True
     # Companion to the two flags above, same live-adjustable pattern. When False,
     # compute_hydrology takes the same zero-length path as the MARCH_GLACIERS test knob
@@ -608,8 +663,20 @@ class World:
     # - glacier_stop_mode: "resolve" (default: hold the settled state for the remainder
     #   of the step, D2), "exhaust" (march the full step, D3), or "max" (stop on settle or
     #   after glacier_max_substeps substeps, then hold and scale flows for the remainder).
+    #   A hold that cannot balance incoming snow waits for a loss pathway (#852).
     lake_step_years: float = 1000.0
     lake_stop_mode: str = "resolve"
+    # Groundwater and lake-sediment options (#1285). Class defaults are off, so old pickles and
+    # v5 saves load unchanged. `generate_world_progress` turns them on for new worlds.
+    # - groundwater_share: share of each land node's rain runoff that travels underground past
+    #   closed basins and re-enters at the first node that drains to the sea (global baseflow
+    #   index 59 +/- 7%, Xie et al. 2024). 0 = off.
+    # - groundwater_reach_km: optional cap on that distance (None = unlimited).
+    # - lake_sediment_capture: lakes keep all the sediment that reaches them, not only the
+    #   river-deposition fraction.
+    groundwater_share: float = 0.0
+    groundwater_reach_km: float | None = None
+    lake_sediment_capture: bool = False
     lake_max_substeps: int = 20
     glacier_step_years: float = 250.0
     glacier_stop_mode: str = "resolve"
@@ -624,42 +691,32 @@ class World:
         if len(self.events) > MAX_EVENT_LOG_LENGTH:
             del self.events[: len(self.events) - MAX_EVENT_LOG_LENGTH]
 
-    def record_stats(self, force: bool = False) -> None:
+    def record_stats(self) -> None:
         """Append this instant's `stats.compute_stats(self)` snapshot to `stats_history` --
-        called once at the end of `finish_generation` (`force=True`) and once at the end of
+        called once at the end of `finish_generation` and once at the end of
         every `step_world` (see `stats_history`'s own comment for why this lives on World at
         all now). Deduped by `elapsed_years`, the same guard the frontend's own client-side
         accumulation used to apply, so a `years=0` step (or any other call that leaves
         elapsed_years unchanged) doesn't pile up a redundant entry.
 
-        `stats.compute_stats` reads `climate.compute_climate_cached`, which computes a fresh
-        (~50ms) climate snapshot on demand whenever `climate_cache` is empty rather than ever
-        skipping it -- fine as a one-time generation cost (`force=True`, unconditionally), but
-        *not* something an ordinary step should trigger purely to record a stats snapshot: a
-        `simulate_climate_biomes=False` run deliberately skips climate every step to run fast,
-        and `climate_cache is None` the whole time it does, so `step_world`'s own call
-        (`force=False`) simply skips recording rather than undoing that skip's whole point.
+        A world with `simulate_climate_biomes` off records a partial row: the node-derived metrics
+        (crust, mantle, plates, ledgers, cratons) are exact and the climate-grid metrics are
+        null, because `stats.compute_stats` doesn't read the climate cache for such a world (its
+        grid describes an earlier plate geometry, #1295). That keeps a climate-off run's history
+        and ledger series complete without ever solving climate for a snapshot.
 
-        A `force=True` call that finds `climate_cache` still empty (generation) restores it to
-        `None` afterward -- `compute_climate_cached` itself stashes whatever it computes back
-        onto `world.climate_cache` as a side effect, and several call sites elsewhere
-        (coastline.py, coupled_climate.py's rainfall recycling) read `climate_cache is
-        None` as "no step has run yet"; letting this method's own one-off snapshot leak into
-        that field would make a freshly generated, never-stepped world look like it had.
+        A baseline taken while `climate_cache` is still empty (a never-stepped world generated without
+        the river bootstrap) solves its climate for the row without keeping it
+        (`compute_climate_cached` does not stash), so recording stats never gives the first step a
+        history it would not otherwise have.
 
         A local import: stats.py imports World for its own type hint, so importing it back at
         module scope here would be circular."""
-        if not force and self.climate_cache is None:
-            return
         from . import stats
 
         if self.stats_history and self.stats_history[-1]["elapsed_years"] == self.elapsed_years:
             return
-        had_no_cache = self.climate_cache is None
-        snapshot = stats.compute_stats(self)
-        if had_no_cache:
-            self.climate_cache = None
-        self.stats_history.append(snapshot)
+        self.stats_history.append(stats.compute_stats(self))
 
     def record_removed_points(self, points_xyz: np.ndarray, plate_id: int) -> None:
         """Append one `removed_points_log` entry per point in `points_xyz` (world-frame, shape
@@ -843,6 +900,83 @@ def _rotate_world_to_clear_poles(world: World) -> None:
     world.pinned_omegas = {plate_id: rotation @ omega for plate_id, omega in world.pinned_omegas.items()}
 
 
+def _apply_generation_slab_setup(
+    world: World,
+    initial_omegas: dict[int, np.ndarray],
+    *,
+    slab_f_seed: float,
+    age_force_column: bool | None,
+    world_knobs: dict[str, object] | None,
+    is_premade_or_painted: bool,
+    slab_pull_on: bool = False,
+    slab_couplings_on: bool = False,
+    slab_flow_on: bool = False,
+    slab_phase: int = 1,
+    slab_options: dict[str, object] | None = None,
+) -> None:
+    knobs = world_knobs or {}
+    if slab_phase == 3:
+        for knob, value in STAGE3_ADOPTED_KNOBS.items():
+            if knob == "age_force_column" and age_force_column is not None:
+                continue
+            if slab_options and slab_options.get(knob) is not None:
+                continue
+            if knob in knobs:
+                continue
+            setattr(world, knob, value)
+    if age_force_column is not None:
+        world.age_force_column = bool(age_force_column)
+    if slab_options:
+        for knob, value in slab_options.items():
+            if value is not None:
+                setattr(world, knob, value)
+    if world_knobs:
+        for knob, value in world_knobs.items():
+            if knob not in ("slab_pull_enabled", "slab_couplings_enabled", "slab_flow_enabled"):
+                setattr(world, knob, value)
+    # Keep Stage 2 force/flow flags inactive during seeding so generation candidate screening stays passive (#1277).
+    world.slab_pull_enabled = False
+    world.slab_couplings_enabled = False
+    world.slab_flow_enabled = False
+    world.slab_phase = 1
+    if slab_f_seed > 0.0:
+        slab_seeding.seed_initial_slabs(
+            world,
+            omegas=initial_omegas,
+            age_force_column=bool(world.age_force_column),
+            f_seed=slab_f_seed,
+            use_warmup=False,
+            is_premade_or_painted=is_premade_or_painted,
+        )
+    world.slab_pull_enabled = bool(knobs["slab_pull_enabled"]) if "slab_pull_enabled" in knobs else slab_pull_on
+    world.slab_couplings_enabled = (
+        bool(knobs["slab_couplings_enabled"]) if "slab_couplings_enabled" in knobs else slab_couplings_on
+    )
+    world.slab_flow_enabled = bool(knobs["slab_flow_enabled"]) if "slab_flow_enabled" in knobs else slab_flow_on
+    any_stage2 = world.slab_pull_enabled or world.slab_couplings_enabled or world.slab_flow_enabled
+    world.slab_phase = 3 if slab_phase == 3 else (2 if any_stage2 else 1)
+    if world.slab_phase == 3 and world.slab_flow_enabled and "mantle_flow_multiplier" not in knobs:
+        if len(world.slab_ribbons) > 0 or len(world.slab_inventory) > 0:
+            world.mantle_flow_multiplier = 0.0
+    slabs.validate_slab_flow_startup(world)
+
+
+def _validate_generation_planet_options(**values) -> dict[str, object]:
+    """Validate and return the non-None RFC 0025 / #1286 generation scalar overrides."""
+    overrides = {name: value for name, value in values.items() if value is not None}
+    atmo_in = {k: overrides[k] for k in planet.ALL_ATMOSPHERE_FIELDS if k in overrides}
+    if atmo_in:
+        planet.normalize_atmosphere_update({}, atmo_in)
+    for name, value in overrides.items():
+        if name == "atmosphere_mode":
+            continue
+        planet.validate_field(name, value)
+    if "moon_count" in overrides:
+        overrides["moon_count"] = int(overrides["moon_count"])
+    return overrides
+
+
+@compute_threads.bounded_progress
 def generate_world_progress(
     seed: int,
     num_plates: int | None = None,
@@ -853,6 +987,7 @@ def generate_world_progress(
     node_density: float = 1.0,
     initial_soil_maturity: float | None = None,
     climate_density: float = climate.DEFAULT_CLIMATE_DENSITY,
+    ocean_nside: int = ocean.CLIMATE_OCEAN_NSIDE,
     fluid_density: float = 1.0,
     extra_sites_per_plate: int = lithosphere_plate.EXTRA_SITES_PER_PLATE,
     voronoi_points: int | None = None,
@@ -865,6 +1000,51 @@ def generate_world_progress(
     painted_cratons: bool = True,
     painted_plates: painted_world.PaintedPlates | None = None,
     slab_memory: bool = SLAB_MEMORY_FOR_NEW_WORLDS,
+    slab_f_seed: float = slab_seeding.F_SEED_DEFAULT,
+    age_force_column: bool | None = None,
+    world_knobs: dict[str, object] | None = None,
+    slab_pull_enabled: bool | None = None,
+    slab_couplings_enabled: bool | None = None,
+    slab_flow_enabled: bool | None = None,
+    z_pull_m: float | None = None,
+    slab_drag_scale: float | None = None,
+    slab_pull_mass_mode: bool | None = None,
+    k_suction_scale: float | None = None,
+    z_att_m: float | None = None,
+    slab_flow_f0_rad: float | None = None,
+    slab_flow_allow_null_control: bool | None = None,
+    water_inventory_multiplier: float | None = None,
+    solar_multiplier: float | None = None,
+    atmosphere_pressure_bar: float | None = None,
+    greenhouse_optical_depth: float | None = None,
+    atmosphere_mode: str | None = None,
+    co2_ppm: float | None = None,
+    background_pressure_bar: float | None = None,
+    ground_albedo_short: float | None = None,
+    ground_albedo_long: float | None = None,
+    vegetation_albedo_short: float | None = None,
+    vegetation_albedo_long: float | None = None,
+    ocean_albedo_short: float | None = None,
+    ocean_albedo_long: float | None = None,
+    snow_albedo_short: float | None = None,
+    snow_albedo_long: float | None = None,
+    ice_albedo_short: float | None = None,
+    ice_albedo_long: float | None = None,
+    star_temperature_k: float | None = None,
+    obliquity_wobble_deg: float | None = None,
+    obliquity_wobble_period_years: float | None = None,
+    moon_count: int | None = None,
+    moon_size_earth_moons: float | None = None,
+    day_length_hours: float | None = None,
+    year_length_earth_years: float | None = None,
+    eccentricity: float | None = None,
+    perihelion_longitude_deg: float | None = None,
+    planet_radius_km: float | None = None,
+    surface_gravity_m_s2: float | None = None,
+    groundwater_share: float | None = None,
+    basin_fill: bool | None = None,
+    moon_distance_km: float | None = None,
+    moon_wobble_coupling: float | None = None,
 ):
     """Generate a world, yielding `("progress", fraction, phase)` at each of its three
     natural phase boundaries -- plate/site generation, mantle-center fitting, then the
@@ -901,6 +1081,9 @@ def generate_world_progress(
     climate.CLIMATE_DENSITY_CHOICES) doesn't affect plate generation at all, only how finely
     climate.py's own grid resolves the world's climate every future step/render -- stored on
     World for the same reason node_density is (see World.climate_density's own comment).
+    `ocean_nside` (the UI's "ocean solver resolution" choice, see
+    ocean.CLIMATE_OCEAN_NSIDE_CHOICES) selects the HEALPix mesh the climate ocean solver
+    runs on; stored on World so every future solve uses the same mesh (#1383).
     `fluid_density` is retained for older API clients and saves.
     `extra_sites_per_plate` controls how many adjacent Voronoi cells each plate fuses at
     generation (see lithosphere_plate.build_plate_tiling) -- higher means lumpier, less
@@ -935,21 +1118,78 @@ def generate_world_progress(
     continents without starting cratons. `painted_plates` are the plates drawn over it
     (`painted_world.drawn_partition`): they replace the random partition, each one's crust
     type decides its shelf, and the mantle is fitted to their requested motions
-    (`painted_world.fit_plate_motions`)."""
+    (`painted_world.fit_plate_motions`).
+
+    A generated world turns on the groundwater bypass (`groundwater_share`, default
+    `groundwater.GROUNDWATER_SHARE_DEFAULT`) and lake sediment capture, which loaded saves keep
+    off (#1285). The bypass is switched on after generation finishes, so the basin fill and the
+    river bootstrap see the full runoff. `basin_fill` (None = on) fills overflowing closed basins at the end of
+    generation, only on cratons-first worlds with synthetic relief (`basin_fill.py`)."""
     clock = HeartbeatClock()
+    share = GROUNDWATER_SHARE_DEFAULT if groundwater_share is None else float(groundwater_share)
+    if not 0.0 <= share <= 1.0:
+        raise ValueError(f"groundwater_share must be in [0, 1] (got {share})")
+    if ocean_nside not in ocean.CLIMATE_OCEAN_NSIDE_CHOICES:
+        raise ValueError(
+            f"ocean_nside must be one of {ocean.CLIMATE_OCEAN_NSIDE_CHOICES} (got {ocean_nside!r})"
+        )
+    planet_overrides = _validate_generation_planet_options(
+        planet_radius_km=planet_radius_km,
+        surface_gravity_m_s2=surface_gravity_m_s2,
+        atmosphere_pressure_bar=atmosphere_pressure_bar,
+        greenhouse_optical_depth=greenhouse_optical_depth,
+        atmosphere_mode=atmosphere_mode,
+        co2_ppm=co2_ppm,
+        background_pressure_bar=background_pressure_bar,
+        ground_albedo_short=ground_albedo_short,
+        ground_albedo_long=ground_albedo_long,
+        vegetation_albedo_short=vegetation_albedo_short,
+        vegetation_albedo_long=vegetation_albedo_long,
+        ocean_albedo_short=ocean_albedo_short,
+        ocean_albedo_long=ocean_albedo_long,
+        snow_albedo_short=snow_albedo_short,
+        snow_albedo_long=snow_albedo_long,
+        ice_albedo_short=ice_albedo_short,
+        ice_albedo_long=ice_albedo_long,
+        water_inventory_multiplier=water_inventory_multiplier,
+        solar_multiplier=solar_multiplier,
+        star_temperature_k=star_temperature_k,
+        obliquity_wobble_deg=obliquity_wobble_deg,
+        obliquity_wobble_period_years=obliquity_wobble_period_years,
+        moon_count=moon_count,
+        moon_size_earth_moons=moon_size_earth_moons,
+        moon_distance_km=moon_distance_km,
+        moon_wobble_coupling=moon_wobble_coupling,
+        day_length_hours=day_length_hours,
+        year_length_earth_years=year_length_earth_years,
+        eccentricity=eccentricity,
+        perihelion_longitude_deg=perihelion_longitude_deg,
+    )
     if cratons_first is None:
         cratons_first = lithosphere_plate.continent_layout.CRATONS_FIRST_DEFAULT
     if synthetic_relief is None:
         synthetic_relief = synthetic_relief_mod.SYNTHETIC_RELIEF_DEFAULT
+    planet_radius_m = planet.radius_m_from_km(
+        planet_overrides.get("planet_radius_km", planet.EARTH_RADIUS_KM)
+    )
+    surface_gravity_m_s2 = float(
+        planet_overrides.get("surface_gravity_m_s2", planet.EARTH_GRAVITY_M_S2)
+    )
     # The pass reads the layout, so build it here once and hand it to plate generation.
     painted_setup = None
     if painted is not None:
         sketch = None
         premade_world_id = None
-        painted_setup = lithosphere_plate.painted_layout(seed, painted, num_plates, node_density, painted_plates)
+        painted_setup = lithosphere_plate.painted_layout(
+            seed, painted, num_plates, node_density, painted_plates,
+            planet_radius_km=planet_radius_m / 1000.0,
+        )
     layout_setup = None
     if synthetic_relief and lithosphere_plate.uses_cratons_first_layout(cratons_first, sketch, premade_world_id, painted):
-        layout_setup = lithosphere_plate.cratons_first_layout(seed, num_plates, continental_fraction, land_fraction, node_density)
+        layout_setup = lithosphere_plate.cratons_first_layout(
+            seed, num_plates, continental_fraction, land_fraction, node_density,
+            planet_radius_km=planet_radius_m / 1000.0,
+        )
     plates = generate_plates(
         seed,
         num_plates,
@@ -963,6 +1203,8 @@ def generate_world_progress(
         cratons_first=cratons_first,
         cratons_first_setup=painted_setup if painted is not None else layout_setup,
         painted=painted,
+        planet_radius_m=planet_radius_m,
+        surface_gravity_m_s2=surface_gravity_m_s2,
     )
     if lithosphere_plate.uses_cratons_first_layout(cratons_first, sketch, premade_world_id, painted):
         yield ("progress", 1 / 3, "Creating cratons")
@@ -982,11 +1224,18 @@ def generate_world_progress(
         else:
             real_plate_list = real_plates.pangaea_real_plates()
             candidates = real_plates.pangaea_ridge_trench_candidates(sketch, rng)
-        mantle_centers = real_plates.fit_mantle_centers(real_plate_list, candidates, rng)
+        mantle_centers = real_plates.fit_mantle_centers(
+            real_plate_list, candidates, rng, planet_radius_km=planet_radius_m / 1000.0,
+        )
     else:
-        mantle_centers = mantle.generate_convection_centers(rng, n_centers=num_mantle_centers)
+        mantle_centers = mantle.generate_convection_centers(
+            rng, n_centers=num_mantle_centers, planet_radius_km=planet_radius_m / 1000.0,
+        )
     if painted_setup is not None and painted_setup.plate_motions:
-        mantle_centers = painted_world.fit_plate_motions(plates, painted_setup.plate_motions, mantle_centers)
+        mantle_centers = painted_world.fit_plate_motions(
+            plates, painted_setup.plate_motions, mantle_centers,
+            planet_radius_km=planet_radius_m / 1000.0,
+        )
     yield ("progress", 2 / 3, "Starting mantle convection")
 
     world = World(
@@ -998,10 +1247,16 @@ def generate_world_progress(
         premade_world_id=premade_world_id,
         node_density=node_density,
         climate_density=climate_density,
+        ocean_nside=ocean_nside,
         fluid_density=fluid_density,
         slab_memory=bool(slab_memory),
-        slab_phase=1 if slab_memory else 0,
+        slab_phase=1,
+        **planet_overrides,
     )
+    # The bypass stays off while generation runs, so the basin fill sizes closed basins against
+    # their full catchment runoff (the early, wet climate that carved them); the requested share
+    # is switched on once the world is finished and applies from the first step (#1285).
+    world.lake_sediment_capture = True
     # Add one seed-stable spherical residual to low continental elevations before terrain
     # diagnostics, rivers, and the baseline stats snapshot are initialized.
     from . import initial_terrain
@@ -1041,24 +1296,83 @@ def generate_world_progress(
 
     # After the relief passes, once crust types have settled. The solve is read-only: it only
     # says which boundaries are ridges, so plate motion and the world's streams are untouched.
-    world.initial_rock_ages = initial_rock_ages.assign_initial_rock_ages(world, torque.solve_plates_quasistatic(world))
+    initial_omegas = torque.solve_plates_quasistatic(world)
+    world.initial_rock_ages = initial_rock_ages.assign_initial_rock_ages(world, initial_omegas)
+    pull_on = bool(slab_memory) if slab_pull_enabled is None else bool(slab_pull_enabled)
+    couplings_on = bool(slab_memory) if slab_couplings_enabled is None else bool(slab_couplings_enabled)
+    flow_on = SLAB_FLOW_FOR_NEW_WORLDS if slab_flow_enabled is None else bool(slab_flow_enabled)
+    phase = (
+        3
+        if (SLAB_MEMORY_FOR_NEW_WORLDS and SLAB_FLOW_FOR_NEW_WORLDS and pull_on and couplings_on and flow_on)
+        else (2 if (pull_on or couplings_on or flow_on) else 1)
+    )
+    _apply_generation_slab_setup(
+        world,
+        initial_omegas,
+        slab_f_seed=slab_f_seed,
+        age_force_column=age_force_column,
+        world_knobs=world_knobs,
+        is_premade_or_painted=(premade_world_id is not None or painted is not None),
+        slab_pull_on=pull_on,
+        slab_couplings_on=couplings_on,
+        slab_flow_on=flow_on,
+        slab_phase=phase,
+        slab_options={
+            "z_pull_m": z_pull_m,
+            "slab_drag_scale": slab_drag_scale,
+            "slab_pull_mass_mode": slab_pull_mass_mode,
+            "k_suction_scale": k_suction_scale,
+            "z_att_m": z_att_m,
+            "slab_flow_f0_rad": slab_flow_f0_rad,
+            "slab_flow_allow_null_control": slab_flow_allow_null_control,
+        },
+    )
 
     n_continents = sum(1 for p in plates if p.crust_type == "continental")
     for tick in finish_generation(
         world, f"World generated with {len(plates)} plates ({n_continents} continental).",
         initialize_rivers=bool(cratons_first),
+        fill_basins=layout_setup is not None and basin_fill is not False,
     ):
         yield tick
+    world.groundwater_share = share
     yield ("progress", 1.0, "Seeding climate and oceans")
     yield ("done", world)
 
 
-def finish_generation(world: World, log_message: str, initialize_rivers: bool = False):
-    """Seed the water budget, optional rivers, and the generation stats baseline."""
+def _needs_post_bootstrap_water_rebalance(world: World) -> bool:
+    """Whether a non-default bootstrap needs re-solving against the initialized ocean mask.
+
+    Generation's first sea-level solve runs before `hydrology_cache` exists, so its
+    connected-ocean mask falls back to the blind below-level mask. `initialize_river_channels`
+    then establishes the real connected ocean (dropping sub-threshold enclosed basins).
+    Non-default original RFC 0025 controls trigger a re-solve against that mask even without
+    bootstrap ice or lakes. Distance and coupling alone keep the Earth path unchanged (#1289).
+    """
+    return not planet.is_earth_default(world, fields=planet.BOOTSTRAP_DEFAULT_FIELDS)
+
+
+@compute_threads.bounded_progress
+def finish_generation(world: World, log_message: str, initialize_rivers: bool = False, fill_basins: bool = False):
+    """Seed the water budget, optional rivers, and the generation stats baseline. With
+    `fill_basins`, closed basins that would overflow are filled once the rivers are seeded and
+    the rivers are seeded again over the filled ground (#1285)."""
     clock = HeartbeatClock()
     # Snapshot the ocean water volume from the flat starting sea level. Each step
     # re-solves sea_level_m against this fixed budget (eustasy.py).
     eustasy.initialize_water_budget(world)
+    multiplier = float(getattr(world, "water_inventory_multiplier", 1.0))
+    if multiplier != 1.0:
+        # Generation uses the bounded spill-gap fallback like evolution instead of failing
+        # the stream late; a non-default world without the hydrology bootstrap snaps its
+        # conserved budget to the nearest representable shoreline immediately. With the
+        # bootstrap, the post-hydrology re-solve below reconciles and snaps against the real
+        # connected ocean.
+        eustasy.set_water_inventory_multiplier(
+            world, multiplier, reject_below_trapped=False, strict_gap=False,
+        )
+        if not initialize_rivers:
+            eustasy.snap_generation_water_budget(world)
     if clock.due():
         yield ("heartbeat", 5 / 6)
 
@@ -1069,6 +1383,35 @@ def finish_generation(world: World, log_message: str, initialize_rivers: bool = 
         from . import initial_terrain
 
         initial_terrain.initialize_river_channels(world)
+        if fill_basins:
+            from . import basin_fill
+
+            report = basin_fill.fill_overflowing_basins(world)
+            if report.raised_share_of_land > 0.0:
+                initial_terrain.reset_bootstrap_channels(world)
+                initial_terrain.initialize_river_channels(world)
+            world.log_event(report.summary())
+        if _needs_post_bootstrap_water_rebalance(world):
+            # Re-solve against the initialized connected ocean (and any bootstrap ice/lakes)
+            # with the same conserved budget, then refresh the wet/climate snapshot; Earth
+            # defaults keep the pre-RFC path bit-identical.
+            from .hydroclimate import climate
+
+            was_current = climate.climate_availability(world) == "available"
+            old_cache = world.climate_cache if was_current else None
+            eustasy.set_water_inventory_multiplier(
+                world, float(world.water_inventory_multiplier),
+                reject_below_trapped=False, rebuild_climate=False, strict_gap=False,
+            )
+            eustasy.snap_generation_water_budget(world)
+            if old_cache is not None:
+                climate.publish_climate(world, climate.rebuild_climate_cache(world, old_cache))
+    if not world.simulate_climate_biomes:
+        # The bootstrap solved a climate to route rivers by. A world that does not simulate one
+        # keeps none: it would only describe the geometry before the first step (#1295).
+        from .hydroclimate import climate
+
+        climate.discard_climate(world)
     if clock.due():
         yield ("heartbeat", 11 / 12)
 
@@ -1081,7 +1424,7 @@ def finish_generation(world: World, log_message: str, initialize_rivers: bool = 
     cratons.ensure_initialized(world)
     contact_fronts.ensure_fronts(world)
     world.log_event(log_message)
-    world.record_stats(force=True)  # the elapsed_years=0 baseline entry -- see World.stats_history
+    world.record_stats()  # the elapsed_years=0 baseline entry -- see World.stats_history
 
 
 def _clamp_column_caps(world: World) -> None:
@@ -1104,6 +1447,7 @@ def step_world(world: World, years: float, *, motion_diagnostics: list[dict] | N
         pass
 
 
+@compute_threads.bounded_progress
 def step_world_progress(world: World, years: float, *, motion_diagnostics: list[dict] | None = None):  # noqa: C901
     """Generator form of step_world, advancing the world by `years` exactly as it did before
     this function existed, but yielding `("progress", fraction, phase)` tuples --
@@ -1144,256 +1488,275 @@ def step_world_progress(world: World, years: float, *, motion_diagnostics: list[
     World.simulate_plate_movement/World.simulate_climate_biomes (see their own docstrings and
     main.py's /world/controls) -- elapsed_years always advances regardless of either flag.
     """
+    # Load the seasonal solver and validate its native exports before advancing
+    # counters or moving any plates. The solver is otherwise imported lazily (#1354).
+    if world.simulate_climate_biomes:
+        from .hydroclimate import coupled_climate  # noqa: F401
+
     merge_split.check_split_settings(world)  # before anything moves, so a bad setting leaves the world untouched
     trace.check_cancelled()
-    world.steps_taken += 1
-    # The render path's cached node-cloud k-d tree (see World.node_kdtree_cache) and its
-    # positions-only sibling shared with climate.py (World.node_position_tree_cache) are both
-    # a pure function of node positions, which shift()/deform()/topology changes below are
-    # about to move -- drop both now so the first render after this step rebuilds
-    # node_kdtree_cache fresh (reusing node_position_tree_cache's tree if climate.py already
-    # rebuilt that one this step -- see its own docstring). (land_kdtree_cache is reset
-    # separately, inside the simulate_climate_biomes block, since only that path reads it.)
-    world.node_kdtree_cache = None
-    world.node_position_tree_cache = None
-    world.node_healpix_index_cache = None
-    world.node_kdtree_relief_cache = None
-    world.node_hillshade_cache = None
-    # +1 for everything from here after the plate-movement phase (topology changes,
-    # climate/erosion/volcanism, sea level) -- see this generator's own docstring for why
-    # that's a single unit rather than further subdivided.
-    total_units = (2 * len(world.plates) if world.simulate_plate_movement else 0) + 1
-    done_units = 0
-    clock = HeartbeatClock()
-    # Cratons (cratons.py): every phase that can thin or remove crust is bracketed by a
-    # PhaseAudit that books any cratonic volume it lost to that phase's mechanism.
-    cratons.ensure_initialized(world)
-    craton_ledger_before = dict(world.craton_ledger)
-    craton_live_before = cratons.live_volume_m3(world)
-    if world.simulate_plate_movement:
-        # RFC 0012 G2: assemble all plate torques and drag from one frozen pre-step snapshot,
-        # solve the coupled system, then apply every rotation. The per-plate progress units
-        # remain the same even though the solve/rotation batch is simultaneous.
-        motion_result = {}
-        distances = torque.shift_plates_quasistatic(
-            world,
-            years,
-            diagnostics=motion_result if motion_diagnostics is not None else None,
-        )
-        if motion_diagnostics is not None:
-            motion_diagnostics.append({"step": world.steps_taken, "elapsed_years": world.elapsed_years, **motion_result})
-        for _plate in world.plates:
-            done_units += 1
-            yield ("progress", done_units / total_units, "Moving plates")
-        # Collision polarity prepass (issue #318): every plate has moved and none has deformed,
-        # so record subduction evidence and freeze each continental front's lower/upper plate
-        # now, independent of the deform order below. Rotation invalidated the motion-phase
-        # node trees; this prepass repopulates the cache for the following deformation pass.
-        collision_polarity.observe_contacts(world, years, retreat_distances=distances)
-        # Fail before any plate deforms, not at the first polarized front mid-pass.
-        crust_transfer.partition(world)
-        world.suture_root_capacity = {}
-        order = list(world.plates)
-        # Deterministic per (seed, elapsed_years) so a replayed session still deforms plates
-        # in the same order -- not the same order every turn, which is the whole point (see
-        # docstring above), but reproducible given the same seed and step history.
-        np.random.default_rng((world.seed, round(world.elapsed_years))).shuffle(order)
-        # deform() books its own rifting, consumption and delamination at each site. A column
-        # some writer left thinner than its craton is clipped to audit_clipped, not to a
-        # guessed mechanism (#340); any cratonic volume still vanishing lands in unattributed.
-        audit = cratons.PhaseAudit(world)
-        # One span around the whole pass, not one per deform(): a per-plate span would finish (and
-        # credit its share of the overlay's bar) after the first plate (#801).
-        with trace.span("Reshaping plates", trace.PLATES, user=True):
-            for plate in order:
-                trace.check_cancelled()
-                others = [p for p in world.plates if p.plate_id != plate.plate_id]
-                plate.deform(world, others, years, distances.get(plate.plate_id, 0.0))
+    if int(getattr(world, "steps_taken", 0)) == 0:
+        slabs.validate_slab_flow_startup(world)
+    try:
+        world.steps_taken += 1
+        if not world.simulate_climate_biomes:
+            # No climate is solved this step, and the plates may move: what the world holds describes
+            # the geometry before it, so it goes now rather than lingering to be shown (#1295).
+            from .hydroclimate import climate
+
+            climate.discard_climate(world)
+        node_sampling.invalidate_geometry(world)
+        # +1 for everything from here after the plate-movement phase (topology changes,
+        # climate/erosion/volcanism, sea level) -- see this generator's own docstring for why
+        # that's a single unit rather than further subdivided.
+        total_units = (2 * len(world.plates) if world.simulate_plate_movement else 0) + 1
+        done_units = 0
+        clock = HeartbeatClock()
+        # Cratons (cratons.py): every phase that can thin or remove crust is bracketed by a
+        # PhaseAudit that books any cratonic volume it lost to that phase's mechanism.
+        cratons.ensure_initialized(world)
+        craton_ledger_before = dict(world.craton_ledger)
+        craton_live_before = cratons.live_volume_m3(world)
+        if world.simulate_plate_movement:
+            # RFC 0012 G2: assemble all plate torques and drag from one frozen pre-step snapshot,
+            # solve the coupled system, then apply every rotation. The per-plate progress units
+            # remain the same even though the solve/rotation batch is simultaneous.
+            slabs.begin_slab_step_caches(world)
+            motion_result = {}
+            distances = torque.shift_plates_quasistatic(
+                world,
+                years,
+                diagnostics=motion_result if motion_diagnostics is not None else None,
+            )
+            if motion_diagnostics is not None:
+                motion_diagnostics.append({"step": world.steps_taken, "elapsed_years": world.elapsed_years, **motion_result})
+            for _plate in world.plates:
                 done_units += 1
-                yield ("progress", done_units / total_units, "Reshaping plates")
-        collision_polarity.finish_deform_pass(world, years)
-        world.suture_root_capacity = None
-        audit.settle("audit_clipped_m3")
-        # Buoyant-crust tracers (RFC 0007, issue #581): the deform pass instruments
-        # thinning, melt-through, docking and conversion directly; the audit holds
-        # anything they missed (ceiling-overflow moves, crust-type changes) to the
-        # column bounds, booking corrections to `clipped_m3`.
-        terranes.audit_world(world, "tectonic")
-        # Intraplate faults: age/spawn/retire and apply their own relief, on top of (never
-        # replacing) deform()'s boundary classification -- see faults.py. Before topology
-        # changes so a fresh fault's relief is in place when merge/split geometry is judged.
-        audit = cratons.PhaseAudit(world)
-        faults.update_faults(world, years)
-        audit.settle("collision_reworked_m3")
-        # Lateral magma export (magma_transport.py) just banked this step's own share of
-        # exported convergent-boundary melt into world.pending_magma_parcels above (inside
-        # deform()) -- bank the elapsed time alongside it so the eventual transport-pass firing
-        # below can rate-cap its deposit against the *banked* interval, not just its own step.
-        world.magma_transport_banked_years += years
-    world.elapsed_years += years
-    if world.simulate_plate_movement:
-        # Topology: merges and splits conserve craton volume by remap; a plate or
-        # stranded fragment removed outright takes its craton with it (failed rifts book their
-        # own thinning, see merge_split.maybe_split_plate).
-        yield ("progress", done_units / total_units, "Merging and splitting plates")
-        audit = cratons.PhaseAudit(world)
-        frames_before = collision_polarity.begin_topology(world)
-        buoyant_live_before = terranes.world_live_volumes_m3(world)
-        for message in merge_split.apply_topology_changes(world, years):
-            world.log_event(message)
-        # Hand collision evidence and front records to the plates now carrying them.
-        collision_polarity.end_topology(world, frames_before)
-        audit.settle("unattributed_m3", "topology_removed_m3")
-        # Merge remaps conserve tracers, but a plate removed outright takes its
-        # live buoyant crust with it: book the vanished volumes to the dedicated
-        # in-balance `topology_removed_m3` sink (the continental ledger's
-        # `topology_removed_m3` precedent), so the books close without touching
-        # `unattributed_m3` (RFC 0007, #581).
-        buoyant_ledger = terranes.ensure_ledger(world)
-        buoyant_live_after = terranes.world_live_volumes_m3(world)
-        for source, before in buoyant_live_before.items():
-            lost = before - buoyant_live_after.get(source, 0.0)
-            if lost > 0.0:
-                terranes.record(buoyant_ledger, source, "topology_removed_m3", lost)
-        # Re-home faults onto surviving plates after any merge/split, drop subducted ones.
-        faults.reconcile_faults(world)
-        # Stamp/clear the `overlap_onset_years` field and advance World.overlap_progress
-        # against this step's final geometry (see merge_split.update_overlap_tracking /
-        # docs/debugging/map-views.md).
-        merge_split.update_overlap_tracking(world, years)
-        # Whole-sphere coverage maintenance, every step: grow adjacent plates into, or spawn
-        # new crust over, any region no plate covers (see gaps.py) -- e.g. ocean floor a
-        # fully-subducted plate vacated, or seams boundary advance leaves between plates.
-        if world.debug_diagnostics:
-            spacing_rad = line_spacing_rad(world.node_density)
-            before_gap_fill = {p.plate_id: phase_budget.snapshot(p, spacing_rad) for p in world.plates}
-        yield ("progress", done_units / total_units, "Filling seafloor gaps")
-        for message in gaps.fill_gaps_by_growing_neighbours(world, years=years):
-            world.log_event(message)
-        if world.debug_diagnostics:
-            for plate in world.plates:
-                after = phase_budget.snapshot(plate, spacing_rad)
-                before = before_gap_fill.get(plate.plate_id)
-                if before is None:
-                    empty = np.array([])
-                    before = phase_budget.Snapshot(
-                        empty,
-                        empty,
-                        np.array([], dtype=after.codes.dtype),
-                        empty,
-                        empty,
-                        np.empty((0, after.node_ids.shape[1]), dtype=after.node_ids.dtype),
-                        np.array([], dtype=bool),
-                    )
-                phase_budget.record_snapshots(world, plate, "gap_fill", before, after)
-        # Gap-age diagnostic (see docs/debugging/map-views.md's overlapAge section): reconciles
-        # world.gap_tracks against this step's uncovered-lattice clusters -- the same
-        # whole-sphere sweep as fill_gaps_by_growing_neighbours, kept on an interval since
-        # nothing in the physics reads it -- see gaps.reconcile_gap_tracks.
-        if world.steps_taken % gaps.GAP_FILL_INTERVAL_STEPS == 0:
-            gaps.reconcile_gap_tracks(world)
-        # Lateral magma transport (GitHub issue #205, magma_transport.py): another whole-sphere
-        # pass, so gated the same way and (deliberately) placed after topology has fully
-        # settled for this step -- same reasoning as gaps.py's own placement here, since this
-        # pass writes into destination lines by (plate_id, line_index) and running it earlier
-        # could target a line that subducts, splits, or merges away in this same step.
-        if world.steps_taken % magma_transport.MAGMA_TRANSPORT_INTERVAL_STEPS == 0:
-            yield ("progress", done_units / total_units, "Moving magma")
-            for message in magma_transport.run_magma_transport(world, world.magma_transport_banked_years / 1_000_000.0):
+                yield ("progress", done_units / total_units, "Moving plates")
+            # Collision polarity prepass (issue #318): every plate has moved and none has deformed,
+            # so record subduction evidence and freeze each continental front's lower/upper plate
+            # now, independent of the deform order below. Rotation invalidated the motion-phase
+            # node trees; this prepass repopulates the cache for the following deformation pass.
+            collision_polarity.observe_contacts(world, years, retreat_distances=distances)
+            # Fail before any plate deforms, not at the first polarized front mid-pass.
+            crust_transfer.partition(world)
+            world.suture_root_capacity = {}
+            order = list(world.plates)
+            # Deterministic per (seed, elapsed_years) so a replayed session still deforms plates
+            # in the same order -- not the same order every turn, which is the whole point (see
+            # docstring above), but reproducible given the same seed and step history.
+            np.random.default_rng((world.seed, round(world.elapsed_years))).shuffle(order)
+            # deform() books its own rifting, consumption and delamination at each site. A column
+            # some writer left thinner than its craton is clipped to audit_clipped, not to a
+            # guessed mechanism (#340); any cratonic volume still vanishing lands in unattributed.
+            audit = cratons.PhaseAudit(world)
+            # One span around the whole pass, not one per deform(): a per-plate span would finish (and
+            # credit its share of the overlay's bar) after the first plate (#801).
+            with trace.span("Reshaping plates", trace.PLATES, user=True):
+                for plate in order:
+                    trace.check_cancelled()
+                    others = [p for p in world.plates if p.plate_id != plate.plate_id]
+                    plate.deform(world, others, years, distances.get(plate.plate_id, 0.0))
+                    done_units += 1
+                    yield ("progress", done_units / total_units, "Reshaping plates")
+            collision_polarity.finish_deform_pass(world, years)
+            world.suture_root_capacity = None
+            audit.settle("audit_clipped_m3")
+            # Buoyant-crust tracers (RFC 0007, issue #581): the deform pass instruments
+            # thinning, melt-through, docking and conversion directly; the audit holds
+            # anything they missed (ceiling-overflow moves, crust-type changes) to the
+            # column bounds, booking corrections to `clipped_m3`.
+            terranes.audit_world(world, "tectonic")
+            # Intraplate faults: age/spawn/retire and apply their own relief, on top of (never
+            # replacing) deform()'s boundary classification -- see faults.py. Before topology
+            # changes so a fresh fault's relief is in place when merge/split geometry is judged.
+            audit = cratons.PhaseAudit(world)
+            faults.update_faults(world, years)
+            audit.settle("collision_reworked_m3")
+            # Faults book the plateau crust they clip themselves; this backstop attributes
+            # anything they left over its column here, not to erosion later (issue #838).
+            terranes.audit_world(world, "fault_relief")
+            # Lateral magma export (magma_transport.py) just banked this step's own share of
+            # exported convergent-boundary melt into world.pending_magma_parcels above (inside
+            # deform()) -- bank the elapsed time alongside it so the eventual transport-pass firing
+            # below can rate-cap its deposit against the *banked* interval, not just its own step.
+            world.magma_transport_banked_years += years
+        world.elapsed_years += years
+        # Persist this step's interval before climate/erosion runs so the wobble window is
+        # [elapsed - last_step, elapsed] for both stepping and later renders (RFC 0025 §5).
+        world.last_step_years = float(years)
+        if world.simulate_plate_movement:
+            # Topology: merges and splits conserve craton volume by remap; a plate or
+            # stranded fragment removed outright takes its craton with it (failed rifts book their
+            # own thinning, see merge_split.maybe_split_plate).
+            yield ("progress", done_units / total_units, "Merging and splitting plates")
+            audit = cratons.PhaseAudit(world)
+            frames_before = collision_polarity.begin_topology(world)
+            buoyant_live_before = terranes.world_live_volumes_m3(world)
+            try:
+                for message in merge_split.apply_topology_changes(world, years):
+                    world.log_event(message)
+            finally:
+                # Hand collision evidence and front records to the plates now carrying them.
+                collision_polarity.end_topology(world, frames_before)
+            audit.settle("unattributed_m3", "topology_removed_m3")
+            # Merge remaps conserve tracers, but a plate removed outright takes its
+            # live buoyant crust with it: book the vanished volumes to the dedicated
+            # in-balance `topology_removed_m3` sink (the continental ledger's
+            # `topology_removed_m3` precedent), so the books close without touching
+            # `unattributed_m3` (RFC 0007, #581).
+            buoyant_ledger = terranes.ensure_ledger(world)
+            buoyant_live_after = terranes.world_live_volumes_m3(world)
+            for source, before in buoyant_live_before.items():
+                lost = before - buoyant_live_after.get(source, 0.0)
+                if lost > 0.0:
+                    terranes.record(buoyant_ledger, source, "topology_removed_m3", lost)
+            # Re-home faults onto surviving plates after any merge/split, drop subducted ones.
+            faults.reconcile_faults(world)
+            # Stamp/clear the `overlap_onset_years` field and advance World.overlap_progress
+            # against this step's final geometry (see merge_split.update_overlap_tracking /
+            # docs/debugging/map-views.md).
+            merge_split.update_overlap_tracking(world, years)
+            # Whole-sphere coverage maintenance, every step: grow adjacent plates into, or spawn
+            # new crust over, any region no plate covers (see gaps.py) -- e.g. ocean floor a
+            # fully-subducted plate vacated, or seams boundary advance leaves between plates.
+            if world.debug_diagnostics:
+                spacing_rad = line_spacing_rad(world.node_density)
+                before_gap_fill = {p.plate_id: phase_budget.snapshot(p, spacing_rad) for p in world.plates}
+            yield ("progress", done_units / total_units, "Filling seafloor gaps")
+            for message in gaps.fill_gaps_by_growing_neighbours(world, years=years):
                 world.log_event(message)
-            world.magma_transport_banked_years = 0.0
-        # Mantle plumes (RFC 0007, plumes.py): a whole-sphere pass after topology has
-        # settled for this step, same reasoning as magma_transport above. Interval
-        # overlap makes any step length exact; multiplier 0 is a strict no-op.
-        yield ("progress", done_units / total_units, "Raising mantle plumes")
-        plumes.apply(world, years)
-        # Topology behind us; climate/erosion ahead. The tail has no per-plate loop,
-        # so an overdue tick here is the only sign of life a slow step sends (#611).
-        if clock.due():
-            yield ("heartbeat", done_units / total_units)
+            if world.debug_diagnostics:
+                for plate in world.plates:
+                    after = phase_budget.snapshot(plate, spacing_rad)
+                    before = before_gap_fill.get(plate.plate_id)
+                    if before is None:
+                        empty = np.array([])
+                        before = phase_budget.Snapshot(
+                            empty,
+                            empty,
+                            np.array([], dtype=after.codes.dtype),
+                            empty,
+                            empty,
+                            np.empty((0, after.node_ids.shape[1]), dtype=after.node_ids.dtype),
+                            np.array([], dtype=bool),
+                        )
+                    phase_budget.record_snapshots(world, plate, "gap_fill", before, after)
+            # Gap-age diagnostic (see docs/debugging/map-views.md's overlapAge section): reconciles
+            # world.gap_tracks against this step's uncovered-lattice clusters -- the same
+            # whole-sphere sweep as fill_gaps_by_growing_neighbours, kept on an interval since
+            # nothing in the physics reads it -- see gaps.reconcile_gap_tracks.
+            if world.steps_taken % gaps.GAP_FILL_INTERVAL_STEPS == 0:
+                gaps.reconcile_gap_tracks(world)
+            # Lateral magma transport (GitHub issue #205, magma_transport.py): another whole-sphere
+            # pass, so gated the same way and (deliberately) placed after topology has fully
+            # settled for this step -- same reasoning as gaps.py's own placement here, since this
+            # pass writes into destination lines by (plate_id, line_index) and running it earlier
+            # could target a line that subducts, splits, or merges away in this same step.
+            if world.steps_taken % magma_transport.MAGMA_TRANSPORT_INTERVAL_STEPS == 0:
+                yield ("progress", done_units / total_units, "Moving magma")
+                for message in magma_transport.run_magma_transport(world, world.magma_transport_banked_years / 1_000_000.0):
+                    world.log_event(message)
+                world.magma_transport_banked_years = 0.0
+            # Mantle plumes (RFC 0007, plumes.py): a whole-sphere pass after topology has
+            # settled for this step, same reasoning as magma_transport above. Interval
+            # overlap makes any step length exact; multiplier 0 is a strict no-op.
+            yield ("progress", done_units / total_units, "Raising mantle plumes")
+            plumes.apply(world, years)
+            # Topology behind us; climate/erosion ahead. The tail has no per-plate loop,
+            # so an overdue tick here is the only sign of life a slow step sends (#611).
+            if clock.due():
+                yield ("heartbeat", done_units / total_units)
 
-    erosion_result = None
-    if world.simulate_climate_biomes:
-        # Gathered once here since node positions are fixed for the rest of this step --
-        # nothing between here and the next step's shift() moves a node or changes line
-        # topology (only elevation and other per-node fields still change, which each of
-        # climate.py/erosion.py/hydrology.py still reads fresh off world.plates itself) --
-        # see plates.gather_node_positions's own docstring for why this was worth factoring
-        # out. Skipped entirely, alongside erosion below, when simulate_climate_biomes is off.
-        yield ("progress", done_units / total_units, "Resolving glaciers")
-        node_cloud = gather_node_positions(world.plates)
-        # Same "fixed for the rest of this step" reasoning as node_cloud above applies to
-        # land_kdtree_cache -- reset here, then lazily rebuilt on whichever future caller
-        # this step reads it first.
-        world.land_kdtree_cache = None
-        # GitHub issue #216 item 11: erosion books net geomorphic removal/deposition (plus
-        # isostatic rebound) straight into Hc, per plate, with no node-count change -- snapshot
-        # each plate around the one whole-world call rather than threading instrumentation
-        # into erosion.py itself.
-        if world.debug_diagnostics:
-            spacing_rad = line_spacing_rad(world.node_density)
-            before_erosion = {p.plate_id: phase_budget.snapshot(p, spacing_rad) for p in world.plates}
-        audit = cratons.PhaseAudit(world)
-        erosion_result = erosion.apply_erosion(world, years, node_cloud=node_cloud)
-        audit.settle("eroded_m3")
-        # Erosion thins columns without touching tracers: the audit holds them to
-        # the new bounds, booking erosion's share as "eroded" (RFC 0007, #581).
-        terranes.audit_world(world, "eroded")
-        if world.debug_diagnostics:
-            for plate in world.plates:
-                before = before_erosion.get(plate.plate_id)
-                if before is None:
-                    continue
-                phase_budget.record_snapshots(world, plate, "erosion", before, phase_budget.snapshot(plate, spacing_rad))
-        world.erosion_cache = erosion_result
-        # Issue #275 phase 5: ice that came off this step unloads the crust beneath it, which
-        # can trigger ruptures on nearby faults and scars (see faults.trigger_unloading_earthquakes).
+        erosion_result = None
+        resource_inputs = None
+        if world.simulate_climate_biomes:
+            # Gathered once here since node positions are fixed for the rest of this step --
+            # nothing between here and the next step's shift() moves a node or changes line
+            # topology (only elevation and other per-node fields still change, which each of
+            # climate.py/erosion.py/hydrology.py still reads fresh off world.plates itself) --
+            # see plates.gather_node_positions's own docstring for why this was worth factoring
+            # out. Skipped entirely, alongside erosion below, when simulate_climate_biomes is off.
+            yield ("progress", done_units / total_units, "Resolving glaciers")
+            node_cloud = gather_node_positions(world.plates)
+            # Same "fixed for the rest of this step" reasoning as node_cloud above applies to
+            # land_kdtree_cache -- reset here, then lazily rebuilt on whichever future caller
+            # this step reads it first.
+            world.land_kdtree_cache = None
+            # GitHub issue #216 item 11: erosion books net geomorphic removal/deposition (plus
+            # isostatic rebound) straight into Hc, per plate, with no node-count change -- snapshot
+            # each plate around the one whole-world call rather than threading instrumentation
+            # into erosion.py itself.
+            if world.debug_diagnostics:
+                spacing_rad = line_spacing_rad(world.node_density)
+                before_erosion = {p.plate_id: phase_budget.snapshot(p, spacing_rad) for p in world.plates}
+            audit = cratons.PhaseAudit(world)
+            erosion_result = erosion.apply_erosion(world, years, node_cloud=node_cloud)
+            # Bind the matching routing before any progress yield or volcanism (#1371).
+            resource_inputs = geology.ResourceFormationInputs.from_step(erosion_result, world.hydrology_cache)
+            audit.settle("eroded_m3")
+            # Erosion thins columns without touching tracers: the audit holds them to
+            # the new bounds, booking erosion's share as "eroded" (RFC 0007, #581).
+            terranes.audit_world(world, "eroded")
+            if world.debug_diagnostics:
+                for plate in world.plates:
+                    before = before_erosion.get(plate.plate_id)
+                    if before is None:
+                        continue
+                    phase_budget.record_snapshots(world, plate, "erosion", before, phase_budget.snapshot(plate, spacing_rad))
+            world.erosion_cache = erosion_result
+            # Issue #275 phase 5: ice that came off this step unloads the crust beneath it, which
+            # can trigger ruptures on nearby faults and scars (see faults.trigger_unloading_earthquakes).
+            if erosion_result is not None:
+                faults.trigger_unloading_earthquakes(world, erosion_result.points, erosion_result.ice_load_change_pa, years)
+            # Erosion (the slowest tail call on a big world) behind us; volcanism and
+            # resource formation ahead -- same overdue tick, same reason as above (#611).
+            if clock.due():
+                yield ("heartbeat", done_units / total_units)
+        if world.simulate_plate_movement:
+            yield ("progress", done_units / total_units, "Raising volcanoes")
+            volcanism.apply_volcanic_activity(world, years)
         if erosion_result is not None:
-            faults.trigger_unloading_earthquakes(world, erosion_result.points, erosion_result.ice_load_change_pa, years)
-        # Erosion (the slowest tail call on a big world) behind us; volcanism and
-        # resource formation ahead -- same overdue tick, same reason as above (#611).
+            yield ("progress", done_units / total_units, "Forming natural resources")
+            geology.apply_resource_formation(world, years, resource_inputs)
+            # Reconcile the stranded-basin tracker against this step's freshly-rebuilt depression
+            # hierarchy (world.hydrology_cache, just set by erosion) -- only on a step that
+            # actually recomputed hydrology, so persistence timers count simulated hydrology steps.
+            stranded_basin_tracking.reconcile_world_tracks(world)
+        # Volcanism and geology behind us; caps, craton clocks and sea level ahead (#611).
         if clock.due():
             yield ("heartbeat", done_units / total_units)
-    if world.simulate_plate_movement:
-        yield ("progress", done_units / total_units, "Raising volcanoes")
-        volcanism.apply_volcanic_activity(world, years)
-    if erosion_result is not None:
-        yield ("progress", done_units / total_units, "Forming natural resources")
-        geology.apply_resource_formation(world, years, erosion_result)
-        # Reconcile the stranded-basin tracker against this step's freshly-rebuilt depression
-        # hierarchy (world.hydrology_cache, just set by erosion) -- only on a step that
-        # actually recomputed hydrology, so persistence timers count simulated hydrology steps.
-        stranded_basins.reconcile_world_tracks(world)
-    # Volcanism and geology behind us; caps, craton clocks and sea level ahead (#611).
-    if clock.due():
-        yield ("heartbeat", done_units / total_units)
 
-    # Every Hc/Hm writer has run for this step: hold each column to its caps (issue #256), so
-    # the hard invariant holds even where a writer misses one. Sea level below then sees the
-    # clamped hypsometry. Its audit also catches every unaudited writer since the erosion
-    # phase, so what it clips is audit_clipped, not delamination (#340).
-    yield ("progress", done_units / total_units, "Balancing sea level")
-    audit = cratons.PhaseAudit(world)
-    _clamp_column_caps(world)
-    audit.settle("audit_clipped_m3")
-    # Column caps are the last Hc writer of the step: hold tracers to the final
-    # columns (RFC 0007, issue #581).
-    terranes.audit_world(world, "capped")
-    # Advance the craton formation clocks against this step's final columns, then report any
-    # mechanism that destroyed a noticeable share of the cratons this step.
-    cratons.update(world, years)
-    cratons.log_destruction(world, craton_ledger_before, craton_live_before)
-    # Last slow block behind us; only sea level, stats and the final progress tick
-    # ahead. Same overdue tick (#611).
-    if clock.due():
-        yield ("heartbeat", done_units / total_units)
+        # Every Hc/Hm writer has run for this step: hold each column to its caps (issue #256), so
+        # the hard invariant holds even where a writer misses one. Sea level below then sees the
+        # clamped hypsometry. Its audit also catches every unaudited writer since the erosion
+        # phase, so what it clips is audit_clipped, not delamination (#340).
+        yield ("progress", done_units / total_units, "Balancing sea level")
+        audit = cratons.PhaseAudit(world)
+        _clamp_column_caps(world)
+        audit.settle("audit_clipped_m3")
+        # Column caps are the last Hc writer of the step: hold tracers to the final
+        # columns (RFC 0007, issue #581).
+        terranes.audit_world(world, "capped")
+        # Advance the craton formation clocks against this step's final columns, then report any
+        # mechanism that destroyed a noticeable share of the cratons this step.
+        cratons.update(world, years)
+        cratons.log_destruction(world, craton_ledger_before, craton_live_before)
+        # Last slow block behind us; only sea level, stats and the final progress tick
+        # ahead. Same overdue tick (#611).
+        if clock.due():
+            yield ("heartbeat", done_units / total_units)
 
-    # Eustatic sea level: re-solve world.sea_level_m against this step's final hypsometry,
-    # holding the conserved ocean water volume fixed (see eustasy.py). Unconditional -- both
-    # tectonics and erosion reshape the basins, and even a movement-and-climate-off step
-    # should keep sea level self-consistent if a control just changed the water budget.
-    eustasy.update_sea_level(world)
+        # Eustatic sea level: re-solve world.sea_level_m against this step's final hypsometry,
+        # holding the conserved ocean water volume fixed (see eustasy.py). Unconditional -- both
+        # tectonics and erosion reshape the basins, and even a movement-and-climate-off step
+        # should keep sea level self-consistent if a control just changed the water budget.
+        # Only ordinary world evolution enables Branch B partial filling (#1321); generation
+        # snapping and live edits keep the strict single-level shoreline contract.
+        eustasy.update_sea_level(world, partial_fill=True)
 
-    world.record_stats()
-    done_units += 1
-    yield ("progress", done_units / total_units, "Balancing sea level")
+        world.record_stats()
+        done_units += 1
+        yield ("progress", done_units / total_units, "Balancing sea level")
+    finally:
+        slabs.clear_slab_step_caches(world)

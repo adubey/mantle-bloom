@@ -48,7 +48,7 @@ def test_world_save_failure_keeps_checkpoint_dirty():
     )
 
     assert (
-        service.save_world(session, hosted=False, save_summary=lambda _session: None)
+        service.save_world(session, save_summary=lambda _session: None)
         is False
     )
     assert session.checkpoint_dirty is True
@@ -85,11 +85,15 @@ def test_concurrent_index_saves_converge_on_memory(tmp_path):
 def test_stopped_hosted_restore_keeps_the_committed_revision_for_lazy_load():
     service = SessionCheckpointService(logging.getLogger(__name__))
     status = checkpoint.RunStatus(running=False, step_years=50_000)
-    summary = {"revision": "fedcba98-4", "seed": 7, "elapsed_years": 100_000.0}
+    summary = {"revision": "fedcba98-4", "seed": 7, "elapsed_years": 100_000.0, "climate_availability": "available"}
     world = SimpleNamespace(seed=7, elapsed_years=100_000.0)
 
     class Store:
-        world_path = SimpleNamespace(exists=lambda: True)
+        def prepare(self):
+            pass
+
+        def has_world(self):
+            return True
 
         def load_status(self):
             return status
@@ -116,10 +120,11 @@ def test_stopped_hosted_restore_keeps_the_committed_revision_for_lazy_load():
         checkpoint_dirty=False,
         checkpoint_store=Store(),
         feed=WorldFeed(),
+        public_renders=SimpleNamespace(clear=lambda: None),
         runner=Runner(),
     )
 
-    service.restore_session(session, hosted=True, save_summary=lambda _session: None)
+    service.restore_session(session)
 
     assert session.world is None
     assert session.load_error is None
@@ -128,7 +133,7 @@ def test_stopped_hosted_restore_keeps_the_committed_revision_for_lazy_load():
     assert session.runner.status_calls == [(status, False)]
 
     assert service.load_session(
-        session, hosted=True, save_summary=lambda _session: None
+        session, save_summary=lambda _session: None
     )
     assert session.world is world
     assert session.feed.revision() == summary["revision"]

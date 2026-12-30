@@ -380,3 +380,127 @@ def test_student_cookie_lasts_as_long_as_the_class_and_teacher_reads_are_not_cac
     joined = _client().post("/class/join", json={"credential": made["short_code"], "nickname": ""})
     max_age = int(joined.headers["set-cookie"].split("Max-Age=")[1].split(";")[0])
     assert abs(max_age - 120 * 24 * 3600) < 120
+
+
+@pytest.fixture
+def outbox(monkeypatch):
+    sent = []
+    monkeypatch.setenv("MANTLE_BLOOM_PUBLIC_URL", "https://bloom.example")
+    monkeypatch.setenv("MANTLE_BLOOM_EMAIL_FROM", "noreply@mantle-bloom.com")
+    monkeypatch.setenv("RESEND_API_KEY", "fake")
+    monkeypatch.setattr(class_routes.class_email, "submit", lambda *args: sent.append(args))
+    return sent
+
+
+def test_email_qr_uses_owner_and_canonical_link_even_when_paused(monkeypatch, outbox):
+    teacher = _teacher(monkeypatch)
+    made = _make_class(teacher)
+    path = f"/classes/{made['id']}"
+    teacher.post(path + "/joining", json={"open": False})
+    assert teacher.get("/auth/session").json()["email_available"]
+    result = teacher.post(path + "/email-qr", headers={"host": "untrusted.invalid"})
+    assert result.status_code == 202 and result.json() == {"status": "submitted"}
+    assert result.headers["cache-control"] == "no-store"
+    assert outbox == [(GOOGLE_USER["email"], made["name"], made["join_url"])]
+    assert made["join_url"].startswith("https://bloom.example/join?c=")
+
+
+def test_email_qr_rejects_untrusted_content_and_cross_origin(monkeypatch, outbox):
+    teacher = _teacher(monkeypatch)
+    path = f"/classes/{_make_class(teacher)['id']}/email-qr"
+    assert teacher.post(path, json={"to": "other@example.com"}).status_code == 400
+    assert teacher.post(path, content=iter([b"attachment"])).status_code == 400
+    assert teacher.post(path + "?url=other").status_code == 400
+    assert teacher.post(path, headers={"origin": "https://other.example"}).status_code == 403
+    assert not outbox
+
+
+def test_racing_first_login_clears_the_winning_address_if_unverified(monkeypatch, outbox):
+    store = users.shared_store()
+    link = store.link_identity
+    winner = store.create_user()
+    race = True
+
+    def competing_login(provider, subject, user_id, email=None):
+        nonlocal race
+        if race:
+            race = False
+            link(provider, subject, winner.id, "previous@example.org")
+        link(provider, subject, user_id, email)
+
+    monkeypatch.setattr(store, "link_identity", competing_login)
+    _fake_google(monkeypatch, {**GOOGLE_USER, "email_verified": False})
+    teacher = _client()
+    teacher.get("/auth/google/callback", params={"code": "abc", "state": _state(teacher)})
+    path = f"/classes/{_make_class(teacher)['id']}/email-qr"
+    assert store.identity_email("google", GOOGLE_USER["sub"], winner.id) is None
+    assert teacher.post(path).status_code == 403
+    # A later verified login on a different device cannot upgrade this unverified session.
+    _teacher(monkeypatch)
+    assert teacher.post(path).status_code == 403
+    assert not outbox
+
+
+def test_github_admin_cannot_email_a_teacher_qr(monkeypatch, outbox):
+    made = _make_class(_teacher(monkeypatch))
+    monkeypatch.setenv("MANTLE_BLOOM_GITHUB_CLIENT_ID", "client")
+    monkeypatch.setenv("MANTLE_BLOOM_GITHUB_CLIENT_SECRET", "test")
+    monkeypatch.setenv("MANTLE_BLOOM_GITHUB_OWNER_ID", "42")
+    admin = _client()
+    admin.cookies.set(auth.SESSION_COOKIE, auth.sign_token({"uid": 42}, SECRET.encode(), "session", 60))
+    assert admin.post(f"/classes/{made['id']}/email-qr").status_code == 403
+    assert not outbox
+
+
+def test_email_qr_requires_fresh_google_login_and_ownership(monkeypatch, outbox):
+    teacher = _teacher(monkeypatch)
+    path = f"/classes/{_make_class(teacher)['id']}/email-qr"
+    visitor = _client()
+    assert visitor.post(path).status_code == 401
+    user = users.shared_store().user_for_identity("google", GOOGLE_USER["sub"])
+    for extra in ({}, {"google_sub": "wrong"}, {"google_sub": GOOGLE_USER["sub"], "via": "other"}):
+        payload = {"user": user.id, "via": "google", **extra}
+        visitor.cookies.set(auth.SESSION_COOKIE, auth.sign_token(payload, SECRET.encode(), "session", 60))
+        refused = visitor.post(path)
+        assert refused.status_code == 403 and refused.json()["code"] == "google_sign_in_required"
+    visitor.cookies.clear()
+    _fake_google(monkeypatch, {**GOOGLE_USER, "sub": "stranger"})
+    visitor.get("/auth/google/callback", params={"code": "abc", "state": _state(visitor)})
+    assert visitor.post(path).status_code == 404
+    users.shared_store().link_identity("google", GOOGLE_USER["sub"], user.id, None)
+    assert teacher.post(path).status_code == 403
+    assert not outbox
+    _fake_google(monkeypatch, {**GOOGLE_USER, "email": "new@example.com"})
+    teacher.get("/auth/google/callback", params={"code": "abc", "state": _state(teacher)})
+    assert teacher.post(path).status_code == 202
+    assert outbox[0][0] == "new@example.com"
+
+
+@pytest.mark.parametrize("action", ["closed", "expired", "MANTLE_BLOOM_PUBLIC_URL", "MANTLE_BLOOM_EMAIL_FROM", "RESEND_API_KEY"])
+def test_email_qr_unavailable(monkeypatch, outbox, action):
+    teacher = _teacher(monkeypatch)
+    path = f"/classes/{_make_class(teacher)['id']}"
+    if action == "closed":
+        teacher.delete(path)
+    elif action == "expired":
+        _age(classes.shared_store(), expires_at="2000-01-01T00:00:00+00:00")
+    else:
+        monkeypatch.delenv(action)
+        assert not teacher.get("/auth/session").json()["email_available"]
+    assert teacher.post(path + "/email-qr").status_code == (409 if action in ("closed", "expired") else 503)
+    assert not outbox
+
+
+def test_email_qr_counts_failed_submissions_across_classes(monkeypatch, outbox):
+    teacher = _teacher(monkeypatch)
+    path = f"/classes/{_make_class(teacher)['id']}/email-qr"
+
+    def fail(*args):
+        outbox.append(1)
+        raise class_routes.class_email.DeliveryError("Check your inbox")
+
+    monkeypatch.setattr(class_routes.class_email, "submit", fail)
+    for _ in range(5):
+        assert teacher.post(path).status_code == 502
+    assert teacher.post(f"/classes/{_make_class(teacher)['id']}/email-qr").status_code == 429
+    assert len(outbox) == 5

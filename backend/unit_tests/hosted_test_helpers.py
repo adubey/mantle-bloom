@@ -25,7 +25,7 @@ def checkpoint_fixture(tmp_path, monkeypatch):
     store = root.for_world(WORLD_ID)
     store.directory.mkdir(parents=True)
     store.world_path.write_bytes(b"checkpoint")
-    world = {"revision": REVISION, "seed": 7, "elapsed_years": 100_000.0}
+    world = {"revision": REVISION, "seed": 7, "elapsed_years": 100_000.0, "climate_availability": "available"}
     store.save_hosted_summary(world)
     store.save_viewer_image(
         {
@@ -38,6 +38,7 @@ def checkpoint_fixture(tmp_path, monkeypatch):
                 "width": public_view.GUEST_DEFAULT_WIDTH,
                 "height": public_view.GUEST_DEFAULT_HEIGHT,
                 "rotation": list(public_view.GUEST_IDENTITY_ROTATION),
+                "climate_availability": "available",
             },
             "image_base64": base64.b64encode(PNG).decode(),
         }

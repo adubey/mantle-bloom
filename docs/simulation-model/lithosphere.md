@@ -30,6 +30,14 @@ There is a cap on how thick the mantle layer may grow. Without a cap, a collisio
 
 Not all change comes from plate edges. A **mantle plume** is a column of hot rock rising slowly from deep below, like a blob in a lava lamp. Where a plume reaches the shell it can dome the land up, thin the column from below, and feed huge eruptions that flood the surface with lava. The cooled lava can become a plateau in the middle of a plate, far from any boundary.
 
+A plateau is remembered as part of its column, together with the date it erupted. A column can only hold as much plateau rock as it is thicker than ordinary seafloor, and land columns hold none. When crust moves, the date goes with it, and the rock is kept nearby if anywhere nearby can hold it:
+
+- **Sideways faults** shuffle the columns beside them. Rock that no longer fits where it landed goes to other columns along the same fault.
+- **Faults that push columns up and down** move only the plateau rock a thinned column can no longer hold, into the columns that grew.
+- **Plate merges** give each new cell its own rock first, then top it up with mixed-age rock from the rest of the absorbed plate.
+
+On faults, whatever still has nowhere to go is dropped and written into the plateau account as lost. [RFC 0007](../../rfc/0007-mantle-plumes-and-plateaus.md) describes a plateau's whole life.
+
 The plumes map shows where this heat reaches the surface. On this imported Earth the map is quiet. On a world grown by the model, hot spots mark active plumes and the plateaus they built.
 
 ### Mantle flow
@@ -40,7 +48,15 @@ Deep mantle flow also drags gently on the bottom of every plate. That drag is on
 
 Continents keep their oldest cores, called **cratons**, for billions of years. Craton rock is strong and hard to tear, so rifts and collisions tend to bend around it. In the craton map, red cratons are older than the run, orange ones formed during it, grey is ordinary land crust, and teal marks belts that were welded or torn and will not become craton.
 
-Volcanoes add new crust where one plate dives under another, and at plume hot spots. Faults are cracks inside a plate where the ground slips in small jumps. The Plates and Faults view collects those cracks and the shakes they cause. See [Maps and inspectors](maps-and-inspectors.md).
+Volcanoes add new crust where one plate dives under another, and at plume hot spots. Maps and cross-sections also place sparse volcano symbols at continental volcanic arcs and plume hot-spot trails to show where that melting happened without changing the terrain height or adding extra eruptions.
+
+A plate carries these marks as it moves. The simulation records which process placed
+each symbol and keeps a separate record for vents that can erupt. A vent can start
+when thinning crust melts through, when a rift first thins past the ignition threshold,
+or when magma supplies most of a new cell at an opening. If cells merge, the combined
+cell keeps the sources from both. The record never changes when a vent erupts.
+
+Faults are cracks inside a plate where the ground slips in small jumps. The Plates and Faults view collects those cracks and the shakes they cause. See [Maps and inspectors](maps-and-inspectors.md).
 
 ## The two thicknesses from above
 

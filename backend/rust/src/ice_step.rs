@@ -1,19 +1,32 @@
 use numpy::{PyArray1, PyReadonlyArray1};
+use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::PyTuple;
 use rayon::prelude::*;
 
 use crate::climate::{
     air_temperature_at_elevation_scalar, bare_rates_scalar, clip_min, compensated_dot,
-    compensated_dot_indexed, is_grounded_scalar, node_rates_scalar, snow_fraction_scalar,
-    warm_based_scalar, yield_stress_scalar, NeumaierSum, FLOTATION_RATIO, GLACIER_MAX_DEPTH_M,
-    GRAVITY_M_S2, ICE_BODY_MIN_NODES, ICE_SLIDING_FRACTION, ICE_VELOCITY_MIN_THICKNESS_M, RHO_ICE,
+    compensated_dot_indexed, floating_water_depth_scalar, is_grounded_scalar, node_rates_scalar,
+    snow_fraction_scalar, warm_based_scalar, yield_stress_scalar, NeumaierSum, FLOTATION_RATIO,
+    GLACIER_MAX_DEPTH_M, GLACIER_MAX_GROUNDING_WATER_DEPTH_M, ICE_BODY_MIN_NODES,
+    ICE_FLOTATION_PASSES, ICE_ROOT_TOLERANCE_M, ICE_SLIDING_FRACTION,
+    ICE_VELOCITY_MIN_THICKNESS_M, RHO_ICE,
 };
 use crate::distance::signed_distance;
 use crate::graph::{connected_components_masked, MarchGraph};
 use crate::plastic::{
-    balance_flux, build_local_domain, solve_plastic_body, solve_uniform_body, IceShape, LocalDomain,
+    balance_flux, build_local_domain, coastal_half_edge_max_depth, solve_plastic_body_with_config,
+    solve_uniform_body, BodyPredictor, LocalDomain, PlasticSolveStats, PlasticSolverConfig,
 };
+
+fn sliding_speed(flux: f64, area: f64, thickness: f64, warm: bool) -> f64 {
+    if !warm {
+        return 0.0;
+    }
+    let width = clip_min(area, 1.0).sqrt();
+    let velocity = flux / (width * thickness.max(ICE_VELOCITY_MIN_THICKNESS_M));
+    ICE_SLIDING_FRACTION * velocity
+}
 
 struct BodyOut {
     nodes: Vec<i64>,
@@ -28,6 +41,8 @@ struct BodyOut {
     capped_m3: f64,
     margin_m: f64,
     saturated: bool,
+    next_predictor: Option<BodyPredictor>,
+    solve_stats: PlasticSolveStats,
     dom_thickness: Vec<f64>,
     dom_covered: Vec<f64>,
     dom_depth: Vec<f64>,
@@ -110,6 +125,12 @@ fn solve_one_uniform_body(
     area: &[f64],
     bed: &[f64],
     is_ocean: &[bool],
+    eligible: &[bool],
+    c_coef: &[f64],
+    indptr: &[u32],
+    indices: &[u32],
+    lengths: &[f64],
+    sea_level_m: f64,
     precip: &[f64],
     temp_c: &[f64],
     amp_c: &[f64],
@@ -118,7 +139,33 @@ fn solve_one_uniform_body(
     bare_acc: &[f64],
     dt_myr: f64,
     is_member: &[bool],
+    ice_contrast: f64,
+    snow_contrast: f64,
 ) -> BodyOut {
+    let mut marine = body_nodes.iter().any(|&u| is_ocean[u]);
+    let mut max_depth_m = GLACIER_MAX_DEPTH_M;
+    for &u in body_nodes {
+        let start = indptr[u] as usize;
+        let end = indptr[u + 1] as usize;
+        for e in start..end {
+            let v = indices[e] as usize;
+            if is_ocean[v] {
+                marine = true;
+                if !eligible[v] {
+                    let lim = coastal_half_edge_max_depth(
+                        bed[u],
+                        bed[v],
+                        c_coef[u],
+                        lengths[e],
+                        sea_level_m,
+                    );
+                    if lim < max_depth_m {
+                        max_depth_m = lim;
+                    }
+                }
+            }
+        }
+    }
     let (h, acc, sm, bm, excess) = solve_uniform_body(
         body_nodes,
         opening,
@@ -129,13 +176,15 @@ fn solve_one_uniform_body(
         frictional,
         bed_frozen_snow,
         dt_myr,
+        ice_contrast,
+        snow_contrast,
+        max_depth_m,
     );
     let mut body_area_acc = NeumaierSum::default();
     for &u in body_nodes {
         body_area_acc.add(area[u]);
     }
     let body_area_sum = body_area_acc.finish();
-    let marine = body_nodes.iter().any(|&u| is_ocean[u]);
     let (excess_calved, excess_melt, calved_m3, overflow_m3) =
         shed_excess_items(excess, body_nodes, marine, area);
 
@@ -185,6 +234,8 @@ fn solve_one_uniform_body(
         capped_m3: 0.0,
         margin_m: 0.0,
         saturated: excess > 0.0,
+        next_predictor: None,
+        solve_stats: PlasticSolveStats::default(),
         dom_thickness,
         dom_covered,
         dom_depth,
@@ -201,6 +252,71 @@ fn solve_one_uniform_body(
 }
 
 #[allow(clippy::too_many_arguments)]
+fn match_body_predictor(
+    body_nodes: &[usize],
+    prev_ids: &[i32],
+    prev_counts: &[i64],
+    prev_d: &[f64],
+    prev_v: &[f64],
+    prev_b: &[f64],
+    prev_dv_dd: &[f64],
+    prev_db_dd: &[f64],
+    prev_sat: &[bool],
+) -> Option<BodyPredictor> {
+    let mut pid: i32 = -1;
+    let mut matched: usize = 0;
+    for &u in body_nodes {
+        let p = prev_ids[u];
+        if p < 0 {
+            continue;
+        }
+        if pid < 0 {
+            pid = p;
+        } else if p != pid {
+            // Multiple prior bodies merged: require exact root-find.
+            return None;
+        }
+        matched += 1;
+    }
+    if pid < 0 || matched == 0 {
+        return None;
+    }
+    let idx = pid as usize;
+    if idx >= prev_counts.len() || prev_sat[idx] {
+        return None;
+    }
+    let prev_n = prev_counts[idx].max(0) as usize;
+    let cur_n = body_nodes.len();
+    let ok_cur = matched * 10 >= 9 * cur_n || cur_n.saturating_sub(matched) <= 1;
+    let ok_prev = matched * 10 >= 9 * prev_n || prev_n.saturating_sub(matched) <= 1;
+    if !ok_cur || !ok_prev {
+        // Split or large membership jump: require exact root-find.
+        return None;
+    }
+    let d_prev = prev_d[idx];
+    let v_prev = prev_v[idx];
+    let b_prev = prev_b[idx];
+    let dv_dd = prev_dv_dd[idx];
+    let db_dd = prev_db_dd[idx];
+    if !(d_prev.is_finite()
+        && v_prev.is_finite()
+        && b_prev.is_finite()
+        && dv_dd > 0.0
+        && dv_dd.is_finite()
+        && db_dd.is_finite())
+    {
+        return None;
+    }
+    Some(BodyPredictor {
+        d_prev,
+        v_prev,
+        b_prev,
+        dv_dd,
+        db_dd,
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
 fn solve_one_plastic_body(
     body_nodes: &[usize],
     dom: &LocalDomain,
@@ -210,9 +326,27 @@ fn solve_one_plastic_body(
     sea_level_m: f64,
     step_m: f64,
     hint: Option<f64>,
+    solver_cfg: PlasticSolverConfig,
+    predictor: Option<BodyPredictor>,
 ) -> BodyOut {
-    let (shape, acc, sm, bm, excess, saturated): (IceShape, f64, f64, f64, f64, bool) =
-        solve_plastic_body(dom, opening, dt_myr, sea_level_m, step_m, hint);
+    let res = solve_plastic_body_with_config(
+        dom,
+        opening,
+        dt_myr,
+        sea_level_m,
+        step_m,
+        hint,
+        solver_cfg,
+        predictor,
+    );
+    let shape = res.shape;
+    let acc = res.acc;
+    let sm = res.sm;
+    let bm = res.bm;
+    let excess = res.excess;
+    let saturated = res.saturated;
+    let next_predictor = res.next_predictor;
+    let solve_stats = res.stats;
     let m = dom.nodes.len();
     let dom_thickness = shape.thickness;
     let mut dom_covered = Vec::with_capacity(m);
@@ -337,6 +471,8 @@ fn solve_one_plastic_body(
         capped_m3: 0.0,
         margin_m: shape.d,
         saturated,
+        next_predictor,
+        solve_stats,
         dom_thickness,
         dom_covered,
         dom_depth: shape.depth,
@@ -372,6 +508,22 @@ fn solve_one_plastic_body(
     bed_frozen_snow_mm=None,
     margin_hint_m=None,
     dijkstra_limit_m=None,
+    ice_contrast=1.0,
+    gravity_m_s2=9.81,
+    root_tolerance_m=None,
+    trial_flotation_passes=None,
+    plastic_predictor_tol=None,
+    monotone_flotation=false,
+    prev_body_ids=None,
+    prev_body_counts=None,
+    prev_body_d=None,
+    prev_body_v=None,
+    prev_body_b=None,
+    prev_body_dv_dd=None,
+    prev_body_db_dd=None,
+    prev_body_saturated=None,
+    *,
+    snow_contrast=None,
 ))]
 pub fn step_ice<'py>(
     py: Python<'py>,
@@ -392,7 +544,70 @@ pub fn step_ice<'py>(
     bed_frozen_snow_mm: Option<PyReadonlyArray1<'py, f64>>,
     margin_hint_m: Option<PyReadonlyArray1<'py, f64>>,
     dijkstra_limit_m: Option<f64>,
+    ice_contrast: f64,
+    gravity_m_s2: f64,
+    root_tolerance_m: Option<f64>,
+    trial_flotation_passes: Option<usize>,
+    plastic_predictor_tol: Option<f64>,
+    monotone_flotation: bool,
+    prev_body_ids: Option<PyReadonlyArray1<'py, i32>>,
+    prev_body_counts: Option<PyReadonlyArray1<'py, i64>>,
+    prev_body_d: Option<PyReadonlyArray1<'py, f64>>,
+    prev_body_v: Option<PyReadonlyArray1<'py, f64>>,
+    prev_body_b: Option<PyReadonlyArray1<'py, f64>>,
+    prev_body_dv_dd: Option<PyReadonlyArray1<'py, f64>>,
+    prev_body_db_dd: Option<PyReadonlyArray1<'py, f64>>,
+    prev_body_saturated: Option<PyReadonlyArray1<'py, bool>>,
+    snow_contrast: Option<f64>,
 ) -> PyResult<Py<PyAny>> {
+    if !ice_contrast.is_finite() || ice_contrast < 0.0 {
+        return Err(PyValueError::new_err("ice_contrast must be finite and nonnegative"));
+    }
+    let snow_contrast = snow_contrast.unwrap_or(ice_contrast);
+    if !snow_contrast.is_finite() || snow_contrast < 0.0 {
+        return Err(PyValueError::new_err("snow_contrast must be finite and nonnegative"));
+    }
+    if !gravity_m_s2.is_finite() || gravity_m_s2 <= 0.0 {
+        return Err(PyValueError::new_err("gravity_m_s2 must be finite and positive"));
+    }
+    let solver_cfg = PlasticSolverConfig {
+        root_tolerance_m: root_tolerance_m.unwrap_or(ICE_ROOT_TOLERANCE_M),
+        trial_flotation_passes: trial_flotation_passes.unwrap_or(ICE_FLOTATION_PASSES),
+        predictor_tol: plastic_predictor_tol,
+        monotone_flotation,
+    };
+    let prev_ids_s = match &prev_body_ids {
+        Some(a) => Some(a.as_slice()?),
+        None => None,
+    };
+    let prev_counts_s = match &prev_body_counts {
+        Some(a) => Some(a.as_slice()?),
+        None => None,
+    };
+    let prev_d_s = match &prev_body_d {
+        Some(a) => Some(a.as_slice()?),
+        None => None,
+    };
+    let prev_v_s = match &prev_body_v {
+        Some(a) => Some(a.as_slice()?),
+        None => None,
+    };
+    let prev_b_s = match &prev_body_b {
+        Some(a) => Some(a.as_slice()?),
+        None => None,
+    };
+    let prev_dv_s = match &prev_body_dv_dd {
+        Some(a) => Some(a.as_slice()?),
+        None => None,
+    };
+    let prev_db_s = match &prev_body_db_dd {
+        Some(a) => Some(a.as_slice()?),
+        None => None,
+    };
+    let prev_sat_s = match &prev_body_saturated {
+        Some(a) => Some(a.as_slice()?),
+        None => None,
+    };
     let area = area_m2.as_slice()?;
     let elev = elevation.as_slice()?;
     let defl = prior_deflection_m.as_slice()?;
@@ -442,12 +657,9 @@ pub fn step_ice<'py>(
         let setup_node = |i: usize| {
             let b = elev[i] - defl[i];
             let od = clip_min(prev[i], 0.0);
-            let wd = if ocean[i] {
-                clip_min(sea_level_m - b, 0.0)
-            } else {
-                0.0
-            };
-            let elig = FLOTATION_RATIO * wd <= GLACIER_MAX_DEPTH_M;
+            let wd = floating_water_depth_scalar(b, sea_level_m, ocean[i]);
+            let elig = wd <= GLACIER_MAX_GROUNDING_WATER_DEPTH_M
+                && FLOTATION_RATIO * wd <= GLACIER_MAX_DEPTH_M;
             let stray = od > 0.0 && (!elig || !is_grounded_scalar(od, b, sea_level_m, ocean[i]));
             let (calv, h_val) = if stray {
                 (od * area[i], 0.0)
@@ -456,19 +668,19 @@ pub fn step_ice<'py>(
             };
             let fric_i = fric.map_or(0.0, |v| v[i]);
             let bfs_i = bfs.map(|v| v[i]);
-            let (ba, bs) = bare_rates_scalar(temp[i], amp[i], precip[i], bfs_i);
+            let (ba, bs) = bare_rates_scalar(temp[i], amp[i], precip[i], bfs_i, snow_contrast);
             let rb_net = if h_val == 0.0 {
                 ba - bs
             } else {
                 let (ra, rs, rb) =
-                    node_rates_scalar(h_val, temp[i], amp[i], precip[i], fric_i, bfs_i);
+                    node_rates_scalar(h_val, temp[i], amp[i], precip[i], fric_i, bfs_i, ice_contrast, snow_contrast);
                 ra - rs - rb
             };
             let pos = elig && (rb_net > 0.0) && (!ocean[i] || h_val > 0.0);
             let mem = elig && (h_val > 0.0 || pos);
             let surf_t = air_temperature_at_elevation_scalar(temp[i], 0.0, h_val);
             let warm0 = warm_based_scalar(h_val, surf_t, fric_i);
-            let c_val = yield_stress_scalar(mobile[i], warm0) / (RHO_ICE * GRAVITY_M_S2);
+            let c_val = yield_stress_scalar(mobile[i], warm0) / (RHO_ICE * gravity_m_s2);
             (b, od, h_val, elig, calv, ba, bs, rb_net, pos, mem, c_val)
         };
 
@@ -650,7 +862,8 @@ pub fn step_ice<'py>(
             }
 
             let mut global_to_local = vec![-1_i32; n];
-            let mut plastic_specs: Vec<(usize, LocalDomain, f64, Option<f64>)> = Vec::new();
+            let mut plastic_specs: Vec<(usize, LocalDomain, f64, Option<f64>, Option<BodyPredictor>)> =
+                Vec::new();
             let mut uniform_indices: Vec<usize> = Vec::new();
             let mut total_dom_nodes = 0usize;
 
@@ -683,13 +896,43 @@ pub fn step_ice<'py>(
                         bfs,
                         &bare_acc,
                         &bare_sm,
+                        ice_contrast,
+                        snow_contrast,
                     );
                     for &u in d_nodes {
                         global_to_local[u] = -1;
                     }
                     total_dom_nodes += d_nodes.len();
                     let hint = body_margin_hint(hints, b_nodes);
-                    plastic_specs.push((b, dom, opening, hint));
+                    let pred = if solver_cfg.predictor_tol.is_some() {
+                        match (
+                            prev_ids_s,
+                            prev_counts_s,
+                            prev_d_s,
+                            prev_v_s,
+                            prev_b_s,
+                            prev_dv_s,
+                            prev_db_s,
+                            prev_sat_s,
+                        ) {
+                            (
+                                Some(pids),
+                                Some(pc),
+                                Some(pd),
+                                Some(pv),
+                                Some(pb),
+                                Some(pdv),
+                                Some(pdb),
+                                Some(psat),
+                            ) => match_body_predictor(
+                                b_nodes, pids, pc, pd, pv, pb, pdv, pdb, psat,
+                            ),
+                            _ => None,
+                        }
+                    } else {
+                        None
+                    };
+                    plastic_specs.push((b, dom, opening, hint, pred));
                 }
             }
 
@@ -701,8 +944,10 @@ pub fn step_ice<'py>(
                 let d_nodes = &dom_nodes_all[b];
                 let opening = compensated_dot_indexed(b_nodes, &h0, area);
                 let out_b = solve_one_uniform_body(
-                    b_nodes, d_nodes, opening, area, &bed, ocean, precip, temp, amp, fric, bfs,
-                    &bare_acc, dt_myr, &members,
+                    b_nodes, d_nodes, opening, area, &bed, ocean, &eligible, &c_coef,
+                    &rust_graph.indptr, &rust_graph.indices, &rust_graph.lengths, sea_level_m,
+                    precip, temp, amp, fric, bfs, &bare_acc, dt_myr, &members, ice_contrast,
+                    snow_contrast,
                 );
                 ordered_outs[b] = Some(out_b);
             }
@@ -711,7 +956,7 @@ pub fn step_ice<'py>(
                 if plastic_specs.len() >= 2 && total_dom_nodes >= 256 {
                     plastic_specs
                         .into_par_iter()
-                        .map(|(b, dom, opening, hint)| {
+                        .map(|(b, dom, opening, hint, pred)| {
                             let out_b = solve_one_plastic_body(
                                 &body_nodes_all[b],
                                 &dom,
@@ -721,6 +966,8 @@ pub fn step_ice<'py>(
                                 sea_level_m,
                                 rust_graph.step_m,
                                 hint,
+                                solver_cfg,
+                                pred,
                             );
                             (b, out_b)
                         })
@@ -728,7 +975,7 @@ pub fn step_ice<'py>(
                 } else {
                     plastic_specs
                         .into_iter()
-                        .map(|(b, dom, opening, hint)| {
+                        .map(|(b, dom, opening, hint, pred)| {
                             let out_b = solve_one_plastic_body(
                                 &body_nodes_all[b],
                                 &dom,
@@ -738,13 +985,21 @@ pub fn step_ice<'py>(
                                 sea_level_m,
                                 rust_graph.step_m,
                                 hint,
+                                solver_cfg,
+                                pred,
                             );
                             (b, out_b)
                         })
                         .collect()
                 };
 
+            let mut total_stats = PlasticSolveStats::default();
             for (b, out_b) in plastic_results {
+                total_stats.builds += out_b.solve_stats.builds;
+                total_stats.flotation_passes += out_b.solve_stats.flotation_passes;
+                total_stats.pred_hits += out_b.solve_stats.pred_hits;
+                total_stats.secant_hits += out_b.solve_stats.secant_hits;
+                total_stats.fallbacks += out_b.solve_stats.fallbacks;
                 ordered_outs[b] = Some(out_b);
             }
 
@@ -807,14 +1062,19 @@ pub fn step_ice<'py>(
             }
             if probe {
                 eprintln!(
-                    "MANTLE_BLOOM_ICE_PROFILE setup_us={} comp_us={} dist_us={} dom_us={} solve_scatter_us={} nbodies={} dom_nodes={}",
+                    "MANTLE_BLOOM_ICE_PROFILE setup_us={} comp_us={} dist_us={} dom_us={} solve_scatter_us={} nbodies={} dom_nodes={} builds={} flotation_passes={} pred_hits={} secant_hits={} fallbacks={}",
                     t_setup.as_micros(),
                     (t_comp - t_setup).as_micros(),
                     (t_dist - t_comp).as_micros(),
                     (t_dom - t_dist).as_micros(),
                     (t0.elapsed() - t_dom).as_micros(),
                     num_bodies,
-                    total_dom_nodes
+                    total_dom_nodes,
+                    total_stats.builds,
+                    total_stats.flotation_passes,
+                    total_stats.pred_hits,
+                    total_stats.secant_hits,
+                    total_stats.fallbacks,
                 );
             }
         }
@@ -884,7 +1144,7 @@ pub fn step_ice<'py>(
                 let fric_i = fric.map_or(0.0, |v| v[i]);
                 let bfs_i = bfs.map(|v| v[i]);
                 let (acc, sm, bm) =
-                    node_rates_scalar(thickness[i], temp[i], amp[i], precip[i], fric_i, bfs_i);
+                    node_rates_scalar(thickness[i], temp[i], amp[i], precip[i], fric_i, bfs_i, ice_contrast, snow_contrast);
                 let bal_m_yr = covered[i] * (acc - sm - bm) / 1.0e6;
                 source[i] = (bal_m_yr - (depth[i] - opening_depth[i]) / years) * area[i];
                 masked_surface[i] = surface[i];
@@ -900,11 +1160,7 @@ pub fn step_ice<'py>(
                 &source,
             );
             for &i in &ice_idx {
-                let width = clip_min(area[i], 1.0).sqrt();
-                let vel = flux[i] / (width * thickness[i].max(ICE_VELOCITY_MIN_THICKNESS_M));
-                if is_warm[i] {
-                    sliding[i] = ICE_SLIDING_FRACTION * vel;
-                }
+                sliding[i] = sliding_speed(flux[i], area[i], thickness[i], is_warm[i]);
             }
         }
 
@@ -997,7 +1253,31 @@ pub fn step_ice<'py>(
     ) = result;
 
     let mut py_bodies = Vec::with_capacity(body_outs.len());
+    let track_pred = solver_cfg.predictor_tol.is_some();
+    let mut next_ids = if track_pred { vec![-1_i32; n] } else { Vec::new() };
+    let mut next_counts: Vec<i64> = Vec::new();
+    let mut next_d: Vec<f64> = Vec::new();
+    let mut next_v: Vec<f64> = Vec::new();
+    let mut next_b: Vec<f64> = Vec::new();
+    let mut next_dv: Vec<f64> = Vec::new();
+    let mut next_db: Vec<f64> = Vec::new();
+    let mut next_sat: Vec<bool> = Vec::new();
     for b in body_outs {
+        if track_pred {
+            if let Some(pred) = b.next_predictor {
+                let pid = next_counts.len() as i32;
+                for &u in &b.nodes {
+                    next_ids[u as usize] = pid;
+                }
+                next_counts.push(b.nodes.len() as i64);
+                next_d.push(pred.d_prev);
+                next_v.push(pred.v_prev);
+                next_b.push(pred.b_prev);
+                next_dv.push(pred.dv_dd);
+                next_db.push(pred.db_dd);
+                next_sat.push(b.saturated);
+            }
+        }
         let tuple = PyTuple::new(
             py,
             &[
@@ -1018,6 +1298,25 @@ pub fn step_ice<'py>(
         py_bodies.push(tuple.into_any());
     }
 
+    let py_pred = if track_pred {
+        PyTuple::new(
+            py,
+            &[
+                PyArray1::from_vec(py, next_ids).into_any(),
+                PyArray1::from_vec(py, next_counts).into_any(),
+                PyArray1::from_vec(py, next_d).into_any(),
+                PyArray1::from_vec(py, next_v).into_any(),
+                PyArray1::from_vec(py, next_b).into_any(),
+                PyArray1::from_vec(py, next_dv).into_any(),
+                PyArray1::from_vec(py, next_db).into_any(),
+                PyArray1::from_vec(py, next_sat).into_any(),
+            ],
+        )?
+        .into_any()
+    } else {
+        py.None().into_bound(py)
+    };
+
     let out = PyTuple::new(
         py,
         &[
@@ -1035,8 +1334,49 @@ pub fn step_ice<'py>(
             ledger_tuple.into_pyobject(py)?.into_any(),
             frozen_tuple.into_pyobject(py)?.into_any(),
             py_bodies.into_pyobject(py)?.into_any(),
+            py_pred,
         ],
     )?;
 
     Ok(out.into_any().unbind())
+}
+
+#[test]
+fn uniform_slab_balance_velocity_and_basal_sliding() {
+    // A descending chain of square cells accumulates b metres of ice per year.
+    // At distance x the balance velocity is b*x/H, with no slip on a frozen bed.
+    const N: usize = 12;
+    let spacing: f64 = 50_000.0;
+    let area = spacing.powi(2);
+    let thickness = 500.0;
+    let b = 0.4 * crate::climate::RHO_WATER / RHO_ICE;
+    let order: Vec<_> = (0..N).collect();
+    let mut indptr = vec![0];
+    let mut indices = Vec::new();
+    for i in 0..N {
+        if i > 0 {
+            indices.push(i as u32 - 1);
+        }
+        if i + 1 < N {
+            indices.push(i as u32 + 1);
+        }
+        indptr.push(indices.len() as u32);
+    }
+    let surface: Vec<_> = order.iter().map(|&i| 2500.0 - 10.0 * i as f64).collect();
+    let flux = balance_flux(
+        &order,
+        &indptr,
+        &indices,
+        &vec![spacing; indices.len()],
+        &surface,
+        &[true; N],
+        &[b * area; N],
+    );
+    for (i, q) in flux.into_iter().enumerate() {
+        let velocity = b * spacing * (i + 1) as f64 / thickness;
+        assert!((q / (spacing * thickness) / velocity - 1.0).abs() < 1e-6);
+        let sliding = sliding_speed(q, area, thickness, true);
+        assert!((sliding / (ICE_SLIDING_FRACTION * velocity) - 1.0).abs() < 1e-6);
+        assert_eq!(sliding_speed(q, area, thickness, false), 0.0);
+    }
 }

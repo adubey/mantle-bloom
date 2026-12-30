@@ -247,6 +247,8 @@ export default function MapCanvas({
     if (!ctx) return;
 
     if (!imageSource) {
+      // A frame still decoding must not paint over the cleared canvas when it lands.
+      img.onload = null;
       ctx.fillStyle = BACKGROUND;
       ctx.fillRect(0, 0, width, height);
       return;
@@ -265,6 +267,13 @@ export default function MapCanvas({
     };
     img.src = imageSource;
   }, [imageSource, width, height, paintDecodedFrame, onImagePainted]);
+
+  useEffect(() => {
+    const img = imgRef.current;
+    return () => {
+      if (img) img.onload = null;
+    };
+  }, []);
 
   // Re-applies (or clears) the highlight filter the instant the legend selection changes,
   // without waiting for a fresh render -- the image element already holds the fully decoded

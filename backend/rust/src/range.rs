@@ -51,7 +51,7 @@ const MIN_ICE_FLUX: f64 = 2.0e6;
 const ICE_PER_WATER: f64 = 1000.0 / 917.0;
 /// Glen's A (Pa^-3 yr^-1) times four, standing in for basal sliding.
 const ICE_FLOW_A: f64 = 3.0e-16;
-const ICE_RHO_G: f64 = 917.0 * 9.81;
+const ICE_RHO: f64 = 917.0;
 /// Abrasion rate per unit ice speed (Humphrey & Raymond 1994).
 const GLACIAL_K: f64 = 1.0e-4;
 const MAX_GLACIAL_EROSION: f64 = 5.0e-3;
@@ -300,9 +300,9 @@ fn glacier_width(flux: f64) -> f64 {
 }
 
 /// Invert Glen's law for the thickness that carries `flux` at `slope`.
-fn glacier_thickness(flux: f64, slope: f64) -> f64 {
+fn glacier_thickness(flux: f64, slope: f64, gravity_m_s2: f64) -> f64 {
     let per_width = flux / glacier_width(flux);
-    let drive = (ICE_RHO_G * slope.max(0.02)).powi(3);
+    let drive = (ICE_RHO * gravity_m_s2 * slope.max(0.02)).powi(3);
     (per_width / (0.4 * ICE_FLOW_A * drive))
         .powf(0.2)
         .min(900.0)
@@ -310,7 +310,7 @@ fn glacier_thickness(flux: f64, slope: f64) -> f64 {
 
 /// Thickness along each flow line, spread across its valley with a parabolic cross-section
 /// so that abrasion widens V-shaped valleys into U-shaped ones.
-fn glaciers(grid: &Grid, z: &[f64], drainage: &Drainage, ice: &[f64]) -> Glaciers {
+fn glaciers(grid: &Grid, z: &[f64], drainage: &Drainage, ice: &[f64], gravity_m_s2: f64) -> Glaciers {
     let n = z.len();
     let mut thickness = vec![0.0; n];
     let mut erosion = vec![0.0; n];
@@ -321,7 +321,7 @@ fn glaciers(grid: &Grid, z: &[f64], drainage: &Drainage, ice: &[f64]) -> Glacier
         }
         let slope = (drainage.filled[i] - drainage.filled[r]) / grid.step_length(drainage.dir[i]);
         let flux = ice[i] * ICE_PER_WATER;
-        let h = glacier_thickness(flux, slope);
+        let h = glacier_thickness(flux, slope, gravity_m_s2);
         let width = glacier_width(flux);
         let speed = flux / (width * h);
         let rate = (GLACIAL_K * speed).min(MAX_GLACIAL_EROSION);
@@ -548,6 +548,7 @@ struct Settings {
     runoff_coef: f64,
     base_level: f64,
     dt: f64,
+    gravity_m_s2: f64,
 }
 
 struct StepOutput {
@@ -570,7 +571,7 @@ fn step(
     let dt = settings.dt;
     let drainage = drain(grid, &z);
     let fluxes = route_fluxes(grid, &z, &drainage, climate, settings.runoff_coef);
-    let ice = glaciers(grid, &z, &drainage, &fluxes.ice);
+    let ice = glaciers(grid, &z, &drainage, &fluxes.ice, settings.gravity_m_s2);
     let before = z.clone();
     for i in 0..z.len() {
         let r = drainage.receiver[i] as usize;
@@ -610,6 +611,7 @@ fn step(
 /// One surface-process step on an `ny` x `nx` grid (row-major, flattened). Returns
 /// `(z, discharge_m3s, ice_m, lake_depth_m, flow_dir, sediment_out_m3, edge_out_m3)`.
 #[pyfunction]
+#[pyo3(signature = (z, nx, precip, snowfall, melt_potential, erodibility, runoff_coef, base_level, dx, dt, gravity_m_s2 = 9.81))]
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn range_surface_step_rs<'py>(
     py: Python<'py>,
@@ -623,6 +625,7 @@ pub fn range_surface_step_rs<'py>(
     base_level: f64,
     dx: f64,
     dt: f64,
+    gravity_m_s2: f64,
 ) -> PyResult<(
     Bound<'py, PyArray1<f64>>,
     Bound<'py, PyArray1<f32>>,
@@ -640,6 +643,9 @@ pub fn range_surface_step_rs<'py>(
     if fields.iter().any(|f| f.len() != n) {
         return Err(PyValueError::new_err("all fields must match z in length"));
     }
+    if !gravity_m_s2.is_finite() || gravity_m_s2 <= 0.0 {
+        return Err(PyValueError::new_err("gravity_m_s2 must be finite and positive"));
+    }
     let grid = Grid { nx, ny: n / nx, dx };
     let z = z.as_slice()?.to_vec();
     let climate = Climate {
@@ -652,6 +658,7 @@ pub fn range_surface_step_rs<'py>(
         runoff_coef,
         base_level,
         dt,
+        gravity_m_s2,
     };
     let out = py.detach(|| step(&grid, z, &climate, erodibility, &settings));
     Ok((

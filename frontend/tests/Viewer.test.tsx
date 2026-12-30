@@ -60,6 +60,7 @@ function abortablePending(signal?: AbortSignal | null): Promise<Response> {
 interface FetchMockOptions {
   worlds: () => PublicWorldListing[];
   onOverlay?: (layer: string) => void;
+  onRender?: (view: string) => void;
   ownedWorlds?: () => WorldRecord[];
   states?: Record<string, Partial<PublicState>>;
   onStep?: (worldId: string) => Response | Promise<Response>;
@@ -72,7 +73,7 @@ interface FetchMockOptions {
 function handlePublicWorldFetch(
   url: URL,
   init: RequestInit | undefined,
-  { worlds, states = {}, onStep, onOverlay }: Pick<FetchMockOptions, "worlds" | "states" | "onStep" | "onOverlay">,
+  { worlds, states = {}, onStep, onOverlay, onRender }: Pick<FetchMockOptions, "worlds" | "states" | "onStep" | "onOverlay" | "onRender">,
 ): Promise<Response> | Response | null {
   const match = /^\/public\/worlds\/([^/]+)\/(world|render|overlay|step)$/.exec(url.pathname);
   if (!match) return null;
@@ -84,7 +85,9 @@ function handlePublicWorldFetch(
     if (!listing) return jsonResponse({ detail: "Not found" }, 404);
     return jsonResponse(makeState(listing, states[worldId]));
   }
-  if (endpoint === "overlay") onOverlay?.(url.searchParams.get("layer") ?? "");
+  // Tell a test which layer or view this request asked for.
+  const observed = { overlay: { param: "layer", notify: onOverlay }, render: { param: "view", notify: onRender } }[endpoint];
+  observed?.notify?.(url.searchParams.get(observed.param) ?? "");
   if (endpoint === "render" || endpoint === "overlay") {
     return jsonResponse({
       revision: listing?.revision ?? "rev-1",
@@ -97,7 +100,7 @@ function handlePublicWorldFetch(
   return null;
 }
 
-function installFetchMock({ worlds, ownedWorlds = () => [], states = {}, onStep, onOverlay, onSaveWorld, admin = false, billingAvailable = false, user = null }: FetchMockOptions): { worldsCalls: () => number } {
+function installFetchMock({ worlds, ownedWorlds = () => [], states = {}, onStep, onOverlay, onRender, onSaveWorld, admin = false, billingAvailable = false, user = null }: FetchMockOptions): { worldsCalls: () => number } {
   let publicWorldsCalls = 0;
   globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
     const rawUrl = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
@@ -118,7 +121,7 @@ function installFetchMock({ worlds, ownedWorlds = () => [], states = {}, onStep,
       return jsonResponse({ worlds: worlds() });
     }
 
-    const publicResp = handlePublicWorldFetch(url, init, { worlds, states, onStep, onOverlay });
+    const publicResp = handlePublicWorldFetch(url, init, { worlds, states, onStep, onOverlay, onRender });
     if (publicResp) return publicResp;
 
     throw new Error(`Unexpected fetch: ${url.pathname}${url.search}`);
@@ -298,6 +301,51 @@ describe("Viewer (/view)", () => {
 
     fireEvent.click(screen.getByLabelText("Elevation & biome"));
     assert.equal(screen.queryByLabelText("Overlay legend"), null);
+  });
+
+  it("falls back to Elevation and disables the climate overlays while the world has no current climate (#1295)", async () => {
+    const w1 = makeListing({ world_id: "w1", name: "Kepler-186 f" });
+    const rendered: string[] = [];
+    const requested: string[] = [];
+    installFetchMock({
+      worlds: () => [w1],
+      onRender: (view) => rendered.push(view),
+      onOverlay: (layer) => requested.push(layer),
+      states: { w1: { world: { revision: "rev-1", seed: 42, elapsed_years: 100_000, climate_availability: "off" } } },
+    });
+
+    render(<Viewer />);
+
+    await screen.findByText("Kepler-186 f");
+    // The owner shared Elevation & Biome, but the guest sees terrain alone, with the reason.
+    await waitFor(() => assert.deepEqual(rendered, ["elevation"]));
+    assert.ok(screen.getByLabelText("Elevation") as HTMLInputElement);
+    assert.equal(screen.queryByLabelText("Elevation & biome"), null);
+    assert.ok(screen.getByText(/Climate and biomes are off/));
+    for (const label of ["Temperature", "Moisture (humidity)", "Precipitation", "Wind", "Ocean currents"]) {
+      assert.equal((screen.getByLabelText(label) as HTMLInputElement).disabled, true, label);
+    }
+    assert.equal((screen.getByLabelText("Plate boundaries") as HTMLInputElement).disabled, false);
+
+    fireEvent.click(screen.getByLabelText("Plate boundaries"));
+    await waitFor(() => assert.deepEqual(requested, ["plateBoundariesLayer"]));
+  });
+
+  it("asks for the shared biome view and climate overlays again once the world has a current climate (#1295)", async () => {
+    const w1 = makeListing({ world_id: "w1", name: "Kepler-186 f" });
+    const rendered: string[] = [];
+    installFetchMock({
+      worlds: () => [w1],
+      onRender: (view) => rendered.push(view),
+      states: { w1: { world: { revision: "rev-1", seed: 42, elapsed_years: 100_000, climate_availability: "available" } } },
+    });
+
+    render(<Viewer />);
+
+    await screen.findByText("Kepler-186 f");
+    await waitFor(() => assert.deepEqual(rendered, ["combined"]));
+    assert.equal((screen.getByLabelText("Temperature") as HTMLInputElement).disabled, false);
+    assert.equal(screen.queryByText(/Climate and biomes are off/), null);
   });
 
   it("offers guests an open expando of the full version's other views (#560)", async () => {

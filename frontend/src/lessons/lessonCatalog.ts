@@ -16,6 +16,11 @@ export const LESSONS: LessonEntry[] = [
     blurb: "lesson.seaLevel.blurb",
   },
   {
+    slug: "ice-sea",
+    title: "lesson.iceSea.title",
+    blurb: "lesson.iceSea.blurb",
+  },
+  {
     slug: "river",
     title: "lesson.river.title",
     blurb: "lesson.river.blurb",
@@ -29,6 +34,21 @@ export const LESSONS: LessonEntry[] = [
     slug: "glacier",
     title: "lesson.glacier.title",
     blurb: "lesson.glacier.blurb",
+  },
+  {
+    slug: "water",
+    title: "lesson.water.title",
+    blurb: "lesson.water.blurb",
+  },
+  {
+    slug: "melting",
+    title: "lesson.melting.title",
+    blurb: "lesson.melting.blurb",
+  },
+  {
+    slug: "floating-crust",
+    title: "lesson.crust.title",
+    blurb: "lesson.crust.blurb",
   },
 ];
 

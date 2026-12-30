@@ -132,6 +132,22 @@ def test_back_columns_floats_each_column_at_its_target_within_the_caps():
     assert not lag.any()  # Nothing young: every column starts at steady state.
 
 
+def test_back_columns_respects_scaled_crust_cap_at_high_gravity():
+    target = np.array([8_000.0])
+    hc0 = np.full(1, lithosphere.REFERENCE_HC_CONTINENTAL_M)
+    hm = np.full(1, lithosphere.REFERENCE_HM_CONTINENTAL_M)
+    rho = np.full(1, lithosphere.RHO_CONTINENTAL_CRUST)
+    gravity = 2.0 * lithosphere.GRAVITY_M_S2
+    cap = lithosphere.max_crustal_thickness_m(gravity)
+
+    hc, _ = synthetic_relief.back_columns(
+        target, hc0, hm, rho, np.zeros(1, dtype=bool), np.zeros(1), gravity_m_s2=gravity,
+    )
+
+    assert cap < lithosphere.MAX_CRUSTAL_THICKNESS_M
+    assert hc[0] == pytest.approx(cap)
+
+
 def test_back_columns_keeps_cratonic_cores_at_host_thickness():
     target = np.array([-2_000.0, -2_000.0])
     hc0 = np.full(2, lithosphere.REFERENCE_HC_CONTINENTAL_M)

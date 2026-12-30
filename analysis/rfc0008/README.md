@@ -1,7 +1,7 @@
 # RFC 0008 evidence: craton sinks on current main
 
 Background numbers for [RFC 0008](../../rfc/0008-craton-collision-jamming.md) and the 2026-10-14
-revision of [RFC 0002](../../rfc/0002-craton-trench-attrition.md). The gate itself is
+revision of [RFC 0002](../../rfc/abandoned/0002-craton-trench-attrition.md). The gate itself is
 below (Phase 1 gate).
 
 `bin/debug/compare_cratons.py --seeds 7,11,2024 --variants on --years 1e9 --every 100e6 --workers 1`

@@ -13,6 +13,7 @@ import {
   DEFAULT_SPLIT_METHOD,
   DEFAULT_STEP_YEARS,
   DEFAULT_TUNING,
+  DEFAULT_PLANET_VALUES,
   freshWorldControls,
 } from "../src/uiDefaults.js";
 import { PLATE_STEP_YEARS_TICKS } from "../src/timeSettings.js";
@@ -33,10 +34,10 @@ describe("uiDefaults (#1007)", () => {
     assert.equal(DEFAULT_SPLIT_METHOD, "rift_lines");
   });
 
-  it("sets the #998 plate-motion setting and leaves every other knob at 1x", () => {
+  it("sets the RFC 0023 Stage 3 + #998 plate-motion setting and leaves every other knob at 1x", () => {
     assert.equal(DEFAULT_TUNING.contact_drag_multiplier, 0.5);
     assert.equal(DEFAULT_TUNING.craton_drag_multiplier, 1);
-    assert.equal(DEFAULT_TUNING.mantle_flow_multiplier, 4);
+    assert.equal(DEFAULT_TUNING.mantle_flow_multiplier, 0);
     for (const key of TUNING_MULTIPLIER_KEYS) {
       if (key === "contact_drag_multiplier" || key === "mantle_flow_multiplier") continue;
       assert.equal(DEFAULT_TUNING[key], 1, key);
@@ -56,6 +57,41 @@ describe("uiDefaults (#1007)", () => {
       slabDragForm: "trench_normal",
       ageForceColumn: true,
       tuning: DEFAULT_TUNING,
+    });
+  });
+
+  it("uses the RFC 0025 Earth planet defaults", () => {
+    assert.deepEqual(DEFAULT_PLANET_VALUES, {
+      planetRadiusKm: 6371,
+      surfaceGravityMS2: 9.81,
+      atmospherePressureBar: 1.01325,
+      greenhouseOpticalDepth: 0.62,
+      atmosphereMode: "manual",
+      co2Ppm: 400,
+      backgroundPressureBar: 1.0128447,
+      groundAlbedoShort: 0.2,
+      groundAlbedoLong: 0.3,
+      vegetationAlbedoShort: 0.1,
+      vegetationAlbedoLong: 0.45,
+      oceanAlbedoShort: 0.07,
+      oceanAlbedoLong: 0.05,
+      snowAlbedoShort: 0.85,
+      snowAlbedoLong: 0.55,
+      iceAlbedoShort: 0.55,
+      iceAlbedoLong: 0.3,
+      waterInventoryMultiplier: 1,
+      solarMultiplier: 1,
+      starTemperatureK: 5772,
+      obliquityWobbleDeg: 0,
+      obliquityWobblePeriodYears: 41000,
+      moonCount: 1,
+      moonSizeEarthMoons: 1,
+      moonDistanceKm: 384400,
+      moonWobbleCoupling: 0,
+      dayLengthHours: 23.9345,
+      yearLengthEarthYears: 1,
+      eccentricity: 0,
+      perihelionLongitudeDeg: 282.9,
     });
   });
 

@@ -1,0 +1,5276 @@
+[
+ {
+  "shot": "earth-1200-0-intro",
+  "headings": [
+   "Where does water stay the longest?",
+   "Read more",
+   "Which planet do you want to investigate?"
+  ],
+  "planetShown": false,
+  "planetPaintedShare": null,
+  "planetInfo": "",
+  "madeUpNote": false,
+  "arrowsNote": false,
+  "tableTop": null,
+  "nextTop": null,
+  "windowHeight": 915,
+  "scrollsSideways": false,
+  "rows": [],
+  "buttons": [
+   "Earth",
+   "A made-up planet",
+   "Start"
+  ],
+  "notes": [
+   "Earth as the model draws it: the real continents and sea floor, with the lakes, rivers and ice sheets the mode"
+  ],
+  "nextDisabled": null
+ },
+ {
+  "shot": "earth-1200-1-see",
+  "headings": [
+   "Where the water is",
+   "See the reservoirs"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Nothing is picked. Click the planet, or choose from the list under it.",
+  "madeUpNote": false,
+  "arrowsNote": false,
+  "tableTop": 361,
+  "nextTop": 269,
+  "windowHeight": 915,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "notes": [
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "Select a reservoir in the table to continue.",
+   "These hold water in the real world too, but this model does not count them."
+  ],
+  "nextDisabled": true
+ },
+ {
+  "shot": "earth-1200-1-see-ocean",
+  "headings": [
+   "Where the water is",
+   "See the reservoirs"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Ocean: 371.9 million km\u00b2 of the planet. It holds almost all of its liquid water. Where the water leaving it goes: Evaporates (100%).",
+  "madeUpNote": false,
+  "arrowsNote": false,
+  "tableTop": 388,
+  "nextTop": 296,
+  "windowHeight": 915,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Next",
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "notes": [
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "These hold water in the real world too, but this model does not count them."
+  ],
+  "nextDisabled": false
+ },
+ {
+  "shot": "earth-1200-1-see-rivers",
+  "headings": [
+   "Where the water is",
+   "See the reservoirs"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Rivers: the 30 largest are lit on the planet, thicker where they carry more water. Click one to see how much it carries. Where the water leaving it goes: Flows ",
+  "madeUpNote": false,
+  "arrowsNote": false,
+  "tableTop": 364,
+  "nextTop": 272,
+  "windowHeight": 915,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Next",
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "notes": [
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "These hold water in the real world too, but this model does not count them."
+  ],
+  "nextDisabled": false
+ },
+ {
+  "shot": "earth-1200-1-see-lakes",
+  "headings": [
+   "Where the water is",
+   "See the reservoirs"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Lakes: the 250 largest are lit on the planet. Together with the smaller ones they hold about 1,200,000 km\u00b3 of water. Where the water leaving it goes: Spills ove",
+  "madeUpNote": false,
+  "arrowsNote": false,
+  "tableTop": 388,
+  "nextTop": 296,
+  "windowHeight": 915,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Next",
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "notes": [
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "These hold water in the real world too, but this model does not count them."
+  ],
+  "nextDisabled": false
+ },
+ {
+  "shot": "earth-1200-1-see-ice",
+  "headings": [
+   "Where the water is",
+   "See the reservoirs"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Glaciers and ice sheets: 13.1 million km\u00b2, 1,000 m thick on average and up to 3,300 m. Where the water leaving it goes: Melts at the surface (86%); Breaks off a",
+  "madeUpNote": false,
+  "arrowsNote": false,
+  "tableTop": 388,
+  "nextTop": 296,
+  "windowHeight": 915,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Next",
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "notes": [
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "These hold water in the real world too, but this model does not count them."
+  ],
+  "nextDisabled": false
+ },
+ {
+  "shot": "earth-1200-2-read-before",
+  "headings": [
+   "Where the water is",
+   "Read the volumes and flows"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Nothing is picked. Click the planet, or choose from the list under it.",
+  "madeUpNote": false,
+  "arrowsNote": false,
+  "tableTop": 425,
+  "nextTop": 333,
+  "windowHeight": 915,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Back",
+   "Atmosphere",
+   "Where does it go?",
+   "Liquid ocean",
+   "Where does it go?",
+   "Rivers",
+   "Where does it go?",
+   "Lakes and lake ice",
+   "Where does it go?",
+   "Glaciers and ice sheets"
+  ],
+  "notes": [
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "Open the list for a reservoir that has water leaving it to continue.",
+   "These hold water in the real world too, but this model does not count them."
+  ],
+  "nextDisabled": true
+ },
+ {
+  "shot": "earth-1200-2-read",
+  "headings": [
+   "Where the water is",
+   "Read the volumes and flows"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Nothing is picked. Click the planet, or choose from the list under it.",
+  "madeUpNote": false,
+  "arrowsNote": true,
+  "tableTop": 388,
+  "nextTop": 296,
+  "windowHeight": 915,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Back",
+   "Next",
+   "Atmosphere",
+   "Where does it go?",
+   "Liquid ocean",
+   "Where does it go?",
+   "Rivers",
+   "Where does it go?",
+   "Lakes and lake ice",
+   "Where does it go?"
+  ],
+  "notes": [
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Gold arrows show where the water of the row you opened last goes, thicker for a bigger share. They join kinds ",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "These hold water in the real world too, but this model does not count them."
+  ],
+  "nextDisabled": false
+ },
+ {
+  "shot": "earth-1200-2-read-rivers",
+  "headings": [
+   "Where the water is",
+   "Read the volumes and flows"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Rivers: the 30 largest are lit on the planet, thicker where they carry more water. Click one to see how much it carries. Where the water leaving it goes: Flows ",
+  "madeUpNote": false,
+  "arrowsNote": true,
+  "tableTop": 388,
+  "nextTop": 296,
+  "windowHeight": 915,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Back",
+   "Next",
+   "Atmosphere",
+   "Where does it go?",
+   "Liquid ocean",
+   "Where does it go?",
+   "Rivers",
+   "Where does it go?",
+   "Lakes and lake ice",
+   "Where does it go?"
+  ],
+  "notes": [
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Gold arrows show where the water of the row you opened last goes, thicker for a bigger share. They join kinds ",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "These hold water in the real world too, but this model does not count them."
+  ],
+  "nextDisabled": false
+ },
+ {
+  "shot": "earth-1200-2-read-ice",
+  "headings": [
+   "Where the water is",
+   "Read the volumes and flows"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Glaciers and ice sheets: 13.1 million km\u00b2, 1,000 m thick on average and up to 3,300 m. Where the water leaving it goes: Melts at the surface (86%); Breaks off a",
+  "madeUpNote": false,
+  "arrowsNote": true,
+  "tableTop": 388,
+  "nextTop": 296,
+  "windowHeight": 915,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Back",
+   "Next",
+   "Atmosphere",
+   "Where does it go?",
+   "Liquid ocean",
+   "Where does it go?",
+   "Rivers",
+   "Where does it go?",
+   "Lakes and lake ice",
+   "Where does it go?"
+  ],
+  "notes": [
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Gold arrows show where the water of the row you opened last goes, thicker for a bigger share. They join kinds ",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "These hold water in the real world too, but this model does not count them."
+  ],
+  "nextDisabled": false
+ },
+ {
+  "shot": "earth-1200-2-read-planet-rivers",
+  "headings": [
+   "Where the water is",
+   "Read the volumes and flows"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Rivers: the 30 largest are lit on the planet, thicker where they carry more water. Click one to see how much it carries. Where the water leaving it goes: Flows ",
+  "madeUpNote": false,
+  "arrowsNote": true,
+  "tableTop": 237,
+  "nextTop": 145,
+  "windowHeight": 915,
+  "scrollsSideways": false,
+  "rows": [
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets",
+   "Atmosphere",
+   "Liquid ocean"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Back",
+   "Next",
+   "Rivers",
+   "Where does it go?",
+   "Lakes and lake ice",
+   "Where does it go?",
+   "Glaciers and ice sheets",
+   "Where does it go?",
+   "Atmosphere",
+   "Where does it go?"
+  ],
+  "notes": [
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Gold arrows show where the water of the row you opened last goes, thicker for a bigger share. They join kinds ",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "These hold water in the real world too, but this model does not count them."
+  ],
+  "nextDisabled": false
+ },
+ {
+  "shot": "earth-1200-2-read-planet-lakes",
+  "headings": [
+   "Where the water is",
+   "Read the volumes and flows"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Lakes: the 250 largest are lit on the planet. Together with the smaller ones they hold about 1,200,000 km\u00b3 of water. Where the water leaving it goes: Spills ove",
+  "madeUpNote": false,
+  "arrowsNote": true,
+  "tableTop": 237,
+  "nextTop": 145,
+  "windowHeight": 915,
+  "scrollsSideways": false,
+  "rows": [
+   "Lakes and lake ice",
+   "Glaciers and ice sheets",
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Back",
+   "Next",
+   "Lakes and lake ice",
+   "Where does it go?",
+   "Glaciers and ice sheets",
+   "Where does it go?",
+   "Atmosphere",
+   "Where does it go?",
+   "Liquid ocean",
+   "Where does it go?"
+  ],
+  "notes": [
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Gold arrows show where the water of the row you opened last goes, thicker for a bigger share. They join kinds ",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "These hold water in the real world too, but this model does not count them."
+  ],
+  "nextDisabled": false
+ },
+ {
+  "shot": "earth-1200-3-calculate",
+  "headings": [
+   "Where the water is",
+   "Estimate how long water stays"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Lakes: the 250 largest are lit on the planet. Together with the smaller ones they hold about 1,200,000 km\u00b3 of water. Where the water leaving it goes: Spills ove",
+  "madeUpNote": false,
+  "arrowsNote": true,
+  "tableTop": 412,
+  "nextTop": 320,
+  "windowHeight": 915,
+  "scrollsSideways": false,
+  "rows": [
+   "Lakes and lake ice",
+   "Glaciers and ice sheets",
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Back",
+   "Next",
+   "Lakes and lake ice",
+   "Where does it go?",
+   "Glaciers and ice sheets",
+   "Where does it go?",
+   "Atmosphere",
+   "Where does it go?",
+   "Liquid ocean",
+   "Where does it go?"
+  ],
+  "notes": [
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Gold arrows show where the water of the row you opened last goes, thicker for a bigger share. They join kinds ",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "These hold water in the real world too, but this model does not count them."
+  ],
+  "nextDisabled": false,
+  "estimateBoxes": 4
+ },
+ {
+  "shot": "earth-1200-4-change",
+  "headings": [
+   "Where the water is",
+   "Change the climate"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Lakes: the 250 largest are lit on the planet. Together with the smaller ones they hold about 1,200,000 km\u00b3 of water. Where the water leaving it goes: Spills ove",
+  "madeUpNote": false,
+  "arrowsNote": true,
+  "tableTop": 647,
+  "nextTop": 555,
+  "windowHeight": 915,
+  "scrollsSideways": false,
+  "rows": [
+   "Lakes and lake ice",
+   "Glaciers and ice sheets",
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "What is this?",
+   "Less than 5%",
+   "5% to 10%",
+   "10% to 25%",
+   "25% or more",
+   "Back",
+   "Next",
+   "Lakes and lake ice",
+   "Where does it go?",
+   "Glaciers and ice sheets"
+  ],
+  "notes": [
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Gold arrows show where the water of the row you opened last goes, thicker for a bigger share. They join kinds ",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "You have changed the sunlight, so your prediction is locked in."
+  ],
+  "nextDisabled": false
+ },
+ {
+  "shot": "earth-1200-5-found",
+  "headings": [
+   "Where the water is",
+   "What you found"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Lakes: the 250 largest are lit on the planet. Together with the smaller ones they hold about 1,200,000 km\u00b3 of water. Where the water leaving it goes: Spills ove",
+  "madeUpNote": false,
+  "arrowsNote": true,
+  "tableTop": 860,
+  "nextTop": 768,
+  "windowHeight": 915,
+  "scrollsSideways": false,
+  "rows": [
+   "Lakes and lake ice",
+   "Glaciers and ice sheets",
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Back",
+   "Next",
+   "Lakes and lake ice",
+   "Where does it go?",
+   "Glaciers and ice sheets",
+   "Where does it go?",
+   "Atmosphere",
+   "Where does it go?",
+   "Liquid ocean",
+   "Where does it go?"
+  ],
+  "notes": [
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Gold arrows show where the water of the row you opened last goes, thicker for a bigger share. They join kinds ",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "Model revision 381384e6f9, prepared 2026-12-23."
+  ],
+  "nextDisabled": false
+ },
+ {
+  "shot": "earth-1200-6-explore",
+  "headings": [
+   "Where the water is",
+   "Explore"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Lakes: the 250 largest are lit on the planet. Together with the smaller ones they hold about 1,200,000 km\u00b3 of water. Where the water leaving it goes: Spills ove",
+  "madeUpNote": false,
+  "arrowsNote": true,
+  "tableTop": -312,
+  "nextTop": null,
+  "windowHeight": 915,
+  "scrollsSideways": false,
+  "rows": [
+   "Lakes and lake ice",
+   "Glaciers and ice sheets",
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "What is this?",
+   "Back",
+   "Done",
+   "Lakes and lake ice",
+   "Where does it go?",
+   "Glaciers and ice sheets",
+   "Where does it go?",
+   "Atmosphere",
+   "Where does it go?",
+   "Liquid ocean"
+  ],
+  "notes": [
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Gold arrows show where the water of the row you opened last goes, thicker for a bigger share. They join kinds ",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "These hold water in the real world too, but this model does not count them."
+  ],
+  "nextDisabled": null
+ },
+ {
+  "shot": "earth-1200-6-explore-minus4",
+  "headings": [
+   "Where the water is",
+   "Explore"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Lakes: the 250 largest are lit on the planet. Together with the smaller ones they hold about 1,200,000 km\u00b3 of water. Where the water leaving it goes: Spills ove",
+  "madeUpNote": false,
+  "arrowsNote": true,
+  "tableTop": -312,
+  "nextTop": null,
+  "windowHeight": 915,
+  "scrollsSideways": false,
+  "rows": [
+   "Lakes and lake ice",
+   "Glaciers and ice sheets",
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "What is this?",
+   "Back",
+   "Done",
+   "Lakes and lake ice",
+   "Where does it go?",
+   "Glaciers and ice sheets",
+   "Where does it go?",
+   "Atmosphere",
+   "Where does it go?",
+   "Liquid ocean"
+  ],
+  "notes": [
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Gold arrows show where the water of the row you opened last goes, thicker for a bigger share. They join kinds ",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "These hold water in the real world too, but this model does not count them."
+  ],
+  "nextDisabled": null
+ },
+ {
+  "shot": "earth-1200-6-rivers-minus4",
+  "headings": [
+   "Where the water is",
+   "Explore"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Rivers: the 30 largest are lit on the planet, thicker where they carry more water. Click one to see how much it carries. Where the water leaving it goes: Flows ",
+  "madeUpNote": false,
+  "arrowsNote": true,
+  "tableTop": 241,
+  "nextTop": null,
+  "windowHeight": 915,
+  "scrollsSideways": false,
+  "rows": [
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets",
+   "Atmosphere",
+   "Liquid ocean"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "What is this?",
+   "Back",
+   "Done",
+   "Rivers",
+   "Where does it go?",
+   "Lakes and lake ice",
+   "Where does it go?",
+   "Glaciers and ice sheets",
+   "Where does it go?",
+   "Atmosphere"
+  ],
+  "notes": [
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Not every river grows when the sunlight does, although all the rivers together carry more water. Some rivers f",
+   "Gold arrows show where the water of the row you opened last goes, thicker for a bigger share. They join kinds ",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan"
+  ],
+  "nextDisabled": null
+ },
+ {
+  "shot": "earth-1200-6-rivers-today",
+  "headings": [
+   "Where the water is",
+   "Explore"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Rivers: the 30 largest are lit on the planet, thicker where they carry more water. Click one to see how much it carries. Where the water leaving it goes: Flows ",
+  "madeUpNote": false,
+  "arrowsNote": true,
+  "tableTop": 241,
+  "nextTop": null,
+  "windowHeight": 915,
+  "scrollsSideways": false,
+  "rows": [
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets",
+   "Atmosphere",
+   "Liquid ocean"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "What is this?",
+   "Back",
+   "Done",
+   "Rivers",
+   "Where does it go?",
+   "Lakes and lake ice",
+   "Where does it go?",
+   "Glaciers and ice sheets",
+   "Where does it go?",
+   "Atmosphere"
+  ],
+  "notes": [
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Not every river grows when the sunlight does, although all the rivers together carry more water. Some rivers f",
+   "Gold arrows show where the water of the row you opened last goes, thicker for a bigger share. They join kinds ",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan"
+  ],
+  "nextDisabled": null
+ },
+ {
+  "shot": "earth-1200-6-rivers-plus4",
+  "headings": [
+   "Where the water is",
+   "Explore"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Rivers: the 30 largest are lit on the planet, thicker where they carry more water. Click one to see how much it carries. Where the water leaving it goes: Flows ",
+  "madeUpNote": false,
+  "arrowsNote": true,
+  "tableTop": 241,
+  "nextTop": null,
+  "windowHeight": 915,
+  "scrollsSideways": false,
+  "rows": [
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets",
+   "Atmosphere",
+   "Liquid ocean"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "What is this?",
+   "Back",
+   "Done",
+   "Rivers",
+   "Where does it go?",
+   "Lakes and lake ice",
+   "Where does it go?",
+   "Glaciers and ice sheets",
+   "Where does it go?",
+   "Atmosphere"
+  ],
+  "notes": [
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Not every river grows when the sunlight does, although all the rivers together carry more water. Some rivers f",
+   "Gold arrows show where the water of the row you opened last goes, thicker for a bigger share. They join kinds ",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan"
+  ],
+  "nextDisabled": null
+ },
+ {
+  "shot": "earth-1440-0-intro",
+  "headings": [
+   "Where does water stay the longest?",
+   "Read more",
+   "Which planet do you want to investigate?"
+  ],
+  "planetShown": false,
+  "planetPaintedShare": null,
+  "planetInfo": "",
+  "madeUpNote": false,
+  "arrowsNote": false,
+  "tableTop": null,
+  "nextTop": null,
+  "windowHeight": 695,
+  "scrollsSideways": false,
+  "rows": [],
+  "buttons": [
+   "Earth",
+   "A made-up planet",
+   "Start"
+  ],
+  "notes": [
+   "Earth as the model draws it: the real continents and sea floor, with the lakes, rivers and ice sheets the mode"
+  ],
+  "nextDisabled": null
+ },
+ {
+  "shot": "earth-1440-1-see",
+  "headings": [
+   "Where the water is",
+   "See the reservoirs"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Nothing is picked. Click the planet, or choose from the list under it.",
+  "madeUpNote": false,
+  "arrowsNote": false,
+  "tableTop": 215,
+  "nextTop": 123,
+  "windowHeight": 695,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "notes": [
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "Select a reservoir in the table to continue.",
+   "These hold water in the real world too, but this model does not count them."
+  ],
+  "nextDisabled": true
+ },
+ {
+  "shot": "earth-1440-1-see-ocean",
+  "headings": [
+   "Where the water is",
+   "See the reservoirs"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Ocean: 371.9 million km\u00b2 of the planet. It holds almost all of its liquid water. Where the water leaving it goes: Evaporates (100%).",
+  "madeUpNote": false,
+  "arrowsNote": false,
+  "tableTop": 255,
+  "nextTop": 163,
+  "windowHeight": 695,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Next",
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "notes": [
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "These hold water in the real world too, but this model does not count them."
+  ],
+  "nextDisabled": false
+ },
+ {
+  "shot": "earth-1440-1-see-rivers",
+  "headings": [
+   "Where the water is",
+   "See the reservoirs"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Rivers: the 30 largest are lit on the planet, thicker where they carry more water. Click one to see how much it carries. Where the water leaving it goes: Flows ",
+  "madeUpNote": false,
+  "arrowsNote": false,
+  "tableTop": 215,
+  "nextTop": 123,
+  "windowHeight": 695,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Next",
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "notes": [
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "These hold water in the real world too, but this model does not count them."
+  ],
+  "nextDisabled": false
+ },
+ {
+  "shot": "earth-1440-1-see-lakes",
+  "headings": [
+   "Where the water is",
+   "See the reservoirs"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Lakes: the 250 largest are lit on the planet. Together with the smaller ones they hold about 1,200,000 km\u00b3 of water. Where the water leaving it goes: Spills ove",
+  "madeUpNote": false,
+  "arrowsNote": false,
+  "tableTop": 239,
+  "nextTop": 147,
+  "windowHeight": 695,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Next",
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "notes": [
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "These hold water in the real world too, but this model does not count them."
+  ],
+  "nextDisabled": false
+ },
+ {
+  "shot": "earth-1440-1-see-ice",
+  "headings": [
+   "Where the water is",
+   "See the reservoirs"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Glaciers and ice sheets: 13.1 million km\u00b2, 1,000 m thick on average and up to 3,300 m. Where the water leaving it goes: Melts at the surface (86%); Breaks off a",
+  "madeUpNote": false,
+  "arrowsNote": false,
+  "tableTop": 215,
+  "nextTop": 123,
+  "windowHeight": 695,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Next",
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "notes": [
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "These hold water in the real world too, but this model does not count them."
+  ],
+  "nextDisabled": false
+ },
+ {
+  "shot": "earth-1440-2-read-before",
+  "headings": [
+   "Where the water is",
+   "Read the volumes and flows"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Nothing is picked. Click the planet, or choose from the list under it.",
+  "madeUpNote": false,
+  "arrowsNote": false,
+  "tableTop": 425,
+  "nextTop": 333,
+  "windowHeight": 695,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Back",
+   "Atmosphere",
+   "Where does it go?",
+   "Liquid ocean",
+   "Where does it go?",
+   "Rivers",
+   "Where does it go?",
+   "Lakes and lake ice",
+   "Where does it go?",
+   "Glaciers and ice sheets"
+  ],
+  "notes": [
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "Open the list for a reservoir that has water leaving it to continue.",
+   "These hold water in the real world too, but this model does not count them."
+  ],
+  "nextDisabled": true
+ },
+ {
+  "shot": "earth-1440-2-read",
+  "headings": [
+   "Where the water is",
+   "Read the volumes and flows"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Nothing is picked. Click the planet, or choose from the list under it.",
+  "madeUpNote": false,
+  "arrowsNote": true,
+  "tableTop": 388,
+  "nextTop": 296,
+  "windowHeight": 695,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Back",
+   "Next",
+   "Atmosphere",
+   "Where does it go?",
+   "Liquid ocean",
+   "Where does it go?",
+   "Rivers",
+   "Where does it go?",
+   "Lakes and lake ice",
+   "Where does it go?"
+  ],
+  "notes": [
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Gold arrows show where the water of the row you opened last goes, thicker for a bigger share. They join kinds ",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "These hold water in the real world too, but this model does not count them."
+  ],
+  "nextDisabled": false
+ },
+ {
+  "shot": "earth-1440-2-read-rivers",
+  "headings": [
+   "Where the water is",
+   "Read the volumes and flows"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Rivers: the 30 largest are lit on the planet, thicker where they carry more water. Click one to see how much it carries. Where the water leaving it goes: Flows ",
+  "madeUpNote": false,
+  "arrowsNote": true,
+  "tableTop": 388,
+  "nextTop": 296,
+  "windowHeight": 695,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Back",
+   "Next",
+   "Atmosphere",
+   "Where does it go?",
+   "Liquid ocean",
+   "Where does it go?",
+   "Rivers",
+   "Where does it go?",
+   "Lakes and lake ice",
+   "Where does it go?"
+  ],
+  "notes": [
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Gold arrows show where the water of the row you opened last goes, thicker for a bigger share. They join kinds ",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "These hold water in the real world too, but this model does not count them."
+  ],
+  "nextDisabled": false
+ },
+ {
+  "shot": "earth-1440-2-read-ice",
+  "headings": [
+   "Where the water is",
+   "Read the volumes and flows"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Glaciers and ice sheets: 13.1 million km\u00b2, 1,000 m thick on average and up to 3,300 m. Where the water leaving it goes: Melts at the surface (86%); Breaks off a",
+  "madeUpNote": false,
+  "arrowsNote": true,
+  "tableTop": 388,
+  "nextTop": 296,
+  "windowHeight": 695,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Back",
+   "Next",
+   "Atmosphere",
+   "Where does it go?",
+   "Liquid ocean",
+   "Where does it go?",
+   "Rivers",
+   "Where does it go?",
+   "Lakes and lake ice",
+   "Where does it go?"
+  ],
+  "notes": [
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Gold arrows show where the water of the row you opened last goes, thicker for a bigger share. They join kinds ",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "These hold water in the real world too, but this model does not count them."
+  ],
+  "nextDisabled": false
+ },
+ {
+  "shot": "earth-1440-2-read-planet-rivers",
+  "headings": [
+   "Where the water is",
+   "Read the volumes and flows"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Rivers: the 30 largest are lit on the planet, thicker where they carry more water. Click one to see how much it carries. Where the water leaving it goes: Flows ",
+  "madeUpNote": false,
+  "arrowsNote": true,
+  "tableTop": 148,
+  "nextTop": 56,
+  "windowHeight": 695,
+  "scrollsSideways": false,
+  "rows": [
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets",
+   "Atmosphere",
+   "Liquid ocean"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Back",
+   "Next",
+   "Rivers",
+   "Where does it go?",
+   "Lakes and lake ice",
+   "Where does it go?",
+   "Glaciers and ice sheets",
+   "Where does it go?",
+   "Atmosphere",
+   "Where does it go?"
+  ],
+  "notes": [
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Gold arrows show where the water of the row you opened last goes, thicker for a bigger share. They join kinds ",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "These hold water in the real world too, but this model does not count them."
+  ],
+  "nextDisabled": false
+ },
+ {
+  "shot": "earth-1440-2-read-planet-lakes",
+  "headings": [
+   "Where the water is",
+   "Read the volumes and flows"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Lakes: the 250 largest are lit on the planet. Together with the smaller ones they hold about 1,200,000 km\u00b3 of water. Where the water leaving it goes: Spills ove",
+  "madeUpNote": false,
+  "arrowsNote": true,
+  "tableTop": 148,
+  "nextTop": 56,
+  "windowHeight": 695,
+  "scrollsSideways": false,
+  "rows": [
+   "Lakes and lake ice",
+   "Glaciers and ice sheets",
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Back",
+   "Next",
+   "Lakes and lake ice",
+   "Where does it go?",
+   "Glaciers and ice sheets",
+   "Where does it go?",
+   "Atmosphere",
+   "Where does it go?",
+   "Liquid ocean",
+   "Where does it go?"
+  ],
+  "notes": [
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Gold arrows show where the water of the row you opened last goes, thicker for a bigger share. They join kinds ",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "These hold water in the real world too, but this model does not count them."
+  ],
+  "nextDisabled": false
+ },
+ {
+  "shot": "earth-1440-3-calculate",
+  "headings": [
+   "Where the water is",
+   "Estimate how long water stays"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Lakes: the 250 largest are lit on the planet. Together with the smaller ones they hold about 1,200,000 km\u00b3 of water. Where the water leaving it goes: Spills ove",
+  "madeUpNote": false,
+  "arrowsNote": true,
+  "tableTop": 412,
+  "nextTop": 320,
+  "windowHeight": 695,
+  "scrollsSideways": false,
+  "rows": [
+   "Lakes and lake ice",
+   "Glaciers and ice sheets",
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Back",
+   "Next",
+   "Lakes and lake ice",
+   "Where does it go?",
+   "Glaciers and ice sheets",
+   "Where does it go?",
+   "Atmosphere",
+   "Where does it go?",
+   "Liquid ocean",
+   "Where does it go?"
+  ],
+  "notes": [
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Gold arrows show where the water of the row you opened last goes, thicker for a bigger share. They join kinds ",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "These hold water in the real world too, but this model does not count them."
+  ],
+  "nextDisabled": false,
+  "estimateBoxes": 4
+ },
+ {
+  "shot": "earth-1440-4-change",
+  "headings": [
+   "Where the water is",
+   "Change the climate"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Lakes: the 250 largest are lit on the planet. Together with the smaller ones they hold about 1,200,000 km\u00b3 of water. Where the water leaving it goes: Spills ove",
+  "madeUpNote": false,
+  "arrowsNote": true,
+  "tableTop": 537,
+  "nextTop": 445,
+  "windowHeight": 695,
+  "scrollsSideways": false,
+  "rows": [
+   "Lakes and lake ice",
+   "Glaciers and ice sheets",
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "What is this?",
+   "Less than 5%",
+   "5% to 10%",
+   "10% to 25%",
+   "25% or more",
+   "Back",
+   "Next",
+   "Lakes and lake ice",
+   "Where does it go?",
+   "Glaciers and ice sheets"
+  ],
+  "notes": [
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Gold arrows show where the water of the row you opened last goes, thicker for a bigger share. They join kinds ",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "You have changed the sunlight, so your prediction is locked in."
+  ],
+  "nextDisabled": false
+ },
+ {
+  "shot": "earth-1440-5-found",
+  "headings": [
+   "Where the water is",
+   "What you found"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Lakes: the 250 largest are lit on the planet. Together with the smaller ones they hold about 1,200,000 km\u00b3 of water. Where the water leaving it goes: Spills ove",
+  "madeUpNote": false,
+  "arrowsNote": true,
+  "tableTop": 750,
+  "nextTop": 658,
+  "windowHeight": 695,
+  "scrollsSideways": false,
+  "rows": [
+   "Lakes and lake ice",
+   "Glaciers and ice sheets",
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Back",
+   "Next",
+   "Lakes and lake ice",
+   "Where does it go?",
+   "Glaciers and ice sheets",
+   "Where does it go?",
+   "Atmosphere",
+   "Where does it go?",
+   "Liquid ocean",
+   "Where does it go?"
+  ],
+  "notes": [
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Gold arrows show where the water of the row you opened last goes, thicker for a bigger share. They join kinds ",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "Model revision 381384e6f9, prepared 2026-12-23."
+  ],
+  "nextDisabled": false
+ },
+ {
+  "shot": "earth-1440-6-explore",
+  "headings": [
+   "Where the water is",
+   "Explore"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Lakes: the 250 largest are lit on the planet. Together with the smaller ones they hold about 1,200,000 km\u00b3 of water. Where the water leaving it goes: Spills ove",
+  "madeUpNote": false,
+  "arrowsNote": true,
+  "tableTop": 392,
+  "nextTop": null,
+  "windowHeight": 695,
+  "scrollsSideways": false,
+  "rows": [
+   "Lakes and lake ice",
+   "Glaciers and ice sheets",
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "What is this?",
+   "Back",
+   "Done",
+   "Lakes and lake ice",
+   "Where does it go?",
+   "Glaciers and ice sheets",
+   "Where does it go?",
+   "Atmosphere",
+   "Where does it go?",
+   "Liquid ocean"
+  ],
+  "notes": [
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Gold arrows show where the water of the row you opened last goes, thicker for a bigger share. They join kinds ",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "These hold water in the real world too, but this model does not count them."
+  ],
+  "nextDisabled": null
+ },
+ {
+  "shot": "earth-1440-6-explore-minus4",
+  "headings": [
+   "Where the water is",
+   "Explore"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Lakes: the 250 largest are lit on the planet. Together with the smaller ones they hold about 1,200,000 km\u00b3 of water. Where the water leaving it goes: Spills ove",
+  "madeUpNote": false,
+  "arrowsNote": true,
+  "tableTop": 392,
+  "nextTop": null,
+  "windowHeight": 695,
+  "scrollsSideways": false,
+  "rows": [
+   "Lakes and lake ice",
+   "Glaciers and ice sheets",
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "What is this?",
+   "Back",
+   "Done",
+   "Lakes and lake ice",
+   "Where does it go?",
+   "Glaciers and ice sheets",
+   "Where does it go?",
+   "Atmosphere",
+   "Where does it go?",
+   "Liquid ocean"
+  ],
+  "notes": [
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Gold arrows show where the water of the row you opened last goes, thicker for a bigger share. They join kinds ",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "These hold water in the real world too, but this model does not count them."
+  ],
+  "nextDisabled": null
+ },
+ {
+  "shot": "earth-1440-6-rivers-minus4",
+  "headings": [
+   "Where the water is",
+   "Explore"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Rivers: the 30 largest are lit on the planet, thicker where they carry more water. Click one to see how much it carries. Where the water leaving it goes: Flows ",
+  "madeUpNote": false,
+  "arrowsNote": true,
+  "tableTop": 152,
+  "nextTop": null,
+  "windowHeight": 695,
+  "scrollsSideways": false,
+  "rows": [
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets",
+   "Atmosphere",
+   "Liquid ocean"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "What is this?",
+   "Back",
+   "Done",
+   "Rivers",
+   "Where does it go?",
+   "Lakes and lake ice",
+   "Where does it go?",
+   "Glaciers and ice sheets",
+   "Where does it go?",
+   "Atmosphere"
+  ],
+  "notes": [
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Not every river grows when the sunlight does, although all the rivers together carry more water. Some rivers f",
+   "Gold arrows show where the water of the row you opened last goes, thicker for a bigger share. They join kinds ",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan"
+  ],
+  "nextDisabled": null
+ },
+ {
+  "shot": "earth-1440-6-rivers-today",
+  "headings": [
+   "Where the water is",
+   "Explore"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Rivers: the 30 largest are lit on the planet, thicker where they carry more water. Click one to see how much it carries. Where the water leaving it goes: Flows ",
+  "madeUpNote": false,
+  "arrowsNote": true,
+  "tableTop": 152,
+  "nextTop": null,
+  "windowHeight": 695,
+  "scrollsSideways": false,
+  "rows": [
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets",
+   "Atmosphere",
+   "Liquid ocean"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "What is this?",
+   "Back",
+   "Done",
+   "Rivers",
+   "Where does it go?",
+   "Lakes and lake ice",
+   "Where does it go?",
+   "Glaciers and ice sheets",
+   "Where does it go?",
+   "Atmosphere"
+  ],
+  "notes": [
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Not every river grows when the sunlight does, although all the rivers together carry more water. Some rivers f",
+   "Gold arrows show where the water of the row you opened last goes, thicker for a bigger share. They join kinds ",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan"
+  ],
+  "nextDisabled": null
+ },
+ {
+  "shot": "earth-1440-6-rivers-plus4",
+  "headings": [
+   "Where the water is",
+   "Explore"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Rivers: the 30 largest are lit on the planet, thicker where they carry more water. Click one to see how much it carries. Where the water leaving it goes: Flows ",
+  "madeUpNote": false,
+  "arrowsNote": true,
+  "tableTop": 152,
+  "nextTop": null,
+  "windowHeight": 695,
+  "scrollsSideways": false,
+  "rows": [
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets",
+   "Atmosphere",
+   "Liquid ocean"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "What is this?",
+   "Back",
+   "Done",
+   "Rivers",
+   "Where does it go?",
+   "Lakes and lake ice",
+   "Where does it go?",
+   "Glaciers and ice sheets",
+   "Where does it go?",
+   "Atmosphere"
+  ],
+  "notes": [
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Not every river grows when the sunlight does, although all the rivers together carry more water. Some rivers f",
+   "Gold arrows show where the water of the row you opened last goes, thicker for a bigger share. They join kinds ",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan"
+  ],
+  "nextDisabled": null
+ },
+ {
+  "shot": "earth-420-0-intro",
+  "headings": [
+   "Where does water stay the longest?",
+   "Read more",
+   "Which planet do you want to investigate?"
+  ],
+  "planetShown": false,
+  "planetPaintedShare": null,
+  "planetInfo": "",
+  "madeUpNote": false,
+  "arrowsNote": false,
+  "tableTop": null,
+  "nextTop": null,
+  "windowHeight": 815,
+  "scrollsSideways": false,
+  "rows": [],
+  "buttons": [
+   "Earth",
+   "A made-up planet",
+   "Start"
+  ],
+  "notes": [
+   "Earth as the model draws it: the real continents and sea floor, with the lakes, rivers and ice sheets the mode"
+  ],
+  "nextDisabled": null
+ },
+ {
+  "shot": "earth-420-1-see",
+  "headings": [
+   "Where the water is",
+   "See the reservoirs"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Nothing is picked. Click the planet, or choose from the list under it.",
+  "madeUpNote": false,
+  "arrowsNote": false,
+  "tableTop": 982,
+  "nextTop": 890,
+  "windowHeight": 815,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "notes": [
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "Select a reservoir in the table to continue.",
+   "These hold water in the real world too, but this model does not count them."
+  ],
+  "nextDisabled": true
+ },
+ {
+  "shot": "earth-420-1-see-ocean",
+  "headings": [
+   "Where the water is",
+   "See the reservoirs"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Ocean: 371.9 million km\u00b2 of the planet. It holds almost all of its liquid water. Where the water leaving it goes: Evaporates (100%).",
+  "madeUpNote": false,
+  "arrowsNote": false,
+  "tableTop": 389,
+  "nextTop": 297,
+  "windowHeight": 815,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Next",
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "notes": [
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "These hold water in the real world too, but this model does not count them."
+  ],
+  "nextDisabled": false
+ },
+ {
+  "shot": "earth-420-1-see-rivers",
+  "headings": [
+   "Where the water is",
+   "See the reservoirs"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Rivers: the 30 largest are lit on the planet, thicker where they carry more water. Click one to see how much it carries. Where the water leaving it goes: Flows ",
+  "madeUpNote": false,
+  "arrowsNote": false,
+  "tableTop": 338,
+  "nextTop": 246,
+  "windowHeight": 815,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Next",
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "notes": [
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "These hold water in the real world too, but this model does not count them."
+  ],
+  "nextDisabled": false
+ },
+ {
+  "shot": "earth-420-1-see-lakes",
+  "headings": [
+   "Where the water is",
+   "See the reservoirs"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Lakes: the 250 largest are lit on the planet. Together with the smaller ones they hold about 1,200,000 km\u00b3 of water. Where the water leaving it goes: Spills ove",
+  "madeUpNote": false,
+  "arrowsNote": false,
+  "tableTop": 362,
+  "nextTop": 270,
+  "windowHeight": 815,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Next",
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "notes": [
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "These hold water in the real world too, but this model does not count them."
+  ],
+  "nextDisabled": false
+ },
+ {
+  "shot": "earth-420-1-see-ice",
+  "headings": [
+   "Where the water is",
+   "See the reservoirs"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Glaciers and ice sheets: 13.1 million km\u00b2, 1,000 m thick on average and up to 3,300 m. Where the water leaving it goes: Melts at the surface (86%); Breaks off a",
+  "madeUpNote": false,
+  "arrowsNote": false,
+  "tableTop": 338,
+  "nextTop": 246,
+  "windowHeight": 815,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Next",
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "notes": [
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "These hold water in the real world too, but this model does not count them."
+  ],
+  "nextDisabled": false
+ },
+ {
+  "shot": "earth-420-2-read-before",
+  "headings": [
+   "Where the water is",
+   "Read the volumes and flows"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Nothing is picked. Click the planet, or choose from the list under it.",
+  "madeUpNote": false,
+  "arrowsNote": false,
+  "tableTop": 492,
+  "nextTop": 400,
+  "windowHeight": 815,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Back",
+   "Atmosphere",
+   "Where does it go?",
+   "Liquid ocean",
+   "Where does it go?",
+   "Rivers",
+   "Where does it go?",
+   "Lakes and lake ice",
+   "Where does it go?",
+   "Glaciers and ice sheets"
+  ],
+  "notes": [
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "Open the list for a reservoir that has water leaving it to continue.",
+   "These hold water in the real world too, but this model does not count them."
+  ],
+  "nextDisabled": true
+ },
+ {
+  "shot": "earth-420-2-read",
+  "headings": [
+   "Where the water is",
+   "Read the volumes and flows"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Nothing is picked. Click the planet, or choose from the list under it.",
+  "madeUpNote": false,
+  "arrowsNote": true,
+  "tableTop": 547,
+  "nextTop": 455,
+  "windowHeight": 815,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Back",
+   "Next",
+   "Atmosphere",
+   "Where does it go?",
+   "Liquid ocean",
+   "Where does it go?",
+   "Rivers",
+   "Where does it go?",
+   "Lakes and lake ice",
+   "Where does it go?"
+  ],
+  "notes": [
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Gold arrows show where the water of the row you opened last goes, thicker for a bigger share. They join kinds ",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "These hold water in the real world too, but this model does not count them."
+  ],
+  "nextDisabled": false
+ },
+ {
+  "shot": "earth-420-2-read-rivers",
+  "headings": [
+   "Where the water is",
+   "Read the volumes and flows"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Rivers: the 30 largest are lit on the planet, thicker where they carry more water. Click one to see how much it carries. Where the water leaving it goes: Flows ",
+  "madeUpNote": false,
+  "arrowsNote": true,
+  "tableTop": 595,
+  "nextTop": 503,
+  "windowHeight": 815,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Back",
+   "Next",
+   "Atmosphere",
+   "Where does it go?",
+   "Liquid ocean",
+   "Where does it go?",
+   "Rivers",
+   "Where does it go?",
+   "Lakes and lake ice",
+   "Where does it go?"
+  ],
+  "notes": [
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Gold arrows show where the water of the row you opened last goes, thicker for a bigger share. They join kinds ",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "These hold water in the real world too, but this model does not count them."
+  ],
+  "nextDisabled": false
+ },
+ {
+  "shot": "earth-420-2-read-ice",
+  "headings": [
+   "Where the water is",
+   "Read the volumes and flows"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Glaciers and ice sheets: 13.1 million km\u00b2, 1,000 m thick on average and up to 3,300 m. Where the water leaving it goes: Melts at the surface (86%); Breaks off a",
+  "madeUpNote": false,
+  "arrowsNote": true,
+  "tableTop": 595,
+  "nextTop": 503,
+  "windowHeight": 815,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Back",
+   "Next",
+   "Atmosphere",
+   "Where does it go?",
+   "Liquid ocean",
+   "Where does it go?",
+   "Rivers",
+   "Where does it go?",
+   "Lakes and lake ice",
+   "Where does it go?"
+  ],
+  "notes": [
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Gold arrows show where the water of the row you opened last goes, thicker for a bigger share. They join kinds ",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "These hold water in the real world too, but this model does not count them."
+  ],
+  "nextDisabled": false
+ },
+ {
+  "shot": "earth-420-2-read-planet-rivers",
+  "headings": [
+   "Where the water is",
+   "Read the volumes and flows"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Rivers: the 30 largest are lit on the planet, thicker where they carry more water. Click one to see how much it carries. Where the water leaving it goes: Flows ",
+  "madeUpNote": false,
+  "arrowsNote": true,
+  "tableTop": 1093,
+  "nextTop": 1001,
+  "windowHeight": 815,
+  "scrollsSideways": false,
+  "rows": [
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets",
+   "Atmosphere",
+   "Liquid ocean"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Back",
+   "Next",
+   "Rivers",
+   "Where does it go?",
+   "Lakes and lake ice",
+   "Where does it go?",
+   "Glaciers and ice sheets",
+   "Where does it go?",
+   "Atmosphere",
+   "Where does it go?"
+  ],
+  "notes": [
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Gold arrows show where the water of the row you opened last goes, thicker for a bigger share. They join kinds ",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "These hold water in the real world too, but this model does not count them."
+  ],
+  "nextDisabled": false
+ },
+ {
+  "shot": "earth-420-2-read-planet-lakes",
+  "headings": [
+   "Where the water is",
+   "Read the volumes and flows"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Lakes: the 250 largest are lit on the planet. Together with the smaller ones they hold about 1,200,000 km\u00b3 of water. Where the water leaving it goes: Spills ove",
+  "madeUpNote": false,
+  "arrowsNote": true,
+  "tableTop": 1093,
+  "nextTop": 1001,
+  "windowHeight": 815,
+  "scrollsSideways": false,
+  "rows": [
+   "Lakes and lake ice",
+   "Glaciers and ice sheets",
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Back",
+   "Next",
+   "Lakes and lake ice",
+   "Where does it go?",
+   "Glaciers and ice sheets",
+   "Where does it go?",
+   "Atmosphere",
+   "Where does it go?",
+   "Liquid ocean",
+   "Where does it go?"
+  ],
+  "notes": [
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Gold arrows show where the water of the row you opened last goes, thicker for a bigger share. They join kinds ",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "These hold water in the real world too, but this model does not count them."
+  ],
+  "nextDisabled": false
+ },
+ {
+  "shot": "earth-420-3-calculate",
+  "headings": [
+   "Where the water is",
+   "Estimate how long water stays"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Lakes: the 250 largest are lit on the planet. Together with the smaller ones they hold about 1,200,000 km\u00b3 of water. Where the water leaving it goes: Spills ove",
+  "madeUpNote": false,
+  "arrowsNote": true,
+  "tableTop": 527,
+  "nextTop": 435,
+  "windowHeight": 815,
+  "scrollsSideways": false,
+  "rows": [
+   "Lakes and lake ice",
+   "Glaciers and ice sheets",
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Back",
+   "Next",
+   "Lakes and lake ice",
+   "Where does it go?",
+   "Glaciers and ice sheets",
+   "Where does it go?",
+   "Atmosphere",
+   "Where does it go?",
+   "Liquid ocean",
+   "Where does it go?"
+  ],
+  "notes": [
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Gold arrows show where the water of the row you opened last goes, thicker for a bigger share. They join kinds ",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "These hold water in the real world too, but this model does not count them."
+  ],
+  "nextDisabled": false,
+  "estimateBoxes": 4
+ },
+ {
+  "shot": "earth-420-4-change",
+  "headings": [
+   "Where the water is",
+   "Change the climate"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Lakes: the 250 largest are lit on the planet. Together with the smaller ones they hold about 1,200,000 km\u00b3 of water. Where the water leaving it goes: Spills ove",
+  "madeUpNote": false,
+  "arrowsNote": true,
+  "tableTop": 597,
+  "nextTop": 505,
+  "windowHeight": 815,
+  "scrollsSideways": false,
+  "rows": [
+   "Lakes and lake ice",
+   "Glaciers and ice sheets",
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "What is this?",
+   "Less than 5%",
+   "5% to 10%",
+   "10% to 25%",
+   "25% or more",
+   "Back",
+   "Next",
+   "Lakes and lake ice",
+   "Where does it go?",
+   "Glaciers and ice sheets"
+  ],
+  "notes": [
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Gold arrows show where the water of the row you opened last goes, thicker for a bigger share. They join kinds ",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "You have changed the sunlight, so your prediction is locked in."
+  ],
+  "nextDisabled": false
+ },
+ {
+  "shot": "earth-420-5-found",
+  "headings": [
+   "Where the water is",
+   "What you found"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Lakes: the 250 largest are lit on the planet. Together with the smaller ones they hold about 1,200,000 km\u00b3 of water. Where the water leaving it goes: Spills ove",
+  "madeUpNote": false,
+  "arrowsNote": true,
+  "tableTop": 479,
+  "nextTop": 387,
+  "windowHeight": 815,
+  "scrollsSideways": false,
+  "rows": [
+   "Lakes and lake ice",
+   "Glaciers and ice sheets",
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Back",
+   "Next",
+   "Lakes and lake ice",
+   "Where does it go?",
+   "Glaciers and ice sheets",
+   "Where does it go?",
+   "Atmosphere",
+   "Where does it go?",
+   "Liquid ocean",
+   "Where does it go?"
+  ],
+  "notes": [
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Gold arrows show where the water of the row you opened last goes, thicker for a bigger share. They join kinds ",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "Model revision 381384e6f9, prepared 2026-12-23."
+  ],
+  "nextDisabled": false
+ },
+ {
+  "shot": "earth-420-6-explore",
+  "headings": [
+   "Where the water is",
+   "Explore"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Lakes: the 250 largest are lit on the planet. Together with the smaller ones they hold about 1,200,000 km\u00b3 of water. Where the water leaving it goes: Spills ove",
+  "madeUpNote": false,
+  "arrowsNote": true,
+  "tableTop": 479,
+  "nextTop": null,
+  "windowHeight": 815,
+  "scrollsSideways": false,
+  "rows": [
+   "Lakes and lake ice",
+   "Glaciers and ice sheets",
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "What is this?",
+   "Back",
+   "Done",
+   "Lakes and lake ice",
+   "Where does it go?",
+   "Glaciers and ice sheets",
+   "Where does it go?",
+   "Atmosphere",
+   "Where does it go?",
+   "Liquid ocean"
+  ],
+  "notes": [
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Gold arrows show where the water of the row you opened last goes, thicker for a bigger share. They join kinds ",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "These hold water in the real world too, but this model does not count them."
+  ],
+  "nextDisabled": null
+ },
+ {
+  "shot": "earth-420-6-explore-minus4",
+  "headings": [
+   "Where the water is",
+   "Explore"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Lakes: the 250 largest are lit on the planet. Together with the smaller ones they hold about 1,200,000 km\u00b3 of water. Where the water leaving it goes: Spills ove",
+  "madeUpNote": false,
+  "arrowsNote": true,
+  "tableTop": 479,
+  "nextTop": null,
+  "windowHeight": 815,
+  "scrollsSideways": false,
+  "rows": [
+   "Lakes and lake ice",
+   "Glaciers and ice sheets",
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "What is this?",
+   "Back",
+   "Done",
+   "Lakes and lake ice",
+   "Where does it go?",
+   "Glaciers and ice sheets",
+   "Where does it go?",
+   "Atmosphere",
+   "Where does it go?",
+   "Liquid ocean"
+  ],
+  "notes": [
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Gold arrows show where the water of the row you opened last goes, thicker for a bigger share. They join kinds ",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "These hold water in the real world too, but this model does not count them."
+  ],
+  "nextDisabled": null
+ },
+ {
+  "shot": "earth-420-6-rivers-minus4",
+  "headings": [
+   "Where the water is",
+   "Explore"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Rivers: the 30 largest are lit on the planet, thicker where they carry more water. Click one to see how much it carries. Where the water leaving it goes: Flows ",
+  "madeUpNote": false,
+  "arrowsNote": true,
+  "tableTop": 1231,
+  "nextTop": null,
+  "windowHeight": 815,
+  "scrollsSideways": false,
+  "rows": [
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets",
+   "Atmosphere",
+   "Liquid ocean"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "What is this?",
+   "Back",
+   "Done",
+   "Rivers",
+   "Where does it go?",
+   "Lakes and lake ice",
+   "Where does it go?",
+   "Glaciers and ice sheets",
+   "Where does it go?",
+   "Atmosphere"
+  ],
+  "notes": [
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Not every river grows when the sunlight does, although all the rivers together carry more water. Some rivers f",
+   "Gold arrows show where the water of the row you opened last goes, thicker for a bigger share. They join kinds ",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan"
+  ],
+  "nextDisabled": null
+ },
+ {
+  "shot": "earth-420-6-rivers-today",
+  "headings": [
+   "Where the water is",
+   "Explore"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Rivers: the 30 largest are lit on the planet, thicker where they carry more water. Click one to see how much it carries. Where the water leaving it goes: Flows ",
+  "madeUpNote": false,
+  "arrowsNote": true,
+  "tableTop": 1231,
+  "nextTop": null,
+  "windowHeight": 815,
+  "scrollsSideways": false,
+  "rows": [
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets",
+   "Atmosphere",
+   "Liquid ocean"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "What is this?",
+   "Back",
+   "Done",
+   "Rivers",
+   "Where does it go?",
+   "Lakes and lake ice",
+   "Where does it go?",
+   "Glaciers and ice sheets",
+   "Where does it go?",
+   "Atmosphere"
+  ],
+  "notes": [
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Not every river grows when the sunlight does, although all the rivers together carry more water. Some rivers f",
+   "Gold arrows show where the water of the row you opened last goes, thicker for a bigger share. They join kinds ",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan"
+  ],
+  "nextDisabled": null
+ },
+ {
+  "shot": "earth-420-6-rivers-plus4",
+  "headings": [
+   "Where the water is",
+   "Explore"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Rivers: the 30 largest are lit on the planet, thicker where they carry more water. Click one to see how much it carries. Where the water leaving it goes: Flows ",
+  "madeUpNote": false,
+  "arrowsNote": true,
+  "tableTop": 1231,
+  "nextTop": null,
+  "windowHeight": 815,
+  "scrollsSideways": false,
+  "rows": [
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets",
+   "Atmosphere",
+   "Liquid ocean"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "What is this?",
+   "Back",
+   "Done",
+   "Rivers",
+   "Where does it go?",
+   "Lakes and lake ice",
+   "Where does it go?",
+   "Glaciers and ice sheets",
+   "Where does it go?",
+   "Atmosphere"
+  ],
+  "notes": [
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Not every river grows when the sunlight does, although all the rivers together carry more water. Some rivers f",
+   "Gold arrows show where the water of the row you opened last goes, thicker for a bigger share. They join kinds ",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan"
+  ],
+  "nextDisabled": null
+ },
+ {
+  "shot": "made_up-1200-0-intro",
+  "headings": [
+   "Where does water stay the longest?",
+   "Read more",
+   "Which planet do you want to investigate?"
+  ],
+  "planetShown": false,
+  "planetPaintedShare": null,
+  "planetInfo": "",
+  "madeUpNote": false,
+  "arrowsNote": false,
+  "tableTop": null,
+  "nextTop": null,
+  "windowHeight": 915,
+  "scrollsSideways": false,
+  "rows": [],
+  "buttons": [
+   "Earth",
+   "A made-up planet",
+   "Start"
+  ],
+  "notes": [
+   "A world the simulation invented. It is not a real place, so its continents, lakes, rivers and times are all di"
+  ],
+  "nextDisabled": null
+ },
+ {
+  "shot": "made_up-1200-1-see",
+  "headings": [
+   "Where the water is",
+   "See the reservoirs"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Nothing is picked. Click the planet, or choose from the list under it.",
+  "madeUpNote": true,
+  "arrowsNote": false,
+  "tableTop": 361,
+  "nextTop": 269,
+  "windowHeight": 915,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "notes": [
+   "This is a made-up planet, not a real place. Everything on it, and every number in the table, belongs to the mo",
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "Select a reservoir in the table to continue."
+  ],
+  "nextDisabled": true
+ },
+ {
+  "shot": "made_up-1200-1-see-ocean",
+  "headings": [
+   "Where the water is",
+   "See the reservoirs"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Ocean: 344.6 million km\u00b2 of the planet. It holds almost all of its liquid water. Where the water leaving it goes: Evaporates (100%).",
+  "madeUpNote": true,
+  "arrowsNote": false,
+  "tableTop": 388,
+  "nextTop": 296,
+  "windowHeight": 915,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Next",
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "notes": [
+   "This is a made-up planet, not a real place. Everything on it, and every number in the table, belongs to the mo",
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "These hold water in the real world too, but this model does not count them."
+  ],
+  "nextDisabled": false
+ },
+ {
+  "shot": "made_up-1200-1-see-rivers",
+  "headings": [
+   "Where the water is",
+   "See the reservoirs"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Rivers: the 30 largest are lit on the planet, thicker where they carry more water. Click one to see how much it carries. Where the water leaving it goes: Flows ",
+  "madeUpNote": true,
+  "arrowsNote": false,
+  "tableTop": 364,
+  "nextTop": 272,
+  "windowHeight": 915,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Next",
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "notes": [
+   "This is a made-up planet, not a real place. Everything on it, and every number in the table, belongs to the mo",
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "These hold water in the real world too, but this model does not count them."
+  ],
+  "nextDisabled": false
+ },
+ {
+  "shot": "made_up-1200-1-see-lakes",
+  "headings": [
+   "Where the water is",
+   "See the reservoirs"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Lakes: the 107 largest are lit on the planet. Together with the smaller ones they hold about 1,300,000 km\u00b3 of water. Where the water leaving it goes: Evaporates",
+  "madeUpNote": true,
+  "arrowsNote": false,
+  "tableTop": 352,
+  "nextTop": 260,
+  "windowHeight": 915,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Next",
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "notes": [
+   "This is a made-up planet, not a real place. Everything on it, and every number in the table, belongs to the mo",
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "These hold water in the real world too, but this model does not count them."
+  ],
+  "nextDisabled": false
+ },
+ {
+  "shot": "made_up-1200-1-see-ice",
+  "headings": [
+   "Where the water is",
+   "See the reservoirs"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Glaciers and ice sheets: 17.2 million km\u00b2, 1,400 m thick on average and up to 3,800 m. Where the water leaving it goes: Melts at the surface (70%); Breaks off a",
+  "madeUpNote": true,
+  "arrowsNote": false,
+  "tableTop": 376,
+  "nextTop": 284,
+  "windowHeight": 915,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Next",
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "notes": [
+   "This is a made-up planet, not a real place. Everything on it, and every number in the table, belongs to the mo",
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "These hold water in the real world too, but this model does not count them."
+  ],
+  "nextDisabled": false
+ },
+ {
+  "shot": "made_up-1200-2-read-before",
+  "headings": [
+   "Where the water is",
+   "Read the volumes and flows"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Nothing is picked. Click the planet, or choose from the list under it.",
+  "madeUpNote": true,
+  "arrowsNote": false,
+  "tableTop": 425,
+  "nextTop": 333,
+  "windowHeight": 915,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Back",
+   "Atmosphere",
+   "Where does it go?",
+   "Liquid ocean",
+   "Where does it go?",
+   "Rivers",
+   "Where does it go?",
+   "Lakes and lake ice",
+   "Where does it go?",
+   "Glaciers and ice sheets"
+  ],
+  "notes": [
+   "This is a made-up planet, not a real place. Everything on it, and every number in the table, belongs to the mo",
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "Open the list for a reservoir that has water leaving it to continue."
+  ],
+  "nextDisabled": true
+ },
+ {
+  "shot": "made_up-1200-2-read",
+  "headings": [
+   "Where the water is",
+   "Read the volumes and flows"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Nothing is picked. Click the planet, or choose from the list under it.",
+  "madeUpNote": true,
+  "arrowsNote": true,
+  "tableTop": 388,
+  "nextTop": 296,
+  "windowHeight": 915,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Back",
+   "Next",
+   "Atmosphere",
+   "Where does it go?",
+   "Liquid ocean",
+   "Where does it go?",
+   "Rivers",
+   "Where does it go?",
+   "Lakes and lake ice",
+   "Where does it go?"
+  ],
+  "notes": [
+   "This is a made-up planet, not a real place. Everything on it, and every number in the table, belongs to the mo",
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Gold arrows show where the water of the row you opened last goes, thicker for a bigger share. They join kinds ",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan"
+  ],
+  "nextDisabled": false
+ },
+ {
+  "shot": "made_up-1200-2-read-rivers",
+  "headings": [
+   "Where the water is",
+   "Read the volumes and flows"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Rivers: the 30 largest are lit on the planet, thicker where they carry more water. Click one to see how much it carries. Where the water leaving it goes: Flows ",
+  "madeUpNote": true,
+  "arrowsNote": true,
+  "tableTop": 388,
+  "nextTop": 296,
+  "windowHeight": 915,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Back",
+   "Next",
+   "Atmosphere",
+   "Where does it go?",
+   "Liquid ocean",
+   "Where does it go?",
+   "Rivers",
+   "Where does it go?",
+   "Lakes and lake ice",
+   "Where does it go?"
+  ],
+  "notes": [
+   "This is a made-up planet, not a real place. Everything on it, and every number in the table, belongs to the mo",
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Gold arrows show where the water of the row you opened last goes, thicker for a bigger share. They join kinds ",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan"
+  ],
+  "nextDisabled": false
+ },
+ {
+  "shot": "made_up-1200-2-read-ice",
+  "headings": [
+   "Where the water is",
+   "Read the volumes and flows"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Glaciers and ice sheets: 17.2 million km\u00b2, 1,400 m thick on average and up to 3,800 m. Where the water leaving it goes: Melts at the surface (70%); Breaks off a",
+  "madeUpNote": true,
+  "arrowsNote": true,
+  "tableTop": 388,
+  "nextTop": 296,
+  "windowHeight": 915,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Back",
+   "Next",
+   "Atmosphere",
+   "Where does it go?",
+   "Liquid ocean",
+   "Where does it go?",
+   "Rivers",
+   "Where does it go?",
+   "Lakes and lake ice",
+   "Where does it go?"
+  ],
+  "notes": [
+   "This is a made-up planet, not a real place. Everything on it, and every number in the table, belongs to the mo",
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Gold arrows show where the water of the row you opened last goes, thicker for a bigger share. They join kinds ",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan"
+  ],
+  "nextDisabled": false
+ },
+ {
+  "shot": "made_up-1200-2-read-planet-rivers",
+  "headings": [
+   "Where the water is",
+   "Read the volumes and flows"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Rivers: the 30 largest are lit on the planet, thicker where they carry more water. Click one to see how much it carries. Where the water leaving it goes: Flows ",
+  "madeUpNote": true,
+  "arrowsNote": true,
+  "tableTop": 165,
+  "nextTop": 73,
+  "windowHeight": 915,
+  "scrollsSideways": false,
+  "rows": [
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets",
+   "Atmosphere",
+   "Liquid ocean"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Back",
+   "Next",
+   "Rivers",
+   "Where does it go?",
+   "Lakes and lake ice",
+   "Where does it go?",
+   "Glaciers and ice sheets",
+   "Where does it go?",
+   "Atmosphere",
+   "Where does it go?"
+  ],
+  "notes": [
+   "This is a made-up planet, not a real place. Everything on it, and every number in the table, belongs to the mo",
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Gold arrows show where the water of the row you opened last goes, thicker for a bigger share. They join kinds ",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan"
+  ],
+  "nextDisabled": false
+ },
+ {
+  "shot": "made_up-1200-2-read-planet-lakes",
+  "headings": [
+   "Where the water is",
+   "Read the volumes and flows"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Lakes: the 107 largest are lit on the planet. Together with the smaller ones they hold about 1,300,000 km\u00b3 of water. Where the water leaving it goes: Evaporates",
+  "madeUpNote": true,
+  "arrowsNote": true,
+  "tableTop": 165,
+  "nextTop": 73,
+  "windowHeight": 915,
+  "scrollsSideways": false,
+  "rows": [
+   "Lakes and lake ice",
+   "Glaciers and ice sheets",
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Back",
+   "Next",
+   "Lakes and lake ice",
+   "Where does it go?",
+   "Glaciers and ice sheets",
+   "Where does it go?",
+   "Atmosphere",
+   "Where does it go?",
+   "Liquid ocean",
+   "Where does it go?"
+  ],
+  "notes": [
+   "This is a made-up planet, not a real place. Everything on it, and every number in the table, belongs to the mo",
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Gold arrows show where the water of the row you opened last goes, thicker for a bigger share. They join kinds ",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan"
+  ],
+  "nextDisabled": false
+ },
+ {
+  "shot": "made_up-1200-3-calculate",
+  "headings": [
+   "Where the water is",
+   "Estimate how long water stays"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Lakes: the 107 largest are lit on the planet. Together with the smaller ones they hold about 1,300,000 km\u00b3 of water. Where the water leaving it goes: Evaporates",
+  "madeUpNote": true,
+  "arrowsNote": true,
+  "tableTop": 476,
+  "nextTop": 384,
+  "windowHeight": 915,
+  "scrollsSideways": false,
+  "rows": [
+   "Lakes and lake ice",
+   "Glaciers and ice sheets",
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Back",
+   "Next",
+   "Lakes and lake ice",
+   "Where does it go?",
+   "Glaciers and ice sheets",
+   "Where does it go?",
+   "Atmosphere",
+   "Where does it go?",
+   "Liquid ocean",
+   "Where does it go?"
+  ],
+  "notes": [
+   "This is a made-up planet, not a real place. Everything on it, and every number in the table, belongs to the mo",
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Gold arrows show where the water of the row you opened last goes, thicker for a bigger share. They join kinds ",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan"
+  ],
+  "nextDisabled": false,
+  "estimateBoxes": 3
+ },
+ {
+  "shot": "made_up-1200-4-change",
+  "headings": [
+   "Where the water is",
+   "Change the climate"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Lakes: the 107 largest are lit on the planet. Together with the smaller ones they hold about 1,300,000 km\u00b3 of water. Where the water leaving it goes: Evaporates",
+  "madeUpNote": true,
+  "arrowsNote": true,
+  "tableTop": 647,
+  "nextTop": 555,
+  "windowHeight": 915,
+  "scrollsSideways": false,
+  "rows": [
+   "Lakes and lake ice",
+   "Glaciers and ice sheets",
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "What is this?",
+   "Less than 5%",
+   "5% to 10%",
+   "10% to 25%",
+   "25% or more",
+   "Back",
+   "Next",
+   "Lakes and lake ice",
+   "Where does it go?",
+   "Glaciers and ice sheets"
+  ],
+  "notes": [
+   "This is a made-up planet, not a real place. Everything on it, and every number in the table, belongs to the mo",
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Gold arrows show where the water of the row you opened last goes, thicker for a bigger share. They join kinds ",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan"
+  ],
+  "nextDisabled": false
+ },
+ {
+  "shot": "made_up-1200-5-found",
+  "headings": [
+   "Where the water is",
+   "What you found"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Lakes: the 107 largest are lit on the planet. Together with the smaller ones they hold about 1,300,000 km\u00b3 of water. Where the water leaving it goes: Evaporates",
+  "madeUpNote": true,
+  "arrowsNote": true,
+  "tableTop": 860,
+  "nextTop": 768,
+  "windowHeight": 915,
+  "scrollsSideways": false,
+  "rows": [
+   "Lakes and lake ice",
+   "Glaciers and ice sheets",
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Back",
+   "Next",
+   "Lakes and lake ice",
+   "Where does it go?",
+   "Glaciers and ice sheets",
+   "Where does it go?",
+   "Atmosphere",
+   "Where does it go?",
+   "Liquid ocean",
+   "Where does it go?"
+  ],
+  "notes": [
+   "This is a made-up planet, not a real place. Everything on it, and every number in the table, belongs to the mo",
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Gold arrows show where the water of the row you opened last goes, thicker for a bigger share. They join kinds ",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan"
+  ],
+  "nextDisabled": false
+ },
+ {
+  "shot": "made_up-1200-6-explore",
+  "headings": [
+   "Where the water is",
+   "Explore"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Lakes: the 107 largest are lit on the planet. Together with the smaller ones they hold about 1,300,000 km\u00b3 of water. Where the water leaving it goes: Evaporates",
+  "madeUpNote": true,
+  "arrowsNote": true,
+  "tableTop": -312,
+  "nextTop": null,
+  "windowHeight": 915,
+  "scrollsSideways": false,
+  "rows": [
+   "Lakes and lake ice",
+   "Glaciers and ice sheets",
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "What is this?",
+   "Back",
+   "Done",
+   "Lakes and lake ice",
+   "Where does it go?",
+   "Glaciers and ice sheets",
+   "Where does it go?",
+   "Atmosphere",
+   "Where does it go?",
+   "Liquid ocean"
+  ],
+  "notes": [
+   "This is a made-up planet, not a real place. Everything on it, and every number in the table, belongs to the mo",
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Gold arrows show where the water of the row you opened last goes, thicker for a bigger share. They join kinds ",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan"
+  ],
+  "nextDisabled": null
+ },
+ {
+  "shot": "made_up-1200-6-explore-minus4",
+  "headings": [
+   "Where the water is",
+   "Explore"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Lakes: the 107 largest are lit on the planet. Together with the smaller ones they hold about 1,300,000 km\u00b3 of water. Where the water leaving it goes: Evaporates",
+  "madeUpNote": true,
+  "arrowsNote": true,
+  "tableTop": -312,
+  "nextTop": null,
+  "windowHeight": 915,
+  "scrollsSideways": false,
+  "rows": [
+   "Lakes and lake ice",
+   "Glaciers and ice sheets",
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "What is this?",
+   "Back",
+   "Done",
+   "Lakes and lake ice",
+   "Where does it go?",
+   "Glaciers and ice sheets",
+   "Where does it go?",
+   "Atmosphere",
+   "Where does it go?",
+   "Liquid ocean"
+  ],
+  "notes": [
+   "This is a made-up planet, not a real place. Everything on it, and every number in the table, belongs to the mo",
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Gold arrows show where the water of the row you opened last goes, thicker for a bigger share. They join kinds ",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan"
+  ],
+  "nextDisabled": null
+ },
+ {
+  "shot": "made_up-1200-6-rivers-minus4",
+  "headings": [
+   "Where the water is",
+   "Explore"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Rivers: the 30 largest are lit on the planet, thicker where they carry more water. Click one to see how much it carries. Where the water leaving it goes: Flows ",
+  "madeUpNote": true,
+  "arrowsNote": true,
+  "tableTop": 159,
+  "nextTop": null,
+  "windowHeight": 915,
+  "scrollsSideways": false,
+  "rows": [
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets",
+   "Atmosphere",
+   "Liquid ocean"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "What is this?",
+   "Back",
+   "Done",
+   "Rivers",
+   "Where does it go?",
+   "Lakes and lake ice",
+   "Where does it go?",
+   "Glaciers and ice sheets",
+   "Where does it go?",
+   "Atmosphere"
+  ],
+  "notes": [
+   "This is a made-up planet, not a real place. Everything on it, and every number in the table, belongs to the mo",
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Not every river grows when the sunlight does, although all the rivers together carry more water. Some rivers f",
+   "Gold arrows show where the water of the row you opened last goes, thicker for a bigger share. They join kinds "
+  ],
+  "nextDisabled": null
+ },
+ {
+  "shot": "made_up-1200-6-rivers-today",
+  "headings": [
+   "Where the water is",
+   "Explore"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Rivers: the 30 largest are lit on the planet, thicker where they carry more water. Click one to see how much it carries. Where the water leaving it goes: Flows ",
+  "madeUpNote": true,
+  "arrowsNote": true,
+  "tableTop": 159,
+  "nextTop": null,
+  "windowHeight": 915,
+  "scrollsSideways": false,
+  "rows": [
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets",
+   "Atmosphere",
+   "Liquid ocean"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "What is this?",
+   "Back",
+   "Done",
+   "Rivers",
+   "Where does it go?",
+   "Lakes and lake ice",
+   "Where does it go?",
+   "Glaciers and ice sheets",
+   "Where does it go?",
+   "Atmosphere"
+  ],
+  "notes": [
+   "This is a made-up planet, not a real place. Everything on it, and every number in the table, belongs to the mo",
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Not every river grows when the sunlight does, although all the rivers together carry more water. Some rivers f",
+   "Gold arrows show where the water of the row you opened last goes, thicker for a bigger share. They join kinds "
+  ],
+  "nextDisabled": null
+ },
+ {
+  "shot": "made_up-1200-6-rivers-plus4",
+  "headings": [
+   "Where the water is",
+   "Explore"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Rivers: the 30 largest are lit on the planet, thicker where they carry more water. Click one to see how much it carries. Where the water leaving it goes: Flows ",
+  "madeUpNote": true,
+  "arrowsNote": true,
+  "tableTop": 159,
+  "nextTop": null,
+  "windowHeight": 915,
+  "scrollsSideways": false,
+  "rows": [
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets",
+   "Atmosphere",
+   "Liquid ocean"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "What is this?",
+   "Back",
+   "Done",
+   "Rivers",
+   "Where does it go?",
+   "Lakes and lake ice",
+   "Where does it go?",
+   "Glaciers and ice sheets",
+   "Where does it go?",
+   "Atmosphere"
+  ],
+  "notes": [
+   "This is a made-up planet, not a real place. Everything on it, and every number in the table, belongs to the mo",
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Not every river grows when the sunlight does, although all the rivers together carry more water. Some rivers f",
+   "Gold arrows show where the water of the row you opened last goes, thicker for a bigger share. They join kinds "
+  ],
+  "nextDisabled": null
+ },
+ {
+  "shot": "made_up-1440-0-intro",
+  "headings": [
+   "Where does water stay the longest?",
+   "Read more",
+   "Which planet do you want to investigate?"
+  ],
+  "planetShown": false,
+  "planetPaintedShare": null,
+  "planetInfo": "",
+  "madeUpNote": false,
+  "arrowsNote": false,
+  "tableTop": null,
+  "nextTop": null,
+  "windowHeight": 695,
+  "scrollsSideways": false,
+  "rows": [],
+  "buttons": [
+   "Earth",
+   "A made-up planet",
+   "Start"
+  ],
+  "notes": [
+   "A world the simulation invented. It is not a real place, so its continents, lakes, rivers and times are all di"
+  ],
+  "nextDisabled": null
+ },
+ {
+  "shot": "made_up-1440-1-see",
+  "headings": [
+   "Where the water is",
+   "See the reservoirs"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Nothing is picked. Click the planet, or choose from the list under it.",
+  "madeUpNote": true,
+  "arrowsNote": false,
+  "tableTop": 215,
+  "nextTop": 123,
+  "windowHeight": 695,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "notes": [
+   "This is a made-up planet, not a real place. Everything on it, and every number in the table, belongs to the mo",
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "Select a reservoir in the table to continue."
+  ],
+  "nextDisabled": true
+ },
+ {
+  "shot": "made_up-1440-1-see-ocean",
+  "headings": [
+   "Where the water is",
+   "See the reservoirs"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Ocean: 344.6 million km\u00b2 of the planet. It holds almost all of its liquid water. Where the water leaving it goes: Evaporates (100%).",
+  "madeUpNote": true,
+  "arrowsNote": false,
+  "tableTop": 255,
+  "nextTop": 163,
+  "windowHeight": 695,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Next",
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "notes": [
+   "This is a made-up planet, not a real place. Everything on it, and every number in the table, belongs to the mo",
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "These hold water in the real world too, but this model does not count them."
+  ],
+  "nextDisabled": false
+ },
+ {
+  "shot": "made_up-1440-1-see-rivers",
+  "headings": [
+   "Where the water is",
+   "See the reservoirs"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Rivers: the 30 largest are lit on the planet, thicker where they carry more water. Click one to see how much it carries. Where the water leaving it goes: Flows ",
+  "madeUpNote": true,
+  "arrowsNote": false,
+  "tableTop": 215,
+  "nextTop": 123,
+  "windowHeight": 695,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Next",
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "notes": [
+   "This is a made-up planet, not a real place. Everything on it, and every number in the table, belongs to the mo",
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "These hold water in the real world too, but this model does not count them."
+  ],
+  "nextDisabled": false
+ },
+ {
+  "shot": "made_up-1440-1-see-lakes",
+  "headings": [
+   "Where the water is",
+   "See the reservoirs"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Lakes: the 107 largest are lit on the planet. Together with the smaller ones they hold about 1,300,000 km\u00b3 of water. Where the water leaving it goes: Evaporates",
+  "madeUpNote": true,
+  "arrowsNote": false,
+  "tableTop": 239,
+  "nextTop": 147,
+  "windowHeight": 695,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Next",
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "notes": [
+   "This is a made-up planet, not a real place. Everything on it, and every number in the table, belongs to the mo",
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "These hold water in the real world too, but this model does not count them."
+  ],
+  "nextDisabled": false
+ },
+ {
+  "shot": "made_up-1440-1-see-ice",
+  "headings": [
+   "Where the water is",
+   "See the reservoirs"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Glaciers and ice sheets: 17.2 million km\u00b2, 1,400 m thick on average and up to 3,800 m. Where the water leaving it goes: Melts at the surface (70%); Breaks off a",
+  "madeUpNote": true,
+  "arrowsNote": false,
+  "tableTop": 215,
+  "nextTop": 123,
+  "windowHeight": 695,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Next",
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "notes": [
+   "This is a made-up planet, not a real place. Everything on it, and every number in the table, belongs to the mo",
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "These hold water in the real world too, but this model does not count them."
+  ],
+  "nextDisabled": false
+ },
+ {
+  "shot": "made_up-1440-2-read-before",
+  "headings": [
+   "Where the water is",
+   "Read the volumes and flows"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Nothing is picked. Click the planet, or choose from the list under it.",
+  "madeUpNote": true,
+  "arrowsNote": false,
+  "tableTop": 425,
+  "nextTop": 333,
+  "windowHeight": 695,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Back",
+   "Atmosphere",
+   "Where does it go?",
+   "Liquid ocean",
+   "Where does it go?",
+   "Rivers",
+   "Where does it go?",
+   "Lakes and lake ice",
+   "Where does it go?",
+   "Glaciers and ice sheets"
+  ],
+  "notes": [
+   "This is a made-up planet, not a real place. Everything on it, and every number in the table, belongs to the mo",
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "Open the list for a reservoir that has water leaving it to continue."
+  ],
+  "nextDisabled": true
+ },
+ {
+  "shot": "made_up-1440-2-read",
+  "headings": [
+   "Where the water is",
+   "Read the volumes and flows"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Nothing is picked. Click the planet, or choose from the list under it.",
+  "madeUpNote": true,
+  "arrowsNote": true,
+  "tableTop": 388,
+  "nextTop": 296,
+  "windowHeight": 695,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Back",
+   "Next",
+   "Atmosphere",
+   "Where does it go?",
+   "Liquid ocean",
+   "Where does it go?",
+   "Rivers",
+   "Where does it go?",
+   "Lakes and lake ice",
+   "Where does it go?"
+  ],
+  "notes": [
+   "This is a made-up planet, not a real place. Everything on it, and every number in the table, belongs to the mo",
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Gold arrows show where the water of the row you opened last goes, thicker for a bigger share. They join kinds ",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan"
+  ],
+  "nextDisabled": false
+ },
+ {
+  "shot": "made_up-1440-2-read-rivers",
+  "headings": [
+   "Where the water is",
+   "Read the volumes and flows"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Rivers: the 30 largest are lit on the planet, thicker where they carry more water. Click one to see how much it carries. Where the water leaving it goes: Flows ",
+  "madeUpNote": true,
+  "arrowsNote": true,
+  "tableTop": 388,
+  "nextTop": 296,
+  "windowHeight": 695,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Back",
+   "Next",
+   "Atmosphere",
+   "Where does it go?",
+   "Liquid ocean",
+   "Where does it go?",
+   "Rivers",
+   "Where does it go?",
+   "Lakes and lake ice",
+   "Where does it go?"
+  ],
+  "notes": [
+   "This is a made-up planet, not a real place. Everything on it, and every number in the table, belongs to the mo",
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Gold arrows show where the water of the row you opened last goes, thicker for a bigger share. They join kinds ",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan"
+  ],
+  "nextDisabled": false
+ },
+ {
+  "shot": "made_up-1440-2-read-ice",
+  "headings": [
+   "Where the water is",
+   "Read the volumes and flows"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Glaciers and ice sheets: 17.2 million km\u00b2, 1,400 m thick on average and up to 3,800 m. Where the water leaving it goes: Melts at the surface (70%); Breaks off a",
+  "madeUpNote": true,
+  "arrowsNote": true,
+  "tableTop": 388,
+  "nextTop": 296,
+  "windowHeight": 695,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Back",
+   "Next",
+   "Atmosphere",
+   "Where does it go?",
+   "Liquid ocean",
+   "Where does it go?",
+   "Rivers",
+   "Where does it go?",
+   "Lakes and lake ice",
+   "Where does it go?"
+  ],
+  "notes": [
+   "This is a made-up planet, not a real place. Everything on it, and every number in the table, belongs to the mo",
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Gold arrows show where the water of the row you opened last goes, thicker for a bigger share. They join kinds ",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan"
+  ],
+  "nextDisabled": false
+ },
+ {
+  "shot": "made_up-1440-2-read-planet-rivers",
+  "headings": [
+   "Where the water is",
+   "Read the volumes and flows"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Rivers: the 30 largest are lit on the planet, thicker where they carry more water. Click one to see how much it carries. Where the water leaving it goes: Flows ",
+  "madeUpNote": true,
+  "arrowsNote": true,
+  "tableTop": 87,
+  "nextTop": -5,
+  "windowHeight": 695,
+  "scrollsSideways": false,
+  "rows": [
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets",
+   "Atmosphere",
+   "Liquid ocean"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Back",
+   "Next",
+   "Rivers",
+   "Where does it go?",
+   "Lakes and lake ice",
+   "Where does it go?",
+   "Glaciers and ice sheets",
+   "Where does it go?",
+   "Atmosphere",
+   "Where does it go?"
+  ],
+  "notes": [
+   "This is a made-up planet, not a real place. Everything on it, and every number in the table, belongs to the mo",
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Gold arrows show where the water of the row you opened last goes, thicker for a bigger share. They join kinds ",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan"
+  ],
+  "nextDisabled": false
+ },
+ {
+  "shot": "made_up-1440-2-read-planet-lakes",
+  "headings": [
+   "Where the water is",
+   "Read the volumes and flows"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Lakes: the 107 largest are lit on the planet. Together with the smaller ones they hold about 1,300,000 km\u00b3 of water. Where the water leaving it goes: Evaporates",
+  "madeUpNote": true,
+  "arrowsNote": true,
+  "tableTop": 87,
+  "nextTop": -5,
+  "windowHeight": 695,
+  "scrollsSideways": false,
+  "rows": [
+   "Lakes and lake ice",
+   "Glaciers and ice sheets",
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Back",
+   "Next",
+   "Lakes and lake ice",
+   "Where does it go?",
+   "Glaciers and ice sheets",
+   "Where does it go?",
+   "Atmosphere",
+   "Where does it go?",
+   "Liquid ocean",
+   "Where does it go?"
+  ],
+  "notes": [
+   "This is a made-up planet, not a real place. Everything on it, and every number in the table, belongs to the mo",
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Gold arrows show where the water of the row you opened last goes, thicker for a bigger share. They join kinds ",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan"
+  ],
+  "nextDisabled": false
+ },
+ {
+  "shot": "made_up-1440-3-calculate",
+  "headings": [
+   "Where the water is",
+   "Estimate how long water stays"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Lakes: the 107 largest are lit on the planet. Together with the smaller ones they hold about 1,300,000 km\u00b3 of water. Where the water leaving it goes: Evaporates",
+  "madeUpNote": true,
+  "arrowsNote": true,
+  "tableTop": 476,
+  "nextTop": 384,
+  "windowHeight": 695,
+  "scrollsSideways": false,
+  "rows": [
+   "Lakes and lake ice",
+   "Glaciers and ice sheets",
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Back",
+   "Next",
+   "Lakes and lake ice",
+   "Where does it go?",
+   "Glaciers and ice sheets",
+   "Where does it go?",
+   "Atmosphere",
+   "Where does it go?",
+   "Liquid ocean",
+   "Where does it go?"
+  ],
+  "notes": [
+   "This is a made-up planet, not a real place. Everything on it, and every number in the table, belongs to the mo",
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Gold arrows show where the water of the row you opened last goes, thicker for a bigger share. They join kinds ",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan"
+  ],
+  "nextDisabled": false,
+  "estimateBoxes": 3
+ },
+ {
+  "shot": "made_up-1440-4-change",
+  "headings": [
+   "Where the water is",
+   "Change the climate"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Lakes: the 107 largest are lit on the planet. Together with the smaller ones they hold about 1,300,000 km\u00b3 of water. Where the water leaving it goes: Evaporates",
+  "madeUpNote": true,
+  "arrowsNote": true,
+  "tableTop": 537,
+  "nextTop": 445,
+  "windowHeight": 695,
+  "scrollsSideways": false,
+  "rows": [
+   "Lakes and lake ice",
+   "Glaciers and ice sheets",
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "What is this?",
+   "Less than 5%",
+   "5% to 10%",
+   "10% to 25%",
+   "25% or more",
+   "Back",
+   "Next",
+   "Lakes and lake ice",
+   "Where does it go?",
+   "Glaciers and ice sheets"
+  ],
+  "notes": [
+   "This is a made-up planet, not a real place. Everything on it, and every number in the table, belongs to the mo",
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Gold arrows show where the water of the row you opened last goes, thicker for a bigger share. They join kinds ",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan"
+  ],
+  "nextDisabled": false
+ },
+ {
+  "shot": "made_up-1440-5-found",
+  "headings": [
+   "Where the water is",
+   "What you found"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Lakes: the 107 largest are lit on the planet. Together with the smaller ones they hold about 1,300,000 km\u00b3 of water. Where the water leaving it goes: Evaporates",
+  "madeUpNote": true,
+  "arrowsNote": true,
+  "tableTop": 750,
+  "nextTop": 658,
+  "windowHeight": 695,
+  "scrollsSideways": false,
+  "rows": [
+   "Lakes and lake ice",
+   "Glaciers and ice sheets",
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Back",
+   "Next",
+   "Lakes and lake ice",
+   "Where does it go?",
+   "Glaciers and ice sheets",
+   "Where does it go?",
+   "Atmosphere",
+   "Where does it go?",
+   "Liquid ocean",
+   "Where does it go?"
+  ],
+  "notes": [
+   "This is a made-up planet, not a real place. Everything on it, and every number in the table, belongs to the mo",
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Gold arrows show where the water of the row you opened last goes, thicker for a bigger share. They join kinds ",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan"
+  ],
+  "nextDisabled": false
+ },
+ {
+  "shot": "made_up-1440-6-explore",
+  "headings": [
+   "Where the water is",
+   "Explore"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Lakes: the 107 largest are lit on the planet. Together with the smaller ones they hold about 1,300,000 km\u00b3 of water. Where the water leaving it goes: Evaporates",
+  "madeUpNote": true,
+  "arrowsNote": true,
+  "tableTop": 392,
+  "nextTop": null,
+  "windowHeight": 695,
+  "scrollsSideways": false,
+  "rows": [
+   "Lakes and lake ice",
+   "Glaciers and ice sheets",
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "What is this?",
+   "Back",
+   "Done",
+   "Lakes and lake ice",
+   "Where does it go?",
+   "Glaciers and ice sheets",
+   "Where does it go?",
+   "Atmosphere",
+   "Where does it go?",
+   "Liquid ocean"
+  ],
+  "notes": [
+   "This is a made-up planet, not a real place. Everything on it, and every number in the table, belongs to the mo",
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Gold arrows show where the water of the row you opened last goes, thicker for a bigger share. They join kinds ",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan"
+  ],
+  "nextDisabled": null
+ },
+ {
+  "shot": "made_up-1440-6-explore-minus4",
+  "headings": [
+   "Where the water is",
+   "Explore"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Lakes: the 107 largest are lit on the planet. Together with the smaller ones they hold about 1,300,000 km\u00b3 of water. Where the water leaving it goes: Evaporates",
+  "madeUpNote": true,
+  "arrowsNote": true,
+  "tableTop": 392,
+  "nextTop": null,
+  "windowHeight": 695,
+  "scrollsSideways": false,
+  "rows": [
+   "Lakes and lake ice",
+   "Glaciers and ice sheets",
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "What is this?",
+   "Back",
+   "Done",
+   "Lakes and lake ice",
+   "Where does it go?",
+   "Glaciers and ice sheets",
+   "Where does it go?",
+   "Atmosphere",
+   "Where does it go?",
+   "Liquid ocean"
+  ],
+  "notes": [
+   "This is a made-up planet, not a real place. Everything on it, and every number in the table, belongs to the mo",
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Gold arrows show where the water of the row you opened last goes, thicker for a bigger share. They join kinds ",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan"
+  ],
+  "nextDisabled": null
+ },
+ {
+  "shot": "made_up-1440-6-rivers-minus4",
+  "headings": [
+   "Where the water is",
+   "Explore"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Rivers: the 30 largest are lit on the planet, thicker where they carry more water. Click one to see how much it carries. Where the water leaving it goes: Flows ",
+  "madeUpNote": true,
+  "arrowsNote": true,
+  "tableTop": 91,
+  "nextTop": null,
+  "windowHeight": 695,
+  "scrollsSideways": false,
+  "rows": [
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets",
+   "Atmosphere",
+   "Liquid ocean"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "What is this?",
+   "Back",
+   "Done",
+   "Rivers",
+   "Where does it go?",
+   "Lakes and lake ice",
+   "Where does it go?",
+   "Glaciers and ice sheets",
+   "Where does it go?",
+   "Atmosphere"
+  ],
+  "notes": [
+   "This is a made-up planet, not a real place. Everything on it, and every number in the table, belongs to the mo",
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Not every river grows when the sunlight does, although all the rivers together carry more water. Some rivers f",
+   "Gold arrows show where the water of the row you opened last goes, thicker for a bigger share. They join kinds "
+  ],
+  "nextDisabled": null
+ },
+ {
+  "shot": "made_up-1440-6-rivers-today",
+  "headings": [
+   "Where the water is",
+   "Explore"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Rivers: the 30 largest are lit on the planet, thicker where they carry more water. Click one to see how much it carries. Where the water leaving it goes: Flows ",
+  "madeUpNote": true,
+  "arrowsNote": true,
+  "tableTop": 91,
+  "nextTop": null,
+  "windowHeight": 695,
+  "scrollsSideways": false,
+  "rows": [
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets",
+   "Atmosphere",
+   "Liquid ocean"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "What is this?",
+   "Back",
+   "Done",
+   "Rivers",
+   "Where does it go?",
+   "Lakes and lake ice",
+   "Where does it go?",
+   "Glaciers and ice sheets",
+   "Where does it go?",
+   "Atmosphere"
+  ],
+  "notes": [
+   "This is a made-up planet, not a real place. Everything on it, and every number in the table, belongs to the mo",
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Not every river grows when the sunlight does, although all the rivers together carry more water. Some rivers f",
+   "Gold arrows show where the water of the row you opened last goes, thicker for a bigger share. They join kinds "
+  ],
+  "nextDisabled": null
+ },
+ {
+  "shot": "made_up-1440-6-rivers-plus4",
+  "headings": [
+   "Where the water is",
+   "Explore"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Rivers: the 30 largest are lit on the planet, thicker where they carry more water. Click one to see how much it carries. Where the water leaving it goes: Flows ",
+  "madeUpNote": true,
+  "arrowsNote": true,
+  "tableTop": 91,
+  "nextTop": null,
+  "windowHeight": 695,
+  "scrollsSideways": false,
+  "rows": [
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets",
+   "Atmosphere",
+   "Liquid ocean"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "What is this?",
+   "Back",
+   "Done",
+   "Rivers",
+   "Where does it go?",
+   "Lakes and lake ice",
+   "Where does it go?",
+   "Glaciers and ice sheets",
+   "Where does it go?",
+   "Atmosphere"
+  ],
+  "notes": [
+   "This is a made-up planet, not a real place. Everything on it, and every number in the table, belongs to the mo",
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Not every river grows when the sunlight does, although all the rivers together carry more water. Some rivers f",
+   "Gold arrows show where the water of the row you opened last goes, thicker for a bigger share. They join kinds "
+  ],
+  "nextDisabled": null
+ },
+ {
+  "shot": "made_up-420-0-intro",
+  "headings": [
+   "Where does water stay the longest?",
+   "Read more",
+   "Which planet do you want to investigate?"
+  ],
+  "planetShown": false,
+  "planetPaintedShare": null,
+  "planetInfo": "",
+  "madeUpNote": false,
+  "arrowsNote": false,
+  "tableTop": null,
+  "nextTop": null,
+  "windowHeight": 815,
+  "scrollsSideways": false,
+  "rows": [],
+  "buttons": [
+   "Earth",
+   "A made-up planet",
+   "Start"
+  ],
+  "notes": [
+   "A world the simulation invented. It is not a real place, so its continents, lakes, rivers and times are all di"
+  ],
+  "nextDisabled": null
+ },
+ {
+  "shot": "made_up-420-1-see",
+  "headings": [
+   "Where the water is",
+   "See the reservoirs"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Nothing is picked. Click the planet, or choose from the list under it.",
+  "madeUpNote": true,
+  "arrowsNote": false,
+  "tableTop": 1064,
+  "nextTop": 972,
+  "windowHeight": 815,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "notes": [
+   "This is a made-up planet, not a real place. Everything on it, and every number in the table, belongs to the mo",
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "Select a reservoir in the table to continue."
+  ],
+  "nextDisabled": true
+ },
+ {
+  "shot": "made_up-420-1-see-ocean",
+  "headings": [
+   "Where the water is",
+   "See the reservoirs"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Ocean: 344.6 million km\u00b2 of the planet. It holds almost all of its liquid water. Where the water leaving it goes: Evaporates (100%).",
+  "madeUpNote": true,
+  "arrowsNote": false,
+  "tableTop": 389,
+  "nextTop": 297,
+  "windowHeight": 815,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Next",
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "notes": [
+   "This is a made-up planet, not a real place. Everything on it, and every number in the table, belongs to the mo",
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "These hold water in the real world too, but this model does not count them."
+  ],
+  "nextDisabled": false
+ },
+ {
+  "shot": "made_up-420-1-see-rivers",
+  "headings": [
+   "Where the water is",
+   "See the reservoirs"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Rivers: the 30 largest are lit on the planet, thicker where they carry more water. Click one to see how much it carries. Where the water leaving it goes: Flows ",
+  "madeUpNote": true,
+  "arrowsNote": false,
+  "tableTop": 338,
+  "nextTop": 246,
+  "windowHeight": 815,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Next",
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "notes": [
+   "This is a made-up planet, not a real place. Everything on it, and every number in the table, belongs to the mo",
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "These hold water in the real world too, but this model does not count them."
+  ],
+  "nextDisabled": false
+ },
+ {
+  "shot": "made_up-420-1-see-lakes",
+  "headings": [
+   "Where the water is",
+   "See the reservoirs"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Lakes: the 107 largest are lit on the planet. Together with the smaller ones they hold about 1,300,000 km\u00b3 of water. Where the water leaving it goes: Evaporates",
+  "madeUpNote": true,
+  "arrowsNote": false,
+  "tableTop": 362,
+  "nextTop": 270,
+  "windowHeight": 815,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Next",
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "notes": [
+   "This is a made-up planet, not a real place. Everything on it, and every number in the table, belongs to the mo",
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "These hold water in the real world too, but this model does not count them."
+  ],
+  "nextDisabled": false
+ },
+ {
+  "shot": "made_up-420-1-see-ice",
+  "headings": [
+   "Where the water is",
+   "See the reservoirs"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Glaciers and ice sheets: 17.2 million km\u00b2, 1,400 m thick on average and up to 3,800 m. Where the water leaving it goes: Melts at the surface (70%); Breaks off a",
+  "madeUpNote": true,
+  "arrowsNote": false,
+  "tableTop": 338,
+  "nextTop": 246,
+  "windowHeight": 815,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Next",
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "notes": [
+   "This is a made-up planet, not a real place. Everything on it, and every number in the table, belongs to the mo",
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "These hold water in the real world too, but this model does not count them."
+  ],
+  "nextDisabled": false
+ },
+ {
+  "shot": "made_up-420-2-read-before",
+  "headings": [
+   "Where the water is",
+   "Read the volumes and flows"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Nothing is picked. Click the planet, or choose from the list under it.",
+  "madeUpNote": true,
+  "arrowsNote": false,
+  "tableTop": 492,
+  "nextTop": 400,
+  "windowHeight": 815,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Back",
+   "Atmosphere",
+   "Where does it go?",
+   "Liquid ocean",
+   "Where does it go?",
+   "Rivers",
+   "Where does it go?",
+   "Lakes and lake ice",
+   "Where does it go?",
+   "Glaciers and ice sheets"
+  ],
+  "notes": [
+   "This is a made-up planet, not a real place. Everything on it, and every number in the table, belongs to the mo",
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "Open the list for a reservoir that has water leaving it to continue."
+  ],
+  "nextDisabled": true
+ },
+ {
+  "shot": "made_up-420-2-read",
+  "headings": [
+   "Where the water is",
+   "Read the volumes and flows"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Nothing is picked. Click the planet, or choose from the list under it.",
+  "madeUpNote": true,
+  "arrowsNote": true,
+  "tableTop": 547,
+  "nextTop": 455,
+  "windowHeight": 815,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Back",
+   "Next",
+   "Atmosphere",
+   "Where does it go?",
+   "Liquid ocean",
+   "Where does it go?",
+   "Rivers",
+   "Where does it go?",
+   "Lakes and lake ice",
+   "Where does it go?"
+  ],
+  "notes": [
+   "This is a made-up planet, not a real place. Everything on it, and every number in the table, belongs to the mo",
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Gold arrows show where the water of the row you opened last goes, thicker for a bigger share. They join kinds ",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan"
+  ],
+  "nextDisabled": false
+ },
+ {
+  "shot": "made_up-420-2-read-rivers",
+  "headings": [
+   "Where the water is",
+   "Read the volumes and flows"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Rivers: the 30 largest are lit on the planet, thicker where they carry more water. Click one to see how much it carries. Where the water leaving it goes: Flows ",
+  "madeUpNote": true,
+  "arrowsNote": true,
+  "tableTop": 595,
+  "nextTop": 503,
+  "windowHeight": 815,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Back",
+   "Next",
+   "Atmosphere",
+   "Where does it go?",
+   "Liquid ocean",
+   "Where does it go?",
+   "Rivers",
+   "Where does it go?",
+   "Lakes and lake ice",
+   "Where does it go?"
+  ],
+  "notes": [
+   "This is a made-up planet, not a real place. Everything on it, and every number in the table, belongs to the mo",
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Gold arrows show where the water of the row you opened last goes, thicker for a bigger share. They join kinds ",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan"
+  ],
+  "nextDisabled": false
+ },
+ {
+  "shot": "made_up-420-2-read-ice",
+  "headings": [
+   "Where the water is",
+   "Read the volumes and flows"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Glaciers and ice sheets: 17.2 million km\u00b2, 1,400 m thick on average and up to 3,800 m. Where the water leaving it goes: Melts at the surface (70%); Breaks off a",
+  "madeUpNote": true,
+  "arrowsNote": true,
+  "tableTop": 595,
+  "nextTop": 503,
+  "windowHeight": 815,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Back",
+   "Next",
+   "Atmosphere",
+   "Where does it go?",
+   "Liquid ocean",
+   "Where does it go?",
+   "Rivers",
+   "Where does it go?",
+   "Lakes and lake ice",
+   "Where does it go?"
+  ],
+  "notes": [
+   "This is a made-up planet, not a real place. Everything on it, and every number in the table, belongs to the mo",
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Gold arrows show where the water of the row you opened last goes, thicker for a bigger share. They join kinds ",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan"
+  ],
+  "nextDisabled": false
+ },
+ {
+  "shot": "made_up-420-2-read-planet-rivers",
+  "headings": [
+   "Where the water is",
+   "Read the volumes and flows"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Rivers: the 30 largest are lit on the planet, thicker where they carry more water. Click one to see how much it carries. Where the water leaving it goes: Flows ",
+  "madeUpNote": true,
+  "arrowsNote": true,
+  "tableTop": 1093,
+  "nextTop": 1001,
+  "windowHeight": 815,
+  "scrollsSideways": false,
+  "rows": [
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets",
+   "Atmosphere",
+   "Liquid ocean"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Back",
+   "Next",
+   "Rivers",
+   "Where does it go?",
+   "Lakes and lake ice",
+   "Where does it go?",
+   "Glaciers and ice sheets",
+   "Where does it go?",
+   "Atmosphere",
+   "Where does it go?"
+  ],
+  "notes": [
+   "This is a made-up planet, not a real place. Everything on it, and every number in the table, belongs to the mo",
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Gold arrows show where the water of the row you opened last goes, thicker for a bigger share. They join kinds ",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan"
+  ],
+  "nextDisabled": false
+ },
+ {
+  "shot": "made_up-420-2-read-planet-lakes",
+  "headings": [
+   "Where the water is",
+   "Read the volumes and flows"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Lakes: the 107 largest are lit on the planet. Together with the smaller ones they hold about 1,300,000 km\u00b3 of water. Where the water leaving it goes: Evaporates",
+  "madeUpNote": true,
+  "arrowsNote": true,
+  "tableTop": 1093,
+  "nextTop": 1001,
+  "windowHeight": 815,
+  "scrollsSideways": false,
+  "rows": [
+   "Lakes and lake ice",
+   "Glaciers and ice sheets",
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Back",
+   "Next",
+   "Lakes and lake ice",
+   "Where does it go?",
+   "Glaciers and ice sheets",
+   "Where does it go?",
+   "Atmosphere",
+   "Where does it go?",
+   "Liquid ocean",
+   "Where does it go?"
+  ],
+  "notes": [
+   "This is a made-up planet, not a real place. Everything on it, and every number in the table, belongs to the mo",
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Gold arrows show where the water of the row you opened last goes, thicker for a bigger share. They join kinds ",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan"
+  ],
+  "nextDisabled": false
+ },
+ {
+  "shot": "made_up-420-3-calculate",
+  "headings": [
+   "Where the water is",
+   "Estimate how long water stays"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Lakes: the 107 largest are lit on the planet. Together with the smaller ones they hold about 1,300,000 km\u00b3 of water. Where the water leaving it goes: Evaporates",
+  "madeUpNote": true,
+  "arrowsNote": true,
+  "tableTop": 615,
+  "nextTop": 523,
+  "windowHeight": 815,
+  "scrollsSideways": false,
+  "rows": [
+   "Lakes and lake ice",
+   "Glaciers and ice sheets",
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Back",
+   "Next",
+   "Lakes and lake ice",
+   "Where does it go?",
+   "Glaciers and ice sheets",
+   "Where does it go?",
+   "Atmosphere",
+   "Where does it go?",
+   "Liquid ocean",
+   "Where does it go?"
+  ],
+  "notes": [
+   "This is a made-up planet, not a real place. Everything on it, and every number in the table, belongs to the mo",
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Gold arrows show where the water of the row you opened last goes, thicker for a bigger share. They join kinds ",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan"
+  ],
+  "nextDisabled": false,
+  "estimateBoxes": 3
+ },
+ {
+  "shot": "made_up-420-4-change",
+  "headings": [
+   "Where the water is",
+   "Change the climate"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Lakes: the 107 largest are lit on the planet. Together with the smaller ones they hold about 1,300,000 km\u00b3 of water. Where the water leaving it goes: Evaporates",
+  "madeUpNote": true,
+  "arrowsNote": true,
+  "tableTop": 597,
+  "nextTop": 505,
+  "windowHeight": 815,
+  "scrollsSideways": false,
+  "rows": [
+   "Lakes and lake ice",
+   "Glaciers and ice sheets",
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "What is this?",
+   "Less than 5%",
+   "5% to 10%",
+   "10% to 25%",
+   "25% or more",
+   "Back",
+   "Next",
+   "Lakes and lake ice",
+   "Where does it go?",
+   "Glaciers and ice sheets"
+  ],
+  "notes": [
+   "This is a made-up planet, not a real place. Everything on it, and every number in the table, belongs to the mo",
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Gold arrows show where the water of the row you opened last goes, thicker for a bigger share. They join kinds ",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan"
+  ],
+  "nextDisabled": false
+ },
+ {
+  "shot": "made_up-420-5-found",
+  "headings": [
+   "Where the water is",
+   "What you found"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Lakes: the 107 largest are lit on the planet. Together with the smaller ones they hold about 1,300,000 km\u00b3 of water. Where the water leaving it goes: Evaporates",
+  "madeUpNote": true,
+  "arrowsNote": true,
+  "tableTop": 479,
+  "nextTop": 387,
+  "windowHeight": 815,
+  "scrollsSideways": false,
+  "rows": [
+   "Lakes and lake ice",
+   "Glaciers and ice sheets",
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Back",
+   "Next",
+   "Lakes and lake ice",
+   "Where does it go?",
+   "Glaciers and ice sheets",
+   "Where does it go?",
+   "Atmosphere",
+   "Where does it go?",
+   "Liquid ocean",
+   "Where does it go?"
+  ],
+  "notes": [
+   "This is a made-up planet, not a real place. Everything on it, and every number in the table, belongs to the mo",
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Gold arrows show where the water of the row you opened last goes, thicker for a bigger share. They join kinds ",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan"
+  ],
+  "nextDisabled": false
+ },
+ {
+  "shot": "made_up-420-6-explore",
+  "headings": [
+   "Where the water is",
+   "Explore"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Lakes: the 107 largest are lit on the planet. Together with the smaller ones they hold about 1,300,000 km\u00b3 of water. Where the water leaving it goes: Evaporates",
+  "madeUpNote": true,
+  "arrowsNote": true,
+  "tableTop": 479,
+  "nextTop": null,
+  "windowHeight": 815,
+  "scrollsSideways": false,
+  "rows": [
+   "Lakes and lake ice",
+   "Glaciers and ice sheets",
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "What is this?",
+   "Back",
+   "Done",
+   "Lakes and lake ice",
+   "Where does it go?",
+   "Glaciers and ice sheets",
+   "Where does it go?",
+   "Atmosphere",
+   "Where does it go?",
+   "Liquid ocean"
+  ],
+  "notes": [
+   "This is a made-up planet, not a real place. Everything on it, and every number in the table, belongs to the mo",
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Gold arrows show where the water of the row you opened last goes, thicker for a bigger share. They join kinds ",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan"
+  ],
+  "nextDisabled": null
+ },
+ {
+  "shot": "made_up-420-6-explore-minus4",
+  "headings": [
+   "Where the water is",
+   "Explore"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Lakes: the 107 largest are lit on the planet. Together with the smaller ones they hold about 1,300,000 km\u00b3 of water. Where the water leaving it goes: Evaporates",
+  "madeUpNote": true,
+  "arrowsNote": true,
+  "tableTop": 479,
+  "nextTop": null,
+  "windowHeight": 815,
+  "scrollsSideways": false,
+  "rows": [
+   "Lakes and lake ice",
+   "Glaciers and ice sheets",
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "What is this?",
+   "Back",
+   "Done",
+   "Lakes and lake ice",
+   "Where does it go?",
+   "Glaciers and ice sheets",
+   "Where does it go?",
+   "Atmosphere",
+   "Where does it go?",
+   "Liquid ocean"
+  ],
+  "notes": [
+   "This is a made-up planet, not a real place. Everything on it, and every number in the table, belongs to the mo",
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Gold arrows show where the water of the row you opened last goes, thicker for a bigger share. They join kinds ",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan"
+  ],
+  "nextDisabled": null
+ },
+ {
+  "shot": "made_up-420-6-rivers-minus4",
+  "headings": [
+   "Where the water is",
+   "Explore"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Rivers: the 30 largest are lit on the planet, thicker where they carry more water. Click one to see how much it carries. Where the water leaving it goes: Flows ",
+  "madeUpNote": true,
+  "arrowsNote": true,
+  "tableTop": 1231,
+  "nextTop": null,
+  "windowHeight": 815,
+  "scrollsSideways": false,
+  "rows": [
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets",
+   "Atmosphere",
+   "Liquid ocean"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "What is this?",
+   "Back",
+   "Done",
+   "Rivers",
+   "Where does it go?",
+   "Lakes and lake ice",
+   "Where does it go?",
+   "Glaciers and ice sheets",
+   "Where does it go?",
+   "Atmosphere"
+  ],
+  "notes": [
+   "This is a made-up planet, not a real place. Everything on it, and every number in the table, belongs to the mo",
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Not every river grows when the sunlight does, although all the rivers together carry more water. Some rivers f",
+   "Gold arrows show where the water of the row you opened last goes, thicker for a bigger share. They join kinds "
+  ],
+  "nextDisabled": null
+ },
+ {
+  "shot": "made_up-420-6-rivers-today",
+  "headings": [
+   "Where the water is",
+   "Explore"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Rivers: the 30 largest are lit on the planet, thicker where they carry more water. Click one to see how much it carries. Where the water leaving it goes: Flows ",
+  "madeUpNote": true,
+  "arrowsNote": true,
+  "tableTop": 1231,
+  "nextTop": null,
+  "windowHeight": 815,
+  "scrollsSideways": false,
+  "rows": [
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets",
+   "Atmosphere",
+   "Liquid ocean"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "What is this?",
+   "Back",
+   "Done",
+   "Rivers",
+   "Where does it go?",
+   "Lakes and lake ice",
+   "Where does it go?",
+   "Glaciers and ice sheets",
+   "Where does it go?",
+   "Atmosphere"
+  ],
+  "notes": [
+   "This is a made-up planet, not a real place. Everything on it, and every number in the table, belongs to the mo",
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Not every river grows when the sunlight does, although all the rivers together carry more water. Some rivers f",
+   "Gold arrows show where the water of the row you opened last goes, thicker for a bigger share. They join kinds "
+  ],
+  "nextDisabled": null
+ },
+ {
+  "shot": "made_up-420-6-rivers-plus4",
+  "headings": [
+   "Where the water is",
+   "Explore"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "Rivers: the 30 largest are lit on the planet, thicker where they carry more water. Click one to see how much it carries. Where the water leaving it goes: Flows ",
+  "madeUpNote": true,
+  "arrowsNote": true,
+  "tableTop": 1231,
+  "nextTop": null,
+  "windowHeight": 815,
+  "scrollsSideways": false,
+  "rows": [
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets",
+   "Atmosphere",
+   "Liquid ocean"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "What is this?",
+   "Back",
+   "Done",
+   "Rivers",
+   "Where does it go?",
+   "Lakes and lake ice",
+   "Where does it go?",
+   "Glaciers and ice sheets",
+   "Where does it go?",
+   "Atmosphere"
+  ],
+  "notes": [
+   "This is a made-up planet, not a real place. Everything on it, and every number in the table, belongs to the mo",
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Not every river grows when the sunlight does, although all the rivers together carry more water. Some rivers f",
+   "Gold arrows show where the water of the row you opened last goes, thicker for a bigger share. They join kinds "
+  ],
+  "nextDisabled": null
+ }
+]

@@ -11,6 +11,7 @@ class RemapClass(str, Enum):
     INTENSIVE = "intensive"
     CATEGORICAL = "categorical"
     BOOLEAN_PROVENANCE = "boolean_provenance"
+    BITSET = "bitset"
     COUNTDOWN = "countdown"
     CLOCK = "clock"
     HISTORY = "history"
@@ -68,6 +69,11 @@ SURFACE_FIELDS: dict[str, SurfaceField] = {
     "silt_depth": _field(float, 0.0, RemapClass.EXTENSIVE),
     "is_volcano": _field(bool, False, RemapClass.BOOLEAN_PROVENANCE),
     "volcano_active_years_remaining": _field(float, 0.0, RemapClass.COUNTDOWN),
+    # Display-only provenance for continental arc and hotspot-tail volcanoes (#1316).
+    # Never read by volcanism or rift_damage so physical relief and rifting stay unchanged.
+    "volcano_marker": _field(bool, False, RemapClass.BOOLEAN_PROVENANCE),
+    # Independent producer observations union on many-to-one transfers (#1415).
+    "volcano_sources": _field(np.uint8, 0, RemapClass.BITSET),
     # Mantle plume heating for RFC 0010's craton weakening (RFC 0007, plumes.py):
     # time left on plume weakening, in Myr. Counted down by plumes.apply, not by
     # the remap machinery -- COUNTDOWN only governs refinement/coarsening here.

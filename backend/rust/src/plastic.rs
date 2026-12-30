@@ -4,8 +4,8 @@ use rayon::prelude::*;
 
 use crate::climate::{
     clip_min, compensated_dot, floating_water_depth_scalar, is_grounded_scalar, node_rates_scalar,
-    NeumaierSum, FLOTATION_RATIO, GLACIER_MAX_DEPTH_M, ICE_FLOTATION_PASSES,
-    ICE_ROOT_MAX_ITERATIONS, ICE_ROOT_TOLERANCE_M,
+    NeumaierSum, FLOTATION_RATIO, GLACIER_MAX_DEPTH_M, GLACIER_MAX_GROUNDING_WATER_DEPTH_M,
+    ICE_FLOTATION_PASSES, ICE_ROOT_MAX_ITERATIONS, ICE_ROOT_TOLERANCE_M,
 };
 use crate::distance::IndexedHeap;
 
@@ -29,6 +29,8 @@ pub struct LocalDomain {
     pub bed_frozen_snow: Option<Vec<f64>>,
     pub bare_acc: Vec<f64>,
     pub bare_sm: Vec<f64>,
+    pub ice_contrast: f64,
+    pub snow_contrast: f64,
     pub has_wall: bool,
     pub phi_min: f64,
     pub phi_max: f64,
@@ -118,6 +120,52 @@ fn upwind(s_up: f64, b_up: f64, b_i: f64, c_i: f64, step_m: f64) -> f64 {
     s.max(b_i)
 }
 
+/// Effective `(bed_m, flotation_h_m)` at a marine margin (#1451).
+///
+/// When a wall edge leads into connected ocean deeper than
+/// `GLACIER_MAX_GROUNDING_WATER_DEPTH_M`, clamp the interpolated bed to the
+/// shelf-depth floor before deriving flotation thickness so an excluded abyssal
+/// neighbour cannot seed a ~4.5 km grounded ice wall.
+#[inline]
+pub(crate) fn bounded_marine_margin(
+    raw_b_m: f64,
+    sea_level: f64,
+    wet: bool,
+    deep_ocean_wall: bool,
+) -> (f64, f64) {
+    let b_m = if deep_ocean_wall {
+        raw_b_m.max(sea_level - GLACIER_MAX_GROUNDING_WATER_DEPTH_M)
+    } else {
+        raw_b_m
+    };
+    let h_m = if wet {
+        FLOTATION_RATIO * (sea_level - b_m).max(0.0)
+    } else {
+        0.0
+    };
+    (b_m, h_m)
+}
+
+/// Half-edge plastic thickness bound for a member edge facing excluded connected ocean (#1451).
+///
+/// Steep/high islands can yield a bound of 0 m, calving their positive balance every substep
+/// (e.g. bed ≥ ~1,600 m at 100 kPa yield stress and 100 km edge, or ≥ ~1,200 m at 62 km edge;
+/// softer beds lower the threshold further).
+#[inline]
+pub fn coastal_half_edge_max_depth(
+    member_bed: f64,
+    nbr_bed: f64,
+    member_c: f64,
+    edge_length_m: f64,
+    sea_level: f64,
+) -> f64 {
+    let raw_b_m = 0.5 * (member_bed + nbr_bed);
+    let deep_ocean_wall = sea_level - nbr_bed > GLACIER_MAX_GROUNDING_WATER_DEPTH_M;
+    let (b_m, h_m) = bounded_marine_margin(raw_b_m, sea_level, true, deep_ocean_wall);
+    let surf = upwind(b_m + h_m, b_m, member_bed, member_c, 0.5 * edge_length_m);
+    (surf - member_bed).clamp(0.0, GLACIER_MAX_DEPTH_M)
+}
+
 #[inline]
 fn margin_point(
     dom: &LocalDomain,
@@ -149,13 +197,16 @@ fn margin_point(
     if t > cap {
         t = cap;
     }
-    let b_m = dom.bed[i] + t * (dom.nbr_bed[e] - dom.bed[i]);
     let wet = dom.nbr_ocean[e] || dom.ocean[i];
-    let h_m = if wet {
-        FLOTATION_RATIO * (sea_level - b_m).max(0.0)
-    } else {
-        0.0
-    };
+    let deep_ocean_wall = j < 0
+        && dom.nbr_ocean[e]
+        && sea_level - dom.nbr_bed[e] > GLACIER_MAX_GROUNDING_WATER_DEPTH_M;
+    // For a deep-ocean wall, evaluate the effective margin bed at the wall midpoint (t = 0.5)
+    // rather than interpolating linearly down a steep cliff: keeping (b_m, h_m) constant in t
+    // guarantees `upwind` is monotone nondecreasing in t for every bed elevation (#1451).
+    let t_bed = if deep_ocean_wall { 0.5 } else { t };
+    let raw_b_m = dom.bed[i] + t_bed * (dom.nbr_bed[e] - dom.bed[i]);
+    let (b_m, h_m) = bounded_marine_margin(raw_b_m, sea_level, wet, deep_ocean_wall);
     (t, b_m, h_m)
 }
 
@@ -288,17 +339,85 @@ fn plastic_sweep(
     (depth, cover)
 }
 
-fn build_shape(dom: &LocalDomain, d: f64, sea_level_m: f64, scratch: &mut SweepScratch) -> IceShape {
+/// Opt-in approximation knobs for `solve_plastic_body_with_config` (#1263).
+/// Defaults reproduce the exact production solver bit-for-bit.
+#[derive(Clone, Copy)]
+pub struct PlasticSolverConfig {
+    pub root_tolerance_m: f64,
+    pub trial_flotation_passes: usize,
+    pub predictor_tol: Option<f64>,
+    pub monotone_flotation: bool,
+}
+
+impl Default for PlasticSolverConfig {
+    fn default() -> Self {
+        Self {
+            root_tolerance_m: ICE_ROOT_TOLERANCE_M,
+            trial_flotation_passes: ICE_FLOTATION_PASSES,
+            predictor_tol: None,
+            monotone_flotation: false,
+        }
+    }
+}
+
+/// Previous-substep linearisation state for one plastic body (#1263).
+/// Slopes `(dv_dd, db_dd)` are only updated from two evaluations on the same substep's domain.
+#[derive(Clone, Copy)]
+pub struct BodyPredictor {
+    pub d_prev: f64,
+    pub v_prev: f64,
+    pub b_prev: f64,
+    pub dv_dd: f64,
+    pub db_dd: f64,
+}
+
+#[derive(Clone, Copy, Default)]
+pub struct PlasticSolveStats {
+    pub builds: usize,
+    pub flotation_passes: usize,
+    pub pred_hits: usize,
+    pub secant_hits: usize,
+    pub fallbacks: usize,
+}
+
+pub struct PlasticBodyResult {
+    pub shape: IceShape,
+    pub acc: f64,
+    pub sm: f64,
+    pub bm: f64,
+    pub excess: f64,
+    pub saturated: bool,
+    pub next_predictor: Option<BodyPredictor>,
+    pub stats: PlasticSolveStats,
+}
+
+fn build_shape(
+    dom: &LocalDomain,
+    d: f64,
+    sea_level_m: f64,
+    max_flotation_passes: usize,
+    pre_dropped: Option<&[bool]>,
+    scratch: &mut SweepScratch,
+) -> (IceShape, bool, usize, Vec<bool>) {
     let n = dom.nodes.len();
     scratch.phi.copy_from_slice(&dom.phi);
     for i in 0..n {
-        scratch.active[i] = dom.phi[i] <= d;
+        let act = dom.phi[i] <= d;
+        if act && pre_dropped.is_some_and(|pd| pd[i]) {
+            scratch.active[i] = false;
+            scratch.phi[i] = f64::NEG_INFINITY;
+        } else {
+            scratch.active[i] = act;
+        }
     }
 
     let mut depth = Vec::new();
     let mut cover = Vec::new();
+    let mut converged = false;
+    let mut passes = 0_usize;
 
-    for attempt in 0..=ICE_FLOTATION_PASSES {
+    for attempt in 0..=max_flotation_passes {
+        passes += 1;
         let (mut dep, mut cov) = plastic_sweep(dom, sea_level_m, d, GLACIER_MAX_DEPTH_M, scratch);
         let mut any_floating = false;
         for i in 0..n {
@@ -308,7 +427,7 @@ fn build_shape(dom: &LocalDomain, d: f64, sea_level_m: f64, scratch: &mut SweepS
             {
                 any_floating = true;
                 scratch.active[i] = false;
-                if attempt < ICE_FLOTATION_PASSES {
+                if attempt < max_flotation_passes {
                     scratch.phi[i] = f64::NEG_INFINITY;
                 } else {
                     dep[i] = 0.0;
@@ -319,11 +438,19 @@ fn build_shape(dom: &LocalDomain, d: f64, sea_level_m: f64, scratch: &mut SweepS
         depth = dep;
         cover = cov;
         if !any_floating {
+            converged = true;
             break;
         }
     }
 
     let active = scratch.active.clone();
+    let dropped_floating = if converged {
+        (0..n)
+            .map(|i| dom.phi[i] <= d && scratch.phi[i] == f64::NEG_INFINITY)
+            .collect()
+    } else {
+        Vec::new()
+    };
     let mut thickness = vec![0.0_f64; n];
     let mut rate_acc = Vec::with_capacity(n);
     let mut rate_sm = Vec::with_capacity(n);
@@ -356,6 +483,8 @@ fn build_shape(dom: &LocalDomain, d: f64, sea_level_m: f64, scratch: &mut SweepS
                 dom.precip[i],
                 fric,
                 bfs,
+                dom.ice_contrast,
+                dom.snow_contrast,
             );
             rate_acc.push(acc);
             rate_sm.push(sm);
@@ -363,37 +492,82 @@ fn build_shape(dom: &LocalDomain, d: f64, sea_level_m: f64, scratch: &mut SweepS
         }
     }
     let volume = compensated_dot(&depth, &dom.area);
+    let exact_flotation = converged || max_flotation_passes >= ICE_FLOTATION_PASSES;
 
-    IceShape {
-        d,
-        active,
-        thickness,
-        depth,
-        cover,
-        volume,
-        rate_acc,
-        rate_sm,
-        rate_bm,
-    }
+    (
+        IceShape {
+            d,
+            active,
+            thickness,
+            depth,
+            cover,
+            volume,
+            rate_acc,
+            rate_sm,
+            rate_bm,
+        },
+        exact_flotation,
+        passes,
+        dropped_floating,
+    )
 }
 
 struct ShapeCache<'a> {
     dom: &'a LocalDomain,
     sea_level_m: f64,
+    trial_flotation_passes: usize,
+    monotone_flotation: bool,
     scratch: SweepScratch,
     map: HashMap<u64, usize>,
     shapes: Vec<IceShape>,
+    exact_flotation: Vec<bool>,
+    dropped_masks: Vec<Vec<bool>>,
+    builds: usize,
+    flotation_passes: usize,
 }
 
 impl<'a> ShapeCache<'a> {
-    fn new(dom: &'a LocalDomain, sea_level_m: f64) -> Self {
+    fn new(
+        dom: &'a LocalDomain,
+        sea_level_m: f64,
+        trial_flotation_passes: usize,
+        monotone_flotation: bool,
+    ) -> Self {
         Self {
             dom,
             sea_level_m,
+            trial_flotation_passes,
+            monotone_flotation,
             scratch: SweepScratch::new(dom.nodes.len()),
             map: HashMap::with_capacity(24),
             shapes: Vec::with_capacity(24),
+            exact_flotation: Vec::with_capacity(24),
+            dropped_masks: Vec::with_capacity(24),
+            builds: 0,
+            flotation_passes: 0,
         }
+    }
+
+    /// Find the tightest already-converged `d_hi >= d` dropped-floating mask.
+    /// Because `plastic_sweep` is monotone in `d`, any node with `dom.phi[i] <= d` that
+    /// floated off at `d_hi >= d` is guaranteed to float at `d` (#1263).
+    fn pre_dropped_for(&self, d: f64) -> Option<usize> {
+        if !self.monotone_flotation {
+            return None;
+        }
+        let mut best_idx: Option<usize> = None;
+        let mut best_d = f64::INFINITY;
+        for (idx, mask) in self.dropped_masks.iter().enumerate() {
+            if mask.is_empty() {
+                continue;
+            }
+            let dh = self.shapes[idx].d;
+            if dh >= d && dh < best_d {
+                best_d = dh;
+                best_idx = Some(idx);
+            }
+        }
+        best_idx
     }
 
     fn get(&mut self, d: f64) -> &IceShape {
@@ -401,11 +575,108 @@ impl<'a> ShapeCache<'a> {
         if let Some(&idx) = self.map.get(&key) {
             return &self.shapes[idx];
         }
-        let s = build_shape(self.dom, d, self.sea_level_m, &mut self.scratch);
+        let pd_idx = self.pre_dropped_for(d);
+        let pd_slice = pd_idx.map(|i| self.dropped_masks[i].as_slice());
+        let (s, exact, passes, dropped) = build_shape(
+            self.dom,
+            d,
+            self.sea_level_m,
+            self.trial_flotation_passes,
+            pd_slice,
+            &mut self.scratch,
+        );
+        self.builds += 1;
+        self.flotation_passes += passes;
         let idx = self.shapes.len();
         self.shapes.push(s);
+        self.exact_flotation.push(exact);
+        self.dropped_masks.push(dropped);
         self.map.insert(key, idx);
         &self.shapes[idx]
+    }
+
+    /// Return a shape guaranteed to have full `ICE_FLOTATION_PASSES` grounding (#1263).
+    fn get_exact(&mut self, d: f64) -> &IceShape {
+        let key = d.to_bits();
+        if let Some(&idx) = self.map.get(&key) {
+            if self.exact_flotation[idx] {
+                return &self.shapes[idx];
+            }
+            let pd_idx = self.pre_dropped_for(d);
+            let pd_slice = pd_idx.map(|i| self.dropped_masks[i].as_slice());
+            let (s, _, passes, dropped) = build_shape(
+                self.dom,
+                d,
+                self.sea_level_m,
+                ICE_FLOTATION_PASSES,
+                pd_slice,
+                &mut self.scratch,
+            );
+            self.builds += 1;
+            self.flotation_passes += passes;
+            self.shapes[idx] = s;
+            self.exact_flotation[idx] = true;
+            self.dropped_masks[idx] = dropped;
+            return &self.shapes[idx];
+        }
+        let pd_idx = self.pre_dropped_for(d);
+        let pd_slice = pd_idx.map(|i| self.dropped_masks[i].as_slice());
+        let (s, _, passes, dropped) = build_shape(
+            self.dom,
+            d,
+            self.sea_level_m,
+            ICE_FLOTATION_PASSES,
+            pd_slice,
+            &mut self.scratch,
+        );
+        self.builds += 1;
+        self.flotation_passes += passes;
+        let idx = self.shapes.len();
+        self.shapes.push(s);
+        self.exact_flotation.push(true);
+        self.dropped_masks.push(dropped);
+        self.map.insert(key, idx);
+        &self.shapes[idx]
+    }
+
+    /// Estimate `(dV/dd, dB/dd)` from two distinct shapes already evaluated on this substep.
+    fn extract_slopes(&self, d_center: f64) -> Option<(f64, f64)> {
+        if self.shapes.len() < 2 {
+            return None;
+        }
+        let mut order: Vec<usize> = (0..self.shapes.len()).collect();
+        order.sort_by(|&a, &b| {
+            (self.shapes[a].d - d_center)
+                .abs()
+                .total_cmp(&(self.shapes[b].d - d_center).abs())
+        });
+        let i0 = order[0];
+        let s0 = &self.shapes[i0];
+        // Prefer a partner at least 10 m away (avoiding finite-difference cancellation),
+        // falling back to >= 1 m if all probes were tighter.
+        let partner = order[1..]
+            .iter()
+            .copied()
+            .find(|&j| (self.shapes[j].d - s0.d).abs() >= 10.0)
+            .or_else(|| {
+                order[1..]
+                    .iter()
+                    .copied()
+                    .find(|&j| (self.shapes[j].d - s0.d).abs() >= 1.0)
+            })?;
+        let s1 = &self.shapes[partner];
+        let dd = s1.d - s0.d;
+        let dv_dd = (s1.volume - s0.volume) / dd;
+        if !(dv_dd > 0.0 && dv_dd.is_finite()) {
+            return None;
+        }
+        let (a0, sm0, bm0) = s0.budget_rates(self.dom);
+        let (a1, sm1, bm1) = s1.budget_rates(self.dom);
+        let db_dd = ((a1 - sm1 - bm1) - (a0 - sm0 - bm0)) / dd;
+        if !db_dd.is_finite() {
+            return None;
+        }
+        Some((dv_dd, db_dd))
     }
 }
 
@@ -550,77 +821,18 @@ fn bracketed_root<F: FnMut(f64) -> f64>(
     (lo, hi)
 }
 
-pub fn solve_plastic_body(
+fn finalize_plastic_shape(
     dom: &LocalDomain,
+    mut final_shape: IceShape,
     opening_m3: f64,
     dt_myr: f64,
-    sea_level_m: f64,
-    step_m: f64,
-    extent_hint: Option<f64>,
-) -> (IceShape, f64, f64, f64, f64, bool) {
-    let mut cache = ShapeCache::new(dom, sea_level_m);
-    let d_min = dom.phi_min - 1.0;
-    let d_max = (dom.phi_max - if dom.has_wall { 0.0 } else { 1.0 }).max(d_min);
-    let d0 = volume_extent(&mut cache, opening_m3, d_min, d_max, step_m, extent_hint);
-
-    let eval_f = |cache: &mut ShapeCache<'_>, d: f64| -> f64 {
-        let s = cache.get(d);
-        let (acc, sm, bm) = s.budget_rates(dom);
-        s.volume - opening_m3 - dt_myr * (acc - sm - bm)
-    };
-
-    let f0 = eval_f(&mut cache, d0);
-    let mut saturated = false;
-    let mut lo;
-    let mut hi;
-    let mut f_lo;
-    let mut f_hi;
-
-    if f0 <= 0.0 {
-        lo = d0;
-        f_lo = f0;
-        loop {
-            hi = (lo + step_m).min(d_max);
-            f_hi = eval_f(&mut cache, hi);
-            if f_hi > 0.0 {
-                break;
-            }
-            lo = hi;
-            f_lo = f_hi;
-            if hi >= d_max {
-                saturated = true;
-                break;
-            }
-        }
-    } else {
-        hi = d0;
-        f_hi = f0;
-        loop {
-            lo = (hi - step_m).max(d_min);
-            f_lo = eval_f(&mut cache, lo);
-            if f_lo <= 0.0 {
-                break;
-            }
-            hi = lo;
-            f_hi = f_lo;
-        }
-    }
-
-    let mut final_shape = if saturated {
-        cache.get(d_max).clone()
-    } else {
-        (lo, hi) = bracketed_root(|x| eval_f(&mut cache, x), lo, hi, f_lo, f_hi, ICE_ROOT_TOLERANCE_M);
-        let flo_final = eval_f(&mut cache, lo);
-        let fhi_final = eval_f(&mut cache, hi);
-        let lo_vol = cache.get(lo).volume;
-        if lo_vol <= 0.0 || fhi_final.abs() < flo_final.abs() {
-            cache.get(hi).clone()
-        } else {
-            cache.get(lo).clone()
-        }
-    };
-
+    saturated: bool,
+    slopes: Option<(f64, f64)>,
+    stats: PlasticSolveStats,
+) -> PlasticBodyResult {
     let (r_acc, r_sm, r_bm) = final_shape.budget_rates(dom);
+    let net_b = r_acc - r_sm - r_bm;
+    let unscaled_v = final_shape.volume;
     let acc = dt_myr * r_acc;
     let mut sm = dt_myr * r_sm;
     let mut bm = dt_myr * r_bm;
@@ -641,8 +853,334 @@ pub fn solve_plastic_body(
         let factor = target / final_shape.volume;
         final_shape = final_shape.scaled(factor);
     }
+    let next_predictor = if !saturated && unscaled_v > 0.0 {
+        slopes.map(|(dv_dd, db_dd)| BodyPredictor {
+            d_prev: final_shape.d,
+            v_prev: unscaled_v,
+            b_prev: net_b,
+            dv_dd,
+            db_dd,
+        })
+    } else {
+        None
+    };
+    PlasticBodyResult {
+        shape: final_shape,
+        acc,
+        sm,
+        bm,
+        excess,
+        saturated,
+        next_predictor,
+        stats,
+    }
+}
 
-    (final_shape, acc, sm, bm, excess, saturated)
+enum PredictorOutcome {
+    Accepted {
+        shape: IceShape,
+        slopes: (f64, f64),
+        is_secant: bool,
+    },
+    Bracketed {
+        lo: f64,
+        hi: f64,
+        f_lo: f64,
+        f_hi: f64,
+    },
+    Fallback,
+}
+
+#[allow(clippy::too_many_arguments)]
+fn try_predictor_corrector(
+    cache: &mut ShapeCache<'_>,
+    dom: &LocalDomain,
+    opening_m3: f64,
+    dt_myr: f64,
+    step_m: f64,
+    d_min: f64,
+    d_max: f64,
+    eps: f64,
+    margin_tol_m: f64,
+    pred: BodyPredictor,
+) -> PredictorOutcome {
+    let denom = pred.dv_dd - dt_myr * pred.db_dd;
+    if !(pred.dv_dd > 0.0 && denom > 0.0 && denom.is_finite()) {
+        return PredictorOutcome::Fallback;
+    }
+    let eval_exact = |cache: &mut ShapeCache<'_>, d: f64| -> (f64, f64, f64, f64) {
+        let s = cache.get_exact(d);
+        let (a, sm, bm) = s.budget_rates(dom);
+        let b = a - sm - bm;
+        let t = opening_m3 + dt_myr * b;
+        (s.volume, b, s.volume - t, t)
+    };
+    let accepts = |d: f64, v: f64, t: f64, f: f64, slope: f64| -> bool {
+        let rel = f.abs() / v.max(t).max(1.0);
+        let est_dd = (f / slope).abs();
+        (d - pred.d_prev).abs() < step_m
+            && d > d_min
+            && d < d_max
+            && v > 0.0
+            && t > 0.0
+            && rel <= eps
+            && est_dd <= margin_tol_m
+    };
+
+    let delta1 = (opening_m3 + dt_myr * pred.b_prev - pred.v_prev) / denom;
+    let clamped1 = !delta1.is_finite() || delta1.abs() >= step_m;
+    let d1 = if delta1.is_finite() {
+        (pred.d_prev + delta1.clamp(-step_m, step_m)).clamp(d_min, d_max)
+    } else {
+        pred.d_prev.clamp(d_min, d_max)
+    };
+    let (v1, b1, f1, t1) = eval_exact(cache, d1);
+    let v_lin1 = pred.v_prev + pred.dv_dd * (d1 - pred.d_prev);
+    let geom_jump = (v1 - v_lin1).abs() / v1.max(1.0) > 0.05;
+    if !clamped1 && !geom_jump && accepts(d1, v1, t1, f1, denom) {
+        return PredictorOutcome::Accepted {
+            shape: cache.get_exact(d1).clone(),
+            slopes: (pred.dv_dd, pred.db_dd),
+            is_secant: false,
+        };
+    }
+
+    let step2 = -f1 / denom;
+    if !step2.is_finite() {
+        return PredictorOutcome::Fallback;
+    }
+    let d2 = (d1 + step2)
+        .clamp(pred.d_prev - step_m, pred.d_prev + step_m)
+        .clamp(d_min, d_max);
+    if (d2 - d1).abs() < 1.0 {
+        return PredictorOutcome::Fallback;
+    }
+    let (v2, b2, f2, t2) = eval_exact(cache, d2);
+    let dd12 = d2 - d1;
+    let raw_dv = (v2 - v1) / dd12;
+    let raw_db = (b2 - b1) / dd12;
+    let fresh_slopes = if raw_dv > 0.0 && raw_dv.is_finite() && raw_db.is_finite() {
+        (raw_dv, raw_db)
+    } else {
+        (pred.dv_dd, pred.db_dd)
+    };
+    let slope12 = (f2 - f1) / dd12;
+    let eff_slope = if slope12 > 0.0 && slope12.is_finite() {
+        slope12
+    } else {
+        denom
+    };
+    if accepts(d2, v2, t2, f2, eff_slope) {
+        return PredictorOutcome::Accepted {
+            shape: cache.get_exact(d2).clone(),
+            slopes: fresh_slopes,
+            is_secant: true,
+        };
+    }
+    if f1 <= 0.0 && f2 > 0.0 && d1 < d2 {
+        return PredictorOutcome::Bracketed { lo: d1, hi: d2, f_lo: f1, f_hi: f2 };
+    }
+    if f2 <= 0.0 && f1 > 0.0 && d2 < d1 {
+        return PredictorOutcome::Bracketed { lo: d2, hi: d1, f_lo: f2, f_hi: f1 };
+    }
+
+    // One true same-substep secant step `d3` before giving up to full fallback (#1263).
+    if !(slope12 > 0.0 && slope12.is_finite()) {
+        return PredictorOutcome::Fallback;
+    }
+    let d3 = (d2 - f2 / slope12)
+        .clamp(pred.d_prev - step_m, pred.d_prev + step_m)
+        .clamp(d_min, d_max);
+    if (d3 - d2).abs() < 1.0 || (d3 - d1).abs() < 1.0 {
+        return PredictorOutcome::Fallback;
+    }
+    let (v3, b3, f3, t3) = eval_exact(cache, d3);
+    let dd23 = d3 - d2;
+    let dv23 = (v3 - v2) / dd23;
+    let db23 = (b3 - b2) / dd23;
+    let slopes23 = if dv23 > 0.0 && dv23.is_finite() && db23.is_finite() {
+        (dv23, db23)
+    } else {
+        fresh_slopes
+    };
+    let slope23 = (f3 - f2) / dd23;
+    let eff23 = if slope23 > 0.0 && slope23.is_finite() { slope23 } else { eff_slope };
+    if accepts(d3, v3, t3, f3, eff23) {
+        return PredictorOutcome::Accepted {
+            shape: cache.get_exact(d3).clone(),
+            slopes: slopes23,
+            is_secant: true,
+        };
+    }
+    if f2 <= 0.0 && f3 > 0.0 && d2 < d3 {
+        return PredictorOutcome::Bracketed { lo: d2, hi: d3, f_lo: f2, f_hi: f3 };
+    }
+    if f3 <= 0.0 && f2 > 0.0 && d3 < d2 {
+        return PredictorOutcome::Bracketed { lo: d3, hi: d2, f_lo: f3, f_hi: f2 };
+    }
+    PredictorOutcome::Fallback
+}
+
+/// Maximum margin distance `d_max` for a plastic body (#1451).
+///
+/// For ordinary domains with walls, stop at `phi_max`. When a wall edge faces excluded
+/// connected ocean deeper than `GLACIER_MAX_GROUNDING_WATER_DEPTH_M`, extend `d_max` up
+/// to `phi[i] + 0.5 * length[e]` so `margin_point` can reach its half-edge wall limit
+/// (`t = 0.5`) instead of collapsing all-shore islands (e.g. `n_land >= 3`) to `t = 0`.
+fn deep_ocean_wall_d_max(dom: &LocalDomain, sea_level_m: f64) -> f64 {
+    let mut d_max = (dom.phi_max - if dom.has_wall { 0.0 } else { 1.0 }).max(dom.phi_min - 1.0);
+    if !dom.has_wall {
+        return d_max;
+    }
+    for i in 0..dom.nodes.len() {
+        let start = dom.indptr[i] as usize;
+        let end = dom.indptr[i + 1] as usize;
+        for e in start..end {
+            if dom.nbr[e] < 0
+                && dom.nbr_ocean[e]
+                && sea_level_m - dom.nbr_bed[e] > GLACIER_MAX_GROUNDING_WATER_DEPTH_M
+            {
+                let reach = dom.phi[i] + 0.5 * dom.length[e];
+                if reach > d_max {
+                    d_max = reach;
+                }
+            }
+        }
+    }
+    d_max
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn solve_plastic_body_with_config(
+    dom: &LocalDomain,
+    opening_m3: f64,
+    dt_myr: f64,
+    sea_level_m: f64,
+    step_m: f64,
+    extent_hint: Option<f64>,
+    cfg: PlasticSolverConfig,
+    predictor: Option<BodyPredictor>,
+) -> PlasticBodyResult {
+    let mut cache = ShapeCache::new(
+        dom,
+        sea_level_m,
+        cfg.trial_flotation_passes,
+        cfg.monotone_flotation,
+    );
+    let d_min = dom.phi_min - 1.0;
+    let d_max = deep_ocean_wall_d_max(dom, sea_level_m);
+
+    let eval_f = |cache: &mut ShapeCache<'_>, d: f64| -> f64 {
+        let s = cache.get(d);
+        let (acc, sm, bm) = s.budget_rates(dom);
+        s.volume - opening_m3 - dt_myr * (acc - sm - bm)
+    };
+
+    let mut stats = PlasticSolveStats::default();
+    let mut pre_bracket: Option<(f64, f64, f64, f64)> = None;
+    if let (Some(eps), Some(pred)) = (cfg.predictor_tol, predictor) {
+        let margin_tol = cfg.root_tolerance_m.max(250.0);
+        match try_predictor_corrector(
+            &mut cache, dom, opening_m3, dt_myr, step_m, d_min, d_max, eps, margin_tol, pred,
+        ) {
+            PredictorOutcome::Accepted {
+                shape,
+                slopes,
+                is_secant,
+            } => {
+                stats.builds = cache.builds;
+                stats.flotation_passes = cache.flotation_passes;
+                if is_secant {
+                    stats.secant_hits = 1;
+                } else {
+                    stats.pred_hits = 1;
+                }
+                return finalize_plastic_shape(
+                    dom, shape, opening_m3, dt_myr, false, Some(slopes), stats,
+                );
+            }
+            PredictorOutcome::Bracketed { lo, hi, f_lo, f_hi } => {
+                stats.secant_hits = 1;
+                pre_bracket = Some((lo, hi, f_lo, f_hi));
+            }
+            PredictorOutcome::Fallback => {
+                stats.fallbacks = 1;
+            }
+        }
+    }
+
+    let (saturated, mut lo, mut hi, f_lo, f_hi) = if let Some(b) = pre_bracket {
+        (false, b.0, b.1, b.2, b.3)
+    } else {
+        let d0 = volume_extent(&mut cache, opening_m3, d_min, d_max, step_m, extent_hint);
+        let f0 = eval_f(&mut cache, d0);
+        let mut sat = false;
+        let mut lo_w;
+        let mut hi_w;
+        let mut flo_w;
+        let mut fhi_w;
+        if f0 <= 0.0 {
+            lo_w = d0;
+            flo_w = f0;
+            loop {
+                hi_w = (lo_w + step_m).min(d_max);
+                fhi_w = eval_f(&mut cache, hi_w);
+                if fhi_w > 0.0 {
+                    break;
+                }
+                lo_w = hi_w;
+                flo_w = fhi_w;
+                if hi_w >= d_max {
+                    sat = true;
+                    break;
+                }
+            }
+        } else {
+            hi_w = d0;
+            fhi_w = f0;
+            loop {
+                lo_w = (hi_w - step_m).max(d_min);
+                flo_w = eval_f(&mut cache, lo_w);
+                if flo_w <= 0.0 {
+                    break;
+                }
+                hi_w = lo_w;
+                fhi_w = flo_w;
+            }
+        }
+        (sat, lo_w, hi_w, flo_w, fhi_w)
+    };
+
+    let final_shape = if saturated {
+        cache.get_exact(d_max).clone()
+    } else {
+        (lo, hi) = bracketed_root(
+            |x| eval_f(&mut cache, x),
+            lo,
+            hi,
+            f_lo,
+            f_hi,
+            cfg.root_tolerance_m,
+        );
+        let flo_final = eval_f(&mut cache, lo);
+        let fhi_final = eval_f(&mut cache, hi);
+        let lo_vol = cache.get(lo).volume;
+        let d_win = if lo_vol <= 0.0 || fhi_final.abs() < flo_final.abs() {
+            hi
+        } else {
+            lo
+        };
+        cache.get_exact(d_win).clone()
+    };
+
+    let slopes = if cfg.predictor_tol.is_some() {
+        cache.extract_slopes(final_shape.d)
+    } else {
+        None
+    };
+    stats.builds = cache.builds;
+    stats.flotation_passes = cache.flotation_passes;
+    finalize_plastic_shape(dom, final_shape, opening_m3, dt_myr, saturated, slopes, stats)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -656,6 +1194,9 @@ pub fn solve_uniform_body(
     frictional: Option<&[f64]>,
     bed_frozen_snow: Option<&[f64]>,
     dt_myr: f64,
+    ice_contrast: f64,
+    snow_contrast: f64,
+    max_depth_m: f64,
 ) -> (f64, f64, f64, f64, f64) {
     let mut total_area_acc = NeumaierSum::default();
     for &u in nodes {
@@ -670,7 +1211,7 @@ pub fn solve_uniform_body(
         for &u in nodes {
             let fric = frictional.map_or(0.0, |v| v[u]);
             let bfs = bed_frozen_snow.map(|v| v[u]);
-            let (a, s, b) = node_rates_scalar(h, temp_c[u], amp_c[u], precip[u], fric, bfs);
+            let (a, s, b) = node_rates_scalar(h, temp_c[u], amp_c[u], precip[u], fric, bfs, ice_contrast, snow_contrast);
             acc_sum.add(area[u] * a);
             sm_sum.add(area[u] * s);
             bm_sum.add(area[u] * b);
@@ -692,21 +1233,34 @@ pub fn solve_uniform_body(
         let (acc, _, _) = budget(0.0);
         return (0.0, acc, opening_m3 + acc, 0.0, 0.0);
     }
-    let h_max = GLACIER_MAX_DEPTH_M;
+    let h_max = max_depth_m.clamp(0.0, GLACIER_MAX_DEPTH_M);
     let g_max = g(h_max);
     if g_max < 0.0 {
         let (acc, sm, bm) = budget(h_max);
         let excess = opening_m3 + acc - sm - bm - h_max * total_area;
         return (h_max, acc, sm, bm, excess);
     }
-    let (lo, hi) = bracketed_root(g, 0.0, h_max, g0, g_max, 1e-3);
-    let (mut acc, mut sm, mut bm) = budget(hi);
-    let mut target = opening_m3 + acc - sm - bm;
+    let (_lo, hi) = bracketed_root(g, 0.0, h_max, g0, g_max, 1e-3);
+    let (acc, mut sm, mut bm) = budget(hi);
+    let target = opening_m3 + acc - sm - bm;
     if target < 0.0 {
-        (acc, sm, bm) = budget(lo);
-        target = (opening_m3 + acc - sm - bm).max(0.0);
+        // Depletion discontinuity at h = 0 (ice and basal melt switch off when h == 0):
+        // cap total melt proportionally to available ice so closing depth is 0 and the
+        // ledger closes identically (#1451).
+        let avail = opening_m3 + acc;
+        let loss = sm + bm;
+        if loss > 0.0 {
+            let scale = avail / loss;
+            sm *= scale;
+            bm *= scale;
+        }
+        return (0.0, acc, sm, bm, 0.0);
     }
-    (target / total_area, acc, sm, bm, 0.0)
+    let h_raw = target / total_area;
+    if h_raw > h_max {
+        return (h_max, acc, sm, bm, target - h_max * total_area);
+    }
+    (h_raw, acc, sm, bm, 0.0)
 }
 
 pub fn balance_flux(
@@ -764,6 +1318,8 @@ pub fn build_local_domain(
     bed_frozen_snow: Option<&[f64]>,
     bare_acc_global: &[f64],
     bare_sm_global: &[f64],
+    ice_contrast: f64,
+    snow_contrast: f64,
 ) -> LocalDomain {
     build_local_domain_impl(
         dom_nodes,
@@ -784,6 +1340,8 @@ pub fn build_local_domain(
         bed_frozen_snow,
         bare_acc_global,
         bare_sm_global,
+        ice_contrast,
+        snow_contrast,
         dom_nodes.len() >= 4096,
     )
 }
@@ -807,6 +1365,8 @@ fn build_local_domain_impl(
     bed_frozen_snow: Option<&[f64]>,
     bare_acc_global: &[f64],
     bare_sm_global: &[f64],
+    ice_contrast: f64,
+    snow_contrast: f64,
     use_parallel: bool,
 ) -> LocalDomain {
     let m = dom_nodes.len();
@@ -837,6 +1397,8 @@ fn build_local_domain_impl(
         bare_sm: bare_sm_global,
     };
     let mut dom = LocalDomain {
+        ice_contrast,
+        snow_contrast,
         nodes: dom_nodes.to_vec(),
         indptr: sub_indptr,
         nbr: vec![0; total_edges],
@@ -1333,6 +1895,8 @@ mod tests {
                     with_optional.then_some(&g.bfs[..]),
                     &g.bare_acc,
                     &g.bare_sm,
+                    1.0,
+                    1.0,
                     use_parallel,
                 );
                 assert_same_bits(&dom, &reference);
@@ -1390,6 +1954,8 @@ mod tests {
             Some(&bfs),
             &bare,
             &bare,
+            1.0,
+            1.0,
             use_parallel,
         )
     }
@@ -1423,5 +1989,415 @@ mod tests {
         assert_eq!(serial.has_wall, parallel.has_wall);
         assert_eq!(serial.phi_min, parallel.phi_min);
         assert_eq!(serial.phi_max, parallel.phi_max);
+    }
+}
+
+#[cfg(test)]
+mod physics_tests {
+    use super::*;
+    use crate::climate::RHO_ICE;
+    use std::f64::consts::PI;
+
+    const C: f64 = 100_000.0 / (RHO_ICE * 9.81);
+    const SEA: f64 = -10_000.0;
+
+    // Square and staggered hexagonal meshes with a circular margin. The patch
+    // extends beyond the largest test sheet so every margin cuts mesh edges.
+    fn dome(spacing: f64, radius: f64, hex: bool, bed_at: impl Fn(f64, f64) -> f64) -> LocalDomain {
+        let half = (900_000.0 / spacing).ceil() as i32 + 2;
+        let dy = if hex {
+            spacing * 3.0_f64.sqrt() / 2.0
+        } else {
+            spacing
+        };
+        let mut offsets = vec![0];
+        let mut indices = Vec::new();
+        let mut lengths = Vec::new();
+        let mut phi = Vec::new();
+        let mut bed = Vec::new();
+        let xy = |i: i32, j: i32| {
+            let shift = if hex && j % 2 != 0 { 0.5 } else { 0.0 };
+            ((i as f64 + shift) * spacing, j as f64 * dy)
+        };
+        for j in -half..=half {
+            for i in -half..=half {
+                let (x, y) = xy(i, j);
+                bed.push(bed_at(x, y));
+                phi.push(x.hypot(y) - radius);
+                for row in (j - 1).max(-half)..=(j + 1).min(half) {
+                    for col in (i - 1).max(-half)..=(i + 1).min(half) {
+                        let (u, v) = xy(col, row);
+                        let length = (x - u).hypot(y - v);
+                        if length > 0.0 && (!hex || length < 1.1 * spacing) {
+                            indices.push(((row + half) * (2 * half + 1) + col + half) as u32);
+                            lengths.push(length);
+                        }
+                    }
+                }
+                offsets.push(indices.len() as u32);
+            }
+        }
+        let n = phi.len();
+        let zeros = vec![0.0; n];
+        build_local_domain(
+            &(0..n).collect::<Vec<_>>(),
+            &(0..n as i32).collect::<Vec<_>>(),
+            &offsets,
+            &indices,
+            &lengths,
+            &phi,
+            &bed,
+            &vec![C; n],
+            &vec![spacing * dy; n],
+            SEA,
+            &vec![false; n],
+            &zeros,
+            &vec![-30.0; n],
+            &zeros,
+            None,
+            None,
+            &zeros,
+            &zeros,
+            1.0,
+            1.0,
+        )
+    }
+
+    fn shape(dom: &LocalDomain, d: f64) -> IceShape {
+        let mut scratch = SweepScratch::new(dom.nodes.len());
+        build_shape(dom, d, SEA, ICE_FLOTATION_PASSES, None, &mut scratch).0
+    }
+
+    #[test]
+    fn flat_bed_dome_matches_nye_profile() {
+        let radius = 600_000.0;
+        let height = (2.0 * C * radius).sqrt();
+        let volume = 8.0 * PI / 15.0 * height * radius * radius;
+        for density in [0.5_f64, 1.0, 2.0, 4.0] {
+            for hex in [false, true] {
+                let dom = dome(125_000.0 / density.sqrt(), radius, hex, |_, _| 0.0);
+                let ice = shape(&dom, 0.0);
+                let divide = ice.thickness.iter().copied().fold(0.0, f64::max);
+                assert!(
+                    (divide / height - 1.0).abs() < 0.05,
+                    "{density} {hex} {divide} vs {height}"
+                );
+                assert!(
+                    (ice.volume / volume - 1.0).abs() < 0.05,
+                    "{density} {hex} {} vs {volume}",
+                    ice.volume
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn upwind_is_monotone_causal_and_regular_at_margin() {
+        let mut prev = upwind(-200.0, 0.0, 100.0, C, 50_000.0);
+        for i in 1..400 {
+            let step = 3200.0 / 399.0;
+            let upstream = -200.0 + i as f64 * step;
+            let s = upwind(upstream, 0.0, 100.0, C, 50_000.0);
+            assert!(s > upstream && s >= prev && s - prev < step);
+            prev = s;
+        }
+        assert_eq!(
+            upwind(0.0, 0.0, 0.0, C, 50_000.0),
+            (2.0 * C * 50_000.0).sqrt()
+        );
+    }
+
+    #[test]
+    fn expanding_margin_preserves_surface_and_adds_volume_continuously() {
+        let dom = dome(125_000.0, 400_000.0, true, |x, y| {
+            100.0 * (x / 43000.0 + y / 27000.0).sin()
+        });
+        let mut prev = shape(&dom, -450_000.0);
+        let mut max_jump = 0.0_f64;
+        for d in (-448_000..300_000).step_by(2000) {
+            let next = shape(&dom, d as f64);
+            for i in 0..dom.nodes.len() {
+                if prev.active[i] {
+                    assert!(next.active[i] && next.thickness[i] >= prev.thickness[i] - 1e-6);
+                }
+            }
+            assert!(next.volume >= prev.volume * (1.0 - 1e-9));
+            max_jump = max_jump.max(next.volume - prev.volume);
+            prev = next;
+        }
+        assert!(max_jump < 0.01 * prev.volume);
+    }
+
+    #[test]
+    fn isolated_peak_pokes_through_the_sheet() {
+        let flat = dome(62_500.0, 600_000.0, false, |_, _| 0.0);
+        let peak = dome(62_500.0, 600_000.0, false, |x, y| {
+            if x == 187_500.0 && y == 0.0 {
+                4000.0
+            } else {
+                0.0
+            }
+        });
+        let i = peak.bed.iter().position(|&z| z > 0.0).unwrap();
+        let ice = shape(&peak, 0.0);
+        assert_eq!(ice.thickness[i], 0.0);
+        for e in peak.indptr[i]..peak.indptr[i + 1] {
+            assert!(ice.thickness[peak.nbr[e as usize] as usize] > 1000.0);
+        }
+        assert!((ice.volume / shape(&flat, 0.0).volume - 1.0).abs() < 0.05);
+    }
+
+    fn single_edge_wall_domain(
+        bed_i: f64,
+        nbr_bed: f64,
+        ocean_i: bool,
+        nbr_ocean: bool,
+        phi_i: f64,
+        edge_len: f64,
+        sea_level: f64,
+    ) -> LocalDomain {
+        LocalDomain {
+            nodes: vec![0],
+            indptr: vec![0, 1],
+            nbr: vec![-1],
+            length: vec![edge_len],
+            nbr_bed: vec![nbr_bed],
+            nbr_ocean: vec![nbr_ocean],
+            phi: vec![phi_i],
+            bed: vec![bed_i],
+            c: vec![C],
+            area: vec![edge_len * edge_len],
+            water_depth: vec![if ocean_i {
+                (sea_level - bed_i).max(0.0)
+            } else {
+                0.0
+            }],
+            ocean: vec![ocean_i],
+            precip: vec![500.0],
+            temp_c: vec![-20.0],
+            amp_c: vec![5.0],
+            frictional: None,
+            bed_frozen_snow: None,
+            bare_acc: vec![0.0],
+            bare_sm: vec![0.0],
+            ice_contrast: 1.0,
+            snow_contrast: 1.0,
+            has_wall: true,
+            phi_min: phi_i,
+            phi_max: phi_i,
+        }
+    }
+
+    #[test]
+    fn margin_point_clamps_deep_ocean_walls_and_preserves_shallow_and_dry_edges() {
+        let shelf_cap = GLACIER_MAX_GROUNDING_WATER_DEPTH_M;
+        let expected_h = FLOTATION_RATIO * shelf_cap;
+
+        // Shelf cell (-150 m) next to deep ocean wall (-4000 m) at half-edge (t = 0.5).
+        let dom_shelf = single_edge_wall_domain(-150.0, -4000.0, true, true, -50_000.0, 100_000.0, 0.0);
+        let (t, b_m, h_m) = margin_point(&dom_shelf, 0, 0, -1, &dom_shelf.phi, 0.0, 0.0);
+        assert!((t - 0.5).abs() < 1e-12);
+        assert!((b_m - (-shelf_cap)).abs() < 1e-12);
+        assert!((h_m - expected_h).abs() < 1e-9);
+
+        // Coastal land cliff (+100 m) next to -4000 m wall: midpoint-evaluated wall bed stays
+        // clamped at -500 m for all t in [0, 0.5] so `upwind` is strictly monotone in t (#1451).
+        let dom_cliff = single_edge_wall_domain(100.0, -4000.0, false, true, -50_000.0, 100_000.0, 0.0);
+        let (t_small, b_small, h_small) = margin_point(&dom_cliff, 0, 0, -1, &dom_cliff.phi, 0.0, -49_000.0);
+        assert!(t_small > 0.0 && (b_small - (-shelf_cap)).abs() < 1e-12);
+        assert!((h_small - expected_h).abs() < 1e-9);
+        let (t_half, b_half, h_half) = margin_point(&dom_cliff, 0, 0, -1, &dom_cliff.phi, 0.0, 0.0);
+        assert!((t_half - 0.5).abs() < 1e-12);
+        assert!((b_half - (-shelf_cap)).abs() < 1e-12);
+        assert!((h_half - expected_h).abs() < 1e-9);
+        // Steep land (+1000 m) next to -4000 m wall: surface at t=0.10 <= surface at t=0.20 <= t=0.50.
+        let dom_steep = single_edge_wall_domain(1000.0, -4000.0, false, true, -50_000.0, 100_000.0, 0.0);
+        let mut prev_s = 0.0_f64;
+        for d in [-40_000.0, -30_000.0, 0.0] {
+            let (tt, bb, hh) = margin_point(&dom_steep, 0, 0, -1, &dom_steep.phi, 0.0, d);
+            let s = upwind(bb + hh, bb, 1000.0, C, tt * 100_000.0);
+            assert!(s >= prev_s - 1e-12, "steep cliff upwind dropped at d={d}: {s} < {prev_s}");
+            prev_s = s;
+        }
+
+        // Saturated shelf-less coast (phi == d): t = 0, midpoint bed still clamped to -500 m.
+        let (t_sat, b_sat, h_sat) = margin_point(&dom_shelf, 0, 0, -1, &dom_shelf.phi, 0.0, -50_000.0);
+        assert_eq!(t_sat, 0.0);
+        assert!((b_sat - (-shelf_cap)).abs() < 1e-12);
+        assert!((h_sat - expected_h).abs() < 1e-9);
+
+        // Shallow eligible ocean wall (-400 m) is untouched; dry wall has h_m = 0.
+        let dom_shallow = single_edge_wall_domain(-150.0, -400.0, true, true, -50_000.0, 100_000.0, 0.0);
+        let (_, b_sh, h_sh) = margin_point(&dom_shallow, 0, 0, -1, &dom_shallow.phi, 0.0, 0.0);
+        assert!((b_sh - (-275.0)).abs() < 1e-12);
+        assert!((h_sh - FLOTATION_RATIO * 275.0).abs() < 1e-9);
+        let dom_dry = single_edge_wall_domain(100.0, -4000.0, false, false, -50_000.0, 100_000.0, 0.0);
+        let (_, b_dw, h_dw) = margin_point(&dom_dry, 0, 0, -1, &dom_dry.phi, 0.0, 0.0);
+        assert!((b_dw - (-1950.0)).abs() < 1e-12);
+        assert_eq!(h_dw, 0.0);
+
+        // Nonzero sea level translates cleanly.
+        let dom_sl = single_edge_wall_domain(-250.0, -4100.0, true, true, -50_000.0, 100_000.0, -100.0);
+        let (_, b_sl, h_sl) = margin_point(&dom_sl, 0, 0, -1, &dom_sl.phi, -100.0, 0.0);
+        assert!((b_sl - (-600.0)).abs() < 1e-12);
+        assert!((h_sl - expected_h).abs() < 1e-9);
+    }
+
+    #[test]
+    fn expanding_marine_margin_is_monotone_across_shelf_clamp() {
+        // Wall-bounded domain containing both land (+100 m) and eligible shallow-shelf cells
+        // (-250 m), surrounded by excluded deep-ocean walls (-4000 m). Sweeps d up to the
+        // solver's actual `deep_ocean_wall_d_max` and checks both exact monotonicity across
+        // the wall clamp and monotone-flotation inheritance from a larger margin.
+        let spacing = 125_000.0;
+        let half = 300_000.0;
+        let m = (half / spacing) as i32;
+        let stride = (2 * m + 1) as usize;
+        let mut nodes = Vec::new();
+        let mut g2l = vec![-1_i32; stride * stride];
+        let mut bed = vec![100.0_f64; stride * stride];
+        let mut ocean = vec![false; stride * stride];
+        for iy in -m..=m {
+            for ix in -m..=m {
+                let id = ((iy + m) as usize) * stride + (ix + m) as usize;
+                let inside = ix.abs() < m && iy.abs() < m;
+                if inside {
+                    g2l[id] = nodes.len() as i32;
+                    nodes.push(id);
+                    if ix == m - 1 {
+                        bed[id] = -250.0;
+                        ocean[id] = true;
+                    }
+                } else {
+                    bed[id] = -4000.0;
+                    ocean[id] = true;
+                }
+            }
+        }
+        let mut indptr = vec![0_u32];
+        let mut indices = Vec::new();
+        let mut lengths = Vec::new();
+        let mut phi = vec![0.0_f64; stride * stride];
+        for iy in -m..=m {
+            for ix in -m..=m {
+                let id = ((iy + m) as usize) * stride + (ix + m) as usize;
+                phi[id] = (ix.abs().max(iy.abs()) as f64 - m as f64) * spacing;
+                for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                    let nx = ix + dx;
+                    let ny = iy + dy;
+                    if nx.abs() <= m && ny.abs() <= m {
+                        let nid = ((ny + m) as usize) * stride + (nx + m) as usize;
+                        indices.push(nid as u32);
+                        lengths.push(spacing);
+                    }
+                }
+                indptr.push(indices.len() as u32);
+            }
+        }
+        let n_all = stride * stride;
+        let dom = build_local_domain(
+            &nodes,
+            &g2l,
+            &indptr,
+            &indices,
+            &lengths,
+            &phi,
+            &bed,
+            &vec![C; n_all],
+            &vec![spacing * spacing; n_all],
+            0.0,
+            &ocean,
+            &vec![0.0; n_all],
+            &vec![-20.0; n_all],
+            &vec![0.0; n_all],
+            None,
+            None,
+            &vec![0.0; n_all],
+            &vec![0.0; n_all],
+            1.0,
+            1.0,
+        );
+        assert!(dom.has_wall);
+        let d_max = deep_ocean_wall_d_max(&dom, 0.0);
+        assert!(d_max > dom.phi_max);
+
+        // 1) Ascending exact sweep: previously grounded active cells stay active and volume is
+        //    nondecreasing across the wall-clamp transition (`dom.phi_max..=d_max`).
+        let mut prev_vol = 0.0_f64;
+        let mut prev_active = vec![false; dom.nodes.len()];
+        let mut saw_increase = false;
+        let mut max_clamp_jump = 0.0_f64;
+        let d_start = (dom.phi_max - 2_000.0) as i64;
+        let d_end = d_max as i64;
+        for d in (d_start..=d_end).step_by(250) {
+            let mut scratch = SweepScratch::new(dom.nodes.len());
+            let (exact, _, _, _) =
+                build_shape(&dom, d as f64, 0.0, ICE_FLOTATION_PASSES, None, &mut scratch);
+            if prev_vol > 0.0 {
+                for i in 0..dom.nodes.len() {
+                    if prev_active[i] {
+                        assert!(exact.active[i], "grounded node {i} deactivated at d={d}");
+                    }
+                }
+                assert!(
+                    exact.volume >= prev_vol * (1.0 - 1e-9) - 1e-6,
+                    "volume dropped at d={d}: {} < {}",
+                    exact.volume,
+                    prev_vol
+                );
+                if (d as f64) > dom.phi_max + 250.0 && exact.active == prev_active {
+                    max_clamp_jump = max_clamp_jump.max(exact.volume - prev_vol);
+                }
+            }
+            if exact.volume > prev_vol + 1e-3 {
+                saw_increase = true;
+            }
+            prev_vol = exact.volume;
+            prev_active = exact.active;
+        }
+        assert!(saw_increase && prev_vol > 0.0);
+        assert!(
+            max_clamp_jump < 0.01 * prev_vol,
+            "max_clamp_jump={max_clamp_jump} top_vol={prev_vol} ratio={}",
+            max_clamp_jump / prev_vol
+        );
+
+        // 2) Verify monotone-flotation `ShapeCache` actually builds a fresh cache-miss shape
+        //    using an inherited dropped bit: set shelf bed to -490 m before building the domain
+        //    so `nbr_bed` matches, prime at `d_hi = phi_max + 250`, then query a fresh smaller
+        //    margin `d_lo = phi_max` and confirm inheritance skips the redundant drop pass.
+        let mut drop_bed = bed.clone();
+        for iy in -m..=m {
+            for ix in -m..=m {
+                let id = ((iy + m) as usize) * stride + (ix + m) as usize;
+                let inside = ix.abs() < m && iy.abs() < m;
+                if inside && ix == m - 1 {
+                    drop_bed[id] = -490.0;
+                }
+            }
+        }
+        let drop_dom = build_local_domain(
+            &nodes, &g2l, &indptr, &indices, &lengths, &phi, &drop_bed, &vec![C; n_all],
+            &vec![spacing * spacing; n_all], 0.0, &ocean, &vec![0.0; n_all],
+            &vec![-20.0; n_all], &vec![0.0; n_all], None, None, &vec![0.0; n_all],
+            &vec![0.0; n_all], 1.0, 1.0,
+        );
+        let d_lo = drop_dom.phi_max;
+        let d_hi = d_lo + 250.0;
+        let mut exact_scratch = SweepScratch::new(drop_dom.nodes.len());
+        let (exact_lo, _, exact_passes, exact_lo_dropped) =
+            build_shape(&drop_dom, d_lo, 0.0, ICE_FLOTATION_PASSES, None, &mut exact_scratch);
+        let dropped_idx = exact_lo_dropped.iter().position(|&b| b).expect("expected a dropped shelf cell");
+        let mut cache_m = ShapeCache::new(&drop_dom, 0.0, ICE_FLOTATION_PASSES, true);
+        let _ = cache_m.get(d_hi);
+        let inherited_idx = cache_m.pre_dropped_for(d_lo).expect("expected inherited mask");
+        assert!(cache_m.dropped_masks[inherited_idx][dropped_idx]);
+        let passes_before = cache_m.flotation_passes;
+        let cached_shape = cache_m.get(d_lo);
+        assert_eq!(cached_shape.active, exact_lo.active);
+        assert!(!cached_shape.active[dropped_idx]);
+        assert!((cached_shape.volume - exact_lo.volume).abs() <= 1e-6 * exact_lo.volume.max(1.0));
+        let cached_passes = cache_m.flotation_passes - passes_before;
+        assert!(cached_passes < exact_passes, "expected inheritance to save passes: {cached_passes} vs {exact_passes}");
     }
 }

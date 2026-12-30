@@ -68,6 +68,21 @@ def eckert4(lat: np.ndarray, lon: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     return x, y
 
 
+def flat_row(name: str, y: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Latitude and projected half-width at y. Longitude is linear across either map."""
+    if name == "behrmann":
+        c = np.cos(BEHRMANN_STANDARD_PARALLEL)
+        return np.arcsin(np.clip(y * c, -1, 1)), np.full_like(y, np.pi * c, dtype=float)
+    if name == "eckert4":
+        # Invert the defining equation directly now that the ordinate gives sin(theta).
+        radius = _ECKERT4_C * np.pi
+        t = np.clip(y / radius, -1, 1)
+        cos_theta = np.sqrt(1 - t*t)
+        sin_lat = (np.arcsin(t) + t * (cos_theta + 2)) / _ECKERT4_RHS_SCALE
+        return np.arcsin(np.clip(sin_lat, -1, 1)), radius * (1 + cos_theta)
+    raise ValueError(f"Unknown flat projection {name!r}")
+
+
 GLOBE = "globe"
 
 

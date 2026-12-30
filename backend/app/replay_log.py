@@ -47,14 +47,16 @@ import threading
 import time
 import traceback
 from collections import deque
-from dataclasses import asdict, dataclass, field, fields, is_dataclass
+from dataclasses import asdict, dataclass, field, is_dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable, Iterator
 
 import numpy as np
 
-from . import continental_ledger, cratons, lithosphere, persistence, trace
+from .saved_fields import persisted_field_names
+
+from . import continental_ledger, cratons, lithosphere, persistence, planet, trace
 from .elevation_lines import line_spacing_rad
 from .hydroclimate import hydrology
 from .world import World, step_world_progress
@@ -94,11 +96,22 @@ PLATE_COUNT_JUMP_FRACTION = 0.25
 AT_CAP_FRACTION = 0.0005
 # The fields and caps behind Health's *_at_max_fraction metrics: the Stats panel's
 # hc/hm_at_max_fraction (stats.py), and glacier ice at the clip hydrology/ice_sheet apply.
-_CAPPED_FIELDS = {
-    "hc_at_max_fraction": ("crustal_thickness_m", lithosphere.MAX_CRUSTAL_THICKNESS_M),
-    "hm_at_max_fraction": ("mantle_lithosphere_thickness_m", lithosphere.MAX_MANTLE_LITHOSPHERE_THICKNESS_M),
-    "glacier_at_max_fraction": ("glacier_depth", hydrology.GLACIER_MAX_DEPTH_M),
-}
+# Hc/Hm caps follow the world's gravity (RFC 0025); this Earth table is kept for callers
+# that need the default caps without a world.
+def _capped_fields(gravity_m_s2: float = lithosphere.GRAVITY_M_S2) -> dict[str, tuple[str, float]]:
+    return {
+        "hc_at_max_fraction": (
+            "crustal_thickness_m", lithosphere.max_crustal_thickness_m(gravity_m_s2),
+        ),
+        "hm_at_max_fraction": (
+            "mantle_lithosphere_thickness_m",
+            lithosphere.max_mantle_lithosphere_thickness_m(gravity_m_s2),
+        ),
+        "glacier_at_max_fraction": ("glacier_depth", hydrology.GLACIER_MAX_DEPTH_M),
+    }
+
+
+_CAPPED_FIELDS = _capped_fields()
 
 _logger = logging.getLogger(__name__)
 
@@ -128,11 +141,12 @@ class Health:
 def _at_max_fractions(world: World) -> dict[str, float]:
     plates = [p for p in world.plates if p.node_count()]
     total = sum(p.node_count() for p in plates)
+    capped = _capped_fields(planet.gravity_m_s2(world))
     if total == 0:
-        return {name: 0.0 for name in _CAPPED_FIELDS}
+        return {name: 0.0 for name in capped}
     return {
         name: sum(int(np.count_nonzero(p.collect(field) >= cap - 1e-6)) for p in plates) / total
-        for name, (field, cap) in _CAPPED_FIELDS.items()
+        for name, (field, cap) in capped.items()
     }
 
 
@@ -362,7 +376,7 @@ def _feed_container(h, value: object, seen: set[int]) -> None:
 def _feed_object(h, value: object, seen: set[int]) -> None:
     h.update(f"obj:{type(value).__module__}.{type(value).__qualname__};".encode())
     if is_dataclass(value):
-        names = [f.name for f in fields(value)]
+        names = persisted_field_names(value)
     elif hasattr(value, "__dict__"):
         # Sorted: a loaded plate's __setstate__ sets its attributes in another order.
         names = sorted(vars(value))

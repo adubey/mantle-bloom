@@ -1,13 +1,13 @@
 import { useEffect, useState } from "react";
 import type { RefObject } from "react";
-import type { MapView, Projection } from "./api";
+import type { GlobeField, MapView, Projection } from "./api";
 import { CRATON_LEGEND_LABEL, faultKindForLegendLabel, legendFor, overlayLegendFor } from "./legendData";
 import type { LegendGradient, LegendSymbol, SwatchKind } from "./legendData";
 import type { MapOverlay } from "./mapOverlays";
 import ScaleBar from "./ScaleBar";
 
 interface Props {
-  mapView: MapView;
+  mapView: MapView | GlobeField;
   // Passed straight through to ScaleBar (see its own doc comment) -- Legend itself has no use
   // for these, it just hosts the bar's docked position in its own layout row.
   projection: Projection;
@@ -16,6 +16,7 @@ interface Props {
   displayWidth: number;
   displayHeight: number;
   mapWrapperRef: RefObject<HTMLDivElement | null>;
+  planetRadiusKm?: number;
   // False before any world has been generated or loaded (see App.tsx's `summary`) -- the real
   // legend has nothing to describe yet, so the panel shows a prompt to get started instead.
   hasWorld: boolean;
@@ -196,6 +197,7 @@ export default function Legend({
   displayWidth,
   displayHeight,
   mapWrapperRef,
+  planetRadiusKm,
   hasWorld,
   highlightedBiome,
   onBiomeClick,
@@ -298,6 +300,7 @@ export default function Legend({
             displayWidth={displayWidth}
             displayHeight={displayHeight}
             mapWrapperRef={mapWrapperRef}
+            planetRadiusKm={planetRadiusKm}
           />
         )}
       </div>

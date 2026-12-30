@@ -18,9 +18,13 @@ Most ledgers are read as numbers in the stats display, not drawn on maps. The cr
 
 The **rock account** for the mountain-range world tracks four numbers: crust added by the collision, sediment carried out by water and ice, rock exchanged at the map edges, and crust bent by flexing. In one long wet run, about 560,000 cubic kilometres of crust were added, about 463,000 were carried out as sediment, and the rest is explained by edge exchange and bending. Leave any one number out and roughly a fifth of the range would appear or vanish with no cause.
 
-The **lake account** tracks water stored, water dried into the air, water spilling out, and water passed between lakes. The **river account** tracks rain and melt coming in, water held in channels, and water delivered to lakes and the sea. The **ice account** tracks snowfall kept, meltwater released, and ice lost at the margins. Each ice body has its own book, and it must balance on its own.
+The **lake account** tracks water stored, water dried into the air, water spilling out, and water passed between lakes. The **river account** tracks rain and melt coming in, water held in channels, and water delivered to lakes and the sea. The land water account also names groundwater: rain runoff moved underground past closed basins is written down as moved between places (it cancels), and the part that comes back at the sea is written as ocean discharge.
+
+The **ice account** tracks snowfall kept, meltwater released, and ice lost at the margins. Each ice body has its own book, and it must balance on its own.
 
 The **craton account** records each way old core rock is destroyed: torn by rifting, dragged down where plates dive, broken off from below, reworked in collisions, worn away, or removed when tiles are deleted. One catch-all entry is kept apart from the real causes. If that entry grows, the account is confessing that it does not know where the rock went.
+
+The **plateau account** follows the thick rock that mantle plumes erupt onto the seafloor. It records what was erupted, what is still there, and each way it left: thinned, dragged down, turned into land crust, or dropped because the column it rode on became too thin to hold it, for example after a sideways fault moved it.
 
 The **air account** tracks water vapour taken up from the sea, rain dropped, and vapour given back by forests. Over a full step, global rain and global evaporation must nearly match, because the air cannot store much water for long.
 

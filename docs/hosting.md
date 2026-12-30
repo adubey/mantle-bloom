@@ -9,30 +9,41 @@ The public service runs on Railway from the repository's root [Dockerfile](../Do
 configured as code in [.railway/railway.ts](../.railway/railway.ts). The multi-stage image
 builds the React frontend, compiles the `mantle_bloom_rust` PyO3 extension (`backend/rust/`)
 in a `rust-builder` stage, and installs the pinned Python runtime. One public Uvicorn process
-serves the frontend and API from the same origin and starts a private simulation worker on demand. Railway builds from `main` and uses `GET /healthz` as its
-health check. The Docker image is portable; Railway is the only deployment configured in
-this repository.
+serves the frontend and API from the same origin and starts a private simulation worker on
+demand. Railway builds from `main`. The hosted process checks storage at startup and
+exposes `GET /healthz`. The [Railway definition](#configuration) leaves the platform's
+deployment health check unset.
 
 The service is a small hosted deployment with three access levels (see
 [architecture](architecture.md#access-control) and the [API reference](api-reference.md)):
 
-- The one configured GitHub account is the admin and has the full app and API.
+- The configured GitHub owner is the admin and has the full app and API. Local/desktop
+  loopback access is also unlocked without sign-in.
 - Logged-out visitors can use the public viewer at `/view` and its limited step allowance.
-  Visitors can also sign in with Google for a free account (#929), which today grants the
-  same viewer access; a paid subscription (Polar, #945) lets a signed-in user create, run,
-  save and export their own worlds (#953, #1022). Free users may list and export only
-  their own worlds.
-- All worlds live in one multi-world registry in one process, each addressed by world ID;
-  the public viewer opens whichever ones their owner marks public. On Railway the registry
-  holds at most two worlds (`MANTLE_BLOOM_MAX_WORLDS: "2"` in `.railway/railway.ts`); the
-  app default is 4.
-- A Railway volume stores the registry index, world checkpoints, run status, and public
-  previews. One simulation worker owns checkpoint writes. Compute is not serialized
-  across worlds (#1043): independently running worlds step concurrently, each under its
-  own session lock.
-- `MANTLE_BLOOM_MAX_WORLDS` caps the registry (default 4 records). Size memory for active
-  simulation and rendering at the detail you use -- since #1043 every world may step at
-  once, so budget for all worlds' step temporaries live simultaneously, not one.
+  Google sign-in (#929) adds a free account with the same viewer access. An active Polar
+  subscription (#945) gives a signed-in user access to create, run, save and export their own
+  worlds (#953, #1022). If a subscription ends or becomes past due, those worlds are preserved
+  and the user can list and export them, but cannot continue to manage them. An already-running
+  Play session keeps running and can resume after restart; an existing public setting also
+  remains. The owner cannot stop, unpublish or delete it while free. An admin can intervene;
+  the owner regains control if paid access is restored. A run continues to occupy an
+  active-world slot until stopped. GitHub remains the admin login; Google is the only general
+  user sign-in provider implemented so far; its sign-in availability depends on Google client
+  credentials and the session secret. The other providers scoped in #560 remain a follow-up.
+- One simulation worker owns the registry and writes the index, world checkpoints,
+  run status and previews to the Railway volume. Each paid user has a separate allowance
+  for saved records. The admin's allowance counts unowned records. Both
+  allowances currently use the number configured by `MANTLE_BLOOM_MAX_WORLDS`.
+- The same setting limits the **total number of active worlds in RAM** across all users
+  (#1024). Railway preserves any operator override. With the variable unset the limit
+  is 4. Opening a fifth world at that limit requires an idle world that can be evicted.
+  Empty records use no slot.
+- Size memory for simultaneous steps on all active worlds (#1043), rendering, serialization
+  and temporary copies during generation or replacement. The slot count limits resident
+  worlds, while the actual peak memory use depends on their size and concurrent work.
+
+Pricing, customer-facing limits and launch capacity targets remain open under
+[#560](https://github.com/adubey/mantle-bloom/issues/560).
 
 ## Lesson worlds
 
@@ -61,11 +72,40 @@ its normal idle timeout. Measured locally through the hosted entry point (Earth,
 first request when no worker is running takes 1.4 to 1.7 s including worker start and loading
 the save (the worker retired by itself after its idle time, and woke again on the next request), a cached level 7 ms, a new level 0.15 s, and the worker about 470 MB.
 
+### The water lesson needs no worker
+
+The water lesson (`/public/lessons/water`, #1220) is the exception to everything above: it serves a dataset
+committed with the code (`backend/app/data/water_lesson.json`, about 220 KiB, copied into the image with `backend/app`
+and bundled into the desktop build with `backend/app/data`), so it needs no lesson save, no worker and no
+provisioning. The hosted public process answers it itself, after the same validation and the same 60 per 10 s limit,
+and never forwards it; the lesson's prepared map (`/public/lessons/water/map`, about 84 KB of the file) is answered the
+same way. The dataset is loaded and validated on the first request and kept (a 220 KiB file; at most five distinct
+answers and the one map share its parsed objects). A missing or damaged file answers `503` for this route only. Answers are sent
+`Cache-Control: public, max-age=3600`, which is right because the answer depends only on the query and the committed
+file. The dataset is refreshed by a pull request that rebuilds it offline ([how and when](lessons.md#prepared-engine-scenarios)),
+which needs the ETOPO save; a deploy never creates or changes it.
+
+The melting lesson (`/public/lessons/melting`, #1219) works the same way: a committed
+`backend/app/data/melting_lesson.json` (about 16 KiB) is answered by the hosted public process itself, with the same
+limit, and the map picture is a static file of the frontend. A missing or damaged file answers `503` for this route only.
+
+The [ice and sea level lesson](lessons.md#ice-and-sea-level) uses one public request
+to `/public/lessons/ice-sea`. The hosted process applies the shared limit and serves
+`backend/app/data/ice_sea_lesson.json` without a save or a worker. One response
+includes all 22 globes and their measurements. Rotation, scrubbing and switching
+runs happen entirely in the browser.
+
 ## Idle worker and memory
 
 On `/view`, the public process reads the last committed map from the volume. After painting
 the map, the browser asks the worker to restore the selected world in the background.
-Admin requests for a world and authorized step requests start or join the same worker.
+Requests that need a world loaded or require simulation work, including Play and steps that
+actually compute a new result, start or join the worker. Some reads can return from committed
+metadata or snapshots while the worker sleeps, and a public step request for a stale revision
+can return the saved result without waking it. The hosted preview route also serves a committed
+snapshot without starting the worker. `/public/worlds/{world_id}/warm` is only a best-effort
+hint: it can return `202` without starting a restore when another warm is active or the shared
+cooldown has not expired.
 The first open of a world saved before snapshot support may need to restore and render it.
 Public warm hints share a cooldown of twice the idle timeout, starting when a hint
 finishes. Explicit admin and step requests can wake the worker immediately.
@@ -75,7 +115,20 @@ finishes. Explicit admin and step requests can wake the worker immediately.
 with active simulation work, and unsaved checkpoint changes keep the worker alive.
 If the worker exits unexpectedly, the public process restarts it for any checkpointed
 Play session. A failed hosted step returns the world to its last committed checkpoint.
-The public list omits worlds beyond the registry cap. The admin list shows their load error.
+The lists include all visible worlds even when the worker is asleep. A warm hint can
+use a free slot. An explicit request can also replace the least recently used idle
+world once its latest completed state is safe on disk. If all slots are busy or cannot
+be saved, the request returns `503`. Stop a running world or wait for work to finish
+and retry. Without a checkpoint directory the worker cannot evict any world.
+
+After a restart, Play resumes in order of most recent update. If more runs were saved
+than the worker can hold, the worker logs which ones it stops and keeps their step
+sizes. A failed restore also pauses the affected run so it cannot restart unexpectedly.
+Start it again after the world loads and a slot is available. During a large upgrade of old
+checkpoint summaries the worker can temporarily return `503` while it rebuilds them.
+If recovery itself fails and the worker health check returns `503`, restart the worker.
+See [startup and eviction](architecture.md#run-and-checkpoint).
+
 Every completed change to a public world can trigger a canonical 2200 × 1222 render,
 including worlds other than the default. Allow memory for that render when raising the cap.
 Railway Serverless is disabled so the public process can always serve the saved map and
@@ -97,8 +150,9 @@ when measuring (#1229). Figures are null off Linux. On cgroup v1 `anon_bytes` is
 (`/public/lessons/sea-level?level=0` loads the lesson into the worker), then read `/statusz`.
 
 To avoid generating on the host at all, generate locally and upload the result: File > Save
-World on the local app, then File > Load World on the hosted app (admin only, like every
-`/worlds/*` route). The upload streams to a temp file and loads from disk rather than
+World on the local app, then File > Load World on the hosted app. A paid user can import a
+world or replace their own; other owners' worlds remain hidden. Free users can export their
+own saves but cannot import or replace them. The upload streams to a temp file and loads from disk rather than
 holding the whole body in RAM, and bodies past 512 MB (`MAX_LOAD_WORLD_BYTES` in
 `backend/app/main.py`) are refused with `413` while still streaming.
 
@@ -107,39 +161,58 @@ The checkpoint and startup behavior are in [architecture](architecture.md#run-an
 
 ## Configuration
 
-Infrastructure settings belong in `.railway/railway.ts`; review them with `railway config plan`
-and apply them with `railway config apply`. Secrets and environment-specific values are set in
-Railway's variables, not committed to the repository:
+The service mounts the existing `mantle-bloom-volume` (500 MB in `iad`) at `/data`.
+`MANTLE_BLOOM_USER_DB_PATH` points to `/data/users.db` on that volume. Changing the
+volume name can replace the attachment. Omitting its region or size can also produce
+a destructive plan. Check both the volume identity and database file before any change.
+
+From the repository root, run `npm --prefix .railway ci` and then
+`railway config plan --environment production --detailed-exit-code` against the linked
+`mantle-bloom` project. Confirm the project and environment in the preview. Exit 0
+means there is nothing to apply. Exit 2 means changes are pending. Stop if the plan
+would unexpectedly change storage, remove variables or alter the deployment.
+
+The definition keeps one replica with limits of 6 CPUs and 10 GB of memory. It
+specifies the root Dockerfile and restart on failure. Railway supplies the builder
+and retry count. The definition leaves the deployment health check, required-mount
+rule and drain timeout unset. The hosted process itself requires a writable checkpoint
+directory. That check cannot distinguish the intended volume from an empty replacement.
+When setting a drain timeout, allow for the public process to drain requests for 2 seconds
+and then wait up to 7 seconds for the worker to exit. An interrupted shutdown can lose
+work since the last committed checkpoint.
+
+Keep secrets and environment-specific values in Railway. The service definition
+uses `preserve()` for the following settings. It leaves existing values in place and
+does not supply missing credentials.
 
 - GitHub OAuth client ID and secret
-- Google OAuth client ID and secret, when free accounts are offered (see below)
-- The numeric GitHub user ID allowed into the full app
+- Google OAuth client ID and secret (see below)
+- The numeric GitHub user ID that receives admin privileges
 - Session signing secret
 - Public service URL
-- User database file (`MANTLE_BLOOM_USER_DB_PATH`, a SQLite file on the volume;
-  unset means the in-memory store, the desktop default -- see #620)
 - Polar billing credentials (`POLAR_ACCESS_TOKEN`, `POLAR_WEBHOOK_SECRET`,
   `POLAR_PRODUCT_ID`, and optional `POLAR_ENVIRONMENT`, see below)
+- [Classroom email](#classroom-email) sender and API key (`MANTLE_BLOOM_EMAIL_FROM`
+  and `RESEND_API_KEY`)
+- Railway's `RAILPACK_SHELL_SCRIPT`
+- Optional world limit, worker idle timeout and lesson directory
+  (`MANTLE_BLOOM_MAX_WORLDS`, `MANTLE_BLOOM_IDLE_SECONDS` and `MANTLE_BLOOM_LESSON_DIR`)
 
-### Hosted hydrology stop-gap
+Without both Google credentials, Google sign-in is unavailable. Without the Polar
+webhook secret or product ID, `/billing/webhook` returns `503` and updates can be missed.
 
-The hosted service doesn't run the production lake and river model. `.railway/railway.ts` sets
-`MANTLE_BLOOM_RIVER_ARM=outlet-bound` and `MANTLE_BLOOM_DEPTH_CAP_M=20000`, two experiment
-knobs from #867 (see [hydrology](simulation-model/lakes-and-rivers.md)). The first lets a basin whose
-water reached the ocean on the previous step cut its outlet open. The second raises the
-per-node notch and channel-depth ceilings from 2,000 m to 20 km. Neither is physical: both
-hold back the oversized inland water the production model makes, and that excess comes from
-the water balance, not incision. Lake outcomes on the hosted world therefore differ from local
-runs, which leave both variables unset. [#882](https://github.com/adubey/mantle-bloom/issues/882)
-tracks removing them once lakes are fixed. Both are read once at startup, so a change takes
-effect on the next deploy.
+Keep the existing database and volume together. If a migration is intentional, stop the
+service, securely back up the variables and volume, and copy the complete SQLite database
+and world files to their intended locations. Verify the backups and the revised plan
+before switching. Confirm existing accounts, subscriptions, ownership and exports after
+restart before reopening access. See [database recovery](#persistent-user-data-and-database-recovery).
 
 ### Reaching the admin dashboard
 
-The full app at `/` needs the owner's session. Behind Railway's proxy the
+The full app at `/` is available to paid users and the owner admin. Behind Railway's proxy the
 local-request bypass never applies (forwarding headers mark the traffic as relayed),
-so GitHub OAuth is the only remote admin path, and without it `/view` is all anyone
-gets. Checklist when the dashboard is unreachable (#626):
+so GitHub OAuth is the remote admin path. Google sign-in gives free users viewer and own-world
+listing/export access; it does not grant admin access. Checklist when the dashboard is unreachable (#626):
 
 1. Create a GitHub OAuth app whose authorization callback URL is
    `https://<service-domain>/auth/github/callback`.
@@ -151,14 +224,15 @@ gets. Checklist when the dashboard is unreachable (#626):
 3. Redeploy, open `/view`, and use its Sign in entry, which lands on `/login` (with
    setup help while login is still unconfigured) and then GitHub.
 
-Rotating the session secret signs everyone out; changing the owner ID invalidates
-existing sessions.
+Rotating the session secret invalidates all signed sessions; changing the GitHub owner ID
+invalidates the prior owner's authorization.
 
-### Offering Google sign-in
+### Google sign-in
 
-Google sign-in gives visitors a free account (#929). It grants nothing beyond `/view`
-today; it exists so a subscription and a user's worlds have an account to attach to
-(#560). It is off until both variables are set:
+Google sign-in gives visitors a free account (#929). It grants the same viewer access as a
+signed-out visitor and provides the account used to attach a Polar subscription and owned
+worlds (#560). Google is currently the only general user sign-in provider; other providers
+from #560 are deferred. It is off until both variables are set:
 
 1. In the Google Cloud console, configure the OAuth consent screen (external, with the
    `openid`, `email` and `profile` scopes) and create an OAuth client of type "Web
@@ -167,9 +241,10 @@ today; it exists so a subscription and a user's worlds have an account to attach
 2. Set `MANTLE_BLOOM_GOOGLE_CLIENT_ID` and `MANTLE_BLOOM_GOOGLE_CLIENT_SECRET`.
    `MANTLE_BLOOM_SESSION_SECRET` and `MANTLE_BLOOM_PUBLIC_URL` are shared with the GitHub
    login.
-3. Set `MANTLE_BLOOM_USER_DB_PATH` to a file on the volume (for example
-   `/data/users.db`). Without it accounts are kept in memory: every restart forgets them
-   and signs their users out, and a returning user gets a new account.
+3. Check [the deployed database path](#configuration). The public process and worker
+   must share the same persistent SQLite file. Without a configured path,
+   separate processes use separate in-memory stores and hosted identities, entitlements and
+   ownership cannot be shared reliably.
 
 While the consent screen is in Google's "Testing" state, only the test users listed there
 can sign in.
@@ -195,6 +270,9 @@ accounts and nothing is stored about them except the optional nickname (30 chara
   the code large for a projector, the join link, a QR code (drawn in the browser, downloadable as
   SVG or printable), the seats and each joined device. Students open the link or go to `/join`
   and type the code; a device that has joined is not asked again.
+- **Email me the QR** appears beside Download and Print when [classroom email](#classroom-email)
+  is configured. It sends only to the teacher's verified Google address. A teacher can prepare
+  a QR while joining is paused. Students must wait for the teacher to reopen joining.
 - Lessons exist under two prefixes: `/public/lessons/...` for everyone and
   `/classroom/lessons/...` for a joined student, rate-limited per device session because a
   class often shares one school address. A lesson that is costly to compute belongs under
@@ -202,32 +280,111 @@ accounts and nothing is stored about them except the optional nickname (30 chara
 - Classes and sessions are tables in the user database (`MANTLE_BLOOM_USER_DB_PATH`); without
   it they live in memory and a restart forgets them. Desktop/local mode never mounts these routes.
 - A code proves possession, not identity: a student can pass it on. The cap, expiry and rotation
-  bound that. Who may hold a class is `classes.can_own_classes`, which is where a paid
-  entitlement will be checked once billing (#560) works.
+  bound that. `classes.can_own_classes` currently allows every signed-in account to hold
+  classes; subscription status does not gate classroom access.
+
+### Classroom email
+
+1. Add `mantle-bloom.com` as a [sending domain in Resend](https://resend.com/docs/dashboard/domains/introduction).
+   Copy its DKIM record and the return-path MX and SPF records into Name.com DNS at the
+   hostnames Resend shows. Keep the existing root MX and SPF records. Leave inbound mail
+   and click and open tracking off. Wait for Resend to show the domain as verified.
+2. Create a [sending-only key](https://resend.com/docs/dashboard/api-keys/permissions) restricted
+   to this domain. Set `RESEND_API_KEY` in Railway, `MANTLE_BLOOM_EMAIL_FROM` to
+   `noreply@mantle-bloom.com` and `MANTLE_BLOOM_PUBLIC_URL` to `https://mantle-bloom.com`.
+   Deploy the service with those variables. Remove the key and redeploy to disable email.
+3. Sign in with Google at `/teacher` and try a test class. Check that the attachment scans
+   to the same join link the page displays. A timeout can follow a successful submission,
+   so check the inbox before trying again.
+
+Resend processes the teacher's address, class name and join link, including its QR image.
+Treat the link as a credential. No student records are sent. The single hosted process limits
+each teacher to five submissions per hour and ten per day, and all teachers together to 90
+per day. These rolling limits count provider failures and reset on restart. The provider
+also enforces [its own quotas](https://resend.com/pricing). Use shared counters before
+scaling to multiple replicas.
 
 ### Polar subscription billing
 
 Polar handles paid subscriptions (#945), updating `UserStore` via signed webhooks so
-signed-in users can upgrade and manage their subscription from `/view`. Billing is off
-(and remote billing routes fail closed with `503`) until all three required variables are
-set:
+signed-in users can upgrade and manage their subscription from `/view`. Checkout and portal
+require a Polar access token, webhook secret, product ID, and a valid `POLAR_ENVIRONMENT`
+(`sandbox` or `production`, default `production`). Webhook processing has a separate configuration check:
+it requires the webhook secret and product ID, but not the access token or a valid environment.
 
 1. Create a recurring product in Polar (sandbox or production) and a webhook endpoint
    pointing at `https://<service-domain>/billing/webhook` subscribed to subscription
    lifecycle events (`subscription.created`, `subscription.active`, `subscription.updated`,
-   `subscription.canceled`, `subscription.past_due`, `subscription.revoked`). Note that
-   Polar's `subscription.canceled` means "will not renew" and still carries `status:
-   active` until period end, when `subscription.revoked` downgrades the user to `free`.
+   `subscription.canceled`, `subscription.past_due`, `subscription.revoked`). A
+   `subscription.canceled` event can report `status: active` for a scheduled end or
+   `status: canceled` for an immediate cancellation. The received status drives the cached
+   entitlement. At period end, `subscription.revoked` downgrades the user if it reports a
+   still-paid status.
 2. Set `POLAR_ACCESS_TOKEN`, `POLAR_WEBHOOK_SECRET`, and `POLAR_PRODUCT_ID` in Railway's
    variables. Set `POLAR_ENVIRONMENT=sandbox` when using Polar's sandbox (defaults to
    `production` when unset).
-3. Ensure `MANTLE_BLOOM_USER_DB_PATH` is set on the persistent volume so subscription state
-   survives service restarts. Local/desktop loopback mode remains unlocked with no Polar
-   configuration required.
+3. The same persistent SQLite file must be available to the public process and worker so
+   subscription state survives restarts. Local/desktop loopback mode remains unlocked with no
+   Polar configuration required.
 
-The Railway service mounts its persistent volume at `/data`. `RAILWAY_VOLUME_MOUNT_PATH` is
-provided by Railway, and the app uses it for checkpoints. The service definition requires the
-mount and its health check verifies that the checkpoint directory can be written. See
+`active` and `trialing` are paid entitlements. `past_due` and `incomplete` remain free but
+can use the customer portal to recover or manage a subscription; checkout returns `409` for
+all four portal-manageable statuses. Other or absent statuses allow a fresh checkout. A
+checkout redirect alone does not grant paid access; matching, non-stale subscription webhooks
+for a known user update the cached status. A `202` webhook response can also mean that the event
+was ignored as unknown, stale, or unrelated to this product or a known user. Clearing the
+webhook secret suspends updates and also makes checkout and portal return `503`. If only the
+access token is missing or the environment is invalid, checkout and portal return `503` while
+signed webhooks can still update access.
+
+A scheduled cancellation that still reports `active` remains paid until Polar sends
+`subscription.revoked` at period end; an event reporting `canceled` makes the account free
+immediately. The app does not independently expire access from `current_period_end`. If a
+revocation webhook is missed, cached paid access can remain until a later event or operator
+correction.
+
+For the pending [sandbox check](https://github.com/adubey/mantle-bloom/issues/1025),
+use an isolated test service with its own volume, credentials and webhook endpoint.
+Confirm checkout alone leaves the account free. Verify that the first matching webhook
+that updates the subscription to `active` or `trialing` unlocks paid access. Create, step
+and export a private world, then restart the service. Confirm `GET /auth/session` still
+reports `user.tier` as `paid` and step the same world again. Check past-due and revoked
+access separately. Confirm the free owner can still list and export the world, while
+step and delete requests return `403`. Revoke remaining test subscriptions and
+verify the test accounts are free before retiring the environment.
+
+### Persistent user data and database recovery
+
+The SQLite file at `MANTLE_BLOOM_USER_DB_PATH` stores account identities, cached subscription
+state, world ownership, classes and student sessions. World checkpoints, registry records, run status
+and rendered snapshots are separate files on the same persistent volume. A healthy `/healthz`
+only proves the volume is writable; it does not prove the process opened the intended user
+database.
+
+If the database path is wrong or the file is lost, keep the service stopped and restore the
+original database before restarting. Use the platform's supported volume backup or copy
+method while the service is stopped; this repository does not provide a SQLite backup command.
+Starting with a missing file creates a new empty database; the worker can then resume saved
+Play runs without their ownership rows. An unowned private running world may become visible to
+public viewer routes. With ownership rows gone, those records count as unowned against the
+admin's record allowance; if it is full, new create/import requests can fail with `409`. Do not
+start the worker with saved Play statuses still set to running if
+the database cannot be restored: while the service is stopped, preserve a copy of the volume
+and set affected `worlds/<world_id>/run_status.json` files to `running: false` before startup.
+Keep the service unavailable to users until world ownership and publication have been
+reconciled or restored.
+
+An empty replacement database can reuse numeric user IDs. Existing Google session cookies
+identify users by that ID, and Polar uses its string form as `external_customer_id`, so a stale
+cookie or later webhook could resolve to a different account. After unrecoverable database
+loss, rotate `MANTLE_BLOOM_SESSION_SECRET` before reopening sign-in, keep Polar webhooks
+disabled by leaving `POLAR_WEBHOOK_SECRET` unset until customer mappings are reconciled, and
+manually verify subscriptions, world ownership, publication, classes and sessions. Secret
+rotation only invalidates sessions; it does not repair Polar or ownership mappings. Restoring
+the original database together with the world data is preferred.
+
+Railway provides `RAILWAY_VOLUME_MOUNT_PATH` for the [configured volume](#configuration).
+The app uses it for checkpoints and checks writability at startup and on `GET /healthz`. See
 [checkpoint.py](../backend/app/checkpoint.py) and [architecture](architecture.md#run-and-checkpoint)
 for the behavior.
 
@@ -265,11 +422,15 @@ dependency scan, frontend XSS audit and local checks in
 ## Hosting boundary
 
 The Docker image keeps the application build portable, while the deployment contract is still
-Railway-specific: one replica, one multi-world registry, and one persistent checkpoint volume.
-Accounts, paid access and per-user worlds now run inside that contract (SQLite user store on
-the volume, one simulation worker serializing compute across worlds); adding parallel physics
-workers, a separate database or object store, or sharding still requires an explicit storage
-and execution design.
+Railway-specific: one replica, one multi-world registry, one persistent checkpoint volume, and
+one SQLite user database on that volume. The worker can host multiple resident worlds
+and concurrent runners subject to configured memory and compute limits; it does not serialize
+all compute across worlds. Adding replicas, parallel physics workers, a separate database or
+object store, or sharding still requires an explicit storage and execution design.
 
-The current service has no published capacity or availability target. Set those targets and
-choose which hosting responsibilities to keep before designing scale-out.
+The current service has no published capacity or availability target. Pricing and customer-facing
+limits remain open under [#560](https://github.com/adubey/mantle-bloom/issues/560). Additional
+identity providers and verified-email account linking remain tracked in
+[#1023](https://github.com/adubey/mantle-bloom/issues/1023). See
+[#1025](https://github.com/adubey/mantle-bloom/issues/1025) for the pending Polar sandbox
+lifecycle and restart verification.

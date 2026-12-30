@@ -94,3 +94,10 @@ def globe_plate(crust_type: str, density: float = 0.5, **fields) -> PlateWithSpa
 def node_points(plate) -> np.ndarray:
     """Every node's world position, in node order."""
     return plate.all_points_and_elevation()[0]
+
+
+def assert_dated(plate, years):
+    """Whatever plateau a plate still holds is dated `years`, and nothing else carries a
+    moment: the date travelled with the material (issue #838)."""
+    plateau, moment = plate.collect("plateau_crust_m"), plate.collect("buoyant_crust_time_m_yr")
+    np.testing.assert_allclose(moment, plateau * years, rtol=1e-9, atol=1.0)

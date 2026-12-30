@@ -23,10 +23,11 @@ climate and hydrology caches and the polarity frame are kept by the default and
 exact profiles for the H9 exact-continuation gate
 (`surface_parity_gates.load_continuation`). The `compact` profile drops those caches
 for a smaller file and provides approximate continuation. Loading discards legacy
-atmospheric CFD state from all profiles. The loader recomputes
-a missing `climate_cache` for a save that was stepped (its `hydrology_cache_step`
-is kept) as a safety net for saves that predate it; a never-stepped world keeps the
-empty-cache signal its readers rely on.
+atmospheric CFD state from all profiles. A save keeps a climate
+only for a world that had a current one (`World.climate_cache_step` equals `steps_taken`); the
+loader (`persistence._settle_climate`) keeps, reconstructs or discards it by that revision, and
+never solves one for a world with climate off. A never-stepped world keeps the empty-cache signal
+its readers rely on.
 """
 
 from __future__ import annotations
@@ -42,6 +43,8 @@ from typing import BinaryIO
 import numpy as np
 
 from . import healpix_grid
+from .save_errors import CorruptSaveError, SaveFormatError, UnsupportedSaveVersionError
+from .saved_fields import persisted_field_names
 from .sparse_quad_patch import PlateWithSparseQuadPatch
 from .world import World
 
@@ -90,9 +93,13 @@ _DERIVED_SCRATCH = frozenset(
         "node_healpix_index_cache",
         "node_kdtree_relief_cache",
         "node_hillshade_cache",
+        "water_inventory_readout_cache",
         "boundary_search_cache",
         "rift_runtime",
         "slab_step",
+        "slab_solve_cache",
+        "slab_flow_snapshot",
+        "_topology_state",
     }
 )
 
@@ -108,9 +115,9 @@ _RETIRED_FIELDS = {
     # A transient per-node lake-ice trace, saved empty unless lineage tracing was on (#757).
     "app.hydroclimate.hydrology.HydrologyFields": frozenset({"lake_ice_trace"}),
 }
-# Dataclass-list columns added after earlier v5 saves, filled from dataclass defaults on load (#1261).
+# Dataclass-list columns added after earlier v5 saves, filled from dataclass defaults on load (#1261, #1271).
 _BACKFILL_DCLIST_FIELDS = {
-    "app.contact_fronts.ContactFront": frozenset({"polarity"}),
+    "app.contact_fronts.ContactFront": frozenset({"polarity", "jam_break_age_years", "last_jam_years"}),
 }
 
 
@@ -224,7 +231,7 @@ def freeze(value, path: str, arrays: dict):
         cls = type(value)
         return {
             "__dc__": f"{cls.__module__}.{cls.__qualname__}",
-            "fields": {f.name: freeze(getattr(value, f.name), f"{path}.{f.name}", arrays) for f in dataclasses.fields(value)},
+            "fields": {n: freeze(getattr(value, n), f"{path}.{n}", arrays) for n in persisted_field_names(value)},
         }
     if isinstance(value, (list, tuple)):
         if path == "world/stats_history" and isinstance(value, list) and value and all(isinstance(v, dict) for v in value):
@@ -541,16 +548,10 @@ def _thaw_column(col, zf: zipfile.ZipFile, plates_by_id: dict | None = None) -> 
 
 
 def _corrupt(reason: str) -> Exception:
-    """`persistence.CorruptSaveError`, imported lazily: this module is imported by
-    `persistence`, so a module-level import would be circular."""
-    from .persistence import CorruptSaveError
-
     return CorruptSaveError(reason)
 
 
 def _unsupported(reason: str) -> Exception:
-    from .persistence import UnsupportedSaveVersionError
-
     return UnsupportedSaveVersionError(reason)
 
 
@@ -610,6 +611,16 @@ def save_world_v5(world: World, *, profile: str, name: str | None = None, compre
     if surface == "lines":
         raise _corrupt("v5 saves cannot hold line-backed plates")
     drop = _drop_for(profile=profile)
+    from .hydroclimate import climate
+
+    # A world with no current climate saves none, and no revision (#1295): what it holds is not
+    # evidence of anything to a later load. The world itself is left as it is.
+    # The revision it saves is the step the climate it holds describes; the compact profile keeps it
+    # while omitting the arrays, so the load can solve them again for that geometry.
+    climate_current = climate.climate_availability(world) == "available"
+    climate_revision = world.steps_taken if climate_current and world.climate_cache is not None else None
+    if not climate_current:
+        drop = drop | {"climate_cache"}
     cache = world.hydrology_cache
     if cache is not None:
         live_plate_ids = {plate.plate_id for plate in world.plates}
@@ -628,7 +639,10 @@ def save_world_v5(world: World, *, profile: str, name: str | None = None, compre
         "surface": surface,
         "plates": plates,
         # "plates" itself is excluded here: it rides in the per-plate list above.
-        "world": {k: freeze(v, f"world/{k}", arrays) for k, v in vars(world).items() if k not in drop and k != "plates"},
+        "world": {
+            k: freeze(climate_revision if k == "climate_cache_step" else v, f"world/{k}", arrays)
+            for k, v in vars(world).items() if k not in drop and k != "plates"
+        },
     }
     if name is not None:
         manifest["name"] = name
@@ -651,8 +665,6 @@ def load_world_v5(data: bytes, *, enforce_size_limits: bool = False) -> World:
     """The `World` in v5 bytes. Raises `CorruptSaveError` for anything that is not a
     readable v5 save and `UnsupportedSaveVersionError` for a newer v5 or a plate
     surface format this build does not read. Never loads partially."""
-    from .persistence import SaveFormatError
-
     try:
         with zipfile.ZipFile(io.BytesIO(data)) as zf:
             return _load_world_v5_from_zip(zf, enforce_size_limits=enforce_size_limits)
@@ -667,8 +679,6 @@ def load_world_v5_file(file: BinaryIO, *, enforce_size_limits: bool = False) -> 
     a large save never sits in RAM as bytes alongside the world it builds (see
     `persistence.load_world_file`). Same errors, same validation. The file is read
     from its current position and must stay open for the call."""
-    from .persistence import SaveFormatError
-
     try:
         with zipfile.ZipFile(file) as zf:
             return _load_world_v5_from_zip(zf, enforce_size_limits=enforce_size_limits)
@@ -686,8 +696,6 @@ def _load_world_v5_from_zip(zf: zipfile.ZipFile, *, enforce_size_limits: bool = 
         QUAD_SURFACE_FORMAT_VERSION,
         PlateWithSparseQuadPatch,
     )
-
-    from .persistence import SaveFormatError
 
     try:
         if enforce_size_limits:
@@ -739,27 +747,10 @@ def _load_world_v5_from_zip(zf: zipfile.ZipFile, *, enforce_size_limits: bool = 
     world.plates = plates
     for name in _SAVE_DROP | _STEP_CACHES | _DERIVED_SCRATCH:
         world.__dict__.setdefault(name, None)
-    # Inconsistent arrays surface here, not as raw compute errors: the loader either
-    # returns a whole world or raises `CorruptSaveError` (#596 review).
-    try:
-        _rebuild_climate(world)
-    except Exception as exc:
-        from .persistence import SaveFormatError
+    # Every v5 load, whichever entry point, is finished here exactly once: the migrations and the
+    # climate cache and revision, settled by the save's own evidence (#1295). Failures inside it
+    # are reported as a corrupt save by the callers.
+    from .persistence import _finish_loaded_world
 
-        if isinstance(exc, SaveFormatError):
-            raise
-        raise _corrupt(f"v5 save has inconsistent arrays: {exc}") from exc
-    return world
-
-
-def _rebuild_climate(world: World) -> None:
-    """Recompute `climate_cache` for a save that was stepped, so the first post-load
-    step's transpiration reads a real field instead of the zeros path. A never-stepped
-    world (`hydrology_cache_step is None`) keeps the empty-cache signal its readers
-    rely on, as does a stepped world the record profile saved with its cache."""
-    if world.climate_cache is not None or world.hydrology_cache_step is None or not world.plates:
-        return
-    from .hydroclimate import climate
-
-    world.climate_cache = climate.compute_climate(world, *climate.grid_dimensions(world.climate_density))
+    return _finish_loaded_world(world, is_v5=True)
 

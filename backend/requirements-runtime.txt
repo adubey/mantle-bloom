@@ -7,3 +7,4 @@ astropy-healpix
 Pillow
 av
 polar-sdk
+segno

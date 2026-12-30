@@ -35,3 +35,46 @@ def test_an_existing_cells_own_mark_votes_with_its_area():
     out = majority_history(cell, values, weights, 2, NEVER, own, np.array([2.0, 1.0]))
 
     np.testing.assert_array_equal(out, [1e8, 5e8])
+
+
+def test_volcano_marker_is_boolean_provenance_defaulting_false():
+    spec = SURFACE_FIELDS["volcano_marker"]
+    assert spec.dtype == bool
+    assert spec.default is False
+    assert spec.remap_class is RemapClass.BOOLEAN_PROVENANCE
+
+
+def test_volcano_history_is_transferred_as_a_bitset_and_isolated_from_physics():
+    from pathlib import Path
+
+    spec = SURFACE_FIELDS["volcano_sources"]
+    assert spec.dtype == np.uint8 and spec.default == 0 and spec.remap_class is RemapClass.BITSET
+    app = Path(__file__).resolve().parents[1] / "app"
+    for path in (app / "hydroclimate/volcanism.py", app / "rift_damage.py"):
+        assert "volcano_sources" not in path.read_text()
+
+
+def test_volcano_marker_is_isolated_from_physics_modules():
+    """Structural guard (#1316): only the registry, the two producers, and presentation
+    modules may reference `volcano_marker` in production code."""
+    from pathlib import Path
+
+    app_dir = Path(__file__).resolve().parents[1] / "app"
+    allowed = {
+        "surface_fields.py",
+        "volcano_sources.py",
+        "lithosphere_plate.py",
+        "plumes.py",
+        "plates.py",
+        "main.py",
+        "render_image.py",
+        "cross_section.py",
+    }
+    offenders = []
+    for path in sorted(app_dir.rglob("*.py")):
+        rel = path.relative_to(app_dir).as_posix()
+        if rel in allowed:
+            continue
+        if "volcano_marker" in path.read_text(encoding="utf-8"):
+            offenders.append(rel)
+    assert offenders == [], f"Unexpected volcano_marker references: {offenders}"

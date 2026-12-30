@@ -1,21 +1,14 @@
-"""Native steady LFPM and its SciPy oracle for RFC 0022 (#1088)."""
+"""Native steady LFPM for RFC 0022 (#1088)."""
 from dataclasses import dataclass
-import os
 
 import numpy as np
 
+from .. import planet
 from ..healpix_faces import HealpixFaces
-from ..healpix_grid import PLANET_RADIUS_M
-from .lfpm_reference import (
-    LFPMReferenceResult, solve_lfpm_humidity_graph_reference, solve_lfpm_reference,
-)
+from .._native import require_rust
+from .lfpm_reference import LFPMReferenceResult
 
-try:
-    if os.environ.get("MANTLE_BLOOM_DISABLE_RUST") == "1":
-        raise ImportError
-    from mantle_bloom_rust import solve_lfpm_rs
-except ImportError:
-    solve_lfpm_rs = None
+solve_lfpm_rs = require_rust("solve_lfpm_rs").solve_lfpm_rs
 
 
 @dataclass(frozen=True)
@@ -52,15 +45,8 @@ def solve_lfpm(
     max_active: int = 100,
 ) -> LFPMSolution:
     """Solve one prepared season. Keep SST, beta forcing and reservoir ownership upstream."""
-    if solve_lfpm_rs is None:
-        water = solve_lfpm_reference(
-            faces, normal_wind_m_s, diffusivity_m2_s, beta, tau_c_s, tau_f_s,
-            evaporation_kg_m2_s, recycling, evap_rate_s, saturation_kg_m2, max_active,
-        )
-        return LFPMSolution(water, "scipy")
-
     n = 12 * faces.nside**2
-    area = 4 * np.pi * PLANET_RADIUS_M**2 / n
+    area = 4 * np.pi * faces.planet_radius_m**2 / n
     wind = np.broadcast_to(normal_wind_m_s, faces.length_m.shape)
     diffusivity = np.broadcast_to(diffusivity_m2_s, faces.length_m.shape)
     if np.any(diffusivity < 0):
@@ -86,8 +72,6 @@ def solve_lfpm_rates(n, pairs, rates, beta, tau_c_s, tau_f_s, evaporation_kg_m2_
     With the native solver, a malformed optional ``initial`` array raises
     ``ValueError("invalid LFPM warm start")``.
     """
-    if solve_lfpm_rs is None:
-        raise RuntimeError("Native transfer-graph solve requires mantle_bloom_rust")
     fields = np.column_stack(np.broadcast_arrays(
         beta, recycling, evaporation_kg_m2_s, evap_rate_s, saturation_kg_m2, np.zeros(n),
     )[:-1]).astype(float, copy=False)
@@ -131,18 +115,6 @@ def solve_lfpm_humidity_rates(n, pairs, rates, beta, tau_c_s, tau_f_s, *,
                               initial=None, paired_layer_size=None, coarse_layer_size=None,
                               coarse_start=False):
     """Solve the humidity-PDF closure; invalid ndarray warm states are treated as absent."""
-    if solve_lfpm_rs is None:
-        water = solve_lfpm_humidity_graph_reference(
-            n, np.asarray(pairs), np.asarray(rates), beta, tau_c_s, tau_f_s,
-            recycling=recycling, evap_rate_s=evap_rate_s, saturation_kg_m2=saturation_kg_m2,
-            cloud_saturation_kg_m2=cloud_saturation_kg_m2,
-            humidity_spread_fraction=humidity_spread_fraction,
-            background_exchange_fraction=background_exchange_fraction,
-            evaporation_kg_m2_s=evaporation_kg_m2_s, tolerance=humidity_tolerance,
-            max_iterations=max_nonlinear,
-        )
-        return LFPMSolution(water, "scipy", relative_linear_residual=None,
-                            closure_iterations=water.iterations)
     fields = np.column_stack(np.broadcast_arrays(
         beta, recycling, evaporation_kg_m2_s, evap_rate_s, saturation_kg_m2,
         cloud_saturation_kg_m2, humidity_spread_fraction, background_exchange_fraction, np.zeros(n),
@@ -181,7 +153,42 @@ def solve_lfpm_humidity_rates(n, pairs, rates, beta, tau_c_s, tau_f_s, *,
                         preconditioner_seconds=preconditioner_seconds)
 
 
-def saturation_column(temp_c, mixing_depth_m=2000.0):
-    """Return saturated water vapor in kg/m² at the bulk-layer temperature."""
-    e_sat = 610.94 * np.exp(17.625 * temp_c / (temp_c + 243.04))
-    return (1.2 * mixing_depth_m) * 0.622 * e_sat / (101325 - 0.378 * e_sat)
+def saturation_vapour_pressure_pa(temp_c):
+    """Magnus saturation vapour pressure over water, masked to zero below -200 °C.
+
+    The fit's denominator crosses zero near -243 °C; the masked region is far below any
+    supported climate. Non-finite temperatures and those at or below absolute zero raise,
+    so a broken input cannot pass as a dry cell.
+    """
+    temp_c = np.asarray(temp_c, dtype=float)
+    if not np.all(np.isfinite(temp_c) & (temp_c > -273.15)):
+        raise ValueError("temp_c must be finite and above -273.15 °C")
+    safe_temp = np.maximum(temp_c, -200.0)
+    return np.where(
+        temp_c < -200.0,
+        0.0,
+        610.94 * np.exp(17.625 * safe_temp / (safe_temp + 243.04)),
+    )
+
+
+def saturation_column(temp_c, mixing_depth_m=2000.0, *, atmosphere=None):
+    """Return saturated water vapor in kg/m² at the bulk-layer temperature.
+
+    The Earth column is capped at `0.9 × 1 atm`, which removes the dry-air-pressure pole near
+    128 °C without changing Earth-default arithmetic or making the column jump at ~97 °C
+    where the cap first binds (RFC 0025 §2's "documented ceiling" guard; PR #1284 review).
+
+    A non-Earth `atmosphere` (`planet.HydrostaticAtmosphere`, #1287) instead returns its
+    active air mass times the saturation specific humidity at its own surface pressure, with
+    the ceiling at `0.9 p`.
+    """
+    planet.require_positive_mixing_depth(mixing_depth_m)
+    e_sat = saturation_vapour_pressure_pa(temp_c)
+    if atmosphere is not None and not atmosphere.is_earth:
+        vapour = np.minimum(e_sat, 0.9 * atmosphere.pressure_pa)
+        humidity = 0.622 * vapour / (atmosphere.pressure_pa - 0.378 * vapour)
+        column = atmosphere.active_mass_kg_m2(mixing_depth_m) * humidity
+        return float(column) if column.ndim == 0 else column
+    capped = np.minimum(e_sat, 0.9 * 101325.0)
+    column = (1.2 * mixing_depth_m) * 0.622 * capped / (101325.0 - 0.378 * capped)
+    return float(column) if column.ndim == 0 else column

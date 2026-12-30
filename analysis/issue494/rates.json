@@ -1,0 +1,346 @@
+[
+  {
+    "seed": 111065103,
+    "steps": 500,
+    "plate_steps": 23195,
+    "peak_rss_mib": 947,
+    "nonconverged": 0,
+    "max_relative_residual": 1.2006278345896638e-14,
+    "rate_cm_per_yr": {
+      "step": 127,
+      "plate_id": 10,
+      "node_count": 64,
+      "accounted_area_km2": 1056689.6600691462,
+      "overlap_nodes": 3,
+      "rate_cm_per_yr": 131.6859014138731,
+      "node_median": 45.57772580213717,
+      "node_max": 60.02690122125204,
+      "relative_max": 63.8594057064044,
+      "partner": 11,
+      "steps_gt15": 367,
+      "steps_gt66": 9,
+      "torque_nm": {
+        "slab_pull_nm": 0.0,
+        "ridge_push_nm": 4.807317420364512e+25,
+        "basal_flow_nm": 2.060133367333427e+25
+      },
+      "nearby_steps": [
+        {
+          "step": 125,
+          "nodes": 67,
+          "rate": 27.924998814083217,
+          "node_max": 14.790128346505078
+        },
+        {
+          "step": 126,
+          "nodes": 63,
+          "rate": 48.15589458127369,
+          "node_max": 22.211613090361013
+        },
+        {
+          "step": 127,
+          "nodes": 64,
+          "rate": 131.6859014138731,
+          "node_max": 60.02690122125204
+        },
+        {
+          "step": 128,
+          "nodes": 70,
+          "rate": 11.418766615411625,
+          "node_max": 8.331804416761209
+        },
+        {
+          "step": 129,
+          "nodes": 71,
+          "rate": 4.681369898124456,
+          "node_max": 3.8475263027712066
+        }
+      ]
+    },
+    "node_max": {
+      "step": 127,
+      "plate_id": 10,
+      "node_count": 64,
+      "accounted_area_km2": 1056689.6600691462,
+      "overlap_nodes": 3,
+      "rate_cm_per_yr": 131.6859014138731,
+      "node_median": 45.57772580213717,
+      "node_max": 60.02690122125204,
+      "relative_max": 63.8594057064044,
+      "partner": 11,
+      "steps_gt15": 328,
+      "steps_gt66": 0
+    },
+    "relative_max": {
+      "step": 127,
+      "plate_id": 11,
+      "node_count": 219,
+      "accounted_area_km2": 3356649.4939485476,
+      "overlap_nodes": 0,
+      "rate_cm_per_yr": 9.344031148889982,
+      "node_median": 9.029616142101958,
+      "node_max": 9.283395164566315,
+      "relative_max": 67.68387082232726,
+      "partner": 10,
+      "steps_gt15": 419,
+      "steps_gt66": 1
+    },
+    "node_max_when_rate_gt66": 60.02690122125204,
+    "relative_max_when_rate_gt66": 63.8594057064044,
+    "plate_steps_gt66": 9,
+    "gt66_missing_next_solve": 0,
+    "gt66_at_endpoint": 0,
+    "gt66_ridge_push_largest": 2,
+    "gt66_node_le15": 1,
+    "sha256": "6c4b45b706ccf5b51127902b2bc2bd902b1835cb8ce86be4edd3d3a63754c49f"
+  },
+  {
+    "seed": 326494039,
+    "steps": 500,
+    "plate_steps": 22964,
+    "peak_rss_mib": 805,
+    "nonconverged": 0,
+    "max_relative_residual": 1.3260342672200496e-14,
+    "rate_cm_per_yr": {
+      "step": 404,
+      "plate_id": 130,
+      "node_count": 7,
+      "accounted_area_km2": 110632.16976449084,
+      "overlap_nodes": 0,
+      "rate_cm_per_yr": 363.60718515645016,
+      "node_median": 72.43884005424513,
+      "node_max": 98.72164138246323,
+      "relative_max": 98.38497659725984,
+      "partner": 126,
+      "steps_gt15": 314,
+      "steps_gt66": 4,
+      "torque_nm": {
+        "slab_pull_nm": 0.0,
+        "ridge_push_nm": 7.085086043721297e+24,
+        "basal_flow_nm": 1.7509918540456954e+24
+      },
+      "nearby_steps": [
+        {
+          "step": 402,
+          "nodes": 13,
+          "rate": 16.735679841330775,
+          "node_max": 16.735550928592872
+        },
+        {
+          "step": 403,
+          "nodes": 11,
+          "rate": 27.19898137202852,
+          "node_max": 26.928373100275973
+        },
+        {
+          "step": 404,
+          "nodes": 7,
+          "rate": 363.60718515645016,
+          "node_max": 98.72164138246323
+        }
+      ]
+    },
+    "node_max": {
+      "step": 404,
+      "plate_id": 130,
+      "node_count": 7,
+      "accounted_area_km2": 110632.16976449084,
+      "overlap_nodes": 0,
+      "rate_cm_per_yr": 363.60718515645016,
+      "node_median": 72.43884005424513,
+      "node_max": 98.72164138246323,
+      "relative_max": 98.38497659725984,
+      "partner": 126,
+      "steps_gt15": 293,
+      "steps_gt66": 1
+    },
+    "relative_max": {
+      "step": 404,
+      "plate_id": 147,
+      "node_count": 780,
+      "accounted_area_km2": 11486861.737814108,
+      "overlap_nodes": 0,
+      "rate_cm_per_yr": 6.3939322172114235,
+      "node_median": 6.340838257726759,
+      "node_max": 6.393932202389127,
+      "relative_max": 116.47980272459388,
+      "partner": 130,
+      "steps_gt15": 344,
+      "steps_gt66": 1
+    },
+    "node_max_when_rate_gt66": 98.72164138246323,
+    "relative_max_when_rate_gt66": 98.38497659725984,
+    "plate_steps_gt66": 4,
+    "gt66_missing_next_solve": 1,
+    "gt66_at_endpoint": 0,
+    "gt66_ridge_push_largest": 3,
+    "gt66_node_le15": 0,
+    "sha256": "6651d0e47117d7246ca9580bc7e737de03eadbce5f76bc4d8b9654793bee2223"
+  },
+  {
+    "seed": 580014012,
+    "steps": 500,
+    "plate_steps": 24003,
+    "peak_rss_mib": 745,
+    "nonconverged": 0,
+    "max_relative_residual": 1.0746887885754433e-13,
+    "rate_cm_per_yr": {
+      "step": 93,
+      "plate_id": 8,
+      "node_count": 6,
+      "accounted_area_km2": 109660.2995809718,
+      "overlap_nodes": 0,
+      "rate_cm_per_yr": 332.7983297610419,
+      "node_median": 43.05331535750369,
+      "node_max": 56.62881487818968,
+      "relative_max": 57.69644107796416,
+      "partner": 3,
+      "steps_gt15": 317,
+      "steps_gt66": 34,
+      "torque_nm": {
+        "slab_pull_nm": 0.0,
+        "ridge_push_nm": 4.771687315921505e+24,
+        "basal_flow_nm": 1.6530512325065965e+23
+      },
+      "nearby_steps": [
+        {
+          "step": 91,
+          "nodes": 8,
+          "rate": 1.4048064454766667,
+          "node_max": 1.3585417804499598
+        },
+        {
+          "step": 92,
+          "nodes": 9,
+          "rate": 100.92442515873022,
+          "node_max": 25.000934749090874
+        },
+        {
+          "step": 93,
+          "nodes": 6,
+          "rate": 332.7983297610419,
+          "node_max": 56.62881487818968
+        }
+      ]
+    },
+    "node_max": {
+      "step": 93,
+      "plate_id": 8,
+      "node_count": 6,
+      "accounted_area_km2": 109660.2995809718,
+      "overlap_nodes": 0,
+      "rate_cm_per_yr": 332.7983297610419,
+      "node_median": 43.05331535750369,
+      "node_max": 56.62881487818968,
+      "relative_max": 57.69644107796416,
+      "partner": 3,
+      "steps_gt15": 245,
+      "steps_gt66": 0
+    },
+    "relative_max": {
+      "step": 93,
+      "plate_id": 3,
+      "node_count": 5870,
+      "accounted_area_km2": 90708343.63996191,
+      "overlap_nodes": 0,
+      "rate_cm_per_yr": 1.4990335761681037,
+      "node_median": 1.355106429500831,
+      "node_max": 1.4990335597201656,
+      "relative_max": 74.31270871085306,
+      "partner": 8,
+      "steps_gt15": 358,
+      "steps_gt66": 1
+    },
+    "node_max_when_rate_gt66": 56.62881487818968,
+    "relative_max_when_rate_gt66": 57.69644107796416,
+    "plate_steps_gt66": 36,
+    "gt66_missing_next_solve": 1,
+    "gt66_at_endpoint": 0,
+    "gt66_ridge_push_largest": 29,
+    "gt66_node_le15": 12,
+    "sha256": "296ac12cc51897375d67f15e2c689c55ff2ddd1dd4aaeea98c9e21abe4734162"
+  },
+  {
+    "seed": 748935664,
+    "steps": 500,
+    "plate_steps": 21502,
+    "peak_rss_mib": 760,
+    "nonconverged": 0,
+    "max_relative_residual": 7.526218132900206e-15,
+    "rate_cm_per_yr": {
+      "step": 492,
+      "plate_id": 129,
+      "node_count": 6,
+      "accounted_area_km2": 100447.1882765205,
+      "overlap_nodes": 0,
+      "rate_cm_per_yr": 58.13277712384494,
+      "node_median": 8.623575009133186,
+      "node_max": 9.20640635352191,
+      "relative_max": 16.14162900267444,
+      "partner": 138,
+      "steps_gt15": 126,
+      "steps_gt66": 0,
+      "torque_nm": {
+        "slab_pull_nm": 0.0,
+        "ridge_push_nm": 4.227816194290748e+22,
+        "basal_flow_nm": 8.501726974679072e+23
+      },
+      "nearby_steps": [
+        {
+          "step": 490,
+          "nodes": 37,
+          "rate": 26.525779251624844,
+          "node_max": 24.465726009076533
+        },
+        {
+          "step": 491,
+          "nodes": 28,
+          "rate": 54.463507586287385,
+          "node_max": 37.2809553592236
+        },
+        {
+          "step": 492,
+          "nodes": 6,
+          "rate": 58.13277712384494,
+          "node_max": 9.20640635352191
+        }
+      ]
+    },
+    "node_max": {
+      "step": 491,
+      "plate_id": 129,
+      "node_count": 28,
+      "accounted_area_km2": 474534.67762619833,
+      "overlap_nodes": 2,
+      "rate_cm_per_yr": 54.463507586287385,
+      "node_median": 33.78544236491122,
+      "node_max": 37.2809553592236,
+      "relative_max": 42.54403523119366,
+      "partner": 138,
+      "steps_gt15": 70,
+      "steps_gt66": 0
+    },
+    "relative_max": {
+      "step": 491,
+      "plate_id": 138,
+      "node_count": 1138,
+      "accounted_area_km2": 17442956.14738917,
+      "overlap_nodes": 0,
+      "rate_cm_per_yr": 14.666565396838521,
+      "node_median": 11.574218519042448,
+      "node_max": 14.443794932895155,
+      "relative_max": 44.632820747123645,
+      "partner": 129,
+      "steps_gt15": 271,
+      "steps_gt66": 0
+    },
+    "node_max_when_rate_gt66": null,
+    "relative_max_when_rate_gt66": null,
+    "plate_steps_gt66": 0,
+    "gt66_missing_next_solve": 0,
+    "gt66_at_endpoint": 0,
+    "gt66_ridge_push_largest": 0,
+    "gt66_node_le15": 0,
+    "sha256": "11aa1b4770207d4a87c4695b1078fec4ae4d655747a49b2be415cc390abf5b56"
+  }
+]

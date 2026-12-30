@@ -1,8 +1,19 @@
-"""Closed-form seasonal temperature integrals over supplied arrays (#1193)."""
+"""Closed-form seasonal temperature integrals over supplied arrays (#1193).
+
+Unit convention (RFC 0025 §8, #1290): `seasonal_positive_degrees` and
+`seasonal_freezing_degrees` are cycle-averaged temperatures (degrees C). Use
+`degree_days_per_earth_year` for steady rates on the Earth-year clock (glacier melt rates,
+lake-ice growth/melt rates), and `degree_days_per_orbit` for single-orbit integrals (sea-ice
+Stefan growth vs orbit loss).
+"""
 
 from __future__ import annotations
 
+import math
+
 import numpy as np
+
+from .. import planet
 
 # Glaciers use flat per-Myr rates (linear in dt_myr), not an exponential-decay formula like
 # the lake evaporation rate above -- so they don't blow up the same way at mantle-bloom's
@@ -92,3 +103,22 @@ def seasonal_open_mean_c(mean_c: np.ndarray, amplitude_c: np.ndarray, threshold_
 def seasonal_freezing_degrees(mean_c: np.ndarray, amplitude_c: np.ndarray, threshold_c: float = FREEZE_POINT_C) -> np.ndarray:
     """Year-averaged degrees below `threshold_c` in a sinusoidal cycle (#608)."""
     return seasonal_positive_degrees(threshold_c - np.asarray(mean_c, dtype=float), amplitude_c, 0.0)
+
+
+def degree_days_per_earth_year(cycle_mean_deg_c: np.ndarray) -> np.ndarray:
+    """Scale cycle-averaged degrees to degree-days per Earth year (365.25 days, #1290)."""
+    return planet.EARTH_YEAR_DAYS * cycle_mean_deg_c
+
+
+def degree_days_per_orbit(
+    cycle_mean_deg_c: np.ndarray, year_length_earth_years: float = 1.0
+) -> np.ndarray:
+    """Scale cycle-averaged degrees to degree-days per planetary orbit (365.25 * P days, #1290)."""
+    period = float(year_length_earth_years)
+    if not math.isfinite(period) or period <= 0.0:
+        raise ValueError(
+            f"year_length_earth_years must be finite and positive, got {year_length_earth_years!r}"
+        )
+    if period == 1.0:
+        return degree_days_per_earth_year(cycle_mean_deg_c)
+    return (planet.EARTH_YEAR_DAYS * period) * cycle_mean_deg_c

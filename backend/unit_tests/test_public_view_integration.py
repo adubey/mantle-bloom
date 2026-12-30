@@ -159,6 +159,9 @@ def test_guest_step_computes_and_charges_one(guest, steps):
     assert body["computed"] is True
     assert body["steps_remaining"] == public_view.GUEST_STEP_LIMIT - 1
     assert body["world"]["revision"] != before
+    # The view shown with the stepped world rides along, so a step that changes it can't leave the
+    # viewer labelling one map while another is served (#1295).
+    assert body["view"] in public_view.GUEST_VIEWS
     assert steps == [public_view.GUEST_STEP_YEARS]
     assert guest.get(f"/public/worlds/{_S.world_id}/world").json()["steps_remaining"] == public_view.GUEST_STEP_LIMIT - 1
 
@@ -311,13 +314,10 @@ def test_animation_frame_publishes_for_viewers():
     # instead of nothing until the run's final publish. No checkpoint store: the
     # checkpoint/sidecar helpers no-op, isolating the publish. No waiter follows it,
     # so the viewer preview pre-render (#658) stays skipped.
-    session = SimpleNamespace(
+    session = main.WorldSession(
+        world_id="viewer-test",
         world=SimpleNamespace(seed=7, elapsed_years=0.0, stats_history=[]),
-        checkpoint_store=None,
-        deleted=False,
         is_public=True,
-        feed=public_view.WorldFeed(),
-        public_renders=public_view.RenderCache(),
     )
     before = session.feed.revision()
     line, frame, completed = main._animate_message_line(
@@ -457,7 +457,7 @@ def test_revision_moves_on_every_publish_and_differs_across_processes():
     other.publish(world)
     first = feed.revision()
     assert first != other.revision()
-    assert feed.summary() == {"revision": first, "seed": 3, "elapsed_years": 5.0}
+    assert feed.summary() == {"revision": first, "seed": 3, "elapsed_years": 5.0, "climate_availability": "available"}
     # Same seed and age (e.g. reloading the same save) is still a new revision.
     feed.publish(world)
     assert feed.revision() != first
@@ -673,7 +673,43 @@ def test_cached_render_is_served_while_the_owner_holds_the_world(guest, steps, m
 class _AnyWorld(SimpleNamespace):
     """Answers 0 for any attribute the owner's routes read that a test didn't set."""
 
+    _PLANET_DEFAULTS = {
+        "planet_radius_km": 6371.0,
+        "surface_gravity_m_s2": 9.81,
+        "atmosphere_pressure_bar": 1.01325,
+        "greenhouse_optical_depth": 0.62,
+        "atmosphere_mode": "manual",
+        "co2_ppm": 400.0,
+        "background_pressure_bar": 1.0128447,
+        "ground_albedo_short": 0.20,
+        "ground_albedo_long": 0.30,
+        "vegetation_albedo_short": 0.10,
+        "vegetation_albedo_long": 0.45,
+        "ocean_albedo_short": 0.07,
+        "ocean_albedo_long": 0.05,
+        "snow_albedo_short": 0.85,
+        "snow_albedo_long": 0.55,
+        "ice_albedo_short": 0.55,
+        "ice_albedo_long": 0.30,
+        "water_inventory_multiplier": 1.0,
+        "reference_water_volume_m3": None,
+        "solar_multiplier": 1.0,
+        "star_temperature_k": 5772.0,
+        "obliquity_wobble_deg": 0.0,
+        "obliquity_wobble_period_years": 41000.0,
+        "moon_count": 1,
+        "moon_size_earth_moons": 1.0,
+        "moon_distance_km": 384400.0,
+        "moon_wobble_coupling": 0.0,
+        "day_length_hours": 23.9345,
+        "year_length_earth_years": 1.0,
+        "axial_tilt_deg": 23.5,
+        "last_step_years": 0.0,
+    }
+
     def __getattr__(self, name):
+        if name in self._PLANET_DEFAULTS:
+            return self._PLANET_DEFAULTS[name]
         return 0
 
 

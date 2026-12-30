@@ -35,7 +35,7 @@ import numpy as np
 from scipy.spatial import cKDTree
 
 from .. import geometry, plates
-from . import hydrology
+from . import climate, hydrology
 
 if TYPE_CHECKING:
     from ..world import World
@@ -46,7 +46,7 @@ def _lake_mask_on_grid(world: "World", world_xyz: np.ndarray) -> np.ndarray:
     (H, W, 3) -- same cKDTree technique climate._sample_elevation_and_crust uses for
     elevation. All-False before the first step, or for a world with no lakes at all."""
     height, width, _ = world_xyz.shape
-    hydro = world.hydrology_cache
+    hydro = hydrology.display_cache(world)
     if hydro is None or len(hydro.points) == 0:
         return np.zeros((height, width), dtype=bool)
     tree = cKDTree(hydro.points)
@@ -62,7 +62,9 @@ def compute_coastline_segments(world: "World") -> tuple[np.ndarray, np.ndarray]:
     use (a flat edge list, not an ordered polyline: land/lake shapes aren't simple loops).
     Empty `(0, 3)` arrays before the first step (`climate_cache` is `None` until erosion.py
     runs once, same as `hydrology_cache` -- see `World.climate_cache`/`hydrology_cache`)."""
-    fields = world.climate_cache
+    # No coastline while the world has no current climate: it is traced on the climate's grid, and
+    # a historical one would draw the shores of an earlier geography (GitHub #1295).
+    fields = world.climate_cache if climate.climate_availability(world) == "available" else None
     if fields is None:
         empty = np.zeros((0, 3))
         return empty, empty

@@ -10,6 +10,7 @@ on the same host. Only the G3 snapshot includes fresh surface and wind work.
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+from experiment_threads import EXPERIMENT_WORKERS
 from functools import partial
 import json
 import os
@@ -102,7 +103,7 @@ def main():
     world.wind_model = "diagnostic"
     report = {"seed": args.seed, "platform": platform.platform(), "logical_cpus": os.cpu_count(),
               "load_before": os.getloadavg(), "cases": []}
-    with ThreadPoolExecutor(max_workers=4) as pool:
+    with ThreadPoolExecutor(max_workers=EXPERIMENT_WORKERS) as pool:
         for density in (1, 4):
             world.climate_density = float(density)
             report["cases"].append(_verify(WorldExperiment(world, density, params=params), density, pool))

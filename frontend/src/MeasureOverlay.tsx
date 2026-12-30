@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { Projection } from "./api";
-import { backingPixelsToDisplayLatLon, greatCircleDistanceKm } from "./rotation";
+import { PLANET_RADIUS_KM, backingPixelsToDisplayLatLon, greatCircleDistanceKm } from "./rotation";
 
 // Shift+click to place the first point, then a second click (Shift no longer needed) to place
 // the second and measure the great-circle distance between them (issue #158). Shift+click
@@ -19,6 +19,7 @@ interface Props {
   // Overrides the 2D maps' unprojection of a backing-store pixel (the tessellated globe's
   // perspective camera). Returns display-frame radians, or null off the map.
   latLonAt?: (backingX: number, backingY: number) => [number, number] | null;
+  planetRadiusKm?: number;
 }
 
 interface MeasureState {
@@ -29,7 +30,10 @@ interface MeasureState {
   active: boolean; // still waiting for the second click vs. finalized and dismissable
 }
 
-export default function MeasureOverlay({ projection, width, height, displayWidth, displayHeight, disabled, latLonAt }: Props) {
+export default function MeasureOverlay({
+  projection, width, height, displayWidth, displayHeight, disabled, latLonAt,
+  planetRadiusKm = PLANET_RADIUS_KM,
+}: Props) {
   const [shiftHeld, setShiftHeld] = useState(false);
   const [measure, setMeasure] = useState<MeasureState | null>(null);
   const overlayRef = useRef<HTMLDivElement | null>(null);
@@ -75,14 +79,16 @@ export default function MeasureOverlay({ projection, width, height, displayWidth
       const { display, latLon } = toDisplayLatLon(e.clientX, e.clientY);
       setMeasure((prev) => {
         if (!prev || !prev.active) return prev;
-        const distanceKm = latLon ? greatCircleDistanceKm(prev.anchorLatLon[0], prev.anchorLatLon[1], latLon[0], latLon[1]) : prev.distanceKm;
+        const distanceKm = latLon
+          ? greatCircleDistanceKm(prev.anchorLatLon[0], prev.anchorLatLon[1], latLon[0], latLon[1], planetRadiusKm)
+          : prev.distanceKm;
         return { ...prev, currentDisplay: display, distanceKm };
       });
     };
     window.addEventListener("mousemove", onMove);
     return () => window.removeEventListener("mousemove", onMove);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [measure?.active, projection, width, height, displayWidth, displayHeight]);
+  }, [measure?.active, projection, width, height, displayWidth, displayHeight, planetRadiusKm]);
 
   if (disabled) return null;
 
@@ -93,7 +99,9 @@ export default function MeasureOverlay({ projection, width, height, displayWidth
     if (measure?.active) {
       // Second click: place the endpoint and finalize -- doesn't need Shift.
       if (!latLon) return; // clicked off the globe -- keep waiting for a valid endpoint
-      const distanceKm = greatCircleDistanceKm(measure.anchorLatLon[0], measure.anchorLatLon[1], latLon[0], latLon[1]);
+      const distanceKm = greatCircleDistanceKm(
+        measure.anchorLatLon[0], measure.anchorLatLon[1], latLon[0], latLon[1], planetRadiusKm,
+      );
       setMeasure({ ...measure, currentDisplay: display, distanceKm, active: false });
       return;
     }

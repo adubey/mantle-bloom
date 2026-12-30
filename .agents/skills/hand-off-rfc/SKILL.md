@@ -110,21 +110,28 @@ should start from, and any outputs of runs you made that it shouldn't redo. Leav
 anything cheap to regenerate or no longer relevant, and say in the issue if you deliberately
 dropped something.
 
-1. **Put them in one place:** standard reusable saves and built corpora live in
-   `"$HOME/Documents/Mantle-Bloom Saves"` (resolved via `bin/b2_saves.py resolve`), while
-   ephemeral handoff captures and run outputs go in `~/mantle-bloom-captures/<rfc-or-issue>/`
-   per [`AGENTS.md`](../../../AGENTS.md#workflow), never `/tmp` (volatile) or the repo. Move or
-   copy captures there if they are elsewhere, and write a `SHA256SUMS` file beside them. Run it
-   from inside that directory, so it records bare file names:
-   `(cd ~/mantle-bloom-captures/<rfc-or-issue> && shasum -a 256 <files> > SHA256SUMS)`.
+1. **Prepare the files.** Resolve standard saves and built corpora with
+   `bin/b2_saves.py resolve <name-or-cohort>`. Keep handoff captures and run outputs in the
+   RFC or issue subdirectory per [`AGENTS.md`](../../../AGENTS.md#workflow). Copy the files
+   there before hashing them. Run `shasum` inside that directory so the manifest records
+   bare file names.
+
+   ```bash
+   captures="$HOME/Documents/Mantle-Bloom Saves/<rfc-or-issue>"
+   mkdir -p "$captures"
+   # After collecting the files, list each one by name
+   (cd "$captures" && shasum -a 256 "<file>" > SHA256SUMS)
+   ```
 2. **Same machine:** that directory is enough. Put the directory name and any private note
    in `$handoff` (below); the issue gets file names and checksums only.
 3. **Another machine:** upload with the [`b2-saves`](../b2-saves/SKILL.md) skill:
 
    ```bash
-   cd ~/mantle-bloom-captures/<rfc-or-issue>
-   cp SHA256SUMS SHA256SUMS.<rfc-or-issue>     # the bucket keeps one object per name
-   bin/b2_saves.py push <saves...> SHA256SUMS.<rfc-or-issue> --note "<rfc-or-issue> handoff"
+   # From the repository root, repeat this push for each file in SHA256SUMS
+   bin/b2_saves.py push "$captures/<file>" --note "<rfc-or-issue> handoff"
+   # Give the manifest a unique bucket name
+   cp "$captures/SHA256SUMS" "$captures/SHA256SUMS.<rfc-or-issue>"
+   bin/b2_saves.py push "$captures/SHA256SUMS.<rfc-or-issue>" --note "<rfc-or-issue> handoff"
    bin/b2_saves.py push "$handoff/rfc-<NNNN>-handoff-<issue>.md" --note "<rfc-or-issue> handoff note"
    bin/b2_saves.py list      # confirm every file appears, with the expected size
    ```

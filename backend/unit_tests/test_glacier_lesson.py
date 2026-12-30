@@ -1,21 +1,31 @@
-"""The glacier-and-climate lesson (#1218, #1248): parameter snapping, transient runs, and route."""
+"""The glacier-and-climate lesson physics tests (#1218, #1248, #1343): parameter snapping and transient runs.
+
+HTTP route integration tests live in `test_lesson_glacier_routes.py` so rendering and persistence
+edits do not pull these physics checks into affected-test runs.
+"""
 
 import base64
+import functools
 import math
 
 import numpy as np
 import pytest
-from fastapi import FastAPI
-from fastapi.testclient import TestClient
 
-from app import lesson_glacier, lesson_params, lesson_routes, lesson_store, range_model
+from app import lesson_glacier, lesson_params, range_model
 
 pytestmark = pytest.mark.skipif(not range_model.available(), reason="needs the Rust extension")
 
 
-@pytest.fixture(scope="module")
-def lesson():
+# Imported by test_lesson_glacier_routes.py (#1343). The affected-test
+# selector does not follow test-to-test imports. Verify both files on edits.
+@functools.cache
+def _shared_glacier_lesson() -> lesson_glacier.GlacierLesson:
     return lesson_glacier.GlacierLesson()
+
+
+@pytest.fixture(scope="module")
+def lesson() -> lesson_glacier.GlacierLesson:
+    return _shared_glacier_lesson()
 
 
 def test_temperature_snaps_to_grid_and_clamps():
@@ -26,25 +36,25 @@ def test_temperature_snaps_to_grid_and_clamps():
         lesson_params.snap_glacier_temp(math.nan)
 
 
-def test_glacier_advances_under_cooling_and_retreats_with_lag_under_warming(lesson):
+def test_glacier_advances_under_cooling_and_retreats_with_lag_under_warming(lesson, monkeypatch):
     assert lesson._model.ice.max() > 0.0
     assert lesson._start_ice.max() > 0.0
     base = lesson.run(0)
-    cool = lesson.run(-3)
-    warm = lesson.run(3)
-
     assert base.distance_km[0] == 0.0
     assert base.distance_km == sorted(base.distance_km)
     assert len(base.ice_frames) == lesson_glacier.RESPONSE_STEPS + 1
     assert len(base.length_km) == lesson_glacier.RESPONSE_STEPS + 1
     assert base.length_km[0] == pytest.approx(base.length_km[-1])
 
-    # Cooling lowers the snowline immediately and grows the glacier over time.
-    assert cool.snowline_m < base.snowline_m
-    assert cool.length_km[-1] > base.length_km[0]
+    # Three steps show a lag. Keep short runs out of the shared cache and check
+    # the complete 500-year response through run() in the nightly suite (#1340).
+    with monkeypatch.context() as patch:
+        patch.setattr(lesson_glacier, "RESPONSE_STEPS", 3)
+        cool = lesson._simulate(-3)
+        warm = lesson._simulate(3)
 
-    # Warming raises the snowline immediately, while the glacier retreats across multiple frames.
-    assert warm.snowline_m > base.snowline_m
+    assert cool.snowline_m < base.snowline_m < warm.snowline_m
+    assert cool.length_km[-1] > base.length_km[0]
     assert warm.length_km[0] == base.length_km[0]
     assert warm.length_km[-1] < warm.length_km[0]
     assert warm.length_km[1] > warm.length_km[-1]
@@ -62,43 +72,6 @@ def test_glacier_crop_arrays_match_dimensions(lesson):
     assert rain.shape == (n * n,)
     assert ice0.shape == (n * n,)
     assert ice0.max() > 0
-
-
-def test_glacier_route_returns_run_and_validates_query(lesson):
-    store = lesson_store.LessonStore(None)
-    store._glacier = lesson
-    app = FastAPI()
-    app.include_router(lesson_routes.create_router(store))
-    client = TestClient(app)
-
-    ok = client.get("/public/lessons/glacier?temp=2.2")
-    assert ok.status_code == 200
-    body = ok.json()
-    assert body["temp_offset_c"] == 2
-    assert body["step_years"] == lesson_glacier.RESPONSE_STEP_YEARS
-    assert len(body["ice_frames"]) == lesson_glacier.RESPONSE_STEPS + 1
-    assert ok.headers["cache-control"] == "public, max-age=3600"
-
-    bad = client.get("/public/lessons/glacier?temp=nan")
-    assert bad.status_code == 400
-
-    custom_bed = [2600 - 60 * i for i in range(lesson_params.GLACIER_PROFILE_POINTS)]
-    custom_ok = client.post("/public/lessons/glacier/custom", json={"bed_m": custom_bed, "temp_offset_c": 3})
-    assert custom_ok.status_code == 200
-    custom_body = custom_ok.json()
-    assert custom_body["temp_offset_c"] == 3
-    assert custom_body["distance_km"] == [float(i) for i in range(lesson_params.GLACIER_PROFILE_POINTS)]
-    assert custom_body["bed_m"] == custom_bed
-    custom_z = np.frombuffer(base64.b64decode(custom_body["crop_z_b64"]), dtype="<f4").reshape(
-        custom_body["crop_n"], custom_body["crop_n"]
-    )
-    assert list(custom_z[custom_body["crop_n"] // 2]) == pytest.approx(custom_bed)
-    assert len(custom_body["ice_frames"]) == lesson_glacier.RESPONSE_STEPS + 1
-    assert len(custom_body["crop_ice_frames_b64"]) == lesson_glacier.RESPONSE_STEPS + 1
-    assert custom_body["length_km"][-1] < custom_body["length_km"][0]
-
-    custom_bad = client.post("/public/lessons/glacier/custom", json={"bed_m": [1000.0], "temp_offset_c": 0})
-    assert custom_bad.status_code == 400
 
 
 def test_two_separate_glacier_segments_exclude_bare_valley(lesson):

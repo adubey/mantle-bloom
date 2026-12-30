@@ -26,9 +26,10 @@ Plants give some water back. Forests breathe water vapour into the air, and that
 
 The moisture calculation represents each grid cell with a lower air reservoir and an upper
 reservoir. Each holds water vapour and cloud water. The lower reservoir holds 42.5% of the
-14,400 kg/m² air column. Ocean evaporation enters it; both layers use the same seasonal wind
-direction, scaled to 0.7 below and 1.6 above. The calibrated moisture calculation doubles
-the input wind speed before applying those layer scales, including for evaporation. A
+air column, which on Earth is 4,871.88 kg/m² (an equivalent mixing depth of 4,059.9 m at
+1.2 kg/m³). Ocean evaporation enters it; both layers use the same seasonal wind direction,
+scaled to 0.7 below and 1.6 above. The calibrated moisture calculation multiplies the input
+wind speed by 2.4 before applying those layer scales, including for evaporation. A
 column-continuity correction balances their combined horizontal flow before water is
 exchanged vertically. A 100,000-second
 shallow-mixing time moves vapour between layers; cloud water moves with vertical air flow
@@ -39,8 +40,8 @@ The amount that condenses depends on how close the local vapour is to saturation
 estimates a uniform humidity range within each grid cell, with half-width equal to 10% of
 saturation or the cell-average vapour, whichever is smaller. A 1% background exchange lets a
 small amount condense even when the cell average is dry. The calibrated condensation
-timescale is 1,100 seconds and cloud fallout takes 625 seconds. The moisture column is
-12,000 m deep. Because rainout changes with humidity,
+timescale is 649.5 seconds and cloud fallout takes 885.8 seconds. Because rainout changes
+with humidity,
 the solver repeatedly linearizes the rule near its current estimate and solves a sparse
 transport system for the correction. It uses a step that keeps vapour and cloud water
 nonnegative, and stops when the original rainout rule and the global water ledger both
@@ -56,6 +57,37 @@ cached state falls back to a cold start. Saves without cached humidity, includin
 also start cold. The warm start changes how quickly the solve reaches the answer, not the
 rainout rule or water-balance checks. Two-layer coarse starts also keep the lower-boundary and
 free-troposphere layers separate, including at the coarsest HEALPix resolution.
+
+### Air pressure and gravity
+
+The world's surface pressure and gravity set a simple atmosphere: a dry ideal gas, in
+hydrostatic balance, at one temperature (about 294 K, chosen so Earth keeps 1.2 kg/m³).
+From it follow four numbers the solvers use:
+
+- **Air density**, proportional to pressure. Air is pushed toward low pressure with an
+  acceleration equal to the pressure gradient divided by density, and drag and the planet's
+  spin balance that push to give the wind. The model's pressure belts and warm-and-cold
+  patches scale with the surface pressure, so at fixed gravity the two cancel: thicker air
+  alone does not make stronger winds. Gravity does change how much a warm patch pushes.
+- **Air mass in the moisture column**, which is what the humid lower atmosphere weighs. It
+  grows with pressure, falls with gravity, and never exceeds the whole atmosphere (pressure
+  divided by gravity).
+- **Saturation.** The saturation vapour pressure `e` depends on temperature only. Together
+  with the surface pressure `p` it gives the specific humidity, `0.622 e / (p − 0.378 e)`,
+  and multiplying by the column's air mass turns that into water. In cool air, well below
+  boiling, pressure nearly cancels: a thick atmosphere reports a much smaller humidity in
+  g/kg but holds about the same water. `e` is capped at 90% of the surface pressure, so
+  near boiling a thick atmosphere holds far more water than a thin one.
+- **Evaporation**, the bulk exchange of the humidity deficit with that air.
+
+Weathering was calibrated against the water in the column, so it rescales humidity by the
+air mass; the change of units does not erode anything. The humidity map keeps its Earth
+colour scale, so thin atmospheres can run off its top.
+
+What this leaves out: air mass that varies from place to place, a moist lapse rate,
+latent heat, convection, cloud radiation, ice-phase saturation, and gas constants that
+depend on composition. Seasonal swings are still damped by a separate
+[heat-capacity proxy](making-and-tuning.md), and ocean wind stress does not see air density.
 
 For high-resolution winds (nside 128), the two-layer moisture solve runs on nested nside 32
 parents, each representing 16 wind pixels. Surface inputs are area-averaged to those parents;
@@ -78,7 +110,7 @@ The temperature map mixes three readings. Over land it shows air temperature. Ov
 
 Research climate models such as **CESM**, and lighter ones such as **PlaSim**, divide the air into boxes stacked many layers high and step the weather forward minutes at a time, solving how air, water, and heat move and interact. Given enough computing, they can grow storms, seasons, and responses to changing gases. A single CESM run can take a supercomputer, and the ground under them stays fixed.
 
-No model stepping minutes at a time can run for a million years. Mantle-Bloom therefore does not simulate weather at all. It computes the *pattern* weather averages into: winds for the two opposite seasons, blended into a yearly picture, and rain as a yearly average. There are no individual storms, no rainy weeks, and no year-to-year variation. Temperature comes from set baselines adjusted for sunlight, height, and ice age, with no input for greenhouse gases.
+No model stepping minutes at a time can run for a million years. Mantle-Bloom therefore does not simulate weather at all. It computes the *pattern* weather averages into: winds for the two opposite seasons, blended into a yearly picture, and rain as a yearly average. There are no individual storms, no rainy weeks, and no year-to-year variation. Temperature comes from set baselines adjusted for sunlight, height, and effective grey optical depth (from either manual pressure/optical depth or the composition CO₂ proxy). On land, spectral absorption blends bare ground and vegetation using each cell's sampled vegetation cover (zero on ocean, lakes, visible glaciers, and bare soil), and the moisture solve restricts cover with land-only weighting so ocean children never dilute coastal land.
 
 What it buys with that simplicity is a moving planet. Because one climate solve is cheap, the climate can be re-solved on new geography every geological step, and its rain can be spent by rivers, lakes, and ice that reshape the ground the next solve will read. The specialist models are better climates. This one is a climate that can keep up with its own mountains.
 

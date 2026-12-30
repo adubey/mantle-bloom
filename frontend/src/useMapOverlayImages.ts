@@ -42,6 +42,12 @@ export function useMapOverlayImages(
   const inflightRef = useRef(new Set<string>());
   const overlaysKey = overlays.join(",");
 
+  // Images for another geometry are dropped for good, not just hidden: a key that comes back (a
+  // climate overlay's availability returns, say) must not show what was rendered before it left.
+  useEffect(() => {
+    setLoaded((cur) => (cur.geometry === geometryKey ? cur : { geometry: null, images: {} }));
+  }, [geometryKey]);
+
   useEffect(() => {
     if (geometryKey === null) return;
     const have = loaded.geometry === geometryKey ? loaded.images : {};

@@ -6,7 +6,7 @@
   [#407](https://github.com/adubey/mantle-bloom/issues/407) (source attribution and breakup baseline); RFCs [0010](0010-rifts-follow-weak-lithosphere.md)
   (plume weakening of cratons and conditional plume-assisted local rifting; supersedes 0003), [0009](0009-craton-mosaic.md) (cratons;
   supersedes 0004, keeps its depletion follow-up deferred),
-  [0005](0005-continental-recycling-balance.md), [0006](0006-intra-oceanic-arcs.md)
+  [0005](abandoned/0005-continental-recycling-balance.md) (withdrawn), [0006](0006-intra-oceanic-arcs.md)
   (shared docking, buoyant-crust tracers and ledger),
   [0012](0012-physics-first-simulation.md) (force-response interface for plume loads)
 
@@ -60,7 +60,7 @@ route or says how much plumes should add.
 [The fresh evidence](../analysis/issue403/README.md) regenerates default quad worlds at
 density 1, using 5 Myr steps, 100 Myr checkpoints, a physical 2 Myr split cooldown and no
 control overrides. [Tuning results](../analysis/issue403/tuning.json) record the inputs
-and ledger checkpoints; [RFC 0005](0005-continental-recycling-balance.md) reports the
+and ledger checkpoints; [RFC 0005](abandoned/0005-continental-recycling-balance.md) reports the
 continental fluxes. Seeds 7, 11 and 2024 lose 86.0%, 73.0% and 74.8% of continental
 inventory in 1 Gyr, while juvenile additions average 6.85, 6.05 and 4.22 km³/yr. On seed 7
 they fall from 10.70 at 0–100 Myr to 4.96 at 500–1,000 Myr. The old 0.4 km³/yr end-state rate

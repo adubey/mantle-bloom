@@ -7,57 +7,26 @@ never import this one (#1184)."""
 
 from __future__ import annotations
 
-import logging
-import os
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from . import compute_threads
+
 import numpy as np
 
-from . import geometry, plates, projections
+from . import geometry, node_sampling, planet, plates, projections
 from .elevation_lines import line_spacing_rad
 from .hydroclimate import hydrology, ice_sheet
-from .spatial_index import SpatialIndex
+
+from ._native import require_rust
 
 if TYPE_CHECKING:
     from .world import World
 
-_logger = logging.getLogger(__name__)
-_DISABLE_RUST = os.environ.get("MANTLE_BLOOM_DISABLE_RUST") == "1"
-
-_REQUIRED_RUST_EXPORTS = (
-    "render_pool_threads",
-    "fill_rects_rs",
-    "render_biome_or_combined",
-    "render_elevation",
-    "render_constants_rs",
+_rust = require_rust(
+    "fill_rects_rs", "render_biome_or_combined", "render_elevation", "render_pool_threads",
 )
 
-
-def _resolve_rust_module(mod):
-    if mod is None:
-        return None
-    missing = [name for name in _REQUIRED_RUST_EXPORTS if not hasattr(mod, name)]
-    if missing:
-        _logger.warning(
-            "mantle_bloom_rust is missing render exports %s (stale build?); falling back to Python. "
-            "Rebuild with `backend/.venv/bin/python bin/build_rust.py` or `./bin/setup.sh`.",
-            missing,
-        )
-        return None
-    return mod
-
-
-if _DISABLE_RUST:
-    _imported_rust = None
-else:
-    try:
-        import mantle_bloom_rust as _imported_rust
-    except ImportError:
-        _imported_rust = None
-
-_rust = _resolve_rust_module(_imported_rust)
-RUST_AVAILABLE: bool = _rust is not None
 
 RUST_RENDER_VIEWS = frozenset({"combined", "biome", "elevation"})
 RUST_RENDER_PROJECTIONS = frozenset({"behrmann", "eckert4", "globe"})
@@ -78,9 +47,7 @@ def _u8(arr) -> np.ndarray:
 
 
 def render_pool_threads() -> int:
-    """Number of worker threads in the dedicated Rust rendering pool."""
-    if _rust is None:
-        return 0
+    """Number of worker threads available for Rust rendering (shared with simulation when explicitly limited)."""
     return int(_rust.render_pool_threads())
 
 
@@ -103,6 +70,27 @@ def fill_rects(
     )
 
 
+def snapshot_eligible(world: "World") -> bool:
+    """Whether the world's current state may be copied into a native snapshot. A snapshot copies the
+    climate and the hydrology routing straight out of the world, so a world with no current climate,
+    or whose routing describes an earlier plate geometry, is drawn by the Python renderer instead,
+    which knows to leave them out (GitHub #1295). Checked again at every snapshot, since a recording
+    can lose its climate between frames."""
+    from .hydroclimate import climate
+
+    if climate.climate_availability(world) != "available":
+        return False
+    cache = getattr(world, "climate_cache", None)
+    if cache is not None:
+        forcing = climate.forcing_for_fields(world, cache)
+    else:
+        forcing = climate.ClimateForcing.from_world(world)
+    if forcing.eccentricity > 0.0:
+        # Rust biome/render kernels do not yet implement the orbital seasonal asymmetry term (#1290).
+        return False
+    return getattr(world, "hydrology_cache", None) is None or hydrology.display_cache(world) is not None
+
+
 def can_render_rust(
     world: "World",
     projection: str,
@@ -112,13 +100,13 @@ def can_render_rust(
     current_render_map_png=None,
 ) -> bool:
     """Return True when the Rust render pipeline can serve this render safely."""
-    if not RUST_AVAILABLE or _rust is None:
-        return False
     if view not in RUST_RENDER_VIEWS or projection not in RUST_RENDER_PROJECTIONS:
         return False
     if not getattr(world, "plates", None):
         return False
     if getattr(world, "node_cloud_resample_mode", "kdtree") != "kdtree":
+        return False
+    if not snapshot_eligible(world):
         return False
     if (
         hydrology.sample_is_ocean is not _ORIG_SAMPLE_IS_OCEAN
@@ -149,8 +137,15 @@ class RenderSnapshot:
     grid_w: int
     grid_spacing_rad: float
     sea_level_m: float
+    planet_radius_km: float
     axial_tilt_deg: float
     solar_multiplier: float
+    radiative_factor: float
+    pressure_factor: float
+    year_factor_land: float
+    year_factor_ocean: float
+    ice_contrast: float
+    year_length_earth_years: float
     smooth_sea_ice: bool
     soft_sea_ice_edge: bool
     show_mountains: bool
@@ -238,6 +233,7 @@ def _extract_river_arrays(world: "World") -> tuple[np.ndarray, np.ndarray, np.nd
     return from_xyz, to_xyz, width_frac_seg, color_alpha_seg, canyon_fill_seg
 
 
+@compute_threads.bounded
 def build_render_snapshot(
     world: "World",
     projection: str,
@@ -256,10 +252,14 @@ def build_render_snapshot(
     from . import render_image
     from .hydroclimate import climate
 
+    if not snapshot_eligible(world):
+        return None
     rot = np.eye(3, dtype=np.float64) if view_rotation is None else np.array(view_rotation, dtype=np.float64, copy=True)
     collected = plates.collect_all_points(world.plates)
     if collected is None:
+        node_sampling.invalidate_geometry(world)
         return None
+    node_sampling.retain_node_count(world, len(collected[0]))
     all_points, all_elevation, _owner = collected
     all_points = np.ascontiguousarray(all_points, dtype=np.float64)
     all_elevation = np.ascontiguousarray(all_elevation, dtype=np.float64)
@@ -280,26 +280,29 @@ def build_render_snapshot(
     channel_depth = None
     channel_width = None
     if view in ("combined", "elevation"):
-        cached_hs = getattr(world, "node_hillshade_cache", None)
-        if cached_hs is not None and len(cached_hs) == len(all_points):
+        cached_hs = render_image._cached_hillshade(world, len(all_points))
+        if cached_hs is not None:
             hillshade = np.array(cached_hs, dtype=np.float64, copy=True)
         else:
             channel_depth = np.ascontiguousarray(plates.collect_all_channel_depth(world.plates), dtype=np.float64)
             channel_width = np.ascontiguousarray(plates.collect_all_channel_width(world.plates), dtype=np.float64)
+            if abs(planet.radius_km(world) - planet.EARTH_RADIUS_KM) > 1e-9:
+                # Rust's fallback hillshade uses the Earth radius; compute the non-Earth
+                # gradient here so relief shading uses the world's true tangent-plane metres.
+                hillshade = np.ascontiguousarray(
+                    render_image._hillshade_for_world(world, glacier_depth), dtype=np.float64,
+                )
+                channel_depth = None
+                channel_width = None
 
     terrain_relief = None
     if view == "elevation" and (show_mountains or show_plains_plateaus):
-        cached_kdtree = getattr(world, "node_kdtree_cache", None)
-        if cached_kdtree is not None and len(cached_kdtree[0]) == len(all_points):
-            tree = cached_kdtree[3]
-        else:
-            shared = getattr(world, "node_position_tree_cache", None)
-            if shared is not None and shared[0].shape[0] == all_points.shape[0]:
-                tree = shared[1]
-            else:
-                tree = SpatialIndex(all_points)
+        tree = node_sampling.neighborhood(world, all_points)
         terrain_relief = np.ascontiguousarray(
-            render_image._classify_terrain_relief(all_points, all_elevation, tree, world.sea_level_m),
+            render_image._classify_terrain_relief(
+                all_points, all_elevation, tree, world.sea_level_m,
+                planet_radius_m=planet.radius_m(world),
+            ),
             dtype=np.uint8,
         )
 
@@ -346,6 +349,7 @@ def build_render_snapshot(
     river_from, river_to, river_wf, river_ca, river_cf = _extract_river_arrays(world)
     grid_h, grid_w = render_image.biome_grid_dimensions(world.climate_density)
     grid_spacing = min(render_image.GRID_SPACING_RAD, line_spacing_rad(world.node_density))
+    forcing = climate.forcing_for_fields(world, fields)
 
     return RenderSnapshot(
         view=view,
@@ -358,8 +362,15 @@ def build_render_snapshot(
         grid_w=int(grid_w),
         grid_spacing_rad=float(grid_spacing),
         sea_level_m=float(world.sea_level_m),
-        axial_tilt_deg=float(world.axial_tilt_deg),
+        planet_radius_km=float(planet.radius_km(world)),
+        axial_tilt_deg=float(forcing.effective_axial_tilt_deg),
         solar_multiplier=float(world.solar_multiplier),
+        radiative_factor=float(forcing.resolved_ocean_radiative_factor),
+        pressure_factor=float(forcing.pressure_factor),
+        year_factor_land=float(forcing.year_factor_land),
+        year_factor_ocean=float(forcing.year_factor_ocean),
+        ice_contrast=float(forcing.resolved_ice_melt_gain),
+        year_length_earth_years=float(forcing.year_length_earth_years),
         smooth_sea_ice=bool(smooth_sea_ice),
         soft_sea_ice_edge=bool(soft_sea_ice_edge),
         show_mountains=bool(show_mountains),
@@ -395,100 +406,46 @@ def build_render_snapshot(
     )
 
 
+@compute_threads.bounded
 def render_snapshot(
     snap: RenderSnapshot,
     *,
     want_png: bool = True,
     want_rgb: bool = False,
 ) -> tuple[bytes | None, np.ndarray | None]:
-    """Execute a `RenderSnapshot` in Rust on the dedicated render pool (GIL released)."""
+    """Execute a `RenderSnapshot` in Rust using the configured render workers (GIL released)."""
+    middle = [
+        snap.points, snap.elevation, snap.lake_depth, snap.lake_ice, snap.glacier_depth,
+        snap.hillshade, snap.channel_depth, snap.channel_width,
+    ]
+    if snap.view == "elevation":
+        middle.append(snap.terrain_relief)
+    tail = [
+        snap.hydro_points_same, snap.hydro_points, snap.hydro_is_ocean, snap.hydro_is_sea,
+        snap.hydro_perennial_lake_ice, snap.clim_air_temp, snap.clim_ocean_temp,
+    ]
+    if snap.view in ("combined", "biome"):
+        tail.append(snap.clim_precip)
+    tail.extend([
+        snap.clim_lat_deg, snap.clim_elev_m, snap.clim_is_ocean, snap.clim_h, snap.clim_w,
+        snap.river_from_xyz, snap.river_to_xyz, snap.river_width_frac, snap.river_color_alpha,
+        snap.river_canyon_fill, want_png, want_rgb, snap.stroke_scale_override,
+        snap.radiative_factor, snap.pressure_factor, snap.year_factor_land,
+        snap.year_factor_ocean, snap.ice_contrast, snap.year_length_earth_years,
+    ])
     if snap.view in ("combined", "biome"):
         return _rust.render_biome_or_combined(
-            snap.view,
-            snap.projection,
-            snap.width,
-            snap.height,
-            snap.view_rotation,
-            snap.grid_h,
-            snap.grid_w,
-            snap.sea_level_m,
-            snap.axial_tilt_deg,
-            snap.solar_multiplier,
-            snap.smooth_sea_ice,
-            snap.soft_sea_ice_edge,
-            snap.points,
-            snap.elevation,
-            snap.lake_depth,
-            snap.lake_ice,
-            snap.glacier_depth,
-            snap.hillshade,
-            snap.channel_depth,
-            snap.channel_width,
-            snap.hydro_points_same,
-            snap.hydro_points,
-            snap.hydro_is_ocean,
-            snap.hydro_is_sea,
-            snap.hydro_perennial_lake_ice,
-            snap.clim_air_temp,
-            snap.clim_ocean_temp,
-            snap.clim_precip,
-            snap.clim_lat_deg,
-            snap.clim_elev_m,
-            snap.clim_is_ocean,
-            snap.clim_h,
-            snap.clim_w,
-            snap.river_from_xyz,
-            snap.river_to_xyz,
-            snap.river_width_frac,
-            snap.river_color_alpha,
-            snap.river_canyon_fill,
-            want_png,
-            want_rgb,
-            snap.stroke_scale_override,
+            snap.view, snap.projection, snap.width, snap.height, snap.view_rotation,
+            snap.grid_h, snap.grid_w, snap.sea_level_m, snap.planet_radius_km, snap.axial_tilt_deg,
+            snap.solar_multiplier, snap.smooth_sea_ice, snap.soft_sea_ice_edge,
+            *middle, *tail,
         )
     if snap.view == "elevation":
         return _rust.render_elevation(
-            snap.projection,
-            snap.width,
-            snap.height,
-            snap.view_rotation,
-            snap.grid_spacing_rad,
-            snap.sea_level_m,
-            snap.axial_tilt_deg,
-            snap.solar_multiplier,
-            snap.smooth_sea_ice,
-            snap.soft_sea_ice_edge,
-            snap.show_mountains,
-            snap.show_plains_plateaus,
-            snap.tectonics_bbox,
-            snap.points,
-            snap.elevation,
-            snap.lake_depth,
-            snap.lake_ice,
-            snap.glacier_depth,
-            snap.hillshade,
-            snap.channel_depth,
-            snap.channel_width,
-            snap.terrain_relief,
-            snap.hydro_points_same,
-            snap.hydro_points,
-            snap.hydro_is_ocean,
-            snap.hydro_is_sea,
-            snap.hydro_perennial_lake_ice,
-            snap.clim_air_temp,
-            snap.clim_ocean_temp,
-            snap.clim_lat_deg,
-            snap.clim_elev_m,
-            snap.clim_is_ocean,
-            snap.clim_h,
-            snap.clim_w,
-            snap.river_from_xyz,
-            snap.river_to_xyz,
-            snap.river_width_frac,
-            snap.river_color_alpha,
-            snap.river_canyon_fill,
-            want_png,
-            want_rgb,
-            snap.stroke_scale_override,
+            snap.projection, snap.width, snap.height, snap.view_rotation,
+            snap.grid_spacing_rad, snap.sea_level_m, snap.axial_tilt_deg,
+            snap.solar_multiplier, snap.smooth_sea_ice, snap.soft_sea_ice_edge,
+            snap.show_mountains, snap.show_plains_plateaus, snap.tectonics_bbox,
+            *middle, *tail,
         )
     raise ValueError(f"Unsupported Rust render view {snap.view!r}")

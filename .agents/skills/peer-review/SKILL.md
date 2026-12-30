@@ -1,14 +1,16 @@
 ---
 name: peer-review
-description: Coordinate independent multi-agent reviews on a pull request, RFC, issue, diagnostic setup, or implementation plan across Antigravity, Claude Code, Codex, and Muse Code, preferring headless CLI reviewers with open-window fallback and workspace cleanup.
+description: Coordinate independent multi-agent reviews on a pull request, RFC, issue, diagnostic setup, or implementation plan across Antigravity, Claude Code, Codex, and DeepSeek (DeepInfra via OpenCode), preferring headless CLI reviewers with open-window fallback and workspace cleanup.
 ---
 
 # Multi-agent peer review
 
 Use this skill when the user asks an author agent to request independent code reviews from
-other agents (`antigravity`, `claude`, `codex`, `muse`) with chosen models and reasoning
-levels, or when an agent is asked to stand by for or perform one of those reviews. For an
-RFC pull request, reviewers also follow [`rfc-review`](../rfc-review/SKILL.md).
+other agents (`antigravity`, `claude`, `codex`, `deepseek`) with chosen models and reasoning
+levels, or when an agent is asked to stand by for or perform one of those reviews. `deepseek`
+runs DeepSeek models through DeepInfra using the OpenCode CLI (`opencode`), and also accepts the
+aliases `deepinfra` and `opencode`. For an RFC pull request, reviewers also follow
+[`rfc-review`](../rfc-review/SKILL.md).
 
 State lives in `$(git rev-parse --git-common-dir)/mantle-bloom-handoff/reviews/pr-<N>.json`,
 which all worktrees on the machine share and which never enters Git. (Note: file locking uses
@@ -42,15 +44,14 @@ POSIX `fcntl`, applicable to macOS and Linux development hosts).
    Use `--model=standard` or `--model=advanced` (on `request` or as `AGENT:standard` /
    `AGENT:advanced`) instead of typing model IDs by hand:
 
-   | Tier | Gemini (`antigravity`) | Codex (`codex`) | Claude (`claude`) | Muse (`muse`) |
+   | Tier | Gemini (`antigravity`) | Codex (`codex`) | Claude (`claude`) | DeepSeek (`deepseek`) |
    |---|---|---|---|---|
-   | `standard` | `gemini-4-hydrogen-medium` | `gpt-6-luna` | `sonnet` | `muse-wonder-1.0` |
-   | `advanced` | `gemini-4-neon-high` | `gpt-6.2-sol` | `opus` | `muse-wonder-1.0` |
+   | `standard` | `gemini-4-hydrogen-medium` | `gpt-6-luna` | `claude-sonnet-5-6` | `deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1214` |
+   | `advanced` | `gemini-4-neon-high` | `gpt-6.3-astra` | `claude-opus-5-6` | `deepinfra/deepseek-ai/DeepSeek-V4-Pro-0813` |
 
    In the default headless CLI mode, reviewers are spawned immediately in the background. A
    headless reviewer has no one to approve its commands, so the spawn grants what the brief
    needs:
-   - Muse runs with `--trust-workspace --approval-mode never --disable-request-user-input --json`.
    - `claude -p` gets an allow list (`CLAUDE_REVIEW_ALLOW` in `bin/peer_review.py`),
      `--add-dir` for the state/output directories, scoped `Write`/`Edit` access (`//abs/path`)
      to its local review file `pr-<N>-<slot>-review.md` outside `.git/`, and
@@ -59,6 +60,11 @@ POSIX `fcntl`, applicable to macOS and Linux development hosts).
      to the git common dir and the review state/output directories.
    - `agy` runs with `--output-format stream-json` and `--add-dir` for the git common dir and
      review state/output directories.
+   - `opencode run` runs DeepSeek with `--model <provider/model>[#<reasoning>]`, `--agent build`,
+     `--format json`, `--auto`, and `--archived` (so review sessions stay out of the session list).
+     Unlike Claude's allow-list and Codex's `workspace-write` sandbox, `--auto` on the default
+     `build` agent can run host commands and write outside the review tree; use a DeepSeek reviewer
+     only on trusted PRs. The review brief still forbids `gh pr review` and `gh pr merge`.
 
    A review tree left from an earlier round of the same PR is moved to the PR's current head.
    If that tree has changes in it, the request refuses rather than overwriting them.
@@ -162,7 +168,20 @@ python3 bin/peer_review.py claim --pr <N> --slot <slot-or-agent> \
    - complexity, dead/duplicate code ratchets, and edge cases;
    - targeted one-off checks the author's unit tests may not have covered.
    For an RFC PR, follow [`rfc-review`](../rfc-review/SKILL.md).
-3. **Post the review on the PR.** Use `gh` (in the host execution context when sandboxed
+3. **Classify your findings as blocking or not (code and eval reviews).** The author should not
+   have to guess which of your comments must be fixed. Open the review, right after the two
+   header lines, with `**Verdict: Approve**`, `**Verdict: Approve with notes**` or
+   `**Verdict: Request changes**`, and label every finding `[blocking]` or `[non-blocking]`.
+   A finding is **blocking** if it is a correctness, conservation, units or save-compatibility
+   bug; a deviation from the issue's acceptance criteria or the plan; missing tests for new
+   behaviour (or tests that pass without the fix); a broken quality gate; or something you
+   believe must be fixed before merge. Style, naming, optional suggestions and speculation are
+   non-blocking. Give each blocking finding a file and line (or a command) and a concrete
+   failure scenario, and say `Request changes` if and only if at least one finding is
+   blocking. `bin/peer_review.py` puts this in the brief for `--focus code` and `--focus eval`.
+   Plan, issue and RFC reviews judge soundness and readiness instead, as their focus
+   checklists say.
+4. **Post the review on the PR.** Use `gh` (in the host execution context when sandboxed
    `gh` lacks Keychain access) to leave your review on PR `#<N>`. Begin the body with the
    exact two header lines printed by `claim` / `listen` so the author agent's watcher can
    identify it even from GitHub alone:
@@ -175,15 +194,15 @@ python3 bin/peer_review.py claim --pr <N> --slot <slot-or-agent> \
    Post your review as a PR comment via `gh pr comment <N> --body-file <file>`. Do not use
    `gh pr review`, which GitHub blocks when reviewing a PR authored by the same GitHub
    account. Never approve or merge the PR; approval and merging belong to the project owner.
-4. **Notify the author agent.** Mark your slot complete in the shared handoff record:
+5. **Notify the author agent.** Mark your slot complete in the shared handoff record:
 
    ```bash
    python3 bin/peer_review.py complete --pr <N> --slot <slot> \
      --url "<github-comment-or-review-url>" \
-     --summary "<one-line summary of findings>"
+     --summary "<verdict and the number of blocking findings>"
    ```
 
-5. **Local fallback when `gh pr comment` or `complete` is blocked.** If sandbox, auth, or
+6. **Local fallback when `gh pr comment` or `complete` is blocked.** If sandbox, auth, or
    network restrictions prevent posting to GitHub:
    - Write your complete review (including the exact two `## Peer Review` and
      `<!-- mantle-bloom-peer-review: ... -->` header lines) to the local output path named

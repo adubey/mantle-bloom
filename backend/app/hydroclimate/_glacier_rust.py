@@ -2,30 +2,20 @@
 
 from __future__ import annotations
 
-import os
 from typing import TYPE_CHECKING
 
 import numpy as np
 
+from .._native import require_rust
+
 if TYPE_CHECKING:
     from scipy.sparse import csr_matrix
 
-_DISABLE_RUST = os.environ.get("MANTLE_BLOOM_DISABLE_RUST") == "1"
-
-if _DISABLE_RUST:
-    _rust = None
-else:
-    try:
-        import mantle_bloom_rust as _rust
-    except ImportError:
-        _rust = None
-
-RUST_AVAILABLE: bool = _rust is not None
-
-
-def has_kernel(name: str) -> bool:
-    """True when the loaded Rust extension exports `name` (#1043)."""
-    return _rust is not None and hasattr(_rust, name)
+_rust = require_rust(
+    "MarchGraph", "apply_march_abrasion", "below_sea_components", "connected_ocean_mask",
+    "flood_adjacency", "march_substep_prep", "seeded_connected_mask", "seeded_flood_levels",
+    "solve_sea_level_connected", "step_ice",
+)
 
 
 def _f64(arr) -> np.ndarray:
@@ -36,14 +26,16 @@ def _bool(arr) -> np.ndarray:
     return np.ascontiguousarray(arr, dtype=np.bool_)
 
 
+def _i32(arr) -> np.ndarray:
+    return np.ascontiguousarray(arr, dtype=np.int32)
+
+
 def _i64(arr) -> np.ndarray:
     return np.ascontiguousarray(arr, dtype=np.int64)
 
 
 def build_march_graph(graph: "csr_matrix", step_m: float, neighbor_idx: np.ndarray | None = None):
     """Build a persistent Rust `MarchGraph` from a symmetric CSR graph and optional neighbor table."""
-    if _rust is None:
-        return None
     if not graph.has_canonical_format:
         graph = graph.copy()
         graph.sum_duplicates()
@@ -75,8 +67,33 @@ def step_ice(
     ledger_cls,
     frozen_cls,
     ice_step_cls,
+    gravity_m_s2: float = 9.81,
+    root_tolerance_m: float | None = None,
+    trial_flotation_passes: int | None = None,
+    plastic_predictor_tol: float | None = None,
+    monotone_flotation: bool = False,
+    predictor_state: dict | None = None,
 ):
     """Run `mantle_bloom_rust.step_ice` and wrap outputs into Python `IceStep` dataclasses."""
+    prev_pred = None if predictor_state is None else predictor_state.get("rust_prev")
+    pred_args = (
+        (
+            _i32(prev_pred[0]),
+            _i64(prev_pred[1]),
+            _f64(prev_pred[2]),
+            _f64(prev_pred[3]),
+            _f64(prev_pred[4]),
+            _f64(prev_pred[5]),
+            _f64(prev_pred[6]),
+            _bool(prev_pred[7]),
+        )
+        if prev_pred is not None
+        else (None, None, None, None, None, None, None, None)
+    )
+    snow_c = getattr(climate, "resolved_snow_contrast", None)
+    if snow_c is None:
+        snow_c = getattr(climate, "snow_contrast", None)
+    extra_kwargs: dict = {} if snow_c is None else {"snow_contrast": float(snow_c)}
     (
         depth,
         melt_m,
@@ -92,6 +109,7 @@ def step_ice(
         ledger_tuple,
         frozen_tuple,
         body_tuples,
+        next_pred,
     ) = _rust.step_ice(
         rust_graph,
         _f64(area_m2),
@@ -110,7 +128,17 @@ def step_ice(
         None if climate.bed_frozen_snow_mm is None else _f64(climate.bed_frozen_snow_mm),
         None if margin_hint_m is None else _f64(margin_hint_m),
         None if dijkstra_limit_m is None else float(dijkstra_limit_m),
+        float(getattr(climate, "ice_contrast", 1.0)),
+        float(gravity_m_s2),
+        None if root_tolerance_m is None else float(root_tolerance_m),
+        None if trial_flotation_passes is None else int(trial_flotation_passes),
+        None if plastic_predictor_tol is None else float(plastic_predictor_tol),
+        bool(monotone_flotation),
+        *pred_args,
+        **extra_kwargs,
     )
+    if predictor_state is not None:
+        predictor_state["rust_prev"] = next_pred
 
     bodies = [
         body_cls(

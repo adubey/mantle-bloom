@@ -1,6 +1,8 @@
 """Hydrology on a World: compute_hydrology over hand-built and generated worlds, and stepped
 worlds. The array-level contracts are in test_hydrology.py (#1184)."""
 
+from types import SimpleNamespace
+
 import numpy as np
 import pytest
 from app import geometry, lithosphere, trace
@@ -30,6 +32,34 @@ def _flow_line_plate_with_lake(plate_id, theta, elevation, lake_depth, glacier_d
         plate_id, "continental", columns=_row(len(theta)), elevation=np.asarray(elevation, dtype=float),
         lake_depth=np.asarray(lake_depth, dtype=float), **kw,
     )
+
+
+def test_hydrology_forcing_binds_the_same_node_order_without_an_erosion_step(monkeypatch):
+    # Deliberately different order and scale for each field, including the air reference height.
+    forcing = hydrology.HydrologyForcing(
+        precipitation_mm=np.array([900., 120., 540.]),
+        temperature_c=np.array([9., -2., 12.]),
+        air_temperature_c=np.array([9., -2., 7.]),
+        ocean_temperature_c=np.array([4., 14., 12.]),
+        air_temperature_elevation_m=np.array([380., 1300., 0.]),
+        seasonal_amplitude_c=np.array([6., 22., 3.]),
+    )
+    world = World(seed=0, plates=[])
+    cloud = (np.eye(3), [])
+    result = object()
+
+    def capture(w, rain, bed, years, *, node_cloud, seasonal_amplitude_at_nodes, air_temperature_at_nodes,
+                ocean_temperature_at_nodes, air_temperature_elevation_at_nodes):
+        assert w is world and node_cloud is cloud and years == 750
+        assert rain is forcing.precipitation_mm and bed is forcing.temperature_c
+        assert seasonal_amplitude_at_nodes is forcing.seasonal_amplitude_c
+        assert air_temperature_at_nodes is forcing.air_temperature_c
+        assert ocean_temperature_at_nodes is forcing.ocean_temperature_c
+        assert air_temperature_elevation_at_nodes is forcing.air_temperature_elevation_m
+        return result
+
+    monkeypatch.setattr(hydrology, "compute_hydrology", capture)
+    assert hydrology.solve_with_forcing(world, forcing, 750, cloud) is result
 
 
 def test_compute_hydrology_exposes_wet_precipitation_once_in_external_supply():
@@ -226,12 +256,8 @@ def test_reclassified_basin_hands_its_lake_water_to_the_ocean_and_closes_the_led
     assert abs(again.land_water_ledger.residual_m3) <= 1e-9 * liquid_m3
 
 
-def test_reclassified_basin_gets_ocean_currents_on_the_next_climate_step(monkeypatch):
-    # #758 review: once hydrology classes the basin as ocean, climate must give it real
-    # currents, not just the `is_ocean` flag. Climate runs before hydrology in a world step,
-    # so the currents arrive on the step after reclassification, read off the new
-    # `hydrology_cache` (`climate._sample_elevation_and_crust` -> `sample_is_ocean` ->
-    # `compute_ocean_currents`, which has no connectivity gate of its own).
+def test_reclassified_basin_uses_ocean_mask_on_the_next_climate_step(monkeypatch):
+    # Climate runs before hydrology, so the next step picks up the new basin mask (#758).
     from app.hydroclimate import climate
 
     world, plate = _enclosed_ocean_basin_world(lake_depth_m=1_000.0, lake_ice_m=1.5)
@@ -266,7 +292,11 @@ def test_reclassified_basin_gets_ocean_currents_on_the_next_climate_step(monkeyp
     assert as_ocean.is_ocean[basin].all()
     cells, rows, cols = basin_cells(as_ocean)
     assert cells.is_ocean[rows, cols].all()
-    assert np.hypot(cells.current_u[rows, cols], cells.current_v[rows, cols]).max() > 0.0
+    # The isolated basin has no wet-wet faces for the ocean solver to move water
+    # across; it is still classified and solved as ocean, with finite zero flow.
+    assert np.all(np.isfinite(cells.current_u[rows, cols]))
+    assert np.all(np.isfinite(cells.current_v[rows, cols]))
+    assert np.hypot(cells.current_u[~cells.is_ocean], cells.current_v[~cells.is_ocean]).max() == 0.0
 
 
 def test_compute_hydrology_treats_an_interior_pit_as_an_endorheic_basin_that_silts_in():
@@ -712,7 +742,7 @@ def test_compute_hydrology_threads_seasonal_amplitude_into_glacier_melt():
     theta = d * np.arange(12)
     elevation = 500.0 - 60.0 * np.arange(12)
     glacier = np.full(12, 200.0)
-    precipitation = np.full(12, 100.0)
+    precipitation = np.full(12, 1.0)
     temperature = np.full(12, -6.0)
 
     def run(amplitude):
@@ -1269,7 +1299,7 @@ def test_sample_is_ocean_and_is_sea_healpix_mode_agree_closely_with_kdtree():
 
 
 def test_nearest_hydro_node_idx_cache_does_not_cross_contaminate_between_modes():
-    """The single-entry cache (`_LAST_NEAREST_HYDRO_NODE`) must key on `resample_mode` too --
+    """The single-entry snapshot query cache must key on `resample_mode` too --
     otherwise a "kdtree" call followed immediately by a "healpix" call against the identical
     `(hydro, query_xyz)` would incorrectly serve the first mode's stale result."""
     world = generate_world(31, num_plates=8)
@@ -1310,7 +1340,7 @@ def test_ice_ledger_closes_across_steps_and_meltwater_never_refreezes_as_river_i
     elevation = 500.0 - 60.0 * np.arange(12)
     plate = _flow_line_plate(0, theta, elevation)
     world = World(seed=0, plates=[plate])
-    precipitation = np.full(12, 800.0)
+    precipitation = np.full(12, 1.0)
     temperature = np.where(np.arange(12) < 4, -20.0, -3.0)
     amplitude = np.where(np.arange(12) < 4, 0.0, 10.0)
     areas = _node_areas(world)
@@ -1385,7 +1415,8 @@ def _glacier_ledger_run(precipitation, temperature, amplitude, steps=3, glacier_
 def test_glacier_account_chains_steps_and_closes_the_full_precipitation_ledger():
     temperature = np.where(np.arange(12) < 4, -20.0, -3.0)
     amplitude = np.where(np.arange(12) < 4, 0.0, 10.0)
-    world, runs = _glacier_ledger_run(np.full(12, 800.0), temperature, amplitude)
+    precipitation = np.full(12, 1.0)
+    world, runs = _glacier_ledger_run(precipitation, temperature, amplitude)
     assert runs[0].glacier_water_ledger.initialized_from_ice
     assert not runs[1].glacier_water_ledger.initialized_from_ice
     assert runs[1].glacier_water_ledger.opening_m3 == runs[0].glacier_water_ledger.closing_m3
@@ -1408,7 +1439,7 @@ def test_glacier_account_chains_steps_and_closes_the_full_precipitation_ledger()
             temperature - climate.LAPSE_RATE_C_PER_KM * np.clip(opening, 0.0, None) / 1000.0, amplitude
         )
         parts = hydrology.glacier_rain_partition_mm(
-            np.full(12, 800.0), np.zeros(12), cover, snow_ground, snow_ice
+            precipitation, np.zeros(12), cover, snow_ground, snow_ice
         )
         _, _, ice_rain, _, bare_rain = (np.asarray(p, dtype=float) for p in parts)
         land_mask = ~fields.is_ocean
@@ -1423,11 +1454,11 @@ def test_glacier_account_chains_steps_and_closes_the_full_precipitation_ledger()
         snow_water = (fields.ice.ledger.accumulation_m3 + fields.ice.ledger.snow_melted_m3) * (
             lithosphere.RHO_ICE / lithosphere.RHO_WATER
         )
-        snow_land = float(np.dot(((800.0 - (ice_rain + bare_rain)) * land_mask) / 1000.0, areas)) * 100_000
+        snow_land = float(np.dot(((precipitation - (ice_rain + bare_rain)) * land_mask) / 1000.0, areas)) * 100_000
         # The snow share is at most the whole precipitation (f_snow <= 1 everywhere), so the
         # kept-plus-melted snow is bounded above by all of P, in water. The cover only grows
         # past the opening one here, so the opening land snow bounds it below.
-        snow_all = float(np.dot(np.full(12, 800.0) / 1000.0, areas)) * 100_000
+        snow_all = float(np.dot(precipitation / 1000.0, areas)) * 100_000
         assert snow_water >= snow_land * (1.0 - 1e-9)
         assert snow_water <= snow_all * (1.0 + 1e-9)
         opening = fields.glacier_depth
@@ -1438,7 +1469,7 @@ def test_all_land_rain_and_snow_are_accounted_for_by_mass():
     # Keep the ocean boundary and precipitation phase fixed while glacier thickness changes.
     # Even at the 5 km depth guard, lapse cooling leaves the warm region above freezing.
     cold = np.arange(12) < 4
-    precipitation = np.full(12, 800.0)
+    precipitation = np.full(12, 1.0)
     temperature = np.where(cold, -40.0, 50.0)
     world, (fields,) = _glacier_ledger_run(precipitation, temperature, np.zeros(12), steps=1, sea_level_m=-1000.0)
 
@@ -1853,6 +1884,133 @@ def test_world_flag_off_takes_the_same_path_as_the_test_knob_off(monkeypatch):
 
 
 @pytest.mark.usefixtures("march_glaciers")
+@pytest.mark.parametrize("limit", [1, 3, 9, None])
+def test_march_zero_loss_growth_cannot_hold(monkeypatch, limit):
+    # A cold sheet has no loss to rescale. Force the pair test to fire so the test
+    # reaches optional settlement, then (for limit=9) the user limit too (#852).
+    w = _flow_line_march_world()
+    w.glacier_stop_mode = "resolve" if limit is None else "max"
+    w.glacier_max_substeps = limit or 40
+    w.glacier_erosion_multiplier = 0.
+    monkeypatch.setattr(ice_sheet, "MARCH_SETTLE_TOLERANCE", 100.)
+    trials = []
+    real = ice_sheet.step_ice
+
+    def observe(*args, **kwargs):
+        result = real(*args, **kwargs)
+        trials.append(result[2].ledger)
+        return result
+
+    monkeypatch.setattr(ice_sheet, "step_ice", observe)
+    fields = hydrology.compute_hydrology(w, np.full(12, 10.), np.full(12, -60.), years=2750.)
+    entry = ice_sheet.MARCH_LOG[-1]
+    ledger = fields.ice.ledger
+    for sub in trials:
+        assert sub.accumulation_m3 > 0
+        assert sub.meltwater_m3 == sub.snow_melted_m3
+        assert sub.calved_m3 == 0
+    assert entry["held_years"] == 0
+    assert entry["marched_years"] == 2750.
+    assert entry["substeps"] == len(trials) == 11
+    assert entry["max_substep_years"] == 250.
+    assert entry["capped_by"] is None
+    assert entry["settled"] and entry["refused_holds"] > 0
+    areas = _node_areas(w)
+    assert ledger.closing_m3 == pytest.approx(fields.glacier_depth @ areas)
+    assert ledger.accumulation_m3 == pytest.approx(ledger.closing_m3)
+    assert abs(ledger.residual_m3) < 1e-10 * ledger.closing_m3
+    retained = fields.ice.frozen_precipitation.retained_m3
+    assert retained == pytest.approx(ledger.accumulation_m3 * lithosphere.RHO_ICE / lithosphere.RHO_WATER, rel=1e-10)
+    assert abs(fields.land_water_ledger.residual_m3) < 1e-10 * retained
+    assert abs(fields.glacier_meltwater_ledger.residual_m3) < 1e-10 * retained
+
+
+@pytest.mark.usefixtures("march_glaciers")
+def test_zero_loss_cap_matches_exhaust_over_100_kyr():
+    def run(mode, limit):
+        w = _flow_line_march_world()
+        w.glacier_stop_mode = mode
+        w.glacier_max_substeps = limit
+        h = hydrology.compute_hydrology(w, np.full(12, 0.1), np.full(12, -60.), years=100_000.)
+        return h, ice_sheet.MARCH_LOG[-1]
+
+    control, baseline = run("exhaust", 40)
+    assert control.ice.ledger.accumulation_m3 > 0.
+    for limit in (1, 40):
+        fields, entry = run("max", limit)
+        assert entry["refused_holds"] > 0
+        assert entry["substeps"] == baseline["substeps"]
+        assert entry["held_years"] == 0.
+        np.testing.assert_array_equal(fields.glacier_depth, control.glacier_depth)
+        assert fields.ice.ledger == control.ice.ledger
+        assert fields.ice.frozen_precipitation == control.ice.frozen_precipitation
+
+
+@pytest.mark.usefixtures("march_glaciers")
+def test_zero_loss_declines_watch_and_bed_budget_jump(monkeypatch):
+    cost = ice_sheet.MarchCost(trend=True, trend_window=2, trend_tol=10., trend_grow=False,
+                               bed_budget_max_cut_m=5.)
+    monkeypatch.setattr(ice_sheet, "MARCH_COST", cost)
+    w = _flow_line_march_world()
+    h = hydrology.compute_hydrology(w, np.full(12, 10.), np.full(12, -60.), years=2750.)
+    entry = ice_sheet.MARCH_LOG[-1]
+    assert entry["settle_test"] == "trend"
+    assert entry["refused_holds"] > 0
+    assert entry["bed_budget_jumps"] == 0 and entry["held_years"] == 0.
+    assert h.ice.ledger.accumulation_m3 == pytest.approx(h.ice.ledger.closing_m3)
+
+
+@pytest.mark.usefixtures("march_glaciers")
+def test_refused_bed_jump_counts_even_when_bed_cut_prevents_an_ordinary_hold(monkeypatch):
+    monkeypatch.setattr(ice_sheet, "MARCH_COST", ice_sheet.MarchCost(bed_budget_max_cut_m=5.))
+    monkeypatch.setattr(ice_sheet, "MARCH_SETTLE_TOLERANCE", 100.)
+    monkeypatch.setattr(hydrology, "_apply_march_abrasion", lambda *args: 0.025)
+    w = _flow_line_march_world()
+    hydrology.compute_hydrology(w, np.full(12, 10.), np.full(12, -60.), years=2750.)
+    entry = ice_sheet.MARCH_LOG[-1]
+    assert entry["settle_test"] == "pair"
+    # Pairs settle at interval 8. Only intervals 8, 9 and 10 have time left to jump.
+    assert entry["refused_holds"] == 3
+    assert entry["bed_budget_jumps"] == 0 and entry["held_years"] == 0.
+
+
+@pytest.mark.usefixtures("march_glaciers")
+@pytest.mark.parametrize("jump_budget", [0., 5.])
+def test_refused_max_waits_for_next_solve_when_trend_widens_window(monkeypatch, jump_budget):
+    # At 90, the last six intervals have no loss. The trend watch then widens
+    # to 30 and sees the older loss. Neither Max nor a jump may skip solve 91.
+    cost = ice_sheet.MarchCost(trend=True, trend_window=30, trend_tol=100., trend_grow=False,
+                               bed_budget_max_cut_m=jump_budget)
+    monkeypatch.setattr(ice_sheet, "MARCH_COST", cost)
+    monkeypatch.setattr(hydrology, "_apply_march_abrasion", lambda *args: 0.025)
+    w = _flow_line_march_world()
+    w.glacier_stop_mode = "max"
+    w.glacier_max_substeps = 90
+    solve = ice_sheet.step_ice
+    calls = 0
+
+    def with_early_loss(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        depth, melt, ice = solve(*args, **kwargs)
+        if calls == 80:
+            # Inject matched snow and calving without changing the closing depth.
+            extra = ice.ledger.accumulation_m3
+            ice.ledger.accumulation_m3 += extra
+            ice.ledger.calved_m3 += extra
+            ice.calved_m3[0] += extra
+        return depth, melt, ice
+
+    monkeypatch.setattr(ice_sheet, "step_ice", with_early_loss)
+    hydrology.compute_hydrology(w, np.full(12, 0.1), np.full(12, -60.), years=100_000.)
+    entry = ice_sheet.MARCH_LOG[-1]
+    assert entry["settle_test"] == "trend"
+    assert entry["substeps"] == calls == 91
+    assert entry["refused_holds"] == 1 and entry["bed_budget_jumps"] == 0
+    assert entry["held_years"] == 100_000. - 91 * 250.
+
+
+@pytest.mark.usefixtures("march_glaciers")
 def test_glacier_step_years_and_stop_mode_resolve_vs_exhaust():
     # #999: glacier_step_years sets the march substep length, and glacier_stop_mode="resolve"
     # stops early once settled and holds the remainder with a closed ice ledger, whereas
@@ -1935,27 +2093,20 @@ def test_march_takes_the_fast_path_with_no_ice_and_no_snow():
         assert fields.ice.surface_melt_depth_m is not None
 
 
-@pytest.mark.usefixtures("climate_on")
-def test_march_sea_level_resolve_uses_the_seeded_mask(monkeypatch):
-    # Review of #806 item 6a: the march's per-substep re-solve must take the seeded
-    # path (march's own current-step mask, #806 review), never silently fall through
-    # to the cache path on a misaligned node cloud. Needs a world with a real ocean
-    # budget: on the 12-node flow-line fixture the ice debit exceeds its puddle
-    # ocean, the budget clamps to 0, and the bisection early-returns before any mask
-    # call at all.
-    calls = []
-    real = eustasy._seeded_flood_levels
-
-
-    def spy(elevations, neighbor_idx, seed, adjacency=None):
-        calls.append((len(elevations), len(seed)))
-        return real(elevations, neighbor_idx, seed, adjacency)
-
-    monkeypatch.setattr(eustasy, "_seeded_flood_levels", spy)
-    world = generate_world(seed=42, num_plates=2, node_density=0.25, climate_density=0.25, fluid_density=0.25)
-    step_world(world, 5_000)
-    assert calls, "no re-solve reached the seeded mask"
-    assert all(n == s for n, s in calls)
+@pytest.mark.parametrize(("seed", "expected_level"), [(0, -80.), (2, -30.)])
+def test_march_sea_level_resolve_uses_the_seeded_mask(seed, expected_level):
+    # A ridge separates two basins. The same water budget must raise only the
+    # seeded basin by 20 m, even when the other basin is deeper (#806).
+    bed = np.array([-100., 100., -50.])
+    areas = np.ones(3)
+    neighbors = np.array([[1, 1], [0, 2], [1, 1]])
+    level, _ = hydrology._march_sea_level(
+        World(seed=0, plates=[]), bed, areas, total_water=20., lakes_trapped=0.,
+        to_water=1., areas=areas, depth=np.zeros(3), sea_level=bed[seed],
+        ocean_mask=np.arange(3) == seed, neighbor_idx=neighbors, points=np.eye(3),
+        elevation=bed, warm_half_width_m=50.,
+    )
+    assert level == pytest.approx(expected_level, abs=eustasy._SOLVE_TOLERANCE_M)
 
 
 @pytest.mark.usefixtures("march_glaciers")
@@ -1972,7 +2123,11 @@ def test_march_skips_the_final_sea_level_resolve(monkeypatch):
         return real(world, elevations, areas, budget, **kwargs)
 
     monkeypatch.setattr(eustasy, "_solve_sea_level_connected", spy)
-    hydrology.compute_hydrology(_flow_line_march_world(), np.full(12, 800.0), np.full(12, -3.0), years=500)
+    world = _flow_line_march_world()
+    # Give the synthetic world a liquid budget large enough that its seeded ice does not
+    # trigger the RFC 0025 dry-ocean early return before the march's sea-level re-solve.
+    world.ocean_water_volume_m3 = 1.0e15
+    hydrology.compute_hydrology(world, np.full(12, 800.0), np.full(12, -3.0), years=500)
     assert len(calls) == 1
     # #147: the re-solve floods over the edge lists the march built once.
     assert calls[0] is not None
@@ -2196,6 +2351,37 @@ def test_default_march_logs_pair_settles_only(monkeypatch):
     assert entry["period"] is None and entry["trend_changes"] == []
 
 
+@pytest.mark.usefixtures("march_glaciers")
+@pytest.mark.parametrize(
+    "preset",
+    ["approx-root-loose", "approx-pred", "approx-bed-jump", "approx-fast-ramp", "approx-semi-2k", "approx-combined"],
+)
+def test_issue1263_approx_presets_cover_step_and_close_ledger(monkeypatch, preset):
+    """#1263 opt-in approximate presets integrate the full step and keep ice/land ledgers closed."""
+    fields, entry = _march_with(monkeypatch, ice_sheet.march_cost(preset), 40_000)
+    assert entry["marched_years"] + entry["held_years"] == pytest.approx(40_000.0)
+    ledger = fields.ice.ledger
+    assert abs(ledger.residual_m3) <= 1e-3 * max(ledger.accumulation_m3, ledger.closing_m3, 1.0)
+
+
+@pytest.mark.usefixtures("march_glaciers")
+def test_bed_budget_jump_holds_settled_time_while_applying_abrasion(monkeypatch):
+    """#1263 Avenue B: bed-budget jumps hold settled D3 time in bounded bed-cut chunks
+    instead of stalling at the 1 cm per-substep threshold, while still abrading the bed."""
+    cost = ice_sheet.MarchCost(
+        trend=True, trend_max_substep_years=1_000.0, recurrence=True,
+        bed_budget_max_cut_m=5.0, trend_fast_ramp=True,
+    )
+    fields, entry = _march_with(monkeypatch, cost, 100_000)
+    assert entry["marched_years"] + entry["held_years"] == pytest.approx(100_000.0)
+    assert entry["bed_budget_jumps"] >= 1
+    assert entry["held_years"] > 0.0
+    assert entry["applied_glacial_abrasion_m3"] > 0.0
+    ledger = fields.ice.ledger
+    assert abs(ledger.residual_m3) <= 1e-3 * max(ledger.accumulation_m3, ledger.closing_m3, 1.0)
+
+
+
 def test_compute_hydrology_pit_with_uphill_spill_and_channel_ridge_has_no_flow_cycles():
     # Issue #1265: minimal pit-with-uphill-spill world where a channeled ridge node (11) has a
     # lower non-channel neighbor to the ocean (15) while channel preference routes it back into
@@ -2222,3 +2408,340 @@ def test_compute_hydrology_pit_with_uphill_spill_and_channel_ridge_has_no_flow_c
     assert fields.flow_target[11] == 9  # channel preference routes ridge node 11 into pit 9
     assert fields.flow_target[9] != 11  # pit 9 escapes past its catchment instead of looping
     assert float(fields.discharge_m3_s[fields.is_ocean].sum()) > 0.0
+
+
+def _bypass_profile():
+    elevation = np.full(40, 300.0)
+    elevation[0:10] = -100.0
+    elevation[10:25] = np.linspace(20.0, 280.0, 15)
+    elevation[25:28] = 150.0
+    elevation[28:31] = -60.0
+    elevation[31:] = 300.0 + 10.0 * np.arange(9)
+    return elevation
+
+
+def _bypass_fields(share):
+    theta = 0.05 * np.arange(40)
+    world = World(seed=0, plates=[_flow_line_plate(0, theta, _bypass_profile())])
+    world.groundwater_share = share
+    return hydrology.compute_hydrology(world, np.full(40, 800.0), np.full(40, 15.0), years=100_000)
+
+
+def test_groundwater_bypass_moves_runoff_past_the_pit_and_conserves_water():
+    # #1285: a pit's catchment sends the share of its rain runoff underground to the node past
+    # the rim (21); the river there gains it, rain input is unchanged and the ledger still closes.
+    control, bypass = _bypass_fields(0.0), _bypass_fields(0.6)
+    off, on = control.land_water_ledger, bypass.land_water_ledger
+    assert off.groundwater_bypass_m3 == 0.0
+    assert on.groundwater_bypass_m3 > 0.0
+    assert on.rain_m3 == off.rain_m3
+    assert abs(on.residual_m3) <= 1e-9 * on.rain_m3
+    assert bypass.discharge_m3_s[21] > 5.0 * control.discharge_m3_s[21]
+    assert bypass.lake_external_dry_runoff_m3_per_yr.sum() < control.lake_external_dry_runoff_m3_per_yr.sum()
+
+
+def test_groundwater_bypass_off_is_bit_identical():
+    explicit = _bypass_fields(0.0)
+    theta = 0.05 * np.arange(40)
+    world = World(seed=0, plates=[_flow_line_plate(0, theta, _bypass_profile())])
+    default = hydrology.compute_hydrology(world, np.full(40, 800.0), np.full(40, 15.0), years=100_000)
+    assert np.array_equal(explicit.discharge_m3_s, default.discharge_m3_s)
+    assert explicit.land_water_ledger == default.land_water_ledger
+
+
+def test_groundwater_bypass_closes_the_ledger_on_a_high_rim_between_pit_and_sea():
+    # A tall rim near the sea: two nested roots both emerge past it. Whatever lands at the
+    # ocean is booked in ocean export (the ocean-node case itself is covered in
+    # test_groundwater.py), and the land ledger still closes.
+    elevation = np.full(40, 300.0)
+    elevation[0:10] = -100.0
+    elevation[10:13] = 1500.0
+    elevation[13:16] = 20.0
+    elevation[16:] = 1500.0 + 10.0 * np.arange(24)
+    theta = 0.05 * np.arange(40)
+    world = World(seed=0, plates=[_flow_line_plate(0, theta, elevation)])
+    world.groundwater_share = 0.6
+    fields = hydrology.compute_hydrology(world, np.full(40, 800.0), np.full(40, 15.0), years=100_000)
+    ledger = fields.land_water_ledger
+    assert ledger.groundwater_bypass_m3 > 0.0
+    assert abs(ledger.residual_m3) <= 1e-9 * ledger.rain_m3
+    assert ledger.groundwater_to_ocean_m3 <= ledger.ocean_export_m3
+
+@pytest.mark.parametrize(("mode", "expected", "ocean", "sea"), [
+    ("kdtree", [0, 1, 2, 3, 4, 6, 7, 9, 10, 11], [1, 0, 1, 0, 1, 1, 0, 0, 1, 0], [0, 1, 0, 0, 1, 0, 1, 0, 1, 0]),
+    ("healpix", [0, 0, 2, 2, 5, 5, 7, 9, 10, 11], [1, 1, 1, 1, 0, 0, 0, 0, 1, 0], [0, 0, 0, 0, 0, 0, 1, 0, 1, 0]),
+])
+def test_nearest_hydro_coastal_masks_match_baseline(mode, expected, ocean, sea, monkeypatch):
+    # Independent b65af81f outputs on an equatorial coastline (#1374).
+    from app import healpix_grid, spatial_index
+
+    def equator(degrees):
+        a = np.radians(degrees)
+        return np.stack([np.cos(a), np.sin(a), np.zeros_like(a)], axis=1)
+
+    hydro = SimpleNamespace(points=equator(np.arange(12) * 30 + 4), is_ocean=np.arange(12) % 2 == 0, is_sea=np.arange(12) % 3 == 1)
+    world = World(seed=1, plates=[], node_cloud_resample_mode=mode, hydrology_cache=hydro)
+    xyz = equator([8., 21., 52., 81., 136., 170., 203., 275., 304., 337.]).reshape(2, 5, 3)
+    index = spatial_index.SpatialIndex if mode == "kdtree" else healpix_grid.NodePixelIndex
+    original = index.query
+    calls = []
+
+    def query(self, rows, **kwargs):
+        calls.append(len(rows))
+        return original(self, rows, **kwargs)
+
+    monkeypatch.setattr(index, "query", query)
+    fallback = np.zeros((2, 5), dtype=bool)
+    np.testing.assert_array_equal(hydrology.sample_is_ocean(world, xyz, fallback), np.reshape(ocean, (2, 5)))
+    np.testing.assert_array_equal(hydrology.sample_is_sea(world, xyz, fallback), np.reshape(sea, (2, 5)))
+    np.testing.assert_array_equal(hydrology._nearest_hydro_node_idx(hydro, xyz, mode), expected)
+    assert calls == [10]
+
+
+@pytest.mark.parametrize("mode", ["kdtree", "healpix"])
+def test_empty_ice_snapshot_has_no_opening_frictional_heat(mode):
+    ice = SimpleNamespace(sliding_speed_m_per_yr=np.zeros(0), warm_based=np.zeros(0, dtype=bool))
+    hydro = SimpleNamespace(points=np.empty((0, 3)), ice=ice)
+    world = World(seed=0, plates=[], node_cloud_resample_mode=mode, hydrology_cache=hydro)
+    np.testing.assert_array_equal(hydrology._opening_frictional_heat(world, np.eye(3), np.zeros(3)), np.zeros(3))
+
+
+def _deep_ocean_legacy_world(march_enabled: bool = True, stop_mode: str = "resolve", max_substeps: int | None = None):
+    theta = 0.002 * np.arange(12)
+    elevation = np.where(np.arange(12) < 6, 400.0, -4000.0)
+    plate = _flow_line_plate(0, theta, elevation)
+    # Place 4500 m physically grounded legacy ice on deep ocean nodes (6..11).
+    legacy = np.where(np.arange(12) >= 6, 4500.0, 0.0)
+    plate.set_fields_on_plate(glacier_depth=legacy)
+    world = World(
+        seed=0,
+        plates=[plate],
+        simulate_glacier_march=march_enabled,
+        glacier_stop_mode=stop_mode,
+        glacier_max_substeps=max_substeps,
+    )
+    return world
+
+
+@pytest.mark.usefixtures("march_glaciers")
+def test_legacy_deep_ocean_calves_under_zero_duration_and_disabled_march():
+    # 1) Direct compute_hydrology(..., years=0.0): returns zeroed deep-ocean ice as diagnostic,
+    #    leaves persisted plate glacier_depth and glacier_water_account_m3 untouched.
+    world = _deep_ocean_legacy_world(march_enabled=False)
+    world.glacier_water_account_m3 = 2.48e9
+    fields = hydrology.compute_hydrology(world, np.zeros(12), np.full(12, -30.0), years=0.0)
+    assert np.all(fields.glacier_depth[6:] == 0.0)
+    assert fields.glacier_water_ledger is None
+    assert np.all(world.plates[0].collect("glacier_depth")[6:] == 4500.0)
+    assert world.glacier_water_account_m3 == pytest.approx(2.48e9)
+
+    # 2) simulate_glacier_march=False on years > 0 via erosion.apply_erosion: commits zeroed
+    #    deep-ocean ice and persists the closed glacier-water balance.
+    from app.hydroclimate import erosion
+
+    areas = _node_areas(world)
+    expected_calved = float(np.dot(np.full(6, 4500.0), areas[6:]))
+    erosion.apply_erosion(world, 250.0)
+    committed = world.hydrology_cache
+    assert np.all(world.plates[0].collect("glacier_depth")[6:] == 0.0)
+    assert np.all(committed.ice.ice_release_depth_m[6:] == 0.0)
+    assert committed.glacier_meltwater_ledger is not None
+    assert committed.glacier_meltwater_ledger.input_m3 == 0.0
+    assert committed.ice.ledger.calved_m3 == pytest.approx(expected_calved, rel=1e-12)
+    assert abs(committed.ice.ledger.residual_m3) <= max(1.0, 1e-10 * committed.ice.ledger.opening_m3)
+    gw = committed.glacier_water_ledger
+    assert gw is not None
+    assert gw.opening_m3 == pytest.approx(2.48e9, rel=1e-12)
+    assert gw.calving_release_m3 == pytest.approx(2.48e9, rel=1e-12)
+    assert gw.melt_release_m3 == 0.0
+    assert gw.closing_m3 == pytest.approx(0.0, abs=1.0)
+    assert abs(gw.residual_m3) <= max(1.0, 1e-10 * gw.opening_m3)
+    assert world.glacier_water_account_m3 == pytest.approx(0.0, abs=1.0)
+
+    # Next interval opens from 0 with no repeated release.
+    fields_next = hydrology.compute_hydrology(world, np.zeros(12), np.full(12, -30.0), years=250.0)
+    assert fields_next.glacier_water_ledger.opening_m3 == pytest.approx(0.0, abs=1.0)
+    assert fields_next.glacier_water_ledger.calving_release_m3 == 0.0
+
+
+@pytest.mark.usefixtures("march_glaciers")
+@pytest.mark.parametrize("max_substeps", [1, 6])
+def test_legacy_deep_ocean_calving_excluded_from_max_mode_hold_window(max_substeps):
+    ice_sheet.MARCH_LOG.clear()
+    world = _deep_ocean_legacy_world(march_enabled=True, stop_mode="max", max_substeps=max_substeps)
+    areas = _node_areas(world)
+    expected_calved = float(np.dot(np.full(6, 4500.0), areas[6:]))
+    # Positive cold snowfall with no melt on land: one-time opening calving must NOT let
+    # max-mode hold the growing sheet and book snowfall as calving.
+    fields = hydrology.compute_hydrology(world, np.full(12, 10.0), np.full(12, -60.0), years=2500.0)
+    entry = ice_sheet.MARCH_LOG[-1]
+    assert entry["refused_holds"] > 0
+    assert entry["held_years"] == 0.0
+    assert np.all(fields.glacier_depth[6:] == 0.0)
+    assert fields.ice.calved_m3.sum() == pytest.approx(fields.ice.ledger.calved_m3, rel=1e-12)
+    assert fields.ice.ledger.calved_m3 == pytest.approx(expected_calved, rel=1e-12)
+    assert np.all(fields.ice.ice_release_depth_m[6:] == 0.0)
+    assert fields.glacier_water_ledger is not None
+    assert abs(fields.glacier_water_ledger.residual_m3) <= max(
+        1.0, 1e-10 * (fields.glacier_water_ledger.opening_m3 + fields.glacier_water_ledger.frozen.retained_m3),
+    )
+    assert fields.glacier_water_ledger.calving_release_m3 > 0.0
+    assert abs(fields.ice.ledger.residual_m3) <= max(1.0, 1e-10 * (fields.ice.ledger.opening_m3 + fields.ice.ledger.accumulation_m3))
+    # Next interval does not repeat the legacy calving loss.
+    world.plates[0].set_fields_on_plate(glacier_depth=fields.glacier_depth)
+    fields_next = hydrology.compute_hydrology(world, np.zeros(12), np.full(12, -60.0), years=250.0)
+    assert fields_next.ice.ledger.calved_m3 == 0.0
+
+
+@pytest.mark.usefixtures("march_glaciers")
+@pytest.mark.parametrize("max_substeps", [1, 6])
+def test_legacy_deep_ocean_mixed_early_hold_preserves_melt_and_shelf_split(monkeypatch, max_substeps):
+    # Controlled substep fixture: land melt (node 0) + recurring shelf calving inside
+    # body.domain_nodes (node 5) + one-time deep-ocean opening rejection outside all domains
+    # (node 6) on substep 1 only. Early max-mode hold must preserve the 1:1 melt/shelf split
+    # and assign zero held calving to node 6.
+    ice_sheet.MARCH_LOG.clear()
+    theta = 0.002 * np.arange(12)
+    elevation = np.where(np.arange(12) < 6, 400.0, -4000.0)
+    plate = _flow_line_plate(0, theta, elevation)
+    opening = np.zeros(12)
+    opening[0] = 100.0
+    opening[5] = 100.0
+    opening[6] = 4500.0
+    plate.set_fields_on_plate(glacier_depth=opening)
+    world = World(
+        seed=0, plates=[plate], simulate_glacier_march=True,
+        glacier_stop_mode="max", glacier_max_substeps=max_substeps,
+    )
+    areas = _node_areas(world)
+    call_count = 0
+    expected_reject = 4500.0 * float(areas[6])
+
+    def fake_step_ice(points, neighbor_idx, area_m2, elev, defl, sea_level_m, prev_depth, climate, mobile, is_ocean, years, *a, **kw):
+        nonlocal call_count
+        call_count += 1
+        n = len(points)
+        new_d = np.zeros(n)
+        new_d[0] = 100.0
+        new_d[5] = 100.0
+        calved = np.zeros(n)
+        calved[5] = 1.0 * float(area_m2[5])
+        rej = expected_reject if call_count == 1 else 0.0
+        if call_count == 1:
+            calved[6] = rej
+        melt_depth = np.zeros(n)
+        melt_depth[0] = 1.0 * float(area_m2[5]) / float(area_m2[0])
+        sm = float(melt_depth[0] * area_m2[0])
+        shelf_c = float(calved[5])
+        acc = sm + shelf_c
+        body = ice_sheet.BodyBalance(
+            nodes=np.array([0, 5]), domain_nodes=np.array([0, 5]),
+            opening_m3=float(opening[0] * area_m2[0] + opening[5] * area_m2[5]),
+            accumulation_m3=acc, surface_melt_m3=sm, basal_melt_m3=0.0,
+            calved_m3=shelf_c, overflow_m3=0.0,
+            closing_m3=float(new_d[0] * area_m2[0] + new_d[5] * area_m2[5]),
+            capped_m3=0.0, margin_m=0.0, saturated=False,
+        )
+        ledger = ice_sheet.IceLedger(
+            opening_m3=float(np.dot(prev_depth, area_m2)),
+            accumulation_m3=acc, surface_melt_m3=sm, basal_melt_m3=0.0,
+            calved_m3=shelf_c + rej, overflow_m3=0.0,
+            closing_m3=float(np.dot(new_d, area_m2)), capped_m3=0.0,
+        )
+        frozen = ice_sheet.FrozenPrecipitation(land_m3=acc, ocean_retained_m3=0.0, retained_m3=acc, bare_melted_m3=0.0)
+        ice = ice_sheet.IceStep(
+            thickness=new_d.copy(), covered=(new_d > 0.0).astype(float),
+            warm_based=np.zeros(n, dtype=bool), balance_flux_m3_per_yr=np.zeros(n),
+            sliding_speed_m_per_yr=np.zeros(n), calved_m3=calved, ledger=ledger,
+            bodies=[body], frozen_precipitation=frozen,
+            ice_release_depth_m=melt_depth, surface_melt_depth_m=melt_depth,
+            bare_snowmelt_depth_m=np.zeros(n),
+        )
+        return new_d, melt_depth, ice
+
+    monkeypatch.setattr(ice_sheet, "step_ice", fake_step_ice)
+    fields = hydrology.compute_hydrology(world, np.full(12, 10.0), np.full(12, -30.0), years=2500.0)
+    entry = ice_sheet.MARCH_LOG[-1]
+    assert entry["substeps"] == max_substeps
+    assert entry["held_years"] > 0.0
+    assert fields.ice.calved_m3[6] == pytest.approx(expected_reject, rel=1e-12)
+    recurring_calved = fields.ice.ledger.calved_m3 - expected_reject
+    assert recurring_calved == pytest.approx(fields.ice.ledger.surface_melt_m3, rel=1e-12)
+    assert fields.ice.calved_m3[5] == pytest.approx(recurring_calved, rel=1e-12)
+    assert abs(fields.ice.ledger.residual_m3) <= max(1.0, 1e-10 * (fields.ice.ledger.opening_m3 + fields.ice.ledger.accumulation_m3))
+
+
+@pytest.mark.usefixtures("march_glaciers")
+def test_resolve_pair_settlement_rolls_past_first_substep_opening_rejection(monkeypatch):
+    # Normal `resolve` mode: pair settlement holds after >= 8 substeps (6-step trailing window),
+    # so substep 1's massive one-time deep-ocean rejection has rolled out of the hold window.
+    theta = 0.002 * np.arange(12)
+    elevation = np.where(np.arange(12) < 6, 400.0, -4000.0)
+
+    def run_case(with_legacy: bool):
+        ice_sheet.MARCH_LOG.clear()
+        plate = _flow_line_plate(0, theta, elevation)
+        opening = np.zeros(12)
+        opening[0] = 100.0
+        opening[5] = 100.0
+        if with_legacy:
+            opening[6] = 4500.0
+        plate.set_fields_on_plate(glacier_depth=opening)
+        world = World(seed=0, plates=[plate], simulate_glacier_march=True, glacier_stop_mode="resolve")
+        areas = _node_areas(world)
+        rej_vol = 4500.0 * float(areas[6]) if with_legacy else 0.0
+        calls = 0
+
+        def fake_step_ice(points, neighbor_idx, area_m2, elev, defl, sea_level_m, prev_depth, climate, mobile, is_ocean, years, *a, **kw):
+            nonlocal calls
+            calls += 1
+            n = len(points)
+            new_d = np.zeros(n)
+            new_d[0] = 100.0
+            new_d[5] = 100.0
+            calved = np.zeros(n)
+            calved[5] = 1.0 * float(area_m2[5])
+            rej = rej_vol if calls == 1 else 0.0
+            if rej > 0.0:
+                calved[6] = rej
+            melt_depth = np.zeros(n)
+            melt_depth[0] = 1.0 * float(area_m2[5]) / float(area_m2[0])
+            sm = float(melt_depth[0] * area_m2[0])
+            shelf_c = float(calved[5])
+            acc = sm + shelf_c
+            body = ice_sheet.BodyBalance(
+                nodes=np.array([0, 5]), domain_nodes=np.array([0, 5]),
+                opening_m3=float(opening[0] * area_m2[0] + opening[5] * area_m2[5]),
+                accumulation_m3=acc, surface_melt_m3=sm, basal_melt_m3=0.0,
+                calved_m3=shelf_c, overflow_m3=0.0,
+                closing_m3=float(new_d[0] * area_m2[0] + new_d[5] * area_m2[5]),
+                capped_m3=0.0, margin_m=0.0, saturated=False,
+            )
+            ledger = ice_sheet.IceLedger(
+                opening_m3=float(np.dot(prev_depth, area_m2)),
+                accumulation_m3=acc, surface_melt_m3=sm, basal_melt_m3=0.0,
+                calved_m3=shelf_c + rej, overflow_m3=0.0,
+                closing_m3=float(np.dot(new_d, area_m2)), capped_m3=0.0,
+            )
+            frozen = ice_sheet.FrozenPrecipitation(land_m3=acc, ocean_retained_m3=0.0, retained_m3=acc, bare_melted_m3=0.0)
+            ice = ice_sheet.IceStep(
+                thickness=new_d.copy(), covered=(new_d > 0.0).astype(float),
+                warm_based=np.zeros(n, dtype=bool), balance_flux_m3_per_yr=np.zeros(n),
+                sliding_speed_m_per_yr=np.zeros(n), calved_m3=calved, ledger=ledger,
+                bodies=[body], frozen_precipitation=frozen,
+                ice_release_depth_m=melt_depth, surface_melt_depth_m=melt_depth,
+                bare_snowmelt_depth_m=np.zeros(n),
+            )
+            return new_d, melt_depth, ice
+
+        monkeypatch.setattr(ice_sheet, "step_ice", fake_step_ice)
+        fields = hydrology.compute_hydrology(world, np.full(12, 10.0), np.full(12, -30.0), years=10_000.0)
+        return fields, ice_sheet.MARCH_LOG[-1], rej_vol
+
+    f_leg, log_leg, rej_vol = run_case(with_legacy=True)
+    f_ctl, log_ctl, _ = run_case(with_legacy=False)
+    assert log_leg["substeps"] >= 8 and log_leg["held_years"] > 0.0
+    assert log_leg["substeps"] == log_ctl["substeps"]
+    assert f_leg.ice.calved_m3[6] == pytest.approx(rej_vol, rel=1e-12)
+    assert f_leg.ice.ledger.calved_m3 - rej_vol == pytest.approx(f_ctl.ice.ledger.calved_m3, rel=1e-12)
+    assert f_leg.ice.ledger.surface_melt_m3 == pytest.approx(f_ctl.ice.ledger.surface_melt_m3, rel=1e-12)

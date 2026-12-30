@@ -28,14 +28,10 @@ The method follows the issue's sketch, made concrete as evenly-spaced streamline
    spacing does, the arrow is the traced path itself. Drawing (the tapered body and the head)
    is `render_image._draw_flow_arrows`.
 
-**Coasts.** A current that meets land has to turn. The model turns it with
-`climate._deflect_into_coast`: the part of the flow aimed into land is cancelled and sent
-along the coast, clockwise around land in the northern hemisphere and anticlockwise in the
-southern, at `climate.DEFLECTION_SPEEDUP_FACTOR` times its speed. It does so only in the
-ocean cells touching land, a band too narrow to see at map scale or for an arrow to follow
-(on present-day Earth the flow one cell further out still points into the coast), and the
-smoothed field blurs it away. Within `coast_band_deg` of an invalid cell the tracer
-therefore applies the same rule to its smoothed field, scaled from nothing at the band's
+**Coasts.** The ocean solver blocks flux through land, but interpolation and smoothing
+can leave arrows pointing into a coast. Within `coast_band_deg` the tracer redirects that
+component along the coast, clockwise around land in the northern hemisphere and anticlockwise
+in the southern. This affects only the drawing. The turn scales from nothing at the band's
 edge to the full rule `coast_hold_off_deg` from land, so arrows curve before they reach the
 coast and then run parallel to it. The coast normal is the gradient of a smoothed proximity
 to land, steady where the cell outline steps.
@@ -64,23 +60,16 @@ them in constant time.
 from __future__ import annotations
 
 from dataclasses import dataclass
-import os
 
 import numpy as np
 from scipy import interpolate, ndimage
 from scipy.spatial import cKDTree
 
-from .hydroclimate import climate
+from ._native import require_rust
 
-try:
-    if os.environ.get("MANTLE_BLOOM_DISABLE_RUST") == "1":
-        _rust_flow = None
-    else:
-        import mantle_bloom_rust as _rust_flow
-        if not all(hasattr(_rust_flow, name) for name in ("trace_flow_rs", "stamp_flow_distance_rs", "off_water_count_rs", "lookup_flow_distance_rs")):
-            _rust_flow = None
-except ImportError:
-    _rust_flow = None
+_rust_flow = require_rust(
+    "lookup_flow_distance_rs", "off_water_count_rs", "stamp_flow_distance_rs", "trace_flow_rs",
+)
 
 
 @dataclass(frozen=True)
@@ -121,6 +110,7 @@ class FlowArrowParams:
 # parallel arrows; spacing them wider keeps a few arrows per belt, like the reference figure.
 WIND_PARAMS = FlowArrowParams(separation_deg=18.0, stop_deg=6.0)
 CURRENT_PARAMS = FlowArrowParams(separation_deg=10.0)
+_COAST_ARROW_SPEEDUP = 1.35
 
 
 @dataclass(frozen=True)
@@ -172,9 +162,9 @@ def trace_flow_arrows(u: np.ndarray, v: np.ndarray, valid: np.ndarray, params: F
     max_length = np.radians(params.max_length_deg)
     turn_limits = np.radians([params.max_turn_deg, params.max_total_turn_deg])
 
-    trace = _rust_flow.trace_flow_rs if _rust_flow is not None else _trace
-    stamp = _rust_flow.stamp_flow_distance_rs if _rust_flow is not None else _stamp_distance
-    lookup = _rust_flow.lookup_flow_distance_rs if _rust_flow is not None else _lookup_distance
+    trace = _rust_flow.trace_flow_rs
+    stamp = _rust_flow.stamp_flow_distance_rs
+    lookup = _rust_flow.lookup_flow_distance_rs
     arrows: list[FlowArrow] = []
     for seed in _seed_candidates(speed, coherence, valid, impact, min_speed, params):
         if lookup(distance, seed) < np.radians(params.separation_deg):
@@ -200,9 +190,8 @@ def trace_flow_arrows(u: np.ndarray, v: np.ndarray, valid: np.ndarray, params: F
 
 
 def _turn_along_coast(u: np.ndarray, v: np.ndarray, coast: np.ndarray, valid: np.ndarray, params: FlowArrowParams) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """`climate._deflect_into_coast`'s rule applied across the coastal band: the part of
-    (u, v) aimed into land is cancelled and redirected along the coast in the model's
-    hemisphere sense at its speed-up. The rule's share grows from 0 at the band's edge to all
+    """Turn the smoothed arrow field parallel to the coast.
+    The rule's share grows from 0 at the band's edge to all
     of it `coast_hold_off_deg` from land, so arrows run parallel to the coast that far out
     rather than tracing the grid's stepped shoreline. The outward normal is minus the gradient
     of proximity to land (`coast`, with land counted as 1), smoothed over
@@ -219,11 +208,10 @@ def _turn_along_coast(u: np.ndarray, v: np.ndarray, coast: np.ndarray, valid: np
     nx = np.where(has_normal, -d_east / np.where(has_normal, norm, 1.0), 0.0)
     ny = np.where(has_normal, -d_north / np.where(has_normal, norm, 1.0), 0.0)
     hemisphere = np.where(lat >= 0, 1.0, -1.0)
-    # climate._rotate_90(nx, ny, hemisphere): the along-coast direction the model uses.
     tx, ty = -hemisphere * ny, hemisphere * nx
     share = np.clip(coast * params.coast_band_deg / max(params.coast_band_deg - params.coast_hold_off_deg, 1e-9), 0.0, 1.0)
     into = np.clip(-(u * nx + v * ny), 0.0, None) * share
-    redirected = into * climate.DEFLECTION_SPEEDUP_FACTOR
+    redirected = into * _COAST_ARROW_SPEEDUP
     return u + into * nx + redirected * tx, v + into * ny + redirected * ty, into
 
 
@@ -317,7 +305,7 @@ def _spline_off_land(path: np.ndarray, path_coast: np.ndarray, mask: np.ndarray,
     traced path itself is returned, thinned to about `_SAMPLE_DEG` of arc between points: it
     is on water by construction, but not smoothed."""
     spacing, coast_spacing = params.control_spacing_deg, params.coast_control_spacing_deg
-    count = _rust_flow.off_water_count_rs if _rust_flow is not None else _off_water_count
+    count = _rust_flow.off_water_count_rs
     while True:
         curve = _smooth_spline(path[_control_indices(path, path_coast, spacing, coast_spacing)])
         if count(mask, curve) == 0:
@@ -392,163 +380,3 @@ def _smooth_spline(control: np.ndarray, sample_deg: float = _SAMPLE_DEG) -> np.n
 
 def _sample_speed(speed: np.ndarray, points: np.ndarray) -> np.ndarray:
     return speed[_cells(speed.shape, points)]
-
-
-def _lookup_distance(distance: np.ndarray, p: np.ndarray) -> float:
-    occ_h, occ_w = distance.shape
-    lat = np.arcsin(min(max(p[2], -1.0), 1.0))
-    lon = np.arctan2(p[1], p[0])
-    row = min(max(int((np.pi / 2 - lat) / np.pi * occ_h), 0), occ_h - 1)
-    col = min(max(int((lon + np.pi) / (2 * np.pi) * occ_w), 0), occ_w - 1)
-    return distance[row, col]
-
-
-def _bilinear(field: np.ndarray, lat: float, lon: float) -> float:
-    """`field` (H, W) at (lat, lon) in radians, bilinear, longitude wrapping."""
-    height, width = field.shape
-    fr = (np.pi / 2 - lat) / np.pi * height - 0.5
-    fc = (lon + np.pi) / (2 * np.pi) * width - 0.5
-    r0 = int(np.floor(fr))
-    tr = fr - r0
-    if r0 < 0:
-        r0, tr = 0, 0.0
-    if r0 >= height - 1:
-        r0, tr = height - 1, 0.0
-    r1 = min(r0 + 1, height - 1)
-    c0f = np.floor(fc)
-    tc = fc - c0f
-    c0 = int(c0f) % width
-    c1 = (c0 + 1) % width
-    return (1 - tr) * ((1 - tc) * field[r0, c0] + tc * field[r0, c1]) + tr * ((1 - tc) * field[r1, c0] + tc * field[r1, c1])
-
-
-def _latlon(p: np.ndarray) -> tuple[float, float]:
-    return np.arcsin(min(max(p[2], -1.0), 1.0)), np.arctan2(p[1], p[0])
-
-
-def _off_water_count(mask: np.ndarray, points: np.ndarray) -> int:
-    """How many of `points` (N, 3) the tracer would call land: `mask` interpolated bilinearly
-    is below 0.5, the same test as `_is_valid`."""
-    count = 0
-    for k in range(points.shape[0]):
-        lat, lon = _latlon(points[k])
-        if _bilinear(mask, lat, lon) < 0.5:
-            count += 1
-    return count
-
-
-def _is_valid(fields: np.ndarray, p: np.ndarray) -> bool:
-    lat, lon = _latlon(p)
-    return _bilinear(fields[2], lat, lon) >= 0.5
-
-
-def _direction(fields: np.ndarray, p: np.ndarray, sign: float, min_speed: float):
-    """(unit flow direction at `p` as a 3-vector times `sign`, coastal weight there). The
-    direction is zeros where the flow is invalid or slower than `min_speed`. `fields` is
-    (u, v, valid, coast) stacked; `min_speed` is (open-water floor, floor at the coast)."""
-    lat, lon = _latlon(p)
-    su, sv = _bilinear(fields[0], lat, lon), _bilinear(fields[1], lat, lon)
-    coast = _bilinear(fields[3], lat, lon)
-    out = np.zeros(3)
-    speed = np.hypot(su, sv)
-    if _bilinear(fields[2], lat, lon) < 0.5 or speed < min_speed[0] + (min_speed[1] - min_speed[0]) * coast:
-        return out, coast
-    sin_lat, cos_lat, sin_lon, cos_lon = np.sin(lat), np.cos(lat), np.sin(lon), np.cos(lon)
-    # east = (-sin lon, cos lon, 0); north = (-sin lat cos lon, -sin lat sin lon, cos lat)
-    out[0] = sign * (su * -sin_lon + sv * -sin_lat * cos_lon) / speed
-    out[1] = sign * (su * cos_lon + sv * -sin_lat * sin_lon) / speed
-    out[2] = sign * (sv * cos_lat) / speed
-    return out, coast
-
-
-def _is_zero(d: np.ndarray) -> bool:
-    return d[0] == 0.0 and d[1] == 0.0 and d[2] == 0.0
-
-
-def _advance(p: np.ndarray, d: np.ndarray, h: float) -> np.ndarray:
-    q = p + h * d
-    return q / np.sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2])
-
-
-def _trace(seed, sign, fields, distance, steps, max_length, turn_limits, limits, min_speed, out, out_coast):
-    """Grow a streamline from `seed` along `sign` times the flow, writing points into `out`
-    and each point's coastal weight into `out_coast`. `steps` is (open-water step, coastal
-    step), `turn_limits` is (net turning, turning summed without sign) and `limits` is
-    (open-water stop distance, coastal stop distance, maximum |latitude|), all radians.
-    Returns (point count, arc length, |net turning|, turning summed without sign)."""
-    out[0] = seed
-    prev_d, coast = _direction(fields, seed, sign, min_speed)
-    out_coast[0] = coast
-    n, length, turn, total = 1, 0.0, 0.0, 0.0
-    if _is_zero(prev_d):
-        return n, length, turn, total
-    p = seed.copy()
-    while n < out.shape[0]:
-        d, coast = _direction(fields, p, sign, min_speed)
-        h = steps[0] + (steps[1] - steps[0]) * coast
-        if _is_zero(d) or length + h > max_length + 1e-12:
-            break
-        used, _ = _direction(fields, _advance(p, d, 0.5 * h), sign, min_speed)
-        if _is_zero(used):
-            break
-        q = _advance(p, used, h)
-        if not _is_valid(fields, q):
-            break
-        # Signed about the local vertical, so a zigzag cancels and only net turning counts.
-        cross = np.cross(prev_d, used)
-        angle = np.arctan2(np.sum(cross * q), np.sum(prev_d * used))
-        turn_next, total_next = turn + angle, total + abs(angle)
-        stop = limits[0] + (limits[1] - limits[0]) * coast
-        if abs(turn_next) > turn_limits[0] or total_next > turn_limits[1]:
-            break
-        if abs(_latlon(q)[0]) > limits[2] or _lookup_distance(distance, q) < stop:
-            break
-        out[n] = q
-        out_coast[n] = coast
-        n += 1
-        length += h
-        turn, total = turn_next, total_next
-        prev_d = used
-        p = q
-    return n, length, abs(turn), total
-
-
-def _stamp_distance(distance: np.ndarray, path: np.ndarray, radius: float) -> None:
-    """Lower `distance` (radians to the nearest arrow, per occupancy cell) to each cell's
-    angular distance from `path`, for cells within `radius` of it."""
-    occ_h, occ_w = distance.shape
-    d_lat = np.pi / occ_h
-    d_lon = 2 * np.pi / occ_w
-    cos_radius = np.cos(radius)
-    for k in range(path.shape[0]):
-        p = path[k]
-        lat = np.arcsin(min(max(p[2], -1.0), 1.0))
-        lon = np.arctan2(p[1], p[0])
-        row_lo = max(int((np.pi / 2 - lat - radius) / d_lat), 0)
-        row_hi = min(int((np.pi / 2 - lat + radius) / d_lat), occ_h - 1)
-        # The widest the cap around p reaches in longitude, on any row: arcsin(sin r / cos lat),
-        # or all the way round once the cap covers a pole.
-        if abs(lat) + radius >= np.pi / 2:
-            half = np.pi
-        else:
-            half = np.arcsin(min(np.sin(radius) / np.cos(lat), 1.0))
-        if half >= np.pi:
-            col_lo, col_hi = 0, occ_w - 1
-        else:
-            col_lo = int(np.floor((lon - half + np.pi) / d_lon))
-            col_hi = int(np.floor((lon + half + np.pi) / d_lon))
-        for row in range(row_lo, row_hi + 1):
-            cell_lat = np.pi / 2 - (row + 0.5) * d_lat
-            cos_cell_lat = np.cos(cell_lat)
-            for c in range(col_lo, col_hi + 1):
-                col = c % occ_w
-                cell_lon = -np.pi + (col + 0.5) * d_lon
-                cx = cos_cell_lat * np.cos(cell_lon)
-                cy = cos_cell_lat * np.sin(cell_lon)
-                cz = np.sin(cell_lat)
-                dot = cx * p[0] + cy * p[1] + cz * p[2]
-                if dot < cos_radius:
-                    continue
-                angle = np.arccos(min(dot, 1.0))
-                if angle < distance[row, col]:
-                    distance[row, col] = angle

@@ -34,7 +34,7 @@ Run from the repo root (or worktree root).
   stays on `-n auto`. Pass `-n N` to set it yourself.
 - `affected_test.sh` maps changed files to tests through the import graph, and falls back
   to the full suite on its own when that mapping can't be trusted (an `__init__.py`, a data
-  file, a dependency pin).
+  file no app module names, a dependency pin).
 - The affected tests, ruff and `quality_check.sh` are the gate before pushing -- the same
   checks CI (`.github/workflows/test.yml`) runs on every PR, plus the frontend checks. You
   don't need to run the full suite (about 2,000 tests, about 14 minutes) locally: it runs four
@@ -47,7 +47,8 @@ Run from the repo root (or worktree root).
   out the copy. Remove an entry when its code goes. Editing inside a baselined clone counts
   as a new clone; refresh with `cd frontend && npm run dupes:baseline` only after deciding
   the copy should stay.
-- The frontend has a few `node --test` files in `frontend/tests` (`cd frontend && npm test`, run in CI); it has no component tests. `npm run build` runs `tsc`.
+- For frontend unit and component tests, see [frontend/tests/README.md](frontend/tests/README.md).
+  Run `cd frontend && npm test`. `npm run build` runs `tsc`.
 - Backend deps are pinned in `backend/constraints.txt`. Change versions only with
   `./bin/pin_deps.sh`, never by hand. Upgrades can move simulation results.
 
@@ -55,7 +56,7 @@ Run from the repo root (or worktree root).
 
 - **One issue branch and worktree per issue, branched off `origin/main`.** Name the branch
   `<agent>/issue-<N>-<slug>`, where `<agent>` is the short identifier of the agent/tool
-  doing the work (for example, `claude`, `codex`, `gemini`, or `muse`). Use your own identifier; don't
+  doing the work (for example, `claude`, `codex`, `gemini`, or `opencode`). Use your own identifier; don't
   present yourself as another agent. The [`worktree` skill](.agents/skills/worktree/SKILL.md)
   owns where worktrees go (agents scoped to the workspace root, such as `gemini`, use
   `worktrees/<name>`; others use `../mantle-bloom-<name>`), their names and the creation
@@ -108,22 +109,30 @@ Run from the repo root (or worktree root).
   worktrees of the clone share it. Never copy its
   contents or personal paths into a commit, issue, PR, or checked-in report. Keep durable
   run labels, checksums, commands, and findings in the appropriate analysis report or RFC.
-  Keep standard saves and built evaluation corpora in `"$HOME/Documents/Mantle-Bloom Saves"`
-  (resolved with `bin/b2_saves.py resolve <name-or-cohort>`), and keep ephemeral task
-  captures and large replay outputs out of temporary directories in
-  `~/mantle-bloom-captures/<rfc-or-issue>/` with a `SHA256SUMS` file beside them. To get
-  them or a private note to another machine, use the `b2-saves` skill.
+  Keep standard saves and built evaluation corpora in `~/Documents/Mantle-Bloom Saves/`.
+  Resolve them with `bin/b2_saves.py resolve <name-or-cohort>`. Keep task captures and large
+  replay outputs in `"$HOME/Documents/Mantle-Bloom Saves/<rfc-or-issue>/"` with a
+  `SHA256SUMS` file beside them. Avoid temporary directories. Use the `b2-saves` skill to
+  transfer captures or a private note to another machine.
 - Tool-agnostic skills for these workflows are in `.agents/skills/`; Claude Code's
-  `.claude/skills` links there. Any coding agent working in this repo can use them:
+  `.claude/skills` links there, and OpenCode reads `.agents/skills/` directly. Any coding agent
+  working in this repo can use them:
   `explore-problem`, `create-issue`, `start-issue`, `worktree`,
   `start-rfc`, `continue-rfc`, `edit-rfc`, `project-management`, `compute-budget`,
   `replay-ab`, `b2-saves`, `peer-review`, `pre-push-check`, `rfc-authoring`, `rfc-review`,
-  `complete-rfc`, `hand-off-rfc`, `pick-up-rfc`, `documentation`, `lesson-creation`.
+  `complete-rfc`, `hand-off-rfc`, `pick-up-rfc`, `documentation`, `lesson-creation`,
+  `test-writer`, `refactoring`, `issue-to-pr`.
 
 ## Conventions
 
-- **Tests:** `backend/unit_tests/test_<module>.py` mirrors `backend/app/<module>.py`. Every
-  unit test runs well under a second; anything slower belongs in `backend/stress_tests/`.
+- **Refactoring:** Use the [`refactoring` skill](.agents/skills/refactoring/SKILL.md) when
+  narrowing dependencies or making an implementation replaceable. See
+  [Refactoring at seams](docs/refactoring.md) for worked examples and verification.
+- **Tests:** Use the [`test-writer` skill](.agents/skills/test-writer/SKILL.md) when adding
+  or changing tests or fixtures. Choose the smallest setup that still catches the defect
+  and check for repeated simulation work. `backend/unit_tests/test_<module>.py` mirrors
+  `backend/app/<module>.py`. Every unit test runs well under a second. Slower backend
+  tests belong in `backend/stress_tests/`.
   A bug fix comes with a test that fails without it.
 - **Comments say why**, and cite the issue (`#314`) that motivated a non-obvious choice, as
   the existing code does.

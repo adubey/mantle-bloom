@@ -1,5 +1,6 @@
-import { asArrayBuffer, asBlob, asJson, expandColumnarStatsHistory, type ColumnarStatsHistory } from "./apiResponse";
-import { requestCrossSection, type CrossSectionResponse } from "./crossSectionApi";
+import type { ClimateAvailability } from "./climateAvailability";
+import { ApiError, asArrayBuffer, asBlob, asJson, expandColumnarStatsHistory, type ColumnarStatsHistory } from "./apiResponse";
+import { requestProfile, type SectionTarget } from "./crossSectionApi";
 import { worldBase, type WorldId } from "./worldRoutes";
 import type { MapOverlayLayer } from "./mapOverlays";
 import type { MapLayerData, MapLayerName, ScalarLayerName } from "./mapLayers";
@@ -12,7 +13,8 @@ const W = (worldId: WorldId, path: string) => `${worldBase(API_BASE, worldId)}${
 
 /** The map views the logged-out viewer can show, as the owner picks one for
  * every viewer of a world (#755). */
-export type ViewerView = "elevation" | "biome" | "combined";
+export type SurfaceView = "elevation" | "biome" | "combined";
+export type ViewerView = SurfaceView;
 
 /** One row of `GET /worlds`: registry metadata plus state when populated. */
 export interface WorldRecord {
@@ -64,8 +66,6 @@ export function worldLabel(world: WorldRecord): string {
   return `${world.name}${world.summary ? "" : " (empty)"}${world.run?.running ? " ▶" : ""}`;
 }
 
-export type { CrossSectionResponse } from "./crossSectionApi";
-
 // Overridable at build/dev time via VITE_API_BASE (see bin/restart.sh's --backend-port), so a
 // non-default backend port stays wired up correctly instead of silently pointing at :8000.
 // With no override, a production build talks to its own origin ("" -> same host/port) -- that's
@@ -82,17 +82,14 @@ export type Projection = "behrmann" | "eckert4" | "globe";
 // directly into the returned image (fill color rule, whether boundaries/poles/velocity
 // arrows or raw per-plate node dots are drawn), rather than the frontend deciding how to
 // draw raw coordinate data it fetched. `crossSection` is served by its own
-// /worlds/{world_id}/cross-section endpoint and remains omitted from /worlds/{world_id}/render.
+// /worlds/{world_id}/cross-section/profile endpoint and remains omitted from /worlds/{world_id}/render.
 // Temperature, humidity, precipitation, wind and ocean currents are overlays on the
 // Elevation/Biome/Combined maps since #1132 (see mapOverlays.ts), not views of their own; the
 // server still renders them standalone for the API, but the app no longer asks for them.
 export type MapView =
   | "crossSection"
-  | "elevation"
   | "platesDetail"
   | "speckle"
-  | "biome"
-  | "combined"
   | "resources"
   | "soilQuality"
   | "geomorph"
@@ -103,16 +100,15 @@ export type MapView =
   | "riverInspector"
   | "lakeInspector"
   | "platesAndFaults"
-  | "hc"
-  | "hm"
   | "craton"
   | "plumes"
   | TessellatedView;
 
-// The tessellated views (#1157, #1160): the browser draws them itself from
-// /worlds/{world_id}/globe's mesh (TessellatedMap.tsx), so they are never /render views.
+// The tessellated views (#1157, #1160), the only Elevation, Biome and Elevation & Biome
+// map modes: the browser draws them from /worlds/{world_id}/globe's mesh (TessellatedMap.tsx),
+// so they are never /render views.
 export type TessellatedView = "combinedTessellated" | "elevationTessellated" | "biomeTessellated";
-export type GlobeField = "elevation" | "biome" | "combined";
+export type GlobeField = SurfaceView;
 
 const TESSELLATED_FIELDS: Record<TessellatedView, GlobeField> = {
   combinedTessellated: "combined",
@@ -151,6 +147,9 @@ export interface WorldSummary {
   // Records the server's replay log wrote (backend replay_log.py, #442); shown with `events`
   // in the ?deb Event Console. Empty unless the server runs with a replay-log directory.
   replay_logs: WorldEvent[];
+  // Whether the world has a current climate (GitHub #1295). Absent from a server that predates
+  // it: see resolveClimateAvailability.
+  climate_availability?: ClimateAvailability;
 }
 
 export interface RenderResponse {
@@ -311,7 +310,13 @@ export interface EarthquakesResponse {
   earthquakes: EarthquakeSummary[];
 }
 
+export type VolcanoProvenance = {
+  marker: ("continental_arc" | "hotspot_tail" | "unknown")[];
+  vent: ("decompression_melting" | "early_rift" | "magmatic_opening" | "unknown")[];
+};
+
 export interface VolcanoSummary {
+  provenance?: VolcanoProvenance;
   // A single *true* world-space point (see Segment for the frame convention).
   position: [number, number, number];
   // Still has eruption potential (volcano_active_years_remaining > 0) vs. a dormant cone.
@@ -470,18 +475,21 @@ export interface WorldStats {
   // Buoyant-crust ledger by source (backend app/terranes.py): arc/plume_head/plume_tail,
   // each with the balance accounts. Absent before the ledger existed.
   buoyant_crust_ledger_km3?: Record<string, Record<string, number>>;
-  land_fraction: number;
-  ocean_fraction: number;
+  // The climate-grid metrics below (land/ocean fraction, elevation, temperature, precipitation,
+  // biomes) are null, or `{}` for the biome maps, on a row recorded while climate was off: the
+  // cached grid then describes an earlier plate geometry, so it isn't reported (GitHub #1295).
+  land_fraction: number | null;
+  ocean_fraction: number | null;
   // Raw `elevation > sea_level_m` node fraction -- unlike land_fraction/ocean_fraction above,
   // not connectivity-aware and not cos(lat)-weighted, but always reflects the current world
   // rather than a possibly-frozen hydrology cache (see land_fraction_stale below and backend
   // app/stats.py's module docstring). Absent on WorldStats records captured before this field
   // was added -- treat missing as unknown, not 0. GitHub issue #121.
   land_fraction_node?: number | null;
-  // True when land_fraction/ocean_fraction were resampled from a hydrology cache that hasn't
-  // been rebuilt since simulate_climate_biomes was last turned off -- i.e. they may no longer
-  // match the world's actual current coastline. Absent on older records -- treat missing as
-  // false (unknown). GitHub issue #121.
+  // True when land_fraction/ocean_fraction were resampled from a hydrology cache that wasn't
+  // rebuilt this step while climate is on -- i.e. they may not match the world's current
+  // coastline. Always false when climate is off: land_fraction is then null (see above), not
+  // a stale number. Absent on older records -- treat missing as false (unknown). GitHub #121.
   land_fraction_stale?: boolean;
   // Fraction of land cells within 5% of the current maximum height above sea level.
   // Missing in older saved histories; null when there are no land cells.
@@ -508,10 +516,10 @@ export interface WorldStats {
   ocean_temperature_max_c: number | null;
   ocean_temperature_mean_c: number | null;
   ocean_temperature_std_c: number | null;
-  precipitation_min_mm: number;
-  precipitation_max_mm: number;
-  precipitation_mean_mm: number;
-  precipitation_std_mm: number;
+  precipitation_min_mm: number | null;
+  precipitation_max_mm: number | null;
+  precipitation_mean_mm: number | null;
+  precipitation_std_mm: number | null;
   // Percent of *land* cells (0 to 1 each) in each Köppen land class (see backend
   // app/biomes.py) -- the pelagic ocean classes are never keys here (always 0% of land, by
   // construction) and the dict is `{}` entirely when there are no land cells at all.
@@ -521,6 +529,8 @@ export interface WorldStats {
   // WorldStats records captured before this field was added -- treat missing as `{}`.)
   biome_ocean_fraction?: Record<string, number>;
 }
+
+class StreamInterrupted extends Error {}
 
 // Shared by readProgressStream and animateWorld below -- both consume a newline-delimited
 // JSON stream the same way: read a chunk, decode it, split on "\n", hand each complete line
@@ -539,7 +549,9 @@ async function readNdjsonLines(
   let buffered = "";
   try {
     for (;;) {
-      const { value, done: streamDone } = await reader.read();
+      const { value, done: streamDone } = await reader.read().catch((cause: unknown) => {
+        throw new StreamInterrupted(String(cause), { cause });
+      });
       if (streamDone) break;
       onChunk?.(value?.byteLength ?? 0);
       buffered += decoder.decode(value, { stream: true });
@@ -549,7 +561,15 @@ async function readNdjsonLines(
         if (line.trim()) onLine(line);
       }
     }
-    if (buffered.trim()) onLine(buffered);
+    if (buffered.trim()) {
+      // A disconnect can leave half a JSON line (especially a large final MP4).
+      try {
+        onLine(buffered);
+      } catch (error) {
+        if (error instanceof SyntaxError) throw new StreamInterrupted("truncated stream message", { cause: error });
+        throw error;
+      }
+    }
   } finally {
     reader.releaseLock();
   }
@@ -590,7 +610,7 @@ async function readStreamMessages(
 }
 
 // The WorldSummary fields of a stream's `done` message.
-function worldSummaryFrom(msg: Record<string, unknown>): WorldSummary {
+export function worldSummaryFrom(msg: Record<string, unknown>): WorldSummary {
   return {
     world_id: msg.world_id as string,
     revision: msg.revision as string,
@@ -600,6 +620,7 @@ function worldSummaryFrom(msg: Record<string, unknown>): WorldSummary {
     surface: msg.surface as WorldSummary["surface"],
     events: msg.events as WorldEvent[],
     replay_logs: (msg.replay_logs as WorldEvent[] | undefined) ?? [],
+    ...(msg.climate_availability !== undefined ? { climate_availability: msg.climate_availability as WorldSummary["climate_availability"] } : {}),
   };
 }
 
@@ -664,6 +685,9 @@ async function readProgressStream(resp: Response, onProgress?: (progress: RunPro
 // Biome/Combined/Resources/Soil-Quality views' own render grid, scaled the same way) resolves
 // temperature/wind/humidity/precipitation; stored on World for the rest of that world's life,
 // same reasoning nodeDensity's own storage gives (see world.py's World.climate_density).
+// oceanNside is the dialog's "ocean solver resolution" choice (16 or 32, see backend
+// app/hydroclimate/ocean.py's CLIMATE_OCEAN_NSIDE_CHOICES) -- stored on World for the rest of
+// that world's life (see world.py's World.ocean_nside).
 // sketchImageBase64 is a "Premade worlds" outline sketch (a PNG, base64-encoded without the
 // `data:image/png;base64,` prefix -- see backend app/worldsketch.py for the ink convention)
 // -- when non-null, land/sea (and mountains/rivers) come from that image instead of noise, and
@@ -679,7 +703,7 @@ async function readProgressStream(resp: Response, onProgress?: (progress: RunPro
 // generate_world_progress phase checkpoints (fraction plus phase label -- see backend
 // app/main.py's /worlds/{world_id}/generate for the NDJSON contract this reads, same
 // shape as animateWorld's own).
-export interface GenerateWorldOptions {
+export interface GenerateWorldOptions extends Partial<PlanetValues> {
   seed: number;
   // The Generate World dialog's name field (null keeps the record's name: the
   // automatic exoplanet pick for a fresh world) and Public checkbox.
@@ -696,9 +720,11 @@ export interface GenerateWorldOptions {
   continentalFraction: number;
   landFraction: number;
   axialTiltDeg: number;
+
   nodeDensity: number;
   initialSoilMaturity: number;
   climateDensity: number;
+  oceanNside: number;
   numPlates: number | null;
   voronoiPoints: number;
   sketchImageBase64?: string | null;
@@ -716,9 +742,17 @@ export interface GenerateWorldOptions {
 export function generateWorld(worldId: WorldId, options: GenerateWorldOptions): Promise<WorldSummary> {
   const {
     seed, cratonsFirst, syntheticRelief, keepLandOffPoles = false, continentalFraction, landFraction, axialTiltDeg, nodeDensity,
-    initialSoilMaturity, climateDensity, numPlates, voronoiPoints,
+    initialSoilMaturity, climateDensity, oceanNside, numPlates, voronoiPoints,
     sketchImageBase64 = null, premadeWorldId = null, name = null, isPublic = null,
     simulateGlacierMarch = null, paintImageBase64 = null, paintCratons = true, paintPlates = null, onProgress,
+    planetRadiusKm, surfaceGravityMS2, atmospherePressureBar, greenhouseOpticalDepth,
+    atmosphereMode, co2Ppm, backgroundPressureBar,
+    groundAlbedoShort, groundAlbedoLong, vegetationAlbedoShort, vegetationAlbedoLong,
+    oceanAlbedoShort, oceanAlbedoLong, snowAlbedoShort, snowAlbedoLong,
+    iceAlbedoShort, iceAlbedoLong,
+    waterInventoryMultiplier, solarMultiplier, starTemperatureK, obliquityWobbleDeg,
+    obliquityWobblePeriodYears, moonCount, moonSizeEarthMoons, moonDistanceKm, moonWobbleCoupling, dayLengthHours,
+    yearLengthEarthYears, eccentricity, perihelionLongitudeDeg,
   } = options;
   return fetch(`${worldBase(API_BASE, worldId)}/generate`, {
     method: "POST",
@@ -733,9 +767,40 @@ export function generateWorld(worldId: WorldId, options: GenerateWorldOptions): 
       continental_fraction: continentalFraction,
       land_fraction: landFraction,
       axial_tilt_deg: axialTiltDeg,
+      planet_radius_km: planetRadiusKm,
+      surface_gravity_m_s2: surfaceGravityMS2,
+      atmosphere_mode: atmosphereMode,
+      // The dialog retains both sets of sliders, but generation accepts only the active pair (#1376).
+      ...(atmosphereMode === "composition"
+        ? { co2_ppm: co2Ppm, background_pressure_bar: backgroundPressureBar }
+        : { atmosphere_pressure_bar: atmospherePressureBar, greenhouse_optical_depth: greenhouseOpticalDepth }),
+      ground_albedo_short: groundAlbedoShort,
+      ground_albedo_long: groundAlbedoLong,
+      vegetation_albedo_short: vegetationAlbedoShort,
+      vegetation_albedo_long: vegetationAlbedoLong,
+      ocean_albedo_short: oceanAlbedoShort,
+      ocean_albedo_long: oceanAlbedoLong,
+      snow_albedo_short: snowAlbedoShort,
+      snow_albedo_long: snowAlbedoLong,
+      ice_albedo_short: iceAlbedoShort,
+      ice_albedo_long: iceAlbedoLong,
+      water_inventory_multiplier: waterInventoryMultiplier,
+      solar_multiplier: solarMultiplier,
+      star_temperature_k: starTemperatureK,
+      obliquity_wobble_deg: obliquityWobbleDeg,
+      obliquity_wobble_period_years: obliquityWobblePeriodYears,
+      moon_count: moonCount,
+      moon_size_earth_moons: moonSizeEarthMoons,
+      moon_distance_km: moonDistanceKm,
+      moon_wobble_coupling: moonWobbleCoupling,
+      day_length_hours: dayLengthHours,
+      year_length_earth_years: yearLengthEarthYears,
+      eccentricity,
+      perihelion_longitude_deg: perihelionLongitudeDeg,
       node_density: nodeDensity,
       initial_soil_maturity: initialSoilMaturity,
       climate_density: climateDensity,
+      ocean_nside: oceanNside,
       sketch: sketchImageBase64 ? { image_base64: sketchImageBase64 } : null,
       paint: paintImageBase64
         ? {
@@ -852,6 +917,107 @@ export type TuningMultipliers = Record<TuningKey, number>;
 export type SplitMethod = "great_circle" | "rift_lines";
 export type StopMode = "exhaust" | "resolve" | "max";
 
+export type AtmosphereMode = "manual" | "composition";
+export type PlanetLiveKey = keyof typeof PLANET_LIVE_WIRE;
+export type PlanetLiveControls = Partial<Record<PlanetLiveKey, number | AtmosphereMode>>;
+
+export type PlanetValues = {
+  planetRadiusKm: number;
+  surfaceGravityMS2: number;
+  atmospherePressureBar: number;
+  greenhouseOpticalDepth: number;
+  atmosphereMode: AtmosphereMode;
+  co2Ppm: number;
+  backgroundPressureBar: number;
+  groundAlbedoShort: number;
+  groundAlbedoLong: number;
+  vegetationAlbedoShort: number;
+  vegetationAlbedoLong: number;
+  oceanAlbedoShort: number;
+  oceanAlbedoLong: number;
+  snowAlbedoShort: number;
+  snowAlbedoLong: number;
+  iceAlbedoShort: number;
+  iceAlbedoLong: number;
+  waterInventoryMultiplier: number;
+  solarMultiplier: number;
+  starTemperatureK: number;
+  obliquityWobbleDeg: number;
+  obliquityWobblePeriodYears: number;
+  moonCount: number;
+  moonSizeEarthMoons: number;
+  moonDistanceKm: number;
+  moonWobbleCoupling: number;
+  dayLengthHours: number;
+  yearLengthEarthYears: number;
+  eccentricity: number;
+  perihelionLongitudeDeg: number;
+};
+
+export type PlanetDiagnostics = {
+  planet_mass_earth: number;
+  bulk_density_earth: number;
+  spectral_gain: number;
+  ice_contrast: number;
+  star_rgb: [number, number, number];
+  tidal_index: number;
+  tidal_range_m: number;
+  effective_obliquity_wobble_deg: number;
+  effective_obliquity_wobble_period_years: number;
+  tidal_erosion_factor: number;
+  radiative_factor: number;
+  pressure_factor: number;
+  year_factor_land: number;
+  year_factor_ocean: number;
+  effective_axial_tilt_deg: number;
+  boiling_point_c: number;
+  year_length_days: number;
+  orbit_mean_flux_factor: number;
+  perihelion_flux_ratio: number;
+  aphelion_flux_ratio: number;
+  earth_ocean_volume_m3: number;
+  ocean_water_volume_m3: number;
+  liquid_ocean_water_volume_m3: number;
+  trapped_water_volume_m3: number;
+  reference_water_volume_m3: number | null;
+  earth_ocean_equivalent: number;
+  validity_warnings: string[];
+};
+
+const PLANET_LIVE_WIRE = {
+  planetRadiusKm: "planet_radius_km",
+  surfaceGravityMS2: "surface_gravity_m_s2",
+  atmospherePressureBar: "atmosphere_pressure_bar",
+  greenhouseOpticalDepth: "greenhouse_optical_depth",
+  atmosphereMode: "atmosphere_mode",
+  co2Ppm: "co2_ppm",
+  backgroundPressureBar: "background_pressure_bar",
+  groundAlbedoShort: "ground_albedo_short",
+  groundAlbedoLong: "ground_albedo_long",
+  vegetationAlbedoShort: "vegetation_albedo_short",
+  vegetationAlbedoLong: "vegetation_albedo_long",
+  oceanAlbedoShort: "ocean_albedo_short",
+  oceanAlbedoLong: "ocean_albedo_long",
+  snowAlbedoShort: "snow_albedo_short",
+  snowAlbedoLong: "snow_albedo_long",
+  iceAlbedoShort: "ice_albedo_short",
+  iceAlbedoLong: "ice_albedo_long",
+  waterInventoryMultiplier: "water_inventory_multiplier",
+  starTemperatureK: "star_temperature_k",
+  obliquityWobbleDeg: "obliquity_wobble_deg",
+  obliquityWobblePeriodYears: "obliquity_wobble_period_years",
+  moonCount: "moon_count",
+  moonSizeEarthMoons: "moon_size_earth_moons",
+  moonDistanceKm: "moon_distance_km",
+  moonWobbleCoupling: "moon_wobble_coupling",
+  dayLengthHours: "day_length_hours",
+  yearLengthEarthYears: "year_length_earth_years",
+  eccentricity: "eccentricity",
+  perihelionLongitudeDeg: "perihelion_longitude_deg",
+} as const satisfies Record<Exclude<keyof PlanetValues, "solarMultiplier">, keyof ControlsState>;
+
+export const LIVE_PLANET_KEYS = Object.keys(PLANET_LIVE_WIRE) as PlanetLiveKey[];
+
 export type ControlsState = {
   sea_level_m: number;
   solar_multiplier: number;
@@ -861,6 +1027,11 @@ export type ControlsState = {
   simulate_glacier_march: boolean;
   lake_step_years: number;
   lake_stop_mode: StopMode;
+  // Share of rain runoff that travels underground past lakes and closed basins (#1285).
+  groundwater_share: number;
+  // API-only for now: no UI sends these two (updateControls forwards groundwaterShare only).
+  groundwater_reach_km: number | null;
+  lake_sediment_capture: boolean;
   lake_max_substeps: number;
   glacier_step_years: number;
   glacier_stop_mode: StopMode;
@@ -875,9 +1046,56 @@ export type ControlsState = {
   // Gate for the debug-only diagnostics (see backend World.debug_diagnostics) -- on by
   // default for a Debugging Worlds tab world, off/toggleable here for any other loaded save.
   debug_diagnostics: boolean;
+  // RFC 0025 planet controls and derived diagnostics (snake_case from the backend).
+  planet_radius_km: number;
+  surface_gravity_m_s2: number;
+  atmosphere_pressure_bar: number;
+  greenhouse_optical_depth: number;
+  atmosphere_mode?: AtmosphereMode;
+  co2_ppm?: number;
+  background_pressure_bar?: number;
+  ground_albedo_short?: number;
+  ground_albedo_long?: number;
+  vegetation_albedo_short?: number;
+  vegetation_albedo_long?: number;
+  ocean_albedo_short?: number;
+  ocean_albedo_long?: number;
+  snow_albedo_short?: number;
+  snow_albedo_long?: number;
+  ice_albedo_short?: number;
+  ice_albedo_long?: number;
+  water_inventory_multiplier: number;
+  reference_water_volume_m3: number | null;
+  star_temperature_k: number;
+  obliquity_wobble_deg: number;
+  obliquity_wobble_period_years: number;
+  moon_count: number;
+  moon_size_earth_moons: number;
+  moon_distance_km: number;
+  moon_wobble_coupling: number;
+  day_length_hours: number;
+  year_length_earth_years: number;
+  eccentricity: number;
+  perihelion_longitude_deg: number;
+  axial_tilt_deg: number;
+  last_step_years: number;
   // True when the update was queued on the server because an animation is in progress (#1033).
   pending?: boolean;
-} & TuningMultipliers;
+  // Last queued-control rejection surfaced by the server, if any.
+  controls_error?: string | null;
+} & TuningMultipliers & PlanetDiagnostics;
+
+export function planetValuesFromControls(controls: ControlsState): PlanetValues {
+  const live = Object.fromEntries(
+    LIVE_PLANET_KEYS.map((key) => [key, controls[PLANET_LIVE_WIRE[key]]]),
+  ) as Record<PlanetLiveKey, number | AtmosphereMode>;
+  return {
+    ...live,
+    planetRadiusKm: controls.planet_radius_km,
+    surfaceGravityMS2: controls.surface_gravity_m_s2,
+    solarMultiplier: controls.solar_multiplier,
+  } as PlanetValues;
+}
 
 export function fetchControls(worldId: WorldId): Promise<ControlsState> {
   return fetch(`${worldBase(API_BASE, worldId)}/controls`).then(asJson<ControlsState>);
@@ -892,6 +1110,7 @@ export function updateControls(worldId: WorldId, controls: {
   simulateGlacierMarch?: boolean;
   lakeStepYears?: number;
   lakeStopMode?: StopMode;
+  groundwaterShare?: number;
   lakeMaxSubsteps?: number;
   glacierStepYears?: number;
   glacierStopMode?: StopMode;
@@ -902,6 +1121,7 @@ export function updateControls(worldId: WorldId, controls: {
   slabDragForm?: string;
   ageForceColumn?: boolean;
   debugDiagnostics?: boolean;
+  planet?: PlanetLiveControls;
   tuning?: Partial<TuningMultipliers>;
 }): Promise<ControlsState> {
   return fetch(`${worldBase(API_BASE, worldId)}/controls`, {
@@ -916,6 +1136,7 @@ export function updateControls(worldId: WorldId, controls: {
       simulate_glacier_march: controls.simulateGlacierMarch,
       lake_step_years: controls.lakeStepYears,
       lake_stop_mode: controls.lakeStopMode,
+      groundwater_share: controls.groundwaterShare,
       lake_max_substeps: controls.lakeMaxSubsteps,
       glacier_step_years: controls.glacierStepYears,
       glacier_stop_mode: controls.glacierStopMode,
@@ -926,6 +1147,12 @@ export function updateControls(worldId: WorldId, controls: {
       slab_drag_form: controls.slabDragForm,
       age_force_column: controls.ageForceColumn,
       debug_diagnostics: controls.debugDiagnostics,
+      ...Object.fromEntries(
+        Object.entries(controls.planet ?? {}).map(([key, value]) => [
+          PLANET_LIVE_WIRE[key as PlanetLiveKey],
+          value,
+        ]),
+      ),
       ...controls.tuning,
     }),
   }).then(asJson<ControlsState>);
@@ -997,9 +1224,6 @@ export function setRunState(worldId: WorldId, running: boolean, stepYears?: numb
 // `rotation` is the map's current view orientation (see rotation.ts and
 // docs/simulation-model/maps-and-inspectors.md#views-at-a-glance) -- a flattened row-major 3x3 matrix, default
 // identity (center at lat=0/lon=0) when omitted, matching backend main.py's own default.
-// `showMountains`/`showPlainsPlateaus` are the Elevation view's own legend toggles (see
-// Legend.tsx/App.tsx) -- both meaningless outside `view === "elevation"`, and left off the
-// query string entirely when false/omitted so every other call's URL is unchanged.
 export function renderWorld(
   worldId: WorldId,
   projection: Projection,
@@ -1007,18 +1231,17 @@ export function renderWorld(
   width: number,
   height: number,
   rotation?: number[],
-  showMountains?: boolean,
-  showPlainsPlateaus?: boolean,
-  smoothSeaIce = true,
-  softSeaIceEdge = true,
 ): Promise<RenderResponse> {
   const params = new URLSearchParams({ projection, view, width: String(width), height: String(height) });
   if (rotation) params.set("rotation", rotation.join(","));
-  if (showMountains) params.set("show_mountains", "true");
-  if (showPlainsPlateaus) params.set("show_plains_plateaus", "true");
-  if (!smoothSeaIce) params.set("smooth_sea_ice", "false");
-  if (!softSeaIceEdge) params.set("soft_sea_ice_edge", "false");
   return fetch(`${worldBase(API_BASE, worldId)}/render?${params}`).then(asJson<RenderResponse>);
+}
+
+// A small unrotated Behrmann elevation map for the sidebar globe
+// (globeTexture.ts). The elevation map view itself is tessellated-only in the app.
+export function renderElevationMap(worldId: WorldId, width: number, height: number): Promise<RenderResponse> {
+  const params = new URLSearchParams({ width: String(width), height: String(height) });
+  return fetch(`${worldBase(API_BASE, worldId)}/elevation-map?${params}`).then(asJson<RenderResponse>);
 }
 
 // The tessellated views' node mesh and one field's per-vertex values, as the binary body
@@ -1037,20 +1260,8 @@ export function fetchMapLayers(worldId: WorldId, layers: MapLayerName[]): Promis
   return fetch(`${worldBase(API_BASE, worldId)}/map-layers?${params}`).then(asJson<MapLayerData>);
 }
 
-// Fetch one rendered frame from the shallow mantle cross-section route. The output size is
-// fixed for a panel layout so cached frames for the same world/plane/position are identical.
-export function fetchCrossSection(
-  worldId: WorldId,
-  planeAngleDeg: number,
-  positionIndex: number,
-  width: number,
-  height: number,
-  signal?: AbortSignal,
-  showBoundaries = false,
-  showFaults = false,
-  showPlumes = false,
-): Promise<CrossSectionResponse> {
-  return requestCrossSection(worldBase(API_BASE, worldId), planeAngleDeg, positionIndex, width, height, signal, fetch, showBoundaries, showFaults, showPlumes);
+export function fetchSectionProfile(worldId: WorldId, target: SectionTarget, signal: AbortSignal) {
+  return requestProfile(worldBase(API_BASE, worldId), target, signal);
 }
 
 export function fetchPlates(worldId: WorldId): Promise<PlatesResponse> {
@@ -1071,14 +1282,18 @@ export interface PointSample {
   elevation_m: number;
   bed_elevation_m: number;
   is_ocean: boolean;
-  biome_id: number;
-  biome: string;
-  surface_climate: string;
-  temperature_c: number;
-  precipitation_mm: number;
+  // The climate fields are null while the world has no current climate (GitHub #1295); the
+  // terrain, plate and ocean fields still describe the current world.
+  biome_id: number | null;
+  biome: string | null;
+  surface_climate: string | null;
+  temperature_c: number | null;
+  precipitation_mm: number | null;
   sea_ice_state: "ice-free" | "seasonal" | "perennial" | null;
-  sea_ice_fraction: number;
+  sea_ice_fraction: number | null;
   plate_id: number | null;
+  // Absent from a server that predates it.
+  climate_availability?: ClimateAvailability;
 }
 
 // The Elevation & Biome / Elevation / Biome views' click-to-inspect popup (see App.tsx) --
@@ -1277,8 +1492,8 @@ export interface AnimateProgress {
   elapsedYears: number;
   // The latest stats.py snapshot recorded as of this frame (see backend main.py's own comment
   // on the "progress" line) -- lets the Stats panel update live during a recording instead of
-  // sitting frozen until it finishes. `undefined` if this frame's step didn't record one (e.g.
-  // simulate_climate_biomes off) or on older servers that don't send the field.
+  // sitting frozen until it finishes. `undefined` if this frame's step didn't record one or on
+  // older servers that don't send the field. A climate-off step records a partial row (#1295).
   stats?: WorldStats;
   // Rolling average seconds per simulation step, once at least one step has finished.
   secondsPerStep?: number;
@@ -1299,6 +1514,110 @@ export interface AnimateProgress {
 // being slow.
 const ANIMATE_IDLE_TIMEOUT_MS = 3 * 60 * 1000;
 
+// #1432: Losing the HTTP response leaves the background job (including pending
+// browser draws) alive. Only GET is safe to retry. Keep the same recorder and
+// its frame deduplication queue for the entire job.
+export class AnimationDisconnected extends Error {}
+
+const RECONNECT_DELAYS_MS = [0, 1000, 2000, 4000, 8000];
+
+async function reconnectDelay(attempt: number, signal?: AbortSignal): Promise<void> {
+  signal?.throwIfAborted();
+  const ms = RECONNECT_DELAYS_MS[attempt];
+  if (!ms) return;
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", abort);
+      resolve();
+    }, ms);
+    function abort() {
+      clearTimeout(timer);
+      reject(signal?.reason);
+    }
+    signal?.addEventListener("abort", abort, { once: true });
+  });
+}
+
+async function recordingStatus(worldId: WorldId, signal?: AbortSignal) {
+  const timeout = AbortSignal.timeout(10_000);
+  const run = await fetchRunState(worldId, undefined, undefined, signal ? AbortSignal.any([signal, timeout]) : timeout);
+  return run.animation;
+}
+
+function matchesRecording(job: AnimationJobStatus, id: string | undefined, context: Record<string, unknown>) {
+  if (id) return job.job_id === id;
+  // The initial status probe can itself lose connectivity.
+  return context.reconnected === true || (job.total === context.requestedFrames &&
+    job.projection === context.projection && job.view === context.view);
+}
+
+function streamFailure(error: unknown, method: string | undefined, stage: string, status: number | null, idle: boolean) {
+  const retryable = error instanceof StreamInterrupted || idle ||
+    (method === "GET" && (stage === "request" || (status ?? 0) >= 500));
+  return retryable ? StreamInterrupted : Error;
+}
+
+async function followAnimation(
+  worldId: WorldId,
+  initial: RequestInit,
+  context: Record<string, unknown>,
+  onProgress?: (progress: AnimateProgress) => void,
+  signal?: AbortSignal,
+  onFrameReady?: (frame: number) => void,
+  jobId?: string,
+): Promise<AnimateResponse> {
+  const url = W(worldId, "/animate");
+  let highest = 0;
+  let attempts = 0;
+  const progress = (p: AnimateProgress) => {
+    // Reattaching replays the latest progress. Only new frames replenish the retry budget.
+    if (!p.isPreview && p.frame > highest) {
+      highest = p.frame;
+      attempts = 0;
+    }
+    onProgress?.(p);
+  };
+  // The POST identifies its job only in the final line. Pin it through /run
+  // as soon as the server accepts the request, without delaying the reader.
+  let accepted: Promise<string | undefined> | undefined;
+  const opened = () => {
+    accepted = recordingStatus(worldId, signal).then(job => job?.job_id).catch(() => undefined);
+  };
+  const starting = initial.method === "POST";
+  let failure: StreamInterrupted;
+  try {
+    return await consumeAnimationStream(starting ? url : url + "/stream", initial, context,
+      progress, signal, onFrameReady, starting ? opened : undefined);
+  } catch (error) {
+    if (!(error instanceof StreamInterrupted)) throw error;
+    failure = error;
+  }
+
+  jobId ??= await accepted;
+  while (attempts < RECONNECT_DELAYS_MS.length) {
+    await reconnectDelay(attempts++, signal);
+    let job;
+    try {
+      job = await recordingStatus(worldId, signal);
+    } catch (error) {
+      signal?.throwIfAborted();
+      if (error instanceof RunStateRefused) throw error;
+      continue;
+    }
+    if (!job || !matchesRecording(job, jobId, context)) throw failure;
+    if (!job.active && !job.has_result) throw new Error(job.error ?? failure.message);
+    jobId = job.job_id;
+    try {
+      return await consumeAnimationStream(url + "/stream", { method: "GET" }, { reconnected: true },
+        progress, signal, onFrameReady);
+    } catch (error) {
+      if (!(error instanceof StreamInterrupted)) throw error;
+      failure = error;
+    }
+  }
+  throw new AnimationDisconnected(failure.message, { cause: failure });
+}
+
 // The "Record" toolbar action -- renders `numFrames` frames of `view`/`projection`'s
 // progress, starting from the world's current state (frame 0). Each subsequent frame costs
 // `stepsPerFrame` real simulation steps of `stepYears` each -- only the last of which gets
@@ -1317,10 +1636,8 @@ const ANIMATE_IDLE_TIMEOUT_MS = 3 * 60 * 1000;
 // also return a partial video with `error` set. A mid-stream `{type: "error"}`
 // line (rendering blew up after the response already 200'd) is re-thrown here like any other
 // failure. `cancelSignal` is a harder escape hatch than stopAnimation() -- aborting it (or the
-// stream going silent for ANIMATE_IDLE_TIMEOUT_MS) drops the connection outright and this
-// call rejects, losing whatever video was in progress; the toolbar's "Stop" button
-// deliberately doesn't use it, going through stopAnimation() instead so the run still
-// finishes cleanly.
+// stream going silent for ANIMATE_IDLE_TIMEOUT_MS) drops this connection. Only a
+// transport failure or idle timeout is eligible for reattachment.
 async function consumeAnimationStream(
   url: string,
   init: RequestInit,
@@ -1328,13 +1645,16 @@ async function consumeAnimationStream(
   onProgress?: (progress: AnimateProgress) => void,
   cancelSignal?: AbortSignal,
   onFrameReady?: (frame: number) => void,
+  onOpened?: () => void,
 ): Promise<AnimateResponse> {
   const startedAt = Date.now();
   let stage = "request";
   let chunksReceived = 0;
   let bytesReceived = 0;
   let lastFrame = 0;
+  let lastFrameReady = 0;
   let lastProgressAt: number | null = null;
+  let lastChunkAt: number | null = null;
   let responseStatus: number | null = null;
   let responseContentType: string | null = null;
   // Idle watchdog: abort the fetch if no bytes arrive for ANIMATE_IDLE_TIMEOUT_MS. Rearmed
@@ -1370,6 +1690,7 @@ async function consumeAnimationStream(
       ...logContext,
     });
 
+    onOpened?.();
     stage = "reading animation stream";
     const done = await readStreamMessages(
       resp.body.getReader(),
@@ -1390,6 +1711,7 @@ async function consumeAnimationStream(
       (byteLength) => {
         chunksReceived++;
         bytesReceived += byteLength;
+        lastChunkAt = Date.now();
         rearmIdleTimer();
       },
       (msg) => {
@@ -1403,10 +1725,13 @@ async function consumeAnimationStream(
           });
         }
       },
-      onFrameReady,
+      (frame) => {
+        lastFrameReady = Math.max(lastFrameReady, frame);
+        onFrameReady?.(frame);
+      },
     );
 
-    if (!done) throw new Error("animation stream ended without a result");
+    if (!done) throw new StreamInterrupted("animation stream ended without a result");
     console.info("[mantle-bloom] Animation stream completed", {
       lastFrame,
       chunksReceived,
@@ -1431,9 +1756,11 @@ async function consumeAnimationStream(
       responseStatus,
       responseContentType,
       lastFrame,
+      lastFrameReady,
       chunksReceived,
       bytesReceived,
       elapsedMs: Date.now() - startedAt,
+      msSinceLastChunk: lastChunkAt === null ? null : Date.now() - lastChunkAt,
       msSinceLastProgress: lastProgressAt === null ? null : Date.now() - lastProgressAt,
       aborted: idleAbort.signal.aborted,
       abortReason: idleAbort.signal.reason instanceof Error ? idleAbort.signal.reason.message : undefined,
@@ -1441,7 +1768,8 @@ async function consumeAnimationStream(
       errorMessage: error instanceof Error ? error.message : String(error),
     };
     console.error("[mantle-bloom] Animation stream failed", diagnostic, error);
-    throw new Error(
+    const Failure = streamFailure(error, init.method, stage, responseStatus, idleAbort.signal.aborted);
+    throw new Failure(
       `Animation failed during ${stage} after frame ${lastFrame} (${chunksReceived} chunks, ${bytesReceived} bytes): ${diagnostic.errorName}: ${diagnostic.errorMessage}`,
       { cause: error },
     );
@@ -1468,8 +1796,8 @@ export async function animateWorld(
   clientRender?: ClientRenderParams,
   onFrameReady?: (frame: number) => void,
 ): Promise<AnimateResponse> {
-  return consumeAnimationStream(
-    `${worldBase(API_BASE, worldId)}/animate`,
+  return followAnimation(
+    worldId,
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -1555,21 +1883,47 @@ export function parseRecordingFrame(body: ArrayBuffer): RecordingFrameData {
   return { mesh, lines: JSON.parse(json) as RecordingFrameData["lines"] };
 }
 
-// Null when the frame is no longer waiting (another tab already drew it).
-export async function fetchAnimationFrame(worldId: WorldId, frame: number, signal?: AbortSignal): Promise<ArrayBuffer | null> {
-  const resp = await fetch(`${worldBase(API_BASE, worldId)}/animate/frames/${frame}`, { signal });
-  if (resp.status === 404) return null;
-  return asArrayBuffer(resp);
+// Bound each attempt. A timeout can affect an in-flight transfer independently
+// of the event stream. Both snapshot reads and duplicate PNG submissions are
+// idempotent (#1166), so retry the transfer without redrawing or stopping the job.
+const FRAME_TRANSFER_TIMEOUT_MS = 60 * 1000;
+
+async function transferFrame<T>(signal: AbortSignal | undefined, transfer: (attempt: AbortSignal) => Promise<T>): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    signal?.throwIfAborted();
+    const timeout = AbortSignal.timeout(FRAME_TRANSFER_TIMEOUT_MS);
+    try {
+      return await transfer(signal ? AbortSignal.any([signal, timeout]) : timeout);
+    } catch (error) {
+      signal?.throwIfAborted();
+      const transient = error instanceof TypeError || timeout.aborted ||
+        (error instanceof DOMException && error.name === "TimeoutError") ||
+        (error instanceof ApiError && error.status >= 500);
+      if (!transient) throw error;
+      if (attempt >= RECONNECT_DELAYS_MS.length) throw new AnimationDisconnected("Frame transfer failed", { cause: error });
+      await reconnectDelay(attempt, signal);
+    }
+  }
 }
 
-export async function uploadAnimationFrame(worldId: WorldId, frame: number, png: Blob, signal?: AbortSignal): Promise<void> {
-  const resp = await fetch(`${worldBase(API_BASE, worldId)}/animate/frames/${frame}`, {
-    method: "POST",
-    headers: { "Content-Type": "image/png" },
-    body: png,
-    signal,
+// Null when the frame is no longer waiting (another tab already drew it).
+export function fetchAnimationFrame(worldId: WorldId, frame: number, signal?: AbortSignal): Promise<ArrayBuffer | null> {
+  return transferFrame(signal, async attempt => {
+    const resp = await fetch(W(worldId, `/animate/frames/${frame}`), { signal: attempt });
+    return resp.status === 404 ? null : asArrayBuffer(resp);
   });
-  if (!resp.ok) throw new Error(`${resp.status} ${resp.statusText}: ${await resp.text()}`);
+}
+
+export function uploadAnimationFrame(worldId: WorldId, frame: number, png: Blob, signal?: AbortSignal): Promise<void> {
+  return transferFrame(signal, async attempt => {
+    const resp = await fetch(W(worldId, `/animate/frames/${frame}`), {
+      method: "POST",
+      headers: { "Content-Type": "image/png" },
+      body: png,
+      signal: attempt,
+    });
+    if (!resp.ok) throw new ApiError(resp.status, resp.statusText, await resp.text());
+  });
 }
 
 // Reconnect to an in-progress or finished-but-uncollected background animation (#1033).
@@ -1578,14 +1932,16 @@ export async function attachAnimationStream(
   onProgress?: (progress: AnimateProgress) => void,
   cancelSignal?: AbortSignal,
   onFrameReady?: (frame: number) => void,
+  jobId?: string,
 ): Promise<AnimateResponse> {
-  return consumeAnimationStream(
-    `${worldBase(API_BASE, worldId)}/animate/stream`,
+  return followAnimation(
+    worldId,
     { method: "GET" },
     { reconnected: true },
     onProgress,
     cancelSignal,
     onFrameReady,
+    jobId,
   );
 }
 

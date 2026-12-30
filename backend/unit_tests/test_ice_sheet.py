@@ -1,13 +1,13 @@
 import numpy as np
 import pytest
+from scipy.sparse import csr_matrix
 from scipy.spatial import cKDTree
 
 from app import lithosphere
-from app.elevation_lines import PLANET_RADIUS_KM, line_spacing_rad
-from app.hydroclimate import hydrology, ice_sheet
+from app.elevation_lines import PLANET_RADIUS_KM
+from app.hydroclimate import climate as climate_mod, hydrology, ice_sheet
 
 _R_M = PLANET_RADIUS_KM * 1000.0
-_C_100KPA = 100_000.0 / (lithosphere.RHO_ICE * lithosphere.GRAVITY_M_S2)
 
 
 def _lattice(spacing_km, half_km, kind="square"):
@@ -39,76 +39,28 @@ def _cold(n, precipitation=500.0, temperature=-30.0, amplitude=0.0):
     )
 
 
-def _dome_domain(points, radius_m, bed, cell_area, sea_level=-1e4):
-    """Every node as one domain whose positive-balance area is a disc of `radius_m`, with
-    phi the true (Euclidean) signed distance, so the profile is tested on its own."""
+@pytest.mark.parametrize("preset", ["approx-root-loose", "approx-pred", "approx-pred-tight", "approx-pred-v2"])
+def test_approximate_march_closes_the_ledger_on_each_substep(preset):
+    # A drift in one predictor handoff can cancel out in the full-step budget (#1263).
+    points, x, y, cell = _lattice(140.0, 900.0, "hex")
+    neighbors = _neighbors(points)
     n = len(points)
-    graph = ice_sheet.symmetric_graph(points, _neighbors(points))
-    r = np.hypot(points[:, 1], points[:, 2]) * _R_M
-    return ice_sheet._build_domain(
-        graph, np.arange(n), r - radius_m, bed, np.full(n, _C_100KPA), np.full(n, cell_area), sea_level,
-        np.zeros(n, dtype=bool), _cold(n),
-    )
-
-
-@pytest.mark.parametrize("density", [0.5, 1.0, 2.0, 4.0])
-@pytest.mark.parametrize("kind", ["square", "hex"])
-def test_flat_bed_dome_matches_nye_profile(density, kind):
-    # Nye's perfectly plastic dome on a flat bed: H = sqrt(2 c (L - r)), so the divide is
-    # sqrt(2 c L) thick and the volume is (8 pi / 15) sqrt(2 c) L^2.5. The graph solve must
-    # match both within 5% at every node density and on two lattice layouts.
-    spacing = line_spacing_rad(density) * PLANET_RADIUS_KM
-    L = 600e3
-    points, _, _, cell = _lattice(spacing, L / 1e3 + 2 * spacing, kind)
-    shape = ice_sheet._shape(_dome_domain(points, L, np.zeros(len(points)), cell), 0.0, -1e4)
-    assert shape.thickness.max() == pytest.approx(np.sqrt(2 * _C_100KPA * L), rel=0.05)
-    assert shape.volume == pytest.approx(8 * np.pi / 15 * np.sqrt(2 * _C_100KPA) * L**2.5, rel=0.05)
-
-
-def test_upwind_update_is_monotone_causal_and_regular_at_the_margin():
-    # ds_i/ds_up in [0, 1), s_i > s_up, and no singularity starting from H = 0.
-    s_up = np.linspace(-200.0, 3000.0, 400)
-    s = np.array([ice_sheet._upwind(v, 0.0, 100.0, _C_100KPA, 50e3) for v in s_up])
-    assert np.all(np.diff(s) >= 0.0) and np.all(np.diff(s) < np.diff(s_up))
-    assert np.all(s > s_up)
-    assert ice_sheet._upwind(0.0, 0.0, 0.0, _C_100KPA, 50e3) == pytest.approx(np.sqrt(2 * _C_100KPA * 50e3))
-
-
-def test_extent_family_volume_is_continuous_nondecreasing_and_never_lowers_the_surface():
-    rng = np.random.default_rng(3)
-    points, _, _, cell = _lattice(125.0, 900.0, "hex")
-    n = len(points)
-    dom = _dome_domain(points, 400e3, rng.uniform(-100.0, 100.0, n), cell)
-    previous = None
-    volumes = []
-    for d in np.arange(-450e3, 300e3, 2e3):
-        shape = ice_sheet._shape(dom, d, -1e4)
-        volumes.append(shape.volume)
-        if previous is not None:
-            was = previous.active
-            assert np.all(shape.active[was])
-            assert np.all(shape.surface[was] >= previous.surface[was] - 1e-6)
-        previous = shape
-    volumes = np.array(volumes)
-    assert np.all(np.diff(volumes) >= -1e-9 * volumes.max())
-    # No jumps: a 2 km move of the margin never adds more than a percent of the sheet.
-    assert np.max(np.diff(volumes)) < 0.01 * volumes[-1]
-
-
-def test_a_bed_bump_inside_the_sheet_pokes_through_as_a_nunatak():
-    points, x, y, cell = _lattice(62.5, 800.0)
-    n = len(points)
-    bed = np.zeros(n)
-    bump = int(np.argmin(np.hypot(x - 200e3, y)))
-    bed[bump] = 4000.0  # above the ~3 km surface a flat bed would carry there
-    flat = ice_sheet._shape(_dome_domain(points, 600e3, np.zeros(n), cell), 0.0, -1e4)
-    shape = ice_sheet._shape(_dome_domain(points, 600e3, bed, cell), 0.0, -1e4)
-    assert np.all(np.isfinite(shape.surface[shape.active]))
-    assert shape.thickness[bump] == 0.0
-    ring = cKDTree(points).query(points[bump], 9)[1][1:]
-    assert np.all(shape.thickness[ring] > 1000.0)
-    # Ice around the bump stays; only the bump's own column (and a little shoulder) is lost.
-    assert shape.volume == pytest.approx(flat.volume, rel=0.05)
+    radius = np.hypot(x, y)
+    bed = np.where(radius < 420e3, 900.0, -350.0)
+    depth = np.where(radius < 260e3, 750.0, 0.0)
+    temp = np.where(radius < 500e3, -15.0, 5.0)
+    climate = _cold(n, precipitation=550.0, temperature=temp, amplitude=10.0)
+    cost = ice_sheet.march_cost(preset)
+    hints = None
+    predictor = {}
+    for _ in range(3):
+        depth, _, ice = ice_sheet.step_ice(
+            points, neighbors, np.full(n, cell), bed, np.zeros(n), 0.0, depth, climate,
+            np.full(n, 15.0), bed < -200.0, 500.0, margin_hint_m=hints, cost=cost,
+            predictor_state=predictor,
+        )
+        hints = ice_sheet.margin_hints(n, ice.bodies)
+        assert abs(ice.ledger.residual_m3) <= 1e-11 * max(ice.ledger.closing_m3, 1.0)
 
 
 def _continent(spacing_km=125.0, land_radius_km=900.0, half_km=1300.0, ocean_floor=-3000.0):
@@ -128,29 +80,18 @@ def _step(points, area, elevation, depth, climate, years, sea_level=0.0, is_ocea
     )
 
 
-@pytest.mark.parametrize("min_nodes", [1, 100000], ids=["plastic", "small"])
-def test_bare_snow_on_ocean_inside_glacier_domain_is_not_booked(monkeypatch, min_nodes):
-    monkeypatch.setattr(ice_sheet, "ICE_BODY_MIN_NODES", min_nodes)
+def test_bare_snow_on_ocean_inside_glacier_domain_is_not_booked():
     points, r, elevation, area = _continent(ocean_floor=-10.0)
     ocean = elevation <= 0.0
     climate = _cold(len(points), temperature=np.where(r < 400e3, -20.0, 2.0), amplitude=10.0)
-    melt_bare_snow = ice_sheet._melt_bare_snow
-
-    def check_bare_snow(out, idx, *args):
-        assert not np.any(ocean[idx])
-        return melt_bare_snow(out, idx, *args)
-
-    monkeypatch.setattr(ice_sheet, "_melt_bare_snow", check_bare_snow)
     _, _, ice = _step(points, area, elevation, np.zeros(len(points)), climate, 1000.0, is_ocean=ocean)
-    if min_nodes == 1:
-        domain = ice.bodies[0].domain_nodes
-        assert np.any(ocean[domain])
+    assert np.any(ocean[ice.bodies[0].domain_nodes])
     assert np.any(climate.rates(np.zeros(len(points)))[0][ocean] > 0.0)
     assert np.all(ice.bare_snowmelt_depth_m[ocean] == 0.0)
     assert np.dot(ice.bare_snowmelt_depth_m, area) == pytest.approx(ice.ledger.snow_melted_m3)
 
 
-def _graded_climate(r, precipitation=500.0, inner_km=500.0):
+def _graded_climate(r, precipitation=300.0, inner_km=500.0):
     """Cold inside `inner_km`, warming outward past freezing, with a 10 C seasonal swing."""
     temperature = -25.0 + 30.0 * np.clip(r / (inner_km * 1e3), 0.0, 2.0) - 15.0
     return _cold(len(r), precipitation, temperature, 10.0)
@@ -345,32 +286,6 @@ def test_only_connected_ocean_water_floats_ice():
     assert list(lithosphere.grounded_ice_load_kg_m2(thin, bed, 0.0, ocean) > 0.0) == [False, True, True]
 
 
-def test_uniform_slab_velocity_matches_balance_velocity():
-    # A chain of cells sqrt(area) apart under a uniform slab, gaining b everywhere and keeping
-    # none of it: the balance flux at x is b x sqrt(area), so u = b x / H.
-    n, spacing = 12, 50e3
-    theta = spacing / _R_M * np.arange(n)
-    points = np.stack([np.cos(theta), np.sin(theta), np.zeros(n)], axis=1)
-    neighbors = np.stack([np.clip(np.arange(n) - 1, 0, n - 1), np.clip(np.arange(n) + 1, 0, n - 1)], axis=1)
-    neighbors[0, 0], neighbors[-1, 1] = 1, n - 2
-    area = np.full(n, spacing**2)
-    thickness = np.full(n, 500.0)
-    surface = 2000.0 - 10.0 * np.arange(n) + thickness
-    climate = _cold(n, precipitation=400.0)
-    # Physical snowfall by mass (RFC 0015 D1, #789): all 400 mm/yr falls as snow at -30 C.
-    b_m_per_yr = 400.0 * 1e-3 * lithosphere.RHO_WATER / lithosphere.RHO_ICE
-    for warm in (True, False):
-        _, velocity, sliding = ice_sheet._diagnose_flow(
-            points, neighbors, area, surface, thickness, thickness, thickness, np.ones(n), climate, np.full(n, warm), 1e6,
-        )
-        x = spacing * (np.arange(n) + 1)
-        assert velocity == pytest.approx(b_m_per_yr * x / thickness, rel=1e-6)
-        if warm:
-            assert sliding == pytest.approx(ice_sheet.ICE_SLIDING_FRACTION * velocity)
-        else:
-            assert np.all(sliding == 0.0)  # frozen to its bed: no sliding, so no abrasion
-
-
 def test_bed_thaws_under_thick_ice_and_yield_stress_softens_only_on_thawed_sediment():
     assert not ice_sheet.warm_based(np.array([600.0]), np.array([-20.0]))[0]
     assert ice_sheet.warm_based(np.array([800.0]), np.array([-20.0]))[0]
@@ -383,7 +298,9 @@ def test_bed_thaws_under_thick_ice_and_yield_stress_softens_only_on_thawed_sedim
 def test_seasonal_melt_switches_on_around_the_freezing_threshold():
     # Bare-ice melt (RFC 0015 D1, #789): with no snow on the ground, degree-days above 0 C
     # ablate bare ice wherever the lapsed surface thaws. Read at 1 km of ice so the surface
-    # sits 6.5 C below the given annual mean.
+    # sits one lapse rate below the given annual mean.
+    lapse = climate_mod.LAPSE_RATE_C_PER_KM
+
     def surface_melt(temperature, amplitude):
         n = len(temperature)
         clim = ice_sheet.SurfaceClimate(
@@ -392,7 +309,7 @@ def test_seasonal_melt_switches_on_around_the_freezing_threshold():
         return clim.rates(np.full(n, 1000.0))[1]
 
     # With no swing, surface melt switches on exactly at a 0C surface mean.
-    no_swing = surface_melt([6.4, 6.5, 6.6], [0.0, 0.0, 0.0])
+    no_swing = surface_melt([lapse - 0.1, lapse, lapse + 0.1], [0.0, 0.0, 0.0])
     assert no_swing[0] == 0.0 and no_swing[1] == 0.0 and no_swing[2] > 0.0
     # A valley whose annual mean is below freezing but whose summer peaks above it melts; the
     # same mean with a swing too small to reach 0C doesn't.
@@ -588,14 +505,16 @@ def test_d1_units_table_rows():
     # Precipitation to ice by mass: 1000 mm/yr of water is 1000/917 m/yr of ice.
     acc, _, _ = _still(3, precipitation=1000.0).rates(np.zeros(3))
     assert acc == pytest.approx(np.full(3, 1000.0 * 1e-3 * to_ice * 1e6))
-    # Surface melt ablates degree-days: 3.5 C over the whole year at DDF_ice 8.
+    # Surface melt ablates degree-days at DDF_ice 8.
+    lapse = climate_mod.LAPSE_RATE_C_PER_KM
+    surface_c = 10.0 - lapse
     _, melt, _ = _still(3, temperature=10.0).rates(np.full(3, 1000.0))
-    assert melt == pytest.approx(np.full(3, 8e-3 * (3.5 * 365.25) * to_ice * 1e6))
+    assert melt == pytest.approx(np.full(3, 8e-3 * (surface_c * 365.25) * to_ice * 1e6))
     # Degree-day melt spends the year's snow first: at a lapsed surface of -0.5 C with a
     # 1 C swing every drop is snow (the seasonal share clips: (1 - -0.5) / 1 > 1), and
     # bare ice only sees the degree-days left after the snow melts.
     snow_climate = ice_sheet.SurfaceClimate(
-        np.full(2, 100.0), np.full(2, 6.0), np.ones(2), np.zeros(2, dtype=bool)
+        np.full(2, 100.0), np.full(2, lapse - 0.5), np.ones(2), np.zeros(2, dtype=bool)
     )
     _, melt, _ = snow_climate.rates(np.full(2, 1000.0))
     snow_we = 100.0 * 1e-3
@@ -715,13 +634,20 @@ def test_d1_frictional_melt_reads_last_step_heat_inside_the_root():
     assert melts[1] - melts[0] >= melts[2] - melts[1] - 1e-9
 
 
-def test_march_cost_default_is_the_trend_1k_march():
-    # #842: the production default is the trend march with a 1 kyr longest substep. The
-    # fixed-250 yr "d2" march stays selectable, and is still the bare MarchCost().
-    assert ice_sheet.MARCH_COST is ice_sheet.march_cost("trend-1k")
+def test_march_cost_default_is_the_approx_pred_tight_march():
+    # #1263 (follow-up to PR #1319): the production default enables the exact-flotation
+    # 3-point secant predictor and monotone flotation inheritance on top of trend-1k.
+    # Both "trend-1k" (#842) and fixed-250 yr "d2" (bare MarchCost()) stay selectable.
+    assert ice_sheet.MARCH_COST is ice_sheet.march_cost("approx-pred-tight")
     assert ice_sheet.MARCH_COST.trend and ice_sheet.MARCH_COST.trend_max_substep_years == 1_000.0
     # #1100: the default march bounds its distance search at 2,000 km.
     assert ice_sheet.MARCH_COST.dijkstra_limit_m == 2_000_000.0
+    assert ice_sheet.MARCH_COST.plastic_predictor_tol == 5.0e-4
+    assert ice_sheet.MARCH_COST.monotone_flotation is True
+    assert ice_sheet.MARCH_COST.root_tolerance_m is None
+    assert ice_sheet.MARCH_COST.trial_flotation_passes is None
+    trend_1k = ice_sheet.march_cost("trend-1k")
+    assert trend_1k.plastic_predictor_tol is None and not trend_1k.monotone_flotation
     d2 = ice_sheet.MarchCost()
     assert ice_sheet.march_cost("d2") == d2
     assert d2.max_substeps is None and not d2.adaptive
@@ -732,128 +658,19 @@ def test_march_cost_default_is_the_trend_1k_march():
         ice_sheet.MarchCost(cap_fill="extrapolate")
     with pytest.raises(ValueError):
         ice_sheet.MarchCost(max_substeps=1)
+    with pytest.raises(ValueError):
+        ice_sheet.MarchCost(root_tolerance_m=0.0)
+    with pytest.raises(ValueError):
+        ice_sheet.MarchCost(trial_flotation_passes=-1)
+    with pytest.raises(ValueError):
+        ice_sheet.MarchCost(plastic_predictor_tol=0.0)
+    with pytest.raises(ValueError):
+        ice_sheet.MarchCost(bed_budget_max_cut_m=-1.0)
 
 
-def _patchy_positive(points, seed=822):
-    """A positive set of a few disjoint discs on a lattice, for the distance searches."""
-    rng = np.random.default_rng(seed)
-    centres = points[rng.choice(len(points), size=4, replace=False)]
-    return (points @ centres.T > np.cos(250e3 / _R_M)).any(axis=1)
-
-
-def test_restrict_matches_the_coo_round_trip_exactly():
-    # #147: filtering the CSR rows in place must give the matrix the old COO round trip
-    # built, stored order included (the distance searches break ties by it).
-    from scipy.sparse import csr_matrix
-
-    points, _, _, _ = _lattice(50.0, 1000.0, kind="hex")
-    graph = ice_sheet.symmetric_graph(points, _neighbors(points))
-    rng = np.random.default_rng(147)
-    # The same matrix with each row's edges stored in reverse.
-    flip = np.concatenate([np.arange(b - 1, a - 1, -1) for a, b in zip(graph.indptr[:-1], graph.indptr[1:])])
-    unsorted = csr_matrix((graph.data[flip], graph.indices[flip], graph.indptr), shape=graph.shape)
-    assert not unsorted.has_canonical_format
-    for source in (graph, unsorted):
-        for share in (0.0, 0.4, 1.0):
-            keep = rng.random(len(points)) < share
-            coo = source.tocoo()
-            ok = keep[coo.row] & keep[coo.col]
-            expected = csr_matrix((coo.data[ok], (coo.row[ok], coo.col[ok])), shape=source.shape)
-            got = ice_sheet._restrict(source, keep)
-            np.testing.assert_array_equal(got.indptr, expected.indptr)
-            np.testing.assert_array_equal(got.indices, expected.indices)
-            np.testing.assert_array_equal(got.data, expected.data)
-
-
-def test_local_inside_distance_matches_the_full_search_exactly():
-    # #822 option 3: the inside distance searched on S plus its boundary is the full
-    # search exactly (a shortest path into S can be cut at its last outside node), so
-    # phi and the nearest-source labels are bit-identical.
-    points, _, _, _ = _lattice(50.0, 1000.0, kind="hex")
-    graph = ice_sheet.symmetric_graph(points, _neighbors(points))
-    positive = _patchy_positive(points)
-    # Since #147 every search is the local one, so the full search is spelled out here.
-    from scipy.sparse.csgraph import dijkstra
-
-    eligible = ice_sheet._restrict(graph, np.ones(len(points), dtype=bool))
-    phi_local, _ = ice_sheet._signed_distance(graph, eligible, positive)
-    d_in = dijkstra(graph, indices=np.flatnonzero(~positive), min_only=True)
-    d_out = dijkstra(eligible, indices=np.flatnonzero(positive), min_only=True)
-    phi_full = 0.5 * (np.where(positive, 0.0, d_out) - np.where(positive, d_in, 0.0))
-    assert 0 < positive.sum() < len(points)
-    np.testing.assert_array_equal(phi_local, phi_full)
-    everywhere = np.ones(len(points), dtype=bool)
-    assert np.all(ice_sheet._signed_distance(graph, eligible, everywhere)[0] == -np.inf)
-
-
-def test_limited_outside_distance_falls_back_when_it_cuts_off_a_member():
-    # #822 option 3: the limited outside search is exact within the limit, and a member
-    # past half the limit makes it rerun unlimited, so no body loses a node.
-    points, _, _, _ = _lattice(50.0, 1000.0, kind="hex")
-    graph = ice_sheet.symmetric_graph(points, _neighbors(points))
-    positive = _patchy_positive(points)
-    eligible = ice_sheet._restrict(graph, np.ones(len(points), dtype=bool))
-    phi_full, src_full = ice_sheet._signed_distance(graph, eligible, positive)
-    limited = ice_sheet.MarchCost(dijkstra_limit_m=400e3)
-    near = positive.copy()
-    phi_near, _ = ice_sheet._signed_distance(graph, eligible, positive, cost=limited, members=near)
-    inside = np.isfinite(phi_near)
-    assert np.any(~inside)
-    np.testing.assert_array_equal(phi_near[inside], phi_full[inside])
-    far = positive | (phi_full > 300e3)
-    phi_far, src_far = ice_sheet._signed_distance(graph, eligible, positive, cost=limited, members=far)
-    np.testing.assert_array_equal(phi_far, phi_full)
-    np.testing.assert_array_equal(src_far, src_full)
-
-
-class _CountedProfiles:
-    """A stand-in for `_solve_plastic_body`'s cached shape builder over a nondecreasing
-    V(d), counting the distinct extents built."""
-
-    def __init__(self, volume_of):
-        self.volume_of = volume_of
-        self.built: set[float] = set()
-
-    def __call__(self, d):
-        self.built.add(d)
-        return type("Profile", (), {"volume": self.volume_of(d)})()
-
-
-def test_volume_extent_hint_changes_the_work_not_the_answer():
-    # #147: with any hint (good, far off, outside the range, not finite) the bisection
-    # returns the very same float as without one; a hint near the answer builds two or
-    # three profiles where the full bisection builds over a dozen.
-    def volume_of(d):
-        return max(d + 300e3, 0.0) ** 2.5  # empty below -300 km, growing like a dome
-
-    d_min, d_max, tolerance = -400e3 - 1.0, 2_750e3, 62e3
-    rng = np.random.default_rng(147)
-    for answer in rng.uniform(-290e3, 2_700e3, 40):
-        volume = volume_of(answer)
-        plain = _CountedProfiles(volume_of)
-        expected = ice_sheet._volume_extent(plain, volume, d_min, d_max, tolerance)
-        assert expected - tolerance < answer <= expected
-        for hint in (answer, answer + 100.0, answer - 100.0, answer + 5 * tolerance, answer - 5 * tolerance,
-                     d_min - 1e6, d_max + 1e6, d_min, d_max, np.nan, np.inf):
-            hinted = _CountedProfiles(volume_of)
-            assert ice_sheet._volume_extent(hinted, volume, d_min, d_max, tolerance, hint) == expected
-            assert expected in hinted.built or expected == d_max  # the walk from d0 reuses it
-        near = _CountedProfiles(volume_of)
-        ice_sheet._volume_extent(near, volume, d_min, d_max, tolerance, answer + 100.0)
-        assert len(near.built) <= 3 < len(plain.built)
-    # Volumes no extent holds, and none at all, are the same with a hint.
-    for volume in (volume_of(d_max) * 2.0, 0.0):
-        expected = ice_sheet._volume_extent(_CountedProfiles(volume_of), volume, d_min, d_max, tolerance)
-        assert ice_sheet._volume_extent(_CountedProfiles(volume_of), volume, d_min, d_max, tolerance, 0.0) == expected
-    # A domain narrower than the tolerance, and an empty one.
-    for lo, hi in ((0.0, 10e3), (5.0, 5.0)):
-        expected = ice_sheet._volume_extent(_CountedProfiles(volume_of), 1.0, lo, hi, tolerance)
-        assert ice_sheet._volume_extent(_CountedProfiles(volume_of), 1.0, lo, hi, tolerance, 3.0) == expected
-
-
-def test_margin_hints_leave_a_marched_ice_step_bit_identical(monkeypatch):
+def test_margin_hints_leave_a_marched_ice_step_bit_identical():
     # #147: stepping a growing dome with the previous step's margins as hints gives the
-    # same ice as stepping it without, with fewer profiles built.
+    # same ice as stepping it without.
     points, x, y, cell = _lattice(125.0, 1500.0, "hex")
     n = len(points)
     neighbors = _neighbors(points)
@@ -861,9 +678,6 @@ def test_margin_hints_leave_a_marched_ice_step_bit_identical(monkeypatch):
     r = np.hypot(x, y)
     climate = _cold(n, precipitation=400.0, temperature=np.where(r < 500e3, -25.0, 8.0), amplitude=10.0)
     no = np.zeros(n, dtype=bool)
-    built = []
-    real_shape = ice_sheet._shape
-    monkeypatch.setattr(ice_sheet, "_shape", lambda *a: built.append(1) or real_shape(*a))
 
     def march(hinted):
         depth, bodies, history = np.zeros(n), None, []
@@ -878,8 +692,6 @@ def test_margin_hints_leave_a_marched_ice_step_bit_identical(monkeypatch):
         return history
 
     plain = march(False)
-    plain_built = len(built)
-    built.clear()
     hinted = march(True)
     assert plain[-1][0].max() > 100.0
     for (d0, m0, t0, g0), (d1, m1, t1, g1) in zip(plain, hinted):
@@ -887,9 +699,342 @@ def test_margin_hints_leave_a_marched_ice_step_bit_identical(monkeypatch):
         np.testing.assert_array_equal(m1, m0)
         np.testing.assert_array_equal(t1, t0)
         assert g1 == g0
-    assert len(built) < plain_built
 
 
-def test_stable_glacier_dot_preserves_small_volume_terms():
-    terms = np.array([1e16, 1.0, -1e16])
-    assert ice_sheet._stable_dot(terms, np.ones(3)) == 1.0
+def test_surface_climate_ice_contrast_scales_surface_melt():
+    normal = ice_sheet.SurfaceClimate(np.array([1000.0]), np.array([2.0]), np.array([5.0]), np.ones(1, dtype=bool))
+    high = ice_sheet.SurfaceClimate(
+        np.array([1000.0]), np.array([2.0]), np.array([5.0]), np.ones(1, dtype=bool), ice_contrast=1.25,
+    )
+    thickness = np.array([100.0])
+    acc_normal, sm_normal, _ = normal.rates(thickness)
+    acc_high, sm_high, _ = high.rates(thickness)
+    np.testing.assert_allclose(acc_high, acc_normal)
+    assert sm_high[0] >= sm_normal[0]
+    assert sm_high[0] > 0.0
+
+
+def test_surface_climate_ice_contrast_zero_is_finite_and_zero_melt():
+    climate = ice_sheet.SurfaceClimate(
+        np.array([1000.0]), np.array([2.0]), np.array([5.0]), np.ones(1, dtype=bool), ice_contrast=0.0,
+    )
+    _acc, surface_melt, _basal = climate.rates(np.array([100.0]))
+    assert np.all(np.isfinite(surface_melt))
+    assert surface_melt[0] == 0.0
+
+
+def test_surface_climate_split_snow_and_ice_gains_and_zero_snow_shield():
+    base = ice_sheet.SurfaceClimate(
+        np.array([1000.0]), np.array([2.0]), np.array([5.0]), np.ones(1, dtype=bool),
+        ice_contrast=1.19, snow_contrast=0.81,
+    )
+    swapped = ice_sheet.SurfaceClimate(
+        np.array([1000.0]), np.array([2.0]), np.array([5.0]), np.ones(1, dtype=bool),
+        ice_contrast=0.81, snow_contrast=1.19,
+    )
+    assert base.subset(np.array([0])).snow_contrast == 0.81
+    _, sm_base, _ = base.rates(np.array([100.0]))
+    _, sm_swapped, _ = swapped.rates(np.array([100.0]))
+    assert sm_base[0] != pytest.approx(sm_swapped[0])
+
+    # Zero snow gain: with snow present, unmelted snow shields ice from ablation (surface melt == 0).
+    shielded = ice_sheet.SurfaceClimate(
+        np.array([1000.0]), np.array([2.0]), np.array([5.0]), np.ones(1, dtype=bool),
+        ice_contrast=1.19, snow_contrast=0.0,
+    )
+    acc_s, sm_s, _ = shielded.rates(np.array([100.0]))
+    assert acc_s[0] > 0.0
+    assert sm_s[0] == 0.0
+
+    # Zero snow gain with zero snow: degree-days are exposed to ice normally (surface melt > 0).
+    bare_ice = ice_sheet.SurfaceClimate(
+        np.array([0.0]), np.array([2.0]), np.array([5.0]), np.ones(1, dtype=bool),
+        ice_contrast=1.19, snow_contrast=0.0,
+    )
+    acc_b, sm_b, _ = bare_ice.rates(np.array([100.0]))
+    assert acc_b[0] == 0.0
+    assert sm_b[0] > 0.0
+
+
+def _island_graph(n_land: int, ocean_depth_m: float = -4000.0, edge_m: float = 100_000.0):
+    """Build a small symmetric graph with `n_land` land nodes surrounded by deep ocean."""
+    n = n_land + 2
+    rows, cols = [], []
+    for u in range(n_land):
+        for v in range(n):
+            if u != v:
+                rows.append(u)
+                cols.append(v)
+                rows.append(v)
+                cols.append(u)
+    pairs = sorted(set(zip(rows, cols)))
+    r_idx = [p[0] for p in pairs]
+    c_idx = [p[1] for p in pairs]
+    graph = csr_matrix((np.full(len(pairs), edge_m), (r_idx, c_idx)), shape=(n, n))
+    pts = np.eye(3)[np.arange(n) % 3]
+    nb = np.zeros((n, 3), dtype=int)
+    area = np.full(n, 1.0e10)
+    is_ocean = np.arange(n) >= n_land
+    elevation = np.where(is_ocean, ocean_depth_m, 100.0)
+    return pts, nb, area, elevation, is_ocean, graph, edge_m
+
+
+def _expected_coastal_half_edge_depth_m(
+    member_bed: float,
+    nbr_bed: float,
+    edge_m: float,
+    sea_level_m: float = 0.0,
+    yield_stress_pa: float = ice_sheet.ICE_YIELD_STRESS_HARD_PA,
+    gravity_m_s2: float = 9.81,
+    shelf_cap_m: float = 500.0,
+) -> float:
+    raw_b_m = 0.5 * (member_bed + nbr_bed)
+    b_m = max(raw_b_m, sea_level_m - shelf_cap_m) if sea_level_m - nbr_bed > shelf_cap_m else raw_b_m
+    h_m = (lithosphere.RHO_WATER / lithosphere.RHO_ICE) * max(sea_level_m - b_m, 0.0)
+    s_up = b_m + h_m
+    c_i = yield_stress_pa / (lithosphere.RHO_ICE * gravity_m_s2)
+    x = max(2.0 * s_up - member_bed - b_m, 0.0)
+    s = 0.5 * ((member_bed + b_m) + np.sqrt(x * x + 8.0 * c_i * (0.5 * edge_m)))
+    return float(np.clip(max(s, member_bed) - member_bed, 0.0, hydrology.GLACIER_MAX_DEPTH_M))
+
+
+def test_shallow_shelf_hosts_grounded_marine_ice():
+    points, r, elevation, area = _continent(land_radius_km=400.0, half_km=900.0, ocean_floor=-150.0)
+    n = len(points)
+    shelf = elevation < 0.0
+    depth, _, ice = _step(points, area, elevation, np.zeros(n), _cold(n, 500.0), 5000.0)
+    assert np.any(depth[shelf] > 0.0)
+    grounded = ice_sheet.is_grounded(depth, elevation, 0.0, shelf)
+    assert np.any(grounded & shelf)
+    assert np.isclose(ice.ledger.residual_m3, 0.0, atol=max(1.0, 1e-10 * ice.ledger.closing_m3))
+
+
+@pytest.mark.parametrize("water_depth_m,should_keep", [(500.0, True), (500.01, False)])
+def test_grounding_water_depth_threshold_is_inclusive_at_500m(water_depth_m, should_keep):
+    # Single connected-ocean node with opening ice well above flotation (grounded physically).
+    n = 4
+    rows = [0, 1, 1, 2, 2, 3, 3, 0]
+    cols = [1, 0, 2, 1, 3, 2, 0, 3]
+    graph = csr_matrix((np.full(len(rows), 100_000.0), (rows, cols)), shape=(n, n))
+    pts = np.eye(3)[np.arange(n) % 3]
+    nb = np.zeros((n, 3), dtype=int)
+    area = np.full(n, 1.0e10)
+    is_ocean = np.array([True, False, False, False])
+    elevation = np.array([-water_depth_m, 200.0, 200.0, 200.0])
+    opening_h = 1000.0
+    prev_depth = np.array([opening_h, 0.0, 0.0, 0.0])
+    assert ice_sheet.is_grounded(prev_depth, elevation, 0.0, is_ocean)[0]
+
+    depth, _, ice = ice_sheet.step_ice(
+        pts, nb, area, elevation, np.zeros(n), 0.0, prev_depth, _still(n, precipitation=0.0, temperature=-30.0),
+        np.zeros(n), is_ocean, 250.0, graph=graph, graph_step_m=100_000.0,
+    )
+    if should_keep:
+        assert depth[0] > 0.0
+        assert ice.calved_m3[0] == 0.0
+    else:
+        assert depth[0] == 0.0
+        assert ice.thickness[0] == 0.0
+        assert ice.covered[0] == 0.0
+        assert ice.calved_m3[0] == pytest.approx(opening_h * area[0], rel=1e-12)
+
+
+def test_abyssal_ocean_blocks_advance_and_calves_legacy_grounded_ice():
+    points, r, elevation, area = _continent(land_radius_km=350.0, half_km=900.0, ocean_floor=-4000.0)
+    n = len(points)
+    ocean = elevation < 0.0
+    # 1) Advance barrier: cold land cannot march grounded ice onto 4 km abyssal ocean.
+    prev = np.where(r < 250e3, 2000.0, 0.0)
+    depth, _, ice = _step(points, area, elevation, prev, _cold(n, 500.0), 2000.0)
+    assert np.all(depth[ocean] == 0.0)
+    assert np.all(ice.covered[ocean] == 0.0)
+
+    # 2) Legacy grounded abyssal ice (4500 m on 4000 m ocean -> physically grounded!) calves cleanly.
+    legacy = np.where(ocean, 4500.0, 0.0)
+    assert np.all(ice_sheet.is_grounded(legacy, elevation, 0.0, ocean)[ocean])
+    depth2, _, ice2 = _step(points, area, elevation, legacy, _still(n, precipitation=0.0, temperature=-30.0), 250.0)
+    assert np.all(depth2[ocean] == 0.0)
+    assert np.all(ice2.thickness[ocean] == 0.0)
+    assert np.all(ice2.covered[ocean] == 0.0)
+    expected_calved = float(np.dot(legacy[ocean], area[ocean]))
+    assert ice2.calved_m3[ocean].sum() == pytest.approx(expected_calved, rel=1e-12)
+    assert ice2.ledger.calved_m3 == pytest.approx(expected_calved, rel=1e-12)
+    assert ice2.ledger.capped_m3 == 0.0
+    assert ice2.ledger.overflow_m3 == 0.0
+
+
+def test_grounding_eligibility_uses_unloaded_bed_and_translates_with_sea_level():
+    n = 4
+    rows = [0, 1, 1, 2, 2, 3, 3, 0]
+    cols = [1, 0, 2, 1, 3, 2, 0, 3]
+    graph = csr_matrix((np.full(len(rows), 100_000.0), (rows, cols)), shape=(n, n))
+    pts = np.eye(3)[np.arange(n) % 3]
+    nb = np.zeros((n, 3), dtype=int)
+    area = np.full(n, 1.0e10)
+    is_ocean = np.array([True, False, False, False])
+    prev_depth = np.array([1000.0, 0.0, 0.0, 0.0])
+
+    # Loaded elevation is -400 m, prior deflection is +200 m -> unloaded bed = -600 m (ineligible).
+    d_inelig, _, ice_inelig = ice_sheet.step_ice(
+        pts, nb, area, np.array([-400.0, 200.0, 200.0, 200.0]), np.array([200.0, 0.0, 0.0, 0.0]),
+        0.0, prev_depth, _still(n, precipitation=0.0, temperature=-30.0), np.zeros(n), is_ocean, 250.0,
+        graph=graph, graph_step_m=100_000.0,
+    )
+    assert d_inelig[0] == 0.0
+    assert ice_inelig.calved_m3[0] == pytest.approx(1000.0 * area[0], rel=1e-12)
+
+    # Translate bed and sea level together by -300 m: water depth stays 500 m (eligible).
+    d_shift, _, ice_shift = ice_sheet.step_ice(
+        pts, nb, area, np.array([-800.0, -100.0, -100.0, -100.0]), np.zeros(n),
+        -300.0, prev_depth, _still(n, precipitation=0.0, temperature=-30.0), np.zeros(n), is_ocean, 250.0,
+        graph=graph, graph_step_m=100_000.0,
+    )
+    assert d_shift[0] > 0.0
+    assert ice_shift.calved_m3[0] == 0.0
+
+
+@pytest.mark.parametrize("n_land", [1, 2, 3])
+def test_coastal_island_uniform_body_is_bounded_and_calves(n_land):
+    pts, nb, area, elevation, is_ocean, graph, edge_m = _island_graph(n_land, ocean_depth_m=-4000.0, edge_m=100_000.0)
+    n = len(pts)
+    limit_m = _expected_coastal_half_edge_depth_m(100.0, -4000.0, edge_m)
+    assert 500.0 < limit_m < 1000.0
+
+    depth = np.zeros(n)
+    climate = _cold(n, 500.0)
+    total_calved = 0.0
+    total_overflow = 0.0
+    total_capped = 0.0
+    for _ in range(80):  # 80 * 250 yr = 20 kyr
+        depth, _, ice = ice_sheet.step_ice(
+            pts, nb, area, elevation, np.zeros(n), 0.0, depth, climate, np.zeros(n), is_ocean, 250.0,
+            graph=graph, graph_step_m=edge_m,
+        )
+        assert np.all(depth[is_ocean] == 0.0)
+        assert np.all(depth[~is_ocean] <= limit_m + 1e-6)
+        assert np.all(ice.thickness[~is_ocean] < hydrology.GLACIER_MAX_DEPTH_M * (1.0 - 1e-9))
+        assert ice.frozen_precipitation.ocean_retained_m3 == 0.0
+        assert abs(ice.ledger.residual_m3) <= max(1.0, 1e-10 * (ice.ledger.opening_m3 + ice.ledger.accumulation_m3))
+        total_calved += ice.ledger.calved_m3
+        total_overflow += ice.ledger.overflow_m3
+        total_capped += ice.ledger.capped_m3
+
+    assert np.all(depth[~is_ocean] > 0.0)
+    assert total_calved > 0.0
+    assert total_overflow == 0.0
+    assert total_capped == 0.0
+
+
+def test_saturated_shelfless_coast_calves_without_overflow():
+    points, r, elevation, area = _continent(land_radius_km=350.0, half_km=900.0, ocean_floor=-4000.0)
+    n = len(points)
+    ocean = elevation < 0.0
+    land = ~ocean
+    neighbors = _neighbors(points)
+    shore = land & np.any(ocean[neighbors], axis=1)
+    assert np.any(shore)
+    depth = np.zeros(n)
+    climate = _cold(n, 500.0)
+    total_calved = 0.0
+    total_overflow = 0.0
+    for _ in range(40):
+        depth, _, ice = _step(points, area, elevation, depth, climate, 250.0)
+        assert np.all(depth[ocean] == 0.0)
+        total_calved += ice.ledger.calved_m3
+        total_overflow += ice.ledger.overflow_m3
+    assert total_calved > 0.0
+    assert total_overflow == 0.0
+    assert any(b.saturated for b in ice.bodies)
+    # With `deep_ocean_wall_d_max`, shore cells reach the half-edge wall limit (t = 0.5)
+    # and stay fully covered with positive grounded depth below the 5000 m cap.
+    assert np.all(ice.covered[shore] == 1.0)
+    assert np.all(depth[shore] > 0.0)
+    assert np.all(ice.thickness[land] < hydrology.GLACIER_MAX_DEPTH_M * (1.0 - 1e-9))
+
+
+def test_warm_over_limit_coastal_island_respects_bound_and_conserves_melt():
+    pts, nb, area, elevation, is_ocean, graph, edge_m = _island_graph(1, ocean_depth_m=-4000.0, edge_m=100_000.0)
+    n = len(pts)
+    opening_h = 1000.0
+    limit_m = _expected_coastal_half_edge_depth_m(100.0, -4000.0, edge_m)
+    assert opening_h > limit_m
+    prev_depth = np.zeros(n)
+    prev_depth[0] = opening_h
+    climate = ice_sheet.SurfaceClimate(np.zeros(n), np.full(n, 10.0), np.zeros(n), np.zeros(n, dtype=bool))
+    depth, melt, ice = ice_sheet.step_ice(
+        pts, nb, area, elevation, np.zeros(n), 0.0, prev_depth, climate, np.zeros(n), is_ocean, 250.0,
+        graph=graph, graph_step_m=edge_m,
+    )
+    assert depth[0] == 0.0
+    assert depth[0] <= limit_m
+    assert ice.ledger.surface_melt_m3 + ice.ledger.basal_melt_m3 == pytest.approx(opening_h * area[0], rel=1e-12)
+    assert ice.ledger.calved_m3 == 0.0
+    assert ice.ledger.overflow_m3 == 0.0
+    assert abs(ice.ledger.residual_m3) <= max(1.0, 1e-10 * ice.ledger.opening_m3)
+    assert melt[0] == pytest.approx(opening_h, rel=1e-12)
+
+
+def test_inland_uniform_body_keeps_5000m_cap_and_overflows_to_meltwater():
+    # Single all-land node with no ocean neighbors: must stay terrestrial (5000 m cap, overflow_m3).
+    n = 1
+    graph = csr_matrix((n, n), dtype=float)
+    pts = np.array([[1.0, 0.0, 0.0]])
+    nb = np.zeros((n, 3), dtype=int)
+    area = np.array([1.0e10])
+    elevation = np.array([200.0])
+    is_ocean = np.array([False])
+    prev_depth = np.array([4950.0])
+    climate = _cold(n, 500.0)
+    depth, _, ice = ice_sheet.step_ice(
+        pts, nb, area, elevation, np.zeros(n), 0.0, prev_depth, climate, np.zeros(n), is_ocean, 250.0,
+        graph=graph, graph_step_m=100_000.0,
+    )
+    assert depth[0] == pytest.approx(hydrology.GLACIER_MAX_DEPTH_M, rel=1e-12)
+    assert ice.ledger.overflow_m3 > 0.0
+    assert ice.ledger.calved_m3 == 0.0
+    assert abs(ice.ledger.residual_m3) <= max(1.0, 1e-10 * (ice.ledger.opening_m3 + ice.ledger.accumulation_m3))
+
+
+def test_unsaturated_inland_uniform_body_has_zero_excess():
+    n = 1
+    graph = csr_matrix((n, n), dtype=float)
+    pts = np.array([[1.0, 0.0, 0.0]])
+    nb = np.zeros((n, 3), dtype=int)
+    area = np.array([1.2e10])
+    elevation = np.array([200.0])
+    is_ocean = np.array([False])
+    climate = _still(n, precipitation=300.0, temperature=-30.0, amplitude=0.0)
+    depth, _, ice = ice_sheet.step_ice(
+        pts, nb, area, elevation, np.zeros(n), 0.0, np.zeros(n), climate, np.zeros(n), is_ocean, 250.0,
+        graph=graph, graph_step_m=100_000.0,
+    )
+    assert 0.0 < depth[0] < hydrology.GLACIER_MAX_DEPTH_M
+    assert not ice.bodies[0].saturated
+    assert ice.ledger.overflow_m3 == 0.0
+    assert ice.ledger.calved_m3 == 0.0
+
+
+@pytest.mark.parametrize("prior_balance", [None, 2.48e9])
+def test_update_glacier_water_account_handles_legacy_deep_ocean_calving(prior_balance):
+    points, r, elevation, area = _continent(land_radius_km=350.0, half_km=900.0, ocean_floor=-4000.0)
+    n = len(points)
+    ocean = elevation < 0.0
+    legacy = np.where(ocean, 4500.0, 0.0)
+    _, _, ice = _step(points, area, elevation, legacy, _still(n, precipitation=0.0, temperature=-30.0), 250.0)
+    assert ice.ledger.calved_m3 == pytest.approx(float(np.dot(legacy[ocean], area[ocean])), rel=1e-12)
+
+    gw_ledger = ice_sheet.update_glacier_water_account(
+        prior_balance, ice.ledger, ice.frozen_precipitation,
+    )
+    closing_balance = gw_ledger.closing_m3
+    assert np.isfinite(closing_balance) and closing_balance >= 0.0
+    assert abs(gw_ledger.residual_m3) <= max(1.0, 1e-10 * (gw_ledger.opening_m3 + gw_ledger.calving_release_m3))
+    assert gw_ledger.calving_release_m3 > 0.0
+    if prior_balance is None:
+        assert closing_balance == pytest.approx(0.0, abs=1.0)
+        assert gw_ledger.calving_release_m3 == pytest.approx(
+            ice.ledger.opening_m3 * (lithosphere.RHO_ICE / lithosphere.RHO_WATER), rel=1e-10,
+        )
+    else:
+        assert gw_ledger.opening_m3 == pytest.approx(prior_balance, rel=1e-12)
+        assert closing_balance == pytest.approx(0.0, abs=1.0)

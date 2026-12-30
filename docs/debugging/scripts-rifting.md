@@ -168,11 +168,11 @@ backend/.venv/bin/python bin/debug/compare_rift_load_maps.py --g0-script <measur
 ### Scoring the rift-line method on D1's targets (issue 888)
 
 These scripts score the production rift-line split method (`World.split_method = "rift_lines"`,
-`app/rift_damage.py`) on the ten realism targets RFC 0018's D1 predeclared, for tuning under RFC 0021.
+`app/rift_damage.py`) on the ten scored development targets in RFC 0018.
 
 - `run_rift_lines_d1.py` generates one development world, steps it plates-only at 1 Myr, and records every split.
   `--params` becomes `World.rift_line_params`, `--world-knobs` sets other world attributes (the contact brake, for
-  example), and `--split-method great_circle` gives the production splitter's rate on the same world.
+  example), and `--split-method great_circle` gives the great-circle control rate on the same world.
 - `rift_line_recorder.py` follows each strained patch (cells with `rift_strain >= eps_cand`) from step to step as a
   rift candidate, and scores the pooled candidates and split events. The scoring rules are in its docstring.
 - `run_rift_lines_arms.py` runs every (arm, seed) pair of an arms file, a few at a time, and resumes where it

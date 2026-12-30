@@ -37,7 +37,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from . import geometry, mantle, quad_tectonics, spatial_index, trace
+from . import geometry, mantle, quad_tectonics, trace
 from .elevation_lines import (
     COVERAGE_RADIUS_MULT as _SHARED_COVERAGE_RADIUS_MULT,
     effective_is_continental_from_codes,
@@ -45,13 +45,13 @@ from .elevation_lines import (
     line_spacing_rad,
 )
 from .lithosphere_plate import new_plate
-from .plates import Plate, _contested_by_any, node_components
+from .plates import Plate, node_components
 from .spatial_index import SpatialIndex
 
-try:
-    import mantle_bloom_rust as _rust
-except ImportError:
-    _rust = None
+from ._native import require_rust
+
+_rust = require_rust("gap_contains_rs")
+
 
 if TYPE_CHECKING:
     from .world import World
@@ -157,9 +157,6 @@ def _covered_by_plates(points: np.ndarray, plates: list[Plate]) -> np.ndarray:
     """Exact adaptive-cell coverage; resolve numerically ambiguous edges in Python (#1042)."""
     from .sparse_quad_patch import PlateWithSparseQuadPatch, unpack_cell_keys
 
-    kernel = getattr(_rust, "gap_contains_rs", None)
-    if kernel is None or not spatial_index.RUST_AVAILABLE:
-        return _contested_by_any(points, plates)
     covered = np.zeros(len(points), dtype=bool)
     for plate in plates:
         # Subclasses may override containment, so only the exact built-in type takes this shortcut.
@@ -169,7 +166,7 @@ def _covered_by_plates(points: np.ndarray, plates: list[Plate]) -> np.ndarray:
             keys = plate.cell_keys
             level = int(unpack_cell_keys(keys)[1].max(initial=0))
             local = np.ascontiguousarray(geometry.to_local(plate.frame, points))
-            inside, uncertain = kernel(local, keys, plate.cells_per_edge, level)
+            inside, uncertain = _rust.gap_contains_rs(local, keys, plate.cells_per_edge, level)
             if np.any(uncertain):
                 inside[uncertain] = plate.contains_batch(points[uncertain])
             covered |= inside
@@ -224,13 +221,18 @@ def _spawn_plate_from_gap(
         world.seed,
         is_owned=is_owned,
         node_is_continental=node_is_continental,
+        planet_radius_m=world.planet_radius_km * 1000.0,
+        surface_gravity_m_s2=world.surface_gravity_m_s2,
     )
     world.next_plate_id += 1
 
     points, _ = plate.all_points_and_elevation()
     if len(points) > 0:
         velocities = mantle.world_flow_at(world, points)
-        plate.set_omega(mantle.clamp_rate(mantle.fit_euler_pole(points, velocities)))
+        plate.set_omega(mantle.clamp_rate(
+            mantle.fit_euler_pole(points, velocities),
+            planet_radius_km=float(getattr(world, "planet_radius_km", mantle.PLANET_RADIUS_KM)),
+        ))
     return plate
 
 

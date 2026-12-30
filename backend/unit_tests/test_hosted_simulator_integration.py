@@ -21,7 +21,7 @@ def test_stopped_checkpoint_restores_on_demand_with_the_same_revision(tmp_path, 
 
     _, _, store = _checkpoint(tmp_path, monkeypatch)
     store.save_world(World(seed=7, elapsed_years=100_000))
-    store.save_hosted_summary({"revision": REVISION, "seed": 7, "elapsed_years": 100_000})
+    store.save_hosted_summary({"revision": REVISION, "seed": 7, "elapsed_years": 100_000, "climate_availability": "off"})
     monkeypatch.setattr(main, "_hosted_worker", True)
     session = main._wire_session(WorldSession(WORLD_ID, "Sleep test", is_public=True))
     session.checkpoint_store = store
@@ -146,7 +146,7 @@ def test_done_line_commits_partial_animation_batch_before_disconnect(tmp_path, m
 
     monkeypatch.setattr(main.render_image, "stream_animation_mp4", encode)
     response = main.animate(session.world_id, main.AnimateRequest(
-        projection="eckert4", view="elevation", width=64, height=64, num_frames=2, step_years=100, steps_per_frame=2,
+        projection="eckert4", view="plates", width=64, height=64, num_frames=2, step_years=100, steps_per_frame=2,
     ))
 
     async def disconnect():

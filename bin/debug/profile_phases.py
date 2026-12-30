@@ -50,7 +50,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "backend"))
 
-from app import trace  # noqa: E402 -- needs the path above
+from app import thread_options, trace  # noqa: E402 -- needs the path above
 
 # (group, label, "module:attribute") -- attribute may be dotted for a method ("Class.method").
 # `group` is "<bar>/<group>", the user-visible hierarchy from analysis/issue801/traces.md. The
@@ -74,7 +74,9 @@ PHASES: list[tuple[str, str, str]] = [
     (LAYOUT, "Shaping lowland relief", "app.initial_terrain:apply_lowland_spherical_relief"),
     (SEEDING, "Recording stats", "app.world:World.record_stats"),
     # --- Building cache (first map render after a step) ---
-    (CACHE, "k-d tree caches", "app.render_image:_node_cloud_and_tree"),
+    (CACHE, "Gathering render nodes", "app.render_image:_render_nodes"),
+    (CACHE, "Render node index", "app.node_sampling:render_cloud"),
+    (CACHE, "Exact neighborhood index", "app.node_sampling:neighborhood"),
     (CACHE, "Resampling climate onto the map grid", "app.render_image:_project_climate_grid"),
     (CACHE, "Looking up nearest nodes for every map pixel", "app.render_image:_biome_fields"),
     (CACHE, "Classifying biomes", "app.render_image:_classify_biome_grid"),
@@ -98,14 +100,13 @@ PHASES: list[tuple[str, str, str]] = [
     (PLATES, "Finding gap points", "app.gaps:_find_gap_points"),
     (PLATES, "Growing neighbours into gaps", "app.gaps:_grow_adjacent_into_gap"),
     # --- Stepping: Hydrometeorology ---
-    (HYDRO, "Computing ocean currents", "app.hydroclimate.climate:compute_ocean_currents"),
+    (HYDRO, "Computing ocean currents", "app.hydroclimate.climate:solve_ocean_climate"),
     (HYDRO, "Ordering the flow network", "app.hydroclimate.hydrology:_routing_order"),
     (HYDRO, "Routing flow downstream", "app.hydroclimate.hydrology:route_downstream"),
     (HYDRO, "Routing external water sources", "app.hydroclimate.hydrology:_route_external_water_sources"),
     (HYDRO, "Resolving lakes", "app.hydroclimate.lakes:solve_lakes_prognostic"),
-    (HYDRO, "Solving the plastic ice body", "app.hydroclimate.ice_sheet:_plastic_body"),
-    (HYDRO, "Shaping ice sheets", "app.hydroclimate.ice_sheet:_shape"),
-    (HYDRO, "Tracking stranded basins", "app.hydroclimate.stranded_basins:reconcile_world_tracks"),
+    (HYDRO, "Stepping ice sheets", "app.hydroclimate.ice_sheet:step_ice"),
+    (HYDRO, "Tracking stranded basins", "app.hydroclimate.stranded_basin_tracking:reconcile_world_tracks"),
     # --- Stepping: Reshaping the surface ---
     (SURFACE, "Computing slopes", "app.hydroclimate.erosion:compute_slope"),
     (SURFACE, "Applying ice load", "app.hydroclimate.erosion:_apply_ice_load"),
@@ -235,7 +236,9 @@ def main() -> None:  # noqa: C901
     ap.add_argument("--min-pct", type=float, default=1.0)
     ap.add_argument("--synthetic-relief", action="store_true", help="generate with the synthetic tectonic history (#218), off by default in the app")
     ap.add_argument("--wind-model", choices=("diagnostic", "cfd"), help="set the legacy wind_model field for paired comparisons")
+    thread_options.add_option(ap)
     args = ap.parse_args()
+    thread_options.apply_option(ap, args)
     scenarios = set(args.scenarios.split(","))
 
     from app import persistence, render_image, world as world_mod

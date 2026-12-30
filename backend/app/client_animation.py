@@ -49,6 +49,7 @@ def stream_client_rendered_animation(
     stop_event: threading.Event | None = None,
     on_step_timing: Callable[[float], None] | None = None,
     on_frame_boundary: Callable[[int, float], None] | None = None,
+    halt_event: threading.Event | None = None,
 ):
     """The client-rendered counterpart of `render_image.stream_animation_mp4`: the same
     steps-per-frame loop, cancellation and rollback rules, but each frame's pixels come from the
@@ -75,6 +76,10 @@ def stream_client_rendered_animation(
         try:
             for i in range(num_frames):
                 if i > 0:
+                    if halt_event is not None and halt_event.is_set():
+                        # Nothing more to draw: end here, the published frames still being collected.
+                        stopped_early = True
+                        break
                     # Backpressure: don't step further while the tab is behind.
                     while exchange.pending_count() >= MAX_PENDING_CLIENT_FRAMES and not stopping():
                         yield from _drain_uploads(exchange, encoder, num_frames)

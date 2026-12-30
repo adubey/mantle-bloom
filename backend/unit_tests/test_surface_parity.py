@@ -9,12 +9,13 @@ import pytest
 
 from app import (
     lithosphere,
+    node_sampling,
     persistence,
     plates as plates_mod,
     surface_parity as sp,
     surface_parity_gates as gates,
 )
-from app.hydroclimate import eustasy
+from app.hydroclimate import climate, eustasy
 from app.elevation_lines import line_spacing_rad
 from app.plates import gather_node_positions
 from app.sparse_quad_patch import PlateWithSparseQuadPatch
@@ -244,11 +245,17 @@ def test_world_load_drops_every_derived_index_and_keeps_authoritative_state():
         _prime(plate)
     points, _ = gather_node_positions(world.plates)
     plates_mod.cached_node_position_tree(world, points)
-    plates_mod.cached_node_healpix_index(world, points)
+    world.node_cloud_resample_mode = "healpix"
+    fields = plates_mod.collect_all_points(world.plates)
+    cloud = node_sampling.render_cloud(world, fields)
+    assert cloud[3] is world.node_healpix_index_cache
+    assert node_sampling.neighborhood(world, points) is world.node_kdtree_relief_cache
+    world.node_hillshade_cache = ("healpix", world.planet_radius_km * 1000.0, np.ones(len(points)))
 
     result, loaded = sp.load_check(world)
     assert result == {"state_identical": True, "derived_state_after_load": []}
     assert sp.state_hash(loaded) == sp.state_hash(world)
+    assert loaded.node_healpix_grid_cache is None
 
 
 def test_state_hash_ignores_caches_but_not_fields():
@@ -266,11 +273,13 @@ def test_state_hash_ignores_caches_but_not_fields():
 def test_instrumentation_restores_everything_it_patched():
     originals = {(id(owner), name): (owner.__dict__[name] if isinstance(owner, type) else getattr(owner, name)) for owner, name, _ in sp._PHASES}
     instrumentation = sp.Instrumentation()
+    original_tree = node_sampling.cached_node_position_tree
     with instrumentation.installed():
-        assert plates_mod.cached_node_position_tree is not originals.get((id(plates_mod), "cached_node_position_tree"))
+        assert node_sampling.cached_node_position_tree is not original_tree
         plate = _cap()
         plate.get_node_kdtree()
         plate.get_node_kdtree()
+    assert node_sampling.cached_node_position_tree is original_tree
     for owner, name, _ in sp._PHASES:
         current = owner.__dict__[name] if isinstance(owner, type) else getattr(owner, name)
         assert current is originals[(id(owner), name)]
@@ -456,3 +465,57 @@ def test_hydrology_finite_check_allows_the_no_rim_sentinel_only():
     assert sp.climate_hydrology(world)["hydrology"]["finite"]
     fields.filled_elevation[0] = np.nan
     assert not sp.climate_hydrology(world)["hydrology"]["finite"]
+
+
+def test_state_hash_exclude_ignores_only_named_fields():
+    plate = _cap()
+    world = World(seed=0, plates=[plate], next_plate_id=2, node_density=DENSITY)
+    base_all = sp.state_hash(world)
+    base_phys = sp.state_hash(world, exclude=("volcano_marker",))
+
+    marker = plate.collect("volcano_marker").copy()
+    marker[0] = True
+    plate.set_fields_on_plate(volcano_marker=marker)
+    assert sp.state_hash(world) != base_all
+    assert sp.state_hash(world, exclude=("volcano_marker",)) == base_phys
+
+    hc = plate.collect("crustal_thickness_m").copy()
+    hc[0] += 1.0
+    plate.set_fields_on_plate(crustal_thickness_m=hc)
+    assert sp.state_hash(world, exclude=("volcano_marker",)) != base_phys
+def test_stranded_basins_instrumentation_and_profile_phase():
+    import importlib
+    from pathlib import Path
+
+    from app.hydroclimate import stranded_basin_tracking
+    from app.world import generate_world, step_world
+
+    original = stranded_basin_tracking.reconcile_world_tracks
+    inst = sp.Instrumentation()
+    world = generate_world(seed=7, num_plates=4, node_density=0.5, climate_density=0.5, fluid_density=0.5)
+    world.simulate_climate_biomes = True
+    with inst.installed():
+        assert stranded_basin_tracking.reconcile_world_tracks is not original
+        step_world(world, 1_000_000)
+    assert stranded_basin_tracking.reconcile_world_tracks is original
+    assert "stranded_basins" in inst.phase_seconds
+
+    # Verify bin/debug/profile_phases.py resolves to the tracking implementation, not the CLI.
+    profile_path = Path(__file__).resolve().parents[2] / "bin" / "debug" / "profile_phases.py"
+    text = profile_path.read_text()
+    target = "app.hydroclimate.stranded_basin_tracking:reconcile_world_tracks"
+    assert target in text
+    mod_name, attr_name = target.split(":")
+    assert getattr(importlib.import_module(mod_name), attr_name) is original
+
+@pytest.mark.parametrize(("mode", "counter"), [("kdtree", "world_node_kdtree"), ("healpix", "world_node_healpix")])
+def test_climate_index_counts_include_hits_and_size_replacements(mode, counter):
+    world = World(seed=0, plates=[_cap()], node_cloud_resample_mode=mode)
+    points, _ = gather_node_positions(world.plates)
+    instrumentation = sp.Instrumentation()
+    with instrumentation.installed():
+        node_sampling.current_sampler(world, points[:-1])
+        for _ in range(2):
+            climate._sample_elevation_and_crust(world, points[:2].reshape(1, 2, 3))
+    assert instrumentation.index_builds[counter] == 2
+    assert instrumentation.index_hits[counter] == 1

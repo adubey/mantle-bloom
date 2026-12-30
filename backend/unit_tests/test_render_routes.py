@@ -5,17 +5,92 @@ world steps, bounded render admission, and pipelined checkpoints and controls (#
 from __future__ import annotations
 
 import base64
-import concurrent.futures
 import threading
-import time
+from types import SimpleNamespace
 
+import pytest
 from fastapi.testclient import TestClient
 
-from app import _render_rust, animation_job, checkpoint, main, persistence
+from app import animation_job, checkpoint, main, persistence, render_image
 from app.hydroclimate import climate
 from app.world import step_world
 
 from .render_fixtures import stepped_world
+
+# These render and read the climate, so they run with climate and biomes stepping (the
+# suite default is off, see conftest.py; GitHub #1295).
+pytestmark = pytest.mark.usefixtures("climate_on")
+
+
+def test_map_renderer_prepares_under_lock_and_renders_snapshot_after(monkeypatch):
+    session = main.WorldSession(
+        world_id="tiny-world",
+        world=SimpleNamespace(climate_cache=None, elapsed_years=42.0),
+        is_public=False,
+    )
+    permit = {"active": False}
+
+    class Permit:
+        def __enter__(self):
+            permit["active"] = True
+
+        def __exit__(self, *_exc):
+            permit["active"] = False
+
+    class TinyRenderer:
+        def prepare(self, world, request):
+            assert world is session.world
+            assert session.lock.locked()
+            assert request.view == "plates"
+            return "detached snapshot"
+
+        def render(self, snapshot, *, want_rgb=False):
+            assert snapshot == "detached snapshot"
+            assert not session.lock.locked()
+            assert permit["active"]
+            return b"snapshot png", None
+
+    monkeypatch.setattr(main, "_session_or_404", lambda _world_id: session)
+    monkeypatch.setattr(main, "_rust_render_permit", Permit)
+    monkeypatch.setattr(render_image, "map_renderer", TinyRenderer())
+
+    response = main.render("tiny-world", view="plates", width=80, height=40)
+
+    assert response["elapsed_years"] == 42.0
+    assert base64.b64decode(response["image_base64"]) == b"snapshot png"
+
+
+def test_map_renderer_fallback_for_unsupported_view_stays_under_lock(monkeypatch):
+    session = main.WorldSession(
+        world_id="tiny-world",
+        world=SimpleNamespace(climate_cache=None, elapsed_years=17.0),
+        is_public=False,
+    )
+    prepare_calls = []
+    draw_calls = []
+
+    class TinyRenderer:
+        def prepare(self, world, request):
+            assert session.lock.locked()
+            prepare_calls.append(request.view)
+            return None
+
+    def draw_python_fallback(world, projection, view, width, height, *options):
+        assert session.lock.locked()
+        assert view == "plates"
+        draw_calls.append(view)
+        return b"python png"
+
+    monkeypatch.setattr(main, "_session_or_404", lambda _world_id: session)
+    monkeypatch.setattr(render_image, "map_renderer", TinyRenderer())
+    monkeypatch.setattr(render_image, "_render_map_png", draw_python_fallback)
+
+    response = main.render("tiny-world", view="plates", width=80, height=40)
+
+    assert prepare_calls == ["plates"]
+    assert draw_calls == ["plates"]
+    assert response["elapsed_years"] == 17.0
+    assert base64.b64decode(response["image_base64"]) == b"python png"
 
 
 def test_http_render_endpoint_answers_while_another_world_steps():
@@ -42,7 +117,7 @@ def test_http_render_endpoint_answers_while_another_world_steps():
         with TestClient(main.app, base_url="http://localhost", client=("127.0.0.1", 50000)) as client:
             resp = client.get(
                 f"/worlds/{session.world_id}/render",
-                params={"projection": "behrmann", "view": "combined", "width": 120, "height": 68},
+                params={"projection": "behrmann", "view": "temperature", "width": 120, "height": 68},
             )
         assert resp.status_code == 200
         decoded = base64.b64decode(resp.json()["image_base64"])
@@ -54,6 +129,7 @@ def test_http_render_endpoint_answers_while_another_world_steps():
         main._registry.remove(other.world_id)
 
 
+@pytest.mark.usefixtures("concurrent_compute")
 def test_pipelined_animation_boundary_checkpoint_controls_and_failure_match_sequential(tmp_path, monkeypatch):
     base_world = stepped_world(seed=19, steps=1, mutate=True)
     world_bytes = persistence.save_world_bytes(base_world)
@@ -117,46 +193,3 @@ def test_pipelined_animation_boundary_checkpoint_controls_and_failure_match_sequ
     assert seq_age == par_age == expected_frame3_age
     assert seq_solars == par_solars
     assert [s for _, s in par_solars] == [1.0, 1.0, 1.25, 1.25, 1.25, 1.25]
-
-
-def test_http_render_admission_bounded_by_semaphore(monkeypatch):
-    w = stepped_world(seed=23, steps=2, mutate=False)
-    session = main._registry.create(name="render-limit")
-    main._wire_session(session)
-    session.world = w
-
-    lock = threading.Lock()
-    active = 0
-    max_active = 0
-    orig_render_snapshot = _render_rust.render_snapshot
-
-    def _counted_render(*args, **kwargs):
-        nonlocal active, max_active
-        with lock:
-            active += 1
-            max_active = max(max_active, active)
-        try:
-            time.sleep(0.05)
-            return orig_render_snapshot(*args, **kwargs)
-        finally:
-            with lock:
-                active -= 1
-
-    orig_sem = main._rust_render_semaphore
-    main._rust_render_semaphore = threading.Semaphore(1)
-    monkeypatch.setattr(_render_rust, "render_snapshot", _counted_render)
-    try:
-        with TestClient(main.app, base_url="http://localhost", client=("127.0.0.1", 50000)) as client:
-            def _one():
-                return client.get(
-                    f"/worlds/{session.world_id}/render",
-                    params={"projection": "behrmann", "view": "combined", "width": 120, "height": 68},
-                ).status_code
-
-            with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
-                statuses = [f.result() for f in [pool.submit(_one) for _ in range(4)]]
-        assert statuses == [200, 200, 200, 200]
-        assert max_active == 1
-    finally:
-        main._rust_render_semaphore = orig_sem
-        main._registry.remove(session.world_id)

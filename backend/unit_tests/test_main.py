@@ -17,7 +17,7 @@ import re
 from fastapi.testclient import TestClient
 from PIL import Image
 from app.lithosphere_plate import generate_plates
-from app import main, persistence, plates
+from app import geodesic, main, persistence, plates
 from app.main import app
 from app.plates import MAX_AUTO_PLATES, MIN_AUTO_PLATES
 from app.plate_partition import MICROPLATE_TARGETS_KM2
@@ -72,8 +72,8 @@ class _WorldClient:
 def client():
     """A TestClient over a fresh app.main: one empty default world, no pending
     animation stop. Without this reset each test saw whatever world the
-    previous one left behind. A test that needs a populated world generates
-    its own. Teardown also fails a test that leaves the session lock held.
+    previous one left behind. Each test installs or generates the
+    world it needs. Teardown also fails a test that leaves the session lock held.
     A background animation owns that lock; releasing it from the test thread
     would let the worker continue and then crash when it releases the lock a
     second time. Replacing the session below isolates any still-running worker."""
@@ -90,6 +90,20 @@ def client():
             pytest.fail("test left the default session lock held")
     finally:
         _reset_app_state()
+
+
+def _install_empty_world(session):
+    # Use the normal publication path without generating terrain for route tests (#1362, #1369).
+    with session.lock:
+        world = main.World(seed=0, plates=[])
+        main._set_world(session, world)
+    return world
+
+
+@pytest.fixture
+def validation_world(client):
+    """A fresh live world for requests that need no generated surface or generation defaults."""
+    return _install_empty_world(_default_session)
 
 
 def _decode_image(body: dict) -> Image.Image:
@@ -293,6 +307,7 @@ def _globe_header(resp) -> dict:
     return json.loads(body[12 : 12 + header_len])
 
 
+@pytest.mark.usefixtures("climate_on")
 def test_globe_route_serves_the_mesh_and_refreshes_after_a_step(client):
     assert client.get("/world/globe").status_code == 404
     _post_generate(client, json={"seed": 3, "num_plates": 2, "node_density": 0.5})
@@ -312,6 +327,33 @@ def test_globe_route_serves_the_mesh_and_refreshes_after_a_step(client):
     assert after["steps_taken"] == before["steps_taken"] + 1
 
 
+def test_section_profile_validation_and_revision(client, monkeypatch):
+    url = "/world/cross-section/profile"
+    assert client.get(url).status_code == 404
+    _default_session.world = object()
+
+    def explore(world, category, index, cut):
+        if cut is not None:
+            return {"kind": cut.kind, "center": cut.center.tolist()}
+        assert world is _default_session.world
+        if category == "auto":
+            raise ValueError("world has no active surface nodes")
+        return {"category": category, "index": index}
+
+    monkeypatch.setattr(main.section_explorer, "explore", explore)
+    assert client.get(url).status_code == 409
+    assert client.get(url, params={"category": "bad"}).status_code == 422
+    params = {"lat": 0, "lon": 0, "bearing": 90}
+    custom = client.get(url, params=params).json()
+    assert custom["kind"] == "custom" and custom["center"] == [1, 0, 0]
+    for invalid in ({"lat": 0}, {"lon": 1, "lat": 0}, params | {"lon": 181},
+                    params | {"lat": -91}, params | {"bearing": "NaN"}, params | {"lat": "inf"}):
+        assert client.get(url, params=invalid).status_code == 422
+    assert client.get(url, params={"category": "plume", "index": -1}).json() == {
+        "revision": _default_session.feed.revision(), "category": "plume", "index": -1,
+    }
+
+
 def test_cross_section_route_renders_image_and_keeps_request_validation(client, monkeypatch):
     assert client.get("/world/cross-section").status_code == 404
 
@@ -327,6 +369,21 @@ def test_cross_section_route_renders_image_and_keeps_request_validation(client, 
     assert response.json()["world_revision"] == "revision"
     assert client.get("/world/cross-section", params={"position_index": 120}).status_code == 400
     assert client.get("/world/cross-section", params={"width": main.MAX_RENDER_DIMENSION_PX + 1}).status_code == 400
+    assert client.get("/world/cross-section", params={"depth_km": "nan"}).status_code == 400
+    assert client.get("/world/cross-section", params={"depth_km": "inf"}).status_code == 400
+    assert client.get("/world/cross-section", params={"depth_km": "-inf"}).status_code == 400
+
+    captured = {}
+
+    def _capture(*args, **kwargs):
+        captured.update(kwargs)
+        return ("cG5n", {"image_base64": "cG5n", "world_revision": "revision"})
+
+    monkeypatch.setattr(main.cross_section_view, "render_png_base64", _capture)
+    resp = client.get("/world/cross-section", params={"depth_km": 1400, "show_slabs": "false"})
+    assert resp.status_code == 200
+    assert captured["depth_km"] == 1400.0
+    assert captured["show_slabs"] is False
 
 
 def test_step_before_generate_returns_404(client):
@@ -334,11 +391,11 @@ def test_step_before_generate_returns_404(client):
     assert resp.status_code == 404
 
 
+@pytest.mark.usefixtures("validation_world")
 def test_step_rejects_invalid_years(client):
     # #557: years must be positive, finite, and under the per-request ceiling;
     # each step costs seconds of CPU regardless of its size. Non-finite values
     # go as raw bodies: httpx's json= refuses to serialize them.
-    _post_generate(client, json={"seed": 9, "num_plates": 6})
     before = _default_session.world.elapsed_years
     for years in (0, -1_000_000, main.MAX_STEP_YEARS + 1):
         resp = _post_step(client, json={"years": years})
@@ -366,6 +423,7 @@ def test_step_accepts_ui_step_sizes_and_run_accepts_the_max(client):
     assert resp.status_code == 200
 
 
+@pytest.mark.usefixtures("validation_world")
 def test_step_progress_lines_carry_phase_labels(client, monkeypatch):
     # Same NDJSON contract as generate above (#629).
     def fake_step_world_progress(world, years):
@@ -373,12 +431,27 @@ def test_step_progress_lines_carry_phase_labels(client, monkeypatch):
         yield ("progress", 1.0, "Balancing sea level")
 
     monkeypatch.setattr(main, "step_world_progress", fake_step_world_progress)
-    _post_generate(client, json={"seed": 9, "num_plates": 6})
     lines = [json.loads(line) for line in _post_step(client, json={"years": 1_000_000}).text.splitlines() if line.strip()]
     assert [(m["fraction"], m["phase"]) for m in lines if m["type"] == "progress"] == [
         (0.5, "Moving plates"),
         (1.0, "Balancing sea level"),
     ]
+
+
+def test_step_progress_source_accepts_a_world_stepper_without_a_world():
+    world_marker = object()
+
+    class TinyStepper:
+        def progress(self, world, years):
+            assert world is world_marker
+            assert years == 12.5
+            return iter((("progress", 1.0, "finished"),))
+
+    session = type("Session", (), {"replay_log": None})()
+
+    progress = main._step_progress(session, world_marker, 12.5, TinyStepper())
+
+    assert list(progress) == [("progress", 1.0, "finished")]
 
 
 @pytest.mark.usefixtures("climate_on")
@@ -404,8 +477,8 @@ def test_real_step_progress_lines_all_carry_phase_labels(client):
     assert {"Updating faults", "Resolving rivers and lakes", "Balancing sea level"} <= {m["phase"] for m in progress}
 
 
+@pytest.mark.usefixtures("validation_world")
 def test_animate_rejects_invalid_step_years(client):
-    _post_generate(client, json={"seed": 9, "num_plates": 6})
     for step_years in (0, -1_000_000, main.MAX_STEP_YEARS + 1):
         resp = client.post(
             "/world/animate", json={"step_years": step_years, "num_frames": 2}
@@ -418,10 +491,10 @@ def test_animate_rejects_invalid_step_years(client):
         assert resp.status_code == 400, raw
 
 
+@pytest.mark.usefixtures("validation_world")
 def test_animate_rejects_out_of_range_steps_per_frame(client):
     # #557: steps_per_frame is capped as well as floored, so a request's total
     # step count (num_frames x steps_per_frame) is bounded through both factors.
-    _post_generate(client, json={"seed": 9, "num_plates": 6})
     resp = client.post(
         "/world/animate",
         json={"step_years": 1_000_000, "steps_per_frame": main.MAX_STEPS_PER_FRAME + 1, "num_frames": 2},
@@ -715,6 +788,20 @@ def test_generate_returns_summary(client):
     assert body["seed"] == 1
     assert body["surface"] == "quad"
 
+    # Check generation defaults here because the control round trips use a bare World (#1369).
+    controls = client.get("/world/controls").json()
+    assert controls["ice_age_period_years"] == 0.0
+    assert controls["lake_step_years"] == 1000.0
+    assert controls["lake_stop_mode"] == "resolve"
+    assert controls["lake_max_substeps"] == 20
+    assert controls["glacier_step_years"] == 250.0
+    assert controls["glacier_stop_mode"] == "resolve"
+    assert controls["glacier_max_substeps"] == 40
+    assert controls["debug_diagnostics"] is False
+    assert controls["fault_deformation_mode"] == "fault"
+    assert controls["split_method"] == "great_circle"
+    assert controls["node_cloud_resample_mode"] == "kdtree"
+
 
 def test_generate_defaults_to_quad_surfaces(client):
     from app.sparse_quad_patch import PlateWithSparseQuadPatch
@@ -838,20 +925,39 @@ def test_generate_with_unknown_climate_density_returns_400(client):
     assert resp.status_code == 400
 
 
-def test_render_defaults_to_elevation_view_at_1100x611(client):
+def test_generate_with_ocean_nside(client):
+    resp = _post_generate(client, json={"seed": 1, "num_plates": 6, "ocean_nside": 32})
+    assert resp.status_code == 200
+
+
+def test_generate_with_unknown_ocean_nside_returns_400(client):
+    resp = _post_generate(client, json={"seed": 1, "num_plates": 6, "ocean_nside": 24})
+    assert resp.status_code == 400
+
+
+def test_render_defaults_to_plates_view_at_1100x611(client):
     _post_generate(client, json={"seed": 3, "num_plates": 6})
     resp = client.get("/world/render")
     assert resp.status_code == 200
     assert _decode_image(resp.json()).size == (1100, 611)
 
 
+def test_elevation_map_thumbnail_serves_the_small_globe_map(client):
+    _post_generate(client, json={"seed": 3, "num_plates": 6})
+    resp = client.get(f"/worlds/{_default_session.world_id}/elevation-map", params={"width": 120, "height": 60})
+    assert resp.status_code == 200
+    assert _decode_image(resp.json()).size == (120, 60)
+    assert client.get(f"/worlds/{_default_session.world_id}/elevation-map", params={"width": 0, "height": 60}).status_code == 400
+
+
+@pytest.mark.usefixtures("climate_on")
 def test_render_different_views_produce_different_images(client):
     """Not a pixel-exact check (that would just re-derive render_image.py's own math) --
     just confirms the `view` param actually changes what's drawn, at the HTTP layer."""
     _post_generate(client, json={"seed": 3, "num_plates": 8, "continental_fraction": 0.5})
     bodies = {
         view: client.get("/world/render", params={"view": view, "width": 300, "height": 200}).json()["image_base64"]
-        for view in ("elevation", "plates", "platesDetail")
+        for view in ("temperature", "plates", "platesDetail")
     }
     assert len(set(bodies.values())) == 3
 
@@ -874,20 +980,20 @@ def test_render_different_resolutions_produce_different_size_images(client):
     assert _decode_image(large).size == (800, 400)
 
 
+@pytest.mark.usefixtures("validation_world")
 def test_render_unknown_projection_returns_400(client):
-    _post_generate(client, json={"seed": 4, "num_plates": 6})
     resp = client.get("/world/render", params={"projection": "mercator"})
     assert resp.status_code == 400
 
 
+@pytest.mark.usefixtures("validation_world")
 def test_render_unknown_view_returns_400(client):
-    _post_generate(client, json={"seed": 4, "num_plates": 6})
     resp = client.get("/world/render", params={"view": "topographic"})
     assert resp.status_code == 400
 
 
+@pytest.mark.usefixtures("validation_world")
 def test_render_out_of_range_dimensions_return_400(client):
-    _post_generate(client, json={"seed": 4, "num_plates": 6})
     assert client.get("/world/render", params={"width": 0, "height": 100}).status_code == 400
     assert client.get("/world/render", params={"width": 100, "height": 0}).status_code == 400
     assert client.get("/world/render", params={"width": 100_000, "height": 100}).status_code == 400
@@ -922,8 +1028,8 @@ def test_render_nontrivial_rotation_changes_the_image(client):
     assert identity_body["image_base64"] != rotated_body["image_base64"]
 
 
+@pytest.mark.usefixtures("validation_world")
 def test_render_malformed_rotation_returns_400(client):
-    _post_generate(client, json={"seed": 8, "num_plates": 8})
     assert client.get("/world/render", params={"rotation": "1,0,0,0,1,0,0,0"}).status_code == 400  # only 8 values
     assert client.get("/world/render", params={"rotation": "not,a,valid,rotation,matrix,at,all,here,either"}).status_code == 400
     assert client.get("/world/render", params={"rotation": "1,0,0,0,1,0,0,0,nan"}).status_code == 400
@@ -984,12 +1090,13 @@ def test_plate_at_returns_the_owning_plate_id(client):
     assert resp.json()["plate_id"] == target["plate_id"]
 
 
+@pytest.mark.usefixtures("validation_world")
 def test_plate_at_rejects_non_finite_query(client):
-    _post_generate(client, json={"seed": 12, "num_plates": 8})
     assert client.get("/world/plate_at", params={"lat_deg": "nan", "lon_deg": 0}).status_code == 400
     assert client.get("/world/plate_at", params={"lat_deg": 0, "lon_deg": "inf"}).status_code == 400
 
 
+@pytest.mark.usefixtures("climate_on")
 def test_sample_at_returns_a_full_point_report(client):
     _post_generate(client, json={"seed": 12, "num_plates": 8})
     plates = client.get("/world/plates").json()["plates"]
@@ -1004,8 +1111,9 @@ def test_sample_at_returns_a_full_point_report(client):
     assert set(body) == {
         "lat_deg", "lon_deg", "elevation_m", "is_ocean", "biome_id", "biome",
         "temperature_c", "precipitation_mm", "plate_id", "bed_elevation_m", "surface_climate",
-        "sea_ice_state", "sea_ice_fraction",
+        "sea_ice_state", "sea_ice_fraction", "climate_availability",
     }
+    assert body["climate_availability"] == "available"
     assert body["plate_id"] == target["plate_id"]
     assert isinstance(body["biome"], str) and body["biome"]
     assert math.isfinite(body["elevation_m"])
@@ -1013,6 +1121,7 @@ def test_sample_at_returns_a_full_point_report(client):
     assert body["precipitation_mm"] >= 0
 
 
+@pytest.mark.usefixtures("climate_on")
 def test_sample_at_reads_grounded_glacier_surface_and_bed(client):
     _post_generate(client, json={"seed": 12, "num_plates": 8})
     world = _default_session.world
@@ -1036,6 +1145,7 @@ def test_sample_at_reads_grounded_glacier_surface_and_bed(client):
     assert after["sea_ice_state"] is None
 
 
+@pytest.mark.usefixtures("climate_on")
 def test_sample_at_uses_the_terrain_surface_type_when_the_coarse_coast_disagrees(client):
     from app.hydroclimate import biomes
 
@@ -1059,7 +1169,8 @@ def test_sample_at_uses_the_terrain_surface_type_when_the_coarse_coast_disagrees
         assert (sample["surface_climate"] in biomes.PELAGIC_NAMES) is is_ocean
 
 
-@pytest.mark.parametrize(("latitude", "state"), [(78.0, "perennial"), (62.0, "seasonal"), (40.0, "ice-free")])
+@pytest.mark.parametrize(("latitude", "state"), [(78.0, "perennial"), (66.0, "seasonal"), (40.0, "ice-free")])
+@pytest.mark.usefixtures("climate_on")
 def test_sample_at_reports_sea_ice_and_preserves_the_underlying_climate(client, latitude, state):
     from app.world import World
 
@@ -1080,8 +1191,8 @@ def test_sample_at_reports_sea_ice_and_preserves_the_underlying_climate(client, 
         assert sample["sea_ice_fraction"] == 0.0
 
 
+@pytest.mark.usefixtures("validation_world")
 def test_sample_at_rejects_non_finite_query(client):
-    _post_generate(client, json={"seed": 12, "num_plates": 8})
     assert client.get("/world/sample_at", params={"lat_deg": "nan", "lon_deg": 0}).status_code == 400
     assert client.get("/world/sample_at", params={"lat_deg": 0, "lon_deg": "inf"}).status_code == 400
 
@@ -1118,8 +1229,8 @@ def test_node_at_returns_the_owning_node_phi_theta_and_creation_year(client):
     assert abs(np.linalg.norm(world_xyz) - 1.0) < 1e-9
 
 
+@pytest.mark.usefixtures("validation_world")
 def test_node_at_rejects_non_finite_query(client):
-    _post_generate(client, json={"seed": 12, "num_plates": 8})
     assert client.get("/world/node_at", params={"lat_deg": "nan", "lon_deg": 0}).status_code == 400
     assert client.get("/world/node_at", params={"lat_deg": 0, "lon_deg": "inf"}).status_code == 400
 
@@ -1148,8 +1259,8 @@ def test_node_at_reports_a_nearby_removed_point(client):
     assert far_resp.json()["removed"] is None
 
 
+@pytest.mark.usefixtures("validation_world")
 def test_elevation_point_at_rejects_non_finite_query(client):
-    _post_generate(client, json={"seed": 12, "num_plates": 8})
     assert client.get("/world/elevation_point_at", params={"lat_deg": "nan", "lon_deg": 0}).status_code == 400
     assert client.get("/world/elevation_point_at", params={"lat_deg": 0, "lon_deg": "inf"}).status_code == 400
 
@@ -1244,8 +1355,8 @@ def test_loaded_hydrology_cache_is_stale_when_external_source_fields_are_missing
     assert main._hydrology_cache_is_stale(cache)
 
 
+@pytest.mark.usefixtures("validation_world")
 def test_river_at_rejects_non_finite_query(client):
-    _post_generate(client, json={"seed": 20, "num_plates": 10, "continental_fraction": 0.5})
     assert client.get("/world/river_at", params={"lat_deg": "nan", "lon_deg": 0}).status_code == 400
     assert client.get("/world/river_at", params={"lat_deg": 0, "lon_deg": "inf"}).status_code == 400
 
@@ -1263,8 +1374,8 @@ def test_lakes_and_lake_at_are_empty_before_the_first_step(client):
 
 
 
+@pytest.mark.usefixtures("validation_world")
 def test_lake_at_rejects_non_finite_query(client):
-    _post_generate(client, json={"seed": 20, "num_plates": 10, "continental_fraction": 0.5})
     assert client.get("/world/lake_at", params={"lat_deg": "nan", "lon_deg": 0}).status_code == 400
     assert client.get("/world/lake_at", params={"lat_deg": 0, "lon_deg": "inf"}).status_code == 400
 
@@ -1279,8 +1390,8 @@ def test_faults_is_empty_right_after_generate(client):
     assert client.get("/world/fault_at", params={"lat_deg": 0, "lon_deg": 0}).json()["fault_id"] is None
 
 
+@pytest.mark.usefixtures("validation_world")
 def test_fault_at_rejects_non_finite_query(client):
-    _post_generate(client, json={"seed": 20, "num_plates": 10, "continental_fraction": 0.5})
     assert client.get("/world/fault_at", params={"lat_deg": "nan", "lon_deg": 0}).status_code == 400
     assert client.get("/world/fault_at", params={"lat_deg": 0, "lon_deg": "inf"}).status_code == 400
 
@@ -1322,20 +1433,140 @@ def test_faults_returns_well_formed_entries_after_stepping(client):
     assert client.get("/world/fault_at", params={"lat_deg": lat, "lon_deg": lon}).json()["fault_id"] == f["fault_id"]
 
 
+def test_volcanoes_preserve_sparse_legacy_fields(client, validation_world):
+    from .quad_fixtures import quad_plate
+
+    plate = quad_plate(1, columns=range(1), is_volcano=True)
+    plate._fields.pop("elevation", None)
+    validation_world.plates = [plate]
+    before = {key: values.copy() for key, values in plate._fields.items()}
+    for _ in range(2):
+        entry, = client.get("/world/volcanoes").json()["volcanoes"]
+        assert entry["provenance"] == {"vent": ["unknown"], "marker": []}
+    assert before.keys() == plate._fields.keys()
+    for key in before:
+        np.testing.assert_array_equal(plate._fields[key], before[key])
+
+
 def test_volcanoes_returns_well_formed_entries(client):
-    # Coarse grids and 12 x 12 Myr steps rather than 30 x 5 Myr on a default-density world
-    # (~114 s -> bounded, #826); the same 144 Myr horizon of subduction.
-    _post_generate(client, json={"seed": 20, "num_plates": 10, "continental_fraction": 0.5, "node_density": 0.5, "climate_density": 0.5, "fluid_density": 0.5})
-    # Empty (or at least well-formed) right after generate; degrade-to-empty like /world/faults.
-    body = client.get("/world/volcanoes").json()
-    assert body["volcanoes"] == []
-    for _ in range(12):
-        _post_step(client, json={"years": 12_000_000})
-    body = client.get("/world/volcanoes").json()
-    assert body["volcanoes"], "expected some volcano nodes after 144 Myr of subduction"
-    for v in body["volcanoes"]:
-        assert len(v["position"]) == 3 and all(isinstance(c, float) for c in v["position"])
-        assert isinstance(v["active"], bool)
+    # Control the two activity states here. The 144 Myr emergence check runs nightly (#1340).
+    _post_generate(client, json={"seed": 20, "num_plates": 10, "continental_fraction": 0.5})
+    assert client.get("/world/volcanoes").json()["volcanoes"] == []
+
+    with _default_session.lock:
+        plate = next(p for p in _default_session.world.plates if p.node_count() >= 5)
+        points, _, _ = plates.collect_all_points([plate])
+        n = plate.node_count()
+        volcano = np.zeros(n, dtype=bool)
+        marker = np.zeros(n, dtype=bool)
+        remaining = np.zeros(n)
+        # 0: active physical, 1: dormant physical, 2: marker-only,
+        # 3: marker + unrelated positive countdown, 4: active physical + marker overlap.
+        volcano[[0, 1, 4]] = True
+        marker[[2, 3, 4]] = True
+        remaining[[0, 3, 4]] = [1.0, 5.0, 1.0]
+        plate.set_fields_on_plate(
+            is_volcano=volcano,
+            volcano_marker=marker,
+            volcano_active_years_remaining=remaining,
+        )
+
+    entries = client.get("/world/volcanoes").json()["volcanoes"]
+    assert len(entries) == 5
+    assert entries[0]["provenance"] == {"vent": ["unknown"], "marker": []}
+    assert entries[2]["provenance"] == {"vent": [], "marker": ["unknown"]}
+    assert entries[4]["provenance"] == {"vent": ["unknown"], "marker": ["unknown"]}
+    for entry, point, active in zip(entries, points[:5], (True, False, False, False, True), strict=True):
+        assert len(entry["position"]) == 3 and all(isinstance(c, float) for c in entry["position"])
+        assert entry["position"] == pytest.approx(point, abs=1e-6)
+        assert entry["active"] is active
+
+
+def test_real_arc_and_hotspot_producers_reach_volcano_endpoint_and_cross_section(client):
+    """End-to-end integration (#1316): genuine `deform_columns` arc markers and
+    `plumes.apply` tail markers propagate to `/world/volcanoes` (with `active: False`)
+    and real `cross_section._world_surface`."""
+    from types import SimpleNamespace
+    from app import cross_section, elevation_lines, lithosphere_plate, plumes, rheology
+
+    _post_generate(client, json={"seed": 22, "num_plates": 4, "continental_fraction": 0.5, "node_density": 0.5})
+    with _default_session.lock:
+        world = _default_session.world
+        cont_plate = next(p for p in world.plates if p.crust_type == "continental" and p.node_count() >= 4)
+        ocean_plate = next(p for p in world.plates if p.plate_id != cont_plate.plate_id and p.node_count() >= 1)
+        n = cont_plate.node_count()
+        spacing = elevation_lines.line_spacing_rad(world.node_density)
+        pts = cont_plate.all_points_and_elevation()[0]
+        ctx = SimpleNamespace(
+            convergent=np.zeros(n, dtype=bool),
+            divergent=np.zeros(n, dtype=bool),
+            transform=np.zeros(n, dtype=bool),
+            contested=np.zeros(n, dtype=bool),
+            shrinkable=np.zeros(n, dtype=bool),
+            accrete=np.zeros(n, dtype=bool),
+            terrane=np.zeros(n, dtype=bool),
+            closing_rate=np.full(n, 0.05 / rheology.SECONDS_PER_YEAR),
+            arc_band=np.ones(n, dtype=bool),
+            arc_intensity=np.ones(n),
+            fault_influence=np.ones(n),
+            suppress_growth=np.zeros(n, dtype=bool),
+            oceanic_override_retreat_budget_hc=np.zeros(n),
+            suture_hm_subduct=np.zeros(n),
+            suture_upper_plate_id=np.full(n, -1, dtype=np.int64),
+            orogen_amount=0.0,
+            orogen_contested_strength=0.0,
+            fault_noise=None,
+            own_points=pts,
+            spacing_rad=spacing,
+            inputs=SimpleNamespace(
+                neighbor_is_oceanic=np.ones(n, dtype=bool),
+                dist_to_neighbor=np.full(n, 0.5 * spacing),
+                own_crust_type_codes=cont_plate.collect("crust_type_code"),
+            ),
+        )
+        fields = {name: cont_plate.collect(name) for name in lithosphere_plate.COLUMN_FIELDS}
+        updated = lithosphere_plate.deform_columns(
+            world, cont_plate, ctx, fields, lambda: None, cont_plate.node_areas_m2(), 0, 1e6,
+        )
+        cont_plate.set_fields_on_plate(**updated)
+        assert cont_plate.collect("volcano_marker").any()
+
+        # Add a live hotspot tail over the second plate and run plumes.apply.
+        tail_pos = ocean_plate.all_points_and_elevation()[0][0]
+        tail_pos = tail_pos / np.linalg.norm(tail_pos)
+        world.plume_multiplier = 1.0
+        world.simulate_plate_movement = True
+        world.plume_stream = {"head": [10**9, 1e18], "tail": [10**9, 1e18]}
+        world.elapsed_years = 1e6
+        world.mantle_plumes = [
+            plumes.MantlePlume(
+                plume_id=-42,
+                position=tuple(tail_pos.tolist()),
+                born_years=-1e6,
+                tail_flux_m3_per_yr=5e7,
+                tail_end_years=50e6,
+            )
+        ]
+        plumes.apply(world, 1e6)
+        assert ocean_plate.collect("volcano_marker").any()
+
+        all_pts, _, _ = plates.collect_all_points(world.plates)
+        visible, active = plates.collect_all_volcano_display(world.plates)
+        assert not np.any(plates.collect_all_is_volcano(world.plates))
+        _xyz, sec_fields, _cont = cross_section._world_surface(world)
+        assert int(sec_fields["volcano_marker"].sum()) == int(visible.sum())
+
+    entries = client.get("/world/volcanoes").json()["volcanoes"]
+    assert len(entries) == int(visible.sum()) and len(entries) >= 2
+    assert all(e["active"] is False for e in entries)
+    owners = sec_fields["plate_id"][visible]
+    assert [e["provenance"] for e in entries] == [
+        {"marker": ["continental_arc" if owner == cont_plate.plate_id else "hotspot_tail"], "vent": []}
+        for owner in owners
+    ]
+    for entry, pt in zip(entries, all_pts[visible], strict=True):
+        assert entry["position"] == pytest.approx(pt, abs=1e-6)
+        assert not np.any(active)
 
 
 def test_stranded_basins_is_empty_before_the_first_step(client):
@@ -1384,6 +1615,7 @@ def test_stranded_basin_summary_wire_shape():
     assert out["persisted_years"] == 12_400_000.0 and out["steps_seen"] == 124
 
 
+@pytest.mark.usefixtures("climate_on")
 def test_stats_returns_expected_shape(client):
     _post_generate(client, json={"seed": 13, "num_plates": 8, "continental_fraction": 0.5})
     resp = client.get("/world/stats")
@@ -1409,6 +1641,7 @@ def test_stats_returns_expected_shape(client):
     assert math.isclose(sum(body["biome_ocean_fraction"].values()), 1.0, abs_tol=1e-6)
 
 
+@pytest.mark.usefixtures("climate_on")
 def test_stats_history_records_generate_and_each_step_and_survives_save_load(client):
     # The whole point of World.stats_history (see world.py/persistence.py): a save/load round
     # trip should keep the Stats panel's history charts, not silently drop them.
@@ -1435,6 +1668,19 @@ def test_stats_history_records_generate_and_each_step_and_survives_save_load(cli
     reloaded_history = client.get("/world/stats_history").json()
     assert reloaded_history["columns"]["elapsed_years"] == [0.0, 1_000_000.0]
     assert reloaded_history == history
+
+
+def test_stats_history_columns_keep_mixed_full_and_partial_rows_aligned():
+    # A run toggled between climate on and off holds rows with real grid metrics and rows with
+    # null scalars and empty biome maps (#1295); the columnar transfer keeps one entry per row.
+    full = {"elapsed_years": 0.0, "land_fraction": 0.3, "biome_land_fraction": {"Tundra": 1.0}}
+    partial = {"elapsed_years": 1.0, "land_fraction": None, "biome_land_fraction": {}}
+
+    columns = main._columnar_stats_history([full, partial, full])["columns"]
+
+    assert columns["land_fraction"] == [0.3, None, 0.3]
+    assert columns["biome_land_fraction"]["states"] == [2, 1, 2]
+    assert columns["biome_land_fraction"]["columns"] == {"Tundra": [1.0, None, 1.0]}
 
 
 def test_save_then_load_round_trips_the_exact_world_state(client):
@@ -1638,6 +1884,31 @@ def test_upload_routes_load_saves_off_the_event_loop(client, monkeypatch, route)
     assert all(loader_thread not in loop_threads for loader_thread in loader_threads)
 
 
+def test_world_replacement_can_wait_for_compute_without_stalling_async_requests(client, monkeypatch):
+    from unittest.mock import AsyncMock
+
+    monkeypatch.setattr(main, "_spool_upload_to_tempfile", AsyncMock(return_value="ignored"))
+    world = SimpleNamespace(hydrology_cache=None)
+    monkeypatch.setattr(main, "_load_uploaded_world", lambda path: (None, world))
+    monkeypatch.setattr(main, "_summary", lambda *args: {})
+    monkeypatch.setattr(main, "_session_or_404", lambda *args, **kwargs: _default_session)
+    released = threading.Event()
+
+    async def run():
+        loop = asyncio.get_running_loop()
+
+        def publish(session, replacement):
+            assert session.lock.locked()
+            # A different request on the same event loop can release the wait.
+            loop.call_soon_threadsafe(released.set)
+            assert released.wait(2)
+
+        monkeypatch.setattr(main, "_set_world", publish)
+        await main.load_world(_default_session.world_id, None)
+
+    asyncio.run(run())
+
+
 def test_import_adds_a_new_record_and_leaves_the_open_world_alone(client):
     # #652: File > Load World must not destroy the current planet.
     saved = _saved_bytes(client, seed=5)
@@ -1716,7 +1987,7 @@ def test_animate_advances_the_world_and_streams_progress_then_an_mp4(client):
     _post_generate(client, json={"seed": 9, "num_plates": 6})
     resp = client.post(
         "/world/animate",
-        json={"projection": "eckert4", "view": "elevation", "width": 200, "height": 110, "step_years": 1_000_000, "num_frames": 3},
+        json={"projection": "eckert4", "view": "plates", "width": 200, "height": 110, "step_years": 1_000_000, "num_frames": 3},
     )
     assert resp.status_code == 200
 
@@ -1760,7 +2031,7 @@ def test_animate_publishes_each_step_s_phases_on_the_runner(client, monkeypatch)
     monkeypatch.setattr(main, "_step_progress", fake_progress)
     resp = client.post(
         "/world/animate",
-        json={"projection": "eckert4", "view": "elevation", "width": 80, "height": 44, "step_years": 1_000_000, "num_frames": 2},
+        json={"projection": "eckert4", "view": "plates", "width": 80, "height": 44, "step_years": 1_000_000, "num_frames": 2},
     )
     assert resp.status_code == 200
     assert published == ["Updating faults", None]
@@ -1842,6 +2113,7 @@ def test_animate_stops_sending_keepalives_once_the_phase_has_not_moved_for_the_s
     assert 1 <= count <= 3
 
 
+@pytest.mark.usefixtures("validation_world")
 def test_a_manual_step_publishes_its_phases_and_clears_them(client, monkeypatch):
     # #801 review: /view names the phase of a manual Step too, not only Play, animation and guests.
     from app import trace
@@ -1854,7 +2126,6 @@ def test_a_manual_step_publishes_its_phases_and_clears_them(client, monkeypatch)
         faults()
         yield ("progress", 1.0, "Balancing sea level")
 
-    _post_generate(client, json={"seed": 5, "num_plates": 2, "node_density": 0.5})
     published = []
     monkeypatch.setattr(_default_session.runner, "set_phase", lambda label, group=None, fraction=0.0: published.append(label))
     monkeypatch.setattr(main, "_step_progress", fake_progress)
@@ -1879,7 +2150,7 @@ def test_animate_forwards_heartbeats_while_a_frame_batch_runs_slowly(client, mon
     _post_generate(client, json={"seed": 9, "num_plates": 6})
     resp = client.post(
         "/world/animate",
-        json={"projection": "eckert4", "view": "elevation", "width": 64, "height": 64, "step_years": 100_000, "num_frames": 3},
+        json={"projection": "eckert4", "view": "plates", "width": 64, "height": 64, "step_years": 100_000, "num_frames": 3},
     )
     assert resp.status_code == 200
 
@@ -1978,7 +2249,7 @@ def test_animate_heartbeat_lines_do_not_checkpoint_the_world(client, monkeypatch
     monkeypatch.setattr(main, "_checkpoint_world", _spy)
     resp = client.post(
         "/world/animate",
-        json={"projection": "eckert4", "view": "elevation", "width": 64, "height": 64, "step_years": 100_000, "num_frames": 3},
+        json={"projection": "eckert4", "view": "plates", "width": 64, "height": 64, "step_years": 100_000, "num_frames": 3},
     )
     assert resp.status_code == 200
 
@@ -1991,6 +2262,7 @@ def test_animate_heartbeat_lines_do_not_checkpoint_the_world(client, monkeypatch
     assert len(checkpoints) == len(progress) + 1
 
 
+@pytest.mark.usefixtures("validation_world")
 def test_step_unknown_tuple_message_becomes_error_line(client, monkeypatch):
     # Review on PR #617: a non-heartbeat tuple must fail loudly, never serialize as
     # a progress fraction.
@@ -1999,7 +2271,6 @@ def test_step_unknown_tuple_message_becomes_error_line(client, monkeypatch):
         yield ("bogus", 0.75)
 
     monkeypatch.setattr(main, "step_world_progress", _bogus_progress)
-    _post_generate(client, json={"seed": 9, "num_plates": 6})
     resp = client.post("/world/step", json={"years": 100_000})
     assert resp.status_code == 200
 
@@ -2034,7 +2305,7 @@ def test_animate_recovery_reports_recorded_progress(client, tmp_path, monkeypatc
     try:
         payload = {
             "completed_frames": 7, "total_frames": 20, "steps_per_frame": 10,
-            "step_years": 100_000, "projection": "eckert4", "view": "elevation",
+            "step_years": 100_000, "projection": "eckert4", "view": "plates",
             "width": 64, "height": 64,
         }
         _default_session.checkpoint_store.save_animation_progress(payload)
@@ -2067,6 +2338,7 @@ def test_animate_recovery_503_while_a_run_is_active(client, tmp_path):
         _default_session.checkpoint_store = None
 
 
+@pytest.mark.usefixtures("climate_on")
 def test_animate_message_line_records_and_clears_recovery(tmp_path, monkeypatch):
     # #638: each completed frame updates the sidecar; the done line clears it, since
     # a finished run's video leaves nothing to recover.
@@ -2084,7 +2356,7 @@ def test_animate_message_line_records_and_clears_recovery(tmp_path, monkeypatch)
     monkeypatch.setattr(main, "_summary", lambda session, world: {})
     spec = {
         "total_frames": 3, "steps_per_frame": 1, "step_years": 100_000,
-        "projection": "eckert4", "view": "elevation", "width": 64, "height": 64,
+        "projection": "eckert4", "view": "plates", "width": 64, "height": 64,
     }
     line, last_frame, completed = main._animate_message_line(
         session, world, ("progress", 2, 3, b"png", 200_000.0), 1, spec)
@@ -2111,6 +2383,7 @@ def test_animate_partial_video_keeps_recovery(tmp_path, monkeypatch):
     assert frame == 2 and completed is False
     assert store.load_animation_progress() == {"completed_frames": 2}
 
+@pytest.mark.usefixtures("climate_on")
 def test_animate_sidecar_never_passes_a_failed_checkpoint(tmp_path, monkeypatch):
     # Review on PR #647: _checkpoint_world logs and swallows a failed save, so the
     # sidecar must not advance past it -- recovery keeps the older checkpointed
@@ -2119,13 +2392,9 @@ def test_animate_sidecar_never_passes_a_failed_checkpoint(tmp_path, monkeypatch)
     from app import checkpoint
 
     store = checkpoint.CheckpointStore(tmp_path)
-    session = SimpleNamespace(
-        checkpoint_store=store,
-        deleted=False,
-        runner=None,
+    session = main.WorldSession(
+        world_id="sidecar", checkpoint_store=store,
         world=SimpleNamespace(seed=9, elapsed_years=200_000.0),
-        feed=main.public_view.WorldFeed(),
-        public_renders=main.public_view.RenderCache(),
     )
 
     def _boom(world):
@@ -2157,7 +2426,7 @@ def test_animate_disconnect_mid_stream_keeps_running_and_preserves_video(client,
     wid = _default_session.world_id
     chunk_count = _post_streaming_then_disconnect(
         f"/worlds/{wid}/animate",
-        {"projection": "eckert4", "view": "elevation", "width": 64, "height": 64,
+        {"projection": "eckert4", "view": "plates", "width": 64, "height": 64,
          "step_years": 100_000, "num_frames": 2},
         disconnect_after_chunks=1,
     )
@@ -2187,7 +2456,7 @@ def test_animate_disconnect_mid_stream_keeps_running_and_preserves_video(client,
     assert main._session_can_sleep(_default_session) is False
     conflict = client.post(
         f"/worlds/{wid}/animate",
-        json={"projection": "eckert4", "view": "elevation", "width": 64, "height": 64,
+        json={"projection": "eckert4", "view": "plates", "width": 64, "height": 64,
               "step_years": 100_000, "num_frames": 2},
     )
     assert conflict.status_code == 409
@@ -2224,7 +2493,7 @@ def test_animate_reconnect_mid_run_and_stop_delivers_video(client, monkeypatch):
     try:
         chunk_count = _post_streaming_then_disconnect(
             f"/worlds/{wid}/animate",
-            {"projection": "eckert4", "view": "elevation", "width": 64, "height": 64,
+            {"projection": "eckert4", "view": "plates", "width": 64, "height": 64,
              "step_years": 100_000, "num_frames": 10, "unbounded": True},
             disconnect_after_chunks=1,
         )
@@ -2255,11 +2524,11 @@ def test_animate_reconnect_mid_run_and_stop_delivers_video(client, monkeypatch):
     assert _wait_until(lambda: not _default_session.operation_busy(), timeout=5.0)
 
 
+@pytest.mark.usefixtures("validation_world")
 def test_animate_setup_failure_emits_error_line_and_records_job_error(client, monkeypatch):
     # Muse review finding #1 on PR #1034: if _hydrate_locked raises during worker
     # setup before `animation`/`pool` exist, subscribers must receive an error line
     # (not a silent empty close) and no lock/operation flag may leak.
-    _post_generate(client, json={"seed": 9, "num_plates": 6})
     wid = _default_session.world_id
 
     def boom(_session):
@@ -2268,7 +2537,7 @@ def test_animate_setup_failure_emits_error_line_and_records_job_error(client, mo
     monkeypatch.setattr(main, "_hydrate_locked", boom)
     resp = client.post(
         f"/worlds/{wid}/animate",
-        json={"projection": "eckert4", "view": "elevation", "width": 64, "height": 64,
+        json={"projection": "eckert4", "view": "plates", "width": 64, "height": 64,
               "step_years": 100_000, "num_frames": 2},
     )
     assert resp.status_code == 200
@@ -2303,7 +2572,7 @@ def test_controls_queued_during_animation_apply_after_current_frame(client, monk
     try:
         chunk_count = _post_streaming_then_disconnect(
             f"/worlds/{wid}/animate",
-            {"projection": "eckert4", "view": "elevation", "width": 64, "height": 64,
+            {"projection": "eckert4", "view": "plates", "width": 64, "height": 64,
              "step_years": 100_000, "num_frames": 2},
             disconnect_after_chunks=1,
         )
@@ -2332,7 +2601,7 @@ def test_controls_queued_during_animation_apply_after_current_frame(client, monk
     assert observed_solar_at_frame2 == [1.0]
     assert _default_session.world.solar_multiplier == 1.25
     assert _default_session.get_pending_controls() == {}
-    queued, _ = _default_session.try_queue_pending_controls({"solar_multiplier": 0.9})
+    queued, _base, _unapplied = _default_session.try_queue_pending_controls({"solar_multiplier": 0.9})
     assert queued is False
     # A POST /controls after finish applies directly (pending=False), never stranded.
     post_after = client.post(f"/worlds/{wid}/controls", json={"solar_multiplier": 1.1}).json()
@@ -2348,7 +2617,7 @@ def test_animate_progress_carries_a_live_stats_snapshot(client):
     _post_generate(client, json={"seed": 9, "num_plates": 6})
     resp = client.post(
         "/world/animate",
-        json={"projection": "eckert4", "view": "elevation", "width": 64, "height": 64, "step_years": 100_000, "num_frames": 3},
+        json={"projection": "eckert4", "view": "plates", "width": 64, "height": 64, "step_years": 100_000, "num_frames": 3},
     )
     assert resp.status_code == 200
 
@@ -2385,24 +2654,24 @@ def test_animate_steps_per_frame_runs_every_step_but_renders_only_the_last(clien
         assert sum(1 for _ in container.decode(video=0)) == 3  # still only 3 frames encoded
 
 
+@pytest.mark.usefixtures("validation_world")
 def test_animate_rejects_zero_or_negative_steps_per_frame(client):
-    _post_generate(client, json={"seed": 9, "num_plates": 6})
     resp = client.post("/world/animate", json={"step_years": 1_000_000, "steps_per_frame": 0, "num_frames": 2})
     assert resp.status_code == 400
     resp = client.post("/world/animate", json={"step_years": 1_000_000, "steps_per_frame": -1, "num_frames": 2})
     assert resp.status_code == 400
 
 
+@pytest.mark.usefixtures("validation_world")
 def test_animate_rejects_out_of_range_frame_counts(client):
-    _post_generate(client, json={"seed": 9, "num_plates": 6})
     resp = client.post("/world/animate", json={"step_years": 1_000_000, "num_frames": 0})
     assert resp.status_code == 400
     resp = client.post("/world/animate", json={"step_years": 1_000_000, "num_frames": 10_000})
     assert resp.status_code == 400
 
 
+@pytest.mark.usefixtures("validation_world")
 def test_animate_rejects_unknown_view(client):
-    _post_generate(client, json={"seed": 9, "num_plates": 6})
     resp = client.post("/world/animate", json={"view": "not-a-real-view", "step_years": 1_000_000, "num_frames": 2})
     assert resp.status_code == 400
 
@@ -2413,7 +2682,7 @@ def test_animate_stop_is_a_no_op_when_nothing_is_running(client):
     resp = client.post("/world/animate/stop")
     assert resp.status_code == 200
 
-    _post_generate(client, json={"seed": 9, "num_plates": 6})
+    _install_empty_world(_default_session)
     resp = client.post("/world/animate/stop")
     assert resp.status_code == 200
 
@@ -2434,6 +2703,7 @@ def test_animate_clears_a_stale_stop_signal_from_a_previous_call(client):
     assert messages[-1]["stopped_early"] is False
 
 
+@pytest.mark.usefixtures("climate_on")
 def test_export_hexgrid_returns_the_requested_tile_count(client):
     _post_generate(client, json={"seed": 11, "num_plates": 8})
     resp = client.post("/world/export_hexgrid", json={"frequency": 8})
@@ -2443,8 +2713,8 @@ def test_export_hexgrid_returns_the_requested_tile_count(client):
     assert sum(1 for t in body["tiles"] if t["is_pentagon"]) == 12
 
 
+@pytest.mark.usefixtures("validation_world")
 def test_export_hexgrid_rejects_unknown_frequency(client):
-    _post_generate(client, json={"seed": 11, "num_plates": 8})
     resp = client.post("/world/export_hexgrid", json={"frequency": 5})
     assert resp.status_code == 400
 
@@ -2469,6 +2739,16 @@ def test_retired_cfd_sediment_views_are_not_available(client):
         assert client.get("/world/render", params={"view": view}).status_code == 400
 
 
+def test_retired_2d_surface_views_are_not_available(client):
+    # Elevation, Biome and Elevation & Biome are tessellated-only map views now; their old 2D
+    # rasterizations are no longer /render or /animate choices.
+    _post_generate(client, json={"seed": 12, "num_plates": 6, "fluid_density": 0.5})
+    for view in ("elevation", "biome", "combined"):
+        assert client.get("/world/render", params={"view": view, "width": 120, "height": 70}).status_code == 400
+        assert client.post("/world/animate", json={"step_years": 1_000_000, "num_frames": 2, "view": view}).status_code == 400
+
+
+@pytest.mark.usefixtures("climate_on")
 def test_climate_views_render_natively_off_the_healpix_grid(client):
     # Every CLIMATE_VIEWS member renders directly off the world's own HEALPix grid (see
     # render_image._render_climate_view) rather than resampling down to an equirectangular
@@ -2483,6 +2763,7 @@ def test_climate_views_render_natively_off_the_healpix_grid(client):
         assert len(resp.json()["image_base64"]) > 0
 
 
+@pytest.mark.usefixtures("climate_on")
 def test_wind_and_ocean_currents_views_are_also_always_renderable(client):
     # `wind` draws the CFD-sourced wind; `oceanCurrents` draws climate.py's diagnostic
     # currents (see climate.py's own module docstring) -- both always renderable regardless of
@@ -2509,10 +2790,8 @@ def test_get_controls_does_not_recompute_or_publish(client, monkeypatch):
     assert _default_session.feed.revision() == revision
 
 
-def test_controls_ice_age_frequency_round_trip(client):
-
-    _post_generate(client, json={"seed": 12, "num_plates": 6, "climate_density": 0.5, "fluid_density": 0.5})
-    world = _default_session.world
+def test_controls_ice_age_frequency_round_trip(client, validation_world):
+    world = validation_world
     assert world.ice_age_period_years == 0.0
     assert client.post("/world/controls", json={}).json()["ice_age_period_years"] == 0.0
 
@@ -2547,9 +2826,33 @@ def test_controls_glacier_march_round_trip(client):
     assert _default_session.world.simulate_glacier_march is False
 
 
-def test_controls_time_step_and_stop_mode_round_trip_and_validation(client):
+def test_controls_groundwater_options_round_trip_and_validation(client):
+    # #1285: loaded and old worlds report the options off; the controls route validates ranges.
     _post_generate(client, json={"seed": 12, "num_plates": 6, "climate_density": 0.5, "fluid_density": 0.5})
     world = _default_session.world
+    defaults = client.get("/world/controls").json()
+    assert defaults["groundwater_share"] == world.groundwater_share
+    assert defaults["groundwater_reach_km"] is None or defaults["groundwater_reach_km"] > 0
+    resp = client.post("/world/controls", json={
+        "groundwater_share": 0.35, "groundwater_reach_km": 400, "lake_sediment_capture": True,
+    })
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["groundwater_share"] == 0.35
+    assert body["groundwater_reach_km"] == 400.0
+    assert body["lake_sediment_capture"] is True
+    assert world.groundwater_share == 0.35 and world.lake_sediment_capture is True
+    cleared = client.post("/world/controls", json={"groundwater_reach_km": 0}).json()
+    assert cleared["groundwater_reach_km"] is None and world.groundwater_reach_km is None
+    omitted = client.post("/world/controls", json={"groundwater_reach_km": 250}).json()
+    assert omitted["groundwater_reach_km"] == 250.0
+    assert client.post("/world/controls", json={"groundwater_share": 0.5}).json()["groundwater_reach_km"] == 250.0
+    for bad_payload in ({"groundwater_share": -0.1}, {"groundwater_share": 1.5}, {"groundwater_reach_km": -1}):
+        assert client.post("/world/controls", json=bad_payload).status_code == 400
+
+
+def test_controls_time_step_and_stop_mode_round_trip_and_validation(client, validation_world):
+    world = validation_world
     defaults = client.get("/world/controls").json()
     assert defaults["lake_step_years"] == 1000.0
     assert defaults["lake_stop_mode"] == "resolve"
@@ -2593,12 +2896,12 @@ def test_controls_time_step_and_stop_mode_round_trip_and_validation(client):
     ):
         bad = client.post("/world/controls", json=bad_payload)
         assert bad.status_code == 400
+        (field,) = bad_payload
+        assert field in bad.json()["detail"]
 
 
-def test_controls_debug_diagnostics_round_trip(client):
-
-    _post_generate(client, json={"seed": 12, "num_plates": 6})
-    world = _default_session.world
+def test_controls_debug_diagnostics_round_trip(client, validation_world):
+    world = validation_world
     assert world.debug_diagnostics is False
     assert client.post("/world/controls", json={}).json()["debug_diagnostics"] is False
 
@@ -2608,6 +2911,7 @@ def test_controls_debug_diagnostics_round_trip(client):
     assert world.debug_diagnostics is True
 
 
+@pytest.mark.usefixtures("climate_on")
 def test_controls_accepts_legacy_wind_settings_and_steps_without_cfd(client):
 
     _post_generate(client, json={"seed": 12, "num_plates": 6, "climate_density": 0.5, "fluid_density": 0.5})
@@ -2635,10 +2939,8 @@ def test_controls_accepts_legacy_wind_settings_and_steps_without_cfd(client):
     assert client.post("/world/controls", json={"wind_model": "nonsense"}).status_code == 400
 
 
-def test_controls_fault_deformation_mode_toggle_and_validation(client):
-
-    _post_generate(client, json={"seed": 12, "num_plates": 6, "climate_density": 0.5, "fluid_density": 0.5})
-    world = _default_session.world
+def test_controls_fault_deformation_mode_toggle_and_validation(client, validation_world):
+    world = validation_world
     assert world.fault_deformation_mode == "fault"
 
     for mode in ("boundary", "both", "fault"):
@@ -2647,13 +2949,13 @@ def test_controls_fault_deformation_mode_toggle_and_validation(client):
         assert resp.json()["fault_deformation_mode"] == mode
         assert world.fault_deformation_mode == mode
 
-    assert client.post("/world/controls", json={"fault_deformation_mode": "nonsense"}).status_code == 400
+    bad = client.post("/world/controls", json={"fault_deformation_mode": "nonsense"})
+    assert bad.status_code == 400
+    assert "fault_deformation_mode" in bad.json()["detail"]
 
 
-def test_controls_split_method_toggle_and_validation(client):
-
-    _post_generate(client, json={"seed": 12, "num_plates": 6, "climate_density": 0.5, "fluid_density": 0.5})
-    world = _default_session.world
+def test_controls_split_method_toggle_and_validation(client, validation_world):
+    world = validation_world
     assert world.split_method == "great_circle"
     assert client.get("/world/controls").json()["split_method"] == "great_circle"
 
@@ -2665,18 +2967,34 @@ def test_controls_split_method_toggle_and_validation(client):
         # Omitting split_method leaves the current setting untouched.
         assert client.post("/world/controls", json={}).json()["split_method"] == method
 
-    assert client.post("/world/controls", json={"split_method": "nonsense"}).status_code == 400
+    bad = client.post("/world/controls", json={"split_method": "nonsense"})
+    assert bad.status_code == 400
+    assert "split_method" in bad.json()["detail"]
     assert world.split_method == "great_circle"
 
     world.rift_line_params = {"not_a_knob": 1.0}
-    assert client.post("/world/controls", json={"split_method": "rift_lines"}).status_code == 400
+    bad = client.post("/world/controls", json={"split_method": "rift_lines"})
+    assert bad.status_code == 400
+    assert "not_a_knob" in bad.json()["detail"]
     assert world.split_method == "great_circle"
 
 
-def test_controls_node_cloud_resample_mode_toggle_and_validation(client):
+def test_controls_node_cloud_resample_mode_switch_keeps_relief_renderable(client, validation_world):
+    from .quad_fixtures import quad_plate
 
-    _post_generate(client, json={"seed": 12, "num_plates": 6, "climate_density": 0.5, "fluid_density": 0.5})
-    world = _default_session.world
+    world = validation_world
+    world.plates = [quad_plate(1, rows=range(3), n=240, elevation=np.tile([-10., 100., 120., 800.], 3))]
+    params = {"field": "elevation", "terrain_relief": True}
+    for mode in ("healpix", "kdtree"):
+        assert client.post("/world/controls", json={"node_cloud_resample_mode": mode}).status_code == 200
+        response = client.get("/world/globe", params=params)
+        assert response.status_code == 200
+        assert response.content[:4] == b"MBGL"
+        assert world.node_kdtree_cache is not None
+
+
+def test_controls_node_cloud_resample_mode_toggle_and_validation(client, validation_world):
+    world = validation_world
     assert world.node_cloud_resample_mode == "kdtree"
 
     for mode in ("healpix", "kdtree"):
@@ -2685,7 +3003,9 @@ def test_controls_node_cloud_resample_mode_toggle_and_validation(client):
         assert resp.json()["node_cloud_resample_mode"] == mode
         assert world.node_cloud_resample_mode == mode
 
-    assert client.post("/world/controls", json={"node_cloud_resample_mode": "nonsense"}).status_code == 400
+    bad = client.post("/world/controls", json={"node_cloud_resample_mode": "nonsense"})
+    assert bad.status_code == 400
+    assert "node_cloud_resample_mode" in bad.json()["detail"]
 
 
 def test_earthquakes_endpoint(client):
@@ -2707,11 +3027,14 @@ def test_controls_tuning_multipliers_round_trip_and_validate(client):
     _post_generate(client, json={"seed": 12, "num_plates": 6, "climate_density": 0.5, "fluid_density": 0.5})
     world = _default_session.world
 
-    # Default: every knob reads 1.0, and an untouched POST echoes them all.
+    # Default on Stage 3 worlds: adopted knobs set contact_drag_multiplier=0.5 and
+    # mantle_flow_multiplier=0.0; every other knob reads 1.0, and an untouched POST echoes them all.
+    expected_defaults = {"contact_drag_multiplier": 0.5, "mantle_flow_multiplier": 0.0}
     body = client.post("/world/controls", json={}).json()
     for name in TUNING_MULTIPLIER_FIELDS:
-        assert body[name] == 1.0
-        assert getattr(world, name) == 1.0
+        expected = expected_defaults.get(name, 1.0)
+        assert body[name] == expected
+        assert getattr(world, name) == expected
 
     resp = client.post("/world/controls", json={"rain_erosion_multiplier": 0.0, "collision_uplift_multiplier": 2.5})
     assert resp.status_code == 200
@@ -2742,11 +3065,17 @@ def test_controls_tuning_multipliers_round_trip_and_validate(client):
 
 
 def test_controls_force_forms_round_trip_and_validate(client):
-    # RFC 0021's B.1 to B.3 force forms are settable from the UI's fresh-world push (#998); defaults are the old forms.
+    # RFC 0021's B.1 to B.3 force forms default to Stage 3's adopted Candidate 2 values (#1277)
+    # and remain settable back to legacy forms and forward via /world/controls.
     _post_generate(client, json={"seed": 12, "num_plates": 6, "climate_density": 0.5, "fluid_density": 0.5})
     world = _default_session.world
     body = client.post("/world/controls", json={}).json()
-    assert (body["ridge_push_form"], body["slab_drag_form"], body["age_force_column"]) == ("water_load", "isotropic", False)
+    assert (body["ridge_push_form"], body["slab_drag_form"], body["age_force_column"]) == ("potential_energy", "trench_normal", True)
+
+    resp = client.post("/world/controls", json={"ridge_push_form": "water_load", "slab_drag_form": "isotropic", "age_force_column": False})
+    assert resp.status_code == 200
+    assert (resp.json()["ridge_push_form"], resp.json()["slab_drag_form"], resp.json()["age_force_column"]) == ("water_load", "isotropic", False)
+    assert (world.ridge_push_form, world.slab_drag_form, world.age_force_column) == ("water_load", "isotropic", False)
 
     resp = client.post("/world/controls", json={"ridge_push_form": "potential_energy", "slab_drag_form": "trench_normal", "age_force_column": True})
     assert resp.status_code == 200
@@ -3002,6 +3331,7 @@ def test_run_loop_and_animation_steps_are_logged(client, replay_logged):
     assert len(client.get("/world/replay-logs").json()["records"]) == 2
 
 
+@pytest.mark.usefixtures("validation_world")
 def test_run_step_publishes_the_step_s_phases_on_the_runner(client, monkeypatch):
     # The run overlay's text for Play comes from the step's own spans (#801), published on the
     # runner for the UI's short poll of /run, and cleared once the step ends.
@@ -3015,7 +3345,6 @@ def test_run_step_publishes_the_step_s_phases_on_the_runner(client, monkeypatch)
         faults()
         yield ("progress", 1.0, "Balancing sea level")
 
-    _post_generate(client, json={"seed": 5, "num_plates": 2, "node_density": 0.5})
     published = []
     runner = _default_session.runner
     monkeypatch.setattr(runner, "set_phase", lambda label, group=None, fraction=0.0: published.append((label, group)))
@@ -3027,6 +3356,7 @@ def test_run_step_publishes_the_step_s_phases_on_the_runner(client, monkeypatch)
     assert client.get("/world/run").json()["phase"] is None
 
 
+@pytest.mark.usefixtures("validation_world")
 def test_a_step_stream_that_fails_on_this_side_waits_for_the_worker_before_unlocking(client, monkeypatch):
     # Regression (#809 review): the step runs on a worker thread, so an error while writing the
     # stream (here a failing phase line) must not release the session lock while
@@ -3050,7 +3380,6 @@ def test_a_step_stream_that_fails_on_this_side_waits_for_the_worker_before_unloc
     def failing_line(message):
         raise ValueError("cannot write the line")
 
-    _post_generate(client, json={"seed": 5, "num_plates": 2, "node_density": 0.5})
     monkeypatch.setattr(main, "_step_progress", fake_progress)
     monkeypatch.setattr(main, "_phase_line", failing_line)
     unlocked_with = []
@@ -3462,11 +3791,13 @@ def _tessellated_animate_body(**overrides) -> dict:
 
 
 def test_animate_client_render_is_required_for_tessellated_views_and_only_for_them(client):
-    _post_generate(client, json={"seed": 9, "num_plates": 6})
+    # Both mismatches must fail before the route requires a world (#1369).
     no_params = client.post("/world/animate", json=_tessellated_animate_body(client_render=None))
     assert no_params.status_code == 400
     flat_view = client.post("/world/animate", json=_tessellated_animate_body(view="elevation"))
     assert flat_view.status_code == 400
+    for response in (no_params, flat_view):
+        assert "client_render" in response.json()["detail"]
 
 
 def test_a_tessellated_recording_is_rendered_by_the_browser_and_encoded_by_the_server(client):
@@ -3512,3 +3843,819 @@ def test_a_tessellated_recording_is_rendered_by_the_browser_and_encoded_by_the_s
     with av.open(io.BytesIO(base64.b64decode(done["video_base64"]))) as container:
         assert sum(1 for _ in container.decode(video=0)) == 2
     assert client.get("/world/animate/frames/0").status_code == 404
+
+
+def test_controls_reject_invalid_solar_before_mutating(client, validation_world):
+    world = validation_world
+    before_solar = world.solar_multiplier
+    # A rejected edit must leave even an existing cache untouched.
+    world.climate_cache = object()
+    before_cache = world.climate_cache
+    response = client.post(f"/worlds/{_default_session.world_id}/controls", json={"solar_multiplier": -1.0})
+    assert response.status_code == 400
+    assert "solar_multiplier" in response.json()["detail"]
+    assert world.solar_multiplier == before_solar
+    assert world.climate_cache is before_cache
+    # Queued validation also rejects before applying any mutation.
+    req = main.ControlsRequest(solar_multiplier=0.0)
+    try:
+        main._validate_controls_request(req)
+    except main.HTTPException as exc:
+        assert exc.status_code == 400
+        assert "solar_multiplier" in exc.detail
+    else:
+        raise AssertionError("expected HTTP 400")
+    assert world.solar_multiplier == before_solar
+    assert world.climate_cache is before_cache
+
+
+def test_planet_generate_and_controls_surface(client):
+    _post_generate(client, json={
+        "seed": 12, "num_plates": 6, "climate_density": 0.5, "fluid_density": 0.5,
+        "atmosphere_pressure_bar": 0.8, "greenhouse_optical_depth": 1.0,
+        "water_inventory_multiplier": 1.5, "solar_multiplier": 1.2,
+        "star_temperature_k": 4500.0, "obliquity_wobble_deg": 5.0,
+        "obliquity_wobble_period_years": 20000.0, "moon_count": 2,
+        "moon_size_earth_moons": 1.2, "day_length_hours": 30.0,
+        "year_length_earth_years": 2.0,
+        "eccentricity": 0.1, "perihelion_longitude_deg": 90.0,
+    })
+    world = _default_session.world
+    assert world.planet_radius_km == 6371.0
+    assert world.surface_gravity_m_s2 == 9.81
+    assert world.atmosphere_pressure_bar == 0.8
+    assert world.greenhouse_optical_depth == 1.0
+    assert world.water_inventory_multiplier == 1.5
+    assert world.solar_multiplier == 1.2
+    assert world.star_temperature_k == 4500.0
+    assert world.obliquity_wobble_deg == 5.0
+    assert world.obliquity_wobble_period_years == 20000.0
+    assert world.moon_count == 2
+    assert world.moon_size_earth_moons == 1.2
+    assert world.day_length_hours == 30.0
+    assert world.year_length_earth_years == 2.0
+    assert world.eccentricity == 0.1
+    assert world.perihelion_longitude_deg == 90.0
+
+    state = client.get("/world/controls").json()
+    assert state["eccentricity"] == 0.1
+    assert state["perihelion_longitude_deg"] == 90.0
+    assert state["orbit_mean_flux_factor"] == pytest.approx(1.0 / (1.0 - 0.1**2) ** 0.5)
+    assert state["perihelion_flux_ratio"] == pytest.approx(1.0 / 0.9**2)
+    assert state["aphelion_flux_ratio"] == pytest.approx(1.0 / 1.1**2)
+    assert state["planet_radius_km"] == 6371.0
+    assert state["star_temperature_k"] == 4500.0
+    assert state["moon_count"] == 2
+    assert state["tidal_index"] == pytest.approx(2 * 1.2**3)
+    assert state["star_rgb"] == list(state["star_rgb"])
+    assert state["radiative_factor"] > 1.0
+    assert state["year_factor_land"] > 1.0
+    assert state["liquid_ocean_water_volume_m3"] <= state["ocean_water_volume_m3"]
+    assert state["reference_water_volume_m3"] > 0.0
+    assert state["earth_ocean_equivalent"] > 0.0
+    assert isinstance(state["validity_warnings"], list)
+
+    resp = client.post("/world/controls", json={
+        "star_temperature_k": 6000.0, "moon_count": 3, "day_length_hours": 20.0,
+        "atmosphere_pressure_bar": 1.5, "greenhouse_optical_depth": 0.8,
+        "obliquity_wobble_deg": 3.0, "obliquity_wobble_period_years": 30000.0,
+        "moon_size_earth_moons": 0.8, "year_length_earth_years": 1.5,
+        "solar_multiplier": 1.1,
+    })
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["star_temperature_k"] == 6000.0
+    assert body["moon_count"] == 3
+    assert body["day_length_hours"] == 20.0
+    assert world.star_temperature_k == 6000.0
+    assert world.moon_count == 3
+
+    # Live radius edits rescale the world (#1291); restore Earth radius for checks below.
+    before_radius = world.planet_radius_km
+    resized = client.post("/world/controls", json={"planet_radius_km": 8000.0})
+    assert resized.status_code == 200
+    assert world.planet_radius_km == 8000.0
+    same = client.post("/world/controls", json={"planet_radius_km": before_radius})
+    assert same.status_code == 200
+    assert world.planet_radius_km == before_radius
+
+    # Out-of-range live and generation fields return 400.
+    assert client.post("/world/controls", json={"greenhouse_optical_depth": 3.0}).status_code == 400
+    assert client.post("/world/controls", json={"eccentricity": 0.5}).status_code == 400
+    assert client.post("/world/controls", json={"perihelion_longitude_deg": 400.0}).status_code == 400
+    assert client.post("/world/generate", json={"seed": 12, "eccentricity": 0.5}).status_code == 400
+    assert client.post("/world/generate", json={"seed": 12, "greenhouse_optical_depth": 3.0}).status_code == 400
+    assert client.post("/world/generate", json={"seed": 12, "planet_radius_km": 1000.0}).status_code == 400
+    assert client.post("/world/generate", json={"seed": 12, "surface_gravity_m_s2": 50.0}).status_code == 400
+
+    # Trapped water rejects a live reduction below it.
+    from app.hydroclimate import eustasy
+    for plate in world.plates:
+        plate.set_fields_on_plate(glacier_depth=np.full(plate.node_count(), 200.0))
+    trapped = eustasy.trapped_water_volume_m3(world)
+    assert trapped > 0.0
+    budget = world.ocean_water_volume_m3
+    too_low = client.post("/world/controls", json={"water_inventory_multiplier": 0.0})
+    assert too_low.status_code == 400
+    assert world.ocean_water_volume_m3 == budget
+    assert world.water_inventory_multiplier == 1.5
+
+
+@pytest.mark.usefixtures("climate_on")
+def test_live_orbit_controls_re_solve_climate(client):
+    _post_generate(client, json={
+        "seed": 12, "num_plates": 4, "node_density": 0.5,
+        "climate_density": 0.5, "fluid_density": 0.5,
+        "eccentricity": 0.1, "perihelion_longitude_deg": 90.0,
+    })
+    world = _default_session.world
+    cache_0 = world.climate_cache
+    assert cache_0 is not None and cache_0.forcing is not None
+    assert cache_0.forcing.eccentricity == pytest.approx(0.1)
+    assert cache_0.forcing.perihelion_sin_mean == pytest.approx(1.0)
+
+    resp_lon = client.post("/world/controls", json={"perihelion_longitude_deg": 270.0})
+    assert resp_lon.status_code == 200
+    cache_1 = world.climate_cache
+    assert cache_1 is not None and cache_1 is not cache_0
+    assert cache_1.forcing.perihelion_sin_mean == pytest.approx(-1.0)
+
+    resp_ecc = client.post("/world/controls", json={"eccentricity": 0.2})
+    assert resp_ecc.status_code == 200
+    body = resp_ecc.json()
+    cache_2 = world.climate_cache
+    assert cache_2 is not None and cache_2 is not cache_1
+    assert cache_2.forcing.eccentricity == pytest.approx(0.2)
+    assert body["orbit_mean_flux_factor"] == pytest.approx(1.0 / (1.0 - 0.2**2) ** 0.5)
+
+
+@pytest.mark.usefixtures("climate_on")
+def test_perihelion_change_on_circular_orbit_preserves_cache(client):
+    _post_generate(client, json={
+        "seed": 12, "num_plates": 4, "node_density": 0.5,
+        "climate_density": 0.5, "fluid_density": 0.5,
+    })
+    world = _default_session.world
+    cache_0 = world.climate_cache
+    assert cache_0 is not None and world.eccentricity == 0.0
+    # Moving perihelion alone on a circular orbit stores it without re-solving climate.
+    resp = client.post("/world/controls", json={"perihelion_longitude_deg": 90.0})
+    assert resp.status_code == 200
+    assert world.perihelion_longitude_deg == 90.0
+    assert world.climate_cache is cache_0
+    # Enabling eccentricity applies the stored orientation immediately.
+    resp_ecc = client.post("/world/controls", json={"eccentricity": 0.1})
+    assert resp_ecc.status_code == 200
+    assert world.climate_cache is not None and world.climate_cache is not cache_0
+    assert world.climate_cache.forcing.eccentricity == pytest.approx(0.1)
+    assert world.climate_cache.forcing.perihelion_sin_mean == pytest.approx(1.0)
+
+
+@pytest.mark.usefixtures("climate_on")
+def test_lunar_controls_update_climate_and_reject_invalid_edits_atomically(client):
+    _post_generate(client, json={
+        "seed": 14, "num_plates": 6, "climate_density": 0.5, "fluid_density": 0.5,
+        "moon_distance_km": 768800, "moon_wobble_coupling": 0.5, "obliquity_wobble_deg": 6,
+    })
+    world = _default_session.world
+    state = client.get("/world/controls").json()
+    assert state["moon_distance_km"] == 768800
+    assert state["moon_wobble_coupling"] == 0.5
+    assert state["tidal_index"] == 0.125
+    assert state["tidal_range_m"] == pytest.approx(0.536 / 8, abs=0.001)
+    assert state["effective_obliquity_wobble_deg"] > 6
+    assert state["effective_obliquity_wobble_period_years"] > 41000
+    assert any("proxy" in w for w in state["validity_warnings"])
+
+    _post_step(client, json={"years": 10000.0})
+    for edit in ({"moon_distance_km": 192200}, {"moon_wobble_coupling": 1}):
+        before = world.climate_cache.forcing.effective_axial_tilt_deg
+        response = client.post("/world/controls", json=edit)
+        assert response.status_code == 200
+        state = response.json()
+        assert edit.items() <= state.items()
+        assert state["tidal_index"] == 8
+        assert state["obliquity_wobble_deg"] == 6
+        assert state["effective_obliquity_wobble_deg"] < 6
+        assert state["effective_axial_tilt_deg"] != before
+        assert world.climate_cache.forcing.effective_axial_tilt_deg == state["effective_axial_tilt_deg"]
+
+    cache = world.climate_cache
+    for bad in ({"moon_distance_km": 0}, {"moon_wobble_coupling": 1.1}):
+        assert client.post("/world/controls", json={"moon_count": 0, **bad}).status_code == 400
+        assert client.post("/world/generate", json={"seed": 2, **bad}).status_code == 400
+    assert _default_session.world is world and world.climate_cache is cache
+    assert world.moon_count == 1
+
+
+def test_non_earth_radius_and_gravity_generate_and_invalid_stays_atomic(client):
+    response = _post_generate(client, json={
+        "seed": 12, "num_plates": 6,
+        "planet_radius_km": 8000.0, "surface_gravity_m_s2": 12.0,
+    })
+    assert response.status_code == 200
+    world = _default_session.world
+    assert world.planet_radius_km == 8000.0
+    assert world.surface_gravity_m_s2 == 12.0
+    state = client.get("/world/controls").json()
+    assert state["planet_radius_km"] == 8000.0
+    assert state["surface_gravity_m_s2"] == 12.0
+    # Live radius/gravity edits now rescale in place (#1291).
+    assert client.post("/world/controls", json={"planet_radius_km": 9000.0}).status_code == 200
+    assert world.planet_radius_km == 9000.0
+    assert client.post("/world/controls", json={"surface_gravity_m_s2": 10.0}).status_code == 200
+    assert world.surface_gravity_m_s2 == 10.0
+
+    before_name = _default_session.name
+    before_public = _default_session.is_public
+    rejected = client.post("/world/generate", json={
+        "seed": 12, "planet_radius_km": 1000.0, "name": "Sneaky", "is_public": True,
+    })
+    assert rejected.status_code == 400
+    assert _default_session.name == before_name
+    assert _default_session.is_public == before_public
+    assert not _default_session.operation_busy()
+
+
+def test_generate_dry_world_via_api(client):
+    _post_generate(client, json={
+        "seed": 12, "num_plates": 6, "climate_density": 0.5, "fluid_density": 0.5,
+        "water_inventory_multiplier": 0.0,
+    })
+    world = _default_session.world
+    assert world.ocean_water_volume_m3 == 0.0
+    assert world.water_inventory_multiplier == 0.0
+    state = client.get("/world/controls").json()
+    assert state["ocean_water_volume_m3"] == 0.0
+    assert state["earth_ocean_equivalent"] == 0.0
+
+
+def test_dry_world_sea_level_slider_restores_ocean_and_rejects_large_ratio(client):
+    _post_generate(client, json={
+        "seed": 12, "num_plates": 6, "climate_density": 0.5, "fluid_density": 0.5,
+        "water_inventory_multiplier": 0.0,
+    })
+    world = _default_session.world
+    assert world.ocean_water_volume_m3 == 0.0
+    assert world.hydrology_cache is not None and not world.hydrology_cache.is_ocean.any()
+    response = client.post("/world/controls", json={"sea_level_m": 0.0})
+    assert response.status_code == 200
+    body = response.json()
+    assert world.ocean_water_volume_m3 > 0.0
+    assert body["water_inventory_multiplier"] == pytest.approx(
+        world.ocean_water_volume_m3 / world.reference_water_volume_m3, rel=1e-9
+    )
+    assert world.hydrology_cache.is_ocean.any()
+    assert body["liquid_ocean_water_volume_m3"] > 0.0
+    # A sea level requiring more than the supported 5x multiplier is rejected.
+    budget_before = world.ocean_water_volume_m3
+    too_high = client.post("/world/controls", json={"sea_level_m": 100000.0})
+    assert too_high.status_code == 400
+    assert world.ocean_water_volume_m3 == budget_before
+
+
+@pytest.mark.usefixtures("climate_on")
+def test_same_value_water_control_post_preserves_lagged_rain(client):
+    _post_generate(client, json={
+        "seed": 14, "num_plates": 6, "climate_density": 0.5, "fluid_density": 0.5,
+    })
+    _post_step(client, json={"years": 10_000.0})
+    world = _default_session.world
+    assert world.climate_cache is not None
+    old_history = world.climate_cache.moisture_history
+    assert old_history is not None
+    response = client.post("/world/controls", json={
+        "water_inventory_multiplier": world.water_inventory_multiplier,
+        "star_temperature_k": 5600.0,
+    })
+    assert response.status_code == 200
+    assert world.climate_cache is not None
+    new_history = world.climate_cache.moisture_history
+    assert new_history is not None
+    np.testing.assert_array_equal(new_history.lagged_rain_mm, old_history.lagged_rain_mm)
+
+
+def test_queued_planet_controls_reject_world_dependent_invalid_edits(client):
+    _post_generate(client, json={"seed": 12, "num_plates": 6, "climate_density": 0.5, "fluid_density": 0.5})
+    world = _default_session.world
+    _default_session.set_controls_snapshot(main._controls_state(world))
+    _default_session._accepting_pending_controls = True
+
+    class ActiveJob:
+        def is_active(self):
+            return True
+
+    _default_session.animation_job = ActiveJob()
+    try:
+        rejected_radius = client.post("/world/controls", json={"planet_radius_km": 1000.0})
+        assert rejected_radius.status_code == 400
+        for plate in world.plates:
+            plate.set_fields_on_plate(glacier_depth=np.full(plate.node_count(), 200.0))
+        _default_session.set_controls_snapshot(main._controls_state(world))
+        rejected_water = client.post("/world/controls", json={"water_inventory_multiplier": 0.0})
+        assert rejected_water.status_code == 400
+        assert _default_session.get_pending_controls() == {}
+        valid = client.post("/world/controls", json={"star_temperature_k": 5600.0})
+        assert valid.status_code == 200
+        assert valid.json()["pending"] is True
+        assert _default_session.get_pending_controls()["star_temperature_k"] == 5600.0
+    finally:
+        _default_session.animation_job = None
+        _default_session._accepting_pending_controls = False
+        _default_session.clear_pending_controls()
+
+
+def test_rejected_mixed_controls_request_leaves_world_untouched(client):
+    _post_generate(client, json={"seed": 12, "num_plates": 6, "climate_density": 0.5, "fluid_density": 0.5})
+    world = _default_session.world
+    before_star = world.star_temperature_k
+    before_multiplier = world.water_inventory_multiplier
+    before_budget = world.ocean_water_volume_m3
+    before_sea = world.sea_level_m
+    before_cache = world.climate_cache
+    before_mask = world.hydrology_cache.is_ocean.copy()
+    before_revision = _default_session.feed.revision()
+    rejected = client.post("/world/controls", json={
+        "star_temperature_k": 5600.0,
+        "water_inventory_multiplier": 1.5,
+        "sea_level_m": 100000.0,
+    })
+    assert rejected.status_code == 400
+    assert world.star_temperature_k == before_star
+    assert world.water_inventory_multiplier == before_multiplier
+    assert world.ocean_water_volume_m3 == before_budget
+    assert world.sea_level_m == before_sea
+    assert world.climate_cache is before_cache
+    np.testing.assert_array_equal(world.hydrology_cache.is_ocean, before_mask)
+    assert _default_session.feed.revision() == before_revision
+
+
+def test_queued_water_control_rejection_is_surfaced_not_silent(client):
+    from app.hydroclimate import eustasy
+
+    _post_generate(client, json={"seed": 12, "num_plates": 6, "climate_density": 0.5, "fluid_density": 0.5})
+    world = _default_session.world
+    _default_session.set_controls_snapshot(main._controls_state(world))
+    _default_session._accepting_pending_controls = True
+
+    class ActiveJob:
+        def is_active(self):
+            return True
+
+    _default_session.animation_job = ActiveJob()
+    try:
+        queued = client.post("/world/controls", json={"water_inventory_multiplier": 0.5})
+        assert queued.status_code == 200 and queued.json()["pending"] is True
+        # The trapped store grows before the queued edit drains at the frame boundary.
+        for plate in world.plates:
+            plate.set_fields_on_plate(glacier_depth=np.full(plate.node_count(), 10_000.0))
+        assert eustasy.trapped_water_volume_m3(world) > 0.0
+        before_budget = world.ocean_water_volume_m3
+        before_multiplier = world.water_inventory_multiplier
+        assert main._apply_pending_controls_locked(_default_session, world, close_queue=True) is False
+        assert world.ocean_water_volume_m3 == before_budget
+        assert world.water_inventory_multiplier == before_multiplier
+        assert "trapped" in (_default_session.get_last_controls_error() or "")
+        state = client.get("/world/controls").json()
+        assert "trapped" in state["controls_error"]
+        # The rejection is surfaced once; later reads and steps do not re-show it.
+        assert "controls_error" not in client.get("/world/controls").json()
+    finally:
+        _default_session.animation_job = None
+        _default_session._accepting_pending_controls = False
+        _default_session.clear_pending_controls()
+        _default_session.set_last_controls_error(None)
+
+
+def test_queued_mixed_water_and_sea_level_uses_level_precedence(client):
+    from app.hydroclimate import eustasy
+
+    _post_generate(client, json={"seed": 12, "num_plates": 6, "climate_density": 0.5, "fluid_density": 0.5})
+    world = _default_session.world
+    for plate in world.plates:
+        plate.set_fields_on_plate(glacier_depth=np.full(plate.node_count(), 200.0))
+    assert eustasy.trapped_water_volume_m3(world) > 0.0
+    sea = world.sea_level_m
+    _default_session.set_controls_snapshot(main._controls_state(world))
+    _default_session._accepting_pending_controls = True
+
+    class ActiveJob:
+        def is_active(self):
+            return True
+
+    _default_session.animation_job = ActiveJob()
+    try:
+        queued = client.post("/world/controls", json={
+            "water_inventory_multiplier": 0.0, "sea_level_m": sea,
+        })
+        assert queued.status_code == 200 and queued.json()["pending"] is True
+        assert main._apply_pending_controls_locked(_default_session, world, close_queue=True) is True
+        assert _default_session.get_last_controls_error() is None
+        assert world.ocean_water_volume_m3 > eustasy.trapped_water_volume_m3(world)
+        assert world.water_inventory_multiplier > 0.0
+    finally:
+        _default_session.animation_job = None
+        _default_session._accepting_pending_controls = False
+        _default_session.clear_pending_controls()
+        _default_session.set_last_controls_error(None)
+
+
+def test_combined_water_and_sea_level_controls_are_atomic_and_level_authoritative(client):
+    _post_generate(client, json={"seed": 12, "num_plates": 6, "climate_density": 0.5, "fluid_density": 0.5})
+    world = _default_session.world
+    sea = world.sea_level_m
+    response = client.post("/world/controls", json={
+        "water_inventory_multiplier": 0.0,
+        "sea_level_m": sea,
+        "atmosphere_pressure_bar": 0.5,
+    })
+    assert response.status_code == 200
+    body = response.json()
+    assert world.atmosphere_pressure_bar == 0.5
+    assert world.ocean_water_volume_m3 > 0.0
+    assert body["water_inventory_multiplier"] == pytest.approx(
+        world.ocean_water_volume_m3 / world.reference_water_volume_m3, rel=1e-9
+    )
+    assert world.hydrology_cache is not None and world.hydrology_cache.is_ocean.any()
+
+
+def test_legacy_negative_solar_save_clamps_to_supported_range():
+    from app import persistence
+    from app import world as world_mod
+
+    world = world_mod.generate_world(seed=12, num_plates=6, node_density=0.3, climate_density=0.3, fluid_density=0.3)
+    world.solar_multiplier = -0.5
+    world.climate_cache = None
+    loaded = persistence.load_world_bytes(persistence.save_world_bytes(world))
+    assert loaded.solar_multiplier == 0.25
+    assert loaded.climate_cache is None or loaded.climate_cache.forcing is not None
+
+
+
+# --- Climate availability (GitHub #1295) -------------------------------------------------------
+
+
+@pytest.fixture
+def climate_off_world(client, request):
+    request.getfixturevalue("climate_on")
+    """A generated world whose climate was solved while on, then turned off through Controls and
+    stepped with plates moving: its cached climate describes an earlier geometry."""
+    _post_generate(client, json={"seed": 12, "num_plates": 8})
+    assert client.post("/world/controls", json={"simulate_climate_biomes": False}).status_code == 200
+    resp = _post_step(client, json={"years": 1_000_000.0})
+    assert resp.status_code == 200
+    return client
+
+
+def _is_climate_unavailable(resp, availability="off"):
+    detail = resp.json()["detail"]
+    return resp.status_code == 409 and detail["code"] == "climate_unavailable" and detail["availability"] == availability and detail["message"]
+
+
+@pytest.mark.usefixtures("climate_on")
+def test_summary_reports_climate_availability(client):
+    summary = _post_generate(client, json={"seed": 12, "num_plates": 8}).json()
+    assert summary["climate_availability"] == "available"
+    client.post("/world/controls", json={"simulate_climate_biomes": False})
+    assert client.get("/world/summary").json()["climate_availability"] == "off"
+
+
+def test_climate_views_are_refused_with_a_reason_once_climate_is_off(climate_off_world):
+    client = climate_off_world
+    for view in ("temperature", "humidity", "precipitation", "wind", "oceanCurrents",
+                 "temperatureLayer", "windLayer", "oceanCurrentsLayer"):
+        resp = client.get("/world/render", params={"view": view, "width": 120, "height": 70})
+        assert _is_climate_unavailable(resp), view
+    for field in ("biome", "combined"):
+        assert _is_climate_unavailable(client.get("/world/globe", params={"field": field}))
+    assert _is_climate_unavailable(client.post("/world/export_hexgrid", json={"frequency": geodesic.FREQUENCY_CHOICES[0]}))
+
+
+def test_a_climate_recording_is_refused_before_anything_is_reserved_once_climate_is_off(climate_off_world):
+    client = climate_off_world
+    refused = client.post("/world/animate", json={"step_years": 1_000_000, "num_frames": 2, "view": "temperature"})
+    assert _is_climate_unavailable(refused)
+    # Nothing was reserved: a terrain recording starts straight away.
+    assert client.post("/world/animate", json={"step_years": 1_000_000, "num_frames": 2, "view": "plates"}).status_code == 200
+
+
+def test_terrain_views_still_render_once_climate_is_off(climate_off_world):
+    client = climate_off_world
+    for view in ("plates", "resources", "soilQuality", "plateBoundariesLayer"):
+        resp = client.get("/world/render", params={"view": view, "width": 120, "height": 70})
+        assert resp.status_code == 200, view
+    assert client.get("/world/globe", params={"field": "elevation"}).status_code == 200
+    assert client.get("/world/map-layers", params={"layers": "plateMotion"}).status_code == 200
+
+
+def test_a_mixed_map_layer_request_is_refused_whole(climate_off_world):
+    resp = climate_off_world.get("/world/map-layers", params={"layers": "plateMotion,temperatureLayer"})
+    assert _is_climate_unavailable(resp)
+
+
+def test_sample_at_keeps_the_terrain_and_nulls_the_climate_once_climate_is_off(climate_off_world):
+    body = climate_off_world.get("/world/sample_at", params={"lat_deg": 10, "lon_deg": 20}).json()
+    assert body["climate_availability"] == "off"
+    for name in ("biome_id", "biome", "surface_climate", "temperature_c", "precipitation_mm", "sea_ice_state", "sea_ice_fraction"):
+        assert body[name] is None, name
+    assert math.isfinite(body["elevation_m"]) and math.isfinite(body["bed_elevation_m"])
+    assert isinstance(body["is_ocean"], bool)
+
+
+def test_stats_stay_available_with_partial_metrics_once_climate_is_off(climate_off_world):
+    stats = climate_off_world.get("/world/stats").json()
+    assert stats["land_fraction"] is None
+
+
+def test_no_climate_is_solved_to_answer_a_read_with_climate_off(climate_off_world, monkeypatch):
+    from app.hydroclimate import climate
+
+    def solved(*_args, **_kwargs):
+        raise AssertionError("a read solved the climate")
+
+    monkeypatch.setattr(climate, "compute_climate", solved)
+    client = climate_off_world
+    client.get("/world/sample_at", params={"lat_deg": 0, "lon_deg": 0})
+    client.get("/world/render", params={"view": "plates", "width": 120, "height": 70})
+    client.get("/world/render", params={"view": "resources", "width": 120, "height": 70})
+    client.get("/world/stats")
+    client.get("/world/rivers")
+
+
+def test_drawn_water_follows_the_current_routing_only(climate_off_world):
+    """The routing was solved before the plates moved: no river, lake or coastline from it."""
+    body = climate_off_world.get("/world/rivers").json()
+    assert body["rivers"] == []
+    assert body["coastline_segments"] == []
+    assert body["map_rivers"]["segments"] == []
+    assert climate_off_world.get("/world/lakes").json()["lakes"] == []
+
+
+@pytest.fixture
+def _isolated_session():
+    session = main._registry.create(enforce_limit=False)
+    try:
+        yield session
+    finally:
+        main._registry.remove(session.world_id)
+
+
+def test_generate_rejects_invalid_composition_before_renaming_or_publishing(_isolated_session):
+    session = _isolated_session
+    orig_name = session.name
+    orig_public = session.is_public
+    req = main.GenerateRequest(
+        seed=11,
+        atmosphere_mode="composition",
+        co2_ppm=10000.0,
+        background_pressure_bar=9.95,
+        name="renamed-should-not-apply",
+        is_public=True,
+    )
+    with pytest.raises(main.HTTPException) as exc:
+        main.generate(session.world_id, req)
+    assert exc.value.status_code == 400
+    assert session.name == orig_name
+    assert session.is_public == orig_public
+
+
+def test_pending_controls_response_nulls_all_stale_diagnostics():
+    base = {
+        "atmosphere_mode": "manual",
+        "atmosphere_pressure_bar": 1.01325,
+        "greenhouse_optical_depth": 0.62,
+        "radiative_factor": 1.0,
+        "year_length_earth_years": 1.0,
+        "year_length_days": 365.25,
+        "ocean_water_volume_m3": 1.3324e18,
+        "earth_ocean_equivalent": 1.0,
+    }
+    resp = main._pending_controls_response(base, {"year_length_earth_years": 2.0}, None)
+    assert resp["pending"] is True
+    assert resp["diagnostics_pending"] is True
+    assert resp["year_length_earth_years"] == 2.0
+    assert resp["year_length_days"] is None
+    assert resp["ocean_water_volume_m3"] is None
+    assert resp["earth_ocean_equivalent"] is None
+    assert resp["radiative_factor"] is None
+
+
+def test_controls_reject_mixed_keys_and_reset_restores_earth():
+    from app import planet
+    from app.world import World
+
+    w = World(seed=3)
+    w.atmosphere_mode = "composition"
+    w.co2_ppm = 800.0
+    w.background_pressure_bar = 1.0
+    w.atmosphere_pressure_bar = 2.0
+    w.greenhouse_optical_depth = 1.2
+    req = main.ControlsRequest(atmosphere_pressure_bar=1.5, co2_ppm=600.0)
+    with pytest.raises(main.HTTPException) as exc:
+        main._validate_controls_apply(w, req)
+    assert exc.value.status_code == 400
+    reset_req = main.ControlsRequest(reset_atmosphere_to_earth=True)
+    main._validate_controls_apply(w, reset_req)
+    main._apply_planet_controls(w, reset_req)
+    assert w.atmosphere_mode == "manual"
+    assert w.atmosphere_pressure_bar == planet.EARTH_ATMOSPHERE_PRESSURE_BAR
+    assert w.greenhouse_optical_depth == planet.GREENHOUSE_OPTICAL_DEPTH_EARTH
+    assert w.co2_ppm == planet.EARTH_CO2_PPM
+    assert w.background_pressure_bar == planet.EARTH_BACKGROUND_PRESSURE_BAR
+
+
+def test_queued_reset_with_followup_manual_edit_applies_atomically(_isolated_session):
+    from app import planet
+    from app.world import World
+
+    session = _isolated_session
+    w = World(seed=3)
+    w.atmosphere_mode = "composition"
+    w.co2_ppm = 1000.0
+    w.background_pressure_bar = 1.0
+    session.set_controls_snapshot(main.planet_controls_state(w))
+    session._accepting_pending_controls = True
+    session.try_queue_pending_controls({"reset_atmosphere_to_earth": True})
+    session.try_queue_pending_controls({"atmosphere_pressure_bar": 1.5})
+    assert main._apply_pending_controls_locked(session, w) is True
+    assert w.atmosphere_mode == "manual"
+    assert w.atmosphere_pressure_bar == 1.5
+    assert w.greenhouse_optical_depth == planet.GREENHOUSE_OPTICAL_DEPTH_EARTH
+    assert w.co2_ppm == planet.EARTH_CO2_PPM
+    assert w.background_pressure_bar == planet.EARTH_BACKGROUND_PRESSURE_BAR
+
+
+def test_equivalent_atmosphere_switch_and_inactive_albedo_do_not_resolve_climate(monkeypatch, _isolated_session):
+    from app.hydroclimate import climate
+    from app.world import World
+
+    session = _isolated_session
+    w = World(seed=3)
+    w.simulate_climate_biomes = True
+    monkeypatch.setattr(climate, "climate_availability", lambda _w: "available")
+    calls = []
+    monkeypatch.setattr(climate, "compute_climate", lambda *a, **kw: calls.append(1))
+    monkeypatch.setattr(climate, "publish_climate", lambda *a, **kw: None)
+
+    main._apply_controls_locked(session, w, main.ControlsRequest(atmosphere_mode="composition"), {})
+    assert calls == []
+    # Under convention 3 (#1286 M4), snow/ice albedos each trigger one climate refresh when changed.
+    main._apply_controls_locked(session, w, main.ControlsRequest(snow_albedo_short=0.4), {})
+    assert len(calls) == 1
+    main._apply_controls_locked(session, w, main.ControlsRequest(snow_albedo_short=0.4), {})
+    assert len(calls) == 1
+    main._apply_controls_locked(session, w, main.ControlsRequest(ice_albedo_short=0.4), {})
+    assert len(calls) == 2
+    main._apply_controls_locked(session, w, main.ControlsRequest(ground_albedo_short=0.4), {})
+    assert len(calls) == 3
+
+
+def test_failed_mixed_batch_rolls_back_non_forcing_controls(monkeypatch, _isolated_session):
+    from app.hydroclimate import climate
+    from app.world import World
+
+    session = _isolated_session
+    w = World(seed=3)
+    w.simulate_climate_biomes = True
+    w.simulate_glacier_march = True
+    w.ice_albedo_short = 0.55
+    monkeypatch.setattr(climate, "climate_availability", lambda _w: "available")
+
+    def _boom(*_a, **_kw):
+        raise RuntimeError("climate solve boom")
+
+    monkeypatch.setattr(climate, "compute_climate", _boom)
+    with pytest.raises(RuntimeError, match="climate solve boom"):
+        main._apply_controls_locked(
+            session,
+            w,
+            main.ControlsRequest(ice_albedo_short=0.4, simulate_glacier_march=False),
+            {},
+        )
+    assert w.ice_albedo_short == 0.55
+    assert w.simulate_glacier_march is True
+
+
+def test_failed_mixed_batch_removes_newly_materialized_class_defaults(monkeypatch, _isolated_session):
+    from app.hydroclimate import climate
+    from app.world import World
+
+    session = _isolated_session
+    w = World(seed=3)
+    w.simulate_climate_biomes = True
+    w.ice_albedo_short = 0.55
+    # Simulate an older save where class-default attributes are absent from __dict__.
+    for attr in ("groundwater_reach_km", "lake_sediment_capture"):
+        if attr in vars(w):
+            delattr(w, attr)
+    monkeypatch.setattr(climate, "climate_availability", lambda _w: "available")
+    monkeypatch.setattr(climate, "compute_climate", lambda *_a, **_kw: (_ for _ in ()).throw(RuntimeError("boom")))
+    with pytest.raises(RuntimeError, match="boom"):
+        main._apply_controls_locked(
+            session,
+            w,
+            main.ControlsRequest(ice_albedo_short=0.4, groundwater_reach_km=55.0, lake_sediment_capture=True),
+            {},
+        )
+    assert w.ice_albedo_short == 0.55
+    assert "groundwater_reach_km" not in vars(w)
+    assert "lake_sediment_capture" not in vars(w)
+
+
+def test_failed_climate_solve_rolls_back_atmosphere_and_cache(monkeypatch, _isolated_session):
+    from app.hydroclimate import climate
+    from app.world import World
+
+    session = _isolated_session
+    w = World(seed=3)
+    w.simulate_climate_biomes = True
+    sentinel_cache = object()
+    w.climate_cache = sentinel_cache
+    w.climate_cache_step = 2
+    monkeypatch.setattr(climate, "climate_availability", lambda _w: "available")
+
+    def boom(*_a, **_kw):
+        raise RuntimeError("solve failed")
+
+    monkeypatch.setattr(climate, "compute_climate", boom)
+    with pytest.raises(RuntimeError, match="solve failed"):
+        main._apply_controls_locked(
+            session, w,
+            main.ControlsRequest(atmosphere_mode="composition", co2_ppm=800.0), {},
+        )
+    assert w.atmosphere_mode == "manual"
+    assert w.co2_ppm == 400.0
+    assert w.climate_cache is sentinel_cache
+    assert w.climate_cache_step == 2
+
+
+def test_failed_solve_after_a_mixed_geometry_edit_restores_the_plates(monkeypatch):
+    # A gravity edit rewrites plates and caches before the climate solve (#1291, #1287).
+    from types import SimpleNamespace
+
+    from app.hydroclimate import climate
+    from app.world import generate_world
+
+    world = generate_world(
+        seed=1, num_plates=6, node_density=0.3, climate_density=0.5, fluid_density=0.3,
+        cratons_first=False,
+    )
+    world.simulate_climate_biomes = True
+    climate.publish_climate(world, climate.compute_climate(world, *climate.grid_dimensions(0.5)))
+    assert climate.climate_availability(world) == "available"
+    world.hydrology_cache = SimpleNamespace()  # Only its identity matters here.
+    fill = world.partial_ocean_fill = {}  # Identity only; an empty fill holds no water.
+    before = (world.climate_cache, world.hydrology_cache, world.surface_gravity_m_s2)
+    gravities = [plate.surface_gravity_m_s2 for plate in world.plates]
+
+    def fail(*_args, **_kwargs):
+        raise RuntimeError("forced solve failure")
+
+    monkeypatch.setattr(climate, "compute_climate", fail)
+    water = (world.ocean_water_volume_m3, world.sea_level_m)
+
+    req = main.ControlsRequest(
+        surface_gravity_m_s2=6.0, atmosphere_pressure_bar=10.0, sea_level_m=-10.0,
+    )
+
+    def reject(target, _level):
+        # Passes preflight, then fails after the gravity and pressure edits have landed.
+        assert (target.surface_gravity_m_s2, target.atmosphere_pressure_bar) == (6.0, 10.0)
+        raise ValueError("rejected after geometry")
+
+    with monkeypatch.context() as patched:
+        patched.setattr(main.eustasy, "set_sea_level_via_water_budget", reject)
+        with pytest.raises(main.HTTPException, match="rejected after geometry"):
+            main._apply_controls_locked(SimpleNamespace(), world, req, {})
+    assert (world.surface_gravity_m_s2, world.atmosphere_pressure_bar) == (before[2], 1.01325)
+    assert [plate.surface_gravity_m_s2 for plate in world.plates] == gravities
+    assert world.climate_cache is before[0] and world.hydrology_cache is before[1]
+
+    with pytest.raises(RuntimeError, match="forced solve failure"):
+        main._apply_controls_locked(SimpleNamespace(), world, req, {})
+    assert world.partial_ocean_fill is fill
+    assert (world.ocean_water_volume_m3, world.sea_level_m) == water
+    assert world.climate_cache is before[0] and world.hydrology_cache is before[1]
+    assert world.surface_gravity_m_s2 == before[2]
+    assert [plate.surface_gravity_m_s2 for plate in world.plates] == gravities
+    assert world.atmosphere_pressure_bar == 1.01325
+
+
+def test_failed_gravity_control_restores_hydrology_with_hillshade(monkeypatch, _isolated_session):
+    from app.hydroclimate import climate
+
+    hydro = SimpleNamespace(is_ocean=np.array([True]))
+    world = main.World(seed=1, plates=[], simulate_climate_biomes=True, hydrology_cache=hydro)
+    shade = ("kdtree", world.planet_radius_km * 1000., np.ones(1))
+    world.node_hillshade_cache = shade
+    monkeypatch.setattr(climate, "climate_availability", lambda _: "available")
+
+    def fail(*args, **kwargs):
+        assert world.hydrology_cache is world.node_hillshade_cache is None
+        raise RuntimeError("solve failed")
+
+    monkeypatch.setattr(climate, "compute_climate", fail)
+    with pytest.raises(RuntimeError, match="solve failed"):
+        main._apply_controls_locked(_isolated_session, world, main.ControlsRequest(surface_gravity_m_s2=8.), {})
+    assert world.node_hillshade_cache is shade
+    assert world.hydrology_cache is hydro

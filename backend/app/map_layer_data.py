@@ -10,9 +10,11 @@ from __future__ import annotations
 
 import base64
 
+from . import compute_threads
+
 import numpy as np
 
-from . import geometry, map_overlays, mantle, render_image
+from . import geometry, map_overlays, mantle, planet, render_image
 from .world import World
 
 PLATE_MOTION_LAYER = "plateMotion"
@@ -37,11 +39,14 @@ PLATE_MOTION_RGB = (255, 214, 92)
 _PLATE_MOTION_POINTS = 7
 
 
+@compute_threads.bounded
 def layer_data(world: World, layers: set[str]) -> dict:
     """JSON-serialisable data for each requested layer of `LAYERS`, keyed by layer name."""
     unknown = layers.difference(LAYERS)
     if unknown:
         raise ValueError(f"unknown map layers {sorted(unknown)}; choices are {LAYERS}")
+    # The whole request first: a mixed one never returns the layers that could be drawn.
+    map_overlays.require_climate_for(world, layers)
     out: dict = {}
     for layer in LAYERS:
         if layer not in layers:
@@ -117,18 +122,18 @@ def _lattice(count: int) -> np.ndarray:
 def _plate_motion_data(world: World) -> dict:
     """One arrow per lattice point, along the velocity (omega x r) of the plate that owns the
     nearest node, centred on the point, with length proportional to speed."""
-    node_cloud = render_image._node_cloud_and_tree(world)
+    node_cloud = render_image._sampled_cloud(world)
     if node_cloud is None:
         return {"arrows": [], "swells": []}
-    _points, _elevation, owner, tree = node_cloud
+    _points, _elevation, owner, sampler = node_cloud
     seeds = _lattice(PLATE_MOTION_SEEDS)
-    _, nearest = tree.query(seeds)
+    nearest = sampler.indices(seeds)
     omegas = {p.plate_id: np.asarray(p.omega, dtype=float) for p in world.plates}
     arrows = []
     for seed, plate_id in zip(seeds, np.asarray(owner)[nearest]):
         velocity = np.cross(omegas[int(plate_id)], seed)
         rate = float(np.linalg.norm(velocity))
-        speed = mantle.rad_per_yr_to_cm_per_yr(rate)
+        speed = mantle.rad_per_yr_to_cm_per_yr(rate, planet.radius_km(world))
         if speed < PLATE_MOTION_MIN_CM_YR:
             continue
         direction = velocity / rate

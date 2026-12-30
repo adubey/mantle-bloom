@@ -2,7 +2,8 @@
 """Coordinate independent multi-agent PR reviews across open windows or CLIs (#829, #1140).
 
 An author agent requests two (or more) independent reviews on a PR, specifying each
-reviewer's agent (`antigravity`, `claude`, `codex`, `muse`), model, and reasoning level.
+reviewer's agent (`antigravity`, `claude`, `codex`, `deepseek`), model, and reasoning level.
+`deepseek` runs DeepSeek through the OpenCode CLI (`opencode run`).
 Headless CLI spawning in detached worktrees is the default; pass `--no-spawn` to use
 already-open windows (`listen` or `claim`) instead.
 
@@ -54,24 +55,29 @@ AGENT_ALIASES = {
     "claude": "claude",
     "claude-code": "claude",
     "codex": "codex",
-    "muse": "muse",
-    "muse-code": "muse",
+    "deepseek": "deepseek",
+    "deepinfra": "deepseek",
+    "opencode": "deepseek",
 }
 
 MODEL_TIERS: dict[str, dict[str, str]] = {
     "standard": {
         "antigravity": "gemini-4-hydrogen-medium",
         "codex": "gpt-6-luna",
-        "claude": "sonnet",
-        "muse": "muse-wonder-1.0",
+        "claude": "claude-sonnet-5-6",
+        "deepseek": "deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1214",
     },
     "advanced": {
         "antigravity": "gemini-4-neon-high",
-        "codex": "gpt-6.2-sol",
-        "claude": "opus",
-        "muse": "muse-wonder-1.0",
+        "codex": "gpt-6.3-astra",
+        "claude": "claude-opus-5-6",
+        "deepseek": "deepinfra/deepseek-ai/DeepSeek-V4-Pro-0813",
     },
 }
+
+DEEPSEEK_TIER_MODELS = tuple(
+    dict.fromkeys(MODEL_TIERS[tier]["deepseek"] for tier in MODEL_TIERS)
+)
 
 HEADER_RE = re.compile(
     r"^##\s+(?:Peer\s+Review|Code\s+review)\s*(?:—|--|-|:|\()\s*([a-zA-Z0-9_-]+)",
@@ -423,6 +429,22 @@ _FOCUS_CHECKLISTS: dict[str, tuple[str, ...]] = {
 }
 
 
+_BLOCKING_CLASSIFICATION: tuple[str, ...] = (
+    "   Classify every finding yourself, so the author need not guess. Start the review with",
+    "   `**Verdict: Approve**`, `**Verdict: Approve with notes**` or `**Verdict: Request changes**`,",
+    "   and label each finding `[blocking]` or `[non-blocking]`. A finding is blocking if it is a",
+    "   correctness, conservation, units or save-compatibility bug; a deviation from the issue's",
+    "   acceptance criteria or the plan; missing tests for new behaviour (or tests that pass without",
+    "   the fix); a broken quality gate; or something you believe must be fixed before merge.",
+    "   Style, naming, optional suggestions and speculation are non-blocking. Give each blocking",
+    "   finding a file and line (or command) and a concrete failure scenario. Say \"Request",
+    "   changes\" if and only if at least one finding is blocking.",
+)
+# The classification is for reviews of code and diagnostics; plan, issue and RFC reviews judge
+# soundness and readiness, which their own checklists describe.
+_CLASSIFIED_FOCUSES = ("code", "eval")
+
+
 def format_review_brief(
     req: ReviewRequest, slot: ReviewSlot, output_path: Path | None = None
 ) -> str:
@@ -460,12 +482,13 @@ def format_review_brief(
         *step1,
         "   Do not read or rely on other peer review comments posted after this request.",
         *step2,
+        *(_BLOCKING_CLASSIFICATION if req.focus in _CLASSIFIED_FOCUSES else ()),
         f"{comment_inst} beginning with these exact two lines:",
         f"   {header.splitlines()[0]}",
         f"   {header.splitlines()[1]}",
         "4. Notify the author agent by marking your slot complete:",
         f"   python3 bin/peer_review.py complete {flag} {req.pr} --slot {slot.slot} "
-        '--url "<comment-url>" --summary "<one-line verdict>"',
+        '--url "<comment-url>" --summary "<verdict and the number of blocking findings>"',
     ]
     if out is not None:
         fallback_cmd = "gh issue comment" if req.target_kind == "issue" else "gh pr comment"
@@ -1129,14 +1152,25 @@ def _build_claude_command(
     return cmd
 
 
-def _build_muse_command(slot: ReviewSlot, worktree: Path, prompt: str) -> list[str]:
-    cmd = [resolve_binary("muse"), "exec", "--workspace", str(worktree)]
-    if slot.model != "default":
-        cmd.extend(["--model", slot.model])
-    if slot.reasoning != "default":
-        cmd.extend(["--reasoning-effort", slot.reasoning])
-    # Load AGENTS.md/skills and run non-interactively without blocking on approval/user-input prompts (#1140).
-    cmd.extend(["--trust-workspace", "--approval-mode", "never", "--disable-request-user-input", "--json"])
+def _build_deepseek_command(slot: ReviewSlot, prompt: str) -> list[str]:
+    # DeepSeek models are served through DeepInfra via OpenCode. `--auto` lets a headless reviewer run the
+    # brief's git/gh commands without an approval prompt, but unlike Codex's sandbox it can also act outside
+    # the review tree; the skill warns to use it only on trusted PRs. `--archived` keeps sessions out of the list.
+    model = MODEL_TIERS["standard"]["deepseek"] if slot.model == "default" else slot.model
+    if slot.reasoning != "default" and "#" not in model:
+        model = f"{model}#{slot.reasoning}"
+    cmd = [
+        resolve_binary("opencode"),
+        "run",
+        "--model",
+        model,
+        "--agent",
+        "build",
+        "--format",
+        "json",
+        "--auto",
+        "--archived",
+    ]
     cmd.append(prompt)
     return cmd
 
@@ -1170,8 +1204,8 @@ def build_cli_command(
         return _build_codex_command(slot, worktree, writable, prompt)
     if slot.agent == "claude":
         return _build_claude_command(slot, writable, output_path, prompt)
-    if slot.agent == "muse":
-        return _build_muse_command(slot, worktree, prompt)
+    if slot.agent == "deepseek":
+        return _build_deepseek_command(slot, prompt)
     if slot.agent == "antigravity":
         return _build_agy_command(slot, writable, prompt)
     raise ValueError(
@@ -1510,11 +1544,40 @@ def run_doctor(
     lines: list[str] = []
     ok = True
     lines.append("Reviewer CLI binaries:")
-    for agent, binary in (("claude", "claude"), ("codex", "codex"), ("muse", "muse"), ("antigravity", "agy")):
+    resolved_binaries: dict[str, str] = {}
+    for agent, binary in (
+        ("claude", "claude"),
+        ("codex", "codex"),
+        ("deepseek", "opencode"),
+        ("antigravity", "agy"),
+    ):
         resolved = which_fn(binary)
         found = resolved != binary or shutil.which(binary) is not None
+        resolved_binaries[binary] = resolved if found else ""
         status = f"ok ({resolved})" if found else "missing"
         lines.append(f"  - {agent}: {status}")
+
+    opencode_bin = resolved_binaries.get("opencode")
+    if opencode_bin:
+        models_proc = run_fn([opencode_bin, "models"], capture_output=True, text=True, check=False)
+        if models_proc.returncode == 0:
+            available = {line.strip() for line in models_proc.stdout.splitlines() if line.strip()}
+            missing = [model for model in DEEPSEEK_TIER_MODELS if model not in available]
+            if missing:
+                ok = False
+                lines.append(f"DeepSeek/DeepInfra models: FAILED (missing {', '.join(missing)})")
+            else:
+                lines.append(
+                    f"DeepSeek/DeepInfra models: ok "
+                    f"({len(DEEPSEEK_TIER_MODELS)} configured models available)"
+                )
+        else:
+            ok = False
+            detail = (models_proc.stderr or models_proc.stdout).strip().splitlines()
+            msg = detail[0] if detail else "opencode models failed"
+            lines.append(f"DeepSeek/DeepInfra models: FAILED ({msg})")
+    else:
+        lines.append("DeepSeek/DeepInfra models: skipped (opencode binary missing)")
 
     gh_proc = run_fn(["gh", "auth", "status"], capture_output=True, text=True, check=False)
     if gh_proc.returncode == 0:
@@ -1845,7 +1908,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
 
     p_listen = sub.add_parser("listen", help="Wait in standby for a review slot for an agent")
-    p_listen.add_argument("--agent", required=True, help="Agent name (antigravity, claude, codex, muse)")
+    p_listen.add_argument(
+        "--agent", required=True, help="Agent name (antigravity, claude, codex, deepseek)"
+    )
     p_listen.add_argument("--model", default="", help="Override model active in this window")
     p_listen.add_argument("--reasoning", default="", help="Override reasoning level active in this window")
     p_listen.add_argument("--timeout", type=float, default=3600.0, help="Seconds to wait")

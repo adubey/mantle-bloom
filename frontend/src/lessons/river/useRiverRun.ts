@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { API_BASE } from "../../api";
 import { t } from "../i18n";
+import { warmInOrder } from "../warmUp";
 import type { RiverRun } from "./riverModel";
 
 export interface RiverApi {
@@ -115,18 +116,9 @@ export function useRiverRun(api: RiverApi = riverApi, warm: number[] = WARM_CHAN
   // The warm-up, one run after another so the server is not asked for them all at once.
   useEffect(() => {
     let live = true;
-    void (async () => {
-      for (const value of warm) {
-        if (!live || !alive.current) return;
-        if (known.current[value] !== undefined) continue;
-        try {
-          await load(value);
-        } catch (err) {
-          if (live && alive.current) setError(String(err));
-          return;
-        }
-      }
-    })();
+    void warmInOrder(warm, () => !live || !alive.current, (value) => known.current[value] !== undefined, load).then((failed) => {
+      if (failed && live && alive.current) setError(String(failed.error));
+    });
     return () => {
       live = false;
     };

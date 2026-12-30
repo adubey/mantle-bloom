@@ -8,8 +8,9 @@ Rows run south to north, columns west to east. Anything leaving the map is gone.
 
 from __future__ import annotations
 
-import os
 from dataclasses import dataclass, replace
+
+from . import compute_threads
 
 import numpy as np
 from scipy.ndimage import map_coordinates
@@ -17,11 +18,12 @@ from scipy.ndimage import map_coordinates
 from .range_climate import precipitation, snow_and_melt, snowline_elevation_m
 from .range_tectonics import Collision, coarse_noise, flexure, gravitational_spreading
 
+from ._native import require_rust
+
 try:
-    if os.environ.get("MANTLE_BLOOM_DISABLE_RUST") == "1":
-        raise ImportError
-    import mantle_bloom_rust as _rust
+    _rust = require_rust("range_surface_step_rs")
 except ImportError:
+    # Optional lesson routes report HTTP 503 when the solver cannot load.
     _rust = None
 
 SIZE_M = 1_000_000.0
@@ -36,7 +38,18 @@ RUNOFF_COEFFICIENT = 0.65
 
 
 def available() -> bool:
-    return _rust is not None and hasattr(_rust, "range_surface_step_rs")
+    return _rust is not None
+
+
+def glacier_available() -> bool:
+    """The glacier lesson also needs the SIA kernel. Surface lessons can run without it."""
+    if not available():
+        return False
+    try:
+        require_rust("range_glacier_sia_step_rs")
+    except ImportError:
+        return False
+    return True
 
 
 @dataclass(frozen=True)
@@ -48,6 +61,7 @@ class RangeControls:
     rainfall_m_per_yr: float = 1.0
     temperature_offset_c: float = 0.0
     latitude_deg: float = 32.0
+    surface_gravity_m_s2: float = 9.81
 
 
 def _upsample(coarse: np.ndarray, n: int) -> np.ndarray:
@@ -62,6 +76,7 @@ def _block_mean(fine: np.ndarray, m: int) -> np.ndarray:
 
 
 class MountainRange:
+    @compute_threads.bounded
     def __init__(self, n: int = 2000, seed: int = 1, controls: RangeControls = RangeControls()):
         if not available():
             raise RuntimeError("the mountain-range model needs the Rust extension (./bin/setup.sh)")
@@ -107,6 +122,7 @@ class MountainRange:
     def set_controls(self, **changes: float) -> None:
         self.controls = replace(self.controls, **changes)
 
+    @compute_threads.bounded
     def reshape_ground(self, east_km: float, north_km: float, radius_km: float, change_m: float) -> np.ndarray:
         """Sink (negative `change_m`) or raise the ground inside a circle by up to `change_m` at its centre,
         fading smoothly to nothing at the rim, so the slope is gentle and continuous. The centre may lie on
@@ -121,6 +137,7 @@ class MountainRange:
         self.edited_m3 -= float(delta.sum()) * self.dx**2
         return delta
 
+    @compute_threads.bounded
     def lower_terrain(self, east_km: float, north_km: float, radius_km: float, depth_m: float) -> float:
         """Lower the ground under a circular brush by up to `depth_m` at its centre, fading
         smoothly to nothing at the rim. Never digs below base level, and leaves the base-level
@@ -166,6 +183,7 @@ class MountainRange:
         z, discharge, ice, lake, flow_dir, sediment_out, edge_out = _rust.range_surface_step_rs(
             self.z.ravel(), self.n, precip.ravel(), snow.ravel(), melt.ravel(),
             self.erodibility.ravel(), RUNOFF_COEFFICIENT, BASE_ELEVATION_M, self.dx, dt_yr,
+            self.controls.surface_gravity_m_s2,
         )
         shape = (self.n, self.n)
         self.z = z.reshape(shape)
@@ -176,6 +194,7 @@ class MountainRange:
         self.sediment_out_m3 += sediment_out
         self.edge_out_m3 += edge_out
 
+    @compute_threads.bounded
     def step(self, dt_yr: float = 20_000.0) -> None:
         added = self.collision.thickening(self.controls.convergence_mm_per_yr / 1000.0, dt_yr)
         before = _block_mean(self.z, self.coarse_n)
@@ -186,7 +205,7 @@ class MountainRange:
         # The plate bends under the net load: new crust, less what rivers and ice carried away,
         # plus what they left behind.
         load = _block_mean(self.z, self.coarse_n) - before
-        deflection = flexure(load, SIZE_M / self.coarse_n)
+        deflection = flexure(load, SIZE_M / self.coarse_n, self.controls.surface_gravity_m_s2)
         self.z -= _upsample(deflection, self.n)
         self.flexure_m3 += float(deflection.sum()) * (SIZE_M / self.coarse_n) ** 2
         spread = gravitational_spreading(_block_mean(self.z, self.coarse_n), SIZE_M / self.coarse_n, dt_yr)
@@ -201,6 +220,7 @@ class MountainRange:
         self.edge_out_m3 += float((edges - self.edge_target).sum()) * self.dx**2
         self.z[[0, -1]] = self.edge_target
 
+    @compute_threads.bounded
     def stats(self) -> dict:
         return {
             "n": self.n,

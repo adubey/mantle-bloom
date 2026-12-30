@@ -1,14 +1,4 @@
-"""HEALPix background grid (spec section 4.1/4.2): equal-area, isolatitude pixels, replacing
-the equirectangular lat/lon grid `fluid_dynamics.py`/`atmosphere_cfd.py`/`ocean_cfd.py` run
-on -- see fluid_dynamics_healpix.py for the stencils built on top of this module's neighbour
-table, and this module's own docstring note on `resample_to_equirect` for how v2's CFD state
-still hands wind/current vectors back to v1's `climate.py` (kept equirectangular; out of
-scope to also port -- see the plan).
-
-Uses `astropy_healpix` (pip-installable, pure Cython/numpy, no `healpy`/cfitsio system
-dependency) rather than hand-rolling nested-scheme pixel indexing, which is notoriously easy
-to get subtly wrong at base-pixel boundaries.
-"""
+"""Equal-area HEALPix grids shared by the climate, transport and sampling kernels."""
 
 from __future__ import annotations
 
@@ -18,36 +8,15 @@ from dataclasses import dataclass
 import astropy.units as u
 import numpy as np
 from astropy_healpix import HEALPix
-import os
 
-try:
-    if os.environ.get("MANTLE_BLOOM_DISABLE_RUST") == "1":
-        raise ImportError
-    import mantle_bloom_rust as _rust_healpix
-except ImportError:
-    _rust_healpix = None
-
+from ._native import require_rust
 from .elevation_lines import PLANET_RADIUS_KM
 
+_rust_healpix = require_rust("healpix_ang2pix_rs")
 PLANET_RADIUS_M = PLANET_RADIUS_KM * 1000.0
 
 def ang2pix_nest_scalar(nside: int, order: int, lon_rad: float, lat_rad: float) -> int:
-    """Standard z/phi HEALPix nested-scheme pixel lookup (Gorski et al. 2005's own
-    `ang2pix_nest`) for one point -- a hand-rolled reimplementation of what
-    `astropy_healpix`'s compiled `lonlat_to_healpix` already does, taken on despite this
-    module's own prior docstring caution about nested-scheme indexing being "notoriously easy
-    to get subtly wrong at base-pixel boundaries": validated bit-for-bit against
-    `astropy_healpix` across every pixel center at every `NSIDE_CHOICES` value (an exact
-    round-trip -- every pixel's own center must map back to itself) plus 200,000 uniformly-
-    sampled random sphere points per nside, zero mismatches (see
-    unit_tests/v2/test_healpix_grid.py's own regression test). Exists purely for speed: this
-    was `semi_lagrangian_advect`'s single costliest call (profiling showed ~700us/call going
-    through astropy's own Quantity-wrapped, single-threaded path). A scalar function (not
-    array-in/array-out) so `fluid_dynamics_healpix._semi_lagrangian_advect_kernel` can inline
-    it directly inside its fallback per-pixel loop -- fusing offset/normalize/lon-lat/pixel-lookup
-    into one pass instead of allocating separate (npix,)/(npix, 3) intermediates and making a
-    second jitted call for this step alone (`_ang2pix_nested_kernel` below still wraps this
-    as a fallback array lookup for `HealpixGrid.ang2pix`, which prefers Rust when available)."""
+    """HEALPix nested pixel index for one point in the scalar lookup path."""
     two_pi = 2.0 * np.pi
     half_pi = np.pi / 2.0
     z = np.sin(lat_rad)
@@ -134,6 +103,7 @@ class HealpixGrid:
     neighbour_dy_m: np.ndarray  # (npix, 8) each valid neighbour's offset along `north`, meters
     gradient_inv: np.ndarray  # (npix, 2, 2) precomputed (A^T A)^-1 for the least-squares gradient fit -- see fluid_dynamics_healpix.gradient
     _healpix: HEALPix
+    planet_radius_m: float = PLANET_RADIUS_M
 
     @property
     def order_scheme(self) -> str:
@@ -149,7 +119,7 @@ class HealpixGrid:
     def ang2pix(self, lon_rad: np.ndarray, lat_rad: np.ndarray) -> np.ndarray:
         lon_rad = np.ascontiguousarray(lon_rad, dtype=np.float64)
         lat_rad = np.ascontiguousarray(lat_rad, dtype=np.float64)
-        if _rust_healpix is not None and hasattr(_rust_healpix, "healpix_ang2pix_rs") and np.isfinite(lon_rad).all() and np.isfinite(lat_rad).all():
+        if np.isfinite(lon_rad).all() and np.isfinite(lat_rad).all():
             return _rust_healpix.healpix_ang2pix_rs(self.nside, self.order, lon_rad, lat_rad)
         return _ang2pix_nested_kernel(self.nside, self.order, lon_rad, lat_rad)
 
@@ -159,14 +129,17 @@ def _lonlat_to_xyz(lon_rad: np.ndarray, lat_rad: np.ndarray) -> np.ndarray:
     return np.stack([coslat * np.cos(lon_rad), coslat * np.sin(lon_rad), np.sin(lat_rad)], axis=-1)
 
 
-def _great_circle_distance_m(a_lon: np.ndarray, a_lat: np.ndarray, b_lon: np.ndarray, b_lat: np.ndarray) -> np.ndarray:
+def _great_circle_distance_m(
+    a_lon: np.ndarray, a_lat: np.ndarray, b_lon: np.ndarray, b_lat: np.ndarray,
+    planet_radius_m: float = PLANET_RADIUS_M,
+) -> np.ndarray:
     a_xyz = _lonlat_to_xyz(a_lon, a_lat)
     b_xyz = _lonlat_to_xyz(b_lon, b_lat)
     dot = np.clip(np.sum(a_xyz * b_xyz, axis=-1), -1.0, 1.0)
-    return np.arccos(dot) * PLANET_RADIUS_M
+    return np.arccos(dot) * planet_radius_m
 
 
-def build(nside: int) -> HealpixGrid:
+def build(nside: int, planet_radius_m: float = PLANET_RADIUS_M) -> HealpixGrid:
     hp = HEALPix(nside=nside, order="nested")
     npix = hp.npix
     pix = np.arange(npix)
@@ -183,11 +156,13 @@ def build(nside: int) -> HealpixGrid:
     safe_neighbours = np.where(valid, raw_neighbours, 0)  # placeholder index, masked out via `valid` everywhere it's read
     neighbour_lon = lon_rad[safe_neighbours]
     neighbour_lat = lat_rad[safe_neighbours]
-    distance = _great_circle_distance_m(lon_rad[:, None], lat_rad[:, None], neighbour_lon, neighbour_lat)
+    distance = _great_circle_distance_m(
+        lon_rad[:, None], lat_rad[:, None], neighbour_lon, neighbour_lat, planet_radius_m,
+    )
     distance = np.where(valid, distance, np.inf)
 
     pixel_area_sr = float(hp.pixel_area.to_value(u.steradian))
-    pixel_area_m2 = pixel_area_sr * PLANET_RADIUS_M**2
+    pixel_area_m2 = pixel_area_sr * planet_radius_m**2
 
     # Local tangent-plane basis per pixel -- "east" tangent to the local latitude circle,
     # "north" completing a right-handed (east, north, outward) frame. Falls back to a
@@ -206,8 +181,8 @@ def build(nside: int) -> HealpixGrid:
     # fraction of a percent at real HEALPix neighbour separations (a few hundred km against a
     # 6371km radius -- see fluid_dynamics_healpix.py's own module docstring).
     delta = world_xyz[raw_neighbours.clip(min=0)] - world_xyz[:, None, :]
-    neighbour_dx_m = np.einsum("nkj,nj->nk", delta, east) * PLANET_RADIUS_M
-    neighbour_dy_m = np.einsum("nkj,nj->nk", delta, north) * PLANET_RADIUS_M
+    neighbour_dx_m = np.einsum("nkj,nj->nk", delta, east) * planet_radius_m
+    neighbour_dy_m = np.einsum("nkj,nj->nk", delta, north) * planet_radius_m
     neighbour_dx_m = np.where(valid, neighbour_dx_m, 0.0)
     neighbour_dy_m = np.where(valid, neighbour_dy_m, 0.0)
 
@@ -240,17 +215,12 @@ def build(nside: int) -> HealpixGrid:
         pixel_area_m2=pixel_area_m2,
         east=east,
         north=north,
-        # float32 (not float64, despite the float64 math above) -- these feed directly into
-        # fluid_dynamics_healpix.gradient's per-substep hot loop against u/v/eta/... state
-        # that ocean_cfd.py/atmosphere_cfd.py already keep float32 throughout (mirroring
-        # v1's own fluid_dynamics.py discipline, see that module's dtype comment); leaving
-        # these float64 silently promoted every gradient/laplacian/divergence call's output
-        # back to float64 regardless of the input field's own dtype, doubling memory traffic
-        # through the exact loop profiling identified as this solver's single biggest cost.
+        # The native wind and CFD stencils share float32 geometry to limit memory traffic.
         neighbour_dx_m=neighbour_dx_m.astype(np.float32),
         neighbour_dy_m=neighbour_dy_m.astype(np.float32),
         gradient_inv=gradient_inv.astype(np.float32),
         _healpix=hp,
+        planet_radius_m=float(planet_radius_m),
     )
 
 
@@ -267,11 +237,7 @@ def resample_from_equirect(grid: HealpixGrid, field_hw: np.ndarray, lat_deg_rows
 
 
 def resample_to_equirect(grid: HealpixGrid, field_pix: np.ndarray, height: int, width: int) -> np.ndarray:
-    """The reverse of `resample_from_equirect` -- HEALPix `(npix,)` values onto a fresh
-    `(H, W)` equirectangular grid, nearest-pixel lookup via `ang2pix`. This is the seam
-    `climate.py`'s `resample_uv_to_equirect` (added to both v1 and v2 CFD state classes)
-    calls so `compute_climate`'s render/erosion grid stays equirectangular and oblivious to
-    which grid actually produced the wind/current field it's reading."""
+    """Sample the nearest HEALPix value at each latitude–longitude cell centre."""
     lat_deg = 90.0 - (np.arange(height) + 0.5) * (180.0 / height)
     lon_deg = (np.arange(width) + 0.5) * (360.0 / width) - 180.0
     lat_grid, lon_grid = np.meshgrid(np.radians(lat_deg), np.radians(lon_deg), indexing="ij")
@@ -303,7 +269,7 @@ def nside_for_node_count(n: int, oversample: int = 1) -> int:
     node count.
 
     `oversample` (must be a power of 2) multiplies the result beyond that 1:1 sizing --
-    `hydrology.py`'s ocean healpix grid passes `_OCEAN_NSIDE_OVERSAMPLE` (issue #133 phase 4):
+    the hydrology snapshot provider passes 4 (issue #133 phase 4):
     finer pixels bring "nearest filled HEALPix pixel" closer to "nearest node" specifically at
     coastlines, where phase 2 measured `is_ocean` disagreement concentrating. Left at 1 (a
     no-op) for every other caller, which weren't flagged as needing it."""
@@ -389,13 +355,13 @@ class NodePixelIndex:
     grid: HealpixGrid
     pixel_to_node: np.ndarray  # (npix,) int64, indices into whatever point cloud built this
     fill_rounds_used: int
+    source_count: int
 
     def query(self, points_xyz: np.ndarray, workers: int | None = None) -> tuple[None, np.ndarray]:
-        """Matches `cKDTree.query`'s `(distances, indices)` return shape -- `None` in place of
-        distances, since no caller of `render_image._node_cloud_and_tree` actually consumes
-        them (every real call site does `_, idx = tree.query(...)`). `workers` is accepted and
-        ignored: `ang2pix` is already parallelized internally in Rust, with no separate
-        per-call worker count to tune."""
+        """Return a placeholder distance and the filled pixel indices.
+
+        The sampling adapter discards distances. Rust selects its own parallelism.
+        """
         points_xyz = np.ascontiguousarray(points_xyz, dtype=np.float64)
         lon_rad = np.arctan2(points_xyz[:, 1], points_xyz[:, 0])
         lat_rad = np.arcsin(np.clip(points_xyz[:, 2], -1.0, 1.0))
@@ -411,4 +377,4 @@ def build_node_pixel_index(grid: HealpixGrid, node_xyz: np.ndarray) -> NodePixel
     `World.node_healpix_grid_cache` vs. `World.node_healpix_index_cache`)."""
     pixel_to_node = scatter_node_indices(grid, node_xyz)
     filled, rounds_used = _wavefront_fill(grid, pixel_to_node)
-    return NodePixelIndex(grid=grid, pixel_to_node=filled, fill_rounds_used=rounds_used)
+    return NodePixelIndex(grid=grid, pixel_to_node=filled, fill_rounds_used=rounds_used, source_count=len(node_xyz))

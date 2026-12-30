@@ -20,7 +20,9 @@ Two things are worth noticing in the picture. First, plates come in very differe
 
 ## Where plates push, pull, and slide
 
-When two plates **push together**, the land can crumple up into mountains. If one plate is under the ocean, it usually dives under the other plate instead. That diving can melt rock below, and the melt can rise and build a line of volcanoes.
+When two plates **push together**, the land can crumple up into mountains. If one plate is under the ocean, it usually dives under the other plate instead. The diving plate gives off water, which helps the hot rock above it melt, and the melt can rise and build a line of volcanoes.
+
+When buoyant rock resists being pushed down, the contact can jam. The two plates sharing that edge resist motion relative to each other. The model averages the resistance measured from the two sides and applies equal and opposite torques. A third plate nearby feels that resistance only through its own contacts with the moving plates.
 
 When two plates **pull apart**, the ground thins and sinks. A valley can open on land, and if the pulling goes on long enough, a new ocean can fill the gap. New ocean floor is made in the middle of that gap.
 
@@ -46,13 +48,13 @@ A plate is not a solid sheet in the model. It is a crowd of tiles that agree to 
 
 Each tile also knows what kind of crust it holds: young ocean crust, old ocean crust, ordinary land crust, or craton, the old strong core described in [Lithosphere](lithosphere.md). That kind decides how the tile answers a squeeze or a stretch, so two tiles at the same boundary can behave differently.
 
-Geological processes, in this model, are what happens tile by tile at the edges and inside the shell. Collisions thicken columns and raise land. Diving plates melt at depth and feed volcano lines. Rifts thin columns and can tear a plate along its weakest line. Cracks inside a plate slip as faults. Hot plumes thin the shell from below. Erosion then planes down whatever tectonics built. No single process draws the map. The map is the sum of all of them, step after step.
+Geological processes, in this model, are what happens tile by tile at the edges and inside the shell. Collisions thicken columns and raise land. Where an ocean plate dives under a continent, new crust builds up in a band on the continent. Where ocean dives under ocean, the model builds no new volcano crust. Rifts thin columns and can tear a plate along its weakest line. Cracks inside a plate slip as faults. Hot plumes add lava to the plate that passes over them and, while it stays hot, make its old strong core easier to split. Erosion then planes down whatever tectonics built. No single process draws the map. The map is the sum of all of them, step after step.
 
 ## How this compares with other models
 
 Reconstruction tools such as **GPlates** work backwards. Given shapes and motions measured from real rocks, they put Earth's plates back where they were at a chosen age. They are faithful to Earth's past, but they cannot run a planet that has no measurements, and they do not work out forces.
 
-Geodynamics codes such as **ASPECT** work from the bottom up. They solve how hot rock flows and deforms, in great detail and at great cost. A serious ASPECT run wants a workstation or a computing cluster, and a full climate model such as **CESM** wants a supercomputer. Mantle-Bloom borrows their force-balance idea but keeps the deep flow simple: fixed rising and sinking centres that sinking slabs do not change. It cannot show convection reorganising itself, and it runs on a laptop instead.
+Geodynamics codes such as **ASPECT** work from the bottom up. They solve how hot rock flows and deforms, in great detail and at great cost. A serious ASPECT run wants a workstation or a computing cluster, and a full climate model such as **CESM** wants a supercomputer. Mantle-Bloom keeps the deep convective flow coarse-grained rather than solving a 3-D mantle grid: in newly generated worlds, sinking slabs feed a global slab-driven suction field alongside attached slab pull at active converging fronts, rather than running a full fluid simulation, so it still runs on a laptop instead.
 
 World generators such as **WorldEngine** and **World Orogen** work from the top down, drawing believable mountains and climates from rules and noise. Mantle-Bloom ties its surface more tightly to its plates: height comes from rock columns, and climate feeds back into erosion, which changes the columns.
 

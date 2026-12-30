@@ -6,7 +6,9 @@ across the plate surface's move from `PlateWithLines` (latitude rows of nodes) t
 surface. It covers which saves load, what happens to a line-backed save, and what a
 conversion is allowed to change.
 
-Code: [`persistence.py`](../backend/app/persistence.py) (envelope, versions, errors),
+Code: [`persistence.py`](../backend/app/persistence.py) (envelope, versions, re-exported errors),
+[`save_errors.py`](../backend/app/save_errors.py) (dependency-free error hierarchy shared by
+`persistence`, `npz_save` and `sparse_quad_patch.__setstate__`, #1341),
 [`legacy_conversion.py`](../backend/app/legacy_conversion.py) (the converter; its module
 docstring describes the method in detail). Tests: `backend/unit_tests/test_persistence.py`,
 `backend/unit_tests/test_legacy_conversion.py`.
@@ -85,6 +87,21 @@ surface fields `rift_strain`, `rift_warm_strain` and `rift_broken`. A save from 
 on the `"great_circle"` method with empty overrides and zero damage, so it steps as it did.
 `World.rift_runtime` is per-step scratch and is never saved.
 
+**Volcano markers.** Issue #1316 added the display-only Boolean surface field
+`volcano_marker` (`RemapClass.BOOLEAN_PROVENANCE`, default `False`). Older v5 and legacy saves
+load with no additional markers, and subsequent continental arc or hotspot-tail emplacement
+populates them without changing `is_volcano`, eruption lifetimes, crust thickness, or relief.
+Forward compatibility: a save written after `volcano_marker` is materialized should not be
+opened on an older build whose `SURFACE_FIELDS` registry does not know the field (topology
+operations index `SURFACE_FIELDS[name]`); rolling back requires either keeping the field
+registered or explicitly dropping it on load.
+
+**Ocean memory.** Issue #1421 added `ClimateFields.ocean_memory`, the last ocean solution and
+the inputs of the last full solve, so a reload continues the same refresh schedule. A save from
+before it loads with `None`, and its first step solves the ocean in full. Compact saves omit the
+climate cache and rebuild it with a full solve, so their first steps only approximate an
+uninterrupted run.
+
 **Contact fronts and slab ribbons.** RFC 0023 Phase 1a (#1174) added `World.contact_fronts`,
 `World.slab_ribbons`, `World.slab_inventory`, `World.slab_ledger`, `World.warmup_centres`,
 `World.slab_memory` (default `False`), `World.slab_diagnostics` (default `False`),
@@ -98,7 +115,21 @@ backfill `polarity=None` on load (`npz_save._BACKFILL_DCLIST_FIELDS`), and legac
 (splitting conflicting overlaps and remapping `parent_id` and `collision_polarity_frame`
 IDs). Saves predating RFC 0023 load with `slab_memory=False`, `slab_phase=0`, empty fronts,
 and empty slab tables so they step cleanly (`contact_fronts.ensure_fronts` populates fronts on
-demand). `World.slab_step` is per-step scratch (`_DERIVED_SCRATCH`) and is never saved.
+demand). Issue #1271 (RFC 0023 Stage 1a) adds `SlabRibbon` geometry columns
+(`down_dip_length_m`, `dip_shallow_rad`, `dip_deep_rad`), `ContactFront` jam-history columns
+(`jam_break_age_years`, `last_jam_years`), and Stage 2/3 consumer flags (`slab_pull_enabled`,
+`slab_couplings_enabled`, `slab_flow_enabled`, `slab_pull_closing_gate`, and Stage 2/3 knobs).
+Legacy v5 saves backfill missing `ContactFront` columns via `npz_save._BACKFILL_DCLIST_FIELDS`,
+and both v5 and pickled legacy saves backfill missing `SlabRibbon` geometry attrs/columns via
+`slabs.backfill_ribbon_geometry` before `_migrate_legacy_collision_fronts`. Newly generated
+worlds adopt RFC 0023 Stage 3 Candidate 2 defaults (`#1277`, `slab_phase=3`, `slab_memory=True`,
+`slab_flow_enabled=True`, `mantle_flow_multiplier=0.0`, `z_pull_m=400_000`, `slab_pull_fraction=0.72`,
+`slab_drag_scale=1.40`, `slab_init_l_m=150_000`, `slab_init_r_peak_n_per_m=2.5e12`,
+`slab_pull_closing_gate="threshold"`, `z_att_m=2_000_000`, `slab_seeding.F_SEED_DEFAULT = 0.20`);
+pre-Stage-1 saves remain at `slab_phase=0` (unseeded) and grow passive slabs organically, while
+Stage 1 and Stage 2 saves preserve their stored flags and continue cleanly. `World.slab_step`,
+`World.slab_solve_cache`, and `World.slab_flow_snapshot` are step-scoped scratch (`_DERIVED_SCRATCH`)
+and are never saved.
 
 **Cached humidity without units.** Before #522 the pickled `World.climate_cache` held
 `humidity`, a unitless index. `persistence._migrate_climate_humidity_units` renames it to
@@ -110,6 +141,19 @@ recomputes it.
 **Cached biome classes.** On loading a legacy pickle, RFC 0015 D6 (#1014) classifies the
 saved climate fields again so the first Stats or cross-section readout uses the half-year
 sea-ice coverage rule. The cache still supplies the saved precipitation to the next step.
+
+**Stranded-basin records.** Issue #1341 split `StrandedBasin` and `StrandedBasinTrack` into
+`app.hydroclimate.stranded_basin_tracking`, following the #1193 natural-module convention:
+
+| Serialized or imported path | Behavior |
+|---|---|
+| `app.stranded_basins.<Class>` | Older pickle path; resolves via `legacy_conversion.MOVED_MODULES` and the re-export. |
+| `app.hydroclimate.stranded_basins.<Class>` | Historical pickle and v5 path; resolves via explicit compatibility re-exports. |
+| `app.hydroclimate.stranded_basin_tracking.<Class>` | Natural path written by newly saved v5 manifests and pickles. |
+
+One-way consequence: builds predating #1341 cannot read newly written saves that contain a
+nonempty `stranded_basin_tracks` list (`npz_save._resolve` raises `CorruptSaveError` for the
+unrecognized class path).
 
 **Errors.** `load_world_bytes` raises one of two `SaveFormatError`s (a `ValueError`) and never
 loads part of a save:
@@ -164,6 +208,47 @@ saves. Existing `node_created_years` values, including the `-1.0` pre-tracking s
 left unchanged on load; only newly generated worlds receive negative starting ages. To date
 an existing save anyway, run `bin/debug/date_saved_world.py` (#747), which writes a separate
 copy with ages read from the ridges and cratons at the save's time.
+
+**Planet parameters.** RFC 0025 adds plain-scalar `World` fields with Earth defaults
+(`planet_radius_km`, `surface_gravity_m_s2`, `atmosphere_pressure_bar`,
+`greenhouse_optical_depth`, `water_inventory_multiplier`, `reference_water_volume_m3`,
+`star_temperature_k`, `obliquity_wobble_deg`, `obliquity_wobble_period_years`,
+`last_step_years`, `moon_count`, `moon_size_earth_moons`, `moon_distance_km`,
+`moon_wobble_coupling`, `day_length_hours` and
+`year_length_earth_years`). Older saves fall through to the class defaults.
+Missing lunar distance and coupling mean 384,400 km and 0 (off), preserving the original
+tides and independent wobble even with custom moons. The v5 manifest stores both inputs.
+A climate snapshot records the tidal ocean mixing it was solved with
+(`ClimateForcing.tidal_diffusivity_m2_s`, #1288). Zero is not written, so worlds at or below
+Earth's tide keep identical saves and replay fingerprints, and an absent value reads as zero.
+A retained snapshot whose value differs from the world's current one (for example an older
+save with strong tides) is solved again once on load.
+Range and adjusted wobble are derived on demand. A save without
+`reference_water_volume_m3` backfills it from its loaded total water budget so multiplier 1.0
+keeps the saved shoreline; a saved zero reference stays zero, and new saves carry the
+generation-time snapshot. `solar_multiplier` now scales the calibrated sea-level temperature
+through the fourth-root radiative factor in Kelvin rather than the old linear heating-index
+multiply, so saves with a non-default sun step under the new convention; a pre-RFC-0025
+cached climate at non-default solar is rebuilt eagerly on load with its saved rainfall kept
+as the lagged recycling input (a load-time cost only for those saves), while default-Earth
+caches stay valid. Pre-RFC saves carrying a finite but out-of-range legacy scalar (for example
+a negative `solar_multiplier` accepted by the old controls route) are clamped to the nearest
+supported bound on load. `water_inventory_multiplier` scales the reference budget at
+generation and is live-editable through `/controls`; live reductions below trapped water are
+rejected. Changing only distance or coupling preserves the original water initialization.
+For non-default original RFC 0025 parameters, bootstrap ice seeded during generation is
+folded into the conserved budget immediately, so its t=0 shoreline can differ slightly from a
+default Earth world whose first step performs that rebalance. Issue #1290 adds
+`ClimateForcing.year_length_earth_years` (default `None` sentinel on load) and scales
+`sea_ice.annual_balance` per orbit (growth ∝ √P, surface and bottom loss ∝ P), so saved
+worlds with `year_length_earth_years != 1.0` see updated sea-ice diagnosis. On load,
+`persistence._backfill_climate_forcing` populates the missing forcing field from the
+validated `world.year_length_earth_years` and refreshes `climate_cache.biome_ids` when
+`P != 1.0`, while leaving #1295 pending/climate-off saves untouched. It also adds
+`World.eccentricity` (default `0.0`), `World.perihelion_longitude_deg` (default `282.9`),
+and matching `ClimateForcing` fields (`eccentricity=0.0`, `perihelion_sin_mean=0.0`), so
+older circular-orbit saves load and stay bit-identical. Out-of-range legacy scalars clamp via
+`planet.clamp_field` (including huge integers without overflowing).
 
 **Fields a build retires.** A v5 save rebuilds each saved dataclass, such as the hydrology
 cache, from its saved fields, so a field this build no longer declares would fail the load.
@@ -370,6 +455,14 @@ and small containers, one entry per plate (header scalars, cell keys, frames, an
 traces, magma parcels, quakes). Anything else in a world fails the save loudly instead
 of being dropped silently.
 
+All three profiles preserve the optional `volcano_sources` uint8 array (#1415).
+Bits 0–2 record continental arc, hotspot tail and unknown marker history.
+Bits 3–6 record decompression melting, early rift ignition, magmatic opening and
+unknown vent history. Missing arrays on v5 or pickle loads default to zero.
+`volcano_sources.history` gives each existing flag with no evidence its own unknown
+bit before inspection, a new observation or a union with known history. When both
+inputs lack the array the flags alone still encode unknown. No format bump is needed.
+
 Three profiles share the codec with different drop sets. The default
 (`save_world_bytes` -- what File > Save, checkpoints and diagnostics write) drops
 only the erosion cache and derived scratch: the erosion cache is overwritten whole
@@ -384,6 +477,29 @@ Loading discards legacy atmospheric CFD state in pickles and v5 saves. The clima
 cache retains its saved fields. The loader converts a legacy unitless humidity index
 to g/kg.
 
+**Climate revision (#1295).** `World.climate_cache_step` records the `steps_taken` at which the
+climate cache was solved; the cache describes the current plate geometry only while it equals
+`steps_taken`. A save writes the cache and the revision only for a world whose climate is current;
+a world with climate off, or one whose cache is behind, saves neither (a null revision), and the
+save leaves the in-memory world alone. On load, `persistence._settle_climate` decides before any
+migration reads the cache:
+
+| Save evidence | Decision |
+|---|---|
+| Climate off, whatever the save holds | Discard; never solve. |
+| Revision present and null, or unequal to `steps_taken` | Discard; an enabled world that has stepped is pending. |
+| Revision equal to `steps_taken`, fields present | Keep. |
+| Revision equal to `steps_taken`, fields omitted (compact) | Reconstruct from the current geometry. |
+| No revision (an older save), routing step or moisture-history time contradicts the cache | Discard; the contradiction wins. |
+| No revision, routing step equals `steps_taken` | Keep, or reconstruct omitted fields. |
+| No revision, never stepped (`steps_taken` and elapsed time zero) | Keep. |
+| No revision, anything else (including a matching time alone) | Discard; time equality cannot prove the geometry after zero-length steps. |
+
+A cache with no recorded revision in memory (a hand-built world) is taken as current, as the
+routing is; a save of such a world writes `steps_taken` as its revision. A revision that is not a non-negative integer is a `CorruptSaveError`. An enabled world that has
+stepped and has no climate is `pending`: reads refuse it with `409` and one step solves it. The save
+format version is unchanged.
+
 **Compression.** `save_world_bytes` (File > Save, checkpoints, diagnostics) deflates its zip
 entries at level 6, which leaves a save at about 30% of its stored size (27-33% across a young
 world, a mature one and a 355 MB one). `save_exact_bytes` (replay-log records, written before
@@ -395,3 +511,20 @@ extension: `persistence.save_kind` reports `"v5"` for a zip-manifest save and
 `"pickle"` for a legacy pickled save, and `load_world_bytes` reads both. The v1-v4
 pickle loaders stay so `bin/debug` diagnostics and old scripts keep reading old
 saves; nothing new is ever written as a pickle.
+
+
+## Issue #1286: Spectral albedo, composition, and `ClimateForcing` convention
+
+- New `World` scalars (`atmosphere_mode="manual"`, `co2_ppm=400.0`, `background_pressure_bar=1.0128447`, and the ten `{ground,vegetation,ocean,snow,ice}_albedo_{short,long}` defaults) are plain dataclass defaults, so older pickles and v5 manifests load seamlessly with manual Earth defaults.
+- **Legacy vs v5 validation:** Legacy pickles fall back from an invalid `atmosphere_mode` to `"manual"` with a warning log and clamp out-of-range numeric fields. v5 saves validate newly added #1286 fields (`atmosphere_mode`, `co2_ppm`, `background_pressure_bar`, albedos, and combined composition pressure) strictly and raise `CorruptSaveError` on invalid or tampered values.
+- **`ClimateForcing` snapshot schema:** Appends `forcing_convention: int = 1` and optional `None`-defaulted `ground_spectral_gain`, `vegetation_spectral_gain`, `ocean_spectral_gain`, `ocean_radiative_factor`, `snow_melt_gain`, and `ice_melt_gain` with `resolved_*` fallback accessors (`is None` check so explicit `0.0` is preserved). Malformed or unsupported future `forcing_convention` values raise `CorruptSaveError`. M2 writes convention `1`; M3 activates convention `2`; M4 activates convention `3`.
+- **Convention `4` (#1287):** adds `effective_pressure_bar` and `surface_gravity_m_s2`, both
+  `None` on older snapshots and required from `4` on. A retained cache older than `4` in a
+  non-Earth atmosphere is rebuilt once on load from a cold humidity start, keeping its rain
+  as the recycling input; Earth caches are untouched. A cached humidity state seeds the next
+  solve only when its pressure and gravity match (an unrecorded one seeds only an Earth
+  solve). The native extension's `API_VERSION` is `4`: rebuild it after updating.
+  "Earth" means exactly 1.01325 bar and 9.81 m/s². The live gravity slider cannot land on
+  9.81 again after an edit (its nearest stop sends 9.812), so a slider-edited world is not an
+  Earth. **Reset to Earth** on the Planet tab sends the exact default, if the geometry edit is
+  accepted.

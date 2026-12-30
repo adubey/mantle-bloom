@@ -101,6 +101,25 @@ pub fn project_offset(proj: Projection, p: [f64; 3], reference_lon: f64) -> [f64
     project_latlon(proj, lat, wrapped)
 }
 
+/// Invert a flat row like projections.flat_row. Longitude varies linearly
+/// between the two sides of its projected half-width (#502).
+pub fn flat_row(proj: Projection, y: f64) -> (f64, f64) {
+    match proj {
+        Projection::Behrmann => {
+            let c = BEHRMANN_STANDARD_PARALLEL.cos();
+            ((y * c).clamp(-1.0, 1.0).asin(), PI * c)
+        }
+        Projection::Eckert4 => {
+            let radius = 2.0 * PI / (PI * (4.0 + PI)).sqrt();
+            let t = (y / radius).clamp(-1.0, 1.0);
+            let cos_theta = (1.0 - t * t).sqrt();
+            let sin_lat = (t.asin() + t * (cos_theta + 2.0)) / (2.0 + PI / 2.0);
+            (sin_lat.clamp(-1.0, 1.0).asin(), radius * (1.0 + cos_theta))
+        }
+        Projection::Globe => unreachable!("globe samples Behrmann"),
+    }
+}
+
 pub fn sphere_extent(proj: Projection) -> [f64; 4] {
     static EXTENTS: OnceLock<[[f64; 4]; 3]> = OnceLock::new();
     let table = EXTENTS.get_or_init(|| {
@@ -366,6 +385,23 @@ pub fn build_elevation_lattice(spacing_rad: f64) -> Vec<(f64, f64, [f64; 3])> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn flat_row_inverts_projected_coordinates() {
+        for proj in [Projection::Behrmann, Projection::Eckert4] {
+            for lat in [-PI / 2.0, -1.2, 0.0, 0.6, PI / 2.0] {
+                for lon in [-PI, -0.4, 0.0, 1.8, PI] {
+                    let [x, y] = project_latlon(proj, lat, lon);
+                    let (latitude, half_width) = flat_row(proj, y);
+                    // At a pole, asin and the Eckert IV half-width both amplify
+                    // a one-ulp rounding error in the normalized ordinate (#1420).
+                    let tolerance = if lat.abs() == PI / 2.0 { 1e-7 } else { 1e-10 };
+                    assert!((latitude - lat).abs() < tolerance);
+                    assert!((PI * x / half_width - lon).abs() < tolerance);
+                }
+            }
+        }
+    }
 
     #[test]
     fn eckert4_and_behrmann_roundtrip_sanity() {

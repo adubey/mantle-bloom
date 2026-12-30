@@ -171,15 +171,21 @@ explicitly accounted for.
 
 ## Derived indexes
 
-Neither index is authoritative plate state:
+The audit distinguishes three kinds of spatial data.
 
-- exact `cKDTree`s: per plate (`Plate.get_node_kdtree`, outline tree) and whole world
+- Exact `SpatialIndex` trees per plate (`Plate.get_node_kdtree`, outline tree) and whole world
   (`World.node_position_tree_cache`, `node_kdtree_cache`). They serve k-nearest, radius,
-  distance, overlap-pair, fault and boundary queries;
-- the node-cloud HEALPix index (`World.node_healpix_index_cache`): an optional approximate
-  accelerator for nearest-value resampling under `node_cloud_resample_mode="healpix"`;
-- the atmospheric HEALPix grid (`World.atmosphere_cfd_state`): independent Eulerian climate
+  distance, overlap-pair, fault and boundary queries.
+- The node-cloud HEALPix index (`World.node_healpix_index_cache`) approximates
+  nearest-value resampling under `node_cloud_resample_mode="healpix"`.
+- The atmospheric HEALPix grid (`World.atmosphere_cfd_state`) holds independent Eulerian climate
   state at `fluid_density`'s resolution.
+
+`Instrumentation` counts `world_node_kdtree` and `world_node_healpix` at the
+`node_sampling` cache helpers. A replacement counts as a build even if the old entry
+was populated. These counts exclude the separate hydrology snapshot indexes.
+They include calls imported by name in erosion and faults, so hit counts can exceed
+those in reports from before #1374 even for the same simulation.
 
 Plate caches are invalidated through `_invalidate_bounding_polygon` / `_reset_caches`. They
 follow the geometry revision (rigid rotation) and the topology revision (any cell edit).

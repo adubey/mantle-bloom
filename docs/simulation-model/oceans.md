@@ -16,7 +16,7 @@ The famous pattern on Earth is the Gulf Stream in the Atlantic and its twin in t
 
 Currents carry heat, and heat changes weather. Warm water offshore evaporates more, warms the air, and often makes the coast wetter and milder. Cold water offshore chills the air and can leave a coast dry even with ocean right there. Some of Earth's driest coasts sit next to cold currents.
 
-The model carries sea-surface temperature along the currents and uses that temperature in its rain and temperature maps. So if you change the shape of an ocean basin, you change the currents, and then the rain on nearby land changes too. The ocean is not a blue backdrop. It is part of the weather machine in [Wind and rain](wind-and-rain.md).
+The model solves surface currents and sea-surface temperature on the planet's ocean cells and uses that temperature in its rain and temperature maps. So if you change the shape of an ocean basin, you change the currents, and then the rain on nearby land changes too. The ocean is not a blue backdrop. It is part of the weather machine in [Wind and rain](wind-and-rain.md).
 
 Currents also need a joined-up ocean. Water that is cut off in a basin below sea level is a lake, not sea, and no current runs through it. See [Lakes and rivers](lakes-and-rivers.md#how-lakes-work).
 
@@ -26,13 +26,50 @@ The floor under the ocean is the top of the same rock columns that make the land
 
 Sea level itself can rise and fall for the whole planet at once, for example when ice caps grow and lock up water on land. A falling sea can join islands to a continent and turn shallow sea into dry plains. A rising sea can drown low coasts and cut new straits, which then reroutes the currents.
 
+When the global ocean reaches a low pass (sill) into a dry or partly filled closed basin below sea level, the connected ocean capacity jumps at that sill. During step evolution, if the ocean's available water falls inside that jump and there is enough free room above any existing lake water, ice, and river water in the receiving basin, the model holds the open ocean just below the sill and tracks the spill water as an end-of-step shoreline fill (`partial_ocean_fill`). It is cleared at the start of the next sea-level solve rather than transferred into inland lake storage, so it does not alter climate maps or lake ledgers; once enough water arrives to fill the basin to the sill, the basin joins the connected ocean normally. If an inland lake in the receiving basin already fills or exceeds the sill cavity, the solver refuses to double-count that volume and leaves the residual visible.
+
 ## How this differs from other climate models
 
 In research climate models such as **CESM** the ocean is a full partner. It is divided into boxes like the air, stepped forward in time, and allowed to store heat for centuries, surge, and mix warm surface water with cold deep water. Currents there are an outcome of the whole coupled calculation.
 
-Here the ocean is a pattern worked out from the current shape of the basins and the winds, more like a map of prevailing drifts than a living fluid. Currents do not evolve hour by hour, carry no deep overturning, and remember no heat from past centuries. Sea temperature is carried along the currents to give the coast a temperature, and that is where their weather work ends.
+Here the ocean is a thin upper layer of water on the planet's coastal-grid cells, driven by the winds and spun up for a short season (about half a year) on the current basins. The solver conserves water, lets the planet's spin turn the flow (the wind's drag on the water uses a fixed air density, whatever the planet's surface pressure), includes bottom drag and lateral mixing, carries surface heat with the currents, and relaxes temperature toward the latitude baseline while upwelling brings cooler deep water to the surface. It does not carry a full deep circulation or remember heat from past centuries; currents and sea temperature are rebuilt from the present surface and winds.
 
-The reason is the same bargain as in [Wind and rain](wind-and-rain.md): the basins themselves are being rebuilt by plate motion, so the currents must be cheap enough to redraw whenever a strait opens or a sea closes. A current system that took a supercomputer season to spin up could never follow a moving world.
+While the world is stepping, not every step pays for the full spin-up. Coasts move far less than
+one ocean cell in a few thousand years, so most steps start from the last step's currents and sea
+temperature and let them adjust for 10 simulated days. Once a million years have passed, one step
+lets them adjust for the full half year instead, still starting from where they were, so the
+currents don't lurch. The ocean is only spun up again from still water if more than 5% of its cells
+have flooded or dried, a strait has opened or closed, or the winds or sunshine have changed much.
+A single step of a million years or more always gets the full half year.
+
+The reason is the same bargain as in [Wind and rain](wind-and-rain.md): the basins themselves are being rebuilt by plate motion, so the currents must be cheap enough to redraw whenever a strait opens or a sea closes. The spin-up is kept short and runs on an equal-area grid like the winds and rain so a moving world can still afford to resolve it. That ocean grid is coarser than the map you see, so its currents and sea temperature are smoothly blended onto the climate grid rather than drawn as coarse blocks. A higher-resolution ocean solver is available as a birth choice in the Generate World dialog; it resolves sharper coastal currents at a higher solve cost.
+
+If the ocean grid is too coarse to connect any water cells, the model tries the finer
+moisture grid. If no two ocean cells share an edge there either, the water stays still
+and the sea surface keeps its local baseline temperature.
+
+## Tidal mixing
+
+Earth's own tides are already built into how the ocean is tuned. If a world has
+stronger tides than Earth (more, bigger or closer [moons](making-and-tuning.md#moons-tides-and-wobble)),
+the solver also stirs some deep water into the surface layer. That cools the sea
+surface most where warm water sits over cold, and hardly at all near the poles.
+
+For the tidal index `T`, the extra mixing strength (a diffusivity, in m²/s) is
+`κ = κ₀ × 3x/(3 + x)`, with `x = max(T − 1, 0)` and `κ₀ = (60 m)² / 720 days`
+(about 5.8 × 10⁻⁵ m²/s). It never passes three times `κ₀`. This is a tuned stand-in
+chosen to give a modest cooling, not a calculation of tidal energy: the model has
+no layered deep ocean to say where that energy goes.
+
+Each ocean cell at least 120 m deep (two 60 m surface layers) exchanges heat with
+the fixed temperature of the water below, or with the cell's own equilibrium surface
+temperature if that is colder. So tides never pull a cell above its equilibrium
+temperature; a cell that currents have left colder than that can warm toward it, and
+the tally records heat coming up as well as going down. Without sunlight
+or currents, the difference shrinks as `e^(−κ t / h²)`, where `t` is time and `h`
+is the 60 m layer. Shallow shelves are left alone. The solver keeps a tally of the
+heat handed downward, so nothing disappears unrecorded. There is still no deep
+circulation, and tides here move no water.
 
 ## Reading the map
 

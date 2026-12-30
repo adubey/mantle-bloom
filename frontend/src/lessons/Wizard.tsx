@@ -23,14 +23,16 @@ export interface WizardProps {
   onIndex: (index: number) => void;
   // The visual that stays on screen across steps (a map, a section, a chart).
   stage: ReactNode;
-  // Something under the step box on the right, such as a legend.
+  // Something under the step box on the right, such as a legend or a table.
   aside?: ReactNode;
+  // A wider right-hand column, for an aside that is a table (the step box stays above it, so Back and Next never scroll away).
+  wideSide?: boolean;
   homeHref?: string;
   // A button on the last step that ends the lesson .
   finish?: { label: string; onClick: () => void };
 }
 
-export function Wizard({ title, steps, index, onIndex, stage, aside, homeHref = "/lessons", finish }: WizardProps) {
+export function Wizard({ title, steps, index, onIndex, stage, aside, wideSide, homeHref = "/lessons", finish }: WizardProps) {
   if (steps.length === 0) throw new Error("A lesson needs at least one step.");
   // A lesson that shrinks its steps must not leave the wizard pointing past the end.
   const at = Math.min(Math.max(index, 0), steps.length - 1);
@@ -47,7 +49,7 @@ export function Wizard({ title, steps, index, onIndex, stage, aside, homeHref = 
           ))}
         </div>
       </header>
-      <div className="lesson-body">
+      <div className="lesson-body" data-wide={wideSide || undefined}>
         <section className="lesson-stage" aria-label={t("nav.simulation")}>{stage}</section>
         <div className="lesson-side">
         <section className="lesson-panel">

@@ -141,9 +141,11 @@ def main() -> None:
         for r in results[m]:
             mean_v = r["erosion_volcano_m"] / r["n_volcano"] if r["n_volcano"] else 0.0
             mean_o = r["erosion_other_m"] / r["n_other"] if r["n_other"] else 0.0
+            # No climate grid (climate off) is not 0% land (#1295): print a dash.
+            land_cell = "-" if r["land_fraction"] is None else f"{r['land_fraction'] * 100:.1f}%"
             print(
                 f"{r['step']:>4} {r['total_continental_crust_volume_km3']:>14.4e} "
-                f"{r['land_volume_above_sea_km3']:>14.4e} {r['isostatic_debt_km3']:>18.4e} {r['land_fraction']*100:>5.1f}% "
+                f"{r['land_volume_above_sea_km3']:>14.4e} {r['isostatic_debt_km3']:>18.4e} {land_cell:>6} "
                 f"{r['volcanic_added_m']:>13.3e} {r['erosion_volcano_m']:>12.3e} {r['erosion_other_m']:>13.3e} "
                 f"{mean_v:>15.4f} {mean_o:>16.4f} {r['n_volcano']:>7} {r['n_other']:>8}"
             )

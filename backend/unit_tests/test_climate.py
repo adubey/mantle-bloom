@@ -2,7 +2,6 @@ import numpy as np
 import pytest
 from app.hydroclimate import biomes, climate, coupled_climate, sea_ice
 
-
 from app.world import World, generate_world, step_world
 
 from .quad_fixtures import globe_plate
@@ -49,7 +48,7 @@ def _world(seed=1, num_plates=12, continental_fraction=0.7, land_fraction=0.29, 
 
 def test_compute_climate_handles_extreme_land_ocean_fractions():
     # All-ocean and mostly-land worlds shouldn't crash or produce NaNs -- these exercise the
-    # "no land"/"almost no ocean" guard branches in swirl, coastal deflection, and humidity.
+    # "no land"/"almost no ocean" limits of the circulation and humidity solvers.
     all_ocean = climate.compute_climate(_world(seed=2, continental_fraction=0.0, land_fraction=0.0))
     assert np.all(all_ocean.is_ocean)
     assert np.all(np.isfinite(all_ocean.current_u))
@@ -82,6 +81,17 @@ def test_climate_fields_carry_insolation_without_it_driving_temperature():
     np.testing.assert_allclose(
         fields.land_temperature_c, climate.compute_land_temperature(index, fields.elevation_m)
     )
+    # Eccentricity scales diagnostic annual-mean W/m² by Kepler's 1 / sqrt(1 - e²).
+    ecc_world = World(
+        seed=1, plates=[globe_plate("continental", elevation=100.0)], node_density=0.5,
+        axial_tilt_deg=40.0, eccentricity=0.2,
+    )
+    ecc_fields = climate.compute_climate(ecc_world, height=30, width=60)
+    np.testing.assert_allclose(
+        ecc_fields.insolation_w_m2,
+        fields.insolation_w_m2 * (1.0 / np.sqrt(1.0 - 0.2 * 0.2)),
+        rtol=1e-12,
+    )
 
 
 def test_land_temperature_warmer_at_equator_than_poles_and_cooler_with_elevation():
@@ -95,48 +105,6 @@ def test_land_temperature_warmer_at_equator_than_poles_and_cooler_with_elevation
     high_elevation = np.full((3, 1), 4000.0)
     temp_high = climate.compute_land_temperature(insolation, high_elevation)
     assert temp_high[1, 0] < temp_flat[1, 0]  # lapse-rate cooling
-
-
-def test_coastal_deflection_cancels_into_land_component():
-    height, width = 30, 60
-    is_ocean = np.ones((height, width), dtype=bool)
-    is_ocean[:, width // 2 :] = False  # land fills the eastern half
-    lat_deg = 90.0 - (np.arange(height) + 0.5) * (180.0 / height)
-
-    u = np.full((height, width), 5.0)  # blowing due east, straight into the coastline
-    v = np.zeros((height, width))
-    u2, v2 = climate._deflect_into_coast(u, v, is_ocean, lat_deg)
-
-    coast_col = width // 2 - 1
-    probe_row = height // 2
-    assert u2[probe_row, coast_col] < u[probe_row, coast_col]
-
-
-def test_land_swirl_current_is_zero_with_no_land():
-    height, width = 20, 40
-    is_ocean = np.ones((height, width), dtype=bool)
-    lat_deg = 90.0 - (np.arange(height) + 0.5) * (180.0 / height)
-    lon_deg = -180.0 + (np.arange(width) + 0.5) * (360.0 / width)
-    lat_grid = np.repeat(lat_deg[:, None], width, axis=1)
-    lon_grid = np.repeat(lon_deg[None, :], height, axis=0)
-    from app import geometry
-
-    world_xyz = geometry.latlon_to_xyz(np.radians(lat_grid), np.radians(lon_grid))
-    wind_u = np.full((height, width), 5.0)
-    wind_v = np.zeros((height, width))
-
-    swirl_u, swirl_v = climate._land_swirl_current(wind_u, wind_v, is_ocean, lat_deg, world_xyz)
-    assert np.allclose(swirl_u, 0.0)
-    assert np.allclose(swirl_v, 0.0)
-
-
-def test_circumglobal_boost_applies_only_to_fully_open_rows():
-    height, width = 10, 20
-    is_ocean = np.ones((height, width), dtype=bool)
-    is_ocean[3, 5] = False  # row 3 has one land cell -- not fully open
-    boost = climate._circumglobal_row_boost(is_ocean)
-    assert np.allclose(boost[3], 1.0)
-    assert np.allclose(boost[0], climate.CIRCUMGLOBAL_SPEEDUP_FACTOR)
 
 
 def test_ocean_swells_detects_convergence_between_opposing_currents():
@@ -173,28 +141,36 @@ def test_seasonal_rain_is_steady_on_an_unchanged_surface():
     np.testing.assert_array_equal(fields.precipitation_mm, advanced.precipitation_mm)
 
 
-def test_compute_climate_cached_populates_and_reuses_cache():
+@pytest.mark.usefixtures("climate_on")
+def test_compute_climate_cached_reuses_the_published_cache():
     world = _world(seed=2, num_plates=8, steps=0)
     assert world.climate_cache is None
 
-    fields = climate.compute_climate_cached(world)
-    assert world.climate_cache is fields  # populated by the call itself
+    # A never-stepped world with no cache is solved for the call and not kept (#1295).
+    unkept = climate.compute_climate_cached(world)
+    assert world.climate_cache is None
+    assert climate.compute_climate_cached(world) is not unkept
 
-    # A second call must reuse the same object, not compute a fresh one -- confirmed by
-    # identity (`is`), not just equal values, since a fresh computation would also produce
-    # equal-looking fields for an unchanged world.
-    again = climate.compute_climate_cached(world)
-    assert again is fields
+    fields = climate.compute_climate(world)
+    climate.publish_climate(world, fields)
+    # A call must reuse the published object, not compute a fresh one -- confirmed by identity
+    # (`is`), not just equal values, since a fresh computation would also produce equal-looking
+    # fields for an unchanged world.
+    assert climate.compute_climate_cached(world) is fields
+    assert climate.compute_climate_cached(world) is fields
 
 
-def test_compute_climate_cached_ignores_stale_cache_by_design():
-    # Deliberately not a correctness guarantee -- see climate.py's own docstring. A manually
-    # planted sentinel proves compute_climate_cached really does trust whatever's already in
-    # the cache rather than checking it against current world state.
+@pytest.mark.usefixtures("climate_on")
+def test_compute_climate_cached_trusts_a_current_cache_but_refuses_a_stale_one():
+    # A current cache is trusted rather than checked against world state (see climate.py's own
+    # docstring on the one-step tolerance); one left behind by a step is refused, not returned (#1295).
     world = _world(seed=3, num_plates=8, steps=0)
     sentinel = climate.compute_climate(world)
-    world.climate_cache = sentinel
+    climate.publish_climate(world, sentinel)
     assert climate.compute_climate_cached(world) is sentinel
+    world.steps_taken += 1
+    with pytest.raises(climate.ClimateUnavailable):
+        climate.compute_climate_cached(world)
 
 
 def test_compute_climate_at_higher_density_produces_correctly_shaped_finite_fields():
@@ -207,6 +183,7 @@ def test_compute_climate_at_higher_density_produces_correctly_shaped_finite_fiel
     assert np.all(np.isfinite(fields.precipitation_mm))
 
 
+@pytest.mark.usefixtures("climate_on")
 def test_compute_climate_cached_uses_worlds_own_climate_density():
     world = _world(seed=5, num_plates=8, steps=0)
     world.climate_density = 2.0
@@ -215,11 +192,101 @@ def test_compute_climate_cached_uses_worlds_own_climate_density():
 
 
 def test_generate_world_stores_climate_density_and_uses_the_default_when_omitted():
+    from app.hydroclimate import ocean
+
     default_world = generate_world(seed=6, num_plates=6)
     assert default_world.climate_density == climate.DEFAULT_CLIMATE_DENSITY
+    assert default_world.ocean_nside == ocean.CLIMATE_OCEAN_NSIDE == 16
 
-    doubled = generate_world(seed=6, num_plates=6, climate_density=2.0)
+    doubled = generate_world(seed=6, num_plates=6, climate_density=2.0, ocean_nside=32)
     assert doubled.climate_density == 2.0
+    assert doubled.ocean_nside == 32
+
+    with pytest.raises(ValueError, match="ocean_nside"):
+        generate_world(seed=6, num_plates=6, ocean_nside=64)
+
+
+def _ocean_remap_fixture(nside, wet_mask, shape):
+    from app import healpix_grid
+
+    radius = float(healpix_grid.PLANET_RADIUS_M)
+    overlaps, _ = climate._ocean_remap_ops(nside, shape, radius)
+    wet_fraction = np.asarray(overlaps @ wet_mask.astype(float)).ravel()
+    indices, weights = climate._ocean_interp_ops(nside, shape, radius)
+    wet_weight = np.sum(weights * wet_mask[indices], axis=0)
+    smoothable = wet_weight > climate._EPS
+    return overlaps, wet_fraction, indices, weights, wet_weight, smoothable
+
+
+def test_smooth_ocean_remap_does_not_dilute_coastal_values_with_land():
+    from app import healpix_grid
+
+    grid = healpix_grid.build(2)
+    wet = grid.lon_rad > 0.0
+    shape = (8, 16)
+    full = np.where(wet, 7.0, 0.0)
+    overlaps, wet_fraction, indices, weights, wet_weight, smoothable = _ocean_remap_fixture(2, wet, shape)
+    mapped = climate._remap_ocean_wet(
+        full, overlaps, wet_fraction, indices, weights, wet_weight, smoothable,
+    ).reshape(shape)
+
+    # Some target cells have a land interpolation corner but still overlap ocean, so a
+    # naive bilinear average would pull them below 7.0.
+    assert np.any(smoothable & (np.sum(wet[indices], axis=0) < 4))
+    assert np.allclose(mapped[wet_fraction.reshape(shape) > 0.0], 7.0)
+
+
+def test_smooth_ocean_remap_has_no_healpix_block_steps():
+    from app import healpix_grid
+
+    grid = healpix_grid.build(2)
+    wet = np.ones(grid.npix, dtype=bool)
+    shape = (24, 48)
+    full = np.cos(grid.lat_rad) * np.cos(grid.lon_rad)
+    overlaps, wet_fraction, indices, weights, wet_weight, smoothable = _ocean_remap_fixture(2, wet, shape)
+    smooth = climate._remap_ocean_wet(
+        full, overlaps, wet_fraction, indices, weights, wet_weight, smoothable,
+    ).reshape(shape)
+    conservative = (np.asarray(overlaps @ full).ravel() / wet_fraction).reshape(shape)
+
+    smooth_step = np.max(np.abs(np.diff(smooth, axis=1)))
+    block_step = np.max(np.abs(np.diff(conservative, axis=1)))
+    assert smooth_step < 0.5 * block_step
+
+
+def test_smooth_ocean_remap_falls_back_to_conservative_without_a_wet_corner():
+    full = np.array([5.0, 0.0])
+    overlaps = np.array([[1.0, 0.0], [0.0, 0.0]])
+    wet_fraction = np.array([1.0, 0.0])
+    indices = np.zeros((4, 2), dtype=int)
+    weights = np.full((4, 2), 0.25)
+    mapped = climate._remap_ocean_wet(
+        full, overlaps, wet_fraction, indices, weights, np.zeros(2), np.zeros(2, dtype=bool),
+    )
+    np.testing.assert_array_equal(mapped, [5.0, 0.0])
+
+
+@pytest.mark.parametrize(("ocean_nside", "expected"), [(16, 16), (32, 32)])
+def test_ocean_solver_runs_on_the_worlds_selected_nside(monkeypatch, ocean_nside, expected):
+    from app.hydroclimate import ocean
+
+    world = World(
+        seed=2, plates=[globe_plate("continental", elevation=-500.0)],
+        climate_density=0.5, ocean_nside=ocean_nside,
+    )
+    seen = []
+
+    class Captured(Exception):
+        pass
+
+    def capture(mesh, *args, **kwargs):
+        seen.append(mesh.nside)
+        raise Captured
+
+    monkeypatch.setattr(ocean, "solve_ocean_spinup", capture)
+    with pytest.raises(Captured):
+        climate.compute_climate(world, 30, 60, skip_moisture=True)
+    assert seen == [expected]
 
 
 def test_compute_climate_uses_seasonal_wind_and_air_temperature_for_legacy_mode():
@@ -236,28 +303,104 @@ def test_compute_climate_uses_seasonal_wind_and_air_temperature_for_legacy_mode(
     for name in ("air_temperature_c", "wind_u", "wind_v", "precipitation_mm"):
         np.testing.assert_array_equal(getattr(fields, name), getattr(diagnostic, name))
 
-    expected_u, expected_v = climate.compute_ocean_currents(
-        fields.wind_u, fields.wind_v, fields.is_ocean, fields.lat_deg, fields.world_xyz,
-        np.full((height, width), 0.5),
-    )
-    np.testing.assert_array_equal(fields.current_u, expected_u)
-    np.testing.assert_array_equal(fields.current_v, expected_v)
+    assert np.all(np.isfinite(fields.current_u))
+    assert np.all(np.isfinite(fields.current_v))
+    assert np.any(np.hypot(fields.current_u, fields.current_v)[fields.is_ocean] > 0.0)
+    assert not np.any(fields.current_u[~fields.is_ocean])
     assert fields.precipitation_mm[~fields.is_ocean].max() > 50.0
     assert fields.moisture_history.atmospheric_residual < 1e-10
     assert fields.moisture_history.interface_residual < 1e-12
 
 
-def test_moisture_uses_connected_ocean_and_current_advected_sst(monkeypatch):
+def test_no_connected_ocean_faces_leave_still_water_at_baseline(monkeypatch):
+    world = World(seed=1, plates=[globe_plate("continental", elevation=-500.0)], node_density=0.5)
+    original = coupled_climate.SeasonalSurface
+
+    def isolated(*args):
+        surface = original(*args)
+        surface.coarse_ocean[:] = False
+        surface.coarse_ocean[0] = True
+        return surface
+
+    monkeypatch.setattr(coupled_climate, "SeasonalSurface", isolated)
+    fields = climate.compute_climate(world, height=30, width=60, skip_moisture=True)
+    assert fields.is_ocean.all() and np.any(fields.wind_u)
+    assert not fields.current_u.any() and not fields.current_v.any()
+    forcing = climate.ClimateForcing.from_world(world)
+    heating = climate.compute_heating_index(fields.lat_deg, forcing.effective_axial_tilt_deg, 1.0)
+    baseline = climate.compute_ocean_temperature_baseline(
+        heating, 30, 60, world=world, spectral_gain=forcing.resolved_ocean_gain,
+    )
+    np.testing.assert_array_equal(fields.ocean_temperature_c, baseline - climate.ice_age_cooling_c(world))
+
+
+def test_compute_climate_activates_the_rust_ocean_solver(monkeypatch):
+    from app.hydroclimate import ocean
+
+    world = _world(seed=9, num_plates=8, steps=0)
+    calls = []
+    original = ocean.solve_ocean_spinup
+
+    def spy(*args, **kwargs):
+        calls.append((args, kwargs))
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(ocean, "solve_ocean_spinup", spy)
+    fields = climate.compute_climate(world, *climate.grid_dimensions(world.climate_density))
+
+    assert calls, "climate should drive the HEALPix ocean solver"
+    speed = np.hypot(fields.current_u, fields.current_v)
+    assert np.all(np.isfinite(speed))
+    assert np.any(speed[fields.is_ocean] > 0.0)
+    assert not np.any(fields.current_u[~fields.is_ocean])
+    assert not np.any(fields.current_v[~fields.is_ocean])
+
+
+@pytest.mark.parametrize(("moon_distance_km", "active"), [(384_400.0, False), (768_800.0, False), (192_200.0, True)])
+def test_only_excess_tidal_forcing_changes_the_ocean_parameters(monkeypatch, moon_distance_km, active):
+    """Earth and weaker tides hand the solver the unchanged production object (#1288)."""
+    from app import planet
+    from app.hydroclimate import ocean
+
+    world = _world(seed=9, num_plates=8, steps=0)
+    world.moon_distance_km = moon_distance_km
+    seen = []
+
+    class Forwarded(Exception):
+        pass
+
+    def spy(*args, **kwargs):
+        seen.append(kwargs["params"])
+        raise Forwarded  # the parameters are all this test needs; skip the spin-up and moisture
+
+    monkeypatch.setattr(ocean, "solve_ocean_spinup", spy)
+    forcing = climate.ClimateForcing.from_world(world)
+    with pytest.raises(Forwarded):
+        climate.compute_climate(world, *climate.grid_dimensions(world.climate_density), skip_moisture=True)
+
+    assert forcing.tidal_diffusivity_m2_s == planet.tidal_diffusivity_m2_s(world)
+    if active:
+        assert seen[0].tidal_diffusivity_m2_s == planet.tidal_diffusivity_m2_s(world) > 0.0
+    else:
+        assert seen[0] is ocean.CLIMATE_OCEAN_PARAMS
+
+
+def test_moisture_uses_connected_ocean_and_solved_sst(monkeypatch):
     from app.hydroclimate import climate_moisture, hydrology
 
     world = World(seed=2, plates=[globe_plate("continental", elevation=-500.0)], climate_density=0.5)
-    monkeypatch.setattr(hydrology, "sample_is_ocean", lambda world, xyz, fallback: xyz[..., 0] > 0)
+    monkeypatch.setattr(hydrology, "sample_is_ocean", lambda world, xyz, fallback, **_: xyz[..., 0] > 0)
     captured = []
 
-    def advect(baseline, current_u, current_v, ocean, lat_deg):
-        assert np.any(np.hypot(current_u[ocean], current_v[ocean]) > 0)
-        assert not np.any(baseline == 24.0)
-        return np.where(ocean, 24.0, baseline)
+    def solved(world, seasonal, *, effective_tilt_deg, cooling_c, spectral_gain, height, width,
+               tidal_diffusivity_m2_s, reuse):
+        lat_deg = climate._build_grid(height, width)[0]
+        row = climate.compute_heating_index(lat_deg, effective_tilt_deg, 1.0)
+        baseline = climate.compute_ocean_temperature_baseline(
+            row, height, width, world=world, spectral_gain=spectral_gain,
+        ) - cooling_c
+        zero = np.zeros((height, width))
+        return zero, zero, np.full((height, width), 24.0), baseline
 
     solve = climate_moisture.compute_seasonal_moisture
 
@@ -265,7 +408,7 @@ def test_moisture_uses_connected_ocean_and_current_advected_sst(monkeypatch):
         captured.append(forcing)
         return solve(winds, geometry, forcing)
 
-    monkeypatch.setattr(climate, "advect_ocean_temperature", advect)
+    monkeypatch.setattr(climate, "solve_ocean_climate", solved)
     monkeypatch.setattr(climate_moisture, "compute_seasonal_moisture", record_forcing)
     observed = []
     fields = climate.compute_climate(
@@ -304,6 +447,7 @@ def test_old_climate_moisture_history_pickle_defaults_new_fields():
     assert loaded_history.moisture_layer_count == 1
 
 
+@pytest.mark.usefixtures("climate_on")
 def test_compute_climate_uses_cached_earlier_rain_and_round_trips_the_lag():
     from dataclasses import replace
     from app import persistence
@@ -537,119 +681,194 @@ def test_compute_climate_runs_end_to_end_under_healpix_mode():
     assert np.all(np.isfinite(fields.precipitation_mm))
 
 
-def test_coastal_smoothing_rust_matches_python(monkeypatch):
-    from app.hydroclimate import _climate_rust
+def test_land_temperature_radiative_scaling_precedes_lapse():
+    from app import planet
 
-    if not _climate_rust.has_kernel("smooth_along_coast_rs"):
-        pytest.skip("Rust coastal smoothing unavailable")
-    rng = np.random.default_rng(10460)
-    shape = (9, 17)
-    ocean = rng.random(shape) < 0.6
-    fields = [rng.normal(size=shape) for _ in range(4)]
-    lat = np.linspace(-80, 80, shape[0])
-    args = (fields[0], fields[1], ocean, lat, fields[2], fields[3])
-    actual = climate._smooth_along_coast(*args)
-    monkeypatch.setattr(_climate_rust, "has_kernel", lambda _name: False)
-    expected = climate._smooth_along_coast(*args)
-    for got, want in zip(actual, expected, strict=True):
-        np.testing.assert_allclose(got, want, rtol=2e-14, atol=2e-14)
-
-
-@pytest.mark.parametrize("shape", [(1, 1), (1, 7), (7, 1)])
-@pytest.mark.parametrize("ocean_value", [True, False])
-def test_climate_native_degenerate_grids_match_numpy(monkeypatch, shape, ocean_value):
-    from app.hydroclimate import _climate_rust
-
-    if not _climate_rust.has_kernel("smooth_along_coast_rs"):
-        pytest.skip("Rust climate kernels unavailable")
-    ocean = np.full(shape, ocean_value, dtype=bool)
-    elevation = np.full(shape, 1000.0)
-    lat = np.linspace(-60.0, 60.0, shape[0])
-    coast_args = (elevation / 10, -elevation / 10, ocean, lat, elevation / 100, elevation / 200)
-    got_coast = climate._smooth_along_coast(*coast_args)
-    monkeypatch.setattr(_climate_rust, "has_kernel", lambda _name: False)
-    expected_coast = climate._smooth_along_coast(*coast_args)
-    for got, expected in zip(got_coast, expected_coast, strict=True):
-        np.testing.assert_allclose(got, expected, rtol=2e-14, atol=2e-14)
+    world = World(seed=1, solar_multiplier=2.0, greenhouse_optical_depth=1.0, star_temperature_k=4500.0)
+    insolation = np.array([0.9, 0.9])
+    elevation = np.array([[0.0], [3000.0]])
+    ground_gain = planet.surface_spectral_gains(world).ground.raw_gain
+    scaled = climate.compute_land_temperature(insolation, elevation, world=world, spectral_gain=ground_gain)
+    factor = planet.radiative_factor(world, spectral_gain=ground_gain)
+    for i in range(2):
+        base = climate.LAND_TEMP_MIN_C + climate.LAND_TEMP_RANGE_C * insolation[i]
+        expected_sea = (base + 273.15) * factor - 273.15
+        assert scaled[i, 0] == pytest.approx(expected_sea - climate.LAPSE_RATE_C_PER_KM * elevation[i, 0] / 1000.0)
+    # Lapse cooling is not scaled with the radiative factor.
+    assert scaled[1, 0] - scaled[0, 0] == pytest.approx(-climate.LAPSE_RATE_C_PER_KM * 3.0)
 
 
-def test_offset_sampler_matches_numpy_at_seams_poles_and_half_cells(monkeypatch):
-    from app.hydroclimate import _climate_rust
+def test_sample_vegetation_cover_masks_ocean_lake_glacier_and_bare_soil():
+    from types import SimpleNamespace
 
-    if not _climate_rust.has_kernel("offset_indices_rs"):
-        pytest.skip("Rust offset kernel unavailable")
-    rng = np.random.default_rng(10461)
-    height, width = 8, 16
-    lat = np.array([89.9, 75., 45., 0., 0., -45., -75., -89.9])
-    u = rng.uniform(-1, 1, (height, width))
-    v = rng.uniform(-1, 1, (height, width))
-    u[3] = 0.5
-    v[3] = 0.5
-    for field in (rng.normal(size=(height, width)), rng.random((height, width)) > 0.5):
-        got = climate._sample_at_offset(field, u, v, 22.5, lat)
-        with monkeypatch.context() as patch:
-            patch.setattr(_climate_rust, "has_kernel", lambda _name: False)
-            expected = climate._sample_at_offset(field, u, v, 22.5, lat)
-        np.testing.assert_array_equal(got, expected)
-
-
-def test_climate_rust_disable_environment():
-    import os
-    import subprocess
-    import sys
-    from pathlib import Path
-
-    env = {**os.environ, "MANTLE_BLOOM_DISABLE_RUST": "1"}
-    code = (
-        "from app.hydroclimate import _climate_rust as r; "
-        "assert all(not r.has_kernel(k) for k in "
-        "('smooth_along_coast_rs', 'offset_indices_rs', 'solve_seasonal_winds_rs'))"
+    plate = SimpleNamespace(
+        soil_organic_content=np.array([0.8, 0.9, 0.7, 0.6, 0.5]),
+        soil_depth=np.array([1.0, 1.0, 1.0, 1.0, 0.0]),
+        glacier_depth=np.array([0.0, 0.0, 15.0, 0.0, 0.0]),
     )
-    subprocess.run([sys.executable, "-c", code], cwd=Path(__file__).resolve().parents[1], env=env, check=True)
+    # Monkeypatch-free: supply a tiny fake plate list exposing collect_all_* arrays.
+    class _FakePlate:
+        def __init__(self, **fields):
+            self._fields = fields
+
+        def node_count(self):
+            return len(next(iter(self._fields.values())))
+
+        def collect(self, field_name):
+            return self._fields[field_name]
+
+    fake = _FakePlate(
+        soil_organic_content=plate.soil_organic_content,
+        soil_depth=plate.soil_depth,
+        glacier_depth=plate.glacier_depth,
+    )
+    idx = np.array([0, 1, 2, 3, 4])
+    is_ocean = np.array([True, False, False, False, False])
+    lake_depth = np.array([0.0, 2.0, 0.0, 0.0, 0.0])
+    cover = climate.sample_vegetation_cover([fake], idx, is_ocean, lake_depth, (5,))
+    # Ocean (0), lake (1), visible glacier >=10m (2), and absent soil (4) are zero; land (3) stays 0.6.
+    assert np.array_equal(cover, np.array([0.0, 0.0, 0.0, 0.6, 0.0]))
+    # Empty node cloud returns finite zeros without raising.
+    assert np.array_equal(climate.sample_vegetation_cover([], None, is_ocean, lake_depth, (5,)), np.zeros(5))
 
 
-@pytest.mark.parametrize("bad", [np.nan, np.inf, 1001.0])
-def test_offset_sampler_falls_back_for_nonfinite_and_out_of_range_directions(monkeypatch, bad):
-    from app.hydroclimate import _climate_rust
+def test_land_temperature_grid_responds_to_vegetation_long_band_and_masks():
+    from app import planet
 
-    if not _climate_rust.has_kernel("offset_indices_rs"):
-        pytest.skip("Rust offset kernel unavailable")
-    field = np.arange(8).reshape(2, 4)
-    u = np.zeros((2, 4))
-    u[0, 0] = bad
-    lat = np.array([45., -45.])
-    with np.errstate(invalid="ignore"):
-        result = climate._sample_at_offset(field, u, np.zeros_like(u), 1.0, lat)
-        monkeypatch.setattr(_climate_rust, "has_kernel", lambda _name: False)
-        expected = climate._sample_at_offset(field, u, np.zeros_like(u), 1.0, lat)
-    np.testing.assert_array_equal(result, expected)
+    class _FakePlate:
+        def __init__(self, **fields):
+            self._fields = fields
+
+        def node_count(self):
+            return len(next(iter(self._fields.values())))
+
+        def collect(self, field_name):
+            return self._fields[field_name]
+
+    # 5 cells: ocean (0), lake (1), glacier (2), vegetated land (3), bare/zero-soil land (4).
+    fake = _FakePlate(
+        soil_organic_content=np.array([0.8, 0.9, 0.7, 0.85, 0.0]),
+        soil_depth=np.array([1.0, 1.0, 1.0, 1.0, 0.0]),
+        glacier_depth=np.array([0.0, 0.0, 15.0, 0.0, 0.0]),
+    )
+    insolation = np.array([0.9])
+    elevation = np.zeros((1, 5))
+    is_ocean = np.array([[True, False, False, False, False]])
+    lake_depth = np.array([[0.0, 2.0, 0.0, 0.0, 0.0]])
+    idx = np.array([[0, 1, 2, 3, 4]])
+
+    w_base = World(seed=3, star_temperature_k=3000.0, ground_albedo_short=0.25, vegetation_albedo_long=0.05)
+    w_long = World(seed=3, star_temperature_k=3000.0, ground_albedo_short=0.25, vegetation_albedo_long=0.45)
+
+    # Verify positive cover on cell 3 and zero on masked cells.
+    cover = climate.sample_vegetation_cover([fake], idx, is_ocean, lake_depth, elevation.shape)
+    assert cover[0, 3] == pytest.approx(0.85)
+    assert cover[0, 0] == 0.0 and cover[0, 1] == 0.0 and cover[0, 2] == 0.0 and cover[0, 4] == 0.0
+
+    # Long-band edit must not change usable PAR factor.
+    assert planet.vegetation_productivity_factor(w_base) == planet.vegetation_productivity_factor(w_long)
+
+    t_base = climate._compute_land_temperature_grid(w_base, insolation, elevation, is_ocean, lake_depth, idx, [fake])
+    t_long = climate._compute_land_temperature_grid(w_long, insolation, elevation, is_ocean, lake_depth, idx, [fake])
+    # Vegetated cell (3) cools when vegetation_albedo_long rises; bare/masked cells are identical.
+    assert t_long[0, 3] < t_base[0, 3]
+    for col in (0, 1, 2, 4):
+        assert t_long[0, col] == pytest.approx(t_base[0, col])
+
+    # Immature (zero organic content) world matches bare-ground scalar path exactly.
+    immature = _FakePlate(
+        soil_organic_content=np.zeros(5),
+        soil_depth=np.ones(5),
+        glacier_depth=np.zeros(5),
+    )
+    gains = planet.surface_spectral_gains(w_long)
+    t_immature = climate._compute_land_temperature_grid(
+        w_long, insolation, elevation, is_ocean, lake_depth, idx, [immature],
+    )
+    t_scalar = climate.compute_land_temperature(
+        insolation, elevation, world=w_long, spectral_gain=gains.ground.raw_gain,
+    )
+    np.testing.assert_allclose(t_immature, t_scalar)
 
 
-def test_climate_stale_extension_warns_and_individual_kernels_fall_back(monkeypatch, caplog):
-    from app.hydroclimate import _climate_rust
+def test_ocean_temperature_uses_shared_radiative_helper():
+    from app import planet
 
-    class OldExtension:
-        smooth_along_coast_rs = object()
+    world = World(seed=1, solar_multiplier=2.0)
+    insolation = np.array([0.9, 0.5])
+    ocean = climate.compute_ocean_temperature_baseline(insolation, 2, 3, world=world)
+    factor = planet.radiative_factor(world)
+    base = climate.WATER_TEMP_MIN_C + climate.WATER_TEMP_RANGE_C * insolation
+    expected = (base + 273.15) * factor - 273.15
+    np.testing.assert_allclose(ocean[:, 0], expected)
+    np.testing.assert_allclose(ocean[:, 1], expected)
 
-    extension = OldExtension()
-    monkeypatch.setattr(_climate_rust, "_rust", extension)
-    _climate_rust._warn_missing_exports(extension)
-    assert _climate_rust.has_kernel("smooth_along_coast_rs")
-    assert not _climate_rust.has_kernel("solve_seasonal_winds_rs")
-    assert "stale build" in caplog.text
+
+def test_paused_climate_is_not_presented_and_is_not_saved():
+    from app import persistence, planet
+
+    plate = globe_plate("continental", elevation=lambda xyz: np.where(xyz[:, 0] > 0, 600.0, -500.0))
+    world = World(
+        seed=12, plates=[plate], climate_density=0.5,
+        axial_tilt_deg=20.0, obliquity_wobble_deg=10.0, obliquity_wobble_period_years=1000.0,
+    )
+    fields = climate.compute_climate(world, height=30, width=60)
+    climate.publish_climate(world, fields)
+    assert fields.forcing is not None
+    before_tilt = fields.forcing.effective_axial_tilt_deg
+    world.simulate_plate_movement = False
+    world.simulate_climate_biomes = False
+    step_world(world, 250.0)
+    assert world.elapsed_years == 250.0 and world.last_step_years == 250.0
+    assert planet.effective_axial_tilt_deg(world) != pytest.approx(before_tilt)
+    # What a paused world holds no longer describes it, so no reader shows it (#1295).
+    assert climate.climate_availability(world) == "off"
+    loaded = persistence.load_world_bytes(persistence.save_world_bytes(world))
+    assert loaded.climate_cache is None and loaded.climate_cache_step is None
+    loaded.simulate_climate_biomes = True
+    assert climate.climate_availability(loaded) == "pending"
 
 
-def test_climate_native_float32_guards_use_numpy(monkeypatch):
-    from app.hydroclimate import _climate_rust
+def test_sample_elevation_with_independent_indices_only_samplers(monkeypatch):
+    from types import SimpleNamespace
+    from app import node_sampling
+    from .quad_fixtures import quad_plate
 
-    def unexpected(*_args):
-        raise AssertionError("float32 inputs must use NumPy")
+    class FixtureSampler:
+        def __init__(self, order):
+            self.order = np.array(order)
 
-    monkeypatch.setattr(_climate_rust, "has_kernel", lambda _name: True)
-    monkeypatch.setattr(_climate_rust, "smooth_along_coast", unexpected)
-    monkeypatch.setattr(_climate_rust, "sample_at_offset", unexpected)
-    field = np.ones((2, 4), dtype=np.float32)
-    ocean = np.ones(field.shape, dtype=bool)
-    lat = np.array([45., -45.], dtype=np.float64)
-    climate._smooth_along_coast(field, field, ocean, lat, field, field)
-    climate._sample_at_offset(field, field, field, 1.0, lat.astype(np.float32))
+        def indices(self, xyz):
+            assert xyz.shape == (4, 3)
+            return self.order
+
+    plate = quad_plate(1, elevation=np.array([10., 20., 30., 40.]))
+    hydro = SimpleNamespace(points=np.eye(3), is_ocean=np.array([True, False, False]), is_sea=np.array([False, False, True]))
+    world = World(seed=1, plates=[plate], hydrology_cache=hydro)
+    monkeypatch.setattr(node_sampling, "current_sampler", lambda *_: FixtureSampler([3, 1, 1, 0]))
+    monkeypatch.setattr(node_sampling, "snapshot_sampler", lambda *_: FixtureSampler([0, 2, 1, 2]))
+    xyz = np.tile([1., 0., 0.], (2, 2, 1))
+    elevation, ocean, _, _, sea = climate._sample_elevation_and_crust(world, xyz)
+    np.testing.assert_array_equal(elevation, [[40., 20.], [20., 10.]])
+    np.testing.assert_array_equal(ocean, [[True, False], [False, False]])
+    np.testing.assert_array_equal(sea, [[False, True], [False, True]])
+    assert world.node_position_tree_cache is None
+
+
+@pytest.mark.parametrize("mode", ["kdtree", "healpix"])
+def test_sample_elevation_resize_discards_inactive_mode_index(mode):
+    from .quad_fixtures import node_points, quad_plate
+
+    plate = quad_plate(1, rows=range(3), n=240)
+    world = World(seed=0, plates=[plate], node_cloud_resample_mode=mode)
+    xyz = node_points(plate).reshape(3, 4, 3)
+    climate._sample_elevation_and_crust(world, xyz)
+    world.node_cloud_resample_mode = "kdtree" if mode == "healpix" else "healpix"
+    world.plates = [quad_plate(2)]
+    climate._sample_elevation_and_crust(world, xyz)
+    assert (world.node_position_tree_cache if mode == "kdtree" else world.node_healpix_index_cache) is None
+    world.plates = [quad_plate(3, rows=range(3), n=240, frame=np.diag([-1., -1., 1.]))]
+    world.node_cloud_resample_mode = mode
+    actual = climate._sample_elevation_and_crust_with_indices(world, xyz)[5]
+    fresh = World(seed=0, plates=world.plates, node_cloud_resample_mode=mode)
+    np.testing.assert_array_equal(actual, climate._sample_elevation_and_crust_with_indices(fresh, xyz)[5])

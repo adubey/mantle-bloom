@@ -25,12 +25,14 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
+from .world import World  # world sets the compute budget before NumPy loads (#1409).
+
 import numpy as np
 from scipy.spatial import ConvexHull, cKDTree
 
 from . import geometry, plates
 from .hydroclimate import biomes, climate, sea_ice
-from .world import World
+from . import planet
 
 PLANET_RADIUS_KM = plates.PLANET_RADIUS_KM
 
@@ -177,7 +179,10 @@ def _build_dual(subdivided_vertices: np.ndarray, triangles: np.ndarray) -> tuple
     return dual_vertices, tiles
 
 
-def _hex_slope(centers_xyz: np.ndarray, elevation_m: np.ndarray, tiles: list[HexTile]) -> np.ndarray:
+def _hex_slope(
+    centers_xyz: np.ndarray, elevation_m: np.ndarray, tiles: list[HexTile],
+    planet_radius_km: float = PLANET_RADIUS_KM,
+) -> np.ndarray:
     """Dimensionless rise/run slope at each tile center -- real elevation difference to its
     steepest neighbor, divided by the real great-circle distance to that neighbor. Uses the
     dome's own tile adjacency (already exact) rather than render_image.grid_slope's
@@ -187,7 +192,7 @@ def _hex_slope(centers_xyz: np.ndarray, elevation_m: np.ndarray, tiles: list[Hex
     for tile in tiles:
         i = tile.tile_id
         neighbor_idx = np.array(tile.neighbor_ids, dtype=int)
-        dist_km = geometry.angular_distance(centers_xyz[i], centers_xyz[neighbor_idx]) * PLANET_RADIUS_KM
+        dist_km = geometry.angular_distance(centers_xyz[i], centers_xyz[neighbor_idx]) * planet_radius_km
         rise_m = np.abs(elevation_m[i] - elevation_m[neighbor_idx])
         slope[i] = np.max(rise_m / np.maximum(dist_km * 1000.0, 1.0))
     return slope
@@ -199,6 +204,8 @@ def export_hexgrid(world: World, frequency: int) -> dict:
     climate-resample techniques render_image.py's Biome/Combined views already use (see
     render_image._biome_fields), and returns the JSON-ready export dict (see
     docs/hex-export-format.md)."""
+    # Tile biomes are classified from the climate: refuse before building any tiles (#1295).
+    climate_fields = climate.require_climate(world)
     ico_vertices = _icosahedron_vertices()
     ico_faces = _icosahedron_faces(ico_vertices)
     subdivided_vertices, triangles = _subdivide(ico_vertices, ico_faces, frequency)
@@ -216,7 +223,6 @@ def export_hexgrid(world: World, frequency: int) -> dict:
         elevation_m = all_elevation[idx]
     is_ocean = elevation_m <= world.sea_level_m
 
-    climate_fields = climate.compute_climate_cached(world)
     climate_tree = cKDTree(climate_fields.world_xyz.reshape(-1, 3))
     _, climate_idx = climate_tree.query(centers_xyz)
     air_temp_c = climate_fields.air_temperature_c.reshape(-1)[climate_idx]
@@ -226,16 +232,19 @@ def export_hexgrid(world: World, frequency: int) -> dict:
     row, col = np.unravel_index(climate_idx, climate_fields.is_ocean.shape)
     ice = sea_ice.sample(world, climate_fields, row, col, is_ocean)
 
-    slope = _hex_slope(centers_xyz, elevation_m, tiles)
+    slope = _hex_slope(centers_xyz, elevation_m, tiles, planet.radius_km(world))
+    forcing = climate.forcing_for_fields(world, climate_fields)
     biome_ids = biomes.classify_biomes(
         display_temp_c, precip_mm, elevation_m, slope, is_ocean, world.sea_level_m,
-        lat_deg=np.degrees(center_lat), axial_tilt_deg=world.axial_tilt_deg,
+        lat_deg=np.degrees(center_lat), axial_tilt_deg=forcing.effective_axial_tilt_deg,
+        **forcing.seasonal_kwargs("land"),
         dist_to_land_rad=world.distance_from_land_approx(centers_xyz),
         has_sea_ice=ice.fraction >= sea_ice.POLAR_SEA_ICE_FRACTION,
+        planet_radius_km=planet.radius_km(world),
     )
 
     return {
-        "planet_radius_km": PLANET_RADIUS_KM,
+        "planet_radius_km": planet.radius_km(world),
         "frequency": frequency,
         "num_tiles": len(tiles),
         "vertices": np.round(dual_vertices, 6).tolist(),

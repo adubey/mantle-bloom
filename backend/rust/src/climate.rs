@@ -1,7 +1,6 @@
-use numpy::{PyArray1, PyArray2, PyReadonlyArray1, PyReadonlyArray2, PyReadwriteArray1};
+use numpy::{PyArray1, PyReadonlyArray1, PyReadwriteArray1};
 use pyo3::prelude::*;
 
-pub const GRAVITY_M_S2: f64 = 9.81;
 pub const RHO_WATER: f64 = 1000.0;
 pub const RHO_ICE: f64 = 917.0;
 pub const RHO_LITHOSPHERE_MANTLE: f64 = 3300.0;
@@ -9,7 +8,7 @@ pub const RHO_ASTHENOSPHERE: f64 = 3250.0;
 pub const ISOSTATIC_REFERENCE_OFFSET_M: f64 = -4184.615384615388;
 pub const MIN_ELEVATION_M: f64 = -11000.0;
 pub const MAX_ELEVATION_M: f64 = 9000.0;
-pub const LAPSE_RATE_C_PER_KM: f64 = 6.5;
+pub const LAPSE_RATE_C_PER_KM: f64 = 7.5;
 
 pub const ICE_YIELD_STRESS_HARD_PA: f64 = 100_000.0;
 pub const ICE_YIELD_STRESS_SOFT_PA: f64 = 30_000.0;
@@ -29,6 +28,13 @@ pub const RAIN_SNOW_THRESHOLD_C: f64 = 1.0;
 pub const ICE_SNOW_RAMP_C: f64 = 1.0;
 
 pub const GLACIER_MAX_DEPTH_M: f64 = 5000.0;
+/// Maximum connected-ocean water depth (m, relative to sea level and unloaded bed)
+/// eligible for grounded glacier ice (#1451).
+///
+/// Coarse-resolution shelf-break approximation: Antarctic continental shelves sit near
+/// 500 m (deeper glacial troughs and floating glacier shelves are omitted). Matches
+/// the `-500 m` ETOPO initialization cutoff in `bin/debug/build_earth_save.py`.
+pub const GLACIER_MAX_GROUNDING_WATER_DEPTH_M: f64 = 500.0;
 pub const GLACIER_VISIBLE_DEPTH_M: f64 = 10.0;
 pub const FREEZE_POINT_C: f64 = 0.0;
 
@@ -184,6 +190,7 @@ pub fn bare_rates_scalar(
     seasonal_amplitude_c: f64,
     precipitation_mm: f64,
     bed_frozen_snow_mm: Option<f64>,
+    snow_contrast: f64,
 ) -> (f64, f64) {
     let to_ice = RHO_WATER / RHO_ICE;
     let mut snow_mm =
@@ -194,7 +201,7 @@ pub fn bare_rates_scalar(
     }
     let snow_we = snow_mm * 1.0e-3;
     let pdd = 365.25 * seasonal_positive_degrees_scalar(temperature_c, seasonal_amplitude_c, 0.0);
-    let ddf_snow_m = DDF_SNOW_MM_WATER_PER_DAY_K * 1.0e-3;
+    let ddf_snow_m = DDF_SNOW_MM_WATER_PER_DAY_K * 1.0e-3 * snow_contrast;
     let snow_capacity = ddf_snow_m * pdd;
     let snow_melt = min_nan(snow_we, snow_capacity);
     (snow_we * to_ice * 1.0e6, snow_melt * to_ice * 1.0e6)
@@ -208,6 +215,8 @@ pub fn node_rates_scalar(
     precipitation_mm: f64,
     frictional_heat_w_m2: f64,
     bed_frozen_snow_mm: Option<f64>,
+    ice_contrast: f64,
+    snow_contrast: f64,
 ) -> (f64, f64, f64) {
     let thickness = clip_min(thickness_m, 0.0);
     let surface_c = air_temperature_at_elevation_scalar(temperature_c, 0.0, thickness);
@@ -219,16 +228,19 @@ pub fn node_rates_scalar(
     }
     let snow_we = snow_mm * 1.0e-3;
     let pdd = 365.25 * seasonal_positive_degrees_scalar(surface_c, seasonal_amplitude_c, 0.0);
-    let ddf_snow_m = DDF_SNOW_MM_WATER_PER_DAY_K * 1.0e-3;
+    let ddf_snow_m = DDF_SNOW_MM_WATER_PER_DAY_K * 1.0e-3 * snow_contrast;
     let snow_capacity = ddf_snow_m * pdd;
     let snow_melt = min_nan(snow_we, snow_capacity);
-    let pdd_left = if DDF_SNOW_MM_WATER_PER_DAY_K > 0.0 {
+    let pdd_left = if ddf_snow_m > 0.0 {
         clip_min(pdd - snow_melt / ddf_snow_m, 0.0)
+    } else if snow_we > 0.0 {
+        // Zero snow melt gain: unmelted snow shields the underlying ice from ablation (#1286).
+        0.0
     } else {
         pdd
     };
     let ice_melt = if thickness > 0.0 {
-        DDF_ICE_MM_WATER_PER_DAY_K * 1.0e-3 * pdd_left
+        DDF_ICE_MM_WATER_PER_DAY_K * 1.0e-3 * ice_contrast * pdd_left
     } else {
         0.0
     };
@@ -397,163 +409,38 @@ mod tests {
     use super::*;
 
     #[test]
+    fn volume_sums_retain_small_terms() {
+        for (terms, expected) in [
+            ([1e16, 1.0, 1.0], 10_000_000_000_000_002.0),
+            ([1e16, 1.0, -1e16], 1.0),
+        ] {
+            assert_eq!(compensated_dot(&terms, &[1.0; 3]), expected);
+            assert_eq!(compensated_dot_indexed(&[0, 1, 2], &terms, &[1.0; 3]), expected);
+        }
+    }
+
+    #[test]
     fn test_rates_known_values() {
-        let (acc0, sm0, bm0) = node_rates_scalar(0.0, -10.0, 5.0, 500.0, 0.0, None);
+        let (acc0, sm0, bm0) = node_rates_scalar(0.0, -10.0, 5.0, 500.0, 0.0, None, 1.0, 1.0);
         assert!((acc0 - 500.0e-3 * (RHO_WATER / RHO_ICE) * 1.0e6).abs() < 1e-6);
         assert_eq!(sm0, 0.0);
         assert_eq!(bm0, 0.0);
 
-        let (acc1, sm1, bm1) = node_rates_scalar(1500.0, -10.0, 5.0, 500.0, 0.05, Some(10.0));
+        let (acc1, sm1, bm1) =
+            node_rates_scalar(1500.0, -10.0, 5.0, 500.0, 0.05, Some(10.0), 1.0, 1.0);
         assert!(acc1 > acc0);
         assert_eq!(sm1, 0.0);
         assert!(bm1 > 0.0);
     }
-}
 
-/// Ocean-only Jacobi smoothing and coastal redirection (#1046).
-#[pyfunction]
-#[allow(clippy::too_many_arguments)]
-pub fn smooth_along_coast_rs<'py>(
-    py: Python<'py>,
-    u: PyReadonlyArray2<'py, f64>,
-    v: PyReadonlyArray2<'py, f64>,
-    ocean: PyReadonlyArray2<'py, bool>,
-    lat: PyReadonlyArray1<'py, f64>,
-    ambient_u: PyReadonlyArray2<'py, f64>,
-    ambient_v: PyReadonlyArray2<'py, f64>,
-    iterations: usize,
-    weight: f64,
-    restore: f64,
-    speedup: f64,
-    eps: f64,
-) -> PyResult<(Bound<'py, PyArray2<f64>>, Bound<'py, PyArray2<f64>>)> {
-    let ocean = ocean.as_array();
-    let lat = lat.as_array();
-    let ambient_u = ambient_u.as_array();
-    let ambient_v = ambient_v.as_array();
-    let u_in = u.as_array();
-    let v_in = v.as_array();
-    let (h, w) = ocean.dim();
-    if u_in.dim() != (h, w)
-        || v_in.dim() != (h, w)
-        || ambient_u.dim() != (h, w)
-        || ambient_v.dim() != (h, w)
-        || lat.len() != h
-        || h == 0
-        || w == 0
-    {
-        return Err(pyo3::exceptions::PyValueError::new_err(
-            "coast smoothing shape mismatch",
-        ));
-    }
-    let (u, v) = py.detach(|| {
-        let mut u = u_in.to_owned();
-        let mut v = v_in.to_owned();
-        let mut next_u = numpy::ndarray::Array2::<f64>::zeros((h, w));
-        let mut next_v = numpy::ndarray::Array2::<f64>::zeros((h, w));
-        for _ in 0..iterations {
-            for r in 0..h {
-                let north = (r + h - 1) % h;
-                let south = (r + 1) % h;
-                for c in 0..w {
-                    let east = (c + 1) % w;
-                    let west = (c + w - 1) % w;
-                    let neighbors = [(r, east), (r, west), (south, c), (north, c)];
-                    let mut count = 0.0;
-                    let mut total_u = 0.0;
-                    let mut total_v = 0.0;
-                    for &(nr, nc) in &neighbors {
-                        let mask = if ocean[[nr, nc]] { 1.0 } else { 0.0 };
-                        count += mask;
-                        total_u += u[[nr, nc]] * mask;
-                        total_v += v[[nr, nc]] * mask;
-                    }
-                    let avg_u = if count > 0.0 { total_u / count } else { 0.0 };
-                    let avg_v = if count > 0.0 { total_v / count } else { 0.0 };
-                    let mut uu = u[[r, c]] + weight * (avg_u - u[[r, c]]);
-                    let mut vv = v[[r, c]] + weight * (avg_v - v[[r, c]]);
-                    uu += restore * (ambient_u[[r, c]] - uu);
-                    vv += restore * (ambient_v[[r, c]] - vv);
-                    let nx = (!ocean[[r, west]]) as i32 - (!ocean[[r, east]]) as i32;
-                    let ny = (!ocean[[south, c]]) as i32 - (!ocean[[north, c]]) as i32;
-                    let mag = (nx as f64).hypot(ny as f64);
-                    if ocean[[r, c]] && mag > eps {
-                        let nx = nx as f64 / mag;
-                        let ny = ny as f64 / mag;
-                        let hemisphere = if lat[r] >= 0.0 { 1.0 } else { -1.0 };
-                        let into = max_nan(-(uu * nx + vv * ny), 0.0);
-                        let redirected = into * speedup;
-                        next_u[[r, c]] = uu + into * nx + redirected * (-hemisphere * ny);
-                        next_v[[r, c]] = vv + into * ny + redirected * (hemisphere * nx);
-                    } else {
-                        next_u[[r, c]] = uu;
-                        next_v[[r, c]] = vv;
-                    }
-                }
-            }
-            std::mem::swap(&mut u, &mut next_u);
-            std::mem::swap(&mut v, &mut next_v);
-        }
-        (u, v)
-    });
-    Ok((
-        PyArray2::from_owned_array(py, u),
-        PyArray2::from_owned_array(py, v),
-    ))
-}
+    #[test]
+    fn test_zero_snow_gain_shields_ice_only_when_snow_is_present() {
+        let (acc_s, sm_s, _) = node_rates_scalar(100.0, 2.0, 5.0, 1000.0, 0.0, None, 1.19, 0.0);
+        assert!(acc_s > 0.0);
+        assert_eq!(sm_s, 0.0);
 
-/// Compute NumPy-compatible nearest offset indices (#1046).
-#[pyfunction]
-pub fn offset_indices_rs<'py>(
-    py: Python<'py>,
-    u: PyReadonlyArray2<'py, f64>,
-    v: PyReadonlyArray2<'py, f64>,
-    lat: PyReadonlyArray1<'py, f64>,
-    cos_lat: PyReadonlyArray1<'py, f64>,
-    lon: PyReadonlyArray1<'py, f64>,
-    distance: f64,
-) -> PyResult<Option<(Bound<'py, PyArray2<i64>>, Bound<'py, PyArray2<i64>>)>> {
-    let u = u.as_array();
-    let v = v.as_array();
-    let lat = lat.as_array();
-    let cos_lat = cos_lat.as_array();
-    let lon = lon.as_array();
-    let (h, w) = u.dim();
-    if h == 0
-        || w == 0
-        || v.dim() != (h, w)
-        || lat.len() != h
-        || cos_lat.len() != h
-        || lon.len() != w
-    {
-        return Err(pyo3::exceptions::PyValueError::new_err(
-            "offset shape mismatch",
-        ));
+        let (acc_b, sm_b, _) = node_rates_scalar(100.0, 2.0, 5.0, 0.0, 0.0, None, 1.19, 0.0);
+        assert_eq!(acc_b, 0.0);
+        assert!(sm_b > 0.0);
     }
-    let indices = py.detach(|| {
-        let mut rows = numpy::ndarray::Array2::<i64>::zeros((h, w));
-        let mut cols = numpy::ndarray::Array2::<i64>::zeros((h, w));
-        for r in 0..h {
-            for c in 0..w {
-                let du = u[[r, c]];
-                let dv = v[[r, c]];
-                if !du.is_finite() || !dv.is_finite() || du.abs() > 1000.0 || dv.abs() > 1000.0 {
-                    return None;
-                }
-                let dst_lat = lat[r] + dv * distance;
-                let dst_lon = lon[c] + du * distance / cos_lat[r];
-                let row = ((90.0 - dst_lat) / (180.0 / h as f64) - 0.5).round_ties_even() as i64;
-                let col = ((dst_lon + 180.0) / (360.0 / w as f64) - 0.5).round_ties_even() as i64;
-                rows[[r, c]] = row.clamp(0, h as i64 - 1);
-                cols[[r, c]] = col.rem_euclid(w as i64);
-            }
-        }
-        Some((rows, cols))
-    });
-    Ok(indices.map(|(rows, cols)| {
-        (
-            PyArray2::from_owned_array(py, rows),
-            PyArray2::from_owned_array(py, cols),
-        )
-    }))
 }

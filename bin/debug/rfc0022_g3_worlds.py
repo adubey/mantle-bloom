@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Evaluate RFC 0022 G3 on generated, held-out worlds.
 
+This uses the Rust ocean (#1399). Reproduce historical scores at their recorded revision.
+
 Usage:
   backend/.venv/bin/python bin/debug/rfc0022_g3_worlds.py --phase tuning --seeds 910211954,507012855 --out analysis/issue1093/tuning.json
   backend/.venv/bin/python bin/debug/rfc0022_g3_worlds.py --phase heldout --seeds <five-fresh-seeds> --params frozen.json --maps-dir maps --out heldout.json
@@ -23,14 +25,16 @@ import statistics
 import sys
 import time
 
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "backend"))
+sys.path.insert(0, str(Path(__file__).parent))
+
+from experiment_threads import EXPERIMENT_WORKERS
+
 from astropy import units
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 from scipy.spatial import cKDTree
-
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "backend"))
-sys.path.insert(0, str(Path(__file__).parent))
 
 from app import plates, world as world_module  # noqa: E402
 from app.geometry import xyz_to_latlon  # noqa: E402
@@ -43,7 +47,7 @@ from rfc0022_climate_metrics import ClimateRegionGrid, region_metrics, season_wa
 from rfc0022_dual_transport import outward, prepare as prepare_dual  # noqa: E402
 from rfc0022_mvp import area_statistics  # noqa: E402
 from rfc0022_runtime import (area_remap, geographic_basis, parent_transfer_residual,
-                             prolong, remap_winds, saturation_column)  # noqa: E402
+                             ocean_snapshot, prolong, remap_winds, saturation_column)  # noqa: E402
 from app.hydroclimate.lfpm import solve_lfpm_rates  # noqa: E402
 
 SECONDS_PER_YEAR = 365.25 * 86400.0
@@ -277,10 +281,9 @@ class WorldExperiment:
         wind_u, wind_v = remap_winds(winds, self.fine_basis, self.target_indices, self.target_basis, self.shape)
         insolation = climate.compute_heating_index(self.lat, self.world.axial_tilt_deg)
         baseline = climate.compute_ocean_temperature_baseline(insolation, *self.shape) - self.cooling_c
-        currents = climate.compute_ocean_currents(
-            wind_u, wind_v, self.ocean, self.lat, self.xyz, np.full(self.shape, 0.5),
+        currents, sst = ocean_snapshot(
+            wind_u, wind_v, self.ocean, self.lat, baseline, self.world.sea_level_m - self.target_elevation,
         )
-        sst = climate.advect_ocean_temperature(baseline, *currents, self.ocean, self.lat)
         return sst, sst - baseline, currents, (wind_u, wind_v)
 
     def _moisture_inputs(self, wind, dec, *, sst, marine_beta, terrain_beta):
@@ -664,7 +667,7 @@ def main():
             parser.error("heldout parameter file must explicitly set every candidate parameter")
         params.update(overrides)
     cases = []
-    with ThreadPoolExecutor(max_workers=4) as pool:
+    with ThreadPoolExecutor(max_workers=EXPERIMENT_WORKERS) as pool:
         for seed in seeds:
             world = world_module.generate_world(
                 seed, node_density=1.0, climate_density=1.0, fluid_density=0.5)

@@ -1,142 +1,89 @@
-"""Rust map rendering against the all-Python reference: pixel parity, input validation,
-constants and fallback when the extension is missing or disabled (#1039). Snapshot
-construction, animation and routes have their own files (#1184)."""
+"""Native rendering input validation and model constants (#1039)."""
 
 from __future__ import annotations
 
-import os
-import subprocess
-import sys
-from types import SimpleNamespace
+import io
 
 import numpy as np
 import pytest
+from PIL import Image
 
-from app import _render_rust, geometry, persistence, render_image
+from app import _render_rust, elevation_palette, geometry, projections, render_image
 from app.hydroclimate import biomes, climate, sea_ice
-from app.world import generate_world
 
-from .render_fixtures import decode_png, force_python, stepped_world
+from .render_fixtures import stepped_world
+
+# These render and read the climate, so they run with climate and biomes stepping (the
+# suite default is off, see conftest.py; GitHub #1295).
+pytestmark = pytest.mark.usefixtures("climate_on")
 
 
-def test_rust_render_extension_available():
-    assert _render_rust.RUST_AVAILABLE is True
+def test_render_pool_has_workers():
     assert _render_rust.render_pool_threads() >= 1
 
 
-@pytest.mark.parametrize("projection", ["behrmann", "eckert4", "globe"])
-@pytest.mark.parametrize("view", ["combined", "biome"])
-@pytest.mark.parametrize("rotated", [False, True])
-def test_alpha_id_channel_bit_exact_parity(monkeypatch, projection, view, rotated):
-    w = stepped_world(seed=11, steps=2, mutate=True)
-    # Inject a visible lake, an inland sea, and a glacier so all ID codes are exercised.
-    if w.hydrology_cache is not None and len(w.hydrology_cache.points) > 20:
-        land_nodes = np.flatnonzero(~w.hydrology_cache.is_ocean)
-        if len(land_nodes) >= 6:
-            plate = w.plates[0]
-            n0 = min(plate.node_count(), 6)
-            ld = plate._field_storage("lake_depth").copy()
-            ld[:n0] = 50.0
-            plate.set_fields_on_plate(lake_depth=ld)
-            w.hydrology_cache.is_sea[land_nodes[0]] = True
-
-    rot = (
-        geometry.rotation_matrix(np.array([0.3, 0.7, 0.2]), 0.65)
-        if rotated
-        else np.eye(3)
+def _checkerboard_snapshot(view, projection):
+    # A one-cell error in either direction swaps Ice Cap and Hot Desert (#1420).
+    rows, cols = 10, 20
+    lat, _, xyz = render_image._biome_grid(rows, cols)
+    n = rows * cols
+    ice = (np.indices((rows, cols)).sum(axis=0) % 2 == 0).ravel()
+    rotation = geometry.rotation_matrix(np.array([0., 0., 1.]), 0.98 * np.pi / cols)
+    return _render_rust.RenderSnapshot(
+        view=view, projection=projection, width=550, height=306, view_rotation=rotation,
+        stroke_scale_override=1., grid_h=rows, grid_w=cols, grid_spacing_rad=np.pi / rows,
+        sea_level_m=0., planet_radius_km=6371., axial_tilt_deg=0., solar_multiplier=1.,
+        radiative_factor=1., pressure_factor=1., year_factor_land=1., year_factor_ocean=1.,
+        ice_contrast=1., year_length_earth_years=1., smooth_sea_ice=False, soft_sea_ice_edge=False,
+        show_mountains=False, show_plains_plateaus=False, tectonics_bbox=None,
+        points=xyz.reshape(n, 3), elevation=np.full(n, 100.), lake_depth=np.zeros(n),
+        lake_ice=np.zeros(n), glacier_depth=1000. * ice, hillshade=np.ones(n),
+        channel_depth=None, channel_width=None, terrain_relief=None, hydro_points_same=False,
+        hydro_points=None, hydro_is_ocean=None, hydro_is_sea=None, hydro_perennial_lake_ice=None,
+        clim_air_temp=np.full(n, 25.), clim_ocean_temp=np.full(n, 25.), clim_precip=np.zeros(n),
+        clim_lat_deg=lat, clim_elev_m=None, clim_is_ocean=None, clim_h=rows, clim_w=cols,
+        river_from_xyz=np.empty((0, 3)), river_to_xyz=np.empty((0, 3)), river_width_frac=np.empty(0),
+        river_color_alpha=np.empty(0), river_canyon_fill=np.empty(0, dtype=np.int32),
     )
-    rust_bytes = render_image.render_png(w, projection, view, 440, 244, rot)
-    force_python(monkeypatch)
-    py_bytes = render_image.render_png(w, projection, view, 440, 244, rot)
-
-    rust_rgba = decode_png(rust_bytes)
-    py_rgba = decode_png(py_bytes)
-    assert rust_rgba.shape == (244, 440, 4)
-    assert py_rgba.shape == (244, 440, 4)
-    np.testing.assert_array_equal(rust_rgba[:, :, 3], py_rgba[:, :, 3])
 
 
-@pytest.mark.parametrize("projection", ["behrmann", "eckert4", "globe"])
-@pytest.mark.parametrize("view", ["combined", "biome", "elevation"])
-def test_rgb_visual_parity(monkeypatch, projection, view):
-    w = stepped_world(seed=17, steps=2)
-    rot = geometry.rotation_matrix(np.array([0.0, 1.0, 0.2]), 0.4)
-    kwargs = {}
-    if view == "elevation":
-        kwargs = {"show_mountains": True, "show_plains_plateaus": True}
-    rust_img = decode_png(render_image.render_png(w, projection, view, 440, 244, rot, **kwargs))
-    force_python(monkeypatch)
-    py_img = decode_png(render_image.render_png(w, projection, view, 440, 244, rot, **kwargs))
+@pytest.mark.parametrize("projection", ["behrmann", "eckert4"])
+@pytest.mark.parametrize("view", ["biome", "combined"])
+def test_native_seam_recovers_exact_class(view, projection):
+    snap = _checkerboard_snapshot(view, projection)
+    png, _ = _render_rust.render_snapshot(snap)
+    alpha = np.asarray(Image.open(io.BytesIO(png)))[:, :, 3]
+    ice = 254 - biomes.ICE_CAP
+    desert = 254 - biomes.koppen_index("BWh")
+    assert set(np.unique(alpha)) == {255, ice, desert}
 
-    rust_rgb = rust_img[:, :, :3].astype(np.int16)
-    py_rgb = py_img[:, :, :3].astype(np.int16)
-    diff = np.abs(rust_rgb - py_rgb)
-    mean_abs = float(diff.mean())
-    p99 = float(np.percentile(diff, 99.0))
-    assert mean_abs <= 1.5, f"{projection}/{view} mean abs diff {mean_abs}"
-    assert p99 <= 5.0, f"{projection}/{view} p99 diff {p99}"
-
-
-def test_sea_ice_toggles_parity(monkeypatch):
-    w = stepped_world(seed=5, steps=2)
-    for smooth, soft in [(True, False), (False, True), (False, False)]:
-        rust_img = decode_png(
-            render_image.render_png(
-                w, "behrmann", "combined", 320, 180, None,
-                smooth_sea_ice=smooth, soft_sea_ice_edge=soft,
-            )
-        )
-        with monkeypatch.context() as python_only:
-            force_python(python_only)
-            py_img = decode_png(
-                render_image.render_png(
-                    w, "behrmann", "combined", 320, 180, None,
-                    smooth_sea_ice=smooth, soft_sea_ice_edge=soft,
-                )
-            )
-        np.testing.assert_array_equal(rust_img[:, :, 3], py_img[:, :, 3])
-        assert float(np.abs(rust_img[:, :, :3].astype(int) - py_img[:, :, :3].astype(int)).mean()) <= 1.5
-
-
-def test_disable_rust_env_falls_back_cleanly(tmp_path):
-    # The world is generated here, with Rust, and only loaded and rendered in the Rust-disabled
-    # child. Generating inside the child ran the whole seasonal moisture solve in pure Python
-    # (131 s, and slower with each moisture change, #1184), which is not what this test is about:
-    # it checks that the adapters report unavailable and the render path still produces a PNG.
-    save = tmp_path / "world.bloom"
-    save.write_bytes(
-        persistence.save_world_bytes(
-            generate_world(seed=1, num_plates=4, node_density=0.5, climate_density=0.5, fluid_density=0.5)
-        )
+    # Locate holes in the rectangle pass independently of Rust's repaired alpha.
+    grid = render_image._biome_grid(snap.grid_h, snap.grid_w)
+    padding = render_image.PADDING_PX * snap.width / render_image.REFERENCE_WIDTH_PX
+    centers, hw, hh, scale, cx, cy = render_image._project_climate_grid(
+        *grid, projection, snap.view_rotation, snap.width, snap.height, padding,
     )
-    env = os.environ.copy()
-    env["MANTLE_BLOOM_DISABLE_RUST"] = "1"
-    code = (
-        "import sys; "
-        "from app import _render_rust, render_image, persistence; "
-        "from app.hydroclimate import _biomes_rust, _spill_path_rust, hydrology; "
-        "assert _render_rust.RUST_AVAILABLE is False; "
-        "assert _biomes_rust.RUST_AVAILABLE is False; "
-        "assert _spill_path_rust.RUST_AVAILABLE is False; "
-        "assert hydrology._spill_path_can_use_rust() is False; "
-        "w = persistence.load_world_bytes(open(sys.argv[1], 'rb').read()); "
-        "b = render_image.render_png(w, 'behrmann', 'combined', 120, 68); "
-        "assert b[:8] == b'\\x89PNG\\r\\n\\x1a\\n'"
-    )
-    proc = subprocess.run(
-        [sys.executable, "-c", code, str(save)],
-        cwd=os.path.dirname(os.path.dirname(__file__)),
-        env=env,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert proc.returncode == 0, proc.stderr
+    painted = np.zeros((*alpha.shape, 1), dtype=np.uint8)
+    render_image._fill_rects(np.zeros_like(painted), centers, hw, hh, np.zeros(len(centers)), coverage=painted)
+    a, b = render_image._sphere_extent(projection)[1]
+    x = (np.arange(snap.width) + 0.5 - cx) / (scale * a)
+    y = (cy - np.arange(snap.height)[:, None] - 0.5) / (scale * b)
+    limit = 1 if projection == "behrmann" else (1 + np.sqrt(np.maximum(0, 1 - y*y))) / 2
+    missing = (np.abs(y) <= 1) & (np.abs(x) <= limit) & (painted[:, :, 0] == 0)
+    row, col = np.nonzero(missing)
+    assert row.size and np.all(x[col] < 0)
+
+    # The last column wraps west. Project latitude edges forward to get its row
+    # without depending on the inverse projection used by the repair (#1420).
+    edges = np.linspace(np.pi / 2, -np.pi / 2, snap.grid_h + 1)
+    _, northing = projections.project(projection, edges, np.zeros_like(edges))
+    source_row = np.searchsorted(cy - scale * northing, row + 0.5) - 1
+    expected = np.where((source_row + snap.grid_w - 1) % 2 == 0, ice, desert)
+    np.testing.assert_array_equal(alpha[row, col], expected)
 
 
 def test_render_entrypoints_validate_inputs_without_panicking():
     rust = _render_rust._rust
-    assert rust is not None
 
     w = stepped_world(seed=7, steps=1)
     climate.compute_climate_cached(w)
@@ -146,7 +93,8 @@ def test_render_entrypoints_validate_inputs_without_panicking():
     with pytest.raises(ValueError, match="point array length mismatch"):
         rust.render_biome_or_combined(
             "combined", snap.projection, snap.width, snap.height, snap.view_rotation,
-            snap.grid_h, snap.grid_w, snap.sea_level_m, snap.axial_tilt_deg, snap.solar_multiplier,
+            snap.grid_h, snap.grid_w, snap.sea_level_m, snap.planet_radius_km,
+            snap.axial_tilt_deg, snap.solar_multiplier,
             snap.smooth_sea_ice, snap.soft_sea_ice_edge,
             snap.points, snap.elevation[:-1], snap.lake_depth, snap.lake_ice, snap.glacier_depth,
             snap.hillshade, snap.channel_depth, snap.channel_width,
@@ -181,12 +129,11 @@ def test_render_entrypoints_validate_inputs_without_panicking():
 
 def test_rust_render_constants_match_python_tables():
     rust = _render_rust._rust
-    assert rust is not None
     c = rust.render_constants_rs()
 
     assert np.array_equal(np.asarray([list(row) for row in c["biome_colors"]], dtype=np.uint8), biomes.BIOME_COLORS)
-    np.testing.assert_allclose(c["elevation_stop_e"], render_image._ELEVATION_STOP_E)
-    np.testing.assert_allclose(c["elevation_stop_rgb"], render_image._ELEVATION_STOP_RGB)
+    np.testing.assert_allclose(c["elevation_stop_e"], elevation_palette._ELEVATION_STOP_E)
+    np.testing.assert_allclose(c["elevation_stop_rgb"], elevation_palette._ELEVATION_STOP_RGB)
     assert tuple(c["background_rgb"]) == render_image.BACKGROUND_RGB
     assert tuple(c["lake_color_rgb"]) == render_image.LAKE_COLOR_RGB
     assert tuple(c["sea_color_rgb"]) == render_image.SEA_COLOR_RGB
@@ -209,9 +156,45 @@ def test_rust_render_constants_match_python_tables():
     assert c["combined_sea_id_code"] == render_image.COMBINED_SEA_ID_CODE
 
 
-def test_stale_rust_module_missing_render_exports_falls_back_cleanly(caplog):
-    assert _render_rust._resolve_rust_module(_render_rust._rust) is _render_rust._rust
-    with caplog.at_level("WARNING", logger=_render_rust.__name__):
-        resolved = _render_rust._resolve_rust_module(SimpleNamespace(step_ice=object()))
-    assert resolved is None
-    assert "bin/build_rust.py" in caplog.text
+def test_unequal_ocean_and_global_factor_render_snapshot(monkeypatch):
+    from app.hydroclimate import sea_ice
+
+    w = stepped_world(seed=11, steps=1, mutate=True)
+    w.star_temperature_k = 3000.0
+    w.solar_multiplier = 0.85
+    w.greenhouse_optical_depth = 0.9
+    w.atmosphere_pressure_bar = 0.8
+    w.year_length_earth_years = 1.5
+    w.ocean_albedo_short = 0.04
+    w.ground_albedo_short = 0.45
+    w.ice_albedo_short = 0.45
+    w.snow_albedo_short = 0.85
+    fields = climate.compute_climate(w, *climate.grid_dimensions(w.climate_density))
+    assert fields.forcing.resolved_ocean_radiative_factor != fields.forcing.radiative_factor
+    assert fields.forcing.resolved_ice_melt_gain != fields.forcing.ice_contrast
+    climate.publish_climate(w, fields)
+    ice_new = sea_ice.climate_grid_balance(
+        w, fields.lat_deg, fields.ocean_temperature_c, fields.is_ocean, forcing=fields.forcing,
+    )
+    legacy_forcing = fields.forcing.__class__(
+        **{**fields.forcing.__dict__, "ice_melt_gain": fields.forcing.ice_contrast}
+    )
+    ice_legacy = sea_ice.climate_grid_balance(
+        w, fields.lat_deg, fields.ocean_temperature_c, fields.is_ocean, forcing=legacy_forcing,
+    )
+    assert np.any(ice_new.perennial_cover != ice_legacy.perennial_cover)
+    snap = _render_rust.build_render_snapshot(w, "behrmann", "combined", 220, 122, None)
+    assert snap is not None
+    assert snap.ice_contrast == float(fields.forcing.resolved_ice_melt_gain)
+    seen_ice_contrasts = []
+    orig_render_snap = _render_rust.render_snapshot
+
+    def _spy_render_snap(snap_arg, *args, **kw):
+        seen_ice_contrasts.append(snap_arg.ice_contrast)
+        return orig_render_snap(snap_arg, *args, **kw)
+
+    monkeypatch.setattr(_render_rust, "render_snapshot", _spy_render_snap)
+    for view in ("combined", "biome", "elevation"):
+        png = render_image.render_png(w, "behrmann", view, 220, 122, None)
+        assert png[:8] == b"\x89PNG\r\n\x1a\n"
+    assert seen_ice_contrasts == [float(fields.forcing.resolved_ice_melt_gain)] * 3

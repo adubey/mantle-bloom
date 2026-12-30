@@ -1,0 +1,148 @@
+{
+  "save": "earth-etopo2022.bloom (age 0, climate_density 4)",
+  "references_mm_yr": {
+    "global": 1078.0,
+    "ocean": 1168.0,
+    "land": 849.0,
+    "near_coast_land": 898.0,
+    "deep_inland": 464.0
+  },
+  "before_ocean_activation": {
+    "rain_error_equal_weight_ocean_coast_inland": 0.13537390832163412,
+    "koppen": {
+      "modelled_t_modelled_p": {
+        "exact": 0.21038268572748073,
+        "major": 0.4856729013162038,
+        "near": 0.7005736615808368
+      },
+      "earth_observed_input": {
+        "exact": 0.55815857421752,
+        "major": 0.7778197619497449,
+        "near": 0.8900163657251968
+      }
+    },
+    "rainfall_mm_yr": {
+      "global": 977.0684451322021,
+      "ocean": 1065.266037085571,
+      "land": 752.2897428246855,
+      "near_coast_land": 811.5006819509031,
+      "deep_inland": 566.9338329910831
+    }
+  },
+  "ocean_solver_active_old_defaults": {
+    "rain_error_equal_weight_ocean_coast_inland": 0.1380790187541214,
+    "koppen": {
+      "modelled_t_modelled_p": {
+        "exact": 0.2090811763964985,
+        "major": 0.48695341856120244,
+        "near": 0.7020389996299526
+      },
+      "earth_observed_input": {
+        "exact": 0.55815857421752,
+        "major": 0.7778197619497449,
+        "near": 0.8900163657251968
+      }
+    },
+    "rainfall_mm_yr": {
+      "global": 961.0993013184371,
+      "ocean": 1048.4816425878864,
+      "land": 738.3983313699135,
+      "near_coast_land": 796.9827379035926,
+      "deep_inland": 556.5300968995288
+    }
+  },
+  "retuned_final": {
+    "rain_error_equal_weight_ocean_coast_inland": 0.04716001947472117,
+    "koppen": {
+      "modelled_t_modelled_p": {
+        "exact": 0.30595965321073954,
+        "major": 0.6278313075970359,
+        "near": 0.7673322682364462
+      },
+      "earth_observed_input": {
+        "exact": 0.55815857421752,
+        "major": 0.7778197619497449,
+        "near": 0.8900163657251968
+      }
+    },
+    "rainfall_mm_yr": {
+      "global": 1038.4391520861352,
+      "ocean": 1117.4487352896488,
+      "land": 837.0768338072733,
+      "near_coast_land": 958.5942786496634,
+      "deep_inland": 449.7445553595099
+    }
+  },
+  "retuned_parameters": {
+    "moisture": {
+      "beta0": 3.5,
+      "beta_min": 0.35,
+      "h0_m": 23822.1,
+      "c_adv": 0.8,
+      "d_bg": 6679581.0,
+      "ld_m": 5109.1,
+      "gamma_conv": 2.4565,
+      "gamma_sst": 1.9642,
+      "ce": 0.00017605,
+      "hmix_m": 4059.9,
+      "tau_c_s": 649.5,
+      "tau_f_s": 885.8,
+      "wind_speed_multiplier": 2.4
+    },
+    "land_temperature": {
+      "LAND_TEMP_MIN_C": -32.0,
+      "LAND_TEMP_RANGE_C": 68.085,
+      "LAPSE_RATE_C_PER_KM": 7.5,
+      "AIR_TEMP_DIFFUSION_ITERATIONS": 1
+    },
+    "ocean_coupling": {
+      "nside": 16,
+      "spinup_days": 180.0,
+      "gravity_m_s2": 0.04,
+      "max_depth_m": 300.0,
+      "sst_relax_days": 120.0,
+      "upwelling_coeff": 0.1,
+      "ekman_surface_coeff": 0.015
+    }
+  },
+  "sea_ice_g5_zonal_edges_deg": {
+    "historical": {
+      "15": [
+        64.375,
+        54.875
+      ],
+      "23.5": [
+        67.875,
+        51.125
+      ],
+      "35": [
+        81.875,
+        45.875
+      ]
+    },
+    "retuned": {
+      "15": [
+        66.125,
+        57.875
+      ],
+      "23.5": [
+        68.875,
+        54.625
+      ],
+      "35": [
+        79.375,
+        50.125
+      ]
+    },
+    "columns": [
+      "perennial_edge",
+      "freezing_edge"
+    ]
+  },
+  "search": {
+    "optimizer": "backend/app/optimize.py GP-EI ask-tell from #1307",
+    "stages": "global 17-parameter screen (200 evals), then local 14-parameter refinement with 40-stale-proposal early stop (77 evals)",
+    "constraints": "near-Koppen > 75%, rain error <= post-ocean baseline 13.81%, major group increased",
+    "selected_selection": "balanced candidate with all three regional rain errors <= 7% and near 76.73%"
+  }
+}

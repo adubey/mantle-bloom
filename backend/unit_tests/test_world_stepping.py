@@ -1,9 +1,35 @@
+import copy
+
 import numpy as np
 import pytest
-from app import trace
+from app import faults, terranes, trace
 from app.hydroclimate import climate
 from app.torque import shift_plates_quasistatic
 from app.world import PROGRESS_HEARTBEAT_INTERVAL_S, generate_world, generate_world_progress, step_world, step_world_progress
+
+from .conftest import climate_enabled
+
+
+def _step_world_factory(*, climate_on):
+    # Pin the generation default before function-scoped fixtures run. The initial
+    # climate cache and baseline stats depend on it (#1364).
+    with climate_enabled(climate_on):
+        template = generate_world(seed=10, num_plates=8)
+
+    def fresh_world():
+        return copy.deepcopy(template)
+
+    return fresh_world
+
+
+@pytest.fixture(scope="module")
+def make_step_world():
+    return _step_world_factory(climate_on=False)
+
+
+@pytest.fixture(scope="module")
+def make_climate_step_world():
+    return _step_world_factory(climate_on=True)
 
 
 def test_generate_world_starts_plates_at_rest():
@@ -24,35 +50,57 @@ def test_coupled_motion_returns_zero_displacement_for_empty_plates():
     assert distances[empty.plate_id] == 0.0
 
 
+@pytest.mark.usefixtures("climate_on")
 def test_generate_world_records_baseline_stats_without_leaking_a_climate_cache():
-    # finish_generation's own record_stats(force=True) computes stats.compute_stats once for
-    # the baseline stats_history entry, but must not leave world.climate_cache populated as a
-    # side effect of that -- other code (coastline.py, climate.py's vegetation-transpiration
-    # source) reads climate_cache is None as "no step has run yet."
+    # finish_generation's own record_stats computes stats.compute_stats once for the baseline
+    # stats_history entry, but must not leave world.climate_cache populated as a side effect
+    # of that -- other code (coastline.py, climate.py's vegetation-transpiration source) reads
+    # climate_cache is None as "no step has run yet."
     world = generate_world(seed=10, num_plates=8, cratons_first=False)
     assert len(world.stats_history) == 1
     assert world.stats_history[0]["elapsed_years"] == 0.0
+    assert world.stats_history[0]["land_fraction"] is not None
     assert world.climate_cache is None
 
 
-def test_step_world_skips_recording_stats_when_climate_is_off():
-    # World.record_stats(force=False) (step_world's own call) must not force a fresh climate
-    # computation purely to snapshot stats -- that would defeat simulate_climate_biomes=False
-    # existing to run tectonics-only steps fast. The elapsed_years=0 baseline from generation
-    # is still there (finish_generation always forces it), just nothing gets appended on top.
+@pytest.mark.parametrize("cratons_first", [False, True])
+def test_climate_off_run_records_a_partial_row_every_step_without_solving_climate(monkeypatch, cratons_first):
+    # A climate-off run keeps its ledger/plate history complete (calibration and scoring scripts
+    # read it) but never solves climate for a snapshot, and its climate-grid metrics are null
+    # rather than a frozen grid presented as current (#1295). Generation records the baseline
+    # whether or not it seeded rivers, so both generation paths are covered.
+    world = generate_world(seed=10, num_plates=8, cratons_first=cratons_first)
+    world.simulate_climate_biomes = False
+
+    def refuse(*_args, **_kwargs):
+        raise AssertionError("climate solved while recording stats with climate off")
+
+    monkeypatch.setattr(climate, "compute_climate", refuse)
+    monkeypatch.setattr(climate, "compute_climate_cached", refuse)
+    steps = 3
+    for _ in range(steps):
+        step_world(world, years=1_000_000)
+    assert len(world.stats_history) == steps + 1
+    for row in world.stats_history[1:]:
+        assert row["land_fraction"] is None and row["ocean_fraction"] is None
+        assert row["elevation_mean_m"] is None and row["precipitation_mean_mm"] is None
+        assert row["biome_land_fraction"] == {} and row["land_fraction_stale"] is False
+        assert row["hc_mean_m"] is not None and row["land_fraction_node"] is not None
+        assert row["continental_material_ledger"]
+
+
+def test_a_zero_year_step_records_no_second_history_row():
     world = generate_world(seed=10, num_plates=8, cratons_first=False)
     world.simulate_climate_biomes = False
-    assert len(world.stats_history) == 1
-    step_world(world, years=1_000_000)
-    assert world.climate_cache is None
+    step_world(world, years=0)
     assert len(world.stats_history) == 1
 
 
 @pytest.mark.usefixtures("climate_on")
-def test_step_world_progress_labels_phases_in_order():
+def test_step_world_progress_labels_phases_in_order(make_climate_step_world):
     # The run overlay's phase text (#629): per-pass labels plus one label per tail
     # phase boundary, fractions non-decreasing to exactly 1.0.
-    world = generate_world(seed=10, num_plates=8)
+    world = make_climate_step_world()
     progress = [m for m in step_world_progress(world, years=1_000_000) if m[0] == "progress"]
     fractions = [fraction for _, fraction, _ in progress]
     assert fractions[-1] == 1.0
@@ -75,10 +123,10 @@ def test_step_world_progress_labels_phases_in_order():
     assert positions == sorted(positions)
 
 
-def test_step_world_progress_with_everything_off_labels_only_the_final_pass():
+def test_step_world_progress_with_everything_off_labels_only_the_final_pass(make_step_world):
     # Movement and climate off: no per-plate units and no tail phases, so the only
     # labels are the sea-level pass's own boundary and completion lines.
-    world = generate_world(seed=10, num_plates=8)
+    world = make_step_world()
     world.simulate_plate_movement = False
     world.simulate_climate_biomes = False
     assert list(step_world_progress(world, years=1_000_000)) == [
@@ -87,21 +135,21 @@ def test_step_world_progress_with_everything_off_labels_only_the_final_pass():
     ]
 
 
-def test_step_world_gives_plates_nonzero_omega():
-    world = generate_world(seed=10, num_plates=8)
+def test_step_world_gives_plates_nonzero_omega(make_step_world):
+    world = make_step_world()
     step_world(world, years=1_000_000)
     rates = [np.linalg.norm(p.omega) for p in world.plates]
     assert any(r > 0 for r in rates)
 
 
 @pytest.mark.usefixtures("climate_on")
-def test_hydrology_cache_step_freezes_when_climate_toggled_off():
+def test_hydrology_cache_step_freezes_when_climate_toggled_off(make_climate_step_world):
     # World.hydrology_cache_step (see its own docstring, GitHub issue #121) is how
     # stats.compute_stats tells "hydrology_cache reflects this step" apart from "hydrology_
     # cache is frozen from whenever simulate_climate_biomes was last on" -- it must track
     # World.steps_taken exactly while climate is on, then stop advancing the instant it's
     # toggled off, even though tectonics (and steps_taken itself) keep moving.
-    world = generate_world(seed=10, num_plates=8)
+    world = make_climate_step_world()
     step_world(world, years=1_000_000)
     assert world.hydrology_cache is not None
     assert world.hydrology_cache_step == world.steps_taken
@@ -129,17 +177,18 @@ def test_generate_world_logs_a_generation_event():
     assert "8 plates" in message and "3 continental" in message
 
 
-def test_step_world_advances_the_step_counter():
+def test_step_world_advances_the_step_counter(make_step_world):
     # steps_taken drives merge_split.py's defragmentation cadence (see DEFRAG_INTERVAL_STEPS)
     # -- one increment per step_world call regardless of years, since that pass tracks
     # accumulated topology drift, not elapsed time.
-    world = generate_world(seed=10, num_plates=8)
+    world = make_step_world()
     assert world.steps_taken == 0
     step_world(world, years=1_000_000)
     step_world(world, years=50_000)
     assert world.steps_taken == 2
 
 
+@pytest.mark.usefixtures("climate_on")
 def test_step_world_at_doubled_climate_density_does_not_crash_and_uses_the_finer_grid():
     # End-to-end: erosion.py (every step) and main.py's controls route both compute climate
     # against world.climate_density -- this confirms that actually happens, not just that
@@ -150,9 +199,9 @@ def test_step_world_at_doubled_climate_density_does_not_crash_and_uses_the_finer
     assert world.climate_cache.elevation_m.shape == climate.grid_dimensions(2.0)
 
 
-def test_pinned_omega_overrides_the_real_torque_balance():
+def test_pinned_omega_overrides_the_real_torque_balance(make_step_world):
     """World.pinned_omegas prescribes one plate's rate while the other plates still solve."""
-    world = generate_world(seed=10, num_plates=8)
+    world = make_step_world()
     pinned_plate = world.plates[0]
     pinned_omega = np.array([0.0, 0.0, 0.05])
     world.pinned_omegas[pinned_plate.plate_id] = pinned_omega
@@ -176,10 +225,10 @@ def test_pinned_omegas_backfilled_on_load_of_an_older_save():
     assert loaded.pinned_omegas == {}
 
 
-def test_step_world_reconciles_gap_tracks_alongside_fill_gaps():
+def test_step_world_reconciles_gap_tracks_alongside_fill_gaps(make_step_world):
     from app import gaps
 
-    world = generate_world(seed=10, num_plates=8)
+    world = make_step_world()
     assert world.gap_tracks == []
     for _ in range(gaps.GAP_FILL_INTERVAL_STEPS):
         step_world(world, years=1_000_000)
@@ -288,13 +337,13 @@ def test_step_world_ends_with_every_column_inside_its_caps(monkeypatch):
 
 
 @pytest.mark.usefixtures("climate_on")
-def test_step_world_progress_sends_heartbeats_from_its_slow_tail(monkeypatch):
+def test_step_world_progress_sends_heartbeats_from_its_slow_tail(monkeypatch, make_climate_step_world):
     # GitHub issue #611: the tail past the plate loops (topology, climate/erosion,
     # caps, sea level) has no per-plate loop of its own, so a slow step went silent.
     # An overdue tick must fire at each slow sub-boundary carrying the tail fraction --
     # while a fast step stays exactly as silent as before. Progress lines are tagged
     # ("progress", fraction, phase) (#629); heartbeats stay ("heartbeat", fraction).
-    world = generate_world(seed=10, num_plates=8)
+    world = make_climate_step_world()
     now = [0.0]
 
     def _fast_clock():
@@ -313,20 +362,20 @@ def test_step_world_progress_sends_heartbeats_from_its_slow_tail(monkeypatch):
 
 
 @pytest.mark.usefixtures("climate_on")
-def test_step_world_progress_stays_silent_between_ticks_when_fast():
+def test_step_world_progress_stays_silent_between_ticks_when_fast(make_climate_step_world):
     # The mirror: a fast step's own per-plate ticks already prove life, so no
     # heartbeat should pad the stream (progress lines still carry their labels, #629).
-    world = generate_world(seed=10, num_plates=8)
+    world = make_climate_step_world()
     messages = list(step_world_progress(world, 1_000_000))
     assert all(m[0] == "progress" for m in messages)
     assert len(messages) == 2 * len(world.plates) + 8
     assert "Moving magma" not in [m[2] for m in messages]  # interval-gated: step 1 isn't its turn
 
 
-def test_step_world_progress_labels_interval_gated_tail_passes():
+def test_step_world_progress_labels_interval_gated_tail_passes(make_step_world):
     # Interval-gated tail passes label only on their own steps (#629): with steps_taken
     # at 3, the increment to 4 fires the magma-transport interval.
-    world = generate_world(seed=10, num_plates=8)
+    world = make_step_world()
     world.steps_taken = 3
     progress = [m for m in step_world_progress(world, years=1_000_000) if m[0] == "progress"]
     assert "Moving magma" in [phase for _, _, phase in progress]
@@ -345,3 +394,39 @@ def test_generate_world_progress_sends_heartbeats_from_its_slow_tail(monkeypatch
     messages = list(generate_world_progress(seed=10, num_plates=8))
     assert [m[0] for m in messages] == ["progress", "progress", "heartbeat", "heartbeat", "heartbeat", "progress", "done"]
     assert [m[1] for m in messages if m[0] != "done"] == [1 / 3, 2 / 3, 3 / 4, 5 / 6, 11 / 12, 1.0]
+
+
+def test_step_world_progress_enables_partial_fill(monkeypatch):
+    # Ordinary evolution must opt in to Branch B partial filling (#1321) while generation
+    # snapping and live edits leave update_sea_level's default False.
+    from app.hydroclimate import eustasy
+
+    calls = []
+    real_update = eustasy.update_sea_level
+
+    def spy(w, *args, **kwargs):
+        calls.append(dict(kwargs))
+        return real_update(w, *args, **kwargs)
+
+    monkeypatch.setattr(eustasy, "update_sea_level", spy)
+    world = generate_world(seed=10, num_plates=6, node_density=0.3, climate_density=0.3, fluid_density=0.3)
+    calls.clear()
+    list(step_world_progress(world, 1_000_000))
+    assert calls == [{"partial_fill": True}]
+
+
+def test_step_world_audits_buoyant_crust_straight_after_the_faults(make_step_world, monkeypatch):
+    """Fault losses are attributed to the fault phase, before topology moves anything (#838)."""
+    world = make_step_world()
+    calls = []
+    real_audit, real_faults = terranes.audit_world, faults.update_faults
+    real_snapshot = terranes.world_live_volumes_m3
+    monkeypatch.setattr(terranes, "audit_world", lambda w, phase: calls.append(phase) or real_audit(w, phase))
+    monkeypatch.setattr(faults, "update_faults", lambda w, y: calls.append("faults") or real_faults(w, y))
+    monkeypatch.setattr(
+        terranes, "world_live_volumes_m3", lambda w: calls.append("snapshot") or real_snapshot(w)
+    )
+
+    step_world(world, 1_000_000)
+
+    assert calls[:4] == ["tectonic", "faults", "fault_relief", "snapshot"]

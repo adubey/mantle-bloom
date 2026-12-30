@@ -1,0 +1,367 @@
+[
+  {
+    "seed": 111065103,
+    "interfaces_sha256": "072507d04c8d22d2e636d0ab0a3f033e735c6cf1ad966d005f14ed4f0b91abad",
+    "window": [
+      {
+        "step": 126,
+        "plate_id": 10,
+        "present": true,
+        "nodes": 63,
+        "continental_nodes": 58,
+        "fastest_node": 62,
+        "speed_cm_yr": 22.211613090361013,
+        "ridge_plate_power_w": 10801901048.093945,
+        "peak_mantle_relative_cm_yr": 23.24701832883698,
+        "mean_basal_flux_w_m2": 0.007815020097878359,
+        "basal_dissipation_w": 8137271791.398321,
+        "basal_plate_power_w": 4388708447.421963
+      },
+      {
+        "step": 127,
+        "plate_id": 10,
+        "present": true,
+        "nodes": 64,
+        "continental_nodes": 58,
+        "fastest_node": 63,
+        "speed_cm_yr": 60.026901221252025,
+        "ridge_plate_power_w": 104476049893.24445,
+        "peak_mantle_relative_cm_yr": 42.04085048659985,
+        "mean_basal_flux_w_m2": 0.04937266908965936,
+        "basal_dissipation_w": 52171588917.05859,
+        "basal_plate_power_w": -68929048248.52924
+      },
+      {
+        "step": 128,
+        "plate_id": 10,
+        "present": true,
+        "nodes": 70,
+        "continental_nodes": 69,
+        "fastest_node": 55,
+        "speed_cm_yr": 8.331804416761209,
+        "ridge_plate_power_w": 6844016407.001909,
+        "peak_mantle_relative_cm_yr": 23.001327647001364,
+        "mean_basal_flux_w_m2": 0.00844193930905835,
+        "basal_dissipation_w": 9832846386.223726,
+        "basal_plate_power_w": 2726304999.132169
+      }
+    ],
+    "peak_samples": 63,
+    "peak_opening": 45,
+    "peak_front_normals": 63,
+    "peak_materials": [
+      {
+        "neighbor": 8,
+        "own": "land",
+        "other": "ocean",
+        "samples": 23
+      },
+      {
+        "neighbor": 8,
+        "own": "ocean",
+        "other": "ocean",
+        "samples": 3
+      },
+      {
+        "neighbor": 11,
+        "own": "land",
+        "other": "ocean",
+        "samples": 1
+      },
+      {
+        "neighbor": 27,
+        "own": "land",
+        "other": "ocean",
+        "samples": 9
+      },
+      {
+        "neighbor": 27,
+        "own": "ocean",
+        "other": "ocean",
+        "samples": 2
+      },
+      {
+        "neighbor": 37,
+        "own": "land",
+        "other": "ocean",
+        "samples": 24
+      },
+      {
+        "neighbor": 37,
+        "own": "ocean",
+        "other": "ocean",
+        "samples": 1
+      }
+    ],
+    "at_fastest_node": {
+      "node": 63,
+      "neighbor": 37,
+      "own": "land",
+      "other": "ocean",
+      "front": true,
+      "relative_cm_yr": 54.76201247984786,
+      "closing_cm_yr": 3.5152945537718403,
+      "sliding_cm_yr": 54.64906874817934
+    },
+    "at_maximum_sliding": {
+      "node": 63,
+      "neighbor": 37,
+      "own": "land",
+      "other": "ocean",
+      "front": true,
+      "relative_cm_yr": 54.76201247984786,
+      "closing_cm_yr": 3.5152945537718403,
+      "sliding_cm_yr": 54.64906874817934
+    },
+    "normal_solver_rows": [
+      {
+        "lower_plate_id": 10,
+        "upper_plate_id": 11,
+        "force_n_per_m": 653189871247.4934,
+        "capacity_n_per_m": 653189871247.4934,
+        "closing_rate_m_per_s": 1.7450300788755298e-08,
+        "yielded": true
+      }
+    ]
+  },
+  {
+    "seed": 326494039,
+    "interfaces_sha256": "f724e2bb79c5d4795a7093df0b54e5786ef2c754014f1d4627ad5315f92ccecc",
+    "window": [
+      {
+        "step": 403,
+        "plate_id": 130,
+        "present": true,
+        "nodes": 11,
+        "continental_nodes": 0,
+        "fastest_node": 5,
+        "speed_cm_yr": 26.928373100275973,
+        "ridge_plate_power_w": 3574632597.8368106,
+        "peak_mantle_relative_cm_yr": 15.821053384470982,
+        "mean_basal_flux_w_m2": 0.008878328598794078,
+        "basal_dissipation_w": 1542530055.0416558,
+        "basal_plate_power_w": -2676001164.5463305
+      },
+      {
+        "step": 404,
+        "plate_id": 130,
+        "present": true,
+        "nodes": 7,
+        "continental_nodes": 0,
+        "fastest_node": 2,
+        "speed_cm_yr": 98.72164138246323,
+        "ridge_plate_power_w": 28526192012.963978,
+        "peak_mantle_relative_cm_yr": 84.77404198823791,
+        "mean_basal_flux_w_m2": 0.22045001190926286,
+        "basal_dissipation_w": 24388863142.129597,
+        "basal_plate_power_w": -28526192012.954453
+      },
+      {
+        "step": 405,
+        "plate_id": 130,
+        "present": false
+      }
+    ],
+    "peak_samples": 7,
+    "peak_opening": 6,
+    "peak_front_normals": 6,
+    "peak_materials": [
+      {
+        "neighbor": 126,
+        "own": "ocean",
+        "other": "ocean",
+        "samples": 6
+      },
+      {
+        "neighbor": 147,
+        "own": "ocean",
+        "other": "ocean",
+        "samples": 1
+      }
+    ],
+    "at_fastest_node": {
+      "node": 2,
+      "neighbor": 126,
+      "own": "ocean",
+      "other": "ocean",
+      "front": true,
+      "relative_cm_yr": 98.38497659725984,
+      "closing_cm_yr": -97.61247391185358,
+      "sliding_cm_yr": 12.304818440394516
+    },
+    "at_maximum_sliding": {
+      "node": 5,
+      "neighbor": 147,
+      "own": "ocean",
+      "other": "ocean",
+      "front": false,
+      "relative_cm_yr": 71.56453255185508,
+      "closing_cm_yr": 57.43490515011917,
+      "sliding_cm_yr": 42.69325461665271
+    },
+    "normal_solver_rows": []
+  },
+  {
+    "seed": 580014012,
+    "interfaces_sha256": "5ad9bd0d28ae247d2f10c406df68ff3875f96428071c2912473ae4b9e3bfe0e8",
+    "window": [
+      {
+        "step": 92,
+        "plate_id": 8,
+        "present": true,
+        "nodes": 9,
+        "continental_nodes": 0,
+        "fastest_node": 6,
+        "speed_cm_yr": 25.00093474909087,
+        "ridge_plate_power_w": 3824936852.7550383,
+        "peak_mantle_relative_cm_yr": 24.01612568469412,
+        "mean_basal_flux_w_m2": 0.022356654337664185,
+        "basal_dissipation_w": 3677916083.598892,
+        "basal_plate_power_w": -3824936852.7538376
+      },
+      {
+        "step": 93,
+        "plate_id": 8,
+        "present": true,
+        "nodes": 6,
+        "continental_nodes": 0,
+        "fastest_node": 5,
+        "speed_cm_yr": 56.62881487818968,
+        "ridge_plate_power_w": 10861253095.915817,
+        "peak_mantle_relative_cm_yr": 56.09798547845361,
+        "mean_basal_flux_w_m2": 0.09799175742497274,
+        "basal_dissipation_w": 10745805475.688429,
+        "basal_plate_power_w": -10861253095.935242
+      },
+      {
+        "step": 94,
+        "plate_id": 8,
+        "present": false
+      }
+    ],
+    "peak_samples": 6,
+    "peak_opening": 6,
+    "peak_front_normals": 6,
+    "peak_materials": [
+      {
+        "neighbor": 3,
+        "own": "ocean",
+        "other": "ocean",
+        "samples": 6
+      }
+    ],
+    "at_fastest_node": {
+      "node": 5,
+      "neighbor": 3,
+      "own": "ocean",
+      "other": "ocean",
+      "front": true,
+      "relative_cm_yr": 57.69644107796415,
+      "closing_cm_yr": -57.415532459622426,
+      "sliding_cm_yr": 5.686470385136324
+    },
+    "at_maximum_sliding": {
+      "node": 2,
+      "neighbor": 3,
+      "own": "ocean",
+      "other": "ocean",
+      "front": true,
+      "relative_cm_yr": 35.81642242433029,
+      "closing_cm_yr": -34.32192352625884,
+      "sliding_cm_yr": 10.238245979449287
+    },
+    "normal_solver_rows": []
+  },
+  {
+    "seed": 748935664,
+    "interfaces_sha256": "b7faaceead88da2b95282a7b34a80a26dcb2b46145669e520bd9e1df4304cc6b",
+    "window": [
+      {
+        "step": 490,
+        "plate_id": 129,
+        "present": true,
+        "nodes": 37,
+        "continental_nodes": 0,
+        "fastest_node": 36,
+        "speed_cm_yr": 24.465726009076537,
+        "ridge_plate_power_w": 7842286698.969779,
+        "peak_mantle_relative_cm_yr": 27.43467643315636,
+        "mean_basal_flux_w_m2": 0.012021746003183228,
+        "basal_dissipation_w": 7557726807.04408,
+        "basal_plate_power_w": -8125034187.081596
+      },
+      {
+        "step": 491,
+        "plate_id": 129,
+        "present": true,
+        "nodes": 28,
+        "continental_nodes": 0,
+        "fastest_node": 25,
+        "speed_cm_yr": 37.280955359223604,
+        "ridge_plate_power_w": 22551765020.11819,
+        "peak_mantle_relative_cm_yr": 34.43269177943932,
+        "mean_basal_flux_w_m2": 0.042551801684775584,
+        "basal_dissipation_w": 20192305494.898903,
+        "basal_plate_power_w": -22525605741.47108
+      },
+      {
+        "step": 492,
+        "plate_id": 129,
+        "present": true,
+        "nodes": 6,
+        "continental_nodes": 0,
+        "fastest_node": 5,
+        "speed_cm_yr": 9.20640635352191,
+        "ridge_plate_power_w": -13551296.20924325,
+        "peak_mantle_relative_cm_yr": 1.8701815887143565,
+        "mean_basal_flux_w_m2": 8.764840765309247e-05,
+        "basal_dissipation_w": 8804036.1056674,
+        "basal_plate_power_w": 13551296.208742697
+      }
+    ],
+    "peak_samples": 28,
+    "peak_opening": 14,
+    "peak_front_normals": 21,
+    "peak_materials": [
+      {
+        "neighbor": 91,
+        "own": "ocean",
+        "other": "ocean",
+        "samples": 14
+      },
+      {
+        "neighbor": 127,
+        "own": "ocean",
+        "other": "ocean",
+        "samples": 7
+      },
+      {
+        "neighbor": 138,
+        "own": "ocean",
+        "other": "ocean",
+        "samples": 7
+      }
+    ],
+    "at_fastest_node": {
+      "node": 25,
+      "neighbor": 127,
+      "own": "ocean",
+      "other": "ocean",
+      "front": true,
+      "relative_cm_yr": 30.65325759392718,
+      "closing_cm_yr": 10.590582933850706,
+      "sliding_cm_yr": 28.76563495285449
+    },
+    "at_maximum_sliding": {
+      "node": 26,
+      "neighbor": 91,
+      "own": "ocean",
+      "other": "ocean",
+      "front": false,
+      "relative_cm_yr": 42.018619926103,
+      "closing_cm_yr": -1.5478555143911152,
+      "sliding_cm_yr": 41.99010078340927
+    },
+    "normal_solver_rows": []
+  }
+]

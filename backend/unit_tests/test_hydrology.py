@@ -8,7 +8,7 @@ import pickle
 import numpy as np
 import pytest
 from app import geometry
-from app.hydroclimate import breaching, erosion, hydrology, ice_sheet, lakes
+from app.hydroclimate import breaching, climate, erosion, hydrology, ice_sheet, lakes, river_incision
 
 from .river_fixtures import DRY_SPILL_PATH, segment_pairs, spill_hop_fields
 
@@ -89,6 +89,66 @@ def test_cold_surface_pit_follows_a_nonlocal_ground_spill_to_warm_ice():
     assert targets[0] == 2
     routed = hydrology._route_glacier_water_to_margin(np.array([7.0, 0.0, 0.0, 0.0]), on_ice, targets, levels)
     np.testing.assert_allclose(routed, [0.0, 0.0, 0.0, 7.0])
+
+
+@pytest.mark.parametrize("fallback", [-1, 1], ids=["missing", "cycle"])
+def test_cold_pit_and_upstream_rain_take_the_lower_complete_pass(fallback):
+    # The lower immediate saddle (25 m) leads to a 40 m exit. The other
+    # path climbs to 30 m in total. Neither saddle can drain downhill (#1442).
+    surface = np.array([20., 25., 28., 40., 30., 35.])
+    ice = np.array([10., 10., 10., 0., 0., 10.])
+    neighbors = np.array([[1, 2], [0, 3], [0, 4], [1, 1], [2, 2], [0, 0]])
+    ground = np.array([fallback, -1, -1, -1, -1, 0])
+    targets, levels = hydrology._glacier_water_targets(
+        surface - ice, ice, ice, np.zeros(6, bool), neighbors, ground,
+    )
+    assert targets.tolist() == [2, 0, 4, -1, -1, 0]
+    np.testing.assert_array_equal(levels[ice > 0], [30, 30, 30, 35])
+    deposits = hydrology._route_glacier_water_to_margin(
+        np.array([2., 1., 0., 3., 0., 7.]), ice > 0, targets, levels,
+    )
+    np.testing.assert_array_equal(deposits, [0, 0, 0, 3, 10, 0])
+
+
+def test_cold_spill_counts_the_rest_of_an_existing_cold_route():
+    # Cell 1 has a valid nonlocal ground shortcut to 60 m. Joining it
+    # would cost more than crossing the 30 m margin directly.
+    surface = np.array([20., 25., 30., 60.])
+    ice = np.array([10., 10., 0., 0.])
+    neighbors = np.array([[1, 2], [2, 2], [0, 0], [1, 1]])
+    targets, levels = hydrology._glacier_water_targets(
+        surface - ice, ice, ice, np.zeros(4, bool), neighbors, np.array([-1, 3, -1, -1]),
+    )
+    assert targets.tolist() == [2, 3, -1, -1]
+    assert levels[0] == 30.
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_cold_flat_drains_deterministically_through_a_thawed_bed(reverse):
+    ice = np.array([20., 20., 20., 20., 0.])
+    warm = np.array([False, False, False, True, False])
+    neighbors = np.array([[1, 2], [0, 3], [3, 0], [4, 4], [3, 3]])
+    targets, levels = hydrology._glacier_water_targets(
+        np.zeros(5), ice, ice, warm, neighbors[:, ::-1] if reverse else neighbors, np.full(5, -1),
+    )
+    assert targets.tolist() == [1, 3, 0, 4, -1]
+    deposits = hydrology._route_glacier_water_to_margin(np.ones(5), ice > 0, targets, levels)
+    np.testing.assert_array_equal(deposits, [0, 0, 0, 0, 5])
+
+
+def test_cold_pit_can_reach_a_grounded_marine_sink_but_not_a_stranded_warm_bed():
+    ice = np.full(4, 20.)
+    warm = np.array([False, True, False, False])
+    ocean = np.array([False, False, False, True])
+    neighbors = np.array([[1, 2], [1, 1], [0, 3], [3, 3]])
+    targets, levels = hydrology._glacier_water_targets(
+        np.array([0., 1., 5., 10.]), ice, ice, warm, neighbors, np.full(4, -1), ocean,
+    )
+    assert targets.tolist() == [2, -1, 3, -1]
+    assert np.isinf(levels[1])
+    source = np.array([1., 2., 3., 4.])
+    deposits = hydrology._route_glacier_water_to_margin(source, ice > 0, targets, levels)
+    np.testing.assert_array_equal(deposits, [0, 2, 0, 8])
 
 
 def test_warm_ice_pit_uses_the_lower_of_two_margin_spills():
@@ -242,7 +302,7 @@ def test_lake_temperature_uses_lagged_water_surface_and_connected_ocean_mask():
     # A mean depth of 64 m in a cell with 100 m sub-cell relief puts its water surface at
     # -40 m, not bed elevation + mean depth (RFC 0014's shared hypsometry contract).
     # The enclosed below-sea-level lake uses air temperature there; connected ocean uses ocean.
-    assert water_temperature[0] == pytest.approx(10.0 - 6.5 * 0.06)
+    assert water_temperature[0] == pytest.approx(10.0 - climate.LAPSE_RATE_C_PER_KM * 0.06)
     assert water_temperature[1] == pytest.approx(5.0)
     # A newly formed lake has no previous water level, so this step uses the bed-level air temp.
     assert water_temperature[2] == pytest.approx(10.0)
@@ -708,6 +768,64 @@ def test_d1_precipitation_partition_sums_to_p():
     assert bare_rain == pytest.approx(dry * (1.0 - cover) * (1.0 - snow_ground))
 
 
+def _hold_input(acc, loss, retained=None):
+    water = acc * ice_sheet.RHO_ICE / ice_sheet.RHO_WATER if retained is None else retained
+    frozen = ice_sheet.FrozenPrecipitation(water, 0., water, 0.)
+    ledger = ice_sheet.IceLedger(accumulation_m3=acc, calved_m3=loss)
+    zeros = np.zeros(2)
+    return (250., zeros, zeros, zeros, np.array([loss, 0.]), ledger, frozen, zeros)
+
+
+@pytest.mark.parametrize("loss", [0., 5e-324])
+def test_hold_remainder_refuses_unbalanceable_snow_before_mutation(loss):
+    # #852: 10 m³ of held accumulation would disappear while 9.17 m³ of water stayed.
+    window = [_hold_input(1., loss)]
+    ledger = ice_sheet.IceLedger(opening_m3=10., closing_m3=11., accumulation_m3=1.)
+    before = vars(ledger).copy()
+    frozen = [0.917, 0., 0.917, 0.]
+    with pytest.raises(ValueError, match="hold"):
+        hydrology._hold_remainder(window, 2500., ledger, frozen)
+    assert vars(ledger) == before
+    assert frozen == [0.917, 0., 0.917, 0.]
+
+
+@pytest.mark.parametrize(("acc", "loss", "retained"), [(0., 0., 0.), (6., 1.e-6, 5.), (1., 2., 0.917)])
+def test_hold_preserves_supplied_partition_and_finite_scaling(acc, loss, retained):
+    # A finite trace loss can still receive a large multiplier. #852 leaves that policy unchanged.
+    ledger = ice_sheet.IceLedger()
+    frozen = [0.] * 4
+    *_, calved = hydrology._hold_remainder([_hold_input(acc, loss, retained)], 2500., ledger, frozen)
+    assert ledger.accumulation_m3 == pytest.approx(10 * acc)
+    assert ledger.calved_m3 == pytest.approx(10 * acc)
+    assert ledger.residual_m3 == pytest.approx(0.)
+    np.testing.assert_allclose(calved, [10 * acc, 0.])
+    assert frozen[2] == pytest.approx(10 * retained)
+
+
+def test_hold_uses_trailing_window_and_excludes_bare_snowmelt():
+    recent = [_hold_input(1., 1.), _hold_input(1., 0.)]
+    recent[-1][5].snow_melted_m3 = 3.
+    assert hydrology._project_hold(recent, 2500.) is not None
+    assert hydrology._project_hold(recent[-1:], 2500.) is None
+
+
+def test_user_limit_retries_until_the_trailing_window_can_balance():
+    from collections import deque
+
+    # A past loss outside the current window cannot discharge the new snow.
+    recent = deque([_hold_input(1., 1.), _hold_input(1., 0.)])
+    watch = hydrology._SettleWatch(ice_sheet.MARCH_COST, np.ones(2), 250., hold_window=1, patience=1)
+    stop = hydrology._MarchStop(enabled=True, limit=2)
+    assert not stop.should_hold(recent, watch, 2, 750., 0., pair=True)
+    assert not stop.should_hold(recent, watch, 2, 750., 0., pair=True, observed=True)
+    assert stop.refused == 1 and not stop.user_capped
+    assert stop.final_hold_loss_factor is None
+    recent.append(_hold_input(1., 1.e-6))
+    assert stop.should_hold(recent, watch, 3, 500., 0., pair=False)
+    assert stop.user_capped and stop.refused_pair
+    assert stop.final_hold_loss_factor == pytest.approx(1.e6)
+
+
 def test_hold_remainder_closes_ice_stock_and_preserves_bare_snowmelt():
     # The held ice loss and bare snowmelt begin at different cells. Only the
     # ice loss can be adjusted to balance the held glacier stock (#1019).
@@ -747,6 +865,75 @@ def test_hold_remainder_closes_ice_stock_and_preserves_bare_snowmelt():
     assert float(np.dot(hold_ice_release + hold_bare_snowmelt, areas)) == pytest.approx(60.0)
     assert float(hold_calved.sum()) == pytest.approx(0.0)
     assert frozen[3] == pytest.approx(55.0)
+
+
+def test_recent_substep_entry_excludes_opening_deep_ocean_rejection():
+    # Node 0: land inside body domain (recurring melt).
+    # Node 1: eligible shallow-shelf ocean inside body domain (recurring marine calving — MUST be kept).
+    # Node 2: deep ocean outside all body domains (one-time opening rejection of 1000 m³ — excluded).
+    body = ice_sheet.BodyBalance(
+        nodes=np.array([0, 1]), domain_nodes=np.array([0, 1]),
+        opening_m3=20.0, accumulation_m3=2.0, surface_melt_m3=1.0, basal_melt_m3=0.0,
+        calved_m3=1.0, overflow_m3=0.0, closing_m3=20.0, capped_m3=0.0,
+        margin_m=0.0, saturated=False,
+    )
+    ledger = ice_sheet.IceLedger(
+        opening_m3=1020.0, accumulation_m3=2.0, surface_melt_m3=1.0, basal_melt_m3=0.0,
+        calved_m3=1001.0, overflow_m3=0.0, closing_m3=20.0, capped_m3=0.0,
+    )
+    frozen = ice_sheet.FrozenPrecipitation(land_m3=2.0, ocean_retained_m3=0.0, retained_m3=2.0, bare_melted_m3=0.0)
+    ice = ice_sheet.IceStep(
+        thickness=np.array([10.0, 10.0, 0.0]), covered=np.array([1.0, 1.0, 0.0]),
+        warm_based=np.array([False, False, False]), balance_flux_m3_per_yr=np.zeros(3),
+        sliding_speed_m_per_yr=np.zeros(3),
+        bodies=[body], ledger=ledger,
+        calved_m3=np.array([0.0, 1.0, 1000.0]),
+        ice_release_depth_m=np.array([1.0, 0.0, 0.0]),
+        surface_melt_depth_m=np.array([1.0, 0.0, 0.0]),
+        bare_snowmelt_depth_m=np.zeros(3),
+        frozen_precipitation=frozen,
+    )
+    entry = hydrology._recent_substep_entry(
+        250.0, np.array([10.0, 10.0, 4500.0]), np.array([False, True, True]), ice,
+    )
+    # Original IceStep is never mutated.
+    assert ice.ledger.calved_m3 == 1001.0
+    assert ice.calved_m3[2] == 1000.0
+    # Projection entry drops only node 2's 1000 m³ rejection, preserving node 1's recurring shelf calving.
+    assert entry[5].calved_m3 == pytest.approx(1.0)
+    np.testing.assert_allclose(entry[4], [0.0, 1.0, 0.0])
+
+    # Holding splits held loss 50/50 between melt and shelf calving, zero on emptied deep-ocean node 2.
+    out_ledger = ice_sheet.IceLedger()
+    out_frozen = [0.0] * 4
+    *_, hold_calved = hydrology._hold_remainder([entry], 2500.0, out_ledger, out_frozen)
+    assert out_ledger.surface_melt_m3 == pytest.approx(10.0)
+    assert out_ledger.calved_m3 == pytest.approx(10.0)
+    np.testing.assert_allclose(hold_calved, [0.0, 10.0, 0.0])
+
+
+def test_recent_substep_entry_refuses_hold_when_opening_rejection_is_only_loss():
+    # Compensated total > NumPy sum of rejected cells ([1e16, 1.0, 1.0]): deriving the
+    # projection scalar from `proj_calved.sum()` must yield exact 0.0 and refuse the hold.
+    ledger = ice_sheet.IceLedger(
+        opening_m3=1e16 + 2.0, accumulation_m3=5.0, surface_melt_m3=0.0, basal_melt_m3=0.0,
+        calved_m3=1e16 + 2.0, overflow_m3=0.0, closing_m3=5.0, capped_m3=0.0,
+    )
+    frozen = ice_sheet.FrozenPrecipitation(land_m3=5.0, ocean_retained_m3=0.0, retained_m3=5.0, bare_melted_m3=0.0)
+    ice = ice_sheet.IceStep(
+        thickness=np.zeros(4), covered=np.zeros(4),
+        warm_based=np.zeros(4, dtype=bool), balance_flux_m3_per_yr=np.zeros(4),
+        sliding_speed_m_per_yr=np.zeros(4),
+        bodies=[], ledger=ledger,
+        calved_m3=np.array([0.0, 1e16, 1.0, 1.0]),
+        ice_release_depth_m=np.zeros(4), surface_melt_depth_m=np.zeros(4), bare_snowmelt_depth_m=np.zeros(4),
+        frozen_precipitation=frozen,
+    )
+    entry = hydrology._recent_substep_entry(
+        250.0, np.array([0.0, 4500.0, 4500.0, 4500.0]), np.array([False, True, True, True]), ice,
+    )
+    assert entry[5].calved_m3 == 0.0
+    assert hydrology._project_hold([entry], 2500.0) is None
 
 
 def test_adaptive_substep_shrinks_back_on_a_jump():
@@ -851,6 +1038,31 @@ def test_march_cost_rejects_a_recurrence_period_below_one():
         ice_sheet.MarchCost(recurrence=True, recurrence_max_period=0)
 
 
+def test_fast_ramp_substep_grows_and_shrinks_within_ceiling():
+    cost = ice_sheet.MarchCost(trend=True, trend_max_substep_years=1_000.0, trend_fast_ramp=True)
+    # Calm pair grows 250 -> 500 -> 1000 and clamps at ceiling.
+    calm = [100.0, 100.1, 100.2, 100.25, 100.3]
+    assert hydrology._fast_ramp_substep(cost, 250.0, 250.0, 1e-3, calm) == 500.0
+    assert hydrology._fast_ramp_substep(cost, 500.0, 250.0, 1e-3, calm) == 1_000.0
+    assert hydrology._fast_ramp_substep(cost, 1_000.0, 250.0, 1e-3, calm) == 1_000.0
+    # Large single-substep jump shrinks back to base_sub even if pair mean looks small.
+    jumpy = [100.0, 100.0, 100.0, 110.0, 100.0]
+    assert hydrology._fast_ramp_substep(cost, 1_000.0, 250.0, 1e-3, jumpy) == 250.0
+
+
+def test_bed_budget_jump_years_respects_max_cut_and_ignores_ocean_and_exhausted():
+    # Node 0: ocean (ignored), node 1: no headroom (ignored), node 2: land with headroom.
+    u = np.array([500.0, 500.0, 1.0])
+    window = [(250.0, None, None, None, None, None, None, u)]
+    ocean = np.array([True, False, False])
+    cover = np.array([10.0, 0.0, 10.0])
+    headroom = np.array([10.0, 0.0, 10.0])
+    # Rate at u=1.0 m/yr, mult=1.0 is 1e-4 m/yr -> 5 m cut allows 50,000 yr.
+    dt_jump, u_mean = hydrology._bed_budget_jump_years(window, 100_000.0, 1_000.0, 5.0, 1.0, ocean, cover, headroom)
+    assert dt_jump == pytest.approx(50_000.0)
+    np.testing.assert_allclose(u_mean, u)
+
+
 def test_neighbour_tables_reach_rust_without_a_copy_per_call():
     """The k-NN table and the spill-path adjacency are built contiguous int64, the form the
     Rust kernels take, so wrappers pass them through instead of copying them each call (#1043)."""
@@ -891,9 +1103,193 @@ def test_fixed_catchment_has_the_same_outlet_discharge_at_two_node_densities():
     assert hydrology.compute_river_speed(np.array([0.01, 0.01]), np.array(outflows))[0] == pytest.approx(
         hydrology.compute_river_speed(np.array([0.01, 0.01]), np.array(outflows))[1]
     )
-    river = erosion._river_erosion_amount(
-        np.array(outflows), np.zeros(2), np.array([0.01, 0.01]), np.zeros(2), 1.0, 1.0,
+    river = river_incision.stream_power_demand_m(
+        np.array(outflows), np.zeros(2), np.array([0.01, 0.01]), np.zeros(2), 1.0, 1.0, erosion.RIVER_EROSION_COEFFICIENT,
     )
     width = erosion._channel_width_growth(np.array(outflows), 1.0)
     assert river[0] > 0.0 and river[0] == pytest.approx(river[1])
     assert width[0] > 0.0 and width[0] == pytest.approx(width[1])
+
+
+def test_lake_ice_ice_contrast_changes_melt_rate():
+    prior = np.array([1.0])
+    column = np.array([3.0])
+    area = np.array([1e10])
+    mean = np.array([4.0])
+    amplitude = np.array([8.0])
+    cover = np.array([1.0])
+    low = hydrology.advance_lake_ice(prior, column, area, mean, amplitude, cover, 100_000.0, ice_contrast=0.75)[0]
+    high = hydrology.advance_lake_ice(prior, column, area, mean, amplitude, cover, 100_000.0, ice_contrast=1.25)[0]
+    assert high[0] <= low[0]
+
+
+def test_solve_lakes_self_consistent_temp_reduces_deep_basin_lag(monkeypatch):
+    """A deep falling basin warms as its surface drops, so consistent temperature loses more (#769)."""
+    elevation = np.array([-2000.0, 500.0, -5000.0])
+    is_ocean = np.array([False, False, True])
+    neighbors = np.array([[1, 1], [0, 2], [1, 1]], dtype=np.int64)
+    hyps = lakes.CellHypsometry(
+        elevation=elevation,
+        area_m2=np.full(3, 1.0e10),
+        relief_m=np.zeros(3),
+        reference_area_m2=1.0e10,
+    )
+    forest = lakes.build_lake_hierarchy(elevation, is_ocean, neighbors)
+    opening = np.array([1500.0, 0.0, 0.0])
+    air_bed = np.array([18.0, 5.0, 0.0])
+    ocean_t = np.zeros(3)
+    amp = np.array([8.0, 8.0, 0.0])
+    temp0, free0, evap0, sub0 = hydrology._lake_surface_losses(
+        air_bed, ocean_t, is_ocean, elevation, opening, hyps, elevation, amp,
+    )
+    # Supply is far below the warm-bed loss rate, so the deep lake drops steeply.
+    supply = np.array([1.0e9, 0.0, 0.0])
+    climate0 = lakes.LakeClimate(
+        inflow_m3_per_yr=supply,
+        evaporation_m_per_yr=evap0,
+        sublimation_m_per_yr=sub0,
+        external_supply_m3_per_yr=supply,
+    )
+    kwargs = {"substeps": 1, "is_ocean": is_ocean, "planet_radius_km": 6371.0}
+    monkeypatch.setattr(hydrology, "CONSISTENT_LAKE_TEMPERATURE", False)
+    lagged, lagged_temp, _ = hydrology._solve_lakes_self_consistent_temp(
+        forest, elevation, opening, 1000.0, climate0, hyps,
+        air_temp_c=air_bed, ocean_temp_c=ocean_t, is_ocean=is_ocean,
+        elevation_m=elevation, air_temp_elevation_m=elevation,
+        seasonal_amplitude_c=amp, lake_temp_c=temp0, ice_free_fraction=free0,
+        solve_kwargs=kwargs,
+    )
+    monkeypatch.setattr(hydrology, "CONSISTENT_LAKE_TEMPERATURE", True)
+    consistent, cons_temp, _ = hydrology._solve_lakes_self_consistent_temp(
+        forest, elevation, opening, 1000.0, climate0, hyps,
+        air_temp_c=air_bed, ocean_temp_c=ocean_t, is_ocean=is_ocean,
+        elevation_m=elevation, air_temp_elevation_m=elevation,
+        seasonal_amplitude_c=amp, lake_temp_c=temp0, ice_free_fraction=free0,
+        solve_kwargs=kwargs,
+    )
+    assert cons_temp[0] > lagged_temp[0]
+    assert consistent.lake_depth[0] < lagged.lake_depth[0]
+    scale = float(np.dot(opening, hyps.area_m2) + supply.sum() * 1000.0)
+    assert abs(consistent.ledger.residual_m3) / scale <= 1e-12
+
+
+def test_solve_lakes_self_consistent_temp_skips_extra_calls_when_settled(monkeypatch):
+    """A basin already at equilibrium only runs solve_lakes_prognostic once (#769)."""
+    elevation = np.array([-500.0, 500.0, -5000.0])
+    is_ocean = np.array([False, False, True])
+    neighbors = np.array([[1, 1], [0, 2], [1, 1]], dtype=np.int64)
+    hyps = lakes.CellHypsometry(
+        elevation=elevation,
+        area_m2=np.full(3, 1.0e10),
+        relief_m=np.zeros(3),
+        reference_area_m2=1.0e10,
+    )
+    forest = lakes.build_lake_hierarchy(elevation, is_ocean, neighbors)
+    opening = np.array([100.0, 0.0, 0.0])
+    air_bed = np.array([15.0, 5.0, 0.0])
+    ocean_t = np.zeros(3)
+    amp = np.zeros(3)
+    temp0, free0, evap0, sub0 = hydrology._lake_surface_losses(
+        air_bed, ocean_t, is_ocean, elevation, opening, hyps, elevation, amp,
+    )
+    # Match supply exactly to loss at opening level so the lake does not move.
+    supply = np.array([float((evap0[0] + sub0[0]) * hyps.area_m2[0]), 0.0, 0.0])
+    climate0 = lakes.LakeClimate(
+        inflow_m3_per_yr=supply,
+        evaporation_m_per_yr=evap0,
+        sublimation_m_per_yr=sub0,
+        external_supply_m3_per_yr=supply,
+    )
+    calls = 0
+    orig = lakes.solve_lakes_prognostic
+
+    def counting_solve(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        return orig(*args, **kwargs)
+
+    monkeypatch.setattr(lakes, "solve_lakes_prognostic", counting_solve)
+    hydrology._solve_lakes_self_consistent_temp(
+        forest, elevation, opening, 1000.0, climate0, hyps,
+        air_temp_c=air_bed, ocean_temp_c=ocean_t, is_ocean=is_ocean,
+        elevation_m=elevation, air_temp_elevation_m=elevation,
+        seasonal_amplitude_c=amp, lake_temp_c=temp0, ice_free_fraction=free0,
+        solve_kwargs={"substeps": 1, "is_ocean": is_ocean, "planet_radius_km": 6371.0},
+    )
+    assert calls == 1
+
+
+def test_lake_cap_handoff_mask_flips_with_snow_contrast():
+    # A bare bed-frozen lake cap whose snow-melt rate straddles accumulation when snow_contrast moves.
+    glacier_depth = np.array([0.0])
+    lake_depth = np.array([0.0])
+    lake_ice_m = np.array([1.0])
+    is_ocean = np.array([False])
+    dry_precip_mm = np.array([500.0])
+    bed_frozen_snow_mm = np.array([100.0])
+    temp_c = np.array([1.0])
+    amp_c = np.array([8.0])
+    keep = hydrology._lake_cap_handoff_mask(
+        glacier_depth, lake_depth, lake_ice_m, is_ocean, dry_precip_mm, bed_frozen_snow_mm,
+        temp_c, amp_c, allow_bare=True, ice_contrast=1.0, snow_contrast=0.0,
+    )
+    melt = hydrology._lake_cap_handoff_mask(
+        glacier_depth, lake_depth, lake_ice_m, is_ocean, dry_precip_mm, bed_frozen_snow_mm,
+        temp_c, amp_c, allow_bare=True, ice_contrast=1.0, snow_contrast=2.0,
+    )
+    assert bool(keep[0]) is True
+    assert bool(melt[0]) is False
+
+
+def test_compute_hydrology_propagates_split_snow_and_ice_gains(monkeypatch):
+    from app import planet
+    from app.hydroclimate import climate
+    from app.world import generate_world
+
+    w = generate_world(
+        seed=5, num_plates=3, node_density=0.5, climate_density=0.5,
+        star_temperature_k=3000.0, snow_albedo_short=0.5, ice_albedo_short=0.25,
+    )
+    w.simulate_glacier_march = True
+    fields = climate.compute_climate(w, *climate.grid_dimensions(w.climate_density), skip_moisture=True)
+    climate.publish_climate(w, fields)
+    expected = planet.surface_spectral_gains(w)
+    assert expected.snow.melt_gain != expected.ice.melt_gain
+
+    march_calls = []
+    orig_march = hydrology._march_substep_climate
+
+    def _spy_march(*args, **kw):
+        march_calls.append((kw.get("ice_contrast"), kw.get("snow_contrast")))
+        return orig_march(*args, **kw)
+
+    handoff_calls = []
+    orig_handoff = hydrology._lake_cap_handoff_mask
+
+    def _spy_handoff(*args, **kw):
+        handoff_calls.append((kw.get("ice_contrast"), kw.get("snow_contrast")))
+        return orig_handoff(*args, **kw)
+
+    lake_calls = []
+    orig_lake = hydrology.advance_lake_ice
+
+    def _spy_lake(*args, **kw):
+        lake_calls.append(kw.get("ice_contrast"))
+        return orig_lake(*args, **kw)
+
+    monkeypatch.setattr(hydrology, "MARCH_GLACIERS", True)
+    monkeypatch.setattr(hydrology, "_march_substep_climate", _spy_march)
+    monkeypatch.setattr(hydrology, "_lake_cap_handoff_mask", _spy_handoff)
+    monkeypatch.setattr(hydrology, "advance_lake_ice", _spy_lake)
+
+    node_count = sum(p.node_count() for p in w.plates)
+    hydrology.compute_hydrology(w, np.full(node_count, 500.0), np.full(node_count, -2.0), 10_000.0)
+    assert march_calls
+    for ic, sc in march_calls:
+        assert ic == pytest.approx(expected.ice.melt_gain)
+        assert sc == pytest.approx(expected.snow.melt_gain)
+    assert len(handoff_calls) == 2
+    for ic, sc in handoff_calls:
+        assert ic == pytest.approx(expected.ice.melt_gain)
+        assert sc == pytest.approx(expected.snow.melt_gain)
+    assert lake_calls == [pytest.approx(expected.ice.melt_gain)]

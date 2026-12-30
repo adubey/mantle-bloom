@@ -19,6 +19,7 @@ comment); worlds no longer take turns at a shared compute gate.
 
 from __future__ import annotations
 
+import contextlib
 import threading
 import time
 import uuid
@@ -71,9 +72,13 @@ class WorldSession:
     world: World | None = None
     deferred_summary: dict | None = None
     checkpoint_dirty: bool = False
+    # A failed local step publishes its partial result, but must never persist it (#1024).
+    incomplete: bool = False
+    last_access: int = 0
     # Why the checkpointed world could not be restored at startup, if it could
     # not. Shown on the record rather than silently starting empty.
     load_error: str | None = None
+    retry_load: bool = False
     # A plain Lock, like the old process-wide `_world_lock`: a client
     # disconnect can finalize a streaming generator on a different thread
     # than the one that acquired it, and only Lock tolerates that release.
@@ -89,7 +94,9 @@ class WorldSession:
     # frame boundary once the current frame finishes rendering (#1033).
     _accepting_pending_controls: bool = field(default=False, repr=False)
     _pending_controls: dict[str, object] = field(default_factory=dict, repr=False)
+    _inflight_controls: dict[str, object] = field(default_factory=dict, repr=False)
     _controls_snapshot: dict | None = field(default=None, repr=False)
+    _last_controls_error: str | None = field(default=None, repr=False)
     # Set by main.py once the session exists: the runner's callbacks need
     # main's step/checkpoint helpers, which cannot be imported here.
     runner: WorldRunner | None = None
@@ -214,17 +221,103 @@ class WorldSession:
                 return
             self.animation_job = None
 
-    def try_queue_pending_controls(self, updates: dict[str, object]) -> tuple[bool, dict[str, object]]:
+    @staticmethod
+    def _overlay_atmosphere_batch(state: dict[str, object], batch: dict[str, object]) -> None:
+        from . import planet
+
+        if batch.get("reset_atmosphere_to_earth"):
+            state.update(planet.EARTH_ATMOSPHERE_RESET)
+            for key, value in batch.items():
+                if key != "reset_atmosphere_to_earth":
+                    state[key] = value
+        else:
+            state.update(batch)
+
+    def _proposed_state_locked(self) -> dict[str, object]:
+        proposed = dict(self._controls_snapshot or {})
+        if self._inflight_controls:
+            self._overlay_atmosphere_batch(proposed, self._inflight_controls)
+        if self._pending_controls:
+            self._overlay_atmosphere_batch(proposed, self._pending_controls)
+        return proposed
+
+    def get_proposed_controls_state(self) -> tuple[dict | None, dict[str, object]]:
+        """Return `(base_snapshot, merged_unapplied_with_reset_overlaid)` under `_busy_lock`."""
+        with self._busy_lock:
+            if self._controls_snapshot is None:
+                return None, {}
+            unapplied: dict[str, object] = {}
+            if self._inflight_controls:
+                self._overlay_atmosphere_batch(unapplied, self._inflight_controls)
+            if self._pending_controls:
+                self._overlay_atmosphere_batch(unapplied, self._pending_controls)
+            return dict(self._controls_snapshot), unapplied
+
+    def _validate_snapshot_constraints_locked(self, updates: dict[str, object]) -> None:
+        snap = self._controls_snapshot
+        if not snap:
+            return
+        if updates.get("water_inventory_multiplier") is not None and updates.get("sea_level_m") is None:
+            reference = max(float(snap.get("reference_water_volume_m3") or 0.0), 0.0)
+            trapped = float(snap.get("trapped_water_volume_m3") or 0.0)
+            if float(updates["water_inventory_multiplier"]) * reference < trapped:
+                raise ValueError(
+                    f"requested water budget is below the current trapped water {trapped:.6g} m^3"
+                )
+
+    def try_queue_pending_controls(
+        self, updates: dict[str, object],
+    ) -> tuple[bool, dict | None, dict[str, object]]:
         """Atomically enqueue control changes only while an animation is accepting them (#1033).
 
-        Returns `(True, merged_pending)` if queued, or `(False, {})` once the worker has
-        closed the queue for finalization so the caller applies them under the normal lock.
+        Also normalizes atmosphere authority and snapshot constraints inside `_busy_lock`
+        against `snapshot + inflight + pending + incoming` (#1286). Returns
+        `(queued, base_snapshot, merged_unapplied)` captured in the same critical section.
         """
+        from . import planet
+
         with self._busy_lock:
             if not self._accepting_pending_controls:
-                return False, {}
-            self._pending_controls.update(updates)
-            return True, dict(self._pending_controls)
+                return False, None, {}
+            self._validate_snapshot_constraints_locked(updates)
+            proposed = self._proposed_state_locked()
+            reset_atmo = updates.get("reset_atmosphere_to_earth") is True
+            cleaned = {k: v for k, v in updates.items() if k != "reset_atmosphere_to_earth"}
+            if reset_atmo:
+                if any(k in cleaned for k in planet.ALL_ATMOSPHERE_FIELDS):
+                    raise ValueError(
+                        "reset_atmosphere_to_earth cannot be combined with explicit atmosphere fields"
+                    )
+            else:
+                atmo_in = {k: cleaned[k] for k in planet.ALL_ATMOSPHERE_FIELDS if k in cleaned}
+                if atmo_in:
+                    planet.normalize_atmosphere_update(proposed, atmo_in)
+            if "water_inventory_multiplier" in cleaned and "sea_level_m" not in cleaned:
+                self._pending_controls.pop("sea_level_m", None)
+            if "sea_level_m" in cleaned and "water_inventory_multiplier" not in cleaned:
+                self._pending_controls.pop("water_inventory_multiplier", None)
+            if reset_atmo:
+                for k in planet.ALL_ATMOSPHERE_FIELDS:
+                    self._pending_controls.pop(k, None)
+                self._pending_controls["reset_atmosphere_to_earth"] = True
+                self._pending_controls.update(cleaned)
+            else:
+                if "atmosphere_mode" in cleaned:
+                    target = cleaned["atmosphere_mode"]
+                    drop = (
+                        planet.COMPOSITION_ATMOSPHERE_FIELDS
+                        if target == "manual"
+                        else planet.MANUAL_ATMOSPHERE_FIELDS
+                    )
+                    for k in drop:
+                        self._pending_controls.pop(k, None)
+                self._pending_controls.update(cleaned)
+            unapplied: dict[str, object] = {}
+            if self._inflight_controls:
+                self._overlay_atmosphere_batch(unapplied, self._inflight_controls)
+            self._overlay_atmosphere_batch(unapplied, self._pending_controls)
+            base_copy = None if self._controls_snapshot is None else dict(self._controls_snapshot)
+            return True, base_copy, unapplied
 
     def get_pending_controls(self) -> dict[str, object]:
         with self._busy_lock:
@@ -236,6 +329,8 @@ class WorldSession:
                 self._accepting_pending_controls = False
             pending = dict(self._pending_controls)
             self._pending_controls.clear()
+            # Keep drained batch visible in proposed state until snapshot/error publication.
+            self._inflight_controls = dict(pending)
             return pending
 
     def clear_pending_controls(self) -> None:
@@ -245,10 +340,42 @@ class WorldSession:
     def set_controls_snapshot(self, state: dict | None) -> None:
         with self._busy_lock:
             self._controls_snapshot = None if state is None else dict(state)
+            self._inflight_controls.clear()
 
-    def get_controls_snapshot(self) -> dict | None:
+    def set_last_controls_error(self, error: str | None) -> None:
+        from . import planet
+
         with self._busy_lock:
-            return None if self._controls_snapshot is None else dict(self._controls_snapshot)
+            self._last_controls_error = error
+            if error is not None:
+                self._inflight_controls.clear()
+                # Revalidate pending atmosphere edits against the actual applied snapshot so
+                # a failed mode switch never leaves dependent keys poisoning later batches (#1286).
+                if self._controls_snapshot and self._pending_controls:
+                    proposed = dict(self._controls_snapshot)
+                    if self._pending_controls.get("reset_atmosphere_to_earth"):
+                        self._overlay_atmosphere_batch(proposed, {"reset_atmosphere_to_earth": True})
+                    atmo_in = {
+                        k: self._pending_controls[k]
+                        for k in planet.ALL_ATMOSPHERE_FIELDS
+                        if k in self._pending_controls
+                    }
+                    if atmo_in:
+                        try:
+                            planet.normalize_atmosphere_update(proposed, atmo_in)
+                        except ValueError:
+                            for k in planet.ALL_ATMOSPHERE_FIELDS:
+                                self._pending_controls.pop(k, None)
+
+    def get_last_controls_error(self) -> str | None:
+        with self._busy_lock:
+            return self._last_controls_error
+
+    def pop_last_controls_error(self) -> str | None:
+        with self._busy_lock:
+            error = self._last_controls_error
+            self._last_controls_error = None
+            return error
 
     def record(self) -> dict:
         return {
@@ -272,6 +399,82 @@ class WorldRegistry:
         self.max_worlds = max_worlds
         self._lock = threading.Lock()
         self._sessions: dict[str, WorldSession] = {}
+
+        # Pins count a world once, even during concurrent loads. An unpublished
+        # import has a pin before it has a record. All three share _lock (#1024).
+        self._pins: dict[str, int] = {}
+        self._evicting: set[str] = set()
+        self._eviction_done = threading.Condition(self._lock)
+
+    def _claim_slot(self, target: WorldSession, skipped: set[str], allow_eviction: bool) -> WorldSession | None:
+        """Pin target or claim a locked victim. Never wait for a session under _lock."""
+        with self._lock:
+            key = target.world_id
+            # Wait only for this target's own flush. Its victim lock excludes
+            # callers already holding the session lock from this wait (#1024).
+            self._eviction_done.wait_for(lambda: key not in self._evicting)
+            if target.deleted and key not in self._sessions:
+                raise UnknownWorldError(key)
+            occupied = self._pins.keys() | self._evicting
+            occupied.update(s.world_id for s in self._sessions.values() if s.world is not None)
+            if key in occupied or len(occupied) < self.max_worlds:
+                self._pins[key] = self._pins.get(key, 0) + 1
+                target.last_access = time.monotonic_ns()
+                return None
+            if allow_eviction:
+                for candidate in sorted(self._sessions.values(), key=lambda s: s.last_access):
+                    other = candidate.world_id
+                    if (candidate.world is not None and candidate.checkpoint_store is not None
+                            and not candidate.deleted and other not in skipped
+                            and other not in self._pins and other not in self._evicting
+                            and candidate.lock.acquire(blocking=False)):
+                        self._evicting.add(other)
+                        return candidate
+            raise WorldLimitReached("all active world slots are busy or cannot be saved")
+
+    @contextlib.contextmanager
+    def pin(self, session: WorldSession, evict: Callable[[WorldSession], bool] | None):
+        """Reserve before allocation. Checkpoint I/O only holds the victim lock."""
+        skipped: set[str] = set()
+        retries = 2
+        while True:
+            try:
+                victim = self._claim_slot(session, skipped, evict is not None)
+            except WorldLimitReached:
+                if not retries or evict is None or session.deleted:
+                    raise
+                # A brief lock holder (such as a list request) can finish. Never
+                # wait out a step, or retry a failed checkpoint in this request.
+                retries -= 1
+                time.sleep(0.005)
+                continue
+            if victim is None:
+                break
+            try:
+                if not evict(victim):
+                    skipped.add(victim.world_id)
+            finally:
+                with self._lock:
+                    self._evicting.remove(victim.world_id)
+                    victim.lock.release()
+                    self._eviction_done.notify_all()
+        try:
+            yield
+        finally:
+            with self._lock:
+                self._pins[session.world_id] -= 1
+                if not self._pins[session.world_id]:
+                    del self._pins[session.world_id]
+
+    def mark_deleted(self, session: WorldSession) -> bool:
+        """Exclude new readers before the checkpoint directory can disappear."""
+        with self._lock:
+            key = session.world_id
+            if key in self._pins or key in self._evicting or self._sessions.get(key) is not session:
+                return False
+            session.deleted = True
+            del self._sessions[key]
+            return True
 
     def __len__(self) -> int:
         with self._lock:

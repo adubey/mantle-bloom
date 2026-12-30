@@ -3,13 +3,20 @@ import io
 import numpy as np
 import pytest
 from PIL import Image
-from app import map_overlays, public_view, render_image
+from app import geometry, map_overlays, public_view, render_image
 from app.world import generate_world
+
+from .conftest import climate_enabled
+
+# These render and read the climate, so they run with climate and biomes stepping (the
+# suite default is off, see conftest.py; GitHub #1295).
+pytestmark = pytest.mark.usefixtures("climate_on")
 
 
 @pytest.fixture(scope="module")
 def world():
-    return generate_world(seed=3, num_plates=4, node_density=0.5, climate_density=0.5, cratons_first=False)
+    with climate_enabled():  # set up before the function-scoped `climate_on` runs
+        return generate_world(seed=3, num_plates=4, node_density=0.5, climate_density=0.5, cratons_first=False)
 
 
 def _rgba(world, layer, projection="eckert4", width=400, height=222):
@@ -39,6 +46,25 @@ def test_scalar_overlays_are_a_translucent_wash_over_the_whole_sphere(world, lay
     painted = alpha[alpha > 0]
     top = map_overlays.SCALAR_WASH_ALPHA if spec.alpha is None else spec.alpha[1]
     assert np.mean(painted <= round(255 * top) + 2) > 0.5
+
+
+@pytest.mark.parametrize("blur", [0.0, map_overlays.SCALAR_BLUR_PX])
+def test_humidity_polar_coverage_before_and_after_blur(monkeypatch, blur):
+    monkeypatch.setattr(map_overlays, "SCALAR_BLUR_PX", blur)
+    width, height = 1100, 611
+    # Put a cell centre on the seam. Even the driest wash has positive opacity.
+    grid = render_image._biome_grid(100, 200)
+    monkeypatch.setattr(map_overlays, "scalar_field", lambda *_: (*grid, np.zeros(100 * 200)))
+    angle = np.pi / 200
+    rotation = geometry.rotation_matrix(np.array([0., 0., 1.]), angle)
+    png = render_image.render_png(None, "behrmann", map_overlays.HUMIDITY_LAYER, width, height, rotation)
+    alpha = np.asarray(Image.open(io.BytesIO(png)))[:, :, 3]
+    scale, cx, cy = map_overlays._sphere_transform("behrmann", width, height)
+    a, b = render_image._sphere_extent("behrmann")[1]
+    rows = np.abs(np.arange(height) + 0.5 - cy) <= b * scale
+    cols = np.abs(np.arange(width) + 0.5 - cx) <= a * scale
+    assert alpha[0, 0] == 0
+    assert np.count_nonzero(alpha[np.ix_(rows, cols)] == 0) == 0
 
 
 def test_temperature_washes_the_sphere_at_one_opacity(world):

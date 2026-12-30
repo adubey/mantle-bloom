@@ -7,6 +7,20 @@ use pyo3::prelude::*;
 use rayon::prelude::*;
 use std::f64::consts::PI;
 
+// ERA5 mean 10 m speed by absolute latitude, 5° to 85° (#526).
+fn wind_target(latitude_deg: f64, coriolis: f64) -> (f64, f64) {
+    const SPEED: [f64; 9] = [5.5, 6.7, 6.6, 7.3, 8.9, 9.4, 8.0, 6.6, 5.9];
+    let lat = latitude_deg.abs();
+    let band = ((lat - 5.) / 10.).clamp(0., 8.);
+    let i = (band as usize).min(7);
+    let speed = SPEED[i] + (SPEED[i + 1] - SPEED[i]) * (band - i as f64);
+    let poleward = if (30.0..60.0).contains(&lat) { 1. } else { -1. };
+    let direction = if latitude_deg >= 0. { poleward } else { -poleward };
+    let deflection = 1.8 * coriolis / (2. * 7.292e-5);
+    let v = direction * speed / (1. + deflection * deflection).sqrt();
+    (deflection * v, v)
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum StencilOp {
     Gradient,
@@ -378,7 +392,7 @@ impl AtmosphereContext {
         let ns = neighbours.shape();
         let n = ns[0];
         if n == 0
-            || forcing.shape() != [10, n]
+            || forcing.shape() != [9, n]
             || valid.shape() != ns
             || dx.shape() != ns
             || dy.shape() != ns
@@ -419,12 +433,23 @@ impl AtmosphereContext {
         if !params[0].is_finite() || params[0] <= 0.0 {
             return Err(PyValueError::new_err("invalid planet radius"));
         }
+        // Keep the latitude-band forcing in the native solver (#1399). The caller
+        // supplies equilibrium temperature, latitude, drag, terrain and Coriolis f.
+        let input = forcing.as_slice()?;
+        let mut forcing = vec![0.; 10 * n];
+        forcing[..n].copy_from_slice(&input[..n]);
+        forcing[3 * n..].copy_from_slice(&input[2 * n..]);
+        for i in 0..n {
+            let (u, v) = wind_target(input[n + i], input[8 * n + i]);
+            forcing[n + i] = u;
+            forcing[2 * n + i] = v;
+        }
         let fast_stencil = FastStencil::new(&stencil);
         Ok(Self {
             n,
             stencil,
             fast_stencil,
-            forcing: forcing.as_slice()?.to_vec(),
+            forcing,
             geometry: geometry.as_slice()?.to_vec(),
             params,
             nside,
@@ -875,4 +900,21 @@ pub fn cfd_advect_f64_rs<'py>(
         )];
     }
     Ok(PyArray1::from_vec(py, out))
+}
+
+#[cfg(test)]
+mod wind_tests {
+    use super::wind_target;
+
+    #[test]
+    fn trades_and_westerlies_reverse_with_rotation_at_fixed_speed() {
+        for (lat, speed, eastward) in [(15.0_f64, 6.7, false), (45., 8.9, true), (75., 6.6, false)] {
+            let f = 2. * 7.292e-5 * lat.to_radians().sin();
+            let (u, v) = wind_target(lat, f);
+            assert_eq!(u > 0., eastward);
+            assert!((u.hypot(v) - speed).abs() < 1e-12);
+            assert_eq!(wind_target(lat, -f), (-u, v));
+            assert_eq!(wind_target(-lat, -f), (u, -v));
+        }
+    }
 }

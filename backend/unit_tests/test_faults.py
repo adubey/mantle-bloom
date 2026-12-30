@@ -2,8 +2,10 @@ import copy
 
 import numpy as np
 import pytest
-from app import faults, geometry, lithosphere, persistence
+from app import faults, geometry, lithosphere, persistence, terranes
 from app.elevation_lines import (
+    CRUST_TYPE_CONTINENTAL,
+    CRUST_TYPE_OCEANIC,
     ELEV_CHANGE_FAULT_NORMAL,
     ELEV_CHANGE_FAULT_REVERSE,
     ELEV_CHANGE_FAULT_STRIKE_SLIP,
@@ -52,6 +54,30 @@ def _run(seed: int, *, plates: int = 8, steps: int = 15, dt: float = 1_000_000) 
     for _ in range(steps):
         step_world(world, dt)
     return world
+
+
+@pytest.fixture(scope="module")
+def _seed7_checkpoints():
+    return {}
+
+
+@pytest.fixture
+def _seed7(_fast_faults, _seed7_checkpoints):
+    # Build lazily under _fast_faults, even when step 10 is requested first (#1339).
+    # Only tests without additional simulation patches can share this trajectory.
+    def world_at(steps):
+        assert steps in (8, 10)
+        assert faults.BASE_SPAWN_RATE_PER_MYR == 40.0
+        if 8 not in _seed7_checkpoints:
+            _seed7_checkpoints[8] = _run(seed=7, steps=8)
+        if steps == 10 and 10 not in _seed7_checkpoints:
+            world = copy.deepcopy(_seed7_checkpoints[8])
+            for _ in range(2):
+                step_world(world, 1_000_000)
+            _seed7_checkpoints[10] = world
+        return copy.deepcopy(_seed7_checkpoints[steps])
+
+    return world_at
 
 
 def _fault(**kw) -> Fault:
@@ -202,8 +228,8 @@ def test_point_overlap_nodes_spawn_extra_faults_flagged_born_in_overlap(monkeypa
 # --------------------------------------------------------------------------- relief
 
 
-def test_fault_relief_stamps_a_fault_reason_code_on_nearby_crust():
-    world = _run(seed=7, steps=10)
+def test_fault_relief_stamps_a_fault_reason_code_on_nearby_crust(_seed7):
+    world = _seed7(10)
     assert any(f.active for f in world.faults)
 
     fault_reasons = {ELEV_CHANGE_FAULT_NORMAL, ELEV_CHANGE_FAULT_REVERSE, ELEV_CHANGE_FAULT_STRIKE_SLIP}
@@ -412,9 +438,12 @@ def test_strike_slip_fault_shears_the_field_along_strike_without_crossing_the_tr
     elevation = plate.collect("elevation").copy()
     marker_value = 123456.0
     elevation[marker_idx] = marker_value
-    plate.set_fields_on_plate(elevation=elevation)
+    marker = elevation == marker_value
+    plate.set_fields_on_plate(elevation=elevation, volcano_marker=marker, volcano_sources=marker.astype(np.uint8))
 
     faults._apply_plate_fault_shear(world, plate, years_myr=10.0)
+    np.testing.assert_array_equal(plate.collect("volcano_sources"), plate.collect("volcano_marker"))
+    assert plate.collect("volcano_sources")[neighbour_idx] == 1
 
     new_elevation = plate.collect("elevation")
     assert new_elevation[marker_idx] != marker_value  # overwritten by whatever was upstream
@@ -908,8 +937,8 @@ def test_cull_inactive_systems_caps_scars_per_plate_keeping_youngest():
     assert any(s.system_id == 999 for s in world.fault_systems)
 
 
-def test_fault_systems_round_trip_through_a_save(tmp_path):
-    world = _run(seed=7, steps=10)
+def test_fault_systems_round_trip_through_a_save(tmp_path, _seed7):
+    world = _seed7(10)
     assert world.fault_systems
     save = tmp_path / "sys7.mbworld"
     save.write_bytes(persistence.save_world_bytes(world))
@@ -940,8 +969,8 @@ def test_old_save_without_faults_field_still_loads(tmp_path):
     assert loaded.faults == []
 
 
-def test_faults_round_trip_through_a_save(tmp_path):
-    world = _run(seed=7, steps=8)
+def test_faults_round_trip_through_a_save(tmp_path, _seed7):
+    world = _seed7(8)
     assert world.faults
     save = tmp_path / "seed7.mbworld"
     save.write_bytes(persistence.save_world_bytes(world))
@@ -961,8 +990,8 @@ def test_old_save_without_earthquakes_field_still_loads(tmp_path):
     assert loaded.earthquakes == []
 
 
-def test_earthquakes_round_trip_and_next_id_preserved(tmp_path):
-    world = _run(seed=7, steps=8)
+def test_earthquakes_round_trip_and_next_id_preserved(tmp_path, _seed7):
+    world = _seed7(8)
     assert world.earthquakes, "fast faults slip fast enough to rupture"
     assert all(faults.QUAKE_MW_MIN <= q.magnitude <= faults.QUAKE_MW_MAX for q in world.earthquakes)
     save = tmp_path / "quakes7.mbworld"
@@ -1111,3 +1140,386 @@ def test_step_world_hands_this_steps_unloading_to_the_faults(monkeypatch):
     points, change, years = calls[0]
     assert points is world.erosion_cache.points and change is world.erosion_cache.ice_load_change_pa
     assert years == 1_000_000
+
+
+def _two_cell_shear(hc_m, plateau_m, areas, emplaced_years=50e6):
+    """Swap two oceanic columns, as a nearest-upstream shear copy would, then run the
+    extensive-field restoration over them (issue #838)."""
+    from app.surface_fields import SURFACE_FIELDS
+
+    plate = quad_plate(
+        0, "oceanic", columns=range(2), crustal_thickness_m=np.asarray(hc_m, dtype=float),
+        plateau_crust_m=np.asarray(plateau_m, dtype=float),
+        buoyant_crust_time_m_yr=np.asarray(plateau_m, dtype=float) * emplaced_years,
+    )
+    originals = {name: plate.collect(name) for name in SURFACE_FIELDS}
+    overrides = {name: values[::-1].copy() for name, values in originals.items()}
+    areas = np.asarray(areas, dtype=float)
+    clipped = faults._conserve_sheared_extensive_fields(
+        plate, originals, overrides, np.ones(2, dtype=bool), areas, [np.arange(2)], np.array([1, 0])
+    )
+    lost = float((originals["plateau_crust_m"] - overrides["plateau_crust_m"]) @ areas)
+    assert clipped == pytest.approx(lost, abs=1e-9 * (1.0 + float(originals["plateau_crust_m"] @ areas)))
+    return originals, overrides
+
+
+@pytest.mark.parametrize("hc_m", [(17_000.0, 17_000.0), (30_000.0, 15_000.0)])
+def test_shear_keeps_plateau_volume_when_the_zone_has_capacity(hc_m):
+    areas = np.array([1.0, 2.0])
+    originals, overrides = _two_cell_shear(hc_m, (3_000.0, 0.0), areas)
+
+    assert overrides["plateau_crust_m"] @ areas == pytest.approx(originals["plateau_crust_m"] @ areas, rel=1e-12)
+    excess = np.maximum(overrides["crustal_thickness_m"] - lithosphere.REFERENCE_HC_OCEANIC_M, 0.0)
+    assert np.all(overrides["plateau_crust_m"] <= excess + 1e-6)
+
+
+def test_phase_audit_cannot_see_a_loss_shear_already_took():
+    """Shear bounds the plateau itself, so the later audit finds nothing to book: the loss
+    has to be booked by the writer (issue #838)."""
+    areas = np.array([1.0, 2.0])
+    originals, overrides = _two_cell_shear((17_000.0, 8_000.0), (6_000.0, 0.0), areas)
+    plateau = overrides["plateau_crust_m"]
+    # By hand: Hc scales by 33/42 to (44/7, 187/14) km, leaving 33/14 km of excess on a
+    # cell of area 2, so 33/7 of the 6 km of plateau survives.
+    np.testing.assert_allclose(overrides["crustal_thickness_m"], [44_000.0 / 7.0, 187_000.0 / 14.0])
+    assert originals["plateau_crust_m"] @ areas == pytest.approx(6_000.0)
+    assert plateau @ areas == pytest.approx(33_000.0 / 7.0, rel=1e-12)
+
+    ledger = terranes.new_ledger()
+    booked = terranes.apply_phase_audit(
+        plateau.copy(), np.zeros(2), overrides["buoyant_crust_time_m_yr"].copy(),
+        overrides["crustal_thickness_m"], areas, np.zeros(2, dtype=bool), ledger, "plume_head", "fault_shear",
+    )
+    assert booked == 0.0
+
+
+def test_shear_keeps_the_surviving_plateaus_date():
+    """The moment goes with whatever plateau is clipped, so what survives keeps its
+    emplacement time (issue #838)."""
+    areas = np.array([1.0, 2.0])
+    originals, overrides = _two_cell_shear((17_000.0, 8_000.0), (6_000.0, 0.0), areas, emplaced_years=100e6)
+    plateau, moment = overrides["plateau_crust_m"], overrides["buoyant_crust_time_m_yr"]
+
+    assert plateau @ areas == pytest.approx(33_000.0 * 2.0 / 14.0, rel=1e-12)  # all the capacity left
+    np.testing.assert_allclose(moment[plateau > 0.0] / plateau[plateau > 0.0], 100e6, rtol=1e-12)
+    assert np.all(moment[plateau == 0.0] == 0.0)
+
+
+def test_shear_zones_join_only_faults_that_share_or_sample_nodes():
+    shifted = np.zeros(8, dtype=bool)
+    shifted[[0, 1, 3, 4, 6, 7]] = True
+    source = np.full(8, -1)
+    source[[0, 1, 3, 4, 6, 7]] = [1, 2, 4, 5, 3, 2]  # 6 samples 3; 2 and 5 are unmoved
+    zones = faults._shear_zones(shifted, source, [np.array([0, 1]), np.array([3, 4]), np.array([6, 7])])
+
+    assert [zone.tolist() for zone in zones] == [[0, 1], [3, 4, 6, 7]]
+
+
+def _relief_follow(hc_before, hc_after, plateau, kinds=(0, 0), crust_type="oceanic", moment_years=50e6):
+    plate = quad_plate(
+        0, crust_type, columns=range(len(plateau)), crustal_thickness_m=np.asarray(hc_before, dtype=float),
+        plateau_crust_m=np.asarray(plateau, dtype=float),
+        buoyant_crust_time_m_yr=np.asarray(plateau, dtype=float) * moment_years,
+    )
+    areas = np.ones(len(plateau))
+    state = faults._BuoyantRelief.of(plate, np.asarray(kinds, dtype=np.int8), areas)
+    state.follow(np.arange(len(plateau)), np.asarray(hc_before, dtype=float), np.asarray(hc_after, dtype=float))
+    return state
+
+
+def test_relief_moves_only_the_plateau_a_thinned_column_cannot_hold():
+    """A saturated 17/6 km pair loses 1 km of Hc on one side: 1 km of plateau crosses to the
+    other and nothing is clipped, where a whole-column share would have left 0.65 km over."""
+    state = _relief_follow((17_000.0, 17_000.0), (16_000.0, 18_000.0), (6_000.0, 6_000.0))
+
+    np.testing.assert_allclose(state.plateau, [5_000.0, 7_000.0])
+    np.testing.assert_allclose(state.moment / state.plateau, 50e6)
+    assert state.clipped_m3 == 0.0
+
+
+def test_relief_clips_only_what_the_receivers_cannot_take():
+    state = _relief_follow((17_000.0, 9_000.0), (14_000.0, 12_000.0), (6_000.0, 0.0))
+
+    np.testing.assert_allclose(state.plateau, [3_000.0, 1_000.0])
+    np.testing.assert_allclose(state.moment, state.plateau * 50e6)
+    assert state.clipped_m3 == pytest.approx(2_000.0)
+
+
+def test_relief_does_not_move_plateau_between_raw_crust_codes():
+    state = _relief_follow(
+        (17_000.0, 17_000.0), (16_000.0, 18_000.0), (6_000.0, 6_000.0), kinds=(0, CRUST_TYPE_OCEANIC)
+    )
+
+    np.testing.assert_allclose(state.plateau, [5_000.0, 6_000.0])
+    assert state.clipped_m3 == pytest.approx(1_000.0)
+
+
+@pytest.mark.parametrize(
+    ("hc_m", "plateau_m"),
+    [
+        ((12_000.0, 8_000.0), (1_000.0, 0.0)),  # both restored columns end below 11 km
+        ((11_000.0, 11_000.0), (0.0, 0.0)),  # at the reference, with nothing to carry
+    ],
+)
+def test_shear_clips_everything_or_nothing_below_the_oceanic_reference(hc_m, plateau_m):
+    _, overrides = _two_cell_shear(hc_m, plateau_m, (1.0, 2.0))
+
+    assert np.all(overrides["plateau_crust_m"] == 0.0)
+    assert np.all(overrides["buoyant_crust_time_m_yr"] == 0.0)
+
+
+_SHEAR_COLUMNS = np.arange(-50, 51)
+_SHEAR_ROWS = np.arange(-20, 21, 10)
+
+
+def _plateau_world(thetas, codes=None, background_hc_m=None):
+    """Strike-slip faults along phi at each of `thetas`, over an oceanic plate with a single
+    100 Myr plateau patch straddling theta = -0.03. Returns (plate, before, areas)."""
+    count = len(_SHEAR_ROWS) * len(_SHEAR_COLUMNS)
+    theta = np.tile(_SHEAR_COLUMNS * 0.001, len(_SHEAR_ROWS))
+    phi = np.repeat(_SHEAR_ROWS * 0.001, len(_SHEAR_COLUMNS))
+    plateau = np.where((np.abs(theta + 0.03) < 0.008) & (np.abs(phi) < 0.005), 6_000.0, 0.0)
+    if codes is not None:
+        plateau[codes(theta) == CRUST_TYPE_CONTINENTAL] = 0.0  # a valid column to start with
+    plate = quad_plate(
+        0, "oceanic", columns=_SHEAR_COLUMNS, rows=_SHEAR_ROWS, n=int(round((np.pi / 2) / 0.001)),
+        crustal_thickness_m=(
+            np.random.default_rng(5).uniform(20_000.0, 30_000.0, size=count)
+            if background_hc_m is None
+            else np.where(plateau > 0.0, 17_000.0, background_hc_m)  # only the patch has room
+        ),
+        plateau_crust_m=plateau, buoyant_crust_time_m_yr=plateau * 100e6,
+    )
+    if codes is not None:
+        plate.set_fields_on_plate(crust_type_code=codes(theta).astype(plate.collect("crust_type_code").dtype))
+    world = World(seed=0, plates=[plate])
+    world.fault_deformation_mode = "boundary"
+    faults_list = []
+    for fault_id, centre in enumerate(thetas):
+        base = geometry.local_xyz(np.array([0.0]), np.array([centre]))[0]
+        east = geometry.local_xyz(np.array([0.0]), np.array([centre + 1e-5]))[0]
+        faults_list.append(_fault(
+            fault_id=fault_id, kind=_KIND_STRIKE_SLIP, local_phi=np.linspace(-0.03, 0.03, 7),
+            local_theta=np.full(7, centre), dip_dir_local=geometry.normalize(east - base),
+            slip_rate_m_per_myr=faults.SLIP_RATE_MAX_M_PER_MYR, lifespan_myr=1e9, plate_id=0,
+        ))
+    world.faults = faults_list
+    return world, plate
+
+
+def _plateau_shear(thetas, years_myr=10.0, codes=None, background_hc_m=None, worlds=None):
+    """`_plateau_world` after one shear. Returns (plate, plateau before, areas)."""
+    world, plate = _plateau_world(thetas, codes, background_hc_m)
+    before = plate.collect("plateau_crust_m").copy()
+    terranes.record(world.buoyant_crust_ledger, "plume_head", "emplaced_m3", float(before @ plate.node_areas_m2()))
+    faults._apply_plate_fault_shear(world, plate, years_myr=years_myr)
+    accounts = world.buoyant_crust_ledger["plume_head"]
+    live = float(plate.collect("plateau_crust_m") @ plate.node_areas_m2())
+    residual = terranes.balance_residual(world.buoyant_crust_ledger, {"plume_head": live})["plume_head"]
+    assert abs(residual) <= 1e-9 * accounts["emplaced_m3"]
+    assert accounts["clipped_m3"] == pytest.approx(sum(accounts[terranes.CLIPPED_BY_PHASE].values()))
+    if worlds is not None:
+        worlds.append(world)
+    return plate, before, plate.node_areas_m2()
+
+
+def _assert_single_date(plate):
+    plateau, moment = plate.collect("plateau_crust_m"), plate.collect("buoyant_crust_time_m_yr")
+    np.testing.assert_allclose(moment, plateau * 100e6, rtol=1e-9)
+
+
+def test_shear_moves_plateau_only_once_slip_reaches_another_node():
+    still, before, _ = _plateau_shear([-0.03], years_myr=0.001)
+    assert np.array_equal(still.collect("plateau_crust_m"), before)
+
+    moved, before, areas = _plateau_shear([-0.03])
+    assert not np.array_equal(moved.collect("plateau_crust_m"), before)
+    assert moved.collect("plateau_crust_m") @ areas == pytest.approx(before @ areas, rel=1e-9)
+    _assert_single_date(moved)
+
+
+@pytest.mark.parametrize("thetas", [[-0.03, -0.025], [-0.03, 0.03]], ids=["overlapping", "disconnected"])
+def test_shear_keeps_plateau_within_its_own_fault_zone(thetas):
+    plate, before, areas = _plateau_shear(thetas)
+    after = plate.collect("plateau_crust_m")
+    east = np.tile(_SHEAR_COLUMNS, len(_SHEAR_ROWS)) > 0
+
+    assert after @ areas == pytest.approx(before @ areas, rel=1e-9)
+    assert np.all(after[east] == 0.0)  # nothing crossed to the far fault
+    _assert_single_date(plate)
+
+
+def test_shear_moves_plateau_off_continental_hosts_within_its_zone():
+    codes = lambda theta: np.where(theta < -0.03, CRUST_TYPE_CONTINENTAL, CRUST_TYPE_OCEANIC)
+    plate, before, areas = _plateau_shear([-0.03], codes=codes)
+    after = plate.collect("plateau_crust_m")
+
+    assert np.all(after[plate.collect("crust_type_code") == CRUST_TYPE_CONTINENTAL] == 0.0)
+    assert after @ areas == pytest.approx(before @ areas, rel=1e-9)  # the zone had room
+    _assert_single_date(plate)
+
+
+@pytest.mark.parametrize(("receiver_hc_m", "clips"), [(20_000.0, False), (8_000.0, True)])
+def test_fault_relief_books_only_the_plateau_it_could_not_place(receiver_hc_m, clips):
+    """A normal fault thins its +theta side into its -theta shoulder. A shoulder below the
+    11 km reference gains Hc without gaining room for plateau."""
+    columns, rows = np.arange(-20, 21), np.arange(-20, 21, 5)
+    hc = np.where(np.tile(columns, len(rows)) > 0, 20_000.0, receiver_hc_m)
+    plate = quad_plate(
+        0, "oceanic", columns=columns, rows=rows, n=int(round((np.pi / 2) / 0.002)),
+        crustal_thickness_m=hc,
+        plateau_crust_m=np.maximum(hc - lithosphere.REFERENCE_HC_OCEANIC_M, 0.0),  # saturated
+    )
+    world = World(seed=0, plates=[plate])
+    world.fault_deformation_mode = "boundary"
+    world.faults = [_fault(
+        kind=_KIND_NORMAL, local_phi=np.linspace(-0.03, 0.03, 7), local_theta=np.zeros(7),
+        dip_dir_local=np.array([0.0, 1.0, 0.0]), lifespan_myr=1e9,
+    )]
+    areas = plate.node_areas_m2()
+    before = float(plate.collect("plateau_crust_m") @ areas)
+    hc_before = plate.collect("crustal_thickness_m").copy()
+    terranes.record(world.buoyant_crust_ledger, "plume_head", "emplaced_m3", before)
+
+    faults._apply_plate_fault_relief(world, plate, years_myr=1.0)
+
+    assert not np.array_equal(plate.collect("crustal_thickness_m"), hc_before)
+    accounts = world.buoyant_crust_ledger["plume_head"]
+    live = float(plate.collect("plateau_crust_m") @ areas)
+    assert abs(before - live - accounts["clipped_m3"]) <= 1e-9 * before
+    assert accounts[terranes.CLIPPED_BY_PHASE].get("fault_relief", 0.0) == accounts["clipped_m3"]
+    assert (accounts["clipped_m3"] > 0.0) is clips
+    assert terranes.audit_world(world, "fault_relief") == pytest.approx(0.0, abs=1e-9 * before)
+
+
+def test_shear_takes_the_sampled_donor_first_and_pools_the_rest():
+    """Node 0 samples node 1, and node 1 samples node 2 outside the sheared set, which
+    supplies nothing and is not debited (issue #838)."""
+    from app.surface_fields import SURFACE_FIELDS
+
+    plate = quad_plate(
+        0, "oceanic", columns=range(3), crustal_thickness_m=np.full(3, 30_000.0),
+        plateau_crust_m=np.array([3_000.0, 4_000.0, 6_000.0]),
+        buoyant_crust_time_m_yr=np.array([3_000.0 * 20e6, 4_000.0 * 100e6, 6_000.0 * 50e6]),
+    )
+    originals = {name: plate.collect(name) for name in SURFACE_FIELDS}
+    source = np.array([1, 2, -1])
+    overrides = {name: values.copy() for name, values in originals.items()}
+    for values, original in zip(overrides.values(), originals.values()):
+        values[:2] = original[source[:2]]
+    shifted = np.array([True, True, False])
+
+    clipped = faults._conserve_sheared_extensive_fields(
+        plate, originals, overrides, shifted, np.ones(3), [np.arange(2)], source
+    )
+
+    plateau, moment = overrides["plateau_crust_m"], overrides["buoyant_crust_time_m_yr"]
+    assert clipped == 0.0
+    np.testing.assert_allclose(plateau, [2_800.0, 4_200.0, 6_000.0])
+    # Node 0 gets node 1's material; node 1 gets 3 km at 20 Myr plus 1.2 km at 100 Myr.
+    np.testing.assert_allclose(moment / plateau, [100e6, 180.0 / 4.2 * 1e6, 50e6])
+
+
+def test_opposing_relief_leaves_hc_alone_but_still_mixes_the_dates(monkeypatch):
+    """1 km goes from the first column to the second and back: Hc and plateau end where they
+    started, so the tracers must be written before the no-change return (issue #838)."""
+    plate = quad_plate(
+        0, "oceanic", columns=range(2), n=int(round((np.pi / 2) / 0.002)), crustal_thickness_m=17_000.0,
+        plateau_crust_m=6_000.0, buoyant_crust_time_m_yr=np.array([0.0, 6_000.0 * 100e6]),
+    )
+    centre = geometry.xyz_to_latlon(plate.all_points_and_elevation()[0])
+    world = World(seed=0, plates=[plate])
+    fault = _fault(
+        kind=_KIND_NORMAL, local_phi=np.full(5, centre[0][0]), local_theta=np.linspace(-0.01, 0.01, 5) + centre[1][0],
+        dip_dir_local=np.array([0.0, 0.0, 1.0]), lifespan_myr=1e9,
+    )
+    world.faults = [fault, fault]
+    deltas = [np.array([-1_000.0, 1_000.0]), np.array([1_000.0, -1_000.0])]
+    monkeypatch.setattr(
+        faults._faults_rust, "relief_transfer",
+        lambda hc, material, areas, kinds, requested, lo, hi: (hc + deltas.pop(0), material),
+    )
+
+    faults._apply_plate_fault_relief(world, plate, years_myr=1.0)
+
+    assert not deltas
+    np.testing.assert_allclose(plate.collect("crustal_thickness_m"), 17_000.0)
+    # Loose: the two cells' areas differ by about 1e-6, so equal thicknesses are not equal volumes.
+    np.testing.assert_allclose(plate.collect("plateau_crust_m"), 6_000.0, rtol=1e-6)
+    dates = plate.collect("buoyant_crust_time_m_yr") / plate.collect("plateau_crust_m")
+    np.testing.assert_allclose(dates, [100e6 / 7.0, 600e6 / 7.0], rtol=1e-5)
+    volume = float(plate.collect("plateau_crust_m") @ plate.node_areas_m2())
+    assert world.buoyant_crust_ledger["plume_head"]["clipped_m3"] <= 1e-6 * volume
+
+
+@pytest.mark.parametrize("background_hc_m", [8_000.0, 2_000.0])
+def test_shear_books_what_its_zone_cannot_hold_once(background_hc_m):
+    """A thin floor around a saturated patch: shear spreads the thickness, so the zone can't
+    hold all the plateau. The loss is booked by the writer and by nothing after it."""
+    worlds: list = []
+    plate, before, areas = _plateau_shear([-0.03], background_hc_m=background_hc_m, worlds=worlds)
+    lost = float((before - plate.collect("plateau_crust_m")) @ areas)
+
+    assert lost > 1e-3 * float(before @ areas)
+    by_phase = worlds[0].buoyant_crust_ledger["plume_head"][terranes.CLIPPED_BY_PHASE]
+    assert by_phase == {"fault_shear": pytest.approx(lost, rel=1e-9)}
+    assert terranes.audit_world(worlds[0], "fault_relief") == pytest.approx(0.0, abs=1e-9 * lost)
+    _assert_single_date(plate)
+
+
+def test_shear_and_relief_book_each_loss_once_through_update_faults():
+    world, plate = _plateau_world([-0.03], background_hc_m=8_000.0)
+    world.faults.append(_fault(
+        fault_id=1, kind=_KIND_NORMAL, local_phi=np.linspace(-0.03, 0.03, 7), local_theta=np.full(7, -0.03),
+        dip_dir_local=np.array([0.0, 1.0, 0.0]), lifespan_myr=1e9, plate_id=0,
+    ))
+    areas = plate.node_areas_m2()
+    emplaced = float(plate.collect("plateau_crust_m") @ areas)
+    terranes.record(world.buoyant_crust_ledger, "plume_head", "emplaced_m3", emplaced)
+
+    update_faults(world, 10_000_000.0)
+
+    accounts = world.buoyant_crust_ledger["plume_head"]
+    live = float(plate.collect("plateau_crust_m") @ areas)
+    by_phase = accounts[terranes.CLIPPED_BY_PHASE]
+    assert set(by_phase) == {"fault_shear", "fault_relief"}
+    assert min(by_phase.values()) > 1e-6 * emplaced
+    assert abs(emplaced - live - accounts["clipped_m3"]) <= 1e-9 * emplaced
+    untouched = set(terranes.BALANCE_ACCOUNTS) - {"emplaced_m3", "clipped_m3"}
+    assert all(accounts[name] == 0.0 for name in untouched)
+    booked = accounts["clipped_m3"]
+    for phase in ("fault_relief", "eroded", "capped"):
+        terranes.audit_world(world, phase)
+    assert accounts["clipped_m3"] == pytest.approx(booked, rel=1e-12)
+
+
+def test_overlapping_shear_faults_keep_the_last_actual_copy(monkeypatch):
+    """The second fault overwrites node 0's donor and self-samples node 1, which must keep
+    the first fault's copy (issue #838). Dates tell the three donors apart."""
+    plate = quad_plate(
+        0, "oceanic", columns=range(3), n=int(round((np.pi / 2) / 0.002)), crustal_thickness_m=30_000.0,
+        plateau_crust_m=4_000.0, buoyant_crust_time_m_yr=4_000.0 * np.array([10e6, 50e6, 90e6]),
+    )
+    points = plate.all_points_and_elevation()[0]
+    lat, lon = geometry.xyz_to_latlon(points)
+    world = World(seed=0, plates=[plate])
+    world.fault_deformation_mode = "boundary"
+    fault = _fault(
+        kind=_KIND_STRIKE_SLIP, local_phi=np.full(5, lat[1]), local_theta=np.linspace(-0.01, 0.01, 5) + lon[1],
+        dip_dir_local=np.array([0.0, 0.0, 1.0]), lifespan_myr=1e9, plate_id=0,
+    )
+    world.faults = [fault, fault]
+    copies = [([0, 1, 2], [1, 2, 0]), ([0, 1], [2, 1])]  # (destination, source) per fault
+
+    def backtrace(*_args):
+        moved, source = copies.pop(0)
+        return np.array(moved), points[source]
+
+    monkeypatch.setattr(faults._faults_rust, "shear_backtrace", backtrace)
+
+    faults._apply_plate_fault_shear(world, plate, years_myr=1.0)
+
+    assert not copies
+    dates = plate.collect("buoyant_crust_time_m_yr") / plate.collect("plateau_crust_m")
+    # Nodes 0 and 1 both end on node 2 and share it, topped up with unsampled node 1 at 50.
+    np.testing.assert_allclose(dates, [70e6, 70e6, 10e6], rtol=1e-4)

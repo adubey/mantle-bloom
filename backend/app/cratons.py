@@ -71,7 +71,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 from scipy.sparse.csgraph import connected_components
 
-from . import lithosphere
+from . import lithosphere, planet
 from .elevation_lines import effective_is_continental_from_codes, line_spacing_rad
 from .mantle import PLANET_RADIUS_KM
 from .surface_fields import BELT_UNMARKED_YEARS, CRATON_UNFORMED_YEARS
@@ -272,8 +272,8 @@ def heated_rift_resistance(
     )
 
 
-def _hops(km: float, spacing_rad: float) -> int:
-    return max(1, round(km / (spacing_rad * PLANET_RADIUS_KM)))
+def _hops(km: float, spacing_rad: float, planet_radius_km: float = PLANET_RADIUS_KM) -> int:
+    return max(1, round(km / (spacing_rad * float(planet_radius_km))))
 
 
 def _continental(plate: "Plate") -> np.ndarray:
@@ -502,7 +502,7 @@ def seed_initial_cratons(world: "World") -> float:
     if generated > 0.0:
         return generated
     spacing_rad = line_spacing_rad(world.node_density)
-    hops = _hops(CRATON_SEED_MARGIN_KM, spacing_rad)
+    hops = _hops(CRATON_SEED_MARGIN_KM, spacing_rad, planet.radius_km(world))
     seeded = 0.0
     for plate in world.plates:
         host = _genuine_continental(plate)
@@ -579,7 +579,7 @@ def update(world: "World", years: float) -> None:
     _decratonize_under_plume_heads(world, years)
     years_myr = years / 1e6
     spacing_rad = line_spacing_rad(world.node_density)
-    hops = _hops(CRATON_FORMATION_MARGIN_KM, spacing_rad)
+    hops = _hops(CRATON_FORMATION_MARGIN_KM, spacing_rad, planet.radius_km(world))
     states = []
     continental_area = 0.0
     largest_host_cell = 0.0
@@ -649,7 +649,9 @@ def _spend_formation_credit(world: "World", states: list, candidates: list, cred
     area spent."""
     from .quad_tectonics import hop_distance
 
-    reach = _hops(CRATON_FORMATION_MARGIN_KM, line_spacing_rad(world.node_density))
+    reach = _hops(
+        CRATON_FORMATION_MARGIN_KM, line_spacing_rad(world.node_density), planet.radius_km(world),
+    )
     owner, index, stable, near, area, tie = [], [], [], [], [], []
     for i, nodes in candidates:
         plate, areas, _, quiet_myr, craton, _ = states[i]
@@ -711,7 +713,12 @@ def _decratonize_under_plume_heads(world: "World", years: float) -> None:
     centres /= np.linalg.norm(centres, axis=1, keepdims=True)
     # A spherical cap's area is 2 pi R^2 (1 - cos theta), so scaling the area by the multiplier
     # scales 1 - cos; clamped at the whole sphere, so a huge multiplier can't wrap past pi.
-    cos_reach = max(-1.0, 1.0 - multiplier * (1.0 - math.cos(CRATON_PLUME_DECRATONIZATION_RADIUS_KM / PLANET_RADIUS_KM)))
+    cos_reach = max(
+        -1.0,
+        1.0 - multiplier * (
+            1.0 - math.cos(CRATON_PLUME_DECRATONIZATION_RADIUS_KM / planet.radius_km(world))
+        ),
+    )
     stripped_area = 0.0
     for plate in world.plates:
         if plate.node_count() == 0:
@@ -763,7 +770,7 @@ def attrite(world: "World", plate: "Plate", margin: np.ndarray, years: float, ma
     margin = np.asarray(margin, dtype=bool) & (craton > 0.0)
     if years <= 0.0 or not np.any(margin):
         return 0.0
-    from . import continental_ledger, rheology
+    from . import continental_ledger
 
     areas = _areas(world, plate)
     hc = plate.collect("crustal_thickness_m")
@@ -778,7 +785,13 @@ def attrite(world: "World", plate: "Plate", margin: np.ndarray, years: float, ma
     material_loss = np.minimum(loss, material)
     new_hc = hc - loss
     density = lithosphere.node_crust_density(codes, plate.crust_type)
-    shift = lithosphere.isostatic_elevation(new_hc, hm, density) - lithosphere.isostatic_elevation(hc, hm, density)
+    gravity = float(getattr(plate, "surface_gravity_m_s2", lithosphere.GRAVITY_M_S2))
+    max_z = lithosphere.max_elevation_m(gravity)
+    shift = lithosphere.isostatic_elevation(
+        new_hc, hm, density, max_elevation_m=max_z,
+    ) - lithosphere.isostatic_elevation(
+        hc, hm, density, max_elevation_m=max_z,
+    )
     lost = float(loss @ areas)
     record(world, "subducted_m3", lost)
     continental_ledger.record(world, "deeply_subducted_m3", float(material_loss @ areas))
@@ -786,7 +799,7 @@ def attrite(world: "World", plate: "Plate", margin: np.ndarray, years: float, ma
         crustal_thickness_m=new_hc,
         continental_material_m=material - material_loss,
         restite_m=np.minimum(plate.collect("restite_m"), new_hc),
-        elevation=rheology.clip_elevation_bounds(plate.collect("elevation") + shift),
+        elevation=np.clip(plate.collect("elevation") + shift, lithosphere.MIN_ELEVATION_M, max_z),
     )
     _write(plate, craton - loss)
     return lost

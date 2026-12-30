@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 from scipy.spatial import cKDTree
 
-from .. import continental_ledger, lithosphere, trace
+from .. import continental_ledger, lithosphere, planet, trace
 from . import mobile_cover
 from ..elevation_lines import (
     ELEV_CHANGE_MIN_DELTA_M,
@@ -30,7 +30,6 @@ from ..elevation_lines import (
     ELEV_CHANGE_VOLCANO,
     ERUPTION_ELEVATION_M,
     effective_is_continental_from_codes,
-    PLANET_RADIUS_KM,
     VOLCANIC_PLAIN_ELEVATION_M,
     VOLCANIC_PLAIN_REACH_KM,
 )
@@ -135,6 +134,7 @@ def _apply_volcanic_activity_to_surface(plate: Plate, world: "World", years: flo
         plate.crust_type,
         ERUPTION_ELEVATION_M * world.volcanism_multiplier,
         erupts,
+        gravity_m_s2=planet.gravity_m_s2(world),
     )
     new_mineral_deposit = np.clip(
         plate.collect("mineral_deposit_m") + np.where(erupts, MINERAL_DEPOSIT_PER_ERUPTION_M, 0.0), 0.0, MAX_MINERAL_DEPOSIT_M
@@ -161,7 +161,7 @@ def _spread_volcanic_plains(plate: Plate, world: "World", years: float, erupted_
     own_points, _ = plate.all_points_and_elevation()
     if len(own_points) == 0:
         return
-    reach_rad = VOLCANIC_PLAIN_REACH_KM / PLANET_RADIUS_KM
+    reach_rad = VOLCANIC_PLAIN_REACH_KM / planet.radius_km(world)
     tree = cKDTree(own_points, balanced_tree=False, compact_nodes=False)
     vent_points = np.concatenate(erupted_points, axis=0)
 
@@ -188,6 +188,7 @@ def _spread_volcanic_plains(plate: Plate, world: "World", years: float, erupted_
         plate.crust_type,
         delta,
         delta > 0.0,
+        gravity_m_s2=planet.gravity_m_s2(world),
     )
     moved = np.abs(new_elevation - elevation) >= ELEV_CHANGE_MIN_DELTA_M
     old_reason = plate.collect("elev_change_reason")

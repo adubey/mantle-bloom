@@ -1,0 +1,268 @@
+{
+  "rfc": "0025",
+  "gate": "G3/G7",
+  "script": "bin/debug/planet_stepped_gate.py",
+  "commit": "b01f3e99ab35953132a48c0ef5e2856e5318c8aa",
+  "mode": "step-size",
+  "cohort": "smoke",
+  "node_density": 0.3,
+  "climate_density": 0.3,
+  "fluid_density": 0.3,
+  "max_age_myr": 0.0,
+  "max_worlds": 1,
+  "seeds": [
+    1550906343
+  ],
+  "sections": {
+    "step_size": true
+  },
+  "step_size": {
+    "cohort": "smoke",
+    "seeds": [
+      1550906343
+    ],
+    "cases": [
+      {
+        "planned_age_myr": 0.0,
+        "target_age_myr": 0.0,
+        "start_age_myr": 0.0,
+        "source": "reconstructed",
+        "save_filename": "mantle-bloom-seed1550906343-0y-d1.bloom",
+        "load_error": null,
+        "override_error": null,
+        "planned_node_density": 1,
+        "node_density": 0.3,
+        "climate_density": 0.3,
+        "fluid_density": 0.3,
+        "seed": 1550906343,
+        "case": "high_pressure_weak_greenhouse_dry",
+        "forcing": {
+          "atmosphere_pressure_bar": 2.0,
+          "greenhouse_optical_depth": 0.1,
+          "water_inventory_multiplier": 0.0
+        }
+      }
+    ],
+    "step_size": {
+      "fine": "20x10kyr",
+      "coarse": "4x50kyr",
+      "total_years": 200000.0
+    },
+    "rows": [
+      {
+        "case": {
+          "planned_age_myr": 0.0,
+          "target_age_myr": 0.0,
+          "start_age_myr": 0.0,
+          "source": "reconstructed",
+          "save_filename": "mantle-bloom-seed1550906343-0y-d1.bloom",
+          "load_error": null,
+          "override_error": null,
+          "planned_node_density": 1,
+          "node_density": 0.3,
+          "climate_density": 0.3,
+          "fluid_density": 0.3,
+          "seed": 1550906343,
+          "case": "high_pressure_weak_greenhouse_dry",
+          "forcing": {
+            "atmosphere_pressure_bar": 2.0,
+            "greenhouse_optical_depth": 0.1,
+            "water_inventory_multiplier": 0.0
+          }
+        },
+        "fine_20x10kyr": {
+          "elapsed_years": 200000.0,
+          "global_mean_air_temperature_c": -13.612401399619163,
+          "precipitation_mean_mm": 0.0,
+          "land_fraction": 1.0,
+          "ocean_fraction": 0.0,
+          "ice_fraction": 0.26635124782934955,
+          "sea_level_m": -6032.048596464051,
+          "plate_count": 23,
+          "plate_speed_mean_cm_per_yr": 0.9594940675795547,
+          "split_events": 0,
+          "merge_events": 0,
+          "craton_continental_fraction": 0.6931226750890116,
+          "relief_p95_m": 6818.269338853934,
+          "relief_p99_m": 8817.533125879121,
+          "relief_max_m": 14405.630684495613,
+          "temperature_min_k": 231.39191974175725,
+          "temperature_max_k": 272.54850796185895,
+          "finite": true,
+          "precipitation_finite_nonnegative": true,
+          "humidity_finite_nonnegative": true,
+          "temperatures_in_0_800k": true,
+          "valid_biome_ids": true,
+          "ice_fraction_in_0_1": true
+        },
+        "coarse_4x50kyr": {
+          "elapsed_years": 200000.0,
+          "global_mean_air_temperature_c": -13.61289823897932,
+          "precipitation_mean_mm": 0.0,
+          "land_fraction": 1.0,
+          "ocean_fraction": 0.0,
+          "ice_fraction": 0.26635124782934955,
+          "sea_level_m": -6030.609409815042,
+          "plate_count": 23,
+          "plate_speed_mean_cm_per_yr": 0.9608176155361384,
+          "split_events": 0,
+          "merge_events": 0,
+          "craton_continental_fraction": 0.6933683715591409,
+          "relief_p95_m": 6817.348510307718,
+          "relief_p99_m": 8816.111325144124,
+          "relief_max_m": 14427.438361564062,
+          "temperature_min_k": 231.39186690475455,
+          "temperature_max_k": 272.54850796185895,
+          "finite": true,
+          "precipitation_finite_nonnegative": true,
+          "humidity_finite_nonnegative": true,
+          "temperatures_in_0_800k": true,
+          "valid_biome_ids": true,
+          "ice_fraction_in_0_1": true
+        },
+        "relative_differences": {
+          "global_mean_air_temperature_c": 3.6497691485997246e-05,
+          "ice_fraction": 0.0,
+          "precipitation_mean_mm": 0.0,
+          "land_fraction": 0.0
+        },
+        "fine_trace": {
+          "start_elapsed_years": 0.0,
+          "steps_observed": 20,
+          "max_continental_balance_relative": 3.219322258971382e-16,
+          "max_craton_balance_relative": 1.6040161400871998e-16,
+          "max_water_balance_relative": 0.0,
+          "max_shoreline_residual_relative": 0.0,
+          "max_budget_residual_relative": 0.0,
+          "inventory_tolerance_m3": 56016204934.15069,
+          "inventory_checks": {
+            "total_nonnegative": true,
+            "liquid_nonnegative": true,
+            "trapped_nonnegative": true,
+            "trapped_within_total": true,
+            "shoreline_matches_budget": true,
+            "multiplier_matches_budget": true
+          },
+          "missing_ledgers": [],
+          "first_nonfinite_step": null,
+          "plate_count_min": 23,
+          "plate_count_max": 23,
+          "plate_count_changes": 0,
+          "split_events": 0,
+          "merge_events": 0,
+          "_last_plate_count": 23
+        },
+        "coarse_trace": {
+          "start_elapsed_years": 0.0,
+          "steps_observed": 4,
+          "max_continental_balance_relative": 1.609661129485691e-16,
+          "max_craton_balance_relative": 0.0,
+          "max_water_balance_relative": 0.0,
+          "max_shoreline_residual_relative": 0.0,
+          "max_budget_residual_relative": 0.0,
+          "inventory_tolerance_m3": 56019156794.42617,
+          "inventory_checks": {
+            "total_nonnegative": true,
+            "liquid_nonnegative": true,
+            "trapped_nonnegative": true,
+            "trapped_within_total": true,
+            "shoreline_matches_budget": true,
+            "multiplier_matches_budget": true
+          },
+          "missing_ledgers": [],
+          "first_nonfinite_step": null,
+          "plate_count_min": 23,
+          "plate_count_max": 23,
+          "plate_count_changes": 0,
+          "split_events": 0,
+          "merge_events": 0,
+          "_last_plate_count": 23
+        },
+        "fine_ledgers": {
+          "continental_balance_relative": 0.0,
+          "craton_balance_relative": 0.0,
+          "water_balance_relative": 0.0,
+          "water_ledgers_missing": [],
+          "water_inventory": {
+            "ocean_water_volume_m3": 0.0,
+            "liquid_ocean_water_volume_m3": 0.0,
+            "trapped_water_volume_m3": 0.0,
+            "reference_water_volume_m3": 1.7607926354810237e+18,
+            "water_inventory_multiplier": 0.0,
+            "solver_tolerance_m3": 56016204934.15069,
+            "shoreline_residual_m3": 0.0,
+            "shoreline_residual_relative": 0.0,
+            "budget_residual_m3": 0.0,
+            "budget_residual_relative": 0.0,
+            "checks": {
+              "total_nonnegative": true,
+              "liquid_nonnegative": true,
+              "trapped_nonnegative": true,
+              "trapped_within_total": true,
+              "shoreline_matches_budget": true,
+              "multiplier_matches_budget": true
+            }
+          },
+          "water_inventory_ok": true,
+          "all_within_1e-6": true
+        },
+        "coarse_ledgers": {
+          "continental_balance_relative": 1.609661129485691e-16,
+          "craton_balance_relative": 0.0,
+          "water_balance_relative": 0.0,
+          "water_ledgers_missing": [],
+          "water_inventory": {
+            "ocean_water_volume_m3": 0.0,
+            "liquid_ocean_water_volume_m3": 0.0,
+            "trapped_water_volume_m3": 0.0,
+            "reference_water_volume_m3": 1.7607926354810237e+18,
+            "water_inventory_multiplier": 0.0,
+            "solver_tolerance_m3": 56019156794.42617,
+            "shoreline_residual_m3": 0.0,
+            "shoreline_residual_relative": 0.0,
+            "budget_residual_m3": 0.0,
+            "budget_residual_relative": 0.0,
+            "checks": {
+              "total_nonnegative": true,
+              "liquid_nonnegative": true,
+              "trapped_nonnegative": true,
+              "trapped_within_total": true,
+              "shoreline_matches_budget": true,
+              "multiplier_matches_budget": true
+            }
+          },
+          "water_inventory_ok": true,
+          "all_within_1e-6": true
+        },
+        "pass": true
+      }
+    ],
+    "wobble": {
+      "proxy": [
+        {
+          "cycles": 8.0,
+          "coarse_proxy": 105.0214904324256,
+          "fine_proxy": 105.0214904324249,
+          "relative_error": 6.630375156339515e-15
+        },
+        {
+          "cycles": 8.25,
+          "coarse_proxy": 108.74795161836434,
+          "fine_proxy": 108.74795161836367,
+          "relative_error": 6.1418184128969635e-15
+        }
+      ],
+      "render_step_climate_agree": true,
+      "render_bytes": 4996,
+      "render_error": null,
+      "pass": true
+    },
+    "checks": {
+      "step_size_within_10pct": true,
+      "wobble_fine_phase_and_render": true
+    },
+    "pass": true
+  },
+  "pass": true,
+  "elapsed_seconds": 25.99069645802956
+}

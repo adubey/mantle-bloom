@@ -168,6 +168,7 @@ def _record_cap_transitions(
     plate_is_continental_before: bool | np.ndarray,
     plate_is_continental_after: bool | np.ndarray,
     force_unaligned: bool = False,
+    hm_cap_m: float = lithosphere.MAX_MANTLE_LITHOSPHERE_THICKNESS_M,
 ) -> None:
     """Book actual per-cell entries/exits at the Hm cap; never infer them from net volume."""
     transitions = totals["hm_cap_transitions"]
@@ -205,8 +206,8 @@ def _record_cap_transitions(
 
     if not force_unaligned:
         transitions["aligned_calls"] += 1
-    before_capped = hm_before >= lithosphere.MAX_MANTLE_LITHOSPHERE_THICKNESS_M - 1.0
-    after_capped = hm_after >= lithosphere.MAX_MANTLE_LITHOSPHERE_THICKNESS_M - 1.0
+    before_capped = hm_before >= float(hm_cap_m) - 1.0
+    after_capped = hm_after >= float(hm_cap_m) - 1.0
     newly_after = new_after & after_capped
     persistent_after = np.zeros(len(hm_after), dtype=bool)
     left_before = removed_before & before_capped
@@ -322,6 +323,9 @@ def record(
         plate_is_continental_before,
         plate_is_continental_after,
         force_unaligned=phase in _UNALIGNED_CAP_TRANSITION_PHASES,
+        hm_cap_m=lithosphere.max_mantle_lithosphere_thickness_m(
+            float(getattr(plate, "surface_gravity_m_s2", lithosphere.GRAVITY_M_S2))
+        ),
     )
     hm_ledger.record_change(
         world,

@@ -1,41 +1,10 @@
-"""Optional Rust kernels for biome classification and relief shading (#1039, #1184).
-
-Depends only on the extension and NumPy, so `biomes` can dispatch to it without importing
-the rendering bridge (`app._render_rust`). The Python reference algorithms, and the choice
-between them and these kernels, stay in `biomes`."""
-
-import logging
-import os
+"""Rust kernels for biome classification and relief shading (#1039, #1184)."""
 
 import numpy as np
 
-try:
-    if os.environ.get("MANTLE_BLOOM_DISABLE_RUST") == "1":
-        raise ImportError
-    import mantle_bloom_rust as _imported_rust
-except ImportError:
-    _imported_rust = None
+from .._native import require_rust
 
-_REQUIRED_RUST_EXPORTS = ("grid_edt", "smooth_biome_field_blend_rs", "biome_relative_shade_factor_rs")
-
-
-def _resolve_rust_module(mod):
-    """`mod` when it has every export this adapter calls, else None after a stale-build warning."""
-    if mod is None:
-        return None
-    missing = [name for name in _REQUIRED_RUST_EXPORTS if not hasattr(mod, name)]
-    if missing:
-        logging.getLogger(__name__).warning(
-            "mantle_bloom_rust is missing biome exports %s (stale build?); falling back to "
-            "Python. Rebuild with `backend/.venv/bin/python bin/build_rust.py` or `./bin/setup.sh`.",
-            missing,
-        )
-        return None
-    return mod
-
-
-_rust = _resolve_rust_module(_imported_rust)
-RUST_AVAILABLE: bool = _rust is not None
+_rust = require_rust("biome_relative_shade_factor_rs", "grid_edt", "smooth_biome_field_blend_rs")
 
 
 def _f64(arr) -> np.ndarray:
@@ -60,6 +29,9 @@ def smooth_biome_field_blend(
     axial_tilt_deg: float,
     has_sea_ice: np.ndarray | None = None,
     sea_ice_weight: np.ndarray | None = None,
+    pressure_factor: float = 1.0,
+    year_factor: float = 1.0,
+    planet_radius_km: float = 6371.0,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Smoothed biome classification plus the top-two soft blend over (H, W) grids:
     `(winner_ids, winner_share, runner_up_ids)`, as `biomes.smooth_biome_field_blend` returns.
@@ -76,6 +48,9 @@ def smooth_biome_field_blend(
         float(axial_tilt_deg),
         None if has_sea_ice is None else _bool(has_sea_ice),
         None if sea_ice_weight is None else _f64(sea_ice_weight),
+        float(pressure_factor),
+        float(year_factor),
+        float(planet_radius_km),
     )
 
 

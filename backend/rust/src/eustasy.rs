@@ -256,6 +256,12 @@ pub fn solve_sea_level_connected_core(
     let levels = seeded_flood_levels_core(indptr, adjacency, elevations, seed);
     let mut lo = min_z;
     let mut hi = max_z + water_volume_m3 / total_area + 1.0;
+    // An ice column can raise the liquid floor above the highest bed. Keep the historical
+    // bracket whenever it still covers the budget so Earth defaults stay bit-identical.
+    if volume_at_level(&levels, &floor, areas, hi) < water_volume_m3 {
+        let floor_max = floor.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+        hi = max_z.max(floor_max) + water_volume_m3 / total_area + 1.0;
+    }
 
     for _ in 0..SOLVE_MAX_ITERS {
         let mid = 0.5 * (lo + hi);

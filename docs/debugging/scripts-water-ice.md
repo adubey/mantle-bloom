@@ -232,6 +232,25 @@ backend/.venv/bin/python bin/debug/measure_breaching.py --seeds 1 2 --steps 50 -
 
 ## Ice
 
+### `probe_cold_drainage.py`
+
+Follow rain and ice release from cells with no path to a glacier margin. The probe
+accepts the two settled saves identified by SHA-256 in the [#1438 report](../../analysis/issue1438/README.md).
+Each run holds one climate for 1,000 years. The `control` arm observes the usual
+handoff. The `ocean` arm diverts only unresolved deposits to a separate ocean
+credit before river routing. Neither arm writes to the save.
+
+```bash
+backend/.venv/bin/python bin/debug/probe_cold_drainage.py run "$SAVE" \
+    --ppm 400 --years 100 --arm control --out "$OUT"
+```
+
+Repeat with both inputs, both CO₂ concentrations (400 and 800 ppm), both intervals
+(100 and 250 years) and both arms in one private directory. Run
+`backend/.venv/bin/python bin/debug/probe_cold_drainage.py compare "$OUT"` to compare
+the paired gaps and replay the change in first-interval lake overflow through
+the control river network. Keep the per-run JSON and NumPy arrays together.
+
 ### `replay_d8_meltwater.py`
 
 Replays a diagnosis or held-out save for RFC 0015 G6. Every step records each meltwater
@@ -254,6 +273,19 @@ ice ledger and its worst residual; and the share of step time in `ice_sheet.step
 
 ```bash
 backend/.venv/bin/python bin/debug/measure_ice_sheet.py world.mbworld --myr 10 --out /tmp/branch.json
+```
+
+### `probe_1263_glacier_approx.py`
+
+Benchmarks opt-in #1263 approximate glacier-march `MarchCost` presets against `trend-1k`,
+`d2`, and 125 yr convergence arms from shared opening saves. Records march, sea-level, and
+whole-step wall time, peak RSS, ice/land ledgers, optional `MANTLE_BLOOM_ICE_PROFILE=1`
+per-stage timings and solver build/predictor counters (`--profile-stages`), and per-node
+downstream fields (`depth`, `sliding`, `abrasion`, `ice_release`, `bare_snowmelt`).
+
+```bash
+PYTHONPATH=backend backend/.venv/bin/python bin/debug/probe_1263_glacier_approx.py \
+    <save> --preset approx-pred-tight --steps 1 --myr 0.1 --out <scratch>/run.json
 ```
 
 ### `gate_lake_ice_cap.py`

@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import type { WorldStats } from "./api";
+import type { PlanetDiagnostics, WorldStats } from "./api";
 import TimeSeriesChart from "./TimeSeriesChart";
 import type { ChartBand, ChartPoint, ChartSeries } from "./TimeSeriesChart";
 import ModalShell from "./ModalShell";
@@ -7,6 +7,7 @@ import ModalShell from "./ModalShell";
 interface Props {
   stats: WorldStats | null;
   history: WorldStats[];
+  planetDiagnostics?: PlanetDiagnostics | null;
   onClose: () => void;
 }
 
@@ -248,9 +249,11 @@ interface HistoryStats {
   stdDev: number;
 }
 
-function historyStats(history: WorldStats[], get: (s: WorldStats) => number): HistoryStats | null {
-  if (history.length === 0) return null;
-  const values = history.map(get);
+// Rows with no value (a climate-off step records no climate-grid metrics, GitHub #1295) are
+// left out of the summary rather than counted as 0; null when no row has one.
+function historyStats(history: WorldStats[], get: (s: WorldStats) => number | null): HistoryStats | null {
+  const values = history.map(get).filter((v): v is number => v != null && Number.isFinite(v));
+  if (values.length === 0) return null;
   const min = Math.min(...values);
   const max = Math.max(...values);
   const mean = values.reduce((a, b) => a + b, 0) / values.length;
@@ -378,7 +381,7 @@ function biomeDomainDict(s: WorldStats, domain: BiomeDomain): Record<string, num
 // SimulationTab's Table mode for a plain Metric entry: a run-level historyStats summary (see
 // that component's own comment for why, as opposed to a StatGroup's current-snapshot rows).
 function MetricHistoryRow({ metric, history }: { metric: Metric; history: WorldStats[] }) {
-  const s = historyStats(history, (h) => metric.get(h) ?? 0);
+  const s = historyStats(history, metric.get);
   return (
     <div style={{ marginBottom: 14 }}>
       <div style={{ fontWeight: 600, marginBottom: 4 }}>{metric.label}</div>
@@ -534,7 +537,7 @@ function MetricTab({ entries, history, current }: { entries: TabEntry[]; history
               value={e.metric.tableFormat(e.metric.get(current)) + (e.metric.stale?.(current) ? " *" : "")}
               title={
                 e.metric.stale?.(current)
-                  ? "Stale: erosion/hydrology hasn't run since Climate was turned off, so this may not match the world's current coastline. See \"Land (raw)\" for a value that's always current."
+                  ? "Stale: the hydrology it was resampled from predates this step, so this may not match the world's current coastline. See \"Land (raw)\" for a value that's always current."
                   : undefined
               }
             />
@@ -595,7 +598,14 @@ function BiomeTab({ history, current }: { history: WorldStats[]; current: WorldS
   return (
     <>
       <ViewModeToggle viewMode={viewMode} onChange={setViewMode} />
-      {viewMode === "table" ? (
+      {viewMode === "table" && current.land_fraction === null ? (
+        // A climate-off step records no climate grid, so "no cells" would claim a measured
+        // empty domain (GitHub #1295). A measured all-ocean world has land_fraction 0, not null.
+        <div style={{ opacity: 0.6 }}>
+          Biome classes are unavailable for this step because climate is off. Switch climate on and
+          step the world to classify them again.
+        </div>
+      ) : viewMode === "table" ? (
         tableSections.map((section) => {
           const dict = biomeDomainDict(current, section.view.domain);
           return (
@@ -719,8 +729,9 @@ function PlatesTab({ history, current }: { history: WorldStats[]; current: World
   );
 }
 
-export default function StatsModal({ stats, history, onClose }: Props) {
+export default function StatsModal({ stats, history, planetDiagnostics, onClose }: Props) {
   const [activeTab, setActiveTab] = useState<TabKey>("physical");
+  const starRgb = planetDiagnostics?.star_rgb ?? [255, 255, 255];
 
   return (
     <ModalShell title="World Stats" onClose={onClose} width={520} maxHeight="80vh">
@@ -728,6 +739,24 @@ export default function StatsModal({ stats, history, onClose }: Props) {
 
         {stats && (
           <>
+            {planetDiagnostics && (
+              <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10, fontSize: 12 }}>
+                <span
+                  aria-label="Star colour swatch"
+                  style={{
+                    width: 16,
+                    height: 16,
+                    borderRadius: 8,
+                    border: "1px solid #555",
+                    background: `rgb(${starRgb[0]}, ${starRgb[1]}, ${starRgb[2]})`,
+                  }}
+                />
+                <span>Star colour</span>
+                <span style={{ color: "#8b8fa3" }}>
+                  {planetDiagnostics.earth_ocean_equivalent.toFixed(2)}× Earth oceans · {planetDiagnostics.planet_mass_earth.toFixed(2)} M⊕
+                </span>
+              </div>
+            )}
             <div style={{ display: "flex", flexWrap: "wrap", gap: 2, borderBottom: "1px solid #333", marginBottom: 14 }}>
               {TABS.map((t) => (
                 <TabButton key={t.key} label={t.label} active={activeTab === t.key} onClick={() => setActiveTab(t.key)} />

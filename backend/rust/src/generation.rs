@@ -34,8 +34,8 @@ impl Ord for OrdF64 {
     }
 }
 
-fn chord_to_arc_km(chord: f64) -> f64 {
-    2.0 * (chord / 2.0).clamp(0.0, 1.0).asin() * PLANET_RADIUS_KM
+fn chord_to_arc_km(chord: f64, planet_radius_km: f64) -> f64 {
+    2.0 * (chord / 2.0).clamp(0.0, 1.0).asin() * planet_radius_km
 }
 
 /// Priority flood: the lowest level each node can drain at, rising by `rise`
@@ -111,10 +111,12 @@ pub fn priority_flood_rs<'py>(
 /// point (`synthetic_relief._distance_km`, `continent_layout` queries).
 /// Sources and points are unit vectors; ties keep the lowest source index.
 #[pyfunction]
+#[pyo3(signature = (sources, points, planet_radius_km = PLANET_RADIUS_KM))]
 pub fn nearest_distance_rs<'py>(
     py: Python<'py>,
     sources: PyReadonlyArray2<'py, f64>,
     points: PyReadonlyArray2<'py, f64>,
+    planet_radius_km: f64,
 ) -> PyResult<(Bound<'py, PyArray1<f64>>, Bound<'py, PyArray1<i64>>)> {
     let s_shape = sources.shape();
     let p_shape = points.shape();
@@ -126,6 +128,9 @@ pub fn nearest_distance_rs<'py>(
     let points = points.as_slice()?.to_vec();
     if sources.iter().chain(points.iter()).any(|v| v.is_nan()) {
         return Err(PyValueError::new_err("nearest inputs must not be NaN"));
+    }
+    if !planet_radius_km.is_finite() || planet_radius_km <= 0.0 {
+        return Err(PyValueError::new_err("planet_radius_km must be finite and positive"));
     }
     let (dist, index) = py.detach(move || {
         if m == 0 {
@@ -148,7 +153,7 @@ pub fn nearest_distance_rs<'py>(
                         best = s;
                     }
                 }
-                (chord_to_arc_km(best_chord2.sqrt()), best as i64)
+                (chord_to_arc_km(best_chord2.sqrt(), planet_radius_km), best as i64)
             })
             .unzip();
         (dist, index)
@@ -247,8 +252,8 @@ mod tests {
     #[test]
     fn arc_matches_chord_conversion() {
         // Antipodal unit vectors: chord 2 gives half the circumference.
-        assert!((chord_to_arc_km(2.0) - std::f64::consts::PI * PLANET_RADIUS_KM).abs() < 1e-9);
-        assert_eq!(chord_to_arc_km(0.0), 0.0);
+        assert!((chord_to_arc_km(2.0, PLANET_RADIUS_KM) - std::f64::consts::PI * PLANET_RADIUS_KM).abs() < 1e-9);
+        assert_eq!(chord_to_arc_km(0.0, PLANET_RADIUS_KM), 0.0);
     }
 
     #[test]

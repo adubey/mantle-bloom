@@ -27,6 +27,7 @@ import threading
 import time
 import traceback
 from concurrent.futures import CancelledError, ProcessPoolExecutor, as_completed
+from multiprocessing import get_context
 from concurrent.futures.process import BrokenProcessPool
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib import import_module
@@ -280,7 +281,7 @@ class Handler(BaseHTTPRequestHandler):
         start a new one, once, however many request threads notice."""
         with self.lock:
             if Handler.pool is broken:
-                Handler.pool = ProcessPoolExecutor(max_workers=self.workers)
+                Handler.pool = ProcessPoolExecutor(mp_context=get_context("spawn"), max_workers=self.workers)
         broken.shutdown(wait=False, cancel_futures=True)
 
     def _stream(self, token: str, jobs: list[dict]) -> None:
@@ -333,7 +334,7 @@ def main() -> None:
     args = parser.parse_args()
     Handler.defaults = knob_defaults()
     Handler.workers = args.workers
-    Handler.pool = ProcessPoolExecutor(max_workers=args.workers)
+    Handler.pool = ProcessPoolExecutor(mp_context=get_context("spawn"), max_workers=args.workers)
     server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
     print(f"Layout explorer on http://127.0.0.1:{args.port}/", flush=True)
     try:

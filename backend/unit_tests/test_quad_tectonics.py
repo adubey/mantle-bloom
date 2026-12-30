@@ -37,6 +37,8 @@ from app.sparse_quad_patch import (
 )
 from app.world import World
 
+from .quad_fixtures import assert_dated
+
 DENSITY = 0.5
 SPACING = line_spacing_rad(DENSITY)
 N = cells_per_face_edge(SPACING)
@@ -1495,6 +1497,7 @@ def test_decompression_melting_types_the_erupted_crust_by_its_pre_melt_elevation
     np.testing.assert_array_equal(columns["crust_type_code"], [CRUST_TYPE_CONTINENTAL, CRUST_TYPE_OCEANIC])
     np.testing.assert_allclose(columns["crustal_thickness_m"], [lithosphere.REFERENCE_HC_CONTINENTAL_M, lithosphere.REFERENCE_HC_OCEANIC_M])
     assert columns["is_volcano"].all()
+    np.testing.assert_array_equal(columns["volcano_sources"], [8, 8])
     assert np.all(columns["elev_change_reason"] == ELEV_CHANGE_VOLCANO)
     assert columns["elevation"][1] < -3_000.0  # a fresh oceanic column floats at abyssal depth
 
@@ -1538,6 +1541,118 @@ def test_arc_magmatism_thickens_only_the_arc_band():
     np.testing.assert_array_equal(gain[~arc], 0.0)
     # The juvenile crust is continental material, booked as such.
     np.testing.assert_allclose(columns["continental_material_m"] - before["continental_material_m"], np.where(arc, gain, 0.0))
+
+
+def test_arc_markers_are_sparse_contact_proximal_and_keep_capped_columns_eligible(monkeypatch):
+    """Milestone 1 (#1316): contact-proximal arc markers thin along strike, keep capped
+    contact columns eligible, exclude back-arc fringe (> 1.5 spacings), and leave every
+    physical output identical to marker-suppressed execution."""
+    from app import lithosphere_plate as lp
+    from app import rheology
+
+    keys = _block((10, 20), (20, 21))
+    a = _plate(1, keys, "continental")
+    n = a.node_count()
+    pts = a.all_points_and_elevation()[0]
+    pts = pts / np.linalg.norm(pts, axis=1, keepdims=True)
+    arc = np.ones(n, dtype=bool)
+    dist = np.full(n, 0.8 * SPACING)
+    dist[8:] = 2.0 * SPACING  # beyond 1.5 * spacing window (back-arc fringe)
+    rate = 0.05 / rheology.SECONDS_PER_YEAR
+    # Cap column 0 at max_hc to confirm mature contact columns remain eligible.
+    hc = a.collect("crustal_thickness_m").copy()
+    hc[0] = lithosphere.max_crustal_thickness_m(lithosphere.GRAVITY_M_S2)
+    a.set_fields_on_plate(crustal_thickness_m=hc)
+
+    def make_ctx():
+        ctx = _quiet_ctx(n, arc_band=arc, arc_intensity=np.ones(n), closing_rate=np.full(n, rate))
+        ctx.own_points = pts
+        ctx.spacing_rad = SPACING
+        ctx.inputs.dist_to_neighbor = dist.copy()
+        return ctx
+
+    _, marked = _columns_after(a, make_ctx())
+    monkeypatch.setattr(lp, "_mark_arc_volcanoes", lambda _p, _c, m, _c0, _y: m.copy())
+    _, plain = _columns_after(a, make_ctx())
+
+    m = marked["volcano_marker"]
+    assert m.any()
+    np.testing.assert_array_equal(marked["volcano_sources"], m.astype(np.uint8))
+    assert m[0]  # capped trench-side contact cell remains eligible
+    assert not np.any(m[8:])  # fringe outside 1.5 * spacing excluded
+    assert not np.any(marked["is_volcano"])
+    assert not np.any(marked["volcano_active_years_remaining"] > 0.0)
+    # Pairwise spacing of newly accepted markers is at least 3 * spacing.
+    chosen = pts[m]
+    excl_chord = 2.0 * np.sin(0.5 * 3.0 * SPACING)
+    for i in range(len(chosen)):
+        for j in range(i + 1, len(chosen)):
+            assert float(np.linalg.norm(chosen[i] - chosen[j])) > excl_chord
+    # Every non-marker output matches exactly.
+    for key in plain:
+        if key not in ("volcano_marker", "volcano_sources"):
+            np.testing.assert_array_equal(marked[key], plain[key], err_msg=key)
+
+
+def test_arc_markers_are_idempotent_on_stationary_steps():
+    """Repeated stationary steps never double-stamp new arc markers inside 3 spacings (#1316)."""
+    from app import rheology
+
+    keys = _block((10, 20), (20, 21))
+    a = _plate(1, keys, "continental")
+    n = a.node_count()
+    pts = a.all_points_and_elevation()[0]
+    pts = pts / np.linalg.norm(pts, axis=1, keepdims=True)
+    ctx = _quiet_ctx(
+        n,
+        arc_band=np.ones(n, dtype=bool),
+        arc_intensity=np.ones(n),
+        closing_rate=np.full(n, 0.05 / rheology.SECONDS_PER_YEAR),
+    )
+    ctx.own_points = pts
+    ctx.spacing_rad = SPACING
+    ctx.inputs.dist_to_neighbor = np.full(n, 0.8 * SPACING)
+
+    _, step1 = _columns_after(a, ctx)
+    a.set_fields_on_plate(volcano_marker=step1["volcano_marker"])  # legacy flags with no evidence
+    _, step2 = _columns_after(a, ctx)
+    np.testing.assert_array_equal(step2["volcano_marker"], step1["volcano_marker"])
+    np.testing.assert_array_equal(step2["volcano_sources"], 4 * step1["volcano_marker"])
+
+
+def test_arc_markers_filter_non_arc_and_oceanic_cells_and_break_ties_by_key():
+    """Milestone 1 (#1316): cells outside `arc_band` or with oceanic crust are excluded,
+    equal-distance candidates break ties by smallest stable cell key, and `years <= 0` no-ops."""
+    from app import rheology
+
+    keys = _block((10, 14), (20, 21))
+    codes = np.array([CRUST_TYPE_OCEANIC, CRUST_TYPE_CONTINENTAL, CRUST_TYPE_CONTINENTAL, CRUST_TYPE_CONTINENTAL], dtype=np.int8)
+    a = _plate(1, keys, "continental", crust_type_code=codes)
+    n = a.node_count()
+    pts = a.all_points_and_elevation()[0]
+    pts = pts / np.linalg.norm(pts, axis=1, keepdims=True)
+    # All within 0.8 spacings, but node 0 is oceanic and node 1 is outside arc_band.
+    arc_band = np.array([True, False, True, True], dtype=bool)
+    ctx = _quiet_ctx(
+        n,
+        arc_band=arc_band,
+        arc_intensity=np.ones(n),
+        closing_rate=np.full(n, 0.05 / rheology.SECONDS_PER_YEAR),
+    )
+    ctx.own_points = pts
+    ctx.spacing_rad = SPACING
+    ctx.inputs.dist_to_neighbor = np.full(n, 0.8 * SPACING)
+
+    _, zero_step = _columns_after(a, ctx, years=0.0)
+    assert not np.any(zero_step["volcano_marker"])
+
+    _, columns = _columns_after(a, ctx)
+    marker = columns["volcano_marker"]
+    assert not marker[0]  # oceanic excluded
+    assert not marker[1]  # non-arc excluded
+    expected_winner = 2 if int(a.cell_keys[2]) < int(a.cell_keys[3]) else 3
+    assert marker[expected_winner]
+    assert int(marker.sum()) == 1
 
 
 def test_oceanic_override_retreat_waits_for_arc_creation_but_a_suture_does_not():
@@ -1874,6 +1989,7 @@ def test_docking_patch_joins_donors_minus_lower_crust_loss(monkeypatch):
     assert hc_after == pytest.approx(hc_before - lost_vol - foundered, rel=1e-9)
     residual = terranes.balance_residual(ledger, terranes.world_live_volumes_m3(world))
     assert residual["plume_head"] == pytest.approx(0.0, abs=1e-9 * emplaced)
+    assert_dated(a, 49_000_000.0)
     assert ledger["plume_head"]["unattributed_m3"] == 0.0
 
 
@@ -1895,6 +2011,7 @@ def test_subducting_patch_books_whole(monkeypatch):
     assert _buoyant_live(a) == pytest.approx(tracer_before - consumed_vol, rel=1e-9)
     residual = terranes.balance_residual(ledger, terranes.world_live_volumes_m3(world))
     assert residual["plume_head"] == pytest.approx(0.0, abs=1e-9 * emplaced)
+    assert_dated(a, 50_000_000.0)
 
 
 def test_young_thick_patch_docks_and_old_thin_patch_subducts():
@@ -2050,6 +2167,7 @@ def test_rift_stretch_transfers_buoyant_crust_live_without_booking():
     assert _buoyant_live(a) == pytest.approx(emplaced, rel=1e-9)
     residual = terranes.balance_residual(ledger, terranes.world_live_volumes_m3(world))
     assert residual["plume_head"] == pytest.approx(0.0, abs=1e-9 * emplaced)
+    assert_dated(a, 90_000_000.0)
 
 
 def test_rift_melt_donor_books_reset_only_on_the_retained_share():
@@ -2058,7 +2176,7 @@ def test_rift_melt_donor_books_reset_only_on_the_retained_share():
     keys = _block((10, 20), (20, 21))
     a = _plate(1, keys, "continental")
     thin_hc = np.full(len(keys), 6_000.0)
-    a.set_fields_on_plate(crustal_thickness_m=thin_hc)
+    a.set_fields_on_plate(crustal_thickness_m=thin_hc, is_volcano=np.ones(len(keys), dtype=bool))
     world = _world(a)
     world.elapsed_years = 100_000_000.0
     plateau = np.full(len(keys), 2_000.0)
@@ -2074,11 +2192,14 @@ def test_rift_melt_donor_books_reset_only_on_the_retained_share():
 
     quad_tectonics._open_rift(a, world, 1, new, new, np.array([1.0]))
 
+    donor_sources = np.delete(a.collect("volcano_sources"), new)
+    assert 72 in donor_sources and set(donor_sources) <= {64, 72}
     assert ledger["plume_head"]["reset_m3"] > 0.0
     assert ledger["plume_head"]["thinned_m3"] == 0.0
     assert _buoyant_live(a) + ledger["plume_head"]["reset_m3"] == pytest.approx(emplaced, rel=1e-9)
     residual = terranes.balance_residual(ledger, terranes.world_live_volumes_m3(world))
     assert residual["plume_head"] == pytest.approx(0.0, abs=1e-9 * emplaced)
+    assert_dated(a, 90_000_000.0)
 
 
 def test_audit_world_holds_tracers_to_columns_and_books_phase():
@@ -2131,3 +2252,19 @@ def test_nearest_node_over_matches_one_concatenated_index():
     np.testing.assert_array_equal(dist, want_dist)
     np.testing.assert_array_equal(where, joined[want_idx])
     assert dist[-1] == 0.0
+
+
+def test_rift_vent_sources_distinguish_ignition_from_opening_and_melting():
+    from app import rheology
+
+    plate = _plate(1, _block((10, 13), (20, 21)), "continental",
+                   crustal_thickness_m=np.array([20_001., 7_000., 4_000.]))
+    ctx = _quiet_ctx(3, divergent=np.array([True, False, False]),
+                     closing_rate=np.full(3, -0.05 / rheology.SECONDS_PER_YEAR))
+    _, columns = _columns_after(plate, ctx)
+    np.testing.assert_array_equal(columns["volcano_sources"], [16, 0, 0])
+
+    new = np.array([1, 2])
+    quad_tectonics._open_rift(plate, _world(plate), 1, new, new, np.zeros(2))
+    np.testing.assert_array_equal(plate.collect("volcano_sources"), [0, 32, 8])
+    np.testing.assert_array_equal(plate.collect("is_volcano"), [False, True, True])

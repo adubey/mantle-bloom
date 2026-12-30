@@ -14,7 +14,7 @@
 // "at whatever sea level currently is," accurate regardless of that live-adjustable value
 // without this legend needing to know it.
 
-import type { FaultKind, MapView } from "./api";
+import type { FaultKind, GlobeField, MapView } from "./api";
 import type { MapOverlay } from "./mapOverlays";
 
 export type SwatchKind = "line" | "square" | "circle" | "ring" | "arrow" | "arc";
@@ -68,10 +68,10 @@ const GLACIER_COLOR = rgb(255, 255, 255);
 const COASTLINE_COLOR = rgb(235, 235, 235);
 const SYMBOL_COLOR = rgb(200, 205, 215);
 const WIND_ARROW_COLOR = rgb(230, 230, 255);
-// Ocean currents are coloured by direction: warm runs poleward, cold equatorward (#805).
-const WARM_CURRENT_COLOR = rgb(255, 120, 95);
-const COLD_CURRENT_COLOR = rgb(105, 175, 255);
-const NEUTRAL_CURRENT_COLOR = rgb(120, 222, 204);
+// Ocean currents are coloured by actual SST along each streamline (#234).
+const WARM_CURRENT_COLOR = rgb(255, 95, 65);
+const COLD_CURRENT_COLOR = rgb(70, 150, 255);
+const MILD_CURRENT_COLOR = rgb(120, 225, 180);
 // map_overlays.PLATE_BOUNDARY_RGB and ISOLINE_RGB (#1132).
 const PLATE_BOUNDARY_COLOR = rgb(255, 92, 196);
 const ISOLINE_COLOR = rgb(246, 246, 246);
@@ -82,7 +82,7 @@ const ISOLINE_COLOR = rgb(246, 246, 246);
 const MOUNTAIN_OVERLAY_COLOR = rgb(196, 64, 56);
 const PLAINS_PLATEAU_OVERLAY_COLOR = rgb(214, 188, 74);
 
-// _ELEVATION_STOP_E / _ELEVATION_STOP_RGB.
+// _ELEVATION_STOP_E / _ELEVATION_STOP_RGB (now in app/elevation_palette.py).
 const ELEVATION_GRADIENT: LegendGradient = {
   min: -11000,
   max: 9000,
@@ -537,7 +537,7 @@ export interface HighlightTarget {
 // so a click highlights every member: Biome and Combined both match on the members'
 // alpha-channel id codes (see biomeIdCode above -- both views carry the same dominant-class
 // coding), including the Ice Cap and Sea Ice groups.
-export function highlightTargetFor(view: MapView, label: string): HighlightTarget | null {
+export function highlightTargetFor(view: MapView | GlobeField, label: string): HighlightTarget | null {
   if (view === "elevReason") {
     // The "Last elevation change" view draws every cell as exactly one _ELEV_REASON_RGB
     // colour (the coastline overlay aside, which matches no entry) -- nearest-neighbour
@@ -588,7 +588,7 @@ export function faultKindForLegendLabel(label: string): FaultKind | null {
 // the same click-to-isolate gesture as the fault-type rows above.
 export const CRATON_LEGEND_LABEL = "Cratons (red = predate run, orange = formed)";
 
-export function legendFor(view: MapView): LegendSpec | null {
+export function legendFor(view: MapView | GlobeField): LegendSpec | null {
   switch (view) {
     case "elevation":
       return {
@@ -800,9 +800,9 @@ export function overlayLegendFor(overlay: MapOverlay | "plateMotion"): LegendSpe
       return {
         title: "Ocean currents",
         symbols: [
-          { kind: "arrow", color: WARM_CURRENT_COLOR, label: "Warm (runs poleward)" },
-          { kind: "arrow", color: COLD_CURRENT_COLOR, label: "Cold (runs equatorward)" },
-          { kind: "arrow", color: NEUTRAL_CURRENT_COLOR, label: "Other (wider is faster)" },
+          { kind: "arrow", color: WARM_CURRENT_COLOR, label: "Warm SST (~27 °C)" },
+          { kind: "arrow", color: MILD_CURRENT_COLOR, label: "Mild SST (~14 °C)" },
+          { kind: "arrow", color: COLD_CURRENT_COLOR, label: "Cold SST (≤ −2 °C)" },
           { kind: "ring", color: "#ffffff", label: "Ocean swell" },
         ],
         // #805: near coasts the arrows draw the model's coastal turning rule across a band

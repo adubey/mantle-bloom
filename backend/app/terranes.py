@@ -125,7 +125,7 @@ def audit_world(world, phase: str, reference_hc_m: float = 0.0) -> float:
         if plate.node_count() == 0:
             continue
         plateau, arc, moment = plate_tracers(plate)
-        if not np.any(plateau) and not np.any(arc):
+        if not np.any(plateau) and not np.any(arc) and not np.any(moment):
             continue
         areas = plate.accounting_areas_m2(spacing)
         continental = effective_is_continental_from_codes(
@@ -150,6 +150,25 @@ def audit_world(world, phase: str, reference_hc_m: float = 0.0) -> float:
         )
         plate.set_fields_on_plate(plateau_crust_m=plateau, buoyant_crust_time_m_yr=moment)
     return booked
+
+
+def clear_orphan_moments(world) -> None:
+    """Zero age moments that have no buoyant crust under them. Saves from before fault
+    shear moved the pair together can hold them, and a transfer would mix one into real
+    plateau crust before any audit ran (issue #838). No volume changes."""
+    for plate in world.plates:
+        # Reading an absent field creates it, which would change an untouched save.
+        stored = getattr(plate, "_fields", {})
+        if "buoyant_crust_time_m_yr" not in stored:
+            continue
+        moment = plate.collect("buoyant_crust_time_m_yr").copy()
+        absent = np.zeros(len(moment))
+        plateau = plate.collect("plateau_crust_m") if "plateau_crust_m" in stored else absent
+        arc = plate.collect("arc_crust_m") if "arc_crust_m" in stored else absent
+        orphan = (plateau + arc <= 0.0) & (moment != 0.0)
+        if np.any(orphan):
+            moment[orphan] = 0.0
+            plate.set_fields_on_plate(buoyant_crust_time_m_yr=moment)
 
 
 def new_ledger() -> dict:
@@ -373,6 +392,56 @@ def add_tracers(
     )
 
 
+def allocate_buoyant_moment(
+    supply_m3: np.ndarray,
+    moment_m3_yr: np.ndarray,
+    demand_m3: np.ndarray,
+    preferred_donor: np.ndarray,
+) -> tuple[np.ndarray, float, float]:
+    """Date a redistribution of buoyant crust whose final volumes are already known
+    (strike-slip shear and the merge remap, issue #838).
+
+    Recipient `j` wants `demand_m3[j]` and sampled donor `preferred_donor[j]` (-1 for
+    none). It takes that donor's material first, shared in proportion when a donor is
+    oversubscribed; what is still missing comes from the pooled leftovers at their
+    volume-weighted time. Returns (recipient moments, unplaced volume, unplaced moment):
+    both volume and moment are conserved, and nothing is ever created.
+    """
+    supply = np.asarray(supply_m3, dtype=float)
+    demand = np.asarray(demand_m3, dtype=float)
+    donor = np.asarray(preferred_donor)
+    moment = np.asarray(moment_m3_yr, dtype=float)
+    if not all(np.all(np.isfinite(values)) for values in (supply, moment, demand)):
+        raise ValueError("buoyant supply, moment and demand must be finite")
+    if np.any(supply < 0.0) or np.any(demand < 0.0):
+        raise ValueError("buoyant supply and demand must be non-negative")
+    if donor.dtype.kind != "i" or np.any(donor < -1) or np.any(donor >= len(supply)):
+        raise ValueError("preferred donors must be -1 or a donor index")
+    if float(demand.sum()) > float(supply.sum()) * (1.0 + 1e-9):
+        raise ValueError("buoyant demand exceeds supply")
+    moment = np.where(supply > 0.0, moment, 0.0)
+    if not len(supply):
+        return np.zeros(len(demand)), 0.0, 0.0
+
+    linked = donor >= 0
+    requested = np.bincount(donor[linked], weights=demand[linked], minlength=len(supply))
+    share = np.minimum(np.divide(supply, requested, out=np.zeros(len(supply)), where=requested > 0.0), 1.0)
+    sampled = np.where(linked, demand * share[donor], 0.0)
+    time = np.divide(moment, supply, out=np.zeros(len(supply)), where=supply > 0.0)
+    result = sampled * time[donor]
+
+    used = np.bincount(donor[linked], weights=sampled[linked], minlength=len(supply))
+    left = np.maximum(supply - used, 0.0)
+    pool = float(left.sum())
+    if pool <= 0.0:
+        return result, 0.0, 0.0
+    pool_time = float(np.dot(left, time)) / pool
+    missing = demand - sampled
+    result += missing * pool_time
+    unplaced = max(pool - float(missing.sum()), 0.0)
+    return result, unplaced, unplaced * pool_time
+
+
 def clear_tracers(count: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Melt-through reset: buoyant shares vanish with their booking (#580)."""
     zeros = np.zeros(int(count), dtype=float)
@@ -453,7 +522,8 @@ def apply_phase_audit(
     scale = np.minimum(np.divide(allowed, total, out=np.ones_like(total), where=total > 0.0), 1.0)
     plateau_m[:] = plateau_m * scale
     arc_m[:] = arc_m * scale
-    age_moment_m_yr[:] = age_moment_m_yr * scale
+    # A moment without material would be added to the next deposit and misdate it (#838).
+    age_moment_m_yr[:] = np.where(plateau_m + arc_m > 0.0, age_moment_m_yr * scale, 0.0)
     clipped = float(np.sum(over * areas))
     if clipped > 0.0:
         record_clipped_by_phase(ledger, source, phase, clipped)

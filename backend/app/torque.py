@@ -20,21 +20,22 @@ unit systems.
 from __future__ import annotations
 
 import logging
+import math
 from dataclasses import dataclass, field, replace
 
 import numpy as np
 
-from . import cratons, geometry, mantle, plates as plate_geometry, spatial_index, trace
-from .boundary import TRANSFORM_RATE_THRESHOLD
+from . import cratons, geometry, mantle, planet, plates as plate_geometry, trace
+from .boundary import transform_rate_threshold
 from .elevation_lines import effective_is_continental_from_codes, line_spacing_rad
 from . import lithosphere, rift_strength
 from .plates import query_workers
 from .surface_fields import SURFACE_FIELDS
 
-try:
-    import mantle_bloom_rust as _rust
-except ImportError:
-    _rust = None
+from ._native import require_rust
+
+_rust = require_rust("boundary_nearest_lists_rs")
+
 
 logger = logging.getLogger(__name__)
 
@@ -163,13 +164,17 @@ class ForceForms:
     ocean_cooling_m_per_sqrt_myr: float = _RIFT_DEFAULTS.ocean_cooling_m_per_sqrt_myr
     ocean_plate_thickness_m: float = _RIFT_DEFAULTS.ocean_plate_thickness_m
     elapsed_years: float = 0.0
+    allow_above_one: bool = False
 
     def __post_init__(self) -> None:
         for name, value, allowed in (("ridge_push", self.ridge_push, RIDGE_PUSH_FORMS), ("slab_drag", self.slab_drag, SLAB_DRAG_FORMS),
                                      ("subduction_test", self.subduction_test, SUBDUCTION_TESTS)):
             if value not in allowed:
                 raise ValueError(f"force form {name}={value!r}; known: {allowed}")
-        if not 0.0 <= self.pull_fraction <= 1.0:
+        if self.allow_above_one:
+            if not (math.isfinite(self.pull_fraction) and self.pull_fraction >= 0.0):
+                raise ValueError(f"pull_fraction must be >= 0, got {self.pull_fraction!r}")
+        elif not 0.0 <= self.pull_fraction <= 1.0:
             raise ValueError(f"pull_fraction must be in [0, 1], got {self.pull_fraction!r}")
         if not self.gate_cm_per_yr > 0.0:
             raise ValueError(f"gate_cm_per_yr must be > 0, got {self.gate_cm_per_yr!r}")
@@ -191,6 +196,7 @@ def force_forms(world) -> ForceForms:
         subduction_test=world.subduction_test, pull_fraction=world.slab_pull_fraction, gate_cm_per_yr=world.subduction_gate_cm_per_yr,
         ocean_cooling_m_per_sqrt_myr=params.ocean_cooling_m_per_sqrt_myr, ocean_plate_thickness_m=params.ocean_plate_thickness_m,
         elapsed_years=float(world.elapsed_years),
+        allow_above_one=bool(getattr(world, "slab_pull_enabled", False)),
     )
 
 
@@ -231,7 +237,16 @@ class BoundaryForceInputs:
     front_normal: np.ndarray | None = None  # (N, 3) unit tangent vector along front.normal from own -> opponent
     front_length_m: np.ndarray | None = None  # (N,) front.length_m split across this front's mapped nodes
     front_neighbor_plate_id: np.ndarray | None = None  # (N,) opponent plate id from the mapped front
+    planet_radius_m: float = lithosphere.PLANET_RADIUS_M
+    surface_gravity_m_s2: float = lithosphere.GRAVITY_M_S2
     _front_by_id: dict | None = field(default=None, repr=False, compare=False)
+    own_plate_id: int = -1
+    slab_pull_enabled: bool = False
+    slab_couplings_enabled: bool = False
+    slab_drag_scale: float = 1.0
+    slab_pull_closing_gate: str = "jam"
+    slab_solve_cache: dict | None = field(default=None, repr=False, compare=False)
+    _ribbon_front_ids: frozenset[int] | None = field(default=None, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         n = len(self.own_points)
@@ -265,6 +280,7 @@ class PerNodeForceField:
     ridge_push_n: np.ndarray  # (N, 3), N
     basal_drag_n: np.ndarray  # (N, 3), N
     contact_drag_n: np.ndarray  # (N, 3), N
+    planet_radius_m: float = lithosphere.PLANET_RADIUS_M
 
     @property
     def total_n(self) -> np.ndarray:
@@ -278,7 +294,7 @@ class PerNodeForceField:
     @property
     def torque_nm(self) -> np.ndarray:
         """Moment of the spatial force field about the planet center, in N·m."""
-        return np.cross(self.points_xyz * lithosphere.PLANET_RADIUS_M, self.total_n).sum(axis=0)
+        return np.cross(self.points_xyz * self.planet_radius_m, self.total_n).sum(axis=0)
 
 
 class BoundarySearchCache:
@@ -382,6 +398,7 @@ def gather_boundary_force_inputs(
     cache: BoundarySearchCache | None = None,
     *,
     world=None,
+    skip_solve_cache_fallback: bool = False,
 ) -> BoundaryForceInputs:
     own_points, _ = plate.all_points_and_elevation()
     own_hc = plate.collect("crustal_thickness_m")
@@ -391,11 +408,18 @@ def gather_boundary_force_inputs(
     n = len(own_points)
     if n == 0:
         empty3 = np.zeros((0, 3))
-        return BoundaryForceInputs(empty3, np.zeros(0), np.zeros(0), np.zeros(0, dtype=np.int8), np.full(0, np.inf), empty3, np.zeros(0, dtype=bool), empty3)
+        return BoundaryForceInputs(
+            empty3, np.zeros(0), np.zeros(0), np.zeros(0, dtype=np.int8), np.full(0, np.inf), empty3,
+            np.zeros(0, dtype=bool), empty3,
+            planet_radius_m=float(getattr(plate, "planet_radius_m", lithosphere.PLANET_RADIUS_M)),
+            surface_gravity_m_s2=float(getattr(plate, "surface_gravity_m_s2", lithosphere.GRAVITY_M_S2)),
+        )
 
     no_neighbour = BoundaryForceInputs(
         own_points, own_hc, own_hm, own_crust_type_codes, np.full(n, np.inf), np.zeros((n, 3)), np.zeros(n, dtype=bool), np.zeros((n, 3)),
         own_craton_m=own_craton_m,
+        planet_radius_m=float(getattr(plate, "planet_radius_m", lithosphere.PLANET_RADIUS_M)),
+        surface_gravity_m_s2=float(getattr(plate, "surface_gravity_m_s2", lithosphere.GRAVITY_M_S2)),
     )
     if not neighbours:
         return no_neighbour
@@ -425,18 +449,7 @@ def gather_boundary_force_inputs(
         distances.append(dist)
         indices.append(idx)
 
-    kernel = getattr(_rust, "boundary_nearest_lists_rs", None)
-    if kernel is not None and spatial_index.RUST_AVAILABLE:
-        best_dist, best_owner, best_index = kernel(distances, indices)
-    else:
-        best_dist = np.full(n, np.inf)
-        best_owner = np.full(n, -1, dtype=np.int64)
-        best_index = np.full(n, -1, dtype=np.int64)
-        for i, (dist, idx) in enumerate(zip(distances, indices)):
-            closer = dist < best_dist
-            best_dist[closer] = dist[closer]
-            best_owner[closer] = i
-            best_index[closer] = idx[closer]
+    best_dist, best_owner, best_index = _rust.boundary_nearest_lists_rs(distances, indices)
 
     best_point = np.zeros((n, 3))
     for i, tree in enumerate(trees):
@@ -466,11 +479,15 @@ def gather_boundary_force_inputs(
     inputs = BoundaryForceInputs(
         own_points, own_hc, own_hm, own_crust_type_codes, dist, direction, neighbor_is_oceanic, neighbor_omega,
         neighbor_plate_id, best_index, own_craton_m,
+        planet_radius_m=float(getattr(plate, "planet_radius_m", lithosphere.PLANET_RADIUS_M)),
+        surface_gravity_m_s2=float(getattr(plate, "surface_gravity_m_s2", lithosphere.GRAVITY_M_S2)),
     )
     if world is not None:
         from . import contact_fronts
 
-        contact_fronts.attach_fronts_to_inputs(world, plate, inputs, reach_rad=reach_rad)
+        contact_fronts.attach_fronts_to_inputs(
+            world, plate, inputs, reach_rad=reach_rad, skip_solve_cache_fallback=skip_solve_cache_fallback
+        )
     return inputs
 
 
@@ -511,31 +528,121 @@ def apply_force_forms(world, plate, neighbours: list, inputs: BoundaryForceInput
     return inputs
 
 
-def subducting_boundary_mask(plate, inputs: BoundaryForceInputs, reach_rad: float) -> np.ndarray:
-    """This plate's own boundary-band nodes that are genuinely subducting: the node's crust goes
-    down (`down_going_crust`), it is within `reach_rad` of a neighbour, *and*
-    the two plates are actually converging there (`closing_rate` past the same
-    `TRANSFORM_RATE_THRESHOLD` `merge_split` uses). The convergence check is what this used to
-    be missing: slab pull was applied to the plate's *entire* near-neighbour band, ridge and
-    transform stretches included, so a plate spreading at three of its four edges still felt a
-    full-perimeter pull and railed at MAX_PLATE_RATE. A ridge does not pull a slab down.
+def _front_has_ribbon(inputs: BoundaryForceInputs, fid: int, front) -> bool:
+    ribbon_fids = getattr(inputs, "_ribbon_front_ids", None)
+    if ribbon_fids is not None:
+        return fid in ribbon_fids
+    cache = getattr(inputs, "slab_solve_cache", None)
+    if cache is not None and fid in cache:
+        return cache[fid].f_line_n_per_m > 0.0
+    return front.attached_side >= 0 and front.side_c(front.attached_side) > 0.0
 
-    RFC 0021's B.4 (`inputs.forms.subduction_test`) replaces the gate, which passed only 11% of the
-    closing down-going length and only once the contact already moved (#942): `ramp` keeps every
-    node closing at all and scales its pull (`subduction_pull_weight`); `geometric` keeps down-going
-    crust at any contact that isn't diverging (`jam_mask`'s contact test), dropping the younger side
-    where ocean meets ocean, since the denser, older floor goes under. An undated side counts as
-    older, so an undated ocean contact keeps both sides, as the gate does."""
+
+def _attached_front_mask(inputs: BoundaryForceInputs, match_fn) -> np.ndarray:
+    n = len(inputs.own_points)
+    front_id = getattr(inputs, "front_id", None)
+    front_by_id = getattr(inputs, "_front_by_id", None)
+    if n == 0 or front_id is None or not front_by_id:
+        return np.zeros(n, dtype=bool)
+    front_opp = getattr(inputs, "front_neighbor_plate_id", None)
+    valid = front_id >= 0
+    if front_opp is not None:
+        valid &= front_opp == inputs.neighbor_plate_id
+    out = np.zeros(n, dtype=bool)
+    for fid in np.unique(front_id[valid]):
+        fid_int = int(fid)
+        front = front_by_id.get(fid_int)
+        if front is None or front.attached_side < 0 or not _front_has_ribbon(inputs, fid_int, front):
+            continue
+        sel = valid & (front_id == fid)
+        out |= match_fn(front, sel)
+    return out
+
+
+def attached_to_own_front_mask(plate, inputs: BoundaryForceInputs) -> np.ndarray:
+    """Nodes mapped to an active `ContactFront` for their live nearest neighbour where `plate` is the
+    front's `attached_side` and the front holds a non-empty ribbon."""
+    pid = plate.plate_id
+    return _attached_front_mask(inputs, lambda front, sel: sel if front.attached_side == pid else False)
+
+
+def attached_to_neighbor_front_mask(plate, inputs: BoundaryForceInputs) -> np.ndarray:
+    """Nodes mapped to an active `ContactFront` where the live nearest neighbour plate is the front's
+    `attached_side` and the front holds a non-empty ribbon."""
+    return _attached_front_mask(inputs, lambda front, sel: sel & (inputs.neighbor_plate_id == front.attached_side))
+
+
+def _front_solve_values_per_node(
+    inputs: BoundaryForceInputs, own_plate_id: int | None = None
+) -> tuple[np.ndarray, np.ndarray]:
+    n = len(inputs.own_points)
+    f_line = np.zeros(n, dtype=float)
+    l_bar = np.zeros(n, dtype=float)
+    cache = getattr(inputs, "slab_solve_cache", None)
+    front_id = getattr(inputs, "front_id", None)
+    if not cache or front_id is None or n == 0:
+        return f_line, l_bar
+    pid = inputs.own_plate_id if own_plate_id is None else own_plate_id
+    front_opp = getattr(inputs, "front_neighbor_plate_id", None)
+    valid = front_id >= 0
+    if front_opp is not None:
+        valid &= front_opp == inputs.neighbor_plate_id
+    front_by_id = getattr(inputs, "_front_by_id", None)
+    ribbon_fids = getattr(inputs, "_ribbon_front_ids", None)
+    for fid in np.unique(front_id[valid]):
+        fid_int = int(fid)
+        entry = cache.get(fid_int)
+        if entry is None:
+            continue
+        if pid >= 0 and entry.attached_side != pid:
+            continue
+        if front_by_id is not None:
+            front = front_by_id.get(fid_int)
+            if front is None or front.attached_side != entry.attached_side:
+                continue
+        if ribbon_fids is not None and fid_int not in ribbon_fids:
+            continue
+        sel = valid & (front_id == fid)
+        f_line[sel] = entry.f_line_n_per_m
+        l_bar[sel] = entry.l_bar_m
+    return f_line, l_bar
+
+
+def _pull_contact(plate, inputs: BoundaryForceInputs, reach_rad: float) -> np.ndarray:
+    """Per-node Stage 2a closing gate for `subducting_boundary_mask` (#1277).
+
+    `"jam"` keeps `_jam_contact` (`closing >= -TRANSFORM_RATE_THRESHOLD`); `"threshold"`
+    requires closing above `+TRANSFORM_RATE_THRESHOLD` (matching `A0`); `"positive"`
+    requires positive closing (`> 0`). Kept separate from `_jam_contact` so collision
+    jams (`jam_mask`) do not flicker when friction brakes a plate."""
+    gate = getattr(inputs, "slab_pull_closing_gate", "jam")
+    if gate == "jam":
+        return _jam_contact(plate, inputs, reach_rad)
+    if gate == "threshold":
+        threshold = transform_rate_threshold(inputs.planet_radius_m / 1000.0)
+    elif gate == "positive":
+        threshold = 0.0
+    else:
+        raise ValueError(f"Unknown slab_pull_closing_gate: {gate!r}")
+    return (inputs.dist_to_neighbor <= reach_rad) & (closing_rad_per_yr(plate, inputs) > threshold)
+
+
+def subducting_boundary_mask(plate, inputs: BoundaryForceInputs, reach_rad: float) -> np.ndarray:
+    """This plate's own boundary-band nodes that are genuinely subducting."""
+    if getattr(inputs, "slab_pull_enabled", False):
+        f_line, _ = _front_solve_values_per_node(inputs, plate.plate_id)
+        return _pull_contact(plate, inputs, reach_rad) & down_going_crust(plate, inputs, reach_rad) & (f_line > 0.0)
     test = inputs.forms.subduction_test
+    raw_down = _raw_down_going_crust(plate, inputs, reach_rad)
     if test == "geometric":
-        contact = _raw_jam_contact(plate, inputs, reach_rad) & down_going_crust(plate, inputs, reach_rad)
+        contact = _raw_jam_contact(plate, inputs, reach_rad) & raw_down
         if inputs.own_age_yr is None or inputs.neighbor_age_yr is None:
             return contact
         younger = inputs.neighbor_is_oceanic & (inputs.own_age_yr < inputs.neighbor_age_yr)  # NaN compares False
         return contact & ~younger
     band = inputs.dist_to_neighbor <= reach_rad
-    threshold = 0.0 if test == "ramp" else TRANSFORM_RATE_THRESHOLD
-    return band & (_raw_closing_rad_per_yr(plate, inputs) > threshold) & down_going_crust(plate, inputs, reach_rad)
+    threshold = 0.0 if test == "ramp" else transform_rate_threshold(inputs.planet_radius_m / 1000.0)
+    return band & (_raw_closing_rad_per_yr(plate, inputs) > threshold) & raw_down
 
 
 def subduction_pull_weight(plate, inputs: BoundaryForceInputs, subducting_mask: np.ndarray) -> np.ndarray | None:
@@ -543,12 +650,21 @@ def subduction_pull_weight(plate, inputs: BoundaryForceInputs, subducting_mask: 
     which pull at full strength. The drag on the same nodes is not scaled: it already vanishes with the motion."""
     if inputs.forms.subduction_test != "ramp":
         return None
-    gate_rad_per_yr = inputs.forms.gate_cm_per_yr / 100.0 / lithosphere.PLANET_RADIUS_M
+    gate_rad_per_yr = inputs.forms.gate_cm_per_yr / 100.0 / float(inputs.planet_radius_m)
     return np.clip(_raw_closing_rad_per_yr(plate, inputs)[subducting_mask] / gate_rad_per_yr, 0.0, 1.0)
 
 
 def own_is_continental(plate, inputs: BoundaryForceInputs) -> np.ndarray:
     return effective_is_continental_from_codes(inputs.own_crust_type_codes, plate.crust_type == "continental")
+
+
+def _raw_slab_attached_continent(plate, inputs: BoundaryForceInputs, reach_rad: float) -> np.ndarray:
+    continental = own_is_continental(plate, inputs)
+    return continental & _faces_slab_neighbour(inputs, ~continental & _raw_jam_contact(plate, inputs, reach_rad))
+
+
+def _raw_down_going_crust(plate, inputs: BoundaryForceInputs, reach_rad: float) -> np.ndarray:
+    return ~own_is_continental(plate, inputs) | _raw_slab_attached_continent(plate, inputs, reach_rad)
 
 
 def down_going_crust(plate, inputs: BoundaryForceInputs, reach_rad: float) -> np.ndarray:
@@ -565,16 +681,27 @@ def down_going_crust(plate, inputs: BoundaryForceInputs, reach_rad: float) -> np
     return ~own_is_continental(plate, inputs) | slab_attached_continent(plate, inputs, reach_rad)
 
 
+def _same_front_slab_mask(inputs: BoundaryForceInputs, attached_jam: np.ndarray) -> np.ndarray:
+    """Expand `attached_jam` only across nodes sharing its mapped `ContactFront`(s)."""
+    front_id = getattr(inputs, "front_id", None)
+    if front_id is None or not np.any(attached_jam):
+        return attached_jam
+    fids = np.unique(front_id[attached_jam])
+    fids = fids[fids >= 0]
+    if not len(fids):
+        return attached_jam
+    front_opp = getattr(inputs, "front_neighbor_plate_id", None)
+    same_opp = True if front_opp is None else (front_opp == inputs.neighbor_plate_id)
+    return attached_jam | (same_opp & np.isin(front_id, fids))
+
+
 def slab_attached_continent(plate, inputs: BoundaryForceInputs, reach_rad: float) -> np.ndarray:
-    """Per node, whether it is continental crust attached to its own plate's slab at its
-    contact: some oceanic-coded node of the plate is in the band facing the same neighbour
-    plate, at a contact that isn't diverging. The slab drags the continent in behind it, a
-    terrane riding ocean floor or a continent behind its own ocean (India), and the
-    continent's buoyancy then cuts the pull and jams the trench (`column_buoyancy_pa`,
-    `jam_mask`). Not diverging rather than converging past +1 cm/yr, for the reason `jam_mask`
-    gives: a jam that slows the contact must not detach the continent from its slab."""
+    """Per node, whether it is continental crust attached to its own plate's slab at its contact."""
     continental = own_is_continental(plate, inputs)
-    return continental & _faces_slab_neighbour(inputs, ~continental & _raw_jam_contact(plate, inputs, reach_rad))
+    if not getattr(inputs, "slab_couplings_enabled", False):
+        return continental & _faces_slab_neighbour(inputs, ~continental & _jam_contact(plate, inputs, reach_rad))
+    own_attached = attached_to_own_front_mask(plate, inputs) & _jam_contact(plate, inputs, reach_rad)
+    return continental & _same_front_slab_mask(inputs, own_attached)
 
 
 def _faces_slab_neighbour(inputs: BoundaryForceInputs, slab: np.ndarray) -> np.ndarray:
@@ -584,13 +711,16 @@ def _faces_slab_neighbour(inputs: BoundaryForceInputs, slab: np.ndarray) -> np.n
 
 
 def effective_direction(inputs: BoundaryForceInputs) -> np.ndarray:
-    """Tangent-projected `front_normal` where a node maps to an active `ContactFront`,
-    falling back to `direction_to_neighbor` elsewhere (#1261)."""
+    """Tangent-projected `front_normal` where a node maps to an active `ContactFront`
+    for its live nearest neighbour, falling back to `direction_to_neighbor` elsewhere (#1261)."""
     front_id = getattr(inputs, "front_id", None)
     front_normal = getattr(inputs, "front_normal", None)
     if front_id is None or front_normal is None:
         return inputs.direction_to_neighbor
     use_front = (front_id >= 0) & np.any(front_normal != 0.0, axis=1)
+    front_opp = getattr(inputs, "front_neighbor_plate_id", None)
+    if front_opp is not None:
+        use_front &= front_opp == inputs.neighbor_plate_id
     if not np.any(use_front):
         return inputs.direction_to_neighbor
     return np.where(use_front[:, None], front_normal, inputs.direction_to_neighbor)
@@ -603,7 +733,8 @@ def _raw_closing_rad_per_yr(plate, inputs: BoundaryForceInputs) -> np.ndarray:
 
 
 def _raw_jam_contact(plate, inputs: BoundaryForceInputs, reach_rad: float) -> np.ndarray:
-    return (inputs.dist_to_neighbor <= reach_rad) & (_raw_closing_rad_per_yr(plate, inputs) >= -TRANSFORM_RATE_THRESHOLD)
+    threshold = transform_rate_threshold(inputs.planet_radius_m / 1000.0)
+    return (inputs.dist_to_neighbor <= reach_rad) & (_raw_closing_rad_per_yr(plate, inputs) >= -threshold)
 
 
 def closing_rad_per_yr(plate, inputs: BoundaryForceInputs) -> np.ndarray:
@@ -658,7 +789,8 @@ def jam_mask(plate, inputs: BoundaryForceInputs, forced_down: np.ndarray, reach_
 
 
 def _jam_contact(plate, inputs: BoundaryForceInputs, reach_rad: float) -> np.ndarray:
-    return (inputs.dist_to_neighbor <= reach_rad) & (closing_rad_per_yr(plate, inputs) >= -TRANSFORM_RATE_THRESHOLD)
+    threshold = transform_rate_threshold(inputs.planet_radius_m / 1000.0)
+    return (inputs.dist_to_neighbor <= reach_rad) & (closing_rad_per_yr(plate, inputs) >= -threshold)
 
 
 def continental_crust_m(plate, inputs: BoundaryForceInputs) -> np.ndarray:
@@ -667,7 +799,10 @@ def continental_crust_m(plate, inputs: BoundaryForceInputs) -> np.ndarray:
     return np.where(own_is_continental(plate, inputs), inputs.own_hc, 0.0)
 
 
-def column_buoyancy_pa(hc_cont: np.ndarray, hm: np.ndarray, craton_m: np.ndarray) -> np.ndarray:
+def column_buoyancy_pa(
+    hc_cont: np.ndarray, hm: np.ndarray, craton_m: np.ndarray,
+    gravity_m_s2: float = lithosphere.GRAVITY_M_S2,
+) -> np.ndarray:
     """Net negative buoyancy per unit area of a column, in Pa (positive sinks), RFC 0008
     solution 1 (#400): `g [(rho_m - rho_a) Hm (1 - s) - (rho_a - rho_cc) Hc_cont]`.
 
@@ -677,7 +812,7 @@ def column_buoyancy_pa(hc_cont: np.ndarray, hm: np.ndarray, craton_m: np.ndarray
     (`cratons.strength` s = 1) is neutral. For ocean floor (no continental crust, no craton)
     it is the mantle term alone, slab pull's buoyancy before this change."""
     s = cratons.strength(craton_m)
-    return lithosphere.GRAVITY_M_S2 * (
+    return gravity_m_s2 * (
         (lithosphere.RHO_LITHOSPHERE_MANTLE - lithosphere.RHO_ASTHENOSPHERE) * hm * (1.0 - s)
         - (lithosphere.RHO_ASTHENOSPHERE - lithosphere.RHO_CONTINENTAL_CRUST) * hc_cont
     )
@@ -696,7 +831,7 @@ def boundary_node_length_m(inputs: BoundaryForceInputs, spacing_rad: float) -> n
     if inputs.boundary_length_m is not None and inputs.boundary_length_spacing_rad == spacing_rad:
         return inputs.boundary_length_m
     n = len(inputs.own_points)
-    ds = spacing_rad * lithosphere.PLANET_RADIUS_M
+    ds = spacing_rad * inputs.planet_radius_m
     lengths = np.full(n, ds, dtype=float)
     valid = (inputs.neighbor_plate_id >= 0) & (inputs.neighbor_node_index >= 0) & np.isfinite(inputs.dist_to_neighbor)
     if np.any(valid):
@@ -713,28 +848,33 @@ raw_boundary_node_length_m = boundary_node_length_m
 
 def front_boundary_node_length_m(inputs: BoundaryForceInputs, spacing_rad: float) -> np.ndarray:
     """Front-normalized per-node length (`sum == front.length_m`) where attached to an active
-    `ContactFront`, falling back to `raw_boundary_node_length_m` elsewhere (#1261)."""
+    `ContactFront` for the node's live nearest neighbour, falling back to `raw_boundary_node_length_m` elsewhere (#1261)."""
     raw = raw_boundary_node_length_m(inputs, spacing_rad)
     front_id = getattr(inputs, "front_id", None)
     front_length_m = getattr(inputs, "front_length_m", None)
     if front_id is None or front_length_m is None:
         return raw
     use_front = (front_id >= 0) & np.isfinite(front_length_m)
+    front_opp = getattr(inputs, "front_neighbor_plate_id", None)
+    if front_opp is not None:
+        use_front &= front_opp == inputs.neighbor_plate_id
     if not np.any(use_front):
         return raw
     return np.where(use_front, front_length_m, raw)
 
 
 def pulling_nodes(plate, inputs: BoundaryForceInputs, mask: np.ndarray) -> np.ndarray:
-    """The nodes of `mask` that actually pull: the same conditions `slab_pull_force_n` turns into a positive force, a
-    negatively buoyant column, a nonzero `f_pull` and a nonzero B.4a ramp weight. A buoyant continental node behind a
-    slab, or a craton, pulls nothing, and under RFC 0021's B.2 it has no sunk slab to drag either (#979 review). Read
-    from the pull itself, so G2's `f_pull` and `v_gate` ranges keep drag and pull on the same nodes."""
+    """The nodes of `mask` that actually pull: the same conditions `slab_pull_force_n` turns into a positive force."""
     pulling = np.zeros_like(mask)
     if mask.any() and inputs.forms.pull_fraction > 0.0:
         buoyancy = column_buoyancy_pa(
-            continental_crust_m(plate, inputs)[mask], inputs.column_hm[mask], inputs.own_craton_m[mask]
+            continental_crust_m(plate, inputs)[mask], inputs.column_hm[mask], inputs.own_craton_m[mask],
+            inputs.surface_gravity_m_s2,
         )
+        if getattr(inputs, "slab_pull_enabled", False):
+            f_line, _ = _front_solve_values_per_node(inputs, plate.plate_id)
+            pulling[mask] = (f_line[mask] > 0.0) & (buoyancy > 0.0)
+            return pulling
         weight = subduction_pull_weight(plate, inputs, mask)
         pulling[mask] = (buoyancy > 0.0) & (True if weight is None else weight > 0.0)
     return pulling
@@ -750,17 +890,23 @@ def slab_drag_nodes(plate, inputs: BoundaryForceInputs, subducting_mask: np.ndar
 
 
 def slab_pull_force_n(plate, inputs: BoundaryForceInputs, subducting_mask: np.ndarray, spacing_rad: float) -> np.ndarray:
-    """Per subducting node (`subducting_mask`), the magnitude of its slab pull in N: its
-    column's buoyancy (`column_buoyancy_pa`) times `SUBDUCTION_LSINK_M` and its stretch of
-    boundary. A buoyant column pulls nothing (RFC 0008, #400): before, every node pulled with
-    its Hm alone, so a continental terrane or a craton was dragged into the trench at full
-    strength, and a thick cratonic keel pulled *harder* than ocean floor.
-
-    RFC 0021: the column's Hm is B.3's force column when it's on (`inputs.column_hm`), the pull is
-    `f_pull` of the buoyancy (`inputs.forms.pull_fraction`), and B.4a's ramp scales it per node."""
+    """Per subducting node (`subducting_mask`), the magnitude of its slab pull in N."""
+    if getattr(inputs, "slab_pull_enabled", False):
+        if inputs.forms.pull_fraction <= 0.0 or not np.any(subducting_mask):
+            return np.zeros(int(np.count_nonzero(subducting_mask)), dtype=float)
+        ds = front_boundary_node_length_m(inputs, spacing_rad)[subducting_mask]
+        f_line, _ = _front_solve_values_per_node(inputs, plate.plate_id)
+        buoyancy = column_buoyancy_pa(
+            continental_crust_m(plate, inputs)[subducting_mask],
+            inputs.column_hm[subducting_mask],
+            inputs.own_craton_m[subducting_mask],
+        )
+        pull = np.where(buoyancy > 0.0, f_line[subducting_mask] * ds, 0.0)
+        return pull if inputs.forms.pull_fraction == 1.0 else pull * inputs.forms.pull_fraction
     ds = boundary_node_length_m(inputs, spacing_rad)[subducting_mask]
     buoyancy = column_buoyancy_pa(
-        continental_crust_m(plate, inputs)[subducting_mask], inputs.column_hm[subducting_mask], inputs.own_craton_m[subducting_mask]
+        continental_crust_m(plate, inputs)[subducting_mask], inputs.column_hm[subducting_mask], inputs.own_craton_m[subducting_mask],
+        inputs.surface_gravity_m_s2,
     )
     pull = np.clip(buoyancy, 0.0, None) * SUBDUCTION_LSINK_M * ds
     if inputs.forms.pull_fraction != 1.0:
@@ -770,13 +916,15 @@ def slab_pull_force_n(plate, inputs: BoundaryForceInputs, subducting_mask: np.nd
 
 
 def slab_pull_force_vectors_n(plate, inputs: BoundaryForceInputs, subducting_mask: np.ndarray, spacing_rad: float) -> np.ndarray:
-    """Spatial slab-pull forces on all own nodes, in N, directed toward the neighbour."""
+    """Spatial slab-pull forces on all own nodes, in N, directed toward the neighbour (or front normal in Stage 2a)."""
     forces = np.zeros_like(inputs.own_points, dtype=float)
     if np.any(subducting_mask):
-        forces[subducting_mask] = (
-            slab_pull_force_n(plate, inputs, subducting_mask, spacing_rad)[:, None]
-            * inputs.direction_to_neighbor[subducting_mask]
+        direction = (
+            effective_direction(inputs)[subducting_mask]
+            if getattr(inputs, "slab_pull_enabled", False)
+            else inputs.direction_to_neighbor[subducting_mask]
         )
+        forces[subducting_mask] = slab_pull_force_n(plate, inputs, subducting_mask, spacing_rad)[:, None] * direction
     return forces
 
 
@@ -786,7 +934,7 @@ def slab_pull_torque(plate, inputs: BoundaryForceInputs, subducting_mask: np.nda
     it stays in lockstep with the matching `slab_drag_torque` resistance), each pulling with
     `slab_pull_force_n`."""
     force = slab_pull_force_vectors_n(plate, inputs, subducting_mask, spacing_rad)
-    return np.cross(inputs.own_points * lithosphere.PLANET_RADIUS_M, force).sum(axis=0)
+    return np.cross(inputs.own_points * inputs.planet_radius_m, force).sum(axis=0)
 
 
 def slab_drag_force_vectors_n(inputs: BoundaryForceInputs, subducting_mask: np.ndarray, spacing_rad: float, omega: np.ndarray) -> np.ndarray:
@@ -795,9 +943,15 @@ def slab_drag_force_vectors_n(inputs: BoundaryForceInputs, subducting_mask: np.n
     if not np.any(subducting_mask):
         return forces
     points = inputs.own_points[subducting_mask]
-    lengths = boundary_node_length_m(inputs, spacing_rad)[subducting_mask]
-    area_m2 = SUBDUCTION_LSINK_M * lengths
-    velocity_m_s = np.cross(np.asarray(omega, dtype=float), points) * lithosphere.PLANET_RADIUS_M / SECONDS_PER_YEAR
+    if getattr(inputs, "slab_pull_enabled", False):
+        lengths = front_boundary_node_length_m(inputs, spacing_rad)[subducting_mask]
+        _, l_bar = _front_solve_values_per_node(inputs)
+        l_eff = float(getattr(inputs, "slab_drag_scale", 1.0)) * l_bar[subducting_mask]
+        area_m2 = l_eff * lengths
+    else:
+        lengths = boundary_node_length_m(inputs, spacing_rad)[subducting_mask]
+        area_m2 = SUBDUCTION_LSINK_M * lengths
+    velocity_m_s = np.cross(np.asarray(omega, dtype=float), points) * inputs.planet_radius_m / SECONDS_PER_YEAR
     if inputs.forms.slab_drag == "trench_normal":
         normal = trench_normal(inputs, subducting_mask)
         velocity_m_s = np.sum(velocity_m_s * normal, axis=1)[:, None] * normal
@@ -807,39 +961,35 @@ def slab_drag_force_vectors_n(inputs: BoundaryForceInputs, subducting_mask: np.n
 
 
 def trench_normal(inputs: BoundaryForceInputs, subducting_mask: np.ndarray) -> np.ndarray:
-    """B.2's trench normal at each subducting node (RFC 0021): `direction_to_neighbor` projected into the node's
-    tangent plane and normalized, zero where it has no tangent part."""
+    """B.2's trench normal at each subducting node (RFC 0021), using `effective_direction` in Stage 2a."""
     points = inputs.own_points[subducting_mask]
-    direction = inputs.direction_to_neighbor[subducting_mask]
+    direction = (
+        effective_direction(inputs)[subducting_mask]
+        if getattr(inputs, "slab_pull_enabled", False)
+        else inputs.direction_to_neighbor[subducting_mask]
+    )
     tangent = direction - np.sum(direction * points, axis=1)[:, None] * points
     norm = np.linalg.norm(tangent, axis=1)
     return np.divide(tangent, norm[:, None], out=np.zeros_like(tangent), where=norm[:, None] > 0.0)
 
 
 def slab_drag_coefficient_matrix(inputs: BoundaryForceInputs, subducting_mask: np.ndarray, spacing_rad: float) -> np.ndarray:
-    """The `K` half of Eq. 10-style drag, but for the *sunk slab* shearing against the deep
-    mantle (`SLAB_MANTLE_VISCOSITY_PA_S`) over its `SUBDUCTION_LSINK_M` down-dip length,
-    summed over this plate's subducting nodes. Folded into the coupled solve's drag matrix
-    exactly like `basal_drag_coefficients` -- it is at least as stiff, and an explicit step on
-    it would overshoot the same way. `b` is zero: the deep mantle it shears against is taken
-    at rest (unlike the asthenosphere, which carries `mantle.flow_at`), so the drag is purely
-    `-K @ omega`. Without this term slab pull is unopposed and every subducting oceanic plate
-    rails at `MAX_PLATE_RATE` (see `SLAB_MANTLE_VISCOSITY_PA_S`).
-
-    RFC 0021's B.2 (`trench_normal`): the slab resists its own descent, which the surface node feels
-    as motion toward the trench, so the drag acts on `v . n` alone, with `n` the trench normal
-    (`trench_normal`). As a torque that is `c_i (p_i x n_i)(p_i x n_i)^T`: still symmetric
-    positive semidefinite, so the solve is unchanged, and zero for trench-parallel motion, which
-    basal drag already resists. In #942's brake-off budget the trench-parallel part was 46% of the
-    pull's work."""
+    """The `K` half of Eq. 10-style drag for the sunk slab shearing against the deep mantle."""
     pts = inputs.own_points[subducting_mask]
     if len(pts) == 0:
         return np.zeros((3, 3))
-    ds = boundary_node_length_m(inputs, spacing_rad)[subducting_mask]
+    if getattr(inputs, "slab_pull_enabled", False):
+        ds = front_boundary_node_length_m(inputs, spacing_rad)[subducting_mask]
+        _, l_bar = _front_solve_values_per_node(inputs)
+        l_eff = float(getattr(inputs, "slab_drag_scale", 1.0)) * l_bar[subducting_mask]
+        area_m2 = l_eff * ds
+    else:
+        ds = boundary_node_length_m(inputs, spacing_rad)[subducting_mask]
+        area_m2 = SUBDUCTION_LSINK_M * ds
     c = (
         (SLAB_MANTLE_VISCOSITY_PA_S / SHEAR_ZONE_THICKNESS_M)
-        * (SUBDUCTION_LSINK_M * ds)
-        * lithosphere.PLANET_RADIUS_M**2
+        * area_m2
+        * inputs.planet_radius_m**2
         / SECONDS_PER_YEAR
     )
     if inputs.forms.slab_drag == "trench_normal":
@@ -865,11 +1015,12 @@ def ridge_push_force_vectors_n(plate, inputs: BoundaryForceInputs, divergent_mas
     hc, hm = inputs.own_hc[divergent_mask], inputs.column_hm[divergent_mask]
     if inputs.forms.ridge_push == "potential_energy":
         ref_hm = ridge_push_reference_hm(plate, inputs)
-        force_mag = np.clip(ridge_push_potential_energy_n_per_m(hc, hm, rho_c, ref_hm), 0.0, None) * ds
+        force_mag = np.clip(ridge_push_potential_energy_n_per_m(hc, hm, rho_c, ref_hm, inputs.surface_gravity_m_s2), 0.0, None) * ds
     else:
-        z = lithosphere.isostatic_elevation(hc, hm, rho_c)
+        max_z = lithosphere.max_elevation_m(float(getattr(plate, "surface_gravity_m_s2", lithosphere.GRAVITY_M_S2)))
+        z = lithosphere.isostatic_elevation(hc, hm, rho_c, max_elevation_m=max_z)
         e_r = np.clip(z - ABYSSAL_PLAIN_REFERENCE_ELEVATION_M, 0.0, None)
-        force_mag = 0.5 * lithosphere.GRAVITY_M_S2 * (lithosphere.RHO_ASTHENOSPHERE - lithosphere.RHO_WATER) * e_r**2 * ds
+        force_mag = 0.5 * inputs.surface_gravity_m_s2 * (lithosphere.RHO_ASTHENOSPHERE - lithosphere.RHO_WATER) * e_r**2 * ds
     direction = -effective_direction(inputs)[divergent_mask]
     # No neighbour within reach (an isolated ridge segment, direction left at zero) -- fall
     # back to the node's own outward radial tangent component is unnecessary here since
@@ -898,7 +1049,9 @@ def ridge_push_reference_hm(plate, inputs: BoundaryForceInputs) -> float:
     return float(hm[0])
 
 
-def _column_pressure_integral(hc, hm, rho_c, elevation, depth_m) -> np.ndarray:
+def _column_pressure_integral(
+    hc, hm, rho_c, elevation, depth_m, gravity_m_s2: float = lithosphere.GRAVITY_M_S2,
+) -> np.ndarray:
     """∫₀^D p(d) dd for a column from sea level down to `depth_m` (D), in N/m: water to the column's isostatic
     elevation when it is below sea level, then crust, mantle lithosphere and asthenosphere. By parts, the integral
     is `g Σ ρ_k [(D − a_k)² − (D − b_k)²] / 2` over the layers between depths `a_k` and `b_k`; air above a column
@@ -910,10 +1063,12 @@ def _column_pressure_integral(hc, hm, rho_c, elevation, depth_m) -> np.ndarray:
     for a, b, rho in layers:
         a, b = np.minimum(a, depth_m), np.minimum(b, depth_m)
         total = total + rho * ((depth_m - a) ** 2 - (depth_m - b) ** 2) / 2.0
-    return lithosphere.GRAVITY_M_S2 * total
+    return gravity_m_s2 * total
 
 
-def ridge_push_potential_energy_n_per_m(hc, hm, rho_c, ref_hm: float) -> np.ndarray:
+def ridge_push_potential_energy_n_per_m(
+    hc, hm, rho_c, ref_hm: float, gravity_m_s2: float = lithosphere.GRAVITY_M_S2,
+) -> np.ndarray:
     """B.1 (RFC 0021): ridge push per metre of ridge, the difference in vertically integrated lithostatic pressure
     between a ridge column (`hc`, `hm`) and the oceanic reference column it becomes (`REFERENCE_HC_OCEANIC_M`,
     `ref_hm`), down to a compensation depth below both, `∫ [p_node(z) − p_ref(z)] dz`. Each column floats at its
@@ -923,16 +1078,22 @@ def ridge_push_potential_energy_n_per_m(hc, hm, rho_c, ref_hm: float) -> np.ndar
     hc, hm = np.asarray(hc, dtype=float), np.asarray(hm, dtype=float)
     ref_hc = np.full_like(hc, lithosphere.REFERENCE_HC_OCEANIC_M)
     ref_hm_arr = np.full_like(hc, ref_hm)
-    z_node = lithosphere.isostatic_elevation(hc, hm, rho_c)
-    z_ref = lithosphere.isostatic_elevation(ref_hc, ref_hm_arr, lithosphere.RHO_OCEANIC_CRUST)
+    max_z = lithosphere.max_elevation_m(gravity_m_s2)
+    z_node = lithosphere.isostatic_elevation(hc, hm, rho_c, max_elevation_m=max_z)
+    z_ref = lithosphere.isostatic_elevation(
+        ref_hc, ref_hm_arr, lithosphere.RHO_OCEANIC_CRUST, max_elevation_m=max_z,
+    )
     depth = np.maximum(np.clip(-z_node, 0.0, None) + hc + hm, np.clip(-z_ref, 0.0, None) + ref_hc + ref_hm_arr) + 1_000.0
-    return _column_pressure_integral(hc, hm, rho_c, z_node, depth) - _column_pressure_integral(ref_hc, ref_hm_arr, lithosphere.RHO_OCEANIC_CRUST, z_ref, depth)
+    return (
+        _column_pressure_integral(hc, hm, rho_c, z_node, depth, gravity_m_s2)
+        - _column_pressure_integral(ref_hc, ref_hm_arr, lithosphere.RHO_OCEANIC_CRUST, z_ref, depth, gravity_m_s2)
+    )
 
 
 def ridge_push_torque(plate, inputs: BoundaryForceInputs, divergent_mask: np.ndarray, spacing_rad: float) -> np.ndarray:
     """Eq. 9; sum the moments of the spatial ridge-push force vectors."""
     force = ridge_push_force_vectors_n(plate, inputs, divergent_mask, spacing_rad)
-    r = inputs.own_points * lithosphere.PLANET_RADIUS_M
+    r = inputs.own_points * inputs.planet_radius_m
     return np.cross(r, force).sum(axis=0)
 
 
@@ -941,8 +1102,9 @@ def basal_drag_force_vectors_n(plate, world, spacing_rad: float) -> np.ndarray:
     own_points, _ = plate.all_points_and_elevation()
     if len(own_points) == 0:
         return np.zeros((0, 3))
-    own_velocity_m_s = np.cross(plate.omega, own_points) * lithosphere.PLANET_RADIUS_M / SECONDS_PER_YEAR
-    mantle_velocity_m_s = mantle.world_flow_at(world, own_points) * lithosphere.PLANET_RADIUS_M / SECONDS_PER_YEAR
+    radius_m = float(getattr(plate, "planet_radius_m", lithosphere.PLANET_RADIUS_M))
+    own_velocity_m_s = np.cross(plate.omega, own_points) * radius_m / SECONDS_PER_YEAR
+    mantle_velocity_m_s = mantle.world_flow_at(world, own_points) * radius_m / SECONDS_PER_YEAR
     basal_coefficient_pa_s_per_m = ASTHENOSPHERE_VISCOSITY_PA_S / SHEAR_ZONE_THICKNESS_M
     return (
         basal_coefficient_pa_s_per_m
@@ -980,7 +1142,7 @@ def basal_drag_coefficients(plate, world, spacing_rad: float) -> tuple[np.ndarra
     c = (
         (ASTHENOSPHERE_VISCOSITY_PA_S / SHEAR_ZONE_THICKNESS_M)
         * plate.accounting_areas_m2(spacing_rad)
-        * lithosphere.PLANET_RADIUS_M**2
+        * float(getattr(plate, "planet_radius_m", lithosphere.PLANET_RADIUS_M))**2
         / SECONDS_PER_YEAR
     )
     flow = mantle.world_flow_at(world, own_points)
@@ -1026,7 +1188,10 @@ def contact_drag_pa_s_per_m(
     factor = np.zeros(n) if jam is None else np.asarray(jam, dtype=float).copy()
     if np.any(collision_mask):
         rho_c = lithosphere.node_crust_density(inputs.own_crust_type_codes[collision_mask], plate.crust_type)
-        elevation = lithosphere.isostatic_elevation(inputs.own_hc[collision_mask], inputs.own_hm[collision_mask], rho_c)
+        max_z = lithosphere.max_elevation_m(float(getattr(plate, "surface_gravity_m_s2", lithosphere.GRAVITY_M_S2)))
+        elevation = lithosphere.isostatic_elevation(
+            inputs.own_hc[collision_mask], inputs.own_hm[collision_mask], rho_c, max_elevation_m=max_z,
+        )
         relief = np.clip(elevation - CONTINENTAL_REFERENCE_ELEVATION_M, 0.0, None)
         relief_factor = np.clip(relief / COLLISION_RELIEF_FRICTION_SCALE_M, 0.0, 1.0)
         craton_factor = cratons.strength(craton_m[collision_mask]) if craton_m is not None else 0.0
@@ -1072,7 +1237,7 @@ def collision_drag_coefficients(
     own_points = inputs.own_points[drag]
     neighbor_omega = inputs.neighbor_omega[drag]
     area_m2 = plate.accounting_areas_m2(spacing_rad)[drag]
-    c = coefficient[drag] * area_m2 * lithosphere.PLANET_RADIUS_M**2 / SECONDS_PER_YEAR
+    c = coefficient[drag] * area_m2 * float(getattr(plate, "planet_radius_m", lithosphere.PLANET_RADIUS_M))**2 / SECONDS_PER_YEAR
     raw_neighbor = np.cross(neighbor_omega, own_points)  # rad/yr-equivalent, not yet real m/s -- see basal_drag_coefficients
     b = np.einsum("n,ni->i", c, np.cross(own_points, raw_neighbor))
     k = np.einsum("n,nij->ij", c, np.eye(3)[None, :, :] - np.einsum("ni,nj->nij", own_points, own_points))
@@ -1099,7 +1264,7 @@ def contact_drag_force_vectors_n(
     if np.any(active):
         relative_velocity_m_s = (
             np.cross(inputs.neighbor_omega[active] - plate.omega, inputs.own_points[active])
-            * lithosphere.PLANET_RADIUS_M
+            * float(getattr(plate, "planet_radius_m", lithosphere.PLANET_RADIUS_M))
             / SECONDS_PER_YEAR
         )
         force[active] = (
@@ -1138,6 +1303,7 @@ def gather_per_node_force_field(
             plate, inputs, collision_mask, spacing_rad, craton_m, jam,
             contact_gain=world.contact_drag_multiplier, craton_gain=world.craton_drag_multiplier,
         ),
+        planet_radius_m=float(getattr(plate, "planet_radius_m", lithosphere.PLANET_RADIUS_M)),
     )
 
 
@@ -1195,7 +1361,9 @@ def integrate_omega(
         # than crash the whole step.
         lhs_reg = lhs + 1e-6 * np.trace(lhs) * np.eye(3)
         new_omega = np.linalg.solve(lhs_reg, rhs)
-    return mantle.clamp_rate(new_omega)
+    return mantle.clamp_rate(
+        new_omega, planet_radius_km=float(getattr(plate, "planet_radius_m", lithosphere.PLANET_RADIUS_M)) / 1000.0,
+    )
 
 
 BOUNDARY_FORCE_REACH_MULTIPLIER = 3.0  # multiples of spacing_rad -- how boundary-local slab-pull/ridge-push/collision are
@@ -1224,7 +1392,8 @@ def boundary_closing_rate_m_per_s(plate, inputs: BoundaryForceInputs) -> np.ndar
     if n == 0:
         return np.zeros(0)
     return rheology.normal_closing_rate_m_per_s(
-        np.asarray(plate.omega, dtype=float), inputs.neighbor_omega, inputs.own_points, effective_direction(inputs)
+        np.asarray(plate.omega, dtype=float), inputs.neighbor_omega, inputs.own_points, effective_direction(inputs),
+        inputs.planet_radius_m,
     )
 
 
@@ -1238,7 +1407,9 @@ def closing_rate_under(omegas: dict[int, np.ndarray], plate, neighbours: list, i
         mask = inputs.neighbor_plate_id == neighbour.plate_id
         if np.any(mask):
             neighbour_omega[mask] = omegas[neighbour.plate_id]
-    return rheology.normal_closing_rate_m_per_s(omegas[plate.plate_id], neighbour_omega, inputs.own_points, effective_direction(inputs))
+    return rheology.normal_closing_rate_m_per_s(
+        omegas[plate.plate_id], neighbour_omega, inputs.own_points, effective_direction(inputs), inputs.planet_radius_m,
+    )
 
 
 def contested_boundary_mask(
@@ -1304,7 +1475,11 @@ def classify_boundary_nodes(
     is folded into `convergent` so a deep overrun still thickens / subducts.
 
     Computed independently of `deform()` since `shift()` runs *before* `deform()` each step
-    and needs its own read of the *pre-rotation* configuration to size this step's forces."""
+    and needs its own read of the *pre-rotation* configuration to size this step's forces.
+
+    When `inputs.front_id` is populated and `contested` contains unfronted nodes, this updates
+    `inputs.front_id`, `inputs.front_normal`, `inputs.front_length_m`, and
+    `inputs.front_neighbor_plate_id` in place before computing closing rates."""
     n = len(inputs.own_points)
     if n == 0 or not neighbours:
         z = np.zeros(n, dtype=bool)
@@ -1314,7 +1489,7 @@ def classify_boundary_nodes(
     if inputs.front_id is not None and np.any(contested):
         from . import contact_fronts
 
-        contact_fronts.assign_contested_to_inputs(plate, inputs, contested)
+        contact_fronts.assign_contested_to_inputs(plate, inputs, contested, reach_rad=reach_rad)
 
     # Motion partition of the near-boundary band (not the deep-overlap extension above -- an
     # uncontested deep-interior node is just interior, not an active boundary).
@@ -1374,7 +1549,12 @@ def contact_jam_factor(plate, world, neighbours: list, inputs: BoundaryForceInpu
     n = len(inputs.own_points)
     own = np.where(jam_mask(plate, inputs, forced_down_mask(plate, world, inputs, reach_rad), reach_rad), jam_factor(continental_crust_m(plate, inputs)), 0.0)
     other = np.zeros(n)
-    behind_slab = _faces_slab_neighbour(inputs, inputs.neighbor_is_oceanic & _jam_contact(plate, inputs, reach_rad))
+    jam_contact = _jam_contact(plate, inputs, reach_rad)
+    if getattr(inputs, "slab_couplings_enabled", False):
+        nbr_attached = attached_to_neighbor_front_mask(plate, inputs)
+        behind_slab = _same_front_slab_mask(inputs, nbr_attached & jam_contact)
+    else:
+        behind_slab = _faces_slab_neighbour(inputs, inputs.neighbor_is_oceanic & jam_contact)
     for neighbour in neighbours:
         mine = inputs.neighbor_plate_id == neighbour.plate_id
         if not np.any(mine):
@@ -1384,7 +1564,27 @@ def contact_jam_factor(plate, world, neighbours: list, inputs: BoundaryForceInpu
         down = lower_plate_mask(neighbour, world, len(neighbour.cell_keys))[idx] | behind_slab[mine]
         hc = neighbour.collect("crustal_thickness_m")[idx]
         other[mine] = np.where(continental & down, jam_factor(hc), 0.0)
-    return np.maximum(own, np.where(_jam_contact(plate, inputs, reach_rad), other, 0.0))
+    return np.maximum(own, np.where(jam_contact, other, 0.0))
+
+
+def add_contact_drag_side(
+    pair_side_k: dict[tuple[int, int], dict[int, np.ndarray]],
+    plate, world, neighbours: list, inputs: BoundaryForceInputs,
+    collision_mask: np.ndarray, spacing_rad: float, reach_rad: float,
+) -> None:
+    """Collect this plate's resistance matrix for each pair before averaging the two sides."""
+    jam = contact_jam_factor(plate, world, neighbours, inputs, reach_rad)
+    craton_m = contact_craton_m(plate, neighbours, inputs)
+    for neighbour in neighbours:
+        pair = (min(plate.plate_id, neighbour.plate_id), max(plate.plate_id, neighbour.plate_id))
+        # Jam acts even outside the contested mask. Restrict it independently or every
+        # neighbour in the search cache inherits the same jammed edge (#1457).
+        facing = inputs.neighbor_plate_id == neighbour.plate_id
+        _, k_side = collision_drag_coefficients(
+            plate, inputs, collision_mask & facing, spacing_rad, craton_m, np.where(facing, jam, 0.0),
+            contact_gain=world.contact_drag_multiplier, craton_gain=world.craton_drag_multiplier,
+        )
+        pair_side_k.setdefault(pair, {})[plate.plate_id] = k_side
 
 
 def capture_solve_inputs(plate, inputs: BoundaryForceInputs, subducting: np.ndarray, spacing_rad: float, reach_rad: float) -> dict:
@@ -1399,7 +1599,8 @@ def capture_solve_inputs(plate, inputs: BoundaryForceInputs, subducting: np.ndar
     ref = np.zeros(len(band))
     if down.any():
         buoyancy = column_buoyancy_pa(
-            continental_crust_m(plate, inputs)[down], inputs.column_hm[down], inputs.own_craton_m[down]
+            continental_crust_m(plate, inputs)[down], inputs.column_hm[down], inputs.own_craton_m[down],
+            inputs.surface_gravity_m_s2,
         )
         ref[down] = np.clip(buoyancy, 0.0, None) * SUBDUCTION_LSINK_M * length[down] * inputs.forms.pull_fraction
     return {
@@ -1410,7 +1611,19 @@ def capture_solve_inputs(plate, inputs: BoundaryForceInputs, subducting: np.ndar
     }
 
 
-def solve_plates_quasistatic(world, *, diagnostics: dict | None = None) -> dict[int, np.ndarray]:
+def _ensure_temporary_flow_snapshot(world) -> bool:
+    """Cache `slab_flow_snapshot` for an un-stepped solve so multi-plate solves build the kernel once."""
+    if not getattr(world, "slab_flow_enabled", False) or getattr(world, "slab_flow_snapshot", None) is not None:
+        return False
+    from . import mantle
+
+    world.slab_flow_snapshot = mantle.build_slab_flow_snapshot(world, count_step=False)
+    return True
+
+
+def solve_plates_quasistatic(
+    world, *, dt_yr: float = 0.0, diagnostics: dict | None = None
+) -> dict[int, np.ndarray]:
     """Assemble and solve one coupled motion system without changing plate geometry.
 
     Basal and slab drag remain plate-local. Contact drag is assembled once per plate pair
@@ -1421,10 +1634,27 @@ def solve_plates_quasistatic(world, *, diagnostics: dict | None = None) -> dict[
     quasi-static: inertia and the per-plate rate clamp do not create motion or hide a
     force-balance residual.
     """
-    from . import contact_fronts
+    from . import contact_fronts, slabs
     from .quasistatic import contact_force_at_capacity, solve_quasistatic_contacts
 
     contact_fronts.ensure_fronts(world)
+    created_flow_snapshot = _ensure_temporary_flow_snapshot(world)
+    try:
+        return _solve_plates_quasistatic_impl(
+            world, dt_yr=dt_yr, diagnostics=diagnostics,
+            contact_force_at_capacity=contact_force_at_capacity,
+            solve_quasistatic_contacts=solve_quasistatic_contacts,
+            slabs=slabs,
+        )
+    finally:
+        if created_flow_snapshot:
+            world.slab_flow_snapshot = None
+
+
+def _solve_plates_quasistatic_impl(
+    world, *, dt_yr: float, diagnostics: dict | None,
+    contact_force_at_capacity, solve_quasistatic_contacts, slabs,
+) -> dict[int, np.ndarray]:
     spacing_rad = line_spacing_rad(world.node_density)
     reach_rad = boundary_force_reach_rad(spacing_rad)
     plates = sorted((p for p in world.plates if p.node_count() > 0), key=lambda p: p.plate_id)
@@ -1441,20 +1671,31 @@ def solve_plates_quasistatic(world, *, diagnostics: dict | None = None) -> dict[
     drag = np.zeros((dimension, dimension), dtype=float)
     driving = np.zeros(dimension, dtype=float)
     inputs_by_id: dict[int, BoundaryForceInputs] = {}
+    neighbours_by_id: dict[int, list] = {}
+    classified_by_id: dict[int, tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]] = {}
     pair_side_k: dict[tuple[int, int], dict[int, np.ndarray]] = {}
     boundary_inputs_by_id: dict[int, dict] = {}
     driving_terms_by_id: dict[int, dict[str, np.ndarray]] = {}
     forms = force_forms(world)
 
+    for plate in plates:
+        neighbours = cache.neighbours(plate, plates, reach_rad)
+        inputs = gather_boundary_force_inputs(
+            plate, neighbours, spacing_rad, reach_rad, cache, world=world, skip_solve_cache_fallback=True
+        )
+        apply_force_forms(world, plate, neighbours, inputs, forms)
+        neighbours_by_id[plate.plate_id] = neighbours
+        inputs_by_id[plate.plate_id] = inputs
+        classified_by_id[plate.plate_id] = classify_boundary_nodes(plate, neighbours, inputs, reach_rad, cache)
+
+    if getattr(world, "slab_pull_enabled", False):
+        slabs.prepare_solve_ribbon_cache(world, inputs_by_id, dt_yr, reach_rad=reach_rad)
+
     for i, plate in enumerate(plates):
         start = 3 * i
-        neighbours = cache.neighbours(plate, plates, reach_rad)
-        inputs = gather_boundary_force_inputs(plate, neighbours, spacing_rad, reach_rad, cache, world=world)
-        apply_force_forms(world, plate, neighbours, inputs, forms)
-        inputs_by_id[plate.plate_id] = inputs
-        convergent, divergent, transform, contested = classify_boundary_nodes(
-            plate, neighbours, inputs, reach_rad, cache
-        )
+        neighbours = neighbours_by_id[plate.plate_id]
+        inputs = inputs_by_id[plate.plate_id]
+        convergent, divergent, transform, contested = classified_by_id[plate.plate_id]
         collision_mask = continental_contact_mask(plate, inputs, contested)
         subducting = subducting_boundary_mask(plate, inputs, reach_rad)
         basal_b, local_drag = basal_drag_coefficients(plate, world, spacing_rad)
@@ -1490,16 +1731,7 @@ def solve_plates_quasistatic(world, *, diagnostics: dict | None = None) -> dict[
             "subducting_nodes": int(np.count_nonzero(subducting)),
         }
 
-        jam = contact_jam_factor(plate, world, neighbours, inputs, reach_rad)
-        craton_m = contact_craton_m(plate, neighbours, inputs)
-        for neighbour in neighbours:
-            pair = (min(plate.plate_id, neighbour.plate_id), max(plate.plate_id, neighbour.plate_id))
-            pair_mask = collision_mask & (inputs.neighbor_plate_id == neighbour.plate_id)
-            _b_side, k_side = collision_drag_coefficients(
-                plate, inputs, pair_mask, spacing_rad, craton_m, jam,
-                contact_gain=world.contact_drag_multiplier, craton_gain=world.craton_drag_multiplier,
-            )
-            pair_side_k.setdefault(pair, {})[plate.plate_id] = k_side
+        add_contact_drag_side(pair_side_k, plate, world, neighbours, inputs, collision_mask, spacing_rad, reach_rad)
 
     for (plate_a, plate_b), side_matrices in pair_side_k.items():
         if plate_a not in index_by_id or plate_b not in index_by_id:
@@ -1513,7 +1745,7 @@ def solve_plates_quasistatic(world, *, diagnostics: dict | None = None) -> dict[
         drag[a, b] -= pair_drag
         drag[b, a] -= pair_drag
 
-    contact_torque, contact_closing, contact_capacity, contact_pairs = _blocked_contact_response(
+    contact_torque, contact_closing, contact_capacity, contact_pairs = _all_contact_responses(
         world, plates, inputs_by_id, index_by_id, spacing_rad
     )
 
@@ -1568,7 +1800,7 @@ def solve_plates_quasistatic(world, *, diagnostics: dict | None = None) -> dict[
         overlap_by_plate = plate_geometry.compute_node_overlap(plates)
         contact_rate = contact_closing @ omega_flat
         residual = drag @ omega_flat - driving - contact_torque @ contact_force
-        speeds_cm_per_yr = np.linalg.norm(omega_flat.reshape(count, 3), axis=1) * lithosphere.PLANET_RADIUS_M * 100.0
+        speeds_cm_per_yr = np.linalg.norm(omega_flat.reshape(count, 3), axis=1) * (planet.radius_km(world) * 1000.0) * 100.0
         yielded = contact_force_at_capacity(contact_force, contact_capacity) & (contact_rate > 1e-12)
         plate_rates = []
         for plate, speed in zip(plates, speeds_cm_per_yr, strict=True):
@@ -1582,7 +1814,7 @@ def solve_plates_quasistatic(world, *, diagnostics: dict | None = None) -> dict[
                     "rate_cm_per_yr": float(speed),
                     "node_count": plate.node_count(),
                     "accounted_area_km2": total_area / 1_000_000.0,
-                    "fraction_planet_area": total_area / (4.0 * np.pi * lithosphere.PLANET_RADIUS_M**2),
+                    "fraction_planet_area": total_area / planet.sphere_area_m2(world),
                     "overlap_nodes": int(np.count_nonzero(overlap_by_plate[plate.plate_id]["overlap_mask"])),
                     "overlap_partners": {
                         str(partner): count
@@ -1591,7 +1823,9 @@ def solve_plates_quasistatic(world, *, diagnostics: dict | None = None) -> dict[
                     "mean_hc_km": float(np.sum(hc * area) / total_area / 1_000.0),
                     "max_hc_km": float(hc.max(initial=0.0) / 1_000.0),
                     "fraction_hc_at_cap": float(
-                        area[hc >= lithosphere.MAX_CRUSTAL_THICKNESS_M - 1.0].sum() / total_area
+                        area[hc >= lithosphere.max_crustal_thickness_m(
+                            float(getattr(plate, "surface_gravity_m_s2", lithosphere.GRAVITY_M_S2))
+                        ) - 1.0].sum() / total_area
                     ),
                     "mean_hm_km": float(np.sum(hm * area) / total_area / 1_000.0),
                     "max_hm_km": float(hm.max(initial=0.0) / 1_000.0),
@@ -1658,7 +1892,7 @@ def shift_plates_quasistatic(world, years: float, *, diagnostics: dict | None = 
         for plate in world.plates
         if plate.node_count() > 0
     }
-    omega_by_id = solve_plates_quasistatic(world, diagnostics=diagnostics)
+    omega_by_id = solve_plates_quasistatic(world, dt_yr=years, diagnostics=diagnostics)
     distances = {plate.plate_id: 0.0 for plate in world.plates}
     for plate in world.plates:
         if plate.node_count() == 0:
@@ -1688,7 +1922,7 @@ def _blocked_contact_response(world, plates, inputs_by_id, index_by_id, spacing_
     # RFC 0011's G-R candidate values, exercised as hypotheses in G2 (#476).
     resistance_unblocked_n_per_m = 5e12
     resistance_full_craton_n_per_m = 1.5e13
-    radius = lithosphere.PLANET_RADIUS_M
+    radius = planet.radius_m(world)
 
     for front_id, (lower_id, upper_id) in sorted(frame.polarity.items()):
         if lower_id not in by_id or upper_id not in by_id:
@@ -1723,11 +1957,15 @@ def _blocked_contact_response(world, plates, inputs_by_id, index_by_id, spacing_
             other_hc = neighbour.collect("crustal_thickness_m")[neighbour_idx]
             other_craton = neighbour.collect("craton_crust_m")[neighbour_idx]
             own_craton = inputs.own_craton_m
+            cap_own = lithosphere.max_crustal_thickness_m(
+                float(getattr(plate, "surface_gravity_m_s2", lithosphere.GRAVITY_M_S2))
+            )
+            cap_other = lithosphere.max_crustal_thickness_m(
+                float(getattr(neighbour, "surface_gravity_m_s2", lithosphere.GRAVITY_M_S2))
+            )
             blocked = (
                 (own_craton > 0.0) & (mapped_retreat | (other_craton > 0.0))
-            ) | (own_hc >= lithosphere.MAX_CRUSTAL_THICKNESS_M - 1.0) | (
-                other_hc >= lithosphere.MAX_CRUSTAL_THICKNESS_M - 1.0
-            )
+            ) | (own_hc >= cap_own - 1.0) | (other_hc >= cap_other - 1.0)
             use = (
                 (mapped_front == front_id)
                 & (inputs.neighbor_plate_id == neighbour_id)
@@ -1792,6 +2030,93 @@ def _blocked_contact_response(world, plates, inputs_by_id, index_by_id, spacing_
     return np.column_stack(contact_columns), np.vstack(closing_rows), np.asarray(capacities), contact_pairs
 
 
+def _all_contact_responses(world, plates, inputs_by_id, index_by_id, spacing_rad):
+    contact_torque, contact_closing, contact_capacity, contact_pairs = _blocked_contact_response(
+        world, plates, inputs_by_id, index_by_id, spacing_rad
+    )
+    init_resp = _initiation_resistance_response(world, plates, inputs_by_id, index_by_id, spacing_rad)
+    if init_resp is not None:
+        it, ic, icap, ipairs = init_resp
+        if len(icap):
+            contact_torque = np.hstack((contact_torque, it)) if contact_torque.shape[1] else it
+            contact_closing = np.vstack((contact_closing, ic)) if contact_closing.shape[0] else ic
+            contact_capacity = np.concatenate((contact_capacity, icap)) if len(contact_capacity) else icap
+            contact_pairs = [*contact_pairs, *ipairs]
+    return contact_torque, contact_closing, contact_capacity, contact_pairs
+
+
+def _front_side_initiation_geometry(plate, inputs: BoundaryForceInputs, front_id: int, neighbour_id: int, edge_reach: float, spacing_rad: float):
+    front_ids = getattr(inputs, "front_id", None)
+    if front_ids is None:
+        return None
+    use = (front_ids == front_id) & (inputs.neighbor_plate_id == neighbour_id) & (inputs.dist_to_neighbor <= edge_reach)
+    opp_ids = getattr(inputs, "front_neighbor_plate_id", None)
+    if opp_ids is not None:
+        use &= opp_ids == neighbour_id
+    if not np.any(use):
+        return None
+    lengths = front_boundary_node_length_m(inputs, spacing_rad)[use]
+    total_length = float(lengths.sum())
+    if total_length <= 0.0:
+        return None
+    geom = np.einsum("n,ni->i", lengths, np.cross(inputs.own_points[use], effective_direction(inputs)[use])) / total_length
+    has_oceanic = bool(np.any(~own_is_continental(plate, inputs)[use]))
+    return geom, total_length, has_oceanic
+
+
+def _initiation_resistance_response(world, plates, inputs_by_id, index_by_id, spacing_rad):
+    """RFC 0023 Pull-onset Rung 2 initiation resistance (`C_X < L_init`): bounded contact capacity
+    `R_peak * (1 - C_X / L_init)` on non-divergent oceanic fronts, excluded from `rift_damage`."""
+    l_init = float(getattr(world, "slab_init_l_m", 0.0))
+    r_peak = float(getattr(world, "slab_init_r_peak_n_per_m", 0.0))
+    if not getattr(world, "slab_pull_enabled", False) or l_init <= 0.0 or r_peak <= 0.0:
+        return None
+    fronts = getattr(world, "contact_fronts", ())
+    if not fronts:
+        return None
+    from . import collision_polarity
+
+    by_id = {plate.plate_id: plate for plate in plates}
+    edge_reach = collision_polarity.CONTACT_EDGE_SPACINGS * spacing_rad
+    dimension = 3 * len(plates)
+    radius = lithosphere.PLANET_RADIUS_M
+    cols, rows, caps, pairs = [], [], [], []
+    for front in sorted(fronts, key=lambda f: f.front_id):
+        if not np.isnan(front.inactive_since_years) or front.boundary_class == "divergent":
+            continue
+        a_id, b_id = front.plate_ids
+        if a_id not in index_by_id or b_id not in index_by_id:
+            continue
+        c_x = max(0.0, float(front.side_c(front.attached_side))) if front.attached_side >= 0 else 0.0
+        if c_x >= l_init:
+            continue
+        ga = _front_side_initiation_geometry(by_id[a_id], inputs_by_id[a_id], front.front_id, b_id, edge_reach, spacing_rad)
+        gb = _front_side_initiation_geometry(by_id[b_id], inputs_by_id[b_id], front.front_id, a_id, edge_reach, spacing_rad)
+        if ga is None and gb is None:
+            continue
+        if not ((ga is not None and ga[2]) or (gb is not None and gb[2])):
+            continue
+        geom = np.mean([x for x in (ga[0] if ga else None, -gb[0] if gb else None) if x is not None], axis=0)
+        length = float(np.mean([x for x in (ga[1] if ga else None, gb[1] if gb else None) if x is not None]))
+        if length <= 0.0:
+            continue
+        col = np.zeros(dimension, dtype=float)
+        row = np.zeros(dimension, dtype=float)
+        a_sl = slice(3 * index_by_id[a_id], 3 * index_by_id[a_id] + 3)
+        b_sl = slice(3 * index_by_id[b_id], 3 * index_by_id[b_id] + 3)
+        col[a_sl] = -radius * length * geom
+        col[b_sl] = radius * length * geom
+        row[a_sl] = (radius / SECONDS_PER_YEAR) * geom
+        row[b_sl] = -(radius / SECONDS_PER_YEAR) * geom
+        cols.append(col)
+        rows.append(row)
+        caps.append(r_peak * (1.0 - c_x / l_init))
+        pairs.append((a_id, b_id))
+    if not caps:
+        return None
+    return np.column_stack(cols), np.vstack(rows), np.asarray(caps, dtype=float), pairs
+
+
 def merge_omega(plate_a, inertia_a: np.ndarray, plate_b, inertia_b: np.ndarray) -> np.ndarray:
     """Angular-momentum-conserving blend for a plate merge (quad_merge.py), rather than a
     naive `(omega_a + omega_b) / 2`: L = I @ omega is additive
@@ -1799,4 +2124,7 @@ def merge_omega(plate_a, inertia_a: np.ndarray, plate_b, inertia_b: np.ndarray) 
     plain average of two possibly very differently-massed plates' rates."""
     l_total = lithosphere.angular_momentum(inertia_a, plate_a.omega) + lithosphere.angular_momentum(inertia_b, plate_b.omega)
     combined_omega = lithosphere.omega_from_angular_momentum(inertia_a + inertia_b, l_total)
-    return mantle.clamp_rate(combined_omega)
+    return mantle.clamp_rate(
+        combined_omega,
+        planet_radius_km=float(getattr(plate_a, "planet_radius_m", lithosphere.PLANET_RADIUS_M)) / 1000.0,
+    )

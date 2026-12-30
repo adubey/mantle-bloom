@@ -1,6 +1,8 @@
 import GenerateOptionCheckbox from "./GenerateOptionCheckbox";
 import VoronoiPreview from "./VoronoiPreview";
 import ModalShell from "./ModalShell";
+import { PlanetAdvancedSection } from "./PlanetControls";
+import type { AtmosphereMode, PlanetValues } from "./api";
 
 interface Props {
   landPercent: number;
@@ -34,6 +36,8 @@ interface Props {
   cratonsFirst: boolean;
   syntheticRelief: boolean;
   keepLandOffPoles: boolean;
+  planet: PlanetValues;
+  onPlanetChange: (key: keyof PlanetValues, v: number | AtmosphereMode) => void;
   onLandPercentChange: (v: number) => void;
   onContinentalPercentChange: (v: number) => void;
   onAutoPlatesChange: (v: boolean) => void;
@@ -70,6 +74,8 @@ export default function AdvancedSettingsModal({
   cratonsFirst,
   syntheticRelief,
   keepLandOffPoles,
+  planet,
+  onPlanetChange,
   onLandPercentChange,
   onContinentalPercentChange,
   onAutoPlatesChange,
@@ -200,12 +206,14 @@ export default function AdvancedSettingsModal({
           </div>
         )}
 
+        <PlanetAdvancedSection values={planet} onChange={onPlanetChange} />
+
         <label style={{ display: "block", marginBottom: 16 }}>
           Axial tilt: {axialTiltDeg}°
           <input
             type="range"
             min={0}
-            max={45}
+            max={90}
             step={0.5}
             value={axialTiltDeg}
             onChange={(e) => onAxialTiltDegChange(Number(e.target.value))}

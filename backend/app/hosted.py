@@ -20,10 +20,12 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from starlette.routing import Route
 
 from . import (
-    auth, billing, body_limit, checkpoint, class_routes, lesson_limits, lesson_params, memory_probe, public_view,
+    auth, billing, body_limit, checkpoint, class_email, class_routes, climate_status, lesson_ice_sea_route,
+    lesson_limits, lesson_melting, lesson_params, lesson_water, memory_probe, public_view,
     security_headers, users,
 )
 from .frontend_files import mount_frontend
+from .thread_options import configure as configure_threads
 from .hosted_worker import HostedWorker, WorkerUnavailable
 
 _logger = logging.getLogger(__name__)
@@ -64,13 +66,14 @@ def _idle_seconds() -> float:
 
 @asynccontextmanager
 async def _lifespan(app: FastAPI):
+    configure_threads(default="auto")  # Validate before the first on-demand worker starts.
     root = _root()
     root.check_writable()
     # Shared with every child in this container when OAuth signing is unconfigured.
     public_view.share_fallback_secret()
     idle_seconds = _idle_seconds()
     records = _records(root)
-    stores = [root.for_world(row["world_id"]) for row in records[:checkpoint.max_worlds()]]
+    stores = [root.for_world(row["world_id"]) for row in records]
     for store in stores:
         store.check_writable()
     with tempfile.TemporaryDirectory(prefix="mb-worker-") as directory:
@@ -97,10 +100,10 @@ async def _lifespan(app: FastAPI):
 
 def _saved_run_to_resume(root: checkpoint.CheckpointStore) -> bool:
     records = _records(root)
-    stores = [root.for_world(row["world_id"]) for row in records[:checkpoint.max_worlds()]]
+    stores = [root.for_world(row["world_id"]) for row in records]
     if not records:
         stores = [root]
-    return any(store.world_path.is_file() and store.load_status().running for store in stores)
+    return any(store.has_world() and store.load_status().running for store in stores)
 
 
 async def _supervise_worker(root: checkpoint.CheckpointStore, worker: HostedWorker) -> None:
@@ -111,7 +114,7 @@ async def _supervise_worker(root: checkpoint.CheckpointStore, worker: HostedWork
             await worker.retire_if_idle()
         elif clock() >= retry_at:
             try:
-                if _saved_run_to_resume(root):
+                if await asyncio.to_thread(_saved_run_to_resume, root):
                     await worker.prepare()
             except (OSError, WorkerUnavailable, httpx.RequestError, HTTPException):
                 _logger.exception("could not resume saved Play sessions")
@@ -132,10 +135,10 @@ async def _warm(app: FastAPI, world_id: str) -> None:
 
 def _public_record(world_id: str, *, include_running: bool = False) -> tuple[dict, checkpoint.CheckpointStore]:
     root = _root()
-    for record in _records(root)[:checkpoint.max_worlds()]:
+    for record in _records(root):
         if record["world_id"] == world_id:
             store = root.for_world(world_id)
-            if record["is_public"] or (include_running and store.load_status().running):
+            if public_view.is_publicly_visible(world_id, record["is_public"], include_running and store.load_status().running):
                 return record, store
             break
     raise HTTPException(404, "no such public world")
@@ -147,19 +150,22 @@ def _summary(store: checkpoint.CheckpointStore) -> dict | None:
 
 
 def _viewer_summary(saved: dict) -> dict:
-    return {key: saved[key] for key in ("revision", "seed", "elapsed_years")}
+    return {key: saved[key] for key in ("revision", "seed", "elapsed_years", "climate_availability")}
 
 
-def _presentation(record: dict) -> tuple[str, list[float]]:
+def _presentation(record: dict, world: dict | None) -> tuple[str, list[float]]:
+    """The shared view and orientation viewers are shown for `record` and its published `world`
+    summary: the owner's view, except a biome-bearing one falls back to Elevation while the world
+    has no current climate (GitHub #1295), exactly as the simulator itself answers."""
     view = record.get("viewer_view")
-    return (
-        view if view in public_view.GUEST_VIEWS else public_view.GUEST_DEFAULT_VIEW,
-        record.get("viewer_rotation") or list(public_view.GUEST_IDENTITY_ROTATION),
-    )
+    view = view if view in public_view.GUEST_VIEWS else public_view.GUEST_DEFAULT_VIEW
+    if world is not None:
+        view = climate_status.effective_view(view, world.get("climate_availability"))
+    return (view, record.get("viewer_rotation") or list(public_view.GUEST_IDENTITY_ROTATION))
 
 
 def _state(record: dict, world: dict, request: Request, guest_demo: bool = False, *, running: bool = False) -> dict:
-    view, rotation = _presentation(record)
+    view, rotation = _presentation(record, world)
     return {
         "name": record["name"], "world": world, "running": running,
         "is_default": record.get("is_default", False), "view": view, "rotation": rotation,
@@ -179,10 +185,11 @@ def _snapshot(
     entry = store.load_viewer_image()
     if entry is None or entry.get("generation") != generation:
         return None
-    view, rotation = _presentation(record)
+    view, rotation = _presentation(record, world)
     expected = {
         "seed": world["seed"], "elapsed_years": world["elapsed_years"], "view": view, "rotation": rotation,
         "width": public_view.GUEST_DEFAULT_WIDTH, "height": public_view.GUEST_DEFAULT_HEIGHT,
+        "climate_availability": world["climate_availability"],
     }
     if entry["key"] != expected or store.world_generation() != generation:
         return None
@@ -205,53 +212,60 @@ async def _proxy(request: Request) -> Response:
 
 def _admin_records(root: checkpoint.CheckpointStore, *, allowed_ids: set[str] | None = None) -> dict:
     worlds = []
-    cap = checkpoint.max_worlds()
-    rows = _records(root)
-    if allowed_ids is not None:
-        rows = [row for row in rows if row.get("world_id") in allowed_ids]
-    for index, row in enumerate(rows):
+    for row in _records(root):
+        if allowed_ids is not None and row["world_id"] not in allowed_ids:
+            continue
         store = root.for_world(row["world_id"])
-        load_error = None
-        summary = None
-        status = checkpoint.RunStatus()
-        if index < cap:
-            status = store.load_status()
-            summary = store.load_hosted_summary()
-            if summary is not None:
-                summary["replay_logs"] = []
-        else:
-            load_error = checkpoint.world_limit_error(cap)
+        status = store.load_status()
+        summary = store.load_hosted_summary()
+        if summary is not None:
+            summary["replay_logs"] = []
         worlds.append({
-            **row, "load_error": load_error, "summary": summary,
+            **row, "load_error": None, "summary": summary,
             "run": {"running": status.running, "step_years": status.step_years, "stepping": False, "error": None},
         })
     return {"worlds": worlds}
 
 
 async def _public_records(request: Request) -> Response:
-    active = await _active(request)
-    if active is not None:
-        return active
-    root = _root()
+    worker = request.app.state.worker
+    for _ in range(2):
+        generation = worker.generation
+        active = await _active(request)
+        if active is not None:
+            return active
+        worlds = await asyncio.to_thread(_saved_public_records, _root())
+        # A worker can unpublish and replace a world between the index and
+        # summary reads, even if it has retired again by now (#1024).
+        if worker.ready or generation != worker.generation:
+            continue
+        if worlds is None:
+            return await _proxy(request)
+        return JSONResponse({"worlds": worlds}, headers=_NO_STORE)
+    raise HTTPException(503, "world list changed during startup; try again shortly")
+
+
+def _saved_public_records(root: checkpoint.CheckpointStore) -> list[dict] | None:
+    """Scan the full catalog off the event loop. Older checkpoints need a worker."""
     records = _records(root)
     worlds = []
-    for row in records[:checkpoint.max_worlds()]:
+    for row in records:
         store = root.for_world(row["world_id"])
         running = store.load_status().running
-        if not (row["is_public"] or (running and users.shared_store().world_owner(row["world_id"]) is None)):
+        if not public_view.is_publicly_visible(row["world_id"], row["is_public"], running):
             continue
         summary = _summary(store)
-        if summary is None and store.world_path.is_file():
+        if summary is None and store.has_world():
             # A checkpoint from an older version needs a one-time metadata upgrade.
-            return await _proxy(request)
+            return None
         if summary is not None:
             worlds.append({
                 **summary, "world_id": row["world_id"], "name": row["name"], "running": running,
                 "is_default": row.get("is_default", False),
             })
-    if not records and root.world_path.is_file():
-        return await _proxy(request)
-    return JSONResponse({"worlds": worlds}, headers=_NO_STORE)
+    if not records and root.has_world():
+        return None
+    return worlds
 
 
 async def _world_state(
@@ -316,7 +330,7 @@ async def _current_state(world_id: str, request: Request, guest_demo: bool) -> d
     record, store = _public_record(world_id, include_running=True)
     world = _summary(store)
     if world is None:
-        if store.world_path.is_file():
+        if store.has_world():
             return None
         raise HTTPException(404, "no such public world")
     return _state(record, world, request, guest_demo, running=store.load_status().running)
@@ -324,7 +338,7 @@ async def _current_state(world_id: str, request: Request, guest_demo: bool) -> d
 
 async def _preview(world_id: str, request: Request, revision: str, view: str, rotation: str) -> Response:
     record, store = _public_record(world_id)
-    saved_view, saved_rotation = _presentation(record)
+    saved_view, saved_rotation = _presentation(record, _summary(store))
     try:
         matching_rotation = [float(value) for value in rotation.split(",")] == saved_rotation
     except ValueError:
@@ -346,7 +360,7 @@ async def _preview(world_id: str, request: Request, revision: str, view: str, ro
     if active is not None and not _matches_active_preview(active, revision, saved_view, saved_rotation):
         raise HTTPException(404, "no such public preview")
     current, current_store = _public_record(world_id)
-    if _presentation(current) != (saved_view, saved_rotation) or _summary(current_store) != snapshot[0]:
+    if _presentation(current, _summary(current_store)) != (saved_view, saved_rotation) or _summary(current_store) != snapshot[0]:
         raise HTTPException(404, "no such public preview")
     return Response(png, media_type="image/png", headers=_NO_STORE)
 
@@ -360,7 +374,7 @@ def _matches_active_preview(response: httpx.Response, revision: str, view: str, 
 
 async def _warm_world(world_id: str, request: Request) -> Response:
     _, store = _public_record(world_id)
-    if not store.world_path.is_file():
+    if not store.has_world():
         raise HTTPException(404, "no such public world")
     now = asyncio.get_running_loop().time()
     # Apply the cooldown across worlds so rotating IDs cannot keep the worker
@@ -373,8 +387,8 @@ async def _warm_world(world_id: str, request: Request) -> Response:
 async def _step(world_id: str, request: Request, guest_demo: bool = False) -> Response:
     worker = request.app.state.worker
     if not worker.running:
-        _, store = _public_record(world_id, include_running=True)
-        if not store.world_path.is_file():
+        record, store = _public_record(world_id, include_running=True)
+        if not store.has_world():
             raise HTTPException(404, "no such public world")
         # Exhausted and stale requests can be answered from committed metadata.
         # Bound the body this process inspects. Request.stream() can forward
@@ -391,7 +405,10 @@ async def _step(world_id: str, request: Request, guest_demo: bool = False) -> Re
                 return await _proxy(request)
             remaining = public_view.steps_remaining(request, auth.load_config(request), guest_demo)
             if payload.revision != world["revision"]:
-                return JSONResponse({"world": world, "computed": False, "steps_remaining": remaining})
+                return JSONResponse({
+                    "world": world, "computed": False, "steps_remaining": remaining,
+                    "view": _presentation(record, world)[0],
+                })
             if remaining == 0:
                 raise HTTPException(429, "step allowance used up")
     return await _proxy(request)
@@ -407,7 +424,7 @@ async def _render(
         raise HTTPException(400, f"width/height must be in [1, {limit}]")
     if not request.app.state.worker.running:
         record, store = _public_record(world_id, include_running=True)
-        if not store.world_path.is_file():
+        if not store.has_world():
             raise HTTPException(404, "no such public world")
         if (width, height) == (public_view.GUEST_DEFAULT_WIDTH, public_view.GUEST_DEFAULT_HEIGHT):
             snapshot = _snapshot(store, record)
@@ -455,6 +472,13 @@ async def _lesson(request: Request, level: float, limiter: lesson_limits.RateLim
     return await _proxy(request)
 
 
+async def _lesson_floating_crust(request: Request) -> Response:
+    """The solver stays on the worker. There are no student inputs to validate (#1410)."""
+    if not request.app.state.lesson_limiter.allow(_client_key(request)):
+        raise HTTPException(429, "too many lesson requests; wait a moment")
+    return await _proxy(request)
+
+
 async def _lesson_river(request: Request, change: float = 0.0) -> Response:
     """A river lesson run (#1217), validated and limited like the sea-level map."""
     try:
@@ -486,6 +510,55 @@ async def _lesson_rain_shadow(request: Request, wind_from: float = 180.0) -> Res
     if not request.app.state.lesson_limiter.allow(_client_key(request)):
         raise HTTPException(429, "too many lesson requests; wait a moment")
     return await _proxy(request)
+
+
+async def _lesson_water(request: Request, sunlight: float = 0.0, planet: str = lesson_params.WATER_PLANET_DEFAULT) -> Response:
+    """The water lesson's prepared answer (#1220), served here from the committed dataset: no simulation, so it never
+    wakes the worker. Validated and limited like the other lesson routes, before the dataset is read."""
+    try:
+        stop = lesson_params.snap_water_sunlight(sunlight)
+        lesson_params.check_water_planet(planet)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    if not request.app.state.lesson_limiter.allow(_client_key(request)):
+        raise HTTPException(429, "too many lesson requests; wait a moment")
+    try:
+        answer = lesson_water.shared(planet).response(stop)
+    except lesson_water.WaterDataUnavailable as exc:
+        raise HTTPException(503, lesson_water.UNAVAILABLE_MESSAGE) from exc
+    return JSONResponse(answer, headers=lesson_water.CACHE_HEADERS)
+
+
+async def _lesson_water_map(request: Request, planet: str = lesson_params.WATER_PLANET_DEFAULT) -> Response:
+    """The water lesson's prepared map (#1220), served from the same dataset with the same checks and limiter as the
+    numbers: the planet is validated and the request counted before the file is read."""
+    try:
+        lesson_params.check_water_planet(planet)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    if not request.app.state.lesson_limiter.allow(_client_key(request)):
+        raise HTTPException(429, "too many lesson requests; wait a moment")
+    try:
+        answer = lesson_water.shared(planet).map_response()
+    except lesson_water.WaterDataUnavailable as exc:
+        raise HTTPException(503, lesson_water.UNAVAILABLE_MESSAGE) from exc
+    return JSONResponse(answer, headers=lesson_water.CACHE_HEADERS)
+
+
+async def _lesson_ice_sea(request: Request) -> Response:
+    return lesson_ice_sea_route.answer(request, request.app.state.lesson_limiter, _client_key(request))
+
+
+async def _lesson_melting(request: Request) -> Response:
+    """The melting lesson's prepared planet (#1219), served here from the committed dataset so it never wakes the
+    worker. The request is counted before the file is read."""
+    if not request.app.state.lesson_limiter.allow(_client_key(request)):
+        raise HTTPException(429, "too many lesson requests; wait a moment")
+    try:
+        answer = lesson_melting.shared()
+    except lesson_melting.MeltingDataUnavailable as exc:
+        raise HTTPException(503, lesson_melting.UNAVAILABLE_MESSAGE) from exc
+    return JSONResponse(answer, headers=lesson_melting.CACHE_HEADERS)
 
 
 async def _lesson_rain_sandbox(request: Request, terrain: str, wind_from: float = 270.0) -> Response:
@@ -531,7 +604,12 @@ async def _overlay(
     limit = public_view.GUEST_MAX_RENDER_PX
     if not (1 <= width <= limit and 1 <= height <= limit):
         raise HTTPException(400, f"width/height must be in [1, {limit}]")
-    _public_record(world_id, include_running=True)
+    _, store = _public_record(world_id, include_running=True)
+    # A running worker is the authority: its checkpointed summary can lag a change it just made.
+    availability = None if request.app.state.worker.running else (_summary(store) or {}).get("climate_availability")
+    # A sleeping world's saved summary already says it has no climate: refuse without waking it.
+    if layer in climate_status.CLIMATE_OVERLAY_LAYERS and availability is not None and availability != "available":
+        return JSONResponse({"detail": climate_status.unavailable_detail(availability)}, status_code=409, headers=_NO_STORE)
     return await _proxy(request)
 
 
@@ -543,6 +621,16 @@ def _filter_worlds_for_actor(worlds: list[dict], actor: auth.Actor) -> list[dict
 
 
 async def _admin_list(request: Request) -> Response:
+    worker = request.app.state.worker
+    for _ in range(2):
+        generation = worker.generation
+        response = await _owner_catalog(request, generation)
+        if response is not None:
+            return response
+    raise HTTPException(503, "world list changed during startup; try again shortly")
+
+
+async def _owner_catalog(request: Request, generation: int) -> Response | None:
     actor = auth.current_actor()
     if actor.is_admin:
         active = await _active(request)
@@ -563,11 +651,14 @@ async def _admin_list(request: Request) -> Response:
             return JSONResponse(data, headers=_NO_STORE)
         allowed_ids = set(users.shared_store().user_worlds(actor.user_id)) if actor.user_id is not None else set()
     root = _root()
-    payload = _admin_records(root, allowed_ids=allowed_ids)
+    payload = await asyncio.to_thread(_admin_records, root, allowed_ids=allowed_ids)
+    worker = request.app.state.worker
+    if worker.ready or worker.generation != generation:
+        return None
     if any(
-        row["summary"] is None and row["load_error"] is None and root.for_world(row["world_id"]).world_path.is_file()
+        row["summary"] is None and row["load_error"] is None and root.for_world(row["world_id"]).has_world()
         for row in payload["worlds"]
-    ) or (actor.is_admin and not payload["worlds"] and root.world_path.is_file()):
+    ) or (actor.is_admin and not payload["worlds"] and root.has_world()):
         return await _proxy(request)
     return JSONResponse(payload, headers=_NO_STORE)
 
@@ -589,12 +680,12 @@ async def _admin_run(request: Request) -> Response:
     active = await _active(request)
     if active is not None:
         return active
-    world = next((row for row in _admin_records(_root())["worlds"] if row["world_id"] == world_id), None)
+    world = next(iter(_admin_records(_root(), allowed_ids={world_id})["worlds"]), None)
     if world is None:
         raise HTTPException(404, "unknown world")
     status = world["run"]
     saved = world["summary"]
-    if saved is None and world["load_error"] is None and _root().for_world(world_id).world_path.is_file():
+    if saved is None and world["load_error"] is None and _root().for_world(world_id).has_world():
         return await _proxy(request)
     if status["running"]:
         return await _proxy(request)
@@ -635,6 +726,12 @@ def create_app(dist: str | None = None) -> FastAPI:
     # MANTLE_BLOOM_USER_DB_PATH stops startup instead of failing someone's first sign-in.
     users.shared_store()
     app.add_middleware(auth.AuthMiddleware, allow_local=False)
+
+    @app.exception_handler(checkpoint.MetadataUnavailable)
+    async def unavailable_metadata(request: Request, exc: checkpoint.MetadataUnavailable):
+        _logger.warning("hosted: failed to read %s: %s", request.url.path, exc)
+        return JSONResponse({"detail": "service temporarily unavailable"}, status_code=503)
+
     # Bodies are capped here as well as in the worker (#920): a declared oversize is refused
     # before it reaches the worker, and a chunked one stops streaming to it at the cap.
     body_limit.install(app)
@@ -642,7 +739,7 @@ def create_app(dist: str | None = None) -> FastAPI:
     security_headers.install(app)
     app.include_router(auth.router)
     app.include_router(billing.router)
-    app.include_router(class_routes.create_router())
+    app.include_router(class_routes.create_router(email_limits=class_email.EmailLimits()))
     app.add_api_route("/healthz", _health)
     # The schema describes the admin API and waking the worker to build it costs memory, so
     # the schema and its viewers are owner-only (#555 follow-up). Guarded here, not in
@@ -665,6 +762,11 @@ def create_app(dist: str | None = None) -> FastAPI:
     app.add_api_route("/public/lessons/sea-level", _lesson_sea_level)
     app.add_api_route("/public/lessons/river", _lesson_river)
     app.add_api_route("/public/lessons/glacier", _lesson_glacier)
+    app.add_api_route("/public/lessons/floating-crust", _lesson_floating_crust)
+    app.add_api_route("/public/lessons/water", _lesson_water)
+    app.add_api_route("/public/lessons/water/map", _lesson_water_map)
+    app.add_api_route(lesson_ice_sea_route.PATH, _lesson_ice_sea)
+    app.add_api_route("/public/lessons/melting", _lesson_melting)
     app.add_api_route("/public/lessons/rain-shadow", _lesson_rain_shadow)
     app.add_api_route("/public/lessons/rain-shadow/sandbox", _lesson_rain_sandbox)
     app.add_api_route("/public/lessons/glacier/custom", _lesson_glacier_custom, methods=["POST"])

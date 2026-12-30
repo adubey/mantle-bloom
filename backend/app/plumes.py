@@ -18,6 +18,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from . import volcano_sources
 from . import trace
 
 KM3_TO_M3 = 1e9
@@ -426,15 +427,18 @@ def _footprint_share(
     radius_m: float,
     gaussian: bool,
     truncate_radii: float,
-) -> tuple[np.ndarray, np.ndarray, float]:
-    """One plate's share of a stage footprint: (cell mask, kernel weights, norm).
+    world=None,
+) -> tuple[np.ndarray, np.ndarray, float, bool]:
+    """One plate's share of a stage footprint: (cell mask, kernel weights, norm, in_footprint).
 
-    The caller partitions the stage volume across plates by norm, so a footprint
-    straddling a boundary still places its volume exactly once (#579).
+    `in_footprint` is False when no cell lies within `truncate_radii * radius_m` and the
+    helper falls back to parking the share on the plate's single nearest cell (#579, #1316).
+    The caller partitions the stage volume across plates by norm, so a footprint straddling
+    a boundary still places its volume exactly once (#579).
     """
-    from .elevation_lines import PLANET_RADIUS_KM
+    from . import planet
 
-    earth_m = PLANET_RADIUS_KM * 1000.0
+    earth_m = planet.radius_m(world) if world is not None else 6371000.0
     dist = np.arccos(np.clip(unit @ position, -1.0, 1.0)) * earth_m
     mask = dist <= truncate_radii * radius_m
     if not np.any(mask):
@@ -442,22 +446,27 @@ def _footprint_share(
         # nearest cell with a uniform weight so scheduled volume is never lost (#579).
         mask = np.zeros(len(dist), dtype=bool)
         mask[int(np.argmin(dist))] = True
-        return mask, np.ones(1), float(areas[mask].sum())
+        return mask, np.ones(1), float(areas[mask].sum()), False
     weights = _kernel_weights(dist[mask], radius_m, gaussian)
-    return mask, weights, float(np.sum(weights * areas[mask]))
+    return mask, weights, float(np.sum(weights * areas[mask])), True
 
 
 def _deposit_on_plate(
     world, plate, fields: dict, mask: np.ndarray, weights: np.ndarray, norm: float, volume_m3: float, stage: str
-) -> float:
-    """Add this plate's partitioned share; returns the volume placed here.
+) -> tuple[float, np.ndarray]:
+    """Add this plate's partitioned share; returns (volume_placed_m3, positive_thick_mask).
 
     A zero norm (footprint cells whose weights all underflowed far from the
     plume) places nothing -- the caller partitions around such shares (#579).
+    `positive_thick_mask` aligns with the True entries of `mask` and reports
+    positive pre-cap emplacement thickness so capped hotspot centres remain
+    eligible for display-only `volcano_marker` selection (#1316).
 
     Oceanic-coded cells gain Hc; continental-coded cells additionally book the
     added crust as juvenile. Never sets `is_volcano`: plume relief comes from the
     plume's own budget alone (see `volcanism.apply_volcanic_activity`) (#579).
+    Display-only hotspot-tail markers are recorded separately in `volcano_marker`
+    after all plates receive their share (#1316).
 
     Buoyant-crust tracers (issue #581): a head emplaced on oceanic cells stamps
     `plateau_crust_m` plus its age moment and books EMPLACED to the
@@ -470,24 +479,31 @@ def _deposit_on_plate(
     must not misread them); revisit only with an explicit mixed-channel
     apportionment rule.
     """
-    from . import continental_ledger, lithosphere, rheology, terranes
+    from . import continental_ledger, lithosphere, terranes
     from .elevation_lines import ELEV_CHANGE_VOLCANO, effective_is_continental_from_codes
 
     if norm <= 0.0:
-        return 0.0
+        return 0.0, np.zeros(0, dtype=bool)
     thick = volume_m3 * weights / norm
     hc = fields["hc"]
     hm = fields["hm"]
     density = lithosphere.node_crust_density(fields["codes"], plate.crust_type)
     # Incremental shift from THIS deposit only: isostasy is pointwise, so later
     # deposits in the same step each add their own marginal relief (#579).
+    gravity = float(getattr(plate, "surface_gravity_m_s2", lithosphere.GRAVITY_M_S2))
+    max_hc = lithosphere.max_crustal_thickness_m(gravity)
+    max_z = lithosphere.max_elevation_m(gravity)
     hc_pre = hc[mask].copy()
-    hc[mask] = hc_pre + thick
-    shift = lithosphere.isostatic_elevation(hc[mask], hm[mask], density[mask]) - lithosphere.isostatic_elevation(
-        hc_pre, hm[mask], density[mask]
+    hc[mask] = np.minimum(hc_pre + thick, max_hc)
+    shift = lithosphere.isostatic_elevation(
+        hc[mask], hm[mask], density[mask], max_elevation_m=max_z,
+    ) - lithosphere.isostatic_elevation(
+        hc_pre, hm[mask], density[mask], max_elevation_m=max_z,
     )
     elevation = fields["elevation"]
-    elevation[mask] = rheology.clip_elevation_bounds(elevation[mask] + shift)
+    elevation[mask] = np.clip(
+        elevation[mask] + shift, lithosphere.MIN_ELEVATION_M, max_z,
+    )
     fields["reason"][mask] = ELEV_CHANGE_VOLCANO
     continental = effective_is_continental_from_codes(fields["codes"], plate.crust_type == "continental")
     oceanic_cells = mask & ~continental
@@ -506,7 +522,7 @@ def _deposit_on_plate(
         continental_ledger.add_material_thickness(
             world, plate, juvenile, "juvenile_flood_basalt_m3" if stage == "head" else "juvenile_hotspot_m3"
         )
-    return float(np.sum(thick * fields["areas"][mask]))
+    return float(np.sum(thick * fields["areas"][mask])), thick > 0.0
 
 
 def _stage_kernel(plume: MantlePlume, stage: str, oceanic_host: bool) -> tuple[float, bool, float]:
@@ -516,6 +532,83 @@ def _stage_kernel(plume: MantlePlume, stage: str, oceanic_host: bool) -> tuple[f
             return head_kernel_radius_m(head_footprint_area_m2(plume.head_volume_m3)), False, 4.0
         return PLUME_HEAD_RADIUS_KM * 1000.0, True, 4.0
     return PLUME_TAIL_RADIUS_KM * 1000.0 / 2.0, False, 2.0
+
+
+def _collect_tail_candidates(
+    entry: dict,
+    mask: np.ndarray,
+    eligible: np.ndarray,
+    position: np.ndarray,
+    earth_m: float,
+    candidates: list[tuple[float, int, int, dict, int]],
+) -> None:
+    """Append eligible in-footprint tail cells for global nearest-cell selection (#1316)."""
+    if len(eligible) == 0 or not np.any(eligible):
+        return
+    cell_indices = np.flatnonzero(mask)[eligible]
+    dists = np.arccos(np.clip(entry["unit"][cell_indices] @ position, -1.0, 1.0)) * earth_m
+    plate = entry["plate"]
+    plate_id = int(getattr(plate, "plate_id", 0))
+    raw_keys = getattr(plate, "cell_keys", None)
+    if callable(raw_keys):
+        raw_keys = raw_keys()
+    keys = np.asarray(raw_keys, dtype=np.int64) if raw_keys is not None else None
+    for idx, dist_m in zip(cell_indices, dists):
+        node_key = int(keys[idx]) if keys is not None else int(idx)
+        candidates.append((float(dist_m), plate_id, node_key, entry, int(idx)))
+
+
+def _mark_hotspot_tail(candidates: list[tuple[float, int, int, dict, int]]) -> None:
+    """Mark the single globally nearest eligible hotspot-tail cell across plates (#1316)."""
+    if not candidates:
+        return
+    _dist_m, _plate_id, _node_key, entry, cell_idx = min(candidates, key=lambda c: c[:3])
+    # A tail can revisit an existing marker, even one of unknown origin (#1415).
+    if "volcano_sources" not in entry:
+        entry["volcano_sources"] = entry["plate"].collect("volcano_sources")
+        entry["volcano_sources"] = volcano_sources.history(entry)
+    entry["volcano_sources"][cell_idx] |= volcano_sources.TAIL
+    entry["volcano_marker"][cell_idx] = True
+
+
+def _emplace_plume_stages(
+    world,
+    plume: MantlePlume,
+    plates_data: list[dict],
+    position: np.ndarray,
+    oceanic: bool,
+    head_vol: float,
+    tail_vol: float,
+    earth_m: float,
+    result: dict,
+) -> None:
+    """Partition and deposit one plume's head/tail volumes and mark its tail vent (#579, #1316)."""
+    for stage, volume in (("head", head_vol), ("tail", tail_vol)):
+        if volume <= 0.0:
+            continue
+        radius_m, gaussian, truncate = _stage_kernel(plume, stage, oceanic)
+        shares = []
+        total = 0.0
+        for entry in plates_data:
+            mask, weights, norm, in_footprint = _footprint_share(
+                entry["unit"], entry["areas"], position, radius_m, gaussian, truncate, world=world,
+            )
+            shares.append((entry, mask, weights, norm, in_footprint))
+            total += norm
+        if total <= 0.0:
+            continue
+        tail_candidates: list[tuple[float, int, int, dict, int]] = []
+        for entry, mask, weights, norm, in_footprint in shares:
+            got, eligible = _deposit_on_plate(
+                world, entry["plate"], entry, mask, weights, norm, volume * norm / total, stage
+            )
+            result[f"{stage}_volume_m3"] += got
+            if stage == "head":
+                plume.head_remaining_m3 = max(0.0, plume.head_remaining_m3 - got)
+            elif in_footprint and norm > 0.0:
+                _collect_tail_candidates(entry, mask, eligible, position, earth_m, tail_candidates)
+        if stage == "tail":
+            _mark_hotspot_tail(tail_candidates)
 
 
 @trace.traced("Raising mantle plumes", trace.PLATES, user=True)
@@ -532,7 +625,8 @@ def apply(world, years: float) -> dict:
     before this pass, so a fresh head's halo and stress credit land on next
     step's rifting. Harmless at 5 Myr steps against a 20 Myr halo.
     """
-    from .elevation_lines import PLANET_RADIUS_KM, line_spacing_rad
+    from . import planet
+    from .elevation_lines import line_spacing_rad
 
     result = {"new_heads": 0, "new_tails": 0, "head_volume_m3": 0.0, "tail_volume_m3": 0.0, "credited_heads": 0}
     if years <= 0.0 or not (world.plume_multiplier > 0.0) or not world.simulate_plate_movement:
@@ -569,6 +663,7 @@ def apply(world, years: float) -> dict:
                 "heat": plate.collect("plume_heat_myr"),
                 "plateau": plate.collect("plateau_crust_m"),
                 "moment": plate.collect("buoyant_crust_time_m_yr"),
+                "volcano_marker": plate.collect("volcano_marker").copy(),
             }
         )
     for plume in fresh:
@@ -589,7 +684,7 @@ def apply(world, years: float) -> dict:
             # (RFC 0007, #582). Per arrival, not per step: the head's thermal halo
             # persists separately as `plume_heat_myr`.
             _credit_head_arrival(plates_data, continental, host_plate, result)
-    earth_m = PLANET_RADIUS_KM * 1000.0
+    earth_m = planet.radius_m(world)
     for plume in world.mantle_plumes:
         head_vol, tail_vol, active = _stage_volumes(plume, t0_years, t1_years)
         if head_vol <= 0.0 and tail_vol <= 0.0 and not active:
@@ -602,27 +697,7 @@ def apply(world, years: float) -> dict:
         oceanic = plume.oceanic_host is not False
         # Tail-only plumes never refresh heat: weakening follows the head stage's
         # broad radius (RFC 0007), so an 80 Myr tail outlives its thermal halo (#579).
-        for stage, volume in (("head", head_vol), ("tail", tail_vol)):
-            if volume <= 0.0:
-                continue
-            radius_m, gaussian, truncate = _stage_kernel(plume, stage, oceanic)
-            shares = []
-            total = 0.0
-            for entry in plates_data:
-                mask, weights, norm = _footprint_share(
-                    entry["unit"], entry["areas"], position, radius_m, gaussian, truncate
-                )
-                shares.append((entry, mask, weights, norm))
-                total += norm
-            if total <= 0.0:
-                continue
-            for entry, mask, weights, norm in shares:
-                got = _deposit_on_plate(
-                    world, entry["plate"], entry, mask, weights, norm, volume * norm / total, stage
-                )
-                result[f"{stage}_volume_m3"] += got
-                if stage == "head":
-                    plume.head_remaining_m3 = max(0.0, plume.head_remaining_m3 - got)
+        _emplace_plume_stages(world, plume, plates_data, position, oceanic, head_vol, tail_vol, earth_m, result)
         if active:
             top_up = _heat_top_up_myr(plume.born_years, t0_years)
             for entry in plates_data:
@@ -638,6 +713,8 @@ def apply(world, years: float) -> dict:
             plume_heat_myr=heat,
             plateau_crust_m=entry["plateau"],
             buoyant_crust_time_m_yr=entry["moment"],
+            volcano_marker=entry["volcano_marker"],
+            **({"volcano_sources": entry["volcano_sources"]} if "volcano_sources" in entry else {}),
         )
     world.mantle_plumes = [p for p in world.mantle_plumes if p.tail_end_years > t1_years]
     return result

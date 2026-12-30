@@ -8,11 +8,12 @@ import { tessellatedLinesFor, DEFAULT_PERSISTED_TESSELLATED_LINES } from "../src
 import { tessellatedProjector, trueLatLonAt } from "../src/tessellatedPicking";
 import { migratedMapView, VIEW_COOKIE_VERSION } from "../src/viewDefaults";
 
-test("a view cookie from before the default change moves to the tessellated twin once", () => {
+test("a view cookie naming an old 2D map moves to its tessellated view", () => {
   assert.equal(migratedMapView("combined", undefined), "combinedTessellated");
   assert.equal(migratedMapView("elevation", undefined), "elevationTessellated");
+  assert.equal(migratedMapView("biome", undefined), "biomeTessellated");
   assert.equal(migratedMapView("resources", undefined), "resources");
-  assert.equal(migratedMapView("combined", VIEW_COOKIE_VERSION), "combined");
+  assert.equal(migratedMapView("combined", VIEW_COOKIE_VERSION), "combinedTessellated");
 });
 
 test("only the enabled layers are requested and drawn", () => {

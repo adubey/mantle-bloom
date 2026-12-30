@@ -30,6 +30,8 @@ from app.sparse_quad_patch import (
 from app.torque import shift_plates_quasistatic
 from app.world import generate_world
 
+from .quad_fixtures import assert_dated
+
 N = 12
 
 
@@ -234,8 +236,20 @@ def test_pickle_from_a_newer_surface_format_is_rejected():
     state["_surface_format_version"] = QUAD_SURFACE_FORMAT_VERSION + 1
     fresh = PlateWithSparseQuadPatch.__new__(PlateWithSparseQuadPatch)
 
-    with pytest.raises(ValueError, match="format version"):
+    with pytest.raises(persistence.UnsupportedSaveVersionError, match="format version"):
         fresh.__setstate__(state)
+
+
+def test_supported_current_and_legacy_surface_versions_deserialize():
+    from app.sparse_quad_patch import LEGACY_QUAD_SURFACE_FORMAT_VERSIONS
+
+    plate = _cap_plate(0.9)
+    for version in (QUAD_SURFACE_FORMAT_VERSION, *sorted(LEGACY_QUAD_SURFACE_FORMAT_VERSIONS)):
+        state = plate.__getstate__()
+        state["_surface_format_version"] = version
+        fresh = PlateWithSparseQuadPatch.__new__(PlateWithSparseQuadPatch)
+        fresh.__setstate__(state)
+        np.testing.assert_array_equal(fresh.cell_keys, plate.cell_keys)
 
 
 def test_lattice_resolution_tracks_line_spacing():
@@ -378,6 +392,8 @@ def test_coarsen_applies_every_field_policy_and_conserves_extensive_integrals():
         crustal_thickness_m=np.array([10.0, 20.0, 30.0, 40.0]),
         crust_type_code=np.array([2, 1, 2, 1], dtype=np.int8),
         is_volcano=np.array([False, False, True, False]),
+        volcano_marker=np.array([True, True, False, True]),
+        volcano_sources=np.array([1, 2, 0, 0], dtype=np.uint8),
         volcano_active_years_remaining=np.array([1.0, 7.0, 3.0, 2.0]),
         node_created_years=np.array([-1.0, 9.0, 5.0, -1.0]),
     )
@@ -389,8 +405,16 @@ def test_coarsen_applies_every_field_policy_and_conserves_extensive_integrals():
     np.testing.assert_allclose(after, before, rtol=1e-12)
     assert plate.collect("crust_type_code")[0] == 0  # winning plate type stays inherited
     assert plate.collect("is_volcano")[0]
+    assert plate.collect("volcano_marker")[0]
+    assert plate.collect("volcano_sources")[0] == 1 | 2 | 4 | 64
     assert plate.collect("volcano_active_years_remaining")[0] == 7.0
     assert plate.collect("node_created_years")[0] == 5.0
+
+    # Round-trip refine copies Boolean provenance independently of countdowns (#1316).
+    plate.refine_cells(np.array([root]))
+    assert np.all(plate.collect("volcano_marker"))
+    assert np.all(plate.collect("volcano_sources") == 71)
+    assert np.all(plate.collect("volcano_active_years_remaining") == 7.0)
 
 
 def test_coarsening_keeps_the_deepest_channel_and_breach_notch():
@@ -499,7 +523,7 @@ def test_split_partitions_cells_and_fields_without_resampling():
         "continental",
         N,
         keys,
-        fields={"elevation": values},
+        fields={"elevation": values, "volcano_marker": values > 103, "volcano_sources": (values > 103).astype(np.uint8)},
         omega=np.array([1.0, 2.0, 3.0]),
         age_years=9e5,
         internal_stress=4.0,
@@ -509,6 +533,8 @@ def test_split_partitions_cells_and_fields_without_resampling():
 
     assert result is not None
     left, right = result
+    for daughter in result:
+        np.testing.assert_array_equal(daughter.collect("volcano_sources"), daughter.collect("elevation") > 103)
     assert (left.plate_id, right.plate_id) == (7, 12)
     assert (left.age_years, right.age_years) == (0.0, 0.0)
     assert (left.internal_stress, right.internal_stress) == (4.0, 0.0)
@@ -520,6 +546,31 @@ def test_split_partitions_cells_and_fields_without_resampling():
         for key, elevation in zip(daughter.cell_keys, daughter.collect("elevation"))
     }
     assert combined == {int(key): elevation for key, elevation in zip(keys, values)}
+
+
+def test_split_preserves_non_earth_radius_gravity_and_area():
+    keys = pack_cell_keys(np.zeros(8, dtype=int), np.arange(2, 10), np.full(8, 5))
+    radius_m = 2.0 * PLANET_RADIUS_M
+    gravity = 0.5 * 9.81
+    plate = PlateWithSparseQuadPatch(
+        7, np.eye(3), "continental", N, keys,
+        fields={"elevation": np.arange(8, dtype=float) + 100.0},
+        planet_radius_m=radius_m, surface_gravity_m_s2=gravity,
+    )
+    result = plate.split(12, np.array([0.0, 1.0, 0.0]), min_nodes=2)
+    assert result is not None
+    left, right = result
+    for daughter in result:
+        assert daughter.planet_radius_m == radius_m
+        assert daughter.surface_gravity_m_s2 == gravity
+    assert left.node_areas_m2().sum() + right.node_areas_m2().sum() == pytest.approx(
+        plate.node_areas_m2().sum(), rel=1e-12,
+    )
+    assert plate.node_areas_m2().sum() == pytest.approx(
+        4.0 * PlateWithSparseQuadPatch(
+            7, np.eye(3), "continental", N, keys,
+        ).node_areas_m2().sum(), rel=1e-12,
+    )
 
 
 def test_partition_chooses_crust_type_by_exact_cell_area():
@@ -712,3 +763,37 @@ def test_outline_is_stitched_once_per_topology_and_follows_rotation():
     assert not np.allclose(plate.outline_world(), before)
     plate._reset_caches()
     assert plate._local_outline() is not local
+
+
+def test_coarsen_and_refine_carry_the_plateaus_date_with_it():
+    root = int(pack_cell_keys(0, 4, 4))
+    plateau = np.array([4_000.0, 2_000.0, 0.0, 0.0])
+    plate = _plate(
+        child_cell_keys(np.array([root]))[0], crustal_thickness_m=np.full(4, 20_000.0),
+        plateau_crust_m=plateau, buoyant_crust_time_m_yr=plateau * np.array([10e6, 70e6, 0.0, 0.0]),
+    )
+    areas = plate.node_areas_m2()
+    volume, moment = plateau @ areas, plate.collect("buoyant_crust_time_m_yr") @ areas
+    date = moment / volume
+
+    plate.coarsen_cells(np.array([root]))
+    assert_dated(plate, date)
+    plate.refine_cells(np.array([root]))
+    assert_dated(plate, date)
+    assert plate.collect("plateau_crust_m") @ plate.node_areas_m2() == pytest.approx(volume, rel=1e-9)
+
+
+def test_failed_rift_thins_plateau_and_moment_alike():
+    keys = pack_cell_keys(np.zeros(5, dtype=int), np.arange(4, 9), np.full(5, 5))
+    plate = PlateWithSparseQuadPatch(
+        7, np.eye(3), "oceanic", N, keys,
+        fields={
+            "crustal_thickness_m": np.full(5, 30_000.0), "mantle_lithosphere_thickness_m": np.full(5, 60_000.0),
+            "plateau_crust_m": np.full(5, 10_000.0), "buoyant_crust_time_m_yr": np.full(5, 10_000.0 * 40e6),
+        },
+    )
+
+    plate.apply_failed_rift(np.array([0.0, 1.0, 0.0]), spacing_rad=0.1)
+
+    assert np.any(plate.collect("plateau_crust_m") < 10_000.0)
+    assert_dated(plate, 40e6)

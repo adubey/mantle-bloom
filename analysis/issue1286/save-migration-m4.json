@@ -1,0 +1,76 @@
+{
+  "issue": 1286,
+  "backend_identity": {
+    "commit": "01ca6bfd3309b13acc83146c695d134d8a94645d",
+    "dirty_diff_sha256": "c1074f4812ff63928d348c4e7bbfc62fe048b93d7c4006961eb9fe7ccd179d26"
+  },
+  "harness_identity": {
+    "commit": "01ca6bfd3309b13acc83146c695d134d8a94645d",
+    "dirty_diff_sha256": "c1074f4812ff63928d348c4e7bbfc62fe048b93d7c4006961eb9fe7ccd179d26"
+  },
+  "native_extension_sha256": "41ae5fecf76feca6317b960bff4dc51e55aa8c81c26e7bb79b006fa8a49310ab",
+  "verified_modules": [
+    "app.hydroclimate.climate:app/hydroclimate/climate.py",
+    "app.hydroclimate.hydrology:app/hydroclimate/hydrology.py",
+    "app.npz_save:app/npz_save.py",
+    "app.persistence:app/persistence.py",
+    "app.planet:app/planet.py",
+    "app.plates:app/plates.py",
+    "app.world:app/world.py"
+  ],
+  "config": {
+    "seed": 11,
+    "num_plates": 6,
+    "node_density": 0.5,
+    "climate_density": 0.5,
+    "fluid_density": 0.5,
+    "cratons_first": false,
+    "step_1_years": 1000000.0,
+    "step_2_years": 1000000.0
+  },
+  "migration": {
+    "pass": true,
+    "fixtures": {
+      "earth_current": {
+        "loaded": true,
+        "simulate_climate_biomes": true,
+        "availability": "available",
+        "has_cache": true,
+        "forcing_convention": 1,
+        "spectral_gain": 1.0,
+        "ice_contrast": 1.0,
+        "radiative_factor": 1.0,
+        "resolved_ocean_radiative_factor": 1.0,
+        "resolved_ice_melt_gain": 1.0
+      },
+      "star_3000_current": {
+        "loaded": true,
+        "simulate_climate_biomes": true,
+        "availability": "available",
+        "has_cache": true,
+        "forcing_convention": 3,
+        "spectral_gain": 0.9024989100879744,
+        "ice_contrast": 1.25,
+        "radiative_factor": 0.9746791402107252,
+        "resolved_ocean_radiative_factor": 1.002147314817464,
+        "resolved_ice_melt_gain": 1.1752275952170572,
+        "first_load_rebuilds": 1,
+        "prefer_current_rain": true,
+        "resaved_load_rebuilds": 0
+      },
+      "earth_pending": {
+        "loaded": true,
+        "simulate_climate_biomes": true,
+        "availability": "pending",
+        "has_cache": false
+      },
+      "earth_disabled": {
+        "loaded": true,
+        "simulate_climate_biomes": false,
+        "availability": "off",
+        "has_cache": false
+      }
+    }
+  },
+  "pass": true
+}

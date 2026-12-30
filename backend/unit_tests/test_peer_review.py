@@ -19,8 +19,8 @@ spec.loader.exec_module(pr_mod)
 
 
 def test_parse_reviewer_spec_and_aliases():
-    assert pr_mod.parse_reviewer_spec("muse:opus:high") == (
-        "muse",
+    assert pr_mod.parse_reviewer_spec("claude:opus:high") == (
+        "claude",
         "opus",
         "high",
         "window",
@@ -37,6 +37,18 @@ def test_parse_reviewer_spec_and_aliases():
         "default",
         "cli",
     )
+    assert pr_mod.parse_reviewer_spec(
+        "deepseek:deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1214:high", mode="cli"
+    ) == (
+        "deepseek",
+        "deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1214",
+        "high",
+        "cli",
+    )
+    assert pr_mod.parse_reviewer_spec("deepinfra")[0] == "deepseek"
+    assert pr_mod.parse_reviewer_spec("opencode")[0] == "deepseek"
+    assert "muse" not in pr_mod.AGENT_ALIASES and "muse-code" not in pr_mod.AGENT_ALIASES
+    assert all("muse" not in tier for tier in pr_mod.MODEL_TIERS.values())
     with pytest.raises(ValueError, match="Invalid reviewer"):
         pr_mod.parse_reviewer_spec("")
     with pytest.raises(ValueError, match="too many colons"):
@@ -46,11 +58,11 @@ def test_parse_reviewer_spec_and_aliases():
 def test_assign_slots_numbers_duplicate_agents_only():
     distinct = pr_mod.assign_slots(
         [
-            pr_mod.parse_reviewer_spec("muse:opus:high"),
+            pr_mod.parse_reviewer_spec("claude:opus:high"),
             pr_mod.parse_reviewer_spec("codex:gpt-5.4:xhigh"),
         ]
     )
-    assert [s.slot for s in distinct] == ["muse", "codex"]
+    assert [s.slot for s in distinct] == ["claude", "codex"]
 
     repeated = pr_mod.assign_slots(
         [
@@ -84,14 +96,14 @@ def test_local_complete_unblocks_wait(tmp_path):
     pr_mod.create_review_request(
         tmp_path,
         pr=815,
-        reviewer_specs=["muse:opus:high", "codex:gpt-5.4:high"],
+        reviewer_specs=["claude:opus:high", "codex:gpt-5.4:high"],
         author="antigravity",
     )
-    pr_mod.claim_slot(tmp_path, pr=815, target="muse", model="opus-4.7", reasoning="high")
+    pr_mod.claim_slot(tmp_path, pr=815, target="claude", model="opus-4.7", reasoning="high")
     pr_mod.complete_slot(
         tmp_path,
         pr=815,
-        target="muse",
+        target="claude",
         url="https://github.com/adubey/mantle-bloom/pull/815#issuecomment-1",
         summary="Checked conservation and save compatibility; looks sound.",
     )
@@ -129,21 +141,21 @@ def test_github_payload_reconciles_reviews_and_ignores_stale_comments(tmp_path):
     pr_mod.create_review_request(
         tmp_path,
         pr=820,
-        reviewer_specs=["muse:opus:high", "codex:gpt-5.4:high"],
+        reviewer_specs=["claude:opus:high", "codex:gpt-5.4:high"],
         requested_at="2026-11-07T19:00:00Z",
     )
 
     stale_and_partial_payload = {
         "reviews": [
             {
-                "body": "## Peer Review — muse (model: opus, reasoning: high)\nOld pass before push.",
+                "body": "## Peer Review — claude (model: opus, reasoning: high)\nOld pass before push.",
                 "submittedAt": "2026-11-07T18:30:00Z",
                 "url": "https://github.com/adubey/mantle-bloom/pull/820#pullrequestreview-10",
             },
             {
                 "body": (
-                    "## Peer Review — muse (model: opus, reasoning: high)\n"
-                    "<!-- mantle-bloom-peer-review: pr=999 slot=muse agent=muse -->\n"
+                    "## Peer Review — claude (model: opus, reasoning: high)\n"
+                    "<!-- mantle-bloom-peer-review: pr=999 slot=claude agent=claude -->\n"
                     "Copied comment from another PR."
                 ),
                 "submittedAt": "2026-11-07T19:02:00Z",
@@ -151,8 +163,8 @@ def test_github_payload_reconciles_reviews_and_ignores_stale_comments(tmp_path):
             },
             {
                 "body": (
-                    "## Peer Review — muse (model: opus, reasoning: high)\n"
-                    "<!-- mantle-bloom-peer-review: pr=820 slot=muse agent=muse -->\n"
+                    "## Peer Review — claude (model: opus, reasoning: high)\n"
+                    "<!-- mantle-bloom-peer-review: pr=820 slot=claude agent=claude -->\n"
                     "No conservation issues found on the new commit."
                 ),
                 "submittedAt": "2026-11-07T19:05:00Z",
@@ -180,8 +192,8 @@ def test_github_payload_reconciles_reviews_and_ignores_stale_comments(tmp_path):
     )
     assert done.all_completed()
     by_slot = {s.slot: s for s in done.slots}
-    assert by_slot["muse"].review_url.endswith("#pullrequestreview-11")
-    assert by_slot["muse"].summary == "No conservation issues found on the new commit."
+    assert by_slot["claude"].review_url.endswith("#pullrequestreview-11")
+    assert by_slot["claude"].summary == "No conservation issues found on the new commit."
     assert by_slot["codex"].review_url.endswith("#issuecomment-99")
     assert by_slot["codex"].summary == "Checked timestep invariance and bounds; one minor nit."
 
@@ -247,21 +259,6 @@ def test_build_cli_command_passes_model_and_reasoning(tmp_path):
     assert not any(rule.startswith("Bash(python3 bin/peer_review.py") and "complete" not in rule for rule in allow)
     assert {"Bash(gh pr review *)", "Bash(gh pr merge *)", "Bash(gh api *)"} <= set(deny)
 
-    muse_slot = pr_mod.ReviewSlot("muse", "muse", "opus", "high", "cli")
-    muse_cmd = pr_mod.build_cli_command(req, muse_slot, tmp_path)
-    assert muse_cmd[1:9] == [
-        "exec",
-        "--workspace",
-        str(tmp_path),
-        "--model",
-        "opus",
-        "--reasoning-effort",
-        "high",
-        "--trust-workspace",
-    ]
-    assert muse_cmd[9:12] == ["--approval-mode", "never", "--disable-request-user-input"]
-    assert muse_cmd[12] == "--json" and "PR #825" in muse_cmd[13]
-
     agy_slot = pr_mod.ReviewSlot("antigravity", "antigravity", "pro", "high", "cli")
     agy_cmd = pr_mod.build_cli_command(req, agy_slot, tmp_path, (common,))
     assert agy_cmd[1:10] == [
@@ -277,6 +274,27 @@ def test_build_cli_command_passes_model_and_reasoning(tmp_path):
     ]
     assert "PR #825" in agy_cmd[10]
 
+    deepseek_slot = pr_mod.ReviewSlot(
+        "deepseek",
+        "deepseek",
+        "deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1214",
+        "high",
+        "cli",
+    )
+    deepseek_cmd = pr_mod.build_cli_command(req, deepseek_slot, tmp_path)
+    assert deepseek_cmd[1:10] == [
+        "run",
+        "--model",
+        "deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1214#high",
+        "--agent",
+        "build",
+        "--format",
+        "json",
+        "--auto",
+        "--archived",
+    ]
+    assert deepseek_cmd[-1].startswith("=== Peer Review Ticket: PR #825")
+
     unknown_slot = pr_mod.ReviewSlot("other", "other", "default", "default", "cli")
     with pytest.raises(ValueError, match="does not have a headless CLI builder"):
         pr_mod.build_cli_command(req, unknown_slot, tmp_path)
@@ -287,8 +305,8 @@ def test_review_worktree_goes_beside_the_primary_not_inside_git(tmp_path):
     sibling = pr_mod.review_worktree_path(state, 830, "codex")
     assert sibling == tmp_path / "mantle-bloom-review-830-codex"
 
-    scoped = pr_mod.review_worktree_path(state, 830, "muse", tmp_path / "wt")
-    assert scoped == tmp_path / "wt" / "review-830-muse"
+    scoped = pr_mod.review_worktree_path(state, 830, "claude", tmp_path / "wt")
+    assert scoped == tmp_path / "wt" / "review-830-claude"
 
 
 def test_shallow_state_dir_computes_worktree_path_safely(tmp_path):
@@ -316,13 +334,13 @@ def test_iso_timestamp_comparison_with_fractional_seconds(tmp_path):
     pr_mod.create_review_request(
         tmp_path,
         pr=845,
-        reviewer_specs=["muse:opus:high"],
+        reviewer_specs=["claude:opus:high"],
         requested_at="2026-11-08T02:00:00Z",
     )
     payload = {
         "comments": [
             {
-                "body": "## Code review — muse (model: opus, reasoning: high)\nLGTM with subsecond ts",
+                "body": "## Code review — claude (model: opus, reasoning: high)\nLGTM with subsecond ts",
                 "createdAt": "2026-11-08T02:00:00.123Z",
                 "url": "https://github.com/adubey/mantle-bloom/pull/845#comment-1",
             }
@@ -343,12 +361,12 @@ def test_request_guard_prevents_accidental_overwrite(tmp_path):
     pr_mod.create_review_request(tmp_path, pr=850, reviewer_specs=["codex:gpt-5.4:high"])
     pr_mod.claim_slot(tmp_path, pr=850, target="codex")
     with pytest.raises(RuntimeError, match="already exists"):
-        pr_mod.create_review_request(tmp_path, pr=850, reviewer_specs=["muse:opus:high"])
+        pr_mod.create_review_request(tmp_path, pr=850, reviewer_specs=["claude:opus:high"])
     # With force=True it succeeds
     req = pr_mod.create_review_request(
-        tmp_path, pr=850, reviewer_specs=["muse:opus:high"], force=True
+        tmp_path, pr=850, reviewer_specs=["claude:opus:high"], force=True
     )
-    assert req.slots[0].agent == "muse"
+    assert req.slots[0].agent == "claude"
 
 
 def test_request_records_the_prs_own_head_not_the_current_checkouts(monkeypatch):
@@ -385,7 +403,7 @@ def test_cli_end_to_end_workflow(tmp_path, capsys, monkeypatch):
                 "--author",
                 "antigravity",
                 "--reviewer",
-                "muse:opus:high",
+                "claude:opus:high",
                 "--reviewer",
                 "codex:gpt-5.4:high",
                 "--no-spawn",
@@ -398,8 +416,8 @@ def test_cli_end_to_end_workflow(tmp_path, capsys, monkeypatch):
     out = capsys.readouterr().out
     assert "Use the peer-review skill to review PR #829" in out
 
-    assert pr_mod.main([*base, "claim", "--pr", "829", "--slot", "muse"]) == 0
-    assert "## Peer Review — muse" in capsys.readouterr().out
+    assert pr_mod.main([*base, "claim", "--pr", "829", "--slot", "claude"]) == 0
+    assert "## Peer Review — claude" in capsys.readouterr().out
 
     assert (
         pr_mod.main(
@@ -409,9 +427,9 @@ def test_cli_end_to_end_workflow(tmp_path, capsys, monkeypatch):
                 "--pr",
                 "829",
                 "--slot",
-                "muse",
+                "claude",
                 "--summary",
-                "LGTM from muse",
+                "LGTM from claude",
             ]
         )
         == 0
@@ -485,7 +503,7 @@ def _fake_git(monkeypatch, dirty: bool = False, heads=("6bda6906",)):
 
 def test_a_new_review_tree_is_made_at_the_prs_fetched_head(tmp_path, monkeypatch):
     calls = _fake_git(monkeypatch)
-    wt = tmp_path / "mantle-bloom-review-950-muse"
+    wt = tmp_path / "mantle-bloom-review-950-claude"
     assert pr_mod.prepare_review_tree(950, wt) is True
     assert calls == [
         ["git", "fetch", "origin", "+pull/950/head:refs/remotes/origin/pr/950"],
@@ -495,7 +513,7 @@ def test_a_new_review_tree_is_made_at_the_prs_fetched_head(tmp_path, monkeypatch
 
 
 def test_an_existing_review_tree_moves_to_the_new_head_and_a_changed_one_is_refused(tmp_path, monkeypatch):
-    wt = tmp_path / "mantle-bloom-review-950-muse"
+    wt = tmp_path / "mantle-bloom-review-950-claude"
     wt.mkdir()
     calls = _fake_git(monkeypatch)
     assert pr_mod.prepare_review_tree(950, wt) is False  # a second round: not handed over at the old commit
@@ -522,31 +540,47 @@ def test_model_tier_resolution_and_review_brief_comment_only(tmp_path):
     std_req = pr_mod.create_review_request(
         tmp_path,
         pr=960,
-        reviewer_specs=["gemini", "codex", "claude", "muse"],
+        reviewer_specs=["gemini", "codex", "claude", "deepseek"],
         default_model="standard",
     )
     assert {s.agent: s.model for s in std_req.slots} == {
         "antigravity": "gemini-4-hydrogen-medium",
         "codex": "gpt-6-luna",
-        "claude": "sonnet",
-        "muse": "muse-wonder-1.0",
+        "claude": "claude-sonnet-5-6",
+        "deepseek": "deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1214",
     }
 
     adv_req = pr_mod.create_review_request(
         tmp_path,
         pr=961,
-        reviewer_specs=["gemini:advanced", "codex:advanced", "claude:advanced", "muse:advanced"],
+        reviewer_specs=[
+            "gemini:advanced",
+            "codex:advanced",
+            "claude:advanced",
+            "deepseek:advanced",
+        ],
     )
     assert {s.agent: s.model for s in adv_req.slots} == {
         "antigravity": "gemini-4-neon-high",
-        "codex": "gpt-6.2-sol",
-        "claude": "opus",
-        "muse": "muse-wonder-1.0",
+        "codex": "gpt-6.3-astra",
+        "claude": "claude-opus-5-6",
+        "deepseek": "deepinfra/deepseek-ai/DeepSeek-V4-Pro-0813",
     }
 
     brief = pr_mod.format_review_brief(std_req, std_req.slots[0])
     assert "gh pr comment 960" in brief
     assert "do NOT use `gh pr review`" in brief
+
+
+def test_code_and_eval_briefs_ask_the_reviewer_to_classify_blocking_findings(tmp_path):
+    req = pr_mod.create_review_request(tmp_path, pr=962, reviewer_specs=["codex"], default_model="standard")
+    for focus in ("code", "eval"):
+        req.focus = focus
+        brief = pr_mod.format_review_brief(req, req.slots[0])
+        assert "`[blocking]` or `[non-blocking]`" in brief and "**Verdict: Request changes**" in brief
+    for focus in ("plan", "issue", "rfc"):
+        req.focus = focus
+        assert "[blocking]" not in pr_mod.format_review_brief(req, req.slots[0])
 
 
 def test_legacy_state_loads_with_defaults():
@@ -824,16 +858,39 @@ def test_eval_focus_brief_cancel_and_doctor(tmp_path):
     class OkProc:
         returncode, stdout, stderr = 0, "ok", ""
 
-    ok, lines = pr_mod.run_doctor(
-        tmp_path,
-        which_fn=lambda name: f"/usr/local/bin/{name}" if name in ("claude", "codex") else name,
-        run_fn=lambda *_a, **_k: OkProc(),
+    class ModelsProc:
+        returncode, stderr = 0, ""
+        stdout = "\n".join(pr_mod.DEEPSEEK_TIER_MODELS) + "\n"
+
+    def fake_run(cmd, **_kwargs):
+        if cmd[-1] == "models" and cmd[0].endswith("opencode"):
+            return ModelsProc()
+        return OkProc()
+
+    which = lambda name: (
+        f"/usr/local/bin/{name}" if name in ("claude", "codex", "opencode") else name
     )
+    ok, lines = pr_mod.run_doctor(tmp_path, which_fn=which, run_fn=fake_run)
     report = "\n".join(lines)
     assert ok is True
     assert "claude: ok (/usr/local/bin/claude)" in report
+    assert "deepseek: ok (/usr/local/bin/opencode)" in report
+    assert "DeepSeek/DeepInfra models: ok (2 configured models available)" in report
     assert "GitHub CLI (host context): ok" in report
     assert "untested" in report
+
+    class MissingModelsProc:
+        returncode, stdout, stderr = 0, "deepinfra/other-model\n", ""
+
+    def missing_model_run(cmd, **_kwargs):
+        if cmd[-1] == "models" and cmd[0].endswith("opencode"):
+            return MissingModelsProc()
+        return OkProc()
+
+    ok, lines = pr_mod.run_doctor(tmp_path, which_fn=which, run_fn=missing_model_run)
+    report = "\n".join(lines)
+    assert ok is False
+    assert "DeepSeek/DeepInfra models: FAILED (missing" in report
 
 
 def test_claude_output_dir_outside_git_and_double_slash_rule(tmp_path, monkeypatch):
@@ -975,7 +1032,7 @@ def test_partial_spawn_failure_fails_remaining_cli_slots_and_cleanup(tmp_path, m
             "--reviewer",
             "codex",
             "--reviewer",
-            "muse",
+            "deepseek",
         ]
     )
     assert rc == 1

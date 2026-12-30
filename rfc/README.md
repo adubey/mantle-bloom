@@ -13,10 +13,10 @@ Withdrawn RFCs are archived in [abandoned/](abandoned/).
 | RFC | Title | Status |
 |---|---|---|
 | [0001](0001-merge-cap-craton-loss.md) | Plate merges must not destroy cratons | Accepted |
-| [0002](0002-craton-trench-attrition.md) | Cratons resist sinking: margin-dependent attrition and collision sinks | Draft |
+| [0002](abandoned/0002-craton-trench-attrition.md) | Cratons resist sinking: margin-dependent attrition and collision sinks | Withdrawn (owner decision) |
 | [0003](abandoned/0003-rifting-around-cratons.md) | Rifts go around cratons | Withdrawn (superseded by 0009, 0010) |
 | [0004](abandoned/0004-proto-cratons.md) | Proto-cratons: restarting craton formation | Withdrawn (superseded by 0009) |
-| [0005](0005-continental-recycling-balance.md) | Balance continental recycling at trenches | Draft |
+| [0005](abandoned/0005-continental-recycling-balance.md) | Balance continental recycling at trenches | Withdrawn (owner decision) |
 | [0006](0006-intra-oceanic-arcs.md) | Intra-oceanic arcs: new continent from the ocean | Draft |
 | [0007](0007-mantle-plumes-and-plateaus.md) | Mantle plumes: oceanic plateaus, flood basalts and hotspot tracks | Accepted |
 | [0008](0008-craton-collision-jamming.md) | Cratons jam collisions: braking and fusion | Accepted |
@@ -26,14 +26,17 @@ Withdrawn RFCs are archived in [abandoned/](abandoned/).
 | [0012](0012-physics-first-simulation.md) | Physics-first simulation | Implemented |
 | [0014](abandoned/0014-lake-water-volume-and-freezing.md) | Lakes conserve their water: in-step fill-spill-merge, seasonal freezing and water-surface temperature (abandoned) | Withdrawn (owner decision; original G7 criterion unmet, G8 incomplete) |
 | [0015](0015-frozen-water-in-physical-units.md) | Frozen water in physical units: glacier mass balance, ice flow and meltwater, freezing lakes and rivers, ocean ice and polar snow | Implemented (2026-11-27) |
-| [0016](0016-effective-land-water-store.md) | Land water: a root-zone store, groundwater loss and exchange, and a river inventory | Accepted (revised 2026-12-09 to generalize the scope after #1208; revised 2026-11-27 after RFC 0015 was implemented; revised 2026-11-01 to bound G0 and G1 to liquid land water until RFC 0015 completes; revised 2026-11-01 to permit the interim ledger implementation while G0 remains blocked; revised 2026-10-31 after G0 full-precipitation ledger blocked) |
-| [0018](0018-plates-split-along-weak-open-paths.md) | Plates split along weak paths that are pulling apart | Accepted (revised 2026-11-14: rift lines placed by whole-plate pull replace cell-by-cell damage bands after #894; revised 2026-11-14: damage bands replace the eigensolve candidate search after #848 and #876; gates are D0–D3. Earlier revision 2026-11-09) |
+| [0016](abandoned/0016-effective-land-water-store.md) | Land water: a root-zone store, groundwater loss and exchange, and a river inventory | Withdrawn (2026-12-25; owner decision after #1285 / PRs #1293, #1294) |
+| [0018](0018-plates-split-along-weak-open-paths.md) | Plates split along weak paths that are pulling apart | Accepted (revised 2026-12-27 for rift validation under slab-driven flow) |
 | [0019](abandoned/0019-conservative-atmospheric-moisture.md) | Conserve atmospheric moisture in diagnostic rain and transport | Withdrawn (superseded by 0022) |
 | [0020](0020-ux-telemetry-and-experiments.md) | Logging & Experimentation | Draft |
-| [0021](0021-plate-force-calibration.md) | Plates are driven by their slabs: correct and calibrate the plate forces and the rifting knobs together | Accepted, paused: requires revision (owner, 2026-11-22; see [#995](https://github.com/adubey/mantle-bloom/issues/995) and [#998](https://github.com/adubey/mantle-bloom/issues/998)) |
+| [0021](abandoned/0021-plate-force-calibration.md) | Plates are driven by their slabs: correct and calibrate the plate forces and the rifting knobs together | Withdrawn (2026-12-27, superseded by 0023) |
 | [0022](0022-annual-climate-wind-and-lfpm.md) | Climatological Geostrophic-Ekman wind and Linear Feedback Precipitation Model | Accepted (revised 2026-11-30 for owner MVP acceptance of G3; revised 2026-11-30 for the G3 polar cohort criterion; revised 2026-11-30 after the G3 held-out evaluation; revised 2026-11-30 for the G3 mountain-transect scorecard; revised 2026-11-30 for the coarse two-solstice MVP; revised 2026-11-30 for HEALPix climate transport; revised 2026-11-30 for HEALPix G1; revised 2026-11-29 for Rust-first MVP plan and wind/solver fallbacks) |
-| [0023](0023-slabs-and-persistent-boundaries.md) | Plates are pulled by slabs that exist: persistent boundaries, slab ribbons and slab-driven flow | Accepted (2026-12-06; [#1172](https://github.com/adubey/mantle-bloom/issues/1172)) |
-| [0024](0024-edge-river-channels.md) | Rivers live on edges: one framework for river channels, breach notches and lake rims | Draft |
+| [0023](0023-slabs-and-persistent-boundaries.md) | Plates are pulled by slabs that exist: persistent boundaries, slab ribbons and slab-driven flow | Accepted (revised 2026-12-18 after #1180 G2 failure and #1261 unified boundaries; accepted 2026-12-06; [#1172](https://github.com/adubey/mantle-bloom/issues/1172)) |
+| [0024](0024-edge-river-channels.md) | Lake & River — outlets, drainage and sediment | Draft |
+| [0025](0025-planet-parameters.md) | Non-Earth planet parameters: size, atmosphere, water, star, wobble, moons, day and year | Accepted (2026-12-20; [#1283](https://github.com/adubey/mantle-bloom/issues/1283)) |
+| [0026](0026-craton-strength-and-inventory.md) | Craton strength, inventory and formation | Draft |
+| [0027](0027-plate-interface-resistance.md) | Where fast plates lose mechanical energy | Draft |
 
 
 RFCs 0001–0007 come from one investigation: a 19.2 Gyr run (seed 456862899) that lost
@@ -49,23 +52,26 @@ The RFCs are numbered by how directly they act on that loss, not by priority. Th
 refreshed implementation order (subject to each RFC's acceptance and diagnosis gates):
 1. 0001's merge-placement diagnosis and selected fix first. Frequent mergers make
    `delaminated_m3` a leading craton sink on the new baseline; #395 and #403 attribute
-   that account to fusions. Run 0005's broadened sink-ranking measurement alongside it:
-   continental collision-placement loss can rival deep subduction
-   ([#408](https://github.com/adubey/mantle-bloom/issues/408)).
-2. 0002 after resolving attrition contact ownership
-   ([#405](https://github.com/adubey/mantle-bloom/issues/405)).
-3. 0009's gates. G1 (done, #426) found a mosaic inside today's plates doesn't give rifts a
+   that account to fusions.
+2. 0009's gates. G1 (done, #426) found a mosaic inside today's plates doesn't give rifts a
    way around, so 0009 now generates cratons first and places plates around them. G3 (#472)
    initially selected RFC 0010's static minimum cut with a resistance fallback, but #480's
    routing diagnostics missed the per-seed target. RFC 0010's local-scale evidence phase is
    closed as Gate 3a in #487. Gate 3b (#699) now owns the plate-scale, geological-duration rift
    closure and evaluation; implementation issues follow those results. RFCs 0009 and 0010 replace 0003, whose cut steering
    couldn't avoid cratons (PR #418), and 0004.
-4. 0006 and 0007, after separating their proposed production from existing elevation-driven
+3. 0006 and 0007, after separating their proposed production from existing elevation-driven
    continental resets ([#406](https://github.com/adubey/mantle-bloom/issues/406),
    [#407](https://github.com/adubey/mantle-bloom/issues/407)). They share `terranes.py`
    (docking, buoyant-crust tracers and ledger),
    which whichever lands first builds. RFC 0010's plume weakening also depends on 0007.
+
+RFC 0002 (margin-dependent trench attrition) was withdrawn on 2026-12-24; its fault-conservation
+fix is [#1312](https://github.com/adubey/mantle-bloom/issues/1312).
+
+RFC 0005 (continental recycling balance at trenches) was withdrawn on 2026-12-25 on the owner's
+decision; its open tracking/diagnosis issues ([#408](https://github.com/adubey/mantle-bloom/issues/408),
+[#412](https://github.com/adubey/mantle-bloom/issues/412)) were closed as not planned.
 
 RFC 0008 came later, from the same craton work. Its gate can run at any time. Its fusion
 lands with or after 0001's merge placement, since it makes craton-bearing merges more
@@ -86,22 +92,19 @@ replacing its force-and-damage route. Earlier, it was revised to reject a static
 damage-driven local cuts that may link into rift segments; see
 [`analysis/issue480/`](../analysis/issue480/README.md).
 
-RFC 0018 is accepted for diagnosis gates to replace the great-circle split choice. Its
-2026-11-14 revisions propose rift strain stored in each cell. Each plate's forces place one rift
-line across the section carrying the largest pull, along the cheapest path through the rock's
-strength. A rift grows along the line from its weakest point, thins and softens it, and the plate
-splits when the intact remainder fails (#894 showed that straining cells one by one follows the
-weakest rock and spreads). This replaces the earlier graph cut, whose measured implementations and exact
-shortcuts stayed far above the runtime gate (#848) and whose validity checks measured geometry rather than load (#876).
+RFC 0018's rift lines shipped in [#950](https://github.com/adubey/mantle-bloom/pull/950).
+The viewer selects them for fresh worlds. RFC 0018 owns calibration under RFC 0023's
+slab forces. Start with [#969](https://github.com/adubey/mantle-bloom/issues/969) at 1 and
+0.5 Myr, then compare the development settings and freeze before held-out realism and
+runtime checks. Great-circle splitting remains the paired control.
 It draws on RFC 0010's failed minimum-cut, detected-route and damage work (#487, #699), and on
 #770's finding that weaker pseudo-suture route cost alone did not reduce tiny breakups. RFC 0010 was withdrawn on 2026-12-04 on the owner's
 decision, ahead of this RFC's gates settling; RFC 0018 owns the rift question now. Tracking issue: [#797](https://github.com/adubey/mantle-bloom/issues/797).
 
-RFC 0021 corrects the plate-driving force forms #942 found misformed (ridge push from the water load only,
-sunk-slab drag on all tangential motion, slab pull from an age-independent column, a speed-dependent
-subduction gate), then calibrates those forces, RFC 0008's brake and RFC 0018's rift knobs together. It
-depends on RFC 0018's rift-line method (#950) and moves its calibration. Tracking issue:
-[#957](https://github.com/adubey/mantle-bloom/issues/957).
+[RFC 0021](abandoned/0021-plate-force-calibration.md#outcome) was withdrawn on 2026-12-27.
+Its speed ratio could not distinguish plates driven by slabs. RFC 0023 supersedes its force
+calibration and initial slab proposal. RFC 0018 retains the rift targets and timestep checks.
+The [tracking issue](https://github.com/adubey/mantle-bloom/issues/957) records the gate results.
 
 RFC 0022 proposes a Rust-first unified 4-season Geostrophic-Ekman surface wind solver coupled to a two-component
 2D spherical finite-volume Linear Feedback Precipitation Model (LFPM) with tiered wind, solver, pattern, and
@@ -112,14 +115,20 @@ G3 failure ([#898](https://github.com/adubey/mantle-bloom/issues/898),
 [#1054](https://github.com/adubey/mantle-bloom/issues/1054)). RFC 0019 was withdrawn on
 2026-11-29, on the project owner's decision, following RFC 0022's acceptance.
 
-RFC 0023 gives the model's slabs a physical existence, in three separately shippable phases. Phase 1 adds persistent
-contact fronts that remember how much plate has actually been consumed on each side of each trench. Only a side that
-has consumed plate pulls, and its pull ramps in over the first 250 km consumed. New worlds start with slabs at a concentrated set of trenches, and a fading exogenous warm-up pressure
-stands in for the flow those slabs would drive. Each trench also records what went down, its slab ribbon, which is kept
-in saves. Phase 2 gives the ribbon a dip, pull from its real depth, detachment and the arc's position. Phase
-3 drives mantle flow from the slab inventory, replacing the random convection centres and #998's ×4. It comes from the
+RFC 0023 gives the model's slabs a physical existence and wires them into plate forces and mantle convection. After
+persistent boundaries and slab save tables landed ([#1174](https://github.com/adubey/mantle-bloom/issues/1174),
+[#1261](https://github.com/adubey/mantle-bloom/issues/1261)) and standalone Phase 1 pull tuning failed Gate G2 under
+static ×4 random flow ([#1180](https://github.com/adubey/mantle-bloom/issues/1180)), the 2026-12-18 revision stages the
+remaining work in three steps: Stage 1 builds unconditional passive 3-D slabs (Gate S1a: one-sided ribbons with frozen
+per-segment dips, persisted jam history, detachment, 660 km transfer, lower-mantle sinking/assimilation, and
+configurable initial seeding for new worlds) and renders them in a depth-zoomable (`350–2,890 km`) cutaway side view
+(Gate S1b); Stage 2 wires slabs into direct ribbon pull, slab-driven mantle convection, and optional ribbon arcs behind
+independent knobs (Gates S2a & S2b); Stage 3 calibrates pull, convection, and initial seeding jointly with pass/fail
+attribution controls (Gate S3) before enabling by default. It comes from the
 [#1170](https://github.com/adubey/mantle-bloom/issues/1170) exploration, absorbs #1134, and is the slab-driven flow
-alternative that RFC 0021 deferred.
+alternative that superseded RFC 0021. [PR #1278](https://github.com/adubey/mantle-bloom/pull/1278)
+enabled direct pull and slab-driven flow for new worlds. [#1172](https://github.com/adubey/mantle-bloom/issues/1172)
+tracks remaining acceptance work.
 
 ## Writing and reviewing
 
