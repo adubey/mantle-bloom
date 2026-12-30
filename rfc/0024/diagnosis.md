@@ -65,7 +65,9 @@ no-fill comparison would give the proposed channels credit for work already ship
 **Timing and destination.** In [the routing study](https://github.com/adubey/mantle-bloom/issues/935#issuecomment-8086068041)
 12.57 million km² of lost ocean access drained to two pits while integrated export went **up** 0.24%.
 In [the clock sweep](../../analysis/issue811/README.md) hour-scale discharge spikes followed storage
-loss. Today's solver already tracks lake overflow in m³ and integrates reach storage. It also divides
+loss. That study explicitly found no such spike at 100 kyr. Restrict the
+timing claim to short steps unless the production comparison below shows
+a material consequence. Today's solver already tracks lake overflow in m³ and integrates reach storage. It also divides
 overflow by the outer interval before computing velocity, the optional incision march and a second
 reservoir pass. Multiplying back by time recovers volume but cannot recover event timing.
 In [#856](https://github.com/adubey/mantle-bloom/issues/856), drops at calls 3, 6 and 8 survived different warm-ups on seed 1789257378.
@@ -82,7 +84,8 @@ seed 204924154, step 10, while cohort B closed to rounding. Before comparing any
 variant, record the old and G2 definitions side by side on that seed and the seven
 development controls, at 10 and 100 kyr to 1 Myr. Reconcile terminal lake silt,
 knob transfers and roundoff by pathway. Track unexplained control residuals
-as a separate budget investigation at acceptance. Stages 1–2 use the paired
+under **Reconcile the #1285 live rock residual** at acceptance. Audit
+both fluxes and final clipped inventories using G2. Stages 1–2 use the paired
 G2 test. Absolute closure is required before Stage 3. Charge no baseline
 repair to a variant.
 
@@ -97,13 +100,69 @@ edits. Measure how many could remain adjacent for 1 Myr, by writer and
 relative displacement divided by initial spacing (<0.5, 0.5–1, >1). Publish
 the survival ceiling before interpreting G6.
 
-Estimate G3 background divergence with control against itself and against
+Estimate G3 and G4 background divergence with control against itself and against
 the same control with a single +1 μm perturbation to the lowest stable-key
 interior land elevation at initialization. Keep material and forcing fixed
 and document this synthetic height adjustment. Run the same scorer on both
 schedules for all seven development seeds. Publish all fourteen perturbed
-scores. If the 95th percentile of absolute scores reaches the proposed 25%
+net scores and corresponding differences in lake-share regrowth. If the 95th percentile of absolute net scores reaches the proposed 25%
 threshold, treat G3 as inconclusive and revisit the metric before selection.
+
+Use the same perturbation for each G7 metric on coupled controls, including
+the 1 Myr cumulative exports and erosion, time-mean areas and relief.
+Compute the 95th percentile absolute paired fractional difference per metric
+and schedule over the seven development seeds. Freeze those noise estimates
+before comparing variants. Keep time series and endpoint results separately.
+
+### Timing and surge
+
+On the seven development worlds cross native versus 1a routing with native
+versus zero surge, using identical forcing and both schedules. Include the
+short-step captures below. The native `LAKE_BREACH_EROSION_COEFFICIENT`
+is 4,000 mm/yr per connected wet cell at the sink and again at a distinct
+rim. Over the reference 62.5 km square this is about 495 m³/s equivalent
+per cell at each injection. It is an erosion calibration, never a water
+source. Track each injection, its downstream footprint, outlet demand
+before and after material limits and total applied river volume. Estimate
+the surge share by recomputing with only the surge zeroed at identical
+opening state. Report transit losses and the timing × surge interaction.
+
+At fixed volume, concentrating discharge reduces square-root work.
+Removing the surge can further reduce erosion and leave more area wet.
+Measure changes in receiver, release time, storage, loss, W, actual erosion
+and wet area separately. Verify the 1a time correction against a refined
+event reference. Report whether the timing-only arm changes any production
+metric beyond G7 noise. If neither schedule shows an effect, claim only
+the demonstrated short-step benefit. Retain the surge in 1a. For 1c
+compare removal on managed paths to the matching surge-on arm using the
+same predeclared candidate paths and also report the global knockout.
+Require G7 and a reduction in median absolute outlet work error against
+the refined **physical** hydrograph on both schedules. A pass establishes
+agreement with that law only. It does not establish real outburst erosion.
+Keep the surge and defer 3b if the comparison fails.
+
+### Power screen
+
+Before building 3b or committing to generated-world incision, evaluate the proposed law on the actual time-varying
+controlling edges in the seven development traces. Use a disposable offline
+calculation with 10 and 100 kyr schedules. For each G3 spilling body derive
+from connected hypsometry the sill drop needed to remove 25% of its final
+wet area at fixed bed. Include competing passes. Integrate available
+power over its observed spilling intervals, including changing slope,
+cover, strength and base, assuming no refill by sediment. Report achievable
+drop, required drop and their ratio. Mark unreachable targets as failures.
+Trace each body by overlap, counting lost lineage as zero projected gain.
+
+At the resulting sill heights estimate the area that could drain, capping
+each saving by its control area. Show the area share with ratio ≥1 and
+aggregate projected saving divided by C. This deliberately optimistic
+screen omits off-footprint penalties. Require positive projected savings
+in ≥6/7 and a median ≥25% on **both** schedules before proceeding to 3b.
+Repeat with the maximum G4b history for context only. If the screen fails,
+skip 3b, G4a and G4b. Continue testing 3a and persistence alone. Never
+retune the local coefficient to force the screen through. Show native
+whole-column and proposed local rock volumes at the same rate, since the
+inherited coefficient was calibrated on column totals.
 
 ### Geometry and receivers
 
@@ -124,9 +183,8 @@ branch, breaking ties by reach ID. Require a unique land cell there and no
 competing reference mouth within two spacings of the outlet. Exclude basins
 used in historical work, tuning or named river tests. Publish versioned IDs,
 point coordinates, mapping, spacing and exclusions. Sort basins by SHA-256
-of UTF-8 `0024/<terminal HYRIV_ID>` (decimal, no padding), alternating fixed
-then moving sets. Mask entire reserved drainage areas from selection maps,
-aggregate metrics and tuning. Freeze both sets before development. On the
+of UTF-8 `0024/<terminal HYRIV_ID>` (decimal, no padding), cycling through fixed, moving-without-incision and moving-with-incision sets. Mask entire reserved drainage areas from selection maps,
+aggregate metrics and tuning. Freeze all three sets before development. On the
 moving Earth follow the original source and outlet land cells by lineage.
 A lost or ambiguous endpoint counts as a miss for both the relevant map and
 its reported coverage. Require at least 20 eligible drainages per set and
@@ -150,7 +208,10 @@ documented independence or defer validation. Evaluate each set once.
    evolving-terrain replication separate. Stage 3 restores all feedbacks.
    Score denser HydroRIVERS inputs separately. Use [HydroLAKES](https://www.hydrosheds.org/products/hydrolakes)
    polygons and pour points and [HydroRIVERS](https://www.hydrosheds.org/products/hydrorivers)
-   terminal identities and modeled discharge as references.
+   terminal identities and modeled discharge as references. Fix 26 mouth
+   matches before running the arms. Use [HydroRIVERS v1.0, p. 5](https://data.hydrosheds.org/file/technical-documentation/HydroRIVERS_TechDoc_v10.pdf#page=5)
+   `UPLAND_SKM` for connected upstream area at the reach pour point. Exclude
+   nested closed drainage. Track location and coastal ambiguity separately.
 2. On the [four pinned saves](https://github.com/adubey/mantle-bloom/issues/935#issuecomment-8083209442),
    freeze geography, sea level, channels and weather. Cross current versus fitted strictly
    downhill receivers with unchanged versus lowered passes. Use 1 + 9 + 90 years and
@@ -168,7 +229,7 @@ documented independence or defer validation. Evaluate each set once.
    diagnose connectivity before considering paired ports. Freeze selection before
    any validation scores. If both fail to reduce area, stop Earth rollout. Drop
    physical redirection from R1 if changing receivers alone reduces the Amazon's
-   absolute log discharge error by <10% or introduces cycles.
+   absolute log upstream-area error by <10% or introduces cycles.
 
 ### Regrowth and terrain provenance
 
@@ -179,7 +240,7 @@ sea-level update. Cross fill on/off with saved-notch clamp on/off, keeping bypas
 fixed during stepping. Measure full-lake rain, catchment runoff, evaporation, carve demand
 and actual overflow separately. Compare the generation gate with the in-step budget.
 If most added area is newly created pits, prioritize the responsible writer. If existing
-spilling outlets close or never progress, test G4. If net supply changes explain a rise
+spilling outlets close or never progress, run the power screen. If net supply changes explain a rise
 at fixed passes, test the climate partition separately.
 
 Replay the year-zero Earth case from load through 20 kyr at 10 and 5 kyr. Log cell lineage,

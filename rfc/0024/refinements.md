@@ -37,7 +37,12 @@ rebound and refill. Instrument those terms, marine spread, source returns and co
 leveling separately. Scaling removal to what was placed can leave net erosion
 unchanged if rejected material previously returned to the source. Test an actual
 change of destination. Keep the existing marine share of 0.5 and trace the ±45 m
-coastal leveling band separately. Before lifting rock, reserve the capacity that
+coastal leveling band separately. Compute provisional `cap_room_vol` before
+both marine spreading and coastal leveling, subtracting other committed
+loads. Reserve in native execution order across the two passes. Recheck
+the combined reservations at final cap carry and reduce source removal if
+necessary. Test a shared last sink with only half the requested room.
+Before lifting rock, reserve the capacity that
 `erosion._spread_marine_sediment` can use on connected, lower ocean neighbors under
 the existing distance and column limits. Redirect the otherwise returned share to
 unused eligible capacity, respecting other donors' reservations. A −1,500 m floor
@@ -68,6 +73,22 @@ length L (m) and effective width wₛ (m) use area Pₛ = wₛ L, intersected wi
 actual land. Apportion the strip by overlap across cells without duplication.
 Use Pₛ for the represented area below. Cell area A converts accepted volume
 to column mean only. Non-river hillslope supply enters once as Bₕ (m³/yr).
+**Bare detachment calibration.** Native demand is a cell-mean rate.
+Direct substitution into a 60 km² corridor inside a 4,000 km² cell would
+retain just 1.5% of native volume. Use an independently frozen reference
+width W₀ = A₀/L₀, where A₀ is the model reference area (62.5 km square)
+and L₀ = 62.5 km. Define R = R_native × W₀/wₛ on ordinary reaches,
+with R_native evaluated at the same physical slope, discharge and channel
+state before cover and strength. This is a proposed calibration to preserve
+native gross volume per unit **reference** length. It gives a factor 62.5
+for a 1 km corridor. Never recompute W₀ from actual grid area. A uniform
+bare segment thus supplies R_native W₀ L before caps at any resolution.
+Match native total on the reference fixture, then compare the same physical
+length across both grids. Matching every grid's native cell totals would
+violate that constraint. Report departures from native, exposure, cap hits
+and local depths on both grids. Repeat at half and twice W₀ on development
+data. Defer R3 if the conclusion depends on that calibration.
+
 For corridor cover H (m), water Q (m³/yr), incoming solid load J (m³/yr)
 and local bare demand R (m/yr) use
 
@@ -84,10 +105,15 @@ For a fully shielded, uniform reach with Bₕ = 0, J = Q Eₛ/V gives
 outgoing = J and D = Eₛ at any length. Use stable exponential differences.
 At x = 0 pass all load. At Q = 0 suppress detachment and settle arriving
 material locally. Apply the G2 cover and provenance partition to the corridor.
-Where a managed sill overlaps, subdivide the strip. On its part use only
-the G2 accepted volume with the same active area for exchange, pass that
-load onward once beyond the sill and reconcile actual settlement to G2.
-No second detachment there. Keep the reach budget separate from other land.
+Where a managed sill overlaps, split the full transport reach at the
+interface. In the controlling half remove the area of the G2 strip from
+ordinary detachment. Use only its accepted G2 load, injected downstream
+of the sill. The remaining width in that half and the entire receiving
+half use R3. Integrate settling over the wetted corridor of each part
+once, including the managed area if wet. Allocate its actual deposition
+to G2 infill once. The two half-lengths sum to L. Keep a fixture with
+labeled sill load, no duplicate upstream settling and the same total
+area under segmentation.
 
 Using A V / Q in the old well-mixed proposal gives about 11%, 51% and 77%
 retention for 4,000 km², V = 1 m/yr and Q = 1,000, 120 and 38 m³/s respectively.
@@ -100,7 +126,12 @@ speed or the gorge width. Report the distribution weighted by transported
 mass and by reach at both densities before tuning.
 
 Convert each accepted corridor depth to mean thickness by Pₛ/A.
-Co-solve cover and its continental component implicitly in downstream order.
+Co-solve cover and its continental component by implicit midpoint in
+downstream order. Re-evaluate exposure, entrainment and deposition at
+the midpoint, splitting at stock exhaustion. Compare one step to two
+half steps and halve until flux and cover agree within 0.1% (1 mm
+height floor). Include 5 R Δt ≫ H* and smooth shielding through H*.
+On failed convergence reject the trial and retain native transport.
 Use the same transfer fractions for each provenance class, mixing cover by
 available volume and preserving substrate origin. Include other cover inputs,
 consolidation, glacial stripping, rain and seismic demand in the same update.
@@ -112,7 +143,7 @@ and marine spread. Define `is_river_depositing` for geology by positive net
 aggradation D > Eᵣ + Eₛ on river-sized reaches. Require no riparian boost on
 a bare incising canyon with zero upstream or lateral supply.
 
-Test bare detachment against protected control before deposition, shielded
+Test bare detachment against protected reference-scale control before deposition, shielded
 bed, rising load through zero net deposition and tagged stock exhaustion. On real
 two-dimensional meshes at densities 2 and 4 (cell area growing with the
 square of spacing) trace the same corridor and split the same length with identical Q, initial cover mass,
