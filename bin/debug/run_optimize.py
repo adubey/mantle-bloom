@@ -88,19 +88,23 @@ def load_trunks(args: argparse.Namespace, controls: Controls, out_dir: Path) -> 
 
 
 def run_arms(payloads: list[dict], cache: EvaluationCache, out: Path, workers: int) -> list[dict]:
-    """Submit uncached arms, record every outcome, return one record per arm."""
-    pending = [p for p in payloads if not cache.lookup(p["key"])[0]]
-    records = []
-    for payload in payloads:
+    """Log fresh arms as they finish and return all records in payload order."""
+    # optimize_gp groups contiguous seed arms by proposal, including cache hits (#1459).
+    records: dict[int, dict] = {}
+    pending = []
+    for i, payload in enumerate(payloads):
         found, value = cache.lookup(payload["key"])
         if found:
-            records.append({"cached": True, "objective_value": value, **payload_meta(payload)})
+            records[i] = {"cached": True, "objective_value": value, **payload_meta(payload)}
+        else:
+            pending.append(i)
     if pending:
         out.parent.mkdir(parents=True, exist_ok=True)
         with ProcessPoolExecutor(mp_context=get_context("spawn"), max_workers=workers) as pool:
-            futures = {pool.submit(evaluate_arm_job, p): p for p in pending}
+            futures = {pool.submit(evaluate_arm_job, payloads[i]): i for i in pending}
             for future in as_completed(futures):
-                payload = futures[future]
+                i = futures[future]
+                payload = payloads[i]
                 try:
                     record = future.result()
                 except Exception as exc:  # noqa: BLE001 -- keep the batch alive past one bad arm
@@ -108,8 +112,8 @@ def run_arms(payloads: list[dict], cache: EvaluationCache, out: Path, workers: i
                 cache.store(payload["key"], record.get("objective_value"))
                 with out.open("a") as handle:
                     handle.write(json.dumps(_jsonable(record)) + "\n")
-                records.append(record)
-    return records
+                records[i] = record
+    return [records[i] for i in range(len(payloads))]
 
 
 def payload_meta(payload: dict) -> dict:
