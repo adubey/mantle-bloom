@@ -68,6 +68,7 @@ RUST_PATH_GROUP = re.compile(r"\b(?:crate|super)::\{([^;]*)\}")
 # Files outside backend/ that a test exercises without importing them.
 EXTRA_TEST_DEPENDENCIES = {
     REPO_ROOT / "bin" / "b2_saves.py": TESTS_DIR / "test_b2_saves.py",
+    REPO_ROOT / "bin" / "lesson_earth_history": TESTS_DIR / "test_earth_inputs.py",
     REPO_ROOT / "bin" / "lesson_earth_inputs.json": TESTS_DIR / "test_earth_inputs.py",
     REPO_ROOT / "bin" / "debug" / "lesson_earth_inputs.py": TESTS_DIR / "test_earth_inputs.py",
     REPO_ROOT / "bin" / "check_import_boundaries.py": TESTS_DIR / "test_list_affected_tests.py",
@@ -354,8 +355,8 @@ def main() -> int:  # noqa: C901
             elif mod := module_name(f):
                 changed_modules.add(mod)
     for f in changed:
-        if f in EXTRA_TEST_DEPENDENCIES:
-            extra_tests.add(EXTRA_TEST_DEPENDENCIES[f])
+        if test := EXTRA_TEST_DEPENDENCIES.get(f) or EXTRA_TEST_DEPENDENCIES.get(f.parent):
+            extra_tests.add(test)
         elif APP_DIR in f.parents:
             if mod := module_name(f):
                 changed_modules.add(mod)

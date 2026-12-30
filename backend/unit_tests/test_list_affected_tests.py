@@ -612,3 +612,13 @@ def test_a_checker_edit_selects_its_test(boundary_repo):
     with (boundary_repo / "bin" / BOUNDARY_SCRIPT.name).open("a") as script:
         script.write("\n# edited\n")
     assert _affected(_run(boundary_repo)) == {"unit_tests/test_list_affected_tests.py"}
+
+
+def test_deleted_earth_history_selects_registry_checks(fake_repo):
+    history = fake_repo / "bin/lesson_earth_history/example.json"
+    _write(history, "{}")
+    _write(fake_repo / "backend/unit_tests/test_earth_inputs.py", "def test_x(): pass\n")
+    _git(fake_repo, "add", "-A")
+    _git(fake_repo, "commit", "-q", "-m", "add history")
+    history.unlink()
+    assert _affected(_run(fake_repo)) == {"unit_tests/test_earth_inputs.py"}

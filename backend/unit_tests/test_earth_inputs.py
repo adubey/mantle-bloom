@@ -148,3 +148,75 @@ def test_missing_or_incompatible_preparation_never_reaches_a_scenario(tmp_path, 
         regen.regenerate(["earth"], tmp_path, tmp_path, tmp_path, tmp_path,
                          lambda *_: pytest.fail("ran a scenario"), public_dir=tmp_path)
     assert target.read_text() == "published"
+
+
+def test_water_rejects_wrong_save_before_build_and_before_stamping(tmp_path, monkeypatch):
+    import build_water_lesson as water
+
+    version = earth.registry()[0]["earth"]
+    path = tmp_path / earth.SETTLED
+    path.write_bytes(b"another planet")
+    monkeypatch.setattr(sys, "argv", ["builder", "--build", "--planet", "earth", "--earth-version", version,
+                                      "--save", str(path), "--out", str(tmp_path / "data.json")])
+    monkeypatch.setattr(water, "build", lambda *_: pytest.fail("started water build"))
+    with pytest.raises(ValueError, match="wrong settled Earth"):
+        water.main()
+    data = {"source": {"sha256": earth.digest(path.read_bytes())}}
+    with pytest.raises(ValueError, match="wrong settled Earth"):
+        water._bind_earth(data, version)
+
+
+@pytest.mark.parametrize("wrong_history", [True, False])
+def test_ice_rejects_mixed_inputs_before_loading(tmp_path, monkeypatch, wrong_history):
+    import build_ice_sea_lesson as ice
+
+    pins, versions = earth.registry()
+    version = pins["ice-sea"]
+    raw, settled, history = (tmp_path / name for name in (earth.RAW, earth.SETTLED, earth.HISTORY))
+    history.write_bytes(earth.history_bytes(versions[version]) + (b" " if wrong_history else b""))
+    raw.write_bytes(b"other raw")
+    settled.write_bytes(b"other settlement")
+    monkeypatch.setattr(ice.persistence, "load_world_bytes", lambda *_: pytest.fail("loaded unverified world"))
+    with pytest.raises(ValueError, match="mismatched Earth history" if wrong_history else "checksums"):
+        ice.build(raw, settled, history, version)
+
+
+def test_prepare_registers_reusable_files_without_changing_pins(tmp_path, monkeypatch):
+    import subprocess
+
+    import build_earth_save as builder
+
+    original = earth.MANIFEST.read_bytes()
+    raw, settled = _save(), _save() + b"settled"
+    pins, existing = earth.registry()
+    report = dict(json.loads(earth.history_bytes(existing[pins["earth"]])),
+                  source_sha256=earth.digest(raw), settled_sha256=earth.digest(settled))
+
+    def generate(command, *, check):
+        assert check
+        out = command[command.index("--out") + 1]
+        if command[1].name == "build_earth_save.py":
+            for url in (builder.ETOPO_BED_URL, builder.ETOPO_SURFACE_URL):
+                (command[command.index("--cache-dir") + 1] / Path(url).name).write_bytes(b"grid")
+            out.write_bytes(raw)
+        else:
+            assert command[1].name == "settle_water_world.py"
+            assert command[command.index("--save") + 1].read_bytes() == raw
+            command[command.index("--history") + 1].write_text(json.dumps(report))
+            out.write_bytes(settled)
+
+    monkeypatch.setattr(subprocess, "check_output", lambda *a, **kw: "1" * 40)
+    monkeypatch.setattr(subprocess, "run", generate)
+    earth.prepare(tmp_path)
+    assert earth.MANIFEST.read_bytes() == original
+    versions = json.loads((tmp_path / "registration.json").read_bytes())
+    version, = versions
+    monkeypatch.setattr(earth, "MANIFEST", tmp_path / "manifest.json")
+    earth.MANIFEST.write_text(json.dumps({"pins": dict.fromkeys(earth.TARGETS, version), "versions": versions}))
+    entry = earth.registry()[1][version]
+    monkeypatch.setattr(earth, "_download", lambda *_: pytest.fail("missing proposed object"))
+    assert earth.cached(entry["raw"], tmp_path).read_bytes() == raw
+    assert earth.cached(entry["settled"], tmp_path).read_bytes() == settled
+    monkeypatch.setattr(earth, "HISTORIES", tmp_path)
+    (tmp_path / earth.HISTORY).rename(tmp_path / (entry["settled"]["sha256"][:12] + ".json"))
+    assert json.loads(earth.history_bytes(entry)) == report

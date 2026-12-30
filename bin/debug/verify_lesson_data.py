@@ -108,7 +108,7 @@ def verify(name: str, save_path: Path, record: bool) -> int:
         raise ValueError(f"wrong save for {name}, expected {dataset['source']['save_name']} and its recorded checksum")
     current = lesson.engine_input_fingerprint(ROOT)
     if lesson is lesson_ice_sea and dataset["fingerprints"]["engine_input"] != current:
-        raise ValueError("stale ice-sea data, regenerate from ETOPO")
+        raise ValueError("stale ice-sea data, rebuild from the pinned Earth with regenerate_lesson_worlds.py --only ice-sea")
     with tempfile.TemporaryDirectory() as directory:
         _load_native(Path(directory))
         if not _compare(lesson, path, dataset, save):

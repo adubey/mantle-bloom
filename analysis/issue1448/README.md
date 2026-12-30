@@ -103,3 +103,9 @@ The original approved save (`dcb9b9d384ce`) still reproduced the selected sites,
 picture and measurements. The only change to that lesson compared with
 `5fb70432` is its successful verification record. This does not fix regeneration
 from the melting seed. The release harness continues to require that check.
+
+An independent `--only melting` run on unmodified main at `5fb70432`
+failed at the same step. Of 27 candidates, 23 were too close to a plate
+boundary, three lacked relief on both sides and one was off ocean crust.
+This is a recurrence of the failure described in
+[#1466](https://github.com/adubey/mantle-bloom/issues/1466) on a different seed.

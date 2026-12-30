@@ -209,6 +209,9 @@ def follow_up(planets: list[str], saves: Path) -> str:
     lines = ["Done. Left to do:"]
     for target, version in selection(planets).items():
         lines.append(f"  {target} inputs: {saves / target / version}")
+    for target, name in ((MELTING, MELTING_SAVE), ("made_up", SETTLED_SAVES["made_up"])):
+        if target in planets:
+            lines.append(f'  after approval, archive with bin/b2_saves.py push "{saves / name}" --note "lesson worlds rebuilt"')
     if SEA_LEVEL in planets:
         lines.append(f"  verify and deploy {earth.RAW} (docs/hosting.md)")
     tests = ["unit_tests/test_lesson_melting.py"] if MELTING in planets else []

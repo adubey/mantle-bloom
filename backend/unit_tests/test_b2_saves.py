@@ -787,3 +787,12 @@ def test_retention_protects_versions_even_without_notes_or_active_pins(monkeypat
     earth.MANIFEST.write_text("invalid")
     with pytest.raises(ValueError):
         b2.prune_remote_candidates(remotes, set(), NOW, 30)
+
+
+def test_named_delete_refuses_every_registered_earth_before_connecting(monkeypatch):
+    from argparse import Namespace
+
+    monkeypatch.setattr(b2, "client_for", lambda _: pytest.fail("contacted B2"))
+    for name in b2._lesson_objects():
+        with pytest.raises(SystemExit, match="reviewed lesson version"):
+            b2.cmd_delete_remote(None, Namespace(name=name, yes=True))

@@ -78,6 +78,9 @@ A prepared lesson is still the model's own result, and it keeps these limits:
   planet and rebuilds the melting lesson against its approved sites.
 - **Release checks the engine inputs.** Each water dataset tracks the files in `lesson_water.FINGERPRINT_MANIFEST`.
   A changed fingerprint requires independent verification or a rebuild for each affected planet.
+  This fingerprint covers the scenario engine. It excludes the preparation command
+  `settle_water_world.py`. If that script changes, explicitly rebuild `--only made_up`
+  to apply the new preparation. The Earth pin retains its historical settlement.
   The manifest is held to the files a scenario run executes and the ones the hydroclimate modules import. It does
   not watch a constant that no scenario calls in a module only the world-loading files import, nor library or
   toolchain versions: `--verify` is a manual check (run it after a numpy, scipy or Rust toolchain upgrade), and it
@@ -323,6 +326,10 @@ the same commit.
    revert that commit and repeat the checks. If scenario code has changed,
    build a trial with the old ID on the new checkout before restoring the pin.
    Sea-level also needs the [manual provisioning step](hosting.md#lesson-worlds).
+
+For made-up water and melting, keep the generated saves for later verification.
+After approval, archive them under distinct names with `bin/b2_saves.py push`.
+Match the full SHA-256 before replaying an archive, even when the filename matches.
 
 ## Verify or rebuild a prepared lesson
 
