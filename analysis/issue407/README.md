@@ -1,4 +1,4 @@
-# RFC 0007 gate: source attribution on the stripped baseline (#407)
+# RFC 0007 gate: source attribution on default worlds (#407)
 
 Diagnosis for [RFC 0007](../rfc/0007-mantle-plumes-and-plateaus.md)'s source-attribution
 gate, shared with [#406](https://github.com/adubey/mantle-bloom/issues/406). Status:
@@ -24,7 +24,11 @@ HEAD, so the JSON always describes an unmodified model. Every tap wraps a functi
 records, delegates, and is restored afterwards; taps never mutate world state, so a
 tapped run steps identically to an untapped one.
 
-## Stripping procedure and controls (shared with #406)
+## Procedure and controls
+
+**Correction (#406):** this file called these runs a "stripped baseline". They were not:
+they are default worlds that start with their continents and cratons. The stripped runs are in
+[analysis/issue406](../issue406/README.md).
 
 Default `world.generate_world(seed)`, cratons on, every other argument default, no
 control overrides — the same inputs as `compare_cratons.run_job(seed, "on", ...)` in
@@ -49,7 +53,7 @@ Two taps attribute every melt reset and every continental-ledger booking:
 
 ## Findings
 
-**1. The reset route never fires on the stripped baseline.** Across 3 seeds × 500 Myr
+**1. The reset route never fires on default worlds.** Across 3 seeds × 500 Myr
 (12,500+ erupt calls, 53,000+ melting nodes), zero melting nodes were oceanic-coded
 with prior elevation above sea level and recoded continental, and the melt-site
 juvenile bookings that use the post-recode classification (`deform_columns:909`,
@@ -79,8 +83,9 @@ Gross `juvenile_additions_m3` totals 736/742/780 M km³ per seed; the ledger clo
 each checkpoint with balance error under ~1% of cumulative gross bookings (seed 7:
 −6.9 M km³ at 500 Myr). Gross arc production dominates; net continental area is
 roughly steady (seed 7: 236→199 M km²; seed 11: 151→145; seed 2024: 123→138) —
-no regrowth attributable to resets, which contributed nothing. This baseline serves
-#406's stripped-world question with the same numbers.
+no regrowth attributable to resets, which contributed nothing. It does not answer
+#406's stripped-world question. The [stripped runs](../issue406/README.md) also never
+fired the reset route, so this gate's reset result holds there too.
 
 **4. Breakup background for the plume-stress comparator.** Splits per 500 Myr:
 26 (seed 7), 28 (seed 11), 36 (seed 2024); failed rifts 25/24/26 (cumulative event
@@ -108,7 +113,7 @@ comparable to the ~1.1 km³/yr Cenozoic accretion budget.
 
 - No oceanic plateau, flood basalt, hotspot track, or weakening exists yet; gross
   emplacement, docking, and conversion are all unmeasured by construction.
-- The zero-recode result is for the stripped baseline (default generation, cratons
+- The zero-recode result is for default worlds (default generation, cratons
   on, 500 Myr). Longer runs, other steps, or other densities could in principle find
   an exposed melt-through; the taps above detect it exactly if it happens.
 - Cratons were on: the result does not separate craton-suppressed continental

@@ -1,27 +1,32 @@
 #!/usr/bin/env python3
-"""Caller-attributed juvenile accounting on a stripped current-main baseline (issue #407).
+"""Caller-attributed juvenile accounting on default or stripped worlds (issues #406, #407).
 
-Diagnosis only for RFC 0007's source-attribution gate: it measures how much of the
-booked continental juvenile flows through the existing elevation-driven melt-reset
-route (`lithosphere_plate._erupt_melted_nodes` recoding by prior elevation, then
-juvenile booked on the recoded host) versus every other booking caller. It shares
-the stripped baseline with #406: default `world.generate_world(seed)`, cratons on,
-no control overrides, 5 Myr steps, 100 Myr checkpoints. It does not implement plume
-physics and changes no model code: every tap wraps a function, records, delegates,
-and is restored afterwards.
+Diagnosis only, for the source-attribution gates of RFC 0006 and RFC 0007: it measures how
+much of the booked continental juvenile flows through the existing elevation-driven
+melt-reset route (`lithosphere_plate._erupt_melted_nodes` recoding by prior elevation,
+then juvenile booked on the recoded host) versus every other booking caller. It changes no
+model code: every tap wraps a function, records, delegates, and is restored afterwards.
+
+Without `--strip` the worlds are default `world.generate_world(seed)` (#407's runs, which
+were not stripped despite their save names then). With `--strip` (#406) every plate and
+cell starts oceanic, with an oceanic column and no continental material or cratons; see
+`strip_continents`. Both use 5 Myr steps, 100 Myr checkpoints and no control overrides.
 
 Usage:
-    backend/.venv/bin/python bin/debug/attribute_reset_sources.py \\
-        --out analysis/issue407/attribution.json --save-dir /tmp/mantle-bloom-issue407
-    backend/.venv/bin/python bin/debug/attribute_reset_sources.py --probe-only
+    backend/.venv/bin/python bin/debug/attribute_reset_sources.py --strip \\
+        --out analysis/issue406/stripped.json --save-dir /tmp/mantle-bloom-issue406
+    backend/.venv/bin/python bin/debug/attribute_reset_sources.py --probe-only \\
+        --out /tmp/probe.json --save-dir /tmp/probe-saves
 
 One world runs at a time (replays are RAM-heavy). Saves stay outside Git; only the
-compact JSON and analysis/issue407/README.md are reviewed.
+compact JSON and the analysis README are reviewed.
 """
 
 from __future__ import annotations
 
 import argparse
+import contextlib
+import functools
 import hashlib
 import inspect
 import json
@@ -42,10 +47,13 @@ from app import continental_ledger  # noqa: E402
 from app import elevation_lines  # noqa: E402
 from app import lithosphere_plate  # noqa: E402
 from app import merge_split  # noqa: E402
+from app import terrain_noise  # noqa: E402
+from app import world as world_mod  # noqa: E402
 from app import persistence  # noqa: E402
 from app import quad_tectonics  # noqa: E402
 from app import rheology  # noqa: E402
 from app.elevation_lines import effective_is_continental_from_codes  # noqa: E402
+from app.surface_fields import BELT_UNMARKED_YEARS, CRATON_UNFORMED_YEARS  # noqa: E402
 from app import lithosphere  # noqa: E402
 
 SCRIPT_NAME = Path(__file__).name
@@ -65,6 +73,86 @@ def _caller_tag(skip_modules: tuple[str, ...]) -> str:
     return "unknown"
 
 
+def strip_continents(plates: list, seed: int) -> None:
+    """Make freshly generated plates an all-ocean world, in place.
+
+    Every plate and cell becomes oceanic. Every column is replaced, continental or not (the
+    initial bathymetry pass grades the ocean side of each margin), by the oceanic reference
+    column plus generation's own ocean-floor noise amplitude. Continental material is zero.
+    """
+    ocean_relief = terrain_noise.OceanicRelief(np.random.default_rng((seed, 406)))
+    for plate in plates:
+        points = plate.all_points_and_elevation()[0]
+        count = len(points)
+        plate._crust_type = "oceanic"
+        if not count:
+            continue
+        hc = (lithosphere.REFERENCE_HC_OCEANIC_M
+              + lithosphere_plate._HC_NOISE_AMPLITUDE_OCEANIC_M * ocean_relief.sample(points))
+        plate.set_fields_on_plate(
+            crustal_thickness_m=hc,
+            mantle_lithosphere_thickness_m=np.full(count, lithosphere.REFERENCE_HM_OCEANIC_M),
+            crust_type_code=np.full(count, elevation_lines.CRUST_TYPE_OCEANIC, dtype=np.int8),
+            continental_material_m=np.zeros(count),
+            # A cratons-first layout has already seeded its cores and belts.
+            craton_crust_m=np.zeros(count),
+            craton_formed_years=np.full(count, CRATON_UNFORMED_YEARS),
+            belt_formed_years=np.full(count, BELT_UNMARKED_YEARS),
+            stable_continental_myr=np.zeros(count),
+        )
+        lithosphere.sync_plate_elevation(plate)
+
+
+@contextlib.contextmanager
+def stripped_generation():
+    """Route `generate_world(seed)` through `strip_continents`, before the mantle fit, rock
+    ages, water budget and ledgers see the plates. Synthetic relief is off, since it draws
+    belts from the continental layout."""
+    original_plates = world_mod.generate_plates
+    original_world = world_mod.generate_world
+
+    def plates(seed, *args, **kwargs):
+        built = original_plates(seed, *args, **kwargs)
+        strip_continents(built, seed)
+        return built
+
+    world_mod.generate_plates = plates
+    world_mod.generate_world = functools.partial(original_world, synthetic_relief=False)
+    try:
+        yield
+    finally:
+        world_mod.generate_plates = original_plates
+        world_mod.generate_world = original_world
+
+
+def continent_state(world) -> dict:
+    """Continental footprint and relief extremes, thin continental columns included."""
+    spacing = elevation_lines.line_spacing_rad(world.node_density)
+    area = total = exposed_area = 0.0
+    continental_plates = 0
+    max_elevation = -np.inf
+    for plate in world.plates:
+        if not plate.node_count():
+            continue
+        areas = plate.accounting_areas_m2(spacing)
+        elevation = plate.collect("elevation")
+        coded = effective_is_continental_from_codes(
+            plate.collect("crust_type_code"), plate.crust_type == "continental"
+        )
+        continental_plates += plate.crust_type == "continental"
+        area += float(areas[coded].sum())
+        total += float(areas.sum())
+        exposed_area += float(areas[elevation > 0.0].sum())
+        max_elevation = max(max_elevation, float(elevation.max()))
+    return {
+        "continental_coded_area_km2": area / 1e6,
+        "continental_plates": continental_plates,
+        "area_above_datum_fraction": exposed_area / total,
+        "max_elevation_m": max_elevation,
+        "sea_level_m": float(world.sea_level_m),
+    }
+
+
 class AttributionTaps:
     """Read-only wrappers around ledger bookings and melt resets."""
 
@@ -79,6 +167,8 @@ class AttributionTaps:
         self.reset_volume_estimate_basis: str = ""
         self.prior_elev_m: list[float] = []
         self.prior_code_counts: dict[str, int] = defaultdict(int)
+        self.max_melt_prior_elev_m: float = -np.inf
+        self.exposed_melt_nodes: int = 0
         self._original_record = continental_ledger.record
         self._original_erupt = lithosphere_plate._erupt_melted_nodes
 
@@ -129,6 +219,8 @@ class AttributionTaps:
         post_eff = effective_is_continental_from_codes(np.asarray(post_codes), pre["plate_cont"])
         recoded = ~pre_eff & post_eff
         self.melt_nodes += int(len(pre_eff))
+        self.max_melt_prior_elev_m = max(self.max_melt_prior_elev_m, float(pre["elev"].max()))
+        self.exposed_melt_nodes += int(np.sum(pre["elev"] > 0.0))
         exposed = recoded & (pre["elev"] > 0.0)
         self.recoded_exposed += int(np.sum(exposed))
         thick = np.maximum(post_hc - pre["hc"], 0.0)[exposed]
@@ -253,7 +345,7 @@ def run_self_test() -> dict:
         taps.uninstall()
 
 
-def _measure(seed: int, years: float, every: float, step: float, save_dir: Path) -> dict:
+def _measure(seed: int, years: float, every: float, step: float, save_dir: Path, strip: bool) -> dict:
     taps = AttributionTaps()
     original_snapshot = compare_cratons._snapshot
     captured: dict = {}
@@ -261,6 +353,7 @@ def _measure(seed: int, years: float, every: float, step: float, save_dir: Path)
     def snapshot(world, events):
         captured["world"] = world
         base = original_snapshot(world, events)
+        base.update(continent_state(world))
         base["continental_material_ledger"] = continental_ledger.inventories(world)
         base["juvenile_by_caller_m3"] = {
             f"{tag} :: {account}": volume for (tag, account), volume in taps.caller_volumes_m3.items()
@@ -279,10 +372,11 @@ def _measure(seed: int, years: float, every: float, step: float, save_dir: Path)
     taps.install()
     try:
         t0 = time.time()
-        rows = compare_cratons.run_job(seed, "on", years, every, step, {})
+        with stripped_generation() if strip else contextlib.nullcontext():
+            rows = compare_cratons.run_job(seed, "on", years, every, step, {})
         world = captured["world"]
         save_dir.mkdir(parents=True, exist_ok=True)
-        save = save_dir / f"seed{seed}-stripped-407.mbworld"
+        save = save_dir / f"seed{seed}-{'stripped' if strip else 'default'}.mbworld"
         data = persistence.save_world_bytes(world)
         save.write_bytes(data)
         return {
@@ -303,6 +397,8 @@ def _measure(seed: int, years: float, every: float, step: float, save_dir: Path)
                 "estimate_basis": taps.reset_volume_estimate_basis,
                 "prior_code_of_reset_nodes": dict(taps.prior_code_counts),
                 "prior_elev_sample_m": taps.prior_elev_m[:50],
+                "max_melt_prior_elev_m": taps.max_melt_prior_elev_m if taps.melt_nodes else None,
+                "melt_nodes_above_datum": taps.exposed_melt_nodes,
             },
             "ledger_history": ledger_history.summarize(world.stats_history),
             "save_bytes": len(data),
@@ -321,6 +417,7 @@ def main() -> None:
     parser.add_argument("--step", type=float, default=5e6)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--save-dir", type=Path, required=True)
+    parser.add_argument("--strip", action="store_true", help="start all-ocean (#406)")
     parser.add_argument("--probe-only", action="store_true")
     parser.add_argument("--self-test-only", action="store_true")
     args = parser.parse_args()
@@ -342,7 +439,12 @@ def main() -> None:
         "baseline_commit": commit,
         "python": platform.python_version(),
         "constraints_sha256": hashlib.sha256((root / "backend/constraints.txt").read_bytes()).hexdigest(),
-        "generation": "world.generate_world(seed), cratons on, all other arguments default; no control overrides",
+        "generation": (
+            "world.generate_world(seed, synthetic_relief=False) with plates stripped by strip_continents; "
+            "no control overrides"
+            if args.strip
+            else "world.generate_world(seed), cratons on, all other arguments default; no control overrides"
+        ),
         "step_years": args.step,
         "every_years": args.every,
         "years": args.years,
@@ -353,7 +455,7 @@ def main() -> None:
     }
     if not args.probe_only:
         for seed in map(int, args.seeds.split(",")):
-            result["runs"].append(_measure(seed, args.years, args.every, args.step, args.save_dir))
+            result["runs"].append(_measure(seed, args.years, args.every, args.step, args.save_dir, args.strip))
             args.out.parent.mkdir(parents=True, exist_ok=True)
             args.out.write_text(json.dumps(result, indent=1) + "\n")
     else:

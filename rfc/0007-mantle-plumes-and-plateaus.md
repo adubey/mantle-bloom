@@ -684,7 +684,10 @@ emplacement or plateau docking.
       bookings separately). Report the latter separately;
       aggregate juvenile growth does not establish plume emplacement or docking.
   **Result (2026-10-25, [analysis/issue407](../analysis/issue407/README.md), PR #576):**
-  on the stripped baseline (seeds 7/11/2024, 500 Myr, density 1, `8ed179f`), zero
+  on default worlds (seeds 7/11/2024, 500 Myr, density 1, `8ed179f`; first reported as a
+  stripped baseline, which they were not, see
+  [analysis/issue406](../analysis/issue406/README.md), whose stripped runs also never
+  fired the reset route), zero
   oceanic-coded columns with prior elevation above sea level melted through and recoded
   continental in 12,633 `_erupt_melted_nodes` calls (53,078 melting nodes) across all
   three paths, and the post-recode melt-site juvenile bookings were exactly 0 m³ on
