@@ -293,26 +293,32 @@ impl Slice {
         was != now
     }
 
-    fn first_visit(
-        &mut self,
-        next: &[usize],
-        depth: &[f64],
-        losses: &[Vec<f64>; 2],
-        digest: &Bound<'_, PyAny>,
-    ) -> PyResult<bool> {
+    // A previously routed source can export only after this exact handoff
+    // completed and the current owner still spills (#731, #794).
+    fn check_handoff(
+        &self,
+        source: usize,
+        leaf: usize,
+        owner: Option<usize>,
+        target: i64,
+    ) -> Result<(), String> {
+        if self.completed.contains(&(source, leaf)) && owner.is_some_and(|i| self.spilling[i]) {
+            Ok(())
+        } else {
+            Err(format!(
+                "Lake flush left an unconsumed cycle owner at node {target}"
+            ))
+        }
+    }
+
+    fn seen_before(&mut self, next: &[usize], columns: Vec<u8>) -> bool {
         let mut held: Vec<_> = self
             .held
             .iter()
             .map(|h| (h.leaf, h.volume.to_bits()))
             .collect();
         held.sort_unstable();
-        // Only a topology change without water in flight needs the repeat
-        // guard. Store the same compact column digest as the reference (#905).
-        let array = |a: &[f64]| PyArray1::from_slice(digest.py(), a);
-        let columns = digest
-            .call1((array(depth), array(&losses[0]), array(&losses[1])))?
-            .extract()?;
-        Ok(self.seen.insert(State {
+        !self.seen.insert(State {
             next: next.to_vec(),
             refreshed: self.refreshed.clone(),
             columns,
@@ -321,8 +327,21 @@ impl Slice {
             pending: self.pending.clone(),
             completed: self.completed.clone(),
             routed: self.routed.clone(),
-        }))
+        })
     }
+}
+
+// Only a topology change without water in flight needs the repeat guard.
+// Use the same compact column digest as the reference (#905).
+fn column_digest(
+    depth: &[f64],
+    losses: &[Vec<f64>; 2],
+    digest: &Bound<'_, PyAny>,
+) -> PyResult<Vec<u8>> {
+    let array = |a: &[f64]| PyArray1::from_slice(digest.py(), a);
+    digest
+        .call1((array(depth), array(&losses[0]), array(&losses[1])))?
+        .extract()
 }
 
 impl LakeSettler {
@@ -462,13 +481,9 @@ impl LakeSettler {
             let source = flow.ancestor(held.sender, held.receiver);
             let mut target = flow.outlet(&self.bodies, source);
             if let Some(leaf) = self.leaf(target) {
-                if !self.bodies[source].members.contains(&target)
-                    && !(s.completed.contains(&(source, leaf))
-                        && self.owners[leaf].is_some_and(|owner| s.spilling[owner]))
-                {
-                    return Err(PyRuntimeError::new_err(format!(
-                        "Lake flush left an unconsumed cycle owner at node {target}"
-                    )));
+                if !self.bodies[source].members.contains(&target) {
+                    s.check_handoff(source, leaf, self.owners[leaf], target)
+                        .map_err(PyRuntimeError::new_err)?;
                 }
             } else if target as usize >= self.elevation.len() {
                 target = self.bodies[flow.leaves[held.leaf]].sink;
@@ -572,10 +587,9 @@ impl LakeSettler {
             if changed && s.deferred.is_empty() {
                 // Match #1473's `not _first_visit`: a new topology with no
                 // pending water settles before reapplying child caps (#1474).
-                let first =
-                    s.first_visit(&next, depth, &self.water.as_ref().unwrap().losses, digest)?;
-                changed = !first;
-                repeated |= !first;
+                let columns = column_digest(depth, &self.water.as_ref().unwrap().losses, digest)?;
+                changed = s.seen_before(&next, columns);
+                repeated |= changed;
             }
             if !changed && s.deferred.is_empty() {
                 self.prepare_order(&next);
@@ -624,5 +638,58 @@ impl LakeSettler {
             active = next;
         }
         unreachable!()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Slice;
+
+    #[test]
+    fn only_a_completed_handoff_to_the_current_full_owner_allows_export() {
+        let mut s = Slice::new(4);
+        let (source, leaf, owner) = (0, 1, 2);
+        s.spilling[owner] = true;
+        s.pending.insert((source, leaf));
+        s.completed.extend([(3, leaf), (source, 0)]);
+        // A queued handoff and completions on other edges are insufficient.
+        let check = |s: &Slice, current| s.check_handoff(source, leaf, current, 42);
+        assert_eq!(
+            check(&s, Some(owner)).unwrap_err(),
+            "Lake flush left an unconsumed cycle owner at node 42"
+        );
+        s.pending.clear();
+        s.completed.insert((source, leaf));
+        assert!(check(&s, Some(owner)).is_ok());
+        assert!(check(&s, None).is_err());
+        assert!(check(&s, Some(3)).is_err());
+        s.spilling[owner] = false;
+        assert!(check(&s, Some(owner)).is_err());
+    }
+
+    #[test]
+    fn repeat_requires_the_same_water_and_routing_state() {
+        let mut s = Slice::new(3);
+        let active = &[0, 1];
+        s.hold(1, 0, 1, 2.);
+        assert!(!s.seen_before(active, vec![1]));
+        assert!(s.seen_before(active, vec![1]));
+        // Neither unchanged columns nor identical active bodies suffice (#905).
+        assert!(!s.seen_before(&[2], vec![1]));
+        assert!(!s.seen_before(active, vec![2]));
+        s.hold(1, 0, 1, 1.);
+        assert!(!s.seen_before(active, vec![1]));
+        s.routed.insert(0);
+        assert!(!s.seen_before(active, vec![1]));
+        s.pending.insert((0, 1));
+        assert!(!s.seen_before(active, vec![1]));
+        s.pending.clear();
+        s.completed.insert((0, 1));
+        assert!(!s.seen_before(active, vec![1]));
+        s.spilling[1] = true;
+        assert!(!s.seen_before(active, vec![1]));
+        s.refreshed[0] = true;
+        assert!(!s.seen_before(active, vec![1]));
+        assert!(s.seen_before(active, vec![1]));
     }
 }

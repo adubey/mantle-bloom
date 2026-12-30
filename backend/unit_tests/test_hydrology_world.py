@@ -115,14 +115,22 @@ def test_rain_on_ice_bypasses_land_evapotranspiration(monkeypatch):
 def test_compute_hydrology_passes_capped_substeps_to_lake_solve(monkeypatch):
     # #875 production wiring: with the knob on, compute_hydrology must hand the
     # lake solver lake_substeps(years), not the old single slice.
-    seen = {}
+    seen = {"solves": 0, "forests": 0}
+    forest = lakes._lakes_rust.LakeForest
+
+    def native_forest(*args, **kwargs):
+        seen["forests"] += 1
+        return forest(*args, **kwargs)
+
     original = lakes.solve_lakes_prognostic
 
     def spy(*args, **kwargs):
+        seen["solves"] += 1
         seen["substeps"] = kwargs.get("substeps", 1)
         return original(*args, **kwargs)
 
     monkeypatch.setattr(lakes, "solve_lakes_prognostic", spy)
+    monkeypatch.setattr(lakes._lakes_rust, "LakeForest", native_forest)
     theta = 0.05 * np.arange(40)
     elevation = np.full(40, 300.0)
     elevation[0:15] = -100.0
@@ -131,6 +139,8 @@ def test_compute_hydrology_passes_capped_substeps_to_lake_solve(monkeypatch):
     prev_lake_depth[28:31] = 35.0
     world = World(seed=0, plates=[_flow_line_plate_with_lake(0, theta, elevation, prev_lake_depth)])
     hydrology.compute_hydrology(world, np.full(40, 800.0), np.full(40, 15.0), years=100_000)
+    # A dtype change upstream must not silently move production off Rust (#1474).
+    assert seen["forests"] == seen["solves"] > 0
     assert seen["substeps"] == hydrology.lake_substeps(100_000.0) == 100
 
 

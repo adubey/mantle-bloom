@@ -1125,8 +1125,10 @@ hydroclimate/lakes.py              every-step lake growth/evaporation/merge/spli
                      The native forest assumes a shared terrain and float64 arithmetic.
                      Distinct storage and routing surfaces or precision-sensitive terrain,
                      areas, body levels, durations and source components use the Python
-                     loop to preserve floor selection and rounding. Offline probes can select
-                     _reference=True to observe individual transfers. The native solver
+                     loop to preserve floor selection and rounding. Set the app.hydroclimate.lakes
+                     logger and its output handler to DEBUG to see the reason once per
+                     automatic fallback. Offline probes can select _reference=True to
+                     observe individual transfers without a fallback message. The native solver
                      supports diagnostic_trace. Both paths write the flat
                      lake_depth array used by other systems (see simulation-model/lakes-and-rivers.md);
                      also rebuilt fresh, on demand, by main.py to answer the Lake Inspector's

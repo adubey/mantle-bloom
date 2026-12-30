@@ -1373,22 +1373,31 @@ def _unsettled_summary(bodies, next_bodies, accounting):
     )
 
 
-def _can_settle_native(bodies, elevation, hypsometry, dt, sources):
+def _native_fallback_reason(bodies, elevation, hypsometry, dt, sources) -> str | None:
     """The native forest caches one floor selection and computes in float64 (#1474)."""
     # The reference selects floors from the storage surface inside a pass
     # and from the caller's terrain at settle-stop and final publication.
     if elevation is not hypsometry.elevation and not np.array_equal(elevation, hypsometry.elevation):
-        return False
+        return "routing and storage terrain differ"
     # #1473 preserves the input precision at saddles and rims, and when
     # reducing component rates and multiplying them by the slice duration.
-    geometry = (elevation, hypsometry.elevation, hypsometry.relief_m, hypsometry.area_m2)
-    if any(a is not None and a.dtype != np.float64 for a in (*geometry, np.asarray(dt), *sources)):
-        return False
-    return all(
-        level is None or isinstance(level, (float, int))
-        for body in bodies
-        for level in (body.floor_elevation, body.min_depth, body.max_depth)
-    )
+    fields = {
+        "elevation": elevation,
+        "hypsometry.elevation": hypsometry.elevation,
+        "hypsometry.relief_m": hypsometry.relief_m,
+        "hypsometry.area_m2": hypsometry.area_m2,
+        "slice duration": np.asarray(dt),
+        **sources,
+    }
+    for name, array in fields.items():
+        if array is not None and array.dtype != np.float64:
+            return f"{name} has dtype {array.dtype}"
+    for body in bodies:
+        for name in ("floor_elevation", "min_depth", "max_depth"):
+            level = getattr(body, name)
+            if level is not None and not isinstance(level, (float, int)):
+                return f"lake {body.lake_id} {name} has type {type(level).__name__}"
+    return None
 
 
 def solve_lakes_prognostic(
@@ -1466,9 +1475,15 @@ def solve_lakes_prognostic(
             forest, terrain, depth, hypsometry, prev_lake_depth, node_area_km2, saddle_volumes
         )
 
-    sources = (climate.wet_precip_m3_per_yr, climate.dry_runoff_m3_per_yr,
-               climate.meltwater_m3_per_yr, climate.river_storage_m3_per_yr)
-    use_native = not _reference and _can_settle_native(all_bodies, elevation, hypsometry, dt, sources)
+    # Keep component order aligned with the native ledger (#1474).
+    sources = {
+        name: getattr(climate, name)
+        for name in ("wet_precip_m3_per_yr", "dry_runoff_m3_per_yr", "meltwater_m3_per_yr", "river_storage_m3_per_yr")
+    }
+    fallback = None if _reference else _native_fallback_reason(all_bodies, elevation, hypsometry, dt, sources)
+    if fallback:
+        _logger.debug("Lake solver falling back to Python because %s", fallback)
+    use_native = not _reference and fallback is None
     parent_by_id = {} if use_native else {
         id(child): parent
         for parent in all_bodies
@@ -1484,7 +1499,7 @@ def solve_lakes_prognostic(
             (node_area_km2, SEA_MIN_FLOODED_AREA_KM2, LAKE_MAX_DEPTH_M, SEA_MAX_DEPTH_M),
         )
         accounting.native.configure(
-            sources, rates, evaporation, sublimation, accounting.leaf_rates,
+            sources.values(), rates, evaporation, sublimation, accounting.leaf_rates,
             (SHALLOW_EVAPORATION_BOOST, _LEVEL_SOLVE_MAX_ITERATIONS, _NEWTON_ITERATIONS,
              _LEVEL_SOLVE_STORAGE_TOLERANCE), diagnostic_trace,
         )

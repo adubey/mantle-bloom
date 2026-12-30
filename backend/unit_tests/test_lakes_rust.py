@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+
 import numpy as np
 import pytest
 
@@ -158,8 +160,22 @@ def test_native_saddle_rechecks_live_storage_and_exposed_floors():
         assert [x.lake_id for x in graph.active(np.array([0., left, 2.]))] == expected
 
 
+@pytest.fixture
+def check_fallback(caplog):
+    caplog.set_level(logging.DEBUG, logger=lakes.__name__)
+
+    def check(reason):
+        messages = [
+            record.getMessage() for record in caplog.records
+            if record.name == lakes.__name__ and record.levelno == logging.DEBUG
+        ]
+        assert messages == ([] if reason is None else [f"Lake solver falling back to Python because {reason}"])
+
+    return check
+
+
 @pytest.mark.parametrize("n", [1, 7, 8, 15, 128, 129, 8193, 16401])
-def test_slice_balance_matches_reference_reduction_order(n):
+def test_slice_balance_matches_reference_reduction_order(n, check_fallback):
     # Exercise the pairwise reduction tree even beyond the NumPy iterator buffer.
     # Nonuniform, non-sorted values expose reassociation of either loss (#1474).
     rng = np.random.default_rng(1474)
@@ -185,6 +201,7 @@ def test_slice_balance_matches_reference_reduction_order(n):
         )
 
     expected, actual = solve(True), solve(False)
+    check_fallback(None)
     assert actual.ledger == expected.ledger
     assert actual.trace.transfers == expected.trace.transfers
     for a, b in ((actual, expected), (actual.trace, expected.trace)):
@@ -248,7 +265,7 @@ def test_saddle_change_without_deferred_water_matches_reference(event):
 
 
 @pytest.mark.parametrize("source", ["wet_precip", "dry_runoff", "meltwater", "river_storage"])
-def test_float32_source_keeps_ledger_and_trace_rounding(source):
+def test_float32_source_keeps_ledger_and_trace_rounding(source, check_fallback):
     # A mixed-dtype solve must reduce and scale each component in its original
     # precision, even though the external supply is promoted to float64 (#1474).
     zero = np.zeros(2)
@@ -265,6 +282,7 @@ def test_float32_source_keeps_ledger_and_trace_rounding(source):
         )
 
     expected, actual = solve(True), solve(False)
+    check_fallback(f"{source}_m3_per_yr has dtype float32")
     assert getattr(actual.ledger, source + "_m3") == 0.9000000357627869
     assert actual.ledger == expected.ledger
     if source != "river_storage":
@@ -273,7 +291,7 @@ def test_float32_source_keeps_ledger_and_trace_rounding(source):
         np.testing.assert_array_equal(getattr(actual.trace, field), np.array([.3, .6], dtype=np.float32))
 
 
-def test_float32_floor_level_keeps_sinks_separate_at_a_saddle():
+def test_float32_floor_level_keeps_sinks_separate_at_a_saddle(check_fallback):
     # In the partial-cell inverse, z - relief rounds before the square root
     # is added. Widening first connects these sinks for one pass (#1474).
     z = np.array([1000., 1000.05, 1000.], dtype=np.float32)
@@ -290,6 +308,7 @@ def test_float32_floor_level_keeps_sinks_separate_at_a_saddle():
         )
 
     expected, actual = solve(True), solve(False)
+    check_fallback("elevation has dtype float32")
     assert not expected.events
     assert actual.events == expected.events
     assert actual.lake_depth[0] < actual.lake_depth[2]
@@ -297,7 +316,7 @@ def test_float32_floor_level_keeps_sinks_separate_at_a_saddle():
     assert actual.ledger == expected.ledger
 
 
-def test_float32_slice_duration_keeps_supply_rounding():
+def test_float32_slice_duration_keeps_supply_rounding(check_fallback):
     zero = np.zeros(1)
     hyps = lakes.CellHypsometry(zero, np.ones(1), zero, 1.)
     climate = lakes.LakeClimate(np.array([.1]), zero)
@@ -309,13 +328,14 @@ def test_float32_slice_duration_keeps_supply_rounding():
         )
 
     expected, actual = solve(True), solve(False)
+    check_fallback("slice duration has dtype float32")
     assert actual.ledger.external_supply_m3 == float(np.float32(.3))
     assert actual.ledger == expected.ledger
     assert actual.events == expected.events
     np.testing.assert_array_equal(actual.lake_depth, expected.lake_depth)
 
 
-def test_float32_rim_does_not_create_an_ocean_transfer():
+def test_float32_rim_does_not_create_an_ocean_transfer(check_fallback):
     # Widening the rim before subtracting the floor changes the spill volume
     # by more than the routing threshold on a large cell (#1474).
     z = np.array([.1, -1.])
@@ -334,13 +354,14 @@ def test_float32_rim_does_not_create_an_ocean_transfer():
         )
 
     expected, actual = solve(True), solve(False)
+    check_fallback("lake 0 max_depth has type float32")
     assert not expected.should_spill.any()
     np.testing.assert_array_equal(actual.should_spill, expected.should_spill)
     assert actual.ledger == expected.ledger
     assert actual.trace.transfers == expected.trace.transfers == ()
 
 
-def test_outer_terrain_selects_the_governing_floor_for_publication():
+def test_outer_terrain_selects_the_governing_floor_for_publication(check_fallback):
     # The inner pass uses the storage surface. Final routing uses the supplied
     # terrain, where the lowest member of the merged child is different (#1474).
     z = np.array([999.9, 999.95, 999.91, 1000., 0.])
@@ -357,6 +378,7 @@ def test_outer_terrain_selects_the_governing_floor_for_publication():
         )
 
     expected, actual = solve(True), solve(False)
+    check_fallback("routing and storage terrain differ")
     assert np.all(expected.spill_target == -1)
     for field in ("spill_target", "rim_node_idx", "filled_elevation"):
         np.testing.assert_array_equal(getattr(actual, field), getattr(expected, field))
