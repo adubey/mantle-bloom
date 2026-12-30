@@ -85,7 +85,9 @@ irregular latitude grids and overlapping river-routing buffers.
   [simulation-model/maps-and-inspectors.md](simulation-model/maps-and-inspectors.md)). Those four
   share `InspectorCanvas.tsx` (the focusable canvas, rotate-drag, click-to-select and
   Tab/Shift+Tab cycling), and with `MapCanvas.tsx` they share `screenProjector.ts`, which
-  projects true world points through the live view rotation. The mantle cross-section
+  projects true world points through the live view rotation. On the orthographic globe,
+  `ScreenProjector.fillRings` clips the Plate Inspector's bounding ellipses to the visible
+  hemisphere and follows the rim between crossings. The mantle cross-section
   opens in `SectionExplorer.tsx`. It requests a feature or custom cut and both maps together
   from `GET /worlds/{world_id}/cross-section/profile`. Under the session lock,
   `section_explorer.py` orders live sites, samples one cut and projects the traces.
