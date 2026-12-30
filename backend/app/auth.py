@@ -1,30 +1,14 @@
-"""Single-owner GitHub login guarding the full app (#372).
+"""Hosted sign-in, session cookies and route authorization (#372, #1023).
 
-The full app at `/`, every `/worlds/{world_id}/*` route, and `/debug/scenarios` are for
-one person: the GitHub account whose numeric user ID is in
-`MANTLE_BLOOM_GITHUB_OWNER_ID`. The ID is stable where the login name
-isn't -- a renamed or recycled login can't inherit admin. Everyone else is sent to `/view`.
-
-Sessions are stateless: an HMAC-signed cookie carrying the owner's ID and an expiry, so there's
-no session store to add. Rotating `MANTLE_BLOOM_SESSION_SECRET` signs everyone out. CSRF is
-refused by origin: a state-changing request whose `Origin` isn't this server's own (or the
-dev frontend's) is rejected before it reaches a route. The session cookie is also
-`SameSite=Lax`, so a cross-site form post never carries it in the first place.
+Only the configured numeric GitHub owner ID can mint an admin session (`uid`).
+All other sign-ins name a store account (`user`), even when linked by email.
+Rotating MANTLE_BLOOM_SESSION_SECRET signs everyone out.
 
 Requests made on this machine -- a loopback client, a loopback `Host`, and no proxy forwarding
 headers -- skip login (the #372 thread), so `bin/restart.sh` and the desktop build keep working
 with no OAuth app configured. A reverse proxy on the same host connects from loopback too, so
 the `Host` and forwarding-header checks are what keep its traffic out of the bypass. Set
 `MANTLE_BLOOM_LOCAL_NO_LOGIN=0` behind a proxy that rewrites `Host` and strips those headers.
-
-Without a complete OAuth configuration, the guard fails closed: remote requests get no admin
-access, and `/login` says login isn't configured.
-
-Google sign-in (#929, the first of #560's providers) makes signed-in free users. It is a
-second kind of session in the same cookie: its payload names a row in the user store
-(`users.py`) under `user`, where the owner's carries the GitHub ID under `uid`. Admin is
-read only from `uid`, so no Google account, the owner's own included, can become admin.
-Google is configured by its own two variables and works with or without the GitHub login.
 """
 
 from __future__ import annotations
@@ -33,22 +17,22 @@ import base64
 import contextvars
 import hashlib
 import hmac
-import html
 import ipaddress
 import json
 import os
 import re
 import secrets
 import time
-import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass
 
+import jwt
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
+from starlette.concurrency import run_in_threadpool
 
-from . import users
+from . import login_page, users
 
 SESSION_COOKIE = "mb_session"
 STATE_COOKIE = "mb_oauth_state"
@@ -61,11 +45,30 @@ MIN_SESSION_SECRET_BYTES = 32
 GITHUB_AUTHORIZE_URL = "https://github.com/login/oauth/authorize"
 GITHUB_TOKEN_URL = "https://github.com/login/oauth/access_token"
 GITHUB_USER_URL = "https://api.github.com/user"
+GITHUB_EMAILS_URL = "https://api.github.com/user/emails"
 # Google's OpenID Connect endpoints. They are fixed, so the discovery document isn't fetched.
 GOOGLE_AUTHORIZE_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
 GOOGLE_USERINFO_URL = "https://openidconnect.googleapis.com/v1/userinfo"
 PROVIDER_TIMEOUT_S = 10
+APPLE_ISSUER = "https://appleid.apple.com"
+_APPLE_KEYS = jwt.PyJWKClient(f"{APPLE_ISSUER}/auth/keys", timeout=PROVIDER_TIMEOUT_S)
+META_GRAPH = "https://graph.facebook.com/v27.0"
+
+
+@dataclass(frozen=True)
+class Provider:
+    authorize_url: str
+    token_url: str
+    scope: str
+
+
+PROVIDERS = {
+    "github": Provider(GITHUB_AUTHORIZE_URL, GITHUB_TOKEN_URL, "user:email"),
+    "google": Provider(GOOGLE_AUTHORIZE_URL, GOOGLE_TOKEN_URL, "openid email profile"),
+    "apple": Provider(f"{APPLE_ISSUER}/auth/authorize", f"{APPLE_ISSUER}/auth/token", "email"),
+    "meta": Provider("https://www.facebook.com/v27.0/dialog/oauth", f"{META_GRAPH}/oauth/access_token", "public_profile"),
+}
 
 _SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 _LOOPBACK_HOSTNAMES = frozenset({"localhost", "127.0.0.1", "::1"})
@@ -80,10 +83,11 @@ _PROXY_HEADER_PREFIX = "x-forwarded"
 
 # /login?error=<code> only ever shows one of these, so the page never reflects input.
 LOGIN_ERRORS = {
-    "denied": "GitHub sign-in was cancelled.",
+    "denied": "Sign-in was cancelled.",
     "state": "That sign-in attempt expired or was already used. Please try again.",
     "github": "Couldn't reach GitHub to finish signing in. Please try again.",
-    "forbidden": "That GitHub account isn't allowed to administer this server.",
+    "apple": "Couldn’t finish signing in with Apple. Please try again.",
+    "meta": "Couldn’t finish signing in with Facebook. Please try again.",
     "google": "Couldn't reach Google to finish signing in. Please try again.",
     "unconfigured": "Sign-in isn't configured on this server.",
 }
@@ -91,51 +95,39 @@ LOGIN_ERRORS = {
 
 @dataclass(frozen=True)
 class AuthConfig:
-    client_id: str
-    client_secret: str
+    clients: dict[str, tuple[str, str]]
     owner_id: int | None
     session_secret: bytes
     public_url: str
     local_no_login: bool
-    google_client_id: str = ""
-    google_client_secret: str = ""
 
     @property
     def login_configured(self) -> bool:
-        """Whether the owner's GitHub login, the only way to admin, is usable."""
-        return bool(
-            self.client_id
-            and self.client_secret
-            and self.owner_id is not None
-            and len(self.session_secret) >= MIN_SESSION_SECRET_BYTES
-        )
-
-    @property
-    def google_configured(self) -> bool:
-        # No owner ID needed: a Google session is never admin (#929).
-        return bool(
-            self.google_client_id
-            and self.google_client_secret
-            and len(self.session_secret) >= MIN_SESSION_SECRET_BYTES
-        )
+        return bool(self.clients)
 
 
 def load_config(request: Request | None = None) -> AuthConfig:
     """Read the auth settings from the environment on every call, so tests and a restarted
     process see changes without a reload."""
     owner = os.environ.get("MANTLE_BLOOM_GITHUB_OWNER_ID", "").strip()
+    secret = os.environ.get("MANTLE_BLOOM_SESSION_SECRET", "").encode()
+    clients = {}
+    if len(secret) >= MIN_SESSION_SECRET_BYTES:
+        for name in PROVIDERS:
+            prefix = f"MANTLE_BLOOM_{name.upper()}_CLIENT_"
+            client_id = os.environ.get(prefix + "ID", "").strip()
+            client_secret = os.environ.get(prefix + "SECRET", "").strip()
+            if client_id and client_secret:
+                clients[name] = (client_id, client_secret)
     return AuthConfig(
-        client_id=os.environ.get("MANTLE_BLOOM_GITHUB_CLIENT_ID", "").strip(),
-        client_secret=os.environ.get("MANTLE_BLOOM_GITHUB_CLIENT_SECRET", "").strip(),
-        owner_id=int(owner) if owner.isdigit() else None,
-        session_secret=os.environ.get("MANTLE_BLOOM_SESSION_SECRET", "").encode(),
+        clients=clients,
+        owner_id=int(owner) if owner.isdecimal() else None,
+        session_secret=secret,
         public_url=os.environ.get("MANTLE_BLOOM_PUBLIC_URL", "").strip().rstrip("/"),
         local_no_login=(
             os.environ.get("MANTLE_BLOOM_LOCAL_NO_LOGIN", "1").strip() != "0"
             and (request is None or request.scope.get("mantle_bloom_allow_local", True))
         ),
-        google_client_id=os.environ.get("MANTLE_BLOOM_GOOGLE_CLIENT_ID", "").strip(),
-        google_client_secret=os.environ.get("MANTLE_BLOOM_GOOGLE_CLIENT_SECRET", "").strip(),
     )
 
 
@@ -200,7 +192,7 @@ def _is_proxy_header(name: str) -> bool:
 def session_user(request: Request, config: AuthConfig) -> dict | None:
     """The signed-in owner's session payload, or None. The ID is checked against the current
     owner, not just the signature, so changing the owner ID revokes old sessions."""
-    if not config.login_configured:
+    if "github" not in config.clients or config.owner_id is None:
         return None
     payload = read_token(request.cookies.get(SESSION_COOKIE), config.session_secret, "session")
     if payload is None or payload.get("uid") != config.owner_id:
@@ -212,17 +204,18 @@ def signed_in_user(request: Request, config: AuthConfig) -> tuple[users.User, st
     """The store user behind a provider session and the provider they signed in with, or
     None (#929). The user is looked up on every call, so a session outlives neither its
     user nor, on a memory-backed store, a restart. Never admin: see `session_user`."""
-    if not config.google_configured:
-        return None
     payload = read_token(request.cookies.get(SESSION_COOKIE), config.session_secret, "session")
     if payload is None:
+        return None
+    provider = payload.get("via")
+    if not isinstance(provider, str) or provider not in config.clients:
         return None
     user_id = payload.get("user")
     # bool is an int subclass; a forged-shape payload must not index the store with True.
     if not isinstance(user_id, int) or isinstance(user_id, bool):
         return None
     user = users.shared_store().get_user(user_id)
-    return None if user is None else (user, str(payload.get("via", "")))
+    return None if user is None else (user, provider)
 
 
 def is_admin(request: Request, config: AuthConfig) -> bool:
@@ -280,6 +273,11 @@ def is_cross_site_write(request: Request, config: AuthConfig, extra_origins: fro
     origin = request.headers.get("origin")
     if origin is None:
         return request.headers.get("sec-fetch-site") == "cross-site"
+    # Apple requires a cross-site form POST for email scope. Only this callback
+    # accepts that origin, and still checks provider-bound state and nonce (#1023).
+    if (origin == APPLE_ISSUER and request.method == "POST"
+            and _route_path(request.scope)[1] == "/auth/apple/callback"):
+        return False
     if config.public_url and origin == _origin_of(config.public_url):
         return False
     if origin in extra_origins and is_local_request(request, config):
@@ -383,61 +381,108 @@ class ProviderError(Exception):
     pass
 
 
-def _http_json(req: urllib.request.Request) -> dict:
+def _http_json(req: urllib.request.Request) -> dict | list:
     try:
         with urllib.request.urlopen(req, timeout=PROVIDER_TIMEOUT_S) as resp:
-            payload = json.load(resp)
-    except (urllib.error.URLError, TimeoutError, ValueError) as exc:
-        raise ProviderError(str(exc)) from exc
-    if not isinstance(payload, dict):
+            return json.load(resp)
+    except (OSError, ValueError) as exc:
+        raise ProviderError("provider request failed") from exc
+
+
+def _object(req: urllib.request.Request) -> dict:
+    data = _http_json(req)
+    if not isinstance(data, dict) or "error" in data:
         raise ProviderError("unexpected sign-in provider response")
-    return payload
+    return data
 
 
-def fetch_github_user(config: AuthConfig, code: str, verifier: str, redirect_uri: str) -> dict:
-    """Trade an authorization code for the GitHub user it was issued to."""
+@dataclass(frozen=True)
+class Identity:
+    subject: str
+    name: str | None
+    verified_email: str | None = None
+
+
+def _verified_address(email: object) -> str | None:
+    if not isinstance(email, str) or not email.isprintable():
+        return None
+    return email if re.fullmatch(r"[^@,;<>\s]+@[^@,;<>\s]+", email) else None
+
+
+def _subject(info: dict, key: str) -> str:
+    value = info.get(key)
+    if not isinstance(value, str) or not value.strip():
+        raise ProviderError("missing account ID")
+    return value
+
+
+def _github_identity(headers: dict, owner_id: int | None) -> Identity:
+    info = _object(urllib.request.Request(GITHUB_USER_URL, headers=headers))
+    uid = info.get("id")
+    if type(uid) is not int or uid <= 0:
+        raise ProviderError("invalid GitHub ID")
+    email = None
+    if uid != owner_id:
+        # The public profile's email has no verification flag. Only use the primary
+        # address explicitly verified by GitHub, never an arbitrary alias (#1023).
+        addresses = _http_json(urllib.request.Request(GITHUB_EMAILS_URL, headers=headers))
+        if not isinstance(addresses, list):
+            raise ProviderError("unexpected GitHub email response")
+        email = next((
+            _verified_address(item.get("email")) for item in addresses
+            if isinstance(item, dict) and item.get("primary") is True and item.get("verified") is True
+        ), None)
+    login = info.get("login")
+    return Identity(str(uid), login if uid == owner_id else info.get("name") or login, email)
+
+
+def _apple_nonce(verifier: str) -> str:
+    return _b64(hashlib.sha256(f"apple-nonce:{verifier}".encode()).digest())
+
+
+def _apple_identity(token: dict, client_id: str, verifier: str) -> Identity:
+    # Apple has no userinfo endpoint. Trust only the signed token received directly
+    # from the token endpoint, never profile data posted by the browser.
+    encoded = _subject(token, "id_token")
+    try:
+        key = _APPLE_KEYS.get_signing_key_from_jwt(encoded)
+        info = jwt.decode(
+            encoded, key.key, algorithms=["RS256"], audience=client_id, issuer=APPLE_ISSUER,
+            options={"require": ["exp", "iat", "sub", "nonce"]},
+        )
+    except (jwt.PyJWTError, ValueError, TypeError, OSError) as exc:
+        raise ProviderError("invalid Apple token") from exc
+    if not _same(_subject(info, "nonce"), _apple_nonce(verifier)):
+        raise ProviderError("wrong Apple nonce")
+    verified = info.get("email_verified")
+    email = _verified_address(info.get("email")) if verified is True or verified == "true" else None
+    return Identity(_subject(info, "sub"), None, email)
+
+
+def _fetch_identity(config: AuthConfig, provider: str, code: str, verifier: str, redirect_uri: str) -> Identity:
+    client_id, secret = config.clients[provider]
     form = urllib.parse.urlencode({
-        "client_id": config.client_id,
-        "client_secret": config.client_secret,
-        "code": code,
-        "redirect_uri": redirect_uri,
-        "code_verifier": verifier,
+        "grant_type": "authorization_code", "client_id": client_id, "client_secret": secret,
+        "code": code, "redirect_uri": redirect_uri, "code_verifier": verifier,
     }).encode()
-    token = _http_json(urllib.request.Request(
-        GITHUB_TOKEN_URL, data=form, headers={"Accept": "application/json"}, method="POST",
+    token = _object(urllib.request.Request(
+        PROVIDERS[provider].token_url, data=form, headers={"Accept": "application/json"}, method="POST",
     ))
-    access_token = token.get("access_token")
-    if not isinstance(access_token, str) or not access_token:
-        raise ProviderError(f"token exchange failed: {token.get('error', 'no access_token')}")
-    return _http_json(urllib.request.Request(GITHUB_USER_URL, headers={
-        "Accept": "application/vnd.github+json",
-        "Authorization": f"Bearer {access_token}",
-        "User-Agent": "mantle-bloom",
-    }))
-
-
-def fetch_google_user(config: AuthConfig, code: str, verifier: str, redirect_uri: str) -> dict:
-    """Trade an authorization code for the Google account it was issued to. The claims come
-    from the userinfo endpoint over TLS, using the access token this server was just handed
-    by the token endpoint, so there is no ID token whose signature needs checking."""
-    form = urllib.parse.urlencode({
-        "grant_type": "authorization_code",
-        "client_id": config.google_client_id,
-        "client_secret": config.google_client_secret,
-        "code": code,
-        "redirect_uri": redirect_uri,
-        "code_verifier": verifier,
-    }).encode()
-    token = _http_json(urllib.request.Request(
-        GOOGLE_TOKEN_URL, data=form, headers={"Accept": "application/json"}, method="POST",
-    ))
-    access_token = token.get("access_token")
-    if not isinstance(access_token, str) or not access_token:
-        raise ProviderError(f"token exchange failed: {token.get('error', 'no access_token')}")
-    return _http_json(urllib.request.Request(GOOGLE_USERINFO_URL, headers={
-        "Accept": "application/json",
-        "Authorization": f"Bearer {access_token}",
-    }))
+    if provider == "apple":
+        return _apple_identity(token, client_id, verifier)
+    access = _subject(token, "access_token")
+    headers = {"Accept": "application/json", "Authorization": f"Bearer {access}", "User-Agent": "mantle-bloom"}
+    if provider == "github":
+        return _github_identity(headers, config.owner_id)
+    if provider == "meta":
+        # Facebook Login has no per-address verification claim. Request no email.
+        proof = hmac.new(secret.encode(), access.encode(), hashlib.sha256).hexdigest()
+        url = f"{META_GRAPH}/me?fields=id,name&appsecret_proof={proof}"
+        profile = _object(urllib.request.Request(url, headers=headers))
+        return Identity(_subject(profile, "id"), profile.get("name"))
+    info = _object(urllib.request.Request(GOOGLE_USERINFO_URL, headers=headers))
+    email = _verified_address(info.get("email")) if info.get("email_verified") is True else None
+    return Identity(_subject(info, "sub"), info.get("name"), email)
 
 
 def _set_cookie(response: Response, name: str, value: str, max_age: int, path: str = "/") -> None:
@@ -448,14 +493,14 @@ def _delete_cookie(response: Response, name: str, path: str = "/") -> None:
     response.delete_cookie(name, path=path, secure=True, httponly=True, samesite="lax")
 
 
-def _callback_url(request: Request, config: AuthConfig, provider: str = "github") -> str:
+def _callback_url(request: Request, config: AuthConfig, provider: str) -> str:
     # Behind a TLS-terminating proxy, request.base_url says http://; MANTLE_BLOOM_PUBLIC_URL
     # pins the URL that's registered with the provider's OAuth app.
     base = config.public_url or str(request.base_url).rstrip("/")
     return f"{base}/auth/{provider}/callback"
 
 
-def _login_failure(code: str, provider: str = "github") -> RedirectResponse:
+def _login_failure(code: str, provider: str) -> RedirectResponse:
     response = RedirectResponse(f"/login?error={code}", status_code=303)
     _delete_cookie(response, STATE_COOKIE, path=f"/auth/{provider}")
     return response
@@ -466,23 +511,17 @@ def _login_failure(code: str, provider: str = "github") -> RedirectResponse:
 _RETURN_PATHS = frozenset({"/teacher"})
 
 
-def _state_return_path(request: Request, config: AuthConfig, provider: str, default: str) -> str:
-    """The allowed page this sign-in started from, else `default`. The state cookie is signed,
-    so the value is the one `_start_oauth` stored."""
-    expected = read_token(request.cookies.get(STATE_COOKIE), config.session_secret, f"oauth-state-{provider}")
-    back = expected.get("next") if expected else None
-    return back if isinstance(back, str) and back in _RETURN_PATHS else default
-
-
 def _start_oauth(
     config: AuthConfig, provider: str, authorize_url: str, params: dict, back: str | None = None,
 ) -> Response:
     """Redirect to a provider's authorize page with fresh state and a PKCE challenge, both
     kept in a signed cookie scoped to that provider's routes."""
     state = secrets.token_urlsafe(24)
-    # PKCE, so a leaked authorization code is useless without this cookie's verifier.
+    # Send S256 on every flow. Apple also binds the identity token to this browser via nonce.
     verifier = secrets.token_urlsafe(48)
     challenge = _b64(hashlib.sha256(verifier.encode()).digest())
+    if provider == "apple":
+        params.update(response_mode="form_post", nonce=_apple_nonce(verifier))
     query = urllib.parse.urlencode({
         **params, "state": state, "code_challenge": challenge, "code_challenge_method": "S256",
     })
@@ -492,21 +531,11 @@ def _start_oauth(
     if back in _RETURN_PATHS:
         payload["next"] = back
     token = sign_token(payload, config.session_secret, f"oauth-state-{provider}", STATE_MAX_AGE_S)
-    _set_cookie(response, STATE_COOKIE, token, STATE_MAX_AGE_S, path=f"/auth/{provider}")
+    response.set_cookie(
+        STATE_COOKIE, token, max_age=STATE_MAX_AGE_S, path=f"/auth/{provider}",
+        secure=True, httponly=True, samesite="none" if provider == "apple" else "lax",
+    )
     return response
-
-
-def _callback_verifier(
-    request: Request, config: AuthConfig, provider: str, code: str | None, state: str | None, error: str | None
-) -> str | RedirectResponse:
-    """The PKCE verifier for a callback whose state matches this browser's cookie, or the
-    redirect that refuses it."""
-    if error:
-        return _login_failure("denied", provider)
-    expected = read_token(request.cookies.get(STATE_COOKIE), config.session_secret, f"oauth-state-{provider}")
-    if not code or not state or expected is None or not _same(state, str(expected.get("state"))):
-        return _login_failure("state", provider)
-    return str(expected.get("verifier"))
 
 
 def _signed_in(config: AuthConfig, provider: str, payload: dict, destination: str) -> RedirectResponse:
@@ -517,128 +546,16 @@ def _signed_in(config: AuthConfig, provider: str, payload: dict, destination: st
     return response
 
 
-_LOGIN_PAGE = """<!doctype html>
-<html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sign in - Mantle-Bloom</title>
-<style>
-body {{ margin: 0; min-height: 100vh; display: grid; place-items: center; background: #0f1117;
-  color: #e6e8ef; font-family: system-ui, sans-serif; }}
-main {{ width: min(360px, calc(100vw - 32px)); text-align: center; }}
-h1 {{ font-size: 22px; margin: 0 0 4px; }}
-p {{ opacity: 0.75; }}
-.error {{ opacity: 1; color: #ff9b9b; }}
-a.button {{ display: inline-block; margin: 16px 0; padding: 10px 18px; border-radius: 6px;
-  background: #e6e8ef; color: #0f1117; text-decoration: none; font-weight: 600; }}
-a {{ color: #9db8ff; }}
-/* Google's light sign-in button, per its branding guidelines: white fill, #747775 border,
-   #1f1f1f label, the unmodified four-colour "G" at 18px. */
-a.google {{ display: inline-flex; align-items: center; gap: 10px; margin: 16px 0; height: 40px;
-  padding: 0 12px; border: 1px solid #747775; border-radius: 4px; background: #fff;
-  color: #1f1f1f; text-decoration: none; font: 500 14px/20px Roboto, system-ui, sans-serif; }}
-</style></head>
-<body><main>
-<h1>Mantle-Bloom</h1>
-<p>{lead}</p>
-{error}{action}{help}
-<p><a href="/view">Back to the viewer</a></p>
-</main></body></html>
-"""
-
-
-_GOOGLE_BUTTON_HTML = """<a class="google" href="/auth/google"><svg aria-hidden="true" width="18"
-height="18" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9
-2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path
-fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78
-7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92
-16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0
-11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98
-6.19C6.51 42.62 14.62 48 24 48z"/></svg>Sign in with Google</a>"""
-
-
-def _login_actions(config: AuthConfig) -> tuple[str, str]:
-    """(lead sentence, sign-in controls) for whichever providers are configured. With Google
-    present it is the branded button and the owner's GitHub login drops to a text link
-    (#560's layout); alone, GitHub keeps the button it has always had."""
-    if not config.google_configured:
-        button = '<a class="button" href="/auth/github">Sign in with GitHub</a>' if config.login_configured else ""
-        return "Sign in to run the full simulator.", button
-    owner = '<p><a href="/auth/github">Administrator sign-in with GitHub</a></p>' if config.login_configured else ""
-    lead = "Sign in for a free account. It shows the same shared world today; your own worlds are planned."
-    return lead, _GOOGLE_BUTTON_HTML + owner
-
-
 router = APIRouter()
 
 
-# Operator help for the unconfigured login page: variable names only, no values --
-# they're already public in docs/hosting.md. Without this, the admin's only symptom
-# on a fresh Railway deploy is a /view with no Sign in entry (#626).
-_UNCONFIGURED_HELP_HTML = """<p>If you run this server: set MANTLE_BLOOM_GITHUB_CLIENT_ID,
-MANTLE_BLOOM_GITHUB_CLIENT_SECRET, MANTLE_BLOOM_GITHUB_OWNER_ID, MANTLE_BLOOM_SESSION_SECRET
-and MANTLE_BLOOM_PUBLIC_URL, and register &lt;public-url&gt;/auth/github/callback with your
-GitHub OAuth app (see docs/hosting.md). The /view header's Sign in link lands here until
-login is configured.</p>"""
-
-
 @router.get("/login", include_in_schema=False)
-def login_page(request: Request, error: str | None = None, demo: bool = False) -> Response:
+def login(request: Request, error: str | None = None, demo: bool = False, next: str | None = None) -> Response:
     config = load_config(request)
     if is_admin(request, config) and not demo:
         return RedirectResponse("/", status_code=303)
-    configured = config.login_configured or config.google_configured
-    if not configured:
-        error = "unconfigured"
-    message = LOGIN_ERRORS.get(error or "")
-    error_html = f'<p class="error" role="alert">{html.escape(message)}</p>' if message else ""
-    lead, action = _login_actions(config)
-    help_html = "" if configured else _UNCONFIGURED_HELP_HTML
-    return HTMLResponse(_LOGIN_PAGE.format(lead=lead, error=error_html, action=action, help=help_html))
-
-
-@router.get("/auth/github", include_in_schema=False)
-def github_start(request: Request) -> Response:
-    config = load_config()
-    if not config.login_configured:
-        return RedirectResponse("/login?error=unconfigured", status_code=303)
-    return _start_oauth(config, "github", GITHUB_AUTHORIZE_URL, {
-        "client_id": config.client_id,
-        "redirect_uri": _callback_url(request, config),
-        "scope": "",
-        "allow_signup": "false",
-    })
-
-
-@router.get("/auth/github/callback", include_in_schema=False)
-def github_callback(
-    request: Request, code: str | None = None, state: str | None = None, error: str | None = None
-) -> Response:
-    config = load_config()
-    if not config.login_configured:
-        return _login_failure("unconfigured")
-    verifier = _callback_verifier(request, config, "github", code, state, error)
-    if not isinstance(verifier, str):
-        return verifier
-    try:
-        user = fetch_github_user(config, code or "", verifier, _callback_url(request, config))
-    except ProviderError:
-        return _login_failure("github")
-    if user.get("id") != config.owner_id:
-        return _login_failure("forbidden")
-    return _signed_in(config, "github", {"uid": config.owner_id, "login": str(user.get("login", ""))}, "/")
-
-
-@router.get("/auth/google", include_in_schema=False)
-def google_start(request: Request, next: str | None = None) -> Response:
-    config = load_config()
-    if not config.google_configured:
-        return RedirectResponse("/login?error=unconfigured", status_code=303)
-    return _start_oauth(config, "google", GOOGLE_AUTHORIZE_URL, {
-        "client_id": config.google_client_id,
-        "redirect_uri": _callback_url(request, config, "google"),
-        "response_type": "code",
-        "scope": "openid email profile",
-    }, back=next)
+    message = LOGIN_ERRORS.get((error or "") if config.login_configured else "unconfigured")
+    return HTMLResponse(login_page.render(config.clients, message, next == "/teacher"))
 
 
 def google_session_email(request: Request, user_id: int) -> str | None:
@@ -651,60 +568,70 @@ def google_session_email(request: Request, user_id: int) -> str | None:
     return users.shared_store().identity_email("google", subject, user_id)
 
 
-def _verified_google_email(info: dict) -> str | None:
-    email = info.get("email")
-    if info.get("email_verified") is not True or not isinstance(email, str) or not email.isprintable():
-        return None
-    return email if re.fullmatch(r"[^@,;<>\s]+@[^@,;<>\s]+", email) else None
-
-
-def _google_store_user(info: dict) -> users.User | None:
-    """Find or create the store user behind a Google account (#929). The account is keyed
-    by Google's `sub`, which never changes, not by its email, which can. Refresh or clear
-    the verified delivery address on every sign-in so a class link cannot go to an old address."""
-    subject = info.get("sub")
-    if not isinstance(subject, str) or not subject:
-        return None
-    store = users.shared_store()
-    user = store.user_for_identity("google", subject)
-    name, email = info.get("name"), _verified_google_email(info)
-    if user is None:
-        display_name = name.strip()[:users.MAX_DISPLAY_NAME_LEN] if isinstance(name, str) else None
-        user = store.create_user(display_name or None)
-    try:
-        store.link_identity("google", subject, user.id, email=email)
-    except ValueError:
-        # A competing first login won the link. Refresh its row too, even to clear an address (#1445).
-        user = store.user_for_identity("google", subject)
-        if user is None:
-            return None
-        store.link_identity("google", subject, user.id, email=email)
-    return user
-
-
-@router.get("/auth/google/callback", include_in_schema=False)
-def google_callback(
-    request: Request, code: str | None = None, state: str | None = None, error: str | None = None
-) -> Response:
+def _complete_login(request: Request, provider: str, params: dict) -> Response:
     config = load_config()
-    if not config.google_configured:
-        return _login_failure("unconfigured", "google")
-    verifier = _callback_verifier(request, config, "google", code, state, error)
-    if not isinstance(verifier, str):
-        return verifier
+    if provider not in config.clients:
+        return _login_failure("unconfigured", provider)
+    if params.get("error"):
+        return _login_failure("denied", provider)
+    code, state = params.get("code"), params.get("state")
+    expected = read_token(request.cookies.get(STATE_COOKIE), config.session_secret, f"oauth-state-{provider}")
+    if not code or not state or not expected or not _same(state, expected["state"]):
+        return _login_failure("state", provider)
     try:
-        info = fetch_google_user(config, code or "", verifier, _callback_url(request, config, "google"))
+        redirect_uri = _callback_url(request, config, provider)
+        identity = _fetch_identity(config, provider, code, expected["verifier"], redirect_uri)
     except ProviderError:
-        return _login_failure("google", "google")
-    user = _google_store_user(info)
-    if user is None:
-        return _login_failure("google", "google")
-    # `user`, never `uid`: this session can't satisfy session_user, so it is never admin.
-    destination = _state_return_path(request, config, "google", "/view")
-    return _signed_in(config, "google", {
-        "user": user.id, "via": "google",
-        "google_sub": info["sub"] if _verified_google_email(info) else None,
-    }, destination)
+        return _login_failure(provider, provider)
+
+    if provider == "github" and config.owner_id is not None and identity.subject == str(config.owner_id):
+        return _signed_in(config, provider, {"uid": config.owner_id, "login": identity.name or ""}, "/")
+
+    name = identity.name
+    display_name = name.strip()[:users.MAX_DISPLAY_NAME_LEN] if isinstance(name, str) else None
+    user = users.shared_store().resolve_identity(
+        provider, identity.subject, display_name or None, identity.verified_email,
+    )
+    payload = {"user": user.id, "via": provider}
+    if provider == "google" and identity.verified_email:
+        payload["google_sub"] = identity.subject
+    destination = expected.get("next")
+    return _signed_in(config, provider, payload, destination if destination in _RETURN_PATHS else "/view")
+
+
+def _register_provider(provider: str, settings: Provider) -> None:
+    # Bind the provider at registration, never from an unchecked request parameter.
+    @router.get(f"/auth/{provider}", include_in_schema=False)
+    def start(request: Request, next: str | None = None) -> Response:
+        config = load_config()
+        if provider not in config.clients:
+            return RedirectResponse("/login?error=unconfigured", status_code=303)
+        return _start_oauth(config, provider, settings.authorize_url, {
+            "client_id": config.clients[provider][0],
+            "redirect_uri": _callback_url(request, config, provider),
+            "response_type": "code",
+            "scope": settings.scope,
+        }, back=next)
+
+    if provider != "apple":
+        @router.get(f"/auth/{provider}/callback", include_in_schema=False)
+        def callback(request: Request) -> Response:
+            return _complete_login(request, provider, dict(request.query_params))
+
+
+for _provider, _settings in PROVIDERS.items():
+    _register_provider(_provider, _settings)
+
+
+@router.post("/auth/apple/callback", include_in_schema=False)
+async def apple_callback(request: Request) -> Response:
+    if request.headers.get("content-type", "").split(";")[0].strip().lower() != "application/x-www-form-urlencoded":
+        return _login_failure("state", "apple")
+    try:
+        params = dict(urllib.parse.parse_qsl((await request.body()).decode(), max_num_fields=12))
+    except ValueError:
+        return _login_failure("state", "apple")
+    return await run_in_threadpool(_complete_login, request, "apple", params)
 
 
 @router.post("/logout", include_in_schema=False)
@@ -738,9 +665,9 @@ def auth_session(request: Request) -> dict:
         "admin": local or session is not None,
         "local": local,
         "login": session.get("login") if session else None,
-        "login_available": config.login_configured or config.google_configured,
+        "login_available": config.login_configured,
         "billing_available": billing.load_config().configured,
-        "email_available": class_email.configured(config.public_url),
+        "email_available": "google" in config.clients and class_email.configured(config.public_url),
         # A signed-in user (#929, #945): identity and subscription status for UI controls.
         "user": user_payload,
     }

@@ -17,7 +17,9 @@ astropy-iers-data==0.2026.11.30.0.36.9
 astropy_healpix==2.0.1
 av==19.0.2
 certifi==2026.11.20
+cffi==2.1.1
 click==8.5.1
+cryptography==51.0.1
 execnet==2.1.2
 fastapi==0.165.0
 h11==0.16.0
@@ -35,12 +37,14 @@ packaging==26.4
 pillow==13.0.0
 pluggy==1.7.0
 polar-sdk==1.3.3
+pycparser==3.12
 pydantic==2.14.4
 pydantic_core==2.50.5
 pyerfa==2.0.1.5
 Pygments==2.21.0
 pyinstaller==6.22.3
 pyinstaller-hooks-contrib==2026.10
+PyJWT==2.15.1
 pytest==9.2.0
 pytest-xdist==3.8.0
 python-dotenv==1.2.4

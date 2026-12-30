@@ -207,7 +207,7 @@ export default function TeacherApp() {
             <h2>Sign in to manage classes</h2>
             <p>Teachers need an account. Students don't: they join with the code you give them.</p>
             {session.login_available
-              ? <a className="class-primary" href={`${API_BASE}/auth/google?next=/teacher`}>Sign in with Google</a>
+              ? <a className="class-primary" href={`${API_BASE}/login?next=/teacher`}>Sign in</a>
               : <p className="class-error">Sign-in isn't set up on this server.</p>}
           </section>
         ) : (

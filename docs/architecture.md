@@ -293,8 +293,9 @@ CORS middleware and checks every request before routing:
   `/worlds/{world_id}/replay-logs`) remain admin-only (`403` for paid and free users, and
   `&deb` / `Debug...` are hidden in the UI) (#953).
 - Any non-safe request whose `Origin` is another site (or `Sec-Fetch-Site: cross-site` when
-  there's no `Origin`) is refused with `403`. `GET`, `HEAD`, and `OPTIONS` are exempt. This is
-  the CSRF guard. Same-site means the
+  there's no `Origin`) is refused with `403`. `GET`, `HEAD`, and `OPTIONS` are exempt.
+  The Apple callback also accepts a POST from `https://appleid.apple.com` with signed state.
+  Same-site means the
   request's own `Host` or the origin of `MANTLE_BLOOM_PUBLIC_URL`, so a proxy that rewrites
   `Host` still works. The Vite dev origin counts as same-site only for local requests.
 
@@ -309,25 +310,32 @@ It's `Secure`, `HttpOnly` and `SameSite=Lax`, lasts 14 days, and isn't stored se
 A request counts as made on this machine when the client is loopback, `Host` is loopback,
 and there are no proxy headers (`Forwarded`, `Via`, any `X-Forwarded-*`, `X-Real-IP`,
 `CF-Connecting-IP` and similar). That covers `bin/restart.sh` and the desktop build, so
-neither needs login. The OAuth flow uses PKCE and a signed, short-lived `state` cookie.
+neither needs login.
 
-Google sign-in makes signed-in free users (#929). Google is currently the only general
-user sign-in provider; the other providers in #560 remain deferred. The OAuth state may
-carry the allowed return path `/teacher`; otherwise the callback returns to `/view`. Its callback,
-`/auth/google/callback`, finds or creates the row in the user store (`users.py`) for the
-Google account, keyed by Google's `sub`, and sets the same `mb_session` cookie with a
-different payload: `{user, via, exp}`, where `user` is the store's user ID. Admin is read
-only from `uid`, which only the GitHub callback writes, so a Google session is never the
-admin: as a `free` user, it gets `403` from mutating or non-export `/worlds/*` routes (while
-able to list and export its own preserved worlds if downgraded, #1022) and the same guest step
-allowance as a signed-out visitor. `auth.signed_in_user` looks the user up in the store on
-each call; when the row is absent, that lookup fails. Since the signed cookie carries a
-numeric user ID rather than Google's subject, a replacement database can reuse that ID and
-make an old cookie resolve to a different account; see [database recovery](hosting.md#persistent-user-data-and-database-recovery).
-Each Google sign-in refreshes the verified address
-or clears it when verification is missing. For a verified address, the signed session carries Google's subject ID.
+`auth.py` starts a code flow with an S256 challenge and a ten-minute signed state cookie
+scoped to the provider. Apple returns a cross-site POST, so only its state cookie uses
+`SameSite=None`. The guard allows Apple's origin only on that POST. PyJWT checks the Apple
+token against Apple's signing keys, issuer, audience, expiry and the sign-in nonce.
+The other providers return profiles over authenticated HTTPS.
+
+`UserStore.resolve_identity` resolves the provider and stable subject first. A new subject
+can join an account by a verified email match (ignoring ASCII case) across providers (#1023).
+Only one user may match and the matching rows must belong to other providers. Conflicts,
+missing verification and Facebook's profile-only sign-in create separate accounts. GitHub
+uses the verified primary email, Google and Apple the verified email claim. A returning
+subject refreshes or clears its address and keeps its original user ID, subscription and
+worlds. Resolution runs under one lock in memory or one SQLite `BEGIN IMMEDIATE` transaction.
+The GitHub owner bypasses this lookup entirely.
+
+The regular `mb_session` payload carries `{user, via, exp}`. Only the owner cookie carries
+`uid`. Regular sign-ins return to `/view` or the signed `/teacher` destination.
+`auth.signed_in_user` checks that the provider remains configured and the user still exists.
+A replacement database can reuse numeric IDs, so follow the
+[database recovery steps](hosting.md#persistent-user-data-and-database-recovery).
+
+A verified Google sign-in also stores Google's subject ID in the signed session.
 For classroom email, `auth.google_session_email` matches that subject and the current user
-against the same identity row. Older sessions need another sign-in to email a QR. Nothing links accounts across providers yet. Sign-in and the simulator
+against the same identity row. Older sessions need another sign-in to email a QR. Sign-in and the simulator
 share one store per process (`users.shared_store`); on Railway the front process and its
 worker are separate processes, so they share users only through the SQLite file at
 `MANTLE_BLOOM_USER_DB_PATH`.
@@ -347,17 +355,16 @@ hosted public process and worker must resolve the same database file.
 | `MANTLE_BLOOM_GITHUB_CLIENT_ID`, `MANTLE_BLOOM_GITHUB_CLIENT_SECRET` | The GitHub OAuth app. Its callback URL is `<public URL>/auth/github/callback`. |
 | `MANTLE_BLOOM_GITHUB_OWNER_ID` | The GitHub user ID that receives admin privileges (`gh api user -q .id`). |
 | `MANTLE_BLOOM_GOOGLE_CLIENT_ID`, `MANTLE_BLOOM_GOOGLE_CLIENT_SECRET` | Optional. The Google OAuth client for free accounts. Its redirect URI is `<public URL>/auth/google/callback`. |
+| `MANTLE_BLOOM_APPLE_CLIENT_ID`, `MANTLE_BLOOM_APPLE_CLIENT_SECRET` | Services ID and client-secret JWT. Return URL `<public URL>/auth/apple/callback`. |
+| `MANTLE_BLOOM_META_CLIENT_ID`, `MANTLE_BLOOM_META_CLIENT_SECRET` | Facebook Login app ID and secret. Redirect URI `<public URL>/auth/meta/callback`. |
 | `MANTLE_BLOOM_SESSION_SECRET` | At least 32 bytes, used to sign cookies. Rotating it signs everyone out. |
 | `MANTLE_BLOOM_PUBLIC_URL` | Optional. The public `https://` URL. The OAuth callback is built from it, and its origin is trusted for writes. Needed behind a TLS-terminating or `Host`-rewriting proxy. |
 | `MANTLE_BLOOM_LOCAL_NO_LOGIN` | `0` turns off the local no-login rule. Set it behind a same-host proxy that rewrites `Host` to loopback and adds no forwarding headers. |
 | `POLAR_ACCESS_TOKEN`, `POLAR_WEBHOOK_SECRET`, `POLAR_PRODUCT_ID`, `POLAR_ENVIRONMENT` | Optional. Polar subscription billing (#945); `POLAR_ENVIRONMENT` is `sandbox` or `production` (default `production`). |
 | `MANTLE_BLOOM_USER_DB_PATH` | Read once per process when `users.shared_store` opens. Hosted public process and worker must use the same persistent SQLite file; restart after changing it. Railway sets `/data/database.db` in `.railway/railway.ts`. |
 
-Missing any of the three GitHub variables or the session secret leaves the owner login
-unconfigured, and the guard fails closed: remote requests never get admin access. Google
-sign-in needs only its own two variables and the session secret, so it can be on without
-the owner login and the reverse. `/login` offers whichever are configured and says sign-in
-isn't configured when neither is.
+Each provider requires its client ID, client secret and the shared session secret.
+The GitHub owner ID is required only for admin access. See [provider setup](hosting.md#sign-in-providers).
 
 ### Response security headers (`backend/app/security_headers.py`)
 
@@ -1142,8 +1149,8 @@ hydro_inspector.py   river and lake inspector payload builders shared by the API
 inspector_format.py  stable coordinate rounding shared by API payload builders
 world_names.py       default world names in exoplanet style: a star name plus a lowercase
                      discovery letter (#597)
-auth.py              the request guard, the owner's GitHub login, Google sign-in for free
-                     accounts (#929) and signed session cookies (see #access-control above)
+auth.py              request guard, provider callbacks and signed sessions (see #access-control)
+login_page.py        server-rendered sign-in choices for configured providers
 billing.py           Polar subscription billing (#945): checkout, customer portal, and
                      Standard Webhooks sync into UserStore
 class_routes.py      teacher controls, student sessions and the owner-only QR email action

@@ -1,6 +1,10 @@
 """Focused auth middleware and provider behavior on production auth routes."""
 
+import time
 import urllib.parse
+
+import jwt
+from cryptography.hazmat.primitives.asymmetric import rsa
 
 import pytest
 from fastapi import FastAPI, HTTPException
@@ -30,8 +34,9 @@ def configured(monkeypatch):
     monkeypatch.setenv("MANTLE_BLOOM_SESSION_SECRET", SECRET)
     monkeypatch.delenv("MANTLE_BLOOM_PUBLIC_URL", raising=False)
     monkeypatch.delenv("MANTLE_BLOOM_LOCAL_NO_LOGIN", raising=False)
-    monkeypatch.delenv("MANTLE_BLOOM_GOOGLE_CLIENT_ID", raising=False)
-    monkeypatch.delenv("MANTLE_BLOOM_GOOGLE_CLIENT_SECRET", raising=False)
+    for provider in ("GOOGLE", "APPLE", "META"):
+        monkeypatch.delenv(f"MANTLE_BLOOM_{provider}_CLIENT_ID", raising=False)
+        monkeypatch.delenv(f"MANTLE_BLOOM_{provider}_CLIENT_SECRET", raising=False)
     monkeypatch.delenv("POLAR_ACCESS_TOKEN", raising=False)
     monkeypatch.delenv("POLAR_WEBHOOK_SECRET", raising=False)
     monkeypatch.delenv("POLAR_PRODUCT_ID", raising=False)
@@ -205,6 +210,7 @@ def test_login_start_redirects_to_github_with_state_and_pkce(remote):
     url = urllib.parse.urlsplit(resp.headers["location"])
     query = urllib.parse.parse_qs(url.query)
     assert f"{url.scheme}://{url.netloc}{url.path}" == auth.GITHUB_AUTHORIZE_URL
+    assert query["scope"] == ["user:email"]
     assert query["client_id"] == ["client-id"]
     assert query["redirect_uri"] == ["https://testserver/auth/github/callback"]
     assert query["code_challenge_method"] == ["S256"]
@@ -229,11 +235,13 @@ def test_public_url_sets_redirect_uri(monkeypatch, remote):
     assert query["redirect_uri"] == ["https://mantle.example.com/auth/github/callback"]
 
 
-def test_other_github_account_gets_no_session(monkeypatch, remote):
+def test_other_github_account_gets_free_session(monkeypatch, remote):
     resp = _sign_in(remote, monkeypatch, user_id=OWNER_ID + 1)
-    assert resp.headers["location"] == "/login?error=forbidden"
-    assert auth.SESSION_COOKIE not in remote.cookies
-    assert remote.get("/worlds/test-world/summary").status_code == 401
+    assert resp.headers["location"] == "/view"
+    session = remote.get("/auth/session").json()
+    assert not session["admin"]
+    assert session["user"]["tier"] == "free" and session["user"]["provider"] == "github"
+    assert remote.get("/worlds/test-world/summary").status_code == 403
 
 
 @pytest.mark.parametrize(
@@ -272,8 +280,8 @@ def test_callback_reports_github_failures(monkeypatch, remote):
 
 def test_login_page_shows_only_known_error_messages(remote):
     assert (
-        auth.LOGIN_ERRORS["forbidden"].replace("'", "&#x27;")
-        in remote.get("/login?error=forbidden").text
+        auth.LOGIN_ERRORS["github"].replace("'", "&#x27;")
+        in remote.get("/login?error=github").text
     )
     assert "<script>" not in remote.get("/login", params={"error": "<script>"}).text
 
@@ -504,7 +512,7 @@ def test_google_owner_id_collision_is_not_admin(monkeypatch, remote):
     assert remote.get("/auth/session").json()["admin"] is False
     remote.cookies.set(
         auth.SESSION_COOKIE,
-        auth.sign_token({"user": OWNER_ID}, SECRET.encode(), "session", 60),
+        auth.sign_token({"user": OWNER_ID, "via": "google"}, SECRET.encode(), "session", 60),
     )
     assert remote.get("/auth/session").json()["admin"] is False
     assert remote.get("/worlds/test-world/summary").status_code == 403
@@ -540,16 +548,8 @@ def test_google_response_without_a_subject_gets_no_session(monkeypatch, remote, 
 )
 def test_only_a_verified_google_email_is_stored(monkeypatch, remote, info, email):
     _google_sign_in(remote, monkeypatch)
-    seen = []
     store = users.shared_store()
-    link = store.link_identity
-    monkeypatch.setattr(
-        store,
-        "link_identity",
-        lambda *a, **kw: (seen.append(kw.get("email")), link(*a, **kw))[1],
-    )
     assert _google_sign_in(remote, monkeypatch, info).headers["location"] == "/view"
-    assert seen == [email]
     user = store.user_for_identity("google", "1077")
     assert store.identity_email("google", "1077", user.id) == email
 
@@ -617,7 +617,7 @@ def test_google_unconfigured_fails_closed(monkeypatch, remote):
     user = users.shared_store().create_user("Ada")
     remote.cookies.set(
         auth.SESSION_COOKIE,
-        auth.sign_token({"user": user.id}, SECRET.encode(), "session", 60),
+        auth.sign_token({"user": user.id, "via": "google"}, SECRET.encode(), "session", 60),
     )
     assert remote.get("/auth/session").json()["user"] is None
 
@@ -634,7 +634,7 @@ def test_session_for_a_missing_user_is_signed_out(monkeypatch, remote):
 def test_login_page_offers_google_without_the_github_login(monkeypatch, remote):
     both = remote.get("/login").text
     assert 'href="/auth/google"' in both and "Sign in with Google" in both
-    assert 'href="/auth/github"' in both and "Administrator" in both
+    assert 'href="/auth/github"' in both and "Sign in with GitHub" in both
     for name in ("CLIENT_ID", "CLIENT_SECRET", "OWNER_ID"):
         monkeypatch.delenv(f"MANTLE_BLOOM_GITHUB_{name}", raising=False)
     page = remote.get("/login").text
@@ -648,3 +648,171 @@ def test_owner_github_session_is_unaffected_by_google(monkeypatch, remote):
     _sign_in(remote, monkeypatch)
     session = remote.get("/auth/session").json()
     assert session["admin"] is True and session["user"] is None
+
+
+def _enable(monkeypatch, provider):
+    monkeypatch.setenv(f"MANTLE_BLOOM_{provider.upper()}_CLIENT_ID", "client")
+    monkeypatch.setenv(f"MANTLE_BLOOM_{provider.upper()}_CLIENT_SECRET", "secret")
+
+
+def test_login_provider_order_and_return_path(monkeypatch, remote):
+    for provider in ("google", "apple", "meta"):
+        _enable(monkeypatch, provider)
+    page = remote.get("/login?next=/teacher").text
+    for name, size, label in (
+        ("github", "primary", "GitHub"), ("google", "primary", "Google"),
+        ("apple", "secondary", "Apple"), ("meta", "secondary", "Facebook"),
+    ):
+        assert f'class="{size} {name}" href="/auth/{name}?next=/teacher"' in page
+        assert f'aria-label="Sign in with {label}"' in page
+    assert page.count('href="/auth/') == 4
+    assert "?next=" not in remote.get("/login?next=//evil.example").text
+
+
+@pytest.mark.parametrize("provider", ["github", "google", "apple", "meta"])
+def test_incomplete_provider_is_hidden_and_refused(monkeypatch, remote, provider):
+    _enable(monkeypatch, provider)
+    monkeypatch.delenv(f"MANTLE_BLOOM_{provider.upper()}_CLIENT_SECRET")
+    path = f"/auth/{provider}"
+    assert f'href="{path}"' not in remote.get("/login").text
+    assert remote.get(path).headers["location"] == "/login?error=unconfigured"
+    callback = path + "/callback"
+    resp = remote.post(callback, data={"code": "x"}) if provider == "apple" else remote.get(callback)
+    assert resp.headers["location"] == "/login?error=unconfigured"
+
+
+@pytest.mark.usefixtures("google")
+@pytest.mark.parametrize("verified", [True, False, "true", None])
+def test_github_email_link_preserves_account_only_when_verified(monkeypatch, remote, verified):
+    _google_sign_in(remote, monkeypatch)
+    store = users.shared_store()
+    user = store.user_for_identity("google", "1077")
+    store.set_subscription(user.id, status="active")
+    store.add_world("planet", user.id)
+    monkeypatch.delenv("MANTLE_BLOOM_GITHUB_OWNER_ID")
+    _fake_github(monkeypatch, {"id": 123, "login": "name", "email": "ada@example.com"}, emails=[
+        {"verified": True, "primary": False, "email": "ada@example.com"},
+        {"verified": verified, "primary": True, "email": "Ada@example.com"},
+    ])
+    state = _start(remote)
+    assert remote.get("/auth/github/callback", params={"state": state, "code": "x"}).headers["location"] == "/view"
+    account = store.user_for_identity("github", "123")
+    session = remote.get("/auth/session").json()
+    assert session["user"]["provider"] == "github" and not session["admin"]
+    if verified is True:
+        assert account == user and store.user_worlds(account.id) == ["planet"]
+        assert session["user"]["tier"] == "paid"
+    else:
+        assert account != user and session["user"]["tier"] == "free"
+
+
+def _new_flow(remote, provider):
+    resp = remote.get(f"/auth/{provider}?next=/teacher")
+    query = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(resp.headers["location"]).query))
+    assert query["redirect_uri"] == f"https://testserver/auth/{provider}/callback"
+    assert query["code_challenge_method"] == "S256"
+    assert f"path=/auth/{provider}" in resp.headers["set-cookie"].lower()
+    if provider == "apple":
+        assert "samesite=none" in resp.headers["set-cookie"].lower()
+        assert query["scope"] == "email" and query["response_mode"] == "form_post"
+    return query
+
+
+@pytest.mark.usefixtures("google")
+def test_facebook_login_never_trusts_profile_email_or_owner_id(monkeypatch, remote):
+    _google_sign_in(remote, monkeypatch)
+    _enable(monkeypatch, "meta")
+
+    def facebook(req):
+        if req.full_url.endswith("/oauth/access_token"):
+            assert urllib.parse.parse_qs(req.data.decode())["code_verifier"]
+            return {"access_token": "access"}
+        assert req.full_url.startswith(auth.META_GRAPH + "/me?fields=id,name")
+        assert req.get_header("Authorization") == "Bearer access"
+        return {"id": str(OWNER_ID), "name": "Ada", "email": "ada@example.com", "verified": True}
+
+    monkeypatch.setattr(auth, "_http_json", facebook)
+    query = _new_flow(remote, "meta")
+    assert query["scope"] == "public_profile"
+    done = remote.get("/auth/meta/callback", params={"state": query["state"], "code": "x"})
+    assert done.headers["location"] == "/teacher"
+    store = users.shared_store()
+    assert store.user_for_identity("meta", str(OWNER_ID)) != store.user_for_identity("google", "1077")
+    session = remote.get("/auth/session").json()
+    assert session["user"]["provider"] == "meta" and not session["admin"]
+    monkeypatch.delenv("MANTLE_BLOOM_META_CLIENT_ID")
+    assert remote.get("/auth/session").json()["user"] is None
+
+
+@pytest.fixture(scope="module")
+def apple_key():
+    return rsa.generate_private_key(public_exponent=65537, key_size=2048)
+
+
+def _apple_callback(remote, monkeypatch, key, **changes):
+    _enable(monkeypatch, "apple")
+    query = _new_flow(remote, "apple")
+    now = int(time.time())
+    claims = {
+        "sub": str(OWNER_ID), "aud": "client", "iss": auth.APPLE_ISSUER, "iat": now, "exp": now + 300,
+        "nonce": query["nonce"], "email_verified": "true", "email": "ada@example.com", **changes,
+    }
+    token = jwt.encode(claims, key, algorithm="RS256", headers={"kid": "test"})
+    jwk = jwt.algorithms.RSAAlgorithm.to_jwk(key.public_key(), as_dict=True)
+    monkeypatch.setattr(auth._APPLE_KEYS, "fetch_data", lambda: {"keys": [{**jwk, "kid": "test"}]})
+    monkeypatch.setattr(auth, "_http_json", lambda req: {"id_token": token})
+    return remote.post("/auth/apple/callback", headers={"Origin": auth.APPLE_ISSUER},
+                       data={"code": "x", "state": query["state"]})
+
+
+@pytest.mark.usefixtures("google")
+@pytest.mark.parametrize("verified", [True, "true", "false", False])
+def test_apple_sign_in_checks_email_and_never_grants_admin(remote, monkeypatch, apple_key, verified):
+    _google_sign_in(remote, monkeypatch)
+    done = _apple_callback(remote, monkeypatch, apple_key, email_verified=verified)
+    assert done.headers["location"] == "/teacher"
+    assert auth.STATE_COOKIE not in remote.cookies
+    assert "samesite=lax" in done.headers["set-cookie"].lower()
+    session = remote.get("/auth/session").json()
+    assert not session["admin"] and session["user"]["provider"] == "apple"
+    store = users.shared_store()
+    apple = store.user_for_identity("apple", str(OWNER_ID))
+    assert (apple == store.user_for_identity("google", "1077")) == (verified in (True, "true"))
+
+
+@pytest.mark.parametrize("invalid", [{"aud": "other"}, {"iss": "other"}, {"nonce": "other"}, {"exp": 1}, {"sub": ""}])
+def test_invalid_apple_token_is_rejected(remote, monkeypatch, apple_key, invalid):
+    done = _apple_callback(remote, monkeypatch, apple_key, **invalid)
+    assert done.headers["location"] == "/login?error=apple"
+    assert auth.SESSION_COOKIE not in remote.cookies
+
+
+def test_apple_post_exception_is_scoped_and_requires_state(remote, monkeypatch):
+    _enable(monkeypatch, "apple")
+    origin = {"Origin": auth.APPLE_ISSUER}
+    assert remote.post("/logout", headers=origin).status_code == 403
+    path = "/auth/apple/callback"
+    assert remote.post(path, headers={"Origin": "https://other.example"}).status_code == 403
+    wrong = remote.post(path, headers=origin, data={"code": "x", "state": _start(remote)})
+    assert wrong.headers["location"] == "/login?error=state"
+
+
+def test_apple_rejects_invalid_signature(remote, monkeypatch, apple_key):
+    encode = jwt.encode
+
+    def tampered(*args, **kwargs):
+        payload, signature = encode(*args, **kwargs).rsplit(".", 1)
+        return payload + "." + ("A" if signature[0] != "A" else "B") + signature[1:]
+
+    monkeypatch.setattr(jwt, "encode", tampered)
+    assert _apple_callback(remote, monkeypatch, apple_key).headers["location"] == "/login?error=apple"
+    assert auth.SESSION_COOKIE not in remote.cookies
+
+
+@pytest.mark.parametrize("uid", [None, False, True, 0, -1, str(OWNER_ID)])
+def test_malformed_github_id_cannot_start_a_session(monkeypatch, remote, uid):
+    monkeypatch.setenv("MANTLE_BLOOM_GITHUB_OWNER_ID", "1")
+    _fake_github(monkeypatch, {"id": uid})
+    response = remote.get("/auth/github/callback", params={"state": _start(remote), "code": "x"})
+    assert response.headers["location"] == "/login?error=github"
+    assert auth.SESSION_COOKIE not in remote.cookies
