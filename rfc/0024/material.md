@@ -3,9 +3,10 @@
 Part of [Stages 3a and 3b](../0024-edge-river-channels.md#delivery-sequence).
 Use the [water handoff](water.md) on every retry. Stage 3a carries the
 imported floor under displacement, native erosion, burial and retirement.
-It changes no native detachment law. In 3a set managed X = 0, preserve
-native sediment sources and apply native bank lowering through Z. Only
-3b replaces a native river debit with a cut on a particular edge.
+Stage 3a preserves native gross demand. In 3a set managed X = 0.
+Partitioning changes which material supplies that demand. Measure this
+effect separately from persistence on a matched native-geometry arm.
+Only 3b replaces native river demand with a cut on a particular edge.
 
 ## Opening geometry
 
@@ -27,9 +28,10 @@ Assume uniform lava cover. Move F by U + lava_m with U = ΔZ − lava_m.
 Intrusive-only motion has lava_m = 0 and U = ΔZ. The crustal backing
 ΔHc already supports the rise. Never subtract it as surface thickness.
 For ΔZ = 300 m, ΔHc = 1,800 m and initial relief 30 m require F to rise
-300 m with relief unchanged. Lava stays crust. Reconcile the actual
-`mobile_cover.end` volcanic burial debit once across partitions in
-proportion to available cover, carrying continental shares. Test a
+300 m with relief unchanged. Lava stays crust. Apply the surface proxy per partition up to available cover.
+Book the sum once through `mobile_cover.end` as volcanic burial,
+moving the corresponding continental shares into local substrate.
+Reconcile the backing separately. Test a
 partly sealed strip and an intrusive-only uplift separately.
 For cap trimming use actual clipped changes and the traced material fate.
 If displacement and replacement cannot be separated, retire the record
@@ -41,25 +43,56 @@ an unset reference, a clipped peak and volcanic burial.
 Partition the owner's surface into disjoint footprints
 and remainder. Reserve a fixed area P at creation, reducing competing new
 requests proportionally to fit. Freeze it until an actual area or ownership
-change. Split initial cover and continental cover by area. Store each
-footprint's area, remaining cover volume and continental share as subsets
-of the owner's stocks. The background owns exactly the residual. A 3 km²
+change. Split initial cover, substrate and their continental components by area.
+Keep extensive partition shares as subsets of the parent inventories.
+The background owns exactly the residual. A 3 km²
 strip under 1 m of cover has only 3 million m³ available even when the
 remaining 3,997 km² is still covered. Strip that stock first. At exhaustion
 continue with the bedrock rate for time remaining. Verify two cuts versus
 one continuous cut and reload, including a tagged cover and half the
 requested substrate available.
 
-In 3b only, before common cell-wide `strip_cover` and `applied_scale`, exclude managed
-river demand from native requests. Apply the center drop limit only to
-native processes. Bound managed requests by connected drop, local material
-and relief. Share remaining column headroom after glacier reservations
-across all competing requests proportionally. Split at exhaustion and
-recompute accepted amounts before posting. Debit the accepted river
-volume once as P X/A in `applied_river`. Subtract the managed share from
-the native `water_routed_amount` array before surface routing. Inject that
-volume and its tag at the downstream channel vertex of the controlling
-edge. Follow the accepted channel chain, including the correct settlement
+**Unlocated work in 3a and later.** Apply a cell-wide accepted depth D
+to each partition of area Pₖ, including background. Allocate at most
+Pₖ D there. Strip Pₖ min(Hₖ,D) of local cover, then take the remainder
+from that partition's accessible substrate. Apply strength and limits
+once. Never redirect a shortfall to a covered neighbor. Reduce the
+parent debit and dependent fluxes if the request cannot be met. This
+rule covers basal abrasion, leveling, flattening, overflow scour,
+unlocated ordinary river work, rain, weathering and seismic erosion.
+Use it on ordinary R3 partitions too. Located work charges only its
+own area. Total cover versus substrate removed can change relative
+to a well-mixed column even when gross removal agrees.
+
+For a 3 km² strip with 20 m of cover in an otherwise bare 4,000 km²
+cell, D = 0.015 m removes 45,000 m³ of cover and 59,955,000 m³ of
+background rock. The floor loses 0.015 m and retains 19.985 m of
+cover. With 0.5 m of background cover and D = 0.515 m, require
+0.515 m on the strip. Test each unlocated pathway independently.
+
+**Provenance and routing.** Compute actual continental removal per
+partition and process, using the local cover fraction and then native
+continental-first withdrawal from that partition's substrate. Debit
+each inventory before the next withdrawal. Reserve competing demands
+proportionally within each remaining local stock and column limit,
+splitting at exhaustion. Preserve tags on each path until actual mixing.
+Replace the shared cell-wide `tag` for partitioned cells. The background
+uses only its own remaining stocks and withdrawals. Combine volumes,
+including their continental components, only for the column ledgers.
+
+In 3b exclude managed river requests **before** native `strip_cover`
+and `applied_scale`. Keep the center-drop cap for native work. Limit
+managed cuts by connected drop, local availability and relief. Build
+`water_routed_amount` from ordinary sources alone. Add P X/A to the
+background river debit once in `applied_river` for accounting only.
+Never subtract it again. Inject P X and its own continental load at
+the downstream channel vertex. With purely continental channel cover
+and oceanic uplands require 9 million m³ of managed cover removal
+and 1 million m³ of background removal to deliver 9 and 0 million m³
+of continental material on their respective routes. Reverse the tags,
+test exhaustion and compare each output before and after reload.
+
+Follow the accepted channel chain, including the correct settlement
 and loss-of-flow endpoint, to a receiving pool, deposit or ocean mouth.
 Never send channel load along a reverse surface receiver. In the 0 → 1 →
 2 → 3 → sea fixture, retain native runoff and its load from 1 → 0. A
@@ -72,17 +105,15 @@ on the managed path, as tested in 1c. A flat pit
 with a lower connected bed must still admit a managed cut. Test no discount
 on an untouched divide at matched means through incision and reload.
 
-Uniform thinning, other withdrawals and consolidation draw proportionally
-from the available stocks of each class. Spatially located removals draw
-from the affected partition only. Carry tags with actual withdrawals.
+Consolidation transfers cover and its tag into local substrate.
 On overlap-preserving remap transfer shares by physical overlap, shrinking
-or expanding with the intersection. Cover on newly occupied area comes
+or expanding with the intersection. Material on newly occupied area comes
 from the local residual only. On owner change, deletion or uncertain
-lineage return shares to the old column before its own remap, then reserve
+lineage return all shares to the old column before its own remap, then reserve
 on the new owner from its real inventory. Never transport cover merely
 because the controlling bank changes. Audit clipping, resets, splits,
-merges and every other parent writer. Check 0 ≤ tagged ≤ cover per
-partition and exact reconciliation with both parent totals.
+merges and every other parent writer. Check 0 ≤ tagged ≤ stock per material and partition. Require exact closure
+against all parent totals. Include both substrate fields in G7.
 
 ## Closing geometry
 
@@ -90,22 +121,24 @@ Track F in the same datum as the bank Z. Compute g as signed net applied
 geomorphic column change. Measure rebound as the actual clipped elevation
 change across the rock update minus g, before ice loading. Use the actual
 change J of stored ice-load deflection after limits. Keep both separate
-from opening displacement. With X the local fluvial cut, Xᵢ independently
-booked local basal abrasion, flattening and overflow scour, and Y local settled thickness, use
+from opening displacement. Let X be the managed fluvial cut, Xᵤ the sum of other
+actual withdrawals on this strip divided by P, and Y its settled thickness.
+Use
 
-    F′ = F_open + rebound + J − X − Xᵢ + Y
+    F′ = F_open + rebound + J − X − Xᵤ + Y
     d′ = Z′ − F′
 
 After **every** writer retire the record at d′ ≤ 0. Return its remaining
 cover and tag to the background partition without changing either column
 total. Rebuild connectivity and settle in-transit water before continuing.
-A dry 35 m bank loss eliminates a 30 m gorge. Test repeated retirement,
+A 35 m mean loss confined to the banks eliminates a 30 m gorge. Test repeated retirement,
 reload, upper depth violations from displacement and adjacent unaffected
 divides. Reject or shorten managed work before it can violate a bound.
 
-Z′ includes the full cell response once. Use the reserved glacier withdrawal below for Xᵢ. Test equal vertical translation of bank and bed under ice loading and
+Z′ includes the full cell response once. Include basal abrasion and later ice work once in Xᵤ. Test equal vertical translation of bank and bed under ice loading and
 unloading without erosion. With no rebound or uplift, Z = 150 m and F = 120 m,
-dry bank loss of 5 m leaves F = 120 m. The 3 m strip cut above alone gives
+5 m mean bank loss confined outside the strip leaves F = 120 m.
+Uniform 5 m loss gives F = 115 m with unchanged relief. The 3 m strip cut above alone gives
 Z′ = 149.99775 m and F′ = 117 m. Require X ≤ 10 m for b = 110 m.
 With only 1 m of headroom at d = 1,999 m and P < A require X ≤ 1/(1 − P/A)
 metres even with ample drop. Shorten requests before committing. Reject
@@ -150,14 +183,10 @@ routing, called from `erosion.apply_erosion`. Preparation runs the existing
 datum, climate, ice, breach results and known non-fluvial demands.
 Preserve the march's cell-wide basal abrasion with native cover and
 `craton_keep`. Of the ice withdrawals reserve only this abrasion before the retry
-snapshot. Divide cover debit in proportion to each partition's available
-cover, substrate by area within available headroom. For each strip use
-its actual reserved volume divided by P for the first term of Xᵢ. This is an unlocated
-cell-wide process. Never presume ice traversed a bare strip first.
-Check a bare strip beside deep tagged cover against the same cell mean
-without strips. Require unchanged glacier work, zero strip cover debit
-and identical totals across retries. Exclude reservations from subsequent
-headroom. Distribute recorded melt
+snapshot. Reserve each partition's area share under the rule above.
+Test a bare strip beside deep tagged cover. Require the same imposed
+abrasion, zero strip cover removal and identical totals across retries.
+Exclude reservations from subsequent headroom. Distribute recorded melt
 and abrasion by event overlap, or uniformly by elapsed time for step totals.
 Do not rerun a duration-thresholded breach on shorter trials. Keep global
 marine spread, leveling and mass wasting outside the retry loop.
@@ -178,11 +207,11 @@ After subaerial erosion follow native outer placement order. Charge
 the leveling grind before `flatten_removed`, both cover first. Book
 received material separately. Run mass wasting, marine spread and
 cap overflow once. Apply
-`carry.scour_m` only when `_carry_overflow` has resolved placement.
-Charge both late withdrawals to the current partitions with their
-actual cover and substrate tags. Add each strip's accepted volumes
-divided by P to Xᵢ at that boundary only. Include their net column
-changes in g once. Test zero basal abrasion with positive flattening
+`carry.scour_m` during `_carry_overflow` at actual placement.
+Charge both late withdrawals by local area and actual available
+material. Compute `carry.scour_cover_m` and tagged output from those
+charges within the carry sweep before forwarding any load. Add accepted strip depths to Xᵤ at that boundary only and
+include the column changes in g once. Test zero basal abrasion with positive flattening
 and late scour, and the converse, through retries and reload. Reconcile each provisional deposit with
 its final destination, including silt, so only the difference updates an
 already charged strip. Rebuild all affected capacities. Treat a discrete

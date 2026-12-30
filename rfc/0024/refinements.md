@@ -74,7 +74,7 @@ actual land. Apportion the strip by overlap across cells without duplication.
 Use Pₛ for the represented area below. Cell area A converts accepted volume
 to column mean only. Non-river hillslope supply enters once as Bₕ (m³/yr).
 
-Use the same [incision calibration](../0024-edge-river-channels.md#incision-calibration)
+Use the same [incision calibration](outlets.md#incision-calibration)
 as G2. For a 1 km ordinary corridor the local reading gives R_native,
 the reference reading 62.5 R_native. In a 4,000 km² cell with a 60 km²
 corridor the former preserves 1.5% of the native bare volume. The latter

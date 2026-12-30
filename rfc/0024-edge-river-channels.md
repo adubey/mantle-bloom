@@ -115,7 +115,7 @@ as a later change so its effects remain measurable separately.
 | Stage | Decision after the relevant G0 diagnosis | Required checks before release |
 |---|---|---|
 | **Phase 1. Minimum Viable Solution (MVS)** | Report committed transfers, time bounds and rates where resolved | G1 reporting and G7 parity |
-| 1a. Delivery | Compare native two-pass timing with interleaving only if needed. Limit surge to active spill time | Entry screen, G1 delivery, G2 paired and ice, G7 timing |
+| 1a. Delivery | Compare slice means, timed inputs and interleaving at fixed speed. Limit surge to active spill time | Entry screen, G1 delivery, G2 paired and ice, G7 timing |
 | 1b. Speed experiment | Compare storage-dependent travel times to 1a | G1 nonlinear, G2 paired, G7 timing |
 | 1c. Erosion forcing | Test removing the erosion surge independently of timing | G0 factorial, G1, G2 paired, G7 timing |
 | 2. Fixed outlets | Compare C and D on a frozen Earth | G1, G2 paired, G5, G7 fixed |
@@ -126,7 +126,8 @@ as a later change so its effects remain measurable separately.
 The budget prerequisite is **Reconcile the #1285 live rock residual**.
 At acceptance open and assign this separate issue to the G0 budget investigation
 and link it from the tracker. Require the [audit](0024/diagnosis.md#control-validity)
-before 3a. A passing audit closes the question without a repair. Stage 1a
+before 3a. A stalled audit defers both 3a and 3b and their dependent
+experiments, leaving reporting and Stages 1–2 eligible. A passing audit closes the question without a repair. Stage 1a
 requires the [benefit and feasibility screen](0024/diagnosis.md#entry-to-stage-1a).
 Stage 1b is optional. Stages 2 and 3a can use 1a only after G7 passes
 with the actual surge included. Stage 3b requires 1c to pass on managed
@@ -199,10 +200,19 @@ of G0. Publish the [control audit](0024/diagnosis.md#control-validity) and
 
 #### Reporting contract
 
-Observe the native solver at each route choice. Report **what moved,
-who owned it, and what the clock can establish**. Keep the log opt-in
-and private to each temperature trial. Emit only the accepted trial.
-Preserve the existing trace, caches, solver calls and save formats.
+**Two outputs answer different questions.** A posting log explains the
+native accounts. A separate summary reports which physical crossings
+and durations the solve establishes. Never derive the latter by simply
+summing or netting the former.
+
+Collect optional observations inline in `hydroclimate/lakes.py`.
+Copy scalar values and indices at existing branches into a trial-local
+buffer. No new solve, mutation of solver objects, reordering, feedback,
+RNG draw or change to a reduction. Build the summary outside the loop
+from the accepted buffer alone. Discard other trials. The buffer and
+summary are the only new outputs. With logging off allocate neither.
+An independent offline replay checks the observations. Neither output
+enters the world, caches, old trace or save. Charge both to G7.
 
 | Field | Rule |
 |---|---|
@@ -210,32 +220,67 @@ Preserve the existing trace, caches, solver calls and save formats.
 | Debit | Actual sending body at the handoff or original storage cell. A contributing leaf is optional. |
 | Route | Selected outlet owner, near node and target from the same lookup, including any escalation. Record the actual receiving leaf, reach input, ocean cell or unresolved sink separately. |
 | Crossing | Directed cell pair only for a verified hydraulic interface. Distinguish no crossing from an unresolved path. |
-| Mechanism | Rim spill, floor drain, tier cap, ice-only cap, round-off, cycle break, glacier displacement, orphan or mask change. Preserve the originating mechanism through holds. |
+| Mechanism | Record both origin and current hop. Distinguish rim, floor, tier, ice-only, closed, merge settlement, round-off, cycle break, displacement, orphan and mask change. Keep the chain of posting IDs. |
 | Disposition | Pending or deferred credit, hold, release, export, or reclassification. Record m³, time bounds and the native posting, if any. |
 
-**Identity.** Key cells by stable plate and cell IDs and bodies by
-their sorted member leaf keys plus topology epoch. Store local indices
-for reconciliation. Capture the sender at each deposit into
+**Scope and identity.** Balance only the combined liquid and lake-ice
+column in one accepted `solve_lakes_prognostic` call. Start with
+`lake_opening_column` after the opening cap handoff. Copy closing values
+before `advance_lake_ice` and the in-place phase rewrite. Reconcile cap
+transfers, snowfall, subsequent ice partition, sea level and between-call
+remaps separately in the startup study. They cannot enter this balance.
+
+In `hydrology.compute_hydrology` reuse the `trace_node_ids` construction
+(surface key and plate ID) independently of the legacy trace switch.
+Pass the read-only mapping to the observer. Key a leaf by its sink cell,
+requiring unique keys within the solve. Use explicit fixture keys in
+standalone tests. Fail identity coverage on collisions. Intern each
+sorted set of leaf keys once. Reference it by ID plus an activation
+counter scoped to the call. A lifetime starts on first activation and
+ends on disappearance or solve end. Every split or merger closes the
+departing bodies. Reappearance increments that set's counter, including
+a re-merge in the same slice. Unchanged bodies keep their identity.
+
+Capture the sender at each deposit into
 `cycle_surplus`, even if native code aggregates on one receiving leaf.
 Carry its identity through release or escalation. `trace_source` can
 be the first enumerated leaf of a pooled sender. Keep that representative
 only for legacy parity. Unless independent shares exist, leave the pooled
 contribution by leaf unknown. Never pair a child's rim with a parent target.
 
-Record an actual crossing only when the routing owner, adjacent near/far
-pair and active spill agree at that transfer. Require positive physical
-overflow at the actual rim level. A missing or invalid final index
-cannot establish a crossing. A floor bypass alone, cap
-disposal, cycle break, reclassification or export at or below
-`_SPILL_FLOOR_M3` earns no crossing or work. A later physical spill needs
-its own evidence. An external write targeting a sibling is still a native
-export. Preserve the route even when no physical edge exists.
+**Hydraulic evidence.** Classify each hop after the slice settles.
+A spill into a tier-capped receiver followed by export has two mechanisms,
+even when the solver passes the same volume straight through. A valid
+index or `is_spilling` alone proves neither flow direction nor volume.
+
+- Require a connected near/far pair at the selected owner's rim, head
+  above the receiver, and an independent volume balance from opening
+  and closing storage, capacity, sources, withdrawals and accepted inputs.
+  Verify the head ordering over the claimed transfer. If the solver
+  lacks this evidence report an unresolved direction or amount. Separate
+  throughflow from net release of opening stock.
+- A verified floor drain carrying current supply at zero storage is
+  throughflow, with no storage release. A floor flag alone proves no
+  edge. Bookkeeping, artificial cap disposal, round-off at or below
+  `_SPILL_FLOOR_M3`, invalid targets and cycle breaks earn no crossing.
+- For bodies that merge in the slice group opposing, deferred and
+  reissued postings by their pooled component. Keep every posting.
+  Classify returns as merge settlement unless independent levels and
+  storage establish actual reversal. Where the directed volume cannot
+  be separated, report it as unresolved, even if both targets are real
+  neighboring rims. Never infer a transfer from the order of visits.
+
+Report unresolved groups, posted gross volume and independently known
+physical volume separately. Exclude unverified amounts from arrival
+cohorts, synthetic surge and cutting power. Keep their uncertainty in
+coverage. The physical summary must be invariant to traversal order
+when the physical inputs and outcome are unchanged.
 
 **Reconciliation.** Follow each posting once, including intermediate hops
 through an already full receiver. Use the lake solver ledger before river
 routing, with separate totals for the following accounts.
 
-- For each export use `native_overflow_node` equal to the actual array
+- For each export set the new log field `native_overflow_node` equal to the actual array
   index after fallback (outlet target, sink or orphan origin). Reconcile
   valid indices to `overflow_m3`, their ocean subset to the solver's
   `overflow_to_ocean_m3`, and valid plus unindexed exports to
@@ -262,20 +307,50 @@ held volumes as separate temporary owners. Match each sending debit
 to one credit or closing balance, including any held amount rerouted
 more than once. Require empty transit accounts after successful settlement.
 
-**Clock.** Record the actual parent slice bounds in seconds on every
-pass. Zero input time on later flush passes prevents duplicate forcing.
-It does not date a spill. A settled remainder is one interval of its
-actual length. Only out-of-slice boundary actions such as opening
-displacement have a timestamp and volume alone.
+**Observation error.** Preserve the signed native residual. Capture
+the target volume returned by `_integrate_body_volume` and the area
+integral of the depths actually written. Record target minus written
+as a separate signed term on each update. A positive term explains
+that much missing storage. Sum these terms over each lifetime. Measure
+the residual independently from the postings and stocks, never using
+the residual itself as a correction.
 
-Report a full-slice mean active rate only if the body starts at the cap,
-keeps the same cap, membership and outlet, and has demonstrably positive
-continuous net supply throughout. Require uniform full-slice sources
-or upstream flows with the same proof, with no unresolved pending
-volume. Otherwise report volume and bounds, labeling volume divided by
-slice duration **slice mean, onset unknown**. Never substitute that mean
-for a measured peak or arrival time. Keep inferred times in the offline
-prototype only.
+For a flat cell bound level round-off by area times the sum of one
+floating-point spacing at each of bed and solved level, plus rounding
+of the depth and volume products. For multiple cells propagate the
+recorded inverse bracket and floating-point spacings through each
+monotone depth curve, summing area-weighted upper and lower deviations.
+Bound reduction error separately against a high-precision sum. Use the
+actual storage precision. A missing error bound is **unexplained**.
+Compare against an unmodified control and independent fixtures. A leak,
+wrong recipient or excess residual reproduced in control is a G0 solver
+finding with its own issue. Preserve it visibly. It blocks physical use
+of that case, but a faithful observer can pass. A changed stock, missing
+posting, hidden discrepancy or unexplained observer difference fails G1.
+
+**Clock.** Keep every pass index and actual parent slice interval.
+Flushes add no elapsed time. A settled remainder spans its whole duration.
+Only explicit boundary actions outside the slice have timestamps alone.
+
+Wait for settlement before publishing any rates. Group by accepted call,
+slice, sending body lifetime, outlet and recipient. Use one aggregate
+of independently verified, nonduplicated physical volume. Never emit
+rates per posting. Require all of the following for a full-slice rate.
+
+1. Compare opening storage **before the first pass**, after any opening
+   displacement, to capacity at that same cap. Require absolute difference
+   no larger than the certified storage rounding bound above. Exclude
+   any identifiable opening excess. Withhold the rate for mixed opening
+   dumps and ongoing supply. Do not manufacture a split from their sum.
+2. Require stable membership, cap, recipient and outlet and positive
+   continuous net supply throughout. Require uniform full-slice sources
+   or upstream aggregates with the same proof. Resolve dependencies in
+   acyclic order. Any unresolved pending amount, cyclic dependency,
+   change of owner or unknown loss history prevents certification.
+3. Sum simultaneous proven contributions before dividing once by elapsed
+   seconds. Where only a physical total is known, label the result
+   **slice mean, onset unknown**. If even that total is ambiguous, give
+   bounds and posting volumes only. Infer no peak or arrival time.
 
 ### Provisional experiments
 
@@ -283,7 +358,7 @@ prototype only.
 
 **Stage 1a.** The [water handoff](0024/water.md) defines execution order,
 accounts, source audits, closed sinks and event consumers. From here on
-G1 describes physical routing. Use the simplest passing prototype
+G1 describes physical routing. Use the simplest passing event solver
 from the [entry screen](0024/diagnosis.md#entry-to-stage-1a).
 If the pass boundary fails, interleave lakes and reaches upstream first
 within each affected drainage component. Contract only connected pools at equal head. Credit a neighboring
@@ -313,8 +388,9 @@ single backward-Euler step is insufficient. Split at exhaustion, loss of
 spill, reversal, merger, outlet change, transit access h = a or any
 zero-relief cell threshold. At a jump from E₋ to E₊, if E₋ ≤ I ≤ E₊,
 pin h at the threshold and charge exactly I against available supply.
-Use (I − E₋)/(E₊ − E₋) of the incremental wet-area loss, sharing
-coincident jumps proportionally. This effective exposure for withdrawals
+For a strictly positive jump allocate (I − E₋)/(E₊ − E₋) of each
+incremental loss at the wet side's rates. Scale the computed fluxes
+rather than reapplying the shallow-water boost to a reduced area. This effective exposure for withdrawals
 does not create any stored water. Resume below or above when supply leaves
 the band. Require successive refinements
 to agree within one tenth of the G1 time, volume and work tolerances.
@@ -329,45 +405,40 @@ A zero-time reconciliation moves existing excess without work. Repeating it
 must be idempotent. Reconcile orphans, grounded ice and ocean masks once.
 Never initialize a saved dry reach from cached discharge.
 
-**Travel times in 1a.** The first native pass uses runoff and melt.
-The second uses `runoff_q_m3_s + overflow_q_m3_s` averaged over the call.
-Preserve the steady reference. Use actual concurrent inflow I(t) including
-upstream delivery after losses. Use active duration for uniform spills.
-For the speed reference R,
-use a running mean with response time T = 86,400 s. For t seconds
-from the opening use
+**Travel times in 1a.** Prescribe the [frozen travel times](0024/diagnosis.md#common-reference)
+for the pass-order comparison. In a coupled prototype derive the same
+table from a disposable native predictor at each outer opening with
+the same forcing. Discard its physical outputs. Include its full cost
+in G7. Within the interval keep τ fixed across subdivisions and retries.
+At fixed forcing also hold the table fixed across outer partitions for
+the analytic tests. Report sensitivity to recomputing it in coupled runs.
+If a path has no predictor entry, recompute the affected predictor before
+timed routing or use the bounded fallback. Do not infer speed from
+the timestep chosen to observe the release.
 
-    R(t) = R₀ exp(−t/T) + ∫₀ᵗ I(u) exp(−(t−u)/T) du / T
-    τ(t) = clip(L/(0.19 R(t)^0.29), 1 s, 1 yr)
+Use the bounded native law τ = clip(L/(0.19 Q_ref^0.29), 1 s, 1 yr),
+with L in metres and Q_ref in m³/s. For steady 1,000 m³/s on 60 km
+require τ ≈ 11.83 h and equilibrium S ≈ 0.0426 km³. Test shutoff, a
+10⁻⁶ m³/s trickle, a one-minute taper and reload with the same table.
+On a dry reach shorten a uniform 1 km³ release from 1 h to 10 min to
+1 min. Require convergence to the pulse below, with one-day delivery
+and W within 1% for the shortest release.
 
-At zero use the upper bound. A pulse of V m³ adds V once to stock
-and V/T to R. A steady input approaches R = I over time, so startup
-is slower than with an instantaneous rate. Save R across calls and
-reload. Start new empty paths at zero. Initialize inherited stock S
-without a reference at S/T. This memory is a design assumption.
+**Rejected speed memory.** A one-day exponential mean of inflow can
+decay while most water is still present. After a pulse V, R starts
+at V/T and decays as exp(−t/T). At the upper τ clip the fraction
+remaining for an initially unclipped reach is
 
-For steady 1,000 m³/s on 60 km require equilibrium τ ≈ 11.83 h and
-S ≈ 0.0426 km³. Compare cessation with residual rates tending to zero
-and smooth tapers tending to shutoff. Require one-day cumulative delivery
-and W within 1% of shutoff for 10⁻⁶ m³/s and a one-minute taper, hourly,
-daily and on reload. On the same dry reach shorten a uniform 1 km³
-release from 1 h to 10 min to 1 min. Require convergence to a pulse
-(R immediately after injection ≈11,574 m³/s) and agreement within 1%
-in R at release end against the pulse at that time for the shortest
-release. Require its one-day cumulative delivery and W within 1% too. Repeat across a save boundary.
+    exp(−T (1 − τ₀/τ_max)/(0.29 τ₀))
 
-On recession R decays even as the reach drains. Between clips at zero
-input the exact remaining fraction is
-
-    S(t)/S₀ = exp(−T (1 − exp(−0.29 t/T))/(0.29 τ₀))
-
-Split at both clips. A constant-τ exponential applies only where τ is
-constant. Exercise 10⁵ m³ pulses on 60, 125 and 250 km paths at T = 12,
-24 and 48 h. Report remaining stock at the one-year travel-time clip,
-arrival and W against refined integration. At T = 24 h expect about 38%,
-63% and 80% still stored respectively. These tails are a risk to assess
-against observed delivery, even if the integrator is accurate. Apply G1 to each case and
-defer adoption if sensitivity changes the entry verdict.
+For V = 10⁵ m³ and T = 24 h this leaves about 38%, 63% and 80% on
+60, 125 and 250 km links respectively. Do not add a saved speed field.
+In G0 compare this discarded assumption with fixed τ and the optional
+storage law at densities 2 and 4, using one, two and four equal links
+over the same length. Preserve total volume, path length and forcing.
+Repeat at T = 12 and 48 h and V = 10⁷ m³. Report clip stock, cumulative
+delivery, W and arrival by common age. A change in the selected arm
+under subdivision defers the speed decision.
 
 For a prescribed constant travel time τ, pre-existing stock S,
 instantaneous pulse V, interval Δ seconds and steady inflow I, the reference is
@@ -383,7 +454,7 @@ one hour. The remainder stays in `river_water_m`. Feeding that exponential
 outflow into a second identical reach delivers the fraction 1 − (1+x) exp(−x)
 by x = Δ/τ. Use these exact answers to test the cascade.
 
-**Stage 1b only.** Replace the prescribed reference of 1a with a
+**Stage 1b only.** Replace the prescribed travel time of 1a with a
 storage-dependent outflow. Solve S = Q τ(Q) for total instantaneous stock S in m³ and gross outflow Q in m³/s.
 Use the current bounded τ = clip(L / (0.19 Q^0.29), 1 s, 1 yr), L in metres,
 with Q(0) = 0. This product increases strictly with Q, including on both
@@ -453,320 +524,27 @@ loss. At constant slope and exposure the equivalent square-root forcing
 is (W/Δ)². With Q in m³/s and time in seconds W has units m³ᐟ² s¹ᐟ².
 W is an integrated erosion forcing. It has no energy or water balance.
 Dividing by elapsed seconds and squaring recovers an equivalent m³/s
-for the square-root term only. Pass that discharge directly to
-`stream_power_demand_m`. Its internal conversion to equivalent m/yr
-uses the reference area. Apply elapsed Myr once. R3 uses actual flow in m³/yr. For an isolated lossless fixed-τ pulse the exact integral is
+for the square-root term only. In segments of fixed slope and exposure
+without surge, pass this equivalent to the `discharge_m3_s` argument of
+`stream_power_demand_m` and zero to `breach_surge_accum`. The function
+converts to reference m/yr then applies `RIVER_FLOW_EXPONENT = 0.5`.
+Where surge exists evaluate the function along the trajectory with
+instantaneous physical Q and concurrent surge in mm/yr, integrating
+each duration once in Myr. Do not add surge to an equivalent already
+including it. Test both paths against time subdivision. Keep physical
+discharge for water and actual m³/yr for R3. For a lossless fixed-τ
+pulse the exact integral is
 2√(Vτ)(1 − exp(−Δ/(2τ))). Integrate coincident flows together and changing
 factors along the trajectory. See [erosion, deposition and geology](0024/water.md#downstream-consumers)
 for the separate synthetic surge and non-square-root responses.
 
-### Stage 2. Fixed outlets
+### Provisional Stages 2–4
 
-#### One outlet and a connected path
+The [outlet appendix](0024/outlets.md) describes three later decisions.
 
-All elevations are metres in the terrain datum. For a mutual neighbor pair use
-B = max(pᵢ,pⱼ) from native passages, then min(B,F) for an accepted crossing F,
-then the maximum with any glacier surface on either side. Use sea level as a
-separate boundary head in the same datum. Never add a sea-level shift to F.
-Require finite heights and membership in **both** directed neighbor lists for
-a new cut. Fill both array entries identically, including padded duplicates.
-Retain native treatment on one-sided links and report the lost opportunities.
-For example, passages 140 and 150 m, floor 120 m and ice surface 165 m give
-a pass of 165 m. Retreat restores 120 m. At a sea head of 125 m the outlet
-still needs at least 125 m of upstream head for seaward flow.
-For D lower each mapped node passage once, then take the higher adjacent
-passage. Test every incident side against the same connectivity constraints as C.
-
-**Which sill controls?** A connected line alone is insufficient. From the wet
-source to a receiving pool or the sea, minimize the **maximum** encountered pass
-over admissible paths. Include the receiving head for flow direction. Use a
-priority flood from actual inlet or pool seeds with search cost
-max(cost so far, next pass), keeping predecessor edges and a stable key tie-break.
-Do this before collapsing downhill catchments. The current Rust hierarchy
-unions each catchment first and then looks only at its boundary. For affected
-components replace that shortcut with a pass-ordered flood across interior
-edges too. Merge only inundated components that connect at that height, and
-retain the actual limiting edge even when it lies inside an old catchment.
-If a candidate cannot supply such a route, reject that cut and recompute.
-Recheck after infill, motion, ice change or a change in receiving head.
-The ordinary receiver graph still descends strictly as in [#1265](https://github.com/adubey/mantle-bloom/issues/1265).
-Only a lake transfer can reverse over a symmetric pass, and only from higher
-water head to lower. At equality pool connected bodies or stop transfer.
-Verify acyclicity after collapsing pools and adding spills, before accumulation.
-Reject cyclic proposals even when a control fallback succeeds.
-
-**One storage hierarchy.** Retain the native downhill roots as catchment
-labels and potential pool seeds. Sort interior and boundary passes together
-in a separate connectivity sweep. A transit vertex adds a connection, never
-a leaf just because it is visited. Create storage leaves only for actual
-depressions with positive connected capacity. Attach ordinary uphill
-members to their seed with the minimum access level required to wet them.
-At each wet union create a parent at the connecting height. Set child
-`max_depth` and parent `min_depth` to that height in the common datum.
-Use the leaf floor for leaf `min_depth`, the limiting exit for an open
-root and no maximum for a closed root. Cache limiting edges separately
-from outlet targets. Never duplicate shared member area.
-
-For a non-leaf transit cell of area A with mean-depth curve D(h) and
-access a, truncate its subcell topography from below at a. Use
-A max(0, D(h) − D(a)), zero wet area through a and the derivative
-above a. This approximation excludes hidden low pockets on transit
-slopes. Preserve the full curve for actual depression seeds. Reconcile
-any prior displaced water by the capacity rule. Use the same continuous
-sum for saddle volumes in `_active_bodies`, bracketed level inversion,
-single-level depth write-back, evaporation and wet fractions. Test cell
-1 at 140 ±20 m with access 130 m. Exclude 1.25 m mean depth at contact.
-Expect zero there from either side and 1.5625 m mean depth at 135 m.
-Round-trip volume through the inverse across both thresholds. At 130 m
-the right wet fraction jumps to 0.25. With total loss rates of 2 and
-6 m³/s on the two sides and supply 3 m³/s require a pinned level, 3 m³/s
-loss and zero spill. Change supply to 1 then 7 to test departure on each
-side from contact. Repeat with zero relief, split steps and reload.
-
-Keep `root.members` equal to the union of complete downhill catchments,
-including transit cells. For groundwater set `root.outlet_target_idx`
-to the first external node on the escape path whose downhill flow
-cannot return. Preserve chained bypass, the `reach_km` limit and local
-retention on closed roots. Keep the hydraulic edge and route separate.
-Pass the same forest to `_acyclic_spill_outlets`, the temperature solver
-and `groundwater_emergence`. Test a monotone slope without singleton
-lakes, nested pits and both sides of a groundwater divide against the
-independent oracle.
-
-For centers 100, 140, 180, 150 m, then ocean, with passes 130, 125, 110,
-105 m, prescribe 2 → 1 → 0 and 3 → sea on the surface. Members {0,1,2}
-bypass to 3 absent a distance limit. The 110 m boundary cannot drain the
-source at 110 m. Require 130 m and attribute work to 0 → 1. Raise the
-second pass to 135 m and require control to switch to 1 → 2 with
-unchanged groundwater target.
-
-**How water traverses the path.** Keep `downhill_target` for hillslope
-catchment assignment. Materialize a separate directed chain of reach
-records for each active spill path. Never write the first hop alone into
-the ordinary receiver array. In the example route overflow through
-0 → 1 → 2 → 3 → sea, even where surface runoff drains 1 → 0. Each channel
-record has its own share of storage and timed flow. At a dry intermediate
-cell leave local rain and hillslope tributaries on native slopes. Only an
-explicitly connected channel tributary joins the chain. At a wetted pool
-stop the chain, credit that pool and re-evaluate its exit. Do not issue
-an ordinary outflow for the same lake volume. Validate the combined graph
-using distinct channel and surface vertices. Test a local tracer returning
-to 0, a channel tracer reaching the sea, transit losses, work at 1 and 2,
-and absence of a two-node loop. On deactivation drain residual in-transit
-stock on the retained chain. If severed, hand it to the local water ledger
-once with its loss share and no artificial work. Include these records in
-remaps, reload and the stock audit.
-
-Replace the drawn hop on managed paths with the verified chain.
-Invalidate `_spill_path_cache` on any geometry or route change. Keep
-`_spill_path` and `_spill_path_ceiling` for legacy display only.
-Share pass heights and the reconstructed
-path with the hierarchy, inspectors, spill search, generation fill, breach
-search and optional rerouting. Keep the climb search for estimating rock
-cost separate from hydraulic reachability. On a verified route charge only
-remaining positive climb above entry height. A fully open path costs no cut.
-
-**Capacity.** At the controlling level h integrate area × mean depth from
-`CellHypsometry` over connected members, excluding glacier-covered storage.
-For new cuts replace the floor test (`max_depth ≤ floor_elevation + 10⁻⁹ m`, where the leaf floor
-is the minimum member elevation) in `_mark_floor_drains`
-and supply routing. Bypass a pit only when connected storage at h is zero
-to volume tolerance. A proposed lower drain needs the same connected-path
-proof and a new capacity calculation. At center 100 m with ±20 m relief,
-h = 100 m still holds 5 m mean depth at 50% wet area. Test h = 99.99, 100
-and 100.01 m against the storage curve. Release only opening excess above
-capacity. Later runoff must fill any remaining space before it can spill.
-
-When two rivers cross a cell without joining, require evidence of a connected
-path from each entry to its own exit. Probe a sparse list of paired ports as
-in Earth v2 only if neither simple option preserves those paths. Conserve
-each upstream stream's destination and assign local runoff once. Contract
-only paths without intervening storage or branches. If the native graph
-would have to mix distinct streams, disable those imports pending a separate
-decision. A display projection cannot decide physical connectivity.
-
-### Stage 3. Moving outlets
-
-**3a** preserves geometry through motion and burial. Test that benefit
-alone. **3b** adds incision only when [G0 estimates enough power](0024/diagnosis.md#power-screen)
-and the budget and erosion-forcing decisions have passed.
-
-#### G2. What moves a floor
-
-**Path and owner.** The native route can jump from a sink straight to
-`outlet_target_idx`. Its flow at `outlet_node_idx` can omit the spill. Use
-G1's time-stamped volume on the actual controlling edge, including physical
-lake-to-lake spills. Exclude bookkeeping merges, mask transfers, cap dumps
-and flushes from incision. A transfer into another lake earns no second
-river input. Follow downstream reaches only where they actually carry water.
-
-For C store the absolute floor F, with one controlling bank per crossing.
-For D store one absolute bed per affected node and select the higher
-effective passage on the controlling pair. A native side that controls a
-mapped edge must acquire its own record before earning any new relief. In either case select the higher reference bank for C
-or controlling node for D, breaking ties by stable cell key. Lock that owner
-through each segment, splitting when control switches. Read cover, strength,
-available rock and local deposition there. Never charge both endpoints or
-give several edges the same `applied_river`. Aggregate flows sharing a physical
-cut before computing demand. If distinct cuts compete in one column, scale
-requests together by the remaining volume and preserve each accepted share.
-
-#### Incision calibration
-
-Use `stream_power_demand_m` at actual Q to define the native bare
-rate R_native. Test two interpretations consistently on G2 and
-[R3](0024/refinements.md#r3-sediment-and-valley-fill) before caps.
-
-- Local vertical rate R = R_native.
-- Reference volume per unit length R = R_native W₀/w with W₀ = 62.5 km
-  (reference area divided by reference length) and w the active strip
-  width, wₛ on ordinary sediment corridors. Never use actual cell area
-  to amplify the rate. An unclipped half-link then removes R_native W₀ L/2
-  per unit time, regardless of width.
-
-Use the [power screen](0024/diagnosis.md#power-screen) to resolve the
-choice. Report both depths and volumes. For slope use max(0, F − b)/ℓ,
-where b is the higher of connected downstream bed and receiving water
-head including sea level. Measure ℓ along the path between those two
-elevation samples. To a receiving center use half the center link L
-from C's interface and the full L from D's upstream center. Test equal
-physical gradients and sensitivity to mapped versus approximate distances.
-Require positive hydraulic drop and throughflow.
-Exclude drowned and glacier-covered beds. Apply local cover erodibility,
-substrate strength and channel boost once. Use current local relief d for
-managed depth and boost. Use the existing width history for display and
-the existing native depth for ordinary paths. Keep the 5 m preference on
-native routing only. Never convert a mean thickness back into extra power.
-
-At fixed Q, strength, exposure, boost and base, write the resulting rate
-as K(F − b)/ℓ with K in m/Myr. Over Δ Myr integrate the head exactly.
-
-    X = (F − b) × (1 − exp(−K Δ/ℓ))
-    P = min(available land area, w L/2)
-    removed volume = P X
-    mean column debit = P X/A
-
-A is column area. With varying inputs integrate the changing rate and
-split at binding limits. Test a full versus partitioned e-folding time
-(63.21% of initial drop) and convergence to this solution for frozen
-coefficients. Compare instantaneous rates on the same physical slope
-across densities. Compare integrated cuts on the same physical reach
-partition with the downstream head profile held consistent. Comparing
-isolated steps with different base distances would change the physics.
-
-The strip represents only the half of a center-to-center link on the
-controlling bank, from the owner's center to the shared interface. The
-receiving half has no second sill debit. This symmetric half-length is a
-geometric approximation. Compare against mapped interface distances and
-a full-length sensitivity case. R3 covers the full reach for transport.
-
-Use a fixed 100 m active strip initially, independent of mesh and elapsed
-time. The model's `channel_width` integrates growth over geological history
-and has no established mapping to the instantaneous area being excavated.
-Fixing the strip isolates that assumption. Test 50 and 200 m without tuning.
-At A = 4,000 km² and L = 60 km, P = 3 km². A 3 m cut removes 9 million
-m³ or 2.25 mm of cell mean. Doubling w doubles the uncapped local-law debit.
-Under reference scaling it halves the cut at fixed initial slope for an
-infinitesimal interval. If G3 or G4 changes verdict, report width dependence and
-defer rollout. Reject the former A/P amplification of vertical rate.
-
-Test two adjacent notches with equal bed and receiving head F = b.
-Require zero cut there even with flow. Lower the terminal head, make
-the receiving sill limiting and require work only on that downstream
-drop. Once it falls below the upstream sill, recompute both slopes,
-ownership and flow at the switch. Match each new debit to its own bank,
-including the half-link and full-link cases. A closing global ledger
-alone cannot detect a swap.
-
-The [material contract](0024/material.md) specifies opening translation
-before the water solve, half-reach cover and tag ownership, settlement,
-ice reservations, coupled capacity changes and local retries. Channel
-sediment follows the same directed vertices as its water, even when
-native surface flow points back to the source.
-
-#### Crossing identity and motion
-
-Store a new sparse world table keyed by both ordered (int64 plate ID, int64
-cell key) endpoints, with float64 floor, int32 path ID and direction hint.
-D uses a single endpoint. Missing records convey absence. Resolve in batches
-against sorted plate keys and check mutual adjacency each rebuild. A lattice
-address can be reused. Remove incident entries **before** deletion or key reuse
-through a common topology hook, including later growth in the same step.
-
-- Translate both ends only for explicit one-to-one split mappings. Refinement
-  retains a link only if the stored path uniquely identifies the crossing
-  children. Without that information invalidate. On coarsening drop internal
-  links, ambiguous continuations and conflicting duplicates.
-- `quad_merge.merge` remaps many-to-many. Invalidate all links touching
-  absorbed cells and altered survivor cells. Never infer a successor by
-  averaging keys or taking the deepest donor. Recompute from surviving evidence.
-- In `_open_rift` invalidate inserted and reworked cells, including
-  stretch donors with unchanged keys, before any replacement or thinning.
-  Return partitions to their parents before remapping inventories.
-- Invalidate on retreat, interior carving, defragmentation, removal and any
-  source or receiver affected by fault shear, even when keys are unchanged.
-  New crust starts empty. Preserve water and tracer inventories using their
-  own remappers. Test delete/recreate at the same key in a single call.
-
-Log each reason. Rebuilt records start a new cohort and cannot rescue a
-lost original. Include the loss of mutual adjacency and invalidation cost
-in performance and survival measurements.
-
-### Stage 4. Generated planets
-
-#### G3–G4. Where generated channels come from
-
-Use paired draws and actual controlling edges. The historical 0.07 m/Myr
-was a lowest-rim proxy. If interpreted as local vertical lowering, the new
-3 km² strip on a 4,000 km² column implies 0.0000525 m/Myr cell mean.
-The reference-volume reading gives 43.75 m/Myr locally at w = 100 m,
-or 0.0328125 m/Myr mean. Concentrating an entire cell's removal here
-would give 93 m/Myr locally. Reject that grid-dependent conversion.
-A 300 m/Myr local ceiling corresponds
-to 0.225 m/Myr mean. Report both units. A ceiling cannot supply missing
-power. If measured demand is too small, accept the negative result.
-
-1. **Persistence (G3 control experiment).** Carry verified existing notches
-   forward without extra work. Record how often they reach a controlling rim
-   and compare with shipped fill and native geometry under the same passing
-   water and surge settings in both arms. Also report the unmodified upstream
-   baseline separately. Hold all earlier-stage choices fixed in comparisons.
-2. **Gradual incision (G4a).** First use the G2 slope along the connected
-   outlet and its volume-limited stream power. Compare against the same
-   geometry with the old slope. In a second arm apply the inherited carve
-   rates only as an additional ceiling on that power-limited cut. Spend time
-   first on remaining loose cover, then on bedrock according to strength.
-   Allow incremental cuts even when the whole route fails the old single-step
-   cost test, only while the controlling sill spills. Never bank unused time.
-   A sustained 300 m/Myr ceiling permits at most 3 m in 10 kyr and 30 m in
-   100 kyr given sufficient water power and material. A dry interval permits
-   zero. Verify weaker flow cuts less with caps inactive. Stop each trial at
-   the next change of controlling pass. Repeated lowering cannot bypass G2.
-3. **Initial channels (G4b).** Add a pre-fill pass to the selected gradual
-   arm. Use 1 Myr of synthetic history as an upper bound. On a positive
-   full-lake balance, use only estimated surplus at the actual connected
-   outlet. Require a continuous path to a lower receiver. Apply G2's volume
-   and placement rules to the initial columns before seeding the baseline.
-   Recompute fill, relief and routes. Report initial rock transfers and new
-   initial fill separately. No water or elapsed world age carries over from
-   this construction. Retain ordinary fill where no route is verified.
-
-**Same land within each pair.** Use the last 100 kyr of each schedule.
-Select the control footprint of lake bodies with actual hydraulic sill
-transfer in that window, excluding cap, orphan and bookkeeping events.
-Project both arms to the same equal-area grid using area overlaps and
-matched physical coordinates at 1 Myr. Weight each cell by wet fraction
-including lake ice and excluding ocean. Also track converted land separately
-so drowning cannot score as drainage. On that footprint let C and T be
-control and trial wet area at the endpoint, counting newly drowned former
-wet land as still wet. Outside it let P be the integral of positive local
-trial-minus-control wet area. To prevent apparent gains from water hidden
-in the retained inventory, mark cells owning new retained surplus as fully
-wet until that surplus is resolved. The net reduction is (C − T − P)/C. Zero C
-is inconclusive. Freeze the footprint separately for each schedule, report
-its overlap and repeat on the intersection for sensitivity. Report totals,
-water-equivalent volume, size, aridity, destinations and new wet area for
-all basins. Do not equate spilling with being spurious.
+- [Stage 2](0024/outlets.md#stage-2-fixed-outlets) tests fixed paths on Earth.
+- [Stage 3](0024/outlets.md#stage-3-moving-outlets) tests persistence before powered incision.
+- [Stage 4](0024/outlets.md#stage-4-generated-planets) tests whether the same mechanisms prevent regrowth on generated worlds.
 
 ### Independent follow-ups
 
@@ -824,11 +602,13 @@ Report offline import and generation separately. Disable an over-budget arm
 pending redesign.
 
 Four int64 keys, a float64 floor and two int32 fields cost 48 bytes per C
-record. With three more float64 fields for area, cover and tag, 20,000
-records need about 1.44 MB before indexing. Add 8 N bytes each for a dense
-loss share, retained inventory and reference if dense. Add sparse
+record. Five float64 fields for area, cover, substrate and their two
+continental shares bring 20,000 records to 1.76 MB before indexing.
+Include equivalent R3 partitions. Budget 8 N bytes each for loss share
+and retained inventory if dense. Add sparse
 lake-origin tuples (two int64 IDs and float64 volume, 24 bytes each)
-and retained footprint keys. Budget another 16 bytes
+and retained footprint keys. Count boundary records and any pending
+ownership transfers in memory and save budgets. Budget another 16 bytes
 for total and full-loss stock per overlay reach plus its route keys.
 Include indexing, active logs, remapping and trial copies in memory
 measurements. Version optional tables, shares, presence flags and enabling
@@ -852,7 +632,7 @@ report it and defer that mechanism. Never select by validation score.
 | Parameter and starting value | Basis | Mode, variation and decision |
 |---|---|---|
 | Velocity 0.19 Q^0.29 m/s, Q in m³/s | [[Raymond et al., 2012]](#ref-raymond2012), small rivers | `events`, optional 1b, cap velocity at Q = 100 and 1,000, test arrival error |
-| Speed averaging time T = 1 day | Design choice in 1a | `events`, 12 and 48 h, compare arrival and storage |
+| Rejected speed memory T = 1 day | G0 negative control only | `events`, 12 and 48 h, compare arrival and storage under link subdivision |
 | Full-loss class for glacier melt and overflow only | New for stored prior | `events`, compare native dry prior, persistent classes and full-loss runoff, report delivered fraction and loss |
 | Surge 4,000 mm/yr per connected wet cell | Native erosion calibration | `terrain`, whole-call, active-time and zero crossed with routing, vary 100 kyr reference to 50 and 200 kyr |
 | τ bounds 1 s and 1 yr, 50 yr lake slices | Native clips and controlled slice experiment | `events`, exercise both clips, halve and double slices, check shipped 1,000 yr setting at 100 kyr, require G1 |
@@ -878,7 +658,7 @@ production wrappers require Rust. Reuse existing Python routing comparisons.
 
 | Work | Existing code to exercise or change | Tests under `backend/unit_tests/` |
 |---|---|---|
-| Phase 1 observations | `hydroclimate/lakes.py` in `solve_lakes_prognostic`, `_receive_displaced_opening_water`, `_export_orphaned_storage`, `_empty_lake_solve_result`, `_settle_prognostic_slice`, `_advance_prognostic_body`, `_release_broken_cycles`, `_deliver_surplus_to_owner`, `_reroute_final_surplus`, `_export_final_surplus` and `_export_at_node`. Emit after `_solve_lakes_self_consistent_temp`. | `test_lakes.py`, `test_hydrology_world.py` |
+| Phase 1 observations | `hydroclimate/lakes.py` in `solve_lakes_prognostic`, `_receive_displaced_opening_water`, `_export_orphaned_storage`, `_empty_lake_solve_result`, `_settle_prognostic_slice`, `_advance_prognostic_body`, `_release_broken_cycles`, `_deliver_surplus_to_owner`, `_reroute_final_surplus`, `_export_final_surplus` and `_export_at_node`. Pass `trace_node_ids` from `hydroclimate/hydrology.py` and emit after its `_solve_lakes_self_consistent_temp`, before the phase rewrite. | `test_lakes.py`, `test_hydrology_world.py` |
 | Generation and cell provenance | `world.finish_generation`, `synthetic_relief.drain_land`, `basin_fill.fill_overflowing_basins`, `initial_terrain.initialize_river_channels`, `gaps.py`, `quad_tectonics._open_rift` | `test_basin_fill.py`, new writer trace |
 | Crossings | New table and resolver, `hydroclimate/breaching.channel_passage_elevation`, `interface_pass_elevation`, `least_climb_to_ocean`, `breach_depressions`, `hydroclimate/hydrology._lake_interface_pass`, `_spill_path`, `hydroclimate/river_substeps.py`, `hydro_inspector.py` | `test_breaching.py`, `test_river_substeps.py`, new connected-valley fixtures |
 | Catchment and water | `hydroclimate/hydrology.compute_hydrology`, `_solve_lakes_self_consistent_temp`, `hydroclimate/hydrology_routing._downhill_flow_target`, `_compute_flow_direction`, `route_river_reservoirs`, `hydroclimate/lakes.build_lake_hierarchy`, `_catchment_roots`, `_acyclic_spill_outlets`, `_export_orphaned_storage`, `solve_lakes_prognostic`, `hydroclimate/groundwater.py` | `test_hydrology_routing.py`, `test_hydrology_world.py`, `test_lakes.py`, Python/Rust parity via `hydroclimate/_routing_rust.py`, `hydroclimate/_lakes_rust.py`, `hydroclimate/_spill_path_rust.py` and `backend/rust/` |
@@ -937,9 +717,12 @@ and [API units](../docs/api-reference.md) with implementation.
 These three checks govern Phase 1. They have not run. Reporting can
 establish a time bound even if the native solve cannot resolve onset.
 
-- [ ] **G0 — coverage.** Publish the [startup comparisons](0024/diagnosis.md#startup-and-reversals),
+- [ ] **G0 — coverage.** On each development seed also run the first 100 kyr
+      interval at the shipped 1,000 yr slice setting in resolve mode.
+      Include its bound widths, unresolved fractions and parity. Publish the [startup comparisons](0024/diagnosis.md#startup-and-reversals),
       replay settings, failures or negative results and trace overhead.
-      By schedule and mechanism report volumes, unknown outlet and
+      By schedule and hop mechanism report posted, verified and unresolved
+      volumes separately, unknown outlet and
       recipient fractions, resolved-duration fraction and volume-weighted
       p50, p95 and maximum bound width in seconds and as a fraction of
       the call. Exclude boundary actions from duration statistics. Show
@@ -949,14 +732,17 @@ establish a time bound even if the native solve cannot resolve onset.
       support hydraulic or timing claims. Insufficient coverage under
       the [timing test](0024/diagnosis.md#entry-to-stage-1a) stops 1a.
 - [ ] **G1 — reporting.** Require the [three accounts and body balances](#reporting-contract)
-      to close (absolute error ≤10⁻⁹ × max(1 m³, gross
-      throughput, opening stock) per balance). Require exact identity,
+      to reproduce the control, including its signed residuals. Bound
+      absolute **observer error** per balance by 10⁻⁹ × max(1 m³, gross
+      throughput, opening stock). Report raw and precision-bounded
+      physical discrepancies separately. Require exact identity,
       correct time classification and zero missing or duplicate events
       against independent fixtures below. Reconcile per posting as well
       as in aggregate so a sub-floor event cannot disappear in tolerance.
 - [ ] **G7 — parity.** Run the seven development seeds then frozen
       24101–24107 on both schedules and the G0 startup saves at their
-      specified steps. Compare diagnostic off and on separately to the
+      specified steps. Include the shipped-slice replay above.
+      Compare diagnostic off and on separately to the
       unmodified solver after each call and reload. Require identical
       physical fields, RNG state, inventories, cached outputs and legacy
       trace. Never serialize the log. Apply [cost limits](#fallback-ladder-cost-and-saves)
@@ -966,6 +752,12 @@ establish a time bound even if the native solve cannot resolve onset.
 
 | Fixture | Required observation |
 |---|---|
+| Merge permutation | Two 1 m² flat siblings at depths 1 and 0 m, saddle at 1 m, parent rim at 100 m, 10 m³ into the first, no losses. Swap IDs. Preserve gross postings of 19 versus 28 m³. Require identical 5.5 m³ closing stocks each, no export and no certified reversal. Mark inseparable amounts unresolved in both orders. |
+| Rounding | Add 400 m³ to a dry 4 × 10⁹ m² flat cell at 1,000 m with rim 1,001 m. Reproduce about 399.9998625659 m³ and +0.0001374341 m³ native residual with no transfer. Detect a deliberately omitted posting independently. |
+| Lifetime and phase | Merge, split and re-merge in one slice. Require two distinct activations of the parent. Change post-solve snow and cap handoff without changing the observed solve balance. |
+| Throughflow and cascade | Zero-storage floor drain with verified gradient passes supply once. A separate rim → tier-capped body → ocean fixture retains rim origin on both hops and marks the second as cap disposal. |
+| Opening excess | Displace 6 m³ into a full lake at opening, then add 4 m³ steadily with no loss. Record 10 m³ exported, no certified steady rate. Repeat just below, at and above capacity outside rounding uncertainty. |
+| Concurrent posts | Same full body and outlet export 3,600 and 7,200 m³ in two passes over one hour from proven steady supplies. Require two postings and one 3 m³/s rate. Withhold that rate if either onset is unknown. |
 | Capped sibling pair at 1 and 4 slices | Extend `test_capped_pair_delivers_its_surplus_once_to_the_parent_outlet_owner` with a distinct parent rim. Each handoff exports once at that rim to node 4, totaling 10¹⁵ m³. No hydraulic child → 4 edge. Check sibling transfers separately. |
 | Merged sender | Repeat with body 5 over cells 2 and 3 at −200 m above a −300 m saddle. Permute children. Require the same pooled sender, unknown leaf, parent outlet and volume even if the legacy representative changes. |
 | Split during hold | Extend `test_capped_pair_surplus_returns_to_the_flush_when_the_capped_body_splits`. Match each hold to one unbooked release and deferred receipt. No extra native internal credit. |
@@ -1015,7 +807,8 @@ before one reserved comparison. Publish failures too.
       for inactive intervals. Publish the [#811](https://github.com/adubey/mantle-bloom/issues/811)
       replay table and resolve or isolate every call-locked release.
       Require the [handoff tests](0024/water.md) for wetting, temperature
-      retries, closed surplus, attribution and both loss classes. Require
+      retries, closed surplus, attribution, both loss classes, partial ocean
+      fill and the boundary fallback, with and without a live cache. Require
       exact account closure within the ledger tolerance and delivery
       within 1% of analytic or refined results. Apply the same tests on
       forced fallback for accounting and destination, reporting timing
@@ -1048,6 +841,8 @@ before one reserved comparison. Publish failures too.
       `continental_unplaced_m3` separately. Test a clipped receiver
       whose pre-clip flux ledger closes but live stock does not. Include
       motion, burial, dry retirement and the closing-capacity fixture in 3a.
+      Require the [area and provenance tests](0024/material.md#local-material)
+      on each affected pathway from 3a and on R3 corridors.
 
       For powered cuts in 3b and Stage 4 include the changing-capacity, finite-strip, ice-load
       and exhaustion tests. Require local depth, placement and integrated
@@ -1198,6 +993,7 @@ Tighter Earth calibration is follow-up work.
 
 | Observation in the same diagnostics | Consequence |
 |---|---|
+| On generated terrain every testable physical destination agrees with independent reconstruction on both schedules, with no unexplained transfers or uncovered cases | Reject the proposed generated routing defect for this cohort. Publish the negative result. Pursue only independently demonstrated reporting, timing or terrain defects. Earth scores cannot substitute for that evidence. |
 | The native and diagnostic totals agree but a known owner, transfer or parent interval is lost | Fail reporting. Repair the observation point and repeat the independent fixture. |
 | Timing coverage is inadequate or a volume-only change improves the timing score | Withhold any timing conclusion and stop 1a pending a valid comparison. |
 | The simpler node passage keeps destinations and meets the G0 comparison | Edge identity adds insufficient value. Use D for that scope. |

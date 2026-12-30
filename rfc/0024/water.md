@@ -125,52 +125,85 @@ formats. Trace all parent writers and bound each tagged sum by its stock.
 
 ## Sea level and step order
 
-From 1a share one inventory between `other_trapped_water_volume_m3`,
-`_occupied_liquid_floor` for partial ocean fill, `water_inventory_readout`
-and the glacier march's `lakes_trapped`. Include all positive lake liquid
-(even below 1 m), lake ice in water equivalent, native river, overlay
-and retained stock once each. Use physical cell areas and distribute
-extensive records over their actual footprints. Add glaciers separately
-once under existing ice conventions. Exclude all nested tags. Debit the
-same non-glacial volume from available ocean water and occupy that
-much cavity space using equivalent depth in Branch B. Version this
-change. On first opt-in from legacy state preserve every stock, report
-the formerly omitted shallow volume and recompute sea level against the
-same planetary total. Never repeat the adjustment on reload.
+From 1a distinguish the ocean budget from occupied cavity space.
+Use `other_trapped_water_volume_m3`, the glacier march's `lakes_trapped`
+and `water_inventory_readout` to subtract all lake liquid including
+sub-metre stocks, lake ice equivalents, native and overlay river stores
+and unresolved retained water exactly once. Only **resolved** water
+raises `_occupied_liquid_floor` in Branch B. Unplaced retained stock
+has no physical surface. Debit its volume without adding fictitious
+depth. Use actual footprints and physical cell areas. Exclude nested
+tags and preserve RFC 0015 D6 glacier accounting including marine ice.
+On first opt-in preserve stocks, report legacy shallow water newly
+charged and recompute level at the same planetary total. Version this
+migration so reload cannot repeat it.
 
-In `step_world_progress` keep erosion, resource input capture, unloading
-faults, volcanism, resource formation, tracking, column clamps and craton
-update in order. After each geometry writer update the affected records.
-After the last writer reconcile capacity and all boundary transfers before
-`update_sea_level(partial_fill=True)`. Immediately afterwards, before stats
-or save, settle only newly ocean-owned inland water at its named cells.
-Transfer lake liquid, lake ice equivalents, native river, overlay and
-retained stocks. Leave `glacier_depth` under RFC 0015 D6, including
-marine ice. Transfer only cells classified as ocean by the solved mask.
-Keep the remaining land share of spanning records. Reduce occupied volume
-and increase available ocean volume together. Recheck the partial-fill
-solution from the pre-transfer snapshot with the proposed ownership.
-Iterate masks without advancing time, applying only the final transfer
-set. Require stable ownership and G1 closure within 16 solves. A cycle or
-exhaustion rejects the step. No extra runoff, surge, work or ocean input.
+Keep the order in `step_world_progress` through erosion, resource input
+capture, unloading faults, volcanism, resource formation, tracking,
+column clamps and craton update. Reconcile capacity after the last
+writer. Before stats run the following **local boundary solve** on
+scratch arrays of level, descriptor, masks and water inventories.
+The previous world mutations stay committed. Do not rely on a whole-step
+rollback.
+
+1. Evaluate `update_sea_level(partial_fill=True)` on the unchanged
+   boundary inputs and retain that result as the fallback. Freeze
+   terrain, glacier field, connectivity and flood anchor. Only the
+   connected main ocean takes ownership. Branch B's partially filled
+   receiving cells remain inland until actually admitted.
+2. From that snapshot propose transfer of non-glacial inland amounts
+   on the main mask to named ocean cells. Preserve the land portion
+   of spanning records. Recompute available ocean volume and occupied
+   floor from the proposed set, never cumulatively adding the credit.
+   Re-solve with the new budget. At fixed connectivity require the
+   main mask to grow monotonically or stabilize. Accept a stable mask
+   only with a valid descriptor or ordinary solution and G1 closure.
+3. On mask shrinkage, endpoint oscillation, insufficient cavity or
+   exhaustion after 16 solves, discard only these proposed transfers.
+   Commit the unchanged-budget fallback level and descriptor. Quarantine
+   newly ocean-covered inland stocks as pending ownership transfers
+   keyed by cell, retaining their original budget debit, with no
+   discharge or work. Remove them from active flow and report them
+   separately. Persist source kind, amount, tags and footprint through
+   remap and both save formats. Include each pending debit once in
+   trapped water, with its original occupancy convention. Reconsider
+   once at the next boundary from saved state,
+   returning them to land if exposed. Preserve any native residual
+   visibly as in #1321. Count this as degraded operation and fail the
+   physical gate for any unresolved ownership or residual outside
+   tolerance. Never force the upper endpoint or a bare-floor fill.
+
+Use current plate fields even with `simulate_climate_biomes=False`.
+After committing, explicitly call `_update_hydrology_ocean_mask` for
+a current cache with matched node keys and ordering. Extend it to
+consume the exact accepted mask, including Branch B. Invalidate stale
+caches even of matching length. With absent or stale cache leave it
+empty, store the boundary record outside it and use the accepted
+plate-indexed mask for inventory and stats. Do not run climate to
+refresh a missing cache.
 
 Commit a boundary record keyed by step, cell and source inventory.
 Include late capacity transfers as well as final drowning. Post the
 signed change to each affected closing stock and matching transfer or
-ocean credit once. Rebuild `hydrology_cache` closing fields and lake,
+ocean credit once. For a current cache rebuild `hydrology_cache` closing fields and lake,
 river and land ledgers from the accepted flow plus these records before
 `record_stats`. Cancel internal moves in the land balance. Preserve
 the pre-boundary flow ledger for diagnosis. Never count drowning as
-spill or add it again to discharge. Require cached and live stocks,
+spill or add it again to discharge. Require available cached and live stocks,
 ice, sea-level inventory and step residuals to agree before save and
 on reload, including a submerged cell with persistent marine ice.
 
 Thaw 5 × 10⁹ m³ of retained water over 10,000 km² into 0.5 m of liquid.
 Repeat across 1 m at fixed total with the balance in reach or retained
-stock. Require unchanged ocean residual and free cavity at fixed terrain
-through conversion, overlay routing and reload. Then drown part of the
-footprint after a final clamp. Require the exact paired credit, unchanged
-global water, no inland stocks on ocean cells and idempotent reconciliation.
+stock. Require unchanged ocean debit and a 5 × 10⁹ m³ reduction
+in free cavity on full conversion from unplaced to resolved water
+where all of it fits below the sill. Moving between resolved stores
+alone preserves free cavity. Test partial fill with retained water,
+exact endpoints, insufficient space, forced fallback and re-exposure
+on reload. Drown part of a footprint after a final clamp. Require a
+single credit, unchanged total water, no active inland stock on ocean
+cells and idempotence. Repeat with current, stale and absent caches
+and climate disabled.
 
 ## Meltwater audits
 

@@ -102,18 +102,29 @@ the survival ceiling before interpreting G6.
 
 ### Noise controls
 
-Compare the control with an identical repeat and with two deterministic
-perturbations of opposite sign over **all** initial land cells. For each
-world seed and stable plate/cell key, use parity of the first byte of
-SHA-256 of their decimal strings joined by slashes to choose ±1 μm.
-Subtract the area-weighted mean. Perturb elevation only on a disposable
-copy, leaving material stocks and random streams unchanged. Verify the
-perturbation survives storage precision and the first terrain refresh.
-If erased, reapply once just before routing and label the run separately.
-Trace nonzero height differences and downstream changes by catchment
-after one step and at each common age. If no perturbation survives to a
-solver input, the comparison is invalid. A verified zero response is a
-measurement. Report the number of responding basins.
+Measure sensitivity to a tiny numerical disturbance, not uncertainty
+in real topography. The ±1 μm amplitude probes unstable decisions near
+thresholds. It is neither a universal machine spacing nor a physical
+terrain error estimate. Freeze the insertion point, precision, cell
+order and perturbation checksum in the manifest. After the first
+terrain refresh, perturb the disposable gathered elevations once,
+immediately before the first drainage calculation. Do not perturb
+material stocks, RNG or later steps. Never move or amplify an erased
+perturbation to obtain a response.
+
+Compare an identical repeat and opposite signs on all initial land.
+Use parity of the first SHA-256 byte of decimal seed, plate ID and cell
+key joined by slashes to choose ±1 μm, subtract the area-weighted mean
+and negate for the second run. Verify nonzero differences at the actual
+solver input. Report affected cells and basins after one step and at
+each common age. If confirmed inputs yield zero response, record zero.
+If lost to precision, defer that comparison. Repeat the entire panel
+from identical inputs. Require matching perturbation arrays and control
+metrics to reporting precision (absolute 10⁻⁹ in dimensionless scores,
+relative 10⁻⁹ with one native unit floor elsewhere). Any instability
+in the estimated maximum or pass decision makes the test inconclusive.
+Freeze the larger estimate. This checks reproducibility of this panel,
+not convergence to a population percentile.
 
 For each metric and schedule take the largest absolute difference
 against the original over both signs and the repeat **per seed**.
@@ -135,30 +146,73 @@ A raw 26% gain at 24% noise fails.
 
 ### Entry to Stage 1a
 
-G0 uses the reporting log, observed opening states and disposable
-prototypes. It requires no production replacement. Measure **physical
-delivery timing** separately from reporting accuracy.
+G0 compares disposable prototypes. Use both schedules on the seven
+development seeds. Freeze the following inputs and independent reference
+before comparing methods. The reference tests numerical delivery under
+a stated law. It cannot validate a velocity law against nature.
 
-1. Replay the seven development worlds at both schedules. Match the same
-   opening state and imposed forcing against a converged offline event
-   solve. Give each released cohort an origin and common outer interval
-   [0,H]. Follow it to first settlement by receiving lake or ocean mouth.
-   Keep earlier in-transit stock separate. Group by origin, interval and
-   receiver, without matching on arrival time. See the protocol below.
-2. Require median native timing error above frozen noise by ≥1 percentage
-   point on at least one schedule and at least a halving of this excess by
-   the candidate, with no worsening beyond noise on the other. Apply the
-   noise protocol above to timing on identical matched groups. Otherwise
-   stop at reporting. A short-step-only intervention needs a separate
-   owner decision.
-3. Try the cheaper prototype first. Retain the native two passes but feed
-   the overflow sweep actual onset, active rate and duration from resolved
-   events. Keep the incoming lake settlement order. Measure unresolved
-   volume explicitly. Require G1 delivery, including 16.64 h downstream
-   onset and 1% cumulative transfer and work bounds. Prefer this arm
-   if it passes. Prototype interleaving only for a demonstrated miss
-   caused by the pass boundary. If neither passes, keep native physics.
-4. Before implementing either arm run the chosen kernel on recorded
+First test whether there is a destination defect to explain. For each
+generated seed and schedule reconstruct physical receivers from frozen
+terrain, heads and connectivity independently of both the transfer log
+and display paths. Compare observed first settlement, reported receiver
+and reconstructed destination by keyed origin. Publish disagreement
+by count and volume and all uncovered transfers. A display-only mismatch
+calls for a reporting fix. Complete agreement with full coverage rejects
+the routing premise on that sample. Missing hydraulic evidence is
+inconclusive, not a match.
+
+#### Common reference
+
+Capture geometry, opening lake and reach stocks, forcing, evaporation,
+loss classes, native pass travel times and slice boundaries from one
+unmodified call per comparison. Keep opening in-transit water distinct
+from new releases. For the controlled comparison prescribe one τ per
+storing reach for the entire call using the native overflow pass's
+runoff-plus-overflow reference, computed once even where overflow is
+zero. Use its bounded one-year limit at zero flow. Include a replay of
+the literal two native τ tables for parity. Report the change from
+standardizing them separately. Never attribute it to pass order.
+
+Use an independent small-component integrator with fixed τ, dS/dt =
+I(t) − S/τ, actual post-loss outflow feeding the next node continuously
+and lakes filling to connected capacity before spilling. Integrate loss
+against changing lake area, resolving crossings, mergers and shutoffs
+in time order. Initialize from the captured stocks, never equilibrium.
+Refine time and event brackets independently to the tolerances below
+and G1 analytic bounds. Exclude unproved hydraulic postings from all
+physical arms, retaining them in uncertainty and coverage. Match by
+physical origin, common interval [0,H] and first receiving lake or ocean
+mouth, never by arrival time. Use identical paths, inputs, travel times
+and loss convention across the following timing arms.
+
+#### What warrants another solver
+
+1. Compare whole-call overflow to the same two native passes fed a
+   series of **slice means**. Carry reach stock between actual slices,
+   including the settled remainder. Keep native settlement order. This
+   diagnostic arm must balance volume but is exempt from sub-slice
+   onset tests. A gain here supports slice resolution only. A one-point
+   arrival gain corresponds to a 100 yr shift at 10 kyr and 1,000 yr
+   at 100 kyr. At 100 kyr expect to detect smearing across years, not
+   an hourly delay. Report both schedules and separate steady supply
+   from net storage releases. Keep mixed cases separate.
+2. At the same τ compare timed inputs in the two passes against slice
+   means. Test interleaving only on an identified pass-order failure.
+   For each added mechanism compare against its immediate predecessor
+   and the slice arm. Require the [work test](#work-test) below.
+   Require no worsening of arrival error beyond noise on either schedule.
+   An improvement of ≥1 percentage point above noise and halving that
+   excess on either schedule establishes a coarse timing benefit only.
+   A failed test leaves the simplest supported scope. If only the slice
+   comparison succeeds, stop at reporting and bring that smaller proposal
+   back for a separate decision.
+3. Require full G1, including the 16.64 h fixture, only for a proposed
+   event solver. A fixture alone cannot authorize it. If interleaving
+   adds no measurable benefit over timed inputs, do not build it.
+   Compare alternative speed laws only after selecting pass order,
+   with that order held fixed. Defer any conclusion that changes
+   when repeating the comparisons with native travel-time conventions.
+4. Before implementing any event method run the chosen kernel on recorded
    inputs. Include marshaling, all temperature trials and unchanged
    work. On each schedule require p95 paired whole-step runtime ratio
    ≤1.10, p95 accepted subdivisions ≤4,096 per component per trial,
@@ -172,6 +226,38 @@ in resolve mode. Report actual slice widths, timing coverage and runtime
 ratios including settled remainders. A reversal of the benefit verdict
 on matched 100 kyr inputs, failure of coverage or cost overrun at the
 default blocks a production recommendation.
+
+#### Work test
+
+For each verified spill edge and reach publish W = ∫√Q dt after the
+applicable losses, without surge. Compare total concurrent physical
+flow on the same affected path in each arm. For the whole-call and
+slice arms use the actual modeled forcing time series, including
+constant means where that is what drives erosion. Report per-reach
+absolute errors and their sum divided by the sum of reference W on
+these paths. Never average signed errors. Include missed reference
+work and spurious work. Require nonzero reference work. Score net
+storage release separately from sustained overflow so a rare outburst
+cannot disappear under steady flow. Define release intervals by
+declining reference storage during verified outflow after accounting
+for withdrawals. Freeze those paths and integration windows for every
+arm, including the downstream recession through H. Report affected
+shares of total work and actual rock separately.
+
+This work error decides whether sub-slice integration is justified.
+For at least one prespecified stratum (release or sustained) require
+median predecessor error above frozen noise by ≥1 percentage point
+and a reduction exceeding noise and halving the excess on at least
+one schedule. Require no regression beyond noise in either stratum or
+overall on either schedule. Apply the same rule against slice means.
+Use the [noise controls](#noise-controls) on both work and arrival
+scores. Use common groups across arms and all seven worlds for each deciding
+stratum. Missing strata are inconclusive. Require the same coverage
+as for arrivals, measured also by reference work. Bound unknown
+within-slice work from zero to √(volume × duration) where no tighter
+bound is justified. Use the least favorable admissible comparison.
+If the simpler arm already matches W within noise, keep it as the
+diagnostic baseline. Apply no physical change on this evidence.
 
 #### Measuring arrival time
 
@@ -203,12 +289,16 @@ For uncertain event times bound each cumulative curve by assigning
 its ambiguous arrivals to their earliest and latest possible times.
 Integrate the minimum and maximum absolute distance between these
 bands. Require the benefit test even at the least favorable bounds
-(lower native, upper candidate, upper noise). Treat a comparison that
+(lower predecessor, upper candidate, upper noise). Treat a comparison that
 cannot decide as inconclusive. Never score a missing arrival as on time.
 
 Publish delivery volume, loss, final stock, unresolved origins, wrong
-destinations and zero arrivals separately. Preserve every excluded group
-in the denominator for coverage. Require the common positive groups to
+destinations and zero arrivals separately. Keep excluded groups in the denominator for coverage. For unresolved
+merges bound unique available volume by opening stock plus fresh inputs
+and external credits counted once, never by gross repeated postings.
+Use this conservative upper bound for unclassified supply. Report
+coverage also against all potentially delivered volume including that
+bound. Require the threshold on this conservative measure too. Require the common positive groups to
 represent ≥95% of delivered volume in **each** arm per world and schedule,
 and nonzero reference coverage. Report how much released water never
 arrived by H. Insufficient coverage stops 1a. Fail any new wrong destination
@@ -273,7 +363,7 @@ Agreement with that law alone cannot establish real outburst erosion.
 
 ### Power screen
 
-Before building 3b run both [rate interpretations](../0024-edge-river-channels.md#incision-calibration)
+Before building 3b run both [rate interpretations](outlets.md#incision-calibration)
 with no surge on each recorded real controlling edge. Use both schedules
 and all seven development traces. From connected hypsometry compute
 the drop needed to remove 25% of each G3 spilling body's final wet area
