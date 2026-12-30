@@ -195,19 +195,6 @@ and world files to their intended locations. Verify the backups and the revised 
 before switching. Confirm existing accounts, subscriptions, ownership and exports after
 restart before reopening access. See [database recovery](#persistent-user-data-and-database-recovery).
 
-### Hosted hydrology stop-gap
-
-The checked-in `.railway/railway.ts` sets
-`MANTLE_BLOOM_RIVER_ARM=outlet-bound` and `MANTLE_BLOOM_DEPTH_CAP_M=20000`, two experiment
-knobs from #867 (see [hydrology](simulation-model/lakes-and-rivers.md)). The first lets a basin whose
-water reached the ocean on the previous step cut its outlet open. The second raises the
-per-node notch and channel-depth ceilings from 2,000 m to 20 km. Neither is physical: both
-hold back the oversized inland water the production model makes, and that excess comes from
-the water balance, not incision. Check the deployed values before comparing lake outcomes
-with local runs that leave both variables unset. [#882](https://github.com/adubey/mantle-bloom/issues/882)
-tracks removing them once lakes are fixed. Both are read once at startup, so a change takes
-effect on the next deploy.
-
 ### Reaching the admin dashboard
 
 The full app at `/` is available to paid users and the owner admin. Behind Railway's proxy the
