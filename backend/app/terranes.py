@@ -538,12 +538,12 @@ def sink_snapshot_m3(ledger: dict) -> dict[str, dict[str, float]]:
 
 def book_topology_removals(world, live_before: dict[str, float], sinks_before: dict[str, dict[str, float]]) -> None:
     """Charge only disappearance left unexplained by topology's own bookings (#1453)."""
-    ledger = world.buoyant_crust_ledger
+    ledger = ensure_ledger(world)
     live_after = world_live_volumes_m3(world)
     for source, before in live_before.items():
         booked = sum(ledger[source][name] - value for name, value in sinks_before[source].items())
         removed = before - live_after[source] - booked
-        # Ignore remap roundoff. Gains stay visible in balance_residual, never as negative sinks.
+        # Ignore remap roundoff. Net gains stay visible in balance_residual, never as negative sinks.
         if removed > 1e-12 * max(before, 1.0):
             record(ledger, source, "topology_removed_m3", removed)
 
