@@ -1,9 +1,9 @@
 # RFC 0024 — River shape, coastal sills and sediment
 
 These experiments belong to [Lake & River](../0024-edge-river-channels.md).
-Use its [controls](../0024-edge-river-channels.md#delivery-sequence),
-[knobs](../0024-edge-river-channels.md#knobs-and-sensitivity) and
-[acceptance criteria](../0024-edge-river-channels.md#acceptance-criteria).
+Use its [controls](experiments.md#delivery-sequence),
+[knobs](experiments.md#knobs-and-sensitivity) and
+[physical gates](experiments.md#provisional-physical-gates).
 
 Carry these into the tracking checklist even if a narrower MVS ships. Each uses the
 same three-iteration limit, paired controls and common schedules unless specified.
@@ -120,7 +120,16 @@ interface. In the controlling half remove the area of the G2 strip from
 ordinary detachment. Use only its accepted G2 load, injected downstream
 of the sill. The ordinary width there is max(wₛ − w, 0), capped by
 available land. If w ≥ wₛ no ordinary strip remains in that half.
-The entire receiving half uses R3.
+The entire **non-owning** half uses R3. The higher controlling
+bank can be downstream. Determine ownership before ordering transport.
+For this approximation place the accepted sill load at the interface.
+Settle incoming load over the upstream half, inject the sill load
+once, then settle the combined load over the downstream half. Apply
+each half's ordinary sources only there. Repeat in reverse flow with
+the same physical owner, width and prescribed tagged sill debit.
+The managed footprint and its debit must stay on that bank. With
+distinct settling factors on each side, require the tagged fraction
+at the outlet to equal exp(−x) for the new downstream half alone.
 
 Under reference scaling allocate one potential volume per unit time
 before applying strength, cover and caps. For an unclipped controlling

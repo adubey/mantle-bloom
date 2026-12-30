@@ -1,6 +1,6 @@
 # RFC 0024 — Moving outlets and material accounting
 
-Part of [Stages 3a and 3b](../0024-edge-river-channels.md#delivery-sequence).
+Part of [Stages 3a and 3b](experiments.md#delivery-sequence).
 Use the [water handoff](water.md) on every retry. Stage 3a carries the
 imported floor under displacement, native erosion, burial and retirement.
 Stage 3a preserves native gross demand. In 3a set managed X = 0.

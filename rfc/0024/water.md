@@ -1,6 +1,6 @@
 # RFC 0024 — Water handoff
 
-This is the delivery contract for [Stage 1a and later](../0024-edge-river-channels.md#delivery-sequence).
+This is the delivery contract for [Stage 1a and later](experiments.md#delivery-sequence).
 The reporting release only observes committed results. All transfers below are
 in m³. Stock fields expressed as depths use the owner's actual cell area.
 
@@ -124,8 +124,18 @@ before rollout. It cannot count as successful drainage in G3 or G5.
 Divert cap excess to this inventory by an explicit lake-to-retained
 transfer **before** sending anything to a land sink. Add corresponding
 transfer terms to both residuals. Preserve source tags at transfer.
-At opening and each geometry or capacity change, restore storage up to available
-capacity first. Route any remainder only through a verified connected
+At opening, at geometry changes and continuously as evaporation or
+other withdrawals free space, refill from the retained inventory.
+While that inventory is positive and no exit exists, keep the pool
+at capacity by drawing the net deficit. Split at exhaustion, then
+integrate the remaining pool normally. Charge evaporation once on
+the exposed wet surface. With 100 m³ capacity, 100 m³ stored and
+another 100 m³ retained, evaporate 10 m³/yr while wet. After ten years
+the retained stock is empty and the pool is full. After twenty both
+are empty. Require 200 m³ evaporated for one 20-year call, two
+10-year calls and reload at exhaustion.
+
+At a verified opening, refill available capacity first. Route any remainder only through a verified connected
 exit, or credit a newly inundating ocean cell once. Treat this as delayed
 settlement with no artificial incision. Keep the balance if still closed.
 On splits distribute by surviving overlap, on merges sum, and on endpoint
@@ -279,9 +289,17 @@ disable that combination. Never add synthetic erosion forcing to real water.
 Native `breach_surge` uses `lake_component_size` (node count, about
 4× as large at density 4 versus 2 for equal area), step-scaled
 `river_evap_fraction` and whole-call forcing if `should_spill` fires even
-once. Keep that behavior only in the control. In 1a and 1b apply the
-4,000 mm/yr per wet node calibration at the sink and again at a distinct
-rim **only during verified positive physical spill**. Split on start,
+once. Keep that behavior only in the control. For the duration comparison in 1a and 1b preserve
+the native list of contributing leaf sinks and their individual
+connected wet counts. Apply 4,000 mm/yr times each count at its sink
+and again at a distinct rim **only during verified positive physical
+spill**. Sum repeated injections at the same rim. With two flagged
+sinks in the same two-cell wet component and one distinct shared rim
+require 8,000 mm/yr at each sink and 16,000 mm/yr injected at the rim
+before transport. Hold membership, multiplicity and attenuation fixed
+when comparing durations. Test one injection per body only in a
+separate sensitivity. Repeat the pair with permuted keys and zero
+signal in the 1c removal arm. Split on start,
 stop and wet-count change. For this synthetic signal alone fix attenuation
 with `river_transit_loss_fraction` at
 `RIVER_TRANSIT_LOSS_REFERENCE_YEARS` (100,000 yr), independent of outer

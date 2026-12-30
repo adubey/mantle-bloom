@@ -1,8 +1,9 @@
 # RFC 0024 — Evidence and diagnosis protocols
 
 This appendix is part of [Lake & River](../0024-edge-river-channels.md).
-Use the [shared settings](../0024-edge-river-channels.md#g0-diagnosis-before-physical-changes)
-and [acceptance tests](../0024-edge-river-channels.md#acceptance-criteria).
+For the current decision use the [reporting schedules](reporting.md#schedules-and-cohorts),
+the required rows of the run budget, destination coverage and the startup
+release subset. The other studies are [future work](experiments.md).
 Historical results describe the controls available at the time.
 
 | Question | Procedure |
@@ -84,12 +85,12 @@ interpreted as six physical releases.
 
 ### Run budget
 
-Plan serial worker-hours from **20 s per outer call** as a budgeting
-assumption. [Historical timings](../../analysis/issue811/README.md)
-range from about 5 to 55 s across settings and saves. These are
-estimates before setup, generation and I/O. Time the first ten calls
-of each schedule, record peak memory and revise estimates before
-scaling up. Use the compute budget and reuse matching trajectories.
+The [historical timings](../../analysis/issue811/README.md) span roughly
+5 to 55 seconds. They used different saves and settings. A 50 yr slice
+can require 2,000 slices in a 100 kyr call, repeated across up to six
+temperature trials. Use 20 s per live call and 20 s per offline pass
+only as planning assumptions. Replace both with measured costs before
+scaling up.
 
 | Work | Calls before reuse | Hours | Required for reporting |
 |---|---:|---:|---|
@@ -97,6 +98,8 @@ scaling up. Use the compute budget and reuse matching trajectories.
 | Shipped setting, 7 worlds × one 100 kyr call × 3 | 21 | 0.12 | Yes |
 | Startup, 4 saves × (48 hourly + 2 daily + 10 fine + 1 coarse) × 3 | 732 | 4.07 | Yes |
 | Timing repeats, 2 checkpoints × 2 schedules × 3 arms × 2 extra runs | 24 | 0.13 | Yes |
+| Offline reference, one per captured call | 1,799 | 10.0 | Yes |
+| Offline report, one per captured call | 1,799 | 10.0 | Yes |
 | Density 2, first 2 seeds × 110 control calls | 220 | 1.22 | No |
 | Exhaust, 7 seeds × 2 durations × 2 solvers | 28 | Measure separately | No |
 | Reversal history, 12 starts × (120 + 12) per revision | 1,584 | 8.8 | No |
@@ -104,30 +107,38 @@ scaling up. Use the compute budget and reuse matching trajectories.
 | Surge pilot, 2 seeds × 2 grids × 110 × 2 settings | 880 | 4.89 | No |
 | Earth comparison, 4 arms × (4 + 2 + 110) per import | 464 | 2.58 | No |
 
-Reporting totals 5,397 calls or about 30 worker-hours at that rate.
-Reuse the first development on/off pair at each duration for the
-[buffer pilot](../0024-edge-river-channels.md#buffer-size-and-failure-behavior).
-If the pilot changes the observer, repeat those four calls and charge
-them separately. Report offline sizing separately too. Run density 2
-and exhaust only for extended diagnosis. Time each exhaust configuration
-before extrapolating. A 100 kyr call can force all 2,000 lake slices.
-Time three paired repetitions of the first call at each step size on
-the first development seed and first mature #811 save, counting the
-original pass once. Use fixture tests for switch combinations. Report
-additional offline validation cost separately. Price the full factorial,
-warm-ups, geometry imports and sensitivity runs from the pilot before
-scheduling them. No review or proposal edit runs this campaign.
+The estimate is 5,397 live calls (30 worker-hours) and 3,598 offline
+passes (20 more). The two offline passes are separate from the live
+parity comparison. Neither is a new world step.
+
+#### Timing sample
+
+Time three paired repetitions of **only the first call** at both 10
+and 100 kyr on the first development seed and the 997271774 mature
+save from #811. Count the original call once. Reload the same input
+for each repetition. Use the [runtime and storage limits](reporting.md#runtime-and-storage)
+at each of these four checkpoints. Do not repeat the entire campaign.
+
+For planning, time the first ten calls per matched schedule on the
+first development seed. Sample each startup duration and the shipped
+setting as well. Reuse these runs if unchanged. Record actual trials,
+slices, offline passes, peak memory, temporary and retained bytes.
+Reprice the remaining counts by schedule including setup, generation,
+I/O, independent checks and failed pilots. **Stop before scaling up
+if projected total cost exceeds 60 worker-hours** or a storage limit
+fails. Return the measured projection for review. Price the optional
+studies separately when proposed.
 
 ### Destination coverage
 
-A disagreement can mean three different things. Freeze these comparisons
-before inspecting either cohort.
+Freeze these comparisons before inspecting either cohort.
 
-| Question | Independent reference | Consequence of disagreement |
+| Question | Compare | Consequence of disagreement |
 |---|---|---|
-| Did the observer record the native route? | Replay the production rules below | Fail G1 on a missed or misreported handoff |
-| Did the native transfer reach its intended recipient? | Follow the reconstructed route to first settlement, before any ocean correction | Record a routing defect for G0 if the control diverges from its own rule |
-| Would another routing rule change the basin? | Use the geometry comparison below | Report sensitivity for #935 and #1274 separately |
+| What did the control do? | Report against live outputs and the separate [reference replay](reporting.md#two-offline-passes) | Fail P1-accounts for a missed or misreported event |
+| Did the control follow its own rule? | Actual settlement against independent native reconstruction | Record a model defect even if the report passes |
+| Could water reach that outlet? | Actual source and selected path against [hydraulic access](reporting.md#access-to-the-outlet) | Keep a blocked or unproven hop uncovered |
+| Would another rule change the basin? | Grade versus channel preference | Defer this #935 and #1274 sensitivity to extended diagnosis |
 
 #### Reconstruct the native route
 
@@ -158,8 +169,13 @@ over a steeper slope alone cannot fail either native test.
 
 #### Count each handoff once
 
-Freeze candidate amounts from the unmodified control before scoring the
-observer. Use one origin, outlet and first receiving account per supported
+Freeze candidate amounts in the reference replay before reading
+the report. The unmodified control supplies call outputs for parity.
+It does not expose per-slice state. Use the separate replay's changes
+in stocks and accounts to identify native amounts O, including floor
+bypasses and unbooked credits. Compute amounts due E independently
+from the inputs and measured boundary states below. Keep both even
+when one is zero. Use one origin, outlet and first receiving account per supported
 time window. Match debits and credits once. Collapse holds, retries,
 returns and reissues. Count a later spill from a different storage account
 as a new handoff. Exclude proven bookkeeping, mask changes and artificial
@@ -179,14 +195,26 @@ no lake posting. Check three quantities independently.
   group, count max(E, O) once. Credit at most min(E, O), and only for a
   proven crossing with known recipient. Flag the difference. Include
   unposted expected transfers as uncovered. Missing observations of
-  real events fail G1 regardless of the score. A native deficit faithfully
-  observed goes to G0.
-- **Uncertainty.** If activation, attribution, competing outlets or
-  closing stock cannot be resolved, pool the affected accounts and use
-  opening volume plus external inputs and credits once as an upper bound
-  for the first exit. Deduct already matched portions. Never count internal
-  circulation. Report the remainder as uncovered. If even that bound
-  cannot be justified, withhold the result.
+  real events fail P1-accounts regardless of the score. A native
+  deficit faithfully observed is a model finding.
+- **Uncertainty.** Bound volume in **handoff m³**. Starting at each
+  activation, propagate an upper bound for the first distinct exit
+  from opening stock, fresh inputs and possible receipts, less proven
+  non-transfer sinks. Count the unresolved portion at that hop and
+  carry possible receipts into later accounts. Deduct a matched amount
+  only at its own hop. Do not add the same opening volume on successive
+  passes. Holds, returns and reissues belong to the original hop.
+  For alternative paths maximize the sum of handoff volumes over
+  feasible allocations with a shared source budget. Use the time-ordered
+  graph of activations and possible receipts. A conservative finite
+  upper bound is acceptable if labeled. If a cycle, unknown topology
+  or missing limit prevents bounding the number or size of subsequent
+  handoffs, withhold the score.
+
+For example, 6 m³ can leave A for B and later B for C. Both exits
+are uncertain. With 90 m³ certified elsewhere, coverage is at most
+90/(90 + 6 + 6) = 88.24%. A hold followed by reissue of the same
+6 m³ to B yields 90/96 = 93.75%. Only the second case clears 90%.
 
 For each cohort and schedule publish the following side by side.
 
@@ -206,14 +234,23 @@ For each cohort and schedule publish the following side by side.
    of hydraulic and disposal volumes once. A rim spill followed by cap
    disposal enters the hydraulic test for the first hop and this union
    only once. Use the upper affected fraction for inseparable shares.
-   Sum per-call volumes over the schedule. Withhold the physical summary
-   if more than 10% of this union is affected or the fraction is unknown.
-   This proposed safeguard uses the same one-tenth allowance as the
-   coverage test. Report both failures independently.
+   Sum per-call volumes over the schedule. Publish known disposal
+   alongside the hydraulic result. Above 10% flag high disposal and limit
+   interpretation to verified hydraulic transfers. A high known share
+   does not fail reporting. If the fraction cannot be bounded, withhold
+   the disposal fraction and any interpretation of the combined
+   system. Keep the verified subtotal. A zero union is empty.
 
 Use gross `lake_cap_overflow_m3` and `sea_cap_overflow_m3` in the pilot
 to flag large disposals. Never substitute gross counters for the union.
 Show historical starts separately. The timing test has its own threshold.
+
+## Proposed studies after Phase 1
+
+The remaining studies require a separate decision except the
+[limited startup comparison](#startup-and-reversals). The fixed-reach
+equations below can be used to bound known inputs offline in Phase 1.
+This does not authorize a new delivery solver.
 
 ### Control validity
 
@@ -300,7 +337,7 @@ reconstruction by origin. File display-only defects separately.
 #### Reach timing evidence
 
 The native lake inputs are call means. Estimate what the averaging erased
-offline from the [two river sweeps](../0024-edge-river-channels.md#where-to-observe-the-water).
+offline from the [two river sweeps](reporting.md#where-to-observe-the-water).
 This calculation bounds delivery under the model's fixed forcing. It
 cannot recover an unknown storm from a total.
 
@@ -328,6 +365,15 @@ outputs. The nonnegative kernel gives earlier supply more time to drain.
 Sum concurrent contributions. Subdivide until the arrival score changes
 by <0.1 percentage point. Check against a pair of identical empty
 reservoirs fed by a unit impulse. At t = τ require 1 − 2/e delivered.
+
+Test whether averaging changes **whether a spill occurs**. Drain V
+from the first reach through a second, initially empty, with equal τ,
+no losses and H = τ. Re-averaging between reaches delivers
+(1 − 1/e)V/e ≈ 0.23254 V. Continuous routing delivers
+(1 − 2/e)V ≈ 0.26424 V. Give the receiving lake 0.25 V of empty
+space and no other flux. Only the reference spills. Record a missing
+arrival and missed reference work, with no native spill time. Keep
+the group in the coverage denominator and out of paired arrival scores.
 
 Keep this continuous reference separate from the native replay that
 re-averages at each hop. Report differences in closing stock as well
@@ -532,12 +578,13 @@ First use the same disposable traces. Cross native and candidate delivery
 with three erosion settings, keeping water inputs fixed within each pair.
 Test native whole-call surge, surge only during actual spill, and zero
 surge. The native coefficient is 4,000 mm/yr per connected wet cell at
-the sink and again at a distinct rim, about 495 m³/s equivalent per
+each flagged sink and again at a distinct rim, about 495 m³/s equivalent per
 injection per wet cell on the 62.5 km reference square. Its node count
 and evaporation attenuation can vary with density and step size. Report
 each source separately. For the active-time arm use the [100 kyr
 attenuation reference](water.md#downstream-consumers) regardless of
-step size. Also hold attenuation fixed when comparing durations alone.
+step size. Hold attenuation and the number of injections at each
+shared rim fixed when comparing durations alone.
 Repeat at 50 and 200 kyr reference times.
 
 During G0 run paired disposable copies of the first two development
@@ -701,10 +748,19 @@ and `made-up-seed1789257378-settled.bloom`. Ice-age cycle off.
 
 **Reporting release subset.** From each unmodified reload with zero
 warm-up, compare 48 hourly calls with two daily calls, and 10 × 10 kyr
-with one 100 kyr call. Run control, observer off and observer on from
-identical starts. Check the two clocks, displacement, handoffs and
-opening/closing inventory in these runs. Other interventions below
-are independent G0 follow-ups.
+with one 100 kyr call. Run control, capture off and capture on from
+identical starts. Compare posting and physical time, displacement,
+handoffs and opening/closing inventory. Before attributing a delay,
+compare integrated glacier and bare-snow releases in water-equivalent
+m³ with their respective first-sweep inputs plus direct ocean supply.
+Subtract rain on ice and report unresolved margin amounts separately.
+
+`meltwater_m3_per_yr` divides by max(years, 1) while the routing
+sweep multiplies by elapsed years. With 100 m³ water equivalent in
+half a year expect just 50 m³ in routing and 50 m³ discrepancy.
+Repeat for hourly, daily and annual steps. Preserve native arithmetic,
+flag the first discrepancy and withhold timing claims for affected
+water even if downstream ledgers balance. End the reporting study here.
 
 **Extended diagnosis.** Repeat after 5, 10 and 20 daily warm-up calls.
 Record by call and simulated time, and include 100 kyr and 10 × 10 kyr from reload.

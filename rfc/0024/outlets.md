@@ -1,8 +1,8 @@
 # RFC 0024 — Provisional outlet experiments
 
 Stages 2–4 are outside the [current decision](../0024-edge-river-channels.md).
-The [sequence](../0024-edge-river-channels.md#delivery-sequence) and
-[physical gates](../0024-edge-river-channels.md#provisional-physical-gates)
+The [sequence](experiments.md#delivery-sequence) and
+[physical gates](experiments.md#provisional-physical-gates)
 apply only after the relevant owner decision.
 
 **C** gives a shared boundary its own crossing floor. **D** lowers
@@ -108,7 +108,7 @@ Use the body's solved level where active. Audit the following callers.
   independent pocket fixture, including both sides of a merge.
 
 For flat cells split at their actual bed, not the access pass. Pass
-the [pinned-level rule](../0024-edge-river-channels.md#provisional-experiments)
+the [pinned-level rule](experiments.md#provisional-experiments)
 to the loss allocator. With losses 2 and 6 m³/s on either side and
 supply 3 m³/s require one quarter of the incremental flux and no
 storage jump. Enter from both sides and leave with supply 1 or 7.
@@ -271,7 +271,8 @@ isolated steps with different base distances would change the physics.
 
 The strip represents only the half of a center-to-center link on the
 controlling bank, from the owner's center to the shared interface. The
-receiving half has no second sill debit. This symmetric half-length is a
+non-owning half has no second sill debit. Flow can reverse without
+transferring ownership. This symmetric half-length is a
 geometric approximation. Compare against mapped interface distances and
 a full-length sensitivity case. R3 covers the full reach for transport.
 
