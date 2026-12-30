@@ -550,7 +550,7 @@ def test_late_transfer_replaces_an_unchanged_receivers_losses(monkeypatch):
     climate = lakes.LakeClimate(supply, np.ones(2), external_supply_m3_per_yr=supply)
     hyps = lakes.CellHypsometry(elevation, np.ones(2), np.zeros(2), 1.0)
     result = lakes.solve_lakes_prognostic(
-        [receiver, donor], elevation, np.array([2.0, 0.0]), 1.0, climate, hyps,
+        [receiver, donor], elevation, np.array([2.0, 0.0]), 1.0, climate, hyps, _reference=True,
     )
 
     assert result.lake_depth == pytest.approx([29.0, 1.0])
@@ -2096,7 +2096,7 @@ def test_a_slice_flickering_between_merged_and_child_forms_settles(monkeypatch):
     monkeypatch.setattr(lakes, "_active_bodies", alternating)
     result = lakes.solve_lakes_prognostic(
         forest, elevation, np.zeros(len(elevation)), years, climate, hyps,
-        substeps=1, is_ocean=_MERGE_IS_OCEAN,
+        substeps=1, is_ocean=_MERGE_IS_OCEAN, _reference=True,
     )
 
     saddle_storage = hyps.volume(parent.min_depth, parent.members)

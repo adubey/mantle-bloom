@@ -538,6 +538,7 @@ class _PrognosticAccounting:
     deferred: dict[int, float]
     # The forest owns every body for one solve. Parents and children have distinct
     # identities even when a split reactivates an earlier catchment (#1422).
+    native: _lakes_rust.LakeForest | None = None
     body_inputs: dict[int, "_BodyInputs"] = field(default_factory=dict)
     leaf_rates: list[float] = field(default_factory=list)
     # Spilled volume by (a leaf of the source body, receiving leaf). Silt reads this once the
@@ -1265,7 +1266,10 @@ def _settle_prognostic_slice(
             if receiver is not None:
                 pending[id(receiver)] = pending.get(id(receiver), 0.0) + volume
         accounting.deferred = {}
-        ordered = _ordered_spill_bodies(bodies, leaf_of_node, body_for_leaf, body_by_id, n)
+        ordered = (
+            accounting.native.ordered(bodies) if accounting.native is not None else
+            _ordered_spill_bodies(bodies, leaf_of_node, body_for_leaf, body_by_id, n)
+        )
         processed: set[int] = set()
         for body in ordered:
             if id(body) not in refreshed or pending.get(id(body), 0.0) > 0.0:
@@ -1366,6 +1370,7 @@ def solve_lakes_prognostic(
     max_substeps: int | None = None,
     is_ocean: np.ndarray | None = None,
     diagnostic_trace: bool = False,
+    _reference: bool = False,
     displaced_water_targets: np.ndarray | None = None,
     planet_radius_km: float = PLANET_RADIUS_KM,
 ) -> LakeSolveResult:
@@ -1417,6 +1422,8 @@ def solve_lakes_prognostic(
     saddle_volumes = {}
 
     def active_bodies(terrain=elevation):
+        if accounting.native is not None:
+            return accounting.native.active(depth)
         return _active_bodies(
             forest, terrain, depth, hypsometry, prev_lake_depth, node_area_km2, saddle_volumes
         )
@@ -1429,6 +1436,11 @@ def solve_lakes_prognostic(
 
     total_initial = float((depth * hypsometry.area_m2).sum())
     accounting = _new_prognostic_accounting(len(leaves), n, diagnostic_trace)
+    if not _reference:
+        accounting.native = _lakes_rust.LakeForest(
+            forest, list(iter_all_lakes(forest)), hypsometry, prev_lake_depth, leaf_of_node,
+            (node_area_km2, SEA_MIN_FLOODED_AREA_KM2, LAKE_MAX_DEPTH_M, SEA_MAX_DEPTH_M),
+        )
     accounting.leaf_rates = [float(rates[leaf.members].sum()) for leaf in leaves]
     _receive_displaced_opening_water(depth, hypsometry, leaf_of_node, displaced_water_targets)
     _export_orphaned_storage(depth, hypsometry.area_m2, leaf_of_node, is_ocean, accounting)

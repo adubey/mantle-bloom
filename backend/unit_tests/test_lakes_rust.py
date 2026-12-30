@@ -122,3 +122,38 @@ def test_project_lake_body_checks_members_and_optional_fields():
             _lakes_rust.project_lake_body(np.array([bad]), 1., 1., .3, hyps, np.ones(2), None)
     with pytest.raises(ValueError, match="equal length"):
         _lakes_rust.project_lake_body(np.array([0]), 1., 1., .3, hyps, np.ones(2), np.zeros(1))
+
+
+def test_native_spill_order_tracks_active_sequence_and_cycles():
+    from app.hydroclimate import _lakes_rust
+
+    # The first two bodies tie on both floor and public ID. The last two
+    # form a cycle. The second lookup must not reuse the first tie order.
+    terrain = np.array([5., 5., 2., 1.])
+    bodies = [
+        lakes.Lake(1, np.array([i]), z, z, z + 1., sink_node_idx=i, outlet_target_idx=target)
+        for i, (z, target) in enumerate(zip(terrain, [-1, -1, 3, 2]))
+    ]
+    graph = _lakes_rust.LakeForest(
+        bodies, bodies, lakes.CellHypsometry.whole_cells(terrain), np.zeros(4), np.arange(4),
+        (1., 100., 10., 20.),
+    )
+    for indices in ([0, 1, 3, 2], [1, 0, 2, 3], [1, 0, 2, 3]):
+        ordered = graph.ordered([bodies[i] for i in indices])
+        assert [b.sink_node_idx for b in ordered] == [*indices[:2], 2, 3]
+
+
+def test_native_saddle_rechecks_live_storage_and_exposed_floors():
+    from app.hydroclimate import _lakes_rust
+
+    z = np.array([0., 1., 2.])
+    hyps = lakes.CellHypsometry(z, np.ones(3), np.zeros(3), 1., np.array([True, False, False]))
+    a = lakes.Lake(1, np.array([0, 1]), 0., 0., 4., sink_node_idx=0)
+    b = lakes.Lake(2, np.array([2]), 2., 2., 4., sink_node_idx=2)
+    parent = lakes.Lake(3, np.arange(3), 0., 4., None, children=[a, b])
+    graph = _lakes_rust.LakeForest(
+        [parent], [parent, a, b], hyps, np.zeros(3), np.array([0, 0, 1]), (1., 100., 10., 20.),
+    )
+    for left, expected in [(2., [1, 2]), (3., [3]), (3. - 1e-7, [1, 2]), (3., [3])]:
+        # The last split passes the 1e-6 level tolerance but lacks saddle storage.
+        assert [x.lake_id for x in graph.active(np.array([0., left, 2.]))] == expected

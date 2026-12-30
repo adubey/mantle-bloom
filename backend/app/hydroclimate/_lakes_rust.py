@@ -8,7 +8,7 @@ from .._native import require_rust
 
 _rust = require_rust(
     "catchment_roots_rs", "integrate_body_volume_rs", "lake_components_rs", "lake_hierarchy_events_rs",
-    "project_lake_body_rs",
+    "project_lake_body_rs", "LakeSettler",
 )
 
 
@@ -109,3 +109,42 @@ def project_lake_body(members, level, dt, boost, hypsometry, evaporation, sublim
         _f64(evaporation), None if sublimation is None else _f64(sublimation),
         None if mask is None else _bool(mask),
     )
+
+
+class LakeForest:
+    """Solve-local translation between Lake objects and dense native indices (#1474)."""
+
+    def __init__(self, roots, bodies, hypsometry, opening, leaf_of, tiers):
+        self.bodies = bodies
+        self.index = {id(b): i for i, b in enumerate(bodies)}
+        self.hypsometry = hypsometry
+        self.thresholds = {}
+        specs = [
+            (b.lake_id, b.floor_elevation, b.min_depth, b.max_depth, b.drains_at_floor,
+             b.sink_node_idx, b.outlet_target_idx, [self.index[id(c)] for c in b.children], _i64(b.members))
+            for b in bodies
+        ]
+        mask = hypsometry.glacier_mask
+        self.native = _rust.LakeSettler(
+            specs, [self.index[id(b)] for b in roots], _f64(hypsometry.elevation),
+            _f64(hypsometry.relief_m), _f64(opening), leaf_of, tiers,
+            None if mask is None else _bool(mask),
+        )
+
+    def supported(self, index, depths):
+        # Keep the two reductions at this decision boundary in NumPy (#768).
+        if index not in self.thresholds:
+            body = self.bodies[index]
+            volume = self.hypsometry.volume(body.min_depth, body.members)
+            self.thresholds[index] = (
+                volume - 1e-10 * max(volume, 1.), self.hypsometry.area_m2[body.members],
+            )
+        threshold, area = self.thresholds[index]
+        return float(np.dot(depths, area)) >= threshold
+
+    def active(self, depth):
+        return [self.bodies[i] for i in self.native.active(depth, self.supported)]
+
+    def ordered(self, bodies):
+        indices = [self.index[id(b)] for b in bodies]
+        return [self.bodies[i] for i in self.native.ordered(indices)]
