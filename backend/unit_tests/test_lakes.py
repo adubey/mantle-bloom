@@ -2356,3 +2356,40 @@ def test_solve_reuses_saddle_volume_only_until_terrain_or_ice_can_change(monkeyp
         assert (result.lake_depth[2] == 0.) == frozen
     # At 12 m the four cells hold 10 + 0 + 3 + 8, then 10 + 1 + 0 + 8.
     assert volumes == [21., 19.]
+
+
+def test_slice_cancellation_interrupts_deferred_owner_flush(monkeypatch):
+    forest, z, opening, climate, hyps = _capped_pair_fixture(2, 1.e15)
+    forest[0].outlet_target_idx = 4
+    checks = 0
+
+    def cancel():
+        nonlocal checks
+        checks += 1
+        # The slice and its first pass ran. Cancel inside the next flush.
+        if checks == 3:
+            raise InterruptedError("stop lake flush")
+
+    monkeypatch.setattr(lakes.sim_trace, "check_cancelled", cancel)
+    before = opening.copy()
+    with pytest.raises(InterruptedError, match="stop lake flush"):
+        lakes.solve_lakes_prognostic(forest, z, opening, 1., climate, hyps)
+    np.testing.assert_array_equal(opening, before)
+
+
+@pytest.mark.parametrize("owner", [-1, 4])
+def test_native_slice_matches_ordered_capped_cycle_trace(owner):
+    def solve(reference):
+        forest, z, opening, climate, hyps = _capped_pair_fixture(2, 1.e15)
+        forest[0].outlet_target_idx = owner
+        return lakes.solve_lakes_prognostic(
+            forest, z, opening, 1., climate, hyps, substeps=4, diagnostic_trace=True, _reference=reference,
+        )
+
+    native, reference = solve(False), solve(True)
+    assert native.trace.transfers == reference.trace.transfers
+    assert native.ledger == reference.ledger
+    assert native.events == reference.events
+    np.testing.assert_array_equal(native.silt_deposited, reference.silt_deposited)
+    np.testing.assert_array_equal(native.overflow_m3, reference.overflow_m3)
+    np.testing.assert_array_equal(native.spill_target, reference.spill_target)

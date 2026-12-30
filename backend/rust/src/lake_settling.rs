@@ -1,10 +1,13 @@
 //! One indexed lake forest per temperature solve (#1474). Indices are local
 //! to this forest, independent of Python object addresses and public lake IDs.
 mod balance;
+mod routing;
 use balance::Water;
 use numpy::{PyArray1, PyReadonlyArray1, PyReadwriteArray1};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
+use pyo3::types::PyDict;
+use routing::Flow;
 use std::cmp::Ordering;
 use std::collections::BinaryHeap;
 
@@ -14,6 +17,7 @@ type BodySpec<'py> = (
     f64,
     Option<f64>,
     bool,
+    i64,
     i64,
     i64,
     Vec<usize>,
@@ -30,6 +34,9 @@ struct Body {
     members: Vec<i64>,
     leaves: Vec<usize>,
     outlet: i64,
+    sink: i64,
+    trace_node: i64,
+    artificial: bool,
     exposed: Vec<i64>,
     covered: Vec<bool>,
     cap: f64,
@@ -60,6 +67,7 @@ impl Ord for Ready {
 #[pyclass]
 pub struct LakeSettler {
     water: Option<Water>,
+    flow: Option<Flow>,
     bodies: Vec<Body>,
     roots: Vec<usize>,
     elevation: Vec<f64>,
@@ -114,7 +122,7 @@ impl LakeSettler {
         }
         let (node_area, sea_threshold, lake_cap, sea_cap) = tiers;
         let mut bodies = Vec::with_capacity(count);
-        for (id, floor, saddle, rim, drains, sink, outlet, children, members) in specs {
+        for (id, floor, saddle, rim, drains, sink, outlet, trace_node, children, members) in specs {
             let members = members.as_slice()?;
             // A parent precedes all descendants in iter_all_lakes. Enforce that
             // invariant at the boundary so malformed input cannot loop forever.
@@ -164,8 +172,12 @@ impl LakeSettler {
             .iter()
             .map(|&m| z[m as usize] - relief[m as usize])
             .fold(f64::INFINITY, f64::min);
+            let closed = rim.is_none();
             let rim = rim.unwrap_or(f64::INFINITY);
             bodies.push(Body {
+                sink,
+                trace_node,
+                artificial: exposed.is_empty() || drains || closed || floor + cap < rim - 1e-6,
                 exposed,
                 covered,
                 dry,
@@ -185,6 +197,7 @@ impl LakeSettler {
         }
         Ok(Self {
             water: None,
+            flow: None,
             bodies,
             roots,
             elevation: z.to_vec(),
@@ -214,51 +227,54 @@ impl LakeSettler {
         Ok(())
     }
 
-    fn begin(&mut self) -> PyResult<()> {
-        self.water
-            .as_mut()
-            .ok_or_else(|| invalid("missing lake forcing"))?
-            .begin();
+    fn start_routing(
+        &mut self,
+        ocean: PyReadonlyArray1<'_, bool>,
+        overflow: PyReadonlyArray1<'_, f64>,
+        totals: (f64, f64),
+        spill_floor: f64,
+        trace: bool,
+    ) -> PyResult<()> {
+        self.flow = Some(Flow::new(
+            self,
+            ocean,
+            overflow,
+            totals,
+            spill_floor,
+            trace,
+        )?);
         Ok(())
     }
 
-    fn advance(
+    fn settle(
         &mut self,
-        index: usize,
         mut depth: PyReadwriteArray1<'_, f64>,
-        dt: f64,
         years: f64,
-        pending: f64,
-    ) -> PyResult<(f64, f64, bool, bool, bool)> {
-        let b = self
-            .bodies
-            .get(index)
-            .ok_or_else(|| invalid("invalid lake index"))?;
-        let d = depth.as_slice_mut()?;
+        supported: &Bound<'_, PyAny>,
+        cancel: &Bound<'_, PyAny>,
+        digest: &Bound<'_, PyAny>,
+    ) -> PyResult<(Vec<usize>, bool, [usize; 3])> {
+        // No mutable NumPy borrow across Python calls. Only publish a
+        // successfully settled slice, including the lumped remainder.
+        let mut d = depth.as_slice_mut()?.to_vec();
         if d.len() != self.elevation.len() {
             return Err(invalid("invalid lake depth length"));
         }
-        let water = self
-            .water
-            .as_mut()
-            .ok_or_else(|| invalid("missing lake forcing"))?;
-        let update = water.advance(
-            index,
-            b,
-            &self.elevation,
-            &self.relief,
-            d,
-            dt,
-            years,
-            pending,
-        )?;
-        Ok((
-            update.level,
-            update.overflow,
-            update.dry,
-            b.is_sea,
-            b.limited,
-        ))
+        let mut flow = self
+            .flow
+            .take()
+            .ok_or_else(|| invalid("missing lake routing"))?;
+        let result = self.settle_slice(&mut flow, &mut d, years, supported, cancel, digest)?;
+        self.flow = Some(flow);
+        depth.as_slice_mut()?.copy_from_slice(&d);
+        Ok(result)
+    }
+
+    fn routing<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
+        self.flow
+            .as_ref()
+            .ok_or_else(|| invalid("missing lake routing"))?
+            .report(py)
     }
 
     fn balance<'py>(

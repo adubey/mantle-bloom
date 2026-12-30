@@ -139,8 +139,7 @@ def test_native_spill_order_tracks_active_sequence_and_cycles():
         (1., 100., 10., 20.),
     )
     for indices in ([0, 1, 3, 2], [1, 0, 2, 3], [1, 0, 2, 3]):
-        ordered = graph.ordered([bodies[i] for i in indices])
-        assert [b.sink_node_idx for b in ordered] == [*indices[:2], 2, 3]
+        assert graph.native.ordered(indices) == [*indices[:2], 2, 3]
 
 
 def test_native_saddle_rechecks_live_storage_and_exposed_floors():
