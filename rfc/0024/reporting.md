@@ -9,6 +9,38 @@ can try several lake solves from the same opening water. The
 **posting** is a debit or credit, whether or not the water could
 physically follow the route.
 
+### What a lake gauge misses
+
+**Follow 100 m³ of rain.** A river crosses a dry lake bed and
+continues downhill to the sea. In this example 60% of the rain
+goes underground and reaches the coast. Assume no evaporation or
+change in river storage. What would a lake gauge tell us?
+
+| Where we look | What we find | Water reaching the sea |
+|---|---|---:|
+| Groundwater | Water travels underground to the coast | 60 m³ |
+| River | A surface channel carries the rest across the basin floor | 40 m³ |
+| Lake | Nothing enters storage or spills over the rim | 0 m³ |
+| **Total** | **The lake gauge never moves** | **100 m³** |
+
+The startup study follows both deliveries. If a ridge crosses the
+channel, the log might still show 40 m³ reaching the sea. Study A
+asks whether water could cross it. Study B asks when it arrived.
+
+For each drop, reconcile the accepted solve and follow each significant
+pool’s water to the next account. A handoff to a neighboring lake
+changes the first pool without reducing total lake storage. A transfer
+to a glacier leaves the lake system even if the lake solver never
+sees it. Keep these [accounting boundaries](#reconciling-the-lake-log)
+separate.
+
+Measure what the solver booked. A lake can send 1,000 m³ over a
+storage limit even when 900 m³ would have spilled over its natural
+rim anyway. Only the difference could be attributed to that limit.
+The [startup study](diagnosis.md#matching-a-drop) reports transfers
+and tests proposed explanations. It cannot assign causal shares
+from counter totals.
+
 ### First read the existing records
 
 Use a standalone debug command in a dedicated process. Set
@@ -140,12 +172,12 @@ runoff seen by the breach screen before groundwater relocation separately from t
 actual supply reaching lakes. Keep load-time settings on historical
 saves. Freeze the manifest. Test the [startup pairs](diagnosis.md#startup-comparison)
 separately. Publish the settings and posting discrepancies by call.
-There is no validation cohort or physical coverage gate in Phase 1.
+There is no validation cohort or physical coverage gate in the startup study.
 
 ### Only after a new decision
 
 If a missing record can change a finding, present that case to the
 owner. The [earlier replay design](https://github.com/adubey/mantle-bloom/blob/3d51f4dbfcc3f6d59033ecd927170e5ff8991167/rfc/0024/reporting.md#capture-and-replay)
 and its [fixtures](https://github.com/adubey/mantle-bloom/blob/3d51f4dbfcc3f6d59033ecd927170e5ff8991167/rfc/0024/reporting.md#routing-fixtures)
-remain available for that decision. Phase 1 does not authorize a
+remain available for that decision. The startup study does not authorize a
 solver copy, two-pass replay or hydraulic path certification.

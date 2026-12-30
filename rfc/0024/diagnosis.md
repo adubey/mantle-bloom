@@ -1,9 +1,21 @@
-# RFC 0024 — Phase 1 startup study
+# RFC 0024 — Startup investigation
 
 [Decision](../0024-edge-river-channels.md) · [Probe measurements](reporting.md) ·
 [Matching a drop](#matching-a-drop) · [Budget](#run-budget)
 
 ## What the old trace can tell us
+
+Reload the generated save. The first hourly call takes the planet
+from the saved instant to one hour later. The second advances it
+from hour one to hour two. Each call tries six lake solutions in
+this historical run, but only one supplies the next hour.
+
+On the first call the trace records a drop in lake storage. On
+the second the reported drop is more than four times as large.
+Some water has lost its basin. The solver calls this water
+**orphaned**. Its cell can still be on land if a channel now
+connects the old bed to the coast. Follow the river to find out
+how much water actually reaches the sea.
 
 [Issue #856](https://github.com/adubey/mantle-bloom/issues/856#issuecomment-8102811205)
 found drops on calls 3, 6 and 8 on seed 1789257378 through 0, 5,
@@ -116,7 +128,7 @@ and trial counts in the projection.
 
 #### Revision budget
 
-Allow at most three scored attempts per Phase 1 check. Any revision
+Allow at most three scored attempts per startup check. Any revision
 followed by a scored rerun consumes one. Repeat all affected
 comparisons on the same pinned build in both arms. Include pilot,
 generation, failed runs, storage work and verification under one
@@ -254,7 +266,7 @@ exceeds half of opening water depleted at that boundary, including
 unclassified volume in the denominator. Reject a majority when
 its upper bound is at most half. Otherwise leave it open. No
 majority is defined for zero depletion. A tag says what the solver
-recorded. Phase 1 makes no causal majority claim.
+recorded. The startup study makes no causal majority claim.
 
 Check two cases before interpreting the tier counters.
 

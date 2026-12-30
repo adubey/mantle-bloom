@@ -1,8 +1,8 @@
-# Lake & River research plan
+# Lake & River investigations and implementations
 
 [Which phases depend on each other?](../0024-edge-river-channels.md#phases-and-dependencies)
 
-Only [Phase 1](reporting.md) is up for acceptance. The studies below
+Only the [startup investigation](diagnosis.md#first-decision) is up for acceptance. The proposals below
 preserve the questions from all nine issues. Each needs a separate
 decision, budget, controls and success criteria. The links to the
 [earlier research draft](https://github.com/adubey/mantle-bloom/blob/3bc25a94f41c9221a25d16e0e3d510eb01300316/rfc/0024/experiments.md)
@@ -12,21 +12,21 @@ G1–G7 were checks, and R1–R3 were refinements.
 
 ## Delivery sequence
 
-### Phase 2. Independent investigations
+### Investigations after separate approval
 
-- **2A. Which outlets are reachable?** Start with [the access pilot](https://github.com/adubey/mantle-bloom/blob/f0b4875b765edd5d7df78b349e79b68ed509b687/rfc/0024/access.md#access-pilot)
-  after exact replay. Fund the detailed log here if the Phase 1 probe
+- **A. Which outlets are reachable?** Start with [the access pilot](https://github.com/adubey/mantle-bloom/blob/f0b4875b765edd5d7df78b349e79b68ed509b687/rfc/0024/access.md#access-pilot)
+  after exact replay. Fund the detailed log here if the startup probe
   proved sufficient on its own. Measure the unknown share before choosing
   coverage targets. If it stays large, publish the limit. Do not use
   a destination score to judge the startup report.
-- **2B. When does the water arrive?** Compare constant flow and
+- **B. When does the water arrive?** Compare constant flow and
   short pulses through the same reaches and lakes. Use the
   [two-reach example](https://github.com/adubey/mantle-bloom/blob/f0b4875b765edd5d7df78b349e79b68ed509b687/rfc/0024/access.md#when-averaging-creates-a-spill) without
-  waiting for 2A. Use Phase 1 accounts to check whether the error
+  waiting for A. Use startup accounts to check whether the error
   changes release, storage or erosion in real worlds. If a defect
   does not reproduce, keep current timing. Investigate reversals
   after reload with fixed masks, then fixed ice, then both.
-- **2C. Where can a river go?** Two teams can start separately.
+- **C. Where can a river go?** The two studies can start separately.
   Compare fixed Earth crossings offline to valley-bottom passages with
   identical forcing and receiver rules. Score named mouths and lake
   area together. Separately identify the first writer that creates
@@ -34,9 +34,17 @@ G1–G7 were checks, and R1–R3 were refinements.
   in the generated-world regrowth study. Keep existing generation
   fill as the control. Neither study needs a new timing solver.
 
-### Phase 3. Two model experiments
+### Phase 1. Implement river erosion and deposition
 
-**Routing time** (earlier stages 1a–1c) and **fixed Earth outlets**
+[Implement SPACE](space.md) on existing river routes. This replaces
+the earlier R3 refinement. The first release covers erosion, pickup,
+settling and partial cover. It can proceed independently of the
+lake investigations. Hold the current erosion rule fixed in the
+lake studies unless a paired comparison explicitly changes it.
+
+### Phase 2. Implement timing and fixed outlets separately
+
+**2a. Routing time** (earlier stages 1a–1c) and **2b. Fixed Earth outlets**
 (stage 2) can proceed in either order after their own evidence
 checks. Hold the other behavior fixed in each comparison.
 
@@ -53,7 +61,7 @@ Reject either if a better map hides a worse river. Keep existing
 outlets if neither passes. A combined release needs a new paired
 comparison.
 
-### Phase 4. Moving outlets
+### Phase 3. Implement moving outlets
 
 Establish persistence through motion, burial and retirement first
 (3a). This brings the timing, terrain and access studies together.
@@ -65,7 +73,7 @@ power is sufficient and the surge question is resolved. Reconcile
 excavated rock with storage and export. Retain persistence alone if
 cutting fails.
 
-### Phase 5. Generated planets
+### Phase 4. Apply outlets to generated planets
 
 Compare eligible variants to the shipped fill on untouched seeds
 at matched ages and at least two step sizes. Check lake regrowth,
@@ -78,10 +86,8 @@ the control. Changing generation needs a separate result.
 River direction (R1) can be studied with fixed terrain. A display-only
 curve must preserve endpoints and flows. Coastal sill tests (R2) can
 start from the controlled exposure study without waiting for incision.
-Require conservation before accepting a breach. Sediment and valley
-fill (R3) can start with synthetic transport tests. Coupling sediment
-to managed cuts requires a shared rock account and evidence from
-Phase 4. No refinement substitutes for a failed prerequisite.
+Require conservation before accepting a breach. Coupling SPACE to new cuts requires a shared
+rock account and evidence from Phase 3. No refinement substitutes for a failed prerequisite.
 
 ## What the nine closures promised
 
@@ -102,7 +108,7 @@ with 0, 5, 10 and 20 daily warm-up calls followed by ten hourly
 steps, retaining all warm-up events. Compare both time since load
 and absolute call number. Isolate orphaning, both cap tiers, trapped
 glacier storage and the next sea-level update. The warm-up matrix
-is a separate 2B study beyond the Phase 1 zero-warm-up sample.
+belongs to study B, beyond the startup sample without warm-up.
 An unresolved chain stays open.
 
 **[#754](https://github.com/adubey/mantle-bloom/issues/754).** The earlier
@@ -130,7 +136,7 @@ Close lake and land accounts to the issue’s residual target below
 it and a table against detached `origin/main` for **both #811 saves**
 at hour, day and 100 kyr. Include peak rates and integrated volumes.
 Hold affected short comparisons for #1475. Any broader timing
-redesign needs its own Phase 3 decision.
+redesign needs its own Phase 2a decision.
 
 ### Passes and ice
 
@@ -188,23 +194,11 @@ for every removed rock volume. Defer new wave or tidal physics.
 
 ### Sediment and cover
 
-**[#367](https://github.com/adubey/mantle-bloom/issues/367), R3.** Test
-SPACE transport on the river pathway. Match bare-bed erosion with
-zero load, calibrate settling and cover scales, and test exponential
-bed exposure as cover thickens. Verify increasing deposition with
-load and the change from entrainment to deposition at capacity.
-Conserve rock volume and continental provenance through lakes, coasts
-and declared sinks. Compare one 1 Myr step with ten 100 kyr steps
-for elevation, cover and outlet flux under predeclared tolerances.
-The optional abrasion by moving sediment needs separate evidence.
-
-Any implementation must replace speed-based retention, migrate
-channel growth, riparian classification and budgets, retain old
-saves and the deposition multiplier’s meaning and default, and update
-the model documentation. Publish a paired replay against `origin/main`
-with land area, crust and mantle thickness, cover, deposits by pathway
-and runtime. Keep the added cost within one downstream sweep. The
-proposal alone cannot satisfy the original implementation criteria.
+**[#367](https://github.com/adubey/mantle-bloom/issues/367), Phase 1.**
+[Implement SPACE 1.0](space.md) for the water-routed pathway and
+pass the [release tests](space.md#release-tests). The original
+closing comment called this R3. An investigation alone leaves the
+implementation request outstanding.
 
 ## The two pits
 
@@ -248,7 +242,7 @@ and 100-year schedule. All three used `e06cc0dd`. Pin driver and
 switches separately. Compare original to slope fit, then fit with
 and without memory. Locate the first change of destination for each
 pit and trace cumulative export. The account-level comparison needs
-Phase 1. If the inputs cannot be recovered, label a replacement study
+the startup water accounts. If the inputs cannot be recovered, label a replacement study
 separately.
 
 ## Historical evidence
