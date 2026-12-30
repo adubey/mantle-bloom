@@ -346,8 +346,9 @@ correction.
 
 For the pending [sandbox check](https://github.com/adubey/mantle-bloom/issues/1025),
 use an isolated test service with its own volume, credentials and webhook endpoint.
-Confirm the account stays free until the activation webhook arrives. Create, step and
-export a private world, restart the service, then check the same account can reopen it.
+Confirm checkout alone leaves the account free. Verify that the first matching webhook
+that updates the subscription to `active` or `trialing` unlocks paid access. Create, step
+and export a private world, restart the service, then check the same account can reopen it.
 Check past-due and revoked access separately. Confirm the free owner can still list and
 export the world but cannot step or delete it. Revoke remaining test subscriptions and
 verify the test accounts are free before retiring the environment.
