@@ -182,19 +182,6 @@ it to users. #1025 owns the configuration fix and the recheck/removal of this wa
 Without the webhook secret or product ID,
 `/billing/webhook` returns `503`, so subscription updates can be missed.
 
-### Hosted hydrology stop-gap
-
-The hosted service doesn't run the production lake and river model. `.railway/railway.ts` sets
-`MANTLE_BLOOM_RIVER_ARM=outlet-bound` and `MANTLE_BLOOM_DEPTH_CAP_M=20000`, two experiment
-knobs from #867 (see [hydrology](simulation-model/lakes-and-rivers.md)). The first lets a basin whose
-water reached the ocean on the previous step cut its outlet open. The second raises the
-per-node notch and channel-depth ceilings from 2,000 m to 20 km. Neither is physical: both
-hold back the oversized inland water the production model makes, and that excess comes from
-the water balance, not incision. Lake outcomes on the hosted world therefore differ from local
-runs, which leave both variables unset. [#882](https://github.com/adubey/mantle-bloom/issues/882)
-tracks removing them once lakes are fixed. Both are read once at startup, so a change takes
-effect on the next deploy.
-
 ### Reaching the admin dashboard
 
 The full app at `/` is available to paid users and the owner admin. Behind Railway's proxy the
