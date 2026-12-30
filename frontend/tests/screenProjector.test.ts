@@ -79,7 +79,9 @@ test("an outline on just one hemisphere can bound a cap, a hole, the disc, or no
 test("touching the rim does not open a gap or flood the disc", () => {
   assert.deepEqual(rotated(120, 30), []);
   assert.ok(filled(rotated(-60, 150), 0, 0));
-  assert.ok(!filled(rotated(60, 30), 0, 0));
+  const tangent = rotated(60, 30);
+  assert.ok(!filled(tangent, 0, 0));
+  assert.ok(filled(tangent, Math.sin(Math.PI / 3), 0));
 });
 
 test("a rounded sliver viewed edge-on never tints the whole disc", () => {
@@ -100,6 +102,11 @@ test("invalid or collapsed globe outlines have no fill", () => {
   const bad: Vec3[][] = [
     [], [front, front, front], ellipse(35, 0), ellipse(120, 0),
     [front, [0, 0, 0], [0, 1, 0]],
+    // A figure eight with two consecutive entries in rim order.
+    [
+      [-1, 1, -1], [1, 1, -1], [1, -1, 1], [-1, -1, 1],
+      [-1, 1, 1], [1, 1, 1], [1, -1, -1], [-1, -1, -1],
+    ],
     [front, [-1, 0, 0], [0, 1, 0]], [front, [NaN, 0, 0], [0, 0, 1]],
   ];
   for (const points of bad) assert.deepEqual(globe.fillRings(points, front), []);
