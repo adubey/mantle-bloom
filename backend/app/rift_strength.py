@@ -22,8 +22,10 @@ from scipy.sparse import csr_matrix
 from scipy.sparse.csgraph import dijkstra
 
 from . import lithosphere, rheology, thin_shell
+from ._native import require_rust
 from .spatial_index import SpatialIndex
 
+_rust = require_rust("rift_cut_sweep_rs")
 RADIUS_M = lithosphere.PLANET_RADIUS_M
 YEAR_PER_MYR = 1.0e6
 # Inherited-weakness multipliers on N_cap (RFC 0018 step 2). They began as uncalibrated route-cost weights
@@ -146,29 +148,37 @@ def plane_frame(points: np.ndarray, radius_m: float = RADIUS_M):
     return e_u, e_v, float(radius_m) * np.column_stack([points @ e_u, points @ e_v])
 
 
-def _line_resultants(coords, force_2d, areas, spacing_m, angle) -> np.ndarray:
-    """Pull across the straight line through each cell normal to `angle`: the balanced force on its far side along
-    the normal, divided by the plate's width there (cell area within half a spacing of the line, over the spacing)."""
-    normal = np.array([np.cos(angle), np.sin(angle)])
-    position, push = coords @ normal, force_2d @ normal
-    order = np.argsort(position, kind="stable")
-    ranked = position[order]
-    beyond = np.empty(len(position))
-    beyond[order] = np.cumsum(push[order][::-1])[::-1] - 0.5 * push[order]  # strictly beyond, plus half its own cell
-    cumulative = np.concatenate([[0.0], np.cumsum(areas[order])])
-    upper = np.searchsorted(ranked, position + 0.5 * spacing_m, side="right")
-    lower = np.searchsorted(ranked, position - 0.5 * spacing_m, side="left")
-    width = np.maximum((cumulative[upper] - cumulative[lower]) / spacing_m, spacing_m)
-    return beyond / width
+@dataclass
+class CutSweep:
+    """The straight cuts through every cell of a plate normal to each of `CUT_ANGLES`, as (cells, directions)."""
+
+    e_u: np.ndarray
+    e_v: np.ndarray
+    coords: np.ndarray  # (N, 2) plane coordinates (m), see `plane_frame`
+    force_2d: np.ndarray  # (N, 2) balanced force in the same frame
+    beyond: np.ndarray  # balanced force on the far side of the cut, plus half its own cell, along the normal (N)
+    far_area: np.ndarray  # cell area beyond the cut, plus half its own cell
+    resultants: np.ndarray | None  # `beyond` over the plate's width there (cell area within half a spacing, over it)
 
 
-def cut_tensor(points, areas, balanced, spacing_m, radius_m: float = RADIUS_M) -> np.ndarray:
-    """Proxy C: the membrane tensor (xx, yy, xy in each cell's `thin_shell._tangent_basis`, N/m) fitted to the
-    line-cut resultants of the balanced force in six directions."""
+def cut_sweep(points, areas, balanced, spacing_m: float | None, radius_m: float = RADIUS_M) -> CutSweep:
+    """Sort each direction once for both `cut_tensor` and `rift_lines.section_profile` (#1419). Without a spacing
+    the width resultants are skipped."""
     e_u, e_v, coords = plane_frame(points, radius_m)
     force_2d = np.column_stack([balanced @ e_u, balanced @ e_v])
-    resultants = np.column_stack([_line_resultants(coords, force_2d, areas, spacing_m, a) for a in CUT_ANGLES])
-    frame = resultants @ _CUT_INVERSE.T  # (N, 3): xx, yy, xy in the (e_u, e_v) frame
+    normals = [np.array([np.cos(a), np.sin(a)]) for a in CUT_ANGLES]
+    position = np.stack([coords @ normal for normal in normals])
+    push = np.stack([force_2d @ normal for normal in normals])
+    beyond, far_area, resultants = _rust.rift_cut_sweep_rs(position, push, np.ascontiguousarray(areas, np.float64), spacing_m)
+    return CutSweep(e_u, e_v, coords, force_2d, beyond, far_area, resultants)
+
+
+def cut_tensor(points, areas, balanced, spacing_m, radius_m: float = RADIUS_M, sweep: CutSweep | None = None) -> np.ndarray:
+    """Proxy C: the membrane tensor (xx, yy, xy in each cell's `thin_shell._tangent_basis`, N/m) fitted to the
+    line-cut resultants of the balanced force in six directions. `sweep` reuses a `cut_sweep` of the same inputs."""
+    sweep = sweep or cut_sweep(points, areas, balanced, spacing_m, radius_m)
+    e_u, e_v = sweep.e_u, sweep.e_v
+    frame = sweep.resultants @ _CUT_INVERSE.T  # (N, 3): xx, yy, xy in the (e_u, e_v) frame
     first, second = thin_shell._tangent_basis(points)
     r11, r12, r21, r22 = first @ e_u, first @ e_v, second @ e_u, second @ e_v  # rotation from frame to cell basis
     xx, yy, xy = frame[:, 0], frame[:, 1], frame[:, 2]

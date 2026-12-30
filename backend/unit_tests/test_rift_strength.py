@@ -280,3 +280,33 @@ def test_flank_reach_stays_exact_when_the_nearest_recipients_are_far():
     assert not held.any() and hops.min() >= 20
     assert np.array_equal(plan.held, held) and np.array_equal(plan.hops, hops)
     assert [set(plan.reach[i].indices.tolist()) for i in range(len(reach))] == reach
+
+
+def _numpy_sweep(position, push, areas, spacing_m):
+    """The NumPy the Rust sweep replaced (#1419), one direction."""
+    order = np.argsort(position, kind="stable")
+    ranked = position[order]
+    beyond, far_area = np.empty(len(position)), np.empty(len(position))
+    beyond[order] = np.cumsum(push[order][::-1])[::-1] - 0.5 * push[order]
+    far_area[order] = np.cumsum(areas[order][::-1])[::-1] - 0.5 * areas[order]
+    cumulative = np.concatenate([[0.0], np.cumsum(areas[order])])
+    upper = np.searchsorted(ranked, position + 0.5 * spacing_m, side="right")
+    lower = np.searchsorted(ranked, position - 0.5 * spacing_m, side="left")
+    width = np.maximum((cumulative[upper] - cumulative[lower]) / spacing_m, spacing_m)
+    return beyond, far_area, beyond / width
+
+
+@pytest.mark.parametrize("n", [1, 2, 500])
+def test_cut_sweep_matches_numpy_to_the_bit_including_tied_positions(n):
+    rng = np.random.default_rng(n)
+    points = rng.normal(size=(n, 3)) * 0.2 + np.array([1.0, 0.0, 0.0])
+    points /= np.linalg.norm(points, axis=1)[:, None]
+    points = points[rng.integers(0, n, n)]  # repeated cells: exact ties in every direction
+    areas, balanced, spacing = rng.uniform(1e9, 3e9, n), rng.normal(size=(n, 3)) * 1e11, 60e3
+    sweep = strength.cut_sweep(points, areas, balanced, spacing)
+    for d, angle in enumerate(strength.CUT_ANGLES):
+        normal = np.array([np.cos(angle), np.sin(angle)])
+        expected = _numpy_sweep(sweep.coords @ normal, sweep.force_2d @ normal, areas, spacing)
+        for got, want in zip((sweep.beyond, sweep.far_area, sweep.resultants), expected):
+            assert got[:, d].tobytes() == want.tobytes()
+    assert strength.cut_sweep(points, areas, balanced, None).resultants is None
