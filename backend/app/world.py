@@ -1592,6 +1592,7 @@ def step_world_progress(world: World, years: float, *, motion_diagnostics: list[
             yield ("progress", done_units / total_units, "Merging and splitting plates")
             audit = cratons.PhaseAudit(world)
             frames_before = collision_polarity.begin_topology(world)
+            buoyant_sinks_before = terranes.sink_snapshot_m3(terranes.ensure_ledger(world))
             buoyant_live_before = terranes.world_live_volumes_m3(world)
             try:
                 for message in merge_split.apply_topology_changes(world, years):
@@ -1600,17 +1601,10 @@ def step_world_progress(world: World, years: float, *, motion_diagnostics: list[
                 # Hand collision evidence and front records to the plates now carrying them.
                 collision_polarity.end_topology(world, frames_before)
             audit.settle("unattributed_m3", "topology_removed_m3")
-            # Merge remaps conserve tracers, but a plate removed outright takes its
-            # live buoyant crust with it: book the vanished volumes to the dedicated
-            # in-balance `topology_removed_m3` sink (the continental ledger's
-            # `topology_removed_m3` precedent), so the books close without touching
-            # `unattributed_m3` (RFC 0007, #581).
-            buoyant_ledger = terranes.ensure_ledger(world)
-            buoyant_live_after = terranes.world_live_volumes_m3(world)
-            for source, before in buoyant_live_before.items():
-                lost = before - buoyant_live_after.get(source, 0.0)
-                if lost > 0.0:
-                    terranes.record(buoyant_ledger, source, "topology_removed_m3", lost)
+            # Failed rifts already book thinning. Settle removals before clipping any
+            # remapped plateau that no longer fits its column (#1453).
+            terranes.book_topology_removals(world, buoyant_live_before, buoyant_sinks_before)
+            terranes.audit_world(world, "topology")
             # Re-home faults onto surviving plates after any merge/split, drop subducted ones.
             faults.reconcile_faults(world)
             # Stamp/clear the `overlap_onset_years` field and advance World.overlap_progress
