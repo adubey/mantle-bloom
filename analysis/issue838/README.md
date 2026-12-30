@@ -122,4 +122,3 @@ and volume figures repeated exactly across runs.
   tracers, no plateau cell changed, so no shear copied plateau in this run. Shear is covered
   by unit tests only.
 - **Runtime:** the first pair differed by 6%; three repeats overlap, so no slowdown is shown.
-
