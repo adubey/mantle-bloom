@@ -66,11 +66,13 @@ RUST_REGISTRATION = re.compile(r"(?:wrap_pyfunction!\(\s*|add_class::<\s*)(\w+):
 RUST_PATH = re.compile(r"\b(?:crate|super)::(\w+)")
 RUST_PATH_GROUP = re.compile(r"\b(?:crate|super)::\{([^;]*)\}")
 # Files outside backend/ that a test exercises without importing them.
+EARTH_TESTS = (TESTS_DIR / "test_earth_inputs.py", TESTS_DIR / "test_b2_saves.py")
 EXTRA_TEST_DEPENDENCIES = {
     REPO_ROOT / "bin" / "b2_saves.py": TESTS_DIR / "test_b2_saves.py",
     REPO_ROOT / "bin" / "lesson_earth_history": TESTS_DIR / "test_earth_inputs.py",
-    REPO_ROOT / "bin" / "lesson_earth_inputs.json": TESTS_DIR / "test_earth_inputs.py",
-    REPO_ROOT / "bin" / "debug" / "lesson_earth_inputs.py": TESTS_DIR / "test_earth_inputs.py",
+    REPO_ROOT / "bin" / "lesson_earth_inputs.json": EARTH_TESTS,
+    REPO_ROOT / "bin" / "debug" / "lesson_earth_inputs.py": EARTH_TESTS,
+    REPO_ROOT / "bin" / "debug" / "build_ice_sea_lesson.py": TESTS_DIR / "test_earth_inputs.py",
     REPO_ROOT / "bin" / "check_import_boundaries.py": TESTS_DIR / "test_list_affected_tests.py",
     REPO_ROOT / "bin" / "check_lesson_data.py": TESTS_DIR / "test_check_lesson_data.py",
     REPO_ROOT / "bin" / "list_affected_tests.py": TESTS_DIR / "test_list_affected_tests.py",
@@ -356,7 +358,7 @@ def main() -> int:  # noqa: C901
                 changed_modules.add(mod)
     for f in changed:
         if test := EXTRA_TEST_DEPENDENCIES.get(f) or EXTRA_TEST_DEPENDENCIES.get(f.parent):
-            extra_tests.add(test)
+            extra_tests.update(test if isinstance(test, tuple) else (test,))
         elif APP_DIR in f.parents:
             if mod := module_name(f):
                 changed_modules.add(mod)
