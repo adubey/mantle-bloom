@@ -2,13 +2,12 @@
 
 This appendix is part of [Lake & River](../0024-edge-river-channels.md).
 For the current decision use the [reporting schedules](reporting.md#schedules-and-cohorts),
-the required rows of the run budget, destination coverage and the startup
-release subset. The other studies are [future work](experiments.md).
+the run budget, destination coverage and the startup comparison. The other studies are [future work](experiments.md).
 Historical results describe the controls available at the time.
 
 | Question | Procedure |
 |---|---|
-| What must Phase 1 measure? | [Cost](#run-budget) · [Destinations](#destination-coverage) · [Startup](#startup-and-reversals) |
+| What must Phase 1 measure? | [Cost](#run-budget) · [Destinations](#destination-coverage) · [Startup](#startup-comparison) |
 | Can we tell when water arrived? | [Reach evidence](#reach-timing-evidence) · [Work](#work-test) · [Arrival](#measuring-arrival-time) |
 | What would justify changing the model? | [Noise controls](#noise-controls) · [Timing](#entry-to-stage-1a) · [Cutting power](#power-screen) · [Outlets](#geometry-and-receivers) · [Regrowth](#regrowth-and-terrain-provenance) |
 
@@ -85,49 +84,102 @@ interpreted as six physical releases.
 
 ### Run budget
 
-The [historical timings](../../analysis/issue811/README.md) span roughly
-5 to 55 seconds. They used different saves and settings. A 50 yr slice
-can require 2,000 slices in a 100 kyr call, repeated across up to six
-temperature trials. Use 20 s per live call and 20 s per offline pass
-only as planning assumptions. Replace both with measured costs before
-scaling up.
+Plan **about 21 worker-hours for one full attempt**. The limit is
+**60 worker-hours for all Phase 1 work combined**, including pilots,
+failed attempts, generation, I/O and verification. Stop for owner
+review before a batch would take the projection over that limit.
+Three full attempts would cost about 63 hours even before extras.
 
-| Work | Calls before reuse | Hours | Required for reporting |
-|---|---:|---:|---|
-| Parity, 14 worlds × (100 + 10) × control/off/on | 4,620 | 25.7 | Yes |
-| Shipped setting, 7 worlds × one 100 kyr call × 3 | 21 | 0.12 | Yes |
-| Startup, 4 saves × (48 hourly + 2 daily + 10 fine + 1 coarse) × 3 | 732 | 4.07 | Yes |
-| Timing repeats, 2 checkpoints × 2 schedules × 3 arms × 2 extra runs | 24 | 0.13 | Yes |
-| Offline reference, one per captured call | 1,799 | 10.0 | Yes |
-| Offline report, one per captured call | 1,799 | 10.0 | Yes |
-| Density 2, first 2 seeds × 110 control calls | 220 | 1.22 | No |
-| Exhaust, 7 seeds × 2 durations × 2 solvers | 28 | Measure separately | No |
-| Reversal history, 12 starts × (120 + 12) per revision | 1,584 | 8.8 | No |
-| Noise, 7 seeds × 110 × 4 trajectories × 2 panels per cohort | 6,160 | 34.2 | No |
-| Surge pilot, 2 seeds × 2 grids × 110 × 2 settings | 880 | 4.89 | No |
-| Earth comparison, 4 arms × (4 + 2 + 110) per import | 464 | 2.58 | No |
+The [profiling report](../../docs/profiling.md) measured 6.82 s per
+10 kyr step on a young world. Two [100 kyr calls](../../docs/profiling.md#two-100000-year-steps)
+took 22.08 and 81.98 s with different settings including 1,000 yr
+lake slices. Ice took 90% of the slower profiled call.
+[Six lake solves](https://github.com/adubey/mantle-bloom/issues/1422)
+took 1.82 s per traced fine step. These measurements cannot predict
+the cost of the independent checks on mature saves.
 
-The estimate is 5,397 live calls (30 worker-hours) and 3,598 offline
-passes (20 more). The two offline passes are separate from the live
-parity comparison. Neither is a new world step.
+Use 7 s for a fine call, 52 s for a coarse call and provisionally
+7 s for an hourly or daily call. Allow 10 s per offline pass including
+comparison. These are planning assumptions. Replace them with pilot
+measurements. Run each case unwrapped and wrapped. Only the wrapped
+run generates a snapshot. There is no separate disabled build.
+
+| Cases per arm | 10 kyr | 100 kyr | Hourly or daily |
+|---|---:|---:|---:|
+| 14 generated worlds, 1 Myr each | 1,400 | 140 | 0 |
+| Shipped setting on seven development worlds | 0 | 7 | 0 |
+| Four startup saves | 40 | 4 | 200 |
+| Two extra repeats at each of two checkpoints | 4 | 4 | 0 |
+| **1,799 cases** | **1,444** | **155** | **200** |
+
+This gives 3,598 live calls (10.87 hours) and 3,598 offline passes
+(9.99 hours). No cost here authorizes future studies.
+
+#### Access pilot
+
+Start with the fixtures. Inspect the first 10 kyr and 100 kyr calls
+of the first development world before building the full replay tool.
+Use the forest, actual passes and existing `diagnostic_trace` from
+the returned trial alone. Keep this exploratory run separate from
+parity. Estimate how much posted volume has a reachable rim, how much
+faces a definite barrier and how much lacks evidence. Give a range
+for expected coverage. The legacy trace cannot supply the full
+denominator. Never score it as a release result. If 90% looks out
+of reach, review the missing measurements before expanding the work.
+
+Once the harness exists, time the first ten calls on each schedule
+on that seed. Sample each startup duration and the shipped setting.
+Include path searches, high-precision sums and the independent oracle.
+Record trials, slices, peak RAM, scratch and retained bytes. Reprice
+the remaining cases before running the other development seeds.
+Then freeze the scorer and open one untouched validation block.
 
 #### Timing sample
 
 Time three paired repetitions of **only the first call** at both 10
 and 100 kyr on the first development seed and the 997271774 mature
 save from #811. Count the original call once. Reload the same input
-for each repetition. Use the [runtime and storage limits](reporting.md#runtime-and-storage)
-at each of these four checkpoints. Do not repeat the entire campaign.
+for each repetition. Apply the [runtime and storage limits](reporting.md#runtime-and-storage)
+at each checkpoint and duration.
 
-For planning, time the first ten calls per matched schedule on the
-first development seed. Sample each startup duration and the shipped
-setting as well. Reuse these runs if unchanged. Record actual trials,
-slices, offline passes, peak memory, temporary and retained bytes.
-Reprice the remaining counts by schedule including setup, generation,
-I/O, independent checks and failed pilots. **Stop before scaling up
-if projected total cost exceeds 60 worker-hours** or a storage limit
-fails. Return the measured projection for review. Price the optional
-studies separately when proposed.
+#### Revision budget
+
+Allow at most three scored attempts per check under the shared cap.
+A revision followed by a new scored comparison consumes an attempt.
+Rerun only affected checks. Reuse frozen outputs for unchanged inputs
+and computation. Require a full comparison if a change can alter
+captured state or the population being scored. When validation informs
+a revision, use the next [reserved block](reporting.md#schedules-and-cohorts)
+on both schedules. Stop if time, attempts or reserved blocks run out.
+
+### Startup comparison
+
+Use the proposed `bin/debug/lake_river.py` commands in order.
+`capture --suite startup` runs each live pair and writes the snapshot
+manifest. Run `reference`, `report` and `compare` on that manifest.
+
+For [#754](https://github.com/adubey/mantle-bloom/issues/754), [#855](https://github.com/adubey/mantle-bloom/issues/855) and [#856](https://github.com/adubey/mantle-bloom/issues/856), use both [#811](https://github.com/adubey/mantle-bloom/issues/811) snapshots
+(997271774 at 87.4 Myr and 910211954 at [220.2 Myr](../../analysis/issue811/README.md#second-save-seed-910211954-2202-myr-at-every-mode), SHA-256 prefix `bd487409`) plus `earth-etopo2022-settled.bloom`
+and `made-up-seed1789257378-settled.bloom`. Ice-age cycle off.
+
+From each unmodified reload with zero
+warm-up, compare 48 hourly calls with two daily calls, and 10 × 10 kyr
+with one 100 kyr call. Run paired control and capture from
+identical starts. Compare posting order, displacement, handoffs and opening/closing inventory. Before attributing a delay,
+compare integrated glacier and bare-snow releases in water-equivalent
+m³ with their respective first-sweep inputs plus direct ocean supply.
+Subtract rain on ice and report unresolved margin amounts separately.
+
+`meltwater_m3_per_yr` divides by max(years, 1) while the routing
+sweep multiplies by elapsed years. With 100 m³ water equivalent in
+half a year expect just 50 m³ in routing and 50 m³ discrepancy.
+Repeat this source fixture for hourly, daily and annual steps. Preserve native arithmetic,
+flag the first discrepancy and withhold timing claims for affected
+water even if downstream ledgers balance.
+
+Show the [reload adjustment](reporting.md#the-river-at-reload)
+between persisted and initialized river stock before the first
+physical sweep. A first-call outflow can draw on initialized water.
 
 ### Destination coverage
 
@@ -137,7 +189,7 @@ Freeze these comparisons before inspecting either cohort.
 |---|---|---|
 | What did the control do? | Report against live outputs and the separate [reference replay](reporting.md#two-offline-passes) | Fail P1-accounts for a missed or misreported event |
 | Did the control follow its own rule? | Actual settlement against independent native reconstruction | Record a model defect even if the report passes |
-| Could water reach that outlet? | Actual source and selected path against [hydraulic access](reporting.md#access-to-the-outlet) | Keep a blocked or unproven hop uncovered |
+| Could water reach that outlet? | Actual source and selected path against [hydraulic access](reporting.md#access-to-the-outlet) | Distinguish a proven obstruction from incomplete evidence |
 | Would another rule change the basin? | Grade versus channel preference | Defer this #935 and #1274 sensitivity to extended diagnosis |
 
 #### Reconstruct the native route
@@ -154,18 +206,10 @@ and floor overrides for overflow. Resolve cycles and non-storing nodes as
 in each sweep. Check the wet precipitation path separately. Follow actual
 volumes through storage and loss to first settlement. Compare requested
 target, effective edge, first recipient and later correction individually.
-An internal lake credit stops at that lake. A volume in transit has a
+For an internal credit check the route through the far cell
+to the credited pool as well as the outlet itself. A volume in transit has a
 known handoff but no invented arrival. Keep it in the arrival audit.
 Use neither display paths nor the observer's answers as inputs.
-
-For the **geometry comparison** enumerate native passes from terrain,
-notch and ice. Minimize the maximum pass to a different pool or ocean
-by priority flood. Require a pass no higher than the sending head and
-a positive drop. From a dry exit follow the largest positive elevation
-drop per distance to first settlement. Report competing equal paths,
-uncertain heads and unresolved cycles as ambiguous. Report where this
-rule differs, even when native routing passes. A preference for a channel
-over a steeper slope alone cannot fail either native test.
 
 #### Count each handoff once
 
@@ -190,13 +234,14 @@ no lake posting. Check three quantities independently.
   subtract actual closing river stock and transit loss instead of lake
   capacity. Account for opening excess separately from ongoing supply.
   A reachable exit alone implies no volume.
-- **Amount accounted for.** Match each candidate to distinct observed
-  amounts. With expected E and observed O for an otherwise identified
-  group, count max(E, O) once. Credit at most min(E, O), and only for a
-  proven crossing with known recipient. Flag the difference. Include
-  unposted expected transfers as uncovered. Missing observations of
-  real events fail P1-accounts regardless of the score. A native
-  deficit faithfully observed is a model finding.
+- **Amount accounted for.** With expected E and native O count
+  max(E, O) once. Keep the unmatched difference unresolved and
+  publish the signed discrepancy. A missing observation of a real
+  event fails P1-accounts. A native deficit faithfully observed
+  is a model finding. For the matched min(E, O), test mobile liquid
+  and access to the actual recipient. If the native choice differs
+  from the independent rule, flag that mismatch separately from
+  physical access. Never count the same amount twice for two defects.
 - **Uncertainty.** Bound volume in **handoff m³**. Starting at each
   activation, propagate an upper bound for the first distinct exit
   from opening stock, fresh inputs and possible receipts, less proven
@@ -216,17 +261,35 @@ are uncertain. With 90 m³ certified elsewhere, coverage is at most
 90/(90 + 6 + 6) = 88.24%. A hold followed by reissue of the same
 6 m³ to B yields 90/96 = 93.75%. Only the second case clears 90%.
 
-For each cohort and schedule publish the following side by side.
+#### What the percentage means
 
-1. Report the certified part of gross positive native lake postings
-   divided by all those postings. Include repeated visits in the raw
-   total. This diagnostic depends on traversal order.
-2. Divide certified hydraulic volume by the distinct candidate amount
-   above. Require **at least 90%** in development and reserved runs
-   separately on each schedule. A zero denominator is inconclusive.
-   Known wrong destinations count as identified and must be flagged
-   separately. Require 100% coverage and zero disagreements to rule
-   out a native routing mismatch across the cohort.
+For every candidate amount classify each portion once.
+
+| Class | Requirement |
+|---|---|
+| Verified (V) | A matched amount, enough mobile liquid and a path from source to observed recipient |
+| Blocked (B) | A matched amount that demonstrably lacks liquid or a traversable path under the recorded conditions |
+| Unresolved (U) | Everything else, including missing evidence, unmatched volume and conservative upper bounds |
+
+A failed search on an incomplete graph proves nothing. Require a
+known obstacle on every admissible route or a definite liquid deficit
+to count B. A known wrong destination is a model finding regardless
+of class. No blocked or unresolved water earns hydraulic work,
+delivery or a physical rate.
+
+For every cohort and schedule publish three distinct results.
+
+1. **Reporting coverage** = (V + B) / (V + B + U). Require ≥90%
+   separately in development and validation on each matched schedule.
+   Use the lower bound if allocation is ambiguous. An empty or
+   unbounded denominator is inconclusive. At 75 verified, 20 blocked
+   and 5 unresolved m³ the report passes at 95%.
+2. **Verified delivery** = V / (V + B + U), 75% in that example.
+   Publish B and U in m³ and as shares. Flag B above 10% for model
+   diagnosis without failing a faithful report. A cohort-wide claim
+   of correct routing requires full verification and zero recipient
+   mismatches. Also publish gross native postings including repeated
+   visits as a separate accounting diagnostic.
 3. Report unique tier-cap, ice-only and closed-root disposal with no
    physical crossing **outside** the hydraulic denominator. Also publish
    the fraction of unique water affected by such disposal. Within a
@@ -243,14 +306,34 @@ For each cohort and schedule publish the following side by side.
 
 Use gross `lake_cap_overflow_m3` and `sea_cap_overflow_m3` in the pilot
 to flag large disposals. Never substitute gross counters for the union.
-Show historical starts separately. The timing test has its own threshold.
+Show historical starts separately. Future timing studies have their own threshold.
 
 ## Proposed studies after Phase 1
 
-The remaining studies require a separate decision except the
-[limited startup comparison](#startup-and-reversals). The fixed-reach
-equations below can be used to bound known inputs offline in Phase 1.
-This does not authorize a new delivery solver.
+All work below needs a separate decision. The reporting fixtures
+above use hand-computable cases. They do not authorize comparative
+runs of alternative routing or timing laws.
+
+### Routing sensitivity in G0
+
+For the geometry comparison use the undirected union of native
+neighbor entries with the same glacier and pass rules as the
+[physical access check](reporting.md#access-to-the-outlet).
+Minimize the highest pass to a different pool or ocean by priority
+flood. Treat first settlement as terminal. Require a pass no higher
+than the sending head and positive drop. From a dry exit compare
+the largest positive drop per distance against channel preference.
+Use the original directed neighbors for both downhill rankings.
+Report competing equal paths, uncertain heads and unresolved cycles
+separately. Keep the [dry fork](reporting.md#routing-fixtures) in
+Phase 1 as a unit test of native reconstruction.
+
+#### Workload for later studies
+
+Reprice these counts before any proposal to run them. Density 2 adds
+220 control calls. Solver exhaust adds 28. Reversal history takes 1,584
+per revision. The noise comparison takes 6,160 per cohort, the surge
+pilot 880 and the Earth comparison 464 per import, before reuse.
 
 ### Control validity
 
@@ -333,6 +416,61 @@ a stated law. It cannot validate a velocity law against nature.
 Use the [frozen receiver test](#destination-coverage) on the development
 worlds. Compare actual first settlement, reported receiver and
 reconstruction by origin. File display-only defects separately.
+
+#### Extending the report to active rates
+
+Only after a separate timing decision, test the following extension
+to the [call-wide Phase 1 bounds](reporting.md#posting-time-and-release-time).
+
+
+**Input timing limits the physical summary.** Before the lake solve,
+`compute_hydrology` divides settled runoff, melt and prior river water
+by the outer duration. Record that averaging boundary with each input.
+A uniform rate in the resulting array proves no within-call uniformity.
+Track the interval supported by the original supply or by the [reach calculation](#reach-timing-evidence).
+Report the fraction it resolves before testing any timing change. A truly constant supply requires proof of steady input,
+equilibrium opening stock, invariant routing and losses along the path.
+
+Propagate timing uncertainty through mixing, storage, holds and downstream
+credits. Without independently separable shares use the enclosing interval
+of all possible contributing inputs and releases, bounded below by known
+causal constraints. When only a call total is supported, aggregate once
+over the call. Withhold narrower physical bounds and active rates even
+if every native slice has equal postings. For previously stored water
+distinguish unknown age from the time of its present release. Publish
+posting bounds and physical bounds separately. Carry the latter through
+arrival, work and coverage tests. Never feed an inferred hydrograph back
+into the simulation.
+
+Wait for settlement before publishing any rates. Group by accepted call,
+slice, sending body lifetime, outlet and recipient. Use one aggregate
+of independently verified, nonduplicated physical volume. Never emit
+rates per posting. Require all of the following for a full-slice rate.
+
+1. Compare opening storage **before the first pass**, after any opening
+   displacement, to capacity at that same cap. Require absolute difference
+   no larger than a fresh arithmetic bound on opening storage and cap
+   capacity evaluated at the known cap level. Uncertain head or capacity
+   cannot establish a full opening. Exclude
+   any identifiable opening excess. Withhold the rate for mixed opening
+   dumps and ongoing supply. Do not manufacture a split from their sum.
+2. Require stable membership, cap, recipient and outlet and positive
+   continuous net supply throughout. Require uniform full-slice sources
+   or upstream aggregates with the same proof. Resolve dependencies in
+   acyclic order. Any unresolved pending amount, cyclic dependency,
+   change of owner or unknown loss history prevents certification.
+3. Sum simultaneous proven contributions before dividing once by elapsed
+   seconds. Where only a physical total is known, label the result
+   **slice mean, onset unknown**. If even that total is ambiguous, give
+   bounds and posting volumes only. Infer no peak or arrival time.
+
+Use the Phase 1 river clock and concurrent posting fixtures again.
+Only the steady equilibrium case qualifies for a constant rate.
+For the 1,000 m³ recession the second half delivers about
+1.93 × 10⁻¹⁹ m³. Two concurrent proven steady exports of 3,600 and
+7,200 m³ in the same hour give one rate of 3 m³/s. Withhold that
+rate if either onset is unknown. For 3,600 m³ sustained over one hour
+within a day require 1 m³/s active and 1/24 m³/s daily mean.
 
 #### Reach timing evidence
 
@@ -742,25 +880,10 @@ to hide a newly inserted pit.
 
 ### Startup and reversals
 
-(`events`, [#754](https://github.com/adubey/mantle-bloom/issues/754), [#855](https://github.com/adubey/mantle-bloom/issues/855) and [#856](https://github.com/adubey/mantle-bloom/issues/856)). Use both [#811](https://github.com/adubey/mantle-bloom/issues/811) snapshots
-(997271774 at 87.4 Myr and 910211954 at [220.2 Myr](../../analysis/issue811/README.md#second-save-seed-910211954-2202-myr-at-every-mode), SHA-256 prefix `bd487409`) plus `earth-etopo2022-settled.bloom`
-and `made-up-seed1789257378-settled.bloom`. Ice-age cycle off.
-
-**Reporting release subset.** From each unmodified reload with zero
-warm-up, compare 48 hourly calls with two daily calls, and 10 × 10 kyr
-with one 100 kyr call. Run control, capture off and capture on from
-identical starts. Compare posting and physical time, displacement,
-handoffs and opening/closing inventory. Before attributing a delay,
-compare integrated glacier and bare-snow releases in water-equivalent
-m³ with their respective first-sweep inputs plus direct ocean supply.
-Subtract rain on ice and report unresolved margin amounts separately.
-
-`meltwater_m3_per_yr` divides by max(years, 1) while the routing
-sweep multiplies by elapsed years. With 100 m³ water equivalent in
-half a year expect just 50 m³ in routing and 50 m³ discrepancy.
-Repeat for hourly, daily and annual steps. Preserve native arithmetic,
-flag the first discrepancy and withhold timing claims for affected
-water even if downstream ledgers balance. End the reporting study here.
+Use `events` for the extended study of [#754](https://github.com/adubey/mantle-bloom/issues/754),
+[#855](https://github.com/adubey/mantle-bloom/issues/855) and
+[#856](https://github.com/adubey/mantle-bloom/issues/856). Start with
+the four saves and controls in the [startup comparison](#startup-comparison).
 
 **Extended diagnosis.** Repeat after 5, 10 and 20 daily warm-up calls.
 Record by call and simulated time, and include 100 kyr and 10 × 10 kyr from reload.

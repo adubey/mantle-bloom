@@ -8,72 +8,73 @@
   [RFC 0014](abandoned/0014-lake-water-volume-and-freezing.md) and
   [RFC 0016](abandoned/0016-effective-land-water-store.md).
 
-**Decision requested.** Approve an optional water report and the
-[limited startup comparison](0024/diagnosis.md#startup-and-reversals).
-Capture inputs during a run and reconstruct the transfers offline.
-Keep simulation results, caches and saves unchanged.
-
-**Outside this decision.** The [research plan](0024/experiments.md)
-preserves the proposed timing, erosion and terrain experiments. Even
-their prototypes and longer diagnostic runs need a separate decision.
-No model repair or new gameplay behavior is authorized here.
-
-[Issue map](#work-carried-forward) · [Evidence](#what-the-experiments-say) · [Design](#design) ·
-[Release checks](#acceptance-criteria) · [Reporting specification](0024/reporting.md) ·
-[Run budget](0024/diagnosis.md#run-budget)
-
 ## Problem
 
-**Where did the water go?** A lake can balance perfectly and still
-tell us very little about the river downstream. Consider 100 m³ of
-rain runoff on dry land. If the groundwater share is 60% and its
-outlet is at sea, 60 m³ can reach the ocean directly. A drain at the
-lake floor can route the remaining 40 m³ past the lake before it fills.
-With no losses or change in river storage, the ocean receives all
-100 m³. The lake solver correctly records zero.
+### Why did the ocean get more water?
 
-Even a recorded spill leaves two questions. Could water reach the
-chosen rim from the pool? When did the water cross it? A low point
-on a distant boundary can hide an intervening ridge. An average over
-100,000 years can hide a short flood.
+The experiment began with a question about the shape of rivers.
+[Why did they run so straight across smooth plains?](https://github.com/adubey/mantle-bloom/issues/935)
+A river on a grid has only a few directions to choose from. One
+experiment let it remember how far its last turn missed the downhill
+direction and compensate on the next turn. On the Earth map the
+rivers bent a little more. The surprise was where they ended.
+
+At year 100, **two inland pits accounted for 12.57 million km² of land
+that had lost its route to the ocean**. Both pits had outlets in the
+original run. Neither had one in the variant. Yet the ocean received
+**0.24% more water** over the century, according to the
+[experiment log](https://github.com/adubey/mantle-bloom/issues/935#issuecomment-8086068041).
+
+The map shows where a drop could go at year 100. The counter adds
+up everything that reached the sea over the whole century. Did the
+pits spill for 99 years and close in the last one? Or did other rivers
+deliver enough extra water to hide the loss? Neither number tells us.
+
+### Decision requested
+
+Approve **Phase 1**, an optional report that follows the water through
+one simulation step, plus a [startup comparison on four saves](0024/diagnosis.md#startup-comparison).
+Keep the simulation and saved worlds unchanged. The [initial estimate](0024/diagnosis.md#run-budget)
+is **21 worker-hours** for one full comparison, including two offline
+replays. Stop for review before projected spending across all attempts
+exceeds **60 worker-hours**.
+
+The [later experiments](0024/experiments.md) need separate decisions.
+They include reconstructing flood timing, changing river paths and
+letting a river cut its own outlet.
+
+[Reporting specification](0024/reporting.md) · [Release checks](#acceptance-criteria) ·
+[Issue map](#work-carried-forward)
 
 ### What the experiments say
 
-The [historical comparisons](0024/diagnosis.md#historical-evidence)
-explain why each release has a separate test.
+A better-looking lake map can conceal a river problem. On Earth,
+lowering selected river crossings reduced the wet area outside the
+reference lakes from 13.29 to 5.09 million km² compared with adding
+lake depths alone. Near the Nile, modeled flow jumped from 1,820 to
+13,248 m³/s against a reference of 3,569.
 
-- On Earth, guarded crossings cut wet area outside the reference lakes from
-  13.29 to 5.09 million km² compared with depth burn alone. Several rivers
-  overshot their references. Adjacent wet cells cannot establish shared
-  lake ownership. The later [Earth v2 experiment](https://github.com/adubey/mantle-bloom/issues/1239#issuecomment-8212991311)
-  preserved branches with external transfers and repeated forcing.
-- On generated terrain, using existing beds alone increased lake area by
-  0.6% at 1 Myr with 10 kyr steps. The shipped fill already reduced early
-  lake coverage. Test added benefit against that baseline.
-- A [routing change](https://github.com/adubey/mantle-bloom/issues/935#issuecomment-8086068041)
-  diverted 12.57 million km² to two pits while ocean export rose 0.24%.
-  The [clock study](../analysis/issue811/README.md) also found releases
-  tied to calls. The overflow spike was visible at short steps and absent
-  at the default 100 kyr step. Test production impact independently.
+On generated terrain, using existing beds alone increased lake area
+by 0.6% after a million years in 10,000-year steps. The [historical results](0024/diagnosis.md#historical-evidence)
+give the controls and limits of each comparison.
 
-These failures test [principles](../docs/design-principles.md) 3 (integrate across steps),
-4 (cells have area), 5 (distinguish rates and stocks), 6 (one material owner), 8 (ice,
-water and sediment have different drivers) and 9 (verify destination as well as balance).
+The [clock study](../analysis/issue811/README.md) found another way
+a release can disappear. A spike visible at short steps vanished
+at the default 100,000-year step. The report must distinguish a
+measured transfer from the time interval over which it was averaged.
 
 ## Proposed solutions
 
-A basin may lose its supply to evaporation, fill to a sill, or spill into another basin.
-Spillover and subsequent incision connected formerly closed basins along the Salt and Verde
-rivers [[Larson et al., 2020]](#ref-larson2020). This regional example motivates a process,
-without prescribing a global incision rate. A depression hierarchy can distribute water through
-successive filling, overflow and merger [[Barnes et al., 2021]](#ref-barnes2021).
-Upscaling drainage while preserving downstream connections has precedent
-[[Yamazaki et al., 2009]](#ref-yamazaki2009). A moving surface adds the problem of losing endpoints.
+A lake with a sustained surplus fills until water can cross a low point on its rim, called a
+**sill**. Overflow and incision can connect formerly closed basins,
+as along the Salt and Verde rivers [[Larson et al., 2020]](#ref-larson2020).
+Models can represent basins filling, spilling and merging in sequence
+[[Barnes et al., 2021]](#ref-barnes2021). On a coarse grid they also
+need to preserve downstream connections [[Yamazaki et al., 2009]](#ref-yamazaki2009).
+The route matters for travel time [[Raymond et al., 2012]](#ref-raymond2012)
+and sediment transport [[Shobe et al., 2017]](#ref-shobe2017).
 
-Travel time depends on discharge [[Raymond et al., 2012]](#ref-raymond2012),
-and the supply of sediment affects erosion [[Shobe et al., 2017]](#ref-shobe2017).
-These are reasons to preserve the evidence about time and place before
-choosing new physics.
+How can we see which of those connections the simulation used?
 
 | How to observe a call | What it gives us | Main limitation |
 |---|---|---|
@@ -90,84 +91,91 @@ live result exactly, discard the report for that call and fail the check.
 
 ### Phase 1. Minimum Viable Solution (MVS)
 
-The report follows four steps in one call. A **posting** is an entry
-in the solver's accounts. A **crossing** requires evidence that water
-could travel from the source through the chosen outlet. A transfer may
-produce many postings. Some postings represent only bookkeeping.
+**Follow 100 m³ of rain.** In this example a dry basin has a
+groundwater outlet at sea and a surface drain at its floor. Set
+the groundwater share to 60%. Assume no evaporation or change in
+river storage. Here is what the report should show after one step.
 
-| Step | What to trace | What could otherwise be missed |
-|---|---|---|
-| 1. Relocate water | Rain entering groundwater, water leaving ice and bare snowmelt | Direct discharge to sea or an apparent source at the wrong cell |
-| 2. Route incoming rivers | Floor drains, water held in reaches, losses and settlement | Runoff passing a lake without entering it |
-| 3. Fill and spill lakes | The accepted temperature trial, each pool, outlet, transfer and time interval | Temporary transfers between pools or repeated trial volumes |
-| 4. Route exported water | First settlement, then any correction to the ocean account | The original recipient before reassignment |
+| Where we look | What we find | Water reaching the sea |
+|---|---|---:|
+| Groundwater | 60 m³ travels underground to the coast | 60 m³ |
+| Incoming river | The other 40 m³ passes the floor drain before the lake fills | 40 m³ |
+| Lake | Nothing enters storage or spills over the rim | 0 m³ |
+| River carrying lake overflow | No further delivery | 0 m³ |
+| **Total** | **The lake balance closes at zero** | **100 m³** |
 
-Publish the ordered log alongside the physical interpretation. For
-each transfer show the source, intended and observed recipient, volume
-in m³ and supported time interval. Keep uncertain destinations and
-unknown times visible. A faithful report can expose a routing defect.
+Now put a ridge between a lake and its assigned outlet. A transfer
+can still appear in the accounts. Could liquid water reach the rim,
+cross it and get all the way to the lake that received the credit?
+Test each part of the journey. The [ridge examples](0024/reporting.md#routing-fixtures)
+show why a correct cell number alone cannot answer that question.
 
 ### Detailed design
 
-The [reporting specification](0024/reporting.md) defines the snapshot,
-replay, accounts, test cases and [runtime limits](0024/reporting.md#runtime-and-storage).
-Use the [coverage calculation](0024/diagnosis.md#destination-coverage)
-to distinguish missing observations from missing water. Check the
-[route to the chosen rim](0024/reporting.md#access-to-the-outlet)
-before certifying a crossing.
+A separate debugging tool [captures the inputs](0024/reporting.md#capture-and-replay)
+to the normal simulation. Two offline replays use those same inputs.
+The first measures changes in storage and balances. The second records
+the individual transfers. Both must reproduce the original outputs.
+Keep the recorded transactions even when the physical check finds a
+problem.
 
-1. Freeze the control, inputs, fixtures and scoring rules. Use the
-   [development seeds and two schedules](0024/reporting.md#schedules-and-cohorts).
-2. Run the fixtures and [cost pilot](0024/diagnosis.md#run-budget).
-   Stop for review if the projection exceeds 60 worker-hours.
-3. Check development worlds and the four startup saves. Publish known
-   defects with the first failing handoff. A repair needs separate approval.
-4. Freeze the report and run both schedules once on the reserved seeds.
-   Publish results and limitations even when a check fails.
+| Finding | Evidence | What the report can say |
+|---|---|---|
+| Verified | Enough liquid and a path to the named recipient | Water could make this journey |
+| Blocked | A demonstrated physical obstacle, such as an intervening ridge | The solver credited water that could not get there |
+| Unresolved | Missing evidence about the path, amount or liquid supply | The report cannot tell |
+
+For example, if 75 m³ is verified, 20 m³ is blocked and 5 m³ is
+unresolved, the report explains 95% of the volume. Only 75 m³ qualifies
+as physical delivery. Publish both numbers. A large blocked share is a
+reason to investigate the model.
 
 ### Assumptions and uncertainty
 
-Replaying the same computation establishes what the solver did. It
-cannot by itself establish that the physics was right. An independent
-path and volume check can rule out a claimed crossing. Neither a
-snapshot nor a finer replay can recover the timing of an unknown storm
-from its total. Keep the original time bounds in that case.
+The report keeps the order of events and the interval the solver
+assigned to each entry. For a physical release, Phase 1 gives the
+bounds of the whole step. A total of 100 m³ in a day could represent
+a steady trickle or a brief rush. Inferring the peak or the hour of
+arrival belongs to the [timing study](0024/diagnosis.md#reach-timing-evidence).
+
+This distinction follows [design principles](../docs/design-principles.md)
+3–6, 8 and 9. Track elapsed time and cell area, separate rates from
+stocks, and verify material ownership, phase and destination.
 
 ## Acceptance criteria
 
 ### Reporting release
 
-All three checks start at **0 of 3 iterations**. None has run. A change
-and cohort rerun uses one iteration. Review an exhausted check before
-another attempt. Use new reserved cases if a result informs a revision.
+Start with [small fixtures](0024/reporting.md#routing-fixtures), then
+[one development world](0024/diagnosis.md#access-pilot). Measure cost
+and likely coverage before committing to seven development worlds
+and a separate seven-world test. All checks start at **0 of 3 attempts**
+under one [shared budget](0024/diagnosis.md#run-budget). None has run.
 
-- [ ] **P1-accounts.** Reproduce live outputs exactly. Pass the
-      [routing and lake fixtures](0024/reporting.md#routing-fixtures)
-      with zero lost or duplicate entries. Preserve native residuals.
-      Compare the report to what the solver did, even when it was wrong.
-- [ ] **P1-parity.** Capture on and off must preserve all physical
-      fields, random state, inventories, legacy trace, caches and
-      reload behavior. Pass the [cost checks](0024/reporting.md#runtime-and-storage)
-      on the [specified sample](0024/diagnosis.md#timing-sample).
-- [ ] **P1-coverage.** Independently account for sources and candidate
-      handoffs. Certify at least 90% by volume on each matched schedule
-      in each generated cohort. Count uncertainty at every distinct
-      handoff. An unknown denominator cannot pass. Publish the separate
-      disposal share. Flag high disposal even when measured accurately.
-
-If coverage falls short, keep the diagnostic log and publish the
-shortfall. Withhold a general physical interpretation. A known high
-disposal share alone cannot invalidate a faithful report.
+- [ ] **P1-accounts.** Both replays reproduce the live result exactly.
+      Every known debit, receipt and residual survives, including
+      incorrect native transfers. Missing or duplicating one fails.
+- [ ] **P1-parity.** Compare paired runs with and without the capture tool.
+      Require identical state, caches, random sequence and saves. Meet the [runtime limits](0024/reporting.md#runtime-and-storage)
+      on the [timing sample](0024/diagnosis.md#timing-sample).
+- [ ] **P1-coverage.** Resolve at least 90% of [candidate transfer volume](0024/diagnosis.md#destination-coverage)
+      as verified or proven blocked in each cohort on each schedule.
+      Show unresolved, blocked and artificially disposed volumes separately.
 
 ## Falsification criteria
 
-| Observation | Decision |
+| What we find | What changes |
 |---|---|
-| A replay differs from the live result, or an event vanishes despite equal totals | Reject the report. Locate the first divergence before scoring it. |
-| The report agrees with the control, but the recipient violates the native routing rule | Record a solver defect. Preserve what happened in the report. |
-| The native outlet lies beyond an impassable barrier | Count the amount as uncovered. Matching the native index cannot certify a crossing. |
-| All certified recipients agree with the independent reconstruction | Rule out a mismatch only for those transfers. Require full coverage for a cohort-wide conclusion. |
-| Only an average input is known | Withhold a narrower time or peak rate. Leave the timing hypothesis open. |
+| An entry vanishes despite equal totals, or replay differs from the original | Reject the report and locate the first divergence. |
+| The report matches the original but a recipient violates the routing rule | File a model defect with the first wrong transfer. Keep the evidence. |
+| Coverage is below 90% or cannot be bounded | Publish the diagnostic log and limits. Withhold a general conclusion. |
+| All verified destinations agree with the independent reconstruction | Rule out a mismatch only for the verified transfers. A basin-wide claim needs complete evidence with no blocked or unresolved transfers. |
+
+Return to the two pits. Follow one outlet in the two runs until
+their records first diverge. Did the supply dry up? Did the sill
+rise? Did the river turn toward a different basin? The report
+should show the first step where the answers differ and how much
+water took each route. If the evidence ends at the rim, say so.
 
 ## Work carried forward
 

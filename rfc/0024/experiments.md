@@ -76,7 +76,8 @@ random mantle run set `mantle_flow_multiplier=4.0`, turn off the four
 slab flags and set `slab_f_seed=0`. Gate in-step cutting on the actual
 supply to lakes after relocation.
 
- Reserve 24011–24017 untouched for Stage 4.
+Reserve 24011–24017 untouched for Stage 4. Leave 24141–24147 and
+24151–24157 for repeat reporting attempts.
 Reserve disjoint seven-seed blocks starting at 24101, 24111, 24121, 24131,
 24211, 24311 and 24321 for reporting, 1a, 1b, 1c, 2, 3a and 3b respectively.
 Use each only where generated fixtures apply. Freeze code, scorer,
