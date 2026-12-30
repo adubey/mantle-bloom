@@ -81,7 +81,7 @@ def test_same_raw_is_fetched_once_for_two_distinct_settlements(tmp_path, monkeyp
 
     payloads = {earth.digest(data): data for data in (b"raw", b"a", b"b")}
     raw, a, b = payloads
-    versions = {v: {"raw": {"sha256": raw}, "settled": {"sha256": v}} for v in (a, b)}
+    versions = {v: {"raw": {"sha256": raw, "object": raw}, "settled": {"sha256": v, "object": v}} for v in (a, b)}
     calls = []
 
     def resolve(save, cache):
@@ -133,7 +133,7 @@ def test_missing_or_incompatible_preparation_never_reaches_a_scenario(tmp_path, 
     target = tmp_path / "water_lesson.json"
     target.write_text("published")
     raw, settled = b"raw", b"settled"
-    entry = {"raw": {"sha256": earth.digest(raw)}, "settled": {"sha256": earth.digest(settled)}}
+    entry = {"raw": {"sha256": earth.digest(raw), "object": "raw"}, "settled": {"sha256": earth.digest(settled), "object": "settled"}}
     pins = {"earth": "trial"}
     monkeypatch.setattr(earth, "registry", lambda: (pins, {"trial": entry}))
     monkeypatch.setattr(earth, "history_bytes", lambda _: b'{"settled":false}')
@@ -220,3 +220,51 @@ def test_prepare_registers_reusable_files_without_changing_pins(tmp_path, monkey
     monkeypatch.setattr(earth, "HISTORIES", tmp_path)
     (tmp_path / earth.HISTORY).rename(tmp_path / (entry["settled"]["sha256"][:12] + ".json"))
     assert json.loads(earth.history_bytes(entry)) == report
+
+
+def test_prefetch_caches_each_raw_name_for_an_offline_sea_level_build(tmp_path, monkeypatch):
+    import build_ice_sea_lesson as ice
+    import regenerate_lesson_worlds as regen
+
+    payload = _save()
+
+    def item(name):
+        return {"sha256": earth.digest(payload), "object": name}
+
+    pins = {"earth": "water", "ice-sea": "water", "sea-level": "sea"}
+    versions = {"water": {"raw": item("a.bloom"), "settled": item("b.bloom")}, "sea": {"raw": item("c.bloom")}}
+    monkeypatch.setattr(earth, "registry", lambda: (pins, versions))
+    monkeypatch.setattr(earth, "history_bytes", lambda _: b"{}")
+    monkeypatch.setattr(ice, "check_history", lambda *_: None)
+    monkeypatch.setattr(earth, "_download", lambda name, folder: (folder / name).write_bytes(payload))
+    cache, saves = tmp_path / "cache", tmp_path / "saves"
+    regen.regenerate(regen.TARGETS, saves, cache, tmp_path, tmp_path, pytest.fail, fetch_only=True)
+    monkeypatch.setattr(earth, "_download", lambda *_: pytest.fail("offline"))
+    monkeypatch.setattr(ice.persistence, "load_world_bytes", lambda data: None)
+    work = tmp_path / "other"
+    work.mkdir()
+    regen.regenerate(["sea-level"], saves, cache, work, tmp_path, pytest.fail)
+    assert (saves / "sea-level" / "sea" / earth.RAW).read_bytes() == payload
+
+
+def test_unloadable_raw_earth_does_not_replace_sea_level_save(tmp_path, monkeypatch):
+    import regenerate_lesson_worlds as regen
+    from app import persistence
+
+    payload = _save()
+    name = "unloadable.bloom"
+    entry = {"raw": {"object": name, "sha256": earth.digest(payload)}}
+    monkeypatch.setattr(earth, "registry", lambda: ({"sea-level": "version"}, {"version": entry}))
+    (tmp_path / name).write_bytes(payload)
+    old = tmp_path / "sea-level" / "version" / earth.RAW
+    old.parent.mkdir(parents=True)
+    old.write_bytes(b"published")
+
+    def reject(data):
+        assert data == payload
+        raise ValueError("unsupported surface version")
+
+    monkeypatch.setattr(persistence, "load_world_bytes", reject)
+    with pytest.raises(ValueError, match="unsupported surface version"):
+        regen.regenerate(["sea-level"], tmp_path, tmp_path, tmp_path, tmp_path, pytest.fail)
+    assert old.read_bytes() == b"published"

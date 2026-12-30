@@ -167,11 +167,12 @@ def resolve(selected, cache, work):
             if kind == "settled" and not paired:
                 continue
             save = entry[kind]
-            key = save["sha256"]
+            # Offline cache lookups use names. Two aliases of the same bytes each need a file (#1448).
+            key = save["object"]
             if key not in copies:
                 copies[key] = cached(save, cache)
             shutil.copyfile(copies[key], folder / filename)
-            if digest((folder / filename).read_bytes()) != key:
+            if digest((folder / filename).read_bytes()) != save["sha256"]:
                 raise ValueError("Earth changed during staging")
         if paired:
             history = history_bytes(entry)

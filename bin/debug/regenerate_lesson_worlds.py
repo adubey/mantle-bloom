@@ -183,6 +183,11 @@ def regenerate(planets, saves, cache, work, data_dir, run, *, public_dir=None, c
         earth.resolve(selected, cache, work)
     if fetch_only:
         return
+    if SEA_LEVEL in selected:
+        # This target has no scenario builder. Exercise the worker loader before installing (#1448).
+        from app import persistence
+
+        persistence.load_world_bytes((work / selected[SEA_LEVEL] / earth.RAW).read_bytes())
     for command in plan(planets, selected, work):
         run(command, ROOT / "frontend" if command[0] == "node" else ROOT)
     _check_outputs(planets, selected, work)
