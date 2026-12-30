@@ -1,11 +1,45 @@
 # Staged Rust lake settling (#1474)
 
-The full Rust loop cut lake time by **83.8% on the young world and 90.8% on
-the mature world** against [#1473](https://github.com/adubey/mantle-bloom/pull/1473).
-Whole steps took **15.2% and 18.2% less time**. All three stages preserved
-the 42 lake checkpoints, including 220,106 ordered transfers per arm.
+After the precision fixes, the Rust solver cut lake time by **84.45%
+on the young world and 90.33% on the mature world** against the pinned
+[#1473 control](https://github.com/adubey/mantle-bloom/pull/1473).
+Whole steps took **15.07% and 17.76% less time**. All 42 solve checkpoints
+matched, including 220,106 ordered transfers.
 
-## Scorecard
+## Final precision check
+
+| Metric (s/step) | Control @ 5848122f | Final S3 @ 23897830 | Δ | Relative range, control / S3 | Gate | Status |
+| --- | ---: | ---: | ---: | ---: | --- | --- |
+| S3 young lakes | 1.222 | 0.190 | -84.45% | 0.47% / 1.19% | Reduction >5% and spread | PASS |
+| S3 young step | 6.945 | 5.898 | -15.07% | 0.60% / 0.99% | No regression | PASS |
+| S3 mature lakes | 2.727 | 0.264 | -90.33% | 0.40% / 15.01% | Reduction >5% and spread | PASS |
+| S3 mature step | 13.913 | 11.442 | -17.76% | 0.11% / 0.13% | No regression | PASS |
+
+| Workload and arm | Lake s/step, 1 / 2 | Step s, 1 / 2 | Peak RSS MiB, 1 / 2 |
+| --- | ---: | ---: | ---: |
+| Young BASE | 1.225 / 1.219 | 6.966 / 6.925 | 1,570 / 1,663 |
+| Young S3 | 0.191 / 0.189 | 5.869 / 5.928 | 1,632 / 1,539 |
+| Mature BASE | 2.732 / 2.721 | 13.905 / 13.921 | 1,369 / 1,378 |
+| Mature S3 | 0.283 / 0.244 | 11.450 / 11.435 | 1,339 / 1,375 |
+
+[The second review](https://github.com/adubey/mantle-bloom/pull/1476#issuecomment-8231915566)
+found that widening float32 terrain before subtracting sub-cell relief could
+connect two separate sinks. Widening a float32 duration also changed source
+volumes. The final solver selects the reference loop when terrain, relief,
+cell area, slice duration or an optional source component has a dtype other
+than float64. New tests keep the two sinks separate with no split event and
+book 0.30000001192092896 m³ for 0.1 m³/yr over three float32 years.
+
+The [final data](precision.json) compare the two revisions in fresh processes
+using the same driver and workloads described below. The first round ran
+the control then S3. The second reversed both build and world order.
+No other heavy runs were active at any of the 12 starts. Both arms matched the earlier digests and counts. All
+1,574 audited S3 slices used Rust. The larger mature lake time spread
+(15.01%) is well below the observed reduction. Mean process peaks fell by
+31 MiB and 17 MiB. The earlier round saw small increases, so these short
+replays give no consistent evidence of a memory improvement.
+
+## Three-stage rerun after the first review
 
 | Metric (s/step) | Control @ 5848122f | Stage mean | Δ | Relative range, control / stage | Gate | Status |
 | --- | ---: | ---: | ---: | ---: | --- | --- |
@@ -28,8 +62,8 @@ prognostic solve, including setup and output. Each stage beat the 5% floor
 and both measured ranges. For whole steps, treat changes within 5% or either
 range as inconclusive. No stage regressed beyond this margin.
 
-This table uses fresh runs after review, including a new control. S1 and S2
-are the original intermediate commits. S3 includes the fixes. S3 saved
+This table uses fresh runs after the first review, including a new control. S1 and S2
+are the original intermediate commits. S3 here is `dd956a72`, before the terrain and duration check. S3 saved
 another 0.27 s and 0.76 s per step in the solver compared with S2.
 
 Lakes now account for 3.3% of the young step and 2.2% of the mature step.
@@ -131,7 +165,7 @@ Keep the exact comparisons when upgrading NumPy.
 ## Reproduction
 
 Use the [benchmark driver](../../bin/debug/benchmark_lake_slices.py) from
-`dd956a72` with each revision in a separate release-built tree. The same driver
+`dd956a72` (unchanged at `23897830`) with each revision in a separate release-built tree. The same driver
 counts Python body calls in the first three builds and reads the three
 native counts returned per slice in S3. Set TREE to the absolute path of the
 selected tree and OUT to a fresh private file. Check the compute budget
