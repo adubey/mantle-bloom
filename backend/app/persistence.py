@@ -31,7 +31,7 @@ from .world import World  # world sets the compute budget before NumPy loads (#1
 
 import numpy as np
 
-from . import node_sampling, npz_save
+from . import node_sampling, npz_save, terranes
 from .save_errors import (
     CorruptSaveError as CorruptSaveError,
     SaveFormatError as SaveFormatError,
@@ -541,6 +541,7 @@ def _finish_loaded_world(world: World, *, is_v5: bool) -> World:
     which differ only in where the save streams from."""
     _migrate_plate_ages(world)
     _backfill_added_fields(world)
+    terranes.clear_orphan_moments(world)
     _drop_derived_caches(world)
     _drop_incompatible_collision_polarity_frame(world)
     _migrate_legacy_collision_fronts(world)

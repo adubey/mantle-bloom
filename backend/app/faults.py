@@ -60,7 +60,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from . import _faults_rust, boundary, cratons, geometry, lithosphere, planet, trace
+from . import _faults_rust, boundary, cratons, geometry, lithosphere, planet, terranes, trace
 from .hydroclimate import mobile_cover
 from .elevation_lines import (
     ELEV_CHANGE_FAULT_NORMAL,
@@ -1367,9 +1367,15 @@ def _conserve_sheared_extensive_fields(
     overrides: dict[str, np.ndarray],
     shifted: np.ndarray,
     areas: np.ndarray,
-) -> None:
+    zones: list[np.ndarray],
+    source: np.ndarray,
+) -> float:
     """Rescale every `RemapClass.EXTENSIVE` field after nearest-upstream shear copy so
-    area-integrated volumes are conserved and column-share invariants hold (issue #299)."""
+    area-integrated volumes are conserved and column-share invariants hold (issue #299).
+
+    The buoyant-crust pair is restored within each of `zones` (see `_shear_zones`), with
+    `source` the node each displaced node copied from. Returns the plateau volume no zone
+    could hold (issue #838)."""
     n = len(areas)
     zeros = np.zeros(n, dtype=float)
     inf = np.full(n, np.inf, dtype=float)
@@ -1423,7 +1429,6 @@ def _conserve_sheared_extensive_fields(
         ("craton_crust_m", craton_upper),
         ("mobile_cover_m", hc),
         ("restite_m", hc),
-        ("plateau_crust_m", plateau_upper),
     ):
         _rescale_bounded_extensive(overrides[name], originals[name], areas, shifted, zeros, upper)
 
@@ -1446,11 +1451,17 @@ def _conserve_sheared_extensive_fields(
         "mobile_cover_continental_m",
         "restite_m",
         "plateau_crust_m",
+        "buoyant_crust_time_m_yr",
     }
     for name, spec in SURFACE_FIELDS.items():
         if spec.remap_class == RemapClass.EXTENSIVE and name not in handled:
-            lower = np.full(n, -np.inf) if name == "buoyant_crust_time_m_yr" else zeros
-            _rescale_bounded_extensive(overrides[name], originals[name], areas, shifted, lower, inf)
+            _rescale_bounded_extensive(overrides[name], originals[name], areas, shifted, zeros, inf)
+    local = np.full(n, -1, dtype=np.int64)  # node -> index within its zone; zones are disjoint
+    for zone in zones:
+        local[zone] = np.arange(len(zone))
+    clipped = sum(
+        _restore_sheared_buoyant(originals, overrides, areas, zone, local, source, plateau_upper) for zone in zones
+    )
 
     valid_formed = originals["craton_formed_years"] != CRATON_UNFORMED_YEARS
     fallback_formed = (
@@ -1467,6 +1478,52 @@ def _conserve_sheared_extensive_fields(
         overrides["craton_crust_m"] > 0.0, formed, CRATON_UNFORMED_YEARS
     )
     cratons.keep_belts_off_cratons(overrides)
+    return clipped
+
+
+def _restore_sheared_buoyant(
+    originals: dict[str, np.ndarray],
+    overrides: dict[str, np.ndarray],
+    areas: np.ndarray,
+    zone: np.ndarray,
+    local: np.ndarray,
+    source: np.ndarray,
+    plateau_upper: np.ndarray,
+) -> float:
+    """Restore one shear zone's plateau crust under its new column bounds, its emplacement
+    moment following the same material (issue #838). Returns the volume that didn't fit."""
+    plateau = overrides["plateau_crust_m"][zone]
+    moment = overrides["buoyant_crust_time_m_yr"][zone]
+    original = originals["plateau_crust_m"][zone]
+    original_moment = originals["buoyant_crust_time_m_yr"][zone]
+    if not (np.any(plateau) or np.any(moment) or np.any(original) or np.any(original_moment)):
+        return 0.0
+    area = areas[zone]
+    _rescale_bounded_extensive(
+        plateau, original, area, np.ones(len(zone), dtype=bool), np.zeros(len(zone)), plateau_upper[zone]
+    )
+    # A sampled source is in this zone (`_shear_zones` joins them) or was never displaced (-1).
+    supply = original * area
+    moved_moment, unplaced, _ = terranes.allocate_buoyant_moment(
+        supply, original_moment * area, plateau * area, local[source[zone]]
+    )
+    overrides["plateau_crust_m"][zone] = plateau
+    overrides["buoyant_crust_time_m_yr"][zone] = moved_moment / area
+    return unplaced if unplaced > 1e-12 * float(supply.sum()) else 0.0
+
+
+def _shear_zones(shifted: np.ndarray, source: np.ndarray, moves: list[np.ndarray]) -> list[np.ndarray]:
+    """Local groups of displaced nodes: one fault's displaced footprint, joined to any
+    other that shares a node with it or that it samples from. Buoyant crust is restored
+    within a group, so it can't jump between unrelated faults (issue #838)."""
+    members = np.flatnonzero(shifted)
+    local = np.full(len(shifted), -1, dtype=np.int64)
+    local[members] = np.arange(len(members))
+    links = [np.column_stack([np.full(len(move), local[move[0]]), local[move]]) for move in moves]
+    sampled = members[shifted[source[members]]]
+    links.append(np.column_stack([local[sampled], local[source[sampled]]]))
+    groups = terranes.group_patches(len(members), np.concatenate(links), np.ones(len(members), dtype=bool))
+    return [members[group] for group in groups]
 
 
 def _apply_plate_fault_shear(world: "World", plate: Plate, years_myr: float, _cache: dict | None = None) -> None:
@@ -1516,6 +1573,8 @@ def _apply_plate_fault_shear(world: "World", plate: Plate, years_myr: float, _ca
     originals = {name: plate.collect(name) for name in field_names}
     overrides = {name: arr.copy() for name, arr in originals.items()}
     shifted = np.zeros(len(own_points), dtype=bool)
+    source = np.full(len(own_points), -1, dtype=np.int64)
+    moves: list[np.ndarray] = []
 
     for fault in active:
         trace = fault_world_points(fault, plate)
@@ -1541,16 +1600,87 @@ def _apply_plate_fault_shear(world: "World", plate: Plate, years_myr: float, _ca
         for name in field_names:
             overrides[name][dest_moved] = originals[name][src_moved]
         shifted[dest_moved] = True
+        source[dest_moved] = src_moved
+        moves.append(dest_moved)
 
     if np.any(shifted):
         # A nearest-upstream copy across unequal cells conserves no extensive field on its own
         # (issue #299); rescale extensive fields over the sheared set so volumes and ledgers
         # stay closed.
         areas = plate.accounting_areas_m2(line_spacing_rad(world.node_density))
-        _conserve_sheared_extensive_fields(plate, originals, overrides, shifted, areas)
+        buoyant = any(
+            np.any(fields[name][shifted])
+            for fields in (originals, overrides)
+            for name in ("plateau_crust_m", "buoyant_crust_time_m_yr")
+        )
+        zones = _shear_zones(shifted, source, moves) if buoyant else []
+        clipped = _conserve_sheared_extensive_fields(plate, originals, overrides, shifted, areas, zones, source)
+        _book_buoyant_clip(world, "fault_shear", clipped)
         plate.set_fields_on_plate(**overrides)
         change = float(np.dot(originals["mobile_cover_m"] - overrides["mobile_cover_m"], areas))
         mobile_cover.record(world, "fault_advection_m3", change)
+
+
+def _book_buoyant_clip(world: "World", phase: str, volume_m3: float) -> None:
+    """Book plateau crust a fault had no column room for. The writer has to: it has already
+    removed the volume, so no later audit can see it (issue #838). Only plume heads lay
+    down plateau crust (see `terranes.live_volumes_m3`)."""
+    if volume_m3 > 0.0:
+        terranes.record_clipped_by_phase(terranes.ensure_ledger(world), "plume_head", phase, volume_m3)
+
+
+@dataclass
+class _BuoyantRelief:
+    """A plate's buoyant-crust pair while fault relief moves its crust (issue #838).
+
+    Plateau crust is a share of oceanic excess, so relief moves only what a donor's thinner
+    column can no longer hold, into the headroom of the receivers it thickens, within the same raw
+    crust-type code the solver balances. `clipped_m3` totals what had nowhere to go."""
+
+    plateau: np.ndarray
+    moment: np.ndarray
+    kinds: np.ndarray
+    continental: np.ndarray
+    areas: np.ndarray
+    clipped_m3: float = 0.0
+
+    @classmethod
+    def of(cls, plate: Plate, kinds: np.ndarray, areas: np.ndarray) -> "_BuoyantRelief | None":
+        plateau = plate.collect("plateau_crust_m").copy()
+        if not np.any(plateau):
+            return None
+        continental = effective_is_continental_from_codes(kinds, plate.crust_type == "continental")
+        return cls(plateau, plate.collect("buoyant_crust_time_m_yr").copy(), kinds, continental, areas)
+
+    def follow(self, affected: np.ndarray, hc_before: np.ndarray, hc_after: np.ndarray) -> None:
+        excess = np.maximum(hc_after - lithosphere.REFERENCE_HC_OCEANIC_M, 0.0)
+        capacity = np.where(self.continental[affected], 0.0, excess)
+        for kind in np.unique(self.kinds[affected]):
+            group = self.kinds[affected] == kind
+            donor = group & (hc_after < hc_before)
+            receiver = group & (hc_after > hc_before)
+            self._move(affected[donor], capacity[donor], affected[receiver], capacity[receiver])
+
+    def _move(self, donors, donor_capacity, receivers, receiver_capacity) -> None:
+        over = np.maximum(self.plateau[donors] - donor_capacity, 0.0)
+        lost = np.divide(over, self.plateau[donors], out=np.zeros(len(over)), where=over > 0.0)
+        moved_moment = self.moment[donors] * lost
+        volume = float(over @ self.areas[donors])
+        if volume <= 0.0:
+            return
+        moment = float(moved_moment @ self.areas[donors])
+        self.plateau[donors] -= over
+        self.moment[donors] -= moved_moment
+        room = np.maximum(receiver_capacity - self.plateau[receivers], 0.0)
+        room_m3 = float(room @ self.areas[receivers])
+        placed = min(volume, room_m3)
+        if placed > 0.0:
+            given = room * (placed / room_m3)
+            self.plateau[receivers] += given
+            self.moment[receivers] += given * (moment / volume)
+        unplaced = volume - placed
+        if unplaced > 1e-12 * volume:  # not the rounding of a transfer that fit
+            self.clipped_m3 += unplaced
 
 
 def _apply_plate_fault_relief(world: "World", plate: Plate, years_myr: float, _cache: dict | None = None) -> None:
@@ -1577,6 +1707,7 @@ def _apply_plate_fault_relief(world: "World", plate: Plate, years_myr: float, _c
     # erosion then clipped away unbooked (issue #276). The mobile cover stays on top.
     areas = plate.accounting_areas_m2(line_spacing_rad(world.node_density))
     material = plate.collect("continental_material_m")
+    buoyant = _BuoyantRelief.of(plate, crust_type, areas)
     reason = np.zeros(len(own_points), dtype=float)
     for fault in active:
         if fault.kind == _KIND_REVERSE:
@@ -1620,10 +1751,13 @@ def _apply_plate_fault_relief(world: "World", plate: Plate, years_myr: float, _c
         )
         target = lithosphere.crustal_thickness_for_elevation(equilibrium + contrib, hm[affected], rho[affected])
         requested = target - hc[affected]
+        before = hc[affected]
         hc[affected], material[affected] = _faults_rust.relief_transfer(
             hc[affected], material[affected], areas[affected], crust_type[affected], requested,
             lithosphere.MIN_CRUSTAL_THICKNESS_M, max_hc,
         )
+        if buoyant is not None:
+            buoyant.follow(affected, before, hc[affected])
         # A boundary *reverse* fault sits exactly on a collision / subduction front, where
         # deform() already stamps the richer ELEV_CHANGE_COLLISION / _SUBDUCTION_ARC / _TRENCH
         # code (which also carries the oceanic-vs-continental distinction) -- relabelling it
@@ -1633,6 +1767,10 @@ def _apply_plate_fault_relief(world: "World", plate: Plate, years_myr: float, _c
         if not (fault.boundary and fault.kind == _KIND_REVERSE):
             reason[affected] = _KIND_REASON[fault.kind]
 
+    if buoyant is not None:
+        _book_buoyant_clip(world, "fault_relief", buoyant.clipped_m3)
+        # Before the early return: opposing faults can cancel in Hc but not in the tracers.
+        plate.set_fields_on_plate(plateau_crust_m=buoyant.plateau, buoyant_crust_time_m_yr=buoyant.moment)
     if not np.any(hc != original_hc):
         return
 

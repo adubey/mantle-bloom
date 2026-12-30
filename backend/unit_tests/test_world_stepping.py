@@ -2,7 +2,7 @@ import copy
 
 import numpy as np
 import pytest
-from app import trace
+from app import faults, terranes, trace
 from app.hydroclimate import climate
 from app.torque import shift_plates_quasistatic
 from app.world import PROGRESS_HEARTBEAT_INTERVAL_S, generate_world, generate_world_progress, step_world, step_world_progress
@@ -413,3 +413,20 @@ def test_step_world_progress_enables_partial_fill(monkeypatch):
     calls.clear()
     list(step_world_progress(world, 1_000_000))
     assert calls == [{"partial_fill": True}]
+
+
+def test_step_world_audits_buoyant_crust_straight_after_the_faults(make_step_world, monkeypatch):
+    """Fault losses are attributed to the fault phase, before topology moves anything (#838)."""
+    world = make_step_world()
+    calls = []
+    real_audit, real_faults = terranes.audit_world, faults.update_faults
+    real_snapshot = terranes.world_live_volumes_m3
+    monkeypatch.setattr(terranes, "audit_world", lambda w, phase: calls.append(phase) or real_audit(w, phase))
+    monkeypatch.setattr(faults, "update_faults", lambda w, y: calls.append("faults") or real_faults(w, y))
+    monkeypatch.setattr(
+        terranes, "world_live_volumes_m3", lambda w: calls.append("snapshot") or real_snapshot(w)
+    )
+
+    step_world(world, 1_000_000)
+
+    assert calls[:4] == ["tectonic", "faults", "fault_relief", "snapshot"]
