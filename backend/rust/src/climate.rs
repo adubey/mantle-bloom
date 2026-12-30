@@ -28,6 +28,13 @@ pub const RAIN_SNOW_THRESHOLD_C: f64 = 1.0;
 pub const ICE_SNOW_RAMP_C: f64 = 1.0;
 
 pub const GLACIER_MAX_DEPTH_M: f64 = 5000.0;
+/// Maximum connected-ocean water depth (m, relative to sea level and unloaded bed)
+/// eligible for grounded glacier ice (#1451).
+///
+/// Coarse-resolution shelf-break approximation: Antarctic continental shelves sit near
+/// 500 m (deeper glacial troughs and floating glacier shelves are omitted). Matches
+/// the `-500 m` ETOPO initialization cutoff in `bin/debug/build_earth_save.py`.
+pub const GLACIER_MAX_GROUNDING_WATER_DEPTH_M: f64 = 500.0;
 pub const GLACIER_VISIBLE_DEPTH_M: f64 = 10.0;
 pub const FREEZE_POINT_C: f64 = 0.0;
 

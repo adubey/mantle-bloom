@@ -5,8 +5,10 @@ Explicit shallow-ice flow is far too stiff for 100 kyr-Myr steps, so ice does no
 in the time-stepping sense. Each step instead:
 
 1. **Groups ice into bodies**: connected components, over the symmetrised hydrology graph, of
-   nodes that hold ice or have positive surface balance at the reference surface (bed + last
-   step's ice).
+   eligible nodes that hold ice or have positive surface balance at the reference surface
+   (bed + last step's ice). Connected-ocean nodes deeper than the shelf grounding cap
+   (`GLACIER_MAX_GROUNDING_WATER_DEPTH_M = 500 m` in `backend/rust/src/climate.rs`, measured
+   from sea level to unloaded bed) are ineligible and calve any opening ice (#1451).
 2. **Conserves each body's volume** with a backward-Euler update, V(d) = V_open + dt * B(d),
    solved for `d`, the position of the body's margin in a nested family of extents (signed
    graph distance from the positive-balance area). B is evaluated on the solved surface, with
@@ -705,7 +707,11 @@ def step_ice(
     that function gives it a load. The mass-balance surface is the current (already
     depressed) elevation plus the ice, a one-step lag on the deflection.
 
-    Floating glacier ice calves. D6's seasonal and perennial sea ice are derived from
+    Floating glacier ice and opening ice on connected-ocean nodes deeper than 500 m (relative
+    to sea level and unloaded bed) calve (#1451). This solver eligibility cap is distinct from
+    physical grounding (`is_grounded` / `lithosphere.grounded_ice_load_kg_m2`), which still
+    reports positive load for any legacy abyssal ice column that outweighs displaced water
+    until its next accountable solve. D6's seasonal and perennial sea ice are derived from
     climate for display, outside the glacier solve.
 
     `cost` selects the march's #822 distance-search restrictions (MarchCost); None, as

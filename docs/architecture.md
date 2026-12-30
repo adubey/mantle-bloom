@@ -250,11 +250,11 @@ is the one other exception: it just displays whatever
 `events` the last `generate`/`step` response carried, which is already the full current log
 -- see api-reference.md).
 
-<a id="access-control"></a>
 ## Mountain-range view (`/range`)
 
-A separate regional model beside the planet simulation. `range_api.py` serves `/range/api/*`
-and holds one `range_model.MountainRange`, which uses `range_tectonics.py`,
+A separate regional model beside the planet simulation. `range_api.py` serves admin-only
+`/range/api/*` routes in the full local/desktop app; the hosted entry point does not proxy
+these routes. It holds one `range_model.MountainRange`, which uses `range_tectonics.py`,
 `range_climate.py` and the `rust/src/range.rs` kernel; `range_glacier.py` provides a 1D
 transient flowline glacier solver on a traced valley without changing the geological step.
 The page is `frontend/src/range/`,
@@ -271,31 +271,39 @@ locally, without stepping or editing the shared range.
 
 ## Access control (`backend/app/auth.py`)
 
-The full app is single-owner (#372). `auth.AuthMiddleware` sits inside the CORS middleware
-and checks every request before routing:
+<a id="access-control"></a>
+
+The full app gives the configured GitHub owner admin access, signed-in users free or paid
+access, and local/desktop loopback requests an unlocked admin path. Polar subscription state
+and per-user world ownership are stored through `UserStore` (SQLite on the hosted persistent
+volume, in-memory when no database path is configured). `auth.AuthMiddleware` sits inside the
+CORS middleware and checks every request before routing:
 
 - `GET /` from someone who isn't the admin or a `paid` user redirects to `/view`, the
-  logged-out/free page (the frontend's `main.tsx` renders `Viewer.tsx` there and `App.tsx`
-  everywhere else).
+  logged-out/free page. The frontend's `main.tsx` renders `Viewer.tsx` at `/view`, `App.tsx`
+  at `/`, and separate classroom and mountain-range pages at their own paths.
 - Every `/worlds/{world_id}/*` route answers `401` to signed-out callers, including direct
   API calls. Signed-in `free` users (including downgraded or past-due accounts) may only list
   their own worlds (`GET /worlds`) and export their own `.bloom` saves
-  (`GET /worlds/{world_id}/save`, `404` on others' or admin's worlds), while all other
+  (`GET /worlds/{world_id}/save`, `404` on others' or admin's worlds). The auth guard also
+  permits `HEAD` on those paths, though route-level HEAD support is separate; all other
   `/worlds/*` routes return `403` (#1022). Paid users see and manage only their own worlds
   (`404` on others' worlds) and may mark them `is_public`, while the global `/view` default
   (`is_default`) and debug routes (`/debug/*`, `/worlds/{world_id}/generate_debug`,
   `/worlds/{world_id}/replay-logs`) remain admin-only (`403` for paid and free users, and
   `&deb` / `Debug...` are hidden in the UI) (#953).
-- Any non-GET request whose `Origin` is another site (or `Sec-Fetch-Site: cross-site` when
-  there's no `Origin`) is refused with `403`. This is the CSRF guard. Same-site means the
+- Any non-safe request whose `Origin` is another site (or `Sec-Fetch-Site: cross-site` when
+  there's no `Origin`) is refused with `403`. `GET`, `HEAD`, and `OPTIONS` are exempt. This is
+  the CSRF guard. Same-site means the
   request's own `Host` or the origin of `MANTLE_BLOOM_PUBLIC_URL`, so a proxy that rewrites
   `Host` still works. The Vite dev origin counts as same-site only for local requests.
 
 The guard matches paths the way the router does, with any `root_path` prefix stripped, so
 serving the app under a prefix doesn't open `/<prefix>/worlds/{world_id}/*`.
 
-A request is the admin when it carries a valid session cookie, or when it was made on this
-machine. A session cookie (`mb_session`) is an HMAC-signed `{uid, login, exp}` that
+A request is the admin when it carries a valid owner GitHub session cookie, or when the
+local/desktop no-login rule applies. A session cookie (`mb_session`) is an HMAC-signed
+`{uid, login, exp}` that
 `/auth/github/callback` sets only when GitHub's numeric user ID matches the configured owner.
 It's `Secure`, `HttpOnly` and `SameSite=Lax`, lasts 14 days, and isn't stored server-side.
 A request counts as made on this machine when the client is loopback, `Host` is loopback,
@@ -303,15 +311,20 @@ and there are no proxy headers (`Forwarded`, `Via`, any `X-Forwarded-*`, `X-Real
 `CF-Connecting-IP` and similar). That covers `bin/restart.sh` and the desktop build, so
 neither needs login. The OAuth flow uses PKCE and a signed, short-lived `state` cookie.
 
-Google sign-in makes signed-in free users (#929, the first provider of #560). Its callback,
+Google sign-in makes signed-in free users (#929). Google is currently the only general
+user sign-in provider; the other providers in #560 remain deferred. The OAuth state may
+carry the allowed return path `/teacher`; otherwise the callback returns to `/view`. Its callback,
 `/auth/google/callback`, finds or creates the row in the user store (`users.py`) for the
 Google account, keyed by Google's `sub`, and sets the same `mb_session` cookie with a
 different payload: `{user, via, exp}`, where `user` is the store's user ID. Admin is read
 only from `uid`, which only the GitHub callback writes, so a Google session is never the
 admin: as a `free` user, it gets `403` from mutating or non-export `/worlds/*` routes (while
 able to list and export its own preserved worlds if downgraded, #1022) and the same guest step
-allowance as a signed-out visitor. `auth.signed_in_user` looks the user up in the store on each call, so
-a session ends when its user is gone. Each Google sign-in refreshes the verified address
+allowance as a signed-out visitor. `auth.signed_in_user` looks the user up in the store on
+each call; when the row is absent, that lookup fails. Since the signed cookie carries a
+numeric user ID rather than Google's subject, a replacement database can reuse that ID and
+make an old cookie resolve to a different account; see [database recovery](hosting.md#persistent-user-data-and-database-recovery).
+Each Google sign-in refreshes the verified address
 or clears it when verification is missing. For a verified address, the signed session carries Google's subject ID.
 For classroom email, `auth.google_session_email` matches that subject and the current user
 against the same identity row. Older sessions need another sign-in to email a QR. Nothing links accounts across providers yet. Sign-in and the simulator
@@ -319,17 +332,26 @@ share one store per process (`users.shared_store`); on Railway the front process
 worker are separate processes, so they share users only through the SQLite file at
 `MANTLE_BLOOM_USER_DB_PATH`.
 
-Configuration is read from the environment on every request:
+`active` and `trialing` are the paid entitlement statuses. `past_due` and `incomplete`
+remain free but can manage a subscription in the Polar portal; checkout also refuses those
+statuses so the user can resolve the existing subscription. Other or absent statuses allow a
+new checkout, but the redirect itself grants no access. Accepted, non-stale subscription
+webhooks update the cached status used by authorization.
+
+Most route and auth settings are read from the environment on each request. The user-store
+path is read once when each process opens its store; changing it requires a restart, and the
+hosted public process and worker must resolve the same database file.
 
 | Variable | Meaning |
 |---|---|
 | `MANTLE_BLOOM_GITHUB_CLIENT_ID`, `MANTLE_BLOOM_GITHUB_CLIENT_SECRET` | The GitHub OAuth app. Its callback URL is `<public URL>/auth/github/callback`. |
-| `MANTLE_BLOOM_GITHUB_OWNER_ID` | The one GitHub user ID allowed in (`gh api user -q .id`). |
+| `MANTLE_BLOOM_GITHUB_OWNER_ID` | The GitHub user ID that receives admin privileges (`gh api user -q .id`). |
 | `MANTLE_BLOOM_GOOGLE_CLIENT_ID`, `MANTLE_BLOOM_GOOGLE_CLIENT_SECRET` | Optional. The Google OAuth client for free accounts. Its redirect URI is `<public URL>/auth/google/callback`. |
 | `MANTLE_BLOOM_SESSION_SECRET` | At least 32 bytes, used to sign cookies. Rotating it signs everyone out. |
 | `MANTLE_BLOOM_PUBLIC_URL` | Optional. The public `https://` URL. The OAuth callback is built from it, and its origin is trusted for writes. Needed behind a TLS-terminating or `Host`-rewriting proxy. |
 | `MANTLE_BLOOM_LOCAL_NO_LOGIN` | `0` turns off the local no-login rule. Set it behind a same-host proxy that rewrites `Host` to loopback and adds no forwarding headers. |
 | `POLAR_ACCESS_TOKEN`, `POLAR_WEBHOOK_SECRET`, `POLAR_PRODUCT_ID`, `POLAR_ENVIRONMENT` | Optional. Polar subscription billing (#945); `POLAR_ENVIRONMENT` is `sandbox` or `production` (default `production`). |
+| `MANTLE_BLOOM_USER_DB_PATH` | Read once per process when `users.shared_store` opens. Hosted public process and worker must use the same persistent SQLite file; restart after changing it. Railway sets `/data/database.db` in `.railway/railway.ts`. |
 
 Missing any of the three GitHub variables or the session secret leaves the owner login
 unconfigured, and the guard fails closed: remote requests never get admin access. Google
@@ -382,14 +404,18 @@ takes a large body needs its own entry in `body_limit.limit_for`.
 ### The public viewer (`backend/app/public_view.py`)
 
 Logged-out visitors land on `/view` (#373), which shows public worlds in the Eckert IV
-projection, in the biome or elevation view only, and can step them by a fixed 100 kyr.
+projection, in the combined, biome or elevation view, and can step them by a fixed 10,000 years.
 A "Views" strip above the map (#1132, `OverlayControls.tsx`'s `ViewPicker`) lets a viewer put
 one of the full app's climate or plate-boundary overlays over it at a time, fetched from
 `/public/worlds/{world_id}/overlay` and composited in the browser. A
-world whose run loop is on lists even when private, with a live marker, so anyone can
-watch a planet that is currently stepping (#597); it drops back out when the run stops. It
-reaches the world only through `/public/worlds/{world_id}/world`, `/public/worlds/{world_id}/render`, `/public/worlds/{world_id}/overlay` and `/public/worlds/{world_id}/step` (see
-api-reference.md). Those routes accept no projection, rotation, step size or other setting,
+world with no `UserStore` owner (admin or legacy) whose run loop is on can be listed while
+private, with a live marker, so anyone can watch it while it is stepping (#597); it drops
+back out when the run stops. A private world owned by a signed-in user remains hidden while
+running. It reaches the world through `/public/worlds/{world_id}/world`, `/public/worlds/{world_id}/render`,
+`/public/worlds/{world_id}/overlay`, and `/public/worlds/{world_id}/step`. On the hosted entry
+point, `/public/worlds/{world_id}/preview.png` and `/public/worlds/{world_id}/warm` are also
+available and require an explicitly public world (see api-reference.md). The other viewer
+routes accept no projection, rotation, step size or other setting,
 so creating, saving, loading, animating and reconfiguring a world all stay behind the
 `/worlds/*` guard above.
 
@@ -440,12 +466,14 @@ world also shares one presentation: the owner-chosen map view and orientation
 the disk-cache key both use, so viewers are served the same cached image rather than each
 rendering their own.
 
-Only a request that runs the simulation is charged. A step request names the world revision
-(seed and elapsed years) that its viewer is looking at. If the world has already moved past
+Only a request that runs the simulation is charged. A step request names the opaque world
+revision that its viewer is looking at. If the world has already moved past
 that revision, the request gets the current world for free. If another guest's step is
 running, the request waits for it and then gets that result for free. At most one guest step
-runs at a time, and a guest never queues behind the owner: guest steps get `503` while the
-owner holds the world, and guest renders get `503` after waiting 10 s.
+runs at a time. If the owner holds the world, up to eight guest step requests wait up to 60 s
+for the world revision to advance and return that result for free if it does; additional
+waiters get `503` immediately, as do waiting requests when the revision does not advance.
+Guest renders get `503` after waiting 10 s for the owner-held world.
 
 ## Compute threads
 
@@ -552,6 +580,14 @@ Only successful restores count toward the active limit. The worker persists exce
 runs as stopped with their saved step size. When more summaries need rebuilding than
 there are slots, the hosted worker finishes recovery in the background. Health
 checks remain responsive, ordinary requests return `503` and idle retirement waits.
+
+Subscription checks gate new requests; they do not stop a `WorldRunner` already recorded as
+running. If an owner loses paid status, Play continues and the saved run status can resume after
+restart when restore succeeds and an active-world slot is available. Existing publication also
+remains unchanged. The downgraded owner cannot call Stop, unpublish or delete while free; an
+admin must intervene, or the owner can regain those controls
+when paid access returns. Downgrade preserves the owner's ownership rows, so those records do
+not become unowned or count against the admin's record allowance.
 
 `WorldRegistry.pin` counts resident worlds and incoming reservations against
 `MANTLE_BLOOM_MAX_WORLDS`. A reader holds the session lock or a request pin.
