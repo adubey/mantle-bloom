@@ -2556,8 +2556,8 @@ def solve_with_forcing(
 
 
 @trace.traced("Resolving rivers and lakes", trace.HYDRO, user=True)
-def _glacier_air_at_opening(temperature, bed_air, depth, bed, level, ocean):
-    """Use the existing water temperature over open water during this step (#1485)."""
+def _glacier_air_at_opening(temperature, bed_air, depth, bed, level, ocean, neighbors):
+    """Keep the ocean melt proxy at an exposed ice front (#1485)."""
     from . import ice_sheet
 
     if bed_air is None:
@@ -2566,7 +2566,12 @@ def _glacier_air_at_opening(temperature, bed_air, depth, bed, level, ocean):
     # water. Legacy ice below the shelf limit calves in the march (#1451).
     grounded = ice_sheet.is_grounded(depth, bed, level, ocean)
     shelf = level - bed <= ice_sheet.MAX_GROUNDING_WATER_DEPTH_M
-    return np.where(~ocean | (grounded & shelf), bed_air, temperature)
+    # The march does not resolve frontal melt at the water line. Retain
+    # ocean forcing on the outermost marine row where the ice meets open
+    # water, but never let it warm the bed of an inland marine basin.
+    open_water = ocean & ~(grounded & shelf)
+    front = np.any(open_water[neighbors], axis=1)
+    return np.where(open_water | (ocean & front), temperature, bed_air)
 
 
 def compute_hydrology(
@@ -2719,7 +2724,7 @@ def compute_hydrology(
     deflection = collect_all_ice_load_deflection(plates_in_order)
     glacier_air = _glacier_air_at_opening(
         temperature_at_nodes, glacier_temperature_at_nodes, prev_glacier_depth,
-        elevation - deflection, world.sea_level_m, is_ocean,
+        elevation - deflection, world.sea_level_m, is_ocean, neighbor_idx,
     )
     snow_ground = ice_sheet.snow_fraction(glacier_air, seasonal_amplitude)
     ice_lapsed = ice_sheet.air_temperature_at_elevation(glacier_air, 0.0, np.clip(prev_glacier_depth, 0.0, None))

@@ -2782,5 +2782,14 @@ def test_only_grounded_marine_ice_uses_the_bed_air_correction():
     air = hydrology._glacier_air_at_opening(
         np.full(5, 8.), np.full(5, -12.), np.array([0., 0., 50., 300., 900.]),
         np.array([10., -100., -100., -100., -600.]), 0., np.array([False, True, True, True, True]),
+        np.array([[1], [2], [3], [0], [3]]),
     )
     np.testing.assert_array_equal(air, [-12., 8., 8., -12., 8.])
+
+
+def test_marine_facing_margin_keeps_ocean_ablation_without_warming_interior():
+    air = hydrology._glacier_air_at_opening(
+        np.full(3, 8.), np.full(3, -12.), np.array([0., 300., 300.]),
+        np.full(3, -100.), 0., np.ones(3, bool), np.array([[1], [0], [1]]),
+    )
+    np.testing.assert_array_equal(air, [8., 8., -12.])
