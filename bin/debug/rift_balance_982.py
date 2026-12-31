@@ -18,9 +18,8 @@ import subprocess
 import time
 from unittest.mock import patch
 
-import numpy as np
-
-from app import continental_ledger, merge_split, npz_save, persistence, slabs, world
+from app import merge_split, npz_save, persistence, world
+from optimize_rift_coast_982 import rift_observations
 from slab_scorer import PlateLifecycleTracker
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -45,7 +44,6 @@ def row_for(w, previous, discard, events, n_splits):
     s = w.stats_history[-1]
     rt = w.rift_runtime
     ids = {p.plate_id for p in w.plates}
-    ledger = w.continental_material_ledger
     tracker = PlateLifecycleTracker(w)
     tracker.observe_topology(w, events, w.elapsed_years / 1e6)
     radius = w.planet_radius_km * 1000
@@ -65,21 +63,8 @@ def row_for(w, previous, discard, events, n_splits):
         large=sum(a >= 0.25 for a in areas),
         top7=sum(areas[-7:]) / sum(areas),
         largest=areas[-1] / sum(areas),
-        growing=sum(bool(p.d_eps.any()) for p in rt.steps.values()),
-        strain_km2=sum(np.dot(p.areas, p.d_eps) for p in rt.steps.values()) / 1e6,
-        max_broken=max((p.broken_share for p in rt.steps.values()), default=0),
-        land=100 * s["land_fraction"],
         stale=bool(s["land_fraction_stale"]),
-        area=s["total_land_area_dedup_km2"],
-        craton_destroyed=s["craton_destroyed_km3"],
-        sea_level=w.sea_level_m,
-        discard_km3=(ledger["discarded_marine_sediment_m3"] - discard) / 1e9,
-        continental=abs(continental_ledger.balance_error_m3(w))
-        / ledger["initial_continental_m3"],
-        slab=abs(
-            slabs.ledger_residual(w.slab_ribbons, w.slab_inventory, w.slab_ledger)
-        ),
-        rift=max(rt.ledger_gap.values(), default=0),
+        **rift_observations(w, discard),
     )
 
 
