@@ -1958,6 +1958,34 @@ def _river_forcing(hydro: hydrology.HydrologyFields, n: int) -> tuple[np.ndarray
     return discharge_m3_s, breach_surge_accum
 
 
+# Sea floor below this depth counts as deep ocean in the erosion budget (#1488's threshold).
+DEEP_OCEAN_DEPTH_M = 1000.0
+
+
+def _zone_budget(
+    is_ocean_node: np.ndarray, elevation: np.ndarray, shoreline_m: float, area: np.ndarray, *,
+    removed_m: np.ndarray, substrate_removed_m: np.ndarray, settled_vol: np.ndarray,
+) -> dict[str, float]:
+    """One step's sediment volumes split land / sea floor, by the opening geometry. Gross
+    removal and deposition count a load each time it moves; the net terms are what actually
+    changed zones, so `ocean_net_gain_m3` is the land-to-sea flux comparable with river and
+    glacier sediment delivery on Earth."""
+    removed_vol = removed_m * area
+    land = ~is_ocean_node
+    deep = is_ocean_node & (elevation < shoreline_m - DEEP_OCEAN_DEPTH_M)
+    return {
+        "land_area_m2": float(area[land].sum()),
+        "land_removed_m3": float(removed_vol[land].sum()),
+        "land_substrate_removed_m3": float((substrate_removed_m * area)[land].sum()),
+        "land_deposited_m3": float(settled_vol[land].sum()),
+        "ocean_removed_m3": float(removed_vol[is_ocean_node].sum()),
+        "ocean_substrate_removed_m3": float((substrate_removed_m * area)[is_ocean_node].sum()),
+        "ocean_deposited_m3": float(settled_vol[is_ocean_node].sum()),
+        "ocean_net_gain_m3": float((settled_vol - removed_vol)[is_ocean_node].sum()),
+        "deep_ocean_net_gain_m3": float((settled_vol - removed_vol)[deep].sum()),
+    }
+
+
 @trace.traced("Eroding and depositing sediment", trace.SURFACE, user=True)
 def apply_erosion(
     world: "World",
@@ -2784,6 +2812,20 @@ def apply_erosion(
     )
     budget = {
         "removed_m3": removed_m3,
+        **_zone_budget(
+            is_ocean_node, elevation, shoreline_m, area,
+            removed_m=removed_m, substrate_removed_m=removed_m - cover_entrained,
+            settled_vol=settled[:, :-1][:, OVERFLOW_SEDIMENT].sum(axis=1),
+        ),
+        # Which process took the rock, after every cap (cover and substrate together).
+        **{
+            f"source_{name}_m3": float(np.sum(depth * area))
+            for name, depth in (
+                ("rain", rain * applied_scale), ("river", applied_river), ("weathering", applied_weathering),
+                ("landslide", applied_seismic), ("glacier", applied_glacier + carry.scour_m),
+                ("sea_side", sea_side_erosion), ("coastal_leveling", ground_off), ("flatten", flatten_removed),
+            )
+        },
         "glacial_erosion_m3": float(np.sum(applied_glacier * area)),
         "glacial_erosion_raw_m3": float(np.sum(raw_glacier * area)),
         "glacial_erosion_unapplied_m3": float(np.sum(np.clip(raw_glacier - applied_glacier, 0.0, None) * area)),
