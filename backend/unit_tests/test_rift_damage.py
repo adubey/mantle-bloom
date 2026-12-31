@@ -34,10 +34,30 @@ def _damage(world, name: str) -> np.ndarray:
 
 def test_the_default_split_method_never_runs_the_rift_lines(saved_world):
     world = persistence.load_world_bytes(saved_world)
-    assert world.split_method == "great_circle" and world.rift_line_params == {}
+    assert world.split_method == "great_circle"
     step_world(world, MYR)
     assert world.rift_runtime is None
     assert not _damage(world, "rift_strain").any() and not _damage(world, "rift_broken").any()
+
+
+def test_generated_world_steps_with_the_tuned_rift_controls_after_reload(saved_world):
+    world = persistence.load_world_bytes(saved_world)
+    world.split_method = "rift_lines"  # The viewer selects this on generation.
+    step_world(world, 10_000)
+    params = world.rift_runtime.params
+    assert params.k_cap == 0.21161216365579794
+    assert params.lam_grow == 0.16203175422503835
+    assert params.eps_dot0 == 9.071811619143638e-8
+    assert world.ocean_deposition_multiplier == world.coastal_leveling_multiplier == 1.0
+
+
+def test_existing_empty_rift_settings_keep_the_original_law(saved_world):
+    world = persistence.load_world_bytes(saved_world)
+    world.split_method = "rift_lines"
+    world.rift_line_params = {}
+    loaded = persistence.load_world_bytes(persistence.save_world_bytes(world))
+    params = rift_damage.runtime(loaded).params
+    assert (params.k_cap, params.lam_grow, params.eps_dot0) == (1.0, 0.3, 8e-8)
 
 
 def test_a_damage_pass_strains_a_line_on_each_pulled_plate_and_conserves_every_column(saved_world):

@@ -34,6 +34,19 @@ Over millions of years, plates can also join, split, or slide so far that one si
 
 Two plates that keep pushing and overlapping can join into one plate, and their tiles simply continue under the new shared motion. A plate under tension can do the opposite. It tears along its weakest line, a **rift**, and the two halves drift apart with new ocean floor growing between them. Rifts prefer thin, weak crust, which is why the thickness maps in [Lithosphere](lithosphere.md) predict where a future split is likely.
 
+New worlds in the viewer use rift lines. The rock can now start stretching
+under a smaller pull. The model scales the rock’s resistance by 0.2116
+and starts growth when the ratio of pull to resistance exceeds 0.1620.
+At twice that threshold, the reference strain rate is about 9.07 × 10⁻⁸
+per year. A growing rift still has to break enough of its length to split
+a plate. The age and size limits still apply.
+
+The [10,000-year step comparison](../../analysis/issue797/seed982386171-10k/README.md)
+showed growth on four large plates over 120,000 years. None split during
+that interval. The long-term effect on plate count remains uncertain.
+Loading an existing world keeps its saved settings, including the original
+rift law when its override list is empty.
+
 ## Filling the gaps
 
 Motion leaves messes behind: gaps where a plate pulled away, and doubled ground where one plate slid over another. The planet fixes these every step. Gaps are filled with new tiles carrying young crust. Swallowed tiles are removed and their stores handed on. The shell stays covered, with no holes and no tile counted twice for long.

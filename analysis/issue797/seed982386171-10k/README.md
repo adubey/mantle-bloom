@@ -4,7 +4,12 @@
 
 [Candidate settings](candidates.json) start rift growth on four of the six
 plates large enough to split. No plate split in 120,000 years. Use these
-settings for longer development runs. Production defaults stay unchanged.
+settings for longer development runs. Newly generated worlds now store
+the `candidate` rift settings. The viewer selects rift lines at generation.
+The raw Python generator still starts on great circles unless the caller
+selects rift lines. The shoreline multipliers already default to 1.
+Previously saved worlds retain their settings. The replays below used
+the original model at `804939c8` with explicit overrides.
 
 On the [original world](history.md), all strain in the 120 kyr baseline
 fell on plates too small to split. Plate 22 alone took 98.4% and crossed
@@ -110,7 +115,8 @@ as saved. Local sensitivity analysis outside RFC acceptance. Principles
   pp and the last 10 Myr have a 95th percentile absolute jump of 0.216 pp.
   Call differences below 0.06 pp unresolved. Check repeat spread on common
   prefixes. Require continental closure to 1e-10, slab and rift to 1e-9.
-  No default changes or held-out use. No claim of long-term balance.
+  The screen itself used no held-out data and made no default changes.
+  The subsequent generation change is separate from the screen.
 
 ## Gate implications
 
@@ -182,3 +188,22 @@ all four initial rows exactly. This only measures repeatability at this
 starting state. The solver logged lake depth-cap warnings and a HEALPix
 neighbor warning. No grid land row was stale. No causal assignment of the
 historical jumps was made.
+
+### Generation smoke check
+
+On the generation change, generate seed 982386171 with node density 1 and
+otherwise standard Python generation options. Set `split_method` to
+`rift_lines` as the viewer does. Fork the same exact opening save twice.
+Restore `rift_line_params = {}` on one copy and leave the other unchanged.
+Step each copy for 10,000 years with climate enabled.
+
+| First step of a new world | Original law | Generated settings |
+|---|---:|---:|
+| Plates accumulating strain, all sizes | 1 | 6 |
+| Area-integrated strain, all sizes (km²) | 26.35 | 1,265.28 |
+
+The new world is a different experiment from the 85.06 Myr replay.
+This large initial response verifies that the parameters reach the simulation
+and makes long-run checks for excessive fragmentation especially important.
+Neither the age nor the size requirement was relaxed. Both runs logged lake
+and glacier depth-cap warnings.
