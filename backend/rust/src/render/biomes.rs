@@ -1292,12 +1292,7 @@ pub fn sea_ice_annual_balance_scalar(
     let fraction = if perennial {
         1.0
     } else if seasonal {
-        let remaining = freezing_days / cold_days;
-        if winter_fraction == 1.0 {
-            remaining * ratio.min(1.0)
-        } else {
-            winter_fraction * remaining + (1.0 - winter_fraction) * ratio.min(1.0)
-        }
+        seasonal_duration(winter_fraction, freezing_days / cold_days, ratio, growth_m / bottom_loss_m)
     } else {
         0.0
     };
@@ -1404,8 +1399,20 @@ mod tests {
 }
 
 
+#[inline]
+fn seasonal_duration(winter: f64, remaining: f64, ratio: f64, basal_limit: f64) -> f64 {
+    (winter * remaining + (1.0 - winter) * ratio.min(1.0)).min(basal_limit)
+}
+
 #[cfg(test)]
 mod sea_ice_tests {
+    #[test]
+    fn almost_continuous_freezing_still_pays_basal_loss() {
+        for winter in [0.996, 1.0] {
+            assert_eq!(super::seasonal_duration(winter, 1., 0.45147, 0.45147), 0.45147);
+        }
+    }
+
     use super::sea_ice_annual_balance_scalar;
 
     #[test]

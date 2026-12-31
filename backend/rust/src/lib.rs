@@ -31,7 +31,7 @@ use pyo3::prelude::*;
 #[pymodule]
 fn mantle_bloom_rust(m: &Bound<'_, PyModule>) -> PyResult<()> {
     // Bump alongside app/_native.py for incompatible signature changes (#1354).
-    m.add("API_VERSION", 5)?;
+    m.add("API_VERSION", 6)?;
     m.add_function(wrap_pyfunction!(compute_threads::simulation_pool_threads, m)?)?;
     m.add_function(wrap_pyfunction!(lfpm::solve_lfpm_rs, m)?)?;
     m.add_class::<ocean::OceanSolver>()?;

@@ -557,17 +557,19 @@ def _finish_loaded_world(world: World, *, is_v5: bool) -> World:
     rebuild_climate = _settle_climate(world)
     _restore_incompatible_planet_climate_cache(world)
     _backfill_climate_forcing(world)
-    if not is_v5 and world.climate_cache is not None:
-        # Legacy pickles keep the prior step's climate snapshot. Refresh only the
-        # display classes so their saved SST cutoff is replaced by the D6 diagnosis (#1014).
+    fields = world.climate_cache
+    old_balance = getattr(getattr(fields, "forcing", None), "ice_age_depression_c", None) is None
+    if fields is not None and (not is_v5 or old_balance):
+        # Pickles and pre-#1485 v5 oceans retain classes computed with an older
+        # balance. Keep the saved fields, including rain and ocean history.
         from .hydroclimate import climate
 
-        fields = world.climate_cache
-        fields.biome_ids = climate.classify_surface_biomes(
+        refreshed = climate.classify_surface_biomes(
             world, fields.lat_deg, fields.elevation_m, fields.is_ocean,
             fields.air_temperature_c, fields.ocean_temperature_c, fields.precipitation_mm,
             forcing=climate.forcing_for_fields(world, fields),
         )
+        fields.biome_ids = np.where(fields.is_ocean, refreshed, fields.biome_ids) if is_v5 else refreshed
     if rebuild_climate:
         _rebuild_omitted_climate(world, is_v5=is_v5)
     if is_v5:

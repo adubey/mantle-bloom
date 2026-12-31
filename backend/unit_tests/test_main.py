@@ -1169,9 +1169,11 @@ def test_sample_at_uses_the_terrain_surface_type_when_the_coarse_coast_disagrees
         assert (sample["surface_climate"] in biomes.PELAGIC_NAMES) is is_ocean
 
 
-@pytest.mark.parametrize(("latitude", "state"), [(78.0, "perennial"), (66.0, "seasonal"), (40.0, "ice-free")])
+@pytest.mark.parametrize(("latitude", "state", "half_year"), [
+    (78., "perennial", True), (72., "seasonal", True), (66., "seasonal", False), (40., "ice-free", False),
+])
 @pytest.mark.usefixtures("climate_on")
-def test_sample_at_reports_sea_ice_and_preserves_the_underlying_climate(client, latitude, state):
+def test_sample_at_reports_sea_ice_and_preserves_the_underlying_climate(client, latitude, state, half_year):
     from app.world import World
 
     _default_session.world = World(seed=0)
@@ -1180,13 +1182,14 @@ def test_sample_at_reports_sea_ice_and_preserves_the_underlying_climate(client, 
     sample = response.json()
     assert sample["is_ocean"]
     assert sample["sea_ice_state"] == state
-    assert (sample["biome"] == "Polar Sea Ice") is (state != "ice-free")
+    assert (sample["biome"] == "Polar Sea Ice") is half_year
+    assert (sample["sea_ice_fraction"] >= .5) is half_year
     assert sample["surface_climate"] != "Polar Sea Ice"
     if state == "perennial":
         assert sample["sea_ice_fraction"] == 1.0
         assert sample["temperature_c"] < -1.8
     elif state == "seasonal":
-        assert 0.5 <= sample["sea_ice_fraction"] < 1.0
+        assert 0. < sample["sea_ice_fraction"] < 1.0
     else:
         assert sample["sea_ice_fraction"] == 0.0
 

@@ -68,4 +68,3 @@ def coast(world):
 
 if __name__ == "__main__":
     print(json.dumps(coast(persistence.load_world_bytes(Path(sys.argv[1]).read_bytes())), indent=2))
-

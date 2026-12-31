@@ -103,7 +103,8 @@ def annual_balance(
     ratio = growth_m / total_loss_m
     remaining = np.divide(freezing_days, cold_days, out=np.zeros_like(freezing_days), where=cold_days > 0)
     duration = winter_fraction * remaining + (1.0 - winter_fraction) * np.minimum(ratio, 1.0)
-    duration = np.where(winter_fraction == 1.0, duration * np.minimum(ratio, 1.), duration)
+    # Basal heat acts throughout the year, even when the thaw is very brief.
+    duration = np.minimum(duration, growth_m / bottom_loss_m)
     fraction = np.where(perennial, 1.0, np.where(seasonal, duration, 0.0))
     ramp = np.clip((ratio - PERENNIAL_COVER_LOW) / (PERENNIAL_COVER_HIGH - PERENNIAL_COVER_LOW), 0.0, 1.0)
     perennial_cover = np.where(freezes, ramp * ramp * (3.0 - 2.0 * ramp), 0.0)

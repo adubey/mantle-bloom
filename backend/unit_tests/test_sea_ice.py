@@ -401,3 +401,9 @@ def test_moderated_thaw_reserves_part_of_the_year_even_in_an_all_cold_air_cycle(
     forcing = replace(climate.ClimateForcing.from_world(world), ice_melt_gain=1.4)
     state = sea_ice.balance_at(world, np.array([76.]), np.array([-1.8]), np.array([True]), forcing=forcing)
     assert state.seasonal[0] and 0 < state.fraction[0] < 1
+
+
+def test_basal_loss_continuously_limits_almost_year_round_freezing():
+    state = sea_ice.annual_balance(np.array([-1.820001, -1.819999]), np.full(2, .02), np.ones(2, bool))
+    assert state.seasonal.all()
+    np.testing.assert_allclose(state.fraction, .45147, atol=5e-5)

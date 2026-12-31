@@ -1934,3 +1934,20 @@ def test_legacy_and_explicit_snapshot_cooling_round_trip():
             saved = loaded.climate_cache.forcing
             assert saved.ice_age_depression_c == value
             assert saved.cooling_c(loaded) == (8. if value is None else value)
+
+
+@pytest.mark.usefixtures("climate_on")
+def test_v5_reclassifies_legacy_ocean_without_resolving_climate():
+    from dataclasses import replace
+
+    world = World(seed=0)
+    fields = climate.compute_climate(world, height=12, width=24)
+    climate.publish_climate(world, fields)
+    expected = fields.biome_ids.copy()
+    fields.forcing = replace(fields.forcing, ice_age_depression_c=None)
+    fields.biome_ids[fields.is_ocean] = biomes.POLAR_SEA_ICE
+    assert np.any(expected != fields.biome_ids)
+    restored = persistence.load_world_bytes(persistence.save_world_bytes(world)).climate_cache
+    np.testing.assert_array_equal(restored.biome_ids, expected)
+    np.testing.assert_array_equal(restored.ocean_temperature_c, fields.ocean_temperature_c)
+    np.testing.assert_array_equal(restored.precipitation_mm, fields.precipitation_mm)
