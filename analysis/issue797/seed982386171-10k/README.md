@@ -1,0 +1,40 @@
+# Seed 982386171 at 85.06 Myr, 10,000 years per step
+
+## Pre-run plan
+
+Use only the requested v5 save, SHA-256
+`2826283850b1be9288c13eb7aaba49ab22454fd75c71e12410c1f24ed4114409`,
+on model `804939c838ead1c63100e9fac9718efa2446d899`. No prior seed enters
+the fit. Exact full steps, density 4, with climate, glaciers, Stage 3 slabs,
+ocean and glacier erosion 2, river deposition 1 and all other controls
+as saved. Local sensitivity analysis outside RFC acceptance. Principles
+3, 6, 9 and 10 require timestep, material, uncertainty and history checks.
+
+* Compare ocean settling and coastal leveling at (0.2, 0.2), (1, 1) and
+  each singly restored. Expect the marine discard entry to stop at ocean 1,
+  with increased exposed land of less than 0.1 percentage point (pp) at
+  first. Compare grid fraction and overlap-corrected area separately.
+* Fit capacity (0.15–1), growth threshold (0.1–0.3), reference strain
+  rate (8e-8–1.6e-7/yr), ocean settling (0.5–1) and leveling (0.2–1).
+  Use AskTellOptimizer seeded 982386171, three Latin hypercube draws and
+  two expected improvement proposals, each from the same bytes for four
+  steps. Expect more growing plates or about twice the accumulated strain.
+* Count splits and ID changes separately. Three upward versus twelve
+  downward net count changes over 85.06 Myr suggest no events in 120 kyr.
+  Use area-integrated incremental strain on plates eligible by age and
+  size as a leading indicator only. Minimize absolute log distance from
+  twice the saved eligible strain (a moderate sensitivity target, no assumed
+  linear mapping to births), plus RMS grid land error from the previous
+  31-sample mean / 0.2 pp, maximum jump / 0.25 pp, and discard / saved
+  discard. If saved eligible strain is zero, use a floor of 1 km² per
+  step and seek first activation. Report onset separately in this case.
+* Repeat saved, both 1 and winner with 12 full steps. Pair the winning
+  rift controls with ocean settling and leveling 1 if needed to isolate
+  rifting. Examine cycle averages, largest jump, onset, broken length,
+  craton loss and relative residuals. To advance to longer tests seek
+  1.25–4× eligible strain (or onset), no more than 0.06 pp extra RMS or
+  jump and zero new marine discard. The previous 31 samples have SD 0.054
+  pp and the last 10 Myr have a 95th percentile absolute jump of 0.216 pp.
+  Call differences below 0.06 pp unresolved. Check repeat spread on common
+  prefixes. Require continental closure to 1e-10, slab and rift to 1e-9.
+  No default changes or held-out use. No claim of long-term balance.
