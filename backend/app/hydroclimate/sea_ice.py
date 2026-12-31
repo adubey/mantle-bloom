@@ -47,9 +47,9 @@ def _forcing_year_length(forcing: "climate.ClimateForcing") -> float:
     return float(period)
 
 
-def growth_degree_days(cold_days, sst_c):
+def growth_degree_days(cold_days, sst_c, warm_days=COOLING_DAYS):
     """Cool the mixed layer once per freeze-up, before Stefan growth (#1485)."""
-    return np.maximum(cold_days - COOLING_DAYS * np.maximum(sst_c - SEAWATER_FREEZING_C, 0.0), 0.0)
+    return np.maximum(cold_days - np.minimum(warm_days, COOLING_DAYS) * np.maximum(sst_c - SEAWATER_FREEZING_C, 0.0), 0.0)
 
 
 def summer_offset(amplitude_c, equilibrium_gap_c, period):
@@ -73,8 +73,13 @@ def annual_balance(
         hydrology.seasonal_freezing_degrees(temperature_c, amplitude_c, SEAWATER_FREEZING_C),
         period,
     )
-    freezing_days = growth_degree_days(cold_days, sst_c)
     offset = summer_offset(amplitude_c, equilibrium_gap_c, period)
+    # Short orbits and continuously cold seas cannot recharge a full
+    # relaxation time's worth of heat between winters (#1485).
+    warm_days = 365.25 * period * hydrology.seasonal_fraction_above(
+        temperature_c + offset, amplitude_c + offset, SEAWATER_FREEZING_C,
+    )
+    freezing_days = growth_degree_days(cold_days, sst_c, warm_days)
     thawing_days = hydrology.degree_days_per_orbit(
         hydrology.seasonal_positive_degrees(temperature_c + offset, amplitude_c + offset, 0.0),
         period,

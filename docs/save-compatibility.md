@@ -140,7 +140,10 @@ recomputes it.
 
 **Cached biome classes.** On loading a legacy pickle, RFC 0015 D6 (#1014) classifies the
 saved climate fields again so the first Stats or cross-section readout uses the half-year
-sea-ice coverage rule. The cache still supplies the saved precipitation to the next step.
+sea-ice coverage rule. For a retained v5 climate predating #1485, only ocean classes
+are refreshed. SST, precipitation and moisture history remain available to the next step.
+New snapshots store `ClimateForcing.ice_age_depression_c` including explicit zero. A missing
+value defaults to `None` and uses the world's glacial phase.
 
 **Stranded-basin records.** Issue #1341 split `StrandedBasin` and `StrandedBasinTrack` into
 `app.hydroclimate.stranded_basin_tracking`, following the #1193 natural-module convention:
@@ -240,7 +243,7 @@ For non-default original RFC 0025 parameters, bootstrap ice seeded during genera
 folded into the conserved budget immediately, so its t=0 shoreline can differ slightly from a
 default Earth world whose first step performs that rebalance. Issue #1290 adds
 `ClimateForcing.year_length_earth_years` (default `None` sentinel on load) and scales
-`sea_ice.annual_balance` per orbit (growth ∝ √P, surface and bottom loss ∝ P), so saved
+`sea_ice.annual_balance` per orbit (Stefan growth follows the square root of residual freezing degree-days after open-water cooling), so saved
 worlds with `year_length_earth_years != 1.0` see updated sea-ice diagnosis. On load,
 `persistence._backfill_climate_forcing` populates the missing forcing field from the
 validated `world.year_length_earth_years` and refreshes `climate_cache.biome_ids` when

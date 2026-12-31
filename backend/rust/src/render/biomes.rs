@@ -1261,12 +1261,15 @@ pub fn sea_ice_annual_balance_scalar(
     let air = sea_level_air_c - ice_age_depression_c;
     let cold_days =
         days_per_orbit * seasonal_positive_degrees_scalar(SEAWATER_FREEZING_C - air, amplitude_c, 0.0);
-    let charge = COOLING_DAYS * (ocean_temperature_c - SEAWATER_FREEZING_C).max(0.0);
-    let freezing_days = (cold_days - charge).max(0.0);
     // Match sea_ice.summer_offset. The equilibrium gap excludes transport.
     let response = 1.0 / (std::f64::consts::TAU * COOLING_DAYS / days_per_orbit).hypot(1.0);
     let peak = std::f64::consts::FRAC_2_PI * response * (ocean_baseline_c - sea_level_air_c).max(0.0);
     let offset = 0.5 * amplitude_c.min(peak);
+    let warm_days = days_per_orbit * seasonal_fraction_above_scalar(
+        air + offset, amplitude_c + offset, SEAWATER_FREEZING_C,
+    );
+    let charge = COOLING_DAYS.min(warm_days) * (ocean_temperature_c - SEAWATER_FREEZING_C).max(0.0);
+    let freezing_days = (cold_days - charge).max(0.0);
     let thawing_days =
         days_per_orbit * seasonal_positive_degrees_scalar(air + offset, amplitude_c + offset, 0.0);
     let growth_m = (2.0 * ICE_THERMAL_CONDUCTIVITY_W_M_K * freezing_days * 86_400.0
@@ -1407,6 +1410,12 @@ fn seasonal_duration(winter: f64, remaining: f64, ratio: f64, basal_limit: f64) 
 #[cfg(test)]
 mod sea_ice_tests {
     #[test]
+    fn short_year_cannot_recharge_a_permanently_frozen_sea() {
+        let ice = sea_ice_annual_balance_scalar(4.2, 80., 23.5, 1., 1., 0.2, 1., 0.1, 0., true);
+        assert!(ice.perennial);
+    }
+
+    #[test]
     fn almost_continuous_freezing_still_pays_basal_loss() {
         for winter in [0.996, 1.0] {
             assert_eq!(super::seasonal_duration(winter, 1., 0.45147, 0.45147), 0.45147);
@@ -1423,7 +1432,7 @@ mod sea_ice_tests {
             (58., 0., 0.),
             (64., 0.39006257180068815, 0.),
             (66., 0.5268440250658489, 0.),
-            (68., 0.6691049806820555, 0.011598498444700789),
+            (68., 0.6816505958143457, 0.0163998947617093),
             (70., 1., 1.),
         ] {
             let ice = sea_ice_annual_balance_scalar(8., lat, 23.5, 1., 1., 1., 1., 1., 4., true);

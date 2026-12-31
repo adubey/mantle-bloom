@@ -25,7 +25,9 @@ It changes the appearance and biome of the ocean without moving water between
 stores. Each orbit supplies freezing degree-days from sea-level air with
 maritime seasons and the climate snapshot's ice-age cooling. Subtract the
 positive sea surface temperature excess above −1.8 °C times the ocean's
-120-day relaxation time once. Currents enter through that temperature.
+120-day relaxation time once, limited to the days the moderated cycle spends
+above seawater freezing. Water that never warms has no annual heat charge
+to pay. Currents enter through the sea surface temperature.
 Remaining degree-days drive Stefan growth, which scales with their square root.
 
 Summer over ice uses an approximation to the influence of nearby open water.

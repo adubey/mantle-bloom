@@ -44,7 +44,7 @@ def test_current_anomaly_shifts_the_perennial_edge(cooling):
         axial_tilt_deg=23.5, solar_multiplier=1.0,
         ice_age_period_years=1e6 if cooling else 0.0, elapsed_years=0.5e6,
     )
-    latitude = np.array([63.375 if cooling else 75.375])
+    latitude = np.array([63.375 if cooling else 75.125])
     heating = climate.compute_heating_index(latitude, world.axial_tilt_deg, world.solar_multiplier)
     baseline = climate.compute_ocean_temperature_baseline(heating, 1, 2) - climate.ice_age_cooling_c(world)
     fields = SimpleNamespace(
@@ -342,7 +342,7 @@ def test_open_water_cools_once_per_orbit_before_stefan_growth():
     wet = np.ones(3, bool)
     short = sea_ice.annual_balance(air, np.zeros(3), wet, sst_c=sst, year_length_earth_years=.75)
     long = sea_ice.annual_balance(air, np.zeros(3), wet, sst_c=sst, year_length_earth_years=1.5)
-    assert short.perennial.tolist() == [True, True, False]
+    assert short.perennial.tolist() == [True, True, True]
     assert long.perennial.tolist() == [True, True, True]
 
 
@@ -390,8 +390,8 @@ def test_native_balance_fixture_with_four_kelvin_depression():
     world = SimpleNamespace(axial_tilt_deg=23.5, solar_multiplier=1., ice_age_period_years=100., elapsed_years=25.)
     lat = np.array([58., 64., 66., 68., 70.])
     ice = sea_ice.balance_at(world, lat, np.full_like(lat, 8.), np.ones_like(lat, bool))
-    np.testing.assert_allclose(ice.fraction, [0., .39006257180068815, .5268440250658489, .6691049806820555, 1.])
-    np.testing.assert_allclose(ice.perennial_cover, [0., 0., 0., .011598498444700789, 1.])
+    np.testing.assert_allclose(ice.fraction, [0., .39006257180068815, .5268440250658489, .6816505958143457, 1.])
+    np.testing.assert_allclose(ice.perennial_cover, [0., 0., 0., .0163998947617093, 1.])
 
 
 def test_moderated_thaw_reserves_part_of_the_year_even_in_an_all_cold_air_cycle():
@@ -407,3 +407,14 @@ def test_basal_loss_continuously_limits_almost_year_round_freezing():
     state = sea_ice.annual_balance(np.array([-1.820001, -1.819999]), np.full(2, .02), np.ones(2, bool))
     assert state.seasonal.all()
     np.testing.assert_allclose(state.fraction, .45147, atol=5e-5)
+
+
+@pytest.mark.parametrize("period", [.1, .25])
+def test_short_year_never_recharges_heat_in_a_permanently_cold_sea(period):
+    w = SimpleNamespace(axial_tilt_deg=23.5, solar_multiplier=1., year_length_earth_years=period)
+    lat = np.array([80.])
+    heating = climate.compute_heating_index(lat, 23.5)
+    sst = climate.compute_ocean_temperature_baseline(heating, 1, 1)[:, 0]
+    assert sst[0] > 4.
+    assert sea_ice.balance_at(w, lat, sst, np.ones(1, bool)).perennial[0]
+    assert sea_ice.growth_degree_days(240., .2, 30.) == pytest.approx(180.)

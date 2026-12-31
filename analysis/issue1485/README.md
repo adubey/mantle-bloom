@@ -218,12 +218,15 @@ air cycle supplies little or no summer melt. The table compares median
 Stefan growth over wet cells with total summer and basal loss in metres,
 and the positive degree-days contributing to the surface part.
 
-| Latitude | Growth | Cooling only, thaw / loss | Maritime summer, thaw / loss |
+| Latitude | Growth, cooling only / maritime | Cooling only, thaw / loss | Maritime summer, thaw / loss |
 |---|---:|---:|---:|
-| 70.25°N | 1.477 | 80.6 / 0.909 | 520.6 / 4.748 |
-| 72.25°N | 1.721 | 6.1 / 0.259 | 377.1 / 3.496 |
-| 76.25°N | 2.136 | 0 / 0.206 | 166.6 / 1.659 |
+| 70.25°N | 1.568 / 1.477 | 80.6 / 0.909 | 520.6 / 4.748 |
+| 72.25°N | 1.865 / 1.721 | 6.1 / 0.259 | 377.1 / 3.496 |
+| 76.25°N | 2.382 / 2.185 | 0 / 0.206 | 166.6 / 1.659 |
 
+The cooling charge covers at most 120 days, limited by the days the
+moderated cycle spends above the seawater freezing point. This bounds
+recharging on short orbits and makes growth sensitive to summer warmth.
 The summer estimate uses the unadvected water–air equilibrium difference.
 Let G be the amplitude response of a 120-day first-order reservoir at the
 orbital frequency. Applying the mean positive half-wave (2/π) times G to
@@ -235,11 +238,11 @@ There is no independent held-out Earth in this study.
 
 | Peak weight | North perennial / half / any | South perennial / half / any |
 |---|---:|---:|
-| 0, cooling only | 11.87 / 12.68 / 14.18 | 9.32 / 11.21 / 17.42 |
+| 0, cooling only | 11.93 / 12.69 / 14.18 | 9.32 / 11.21 / 17.42 |
 | G² = 0.190 | 8.87 / 11.87 / 14.18 | 5.79 / 9.18 / 17.42 |
-| 2G/π = 0.278 | 6.77 / 11.44 / 14.18 | 4.11 / 8.50 / 17.42 |
-| G = 0.436 | 3.15 / 10.53 / 14.18 | 1.46 / 7.46 / 17.42 |
-| 0.5 | 1.40 / 10.12 / 14.18 | 0.44 / 7.01 / 17.42 |
+| 2G/π = 0.278 | 7.06 / 11.44 / 14.18 | 4.27 / 8.50 / 17.42 |
+| G = 0.436 | 3.15 / 10.53 / 14.18 | 1.47 / 7.46 / 17.42 |
+| 0.5 | 1.50 / 10.12 / 14.18 | 0.46 / 7.01 / 17.42 |
 
 Values are native million km² at the 100-year control settlement. Five of
 six meet the proposed ERA5 limits at 2G/π. The southern half-year area falls
