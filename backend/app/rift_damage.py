@@ -224,8 +224,9 @@ def prepare_plate(world, plate, p: RiftLineParams, years: float, eps=None, warm=
     forces, divergent = force_inputs(world, plate)
     areas = forces.areas_m2
     balanced = strength.balanced_tangent_force(points, areas, forces.total_n, radius_m)
-    tensor = p.k_cut * strength.cut_tensor(points, areas, balanced, spacing_m, radius_m)
-    sections = lines.section_profile(points, areas, balanced, p.k_cut, radius_m)
+    sweep = strength.cut_sweep(points, areas, balanced, spacing_m, radius_m)
+    tensor = p.k_cut * strength.cut_tensor(points, areas, balanced, spacing_m, radius_m, sweep)
+    sections = lines.section_profile(points, areas, balanced, p.k_cut, radius_m, sweep)
     heated = heat > 0.0
     # The plume's true remaining time, not capped at the step: the breakthrough test reads the line at t = years, and
     # capping would switch every plume off there, though the sub-steps saw it (PR #950 review). `advance_rift` only
