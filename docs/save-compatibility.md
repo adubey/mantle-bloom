@@ -143,7 +143,10 @@ saved climate fields again so the first Stats or cross-section readout uses the 
 sea-ice coverage rule. For a retained v5 climate predating #1485, only ocean classes
 are refreshed. Both paths exclude grounded marine glaciers from the Polar Sea Ice
 class using ice thickness and the bed before ice loading. The connectivity mask stays
-intact. SST, precipitation and moisture history remain available to the next step.
+intact. If a margin moved during the saved step, the stored ice depth and
+depression may be newer than the cached terrain and ocean mask. The refreshed
+class there can be wrong until climate runs again. SST, precipitation and
+moisture history remain available to the next step.
 New snapshots store `ClimateForcing.ice_age_depression_c` including explicit zero. A missing
 value defaults to `None` and uses the world's glacial phase.
 

@@ -62,10 +62,15 @@ default short-circuits to the existing Earth-calibrated behaviour.
   Generated worlds at default settings reconcile their seed ice on the first step.
   When a [surface raster accompanies the bed](../../bin/debug/build_earth_save.py),
   generation instead reconciles water at initialization. It uses measured
-  surface minus bed above 5 m, excluding columns that float and those on
-  connected ocean deeper than 500 m. It leaves bare terrain bare and retains
-  the supplied profile for initial drainage. Redistribution starts on the
-  first glacier solve after initialization.
+  surface minus bed above 5 m. The supplied bed already carries the ice.
+  After excluding floating columns, the builder estimates how far the bed
+  would rebound without the ice using the [usual load law](glaciers.md).
+  It records the depression so an unchanged load leaves the bed and air
+  temperature unchanged. It drops ice if the crust cannot support the
+  inferred height or connected water would still be deeper than 500 m
+  after rebound. Enclosed depressions can hold ice. The builder leaves
+  bare terrain bare and keeps the accepted profile for initial drainage.
+  Redistribution starts on the first glacier solve after initialization.
 - **Sunlight** (`solar_multiplier` amount, `star_temperature_k` colour): amount scales the
   calibrated baseline by the fourth root in Kelvin; star temperature sets a full-spectrum blackbody
   colour swatch, a global spectral gain and a snow/ice melt contrast applied consistently to all

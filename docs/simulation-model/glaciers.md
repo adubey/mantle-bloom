@@ -56,7 +56,10 @@ can warm a dry cell even when grounded ice covers its wet neighbors.
 The model corrects from the sampled height to the actual bed
 at 7.5 °C per kilometre, then accounts for the change in bed deflection
 and the thickness of the ice. Lakes have a separate correction to their
-water surface. [Sea ice](oceans.md) has its own balance.
+water surface. On bare ground the rain and snow split uses the corrected
+air temperature. Evaporation and river losses still use the climate
+cell's temperature. This can matter on steep terrain.
+[Sea ice](oceans.md) has its own balance.
 
 At a marine ice front, water can melt the exposed face. The model has
 no separate calculation for that face. It estimates the effect by mixing
