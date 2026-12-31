@@ -16,7 +16,7 @@ def test_annual_sea_ice_balance_and_half_year_threshold():
 
     assert ice.seasonal.tolist() == [False, True, True, True, False, False]
     assert ice.perennial.tolist() == [False, False, False, False, True, False]
-    assert ice.fraction[[0, 2, 4, 5]].tolist() == pytest.approx([0.0, 0.5666373434, 1.0, 0.0])
+    assert ice.fraction[[0, 2, 4, 5]].tolist() == pytest.approx([0.0, 0.5619587378, 1.0, 0.0])
     assert (ice.fraction >= sea_ice.POLAR_SEA_ICE_FRACTION).tolist() == [False, False, True, True, True, False]
 
 
@@ -201,7 +201,10 @@ def test_annual_balance_p1_parity_and_invalid_year_length():
     ref_seasonal = ref_freezes & ~ref_perennial
     ref_winter = hydrology.seasonal_fraction_above(-temperature, amplitude, -sea_ice.SEAWATER_FREEZING_C)
     ref_ratio = ref_growth / ref_total
-    duration = ref_winter + (1 - ref_winter) * np.minimum(ref_ratio, 1.)
+    warm = 1 - ref_winter
+    after_winter = np.maximum(0., ref_growth - ref_bottom * ref_winter)
+    share = np.divide(after_winter, ref_surface + ref_bottom * warm, out=np.zeros_like(warm), where=warm > 0)
+    duration = np.minimum(ref_winter, ref_growth / ref_bottom) + warm * np.minimum(share, 1.)
     ref_fraction = np.where(ref_perennial, 1.0, np.where(ref_seasonal, duration, 0.0))
     ref_ramp = np.clip((ref_ratio - sea_ice.PERENNIAL_COVER_LOW) / (sea_ice.PERENNIAL_COVER_HIGH - sea_ice.PERENNIAL_COVER_LOW), 0.0, 1.0)
     ref_cover = np.where(ref_freezes, ref_ramp * ref_ramp * (3.0 - 2.0 * ref_ramp), 0.0)
@@ -390,7 +393,7 @@ def test_native_balance_fixture_with_four_kelvin_depression():
     world = SimpleNamespace(axial_tilt_deg=23.5, solar_multiplier=1., ice_age_period_years=100., elapsed_years=25.)
     lat = np.array([58., 64., 66., 68., 70.])
     ice = sea_ice.balance_at(world, lat, np.full_like(lat, 8.), np.ones_like(lat, bool))
-    np.testing.assert_allclose(ice.fraction, [0., .39006257180068815, .5268440250658489, .6816505958143457, 1.])
+    np.testing.assert_allclose(ice.fraction, [0., .3875922544417839, .5243116346405629, .681978794636468, 1.])
     np.testing.assert_allclose(ice.perennial_cover, [0., 0., 0., .0163998947617093, 1.])
 
 
@@ -418,3 +421,13 @@ def test_short_year_never_recharges_heat_in_a_permanently_cold_sea(period):
     assert sst[0] > 4.
     assert sea_ice.balance_at(w, lat, sst, np.ones(1, bool)).perennial[0]
     assert sea_ice.growth_degree_days(240., .2, 30.) == pytest.approx(180.)
+
+
+def test_delayed_freeze_with_no_surface_thaw_pays_exactly_the_basal_loss():
+    world = SimpleNamespace(axial_tilt_deg=2., solar_multiplier=1., year_length_earth_years=10.)
+    lat = np.array([64.25])
+    sst = climate.compute_ocean_temperature_baseline(climate.compute_heating_index(lat, 2.), 1, 1)[:, 0]
+    state = sea_ice.balance_at(world, lat, sst, np.ones(1, bool))
+    # Growth 1.06754 m, 2.06072 m basal loss per orbit, summer stays below zero.
+    assert state.fraction[0] == pytest.approx(.51804, abs=5e-6)
+    assert state.seasonal[0] and state.fraction[0] >= sea_ice.POLAR_SEA_ICE_FRACTION

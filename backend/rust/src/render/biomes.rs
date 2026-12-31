@@ -1295,7 +1295,7 @@ pub fn sea_ice_annual_balance_scalar(
     let fraction = if perennial {
         1.0
     } else if seasonal {
-        seasonal_duration(winter_fraction, freezing_days / cold_days, ratio, growth_m / bottom_loss_m)
+        seasonal_duration(winter_fraction, freezing_days / cold_days, growth_m, bottom_loss_m, surface_loss_m)
     } else {
         0.0
     };
@@ -1403,8 +1403,16 @@ mod tests {
 
 
 #[inline]
-fn seasonal_duration(winter: f64, remaining: f64, ratio: f64, basal_limit: f64) -> f64 {
-    (winter * remaining + (1.0 - winter) * ratio.min(1.0)).min(basal_limit)
+fn seasonal_duration(winter: f64, remaining: f64, growth: f64, basal: f64, surface: f64) -> f64 {
+    let frozen = (winter * remaining).min(growth / basal);
+    let warm = 1.0 - winter;
+    let residual = (growth - frozen * basal).max(0.0);
+    let warm_loss = surface + warm * basal;
+    if warm_loss > 0.0 {
+        frozen + warm * (residual / warm_loss).min(1.0)
+    } else {
+        frozen
+    }
 }
 
 #[cfg(test)]
@@ -1418,11 +1426,20 @@ mod sea_ice_tests {
     #[test]
     fn almost_continuous_freezing_still_pays_basal_loss() {
         for winter in [0.996, 1.0] {
-            assert_eq!(super::seasonal_duration(winter, 1., 0.45147, 0.45147), 0.45147);
+            assert_eq!(super::seasonal_duration(winter, 1., 0.45147, 1., 0.), 0.45147);
         }
     }
 
     use super::sea_ice_annual_balance_scalar;
+
+    #[test]
+    fn delayed_freeze_with_no_surface_thaw() {
+        let ice = sea_ice_annual_balance_scalar(
+            11.030480964518137, 64.25, 2., 1., 1., 1.1166390612088835, 1., 10., 0., true,
+        );
+        assert!((ice.fraction - 0.5180412441135105).abs() < 1e-10);
+        assert!(!ice.perennial && ice.fraction >= 0.5);
+    }
 
     #[test]
     fn python_balance_with_four_kelvin_depression() {
@@ -1430,9 +1447,9 @@ mod sea_ice_tests {
         // fractional edge with nonzero storage and summer moderation (#1485).
         for (lat, fraction, cover) in [
             (58., 0., 0.),
-            (64., 0.39006257180068815, 0.),
-            (66., 0.5268440250658489, 0.),
-            (68., 0.6816505958143457, 0.0163998947617093),
+            (64., 0.3875922544417839, 0.),
+            (66., 0.5243116346405629, 0.),
+            (68., 0.681978794636468, 0.0163998947617093),
             (70., 1., 1.),
         ] {
             let ice = sea_ice_annual_balance_scalar(8., lat, 23.5, 1., 1., 1., 1., 1., 4., true);

@@ -107,9 +107,14 @@ def annual_balance(
     # the rest of the orbit use a uniform loss rate to estimate melt-out.
     ratio = growth_m / total_loss_m
     remaining = np.divide(freezing_days, cold_days, out=np.zeros_like(freezing_days), where=cold_days > 0)
-    duration = winter_fraction * remaining + (1.0 - winter_fraction) * np.minimum(ratio, 1.0)
-    # Basal heat acts throughout the year, even when the thaw is very brief.
-    duration = np.minimum(duration, growth_m / bottom_loss_m)
+    # Pay basal heat only during ice cover. Spread the surface loss over
+    # the rest of the orbit, alongside the continuing basal flux (#1485).
+    frozen = np.minimum(winter_fraction * remaining, growth_m / bottom_loss_m)
+    warm = 1.0 - winter_fraction
+    residual = np.maximum(growth_m - frozen * bottom_loss_m, 0.)
+    warm_loss = surface_loss_m + warm * bottom_loss_m
+    share = np.divide(residual, warm_loss, out=np.zeros_like(residual), where=warm_loss > 0)
+    duration = frozen + warm * np.minimum(share, 1.)
     fraction = np.where(perennial, 1.0, np.where(seasonal, duration, 0.0))
     ramp = np.clip((ratio - PERENNIAL_COVER_LOW) / (PERENNIAL_COVER_HIGH - PERENNIAL_COVER_LOW), 0.0, 1.0)
     perennial_cover = np.where(freezes, ramp * ramp * (3.0 - 2.0 * ramp), 0.0)
@@ -179,7 +184,7 @@ def balance_at(
         equilibrium_gap_c=ocean_baseline_c - sea_level_air_c,
         year_length_earth_years=_forcing_year_length(forcing),
     )
-    # Retain the transported surface diagnostic for biome colour only. The
+    # Display the transported surface proxy on maps and in the inspector. The
     # growth and melt budget above sees transport solely through SST.
     diagnostic = ocean_temperature_c + (sea_level_air_c - ocean_baseline_c)
     return SeaIce(diagnostic, state.perennial, state.seasonal, state.fraction, state.perennial_cover)
