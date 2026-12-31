@@ -28,6 +28,8 @@ The model hands everything to the maps. Each map view reads the same saved momen
 
 Each job is done once and shared. River flow is worked out once per step, and rivers, lakes, and erosion all use that same answer. If each layer worked out its own flow, they could disagree and water could appear or vanish between them.
 
+A river can drop some of its sediment in every cell it crosses. Splitting one cell into four gives it four chances to drop sediment over the same distance. The [worked examples for time and distance](../design-principles.md#2-account-for-what-a-step-or-cell-cannot-resolve) show how to check what reaches the outlet.
+
 Stores ride with the plates. Water depth, ice depth, and river channels are written on plate tiles, so they travel as plates drift. A brand-new tile starts empty, because new ground has no past to inherit.
 
 The word ocean means the same thing everywhere. Climate does not guess which low ground is sea. It asks the water layer, which knows which water joins the world ocean. A cut-off bowl stays a lake on every map at once.

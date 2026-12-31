@@ -89,7 +89,7 @@ development worlds it made no split in 60 Myr and nibbled at plate edges
 
 **Design principles:** the great-circle cut and the instantaneous graph cut are geometry
 shortcuts that do not let rifting follow its own physics (principle 8). The graph cut's runtime
-conflicts with principle 2. This proposal keeps extension, weakening and thinning in physical
+conflicts with principle 11. This proposal keeps extension, weakening and thinning in physical
 units (principles 4 and 5) and judges the result on multiple seeds and visible maps
 (principle 9).
 
@@ -1145,7 +1145,7 @@ optimization has been demonstrated, so the candidate method's ability to meet th
 remains unknown.
 
 The inverse weighting conflicts with principle 8 because it steers the partition away from
-the weak paths the breakup process is intended to use. The solve cost raises principle 2's
+the weak paths the breakup process is intended to use. The solve cost raises principle 11's
 runtime constraint, and principle 9 requires controlled evidence before calling G3 failed or
 passed.
 

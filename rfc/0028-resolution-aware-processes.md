@@ -1,6 +1,7 @@
 # RFC 0028 — Account for what a step or cell cannot resolve
 
-- **Status** Draft
+- **Status** Accepted (owner confirmed 2026-12-30)
+- **Tracking issue** [#1480](https://github.com/adubey/mantle-bloom/issues/1480)
 - **Date** 2026-12-30
 - **Related issues** [#1471, landslides](https://github.com/adubey/mantle-bloom/issues/1471),
   [#969, rift lines](https://github.com/adubey/mantle-bloom/issues/969),
@@ -25,11 +26,11 @@ a longer step can hide a whole event. We call the choice of steps and cells
 cell, such as a river sweeping back and forth across a valley. Even a calculation
 that converges perfectly can leave out that work.
 
-**Decision requested.** Adopt the following as a new major principle and try it
-on two small, independent examples. Keep each model change with the process that
-owns it. The draft leaves the current principles, parameters and saves unchanged.
+**Decision.** Adopt [principle 2](../docs/design-principles.md#2-account-for-what-a-step-or-cell-cannot-resolve)
+and test it on two small, independent examples. Keep each model change with
+the process that owns it. This phase leaves production parameters and saves unchanged.
 
-### Proposed principle 11 — Account for what a step or cell cannot resolve
+### Principle 2 — Account for what a step or cell cannot resolve
 
 > Say what the process should accomplish over a physical interval and area. Identify
 > what happens between updates or inside a cell that could change that outcome.
@@ -43,10 +44,10 @@ owns it. The draft leaves the current principles, parameters and saves unchanged
 > the approximation stops being useful.
 
 [Principles 3, 4 and 5](../docs/design-principles.md) already ask us to aggregate
-fast processes, respect cell area and keep units consistent. Principle 11 adds a
+fast processes, respect cell area and keep units consistent. Principle 2 adds a
 question at the point of implementation. **If we split this interval or cell in
 two, what gets applied twice, what disappears, and which coefficient has to change?**
-Principles 2, 6 and 9 still govern cost, budgets and evidence. A test with a fixed
+Principles 11, 6 and 9 still govern cost, budgets and evidence. A test with a fixed
 forcing history can demand much closer agreement than a pair of planets whose
 plate boundaries have diverged.
 
@@ -64,19 +65,20 @@ controls and provenance. A seed alone cannot recreate a mature world.
 
 ### A reproducible spatial example
 
-At `9b919ff1`, [erosion](../backend/app/hydroclimate/erosion.py) uses
+At `28cc5178`, [erosion](../backend/app/hydroclimate/erosion.py) uses
 `DEPOSITION_FRACTION = 0.15` at multiplier 1 on qualifying slow, high-flow
 nodes. The [router](../backend/rust/src/hydrology.rs) removes that fraction
 from what reaches each node. With no other losses the exported fraction is
 `(1 − 0.15)^n` for n qualifying nodes. The table reports direct calls to the routing kernel
 with 100 m³ at the head of a descending chain ending at one ocean node.
 
-| Equal segments in one reach | Settled (m³) | Exported (m³) | Exported with the distance calculation below (m³) |
+| Segments in one reach | Settled (m³) | Exported (m³) | Exported with the distance calculation below (m³) |
 |---:|---:|---:|---:|
 | 1 | 15.000 | 85.000 | 85.000 |
 | 2 | 27.750 | 72.250 | 85.000 |
 | 4 | 47.799 | 52.201 | 85.000 |
 | 8 | 72.751 | 27.249 | 85.000 |
+| 2 (25/75) | 27.750 | 72.250 | 85.000 |
 
 Reproduce from the repository root with the Rust extension built.
 
@@ -86,14 +88,15 @@ import numpy as np
 from app.hydroclimate import erosion, hydrology_routing as routing
 
 p = erosion.DEPOSITION_FRACTION
-for n in (1, 2, 4, 8):
+for lengths in [[1/n] * n for n in (1, 2, 4, 8)] + [[0.25, 0.75]]:
+    n = len(lengths)
     ocean = np.arange(n + 1) == n
     source = np.zeros(n + 1)
     source[0] = 100.
     chain = (np.arange(n, -1, -1, dtype=float), ocean, np.r_[np.arange(1, n + 1), -1], source)
-    for f in (p, -np.expm1(np.log1p(-p) / n)):
-        r = routing.route_downstream(*chain, retain_fraction=np.where(ocean, 0., f))
-        print(n, f, r.retained.sum(), r.ocean_export.sum(), r.residual)
+    for f in (np.full(n, p), -np.expm1(np.log1p(-p) * np.array(lengths))):
+        r = routing.route_downstream(*chain, retain_fraction=np.r_[f, 0.])
+        print(lengths, r.retained.sum(), r.ocean_export.sum(), r.residual)
 PY
 ```
 
@@ -154,8 +157,9 @@ giving `1 − (1 − 0.3935)² ≈ 0.6321`. Halving 0.6321 would give only 0.532
 in total. If a process has a known reference fraction p over an interval h,
 `p(Δt) = −expm1(log1p(−p) × Δt/h)` works **only** for this constant fractional
 decay law. The reach example uses the same derivation in distance, with
-`ℓ/h = 1/n` where h is now a reference length. No physical length can be inferred
-from the current 0.15 alone. The diagnostic fixes a whole reach by construction.
+`ℓ/h = 1/n` for equal segments and 0.25 and 0.75 for the unequal pair,
+where h is the reach length. No physical length can be inferred from the current
+0.15 alone. The diagnostic fixes a whole reach by construction.
 
 Use positive scales, nonnegative durations and lengths. Zero exposure gives
 zero effect. Handle p = 0 and p = 1 explicitly before taking logs. Bound final
@@ -329,7 +333,7 @@ proposal. A smoother river drawing would not test these outcomes.
 
 ### Phase 1: Minimum Viable Solution (MVS)
 
-Adopt principle 11 in the design guide and add its split-in-two question to
+Adopt principle 2 in the design guide and add its split-in-two question to
 the simulation change guidance. Publish two worked checks, one in time and
 one in space. Use the existing landslide issue for the first real model fix.
 It and the rift investigation can proceed independently of this RFC. The new
@@ -380,7 +384,7 @@ no held-out worlds.
 
 | Work | Location and scope |
 |---|---|
-| After acceptance | Add principle 11 before “Issue and change descriptions” in [the guide](../docs/design-principles.md). Include the split question there. Cross-link the worked examples from [interfaces](../docs/simulation-model/interfaces.md). |
+| After acceptance | Place principle 2 ahead of the time and area guidance in [the guide](../docs/design-principles.md). Include the split question in “Issue and change descriptions”. Cross-link the worked examples from [interfaces](../docs/simulation-model/interfaces.md). |
 | Spatial check | New small case in [test_hydrology_routing.py](../backend/unit_tests/test_hydrology_routing.py) exercising `route_downstream` and `route_downstream_rs` through the existing wrapper. The fixture supplies segment lengths. No new production helper. |
 | Existing issue work | [test_erosion.py](../backend/unit_tests/test_erosion.py) for `apply_erosion`, [test_rift_damage.py](../backend/unit_tests/test_rift_damage.py) for damage and [test_rift_lines.py](../backend/unit_tests/test_rift_lines.py) for propagation. Changes stay on their own branches. |
 | Possible diagnostics | Extend [ocean_spinup_length.py](../bin/debug/ocean_spinup_length.py) and [ocean_full_solve_length.py](../bin/debug/ocean_full_solve_length.py) for the ocean comparison. Use [test_ocean_reuse.py](../backend/unit_tests/test_ocean_reuse.py) for refresh cases. A valley fixture would be new. |
@@ -407,12 +411,33 @@ peak memory, save growth and load behavior before approval.
   exact. Use independent observations to validate the rate and the spatial
   distribution before extending the measured range.
 
+## G0 results
+
+Both checks passed at `28cc5178`. The fixed fractions conserve volume but
+transfer too much when applied repeatedly. Recomputing the fractions for
+each interval or segment preserves the intended transfer.
+
+| Metric (m³) | Control (fixed fraction @ 28cc5178) | Experiment (scaled fraction @ 28cc5178) | Δ | Variability / Noise | Gate / Target | Status |
+|---|---:|---:|---:|---|---|---|
+| Transferred in two half steps | 86.46647168 | 63.21205588 | −23.25441579 | Deterministic | Control error > 1, scaled error ≤ 10⁻¹⁰ | PASS |
+| Export from four segments | 52.200625 | 85 | +32.799375 | Deterministic | Control drops > 30 from one segment, scaled error ≤ 10⁻¹⁰ | PASS |
+| Largest absolute routing residual | 0 | 1.42 × 10⁻¹⁴ | +1.42 × 10⁻¹⁴ | Roundoff | ≤ 10⁻¹⁰ | PASS |
+
+For each G0 schedule, start with 100 m³ and sum the transfers from the remaining
+volume using `-expm1(-Δt/τ)` for each step. All four totals differed from the
+analytic transfer by less than 10⁻¹⁴ m³. The [routing calculation](#a-reproducible-spatial-example)
+above gave 85 m³ within 2 × 10⁻¹⁴ m³ for all five distance partitions.
+These checks prescribe the forcing and destinations. G1 still needs to verify
+tagged material and unequal receiving areas.
+
+G0 passed on iteration 1 of 3.
+
 ## Acceptance criteria
 
-- [ ] **G0, time.** All four schedules transfer 63.21205588 m³ to the precision
+- [x] **G0, time.** All four schedules transfer 63.21205588 m³ to the precision
       shown and agree with the unrounded analytic value to 10⁻¹⁰ m³. The repeated
       full-step control misses by more than 1 m³ on two half steps.
-- [ ] **G0, space.** At fixed fraction the 1-to-4 segment export gap exceeds
+- [x] **G0, space.** At fixed fraction the 1-to-4 segment export gap exceeds
       30 m³. With distance weighting every partition exports 85 m³ within
       10⁻¹⁰ m³. Both cases close within 10⁻¹⁰ m³. This is a manufactured
       comparison, independent of a world timestep.
@@ -420,7 +445,7 @@ peak memory, save growth and load behavior before approval.
       startup. Ordinary runs export 34 of the 40 tagged m³. Gross and tagged
       volumes close separately to 10⁻¹⁰ m³. No negative deposit, tagged amount
       above its parent or double-counted terminal volume. Limiting cases pass.
-- [ ] The guide contains the principle, the split question, both examples and
+- [x] The guide contains the principle, the split question, both examples and
       the distinction between controlled and coupled comparisons. Production
       paths, defaults and save schema are unchanged. No new runtime or load
       path needs a replay in this phase.

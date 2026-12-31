@@ -17,18 +17,38 @@ behavior the model is meant to capture and keeps updates affordable. Record the 
 and its limits; add detail when evidence shows the simplified mechanism changes the result of
 interest.
 
-## 2. Keep the planet moving at a useful pace
+## 2. Account for what a step or cell cannot resolve
 
-Users should see meaningful change after a reasonably quick update. Prefer bounded,
-vectorized or compiled work over per-node searches and repeated passes over the same graph.
-Share expensive calculations when their inputs have not changed. Measure runtime when a
-change adds a solve or pass, and keep the cost in view alongside the geological result.
+Say what a process should accomplish over a physical interval and area. Identify what
+happens between updates or inside a cell that could change the result. An ocean current
+can adjust many times while a plate barely moves. A meandering river can cut banks and
+build bars while the cell's mean height stays the same.
 
-This is a product constraint on model design, not a reason to skip important feedback. Issue
-[#297](https://github.com/adubey/mantle-bloom/issues/297) asks for a timestep-integrated
-landscape solve while avoiding a path search for every sediment source; issue
-[#355](https://github.com/adubey/mantle-bloom/issues/355) identifies duplicate routing as
-both a performance cost and a source of inconsistent water behavior.
+Keep physical rates fixed when their meaning is unchanged. Derive the effect of each
+update from the process's timescale, the time elapsed, the distance or area covered,
+and the material available. If a correction for unresolved behavior depends on the step
+or cell size, document how it varies and the measured range where it works.
+
+Change the step length and cell size separately. Hold the inputs and geometry fixed and
+check both the cumulative transfer and where it ends up. In coupled worlds, the transfer
+itself can change the next slope or current. Measure how far the outcomes diverge and
+say where the approximation stops being useful.
+
+**Split the time.** A reservoir starts with 100 m³ and drains at a rate proportional to
+what remains. With a time constant τ of 1 Myr, each step transfers a fraction
+`1 − exp(−Δt/τ)` of the remaining water. One 1 Myr step transfers 63.21 m³. Two half steps
+each transfer 39.35% of what remains and deliver the same total. Reusing 63.21% twice
+would transfer 86.47 m³.
+
+**Split the reach.** Suppose a uniform river reach of length h retains 15% of 100 m³ of
+sediment. The outlet receives 85 m³. Retaining 15% in each of four cells would leave
+only 52.20 m³ at the outlet, even though every grain is accounted for. For this example,
+a segment of length ℓ retains `1 − 0.85^(ℓ/h)` of its incoming load. Even unequal
+segments then deliver 85 m³ to the outlet.
+
+[RFC 0028](../rfc/0028-resolution-aware-processes.md) gives the assumptions behind these
+examples. The [plume tests](../backend/unit_tests/test_plumes.py) show how to check
+event arrivals and material delivery across different step lengths.
 
 ## 3. Model fast processes in aggregate over long steps
 
@@ -149,7 +169,27 @@ Use multiple seeds and inspect trajectories, not only endpoints. Track whether l
 cratons, crustal thickness, water, ice, and plate topology remain plausible over time, and
 distinguish intended planetary evolution from numerical drift.
 
+<a id="2-keep-the-planet-moving-at-a-useful-pace"></a>
+
+## 11. Keep the planet moving at a useful pace
+
+Users should see meaningful change after a reasonably quick update. Prefer bounded,
+vectorized or compiled work over per-node searches and repeated passes over the same graph.
+Share expensive calculations when their inputs have not changed. Measure runtime when a
+change adds a solve or pass, and keep the cost in view alongside the geological result.
+
+This is a product constraint on model design, not a reason to skip important feedback. Issue
+[#297](https://github.com/adubey/mantle-bloom/issues/297) asks for a timestep-integrated
+landscape solve while avoiding a path search for every sediment source; issue
+[#355](https://github.com/adubey/mantle-bloom/issues/355) identifies duplicate routing as
+both a performance cost and a source of inconsistent water behavior.
+
+*Issues and reports written before RFC 0028 refer to this principle as number 2.*
+
 ## Issue and change descriptions
+
+**If we split this interval or cell in two, what gets applied twice, what disappears,
+and which coefficient has to change?**
 
 For a simulation bug or proposed model change, name the governing principle and the current
 behavior that violates it. State the observable invariant or metric that will show the issue
