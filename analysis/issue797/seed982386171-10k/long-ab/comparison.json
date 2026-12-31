@@ -1,0 +1,466 @@
+{
+  "input_sha256": "2826283850b1be9288c13eb7aaba49ab22454fd75c71e12410c1f24ed4114409",
+  "steps": 2000,
+  "years_per_step": 10000,
+  "control": {
+    "model": "804939c8",
+    "end_sha256": "bc705868e0dd9f987b4a3f0ac837d799c8cf981512755eba04d724fddc63462d",
+    "repeat_differences": [],
+    "seconds": 15109.831078586052,
+    "peak_rss": 2106736640,
+    "restarts": 0,
+    "plates": {
+      "splits": 0,
+      "fragments": 2,
+      "merged": 0,
+      "negligible": 4,
+      "subducted": 0,
+      "births": 2,
+      "deaths": 4,
+      "turnover": 6,
+      "net": -2,
+      "minimum": 10,
+      "maximum": 13,
+      "end": 10,
+      "checkpoints": [
+        12,
+        12,
+        12,
+        12,
+        13,
+        13,
+        13,
+        13,
+        13,
+        13,
+        12,
+        12,
+        11,
+        11,
+        11,
+        11,
+        11,
+        11,
+        11,
+        10
+      ],
+      "status": "FAIL",
+      "events": [
+        {
+          "year": 89560000.0,
+          "plates": 13,
+          "gains": [
+            24
+          ],
+          "losses": [],
+          "events": [
+            "Plate 6 fragmented into disconnected landmasses; spawned plate(s) 24."
+          ]
+        },
+        {
+          "year": 95770000.0,
+          "plates": 12,
+          "gains": [],
+          "losses": [
+            18
+          ],
+          "events": [
+            "Plate 18 (oceanic) had no land left and disappeared.",
+            "Plate 18's last crust accreted onto plate 4."
+          ]
+        },
+        {
+          "year": 97240000.0,
+          "plates": 11,
+          "gains": [],
+          "losses": [
+            23
+          ],
+          "events": [
+            "Plate 23 (oceanic) had no land left and disappeared.",
+            "Plate 23's last crust accreted onto plate 6."
+          ]
+        },
+        {
+          "year": 98080000.0,
+          "plates": 12,
+          "gains": [
+            25
+          ],
+          "losses": [],
+          "events": [
+            "Plate 3 fragmented into disconnected landmasses; spawned plate(s) 25."
+          ]
+        },
+        {
+          "year": 98570000.0,
+          "plates": 11,
+          "gains": [],
+          "losses": [
+            24
+          ],
+          "events": [
+            "Plate 24 (oceanic) had no land left and disappeared.",
+            "Plate 24's last crust accreted onto plate 0."
+          ]
+        },
+        {
+          "year": 104800000.0,
+          "plates": 10,
+          "gains": [],
+          "losses": [
+            22
+          ],
+          "events": [
+            "Plate 22 (oceanic) had no land left and disappeared.",
+            "Plate 22's last crust accreted onto plate 6."
+          ]
+        }
+      ]
+    },
+    "sea_level_change_m": 133.0341649686825,
+    "area_change_km2": -4218746.973527393,
+    "grid": {
+      "prior": 40.22486590615142,
+      "means": [
+        40.05496499905505,
+        39.916416035714725,
+        39.817823562810794,
+        39.74385127558715,
+        39.58872461791595,
+        39.534800415994326,
+        39.47778206321408,
+        39.43256019134399,
+        39.4071700467696,
+        39.35943955330387,
+        39.32608005118422,
+        39.31291514530102,
+        39.229542085974806,
+        39.19317123550028,
+        39.21884138135117,
+        39.18788315528061,
+        39.16729485042743,
+        39.17306780179007,
+        39.13600632404771,
+        39.11990057717593
+      ],
+      "first": 40.05496499905505,
+      "last": 39.11990057717593,
+      "drift": -0.9350644218791189,
+      "from_prior": -1.1049653289754886,
+      "excursion": 0.9350644218791189,
+      "slope": -0.04420187297359755,
+      "last_5myr_slope": -0.017741345098242253,
+      "jump": -0.3284047484850561,
+      "jump_year": 100490000.0,
+      "p95_jump": 0.18796822231781538,
+      "stable": true
+    },
+    "area": {
+      "prior": 40.145214246672964,
+      "means": [
+        40.10119049083307,
+        40.034433321121675,
+        39.98086740678178,
+        39.897073518573464,
+        39.80432483864764,
+        39.708243103019235,
+        39.63791273803106,
+        39.556508304163586,
+        39.50773368116897,
+        39.453533720682415,
+        39.4392592214851,
+        39.41047668625943,
+        39.38818039668907,
+        39.33605019411767,
+        39.33090734150563,
+        39.33374565936319,
+        39.320190893848704,
+        39.320354039605675,
+        39.288026194666415,
+        39.2740897602663
+      ],
+      "first": 40.10119049083307,
+      "last": 39.2740897602663,
+      "drift": -0.8271007305667695,
+      "from_prior": -0.8711244864066643,
+      "excursion": 0.8271007305667695,
+      "slope": -0.04333545705058865,
+      "last_5myr_slope": -0.01562891183293418,
+      "jump": 0.267499743895776,
+      "jump_year": 105060000.0,
+      "p95_jump": 0.12123922109030898,
+      "stable": true
+    },
+    "stable": true,
+    "peaks": {
+      "continental": 4.558547727073753e-15,
+      "slab": 3.128970230313338e-15,
+      "rift": 4.932735934680801e-16,
+      "discard_km3": 0.0,
+      "stale": 0
+    },
+    "checks_pass": true,
+    "large_range": [
+      6,
+      6
+    ],
+    "final": {
+      "year": 105060000.0,
+      "land": 39.115481788797865,
+      "area": 200921980.06623024,
+      "sea_level": -2147.0506588145754,
+      "large": 6,
+      "top7": 0.9913987537490889,
+      "largest": 0.4543621481067208
+    },
+    "strain_km2": 949602.0451417575
+  },
+  "experiment": {
+    "model": "fe44d63d",
+    "end_sha256": "1005a772b89f5d0ffe7778d155daca5e98731ee189d11ee72abcb35390e574e2",
+    "repeat_differences": [],
+    "seconds": 14623.821230250964,
+    "peak_rss": 2411921408,
+    "restarts": 0,
+    "plates": {
+      "splits": 3,
+      "fragments": 2,
+      "merged": 0,
+      "negligible": 4,
+      "subducted": 0,
+      "births": 5,
+      "deaths": 4,
+      "turnover": 9,
+      "net": 1,
+      "minimum": 12,
+      "maximum": 14,
+      "end": 13,
+      "checkpoints": [
+        12,
+        12,
+        12,
+        12,
+        12,
+        13,
+        14,
+        14,
+        13,
+        13,
+        12,
+        13,
+        13,
+        13,
+        14,
+        14,
+        13,
+        13,
+        13,
+        13
+      ],
+      "status": "PASS",
+      "events": [
+        {
+          "year": 90310000.0,
+          "plates": 13,
+          "gains": [
+            24
+          ],
+          "losses": [],
+          "events": [
+            "Plate 4 split into plates 4 and 24."
+          ]
+        },
+        {
+          "year": 91360000.0,
+          "plates": 14,
+          "gains": [
+            25
+          ],
+          "losses": [],
+          "events": [
+            "Plate 6 fragmented into disconnected landmasses; spawned plate(s) 25."
+          ]
+        },
+        {
+          "year": 93750000.0,
+          "plates": 13,
+          "gains": [],
+          "losses": [
+            18
+          ],
+          "events": [
+            "Plate 18 (oceanic) had no land left and disappeared.",
+            "Plate 18's last crust accreted onto plate 4."
+          ]
+        },
+        {
+          "year": 95900000.0,
+          "plates": 12,
+          "gains": [],
+          "losses": [
+            23
+          ],
+          "events": [
+            "Plate 23 (oceanic) had no land left and disappeared.",
+            "Plate 23's last crust accreted onto plate 6."
+          ]
+        },
+        {
+          "year": 96190000.0,
+          "plates": 13,
+          "gains": [
+            26
+          ],
+          "losses": [],
+          "events": [
+            "Plate 4 split into plates 4 and 26."
+          ]
+        },
+        {
+          "year": 99070000.0,
+          "plates": 14,
+          "gains": [
+            27
+          ],
+          "losses": [],
+          "events": [
+            "Plate 24 split into plates 24 and 27."
+          ]
+        },
+        {
+          "year": 99750000.0,
+          "plates": 13,
+          "gains": [],
+          "losses": [
+            25
+          ],
+          "events": [
+            "Plate 25 (oceanic) had no land left and disappeared.",
+            "Plate 25's last crust accreted onto plate 4."
+          ]
+        },
+        {
+          "year": 99960000.0,
+          "plates": 14,
+          "gains": [
+            28
+          ],
+          "losses": [],
+          "events": [
+            "Plate 3 fragmented into disconnected landmasses; spawned plate(s) 28."
+          ]
+        },
+        {
+          "year": 101770000.0,
+          "plates": 13,
+          "gains": [],
+          "losses": [
+            22
+          ],
+          "events": [
+            "Plate 22 (oceanic) had no land left and disappeared.",
+            "Plate 22's last crust accreted onto plate 6."
+          ]
+        }
+      ]
+    },
+    "sea_level_change_m": 157.13595158244152,
+    "area_change_km2": -5529538.008766377,
+    "grid": {
+      "prior": 40.22486590615142,
+      "means": [
+        40.039735267431595,
+        39.86363513057769,
+        39.71250554970686,
+        39.62487211262441,
+        39.53807348727395,
+        39.46703836228257,
+        39.40072610260781,
+        39.37340736081856,
+        39.248405684492795,
+        39.13285574341175,
+        39.0703747639868,
+        38.99212039507491,
+        38.95728203400844,
+        38.895461881722404,
+        38.90841508736899,
+        38.861595077838636,
+        38.818762861473964,
+        38.80153049278544,
+        38.833388893270474,
+        38.7882106935229
+      ],
+      "first": 40.039735267431595,
+      "last": 38.7882106935229,
+      "drift": -1.2515245739086964,
+      "from_prior": -1.4366552126285228,
+      "excursion": 1.2515245739086964,
+      "slope": -0.06343909546726334,
+      "last_5myr_slope": -0.012747140271364296,
+      "jump": -0.2312423889185382,
+      "jump_year": 87000000.0,
+      "p95_jump": 0.1453361443733087,
+      "stable": false
+    },
+    "area": {
+      "prior": 40.145214246672964,
+      "means": [
+        40.103234609691356,
+        40.0275387763438,
+        39.948637969542936,
+        39.8446003610579,
+        39.72821262565918,
+        39.651730111301426,
+        39.587275239766484,
+        39.52561327179835,
+        39.41222890336955,
+        39.26403773250073,
+        39.20115503517635,
+        39.13473968017779,
+        39.1197916185736,
+        39.06160620473779,
+        39.06465655176801,
+        39.02966519199806,
+        39.03627899214001,
+        38.988584760263414,
+        39.03742612898794,
+        39.01914851601331
+      ],
+      "first": 40.103234609691356,
+      "last": 39.01914851601331,
+      "drift": -1.0840860936780459,
+      "from_prior": -1.1260657306596542,
+      "excursion": 1.1146498494279413,
+      "slope": -0.061597435802737105,
+      "last_5myr_slope": -0.0027992478871533004,
+      "jump": -0.19121818800504542,
+      "jump_year": 101720000.0,
+      "p95_jump": 0.13423049973330162,
+      "stable": false
+    },
+    "stable": false,
+    "peaks": {
+      "continental": 4.193863908907853e-15,
+      "slab": 3.083364637657494e-15,
+      "rift": 4.522267915314943e-16,
+      "discard_km3": 0.0,
+      "stale": 0
+    },
+    "checks_pass": true,
+    "large_range": [
+      6,
+      9
+    ],
+    "final": {
+      "year": 105060000.0,
+      "land": 38.80794124301437,
+      "area": 199069398.84506795,
+      "sea_level": -2105.7499515001487,
+      "large": 8,
+      "top7": 0.9343033159091425,
+      "largest": 0.4529095935124121
+    },
+    "strain_km2": 11074314.65357601
+  }
+}

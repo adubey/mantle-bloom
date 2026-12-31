@@ -154,7 +154,7 @@ def run(args):
             "--run",
             "sim",
             "--gb",
-            "6",
+            "3" if args.arm == "experiment" else "6",
             "--exclude-pid",
             str(os.getpid()),
         ]

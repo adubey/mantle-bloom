@@ -1,5 +1,103 @@
 # Plate turnover and exposed land over 20 Myr at 10 kyr
 
+## Result
+
+The candidate kept plate births and losses within one of each other on
+this save. Its three rifts all came from one lineage. Exposed land fell
+in both arms, and the candidate exceeded the 1 percentage point (pp)
+limit on both measures despite smaller single-step grid jumps.
+
+| Metric | Control @ 804939c8 | Candidate @ fe44d63d | Δ B − A | Variability / noise | Target | B status |
+|---|---:|---:|---:|---|---|---|
+| Rift splits | 0 | 3 | +3 | One lineage | ≥1 | PASS |
+| Births / losses | 2 / 4 | 5 / 4 | +3 / 0 | Few events | ≥2 of each | PASS |
+| Net plate change | −2 | +1 | +3 | 1–2 events plausible | Within ±1 | PASS |
+| Live plate range | 10–13 | 12–14 | +2 / +1 | Every step | 10–40 | PASS |
+| Grid drift (pp) | −0.935 | −1.252 | −0.316 | 0.22 pp screen | Within ±1 | FAIL |
+| Corrected area drift (pp) | −0.827 | −1.084 | −0.257 | 0.22 pp screen | Within ±1 | FAIL |
+| Max absolute 1 Myr excursion, grid / area (pp) | 0.935 / 0.827 | 1.252 / 1.115 | +0.316 / +0.288 | 0.22 pp screen | ≤2 each | PASS |
+| Largest absolute grid jump (pp) | 0.328 | 0.231 | −0.097 | 0.22 pp screen | Detectable reduction | INCONCLUSIVE |
+| Additional marine discard (km³) | 0 | 0 | 0 | Ledger | 0 | PASS |
+
+Deltas use unrounded values. [Comparison JSON](comparison.json) contains
+every turnover event, both trajectories at 1 Myr intervals, slopes, peaks
+and end-state hashes. The endpoint ages are 85.06 and 105.06 Myr.
+The [plan](#pre-registration) was committed as `09a9cf1c` before stepping.
+
+### Where the difference came from
+
+* The control finished at 10 plates and the candidate at 13. Both had
+  two fragment births and four oceanic plate losses when the remaining
+  territory vanished. There were no mergers or losses classified as
+  full subduction. Births and deaths matched ID additions and removals
+  on every step. The rift recorder independently confirmed each split.
+* Plate 4 split at 90.31 and 96.19 Myr. Its first daughter, plate 24,
+  split at 99.07 Myr. All three new IDs survived to 105.06 Myr. The
+  candidate ended with eight large plates versus six in the control.
+  The top seven held 93.43% versus 99.14% of summed plate area.
+* First and last 1 Myr means of grid land were 40.055% and 39.120%
+  in A, 40.040% and 38.788% in B. Relative to the preceding 1 Myr
+  (40.225%), both fell by more than 1 pp (1.105 and 1.437 pp).
+  Corrected exposure fell by 4.22 and 5.53 million km² between the
+  first and last blocks. The corresponding sea-level increases were
+  133 and 157 m. These observations cannot isolate a shoreline mechanism.
+* Fitted grid slopes were −0.044 and −0.063 pp/Myr. Corrected slopes
+  were −0.043 and −0.062. In the last 5 Myr alone the corrected slopes
+  were −0.016 and −0.003, an exploratory indication of slowing decline.
+  The largest grid steps were −0.328 pp at 100.49 Myr and −0.231 pp
+  at 87.00 Myr. Absolute p95 was 0.188 and 0.145 pp. Neither largest
+  jump coincided with a rift. The largest corrected steps were +0.267
+  and −0.191 pp. Final snapshots can therefore misrepresent the trend.
+* The plate maps show a pronounced difference in the southwest.
+  Precipitation changes cluster near coasts and the southern ocean.
+  The wind maps retain the broad circulation pattern. Changed pixels
+  (23.0%, 14.5%, 11.8%) describe rendered images, not physical area.
+
+The control narrowly passed the land criterion and failed turnover.
+The candidate did the reverse. The between-arm drift differences exceed
+the screening threshold by just 0.096 and 0.037 pp. That threshold comes
+from short-term fluctuations. There is no estimate of seed-to-seed spread.
+Both exact 12-step repeats matched on every shared field, which checks
+reproducibility only. This seed was used for tuning.
+
+Hold rift settings fixed for a follow-up with sea-level and shoreline
+budgets. Measure changes in exposed area at both fixed and moving sea
+level, alongside sediment delivery, settling and discard. A paired
+continuation could test whether the late flattening persists. A separate
+multi-seed comparison is needed to see whether the turnover result extends
+beyond plate 4's lineage. No [RFC gate](../README.md#gate-implications)
+closes here. This pair covers neither the D1 timestep and split-method
+matrix nor trench episode continuity.
+
+### Reproduction and checks
+
+Use the save and settings specified below. Set DRIVER to the absolute
+location of [rift_balance_982.py](../../../../bin/debug/rift_balance_982.py)
+in the candidate tree. Use the same absolute SAVE and OUT in both shells.
+TRIALS contains the earlier unity-12 and rift-12 files. Run in order.
+
+```sh
+# Detached control at 0ac57316 with backend identical to 804939c8
+PYTHONPATH=backend backend/.venv/bin/python "$DRIVER" "$SAVE" "$OUT" control
+# Candidate tree, backend identical to fe44d63d
+PYTHONPATH=backend backend/.venv/bin/python "$DRIVER" "$SAVE" "$OUT" experiment
+backend/.venv/bin/python bin/debug/score_rift_balance_982.py "$OUT" "$TRIALS" > comparison.json
+PYTHONPATH=backend backend/.venv/bin/python bin/debug/render_ab_maps.py \
+  --control "$OUT/control.bloom" --experiment "$OUT/experiment.bloom" \
+  --view plates --view precipitation --view wind --width 800 --out "$OUT/ab_maps.png"
+```
+
+A ran for 15,110 s (peak RSS 2.11 GB), B for 14,624 s (2.41 GB).
+No other jobs were detected at either successful launch. Another queue
+was present at the end of A. B waited for capacity and used a 3 GB
+budget based on A's measured peak. Treat runtimes as costs only.
+Neither run restarted. All 40 exact checkpoints and both endpoint
+copies matched their recorded hashes. No stale climate rows occurred.
+Maximum continental, slab and rift residuals across both runs were
+4.56e−15, 3.13e−15 and 4.94e−16. The logs contain lake depth-cap
+and glacier routing warnings. The material checks do not validate
+these local water-routing decisions.
+
 ## Pre-registration
 
 Start both arms from the same density-4 seed 982386171 at 85.06 Myr,
