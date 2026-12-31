@@ -2567,10 +2567,10 @@ def _glacier_air_at_opening(temperature, bed_air, depth, bed, level, ocean, neig
     grounded = ice_sheet.is_grounded(depth, bed, level, ocean)
     shelf = level - bed <= ice_sheet.MAX_GROUNDING_WATER_DEPTH_M
     # The march does not resolve frontal melt at the water line. Weight
-    # the ocean proxy by the fraction of neighboring nodes in open water.
-    # Interior marine basins have no exposed face.
+    # the ocean proxy by exposure relative to a straight front (seawater
+    # fills the outward half-plane). An interior basin has no exposed face.
     open_water = ocean & ~(grounded & shelf)
-    exposure = open_water[neighbors].mean(axis=1)
+    exposure = np.minimum(1., 2. * open_water[neighbors].mean(axis=1))
     exposed_air = bed_air + exposure * (temperature - bed_air)
     return np.where(open_water, temperature, np.where(ocean, exposed_air, bed_air))
 
