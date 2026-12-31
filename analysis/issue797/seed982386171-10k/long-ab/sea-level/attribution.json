@@ -1,0 +1,96 @@
+{
+  "control": {
+    "continuous": false,
+    "seconds": 1607.010778667027,
+    "peak_rss": 1838989312,
+    "sea_rise_m": 133.03416496868294,
+    "corrected_km2": {
+      "first": 204541925.50660592,
+      "last": 200323178.5330785,
+      "change": -4218746.973527418,
+      "level_on_first": -3104545.3619466876,
+      "level_on_last": -2589864.718255106,
+      "level": -2847205.0401008963,
+      "fixed_level": -1371541.9334265217,
+      "percent_of_net": 67.48935307016681,
+      "level_p10_p90": [
+        -3175682.3423186154,
+        -2427938.6804387257
+      ]
+    },
+    "frozen_grid_pp": {
+      "first": 40.05496499905505,
+      "last": 39.11990057717593,
+      "change": -0.9350644218791114,
+      "level_on_first": -0.12375340913968294,
+      "level_on_last": -0.40958515960560177,
+      "level": -0.26666928437264237,
+      "fixed_level": -0.6683951375064692,
+      "percent_of_net": 28.518814119431692,
+      "level_p10_p90": [
+        -0.30903100248551174,
+        -0.23000362405945757
+      ]
+    },
+    "water_km3": {
+      "budget": 988534543.0060754,
+      "lost_capacity": 43860649.29253953,
+      "lost_geometric_capacity_all_nodes": 44345815.64488764,
+      "lost_capacity_at_later_level": 43468491.69184544,
+      "added_capacity_from_rise": 40797890.96810667,
+      "released": -3062758.268393485,
+      "glacier_release": -3151895.541264503,
+      "other_release": 89137.27287101919,
+      "residual_change": 0.05603936416000004,
+      "peak_absolute_residual": 3.890778438,
+      "partial_fills": 0
+    }
+  },
+  "experiment": {
+    "continuous": false,
+    "seconds": 1629.156652375008,
+    "peak_rss": 1880997888,
+    "sea_rise_m": 157.13595158244195,
+    "corrected_km2": {
+      "first": 204552351.83066562,
+      "last": 199022813.82189924,
+      "change": -5529538.008766358,
+      "level_on_first": -3755015.5328832823,
+      "level_on_last": -3408432.4908079146,
+      "level": -3581724.011845598,
+      "fixed_level": -1947813.9969207584,
+      "percent_of_net": 64.77438090066917,
+      "level_p10_p90": [
+        -3906332.5496443035,
+        -3275585.76411494
+      ]
+    },
+    "frozen_grid_pp": {
+      "first": 40.039735267431595,
+      "last": 38.7882106935229,
+      "change": -1.2515245739086975,
+      "level_on_first": -0.1437406868694542,
+      "level_on_last": -0.5731923204283805,
+      "level": -0.3584665036489174,
+      "fixed_level": -0.8930580702597805,
+      "percent_of_net": 28.642386343991088,
+      "level_p10_p90": [
+        -0.38999274803670936,
+        -0.32656446574006565
+      ]
+    },
+    "water_km3": {
+      "budget": 988534543.0060754,
+      "lost_capacity": 49161640.36219702,
+      "lost_geometric_capacity_all_nodes": 49668350.59345698,
+      "lost_capacity_at_later_level": 48576975.58318209,
+      "added_capacity_from_rise": 48345819.015941165,
+      "released": -815821.6421946969,
+      "glacier_release": -976220.5164747633,
+      "other_release": 160398.87428006632,
+      "residual_change": -0.29593885435999995,
+      "peak_absolute_residual": 3.891342192,
+      "partial_fills": 0
+    }
+  }
+}
