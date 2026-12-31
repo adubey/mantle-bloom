@@ -2566,12 +2566,13 @@ def _glacier_air_at_opening(temperature, bed_air, depth, bed, level, ocean, neig
     # water. Legacy ice below the shelf limit calves in the march (#1451).
     grounded = ice_sheet.is_grounded(depth, bed, level, ocean)
     shelf = level - bed <= ice_sheet.MAX_GROUNDING_WATER_DEPTH_M
-    # The march does not resolve frontal melt at the water line. Retain
-    # ocean forcing on the outermost marine row where the ice meets open
-    # water, but never let it warm the bed of an inland marine basin.
+    # The march does not resolve frontal melt at the water line. Weight
+    # the ocean proxy by the fraction of neighboring nodes in open water.
+    # Interior marine basins have no exposed face.
     open_water = ocean & ~(grounded & shelf)
-    front = np.any(open_water[neighbors], axis=1)
-    return np.where(open_water | (ocean & front), temperature, bed_air)
+    exposure = open_water[neighbors].mean(axis=1)
+    exposed_air = bed_air + exposure * (temperature - bed_air)
+    return np.where(open_water, temperature, np.where(ocean, exposed_air, bed_air))
 
 
 def compute_hydrology(
