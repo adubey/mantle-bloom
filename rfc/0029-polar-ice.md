@@ -1,11 +1,21 @@
-# RFC 0029 — Polar ice on a seasonal ocean and on land
+# RFC 0029 (withdrawn) — Polar ice on a seasonal ocean and on land
 
-- **Status** Draft
-- **Date** 2026-12-30
+- **Status** Withdrawn (2026-12-30)
+- **Date** Proposed and withdrawn on 2026-12-30
 - **Related** [0015](0015-frozen-water-in-physical-units.md) D1, D6 and D7,
   [0022](0022-annual-climate-wind-and-lfpm.md), [0025](0025-planet-parameters.md),
   [0028](0028-resolution-aware-processes.md), [#548](https://github.com/adubey/mantle-bloom/issues/548),
   [#1436](https://github.com/adubey/mantle-bloom/issues/1436) and [#1451](https://github.com/adubey/mantle-bloom/issues/1451).
+
+## Outcome
+
+The owner chose to address sea ice and land ice together in
+[#1485](https://github.com/adubey/mantle-bloom/issues/1485). The issue carries
+forward the [Earth evidence](#earth-evidence) and the need to check both forms
+of ice on the same settled Earth. It leaves the mechanism open while the
+existing calculations are checked. The proposed solver and diagnosis gates
+were never adopted. [The proposal](https://github.com/adubey/mantle-bloom/pull/1484)
+was withdrawn before implementation. No simulation changes landed.
 
 ## Problem
 
