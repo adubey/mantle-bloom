@@ -8,7 +8,7 @@ import pickle
 import numpy as np
 import pytest
 from app import geometry
-from app.hydroclimate import breaching, climate, erosion, hydrology, ice_sheet, lakes, river_incision
+from app.hydroclimate import breaching, climate, erosion, glacier_erosion, hydrology, ice_sheet, lakes, river_incision
 
 from .river_fixtures import DRY_SPILL_PATH, segment_pairs, spill_hop_fields
 
@@ -1057,8 +1057,9 @@ def test_bed_budget_jump_years_respects_max_cut_and_ignores_ocean_and_exhausted(
     ocean = np.array([True, False, False])
     cover = np.array([10.0, 0.0, 10.0])
     headroom = np.array([10.0, 0.0, 10.0])
-    # Rate at u=1.0 m/yr, mult=1.0 is 1e-4 m/yr -> 5 m cut allows 50,000 yr.
-    dt_jump, u_mean = hydrology._bed_budget_jump_years(window, 100_000.0, 1_000.0, 5.0, 1.0, ocean, cover, headroom)
+    # At u=1.0 m/yr and mult=1.0 the rate is the law's coefficient, so this cut allows 50,000 yr.
+    cut_m = glacier_erosion.GLACIAL_ABRASION_COEFFICIENT * 50_000.0
+    dt_jump, u_mean = hydrology._bed_budget_jump_years(window, 100_000.0, 1_000.0, cut_m, 1.0, ocean, cover, headroom)
     assert dt_jump == pytest.approx(50_000.0)
     np.testing.assert_allclose(u_mean, u)
 

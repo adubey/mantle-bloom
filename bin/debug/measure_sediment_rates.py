@@ -31,14 +31,17 @@ def run(save: Path, years: float, steps: int, plates_fixed: bool) -> list[dict[s
     if plates_fixed:
         world.simulate_plate_movement = False
     captured: dict[str, float] = {}
-    original = erosion.apply_erosion
+    # The world step's entry point, whose budget covers the whole step; `apply_erosion` alone
+    # would report only one substep. The fallback measures revisions that predate substeps.
+    name = "apply_erosion_substepped" if hasattr(erosion, "apply_erosion_substepped") else "apply_erosion"
+    original = getattr(erosion, name)
 
     def capture(*args, **kwargs):
         result = original(*args, **kwargs)
         captured.update(result.budget)
         return result
 
-    erosion.apply_erosion = capture
+    setattr(erosion, name, capture)
     rows = []
     for step in range(steps):
         start = time.perf_counter()
