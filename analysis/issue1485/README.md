@@ -119,8 +119,9 @@ to a connected one at bootstrap.
 
 Volumes are million km³ physical ice. First-chunk flux columns are totals
 over unequal durations (surface melt rates of 42,992 and 30,091 km³/yr). At 100 years Antarctic surface melt alone
-is 3.675. Grounded marine beds there see a mean 18.86 °C excess over the model's
-land-atmosphere estimate lapsed to bed, affecting 2.459 million km² of nodes.
+is 3.675. Grounded marine beds there see a mean 18.87 °C excess over the model's
+land-atmosphere estimate lapsed to bed, affecting 2.446 million km² of nodes.
+A further 0.013 million km² floated at the updated shoreline and is excluded.
 Only 0.009 million km² of Antarctic land maps to wet climate cells. The mean
 absolute cell-to-bed correction on its remaining glaciated land is 0.036 °C.
 These are exposure diagnostics from a fresh checkpoint climate. They motivate
@@ -130,20 +131,33 @@ Through year 3,500, starting from 18.977, accumulation adds 51.821, surface melt
 removes 54.963, basal melt 2.108 and calving 0.091 (0.035 depth rejection and
 0.007 flotation). Lake cap handoffs add 0.001 and the thickness guard removes
 zero, leaving 13.636. Another 41.007 of bare snow melts before joining the ice.
-Regional changes are −0.813, −7.887 and +3.359. Summed node balance flux
+Regional changes are −0.813, −7.887 and +3.359. In the first 100 years
+Greenland gains 0.154 from snow and releases 0.271. Net export of 0.312
+to the rest of the northern hemisphere explains the remaining deficit.
+Antarctica has zero net export. Elsewhere, 0.302 of snow and 3.68 km³
+of lake ice join the stock and 0.354 is released.
+
+The regional budget uses every solved body's actual accumulation, apportioned
+across a boundary by its local snowfall rates and final fractional cover.
+That split is approximate where the root solver rescales a profile. Net import
+is stock change minus accumulation and lake transfers plus releases and calving.
+The probe checks regional inputs against the global ledger each step and
+requires net transfers to sum to zero within 0.0001 km³. Summed node balance flux
 measures internal throughput and counts repeated travel across cells. It is
 not an additional loss. Both intervals close the post-step water inventory
 within tolerance and normalized ice, land and glacier-water errors below 5e−16.
 The live shoreline solve uses partial fill. An initial diagnostic call failed
 before stepping because the grid builder was imported from the wrong module.
-The corrected control took 29 s to build and 70 / 46 s to run, peak RSS
-2.47 / 1.18 / 1.16 GB respectively, alongside another replay.
+The first corrected control took 29 s to build and 70 / 46 s to run, peak RSS
+2.47 / 1.18 / 1.16 GB respectively, alongside another replay. The final
+rebuild ran alongside a replay and cohort evaluation. See the JSON records
+for elapsed seconds and peak process RSS in bytes for the final intervals.
 
 Settled native perennial, half-year and any-season sea ice (million km²) is
 12.30 / 15.16 / 23.25 north and 10.08 / 21.05 / 40.98 south at 100 years.
 All six are within 0.01 at 250 years. On the intersection with the ERA5 ocean
-mask at 100 years, southern perennial coverage falls to 4.71 against 3.75
-observed with coastal infill. The southern winter union is still 33.04 against 20.16 with infill.
+mask at 100 years, southern perennial coverage falls to 4.67 against 3.73
+observed with coastal infill. The southern winter union is still 32.98 against 20.10 with infill.
 A portion of the apparent southern excess therefore reflects where grounded
 ice and shelves should be.
 
@@ -172,17 +186,23 @@ Both sheet volumes change by less than 0.5% in the next millennium. Elsewhere
 ice continues growing (1.3–2.0% by volume). Global settlement can hide that drift.
 
 The shared ocean is the intersection of the ERA5 mask and wet model cells
-without grounded ice sampled at ERA5 centres. These 100-year settled results
+without modeled grounding at ERA5 centres. It also excludes a centre within
+half a sample diagonal (allowing 4% polar scale distortion) of a grounded or
+floating BedMachine sample. Near the margin this is a centre test on a sparse
+sample, not fractional shelf coverage. These 100-year settled results
 are million km². Each row lists perennial / half-year / any-season.
 
 | Hemisphere | Model | ERA5 unfilled | ERA5 coast filled |
 |---|---:|---:|---:|
-| North | 11.57 / 14.15 / 22.18 | 5.82 / 8.92 / 10.88 | 6.73 / 11.61 / 14.45 |
-| South | 4.71 / 15.36 / 33.04 | 3.02 / 12.79 / 18.53 | 3.75 / 14.36 / 20.16 |
+| North | 11.55 / 14.14 / 22.16 | 5.82 / 8.92 / 10.88 | 6.72 / 11.59 / 14.43 |
+| South | 4.67 / 15.30 / 32.98 | 3.02 / 12.79 / 18.53 | 3.73 / 14.30 / 20.10 |
 
 [Control records](control.json) include every checkpoint, both coastal treatments
 and solver hashes. The first diagnostic pass used a pre-update shoreline for
 checkpoint measurements. Both runs were repeated with the shoreline refreshed
 on a copy. These replace the earlier measurements. The trajectories themselves
-were unchanged. The initial build measures thin and deep exclusions independently,
-with a small overlap. Subsequent builds exclude thin cells from the deep bin.
+were unchanged. The final build assigns thin columns first, then deep ones.
+Both replays check the builder revision, probe, Rust library, raster and start
+hashes. To change any of them, use a fresh directory or rebuild with
+`--build-only`. Settlement and follow-up saves carry the diagnostic climate.
+The probe reloads each to check wet cells and SST against its paired grid.

@@ -83,10 +83,55 @@ def test_shared_ocean_preserves_both_coastal_estimates(tmp_path):
     np.savez(tmp_path / "sea.npz", lat=lat, lon=lon, ocean=wet, fraction=filled, unfilled=0 * filled)
     fields = SimpleNamespace(lat_deg=lat, lon_deg=lon, ocean_temperature_c=filled, is_ocean=wet)
     blocked = np.zeros_like(wet)
-    blocked[-1] = True
+    blocked[-1, 0] = True
+    for name, y in (("greenland", 80.), ("antarctica", -80.)):
+        np.savez(tmp_path / f"{name}.npz", lat=np.array([y]), lon=np.array([90.]), grounded=[False])
     result = probe.sea_snapshot(SimpleNamespace(axial_tilt_deg=23.5, solar_multiplier=1.,
                                                ice_age_period_years=0., elapsed_years=0.),
                                 fields, blocked, tmp_path, tmp_path / "map.npz")
     assert result["shared_obs"]["unfilled"]["north"] == [0.] * 3
-    assert result["shared_obs"]["coast_filled"]["north"][0] > 0
+    assert result["shared_obs"]["coast_filled"]["north"][0] == pytest.approx(
+        probe.cell_areas_km2(lat, 2)[0, 0] / 1e6, abs=1e-5)
     assert result["shared_obs"]["coast_filled"]["south"] == [0.] * 3
+
+
+def test_import_bins_are_disjoint_on_thin_deep_ice():
+    raw = np.array([4., 50., 80.])
+    columns = probe.import_bins(raw, np.array([-501., -501., -10.]), np.array([0., 0., 80.]))
+    columns.pop("raw")
+    np.testing.assert_array_equal(sum(columns.values()), raw)
+    np.testing.assert_array_equal(sum(c > 0 for c in columns.values()), np.ones(3))
+
+
+def test_rising_shoreline_separates_floating_and_grounded_samples():
+    from types import SimpleNamespace
+
+    h = SimpleNamespace(is_ocean=np.ones(2, bool), glacier_depth=np.array([100., 200.]))
+    grounded = probe.ice_sheet.is_grounded(h.glacier_depth, np.full(2, -80.), 20., h.is_ocean)
+    marine, floating = probe.wet_columns(h, grounded)
+    assert marine.tolist() == [False, True]
+    assert floating.tolist() == [True, False]
+
+
+def test_regional_transfer_removes_snow_and_lake_input():
+    from types import SimpleNamespace
+
+    both = np.arange(2)
+    body = SimpleNamespace(nodes=both, domain_nodes=both, accumulation_m3=9.)
+    ice = SimpleNamespace(bodies=[body], thickness=np.ones(2), covered=np.ones(2))
+    forcing = SimpleNamespace(rates=lambda _: (np.array([1., 2.]), np.ones(2), None))
+    snow = probe.snowfall(ice, forcing, np.ones(2))
+    # 4 units move east, one arrives via a lake in the west and two melt in the east.
+    net = probe.net_import(np.array([0., 8.]), snow, np.array([1., 0.]), np.array([0., 2.]), 0.)
+    np.testing.assert_array_equal(net, [-4., 4.])
+
+
+@pytest.mark.parametrize("key", ["probe", "inputs"])
+def test_changed_build_wrapper_or_raster_rejects_start(tmp_path, key):
+    saved = tmp_path / "start.bloom"
+    saved.write_bytes(b"same")
+    meta = dict(commit="same", rust="same", probe="same", inputs={"bed": "same"})
+    old = dict(meta, sha256=probe.sha256_file(saved))
+    old[key] = "changed"
+    with pytest.raises(ValueError, match="mismatched build"):
+        probe.check_build(saved, meta, old)
