@@ -840,7 +840,7 @@ def compute_climate(
         precipitation_mm=precipitation_mm,
         biome_ids=classify_surface_biomes(
             world, lat_deg, elevation_m, is_ocean, air_temperature_c, ocean_temperature_c, precipitation_mm,
-            forcing=forcing,
+            forcing=forcing, node_indices=idx,
         ),
         swell_rows=swell_rows,
         swell_cols=swell_cols,
@@ -853,10 +853,29 @@ def compute_climate(
     )
 
 
+def _floating_ice_domain(world, elevation_m, is_ocean, node_indices):
+    """Leave ocean connectivity intact while excluding grounded glaciers (#1485)."""
+    from . import ice_sheet
+
+    depth = plates.collect_all_glacier_depth(world.plates)
+    if not np.any(depth > 0.):
+        return is_ocean
+    # Fresh solves already have the nearest-node lookup. Reconstruct it
+    # only when reclassifying a retained climate (e.g. a pre-#1485 save).
+    if node_indices is None:
+        points, _ = plates.gather_node_positions(world.plates)
+        grid = _build_grid(*is_ocean.shape)[2]
+        node_indices = node_sampling.current_sampler(world, points).indices(grid.reshape(-1, 3))
+    idx = node_indices.reshape(is_ocean.shape)
+    bed = elevation_m - plates.collect_all_ice_load_deflection(world.plates)[idx]
+    grounded = ice_sheet.is_grounded(depth[idx], bed, world.sea_level_m, is_ocean)
+    return is_ocean & ~grounded
+
+
 def classify_surface_biomes(
     world: World, lat_deg: np.ndarray, elevation_m: np.ndarray, is_ocean: np.ndarray,
     air_temperature_c: np.ndarray, ocean_temperature_c: np.ndarray, precipitation_mm: np.ndarray,
-    *, forcing: ClimateForcing | None = None,
+    *, forcing: ClimateForcing | None = None, node_indices: np.ndarray | None = None,
 ) -> np.ndarray:
     """Classify finished climate for display and reporting, including D6 sea ice (#1014)."""
     from . import sea_ice
@@ -864,7 +883,8 @@ def classify_surface_biomes(
     forcing = forcing if forcing is not None else ClimateForcing.from_world(world)
     display_temp = np.where(is_ocean, ocean_temperature_c, air_temperature_c)
     slope = biomes.grid_slope(elevation_m, lat_deg, planet.radius_km(world))
-    ice = sea_ice.climate_grid_balance(world, lat_deg, ocean_temperature_c, is_ocean, forcing=forcing)
+    floating = _floating_ice_domain(world, elevation_m, is_ocean, node_indices)
+    ice = sea_ice.climate_grid_balance(world, lat_deg, ocean_temperature_c, floating, forcing=forcing)
     return biomes.smooth_biome_field(
         display_temp, precipitation_mm, elevation_m, slope, is_ocean, world.sea_level_m,
         lat_deg=lat_deg, axial_tilt_deg=forcing.effective_axial_tilt_deg,

@@ -81,7 +81,8 @@ def test_shared_ocean_preserves_both_coastal_estimates(tmp_path):
     wet = np.ones((3, 2), bool)
     filled = np.ones((3, 2))
     np.savez(tmp_path / "sea.npz", lat=lat, lon=lon, ocean=wet, fraction=filled, unfilled=0 * filled)
-    fields = SimpleNamespace(lat_deg=lat, lon_deg=lon, ocean_temperature_c=filled, is_ocean=wet)
+    fields = SimpleNamespace(lat_deg=lat, lon_deg=lon, ocean_temperature_c=filled, is_ocean=wet,
+                             biome_ids=np.full(wet.shape, probe.biomes.POLAR_SEA_ICE))
     blocked = np.zeros_like(wet)
     blocked[-1, 0] = True
     for name, y in (("greenland", 80.), ("antarctica", -80.)):
@@ -89,6 +90,8 @@ def test_shared_ocean_preserves_both_coastal_estimates(tmp_path):
     result = probe.sea_snapshot(SimpleNamespace(axial_tilt_deg=23.5, solar_multiplier=1.,
                                                ice_age_period_years=0., elapsed_years=0.),
                                 fields, blocked, tmp_path, tmp_path / "map.npz")
+    assert result["overlap_cells"] == 1
+    assert result["overlap_km2"] == probe.cell_areas_km2(lat, 2)[-1, 0]
     assert result["shared_obs"]["unfilled"]["north"] == [0.] * 3
     assert result["shared_obs"]["coast_filled"]["north"][0] == pytest.approx(
         probe.cell_areas_km2(lat, 2)[0, 0] / 1e6, abs=1e-5)
@@ -203,3 +206,17 @@ def test_interval_comparison_rejects_new_engine_or_short_followup(tmp_path):
     path.write_text(json.dumps(record))
     with pytest.raises(ValueError, match="follow-up"):
         check_pairing(tmp_path, tmp_path, build)
+
+
+def test_corrected_regional_snow_weights_exclude_only_the_bare_marine_share():
+    from types import SimpleNamespace
+
+    n = probe.ice_sheet.ICE_BODY_MIN_NODES
+    idx = np.arange(n)
+    body = SimpleNamespace(nodes=idx, domain_nodes=idx, accumulation_m3=n)
+    ice = SimpleNamespace(bodies=[body], thickness=np.ones(n), covered=np.full(n, .5))
+    forcing = SimpleNamespace(rates=lambda _: (np.ones(n), np.zeros(n), None))
+    np.testing.assert_allclose(probe.snowfall(ice, forcing, np.ones(n)), 1.)
+    corrected = probe.snowfall(ice, forcing, np.ones(n), ocean=idx == 0)
+    assert corrected[0] == pytest.approx(.5 * corrected[1])
+    assert corrected.sum() == pytest.approx(n)

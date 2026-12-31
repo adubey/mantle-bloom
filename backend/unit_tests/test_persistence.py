@@ -1951,3 +1951,44 @@ def test_v5_reclassifies_legacy_ocean_without_resolving_climate():
     np.testing.assert_array_equal(restored.biome_ids, expected)
     np.testing.assert_array_equal(restored.ocean_temperature_c, fields.ocean_temperature_c)
     np.testing.assert_array_equal(restored.precipitation_mm, fields.precipitation_mm)
+
+
+def test_cached_polar_sea_ice_and_stats_exclude_grounded_marine_cells_on_both_load_paths(monkeypatch):
+    from dataclasses import replace
+    from types import SimpleNamespace
+    from app.hydroclimate import coupled_climate
+    from app import stats
+    from scipy.spatial import cKDTree
+    from .quad_fixtures import globe_plate, node_points
+
+    # A shallow ocean everywhere. Grounded ice covers the eastern half,
+    # while thin floating columns on the west still permit seasonal ice.
+    plate = globe_plate("oceanic", density=.25, elevation=-100.,
+                        glacier_depth=lambda xyz: np.where(xyz[:, 1] > 0., 300., 5.))
+    world = World(seed=0, plates=[plate], node_density=.25, simulate_climate_biomes=True)
+    # Stationary water and zero wind isolate classification from circulation.
+    wind = SimpleNamespace(annual_wind_u=np.zeros((12, 24)), annual_wind_v=np.zeros((12, 24)))
+    monkeypatch.setattr(coupled_climate, "SeasonalSurface", lambda *args: SimpleNamespace(wind=wind))
+    monkeypatch.setattr(climate, "solve_ocean_climate", lambda *args, **kwargs: None)
+    fields = climate.compute_climate(world, height=12, width=24, skip_moisture=True)
+    climate.publish_climate(world, fields)
+    sea_id = biomes.POLAR_SEA_ICE
+    expected = fields.biome_ids.copy()
+    assert fields.is_ocean.all()
+    ground = plate.collect("glacier_depth")[cKDTree(node_points(plate)).query(fields.world_xyz)[1]] > 100.
+    assert np.any(ground[0]) and np.any(~ground[0])
+    np.testing.assert_array_equal(expected[0] == sea_id, ~ground[0])
+    area = stats._spherical_area_weights(fields.lat_deg, 24)
+    share = area[expected == sea_id].sum() / area.sum()
+
+    def check(snapshot):
+        np.testing.assert_array_equal(snapshot.climate_cache.biome_ids, expected)
+        assert snapshot.climate_cache.is_ocean.all()
+        fractions = stats._grid_stats(snapshot)["biome_ocean_fraction"]
+        assert fractions[biomes.BIOME_NAMES[sea_id]] == pytest.approx(share)
+
+    check(world)
+    check(persistence.load_world_bytes(persistence.save_world_bytes(world)))
+    fields.forcing = replace(fields.forcing, ice_age_depression_c=None)
+    fields.biome_ids[0] = sea_id
+    check(persistence.load_world_bytes(persistence.save_world_bytes(world)))

@@ -30,7 +30,7 @@ from sea_ice_extent_stats import cell_areas_km2  # noqa: E402
 
 from app import geometry, persistence, planet, plates  # noqa: E402
 from app.hydroclimate import (  # noqa: E402
-    climate, climate_grid, erosion, eustasy, hydrology, ice_sheet, reservoir_run as rr, sea_ice, settle,
+    biomes, climate, climate_grid, erosion, eustasy, hydrology, ice_sheet, reservoir_run as rr, sea_ice, settle,
 )
 
 
@@ -132,7 +132,12 @@ def sea_snapshot(world, fields, blocked, data, path):
     np.savez_compressed(path, lat=lat, lon=lon, sst=sst, ocean=fields.is_ocean, blocked=blocked,
                         fraction=state.fraction, perennial=state.perennial, shared=shared,
                         shared_fraction=common.fraction, shared_perennial=common.perennial)
-    return dict(native=sea_totals(lat, mask, state), shared=shared_area, shared_obs=shared_ref)
+    polar = fields.biome_ids == biomes.POLAR_SEA_ICE
+    overlap = polar & fields.is_ocean & blocked
+    mismatch = (polar != (state.fraction >= sea_ice.POLAR_SEA_ICE_FRACTION)) & fields.is_ocean
+    return dict(native=sea_totals(lat, mask, state), shared=shared_area, shared_obs=shared_ref,
+                overlap_cells=int(overlap.sum()), mismatch_cells=int(mismatch.sum()),
+                overlap_km2=float(cell_areas_km2(lat, mask.shape[1])[overlap].sum()))
 
 
 def inventory(world):
@@ -168,7 +173,10 @@ class Audit:
                             forcing, cover, ocean, years, *args, **kwargs)
         new, _, ice = result
         if self.snow is not None:
-            self.snow += snowfall(ice, forcing, area, self.by_area)
+            # The historical engine credited bare shelf snow. Match each
+            # solver's own rule when splitting a body across regions.
+            marine = ocean if hasattr(ice_sheet, "imported_profile") else None
+            self.snow += snowfall(ice, forcing, area, self.by_area, marine)
         deep = ocean & (level - bed > 500)
         floating = ~deep & ~ice_sheet.is_grounded(before, bed, level, ocean)
         if np.any(new[deep] > 0):
@@ -340,6 +348,7 @@ def checkpoint(world, rain, args, path, label, year):
         saved.write_bytes(persistence.save_world_bytes(copy))
         check = persistence.load_world_bytes(saved.read_bytes()).climate_cache
         with np.load(path / f"{label}-sea.npz") as pair:
+            np.testing.assert_array_equal(check.biome_ids, fields.biome_ids)
             np.testing.assert_array_equal(check.is_ocean, pair["ocean"])
             np.testing.assert_array_equal(check.ocean_temperature_c, pair["sst"])
     return dict(year=year, **inventory(world), sea=sea, land=land_totals(area, depth, covered, masks),
@@ -348,14 +357,17 @@ def checkpoint(world, rain, args, path, label, year):
                 ungrounded_km3=area @ (h.glacier_depth - depth) / 1e9)
 
 
-def snowfall(ice, forcing, area, area_split=None):
+def snowfall(ice, forcing, area, area_split=None, ocean=None):
     # The Rust solve returns exact per-body totals. Apportion a straddling body
     # by the local rates on its final profile (plastic.rs::budget_rates). A
     # root solve can rescale the final cover, so this split is an estimate.
     snow = np.zeros_like(area)
     acc = forcing.rates(ice.thickness)[0]
     bare, melt, _ = forcing.rates(np.zeros_like(area))
-    weights = area * (ice.covered * acc + (1 - ice.covered) * np.where(bare > melt, bare, 0))
+    feeds = bare > melt
+    if ocean is not None:
+        feeds &= ~ocean
+    weights = area * (ice.covered * acc + (1 - ice.covered) * np.where(feeds, bare, 0))
     for body in ice.bodies:
         if body.accumulation_m3 <= 0:
             continue
