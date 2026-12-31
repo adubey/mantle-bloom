@@ -104,7 +104,7 @@ importer's depth filter removes 6.984 million km³, including shelf cavities.
 Across all regions 23.288 million km³ reaches initialization. The cold mountain
 seed adds 0.464 million km³, including 0.462 on bare terrain. No column shrank
 in seeding on this grid. The zero-year glacier call then calves 4.776 million
-km³, only 0.060 from opening flotation rejection, with no cap loss. Cells gain
+km³, only 0.060 from opening flotation rejection, with no 5 km thickness guard loss. Cells gain
 3.314 and lose 8.090 million km³ in the reshaping. This leaves 18.977 million
 km³ and a 4.945 million km³ water-equivalent inventory residual before the
 first timed step. The inventory also changes from an elevation-only shoreline
@@ -117,11 +117,12 @@ to a connected one at bootstrap.
 | 100 | 3,500 | 4.299 | 1.267 | 0.004 | 0.005 | 1.603 | 7.683 | 4.349 |
 | 250 | 3,250 | 7.523 | 3.191 | 0.007 | 0.007 | 1.661 | 7.989 | 4.328 |
 
-Volumes are million km³ physical ice. At 100 years Antarctic surface melt alone
-is 3.675. Grounded marine beds there see a mean 18.77 °C excess over the model's
-land-atmosphere estimate lapsed to bed, affecting 2.312 million km² of nodes.
+Volumes are million km³ physical ice. First-chunk flux columns are totals
+over unequal durations (surface melt rates of 42,992 and 30,091 km³/yr). At 100 years Antarctic surface melt alone
+is 3.675. Grounded marine beds there see a mean 18.86 °C excess over the model's
+land-atmosphere estimate lapsed to bed, affecting 2.459 million km² of nodes.
 Only 0.009 million km² of Antarctic land maps to wet climate cells. The mean
-absolute cell-to-bed correction on its remaining glaciated land is 0.037 °C.
+absolute cell-to-bed correction on its remaining glaciated land is 0.036 °C.
 These are exposure diagnostics from a fresh checkpoint climate. They motivate
 testing marine atmospheric forcing separately from coastal or lapse corrections.
 
@@ -135,13 +136,53 @@ not an additional loss. Both intervals close the post-step water inventory
 within tolerance and normalized ice, land and glacier-water errors below 5e−16.
 The live shoreline solve uses partial fill. An initial diagnostic call failed
 before stepping because the grid builder was imported from the wrong module.
-The corrected control took 29 s to build and 71 / 50 s to run, peak RSS
-2.47 / 1.10 / 1.07 GB respectively, alongside another replay.
+The corrected control took 29 s to build and 70 / 46 s to run, peak RSS
+2.47 / 1.18 / 1.16 GB respectively, alongside another replay.
 
 Settled native perennial, half-year and any-season sea ice (million km²) is
 12.30 / 15.16 / 23.25 north and 10.08 / 21.05 / 40.98 south at 100 years.
 All six are within 0.01 at 250 years. On the intersection with the ERA5 ocean
 mask at 100 years, southern perennial coverage falls to 4.71 against 3.75
-observed. The southern winter union is still 33.04 against 20.16 observed.
+observed with coastal infill. The southern winter union is still 33.04 against 20.16 with infill.
 A portion of the apparent southern excess therefore reflects where grounded
 ice and shelves should be.
+
+### Control regional checks
+
+Each entry pairs grounded area (million km²) with volume (million km³). At both
+intervals Greenland passes the area aim but misses volume, Antarctica misses
+both, and the other glaciers exceed the RGI7 area by a factor of eight at
+settlement. Those glaciers grow while the sheets shrink. A pooled change
+would conceal this error. At 100 years per step the settled volume deficits
+are 46% and 70% for Greenland and Antarctica. Changing the step to 250 years
+adds 0.36 million km³ across the two sheets, about 4%, so compare like intervals.
+
+| Interval | Checkpoint | Greenland | Antarctica | Elsewhere |
+|---|---|---:|---:|---:|
+| Observed | BedMachine and RGI | 1.804 / 2.990 | 12.286 / 25.996 | 0.483 / — |
+| Both | Start | 2.124 / 2.417 | 10.950 / 15.570 | 1.102 / 0.991 |
+| 100 | First | 1.851 / 1.986 | 8.845 / 12.694 | 1.510 / 1.251 |
+| 100 | Settled | 1.595 / 1.603 | 6.640 / 7.683 | 3.974 / 4.349 |
+| 100 | +1,000 | 1.597 / 1.607 | 6.638 / 7.708 | 4.031 / 4.404 |
+| 250 | First | 1.782 / 1.925 | 7.911 / 11.181 | 1.756 / 1.507 |
+| 250 | Settled | 1.619 / 1.661 | 6.727 / 7.989 | 3.942 / 4.328 |
+| 250 | +1,000 | 1.619 / 1.661 | 6.727 / 8.019 | 4.024 / 4.416 |
+
+Both sheet volumes change by less than 0.5% in the next millennium. Elsewhere
+ice continues growing (1.3–2.0% by volume). Global settlement can hide that drift.
+
+The shared ocean is the intersection of the ERA5 mask and wet model cells
+without grounded ice sampled at ERA5 centres. These 100-year settled results
+are million km². Each row lists perennial / half-year / any-season.
+
+| Hemisphere | Model | ERA5 unfilled | ERA5 coast filled |
+|---|---:|---:|---:|
+| North | 11.57 / 14.15 / 22.18 | 5.82 / 8.92 / 10.88 | 6.73 / 11.61 / 14.45 |
+| South | 4.71 / 15.36 / 33.04 | 3.02 / 12.79 / 18.53 | 3.75 / 14.36 / 20.16 |
+
+[Control records](control.json) include every checkpoint, both coastal treatments
+and solver hashes. The first diagnostic pass used a pre-update shoreline for
+checkpoint measurements. Both runs were repeated with the shoreline refreshed
+on a copy. These replace the earlier measurements. The trajectories themselves
+were unchanged. The initial build measures thin and deep exclusions independently,
+with a small overlap. Subsequent builds exclude thin cells from the deep bin.
