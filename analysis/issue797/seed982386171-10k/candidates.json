@@ -1,0 +1,35 @@
+{
+  "candidate": {
+    "rift_line_params": {
+      "k_cap": 0.21161216365579794,
+      "lam_grow": 0.16203175422503835,
+      "eps_dot0": 9.071811619143638e-08
+    },
+    "world_knobs": {
+      "ocean_deposition_multiplier": 1,
+      "coastal_leveling_multiplier": 1
+    }
+  },
+  "control": {
+    "rift_line_params": {
+      "k_cap": 1,
+      "lam_grow": 0.3,
+      "eps_dot0": 8e-08
+    },
+    "world_knobs": {
+      "ocean_deposition_multiplier": 1,
+      "coastal_leveling_multiplier": 1
+    }
+  },
+  "optimizer": {
+    "rift_line_params": {
+      "k_cap": 0.21161216365579794,
+      "lam_grow": 0.16203175422503835,
+      "eps_dot0": 9.071811619143638e-08
+    },
+    "world_knobs": {
+      "ocean_deposition_multiplier": 0.719650803449512,
+      "coastal_leveling_multiplier": 0.9946561350560756
+    }
+  }
+}

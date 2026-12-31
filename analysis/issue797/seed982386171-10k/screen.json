@@ -1,0 +1,560 @@
+{
+  "ask0": {
+    "params": [
+      0.9874075160485959,
+      0.2978064950250444,
+      0.9966600844100473,
+      0.5514412855192193,
+      1.0847582150890732e-07
+    ],
+    "n": 4,
+    "strain_km2": 4608.000785061547,
+    "eligible_strain_km2": 0,
+    "by_eligible_plate": {},
+    "eligible_per_cycle": [
+      0
+    ],
+    "eligible_plate_steps": 0,
+    "eligible_max_broken": 0,
+    "score": 30.47522815311617,
+    "tests": 0,
+    "splits": 0,
+    "plate_id_changes": 0,
+    "land_rms_pp": 0.06582135346778777,
+    "jump_pp": 0.10756023094995015,
+    "cycle_land_pct": [
+      40.156570822633526
+    ],
+    "first_sea_m": -2274.7724961936965,
+    "end_sea_m": -2275.9586917119163,
+    "end_land_pct": 40.19543585443176,
+    "end_area_km2": 204322353.2515064,
+    "discard_km3": 5154.294476288,
+    "craton_loss_km3": 57929.7902995944,
+    "max_residual": {
+      "continental": 3.0998124544101523e-15,
+      "slab": 2.1547776457357417e-15,
+      "rift": 3.4753935143952496e-16
+    },
+    "seconds": 30.386999249982182,
+    "process_peak_bytes": 1788313600
+  },
+  "ask1": {
+    "params": [
+      0.21161216365579794,
+      0.16203175422503835,
+      0.719650803449512,
+      0.9946561350560756,
+      9.071811619143638e-08
+    ],
+    "n": 4,
+    "strain_km2": 8885.482635449465,
+    "eligible_strain_km2": 1318.5113845779103,
+    "by_eligible_plate": {
+      "0": 397.10424429093234,
+      "2": 140.55927251194953,
+      "4": 780.8478677750286
+    },
+    "eligible_per_cycle": [
+      1318.5113845779103
+    ],
+    "eligible_plate_steps": 12,
+    "eligible_max_broken": 0.0,
+    "score": 6.280751776599967,
+    "tests": 0,
+    "splits": 0,
+    "plate_id_changes": 0,
+    "land_rms_pp": 0.06537436522056884,
+    "jump_pp": 0.10792847933771554,
+    "cycle_land_pct": [
+      40.16143802929639
+    ],
+    "first_sea_m": -2274.871305835224,
+    "end_sea_m": -2276.4805647429594,
+    "end_land_pct": 40.2127275428986,
+    "end_area_km2": 204345117.14464268,
+    "discard_km3": 397050.015403008,
+    "craton_loss_km3": 69129.4068338275,
+    "max_residual": {
+      "continental": 3.0998124544101523e-15,
+      "slab": 2.1547776457357425e-15,
+      "rift": 3.346884727154585e-16
+    },
+    "seconds": 30.501340291986708,
+    "process_peak_bytes": 1788313600
+  },
+  "ask2": {
+    "params": [
+      0.3451721064565843,
+      0.1220521263437496,
+      0.5906953411415562,
+      0.3451125458264899,
+      1.5926089540293765e-07
+    ],
+    "n": 4,
+    "strain_km2": 13845.04763539564,
+    "eligible_strain_km2": 1759.0092716782392,
+    "by_eligible_plate": {
+      "0": 534.2940131755172,
+      "2": 158.1854547115905,
+      "4": 1066.5298037911316
+    },
+    "eligible_per_cycle": [
+      1759.0092716782392
+    ],
+    "eligible_plate_steps": 12,
+    "eligible_max_broken": 0.0,
+    "score": 6.724422431004619,
+    "tests": 0,
+    "splits": 0,
+    "plate_id_changes": 0,
+    "land_rms_pp": 0.0631002999263562,
+    "jump_pp": 0.10792847933771554,
+    "cycle_land_pct": [
+      40.16445882515982
+    ],
+    "first_sea_m": -2274.917368986656,
+    "end_sea_m": -2276.692314836889,
+    "end_land_pct": 40.21092747461884,
+    "end_area_km2": 204344310.16750214,
+    "discard_km3": 555731.152717312,
+    "craton_loss_km3": 74937.40730729699,
+    "max_residual": {
+      "continental": 3.0998124544101523e-15,
+      "slab": 2.1547776457357417e-15,
+      "rift": 3.20117714863508e-16
+    },
+    "seconds": 30.385028708027676,
+    "process_peak_bytes": 1788313600
+  },
+  "ask3": {
+    "params": [
+      0.16649159908697495,
+      0.10232873894048423,
+      0.5104765913937015,
+      0.6739314807220025,
+      1.2999106818632753e-07
+    ],
+    "n": 4,
+    "strain_km2": 15384.132394167482,
+    "eligible_strain_km2": 3972.6087417578156,
+    "by_eligible_plate": {
+      "0": 1292.1296537076341,
+      "2": 594.8369928702633,
+      "3": 137.12815499894967,
+      "4": 1948.5139401809683
+    },
+    "eligible_per_cycle": [
+      3972.6087417578156
+    ],
+    "eligible_plate_steps": 16,
+    "eligible_max_broken": 0.0,
+    "score": 7.638418859725479,
+    "tests": 0,
+    "splits": 0,
+    "plate_id_changes": 0,
+    "land_rms_pp": 0.06371488144778263,
+    "jump_pp": 0.10792847933771554,
+    "cycle_land_pct": [
+      40.16350425711424
+    ],
+    "first_sea_m": -2274.9459865862177,
+    "end_sea_m": -2276.8726527811323,
+    "end_land_pct": 40.21132812897421,
+    "end_area_km2": 204331461.2056498,
+    "discard_km3": 647300.971515904,
+    "craton_loss_km3": 79315.34543731809,
+    "max_residual": {
+      "continental": 2.917470545327202e-15,
+      "slab": 2.3503071350707555e-15,
+      "rift": 3.2491470793306766e-16
+    },
+    "seconds": 30.480036875000224,
+    "process_peak_bytes": 1788313600
+  },
+  "ask4": {
+    "params": [
+      0.25616459955260257,
+      0.1,
+      1.0,
+      0.2,
+      1.6000000000000008e-07
+    ],
+    "n": 4,
+    "strain_km2": 17588.567427637827,
+    "eligible_strain_km2": 3348.5801818770055,
+    "by_eligible_plate": {
+      "0": 998.0133709676186,
+      "2": 409.75782647851787,
+      "3": 5.929095098319052,
+      "4": 1934.87988933255
+    },
+    "eligible_per_cycle": [
+      3348.5801818770055
+    ],
+    "eligible_plate_steps": 15,
+    "eligible_max_broken": 0.0,
+    "score": 6.80057516134234,
+    "tests": 0,
+    "splits": 0,
+    "plate_id_changes": 0,
+    "land_rms_pp": 0.0666968141096776,
+    "jump_pp": 0.10756023094995015,
+    "cycle_land_pct": [
+      40.154647486828
+    ],
+    "first_sea_m": -2274.771086141096,
+    "end_sea_m": -2275.939692259155,
+    "end_land_pct": 40.19137206396073,
+    "end_area_km2": 204333099.04696622,
+    "discard_km3": 0.0,
+    "craton_loss_km3": 59790.71625509858,
+    "max_residual": {
+      "continental": 2.917470545327202e-15,
+      "slab": 2.3506665226208103e-15,
+      "rift": 3.346884727154585e-16
+    },
+    "seconds": 30.28975520801032,
+    "process_peak_bytes": 1788313600
+  },
+  "best-12": {
+    "params": [
+      0.21161216365579794,
+      0.16203175422503835,
+      0.719650803449512,
+      0.9946561350560756,
+      9.071811619143638e-08
+    ],
+    "n": 12,
+    "strain_km2": 28346.196701127257,
+    "eligible_strain_km2": 3826.5118798425788,
+    "by_eligible_plate": {
+      "0": 1196.390121504313,
+      "2": 548.1107933544224,
+      "3": 10.178362453997153,
+      "4": 2071.8326025298466
+    },
+    "eligible_per_cycle": [
+      1318.5113845779103,
+      1279.6624446214298,
+      1228.3380506432388
+    ],
+    "eligible_plate_steps": 41,
+    "eligible_max_broken": 0.0,
+    "score": null,
+    "tests": 0,
+    "splits": 0,
+    "plate_id_changes": 0,
+    "land_rms_pp": 0.0862579850013104,
+    "jump_pp": 0.10792847933771554,
+    "cycle_land_pct": [
+      40.16143802929639,
+      40.147267604891255,
+      40.11077732255717
+    ],
+    "first_sea_m": -2274.871305835224,
+    "end_sea_m": -2276.4361782065134,
+    "end_land_pct": 40.19208256631251,
+    "end_area_km2": 204160728.73120147,
+    "discard_km3": 1355809.7853184,
+    "craton_loss_km3": 247143.399387151,
+    "max_residual": {
+      "continental": 3.0998124544101523e-15,
+      "slab": 2.1547776457357425e-15,
+      "rift": 3.346884727154585e-16
+    },
+    "seconds": 88.44546008401085,
+    "process_peak_bytes": 1788313600
+  },
+  "coast": {
+    "params": [
+      1,
+      0.3,
+      0.2,
+      1
+    ],
+    "n": 4,
+    "strain_km2": 3391.5635877600807,
+    "eligible_strain_km2": 0,
+    "by_eligible_plate": {},
+    "eligible_per_cycle": [
+      0
+    ],
+    "eligible_plate_steps": 0,
+    "eligible_max_broken": 0,
+    "score": 31.467683581013574,
+    "tests": 0,
+    "splits": 0,
+    "plate_id_changes": 0,
+    "land_rms_pp": 0.06415324182069151,
+    "jump_pp": 0.10906374365853111,
+    "cycle_land_pct": [
+      40.16232837988474
+    ],
+    "first_sea_m": -2275.057141102913,
+    "end_sea_m": -2277.344981236046,
+    "end_land_pct": 40.20893752216914,
+    "end_area_km2": 204322855.83514962,
+    "discard_km3": 951552.260323328,
+    "craton_loss_km3": 91098.176920712,
+    "max_residual": {
+      "continental": 2.917470545327202e-15,
+      "slab": 2.1545781364692415e-15,
+      "rift": 4.934486103826484e-16
+    },
+    "seconds": 30.517141582997283,
+    "process_peak_bytes": 1788313600
+  },
+  "ocean": {
+    "params": [
+      1,
+      0.3,
+      1,
+      0.2
+    ],
+    "n": 4,
+    "strain_km2": 3391.661935507378,
+    "eligible_strain_km2": 0,
+    "by_eligible_plate": {},
+    "eligible_per_cycle": [
+      0
+    ],
+    "eligible_plate_steps": 0,
+    "eligible_max_broken": 0,
+    "score": 30.46968244419312,
+    "tests": 0,
+    "splits": 0,
+    "plate_id_changes": 0,
+    "land_rms_pp": 0.0657957725569867,
+    "jump_pp": 0.10756023094995015,
+    "cycle_land_pct": [
+      40.15675728842328
+    ],
+    "first_sea_m": -2274.771297911406,
+    "end_sea_m": -2275.9398788285175,
+    "end_land_pct": 40.196181717590754,
+    "end_area_km2": 204333099.04696622,
+    "discard_km3": 0.0,
+    "craton_loss_km3": 57811.59891805053,
+    "max_residual": {
+      "continental": 2.917470545327202e-15,
+      "slab": 1.959016174448472e-15,
+      "rift": 2.9456272230281904e-16
+    },
+    "seconds": 30.547847334004473,
+    "process_peak_bytes": 1788313600
+  },
+  "rift-12": {
+    "params": [
+      0.21161216365579794,
+      0.16203175422503835,
+      1,
+      1,
+      9.071811619143638e-08
+    ],
+    "n": 12,
+    "strain_km2": 28368.971886977743,
+    "eligible_strain_km2": 3826.1457608618052,
+    "by_eligible_plate": {
+      "0": 1196.3240143622988,
+      "2": 547.939699629688,
+      "3": 10.165591881778102,
+      "4": 2071.7164549880404
+    },
+    "eligible_per_cycle": [
+      1318.477718327635,
+      1279.5297712311253,
+      1228.138271303045
+    ],
+    "eligible_plate_steps": 41,
+    "eligible_max_broken": 0.0,
+    "score": null,
+    "tests": 0,
+    "splits": 0,
+    "plate_id_changes": 0,
+    "land_rms_pp": 0.0820909907958296,
+    "jump_pp": 0.11051554050604295,
+    "cycle_land_pct": [
+      40.15687016818051,
+      40.13881821063766,
+      40.12455086860412
+    ],
+    "first_sea_m": -2274.7712140206813,
+    "end_sea_m": -2275.134467969497,
+    "end_land_pct": 40.193476786312246,
+    "end_area_km2": 204167927.00710243,
+    "discard_km3": 0.0,
+    "craton_loss_km3": 214108.43375238776,
+    "max_residual": {
+      "continental": 3.0998124544101523e-15,
+      "slab": 2.5455571479799473e-15,
+      "rift": 4.398951467757369e-16
+    },
+    "seconds": 88.54186950001167,
+    "process_peak_bytes": 1788313600
+  },
+  "saved-12": {
+    "params": [
+      1,
+      0.3,
+      0.2,
+      0.2
+    ],
+    "n": 12,
+    "strain_km2": 13602.429040681456,
+    "eligible_strain_km2": 0,
+    "by_eligible_plate": {},
+    "eligible_per_cycle": [
+      0,
+      0,
+      0
+    ],
+    "eligible_plate_steps": 0,
+    "eligible_max_broken": 0,
+    "score": null,
+    "tests": 0,
+    "splits": 0,
+    "plate_id_changes": 0,
+    "land_rms_pp": 0.07738548776351727,
+    "jump_pp": 0.10906374365853111,
+    "cycle_land_pct": [
+      40.16232837988474,
+      40.16116203434905,
+      40.11687843226994
+    ],
+    "first_sea_m": -2275.057141102913,
+    "end_sea_m": -2277.2975936681983,
+    "end_land_pct": 40.180569004695165,
+    "end_area_km2": 204123558.59883404,
+    "discard_km3": 2869111.643309568,
+    "craton_loss_km3": 299430.74033749104,
+    "max_residual": {
+      "continental": 3.0998124544101523e-15,
+      "slab": 2.350119872011553e-15,
+      "rift": 4.934486103826472e-16
+    },
+    "seconds": 88.14864233302069,
+    "process_peak_bytes": 1788313600
+  },
+  "saved": {
+    "params": [
+      1,
+      0.3,
+      0.2,
+      0.2
+    ],
+    "n": 4,
+    "strain_km2": 3391.5635877592385,
+    "eligible_strain_km2": 0,
+    "by_eligible_plate": {},
+    "eligible_per_cycle": [
+      0
+    ],
+    "eligible_plate_steps": 0,
+    "eligible_max_broken": 0,
+    "score": 31.467483841345967,
+    "tests": 0,
+    "splits": 0,
+    "plate_id_changes": 0,
+    "land_rms_pp": 0.06415324182069151,
+    "jump_pp": 0.10906374365853111,
+    "cycle_land_pct": [
+      40.16232837988474
+    ],
+    "first_sea_m": -2275.057141102913,
+    "end_sea_m": -2277.3434485275943,
+    "end_land_pct": 40.20893752216914,
+    "end_area_km2": 204322855.83514962,
+    "discard_km3": 951362.235546624,
+    "craton_loss_km3": 91082.6817741692,
+    "max_residual": {
+      "continental": 2.917470545327202e-15,
+      "slab": 2.1545781364692415e-15,
+      "rift": 4.934486103826472e-16
+    },
+    "seconds": 35.34509275000892,
+    "process_peak_bytes": 1788313600
+  },
+  "unity-12": {
+    "params": [
+      1,
+      0.3,
+      1,
+      1
+    ],
+    "n": 12,
+    "strain_km2": 13639.865043139058,
+    "eligible_strain_km2": 0,
+    "by_eligible_plate": {},
+    "eligible_per_cycle": [
+      0,
+      0,
+      0
+    ],
+    "eligible_plate_steps": 0,
+    "eligible_max_broken": 0,
+    "score": null,
+    "tests": 0,
+    "splits": 0,
+    "plate_id_changes": 0,
+    "land_rms_pp": 0.08219475035932655,
+    "jump_pp": 0.1207894212300431,
+    "cycle_land_pct": [
+      40.156570822633526,
+      40.14075569165635,
+      40.12752393617154
+    ],
+    "first_sea_m": -2274.771297911406,
+    "end_sea_m": -2275.134887129344,
+    "end_land_pct": 40.200669902981744,
+    "end_area_km2": 204171924.2469748,
+    "discard_km3": 0.0,
+    "craton_loss_km3": 213679.63366684318,
+    "max_residual": {
+      "continental": 2.917470545327202e-15,
+      "slab": 1.959016174448472e-15,
+      "rift": 3.1145132425874204e-16
+    },
+    "seconds": 88.34666008400382,
+    "process_peak_bytes": 1788313600
+  },
+  "unity": {
+    "params": [
+      1,
+      0.3,
+      1,
+      1
+    ],
+    "n": 4,
+    "strain_km2": 3391.661935508484,
+    "eligible_strain_km2": 0,
+    "by_eligible_plate": {},
+    "eligible_per_cycle": [
+      0
+    ],
+    "eligible_plate_steps": 0,
+    "eligible_max_broken": 0,
+    "score": 30.469810348747124,
+    "tests": 0,
+    "splits": 0,
+    "plate_id_changes": 0,
+    "land_rms_pp": 0.06582135346778777,
+    "jump_pp": 0.10756023094995015,
+    "cycle_land_pct": [
+      40.156570822633526
+    ],
+    "first_sea_m": -2274.771297911406,
+    "end_sea_m": -2275.9570905131113,
+    "end_land_pct": 40.19543585443176,
+    "end_area_km2": 204316903.64495403,
+    "discard_km3": 0.0,
+    "craton_loss_km3": 57813.67249414325,
+    "max_residual": {
+      "continental": 2.917470545327202e-15,
+      "slab": 1.959016174448472e-15,
+      "rift": 3.1145132425874204e-16
+    },
+    "seconds": 31.642910166992806,
+    "process_peak_bytes": 1788313600
+  }
+}

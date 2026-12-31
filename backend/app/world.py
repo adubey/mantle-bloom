@@ -396,8 +396,8 @@ class World:
     # How a plate breaks up (RFC 0018, #846). "great_circle" is `merge_split.maybe_split_plate`'s cut along the great
     # circle between two mantle-flow regimes. "rift_lines" strains each plate along a rift line placed where it is
     # being pulled apart and splits it when the line breaks (rift_damage.py). Plain default, so an old save loads on
-    # the great-circle method. `rift_line_params` overrides `rift_strength.RiftLineParams` by name, for tuning
-    # (RFC 0021); empty means the RFC's starting values. `rift_runtime` is that method's per-step scratch, never saved.
+    # the great-circle method. Empty overrides retain the original RFC 0018 law on older saves.
+    # Generation records its own tuning below. The per-step runtime is never saved.
     split_method: str = "great_circle"
     rift_line_params: dict = field(default_factory=dict)
     rift_runtime: object | None = None
@@ -1243,6 +1243,13 @@ def generate_world_progress(
         plates=plates,
         mantle_centers=mantle_centers,
         next_plate_id=len(plates),
+        # Store the #797 tuning on new worlds so existing saves and explicit
+        # world_knobs (including the RFC's empty control) keep their own law.
+        rift_line_params={
+            "k_cap": 0.21161216365579794,
+            "lam_grow": 0.16203175422503835,
+            "eps_dot0": 9.071811619143638e-8,
+        },
         axial_tilt_deg=axial_tilt_deg if axial_tilt_deg is not None else DEFAULT_AXIAL_TILT_DEG,
         premade_world_id=premade_world_id,
         node_density=node_density,
