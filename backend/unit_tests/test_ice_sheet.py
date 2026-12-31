@@ -1060,3 +1060,17 @@ def test_cold_winter_lowland_snow_can_melt_entirely_or_persist():
     acc, melt, basal = forcing.rates(np.zeros(2))
     assert acc[0] > 0 and melt[0] == acc[0]
     assert acc[1] > melt[1] + basal[1]
+
+
+def test_uncovered_cold_shelf_cannot_feed_a_neighbouring_sheet():
+    points, _, bed, area = _continent(ocean_floor=-250.)
+    ocean = bed < 0
+    forcing = _cold(len(points), temperature=-30., precipitation=500.)
+    _, _, ice = _step(points, area, bed, np.zeros_like(bed), forcing, 100.)
+    assert np.any(ocean[ice.bodies[0].domain_nodes])
+    assert np.any(ice.covered[ocean] < 1.)
+    # At constant cold every snowflake sticks on ice and on bare land.
+    # The uncovered ocean share cannot add its snowfall to a glacier.
+    retained = 50. * area[ocean] @ ice.covered[ocean]
+    assert ice.frozen_precipitation.ocean_retained_m3 == pytest.approx(retained)
+    assert ice.ledger.accumulation_m3 * .917 == pytest.approx(50. * area[~ocean].sum() + retained)
