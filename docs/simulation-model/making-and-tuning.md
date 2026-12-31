@@ -60,6 +60,11 @@ default short-circuits to the existing Earth-calibrated behaviour.
   against the initialized connected ocean (and any bootstrap ice) before the t=0 snapshot, using
   the bounded spill-gap fallback. `water_inventory_residual_m3` reports any gap left.
   Generated worlds at default settings reconcile their seed ice on the first step.
+  Before initial drainage, mountains at least 2,500 m high and above sea level
+  get 150 m of seed ice if local air is at or below −3 °C and water permits.
+  The temperature now includes the height difference from the climate cell
+  to each node. This can add ice on higher peaks and remove it on lower slopes
+  compared with an earlier build of the same seed.
   When a [surface raster accompanies the bed](../../bin/debug/build_earth_save.py),
   generation instead reconciles water at initialization. It uses measured
   surface minus bed above 5 m. The supplied bed already carries the ice.

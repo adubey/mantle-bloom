@@ -73,7 +73,12 @@ surrounded by grounded ice or land uses air alone. Ice advancing into
 open water feels the full water forcing for the rest of that step.
 A retreating front likewise leaves newly exposed ice on its previous
 forcing until the next step. The ocean estimate is annual, even under
-floating sea ice. Both approximations can affect retreat.
+floating sea ice. Both approximations can affect retreat. The model
+also treats that water temperature as if measured at the bed. It applies
+the full ice thickness when cooling the mixture up to the surface. On
+a bed 400 m below sea level, this makes a fully exposed front 3 °C
+colder than starting the water contribution at sea level. That can
+underestimate melt on deep fronts.
 Snow falling on uncovered sea never adds to the glacier.
 
 Land glaciers can push onto shallow ocean shelves down to **500 m of water**, measured from sea level to the seafloor before the ice weighs it down, as long as the ice is thick enough to rest on the bottom. In deeper ocean, grounded glaciers stop and break off as icebergs (**calving**) instead of marching across the deep seafloor. Small islands surrounded by deep water have a lower thickness limit so they cannot pile up unrealistically tall slabs of ice; any extra snow breaks off into the sea.

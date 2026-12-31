@@ -352,9 +352,8 @@ def initialize_river_channels(world: "World", *, supplied_ice: bool = False) -> 
         & (glacier_air <= INITIAL_GLACIER_MAX_TEMPERATURE_C)
         & (elevation > world.sea_level_m)
     )
-    # The bootstrap's initial ice is a seeded store, not a new water source. Keep the
-    # Earth-default path bit-identical; on a non-default inventory seed it only when the
-    # planet's budget can cover its water-equivalent volume (a dry world cannot).
+    # The initial ice draws on the existing water store. Only non-default
+    # inventories need this affordability check (a dry world cannot pay).
     if float(getattr(world, "water_inventory_multiplier", 1.0)) != 1.0 and np.any(initial_ice):
         from .hydroclimate import eustasy
         from .plates import collect_all_accounting_areas_m2

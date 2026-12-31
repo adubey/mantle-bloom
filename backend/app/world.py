@@ -1401,8 +1401,8 @@ def finish_generation(world: World, log_message: str, initialize_rivers: bool = 
             world.log_event(report.summary())
         if supplied_ice or _needs_post_bootstrap_water_rebalance(world):
             # Re-solve against the initialized connected ocean (and any bootstrap ice/lakes)
-            # with the same conserved budget, then refresh the wet/climate snapshot; generated
-            # Earth defaults keep the pre-RFC path bit-identical.
+            # with the same conserved budget, then refresh the wet/climate snapshot.
+            # Generated worlds at Earth defaults still skip this rebalance.
             from .hydroclimate import climate
 
             was_current = climate.climate_availability(world) == "available"
