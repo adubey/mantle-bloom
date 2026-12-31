@@ -42,3 +42,10 @@ def test_isostatic_column_for_elevation_round_trips_land_and_trenches():
     assert np.all(hc_o <= lithosphere.MAX_CRUSTAL_THICKNESS_M)
     assert np.all(hm_o >= lithosphere.MIN_MANTLE_LITHOSPHERE_THICKNESS_M)
     assert np.all(hm_o <= lithosphere.MAX_MANTLE_LITHOSPHERE_THICKNESS_M)
+
+
+def test_import_rejects_shelves_but_keeps_an_enclosed_deep_basin():
+    bed = np.array([-500., -501., -600., -200., 3000.])
+    surface = np.array([300., 300., 100., 2., 3004.])
+    ocean = np.array([True, True, False, True, False])
+    np.testing.assert_array_equal(build_earth_save.import_columns(bed, surface, ocean), [800., 0., 700., 0., 0.])

@@ -329,7 +329,7 @@ def reset_bootstrap_channels(world: "World") -> None:
 
 
 @trace.traced("Seeding rivers and glaciers", trace.SEEDING, user=True)
-def initialize_river_channels(world: "World") -> None:
+def initialize_river_channels(world: "World", *, supplied_ice: bool = False) -> None:
     """Run one zero-duration routing bootstrap, then seed only curved river channels."""
     node_cloud = gather_node_positions(world.plates)
     climate_fields = climate.compute_climate(
@@ -344,8 +344,10 @@ def initialize_river_channels(world: "World") -> None:
         climate_fields.ocean_temperature_c[rows, cols],
         climate_fields.air_temperature_c[rows, cols],
     )
+    # A measured zero is meaningful, even on a cold summit (#1485).
     initial_ice = (
-        (elevation >= INITIAL_GLACIER_MIN_ELEVATION_M)
+        (not supplied_ice)
+        & (elevation >= INITIAL_GLACIER_MIN_ELEVATION_M)
         & (temperature <= INITIAL_GLACIER_MAX_TEMPERATURE_C)
         & (elevation > world.sea_level_m)
     )
@@ -385,6 +387,7 @@ def initialize_river_channels(world: "World") -> None:
     fields = hydrology.compute_hydrology(
         world, precipitation, temperature, 0.0, node_cloud=node_cloud,
         seasonal_amplitude_at_nodes=seasonal, history_years=INITIAL_DRAINAGE_HISTORY_YEARS,
+        preserve_inventory=supplied_ice,
     )
     discharge = fields.discharge_m3_s if fields.discharge_m3_s is not None else np.zeros(len(points))
     rejected_straight = _reject_long_straight_channel_nodes(fields, planet.radius_km(world))

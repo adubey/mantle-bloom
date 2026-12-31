@@ -135,3 +135,38 @@ def test_changed_build_wrapper_or_raster_rejects_start(tmp_path, key):
     old[key] = "changed"
     with pytest.raises(ValueError, match="mismatched build"):
         probe.check_build(saved, meta, old)
+
+
+def test_reject_nan_and_excess_inventory(monkeypatch):
+    from types import SimpleNamespace
+    from dataclasses import replace
+
+    ice = probe.ice_sheet.IceLedger(opening_m3=1., closing_m3=1.)
+    land = SimpleNamespace(rain_m3=1., meltwater_m3=0., residual_m3=0.)
+    water = SimpleNamespace(opening_m3=1., external_input_m3=0., residual_m3=0.)
+    hydro = SimpleNamespace(ice=SimpleNamespace(ledger=ice), glacier_depth=np.ones(1),
+                            glacier_water_ledger=water, land_water_ledger=land)
+    world = SimpleNamespace(hydrology_cache=hydro)
+    monkeypatch.setattr(probe, "inventory", lambda w: dict(water_error_m3=2., tolerance_m3=1.))
+    with pytest.raises(ValueError, match="inventory"):
+        probe.Audit().check(world, np.ones(1))
+    hydro.ice.ledger = replace(ice, opening_m3=float("nan"))
+    with pytest.raises(ValueError, match="ice budget"):
+        probe.Audit().check(world, np.ones(1))
+
+
+def test_marine_forcing_bias_excludes_floating_and_distinguishes_coast(monkeypatch):
+    from types import SimpleNamespace
+
+    xyz = probe.geometry.latlon_to_xyz(np.zeros(3), np.radians([-120., 0., 120.]))
+    hydro = SimpleNamespace(points=xyz, glacier_depth=np.array([100., 10., 0.]), is_ocean=np.array([1, 1, 0], bool))
+    fields = SimpleNamespace(elevation_m=np.zeros((1, 3)), land_temperature_c=np.full((1, 3), -10.),
+                             is_ocean=np.ones((1, 3), bool))
+    monkeypatch.setattr(probe.plates, "collect_all_elevation", lambda _: np.zeros(3))
+    monkeypatch.setattr(probe.erosion, "sample_climate_at_nodes",
+                        lambda *a: SimpleNamespace(temperature_c=np.array([8., 2., -2.])))
+    world = SimpleNamespace(hydrology_cache=hydro, plates=[])
+    groups = probe.forcing_audit(world, fields, np.ones(3), {"test": np.ones(3, bool)}, np.array([1, 0, 0], bool))
+    assert groups["test_marine"]["mean_bias_c"] == 18
+    assert groups["test_floating"]["mean_bias_c"] == 12
+    assert groups["test_coastal"]["mean_bias_c"] == 8

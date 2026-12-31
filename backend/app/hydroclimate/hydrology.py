@@ -2034,6 +2034,7 @@ def _march_glacier(
     is_ocean: np.ndarray,
     plates_in_order,
     years: float,
+    *, preserve_inventory: bool = False,
 ) -> tuple[np.ndarray, np.ndarray, "ice_sheet.IceStep"]:
     """March ice and integrate D3 basal abrasion through the world step (RFC 0015 D3).
 
@@ -2176,6 +2177,7 @@ def _march_glacier(
             cost=cost, rust_graph=rust_graph,
             planet_radius_m=planet.radius_m(world), gravity_m_s2=planet.gravity_m_s2(world),
             predictor_state=predictor_state if cost.plastic_predictor_tol is not None else None,
+            preserve_inventory=preserve_inventory,
         )
 
     if years <= 1e-6:
@@ -2563,6 +2565,7 @@ def compute_hydrology(
     air_temperature_at_nodes: np.ndarray | None = None,
     ocean_temperature_at_nodes: np.ndarray | None = None,
     air_temperature_elevation_at_nodes: np.ndarray | None = None,
+    preserve_inventory: bool = False,
 ) -> HydrologyFields:
     """Runs the full flow-routing pipeline against the world's current node cloud and this
     step's climate. Opening wet area partitions precipitation before the glacier march.
@@ -2785,7 +2788,7 @@ def compute_hydrology(
         # The test knob forces the march off for ice-independent tests; the world flag lets
         # users do the same (World.simulate_glacier_march, off by default for UI worlds).
         # Both take the zero-length path: one opening-state solve, ice frozen for the step.
-        years if march_active else 0.0,
+        years if march_active else 0.0, preserve_inventory=preserve_inventory,
     )
     # Hand off an opening cap only where closing glacier geometry can own it. Ice that
     # retreated or calved during the march cannot receive a lake cap after the guard ran.

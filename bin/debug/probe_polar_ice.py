@@ -130,7 +130,8 @@ def sea_snapshot(world, fields, blocked, data, path):
             observed = sea_ice.SeaIce(y, f == 1, (f > 0) & (f < 1), f, f)
             shared_ref[treatment] = sea_totals(obs["lat"], shared, observed)
     np.savez_compressed(path, lat=lat, lon=lon, sst=sst, ocean=fields.is_ocean, blocked=blocked,
-                        fraction=state.fraction, perennial=state.perennial)
+                        fraction=state.fraction, perennial=state.perennial, shared=shared,
+                        shared_fraction=common.fraction, shared_perennial=common.perennial)
     return dict(native=sea_totals(lat, mask, state), shared=shared_area, shared_obs=shared_ref)
 
 
@@ -157,6 +158,7 @@ class Audit:
         self.peak = Counter()
         self.first = None
         self.snow = None
+        self.by_area = None
 
     def observe(self, points, neighbors, area, elevation, deflection, level, depth,
                 forcing, cover, ocean, years, *args, **kwargs):
@@ -166,7 +168,7 @@ class Audit:
                             forcing, cover, ocean, years, *args, **kwargs)
         new, _, ice = result
         if self.snow is not None:
-            self.snow += snowfall(ice, forcing, area)
+            self.snow += snowfall(ice, forcing, area, self.by_area)
         deep = ocean & (level - bed > 500)
         floating = ~deep & ~ice_sheet.is_grounded(before, bed, level, ocean)
         if np.any(new[deep] > 0):
@@ -208,8 +210,10 @@ def modern(world):
 
 def import_bins(raw, bed, imported):
     thin = np.where(raw <= 5, raw, 0)
-    deep = np.where((raw > 5) & (bed <= -500), raw, 0)
-    return dict(raw=raw, thin=thin, deep=deep, imported=imported)
+    rejected = (raw > 5) & (imported == 0)
+    deep = np.where(rejected & (bed <= -500), raw, 0)
+    shallow = np.where(rejected & (bed > -500), raw, 0)
+    return dict(raw=raw, thin=thin, deep=deep, shallow_rejected=shallow, imported=imported)
 
 
 def build(data):
@@ -250,11 +254,13 @@ def provenance(data):
     origins = _verify_backend_origin(ROOT)
     if not Path(earth.__file__).resolve().is_relative_to(ROOT / "bin/debug"):
         raise ValueError("wrong Earth builder")
-    if subprocess.check_output(["git", "status", "--porcelain", "--", "backend", "bin/debug/build_earth_save.py"]):
+    helpers = ["bin/debug/" + k + ".py" for k in ("build_earth_save", "probe_1451_grounding", "sea_ice_extent_stats")]
+    if subprocess.check_output(["git", "status", "--porcelain", "--", "backend", *helpers]):
         raise ValueError("commit engine changes before building or replaying")
     return dict(commit=subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
                 rust=sha256_file(Path(origins["rust_file"])),
                 probe=sha256_file(Path(__file__)),
+                references={k: sha256_file(data / k) for k in ("sea.npz", "antarctica.npz", "greenland.npz", "regions.json")},
                 inputs={p.name: sha256_file(p) for p in sorted(data.glob("ETOPO_2022_v1_60s_N90W180_*.tif"))})
 
 
@@ -281,10 +287,11 @@ def forcing_audit(world, fields, area, masks, grounded):
     z = plates.collect_all_elevation(world.plates)
     land = ~h.is_ocean
     marine, floating = wet_columns(h, grounded)
-    sample = erosion.sample_climate_at_nodes(world, fields, h.points, z).temperature_c
+    node = erosion.sample_climate_at_nodes(world, fields, h.points, z)
+    sample = getattr(node, "glacier_temperature_c", node.temperature_c)
     # Compare each exposure separately. The land diagnostic is already on
     # the reference height for positive beds, at zero over negative beds.
-    lapse = climate.air_temperature_at_elevation(sample, np.maximum(fields.elevation_m[ij], 0), z)
+    lapse = climate.air_temperature_at_elevation(node.temperature_c, np.maximum(fields.elevation_m[ij], 0), z)
     air = climate.air_temperature_at_elevation(fields.land_temperature_c[ij],
                                                np.maximum(fields.elevation_m[ij], 0), z)
     groups = {"coastal": (land & fields.is_ocean[ij], air),
@@ -326,7 +333,7 @@ def checkpoint(world, rain, args, path, label, year):
     depth = np.where(grounded, h.glacier_depth, 0)
     idx = cKDTree(h.points).query(fields.world_xyz)[1]
     sea = sea_snapshot(copy, fields, grounded[idx], args.data, path / f"{label}-sea.npz")
-    np.savez_compressed(path / f"{label}-land.npz", lat=lat, lon=lon, covered=covered, depth=depth)
+    np.savez_compressed(path / f"{label}-land.npz", lat=lat, lon=lon, covered=covered, depth=depth, area=area, bed=bed)
     if label in ("settled", "later"):
         climate.publish_climate(copy, fields)
         saved = path / f"{label}.bloom"
@@ -341,7 +348,7 @@ def checkpoint(world, rain, args, path, label, year):
                 ungrounded_km3=area @ (h.glacier_depth - depth) / 1e9)
 
 
-def snowfall(ice, forcing, area):
+def snowfall(ice, forcing, area, area_split=None):
     # The Rust solve returns exact per-body totals. Apportion a straddling body
     # by the local rates on its final profile (plastic.rs::budget_rates). A
     # root solve can rescale the final cover, so this split is an estimate.
@@ -360,6 +367,12 @@ def snowfall(ice, forcing, area):
             if w.sum() == 0:
                 w = area[idx]
         snow[idx] += body.accumulation_m3 * w / w.sum()
+        if area_split is not None:
+            u = body.domain_nodes
+            alt = area[u] * ice.covered[u]
+            if alt.sum() == 0:
+                u, alt = body.nodes, area[body.nodes]
+            area_split[u] += body.accumulation_m3 * alt / alt.sum()
     return snow
 
 
@@ -377,6 +390,7 @@ def advance(world, cloud, fields, dt, area, masks, regional, audit):
         return transfer(cap, mask, *args)
 
     audit.snow = np.zeros_like(area)
+    audit.by_area = np.zeros_like(area)
     with patch.object(hydrology, "_transfer_lake_cap", handoff):
         hydro = rr._solve_hydrology(world, cloud, fields, dt)
     ice = hydro.ice
@@ -392,6 +406,8 @@ def advance(world, cloud, fields, dt, area, masks, regional, audit):
         regional[name].update(dict(
             change=change, accumulation=acc, lake=cap,
             net_import=net_import(change, acc, cap, released, calved),
+            net_import_by_area=net_import(change, audit.by_area[mask].sum() / 1e9, cap, released, calved),
+            wet_surface=volume(ice.surface_melt_depth_m * hydro.is_ocean),
             surface=volume(ice.surface_melt_depth_m), bare=volume(ice.bare_snowmelt_depth_m),
             released=released, calved=calved,
             flow_through=ice.balance_flux_m3_per_yr[mask].sum() * dt / 1e9))

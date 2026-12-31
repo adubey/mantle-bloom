@@ -1038,3 +1038,25 @@ def test_update_glacier_water_account_handles_legacy_deep_ocean_calving(prior_ba
     else:
         assert gw_ledger.opening_m3 == pytest.approx(prior_balance, rel=1e-12)
         assert closing_balance == pytest.approx(0.0, abs=1.0)
+
+
+def test_imported_inventory_respects_grounding_and_does_not_redistribute_at_zero_time():
+    depth = np.array([50., 900., 800., 100., 0., 5200.])
+    areas = np.arange(1., 7.)
+    bed = np.array([-100., -501., -500., -700., 3000., 50.])
+    ocean = np.array([True, True, True, False, False, False])
+    closing, melt, ice = ice_sheet.imported_profile(areas, bed, 0., depth, ocean)
+    np.testing.assert_array_equal(closing, [0., 0., 800., 100., 0., 5000.])
+    np.testing.assert_array_equal(ice.covered, closing > 0.)
+    assert ice.ledger.calved_m3 == 1850.
+    assert areas @ melt == ice.ledger.capped_m3 == 1200.
+    assert ice.ledger.residual_m3 == 0.
+
+
+def test_cold_winter_lowland_snow_can_melt_entirely_or_persist():
+    # Same annual mean and rainfall. Longer positive-degree exposure
+    # consumes even the snow that accumulated in winter (#1485).
+    forcing = _cold(2, precipitation=500., temperature=-4., amplitude=[14., 3.])
+    acc, melt, basal = forcing.rates(np.zeros(2))
+    assert acc[0] > 0 and melt[0] == acc[0]
+    assert acc[1] > melt[1] + basal[1]

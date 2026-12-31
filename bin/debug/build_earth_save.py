@@ -37,7 +37,7 @@ from app import (  # noqa: E402
     torque,
 )
 from app.elevation_lines import DEFAULT_NODE_DENSITY, line_spacing_rad  # noqa: E402
-from app.hydroclimate import climate, geology  # noqa: E402
+from app.hydroclimate import climate, geology, hydrology, ice_sheet  # noqa: E402
 from app.persistence import save_world_bytes  # noqa: E402
 from app.sparse_quad_patch import PlateWithSparseQuadPatch  # noqa: E402
 from app.world import DEFAULT_AXIAL_TILT_DEG, World, finish_generation  # noqa: E402
@@ -165,6 +165,14 @@ def isostatic_column_for_elevation(
     return hc, hm
 
 
+def import_columns(bed, surface, ocean):
+    """Reject thin differences, shelf cavities at flotation and deep connected beds (#1485)."""
+    depth = np.maximum(surface - bed, 0.)
+    grounded = ice_sheet.is_grounded(depth, bed, 0., ocean)
+    eligible = ~ocean | (bed >= -ice_sheet.MAX_GROUNDING_WATER_DEPTH_M)
+    return np.where((depth > 5.) & grounded & eligible, depth, 0.)
+
+
 def build_earth_world(
     bed_grid: np.ndarray,
     surface_grid: np.ndarray | None = None,
@@ -179,6 +187,7 @@ def build_earth_world(
     spacing_rad = line_spacing_rad(node_density)
 
     plates = []
+    surfaces = []
     for i, crust_type in enumerate(exact.crust_types):
         frame = geometry.plate_frame_from_seed(exact.frame_xyz[i])
 
@@ -197,15 +206,23 @@ def build_earth_world(
         lithosphere.sync_plate_elevation(plate)
 
         if surface_grid is not None:
-            surface_m = sample_equirectangular_bilinear(surface_grid, world_pts)
-            ice_m = np.where(
-                (surface_m - bed_m > 5.0) & (bed_m > -500.0),
-                surface_m - bed_m,
-                0.0,
-            )
-            plate.set_fields_on_plate(glacier_depth=ice_m)
+            surfaces.append(sample_equirectangular_bilinear(surface_grid, world_pts))
 
         plates.append(plate)
+
+    if surfaces:
+        from app import plates as plate_fields
+
+        points, ordered = plate_fields.gather_node_positions(plates)
+        bed = plate_fields.collect_all_elevation(ordered)
+        areas = plate_fields.collect_all_accounting_areas_m2(ordered, spacing_rad)
+        ocean = hydrology.connected_ocean_mask(points, bed, 0., areas_m2=areas)
+        ice = import_columns(bed, np.concatenate(surfaces), ocean)
+        offset = 0
+        for plate in ordered:
+            count = len(plate.cell_keys)
+            plate.set_fields_on_plate(glacier_depth=ice[offset:offset + count])
+            offset += count
 
     rng = np.random.default_rng(seed)
     mantle_centers = real_plates.fit_mantle_centers(
@@ -231,7 +248,7 @@ def build_earth_world(
     for _ in finish_generation(
         world,
         f"Realistic Earth model built from ETOPO 2022 ({len(plates)} plates).",
-        initialize_rivers=True,
+        initialize_rivers=True, supplied_ice=surface_grid is not None,
     ):
         pass
     return world

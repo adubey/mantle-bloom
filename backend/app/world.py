@@ -1360,7 +1360,8 @@ def _needs_post_bootstrap_water_rebalance(world: World) -> bool:
 
 
 @compute_threads.bounded_progress
-def finish_generation(world: World, log_message: str, initialize_rivers: bool = False, fill_basins: bool = False):
+def finish_generation(world: World, log_message: str, initialize_rivers: bool = False, fill_basins: bool = False,
+                      *, supplied_ice: bool = False):
     """Seed the water budget, optional rivers, and the generation stats baseline. With
     `fill_basins`, closed basins that would overflow are filled once the rivers are seeded and
     the rivers are seeded again over the filled ground (#1285)."""
@@ -1389,19 +1390,19 @@ def finish_generation(world: World, log_message: str, initialize_rivers: bool = 
         # initial ice while leaving most of their relief available for erosion.
         from . import initial_terrain
 
-        initial_terrain.initialize_river_channels(world)
+        initial_terrain.initialize_river_channels(world, supplied_ice=supplied_ice)
         if fill_basins:
             from . import basin_fill
 
             report = basin_fill.fill_overflowing_basins(world)
             if report.raised_share_of_land > 0.0:
                 initial_terrain.reset_bootstrap_channels(world)
-                initial_terrain.initialize_river_channels(world)
+                initial_terrain.initialize_river_channels(world, supplied_ice=supplied_ice)
             world.log_event(report.summary())
-        if _needs_post_bootstrap_water_rebalance(world):
+        if supplied_ice or _needs_post_bootstrap_water_rebalance(world):
             # Re-solve against the initialized connected ocean (and any bootstrap ice/lakes)
-            # with the same conserved budget, then refresh the wet/climate snapshot; Earth
-            # defaults keep the pre-RFC path bit-identical.
+            # with the same conserved budget, then refresh the wet/climate snapshot; generated
+            # Earth defaults keep the pre-RFC path bit-identical.
             from .hydroclimate import climate
 
             was_current = climate.climate_availability(world) == "available"
