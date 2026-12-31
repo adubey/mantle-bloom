@@ -2034,6 +2034,7 @@ def _march_glacier(
     is_ocean: np.ndarray,
     plates_in_order,
     years: float,
+    *, preserve_inventory: bool = False,
 ) -> tuple[np.ndarray, np.ndarray, "ice_sheet.IceStep"]:
     """March ice and integrate D3 basal abrasion through the world step (RFC 0015 D3).
 
@@ -2176,6 +2177,7 @@ def _march_glacier(
             cost=cost, rust_graph=rust_graph,
             planet_radius_m=planet.radius_m(world), gravity_m_s2=planet.gravity_m_s2(world),
             predictor_state=predictor_state if cost.plastic_predictor_tol is not None else None,
+            preserve_inventory=preserve_inventory,
         )
 
     if years <= 1e-6:
@@ -2536,6 +2538,7 @@ class HydrologyForcing:
     ocean_temperature_c: np.ndarray
     air_temperature_elevation_m: np.ndarray
     seasonal_amplitude_c: np.ndarray
+    glacier_temperature_c: np.ndarray | None = field(default=None, kw_only=True)
 
 
 def solve_with_forcing(
@@ -2548,7 +2551,30 @@ def solve_with_forcing(
         air_temperature_at_nodes=forcing.air_temperature_c,
         ocean_temperature_at_nodes=forcing.ocean_temperature_c,
         air_temperature_elevation_at_nodes=forcing.air_temperature_elevation_m,
+        glacier_temperature_at_nodes=forcing.glacier_temperature_c,
     )
+
+
+def _glacier_air_at_opening(temperature, bed_air, depth, bed, level, ocean, neighbors, ocean_temperature=None):
+    """Keep the ocean melt proxy at an exposed ice front (#1485)."""
+    from . import ice_sheet
+
+    if bed_air is None:
+        return temperature
+    # Only an existing grounded surface insulates the atmosphere from the
+    # water. Legacy ice below the shelf limit calves in the march (#1451).
+    grounded = ice_sheet.is_grounded(depth, bed, level, ocean)
+    shelf = level - bed <= ice_sheet.MAX_GROUNDING_WATER_DEPTH_M
+    # The march does not resolve frontal melt at the water line. Weight
+    # the ocean proxy by exposure relative to a straight front (seawater
+    # fills the outward half-plane). An interior basin has no exposed face.
+    open_water = ocean & ~(grounded & shelf)
+    exposure = np.minimum(1., 2. * open_water[neighbors].mean(axis=1))
+    # At a coastline a wet node may sample a dry pixel. Its general
+    # temperature is then land air, but the ocean field still has SST.
+    water = temperature if ocean_temperature is None else ocean_temperature
+    exposed_air = bed_air + exposure * (water - bed_air)
+    return np.where(open_water, water, np.where(ocean, exposed_air, bed_air))
 
 
 @trace.traced("Resolving rivers and lakes", trace.HYDRO, user=True)
@@ -2563,6 +2589,8 @@ def compute_hydrology(
     air_temperature_at_nodes: np.ndarray | None = None,
     ocean_temperature_at_nodes: np.ndarray | None = None,
     air_temperature_elevation_at_nodes: np.ndarray | None = None,
+    preserve_inventory: bool = False,
+    glacier_temperature_at_nodes: np.ndarray | None = None,
 ) -> HydrologyFields:
     """Runs the full flow-routing pipeline against the world's current node cloud and this
     step's climate. Opening wet area partitions precipitation before the glacier march.
@@ -2695,8 +2723,15 @@ def compute_hydrology(
     # state (a one-step lag on the cover only), in place of the old `is_frozen` switch.
     from . import ice_sheet
 
-    snow_ground = ice_sheet.snow_fraction(temperature_at_nodes, seasonal_amplitude)
-    ice_lapsed = ice_sheet.air_temperature_at_elevation(temperature_at_nodes, 0.0, np.clip(prev_glacier_depth, 0.0, None))
+    # The lake balance owns its water-surface lapse. Only snow and glacier
+    # ice use air adjusted to the actual bed here (#1485).
+    deflection = collect_all_ice_load_deflection(plates_in_order)
+    glacier_air = _glacier_air_at_opening(
+        temperature_at_nodes, glacier_temperature_at_nodes, prev_glacier_depth,
+        elevation - deflection, world.sea_level_m, is_ocean, neighbor_idx, ocean_temperature_at_nodes,
+    )
+    snow_ground = ice_sheet.snow_fraction(glacier_air, seasonal_amplitude)
+    ice_lapsed = ice_sheet.air_temperature_at_elevation(glacier_air, 0.0, np.clip(prev_glacier_depth, 0.0, None))
     snow_ice = ice_sheet.snow_fraction(ice_lapsed, seasonal_amplitude)
     ice_cover_open = (prev_glacier_depth >= GLACIER_VISIBLE_DEPTH_M).astype(float)
     wet_precip_mm, ice_snow_mm, ice_rain_mm, bare_snow_mm, bare_rain_mm = glacier_rain_partition_mm(
@@ -2778,14 +2813,14 @@ def compute_hydrology(
     _mobile_cover = np.concatenate([p.collect("mobile_cover_m") for p in plates_in_order])
     _opening_heat = _opening_frictional_heat(world, points, _mobile_cover)
     new_glacier_depth, melt, ice = _march_glacier(
-        world, points, neighbor_idx, areas, elevation, collect_all_ice_load_deflection(plates_in_order),
+        world, points, neighbor_idx, areas, elevation, deflection,
         prev_glacier_depth, dry_precip_mm, ice_snow_mm + bare_snow_mm, bed_frozen_snow_mm,
-        temperature_at_nodes, seasonal_amplitude, _opening_heat,
+        glacier_air, seasonal_amplitude, _opening_heat,
         _mobile_cover, is_ocean, plates_in_order,
         # The test knob forces the march off for ice-independent tests; the world flag lets
         # users do the same (World.simulate_glacier_march, off by default for UI worlds).
         # Both take the zero-length path: one opening-state solve, ice frozen for the step.
-        years if march_active else 0.0,
+        years if march_active else 0.0, preserve_inventory=preserve_inventory,
     )
     # Hand off an opening cap only where closing glacier geometry can own it. Ice that
     # retreated or calved during the march cannot receive a lake cap after the guard ran.
@@ -2795,7 +2830,7 @@ def compute_hydrology(
     _hydro_snow_gain = _melt_gains.snow.melt_gain
     handoff = _lake_cap_handoff_mask(
         new_glacier_depth, prev_lake_depth, prior_cap, is_ocean, dry_precip_mm, bed_frozen_snow_mm,
-        temperature_at_nodes, seasonal_amplitude, allow_bare=march_active,
+        glacier_air, seasonal_amplitude, allow_bare=march_active,
         ice_contrast=_hydro_ice_gain,
         snow_contrast=_hydro_snow_gain,
     ) & (years > 0.0)
@@ -2978,7 +3013,7 @@ def compute_hydrology(
     )
     handoff = _lake_cap_handoff_mask(
         new_glacier_depth, lake_depth_after_phase, lake_ice_m, is_ocean, dry_precip_mm, bed_frozen_snow_mm,
-        temperature_at_nodes, seasonal_amplitude, allow_bare=march_active,
+        glacier_air, seasonal_amplitude, allow_bare=march_active,
         ice_contrast=_hydro_ice_gain,
         snow_contrast=_hydro_snow_gain,
     ) & (years > 0.0)

@@ -98,10 +98,19 @@ def test_render_snapshot_captures_cached_ice_melt_gain():
     climate.publish_climate(w, fields)
     expected_ice_gain = float(fields.forcing.resolved_ice_melt_gain)
     assert expected_ice_gain != float(fields.forcing.ice_contrast)
+    from dataclasses import replace
+
+    fields.forcing = replace(fields.forcing, ice_age_depression_c=4.)
+    w.ice_age_period_years = 100.
+    w.elapsed_years = 50.
     w.ice_albedo_short = 0.25
     snap = _render_rust.build_render_snapshot(w, "behrmann", "combined", 120, 68, None)
     assert snap is not None
     assert snap.ice_contrast == expected_ice_gain
+    assert snap.ice_age_depression_c == 4.
+    fields.forcing = replace(fields.forcing, ice_age_depression_c=None)
+    legacy = _render_rust.build_render_snapshot(w, "behrmann", "elevation", 120, 68, None)
+    assert legacy.ice_age_depression_c == 8.
 
 
 def test_rust_relief_uses_exact_neighbors_after_healpix_render():

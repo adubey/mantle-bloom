@@ -46,6 +46,41 @@ Landscape models often skip flowing ice and treat glaciers as extra erosion in c
 
 The same story runs on the full planet, in a simpler form. Snow that survives the summer becomes ice, ice flows toward lower ground, and meltwater joins the rivers. Lakes can freeze over in winter. A frozen lake still counts as a lake, and its ice cap can join a glacier that grows over it. Cold poles grow ice caps, and when the planet cools, those caps march toward the equator just as the range ice marches downhill.
 
+Snowfall and melt on a glacier depend on the air at its surface.
+[Climate sampling](../../backend/app/hydroclimate/erosion.py) uses the
+atmospheric temperature estimate over a wet climate cell, even when the
+water below is warmer. That matters on a grounded marine sheet and where
+a coarse grid misses a headland. Over a dry cell it uses the local air
+temperature, which blends in neighboring water temperatures. That blending
+can warm a dry cell even when grounded ice covers its wet neighbors.
+The model corrects from the sampled height to the actual bed
+at 7.5 °C per kilometre, then accounts for the change in bed deflection
+and the thickness of the ice. Lakes have a separate correction to their
+water surface. On bare ground the rain and snow split uses the corrected
+air temperature. Evaporation and river losses still use the climate
+cell's temperature. This can matter on steep terrain.
+[Sea ice](oceans.md) has its own balance.
+
+At a marine ice front, water can melt the exposed face. The model has
+no separate calculation for that face. It estimates the effect by mixing
+the usual water forcing into the glacier temperature at the beginning
+of a hydrology step. An exposed straight front faces open water on half
+its sides. At that share of open neighbors or more, the model uses the
+full water forcing. A wet node that falls in a dry climate pixel
+still uses that pixel’s ocean temperature estimate as the water end
+of this mixture. A sheltered inlet gets proportionately less. Ice
+surrounded by grounded ice or land uses air alone. Ice advancing into
+open water feels the full water forcing for the rest of that step.
+A retreating front likewise leaves newly exposed ice on its previous
+forcing until the next step. The ocean estimate is annual, even under
+floating sea ice. Both approximations can affect retreat. The model
+also treats that water temperature as if measured at the bed. It applies
+the full ice thickness when cooling the mixture up to the surface. On
+a bed 400 m below sea level, this makes a fully exposed front 3 °C
+colder than starting the water contribution at sea level. That can
+underestimate melt on deep fronts.
+Snow falling on uncovered sea never adds to the glacier.
+
 Land glaciers can push onto shallow ocean shelves down to **500 m of water**, measured from sea level to the seafloor before the ice weighs it down, as long as the ice is thick enough to rest on the bottom. In deeper ocean, grounded glaciers stop and break off as icebergs (**calving**) instead of marching across the deep seafloor. Small islands surrounded by deep water have a lower thickness limit so they cannot pile up unrealistically tall slabs of ice; any extra snow breaks off into the sea.
 
 The 500 m limit is a simplified shelf edge suited to the planet grid: real grounding lines can sit deeper in narrow troughs, and floating glacier shelves are not modeled as moving ice. Low inland basins that are cut off from the ocean can still hold grounded ice, and floating sea ice is tracked separately. Older saved worlds that already contain ice on the deep ocean floor calve it cleanly on their next glacier step.

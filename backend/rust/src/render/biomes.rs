@@ -1140,6 +1140,7 @@ pub fn biome_relative_shade_factor_i64(biome_ids: &[i64], elevation_m: &[f64]) -
 // Sea-ice & climate grid helpers matching sea_ice.py / climate.py / hydrology.py
 // ---------------------------------------------------------------------------
 
+pub const COOLING_DAYS: f64 = 120.0;
 pub const SEAWATER_FREEZING_C: f64 = -1.8;
 pub const OCEAN_HEAT_FLUX_W_M2: f64 = 2.0;
 pub const POLAR_SEA_ICE_FRACTION: f64 = 0.5;
@@ -1220,6 +1221,19 @@ pub struct SeaIceCell {
 }
 
 #[inline]
+fn seasonal_duration(winter: f64, remaining: f64, growth: f64, basal: f64, surface: f64) -> f64 {
+    let frozen = (winter * remaining).min(growth / basal);
+    let warm = 1.0 - winter;
+    let residual = (growth - frozen * basal).max(0.0);
+    let warm_loss = surface + warm * basal;
+    if warm_loss > 0.0 {
+        frozen + warm * (residual / warm_loss).min(1.0)
+    } else {
+        frozen
+    }
+}
+
+#[inline]
 pub fn sea_ice_annual_balance_scalar(
     ocean_temperature_c: f64,
     lat_deg: f64,
@@ -1229,6 +1243,7 @@ pub fn sea_ice_annual_balance_scalar(
     year_factor_ocean: f64,
     ice_contrast: f64,
     year_length_earth_years: f64,
+    ice_age_depression_c: f64,
     is_ocean: bool,
 ) -> SeaIceCell {
     let heating = compute_heating_index_scalar(lat_deg, axial_tilt_deg, 1.0);
@@ -1256,10 +1271,20 @@ pub fn sea_ice_annual_balance_scalar(
     } else {
         365.25 * year_length_earth_years
     };
-    let freezing_days =
-        days_per_orbit * seasonal_positive_degrees_scalar(SEAWATER_FREEZING_C - temperature_c, amplitude_c, 0.0);
+    let air = sea_level_air_c - ice_age_depression_c;
+    let cold_days =
+        days_per_orbit * seasonal_positive_degrees_scalar(SEAWATER_FREEZING_C - air, amplitude_c, 0.0);
+    // Match sea_ice.summer_offset. The equilibrium gap excludes transport.
+    let response = 1.0 / (std::f64::consts::TAU * COOLING_DAYS / days_per_orbit).hypot(1.0);
+    let peak = std::f64::consts::FRAC_2_PI * response * (ocean_baseline_c - sea_level_air_c).max(0.0);
+    let offset = 0.5 * amplitude_c.min(peak);
+    let warm_days = days_per_orbit * seasonal_fraction_above_scalar(
+        air + offset, amplitude_c + offset, SEAWATER_FREEZING_C,
+    );
+    let charge = COOLING_DAYS.min(warm_days) * (ocean_temperature_c - SEAWATER_FREEZING_C).max(0.0);
+    let freezing_days = (cold_days - charge).max(0.0);
     let thawing_days =
-        days_per_orbit * seasonal_positive_degrees_scalar(temperature_c, amplitude_c, 0.0);
+        days_per_orbit * seasonal_positive_degrees_scalar(air + offset, amplitude_c + offset, 0.0);
     let growth_m = (2.0 * ICE_THERMAL_CONDUCTIVITY_W_M_K * freezing_days * 86_400.0
         / (RHO_ICE * ICE_LATENT_HEAT_J_KG))
         .sqrt();
@@ -1276,15 +1301,17 @@ pub fn sea_ice_annual_balance_scalar(
     let perennial = freezes && (growth_m > total_loss_m);
     let seasonal = freezes && !perennial;
     let winter_fraction =
-        seasonal_fraction_above_scalar(-temperature_c, amplitude_c, -SEAWATER_FREEZING_C);
+        seasonal_fraction_above_scalar(-air, amplitude_c, -SEAWATER_FREEZING_C);
+    let thaw = seasonal_fraction_above_scalar(air + offset, amplitude_c + offset, 0.0);
+    let winter_fraction = winter_fraction.min(1.0 - thaw);
+    let ratio = growth_m / total_loss_m;
     let fraction = if perennial {
         1.0
     } else if seasonal {
-        winter_fraction
+        seasonal_duration(winter_fraction, freezing_days / cold_days, growth_m, bottom_loss_m, surface_loss_m)
     } else {
         0.0
     };
-    let ratio = growth_m / total_loss_m;
     let ramp = ((ratio - PERENNIAL_COVER_LOW) / (PERENNIAL_COVER_HIGH - PERENNIAL_COVER_LOW))
         .clamp(0.0, 1.0);
     let perennial_cover = if freezes {
@@ -1384,5 +1411,45 @@ mod tests {
         }
         let d_false = edt_2d_bool(&vec![false; 32], 4, 8);
         assert!(d_false.iter().all(|&v| v == 0.0));
+    }
+
+    #[test]
+    fn short_year_cannot_recharge_a_permanently_frozen_sea() {
+        let ice = sea_ice_annual_balance_scalar(4.2, 80., 23.5, 1., 1., 0.2, 1., 0.1, 0., true);
+        assert!(ice.perennial);
+    }
+
+    #[test]
+    fn almost_continuous_freezing_still_pays_basal_loss() {
+        for winter in [0.996, 1.0] {
+            assert_eq!(super::seasonal_duration(winter, 1., 0.45147, 1., 0.), 0.45147);
+        }
+    }
+
+    #[test]
+    fn delayed_freeze_with_no_surface_thaw() {
+        let ice = sea_ice_annual_balance_scalar(
+            11.030480964518137, 64.25, 2., 1., 1., 1.1166390612088835, 1., 10., 0., true,
+        );
+        assert!((ice.fraction - 0.5180412441135105).abs() < 1e-10);
+        assert!(!ice.perennial && ice.fraction >= 0.5);
+    }
+
+    #[test]
+    fn python_balance_with_four_kelvin_depression() {
+        // Shared with test_sea_ice.py. Exercise both thresholds and the
+        // fractional edge with nonzero storage and summer moderation (#1485).
+        for (lat, fraction, cover) in [
+            (58., 0., 0.),
+            (64., 0.3875922544417839, 0.),
+            (66., 0.5243116346405629, 0.),
+            (68., 0.681978794636468, 0.0163998947617093),
+            (70., 1., 1.),
+        ] {
+            let ice = sea_ice_annual_balance_scalar(8., lat, 23.5, 1., 1., 1., 1., 1., 4., true);
+            assert_eq!(ice.perennial, fraction == 1.);
+            assert!((ice.fraction - fraction).abs() < 1e-10, "{lat}: {}", ice.fraction);
+            assert!((ice.perennial_cover - cover).abs() < 1e-10);
+        }
     }
 }

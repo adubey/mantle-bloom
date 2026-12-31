@@ -1666,3 +1666,16 @@ def test_submarine_erosion_gravity_scales_pressure_term_before_saturation():
     assert double_g[1] == pytest.approx(base + p_coeff, rel=1e-12)
     assert double_g[1] == pytest.approx(earth[2], rel=1e-12)
     assert double_g[2] == pytest.approx(earth[2], rel=1e-12)
+
+
+def test_glacier_bed_air_uses_atmosphere_across_the_coast_and_only_one_bed_lapse():
+    from types import SimpleNamespace
+
+    # An interior marine bed, a summit in the same wet pixel, and an
+    # ordinary land pixel whose sampled altitude differs from the bed.
+    fields = SimpleNamespace(is_ocean=np.array([[True, False]]), elevation_m=np.array([[-500., 1500.]]),
+                             air_temperature_c=np.array([[8., -6.]]), land_temperature_c=np.array([[-14., -9.]]))
+    air = erosion.glacier_bed_temperature(fields, np.zeros(3, int), np.array([0, 0, 1]),
+                                          np.array([-200., 1000., 500.]))
+    np.testing.assert_allclose(air, [-12.5, -21.5, 1.5])
+    np.testing.assert_array_equal(fields.air_temperature_c, [[8., -6.]])

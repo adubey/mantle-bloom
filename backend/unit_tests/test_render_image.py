@@ -881,6 +881,46 @@ def test_sea_ice_classes_on_normal_maps_leave_the_water_budget_unchanged(view, m
     assert world.sea_level_m == sea_level
 
 
+def test_polar_state_at_nodes_matches_globe_map_and_inspector(make_sea_ice_world):
+    from app import globe_mesh
+
+    world = make_sea_ice_world()
+    fields = climate.compute_climate_cached(world)
+    xyz, bed = render_image._node_cloud_and_tree(world)[:2]
+    mesh = globe_mesh.globe_mesh(world)
+    lat, lon = np.degrees(geometry.xyz_to_latlon(xyz))
+    wet = hydrology.sample_is_ocean(world, xyz, bed <= world.sea_level_m)
+    zero = np.zeros_like(bed)
+    for smooth in (True, False):
+        surface = render_image._surface_ice(world, fields, xyz, bed, zero, zero, zero, wet, smooth_sea_ice=smooth)
+        globe = globe_mesh.elevation_attributes(world, mesh, smooth_sea_ice=smooth, soft_sea_ice_edge=False)
+        np.testing.assert_array_equal(globe["sea_ice_cover"] > 0, surface.sea.perennial[mesh.source_index])
+        grid, ids, *_ = render_image._classify_biome_grid(world, smooth_sea_ice=smooth, soft_sea_ice_edge=False)
+        wet_cells = grid[4] & (grid[9].glacier_depth_m == 0)
+        expected = grid[9].sea.fraction[wet_cells] >= sea_ice.POLAR_SEA_ICE_FRACTION
+        assert expected.any() and not expected.all()
+        np.testing.assert_array_equal(ids.reshape(wet_cells.shape)[wet_cells] == biomes.POLAR_SEA_ICE, expected)
+        for texture in (globe_mesh.biome_attributes, globe_mesh.combined_attributes):
+            codes = texture(world, mesh, smooth_sea_ice=smooth, soft_sea_ice_edge=False)["biome_ocean_id"]
+            np.testing.assert_array_equal(codes[:, :, 0][wet_cells] == biomes.POLAR_SEA_ICE + 1, expected)
+    state = surface.sea  # nearest-cell map
+    row, col = climate.grid_cell_indices(lat, lon, fields.is_ocean.shape)
+    grid = sea_ice.climate_grid_balance(world, fields.lat_deg, fields.ocean_temperature_c,
+                                        np.ones_like(fields.is_ocean), forcing=fields.forcing)
+    np.testing.assert_array_equal(state.fraction[wet], grid.fraction[row, col][wet])
+    state = sea_ice.sample_smooth(world, fields, lat, lon, wet)
+    for mask, label in ((state.perennial, "perennial"), (state.seasonal, "seasonal"),
+                        (wet & (state.fraction == 0), "ice-free")):
+        i = np.flatnonzero(mask)[0]
+        point = render_image.sample_surface_at(world, lat[i], lon[i])
+        assert point["sea_ice_state"] == label
+        assert point["sea_ice_fraction"] == pytest.approx(state.fraction[i])
+        assert (point["biome_id"] == biomes.POLAR_SEA_ICE) == (state.fraction[i] >= .5)
+    glaciated = render_image._surface_ice(world, fields, xyz, bed, 100 * state.perennial, zero, zero, wet)
+    assert state.perennial.any() and not glaciated.sea.perennial.any()
+    assert glaciated.glacier[state.perennial].all()
+
+
 def test_soft_sea_ice_edge_blends_marginal_zone_and_toggles_cleanly():
     lat = np.array([67.5, 68.5, 69.5])
     heating = climate.compute_heating_index(lat, 23.5, 1.0)

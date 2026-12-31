@@ -14,7 +14,7 @@ from . import geometry, lithosphere, noise, planet, torque, trace
 from .elevation_lines import effective_is_continental_from_codes, line_spacing_rad
 from .hydroclimate import biomes, climate, hydrology
 from .plates import PLANET_RADIUS_KM, collect_all_elevation, gather_node_positions
-from .hydroclimate.erosion import MAX_CHANNEL_DEPTH_M, climate_grid_indices
+from .hydroclimate.erosion import MAX_CHANNEL_DEPTH_M, climate_grid_indices, glacier_bed_temperature
 
 if TYPE_CHECKING:
     from .world import World
@@ -329,7 +329,7 @@ def reset_bootstrap_channels(world: "World") -> None:
 
 
 @trace.traced("Seeding rivers and glaciers", trace.SEEDING, user=True)
-def initialize_river_channels(world: "World") -> None:
+def initialize_river_channels(world: "World", *, supplied_ice: bool = False) -> None:
     """Run one zero-duration routing bootstrap, then seed only curved river channels."""
     node_cloud = gather_node_positions(world.plates)
     climate_fields = climate.compute_climate(
@@ -344,14 +344,16 @@ def initialize_river_channels(world: "World") -> None:
         climate_fields.ocean_temperature_c[rows, cols],
         climate_fields.air_temperature_c[rows, cols],
     )
+    glacier_air = glacier_bed_temperature(climate_fields, rows, cols, elevation)
+    # A measured zero is meaningful, even on a cold summit (#1485).
     initial_ice = (
-        (elevation >= INITIAL_GLACIER_MIN_ELEVATION_M)
-        & (temperature <= INITIAL_GLACIER_MAX_TEMPERATURE_C)
+        (not supplied_ice)
+        & (elevation >= INITIAL_GLACIER_MIN_ELEVATION_M)
+        & (glacier_air <= INITIAL_GLACIER_MAX_TEMPERATURE_C)
         & (elevation > world.sea_level_m)
     )
-    # The bootstrap's initial ice is a seeded store, not a new water source. Keep the
-    # Earth-default path bit-identical; on a non-default inventory seed it only when the
-    # planet's budget can cover its water-equivalent volume (a dry world cannot).
+    # The initial ice draws on the existing water store. Only non-default
+    # inventories need this affordability check (a dry world cannot pay).
     if float(getattr(world, "water_inventory_multiplier", 1.0)) != 1.0 and np.any(initial_ice):
         from .hydroclimate import eustasy
         from .plates import collect_all_accounting_areas_m2
@@ -385,6 +387,8 @@ def initialize_river_channels(world: "World") -> None:
     fields = hydrology.compute_hydrology(
         world, precipitation, temperature, 0.0, node_cloud=node_cloud,
         seasonal_amplitude_at_nodes=seasonal, history_years=INITIAL_DRAINAGE_HISTORY_YEARS,
+        preserve_inventory=supplied_ice, glacier_temperature_at_nodes=glacier_air,
+        ocean_temperature_at_nodes=climate_fields.ocean_temperature_c[rows, cols],
     )
     discharge = fields.discharge_m3_s if fields.discharge_m3_s is not None else np.zeros(len(points))
     rejected_straight = _reject_long_straight_channel_nodes(fields, planet.radius_km(world))

@@ -42,3 +42,47 @@ def test_isostatic_column_for_elevation_round_trips_land_and_trenches():
     assert np.all(hc_o <= lithosphere.MAX_CRUSTAL_THICKNESS_M)
     assert np.all(hm_o >= lithosphere.MIN_MANTLE_LITHOSPHERE_THICKNESS_M)
     assert np.all(hm_o <= lithosphere.MAX_MANTLE_LITHOSPHERE_THICKNESS_M)
+
+
+def test_import_rejects_shelves_but_keeps_an_enclosed_deep_basin():
+    bed = np.array([-500., -1500., -600., -200., 3000.])
+    surface = np.array([300., 250., 100., 2., 3004.])
+    ocean = np.array([True, True, False, True, False])
+    np.testing.assert_array_equal(build_earth_save.import_columns(bed, bed, surface, ocean), [800., 0., 700., 0., 0.])
+
+
+def test_capped_airy_column_does_not_turn_bare_rock_into_ice():
+    source = np.full(3, 5000.)
+    hc, hm = build_earth_save.isostatic_column_for_elevation(source, "oceanic")
+    bed = lithosphere.isostatic_elevation(hc, hm, lithosphere.RHO_OCEANIC_CRUST)
+    assert np.all(bed < source - 5.)
+    surface = source + [0., 5., 20.]
+    ice = build_earth_save.import_columns(bed, source, surface, bed < 0.)
+    np.testing.assert_array_equal(ice, [0., 0., 20.])
+    fields = build_earth_save.loaded_columns(bed, source, ice, bed < 0., "oceanic")
+    np.testing.assert_array_equal(fields["glacier_depth"], 0.)
+    np.testing.assert_array_equal(fields["ice_load_deflection_m"], 0.)
+    np.testing.assert_array_equal(fields["crustal_thickness_m"], hc)
+
+
+def test_import_recovers_loaded_bed_without_a_second_lapse():
+    from app.hydroclimate import _glacier_rust
+
+    # Deep observation, crossing sea level on rebound, inland depression,
+    # dry summit, a truly deep bed, and a floating shelf (#1485).
+    bed = np.array([-1500., -200., -800., 2500., -1500., -600.])
+    depth = np.array([3500., 1000., 800., 2000., 1750., 610.])
+    ocean = np.array([True, True, False, False, True, True])
+    ice = build_earth_save.import_columns(bed, bed, bed + depth, ocean)
+    np.testing.assert_array_equal(ice, [3500., 1000., 800., 2000., 0., 0.])
+    fields = build_earth_save.loaded_columns(bed, bed, ice, ocean, "continental")
+    deflection = fields["ice_load_deflection_m"]
+    hc, hm = fields["crustal_thickness_m"], fields["mantle_lithosphere_thickness_m"]
+    rho = np.full_like(bed, lithosphere.RHO_CONTINENTAL_CRUST)
+    unloaded = lithosphere.isostatic_elevation(hc, hm, rho)
+    np.testing.assert_allclose(unloaded + deflection, bed, atol=1e-9)
+    np.testing.assert_allclose(unloaded[0], -132.4)
+    np.testing.assert_array_equal(deflection[-2:], 0.)
+    temp = np.full_like(bed, -5.)
+    applied, _ = _glacier_rust.march_substep_prep(bed, deflection, ice, 0., ocean, hc, hm, rho, temp)
+    np.testing.assert_allclose(applied, temp, atol=1e-10, rtol=0.)

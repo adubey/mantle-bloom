@@ -670,6 +670,30 @@ def margin_hints(n: int, bodies: list[BodyBalance]) -> np.ndarray:
     return hints
 
 
+# Same connected-water eligibility as rust/src/climate.rs (#1451).
+MAX_GROUNDING_WATER_DEPTH_M = 500.0
+
+
+def imported_profile(area, bed, level, depth, ocean):
+    """Route an explicit inventory at t=0 without redistributing it (#1485)."""
+    valid = is_grounded(depth, bed, level, ocean) & (~ocean | (level - bed <= MAX_GROUNDING_WATER_DEPTH_M))
+    held = np.where(valid, depth, 0.)
+    calved = area * (depth - held)
+    closing = np.minimum(held, hydrology.GLACIER_MAX_DEPTH_M)
+    excess = held - closing
+    ledger = IceLedger(opening_m3=float(area @ depth), closing_m3=float(area @ closing),
+                       calved_m3=float(calved.sum()), capped_m3=float(area @ excess),
+                       capped_nodes=int(np.count_nonzero(excess)))
+    zero = np.zeros_like(closing)
+    ice = IceStep(
+        thickness=closing.copy(), covered=(closing > 0).astype(float), warm_based=np.zeros_like(valid),
+        balance_flux_m3_per_yr=zero.copy(), sliding_speed_m_per_yr=zero.copy(), calved_m3=calved,
+        ledger=ledger, frozen_precipitation=FrozenPrecipitation(0., 0., 0., 0.),
+        ice_release_depth_m=excess.copy(), surface_melt_depth_m=zero.copy(), bare_snowmelt_depth_m=zero,
+    )
+    return closing, excess, ice
+
+
 @trace.traced("Marching glaciers", trace.HYDRO, user=True)
 def step_ice(
     points: np.ndarray,
@@ -693,6 +717,7 @@ def step_ice(
     planet_radius_m: float = PLANET_RADIUS_KM * 1000.0,
     gravity_m_s2: float = GRAVITY_M_S2,
     predictor_state: dict | None = None,
+    preserve_inventory: bool = False,
 ) -> tuple[np.ndarray, np.ndarray, IceStep]:
     """One glacier step over the whole node cloud. See the module docstring for the method.
 
@@ -719,6 +744,10 @@ def step_ice(
     length of a prebuilt `graph` (`median_edge_m`), which the march finds once (#147).
     `margin_hint_m` is `margin_hints` of the previous march substep's bodies: it speeds
     the search for each body's opening extent and never changes what is found (#147)."""
+    if preserve_inventory:
+        if years != 0:
+            raise ValueError("Only the opening inventory can skip plastic redistribution")
+        return imported_profile(area_m2, elevation - prior_deflection_m, sea_level_m, prev_depth, is_ocean)
     if rust_graph is None:
         graph_for_rust = (
             symmetric_graph(points, neighbor_idx, planet_radius_m) if graph is None else graph

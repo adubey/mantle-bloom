@@ -668,7 +668,14 @@ pub fn step_ice<'py>(
             };
             let fric_i = fric.map_or(0.0, |v| v[i]);
             let bfs_i = bfs.map(|v| v[i]);
-            let (ba, bs) = bare_rates_scalar(temp[i], amp[i], precip[i], bfs_i, snow_contrast);
+            // A domain may extend onto a cold shelf. Only its ice-covered
+            // share can retain snow for this body (#1485). The covered
+            // rates below and in plastic.rs still use the full precipitation.
+            let (ba, bs) = if ocean[i] {
+                (0.0, 0.0)
+            } else {
+                bare_rates_scalar(temp[i], amp[i], precip[i], bfs_i, snow_contrast)
+            };
             let rb_net = if h_val == 0.0 {
                 ba - bs
             } else {

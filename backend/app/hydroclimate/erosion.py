@@ -840,6 +840,16 @@ class ClimateAtNodes(hydrology.HydrologyForcing):
     is_ocean: np.ndarray
 
 
+def glacier_bed_temperature(fields, row, col, elevation):
+    """Air at the actual bed, prior to ice deflection and thickness lapse (#1485)."""
+    # The diagnostic over an ocean cell is SST, including where the node
+    # represents grounded ice or a narrow headland. Use atmospheric forcing
+    # there. Both air estimates use a sea-level floor for the climate lapse.
+    air = np.where(fields.is_ocean[row, col], fields.land_temperature_c[row, col],
+                   fields.air_temperature_c[row, col])
+    return climate.air_temperature_at_elevation(air, np.maximum(fields.elevation_m[row, col], 0.), elevation)
+
+
 def sample_climate_at_nodes(
     world: "World", fields: "climate.ClimateFields", points: np.ndarray, elevation: np.ndarray
 ) -> ClimateAtNodes:
@@ -881,6 +891,7 @@ def sample_climate_at_nodes(
         humidity_g_kg=humidity,
         is_ocean=is_ocean_node,
         temperature_c=temperature,
+        glacier_temperature_c=glacier_bed_temperature(fields, row, col, elevation),
         air_temperature_c=air_c,
         ocean_temperature_c=ocean_c,
         air_temperature_elevation_m=fields.elevation_m[row, col],

@@ -43,19 +43,21 @@ def test_hydrology_forcing_binds_the_same_node_order_without_an_erosion_step(mon
         ocean_temperature_c=np.array([4., 14., 12.]),
         air_temperature_elevation_m=np.array([380., 1300., 0.]),
         seasonal_amplitude_c=np.array([6., 22., 3.]),
+        glacier_temperature_c=np.array([-2., 5., -10.]),
     )
     world = World(seed=0, plates=[])
     cloud = (np.eye(3), [])
     result = object()
 
     def capture(w, rain, bed, years, *, node_cloud, seasonal_amplitude_at_nodes, air_temperature_at_nodes,
-                ocean_temperature_at_nodes, air_temperature_elevation_at_nodes):
+                ocean_temperature_at_nodes, air_temperature_elevation_at_nodes, glacier_temperature_at_nodes):
         assert w is world and node_cloud is cloud and years == 750
         assert rain is forcing.precipitation_mm and bed is forcing.temperature_c
         assert seasonal_amplitude_at_nodes is forcing.seasonal_amplitude_c
         assert air_temperature_at_nodes is forcing.air_temperature_c
         assert ocean_temperature_at_nodes is forcing.ocean_temperature_c
         assert air_temperature_elevation_at_nodes is forcing.air_temperature_elevation_m
+        assert glacier_temperature_at_nodes is forcing.glacier_temperature_c
         return result
 
     monkeypatch.setattr(hydrology, "compute_hydrology", capture)
@@ -892,8 +894,8 @@ def test_lake_cap_hands_off_by_mass_only_when_glacier_can_own_it(case, monkeypat
     plate.set_fields_on_plate(lake_depth=depth)
     original_march = hydrology._march_glacier
 
-    def advance_over_lake(*args):
-        closing, melt, step = original_march(*args)
+    def advance_over_lake(*args, **kwargs):
+        closing, melt, step = original_march(*args, **kwargs)
         if advance_depth > 0.0:
             closing[29] = step.thickness[29] = advance_depth
             step.covered[29] = 1.0
@@ -998,8 +1000,8 @@ def test_advancing_glacier_displaces_lake_water_by_mass(closing_geometry, monkey
     plate.set_fields_on_plate(lake_depth=opening_lake)
     original_march = hydrology._march_glacier
 
-    def advance_over_pit(*args):
-        closing, melt, step = original_march(*args)
+    def advance_over_pit(*args, **kwargs):
+        closing, melt, step = original_march(*args, **kwargs)
         added_depth = 500.0 - closing[29]
         closing[29] = step.thickness[29] = 500.0
         step.covered[29] = 1.0
@@ -2167,7 +2169,7 @@ def test_march_profiler_spans_fire_only_above_the_cost_gate():
         hydrology.compute_hydrology(_flow_line_march_world(), np.full(12, 800.0), np.full(12, -3.0), years=5_000)
     labels = [" > ".join(path) for path in rec.snapshot()]
     assert any("Building the glacier-march graph" in p for p in labels)
-    assert any("Solving march ice" in p for p in labels)
+    assert ("Resolving rivers and lakes", "Solving march ice") in rec.snapshot()
     assert any("Re-solving march sea level" in p for p in labels)
 
     # Just under the gate: a full march runs but records no phase spans.
@@ -2755,3 +2757,89 @@ def test_resolve_pair_settlement_rolls_past_first_substep_opening_rejection(monk
     assert f_leg.ice.calved_m3[6] == pytest.approx(rej_vol, rel=1e-12)
     assert f_leg.ice.ledger.calved_m3 - rej_vol == pytest.approx(f_ctl.ice.ledger.calved_m3, rel=1e-12)
     assert f_leg.ice.ledger.surface_melt_m3 == pytest.approx(f_ctl.ice.ledger.surface_melt_m3, rel=1e-12)
+
+
+@pytest.mark.usefixtures("march_glaciers")
+def test_grounded_marine_glacier_march_receives_bed_air():
+    n = 12
+    z = np.full(n, -100.)
+    plate = _flow_line_plate_with_lake(0, .002 * np.arange(n), z, np.zeros(n), glacier_depth=np.full(n, 300.))
+    world = World(seed=0, plates=[plate])
+    wet = np.full(n, 10.)
+    fields = hydrology.compute_hydrology(
+        world, np.full(n, 100.), wet, years=100., seasonal_amplitude_at_nodes=np.full(n, 5.),
+        air_temperature_at_nodes=wet, ocean_temperature_at_nodes=wet,
+        air_temperature_elevation_at_nodes=z, glacier_temperature_at_nodes=np.full(n, -20.),
+    )
+    assert fields.is_ocean.all()
+    assert fields.ice.ledger.accumulation_m3 > 0
+    assert fields.ice.ledger.surface_melt_m3 == 0.
+    assert not np.any(fields.lake_ice_m)
+
+
+def test_only_grounded_marine_ice_uses_the_bed_air_correction():
+    # Headland, bare shelf, floating ice, grounded sheet and legacy deep ice.
+    air = hydrology._glacier_air_at_opening(
+        np.full(5, 8.), np.full(5, -12.), np.array([0., 0., 50., 300., 900.]),
+        np.array([10., -100., -100., -100., -600.]), 0., np.array([False, True, True, True, True]),
+        np.array([[1], [2], [3], [0], [3]]),
+    )
+    np.testing.assert_array_equal(air, [-12., 8., 8., -12., 8.])
+
+
+def test_marine_facing_margin_uses_ocean_even_when_climate_cell_is_dry():
+    air = hydrology._glacier_air_at_opening(
+        np.full(7, -10.), np.full(7, -1.75), np.array([0., 0., 300., 300., 300., 300., 300.]),
+        np.full(7, -100.), 0., np.ones(7, bool),
+        np.array([[1, 2, 3, 4], [0, 2, 3, 4], [0, 1, 3, 4], [1, 2, 4, 5],
+                  [2, 3, 5, 6], [2, 3, 4, 6], [2, 3, 4, 5]]),
+        ocean_temperature=np.full(7, 4.),
+    )
+    # Open, straight front, embayment, then insulated marine interior.
+    np.testing.assert_array_equal(air, [4., 4., 4., 1.125, -1.75, -1.75, -1.75])
+
+
+def test_inland_lake_lapses_from_cell_to_surface_once_with_glacier_bed_air(monkeypatch):
+    n = 12
+    bed = np.full(n, 500.)
+    bed[5] = 200.
+    lake = np.zeros(n)
+    lake[5] = 100.
+    plate = _flow_line_plate_with_lake(0, .002 * np.arange(n), bed, lake)
+    water = hydrology._lake_water_surface_temperature_c
+    measured = []
+
+    def sample(*args):
+        level = args[5].level_from_depth(np.array([100.]), np.array([5]))[0]
+        temperature = water(*args)
+        measured.append((level, temperature[5]))
+        return temperature
+
+    monkeypatch.setattr(hydrology, "_lake_water_surface_temperature_c", sample)
+    fields = hydrology.compute_hydrology(
+        World(seed=0, plates=[plate]), np.zeros(n), np.full(n, -8.), years=1.,
+        air_temperature_at_nodes=np.full(n, -8.), air_temperature_elevation_at_nodes=np.full(n, 1000.),
+        glacier_temperature_at_nodes=-8. + .0075 * (1000. - bed),
+    )
+    assert not fields.is_ocean[5]
+    level, temperature = measured[0]
+    assert bed[5] < level < 1000.
+    assert temperature == pytest.approx(-8. + .0075 * (1000. - level))
+
+
+@pytest.mark.usefixtures("march_glaciers")
+def test_exposed_marine_column_in_dry_pixel_melts_from_ocean_field():
+    # One grounded marine cell, every neighbor open. The coarse pixel
+    # is cold land, so using the general temperature would give no melt.
+    n = 12
+    glacier = np.zeros(n)
+    glacier[5] = 300.
+    plate = _flow_line_plate_with_lake(
+        0, .002 * np.arange(n), np.full(n, -100.), np.zeros(n), glacier_depth=glacier,
+    )
+    fields = hydrology.compute_hydrology(
+        World(seed=0, plates=[plate]), np.zeros(n), np.full(n, -10.), years=1.,
+        ocean_temperature_at_nodes=np.full(n, 8.), glacier_temperature_at_nodes=np.full(n, -12.),
+    )
+    assert fields.is_ocean.all()
+    assert fields.ice.surface_melt_depth_m[5] > 0.

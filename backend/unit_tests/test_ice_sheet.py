@@ -829,6 +829,9 @@ def test_grounding_water_depth_threshold_is_inclusive_at_500m(water_depth_m, sho
         pts, nb, area, elevation, np.zeros(n), 0.0, prev_depth, _still(n, precipitation=0.0, temperature=-30.0),
         np.zeros(n), is_ocean, 250.0, graph=graph, graph_step_m=100_000.0,
     )
+    # Keep the importer and marine exposure cutoff in step with Rust (#1485).
+    assert ice_sheet.MAX_GROUNDING_WATER_DEPTH_M == 500.
+    assert (water_depth_m <= ice_sheet.MAX_GROUNDING_WATER_DEPTH_M) == should_keep
     if should_keep:
         assert depth[0] > 0.0
         assert ice.calved_m3[0] == 0.0
@@ -1038,3 +1041,39 @@ def test_update_glacier_water_account_handles_legacy_deep_ocean_calving(prior_ba
     else:
         assert gw_ledger.opening_m3 == pytest.approx(prior_balance, rel=1e-12)
         assert closing_balance == pytest.approx(0.0, abs=1.0)
+
+
+def test_imported_inventory_respects_grounding_and_does_not_redistribute_at_zero_time():
+    depth = np.array([50., 900., 800., 100., 0., 5200.])
+    areas = np.arange(1., 7.)
+    bed = np.array([-100., -501., -500., -700., 3000., 50.])
+    ocean = np.array([True, True, True, False, False, False])
+    closing, melt, ice = ice_sheet.imported_profile(areas, bed, 0., depth, ocean)
+    np.testing.assert_array_equal(closing, [0., 0., 800., 100., 0., 5000.])
+    np.testing.assert_array_equal(ice.covered, closing > 0.)
+    assert ice.ledger.calved_m3 == 1850.
+    assert areas @ melt == ice.ledger.capped_m3 == 1200.
+    assert ice.ledger.residual_m3 == 0.
+
+
+def test_cold_winter_lowland_snow_can_melt_entirely_or_persist():
+    # Same annual mean and rainfall. Longer positive-degree exposure
+    # consumes even the snow that accumulated in winter (#1485).
+    forcing = _cold(2, precipitation=500., temperature=-4., amplitude=[14., 3.])
+    acc, melt, basal = forcing.rates(np.zeros(2))
+    assert acc[0] > 0 and melt[0] == acc[0]
+    assert acc[1] > melt[1] + basal[1]
+
+
+def test_uncovered_cold_shelf_cannot_feed_a_neighbouring_sheet():
+    points, _, bed, area = _continent(ocean_floor=-250.)
+    ocean = bed < 0
+    forcing = _cold(len(points), temperature=-30., precipitation=500.)
+    _, _, ice = _step(points, area, bed, np.zeros_like(bed), forcing, 100.)
+    assert np.any(ocean[ice.bodies[0].domain_nodes])
+    assert np.any(ice.covered[ocean] < 1.)
+    # At constant cold every snowflake sticks on ice and on bare land.
+    # The uncovered ocean share cannot add its snowfall to a glacier.
+    retained = 50. * area[ocean] @ ice.covered[ocean]
+    assert ice.frozen_precipitation.ocean_retained_m3 == pytest.approx(retained)
+    assert ice.ledger.accumulation_m3 * .917 == pytest.approx(50. * area[~ocean].sum() + retained)

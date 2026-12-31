@@ -58,8 +58,24 @@ default short-circuits to the existing Earth-calibrated behaviour.
   volume. 0 generates a dry, oceanless world; a live reduction below water currently trapped in
   ice or lakes is rejected. With non-default original RFC 0025 settings, the budget is re-solved
   against the initialized connected ocean (and any bootstrap ice) before the t=0 snapshot, using
-  the bounded spill-gap fallback; `water_inventory_residual_m3` reports any gap left. Default
-  Earth worlds keep the pre-RFC path (the same ice is folded in on the first step).
+  the bounded spill-gap fallback. `water_inventory_residual_m3` reports any gap left.
+  Generated worlds at default settings reconcile their seed ice on the first step.
+  Before initial drainage, mountains at least 2,500 m high and above sea level
+  get 150 m of seed ice if local air is at or below −3 °C and water permits.
+  The temperature now includes the height difference from the climate cell
+  to each node. This can add ice on higher peaks and remove it on lower slopes
+  compared with an earlier build of the same seed.
+  When a [surface raster accompanies the bed](../../bin/debug/build_earth_save.py),
+  generation instead reconciles water at initialization. It uses measured
+  surface minus bed above 5 m. The supplied bed already carries the ice.
+  After excluding floating columns, the builder estimates how far the bed
+  would rebound without the ice using the [usual load law](glaciers.md).
+  It records the depression so an unchanged load leaves the bed and air
+  temperature unchanged. It drops ice if the crust cannot support the
+  inferred height or connected water would still be deeper than 500 m
+  after rebound. Enclosed depressions can hold ice. The builder leaves
+  bare terrain bare and keeps the accepted profile for initial drainage.
+  Redistribution starts on the first glacier solve after initialization.
 - **Sunlight** (`solar_multiplier` amount, `star_temperature_k` colour): amount scales the
   calibrated baseline by the fourth root in Kelvin; star temperature sets a full-spectrum blackbody
   colour swatch, a global spectral gain and a snow/ice melt contrast applied consistently to all
@@ -75,7 +91,7 @@ default short-circuits to the existing Earth-calibrated behaviour.
 - **Year length** (`year_length_earth_years`): a saturating single-pole seasonal response with
   separate land and ocean thermal time constants; on a circular orbit annual-mean insolation is
   unchanged at fixed sun amount. Single-orbit sea-ice growth and melt scale with the orbital
-  period (Stefan growth ∝ √P, surface and basal loss ∝ P), while glacier and lake-ice rates stay
+  period and the [heat that open water can store](oceans.md), while glacier and lake-ice rates stay
   on the Earth-year clock.
 - **Orbit** (`eccentricity`, `perihelion_longitude_deg`): fixed-perihelion elliptical orbit proxy
   (`e ∈ [0, 0.2]`, `ϖ ∈ [0, 360°]`, Earth `0.0167, 282.9°`). `solar_multiplier` is the

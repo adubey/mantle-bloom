@@ -1839,7 +1839,7 @@ def test_zero_tidal_mixing_leaves_saves_and_replay_fingerprints_unchanged():
     zero, active = _tidal_forcing(0.0), _tidal_forcing(_TIDE_T8)
     frozen = npz_save.freeze(zero, "x", {})["fields"]
     assert "tidal_diffusivity_m2_s" not in frozen
-    omitted = {"tidal_diffusivity_m2_s", "effective_pressure_bar", "surface_gravity_m_s2"}
+    omitted = {"tidal_diffusivity_m2_s", "effective_pressure_bar", "surface_gravity_m_s2", "ice_age_depression_c"}
     assert list(frozen) == [f for f in type(zero).__dataclass_fields__ if f not in omitted]
     assert npz_save.freeze(active, "x", {})["fields"]["tidal_diffusivity_m2_s"] == _TIDE_T8
     # Digest of this same snapshot computed by origin/main e15d7537, before the field existed.
@@ -1907,3 +1907,101 @@ def test_volcano_source_profiles_and_unclassified_legacy_flags():
         assert plates.volcano_provenance(loaded.plates, 1) == {
             "marker": ["hotspot_tail"], "vent": ["decompression_melting", "early_rift"],
         }
+
+
+@pytest.mark.parametrize("value", [True, -1., np.nan, np.inf, "4"])
+def test_invalid_snapshot_cooling_is_rejected(value):
+    from types import SimpleNamespace
+
+    world = World(seed=7)
+    world.climate_cache = SimpleNamespace(forcing=_forcing_1287(ice_age_depression_c=value))
+    with pytest.raises(persistence.CorruptSaveError, match="ice_age_depression_c"):
+        persistence._validate_forcing_convention(world)
+
+
+def test_legacy_and_explicit_snapshot_cooling_round_trip():
+    from dataclasses import replace
+    from .conftest import climate_enabled
+
+    with climate_enabled():
+        world = generate_world(seed=11, num_plates=6, node_density=.5, climate_density=.5)
+        world.ice_age_period_years = 100.
+        world.elapsed_years = 50.
+        for value in (None, 0., 3.):
+            cache = world.climate_cache
+            cache.forcing = replace(cache.forcing, ice_age_depression_c=value)
+            loaded = persistence.load_world_bytes(persistence.save_world_bytes(world))
+            saved = loaded.climate_cache.forcing
+            assert saved.ice_age_depression_c == value
+            assert saved.cooling_c(loaded) == (8. if value is None else value)
+
+
+@pytest.mark.usefixtures("climate_on")
+def test_v5_reclassifies_legacy_ocean_without_resolving_climate():
+    from dataclasses import replace
+
+    world = World(seed=0)
+    fields = climate.compute_climate(world, height=12, width=24)
+    climate.publish_climate(world, fields)
+    expected = fields.biome_ids.copy()
+    fields.forcing = replace(fields.forcing, ice_age_depression_c=None)
+    fields.biome_ids[fields.is_ocean] = biomes.POLAR_SEA_ICE
+    assert np.any(expected != fields.biome_ids)
+    restored = persistence.load_world_bytes(persistence.save_world_bytes(world)).climate_cache
+    np.testing.assert_array_equal(restored.biome_ids, expected)
+    np.testing.assert_array_equal(restored.ocean_temperature_c, fields.ocean_temperature_c)
+    np.testing.assert_array_equal(restored.precipitation_mm, fields.precipitation_mm)
+
+
+def test_cached_polar_sea_ice_and_stats_exclude_grounded_marine_cells_on_both_load_paths(monkeypatch):
+    from dataclasses import replace
+    from types import SimpleNamespace
+    from app.hydroclimate import coupled_climate
+    from app import stats
+    from scipy.spatial import cKDTree
+    from .quad_fixtures import globe_plate, node_points
+
+    # A shallow ocean everywhere. Grounded ice covers the eastern half,
+    # while thin floating columns on the west still permit seasonal ice.
+    plate = globe_plate("oceanic", density=.25)
+    east = node_points(plate)[:, 1] > 0.
+
+    def set_ice(thickness):
+        # Wet Airy response on a fixed -100 m unloaded shelf (#1485).
+        depression = np.where(east, -(917. * thickness - 100_000.) / 2250., 0.)
+        plate.set_fields_on_plate(elevation=-100. + depression, ice_load_deflection_m=depression,
+                                  glacier_depth=np.where(east, thickness, 5.))
+
+    set_ice(500.)
+    world = World(seed=0, plates=[plate], node_density=.25, simulate_climate_biomes=True)
+    # Stationary water and zero wind isolate classification from circulation.
+    wind = SimpleNamespace(annual_wind_u=np.zeros((12, 24)), annual_wind_v=np.zeros((12, 24)))
+    monkeypatch.setattr(coupled_climate, "SeasonalSurface", lambda *args: SimpleNamespace(wind=wind))
+    monkeypatch.setattr(climate, "solve_ocean_climate", lambda *args, **kwargs: None)
+    fields = climate.compute_climate(world, height=12, width=24, skip_moisture=True)
+    climate.publish_climate(world, fields)
+    sea_id = biomes.POLAR_SEA_ICE
+    expected = fields.biome_ids.copy()
+    assert fields.is_ocean.all()
+    ground = plate.collect("glacier_depth")[cKDTree(node_points(plate)).query(fields.world_xyz)[1]] > 100.
+    assert np.any(ground[0]) and np.any(~ground[0])
+    np.testing.assert_array_equal(expected[0] == sea_id, ~ground[0])
+    area = stats._spherical_area_weights(fields.lat_deg, 24)
+    share = area[expected == sea_id].sum() / area.sum()
+
+    def check(snapshot):
+        np.testing.assert_array_equal(snapshot.climate_cache.biome_ids, expected)
+        assert snapshot.climate_cache.is_ocean.all()
+        for name in ("elevation_m", "ocean_temperature_c", "precipitation_mm"):
+            np.testing.assert_array_equal(getattr(snapshot.climate_cache, name), getattr(fields, name))
+        fractions = stats._grid_stats(snapshot)["biome_ocean_fraction"]
+        assert fractions[biomes.BIOME_NAMES[sea_id]] == pytest.approx(share)
+
+    check(world)
+    check(persistence.load_world_bytes(persistence.save_world_bytes(world)))
+    # The plate rebounded after climate was cached. Both columns are
+    # grounded, but mixing the old bed with the new deflection floats it.
+    set_ice(150.)
+    fields.forcing = replace(fields.forcing, ice_age_depression_c=None)
+    fields.biome_ids[0] = sea_id
+    check(persistence.load_world_bytes(persistence.save_world_bytes(world)))

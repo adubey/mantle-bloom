@@ -95,3 +95,52 @@ def test_river_bootstrap_cuts_through_a_wet_pit_and_keeps_the_notch(monkeypatch)
             break
         node = flow[node]
     assert world.hydrology_cache.is_ocean[node]
+
+
+def test_supplied_inventory_preserves_bare_summit_and_ice_and_rebalances_water(monkeypatch):
+    from app.hydroclimate import climate, eustasy
+    from app.world import finish_generation
+
+    bed = np.full(40, 3000.)
+    bed[:15] = -100.
+    plate = quad_plate(0, "continental", columns=np.arange(40) - 20, elevation=bed)
+    depth = np.zeros(40)
+    depth[20] = 400.
+    plate.set_fields_on_plate(glacier_depth=depth)
+    world = World(seed=0, plates=[plate], climate_density=.5)
+    real = climate.compute_climate
+
+    def cold(*args, **kwargs):
+        fields = real(*args, **kwargs)
+        fields.air_temperature_c[:] = -15.
+        return fields
+
+    monkeypatch.setattr(climate, "compute_climate", cold)
+    list(finish_generation(world, "Supplied inventory", initialize_rivers=True, supplied_ice=True))
+    np.testing.assert_array_equal(plate.collect("glacier_depth"), depth)
+    residual = eustasy.water_inventory_readout(world)["water_inventory_residual_m3"]
+    assert abs(residual) <= eustasy.solver_tolerance_m3(world)
+
+
+def test_generated_mountain_seed_uses_node_air_before_routing(monkeypatch):
+    from types import SimpleNamespace
+    from unittest.mock import patch
+    from app.hydroclimate import climate, hydrology
+
+    # The same -2 C climate cell spans both summits. Only the higher
+    # summit crosses the -3 C threshold after the bed correction (#1485).
+    plate = quad_plate(0, "continental", columns=range(2), elevation=np.array([2500., 3100.]))
+    world = World(seed=0, plates=[plate], climate_density=.5)
+    shape = (12, 24)
+    fields = SimpleNamespace(
+        lat_deg=np.linspace(82.5, -82.5, 12), elevation_m=np.full(shape, 2500.),
+        precipitation_mm=np.zeros(shape), is_ocean=np.zeros(shape, dtype=bool),
+        air_temperature_c=np.full(shape, -2.), land_temperature_c=np.full(shape, -2.),
+        ocean_temperature_c=np.zeros(shape),
+    )
+    monkeypatch.setattr(climate, "compute_climate", lambda *args, **kwargs: fields)
+    # Routing redistributes the initial ice, so inspect its input.
+    with patch.object(hydrology, "compute_hydrology", side_effect=StopIteration) as route, pytest.raises(StopIteration):
+        initial_terrain.initialize_river_channels(world)
+    np.testing.assert_allclose(route.call_args.kwargs["glacier_temperature_at_nodes"], [-2., -6.5])
+    np.testing.assert_array_equal(plate.collect("glacier_depth"), [0., 150.])

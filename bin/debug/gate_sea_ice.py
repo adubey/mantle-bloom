@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """RFC 0015 gate G5: sea ice from the air above it, on saved worlds and at three tilts (#548).
 
+Historical reproduction only. For current physics use probe_polar_ice.py and
+polar_seasons.py (#1485). This gate predates the mixed-layer cooling charge.
+
 D6 gives each ocean cell a derived sea-ice state from a degree-day balance:
 - the surface over ice, `T_si`, is the climate's land-temperature construct at sea level
   (ice-age cooling included) plus the cell's ocean-current anomaly

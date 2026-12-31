@@ -12,6 +12,48 @@ Ocean water moves. Wind drags the surface, the planet's spin bends the flow, and
 
 The famous pattern on Earth is the Gulf Stream in the Atlantic and its twin in the Pacific. They carry warm tropical water toward the poles. The cold flows that complete each loop bring chilly water back toward the equator.
 
+## When does the ocean freeze?
+
+A warm annual mean can hide a freezing winter. The sea must first lose the heat
+stored above the freezing point of seawater (−1.8 °C). Warm currents delay
+freeze-up. A cold current can give ice a head start, even if snow on the
+neighbouring coast melts every summer. Ice on land has its own
+[accumulation and flow](glaciers.md).
+
+[Sea ice](../../backend/app/hydroclimate/sea_ice.py) is a seasonal estimate.
+It changes the appearance and biome of the ocean without moving water between
+stores. Each orbit supplies freezing degree-days from sea-level air with
+maritime seasons and the climate snapshot's ice-age cooling. Subtract the
+positive sea surface temperature excess above −1.8 °C times the ocean's
+120-day relaxation time once, limited to the days the moderated cycle spends
+above seawater freezing. Water that never warms has no annual heat charge
+to pay. Currents enter through the sea surface temperature.
+Remaining degree-days drive Stefan growth, which scales with their square root.
+
+Summer over ice uses an approximation to the influence of nearby open water.
+The positive difference between local equilibrium water and air temperature
+is multiplied by the response of a first-order reservoir to seasonal heating,
+`1 / sqrt(1 + (2π × 120 / days_per_orbit)²)`, and the mean of a positive
+half-sine, `2/π`. The peak increment is capped at one seasonal amplitude.
+Adding half the increment to both the mean and the swing for the melt
+calculation keeps the winter low fixed. This estimate does not resolve heat
+storage through successive years or drift of sea ice.
+
+Ice is perennial when growth exceeds exposed-ice melt above 0 °C plus basal
+melt from 2 W/m². Otherwise the model estimates time under ice from the
+remaining fraction of winter cooling and the share of the warm season needed
+to melt the ice. Basal melt acts from freeze-up onward. The remaining
+ice melts under both surface and basal heat, with surface melt spread
+uniformly across the time outside winter. Time
+above zero in the moderated cycle is reserved for thaw. When the cold season
+lasts all year, basal melt alone limits seasonal duration. Half a year of
+coverage qualifies for the polar sea-ice biome. The map can soften the edge.
+Grounded ice takes precedence. A marine glacier keeps its ocean connection
+for the water budget, but the climate cache and Stats exclude it from the
+Polar Sea Ice class. New solves test grounding at the climate snapshot,
+including the correction for bed deflection. When [loading older saves](../save-compatibility.md),
+the model uses the saved plates for grounding and keeps the cached ocean mask.
+
 ## Why currents matter for the land
 
 Currents carry heat, and heat changes weather. Warm water offshore evaporates more, warms the air, and often makes the coast wetter and milder. Cold water offshore chills the air and can leave a coast dry even with ocean right there. Some of Earth's driest coasts sit next to cold currents.
