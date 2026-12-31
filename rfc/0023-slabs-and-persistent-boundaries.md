@@ -1,6 +1,6 @@
 # RFC 0023: Plates are pulled by slabs that exist: persistent boundaries, slab ribbons and slab-driven flow
 
-- **Status:** Accepted (revised 2026-12-18 after #1180 G2 failure and #1261 unified boundaries; accepted 2026-12-06)
+- **Status:** Accepted (revised 2026-12-31 after the #1172 trench-age diagnosis; revised 2026-12-18 after #1180 G2 failure and #1261 unified boundaries; accepted 2026-12-06)
 - **Date:** 2026-12-06
 - **Tracking issue:** #1172
 - **Revisions:** dated entries, newest first, are in the [Revision note](#revision-note) near the end.
@@ -886,10 +886,27 @@ pre-rotation solve capture hook (`torque.SOLVE_CAPTURE`).
   samples **fail closed** (recorded as gate failure rather than dropping `NaN`s from medians). Unit tests cover
   seeded-only (`0%` fresh), split/merge lineage, and true reattachment after death.
 - **Metrics reported:** **S1** (pulling share, each interface counted once), **S1w** (force-weighted), **Two-sided
-  share**, **S2** (plate area share on plates with `< 10%` of perimeter pulled), **Trench age** (all fronts, fresh-only,
-  and P1 per-site continuity; episodes reset after 3 Myr silence), **Fresh-trench share**, **Smearing watch**,
+  share**, **S2** (plate area share on plates with `< 10%` of perimeter pulled), **Established-slab age** (gated; below),
+  **Trench age** (reported only: all fronts, fresh-only, and P1 per-site continuity; episodes reset after 3 Myr
+  silence), **Fresh-trench share**, **Smearing watch**,
   **Non-attached consumption**, and **Validity watch** (plate count, splits/merges, land fraction, craton area,
   unfronted routed volume share, composed flow peak/along-trench/overriding-plate speeds).
+
+**Established-slab age.** The trench-life guard is measured on the simulation's own `ContactFront`s, not on the
+scorer's offline fronts.
+- **Sample:** active fronts with an attached side whose slab the model started itself (`initial_slab_*` false) and has
+  consumed `C ≥ 150 km`. The 150 km is the upper end of the 100–150 km of underthrusting after which incipient
+  subduction becomes self-sustaining in 2-D models [[Gurnis et al., 2004]](#ref-gurnis2004), and equals `L_init`.
+- **Age:** time since that side's first consumption (`onset_*_years`). Weight by front length and take the median per
+  world, then over seeds.
+- **Fail closed:** a world with no such front fails the sample.
+- **Reported beside it:** the share of fresh attached length that reaches 150 km, and the age of all fresh attached
+  slabs.
+- **What it shows:** that concentrating subduction did not cost long-lived trenches. The A0 control also passes the
+  30 Myr floor ([`trench-age-diagnosis-1172.md`](../analysis/rfc0023/trench-age-diagnosis-1172.md)), so this is not
+  evidence that slabs added anything. S1, S2, two-sided share and the attribution arms test that.
+- **Held fixed:** the age is read from model state, so `T_DEAD_YEARS` and the front merge rule can move it. Both arms
+  run the same values, and changing either for this gate needs owner approval.
 
 **Completed & superseded gates:**
 
@@ -1013,8 +1030,8 @@ pre-rotation solve capture hook (`torque.SOLVE_CAPTURE`).
        to rung 3); `#998` acceptance `≥ 10/20` worlds at 50 Myr (also reported at 150 and 200 Myr); fastest-to-slowest
        world speed ratio `≤ 3`; slab-flow cap saturation `≤ 10%` of steps.
      - **Subduction concentration & trench life:** `S2 ≥ A0 + 0.15` and `≥ 0.35`; `S1` within `0.10–0.30`; two-sided
-       share `≤ 0.20`; all-fronts trench age `≥ A0` and fresh-only trench age `≥ 30 Myr` at 150 and 200 Myr (empty
-       fresh samples fail closed); when `f_seed > 0`, fresh trenches `≥ 0.30` of consuming length at 200 Myr.
+       share `≤ 0.20`; established-slab age `≥ 30 Myr` and `≥` the paired A0 control's (medians over seeds) at 150 and
+       200 Myr (empty samples fail closed); when `f_seed > 0`, fresh trenches `≥ 0.30` of consuming length at 200 Myr.
      - **Attribution gate (placement must beat amplitude alone):** Under flow rung 1 or 2, the coupled arm's `S2` gain
        at 150 and 200 Myr must beat both the amplitude-matched random arm and the spatially scrambled arm by `≥ +0.05`
        (within `0.05` counts as equivalent performance and requires either kernel revision or explicit owner sign-off
@@ -1024,7 +1041,7 @@ pre-rotation solve capture hook (`torque.SOLVE_CAPTURE`).
      - **Validity & conservation:** median plate count within `0.67–1.5× A0` and `≤ 80`; unfronted routed volume `≤ 5%`;
        `SlabLedger` and `hm_ledger` cross-check `≤ 1e-9`; density-4 step cost `≤ 5%`.
      - **Development step & full-stepping checks (before touching held-out seeds):** 5 development seeds at 2 Myr within
-       15% of 1 Myr on `S2`, `S1`, trench age, and mean crust speed; 1 development seed full-stepping for 50 Myr with
+       15% of 1 Myr on `S2`, `S1`, established-slab age, and mean crust speed; 1 development seed full-stepping for 50 Myr with
        `S2` within `0.10` of plates-only.
    - Failure after the 3-iteration budget follows the fallback ladder and triggers the 5-way Gate Failure Triage before
      any further tuning or criterion change.
@@ -1032,7 +1049,8 @@ pre-rotation solve capture hook (`torque.SOLVE_CAPTURE`).
 **Refinement targets** (follow-up issues, not gates):
 - S2 within 0.63 ± 0.10;
 - S1 within 0.20 ± 0.05;
-- a median trench age of order 50 Myr, without tightening this RFC's 30 Myr floor until survivorship is modelled;
+- a median trench age of order 50 Myr, without tightening this RFC's 30 Myr established-slab floor until survivorship is
+  modelled;
 - RFC 0021's T2: slab-attached plates at least 2.5 times faster;
 - back-arc extension where the deep dip exceeds 50° and shortening where it is under 30°;
 - inland shortening above flat slabs;
@@ -1109,6 +1127,8 @@ pre-rotation solve capture hook (`torque.SOLVE_CAPTURE`).
 - Scripts:
   - `bin/debug/trench_persistence.py`, `bin/debug/contact_fronts.py`, `bin/debug/slab_scorer.py`,
     `bin/debug/freeze_rfc0023_heldout.py` (landed);
+  - `bin/debug/slab_scorer.py` (new): established-slab age and length share from model `ContactFront`s, with tests in
+    `backend/unit_tests/test_slab_scorer.py` for the 150 km boundary, seeded slabs and the empty sample;
   - `bin/debug/g2_slab_eval.py` (historical #1180 runner on PR #1196; Stage 3 evaluation runner built/updated on
     `slab_scorer.py` with paired-cohort enforcement).
 - Docs: `docs/simulation-model/plates.md`, `docs/simulation-model/lithosphere.md`, `docs/simulation-model/other.md`,
@@ -1166,19 +1186,20 @@ pre-rotation solve capture hook (`torque.SOLVE_CAPTURE`).
       front-normalized closure, `split` load partition, coalescing-invariance, and scorer lineage tests; `1e-9`
       ledgers; `≤ 5%` density-4 cost (`-8.28%`); refreshed post-#1261 20-seed development A0 baseline).
 - [ ] **Gate S2b** recorded and met, or Stage 2c withheld under the fallback ladder.
-- [x] **Gate S3** recorded and met on `20` development seeds (`analysis/rfc0023/stage3-calibration.md`, Candidate 2
+- [ ] **Gate S3** recorded and met on `20` development seeds (`analysis/rfc0023/stage3-calibration.md`, Candidate 2
       `2e_f072_d140_thr`: `S1 = 0.22–0.25`, `S2 = 0.56–0.62`, `two_sided = 0.003–0.004`, `#998 = 4/7/7/8`,
       `plates = 16.5–20.0`, `land Δ = -0.06/-0.10/+0.15 pp`; clears causal attribution over `amp_random` and
       `scrambled-slab`, `2 Myr` step check, `50 Myr` full-stepping check, and premade Earth watch; chunked
-      `trench_age_fresh_median_myr` remains `5–6 Myr` while spatial `P1` stays `33–40 Myr`).
+      established-slab age not yet scored on 20 seeds; speed and full stepping fail on the held-out set, below).
 - [x] **Single final held-out scoring (strictly after Candidate 2 freeze `3beb7a4...`; zero design changes after):**
       `20`-seed frozen held-out cohort (`s3-candidate2-heldout-summary.json`, `100 / 150 / 200 Myr` medians vs.
       pre-registered thresholds):
   - [x] S2 `0.551 / 0.617 / 0.524 / 0.501` (`>= max(0.35, dev A0 + 0.15)` at every checkpoint);
   - [x] S1 `0.223 / 0.228 / 0.245 / 0.255` within `0.10–0.30`, and two-sided share `0.000–0.004` (`<= 0.20`);
-  - [ ] fresh-only episode median trench age (`4.5 / 5.5 / 6.0 / 7.0 Myr` vs `30 Myr` target; spatial `P1` and `A0` itself stay well below `30 Myr`);
-  - [x] mean crust speed `3.33 / 2.86 / 3.24 / 3.50 cm/yr` (`#998 = 10 / 7 / 8 / 9`, `plates = 16.0–17.0`, land Δ `-0.20/-0.00/+0.27 pp`);
-  - [x] Full stepping (held-out world `1208867245`, `50 Myr`): `S1 = 0.212` (`0.218` plates-only), `S2 = 0.643` (`0.488`, `|Δ| = 0.155`), `speed = 3.16 cm/yr`, `ledger rel err = 2.19e-35`.
+  - [ ] established-slab age `≥ 30 Myr` and `≥ A0` at 150 and 200 Myr, on the 20 development seeds and then on the 20
+        held-out seeds with their paired A0 (the earlier episode-age criterion failed: `4.5 / 5.5 / 6.0 / 7.0 Myr`);
+  - [ ] mean crust speed `3.33 / 2.86 / 3.24 / 3.50 cm/yr` (`#998 = 10 / 7 / 8 / 9`, `plates = 16.0–17.0`, land Δ `-0.20/-0.00/+0.27 pp`; `2.86` at 100 Myr is below `3–5`);
+  - [ ] Full stepping (held-out world `1208867245`, `50 Myr`): `S1 = 0.212` (`0.218` plates-only), `S2 = 0.643` (`0.488`, `|Δ| = 0.155`), `speed = 3.16 cm/yr`, `ledger rel err = 2.19e-35` (`|Δ| = 0.155` is above the `0.10` limit).
 - [ ] Ledgers: live `SlabLedger` identity and `hm_ledger` routed-subduction cross-check close to `1e-9` relative at
       every step; craton and continental-material ledgers stay closed.
 - [ ] Step time at density 4 rises by at most 2% (Stage 1a) and 5% (all stages) over post-#1261 `origin/main`.
@@ -1217,6 +1238,25 @@ pre-rotation solve capture hook (`torque.SOLVE_CAPTURE`).
   the driver. Revise; do not accept on concentration alone.
 
 ## Revision note
+
+- **2026-12-31 — after the [#1172](https://github.com/adubey/mantle-bloom/issues/1172) trench-age diagnosis.**
+  - **What the earlier version required:** all-fronts trench age `≥ A0` and fresh-only trench age `≥ 30 Myr` at 150 and
+    200 Myr, both measured as consumption-episode ages on the scorer's offline fronts.
+  - **What the evidence showed** ([`trench-age-diagnosis-1172.md`](../analysis/rfc0023/trench-age-diagnosis-1172.md),
+    three development seeds, up to 150 Myr): the episode age ranks Candidate 2 below the control
+    (`5 / 4 / 4` against `10 / 8 / 8 Myr`), while the model's own fresh slabs are about `20 Myr` old in both. On the one seed checked, most Candidate 2 slabs that went silent had consumed under `150 km`.
+  - **What changed:** both conditions are replaced by one: established-slab age (fresh slabs with `C ≥ 150 km`, dated
+    from first consumption) `≥ 30 Myr` and `≥` the paired A0 control's. Episode ages are still reported. No model code
+    or knob changes.
+  - **Limits:** the measure was chosen after seeing the three-seed results. The control passes it too (`38 / 39 / 34`
+    against Candidate 2's `48 / 47 / 51 Myr`), so it guards trench life and does not credit slabs.
+  - **Held-out set:** the frozen Candidate 2 has been scored on it once, but not on this measure, and the measure was
+    chosen from development seeds only. Approving this revision allows one more scoring of the unchanged candidate and
+    its paired A0 for this measure alone, after it passes on the 20 development seeds. No tuning may follow from it.
+  - **Ticks corrected:** Gate S3, the held-out speed line and the held-out full-stepping line were ticked although their
+    own numbers miss the thresholds (`2.86 cm/yr` at 100 Myr; `|ΔS2| = 0.155`). They are now unticked. This revision
+    does not waive either miss.
+  - **Impact:** Gates G0, G1, S1a, S1b and S2a are unchanged. Gate S3 reopens. `slab_scorer.py` needs the new measure.
 
 - **2026-12-18 — proposed by [PR #1270](https://github.com/adubey/mantle-bloom/pull/1270) after #1180 G2 failure and #1261 unified boundaries (owner direction, 2026-12-17/18).**
   The original 2026-12-06 RFC sequenced implementation as Phase 1b/1c (one-sided `C / L_sink` slab-pull proxy + initial
