@@ -92,22 +92,12 @@ def eligibility(w):
     }
 
 
-def measure(w, previous, start):
+def rift_observations(w, start):
+    """Read the same strain, exposed area and residuals at either horizon."""
     s = w.stats_history[-1]
-    assert not s["land_fraction_stale"]
     rt = w.rift_runtime
-    ids = {p.plate_id for p in w.plates}
     ledger = w.continental_material_ledger
-    continental_ledger.assert_closed(w)
-    slab = abs(slabs.ledger_residual(w.slab_ribbons, w.slab_inventory, w.slab_ledger))
-    gap = max(rt.ledger_gap.values(), default=0)
-    assert slab <= 1e-9 and gap <= 1e-9
     return dict(
-        year=w.elapsed_years,
-        plates=len(ids),
-        gains=sorted(ids - previous),
-        losses=sorted(previous - ids),
-        splits=len(rt.events),
         growing=sum(bool(p.d_eps.any()) for p in rt.steps.values()),
         strain_km2=sum(np.dot(p.areas, p.d_eps) for p in rt.steps.values()) / 1e6,
         max_broken=max((p.broken_share for p in rt.steps.values()), default=0),
@@ -118,8 +108,28 @@ def measure(w, previous, start):
         discard_km3=(ledger["discarded_marine_sediment_m3"] - start) / 1e9,
         continental=abs(continental_ledger.balance_error_m3(w))
         / ledger["initial_continental_m3"],
-        slab=slab,
-        rift=gap,
+        slab=abs(
+            slabs.ledger_residual(w.slab_ribbons, w.slab_inventory, w.slab_ledger)
+        ),
+        rift=max(rt.ledger_gap.values(), default=0),
+    )
+
+
+def measure(w, previous, start):
+    s = w.stats_history[-1]
+    assert not s["land_fraction_stale"]
+    rt = w.rift_runtime
+    ids = {p.plate_id for p in w.plates}
+    continental_ledger.assert_closed(w)
+    observations = rift_observations(w, start)
+    assert observations["slab"] <= 1e-9 and observations["rift"] <= 1e-9
+    return dict(
+        year=w.elapsed_years,
+        plates=len(ids),
+        gains=sorted(ids - previous),
+        losses=sorted(previous - ids),
+        splits=len(rt.events),
+        **observations,
         by_plate=eligibility(w) if not rt.events and ids == previous else {},
         **breakdown(rt),
     )
