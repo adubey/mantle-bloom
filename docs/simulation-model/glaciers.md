@@ -61,7 +61,9 @@ no separate calculation for that face. It estimates the effect by mixing
 the usual water forcing into the glacier temperature at the beginning
 of a hydrology step. An exposed straight front faces open water on half
 its sides. At that share of open neighbors or more, the model uses the
-full water forcing. A sheltered inlet gets proportionately less. Ice
+full water forcing. A wet node that falls in a dry climate pixel
+still uses that pixel’s ocean temperature estimate as the water end
+of this mixture. A sheltered inlet gets proportionately less. Ice
 surrounded by grounded ice or land uses air alone. Ice advancing into
 open water feels the full water forcing for the rest of that step.
 Snow falling on uncovered sea never adds to the glacier.

@@ -280,7 +280,11 @@ would grow additional grounded ice after a long run.
 
 ## Why the land corrections need one another
 
-The existing 500 m limit refers to connected seawater. The builder now
+Thickness and the 5 m filter use paired source elevations. A limit on
+crustal thickness can lower a reconstructed summit, so subtracting model
+bed from measured surface could create ice on bare terrain. Connectivity,
+flotation and the 500 m limit use the bed the model actually solves on.
+The builder
 checks connectivity, keeps deep enclosed basins, and tests flotation
 before handing off the inventory. Surface minus bed alone cannot identify
 every shelf cavity. Initialization keeps the imported columns, including
@@ -318,6 +322,8 @@ grounded stocks at each arm's own settlement.
 | Only already grounded, 61dfb12e | 11700 | 1.297 | 4.441 | 4.090 | 18.200 | 27.383 |
 | Full ocean forcing at every front, 00db7826 | 3200 | 5.785 | 0.249 | 1.587 | 8.808 | 4.422 |
 | Raw open fraction, fc8aafea | 24400 | 2.246 | 3.632 | 3.459 | 16.631 | 24.035 |
+| Straight front, b02d3184 | 3100 | 3.704 | 2.282 | 1.762 | 12.044 | 4.837 |
+| Paired source heights and water endpoint, f13395a0 | 3100 | 3.704 | 2.282 | 1.761 | 12.042 | 4.740 |
 
 Preserving the opening stock mostly delays the loss. Replacing warm water
 with cold air throughout the marine domain trades much of the initial
@@ -339,6 +345,13 @@ so a straight front gets full water forcing, an embayment gets less and
 the interior gets none. This proxy depends on node spacing and geometry.
 It approximates frontal loss through the existing melt calculation. It
 does not introduce an independent calving or undercutting law.
+
+Review caught two sampling errors. The capped summit case described
+above did not materially affect this Earth’s opening stock. Where a wet
+node samples a dry climate pixel, the final arm uses the ocean field
+(the equilibrium ocean estimate in that pixel) for the water end of the
+mixture. The previous version could interpolate toward cold air on a
+mountain. Both final intervals were repeated with the corrected engine.
 
 ### Reproduction of the joint checks
 
@@ -378,19 +391,19 @@ Five of the six native sea-ice totals meet the ERA5 aims, but the
 southern total hides a large **shortfall over observed ocean**. Only
 Greenland area meets its land target.
 
-| Metric (units) | Control (100 yr @ 3a1a4802) | Experiment (100 yr @ b02d3184) | Δ | Variability / Noise (250 yr C / E) | Gate / Target | Earth / Paper Ref | Status |
+| Metric (units) | Control (100 yr @ 3a1a4802) | Experiment (100 yr @ f13395a0) | Δ | Variability / Noise (250 yr C / E) | Gate / Target | Earth / Paper Ref | Status |
 |---|---:|---:|---:|---:|---:|---:|---|
-| N perennial (M km²) | 12.30 | 6.92 | -5.38 | 12.30 / 6.92 | ±15% | ERA5 5.84–6.98 | `PASS` |
-| N ≥ half year (M km²) | 15.16 | 10.99 | -4.17 | 15.16 / 11.01 | ±15% | ERA5 8.94–12.15 | `PASS` |
-| N any season (M km²) | 23.25 | 13.59 | -9.66 | 23.25 / 13.61 | ±15% | ERA5 10.92–15.28 | `PASS` |
-| S perennial (M km²) | 10.08 | 3.68 | -6.40 | 10.07 / 3.68 | ±15% | ERA5 3.03–3.80 | `PASS` |
-| S ≥ half year (M km²) | 21.05 | 7.68 | -13.37 | 21.05 / 7.66 | ±15% | ERA5 12.79–14.50 | `FAIL` |
-| S any season (M km²) | 40.98 | 16.34 | -24.64 | 40.99 / 16.30 | ±15% | ERA5 18.54–20.32 | `PASS` |
-| Greenland area (M km²) | 1.60 | 1.63 | +0.04 | 1.62 / 1.74 | ±20% | BedMachine 1.804 | `PASS` |
-| Greenland volume (M km³) | 1.60 | 1.76 | +0.16 | 1.66 / 1.94 | ±25% | BedMachine 2.990 | `FAIL` |
-| Antarctica area (M km²) | 6.64 | 8.06 | +1.42 | 6.73 / 8.10 | ±20% | BedMachine 12.286 | `FAIL` |
-| Antarctica volume (M km³) | 7.68 | 12.04 | +4.36 | 7.99 / 11.99 | ±25% | BedMachine 25.996 | `FAIL` |
-| Other area (M km²) | 3.97 | 4.23 | +0.26 | 3.94 / 4.14 | ±35% | RGI7 0.483 | `FAIL` |
+| N perennial (M km²) | 12.30 | 6.93 | -5.37 | 12.30 / 6.92 | ±15% | ERA5 5.84–6.98 | `PASS` |
+| N ≥ half year (M km²) | 15.16 | 11.03 | -4.14 | 15.16 / 11.00 | ±15% | ERA5 8.94–12.15 | `PASS` |
+| N any season (M km²) | 23.25 | 13.64 | -9.62 | 23.25 / 13.60 | ±15% | ERA5 10.92–15.28 | `PASS` |
+| S perennial (M km²) | 10.08 | 3.67 | -6.41 | 10.07 / 3.68 | ±15% | ERA5 3.03–3.80 | `PASS` |
+| S ≥ half year (M km²) | 21.05 | 7.67 | -13.38 | 21.05 / 7.65 | ±15% | ERA5 12.79–14.50 | `FAIL` |
+| S any season (M km²) | 40.98 | 16.34 | -24.65 | 40.99 / 16.30 | ±15% | ERA5 18.54–20.32 | `PASS` |
+| Greenland area (M km²) | 1.60 | 1.63 | +0.03 | 1.62 / 1.73 | ±20% | BedMachine 1.804 | `PASS` |
+| Greenland volume (M km³) | 1.60 | 1.76 | +0.16 | 1.66 / 1.92 | ±25% | BedMachine 2.990 | `FAIL` |
+| Antarctica area (M km²) | 6.64 | 8.06 | +1.42 | 6.73 / 8.11 | ±20% | BedMachine 12.286 | `FAIL` |
+| Antarctica volume (M km³) | 7.68 | 12.04 | +4.36 | 7.99 / 12.00 | ±25% | BedMachine 25.996 | `FAIL` |
+| Other area (M km²) | 3.97 | 4.20 | +0.23 | 3.94 / 4.13 | ±35% | RGI7 0.483 | `FAIL` |
 
 Status requires meeting the stated tolerance at both intervals. The
 variation column gives paired 250-year results to show step sensitivity.
@@ -419,19 +432,19 @@ record the full-precision values.
 | Control 250 | 4250 | 19.94 | 12.926 | 1.619 / 1.661 | 6.727 / 8.019 | 4.024 / 4.416 | 12.27 / 15.12 / 23.20 | 10.07 / 21.04 / 40.97 |
 | Fix 100 | 0 | 1.89 | 21.385 | 1.910 / 2.957 | 10.221 / 20.358 | 0.009 / 0.000 | 7.14 / 11.33 / 13.83 | 2.98 / 6.42 / 14.60 |
 | Fix 100 | 100 | 13.43 | 16.881 | 1.770 / 2.959 | 10.477 / 15.161 | 0.599 / 0.282 | 7.18 / 11.53 / 14.26 | 3.07 / 6.50 / 14.29 |
-| Fix 100 | 3100 | 9.81 | 17.095 | 1.632 / 1.762 | 8.057 / 12.044 | 4.234 / 4.837 | 6.92 / 10.99 / 13.59 | 3.68 / 7.68 / 16.34 |
-| Fix 100 | 4100 | 9.49 | 17.197 | 1.658 / 1.796 | 8.012 / 11.981 | 4.346 / 4.977 | 6.91 / 10.95 / 13.53 | 3.70 / 7.72 / 16.40 |
+| Fix 100 | 3100 | 10.05 | 17.004 | 1.628 / 1.761 | 8.064 / 12.042 | 4.201 / 4.740 | 6.93 / 11.03 / 13.64 | 3.67 / 7.67 / 16.34 |
+| Fix 100 | 4100 | 9.72 | 17.113 | 1.638 / 1.781 | 8.017 / 11.990 | 4.311 / 4.892 | 6.91 / 10.97 / 13.57 | 3.71 / 7.72 / 16.39 |
 | Fix 250 | 0 | 1.89 | 21.385 | 1.910 / 2.957 | 10.221 / 20.358 | 0.009 / 0.000 | 7.14 / 11.33 / 13.83 | 2.98 / 6.42 / 14.60 |
 | Fix 250 | 250 | 12.14 | 17.004 | 1.871 / 3.175 | 9.999 / 14.725 | 1.039 / 0.641 | 7.16 / 11.49 / 14.23 | 3.20 / 6.73 / 14.70 |
-| Fix 250 | 3250 | 9.89 | 17.050 | 1.740 / 1.936 | 8.095 / 11.991 | 4.136 / 4.667 | 6.92 / 11.01 / 13.61 | 3.68 / 7.66 / 16.30 |
-| Fix 250 | 4250 | 9.77 | 17.066 | 1.743 / 1.936 | 8.006 / 11.861 | 4.228 / 4.813 | 6.92 / 10.97 / 13.57 | 3.72 / 7.72 / 16.40 |
+| Fix 250 | 3250 | 9.90 | 17.047 | 1.729 / 1.921 | 8.105 / 12.000 | 4.132 / 4.669 | 6.92 / 11.00 / 13.60 | 3.68 / 7.65 / 16.30 |
+| Fix 250 | 4250 | 9.92 | 17.013 | 1.735 / 1.927 | 8.000 / 11.856 | 4.234 / 4.768 | 6.91 / 10.97 / 13.57 | 3.72 / 7.73 / 16.41 |
 
-The two sheets gain 4.520 / 4.277 million km³ over their matched controls,
+The two sheets gain 4.517 / 4.272 million km³ over their matched controls,
 exceeding the preregistered +1. Greenland's 100 / 250 year volume deficits
-are 41 / 35%, Antarctica's 54 / 54%. Antarctic area falls short by
+are 41 / 36%, Antarctica's 54 / 54%. Antarctic area falls short by
 34% in both. Over the extra millennium Greenland volume changes by
-+1.9 / +0.02%, Antarctica by −0.5 / −1.1%, and the remaining glaciers
-by +2.9 / +3.1%. The global 1% criterion does not imply regional equilibrium.
++1.1 / +0.3%, Antarctica by −0.4 / −1.2%, and the remaining glaciers
+by +3.2 / +2.1%. The global 1% criterion does not imply regional equilibrium.
 
 ### Common ocean and seasonal extremes
 
@@ -441,15 +454,15 @@ as above. These are settled million km², in the same seasonal order.
 
 | Chunk, yr | Side | Control | Corrected | ERA5 unfilled | ERA5 coast filled |
 |---|---|---:|---:|---:|---:|
-| 100 | north | 11.27 / 13.85 / 21.82 | 6.23 / 10.68 / 12.92 | 5.79 / 8.87 / 10.83 | 6.57 / 11.30 / 14.14 |
+| 100 | north | 11.30 / 13.88 / 21.85 | 6.24 / 10.71 / 12.94 | 5.79 / 8.87 / 10.83 | 6.59 / 11.32 / 14.16 |
 | 100 | south | 4.65 / 15.26 / 32.94 | 0.40 / 3.47 / 11.90 | 3.02 / 12.79 / 18.53 | 3.72 / 14.26 / 20.06 |
-| 250 | north | 11.29 / 13.87 / 21.85 | 6.23 / 10.70 / 12.94 | 5.80 / 8.88 / 10.84 | 6.60 / 11.32 / 14.16 |
+| 250 | north | 11.29 / 13.87 / 21.85 | 6.23 / 10.70 / 12.94 | 5.79 / 8.87 / 10.83 | 6.59 / 11.32 / 14.16 |
 | 250 | south | 4.65 / 15.26 / 32.94 | 0.40 / 3.47 / 11.90 | 3.02 / 12.79 / 18.53 | 3.72 / 14.26 / 20.06 |
 
 The northern improvement survives the common mask. The southern result
 does not. The full southern model ocean includes high-latitude water where
 observations show grounded ice and shelves. Removing those mismatches
-and sampling at ERA5 centres reduces 3.68 to 0.40. That is 87% below the
+and sampling at ERA5 centres reduces 3.67 to 0.40. That is 87% below the
 shared lower bound and a larger absolute error than the control.
 Half-year coverage is 40% below the native lower bound and 73% below
 on the shared ocean. Even the winter union there is 36% low. The map
@@ -469,16 +482,16 @@ union do not measure simultaneous monthly extents.
 
 | Area, M km² | RGI7 | Control 100 | Corrected 100 | Control 250 | Corrected 250 |
 |---|---:|---:|---:|---:|---:|
-| North America | 0.247 | 1.265 | 1.549 | 1.230 | 1.517 |
-| High Asia | 0.099 | 1.900 | 1.869 | 1.908 | 1.784 |
-| Southern | 0.029 | 0.078 | 0.075 | 0.077 | 0.078 |
-| Other | 0.108 | 0.731 | 0.741 | 0.726 | 0.756 |
+| North America | 0.247 | 1.265 | 1.508 | 1.230 | 1.520 |
+| High Asia | 0.099 | 1.900 | 1.869 | 1.908 | 1.785 |
+| Southern | 0.029 | 0.078 | 0.075 | 0.077 | 0.072 |
+| Other | 0.108 | 0.731 | 0.749 | 0.726 | 0.755 |
 
 These rough groups use the sheet exclusions above. North America takes
 30°N and up from 170°W to 30°W (RGI 01–04), High Asia takes
 25–50°N and 65–110°E (13–15), Southern is below 25°S (17–18).
 The last row covers everything else. Boundaries differ from RGI polygons.
-The total is 8.8 / 8.6 times the reference and worsens from control,
+The total is 8.7 / 8.6 times the reference and worsens from control,
 mostly in North America. High Asia alone covers over three times the
 entire RGI target in both engines. The map also shows a gap inside
 Greenland and ice spreading into the Canadian Arctic. A coarse plastic
@@ -491,9 +504,9 @@ In the corrected opening climate, 0.691 million km² of eligible Antarctic
 marine nodes are insulated interior. Using water temperature there would
 warm them by 18.98 °C on average. The applied excess over bed air is zero.
 Over 2.617 million km² of marine front, the correction reduces the excess
-from 18.24 to 12.64 °C. At 100-year settlement 0.500 million km² of
-interior avoids a 20.45 °C excess, while 1.175 million km² of front
-retains 12.13 of 19.19 °C. These estimates use the saved climate.
+from 18.24 to 12.64 °C. At 100-year settlement 0.505 million km² of
+interior avoids a 20.43 °C excess, while 1.179 million km² of front
+retains 12.04 of 19.21 °C. These estimates use the saved climate.
 The `forcing` records in each run describe the sampled field before
 exposure weighting. Use `opening_marine` and `settled_marine` in the paired
 comparison for the applied field.
@@ -507,8 +520,8 @@ in each row. The 5 km thickness guard sheds zero in all Earth runs.
 |---|---:|---:|---:|---:|---:|---:|---:|
 | 100 | 100 | 1.258 | 1.406 | 3.884 | 0.004 | 2.282 | 18.408 |
 | 250 | 250 | 3.211 | 3.475 | 7.918 | 0.010 | 0.059 | 18.543 |
-| 100 | 3100 | 46.563 | 36.942 | 46.613 | 2.207 | 2.422 | 18.643 |
-| 250 | 3250 | 49.071 | 38.989 | 51.579 | 2.088 | 0.132 | 18.593 |
+| 100 | 3100 | 46.468 | 36.963 | 46.626 | 2.202 | 2.418 | 18.543 |
+| 250 | 3250 | 49.026 | 38.995 | 51.559 | 2.074 | 0.124 | 18.590 |
 
 The split between calving and melt is highly step-sensitive. Most of
 that swing occurs on the first Antarctic solve. At 100 years the sheet
@@ -520,11 +533,11 @@ calving rate from the similar closing totals. Of the first discharge,
 shoreline update. Accumulated deep rejection through settlement is
 0.150 / 0.097, flotation rejection 0.010 / 0.008.
 
-Through year 3100, Antarctic accumulation of 25.746 falls short of
-31.647 released and 2.419 calved. Of 30.224 surface melt, 29.396 occurs
-on wet nodes. Greenland gains 4.797 and releases 3.673 but exports
-2.319 (2.151 by covered area). At 250 years per step net export is 2.112
-(2.103 by area). Other terrain receives that export as well as its own
+Through year 3100, Antarctic accumulation of 25.721 falls short of
+31.626 released and 2.416 calved. Of 30.205 surface melt, 29.381 occurs
+on wet nodes. Greenland gains 4.779 and releases 3.657 but exports
+2.317 (2.171 by covered area). At 250 years per step net export is 2.207
+(2.197 by area). Other terrain receives that export as well as its own
 snow. The regional rate estimator can give weight to bare marine nodes
 within a straddling domain even though the new solver excludes that supply.
 Both weightings use the actual solved accumulation and agree on the
@@ -534,35 +547,34 @@ direction of transfer.
 
 The corrected engine also ran from the depleted control's 100-year
 settlement. After 2,900 more years Greenland and Antarctica held
-1.843 and 9.723 million km³, then 1.826 and 9.812 another millennium
+1.839 and 9.721 million km³, then 1.824 and 9.827 another millennium
 later. Antarctic recovery is partial and its settled volume is 19% below
 the fresh run. Starting inventory matters even with the same solver.
 
 The largest absolute normalized ledger error in all four main trajectories
 was below 5×10⁻¹⁶. All post-step water residuals stayed within solver
-tolerance (maximum ratio 0.992). No deep marine ice survived solve closure.
+tolerance (maximum ratio 0.986). No deep marine ice survived solve closure.
 Neither corrected settlement had floating ice pending rejection.
 The final control took 25.5 s to build, then 81 / 50 s at peak RSS
-1.04 / 1.22 GB. The correction took 26.5 s to build and 66 / 53 s
-at 3.16 / 1.21 GB. Its first peak includes the build. Other simulations
+1.04 / 1.22 GB. The correction took 26.4 s to build and 64 / 49 s
+at 2.93 / 1.18 GB. Its first peak includes the build. Other simulations
 and serial checks overlapped these timings. They do not measure a speedup.
 
 [Robustness records](robustness.json) include the depleted run and seed 42.
 Run the generated probe from each engine directory, passing the absolute
 issue-tree script path. A live 10,000-year step with glacier march enabled
-closed at 118.38 / 105.51 million km³ of physical ice for control / fix.
-Both reached the thickness cap, shedding 17,124 / 612 km³, and both
-logged lake overflow. Corrected peak deflection was 1,907 m with 943
-lake and 1,347 river nodes. One corrected drainage source had no route
-to a margin (125 km³/yr versus none in control). The routing check
-confirmed its water was retained, consistent with
-`test_glacier_water_without_a_margin_remains_accounted_for`.
-This is a routing limitation. Both inventories, land, ice and glacier
+closed at 118.38 / 105.78 million km³ of physical ice for control / fix.
+Both reached the thickness cap, shedding 17,124 / 17,484 km³, and both
+logged lake overflow. Corrected peak deflection was 1,903 m with 937
+lake and 1,350 river nodes. An earlier run at b02d3184 had a source
+without a route to a margin. After correcting the water endpoint in dry
+climate pixels, unresolved flow was zero in both engines. The probe
+checks that the routing step preserves total water. Both inventories, land, ice and glacier
 water ledgers passed, as did deep rejection, finite deflection and
 glacier depth after reload. This single seed checks accounting and
 compatibility only.
 
-The renderer sheet shows changes above 8 RGB levels in 0.45% of plate
-pixels and 1.82% of temperature pixels. Changes cluster around shorelines,
+The renderer sheet shows changes above 8 RGB levels in 0.46% of plate
+pixels and 1.79% of temperature pixels. Changes cluster around shorelines,
 ice and high terrain. The polar diagnostic maps and raw checkpoint saves
 stay with the local captures.
