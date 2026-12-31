@@ -2775,3 +2775,12 @@ def test_glacier_march_receives_bed_air_without_relapsing_lakes():
     assert fields.ice.ledger.accumulation_m3 > 0
     assert fields.ice.ledger.surface_melt_m3 == 0.
     assert not np.any(fields.lake_ice_m)
+
+
+def test_only_grounded_marine_ice_uses_the_bed_air_correction():
+    # Headland, bare shelf, floating ice, grounded sheet and legacy deep ice.
+    air = hydrology._glacier_air_at_opening(
+        np.full(5, 8.), np.full(5, -12.), np.array([0., 0., 50., 300., 900.]),
+        np.array([10., -100., -100., -100., -600.]), 0., np.array([False, True, True, True, True]),
+    )
+    np.testing.assert_array_equal(air, [-12., 8., 8., -12., 8.])

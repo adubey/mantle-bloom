@@ -2556,6 +2556,19 @@ def solve_with_forcing(
 
 
 @trace.traced("Resolving rivers and lakes", trace.HYDRO, user=True)
+def _glacier_air_at_opening(temperature, bed_air, depth, bed, level, ocean):
+    """Use the existing water temperature over open water during this step (#1485)."""
+    from . import ice_sheet
+
+    if bed_air is None:
+        return temperature
+    # Only an existing grounded surface insulates the atmosphere from the
+    # water. Legacy ice below the shelf limit calves in the march (#1451).
+    grounded = ice_sheet.is_grounded(depth, bed, level, ocean)
+    shelf = level - bed <= ice_sheet.MAX_GROUNDING_WATER_DEPTH_M
+    return np.where(~ocean | (grounded & shelf), bed_air, temperature)
+
+
 def compute_hydrology(
     world: "World",
     precipitation_at_nodes: np.ndarray,
@@ -2703,12 +2716,11 @@ def compute_hydrology(
 
     # The lake balance owns its water-surface lapse. Only snow and glacier
     # ice use air adjusted to the actual bed here (#1485).
-    glacier_air = temperature_at_nodes if glacier_temperature_at_nodes is None else glacier_temperature_at_nodes
-    # Never lapse air kilometres down into the abyss. Ineligible legacy ice
-    # still calves through the usual accounting path (#1451).
     deflection = collect_all_ice_load_deflection(plates_in_order)
-    deep = is_ocean & (world.sea_level_m - (elevation - deflection) > ice_sheet.MAX_GROUNDING_WATER_DEPTH_M)
-    glacier_air = np.where(deep, temperature_at_nodes, glacier_air)
+    glacier_air = _glacier_air_at_opening(
+        temperature_at_nodes, glacier_temperature_at_nodes, prev_glacier_depth,
+        elevation - deflection, world.sea_level_m, is_ocean,
+    )
     snow_ground = ice_sheet.snow_fraction(glacier_air, seasonal_amplitude)
     ice_lapsed = ice_sheet.air_temperature_at_elevation(glacier_air, 0.0, np.clip(prev_glacier_depth, 0.0, None))
     snow_ice = ice_sheet.snow_fraction(ice_lapsed, seasonal_amplitude)
