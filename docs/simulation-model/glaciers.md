@@ -56,6 +56,16 @@ at 7.5 °C per kilometre, then accounts for the change in bed deflection
 and the thickness of the ice. Lakes have a separate correction to their
 water surface. [Sea ice](oceans.md) has its own balance.
 
+At a marine ice front, water can melt the exposed face. The model has
+no separate calculation for that face. It estimates the effect by mixing
+the usual water forcing into the glacier temperature at the beginning
+of a hydrology step. An exposed straight front faces open water on half
+its sides. At that share of open neighbors or more, the model uses the
+full water forcing. A sheltered inlet gets proportionately less. Ice
+surrounded by grounded ice or land uses air alone. Ice advancing into
+open water feels the full water forcing for the rest of that step.
+Snow falling on uncovered sea never adds to the glacier.
+
 Land glaciers can push onto shallow ocean shelves down to **500 m of water**, measured from sea level to the seafloor before the ice weighs it down, as long as the ice is thick enough to rest on the bottom. In deeper ocean, grounded glaciers stop and break off as icebergs (**calving**) instead of marching across the deep seafloor. Small islands surrounded by deep water have a lower thickness limit so they cannot pile up unrealistically tall slabs of ice; any extra snow breaks off into the sea.
 
 The 500 m limit is a simplified shelf edge suited to the planet grid: real grounding lines can sit deeper in narrow troughs, and floating glacier shelves are not modeled as moving ice. Low inland basins that are cut off from the ocean can still hold grounded ice, and floating sea ice is tracked separately. Older saved worlds that already contain ice on the deep ocean floor calve it cleanly on their next glacier step.

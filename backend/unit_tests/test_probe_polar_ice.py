@@ -170,3 +170,36 @@ def test_marine_forcing_bias_excludes_floating_and_distinguishes_coast(monkeypat
     assert groups["test_marine"]["mean_bias_c"] == 18
     assert groups["test_floating"]["mean_bias_c"] == 12
     assert groups["test_coastal"]["mean_bias_c"] == 8
+
+
+def test_other_glacier_groups_partition_fractional_cover_without_either_sheet():
+    from polar_compare import remaining
+
+    y = np.array([70., -71., 70., 39., -45., 51.])
+    x = np.array([-40., -40., -100., 86., -71., 55.])
+    result = remaining(y, x, np.array([1., 1., .5, .3, .2, .4]), np.full(6, 10e6))
+    assert result == {"north_america": 5., "high_asia": 3., "south": 2., "rest": 4.}
+
+
+def test_interval_comparison_rejects_new_engine_or_short_followup(tmp_path):
+    import json
+    from polar_compare import check_pairing
+
+    saved = tmp_path / "start.bloom"
+    saved.write_bytes(b"fixture")
+    build = dict(commit="123", rust="456", inputs={}, references={}, probe="abc", sha256=probe.sha256_file(saved))
+    for dt in (100, 250):
+        folder = tmp_path / str(dt)
+        folder.mkdir()
+        record = dict(**build, interval=dt, start_sha256=build["sha256"],
+                      checkpoints={"settled": {"year": 2000}, "later": {"year": 3000}})
+        path = folder / "summary.json"
+        path.write_text(json.dumps(record))
+    check_pairing(tmp_path, tmp_path, build)
+    path.write_text(json.dumps(dict(record, rust="789")))
+    with pytest.raises(ValueError, match="rust"):
+        check_pairing(tmp_path, tmp_path, build)
+    record["checkpoints"]["later"]["year"] = 2750
+    path.write_text(json.dumps(record))
+    with pytest.raises(ValueError, match="follow-up"):
+        check_pairing(tmp_path, tmp_path, build)
