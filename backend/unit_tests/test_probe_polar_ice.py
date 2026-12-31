@@ -3,6 +3,7 @@ from pathlib import Path
 import sys
 
 import numpy as np
+import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "bin/debug"))
 import probe_polar_ice as probe  # noqa: E402
@@ -40,3 +41,52 @@ def test_sea_categories_use_latitude_area_and_exclude_grounded_cells():
     polar, tropical = np.diff(np.sin(np.radians([0., 45., 90.])))[::-1] * np.pi * 6.371**2
     np.testing.assert_allclose(totals["north"], [polar, polar + tropical, polar + 2*tropical], atol=1e-5)
     assert totals["south"] == [0., 0., 0.]
+
+
+def test_late_settlement_still_runs_full_followup():
+    assert probe.checkpoint_label(29750, 250, 29750) == "settled"
+    assert probe.checkpoint_label(30000, 250, 29750) is None
+    assert probe.checkpoint_label(30750, 250, 29750) == "later"
+    assert probe.checkpoint_label(30000, 250, None) == "limit"
+
+
+def test_python_only_change_invalidates_saved_build(tmp_path):
+    saved = tmp_path / "start.bloom"
+    saved.write_bytes(b"same")
+    meta = dict(commit="new", rust="same")
+    with pytest.raises(ValueError, match="mismatched build"):
+        probe.check_build(saved, meta, dict(commit="old", rust="same", sha256=probe.sha256_file(saved)))
+
+
+def test_audit_counts_ungrounded_opening_once_and_rejects_deep_closing():
+    audit = probe.Audit()
+    depth = np.array([10., 10., 800.])
+    closing = np.array([0., 0., 800.])
+    audit.solve = lambda *args: (closing, None, None)
+    # Last bed is 500 m unloaded. First is both floating and deep.
+    args = (None, None, np.full(3, 1e9), np.array([-501., -100., -600.]),
+            np.array([0., 0., -100.]), 0., depth, None, None, np.ones(3, bool), 100.)
+    audit.observe(*args)
+    assert audit.losses == {"deep_km3": 10., "flotation_km3": 10.}
+    closing[0] = 1.
+    with pytest.raises(ValueError, match="deep ocean"):
+        audit.observe(*args)
+
+
+def test_shared_ocean_preserves_both_coastal_estimates(tmp_path):
+    from types import SimpleNamespace
+
+    lat = np.array([80., 0., -80.])
+    lon = np.array([-90., 90.])
+    wet = np.ones((3, 2), bool)
+    filled = np.ones((3, 2))
+    np.savez(tmp_path / "sea.npz", lat=lat, lon=lon, ocean=wet, fraction=filled, unfilled=0 * filled)
+    fields = SimpleNamespace(lat_deg=lat, lon_deg=lon, ocean_temperature_c=filled, is_ocean=wet)
+    blocked = np.zeros_like(wet)
+    blocked[-1] = True
+    result = probe.sea_snapshot(SimpleNamespace(axial_tilt_deg=23.5, solar_multiplier=1.,
+                                               ice_age_period_years=0., elapsed_years=0.),
+                                fields, blocked, tmp_path, tmp_path / "map.npz")
+    assert result["shared_obs"]["unfilled"]["north"] == [0.] * 3
+    assert result["shared_obs"]["coast_filled"]["north"][0] > 0
+    assert result["shared_obs"]["coast_filled"]["south"] == [0.] * 3

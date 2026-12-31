@@ -30,7 +30,8 @@ def sea(data):
         if result != reference[label]:
             raise ValueError(f"ERA5 {label} disagrees with #548")
     fraction = (filled >= era.EXTENT_THRESHOLD).mean(axis=0)
-    np.savez_compressed(data / "sea.npz", lat=lat, lon=lon, ocean=ocean, fraction=fraction)
+    np.savez_compressed(data / "sea.npz", lat=lat, lon=lon, ocean=ocean, fraction=fraction,
+                        unfilled=(conc >= era.EXTENT_THRESHOLD).mean(axis=0))
 
 
 def sheet(data, north):

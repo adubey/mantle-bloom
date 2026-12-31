@@ -29,7 +29,7 @@ from sea_ice_extent_stats import cell_areas_km2  # noqa: E402
 
 from app import geometry, persistence, planet, plates  # noqa: E402
 from app.hydroclimate import (  # noqa: E402
-    climate, climate_grid, eustasy, ice_sheet, reservoir_run as rr, sea_ice, settle,
+    climate, climate_grid, erosion, eustasy, ice_sheet, reservoir_run as rr, sea_ice, settle,
 )
 
 
@@ -103,9 +103,11 @@ def sea_snapshot(world, fields, blocked, data, path):
         shared = obs["ocean"] & mask[ij]
         common = sea_ice.balance_at(world, y, sst[ij], shared, forcing=climate.forcing_for_fields(world, fields))
         shared_area = sea_totals(obs["lat"], shared, common)
-        observed = obs["fraction"]
-        obs_state = sea_ice.SeaIce(y, observed == 1, (observed > 0) & (observed < 1), observed, observed)
-        shared_ref = sea_totals(obs["lat"], shared, obs_state)
+        shared_ref = {}
+        for treatment, key in (("unfilled", "unfilled"), ("coast_filled", "fraction")):
+            f = obs[key]
+            observed = sea_ice.SeaIce(y, f == 1, (f > 0) & (f < 1), f, f)
+            shared_ref[treatment] = sea_totals(obs["lat"], shared, observed)
     np.savez_compressed(path, lat=lat, lon=lon, sst=sst, ocean=fields.is_ocean, blocked=blocked,
                         fraction=state.fraction, perennial=state.perennial)
     return dict(native=sea_totals(lat, mask, state), shared=shared_area, shared_obs=shared_ref)
@@ -166,8 +168,8 @@ class Audit:
                       glacier_water=abs(water.residual_m3) / max(1, water.opening_m3 + water.external_input_m3),
                       inventory=abs(inv["water_error_m3"]) / inv["tolerance_m3"])
         for k, v in values.items():
-            if not np.isfinite(v):
-                raise ValueError(f"non-finite {k}")
+            if not np.isfinite(v) or v > (1 if k == "inventory" else 1e-10):
+                raise ValueError(f"failed {k} budget: {v}")
             self.peak[k] = max(self.peak[k], float(v))
         return ledger_terms(ice)
 
@@ -197,7 +199,7 @@ def build(data):
         raw = np.maximum(surface - bed, 0)
         imported = plates.collect_all_glacier_depth(ordered)
         for label, column in (("raw", raw), ("thin", np.where(raw <= 5, raw, 0)),
-                              ("deep", np.where(bed <= -500, raw, 0)), ("imported", imported)):
+                              ("deep", np.where((raw > 5) & (bed <= -500), raw, 0)), ("imported", imported)):
             record[label] = land_totals(area, column, column > 0, masks)
         yield from finish(world, *args, **kwargs)
         record["reference"] = reference(data, points, world.hydrology_cache.is_ocean, imported)
@@ -219,6 +221,8 @@ def provenance():
     origins = _verify_backend_origin(ROOT)
     if not Path(earth.__file__).resolve().is_relative_to(ROOT / "bin/debug"):
         raise ValueError("wrong Earth builder")
+    if subprocess.check_output(["git", "status", "--porcelain", "--", "backend", "bin/debug/build_earth_save.py"]):
+        raise ValueError("commit engine changes before building or replaying")
     return dict(commit=subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
                 rust=sha256_file(Path(origins["rust_file"])),
                 probe=sha256_file(Path(__file__)))
@@ -242,7 +246,7 @@ def forcing_audit(world, fields, area, masks):
     z = plates.collect_all_elevation(world.plates)
     land = ~h.is_ocean
     marine = h.is_ocean & (h.glacier_depth > 0)
-    sample = fields.air_temperature_c[ij]
+    sample = erosion.sample_climate_at_nodes(world, fields, h.points, z).temperature_c
     # Compare each exposure separately. The land diagnostic is already on
     # the reference height for positive beds, at zero over negative beds.
     lapse = climate.air_temperature_at_elevation(sample, np.maximum(fields.elevation_m[ij], 0), z)
@@ -274,10 +278,12 @@ def checkpoint(world, rain, args, path, label, year):
     # A fresh climate must not change the next step's ocean, moisture or rain cache.
     blob = persistence.save_world_bytes(world)
     copy = persistence.load_world_bytes(blob)
+    h = copy.hydrology_cache
+    eustasy._update_hydrology_ocean_mask(copy, h, eustasy.trapped_water_volume_m3(copy))
     cloud = plates.gather_node_positions(copy.plates)
     fields, _ = solve(copy, cloud, rain)
-    h = world.hydrology_cache
-    bed, area = eustasy.hypsometry(world)
+    bed, area = eustasy.hypsometry(copy)
+    bed = bed - plates.collect_all_ice_load_deflection(copy.plates)
     lat, lon = np.degrees(geometry.xyz_to_latlon(h.points))
     masks = regions(lat, lon)
     grounded = ice_sheet.is_grounded(h.glacier_depth, bed, world.sea_level_m, h.is_ocean)
@@ -289,7 +295,7 @@ def checkpoint(world, rain, args, path, label, year):
     if label in ("settled", "later"):
         (path / f"{label}.bloom").write_bytes(blob)
     return dict(year=year, **inventory(world), sea=sea, land=land_totals(area, depth, covered, masks),
-                forcing=forcing_audit(world, fields, area, masks),
+                forcing=forcing_audit(copy, fields, area, masks),
                 water_km3=area @ eustasy.ice_water_column_m(world) / 1e9,
                 ungrounded_km3=area @ (h.glacier_depth - depth) / 1e9)
 
@@ -314,14 +320,24 @@ def advance(world, cloud, fields, dt, area, masks, regional):
     return hydro
 
 
+def check_build(saved, meta, build_info):
+    if sha256_file(saved) != build_info["sha256"] or any(meta[k] != build_info[k] for k in ("commit", "rust")):
+        raise ValueError("mismatched build")
+
+
+def checkpoint_label(year, dt, settled):
+    if settled is not None:
+        return {settled: "settled", settled + 1000: "later"}.get(year)
+    return {0: "start", dt: "first", 30000: "limit"}.get(year)
+
+
 def replay(args, path):
     start = time.monotonic()
     dt = args.interval
     saved = path / "start.bloom"
     meta = provenance()
     build_info = json.loads((path / "build.json").read_text())
-    if sha256_file(saved) != build_info["sha256"] or meta["rust"] != build_info["rust"]:
-        raise ValueError("mismatched build")
+    check_build(saved, meta, build_info)
     world = persistence.load_world_bytes(saved.read_bytes())
     world.glacier_step_years = dt
     path = path / str(dt)
@@ -336,12 +352,9 @@ def replay(args, path):
     checkpoints = {}
     settled = None
     for year in range(0, 31001, dt):
-        label = {0: "start", dt: "first", 30000: "limit"}.get(year)
         if settled is None and settle.is_settled(history, 1000):
             settled = year
-            label = "settled"
-        elif settled and year == settled + 1000:
-            label = "later"
+        label = checkpoint_label(year, dt, settled)
         if label:
             if not np.array_equal(bed, plates.collect_all_elevation(world.plates)):
                 raise ValueError("bed moved")
