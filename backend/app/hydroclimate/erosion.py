@@ -91,6 +91,7 @@ from ..elevation_lines import (
     ELEV_CHANGE_MIN_DELTA_M,
     ELEV_CHANGE_STRUCTURAL_OVERRIDE_M_PER_MYR,
     ELEV_CHANGE_VOLCANO,
+    effective_is_continental_from_codes,
     MAX_ELEVATION_M,
     MIN_ELEVATION_M,
     PLANET_RADIUS_KM,
@@ -2048,6 +2049,25 @@ def _merge_erosion_results(first: ErosionResult, then: ErosionResult) -> Erosion
     )
 
 
+def _continental_hosts(plates_in_order: list[Plate]) -> np.ndarray:
+    return np.concatenate([
+        effective_is_continental_from_codes(p.collect("crust_type_code"), p.crust_type == "continental")
+        for p in plates_in_order
+    ])
+
+
+def _landslide_budget(
+    removed_m: np.ndarray, tag: np.ndarray, area: np.ndarray, deposited_tagged_m3: np.ndarray, *, oceanic: np.ndarray,
+) -> dict[str, float]:
+    """Continental-derived landslide volumes (#1471): what failed, and the net it put on
+    oceanic hosts (its deposits there less what failed there), before any overflow."""
+    continental_m3 = removed_m * tag * area
+    return {
+        "continental_mass_wasting_removed_m3": float(continental_m3.sum()),
+        "continental_mass_wasting_oceanic_net_m3": float(deposited_tagged_m3[oceanic].sum() - continental_m3[oceanic].sum()),
+    }
+
+
 @trace.traced("Eroding and depositing sediment", trace.SURFACE, user=True)
 def apply_erosion(
     world: "World",
@@ -2889,6 +2909,10 @@ def apply_erosion(
                 ("sea_side", sea_side_erosion), ("coastal_leveling", ground_off), ("flatten", flatten_removed),
             )
         },
+        **_landslide_budget(
+            applied_seismic, tag, area, landslide_land_tagged + landslide_marine_tagged,
+            oceanic=~_continental_hosts(plates_in_order),
+        ),
         "glacial_erosion_m3": float(np.sum(applied_glacier * area)),
         "glacial_erosion_raw_m3": float(np.sum(raw_glacier * area)),
         "glacial_erosion_unapplied_m3": float(np.sum(np.clip(raw_glacier - applied_glacier, 0.0, None) * area)),
