@@ -38,3 +38,110 @@ At fixed forcing expect numerical scatter below 0.1% for the same deterministic
 inputs. Treat smaller differences as inconclusive pending replication. Report
 interval spread separately from run noise and coastal mask sensitivity. Investigate
 reversals and document every missed observational aim.
+
+## Inputs and reproducibility
+
+The Earth uses the two NOAA files from [build_earth_save.py](../../bin/debug/build_earth_save.py)
+at native 60″ followed by the builder's 3×3 block average. Use the filenames in
+that script. Store them and the following inputs under `$DATA`. SHA-256 hashes
+are in [inputs.txt](inputs.txt). No source rasters or saves are in Git.
+
+- `BedMachineAntarctica_v02.nc` from [this archive](https://zenodo.org/records/14134008).
+  Morlighem, M. (2020), [MEaSUREs BedMachine Antarctica, Version 2](https://doi.org/10.5067/E1QL9HFQ7A8M),
+  NASA NSIDC DAAC. Use bed, thickness and mask 2 for grounded ice. Mask 3
+  identifies floating shelves. Exclude Lake Vostok. Sample every fifth 500 m
+  centre in both dimensions.
+- `Greenland.nc` from the [UPSY 1.2 km reduction of BedMachine Greenland v5](https://github.com/UPSY-group/data/blob/0aa0ded2d8330275f5227a279b7db74a52afd653/topography/Greenland/BedMachineGreenland_v5_1.2km.nc),
+  [Morlighem et al.](https://doi.org/10.1002/2017GL074954). Sample every second
+  centre. The reduction omits the categorical mask. Use positive surface, >5 m
+  ice and flotation with the file's densities of 917 and 1,023 kg/m³. Smoothing
+  can shift the boundary. Correct both products for polar stereographic area
+  distortion. Nearest Earth nodes assign connectivity, so a deep reference bed
+  can fall in an inland cell and an elevated reference bed in a wet cell.
+- `rgi.csv` is the [RGI 7 regional summary](https://rgidata.org/user_guide/_downloads/2856bc99939906aba8b7aeab29b60d9a/RGI2000-v7.0-G-o2region-summary.csv).
+  Exclude Greenland periphery and Antarctic islands (05 and 19), leaving
+  482,825 km² summed over rounded entries. The model uses a strait-bounded
+  Greenland polygon and all terrain south of 60°S. Peripheral islands and
+  smoothed shorelines give a small domain mismatch.
+- Under `era5/` copy the latitude, longitude and sea_ice_cover Zarr arrays
+  from [#548's climatology](../issue548/era5_sea_ice_climatology.json) and
+  land_sea_mask from its mask source, including each .zarray descriptor.
+  [The preprocessing script](../../bin/debug/polar_observations.py) verifies
+  the complete #548 statistics with and without coastal infill.
+- The motivating generated save is seed 535129001, 12.71 Myr, SHA-256
+  `7e439c3d343b82cc48379fe0bd0db7a625f1ef24e679a54b9aa13a8be7548fe6`.
+
+Run the observation reader separately with numpy, scipy, pyproj, netCDF4 and
+numcodecs. Run each engine command from its own tree with its own built extension.
+Set `$ISSUE` to the issue checkout and use a fresh output directory per revision.
+
+```sh
+python "$ISSUE/bin/debug/polar_observations.py" "$DATA"
+# In the detached control tree, then in the issue tree with ARM=fix
+ARM=control
+backend/.venv/bin/python "$ISSUE/bin/debug/probe_polar_ice.py" --data "$DATA" --out "$OUT" run --arm "$ARM" --interval 100
+backend/.venv/bin/python "$ISSUE/bin/debug/probe_polar_ice.py" --data "$DATA" --out "$OUT" run --arm "$ARM" --interval 250
+```
+
+### What the 500 m limit costs
+
+| Observed sheet | Grounded million km² | Million km³ | Below −500 m, connected million km³ | Below −500 m, inland million km³ |
+|---|---:|---:|---:|---:|
+| Greenland | 1.804 | 2.990 | 0.00056 | 0.00357 |
+| Antarctica | 12.286 | 25.996 | 5.718 | 0.205 |
+
+The connected deep Antarctic basins account for 22% of measured volume, almost
+the entire 25% allowance. The cap protects generated worlds from spreading ice
+across the abyss. Ice remaining on shallower terrain would have to make up any
+further shortfall. Of 1.533 million km² of Antarctic shelf, 0.508 million km²
+maps to nodes with some imported ice. This is potential contamination, since
+surface minus bed spans both floating ice and the cavity under it.
+
+### Control initialization
+
+The raw Antarctic surface-minus-bed column sums to 27.326 million km³. The
+importer's depth filter removes 6.984 million km³, including shelf cavities.
+Across all regions 23.288 million km³ reaches initialization. The cold mountain
+seed adds 0.464 million km³, including 0.462 on bare terrain. No column shrank
+in seeding on this grid. The zero-year glacier call then calves 4.776 million
+km³, only 0.060 from opening flotation rejection, with no cap loss. Cells gain
+3.314 and lose 8.090 million km³ in the reshaping. This leaves 18.977 million
+km³ and a 4.945 million km³ water-equivalent inventory residual before the
+first timed step. The inventory also changes from an elevation-only shoreline
+to a connected one at bootstrap.
+
+### Timed control
+
+| Interval, yr | Settlement, yr | First surface melt | First snowfall entering ice | First basal melt | First calving | Settled Greenland | Settled Antarctica | Settled elsewhere |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 100 | 3,500 | 4.299 | 1.267 | 0.004 | 0.005 | 1.603 | 7.683 | 4.349 |
+| 250 | 3,250 | 7.523 | 3.191 | 0.007 | 0.007 | 1.661 | 7.989 | 4.328 |
+
+Volumes are million km³ physical ice. At 100 years Antarctic surface melt alone
+is 3.675. Grounded marine beds there see a mean 18.77 °C excess over the model's
+land-atmosphere estimate lapsed to bed, affecting 2.312 million km² of nodes.
+Only 0.009 million km² of Antarctic land maps to wet climate cells. The mean
+absolute cell-to-bed correction on its remaining glaciated land is 0.037 °C.
+These are exposure diagnostics from a fresh checkpoint climate. They motivate
+testing marine atmospheric forcing separately from coastal or lapse corrections.
+
+Through year 3,500, starting from 18.977, accumulation adds 51.821, surface melt
+removes 54.963, basal melt 2.108 and calving 0.091 (0.035 depth rejection and
+0.007 flotation). Lake cap handoffs add 0.001 and the thickness guard removes
+zero, leaving 13.636. Another 41.007 of bare snow melts before joining the ice.
+Regional changes are −0.813, −7.887 and +3.359. Summed node balance flux
+measures internal throughput and counts repeated travel across cells. It is
+not an additional loss. Both intervals close the post-step water inventory
+within tolerance and normalized ice, land and glacier-water errors below 5e−16.
+The live shoreline solve uses partial fill. An initial diagnostic call failed
+before stepping because the grid builder was imported from the wrong module.
+The corrected control took 29 s to build and 71 / 50 s to run, peak RSS
+2.47 / 1.10 / 1.07 GB respectively, alongside another replay.
+
+Settled native perennial, half-year and any-season sea ice (million km²) is
+12.30 / 15.16 / 23.25 north and 10.08 / 21.05 / 40.98 south at 100 years.
+All six are within 0.01 at 250 years. On the intersection with the ERA5 ocean
+mask at 100 years, southern perennial coverage falls to 4.71 against 3.75
+observed. The southern winter union is still 33.04 against 20.16 observed.
+A portion of the apparent southern excess therefore reflects where grounded
+ice and shelves should be.

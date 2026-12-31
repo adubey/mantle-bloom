@@ -29,7 +29,7 @@ from sea_ice_extent_stats import cell_areas_km2  # noqa: E402
 
 from app import geometry, persistence, planet, plates  # noqa: E402
 from app.hydroclimate import (  # noqa: E402
-    climate, eustasy, ice_sheet, reservoir_run as rr, sea_ice, settle,
+    climate, climate_grid, eustasy, ice_sheet, reservoir_run as rr, sea_ice, settle,
 )
 
 
@@ -264,7 +264,7 @@ def forcing_audit(world, fields, area, masks):
 
 
 def solve(world, cloud, rain):
-    grid = climate.build_grid(*climate.grid_dimensions(world.climate_density))[2]
+    grid = climate_grid.build_grid(*climate.grid_dimensions(world.climate_density))[2]
     wet = rr._connected_ocean_on_grid(world, *cloud, grid)
     fields, read = rr.solve_climate(world, cloud, rain, wet)
     return fields, rr.damped_lagged_rain(rain, read.coarse_rain_mm, rr.DEFAULT_DAMPING)
