@@ -1963,8 +1963,16 @@ def test_cached_polar_sea_ice_and_stats_exclude_grounded_marine_cells_on_both_lo
 
     # A shallow ocean everywhere. Grounded ice covers the eastern half,
     # while thin floating columns on the west still permit seasonal ice.
-    plate = globe_plate("oceanic", density=.25, elevation=-100.,
-                        glacier_depth=lambda xyz: np.where(xyz[:, 1] > 0., 300., 5.))
+    plate = globe_plate("oceanic", density=.25)
+    east = node_points(plate)[:, 1] > 0.
+
+    def set_ice(thickness):
+        # Wet Airy response on a fixed -100 m unloaded shelf (#1485).
+        depression = np.where(east, -(917. * thickness - 100_000.) / 2250., 0.)
+        plate.set_fields_on_plate(elevation=-100. + depression, ice_load_deflection_m=depression,
+                                  glacier_depth=np.where(east, thickness, 5.))
+
+    set_ice(500.)
     world = World(seed=0, plates=[plate], node_density=.25, simulate_climate_biomes=True)
     # Stationary water and zero wind isolate classification from circulation.
     wind = SimpleNamespace(annual_wind_u=np.zeros((12, 24)), annual_wind_v=np.zeros((12, 24)))
@@ -1984,11 +1992,16 @@ def test_cached_polar_sea_ice_and_stats_exclude_grounded_marine_cells_on_both_lo
     def check(snapshot):
         np.testing.assert_array_equal(snapshot.climate_cache.biome_ids, expected)
         assert snapshot.climate_cache.is_ocean.all()
+        for name in ("elevation_m", "ocean_temperature_c", "precipitation_mm"):
+            np.testing.assert_array_equal(getattr(snapshot.climate_cache, name), getattr(fields, name))
         fractions = stats._grid_stats(snapshot)["biome_ocean_fraction"]
         assert fractions[biomes.BIOME_NAMES[sea_id]] == pytest.approx(share)
 
     check(world)
     check(persistence.load_world_bytes(persistence.save_world_bytes(world)))
+    # The plate rebounded after climate was cached. Both columns are
+    # grounded, but mixing the old bed with the new deflection floats it.
+    set_ice(150.)
     fields.forcing = replace(fields.forcing, ice_age_depression_c=None)
     fields.biome_ids[0] = sea_id
     check(persistence.load_world_bytes(persistence.save_world_bytes(world)))

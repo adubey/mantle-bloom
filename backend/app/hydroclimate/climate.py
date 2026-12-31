@@ -866,6 +866,9 @@ def _floating_ice_domain(world, elevation_m, is_ocean, node_indices):
         points, _ = plates.gather_node_positions(world.plates)
         grid = _build_grid(*is_ocean.shape)[2]
         node_indices = node_sampling.current_sampler(world, points).indices(grid.reshape(-1, 3))
+        # The retained climate may predate thinning and rebound. Pair
+        # deflection and depth with the same plate state for grounding.
+        elevation_m = plates.collect_all_elevation(world.plates)[node_indices].reshape(is_ocean.shape)
     idx = node_indices.reshape(is_ocean.shape)
     bed = elevation_m - plates.collect_all_ice_load_deflection(world.plates)[idx]
     grounded = ice_sheet.is_grounded(depth[idx], bed, world.sea_level_m, is_ocean)
