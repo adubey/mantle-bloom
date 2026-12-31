@@ -38,6 +38,7 @@ Withdrawn RFCs are archived in [abandoned/](abandoned/).
 | [0026](0026-craton-strength-and-inventory.md) | Craton strength, inventory and formation | Draft |
 | [0027](0027-plate-interface-resistance.md) | Where fast plates lose mechanical energy | Draft |
 | [0028](0028-resolution-aware-processes.md) | Account for what a step or cell cannot resolve | Accepted |
+| [0029](0029-polar-ice.md) | Polar ice on a seasonal ocean and on land | Draft |
 
 
 RFCs 0001–0007 come from one investigation: a 19.2 Gyr run (seed 456862899) that lost
