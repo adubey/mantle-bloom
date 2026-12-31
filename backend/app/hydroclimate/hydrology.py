@@ -2538,6 +2538,7 @@ class HydrologyForcing:
     ocean_temperature_c: np.ndarray
     air_temperature_elevation_m: np.ndarray
     seasonal_amplitude_c: np.ndarray
+    glacier_temperature_c: np.ndarray | None = field(default=None, kw_only=True)
 
 
 def solve_with_forcing(
@@ -2550,6 +2551,7 @@ def solve_with_forcing(
         air_temperature_at_nodes=forcing.air_temperature_c,
         ocean_temperature_at_nodes=forcing.ocean_temperature_c,
         air_temperature_elevation_at_nodes=forcing.air_temperature_elevation_m,
+        glacier_temperature_at_nodes=forcing.glacier_temperature_c,
     )
 
 
@@ -2566,6 +2568,7 @@ def compute_hydrology(
     ocean_temperature_at_nodes: np.ndarray | None = None,
     air_temperature_elevation_at_nodes: np.ndarray | None = None,
     preserve_inventory: bool = False,
+    glacier_temperature_at_nodes: np.ndarray | None = None,
 ) -> HydrologyFields:
     """Runs the full flow-routing pipeline against the world's current node cloud and this
     step's climate. Opening wet area partitions precipitation before the glacier march.
@@ -2698,8 +2701,16 @@ def compute_hydrology(
     # state (a one-step lag on the cover only), in place of the old `is_frozen` switch.
     from . import ice_sheet
 
-    snow_ground = ice_sheet.snow_fraction(temperature_at_nodes, seasonal_amplitude)
-    ice_lapsed = ice_sheet.air_temperature_at_elevation(temperature_at_nodes, 0.0, np.clip(prev_glacier_depth, 0.0, None))
+    # The lake balance owns its water-surface lapse. Only snow and glacier
+    # ice use air adjusted to the actual bed here (#1485).
+    glacier_air = temperature_at_nodes if glacier_temperature_at_nodes is None else glacier_temperature_at_nodes
+    # Never lapse air kilometres down into the abyss. Ineligible legacy ice
+    # still calves through the usual accounting path (#1451).
+    deflection = collect_all_ice_load_deflection(plates_in_order)
+    deep = is_ocean & (world.sea_level_m - (elevation - deflection) > ice_sheet.MAX_GROUNDING_WATER_DEPTH_M)
+    glacier_air = np.where(deep, temperature_at_nodes, glacier_air)
+    snow_ground = ice_sheet.snow_fraction(glacier_air, seasonal_amplitude)
+    ice_lapsed = ice_sheet.air_temperature_at_elevation(glacier_air, 0.0, np.clip(prev_glacier_depth, 0.0, None))
     snow_ice = ice_sheet.snow_fraction(ice_lapsed, seasonal_amplitude)
     ice_cover_open = (prev_glacier_depth >= GLACIER_VISIBLE_DEPTH_M).astype(float)
     wet_precip_mm, ice_snow_mm, ice_rain_mm, bare_snow_mm, bare_rain_mm = glacier_rain_partition_mm(
@@ -2781,9 +2792,9 @@ def compute_hydrology(
     _mobile_cover = np.concatenate([p.collect("mobile_cover_m") for p in plates_in_order])
     _opening_heat = _opening_frictional_heat(world, points, _mobile_cover)
     new_glacier_depth, melt, ice = _march_glacier(
-        world, points, neighbor_idx, areas, elevation, collect_all_ice_load_deflection(plates_in_order),
+        world, points, neighbor_idx, areas, elevation, deflection,
         prev_glacier_depth, dry_precip_mm, ice_snow_mm + bare_snow_mm, bed_frozen_snow_mm,
-        temperature_at_nodes, seasonal_amplitude, _opening_heat,
+        glacier_air, seasonal_amplitude, _opening_heat,
         _mobile_cover, is_ocean, plates_in_order,
         # The test knob forces the march off for ice-independent tests; the world flag lets
         # users do the same (World.simulate_glacier_march, off by default for UI worlds).
@@ -2798,7 +2809,7 @@ def compute_hydrology(
     _hydro_snow_gain = _melt_gains.snow.melt_gain
     handoff = _lake_cap_handoff_mask(
         new_glacier_depth, prev_lake_depth, prior_cap, is_ocean, dry_precip_mm, bed_frozen_snow_mm,
-        temperature_at_nodes, seasonal_amplitude, allow_bare=march_active,
+        glacier_air, seasonal_amplitude, allow_bare=march_active,
         ice_contrast=_hydro_ice_gain,
         snow_contrast=_hydro_snow_gain,
     ) & (years > 0.0)
@@ -2981,7 +2992,7 @@ def compute_hydrology(
     )
     handoff = _lake_cap_handoff_mask(
         new_glacier_depth, lake_depth_after_phase, lake_ice_m, is_ocean, dry_precip_mm, bed_frozen_snow_mm,
-        temperature_at_nodes, seasonal_amplitude, allow_bare=march_active,
+        glacier_air, seasonal_amplitude, allow_bare=march_active,
         ice_contrast=_hydro_ice_gain,
         snow_contrast=_hydro_snow_gain,
     ) & (years > 0.0)

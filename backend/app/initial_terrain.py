@@ -14,7 +14,7 @@ from . import geometry, lithosphere, noise, planet, torque, trace
 from .elevation_lines import effective_is_continental_from_codes, line_spacing_rad
 from .hydroclimate import biomes, climate, hydrology
 from .plates import PLANET_RADIUS_KM, collect_all_elevation, gather_node_positions
-from .hydroclimate.erosion import MAX_CHANNEL_DEPTH_M, climate_grid_indices
+from .hydroclimate.erosion import MAX_CHANNEL_DEPTH_M, climate_grid_indices, glacier_bed_temperature
 
 if TYPE_CHECKING:
     from .world import World
@@ -344,11 +344,12 @@ def initialize_river_channels(world: "World", *, supplied_ice: bool = False) -> 
         climate_fields.ocean_temperature_c[rows, cols],
         climate_fields.air_temperature_c[rows, cols],
     )
+    glacier_air = glacier_bed_temperature(climate_fields, rows, cols, elevation)
     # A measured zero is meaningful, even on a cold summit (#1485).
     initial_ice = (
         (not supplied_ice)
         & (elevation >= INITIAL_GLACIER_MIN_ELEVATION_M)
-        & (temperature <= INITIAL_GLACIER_MAX_TEMPERATURE_C)
+        & (glacier_air <= INITIAL_GLACIER_MAX_TEMPERATURE_C)
         & (elevation > world.sea_level_m)
     )
     # The bootstrap's initial ice is a seeded store, not a new water source. Keep the
@@ -387,7 +388,7 @@ def initialize_river_channels(world: "World", *, supplied_ice: bool = False) -> 
     fields = hydrology.compute_hydrology(
         world, precipitation, temperature, 0.0, node_cloud=node_cloud,
         seasonal_amplitude_at_nodes=seasonal, history_years=INITIAL_DRAINAGE_HISTORY_YEARS,
-        preserve_inventory=supplied_ice,
+        preserve_inventory=supplied_ice, glacier_temperature_at_nodes=glacier_air,
     )
     discharge = fields.discharge_m3_s if fields.discharge_m3_s is not None else np.zeros(len(points))
     rejected_straight = _reject_long_straight_channel_nodes(fields, planet.radius_km(world))
