@@ -141,7 +141,9 @@ recomputes it.
 **Cached biome classes.** On loading a legacy pickle, RFC 0015 D6 (#1014) classifies the
 saved climate fields again so the first Stats or cross-section readout uses the half-year
 sea-ice coverage rule. For a retained v5 climate predating #1485, only ocean classes
-are refreshed. SST, precipitation and moisture history remain available to the next step.
+are refreshed. Both paths exclude grounded marine glaciers from the Polar Sea Ice
+class using ice thickness and the bed before ice loading. The connectivity mask stays
+intact. SST, precipitation and moisture history remain available to the next step.
 New snapshots store `ClimateForcing.ice_age_depression_c` including explicit zero. A missing
 value defaults to `None` and uses the world's glacial phase.
 

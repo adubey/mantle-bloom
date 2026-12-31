@@ -351,7 +351,10 @@ above did not materially affect this Earth’s opening stock. Where a wet
 node samples a dry climate pixel, the final arm uses the ocean field
 (the equilibrium ocean estimate in that pixel) for the water end of the
 mixture. The previous version could interpolate toward cold air on a
-mountain. Both final intervals were repeated with the corrected engine.
+mountain. Both final intervals were repeated with the corrected engine. A further
+review found overlap between the cached Polar Sea Ice class and grounded
+ice. The final paired records use the same updated wrapper in both trees
+and correction 913a9480. Physical totals and the plotted maps are unchanged.
 
 ### Reproduction of the joint checks
 
@@ -391,7 +394,7 @@ Five of the six native sea-ice totals meet the ERA5 aims, but the
 southern total hides a large **shortfall over observed ocean**. Only
 Greenland area meets its land target.
 
-| Metric (units) | Control (100 yr @ 3a1a4802) | Experiment (100 yr @ f13395a0) | Δ | Variability / Noise (250 yr C / E) | Gate / Target | Earth / Paper Ref | Status |
+| Metric (units) | Control (100 yr @ 3a1a4802) | Experiment (100 yr @ 913a9480) | Δ | Variability / Noise (250 yr C / E) | Gate / Target | Earth / Paper Ref | Status |
 |---|---:|---:|---:|---:|---:|---:|---|
 | N perennial (M km²) | 12.30 | 6.93 | -5.37 | 12.30 / 6.92 | ±15% | ERA5 5.84–6.98 | `PASS` |
 | N ≥ half year (M km²) | 15.16 | 11.03 | -4.14 | 15.16 / 11.00 | ±15% | ERA5 8.94–12.15 | `PASS` |
@@ -445,6 +448,21 @@ are 41 / 36%, Antarctica's 54 / 54%. Antarctic area falls short by
 34% in both. Over the extra millennium Greenland volume changes by
 +1.1 / +0.3%, Antarctica by −0.4 / −1.2%, and the remaining glaciers
 by +3.2 / +2.1%. The global 1% criterion does not imply regional equilibrium.
+
+### Grounding and the saved climate
+
+The native and shared area measurements always excluded grounded cells.
+The cached biome used by Stats previously included them. In the control
+the Polar Sea Ice class overlapped 2,322 / 2,321 grounded marine cells
+at settlement, or 1.028 / 1.010 million km². The control and corrected
+shorelines differ. In a separate check on the earlier corrected engine
+at f13395a0 the overlap was 4,916 / 4,919 cells.
+
+In the final correction the overlap and the mismatch with the diagnostic
+half-year classification are both zero in **all eight** corrected snapshots.
+The probe verifies that settlement and follow-up retain the same biome
+IDs on reload. Grounding changes eligibility for sea ice while the cell
+remains ocean for water accounting.
 
 ### Common ocean and seasonal extremes
 
@@ -538,8 +556,10 @@ Through year 3100, Antarctic accumulation of 25.721 falls short of
 on wet nodes. Greenland gains 4.779 and releases 3.657 but exports
 2.317 (2.171 by covered area). At 250 years per step net export is 2.207
 (2.197 by area). Other terrain receives that export as well as its own
-snow. The regional rate estimator can give weight to bare marine nodes
-within a straddling domain even though the new solver excludes that supply.
+snow. For the corrected solver the regional estimator removes the bare
+marine contribution using the ocean mask at each substep. The control
+keeps its historical weights. This refinement changes the 100-year
+Greenland export estimate by only 36 km³ through settlement.
 Both weightings use the actual solved accumulation and agree on the
 direction of transfer.
 
@@ -566,12 +586,14 @@ The largest absolute normalized ledger error in all four main trajectories
 was below 5×10⁻¹⁶. All post-step water residuals stayed within solver
 tolerance (maximum ratio 0.986). No deep marine ice survived solve closure.
 Neither corrected settlement had floating ice pending rejection.
-The final control took 25.5 s to build, then 81 / 50 s at peak RSS
-1.04 / 1.22 GB. The correction took 26.4 s to build and 64 / 49 s
-at 2.93 / 1.18 GB. Its first peak includes the build. Other simulations
+The final control took 27.0 s to build, then 73 / 54 s at peak RSS
+2.54 / 1.19 GB. The correction took 30.5 s to build and 70 / 54 s
+at 2.71 / 1.18 GB. Each first peak includes the build. Other simulations
 and serial checks overlapped these timings. They do not measure a speedup.
 
 [Robustness records](robustness.json) include the depleted run and seed 42.
+The generated checks used 3a1a4802 and f13395a0, before the reporting-only
+change to cached biome IDs.
 Run the generated probe from each engine directory, passing the absolute
 issue-tree script path. A live 10,000-year step with glacier march enabled
 closed at 118.38 / 105.78 million km³ of physical ice for control / fix.

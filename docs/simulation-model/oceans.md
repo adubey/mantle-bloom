@@ -48,7 +48,10 @@ uniformly across the time outside winter. Time
 above zero in the moderated cycle is reserved for thaw. When the cold season
 lasts all year, basal melt alone limits seasonal duration. Half a year of
 coverage qualifies for the polar sea-ice biome. The map can soften the edge.
-Grounded ice takes precedence.
+Grounded ice takes precedence. A marine glacier keeps its ocean connection
+for the water budget, but the climate cache and Stats exclude it from the
+Polar Sea Ice class. They use the grounding test at the climate snapshot,
+including the correction for bed deflection.
 
 ## Why currents matter for the land
 
