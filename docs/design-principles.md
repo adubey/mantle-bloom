@@ -30,19 +30,50 @@ landscape solve while avoiding a path search for every sediment source; issue
 [#355](https://github.com/adubey/mantle-bloom/issues/355) identifies duplicate routing as
 both a performance cost and a source of inconsistent water behavior.
 
-## 3. Model fast processes in aggregate over long steps
+<a id="3-model-fast-processes-in-aggregate-over-long-steps"></a>
 
-Tectonic steps span thousands of years to millions of years. A step cannot resolve a daily or
-seasonal cycle, but those cycles can still affect its integrated result. Represent them with
-an explicit average or closed-form approximation where they matter. For example, annual mean
-temperature below freezing does not imply that a glacier never melts: seasonal warm periods
-can produce melt even when the mean is below 0 °C.
+## 3. Quantize for tractability, but account for losses due to quantization.
 
-Do not let a long step skip intermediate physical thresholds or routes. Where practical,
-compare one long step with several shorter steps and state the tolerance. Record which
-processes use annual means, imputed seasons, or step-integrated rates so coupled systems use
-the same interpretation. See [#275](https://github.com/adubey/mantle-bloom/issues/275) and
+We divide time into steps and terrain into cells so we can simulate a planet over
+millions of years. This quantization loses information about when and where things
+happen. Identify which details affect the outcome and preserve their combined effect.
+
+A tectonic step can span thousands to millions of years. Model faster processes in
+aggregate over that interval. An ocean current can adjust many times while a plate
+barely moves. Use an average or a closed-form approximation when it preserves the
+result. Account for thresholds crossed and routes opened between updates. A glacier
+can melt every summer even when the annual mean temperature stays below freezing.
+Record whether each process uses annual means, estimated seasons or rates integrated
+over the step so that coupled processes interpret the same inputs consistently.
+
+A river can cut banks and build bars inside one cell without changing its mean height.
+Identify which areas exchange material and where it ends up. Keep physical rates fixed
+when their meaning is unchanged. Derive each update from the process's timescale,
+the elapsed time, the distance or area covered and the material available. Document
+how any empirical correction varies with resolution and the range where it works.
+
+Change step length and cell size separately. With the same inputs and geometry, compare
+one long step with shorter steps or one cell with smaller cells. Check the cumulative
+effect and its distribution against a stated tolerance. When feedback changes the next
+slope or current, measure how far the outcomes diverge and where the approximation
+stops being useful. See [#275](https://github.com/adubey/mantle-bloom/issues/275) and
 [#297](https://github.com/adubey/mantle-bloom/issues/297).
+
+**Split the time.** A reservoir starts with 100 m³ and drains at a rate proportional to
+what remains. With a time constant τ of 1 Myr, each step transfers a fraction
+`1 − exp(−Δt/τ)` of the remaining water. Over 1 Myr, one step transfers 63.21 m³.
+Two half steps each transfer 39.35% of what remains and deliver the same total.
+Reusing 63.21% twice would transfer 86.47 m³.
+
+**Split the reach.** Suppose a uniform river reach of length h retains 15% of 100 m³ of
+sediment. The outlet receives 85 m³. Retaining 15% in each of four cells would leave
+only 52.20 m³ at the outlet, even though every grain is accounted for. For this example,
+a segment of length ℓ retains `1 − 0.85^(ℓ/h)` of its incoming load. Even unequal
+segments then deliver 85 m³ to the outlet.
+
+[RFC 0028](../rfc/0028-resolution-aware-processes.md) gives the assumptions behind these
+examples. The [plume tests](../backend/unit_tests/test_plumes.py) show how to check
+event arrivals and material delivery across different step lengths.
 
 ## 4. Treat each terrain node as an area, not a point
 
@@ -150,6 +181,9 @@ cratons, crustal thickness, water, ice, and plate topology remain plausible over
 distinguish intended planetary evolution from numerical drift.
 
 ## Issue and change descriptions
+
+**If we split this interval or cell in two, what gets applied twice, what disappears,
+and which coefficient has to change?**
 
 For a simulation bug or proposed model change, name the governing principle and the current
 behavior that violates it. State the observable invariant or metric that will show the issue
