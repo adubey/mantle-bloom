@@ -26,7 +26,7 @@ experiment. The letters below are local labels, not GitHub issues.
 
 [Design principles](../../docs/design-principles.md) 3 and 5 govern elapsed time,
 4 governs represented area and geometry, 6 governs material and 9 governs
-measurement. Principle 11 matters especially for neighborhood searches. All
+measurement. Principle 2 matters especially for neighborhood searches. All
 seven changes can be scoped without a shared timestep framework or a change
 to an accepted RFC's gates.
 
@@ -163,7 +163,7 @@ shares still matters.
 
 ### G. Use water area for coastal wave exposure
 
-**Principles 4 and 11.** [Coastal openness](https://github.com/adubey/mantle-bloom/blob/9b919ff164bb4443b08c6e1388b6c5565d6b661f/backend/app/hydroclimate/erosion.py#L1658-L1691)
+**Principles 2 and 4.** [Coastal openness](https://github.com/adubey/mantle-bloom/blob/9b919ff164bb4443b08c6e1388b6c5565d6b661f/backend/app/hydroclimate/erosion.py#L1658-L1691)
 counts ocean samples inside 150 km and divides by the total count. This
 fixes a search distance but still counts unequal cells equally. Four wet
 and four dry equal-area cells give 0.5. Splitting the wet cells into four

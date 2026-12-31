@@ -18,7 +18,7 @@ This violates five [simulation design principles](../docs/design-principles.md):
 - **Principle 5 (*explicit and consistent units*):** Near-surface specific humidity (`humidity_g_kg`) acts simultaneously as an advected mass proxy, an ocean boundary reset, and a linear multiplier (`PRECIP_MM_PER_G_KG`) to annual rainfall in mm/yr, with no consistent column-water inventory or flux divergence.
 - **Principle 3 (*model fast processes in aggregate over long steps*):** `atmosphere_cfd.py` integrates shallow-water equations on a HEALPix grid for `SECONDS_PER_TECTONIC_STEP = 86400.0` (one simulated day) per tectonic step, producing an unrelaxed transient snapshot rather than an annual or seasonal equilibrium, while annual-mean insolation averages away monsoonal reversals.
 - **Principle 8 (*let each process follow its own physics*):** `climate.compute_wind` omits aerodynamic surface roughness $z_0$ over land (so lowland speeds stay near ocean values, roughly $2\times$ ERA5 reanalysis speeds; `#534`) and deflects air around mountains using heuristic cancel-and-redirect (`_mountain_deflection`) and backward wake walks (`_mountain_wake_factor`) instead of pressure-balanced boundary-layer dynamics and Froude-number blocking.
-- **Principle 11 (*keep the planet moving at a useful pace*):** `atmosphere_cfd.py` runs up to `MAX_SUBSTEPS_PER_STEP = 2000` explicit CFL substeps per tectonic step (the reason `World.wind_model` defaults to `"diagnostic"`), yet still lacks baroclinic energy conversion and collapses to $0.42\text{--}0.66\times$ of `climate.planetary_wind` despite `WIND_FORCING_RELAXATION_PER_S = 1.0e-4` (`#530`).
+- **Principle 2 (*keep the planet moving at a useful pace*):** `atmosphere_cfd.py` runs up to `MAX_SUBSTEPS_PER_STEP = 2000` explicit CFL substeps per tectonic step (the reason `World.wind_model` defaults to `"diagnostic"`), yet still lacks baroclinic energy conversion and collapses to $0.42\text{--}0.66\times$ of `climate.planetary_wind` despite `WIND_FORCING_RELAXATION_PER_S = 1.0e-4` (`#530`).
 
 ### Measured failure of RFC 0019 and current moisture transport
 
@@ -61,7 +61,7 @@ Orographic precipitation and continental moisture penetration depend on two coup
 
 3. **Option C — Full Multi-Day Prognostic Moist Shallow-Water / Primitive-Equation CFD:**
    Add prognostic $W_v, W_c$, bulk evaporation, and baroclinic thermal forcing to `atmosphere_cfd.py` and integrate for tens of simulated days per tectonic step to reach climatological equilibrium.
-   - *Trade-offs:* Violates Principle 11 due to CFL-limited sub-stepping ($\sim 10^4$ substeps for 30+ simulated days per tectonic step, $> 10\times$ slower), adds persistent state migration, and repeats the tuning fragility documented in RFC 0019's rejected Option C.
+   - *Trade-offs:* Violates Principle 2 due to CFL-limited sub-stepping ($\sim 10^4$ substeps for 30+ simulated days per tectonic step, $> 10\times$ slower), adds persistent state migration, and repeats the tuning fragility documented in RFC 0019's rejected Option C.
 
 ### Recommendation
 

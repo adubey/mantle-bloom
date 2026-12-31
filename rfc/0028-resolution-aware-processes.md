@@ -1,6 +1,7 @@
 # RFC 0028 — Account for what a step or cell cannot resolve
 
-- **Status** Accepted (owner confirmed 2026-12-30)
+- **Status** Accepted (revised 2026-12-30 to extend principle 3, owner confirmed 2026-12-30)
+- **Revisions** [Revision note](#revision-note)
 - **Tracking issue** [#1480](https://github.com/adubey/mantle-bloom/issues/1480)
 - **Date** 2026-12-30
 - **Related issues** [#1471, landslides](https://github.com/adubey/mantle-bloom/issues/1471),
@@ -26,30 +27,29 @@ a longer step can hide a whole event. We call the choice of steps and cells
 cell, such as a river sweeping back and forth across a valley. Even a calculation
 that converges perfectly can leave out that work.
 
-**Decision.** Adopt [principle 2](../docs/design-principles.md#2-account-for-what-a-step-or-cell-cannot-resolve)
-and test it on two small, independent examples. Keep each model change with
-the process that owns it. This phase leaves production parameters and saves unchanged.
+**Decision.** Extend [principle 3](../docs/design-principles.md#3-quantize-for-tractability-but-account-for-losses-due-to-quantization)
+to cover the information lost when we divide time into steps and space into cells.
+Test it on two independent examples. Keep each model change with the process
+that owns it. This phase leaves production parameters and saves unchanged.
 
-### Principle 2 — Account for what a step or cell cannot resolve
+### Principle 3 — Quantize for tractability, but account for losses due to quantization.
 
-> Say what the process should accomplish over a physical interval and area. Identify
-> what happens between updates or inside a cell that could change that outcome.
+> Model fast processes in aggregate over long steps. Preserve the effects of
+> events, thresholds and routes that the chosen step or cell can hide.
 > Derive the effect applied at this resolution from the process's timescale,
-> footprint and available material. If it needs an empirical correction, give the
-> correction a measured range of validity.
+> footprint and available material. If it needs an empirical correction, give
+> the correction a measured range of validity.
 >
 > Change the step length and cell size independently. Check that the same forcing
 > delivers the right cumulative effect and that the right places receive it.
 > When feedback changes the forcing, report how much the outcomes vary and where
 > the approximation stops being useful.
 
-[Principles 3, 4 and 5](../docs/design-principles.md) already ask us to aggregate
-fast processes, respect cell area and keep units consistent. Principle 2 adds a
-question at the point of implementation. **If we split this interval or cell in
-two, what gets applied twice, what disappears, and which coefficient has to change?**
-Principles 11, 6 and 9 still govern cost, budgets and evidence. A test with a fixed
-forcing history can demand much closer agreement than a pair of planets whose
-plate boundaries have diverged.
+**If we split this interval or cell in two, what gets applied twice, what
+disappears, and which coefficient has to change?** [Principles 4 and 5](../docs/design-principles.md)
+guide how we measure area and choose units. Principles 2, 6 and 9 govern
+cost, budgets and evidence. A test with a fixed forcing history can demand
+much closer agreement than a pair of planets whose plate boundaries have diverged.
 
 ### Evidence and its limits
 
@@ -333,7 +333,7 @@ proposal. A smoother river drawing would not test these outcomes.
 
 ### Phase 1: Minimum Viable Solution (MVS)
 
-Adopt principle 2 in the design guide and add its split-in-two question to
+Extend principle 3 in the design guide and add its split-in-two question to
 the simulation change guidance. Publish two worked checks, one in time and
 one in space. Use the existing landslide issue for the first real model fix.
 It and the rift investigation can proceed independently of this RFC. The new
@@ -384,7 +384,7 @@ no held-out worlds.
 
 | Work | Location and scope |
 |---|---|
-| After acceptance | Place principle 2 ahead of the time and area guidance in [the guide](../docs/design-principles.md). Include the split question in “Issue and change descriptions”. Cross-link the worked examples from [interfaces](../docs/simulation-model/interfaces.md). |
+| After acceptance | Combine time and space under principle 3 in [the guide](../docs/design-principles.md). Include the split question in “Issue and change descriptions”. Cross-link the worked examples from [interfaces](../docs/simulation-model/interfaces.md). |
 | Spatial check | New small case in [test_hydrology_routing.py](../backend/unit_tests/test_hydrology_routing.py) exercising `route_downstream` and `route_downstream_rs` through the existing wrapper. The fixture supplies segment lengths. No new production helper. |
 | Existing issue work | [test_erosion.py](../backend/unit_tests/test_erosion.py) for `apply_erosion`, [test_rift_damage.py](../backend/unit_tests/test_rift_damage.py) for damage and [test_rift_lines.py](../backend/unit_tests/test_rift_lines.py) for propagation. Changes stay on their own branches. |
 | Possible diagnostics | Extend [ocean_spinup_length.py](../bin/debug/ocean_spinup_length.py) and [ocean_full_solve_length.py](../bin/debug/ocean_full_solve_length.py) for the ocean comparison. Use [test_ocean_reuse.py](../backend/unit_tests/test_ocean_reuse.py) for refresh cases. A valley fixture would be new. |
@@ -469,6 +469,14 @@ G0 passed on iteration 1 of 3.
 - If a valley with explicit migration and its stationary control produce the
   same relief, storage and downstream response at the intended resolution
   within reference uncertainty, drop the extra valley state.
+
+## Revision note
+
+**2026-12-30 · [PR #1482](https://github.com/adubey/mantle-bloom/pull/1482).**
+The proposal introduced a separate principle for unresolved processes. At the
+owner's request, the guide folds it into principle 3. The [two worked checks](#g0-results)
+illustrate the same problem in time and space. The ten principles keep their
+numbering, and the gates and acceptance criteria are unchanged.
 
 ## References
 
