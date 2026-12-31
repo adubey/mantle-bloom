@@ -9,6 +9,7 @@
   [0015](0015-frozen-water-in-physical-units.md),
   [0018](0018-plates-split-along-weak-open-paths.md) and
   [0024](0024-edge-river-channels.md)
+- **Companion audit** [Where the grid and clock change the answer](../analysis/exploration-discretization/README.md)
 
 ## Problem
 
