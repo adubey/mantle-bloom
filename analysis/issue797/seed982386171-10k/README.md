@@ -1,5 +1,61 @@
 # Seed 982386171 at 85.06 Myr, 10,000 years per step
 
+## Findings
+
+**Test the selected rift controls with full marine settling next.**
+On the [original world](history.md), all strain in the 120 kyr baseline
+fell on plates too small to split. Plate 22 alone took 98.4% and crossed
+the half-broken threshold four times, with roughly 425 of the required
+2,800 cells. With the paired settings below, plates
+0, 2, 3, 4 accumulated strain.
+No eligible line reached breakthrough. None of the simulations recorded
+a split or a plate ID change. These results support onset only.
+
+| Metric | Saved @ 804939c8 | Selected rifts, full settling @ 804939c8 | Δ | Variability / noise | Screening target | Status |
+|---|---:|---:|---:|---|---|---|
+| Eligible plates growing at least once | 0 | 4 | +4 | One world | Positive when baseline zero | PASS |
+| Eligible area-integrated strain (km²) | 0 | 3,826 | +3,826 | No seed spread | Onset only | PASS |
+| Grid land RMS deviation (pp) | 0.0774 | 0.0821 | +0.0047 | Recent SD 0.054 | ≤ +0.06 | PASS |
+| Largest grid land jump (pp) | 0.1091 | 0.1105 | +0.0015 | Historical p95 0.216 | ≤ +0.06 | PASS |
+| New marine discard (km³) | 2,869,112 | 0 | −2,869,112 | Explicit ledger | 0 | PASS |
+| Plate count change | 0 | 0 | 0 | No turnover | Sustained balance | INCONCLUSIVE |
+
+The two land checks bound short-run deterioration. Differences are too
+small to establish improvement. The last 10 Myr of the save drift down,
+while the full 85.06 Myr drift up. Each 120 kyr run covers only three
+four-step cycles. Test for renewed land growth across multiple Myr and
+worlds before promoting any setting. The screen uses no fixed Earth land
+fraction. It preserves the mean of the previous 31 snapshots as its reference.
+
+### Settings and controls
+
+Use `k_cap = 0.211612164`, `lam_grow = 0.162031754` and
+`eps_dot0 = 9.07181162e-08` per year as an experimental set.
+The capacity and growth threshold changes both lower the load required
+to start a rift. Their individual effects are unresolved. Keep ocean
+deposition and coastal leveling at 1 for this follow-up. River deposition
+remains 1, ocean and glacier erosion remain 2. Compare with the unity
+save to isolate the combined rift changes. All exports start at 85.06 Myr.
+
+| 120 kyr run | Ocean / coast | Eligible strain (km²) | Last four mean land (%) | End exposed area (million km²) | Discard (km³) | Craton loss (km³) |
+|---|---:|---:|---:|---:|---:|---:|
+| Saved | 0.2000 / 0.2000 | 0 | 40.1169 | 204.1236 | 2,869,112 | 299,431 |
+| Full settling | 1.0000 / 1.0000 | 0 | 40.1275 | 204.1719 | 0 | 213,680 |
+| Optimizer selection | 0.7197 / 0.9947 | 3,827 | 40.1108 | 204.1607 | 1,355,810 | 247,143 |
+| Selected rifts with full settling | 1.0000 / 1.0000 | 3,826 | 40.1246 | 204.1679 | 0 | 214,108 |
+
+The joint optimizer selection still discards material and fails the
+zero-discard requirement. Its paired full-settling follow-up is separate
+from the fit. During the four-step controls, changing coastal leveling alone
+had almost no effect on the discard sink. Restoring ocean deposition alone
+eliminated it. No historical discard is reversed by changing a slider.
+
+[Compact results](screen.json) include all four controls, all five proposals
+and the four longer runs. The selected point was ask1. Ask4 also started
+rifts with no discard during the short screen and deserves a comparison
+if stronger activity is needed. It used both the maximum rate and minimum
+growth threshold tested. Do not infer a unique optimum.
+
 ## Pre-run plan
 
 Use only the requested v5 save, SHA-256
@@ -96,3 +152,16 @@ for the smallest positive response near that floor is a search convention,
 not a physical target. A plate-step is one plate with positive strain
 on one step. An area-integrated strain in km² is the sum of dimensionless
 increments multiplied by cell areas. It is not the area of new crust.
+
+### Verification and cost
+
+Across 13 sequential runs (84 steps total) maximum relative residuals were
+3.10e-15 for continental material, 2.55e-15 for slab inventory and 4.94e-16
+for rift thinning. Each check passed. No other simulations were listed
+at launch. Arm times sum to 634 seconds with peak process RSS 1.79 GB
+on macOS. This is not a controlled performance comparison. Freshly loaded
+12-step runs of the saved, full-settling and selected settings reproduced
+all four initial rows exactly. This only measures repeatability at this
+starting state. The solver logged lake depth-cap warnings and a HEALPix
+neighbor warning. No grid land row was stale. No causal assignment of the
+historical jumps was made.
