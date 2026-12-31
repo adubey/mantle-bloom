@@ -2,6 +2,11 @@
 
 ## Findings
 
+**[20 Myr follow-up](long-ab/README.md)** The candidate produced three
+rift splits and ended at 13 plates versus 10 in the control. It missed
+the land-stability target on both measures. The shorter screen below
+tested onset and short-term land changes.
+
 [Candidate settings](candidates.json) start rift growth on four of the six
 plates large enough to split. No plate split in 120,000 years. Use these
 settings for longer development runs. Newly generated worlds now store
