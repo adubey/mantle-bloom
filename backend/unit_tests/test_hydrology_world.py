@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 from app import geometry, lithosphere, trace
 from app.elevation_lines import line_spacing_rad
-from app.hydroclimate import breaching, climate, eustasy, hydrology, ice_sheet, lakes
+from app.hydroclimate import glacier_erosion, breaching, climate, eustasy, hydrology, ice_sheet, lakes
 from app.plates import collect_all_accounting_areas_m2
 from app.world import World, generate_world, step_world
 
@@ -2843,3 +2843,14 @@ def test_exposed_marine_column_in_dry_pixel_melts_from_ocean_field():
     )
     assert fields.is_ocean.all()
     assert fields.ice.surface_melt_depth_m[5] > 0.
+
+
+def test_march_abrasion_kernel_matches_the_python_abrasion_law():
+    # #304: the march abrades through a Rust copy of the law; its constants must not drift.
+    sliding = np.array([0.0, 30.0, 900.0])
+    raw = np.zeros(3)
+    hydrology._apply_march_abrasion(
+        sliding, 1000.0, 2.0, np.zeros(3, dtype=bool), np.zeros(3), np.full(3, 1e9), np.ones(3),
+        raw, np.zeros(3), np.zeros(3),
+    )
+    np.testing.assert_allclose(raw, glacier_erosion.abrasion_depth_m(sliding, 1000.0, 2.0), rtol=1e-12)

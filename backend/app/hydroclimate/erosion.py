@@ -67,8 +67,9 @@ reuses the result for both erosion and the world's cached river/lake fields
 from __future__ import annotations
 
 import heapq
+import math
 from functools import partial
-from dataclasses import dataclass, field
+from dataclasses import dataclass, replace, field
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -192,7 +193,8 @@ DEPOSITION_MIN_FLOW_M = 0.05
 DEPOSITION_FRACTION = 0.15
 
 # Glacier abrasion scales with physical basal sliding speed (Hallet 1979). Cook et al.
-# (2020)'s global fit sets the RFC 0015 D3 starting law (K_G = 1e-4, l = 0.65). The linear
+# (2020)'s global fit sets the RFC 0015 D3 exponent l = 0.65; see glacier_erosion.py for why the
+# coefficient sits below the fit's 1e-4. The linear
 # alternative is K_G = 1e-4, l = 1 (Humphrey & Raymond 1994); the exponent-2 fit from Herman
 # et al. (2015) remains out until its coefficient is verified.
 #
@@ -287,7 +289,10 @@ MASS_WASTING_SPILL_PASSES = 4
 # sits, saturating at SUBMARINE_PRESSURE_REFERENCE_M) -- so the brake is hardest on a deep
 # abyssal range and eases continuously as a crest climbs toward the surface, handing off to
 # ordinary subaerial erosion the moment it breaches. Slope-driven (same dimensionless rise/run
-# as rain/river erosion) so a flat abyssal plain still erodes near zero; capped at the drop to
+# as rain/river erosion), and only the part of the slope above SUBMARINE_STABLE_SLOPE counts:
+# sea-floor sediment rests on gentle ground and accumulates there, and fails where the floor is
+# steeper. With no such threshold abyssal plains eroded too, and at 10 kyr steps the loose cover
+# was re-stripped every step (#1488: several hundred km3/yr of sea-floor reworking). Capped at the drop to
 # the lowest neighbor like every other term here. Coefficients picked by the same
 # order-of-magnitude reasoning as RAIN_EROSION_COEFFICIENT against
 # CONVERGENT_MOUNTAIN_RATE_M_PER_MYR (800 m/Myr): at a moderate submarine-ridge slope (~0.02)
@@ -297,23 +302,29 @@ MASS_WASTING_SPILL_PASSES = 4
 SUBMARINE_EROSION_COEFFICIENT = 8000.0
 SUBMARINE_PRESSURE_COEFFICIENT = 24000.0
 SUBMARINE_PRESSURE_REFERENCE_M = 4000.0
+# Slope as resolved on ~100 km nodes. 0.02 is 2 km of relief between neighbours: a young
+# submerged range or the steeper continental slopes, and about the top 7% of Earth's sea floor.
+SUBMARINE_STABLE_SLOPE = 0.02
 
 # Coastal erosion (mantle-bloom-original): the shoreline itself -- and the crest of a mid-ocean
 # range that rises into the same near-surface zone -- takes erosion both the open sea floor and
-# the dry interior escape. Two mechanisms, both integrated per year (dt-scaled like every rate
-# here): wave attack (COASTAL_EROSION_WAVE_RATE_M_PER_MYR, a flat rate across the band -- swell
-# energy reaching the coast doesn't depend on the node's own relief), and frost shattering --
-# water seeping into rock, freezing, expanding, prying it apart, then melting -- which needs the
-# climate to actually *cycle* through freezing: it peaks at COASTAL_FROST_PEAK_C (just below 0C,
-# where a seasonal/diurnal climate crosses the freezing point most often) and falls off both
-# toward permanently-frozen and toward never-freezing climates, a Gaussian of width
-# COASTAL_FROST_WIDTH_C in the node's mean temperature. COASTAL_EROSION_BAND_M is how far above
-# and below sea level still counts as "coast" (a real wave-cut platform plus intertidal/spray
-# zone is tens to low hundreds of meters of vertical reach); the rate tapers linearly to zero at
-# the band edge. Eroded rock sheds seaward as marine sediment, same as submarine erosion.
+# the dry interior escape. Two mechanisms: wave attack, and frost shattering -- water seeping into
+# rock, freezing, expanding, prying it apart, then melting -- which needs the climate to actually
+# *cycle* through freezing: it peaks at COASTAL_FROST_PEAK_C (just below 0C, where a
+# seasonal/diurnal climate crosses the freezing point most often) and falls off both toward
+# permanently-frozen and toward never-freezing climates, a Gaussian of width COASTAL_FROST_WIDTH_C
+# in the node's mean temperature.
+#
+# A shoreline is a line across a cell, so both are cliff-retreat fluxes (retreat rate x cliff
+# height, m2/yr per metre of coast) spread over the cell's width: 2 m2/yr is 0.1 m/yr of retreat
+# on a 20 m cliff, about 20 m/Myr averaged over a 100 km cell. The earlier 400-900 m/Myr applied a
+# cliff's own rate to every node in the band, shelves and coastal plains included (#304).
+# COASTAL_EROSION_BAND_M is how far above and below sea level still counts as "coast"; the flux
+# tapers linearly to zero at the band edge. Eroded rock sheds seaward as marine sediment.
 COASTAL_EROSION_BAND_M = 200.0
-COASTAL_EROSION_WAVE_RATE_M_PER_MYR = 400.0
-COASTAL_FROST_MAX_RATE_M_PER_MYR = 500.0
+COASTAL_WAVE_FLUX_M2_PER_YR = 2.0
+COASTAL_FROST_MAX_FLUX_M2_PER_YR = 2.5
+COASTAL_REFERENCE_CELL_WIDTH_M = 100_000.0
 COASTAL_FROST_PEAK_C = -2.0
 COASTAL_FROST_WIDTH_C = 6.0
 
@@ -782,8 +793,8 @@ def submarine_erosion_amount(
     slope failure -- see SUBMARINE_EROSION_* constants for the reasoning. A current-driven
     baseline (slope alone) plus a term that scales with how deep the node still sits (water
     pressure / column height above it, saturating at SUBMARINE_PRESSURE_REFERENCE_M), the whole
-    thing multiplied by `slope` so a flat abyssal plain erodes near zero and a steep,
-    freshly-uplifted submarine scarp erodes fast. Zero on subaerial nodes (they get the ordinary
+    thing multiplied by the slope above SUBMARINE_STABLE_SLOPE, so gentle sea floor keeps its
+    sediment and a steep, freshly-uplifted submarine scarp erodes fast. Zero on subaerial nodes (they get the ordinary
     subaerial sources instead). Not yet capped at the drop to the lowest neighbor -- apply_erosion
     does that, jointly with coastal erosion, against whatever drop subaerial erosion left.
     Depth is measured from `sea_level_m` (default 0 m, the legacy Earth datum).
@@ -797,12 +808,12 @@ def submarine_erosion_amount(
     else:
         norm_pressure = np.clip((depth_below_sea_m * gravity_factor) / SUBMARINE_PRESSURE_REFERENCE_M, 0.0, 1.0)
     rate = SUBMARINE_EROSION_COEFFICIENT + SUBMARINE_PRESSURE_COEFFICIENT * norm_pressure
-    return np.where(is_ocean, rate * slope * dt_myr, 0.0)
+    return np.where(is_ocean, rate * np.clip(slope - SUBMARINE_STABLE_SLOPE, 0.0, None) * dt_myr, 0.0)
 
 
 def coastal_erosion_amount(
     elevation: np.ndarray, temperature_c: np.ndarray, dt_myr: float, *, tidal_factor: float = 1.0,
-    sea_level_m: float = 0.0,
+    sea_level_m: float = 0.0, cell_width_m: float | np.ndarray = COASTAL_REFERENCE_CELL_WIDTH_M,
 ) -> np.ndarray:
     """Meters eroded this step from the near-sea-level band (|elevation| within
     COASTAL_EROSION_BAND_M, tapering linearly to zero at the band edge) by wave attack and
@@ -810,12 +821,12 @@ def coastal_erosion_amount(
     across the band; the frost term is a Gaussian in temperature peaked at COASTAL_FROST_PEAK_C
     (a climate has to cycle through freezing for frost wedging to do anything). Applies on both
     sides of the shoreline, so it also gnaws at the crest of a mid-ocean range that rises into
-    the band. Not relief-gated (unlike weathering) -- a flat wave-cut bench erodes as readily as
+    the band. `cell_width_m` spreads the cliff-retreat flux over the node's area. Not relief-gated (unlike weathering) -- a flat wave-cut bench erodes as readily as
     a cliff. Not yet capped -- apply_erosion caps it jointly with submarine erosion."""
     proximity = np.clip(1.0 - np.abs(elevation - sea_level_m) / COASTAL_EROSION_BAND_M, 0.0, 1.0)
     frost = np.exp(-(((temperature_c - COASTAL_FROST_PEAK_C) / COASTAL_FROST_WIDTH_C) ** 2))
-    rate = COASTAL_EROSION_WAVE_RATE_M_PER_MYR * tidal_factor + COASTAL_FROST_MAX_RATE_M_PER_MYR * frost
-    return rate * proximity * dt_myr
+    flux_m2_per_yr = COASTAL_WAVE_FLUX_M2_PER_YR * tidal_factor + COASTAL_FROST_MAX_FLUX_M2_PER_YR * frost
+    return flux_m2_per_yr * 1_000_000.0 / cell_width_m * proximity * dt_myr
 
 
 def climate_grid_indices(world_xyz: np.ndarray, height: int, width: int) -> tuple[np.ndarray, np.ndarray]:
@@ -1986,6 +1997,57 @@ def _zone_budget(
     }
 
 
+# The longest interval one erosion solve covers in a world step (#1471). Each solve moves a load
+# once: sediment dropped on land waits for the next solve to move again, so a long step delivers
+# too little to the sea however the rate laws are tuned. On an Earth world a 1 Myr step in one
+# solve sent 4.3 km3/yr to the sea against 7.6 at 10 kyr steps; five 200 kyr solves send 6.1 for
+# 20% more time, ten 100 kyr solves 6.5 for 44% more. Steps no longer than this take one solve.
+MAX_EROSION_SUBSTEP_YEARS = 200_000.0
+
+# Budget entries that describe a state at one moment. Every other entry is a flow over the solve.
+_OPENING_BUDGET_KEYS = frozenset({"mobile_cover_prior_m3"})
+_CLOSING_BUDGET_KEYS = frozenset({"mobile_cover_m3", "mobile_cover_continental_m3", "land_area_m2"})
+
+
+def apply_erosion_substepped(
+    world: "World", years: float, node_cloud: tuple[np.ndarray, list[Plate]] | None = None,
+) -> ErosionResult | None:
+    """`apply_erosion` over `years`, split into equal solves of at most
+    MAX_EROSION_SUBSTEP_YEARS. Node positions stay put throughout, so each solve sees the
+    terrain, cover, climate and drainage the one before it left."""
+    count = max(1, math.ceil(years / MAX_EROSION_SUBSTEP_YEARS - 1e-9))
+    total = apply_erosion(world, years / count, node_cloud=node_cloud)
+    for _ in range(count - 1):
+        if total is None:
+            break
+        total = _merge_erosion_results(total, apply_erosion(world, years / count, node_cloud=node_cloud))
+    return total
+
+
+def _merge_erosion_results(first: ErosionResult, then: ErosionResult) -> ErosionResult:
+    """Two back-to-back solves as one: amounts add, the opening terrain and climate stay
+    `first`'s, and closing state is `then`'s."""
+    budget = {
+        key: first.budget[key] if key in _OPENING_BUDGET_KEYS
+        else value if key in _CLOSING_BUDGET_KEYS
+        else first.budget[key] + value
+        for key, value in then.budget.items()
+    }
+    return replace(
+        first,
+        rain=first.rain + then.rain,
+        river=first.river + then.river,
+        weathering=first.weathering + then.weathering,
+        sediment_deposited=first.sediment_deposited + then.sediment_deposited,
+        is_river_depositing=first.is_river_depositing | then.is_river_depositing,
+        net_elevation_change_m=first.net_elevation_change_m + then.net_elevation_change_m,
+        budget=budget,
+        ice_load_pa=then.ice_load_pa,
+        ice_load_change_pa=first.ice_load_change_pa + then.ice_load_change_pa,
+        ice_deflection_change_m=first.ice_deflection_change_m + then.ice_deflection_change_m,
+    )
+
+
 @trace.traced("Eroding and depositing sediment", trace.SURFACE, user=True)
 def apply_erosion(
     world: "World",
@@ -2290,6 +2352,7 @@ def apply_erosion(
         elevation, temperature, dt_myr,
         tidal_factor=planet.tidal_erosion_factor(planet.tidal_index(world)),
         sea_level_m=shoreline_m,
+        cell_width_m=np.sqrt(_gather_areas(world, plates_in_order)),
     )
     if (
         (getattr(world, "ocean_water_volume_m3", None) is not None and world.ocean_water_volume_m3 <= 0.0)

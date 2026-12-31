@@ -1693,7 +1693,7 @@ def step_world_progress(world: World, years: float, *, motion_diagnostics: list[
                 spacing_rad = line_spacing_rad(world.node_density)
                 before_erosion = {p.plate_id: phase_budget.snapshot(p, spacing_rad) for p in world.plates}
             audit = cratons.PhaseAudit(world)
-            erosion_result = erosion.apply_erosion(world, years, node_cloud=node_cloud)
+            erosion_result = erosion.apply_erosion_substepped(world, years, node_cloud=node_cloud)
             # Bind the matching routing before any progress yield or volcanism (#1371).
             resource_inputs = geology.ResourceFormationInputs.from_step(erosion_result, world.hydrology_cache)
             audit.settle("eroded_m3")

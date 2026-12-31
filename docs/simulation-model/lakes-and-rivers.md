@@ -70,6 +70,10 @@ In the mountains, rivers saw down into the rock and carve valleys. At the mounta
 
 Ice melt, rain, and slope all feed this system, so a colder or wetter world usually moves more rock. See [Glaciers](glaciers.md) for how ice does the same job with different tools.
 
+The sea works on the land too, and on its own floor, with two limits that keep it realistic. A coast is only a thin line across a map cell about 100 km wide. Waves and frost cut back the cliffs on that line, so averaged over the whole cell they lower it by only tens of metres in a million years. Under the sea, mud and sand lie still on gentle ground. The floor only slides and wears away where it is steeper than about 2 km of drop from one cell to the next, such as the edge of a continent or a young volcanic range.
+
+For scale, Earth's rivers and ice carry somewhere around 8 to 10 cubic kilometres of rock into the sea each year.
+
 ## Sources and further reading
 
 River speed in the model follows the measured relation in [Raymond et al. (2012)](../simulation-model/other.md#bibliography), which links a reach's mean velocity to its discharge. How rain splits between runoff and drying follows the Budyko framework, in the form given by Fu, which balances available water against available energy. The full range picture behind the crop above is `range-rivers-lakes.png` in this guide's image folder.

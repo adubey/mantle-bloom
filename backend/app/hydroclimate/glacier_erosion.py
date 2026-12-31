@@ -6,7 +6,11 @@ import numpy as np
 
 # In K * u_b**l, K has the compound units (m/yr) ** (1 - l), so the result
 # remains an erosion rate in m/yr before integrating over the interval.
-GLACIAL_ABRASION_COEFFICIENT = 1.0e-4
+# Cook et al. (2020) fit 1e-4 mostly on fast mountain glaciers. Applied under whole ice sheets on
+# ~100 km nodes it abraded Antarctica and Greenland at about 1,100 m/Myr and removed some
+# 14 km3/yr on an Earth world, more than all the world's rivers deliver (#304). 3e-5 keeps the
+# exponent and scales the whole law down to an Earth-like sediment supply.
+GLACIAL_ABRASION_COEFFICIENT = 3.0e-5
 GLACIAL_ABRASION_EXPONENT = 0.65
 
 
