@@ -51,7 +51,9 @@ Snowfall and melt on a glacier depend on the air at its surface.
 atmospheric temperature estimate over a wet climate cell, even when the
 water below is warmer. That matters on a grounded marine sheet and where
 a coarse grid misses a headland. Over a dry cell it uses the local air
-temperature. The model corrects from the sampled height to the actual bed
+temperature, which blends in neighboring water temperatures. That blending
+can warm a dry cell even when grounded ice covers its wet neighbors.
+The model corrects from the sampled height to the actual bed
 at 7.5 °C per kilometre, then accounts for the change in bed deflection
 and the thickness of the ice. Lakes have a separate correction to their
 water surface. [Sea ice](oceans.md) has its own balance.
@@ -66,6 +68,9 @@ still uses that pixel’s ocean temperature estimate as the water end
 of this mixture. A sheltered inlet gets proportionately less. Ice
 surrounded by grounded ice or land uses air alone. Ice advancing into
 open water feels the full water forcing for the rest of that step.
+A retreating front likewise leaves newly exposed ice on its previous
+forcing until the next step. The ocean estimate is annual, even under
+floating sea ice. Both approximations can affect retreat.
 Snow falling on uncovered sea never adds to the glacier.
 
 Land glaciers can push onto shallow ocean shelves down to **500 m of water**, measured from sea level to the seafloor before the ice weighs it down, as long as the ice is thick enough to rest on the bottom. In deeper ocean, grounded glaciers stop and break off as icebergs (**calving**) instead of marching across the deep seafloor. Small islands surrounded by deep water have a lower thickness limit so they cannot pile up unrealistically tall slabs of ice; any extra snow breaks off into the sea.

@@ -1221,6 +1221,19 @@ pub struct SeaIceCell {
 }
 
 #[inline]
+fn seasonal_duration(winter: f64, remaining: f64, growth: f64, basal: f64, surface: f64) -> f64 {
+    let frozen = (winter * remaining).min(growth / basal);
+    let warm = 1.0 - winter;
+    let residual = (growth - frozen * basal).max(0.0);
+    let warm_loss = surface + warm * basal;
+    if warm_loss > 0.0 {
+        frozen + warm * (residual / warm_loss).min(1.0)
+    } else {
+        frozen
+    }
+}
+
+#[inline]
 pub fn sea_ice_annual_balance_scalar(
     ocean_temperature_c: f64,
     lat_deg: f64,
@@ -1399,24 +1412,7 @@ mod tests {
         let d_false = edt_2d_bool(&vec![false; 32], 4, 8);
         assert!(d_false.iter().all(|&v| v == 0.0));
     }
-}
 
-
-#[inline]
-fn seasonal_duration(winter: f64, remaining: f64, growth: f64, basal: f64, surface: f64) -> f64 {
-    let frozen = (winter * remaining).min(growth / basal);
-    let warm = 1.0 - winter;
-    let residual = (growth - frozen * basal).max(0.0);
-    let warm_loss = surface + warm * basal;
-    if warm_loss > 0.0 {
-        frozen + warm * (residual / warm_loss).min(1.0)
-    } else {
-        frozen
-    }
-}
-
-#[cfg(test)]
-mod sea_ice_tests {
     #[test]
     fn short_year_cannot_recharge_a_permanently_frozen_sea() {
         let ice = sea_ice_annual_balance_scalar(4.2, 80., 23.5, 1., 1., 0.2, 1., 0.1, 0., true);
@@ -1429,8 +1425,6 @@ mod sea_ice_tests {
             assert_eq!(super::seasonal_duration(winter, 1., 0.45147, 1., 0.), 0.45147);
         }
     }
-
-    use super::sea_ice_annual_balance_scalar;
 
     #[test]
     fn delayed_freeze_with_no_surface_thaw() {

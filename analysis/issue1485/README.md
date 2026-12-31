@@ -543,6 +543,17 @@ within a straddling domain even though the new solver excludes that supply.
 Both weightings use the actual solved accumulation and agree on the
 direction of transfer.
 
+Three approximations remain important. Dry-cell air blends in neighboring
+SST even if those wet neighbors lie under grounded ice. The lapse audit
+uses this same air, so it cannot detect that warming. At 100 years per
+step only 0.824 million km³ of Antarctic surface melt occurs on dry nodes.
+The frontal proxy uses annual water temperature even where the separate
+sea-ice diagnostic is perennial. That can overstate melting on exposed
+fronts and may help explain the remaining Antarctic deficit. Exposure
+is fixed at the start of each hydrology step through all internal substeps.
+A retreat can expose new ice that stays cold until the next step. The two
+short intervals test this sensitivity only over their own range.
+
 ### Stability and generated world
 
 The corrected engine also ran from the depleted control's 100-year

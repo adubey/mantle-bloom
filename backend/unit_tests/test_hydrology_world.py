@@ -2825,3 +2825,21 @@ def test_inland_lake_lapses_from_cell_to_surface_once_with_glacier_bed_air(monke
     level, temperature = measured[0]
     assert bed[5] < level < 1000.
     assert temperature == pytest.approx(-8. + .0075 * (1000. - level))
+
+
+@pytest.mark.usefixtures("march_glaciers")
+def test_exposed_marine_column_in_dry_pixel_melts_from_ocean_field():
+    # One grounded marine cell, every neighbor open. The coarse pixel
+    # is cold land, so using the general temperature would give no melt.
+    n = 12
+    glacier = np.zeros(n)
+    glacier[5] = 300.
+    plate = _flow_line_plate_with_lake(
+        0, .002 * np.arange(n), np.full(n, -100.), np.zeros(n), glacier_depth=glacier,
+    )
+    fields = hydrology.compute_hydrology(
+        World(seed=0, plates=[plate]), np.zeros(n), np.full(n, -10.), years=1.,
+        ocean_temperature_at_nodes=np.full(n, 8.), glacier_temperature_at_nodes=np.full(n, -12.),
+    )
+    assert fields.is_ocean.all()
+    assert fields.ice.surface_melt_depth_m[5] > 0.
