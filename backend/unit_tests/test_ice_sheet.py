@@ -829,6 +829,9 @@ def test_grounding_water_depth_threshold_is_inclusive_at_500m(water_depth_m, sho
         pts, nb, area, elevation, np.zeros(n), 0.0, prev_depth, _still(n, precipitation=0.0, temperature=-30.0),
         np.zeros(n), is_ocean, 250.0, graph=graph, graph_step_m=100_000.0,
     )
+    # Keep the importer and marine exposure cutoff in step with Rust (#1485).
+    assert ice_sheet.MAX_GROUNDING_WATER_DEPTH_M == 500.
+    assert (water_depth_m <= ice_sheet.MAX_GROUNDING_WATER_DEPTH_M) == should_keep
     if should_keep:
         assert depth[0] > 0.0
         assert ice.calved_m3[0] == 0.0

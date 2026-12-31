@@ -2169,7 +2169,7 @@ def test_march_profiler_spans_fire_only_above_the_cost_gate():
         hydrology.compute_hydrology(_flow_line_march_world(), np.full(12, 800.0), np.full(12, -3.0), years=5_000)
     labels = [" > ".join(path) for path in rec.snapshot()]
     assert any("Building the glacier-march graph" in p for p in labels)
-    assert any("Solving march ice" in p for p in labels)
+    assert ("Resolving rivers and lakes", "Solving march ice") in rec.snapshot()
     assert any("Re-solving march sea level" in p for p in labels)
 
     # Just under the gate: a full march runs but records no phase spans.

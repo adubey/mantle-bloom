@@ -2555,7 +2555,6 @@ def solve_with_forcing(
     )
 
 
-@trace.traced("Resolving rivers and lakes", trace.HYDRO, user=True)
 def _glacier_air_at_opening(temperature, bed_air, depth, bed, level, ocean, neighbors):
     """Keep the ocean melt proxy at an exposed ice front (#1485)."""
     from . import ice_sheet
@@ -2575,6 +2574,7 @@ def _glacier_air_at_opening(temperature, bed_air, depth, bed, level, ocean, neig
     return np.where(open_water, temperature, np.where(ocean, exposed_air, bed_air))
 
 
+@trace.traced("Resolving rivers and lakes", trace.HYDRO, user=True)
 def compute_hydrology(
     world: "World",
     precipitation_at_nodes: np.ndarray,
