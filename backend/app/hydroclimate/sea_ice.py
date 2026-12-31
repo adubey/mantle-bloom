@@ -52,9 +52,19 @@ def growth_degree_days(cold_days, sst_c):
     return np.maximum(cold_days - COOLING_DAYS * np.maximum(sst_c - SEAWATER_FREEZING_C, 0.0), 0.0)
 
 
+def summer_offset(amplitude_c, equilibrium_gap_c, period):
+    """Half the warm-peak correction, so mean + swing moves but winter stays fixed."""
+    # First-order response to periodic heating, averaged over its positive
+    # half-wave (#1485). Limit the peak increment to one seasonal amplitude.
+    response = 1.0 / np.hypot(1.0, 2 * np.pi * COOLING_DAYS / (365.25 * period))
+    peak = 2 / np.pi * response * np.maximum(equilibrium_gap_c, 0.0)
+    return 0.5 * np.minimum(amplitude_c, peak)
+
+
 def annual_balance(
     temperature_c: np.ndarray, amplitude_c: np.ndarray, is_ocean: np.ndarray,
     *, sst_c: np.ndarray | float = SEAWATER_FREEZING_C,
+    equilibrium_gap_c: np.ndarray | float = 0.0,
     ice_contrast: float = 1.0, year_length_earth_years: float = 1.0,
 ) -> SeaIce:
     """Stefan growth from one orbit's winter degree-days versus one orbit's surface and basal loss (G5, #548, #1290)."""
@@ -64,8 +74,9 @@ def annual_balance(
         period,
     )
     freezing_days = growth_degree_days(cold_days, sst_c)
+    offset = summer_offset(amplitude_c, equilibrium_gap_c, period)
     thawing_days = hydrology.degree_days_per_orbit(
-        hydrology.seasonal_positive_degrees(temperature_c, amplitude_c, 0.0),
+        hydrology.seasonal_positive_degrees(temperature_c + offset, amplitude_c + offset, 0.0),
         period,
     )
     growth_m = np.sqrt(
@@ -154,6 +165,7 @@ def balance_at(
     )
     state = annual_balance(
         air, amplitude_c, is_ocean, sst_c=ocean_temperature_c, ice_contrast=forcing.resolved_ice_melt_gain,
+        equilibrium_gap_c=ocean_baseline_c - sea_level_air_c,
         year_length_earth_years=_forcing_year_length(forcing),
     )
     # Retain the transported surface diagnostic for biome colour only. The

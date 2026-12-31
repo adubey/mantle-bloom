@@ -22,18 +22,19 @@ def test_annual_sea_ice_balance_and_half_year_threshold():
 
 @pytest.mark.parametrize(
     ("tilt", "perennial_edge", "freezing_edge"),
-    [(15.0, 66.125, 57.875), (23.5, 68.875, 54.625), (35.0, 79.375, 50.125)],
+    [(15.0, 70.625, 66.375), (23.5, 75.375, 64.625), (35.0, None, 62.125)],
 )
-def test_g5_zonal_edges_match_the_gate(tilt, perennial_edge, freezing_edge):
-    # Match the 0.25° cell centers after the climate retune; these replace the
-    # historical #548 gate edges and move closer to the observed sea-ice edges.
+def test_zonal_edges_with_equilibrium_water(tilt, perennial_edge, freezing_edge):
+    # Re-evaluate G5 with a separate mixed layer (#1485).
     latitude = np.arange(0.125, 90.0, 0.25)
     heating = climate.compute_heating_index(latitude, tilt, 1.0)
-    temperature = climate.compute_land_temperature(heating, np.zeros((len(latitude), 1)))[:, 0]
-    amplitude = biomes.seasonal_temp_amplitude(latitude, np.zeros_like(latitude), tilt)
-    ice = sea_ice.annual_balance(temperature, amplitude, np.ones(latitude.shape, dtype=bool))
-
-    assert latitude[ice.perennial].min() == perennial_edge
+    sst = climate.compute_ocean_temperature_baseline(heating, len(latitude), 1)[:, 0]
+    world = SimpleNamespace(axial_tilt_deg=tilt, solar_multiplier=1.)
+    ice = sea_ice.balance_at(world, latitude, sst, np.ones_like(latitude, bool))
+    if perennial_edge is None:
+        assert not ice.perennial.any()
+    else:
+        assert latitude[ice.perennial].min() == perennial_edge
     assert latitude[ice.seasonal].min() == freezing_edge
 
 
@@ -43,7 +44,7 @@ def test_current_anomaly_shifts_the_perennial_edge(cooling):
         axial_tilt_deg=23.5, solar_multiplier=1.0,
         ice_age_period_years=1e6 if cooling else 0.0, elapsed_years=0.5e6,
     )
-    latitude = np.array([59.875 if cooling else 69.375])
+    latitude = np.array([63.375 if cooling else 75.375])
     heating = climate.compute_heating_index(latitude, world.axial_tilt_deg, world.solar_multiplier)
     baseline = climate.compute_ocean_temperature_baseline(heating, 1, 2) - climate.ice_age_cooling_c(world)
     fields = SimpleNamespace(
@@ -70,7 +71,7 @@ def test_sample_smooth_interpolates_between_coarse_climate_cells():
         ocean_temperature_c=np.repeat(sst_rows[:, None], 2, axis=1),
         is_ocean=np.ones((6, 2), dtype=bool),
     )
-    sample_lats = np.array([75.0, 60.0, 45.0])
+    sample_lats = np.array([85.0, 60.0, 45.0])
     sample_lons = np.array([0.0, 0.0, 0.0])
     smooth = sea_ice.sample_smooth(world, fields, sample_lats, sample_lons, np.ones(3, dtype=bool))
 
@@ -107,7 +108,7 @@ def test_ice_contrast_increases_melt_and_reduces_ice():
 def test_balance_at_uses_resolved_ocean_radiative_factor():
     from app.world import World
 
-    lat = np.array([68.0])
+    lat = np.array([75.0])
     sst = np.array([8.5])
     ocean = np.array([True])
     f_legacy = climate.ClimateForcing(
@@ -149,7 +150,7 @@ def test_balance_at_uses_resolved_ocean_radiative_factor():
 def test_sea_ice_uses_resolved_ice_melt_gain_over_snow_and_legacy():
     from app.world import World
 
-    lat = np.array([68.0])
+    lat = np.array([75.0])
     sst = np.array([8.5])
     ocean = np.array([True])
     f_high_ice = climate.ClimateForcing(
@@ -304,8 +305,8 @@ def test_short_year_limit_with_year_factor_ocean():
 def test_perihelion_in_northern_summer_shrinks_northern_perennial_ice():
     from app import planet
 
-    # At 70 N, e = 0.1, SST = +9 C: varpi = 90 deg gives seasonal ice while 270 deg stays perennial.
-    lat = np.array([70.])
+    # At 76 N, e = 0.1, SST = +9 C: varpi = 90 deg gives seasonal ice while 270 deg stays perennial.
+    lat = np.array([76.])
     sst = np.array([9.0])
     w90 = SimpleNamespace(
         axial_tilt_deg=23.5, solar_multiplier=1.0, eccentricity=0.1,
@@ -367,3 +368,19 @@ def test_air_depression_is_frozen_with_the_climate():
     cold = sea_ice.balance_at(*args, forcing=forcing)
     warm = sea_ice.balance_at(*args)
     assert cold.perennial.sum() > warm.perennial.sum()
+
+
+def test_summer_moderation_exposes_ice_to_thaw_without_changing_freeze_up():
+    lat = np.array([72.])
+    heating = climate.compute_heating_index(lat, 23.5, 1.)
+    air = climate.compute_land_temperature(heating, np.zeros((1, 1)))[:, 0]
+    water = climate.compute_ocean_temperature_baseline(heating, 1, 1)[:, 0]
+    amp = biomes.seasonal_temp_amplitude(lat, np.zeros_like(lat), 23.5)
+    wet = np.ones(1, bool)
+    cold_only = sea_ice.annual_balance(air, amp, wet, sst_c=water)
+    world = SimpleNamespace(axial_tilt_deg=23.5, solar_multiplier=1.)
+    moderated = sea_ice.balance_at(world, lat, water, wet)
+    assert cold_only.perennial[0] and moderated.seasonal[0]
+    assert sea_ice.summer_offset(0., 10., 1.) == 0
+    assert 0 < sea_ice.summer_offset(amp, 10., .1) < sea_ice.summer_offset(amp, 10., 1.)
+    assert sea_ice.summer_offset(1., 100., 1.) == .5

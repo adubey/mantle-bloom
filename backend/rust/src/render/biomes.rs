@@ -1263,8 +1263,12 @@ pub fn sea_ice_annual_balance_scalar(
         days_per_orbit * seasonal_positive_degrees_scalar(SEAWATER_FREEZING_C - air, amplitude_c, 0.0);
     let charge = COOLING_DAYS * (ocean_temperature_c - SEAWATER_FREEZING_C).max(0.0);
     let freezing_days = (cold_days - charge).max(0.0);
+    // Match sea_ice.summer_offset. The equilibrium gap excludes transport.
+    let response = 1.0 / (std::f64::consts::TAU * COOLING_DAYS / days_per_orbit).hypot(1.0);
+    let peak = std::f64::consts::FRAC_2_PI * response * (ocean_baseline_c - sea_level_air_c).max(0.0);
+    let offset = 0.5 * amplitude_c.min(peak);
     let thawing_days =
-        days_per_orbit * seasonal_positive_degrees_scalar(air, amplitude_c, 0.0);
+        days_per_orbit * seasonal_positive_degrees_scalar(air + offset, amplitude_c + offset, 0.0);
     let growth_m = (2.0 * ICE_THERMAL_CONDUCTIVITY_W_M_K * freezing_days * 86_400.0
         / (RHO_ICE * ICE_LATENT_HEAT_J_KG))
         .sqrt();

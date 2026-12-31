@@ -124,6 +124,8 @@ land-atmosphere estimate lapsed to bed, affecting 2.446 million km² of nodes.
 A further 0.013 million km² floated at the updated shoreline and is excluded.
 Only 0.009 million km² of Antarctic land maps to wet climate cells. The mean
 absolute cell-to-bed correction on its remaining glaciated land is 0.036 °C.
+The lapse term measures the difference from cell height (including the zero
+clamp) to bed, not the correction through the ice thickness.
 These are exposure diagnostics from a fresh checkpoint climate. They motivate
 testing marine atmospheric forcing separately from coastal or lapse corrections.
 
@@ -206,3 +208,69 @@ Both replays check the builder revision, probe, Rust library, raster and start
 hashes. To change any of them, use a fresh directory or rebuild with
 `--build-only`. Settlement and follow-up saves carry the diagnostic climate.
 The probe reloads each to check wet cells and SST against its paired grid.
+
+## Separating ocean heat storage and thaw
+
+Run on the **same** fresh climate in both calculations, before changing
+land physics. The cooling charge alone removes most excess winter ice but
+cannot remove enough perennial ice. In three near-polar rows the land-derived
+air cycle supplies little or no summer melt. The table compares median
+Stefan growth over wet cells with total summer and basal loss in metres,
+and the positive degree-days contributing to the surface part.
+
+| Latitude | Growth | Cooling only, thaw / loss | Maritime summer, thaw / loss |
+|---|---:|---:|---:|
+| 70.25°N | 1.477 | 80.6 / 0.909 | 520.6 / 4.748 |
+| 72.25°N | 1.721 | 6.1 / 0.259 | 377.1 / 3.496 |
+| 76.25°N | 2.136 | 0 / 0.206 | 166.6 / 1.659 |
+
+The summer estimate uses the unadvected water–air equilibrium difference.
+Let G be the amplitude response of a 120-day first-order reservoir at the
+orbital frequency. Applying the mean positive half-wave (2/π) times G to
+the warm peak approximates open-water influence during thaw. The peak
+increment cannot exceed the maritime seasonal swing, so a constant climate
+keeps its constant temperature. The chosen weight is a model approximation
+selected using this control. These comparisons are calibration evidence.
+There is no independent held-out Earth in this study.
+
+| Peak weight | North perennial / half / any | South perennial / half / any |
+|---|---:|---:|
+| 0, cooling only | 11.87 / 12.68 / 14.18 | 9.32 / 11.21 / 17.42 |
+| G² = 0.190 | 8.87 / 11.90 / 14.18 | 5.79 / 9.24 / 17.42 |
+| 2G/π = 0.278 | 6.77 / 11.63 / 14.18 | 4.11 / 8.71 / 17.42 |
+| G = 0.436 | 3.15 / 11.33 / 14.18 | 1.46 / 8.26 / 17.42 |
+| 0.5 | 1.40 / 11.22 / 14.18 | 0.44 / 8.07 / 17.42 |
+
+Values are native million km² at the 100-year control settlement. Five of
+six meet the proposed ERA5 limits at 2G/π. The southern half-year area falls
+32% below the lower bound. A uniform melt-season rate ignores the delay
+before the summer peak. Some cells whose water cools late also thaw quickly.
+Changing peak heating alone does little to repair this miss.
+
+```sh
+PYTHONPATH=backend backend/.venv/bin/python bin/debug/polar_seasons.py "$OUT/control/100/settled-sea.npz"
+# Run once per checkout with the same unmodified save
+backend/.venv/bin/python "$ISSUE/bin/debug/polar_coast.py" "$ARCTIC"
+```
+
+### The motivating Arctic coast
+
+The cached climate loaded in both engines. In the absence of a marked site,
+use all 84 bare, lake-free nodes at least 60°N and 0–500 m above sea level
+with open ocean among their eight nearest neighbours. Classify the nearest
+such ocean node. Values weight the adjacent **land** by accounting area (km²).
+Half-year overlaps the first two columns.
+
+| Sampling | Perennial | Seasonal | Ice-free | At least half a year |
+|---|---:|---:|---:|---:|
+| Control smooth | 157,511 | 187,611 | 0 | 317,058 |
+| Corrected smooth | 0 | 249,693 | 95,429 | 122,802 |
+| Control nearest | 174,661 | 170,461 | 0 | 317,058 |
+| Corrected nearest | 0 | 253,177 | 91,945 | 122,802 |
+
+Globe and map perennial flags agree at the same nodes in both sampling
+modes. Inspector state, fraction and biome agree at representative smooth
+points. Nearest and smoothed SST need not classify the same marginal cell.
+The 345,122 km² land sample and −378.61 m sea level are unchanged.
+This is a read-only check. It cannot tell whether this particular world
+would grow additional grounded ice after a long run.
