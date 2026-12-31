@@ -2,14 +2,15 @@
 
 ## Findings
 
-**Test the selected rift controls with full marine settling next.**
+[Candidate settings](candidates.json) start rift growth on four of the six
+plates large enough to split. No plate split in 120,000 years. Use these
+settings for longer development runs. Production defaults stay unchanged.
+
 On the [original world](history.md), all strain in the 120 kyr baseline
 fell on plates too small to split. Plate 22 alone took 98.4% and crossed
 the half-broken threshold four times, with roughly 425 of the required
 2,800 cells. With the paired settings below, plates
-0, 2, 3, 4 accumulated strain.
-No eligible line reached breakthrough. None of the simulations recorded
-a split or a plate ID change. These results support onset only.
+0, 2, 3 and 4 accumulated strain. No eligible line reached breakthrough.
 
 | Metric | Saved @ 804939c8 | Selected rifts, full settling @ 804939c8 | Δ | Variability / noise | Screening target | Status |
 |---|---:|---:|---:|---|---|---|
@@ -20,7 +21,7 @@ a split or a plate ID change. These results support onset only.
 | New marine discard (km³) | 2,869,112 | 0 | −2,869,112 | Explicit ledger | 0 | PASS |
 | Plate count change | 0 | 0 | 0 | No turnover | Sustained balance | INCONCLUSIVE |
 
-The two land checks bound short-run deterioration. Differences are too
+Both land measures stayed within the preset short-run tolerances. Differences are too
 small to establish improvement. The last 10 Myr of the save drift down,
 while the full 85.06 Myr drift up. Each 120 kyr run covers only three
 four-step cycles. Test for renewed land growth across multiple Myr and
@@ -28,6 +29,22 @@ worlds before promoting any setting. The screen uses no fixed Earth land
 fraction. It preserves the mean of the previous 31 snapshots as its reference.
 
 ### Settings and controls
+
+[The parameter file](candidates.json) stores full-precision overrides.
+The keys match the runs in [screen.json](screen.json) as follows.
+
+| Configuration | Run | Purpose |
+|---|---|---|
+| `candidate` | `rift-12` | Selected rift parameters with full marine settling |
+| `control` | `unity-12` | Original rift parameters with the same shoreline settings |
+| `optimizer` | `best-12` | Joint optimizer result before restoring full settling |
+
+Apply the two blocks together to a fresh copy of the source world.
+`rift_line_params` overrides the rift-line method and `world_knobs` lists
+the shoreline fields. For a plates-only sensitivity run,
+[`run_rift_lines_d1.py`](../../../bin/debug/run_rift_lines_d1.py) accepts
+the first block via `--params`. That run cannot assess sediment deposition.
+Keep the required #969 comparison at its specified defaults.
 
 Use `k_cap = 0.211612164`, `lam_grow = 0.162031754` and
 `eps_dot0 = 9.07181162e-08` per year as an experimental set.
@@ -60,7 +77,7 @@ growth threshold tested. Do not infer a unique optimum.
 
 Use only the requested v5 save, SHA-256
 `2826283850b1be9288c13eb7aaba49ab22454fd75c71e12410c1f24ed4114409`,
-on model `804939c838ead1c63100e9fac9718efa2446d899`. No prior seed enters
+on model `804939c838ead1c63100e9fac9718efa2446d899`. Only this seed enters
 the fit. Exact full steps, density 4, with climate, glaciers, Stage 3 slabs,
 ocean and glacier erosion 2, river deposition 1 and all other controls
 as saved. Local sensitivity analysis outside RFC acceptance. Principles
@@ -149,9 +166,9 @@ fits five proposals. The first three come from the Latin hypercube.
 The final two use expected improvement. The saved eligible strain was
 zero, so the fit used the preregistered numerical floor. The preference
 for the smallest positive response near that floor is a search convention,
-not a physical target. A plate-step is one plate with positive strain
+with no physical interpretation. A plate-step is one plate with positive strain
 on one step. An area-integrated strain in km² is the sum of dimensionless
-increments multiplied by cell areas. It is not the area of new crust.
+increments multiplied by cell areas. It measures deformation.
 
 ### Verification and cost
 
@@ -159,7 +176,7 @@ Across 13 sequential runs (84 steps total) maximum relative residuals were
 3.10e-15 for continental material, 2.55e-15 for slab inventory and 4.94e-16
 for rift thinning. Each check passed. No other simulations were listed
 at launch. Arm times sum to 634 seconds with peak process RSS 1.79 GB
-on macOS. This is not a controlled performance comparison. Freshly loaded
+on macOS. These times include loading the world. Freshly loaded
 12-step runs of the saved, full-settling and selected settings reproduced
 all four initial rows exactly. This only measures repeatability at this
 starting state. The solver logged lake depth-cap warnings and a HEALPix
