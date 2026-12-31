@@ -2760,7 +2760,7 @@ def test_resolve_pair_settlement_rolls_past_first_substep_opening_rejection(monk
 
 
 @pytest.mark.usefixtures("march_glaciers")
-def test_glacier_march_receives_bed_air_without_relapsing_lakes():
+def test_grounded_marine_glacier_march_receives_bed_air():
     n = 12
     z = np.full(n, -100.)
     plate = _flow_line_plate_with_lake(0, .002 * np.arange(n), z, np.zeros(n), glacier_depth=np.full(n, 300.))
@@ -2787,12 +2787,41 @@ def test_only_grounded_marine_ice_uses_the_bed_air_correction():
     np.testing.assert_array_equal(air, [-12., 8., 8., -12., 8.])
 
 
-def test_marine_facing_margin_keeps_ocean_ablation_without_warming_interior():
+def test_marine_facing_margin_uses_ocean_even_when_climate_cell_is_dry():
     air = hydrology._glacier_air_at_opening(
-        np.full(7, 8.), np.full(7, -12.), np.array([0., 0., 300., 300., 300., 300., 300.]),
+        np.full(7, -10.), np.full(7, -1.75), np.array([0., 0., 300., 300., 300., 300., 300.]),
         np.full(7, -100.), 0., np.ones(7, bool),
         np.array([[1, 2, 3, 4], [0, 2, 3, 4], [0, 1, 3, 4], [1, 2, 4, 5],
                   [2, 3, 5, 6], [2, 3, 4, 6], [2, 3, 4, 5]]),
+        ocean_temperature=np.full(7, 4.),
     )
     # Open, straight front, embayment, then insulated marine interior.
-    np.testing.assert_array_equal(air, [8., 8., 8., -2., -12., -12., -12.])
+    np.testing.assert_array_equal(air, [4., 4., 4., 1.125, -1.75, -1.75, -1.75])
+
+
+def test_inland_lake_lapses_from_cell_to_surface_once_with_glacier_bed_air(monkeypatch):
+    n = 12
+    bed = np.full(n, 500.)
+    bed[5] = 200.
+    lake = np.zeros(n)
+    lake[5] = 100.
+    plate = _flow_line_plate_with_lake(0, .002 * np.arange(n), bed, lake)
+    water = hydrology._lake_water_surface_temperature_c
+    measured = []
+
+    def sample(*args):
+        level = args[5].level_from_depth(np.array([100.]), np.array([5]))[0]
+        temperature = water(*args)
+        measured.append((level, temperature[5]))
+        return temperature
+
+    monkeypatch.setattr(hydrology, "_lake_water_surface_temperature_c", sample)
+    fields = hydrology.compute_hydrology(
+        World(seed=0, plates=[plate]), np.zeros(n), np.full(n, -8.), years=1.,
+        air_temperature_at_nodes=np.full(n, -8.), air_temperature_elevation_at_nodes=np.full(n, 1000.),
+        glacier_temperature_at_nodes=-8. + .0075 * (1000. - bed),
+    )
+    assert not fields.is_ocean[5]
+    level, temperature = measured[0]
+    assert bed[5] < level < 1000.
+    assert temperature == pytest.approx(-8. + .0075 * (1000. - level))

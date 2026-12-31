@@ -389,6 +389,7 @@ def initialize_river_channels(world: "World", *, supplied_ice: bool = False) -> 
         world, precipitation, temperature, 0.0, node_cloud=node_cloud,
         seasonal_amplitude_at_nodes=seasonal, history_years=INITIAL_DRAINAGE_HISTORY_YEARS,
         preserve_inventory=supplied_ice, glacier_temperature_at_nodes=glacier_air,
+        ocean_temperature_at_nodes=climate_fields.ocean_temperature_c[rows, cols],
     )
     discharge = fields.discharge_m3_s if fields.discharge_m3_s is not None else np.zeros(len(points))
     rejected_straight = _reject_long_straight_channel_nodes(fields, planet.radius_km(world))

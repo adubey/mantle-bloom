@@ -2555,7 +2555,7 @@ def solve_with_forcing(
     )
 
 
-def _glacier_air_at_opening(temperature, bed_air, depth, bed, level, ocean, neighbors):
+def _glacier_air_at_opening(temperature, bed_air, depth, bed, level, ocean, neighbors, ocean_temperature=None):
     """Keep the ocean melt proxy at an exposed ice front (#1485)."""
     from . import ice_sheet
 
@@ -2570,8 +2570,11 @@ def _glacier_air_at_opening(temperature, bed_air, depth, bed, level, ocean, neig
     # fills the outward half-plane). An interior basin has no exposed face.
     open_water = ocean & ~(grounded & shelf)
     exposure = np.minimum(1., 2. * open_water[neighbors].mean(axis=1))
-    exposed_air = bed_air + exposure * (temperature - bed_air)
-    return np.where(open_water, temperature, np.where(ocean, exposed_air, bed_air))
+    # At a coastline a wet node may sample a dry pixel. Its general
+    # temperature is then land air, but the ocean field still has SST.
+    water = temperature if ocean_temperature is None else ocean_temperature
+    exposed_air = bed_air + exposure * (water - bed_air)
+    return np.where(open_water, water, np.where(ocean, exposed_air, bed_air))
 
 
 @trace.traced("Resolving rivers and lakes", trace.HYDRO, user=True)
@@ -2725,7 +2728,7 @@ def compute_hydrology(
     deflection = collect_all_ice_load_deflection(plates_in_order)
     glacier_air = _glacier_air_at_opening(
         temperature_at_nodes, glacier_temperature_at_nodes, prev_glacier_depth,
-        elevation - deflection, world.sea_level_m, is_ocean, neighbor_idx,
+        elevation - deflection, world.sea_level_m, is_ocean, neighbor_idx, ocean_temperature_at_nodes,
     )
     snow_ground = ice_sheet.snow_fraction(glacier_air, seasonal_amplitude)
     ice_lapsed = ice_sheet.air_temperature_at_elevation(glacier_air, 0.0, np.clip(prev_glacier_depth, 0.0, None))

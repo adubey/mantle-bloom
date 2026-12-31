@@ -69,6 +69,7 @@ def marine_exposure(saved):
     interior = ~np.any((h.is_ocean & ~marine)[neighbors], axis=1)
     air = hydrology._glacier_air_at_opening(
         node.temperature_c, node.glacier_temperature_c, h.glacier_depth, bed, level, h.is_ocean, neighbors,
+        node.ocean_temperature_c,
     )
     result = {}
     for name, region in regions(*np.degrees(geometry.xyz_to_latlon(h.points))).items():
@@ -77,7 +78,7 @@ def marine_exposure(saved):
             if m.any():
                 result[name + "_" + group] = {
                     "km2": area[m].sum() / 1e6,
-                    "water_minus_air_c": np.average((node.temperature_c - node.glacier_temperature_c)[m], weights=area[m]),
+                    "water_minus_air_c": np.average((node.ocean_temperature_c - node.glacier_temperature_c)[m], weights=area[m]),
                     "applied_minus_air_c": np.average((air - node.glacier_temperature_c)[m], weights=area[m]),
                 }
     return result

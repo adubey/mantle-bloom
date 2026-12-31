@@ -165,9 +165,11 @@ def isostatic_column_for_elevation(
     return hc, hm
 
 
-def import_columns(bed, surface, ocean):
+def import_columns(bed, source_bed, surface, ocean):
     """Reject thin differences, shelf cavities at flotation and deep connected beds (#1485)."""
-    depth = np.maximum(surface - bed, 0.)
+    # Isostatic thickness limits can move a summit. Only paired heights
+    # from the same raster geometry measure ice thickness (#1485).
+    depth = np.maximum(surface - source_bed, 0.)
     grounded = ice_sheet.is_grounded(depth, bed, 0., ocean)
     eligible = ~ocean | (bed >= -ice_sheet.MAX_GROUNDING_WATER_DEPTH_M)
     return np.where((depth > 5.) & grounded & eligible, depth, 0.)
@@ -187,7 +189,7 @@ def build_earth_world(
     spacing_rad = line_spacing_rad(node_density)
 
     plates = []
-    surfaces = []
+    source_beds, surfaces = [], []
     for i, crust_type in enumerate(exact.crust_types):
         frame = geometry.plate_frame_from_seed(exact.frame_xyz[i])
 
@@ -206,6 +208,7 @@ def build_earth_world(
         lithosphere.sync_plate_elevation(plate)
 
         if surface_grid is not None:
+            source_beds.append(bed_m)
             surfaces.append(sample_equirectangular_bilinear(surface_grid, world_pts))
 
         plates.append(plate)
@@ -217,7 +220,7 @@ def build_earth_world(
         bed = plate_fields.collect_all_elevation(ordered)
         areas = plate_fields.collect_all_accounting_areas_m2(ordered, spacing_rad)
         ocean = hydrology.connected_ocean_mask(points, bed, 0., areas_m2=areas)
-        ice = import_columns(bed, np.concatenate(surfaces), ocean)
+        ice = import_columns(bed, np.concatenate(source_beds), np.concatenate(surfaces), ocean)
         offset = 0
         for plate in ordered:
             count = len(plate.cell_keys)

@@ -48,4 +48,14 @@ def test_import_rejects_shelves_but_keeps_an_enclosed_deep_basin():
     bed = np.array([-500., -501., -600., -200., 3000.])
     surface = np.array([300., 300., 100., 2., 3004.])
     ocean = np.array([True, True, False, True, False])
-    np.testing.assert_array_equal(build_earth_save.import_columns(bed, surface, ocean), [800., 0., 700., 0., 0.])
+    np.testing.assert_array_equal(build_earth_save.import_columns(bed, bed, surface, ocean), [800., 0., 700., 0., 0.])
+
+
+def test_capped_airy_column_does_not_turn_bare_rock_into_ice():
+    source = np.full(3, 5000.)
+    hc, hm = build_earth_save.isostatic_column_for_elevation(source, "oceanic")
+    bed = lithosphere.isostatic_elevation(hc, hm, lithosphere.RHO_OCEANIC_CRUST)
+    assert np.all(bed < source - 5.)
+    surface = source + [0., 5., 20.]
+    ice = build_earth_save.import_columns(bed, source, surface, bed < 0.)
+    np.testing.assert_array_equal(ice, [0., 0., 20.])
