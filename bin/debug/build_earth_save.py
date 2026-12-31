@@ -165,14 +165,44 @@ def isostatic_column_for_elevation(
     return hc, hm
 
 
+def unloaded_bed(bed, depth, ocean):
+    """Invert the model's equilibrium ice load at sea level zero (#1485)."""
+    rock, water = lithosphere.RHO_ASTHENOSPHERE, lithosphere.RHO_WATER
+    # Undo isostatic_elevation's wet scaling where the *loaded* bed is
+    # negative. Add the ice mass to recover support before displacement.
+    support = bed * np.where(bed < 0., rock - water, rock) + lithosphere.RHO_ICE * depth
+    # If the unloaded bed U is still submerged, support = (rock - water) U
+    # minus the mass of displaced ocean water (-water * U). Inland pits
+    # have the same Airy rescaling but no displaced seawater.
+    density = np.where(support >= 0., rock, rock - water - np.where(ocean, water, 0.))
+    return np.where(ice_sheet.is_grounded(depth, bed, 0., ocean), support / density, bed)
+
+
 def import_columns(bed, source_bed, surface, ocean):
     """Reject thin differences, shelf cavities at flotation and deep connected beds (#1485)."""
     # Isostatic thickness limits can move a summit. Only paired heights
     # from the same raster geometry measure ice thickness (#1485).
     depth = np.maximum(surface - source_bed, 0.)
     grounded = ice_sheet.is_grounded(depth, bed, 0., ocean)
-    eligible = ~ocean | (bed >= -ice_sheet.MAX_GROUNDING_WATER_DEPTH_M)
+    unloaded = unloaded_bed(bed, depth, ocean)
+    eligible = ~ocean | (unloaded >= -ice_sheet.MAX_GROUNDING_WATER_DEPTH_M)
     return np.where((depth > 5.) & grounded & eligible, depth, 0.)
+
+
+def loaded_columns(bed, source_bed, ice, ocean, crust_type):
+    """Back the measured relief with a column and its existing ice depression."""
+    unloaded = unloaded_bed(bed, ice, ocean)
+    # A capped column cannot support the extra relief. Keep the existing
+    # summit and discard that load instead of moving the observed bed.
+    hc, hm = isostatic_column_for_elevation(np.where(ice > 0., unloaded, source_bed), crust_type)
+    rho = lithosphere.RHO_CONTINENTAL_CRUST if crust_type == "continental" else lithosphere.RHO_OCEANIC_CRUST
+    supported = np.isclose(lithosphere.isostatic_elevation(hc, hm, rho), unloaded, atol=1e-7, rtol=0.)
+    ice = np.where(supported, ice, 0.)
+    unsupported = ~supported & (unloaded > bed)
+    if unsupported.any():
+        hc[unsupported], hm[unsupported] = isostatic_column_for_elevation(source_bed[unsupported], crust_type)
+    return dict(crustal_thickness_m=hc, mantle_lithosphere_thickness_m=hm,
+                ice_load_deflection_m=np.where(ice > 0., bed - unloaded, 0.), glacier_depth=ice)
 
 
 def build_earth_world(
@@ -220,11 +250,13 @@ def build_earth_world(
         bed = plate_fields.collect_all_elevation(ordered)
         areas = plate_fields.collect_all_accounting_areas_m2(ordered, spacing_rad)
         ocean = hydrology.connected_ocean_mask(points, bed, 0., areas_m2=areas)
-        ice = import_columns(bed, np.concatenate(source_beds), np.concatenate(surfaces), ocean)
+        source = np.concatenate(source_beds)
+        ice = import_columns(bed, source, np.concatenate(surfaces), ocean)
         offset = 0
         for plate in ordered:
             count = len(plate.cell_keys)
-            plate.set_fields_on_plate(glacier_depth=ice[offset:offset + count])
+            s = slice(offset, offset + count)
+            plate.set_fields_on_plate(**loaded_columns(bed[s], source[s], ice[s], ocean[s], plate.crust_type))
             offset += count
 
     rng = np.random.default_rng(seed)

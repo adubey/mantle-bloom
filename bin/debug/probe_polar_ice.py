@@ -69,6 +69,9 @@ def reference(data, points, ocean, imported):
         xyz = geometry.latlon_to_xyz(np.radians(lat[keep]), np.radians(lon[keep]))
         idx = tree.query(xyz)[1]
         result = band_totals(obs, ocean[idx])
+        if hasattr(earth, "unloaded_bed"):
+            rebound = earth.unloaded_bed(obs["bed"].astype(float), obs["h"].astype(float), ocean[idx])
+            result["unloaded"] = band_totals(dict(obs, bed=rebound), ocean[idx])
         shelf = ~obs["grounded"]
         result["floating_km2"] = float(obs["area"][shelf].sum())
         result["floating_with_import_km2"] = float(obs["area"][shelf & (imported[idx] > 0)].sum())
@@ -242,6 +245,15 @@ def build(data):
         imported = plates.collect_all_glacier_depth(ordered)
         for label, column in import_bins(raw, bed, imported).items():
             record[label] = land_totals(area, column, column > 0, masks)
+        if hasattr(earth, "unloaded_bed"):
+            realized = plates.collect_all_elevation(ordered)
+            ocean = hydrology.connected_ocean_mask(points, realized, 0., areas_m2=area)
+            candidate = earth.import_columns(realized, bed, surface, ocean)
+            floating = (raw > 5.) & ~ice_sheet.is_grounded(raw, realized, 0., ocean)
+            excluded = (raw > 5.) & ~floating & (candidate == 0.)
+            for key, mask in (("flotation", floating), ("shelf_limit", excluded),
+                              ("column_cap", (candidate > 0.) & (imported == 0.))):
+                record[key] = land_totals(area, raw * mask, mask, masks)
         yield from finish(world, *args, **kwargs)
         record["reference"] = reference(data, points, world.hydrology_cache.is_ocean, imported)
         record["seeding"] = changes(area, imported, audit.first)
@@ -332,8 +344,8 @@ def checkpoint(world, rain, args, path, label, year):
     eustasy._update_hydrology_ocean_mask(copy, h, eustasy.trapped_water_volume_m3(copy))
     cloud = plates.gather_node_positions(copy.plates)
     fields, _ = solve(copy, cloud, rain)
-    bed, area = eustasy.hypsometry(copy)
-    bed = bed - plates.collect_all_ice_load_deflection(copy.plates)
+    elevation, area = eustasy.hypsometry(copy)
+    bed = elevation - plates.collect_all_ice_load_deflection(copy.plates)
     lat, lon = np.degrees(geometry.xyz_to_latlon(h.points))
     masks = regions(lat, lon)
     grounded = ice_sheet.is_grounded(h.glacier_depth, bed, world.sea_level_m, h.is_ocean)
@@ -341,7 +353,7 @@ def checkpoint(world, rain, args, path, label, year):
     depth = np.where(grounded, h.glacier_depth, 0)
     idx = cKDTree(h.points).query(fields.world_xyz)[1]
     sea = sea_snapshot(copy, fields, grounded[idx], args.data, path / f"{label}-sea.npz")
-    np.savez_compressed(path / f"{label}-land.npz", lat=lat, lon=lon, covered=covered, depth=depth, area=area, bed=bed)
+    np.savez_compressed(path / f"{label}-land.npz", lat=lat, lon=lon, covered=covered, depth=depth, area=area, elevation=elevation)
     if label in ("settled", "later"):
         climate.publish_climate(copy, fields)
         saved = path / f"{label}.bloom"

@@ -39,7 +39,7 @@ def checkpoint(data, folders, label):
             pair[arm] = {k: sea[k] for k in ("shared", "shared_fraction", "shared_perennial")}
         with np.load(folder / f"{label}-land.npz") as land:
             if arm == "control":
-                reference = {k: land[k] for k in ("lat", "lon", "bed", "area")}
+                reference = {k: land[k] for k in ("lat", "lon", "elevation", "area")}
             else:
                 for k, values in reference.items():
                     np.testing.assert_array_equal(values, land[k])
