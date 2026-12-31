@@ -310,6 +310,7 @@ def _validate_forcing_convention(world: World) -> None:
         "ocean_spectral_gain",
         "snow_melt_gain",
         "ice_melt_gain",
+        "ice_age_depression_c",
     ):
         value = getattr(forcing, field_name, None)
         if value is None:

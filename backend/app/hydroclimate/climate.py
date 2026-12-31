@@ -119,6 +119,13 @@ class ClimateForcing:
     # Earth and pre-#1288 save) is left out of saves and replay fingerprints.
     tidal_diffusivity_m2_s: float = field(default=0.0, metadata={OMIT_WHEN_DEFAULT: True})
 
+    # Keep the air depression with the snapshot once transport is separated
+    # from the freezing cycle (#1485). Earlier saves use the world's phase.
+    ice_age_depression_c: float | None = field(default=None, metadata={OMIT_WHEN_DEFAULT: True})
+
+    def cooling_c(self, world: "World") -> float:
+        return ice_age_cooling_c(world) if self.ice_age_depression_c is None else self.ice_age_depression_c
+
     @property
     def resolved_ground_gain(self) -> float:
         return self.spectral_gain if self.ground_spectral_gain is None else self.ground_spectral_gain
@@ -195,6 +202,7 @@ class ClimateForcing:
             effective_pressure_bar=atmo.pressure_bar,
             surface_gravity_m_s2=planet.gravity_m_s2(world),
             tidal_diffusivity_m2_s=planet.tidal_diffusivity_m2_s(world),
+            ice_age_depression_c=ice_age_cooling_c(world),
         )
 
 

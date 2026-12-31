@@ -9,13 +9,14 @@ import numpy as np
 
 from .. import planet
 from ..lithosphere import RHO_ICE, RHO_WATER
-from . import biomes, climate, hydrology, ice_sheet
+from . import biomes, climate, hydrology, ice_sheet, ocean
 
 if TYPE_CHECKING:
     from ..world import World
 
 SEAWATER_FREEZING_C = -1.8
 OCEAN_HEAT_FLUX_W_M2 = 2.0
+COOLING_DAYS = ocean.CLIMATE_OCEAN_PARAMS.sst_relax_timescale_s / 86_400.0
 POLAR_SEA_ICE_FRACTION = 0.5
 # Smooth marginal-ice-zone ramp around the perennial threshold (growth_m / total_loss_m == 1.0).
 PERENNIAL_COVER_LOW = 0.65
@@ -46,16 +47,23 @@ def _forcing_year_length(forcing: "climate.ClimateForcing") -> float:
     return float(period)
 
 
+def growth_degree_days(cold_days, sst_c):
+    """Cool the mixed layer once per freeze-up, before Stefan growth (#1485)."""
+    return np.maximum(cold_days - COOLING_DAYS * np.maximum(sst_c - SEAWATER_FREEZING_C, 0.0), 0.0)
+
+
 def annual_balance(
     temperature_c: np.ndarray, amplitude_c: np.ndarray, is_ocean: np.ndarray,
-    *, ice_contrast: float = 1.0, year_length_earth_years: float = 1.0,
+    *, sst_c: np.ndarray | float = SEAWATER_FREEZING_C,
+    ice_contrast: float = 1.0, year_length_earth_years: float = 1.0,
 ) -> SeaIce:
     """Stefan growth from one orbit's winter degree-days versus one orbit's surface and basal loss (G5, #548, #1290)."""
     period = float(year_length_earth_years)
-    freezing_days = hydrology.degree_days_per_orbit(
+    cold_days = hydrology.degree_days_per_orbit(
         hydrology.seasonal_freezing_degrees(temperature_c, amplitude_c, SEAWATER_FREEZING_C),
         period,
     )
+    freezing_days = growth_degree_days(cold_days, sst_c)
     thawing_days = hydrology.degree_days_per_orbit(
         hydrology.seasonal_positive_degrees(temperature_c, amplitude_c, 0.0),
         period,
@@ -75,8 +83,12 @@ def annual_balance(
     perennial = freezes & (growth_m > total_loss_m)
     seasonal = freezes & ~perennial
     winter_fraction = hydrology.seasonal_fraction_above(-temperature_c, amplitude_c, -SEAWATER_FREEZING_C)
-    fraction = np.where(perennial, 1.0, np.where(seasonal, winter_fraction, 0.0))
+    # Mean winter cooling rate gives the time left after freeze-up. During
+    # the rest of the orbit use a uniform loss rate to estimate melt-out.
     ratio = growth_m / total_loss_m
+    remaining = np.divide(freezing_days, cold_days, out=np.zeros_like(freezing_days), where=cold_days > 0)
+    duration = winter_fraction * remaining + (1.0 - winter_fraction) * np.minimum(ratio, 1.0)
+    fraction = np.where(perennial, 1.0, np.where(seasonal, duration, 0.0))
     ramp = np.clip((ratio - PERENNIAL_COVER_LOW) / (PERENNIAL_COVER_HIGH - PERENNIAL_COVER_LOW), 0.0, 1.0)
     perennial_cover = np.where(freezes, ramp * ramp * (3.0 - 2.0 * ramp), 0.0)
     return SeaIce(temperature_c, perennial, seasonal, fraction, perennial_cover)
@@ -87,27 +99,7 @@ def climate_grid_balance(
     *, forcing: "climate.ClimateForcing | None" = None,
 ) -> SeaIce:
     """Diagnose D6 sea ice from the finished climate fields, for display and reporting."""
-    forcing = forcing if forcing is not None else climate.ClimateForcing.from_world(world)
-    effective_tilt = forcing.effective_axial_tilt_deg
-    heating = climate.compute_heating_index(latitude, effective_tilt, 1.0)
-    ocean_rf = forcing.resolved_ocean_radiative_factor
-    ocean_baseline_c = planet.scale_radiative_temperature_c(
-        climate.WATER_TEMP_MIN_C + climate.WATER_TEMP_RANGE_C * heating[:, None], ocean_rf,
-    )
-    sea_level_air_c = planet.scale_radiative_temperature_c(
-        climate.LAND_TEMP_MIN_C + climate.LAND_TEMP_RANGE_C * heating[:, None], ocean_rf,
-    )
-    # Climate cools both baselines equally. Their difference stays fixed, so the sampled
-    # SST supplies both the current anomaly and the cooling of this climate snapshot.
-    temperature_c = ocean_temperature_c + (sea_level_air_c - ocean_baseline_c)
-    amplitude_c = biomes.seasonal_temp_amplitude(
-        latitude, np.zeros_like(latitude), effective_tilt,
-        **forcing.seasonal_kwargs("ocean"),
-    )
-    return annual_balance(
-        temperature_c, amplitude_c[:, None], is_ocean, ice_contrast=forcing.resolved_ice_melt_gain,
-        year_length_earth_years=_forcing_year_length(forcing),
-    )
+    return balance_at(world, latitude[:, None], ocean_temperature_c, is_ocean, forcing=forcing)
 
 
 def _bilinear_sample_points(field: np.ndarray, lat_deg: np.ndarray, lon_deg: np.ndarray) -> np.ndarray:
@@ -155,15 +147,19 @@ def balance_at(
     sea_level_air_c = planet.scale_radiative_temperature_c(
         climate.LAND_TEMP_MIN_C + climate.LAND_TEMP_RANGE_C * heating, ocean_rf,
     ).reshape(lat.shape)
-    temperature_c = ocean_temperature_c + (sea_level_air_c - ocean_baseline_c)
+    air = sea_level_air_c - forcing.cooling_c(world)
     amplitude_c = biomes.seasonal_temp_amplitude(
         lat, np.zeros_like(lat), effective_tilt,
         **forcing.seasonal_kwargs("ocean"),
     )
-    return annual_balance(
-        temperature_c, amplitude_c, is_ocean, ice_contrast=forcing.resolved_ice_melt_gain,
+    state = annual_balance(
+        air, amplitude_c, is_ocean, sst_c=ocean_temperature_c, ice_contrast=forcing.resolved_ice_melt_gain,
         year_length_earth_years=_forcing_year_length(forcing),
     )
+    # Retain the transported surface diagnostic for biome colour only. The
+    # growth and melt budget above sees transport solely through SST.
+    diagnostic = ocean_temperature_c + (sea_level_air_c - ocean_baseline_c)
+    return SeaIce(diagnostic, state.perennial, state.seasonal, state.fraction, state.perennial_cover)
 
 
 def sample_smooth(

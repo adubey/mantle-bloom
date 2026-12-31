@@ -1140,6 +1140,7 @@ pub fn biome_relative_shade_factor_i64(biome_ids: &[i64], elevation_m: &[f64]) -
 // Sea-ice & climate grid helpers matching sea_ice.py / climate.py / hydrology.py
 // ---------------------------------------------------------------------------
 
+pub const COOLING_DAYS: f64 = 120.0;
 pub const SEAWATER_FREEZING_C: f64 = -1.8;
 pub const OCEAN_HEAT_FLUX_W_M2: f64 = 2.0;
 pub const POLAR_SEA_ICE_FRACTION: f64 = 0.5;
@@ -1229,6 +1230,7 @@ pub fn sea_ice_annual_balance_scalar(
     year_factor_ocean: f64,
     ice_contrast: f64,
     year_length_earth_years: f64,
+    ice_age_depression_c: f64,
     is_ocean: bool,
 ) -> SeaIceCell {
     let heating = compute_heating_index_scalar(lat_deg, axial_tilt_deg, 1.0);
@@ -1256,10 +1258,13 @@ pub fn sea_ice_annual_balance_scalar(
     } else {
         365.25 * year_length_earth_years
     };
-    let freezing_days =
-        days_per_orbit * seasonal_positive_degrees_scalar(SEAWATER_FREEZING_C - temperature_c, amplitude_c, 0.0);
+    let air = sea_level_air_c - ice_age_depression_c;
+    let cold_days =
+        days_per_orbit * seasonal_positive_degrees_scalar(SEAWATER_FREEZING_C - air, amplitude_c, 0.0);
+    let charge = COOLING_DAYS * (ocean_temperature_c - SEAWATER_FREEZING_C).max(0.0);
+    let freezing_days = (cold_days - charge).max(0.0);
     let thawing_days =
-        days_per_orbit * seasonal_positive_degrees_scalar(temperature_c, amplitude_c, 0.0);
+        days_per_orbit * seasonal_positive_degrees_scalar(air, amplitude_c, 0.0);
     let growth_m = (2.0 * ICE_THERMAL_CONDUCTIVITY_W_M_K * freezing_days * 86_400.0
         / (RHO_ICE * ICE_LATENT_HEAT_J_KG))
         .sqrt();
@@ -1276,15 +1281,15 @@ pub fn sea_ice_annual_balance_scalar(
     let perennial = freezes && (growth_m > total_loss_m);
     let seasonal = freezes && !perennial;
     let winter_fraction =
-        seasonal_fraction_above_scalar(-temperature_c, amplitude_c, -SEAWATER_FREEZING_C);
+        seasonal_fraction_above_scalar(-air, amplitude_c, -SEAWATER_FREEZING_C);
+    let ratio = growth_m / total_loss_m;
     let fraction = if perennial {
         1.0
     } else if seasonal {
-        winter_fraction
+        winter_fraction * (freezing_days / cold_days) + (1.0 - winter_fraction) * ratio.min(1.0)
     } else {
         0.0
     };
-    let ratio = growth_m / total_loss_m;
     let ramp = ((ratio - PERENNIAL_COVER_LOW) / (PERENNIAL_COVER_HIGH - PERENNIAL_COVER_LOW))
         .clamp(0.0, 1.0);
     let perennial_cover = if freezes {

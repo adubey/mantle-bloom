@@ -34,7 +34,7 @@ def _checkerboard_snapshot(view, projection):
         stroke_scale_override=1., grid_h=rows, grid_w=cols, grid_spacing_rad=np.pi / rows,
         sea_level_m=0., planet_radius_km=6371., axial_tilt_deg=0., solar_multiplier=1.,
         radiative_factor=1., pressure_factor=1., year_factor_land=1., year_factor_ocean=1.,
-        ice_contrast=1., year_length_earth_years=1., smooth_sea_ice=False, soft_sea_ice_edge=False,
+        ice_contrast=1., year_length_earth_years=1., ice_age_depression_c=0., smooth_sea_ice=False, soft_sea_ice_edge=False,
         show_mountains=False, show_plains_plateaus=False, tectonics_bbox=None,
         points=xyz.reshape(n, 3), elevation=np.full(n, 100.), lake_depth=np.zeros(n),
         lake_ice=np.zeros(n), glacier_depth=1000. * ice, hillshade=np.ones(n),
@@ -147,6 +147,7 @@ def test_rust_render_constants_match_python_tables():
     assert c["biome_shade_amplitude"] == pytest.approx(biomes.BIOME_SHADE_AMPLITUDE)
     assert c["continentality_saturation_rad"] == pytest.approx(biomes.CONTINENTALITY_SATURATION_RAD)
     assert c["shelf_range_rad"] == pytest.approx(biomes.SHELF_RANGE_RAD)
+    assert c["cooling_days"] == pytest.approx(sea_ice.COOLING_DAYS)
     assert c["seawater_freezing_c"] == pytest.approx(sea_ice.SEAWATER_FREEZING_C)
     assert c["ocean_heat_flux_w_m2"] == pytest.approx(sea_ice.OCEAN_HEAT_FLUX_W_M2)
     assert c["polar_sea_ice_fraction"] == pytest.approx(sea_ice.POLAR_SEA_ICE_FRACTION)

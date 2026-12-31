@@ -20,7 +20,7 @@ use crate::render::biomes::{
     grid_cell_indices_scalar, grid_continentality_dist, sea_ice_annual_balance_scalar,
     seasonal_fraction_above_scalar, seasonal_temp_amplitude, smooth_biome_field_blend_core,
     soft_sea_ice_weight_scalar, BIOME_COLORS, BIOME_SHADE_AMPLITUDE, COMBINED_LAKE_ID_CODE,
-    COMBINED_SEA_ID_CODE, CONTINENTALITY_SATURATION_RAD, OCEAN_HEAT_FLUX_W_M2,
+    COMBINED_SEA_ID_CODE, CONTINENTALITY_SATURATION_RAD, COOLING_DAYS, OCEAN_HEAT_FLUX_W_M2,
     PERENNIAL_COVER_HIGH, PERENNIAL_COVER_LOW, POLAR_SEA_ICE_FRACTION, SEAWATER_FREEZING_C,
     SHELF_RANGE_RAD,
 };
@@ -702,6 +702,7 @@ fn package_outputs(
     year_factor_ocean=1.0,
     ice_contrast=1.0,
     year_length_earth_years=1.0,
+    ice_age_depression_c=0.0,
 ))]
 #[allow(clippy::too_many_arguments)]
 pub fn render_biome_or_combined(
@@ -754,6 +755,7 @@ pub fn render_biome_or_combined(
     year_factor_ocean: f64,
     ice_contrast: f64,
     year_length_earth_years: f64,
+    ice_age_depression_c: f64,
 ) -> PyResult<(Option<Py<PyBytes>>, Option<Py<PyArray3<u8>>>)> {
     let radiative_factor = match radiative_factor {
         Some(value) => value,
@@ -902,6 +904,7 @@ pub fn render_biome_or_combined(
                             year_factor_ocean,
                             ice_contrast,
                             year_length_earth_years,
+                            ice_age_depression_c,
                             true,
                         );
                         g.push((
@@ -1011,6 +1014,7 @@ pub fn render_biome_or_combined(
                                 year_factor_ocean,
                                 ice_contrast,
                                 year_length_earth_years,
+                                ice_age_depression_c,
                                 ocean_water,
                             )
                         } else {
@@ -1383,6 +1387,7 @@ pub fn render_biome_or_combined(
     year_factor_ocean=1.0,
     ice_contrast=1.0,
     year_length_earth_years=1.0,
+    ice_age_depression_c=0.0,
 ))]
 #[allow(clippy::too_many_arguments)]
 pub fn render_elevation(
@@ -1435,6 +1440,7 @@ pub fn render_elevation(
     year_factor_ocean: f64,
     ice_contrast: f64,
     year_length_earth_years: f64,
+    ice_age_depression_c: f64,
 ) -> PyResult<(Option<Py<PyBytes>>, Option<Py<PyArray3<u8>>>)> {
     let radiative_factor = match radiative_factor {
         Some(value) => value,
@@ -1573,6 +1579,7 @@ pub fn render_elevation(
                             year_factor_ocean,
                             ice_contrast,
                             year_length_earth_years,
+                            ice_age_depression_c,
                             true,
                         );
                         g.push((
@@ -1678,6 +1685,7 @@ pub fn render_elevation(
                             year_factor_ocean,
                             ice_contrast,
                             year_length_earth_years,
+                            ice_age_depression_c,
                             ocean_water,
                         )
                     } else {
@@ -1900,6 +1908,7 @@ pub fn render_constants_rs(py: Python<'_>) -> PyResult<Py<PyDict>> {
     d.set_item("biome_shade_amplitude", BIOME_SHADE_AMPLITUDE)?;
     d.set_item("continentality_saturation_rad", CONTINENTALITY_SATURATION_RAD)?;
     d.set_item("shelf_range_rad", SHELF_RANGE_RAD)?;
+    d.set_item("cooling_days", COOLING_DAYS)?;
     d.set_item("seawater_freezing_c", SEAWATER_FREEZING_C)?;
     d.set_item("ocean_heat_flux_w_m2", OCEAN_HEAT_FLUX_W_M2)?;
     d.set_item("polar_sea_ice_fraction", POLAR_SEA_ICE_FRACTION)?;

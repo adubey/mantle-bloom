@@ -1839,7 +1839,7 @@ def test_zero_tidal_mixing_leaves_saves_and_replay_fingerprints_unchanged():
     zero, active = _tidal_forcing(0.0), _tidal_forcing(_TIDE_T8)
     frozen = npz_save.freeze(zero, "x", {})["fields"]
     assert "tidal_diffusivity_m2_s" not in frozen
-    omitted = {"tidal_diffusivity_m2_s", "effective_pressure_bar", "surface_gravity_m_s2"}
+    omitted = {"tidal_diffusivity_m2_s", "effective_pressure_bar", "surface_gravity_m_s2", "ice_age_depression_c"}
     assert list(frozen) == [f for f in type(zero).__dataclass_fields__ if f not in omitted]
     assert npz_save.freeze(active, "x", {})["fields"]["tidal_diffusivity_m2_s"] == _TIDE_T8
     # Digest of this same snapshot computed by origin/main e15d7537, before the field existed.

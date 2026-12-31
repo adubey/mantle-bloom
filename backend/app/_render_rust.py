@@ -146,6 +146,7 @@ class RenderSnapshot:
     year_factor_ocean: float
     ice_contrast: float
     year_length_earth_years: float
+    ice_age_depression_c: float
     smooth_sea_ice: bool
     soft_sea_ice_edge: bool
     show_mountains: bool
@@ -371,6 +372,7 @@ def build_render_snapshot(
         year_factor_ocean=float(forcing.year_factor_ocean),
         ice_contrast=float(forcing.resolved_ice_melt_gain),
         year_length_earth_years=float(forcing.year_length_earth_years),
+        ice_age_depression_c=forcing.cooling_c(world),
         smooth_sea_ice=bool(smooth_sea_ice),
         soft_sea_ice_edge=bool(soft_sea_ice_edge),
         show_mountains=bool(show_mountains),
@@ -431,7 +433,7 @@ def render_snapshot(
         snap.river_from_xyz, snap.river_to_xyz, snap.river_width_frac, snap.river_color_alpha,
         snap.river_canyon_fill, want_png, want_rgb, snap.stroke_scale_override,
         snap.radiative_factor, snap.pressure_factor, snap.year_factor_land,
-        snap.year_factor_ocean, snap.ice_contrast, snap.year_length_earth_years,
+        snap.year_factor_ocean, snap.ice_contrast, snap.year_length_earth_years, snap.ice_age_depression_c,
     ])
     if snap.view in ("combined", "biome"):
         return _rust.render_biome_or_combined(

@@ -8,7 +8,7 @@ from app.hydroclimate import biomes, climate, sea_ice
 
 def test_annual_sea_ice_balance_and_half_year_threshold():
     freeze = sea_ice.SEAWATER_FREEZING_C
-    temperature = np.array([freeze, freeze + 0.1, freeze, freeze - 0.1, -25, -25])
+    temperature = np.array([freeze, freeze + 2.5, freeze, freeze - 0.1, -25, -25])
     amplitude = np.array([0, 12, 12, 12, 12, 12])
     ocean = np.array([True, True, True, True, True, False])
 
@@ -16,7 +16,7 @@ def test_annual_sea_ice_balance_and_half_year_threshold():
 
     assert ice.seasonal.tolist() == [False, True, True, True, False, False]
     assert ice.perennial.tolist() == [False, False, False, False, True, False]
-    assert ice.fraction[[0, 2, 4, 5]].tolist() == [0.0, 0.5, 1.0, 0.0]
+    assert ice.fraction[[0, 2, 4, 5]].tolist() == pytest.approx([0.0, 0.5666373434, 1.0, 0.0])
     assert (ice.fraction >= sea_ice.POLAR_SEA_ICE_FRACTION).tolist() == [False, False, True, True, True, False]
 
 
@@ -43,7 +43,7 @@ def test_current_anomaly_shifts_the_perennial_edge(cooling):
         axial_tilt_deg=23.5, solar_multiplier=1.0,
         ice_age_period_years=1e6 if cooling else 0.0, elapsed_years=0.5e6,
     )
-    latitude = np.array([62.0 if cooling else 67.9])
+    latitude = np.array([59.875 if cooling else 69.375])
     heating = climate.compute_heating_index(latitude, world.axial_tilt_deg, world.solar_multiplier)
     baseline = climate.compute_ocean_temperature_baseline(heating, 1, 2) - climate.ice_age_cooling_c(world)
     fields = SimpleNamespace(
@@ -185,7 +185,7 @@ def test_annual_balance_p1_parity_and_invalid_year_length():
     ocean = np.ones(4, dtype=bool)
     default = sea_ice.annual_balance(temperature, amplitude, ocean)
     explicit = sea_ice.annual_balance(temperature, amplitude, ocean, year_length_earth_years=1.0)
-    # Test-local reference reproducing pre-#1290 (883860a9) arithmetic and operation order.
+    # At freezing SST, growth and loss retain pre-#1290 arithmetic. Seasonal ice persists into thaw.
     ref_freezing = 365.25 * hydrology.seasonal_freezing_degrees(temperature, amplitude, sea_ice.SEAWATER_FREEZING_C)
     ref_thawing = 365.25 * hydrology.seasonal_positive_degrees(temperature, amplitude, 0.0)
     ref_growth = np.sqrt(
@@ -199,8 +199,9 @@ def test_annual_balance_p1_parity_and_invalid_year_length():
     ref_perennial = ref_freezes & (ref_growth > ref_total)
     ref_seasonal = ref_freezes & ~ref_perennial
     ref_winter = hydrology.seasonal_fraction_above(-temperature, amplitude, -sea_ice.SEAWATER_FREEZING_C)
-    ref_fraction = np.where(ref_perennial, 1.0, np.where(ref_seasonal, ref_winter, 0.0))
     ref_ratio = ref_growth / ref_total
+    duration = ref_winter + (1 - ref_winter) * np.minimum(ref_ratio, 1.)
+    ref_fraction = np.where(ref_perennial, 1.0, np.where(ref_seasonal, duration, 0.0))
     ref_ramp = np.clip((ref_ratio - sea_ice.PERENNIAL_COVER_LOW) / (sea_ice.PERENNIAL_COVER_HIGH - sea_ice.PERENNIAL_COVER_LOW), 0.0, 1.0)
     ref_cover = np.where(ref_freezes, ref_ramp * ref_ramp * (3.0 - 2.0 * ref_ramp), 0.0)
     # Non-vacuity guard: second cell has an interior perennial_cover value.
@@ -303,8 +304,8 @@ def test_short_year_limit_with_year_factor_ocean():
 def test_perihelion_in_northern_summer_shrinks_northern_perennial_ice():
     from app import planet
 
-    # At 67.5 N, e = 0.1, SST = +9 C: varpi = 90 deg gives seasonal ice while 270 deg stays perennial.
-    lat = np.array([67.5])
+    # At 70 N, e = 0.1, SST = +9 C: varpi = 90 deg gives seasonal ice while 270 deg stays perennial.
+    lat = np.array([70.])
     sst = np.array([9.0])
     w90 = SimpleNamespace(
         axial_tilt_deg=23.5, solar_multiplier=1.0, eccentricity=0.1,
@@ -322,3 +323,47 @@ def test_perihelion_in_northern_summer_shrinks_northern_perennial_ice():
     assert ice90.perennial.tolist() == [False]
     assert ice90.seasonal.tolist() == [True]
     assert ice270.perennial.tolist() == [True]
+
+
+def test_open_water_cools_once_per_orbit_before_stefan_growth():
+    from app.hydroclimate import ice_sheet
+    from app.lithosphere import RHO_ICE
+
+    sst = sea_ice.SEAWATER_FREEZING_C + np.arange(3.)
+    days = sea_ice.growth_degree_days(240., sst)
+    np.testing.assert_allclose(days, [240., 120., 0.])
+    growth = np.sqrt(2 * ice_sheet.ICE_THERMAL_CONDUCTIVITY_W_M_K * days[1] * 86400 /
+                     (RHO_ICE * ice_sheet.ICE_LATENT_HEAT_J_KG))
+    assert growth == pytest.approx(.377, abs=.001)
+    assert sea_ice.OCEAN_HEAT_FLUX_W_M2 * ice_sheet.W_M2_TO_M_ICE_PER_YR == pytest.approx(.206, abs=.001)
+    assert ice_sheet.DDF_ICE_MM_WATER_PER_DAY_K * 30 / RHO_ICE == pytest.approx(.262, abs=.001)
+    air = np.full(3, sea_ice.SEAWATER_FREEZING_C - 240 / 365.25)
+    wet = np.ones(3, bool)
+    short = sea_ice.annual_balance(air, np.zeros(3), wet, sst_c=sst, year_length_earth_years=.75)
+    long = sea_ice.annual_balance(air, np.zeros(3), wet, sst_c=sst, year_length_earth_years=1.5)
+    assert short.perennial.tolist() == [True, True, False]
+    assert long.perennial.tolist() == [True, True, True]
+
+
+def test_warm_mean_can_freeze_and_extra_ocean_heat_never_extends_the_season():
+    sst = np.linspace(-2., 20., 101)
+    wet = np.ones_like(sst, bool)
+    warm = sea_ice.annual_balance(np.ones_like(sst), np.full_like(sst, 12.), wet, sst_c=sst)
+    assert warm.seasonal[0] and warm.fraction[-1] == 0
+    assert np.all(np.diff(warm.fraction) <= 0)
+    w = SimpleNamespace(axial_tilt_deg=23.5, solar_multiplier=1.)
+    grid = sea_ice.climate_grid_balance(w, np.arange(50., 90.), np.tile(sst, (40, 1)), np.tile(wet, (40, 1)))
+    for value in (grid.fraction, grid.perennial_cover, grid.perennial.astype(int)):
+        assert np.all(np.diff(value, axis=1) <= 0)
+        assert np.any(np.diff(value, axis=1) < 0)
+
+
+def test_air_depression_is_frozen_with_the_climate():
+    world = SimpleNamespace(axial_tilt_deg=23.5, solar_multiplier=1., ice_age_period_years=100., elapsed_years=50.)
+    forcing = climate.ClimateForcing.from_world(world)
+    world.elapsed_years = 0.
+    lat = np.arange(45., 90.)
+    args = world, lat, np.full_like(lat, 7.), np.ones_like(lat, bool)
+    cold = sea_ice.balance_at(*args, forcing=forcing)
+    warm = sea_ice.balance_at(*args)
+    assert cold.perennial.sum() > warm.perennial.sum()
