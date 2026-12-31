@@ -1286,11 +1286,18 @@ pub fn sea_ice_annual_balance_scalar(
     let seasonal = freezes && !perennial;
     let winter_fraction =
         seasonal_fraction_above_scalar(-air, amplitude_c, -SEAWATER_FREEZING_C);
+    let thaw = seasonal_fraction_above_scalar(air + offset, amplitude_c + offset, 0.0);
+    let winter_fraction = winter_fraction.min(1.0 - thaw);
     let ratio = growth_m / total_loss_m;
     let fraction = if perennial {
         1.0
     } else if seasonal {
-        winter_fraction * (freezing_days / cold_days) + (1.0 - winter_fraction) * ratio.min(1.0)
+        let remaining = freezing_days / cold_days;
+        if winter_fraction == 1.0 {
+            remaining * ratio.min(1.0)
+        } else {
+            winter_fraction * remaining + (1.0 - winter_fraction) * ratio.min(1.0)
+        }
     } else {
         0.0
     };
@@ -1393,5 +1400,29 @@ mod tests {
         }
         let d_false = edt_2d_bool(&vec![false; 32], 4, 8);
         assert!(d_false.iter().all(|&v| v == 0.0));
+    }
+}
+
+
+#[cfg(test)]
+mod sea_ice_tests {
+    use super::sea_ice_annual_balance_scalar;
+
+    #[test]
+    fn python_balance_with_four_kelvin_depression() {
+        // Shared with test_sea_ice.py. Exercise both thresholds and the
+        // fractional edge with nonzero storage and summer moderation (#1485).
+        for (lat, fraction, cover) in [
+            (58., 0., 0.),
+            (64., 0.39006257180068815, 0.),
+            (66., 0.5268440250658489, 0.),
+            (68., 0.6691049806820555, 0.011598498444700789),
+            (70., 1., 1.),
+        ] {
+            let ice = sea_ice_annual_balance_scalar(8., lat, 23.5, 1., 1., 1., 1., 1., 4., true);
+            assert_eq!(ice.perennial, fraction == 1.);
+            assert!((ice.fraction - fraction).abs() < 1e-10, "{lat}: {}", ice.fraction);
+            assert!((ice.perennial_cover - cover).abs() < 1e-10);
+        }
     }
 }

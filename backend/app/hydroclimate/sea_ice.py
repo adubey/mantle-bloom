@@ -94,11 +94,16 @@ def annual_balance(
     perennial = freezes & (growth_m > total_loss_m)
     seasonal = freezes & ~perennial
     winter_fraction = hydrology.seasonal_fraction_above(-temperature_c, amplitude_c, -SEAWATER_FREEZING_C)
+    # A moderated summer can thaw even where the cold-cycle estimate
+    # never crosses freezing. Reserve that time for ablation (#1485).
+    thaw_fraction = hydrology.seasonal_fraction_above(temperature_c + offset, amplitude_c + offset, 0.0)
+    winter_fraction = np.minimum(winter_fraction, 1.0 - thaw_fraction)
     # Mean winter cooling rate gives the time left after freeze-up. During
     # the rest of the orbit use a uniform loss rate to estimate melt-out.
     ratio = growth_m / total_loss_m
     remaining = np.divide(freezing_days, cold_days, out=np.zeros_like(freezing_days), where=cold_days > 0)
     duration = winter_fraction * remaining + (1.0 - winter_fraction) * np.minimum(ratio, 1.0)
+    duration = np.where(winter_fraction == 1.0, duration * np.minimum(ratio, 1.), duration)
     fraction = np.where(perennial, 1.0, np.where(seasonal, duration, 0.0))
     ramp = np.clip((ratio - PERENNIAL_COVER_LOW) / (PERENNIAL_COVER_HIGH - PERENNIAL_COVER_LOW), 0.0, 1.0)
     perennial_cover = np.where(freezes, ramp * ramp * (3.0 - 2.0 * ramp), 0.0)

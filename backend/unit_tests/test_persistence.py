@@ -1907,3 +1907,30 @@ def test_volcano_source_profiles_and_unclassified_legacy_flags():
         assert plates.volcano_provenance(loaded.plates, 1) == {
             "marker": ["hotspot_tail"], "vent": ["decompression_melting", "early_rift"],
         }
+
+
+@pytest.mark.parametrize("value", [True, -1., np.nan, np.inf, "4"])
+def test_invalid_snapshot_cooling_is_rejected(value):
+    from types import SimpleNamespace
+
+    world = World(seed=7)
+    world.climate_cache = SimpleNamespace(forcing=_forcing_1287(ice_age_depression_c=value))
+    with pytest.raises(persistence.CorruptSaveError, match="ice_age_depression_c"):
+        persistence._validate_forcing_convention(world)
+
+
+def test_legacy_and_explicit_snapshot_cooling_round_trip():
+    from dataclasses import replace
+    from .conftest import climate_enabled
+
+    with climate_enabled():
+        world = generate_world(seed=11, num_plates=6, node_density=.5, climate_density=.5)
+        world.ice_age_period_years = 100.
+        world.elapsed_years = 50.
+        for value in (None, 0., 3.):
+            cache = world.climate_cache
+            cache.forcing = replace(cache.forcing, ice_age_depression_c=value)
+            loaded = persistence.load_world_bytes(persistence.save_world_bytes(world))
+            saved = loaded.climate_cache.forcing
+            assert saved.ice_age_depression_c == value
+            assert saved.cooling_c(loaded) == (8. if value is None else value)

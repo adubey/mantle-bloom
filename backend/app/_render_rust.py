@@ -372,7 +372,7 @@ def build_render_snapshot(
         year_factor_ocean=float(forcing.year_factor_ocean),
         ice_contrast=float(forcing.resolved_ice_melt_gain),
         year_length_earth_years=float(forcing.year_length_earth_years),
-        ice_age_depression_c=forcing.cooling_c(world),
+        ice_age_depression_c=float(forcing.cooling_c(world)),
         smooth_sea_ice=bool(smooth_sea_ice),
         soft_sea_ice_edge=bool(soft_sea_ice_edge),
         show_mountains=bool(show_mountains),

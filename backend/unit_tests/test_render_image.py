@@ -895,6 +895,14 @@ def test_polar_state_at_nodes_matches_globe_map_and_inspector(make_sea_ice_world
         surface = render_image._surface_ice(world, fields, xyz, bed, zero, zero, zero, wet, smooth_sea_ice=smooth)
         globe = globe_mesh.elevation_attributes(world, mesh, smooth_sea_ice=smooth, soft_sea_ice_edge=False)
         np.testing.assert_array_equal(globe["sea_ice_cover"] > 0, surface.sea.perennial[mesh.source_index])
+        grid, ids, *_ = render_image._classify_biome_grid(world, smooth_sea_ice=smooth, soft_sea_ice_edge=False)
+        wet_cells = grid[4] & (grid[9].glacier_depth_m == 0)
+        expected = grid[9].sea.fraction[wet_cells] >= sea_ice.POLAR_SEA_ICE_FRACTION
+        assert expected.any() and not expected.all()
+        np.testing.assert_array_equal(ids.reshape(wet_cells.shape)[wet_cells] == biomes.POLAR_SEA_ICE, expected)
+        for texture in (globe_mesh.biome_attributes, globe_mesh.combined_attributes):
+            codes = texture(world, mesh, smooth_sea_ice=smooth, soft_sea_ice_edge=False)["biome_ocean_id"]
+            np.testing.assert_array_equal(codes[:, :, 0][wet_cells] == biomes.POLAR_SEA_ICE + 1, expected)
     state = surface.sea  # nearest-cell map
     row, col = climate.grid_cell_indices(lat, lon, fields.is_ocean.shape)
     grid = sea_ice.climate_grid_balance(world, fields.lat_deg, fields.ocean_temperature_c,

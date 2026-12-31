@@ -384,3 +384,20 @@ def test_summer_moderation_exposes_ice_to_thaw_without_changing_freeze_up():
     assert sea_ice.summer_offset(0., 10., 1.) == 0
     assert 0 < sea_ice.summer_offset(amp, 10., .1) < sea_ice.summer_offset(amp, 10., 1.)
     assert sea_ice.summer_offset(1., 100., 1.) == .5
+
+
+def test_native_balance_fixture_with_four_kelvin_depression():
+    world = SimpleNamespace(axial_tilt_deg=23.5, solar_multiplier=1., ice_age_period_years=100., elapsed_years=25.)
+    lat = np.array([58., 64., 66., 68., 70.])
+    ice = sea_ice.balance_at(world, lat, np.full_like(lat, 8.), np.ones_like(lat, bool))
+    np.testing.assert_allclose(ice.fraction, [0., .39006257180068815, .5268440250658489, .6691049806820555, 1.])
+    np.testing.assert_allclose(ice.perennial_cover, [0., 0., 0., .011598498444700789, 1.])
+
+
+def test_moderated_thaw_reserves_part_of_the_year_even_in_an_all_cold_air_cycle():
+    from dataclasses import replace
+
+    world = SimpleNamespace(axial_tilt_deg=23.5, solar_multiplier=1.)
+    forcing = replace(climate.ClimateForcing.from_world(world), ice_melt_gain=1.4)
+    state = sea_ice.balance_at(world, np.array([76.]), np.array([-1.8]), np.array([True]), forcing=forcing)
+    assert state.seasonal[0] and 0 < state.fraction[0] < 1

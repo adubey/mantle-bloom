@@ -22,6 +22,8 @@ def candidates(world, lat, sst, wet):
     rf = forcing.resolved_ocean_radiative_factor
     air = planet.scale_radiative_temperature_c(climate.LAND_TEMP_MIN_C + climate.LAND_TEMP_RANGE_C * heating, rf)
     water = planet.scale_radiative_temperature_c(climate.WATER_TEMP_MIN_C + climate.WATER_TEMP_RANGE_C * heating, rf)
+    air -= forcing.cooling_c(world)
+    water -= forcing.cooling_c(world)
     amp = biomes.seasonal_temp_amplitude(lat, np.zeros_like(lat), tilt, **forcing.seasonal_kwargs("ocean"))
     response = 1 / np.hypot(1, 2 * np.pi * sea_ice.COOLING_DAYS / 365.25)
     freeze = sea_ice.SEAWATER_FREEZING_C

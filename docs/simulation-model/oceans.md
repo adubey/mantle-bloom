@@ -40,7 +40,9 @@ storage through successive years or drift of sea ice.
 Ice is perennial when growth exceeds exposed-ice melt above 0 °C plus basal
 melt from 2 W/m². Otherwise the model estimates time under ice from the
 remaining fraction of winter cooling and the share of the warm season needed
-to melt the ice, assuming uniform rates within each period. Half a year of
+to melt the ice, assuming uniform rates within each period. Time
+above zero in the moderated cycle is reserved for thaw. When the cold season
+lasts all year, basal melt alone limits seasonal duration. Half a year of
 coverage qualifies for the polar sea-ice biome. The map can soften the edge.
 Grounded ice takes precedence.
 

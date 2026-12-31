@@ -771,6 +771,7 @@ pub fn render_biome_or_combined(
         || !year_factor_land.is_finite() || year_factor_land <= 0.0
         || !year_factor_ocean.is_finite() || year_factor_ocean <= 0.0
         || !ice_contrast.is_finite() || ice_contrast < 0.0
+        || !ice_age_depression_c.is_finite() || ice_age_depression_c < 0.0
         || !year_length_earth_years.is_finite() || year_length_earth_years <= 0.0
     {
         return Err(PyValueError::new_err("render forcing factors must be finite and positive"));
@@ -1456,6 +1457,7 @@ pub fn render_elevation(
         || !year_factor_land.is_finite() || year_factor_land <= 0.0
         || !year_factor_ocean.is_finite() || year_factor_ocean <= 0.0
         || !ice_contrast.is_finite() || ice_contrast < 0.0
+        || !ice_age_depression_c.is_finite() || ice_age_depression_c < 0.0
         || !year_length_earth_years.is_finite() || year_length_earth_years <= 0.0
     {
         return Err(PyValueError::new_err("render forcing factors must be finite and positive"));

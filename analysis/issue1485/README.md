@@ -236,14 +236,14 @@ There is no independent held-out Earth in this study.
 | Peak weight | North perennial / half / any | South perennial / half / any |
 |---|---:|---:|
 | 0, cooling only | 11.87 / 12.68 / 14.18 | 9.32 / 11.21 / 17.42 |
-| G² = 0.190 | 8.87 / 11.90 / 14.18 | 5.79 / 9.24 / 17.42 |
-| 2G/π = 0.278 | 6.77 / 11.63 / 14.18 | 4.11 / 8.71 / 17.42 |
-| G = 0.436 | 3.15 / 11.33 / 14.18 | 1.46 / 8.26 / 17.42 |
-| 0.5 | 1.40 / 11.22 / 14.18 | 0.44 / 8.07 / 17.42 |
+| G² = 0.190 | 8.87 / 11.87 / 14.18 | 5.79 / 9.18 / 17.42 |
+| 2G/π = 0.278 | 6.77 / 11.44 / 14.18 | 4.11 / 8.50 / 17.42 |
+| G = 0.436 | 3.15 / 10.53 / 14.18 | 1.46 / 7.46 / 17.42 |
+| 0.5 | 1.40 / 10.12 / 14.18 | 0.44 / 7.01 / 17.42 |
 
 Values are native million km² at the 100-year control settlement. Five of
 six meet the proposed ERA5 limits at 2G/π. The southern half-year area falls
-32% below the lower bound. A uniform melt-season rate ignores the delay
+34% below the lower bound. A uniform melt-season rate ignores the delay
 before the summer peak. Some cells whose water cools late also thaw quickly.
 Changing peak heating alone does little to repair this miss.
 
