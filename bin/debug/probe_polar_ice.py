@@ -159,11 +159,15 @@ class Audit:
         ice, water = hydro.ice.ledger, hydro.glacier_water_ledger
         denom = max(ice.opening_m3 + ice.accumulation_m3 + ice.lake_cap_transfer_m3, 1)
         inv = inventory(world)
-        values = dict(ice=abs(ice.residual_m3) / denom,
+        land = hydro.land_water_ledger
+        values = dict(land=abs(land.residual_m3) / max(1, land.rain_m3 + land.meltwater_m3),
+                      ice=abs(ice.residual_m3) / denom,
                       volume=abs(area @ hydro.glacier_depth - ice.closing_m3) / denom,
                       glacier_water=abs(water.residual_m3) / max(1, water.opening_m3 + water.external_input_m3),
                       inventory=abs(inv["water_error_m3"]) / inv["tolerance_m3"])
         for k, v in values.items():
+            if not np.isfinite(v):
+                raise ValueError(f"non-finite {k}")
             self.peak[k] = max(self.peak[k], float(v))
         return ledger_terms(ice)
 
@@ -205,3 +209,182 @@ def build(data):
     with patch.object(earth, "finish_generation", before_bootstrap), patch.object(ice_sheet, "step_ice", audit.observe):
         world = earth.build_earth_world(*grids, node_density=4, climate_density=4, seed=1)
     return world, record
+
+
+def dump(path, result):
+    path.write_text(json.dumps(result, indent=2, allow_nan=False, default=float) + "\n")
+
+
+def provenance():
+    origins = _verify_backend_origin(ROOT)
+    if not Path(earth.__file__).resolve().is_relative_to(ROOT / "bin/debug"):
+        raise ValueError("wrong Earth builder")
+    return dict(commit=subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
+                rust=sha256_file(Path(origins["rust_file"])),
+                probe=sha256_file(Path(__file__)))
+
+
+def init_arm(args, path):
+    start = time.monotonic()
+    meta = provenance()
+    world, record = build(args.data)
+    saved = path / "start.bloom"
+    saved.write_bytes(persistence.save_world_bytes(world))
+    dump(path / "build.json", dict(**meta, **record, sha256=sha256_file(saved),
+                                   seconds=time.monotonic() - start))
+    print("Built", saved.name, record["opening"], flush=True)
+
+
+def forcing_audit(world, fields, area, masks):
+    h = world.hydrology_cache
+    y, x = np.degrees(geometry.xyz_to_latlon(h.points))
+    ij = climate.grid_cell_indices(y, x, fields.is_ocean.shape)
+    z = plates.collect_all_elevation(world.plates)
+    land = ~h.is_ocean
+    marine = h.is_ocean & (h.glacier_depth > 0)
+    sample = fields.air_temperature_c[ij]
+    # Compare each exposure separately. The land diagnostic is already on
+    # the reference height for positive beds, at zero over negative beds.
+    lapse = climate.air_temperature_at_elevation(sample, np.maximum(fields.elevation_m[ij], 0), z)
+    air = climate.air_temperature_at_elevation(fields.land_temperature_c[ij],
+                                               np.maximum(fields.elevation_m[ij], 0), z)
+    groups = {"coastal": (land & fields.is_ocean[ij], air),
+              "marine": (marine, air),
+              "lapse": (land & ~fields.is_ocean[ij] & (h.glacier_depth > 0), lapse)}
+    result = {}
+    for name, region in masks.items():
+        for kind, (select, alt) in groups.items():
+            m = select & region
+            if m.any():
+                result[name + "_" + kind] = dict(
+                    km2=area[m].sum() / 1e6, km3=area[m] @ h.glacier_depth[m] / 1e9,
+                    mean_bias_c=np.average((sample - alt)[m], weights=area[m]),
+                    mae_c=np.average(abs(sample - alt)[m], weights=area[m]))
+    return result
+
+
+def solve(world, cloud, rain):
+    grid = climate.build_grid(*climate.grid_dimensions(world.climate_density))[2]
+    wet = rr._connected_ocean_on_grid(world, *cloud, grid)
+    fields, read = rr.solve_climate(world, cloud, rain, wet)
+    return fields, rr.damped_lagged_rain(rain, read.coarse_rain_mm, rr.DEFAULT_DAMPING)
+
+
+def checkpoint(world, rain, args, path, label, year):
+    # A fresh climate must not change the next step's ocean, moisture or rain cache.
+    blob = persistence.save_world_bytes(world)
+    copy = persistence.load_world_bytes(blob)
+    cloud = plates.gather_node_positions(copy.plates)
+    fields, _ = solve(copy, cloud, rain)
+    h = world.hydrology_cache
+    bed, area = eustasy.hypsometry(world)
+    lat, lon = np.degrees(geometry.xyz_to_latlon(h.points))
+    masks = regions(lat, lon)
+    grounded = ice_sheet.is_grounded(h.glacier_depth, bed, world.sea_level_m, h.is_ocean)
+    covered = np.where(grounded, h.ice.covered, 0)
+    depth = np.where(grounded, h.glacier_depth, 0)
+    idx = cKDTree(h.points).query(fields.world_xyz)[1]
+    sea = sea_snapshot(copy, fields, grounded[idx], args.data, path / f"{label}-sea.npz")
+    np.savez_compressed(path / f"{label}-land.npz", lat=lat, lon=lon, covered=covered, depth=depth)
+    if label in ("settled", "later"):
+        (path / f"{label}.bloom").write_bytes(blob)
+    return dict(year=year, **inventory(world), sea=sea, land=land_totals(area, depth, covered, masks),
+                forcing=forcing_audit(world, fields, area, masks),
+                water_km3=area @ eustasy.ice_water_column_m(world) / 1e9,
+                ungrounded_km3=area @ (h.glacier_depth - depth) / 1e9)
+
+
+def advance(world, cloud, fields, dt, area, masks, regional):
+    before = plates.collect_all_glacier_depth(cloud[1])
+    hydro = rr._solve_hydrology(world, cloud, fields, dt)
+    ice = hydro.ice
+    for name, mask in masks.items():
+        def volume(d, selected=mask):
+            return area[selected] @ d[selected] / 1e9
+
+        regional[name].update(dict(
+            change=volume(hydro.glacier_depth - before),
+            surface=volume(ice.surface_melt_depth_m), bare=volume(ice.bare_snowmelt_depth_m),
+            released=volume(ice.ice_release_depth_m), calved=ice.calved_m3[mask].sum() / 1e9,
+            flow_through=ice.balance_flux_m3_per_yr[mask].sum() * dt / 1e9))
+    rr.commit_hydrology_state(world, cloud[1], hydro)
+    world.hydrology_cache = hydro
+    world.hydrology_cache_step = world.steps_taken
+    eustasy.update_sea_level(world, partial_fill=True)
+    return hydro
+
+
+def replay(args, path):
+    start = time.monotonic()
+    dt = args.interval
+    saved = path / "start.bloom"
+    meta = provenance()
+    build_info = json.loads((path / "build.json").read_text())
+    if sha256_file(saved) != build_info["sha256"] or meta["rust"] != build_info["rust"]:
+        raise ValueError("mismatched build")
+    world = persistence.load_world_bytes(saved.read_bytes())
+    world.glacier_step_years = dt
+    path = path / str(dt)
+    path.mkdir(exist_ok=True)
+    cloud = plates.gather_node_positions(world.plates)
+    bed, area = eustasy.hypsometry(world)
+    masks = regions(*np.degrees(geometry.xyz_to_latlon(cloud[0])))
+    regional = {k: Counter() for k in masks}
+    rain = rr._saved_lagged_rain(world)
+    audit = Audit()
+    history, totals = [], Counter()
+    checkpoints = {}
+    settled = None
+    for year in range(0, 31001, dt):
+        label = {0: "start", dt: "first", 30000: "limit"}.get(year)
+        if settled is None and settle.is_settled(history, 1000):
+            settled = year
+            label = "settled"
+        elif settled and year == settled + 1000:
+            label = "later"
+        if label:
+            if not np.array_equal(bed, plates.collect_all_elevation(world.plates)):
+                raise ValueError("bed moved")
+            point = checkpoint(world, rain, args, path, label, year)
+            point.update(ledger=dict(totals), rejected=dict(audit.losses), regional=regional)
+            checkpoints[label] = json.loads(json.dumps(point, default=float))
+            dump(path / "summary.json", dict(**meta, interval=dt, checkpoints=checkpoints,
+                                             peak_errors=dict(audit.peak), seconds=time.monotonic() - start,
+                                             rss=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss))
+            print(label, year, point["water_km3"], audit.peak, flush=True)
+            if label in ("later", "limit"):
+                break
+        if year % 1000 == 0:
+            fields, rain = solve(world, cloud, rain)
+        with patch.object(ice_sheet, "step_ice", audit.observe):
+            hydro = advance(world, cloud, fields, dt, area, masks, regional)
+        terms = audit.check(world, area)
+        if year == 0:
+            totals["opening"] = terms["opening"]
+        totals.update({k: v for k, v in terms.items() if k not in ("opening", "closing")})
+        totals["closing"] = terms["closing"]
+        history.append(settle._point(world, hydro, area, year + dt, dt))
+        if (year + dt) % 1000 == 0:
+            print(year + dt, totals["closing"], flush=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--data", type=Path, required=True)
+    parser.add_argument("--out", type=Path, required=True)
+    sub = parser.add_subparsers(dest="command", required=True)
+    run = sub.add_parser("run")
+    run.add_argument("--arm", required=True)
+    run.add_argument("--interval", type=int, choices=(100, 250), required=True)
+    run.add_argument("--build-only", action="store_true")
+    args = parser.parse_args()
+    path = args.out / args.arm
+    path.mkdir(exist_ok=True, parents=True)
+    if args.build_only or not (path / "start.bloom").exists():
+        init_arm(args, path)
+    if not args.build_only:
+        replay(args, path)
+
+
+if __name__ == "__main__":
+    main()
