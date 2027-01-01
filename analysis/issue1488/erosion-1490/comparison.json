@@ -1,0 +1,1462 @@
+{
+  "experiment": {
+    "before": {
+      "continental": {
+        "initial_continental_km3": 11231647240.615067,
+        "opening_surface_km3": 8227692252.682412,
+        "opening_oceanic_hosts_km3": 18600603.236443397,
+        "change_oceanic_hosts_km3": 38140983.645907216,
+        "end_balance_error_km3": -6.144e-05,
+        "rates_km3_yr": {
+          "deeply_subducted": 1.7502801811965751
+        },
+        "percent_initial_per_myr": {
+          "deeply_subducted": 0.015583468245577898
+        }
+      },
+      "model": "bfce3cc6",
+      "config": {
+        "rift_line_params": {
+          "k_cap": 0.21161216365579794,
+          "lam_grow": 0.16203175422503835,
+          "eps_dot0": 9.071811619143638e-08
+        },
+        "world_knobs": {
+          "ocean_deposition_multiplier": 1,
+          "coastal_leveling_multiplier": 1
+        }
+      },
+      "input": "2826283850b1be9288c13eb7aaba49ab22454fd75c71e12410c1f24ed4114409",
+      "fork": {
+        "level": -2276.0280981974156,
+        "capacity": [
+          982265639.9897616,
+          683947081.748116
+        ]
+      },
+      "deep": {
+        "loss": 52359585.3486167,
+        "sediment": 40298204.1161647,
+        "plate": -66901854.3576074,
+        "igneous": 78980306.8553694,
+        "volcanism": 71436049.913016,
+        "ice": -17071.26531,
+        "other": 0.0,
+        "phases": {
+          "advance": -1340466.62966,
+          "caps": 0.0,
+          "columns": -43220342.95265,
+          "deposition": 679804545.81758,
+          "faults": -612206.14813,
+          "gap_fill": -228540575.17525,
+          "ice_load": -17071.26531,
+          "magma": 1509437.63048,
+          "motion_partition": 0.0,
+          "orogeny": 401275.9404,
+          "plumes": 6034819.31187,
+          "pre_erosion": 0.0,
+          "removal": -639506341.70141,
+          "resources": 0.0,
+          "retreat": 209086594.56801,
+          "tail": 0.0,
+          "topology": -2676133.96032,
+          "unloading": 0.0,
+          "volcanism": 71436049.91302
+        },
+        "deposit_pathways": {
+          "aeolian": 7832.71658,
+          "coastal_leveling": 319742742.193,
+          "glacial": 76445.16762,
+          "lake": 128597.95277,
+          "lake_silt": 2205.67801,
+          "marine": 346009207.46002,
+          "mass_wasting": 13834723.95515,
+          "river": 2790.69442
+        },
+        "deposit_first": 679245708.7110897,
+        "sediment_pct": 76.9643301,
+        "tectonic_including_igneous_pct": 23.0682738,
+        "closure_error": 0.0
+      },
+      "full": {
+        "loss": 49551832.0255456,
+        "sediment": 37842924.6211644,
+        "plate": -76301679.3735253,
+        "igneous": 87480958.8205427,
+        "volcanism": 79164148.9977371,
+        "ice": 529627.9573637,
+        "other": 0.0
+      },
+      "blocks": [
+        {
+          "loss": 3653665.6431856,
+          "sediment": 1624609.658874,
+          "plate": -1588858.0822358,
+          "igneous": 3617914.0665474,
+          "volcanism": 3268707.9203053,
+          "ice": 0.0,
+          "other": 0.0
+        },
+        {
+          "loss": 3007691.2762635,
+          "sediment": 1608217.7851372,
+          "plate": -2260114.5943713,
+          "igneous": 3659588.0854976,
+          "volcanism": 3308527.2591856,
+          "ice": 0.0,
+          "other": 0.0
+        },
+        {
+          "loss": 3181652.6350526,
+          "sediment": 1522487.9583514,
+          "plate": -2140639.3552845,
+          "igneous": 3799804.0319856,
+          "volcanism": 3449946.0673044,
+          "ice": 0.0,
+          "other": 0.0
+        },
+        {
+          "loss": 2483212.2268288,
+          "sediment": 1530542.317414,
+          "plate": -2593346.2916646,
+          "igneous": 3546016.2010794,
+          "volcanism": 3169725.3014898,
+          "ice": 0.0,
+          "other": 0.0
+        },
+        {
+          "loss": 2302928.560405,
+          "sediment": 1564868.8512268,
+          "plate": -3078240.9584628,
+          "igneous": 3816300.667641,
+          "volcanism": 3432620.4449236,
+          "ice": 0.0,
+          "other": 0.0
+        },
+        {
+          "loss": 3147803.1533322,
+          "sediment": 1726223.5360835,
+          "plate": -2571380.1909186,
+          "igneous": 3992959.8081675,
+          "volcanism": 3607931.0269092,
+          "ice": -1e-07,
+          "other": 0.0
+        },
+        {
+          "loss": 3429332.3912894,
+          "sediment": 1583078.1056188,
+          "plate": -2136697.0635993,
+          "igneous": 3982951.3499506,
+          "volcanism": 3599910.3130512,
+          "ice": -0.0006807,
+          "other": 0.0
+        },
+        {
+          "loss": 2800112.7334524,
+          "sediment": 1683099.666115,
+          "plate": -3013995.8650912,
+          "igneous": 4131008.9317473,
+          "volcanism": 3750246.6537791,
+          "ice": 0.0006813,
+          "other": 0.0
+        },
+        {
+          "loss": 2497754.5936085,
+          "sediment": 1643174.5439632,
+          "plate": -3063208.934463,
+          "igneous": 3917788.9841083,
+          "volcanism": 3559030.3864201,
+          "ice": 0.0,
+          "other": 0.0
+        },
+        {
+          "loss": 2355527.7532349,
+          "sediment": 1850818.6203227,
+          "plate": -3346181.9192332,
+          "igneous": 3851953.5027202,
+          "volcanism": 3478259.3332862,
+          "ice": -1062.4505749,
+          "other": 0.0
+        },
+        {
+          "loss": 1674216.6819464,
+          "sediment": 2183428.4433912,
+          "plate": -4437071.0613446,
+          "igneous": 3927859.2998998,
+          "volcanism": 3548913.929705,
+          "ice": 0.0,
+          "other": 0.0
+        },
+        {
+          "loss": 2988599.4655421,
+          "sediment": 2214927.8233464,
+          "plate": -3300598.2236936,
+          "igneous": 4074269.8658893,
+          "volcanism": 3703429.0008175,
+          "ice": 0.0,
+          "other": 0.0
+        },
+        {
+          "loss": 2468239.8844265,
+          "sediment": 2422843.9397796,
+          "plate": -4028433.5170571,
+          "igneous": 4077606.3682774,
+          "volcanism": 3698451.8559337,
+          "ice": -3776.9065735,
+          "other": 0.0
+        },
+        {
+          "loss": 2389505.8303691,
+          "sediment": 2336299.2047272,
+          "plate": -3884939.7155042,
+          "igneous": 3938146.3411459,
+          "volcanism": 3544478.5843741,
+          "ice": 2e-07,
+          "other": 0.0
+        },
+        {
+          "loss": 3104935.3989539,
+          "sediment": 2600475.3303341,
+          "plate": -3486789.7497522,
+          "igneous": 3996011.0559814,
+          "volcanism": 3546420.9445965,
+          "ice": -4761.2376094,
+          "other": 0.0
+        },
+        {
+          "loss": 2271319.4726565,
+          "sediment": 2531535.2292091,
+          "plate": -4157286.5575536,
+          "igneous": 3902702.6901689,
+          "volcanism": 3467835.7078848,
+          "ice": -5631.8891678,
+          "other": 0.0
+        },
+        {
+          "loss": 2246835.3899487,
+          "sediment": 2323478.2141221,
+          "plate": -4197125.5460466,
+          "igneous": 4122175.9779314,
+          "volcanism": 3710861.6796021,
+          "ice": -1693.2560581,
+          "other": 0.0
+        },
+        {
+          "loss": 2193535.2494087,
+          "sediment": 2402401.6610736,
+          "plate": -4335149.8615186,
+          "igneous": 4126283.4498538,
+          "volcanism": 3787564.9172128,
+          "ice": 0.0,
+          "other": 0.0
+        },
+        {
+          "loss": 1919539.33182,
+          "sediment": 2379598.3800629,
+          "plate": -4715695.3667724,
+          "igneous": 4255781.843857,
+          "volcanism": 3894681.7417892,
+          "ice": -145.5253276,
+          "other": 0.0
+        },
+        {
+          "loss": 2243177.6768919,
+          "sediment": 2566094.8470119,
+          "plate": -4566101.5030401,
+          "igneous": 4243184.3329196,
+          "volcanism": 3908506.8444456,
+          "ice": 5e-07,
+          "other": 0.0
+        }
+      ],
+      "halves": [
+        {
+          "loss": 28859680.9666529,
+          "sediment": 16337121.0431067,
+          "plate": -25792663.2553244,
+          "igneous": 38316285.629445,
+          "volcanism": 34624904.7066545,
+          "ice": -1062.4505744,
+          "other": 0.0
+        },
+        {
+          "loss": 23499904.3819638,
+          "sediment": 23961083.073058,
+          "plate": -41109191.102283,
+          "igneous": 40664021.2259245,
+          "volcanism": 36811145.2063614,
+          "ice": -16008.8147357,
+          "other": 0.0
+        }
+      ],
+      "rates_km3_yr": {
+        "ocean_net_gain": 8.524221792279477,
+        "deep_ocean_net_gain": 8.524221792279477,
+        "source_sea_side": 195.04152210732616,
+        "source_glacier": 6.363136989687207
+      },
+      "first_50": {
+        "ocean_net_gain": 5.416223067175705,
+        "deep_ocean_net_gain": 5.416223067175705,
+        "source_sea_side": 178.50440509760526,
+        "source_glacier": 6.772819576897747
+      },
+      "land_drift_pp": {
+        "area": -1.461818638275048,
+        "land": -1.5641506074670701
+      },
+      "area_change_km2": -7456217.517596483,
+      "sea_change_m": 155.83947449034486,
+      "peaks": {
+        "continental": 5.652599181571454e-15,
+        "rift": 5.58598108882074e-16,
+        "slab": 8.921953728331452e-15,
+        "discard_km3": 0.0
+      },
+      "turnover": {
+        "splits": 5,
+        "fragments": 2,
+        "merged": 0,
+        "negligible": 4,
+        "subducted": 0,
+        "births": 7,
+        "deaths": 4,
+        "turnover": 11,
+        "net": 3,
+        "minimum": 12,
+        "maximum": 16,
+        "end": 15,
+        "checkpoints": [
+          12,
+          12,
+          12,
+          12,
+          12,
+          14,
+          14,
+          14,
+          13,
+          13,
+          14,
+          13,
+          13,
+          14,
+          15,
+          14,
+          14,
+          16,
+          15,
+          15
+        ],
+        "status": "FAIL"
+      },
+      "seconds": 14492.278984041011,
+      "peak_rss": 2317467648,
+      "restarts": 0,
+      "end_sha256": "c3fcaaf388ddbbea9c56655e704d84c773a07df8b6f95a054d0d2d378b9c7678"
+    },
+    "after": {
+      "continental": {
+        "initial_continental_km3": 11231647240.615067,
+        "opening_surface_km3": 8227692252.682412,
+        "opening_oceanic_hosts_km3": 18600603.236443397,
+        "change_oceanic_hosts_km3": 23273510.026933227,
+        "end_balance_error_km3": -4.096e-05,
+        "rates_km3_yr": {
+          "deeply_subducted": 1.3752203218511625
+        },
+        "percent_initial_per_myr": {
+          "deeply_subducted": 0.012244155219531743
+        }
+      },
+      "model": "f631d80a",
+      "config": {
+        "rift_line_params": {
+          "k_cap": 0.21161216365579794,
+          "lam_grow": 0.16203175422503835,
+          "eps_dot0": 9.071811619143638e-08
+        },
+        "world_knobs": {
+          "ocean_deposition_multiplier": 1,
+          "coastal_leveling_multiplier": 1
+        }
+      },
+      "input": "2826283850b1be9288c13eb7aaba49ab22454fd75c71e12410c1f24ed4114409",
+      "fork": {
+        "level": -2276.0280981974156,
+        "capacity": [
+          982265639.9897616,
+          683947081.748116
+        ]
+      },
+      "deep": {
+        "loss": 54228985.8423774,
+        "sediment": 32477756.739506,
+        "plate": -62251340.5876992,
+        "igneous": 84027491.8207669,
+        "volcanism": 76843587.6342738,
+        "ice": -24922.1301963,
+        "other": 0.0,
+        "phases": {
+          "advance": -1389955.08681,
+          "caps": 0.0,
+          "columns": -42886340.73063,
+          "deposition": 65572049.47528,
+          "faults": -503114.64158,
+          "gap_fill": -217206777.29334,
+          "ice_load": -24922.1302,
+          "magma": 1486330.08506,
+          "motion_partition": 0.0,
+          "orogeny": 320204.27524,
+          "plumes": 5697574.10143,
+          "pre_erosion": 0.0,
+          "removal": -33094292.73577,
+          "resources": 0.0,
+          "retreat": 200863198.05571,
+          "tail": 0.0,
+          "topology": -1448555.16629,
+          "unloading": 0.0,
+          "volcanism": 76843587.63427
+        },
+        "deposit_pathways": {
+          "aeolian": 6872.08296,
+          "coastal_leveling": 16529755.43149,
+          "glacial": 47225.74131,
+          "lake": 98175.84578,
+          "lake_silt": 2473.54266,
+          "marine": 33375657.04574,
+          "mass_wasting": 15507659.27343,
+          "river": 4230.51191
+        },
+        "deposit_first": 65459302.5369639,
+        "sediment_pct": 59.8900316,
+        "tectonic_including_igneous_pct": 40.1559256,
+        "closure_error": 0.0
+      },
+      "full": {
+        "loss": 58218298.9758419,
+        "sediment": 38678512.0373471,
+        "plate": -75715948.818828,
+        "igneous": 94730727.141287,
+        "volcanism": 86632408.6537784,
+        "ice": 525008.6160358,
+        "other": 0.0
+      },
+      "blocks": [
+        {
+          "loss": 3923432.0161253,
+          "sediment": 1218114.9013124,
+          "plate": -1188160.3679886,
+          "igneous": 3893477.4828016,
+          "volcanism": 3545085.5451277,
+          "ice": 0.0,
+          "other": 0.0
+        },
+        {
+          "loss": 3514254.7294911,
+          "sediment": 1172334.5665718,
+          "plate": -1714727.0832791,
+          "igneous": 4056647.2461984,
+          "volcanism": 3705630.4776403,
+          "ice": 0.0,
+          "other": 0.0
+        },
+        {
+          "loss": 3036939.1769289,
+          "sediment": 1108812.8575255,
+          "plate": -2056637.9987916,
+          "igneous": 3984764.318195,
+          "volcanism": 3646376.8609567,
+          "ice": 0.0,
+          "other": 0.0
+        },
+        {
+          "loss": 2888506.3008895,
+          "sediment": 1173487.8973013,
+          "plate": -2290393.8557242,
+          "igneous": 4005412.2593124,
+          "volcanism": 3646801.7325102,
+          "ice": 0.0,
+          "other": 0.0
+        },
+        {
+          "loss": 2888058.6496435,
+          "sediment": 1211635.8456039,
+          "plate": -2410098.143677,
+          "igneous": 4086520.9477166,
+          "volcanism": 3719603.2979842,
+          "ice": 0.0,
+          "other": 0.0
+        },
+        {
+          "loss": 3400362.3980637,
+          "sediment": 1312089.1178952,
+          "plate": -2394373.8013142,
+          "igneous": 4482647.0814826,
+          "volcanism": 4102877.3678596,
+          "ice": 0.0,
+          "other": 0.0
+        },
+        {
+          "loss": 3520210.4183836,
+          "sediment": 1376463.9970086,
+          "plate": -2396871.1894444,
+          "igneous": 4540617.6108195,
+          "volcanism": 4171703.1636553,
+          "ice": 0.0,
+          "other": 0.0
+        },
+        {
+          "loss": 2443781.191357,
+          "sediment": 1410899.2455208,
+          "plate": -3073773.3952546,
+          "igneous": 4106655.3410908,
+          "volcanism": 3764641.148223,
+          "ice": 0.0,
+          "other": 0.0
+        },
+        {
+          "loss": 1909407.6657559,
+          "sediment": 1486048.5321388,
+          "plate": -3370893.597037,
+          "igneous": 3794252.730654,
+          "volcanism": 3435543.8437597,
+          "ice": 0.0,
+          "other": 0.0
+        },
+        {
+          "loss": 2727436.1635166,
+          "sediment": 1509015.0563803,
+          "plate": -2541143.0395902,
+          "igneous": 3759564.1467264,
+          "volcanism": 3391150.10244,
+          "ice": 2e-07,
+          "other": 0.0
+        },
+        {
+          "loss": 2719965.0493803,
+          "sediment": 1579732.0452268,
+          "plate": -3149274.8430037,
+          "igneous": 4289507.8471576,
+          "volcanism": 3919217.2816215,
+          "ice": -4e-07,
+          "other": 0.0
+        },
+        {
+          "loss": 2232285.3009237,
+          "sediment": 1781893.6550987,
+          "plate": -3895714.1713213,
+          "igneous": 4346105.8171465,
+          "volcanism": 3981487.5715905,
+          "ice": -2e-07,
+          "other": 0.0
+        },
+        {
+          "loss": 2155729.4282392,
+          "sediment": 1772625.099231,
+          "plate": -3755262.9571089,
+          "igneous": 4138367.286117,
+          "volcanism": 3772882.4631236,
+          "ice": 1e-07,
+          "other": 0.0
+        },
+        {
+          "loss": 2918207.6674268,
+          "sediment": 1910032.2744993,
+          "plate": -3843555.6401254,
+          "igneous": 4851731.0330533,
+          "volcanism": 4468857.7804478,
+          "ice": -4e-07,
+          "other": 0.0
+        },
+        {
+          "loss": 3084548.8787419,
+          "sediment": 2007475.7625828,
+          "plate": -3362852.2432072,
+          "igneous": 4447247.5554055,
+          "volcanism": 4028866.5190903,
+          "ice": -7322.1960392,
+          "other": 0.0
+        },
+        {
+          "loss": 3497686.8661367,
+          "sediment": 2090609.7346252,
+          "plate": -3262161.9922626,
+          "igneous": 4669620.3500674,
+          "volcanism": 4267978.20656,
+          "ice": -381.2262933,
+          "other": 0.0
+        },
+        {
+          "loss": 1861506.6123229,
+          "sediment": 1997227.5512674,
+          "plate": -4404325.3378693,
+          "igneous": 4273645.9080828,
+          "volcanism": 3887794.9343419,
+          "ice": -5041.509158,
+          "other": 0.0
+        },
+        {
+          "loss": 2021746.9676132,
+          "sediment": 2234457.5767974,
+          "plate": -4306642.7166842,
+          "igneous": 4106182.2153389,
+          "volcanism": 3806359.2748923,
+          "ice": -12250.1078389,
+          "other": 0.0
+        },
+        {
+          "loss": 1463955.3158532,
+          "sediment": 2057049.0379097,
+          "plate": -4734946.6118537,
+          "igneous": 4141779.9806635,
+          "volcanism": 3835274.4069881,
+          "ice": 72.9091337,
+          "other": 0.0
+        },
+        {
+          "loss": 2020965.0455843,
+          "sediment": 2067751.9850091,
+          "plate": -4099531.6021619,
+          "igneous": 4052744.6627371,
+          "volcanism": 3745455.655461,
+          "ice": 0.0,
+          "other": 0.0
+        }
+      ],
+      "halves": [
+        {
+          "loss": 30252388.7101551,
+          "sediment": 12978902.0172586,
+          "plate": -23437072.472101,
+          "igneous": 40710559.1649972,
+          "volcanism": 37129413.5401567,
+          "ice": 2e-07,
+          "other": 0.0
+        },
+        {
+          "loss": 23976597.1322223,
+          "sediment": 19498854.7222474,
+          "plate": -38814268.1155982,
+          "igneous": 43316932.6557697,
+          "volcanism": 39714174.094117,
+          "ice": -24922.1301966,
+          "other": 0.0
+        }
+      ],
+      "rates_km3_yr": {
+        "ocean_net_gain": 8.576229239350903,
+        "deep_ocean_net_gain": 8.576229239350903,
+        "source_sea_side": 15.1945234551048,
+        "source_glacier": 3.6146241064646376
+      },
+      "first_50": {
+        "ocean_net_gain": 5.288486404659903,
+        "deep_ocean_net_gain": 5.288486404659903,
+        "source_sea_side": 9.923881792839023,
+        "source_glacier": 2.2387763163425087
+      },
+      "land_drift_pp": {
+        "area": -0.7821567334387396,
+        "land": -0.8614365605871157
+      },
+      "area_change_km2": -3989503.6119211614,
+      "sea_change_m": 157.26798979992418,
+      "peaks": {
+        "continental": 4.193863908907853e-15,
+        "rift": 4.701649622375636e-16,
+        "slab": 2.4780068941138567e-15,
+        "discard_km3": 0.0
+      },
+      "turnover": {
+        "splits": 3,
+        "fragments": 1,
+        "merged": 0,
+        "negligible": 3,
+        "subducted": 0,
+        "births": 4,
+        "deaths": 3,
+        "turnover": 7,
+        "net": 1,
+        "minimum": 12,
+        "maximum": 14,
+        "end": 13,
+        "checkpoints": [
+          12,
+          12,
+          12,
+          12,
+          12,
+          13,
+          13,
+          13,
+          13,
+          13,
+          12,
+          12,
+          13,
+          14,
+          14,
+          14,
+          14,
+          14,
+          14,
+          13
+        ],
+        "status": "PASS"
+      },
+      "seconds": 14362.878356333938,
+      "peak_rss": 2642001920,
+      "restarts": 0,
+      "end_sha256": "0e7df98a0fc1fbcb14d687fa1a32b6ce2c4d2e6e6e4d2f0113c26af968f1d62f"
+    },
+    "change_km3": {
+      "loss": 1869400.493760705,
+      "sediment": -7820447.3766587,
+      "plate": 4650513.769908205,
+      "igneous": 5047184.965397492,
+      "ice": -7850.864886300002,
+      "volcanism": 5407537.721257791,
+      "other": 0.0
+    },
+    "change_pct": 3.5703118756842738
+  },
+  "control": {
+    "before": {
+      "continental": {
+        "initial_continental_km3": 11231647240.615067,
+        "opening_surface_km3": 8227692252.682412,
+        "opening_oceanic_hosts_km3": 18600603.236443397,
+        "change_oceanic_hosts_km3": 33235884.452921867,
+        "end_balance_error_km3": -5.12e-05,
+        "rates_km3_yr": {
+          "deeply_subducted": 1.5374139162286953,
+          "oceanic_trench": 1.5349049519175306,
+          "continental_trench": 0.0,
+          "attrition": 0.0025089643117405433,
+          "net_export": 2.7199405606538907
+        },
+        "percent_initial_per_myr": {
+          "deeply_subducted": 0.01368823186210132,
+          "oceanic_trench": 0.013665893515308412,
+          "continental_trench": 0.0,
+          "attrition": 2.233834679803519e-05,
+          "net_export": 0.024216755587000986
+        }
+      },
+      "model": "bfce3cc6",
+      "config": {
+        "rift_line_params": {
+          "k_cap": 1,
+          "lam_grow": 0.3,
+          "eps_dot0": 8e-08
+        },
+        "world_knobs": {
+          "ocean_deposition_multiplier": 1,
+          "coastal_leveling_multiplier": 1
+        }
+      },
+      "input": "2826283850b1be9288c13eb7aaba49ab22454fd75c71e12410c1f24ed4114409",
+      "fork": {
+        "level": -2276.0280981974156,
+        "capacity": [
+          982265639.9897616,
+          683947081.748116
+        ]
+      },
+      "deep": {
+        "loss": 47076712.8800119,
+        "sediment": 37190433.0805284,
+        "plate": -61411430.1565139,
+        "igneous": 71297982.6328745,
+        "volcanism": 64268153.846445,
+        "ice": -272.676877,
+        "other": 0.0,
+        "phases": {
+          "advance": -1259261.32146,
+          "caps": 0.0,
+          "columns": -42366074.82909,
+          "deposition": 660033326.05086,
+          "faults": -381697.62214,
+          "gap_fill": -211128123.88153,
+          "ice_load": -272.67688,
+          "magma": 1233250.02559,
+          "motion_partition": 0.0,
+          "orogeny": 270267.24379,
+          "plumes": 5796578.76084,
+          "pre_erosion": 0.0,
+          "removal": -622842892.97033,
+          "resources": 0.0,
+          "retreat": 193049283.558,
+          "tail": 0.0,
+          "topology": 404176.69592,
+          "unloading": 0.0,
+          "volcanism": 64268153.84644
+        },
+        "deposit_pathways": {
+          "aeolian": 7398.78445,
+          "coastal_leveling": 311411811.32038,
+          "glacial": 83384.27744,
+          "lake": 101724.92424,
+          "lake_silt": 2405.92517,
+          "marine": 335719120.11517,
+          "mass_wasting": 12706594.66074,
+          "river": 886.04327
+        },
+        "deposit_first": 659524664.9845566,
+        "sediment_pct": 78.9996387,
+        "tectonic_including_igneous_pct": 21.0009405,
+        "closure_error": 0.0
+      },
+      "full": {
+        "loss": 44807103.5906115,
+        "sediment": 34021917.5989255,
+        "plate": -68691797.7512895,
+        "igneous": 78931351.4023284,
+        "volcanism": 71239363.8142743,
+        "ice": 545632.3406471,
+        "other": 0.0
+      },
+      "blocks": [
+        {
+          "loss": 3637692.906742,
+          "sediment": 1627575.9765633,
+          "plate": -1599131.3053913,
+          "igneous": 3609248.23557,
+          "volcanism": 3260009.2228158,
+          "ice": 0.0,
+          "other": 0.0
+        },
+        {
+          "loss": 2945931.8721188,
+          "sediment": 1594603.3522633,
+          "plate": -2283043.9993024,
+          "igneous": 3634372.5191579,
+          "volcanism": 3283414.9210908,
+          "ice": 0.0,
+          "other": 0.0
+        },
+        {
+          "loss": 3167700.212769,
+          "sediment": 1513958.5169576,
+          "plate": -1997862.4998719,
+          "igneous": 3651604.1956832,
+          "volcanism": 3295629.1634518,
+          "ice": 0.0,
+          "other": 0.0
+        },
+        {
+          "loss": 2493582.752944,
+          "sediment": 1453113.9833766,
+          "plate": -2614189.6893328,
+          "igneous": 3654658.4589002,
+          "volcanism": 3291941.56438,
+          "ice": 0.0,
+          "other": 0.0
+        },
+        {
+          "loss": 3229879.4960488,
+          "sediment": 1530098.8074812,
+          "plate": -2322836.2715091,
+          "igneous": 4022616.9600767,
+          "volcanism": 3631958.6212869,
+          "ice": 0.0,
+          "other": 0.0
+        },
+        {
+          "loss": 3120242.5008292,
+          "sediment": 1723448.9431369,
+          "plate": -2884210.698561,
+          "igneous": 4281004.2562532,
+          "volcanism": 3897166.1816529,
+          "ice": 0.0,
+          "other": 0.0
+        },
+        {
+          "loss": 2578263.3376971,
+          "sediment": 1674743.1153105,
+          "plate": -3009515.0051708,
+          "igneous": 3913035.2275574,
+          "volcanism": 3540610.5719352,
+          "ice": 0.0,
+          "other": 0.0
+        },
+        {
+          "loss": 2092797.9599487,
+          "sediment": 1737156.944352,
+          "plate": -3294011.4061201,
+          "igneous": 3649652.4217167,
+          "volcanism": 3290523.9281212,
+          "ice": 0.0,
+          "other": 0.0
+        },
+        {
+          "loss": 1764215.4339238,
+          "sediment": 1723581.0198053,
+          "plate": -3501242.9680105,
+          "igneous": 3541877.3821293,
+          "volcanism": 3192434.7034281,
+          "ice": -2e-07,
+          "other": 0.0
+        },
+        {
+          "loss": 2512245.0269545,
+          "sediment": 1798962.5046803,
+          "plate": -2846477.3688326,
+          "igneous": 3560743.763184,
+          "volcanism": 3194686.0459511,
+          "ice": -983.8720771,
+          "other": 0.0
+        },
+        {
+          "loss": 1963242.1169112,
+          "sediment": 1900698.454576,
+          "plate": -3394667.9635018,
+          "igneous": 3456500.4306363,
+          "volcanism": 3091392.5310202,
+          "ice": 711.1952007,
+          "other": 0.0
+        },
+        {
+          "loss": 2226343.711099,
+          "sediment": 2133766.7713077,
+          "plate": -3239707.5639653,
+          "igneous": 3332284.5037566,
+          "volcanism": 3000810.7500676,
+          "ice": 0.0,
+          "other": 0.0
+        },
+        {
+          "loss": 2042165.898596,
+          "sediment": 2043043.3783253,
+          "plate": -3291869.107283,
+          "igneous": 3290991.6275537,
+          "volcanism": 2974606.7642734,
+          "ice": 0.0,
+          "other": 0.0
+        },
+        {
+          "loss": 1817191.0383911,
+          "sediment": 2423339.292717,
+          "plate": -3719957.1147839,
+          "igneous": 3113808.860458,
+          "volcanism": 2783327.0354398,
+          "ice": 0.0,
+          "other": 0.0
+        },
+        {
+          "loss": 1653116.4631107,
+          "sediment": 2021975.3921868,
+          "plate": -3660236.4090854,
+          "igneous": 3291377.4800093,
+          "volcanism": 2902114.380353,
+          "ice": 0.0,
+          "other": 0.0
+        },
+        {
+          "loss": 1967319.9881878,
+          "sediment": 1955021.2058405,
+          "plate": -3268200.0593259,
+          "igneous": 3280498.8416733,
+          "volcanism": 2882392.8212959,
+          "ice": 0.0,
+          "other": 0.0
+        },
+        {
+          "loss": 2366274.3276498,
+          "sediment": 1918043.3221096,
+          "plate": -3227298.5331042,
+          "igneous": 3675529.5386444,
+          "volcanism": 3294717.916195,
+          "ice": 0.0,
+          "other": 0.0
+        },
+        {
+          "loss": 2149275.4128579,
+          "sediment": 2024214.3805221,
+          "plate": -3507698.549655,
+          "igneous": 3632759.5819907,
+          "volcanism": 3338458.1733407,
+          "ice": 0.0,
+          "other": 0.0
+        },
+        {
+          "loss": 1278194.5589546,
+          "sediment": 2092826.2100571,
+          "plate": -4094277.6703649,
+          "igneous": 3279646.0192627,
+          "volcanism": 2993010.7250054,
+          "ice": -4e-07,
+          "other": 0.0
+        },
+        {
+          "loss": 2071037.8642777,
+          "sediment": 2300261.5089591,
+          "plate": -3654995.9733422,
+          "igneous": 3425772.3286608,
+          "volcanism": 3128947.8253402,
+          "ice": 0.0,
+          "other": 0.0
+        }
+      ],
+      "halves": [
+        {
+          "loss": 27542551.499976,
+          "sediment": 16377243.1639272,
+          "plate": -26352521.2121024,
+          "igneous": 37518813.4202286,
+          "volcanism": 33878374.9241139,
+          "ice": -983.8720773,
+          "other": 0.0
+        },
+        {
+          "loss": 19534161.3800359,
+          "sediment": 20813189.9166012,
+          "plate": -35058908.9444115,
+          "igneous": 33779169.2126459,
+          "volcanism": 30389778.9223311,
+          "ice": 711.1952003,
+          "other": 0.0
+        }
+      ],
+      "rates_km3_yr": {
+        "ocean_net_gain": 7.605160469845047,
+        "deep_ocean_net_gain": 7.605160469845047,
+        "source_sea_side": 188.26875437778475,
+        "source_glacier": 6.355557337609244
+      },
+      "first_50": {
+        "ocean_net_gain": 5.46780088178035,
+        "deep_ocean_net_gain": 5.46780088178035,
+        "source_sea_side": 178.48906344832,
+        "source_glacier": 6.738833879206408
+      },
+      "land_drift_pp": {
+        "area": -1.166812777441848,
+        "land": -1.2746927173944727
+      },
+      "area_change_km2": -5951497.431434751,
+      "sea_change_m": 131.29040480347385,
+      "peaks": {
+        "continental": 5.1055734543226036e-15,
+        "rift": 4.589712525962428e-16,
+        "slab": 3.6725119182915796e-15,
+        "discard_km3": 0.0
+      },
+      "turnover": {
+        "splits": 0,
+        "fragments": 2,
+        "merged": 0,
+        "negligible": 4,
+        "subducted": 0,
+        "births": 2,
+        "deaths": 4,
+        "turnover": 6,
+        "net": -2,
+        "minimum": 9,
+        "maximum": 13,
+        "end": 10,
+        "checkpoints": [
+          12,
+          12,
+          12,
+          12,
+          13,
+          13,
+          13,
+          13,
+          12,
+          12,
+          12,
+          11,
+          10,
+          10,
+          9,
+          10,
+          10,
+          10,
+          10,
+          10
+        ],
+        "status": "FAIL"
+      },
+      "seconds": 14066.403109833947,
+      "peak_rss": 2403303424,
+      "restarts": 0,
+      "end_sha256": "ae5ae719243fcfd777ce30002394a9aa39bdaec953fab17f08c257d10237daf4"
+    },
+    "after": {
+      "continental": {
+        "initial_continental_km3": 11231647240.615067,
+        "opening_surface_km3": 8227692252.682412,
+        "opening_oceanic_hosts_km3": 18600603.236443397,
+        "change_oceanic_hosts_km3": 15196025.77120336,
+        "end_balance_error_km3": -4.096e-05,
+        "rates_km3_yr": {
+          "deeply_subducted": 1.182335071921888,
+          "oceanic_trench": 1.1796966875870962,
+          "continental_trench": 0.0,
+          "attrition": 0.002638384335405492,
+          "net_export": 1.4640596135927142
+        },
+        "percent_initial_per_myr": {
+          "deeply_subducted": 0.010526818075681843,
+          "oceanic_trench": 0.010503327448899594,
+          "continental_trench": 0.0,
+          "attrition": 2.3490626787714257e-05,
+          "net_export": 0.013035128171569422
+        }
+      },
+      "model": "f631d80a",
+      "config": {
+        "rift_line_params": {
+          "k_cap": 1,
+          "lam_grow": 0.3,
+          "eps_dot0": 8e-08
+        },
+        "world_knobs": {
+          "ocean_deposition_multiplier": 1,
+          "coastal_leveling_multiplier": 1
+        }
+      },
+      "input": "2826283850b1be9288c13eb7aaba49ab22454fd75c71e12410c1f24ed4114409",
+      "fork": {
+        "level": -2276.0280981974156,
+        "capacity": [
+          982265639.9897616,
+          683947081.748116
+        ]
+      },
+      "deep": {
+        "loss": 48705360.3056079,
+        "sediment": 30624392.1193113,
+        "plate": -59854566.0499179,
+        "igneous": 77935541.2780808,
+        "volcanism": 70875963.7922322,
+        "ice": -7.0418663,
+        "other": 0.0,
+        "phases": {
+          "advance": -1230721.75628,
+          "caps": 0.0,
+          "columns": -42646038.46111,
+          "deposition": 64129526.09076,
+          "faults": -467691.02985,
+          "gap_fill": -204968488.05146,
+          "ice_load": -7.04187,
+          "magma": 1289105.4194,
+          "motion_partition": 0.0,
+          "orogeny": 313102.85097,
+          "plumes": 5770472.06644,
+          "pre_erosion": 0.0,
+          "removal": -33505133.97145,
+          "resources": 0.0,
+          "retreat": 188624458.58053,
+          "tail": 0.0,
+          "topology": 520811.8173,
+          "unloading": 0.0,
+          "volcanism": 70875963.79223
+        },
+        "deposit_pathways": {
+          "aeolian": 6101.08092,
+          "coastal_leveling": 16735668.9494,
+          "glacial": 33429.57517,
+          "lake": 107147.06311,
+          "lake_silt": 2322.7913,
+          "marine": 32317118.44722,
+          "mass_wasting": 14923890.34727,
+          "river": 3847.83636
+        },
+        "deposit_first": 64008932.551699,
+        "sediment_pct": 62.8768413,
+        "tectonic_including_igneous_pct": 37.1231731,
+        "closure_error": 0.0
+      },
+      "full": {
+        "loss": 53577456.578366,
+        "sediment": 35809239.0922103,
+        "plate": -70463280.9743774,
+        "igneous": 87682381.1126928,
+        "volcanism": 79798943.7598047,
+        "ice": 549117.3478403,
+        "other": 0.0
+      },
+      "blocks": [
+        {
+          "loss": 3912577.7644393,
+          "sediment": 1217958.5422529,
+          "plate": -1204490.9068662,
+          "igneous": 3899110.1290526,
+          "volcanism": 3550701.4614842,
+          "ice": 0.0,
+          "other": 0.0
+        },
+        {
+          "loss": 3467173.6487068,
+          "sediment": 1166360.6672387,
+          "plate": -1712679.4588811,
+          "igneous": 4013492.4403492,
+          "volcanism": 3663444.7714586,
+          "ice": 0.0,
+          "other": 0.0
+        },
+        {
+          "loss": 3090941.006313,
+          "sediment": 1093089.0672281,
+          "plate": -2092959.0755861,
+          "igneous": 4090811.014671,
+          "volcanism": 3746097.6133761,
+          "ice": 0.0,
+          "other": 0.0
+        },
+        {
+          "loss": 3295198.073952,
+          "sediment": 1101473.6106043,
+          "plate": -1815965.4585148,
+          "igneous": 4009689.9218625,
+          "volcanism": 3639766.8182174,
+          "ice": 0.0,
+          "other": 0.0
+        },
+        {
+          "loss": 2833146.7110405,
+          "sediment": 1126712.8969079,
+          "plate": -2529908.8326135,
+          "igneous": 4236342.646746,
+          "volcanism": 3862328.4570303,
+          "ice": 0.0,
+          "other": 0.0
+        },
+        {
+          "loss": 3419804.6135043,
+          "sediment": 1203430.3802831,
+          "plate": -2431874.5160512,
+          "igneous": 4648248.7492723,
+          "volcanism": 4267630.9823039,
+          "ice": 0.0,
+          "other": 0.0
+        },
+        {
+          "loss": 2343213.5304276,
+          "sediment": 1171354.8620517,
+          "plate": -3118950.0350126,
+          "igneous": 4290808.7033885,
+          "volcanism": 3934550.7128937,
+          "ice": 0.0,
+          "other": 0.0
+        },
+        {
+          "loss": 2843595.7441709,
+          "sediment": 1240472.1799145,
+          "plate": -2451749.5737112,
+          "igneous": 4054873.1379676,
+          "volcanism": 3697835.7811697,
+          "ice": 0.0,
+          "other": 0.0
+        },
+        {
+          "loss": 2336044.5371484,
+          "sediment": 1310915.8197101,
+          "plate": -2987940.8196712,
+          "igneous": 4013069.5371094,
+          "volcanism": 3661557.4757228,
+          "ice": 0.0,
+          "other": 0.0
+        },
+        {
+          "loss": 2143750.3514476,
+          "sediment": 1471960.409742,
+          "plate": -3218789.2301819,
+          "igneous": 3890579.1718875,
+          "volcanism": 3544113.5175556,
+          "ice": 0.0,
+          "other": 0.0
+        },
+        {
+          "loss": 1944688.6215358,
+          "sediment": 1778364.5531605,
+          "plate": -3041383.4757344,
+          "igneous": 3207707.5441096,
+          "volcanism": 2845756.6576594,
+          "ice": 0.0,
+          "other": 0.0
+        },
+        {
+          "loss": 2020339.2256247,
+          "sediment": 2006931.4935561,
+          "plate": -3666849.4140875,
+          "igneous": 3680257.1461561,
+          "volcanism": 3318809.5045837,
+          "ice": 0.0,
+          "other": 0.0
+        },
+        {
+          "loss": 1746343.1153127,
+          "sediment": 1850710.7656552,
+          "plate": -4012050.2671746,
+          "igneous": 3907682.6168321,
+          "volcanism": 3566005.1967062,
+          "ice": 0.0,
+          "other": 0.0
+        },
+        {
+          "loss": 2109219.6302017,
+          "sediment": 1970153.195596,
+          "plate": -3722205.0015148,
+          "igneous": 3861271.4361206,
+          "volcanism": 3510864.833371,
+          "ice": -1e-07,
+          "other": 0.0
+        },
+        {
+          "loss": 1662048.4761748,
+          "sediment": 1821976.0883183,
+          "plate": -3934181.8134924,
+          "igneous": 3774254.2013489,
+          "volcanism": 3367061.748862,
+          "ice": 0.0,
+          "other": 0.0
+        },
+        {
+          "loss": 2315146.2155136,
+          "sediment": 1836063.4864666,
+          "plate": -3179664.9288691,
+          "igneous": 3658747.6579161,
+          "volcanism": 3263798.7462831,
+          "ice": 0.0,
+          "other": 0.0
+        },
+        {
+          "loss": 2153776.5240766,
+          "sediment": 1803475.5434713,
+          "plate": -3386029.3265961,
+          "igneous": 3736330.3072014,
+          "volcanism": 3355047.692381,
+          "ice": 0.0,
+          "other": 0.0
+        },
+        {
+          "loss": 1657147.5354908,
+          "sediment": 1742379.1953875,
+          "plate": -3844208.7101212,
+          "igneous": 3758984.0920905,
+          "volcanism": 3467811.8085619,
+          "ice": -7.0418661,
+          "other": 0.0
+        },
+        {
+          "loss": 1932641.1519569,
+          "sediment": 1941158.2181996,
+          "plate": -3640903.4767853,
+          "igneous": 3632386.4105427,
+          "volcanism": 3340244.104744,
+          "ice": -1e-07,
+          "other": 0.0
+        },
+        {
+          "loss": 1478563.8285701,
+          "sediment": 1769451.1435667,
+          "plate": -3861781.7284528,
+          "igneous": 3570894.4134562,
+          "volcanism": 3272535.9078676,
+          "ice": 0.0,
+          "other": 0.0
+        }
+      ],
+      "halves": [
+        {
+          "loss": 29685445.9811503,
+          "sediment": 12103728.4359334,
+          "plate": -23565307.9070897,
+          "igneous": 41147025.4523066,
+          "volcanism": 37568027.5912123,
+          "ice": 0.0,
+          "other": 0.0
+        },
+        {
+          "loss": 19019914.3244576,
+          "sediment": 18520663.683378,
+          "plate": -36289258.1428282,
+          "igneous": 36788515.8257742,
+          "volcanism": 33307936.2010199,
+          "ice": -7.0418663,
+          "other": 0.0
+        }
+      ],
+      "rates_km3_yr": {
+        "ocean_net_gain": 7.908334998745104,
+        "deep_ocean_net_gain": 7.908334998745104,
+        "source_sea_side": 14.810204520385684,
+        "source_glacier": 3.7862857670752845
+      },
+      "first_50": {
+        "ocean_net_gain": 5.287912224629787,
+        "deep_ocean_net_gain": 5.287912224629787,
+        "source_sea_side": 9.926790140458799,
+        "source_glacier": 2.2074728230505385
+      },
+      "land_drift_pp": {
+        "area": -0.41556128052744157,
+        "land": -0.35092663681493974
+      },
+      "area_change_km2": -2119630.4509838223,
+      "sea_change_m": 143.12939250753197,
+      "peaks": {
+        "continental": 4.193863908907853e-15,
+        "rift": 5.427227866410446e-16,
+        "slab": 5.596540555132964e-15,
+        "discard_km3": 0.0
+      },
+      "turnover": {
+        "splits": 0,
+        "fragments": 2,
+        "merged": 0,
+        "negligible": 4,
+        "subducted": 0,
+        "births": 2,
+        "deaths": 4,
+        "turnover": 6,
+        "net": -2,
+        "minimum": 10,
+        "maximum": 13,
+        "end": 10,
+        "checkpoints": [
+          12,
+          12,
+          12,
+          12,
+          13,
+          13,
+          13,
+          13,
+          12,
+          11,
+          11,
+          11,
+          11,
+          10,
+          11,
+          10,
+          10,
+          10,
+          10,
+          10
+        ],
+        "status": "FAIL"
+      },
+      "seconds": 13650.31435091421,
+      "peak_rss": 2283274240,
+      "restarts": 0,
+      "end_sha256": "8fb67a147042379a7fa5247854220edf163b5c00ba42f26ecd443da8cdef2aa0"
+    },
+    "change_km3": {
+      "loss": 1628647.4255959988,
+      "sediment": -6566040.961217102,
+      "plate": 1556864.1065960005,
+      "igneous": 6637558.645206302,
+      "ice": 265.6350107,
+      "volcanism": 6607809.945787199,
+      "other": 0.0
+    },
+    "change_pct": 3.459560631913829
+  }
+}
