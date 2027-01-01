@@ -144,6 +144,44 @@ function effectiveGenerateName(
   return generateName.trim() || null;
 }
 
+const configureCardButtonStyle = {
+  flex: 1,
+  display: "flex",
+  alignItems: "center",
+  gap: 10,
+  padding: "8px 10px",
+  textAlign: "left" as const,
+  background: "#0d1326",
+  border: "1px solid #354068",
+  borderRadius: 6,
+  color: "#e6e8ef",
+  cursor: "pointer",
+};
+
+const configureIconStyle = { flexShrink: 0, display: "block" } as const;
+
+function ConfigureIconButton({
+  label,
+  disabled,
+  onClick,
+  children,
+}: {
+  label: string;
+  disabled: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button type="button" onClick={onClick} disabled={disabled} style={configureCardButtonStyle}>
+      <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true" style={configureIconStyle}>
+        <rect x="3" y="3" width="26" height="26" rx="4" fill="#131c36" stroke="#4f639a" strokeWidth="1.2" />
+        {children}
+      </svg>
+      <span>{label}</span>
+    </button>
+  );
+}
+
 const DEFAULT_DETAIL = 4;
 // node_density and climate_density (see DETAIL_CHOICES' own comment) agree for every choice
 // except "High", which asks for more climate resolution than point density -- look up its
@@ -3533,83 +3571,37 @@ export default function App() {
                     </span>
                   </button>
                   <div style={{ display: "flex", gap: 8 }}>
-                    <button
-                      type="button"
+                    <ConfigureIconButton
+                      label="Detail Level..."
                       onClick={() => setShowDetailLevel(true)}
                       disabled={busy}
-                      style={{
-                        flex: 1,
-                        display: "flex",
-                        alignItems: "center",
-                        gap: 10,
-                        padding: "8px 10px",
-                        textAlign: "left",
-                        background: "#0d1326",
-                        border: "1px solid #354068",
-                        borderRadius: 6,
-                        color: "#e6e8ef",
-                        cursor: "pointer",
-                      }}
                     >
-                      <svg
-                        width="32"
-                        height="32"
-                        viewBox="0 0 32 32"
-                        aria-hidden="true"
-                        style={{ flexShrink: 0, display: "block" }}
-                      >
-                        <rect x="3" y="3" width="26" height="26" rx="4" fill="#131c36" stroke="#4f639a" strokeWidth="1.2" />
-                        {/* Coarse half (left) */}
-                        <line x1="16" y1="3" x2="16" y2="29" stroke="#5b8cff" strokeWidth="1.2" />
-                        <line x1="3" y1="16" x2="16" y2="16" stroke="#5b8cff" strokeWidth="1.1" opacity="0.85" />
-                        {/* Fine grid (right) */}
-                        <rect x="16" y="3" width="13" height="26" rx="0" fill="#1a2c52" opacity="0.6" />
-                        <line x1="20.33" y1="3" x2="20.33" y2="29" stroke="#82cfff" strokeWidth="0.9" opacity="0.9" />
-                        <line x1="24.66" y1="3" x2="24.66" y2="29" stroke="#82cfff" strokeWidth="0.9" opacity="0.9" />
-                        <line x1="16" y1="9.5" x2="29" y2="9.5" stroke="#82cfff" strokeWidth="0.9" opacity="0.9" />
-                        <line x1="16" y1="16" x2="29" y2="16" stroke="#82cfff" strokeWidth="0.9" opacity="0.9" />
-                        <line x1="16" y1="22.5" x2="29" y2="22.5" stroke="#82cfff" strokeWidth="0.9" opacity="0.9" />
-                      </svg>
-                      <span>Detail Level...</span>
-                    </button>
-                    <button
-                      type="button"
+                      {/* Coarse half (left) */}
+                      <line x1="16" y1="3" x2="16" y2="29" stroke="#5b8cff" strokeWidth="1.2" />
+                      <line x1="3" y1="16" x2="16" y2="16" stroke="#5b8cff" strokeWidth="1.1" opacity="0.85" />
+                      {/* Fine grid (right) */}
+                      <rect x="16" y="3" width="13" height="26" rx="0" fill="#1a2c52" opacity="0.6" />
+                      <line x1="20.33" y1="3" x2="20.33" y2="29" stroke="#82cfff" strokeWidth="0.9" opacity="0.9" />
+                      <line x1="24.66" y1="3" x2="24.66" y2="29" stroke="#82cfff" strokeWidth="0.9" opacity="0.9" />
+                      <line x1="16" y1="9.5" x2="29" y2="9.5" stroke="#82cfff" strokeWidth="0.9" opacity="0.9" />
+                      <line x1="16" y1="16" x2="29" y2="16" stroke="#82cfff" strokeWidth="0.9" opacity="0.9" />
+                      <line x1="16" y1="22.5" x2="29" y2="22.5" stroke="#82cfff" strokeWidth="0.9" opacity="0.9" />
+                    </ConfigureIconButton>
+                    <ConfigureIconButton
+                      label="Advanced..."
                       onClick={() => setShowAdvancedSettings(true)}
                       disabled={busy}
-                      style={{
-                        flex: 1,
-                        display: "flex",
-                        alignItems: "center",
-                        gap: 10,
-                        padding: "8px 10px",
-                        textAlign: "left",
-                        background: "#0d1326",
-                        border: "1px solid #354068",
-                        borderRadius: 6,
-                        color: "#e6e8ef",
-                        cursor: "pointer",
-                      }}
                     >
-                      <svg
-                        width="32"
-                        height="32"
-                        viewBox="0 0 32 32"
-                        aria-hidden="true"
-                        style={{ flexShrink: 0, display: "block" }}
-                      >
-                        <rect x="3" y="3" width="26" height="26" rx="4" fill="#131c36" stroke="#4f639a" strokeWidth="1.2" />
-                        {/* Top slider */}
-                        <line x1="8" y1="10" x2="24" y2="10" stroke="#4f639a" strokeWidth="2" strokeLinecap="round" />
-                        <circle cx="13" cy="10" r="2.8" fill="#ffd666" stroke="#0d1326" strokeWidth="1" />
-                        {/* Middle slider */}
-                        <line x1="8" y1="16" x2="24" y2="16" stroke="#4f639a" strokeWidth="2" strokeLinecap="round" />
-                        <circle cx="20" cy="16" r="2.8" fill="#7ec8ff" stroke="#0d1326" strokeWidth="1" />
-                        {/* Bottom slider */}
-                        <line x1="8" y1="22" x2="24" y2="22" stroke="#4f639a" strokeWidth="2" strokeLinecap="round" />
-                        <circle cx="15" cy="22" r="2.8" fill="#8fd49c" stroke="#0d1326" strokeWidth="1" />
-                      </svg>
-                      <span>Advanced...</span>
-                    </button>
+                      {/* Top slider */}
+                      <line x1="8" y1="10" x2="24" y2="10" stroke="#4f639a" strokeWidth="2" strokeLinecap="round" />
+                      <circle cx="13" cy="10" r="2.8" fill="#ffd666" stroke="#0d1326" strokeWidth="1" />
+                      {/* Middle slider */}
+                      <line x1="8" y1="16" x2="24" y2="16" stroke="#4f639a" strokeWidth="2" strokeLinecap="round" />
+                      <circle cx="20" cy="16" r="2.8" fill="#7ec8ff" stroke="#0d1326" strokeWidth="1" />
+                      {/* Bottom slider */}
+                      <line x1="8" y1="22" x2="24" y2="22" stroke="#4f639a" strokeWidth="2" strokeLinecap="round" />
+                      <circle cx="15" cy="22" r="2.8" fill="#8fd49c" stroke="#0d1326" strokeWidth="1" />
+                    </ConfigureIconButton>
                   </div>
                 </div>
 
