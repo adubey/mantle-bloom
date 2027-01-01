@@ -3,7 +3,7 @@ import type { PointerEvent as ReactPointerEvent } from "react";
 import ModalShell from "./ModalShell";
 import type { AtmosphereMode, PlanetValues } from "./api";
 import { DEFAULT_AXIAL_TILT_DEG, DEFAULT_PLANET_VALUES } from "./uiDefaults";
-import { EXOPLANET_PRESETS, planetValuesForPreset } from "./exoplanetPresets";
+import { EXOPLANET_PRESETS, solarSystemValuesForPreset } from "./exoplanetPresets";
 import {
   DENSITY_WARNING_MAX,
   DENSITY_WARNING_MIN,
@@ -692,12 +692,12 @@ export default function SolarSystemConfigModal({
     }
     const preset = EXOPLANET_PRESETS.find((p) => p.name === presetName);
     if (!preset) return;
-    const nextValues = planetValuesForPreset(preset);
+    const { planet: nextValues, axialTiltDeg: nextTiltDeg } = solarSystemValuesForPreset(preset);
     const keys = Object.keys(DEFAULT_PLANET_VALUES) as (keyof PlanetValues)[];
     for (const key of keys) {
       onPlanetChange(key, nextValues[key]);
     }
-    onAxialTiltDegChange(DEFAULT_AXIAL_TILT_DEG);
+    onAxialTiltDegChange(nextTiltDeg);
     onWorldNameChange(preset.name);
     setLockDensity(true);
   };
@@ -743,7 +743,7 @@ export default function SolarSystemConfigModal({
       </div>
       {activePreset && (
         <div style={{ fontSize: 11, color: "#9aa3bc", marginBottom: 8 }}>
-          {`${activePreset.name}: ${activePreset.spectralType} (${activePreset.starTemperatureK} K) · ${activePreset.planetRadiusEarth.toFixed(2)} R⊕ · ${Math.round(activePreset.yearLengthEarthYears * EARTH_YEAR_DAYS)} d · ${activePreset.solarMultiplier.toFixed(2)}× sun. Earth-like density assumed for gravity; tilt, wobble, moons, day length, atmosphere, greenhouse, and water stay at Earth defaults.${activePreset.note ? ` ${activePreset.note}` : ""}`}
+          {`${activePreset.name}: ${activePreset.spectralType} (${activePreset.starTemperatureK} K) · ${activePreset.planetRadiusEarth.toFixed(2)} R⊕ · ${Math.round(activePreset.yearLengthEarthYears * EARTH_YEAR_DAYS)} d · ${activePreset.solarMultiplier.toFixed(2)}× sun. Earth-like density assumed for gravity; moons (0–3), tilt, and wobble are randomized; day length, atmosphere, greenhouse, and water stay at Earth defaults.${activePreset.note ? ` ${activePreset.note}` : ""}`}
         </div>
       )}
       <div style={{ fontSize: 11, color: "#9aa3bc", marginBottom: 10 }}>

@@ -733,6 +733,30 @@ def _session_running(session: WorldSession) -> bool:
     return runner is not None and runner.status().running
 
 
+def _find_etopo_earth_save() -> Path | None:
+    """Return the local ETOPO v2 Earth save if present (env override or standard Saves dir)."""
+    override = os.environ.get("MANTLE_BLOOM_EARTH_SAVE")
+    if override:
+        candidate = Path(override).expanduser()
+        return candidate if candidate.is_file() else None
+    candidate = Path.home() / "Documents" / "Mantle-Bloom Saves" / "earth-etopo-v2.bloom"
+    return candidate if candidate.is_file() else None
+
+
+def _stream_etopo_earth(session: WorldSession, req: GenerateRequest, path: Path):
+    """Load the ETOPO v2 Earth save for the Premade Earth world instead of regenerating."""
+    yield json.dumps({"type": "progress", "fraction": 0.1, "phase": "Loading ETOPO v2 Earth"}) + "\n"
+    try:
+        _, world = _load_uploaded_world(str(path))
+        _apply_generate_march_flag(world, req)
+        _set_world(session, world)
+        yield json.dumps({"type": "done", **_summary(session, world)}) + "\n"
+    except Exception as exc:  # noqa: BLE001 -- status is already 200, so surface it as a data line
+        session.feed.set_name(session.name)
+        detail = exc.detail if isinstance(exc, HTTPException) else f"{type(exc).__name__}: {exc}"
+        yield json.dumps({"type": "error", "detail": detail}) + "\n"
+
+
 def _apply_generate_march_flag(world, req: GenerateRequest | GenerateDebugRequest) -> None:
     """The UI's march default rides the generate request (see GenerateRequest.
     simulate_glacier_march): None keeps the model default (march on)."""
@@ -1633,6 +1657,11 @@ def generate(world_id: str, req: GenerateRequest) -> StreamingResponse:
             # skip the finally below and leak the session lock and the operation flag.
             if session.deleted:
                 return
+            if req.premade_world_id == "earth":
+                etopo_path = _find_etopo_earth_save()
+                if etopo_path is not None:
+                    yield from _stream_etopo_earth(session, req, etopo_path)
+                    return
             progress = generate_world_progress(
                 req.seed,
                 keep_land_off_poles=req.keep_land_off_poles,

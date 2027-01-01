@@ -7,6 +7,7 @@ import SolarSystemConfigModal from "../src/SolarSystemConfig";
 import { DEFAULT_AXIAL_TILT_DEG, DEFAULT_PLANET_VALUES } from "../src/uiDefaults";
 import type { PlanetValues } from "../src/api";
 import { orbitRadiusVisual } from "../src/solarSystemMath";
+import { EXOPLANET_PRESETS, solarSystemValuesForPreset } from "../src/exoplanetPresets";
 
 function Harness({
   initialName = "18 Scorpii d",
@@ -130,5 +131,24 @@ describe("SolarSystemConfigModal", () => {
     const radiusSlider = screen.getByRole("slider", { name: /Planet radius/i }) as HTMLInputElement;
     assert.ok(Math.abs(Number(radiusSlider.value) - 1.34 * 6371) < 60);
     assert.ok(screen.getByText(/Earth-like density assumed for gravity/i));
+  });
+
+  it("randomizes moons (0-3), tilt, and wobble for exoplanet presets, allowing zero tilt/wobble without moons", () => {
+    const preset = EXOPLANET_PRESETS[0];
+
+    // Low RNG produces 0 moons and triggers the zero-tilt, zero-wobble branch.
+    const moonless = solarSystemValuesForPreset(preset, () => 0.1);
+    assert.equal(moonless.planet.moonCount, 0);
+    assert.equal(moonless.axialTiltDeg, 0);
+    assert.equal(moonless.planet.obliquityWobbleDeg, 0);
+
+    // Mid-range RNG produces 2 moons with non-zero tilt and wobble.
+    const seq = [0.6, 0.5, 0.5, 0.5];
+    let idx = 0;
+    const withMoons = solarSystemValuesForPreset(preset, () => seq[idx++ % seq.length]);
+    assert.equal(withMoons.planet.moonCount, 2);
+    assert.ok(withMoons.axialTiltDeg >= 2 && withMoons.axialTiltDeg <= 40);
+    assert.ok(withMoons.planet.obliquityWobbleDeg >= 0 && withMoons.planet.obliquityWobbleDeg <= 12);
+    assert.ok(withMoons.planet.obliquityWobblePeriodYears >= 20000);
   });
 });

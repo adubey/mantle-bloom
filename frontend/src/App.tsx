@@ -34,6 +34,7 @@ import StatsModal from "./StatsModal";
 import ControlsModal from "./ControlsModal";
 import TimeSettingsModal from "./TimeSettingsModal";
 import AdvancedSettingsModal from "./AdvancedSettingsModal";
+import DetailLevelModal from "./DetailLevelModal";
 import SolarSystemConfigModal from "./SolarSystemConfig";
 import { isSolarSystemModified } from "./solarSystemMath";
 import FileModal from "./FileModal";
@@ -74,8 +75,8 @@ import {
   DEFAULT_AXIAL_TILT_DEG, DEFAULT_GLACIER_MAX_SUBSTEPS, DEFAULT_GLACIER_STEP_YEARS, DEFAULT_GLACIER_STOP_MODE,
   DEFAULT_KEEP_LAND_OFF_POLES, DEFAULT_LAKE_MAX_SUBSTEPS, DEFAULT_LAKE_STEP_YEARS,
   DEFAULT_LAKE_STOP_MODE, DEFAULT_SIMULATE_GLACIER_MARCH, DEFAULT_SPLIT_METHOD,
-  DEFAULT_GROUNDWATER_SHARE, DEFAULT_OCEAN_NSIDE, DEFAULT_PLANET_VALUES, DEFAULT_STEP_YEARS,
-  DEFAULT_TUNING, OCEAN_NSIDE_CHOICES, freshWorldControls,
+  DEFAULT_GROUNDWATER_SHARE, DEFAULT_CLIMATE_DENSITY, DEFAULT_OCEAN_NSIDE, DEFAULT_PLANET_VALUES, DEFAULT_STEP_YEARS,
+  DEFAULT_TUNING, CLIMATE_DENSITY_CHOICES, OCEAN_NSIDE_CHOICES, freshWorldControls,
 } from "./uiDefaults";
 import { maxSubstepsBound } from "./timeSettings";
 
@@ -131,6 +132,56 @@ const DETAIL_CHOICES: { value: number; label: string; climateDensity?: number }[
   { value: 1, label: "Low" },
   { value: 0.5, label: "Very Low" },
 ];
+function effectiveGenerateName(
+  generateMode: "random" | "human" | "premade" | "debug",
+  premadeWorldId: string | null,
+  generateName: string,
+): string | null {
+  if (generateMode === "premade") {
+    const premade = PREMADE_WORLDS.find((w) => w.backendId === premadeWorldId);
+    if (premade) return premade.label;
+  }
+  return generateName.trim() || null;
+}
+
+const configureCardButtonStyle = {
+  flex: 1,
+  display: "flex",
+  alignItems: "center",
+  gap: 10,
+  padding: "8px 10px",
+  textAlign: "left" as const,
+  background: "#0d1326",
+  border: "1px solid #354068",
+  borderRadius: 6,
+  color: "#e6e8ef",
+  cursor: "pointer",
+};
+
+const configureIconStyle = { flexShrink: 0, display: "block" } as const;
+
+function ConfigureIconButton({
+  label,
+  disabled,
+  onClick,
+  children,
+}: {
+  label: string;
+  disabled: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button type="button" onClick={onClick} disabled={disabled} style={configureCardButtonStyle}>
+      <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true" style={configureIconStyle}>
+        <rect x="3" y="3" width="26" height="26" rx="4" fill="#131c36" stroke="#4f639a" strokeWidth="1.2" />
+        {children}
+      </svg>
+      <span>{label}</span>
+    </button>
+  );
+}
+
 const DEFAULT_DETAIL = 4;
 // node_density and climate_density (see DETAIL_CHOICES' own comment) agree for every choice
 // except "High", which asks for more climate resolution than point density -- look up its
@@ -322,6 +373,7 @@ export default function App() {
       });
   }, [debugUi]);
   const [showAdvancedSettings, setShowAdvancedSettings] = useState(false);
+  const [showDetailLevel, setShowDetailLevel] = useState(false);
   const [showSolarSystemConfig, setShowSolarSystemConfig] = useState(false);
   const [seed, setSeed] = useState(randomSeed());
   const [cratonsFirst, setCratonsFirst] = useState(true);
@@ -339,6 +391,7 @@ export default function App() {
   const [landPercent, setLandPercent] = useState(DEFAULT_LAND_PERCENT);
   const [axialTiltDeg, setAxialTiltDeg] = useState(DEFAULT_AXIAL_TILT_DEG);
   const [detail, setDetail] = useState(DEFAULT_DETAIL);
+  const [climateDensity, setClimateDensity] = useState(DEFAULT_CLIMATE_DENSITY);
   const [oceanNside, setOceanNside] = useState(DEFAULT_OCEAN_NSIDE);
   const [initialSoilMaturityPercent, setInitialSoilMaturityPercent] = useState(DEFAULT_INITIAL_SOIL_MATURITY_PERCENT);
   const [autoPlates, setAutoPlates] = useState(true);
@@ -1929,7 +1982,8 @@ export default function App() {
       // so genProgress just stays undefined (indeterminate) for that path.
       // Fresh worlds always start with the UI march default (on, #1007), matching
       // the reset below -- not the previous world's toggle, which stays behind.
-      const generateIdentity = { name: generateName.trim() || null, isPublic: generatePublic, simulateGlacierMarch: DEFAULT_SIMULATE_GLACIER_MARCH };
+      const effectiveName = effectiveGenerateName(generateMode, premadeWorldId, generateName);
+      const generateIdentity = { name: effectiveName, isPublic: generatePublic, simulateGlacierMarch: DEFAULT_SIMULATE_GLACIER_MARCH };
       const s =
         generateMode === "debug"
           ? await generateDebugWorld(id!, debugScenario, seed, generateIdentity)
@@ -1945,7 +1999,7 @@ export default function App() {
               ...planetGenerate,
               nodeDensity: detail,
               initialSoilMaturity: initialSoilMaturityPercent / 100,
-              climateDensity: climateDensityForDetail(detail),
+              climateDensity,
               oceanNside,
               numPlates: autoPlates ? null : numPlates,
               voronoiPoints,
@@ -2011,7 +2065,7 @@ export default function App() {
       setRunPhase(null);
     }
   }, [
-    seed, cratonsFirst, syntheticRelief, keepLandOffPoles, continentalPercent, landPercent, axialTiltDeg, planetGenerate, detail, oceanNside, initialSoilMaturityPercent, autoPlates, numPlates, voronoiPoints,
+    seed, cratonsFirst, syntheticRelief, keepLandOffPoles, continentalPercent, landPercent, axialTiltDeg, planetGenerate, detail, climateDensity, oceanNside, initialSoilMaturityPercent, autoPlates, numPlates, voronoiPoints,
     generateMode, sketchImageDataUrl, paintedPlanet, paintCratons, premadeWorldId, debugScenario, projection, rotation, refresh, refreshPlates, refreshRivers, refreshLakes, refreshFaults, recordStats, createAndSelectWorld, generateName, generatePublic, refreshWorlds, applyPlanetControlsState, effectiveViewFor, appliedToggleFor,
   ]);
 
@@ -3318,7 +3372,7 @@ export default function App() {
                   }}
                 >
                   {mode === "random"
-                    ? "Random"
+                    ? "Configure"
                     : mode === "human"
                       ? "Human-made"
                       : mode === "premade"
@@ -3401,8 +3455,9 @@ export default function App() {
                 </div>
                 <div style={{ fontSize: 11, color: "#999", marginTop: 6 }}>
                   Same coastline-driven generation as "Human-made" above, just starting from one
-                  of these built-in maps instead of a drawn or loaded one. "Present-day Earth"
-                  also seeds real-world mountain ranges and rivers, not just coastlines.
+                  of these built-in maps instead of a drawn or loaded one. "ETOPO v2 Earth"
+                  loads the local ETOPO v2 Earth save when available (falling back to the
+                  built-in real-data coastline and mountains).
                   "Pangaea" reassembles real continent outlines into the classic supercontinent
                   fit; "Dragons &amp; Zombie World" is an original interpretation of a
                   well-known fantasy world's geography, not a reproduction of any map.
@@ -3411,146 +3466,198 @@ export default function App() {
               </div>
             )}
 
-            <label style={{ display: "block", marginBottom: 16 }}>
-              Seed
-              <div style={{ display: "flex", gap: 6 }}>
-                <input
-                  type="number"
-                  value={seed}
-                  onChange={(e) => setSeed(Number(e.target.value))}
-                  disabled={generateMode === "premade"}
-                  style={{ flex: 1 }}
-                />
-                <button
-                  type="button"
-                  title="Randomize seed"
-                  aria-label="Randomize seed"
-                  onClick={() => setSeed(randomSeed())}
-                  disabled={generateMode === "premade"}
-                >
-                  🎲
-                </button>
-              </div>
-              {generateMode === "premade" && (
-                <div style={{ fontSize: 11, color: "#999", marginTop: 4 }}>
-                  Fixed for premade worlds -- each one is tuned to this seed so it always
-                  generates looking like its preview above, not a random plate layout.
-                </div>
-              )}
-            </label>
+            {generateMode === "random" && (
+              <>
+                <label style={{ display: "block", marginBottom: 14 }}>
+                  Seed
+                  <div style={{ display: "flex", gap: 6, marginTop: 4 }}>
+                    <input
+                      type="number"
+                      value={seed}
+                      onChange={(e) => setSeed(Number(e.target.value))}
+                      style={{ flex: 1 }}
+                    />
+                    <button
+                      type="button"
+                      title="Randomize seed"
+                      aria-label="Randomize seed"
+                      onClick={() => setSeed(randomSeed())}
+                    >
+                      🎲
+                    </button>
+                  </div>
+                </label>
 
-            {generateMode !== "debug" && (
-              <label style={{ display: "block", marginBottom: 16 }}>
-                Detail
-                <select
-                  value={detail}
-                  onChange={(e) => setDetail(Number(e.target.value))}
-                  style={{ width: "100%", marginTop: 4 }}
-                >
-                  {DETAIL_CHOICES.map((d) => (
-                    <option key={d.value} value={d.value}>
-                      {d.label}
-                    </option>
-                  ))}
-                </select>
-                <div style={{ fontSize: 11, color: "#999", marginTop: 4 }}>
-                  Elevation point density and climate & biome resolution together. Higher is
-                  sharper -- less pixelated Temperature/Wind/Currents/Humidity/Precipitation/
-                  Biome/Elevation &amp; Biome/Resources/Soil Quality maps and more terrain nodes -- but
-                  simulation steps and rendering both run slower. Lower runs faster but coarser.
+                <label style={{ display: "block", marginBottom: 14 }}>
+                  Name
+                  <div style={{ display: "flex", gap: 6, marginTop: 4 }}>
+                    <input
+                      type="text"
+                      value={generateName}
+                      onChange={(e) => setGenerateName(e.target.value)}
+                      placeholder="Leave blank for an automatic name"
+                      disabled={busy}
+                      style={{ flex: 1, boxSizing: "border-box", minWidth: 0 }}
+                    />
+                    <button
+                      type="button"
+                      onClick={refreshGenerateName}
+                      disabled={busy}
+                      title="Suggest another name"
+                      aria-label="Suggest another name"
+                      style={{ fontSize: 14, lineHeight: 1 }}
+                    >
+                      ↻
+                    </button>
+                  </div>
+                </label>
+
+                <div style={{ display: "flex", flexDirection: "column", gap: 8, marginBottom: 16 }}>
+                  <button
+                    type="button"
+                    onClick={() => setShowSolarSystemConfig(true)}
+                    disabled={busy}
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 12,
+                      padding: "8px 12px",
+                      textAlign: "left",
+                      background: "#0d1326",
+                      border: "1px solid #354068",
+                      borderRadius: 6,
+                      color: "#e6e8ef",
+                      cursor: "pointer",
+                    }}
+                  >
+                    <svg
+                      width="72"
+                      height="44"
+                      viewBox="0 0 72 44"
+                      aria-hidden="true"
+                      style={{ flexShrink: 0, display: "block" }}
+                    >
+                      <defs>
+                        <radialGradient id="gen-star-glow" cx="50%" cy="50%" r="50%">
+                          <stop offset="0%" stopColor="#ffe58f" stopOpacity="0.9" />
+                          <stop offset="50%" stopColor="#ffb84d" stopOpacity="0.35" />
+                          <stop offset="100%" stopColor="#ffb84d" stopOpacity="0" />
+                        </radialGradient>
+                        <radialGradient id="gen-planet-shade" cx="30%" cy="35%" r="70%">
+                          <stop offset="0%" stopColor="#9be2aa" />
+                          <stop offset="52%" stopColor="#3b82c4" />
+                          <stop offset="100%" stopColor="#12274a" />
+                        </radialGradient>
+                      </defs>
+                      <ellipse
+                        cx="22"
+                        cy="23"
+                        rx="36"
+                        ry="11"
+                        fill="none"
+                        stroke="#4f639a"
+                        strokeWidth="1.2"
+                        strokeDasharray="3 3"
+                        transform="rotate(-10 22 23)"
+                      />
+                      <circle cx="20" cy="22" r="18" fill="url(#gen-star-glow)" />
+                      <circle cx="20" cy="22" r="9.5" fill="#ffd666" />
+                      <circle cx="53" cy="18" r="7" fill="url(#gen-planet-shade)" stroke="#99c8ff" strokeWidth="0.8" />
+                    </svg>
+                    <span>
+                      {isSolarSystemModified(planetGenerate, DEFAULT_PLANET_VALUES, axialTiltDeg, DEFAULT_AXIAL_TILT_DEG)
+                        ? "Solar system... •"
+                        : "Solar system..."}
+                    </span>
+                  </button>
+                  <div style={{ display: "flex", gap: 8 }}>
+                    <ConfigureIconButton
+                      label="Detail Level..."
+                      onClick={() => setShowDetailLevel(true)}
+                      disabled={busy}
+                    >
+                      {/* Coarse half (left) */}
+                      <line x1="16" y1="3" x2="16" y2="29" stroke="#5b8cff" strokeWidth="1.2" />
+                      <line x1="3" y1="16" x2="16" y2="16" stroke="#5b8cff" strokeWidth="1.1" opacity="0.85" />
+                      {/* Fine grid (right) */}
+                      <rect x="16" y="3" width="13" height="26" rx="0" fill="#1a2c52" opacity="0.6" />
+                      <line x1="20.33" y1="3" x2="20.33" y2="29" stroke="#82cfff" strokeWidth="0.9" opacity="0.9" />
+                      <line x1="24.66" y1="3" x2="24.66" y2="29" stroke="#82cfff" strokeWidth="0.9" opacity="0.9" />
+                      <line x1="16" y1="9.5" x2="29" y2="9.5" stroke="#82cfff" strokeWidth="0.9" opacity="0.9" />
+                      <line x1="16" y1="16" x2="29" y2="16" stroke="#82cfff" strokeWidth="0.9" opacity="0.9" />
+                      <line x1="16" y1="22.5" x2="29" y2="22.5" stroke="#82cfff" strokeWidth="0.9" opacity="0.9" />
+                    </ConfigureIconButton>
+                    <ConfigureIconButton
+                      label="Advanced..."
+                      onClick={() => setShowAdvancedSettings(true)}
+                      disabled={busy}
+                    >
+                      {/* Top slider */}
+                      <line x1="8" y1="10" x2="24" y2="10" stroke="#4f639a" strokeWidth="2" strokeLinecap="round" />
+                      <circle cx="13" cy="10" r="2.8" fill="#ffd666" stroke="#0d1326" strokeWidth="1" />
+                      {/* Middle slider */}
+                      <line x1="8" y1="16" x2="24" y2="16" stroke="#4f639a" strokeWidth="2" strokeLinecap="round" />
+                      <circle cx="20" cy="16" r="2.8" fill="#7ec8ff" stroke="#0d1326" strokeWidth="1" />
+                      {/* Bottom slider */}
+                      <line x1="8" y1="22" x2="24" y2="22" stroke="#4f639a" strokeWidth="2" strokeLinecap="round" />
+                      <circle cx="15" cy="22" r="2.8" fill="#8fd49c" stroke="#0d1326" strokeWidth="1" />
+                    </ConfigureIconButton>
+                  </div>
                 </div>
-              </label>
+
+                <label style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 16, fontSize: 12 }}>
+                  <input
+                    type="checkbox"
+                    checked={generatePublic}
+                    onChange={(e) => setGeneratePublic(e.target.checked)}
+                    disabled={busy}
+                  />{" "}
+                  Public
+                  <span style={{ color: "#999" }}>Listed on /view for anyone to watch</span>
+                </label>
+              </>
             )}
 
-            {generateMode !== "debug" && (
-              <label style={{ display: "block", marginBottom: 16 }}>
-                Ocean solver resolution
-                <select
-                  value={oceanNside}
-                  onChange={(e) => setOceanNside(Number(e.target.value))}
-                  style={{ width: "100%", marginTop: 4 }}
-                >
-                  {OCEAN_NSIDE_CHOICES.map((c) => (
-                    <option key={c.value} value={c.value}>
-                      {c.label}
-                    </option>
-                  ))}
-                </select>
-                <div style={{ fontSize: 11, color: "#999", marginTop: 4 }}>
-                  How finely the ocean solver resolves surface currents and sea temperature.
-                  Standard is smooth on the climate map and fastest; High solves on a finer
-                  ocean grid for sharper coastal currents and temperature at a higher climate
-                  solve cost.
-                </div>
-              </label>
-            )}
-
-            <label style={{ display: "block", marginBottom: 12 }}>
-              Name
-              <div style={{ display: "flex", gap: 6, marginTop: 4 }}>
-                <input
-                  type="text"
-                  value={generateName}
-                  onChange={(e) => setGenerateName(e.target.value)}
-                  placeholder="Leave blank for an automatic name"
-                  disabled={busy}
-                  style={{ flex: 1, boxSizing: "border-box", minWidth: 0 }}
-                />
-                <button
-                  type="button"
-                  onClick={refreshGenerateName}
-                  disabled={busy}
-                  title="Suggest another name"
-                  aria-label="Suggest another name"
-                  style={{ fontSize: 14, lineHeight: 1 }}
-                >
-                  ↻
-                </button>
-              </div>
-            </label>
-            <label style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 16, fontSize: 12 }}>
-              <input
-                type="checkbox"
-                checked={generatePublic}
-                onChange={(e) => setGeneratePublic(e.target.checked)}
-                disabled={busy}
-              />{" "}
-              Public
-              <span style={{ color: "#999" }}>Listed on /view for anyone to watch</span>
-            </label>
-
-            <div style={{ display: "flex", gap: 8, justifyContent: "space-between", flexWrap: "wrap" }}>
-              {generateMode !== "debug" && (
-                <div style={{ display: "flex", gap: 6 }}>
-                  <button type="button" onClick={() => setShowSolarSystemConfig(true)} disabled={busy}>
-                    {isSolarSystemModified(planetGenerate, DEFAULT_PLANET_VALUES, axialTiltDeg, DEFAULT_AXIAL_TILT_DEG)
-                      ? "Solar system config •"
-                      : "Solar system config"}
-                  </button>
-                  <button type="button" onClick={() => setShowAdvancedSettings(true)} disabled={busy}>
-                    Advanced settings
-                  </button>
-                </div>
-              )}
-              <div style={{ display: "flex", gap: 8, marginLeft: generateMode === "debug" ? "auto" : undefined }}>
-                <button onClick={() => setShowGenerateDialog(false)} disabled={busy}>
-                  Cancel
-                </button>
-                <button
-                  onClick={handleGenerate}
-                  disabled={
-                    busy ||
-                    (generateMode === "human" && !paintedPlanet) ||
-                    (generateMode === "premade" && !sketchImageDataUrl) ||
-                    (generateMode === "debug" && !debugScenario)
-                  }
-                >
-                  Generate
-                </button>
-              </div>
+            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", flexWrap: "wrap" }}>
+              <button onClick={() => setShowGenerateDialog(false)} disabled={busy}>
+                Cancel
+              </button>
+              <button
+                onClick={handleGenerate}
+                disabled={
+                  busy ||
+                  (generateMode === "human" && !paintedPlanet) ||
+                  (generateMode === "premade" && !sketchImageDataUrl) ||
+                  (generateMode === "debug" && !debugScenario)
+                }
+              >
+                {generateMode === "random"
+                  ? "Generate Random World"
+                  : generateMode === "premade"
+                    ? "Go"
+                    : "Generate"}
+              </button>
             </div>
           </div>
         </div>
+      )}
+
+      {showDetailLevel && (
+        <DetailLevelModal
+          detail={detail}
+          climateDensity={climateDensity}
+          oceanNside={oceanNside}
+          detailChoices={DETAIL_CHOICES}
+          climateChoices={CLIMATE_DENSITY_CHOICES}
+          oceanChoices={OCEAN_NSIDE_CHOICES}
+          onDetailChange={(nextDetail) => {
+            setDetail(nextDetail);
+            setClimateDensity(climateDensityForDetail(nextDetail));
+          }}
+          onClimateDensityChange={setClimateDensity}
+          onOceanNsideChange={setOceanNside}
+          onClose={() => setShowDetailLevel(false)}
+        />
       )}
 
       {showSolarSystemConfig && (
