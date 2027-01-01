@@ -7,6 +7,7 @@
 // `/worlds/{world_id}/render`'s `rotation` query param (see api.ts's renderWorld) for the real render.
 
 import type { Projection } from "./api";
+import { BEHRMANN_STANDARD_PARALLEL_DEG, ECKERT4_C, ECKERT4_RHS_SCALE } from "./generatedConstants";
 
 export type Vec3 = [number, number, number];
 // Row-major 3x3, flattened -- matches the wire format render.py's _parse_view_rotation
@@ -257,15 +258,13 @@ export function greatCircleDistanceKm(
 // --- Projections: direct ports of backend/app/projections.py, same formulas, same units
 // (radians in, planar units out for a unit-radius sphere).
 
-const BEHRMANN_STANDARD_PARALLEL = (30 * Math.PI) / 180;
+const BEHRMANN_STANDARD_PARALLEL = (BEHRMANN_STANDARD_PARALLEL_DEG * Math.PI) / 180;
 const BEHRMANN_COS_PHI0 = Math.cos(BEHRMANN_STANDARD_PARALLEL);
 
 function behrmann(lat: number, lon: number): [number, number] {
   return [lon * BEHRMANN_COS_PHI0, Math.sin(lat) / BEHRMANN_COS_PHI0];
 }
 
-const ECKERT4_C = 2 / Math.sqrt(Math.PI * (4 + Math.PI));
-const ECKERT4_RHS_SCALE = 2 + Math.PI / 2;
 const ECKERT4_NEWTON_ITERS = 30;
 
 function eckert4Theta(lat: number): number {

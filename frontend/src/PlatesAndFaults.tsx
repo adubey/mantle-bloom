@@ -82,7 +82,7 @@ const VOLCANO_RGB = "255, 120, 40";
 
 // A cool blue-grey -- deliberately not white, so it reads as clearly distinct from the plate
 // outlines drawn over it (which carry each plate's own saturated palette hue).
-const COASTLINE_RGB = "150, 170, 200";
+const CONTEXT_COASTLINE_RGB = "150, 170, 200";
 const COASTLINE_HALO_RGB = "15, 15, 15";
 
 // Layer opacities: cratons near-solid, water translucent enough to see the cratons beneath.
@@ -207,7 +207,7 @@ export default function PlatesAndFaults({
 
     // 1. Coastline for orientation (halo then a lighter line on top).
     strokeEdges(coastlineSegments, `rgba(${COASTLINE_HALO_RGB}, ${0.9 * activityDim})`, lineWidth * 2.6);
-    strokeEdges(coastlineSegments, `rgba(${COASTLINE_RGB}, ${contextDim})`, lineWidth * 1.1);
+    strokeEdges(coastlineSegments, `rgba(${CONTEXT_COASTLINE_RGB}, ${contextDim})`, lineWidth * 1.1);
 
     // 2. Plate outlines -- non-selected first, then the selected one opaque + thicker on top.
     const drawPlate = (plate: PlateSummary, selected: boolean) => {

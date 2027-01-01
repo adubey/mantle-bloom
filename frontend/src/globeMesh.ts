@@ -3,8 +3,8 @@
 // the golden fixture the backend tests also check (tests/fixtures/globe_mesh_v1.bin).
 
 import type { GlobeField } from "./api";
+import { GLOBE_MESH_MAGIC as MAGIC } from "./generatedConstants";
 
-const MAGIC = "MBGL";
 const FORMAT_VERSION = 1;
 const PREAMBLE_BYTES = 12;
 

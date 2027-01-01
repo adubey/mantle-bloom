@@ -10,7 +10,13 @@ from __future__ import annotations
 
 import numpy as np
 
-BEHRMANN_STANDARD_PARALLEL = np.radians(30.0)
+from ._generated_constants import (
+    BEHRMANN_STANDARD_PARALLEL_DEG,
+    ECKERT4_C as _ECKERT4_C,
+    ECKERT4_RHS_SCALE as _ECKERT4_RHS_SCALE,
+)
+
+BEHRMANN_STANDARD_PARALLEL = np.radians(BEHRMANN_STANDARD_PARALLEL_DEG)
 
 
 def behrmann(lat: np.ndarray, lon: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -23,8 +29,6 @@ def behrmann(lat: np.ndarray, lon: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     return x, y
 
 
-_ECKERT4_C = 2.0 / np.sqrt(np.pi * (4.0 + np.pi))
-_ECKERT4_RHS_SCALE = 2.0 + np.pi / 2.0
 # Newton converges quadratically from the lat/2 guess; double precision is reached in ~5
 # iterations. Cap generously and break once the correction stops mattering.
 _NEWTON_MAX_ITERS = 12

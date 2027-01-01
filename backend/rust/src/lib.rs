@@ -8,6 +8,7 @@ mod generation;
 mod eustasy;
 mod faults;
 mod flow_arrows;
+mod generated_constants;
 mod graph;
 mod healpix_face_wind;
 mod healpix_wind_probe;

@@ -18,6 +18,11 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
 from . import range_bloom, range_model
+from ._generated_constants import (
+    RANGE_DISCHARGE_CODES_PER_DECADE as DISCHARGE_CODES_PER_DECADE,
+    RANGE_ELEVATION_OFFSET_M as ELEVATION_OFFSET_M,
+    RANGE_ELEVATION_STEP_M as ELEVATION_STEP_M,
+)
 
 router = APIRouter(prefix="/range/api", tags=["mountain range"])
 _lock = threading.Lock()
@@ -25,10 +30,6 @@ _range: range_model.MountainRange | None = None
 _bloom_preview: range_bloom.BloomPreview | None = None
 
 FRAME_MAGIC = b"MBR2"
-# Elevation is sent as unsigned quarter-metres above this.
-ELEVATION_OFFSET_M = -4000.0
-ELEVATION_STEP_M = 0.25
-DISCHARGE_CODES_PER_DECADE = 40.0
 
 
 class Controls(BaseModel):

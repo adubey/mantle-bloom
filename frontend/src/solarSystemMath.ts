@@ -2,6 +2,14 @@
 // Everything is deliberately not to scale so every parameter (0.4-2.5 R⊕, 0.1-20 yr,
 // 0-4 moons, 2500-15000 K star, tilt, rotation rate) stays clearly visible and clickable.
 
+import {
+  EARTH_MASS_KG,
+  EARTH_YEAR_DAYS,
+  GRAVITATIONAL_CONSTANT_M3_KG_S2,
+} from "./generatedConstants";
+
+export { EARTH_MASS_KG, EARTH_YEAR_DAYS, GRAVITATIONAL_CONSTANT_M3_KG_S2 };
+
 export const ISO_Y_SCALE = 0.36;
 export const ORBIT_MIN_RX = 135;
 export const ORBIT_MAX_RX = 395;
@@ -9,11 +17,8 @@ export const YEAR_MIN = 0.1;
 export const YEAR_MAX = 20;
 export const EARTH_RADIUS_KM = 6371;
 export const EARTH_GRAVITY_M_S2 = 9.81;
-export const GRAVITATIONAL_CONSTANT_M3_KG_S2 = 6.6743e-11;
-export const EARTH_MASS_KG = 5.9722e24;
 export const GRAVITY_MIN = 0.2 * EARTH_GRAVITY_M_S2;
 export const GRAVITY_MAX = 3.0 * EARTH_GRAVITY_M_S2;
-export const EARTH_YEAR_DAYS = 365.25;
 export const DENSITY_WARNING_MIN = 0.3;
 export const DENSITY_WARNING_MAX = 3.0;
 

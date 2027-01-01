@@ -75,8 +75,9 @@ CARBONIFEROUS_MIN_TEMP_C = TROPICAL_TEMP_C
 CARBONIFEROUS_MIN_PRECIP_MM = HUMID_MM
 
 # Ocean shallow enough to read as "coastal shelf" rather than open water -- an arc distance
-# from the nearest land, calibrated as ~2 degrees at Earth's radius (the same Earth shelf
-# width geology.py uses; kept as a literal here to avoid a geology <-> biomes import edge).
+# from the nearest land, calibrated as 2.0 degrees (~222.4 km) at Earth's radius. Note this
+# intentionally differs from bathymetry.py's SHELF_RANGE_KM = 200.0 km (1.7986 deg) used by
+# geology.py; changing either threshold would shift biome/geology boundaries (#1504).
 # On a non-Earth radius the threshold scales by R_earth / R so the physical shelf width stays
 # constant instead of growing/shrinking with the angular grid.
 SHELF_RANGE_RAD = np.radians(2.0)

@@ -12,6 +12,7 @@ const ICE_PER_WATER: f64 = 1000.0 / 917.0;
 const ICE_FLOW_A: f64 = 3.0e-16;
 const ICE_RHO: f64 = 917.0;
 const MAX_SUBSTEP_YR: f64 = 5.0;
+/// 2D SIA glacier solver substep cap (the 1D Python solver in range_glacier.py uses 20_000).
 const MAX_SUBSTEPS: usize = 40_000;
 
 struct SiaResult {

@@ -17,11 +17,13 @@ import numpy as np
 from scipy import ndimage
 from scipy.spatial import ConvexHull, QhullError, cKDTree
 
+from ._generated_constants import GLOBE_MESH_MAGIC
+
 logger = logging.getLogger(__name__)
 
 FIELDS = ("elevation", "biome", "combined")
 FORMAT_VERSION = 1
-MAGIC = b"MBGL"
+MAGIC = GLOBE_MESH_MAGIC.encode("ascii")
 
 _ELEVATION_ATTRIBUTES: tuple[tuple[str, str], ...] = (
     ("elevation_m", "float32"), ("hillshade", "float32"), ("lake_shore_m", "float32"),

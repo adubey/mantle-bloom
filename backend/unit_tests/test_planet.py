@@ -48,7 +48,7 @@ def test_planet_cannot_reach_world():
         return False
 
     assert not reaches_world()
-    assert graph["planet"] == {"hydroclimate.insolation"}
+    assert graph["planet"] == {"_generated_constants", "hydroclimate.insolation"}
     graph["hydroclimate.insolation"].add("world")
     assert reaches_world()
     graph["planet"] = {"world"}
