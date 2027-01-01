@@ -44,6 +44,9 @@ real model. They live at [mantle-bloom.com/lessons](https://mantle-bloom.com/les
 - **[Where is the water, and how long does it stay?](https://mantle-bloom.com/lessons/water)**
   — Work out how long water stays in the ocean, the air, rivers, lakes and
   ice, then see what a sunnier planet changes.
+- **[Where does water go in a watershed?](https://mantle-bloom.com/lessons/watershed)**
+  — Trace rain and snow downhill to a river outlet, sort the annual water
+  budget from stored water, and see what happens when rainfall doubles.
 
 ## Where to look
 

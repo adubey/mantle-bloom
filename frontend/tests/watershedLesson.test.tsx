@@ -1,0 +1,256 @@
+import "./domSetup";
+import assert from "node:assert/strict";
+import { afterEach, describe, it } from "node:test";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  BUDGET_TERMS,
+  TERM_ANSWER,
+  type WatershedBasin,
+  type WatershedBudget,
+  type WatershedLand,
+  coordToRowCol,
+  fracToCoord,
+  glacierOutcome,
+  roundPairToTotal,
+  roundedBudget,
+  rowColToSvg,
+  traceDrop,
+} from "../src/lessons/watershed/watershedModel";
+import type { WatershedApi } from "../src/lessons/watershed/useWatershed";
+import WatershedLesson from "../src/lessons/watershed/WatershedLesson";
+
+afterEach(cleanup);
+
+function makeBudget(rain: number, snow: number, evap: number, river: number, lakes: number, glacier: number): WatershedBudget {
+  return {
+    areaKm2: 70000,
+    rainKm3Yr: rain,
+    snowKm3Yr: snow,
+    precipKm3Yr: rain + snow,
+    evapKm3Yr: evap,
+    riverKm3Yr: river,
+    riverM3S: river * 31.68,
+    lakeKm3: lakes,
+    glacierWaterKm3: glacier,
+    residualRel: 1e-8,
+  };
+}
+
+function makeFixtureLand(): WatershedLand {
+  // 10x10 grid: every cell flows south (dir 6 = (-1, 0)) toward row 0.
+  const n = 10;
+  const flowDir = new Uint8Array(n * n);
+  for (let r = 0; r < n; r++) {
+    for (let c = 0; c < n; c++) {
+      flowDir[r * n + c] = r === 0 ? 8 : 6;
+    }
+  }
+  const makeBasin = (id: "icy" | "lakes" | "dry", row: number, col: number, lakes: number, g1: number, g2: number): WatershedBasin => ({
+    outlet: { row, col, eastKm: (col + 0.5) * 100, northKm: (row + 0.5) * 100, guidedId: id },
+    reason: null,
+    overlayUrl: "data:image/png;base64,iVBORw0KGgo=",
+    budgets: {
+      "50": makeBudget(50, 20, 17.5, 52.5, lakes, g1 * 0.4),
+      "100": makeBudget(100, 41.6, 42.9, 98.7, lakes, g1),
+      "150": makeBudget(150, 62, 64, 148, lakes, g2 * 0.7),
+      "200": makeBudget(200, 83.2, 85.8, 197.4, lakes, g2),
+    },
+  });
+  return {
+    n,
+    dxKm: 100,
+    rainStops: [50, 100, 150, 200],
+    maps: {
+      "50": "data:image/jpeg;base64,/9j/",
+      "100": "data:image/jpeg;base64,/9j/",
+      "150": "data:image/jpeg;base64,/9j/",
+      "200": "data:image/jpeg;base64,/9j/",
+    },
+    flowDir,
+    guidedOutlets: [
+      { id: "icy", row: 2, col: 2, eastKm: 250, northKm: 250, basin: makeBasin("icy", 2, 2, 3.1, 270, 679) },
+      { id: "lakes", row: 2, col: 7, eastKm: 750, northKm: 250, basin: makeBasin("lakes", 2, 7, 134.2, 91, 338) },
+      { id: "dry", row: 6, col: 1, eastKm: 150, northKm: 650, basin: makeBasin("dry", 6, 1, 0.9, 0, 0) },
+    ],
+  };
+}
+
+describe("watershedModel", () => {
+  it("traces drops downstream and distinguishes inside vs outside", () => {
+    const land = makeFixtureLand();
+    const inside = traceDrop(land.flowDir, land.n, 5, 2, 2, 2);
+    assert.equal(inside.reachesOutlet, true);
+    assert.deepEqual(inside.path.at(-1), [2, 2]);
+    const outside = traceDrop(land.flowDir, land.n, 5, 5, 2, 2);
+    assert.equal(outside.reachesOutlet, false);
+  });
+
+  it("maps north-up coordinates consistently between image fractions and grid rows", () => {
+    const [east, north] = fracToCoord(0.25, 0.75);
+    assert.equal(east, 250);
+    assert.equal(north, 250);
+    const [row, col] = coordToRowCol(250, 250, 10, 100);
+    assert.deepEqual([row, col], [2, 2]);
+    const [sx, sy] = rowColToSvg(2, 2, 10);
+    assert.equal(sx, 25);
+    assert.equal(sy, 75);
+  });
+
+  it("rounds both input and output pairs to sum exactly to the rounded total", () => {
+    const split = roundPairToTotal(141.6, 42.9, 98.8, 1);
+    assert.equal(split.total, 141.6);
+    assert.equal(Math.round((split.a + split.b) * 10) / 10, 141.6);
+    const r = roundedBudget(makeBudget(100.04, 41.58, 42.86, 98.76, 134.2, 91));
+    assert.equal(Math.round((r.rain + r.snow) * 10) / 10, r.precip);
+    assert.equal(Math.round((r.evap + r.river) * 10) / 10, r.precip);
+  });
+
+  it("reports glacier outcome for icy vs dry basins", () => {
+    assert.equal(glacierOutcome(makeBudget(100, 40, 35, 105, 3, 270), makeBudget(200, 80, 70, 210, 3, 679)), "more");
+    assert.equal(glacierOutcome(makeBudget(40, 0, 14, 26, 1, 0), makeBudget(80, 0, 28, 52, 1, 0)), "same");
+  });
+});
+
+describe("WatershedLesson", () => {
+  it("runs steps 1-5 with one land call, gates Next, locks guesses, and resets on outlet change", async () => {
+    let landCalls = 0;
+    let basinCalls = 0;
+    const api: WatershedApi = {
+      async land() {
+        landCalls++;
+        return makeFixtureLand();
+      },
+      async basin(eastKm, northKm) {
+        basinCalls++;
+        if (eastKm > 900) return { outlet: null, reason: "no_river", overlayUrl: null, budgets: null };
+        if (northKm > 900) return { outlet: null, reason: "ice", overlayUrl: null, budgets: null };
+        return {
+          outlet: { row: 3, col: 4, eastKm: 450, northKm: 350, guidedId: null },
+          reason: null,
+          overlayUrl: "data:image/png;base64,iVBORw0KGgo=",
+          budgets: {
+            "50": makeBudget(30, 0, 10.5, 19.5, 2, 0),
+            "100": makeBudget(60, 0, 21, 39, 2, 0),
+            "150": makeBudget(90, 0, 31.5, 58.5, 2, 0),
+            "200": makeBudget(120, 0, 42, 78, 2, 0),
+          },
+        };
+      },
+    };
+
+    render(<WatershedLesson api={api} />);
+    const startBtn = screen.getByRole("button", { name: "Start" });
+    assert.equal(startBtn.hasAttribute("disabled"), false);
+    fireEvent.click(startBtn);
+
+    await waitFor(() => screen.getByRole("radio", { name: /Icy river/ }));
+    assert.equal(landCalls, 1);
+    assert.equal(basinCalls, 0);
+
+    // Step 1 -> Step 2.
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    const next2 = screen.getByRole("button", { name: "Next" });
+    assert.equal(next2.hasAttribute("disabled"), true);
+    fireEvent.click(screen.getByRole("button", { name: "Drop one for me" }));
+    fireEvent.click(screen.getByRole("button", { name: "Drop one for me" }));
+    assert.equal(screen.getByRole("button", { name: "Next" }).hasAttribute("disabled"), false);
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+
+    // Step 3: sort every term.
+    assert.equal(screen.getByRole("button", { name: "Next" }).hasAttribute("disabled"), true);
+    const termLabels: Record<string, string> = {
+      rain: "Rain", snow: "Snow", evap: "Evaporation", river: "River outflow", lakes: "Lakes", glaciers: "Glaciers",
+    };
+    const bucketLabels: Record<string, string> = { in: "Comes in", out: "Goes out", stay: "Stays here" };
+    for (const term of BUDGET_TERMS) {
+      const row = screen.getByText(termLabels[term]).closest(".watershed-sort-row") as HTMLElement;
+      const btn = [...row.querySelectorAll("button")].find((b) => b.textContent === bucketLabels[TERM_ANSWER[term]]);
+      assert.ok(btn);
+      fireEvent.click(btn);
+    }
+    assert.equal(screen.getByRole("button", { name: "Next" }).hasAttribute("disabled"), false);
+    assert.ok(screen.getByText(/Annual flows/));
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+
+    // Step 4: make both guesses, move rain to 200%, confirm guesses lock.
+    fireEvent.click(screen.getByRole("button", { name: /River and evaporation double/ }));
+    fireEvent.click(screen.getByRole("button", { name: /More water in glaciers/ }));
+    const slider = screen.getByRole("slider");
+    fireEvent.change(slider, { target: { value: "200" } });
+    assert.ok(screen.getByText("Your guesses are saved for comparison."));
+    assert.equal(screen.getByRole("button", { name: /River and evaporation double/ }).hasAttribute("disabled"), true);
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+
+    // Step 5: result card shows glacier growth for Icy.
+    assert.ok(screen.getByText(/More snow built bigger glaciers/));
+    assert.equal(basinCalls, 0);
+
+    // Go back to Step 1 and switch to Dry; drops & guesses reset.
+    for (let i = 0; i < 4; i++) fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    fireEvent.click(screen.getByRole("radio", { name: /Dry lee-side/ }));
+    assert.ok(screen.getByText(/drops and guesses were cleared/));
+  });
+
+  it("handles Explore null reasons, retries, and Done ending", async () => {
+    let failOnce = true;
+    const api: WatershedApi = {
+      async land() {
+        return makeFixtureLand();
+      },
+      async basin(eastKm, northKm) {
+        if (eastKm > 900) return { outlet: null, reason: "no_river", overlayUrl: null, budgets: null };
+        if (northKm > 900) return { outlet: null, reason: "ice", overlayUrl: null, budgets: null };
+        if (failOnce) {
+          failOnce = false;
+          throw new Error("429");
+        }
+        return {
+          outlet: { row: 4, col: 4, eastKm: 450, northKm: 450, guidedId: null },
+          reason: null,
+          overlayUrl: "data:image/png;base64,iVBORw0KGgo=",
+          budgets: {
+            "50": makeBudget(30, 0, 10.5, 19.5, 2, 0),
+            "100": makeBudget(60, 0, 21, 39, 2, 0),
+            "150": makeBudget(90, 0, 31.5, 58.5, 2, 0),
+            "200": makeBudget(120, 0, 42, 78, 2, 0),
+          },
+        };
+      },
+    };
+
+    render(<WatershedLesson api={api} />);
+    fireEvent.click(screen.getByRole("button", { name: "Start" }));
+    await waitFor(() => screen.getByRole("radio", { name: /Icy river/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.click(screen.getByRole("button", { name: "Drop one for me" }));
+    fireEvent.click(screen.getByRole("button", { name: "Drop one for me" }));
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    const termLabels: Record<string, string> = {
+      rain: "Rain", snow: "Snow", evap: "Evaporation", river: "River outflow", lakes: "Lakes", glaciers: "Glaciers",
+    };
+    const bucketLabels: Record<string, string> = { in: "Comes in", out: "Goes out", stay: "Stays here" };
+    for (const term of BUDGET_TERMS) {
+      const row = screen.getByText(termLabels[term]).closest(".watershed-sort-row") as HTMLElement;
+      const btn = [...row.querySelectorAll("button")].find((b) => b.textContent === bucketLabels[TERM_ANSWER[term]]);
+      assert.ok(btn);
+      fireEvent.click(btn);
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.click(screen.getByRole("button", { name: /River and evaporation double/ }));
+    fireEvent.click(screen.getByRole("button", { name: /More water in glaciers/ }));
+    fireEvent.change(screen.getByRole("slider"), { target: { value: "200" } });
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+
+    // Step 6: Explore via keyboard cursor.
+    const map = screen.getByRole("application");
+    fireEvent.keyDown(map, { key: "Enter" });
+    await waitFor(() => screen.getByText(/Could not load that watershed/));
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => screen.getByText(/Watershed area: 70,000/));
+
+    // Done button ends the lesson.
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    assert.ok(screen.getByRole("button", { name: /Start again/i }));
+  });
+});

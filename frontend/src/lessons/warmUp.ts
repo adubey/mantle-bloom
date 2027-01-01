@@ -3,8 +3,8 @@
 
 // Calls `load` for each value in order, skipping the known ones. Stops at once when `stopped()` says the page or
 // the effect is gone, and at the first failure, which it returns (null when every value loaded or it was stopped).
-export async function warmInOrder(
-  values: readonly number[], stopped: () => boolean, isKnown: (value: number) => boolean, load: (value: number) => Promise<unknown>,
+export async function warmInOrder<T = number>(
+  values: readonly T[], stopped: () => boolean, isKnown: (value: T) => boolean, load: (value: T) => Promise<unknown>,
 ): Promise<{ error: unknown } | null> {
   for (const value of values) {
     if (stopped()) return null;

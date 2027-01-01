@@ -3,6 +3,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { API_BASE } from "../../api";
+import { decodeBytes } from "../bytes";
 import { t } from "../i18n";
 import type { GlacierRun } from "./glacierModel";
 
@@ -26,13 +27,6 @@ interface GlacierBody {
   crop_z_b64: string;
   crop_rain_b64: string;
   crop_ice_frames_b64: string[];
-}
-
-function decodeBytes(b64: string): Uint8Array {
-  const bin = atob(b64);
-  const bytes = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  return bytes;
 }
 
 // Typed-array views assume little-endian host byte order, matching the backend's `<f4`/`<u2` framing.
