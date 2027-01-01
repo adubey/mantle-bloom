@@ -66,6 +66,9 @@ jobs:
       - name: Import boundaries
         run: backend/.venv/bin/python bin/check_import_boundaries.py
 
+      - name: Generated constants
+        run: backend/.venv/bin/python bin/generate_constants.py --check
+
       - name: Unit tests (affected)
         env:
           EVENT: ${{ github.event_name }}

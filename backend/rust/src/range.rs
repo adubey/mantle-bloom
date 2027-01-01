@@ -19,7 +19,7 @@ const NEIGHBOURS: [(isize, isize); 8] = [
     (0, -1),
     (1, -1),
 ];
-const SECONDS_PER_YEAR: f64 = 3.156e7;
+use crate::generated_constants::SECONDS_PER_YEAR;
 /// Rise per cell across a filled depression, so flats still drain. It builds up over long
 /// flats, so it only ever steers routing; water depth uses the true spill level.
 const FILL_EPS_M: f64 = 1e-3;

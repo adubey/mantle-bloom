@@ -33,6 +33,7 @@ def _glen_prefactor(gravity_m_s2: float) -> float:
     return 0.4 * ICE_FLOW_A * rho_g * rho_g * rho_g
 MIN_GLACIER_ICE_M = 1.0
 MAX_SUBSTEP_YR = 5.0
+# 1D glacier solver substep cap (the 2D SIA solver in rust/src/range_glacier.rs uses 40_000).
 MAX_SUBSTEPS = 20_000
 
 # Flow directions as the Rust model numbers them: (row, column) offset to the receiver.

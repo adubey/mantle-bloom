@@ -1,10 +1,13 @@
 // The binary frame of the mountain-range view (backend/app/range_api.py, encode_frame) and
 // what the page derives from it. Pure, so the frontend tests cover it.
 
+import {
+  RANGE_DISCHARGE_CODES_PER_DECADE as DISCHARGE_CODES_PER_DECADE,
+  RANGE_ELEVATION_OFFSET_M as ELEVATION_OFFSET_M,
+  RANGE_ELEVATION_STEP_M as ELEVATION_STEP_M,
+} from "../generatedConstants";
+
 export const MAP_KM = 1000;
-const ELEVATION_OFFSET_M = -4000;
-const ELEVATION_STEP_M = 0.25;
-const DISCHARGE_CODES_PER_DECADE = 40;
 const HEADER_BYTES = 16;
 const OUTLET = 8;
 

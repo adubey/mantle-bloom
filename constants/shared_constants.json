@@ -1,0 +1,67 @@
+{
+  "_comment": "Canonical immutable cross-language constants (#1504). Edit this file and run `python3 bin/generate_constants.py`. Per-world RFC 0025 parameters live in backend/app/planet.py instead.",
+  "constants": {
+    "SECONDS_PER_DAY": {
+      "type": "f64",
+      "value": 86400.0,
+      "targets": ["py", "rs"],
+      "doc": "Seconds in one nominal 24-hour day."
+    },
+    "SECONDS_PER_YEAR": {
+      "type": "f64",
+      "value": 31557600.0,
+      "targets": ["py", "rs"],
+      "doc": "Seconds in one Julian year (365.25 * 86400)."
+    },
+    "EARTH_YEAR_DAYS": {
+      "type": "f64",
+      "value": 365.25,
+      "doc": "Nominal days in one Julian year."
+    },
+    "GRAVITATIONAL_CONSTANT_M3_KG_S2": {
+      "type": "f64",
+      "value": 6.6743e-11,
+      "doc": "Newtonian constant of gravitation (CODATA 2018)."
+    },
+    "EARTH_MASS_KG": {
+      "type": "f64",
+      "value": 5.9722e24,
+      "doc": "Earth mass in kilograms."
+    },
+    "BEHRMANN_STANDARD_PARALLEL_DEG": {
+      "type": "f64",
+      "value": 30.0,
+      "doc": "Standard parallel of the Behrmann cylindrical equal-area projection, in degrees."
+    },
+    "ECKERT4_C": {
+      "type": "f64",
+      "value": 0.4222382003157712,
+      "doc": "Eckert IV scale factor: 2 / sqrt(pi * (4 + pi))."
+    },
+    "ECKERT4_RHS_SCALE": {
+      "type": "f64",
+      "value": 3.5707963267948966,
+      "doc": "Eckert IV right-hand-side factor: 2 + pi / 2."
+    },
+    "GLOBE_MESH_MAGIC": {
+      "type": "str",
+      "value": "MBGL",
+      "doc": "4-byte magic prefix for GET /worlds/{world_id}/globe binary payloads."
+    },
+    "RANGE_ELEVATION_OFFSET_M": {
+      "type": "f64",
+      "value": -4000.0,
+      "doc": "Base elevation offset (m) for quantized /range binary frames."
+    },
+    "RANGE_ELEVATION_STEP_M": {
+      "type": "f64",
+      "value": 0.25,
+      "doc": "Quantization step (m) for /range binary frame elevations."
+    },
+    "RANGE_DISCHARGE_CODES_PER_DECADE": {
+      "type": "f64",
+      "value": 40.0,
+      "doc": "Log-scale quantization resolution for /range binary frame river discharge."
+    }
+  }
+}

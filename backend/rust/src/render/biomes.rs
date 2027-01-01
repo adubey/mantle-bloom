@@ -3,26 +3,27 @@ use std::collections::HashMap;
 
 use rayon::prelude::*;
 
+use crate::generated_constants::SECONDS_PER_YEAR;
+
 pub const PLANET_RADIUS_KM: f64 = 6371.0;
 pub const CONTINENTALITY_SATURATION_RAD: f64 = 12.0 * std::f64::consts::PI / 180.0;
 pub const SHELF_RANGE_RAD: f64 = 2.0 * std::f64::consts::PI / 180.0;
-const EARTH_RADIUS_KM: f64 = 6371.0;
 
 #[inline]
 fn pelagic_shelf_range_rad(planet_radius_km: f64) -> f64 {
-    if (planet_radius_km - EARTH_RADIUS_KM).abs() <= 1e-9 {
+    if (planet_radius_km - PLANET_RADIUS_KM).abs() <= 1e-9 {
         SHELF_RANGE_RAD
     } else {
-        SHELF_RANGE_RAD * (EARTH_RADIUS_KM / planet_radius_km.max(1e-9))
+        SHELF_RANGE_RAD * (PLANET_RADIUS_KM / planet_radius_km.max(1e-9))
     }
 }
 
 #[inline]
 fn pelagic_shelf_blend_rad(planet_radius_km: f64) -> f64 {
-    if (planet_radius_km - EARTH_RADIUS_KM).abs() <= 1e-9 {
+    if (planet_radius_km - PLANET_RADIUS_KM).abs() <= 1e-9 {
         SOFT_SHELF_DIST_BLEND_RAD
     } else {
-        SOFT_SHELF_DIST_BLEND_RAD * (EARTH_RADIUS_KM / planet_radius_km.max(1e-9))
+        SOFT_SHELF_DIST_BLEND_RAD * (PLANET_RADIUS_KM / planet_radius_km.max(1e-9))
     }
 }
 
@@ -1158,7 +1159,6 @@ const RHO_ICE: f64 = 917.0;
 const RHO_WATER: f64 = 1000.0;
 const ICE_THERMAL_CONDUCTIVITY_W_M_K: f64 = 2.1;
 const ICE_LATENT_HEAT_J_KG: f64 = 334_000.0;
-const SECONDS_PER_YEAR: f64 = 3.15576e7;
 const W_M2_TO_M_ICE_PER_YR: f64 = SECONDS_PER_YEAR / (RHO_ICE * ICE_LATENT_HEAT_J_KG);
 const DDF_ICE_MM_WATER_PER_DAY_K: f64 = 8.0;
 

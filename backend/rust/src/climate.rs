@@ -1,6 +1,8 @@
 use numpy::{PyArray1, PyReadonlyArray1, PyReadwriteArray1};
 use pyo3::prelude::*;
 
+pub use crate::generated_constants::SECONDS_PER_YEAR;
+
 pub const RHO_WATER: f64 = 1000.0;
 pub const RHO_ICE: f64 = 917.0;
 pub const RHO_LITHOSPHERE_MANTLE: f64 = 3300.0;
@@ -19,7 +21,6 @@ pub const ICE_THERMAL_CONDUCTIVITY_W_M_K: f64 = 2.1;
 pub const ICE_PRESSURE_MELT_C_PER_M: f64 = 8.7e-4;
 
 pub const ICE_LATENT_HEAT_J_KG: f64 = 334_000.0;
-pub const SECONDS_PER_YEAR: f64 = 3.15576e7;
 pub const W_M2_TO_M_ICE_PER_YR: f64 = SECONDS_PER_YEAR / (RHO_ICE * ICE_LATENT_HEAT_J_KG);
 
 pub const DDF_SNOW_MM_WATER_PER_DAY_K: f64 = 4.0;

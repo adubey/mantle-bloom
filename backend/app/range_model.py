@@ -37,8 +37,8 @@ BASE_ELEVATION_M = 200.0
 DIVIDE_ELEVATION_M = 600.0
 # Share of rainfall that reaches rivers rather than evaporating.
 RUNOFF_COEFFICIENT = 0.65
-# Matches SECONDS_PER_YEAR in rust/src/range.rs so discharge converts to m^3/yr identically.
-SECONDS_PER_YEAR = 3.156e7
+# Shared with rust/src/range.rs via constants/shared_constants.json (#1504).
+from ._generated_constants import SECONDS_PER_YEAR as SECONDS_PER_YEAR
 # Flow directions as the Rust model numbers them: (row, column) offset to the receiver.
 FLOW_OFFSETS: tuple[tuple[int, int], ...] = (
     (0, 1), (1, 1), (1, 0), (1, -1), (0, -1), (-1, -1), (-1, 0), (-1, 1),

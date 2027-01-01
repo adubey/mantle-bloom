@@ -3,9 +3,10 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use rayon::prelude::*;
 
+use crate::generated_constants::BEHRMANN_STANDARD_PARALLEL_DEG;
 use crate::render::raster::CELL_OVERLAP_FACTOR;
 
-pub const BEHRMANN_STANDARD_PARALLEL: f64 = 30.0 * PI / 180.0;
+pub const BEHRMANN_STANDARD_PARALLEL: f64 = BEHRMANN_STANDARD_PARALLEL_DEG * PI / 180.0;
 const ECKERT4_NEWTON_MAX_ITERS: usize = 12;
 const ECKERT4_NEWTON_TOL: f64 = 1e-14;
 
