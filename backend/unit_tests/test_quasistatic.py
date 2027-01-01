@@ -143,3 +143,39 @@ def test_contact_solver_includes_fixed_plate_closing_rate_offset():
     assert result.contact_force_n_per_m[0] == 0.5
     np.testing.assert_allclose(result.omega, [-0.5], atol=1e-12)
     np.testing.assert_allclose(result.closing_rate, [0.0], atol=1e-12)
+
+
+def test_solve_is_invariant_to_uniform_si_magnitude_scaling():
+    base_drag = np.array([[1.0, 0.0], [0.0, 1e-6]])
+    base_torque = np.array([2.0, -3.0e-6])
+    contact_torque = np.array([[-1.0], [1.0e-6]])
+    closing_map = np.array([[1.0, -1.0]])
+    capacity = np.array([10.0])
+
+    unit = solve_quasistatic_contacts(base_drag, base_torque, contact_torque, closing_map, capacity)
+    scale = 1e34
+    scaled = solve_quasistatic_contacts(
+        base_drag * scale,
+        base_torque * scale,
+        contact_torque * scale,
+        closing_map,
+        capacity,
+    )
+
+    assert unit.converged and scaled.converged
+    np.testing.assert_allclose(scaled.omega, unit.omega, rtol=1e-12, atol=1e-12)
+    np.testing.assert_allclose(scaled.contact_force_n_per_m, unit.contact_force_n_per_m, rtol=1e-12, atol=1e-12)
+    np.testing.assert_allclose(scaled.closing_rate, unit.closing_rate, atol=1e-12)
+    np.testing.assert_allclose(scaled.residual_torque_nm / scale, unit.residual_torque_nm, atol=1e-12)
+
+
+def test_zero_drag_matrix_with_contacts_returns_zero_rate():
+    torque = np.array([1.0, -1.0])
+    contact_torque = np.array([[-1.0], [1.0]])
+    closing_map = np.array([[1.0, -1.0]])
+    result = solve_quasistatic_contacts(np.zeros((2, 2)), torque, contact_torque, closing_map, np.array([5.0]))
+
+    assert result.converged
+    np.testing.assert_array_equal(result.omega, np.zeros(2))
+    np.testing.assert_array_equal(result.contact_force_n_per_m, np.zeros(1))
+    np.testing.assert_array_equal(result.residual_torque_nm, -torque)

@@ -66,6 +66,20 @@ def contact_force_at_capacity(force: np.ndarray, capacity: np.ndarray) -> np.nda
     return force >= capacity - tolerance
 
 
+def _solve_least_squares(matrix: np.ndarray, rhs: np.ndarray) -> np.ndarray:
+    """Solve ``matrix @ x = rhs`` in least squares after uniform magnitude scaling.
+
+    SI rotational drag matrices sit near 1e34 N·m·yr/rad with tiny-fragment eigenvalues
+    near 1e28; unscaled LAPACK divide-and-conquer SVD (``dgelsd``) can fail to converge
+    on finite systems at that magnitude (#1500). Scaling both sides by ``max(|matrix|)``
+    leaves the mathematical minimum-norm solution and rank cutoff unchanged.
+    """
+    scale = float(np.max(np.abs(matrix))) if matrix.size else 0.0
+    if scale == 0.0:
+        return np.zeros((matrix.shape[1],) + rhs.shape[1:], dtype=float)
+    return np.linalg.lstsq(matrix / scale, rhs / scale, rcond=None)[0]
+
+
 def solve_quasistatic_contacts(
     drag_matrix: np.ndarray,
     driving_torque_nm: np.ndarray,
@@ -117,7 +131,7 @@ def solve_quasistatic_contacts(
             raise ValueError("contact maps must be finite and capacities nonnegative")
 
     if not len(capacity):
-        omega = np.linalg.lstsq(matrix, torque, rcond=None)[0]
+        omega = _solve_least_squares(matrix, torque)
         residual = matrix @ omega - torque
         return ContactSolveResult(omega, capacity, np.zeros(0), residual, True, 0)
 
@@ -131,8 +145,8 @@ def solve_quasistatic_contacts(
 
     # A single response factorization keeps every projected contact update on the same
     # pre-step drag system. Least squares also gives the prescribed zero-rate free mode.
-    response = np.linalg.lstsq(matrix, contact_map, rcond=None)[0]
-    free_omega = np.linalg.lstsq(matrix, torque, rcond=None)[0]
+    response = _solve_least_squares(matrix, contact_map)
+    free_omega = _solve_least_squares(matrix, torque)
     compliance = closure_map @ response
     omega = free_omega.copy()
     force = np.zeros(len(capacity), dtype=float)
