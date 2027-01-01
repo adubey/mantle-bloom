@@ -1070,6 +1070,47 @@ def test_potential_energy_ridge_push_does_not_depend_on_the_compensation_depth()
     np.testing.assert_allclose(shallow, deep, rtol=1e-9)
 
 
+def test_potential_energy_ridge_push_skips_continental_divergent_nodes():
+    from types import SimpleNamespace
+    from app.elevation_lines import CRUST_TYPE_CONTINENTAL, CRUST_TYPE_OCEANIC
+
+    pts = np.array([[1.0, 0.0, 0.0], [1.0, 0.0, 0.0]])
+    direction = np.array([[0.0, 1.0, 0.0], [0.0, 1.0, 0.0]])
+    hc = np.array([11_000.0, 84_000.0])
+    hm = np.array([8_000.0, 34_000.0])
+    codes = np.array([CRUST_TYPE_OCEANIC, CRUST_TYPE_CONTINENTAL], dtype=np.int8)
+    mask = np.array([True, True])
+    spacing = 0.02
+    plate = SimpleNamespace(
+        crust_type="oceanic",
+        planet_radius_m=lithosphere.PLANET_RADIUS_M,
+        surface_gravity_m_s2=lithosphere.GRAVITY_M_S2,
+    )
+
+    pe_inputs = torque.BoundaryForceInputs(
+        own_points=pts, own_hc=hc, own_hm=hm, own_crust_type_codes=codes,
+        dist_to_neighbor=np.array([0.01, 0.01]), direction_to_neighbor=direction,
+        neighbor_is_oceanic=np.array([True, True]), neighbor_omega=np.zeros((2, 3)),
+        forms=_forms(ridge_push="potential_energy"),
+    )
+    pe_force = torque.ridge_push_force_vectors_n(plate, pe_inputs, mask, spacing)
+    ds = spacing * lithosphere.PLANET_RADIUS_M
+    expected_ocean = float(torque.ridge_push_potential_energy_n_per_m(
+        hc[:1], hm[:1], lithosphere.RHO_OCEANIC_CRUST, lithosphere.REFERENCE_HM_OCEANIC_M,
+    )[0]) * ds
+    np.testing.assert_allclose(np.linalg.norm(pe_force[0]), expected_ocean, rtol=1e-12)
+    np.testing.assert_array_equal(pe_force[1], np.zeros(3))
+
+    wl_inputs = torque.BoundaryForceInputs(
+        own_points=pts, own_hc=hc, own_hm=hm, own_crust_type_codes=codes,
+        dist_to_neighbor=np.array([0.01, 0.01]), direction_to_neighbor=direction,
+        neighbor_is_oceanic=np.array([True, True]), neighbor_omega=np.zeros((2, 3)),
+        forms=_forms(ridge_push="water_load"),
+    )
+    wl_force = torque.ridge_push_force_vectors_n(plate, wl_inputs, mask, spacing)
+    assert np.linalg.norm(wl_force[1]) > 0.0
+
+
 def test_trench_normal_slab_drag_resists_only_motion_toward_the_trench():
     # B.2 (RFC 0021): zero torque for trench-parallel motion, the isotropic torque for trench-normal motion, and the
     # same with a neighbour direction that isn't tangent to the sphere.
