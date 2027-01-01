@@ -3,10 +3,10 @@
 ## Method
 
 `bin/debug/measure_landslide_steps.py SAVE --kyr K --span-kyr S`, plate movement off and lake
-capture on (the #304 controls), one run at a time. "Before" is main (2811a736) plus the budget
-keys this branch adds; "after" is this branch. Volumes are million km³. Substrate is gross
-removal less loose cover. Net oceanic is continental debris deposited on oceanic hosts less
-what failed there.
+capture on (the #304 controls), one run at a time. "Before" is main at f631d80a or later (with
+#1490, which splits steps over 200 kyr into several solves) plus the budget keys this branch
+adds; "after" is this branch. Volumes are million km³. Substrate is gross removal less loose
+cover. Net oceanic is continental debris deposited on oceanic hosts less what failed there.
 
 Saves: `mantle-bloom-seed635056485-452800000y.bloom` (sha256 57860411db4e…) and
 `mantle-bloom-seed910211954-220200000y.bloom` (sha256 8a51374c6b95…).
@@ -15,39 +15,39 @@ Saves: `mantle-bloom-seed635056485-452800000y.bloom` (sha256 57860411db4e…) an
 
 | Step (kyr) | Continental | Gross | Loose cover | Substrate | Net oceanic |
 |---:|---:|---:|---:|---:|---:|
-| 1000 | 19.33 → 44.22 | 22.83 → 51.29 | 0.00 → 0.00 | 22.83 → 51.29 | 16.08 → 38.17 |
-| 500 | 26.64 → 49.93 | 31.35 → 57.99 | 1.99 → 4.95 | 29.36 → 53.04 | 21.64 → 37.10 |
-| 200 | 36.61 → 58.71 | 43.11 → 69.24 | 5.60 → 16.78 | 37.51 → 52.46 | 29.08 → 38.97 |
-| 100 | 42.44 → 62.83 | 50.04 → 74.53 | 7.65 → 23.41 | 42.39 → 51.12 | 32.31 → 37.13 |
-| 50 | 46.04 → 61.59 | 54.67 → 72.60 | 8.99 → 23.41 | 45.68 → 49.19 | 35.14 → 36.79 |
-| 20 | 49.79 → 58.72 | 60.17 → 70.21 | 10.55 → 19.23 | 49.62 → 50.98 | 38.86 → 38.95 |
-| 10 | 53.37 → 57.40 | 64.39 → 68.77 | 11.89 → 15.71 | 52.50 → 53.06 | 42.09 → 42.00 |
+| 1000 | 32.31 → 46.05 | 37.77 → 52.74 | 3.02 → 8.35 | 34.74 → 44.39 | 26.57 → 32.57 |
+| 500 | 34.92 → 48.91 | 40.86 → 56.17 | 3.50 → 9.38 | 37.36 → 46.80 | 28.71 → 34.70 |
+| 200 | 34.69 → 53.25 | 40.86 → 62.49 | 3.31 → 11.40 | 37.54 → 51.09 | 28.17 → 36.15 |
+| 100 | 40.50 → 53.68 | 48.05 → 62.51 | 5.04 → 13.08 | 43.01 → 49.43 | 32.62 → 36.31 |
+| 50 | 44.78 → 53.78 | 53.38 → 62.65 | 6.43 → 12.81 | 46.95 → 49.84 | 36.49 → 37.42 |
+| 20 | 47.82 → 51.16 | 57.33 → 61.15 | 7.33 → 10.52 | 50.01 → 50.62 | 39.46 → 38.71 |
+| 10 | 50.18 → 52.37 | 60.75 → 62.95 | 7.92 → 9.29 | 52.83 → 53.66 | 41.55 → 41.24 |
 
-Against the 10 kyr run, one 1 Myr step removed 64% less continental rock before and 23% less
-after. Substrate removal went from 57% less to 3% less, and lies within 7% of the 10 kyr value
-at every step length. The remaining spread is loose cover: debris dropped in an earlier step
-is five times as erodible and slides again, which a single long step does not follow. 50 and
-100 kyr steps now exceed the 10 kyr total by 7% and 9%.
+Against the 10 kyr run, one 1 Myr step removed 36% less continental rock before and 12% less
+after. From 200 kyr down, every step length is now within 3% of the 10 kyr value (31% before
+at 200 kyr). At 500 kyr it is 7% less (30% before). Substrate at 1 Myr goes from 34% less to
+17% less.
 
 ## Matched opening 100 kyr, continental
 
 | Save | Step (kyr) | Before | After |
 |---|---:|---:|---:|
-| 635056485 | 100 | 6.43 | 13.51 |
-| 635056485 | 50 | 9.35 | 12.66 |
-| 635056485 | 20 | 12.06 | 12.19 |
-| 635056485 | 10 | 12.48 | 12.34 |
-| 910211954 | 100 | 8.15 | 14.48 |
-| 910211954 | 10 | 18.50 | 21.98 |
+| 635056485 | 100 | 6.47 | 13.44 |
+| 635056485 | 50 | 9.38 | 12.55 |
+| 635056485 | 20 | 12.06 | 12.10 |
+| 635056485 | 10 | 12.47 | 12.34 |
+| 910211954 | 100 | 8.28 | 14.46 |
+| 910211954 | 10 | 18.14 | 21.11 |
 
-**Residual on seed 910211954:** one 100 kyr step removes 34% less continental rock than ten
-10 kyr steps (56% before). Substrate alone is 12% less (44% before): 8.12 against 9.18, from
-4.99 against 8.94.
+**Residual on seed 910211954:** one 100 kyr step removes 32% less continental rock than ten
+10 kyr steps (54% before). Substrate alone is 12% less (43% before): 8.06 against 9.21, from
+5.06 against 8.94. Debris dropped in one short step is five times as erodible and slides again,
+which a single long solve does not follow.
 
 ## The default step also changes
 
-At 10 kyr, 1 Myr continental removal on 635056485 rises 8%, and the opening 100 kyr on
-910211954 rises 19%. The old limit compared metres of column with metres of surface drop. A
+At 10 kyr, 1 Myr continental removal on 635056485 rises 4%, and the opening 100 kyr on
+910211954 rises 16%. The old limit compared metres of column with metres of surface drop. A
 column metre lowers the surface only about 0.17 m, so the new limit lets a steep slope shed
 more column before it reaches its receiver.
 
@@ -55,15 +55,17 @@ more column before it reaches its receiver.
 
 | Step (kyr) | Seconds | Peak RSS (MB) |
 |---:|---:|---:|
-| 1000 | 47 → 57 | 1160 → 1372 |
-| 500 | 52 → 54 | 1142 → 1274 |
-| 200 | 69 → 68 | 1313 → 1334 |
-| 100 | 95 → 119 | 1330 → 1189 |
-| 50 | 156 → 144 | 1229 → 1282 |
-| 20 | 260 → 245 | 1671 → 1553 |
-| 10 | 362 → 372 | 1650 → 1404 |
+| 1000 | 74 → 80 | 1665 → 1519 |
+| 500 | 83 → 81 | 1351 → 1406 |
+| 200 | 82 → 80 | 1504 → 1668 |
+| 100 | 101 → 95 | 1612 → 1720 |
+| 50 | 135 → 143 | 1725 → 1701 |
+| 20 | 228 → 231 | 1715 → 1668 |
+| 10 | 336 → 340 | 1676 → 1675 |
 
-Other agents' runs shared the machine, so differences of this size are noise.
+On seed 910211954 peak memory rose from 1312 to 1467 MB (100 kyr step) and from 1391 to
+1704 MB (10 kyr). Earlier runs of the same pair gave 861/851 and 1282/1188 MB, so single
+readings vary by this much. Other agents' runs shared the machine.
 
 ## Synthetic cases
 
