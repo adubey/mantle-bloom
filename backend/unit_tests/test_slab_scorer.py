@@ -6,9 +6,11 @@ from __future__ import annotations
 
 import copy
 import json
+import math
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -706,3 +708,37 @@ def test_a1m_closing_pull_mode_strictly_one_sided_on_ocean_ocean(tmp_path: Path)
     args.fn(args)
     loaded = json.loads(out_json.read_text())
     assert loaded["pooled_unit_rms_rad_per_yr"] > 1e15
+
+
+def test_established_slab_age_counts_only_fresh_attached_slabs_past_150km():
+    def front(onset_myr, c_km, length_m, **over):
+        values = dict(
+            inactive_since_years=float("nan"), attached_side=2, plate_ids=(1, 2), length_m=length_m,
+            onset_a_years=float("nan"), onset_b_years=onset_myr * 1e6, initial_slab_a=False, initial_slab_b=False,
+        )
+        values.update(over)
+        return SimpleNamespace(side_c=lambda plate_id: c_km * 1e3 if plate_id == 2 else 0.0, **values)
+
+    world = SimpleNamespace(elapsed_years=100e6, contact_fronts=[
+        front(60.0, 150.0, 1.0e6),  # 40 Myr, exactly at the threshold
+        front(50.0, 400.0, 3.0e6),  # 50 Myr, carries the weighted median
+        front(95.0, 149.0, 4.0e6),  # too little consumed
+        front(1.0, 900.0, 9.0e6, initial_slab_b=True),  # seeded
+        front(1.0, 900.0, 9.0e6, inactive_since_years=99e6),
+        front(1.0, 900.0, 9.0e6, attached_side=-1),
+    ])
+    row = scorer.established_slab_ages(world)
+    assert row["established_slab_age_median_myr"] == pytest.approx(50.0)
+    assert row["established_slab_age_fail_closed"] is False
+    assert row["established_slab_length_share"] == pytest.approx(0.5)
+    assert row["fresh_attached_slab_age_median_myr"] == pytest.approx(5.0)
+
+    world.contact_fronts = [front(95.0, 149.0, 4.0e6)]
+    empty = scorer.established_slab_ages(world)
+    assert empty["established_slab_age_fail_closed"] is True
+    assert math.isnan(empty["established_slab_age_median_myr"])
+    rows = [{"myr": 100.0, **row}, {"myr": 100.0, **empty}]
+    agg = scorer._aggregate_sample_rows(rows)
+    assert agg["established_slab_age_fail_closed_count"] == 1
+    assert agg["established_slab_age_median_myr"] == pytest.approx(50.0)
+
