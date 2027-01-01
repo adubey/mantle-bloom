@@ -541,3 +541,43 @@ def test_tidal_min_depth_moves_the_eligibility_threshold():
         assert np.all(solver.get_tidal_eligible_mask() == eligible)
     with pytest.raises(ValueError):
         _exchange_solver(mesh, _exchange_params(tidal_min_depth_m=-1.0))
+
+
+def test_curved_face_wind_eliminates_polar_seam_upwelling_dipole():
+    """Curved-arc projection removes the midpoint-average seam dipole on solid-body wind (#1097)."""
+    nside = 16
+    wet = np.ones(12 * nside * nside, dtype=bool)
+    mesh = ocean.build_ocean_mesh(nside, wet, default_depth_m=4000.0)
+    u_e = 5.0 * np.cos(mesh.lat_rad)
+    u_n = np.zeros_like(u_e)
+    sst_eq = 28.0 * np.cos(mesh.lat_rad) ** 2
+    params = ocean.CLIMATE_OCEAN_PARAMS
+
+    solver = ocean.create_ocean_solver(mesh, params)
+    tau_n, u_n_ek = ocean.project_curved_face_wind(
+        mesh, u_e, u_n, omega_rad_s=ocean.DEFAULT_OCEAN_OMEGA_RAD_S, params=params,
+    )
+    solver.set_wind_faces(tau_n, u_n_ek)
+    solver.set_sst_eq(sst_eq)
+    solver.set_sst(sst_eq)
+    solver.step(1, 1.0)
+    state = ocean.read_state(solver)
+
+    ring = np.abs(np.degrees(mesh.lat_rad) - 48.14) < 0.2
+    upw_span = float(state.upwelling_m_s[ring].max() - state.upwelling_m_s[ring].min())
+    assert upw_span < 1e-8
+    assert float(np.max(np.abs(state.divergence_s[ring]))) < 1e-13
+
+
+def test_set_wind_faces_validates_lengths_and_finiteness():
+    mesh = _exchange_mesh()
+    solver = ocean.create_ocean_solver(mesh, ocean.DEFAULT_OCEAN_PARAMS)
+    ok = np.zeros(mesh.n_faces, dtype=np.float64)
+    with pytest.raises(ValueError, match="length"):
+        solver.set_wind_faces(ok[:-1], ok)
+    bad = ok.copy()
+    bad[0] = np.nan
+    with pytest.raises(ValueError, match="finite"):
+        solver.set_wind_faces(bad, ok)
+    with pytest.raises(ValueError, match="finite"):
+        solver.set_wind_faces(ok, bad)

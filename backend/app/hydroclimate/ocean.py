@@ -98,6 +98,7 @@ class OceanMesh:
     normal_xyz: np.ndarray         # (n_faces, 3)
     midpoint_xyz: np.ndarray       # (n_faces, 3)
     n_land_edges_dropped: int
+    wet_face_indices: np.ndarray | None = None  # (n_faces,) global HEALPix face indices
 
     @property
     def n_wet(self) -> int:
@@ -136,8 +137,73 @@ def _cached_faces(nside: int, planet_radius_m: float) -> healpix_faces.HealpixFa
 
 
 @lru_cache(maxsize=6)
-def _cached_grid(nside: int) -> healpix_grid.HealpixGrid:
-    return healpix_grid.build(nside)
+def _cached_grid(nside: int, planet_radius_m: float = healpix_grid.PLANET_RADIUS_M) -> healpix_grid.HealpixGrid:
+    return healpix_grid.build(nside, planet_radius_m=planet_radius_m)
+
+
+@lru_cache(maxsize=6)
+def _cached_curved_wind(nside: int, planet_radius_m: float):
+    """Curved-arc quadratic face-wind projector on the full HEALPix grid (#1097).
+
+    Eliminates the polar-cap meridian seam dipole caused by midpoint-averaging cell vectors
+    across skewed HEALPix face boundaries.
+    """
+    from .lfpm_transport import curved_wind
+
+    grid = _cached_grid(nside, planet_radius_m)
+    faces = _cached_faces(nside, planet_radius_m)
+    lon = np.asarray(grid.lon_rad, dtype=np.float64)
+    lat = np.asarray(grid.lat_rad, dtype=np.float64)
+    east = np.stack((-np.sin(lon), np.cos(lon), np.zeros_like(lon)), axis=-1)
+    north = np.stack((-np.sin(lat) * np.cos(lon), -np.sin(lat) * np.sin(lon), np.cos(lat)), axis=-1)
+    return curved_wind(grid, faces, east, north)
+
+
+def project_curved_face_wind(
+    mesh: OceanMesh,
+    global_wind_east: np.ndarray,
+    global_wind_north: np.ndarray,
+    *,
+    omega_rad_s: float = DEFAULT_OCEAN_OMEGA_RAD_S,
+    params: OceanParams = DEFAULT_OCEAN_PARAMS,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Project global 10 m winds onto wet-wet ocean faces via curved-arc quadrature (#1097).
+
+    Returns `(tau_n, u_n_ekman)` in `(Pa, m/s)` matching `OceanSolver.set_wind_cells`'s bulk
+    drag and Ekman rotation laws while preserving exact spherical divergence closure across
+    polar-cap HEALPix face boundaries.
+    """
+    grid = _cached_grid(mesh.nside, float(mesh.planet_radius_m))
+    faces = _cached_faces(mesh.nside, float(mesh.planet_radius_m))
+    projector = _cached_curved_wind(mesh.nside, float(mesh.planet_radius_m))
+    we = np.asarray(global_wind_east, dtype=np.float64)
+    wn = np.asarray(global_wind_north, dtype=np.float64)
+    if we.shape != (grid.npix,) or wn.shape != (grid.npix,):
+        raise ValueError(f"global wind must have shape ({grid.npix},), got {we.shape}")
+
+    coeff = params.rho_air_kg_m3 * params.drag_coeff_air
+    speed = np.hypot(we, wn)
+    tx = coeff * speed * we
+    ty = coeff * speed * wn
+    # `curved_wind.apply` returns `integral(v . n ds) / pixel_area_m2` [units: 1/s * v];
+    # multiplying by `pixel_area_m2 / length_m` recovers the exact arc-averaged normal value.
+    scale = grid.pixel_area_m2 / faces.length_m
+    idx = mesh.wet_face_indices
+    if idx is None:
+        raise ValueError("OceanMesh.wet_face_indices is required for curved face wind projection")
+    tau_n = (projector.apply(tx, ty) * scale)[idx]
+
+    ek_c = params.ekman_surface_coeff
+    if ek_c != 0.0:
+        f_global = 2.0 * float(omega_rad_s) * np.sin(np.asarray(grid.lat_rad, dtype=np.float64))
+        angle = np.tanh(f_global / 2.0e-5) * (np.pi / 4.0)
+        sin_a, cos_a = np.sin(angle), np.cos(angle)
+        re = we * cos_a + wn * sin_a
+        rn = -we * sin_a + wn * cos_a
+        u_n_ekman = ek_c * (projector.apply(re, rn) * scale)[idx]
+    else:
+        u_n_ekman = np.zeros(idx.shape[0], dtype=np.float64)
+    return np.ascontiguousarray(tau_n, dtype=np.float64), np.ascontiguousarray(u_n_ekman, dtype=np.float64)
 
 
 def build_ocean_mesh(
@@ -150,7 +216,7 @@ def build_ocean_mesh(
     default_depth_m: float = 4000.0,
 ) -> OceanMesh:
     """Build the compact wet-wet HEALPix finite-volume mesh for the Rust ocean solver."""
-    grid = _cached_grid(nside)
+    grid = _cached_grid(nside, float(planet_radius_m))
     faces = _cached_faces(nside, float(planet_radius_m))
     ocean_mask = np.asarray(is_ocean, dtype=bool)
     if ocean_mask.shape != (grid.npix,):
@@ -193,6 +259,7 @@ def build_ocean_mesh(
 
     ci = wet_of_global[faces.cell_i[keep]]
     cj = wet_of_global[faces.cell_j[keep]]
+    wet_face_indices = np.flatnonzero(keep).astype(np.int64)
 
     return OceanMesh(
         nside=nside,
@@ -213,6 +280,7 @@ def build_ocean_mesh(
         normal_xyz=np.ascontiguousarray(faces.normal_xyz[keep], dtype=np.float64),
         midpoint_xyz=np.ascontiguousarray(faces.midpoint_xyz[keep], dtype=np.float64),
         n_land_edges_dropped=n_land_dropped,
+        wet_face_indices=wet_face_indices,
     )
 
 
@@ -309,14 +377,23 @@ def solve_ocean_spinup(
     initial_u_n: np.ndarray | None = None,
     deep_temp_c: np.ndarray | None = None,
     include_surface_velocity: bool = True,
+    global_wind_east: np.ndarray | None = None,
+    global_wind_north: np.ndarray | None = None,
+    omega_rad_s: float = DEFAULT_OCEAN_OMEGA_RAD_S,
 ) -> OceanState:
     """Integrate the Rust ocean solver under steady wind and equilibrium SST, from rest unless an
     initial state is given."""
     solver = create_ocean_solver(mesh, params)
-    solver.set_wind_cells(
-        np.ascontiguousarray(wind_east, dtype=np.float64),
-        np.ascontiguousarray(wind_north, dtype=np.float64),
-    )
+    if global_wind_east is not None and global_wind_north is not None and mesh.wet_face_indices is not None:
+        tau_n, u_n_ekman = project_curved_face_wind(
+            mesh, global_wind_east, global_wind_north, omega_rad_s=omega_rad_s, params=params,
+        )
+        solver.set_wind_faces(tau_n, u_n_ekman)
+    else:
+        solver.set_wind_cells(
+            np.ascontiguousarray(wind_east, dtype=np.float64),
+            np.ascontiguousarray(wind_north, dtype=np.float64),
+        )
     eq = np.ascontiguousarray(sst_eq_c, dtype=np.float64)
     solver.set_sst_eq(eq)
     if deep_temp_c is not None:

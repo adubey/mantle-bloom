@@ -602,6 +602,26 @@ impl OceanSolver {
         Ok(())
     }
 
+    /// Set pre-projected face-normal wind stress `tau_n` [Pa] and surface Ekman velocity
+    /// `u_n_ekman` [m/s], e.g. from curved HEALPix arc quadrature (#1097).
+    fn set_wind_faces(
+        &mut self,
+        tau_n: PyReadonlyArray1<'_, f64>,
+        u_n_ekman: PyReadonlyArray1<'_, f64>,
+    ) -> PyResult<()> {
+        let t = tau_n.as_slice()?;
+        let ek = u_n_ekman.as_slice()?;
+        if t.len() != self.n_faces || ek.len() != self.n_faces {
+            return Err(PyValueError::new_err("face wind array length mismatch"));
+        }
+        if !t.iter().chain(ek.iter()).all(|x| x.is_finite()) {
+            return Err(PyValueError::new_err("face wind arrays contain non-finite values"));
+        }
+        self.tau_n.copy_from_slice(t);
+        self.u_n_ekman.copy_from_slice(ek);
+        Ok(())
+    }
+
     /// Set 10 m winds on wet cells (`east`, `north` in m/s), computing bulk quadratic
     /// wind stress projected onto every wet-wet face normal (RFC 0022 / #526 contract).
     fn set_wind_cells(
