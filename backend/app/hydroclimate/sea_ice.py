@@ -14,13 +14,15 @@ from . import biomes, climate, hydrology, ice_sheet, ocean
 if TYPE_CHECKING:
     from ..world import World
 
-SEAWATER_FREEZING_C = -1.8
-OCEAN_HEAT_FLUX_W_M2 = 2.0
+from .._generated_constants import (
+    OCEAN_HEAT_FLUX_W_M2 as OCEAN_HEAT_FLUX_W_M2,
+    PERENNIAL_COVER_HIGH as PERENNIAL_COVER_HIGH,
+    PERENNIAL_COVER_LOW as PERENNIAL_COVER_LOW,
+    POLAR_SEA_ICE_FRACTION as POLAR_SEA_ICE_FRACTION,
+    SEAWATER_FREEZING_C as SEAWATER_FREEZING_C,
+)
+
 COOLING_DAYS = ocean.CLIMATE_OCEAN_PARAMS.sst_relax_timescale_s / 86_400.0
-POLAR_SEA_ICE_FRACTION = 0.5
-# Smooth marginal-ice-zone ramp around the perennial threshold (growth_m / total_loss_m == 1.0).
-PERENNIAL_COVER_LOW = 0.65
-PERENNIAL_COVER_HIGH = 1.25
 
 
 @dataclass(frozen=True)

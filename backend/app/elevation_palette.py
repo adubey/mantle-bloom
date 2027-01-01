@@ -18,15 +18,10 @@ import numpy as np
 # The whole ocean ramp stays blue right up to the waterline: the 0 stop is a pale light
 # blue (shallowest water), and the sandy beach tan sits just above sea level (the +40 stop)
 # so it colors the first sliver of dry land rather than bleeding back into shallow water.
-_ELEVATION_STOP_E = np.array([-11000, -4000, -1500, -200, 0, 40, 200, 1200, 3000, 6000, 9000], dtype=float)
-_ELEVATION_STOP_RGB = np.array(
-    [
-        (10, 10, 40), (15, 40, 110), (40, 110, 190), (90, 160, 205), (150, 195, 222),
-        (205, 205, 155), (90, 150, 60), (170, 160, 90), (120, 90, 60), (195, 188, 178),
-        (222, 217, 210),
-    ],
-    dtype=float,
-)
+from ._generated_constants import ELEVATION_STOP_E, ELEVATION_STOP_RGB
+
+_ELEVATION_STOP_E = np.array(ELEVATION_STOP_E, dtype=float)
+_ELEVATION_STOP_RGB = np.array(ELEVATION_STOP_RGB, dtype=float)
 
 
 def elevation_colors(elevations: np.ndarray, sea_level_m: float = 0.0) -> np.ndarray:

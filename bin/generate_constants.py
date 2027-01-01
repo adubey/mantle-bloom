@@ -23,38 +23,61 @@ RS_OUT = ROOT / "backend" / "rust" / "src" / "generated_constants.rs"
 TS_OUT = ROOT / "frontend" / "src" / "generatedConstants.ts"
 
 
-def _fmt_py_val(entry: dict) -> str:
-    ty = entry["type"]
-    val = entry["value"]
+def _fmt_scalar(ty: str, val: object) -> str | None:
     if ty == "f64":
         return repr(float(val))
-    if ty == "i64":
+    if ty in ("i64", "usize"):
         return str(int(val))
     if ty == "str":
         return json.dumps(str(val))
+    return None
+
+
+def _fmt_py_val(entry: dict) -> str:
+    ty = entry["type"]
+    val = entry["value"]
+    scalar = _fmt_scalar(ty, val)
+    if scalar is not None:
+        return scalar
+    if ty == "u8[3]":
+        return "(" + ", ".join(str(int(x)) for x in val) + ")"
+    if ty in ("f64[3]", "f64[]"):
+        return "(" + ", ".join(repr(float(x)) for x in val) + ")"
+    if ty == "f64[][3]":
+        rows = ["(" + ", ".join(repr(float(x)) for x in row) + ")" for row in val]
+        return "(\n" + ",\n".join(f"    {r}" for r in rows) + ",\n)"
     raise ValueError(f"Unsupported constant type: {ty!r}")
 
 
 def _fmt_rs_val(entry: dict) -> tuple[str, str]:
     ty = entry["type"]
     val = entry["value"]
-    if ty == "f64":
-        s = repr(float(val))
-        return "f64", s
-    if ty == "i64":
-        return "i64", str(int(val))
-    if ty == "str":
-        return "&str", json.dumps(str(val))
+    scalar = _fmt_scalar(ty, val)
+    if scalar is not None:
+        return ("&str" if ty == "str" else ty), scalar
+    if ty == "u8[3]":
+        return "[u8; 3]", "[" + ", ".join(str(int(x)) for x in val) + "]"
+    if ty == "f64[3]":
+        return "[f64; 3]", "[" + ", ".join(repr(float(x)) for x in val) + "]"
+    if ty == "f64[]":
+        return f"[f64; {len(val)}]", "[" + ", ".join(repr(float(x)) for x in val) + "]"
+    if ty == "f64[][3]":
+        rows = ["[" + ", ".join(repr(float(x)) for x in row) + "]" for row in val]
+        return f"[[f64; 3]; {len(val)}]", "[\n" + ",\n".join(f"    {r}" for r in rows) + ",\n]"
     raise ValueError(f"Unsupported constant type: {ty!r}")
 
 
 def _fmt_ts_val(entry: dict) -> str:
     ty = entry["type"]
     val = entry["value"]
-    if ty in ("f64", "i64"):
-        return repr(float(val)) if ty == "f64" else str(int(val))
-    if ty == "str":
-        return json.dumps(str(val))
+    scalar = _fmt_scalar(ty, val)
+    if scalar is not None:
+        return scalar
+    if ty in ("u8[3]", "f64[3]", "f64[]"):
+        return "[" + ", ".join(str(int(x)) if ty == "u8[3]" else repr(float(x)) for x in val) + "] as const"
+    if ty == "f64[][3]":
+        rows = ["[" + ", ".join(repr(float(x)) for x in row) + "]" for row in val]
+        return "[\n" + ",\n".join(f"  {r}" for r in rows) + ",\n] as const"
     raise ValueError(f"Unsupported constant type: {ty!r}")
 
 

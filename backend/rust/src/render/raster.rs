@@ -9,19 +9,30 @@ use crate::render::projection::{
     BEHRMANN_STANDARD_PARALLEL, Projection,
 };
 
+use crate::generated_constants as gc;
+
 pub const REFERENCE_WIDTH_PX: f64 = 1100.0;
 pub const PADDING_PX: f64 = 20.0;
-pub const CELL_OVERLAP_FACTOR: f64 = 1.15;
-pub const CELL_BLUR_RADIUS_PX: f64 = 1.0;
+pub use gc::{
+    BACKGROUND_RGB,
+    CELL_BLUR_RADIUS_PX,
+    CELL_OVERLAP_FACTOR,
+    ELEVATION_STOP_E,
+    ELEVATION_STOP_RGB,
+    RIVER_BLUR_RADIUS_PX,
+    TERRAIN_OVERLAY_ALPHA,
+};
 
-pub const BACKGROUND_RGB: [u8; 3] = [11, 16, 32];
-pub const LAKE_COLOR_RGB: [f64; 3] = [58.0, 92.0, 122.0];
-pub const SEA_COLOR_RGB: [f64; 3] = [42.0, 128.0, 140.0];
-pub const GLACIER_COLOR_RGB: [f64; 3] = [221.0, 240.0, 245.0];
+const fn rgb_u8_to_f64(c: [u8; 3]) -> [f64; 3] {
+    [c[0] as f64, c[1] as f64, c[2] as f64]
+}
 
-pub const MOUNTAIN_OVERLAY_RGB: [f64; 3] = [196.0, 64.0, 56.0];
-pub const PLAINS_PLATEAU_OVERLAY_RGB: [f64; 3] = [214.0, 188.0, 74.0];
-pub const TERRAIN_OVERLAY_ALPHA: f64 = 0.35;
+pub const LAKE_COLOR_RGB: [f64; 3] = rgb_u8_to_f64(gc::LAKE_COLOR_RGB);
+pub const SEA_COLOR_RGB: [f64; 3] = rgb_u8_to_f64(gc::SEA_COLOR_RGB);
+pub const GLACIER_COLOR_RGB: [f64; 3] = rgb_u8_to_f64(gc::GLACIER_COLOR_RGB);
+
+pub const MOUNTAIN_OVERLAY_RGB: [f64; 3] = rgb_u8_to_f64(gc::MOUNTAIN_OVERLAY_RGB);
+pub const PLAINS_PLATEAU_OVERLAY_RGB: [f64; 3] = rgb_u8_to_f64(gc::PLAINS_PLATEAU_OVERLAY_RGB);
 pub const TERRAIN_MOUNTAIN: u8 = 1;
 pub const TERRAIN_PLAINS_PLATEAU: u8 = 2;
 
@@ -29,30 +40,12 @@ pub const OCEAN_PELAGIC_RELIEF_BLEND: f64 = 0.5;
 pub const RELIEF_BLEND_MAX: f64 = 0.55;
 pub const RELIEF_ELEVATION_RANGE_M: f64 = 6000.0;
 
-pub const RIVER_COLOR_RGB: [f64; 3] = [77.0, 216.0, 230.0];
+pub const RIVER_COLOR_RGB: [f64; 3] = rgb_u8_to_f64(gc::RIVER_COLOR_RGB);
 pub const RIVER_LINE_WIDTH_PX: f64 = 1.0;
 pub const RIVER_LINE_WIDTH_MAX_MULT: f64 = 2.0;
-pub const RIVER_BLUR_RADIUS_PX: f64 = 0.6;
 pub const RIVER_CORE_WIDTH_FRACTION: f64 = 0.5;
 pub const RIVER_HALO_FILL_FRACTION: f64 = 0.55;
 pub const RIVER_CANYON_SHADE: f64 = 0.15;
-
-pub const ELEVATION_STOP_E: [f64; 11] = [
-    -11000.0, -4000.0, -1500.0, -200.0, 0.0, 40.0, 200.0, 1200.0, 3000.0, 6000.0, 9000.0,
-];
-pub const ELEVATION_STOP_RGB: [[f64; 3]; 11] = [
-    [10.0, 10.0, 40.0],
-    [15.0, 40.0, 110.0],
-    [40.0, 110.0, 190.0],
-    [90.0, 160.0, 205.0],
-    [150.0, 195.0, 222.0],
-    [205.0, 205.0, 155.0],
-    [90.0, 150.0, 60.0],
-    [170.0, 160.0, 90.0],
-    [120.0, 90.0, 60.0],
-    [195.0, 188.0, 178.0],
-    [222.0, 217.0, 210.0],
-];
 
 #[inline]
 pub fn elevation_colors_float(elev_m: f64, sea_level_m: f64) -> [f64; 3] {

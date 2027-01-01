@@ -21,3 +21,9 @@ export const RANGE_ELEVATION_OFFSET_M = -4000.0;
 export const RANGE_ELEVATION_STEP_M = 0.25;
 // Log-scale quantization resolution for /range binary frame river discharge.
 export const RANGE_DISCHARGE_CODES_PER_DECADE = 40.0;
+// Inland lake fill color.
+export const LAKE_COLOR_RGB = [58, 92, 122] as const;
+// Enclosed sea-tier basin fill color.
+export const SEA_COLOR_RGB = [42, 128, 140] as const;
+// River overlay color (#4dd8e6).
+export const RIVER_COLOR_RGB = [77, 216, 230] as const;

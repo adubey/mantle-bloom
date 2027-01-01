@@ -218,7 +218,23 @@ assert BIOME_COLORS.shape == (len(BIOME_NAMES), 3)
 # class* -- a wide +-25% shaded-relief look. Combined writes the class id into the render's
 # alpha channel (see render_image.COMBINED_*_ID_CODE), so a wide color spread never confuses
 # the frontend's click-to-highlight.
-BIOME_SHADE_AMPLITUDE = 0.25
+from .._generated_constants import (
+    BIOME_RAGGED_MIN_DISAGREEING_NEIGHBOURS as BIOME_RAGGED_MIN_DISAGREEING_NEIGHBOURS,
+    BIOME_SHADE_AMPLITUDE as BIOME_SHADE_AMPLITUDE,
+    BIOME_VOTE_ITERATIONS as BIOME_VOTE_ITERATIONS,
+    BIOME_VOTE_MIN_NEIGHBOUR_FRACTION as BIOME_VOTE_MIN_NEIGHBOUR_FRACTION,
+    EQUATORIAL_LAT_DEG as _EQUATORIAL_LAT_DEG,
+    PELAGIC_SST_EDGES as _PELAGIC_SST_EDGES,
+    SOFT_CONTINENTALITY_BLEND as _SOFT_CONTINENTALITY_BLEND,
+    SOFT_LAT_BLEND_DEG as _SOFT_LAT_BLEND_DEG,
+    SOFT_MONTHS_BLEND as _SOFT_MONTHS_BLEND,
+    SOFT_PRECIP_FLOOR_MM as _SOFT_PRECIP_FLOOR_MM,
+    SOFT_PRECIP_FRACTION as _SOFT_PRECIP_FRACTION,
+    SOFT_PRECIP_MONTH_BLEND_MM as _SOFT_PRECIP_MONTH_BLEND_MM,
+    SOFT_SHARE_BLEND as _SOFT_SHARE_BLEND,
+    SOFT_TEMP_BLEND_C as _SOFT_TEMP_BLEND_C,
+)
+
 BIOME_SHADE_MIN = 1.0 - BIOME_SHADE_AMPLITUDE
 BIOME_SHADE_MAX = 1.0 + BIOME_SHADE_AMPLITUDE
 
@@ -514,17 +530,6 @@ def _seasonal_extremes(
 # color -- every other caller (stats.py, climate.py, geology.py, geodesic.py) keeps reading the
 # plain hard classification, unaffected.
 
-_SOFT_TEMP_BLEND_C = 1.4            # temperature-threshold comparisons (deg C)
-_SOFT_SHARE_BLEND = 0.04            # summer_share-type fraction comparisons (unitless 0..1)
-_SOFT_MONTHS_BLEND = 0.5            # months_10-type month-count comparisons (months)
-_SOFT_LAT_BLEND_DEG = 1.5           # latitude-band comparisons (deg)
-_SOFT_CONTINENTALITY_BLEND = 0.05   # continentality comparisons (unitless 0..1)
-_SOFT_PRECIP_MONTH_BLEND_MM = 12.0  # single-month precipitation comparisons (mm)
-# Annual/aridity-threshold precipitation comparisons scale with the threshold itself (a desert
-# cutoff of 50mm and one of 1500mm shouldn't blend over the same fixed mm width) -- a fraction
-# of the threshold, floored so a near-zero threshold still gets a sane minimum blend width.
-_SOFT_PRECIP_FRACTION = 0.08
-_SOFT_PRECIP_FLOOR_MM = 20.0
 _SOFT_SHELF_DIST_BLEND_RAD = np.radians(0.4)  # pelagic shelf-distance comparison
 
 # Winner's blend share is always clamped to at least this far past 0.5 -- purely a tie guard
@@ -817,9 +822,7 @@ def classify_koppen_soft(
 # ---------------------------------------------------------------------------------------
 
 # Sea-surface-temperature realm cutoffs (deg C): polar / cold-temperate / temperate /
-# subtropical / tropical.
-_PELAGIC_SST_EDGES = (2.0, 12.0, 19.0, 24.0)
-_EQUATORIAL_LAT_DEG = 6.0
+# subtropical / tropical. (Imported from .._generated_constants.)
 
 
 def classify_pelagic(
@@ -1035,14 +1038,6 @@ def classify_biomes_soft(
 # Adopt the most common non-ocean neighbour class only if at least this fraction of a cell's
 # valid (non-ocean) neighbours agree -- 0.65 means 6+ of 8. Above 0.5 so a genuine two-class
 # interface (roughly half and half) is left in place.
-BIOME_VOTE_MIN_NEIGHBOUR_FRACTION = 0.65
-BIOME_VOTE_ITERATIONS = 2
-
-# A land cell disagreeing with at least this many of its 8 land neighbours is an outnumbered
-# speckle/edge cell eligible to be out-voted. High (a clean straight interface has ~3/8
-# disagreeing, a diagonal ~2) so region edges and necks stay intact.
-BIOME_RAGGED_MIN_DISAGREEING_NEIGHBOURS = 6
-
 # Continentality (0 at the coast, 1 in the interior) saturates at this arc distance inland.
 CONTINENTALITY_SATURATION_RAD = np.radians(12.0)
 

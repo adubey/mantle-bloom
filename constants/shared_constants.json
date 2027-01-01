@@ -62,6 +62,249 @@
       "type": "f64",
       "value": 40.0,
       "doc": "Log-scale quantization resolution for /range binary frame river discharge."
+    },
+    "BACKGROUND_RGB": {
+      "type": "u8[3]",
+      "value": [11, 16, 32],
+      "targets": ["py", "rs"],
+      "doc": "Map canvas background color (#0b1020)."
+    },
+    "LAKE_COLOR_RGB": {
+      "type": "u8[3]",
+      "value": [58, 92, 122],
+      "doc": "Inland lake fill color."
+    },
+    "SEA_COLOR_RGB": {
+      "type": "u8[3]",
+      "value": [42, 128, 140],
+      "doc": "Enclosed sea-tier basin fill color."
+    },
+    "RIVER_COLOR_RGB": {
+      "type": "u8[3]",
+      "value": [77, 216, 230],
+      "doc": "River overlay color (#4dd8e6)."
+    },
+    "GLACIER_COLOR_RGB": {
+      "type": "u8[3]",
+      "value": [221, 240, 245],
+      "targets": ["py", "rs"],
+      "doc": "Grounded glacier overlay color."
+    },
+    "MOUNTAIN_OVERLAY_RGB": {
+      "type": "u8[3]",
+      "value": [196, 64, 56],
+      "targets": ["py", "rs"],
+      "doc": "Elevation-view mountain relief overlay color."
+    },
+    "PLAINS_PLATEAU_OVERLAY_RGB": {
+      "type": "u8[3]",
+      "value": [214, 188, 74],
+      "targets": ["py", "rs"],
+      "doc": "Elevation-view plains & plateaus overlay color."
+    },
+    "TERRAIN_OVERLAY_ALPHA": {
+      "type": "f64",
+      "value": 0.35,
+      "targets": ["py", "rs"],
+      "doc": "Opacity of terrain relief overlay washes."
+    },
+    "CELL_OVERLAP_FACTOR": {
+      "type": "f64",
+      "value": 1.15,
+      "targets": ["py", "rs"],
+      "doc": "Voronoi cell splat overlap multiplier to prevent hairline gaps."
+    },
+    "CELL_BLUR_RADIUS_PX": {
+      "type": "f64",
+      "value": 1.0,
+      "targets": ["py", "rs"],
+      "doc": "Gaussian antialiasing blur radius (px) for filled cells."
+    },
+    "RIVER_BLUR_RADIUS_PX": {
+      "type": "f64",
+      "value": 0.6,
+      "targets": ["py", "rs"],
+      "doc": "Gaussian antialiasing blur radius (px) for river lines."
+    },
+    "ELEVATION_STOP_E": {
+      "type": "f64[]",
+      "value": [-11000.0, -4000.0, -1500.0, -200.0, 0.0, 40.0, 200.0, 1200.0, 3000.0, 6000.0, 9000.0],
+      "targets": ["py", "rs"],
+      "doc": "Hypsometric elevation color ramp stops (m relative to sea level)."
+    },
+    "ELEVATION_STOP_RGB": {
+      "type": "f64[][3]",
+      "value": [
+        [10.0, 10.0, 40.0],
+        [15.0, 40.0, 110.0],
+        [40.0, 110.0, 190.0],
+        [90.0, 160.0, 205.0],
+        [150.0, 195.0, 222.0],
+        [205.0, 205.0, 155.0],
+        [90.0, 150.0, 60.0],
+        [170.0, 160.0, 90.0],
+        [120.0, 90.0, 60.0],
+        [195.0, 188.0, 178.0],
+        [222.0, 217.0, 210.0]
+      ],
+      "targets": ["py", "rs"],
+      "doc": "Hypsometric elevation color ramp RGB values matching ELEVATION_STOP_E."
+    },
+    "BIOME_SHADE_AMPLITUDE": {
+      "type": "f64",
+      "value": 0.25,
+      "targets": ["py", "rs"],
+      "doc": "Half-width of Combined-view relief shading applied to biome colors."
+    },
+    "BIOME_VOTE_MIN_NEIGHBOUR_FRACTION": {
+      "type": "f64",
+      "value": 0.65,
+      "targets": ["py", "rs"],
+      "doc": "Minimum neighbour share to relabel a speckle biome cell."
+    },
+    "BIOME_VOTE_ITERATIONS": {
+      "type": "usize",
+      "value": 2,
+      "targets": ["py", "rs"],
+      "doc": "Number of biome majority-vote cleanup passes."
+    },
+    "BIOME_RAGGED_MIN_DISAGREEING_NEIGHBOURS": {
+      "type": "usize",
+      "value": 6,
+      "targets": ["py", "rs"],
+      "doc": "Minimum disagreeing neighbours before a biome cell counts as ragged."
+    },
+    "SOFT_TEMP_BLEND_C": {
+      "type": "f64",
+      "value": 1.4,
+      "targets": ["py", "rs"],
+      "doc": "Soft-biome transition width for temperature comparisons (deg C)."
+    },
+    "SOFT_SHARE_BLEND": {
+      "type": "f64",
+      "value": 0.04,
+      "targets": ["py", "rs"],
+      "doc": "Soft-biome transition width for seasonal share fractions."
+    },
+    "SOFT_MONTHS_BLEND": {
+      "type": "f64",
+      "value": 0.5,
+      "targets": ["py", "rs"],
+      "doc": "Soft-biome transition width for month-count comparisons."
+    },
+    "SOFT_LAT_BLEND_DEG": {
+      "type": "f64",
+      "value": 1.5,
+      "targets": ["py", "rs"],
+      "doc": "Soft-biome transition width for latitude bands (deg)."
+    },
+    "SOFT_CONTINENTALITY_BLEND": {
+      "type": "f64",
+      "value": 0.05,
+      "targets": ["py", "rs"],
+      "doc": "Soft-biome transition width for continentality."
+    },
+    "SOFT_PRECIP_MONTH_BLEND_MM": {
+      "type": "f64",
+      "value": 12.0,
+      "targets": ["py", "rs"],
+      "doc": "Soft-biome transition width for single-month precipitation (mm)."
+    },
+    "SOFT_PRECIP_FRACTION": {
+      "type": "f64",
+      "value": 0.08,
+      "targets": ["py", "rs"],
+      "doc": "Proportional soft-biome transition width for annual/aridity precipitation thresholds."
+    },
+    "SOFT_PRECIP_FLOOR_MM": {
+      "type": "f64",
+      "value": 20.0,
+      "targets": ["py", "rs"],
+      "doc": "Minimum soft-biome transition width for precipitation thresholds (mm)."
+    },
+    "PELAGIC_SST_EDGES": {
+      "type": "f64[]",
+      "value": [2.0, 12.0, 19.0, 24.0],
+      "targets": ["py", "rs"],
+      "doc": "Sea-surface-temperature realm cutoffs (deg C) for pelagic biomes."
+    },
+    "EQUATORIAL_LAT_DEG": {
+      "type": "f64",
+      "value": 6.0,
+      "targets": ["py", "rs"],
+      "doc": "Latitude cutoff (deg) for the equatorial pelagic band."
+    },
+    "SEAWATER_FREEZING_C": {
+      "type": "f64",
+      "value": -1.8,
+      "targets": ["py", "rs"],
+      "doc": "Freezing point of seawater (deg C)."
+    },
+    "OCEAN_HEAT_FLUX_W_M2": {
+      "type": "f64",
+      "value": 2.0,
+      "targets": ["py", "rs"],
+      "doc": "Background upward ocean heat flux under sea ice (W/m^2)."
+    },
+    "POLAR_SEA_ICE_FRACTION": {
+      "type": "f64",
+      "value": 0.5,
+      "targets": ["py", "rs"],
+      "doc": "Perennial sea-ice cover fraction threshold for the Polar Sea Ice biome."
+    },
+    "PERENNIAL_COVER_LOW": {
+      "type": "f64",
+      "value": 0.65,
+      "targets": ["py", "rs"],
+      "doc": "Lower edge of the marginal sea-ice cover ramp."
+    },
+    "PERENNIAL_COVER_HIGH": {
+      "type": "f64",
+      "value": 1.25,
+      "targets": ["py", "rs"],
+      "doc": "Upper edge of the marginal sea-ice cover ramp."
+    },
+    "SUNLIGHT": {
+      "type": "f64",
+      "value": 1.0,
+      "targets": ["py", "rs"],
+      "doc": "Baseline normalized sunlight factor."
+    },
+    "INSOLATION_FLOOR": {
+      "type": "f64",
+      "value": 0.03,
+      "targets": ["py", "rs"],
+      "doc": "Minimum normalized insolation floor."
+    },
+    "AXIAL_TILT_DECLINATION_SAMPLES": {
+      "type": "usize",
+      "value": 24,
+      "targets": ["py", "rs"],
+      "doc": "Declination samples used to integrate annual-mean insolation."
+    },
+    "LAND_TEMP_MIN_C": {
+      "type": "f64",
+      "value": -32.0,
+      "targets": ["py", "rs"],
+      "doc": "Baseline land temperature map minimum (deg C)."
+    },
+    "LAND_TEMP_RANGE_C": {
+      "type": "f64",
+      "value": 68.085,
+      "targets": ["py", "rs"],
+      "doc": "Baseline land temperature map range (deg C)."
+    },
+    "WATER_TEMP_MIN_C": {
+      "type": "f64",
+      "value": -2.0,
+      "targets": ["py", "rs"],
+      "doc": "Baseline ocean temperature map minimum (deg C)."
+    },
+    "WATER_TEMP_RANGE_C": {
+      "type": "f64",
+      "value": 30.0,
+      "targets": ["py", "rs"],
+      "doc": "Baseline ocean temperature map range (deg C)."
     }
   }
 }
