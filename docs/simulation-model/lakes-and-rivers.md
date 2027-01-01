@@ -68,6 +68,8 @@ Fast water carries more rock waste than slow water. A steep mountain stream can 
 
 In the mountains, rivers saw down into the rock and carve valleys. At the mountain foot, the load drops and builds a fan of sediment. Across plains, dropped sediment raises the flat land bit by bit. In lakes, fine mud settles to the bottom, so lakes slowly fill in and turn into flat lake beds. At the coast, the last of the load spreads into shallow water and can push the shoreline out.
 
+Steep high ground also fails in landslides, more often where earthquakes have shaken it. Taking rock off a mountain lets the crust under it float back up, so much of the steepness survives to fail again. The model therefore works through a long step in slices of at most 10,000 years, shrinking each slope as rock leaves it and debris piles at its foot. It spreads each earthquake's fading effect over the years it actually covers. This keeps one long step close to many short ones, though not identical, because debris that slides a second time within a step is not followed.
+
 Ice melt, rain, and slope all feed this system, so a colder or wetter world usually moves more rock. See [Glaciers](glaciers.md) for how ice does the same job with different tools.
 
 The sea works on the land too, and on its own floor, with two limits that keep it realistic. A coast is only a thin line across a map cell about 100 km wide. Waves and frost cut back the cliffs on that line, so averaged over the whole cell they lower it by only tens of metres in a million years. Under the sea, mud and sand lie still on gentle ground. The floor only slides and wears away where it is steeper than about 2 km of drop from one cell to the next, such as the edge of a continent or a young volcanic range.

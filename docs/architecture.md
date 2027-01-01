@@ -1140,6 +1140,9 @@ hydroclimate/river_incision.py    RiverIncisionModel accepts node arrays and ret
                      demand in metres and optional routing changes. The single step and
                      march share the demand law and mobile_cover.strip_cover. Erosion
                      caps removals, writes channels and accounts for sediment (#1371).
+hydroclimate/landslide.py  earthquake-driven landslide removal, sub-cycled on the
+                     terrain alone so a long step follows the relief that rebound
+                     renews and debris closes (#1471)
 hydroclimate/river_substeps.py    the #867 exploration's river-substep arms, every one off by default:
                      a module knob (like hydrology.MARCH_GLACIERS) that lets a breached
                      threatened outlet carve beyond the ordinary budget (the outlet and

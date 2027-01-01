@@ -289,6 +289,8 @@ def test_earthquakes_increase_seismic_erosion_on_a_generated_world(make_seed_21_
     base = make_seed_21_world()
     quaked = copy.deepcopy(base)  # same opening state; the quake below is the only difference
     pts0, elev0, _, _, _, _ = erosion._gather_nodes(base)
+    # The step ends 1 Myr after the quake below, as world.step_world advances the clock.
+    base.elapsed_years = quaked.elapsed_years = 1_000_000.0
     erosion.apply_erosion(base, years=1_000_000)
     elev_no_quake = _unloaded_elevation(base)
     # Highest land node that actually eroded on the plain run -- it has the height + slope the
@@ -297,7 +299,6 @@ def test_earthquakes_increase_seismic_erosion_on_a_generated_world(make_seed_21_
     target = int(np.argmax(eroded_land))
     assert np.isfinite(eroded_land[target])
 
-    quaked.elapsed_years = 0.0
     quaked.earthquakes = [
         faults.Earthquake(
             earthquake_id=0, fault_id=0, plate_id=0, kind="reverse",
@@ -1729,3 +1730,50 @@ def test_long_steps_are_eroded_in_short_solves_that_add_up(monkeypatch, years, s
     assert total.elevation[0] == 1.0 and total.ice_load_pa[0] == solves
     assert total.budget == {"removed_m3": solves, "mobile_cover_m3": solves, "mobile_cover_prior_m3": 1.0}
     assert total.is_river_depositing[0] == (solves >= 2)
+
+
+def _pit_link_landslides(steps: int) -> float:
+    # A 6 km node between two equidistant 200 m pits, shaken hard enough that one step's demand
+    # is a large share of the drop. The pits are equidistant so that which one is lowest does
+    # not change the slope.
+    from .quad_fixtures import quad_plate
+
+    elevation = np.full(16, 1000.0)
+    elevation[[7, 9]] = 200.0
+    elevation[8] = 6000.0
+    plate = quad_plate(0, "continental", columns=range(16), elevation=elevation)
+    world = World(seed=0, plates=[plate], climate_density=0.25, fluid_density=0.25)
+    for knob in ("rain", "river", "wind", "glacier", "ocean"):
+        setattr(world, f"{knob}_erosion_multiplier", 0.0)
+    world.coastal_leveling_multiplier = 0.0
+    total = 0.0
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(erosion, "SEISMIC_EROSION_COEFFICIENT", 5.0 * erosion.SEISMIC_EROSION_COEFFICIENT)
+        for _ in range(steps):
+            world.elapsed_years += 1e6 / steps
+            total += erosion.apply_erosion(world, 1e6 / steps).budget["continental_mass_wasting_removed_m3"]
+    return total
+
+
+def test_landslide_removal_is_nearly_the_same_at_one_and_five_steps():
+    # #1471: one long step was limited to the opening drop and missed the relief that rebound
+    # renews. The 100-step comparison is in stress_tests/test_erosion.py.
+    assert _pit_link_landslides(1) == pytest.approx(_pit_link_landslides(5), rel=0.05)
+
+
+@pytest.mark.parametrize(("birth", "expected"), [
+    (0.0, 1.0 - 0.5e6 / 5e6),  # live all step: the mean age is half the step
+    (0.6e6, 0.4 * (1.0 - 0.2e6 / 5e6)),  # born part way through
+    (-4.5e6, 0.5 * (1.0 - 4.75e6 / 5e6)),  # expires part way through
+    (1.0e6, 0.0),  # born as the step ends
+    (-6.0e6, 0.0),  # already gone
+])
+def test_quake_fade_is_averaged_over_the_step(birth, expected):
+    assert erosion._quake_exposure(birth, 1.0e6, 1.0e6, 5.0e6) == pytest.approx(expected)
+
+
+def test_quake_fade_does_not_depend_on_the_step_length():
+    whole = erosion._quake_exposure(0.3e6, 8.0e6, 8.0e6, 5.0e6) * 8.0e6
+    parts = sum(erosion._quake_exposure(0.3e6, (i + 1) * 1e4, 1e4, 5.0e6) * 1e4 for i in range(800))
+    assert parts == pytest.approx(whole, rel=1e-12)
+    assert whole == pytest.approx(2.5e6)

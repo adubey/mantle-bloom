@@ -27,6 +27,7 @@ from app.world import step_world  # noqa: E402
 KEYS = {
     "gross": "mass_wasting_removed_m3",
     "continental": "continental_mass_wasting_removed_m3",
+    "loose_cover": "mass_wasting_cover_m3",  # the rest of gross is substrate
     "continental_oceanic_net": "continental_mass_wasting_oceanic_net_m3",
 }
 

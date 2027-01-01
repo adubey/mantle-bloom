@@ -75,7 +75,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from .. import continental_ledger, cratons, faults, geometry, lithosphere, planet, trace
-from . import biomes, climate, glacier_erosion, hydrology, mobile_cover, river_substeps
+from . import biomes, climate, glacier_erosion, hydrology, landslide, mobile_cover, river_substeps
 from .river_incision import RiverIncisionInputs, RiverIncisionModel
 from ..elevation_lines import (
     ELEV_CHANGE_COASTAL_LEVELING,
@@ -714,10 +714,25 @@ def _gather_areas(world: "World", plates_in_order: list[Plate]) -> np.ndarray:
     return np.concatenate([p.accounting_areas_m2(spacing) for p in plates_in_order])
 
 
-def _earthquake_erosion_multiplier(world: "World", points: np.ndarray) -> np.ndarray:
+def _quake_exposure(birth_years: float, now_years: float, years: float, retain_years: float) -> float:
+    """A quake's linear fade from 1 at birth to 0 after `retain_years`, averaged over the
+    `years` ending at `now_years` (its value at `now_years` when `years` is 0). Time before
+    the rupture counts as nothing (#1471)."""
+    if years <= 0.0:
+        return float(np.clip(1.0 - (now_years - birth_years) / retain_years, 0.0, 1.0))
+    start = max(now_years - years, birth_years)
+    end = min(now_years, birth_years + retain_years)
+    if end <= start:
+        return 0.0
+    mean_age = 0.5 * (start + end) - birth_years
+    return (end - start) * (1.0 - mean_age / retain_years) / years
+
+
+def _earthquake_erosion_multiplier(world: "World", points: np.ndarray, years: float = 0.0) -> np.ndarray:
     """Per-node `(1 + burst)` factor for the seismic-erosion term: a recency-weighted,
     magnitude-scaled bump around every recent epicentre in `World.earthquakes`, tapering
-    linearly to 1.0 (no boost) beyond a per-quake reach. All-ones when nothing has ruptured
+    linearly to 1.0 (no boost) beyond a per-quake reach. The fade is averaged over the `years`
+    ending now, so the step length doesn't change a quake's total effect. All-ones when nothing has ruptured
     recently -- so this is exactly a no-op in `"boundary"` mode with no active fast faults."""
     quakes = getattr(world, "earthquakes", None)
     if not quakes or len(points) == 0:
@@ -732,7 +747,7 @@ def _earthquake_erosion_multiplier(world: "World", points: np.ndarray) -> np.nda
     reach = np.array([EARTHQUAKE_EROSION_REACH_KM_PER_MW * q.magnitude / radius_km for q in quakes])
     indptr, indices = tree.query_ball_point_csr(epicentres, reach)
     for row, (q, epi) in enumerate(zip(quakes, epicentres)):
-        recency = np.clip(1.0 - (world.elapsed_years - q.birth_years) / max(retain_years, 1.0), 0.0, 1.0)
+        recency = _quake_exposure(q.birth_years, world.elapsed_years, years, max(retain_years, 1.0))
         if recency <= 0.0:
             continue
         reach_rad = reach[row]
@@ -779,6 +794,31 @@ def compute_slope(points: np.ndarray, elevation: np.ndarray, world: "World | Non
     run_m = geometry.angular_distance(points, points[lowest_idx]) * radius_km * 1000.0
     run_m = np.maximum(run_m, 1.0)  # avoid a divide-by-zero for (near-)coincident points
     return drop_m / run_m, drop_m
+
+
+def _slope_neighbors(points: np.ndarray, world: "World") -> tuple[np.ndarray, np.ndarray]:
+    """Each node's SLOPE_NEIGHBOR_COUNT nearest neighbours, (n, k), and their distances in m."""
+    n = len(points)
+    if n <= SLOPE_NEIGHBOR_COUNT:
+        return np.arange(n)[:, None], np.ones((n, 1))
+    _, idx = cached_node_position_tree(world, points).query(points, k=SLOPE_NEIGHBOR_COUNT + 1, workers=query_workers(n))
+    idx = idx[:, 1:]
+    radius_m = planet.radius_km(world) * 1000.0
+    distance = np.stack([geometry.angular_distance(points, points[idx[:, k]]) for k in range(idx.shape[1])], axis=1)
+    return idx, distance * radius_m
+
+
+def _landslide_height_weight(elevation: np.ndarray) -> np.ndarray:
+    height = np.clip(np.clip(elevation, 0.0, None) / SEISMIC_EROSION_ELEVATION_REFERENCE_M, 0.0, SEISMIC_EROSION_MAX_HEIGHT_FACTOR)
+    return np.power(height, SEISMIC_EROSION_ELEVATION_EXPONENT)
+
+
+def _surface_drop_per_column_m(hc: np.ndarray, hm: np.ndarray, rho_c: np.ndarray, max_elevation_m: float) -> np.ndarray:
+    """How far each surface falls per metre of crust removed: the Airy response, or 1 where
+    there is no column."""
+    before = lithosphere.isostatic_elevation(hc, hm, rho_c, max_elevation_m=max_elevation_m)
+    after = lithosphere.isostatic_elevation(np.clip(hc - 1.0, 0.0, None), hm, rho_c, max_elevation_m=max_elevation_m)
+    return np.where(hc > 1.0, np.clip(before - after, 0.0, 1.0), 1.0)
 
 
 def _scale_by_gravity(value, gravity_factor: float):
@@ -2057,13 +2097,14 @@ def _continental_hosts(plates_in_order: list[Plate]) -> np.ndarray:
 
 
 def _landslide_budget(
-    removed_m: np.ndarray, tag: np.ndarray, area: np.ndarray, deposited_tagged_m3: np.ndarray, *, oceanic: np.ndarray,
+    removed_m: np.ndarray, tag: np.ndarray, area: np.ndarray, deposited_tagged_m3: np.ndarray, *, cover_m: np.ndarray, oceanic: np.ndarray,
 ) -> dict[str, float]:
     """Continental-derived landslide volumes (#1471): what failed, and the net it put on
     oceanic hosts (its deposits there less what failed there), before any overflow."""
     continental_m3 = removed_m * tag * area
     return {
         "continental_mass_wasting_removed_m3": float(continental_m3.sum()),
+        "mass_wasting_cover_m3": float(np.sum(cover_m * area)),
         "continental_mass_wasting_oceanic_net_m3": float(deposited_tagged_m3[oceanic].sum() - continental_m3[oceanic].sum()),
     }
 
@@ -2201,23 +2242,15 @@ def apply_erosion(
         )
         glacier = raw_glacier.copy()
         march_limited_abrasion = False
-    # See SEISMIC_EROSION_* constants' own comment: elevation (clipped/normalized against
-    # SEISMIC_EROSION_ELEVATION_REFERENCE_M, then raised to a superlinear power) stands in for
-    # how tectonically active/seismic a mountain range is, this model having no separate
-    # fault/stress field to drive it from directly. np.clip(elevation, 0, None) first since a
-    # negative elevation would otherwise flip sign under the exponent -- ocean nodes are zeroed
-    # out below regardless, but this keeps the intermediate factor itself well-defined.
-    mountain_height_factor = np.clip(np.clip(elevation, 0.0, None) / SEISMIC_EROSION_ELEVATION_REFERENCE_M, 0.0, SEISMIC_EROSION_MAX_HEIGHT_FACTOR)
-    seismic = (
-        SEISMIC_EROSION_COEFFICIENT
-        * world.seismic_erosion_multiplier
-        * slope
-        * np.power(mountain_height_factor, SEISMIC_EROSION_ELEVATION_EXPONENT)
-        * dt_myr
+    # See SEISMIC_EROSION_* constants' own comment: elevation stands in for how tectonically
+    # active a range is, boosted around recent earthquakes (EARTHQUAKE_EROSION_*). Only the
+    # rate per unit slope and height weight is formed here; `landslide.integrate` applies it
+    # to the relief as it changes, after the other sources below (#1471).
+    landslide_rate_m_per_yr = _scale_by_gravity(
+        SEISMIC_EROSION_COEFFICIENT * world.seismic_erosion_multiplier / 1_000_000.0
+        * _earthquake_erosion_multiplier(world, points, years),
+        erosion_g,
     )
-    # Direct earthquake-driven landsliding burst around each recent epicentre (see
-    # EARTHQUAKE_EROSION_* and faults.Earthquake). No-op when nothing has ruptured recently.
-    seismic = _scale_by_gravity(seismic * _earthquake_erosion_multiplier(world, points), erosion_g)
     # Issue #275: every removal below is also capped at its column's Hc headroom above
     # lithosphere.MIN_CRUSTAL_THICKNESS_M *before* anything is routed. The Hc floor clip at the
     # write-back used to be the only guard, so a column eroded to the floor still handed its
@@ -2280,7 +2313,7 @@ def apply_erosion(
         glacier = np.where(is_ocean_node, 0.0, np.clip(glacier, 0.0, None))
         raw_glacier = np.where(is_ocean_node, 0.0, np.clip(raw_glacier, 0.0, None))
     raw_glacier = np.clip(raw_glacier, 0.0, None)
-    raw_erosion_total = rain + river + weathering + seismic
+    raw_erosion_total = rain + river + weathering
     detach_capacity = np.where(is_ocean_node, 0.0, np.clip(raw_erosion_total, 0.0, None))
     # Glacier is transferred first, matching the material reserved during the ice march.
     # The march already applied craton resistance to its substrate cut, so this final transfer
@@ -2309,7 +2342,33 @@ def apply_erosion(
     ) * craton_keep
     cover_entrained = glacier_cover + other_cover
     cover_m = cover_after_glacier - other_cover
-    erosion_amount = applied_glacier + other_erosion
+    # Landslides then work on the relief those sources left. They have no drop limit of their
+    # own: the integration cannot take a surface below the node it fails toward.
+    area = _gather_areas(world, plates_in_order)
+    rho_c_per_node = np.concatenate(
+        [lithosphere.node_crust_density(p.collect("crust_type_code"), p.crust_type) for p in plates_in_order]
+    )
+    relief_per_m = _surface_drop_per_column_m(prior_hc, prior_hm, rho_c_per_node, max_elevation_m)
+    receivers, receiver_distance_m = _slope_neighbors(points, world)
+    slide_cover, slide_substrate = landslide.integrate(
+        elevation_m=elevation - relief_per_m * (applied_glacier + other_erosion),
+        neighbor_idx=receivers,
+        distance_m=receiver_distance_m,
+        years=years,
+        bare_rate_m_per_yr=np.where(is_ocean_node, 0.0, landslide_rate_m_per_yr),
+        height_weight=_landslide_height_weight,
+        relief_per_m=relief_per_m,
+        area_m2=area,
+        cover_m=cover_m,
+        substrate_keep=craton_keep,
+        limit_m=np.clip(removable_m - applied_glacier - other_erosion, 0.0, None),
+        is_ocean=is_ocean_node,
+        runout_slope=MASS_WASTING_RUNOUT_SLOPE,
+    )
+    applied_seismic = slide_cover + slide_substrate
+    cover_entrained = cover_entrained + slide_cover
+    cover_m = cover_m - slide_cover
+    erosion_amount = applied_glacier + other_erosion + applied_seismic
     # channel_depth is the terrain's own carved-channel record, so it must track what actually
     # got taken off this point's elevation: river's (and glacier's -- see new_channel_depth)
     # contribution is scaled by applied_scale, what came off over what the substrate laws
@@ -2332,7 +2391,6 @@ def apply_erosion(
     # rather than with water (issue #275 phase 4, see MASS_WASTING_*), so it stays out of the
     # water-routed pool and runs out along its own path below.
     applied_weathering = weathering * applied_scale
-    applied_seismic = seismic * applied_scale
     glacier_till = applied_glacier * GLACIER_TILL_FRACTION
     glacier_carried = applied_glacier - glacier_till
     # The marched abrasion is masked against each interval's own ocean state, but the carried
@@ -2449,7 +2507,6 @@ def apply_erosion(
     # the cover, well mixed, at its own continental fraction, then the substrate under it, by
     # the same continental-first rule. The leveling grind and glacial flattening take cover
     # first too.
-    area = _gather_areas(world, plates_in_order)
     removed_m = erosion_amount + sea_side_erosion + ground_off + flatten_removed
     for removal in (ground_off, flatten_removed):
         taken = np.minimum(cover_m, removal)
@@ -2733,9 +2790,6 @@ def apply_erosion(
     # for tectonic Hc/Hm changes. `elevation` stays a faithful readout of the column, so
     # deform()'s mechanism stays exact. Nodes with no column (Hc 0) keep the bare 1:1
     # response.
-    rho_c_per_node = np.concatenate(
-        [lithosphere.node_crust_density(p.collect("crust_type_code"), p.crust_type) for p in plates_in_order]
-    )
     # Clipped to [MIN, MAX]_CRUSTAL_THICKNESS_M (issue #161), the same ceiling `rheology`'s
     # tectonic thickening paths enforce. The removal caps above keep the lower clip from
     # binding on a column that started above the floor, and the overflow carry keeps deposits
@@ -2911,6 +2965,7 @@ def apply_erosion(
         },
         **_landslide_budget(
             applied_seismic, tag, area, landslide_land_tagged + landslide_marine_tagged,
+            cover_m=slide_cover,
             oceanic=~_continental_hosts(plates_in_order),
         ),
         "glacial_erosion_m3": float(np.sum(applied_glacier * area)),
