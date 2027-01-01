@@ -61,6 +61,7 @@ MATCH_CAP_M = 625_000.0
 TOTAL_INHERIT_MIN = 0.50
 TOP_INHERIT_MIN = 0.35
 EPISODE_GAP_MYR = 3.0
+ESTABLISHED_SLAB_C_M = 150_000.0  # RFC 0023 established-slab age: consumption that counts as self-sustaining
 SMEAR_WINDOW_MYR = 10.0
 SAMPLE_MYR = (50.0, 100.0, 150.0, 200.0)
 P1_MATCH_BINS = 2.5
@@ -636,6 +637,34 @@ def weighted_quantile(values: np.ndarray, weights: np.ndarray, q: float) -> floa
 
 def weighted_median(values: np.ndarray, weights: np.ndarray) -> float:
     return weighted_quantile(values, weights, 0.5)
+
+
+def established_slab_ages(world) -> dict[str, float | bool]:
+    """RFC 0023's trench-life guard, read from the model's own `ContactFront`s rather than the offline fronts.
+
+    The sample is the fresh attached slabs (model-started, not seeded) with `C >= ESTABLISHED_SLAB_C_M`. Age runs from
+    the attached side's first consumption, and medians are weighted by front length. A world with no such slab fails
+    closed. Also returns the share of fresh attached length that is established, and the age of all fresh slabs.
+    """
+    ages, lengths, established = [], [], []
+    for f in world.contact_fronts:
+        if not math.isnan(f.inactive_since_years) or f.attached_side < 0:
+            continue
+        on_a = f.attached_side == f.plate_ids[0]
+        onset = f.onset_a_years if on_a else f.onset_b_years
+        if (f.initial_slab_a if on_a else f.initial_slab_b) or not math.isfinite(onset):
+            continue
+        ages.append((world.elapsed_years - onset) / 1e6)
+        lengths.append(f.length_m)
+        established.append(f.side_c(f.attached_side) >= ESTABLISHED_SLAB_C_M)
+    a, w, keep = np.array(ages, dtype=float), np.array(lengths, dtype=float), np.array(established, dtype=bool)
+    total = float(w.sum())
+    return {
+        "established_slab_age_median_myr": weighted_median(a[keep], w[keep]),
+        "established_slab_age_fail_closed": not bool(keep.any()),
+        "established_slab_length_share": float(w[keep].sum()) / total if total > 0.0 else float("nan"),
+        "fresh_attached_slab_age_median_myr": weighted_median(a, w),
+    }
 
 
 # --- Plate-level S1w, S2, P1 per-site age, flow watch & #998 acceptance ----------------------------------------------
@@ -1535,6 +1564,7 @@ def _assemble_sample_row(
     row = {
         "myr": myr,
         **ep_scores,
+        **established_slab_ages(world),
         "p1_site_median_age_myr": float(np.median(p1_ages)) if len(p1_ages) else float("nan"),
         "p1_site_count": int(len(p1_ages)),
         "non_attached_consumed_area_share_cum": (
@@ -1811,8 +1841,9 @@ def _aggregate_sample_rows(rows: list[dict]) -> dict[str, float | int | None]:
     if "speed_998_accepted" in rows[0]:
         med_row["speed_998_accepted_count"] = int(sum(bool(row["speed_998_accepted"]) for row in rows))
         med_row["speed_998_accepted_v1_count"] = int(sum(bool(row["speed_998_accepted_v1_one_sided"]) for row in rows))
-    if "fresh_trench_age_fail_closed" in rows[0]:
-        med_row["fresh_trench_age_fail_closed_count"] = int(sum(bool(row.get("fresh_trench_age_fail_closed", False)) for row in rows))
+    for key in ("fresh_trench_age_fail_closed", "established_slab_age_fail_closed"):
+        if key in rows[0]:
+            med_row[f"{key}_count"] = int(sum(bool(row.get(key, False)) for row in rows))
     return med_row
 
 

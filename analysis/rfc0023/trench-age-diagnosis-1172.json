@@ -1,0 +1,357 @@
+{
+ "code_commit": "5c2e9cb5",
+ "step_myr": 1,
+ "sample_myr": [
+  50,
+  100,
+  150
+ ],
+ "arms": {
+  "candidate2": {
+   "106533960": {
+    "current_gate_episode_age": [
+     8.0,
+     3.0,
+     4.0
+    ],
+    "all_fresh_attached_slabs": [
+     21.0,
+     16.0,
+     14.0
+    ],
+    "c150_since_first_consumption": [
+     48.0,
+     37.0,
+     42.0
+    ],
+    "c150_since_reaching_150km": [
+     26.0,
+     13.0,
+     18.0
+    ],
+    "c150_length_share": [
+     0.483,
+     0.488,
+     0.432
+    ],
+    "c100_since_first_consumption": [
+     47.0,
+     37.0,
+     41.0
+    ],
+    "c50_since_first_consumption": [
+     34.0,
+     36.0,
+     37.0
+    ],
+    "episode_age_10myr_gap": [
+     11.0,
+     8.0,
+     8.0
+    ],
+    "episode_age_20myr_gap": [
+     11.0,
+     10.0,
+     8.0
+    ],
+    "episode_age_10myr_gap_no_model_reset": [
+     24.0,
+     28.0,
+     12.0
+    ],
+    "p1_per_site_age": [
+     34.0,
+     34.0,
+     32.5
+    ]
+   },
+   "146046339": {
+    "current_gate_episode_age": [
+     5.0,
+     4.0,
+     8.0
+    ],
+    "all_fresh_attached_slabs": [
+     22.0,
+     20.0,
+     31.0
+    ],
+    "c150_since_first_consumption": [
+     33.0,
+     50.0,
+     51.0
+    ],
+    "c150_since_reaching_150km": [
+     17.0,
+     12.0,
+     33.0
+    ],
+    "c150_length_share": [
+     0.499,
+     0.491,
+     0.575
+    ],
+    "c100_since_first_consumption": [
+     33.0,
+     46.0,
+     50.0
+    ],
+    "c50_since_first_consumption": [
+     31.0,
+     39.0,
+     36.0
+    ],
+    "episode_age_10myr_gap": [
+     12.0,
+     6.0,
+     19.0
+    ],
+    "episode_age_20myr_gap": [
+     12.0,
+     6.0,
+     19.0
+    ],
+    "episode_age_10myr_gap_no_model_reset": [
+     22.0,
+     8.0,
+     32.0
+    ],
+    "p1_per_site_age": [
+     21.0,
+     26.0,
+     29.5
+    ]
+   },
+   "487506346": {
+    "current_gate_episode_age": [
+     2.0,
+     5.0,
+     3.0
+    ],
+    "all_fresh_attached_slabs": [
+     14.0,
+     22.0,
+     20.0
+    ],
+    "c150_since_first_consumption": [
+     49.0,
+     47.0,
+     54.0
+    ],
+    "c150_since_reaching_150km": [
+     13.0,
+     18.0,
+     22.0
+    ],
+    "c150_length_share": [
+     0.304,
+     0.479,
+     0.486
+    ],
+    "c100_since_first_consumption": [
+     48.0,
+     47.0,
+     50.0
+    ],
+    "c50_since_first_consumption": [
+     29.0,
+     34.0,
+     41.0
+    ],
+    "episode_age_10myr_gap": [
+     7.0,
+     9.0,
+     7.0
+    ],
+    "episode_age_20myr_gap": [
+     7.0,
+     9.0,
+     7.0
+    ],
+    "episode_age_10myr_gap_no_model_reset": [
+     22.0,
+     24.0,
+     17.0
+    ],
+    "p1_per_site_age": [
+     24.0,
+     27.0,
+     30.0
+    ]
+   }
+  },
+  "a0_control": {
+   "106533960": {
+    "current_gate_episode_age": [
+     10.0,
+     7.0,
+     8.0
+    ],
+    "all_fresh_attached_slabs": [
+     19.0,
+     14.0,
+     23.0
+    ],
+    "c150_since_first_consumption": [
+     41.0,
+     37.0,
+     31.0
+    ],
+    "c150_since_reaching_150km": [
+     20.0,
+     16.0,
+     18.0
+    ],
+    "c150_length_share": [
+     0.47,
+     0.507,
+     0.651
+    ],
+    "c100_since_first_consumption": [
+     33.0,
+     33.0,
+     30.0
+    ],
+    "c50_since_first_consumption": [
+     23.0,
+     25.0,
+     28.0
+    ],
+    "episode_age_10myr_gap": [
+     18.0,
+     10.0,
+     12.0
+    ],
+    "episode_age_20myr_gap": [
+     22.0,
+     11.0,
+     16.0
+    ],
+    "episode_age_10myr_gap_no_model_reset": [
+     18.0,
+     10.0,
+     12.0
+    ],
+    "p1_per_site_age": [
+     14.0,
+     24.0,
+     25.0
+    ]
+   },
+   "146046339": {
+    "current_gate_episode_age": [
+     10.0,
+     8.0,
+     9.0
+    ],
+    "all_fresh_attached_slabs": [
+     17.0,
+     24.0,
+     19.0
+    ],
+    "c150_since_first_consumption": [
+     38.0,
+     39.0,
+     34.0
+    ],
+    "c150_since_reaching_150km": [
+     19.0,
+     19.0,
+     25.0
+    ],
+    "c150_length_share": [
+     0.408,
+     0.534,
+     0.502
+    ],
+    "c100_since_first_consumption": [
+     31.0,
+     38.0,
+     32.0
+    ],
+    "c50_since_first_consumption": [
+     26.0,
+     35.0,
+     28.0
+    ],
+    "episode_age_10myr_gap": [
+     18.0,
+     13.0,
+     20.0
+    ],
+    "episode_age_20myr_gap": [
+     41.0,
+     14.0,
+     24.0
+    ],
+    "episode_age_10myr_gap_no_model_reset": [
+     18.0,
+     13.0,
+     20.0
+    ],
+    "p1_per_site_age": [
+     23.5,
+     21.0,
+     25.0
+    ]
+   },
+   "487506346": {
+    "current_gate_episode_age": [
+     10.0,
+     9.0,
+     3.0
+    ],
+    "all_fresh_attached_slabs": [
+     19.0,
+     22.0,
+     17.0
+    ],
+    "c150_since_first_consumption": [
+     34.0,
+     58.0,
+     39.0
+    ],
+    "c150_since_reaching_150km": [
+     12.0,
+     29.0,
+     13.0
+    ],
+    "c150_length_share": [
+     0.564,
+     0.455,
+     0.547
+    ],
+    "c100_since_first_consumption": [
+     30.0,
+     52.0,
+     38.0
+    ],
+    "c50_since_first_consumption": [
+     29.0,
+     46.0,
+     29.0
+    ],
+    "episode_age_10myr_gap": [
+     13.0,
+     20.0,
+     9.0
+    ],
+    "episode_age_20myr_gap": [
+     22.0,
+     35.0,
+     14.0
+    ],
+    "episode_age_10myr_gap_no_model_reset": [
+     13.0,
+     20.0,
+     9.0
+    ],
+    "p1_per_site_age": [
+     24.0,
+     38.5,
+     18.0
+    ]
+   }
+  }
+ }
+}
