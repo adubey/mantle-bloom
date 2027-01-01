@@ -1,0 +1,73 @@
+{
+  "revision": "bb74b3520029f8b16f00debc9248c39154ba8990",
+  "seed": 1,
+  "node_density": 4.0,
+  "climate_density": 4.0,
+  "reference": "https://doi.org/10.6084/m9.figshare.21789074.v2",
+  "reference_period": "1991–2020",
+  "settlement": {
+    "source_save": "earth-etopo-v2.bloom",
+    "source_sha256": "c6d1eef6f54ae704292fc17e823aa1975eee9a51a870d3b21de8884463fb758a",
+    "settled_sha256": "26a0ccce9197512bada849fe039ee565b44784e25444776715cd1b1e6c188d07",
+    "years": 3200.0,
+    "rule": {
+      "tolerance": 0.01,
+      "window_years": 1000.0,
+      "chunk_years": 100.0,
+      "refresh_years": 1000.0,
+      "max_years": 30000.0
+    },
+    "lake_change_over_last_window": 0.0005588698570830713,
+    "ice_change_over_last_window": 0.00990682110969163,
+    "lake_swing_over_last_window": 0.002004020683516903,
+    "ice_swing_over_last_window": 0.009903445000590486,
+    "glacier_water_m3": 1.6365076380196254e+16,
+    "lake_water_m3": 936252505265024.9,
+    "sea_level_m": 8.24752906706593
+  },
+  "global_points": 160000,
+  "reference_land": {
+    "points": 47637,
+    "exact": 15915,
+    "model_ocean": 3609,
+    "reference_EF": 4462,
+    "model_EF": 4805,
+    "matched_EF": 3116,
+    "reference_EF_model_ocean": 1328
+  },
+  "reference_land_excluding_greenland_and_antarctica": {
+    "points": 42761,
+    "exact": 12777,
+    "model_ocean": 2206,
+    "reference_EF": 42,
+    "model_EF": 1445,
+    "matched_EF": 38,
+    "reference_EF_model_ocean": 3
+  },
+  "biome_view": {
+    "exact": 0.3340890484287424,
+    "major": 0.6301194449692465,
+    "near": 0.7508609657987033,
+    "continent_mean_exact": 0.29208015683795946,
+    "per_continent_exact": {
+      "North America": 0.28436486677005496,
+      "South America": 0.31339880743598736,
+      "Europe": 0.3011839445567427,
+      "Africa": 0.5392776765619977,
+      "Asia": 0.17389809530358247,
+      "Australia": 0.1403575503993914
+    },
+    "reference_land_modelled_as_land": 0.9242395616852447
+  },
+  "moisture_recycling_relative_rain_change": [
+    0.07548102807859985,
+    0.0258541567946625,
+    0.024085439441953606,
+    0.024413204011193325,
+    0.024272564901749085,
+    0.024413204011400506,
+    0.024272564901749137,
+    0.024413204011400465
+  ],
+  "exact_before_recycling": 0.33184289522849886
+}
