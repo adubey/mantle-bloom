@@ -18,7 +18,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import checkpoint, lesson_glacier, lesson_rain, lesson_river, persistence, range_model, stats
+from . import checkpoint, lesson_glacier, lesson_rain, lesson_river, lesson_watershed, persistence, range_model, stats
 from .hydroclimate import climate, eustasy
 from .lesson_params import (
     LESSON_SAVE_FILES, SEA_LEVEL_LESSON_HEIGHT, SEA_LEVEL_LESSON_WIDTH,
@@ -88,6 +88,7 @@ class LessonStore:
         self._river: lesson_river.RiverLesson | None = None
         self._glacier: lesson_glacier.GlacierLesson | None = None
         self._rain: lesson_rain.RainLesson | None = None
+        self._watershed: lesson_watershed.WatershedLesson | None = None
 
     @classmethod
     def from_env(cls, *, render_png: RenderPng | None = None) -> LessonStore:
@@ -136,6 +137,15 @@ class LessonStore:
                     raise LessonUnavailable("the mountain-range model is not built on this server")
                 self._rain = lesson_rain.RainLesson()
             return self._rain
+
+    def watershed(self) -> lesson_watershed.WatershedLesson:
+        """The watershed lesson needs no save: its range is built from a fixed seed on first use."""
+        with self._lock:
+            if self._watershed is None:
+                if not range_model.available():
+                    raise LessonUnavailable("the mountain-range model is not built on this server")
+                self._watershed = lesson_watershed.WatershedLesson()
+            return self._watershed
 
     def _load(self, filename: str):
         if self.directory is None:

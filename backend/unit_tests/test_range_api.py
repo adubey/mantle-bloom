@@ -115,3 +115,36 @@ def test_describe_exposes_the_frontal_thrust_trace_south_of_the_suture():
     assert len(thrust) == len(state["suture_km"]) == 40
     assert all(f < s for f, s in zip(thrust, state["suture_km"]))
     assert thrust == [round(v / 1000.0, 2) for v in collision.front_y()]
+
+
+def test_save_and_load_round_trip_preserves_arbitrary_terrain(monkeypatch):
+    monkeypatch.setattr(range_api, "_range", None)
+    app = FastAPI()
+    app.include_router(range_api.router)
+    real_client = TestClient(app)
+
+    # Create an arbitrary flat-with-bowl terrain (no forced central mountain range).
+    grid = np.full((100, 100), 300.0)
+    grid[40:60, 40:60] = 120.0
+    created = real_client.post("/range/api/custom", json={"elevation_m": grid.tolist()})
+    assert created.status_code == 200
+    assert created.json()["max_elevation_m"] == pytest.approx(300.0)
+
+    stepped = real_client.post("/range/api/step", json={"steps": 1, "step_years": 10_000})
+    assert stepped.status_code == 200
+    z_before = range_api._range.z.copy()
+    saved = real_client.get("/range/api/save")
+    assert saved.status_code == 200
+    assert "range.mbrange.npz" in saved.headers["content-disposition"]
+
+    # Wipe the in-memory range and restore from the saved archive.
+    range_api._range = None
+    assert real_client.get("/range/api/state").status_code == 404
+    loaded = real_client.post("/range/api/load", content=saved.content)
+    assert loaded.status_code == 200
+    assert loaded.json()["years"] == 10_000
+    np.testing.assert_array_equal(range_api._range.z, z_before)
+
+    # Corrupt archives and non-square grids are rejected with 400.
+    assert real_client.post("/range/api/load", content=b"not-an-npz").status_code == 400
+    assert real_client.post("/range/api/custom", json={"elevation_m": [[1, 2, 3]]}).status_code == 400

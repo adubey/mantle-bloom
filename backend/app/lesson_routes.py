@@ -9,7 +9,7 @@ from starlette.concurrency import run_in_threadpool
 from . import compute_threads, lesson_floating_crust, lesson_ice_sea_route, lesson_limits, lesson_melting, lesson_params, lesson_rain_render, lesson_rain_sandbox, lesson_water, range_model
 from .lesson_params import (
     clamp_glacier_bed, parse_sandbox_terrain, snap_glacier_temp, snap_rain_wind,
-    snap_river_change, snap_sandbox_wind, snap_sea_level,
+    snap_river_change, snap_sandbox_wind, snap_sea_level, snap_watershed_point,
 )
 from .lesson_store import LessonStore, LessonUnavailable
 
@@ -106,10 +106,40 @@ def _prepared_router() -> APIRouter:
     return router
 
 
+def _watershed_router(store: LessonStore) -> APIRouter:
+    """The watershed lesson (#1223): four rainfall maps, flow grid, guided outlets, and Explore lookup."""
+    router = APIRouter()
+
+    @router.get("/public/lessons/watershed")
+    @compute_threads.bounded
+    def watershed_lesson() -> JSONResponse:
+        try:
+            answer = store.watershed().land()
+        except LessonUnavailable as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        return JSONResponse(answer, headers=_PUBLIC_CACHE)
+
+    @router.get("/public/lessons/watershed/basin")
+    @compute_threads.bounded
+    def watershed_basin(east: float, north: float) -> JSONResponse:
+        try:
+            east_km, north_km = snap_watershed_point(east, north)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        try:
+            answer = store.watershed().basin_at(east_km, north_km)
+        except LessonUnavailable as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        return JSONResponse(answer, headers=_PUBLIC_CACHE)
+
+    return router
+
+
 def create_router(store: LessonStore) -> APIRouter:
     router = APIRouter()
     router.include_router(_water_router())
     router.include_router(_prepared_router())
+    router.include_router(_watershed_router(store))
 
     # The same lesson under two prefixes (#1236): /public is open to everyone, and the hosted
     # front process admits /classroom only to students who have joined a class. A lesson that is

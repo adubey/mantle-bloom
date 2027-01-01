@@ -12,6 +12,7 @@ const RiverLesson = lazy(() => import("./river/RiverLesson"));
 const RainShadowLesson = lazy(() => import("./rainShadow/RainShadowLesson"));
 const GlacierLesson = lazy(() => import("./glacier/GlacierLesson"));
 const WaterLesson = lazy(() => import("./water/WaterLesson"));
+const WatershedLesson = lazy(() => import("./watershed/WatershedLesson"));
 const FloatingCrustLesson = lazy(() => import("./floatingCrust/FloatingCrustLesson"));
 const MeltingLesson = lazy(() => import("./melting/MeltingLesson"));
 
@@ -45,6 +46,7 @@ export default function LessonsApp({ pathname = window.location.pathname }: { pa
           slug === "rain-shadow" ? <RainShadowLesson /> :
           slug === "glacier" ? <GlacierLesson /> :
           slug === "water" ? <WaterLesson /> :
+          slug === "watershed" ? <WatershedLesson /> :
           slug === "melting" ? <MeltingLesson /> :
           slug === "floating-crust" ? <FloatingCrustLesson /> :
           slug === null ? <Index /> : (

@@ -1062,6 +1062,8 @@ hydroclimate/reservoir_run.py     runs the engine for that lesson: climate passe
                      `lesson_water.py` serves what it produced
 lesson_ice_sea.py                 validates CO₂ experiments and their maps and serves both 100-year series
 lesson_ice_sea_route.py           checks and serves one pair locally and on the hosted front without the worker
+lesson_watershed.py               builds the watershed lesson's seed-22 range, closure masks, guided outlets and LRU-cached Explore basins (#1223)
+lesson_watershed_render.py        renders north-up rainfall maps and transparent watershed overlays for the watershed lesson (#1223)
 lesson_melting.py                 loads and validates the melting lesson's prepared dataset (standard library only)
 lesson_melting_sections.py        picks the melting lesson's ridge, trench and hotspot and extracts their
                      cross-sections from a stepped world. Builder only (numpy)

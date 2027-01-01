@@ -27,11 +27,12 @@ export interface LessonSliderProps {
   unit: string;
   // False for a quantity that has no direction, such as a depth: "80 km", not "+80 km".
   signed?: boolean;
+  disabled?: boolean;
   onChange: (value: number) => void;
 }
 
 export function LessonSlider(props: LessonSliderProps) {
-  const { label, tip, icon, value, min, max, step, unit, signed = true, onChange } = props;
+  const { label, tip, icon, value, min, max, step, unit, signed = true, disabled = false, onChange } = props;
   const id = useId();
   return (
     <div className="lesson-slider">
@@ -41,7 +42,7 @@ export function LessonSlider(props: LessonSliderProps) {
         <Tip text={tip} />
       </span>
       <output htmlFor={id}>{signed ? formatSigned(value) : formatNumber(value)} {unit}</output>
-      <input id={id} type="range" min={min} max={max} step={step} value={value}
+      <input id={id} type="range" min={min} max={max} step={step} value={value} disabled={disabled}
         onChange={(event) => onChange(Number(event.target.value))} />
     </div>
   );

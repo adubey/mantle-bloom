@@ -18,6 +18,7 @@ const lessonFiles = [
   "waterMap.test.ts",
   "waterModel.test.ts",
   "waterPictures.test.ts",
+  "watershedLesson.test.tsx",
 ];
 
 const mode = process.argv[2];

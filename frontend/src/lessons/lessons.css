@@ -440,3 +440,65 @@
   .ice-views button { padding: 6px 8px; font-size: 13px; }
   .ice-globes figcaption { font-size: 12px; }
 }
+
+.watershed-figure { margin: 0; display: grid; gap: 8px; }
+.watershed-map { position: relative; width: min(100%, 620px); aspect-ratio: 1; margin: 0 auto; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); }
+.watershed-map[data-interactive] { cursor: crosshair; }
+.watershed-map:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.watershed-map img { display: block; width: 100%; height: 100%; object-fit: cover; transition: opacity 0.9s ease; }
+.watershed-prev-map { position: absolute; inset: 0; pointer-events: none; }
+.watershed-fade-start { opacity: 0; position: relative; }
+.watershed-fade-in { opacity: 1; position: relative; }
+.watershed-flood-pulse {
+  position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(circle at 50% 60%, rgba(56, 189, 248, 0.28), rgba(14, 116, 144, 0.08) 70%, transparent);
+  animation: ws-flood-pulse 1.6s ease-out forwards;
+}
+@keyframes ws-flood-pulse {
+  0% { opacity: 0.9; }
+  100% { opacity: 0; }
+}
+.watershed-builder { display: grid; gap: 10px; }
+.watershed-stage-note { background: var(--accent-soft); padding: 8px 10px; border-radius: 8px; margin: 0; }
+.watershed-water-dot { filter: drop-shadow(0 0 2px #0f172a88); }
+.watershed-overlay, .watershed-svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.watershed-pin {
+  position: absolute; transform: translate(-50%, -120%); padding: 3px 8px; font: inherit; font-size: 12px; font-weight: 600;
+  border-radius: 99px; border: 2px solid #0f172a; background: #fff; color: #0f172a; cursor: pointer; white-space: nowrap;
+}
+.watershed-pin[data-align="left"] { transform: translate(-8%, -120%); }
+.watershed-pin[data-align="right"] { transform: translate(-92%, -120%); }
+.watershed-pin[data-selected] { background: #ffe066; }
+.watershed-legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 14px; font-size: 13px; color: var(--muted); }
+.watershed-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.ws-swatch { width: 11px; height: 11px; border-radius: 3px; border: 1px solid #0f172a33; display: inline-block; }
+.ws-river { background: #1447ad; }
+.ws-lake { background: #1c6bc7; }
+.ws-ice { background: #e8f1f8; }
+.ws-outlet { background: #fff; border: 2px solid #0f172a; border-radius: 50%; }
+.ws-basin { background: #f5c43080; border-color: #c99700; }
+.ws-in { background: #22c55e; }
+.ws-out { background: #ff6b6b; }
+.watershed-compass { font-weight: 600; color: var(--ink); }
+.watershed-keys { text-align: center; }
+.watershed-radios { border: 0; margin: 0; padding: 0; display: grid; gap: 8px; }
+.watershed-radio { display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 15px; }
+.watershed-sort { display: grid; gap: 10px; }
+.watershed-sort-row { display: grid; gap: 4px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+.watershed-sort-name { font-weight: 600; font-size: 14px; }
+.watershed-sort-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
+.watershed-sort-feedback { font-size: 13px; color: var(--muted); }
+.watershed-sort-feedback[data-ok] { color: #166534; }
+.watershed-tables { display: grid; gap: 12px; }
+.watershed-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.watershed-table caption { text-align: left; font-weight: 600; margin-bottom: 4px; }
+.watershed-table th, .watershed-table td { padding: 5px 6px; border-top: 1px solid var(--line); text-align: left; }
+.watershed-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.watershed-total td { font-weight: 600; border-top: 2px solid var(--muted); }
+.watershed-sublabel { font-weight: 600; margin: 10px 0 4px; font-size: 14px; }
+.watershed-result { display: grid; gap: 10px; font-size: 14px; }
+.watershed-compare { background: var(--accent-soft); padding: 10px; border-radius: 10px; display: grid; gap: 4px; }
+.watershed-compare p { margin: 0; }
+.watershed-limits h3 { margin: 6px 0 4px; font-size: 14px; }
+.watershed-limits ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

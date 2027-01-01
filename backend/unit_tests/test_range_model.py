@@ -181,3 +181,94 @@ def test_range_exposes_snow_melt_and_snowline():
         ela, precip, model.controls.latitude_deg, model.controls.temperature_offset_c,
     )
     np.testing.assert_allclose(snow_at_ela, melt_at_ela, atol=2e-3)
+
+
+def test_water_year_closes_budget_at_ice_free_interior_outlets():
+    model = m.MountainRange(n=100, seed=3)
+    for _ in range(5):
+        model.step(20_000.0)
+
+    for rain_rate in (0.5, 1.0, 2.0):
+        wy = model.water_year(rain_rate)
+        imb = wy.imbalance()
+        interior = np.zeros_like(wy.flow_dir, dtype=bool)
+        interior[1:-1, 1:-1] = True
+        eligible = interior & (wy.flow_dir < 8) & (wy.discharge > 10.0) & (wy.ice == 0.0)
+        assert eligible.any()
+        assert imb[eligible].max() <= 1e-6
+
+
+def test_water_year_imbalance_catches_sub_threshold_ice_flux():
+    # A 3x3 grid with 2 km cells, high center, 1 m/yr precip, 0.25 m/yr snow, no melt.
+    # Unmelted snow leaving center is 1,000,000 m^3/yr (< MIN_ICE_FLUX = 2e6), so thickness is 0.
+    z = np.full((3, 3), 100.0)
+    z[1, 1] = 200.0
+    dx = 2000.0
+    precip = np.full(z.size, 1.0)
+    snow = np.full(z.size, 0.25)
+    melt = np.zeros(z.size)
+    _, q, ice, lake, flow, _, _ = m._rust.range_surface_step_rs(
+        z.ravel(), 3, precip, snow, melt, np.ones(z.size), m.RUNOFF_COEFFICIENT, 0.0, dx, 0.0, 9.81,
+    )
+    wy = m.WaterYear(
+        rain=(precip - snow).reshape(3, 3),
+        snow=snow.reshape(3, 3),
+        discharge=q.reshape(3, 3),
+        ice=ice.reshape(3, 3),
+        lake=lake.reshape(3, 3),
+        flow_dir=flow.reshape(3, 3),
+        dx=dx,
+    )
+    assert wy.ice[1, 1] == 0.0
+    assert wy.imbalance()[1, 1] == pytest.approx(0.25, abs=1e-6)
+
+
+def test_water_year_recomputes_fresh_climate_for_current_terrain():
+    from app import range_climate as rc
+
+    model = m.MountainRange(n=100, seed=3)
+    model.step(20_000.0)
+    # Perturb terrain after the step without calling step() again so cached precip is stale.
+    model.z[40:60, 40:60] += 1500.0
+    cached = m._upsample(model.precip, model.n).astype(np.float64)
+
+    wy = model.water_year(1.5)
+    fresh_coarse = rc.precipitation(
+        m._block_mean(model.z, model.coarse_n),
+        m.SIZE_M / model.coarse_n,
+        model.controls.wind_from_deg,
+        1.5,
+    )
+    fresh = m._upsample(fresh_coarse, model.n).astype(np.float64)
+    np.testing.assert_allclose(wy.rain + wy.snow, fresh, rtol=1e-6, atol=1e-6)
+    assert not np.allclose(wy.rain + wy.snow, cached)
+
+
+def test_water_year_is_read_only():
+    model = m.MountainRange(n=100, seed=3)
+    model.step(20_000.0)
+    z0, p0, c0 = model.z.copy(), model.precip.copy(), model.controls
+    q0, ice0, lake0, d0 = model.discharge.copy(), model.ice.copy(), model.lake.copy(), model.flow_dir.copy()
+    ledgers0 = (model.rock_added_m3, model.sediment_out_m3, model.edge_out_m3, model.flexure_m3, model.edited_m3)
+
+    _ = model.water_year(2.0)
+
+    np.testing.assert_array_equal(model.z, z0)
+    np.testing.assert_array_equal(model.precip, p0)
+    assert model.controls == c0
+    np.testing.assert_array_equal(model.discharge, q0)
+    np.testing.assert_array_equal(model.ice, ice0)
+    np.testing.assert_array_equal(model.lake, lake0)
+    np.testing.assert_array_equal(model.flow_dir, d0)
+    assert (model.rock_added_m3, model.sediment_out_m3, model.edge_out_m3, model.flexure_m3, model.edited_m3) == ledgers0
+
+
+def test_water_year_routing_and_lakes_unchanged_across_rainfall():
+    model = m.MountainRange(n=100, seed=3)
+    for _ in range(5):
+        model.step(20_000.0)
+
+    base = model.water_year(1.0)
+    double = model.water_year(2.0)
+    np.testing.assert_array_equal(base.flow_dir, double.flow_dir)
+    np.testing.assert_array_equal(base.lake, double.lake)
