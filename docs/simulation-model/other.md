@@ -29,6 +29,7 @@ Earth data and comparisons in this project come from these sources. Terms are ea
 | Bird's PB2002 files | Plate speed and boundary comparisons (downloaded) | Cite the paper |
 | NOAA ETOPO 2022 | Building a realistic Earth save (downloaded) | Cite NOAA |
 | ERA5, via WeatherBench 2 | Climate comparisons (downloaded) | CC BY 4.0 |
+| [Beck et al. (2023), Köppen–Geiger maps and climate data](https://doi.org/10.6084/m9.figshare.21789074.v2) | [Earth climate classification test](biomes-resources-soil.md#how-closely-does-the-model-match-earths-climate), 1991–2020 | CC BY 4.0 |
 
 ## Related work
 
@@ -42,6 +43,7 @@ You now have the whole loop. Plates build the ground. Wind and rain weather it. 
 
 Papers and projects cited in this guide. Paper entries link to the publisher's page for the paper.
 
+- Beck, H. E., et al. (2023). High-resolution (1 km) Köppen-Geiger maps for 1901–2099 based on constrained CMIP6 projections. *Scientific Data*. [doi:10.1038/s41597-023-02549-6](https://doi.org/10.1038/s41597-023-02549-6)
 - Braithwaite, R. J. (1995). Positive degree-day factors for ablation on the Greenland ice sheet. *Journal of Glaciology*. [doi:10.3189/S0022143000017846](https://doi.org/10.3189/S0022143000017846)
 - Cook, S. J., et al. (2020). The empirical basis for modelling glacial erosion rates. *Nature Communications*. [doi:10.1038/s41467-020-14583-8](https://doi.org/10.1038/s41467-020-14583-8)
 - Goelzer, H., et al. (2020). On calculating the sea-level contribution in marine ice-sheet models. *The Cryosphere*. [doi:10.5194/tc-14-833-2020](https://doi.org/10.5194/tc-14-833-2020)

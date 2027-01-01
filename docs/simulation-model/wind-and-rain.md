@@ -120,6 +120,8 @@ If land is dry under wet ocean air, look upwind for a range or a cold current. I
 
 Rain is handed to the rivers and lakes each step, so it drives [Lakes and rivers](lakes-and-rivers.md). What falls as snow instead feeds [Glaciers](glaciers.md).
 
+To see how well temperature and rainfall together reproduce Earth's climate zones, see the [Köppen–Geiger test on ETOPO Earth v2](biomes-resources-soil.md#how-closely-does-the-model-match-earths-climate).
+
 ## Try it
 
 Find a range on the rain map and compare its two sides. Then check the wind map to see which side faces the wind. The wet side should face the incoming arrows.

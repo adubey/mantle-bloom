@@ -14,6 +14,36 @@ Height sneaks in through temperature, because high ground is cold ground. That i
 
 Forests also feed back into the weather. They breathe water vapour into the air, and some of that vapour falls again inland. A world that loses its forests can therefore get drier than its coasts alone would suggest.
 
+## How closely does the model match Earth's climate?
+
+![Earth's Biome view shows the Sahara in tan, tropical forests in dark green and a broad white patch of ice across high Asia.](../img/user-guide/biome-etopo-v2-settled.png)
+
+*ETOPO Earth v2, seed 1, after 3,200 years of water and ice movement, in the Behrmann equal-area projection. Notice how far the white ice cover extends across the high ground north of the Himalayas.*
+
+The **Köppen–Geiger** system groups climates by temperature, rainfall and how they vary through the year. On this Earth, the Biome view matched the full climate class at **15,915 of 47,637 land locations** on [Beck and colleagues' 1991–2020 map](https://doi.org/10.6084/m9.figshare.21789074.v2).
+
+| What counts as a match? | Result |
+|---|---:|
+| Both maps give a location the same class, such as tundra (ET) | 33.41% |
+| Both maps agree on the broad group. Tundra and ice cap both count as polar. | 63.01% |
+| Similar warmth, moisture and seasonality earn partial credit | 75.09% of possible credit |
+
+**How the experiment worked.** The model held Earth's bedrock fixed and let water adjust to the simulated climate in 100-year steps. As [glaciers](glaciers.md) and lakes gained or lost water, sea level changed. The model recalculated climate every 1,000 years.
+
+After each step, the model looked back over the last 1,000 years. For glacier water and lake water separately, it checked both the net change and the gap between the highest and lowest totals. Both had to stay within 1% of the corresponding average.
+
+The water stores first passed these tests after **3,200 years**. Glaciers held the equivalent of 16.37 million km³ of liquid water, and sea level stood 8.25 m above the model's zero.
+
+The scorer then recalculated climate on that geography. It sampled 160,000 points spread evenly over the globe and scored every point the reference map marked as land. That includes 3,609 places the model showed as ocean, which counted as misses.
+
+**Where the maps disagree.** The model labelled 10.09% of reference land as ice cap (EF), close to the reference map's 9.37%. Yet it found only 3,116 of the 4,462 reference ice-cap locations (69.83%). It showed 1,328 of the missing locations as ocean.
+
+Outside the regions used for Greenland and Antarctica, the model labelled **1,445** points as ice cap. The reference map labelled just **42**. One reason to read this result carefully is that the Biome view assigns the EF label to glaciers and permanent lake ice as well as to places with an ice-cap climate.
+
+**Limits.** The global water totals can settle while individual glaciers still move. The separate [rainfall recycling](wind-and-rain.md#where-rain-comes-from) calculation still fluctuated after eight passes. The average absolute change in rainfall across land was 2.44% of the previous pass's mean, above the 0.5% stopping threshold. The table reports that eighth pass on one Earth.
+
+[Run settings and measurements](../data/etopo-v2-koppen.json) · [Map source and reproduction steps](../img/user-guide/README.md#settled-etopo-earth-v2)
+
 ## Resources
 
 The resources view marks where useful materials sit. Volcanoes, old mountain belts, and craton edges are the kinds of places that concentrate them, because those are the places where rock was melted, squeezed, or cracked and fluids could move through it. Young flat plains usually have little to show.
