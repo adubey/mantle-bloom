@@ -143,3 +143,18 @@ def snap_water_sunlight(change_pct: float) -> int:
     if not math.isfinite(change_pct):
         raise ValueError("the sunlight change must be a finite percentage")
     return min(WATER_SUNLIGHT_STOPS, key=lambda stop: (abs(stop - change_pct), abs(stop)))
+
+
+# The watershed lesson (#1223) runs on a 1,000 km x 1,000 km regional range at four rainfall percentages.
+WATERSHED_RAIN_STOPS = (50, 100, 150, 200)
+WATERSHED_SIZE_KM = 1000.0
+
+
+def snap_watershed_point(east_km: float, north_km: float) -> tuple[float, float]:
+    """Clamp a watershed map coordinate to `[0, WATERSHED_SIZE_KM]`. Raises ValueError for NaN or infinity."""
+    if not (math.isfinite(east_km) and math.isfinite(north_km)):
+        raise ValueError("coordinates must be finite numbers of kilometres")
+    return (
+        min(max(float(east_km), 0.0), WATERSHED_SIZE_KM),
+        min(max(float(north_km), 0.0), WATERSHED_SIZE_KM),
+    )

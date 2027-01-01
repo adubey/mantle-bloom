@@ -534,3 +534,16 @@ def test_bad_dataset_can_be_retried(ice_sea_client, tmp_path, monkeypatch):
         result = ice_sea_client.get(ICE_SEA_PATH)
         assert result.status_code == 503 and "secret" not in result.text
     assert ice_sea_client.get(ICE_SEA_PATH).status_code == 200
+
+
+def test_hosted_watershed_validates_before_waking_worker_and_rate_limits(tmp_path, monkeypatch, worker_calls):
+    checkpoint_fixture(tmp_path, monkeypatch)
+    monkeypatch.setattr(hosted, "_LESSON_REQUESTS", 2)
+    with TestClient(hosted.create_app()) as client:
+        for bad in ("nan", "inf", "-inf"):
+            assert client.get("/public/lessons/watershed/basin", params={"east": bad, "north": 500}).status_code == 400
+        assert client.get("/public/lessons/watershed/basin", params={"east": "bad", "north": 500}).status_code == 422
+        assert worker_calls == []
+        assert client.get("/public/lessons/watershed").status_code == 200
+        assert client.get("/public/lessons/watershed/basin", params={"east": 65, "north": 355}).status_code == 200
+        assert client.get("/public/lessons/watershed").status_code == 429

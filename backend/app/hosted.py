@@ -512,6 +512,24 @@ async def _lesson_rain_shadow(request: Request, wind_from: float = 180.0) -> Res
     return await _proxy(request)
 
 
+async def _lesson_watershed(request: Request) -> Response:
+    """The watershed lesson land payload (#1223), limited like the other lesson routes."""
+    if not request.app.state.lesson_limiter.allow(_client_key(request)):
+        raise HTTPException(429, "too many lesson requests; wait a moment")
+    return await _proxy(request)
+
+
+async def _lesson_watershed_basin(request: Request, east: float, north: float) -> Response:
+    """One watershed Explore lookup (#1223), validated without waking the worker on bad input."""
+    try:
+        lesson_params.snap_watershed_point(east, north)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    if not request.app.state.lesson_limiter.allow(_client_key(request)):
+        raise HTTPException(429, "too many lesson requests; wait a moment")
+    return await _proxy(request)
+
+
 async def _lesson_water(request: Request, sunlight: float = 0.0, planet: str = lesson_params.WATER_PLANET_DEFAULT) -> Response:
     """The water lesson's prepared answer (#1220), served here from the committed dataset: no simulation, so it never
     wakes the worker. Validated and limited like the other lesson routes, before the dataset is read."""
@@ -769,6 +787,8 @@ def create_app(dist: str | None = None) -> FastAPI:
     app.add_api_route("/public/lessons/melting", _lesson_melting)
     app.add_api_route("/public/lessons/rain-shadow", _lesson_rain_shadow)
     app.add_api_route("/public/lessons/rain-shadow/sandbox", _lesson_rain_sandbox)
+    app.add_api_route("/public/lessons/watershed", _lesson_watershed)
+    app.add_api_route("/public/lessons/watershed/basin", _lesson_watershed_basin)
     app.add_api_route("/public/lessons/glacier/custom", _lesson_glacier_custom, methods=["POST"])
     app.add_api_route("/classroom/lessons/sea-level", _classroom_sea_level)
     app.add_api_route("/worlds", _admin_list)

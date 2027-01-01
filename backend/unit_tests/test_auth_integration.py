@@ -162,7 +162,7 @@ _PUBLIC_ROUTES = {
     "/public/worlds/{world_id}/step",
     "/public/lessons/floating-crust",
     "/public/lessons/ice-sea",
-    "/public/lessons/sea-level", "/public/lessons/river", "/public/lessons/glacier", "/public/lessons/glacier/custom", "/public/lessons/rain-shadow", "/public/lessons/rain-shadow/sandbox",
+    "/public/lessons/sea-level", "/public/lessons/river", "/public/lessons/glacier", "/public/lessons/glacier/custom", "/public/lessons/rain-shadow", "/public/lessons/rain-shadow/sandbox", "/public/lessons/watershed", "/public/lessons/watershed/basin",
     # The water lesson's prepared dataset, served from a file without waking the worker (#1220).
     "/public/lessons/water",
     "/public/lessons/water/map",

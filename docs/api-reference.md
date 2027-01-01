@@ -271,6 +271,22 @@ counted toward `MANTLE_BLOOM_MAX_WORLDS`.
   or non-number parameter; on the hosted entry point the same `429` limit as the other lesson routes, and `503` if the Rust
   extension is not built.
 
+- `GET /public/lessons/watershed`: the watershed lesson's regional mountain range (#1223), built in memory from seed 22
+  (500 × 500 grid, 2 km cells, 40 steps of 20,000 years) and solved on the final frozen terrain with
+  `MountainRange.water_year()` at 50, 100, 150 and 200% rainfall. Returns
+  `{"n", "dx_km", "rain_stops", "maps", "flow_dir_b64", "guided_outlets"}`, where `maps` holds four north-up base64
+  JPEGs, `flow_dir_b64` is the `uint8` D8 flow-direction grid (8 = edge/outlet), and `guided_outlets` bundles the
+  three disjoint guided basins (`icy`, `lakes`, `dry`) so the guided wizard loads in one request. Same `429` rate limit
+  and `503` (missing Rust extension) as the other `/range` lessons.
+- `GET /public/lessons/watershed/basin?east=<km>&north=<km>`: resolves a point on the 1,000 km × 1,000 km watershed map
+  to that exact eligible river cell (interior, non-lake, ≥ 50 m³/s at 100% rainfall, closing within `1e-6` at all four
+  rainfalls) or the nearest river cell within 10 km. Returns `{"outlet", "reason", "overlay_base64", "budgets"}`, where
+  `reason` is `"no_river"` when no river lies within 10 km or `"ice"` when the snapped cell fails closure due to
+  glacier ice flux. `overlay_base64` is a north-up transparent PNG highlighting the watershed and divide, and `budgets`
+  keys annual flows (`rain_km3_yr`, `snow_km3_yr`, `precip_km3_yr`, `evap_km3_yr`, `river_km3_yr`, `river_m3_s`) and
+  stored water (`lake_km3`, `glacier_water_km3`) by rainfall percentage. Explore results are cached in a 64-entry LRU
+  keyed by snapped cell. `400` for non-finite coordinates, `422` for missing/non-numeric parameters.
+
 - `GET /public/lessons/water?sunlight=<percent>`: the water lesson's prepared answer (#1220): each reservoir's stored
   volume and the water leaving it, at the change in the sun's strength nearest `sunlight` among five prepared stops
   (`-4`, `-2`, `0`, `2`, `4` percent; clamped, a tie goes to the stop nearer today's sunlight; default `0`). The answer
