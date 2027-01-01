@@ -1507,7 +1507,27 @@ def test_tidal_factor_scales_only_the_wave_term():
     temperature = np.array([erosion.COASTAL_FROST_PEAK_C])
     base = erosion.coastal_erosion_amount(elevation, temperature, 1.0)
     doubled = erosion.coastal_erosion_amount(elevation, temperature, 1.0, tidal_factor=2.0)
-    assert doubled[0] - base[0] == pytest.approx(erosion.COASTAL_EROSION_WAVE_RATE_M_PER_MYR)
+    assert doubled[0] - base[0] == pytest.approx(
+        erosion.COASTAL_WAVE_FLUX_M2_PER_YR * 1e6 / erosion.COASTAL_REFERENCE_CELL_WIDTH_M
+    )
+
+
+def test_coastal_retreat_is_a_line_flux_spread_over_the_cell():
+    # #304: a coast is a line across a cell, so halving the cell doubles the area-mean rate
+    # and keeps the volume per metre of coast.
+    elevation = np.zeros(2)
+    amt = erosion.coastal_erosion_amount(
+        elevation, np.full(2, 30.0), 1.0, cell_width_m=np.array([100_000.0, 50_000.0]),
+    )
+    assert amt[1] == pytest.approx(2.0 * amt[0])
+    assert amt[0] * 100_000.0 == pytest.approx(erosion.COASTAL_WAVE_FLUX_M2_PER_YR * 1e6, rel=1e-3)
+
+
+def test_gentle_sea_floor_does_not_erode():
+    # #304/#1488: sediment rests below the stable slope however deep it lies.
+    slope = np.array([0.5, 0.99, 1.5]) * erosion.SUBMARINE_STABLE_SLOPE
+    amt = erosion.submarine_erosion_amount(np.full(3, -5000.0), slope, np.ones(3, dtype=bool), dt_myr=1.0)
+    assert amt[0] == 0.0 and amt[1] == 0.0 and amt[2] > 0.0
 
 
 def test_capture_in_lakes_retains_everything_on_wet_land_nodes():
@@ -1658,8 +1678,9 @@ def test_submarine_erosion_gravity_scales_pressure_term_before_saturation():
     earth = erosion.submarine_erosion_amount(elev, slope, is_ocean, dt, gravity_factor=1.0)
     double_g = erosion.submarine_erosion_amount(elev, slope, is_ocean, dt, gravity_factor=2.0)
     # At 1000 m depth, normalized pressure is 0.25 at 1 g and 0.5 at 2 g.
-    base = erosion.SUBMARINE_EROSION_COEFFICIENT * slope[0] * dt
-    p_coeff = erosion.SUBMARINE_PRESSURE_COEFFICIENT * slope[0] * dt
+    excess = slope[0] - erosion.SUBMARINE_STABLE_SLOPE
+    base = erosion.SUBMARINE_EROSION_COEFFICIENT * excess * dt
+    p_coeff = erosion.SUBMARINE_PRESSURE_COEFFICIENT * excess * dt
     assert earth[0] == pytest.approx(base + 0.25 * p_coeff, rel=1e-12)
     assert double_g[0] == pytest.approx(base + 0.5 * p_coeff, rel=1e-12)
     # At 2000 m depth, 2 g saturates at 1.0 (equal to Earth at 4000 m).
@@ -1679,3 +1700,32 @@ def test_glacier_bed_air_uses_atmosphere_across_the_coast_and_only_one_bed_lapse
                                           np.array([-200., 1000., 500.]))
     np.testing.assert_allclose(air, [-12.5, -21.5, 1.5])
     np.testing.assert_array_equal(fields.air_temperature_c, [[8., -6.]])
+
+
+@pytest.mark.parametrize(("years", "solves"), [(10_000.0, 1), (200_000.0, 1), (1_000_000.0, 5), (500_000.0, 3)])
+def test_long_steps_are_eroded_in_short_solves_that_add_up(monkeypatch, years, solves):
+    # #1471: one solve moves a load once, so long steps are split. Flows add; stocks do not.
+    calls = []
+
+    def fake(world, span, node_cloud=None):
+        calls.append(span)
+        k = float(len(calls))
+        term = np.array([k])
+        return erosion.ErosionResult(
+            points=term, elevation=term, slope=term, rain=term, river=term, weathering=term,
+            sediment_deposited=term, is_river_depositing=np.array([k == 2.0]), net_elevation_change_m=term,
+            temperature_c=term, precipitation_mm=term,
+            budget={"removed_m3": 1.0, "mobile_cover_m3": k, "mobile_cover_prior_m3": k},
+            ice_load_pa=term, ice_load_change_pa=term, ice_deflection_change_m=term,
+        )
+
+    monkeypatch.setattr(erosion, "apply_erosion", fake)
+    total = erosion.apply_erosion_substepped(None, years)
+    assert len(calls) == solves
+    assert sum(calls) == pytest.approx(years)
+    assert max(calls) <= erosion.MAX_EROSION_SUBSTEP_YEARS
+    expected_sum = sum(range(1, solves + 1))
+    assert total.rain[0] == expected_sum and total.ice_load_change_pa[0] == expected_sum
+    assert total.elevation[0] == 1.0 and total.ice_load_pa[0] == solves
+    assert total.budget == {"removed_m3": solves, "mobile_cover_m3": solves, "mobile_cover_prior_m3": 1.0}
+    assert total.is_river_depositing[0] == (solves >= 2)
