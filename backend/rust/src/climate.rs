@@ -38,7 +38,8 @@ pub const GLACIER_MAX_GROUNDING_WATER_DEPTH_M: f64 = 500.0;
 pub const GLACIER_VISIBLE_DEPTH_M: f64 = 10.0;
 pub const FREEZE_POINT_C: f64 = 0.0;
 
-pub const GLACIAL_ABRASION_COEFFICIENT: f64 = 1.0e-4;
+/// Keep equal to `glacier_erosion.GLACIAL_ABRASION_COEFFICIENT`; its comment says why.
+pub const GLACIAL_ABRASION_COEFFICIENT: f64 = 3.0e-5;
 pub const GLACIAL_ABRASION_EXPONENT: f64 = 0.65;
 
 pub const ICE_BODY_MIN_NODES: usize = 3;
