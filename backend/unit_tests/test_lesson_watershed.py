@@ -68,9 +68,12 @@ def test_guided_outlets_are_exact_disjoint_and_close_everywhere(lesson: lesson_w
 
     by_id = {g["id"]: g["basin"]["budgets"] for g in guided}
     assert by_id["lakes"]["100"]["lake_km3"] > 20 * by_id["icy"]["100"]["lake_km3"]
-    assert by_id["icy"]["100"]["glacier_water_km3"] > by_id["lakes"]["100"]["glacier_water_km3"]
-    assert by_id["dry"]["100"]["glacier_water_km3"] == 0.0
-    assert by_id["dry"]["200"]["glacier_water_km3"] == 0.0
+    assert by_id["icy"]["100"]["glacier_water_km3"] > 0.0
+    assert by_id["lakes"]["100"]["glacier_water_km3"] > 0.0
+    assert by_id["dry"]["100"]["glacier_water_km3"] > 0.0
+    assert by_id["icy"]["100"]["precip_km3_yr"] / by_id["icy"]["100"]["area_km2"] > 4 * (
+        by_id["dry"]["100"]["precip_km3_yr"] / by_id["dry"]["100"]["area_km2"]
+    )
     assert by_id["dry"]["100"]["lake_km3"] < 2.0
 
 
@@ -145,9 +148,15 @@ def test_failing_closure_returns_ice_reason(lesson: lesson_watershed.WatershedLe
     assert answer["reason"] == "ice"
 
 
-def test_no_river_and_error_responses(client: TestClient):
-    # Far from any major river (corner cell).
-    empty = client.get("/public/lessons/watershed/basin", params={"east": 1.0, "north": 1.0})
+def test_no_river_and_error_responses(lesson: lesson_watershed.WatershedLesson, client: TestClient):
+    # Pick a point strictly farther than SNAP_RADIUS_KM from any river cell.
+    from scipy.ndimage import distance_transform_edt
+
+    dist_km = distance_transform_edt(~lesson._river_mask) * lesson._dx_km
+    far_r, far_c = np.unravel_index(int(np.argmax(dist_km)), dist_km.shape)
+    assert dist_km[far_r, far_c] > lesson_watershed.SNAP_RADIUS_KM
+    far_e, far_n = lesson_watershed._coord_from_rc(int(far_r), int(far_c), lesson._dx_km)
+    empty = client.get("/public/lessons/watershed/basin", params={"east": far_e, "north": far_n})
     assert empty.status_code == 200
     assert empty.json()["outlet"] is None
     assert empty.json()["reason"] == "no_river"

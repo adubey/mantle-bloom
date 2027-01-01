@@ -537,7 +537,8 @@ function WatershedRun({ api, onEnd }: { api?: WatershedApi; onEnd: (reason: "don
       activeOutlet={activeOutlet}
       overlayUrl={activeBasin.overlayUrl}
       showOverlay={showOverlay}
-      drops={inExplore ? [] : drops}
+      drops={stepIndex === 1 ? drops : []}
+      floodPulse={stepIndex === 2 && riverScale > 1.02}
       onPickGuided={pickGuided}
       onPointAction={handlePointAction}
     />

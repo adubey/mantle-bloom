@@ -26,6 +26,7 @@ export interface LandMapProps {
   overlayUrl: string | null;
   showOverlay: boolean;
   drops: DropTrace[];
+  floodPulse?: boolean;
   onPickGuided: (id: GuidedOutletId) => void;
   onPointAction: (eastKm: number, northKm: number) => void;
 }
@@ -43,24 +44,30 @@ function pathPoints(path: Array<[number, number]>, n: number): string {
   }).join(" ");
 }
 
-export function LandMap({
-  mapUrl,
-  n,
-  rainPct,
-  mode,
-  guidedOutlets,
-  selectedGuidedId,
-  activeOutlet,
-  overlayUrl,
-  showOverlay,
-  drops,
-  onPickGuided,
-  onPointAction,
-}: LandMapProps) {
-  const [cursor, setCursor] = useState<[number, number]>([500, 500]);
+function useCrossfade(mapUrl: string) {
+  const [displayUrl, setDisplayUrl] = useState(mapUrl);
+  const [prevUrl, setPrevUrl] = useState<string | null>(null);
+  const [fadeIn, setFadeIn] = useState(false);
+
+  // Smoothly crossfade the map whenever a new hydrological layer turns on (e.g. Step 3 builder).
+  useEffect(() => {
+    if (mapUrl === displayUrl) return;
+    setPrevUrl(displayUrl);
+    setDisplayUrl(mapUrl);
+    setFadeIn(false);
+    const raf = window.requestAnimationFrame?.(() => setFadeIn(true)) ?? 0;
+    const timer = window.setTimeout(() => setPrevUrl(null), 950);
+    return () => {
+      if (raf && window.cancelAnimationFrame) window.cancelAnimationFrame(raf);
+      window.clearTimeout(timer);
+    };
+  }, [mapUrl, displayUrl]);
+
+  return { displayUrl, prevUrl, fadeIn };
+}
+
+function useDropAnimation(drops: DropTrace[]) {
   const [animProgress, setAnimProgress] = useState(1);
-  const imgRef = useRef<HTMLImageElement>(null);
-  const interactive = mode === "drop" || mode === "explore";
   const latestDrop = drops.length > 0 ? drops[drops.length - 1] : null;
   const dropKey = latestDrop ? `${drops.length}-${latestDrop.startRow}-${latestDrop.startCol}` : "";
 
@@ -86,6 +93,30 @@ export function LandMap({
     raf = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(raf);
   }, [dropKey, latestDrop]);
+
+  return animProgress;
+}
+
+export function LandMap({
+  mapUrl,
+  n,
+  rainPct,
+  mode,
+  guidedOutlets,
+  selectedGuidedId,
+  activeOutlet,
+  overlayUrl,
+  showOverlay,
+  drops,
+  floodPulse = false,
+  onPickGuided,
+  onPointAction,
+}: LandMapProps) {
+  const [cursor, setCursor] = useState<[number, number]>([500, 500]);
+  const imgRef = useRef<HTMLImageElement>(null);
+  const { displayUrl, prevUrl, fadeIn } = useCrossfade(mapUrl);
+  const animProgress = useDropAnimation(drops);
+  const interactive = mode === "drop" || mode === "explore";
 
   const handleClick = (event: MouseEvent<HTMLDivElement>) => {
     if (!interactive) return;
@@ -132,7 +163,17 @@ export function LandMap({
         onClick={handleClick}
         onKeyDown={handleKeyDown}
       >
-        <img ref={imgRef} src={mapUrl} alt={t("watershed.map.alt", { rain: rainPct })} draggable={false} />
+        {prevUrl && (
+          <img className="watershed-prev-map" src={prevUrl} alt="" aria-hidden="true" draggable={false} />
+        )}
+        <img
+          ref={imgRef}
+          className={prevUrl ? (fadeIn ? "watershed-fade-in" : "watershed-fade-start") : undefined}
+          src={displayUrl}
+          alt={t("watershed.map.alt", { rain: rainPct })}
+          draggable={false}
+        />
+        {floodPulse && <div className="watershed-flood-pulse" aria-hidden="true" />}
         {showOverlay && overlayUrl && (
           <img className="watershed-overlay" src={overlayUrl} alt="" aria-hidden="true" draggable={false} />
         )}

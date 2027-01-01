@@ -445,7 +445,19 @@
 .watershed-map { position: relative; width: min(100%, 620px); aspect-ratio: 1; margin: 0 auto; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); }
 .watershed-map[data-interactive] { cursor: crosshair; }
 .watershed-map:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-.watershed-map img { display: block; width: 100%; height: 100%; object-fit: cover; transition: opacity 0.35s ease; }
+.watershed-map img { display: block; width: 100%; height: 100%; object-fit: cover; transition: opacity 0.9s ease; }
+.watershed-prev-map { position: absolute; inset: 0; pointer-events: none; }
+.watershed-fade-start { opacity: 0; position: relative; }
+.watershed-fade-in { opacity: 1; position: relative; }
+.watershed-flood-pulse {
+  position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(circle at 50% 60%, rgba(56, 189, 248, 0.28), rgba(14, 116, 144, 0.08) 70%, transparent);
+  animation: ws-flood-pulse 1.6s ease-out forwards;
+}
+@keyframes ws-flood-pulse {
+  0% { opacity: 0.9; }
+  100% { opacity: 0; }
+}
 .watershed-builder { display: grid; gap: 10px; }
 .watershed-stage-note { background: var(--accent-soft); padding: 8px 10px; border-radius: 8px; margin: 0; }
 .watershed-water-dot { filter: drop-shadow(0 0 2px #0f172a88); }

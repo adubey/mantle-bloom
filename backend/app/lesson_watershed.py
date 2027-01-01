@@ -1,9 +1,10 @@
 """The watershed lesson (#1223): follow a year of rain and snow through one drainage basin.
 
-Built in memory from the same fixed seed as `lesson_rain.py` (seed 22, 500x500 grid, 40 steps of
-20,000 years), so no saved world is needed. Water is re-solved on the final frozen terrain at
-50, 100, 150 and 200% rainfall (`MountainRange.water_year`), because the fields left by `step()`
-belong to pre-erosion terrain and miss closure by up to 0.37%.
+Built in memory from an arbitrary terrain via `range_model.range_from_elevation()` (no saved world
+needed): a broad, high-peaked mountain range near the top (north) of the map with a smooth monotonic
+ramp up from the south edge and no foreland dip. The thick range produces a strong rain shadow
+(windward foothills ~2.16 m/yr vs north lee ~0.23 m/yr). Water is solved on the frozen terrain at
+50, 100, 150 and 200% rainfall (`MountainRange.water_year()`).
 """
 
 from __future__ import annotations
@@ -16,26 +17,55 @@ from dataclasses import dataclass
 import numpy as np
 
 from . import lesson_params, lesson_watershed_render, range_model
+from .range_tectonics import coarse_noise
 
 SEED = 22
 GRID_CELLS = 500  # 2 km cells
-BUILD_STEPS = 40
-STEP_YEARS = 20_000.0
+LATITUDE_DEG = 32.0
+WIND_FROM_DEG = 200.0
 MIN_RIVER_M3_S = 50.0
 CLOSURE_TOL = 1e-6
 ICE_DENSITY_RATIO = 0.917  # ICE_RHO (917) / water density (1000)
 SNAP_RADIUS_KM = 10.0
 EXPLORE_CACHE_MAXSIZE = 64
 
-# Three disjoint, interior, non-lake, ice-free-outlet watersheds verified on seed 22:
-# - icy & lakes receive nearly the same rain (~141 km^3/yr) and river flow (~99-100 km^3/yr)
-#   but differ 40x in lake storage (3.1 vs 134.2 km^3).
-# - dry sits on the lee side with about a third of the rain, tiny lakes (0.96 km^3), and no ice.
+# Three disjoint, interior, non-lake, ice-free-outlet watersheds verified on the northern-range terrain:
+# - icy (west windward): ~1,798 mm/yr rain+snow, only 7.5 km^3 lakes, large glaciers.
+# - lakes (east windward): ~1,511 mm/yr rain+snow, 305.2 km^3 lakes (~40x icy).
+# - dry (north lee side): ~251 mm/yr rain+snow (~7x drier), tiny lakes (0.1 km^3), small peak glaciers.
 GUIDED_OUTLETS: tuple[tuple[str, int, int], ...] = (
-    ("icy", 177, 32),
-    ("lakes", 167, 325),
-    ("dry", 403, 28),
+    ("icy", 153, 70),
+    ("lakes", 41, 263),
+    ("dry", 498, 331),
 )
+
+
+def build_watershed_terrain(n: int = GRID_CELLS, seed: int = SEED) -> np.ndarray:
+    """Build a thick, high-peaked mountain range near the north edge with no foreland dip."""
+    rng = np.random.default_rng(seed)
+    dx = range_model.SIZE_M / n
+    y = (np.arange(n) + 0.5) / n
+    x = (np.arange(n) + 0.5) / n
+    ridge_center = 0.72 + 0.025 * np.sin(2.0 * np.pi * x * 1.1 + 0.4)
+    ridge_y = y[:, None]
+    dist_north = ridge_y - ridge_center[None, :]
+    ridge = 3800.0 * np.exp(-0.5 * (dist_north / 0.145) ** 2)
+    south_ramp = range_model.BASE_ELEVATION_M + 700.0 * np.clip(ridge_y / 0.65, 0.0, 1.0) ** 1.1
+    north_drop = np.clip((1.0 - ridge_y) / 0.18, 0.0, 1.0) ** 0.85
+    z = np.where(ridge_y < ridge_center[None, :], south_ramp, range_model.BASE_ELEVATION_M + 700.0 * north_drop) + ridge * north_drop
+    peaks = (
+        750.0 * np.exp(-((x[None, :] - 0.25) / 0.085) ** 2 - ((ridge_y - 0.73) / 0.065) ** 2)
+        + 900.0 * np.exp(-((x[None, :] - 0.62) / 0.095) ** 2 - ((ridge_y - 0.71) / 0.07) ** 2)
+        + 600.0 * np.exp(-((x[None, :] - 0.86) / 0.075) ** 2 - ((ridge_y - 0.74) / 0.055) ** 2)
+    )
+    z += peaks
+    for wl, amp in ((140_000, 75), (55_000, 45), (18_000, 22), (6_000, 8)):
+        z += amp * coarse_noise(rng, n, wl / dx)
+    # One crisp foothill lake basin on the east side for the Lakes contrast (no dip in front of the range).
+    lake_bowl = 150.0 * np.exp(-((x[None, :] - 0.66) / 0.055) ** 2 - ((ridge_y - 0.36) / 0.04) ** 2)
+    z -= lake_bowl
+    z[[0, -1]] = range_model.BASE_ELEVATION_M
+    return np.maximum(z, range_model.BASE_ELEVATION_M)
 
 
 @dataclass(frozen=True)
@@ -99,9 +129,12 @@ class WatershedLesson:
     """In-memory watershed lesson world; read-only after construction."""
 
     def __init__(self) -> None:
-        model = range_model.MountainRange(n=GRID_CELLS, seed=SEED)
-        for _ in range(BUILD_STEPS):
-            model.step(STEP_YEARS)
+        terrain = build_watershed_terrain(n=GRID_CELLS, seed=SEED)
+        model = range_model.range_from_elevation(
+            terrain,
+            controls=range_model.RangeControls(latitude_deg=LATITUDE_DEG, wind_from_deg=WIND_FROM_DEG),
+            seed=SEED,
+        )
         self._n = model.n
         self._dx = model.dx
         self._dx_km = model.dx / 1000.0
