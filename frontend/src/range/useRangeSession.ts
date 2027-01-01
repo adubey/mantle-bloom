@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  DEFAULT_CONTROLS, fetchRangeFrame, lowerRange, newRange, stepRange,
+  brushRange, DEFAULT_CONTROLS, downloadRange, drawSutureRange, fetchRangeFrame,
+  loadRangeFile, newRange, seedRangeFromBloom, stepRange, type TerrainBrushMode,
 } from "./rangeApi";
 import type { RangeControls, RangeFrame } from "./rangeFrame";
 
@@ -67,10 +68,42 @@ export function useRangeSession(stepYears: number) {
     [run],
   );
 
-  // One dab of the brush, in map km; the edit is on the server before the frame is fetched.
-  const lower = useCallback(
-    (eastKm: number, northKm: number, radiusKm: number, depthM: number) =>
-      run(() => lowerRange(eastKm, northKm, radiusKm, depthM)),
+  // One dab of the drawing brush, in map km; the edit is on the server before the frame is fetched.
+  const brush = useCallback(
+    (mode: TerrainBrushMode, eastKm: number, northKm: number, radiusKm: number, strengthM: number) =>
+      run(() => brushRange(mode, eastKm, northKm, radiusKm, strengthM)),
+    [run],
+  );
+
+  // Move the plate suture along a drawn segment, in map km.
+  const drawSuture = useCallback(
+    (eastKm: number, northKm: number, prevEastKm?: number, prevNorthKm?: number) =>
+      run(() => drawSutureRange(eastKm, northKm, prevEastKm, prevNorthKm)),
+    [run],
+  );
+
+  const save = useCallback(async () => {
+    setError(null);
+    try {
+      await downloadRange();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : String(reason));
+    }
+  }, []);
+
+  const load = useCallback((file: File) => {
+    setPlaying(false);
+    void run(() => loadRangeFile(file)).then((frame) => frame && setControls(frame.state.controls));
+  }, [run]);
+
+  const seedFromBloom = useCallback(
+    (latDeg: number, lonDeg: number, resolutionM: number) => {
+      setPlaying(false);
+      return run(() => seedRangeFromBloom(latDeg, lonDeg, resolutionM)).then((frame) => {
+        if (frame) setControls(frame.state.controls);
+        return frame;
+      });
+    },
     [run],
   );
 
@@ -79,5 +112,8 @@ export function useRangeSession(stepYears: number) {
     if (playing && !busy) void step(1);
   }, [playing, busy, step]);
 
-  return { snapshot, controls, setControls, busy, playing, setPlaying, error, create, step, lower };
+  return {
+    snapshot, controls, setControls, busy, playing, setPlaying, error,
+    create, step, brush, drawSuture, save, load, seedFromBloom,
+  };
 }

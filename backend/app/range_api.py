@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import struct
 import threading
+from typing import Literal
 
 from . import compute_threads
 
@@ -16,11 +17,12 @@ import numpy as np
 from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
-from . import range_model
+from . import range_bloom, range_model
 
 router = APIRouter(prefix="/range/api", tags=["mountain range"])
 _lock = threading.Lock()
 _range: range_model.MountainRange | None = None
+_bloom_preview: range_bloom.BloomPreview | None = None
 
 FRAME_MAGIC = b"MBR2"
 # Elevation is sent as unsigned quarter-metres above this.
@@ -57,6 +59,33 @@ class Lower(BaseModel):
     north_km: float = Field(ge=0, le=1000)
     radius_km: float = Field(10.0, gt=0, le=100)
     depth_m: float = Field(100.0, gt=0, le=2000)
+
+
+class Brush(BaseModel):
+    """One dab of the drawing brush, in map kilometres."""
+
+    mode: Literal["lower", "raise", "blend"]
+    east_km: float = Field(ge=0, le=1000)
+    north_km: float = Field(ge=0, le=1000)
+    radius_km: float = Field(10.0, gt=0, le=100)
+    strength_m: float = Field(100.0, gt=0, le=2000)
+
+
+class SutureStroke(BaseModel):
+    """A point or segment of a user-drawn plate suture, in map kilometres."""
+
+    east_km: float = Field(ge=0, le=1000)
+    north_km: float = Field(ge=0, le=1000)
+    prev_east_km: float | None = Field(default=None, ge=0, le=1000)
+    prev_north_km: float | None = Field(default=None, ge=0, le=1000)
+
+
+class BloomSeed(BaseModel):
+    """Select a 1,000 x 1,000 km patch on the loaded `.bloom` world."""
+
+    lat_deg: float = Field(ge=-90, le=90)
+    lon_deg: float = Field(ge=-180, le=180)
+    resolution_m: int = Field(1000, description="Grid spacing: 500, 1000 or 2000 m.")
 
 
 class CustomTerrain(BaseModel):
@@ -154,6 +183,27 @@ def lower(request: Lower) -> dict:
         return _describe(model)
 
 
+@router.post("/brush")
+def brush(request: Brush) -> dict:
+    with _lock:
+        model = _current()
+        if request.mode == "lower":
+            model.lower_terrain(request.east_km, request.north_km, request.radius_km, request.strength_m)
+        elif request.mode == "raise":
+            model.raise_terrain(request.east_km, request.north_km, request.radius_km, request.strength_m)
+        else:
+            model.blend_terrain(request.east_km, request.north_km, request.radius_km, request.strength_m)
+        return _describe(model)
+
+
+@router.post("/suture")
+def suture(request: SutureStroke) -> dict:
+    with _lock:
+        model = _current()
+        model.set_suture(request.east_km, request.north_km, request.prev_east_km, request.prev_north_km)
+        return _describe(model)
+
+
 @router.get("/frame")
 def frame() -> Response:
     with _lock:
@@ -204,5 +254,55 @@ def custom_terrain(request: CustomTerrain) -> dict:
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
     with _lock:
+        _range = model
+        return _describe(_range)
+
+
+def _current_bloom() -> range_bloom.BloomPreview:
+    if _bloom_preview is None:
+        raise HTTPException(404, "no .bloom save loaded")
+    return _bloom_preview
+
+
+@router.post("/bloom/load")
+async def load_bloom(request: Request) -> dict:
+    """Load a v5 `.bloom` save, detect colliding plates, and prepare its map preview."""
+    global _bloom_preview
+    data = await request.body()
+    try:
+        preview = range_bloom.load_bloom_preview(data)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    with _lock:
+        _bloom_preview = preview
+        return range_bloom.describe_preview(preview)
+
+
+@router.get("/bloom/state")
+def bloom_state() -> dict:
+    with _lock:
+        return range_bloom.describe_preview(_current_bloom())
+
+
+@router.get("/bloom/map")
+def bloom_map() -> Response:
+    with _lock:
+        return Response(_current_bloom().map_png, media_type="image/png")
+
+
+@router.post("/bloom/seed")
+def bloom_seed(request: BloomSeed) -> dict:
+    """Seed the active `/range` grid from a 1,000 x 1,000 km patch of the loaded `.bloom` save."""
+    global _range
+    if request.resolution_m not in (500, 1000, 2000):
+        raise HTTPException(422, "resolution_m must be 500, 1000 or 2000")
+    if not range_model.available():
+        raise HTTPException(503, "the Rust extension is not built (run ./bin/setup.sh)")
+    with _lock:
+        preview = _current_bloom()
+        model = range_bloom.seed_range_from_patch(
+            preview, request.lat_deg, request.lon_deg, request.resolution_m,
+        )
+        _range = None
         _range = model
         return _describe(_range)

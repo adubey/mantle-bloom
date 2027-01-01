@@ -126,6 +126,9 @@ def test_root_path_is_stripped_before_matching():
 def test_limit_for():
     assert body_limit.limit_for("POST", "/worlds/import") is None
     assert body_limit.limit_for("POST", "/worlds/abc/load") is None
+    assert body_limit.limit_for("POST", "/range/api/load") == body_limit.MAX_RANGE_UPLOAD_BODY_BYTES
+    assert body_limit.limit_for("POST", "/range/api/bloom/load") == body_limit.MAX_RANGE_UPLOAD_BODY_BYTES
+    assert body_limit.limit_for("GET", "/range/api/bloom/load") == MAX_BODY_BYTES
     assert body_limit.limit_for("GET", "/worlds/abc/load") == MAX_BODY_BYTES
     assert body_limit.limit_for("POST", "/worlds/abc/load/x") == MAX_BODY_BYTES
     assert body_limit.limit_for("POST", "/public/worlds/abc/step") == MAX_PUBLIC_BODY_BYTES

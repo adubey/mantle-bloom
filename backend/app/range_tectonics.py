@@ -71,6 +71,28 @@ class Collision:
         """Where the active frontal thrust sits, metres north of the south edge, per column."""
         return self.suture_y - 0.85 * self.width_m * PRO_SHARE + self.front_wiggle
 
+    def set_suture_segment(
+        self, east0_km: float, north0_km: float, east1_km: float, north1_km: float
+    ) -> None:
+        """Move the plate suture along the straight segment from (east0, north0) to (east1, north1) km."""
+        size_m = self.n * self.dx
+
+        def col_of(east_km: float) -> int:
+            return int(np.clip(np.floor(east_km * 1000.0 / self.dx), 0, self.n - 1))
+
+        def y_of(north_km: float) -> float:
+            return float(np.clip(north_km * 1000.0, 0.0, size_m))
+
+        c0, y0 = col_of(east0_km), y_of(north0_km)
+        c1, y1 = col_of(east1_km), y_of(north1_km)
+        if c0 > c1:
+            c0, c1 = c1, c0
+            y0, y1 = y1, y0
+        if c0 == c1:
+            self.suture_y[c0] = y1
+        else:
+            self.suture_y[c0:c1 + 1] = np.linspace(y0, y1, c1 - c0 + 1)
+
     def thickening(self, convergence_m_per_yr: float, dt_yr: float) -> np.ndarray:
         """Crust (m) added to each coarse cell over `dt_yr`, and advance the wedge."""
         width = self.width_m

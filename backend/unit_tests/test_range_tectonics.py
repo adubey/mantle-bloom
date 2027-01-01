@@ -68,3 +68,16 @@ def test_frontal_thrust_trace_moves_south_as_the_wedge_widens():
     collision.thickening(0.05, 2e6)
 
     assert np.all(collision.front_y() < before)
+
+
+def test_set_suture_segment_interpolates_and_clamps():
+    collision = t.Collision(np.random.default_rng(0), 50, 1_000_000.0)
+    # Drawn right-to-left (600 km -> 200 km) should still interpolate linearly.
+    collision.set_suture_segment(600.0, 800.0, 200.0, 400.0)
+
+    assert collision.suture_y[10] == pytest.approx(400_000.0)
+    assert collision.suture_y[20] == pytest.approx(600_000.0)
+    assert collision.suture_y[30] == pytest.approx(800_000.0)
+
+    collision.set_suture_segment(500.0, 1500.0, 500.0, -50.0)
+    assert collision.suture_y[25] == 0.0

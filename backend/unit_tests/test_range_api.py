@@ -148,3 +148,40 @@ def test_save_and_load_round_trip_preserves_arbitrary_terrain(monkeypatch):
     # Corrupt archives and non-square grids are rejected with 400.
     assert real_client.post("/range/api/load", content=b"not-an-npz").status_code == 400
     assert real_client.post("/range/api/custom", json={"elevation_m": [[1, 2, 3]]}).status_code == 400
+
+
+def test_brush_modes_edit_terrain(client):
+    client.post("/range/api/new", json={"resolution_m": 2000})
+    model = range_api._range
+    row, col = 50, 50
+    east = (col + 0.5) * model.dx / 1000
+    north = (row + 0.5) * model.dx / 1000
+    before = float(model.z[row, col])
+
+    r = client.post("/range/api/brush", json={
+        "mode": "raise", "east_km": east, "north_km": north, "radius_km": 20, "strength_m": 50})
+    assert r.status_code == 200
+    assert model.z[row, col] == pytest.approx(before + 50, abs=0.5)
+
+    r = client.post("/range/api/brush", json={
+        "mode": "lower", "east_km": east, "north_km": north, "radius_km": 20, "strength_m": 50})
+    assert r.status_code == 200
+    assert model.z[row, col] == pytest.approx(before, abs=0.5)
+
+    r = client.post("/range/api/brush", json={
+        "mode": "blend", "east_km": east, "north_km": north, "radius_km": 20, "strength_m": 50})
+    assert r.status_code == 200
+
+    bad = client.post("/range/api/brush", json={
+        "mode": "unknown", "east_km": east, "north_km": north, "radius_km": 20, "strength_m": 50})
+    assert bad.status_code == 422
+
+
+def test_suture_route_updates_the_plate_suture(client):
+    client.post("/range/api/new", json={"resolution_m": 2000})
+    reply = client.post("/range/api/suture", json={
+        "prev_east_km": 200, "prev_north_km": 300, "east_km": 800, "north_km": 700,
+    })
+    assert reply.status_code == 200
+    suture = reply.json()["suture_km"]
+    assert suture[50] == pytest.approx(500.0, abs=10.0)

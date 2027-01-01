@@ -2,6 +2,8 @@
 // Loaded with React.lazy (main.tsx) so three.js stays out of the main bundle.
 
 import { useEffect, useRef, useState } from "react";
+import BloomPickerModal from "./BloomPickerModal";
+import { bloomMapUrl, loadBloomFile, type BloomPreview } from "./rangeApi";
 import { channelWidthM, MAP_KM, readCell, type CellReading } from "./rangeFrame";
 import RangePanel, { type BrushSettings } from "./RangePanel";
 import { createRangeRenderer, type Pointer, type RangeRenderer, type RangeViewOptions } from "./rangeRenderer";
@@ -30,16 +32,41 @@ export default function RangeApp() {
   const [options, setOptions] = useState<RangeViewOptions>({
     mode: 0, showRivers: true, exaggerateChannels: true, showSuture: false, showFaults: false, exaggeration: 5,
   });
-  const [brush, setBrush] = useState<BrushSettings>({ active: false, radiusKm: 15, strengthM: 40 });
+  const [brush, setBrush] = useState<BrushSettings>({ active: false, mode: "lower", radiusKm: 15, strengthM: 40 });
   const session = useRangeSession(stepYears);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const recorder = useCanvasRecorder(canvasRef);
   // Where the held brush is now, in map km; null while the pointer is up.
   const brushAt = useRef<Pointer | null>(null);
-  const latest = useRef({ brush, lower: session.lower });
+  const prevSutureAt = useRef<Pointer | null>(null);
+  const latest = useRef({ brush, applyBrush: session.brush, drawSuture: session.drawSuture });
   const rendererRef = useRef<RangeRenderer | null>(null);
   const [reading, setReading] = useState<CellReading | null>(null);
   const [kmPerPixel, setKmPerPixel] = useState(1);
+  const [bloom, setBloom] = useState<{ preview: BloomPreview; mapUrl: string } | null>(null);
+  const [bloomBusy, setBloomBusy] = useState(false);
+  const [bloomError, setBloomError] = useState<string | null>(null);
+
+  const openBloomFile = async (file: File) => {
+    setBloomBusy(true);
+    setBloomError(null);
+    try {
+      const preview = await loadBloomFile(file);
+      setBloom({ preview, mapUrl: bloomMapUrl() });
+    } catch (reason) {
+      setBloomError(reason instanceof Error ? reason.message : String(reason));
+    } finally {
+      setBloomBusy(false);
+    }
+  };
+
+  const confirmBloomPatch = async (latDeg: number, lonDeg: number, resolutionM: number) => {
+    const frame = await session.seedFromBloom(latDeg, lonDeg, resolutionM);
+    if (frame) {
+      setBloom(null);
+      setOptions((prev) => ({ ...prev, showSuture: true }));
+    }
+  };
 
   useEffect(() => {
     const renderer = createRangeRenderer(canvasRef.current!);
@@ -55,9 +82,16 @@ export default function RangeApp() {
   }, [options]);
 
   useEffect(() => {
-    latest.current = { brush, lower: session.lower };
+    latest.current = { brush, applyBrush: session.brush, drawSuture: session.drawSuture };
     rendererRef.current?.setCameraEnabled(!brush.active);
-  }, [brush, session.lower]);
+  }, [brush, session.brush, session.drawSuture]);
+
+  const handleBrushChange = (next: BrushSettings) => {
+    setBrush(next);
+    if (next.active && next.mode === "suture" && !options.showSuture) {
+      setOptions({ ...options, showSuture: true });
+    }
+  };
 
   useEffect(() => {
     if (session.snapshot) rendererRef.current?.setFrame(session.snapshot, session.snapshot.state.suture_km, session.snapshot.state.faults_km.frontal_thrust);
@@ -77,9 +111,15 @@ export default function RangeApp() {
     if (brushLoop.current) return;
     brushLoop.current = true;
     while (brushAt.current) {
-      const { brush: b, lower } = latest.current;
+      const { brush: b, applyBrush, drawSuture } = latest.current;
       const at = brushAt.current;
-      if (!(await lower(at.eastKm, at.northKm, b.radiusKm, b.strengthM))) break;
+      if (b.mode === "suture") {
+        const prev = prevSutureAt.current;
+        prevSutureAt.current = at;
+        if (!(await drawSuture(at.eastKm, at.northKm, prev?.eastKm, prev?.northKm))) break;
+      } else {
+        if (!(await applyBrush(b.mode, at.eastKm, at.northKm, b.radiusKm, b.strengthM))) break;
+      }
     }
     brushLoop.current = false;
   };
@@ -94,7 +134,10 @@ export default function RangeApp() {
       <RangePanel
         session={session} options={options} onOptions={setOptions}
         stepYears={stepYears} onStepYears={setStepYears}
-        brush={brush} onBrush={setBrush} recorder={recorder}
+        brush={brush} onBrush={handleBrushChange}
+        onOpenBloom={(file) => void openBloomFile(file)}
+        bloomBusy={bloomBusy}
+        recorder={recorder}
       />
       <main>
         <canvas
@@ -103,11 +146,12 @@ export default function RangeApp() {
           onPointerDown={(event) => {
             if (!brush.active || event.button !== 0) return;
             event.currentTarget.setPointerCapture(event.pointerId);
+            prevSutureAt.current = null;
             aimBrush(event);
             void startBrush();
           }}
-          onPointerUp={() => { brushAt.current = null; }}
-          onPointerCancel={() => { brushAt.current = null; }}
+          onPointerUp={() => { brushAt.current = null; prevSutureAt.current = null; }}
+          onPointerCancel={() => { brushAt.current = null; prevSutureAt.current = null; }}
           onPointerMove={(event) => {
             if (brushAt.current) aimBrush(event);
             onPointerMove(event);
@@ -123,7 +167,17 @@ export default function RangeApp() {
         {!session.snapshot && !session.busy && <div className="range-message">Create a range to begin.</div>}
         {session.busy && !session.playing && <div className="range-message">Working…</div>}
         {session.error && <div className="range-message range-error">{session.error}</div>}
+        {bloomError && <div className="range-message range-error">{bloomError}</div>}
       </main>
+      {bloom && (
+        <BloomPickerModal
+          preview={bloom.preview}
+          mapUrl={bloom.mapUrl}
+          busy={session.busy}
+          onCancel={() => setBloom(null)}
+          onConfirm={(lat, lon, res) => void confirmBloomPatch(lat, lon, res)}
+        />
+      )}
     </div>
   );
 }

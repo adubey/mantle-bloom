@@ -27,10 +27,13 @@ from .auth import _route_path
 
 MAX_PUBLIC_BODY_BYTES = 4 * 1024
 MAX_BODY_BYTES = 32 * 1024 * 1024
+MAX_RANGE_UPLOAD_BODY_BYTES = 512 * 1024 * 1024
 
 _PUBLIC_PREFIX = "/public/"
 # POST /worlds/import and POST /worlds/{world_id}/load.
 _UPLOAD_PATH = re.compile(r"/worlds/(import|[^/]+/load)")
+# POST /range/api/load and POST /range/api/bloom/load (owner-only binary uploads).
+_RANGE_UPLOAD_PATH = re.compile(r"/range/api/(?:bloom/)?load")
 
 
 class _BodyTooLarge(HTTPException):
@@ -50,6 +53,8 @@ def limit_for(method: str, path: str) -> int | None:
     """The body cap for a request, or None for a route that enforces its own."""
     if method == "POST" and _UPLOAD_PATH.fullmatch(path):
         return None
+    if method == "POST" and _RANGE_UPLOAD_PATH.fullmatch(path):
+        return MAX_RANGE_UPLOAD_BODY_BYTES
     return MAX_PUBLIC_BODY_BYTES if path.startswith(_PUBLIC_PREFIX) else MAX_BODY_BYTES
 
 
