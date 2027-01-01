@@ -1,5 +1,6 @@
 //! Native kernels for the standalone HEALPix G1 diagnostic (#1085).
 use numpy::{PyArray1, PyReadonlyArray1};
+use crate::generated_constants::EARTH_OMEGA_WIND_RAD_S;
 use pyo3::prelude::*;
 use rayon::prelude::*;
 
@@ -89,7 +90,7 @@ pub fn healpix_probe_balance<'py>(
     py.detach(|| {
         out.par_iter_mut().enumerate().for_each(|(i, out)| {
             // Standalone Earth G1 diagnostic; fixed Earth omega (RFC 0025 §7).
-            let f = 2.0 * 7.2921e-5 * z[i];
+            let f = 2.0 * EARTH_OMEGA_WIND_RAD_S * z[i];
             let force = px[i].hypot(pygrad[i]) / 1.2;
             let mut speed = force / f.hypot(2e-5);
             for _ in 0..7 {

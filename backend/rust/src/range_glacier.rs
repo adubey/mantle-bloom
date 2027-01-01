@@ -4,6 +4,7 @@
 //! `range_climate.py`, integrating persistent 2D ice thickness $H(x, y, t)$ forward in time
 //! with adaptive CFL substeps and exact finite-volume mass conservation.
 
+use crate::generated_constants::EARTH_GRAVITY_M_S2;
 use numpy::{PyArray1, PyReadonlyArray1};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
@@ -268,7 +269,7 @@ fn step_sia_2d(
 /// Step a persistent 2D glacier field `ice` (m) on bed `z` (m) for `dt_yr` years using the
 /// Shallow Ice Approximation. Returns `(ice_out, snow_added_m3, melted_m3, edge_out_m3)`.
 #[pyfunction]
-#[pyo3(signature = (z, ice, nx, dx, dt_yr, precip, sea_level_t_c, lapse_k_per_m, table_t0, table_dt, snow_frac_table, melt_table, gravity_m_s2 = 9.81))]
+#[pyo3(signature = (z, ice, nx, dx, dt_yr, precip, sea_level_t_c, lapse_k_per_m, table_t0, table_dt, snow_frac_table, melt_table, gravity_m_s2 = EARTH_GRAVITY_M_S2))]
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn range_glacier_sia_step_rs<'py>(
     py: Python<'py>,

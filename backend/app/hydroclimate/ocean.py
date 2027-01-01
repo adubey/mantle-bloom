@@ -28,13 +28,18 @@ def backend_name() -> str:
     return _rust.ocean_backend_name()
 
 
+from .._generated_constants import (
+    EARTH_GRAVITY_M_S2 as _EARTH_GRAVITY_M_S2,
+    OCEAN_AIR_DENSITY_KG_M3 as _OCEAN_AIR_DENSITY_KG_M3,
+)
+
 @dataclass(frozen=True)
 class OceanParams:
     """Physical parameters for the HEALPix C-grid ocean solver (RFC 0025 compatible)."""
 
-    gravity_m_s2: float = 9.81
+    gravity_m_s2: float = _EARTH_GRAVITY_M_S2
     rho_water_kg_m3: float = 1025.0
-    rho_air_kg_m3: float = 1.225
+    rho_air_kg_m3: float = _OCEAN_AIR_DENSITY_KG_M3
     drag_coeff_air: float = 1.3e-3
     bottom_drag_linear_s: float = 2.0e-6
     bottom_drag_quad: float = 2.5e-3

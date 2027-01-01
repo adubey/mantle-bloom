@@ -19,6 +19,7 @@ const NEIGHBOURS: [(isize, isize); 8] = [
     (0, -1),
     (1, -1),
 ];
+use crate::generated_constants::EARTH_GRAVITY_M_S2;
 use crate::generated_constants::SECONDS_PER_YEAR;
 /// Rise per cell across a filled depression, so flats still drain. It builds up over long
 /// flats, so it only ever steers routing; water depth uses the true spill level.
@@ -611,7 +612,7 @@ fn step(
 /// One surface-process step on an `ny` x `nx` grid (row-major, flattened). Returns
 /// `(z, discharge_m3s, ice_m, lake_depth_m, flow_dir, sediment_out_m3, edge_out_m3)`.
 #[pyfunction]
-#[pyo3(signature = (z, nx, precip, snowfall, melt_potential, erodibility, runoff_coef, base_level, dx, dt, gravity_m_s2 = 9.81))]
+#[pyo3(signature = (z, nx, precip, snowfall, melt_potential, erodibility, runoff_coef, base_level, dx, dt, gravity_m_s2 = EARTH_GRAVITY_M_S2))]
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn range_surface_step_rs<'py>(
     py: Python<'py>,

@@ -11,9 +11,10 @@ use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use rayon::prelude::*;
 
+use crate::generated_constants::EARTH_RADIUS_KM;
 use crate::spatial::kdtree::KdTree;
 
-pub const PLANET_RADIUS_KM: f64 = 6371.0;
+pub const PLANET_RADIUS_KM: f64 = EARTH_RADIUS_KM;
 
 /// Total-order wrapper for heap entries. Pop order need not match Python's
 /// `(level, node)` tuples (and `total_cmp` separates `-0.0` from `0.0`, where

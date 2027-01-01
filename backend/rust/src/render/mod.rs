@@ -39,11 +39,12 @@ use crate::render::raster::{
     RELIEF_BLEND_MAX, RELIEF_ELEVATION_RANGE_M, RIVER_COLOR_RGB, SEA_COLOR_RGB, TERRAIN_MOUNTAIN,
     TERRAIN_OVERLAY_ALPHA, TERRAIN_PLAINS_PLATEAU,
 };
+use crate::generated_constants::EARTH_RADIUS_KM;
 use crate::spatial::kdtree::KdTree;
 
 const GLACIER_VISIBLE_DEPTH_M: f64 = 10.0;
 const LAKE_MIN_VISIBLE_DEPTH_M: f64 = 1.0;
-const PLANET_RADIUS_M: f64 = 6371.0 * 1000.0;
+const PLANET_RADIUS_M: f64 = EARTH_RADIUS_KM * 1000.0;
 const CHANNEL_INCISION_MIN_DEPTH_M: f64 = 80.0;
 const CHANNEL_INCISION_MIN_WIDTH_M: f64 = 250.0;
 const CHANNEL_INCISION_WIDTH_RANGE_M: f64 = 400.0;
@@ -122,7 +123,7 @@ pub fn grid_edt(py: Python<'_>, mask: PyReadonlyArray2<'_, bool>) -> PyResult<Py
     sea_ice_weight=None,
     pressure_factor=1.0,
     year_factor=1.0,
-    planet_radius_km=6371.0,
+    planet_radius_km=EARTH_RADIUS_KM,
 ))]
 pub fn smooth_biome_field_blend_rs(
     py: Python<'_>,

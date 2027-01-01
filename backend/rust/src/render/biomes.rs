@@ -22,8 +22,11 @@ pub use crate::generated_constants::{
     WATER_TEMP_RANGE_C,
 };
 use crate::generated_constants::{
+    EARTH_RADIUS_KM,
+    EARTH_YEAR_DAYS,
     EQUATORIAL_LAT_DEG,
     PELAGIC_SST_EDGES,
+    SECONDS_PER_DAY,
     SECONDS_PER_YEAR,
     SOFT_CONTINENTALITY_BLEND,
     SOFT_LAT_BLEND_DEG,
@@ -35,7 +38,7 @@ use crate::generated_constants::{
     SOFT_TEMP_BLEND_C,
 };
 
-pub const PLANET_RADIUS_KM: f64 = 6371.0;
+pub const PLANET_RADIUS_KM: f64 = EARTH_RADIUS_KM;
 pub const CONTINENTALITY_SATURATION_RAD: f64 = 12.0 * std::f64::consts::PI / 180.0;
 pub const SHELF_RANGE_RAD: f64 = 2.0 * std::f64::consts::PI / 180.0;
 
@@ -1269,9 +1272,9 @@ pub fn sea_ice_annual_balance_scalar(
     );
 
     let days_per_orbit = if year_length_earth_years == 1.0 {
-        365.25
+        EARTH_YEAR_DAYS
     } else {
-        365.25 * year_length_earth_years
+        EARTH_YEAR_DAYS * year_length_earth_years
     };
     let air = sea_level_air_c - ice_age_depression_c;
     let cold_days =
@@ -1287,7 +1290,7 @@ pub fn sea_ice_annual_balance_scalar(
     let freezing_days = (cold_days - charge).max(0.0);
     let thawing_days =
         days_per_orbit * seasonal_positive_degrees_scalar(air + offset, amplitude_c + offset, 0.0);
-    let growth_m = (2.0 * ICE_THERMAL_CONDUCTIVITY_W_M_K * freezing_days * 86_400.0
+    let growth_m = (2.0 * ICE_THERMAL_CONDUCTIVITY_W_M_K * freezing_days * SECONDS_PER_DAY
         / (RHO_ICE * ICE_LATENT_HEAT_J_KG))
         .sqrt();
     let surface_loss_m =

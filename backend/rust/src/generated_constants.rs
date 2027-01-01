@@ -16,6 +16,21 @@ pub const GRAVITATIONAL_CONSTANT_M3_KG_S2: f64 = 6.6743e-11;
 /// Earth mass in kilograms.
 #[allow(dead_code)]
 pub const EARTH_MASS_KG: f64 = 5.9722e+24;
+/// Earth mean radius (km); default for RFC 0025 worlds and PyO3 fallbacks.
+#[allow(dead_code)]
+pub const EARTH_RADIUS_KM: f64 = 6371.0;
+/// Earth surface gravity (m/s^2); default for RFC 0025 worlds and PyO3 fallbacks.
+#[allow(dead_code)]
+pub const EARTH_GRAVITY_M_S2: f64 = 9.81;
+/// Legacy Earth rotation rate (rad/s) for the wind solver and G1 diagnostic (RFC 0025 §7).
+#[allow(dead_code)]
+pub const EARTH_OMEGA_WIND_RAD_S: f64 = 7.2921e-05;
+/// Legacy Earth rotation rate (rad/s) for the fluid/CFD solver (RFC 0025 §7).
+#[allow(dead_code)]
+pub const EARTH_OMEGA_FLUID_RAD_S: f64 = 7.292e-05;
+/// Standard sea-level air density (kg/m^3) used as the default in OceanSolver.
+#[allow(dead_code)]
+pub const OCEAN_AIR_DENSITY_KG_M3: f64 = 1.225;
 /// Standard parallel of the Behrmann cylindrical equal-area projection, in degrees.
 #[allow(dead_code)]
 pub const BEHRMANN_STANDARD_PARALLEL_DEG: f64 = 30.0;
