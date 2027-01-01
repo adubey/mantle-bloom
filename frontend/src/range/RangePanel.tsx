@@ -1,6 +1,7 @@
 // The mountain-range view's controls and readouts.
 
-import { useState } from "react";
+import { useRef, useState } from "react";
+import type { BrushMode } from "./rangeApi";
 import type { RangeControls } from "./rangeFrame";
 import type { RangeViewOptions } from "./rangeRenderer";
 import type { useCanvasRecorder } from "./useCanvasRecorder";
@@ -8,6 +9,7 @@ import type { useRangeSession } from "./useRangeSession";
 
 export interface BrushSettings {
   active: boolean;
+  mode: BrushMode;
   radiusKm: number;
   strengthM: number;
 }
@@ -67,11 +69,15 @@ export default function RangePanel(props: {
   onStepYears: (years: number) => void;
   brush: BrushSettings;
   onBrush: (brush: BrushSettings) => void;
+  onOpenBloom: (file: File) => void;
+  bloomBusy: boolean;
   recorder: ReturnType<typeof useCanvasRecorder>;
 }) {
-  const { session, options, onOptions, brush, onBrush, recorder } = props;
+  const { session, options, onOptions, brush, onBrush, onOpenBloom, bloomBusy, recorder } = props;
   const [resolution, setResolution] = useState(500);
   const [seed, setSeed] = useState(1);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const bloomInputRef = useRef<HTMLInputElement>(null);
   const ready = Boolean(session.snapshot);
   const toggle = (key: "showRivers" | "exaggerateChannels" | "showSuture" | "showFaults", label: string) => (
     <label className="range-check">
@@ -121,20 +127,76 @@ export default function RangePanel(props: {
         </div>
       </fieldset>
 
+      <fieldset>
+        <legend>Save &amp; load</legend>
+        <div className="range-buttons">
+          <button type="button" disabled={!ready || session.busy} onClick={() => void session.save()}>
+            Save range
+          </button>
+          <button type="button" disabled={session.busy} onClick={() => fileInputRef.current?.click()}>
+            Load range
+          </button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".mbrange,.npz"
+            style={{ display: "none" }}
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              if (file) session.load(file);
+              event.target.value = "";
+            }}
+          />
+        </div>
+        <div className="range-buttons">
+          <button
+            type="button"
+            disabled={session.busy || bloomBusy}
+            onClick={() => bloomInputRef.current?.click()}
+          >
+            {bloomBusy ? "Reading .bloom…" : "Import patch from .bloom"}
+          </button>
+          <input
+            ref={bloomInputRef}
+            type="file"
+            accept=".bloom"
+            style={{ display: "none" }}
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              if (file) onOpenBloom(file);
+              event.target.value = "";
+            }}
+          />
+        </div>
+      </fieldset>
+
       <fieldset disabled={!ready}>
-        <legend>Lowering brush</legend>
+        <legend>Drawing brush</legend>
         <label className="range-check">
           <input type="checkbox" checked={brush.active} onChange={(e) => onBrush({ ...brush, active: e.target.checked })} />
           Brush on (hold the pointer on the map)
         </label>
-        <Slider
-          label="Radius" min={2} max={60} step={1} unit="km" value={brush.radiusKm}
-          onChange={(radiusKm) => onBrush({ ...brush, radiusKm })}
-        />
-        <Slider
-          label="Strength per dab" min={5} max={300} step={5} unit="m" value={brush.strengthM}
-          onChange={(strengthM) => onBrush({ ...brush, strengthM })}
-        />
+        <label>
+          Mode
+          <select value={brush.mode} onChange={(e) => onBrush({ ...brush, mode: e.target.value as BrushMode })}>
+            <option value="lower">Lower / flatten</option>
+            <option value="suture">Draw plate suture</option>
+            <option value="raise">Raise</option>
+            <option value="blend">Blend (raise low, flatten high)</option>
+          </select>
+        </label>
+        {brush.mode !== "suture" && (
+          <>
+            <Slider
+              label="Radius" min={2} max={60} step={1} unit="km" value={brush.radiusKm}
+              onChange={(radiusKm) => onBrush({ ...brush, radiusKm })}
+            />
+            <Slider
+              label="Strength per dab" min={5} max={300} step={5} unit="m" value={brush.strengthM}
+              onChange={(strengthM) => onBrush({ ...brush, strengthM })}
+            />
+          </>
+        )}
       </fieldset>
 
       <fieldset>
@@ -150,35 +212,39 @@ export default function RangePanel(props: {
         {recorder.error && <span className="range-error">{recorder.error}</span>}
       </fieldset>
 
-      <fieldset>
-        <legend>Tectonics and climate</legend>
-        {SLIDERS.map(({ key, ...slider }) => (
-          <Slider
-            key={key} {...slider} value={session.controls[key]}
-            onChange={(value) => session.setControls({ ...session.controls, [key]: value })}
-          />
-        ))}
-      </fieldset>
+      <details className="range-expando">
+        <summary>Tectonics and climate</summary>
+        <div className="range-expando-body">
+          {SLIDERS.map(({ key, ...slider }) => (
+            <Slider
+              key={key} {...slider} value={session.controls[key]}
+              onChange={(value) => session.setControls({ ...session.controls, [key]: value })}
+            />
+          ))}
+        </div>
+      </details>
 
-      <fieldset>
-        <legend>View</legend>
-        <label>
-          Colour
-          <select value={options.mode} onChange={(e) => onOptions({ ...options, mode: Number(e.target.value) })}>
-            <option value={0}>Natural</option>
-            <option value={1}>Elevation</option>
-            <option value={2}>Precipitation</option>
-          </select>
-        </label>
-        <Slider
-          label="Vertical exaggeration" min={1} max={20} step={1} unit="×" value={options.exaggeration}
-          onChange={(exaggeration) => onOptions({ ...options, exaggeration })}
-        />
-        {toggle("showRivers", "Rivers")}
-        {toggle("exaggerateChannels", "Widen small channels")}
-        {toggle("showSuture", "Plate suture")}
-        {toggle("showFaults", "Thrust faults")}
-      </fieldset>
+      <details className="range-expando">
+        <summary>View</summary>
+        <div className="range-expando-body">
+          <label>
+            Colour
+            <select value={options.mode} onChange={(e) => onOptions({ ...options, mode: Number(e.target.value) })}>
+              <option value={0}>Natural</option>
+              <option value={1}>Elevation</option>
+              <option value={2}>Precipitation</option>
+            </select>
+          </label>
+          <Slider
+            label="Vertical exaggeration" min={1} max={20} step={1} unit="×" value={options.exaggeration}
+            onChange={(exaggeration) => onOptions({ ...options, exaggeration })}
+          />
+          {toggle("showRivers", "Rivers")}
+          {toggle("exaggerateChannels", "Widen small channels")}
+          {toggle("showSuture", "Plate suture")}
+          {toggle("showFaults", "Thrust faults")}
+        </div>
+      </details>
 
       <Stats session={session} />
     </aside>

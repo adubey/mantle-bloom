@@ -207,12 +207,10 @@ class MountainRange:
         self.edited_m3 -= float(delta.sum()) * self.dx**2
         return delta
 
-    @compute_threads.bounded
-    def lower_terrain(self, east_km: float, north_km: float, radius_km: float, depth_m: float) -> float:
-        """Lower the ground under a circular brush by up to `depth_m` at its centre, fading
-        smoothly to nothing at the rim. Never digs below base level, and leaves the base-level
-        edge rows alone. The edit is made on the live elevation, so the next step's flexure,
-        drainage and erosion start from it. Returns the rock removed (m^3)."""
+    def _brush_window(
+        self, east_km: float, north_km: float, radius_km: float
+    ) -> tuple[slice, slice, np.ndarray] | None:
+        """Circular brush slice (excluding the base-level north/south edge rows) and smooth weight."""
         x = (np.arange(self.n) + 0.5) * self.dx / 1000.0
         reach = int(np.ceil(radius_km * 1000.0 / self.dx)) + 1
         col0 = int(east_km * 1000.0 / self.dx)
@@ -220,15 +218,76 @@ class MountainRange:
         rows = slice(max(row0 - reach, 1), min(row0 + reach + 1, self.n - 1))
         cols = slice(max(col0 - reach, 0), min(col0 + reach + 1, self.n))
         if rows.start >= rows.stop or cols.start >= cols.stop:
-            return 0.0
+            return None
         d2 = ((x[cols][None, :] - east_km) ** 2 + (x[rows][:, None] - north_km) ** 2) / radius_km**2
         weight = np.clip(1.0 - d2, 0.0, 1.0) ** 2
+        return rows, cols, weight
+
+    @compute_threads.bounded
+    def lower_terrain(self, east_km: float, north_km: float, radius_km: float, depth_m: float) -> float:
+        """Lower the ground under a circular brush by up to `depth_m` at its centre, fading
+        smoothly to nothing at the rim. Never digs below base level, and leaves the base-level
+        edge rows alone. The edit is made on the live elevation, so the next step's flexure,
+        drainage and erosion start from it. Returns the rock removed (m^3)."""
+        win = self._brush_window(east_km, north_km, radius_km)
+        if win is None:
+            return 0.0
+        rows, cols, weight = win
         window = self.z[rows, cols]
         lowered = np.maximum(window - depth_m * weight, np.minimum(window, BASE_ELEVATION_M))
         removed = float((window - lowered).sum()) * self.dx**2
         self.z[rows, cols] = lowered
         self.edited_m3 += removed
         return removed
+
+    @compute_threads.bounded
+    def raise_terrain(self, east_km: float, north_km: float, radius_km: float, height_m: float) -> float:
+        """Raise the ground under a circular brush by up to `height_m` at its centre, fading
+        smoothly to nothing at the rim, leaving the base-level edge rows alone. Returns the
+        rock added (m^3)."""
+        win = self._brush_window(east_km, north_km, radius_km)
+        if win is None:
+            return 0.0
+        rows, cols, weight = win
+        delta = height_m * weight
+        self.z[rows, cols] += delta
+        added = float(delta.sum()) * self.dx**2
+        self.edited_m3 -= added
+        return added
+
+    @compute_threads.bounded
+    def blend_terrain(self, east_km: float, north_km: float, radius_km: float, amount_m: float) -> float:
+        """Blend the ground under a circular brush toward its weighted mean elevation: raises low
+        land and flattens high land by up to `amount_m` at the centre without overshooting.
+        Returns the net rock added (m^3)."""
+        win = self._brush_window(east_km, north_km, radius_km)
+        if win is None:
+            return 0.0
+        rows, cols, weight = win
+        total_w = float(weight.sum())
+        if total_w <= 0.0:
+            return 0.0
+        window = self.z[rows, cols]
+        target = float((window * weight).sum()) / total_w
+        # Move monotonically toward the local mean, never overshooting.
+        delta = np.clip(target - window, -amount_m, amount_m) * weight
+        self.z[rows, cols] = window + delta
+        net_added = float(delta.sum()) * self.dx**2
+        self.edited_m3 -= net_added
+        return net_added
+
+    @compute_threads.bounded
+    def set_suture(
+        self,
+        east_km: float,
+        north_km: float,
+        prev_east_km: float | None = None,
+        prev_north_km: float | None = None,
+    ) -> None:
+        """Move the plate suture along the drawn segment (or at a single column)."""
+        e0 = east_km if prev_east_km is None else prev_east_km
+        n0 = north_km if prev_north_km is None else prev_north_km
+        self.collision.set_suture_segment(e0, n0, east_km, north_km)
 
     def _precipitation(self) -> np.ndarray:
         c = self.controls
@@ -365,6 +424,9 @@ class MountainRange:
             flow_dir=self.flow_dir,
             precip=self.precip,
             suture_y=self.collision.suture_y,
+            strength=self.collision.strength,
+            front_wiggle=self.collision.front_wiggle,
+            thrusts=self.collision.thrusts,
         )
         return buf.getvalue()
 
@@ -394,6 +456,12 @@ class MountainRange:
                 model.flow_dir = np.asarray(archive["flow_dir"], dtype=np.uint8).copy()
                 model.precip = np.asarray(archive["precip"], dtype=np.float64).copy()
                 model.collision.suture_y = np.asarray(archive["suture_y"], dtype=np.float64).copy()
+                if "strength" in archive.files:
+                    model.collision.strength = np.asarray(archive["strength"], dtype=np.float64).copy()
+                if "front_wiggle" in archive.files:
+                    model.collision.front_wiggle = np.asarray(archive["front_wiggle"], dtype=np.float64).copy()
+                if "thrusts" in archive.files:
+                    model.collision.thrusts = np.asarray(archive["thrusts"], dtype=np.float64).copy()
                 model.collision.shortening_m = float(meta["collision_shortening_m"])
         except Exception as exc:
             raise ValueError(f"invalid mountain range archive: {exc}") from exc

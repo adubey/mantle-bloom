@@ -114,6 +114,42 @@ def test_brushed_rock_is_a_named_sink_in_the_volume_ledger():
     assert change == pytest.approx(named, abs=1e-6 * model.rock_added_m3)
 
 
+def test_raise_and_blend_brushes_close_volume_ledger():
+    model = m.MountainRange(n=100, seed=2)
+    # Create a clear step inside the brush circle so blend raises low and flattens high.
+    model.z[45:55, 45:50] = 300.0
+    model.z[45:55, 50:55] = 900.0
+    start = model.z.sum() * model.dx**2
+    model.edited_m3 = 0.0
+
+    low_before = float(model.z[50, 48])
+    high_before = float(model.z[50, 52])
+    model.blend_terrain(505.0, 505.0, 100.0, 150.0)
+    assert model.z[50, 48] > low_before
+    assert model.z[50, 52] < high_before
+    assert model.z[50, 48] <= model.z[50, 52]  # never overshoots past the mean
+
+    added = model.raise_terrain(505.0, 505.0, 60.0, 120.0)
+    assert added > 0
+    assert np.all(model.z[[0, -1]] == m.BASE_ELEVATION_M)
+
+    change = model.z.sum() * model.dx**2 - start
+    assert change == pytest.approx(-model.edited_m3, rel=1e-9)
+
+
+def test_npz_round_trip_preserves_collision_fields():
+    model = m.MountainRange(n=100, seed=4, controls=m.RangeControls(convergence_mm_per_yr=35.0, latitude_deg=41.0))
+    model.set_suture(200.0, 300.0, 800.0, 700.0)
+    model.step(20_000.0)
+
+    restored = m.load_range_npz(model.to_npz_bytes())
+    assert restored.controls == model.controls
+    np.testing.assert_array_equal(restored.collision.suture_y, model.collision.suture_y)
+    np.testing.assert_array_equal(restored.collision.strength, model.collision.strength)
+    np.testing.assert_array_equal(restored.collision.front_wiggle, model.collision.front_wiggle)
+    np.testing.assert_array_equal(restored.collision.thrusts, model.collision.thrusts)
+
+
 def test_north_and_south_edges_stay_at_base_level():
     model = m.MountainRange(n=100)
 
