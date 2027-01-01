@@ -51,14 +51,15 @@ def main() -> None:
     args = parser.parse_args()
     world = load(args.save)
     budgets: list[dict[str, float]] = []
-    original = erosion.apply_erosion
+    # The world step's own entry point: one merged budget per step, however many solves it took.
+    original = erosion.apply_erosion_substepped
 
     def capture(*a, **kw):
         result = original(*a, **kw)
         budgets.append(result.budget)
         return result
 
-    erosion.apply_erosion = capture
+    erosion.apply_erosion_substepped = capture
     steps = round(args.span_kyr / args.kyr)
     start = time.perf_counter()
     for _ in range(steps):
