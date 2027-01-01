@@ -274,8 +274,8 @@ counted toward `MANTLE_BLOOM_MAX_WORLDS`.
 - `GET /public/lessons/watershed`: the watershed lesson's regional mountain range (#1223), built in memory from seed 22
   (500 × 500 grid, 2 km cells, 40 steps of 20,000 years) and solved on the final frozen terrain with
   `MountainRange.water_year()` at 50, 100, 150 and 200% rainfall. Returns
-  `{"n", "dx_km", "rain_stops", "maps", "flow_dir_b64", "guided_outlets"}`, where `maps` holds four north-up base64
-  JPEGs, `flow_dir_b64` is the `uint8` D8 flow-direction grid (8 = edge/outlet), and `guided_outlets` bundles the
+  `{"n", "dx_km", "rain_stops", "maps", "stage_maps", "flow_dir_b64", "guided_outlets"}`, where `maps` holds four north-up base64
+  JPEGs, `stage_maps` holds progressive `dry`, `rain`, `lakes`, and `snow` JPEGs for the Step 3 builder, `flow_dir_b64` is the `uint8` D8 flow-direction grid (8 = edge/outlet), and `guided_outlets` bundles the
   three disjoint guided basins (`icy`, `lakes`, `dry`) so the guided wizard loads in one request. Same `429` rate limit
   and `503` (missing Rust extension) as the other `/range` lessons.
 - `GET /public/lessons/watershed/basin?east=<km>&north=<km>`: resolves a point on the 1,000 km × 1,000 km watershed map

@@ -1,7 +1,7 @@
 // Interactive north-up watershed map (#1223). Supports mouse/touch clicks and keyboard cursor
 // movement (Arrow keys = 10 km, Shift+Arrow = 2 km, Enter = drop/pick; Tab always leaves).
 
-import { type KeyboardEvent, type MouseEvent, useRef, useState } from "react";
+import { type KeyboardEvent, type MouseEvent, useEffect, useRef, useState } from "react";
 import { formatNumber, t } from "../i18n";
 import {
   type DropTrace,
@@ -58,8 +58,34 @@ export function LandMap({
   onPointAction,
 }: LandMapProps) {
   const [cursor, setCursor] = useState<[number, number]>([500, 500]);
+  const [animProgress, setAnimProgress] = useState(1);
   const imgRef = useRef<HTMLImageElement>(null);
   const interactive = mode === "drop" || mode === "explore";
+  const latestDrop = drops.length > 0 ? drops[drops.length - 1] : null;
+  const dropKey = latestDrop ? `${drops.length}-${latestDrop.startRow}-${latestDrop.startCol}` : "";
+
+  useEffect(() => {
+    if (!latestDrop || typeof window === "undefined" || !window.requestAnimationFrame) {
+      setAnimProgress(1);
+      return;
+    }
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+    if (reduced || latestDrop.path.length < 2) {
+      setAnimProgress(1);
+      return;
+    }
+    const durationMs = 1100;
+    const start = performance.now();
+    let raf = 0;
+    setAnimProgress(0);
+    const tick = (now: number) => {
+      const p = Math.min((now - start) / durationMs, 1);
+      setAnimProgress(p);
+      if (p < 1) raf = window.requestAnimationFrame(tick);
+    };
+    raf = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(raf);
+  }, [dropKey, latestDrop]);
 
   const handleClick = (event: MouseEvent<HTMLDivElement>) => {
     if (!interactive) return;
@@ -111,26 +137,45 @@ export function LandMap({
           <img className="watershed-overlay" src={overlayUrl} alt="" aria-hidden="true" draggable={false} />
         )}
         <svg className="watershed-svg" viewBox="0 0 100 100" aria-hidden="true">
-          {drops.map((drop, i) => (
-            <g key={`${drop.startRow}-${drop.startCol}-${i}`}>
-              <polyline
-                points={pathPoints(drop.path, n)}
-                fill="none"
-                stroke={drop.reachesOutlet ? "#22c55e" : "#ff6b6b"}
-                strokeWidth="0.65"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-              <circle
-                cx={rowColToSvg(drop.startRow, drop.startCol, n)[0]}
-                cy={rowColToSvg(drop.startRow, drop.startCol, n)[1]}
-                r="1.1"
-                fill={drop.reachesOutlet ? "#22c55e" : "#ff6b6b"}
-                stroke="#111"
-                strokeWidth="0.25"
-              />
-            </g>
-          ))}
+          {drops.map((drop, i) => {
+            const isLatest = i === drops.length - 1;
+            const visibleCount = isLatest ? Math.max(1, Math.ceil(animProgress * drop.path.length)) : drop.path.length;
+            const visiblePath = drop.path.slice(0, visibleCount);
+            const tip = visiblePath[visiblePath.length - 1];
+            const [tipX, tipY] = rowColToSvg(tip[0], tip[1], n);
+            const strokeColor = drop.reachesOutlet ? "#22c55e" : "#ff6b6b";
+            return (
+              <g key={`${drop.startRow}-${drop.startCol}-${i}`}>
+                <polyline
+                  points={pathPoints(visiblePath, n)}
+                  fill="none"
+                  stroke={strokeColor}
+                  strokeWidth="0.65"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                <circle
+                  cx={rowColToSvg(drop.startRow, drop.startCol, n)[0]}
+                  cy={rowColToSvg(drop.startRow, drop.startCol, n)[1]}
+                  r="0.95"
+                  fill={strokeColor}
+                  stroke="#111"
+                  strokeWidth="0.2"
+                />
+                {isLatest && (
+                  <circle
+                    className="watershed-water-dot"
+                    cx={tipX}
+                    cy={tipY}
+                    r="1.6"
+                    fill="#38bdf8"
+                    stroke="#0f172a"
+                    strokeWidth="0.35"
+                  />
+                )}
+              </g>
+            );
+          })}
           {activeOutlet && (
             <circle
               cx={rowColToSvg(activeOutlet.row, activeOutlet.col, n)[0]}

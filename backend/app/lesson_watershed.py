@@ -132,6 +132,24 @@ class WatershedLesson:
             str(pct): lesson_watershed_render.render_land_map(model.z, self._wys[pct], self._river_mask, self._dx)
             for pct in lesson_params.WATERSHED_RAIN_STOPS
         }
+        self._stage_maps: dict[str, str] = {
+            "dry": lesson_watershed_render.render_stage_map(
+                model.z, base, self._river_mask, self._dx,
+                show_rivers=False, show_lakes=False, show_snow=False, show_glaciers=False,
+            ),
+            "rain": lesson_watershed_render.render_stage_map(
+                model.z, base, self._river_mask, self._dx,
+                show_rivers=True, show_lakes=False, show_snow=False, show_glaciers=False,
+            ),
+            "lakes": lesson_watershed_render.render_stage_map(
+                model.z, base, self._river_mask, self._dx,
+                show_rivers=True, show_lakes=True, show_snow=False, show_glaciers=False,
+            ),
+            "snow": lesson_watershed_render.render_stage_map(
+                model.z, base, self._river_mask, self._dx,
+                show_rivers=True, show_lakes=True, show_snow=True, show_glaciers=False,
+            ),
+        }
         self._flow_b64 = base64.b64encode(self._flow_dir.astype(np.uint8).tobytes()).decode("ascii")
         self._lock = threading.Lock()
         self._explore_cache: OrderedDict[tuple[int, int], dict] = OrderedDict()
@@ -158,6 +176,7 @@ class WatershedLesson:
             "dx_km": self._dx_km,
             "rain_stops": list(lesson_params.WATERSHED_RAIN_STOPS),
             "maps": self._maps,
+            "stage_maps": self._stage_maps,
             "flow_dir_b64": self._flow_b64,
             "guided_outlets": self._guided_entries,
         }

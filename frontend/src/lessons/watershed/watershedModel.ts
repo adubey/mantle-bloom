@@ -49,11 +49,19 @@ export interface GuidedOutletEntry {
   basin: WatershedBasin;
 }
 
+export interface WatershedStageMaps {
+  dry: string;
+  rain: string;
+  lakes: string;
+  snow: string;
+}
+
 export interface WatershedLand {
   n: number;
   dxKm: number;
   rainStops: number[];
   maps: Record<string, string>;
+  stageMaps: WatershedStageMaps;
   flowDir: Uint8Array;
   guidedOutlets: GuidedOutletEntry[];
 }
@@ -79,7 +87,9 @@ export const TERM_ANSWER: Record<BudgetTermId, BudgetBucket> = {
   glaciers: "stay",
 };
 
-export const BUDGET_TERMS: readonly BudgetTermId[] = ["rain", "snow", "evap", "river", "lakes", "glaciers"];
+// Order the student builds the water budget in Step 3 (#1223):
+// Rain -> River outflow -> Lakes -> Evaporation -> Snow -> Glacier.
+export const BUDGET_TERMS: readonly BudgetTermId[] = ["rain", "river", "lakes", "evap", "snow", "glaciers"];
 
 export function coordToRowCol(eastKm: number, northKm: number, n: number, dxKm: number): [number, number] {
   const col = Math.min(Math.max(Math.floor(eastKm / dxKm), 0), n - 1);

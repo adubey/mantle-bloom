@@ -2,7 +2,7 @@
 // Steps: 1 pick outlet, 2 trace upstream, 3 sort & read budget, 4 predict & double rainfall,
 // 5 compare with model & limits, 6 free exploration on any drawn river.
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Choices } from "../Choices";
 import { LessonSlider } from "../Control";
 import { Ended } from "../Ended";
@@ -56,44 +56,75 @@ const BUCKET_LABEL: Record<BudgetBucket, MessageKey> = {
 
 const BUCKETS: readonly BudgetBucket[] = ["in", "out", "stay"];
 
-function SortList({
-  sorted,
-  onSort,
+const STAGE_NOTE: Record<BudgetTermId, MessageKey> = {
+  rain: "watershed.stage.rain",
+  river: "watershed.stage.river",
+  lakes: "watershed.stage.lakes",
+  evap: "watershed.stage.evap",
+  snow: "watershed.stage.snow",
+  glaciers: "watershed.stage.glaciers",
+};
+
+function ProgressiveBuilder({
+  revealed,
+  wrongHint,
+  onPickBucket,
+  budget,
+  rainPct,
+  riverScale,
 }: {
-  sorted: Partial<Record<BudgetTermId, BudgetBucket>>;
-  onSort: (term: BudgetTermId, bucket: BudgetBucket) => void;
+  revealed: number;
+  wrongHint: BudgetBucket | null;
+  onPickBucket: (bucket: BudgetBucket) => void;
+  budget: NonNullable<GuidedOutletEntry["basin"]["budgets"]>[string] | null;
+  rainPct: RainStop;
+  riverScale: number;
 }) {
+  const currentTerm = revealed < BUDGET_TERMS.length ? BUDGET_TERMS[revealed] : null;
+  const lastTerm = revealed > 0 ? BUDGET_TERMS[revealed - 1] : null;
   return (
-    <div className="watershed-sort">
-      {BUDGET_TERMS.map((term) => {
-        const picked = sorted[term];
-        const correct = picked === TERM_ANSWER[term];
-        return (
-          <div key={term} className="watershed-sort-row">
-            <span className="watershed-sort-name">{t(TERM_LABEL[term])}</span>
-            <div className="watershed-sort-buttons">
-              {BUCKETS.map((bucket) => (
-                <button
-                  key={bucket}
-                  type="button"
-                  className="lesson-choice"
-                  aria-pressed={picked === bucket}
-                  onClick={() => onSort(term, bucket)}
-                >
-                  {t(BUCKET_LABEL[bucket])}
-                </button>
-              ))}
-            </div>
-            {picked && (
-              <span className="watershed-sort-feedback" data-ok={correct || undefined}>
-                {t(correct ? "watershed.sort.right" : "watershed.sort.check", {
-                  bucket: t(BUCKET_LABEL[TERM_ANSWER[term]]),
-                })}
-              </span>
-            )}
+    <div className="watershed-builder">
+      {budget && (
+        <BudgetTable
+          budget={budget}
+          rainPct={rainPct}
+          areaKm2={budget.areaKm2}
+          revealed={revealed}
+          riverScale={riverScale}
+        />
+      )}
+      {lastTerm && (
+        <p className="lesson-note watershed-stage-note" role="status" aria-live="polite">
+          {t(STAGE_NOTE[lastTerm])}
+        </p>
+      )}
+      {currentTerm && (
+        <div className="watershed-sort-row">
+          <span className="watershed-sort-name">{t(TERM_LABEL[currentTerm])}</span>
+          <div className="watershed-sort-buttons">
+            {BUCKETS.map((bucket) => (
+              <button
+                key={bucket}
+                type="button"
+                className="lesson-choice"
+                onClick={() => onPickBucket(bucket)}
+              >
+                {t(BUCKET_LABEL[bucket])}
+              </button>
+            ))}
           </div>
-        );
-      })}
+          {wrongHint && (
+            <span className="watershed-sort-feedback" role="status">
+              {t("watershed.sort.check", { bucket: t(BUCKET_LABEL[TERM_ANSWER[currentTerm]]) })}
+            </span>
+          )}
+        </div>
+      )}
+      {!currentTerm && (
+        <p className="watershed-sort-feedback" data-ok="true" role="status">
+          {t("watershed.stage.complete")}
+        </p>
+      )}
     </div>
   );
 }
@@ -109,8 +140,10 @@ function buildSteps(ctx: {
   hasOutDrop: boolean;
   dropCount: number;
   lastDropInside: boolean | null;
-  sorted: Partial<Record<BudgetTermId, BudgetBucket>>;
-  onSort: (term: BudgetTermId, bucket: BudgetBucket) => void;
+  revealed: number;
+  wrongHint: BudgetBucket | null;
+  onPickBucket: (bucket: BudgetBucket) => void;
+  riverScale: number;
   allSorted: boolean;
   flowGuess: FlowGuessId | null;
   onFlowGuess: (g: FlowGuessId) => void;
@@ -182,7 +215,16 @@ function buildSteps(ctx: {
     title: t("watershed.step3.title"),
     prompt: t("watershed.step3.prompt"),
     canContinue: ctx.allSorted,
-    body: <SortList sorted={ctx.sorted} onSort={ctx.onSort} />,
+    body: (
+      <ProgressiveBuilder
+        revealed={ctx.revealed}
+        wrongHint={ctx.wrongHint}
+        onPickBucket={ctx.onPickBucket}
+        budget={ctx.baseBudget}
+        rainPct={BASE_RAIN}
+        riverScale={ctx.riverScale}
+      />
+    ),
   };
 
   const step4: WizardStep = {
@@ -286,17 +328,31 @@ function LoadingScreen({ error, onRetry }: { error: string | null; onRetry: () =
 }
 
 function activeState(
-  land: { guidedOutlets: GuidedOutletEntry[]; maps: Record<string, string> },
+  land: {
+    guidedOutlets: GuidedOutletEntry[];
+    maps: Record<string, string>;
+    stageMaps: { dry: string; rain: string; lakes: string; snow: string };
+  },
   selectedId: GuidedOutletId,
   stepIndex: number,
   exploreBasin: GuidedOutletEntry["basin"] | null,
   exploreRain: RainStop,
   rainPct: RainStop,
+  revealed: number,
 ) {
   const guidedEntry = land.guidedOutlets.find((g) => g.id === selectedId) ?? land.guidedOutlets[0];
   const inExplore = stepIndex === 5;
   const activeBasin = inExplore && exploreBasin ? exploreBasin : guidedEntry.basin;
   const shownRain = inExplore ? exploreRain : rainPct;
+  const fullMap = land.maps[String(shownRain)] ?? land.maps[String(BASE_RAIN)];
+  let mapUrl = fullMap;
+  if (stepIndex === 2) {
+    if (revealed === 0) mapUrl = land.stageMaps.dry;
+    else if (revealed <= 2) mapUrl = land.stageMaps.rain;
+    else if (revealed <= 4) mapUrl = land.stageMaps.lakes;
+    else if (revealed === 5) mapUrl = land.stageMaps.snow;
+    else mapUrl = land.maps[String(BASE_RAIN)] ?? fullMap;
+  }
   return {
     guidedEntry,
     inExplore,
@@ -306,7 +362,7 @@ function activeState(
     baseBudget: guidedEntry.basin.budgets?.[String(BASE_RAIN)] ?? null,
     dblBudget: guidedEntry.basin.budgets?.[String(DOUBLE_RAIN)] ?? null,
     shownBudget: activeBasin.budgets?.[String(shownRain)] ?? null,
-    mapUrl: land.maps[String(shownRain)] ?? land.maps[String(BASE_RAIN)],
+    mapUrl,
   };
 }
 
@@ -322,7 +378,9 @@ function WatershedRun({ api, onEnd }: { api?: WatershedApi; onEnd: (reason: "don
   const [dropCount, setDropCount] = useState(0);
   const [lastDropInside, setLastDropInside] = useState<boolean | null>(null);
   const [demoNextInside, setDemoNextInside] = useState(true);
-  const [sorted, setSorted] = useState<Partial<Record<BudgetTermId, BudgetBucket>>>({});
+  const [revealed, setRevealed] = useState(0);
+  const [wrongHint, setWrongHint] = useState<BudgetBucket | null>(null);
+  const [riverScale, setRiverScale] = useState(1);
   const [flowGuess, setFlowGuess] = useState<FlowGuessId | null>(null);
   const [glacierGuess, setGlacierGuess] = useState<GlacierGuessId | null>(null);
   const [guessesLocked, setGuessesLocked] = useState(false);
@@ -330,6 +388,41 @@ function WatershedRun({ api, onEnd }: { api?: WatershedApi; onEnd: (reason: "don
   const [exploreRain, setExploreRain] = useState<RainStop>(BASE_RAIN);
 
   useIdleTimeout(LESSON_IDLE_MS, () => onEnd("idle"), started);
+
+  // When River outflow (step 2 of the builder) is added, animate flood outflow easing to steady state.
+  useEffect(() => {
+    if (revealed !== 2 || typeof window === "undefined" || !window.requestAnimationFrame) {
+      setRiverScale(1);
+      return;
+    }
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+    if (reduced) {
+      setRiverScale(1);
+      return;
+    }
+    const durationMs = 1800;
+    const start = performance.now();
+    let raf = 0;
+    setRiverScale(1.35);
+    const tick = (now: number) => {
+      const p = Math.min((now - start) / durationMs, 1);
+      setRiverScale(1 + 0.35 * (1 - p));
+      if (p < 1) raf = window.requestAnimationFrame(tick);
+    };
+    raf = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(raf);
+  }, [revealed]);
+
+  const handlePickBucket = useCallback((bucket: BudgetBucket) => {
+    const term = BUDGET_TERMS[revealed];
+    if (!term) return;
+    if (bucket === TERM_ANSWER[term]) {
+      setWrongHint(null);
+      setRevealed((n) => n + 1);
+    } else {
+      setWrongHint(bucket);
+    }
+  }, [revealed]);
 
   const pickGuided = useCallback((id: GuidedOutletId) => {
     if (id === selectedId) return;
@@ -378,8 +471,8 @@ function WatershedRun({ api, onEnd }: { api?: WatershedApi; onEnd: (reason: "don
 
   const {
     inExplore, activeBasin, shownRain, activeOutlet, baseBudget, dblBudget, shownBudget, mapUrl,
-  } = activeState(land, selectedId, stepIndex, view.exploreBasin, exploreRain, rainPct);
-  const allSorted = BUDGET_TERMS.every((term) => sorted[term] !== undefined);
+  } = activeState(land, selectedId, stepIndex, view.exploreBasin, exploreRain, rainPct, revealed);
+  const allSorted = revealed >= BUDGET_TERMS.length;
   const mode = mapModeForStep(stepIndex);
   const showOverlay = inExplore || stepIndex >= 2 || (hasInDrop && hasOutDrop);
 
@@ -410,8 +503,10 @@ function WatershedRun({ api, onEnd }: { api?: WatershedApi; onEnd: (reason: "don
     hasOutDrop,
     dropCount,
     lastDropInside,
-    sorted,
-    onSort: (term, bucket) => setSorted((prev) => ({ ...prev, [term]: bucket })),
+    revealed,
+    wrongHint,
+    onPickBucket: handlePickBucket,
+    riverScale,
     allSorted,
     flowGuess,
     onFlowGuess: setFlowGuess,
@@ -448,7 +543,7 @@ function WatershedRun({ api, onEnd }: { api?: WatershedApi; onEnd: (reason: "don
     />
   );
 
-  const aside = (stepIndex >= 2 && allSorted && shownBudget) ? (
+  const aside = (stepIndex >= 3 && allSorted && shownBudget) ? (
     <BudgetTable budget={shownBudget} rainPct={shownRain} areaKm2={shownBudget.areaKm2} />
   ) : undefined;
 

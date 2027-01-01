@@ -13,7 +13,7 @@ import threading
 from . import compute_threads
 
 import numpy as np
-from fastapi import APIRouter, HTTPException, Response
+from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
 from . import range_model
@@ -57,6 +57,13 @@ class Lower(BaseModel):
     north_km: float = Field(ge=0, le=1000)
     radius_km: float = Field(10.0, gt=0, le=100)
     depth_m: float = Field(100.0, gt=0, le=2000)
+
+
+class CustomTerrain(BaseModel):
+    """Load an arbitrary 2D square elevation grid (metres) directly into /range mode."""
+
+    elevation_m: list[list[float]]
+    controls: Controls = Controls()
 
 
 def _current() -> range_model.MountainRange:
@@ -151,3 +158,51 @@ def lower(request: Lower) -> dict:
 def frame() -> Response:
     with _lock:
         return Response(encode_frame(_current()), media_type="application/octet-stream")
+
+
+@router.get("/save")
+def save_range() -> Response:
+    """Download the current /range terrain and state as a pickle-free NPZ archive."""
+    with _lock:
+        payload = _current().to_npz_bytes()
+    return Response(
+        payload,
+        media_type="application/octet-stream",
+        headers={"Content-Disposition": 'attachment; filename="range.mbrange.npz"'},
+    )
+
+
+@router.post("/load")
+async def load_range(request: Request) -> dict:
+    """Load a /range archive saved by `/range/api/save`."""
+    global _range
+    if not range_model.available():
+        raise HTTPException(503, "the Rust extension is not built (run ./bin/setup.sh)")
+    data = await request.body()
+    if not data:
+        raise HTTPException(400, "empty archive body")
+    try:
+        model = range_model.load_range_npz(data)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    with _lock:
+        _range = model
+        return _describe(_range)
+
+
+@router.post("/custom")
+def custom_terrain(request: CustomTerrain) -> dict:
+    """Replace the current /range terrain with an arbitrary 2D square elevation grid."""
+    global _range
+    if not range_model.available():
+        raise HTTPException(503, "the Rust extension is not built (run ./bin/setup.sh)")
+    try:
+        model = range_model.range_from_elevation(
+            np.asarray(request.elevation_m, dtype=np.float64),
+            controls=range_model.RangeControls(**request.controls.model_dump()),
+        )
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    with _lock:
+        _range = model
+        return _describe(_range)

@@ -9,6 +9,8 @@ Rows run south to north, columns west to east. Anything leaving the map is gone.
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
+import io
+import json
 
 from . import compute_threads
 
@@ -314,6 +316,92 @@ class MountainRange:
         self.edge_out_m3 += float((edges - self.edge_target).sum()) * self.dx**2
         self.z[[0, -1]] = self.edge_target
 
+    @classmethod
+    def from_elevation(
+        cls,
+        z: np.ndarray,
+        *,
+        controls: RangeControls = RangeControls(),
+        seed: int = 0,
+    ) -> MountainRange:
+        """Create a range directly from an arbitrary 2D square elevation grid (no forced ridge)."""
+        arr = np.asarray(z, dtype=np.float64)
+        if arr.ndim != 2 or arr.shape[0] != arr.shape[1] or arr.shape[0] < 4:
+            raise ValueError("elevation grid must be a square 2D array of size >= 4")
+        if not np.all(np.isfinite(arr)):
+            raise ValueError("elevation grid must contain only finite numbers")
+        n = int(arr.shape[0])
+        model = cls(n=n, seed=seed, controls=controls)
+        model.z = arr.copy()
+        model.edge_target = arr[[0, -1]].copy()
+        model.precip = model._precipitation()
+        return model
+
+    def to_npz_bytes(self) -> bytes:
+        """Serialize the full range state and terrain arrays as a compressed NPZ archive."""
+        meta = {
+            "n": self.n,
+            "dx": float(self.dx),
+            "coarse_n": self.coarse_n,
+            "years": float(self.years),
+            "controls": vars(self.controls),
+            "rock_added_m3": float(self.rock_added_m3),
+            "sediment_out_m3": float(self.sediment_out_m3),
+            "edge_out_m3": float(self.edge_out_m3),
+            "flexure_m3": float(self.flexure_m3),
+            "edited_m3": float(self.edited_m3),
+            "collision_shortening_m": float(self.collision.shortening_m),
+        }
+        buf = io.BytesIO()
+        np.savez_compressed(
+            buf,
+            meta=np.frombuffer(json.dumps(meta).encode("utf-8"), dtype=np.uint8),
+            z=self.z,
+            edge_target=self.edge_target,
+            erodibility=self.erodibility,
+            discharge=self.discharge,
+            ice=self.ice,
+            lake=self.lake,
+            flow_dir=self.flow_dir,
+            precip=self.precip,
+            suture_y=self.collision.suture_y,
+        )
+        return buf.getvalue()
+
+    @classmethod
+    def from_npz_bytes(cls, data: bytes) -> MountainRange:
+        """Load a range archive saved by `to_npz_bytes` without using pickle."""
+        try:
+            with np.load(io.BytesIO(data), allow_pickle=False) as archive:
+                meta = json.loads(archive["meta"].tobytes().decode("utf-8"))
+                n = int(meta["n"])
+                controls = RangeControls(**meta["controls"])
+                model = cls(n=n, seed=0, controls=controls)
+                model.dx = float(meta["dx"])
+                model.coarse_n = int(meta["coarse_n"])
+                model.years = float(meta["years"])
+                model.rock_added_m3 = float(meta["rock_added_m3"])
+                model.sediment_out_m3 = float(meta["sediment_out_m3"])
+                model.edge_out_m3 = float(meta["edge_out_m3"])
+                model.flexure_m3 = float(meta["flexure_m3"])
+                model.edited_m3 = float(meta["edited_m3"])
+                model.z = np.asarray(archive["z"], dtype=np.float64).copy()
+                model.edge_target = np.asarray(archive["edge_target"], dtype=np.float64).copy()
+                model.erodibility = np.asarray(archive["erodibility"], dtype=np.float64).copy()
+                model.discharge = np.asarray(archive["discharge"], dtype=np.float32).copy()
+                model.ice = np.asarray(archive["ice"], dtype=np.float32).copy()
+                model.lake = np.asarray(archive["lake"], dtype=np.float32).copy()
+                model.flow_dir = np.asarray(archive["flow_dir"], dtype=np.uint8).copy()
+                model.precip = np.asarray(archive["precip"], dtype=np.float64).copy()
+                model.collision.suture_y = np.asarray(archive["suture_y"], dtype=np.float64).copy()
+                model.collision.shortening_m = float(meta["collision_shortening_m"])
+        except Exception as exc:
+            raise ValueError(f"invalid mountain range archive: {exc}") from exc
+        if model.z.shape != (n, n) or not np.all(np.isfinite(model.z)):
+            raise ValueError("loaded elevation grid shape or values are invalid")
+        return model
+
+
     @compute_threads.bounded
     def stats(self) -> dict:
         return {
@@ -332,3 +420,15 @@ class MountainRange:
             "flexure_km3": self.flexure_m3 / 1e9,
             "edited_km3": self.edited_m3 / 1e9,
         }
+
+
+def range_from_elevation(
+    z: np.ndarray, *, controls: RangeControls = RangeControls(), seed: int = 0,
+) -> MountainRange:
+    """Module-level wrapper around `MountainRange.from_elevation`."""
+    return MountainRange.from_elevation(z, controls=controls, seed=seed)
+
+
+def load_range_npz(data: bytes) -> MountainRange:
+    """Module-level wrapper around `MountainRange.from_npz_bytes`."""
+    return MountainRange.from_npz_bytes(data)

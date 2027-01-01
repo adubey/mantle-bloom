@@ -66,6 +66,12 @@ function makeFixtureLand(): WatershedLand {
       "150": "data:image/jpeg;base64,/9j/",
       "200": "data:image/jpeg;base64,/9j/",
     },
+    stageMaps: {
+      dry: "data:image/jpeg;base64,/9j/dry",
+      rain: "data:image/jpeg;base64,/9j/rain",
+      lakes: "data:image/jpeg;base64,/9j/lakes",
+      snow: "data:image/jpeg;base64,/9j/snow",
+    },
     flowDir,
     guidedOutlets: [
       { id: "icy", row: 2, col: 2, eastKm: 250, northKm: 250, basin: makeBasin("icy", 2, 2, 3.1, 270, 679) },
@@ -162,20 +168,15 @@ describe("WatershedLesson", () => {
     assert.equal(screen.getByRole("button", { name: "Next" }).hasAttribute("disabled"), false);
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
 
-    // Step 3: sort every term.
+    // Step 3: progressive builder starts at 0.0 and reveals one term at a time.
     assert.equal(screen.getByRole("button", { name: "Next" }).hasAttribute("disabled"), true);
-    const termLabels: Record<string, string> = {
-      rain: "Rain", snow: "Snow", evap: "Evaporation", river: "River outflow", lakes: "Lakes", glaciers: "Glaciers",
-    };
+    assert.ok(screen.getByText(/Annual flows/));
     const bucketLabels: Record<string, string> = { in: "Comes in", out: "Goes out", stay: "Stays here" };
     for (const term of BUDGET_TERMS) {
-      const row = screen.getByText(termLabels[term]).closest(".watershed-sort-row") as HTMLElement;
-      const btn = [...row.querySelectorAll("button")].find((b) => b.textContent === bucketLabels[TERM_ANSWER[term]]);
-      assert.ok(btn);
-      fireEvent.click(btn);
+      fireEvent.click(screen.getByRole("button", { name: bucketLabels[TERM_ANSWER[term]] }));
     }
+    assert.ok(screen.getByText(/All six terms are on the map/));
     assert.equal(screen.getByRole("button", { name: "Next" }).hasAttribute("disabled"), false);
-    assert.ok(screen.getByText(/Annual flows/));
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
 
     // Step 4: slider stays disabled until both guesses exist; moving it early cannot lock them.
@@ -260,15 +261,9 @@ describe("WatershedLesson", () => {
     fireEvent.click(screen.getByRole("button", { name: "Drop one for me" }));
     fireEvent.click(screen.getByRole("button", { name: "Drop one for me" }));
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
-    const termLabels: Record<string, string> = {
-      rain: "Rain", snow: "Snow", evap: "Evaporation", river: "River outflow", lakes: "Lakes", glaciers: "Glaciers",
-    };
     const bucketLabels: Record<string, string> = { in: "Comes in", out: "Goes out", stay: "Stays here" };
     for (const term of BUDGET_TERMS) {
-      const row = screen.getByText(termLabels[term]).closest(".watershed-sort-row") as HTMLElement;
-      const btn = [...row.querySelectorAll("button")].find((b) => b.textContent === bucketLabels[TERM_ANSWER[term]]);
-      assert.ok(btn);
-      fireEvent.click(btn);
+      fireEvent.click(screen.getByRole("button", { name: bucketLabels[TERM_ANSWER[term]] }));
     }
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     fireEvent.click(screen.getByRole("button", { name: /River and evaporation double/ }));
@@ -406,15 +401,9 @@ describe("WatershedLesson", () => {
     fireEvent.click(screen.getByRole("button", { name: "Drop one for me" }));
     fireEvent.click(screen.getByRole("button", { name: "Drop one for me" }));
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
-    const termLabels: Record<string, string> = {
-      rain: "Rain", snow: "Snow", evap: "Evaporation", river: "River outflow", lakes: "Lakes", glaciers: "Glaciers",
-    };
     const bucketLabels: Record<string, string> = { in: "Comes in", out: "Goes out", stay: "Stays here" };
     for (const term of BUDGET_TERMS) {
-      const row = screen.getByText(termLabels[term]).closest(".watershed-sort-row") as HTMLElement;
-      const btn = [...row.querySelectorAll("button")].find((b) => b.textContent === bucketLabels[TERM_ANSWER[term]]);
-      assert.ok(btn);
-      fireEvent.click(btn);
+      fireEvent.click(screen.getByRole("button", { name: bucketLabels[TERM_ANSWER[term]] }));
     }
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     fireEvent.click(screen.getByRole("button", { name: /River and evaporation double/ }));

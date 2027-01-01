@@ -33,6 +33,43 @@ def _encode_jpeg(rgb: np.ndarray) -> str:
     return base64.b64encode(out.getvalue()).decode("ascii")
 
 
+def render_stage_map(
+    z: np.ndarray,
+    wy: range_model.WaterYear,
+    river_mask: np.ndarray,
+    dx: float,
+    *,
+    show_rivers: bool,
+    show_lakes: bool,
+    show_snow: bool,
+    show_glaciers: bool,
+) -> str:
+    """Render a north-up JPEG showing only the requested hydrological layers (#1223)."""
+    color = lesson_river_render._ground(z, wy.rain + wy.snow)
+    lake_mask = wy.lake > 1.0
+    if show_lakes:
+        color = lesson_river_render._mix(color, LAKE_COLOR, lake_mask.astype(float))
+    if show_rivers:
+        iced = (wy.ice >= 5.0) & show_glaciers
+        exclude_lake = lake_mask if show_lakes else np.zeros_like(lake_mask)
+        rivers = river_mask & ~iced & ~exclude_lake
+        thick = rivers & (wy.discharge >= 300.0)
+        wide = binary_dilation(thick, iterations=1) & ~iced & ~exclude_lake
+        color = lesson_river_render._mix(color, RIVER_COLOR, (rivers | wide).astype(float))
+    if show_snow:
+        snow_cover = lesson_river_render._smoothstep(0.05, 0.35, wy.snow)
+        color = lesson_river_render._mix(color, (0.94, 0.96, 0.99), 0.72 * snow_cover)
+    if show_glaciers:
+        glacier = lesson_river_render._mix(
+            np.broadcast_to(np.array([0.93, 0.96, 0.98]), z.shape + (3,)),
+            (0.66, 0.80, 0.90),
+            lesson_river_render._smoothstep(80.0, 400.0, wy.ice),
+        )
+        color = lesson_river_render._mix(color, glacier, lesson_river_render._smoothstep(2.0, 25.0, wy.ice))
+    shade = lesson_river_render._hillshade(z, dx, (-1.0, 1.0))
+    return _encode_jpeg(color * shade[..., None])
+
+
 def render_land_map(
     z: np.ndarray,
     wy: range_model.WaterYear,
@@ -40,25 +77,10 @@ def render_land_map(
     dx: float,
 ) -> str:
     """Render a north-up JPEG (row 0 = south = bottom of image) for one rainfall stop."""
-    # Pass total precipitation (rain + snow) so snowy mid-elevation slopes do not read as dry sand.
-    color = lesson_river_render._ground(z, wy.rain + wy.snow)
-    # Full colour for any real lake cell (range.rs defines lakes as depth > 1.0 m).
-    lake_mask = wy.lake > 1.0
-    color = lesson_river_render._mix(color, LAKE_COLOR, lake_mask.astype(float))
-    # Draw the same river network on all four maps; thicker lines reflect stronger discharge.
-    iced = wy.ice >= 5.0
-    rivers = river_mask & ~iced & ~lake_mask
-    thick = rivers & (wy.discharge >= 300.0)
-    wide = binary_dilation(thick, iterations=1) & ~iced & ~lake_mask
-    color = lesson_river_render._mix(color, RIVER_COLOR, (rivers | wide).astype(float))
-    glacier = lesson_river_render._mix(
-        np.broadcast_to(np.array([0.93, 0.96, 0.98]), z.shape + (3,)),
-        (0.66, 0.80, 0.90),
-        lesson_river_render._smoothstep(80.0, 400.0, wy.ice),
+    return render_stage_map(
+        z, wy, river_mask, dx,
+        show_rivers=True, show_lakes=True, show_snow=False, show_glaciers=True,
     )
-    color = lesson_river_render._mix(color, glacier, lesson_river_render._smoothstep(2.0, 25.0, wy.ice))
-    shade = lesson_river_render._hillshade(z, dx, (-1.0, 1.0))
-    return _encode_jpeg(color * shade[..., None])
 
 
 def render_basin_overlay(mask: np.ndarray) -> str:

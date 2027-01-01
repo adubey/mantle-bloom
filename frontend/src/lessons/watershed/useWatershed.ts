@@ -39,6 +39,7 @@ interface LandBody {
   dx_km: number;
   rain_stops: number[];
   maps: Record<string, string>;
+  stage_maps?: Record<string, string>;
   flow_dir_b64: string;
   guided_outlets: Array<{
     id: GuidedOutletId;
@@ -89,6 +90,14 @@ function parseLand(body: LandBody): WatershedLand {
   const maps: Record<string, string> = Object.fromEntries(
     Object.entries(body.maps).map(([k, v]) => [k, `data:image/jpeg;base64,${v}`]),
   );
+  const rawStages = body.stage_maps;
+  const fallback = maps["100"] ?? Object.values(maps)[0] ?? "";
+  const stageMaps = {
+    dry: rawStages?.dry ? `data:image/jpeg;base64,${rawStages.dry}` : fallback,
+    rain: rawStages?.rain ? `data:image/jpeg;base64,${rawStages.rain}` : fallback,
+    lakes: rawStages?.lakes ? `data:image/jpeg;base64,${rawStages.lakes}` : fallback,
+    snow: rawStages?.snow ? `data:image/jpeg;base64,${rawStages.snow}` : fallback,
+  };
   const guidedOutlets: GuidedOutletEntry[] = body.guided_outlets.map((g) => ({
     id: g.id,
     row: g.row,
@@ -102,6 +111,7 @@ function parseLand(body: LandBody): WatershedLand {
     dxKm: body.dx_km,
     rainStops: body.rain_stops,
     maps,
+    stageMaps,
     flowDir: decodeBytes(body.flow_dir_b64),
     guidedOutlets,
   };
