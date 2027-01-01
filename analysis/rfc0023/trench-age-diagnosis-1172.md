@@ -52,3 +52,13 @@ is thought to sustain itself.
 - A floor on all attached slabs is pulled down by short contacts that never became established subduction.
 - The 150 km measure was **chosen after seeing these results**, and the control passes its 30 Myr floor. It is a guard
   that long-lived trenches survive. It is not evidence that slabs added anything; S1, S2 and two-sided share test that.
+
+## 20 development seeds
+
+Run on 2026-12-31 with the same script and code, 200 Myr at 1 Myr steps. Established-slab age in Myr, median over the
+seeds. No seed lacked a qualifying slab.
+
+| Arm | 150 Myr | 200 Myr |
+|---|---|---|
+| A0 control | 41.5 (lowest 31) | 41.5 (lowest 28) |
+| Candidate 2 | 53.5 (lowest 37) | 48.5 (lowest 32) |
