@@ -21,9 +21,9 @@ import WatershedLesson from "../src/lessons/watershed/WatershedLesson";
 
 afterEach(cleanup);
 
-function makeBudget(rain: number, snow: number, evap: number, river: number, lakes: number, glacier: number): WatershedBudget {
+function makeBudget(rain: number, snow: number, evap: number, river: number, lakes: number, glacier: number, areaKm2 = 70000): WatershedBudget {
   return {
-    areaKm2: 70000,
+    areaKm2,
     rainKm3Yr: rain,
     snowKm3Yr: snow,
     precipKm3Yr: rain + snow,
@@ -153,6 +153,12 @@ describe("WatershedLesson", () => {
     assert.equal(next2.hasAttribute("disabled"), true);
     fireEvent.click(screen.getByRole("button", { name: "Drop one for me" }));
     fireEvent.click(screen.getByRole("button", { name: "Drop one for me" }));
+    // Live announcement for drop outcome.
+    assert.ok(screen.getByRole("status").textContent?.includes("Drop 2:"));
+    // Nine more outside drops must not evict the found-inside progress.
+    const mapStep2 = screen.getByRole("application");
+    for (let i = 0; i < 9; i++) fireEvent.keyDown(mapStep2, { key: "ArrowRight" });
+    for (let i = 0; i < 9; i++) fireEvent.keyDown(mapStep2, { key: "Enter" });
     assert.equal(screen.getByRole("button", { name: "Next" }).hasAttribute("disabled"), false);
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
 
@@ -172,11 +178,14 @@ describe("WatershedLesson", () => {
     assert.ok(screen.getByText(/Annual flows/));
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
 
-    // Step 4: make both guesses, move rain to 200%, confirm guesses lock.
+    // Step 4: slider stays disabled until both guesses exist; moving it early cannot lock them.
+    const sliderEarly = screen.getByRole("slider");
+    assert.equal(sliderEarly.hasAttribute("disabled"), true);
     fireEvent.click(screen.getByRole("button", { name: /River and evaporation double/ }));
+    assert.equal(screen.getByRole("slider").hasAttribute("disabled"), true);
     fireEvent.click(screen.getByRole("button", { name: /More water in glaciers/ }));
-    const slider = screen.getByRole("slider");
-    fireEvent.change(slider, { target: { value: "200" } });
+    assert.equal(screen.getByRole("slider").hasAttribute("disabled"), false);
+    fireEvent.change(screen.getByRole("slider"), { target: { value: "200" } });
     assert.ok(screen.getByText("Your guesses are saved for comparison."));
     assert.equal(screen.getByRole("button", { name: /River and evaporation double/ }).hasAttribute("disabled"), true);
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
@@ -185,23 +194,27 @@ describe("WatershedLesson", () => {
     assert.ok(screen.getByText(/More snow built bigger glaciers/));
     assert.equal(basinCalls, 0);
 
-    // Go back to Step 1 and switch to Dry; drops & guesses reset.
+    // Go back to Step 1 and switch to Dry; drops & guesses actually clear.
     for (let i = 0; i < 4; i++) fireEvent.click(screen.getByRole("button", { name: "Back" }));
     fireEvent.click(screen.getByRole("radio", { name: /Dry lee-side/ }));
     assert.ok(screen.getByText(/drops and guesses were cleared/));
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    assert.equal(screen.getByRole("button", { name: "Next" }).hasAttribute("disabled"), true);
   });
 
-  it("handles Explore null reasons, retries, and Done ending", async () => {
-    let failOnce = true;
+  it("handles Explore null reasons, retries, stale answers, and Done ending", async () => {
+    let calls = 0;
+    let failFirst = true;
     const api: WatershedApi = {
       async land() {
         return makeFixtureLand();
       },
       async basin(eastKm, northKm) {
+        calls++;
         if (eastKm > 900) return { outlet: null, reason: "no_river", overlayUrl: null, budgets: null };
         if (northKm > 900) return { outlet: null, reason: "ice", overlayUrl: null, budgets: null };
-        if (failOnce) {
-          failOnce = false;
+        if (failFirst) {
+          failFirst = false;
           throw new Error("429");
         }
         return {
@@ -209,10 +222,10 @@ describe("WatershedLesson", () => {
           reason: null,
           overlayUrl: "data:image/png;base64,iVBORw0KGgo=",
           budgets: {
-            "50": makeBudget(30, 0, 10.5, 19.5, 2, 0),
-            "100": makeBudget(60, 0, 21, 39, 2, 0),
-            "150": makeBudget(90, 0, 31.5, 58.5, 2, 0),
-            "200": makeBudget(120, 0, 42, 78, 2, 0),
+            "50": makeBudget(30, 0, 10.5, 19.5, 2, 0, 55000),
+            "100": makeBudget(60, 0, 21, 39, 2, 0, 55000),
+            "150": makeBudget(90, 0, 31.5, 58.5, 2, 0, 55000),
+            "200": makeBudget(120, 0, 42, 78, 2, 0, 55000),
           },
         };
       },
@@ -242,12 +255,29 @@ describe("WatershedLesson", () => {
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
 
-    // Step 6: Explore via keyboard cursor.
+    // Step 6: retry must actually call api.basin again and update to distinct 55,000 km^2 basin.
     const map = screen.getByRole("application");
     fireEvent.keyDown(map, { key: "Enter" });
     await waitFor(() => screen.getByText(/Could not load that watershed/));
+    assert.equal(calls, 1);
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-    await waitFor(() => screen.getByText(/Watershed area: 70,000/));
+    await waitFor(() => screen.getByText(/Selected outlet at 450 km east, 450 km north \(area 55,000 km²\)/));
+    assert.equal(calls, 2);
+    assert.ok(screen.getByText(/Watershed area: 55,000/));
+
+    // Trigger no_river (> 900 km east) and ice (> 900 km north).
+    for (let i = 0; i < 45; i++) fireEvent.keyDown(map, { key: "ArrowRight" });
+    fireEvent.keyDown(map, { key: "Enter" });
+    await waitFor(() => screen.getByText(/No major river within 10 km/));
+    for (let i = 0; i < 10; i++) fireEvent.keyDown(map, { key: "ArrowLeft" });
+    for (let i = 0; i < 45; i++) fireEvent.keyDown(map, { key: "ArrowUp" });
+    fireEvent.keyDown(map, { key: "Enter" });
+    await waitFor(() => screen.getByText(/Ice leaves this watershed directly/));
+
+    // Back to Step 5 still shows guided Icy comparison, unaffected by Explore.
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    assert.ok(screen.getByText(/More snow built bigger glaciers/));
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
 
     // Done button ends the lesson.
     fireEvent.click(screen.getByRole("button", { name: "Done" }));

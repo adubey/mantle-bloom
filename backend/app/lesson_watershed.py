@@ -208,11 +208,11 @@ class WatershedLesson:
             "budgets": budgets,
         }
 
-    def _snap_river(self, row: int, col: int) -> tuple[int, int] | None:
-        """Exact cell if it is a river cell, otherwise the nearest river cell within SNAP_RADIUS_KM."""
+    def _snap_river(self, east_km: float, north_km: float, row: int, col: int) -> tuple[int, int] | None:
+        """Exact cell if it is a river cell, otherwise the nearest river cell centre within SNAP_RADIUS_KM."""
         if self._river_mask[row, col]:
             return row, col
-        reach = int(np.ceil(SNAP_RADIUS_KM / self._dx_km))
+        reach = int(np.ceil(SNAP_RADIUS_KM / self._dx_km)) + 1
         r0, r1 = max(row - reach, 0), min(row + reach + 1, self._n)
         c0, c1 = max(col - reach, 0), min(col + reach + 1, self._n)
         window = self._river_mask[r0:r1, c0:c1]
@@ -221,9 +221,11 @@ class WatershedLesson:
         rr, cc = np.nonzero(window)
         rr = rr + r0
         cc = cc + c0
-        d2 = (rr - row) ** 2 + (cc - col) ** 2
+        cand_east = (cc + 0.5) * self._dx_km
+        cand_north = (rr + 0.5) * self._dx_km
+        d2 = (cand_east - east_km) ** 2 + (cand_north - north_km) ** 2
         best = int(np.argmin(d2))
-        if d2[best] * (self._dx_km ** 2) > SNAP_RADIUS_KM ** 2:
+        if float(d2[best]) > SNAP_RADIUS_KM ** 2:
             return None
         return int(rr[best]), int(cc[best])
 
@@ -233,7 +235,7 @@ class WatershedLesson:
     def basin_at(self, east_km: float, north_km: float) -> dict:
         """Resolve a click `(east_km, north_km)` to an exact or snapped river outlet and its budgets."""
         row, col = _rc_from_coord(east_km, north_km, self._n, self._dx_km)
-        snapped = self._snap_river(row, col)
+        snapped = self._snap_river(east_km, north_km, row, col)
         if snapped is None:
             return {"outlet": None, "reason": "no_river", "overlay_base64": None, "budgets": None}
         sr, sc = snapped

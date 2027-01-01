@@ -117,6 +117,22 @@ def test_exact_river_cell_never_jumps_to_neighbor(lesson: lesson_watershed.Water
     assert (answer["outlet"]["row"], answer["outlet"]["col"]) == (r, c)
 
 
+def test_snap_ranks_by_fractional_click_distance(lesson: lesson_watershed.WatershedLesson, monkeypatch):
+    # Synthetic mask with two rivers at centres (91, 101) km (col 45) and (111, 101) km (col 55), row 50.
+    mask = np.zeros((lesson._n, lesson._n), dtype=bool)
+    mask[50, 45] = True
+    mask[50, 55] = True
+    monkeypatch.setattr(lesson, "_river_mask", mask)
+    # Click at (101.9, 101.0) is 9.1 km from col 55 and 10.9 km from col 45.
+    assert lesson._snap_river(101.9, 101.0, 50, 50) == (50, 55)
+    # Click at (100.5, 101.0) is 9.5 km from col 45 and 10.5 km from col 55.
+    assert lesson._snap_river(100.5, 101.0, 50, 50) == (50, 45)
+    # Click at (101.0, 101.0) is 10.0 km from both -> hits boundary inclusively.
+    assert lesson._snap_river(101.0, 101.0, 50, 50) in ((50, 45), (50, 55))
+    # Click > 10 km from both -> None.
+    assert lesson._snap_river(101.0, 104.0, 50, 50) is None
+
+
 def test_failing_closure_returns_ice_reason(lesson: lesson_watershed.WatershedLesson, monkeypatch):
     rr, cc = np.nonzero(lesson._river_mask)
     r, c = int(rr[len(rr) // 2]), int(cc[len(cc) // 2])

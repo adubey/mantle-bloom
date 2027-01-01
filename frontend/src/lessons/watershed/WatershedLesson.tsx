@@ -107,6 +107,8 @@ function buildSteps(ctx: {
   onDemoDrop: () => void;
   hasInDrop: boolean;
   hasOutDrop: boolean;
+  dropCount: number;
+  lastDropInside: boolean | null;
   sorted: Partial<Record<BudgetTermId, BudgetBucket>>;
   onSort: (term: BudgetTermId, bucket: BudgetBucket) => void;
   allSorted: boolean;
@@ -124,6 +126,7 @@ function buildSteps(ctx: {
   exploreBusy: boolean;
   exploreNullReason: "no_river" | "ice" | null;
   exploreError: string | null;
+  exploreBasin: GuidedOutletEntry["basin"] | null;
   onRetryExplore: () => void;
 }): WizardStep[] {
   const step1: WizardStep = {
@@ -154,11 +157,19 @@ function buildSteps(ctx: {
     canContinue: ctx.hasInDrop && ctx.hasOutDrop,
     body: (
       <div className="watershed-step2">
-        <p className="lesson-note">
+        <p className="lesson-note" role="status" aria-live="polite">
           {t("watershed.step2.status", {
             inside: ctx.hasInDrop ? t("watershed.step2.done") : t("watershed.step2.need"),
             outside: ctx.hasOutDrop ? t("watershed.step2.done") : t("watershed.step2.need"),
           })}
+          {ctx.lastDropInside !== null && (
+            <>
+              {" "}
+              {t(ctx.lastDropInside ? "watershed.step2.lastIn" : "watershed.step2.lastOut", {
+                count: ctx.dropCount,
+              })}
+            </>
+          )}
         </p>
         <button type="button" className="lesson-btn" data-variant="quiet" onClick={ctx.onDemoDrop}>
           {t("watershed.step2.demoButton")}
@@ -203,6 +214,9 @@ function buildSteps(ctx: {
           disabled={ctx.guessesLocked}
         />
         {ctx.guessesLocked && <p className="lesson-note">{t("watershed.step4.locked")}</p>}
+        {(ctx.flowGuess === null || ctx.glacierGuess === null) && (
+          <p className="lesson-note">{t("watershed.step4.needGuesses")}</p>
+        )}
         <LessonSlider
           label={t("watershed.rain.label")}
           tip={t("watershed.rain.tip")}
@@ -212,6 +226,7 @@ function buildSteps(ctx: {
           step={50}
           unit="%"
           signed={false}
+          disabled={ctx.flowGuess === null || ctx.glacierGuess === null}
           onChange={(v) => ctx.onRainChange(v as RainStop)}
         />
       </div>
@@ -242,6 +257,7 @@ function buildSteps(ctx: {
         nullReason={ctx.exploreNullReason}
         error={ctx.exploreError}
         onRetry={ctx.onRetryExplore}
+        selectedBasin={ctx.exploreBasin}
       />
     ),
   };
@@ -301,6 +317,10 @@ function WatershedRun({ api, onEnd }: { api?: WatershedApi; onEnd: (reason: "don
   const [selectedId, setSelectedId] = useState<GuidedOutletId>("icy");
   const [resetNotice, setResetNotice] = useState(false);
   const [drops, setDrops] = useState<DropTrace[]>([]);
+  const [hasInDrop, setHasInDrop] = useState(false);
+  const [hasOutDrop, setHasOutDrop] = useState(false);
+  const [dropCount, setDropCount] = useState(0);
+  const [lastDropInside, setLastDropInside] = useState<boolean | null>(null);
   const [demoNextInside, setDemoNextInside] = useState(true);
   const [sorted, setSorted] = useState<Partial<Record<BudgetTermId, BudgetBucket>>>({});
   const [flowGuess, setFlowGuess] = useState<FlowGuessId | null>(null);
@@ -315,6 +335,10 @@ function WatershedRun({ api, onEnd }: { api?: WatershedApi; onEnd: (reason: "don
     if (id === selectedId) return;
     setSelectedId(id);
     setDrops([]);
+    setHasInDrop(false);
+    setHasOutDrop(false);
+    setDropCount(0);
+    setLastDropInside(null);
     setDemoNextInside(true);
     setFlowGuess(null);
     setGlacierGuess(null);
@@ -323,10 +347,19 @@ function WatershedRun({ api, onEnd }: { api?: WatershedApi; onEnd: (reason: "don
     setResetNotice(true);
   }, [selectedId]);
 
+  const recordDrop = useCallback((trace: DropTrace) => {
+    setDrops((prev) => [...prev.slice(-7), trace]);
+    if (trace.reachesOutlet) setHasInDrop(true);
+    else setHasOutDrop(true);
+    setDropCount((n) => n + 1);
+    setLastDropInside(trace.reachesOutlet);
+  }, []);
+
   const handleRainChange = useCallback((pct: RainStop) => {
+    if (flowGuess === null || glacierGuess === null) return;
     setRainPct(pct);
     if (pct !== BASE_RAIN) setGuessesLocked(true);
-  }, []);
+  }, [flowGuess, glacierGuess]);
 
   if (!started) {
     return <Intro view={view} onStart={() => setStarted(true)} />;
@@ -340,8 +373,6 @@ function WatershedRun({ api, onEnd }: { api?: WatershedApi; onEnd: (reason: "don
   const {
     inExplore, activeBasin, shownRain, activeOutlet, baseBudget, dblBudget, shownBudget, mapUrl,
   } = activeState(land, selectedId, stepIndex, view.exploreBasin, exploreRain, rainPct);
-  const hasInDrop = drops.some((d) => d.reachesOutlet);
-  const hasOutDrop = drops.some((d) => !d.reachesOutlet);
   const allSorted = BUDGET_TERMS.every((term) => sorted[term] !== undefined);
   const mode = mapModeForStep(stepIndex);
   const showOverlay = inExplore || stepIndex >= 2 || (hasInDrop && hasOutDrop);
@@ -353,14 +384,12 @@ function WatershedRun({ api, onEnd }: { api?: WatershedApi; onEnd: (reason: "don
     }
     if (stepIndex !== 1 || !activeOutlet) return;
     const [r, c] = coordToRowCol(eastKm, northKm, land.n, land.dxKm);
-    const trace = traceDrop(land.flowDir, land.n, r, c, activeOutlet.row, activeOutlet.col);
-    setDrops((prev) => [...prev.slice(-7), trace]);
+    recordDrop(traceDrop(land.flowDir, land.n, r, c, activeOutlet.row, activeOutlet.col));
   };
 
   const handleDemoDrop = () => {
     if (!activeOutlet) return;
-    const trace = findDemoDrop(land.flowDir, land.n, activeOutlet.row, activeOutlet.col, demoNextInside);
-    setDrops((prev) => [...prev.slice(-7), trace]);
+    recordDrop(findDemoDrop(land.flowDir, land.n, activeOutlet.row, activeOutlet.col, demoNextInside));
     setDemoNextInside(!demoNextInside);
   };
 
@@ -373,6 +402,8 @@ function WatershedRun({ api, onEnd }: { api?: WatershedApi; onEnd: (reason: "don
     onDemoDrop: handleDemoDrop,
     hasInDrop,
     hasOutDrop,
+    dropCount,
+    lastDropInside,
     sorted,
     onSort: (term, bucket) => setSorted((prev) => ({ ...prev, [term]: bucket })),
     allSorted,
@@ -390,6 +421,7 @@ function WatershedRun({ api, onEnd }: { api?: WatershedApi; onEnd: (reason: "don
     exploreBusy: view.exploreBusy,
     exploreNullReason: view.exploreNullReason,
     exploreError: view.exploreError,
+    exploreBasin: view.exploreBasin,
     onRetryExplore: view.retryExplore,
   });
 

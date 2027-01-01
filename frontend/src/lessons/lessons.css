@@ -448,9 +448,11 @@
 .watershed-map img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .watershed-overlay, .watershed-svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .watershed-pin {
-  position: absolute; transform: translate(-50%, -100%); padding: 3px 8px; font: inherit; font-size: 12px; font-weight: 600;
+  position: absolute; transform: translate(-50%, -120%); padding: 3px 8px; font: inherit; font-size: 12px; font-weight: 600;
   border-radius: 99px; border: 2px solid #0f172a; background: #fff; color: #0f172a; cursor: pointer; white-space: nowrap;
 }
+.watershed-pin[data-align="left"] { transform: translate(-8%, -120%); }
+.watershed-pin[data-align="right"] { transform: translate(-92%, -120%); }
 .watershed-pin[data-selected] { background: #ffe066; }
 .watershed-legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 14px; font-size: 13px; color: var(--muted); }
 .watershed-legend span { display: inline-flex; align-items: center; gap: 5px; }

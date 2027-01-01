@@ -149,12 +149,14 @@ export function LandMap({
         {mode === "pick" && guidedOutlets.map((entry) => {
           const [x, y] = rowColToSvg(entry.row, entry.col, n);
           const selected = entry.id === selectedGuidedId;
+          const align = x < 30 ? "left" : x > 70 ? "right" : "center";
           return (
             <button
               key={entry.id}
               type="button"
               className="watershed-pin"
               data-selected={selected || undefined}
+              data-align={align}
               style={{ left: `${x}%`, top: `${y}%` }}
               onClick={(e) => {
                 e.stopPropagation();
