@@ -132,8 +132,8 @@ def test_snap_ranks_by_fractional_click_distance(lesson: lesson_watershed.Waters
     assert lesson._snap_river(100.5, 101.0, 50, 50) == (50, 45)
     # Click at (101.0, 101.0) is 10.0 km from both -> hits boundary inclusively.
     assert lesson._snap_river(101.0, 101.0, 50, 50) in ((50, 45), (50, 55))
-    # Click > 10 km from both -> None.
-    assert lesson._snap_river(101.0, 104.0, 50, 50) is None
+    # Click > 25 km from both -> None.
+    assert lesson._snap_river(101.0, 128.0, 50, 50) is None
 
 
 def test_failing_closure_returns_ice_reason(lesson: lesson_watershed.WatershedLesson, monkeypatch):

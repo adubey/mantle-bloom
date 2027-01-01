@@ -740,7 +740,7 @@
   "watershed.step6.prompt": "Click any river on the map (or move the arrow-key cursor and press Enter) to inspect its watershed and move the rainfall slider.",
   "watershed.explore.loading": "Tracing that watershed…",
   "watershed.explore.selected": "Selected outlet at {east} km east, {north} km north (area {area} km²).",
-  "watershed.explore.noRiver": "No major river within 10 km of that spot. Try clicking closer to a blue river line.",
+  "watershed.explore.noRiver": "No major river within 25 km of that spot. Try clicking closer to a blue river line.",
   "watershed.explore.ice": "Ice leaves this watershed directly, and the model does not report ice outflow here, so we cannot close its budget.",
   "watershed.explore.error": "Could not load that watershed right now.",
   "watershed.map.aria": "Watershed map at {rain}% rainfall. North is up.",

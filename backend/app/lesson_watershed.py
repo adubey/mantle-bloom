@@ -26,7 +26,7 @@ WIND_FROM_DEG = 200.0
 MIN_RIVER_M3_S = 50.0
 CLOSURE_TOL = 1e-6
 ICE_DENSITY_RATIO = 0.917  # ICE_RHO (917) / water density (1000)
-SNAP_RADIUS_KM = 10.0
+SNAP_RADIUS_KM = 25.0
 EXPLORE_CACHE_MAXSIZE = 64
 
 # Three disjoint, interior, non-lake, ice-free-outlet watersheds verified on the northern-range terrain:

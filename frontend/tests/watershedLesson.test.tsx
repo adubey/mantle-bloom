@@ -425,7 +425,7 @@ describe("WatershedLesson", () => {
     // Trigger no_river (> 900 km east) and ice (> 900 km north).
     for (let i = 0; i < 45; i++) fireEvent.keyDown(map, { key: "ArrowRight" });
     fireEvent.keyDown(map, { key: "Enter" });
-    await waitFor(() => screen.getByText(/No major river within 10 km/));
+    await waitFor(() => screen.getByText(/No major river within 25 km/));
     for (let i = 0; i < 10; i++) fireEvent.keyDown(map, { key: "ArrowLeft" });
     for (let i = 0; i < 45; i++) fireEvent.keyDown(map, { key: "ArrowUp" });
     fireEvent.keyDown(map, { key: "Enter" });

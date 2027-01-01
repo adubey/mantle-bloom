@@ -280,8 +280,8 @@ counted toward `MANTLE_BLOOM_MAX_WORLDS`.
   and `503` (missing Rust extension) as the other `/range` lessons.
 - `GET /public/lessons/watershed/basin?east=<km>&north=<km>`: resolves a point on the 1,000 km × 1,000 km watershed map
   to that exact eligible river cell (interior, non-lake, ≥ 50 m³/s at 100% rainfall, closing within `1e-6` at all four
-  rainfalls) or the nearest river cell within 10 km. Returns `{"outlet", "reason", "overlay_base64", "budgets"}`, where
-  `reason` is `"no_river"` when no river lies within 10 km or `"ice"` when the snapped cell fails closure due to
+  rainfalls) or the nearest river cell within 25 km. Returns `{"outlet", "reason", "overlay_base64", "budgets"}`, where
+  `reason` is `"no_river"` when no river lies within 25 km or `"ice"` when the snapped cell fails closure due to
   glacier ice flux. `overlay_base64` is a north-up transparent PNG highlighting the watershed and divide, and `budgets`
   keys annual flows (`rain_km3_yr`, `snow_km3_yr`, `precip_km3_yr`, `evap_km3_yr`, `river_km3_yr`, `river_m3_s`) and
   stored water (`lake_km3`, `glacier_water_km3`) by rainfall percentage. Explore results are cached in a 64-entry LRU
