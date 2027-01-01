@@ -1,11 +1,13 @@
 # RFC 0028 — Account for what a step or cell cannot resolve
 
-- **Status** Accepted (revised 2026-12-30 to extend principle 3, owner confirmed 2026-12-30)
+- **Status** Accepted (revised 2027-01-01 to fold in #682 and #969; revised 2026-12-30 to extend principle 3, owner confirmed 2026-12-30)
 - **Revisions** [Revision note](#revision-note)
 - **Tracking issue** [#1480](https://github.com/adubey/mantle-bloom/issues/1480)
 - **Date** 2026-12-30
 - **Related issues** [#1471, landslides](https://github.com/adubey/mantle-bloom/issues/1471),
-  [#969, rift lines](https://github.com/adubey/mantle-bloom/issues/969),
+  [#969, rift lines (moved into #1480)](https://github.com/adubey/mantle-bloom/issues/969),
+  [#682, adaptive collision timesteps (moved into #1480)](https://github.com/adubey/mantle-bloom/issues/682),
+  [#811, time-scale mismatches](https://github.com/adubey/mantle-bloom/issues/811),
   [#1421, ocean reuse](https://github.com/adubey/mantle-bloom/issues/1421)
 - **Related RFCs** [0012](0012-physics-first-simulation.md),
   [0015](0015-frozen-water-in-physical-units.md),
@@ -249,8 +251,8 @@ preserving the continental share. Keep the issue's <5% controlled criterion
 for 1 × 1 Myr versus 100 × 10 kyr, its intermediate schedules and its separate
 coupled replay report. No new global erosion multiplier.
 
-**2. Rifting — keep [#969](https://github.com/adubey/mantle-bloom/issues/969)
-under [RFC 0018 D1](0018-plates-split-along-weak-open-paths.md).**
+**2. Rifting — [#969](https://github.com/adubey/mantle-bloom/issues/969)
+(moved into [#1480](https://github.com/adubey/mantle-bloom/issues/1480); informs [RFC 0018 D1](0018-plates-split-along-weak-open-paths.md)).**
 [`damage_pass`](../backend/app/rift_damage.py) visits all plates and
 [`advance_rift`](../backend/app/rift_lines.py) already substeps strain.
 [Split selection](../backend/app/merge_split.py) allows at most one completion
@@ -264,8 +266,28 @@ strain and line selection. If only completion differs, test scheduling. If
 neither changes materially, leave the mechanism alone. Preserve D1's per-seed
 20% test against 1 Myr, zero-count rule and 1 Myr realism score. Multiplying a
 split probability by 48/73 would assume a cause the counts cannot identify.
+Model changes still go through RFC 0018.
 
-**3. Oceans — isolate solver work from elapsed years.**
+**3. Adaptive timesteps around predicted collisions — [#682](https://github.com/adubey/mantle-bloom/issues/682)
+(moved into [#1480](https://github.com/adubey/mantle-bloom/issues/1480); follow-up from [RFC 0012](0012-physics-first-simulation.md)).**
+Treat this as an investigation, not an approved algorithm:
+
+- Predict the earliest collision time within the current step from plate
+  positions and motion; reduce the step size when a collision is predicted
+  and recompute as the event approaches.
+- Resolve the collision near its predicted time, advance the remainder of the
+  original interval using the post-collision state, and gradually return to the
+  configured nominal step size.
+- Compare against fixed-step runs on matched seeds, including a fine-step
+  reference, recording collision timing/order, topology, continuous metrics,
+  runtime and per-seed variation.
+- Assess prediction error, event detection for multiple possible collisions,
+  and whether other processes still show timestep sensitivity (see also
+  [#811](https://github.com/adubey/mantle-bloom/issues/811) and
+  [analysis/issue811/README.md](../analysis/issue811/README.md) for time-scale
+  mismatches across lakes, glaciers, wind and rain).
+
+**4. Oceans — isolate solver work from elapsed years.**
 The [climate solve](../backend/app/hydroclimate/climate.py) passes surface
 temperature to moisture. [Ocean reuse](../backend/app/hydroclimate/ocean_reuse.py)
 normally continues for 10 solver days per call and advances 180 days on a
@@ -289,7 +311,7 @@ the unchanged case drifts, test a residual-based stopping rule. If the jump
 occurs at the opening, inspect connectivity and the handoff of the new mask.
 If rainfall and temperature are insensitive, keep the cheaper solve.
 
-**4. Rivers — distinguish transport along a channel from migration across a plain.**
+**5. Rivers — distinguish transport along a channel from migration across a plain.**
 Give the fixed-reach example to [RFC 0024's SPACE proposal](0024/space.md)
 as a refinement test. Its well-mixed reaches can approach a limit with
 refinement without satisfying exact exponential composition at every resolution.
@@ -471,6 +493,15 @@ G0 passed on iteration 1 of 3.
   within reference uncertainty, drop the extra valley state.
 
 ## Revision note
+
+**2027-01-01 · Moved-in investigations ([#682](https://github.com/adubey/mantle-bloom/issues/682) and [#969](https://github.com/adubey/mantle-bloom/issues/969)).**
+At the owner's request, individual issues #682 (adaptive timesteps around
+predicted collisions, follow-up from RFC 0012) and #969 (rift-line split rate
+step dependence, informing RFC 0018 D1 and D3) were closed as `not planned`
+and moved into tracking issue [#1480](https://github.com/adubey/mantle-bloom/issues/1480)
+and the **Independent applications** list above. Existing thresholds,
+acceptance criteria and model-change ownership remain unchanged; no gate or
+acceptance criterion of RFC 0028 was modified.
 
 **2026-12-30 · [PR #1482](https://github.com/adubey/mantle-bloom/pull/1482).**
 The proposal introduced a separate principle for unresolved processes. At the

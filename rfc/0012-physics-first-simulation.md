@@ -14,7 +14,7 @@ The accepted implementation path is complete. G1 and boundary-load normalization
 
 The selected implementation adds no persistent state. Existing saves remain compatible; the G2 state inputs and derived layer partition are documented in “Cost and saves.” The merge behavior is described in [the tectonics model documentation](../docs/simulation-model/plates.md). The targeted quasi-static, torque, merge, persistence and save tests passed (168 tests); the RFC 0012 implementation PR's affected test gate passed 1,827 tests, and both its backend and frontend CI checks passed.
 
-Results retain their limits: merge-only timestep sensitivity is mixed and does not establish timestep invariance. G2's density-4 runtime evidence is provisional: matched cProfile medians showed +6.1%, while an earlier five-step phase-tapped sample showed +94.8%. The owner accepted G2 without a clean unprofiled repeat; this RFC does not claim a definitive runtime bound. G3 demonstrates diagnostic transferability only; a production integrated-strength law was not selected. Split-rate assignments remain deferred to RFC 0010. The quiet-host, extreme-rate and adaptive-step follow-ups remain in [#493](https://github.com/adubey/mantle-bloom/issues/493), [#494](https://github.com/adubey/mantle-bloom/issues/494) and [#682](https://github.com/adubey/mantle-bloom/issues/682), respectively.
+Results retain their limits: merge-only timestep sensitivity is mixed and does not establish timestep invariance. G2's density-4 runtime evidence is provisional: matched cProfile medians showed +6.1%, while an earlier five-step phase-tapped sample showed +94.8%. The owner accepted G2 without a clean unprofiled repeat; this RFC does not claim a definitive runtime bound. G3 demonstrates diagnostic transferability only; a production integrated-strength law was not selected. Split-rate assignments remain deferred to RFC 0010. The quiet-host and extreme-rate follow-ups remain in [#493](https://github.com/adubey/mantle-bloom/issues/493) and [#494](https://github.com/adubey/mantle-bloom/issues/494), respectively; the adaptive-step investigation ([#682](https://github.com/adubey/mantle-bloom/issues/682)) moved into [RFC 0028](0028-resolution-aware-processes.md) ([#1480](https://github.com/adubey/mantle-bloom/issues/1480)).
 
 ## Problem
 
@@ -748,7 +748,7 @@ this pilot.
       timestep invariance. The merge-only comparison and its observed mixed results are
       recorded in #547. Do not use 5 Myr as an acceptance step: the issue #452 step-size check
       fails at that step. Further investigation of adaptive stepping near predicted collisions
-      is tracked separately in [#682](https://github.com/adubey/mantle-bloom/issues/682).
+      is tracked under [RFC 0028](0028-resolution-aware-processes.md) ([#1480](https://github.com/adubey/mantle-bloom/issues/1480), moved from [#682](https://github.com/adubey/mantle-bloom/issues/682)).
 - [x] **G3** reports whether the same interface can express a rift and a transform response;
       any process-specific extension is documented with a physical reason. Rifting diagnostics
       compare whether extension widens or stays localized as the force needed to continue
