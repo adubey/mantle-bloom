@@ -16,7 +16,7 @@ import {
   rowColToSvg,
   traceDrop,
 } from "../src/lessons/watershed/watershedModel";
-import type { WatershedApi } from "../src/lessons/watershed/useWatershed";
+import { type WatershedApi, watershedApi } from "../src/lessons/watershed/useWatershed";
 import WatershedLesson from "../src/lessons/watershed/WatershedLesson";
 
 afterEach(cleanup);
@@ -194,10 +194,17 @@ describe("WatershedLesson", () => {
     assert.ok(screen.getByText(/More snow built bigger glaciers/));
     assert.equal(basinCalls, 0);
 
-    // Go back to Step 1: re-selecting the same outlet preserves progress.
+    // Go back to Step 1: clicking the already-selected Icy map pin preserves drops and locked guesses at 200%.
     for (let i = 0; i < 4; i++) fireEvent.click(screen.getByRole("button", { name: "Back" }));
-    fireEvent.click(screen.getByRole("radio", { name: /Icy river/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Icy river/ }));
     assert.equal(screen.queryByText(/drops and guesses were cleared/), null);
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    assert.equal(screen.getByRole("button", { name: "Next" }).hasAttribute("disabled"), false);
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    assert.equal((screen.getByRole("slider") as HTMLInputElement).value, "200");
+    assert.equal(screen.getByRole("button", { name: /River and evaporation double/ }).hasAttribute("disabled"), true);
+    for (let i = 0; i < 3; i++) fireEvent.click(screen.getByRole("button", { name: "Back" }));
 
     // Switch to Dry: drops & guesses actually clear, sorting stays intact, Step 5 shows no glaciers.
     fireEvent.click(screen.getByRole("radio", { name: /Dry lee-side/ }));
@@ -292,6 +299,75 @@ describe("WatershedLesson", () => {
     });
     await waitFor(() => assert.ok(screen.getByText(/area 60,000 km²/)));
     assert.equal(screen.queryByText(/area 40,000 km²/), null);
+  });
+
+  it("maps pointer clicks against the inner image box inside a bordered container", async () => {
+    const api: WatershedApi = {
+      async land() {
+        return makeFixtureLand();
+      },
+      async basin() {
+        return { outlet: null, reason: "no_river", overlayUrl: null, budgets: null };
+      },
+    };
+    render(<WatershedLesson api={api} />);
+    fireEvent.click(screen.getByRole("button", { name: "Start" }));
+    await waitFor(() => screen.getByRole("radio", { name: /Icy river/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+
+    const map = screen.getByRole("application");
+    const img = map.querySelector("img") as HTMLImageElement;
+    map.getBoundingClientRect = () => ({ left: 0, top: 0, width: 500, height: 500, right: 500, bottom: 500, x: 0, y: 0, toJSON: () => ({}) });
+    img.getBoundingClientRect = () => ({ left: 1, top: 1, width: 498, height: 498, right: 499, bottom: 499, x: 1, y: 1, toJSON: () => ({}) });
+
+    // (100, 225) is inside col 1 relative to the 498x498 image at (1, 1) -> drains elsewhere.
+    fireEvent.click(map, { clientX: 100, clientY: 225 });
+    assert.ok(screen.getByRole("status").textContent?.includes("Drop 1: drains elsewhere."));
+    // (101, 225) crosses into col 2 -> reaches Icy outlet at (2, 2).
+    fireEvent.click(map, { clientX: 101, clientY: 225 });
+    assert.ok(screen.getByRole("status").textContent?.includes("Drop 2: reaches the outlet."));
+  });
+
+  it("parses snake_case payloads in watershedApi for both endpoints", async () => {
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      const body = url.includes("/basin")
+        ? {
+            outlet: { row: 4, col: 4, east_km: 450, north_km: 450, guided_id: null },
+            reason: null,
+            overlay_base64: "iVBORw0KGgo=",
+            budgets: {
+              "100": {
+                area_km2: 50000, rain_km3_yr: 40, snow_km3_yr: 10, precip_km3_yr: 50,
+                evap_km3_yr: 14, river_km3_yr: 36, river_m3_s: 1140, lake_km3: 1.5,
+                glacier_water_km3: 0, residual_rel: 1e-8,
+              },
+            },
+          }
+        : {
+            n: 2,
+            dx_km: 500,
+            rain_stops: [50, 100, 150, 200],
+            maps: { "100": "/9j/" },
+            flow_dir_b64: "CAgICA==",
+            guided_outlets: [],
+          };
+      return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+    }) as typeof fetch;
+
+    try {
+      const land = await watershedApi.land();
+      assert.equal(land.n, 2);
+      assert.equal(land.dxKm, 500);
+      assert.equal(land.flowDir.length, 4);
+      const basin = await watershedApi.basin(450, 450);
+      assert.equal(basin.outlet?.eastKm, 450);
+      assert.equal(basin.budgets?.["100"].riverKm3Yr, 36);
+      assert.equal(basin.budgets?.["100"].areaKm2, 50000);
+    } finally {
+      globalThis.fetch = origFetch;
+    }
   });
 
   it("handles Explore null reasons, retries, stale answers, and Done ending", async () => {

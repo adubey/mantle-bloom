@@ -116,7 +116,7 @@ export function LandMap({
               <polyline
                 points={pathPoints(drop.path, n)}
                 fill="none"
-                stroke={drop.reachesOutlet ? "#ffe066" : "#ff6b6b"}
+                stroke={drop.reachesOutlet ? "#22c55e" : "#ff6b6b"}
                 strokeWidth="0.65"
                 strokeLinecap="round"
                 strokeLinejoin="round"
@@ -125,7 +125,7 @@ export function LandMap({
                 cx={rowColToSvg(drop.startRow, drop.startCol, n)[0]}
                 cy={rowColToSvg(drop.startRow, drop.startCol, n)[1]}
                 r="1.1"
-                fill={drop.reachesOutlet ? "#ffe066" : "#ff6b6b"}
+                fill={drop.reachesOutlet ? "#22c55e" : "#ff6b6b"}
                 stroke="#111"
                 strokeWidth="0.25"
               />
@@ -175,6 +175,7 @@ export function LandMap({
         <span><i className="ws-swatch ws-river" />{t("watershed.legend.river")}</span>
         <span><i className="ws-swatch ws-lake" />{t("watershed.legend.lake")}</span>
         <span><i className="ws-swatch ws-ice" />{t("watershed.legend.ice")}</span>
+        {activeOutlet && <span><i className="ws-swatch ws-outlet" />{t("watershed.legend.outlet")}</span>}
         {showOverlay && <span><i className="ws-swatch ws-basin" />{t("watershed.legend.basin")}</span>}
         {drops.length > 0 && (
           <>

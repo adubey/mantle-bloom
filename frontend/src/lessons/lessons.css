@@ -460,8 +460,9 @@
 .ws-river { background: #1447ad; }
 .ws-lake { background: #1c6bc7; }
 .ws-ice { background: #e8f1f8; }
+.ws-outlet { background: #fff; border: 2px solid #0f172a; border-radius: 50%; }
 .ws-basin { background: #f5c43080; border-color: #c99700; }
-.ws-in { background: #ffe066; }
+.ws-in { background: #22c55e; }
 .ws-out { background: #ff6b6b; }
 .watershed-compass { font-weight: 600; color: var(--ink); }
 .watershed-keys { text-align: center; }
