@@ -182,6 +182,7 @@ def carry(memory: OceanMemory, mesh: ocean.OceanMesh, sst_eq_c: np.ndarray) -> d
 def solve(
     mesh: ocean.OceanMesh, wind_east: np.ndarray, wind_north: np.ndarray, sst_eq_c: np.ndarray,
     reuse: OceanReuse, *, omega_rad_s: float, params: ocean.OceanParams, deep_temp_c: np.ndarray,
+    global_wind_east: np.ndarray | None = None, global_wind_north: np.ndarray | None = None,
 ) -> ocean.OceanState:
     """Solve the ocean for one climate, carrying the previous solution forward where allowed, and
     leave the new memory on `reuse`."""
@@ -195,7 +196,9 @@ def solve(
         mesh, wind_east, wind_north, sst_eq_c,
         days=ocean.CLIMATE_OCEAN_SPINUP_DAYS if reason else CORRECTION_DAYS,
         cfl_safety=ocean.CLIMATE_OCEAN_CFL_SAFETY, params=params, deep_temp_c=deep_temp_c,
-        include_surface_velocity=True, **start,
+        include_surface_velocity=True,
+        global_wind_east=global_wind_east, global_wind_north=global_wind_north, omega_rad_s=omega_rad_s,
+        **start,
     )
     full = (
         dict(full_elapsed_years=reuse.elapsed_years, full_wet_indices=mesh.wet_indices,

@@ -255,6 +255,17 @@ def _marine_beta(surface: MoistureSurface, geometry: MoistureGridGeometry, gain:
     return np.where(surface.is_ocean, np.clip(np.exp(-gain * anomaly / 5.0), 0.5, 2.0), 1.0)
 
 
+def _smooth_divergence(divergence: np.ndarray, neighbours: np.ndarray, passes: int = 2) -> np.ndarray:
+    """Isotropic neighbour averaging of raw HEALPix flux divergence (#1097)."""
+    valid = neighbours >= 0
+    safe_nbrs = np.maximum(neighbours, 0)
+    nbr_count = 1.0 + valid.sum(axis=1)
+    out = divergence
+    for _ in range(passes):
+        out = (out + np.sum(np.where(valid, out[safe_nbrs], 0.0), axis=1)) / nbr_count
+    return out
+
+
 def _solve_season(
     snapshot: SeasonalWindSnapshot,
     wind_geometry: WindGridGeometry,
@@ -277,7 +288,9 @@ def _solve_season(
     diffusivity = params.d_bg + np.hypot(u, v) * params.ld_m
     rates = geometry.transport.rates(u, v, diffusivity)
     divergence = outward(n, pairs, rates[:, 0] - rates[:, 1])
-    divergence = 0.5 * (divergence + divergence[geometry.convergence_ring].mean(axis=0))
+    # Two isotropic neighbour passes suppress HEALPix polar-cap face-seam noise in raw flux
+    # divergence while preserving the synoptic RMS amplitude (#1097).
+    divergence = _smooth_divergence(divergence, geometry.coarse.neighbours, passes=2)
     convergence_beta = np.exp(np.clip(params.gamma_conv * divergence / 1e-5, -np.log(3), np.log(3)))
     # Match the G4 operation order before the coupled glacier march (#1110).
     beta = np.maximum(params.beta_min, terrain_beta * convergence_beta * marine_beta)

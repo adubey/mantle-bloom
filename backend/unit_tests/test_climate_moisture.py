@@ -398,3 +398,26 @@ def test_one_thread_runs_both_seasons_inline_in_order(forcing, monkeypatch):
     np.testing.assert_array_equal(serial.precipitation_mm, parallel.precipitation_mm)
     for a, b in zip(serial.seasons, parallel.seasons, strict=True):
         np.testing.assert_array_equal(a.water.vapor_kg_m2, b.water.vapor_kg_m2)
+
+
+def test_smoothed_divergence_preserves_constant_and_reduces_polar_seam_noise():
+    """Two-pass neighbour smoothing reduces raw flux divergence seam jumps (#1097)."""
+    geom = climate_moisture.build_moisture_geometry(32, (90, 180))
+    coarse = geom.coarse
+    nbrs = coarse.neighbours
+
+    # Constant field stays exact.
+    const = np.full(coarse.npix, 1.5e-6)
+    smoothed = climate_moisture._smooth_divergence(const, nbrs)
+    np.testing.assert_allclose(smoothed, const, rtol=0.0, atol=1e-18)
+
+    # Synthetic face-boundary step is attenuated by the production helper.
+    face = np.arange(coarse.npix) // (coarse.nside ** 2)
+    raw = np.where(face == 0, 1.0e-6, 0.0)
+    s = climate_moisture._smooth_divergence(raw, nbrs)
+    src = np.repeat(np.arange(coarse.npix), nbrs.shape[1])
+    dst = nbrs.ravel()
+    ok = (dst >= 0) & (dst > src)
+    a, b = src[ok], dst[ok]
+    cross = face[a] != face[b]
+    assert np.abs(s[a] - s[b])[cross].max() < 0.6 * np.abs(raw[a] - raw[b])[cross].max()

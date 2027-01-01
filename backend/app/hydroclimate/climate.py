@@ -667,6 +667,7 @@ def solve_ocean_climate(
         mesh, wind_e[mesh.wet_indices], wind_n[mesh.wet_indices], sst_eq,
         reuse if reuse is not None else OceanReuse(None, 0.0),
         omega_rad_s=planet.angular_velocity_rad_s(world, "wind"), params=params, deep_temp_c=deep_temp,
+        global_wind_east=wind_e, global_wind_north=wind_n,
     )
 
     overlaps, target_fraction = _ocean_remap_ops(mesh.nside, (height, width), float(mesh.planet_radius_m))
