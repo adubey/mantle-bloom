@@ -1777,3 +1777,30 @@ def test_quake_fade_does_not_depend_on_the_step_length():
     parts = sum(erosion._quake_exposure(0.3e6, (i + 1) * 1e4, 1e4, 5.0e6) * 1e4 for i in range(800))
     assert parts == pytest.approx(whole, rel=1e-12)
     assert whole == pytest.approx(2.5e6)
+
+
+def test_shaken_slope_with_ice_and_thin_cover_spends_no_rock_twice(monkeypatch):
+    # #1471: ice takes its rock first and landslides get what is left, so one long shaken
+    # step that runs out of cover must still leave the crust and cover ledgers closed.
+    from .quad_fixtures import quad_plate
+
+    elevation = np.full(16, 1000.0)
+    elevation[[7, 9]] = 200.0
+    elevation[8] = 6000.0
+    # 5 m of abrasion under the summit, through all its loose cover.
+    monkeypatch.setattr(erosion.glacier_erosion, "abrasion_depth_m", lambda *a: np.where(elevation > 3000.0, 5.0, 0.0))
+    plate = quad_plate(0, "continental", columns=range(16), elevation=elevation, mobile_cover_m=2.0)
+    world = World(seed=0, plates=[plate], climate_density=0.25, fluid_density=0.25)
+    world.simulate_glacier_march = False
+    area = erosion._gather_areas(world, [plate])
+    crust_before = float(np.sum(plate.collect("crustal_thickness_m") * area))
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(erosion, "SEISMIC_EROSION_COEFFICIENT", 50.0 * erosion.SEISMIC_EROSION_COEFFICIENT)
+        world.elapsed_years = 1_000_000.0
+        budget = erosion.apply_erosion(world, 1_000_000).budget
+
+    assert budget["glacial_erosion_m3"] > 0.0
+    assert budget["mass_wasting_removed_m3"] > budget["mass_wasting_cover_m3"] > 0.0
+    assert budget["mobile_cover_entrained_m3"] <= budget["mobile_cover_prior_m3"] * (1 + 1e-9)
+    assert plate.collect("mobile_cover_m").min() >= 0.0
+    assert float(np.sum(plate.collect("crustal_thickness_m") * area)) == pytest.approx(crust_before, rel=1e-9)
