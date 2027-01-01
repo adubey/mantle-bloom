@@ -6,6 +6,7 @@ and march phase timings with the result."""
 import time
 
 import numpy as np
+import pytest
 
 from app import trace
 from app.hydroclimate import erosion, ice_sheet
@@ -37,3 +38,12 @@ def test_glacial_erosion_carves_channels_over_five_myr():
             print(f"  {incl:.1f}s x{calls}  {label}")
     # No river erosion at all, so all new channel is a glacial trough.
     assert carved > 0.1
+
+
+def test_landslide_removal_matches_between_one_long_step_and_a_hundred_short_ones():
+    # #1471 acceptance: under 5% of the finer total.
+    from unit_tests.test_erosion import _pit_link_landslides
+
+    fine = _pit_link_landslides(100)
+    assert _pit_link_landslides(1) == pytest.approx(fine, rel=0.05)
+    assert _pit_link_landslides(10) == pytest.approx(fine, rel=0.05)
