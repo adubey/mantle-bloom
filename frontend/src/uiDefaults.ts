@@ -35,6 +35,16 @@ export const DEFAULT_TUNING: TuningMultipliers = {
   contact_drag_multiplier: 0.5,
   mantle_flow_multiplier: 0,
 };
+// Generate -> Climate solver resolution: matches backend app/hydroclimate/climate_grid.py's
+// CLIMATE_DENSITY_CHOICES / DEFAULT_CLIMATE_DENSITY.
+export const DEFAULT_CLIMATE_DENSITY = 4;
+export const CLIMATE_DENSITY_CHOICES: { value: number; label: string }[] = [
+  { value: 8, label: "High" },
+  { value: 4, label: "Standard" },
+  { value: 2, label: "Medium" },
+  { value: 1, label: "Low" },
+  { value: 0.5, label: "Very Low" },
+];
 // Generate -> Ocean solver resolution (#1383): HEALPix nside the climate ocean solver runs
 // on. 16 is the calibrated default with smooth interpolation onto the climate grid; 32
 // matches the moisture solve grid for real added ocean detail at about four times the

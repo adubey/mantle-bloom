@@ -14,7 +14,7 @@ interface SliderProps {
   onChange: (value: number) => void;
 }
 
-function PlanetSlider({ label, value, display, min, max, step, disabled, note, onChange }: SliderProps) {
+export function PlanetSlider({ label, value, display, min, max, step, disabled, note, onChange }: SliderProps) {
   return (
     <label style={{ display: "block", marginBottom: 12, fontSize: 12, opacity: disabled ? 0.6 : 1 }}>
       <span style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
@@ -37,7 +37,7 @@ function PlanetSlider({ label, value, display, min, max, step, disabled, note, o
   );
 }
 
-const PLANET_VALUE_KEYS = Object.keys(DEFAULT_PLANET_VALUES) as (keyof PlanetValues)[];
+export const PLANET_VALUE_KEYS = Object.keys(DEFAULT_PLANET_VALUES) as (keyof PlanetValues)[];
 
 // HTML range inputs snap to `min + k * step`, which never lands on several exact Earth
 // defaults (radius 6371 km, gravity 9.81 m/s², 1.01325 bar, 5772 K, 23.9345 h). Without a
@@ -50,7 +50,7 @@ const ALBEDO_SURFACE_ROWS: { label: string; shortKey: PlanetLiveKey; longKey: Pl
   { label: "Ice", shortKey: "iceAlbedoShort", longKey: "iceAlbedoLong" },
 ];
 
-function AtmosphereAndAlbedoControls({
+export function AtmosphereAndAlbedoControls({
   values,
   onChange,
 }: {
@@ -97,7 +97,7 @@ function AtmosphereAndAlbedoControls({
   );
 }
 
-function OrbitSliders({
+export function OrbitSliders({
   values,
   onChange,
 }: {
@@ -133,12 +133,12 @@ function OrbitSliders({
     </>
   );
 }
-const resetButtonStyle = {
+export const resetButtonStyle = {
   background: "none", border: "1px solid #333", color: "#8b8fa3", cursor: "pointer",
   fontSize: 11, borderRadius: 4, padding: "2px 8px", marginBottom: 10,
 } as const;
 
-function MoonControls({ values, onChange }: {
+export function MoonControls({ values, onChange }: {
   values: PlanetValues;
   onChange: (key: PlanetLiveKey, value: number) => void;
 }) {

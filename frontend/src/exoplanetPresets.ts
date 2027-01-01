@@ -169,3 +169,47 @@ export function planetValuesForPreset(preset: ExoplanetPreset): PlanetValues {
     solarMultiplier: preset.solarMultiplier,
   };
 }
+
+function roundToStep(value: number, step: number): number {
+  return Math.round(value / step) * step;
+}
+
+/**
+ * Builds PlanetValues and axial tilt for a non-Earth preset, randomizing moons (0-3),
+ * axial tilt, and obliquity wobble. Planets without moons can have no tilt or wobble.
+ */
+export function solarSystemValuesForPreset(
+  preset: ExoplanetPreset,
+  rng: () => number = Math.random,
+): { planet: PlanetValues; axialTiltDeg: number } {
+  const moonCount = Math.floor(rng() * 4);
+  let axialTiltDeg: number;
+  let obliquityWobbleDeg: number;
+  let obliquityWobblePeriodYears: number;
+
+  if (moonCount === 0) {
+    if (rng() < 0.35) {
+      axialTiltDeg = 0;
+      obliquityWobbleDeg = 0;
+      obliquityWobblePeriodYears = DEFAULT_PLANET_VALUES.obliquityWobblePeriodYears;
+    } else {
+      axialTiltDeg = roundToStep(rng() * 45, 0.5);
+      obliquityWobbleDeg = roundToStep(rng() * 20, 0.5);
+      obliquityWobblePeriodYears = roundToStep(10000 + rng() * 190000, 1000);
+    }
+  } else {
+    axialTiltDeg = roundToStep(2 + rng() * 38, 0.5);
+    obliquityWobbleDeg = roundToStep(rng() * 12, 0.5);
+    obliquityWobblePeriodYears = roundToStep(20000 + rng() * 100000, 1000);
+  }
+
+  return {
+    planet: {
+      ...planetValuesForPreset(preset),
+      moonCount,
+      obliquityWobbleDeg,
+      obliquityWobblePeriodYears,
+    },
+    axialTiltDeg,
+  };
+}
