@@ -35,6 +35,74 @@ BASE_ELEVATION_M = 200.0
 DIVIDE_ELEVATION_M = 600.0
 # Share of rainfall that reaches rivers rather than evaporating.
 RUNOFF_COEFFICIENT = 0.65
+# Matches SECONDS_PER_YEAR in rust/src/range.rs so discharge converts to m^3/yr identically.
+SECONDS_PER_YEAR = 3.156e7
+# Flow directions as the Rust model numbers them: (row, column) offset to the receiver.
+FLOW_OFFSETS: tuple[tuple[int, int], ...] = (
+    (0, 1), (1, 1), (1, 0), (1, -1), (0, -1), (-1, -1), (-1, 0), (-1, 1),
+)
+
+
+@dataclass(frozen=True)
+class WaterYear:
+    """One year of water and ice routed across frozen terrain (#1223)."""
+
+    rain: np.ndarray       # m/yr liquid precipitation
+    snow: np.ndarray       # m/yr water-equivalent snowfall
+    discharge: np.ndarray  # m^3/s river discharge
+    ice: np.ndarray        # m ice thickness (not water equivalent; zero below MIN_ICE_FLUX)
+    lake: np.ndarray       # m standing water depth
+    flow_dir: np.ndarray   # uint8 D8 direction (0..7) or 8 for edge/outlet
+    dx: float              # m grid spacing
+
+    def _receiver_flat(self) -> tuple[np.ndarray, np.ndarray]:
+        """Flat receiver index per cell (-1 for edge/outlet) and donor in-degree."""
+        ny, nx = self.flow_dir.shape
+        d = self.flow_dir.ravel()
+        valid = d < 8
+        idx = np.arange(d.size, dtype=np.int64)
+        rows = idx // nx
+        cols = idx % nx
+        offsets = np.asarray(FLOW_OFFSETS, dtype=np.int64)
+        rec = np.full(d.size, -1, dtype=np.int64)
+        vi = idx[valid]
+        rr = rows[valid] + offsets[d[valid], 0]
+        cc = cols[valid] + offsets[d[valid], 1]
+        inside = (rr >= 0) & (rr < ny) & (cc >= 0) & (cc < nx)
+        rec[vi[inside]] = rr[inside] * nx + cc[inside]
+        indeg = np.bincount(rec[rec >= 0], minlength=d.size)
+        return rec, indeg
+
+    def upstream(self, values: np.ndarray) -> np.ndarray:
+        """Sum `values` over each cell and every cell draining into it."""
+        rec, indeg = self._receiver_flat()
+        acc = np.asarray(values, dtype=np.float64).ravel().copy()
+        queue = list(np.flatnonzero(indeg == 0))
+        head = 0
+        while head < len(queue):
+            i = int(queue[head])
+            head += 1
+            r = int(rec[i])
+            if r >= 0:
+                acc[r] += acc[i]
+                indeg[r] -= 1
+                if indeg[r] == 0:
+                    queue.append(r)
+        return acc.reshape(values.shape)
+
+    def imbalance(self) -> np.ndarray:
+        """Per-cell closure error as a share of upstream precipitation.
+
+        Catches unmodelled ice flux even when `ice` thickness is zero below MIN_ICE_FLUX (#1223).
+        """
+        area = self.dx * self.dx
+        up_precip = self.upstream((self.rain + self.snow) * area)
+        up_expected = self.upstream((self.rain * RUNOFF_COEFFICIENT + self.snow) * area)
+        river_yr = self.discharge.astype(np.float64) * SECONDS_PER_YEAR
+        out = np.zeros_like(up_precip, dtype=np.float64)
+        nz = up_precip > 0.0
+        out[nz] = np.abs(up_expected[nz] - river_yr[nz]) / up_precip[nz]
+        return out
 
 
 def available() -> bool:
@@ -177,22 +245,48 @@ class MountainRange:
         precip = _upsample(self.precip, self.n).astype(np.float64)
         return snowline_elevation_m(precip, c.latitude_deg, c.temperature_offset_c)
 
-    def _surface_step(self, dt_yr: float) -> None:
-        precip = _upsample(self.precip, self.n).astype(np.float64)
-        snow, melt = self.snow_and_melt()
+    def _run_surface_step(
+        self, precip: np.ndarray, snow: np.ndarray, melt: np.ndarray, dt_yr: float,
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, float, float]:
         z, discharge, ice, lake, flow_dir, sediment_out, edge_out = _rust.range_surface_step_rs(
             self.z.ravel(), self.n, precip.ravel(), snow.ravel(), melt.ravel(),
             self.erodibility.ravel(), RUNOFF_COEFFICIENT, BASE_ELEVATION_M, self.dx, dt_yr,
             self.controls.surface_gravity_m_s2,
         )
         shape = (self.n, self.n)
-        self.z = z.reshape(shape)
-        self.discharge = discharge.reshape(shape)
-        self.ice = ice.reshape(shape)
-        self.lake = lake.reshape(shape)
-        self.flow_dir = flow_dir.reshape(shape)
+        return (
+            z.reshape(shape), discharge.reshape(shape), ice.reshape(shape),
+            lake.reshape(shape), flow_dir.reshape(shape), sediment_out, edge_out,
+        )
+
+    def _surface_step(self, dt_yr: float) -> None:
+        precip = _upsample(self.precip, self.n).astype(np.float64)
+        snow, melt = self.snow_and_melt()
+        z, discharge, ice, lake, flow_dir, sediment_out, edge_out = self._run_surface_step(
+            precip, snow, melt, dt_yr,
+        )
+        self.z = z
+        self.discharge = discharge
+        self.ice = ice
+        self.lake = lake
+        self.flow_dir = flow_dir
         self.sediment_out_m3 += sediment_out
         self.edge_out_m3 += edge_out
+
+    @compute_threads.bounded
+    def water_year(self, rainfall_m_per_yr: float | None = None) -> WaterYear:
+        """Solve one year of water and ice on the current frozen terrain without mutating state (#1223)."""
+        c = self.controls
+        rain_ctrl = c.rainfall_m_per_yr if rainfall_m_per_yr is None else float(rainfall_m_per_yr)
+        height = _block_mean(self.z, self.coarse_n)
+        coarse_precip = precipitation(height, SIZE_M / self.coarse_n, c.wind_from_deg, rain_ctrl)
+        precip = _upsample(coarse_precip, self.n).astype(np.float64)
+        snow, melt = snow_and_melt(self.z, precip, c.latitude_deg, c.temperature_offset_c)
+        rain = np.maximum(precip - snow, 0.0)
+        _, discharge, ice, lake, flow_dir, _, _ = self._run_surface_step(precip, snow, melt, 0.0)
+        return WaterYear(
+            rain=rain, snow=snow, discharge=discharge, ice=ice, lake=lake, flow_dir=flow_dir, dx=self.dx,
+        )
 
     @compute_threads.bounded
     def step(self, dt_yr: float = 20_000.0) -> None:

@@ -37,8 +37,8 @@ STEP_YEARS = 20_000.0
 RESPONSE_STEP_YEARS = 50_000.0
 RESPONSE_STEPS = 20
 
-# Flow directions as the Rust model numbers them: (row, column) offset to the receiver.
-_OFFSETS = ((0, 1), (1, 1), (1, 0), (1, -1), (0, -1), (-1, -1), (-1, 0), (-1, 1))
+# Flow directions live in range_model.FLOW_OFFSETS so routing stays single-sourced.
+_OFFSETS = range_model.FLOW_OFFSETS
 
 
 @dataclass(frozen=True)
