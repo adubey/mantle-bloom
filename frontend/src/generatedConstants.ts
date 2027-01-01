@@ -7,6 +7,10 @@ export const EARTH_YEAR_DAYS = 365.25;
 export const GRAVITATIONAL_CONSTANT_M3_KG_S2 = 6.6743e-11;
 // Earth mass in kilograms.
 export const EARTH_MASS_KG = 5.9722e+24;
+// Earth mean radius (km); default for RFC 0025 worlds and PyO3 fallbacks.
+export const EARTH_RADIUS_KM = 6371.0;
+// Earth surface gravity (m/s^2); default for RFC 0025 worlds and PyO3 fallbacks.
+export const EARTH_GRAVITY_M_S2 = 9.81;
 // Standard parallel of the Behrmann cylindrical equal-area projection, in degrees.
 export const BEHRMANN_STANDARD_PARALLEL_DEG = 30.0;
 // Eckert IV scale factor: 2 / sqrt(pi * (4 + pi)).

@@ -7,7 +7,14 @@
 // `/worlds/{world_id}/render`'s `rotation` query param (see api.ts's renderWorld) for the real render.
 
 import type { Projection } from "./api";
-import { BEHRMANN_STANDARD_PARALLEL_DEG, ECKERT4_C, ECKERT4_RHS_SCALE } from "./generatedConstants";
+import {
+  BEHRMANN_STANDARD_PARALLEL_DEG,
+  EARTH_RADIUS_KM as PLANET_RADIUS_KM,
+  ECKERT4_C,
+  ECKERT4_RHS_SCALE,
+} from "./generatedConstants";
+
+export { PLANET_RADIUS_KM };
 
 export type Vec3 = [number, number, number];
 // Row-major 3x3, flattened -- matches the wire format render.py's _parse_view_rotation
@@ -193,10 +200,7 @@ export function getPixelsPerRadian(projection: Projection, width: number, height
   return cached;
 }
 
-// Matches backend app/elevation_lines.py's PLANET_RADIUS_KM -- the single source of truth for
-// both the static equator-only Legend.tsx scale bar and the draggable/measuring tools below,
-// which both need to turn angles into real-world km.
-export const PLANET_RADIUS_KM = 6371;
+// Matches backend app/elevation_lines.py's PLANET_RADIUS_KM (via generatedConstants.ts).
 
 export interface LocalPixelScale {
   pxPerKmHorizontal: number; // along a parallel (east-west) through this point

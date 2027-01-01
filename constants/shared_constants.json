@@ -28,6 +28,34 @@
       "value": 5.9722e24,
       "doc": "Earth mass in kilograms."
     },
+    "EARTH_RADIUS_KM": {
+      "type": "f64",
+      "value": 6371.0,
+      "doc": "Earth mean radius (km); default for RFC 0025 worlds and PyO3 fallbacks."
+    },
+    "EARTH_GRAVITY_M_S2": {
+      "type": "f64",
+      "value": 9.81,
+      "doc": "Earth surface gravity (m/s^2); default for RFC 0025 worlds and PyO3 fallbacks."
+    },
+    "EARTH_OMEGA_WIND_RAD_S": {
+      "type": "f64",
+      "value": 7.2921e-5,
+      "targets": ["py", "rs"],
+      "doc": "Legacy Earth rotation rate (rad/s) for the wind solver and G1 diagnostic (RFC 0025 §7)."
+    },
+    "EARTH_OMEGA_FLUID_RAD_S": {
+      "type": "f64",
+      "value": 7.292e-5,
+      "targets": ["py", "rs"],
+      "doc": "Legacy Earth rotation rate (rad/s) for the fluid/CFD solver (RFC 0025 §7)."
+    },
+    "OCEAN_AIR_DENSITY_KG_M3": {
+      "type": "f64",
+      "value": 1.225,
+      "targets": ["py", "rs"],
+      "doc": "Standard sea-level air density (kg/m^3) used as the default in OceanSolver."
+    },
     "BEHRMANN_STANDARD_PARALLEL_DEG": {
       "type": "f64",
       "value": 30.0,

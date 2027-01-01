@@ -5,6 +5,7 @@ use numpy::{
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use rayon::prelude::*;
+use crate::generated_constants::EARTH_OMEGA_FLUID_RAD_S;
 use std::f64::consts::PI;
 
 // ERA5 mean 10 m speed by absolute latitude, 5° to 85° (#526).
@@ -16,7 +17,7 @@ fn wind_target(latitude_deg: f64, coriolis: f64) -> (f64, f64) {
     let speed = SPEED[i] + (SPEED[i + 1] - SPEED[i]) * (band - i as f64);
     let poleward = if (30.0..60.0).contains(&lat) { 1. } else { -1. };
     let direction = if latitude_deg >= 0. { poleward } else { -poleward };
-    let deflection = 1.8 * coriolis / (2. * 7.292e-5);
+    let deflection = 1.8 * coriolis / (2. * EARTH_OMEGA_FLUID_RAD_S);
     let v = direction * speed / (1. + deflection * deflection).sqrt();
     (deflection * v, v)
 }

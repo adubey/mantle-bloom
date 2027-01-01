@@ -1,7 +1,7 @@
 use numpy::{PyArray1, PyReadonlyArray1, PyReadwriteArray1};
 use pyo3::prelude::*;
 
-pub use crate::generated_constants::SECONDS_PER_YEAR;
+pub use crate::generated_constants::{EARTH_YEAR_DAYS, SECONDS_PER_YEAR};
 
 pub const RHO_WATER: f64 = 1000.0;
 pub const RHO_ICE: f64 = 917.0;
@@ -202,7 +202,7 @@ pub fn bare_rates_scalar(
         snow_mm += bfs;
     }
     let snow_we = snow_mm * 1.0e-3;
-    let pdd = 365.25 * seasonal_positive_degrees_scalar(temperature_c, seasonal_amplitude_c, 0.0);
+    let pdd = EARTH_YEAR_DAYS * seasonal_positive_degrees_scalar(temperature_c, seasonal_amplitude_c, 0.0);
     let ddf_snow_m = DDF_SNOW_MM_WATER_PER_DAY_K * 1.0e-3 * snow_contrast;
     let snow_capacity = ddf_snow_m * pdd;
     let snow_melt = min_nan(snow_we, snow_capacity);
@@ -229,7 +229,7 @@ pub fn node_rates_scalar(
         snow_mm += bfs;
     }
     let snow_we = snow_mm * 1.0e-3;
-    let pdd = 365.25 * seasonal_positive_degrees_scalar(surface_c, seasonal_amplitude_c, 0.0);
+    let pdd = EARTH_YEAR_DAYS * seasonal_positive_degrees_scalar(surface_c, seasonal_amplitude_c, 0.0);
     let ddf_snow_m = DDF_SNOW_MM_WATER_PER_DAY_K * 1.0e-3 * snow_contrast;
     let snow_capacity = ddf_snow_m * pdd;
     let snow_melt = min_nan(snow_we, snow_capacity);

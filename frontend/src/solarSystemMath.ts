@@ -3,20 +3,26 @@
 // 0-4 moons, 2500-15000 K star, tilt, rotation rate) stays clearly visible and clickable.
 
 import {
+  EARTH_GRAVITY_M_S2,
   EARTH_MASS_KG,
+  EARTH_RADIUS_KM,
   EARTH_YEAR_DAYS,
   GRAVITATIONAL_CONSTANT_M3_KG_S2,
 } from "./generatedConstants";
 
-export { EARTH_MASS_KG, EARTH_YEAR_DAYS, GRAVITATIONAL_CONSTANT_M3_KG_S2 };
+export {
+  EARTH_GRAVITY_M_S2,
+  EARTH_MASS_KG,
+  EARTH_RADIUS_KM,
+  EARTH_YEAR_DAYS,
+  GRAVITATIONAL_CONSTANT_M3_KG_S2,
+};
 
 export const ISO_Y_SCALE = 0.36;
 export const ORBIT_MIN_RX = 135;
 export const ORBIT_MAX_RX = 395;
 export const YEAR_MIN = 0.1;
 export const YEAR_MAX = 20;
-export const EARTH_RADIUS_KM = 6371;
-export const EARTH_GRAVITY_M_S2 = 9.81;
 export const GRAVITY_MIN = 0.2 * EARTH_GRAVITY_M_S2;
 export const GRAVITY_MAX = 3.0 * EARTH_GRAVITY_M_S2;
 export const DENSITY_WARNING_MIN = 0.3;

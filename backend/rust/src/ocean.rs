@@ -12,6 +12,7 @@
 //! uniform `T` and the discrete maximum principle; identical to conservative flux
 //! form when `div(u_s) == 0`) with semi-implicit relaxation and upwelling.
 
+use crate::generated_constants::{EARTH_GRAVITY_M_S2, OCEAN_AIR_DENSITY_KG_M3};
 use numpy::{PyArray1, PyReadonlyArray1, PyReadonlyArray2};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
@@ -185,9 +186,9 @@ impl OceanSolver {
         distance_m,
         normal_xyz,
         midpoint_xyz,
-        gravity_m_s2 = 9.81,
+        gravity_m_s2 = EARTH_GRAVITY_M_S2,
         rho_water_kg_m3 = 1025.0,
-        rho_air_kg_m3 = 1.225,
+        rho_air_kg_m3 = OCEAN_AIR_DENSITY_KG_M3,
         drag_coeff_air = 1.3e-3,
         bottom_drag_linear_s = 2.0e-6,
         bottom_drag_quad = 2.5e-3,

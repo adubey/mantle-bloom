@@ -4,6 +4,7 @@ use pyo3::prelude::*;
 use pyo3::types::PyTuple;
 use rayon::prelude::*;
 
+use crate::generated_constants::EARTH_GRAVITY_M_S2;
 use crate::climate::{
     air_temperature_at_elevation_scalar, bare_rates_scalar, clip_min, compensated_dot,
     compensated_dot_indexed, floating_water_depth_scalar, is_grounded_scalar, node_rates_scalar,
@@ -509,7 +510,7 @@ fn solve_one_plastic_body(
     margin_hint_m=None,
     dijkstra_limit_m=None,
     ice_contrast=1.0,
-    gravity_m_s2=9.81,
+    gravity_m_s2=EARTH_GRAVITY_M_S2,
     root_tolerance_m=None,
     trial_flotation_passes=None,
     plastic_predictor_tol=None,

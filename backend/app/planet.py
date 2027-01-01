@@ -15,15 +15,17 @@ from typing import Protocol
 import numpy as np
 
 from ._generated_constants import (
+    EARTH_GRAVITY_M_S2 as EARTH_GRAVITY_M_S2,
     EARTH_MASS_KG as EARTH_MASS_KG,
+    EARTH_OMEGA_FLUID_RAD_S as _EARTH_OMEGA_FLUID_RAD_S,
+    EARTH_OMEGA_WIND_RAD_S as _EARTH_OMEGA_WIND_RAD_S,
+    EARTH_RADIUS_KM as EARTH_RADIUS_KM,
     EARTH_YEAR_DAYS as EARTH_YEAR_DAYS,
     GRAVITATIONAL_CONSTANT_M3_KG_S2 as GRAVITATIONAL_CONSTANT_M3_KG_S2,
 )
 
 # Canonical Earth reference values (RFC 0025 §0/§10).
-EARTH_RADIUS_KM = 6371.0
 EARTH_RADIUS_M = EARTH_RADIUS_KM * 1000.0
-EARTH_GRAVITY_M_S2 = 9.81
 EARTH_DAY_HOURS = 23.9345  # sidereal
 EARTH_PERIHELION_LONGITUDE_DEG = 282.9
 ORBIT_ECCENTRICITY_WARNING_THRESHOLD = 0.1
@@ -140,8 +142,8 @@ YEAR_TAU_OCEAN_YEARS = 0.5
 
 # Legacy per-solver Earth rotation constants kept for exact default parity (RFC 0025 §7).
 LEGACY_OMEGA_RAD_S = {
-    "wind": 7.2921e-5,
-    "fluid": 7.292e-5,
+    "wind": _EARTH_OMEGA_WIND_RAD_S,
+    "fluid": _EARTH_OMEGA_FLUID_RAD_S,
 }
 
 # Implied bulk-density validity window, in Earth mean densities (RFC 0025 §0).
