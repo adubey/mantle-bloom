@@ -3,7 +3,37 @@ use std::collections::HashMap;
 
 use rayon::prelude::*;
 
-use crate::generated_constants::SECONDS_PER_YEAR;
+pub use crate::generated_constants::{
+    AXIAL_TILT_DECLINATION_SAMPLES,
+    BIOME_RAGGED_MIN_DISAGREEING_NEIGHBOURS,
+    BIOME_SHADE_AMPLITUDE,
+    BIOME_VOTE_ITERATIONS,
+    BIOME_VOTE_MIN_NEIGHBOUR_FRACTION,
+    INSOLATION_FLOOR,
+    LAND_TEMP_MIN_C,
+    LAND_TEMP_RANGE_C,
+    OCEAN_HEAT_FLUX_W_M2,
+    PERENNIAL_COVER_HIGH,
+    PERENNIAL_COVER_LOW,
+    POLAR_SEA_ICE_FRACTION,
+    SEAWATER_FREEZING_C,
+    SUNLIGHT,
+    WATER_TEMP_MIN_C,
+    WATER_TEMP_RANGE_C,
+};
+use crate::generated_constants::{
+    EQUATORIAL_LAT_DEG,
+    PELAGIC_SST_EDGES,
+    SECONDS_PER_YEAR,
+    SOFT_CONTINENTALITY_BLEND,
+    SOFT_LAT_BLEND_DEG,
+    SOFT_MONTHS_BLEND,
+    SOFT_PRECIP_FLOOR_MM,
+    SOFT_PRECIP_FRACTION,
+    SOFT_PRECIP_MONTH_BLEND_MM,
+    SOFT_SHARE_BLEND,
+    SOFT_TEMP_BLEND_C,
+};
 
 pub const PLANET_RADIUS_KM: f64 = 6371.0;
 pub const CONTINENTALITY_SATURATION_RAD: f64 = 12.0 * std::f64::consts::PI / 180.0;
@@ -33,13 +63,8 @@ pub const POLAR_SEA_ICE: u8 = 40;
 pub const COMBINED_LAKE_ID_CODE: u8 = 42;
 pub const COMBINED_SEA_ID_CODE: u8 = 44;
 
-pub const BIOME_SHADE_AMPLITUDE: f64 = 0.25;
 pub const BIOME_SHADE_MIN: f64 = 1.0 - BIOME_SHADE_AMPLITUDE;
 pub const BIOME_SHADE_MAX: f64 = 1.0 + BIOME_SHADE_AMPLITUDE;
-
-pub const BIOME_VOTE_MIN_NEIGHBOUR_FRACTION: f64 = 0.65;
-pub const BIOME_VOTE_ITERATIONS: usize = 2;
-pub const BIOME_RAGGED_MIN_DISAGREEING_NEIGHBOURS: usize = 6;
 
 const TROPICAL_TEMP_C: f64 = 18.0;
 const SEASON_LAT_AMPLITUDE_C: f64 = 15.5;
@@ -51,20 +76,9 @@ const SEASON_MAX_AMPLITUDE_C: f64 = 33.0;
 const SEASON_RELIEF_GAIN_C_PER_KM: f64 = 2.5;
 const SEASON_RELIEF_MAX_C: f64 = 8.0;
 
-const SOFT_TEMP_BLEND_C: f64 = 1.4;
-const SOFT_SHARE_BLEND: f64 = 0.04;
-const SOFT_MONTHS_BLEND: f64 = 0.5;
-const SOFT_LAT_BLEND_DEG: f64 = 1.5;
-const SOFT_CONTINENTALITY_BLEND: f64 = 0.05;
-const SOFT_PRECIP_MONTH_BLEND_MM: f64 = 12.0;
-const SOFT_PRECIP_FRACTION: f64 = 0.08;
-const SOFT_PRECIP_FLOOR_MM: f64 = 20.0;
 const SOFT_SHELF_DIST_BLEND_RAD: f64 = 0.4 * std::f64::consts::PI / 180.0;
 pub const SOFT_SEA_ICE_FRACTION_BLEND: f64 = 0.05;
 pub const MIN_DOMINANT_SHARE: f64 = 0.5 + 1e-4;
-
-const PELAGIC_SST_EDGES: [f64; 4] = [2.0, 12.0, 19.0, 24.0];
-const EQUATORIAL_LAT_DEG: f64 = 6.0;
 
 pub const BIOME_COLORS: [[u8; 3]; N_BIOMES] = [
     // Koppen (31)
@@ -1142,18 +1156,6 @@ pub fn biome_relative_shade_factor_i64(biome_ids: &[i64], elevation_m: &[f64]) -
 // ---------------------------------------------------------------------------
 
 pub const COOLING_DAYS: f64 = 120.0;
-pub const SEAWATER_FREEZING_C: f64 = -1.8;
-pub const OCEAN_HEAT_FLUX_W_M2: f64 = 2.0;
-pub const POLAR_SEA_ICE_FRACTION: f64 = 0.5;
-pub const PERENNIAL_COVER_LOW: f64 = 0.65;
-pub const PERENNIAL_COVER_HIGH: f64 = 1.25;
-pub const SUNLIGHT: f64 = 1.0;
-pub const INSOLATION_FLOOR: f64 = 0.03;
-pub const AXIAL_TILT_DECLINATION_SAMPLES: usize = 24;
-pub const LAND_TEMP_MIN_C: f64 = -32.0;
-pub const LAND_TEMP_RANGE_C: f64 = 68.085;
-pub const WATER_TEMP_MIN_C: f64 = -2.0;
-pub const WATER_TEMP_RANGE_C: f64 = 30.0;
 
 const RHO_ICE: f64 = 917.0;
 const RHO_WATER: f64 = 1000.0;

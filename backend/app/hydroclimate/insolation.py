@@ -30,9 +30,15 @@ import numpy as np
 # residual over-wetness is a knob on the precipitation side (PRECIP_HUMIDITY_COEFFICIENT_MM).
 # `solar_multiplier` (World.solar_multiplier, default 1.0 -- the UI's "Controls" window, see
 # main.py's /world/controls) still scales this live.
-SUNLIGHT = 1.0
-INSOLATION_FLOOR = 0.03
-AXIAL_TILT_DECLINATION_SAMPLES = 24
+from .._generated_constants import (
+    AXIAL_TILT_DECLINATION_SAMPLES as AXIAL_TILT_DECLINATION_SAMPLES,
+    INSOLATION_FLOOR as INSOLATION_FLOOR,
+    LAND_TEMP_MIN_C as LAND_TEMP_MIN_C,
+    LAND_TEMP_RANGE_C as LAND_TEMP_RANGE_C,
+    SUNLIGHT as SUNLIGHT,
+    WATER_TEMP_MIN_C as WATER_TEMP_MIN_C,
+    WATER_TEMP_RANGE_C as WATER_TEMP_RANGE_C,
+)
 # Earth's total solar irradiance (Kopp & Lean 2011), W/m², scaled by `solar_multiplier`.
 SOLAR_CONSTANT_W_M2 = 1361.0
 # Solar-longitude samples over one (circular) orbit for the annual-mean flux. 48 is within
@@ -154,7 +160,3 @@ def compute_heating_index(lat_deg: np.ndarray, axial_tilt_deg: float, solar_mult
 # and ocean ~27C / ~19C / ~1C over the same span (narrower range + a freezing floor for
 # water's far greater thermal inertia). The wider land range was set by the retune that
 # activated the HEALPix ocean solver (analysis/exploration-climate-retune/README.md).
-LAND_TEMP_MIN_C = -32.0
-LAND_TEMP_RANGE_C = 68.085
-WATER_TEMP_MIN_C = -2.0
-WATER_TEMP_RANGE_C = 30.0

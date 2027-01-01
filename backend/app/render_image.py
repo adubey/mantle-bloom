@@ -177,20 +177,31 @@ DEBUG_VIEWS = ("plates", "platesDetail", "speckle", "geomorph", "elevReason", "o
 # globe thumbnail, but are no longer requestable as /render or /animate views.
 VIEWS = CLIMATE_VIEWS + RESOURCE_VIEWS + DEBUG_VIEWS
 # Transparent RGBA layers (not standalone maps, so not in VIEWS -- /world/render accepts them,
+from ._generated_constants import (
+    BACKGROUND_RGB as BACKGROUND_RGB,
+    CELL_BLUR_RADIUS_PX as CELL_BLUR_RADIUS_PX,
+    CELL_OVERLAP_FACTOR as CELL_OVERLAP_FACTOR,
+    GLACIER_COLOR_RGB as GLACIER_COLOR_RGB,
+    LAKE_COLOR_RGB as LAKE_COLOR_RGB,
+    MOUNTAIN_OVERLAY_RGB as MOUNTAIN_OVERLAY_RGB,
+    PLAINS_PLATEAU_OVERLAY_RGB as PLAINS_PLATEAU_OVERLAY_RGB,
+    RIVER_BLUR_RADIUS_PX as RIVER_BLUR_RADIUS_PX,
+    RIVER_COLOR_RGB as RIVER_COLOR_RGB,
+    SEA_COLOR_RGB as SEA_COLOR_RGB,
+    TERRAIN_OVERLAY_ALPHA as TERRAIN_OVERLAY_ALPHA,
+)
+
 # /world/animate doesn't) that the client-drawn "Plates & Faults" view composites under its own
 # vector geometry. See _render_overlay_layer.
 LAYER_VIEWS = ("cratonLayer", "waterLayer")
 
-BACKGROUND_RGB = (11, 16, 32)  # #0b1020
 # Muddier/less saturated than ocean blue (elevation_colors' own deep-water stop) -- a lake
 # should read as visibly distinct from the open ocean, not just "more blue."
-LAKE_COLOR_RGB = (58, 92, 122)
 # A basin large enough to classify sea tier (hydrology.HydrologyFields.is_sea, see
 # lakes._classify_tier) draws this instead of LAKE_COLOR_RGB -- more saturated and closer to
 # open-ocean blue than the muddy lake color, since it's meant to read as "basically a sea," but
 # with a distinct teal cast so it's still legible as its own enclosed body next to true open
 # ocean at a glance.
-SEA_COLOR_RGB = (42, 128, 140)
 # River overlay color (#4dd8e6) -- the color a river's color blend (see
 # RIVER_COLOR_BLEND_MIN_FRACTION below) tints toward. See _draw_rivers and _rivers_to_draw:
 # every is_river network is a drawing candidate (no top-N-networks cap), gated on an absolute
@@ -227,7 +238,6 @@ SEA_COLOR_RGB = (42, 128, 140)
 # The River Inspector uses the same physical-length visibility rule as the elevation map, but
 # not the map views' discharge floor (RIVER_VISIBLE_MIN_FLOW_M3_S), and retains its explicit,
 # scale-independent discharge readout.
-RIVER_COLOR_RGB = (77, 216, 230)
 RIVER_LINE_WIDTH_PX = 1.0
 # Widest drawn line, at flow-percentile-rank 1.0 (see RIVER_WIDE_MIN_PERCENTILE), is this many
 # multiples of RIVER_LINE_WIDTH_PX. 2 rather than the earlier 3: near an ice margin, several
@@ -244,8 +254,6 @@ RIVER_LINE_WIDTH_MAX_MULT = 2.0
 # drawn at a gray level equal to its own blend fraction (not always full 255) rather than a
 # flat presence/absence mask, so the same blur-then-composite arithmetic that already
 # antialiases a line's edges also carries the width-driven color blend straight through it.
-RIVER_BLUR_RADIUS_PX = 0.6
-
 # A channel narrower than this is a creek -- skipped entirely rather than drawn, the same
 # "would only change the map by an imperceptible amount" optimization issue #190 asked for,
 # just expressed directly in physical channel_width now that color is a per-render percentile
@@ -312,7 +320,6 @@ RIVER_HALO_FILL_FRACTION = 0.55
 # A pale icy blue-white -- deliberately distinct from both elevation_colors' own high-peak
 # white/gray stops and LAKE_COLOR_RGB's darker muddy blue, so a glaciated node never reads
 # as "just a tall mountain" or "just a lake" at a glance.
-GLACIER_COLOR_RGB = (221, 240, 245)
 # The Elevation view's grounded-glacier tone: GLACIER_COLOR_RGB times hillshade times
 # BASE + RANGE * clip((surface - sea level) / FULL_ELEVATION_M, 0, 1), so a low glacier tongue
 # reads slightly darker than the top of an ice sheet. The Rust renderer (render/mod.rs) repeats
@@ -332,9 +339,6 @@ VOLCANO_COLOR_RGB = (207, 63, 28)
 # part of the hypsometric map is which, not to hide the elevation colour underneath. A dusty
 # red for rugged terrain and a warm ochre for the flat remainder, both clearly distinct from
 # the cool lake/glacier overlays and from the volcano marker.
-MOUNTAIN_OVERLAY_RGB = (196, 64, 56)
-PLAINS_PLATEAU_OVERLAY_RGB = (214, 188, 74)
-TERRAIN_OVERLAY_ALPHA = 0.35
 
 # erosion.py's channel_depth/channel_width are real, persistent, monotonically-growing fields
 # (a mature river can carve up to erosion.MAX_CHANNEL_DEPTH_M = 2000m deep and
@@ -420,7 +424,6 @@ ARC_LINE_WIDTH_PX = 1.5
 # Cells are drawn slightly larger than their measured half-extent so adjacent cells overlap
 # a hair rather than risk a hairline gap from floating-point rounding. A ratio, not a pixel
 # size, so it does not scale with requested resolution.
-CELL_OVERLAP_FACTOR = 1.15
 # The rotation-rate indicator (see _draw_rotation_arc) is a fixed-pixel-radius arc drawn
 # around the pole marker itself, its length (degrees of arc) scaled between these two bounds
 # by how fast the plate is moving relative to mantle.MAX_PLATE_RATE -- always at least a
@@ -2115,7 +2118,6 @@ RELIEF_ELEVATION_RANGE_M = 6000.0
 # any requested resolution. Applied before rivers are drawn so their own lines stay crisp on
 # top. For Combined it's applied only to the RGB channels -- the alpha id buffer (see
 # COMBINED_LAKE_ID_CODE below) is left un-blurred so biome ids stay exact.
-CELL_BLUR_RADIUS_PX = 1.0
 
 # Combined's land shading spans a wide brightness range (see biomes.BIOME_SHADE_AMPLITUDE)
 # and, near peaks, blends toward the elevation gradient on top of that; ocean is a blend of

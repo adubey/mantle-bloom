@@ -15,6 +15,7 @@
 // without this legend needing to know it.
 
 import type { FaultKind, GlobeField, MapView } from "./api";
+import { LAKE_COLOR_RGB, RIVER_COLOR_RGB, SEA_COLOR_RGB } from "./generatedConstants";
 import type { MapOverlay } from "./mapOverlays";
 
 export type SwatchKind = "line" | "square" | "circle" | "ring" | "arrow" | "arc";
@@ -61,9 +62,9 @@ const rgba = (r: number, g: number, b: number, a: number) => `rgba(${r}, ${g}, $
 
 // --- Colors, ported from render_image.py (see that module for the authoritative values). ---
 
-const RIVER_COLOR = rgb(77, 216, 230);
-const LAKE_COLOR = rgb(58, 92, 122);
-const SEA_COLOR = rgb(42, 128, 140);
+const RIVER_COLOR = rgb(...RIVER_COLOR_RGB);
+const LAKE_COLOR = rgb(...LAKE_COLOR_RGB);
+const SEA_COLOR = rgb(...SEA_COLOR_RGB);
 const GLACIER_COLOR = rgb(255, 255, 255);
 const COASTLINE_COLOR = rgb(235, 235, 235);
 const SYMBOL_COLOR = rgb(200, 205, 215);
