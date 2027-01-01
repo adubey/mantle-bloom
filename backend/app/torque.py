@@ -1010,6 +1010,12 @@ def ridge_push_force_vectors_n(plate, inputs: BoundaryForceInputs, divergent_mas
     force = np.zeros_like(inputs.own_points, dtype=float)
     if not np.any(divergent_mask):
         return force
+    if inputs.forms.ridge_push == "potential_energy":
+        # B.1 (RFC 0021) compares against an oceanic reference column, so only oceanic
+        # divergent nodes receive ridge push; continental edges are not mid-ocean ridges (#1502).
+        divergent_mask = divergent_mask & ~own_is_continental(plate, inputs)
+        if not np.any(divergent_mask):
+            return force
     ds = front_boundary_node_length_m(inputs, spacing_rad)[divergent_mask]
     rho_c = lithosphere.node_crust_density(inputs.own_crust_type_codes[divergent_mask], plate.crust_type)
     hc, hm = inputs.own_hc[divergent_mask], inputs.column_hm[divergent_mask]
