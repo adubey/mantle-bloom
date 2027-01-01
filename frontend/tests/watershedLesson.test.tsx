@@ -194,12 +194,104 @@ describe("WatershedLesson", () => {
     assert.ok(screen.getByText(/More snow built bigger glaciers/));
     assert.equal(basinCalls, 0);
 
-    // Go back to Step 1 and switch to Dry; drops & guesses actually clear.
+    // Go back to Step 1: re-selecting the same outlet preserves progress.
     for (let i = 0; i < 4; i++) fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    fireEvent.click(screen.getByRole("radio", { name: /Icy river/ }));
+    assert.equal(screen.queryByText(/drops and guesses were cleared/), null);
+
+    // Switch to Dry: drops & guesses actually clear, sorting stays intact, Step 5 shows no glaciers.
     fireEvent.click(screen.getByRole("radio", { name: /Dry lee-side/ }));
     assert.ok(screen.getByText(/drops and guesses were cleared/));
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     assert.equal(screen.getByRole("button", { name: "Next" }).hasAttribute("disabled"), true);
+    fireEvent.click(screen.getByRole("button", { name: "Drop one for me" }));
+    fireEvent.click(screen.getByRole("button", { name: "Drop one for me" }));
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    // Step 3 sorting stayed intact so Next is already enabled.
+    assert.equal(screen.getByRole("button", { name: "Next" }).hasAttribute("disabled"), false);
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    // Step 4 reset rainfall to 100% and unlocked/cleared both guesses.
+    assert.equal((screen.getByRole("slider") as HTMLInputElement).value, "100");
+    assert.equal(screen.getByRole("slider").hasAttribute("disabled"), true);
+    assert.equal(screen.getByRole("button", { name: /River and evaporation double/ }).hasAttribute("disabled"), false);
+    fireEvent.click(screen.getByRole("button", { name: /River and evaporation double/ }));
+    fireEvent.click(screen.getByRole("button", { name: /About the same/ }));
+    fireEvent.change(screen.getByRole("slider"), { target: { value: "200" } });
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    assert.ok(screen.getByText(/has no glaciers/));
+  });
+
+  it("retries failed initial land load and ignores stale Explore responses", async () => {
+    let failLand = true;
+    const resolvers: Array<(b: WatershedBasin) => void> = [];
+    const api: WatershedApi = {
+      async land() {
+        if (failLand) {
+          failLand = false;
+          throw new Error("offline");
+        }
+        return makeFixtureLand();
+      },
+      basin() {
+        return new Promise<WatershedBasin>((resolve) => {
+          resolvers.push(resolve);
+        });
+      },
+    };
+
+    render(<WatershedLesson api={api} />);
+    await waitFor(() => screen.getByText(/Try again/));
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    fireEvent.click(screen.getByRole("button", { name: "Start" }));
+    await waitFor(() => screen.getByRole("radio", { name: /Icy river/ }));
+    // First pick with no prior progress should not show the reset notice.
+    fireEvent.click(screen.getByRole("radio", { name: /Dry lee-side/ }));
+    assert.equal(screen.queryByText(/drops and guesses were cleared/), null);
+
+    // Advance to Step 6.
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.click(screen.getByRole("button", { name: "Drop one for me" }));
+    fireEvent.click(screen.getByRole("button", { name: "Drop one for me" }));
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    const termLabels: Record<string, string> = {
+      rain: "Rain", snow: "Snow", evap: "Evaporation", river: "River outflow", lakes: "Lakes", glaciers: "Glaciers",
+    };
+    const bucketLabels: Record<string, string> = { in: "Comes in", out: "Goes out", stay: "Stays here" };
+    for (const term of BUDGET_TERMS) {
+      const row = screen.getByText(termLabels[term]).closest(".watershed-sort-row") as HTMLElement;
+      const btn = [...row.querySelectorAll("button")].find((b) => b.textContent === bucketLabels[TERM_ANSWER[term]]);
+      assert.ok(btn);
+      fireEvent.click(btn);
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.click(screen.getByRole("button", { name: /River and evaporation double/ }));
+    fireEvent.click(screen.getByRole("button", { name: /About the same/ }));
+    fireEvent.change(screen.getByRole("slider"), { target: { value: "200" } });
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+
+    const map = screen.getByRole("application");
+    fireEvent.keyDown(map, { key: "Enter" }); // request A (slow)
+    fireEvent.keyDown(map, { key: "ArrowRight" });
+    fireEvent.keyDown(map, { key: "Enter" }); // request B (fast)
+    assert.equal(resolvers.length, 2);
+
+    // Resolve B first, then A; B must stay on screen.
+    resolvers[1]({
+      outlet: { row: 4, col: 5, eastKm: 550, northKm: 450, guidedId: null },
+      reason: null,
+      overlayUrl: "data:image/png;base64,iVBORw0KGgo=",
+      budgets: { "100": makeBudget(60, 0, 21, 39, 2, 0, 60000), "200": makeBudget(120, 0, 42, 78, 2, 0, 60000) },
+    });
+    await waitFor(() => screen.getByText(/area 60,000 km²/));
+    resolvers[0]({
+      outlet: { row: 4, col: 4, eastKm: 450, northKm: 450, guidedId: null },
+      reason: null,
+      overlayUrl: "data:image/png;base64,iVBORw0KGgo=",
+      budgets: { "100": makeBudget(40, 0, 14, 26, 2, 0, 40000), "200": makeBudget(80, 0, 28, 52, 2, 0, 40000) },
+    });
+    await waitFor(() => assert.ok(screen.getByText(/area 60,000 km²/)));
+    assert.equal(screen.queryByText(/area 40,000 km²/), null);
   });
 
   it("handles Explore null reasons, retries, stale answers, and Done ending", async () => {

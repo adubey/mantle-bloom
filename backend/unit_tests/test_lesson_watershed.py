@@ -199,3 +199,34 @@ def test_maps_are_north_up_and_show_lakes(lesson: lesson_watershed.WatershedLess
     py = lesson._n - 1 - int(lr)
     r_ch, _, b_ch = arr[py, int(lc)]
     assert b_ch > r_ch + 20.0, f"expected blue lake pixel at ({py}, {lc}), got {arr[py, int(lc)]}"
+
+
+def test_basin_overlay_matches_north_up_mask_and_glacier_units(
+    lesson: lesson_watershed.WatershedLesson, client: TestClient,
+):
+    from app import lesson_watershed_render
+
+    land = client.get("/public/lessons/watershed").json()
+    icy = land["guided_outlets"][0]
+    for entry_basin in (icy["basin"],):
+        r, c = entry_basin["outlet"]["row"], entry_basin["outlet"]["col"]
+        mask = lesson_watershed._trace_mask(lesson._rec, (lesson._n, lesson._n), r, c)
+        png = Image.open(io.BytesIO(base64.b64decode(entry_basin["overlay_base64"]))).convert("RGBA")
+        rgba = np.asarray(png)
+        fill = np.all(rgba == np.array(lesson_watershed_render.BASIN_FILL_RGBA, dtype=np.uint8), axis=-1)
+        np.testing.assert_array_equal(fill, mask[::-1])
+
+        wy = lesson._wys[100]
+        expected_ice_km3 = float(wy.ice[mask].sum()) * lesson._cell_area_m2 * 0.917 / 1e9
+        assert entry_basin["budgets"]["100"]["glacier_water_km3"] == pytest.approx(expected_ice_km3, abs=1e-3)
+
+    # Also verify a non-guided Explore basin overlay is north-up aligned.
+    guided_set = {(r, c) for _, r, c in lesson_watershed.GUIDED_OUTLETS}
+    rr, cc = np.nonzero(lesson._eligible_mask)
+    er, ec = next((int(r), int(c)) for r, c in zip(rr, cc, strict=True) if (int(r), int(c)) not in guided_set)
+    east, north = lesson_watershed._coord_from_rc(er, ec, lesson._dx_km)
+    exp = client.get("/public/lessons/watershed/basin", params={"east": east, "north": north}).json()
+    exp_mask = lesson_watershed._trace_mask(lesson._rec, (lesson._n, lesson._n), er, ec)
+    exp_png = Image.open(io.BytesIO(base64.b64decode(exp["overlay_base64"]))).convert("RGBA")
+    exp_fill = np.all(np.asarray(exp_png) == np.array(lesson_watershed_render.BASIN_FILL_RGBA, dtype=np.uint8), axis=-1)
+    np.testing.assert_array_equal(exp_fill, exp_mask[::-1])

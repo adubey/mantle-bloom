@@ -1,10 +1,11 @@
 """North-up maps and basin overlays for the watershed lesson (#1223).
 
 Reuses the natural terrain palette and hillshade from `lesson_river_render` so mountains, forests
-and dry slopes look familiar across lessons. Rivers are drawn from the exact same eligible-river
-mask on every rainfall map so students can compare line widths directly and never click a prominent
-blue river that Explore refuses. Lakes are painted at full colour because the lesson's deepest lake
-is only 16.6 m, which the river lesson's 8-40 m ramp would nearly hide.
+and dry slopes look familiar across lessons. Rivers are drawn from the same `river_mask` on every
+rainfall map so students can compare line widths directly; river cells that fail closure due to
+ice flux remain visible and are explained if clicked in Explore. Lakes are painted at full colour
+because the lesson's deepest lake is only 16.6 m, which the river lesson's 8-40 m ramp would
+nearly hide.
 """
 
 from __future__ import annotations

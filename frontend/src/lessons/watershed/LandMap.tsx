@@ -1,7 +1,7 @@
 // Interactive north-up watershed map (#1223). Supports mouse/touch clicks and keyboard cursor
 // movement (Arrow keys = 10 km, Shift+Arrow = 2 km, Enter = drop/pick; Tab always leaves).
 
-import { type KeyboardEvent, type MouseEvent, useState } from "react";
+import { type KeyboardEvent, type MouseEvent, useRef, useState } from "react";
 import { formatNumber, t } from "../i18n";
 import {
   type DropTrace,
@@ -58,11 +58,13 @@ export function LandMap({
   onPointAction,
 }: LandMapProps) {
   const [cursor, setCursor] = useState<[number, number]>([500, 500]);
+  const imgRef = useRef<HTMLImageElement>(null);
   const interactive = mode === "drop" || mode === "explore";
 
   const handleClick = (event: MouseEvent<HTMLDivElement>) => {
     if (!interactive) return;
-    const rect = event.currentTarget.getBoundingClientRect();
+    // Measure the inner image box rather than the outer bordered container so clicks stay exact.
+    const rect = (imgRef.current ?? event.currentTarget).getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return;
     const fx = (event.clientX - rect.left) / rect.width;
     const fy = (event.clientY - rect.top) / rect.height;
@@ -104,7 +106,7 @@ export function LandMap({
         onClick={handleClick}
         onKeyDown={handleKeyDown}
       >
-        <img src={mapUrl} alt={t("watershed.map.alt", { rain: rainPct })} draggable={false} />
+        <img ref={imgRef} src={mapUrl} alt={t("watershed.map.alt", { rain: rainPct })} draggable={false} />
         {showOverlay && overlayUrl && (
           <img className="watershed-overlay" src={overlayUrl} alt="" aria-hidden="true" draggable={false} />
         )}

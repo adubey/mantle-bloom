@@ -333,6 +333,7 @@ function WatershedRun({ api, onEnd }: { api?: WatershedApi; onEnd: (reason: "don
 
   const pickGuided = useCallback((id: GuidedOutletId) => {
     if (id === selectedId) return;
+    const hadProgress = dropCount > 0 || flowGuess !== null || glacierGuess !== null || rainPct !== BASE_RAIN;
     setSelectedId(id);
     setDrops([]);
     setHasInDrop(false);
@@ -344,8 +345,13 @@ function WatershedRun({ api, onEnd }: { api?: WatershedApi; onEnd: (reason: "don
     setGlacierGuess(null);
     setGuessesLocked(false);
     setRainPct(BASE_RAIN);
-    setResetNotice(true);
-  }, [selectedId]);
+    setResetNotice(hadProgress);
+  }, [selectedId, dropCount, flowGuess, glacierGuess, rainPct]);
+
+  const changeStep = useCallback((next: number) => {
+    setStepIndex(next);
+    if (next !== 0) setResetNotice(false);
+  }, []);
 
   const recordDrop = useCallback((trace: DropTrace) => {
     setDrops((prev) => [...prev.slice(-7), trace]);
@@ -451,7 +457,7 @@ function WatershedRun({ api, onEnd }: { api?: WatershedApi; onEnd: (reason: "don
       title={t("lesson.watershed.title")}
       steps={steps}
       index={stepIndex}
-      onIndex={setStepIndex}
+      onIndex={changeStep}
       stage={stage}
       aside={aside}
       wideSide={Boolean(aside)}
