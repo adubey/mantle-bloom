@@ -1,6 +1,6 @@
 # RFC 0023: Plates are pulled by slabs that exist: persistent boundaries, slab ribbons and slab-driven flow
 
-- **Status:** Accepted (revised 2026-12-31 after the #1172 trench-age diagnosis; revised 2026-12-18 after #1180 G2 failure and #1261 unified boundaries; accepted 2026-12-06)
+- **Status:** Accepted (revised 2026-12-31 to stop gating on step length; revised 2026-12-31 after the #1172 trench-age diagnosis; revised 2026-12-18 after #1180 G2 failure and #1261 unified boundaries; accepted 2026-12-06)
 - **Date:** 2026-12-06
 - **Tracking issue:** #1172
 - **Revisions:** dated entries, newest first, are in the [Revision note](#revision-note) near the end.
@@ -718,7 +718,7 @@ convection (Stage 2b), Stage 3 works out the coupled parameters on the 20 develo
     `R_peak`) or flat-pull rung 3.
   - **Iteration 3 — Initial seeding density & confirmation (flow + pull fixed at Iteration 2 winner):** Screen `f_seed`
     (`0.0` with rung 2 flow, `0.10`, `0.20`, `0.30`) and `T_dead` (`10` vs. `20 Myr`) to decide how many initial slabs
-    new worlds start with, then run the winning configuration on all 20 development seeds (+ 5-seed 2 Myr step check and
+    new worlds start with, then run the winning configuration on all 20 development seeds (+ 5-seed 2 Myr step report and
     50 Myr full-stepping check on development seeds, plus 1 premade world validity watch).
 - **Compute budget estimate:** At the measured density-1 stepping rate (`~6.5 min` per 200 Myr seed in G0/G2), one
   10-seed arm costs `~1.1 core-hours` (~35 min at 2 workers), and one 20-seed arm costs `~2.2 core-hours` (~1.1 h at 2
@@ -760,7 +760,8 @@ budget:
     - entry windows assume steady consumption within a step;
     - the retreat cap can bind on long steps;
     - thresholds act up to one step late.
-  - **Step sizes.** Every gate reports 1 and 2 Myr steps. 5 Myr steps fail RFC 0008's step check for unrelated reasons
+  - **Step sizes.** Every gate reports 1 and 2 Myr steps. The difference between them on coupled worlds is not a pass or
+    fail criterion. 5 Myr steps fail RFC 0008's step check for unrelated reasons
     (#452), so 2 Myr is the second step size. Users may step 5–10 Myr; ledgers close at any step size, and the adopting
     PR adds a help-text note above 2 Myr.
 - **Ownership.** One owner per volume, in this order:
@@ -864,7 +865,9 @@ weakly. The others are calibration assumptions, and each has a sensitivity run.
 Every gate runs plates-only (`simulate_climate_biomes = False`) with `split_method = "rift_lines"` at the rifting
 baseline plus the `flow4-brake0.5` settings of [`analysis/issue1170/settings.json`](../analysis/issue1170/settings.json)
 (with Stage 2b/3 varying the mantle flow).
-- **Steps.** 1 Myr, with 2 Myr on five seeds as the step check.
+- **Steps.** 1 Myr. Five seeds are also run at 2 Myr and the differences are **reported, not gated**: coupled worlds
+  diverge, and [RFC 0028](0028-resolution-aware-processes.md) asks for the variation to be reported where feedback
+  changes the forcing. Manufactured tests with a known answer keep their step-length limits.
 - **Paired controls (strict rule).** Every comparison rejects unequal seed sets or schedules: 10-seed attribution arms
   compare against the matched 10-seed A0 subset, 20-seed development arms against the 20-seed post-#1261 development A0,
   and 20-seed held-out acceptance against a paired 20-seed post-#1261 held-out A0 run once after settings freeze.
@@ -1006,7 +1009,7 @@ scorer's offline fronts.
      produces none; ribbon `< 110 km` deep produces none; steepening restores arc; plate with active arc + unrelated
      overridden margin tracks realized post-cap credit when arc shuts off; ribbon-derived arc polarity switches on here.
    - **Cohort check:** arc crust production per unit trench length and #177 deep continental loss stay within 20% of
-     Stage 2a/3 without 2c (deviations > 20% go to owner). Sensitivity at `z_arc = 90` and `130 km`; 2 Myr step check.
+     Stage 2a/3 without 2c (deviations > 20% go to owner). Sensitivity at `z_arc = 90` and `130 km`; 2 Myr results reported.
    - Failure after budget withholds Stage 2c and keeps today's arc band.
 8. **Gate S3: coupled plate-motion and mantle-convection calibration (Stage 3 gate — replaces original G2 + G4).**
    Follows the pre-registered 3-iteration search on the 20 development seeds against the paired post-#1261 development
@@ -1040,9 +1043,8 @@ scorer's offline fronts.
        of the no-flip decision.
      - **Validity & conservation:** median plate count within `0.67–1.5× A0` and `≤ 80`; unfronted routed volume `≤ 5%`;
        `SlabLedger` and `hm_ledger` cross-check `≤ 1e-9`; density-4 step cost `≤ 5%`.
-     - **Development step & full-stepping checks (before touching held-out seeds):** 5 development seeds at 2 Myr within
-       15% of 1 Myr on `S2`, `S1`, established-slab age, and mean crust speed; 1 development seed full-stepping for 50 Myr with
-       `S2` within `0.10` of plates-only.
+     - **Development full-stepping check (before touching held-out seeds):** 1 development seed full-stepping for 50 Myr
+       with `S2` within `0.10` of plates-only.
    - Failure after the 3-iteration budget follows the fallback ladder and triggers the 5-way Gate Failure Triage before
      any further tuning or criterion change.
 
@@ -1189,8 +1191,9 @@ scorer's offline fronts.
 - [ ] **Gate S3** recorded and met on `20` development seeds (`analysis/rfc0023/stage3-calibration.md`, Candidate 2
       `2e_f072_d140_thr`: `S1 = 0.22–0.25`, `S2 = 0.56–0.62`, `two_sided = 0.003–0.004`, `#998 = 4/7/7/8`,
       `plates = 16.5–20.0`, `land Δ = -0.06/-0.10/+0.15 pp`; clears causal attribution over `amp_random` and
-      `scrambled-slab`, `2 Myr` step check, `50 Myr` full-stepping check, and premade Earth watch; chunked
-      established-slab age not yet scored on 20 seeds; speed and full stepping fail on the held-out set, below).
+      `scrambled-slab`, and premade Earth watch; established-slab age passes on the 20 development seeds
+      (`53.5 / 48.5 Myr` at 150 / 200 Myr against A0's `41.5 / 41.5`); the development full-stepping check fails
+      (`S2 = 0.632` against `0.464`), and speed and full stepping fail on the held-out set, below).
 - [x] **Single final held-out scoring (strictly after Candidate 2 freeze `3beb7a4...`; zero design changes after):**
       `20`-seed frozen held-out cohort (`s3-candidate2-heldout-summary.json`, `100 / 150 / 200 Myr` medians vs.
       pre-registered thresholds):
@@ -1238,6 +1241,23 @@ scorer's offline fronts.
   the driver. Revise; do not accept on concentration alone.
 
 ## Revision note
+
+- **2026-12-31 — no gate on step length (owner decision).**
+  - **What the earlier version required:** before the held-out seeds, five development seeds at 2 Myr within 15% of
+    1 Myr on `S2`, `S1`, trench age and mean crust speed; Gate S2b also had a 2 Myr step check.
+  - **What the evidence showed** ([`step-check-1172.md`](../analysis/rfc0023/step-check-1172.md)): on Candidate 2, 6 of
+    16 five-seed medians differ by more than 15%, while single worlds differ much more, mostly in both directions.
+  - **Why it was removed:** the owner rejects the premise that coupled processes give the same outcomes at different
+    step lengths. [RFC 0028](0028-resolution-aware-processes.md) asks for that variation to be measured and reported
+    where feedback changes the forcing.
+  - **What changed:** 2 Myr results are reported and not gated, at Gate S3 and Gate S2b. Manufactured tests with a known
+    answer keep their step-length limits, and the full-stepping check is unchanged.
+  - **Held-out run (owner permission):** the development full-stepping check still fails. The owner permits the one
+    established-slab age scoring of the frozen Candidate 2 and its paired A0 on the held-out seeds anyway. No tuning may
+    follow from it, and the check is not waived for Gate S3.
+  - **Not settled:** crust speed at 200 Myr is lower at 2 Myr in all five worlds. This may be a real step effect.
+  - **Also updated:** Gate S3's line records the 20-seed established-slab result, and no longer lists the development
+    full-stepping check as cleared (`0.632` against `0.464`). Gate S3 stays open.
 
 - **2026-12-31 — after the [#1172](https://github.com/adubey/mantle-bloom/issues/1172) trench-age diagnosis.**
   - **What the earlier version required:** all-fronts trench age `≥ A0` and fresh-only trench age `≥ 30 Myr` at 150 and
