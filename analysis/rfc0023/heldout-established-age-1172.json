@@ -1,0 +1,1055 @@
+{
+ "rfc": "0023",
+ "issue": 1172,
+ "run_date": "2027-01-01",
+ "backend_commit": "5c2e9cb5",
+ "years": 200,
+ "step_myr": 1,
+ "plates_only": true,
+ "arms": {
+  "candidate2": {
+   "100447313": {
+    "50": {
+     "established_slab_age_median_myr": 33.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.28242852455689427,
+     "mean_crust_speed_cm_per_yr": 2.305786726664803
+    },
+    "100": {
+     "established_slab_age_median_myr": 54.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.4756579621573647,
+     "mean_crust_speed_cm_per_yr": 2.5204172257043793
+    },
+    "150": {
+     "established_slab_age_median_myr": 45.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.5214962182259661,
+     "mean_crust_speed_cm_per_yr": 3.7946826316515554
+    },
+    "200": {
+     "established_slab_age_median_myr": 46.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.587526059021968,
+     "mean_crust_speed_cm_per_yr": 2.772895731896195
+    }
+   },
+   "1187567885": {
+    "50": {
+     "established_slab_age_median_myr": 38.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.5014727536434669,
+     "mean_crust_speed_cm_per_yr": 3.871846033628919
+    },
+    "100": {
+     "established_slab_age_median_myr": 57.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.6085804386987876,
+     "mean_crust_speed_cm_per_yr": 2.7931568824080997
+    },
+    "150": {
+     "established_slab_age_median_myr": 58.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.5307870801120402,
+     "mean_crust_speed_cm_per_yr": 2.8046183539535914
+    },
+    "200": {
+     "established_slab_age_median_myr": 41.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.5830424694766003,
+     "mean_crust_speed_cm_per_yr": 3.6772137584616504
+    }
+   },
+   "1208867245": {
+    "50": {
+     "established_slab_age_median_myr": 33.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.29912413563864787,
+     "mean_crust_speed_cm_per_yr": 3.10772495969314
+    },
+    "100": {
+     "established_slab_age_median_myr": 54.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.47408888640763996,
+     "mean_crust_speed_cm_per_yr": 2.890234649185964
+    },
+    "150": {
+     "established_slab_age_median_myr": 58.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.341385047729927,
+     "mean_crust_speed_cm_per_yr": 2.9637305846151754
+    },
+    "200": {
+     "established_slab_age_median_myr": 52.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.44171023108813023,
+     "mean_crust_speed_cm_per_yr": 3.357309464060029
+    }
+   },
+   "1357631177": {
+    "50": {
+     "established_slab_age_median_myr": 45.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.30570824864211443,
+     "mean_crust_speed_cm_per_yr": 3.1393383234496364
+    },
+    "100": {
+     "established_slab_age_median_myr": 52.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.4802017933296409,
+     "mean_crust_speed_cm_per_yr": 2.973886348367693
+    },
+    "150": {
+     "established_slab_age_median_myr": 30.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.4719314844444519,
+     "mean_crust_speed_cm_per_yr": 4.562245596844068
+    },
+    "200": {
+     "established_slab_age_median_myr": 40.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.5309125046285484,
+     "mean_crust_speed_cm_per_yr": 5.969550030989329
+    }
+   },
+   "1459130892": {
+    "50": {
+     "established_slab_age_median_myr": 40.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.40836414926884235,
+     "mean_crust_speed_cm_per_yr": 3.96095969087739
+    },
+    "100": {
+     "established_slab_age_median_myr": 48.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.5127547511181255,
+     "mean_crust_speed_cm_per_yr": 3.6195280726939574
+    },
+    "150": {
+     "established_slab_age_median_myr": 43.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.5008167497918828,
+     "mean_crust_speed_cm_per_yr": 4.239702396924593
+    },
+    "200": {
+     "established_slab_age_median_myr": 35.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.4715737366904546,
+     "mean_crust_speed_cm_per_yr": 4.17560865623016
+    }
+   },
+   "1656560771": {
+    "50": {
+     "established_slab_age_median_myr": 28.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.34988241450012625,
+     "mean_crust_speed_cm_per_yr": 3.6449101818892227
+    },
+    "100": {
+     "established_slab_age_median_myr": 48.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.5485684013464077,
+     "mean_crust_speed_cm_per_yr": 3.4217958253418095
+    },
+    "150": {
+     "established_slab_age_median_myr": 55.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.5595371383373247,
+     "mean_crust_speed_cm_per_yr": 4.217233150813397
+    },
+    "200": {
+     "established_slab_age_median_myr": 51.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.542262976879126,
+     "mean_crust_speed_cm_per_yr": 3.587669883448604
+    }
+   },
+   "1678256909": {
+    "50": {
+     "established_slab_age_median_myr": 36.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.4603366002270521,
+     "mean_crust_speed_cm_per_yr": 3.805399220524377
+    },
+    "100": {
+     "established_slab_age_median_myr": 62.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.3827144648895067,
+     "mean_crust_speed_cm_per_yr": 2.6250025314397853
+    },
+    "150": {
+     "established_slab_age_median_myr": 50.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.5022992158239177,
+     "mean_crust_speed_cm_per_yr": 2.410073248791701
+    },
+    "200": {
+     "established_slab_age_median_myr": 68.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.44363532502052266,
+     "mean_crust_speed_cm_per_yr": 2.03187056765369
+    }
+   },
+   "1730657526": {
+    "50": {
+     "established_slab_age_median_myr": 43.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.3018476991090598,
+     "mean_crust_speed_cm_per_yr": 2.651880027480093
+    },
+    "100": {
+     "established_slab_age_median_myr": 44.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.4319526928439793,
+     "mean_crust_speed_cm_per_yr": 3.3917385580329147
+    },
+    "150": {
+     "established_slab_age_median_myr": 48.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.536283498491016,
+     "mean_crust_speed_cm_per_yr": 3.3631250989185095
+    },
+    "200": {
+     "established_slab_age_median_myr": 33.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.49185309267349936,
+     "mean_crust_speed_cm_per_yr": 5.723504780108201
+    }
+   },
+   "1737619459": {
+    "50": {
+     "established_slab_age_median_myr": 32.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.3432920848551046,
+     "mean_crust_speed_cm_per_yr": 3.282867626319446
+    },
+    "100": {
+     "established_slab_age_median_myr": 56.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.41839976677388674,
+     "mean_crust_speed_cm_per_yr": 2.829288988487818
+    },
+    "150": {
+     "established_slab_age_median_myr": 57.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.4762983099973698,
+     "mean_crust_speed_cm_per_yr": 2.9278210618589156
+    },
+    "200": {
+     "established_slab_age_median_myr": 67.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.4849679144277573,
+     "mean_crust_speed_cm_per_yr": 3.929165819696116
+    }
+   },
+   "1785168870": {
+    "50": {
+     "established_slab_age_median_myr": 30.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.30860051023912255,
+     "mean_crust_speed_cm_per_yr": 3.377216347261503
+    },
+    "100": {
+     "established_slab_age_median_myr": 51.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.5041893737732892,
+     "mean_crust_speed_cm_per_yr": 2.8246340331102013
+    },
+    "150": {
+     "established_slab_age_median_myr": 49.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.5081457705127125,
+     "mean_crust_speed_cm_per_yr": 2.980472668806499
+    },
+    "200": {
+     "established_slab_age_median_myr": 39.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.5814768494487791,
+     "mean_crust_speed_cm_per_yr": 4.330854812532181
+    }
+   },
+   "1848361964": {
+    "50": {
+     "established_slab_age_median_myr": 36.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.3384410228875794,
+     "mean_crust_speed_cm_per_yr": 3.655258797478067
+    },
+    "100": {
+     "established_slab_age_median_myr": 49.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.4452206551545274,
+     "mean_crust_speed_cm_per_yr": 3.5733618279416315
+    },
+    "150": {
+     "established_slab_age_median_myr": 54.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.5734217076821505,
+     "mean_crust_speed_cm_per_yr": 4.283489307479181
+    },
+    "200": {
+     "established_slab_age_median_myr": 76.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.5156417161145197,
+     "mean_crust_speed_cm_per_yr": 4.642944720917938
+    }
+   },
+   "184864024": {
+    "50": {
+     "established_slab_age_median_myr": 36.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.6043217511870576,
+     "mean_crust_speed_cm_per_yr": 3.552457014133704
+    },
+    "100": {
+     "established_slab_age_median_myr": 55.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.501254068115999,
+     "mean_crust_speed_cm_per_yr": 2.3624238402781814
+    },
+    "150": {
+     "established_slab_age_median_myr": 46.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.5505696031124252,
+     "mean_crust_speed_cm_per_yr": 2.2369056275457835
+    },
+    "200": {
+     "established_slab_age_median_myr": 24.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.5700570456417351,
+     "mean_crust_speed_cm_per_yr": 2.980729330338736
+    }
+   },
+   "1913928121": {
+    "50": {
+     "established_slab_age_median_myr": 47.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.3280804467656056,
+     "mean_crust_speed_cm_per_yr": 2.5230262123068665
+    },
+    "100": {
+     "established_slab_age_median_myr": 53.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.5460408693467776,
+     "mean_crust_speed_cm_per_yr": 3.1167445886230465
+    },
+    "150": {
+     "established_slab_age_median_myr": 45.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.48921511361627823,
+     "mean_crust_speed_cm_per_yr": 3.010330734111115
+    },
+    "200": {
+     "established_slab_age_median_myr": 62.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.5926651853246266,
+     "mean_crust_speed_cm_per_yr": 2.565236452672264
+    }
+   },
+   "2028415573": {
+    "50": {
+     "established_slab_age_median_myr": 35.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.4001589323951205,
+     "mean_crust_speed_cm_per_yr": 3.8819802113162316
+    },
+    "100": {
+     "established_slab_age_median_myr": 49.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.4350082049677532,
+     "mean_crust_speed_cm_per_yr": 2.6103861015744947
+    },
+    "150": {
+     "established_slab_age_median_myr": 49.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.612896752941531,
+     "mean_crust_speed_cm_per_yr": 3.406413971457
+    },
+    "200": {
+     "established_slab_age_median_myr": 44.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.5313993420977093,
+     "mean_crust_speed_cm_per_yr": 3.402615519761321
+    }
+   },
+   "2100716134": {
+    "50": {
+     "established_slab_age_median_myr": 35.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.35544650246519677,
+     "mean_crust_speed_cm_per_yr": 4.276595733599027
+    },
+    "100": {
+     "established_slab_age_median_myr": 33.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.40407904692190555,
+     "mean_crust_speed_cm_per_yr": 4.1111100443386315
+    },
+    "150": {
+     "established_slab_age_median_myr": 50.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.47590780724576437,
+     "mean_crust_speed_cm_per_yr": 4.185796156356475
+    },
+    "200": {
+     "established_slab_age_median_myr": 50.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.3255114961245519,
+     "mean_crust_speed_cm_per_yr": 2.1466497362467627
+    }
+   },
+   "2128351124": {
+    "50": {
+     "established_slab_age_median_myr": 30.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.4113536760642758,
+     "mean_crust_speed_cm_per_yr": 3.7334089255583702
+    },
+    "100": {
+     "established_slab_age_median_myr": 60.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.6599852913762695,
+     "mean_crust_speed_cm_per_yr": 3.740831326294726
+    },
+    "150": {
+     "established_slab_age_median_myr": 90.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.6091092352007735,
+     "mean_crust_speed_cm_per_yr": 2.8782565315028363
+    },
+    "200": {
+     "established_slab_age_median_myr": 99.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.4048673309602904,
+     "mean_crust_speed_cm_per_yr": 2.2415779443777937
+    }
+   },
+   "316883326": {
+    "50": {
+     "established_slab_age_median_myr": 30.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.25695508818916346,
+     "mean_crust_speed_cm_per_yr": 2.970231342776252
+    },
+    "100": {
+     "established_slab_age_median_myr": 60.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.5564935116112788,
+     "mean_crust_speed_cm_per_yr": 2.9854333471053796
+    },
+    "150": {
+     "established_slab_age_median_myr": 52.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.5409223068587599,
+     "mean_crust_speed_cm_per_yr": 3.1254598786243393
+    },
+    "200": {
+     "established_slab_age_median_myr": 62.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.6815371983377841,
+     "mean_crust_speed_cm_per_yr": 2.8492850408026578
+    }
+   },
+   "505385365": {
+    "50": {
+     "established_slab_age_median_myr": 28.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.35771107045076583,
+     "mean_crust_speed_cm_per_yr": 1.5232540268809676
+    },
+    "100": {
+     "established_slab_age_median_myr": 54.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.5288302069126197,
+     "mean_crust_speed_cm_per_yr": 2.4984854383988444
+    },
+    "150": {
+     "established_slab_age_median_myr": 80.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.6182640144376625,
+     "mean_crust_speed_cm_per_yr": 4.958713462993577
+    },
+    "200": {
+     "established_slab_age_median_myr": 37.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.6235987338363395,
+     "mean_crust_speed_cm_per_yr": 4.085480647787113
+    }
+   },
+   "60810998": {
+    "50": {
+     "established_slab_age_median_myr": 48.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.307399103510938,
+     "mean_crust_speed_cm_per_yr": 2.476610732255845
+    },
+    "100": {
+     "established_slab_age_median_myr": 62.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.3834134575289677,
+     "mean_crust_speed_cm_per_yr": 2.480433758120461
+    },
+    "150": {
+     "established_slab_age_median_myr": 70.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.5990973821519882,
+     "mean_crust_speed_cm_per_yr": 3.7977684430364356
+    },
+    "200": {
+     "established_slab_age_median_myr": 94.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.4376630579330269,
+     "mean_crust_speed_cm_per_yr": 3.821688588813003
+    }
+   },
+   "702796258": {
+    "50": {
+     "established_slab_age_median_myr": 27.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.348732093831167,
+     "mean_crust_speed_cm_per_yr": 1.7840239472020982
+    },
+    "100": {
+     "established_slab_age_median_myr": 55.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.44259211518539165,
+     "mean_crust_speed_cm_per_yr": 2.0550556264647817
+    },
+    "150": {
+     "established_slab_age_median_myr": 63.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.4277586369215681,
+     "mean_crust_speed_cm_per_yr": 3.120893746571895
+    },
+    "200": {
+     "established_slab_age_median_myr": 55.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.49671550725617336,
+     "mean_crust_speed_cm_per_yr": 3.088541581038032
+    }
+   }
+  },
+  "a0": {
+   "100447313": {
+    "50": {
+     "established_slab_age_median_myr": 29.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.5395892469283723,
+     "mean_crust_speed_cm_per_yr": 5.681529317129183
+    },
+    "100": {
+     "established_slab_age_median_myr": 42.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.6119898943387743,
+     "mean_crust_speed_cm_per_yr": 4.283594228996185
+    },
+    "150": {
+     "established_slab_age_median_myr": 42.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.59857615505671,
+     "mean_crust_speed_cm_per_yr": 4.998226212637615
+    },
+    "200": {
+     "established_slab_age_median_myr": 34.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.5824294151610607,
+     "mean_crust_speed_cm_per_yr": 5.532154881316187
+    }
+   },
+   "1187567885": {
+    "50": {
+     "established_slab_age_median_myr": 40.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.527995325865975,
+     "mean_crust_speed_cm_per_yr": 4.386506526730971
+    },
+    "100": {
+     "established_slab_age_median_myr": 40.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.6067870059901438,
+     "mean_crust_speed_cm_per_yr": 3.728548348135471
+    },
+    "150": {
+     "established_slab_age_median_myr": 37.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.6133937020668568,
+     "mean_crust_speed_cm_per_yr": 3.707865923340495
+    },
+    "200": {
+     "established_slab_age_median_myr": 37.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.6327028935668978,
+     "mean_crust_speed_cm_per_yr": 3.9434650329607295
+    }
+   },
+   "1208867245": {
+    "50": {
+     "established_slab_age_median_myr": 48.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.32515724576394567,
+     "mean_crust_speed_cm_per_yr": 3.813844721341145
+    },
+    "100": {
+     "established_slab_age_median_myr": 48.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.48642349666504364,
+     "mean_crust_speed_cm_per_yr": 2.4876185566749824
+    },
+    "150": {
+     "established_slab_age_median_myr": 50.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.5219945238905027,
+     "mean_crust_speed_cm_per_yr": 3.071681069563438
+    },
+    "200": {
+     "established_slab_age_median_myr": 40.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.5870787192938367,
+     "mean_crust_speed_cm_per_yr": 2.986770869385981
+    }
+   },
+   "1357631177": {
+    "50": {
+     "established_slab_age_median_myr": 29.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.5359042244974205,
+     "mean_crust_speed_cm_per_yr": 4.958308821829971
+    },
+    "100": {
+     "established_slab_age_median_myr": 47.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.5355096151547841,
+     "mean_crust_speed_cm_per_yr": 2.7701179285134114
+    },
+    "150": {
+     "established_slab_age_median_myr": 65.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.4928516732905335,
+     "mean_crust_speed_cm_per_yr": 1.7451052963121434
+    },
+    "200": {
+     "established_slab_age_median_myr": 43.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.5365837306672685,
+     "mean_crust_speed_cm_per_yr": 1.8001691946459677
+    }
+   },
+   "1459130892": {
+    "50": {
+     "established_slab_age_median_myr": 33.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.5426017023923392,
+     "mean_crust_speed_cm_per_yr": 3.4563822434241533
+    },
+    "100": {
+     "established_slab_age_median_myr": 39.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.5537212442393783,
+     "mean_crust_speed_cm_per_yr": 3.3348269632345695
+    },
+    "150": {
+     "established_slab_age_median_myr": 47.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.5410131294832049,
+     "mean_crust_speed_cm_per_yr": 2.368411358188872
+    },
+    "200": {
+     "established_slab_age_median_myr": 38.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.5538521870231347,
+     "mean_crust_speed_cm_per_yr": 2.448340451776129
+    }
+   },
+   "1656560771": {
+    "50": {
+     "established_slab_age_median_myr": 46.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.5641154490979422,
+     "mean_crust_speed_cm_per_yr": 3.2315263641660903
+    },
+    "100": {
+     "established_slab_age_median_myr": 48.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.6009419467667048,
+     "mean_crust_speed_cm_per_yr": 3.8481693634880116
+    },
+    "150": {
+     "established_slab_age_median_myr": 35.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.6057234526243778,
+     "mean_crust_speed_cm_per_yr": 3.5051136062747825
+    },
+    "200": {
+     "established_slab_age_median_myr": 32.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.6135813345961059,
+     "mean_crust_speed_cm_per_yr": 3.343536506541409
+    }
+   },
+   "1678256909": {
+    "50": {
+     "established_slab_age_median_myr": 45.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.42376179095598804,
+     "mean_crust_speed_cm_per_yr": 4.387665268532603
+    },
+    "100": {
+     "established_slab_age_median_myr": 54.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.5559289992322346,
+     "mean_crust_speed_cm_per_yr": 3.271745696484834
+    },
+    "150": {
+     "established_slab_age_median_myr": 80.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.577462889617634,
+     "mean_crust_speed_cm_per_yr": 1.731816568327063
+    },
+    "200": {
+     "established_slab_age_median_myr": 70.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.6604052398995105,
+     "mean_crust_speed_cm_per_yr": 1.2173149536133032
+    }
+   },
+   "1730657526": {
+    "50": {
+     "established_slab_age_median_myr": 34.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.5738120034611512,
+     "mean_crust_speed_cm_per_yr": 4.263205152919271
+    },
+    "100": {
+     "established_slab_age_median_myr": 43.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.524713741863074,
+     "mean_crust_speed_cm_per_yr": 3.5129295939268377
+    },
+    "150": {
+     "established_slab_age_median_myr": 35.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.4990775221777589,
+     "mean_crust_speed_cm_per_yr": 4.152527549484618
+    },
+    "200": {
+     "established_slab_age_median_myr": 35.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.6049839294289376,
+     "mean_crust_speed_cm_per_yr": 4.150421713346121
+    }
+   },
+   "1737619459": {
+    "50": {
+     "established_slab_age_median_myr": 35.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.4901843966334582,
+     "mean_crust_speed_cm_per_yr": 3.288093127788111
+    },
+    "100": {
+     "established_slab_age_median_myr": 43.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.5448229734117066,
+     "mean_crust_speed_cm_per_yr": 2.8475778981829754
+    },
+    "150": {
+     "established_slab_age_median_myr": 40.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.4937240510320869,
+     "mean_crust_speed_cm_per_yr": 2.4899115150602715
+    },
+    "200": {
+     "established_slab_age_median_myr": 35.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.5888841163188231,
+     "mean_crust_speed_cm_per_yr": 3.2805824389627554
+    }
+   },
+   "1785168870": {
+    "50": {
+     "established_slab_age_median_myr": 37.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.41432623058475143,
+     "mean_crust_speed_cm_per_yr": 2.8418982718870067
+    },
+    "100": {
+     "established_slab_age_median_myr": 44.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.5489641536039946,
+     "mean_crust_speed_cm_per_yr": 2.6832123396676275
+    },
+    "150": {
+     "established_slab_age_median_myr": 43.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.600439074229184,
+     "mean_crust_speed_cm_per_yr": 2.497102286284206
+    },
+    "200": {
+     "established_slab_age_median_myr": 38.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.5366882625627284,
+     "mean_crust_speed_cm_per_yr": 2.3039062598708697
+    }
+   },
+   "1848361964": {
+    "50": {
+     "established_slab_age_median_myr": 41.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.45601169428038146,
+     "mean_crust_speed_cm_per_yr": 5.146922569224184
+    },
+    "100": {
+     "established_slab_age_median_myr": 46.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.48243325009130206,
+     "mean_crust_speed_cm_per_yr": 4.049743361015947
+    },
+    "150": {
+     "established_slab_age_median_myr": 42.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.5291989548118066,
+     "mean_crust_speed_cm_per_yr": 4.573996441301829
+    },
+    "200": {
+     "established_slab_age_median_myr": 46.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.6076880037462011,
+     "mean_crust_speed_cm_per_yr": 3.9267324073205483
+    }
+   },
+   "184864024": {
+    "50": {
+     "established_slab_age_median_myr": 32.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.5550359310128905,
+     "mean_crust_speed_cm_per_yr": 2.7557226205673335
+    },
+    "100": {
+     "established_slab_age_median_myr": 62.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.6168463294092432,
+     "mean_crust_speed_cm_per_yr": 2.112236239958722
+    },
+    "150": {
+     "established_slab_age_median_myr": 83.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.533937974350803,
+     "mean_crust_speed_cm_per_yr": 1.3301283971133655
+    },
+    "200": {
+     "established_slab_age_median_myr": 60.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.6593422990880817,
+     "mean_crust_speed_cm_per_yr": 1.0869960736693018
+    }
+   },
+   "1913928121": {
+    "50": {
+     "established_slab_age_median_myr": 32.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.4708131097861962,
+     "mean_crust_speed_cm_per_yr": 3.921187847897504
+    },
+    "100": {
+     "established_slab_age_median_myr": 40.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.6315153318089953,
+     "mean_crust_speed_cm_per_yr": 3.5018525227976207
+    },
+    "150": {
+     "established_slab_age_median_myr": 27.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.5247183161540574,
+     "mean_crust_speed_cm_per_yr": 4.025935264844708
+    },
+    "200": {
+     "established_slab_age_median_myr": 33.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.5645690443065068,
+     "mean_crust_speed_cm_per_yr": 3.6739108447861355
+    }
+   },
+   "2028415573": {
+    "50": {
+     "established_slab_age_median_myr": 44.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.43800247741288606,
+     "mean_crust_speed_cm_per_yr": 3.162352807203482
+    },
+    "100": {
+     "established_slab_age_median_myr": 49.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.5665885715134321,
+     "mean_crust_speed_cm_per_yr": 4.27324721959233
+    },
+    "150": {
+     "established_slab_age_median_myr": 37.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.5154282501992793,
+     "mean_crust_speed_cm_per_yr": 2.8889821347139173
+    },
+    "200": {
+     "established_slab_age_median_myr": 35.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.5800894007321946,
+     "mean_crust_speed_cm_per_yr": 3.6837097778694163
+    }
+   },
+   "2100716134": {
+    "50": {
+     "established_slab_age_median_myr": 44.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.5459522952286225,
+     "mean_crust_speed_cm_per_yr": 4.4101769642634325
+    },
+    "100": {
+     "established_slab_age_median_myr": 50.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.598978992312221,
+     "mean_crust_speed_cm_per_yr": 3.3353116715993028
+    },
+    "150": {
+     "established_slab_age_median_myr": 60.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.4597756165973572,
+     "mean_crust_speed_cm_per_yr": 2.8366472484883225
+    },
+    "200": {
+     "established_slab_age_median_myr": 44.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.5646574986863093,
+     "mean_crust_speed_cm_per_yr": 3.3427541753191385
+    }
+   },
+   "2128351124": {
+    "50": {
+     "established_slab_age_median_myr": 28.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.5493998786092855,
+     "mean_crust_speed_cm_per_yr": 4.691498385552517
+    },
+    "100": {
+     "established_slab_age_median_myr": 38.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.5399893310219402,
+     "mean_crust_speed_cm_per_yr": 3.183049853493903
+    },
+    "150": {
+     "established_slab_age_median_myr": 68.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.4217369133196406,
+     "mean_crust_speed_cm_per_yr": 2.1504752303766406
+    },
+    "200": {
+     "established_slab_age_median_myr": 64.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.5438485781070272,
+     "mean_crust_speed_cm_per_yr": 2.4045546726900566
+    }
+   },
+   "316883326": {
+    "50": {
+     "established_slab_age_median_myr": 49.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.42875159069480906,
+     "mean_crust_speed_cm_per_yr": 3.790317929328709
+    },
+    "100": {
+     "established_slab_age_median_myr": 51.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.605836065861688,
+     "mean_crust_speed_cm_per_yr": 3.7948687521822073
+    },
+    "150": {
+     "established_slab_age_median_myr": 38.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.47009776481930965,
+     "mean_crust_speed_cm_per_yr": 3.238422602036235
+    },
+    "200": {
+     "established_slab_age_median_myr": 52.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.4613050046765984,
+     "mean_crust_speed_cm_per_yr": 2.1478635673024318
+    }
+   },
+   "505385365": {
+    "50": {
+     "established_slab_age_median_myr": 36.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.4903244339763083,
+     "mean_crust_speed_cm_per_yr": 4.106076611690818
+    },
+    "100": {
+     "established_slab_age_median_myr": 28.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.6345568838328443,
+     "mean_crust_speed_cm_per_yr": 5.352881490961038
+    },
+    "150": {
+     "established_slab_age_median_myr": 43.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.5724024033444626,
+     "mean_crust_speed_cm_per_yr": 4.752850352078672
+    },
+    "200": {
+     "established_slab_age_median_myr": 34.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.6579080335888517,
+     "mean_crust_speed_cm_per_yr": 4.375442098130259
+    }
+   },
+   "60810998": {
+    "50": {
+     "established_slab_age_median_myr": 39.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.6243827331856624,
+     "mean_crust_speed_cm_per_yr": 5.079928197188166
+    },
+    "100": {
+     "established_slab_age_median_myr": 38.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.5569022825506029,
+     "mean_crust_speed_cm_per_yr": 3.160298499967929
+    },
+    "150": {
+     "established_slab_age_median_myr": 60.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.6797617953242088,
+     "mean_crust_speed_cm_per_yr": 2.6363376219742403
+    },
+    "200": {
+     "established_slab_age_median_myr": 41.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.6163345068088182,
+     "mean_crust_speed_cm_per_yr": 3.5365989037816328
+    }
+   },
+   "702796258": {
+    "50": {
+     "established_slab_age_median_myr": 49.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.49846335931588953,
+     "mean_crust_speed_cm_per_yr": 2.149166402578015
+    },
+    "100": {
+     "established_slab_age_median_myr": 47.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.5718278139706742,
+     "mean_crust_speed_cm_per_yr": 1.64370521916305
+    },
+    "150": {
+     "established_slab_age_median_myr": 54.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.4085793087159197,
+     "mean_crust_speed_cm_per_yr": 2.01889582876396
+    },
+    "200": {
+     "established_slab_age_median_myr": 54.0,
+     "established_slab_age_fail_closed": false,
+     "established_slab_length_share": 0.49558043027328474,
+     "mean_crust_speed_cm_per_yr": 1.6353446398874039
+    }
+   }
+  }
+ }
+}

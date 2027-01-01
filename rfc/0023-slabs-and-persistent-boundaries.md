@@ -1,6 +1,6 @@
 # RFC 0023: Plates are pulled by slabs that exist: persistent boundaries, slab ribbons and slab-driven flow
 
-- **Status:** Accepted (revised 2026-12-31 to stop gating on step length; revised 2026-12-31 after the #1172 trench-age diagnosis; revised 2026-12-18 after #1180 G2 failure and #1261 unified boundaries; accepted 2026-12-06)
+- **Status:** Accepted (revised 2027-01-01 to record the held-out established-slab result; revised 2026-12-31 to stop gating on step length; revised 2026-12-31 after the #1172 trench-age diagnosis; revised 2026-12-18 after #1180 G2 failure and #1261 unified boundaries; accepted 2026-12-06)
 - **Date:** 2026-12-06
 - **Tracking issue:** #1172
 - **Revisions:** dated entries, newest first, are in the [Revision note](#revision-note) near the end.
@@ -1193,14 +1193,16 @@ scorer's offline fronts.
       `plates = 16.5–20.0`, `land Δ = -0.06/-0.10/+0.15 pp`; clears causal attribution over `amp_random` and
       `scrambled-slab`, and premade Earth watch; established-slab age passes on the 20 development seeds
       (`53.5 / 48.5 Myr` at 150 / 200 Myr against A0's `41.5 / 41.5`); the development full-stepping check fails
-      (`S2 = 0.632` against `0.464`), and speed and full stepping fail on the held-out set, below).
+      (`S2 = 0.632` against `0.464`); mean speed misses the floor at 150 Myr on the development seeds (`2.75 cm/yr`,
+      A0 `2.73`); established-slab age passes on the held-out set, while speed and full stepping fail there, below).
 - [x] **Single final held-out scoring (strictly after Candidate 2 freeze `3beb7a4...`; zero design changes after):**
       `20`-seed frozen held-out cohort (`s3-candidate2-heldout-summary.json`, `100 / 150 / 200 Myr` medians vs.
       pre-registered thresholds):
   - [x] S2 `0.551 / 0.617 / 0.524 / 0.501` (`>= max(0.35, dev A0 + 0.15)` at every checkpoint);
   - [x] S1 `0.223 / 0.228 / 0.245 / 0.255` within `0.10–0.30`, and two-sided share `0.000–0.004` (`<= 0.20`);
-  - [ ] established-slab age `≥ 30 Myr` and `≥ A0` at 150 and 200 Myr, on the 20 development seeds and then on the 20
-        held-out seeds with their paired A0 (the earlier episode-age criterion failed: `4.5 / 5.5 / 6.0 / 7.0 Myr`);
+  - [x] established-slab age `≥ 30 Myr` and `≥ A0` at 150 and 200 Myr, on the 20 development seeds and then on the 20
+        held-out seeds with their paired A0 (development `53.5 / 48.5` against `41.5 / 41.5`; held-out, scored once on 2027-01-01,
+        `51.0 / 50.5` against `43.0 / 39.0`; the earlier episode-age criterion failed: `4.5 / 5.5 / 6.0 / 7.0 Myr`);
   - [ ] mean crust speed `3.33 / 2.86 / 3.24 / 3.50 cm/yr` (`#998 = 10 / 7 / 8 / 9`, `plates = 16.0–17.0`, land Δ `-0.20/-0.00/+0.27 pp`; `2.86` at 100 Myr is below `3–5`);
   - [ ] Full stepping (held-out world `1208867245`, `50 Myr`): `S1 = 0.212` (`0.218` plates-only), `S2 = 0.643` (`0.488`, `|Δ| = 0.155`), `speed = 3.16 cm/yr`, `ledger rel err = 2.19e-35` (`|Δ| = 0.155` is above the `0.10` limit).
 - [ ] Ledgers: live `SlabLedger` identity and `hm_ledger` routed-subduction cross-check close to `1e-9` relative at
@@ -1241,6 +1243,11 @@ scorer's offline fronts.
   the driver. Revise; do not accept on concentration alone.
 
 ## Revision note
+
+- **2027-01-01 — held-out established-slab result recorded.** No criterion changed. The frozen Candidate 2 and its
+  paired A0 pass at 150 and 200 Myr ([results](../analysis/rfc0023/trench-age-diagnosis-1172.md#20-held-out-seeds)).
+  Gate S3's line now also states the development-seed speed miss at 150 Myr, which was already in
+  [`stage3-calibration.md`](../analysis/rfc0023/stage3-calibration.md). Gate S3 stays open.
 
 - **2026-12-31 — no gate on step length (owner decision).**
   - **What the earlier version required:** before the held-out seeds, five development seeds at 2 Myr within 15% of

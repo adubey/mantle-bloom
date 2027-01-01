@@ -62,3 +62,19 @@ seeds. No seed lacked a qualifying slab.
 |---|---|---|
 | A0 control | 41.5 (lowest 31) | 41.5 (lowest 28) |
 | Candidate 2 | 53.5 (lowest 37) | 48.5 (lowest 32) |
+
+## 20 held-out seeds
+
+Run on 2027-01-01, scored once: 200 Myr at 1 Myr steps, plates-only, frozen model code (`5c2e9cb5`) with the merged
+scorer's established-slab measure. Per-seed values are in
+[`heldout-established-age-1172.json`](heldout-established-age-1172.json). No seed in either arm lacked a qualifying
+slab. Established-slab age in Myr, median over the seeds.
+
+| Myr | Candidate 2 | A0 control | Seeds where Candidate 2 ≥ A0 | Gate |
+|---|---|---|---|---|
+| 50 (reported) | 35.0 | 38.0 | 8 of 20 | not gated |
+| 100 (reported) | 54.0 | 45.0 | 18 of 20 | not gated |
+| 150 | 51.0 (lowest 30) | 43.0 (lowest 27) | 15 of 20 | pass |
+| 200 | 50.5 (lowest 24) | 39.0 (lowest 32) | 15 of 20 | pass |
+
+Nothing was tuned from this result.
