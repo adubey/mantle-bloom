@@ -18,15 +18,22 @@ module and its `persistence` dependency into the simulation import cycle.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import Any, Protocol
+
+
+class StrandedBasinHost(Protocol):
+    """Minimum host surface read/updated by stranded-basin tracking."""
+
+    elapsed_years: float
+    hydrology_cache: Any
+    sea_level_m: float
+    stranded_basin_tracks: Any
 
 import numpy as np
 
 from .. import geometry
 from . import hydrology, lakes
 
-if TYPE_CHECKING:
-    from ..world import World
 
 # A stranded basin drifts with its own plate at most ~MAX_PLATE_RATE (15 cm/yr) -> ~15 km per
 # 100-ky step, far under this; two genuinely distinct stranded basins in the GitHub issue #122
@@ -148,7 +155,7 @@ def enrich_with_persistence(
     return basins
 
 
-def reconcile_world_tracks(world: "World") -> list[StrandedBasin]:
+def reconcile_world_tracks(world: StrandedBasinHost) -> list[StrandedBasin]:
     """Recompute this step's stranded basins from `world.hydrology_cache` and replace
     `world.stranded_basin_tracks` with the reconciled set: matched basins keep their
     first-seen timestamp and bump `steps_seen`; unmatched basins start a fresh track; tracks

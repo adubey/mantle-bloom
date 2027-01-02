@@ -13,14 +13,22 @@ by ``World.debug_diagnostics`` and reset with ``World.reset_phase_budget``.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from collections.abc import Sequence
+from typing import Any, Protocol
 
 import numpy as np
 
 from . import elevation_lines
 
-if TYPE_CHECKING:
-    from .world import World
+
+class HmLedgerHost(Protocol):
+    """Minimum host surface read/updated by debug Hm source/sink accounting."""
+
+    node_density: float
+    plates: Sequence[Any]
+    debug_diagnostics: bool
+    hm_source_sink_ledger: dict[str, dict[str, Any]]
+    hm_suture_budget: dict[str, Any]
 
 
 SCOPES = ("all", "continental_node", "oceanic_node")
@@ -55,7 +63,7 @@ def account_for_phase(phase: str) -> str:
     return "other_live_hm_writers"
 
 
-def reset(world: "World") -> None:
+def reset(world: HmLedgerHost) -> None:
     world.hm_source_sink_ledger = {}
     world.hm_suture_budget = {
         "fronts": 0, "donor_hm_m3": 0.0, "placed_hm_m3": 0.0,
@@ -82,7 +90,7 @@ def _book(scope: dict, before_volume: float, after_volume: float) -> None:
 
 
 def record_change(
-    world: "World",
+    world: HmLedgerHost,
     plate,
     phase: str,
     hm_before: np.ndarray,
@@ -175,7 +183,7 @@ def record_change(
 
 
 def record_sink_by_mask(
-    world: "World | None",
+    world: HmLedgerHost | None,
     plate,
     account: str,
     hm_m: np.ndarray,
@@ -199,7 +207,7 @@ def record_sink_by_mask(
     return float(volume[mask].sum())
 
 
-def record_typed_sink(world: "World | None", account: str, volume_m3: float, *, continental: bool) -> None:
+def record_typed_sink(world: HmLedgerHost | None, account: str, volume_m3: float, *, continental: bool) -> None:
     """Book an already-measured terminal sink with its donor node type."""
     if world is None or not getattr(world, "debug_diagnostics", False):
         return
@@ -212,7 +220,7 @@ def record_typed_sink(world: "World | None", account: str, volume_m3: float, *, 
 
 
 def record_reclassification(
-    world: "World | None",
+    world: HmLedgerHost | None,
     account: str,
     volume_m3: float,
     *,
@@ -232,7 +240,7 @@ def record_reclassification(
 
 
 def record_suture_front(
-    world: "World | None",
+    world: HmLedgerHost | None,
     donor_plate_id: int,
     neighbour_plate_ids: list[int],
     donor_hm_m3: float,
@@ -300,7 +308,7 @@ def record_suture_front(
     row["unplaced_hm_m3"] += delaminated
 
 
-def cumulative_scopes(world: "World") -> dict[str, dict[str, float]]:
+def cumulative_scopes(world: HmLedgerHost) -> dict[str, dict[str, float]]:
     """Sum every physical account by scope for interval-closure reporting."""
     out = {
         scope: {"source_m3": 0.0, "sink_m3": 0.0, "reclassification_m3": 0.0}
@@ -314,7 +322,7 @@ def cumulative_scopes(world: "World") -> dict[str, dict[str, float]]:
     return out
 
 
-def inventory_scopes_m3(world: "World") -> dict[str, float]:
+def inventory_scopes_m3(world: HmLedgerHost) -> dict[str, float]:
     """Current live Hm volume with each node's exact accounting area."""
     spacing = elevation_lines.line_spacing_rad(world.node_density)
     out = {scope: 0.0 for scope in SCOPES}

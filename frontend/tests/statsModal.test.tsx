@@ -38,3 +38,44 @@ describe("StatsModal biome table (GitHub #1295)", () => {
     assert.equal(screen.queryByText(/unavailable for this step/), null);
   });
 });
+
+describe("StatsModal ledgers tab", () => {
+  beforeEach(() => resetDom());
+  afterEach(() => cleanup());
+
+  it("shows continental material and mobile cover ledgers and toggles units", () => {
+    const stats = {
+      ...row(0.3),
+      continental_material_ledger: {
+        initial_continental_m3: 2e18,
+        surface_continental_derived_m3: 2e18,
+        balance_error_m3: 0,
+      },
+      mobile_cover_ledger: {
+        initial_m3: 5e14,
+        surface_m3: 5e14,
+        balance_error_m3: 0,
+      },
+      craton_ledger_km3: {
+        initial_m3: 1000,
+      },
+    } as unknown as WorldStats;
+
+    render(<StatsModal stats={stats} history={[stats]} onClose={() => {}} />);
+    fireEvent.click(screen.getByText("Ledgers"));
+
+    assert.ok(screen.getByText("Continental material"));
+    assert.ok(screen.getByText("Mobile cover"));
+    assert.ok(screen.getByText("Cratons"));
+    assert.ok(screen.getAllByText(/2\.000e\+9 km³/).length >= 1);
+
+    fireEvent.click(screen.getByText("m³"));
+    assert.ok(screen.getAllByText(/2\.000e\+18 m³/).length >= 1);
+  });
+
+  it("shows a fallback message when a snapshot has no ledger data", () => {
+    render(<StatsModal stats={row(0.3)} history={[row(0.3)]} onClose={() => {}} />);
+    fireEvent.click(screen.getByText("Ledgers"));
+    assert.ok(screen.getByText("No ledger data recorded for this snapshot."));
+  });
+});

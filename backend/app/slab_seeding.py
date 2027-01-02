@@ -18,7 +18,8 @@ from __future__ import annotations
 import math
 from collections import defaultdict
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from collections.abc import Sequence
+from typing import Any, Protocol
 
 import numpy as np
 from scipy.sparse import coo_matrix
@@ -39,8 +40,23 @@ from . import (
 from .elevation_lines import effective_is_continental_from_codes, line_spacing_rad
 from .surface_fields import SURFACE_FIELDS
 
-if TYPE_CHECKING:
-    from .world import World
+
+class SlabSeedingHost(Protocol):
+    """Minimum host surface used by slab_seeding."""
+
+    age_force_column: Any
+    boundary_search_cache: Any
+    contact_fronts: Any
+    elapsed_years: float
+    node_density: float
+    plates: Sequence[Any]
+    seed: int
+    slab_inventory: Any
+    slab_ledger: Any
+    slab_ribbons: Any
+    slab_step: int
+    warmup_centres: Any
+
 
 INITIAL_SLAB_STREAM = 2301
 F_SEED_DEFAULT = 0.20
@@ -78,7 +94,7 @@ class _Candidate:
     overriding_v_up_cm_per_yr: float = 0.0
 
 
-def _plate_force_hm(world: "World", plate, hm: np.ndarray, age_yr: np.ndarray) -> np.ndarray:
+def _plate_force_hm(world: SlabSeedingHost, plate, hm: np.ndarray, age_yr: np.ndarray) -> np.ndarray:
     if not getattr(world, "age_force_column", False):
         return hm
     params = rift_strength.RiftLineParams.with_overrides(getattr(world, "rift_line_params", {}))
@@ -89,7 +105,7 @@ def _plate_force_hm(world: "World", plate, hm: np.ndarray, age_yr: np.ndarray) -
     return rift_strength.oceanic_strength_hm(plate.collect("crustal_thickness_m"), hm, age_yr, 0.0, law)
 
 
-def _gather_plate_fields(world: "World", plates_by_id: dict[int, object], spacing_rad: float) -> dict[int, dict]:
+def _gather_plate_fields(world: SlabSeedingHost, plates_by_id: dict[int, object], spacing_rad: float) -> dict[int, dict]:
     sentinel = SURFACE_FIELDS["node_created_years"].sentinel
     out: dict[int, dict] = {}
     for pid, plate in plates_by_id.items():
@@ -362,7 +378,7 @@ def _append_lm_slice(
 
 
 def _backfill_front(
-    world: "World",
+    world: SlabSeedingHost,
     cand: _Candidate,
     a0_years: float,
     l_sink_m: float,
@@ -495,7 +511,7 @@ def _backfill_front(
 
 
 def _collect_node_front_ids(
-    world: "World",
+    world: SlabSeedingHost,
     plates: list,
     spacing_rad: float,
     reach_rad: float,
@@ -512,7 +528,7 @@ def _collect_node_front_ids(
 
 
 def seed_initial_slabs(
-    world: "World",
+    world: SlabSeedingHost,
     *,
     omegas: dict[int, np.ndarray] | None = None,
     age_force_column: bool = False,

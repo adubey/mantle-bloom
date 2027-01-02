@@ -10,7 +10,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
 from functools import lru_cache
-from typing import TYPE_CHECKING, Literal
+from collections.abc import Sequence
+from typing import TYPE_CHECKING, Literal, Any, Protocol
 
 from .. import compute_threads
 
@@ -44,9 +45,21 @@ from .insolation import (
 )
 
 if TYPE_CHECKING:
-    from ..world import World
     from .coupled_climate import MoistureObserver
     from .climate_moisture import MoistureLayerStructure
+
+
+class ClimateHost(Protocol):
+    """Minimum host surface used by climate."""
+
+    climate_cache: Any
+    climate_cache_step: int
+    climate_density: float
+    elapsed_years: float
+    plates: Sequence[Any]
+    sea_level_m: float
+    seed: int
+    steps_taken: int
 
 # ---------------------------------------------------------------------------------------
 # Grid
@@ -123,7 +136,7 @@ class ClimateForcing:
     # from the freezing cycle (#1485). Earlier saves use the world's phase.
     ice_age_depression_c: float | None = field(default=None, metadata={OMIT_WHEN_DEFAULT: True})
 
-    def cooling_c(self, world: "World") -> float:
+    def cooling_c(self, world: ClimateHost) -> float:
         return ice_age_cooling_c(world) if self.ice_age_depression_c is None else self.ice_age_depression_c
 
     @property
@@ -172,7 +185,7 @@ class ClimateForcing:
         return kwargs
 
     @classmethod
-    def from_world(cls, world: "World") -> "ClimateForcing":
+    def from_world(cls, world: ClimateHost) -> "ClimateForcing":
         star_temperature = getattr(world, "star_temperature_k", planet.EARTH_SOLAR_TEMP_K)
         atmo = planet.effective_atmosphere(world)
         gains = planet.surface_spectral_gains(world)
@@ -206,7 +219,7 @@ class ClimateForcing:
         )
 
 
-def forcing_for_fields(world: "World", fields: "ClimateFields") -> ClimateForcing:
+def forcing_for_fields(world: ClimateHost, fields: "ClimateFields") -> ClimateForcing:
     forcing = getattr(fields, "forcing", None)
     return forcing if forcing is not None else ClimateForcing.from_world(world)
 
@@ -248,7 +261,7 @@ class ClimateFields:
 
 
 def _sample_elevation_and_crust_with_indices(
-    world: World,
+    world: ClimateHost,
     world_xyz: np.ndarray,
     node_cloud: tuple[np.ndarray, list[plates.Plate]] | None = None,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray | None, list[plates.Plate]]:
@@ -277,7 +290,7 @@ def _sample_elevation_and_crust_with_indices(
 
 
 def _sample_elevation_and_crust(
-    world: World,
+    world: ClimateHost,
     world_xyz: np.ndarray,
     node_cloud: tuple[np.ndarray, list[plates.Plate]] | None = None,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
@@ -355,7 +368,7 @@ def weighted_sample_without_replacement(rng: np.random.Generator, weights: np.nd
 ICE_AGE_MAX_COOLING_C = 8.0
 
 
-def ice_age_glacial_intensity(world: "World") -> float:
+def ice_age_glacial_intensity(world: ClimateHost) -> float:
     """Raised-cosine glacial intensity in [0, 1] for the world's current `elapsed_years` --
     0 outside an ice-age cycle (period 0) and at every whole multiple of the period, 1 at the
     half-period glacial maximum. Deterministic in `elapsed_years` alone, so a render and the
@@ -367,7 +380,7 @@ def ice_age_glacial_intensity(world: "World") -> float:
     return float(0.5 * (1.0 - np.cos(phase)))
 
 
-def ice_age_cooling_c(world: "World") -> float:
+def ice_age_cooling_c(world: ClimateHost) -> float:
     """Uniform temperature depression (C, >= 0) for the world's current point in its ice-age
     cycle -- `ICE_AGE_MAX_COOLING_C` scaled by `ice_age_glacial_intensity`. 0 when ice ages
     are disabled."""
@@ -384,7 +397,7 @@ LAPSE_RATE_C_PER_KM = 7.5
 
 
 def compute_land_sea_level_temperature(
-    insolation_row: np.ndarray, world: "World | None" = None, spectral_gain: float | None = None
+    insolation_row: np.ndarray, world: ClimateHost | None = None, spectral_gain: float | None = None
 ) -> np.ndarray:
     """Calibrated sea-level land temperature through the shared radiative helper (RFC 0025 §2)."""
     base = LAND_TEMP_MIN_C + LAND_TEMP_RANGE_C * insolation_row
@@ -392,7 +405,7 @@ def compute_land_sea_level_temperature(
 
 
 def compute_ocean_sea_level_temperature(
-    insolation_row: np.ndarray, world: "World | None" = None, spectral_gain: float | None = None
+    insolation_row: np.ndarray, world: ClimateHost | None = None, spectral_gain: float | None = None
 ) -> np.ndarray:
     """Calibrated sea-level ocean temperature through the shared radiative helper."""
     base = WATER_TEMP_MIN_C + WATER_TEMP_RANGE_C * insolation_row
@@ -402,7 +415,7 @@ def compute_ocean_sea_level_temperature(
 def compute_land_temperature(
     insolation_row: np.ndarray,
     elevation_m: np.ndarray,
-    world: "World | None" = None,
+    world: ClimateHost | None = None,
     spectral_gain: float | None = None,
 ) -> np.ndarray:
     """Solar heating only (the user's own description), plus elevation-based lapse-rate
@@ -429,7 +442,7 @@ def compute_ocean_temperature_baseline(
     insolation_row: np.ndarray,
     height: int,
     width: int,
-    world: "World | None" = None,
+    world: ClimateHost | None = None,
     spectral_gain: float | None = None,
 ) -> np.ndarray:
     """Pre-advection zonal baseline -- narrower range and a freezing floor relative to land,
@@ -564,7 +577,7 @@ def _remap_ocean_wet(
 
 
 def solve_ocean_climate(
-    world: "World",
+    world: ClimateHost,
     seasonal,
     *,
     effective_tilt_deg: float,
@@ -710,7 +723,7 @@ RIVER_EVAPORATION_REFERENCE_DEPTH_M = 50.0
 
 
 def _compute_land_temperature_grid(
-    world: World,
+    world: ClimateHost,
     insolation_row: np.ndarray,
     elevation_m: np.ndarray,
     is_ocean: np.ndarray,
@@ -736,7 +749,7 @@ def _compute_land_temperature_grid(
 @trace.traced("Resolving climate", trace.HYDRO, user=True)
 @compute_threads.bounded
 def compute_climate(
-    world: World,
+    world: ClimateHost,
     height: int = GRID_HEIGHT,
     width: int = GRID_WIDTH,
     node_cloud: tuple[np.ndarray, list[plates.Plate]] | None = None,
@@ -877,7 +890,7 @@ def _floating_ice_domain(world, elevation_m, is_ocean, node_indices):
 
 
 def classify_surface_biomes(
-    world: World, lat_deg: np.ndarray, elevation_m: np.ndarray, is_ocean: np.ndarray,
+    world: ClimateHost, lat_deg: np.ndarray, elevation_m: np.ndarray, is_ocean: np.ndarray,
     air_temperature_c: np.ndarray, ocean_temperature_c: np.ndarray, precipitation_mm: np.ndarray,
     *, forcing: ClimateForcing | None = None, node_indices: np.ndarray | None = None,
 ) -> np.ndarray:
@@ -898,7 +911,7 @@ def classify_surface_biomes(
     )
 
 
-def compute_climate_cached(world: World) -> ClimateFields:
+def compute_climate_cached(world: ClimateHost) -> ClimateFields:
     """The world's current climate (GitHub #1295): `World.climate_cache`, which erosion.py populates
     every step (see the module docstring for why reusing a value one step stale is a safe
     simplification, not a staleness bug). Refuses with `ClimateUnavailable` unless the world's
@@ -918,14 +931,14 @@ def compute_climate_cached(world: World) -> ClimateFields:
     return compute_climate(world, *grid_dimensions(world.climate_density))
 
 
-def publish_climate(world: World, fields: ClimateFields) -> None:
+def publish_climate(world: ClimateHost, fields: ClimateFields) -> None:
     """Make `fields`, just solved from the world's current plate geometry, its climate cache and
     record the step they describe (GitHub #1295). The only place the cache is set."""
     world.climate_cache = fields
     world.climate_cache_step = world.steps_taken
 
 
-def discard_climate(world: World) -> None:
+def discard_climate(world: ClimateHost) -> None:
     """Drop the climate cache and its revision, so no reader can present it."""
     world.climate_cache = None
     world.climate_cache_step = None
@@ -946,7 +959,7 @@ class ClimateUnavailable(Exception):
         super().__init__(self.message)
 
 
-def climate_availability(world: World) -> ClimateAvailability:
+def climate_availability(world: ClimateHost) -> ClimateAvailability:
     """Whether `world` has a climate describing its current plate geometry (GitHub #1295):
 
     - `"off"`: it does not simulate climate.
@@ -969,13 +982,13 @@ def climate_availability(world: World) -> ClimateAvailability:
     return "available" if step is None or step == steps else "pending"
 
 
-def optional_climate(world: World) -> ClimateFields | None:
+def optional_climate(world: ClimateHost) -> ClimateFields | None:
     """The world's current climate, or `None` when it has none. For readers that can show
     terrain without it."""
     return compute_climate_cached(world) if climate_availability(world) == "available" else None
 
 
-def require_climate_available(world: World) -> None:
+def require_climate_available(world: ClimateHost) -> None:
     """Raise `ClimateUnavailable` unless the world's climate is `available`, solving nothing. For
     a preflight whose reader goes on to read the climate itself: `require_climate` would solve and
     discard one on a world that has not stepped and holds no cache."""
@@ -984,7 +997,7 @@ def require_climate_available(world: World) -> None:
         raise ClimateUnavailable(availability)
 
 
-def require_climate(world: World) -> ClimateFields:
+def require_climate(world: ClimateHost) -> ClimateFields:
     """The world's current climate; raises `ClimateUnavailable` when it has none. For readers
     that have nothing to show without it (biome and climate views, climate layers)."""
     fields = optional_climate(world)
@@ -994,7 +1007,7 @@ def require_climate(world: World) -> ClimateFields:
 
 
 def rebuild_climate_cache(
-    world: "World", previous_cache: "ClimateFields | None" = None,
+    world: ClimateHost, previous_cache: "ClimateFields | None" = None,
     *, prefer_current_rain: bool = False,
 ) -> ClimateFields:
     """Deterministically rebuild a cached climate after a forcing/budget edit.

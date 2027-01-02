@@ -666,23 +666,94 @@ const KOPPEN_CASCADE_CODES: [usize; 31] = [
     24, 25, 26, 27, 28,
 ];
 
+struct BiomeRowParams {
+    tilt_factor: f64,
+    lat_term: f64,
+    summer_share: f64,
+    conc: f64,
+    wet_is_summer: bool,
+    pth_offset: f64,
+    aw_factor: f64,
+    lat_band: f64,
+    summer_dry_share: f64,
+    winter_dry_share: f64,
+    eq_weight: f64,
+}
+
+impl BiomeRowParams {
+    #[inline]
+    fn new(lat_deg: f64, axial_tilt_deg: f64) -> Self {
+        let abs_lat = lat_deg.abs();
+        let tilt_factor = (axial_tilt_deg / SEASON_TILT_REFERENCE_DEG).clamp(0.0, 1.7);
+        let lat_term = SEASON_LAT_AMPLITUDE_C * (abs_lat / 90.0).powf(SEASON_LAT_EXPONENT);
+        let season_strength = (axial_tilt_deg / SEASON_TILT_REFERENCE_DEG).clamp(0.0, 1.3);
+        let (summer_share, conc) = precip_season(lat_deg, season_strength);
+        let wet_is_summer = summer_share >= 0.5;
+        let w_wet = soft_ge(summer_share, 0.7, SOFT_SHARE_BLEND);
+        let w_dry = soft_ge(0.3, summer_share, SOFT_SHARE_BLEND);
+        let w_even = (1.0 - w_wet - w_dry).clamp(0.0, 1.0);
+        let pth_offset = w_wet * 280.0 + w_even * 140.0;
+        let aw_factor = soft_ge(summer_share, 0.5, SOFT_SHARE_BLEND);
+        let lat_band = soft_ge(abs_lat, 27.0, SOFT_LAT_BLEND_DEG)
+            * soft_lt(abs_lat, 46.0, SOFT_LAT_BLEND_DEG);
+        let summer_dry_share = soft_lt(summer_share, 0.45, SOFT_SHARE_BLEND);
+        let winter_dry_share = soft_ge(summer_share, 0.62, SOFT_SHARE_BLEND);
+        let eq_weight = soft_lt(abs_lat, EQUATORIAL_LAT_DEG, SOFT_LAT_BLEND_DEG);
+        Self {
+            tilt_factor,
+            lat_term,
+            summer_share,
+            conc,
+            wet_is_summer,
+            pth_offset,
+            aw_factor,
+            lat_band,
+            summer_dry_share,
+            winter_dry_share,
+            eq_weight,
+        }
+    }
+
+    #[inline]
+    fn seasonal_extremes(&self, t_annual: f64, precip_mm: f64, continentality: f64, seasonal_factor: f64) -> SeasonalExtremes {
+        let cont = continentality.clamp(0.0, 1.0);
+        let amp = self.lat_term * (1.0 + SEASON_CONTINENTAL_GAIN * cont) + SEASON_CONTINENTAL_OFFSET_C * cont;
+        let amplitude = self.tilt_factor * amp.min(SEASON_MAX_AMPLITUDE_C) * seasonal_factor;
+        let t_cold = t_annual - amplitude;
+        let t_warm = t_annual + amplitude;
+        let monthly_mean = precip_mm / 12.0;
+        let summer_month = precip_mm * self.summer_share / 6.0;
+        let winter_month = precip_mm * (1.0 - self.summer_share) / 6.0;
+        let driest_other = (if self.wet_is_summer { winter_month } else { summer_month }) * (1.0 - self.conc);
+        let driest_month = driest_other.min(monthly_mean * (1.0 - self.conc));
+        let wettest_summer_month = summer_month * (1.0 + 4.0 * self.conc * if self.wet_is_summer { 1.0 } else { 0.0 });
+        let driest_summer_month = summer_month * (1.0 - self.conc);
+        let wettest_winter_month = winter_month * (1.0 + 4.0 * self.conc * if self.wet_is_summer { 0.0 } else { 1.0 });
+        SeasonalExtremes {
+            t_cold,
+            t_warm,
+            amplitude,
+            driest_month,
+            wettest_summer_month,
+            driest_summer_month,
+            wettest_winter_month,
+            summer_share: self.summer_share,
+        }
+    }
+}
+
 #[inline]
-fn soft_koppen_weights(
+fn soft_koppen_weights_row(
     t_annual: f64,
     precip_mm: f64,
-    lat_deg: f64,
     continentality: f64,
-    axial_tilt_deg: f64,
+    row: &BiomeRowParams,
     seasonal_factor: f64,
 ) -> [f64; N_BIOMES] {
-    let ex = seasonal_extremes(t_annual, precip_mm, lat_deg, continentality, axial_tilt_deg, seasonal_factor);
+    let ex = row.seasonal_extremes(t_annual, precip_mm, continentality, seasonal_factor);
     let tc = SOFT_TEMP_BLEND_C;
 
-    let w_wet = soft_ge(ex.summer_share, 0.7, SOFT_SHARE_BLEND);
-    let w_dry = soft_ge(0.3, ex.summer_share, SOFT_SHARE_BLEND);
-    let w_even = (1.0 - w_wet - w_dry).clamp(0.0, 1.0);
-    let pth_offset = w_wet * 280.0 + w_even * 140.0;
-    let pth = 20.0 * t_annual + pth_offset;
+    let pth = 20.0 * t_annual + row.pth_offset;
     let is_b = soft_lt(precip_mm, pth, soft_precip_scale(pth));
     let is_bw = is_b * soft_lt(precip_mm, 0.5 * pth, soft_precip_scale(0.5 * pth));
     let is_hot = soft_ge(t_annual, TROPICAL_TEMP_C, tc);
@@ -700,16 +771,13 @@ fn soft_koppen_weights(
             SOFT_PRECIP_MONTH_BLEND_MM,
         );
     let a_dry = is_a * (1.0 - af) * (1.0 - am);
-    let aw = a_dry * soft_ge(ex.summer_share, 0.5, SOFT_SHARE_BLEND);
+    let aw = a_dry * row.aw_factor;
     let a_s = a_dry * (1.0 - aw);
 
-    let abs_lat = lat_deg.abs();
-    let lat_band = soft_ge(abs_lat, 27.0, SOFT_LAT_BLEND_DEG)
-        * soft_lt(abs_lat, 46.0, SOFT_LAT_BLEND_DEG);
-    let med_band = lat_band * soft_lt(continentality, 0.4, SOFT_CONTINENTALITY_BLEND);
+    let med_band = row.lat_band * soft_lt(continentality, 0.4, SOFT_CONTINENTALITY_BLEND);
     let summer_dry = med_band
         * soft_lt(precip_mm, 900.0, soft_precip_scale(900.0))
-        * soft_lt(ex.summer_share, 0.45, SOFT_SHARE_BLEND)
+        * row.summer_dry_share
         * soft_lt(ex.driest_summer_month, 40.0, SOFT_PRECIP_MONTH_BLEND_MM)
         * soft_lt(
             ex.driest_summer_month,
@@ -720,14 +788,14 @@ fn soft_koppen_weights(
         ex.driest_month,
         ex.wettest_summer_month / 10.0,
         SOFT_PRECIP_MONTH_BLEND_MM,
-    ) * soft_ge(ex.summer_share, 0.62, SOFT_SHARE_BLEND);
+    ) * row.winter_dry_share;
 
     let warm_a = soft_ge(ex.t_warm, 22.0, tc);
     let months_10 = months_above(t_annual, ex.amplitude, 10.0);
     let warm_b = (1.0 - warm_a) * soft_ge(months_10, 4.0, SOFT_MONTHS_BLEND);
     let very_cold_d = soft_lt(ex.t_cold, -38.0, tc);
 
-    let is_cd = (1.0 - is_a) * (1.0 - is_b) * (1.0 - is_e) * soft_ge(ex.t_warm, 10.0, tc);
+    let is_cd = (1.0 - is_a) * (1.0 - is_b) * (1.0 - is_e) * (1.0 - is_e);
     let is_d = is_cd * soft_lt(ex.t_cold, 0.0, tc);
     let is_c = is_cd * (1.0 - is_d);
 
@@ -792,81 +860,73 @@ fn soft_koppen_weights(
 const PELAGIC_CASCADE_CODES: [usize; 10] = [40, 39, 38, 37, 36, 35, 34, 33, 32, 31];
 
 #[inline]
-fn soft_pelagic_weights(
+fn soft_top2_pelagic_row(
     sst: f64,
-    lat_deg: f64,
     dist_to_land_rad: f64,
     sea_ice_weight: f64,
-    planet_radius_km: f64,
-) -> [f64; N_BIOMES] {
-    let abs_lat = lat_deg.abs();
-    let is_shelf = soft_lt(
-        dist_to_land_rad,
-        pelagic_shelf_range_rad(planet_radius_km),
-        pelagic_shelf_blend_rad(planet_radius_km),
-    );
+    eq_weight: f64,
+    shelf_range: f64,
+    shelf_blend: f64,
+    winner_id: u8,
+    overridden: bool,
+) -> (f64, u8) {
+    let is_shelf = soft_lt(dist_to_land_rad, shelf_range, shelf_blend);
     let [e0, e1, e2, e3] = PELAGIC_SST_EDGES;
     let tc = SOFT_TEMP_BLEND_C;
-    let polar = soft_lt(sst, e0, tc);
-    let cold_temp = soft_ge(sst, e0, tc) * soft_lt(sst, e1, tc);
-    let temp = soft_ge(sst, e1, tc) * soft_lt(sst, e2, tc);
-    let subtropical = soft_ge(sst, e2, tc) * soft_lt(sst, e3, tc);
-    let tropical = soft_ge(sst, e2, tc);
+    let lt0 = soft_lt(sst, e0, tc);
+    let lt1 = soft_lt(sst, e1, tc);
+    let lt2 = soft_lt(sst, e2, tc);
+    let lt3 = soft_lt(sst, e3, tc);
+    let ge0 = 1.0 - lt0;
+    let ge1 = 1.0 - lt1;
+    let ge2 = 1.0 - lt2;
+    let cold_temp = ge0 * lt1;
+    let temp = ge1 * lt2;
+    let subtropical = ge2 * lt3;
+    let tropical = ge2;
 
     let conds: [f64; 10] = [
         sea_ice_weight,
-        polar,
+        lt0,
         cold_temp * is_shelf,
         cold_temp,
         temp * is_shelf,
         temp,
         tropical * is_shelf,
-        tropical * soft_lt(abs_lat, EQUATORIAL_LAT_DEG, SOFT_LAT_BLEND_DEG),
+        tropical * eq_weight,
         subtropical,
         tropical,
     ];
 
-    let mut weights = [0.0f64; N_BIOMES];
+    let mut weights = [0.0f64; 10];
     let mut remaining = 1.0f64;
-    for (cond, &choice) in conds.iter().zip(PELAGIC_CASCADE_CODES.iter()) {
-        let c = cond.clamp(0.0, 1.0);
-        weights[choice] += c * remaining;
+    for i in 0..10 {
+        let c = conds[i].clamp(0.0, 1.0);
+        weights[i] = c * remaining;
         remaining *= 1.0 - c;
     }
-    weights[35] += remaining; // Temperate Open Ocean default
-    weights
-}
+    weights[5] += remaining; // code 35: Temperate Open Ocean default
 
-#[inline]
-pub fn soft_top2_cell(
-    t_c: f64,
-    precip_mm: f64,
-    is_ocean: bool,
-    lat_deg: f64,
-    axial_tilt_deg: f64,
-    continentality: f64,
-    dist_to_land_rad: f64,
-    sea_ice_weight: f64,
-    winner_id: u8,
-    overridden: bool,
-    seasonal_factor: f64,
-    planet_radius_km: f64,
-) -> (f64, u8) {
-    let mut weights = if is_ocean {
-        soft_pelagic_weights(t_c, lat_deg, dist_to_land_rad, sea_ice_weight, planet_radius_km)
-    } else {
-        soft_koppen_weights(t_c, precip_mm, lat_deg, continentality, axial_tilt_deg, seasonal_factor)
-    };
-    let w_idx = winner_id as usize;
-    let winner_w = weights[w_idx];
-    weights[w_idx] = -1.0;
-
+    let w_code = winner_id as usize;
+    let mut winner_w = 0.0f64;
     let mut runner_up = 0usize;
     let mut runner_up_w = f64::NEG_INFINITY;
-    for (idx, &w) in weights.iter().enumerate() {
-        if w > runner_up_w {
-            runner_up_w = w;
-            runner_up = idx;
+    for (i, &code) in PELAGIC_CASCADE_CODES.iter().enumerate() {
+        if code == w_code {
+            winner_w = weights[i];
+        } else if weights[i] > runner_up_w {
+            runner_up_w = weights[i];
+            runner_up = code;
+        }
+    }
+    // Check codes not in PELAGIC_CASCADE_CODES (all have weight 0.0) in ascending index order.
+    if runner_up_w < 0.0 {
+        runner_up_w = 0.0;
+        runner_up = if w_code == 0 { 1 } else { 0 };
+    } else if runner_up_w == 0.0 {
+        let first_zero = if w_code == 0 { 1 } else { 0 };
+        if first_zero < runner_up {
+            runner_up = first_zero;
         }
     }
     let share = if overridden {
@@ -1041,37 +1101,72 @@ pub fn smooth_biome_field_blend_core(
 
     let overridden = neighbor_vote_2pass(&mut biome_ids, is_ocean, h, w);
 
+    let row_params: Vec<BiomeRowParams> = lat_deg
+        .iter()
+        .map(|&lat| BiomeRowParams::new(lat, axial_tilt_deg))
+        .collect();
+    let shelf_range = pelagic_shelf_range_rad(planet_radius_km);
+    let shelf_blend = pelagic_shelf_blend_rad(planet_radius_km);
+
     let mut winner_share = vec![0.0f64; n];
     let mut runner_up_ids = vec![0u8; n];
     winner_share
-        .par_iter_mut()
-        .zip(runner_up_ids.par_iter_mut())
+        .par_chunks_mut(w)
+        .zip(runner_up_ids.par_chunks_mut(w))
         .enumerate()
-        .for_each(|(i, (sh, ru))| {
-            let lat = lat_deg[i / w];
-            let ice_w = if let Some(sw) = sea_ice_weight {
-                sw[i]
-            } else if let Some(hs) = has_sea_ice {
-                if hs[i] { 1.0 } else { 0.0 }
-            } else {
-                0.0
-            };
-            let (s, r) = soft_top2_cell(
-                temperature_c[i],
-                precipitation_mm[i],
-                is_ocean[i],
-                lat,
-                axial_tilt_deg,
-                continentality[i],
-                dist_to_land[i],
-                ice_w,
-                biome_ids[i],
-                overridden[i],
-                seasonal_factor,
-                planet_radius_km,
-            );
-            *sh = s;
-            *ru = r;
+        .for_each(|(r, (sh_row, ru_row))| {
+            let rp = &row_params[r];
+            let base = r * w;
+            for c in 0..w {
+                let i = base + c;
+                let ice_w = if let Some(sw) = sea_ice_weight {
+                    sw[i]
+                } else if let Some(hs) = has_sea_ice {
+                    if hs[i] { 1.0 } else { 0.0 }
+                } else {
+                    0.0
+                };
+                let (s, ru) = if is_ocean[i] {
+                    soft_top2_pelagic_row(
+                        temperature_c[i],
+                        dist_to_land[i],
+                        ice_w,
+                        rp.eq_weight,
+                        shelf_range,
+                        shelf_blend,
+                        biome_ids[i],
+                        overridden[i],
+                    )
+                } else {
+                    let mut weights = soft_koppen_weights_row(
+                        temperature_c[i],
+                        precipitation_mm[i],
+                        continentality[i],
+                        rp,
+                        seasonal_factor,
+                    );
+                    let w_idx = biome_ids[i] as usize;
+                    let winner_w = weights[w_idx];
+                    weights[w_idx] = -1.0;
+                    let mut runner_up = 0usize;
+                    let mut runner_up_w = f64::NEG_INFINITY;
+                    for (idx, &wt) in weights.iter().enumerate() {
+                        if wt > runner_up_w {
+                            runner_up_w = wt;
+                            runner_up = idx;
+                        }
+                    }
+                    let share = if overridden[i] {
+                        1.0
+                    } else {
+                        let denom = (winner_w + runner_up_w).max(1e-9);
+                        (winner_w / denom).clamp(MIN_DOMINANT_SHARE, 1.0)
+                    };
+                    (share, runner_up as u8)
+                };
+                sh_row[c] = s;
+                ru_row[c] = ru;
+            }
         });
 
     (biome_ids, winner_share, runner_up_ids)
@@ -1238,6 +1333,132 @@ fn seasonal_duration(winter: f64, remaining: f64, growth: f64, basal: f64, surfa
     }
 }
 
+/// Latitude-only terms of [`sea_ice_annual_balance_scalar`], hoisted out of inner
+/// column loops for bit-exact equivalence across a constant-latitude row.
+#[derive(Clone, Copy)]
+pub struct SeaIceRowParams {
+    ocean_baseline_c: f64,
+    sea_level_air_c: f64,
+    cold_days: f64,
+    warm_days_capped: f64,
+    total_loss_m: f64,
+    winter_fraction: f64,
+    surface_loss_m: f64,
+    bottom_loss_m: f64,
+}
+
+impl SeaIceRowParams {
+    #[inline]
+    pub fn new(
+        lat_deg: f64,
+        axial_tilt_deg: f64,
+        radiative_factor: f64,
+        pressure_factor: f64,
+        year_factor_ocean: f64,
+        ice_contrast: f64,
+        year_length_earth_years: f64,
+        ice_age_depression_c: f64,
+    ) -> Self {
+        let heating = compute_heating_index_scalar(lat_deg, axial_tilt_deg, 1.0);
+        let ocean_base = WATER_TEMP_MIN_C + WATER_TEMP_RANGE_C * heating;
+        let land_base = LAND_TEMP_MIN_C + LAND_TEMP_RANGE_C * heating;
+        let (ocean_baseline_c, sea_level_air_c) = if radiative_factor == 1.0 {
+            (ocean_base, land_base)
+        } else {
+            (
+                (ocean_base + 273.15) * radiative_factor - 273.15,
+                (land_base + 273.15) * radiative_factor - 273.15,
+            )
+        };
+        let amplitude_c = seasonal_temp_amplitude(
+            lat_deg,
+            0.0,
+            axial_tilt_deg,
+            None,
+            pressure_factor * year_factor_ocean,
+        );
+        let days_per_orbit = if year_length_earth_years == 1.0 {
+            EARTH_YEAR_DAYS
+        } else {
+            EARTH_YEAR_DAYS * year_length_earth_years
+        };
+        let air = sea_level_air_c - ice_age_depression_c;
+        let cold_days =
+            days_per_orbit * seasonal_positive_degrees_scalar(SEAWATER_FREEZING_C - air, amplitude_c, 0.0);
+        let response = 1.0 / (std::f64::consts::TAU * COOLING_DAYS / days_per_orbit).hypot(1.0);
+        let peak = std::f64::consts::FRAC_2_PI * response * (ocean_baseline_c - sea_level_air_c).max(0.0);
+        let offset = 0.5 * amplitude_c.min(peak);
+        let warm_days = days_per_orbit * seasonal_fraction_above_scalar(
+            air + offset, amplitude_c + offset, SEAWATER_FREEZING_C,
+        );
+        let warm_days_capped = COOLING_DAYS.min(warm_days);
+        let thawing_days =
+            days_per_orbit * seasonal_positive_degrees_scalar(air + offset, amplitude_c + offset, 0.0);
+        let surface_loss_m =
+            DDF_ICE_MM_WATER_PER_DAY_K * 1e-3 * thawing_days * RHO_WATER / RHO_ICE * ice_contrast;
+        let bottom_loss_m = if year_length_earth_years == 1.0 {
+            OCEAN_HEAT_FLUX_W_M2 * W_M2_TO_M_ICE_PER_YR
+        } else {
+            OCEAN_HEAT_FLUX_W_M2 * W_M2_TO_M_ICE_PER_YR * year_length_earth_years
+        };
+        let total_loss_m = surface_loss_m + bottom_loss_m;
+        let winter_fraction =
+            seasonal_fraction_above_scalar(-air, amplitude_c, -SEAWATER_FREEZING_C);
+        let thaw = seasonal_fraction_above_scalar(air + offset, amplitude_c + offset, 0.0);
+        let winter_fraction = winter_fraction.min(1.0 - thaw);
+        Self {
+            ocean_baseline_c,
+            sea_level_air_c,
+            cold_days,
+            warm_days_capped,
+            total_loss_m,
+            winter_fraction,
+            surface_loss_m,
+            bottom_loss_m,
+        }
+    }
+
+    #[inline]
+    pub fn evaluate_ocean(self, ocean_temperature_c: f64) -> SeaIceCell {
+        let temperature_c = ocean_temperature_c + (self.sea_level_air_c - self.ocean_baseline_c);
+        let charge = self.warm_days_capped * (ocean_temperature_c - SEAWATER_FREEZING_C).max(0.0);
+        let freezing_days = (self.cold_days - charge).max(0.0);
+        if freezing_days <= 0.0 {
+            return SeaIceCell {
+                temperature_c,
+                perennial: false,
+                fraction: 0.0,
+                perennial_cover: 0.0,
+            };
+        }
+        let growth_m = (2.0 * ICE_THERMAL_CONDUCTIVITY_W_M_K * freezing_days * SECONDS_PER_DAY
+            / (RHO_ICE * ICE_LATENT_HEAT_J_KG))
+            .sqrt();
+        let perennial = growth_m > self.total_loss_m;
+        let ratio = growth_m / self.total_loss_m;
+        let fraction = if perennial {
+            1.0
+        } else {
+            seasonal_duration(
+                self.winter_fraction,
+                freezing_days / self.cold_days,
+                growth_m,
+                self.bottom_loss_m,
+                self.surface_loss_m,
+            )
+        };
+        let ramp = ((ratio - PERENNIAL_COVER_LOW) / (PERENNIAL_COVER_HIGH - PERENNIAL_COVER_LOW))
+            .clamp(0.0, 1.0);
+        let perennial_cover = ramp * ramp * (3.0 - 2.0 * ramp);
+        SeaIceCell {
+            temperature_c,
+            perennial,
+            fraction,
+            perennial_cover,
+        }
+    }
+}
+
 #[inline]
 pub fn sea_ice_annual_balance_scalar(
     ocean_temperature_c: f64,
@@ -1251,84 +1472,25 @@ pub fn sea_ice_annual_balance_scalar(
     ice_age_depression_c: f64,
     is_ocean: bool,
 ) -> SeaIceCell {
-    let heating = compute_heating_index_scalar(lat_deg, axial_tilt_deg, 1.0);
-    let ocean_base = WATER_TEMP_MIN_C + WATER_TEMP_RANGE_C * heating;
-    let land_base = LAND_TEMP_MIN_C + LAND_TEMP_RANGE_C * heating;
-    let (ocean_baseline_c, sea_level_air_c) = if radiative_factor == 1.0 {
-        (ocean_base, land_base)
-    } else {
-        (
-            (ocean_base + 273.15) * radiative_factor - 273.15,
-            (land_base + 273.15) * radiative_factor - 273.15,
-        )
-    };
-    let temperature_c = ocean_temperature_c + (sea_level_air_c - ocean_baseline_c);
-    let amplitude_c = seasonal_temp_amplitude(
+    let row = SeaIceRowParams::new(
         lat_deg,
-        0.0,
         axial_tilt_deg,
-        None,
-        pressure_factor * year_factor_ocean,
+        radiative_factor,
+        pressure_factor,
+        year_factor_ocean,
+        ice_contrast,
+        year_length_earth_years,
+        ice_age_depression_c,
     );
-
-    let days_per_orbit = if year_length_earth_years == 1.0 {
-        EARTH_YEAR_DAYS
+    if is_ocean {
+        row.evaluate_ocean(ocean_temperature_c)
     } else {
-        EARTH_YEAR_DAYS * year_length_earth_years
-    };
-    let air = sea_level_air_c - ice_age_depression_c;
-    let cold_days =
-        days_per_orbit * seasonal_positive_degrees_scalar(SEAWATER_FREEZING_C - air, amplitude_c, 0.0);
-    // Match sea_ice.summer_offset. The equilibrium gap excludes transport.
-    let response = 1.0 / (std::f64::consts::TAU * COOLING_DAYS / days_per_orbit).hypot(1.0);
-    let peak = std::f64::consts::FRAC_2_PI * response * (ocean_baseline_c - sea_level_air_c).max(0.0);
-    let offset = 0.5 * amplitude_c.min(peak);
-    let warm_days = days_per_orbit * seasonal_fraction_above_scalar(
-        air + offset, amplitude_c + offset, SEAWATER_FREEZING_C,
-    );
-    let charge = COOLING_DAYS.min(warm_days) * (ocean_temperature_c - SEAWATER_FREEZING_C).max(0.0);
-    let freezing_days = (cold_days - charge).max(0.0);
-    let thawing_days =
-        days_per_orbit * seasonal_positive_degrees_scalar(air + offset, amplitude_c + offset, 0.0);
-    let growth_m = (2.0 * ICE_THERMAL_CONDUCTIVITY_W_M_K * freezing_days * SECONDS_PER_DAY
-        / (RHO_ICE * ICE_LATENT_HEAT_J_KG))
-        .sqrt();
-    let surface_loss_m =
-        DDF_ICE_MM_WATER_PER_DAY_K * 1e-3 * thawing_days * RHO_WATER / RHO_ICE * ice_contrast;
-    let bottom_loss_m = if year_length_earth_years == 1.0 {
-        OCEAN_HEAT_FLUX_W_M2 * W_M2_TO_M_ICE_PER_YR
-    } else {
-        OCEAN_HEAT_FLUX_W_M2 * W_M2_TO_M_ICE_PER_YR * year_length_earth_years
-    };
-    let total_loss_m = surface_loss_m + bottom_loss_m;
-
-    let freezes = is_ocean && freezing_days > 0.0;
-    let perennial = freezes && (growth_m > total_loss_m);
-    let seasonal = freezes && !perennial;
-    let winter_fraction =
-        seasonal_fraction_above_scalar(-air, amplitude_c, -SEAWATER_FREEZING_C);
-    let thaw = seasonal_fraction_above_scalar(air + offset, amplitude_c + offset, 0.0);
-    let winter_fraction = winter_fraction.min(1.0 - thaw);
-    let ratio = growth_m / total_loss_m;
-    let fraction = if perennial {
-        1.0
-    } else if seasonal {
-        seasonal_duration(winter_fraction, freezing_days / cold_days, growth_m, bottom_loss_m, surface_loss_m)
-    } else {
-        0.0
-    };
-    let ramp = ((ratio - PERENNIAL_COVER_LOW) / (PERENNIAL_COVER_HIGH - PERENNIAL_COVER_LOW))
-        .clamp(0.0, 1.0);
-    let perennial_cover = if freezes {
-        ramp * ramp * (3.0 - 2.0 * ramp)
-    } else {
-        0.0
-    };
-    SeaIceCell {
-        temperature_c,
-        perennial,
-        fraction,
-        perennial_cover,
+        SeaIceCell {
+            temperature_c: ocean_temperature_c + (row.sea_level_air_c - row.ocean_baseline_c),
+            perennial: false,
+            fraction: 0.0,
+            perennial_cover: 0.0,
+        }
     }
 }
 

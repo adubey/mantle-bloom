@@ -330,6 +330,27 @@ impl KdTree {
         self.nearest::<Plain>(p, f64::INFINITY).map_or(0, |(_, id)| id as usize)
     }
 
+    /// Exact nearest neighbor, warm-started from a previously found `(point, id)`
+    /// (for example, the adjacent pixel/cell in a scanline).
+    #[inline]
+    pub fn query_nearest_with_hint(&self, p: [f64; 3], hint_pt: [f64; 3], hint_id: usize) -> usize {
+        let mut best = (Plain::d2(p, hint_pt), hint_id as u32);
+        self.walk::<Plain, _>(
+            p,
+            &mut best,
+            |b| b.0,
+            |b, pts, ids| {
+                for (q, &id) in pts.iter().zip(ids) {
+                    let d2 = Plain::d2(p, *q);
+                    if better((d2, id), *b) {
+                        *b = (d2, id);
+                    }
+                }
+            },
+        );
+        if best.1 == u32::MAX { 0 } else { best.1 as usize }
+    }
+
     /// Return up to `k` nearest neighbor indices sorted ascending by `(dist2, id)`.
     pub fn query_knn(&self, p: [f64; 3], k: usize) -> Vec<usize> {
         let mut best = Vec::with_capacity(k + 1);
@@ -370,6 +391,8 @@ mod tests {
             let q = [pts[q_idx][0] + 0.01, pts[q_idx][1] - 0.02, pts[q_idx][2] + 0.005];
             let all = brute::<Plain>(&pts, q);
             assert_eq!(tree.query_nearest(q), all[0].1 as usize);
+            assert_eq!(tree.query_nearest_with_hint(q, pts[0], 0), all[0].1 as usize);
+            assert_eq!(tree.query_nearest_with_hint(q, pts[q_idx], q_idx), all[0].1 as usize);
             let expected_knn: Vec<usize> = all.iter().take(9).map(|x| x.1 as usize).collect();
             assert_eq!(tree.query_knn(q, 9), expected_knn);
         }

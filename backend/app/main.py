@@ -3341,6 +3341,7 @@ def _apply_planet_controls(world: World, req: ControlsRequest) -> None:
         try:
             eustasy.set_water_inventory_multiplier(
                 world, req.water_inventory_multiplier, rebuild_climate=False,
+                invalidate_view_caches=world.clear_view_caches,
             )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc

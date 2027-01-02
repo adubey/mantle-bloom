@@ -5,7 +5,17 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import replace
 from functools import lru_cache
-from typing import TYPE_CHECKING
+from typing import Any, Protocol
+
+
+class CoupledClimateHost(Protocol):
+    """Minimum host surface read by coupled climate caching."""
+
+    climate_cache: Any
+    elapsed_years: float
+    sea_level_m: float
+    star_temperature_k: float
+    steps_taken: int
 
 import numpy as np
 from scipy.spatial import cKDTree
@@ -13,8 +23,6 @@ from scipy.spatial import cKDTree
 from .. import planet, plates
 from . import biomes, climate, climate_moisture, climate_wind
 
-if TYPE_CHECKING:
-    from ..world import World
 
 _TROPICAL_FORESTS = {"Af", "Am"}
 _MOIST_FORESTS = {"Cfa", "Cfb", "Cfc", "Cwa", "Cwb", "Dfa", "Dfb", "Dfc", "Dwa", "Dwb", "Dwc"}
@@ -72,7 +80,7 @@ def project_sst(geometry, world_xyz, is_ocean, sst, wet_overlap, coarse_ocean):
     return geometry.restrict(projected)
 
 
-def _solver_cache(world: World):
+def _solver_cache(world: CoupledClimateHost):
     """`world.climate_cache` when a solve may start from its moisture history: it was solved at
     this step (a controls refresh) or the one before. A cache left behind by steps that skipped the
     solve (or interrupted before it) describes a rainfall and humidity too far back to seed this
@@ -86,7 +94,7 @@ def _solver_cache(world: World):
 
 
 def _previous_rain(
-    world: World, shape: tuple[int, ...], override: np.ndarray | None = None,
+    world: CoupledClimateHost, shape: tuple[int, ...], override: np.ndarray | None = None,
 ) -> np.ndarray | None:
     if override is not None and override.shape == shape:
         return override
@@ -285,7 +293,7 @@ class SeasonalSurface:
         return states
 
 
-def _same_atmosphere(forcing: "climate.ClimateForcing | None", world: World) -> bool:
+def _same_atmosphere(forcing: "climate.ClimateForcing | None", world: CoupledClimateHost) -> bool:
     """Whether a cached humidity state was solved in this world's atmosphere (#1287).
 
     A column mass change rescales the state, so a mismatched one must not seed the closure.

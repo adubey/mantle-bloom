@@ -25,7 +25,17 @@ baseline after the fill, so step ledgers start from the filled world.
 """
 
 from dataclasses import asdict, dataclass, field
-from typing import TYPE_CHECKING
+from collections.abc import Sequence
+from typing import Any, Protocol
+
+
+class BasinFillHost(Protocol):
+    """Minimum host surface read/updated by overflowing basin fill."""
+
+    plates: Sequence[Any]
+    sea_level_m: float
+    climate_cache: Any
+    hydrology_cache: Any
 
 import numpy as np
 from scipy.sparse import coo_matrix
@@ -37,8 +47,6 @@ from .hydroclimate import breaching, lakes
 from .hydroclimate.erosion import climate_grid_indices
 from .plates import gather_node_positions
 
-if TYPE_CHECKING:
-    from .world import World
 
 # Passes of "find overflowing basins, flood them" before giving up; filling one basin can
 # change the catchment of its neighbours, so the pass repeats until none overflows.
@@ -195,7 +203,7 @@ def overflow_fill(
     return z, log, converged
 
 
-def write_raise(world: "World", z_target: np.ndarray) -> None:
+def write_raise(world: BasinFillHost, z_target: np.ndarray) -> None:
     """Raise each plate's columns to `z_target` where it is higher, booking the raise as
     mobile cover (continental) backed by the inverse isostasy of the column."""
     _, plates = gather_node_positions(world.plates)
@@ -236,7 +244,7 @@ def write_raise(world: "World", z_target: np.ndarray) -> None:
         lithosphere.sync_plate_elevation(plate)
 
 
-def fill_overflowing_basins(world: "World") -> FillReport:
+def fill_overflowing_basins(world: BasinFillHost) -> FillReport:
     """Fill every closed basin that would overflow, in place, from the world's hydrology cache.
 
     Needs `world.hydrology_cache` and `world.climate_cache` (generation has both after its

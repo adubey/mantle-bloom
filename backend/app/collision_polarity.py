@@ -59,7 +59,8 @@ import math
 import time
 from collections import defaultdict
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING
+from collections.abc import Sequence
+from typing import Any, Protocol
 
 import numpy as np
 from scipy.spatial import cKDTree
@@ -71,11 +72,24 @@ from .lithosphere_plate import CONTINENTAL_CONTESTED_RETREAT_MIN_RUN, continenta
 
 from ._native import require_rust
 
+
+class CollisionPolarityHost(Protocol):
+    """Minimum host surface used by collision_polarity."""
+
+    _topology_state: Any
+    boundary_search_cache: Any
+    collision_evidence: Any
+    collision_polarity_frame: Any
+    collision_polarity_stats: Any
+    contact_fronts: Any
+    elapsed_years: float
+    node_density: float
+    plates: Sequence[Any]
+    topology_lineage: Any
+
 _rust = require_rust("collision_front_labels_rs")
 
 
-if TYPE_CHECKING:
-    from .world import World
 
 SOURCE_CONSUMPTION = 0
 SOURCE_SLAB = 1
@@ -295,7 +309,7 @@ def _keep_rows(store: EvidenceStore, keep: np.ndarray) -> None:
     store.count = store.count[keep]
 
 
-def _store_for(world: "World", plate_id: int) -> EvidenceStore:
+def _store_for(world: CollisionPolarityHost, plate_id: int) -> EvidenceStore:
     store = world.collision_evidence.get(plate_id)
     if store is None:
         store = EvidenceStore(EVIDENCE_BIN_SPACINGS * line_spacing_rad(world.node_density))
@@ -304,7 +318,7 @@ def _store_for(world: "World", plate_id: int) -> EvidenceStore:
 
 
 def add_evidence(
-    world: "World", plate, world_xyz: np.ndarray, source: int, role: int, neighbour_ids: np.ndarray, years: float | None = None
+    world: CollisionPolarityHost, plate, world_xyz: np.ndarray, source: int, role: int, neighbour_ids: np.ndarray, years: float | None = None
 ) -> None:
     """Bin observations at `world_xyz` (on `plate`) into its evidence store, with the
     neighbour responsible for each one."""
@@ -329,7 +343,7 @@ def add_evidence(
     _stats(world)[f"evidence_obs_{SOURCE_NAMES[source]}"] += n
 
 
-def record_consumption(world: "World", plate, world_xyz: np.ndarray, is_oceanic: np.ndarray, neighbour_ids: np.ndarray, neighbours: list) -> None:
+def record_consumption(world: CollisionPolarityHost, plate, world_xyz: np.ndarray, is_oceanic: np.ndarray, neighbour_ids: np.ndarray, neighbours: list) -> None:
     """Oceanic-coded cells `plate` lost to retreat this step: `lower` evidence on `plate`,
     and `upper` on the neighbour that overrode each one, at the same place in its frame.
     `neighbour_ids` is each removed cell's nearest other plate, from the step's
@@ -347,7 +361,7 @@ def record_consumption(world: "World", plate, world_xyz: np.ndarray, is_oceanic:
             add_evidence(world, neighbour, points[ids == neighbour_id], SOURCE_CONSUMPTION, ROLE_UPPER, plate.plate_id)
 
 
-def _expire_evidence(world: "World", now: float) -> None:
+def _expire_evidence(world: CollisionPolarityHost, now: float) -> None:
     for plate_id in list(world.collision_evidence):
         store = world.collision_evidence[plate_id]
         keep = store.last_seen >= now - EVIDENCE_LOOKBACK_YEARS
@@ -401,7 +415,7 @@ _STAT_KEYS = (
 )
 
 
-def _stats(world: "World") -> dict:
+def _stats(world: CollisionPolarityHost) -> dict:
     stats = world.collision_polarity_stats
     for key in _STAT_KEYS:
         stats.setdefault(key, 0)
@@ -410,7 +424,7 @@ def _stats(world: "World") -> dict:
 
 @trace.traced("Detecting collisions", trace.PLATES, user=True)
 def observe_contacts(
-    world: "World", years: float, *, retreat_distances: dict[int, float] | None = None
+    world: CollisionPolarityHost, years: float, *, retreat_distances: dict[int, float] | None = None
 ) -> PolarityFrame:
     """The prepass: Pass A updates persistent `ContactFront`s from post-rotation raw pairing;
     Pass B classifies boundaries, records evidence, decides continental polarity onto
@@ -590,7 +604,7 @@ def _pair_contacts(
     return dict(out)
 
 
-def finish_deform_pass(world: "World", years: float = 0.0) -> None:
+def finish_deform_pass(world: CollisionPolarityHost, years: float = 0.0) -> None:
     """Book how much of the deform pass the prepass's searches spared, and drop the step's
     search cache."""
     contact_fronts.commit_deform_pass(world, years)
@@ -603,7 +617,7 @@ def finish_deform_pass(world: "World", years: float = 0.0) -> None:
     world.boundary_search_cache = None
 
 
-def _observe(world: "World", by_id: dict, c: _Contact, mask: np.ndarray, source: int, role: int) -> None:
+def _observe(world: CollisionPolarityHost, by_id: dict, c: _Contact, mask: np.ndarray, source: int, role: int) -> None:
     """Evidence on both sides: `role` on this plate's `mask` nodes, the opposite role on each
     responsible neighbour's nearest node. Neighbours are observed in whatever order plates
     are visited; `_merge_rows` sorts, so that order doesn't show in the store."""
@@ -634,7 +648,7 @@ def _overlap_points(pts: np.ndarray, stored_pts: np.ndarray, tol: float) -> floa
 
 
 def _match_or_create_continental_fallback(
-    world: "World",
+    world: CollisionPolarityHost,
     pair: tuple[int, int],
     contact_a: _Contact,
     idx_a: np.ndarray,
@@ -668,7 +682,7 @@ def _match_or_create_continental_fallback(
 
 
 def _assign_component_to_fronts(
-    world: "World",
+    world: CollisionPolarityHost,
     pair: tuple[int, int],
     contacts: dict[int, _Contact],
     step: contact_fronts.SlabStep,
@@ -710,7 +724,7 @@ def _assign_component_to_fronts(
 
 
 def _collect_pair_collision_fronts(
-    world: "World",
+    world: CollisionPolarityHost,
     contacts: dict[int, _Contact],
     step: contact_fronts.SlabStep,
     spacing_rad: float,
@@ -782,7 +796,7 @@ def _new_polarity(pair: tuple[int, int], now: float) -> CollisionPolarity:
 
 
 def _update_pair_polarities(
-    world: "World",
+    world: CollisionPolarityHost,
     pair: tuple[int, int],
     front_segments: list[tuple[ContactFront, dict[int, np.ndarray]]],
     contacts: dict[int, _Contact],
@@ -873,7 +887,7 @@ def _verdict(positive: float, negative: float) -> str | None:
     return "a" if positive > negative else "b"
 
 
-def _tally(world: "World", pair: tuple[int, int], select) -> tuple[np.ndarray, np.ndarray]:
+def _tally(world: CollisionPolarityHost, pair: tuple[int, int], select) -> tuple[np.ndarray, np.ndarray]:
     """Evidence weight per source on both plates of `pair`, over the rows `select(side, store)`
     picks: (toward `pair[0]` upper, toward `pair[1]` upper)."""
     a, b = pair
@@ -893,7 +907,7 @@ def _tally(world: "World", pair: tuple[int, int], select) -> tuple[np.ndarray, n
     return positive, negative
 
 
-def _judge(world: "World", pair: tuple[int, int], pol: CollisionPolarity, positive: np.ndarray, negative: np.ndarray) -> str | None:
+def _judge(world: CollisionPolarityHost, pair: tuple[int, int], pol: CollisionPolarity, positive: np.ndarray, negative: np.ndarray) -> str | None:
     """Apply one tier's evidence to `pol`: physical sources decide when they agree, the arc
     cue only without them. Returns "decided", "ambiguous" or None (no evidence)."""
     stats = _stats(world)
@@ -922,7 +936,7 @@ def _judge(world: "World", pair: tuple[int, int], pol: CollisionPolarity, positi
 
 
 def _decide_nonlocal(
-    world: "World",
+    world: CollisionPolarityHost,
     pair: tuple[int, int],
     pol: CollisionPolarity,
     front: ContactFront,
@@ -976,7 +990,7 @@ def _decide_nonlocal(
 
 
 def _nearest_pair_record(
-    world: "World", front: ContactFront, seg: dict[int, np.ndarray], contacts: dict[int, _Contact]
+    world: CollisionPolarityHost, front: ContactFront, seg: dict[int, np.ndarray], contacts: dict[int, _Contact]
 ) -> tuple[ContactFront | None, float]:
     """The live polarized front of the same pair whose stored nodes come closest to `seg`, ties
     to the lower id, and that distance; (None, inf) if the pair has no other polarized front."""
@@ -1024,7 +1038,7 @@ def _fallback(
 # --- Topology --------------------------------------------------------------------------------
 
 
-def begin_topology(world: "World") -> dict[int, np.ndarray]:
+def begin_topology(world: CollisionPolarityHost) -> dict[int, np.ndarray]:
     """Before `merge_split.apply_topology_changes`: start recording plate lineage and keep
     each plate's frame, so stored local points can still be placed in the world afterwards."""
     world.topology_lineage = []
@@ -1033,7 +1047,7 @@ def begin_topology(world: "World") -> dict[int, np.ndarray]:
     return frames
 
 
-def _topology_unchanged(world: "World", frames_before: dict[int, np.ndarray], lineage: list[tuple[int, int]]) -> bool:
+def _topology_unchanged(world: CollisionPolarityHost, frames_before: dict[int, np.ndarray], lineage: list[tuple[int, int]]) -> bool:
     if lineage or len(world.plates) != len(frames_before):
         return False
     return all(
@@ -1042,7 +1056,7 @@ def _topology_unchanged(world: "World", frames_before: dict[int, np.ndarray], li
     )
 
 
-def rehome_pre_merge(world: "World") -> None:
+def rehome_pre_merge(world: CollisionPolarityHost) -> None:
     """Re-home contact fronts after defunct-plate removal and defragmentation, before
     `merge_split.update_collision_progress` reads active fronts."""
     state = getattr(world, "_topology_state", None)
@@ -1056,7 +1070,7 @@ def rehome_pre_merge(world: "World") -> None:
     world._topology_state = ({p.plate_id: p.frame.copy() for p in world.plates}, len(lineage))
 
 
-def rehome_pre_split(world: "World") -> None:
+def rehome_pre_split(world: CollisionPolarityHost) -> None:
     """Re-home contact fronts for merges before `rift_damage.damage_pass`, and refresh front classes."""
     state = getattr(world, "_topology_state", None)
     if state is None:
@@ -1070,7 +1084,7 @@ def rehome_pre_split(world: "World") -> None:
     world._topology_state = ({p.plate_id: p.frame.copy() for p in world.plates}, len(lineage))
 
 
-def end_topology(world: "World", frames_before: dict[int, np.ndarray]) -> None:
+def end_topology(world: CollisionPolarityHost, frames_before: dict[int, np.ndarray]) -> None:
     """Move evidence and unified `ContactFront` records onto the plates that now carry them."""
     lineage = world.topology_lineage or []
     world.topology_lineage = None
@@ -1109,7 +1123,7 @@ def end_topology(world: "World", frames_before: dict[int, np.ndarray]) -> None:
             )
 
 
-def note_lineage(world: "World", parent_id: int, child_id: int) -> None:
+def note_lineage(world: CollisionPolarityHost, parent_id: int, child_id: int) -> None:
     """Record that `child_id` now carries ground that belonged to `parent_id` (a merge, a
     split, a fragment), for `end_topology`. A no-op outside a topology pass."""
     lineage = getattr(world, "topology_lineage", None)
@@ -1120,7 +1134,7 @@ def note_lineage(world: "World", parent_id: int, child_id: int) -> None:
 # --- Reporting -------------------------------------------------------------------------------
 
 
-def summary(world: "World") -> dict:
+def summary(world: CollisionPolarityHost) -> dict:
     """The replay diagnostics: decision-source shares, fallback and ambiguity rates, record
     churn, and what the prepass cost and saved."""
     stats = dict(_stats(world))

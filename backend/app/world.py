@@ -742,6 +742,11 @@ class World:
         hm_ledger.reset(self)
         self.suture_transfer_stats = {}
 
+    def clear_view_caches(self) -> None:
+        """Drop derived view/distance caches after a shoreline or budget change."""
+        self.node_hillshade_cache = None
+        self.land_kdtree_cache = None
+
     def distance_from_land_approx(self, points: np.ndarray) -> np.ndarray:
         """Approximate distance from each given world-xyz point (shape (n, 3)) to the
         nearest land node (elevation > sea_level_m) anywhere in this world -- lazily builds
@@ -1378,6 +1383,7 @@ def finish_generation(world: World, log_message: str, initialize_rivers: bool = 
         # connected ocean.
         eustasy.set_water_inventory_multiplier(
             world, multiplier, reject_below_trapped=False, strict_gap=False,
+            invalidate_view_caches=world.clear_view_caches,
         )
         if not initialize_rivers:
             eustasy.snap_generation_water_budget(world)
@@ -1410,6 +1416,7 @@ def finish_generation(world: World, log_message: str, initialize_rivers: bool = 
             eustasy.set_water_inventory_multiplier(
                 world, float(world.water_inventory_multiplier),
                 reject_below_trapped=False, rebuild_climate=False, strict_gap=False,
+                invalidate_view_caches=world.clear_view_caches,
             )
             eustasy.snap_generation_water_budget(world)
             if old_cache is not None:
@@ -1720,7 +1727,13 @@ def step_world_progress(world: World, years: float, *, motion_diagnostics: list[
             volcanism.apply_volcanic_activity(world, years)
         if erosion_result is not None:
             yield ("progress", done_units / total_units, "Forming natural resources")
-            geology.apply_resource_formation(world, years, resource_inputs)
+            geology.apply_resource_formation(
+                years,
+                resource_inputs,
+                distance_to_land=world.distance_from_land_approx,
+                planet_radius_km=planet.radius_km(world),
+                vegetation_productivity_multiplier=planet.vegetation_productivity_factor(world).multiplier,
+            )
             # Reconcile the stranded-basin tracker against this step's freshly-rebuilt depression
             # hierarchy (world.hydrology_cache, just set by erosion) -- only on a step that
             # actually recomputed hydrology, so persistence timers count simulated hydrology steps.

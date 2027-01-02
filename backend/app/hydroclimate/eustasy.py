@@ -65,7 +65,8 @@ leave sea level unchanged, and land ice (`D` = 0) keeps `0.917 H`.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from collections.abc import Callable, Sequence
+from typing import Any, Protocol
 
 import numpy as np
 
@@ -73,8 +74,19 @@ from .. import planet, trace
 from . import _glacier_rust, hydrology
 from ..elevation_lines import line_spacing_rad
 
-if TYPE_CHECKING:
-    from ..world import World
+
+class EustasyHost(Protocol):
+    """Minimum host surface used by eustasy."""
+
+    hydrology_cache: Any
+    node_density: float
+    ocean_water_volume_m3: float
+    partial_ocean_fill: Any
+    plates: Sequence[Any]
+    reference_water_volume_m3: float | None
+    sea_level_m: float
+    water_inventory_multiplier: float
+
 
 # Bisection tolerance for the sea-level solve: this many metres of water over one mean-sized
 # node, i.e. `_SOLVE_TOLERANCE_M * mean(A_i)` m^3. The ocean volume is ~1e5-1e7 such units for
@@ -98,7 +110,7 @@ _ICE_WATER_EQUIVALENT = 0.917
 _LAKE_MIN_TRAPPED_DEPTH_M = 1.0
 
 
-def hypsometry(world: "World") -> tuple[np.ndarray, np.ndarray]:
+def hypsometry(world: EustasyHost) -> tuple[np.ndarray, np.ndarray]:
     """`(elevations, areas_m2)`: every node's current live elevation and own area across every
     plate, concatenated in the same order -- the hypsometry the water volume is filled
     against."""
@@ -215,7 +227,7 @@ def _empty_seed_anchor(elevations: np.ndarray) -> np.ndarray | None:
 
 
 def _seed_anchor(
-    world: "World", elevations: np.ndarray,
+    world: EustasyHost, elevations: np.ndarray,
     seed_is_ocean: np.ndarray | None, seed_neighbor_idx: np.ndarray | None,
 ) -> tuple[np.ndarray, np.ndarray] | None:
     """The `(neighbor_idx, seed)` pair the connected-ocean mask anchors to, or None when
@@ -249,7 +261,7 @@ def _seed_anchor(
 
 
 def _ocean_connected_mask(
-    world: "World", elevations: np.ndarray, sea_level_m: float, areas_m2: np.ndarray | None = None,
+    world: EustasyHost, elevations: np.ndarray, sea_level_m: float, areas_m2: np.ndarray | None = None,
     *,
     seed_is_ocean: np.ndarray | None = None,
     seed_neighbor_idx: np.ndarray | None = None,
@@ -300,7 +312,7 @@ def _ocean_connected_mask(
 
 
 def ocean_water_volume_m3(
-    world: "World", elevations: np.ndarray, areas_m2: np.ndarray, sea_level_m: float,
+    world: EustasyHost, elevations: np.ndarray, areas_m2: np.ndarray, sea_level_m: float,
     *, seed_is_ocean: np.ndarray | None = None, seed_neighbor_idx: np.ndarray | None = None,
     ice_water_m: np.ndarray | None = None,
 ) -> float:
@@ -369,7 +381,7 @@ def _bisect_sea_level(
 
 
 def _solve_sea_level_connected(
-    world: "World", elevations: np.ndarray, areas_m2: np.ndarray, water_volume_m3: float,
+    world: EustasyHost, elevations: np.ndarray, areas_m2: np.ndarray, water_volume_m3: float,
     *, seed_is_ocean: np.ndarray | None = None, seed_neighbor_idx: np.ndarray | None = None,
     bracket: tuple[float, float] | None = None,
     seed_adjacency: tuple[np.ndarray, np.ndarray] | None = None,
@@ -439,7 +451,7 @@ def _solve_sea_level_connected(
     return level
 
 
-def ice_water_column_m(world: "World") -> np.ndarray:
+def ice_water_column_m(world: EustasyHost) -> np.ndarray:
     """Every node's `glacier_depth` as a liquid-water-equivalent column (m), in hypsometry
     order: `_ICE_WATER_EQUIVALENT * H`. Its area integral is the ice part of
     `trapped_water_volume_m3`; per node, it is what `_liquid_floor` lifts the liquid by."""
@@ -451,7 +463,7 @@ def ice_water_column_m(world: "World") -> np.ndarray:
 
 
 def _occupied_liquid_floor(
-    world: "World", elevations: np.ndarray, ice_water_m: np.ndarray | None,
+    world: EustasyHost, elevations: np.ndarray, ice_water_m: np.ndarray | None,
 ) -> np.ndarray:
     """Per-node floor including booked inland water (glacier w.e., visible lake liquid
     >= `_LAKE_MIN_TRAPPED_DEPTH_M`, lake ice, and river water) for Branch B partial fill (#1321)."""
@@ -468,7 +480,7 @@ def _occupied_liquid_floor(
 
 
 def _partial_fill_volume_m3(
-    world: "World",
+    world: EustasyHost,
     elevations: np.ndarray,
     areas_m2: np.ndarray,
     sea_level_m: float,
@@ -552,7 +564,7 @@ def _bisect_fill_level(
 
 
 def _solve_partial_ocean_fill(
-    world: "World",
+    world: EustasyHost,
     elevations: np.ndarray,
     areas_m2: np.ndarray,
     ice_water_m: np.ndarray | None,
@@ -620,7 +632,7 @@ def _solve_partial_ocean_fill(
 
 
 def water_volume_for_sea_level(
-    world: "World", sea_level_m: float, *, include_partial_fill: bool = True,
+    world: EustasyHost, sea_level_m: float, *, include_partial_fill: bool = True,
 ) -> float:
     """The liquid ocean the world's current hypsometry and ice hold at `sea_level_m`:
     `ocean_water_volume_m3` without the capacity the ice occupies, so that adding
@@ -639,7 +651,7 @@ def water_volume_for_sea_level(
     return vol
 
 
-def other_trapped_water_volume_m3(world: "World", areas_m2: np.ndarray | None = None) -> float:
+def other_trapped_water_volume_m3(world: EustasyHost, areas_m2: np.ndarray | None = None) -> float:
     """`trapped_water_volume_m3` without the ice: visible lakes, lake ice and persistent river
     water, in m^3. The glacier march holds this part fixed while it re-solves sea level from
     its own ice between substeps."""
@@ -660,7 +672,7 @@ def other_trapped_water_volume_m3(world: "World", areas_m2: np.ndarray | None = 
     return lake_liquid + lake_ice + river_water
 
 
-def trapped_water_volume_m3(world: "World") -> float:
+def trapped_water_volume_m3(world: EustasyHost) -> float:
     """Surface water currently held out of the liquid ocean, in m^3 like
     `total_water_volume_m3` -- so it can be subtracted straight from the conserved total
     budget. Contributions are read off the
@@ -693,7 +705,7 @@ def solve_sea_level(elevations: np.ndarray, areas_m2: np.ndarray, water_volume_m
     )
 
 
-def initialize_water_budget(world: "World") -> None:
+def initialize_water_budget(world: EustasyHost) -> None:
     """Snapshot the ocean water volume from the current hypsometry + current `sea_level_m` --
     called once at generation, and as the backfill for a save written before this field
     existed. Idempotent-safe: recomputing from an already-eustatic world reproduces the same
@@ -711,8 +723,12 @@ def initialize_water_budget(world: "World") -> None:
         world.reference_water_volume_m3 = world.ocean_water_volume_m3
 
 
-def invalidate_water_budget_caches(world: "World") -> None:
-    """Drop view caches after the conserved water budget changes.
+def invalidate_water_budget_caches(
+    world: EustasyHost,
+    *,
+    invalidate_view_caches: Callable[[], None] | None = None,
+) -> None:
+    """Drop climate and (via callback) caller-owned view caches after a water budget change.
 
     The hydrology cache is updated in place with the solved shoreline's connected mask by
     the caller rather than discarded, so budget queries keep the same connectivity seed.
@@ -720,11 +736,11 @@ def invalidate_water_budget_caches(world: "World") -> None:
     from . import climate
 
     climate.discard_climate(world)
-    world.node_hillshade_cache = None
-    world.land_kdtree_cache = None
+    if invalidate_view_caches is not None:
+        invalidate_view_caches()
 
 
-def _update_hydrology_ocean_mask(world: "World", old_hydro, trapped: float) -> None:
+def _update_hydrology_ocean_mask(world: EustasyHost, old_hydro, trapped: float) -> None:
     """Refresh the cached hydrology ocean/sea masks at the solved shoreline."""
     elevations, areas_m2 = hypsometry(world)
     if (
@@ -752,7 +768,7 @@ def _update_hydrology_ocean_mask(world: "World", old_hydro, trapped: float) -> N
             old_hydro.is_sea = sea_array & ~new_mask
 
 
-def reference_budget_m3(world: "World") -> float:
+def reference_budget_m3(world: EustasyHost) -> float:
     """The world's water-inventory reference volume (0 when unset or nonpositive)."""
     reference = getattr(world, "reference_water_volume_m3", None)
     if reference is None:
@@ -760,12 +776,12 @@ def reference_budget_m3(world: "World") -> float:
     return max(float(reference or 0.0), 0.0)
 
 
-def _invalidate_water_inventory_readout(world: "World") -> None:
+def _invalidate_water_inventory_readout(world: EustasyHost) -> None:
     """Drop the cached measured liquid/trapped/residual after a budget or shoreline change."""
     setattr(world, "water_inventory_readout_cache", None)
 
 
-def water_inventory_readout(world: "World") -> dict[str, float]:
+def water_inventory_readout(world: EustasyHost) -> dict[str, float]:
     """Liquid/trapped/total water volumes plus the Earth-ocean diagnostic (RFC 0025 §3).
 
     `liquid_ocean_water_volume_m3` is the measured connected-ocean capacity at the current
@@ -801,7 +817,7 @@ def water_inventory_readout(world: "World") -> dict[str, float]:
     }
 
 
-def solver_tolerance_m3(world: "World") -> float:
+def solver_tolerance_m3(world: EustasyHost) -> float:
     """The sea-level solver's volume tolerance at the world's current hypsometry."""
     if not getattr(world, "plates", None):
         return 0.0
@@ -811,7 +827,7 @@ def solver_tolerance_m3(world: "World") -> float:
     return _SOLVE_TOLERANCE_M * float(np.sum(areas_m2)) / max(len(elevations), 1)
 
 
-def snap_generation_water_budget(world: "World") -> dict[str, float] | None:
+def snap_generation_water_budget(world: EustasyHost) -> dict[str, float] | None:
     """Snap a non-default generation budget to the nearest representable shoreline capacity.
 
     Generation uses the bounded spill-gap fallback instead of failing late, but a generated
@@ -849,7 +865,7 @@ def snap_generation_water_budget(world: "World") -> dict[str, float] | None:
     }
 
 
-def validate_water_budget_representable(world: "World", budget_m3: float, *, trapped_m3: float | None = None) -> None:
+def validate_water_budget_representable(world: EustasyHost, budget_m3: float, *, trapped_m3: float | None = None) -> None:
     """Reject a budget whose liquid ocean volume falls in a basin-spill gap."""
     if budget_m3 <= 0.0:
         return
@@ -866,8 +882,9 @@ def validate_water_budget_representable(world: "World", budget_m3: float, *, tra
 
 
 def set_water_inventory_multiplier(
-    world: "World", multiplier: float, *, reject_below_trapped: bool = True,
+    world: EustasyHost, multiplier: float, *, reject_below_trapped: bool = True,
     rebuild_climate: bool = True, strict_gap: bool = True,
+    invalidate_view_caches: Callable[[], None] | None = None,
 ) -> None:
     """Set `ocean_water_volume_m3 = multiplier × reference` and re-solve sea level.
 
@@ -907,18 +924,17 @@ def set_water_inventory_multiplier(
     update_sea_level(world)
     _update_hydrology_ocean_mask(world, old_hydro, trapped)
     if rebuild_climate:
-        invalidate_water_budget_caches(world)
+        invalidate_water_budget_caches(world, invalidate_view_caches=invalidate_view_caches)
         if had_cache:
             climate.publish_climate(world, climate.rebuild_climate_cache(world, old_cache))
-    else:
+    elif invalidate_view_caches is not None:
         # The controls caller recomputes climate immediately; keep its old history for the
         # same-time lagged-rain convention instead of dropping it here.
-        world.node_hillshade_cache = None
-        world.land_kdtree_cache = None
+        invalidate_view_caches()
 
 
 @trace.traced("Balancing sea level", trace.SURFACE, user=True)
-def update_sea_level(world: "World", *, partial_fill: bool = False) -> None:
+def update_sea_level(world: EustasyHost, *, partial_fill: bool = False) -> None:
     """Re-solve `world.sea_level_m` against this step's hypsometry, holding the *total*
     surface-water budget (`world.ocean_water_volume_m3`) fixed and subtracting the part
     currently locked up in ice caps / glaciers / lakes and seas (`trapped_water_volume_m3`) so
@@ -968,7 +984,7 @@ def update_sea_level(world: "World", *, partial_fill: bool = False) -> None:
     world.sea_level_m = level
 
 
-def set_sea_level_via_water_budget(world: "World", sea_level_m: float) -> None:
+def set_sea_level_via_water_budget(world: EustasyHost, sea_level_m: float) -> None:
     """The `POST /world/controls` sea-level slider: interpret "put sea level at X" as "add or
     remove ocean water until the *current* hypsometry floats at X", then let that new *total*
     water volume (ocean at X, plus whatever's currently trapped in ice/lakes) be conserved

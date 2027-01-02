@@ -1111,6 +1111,42 @@ def test_potential_energy_ridge_push_skips_continental_divergent_nodes():
     assert np.linalg.norm(wl_force[1]) > 0.0
 
 
+def test_ridge_push_does_not_exceed_a_nodes_own_boundary_length():
+    from types import SimpleNamespace
+    from app.elevation_lines import CRUST_TYPE_OCEANIC
+
+    pts = np.array([[1.0, 0.0, 0.0]])
+    direction = np.array([[0.0, 1.0, 0.0]])
+    hc = np.array([11_000.0])
+    hm = np.array([8_000.0])
+    codes = np.array([CRUST_TYPE_OCEANIC], dtype=np.int8)
+    mask = np.array([True])
+    spacing = 0.02
+    raw_ds = spacing * lithosphere.PLANET_RADIUS_M
+    plate = SimpleNamespace(
+        crust_type="oceanic",
+        planet_radius_m=lithosphere.PLANET_RADIUS_M,
+        surface_gravity_m_s2=lithosphere.GRAVITY_M_S2,
+    )
+    inputs = torque.BoundaryForceInputs(
+        own_points=pts, own_hc=hc, own_hm=hm, own_crust_type_codes=codes,
+        dist_to_neighbor=np.array([0.01]), direction_to_neighbor=direction,
+        neighbor_is_oceanic=np.array([True]), neighbor_omega=np.zeros((1, 3)),
+        front_id=np.array([2264], dtype=np.int64),
+        front_normal=direction,
+        front_length_m=np.array([raw_ds * 3.3]),
+        front_neighbor_plate_id=np.array([139], dtype=np.int64),
+        neighbor_plate_id=np.array([139], dtype=np.int64),
+        neighbor_node_index=np.array([0], dtype=np.int64),
+        forms=_forms(ridge_push="potential_energy"),
+    )
+    force = torque.ridge_push_force_vectors_n(plate, inputs, mask, spacing)
+    expected = float(torque.ridge_push_potential_energy_n_per_m(
+        hc, hm, lithosphere.RHO_OCEANIC_CRUST, lithosphere.REFERENCE_HM_OCEANIC_M,
+    )[0]) * raw_ds
+    np.testing.assert_allclose(np.linalg.norm(force[0]), expected, rtol=1e-12)
+
+
 def test_trench_normal_slab_drag_resists_only_motion_toward_the_trench():
     # B.2 (RFC 0021): zero torque for trench-parallel motion, the isotropic torque for trench-normal motion, and the
     # same with a neighbour direction that isn't tangent to the sphere.
@@ -1447,6 +1483,36 @@ def test_blocked_contact_response_uses_front_length_and_normal():
     )
     assert not np.allclose(t_raw, t_front)
     assert not np.allclose(c_raw, c_front)
+
+
+def test_map_frame_masks_matches_dict_remap():
+    from app import collision_polarity as cp
+
+    # Duplicate key 20 tests last-index-wins; keys 5 and 99 test out-of-range misses;
+    # key 25 tests in-range miss.
+    masks = cp.PlateCollisionMasks(
+        lower=np.zeros(4, dtype=bool),
+        upper=np.zeros(4, dtype=bool),
+        front_id=np.array([1, 2, 3, 4], dtype=np.int64),
+        node_keys=np.array([30, 20, 10, 20], dtype=np.int64),
+        continental=np.ones(4, dtype=bool),
+        retreat_eligible=np.array([False, True, False, True], dtype=bool),
+        run_eligible=np.zeros(4, dtype=bool),
+        retreatable=np.zeros(4, dtype=bool),
+        override=np.zeros(4, dtype=bool),
+    )
+    current = np.array([5, 20, 25, 30, 10, 99], dtype=np.int64)
+    mapped_front, mapped_retreat = torque._map_frame_masks(current, masks)
+    np.testing.assert_array_equal(mapped_front, np.array([-1, 4, -1, 1, 3, -1], dtype=np.int64))
+    np.testing.assert_array_equal(mapped_retreat, np.array([False, True, False, False, False, False]))
+
+    same_front, same_retreat = torque._map_frame_masks(masks.node_keys, masks)
+    np.testing.assert_array_equal(same_front, masks.front_id)
+    np.testing.assert_array_equal(same_retreat, masks.retreat_eligible)
+
+    empty_front, empty_retreat = torque._map_frame_masks(np.array([], dtype=np.int64), masks)
+    assert empty_front.shape == (0,) and empty_front.dtype == np.int64
+    assert empty_retreat.shape == (0,) and empty_retreat.dtype == bool
 
 
 def test_classify_boundary_nodes_reads_front_normal_per_node():
@@ -1986,6 +2052,8 @@ def test_jam_transmits_motion_only_across_its_own_plate_pair():
         diagnostics = {}
         rates = torque.solve_plates_quasistatic(world, diagnostics=diagnostics)
         assert diagnostics["solver_converged"]
+        assert diagnostics["basal_dissipation_w"] >= 0.0
+        assert abs(diagnostics["power_balance_residual_w"]) <= 1e-6 * max(1.0, abs(diagnostics["driving_power_w"]))
         return rates[a.plate_id]
 
     still = solve(rest, rest)
@@ -1993,3 +2061,56 @@ def test_jam_transmits_motion_only_across_its_own_plate_pair():
     assert driven[2] > still[2]
     np.testing.assert_allclose(solve(rest, spin), still, atol=1e-20)
     np.testing.assert_allclose(solve(spin, spin), driven, atol=1e-20)
+
+
+def test_basal_dissipation_stats_matches_analytical_drag_heating():
+    from unittest.mock import patch
+
+    pts = np.array([[1.0, 0.0, 0.0]])
+    plate = SimpleNamespace(
+        all_points_and_elevation=lambda: (pts, np.zeros(1)),
+        planet_radius_m=lithosphere.PLANET_RADIUS_M,
+    )
+    area = np.array([1.0e11])
+    speed_m_s = 0.05 / torque.SECONDS_PER_YEAR  # 5 cm/yr
+    omega = np.array([0.0, 0.0, speed_m_s * torque.SECONDS_PER_YEAR / lithosphere.PLANET_RADIUS_M])
+    with patch.object(torque.mantle, "world_flow_at", return_value=np.zeros((1, 3))):
+        stats = torque._basal_dissipation_stats(plate, SimpleNamespace(), omega, area)
+    expected_flux = (torque.ASTHENOSPHERE_VISCOSITY_PA_S / torque.SHEAR_ZONE_THICKNESS_M) * speed_m_s**2
+    np.testing.assert_allclose(stats["mean_basal_flux_w_m2"], expected_flux, rtol=1e-12)
+    np.testing.assert_allclose(stats["peak_basal_flux_w_m2"], expected_flux, rtol=1e-12)
+    np.testing.assert_allclose(stats["basal_dissipation_w"], expected_flux * area[0], rtol=1e-12)
+
+
+def test_solve_power_audit_closes_torque_work_identity():
+    plates = [SimpleNamespace(plate_id=1), SimpleNamespace(plate_id=2)]
+    omega_flat = np.array([1.0e-8, -2.0e-8, 0.5e-8, -1.0e-8, 1.5e-8, 0.2e-8])
+    driving_terms_by_id = {
+        1: {
+            "slab_pull_nm": np.array([1.0e24, 0.0, 0.0]),
+            "ridge_push_nm": np.array([2.0e24, -1.0e24, 0.0]),
+            "basal_flow_nm": np.array([0.5e24, 0.5e24, 0.2e24]),
+        },
+        2: {
+            "slab_pull_nm": np.array([0.0, 3.0e24, 0.0]),
+            "ridge_push_nm": np.array([-1.0e24, 0.0, 0.4e24]),
+            "basal_flow_nm": np.array([0.1e24, -0.2e24, 0.3e24]),
+        },
+    }
+    driving = np.concatenate([
+        sum(driving_terms_by_id[p.plate_id].values()) for p in plates
+    ])
+    drag = np.diag([1e32, 2e32, 3e32, 1.5e32, 2.5e32, 3.5e32])
+    contact_torque = np.array([[1e12], [0.0], [0.0], [-1e12], [0.0], [0.0]])
+    contact_force = np.array([1e12])
+    residual = drag @ omega_flat - driving - contact_torque @ contact_force
+
+    audit = torque._solve_power_audit(
+        plates, omega_flat, driving, driving_terms_by_id, drag, contact_torque, contact_force, residual
+    )
+    np.testing.assert_allclose(
+        audit["slab_pull_power_w"] + audit["ridge_push_power_w"] + audit["basal_flow_power_w"],
+        audit["driving_power_w"],
+        rtol=1e-12,
+    )
+    assert audit["power_balance_residual_w"] == pytest.approx(0.0, abs=1e-6 * max(1.0, abs(audit["driving_power_w"])))

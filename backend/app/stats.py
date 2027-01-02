@@ -110,7 +110,9 @@ there, since nothing is reported; `land_fraction_node` and the node-derived metr
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import Any, Protocol
 
 import numpy as np
 
@@ -118,7 +120,17 @@ from . import cratons, crust_transfer, lithosphere, mantle, orogeny, planet
 from . import plates as plates_mod
 from .hydroclimate import biomes, climate, hydrology
 from .elevation_lines import line_spacing_rad
-from .world import World
+class StatsHost(Protocol):
+    """Minimum host surface read by aggregate world statistics."""
+
+    elapsed_years: float
+    hydrology_cache: Any
+    hydrology_cache_step: int
+    node_density: float
+    plates: Sequence[Any]
+    plume_heads_emplaced: int
+    sea_level_m: float
+    steps_taken: int
 
 
 @dataclass(frozen=True)
@@ -209,13 +221,13 @@ def _reconcile_land_ocean(fields: "climate.ClimateFields", sea_level_m: float) -
     return is_ocean, ~is_ocean
 
 
-def _node_overlap(world: World) -> dict[int, dict]:
+def _node_overlap(world: StatsHost) -> dict[int, dict]:
     from .plates import compute_node_overlap
 
     return compute_node_overlap(world.plates)
 
 
-def overlap_area_weights(world: World, overlap: dict[int, dict] | None = None) -> dict[int, np.ndarray]:
+def overlap_area_weights(world: StatsHost, overlap: dict[int, dict] | None = None) -> dict[int, np.ndarray]:
     """Per plate (keyed by plate_id, plates with nodes only), each node's share of its own
     ground: 1 / (number of plates on that spot), from `plates.compute_node_overlap`'s
     `cover_count`. Multiplying `Plate.accounting_areas_m2` by this counts overlapped ground
@@ -233,7 +245,7 @@ def _continental_overlap_weights(overlap: dict[int, dict]) -> dict[int, np.ndarr
     return {plate_id: 1.0 / (1.0 + info["continental_cover_count"]) for plate_id, info in overlap.items()}
 
 
-def _overlap_once_totals(world: World) -> dict[str, float]:
+def _overlap_once_totals(world: StatsHost) -> dict[str, float]:
     """The overlap-aware sums described in this module's own docstring."""
     spacing_rad = line_spacing_rad(world.node_density)
     overlap = _node_overlap(world)
@@ -262,7 +274,7 @@ def _overlap_once_totals(world: World) -> dict[str, float]:
     }
 
 
-def _total_land_area_and_continental_volume(world: World) -> tuple[float, float, int]:
+def _total_land_area_and_continental_volume(world: StatsHost) -> tuple[float, float, int]:
     """(total land area m^2, total continental crustal volume m^3, total land node count)
     straight off `world.plates` -- see this module's own docstring for why these are computed
     here rather than off the climate grid `compute_stats` otherwise uses throughout.
@@ -288,7 +300,7 @@ def _total_land_area_and_continental_volume(world: World) -> tuple[float, float,
     return land_area, continental_volume, land_nodes
 
 
-def land_area_km2(world: World) -> float:
+def land_area_km2(world: StatsHost) -> float:
     """Total land area in km^2 at the world's current sea level: the number `compute_stats` reports
     as `total_land_area_km2`, without the climate and ledger work around it (#1229)."""
     return _total_land_area_and_continental_volume(world)[0] / 1.0e6
@@ -329,7 +341,7 @@ def _unavailable_grid_stats() -> dict:
     }
 
 
-def _grid_stats(world: World) -> dict:
+def _grid_stats(world: StatsHost) -> dict:
     """The metrics that read the climate grid (land/ocean fractions, elevation, temperature,
     precipitation and biome statistics). A world with `simulate_climate_biomes` off doesn't
     step its climate, so any cached grid describes an earlier plate geometry (and a fresh one
@@ -400,8 +412,9 @@ def _grid_stats(world: World) -> dict:
     }
 
 
-def compute_stats(world: World) -> dict:
+def compute_stats(world: StatsHost) -> dict:
     from . import continental_ledger
+    from .hydroclimate import mobile_cover
 
     hc = np.concatenate([p.collect("crustal_thickness_m") for p in world.plates]) if world.plates else np.empty(0)
     hm = np.concatenate([p.collect("mantle_lithosphere_thickness_m") for p in world.plates]) if world.plates else np.empty(0)
@@ -419,6 +432,7 @@ def compute_stats(world: World) -> dict:
 
     return {
         "continental_material_ledger": continental_ledger.inventories(world),
+        "mobile_cover_ledger": mobile_cover.inventories(world),
         "orogenic_relief_budget": dict(orogeny.ensure_budget(world)),
         "suture_crust_transfer": crust_transfer.summary(world),
         "crust_state_area_m2": orogeny.crust_state_areas_m2(world),
@@ -466,7 +480,7 @@ def compute_stats(world: World) -> dict:
     }
 
 
-def _plume_stats(world: World) -> dict:
+def _plume_stats(world: StatsHost) -> dict:
     """Plume keys for `compute_stats` (RFC 0007, #583)."""
     from . import plumes, terranes
 

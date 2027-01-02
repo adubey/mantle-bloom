@@ -81,6 +81,14 @@ _FACE_AXES = np.array(
 _FACE_NORMALS = _FACE_AXES[:, 0].astype(float)
 _FACE_U = _FACE_AXES[:, 1].astype(float)
 _FACE_V = _FACE_AXES[:, 2].astype(float)
+# Axis/sign -> face index and per-face component gathers, inverting _FACE_AXES without
+# materializing (N, 3) basis arrays or running einsum inside locate_cells.
+_FACE_LOOKUP = np.array([[2, 0], [3, 1], [5, 4]], dtype=np.int64)
+_FACE_NORMAL_SIGN = _FACE_AXES[:, 0].sum(axis=1).astype(float)
+_FACE_U_AXIS = np.argmax(np.abs(_FACE_AXES[:, 1]), axis=1)
+_FACE_U_SIGN = _FACE_AXES[:, 1].sum(axis=1).astype(float)
+_FACE_V_AXIS = np.argmax(np.abs(_FACE_AXES[:, 2]), axis=1)
+_FACE_V_SIGN = _FACE_AXES[:, 2].sum(axis=1).astype(float)
 
 # Key layout: face (3 bits) | level (8 bits) | j (24 bits) | i (24 bits). Row-major within
 # a face, so sorting keys orders nodes face by face, row by row, column by column.
@@ -148,14 +156,14 @@ def lattice_points(face: np.ndarray, a: np.ndarray, b: np.ndarray, n: int) -> np
 def locate_cells(local_xyz: np.ndarray, n: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """(face, i, j) of the level-0 cell containing each local unit vector."""
     local_xyz = np.asarray(local_xyz, dtype=float).reshape(-1, 3)
+    rows = np.arange(len(local_xyz))
     axis = np.argmax(np.abs(local_xyz), axis=1)
-    positive = local_xyz[np.arange(len(local_xyz)), axis] > 0.0
-    # Axis/sign -> face index, inverting _FACE_AXES' normals.
-    face_lookup = np.array([[2, 0], [3, 1], [5, 4]])
-    face = face_lookup[axis, positive.astype(np.int64)]
-    depth = np.einsum("ij,ij->i", local_xyz, _FACE_NORMALS[face])
-    alpha = np.arctan(np.einsum("ij,ij->i", local_xyz, _FACE_U[face]) / depth)
-    beta = np.arctan(np.einsum("ij,ij->i", local_xyz, _FACE_V[face]) / depth)
+    primary = local_xyz[rows, axis]
+    positive = primary > 0.0
+    face = _FACE_LOOKUP[axis, positive.astype(np.int64)]
+    depth = primary * _FACE_NORMAL_SIGN[face]
+    alpha = np.arctan(local_xyz[rows, _FACE_U_AXIS[face]] * _FACE_U_SIGN[face] / depth)
+    beta = np.arctan(local_xyz[rows, _FACE_V_AXIS[face]] * _FACE_V_SIGN[face] / depth)
     step = (np.pi / 2.0) / n
     i = np.clip(np.floor((alpha + np.pi / 4.0) / step).astype(np.int64), 0, n - 1)
     j = np.clip(np.floor((beta + np.pi / 4.0) / step).astype(np.int64), 0, n - 1)

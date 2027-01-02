@@ -33,7 +33,7 @@ onto that plate's lattice by exact area:
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 from scipy.spatial import cKDTree
@@ -46,7 +46,6 @@ from .surface_fields import CRATON_UNFORMED_YEARS, SURFACE_FIELDS, RemapClass, m
 
 if TYPE_CHECKING:
     from .sparse_quad_patch import PlateWithSparseQuadPatch
-    from .world import World
 
 # Sub-cells per absorbed-cell side for the frame remap. Conservation doesn't depend on it
 # (the sub-cell areas sum to each cell's exact area whatever the count); it sets how finely
@@ -74,7 +73,7 @@ def merge(
     absorb: "PlateWithSparseQuadPatch",
     other_points_xyz: np.ndarray,
     other_plates: Sequence["PlateWithSparseQuadPatch"] = (),
-    world: "World | None" = None,
+    world: Any = None,
 ) -> None:
     """Fuse `absorb` into `keep` in place: `keep`'s frame, cells, and cell IDs survive, and
     `absorb`'s territory and fields are remapped onto `keep`'s lattice by exact area (see the

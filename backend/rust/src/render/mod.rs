@@ -19,7 +19,7 @@ use crate::render::biomes::{
     bilinear_sample_climate, biome_relative_shade_factor, biome_relative_shade_factor_i64,
     grid_cell_indices_scalar, grid_continentality_dist, sea_ice_annual_balance_scalar,
     seasonal_fraction_above_scalar, seasonal_temp_amplitude, smooth_biome_field_blend_core,
-    soft_sea_ice_weight_scalar, BIOME_COLORS, BIOME_SHADE_AMPLITUDE, COMBINED_LAKE_ID_CODE,
+    soft_sea_ice_weight_scalar, SeaIceRowParams, BIOME_COLORS, BIOME_SHADE_AMPLITUDE, COMBINED_LAKE_ID_CODE,
     COMBINED_SEA_ID_CODE, CONTINENTALITY_SATURATION_RAD, COOLING_DAYS, OCEAN_HEAT_FLUX_W_M2,
     PERENNIAL_COVER_HIGH, PERENNIAL_COVER_LOW, POLAR_SEA_ICE_FRACTION, SEAWATER_FREEZING_C,
     SHELF_RANGE_RAD,
@@ -946,6 +946,30 @@ pub fn render_biome_or_combined(
                 sea_ice_weight: f64,
             }
 
+            let lon_deg_cols: Vec<f64> = (0..grid_w)
+                .map(|c| -180.0 + (c as f64 + 0.5) * (360.0 / grid_w as f64))
+                .collect();
+            let lon_cos_sin: Vec<(f64, f64)> = lon_deg_cols
+                .iter()
+                .map(|&lon_d| {
+                    let lon_r = lon_d.to_radians();
+                    (lon_r.cos(), lon_r.sin())
+                })
+                .collect();
+
+            let clim_row_step = 180.0 / clim_h as f64;
+            let clim_col_step = 360.0 / clim_w as f64;
+            let col_bilinear: Vec<(usize, usize, f64)> = lon_deg_cols
+                .iter()
+                .map(|&lon_d| {
+                    let lon_norm = (lon_d + 180.0).rem_euclid(360.0) - 180.0;
+                    let col_f = (lon_norm + 180.0) / clim_col_step - 0.5;
+                    let col0 = (col_f.floor() as isize).rem_euclid(clim_w as isize) as usize;
+                    let col1 = (col0 + 1) % clim_w;
+                    (col0, col1, col_f - col_f.floor())
+                })
+                .collect();
+
             let sampled_rows: Vec<Vec<SampledCell>> = (0..grid_h)
                 .into_par_iter()
                 .map(|r| {
@@ -953,12 +977,38 @@ pub fn render_biome_or_combined(
                     let lat_r = lat_d.to_radians();
                     let sin_lat = lat_r.sin();
                     let cos_lat = lat_r.cos();
+                    let row_f = ((90.0 - lat_d) / clim_row_step - 0.5).clamp(0.0, (clim_h - 1) as f64);
+                    let row0 = row_f.floor() as usize;
+                    let row1 = (row0 + 1).min(clim_h - 1);
+                    let row_t = row_f - row0 as f64;
+                    let row0_off = row0 * clim_w;
+                    let row1_off = row1 * clim_w;
+                    let sea_ice_row = if smooth_sea_ice {
+                        Some(SeaIceRowParams::new(
+                            lat_d,
+                            axial_tilt_deg,
+                            radiative_factor,
+                            pressure_factor,
+                            year_factor_ocean,
+                            ice_contrast,
+                            year_length_earth_years,
+                            ice_age_depression_c,
+                        ))
+                    } else {
+                        None
+                    };
+                    let mut prev_idx: Option<usize> = None;
+                    let mut prev_hidx: Option<usize> = None;
                     let mut row = Vec::with_capacity(grid_w);
                     for c in 0..grid_w {
-                        let lon_d = -180.0 + (c as f64 + 0.5) * (360.0 / grid_w as f64);
-                        let lon_r = lon_d.to_radians();
-                        let xyz = [cos_lat * lon_r.cos(), cos_lat * lon_r.sin(), sin_lat];
-                        let idx = tree.query_nearest(xyz);
+                        let lon_d = lon_deg_cols[c];
+                        let (cos_lon, sin_lon) = lon_cos_sin[c];
+                        let xyz = [cos_lat * cos_lon, cos_lat * sin_lon, sin_lat];
+                        let idx = match prev_idx {
+                            Some(pi) => tree.query_nearest_with_hint(xyz, pts_v[pi], pi),
+                            None => tree.query_nearest(xyz),
+                        };
+                        prev_idx = Some(idx);
                         let bed_m = elev_v[idx];
                         let l_depth = lake_v[idx];
                         let l_cap = lake_ice_v[idx];
@@ -968,7 +1018,13 @@ pub fn render_biome_or_combined(
                         let hidx = if hydro_points_same {
                             idx
                         } else if let Some(ht) = hydro_tree.as_ref() {
-                            ht.query_nearest(xyz)
+                            let hpts = hpts_v.as_ref().unwrap();
+                            let hi = match prev_hidx {
+                                Some(phi) => ht.query_nearest_with_hint(xyz, hpts[phi], phi),
+                                None => ht.query_nearest(xyz),
+                            };
+                            prev_hidx = Some(hi);
+                            hi
                         } else {
                             idx
                         };
@@ -977,10 +1033,19 @@ pub fn render_biome_or_combined(
                             .map_or(bed_m <= sea_level_m, |ho| ho[hidx]);
                         let is_sea = hsea_v.as_ref().map_or(false, |hs_arr| hs_arr[hidx]);
 
-                        let air_t = bilinear_sample_climate(&c_air, clim_h, clim_w, lat_d, lon_d);
-                        let ocean_t = bilinear_sample_climate(&c_sst, clim_h, clim_w, lat_d, lon_d);
-                        let precip_mm =
-                            bilinear_sample_climate(&c_pre, clim_h, clim_w, lat_d, lon_d);
+                        let (col0, col1, col_t) = col_bilinear[c];
+                        let inv_ct = 1.0 - col_t;
+                        let inv_rt = 1.0 - row_t;
+                        let i00 = row0_off + col0;
+                        let i01 = row0_off + col1;
+                        let i10 = row1_off + col0;
+                        let i11 = row1_off + col1;
+                        let air_t = (c_air[i00] * inv_ct + c_air[i01] * col_t) * inv_rt
+                            + (c_air[i10] * inv_ct + c_air[i11] * col_t) * row_t;
+                        let ocean_t = (c_sst[i00] * inv_ct + c_sst[i01] * col_t) * inv_rt
+                            + (c_sst[i10] * inv_ct + c_sst[i11] * col_t) * row_t;
+                        let precip_mm = (c_pre[i00] * inv_ct + c_pre[i01] * col_t) * inv_rt
+                            + (c_pre[i10] * inv_ct + c_pre[i11] * col_t) * row_t;
 
                         let (crow, ccol) = grid_cell_indices_scalar(lat_d, lon_d, clim_h, clim_w);
                         let cflat = crow * clim_w + ccol;
@@ -1006,19 +1071,17 @@ pub fn render_biome_or_combined(
                         let lake_frozen = lake_frozen_raw && !is_ocean;
 
                         let ocean_water = is_ocean && g_depth == 0.0;
-                        let sea_cell = if smooth_sea_ice {
-                            sea_ice_annual_balance_scalar(
-                                ocean_t,
-                                lat_d,
-                                axial_tilt_deg,
-                                radiative_factor,
-                                pressure_factor,
-                                year_factor_ocean,
-                                ice_contrast,
-                                year_length_earth_years,
-                                ice_age_depression_c,
-                                ocean_water,
-                            )
+                        let sea_cell = if let Some(sr) = sea_ice_row {
+                            if ocean_water {
+                                sr.evaluate_ocean(ocean_t)
+                            } else {
+                                biomes::SeaIceCell {
+                                    temperature_c: 0.0,
+                                    perennial: false,
+                                    fraction: 0.0,
+                                    perennial_cover: 0.0,
+                                }
+                            }
                         } else {
                             let cg = coarse_sea_ice.as_ref().unwrap()[cflat];
                             biomes::SeaIceCell {

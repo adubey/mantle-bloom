@@ -31,7 +31,8 @@ Booking is complete: every quad topology change books what it removes."""
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from collections.abc import Sequence
+from typing import TYPE_CHECKING, Any, Protocol
 
 import numpy as np
 
@@ -39,7 +40,14 @@ from ..elevation_lines import line_spacing_rad
 
 if TYPE_CHECKING:
     from ..plates import Plate
-    from ..world import World
+
+
+class MobileCoverHost(Protocol):
+    """Minimum host surface read/updated by mobile-cover accounting."""
+
+    node_density: float
+    plates: Sequence[Any]
+    mobile_cover_ledger: dict[str, float]
 
 FIELDS = ("mobile_cover_m", "mobile_cover_continental_m")
 # Erupted lava seals the cover under it, but a cell-mean addition is not a uniform sheet: the
@@ -85,12 +93,12 @@ def strip_cover(cover_m: np.ndarray, capacity_m: np.ndarray) -> tuple[np.ndarray
     return entrained, detached
 
 
-def surface_volume_m3(world: "World") -> float:
+def surface_volume_m3(world: MobileCoverHost) -> float:
     spacing = line_spacing_rad(world.node_density)
     return sum(float(np.dot(p.collect("mobile_cover_m"), p.accounting_areas_m2(spacing))) for p in world.plates)
 
 
-def ensure_ledger(world: "World") -> dict[str, float]:
+def ensure_ledger(world: MobileCoverHost) -> dict[str, float]:
     """Backfill the accounts; the first time, seed ``initial_m3`` with whatever cover the
     world already holds (none, on any world from before the cover existed)."""
     ledger = getattr(world, "mobile_cover_ledger", None)
@@ -103,7 +111,7 @@ def ensure_ledger(world: "World") -> dict[str, float]:
     return ledger
 
 
-def record(world: "World | None", account: str, volume_m3: float) -> None:
+def record(world: MobileCoverHost | None, account: str, volume_m3: float) -> None:
     """Book `volume_m3` into one account. Only the SIGNED accounts may be negative."""
     if world is None:
         return
@@ -115,13 +123,24 @@ def record(world: "World | None", account: str, volume_m3: float) -> None:
     ensure_ledger(world)[account] += volume_m3
 
 
-def balance_error_m3(world: "World") -> float:
+def balance_error_m3(world: MobileCoverHost) -> float:
     ledger = ensure_ledger(world)
     expected = sum(ledger[key] for key in SOURCES) - sum(ledger[key] for key in SINKS)
     return surface_volume_m3(world) - expected
 
 
-def book_removed(world: "World | None", plate: "Plate", mask: np.ndarray, account: str) -> None:
+def inventories(world: MobileCoverHost) -> dict[str, float]:
+    """Return persisted mobile-cover accounts alongside live volume and balance error."""
+    ledger = ensure_ledger(world)
+    surface = surface_volume_m3(world)
+    expected = sum(ledger[key] for key in SOURCES) - sum(ledger[key] for key in SINKS)
+    result = dict(ledger)
+    result["surface_m3"] = surface
+    result["balance_error_m3"] = surface - expected
+    return result
+
+
+def book_removed(world: MobileCoverHost | None, plate: "Plate", mask: np.ndarray, account: str) -> None:
     """Book the cover on the `mask` cells, which the caller is about to remove."""
     if world is None or not np.any(mask):
         return
@@ -129,7 +148,7 @@ def book_removed(world: "World | None", plate: "Plate", mask: np.ndarray, accoun
     record(world, account, float(np.dot(plate.collect("mobile_cover_m")[mask], areas[mask])))
 
 
-def thin_with_column(world: "World | None", plate: "Plate", hc_before: np.ndarray, account: str) -> None:
+def thin_with_column(world: MobileCoverHost | None, plate: "Plate", hc_before: np.ndarray, account: str) -> None:
     """After a whole-column thinning that kept node order (a failed rift), thin each node's
     cover by its Hc ratio, as `cratons.thin_with_column` does the craton, and book the loss
     to `account`. Thickening leaves it unchanged."""
@@ -141,7 +160,7 @@ def thin_with_column(world: "World | None", plate: "Plate", hc_before: np.ndarra
     end(world, plate, 1.0 - ratio, account)
 
 
-def end(world: "World | None", plate: "Plate", fraction: np.ndarray, account: str) -> None:
+def end(world: MobileCoverHost | None, plate: "Plate", fraction: np.ndarray, account: str) -> None:
     """Book and clear `fraction` (per cell, in [0, 1]; a mask ends all of it) of each cell's
     cover, which stays in its column: it is buried, consolidated or reset into the substrate
     under it. Hc is unchanged."""

@@ -422,3 +422,17 @@ def test_silt_depth_never_outlives_the_cover_holding_it():
     for _ in range(2):
         erosion.apply_erosion(world, years=5_000_000)
         assert np.all(_field(world, "silt_depth") <= _field(world, "mobile_cover_m"))
+
+
+def test_mobile_cover_inventories_accept_minimal_host_without_world():
+    from types import SimpleNamespace
+
+    plate = _plate(0, _block((0, 2), (0, 1)), crust_type="continental", cover=5.0)
+    host = SimpleNamespace(node_density=DENSITY, plates=[plate], mobile_cover_ledger={})
+
+    inv = mobile_cover.inventories(host)
+
+    expected_surface = float(np.dot(plate.collect("mobile_cover_m"), plate.accounting_areas_m2(SPACING)))
+    assert inv["initial_m3"] == pytest.approx(expected_surface)
+    assert inv["surface_m3"] == pytest.approx(expected_surface)
+    assert inv["balance_error_m3"] == pytest.approx(0.0)

@@ -62,7 +62,18 @@ close a gap an earlier draft's review caught:
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from collections.abc import Sequence
+from typing import Any, Protocol
+
+
+class MagmaTransportHost(Protocol):
+    """Minimum host surface read/updated by magma parcel transport."""
+
+    node_density: float
+    pending_magma_parcels: Any
+    plates: Sequence[Any]
+
+    def log_event(self, message: str) -> None: ...
 
 import numpy as np
 
@@ -80,8 +91,6 @@ from ._native import require_rust
 _rust = require_rust("magma_allocate_rs", "magma_destination_pairs_rs")
 
 
-if TYPE_CHECKING:
-    from .world import World
 
 # Cadence: a whole-sphere lattice/tree pass, cheap but not free -- same reasoning and same
 # cadence as gaps.GAP_FILL_INTERVAL_STEPS, which world.step_world calls it alongside.
@@ -144,7 +153,7 @@ class _ContinentalNodeIndex:
         return len(self.xyz)
 
 
-def _build_continental_node_index(world: "World") -> _ContinentalNodeIndex:
+def _build_continental_node_index(world: MagmaTransportHost) -> _ContinentalNodeIndex:
     """Build a surface-order-addressable index, pre-filtered to continental nodes (this
     pass's destinations are never oceanic -- an oceanic destination is just ordinary seafloor
     volcanism, not the land-fraction fix this exists for)."""
@@ -237,7 +246,7 @@ def _allocate_magma(
 
 
 @trace.traced("Moving magma", trace.PLATES, user=True)
-def run_magma_transport(world: "World", banked_myr: float) -> list[str]:
+def run_magma_transport(world: MagmaTransportHost, banked_myr: float) -> list[str]:
     """Resolve every banked `world.pending_magma_parcels` entry against the current whole-sphere
     continental-node set, apply one global per-destination-node rate cap, scatter-write the
     realized deposits, and update `world.pending_magma_parcels` in place (partial placements
@@ -303,7 +312,7 @@ def run_magma_transport(world: "World", banked_myr: float) -> list[str]:
 
 
 def _scatter_write_deposits(
-    world: "World", dest_index: _ContinentalNodeIndex, deposit_mask: np.ndarray, realized_at_dest: np.ndarray
+    world: MagmaTransportHost, dest_index: _ContinentalNodeIndex, deposit_mask: np.ndarray, realized_at_dest: np.ndarray
 ) -> None:
     """Group deposits by plate and write through the representation-neutral surface API.
 
