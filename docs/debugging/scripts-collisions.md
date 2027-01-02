@@ -20,6 +20,11 @@ changes slab settings in memory. [`fit_earth_flow.py`](../../bin/debug/fit_earth
 calibrates the stored convection centres and checks a separate save on reload.
 See [inputs, commands and limits](../../analysis/issue1191/plates.md#reproduce).
 
+[`pangaea_motion.py`](../../bin/debug/pangaea_motion.py) steps the premade Pangaea
+map with three choices of background mantle flow. [`pangaea_figure.py`](../../bin/debug/pangaea_figure.py)
+checks the sampled masks and plots land overlap with modern Earth. See
+[run instructions](../../analysis/issue1191/pangaea.md#reproduce).
+
 ## Contacts and collisions
 
 ### `probe_craton_contacts.py`

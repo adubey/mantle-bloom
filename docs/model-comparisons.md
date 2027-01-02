@@ -132,13 +132,39 @@ a separate active source.
 
 ## Could Pangaea split into today's continents?
 
-The [Pangaea preset](../backend/app/real_plates.py) moves modern outlines on a
-flat map. India starts attached to Eurasia, and the preset leaves out the
-ancient ocean plates. Its starting flow uses approximate directions. Even a
-well-placed Atlantic rift cannot recreate India's journey from that starting
-point.
+**The closest sampled map came after 40 million years.** With the preset’s
+built-in mantle flow switched on, land overlap with today’s Earth rose from
+17.9% to 26.0%. By 200 million years all three runs were farther from
+modern geography than the starting map.
 
-There are two useful experiments.
+We ran the same seed 6 world with its generated slabs and three choices
+of background flow. Every 10 million years we checked 100,000 locations.
+Overlap measures the area where both maps show land divided by the area
+where either map shows land. Matching ocean earns no credit.
+
+| Background mantle flow | Best overlap | Time to best sample | Overlap at 200 million years |
+|---|---:|---:|---:|
+| Off, as in the preset | 22.9% | 40 million years | 14.7% |
+| Built-in flow switched on | **26.0%** | 40 million years | 11.6% |
+| Fitted once to 15 modern destinations | 19.6% | 60 million years | 11.6% |
+
+At the closest match, the northern Atlantic markers were 6,569 km apart,
+close to their modern separation of 6,412 km. The southern pair stayed
+just 861 km apart against a modern 6,342 km. The northern match alone
+would give a misleading picture of breakup.
+
+![Starting land and three outcomes after 200 million years. Teal shows shared land. Most of Eurasia and Africa is missing from all three outcomes.](data/pangaea.png)
+
+The [experiment and measurements](../analysis/issue1191/pangaea.md) use
+coarse plates, one-million-year steps and no climate updates. The
+[Pangaea preset](../backend/app/real_plates.py) rearranges modern outlines
+on a flat map. It leaves India at its modern coordinates and omits ancient
+ocean plates. Even before stepping, most of the Eurasian interior is
+underwater. These results describe this preset and its generated slabs.
+They leave open what a dated starting map with reconstructed slabs and
+rifts could do.
+
+### What would a dated reconstruction add?
 
 * **Show Earth's history.** Use the rotations and changing plate boundaries
   from a dated reconstruction at each time. The reconstruction supplies the

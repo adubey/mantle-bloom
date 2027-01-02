@@ -108,3 +108,40 @@ def test_flow_save_requires_improving_speed_direction_and_vector_error():
     assert improves(base, candidate)
     for key, value in base.items():
         assert not improves(base, {**candidate, key: value})
+
+
+def test_pangaea_land_overlap_penalizes_false_land_and_ignores_common_ocean():
+    from pangaea_motion import score_land
+
+    land = np.array([True, False, True, False, False])
+    earth = np.array([False, True, True, False, False])
+    assert score_land(land, earth) == dict(iou=1/3, recall=0.5, land_share=0.4)
+
+
+def test_pangaea_target_uses_short_arc_across_dateline_and_zero_for_stationary_site():
+    from app.geometry import latlon_to_xyz
+    from pangaea_motion import desired_velocity
+
+    start = latlon_to_xyz(np.zeros(2), np.radians([179, 0]))
+    end = latlon_to_xyz(np.zeros(2), np.radians([-179, 0]))
+    velocity = desired_velocity(start, end)
+    assert velocity[0, 1] < 0
+    assert np.linalg.norm(velocity[0]) == pytest.approx(6371 * np.radians(2) / 2000)
+    np.testing.assert_allclose(velocity[1], 0, atol=1e-12)
+
+
+def test_pangaea_tracers_follow_the_pre_step_plate_through_retirement(monkeypatch):
+    import pangaea_motion
+
+    frame = np.array([[0., -1, 0], [1, 0, 0], [0, 0, 1]])
+    carrier = SimpleNamespace(plate_id=7, frame=frame)
+    world = SimpleNamespace(plates=[carrier])
+
+    def advance_and_remove(world, years):
+        assert years == 1e6
+        carrier.frame = frame @ carrier.frame
+        world.plates.clear()
+
+    monkeypatch.setattr(pangaea_motion, "ownership", lambda *_: [7])
+    monkeypatch.setattr(pangaea_motion, "step_world", advance_and_remove)
+    np.testing.assert_allclose(pangaea_motion.advance(world, np.array([[1, 0, 0]])), [[0, 1, 0]])
