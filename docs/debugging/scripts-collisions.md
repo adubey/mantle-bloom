@@ -51,6 +51,8 @@ runs or resumes the search and can replay the winner from saved weights.
 [`pangaea_score.py`](../../bin/debug/pangaea_score.py) measures motion, land
 and boundaries. [`pangaea_beam_report.py`](../../bin/debug/pangaea_beam_report.py)
 checks the winning checkpoints against the recorded scores and draws the maps.
+Both default to 50 Myr. Add `--through 200` to the search and report
+commands for the [continuation to the present](../../analysis/issue1191/beam200.md#reproduce).
 
 ## Contacts and collisions
 

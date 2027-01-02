@@ -1,4 +1,4 @@
-"""Export 1-degree GPlates plate IDs for the first 50 Myr (#1191).
+"""Export 1-degree GPlates plate IDs from Pangaea through today (#1191).
 
     .venv-plates/bin/python bin/debug/pangaea_boundaries.py "$DATA/Merdith.zip" "$OUT"
 
@@ -28,7 +28,7 @@ def extract(archive, out):
 
         rotations = pg.RotationModel(sources("Rotations/"))
         features = sources("Topologies/")
-        for age in range(200, 149, -10):
+        for age in range(200, -1, -10):
             snapshot = pg.TopologicalSnapshot(features, rotations, age)
             locations = snapshot.get_point_locations(points, resolve_topology_types=pg.ResolveTopologyType.boundary)
             # A small gap at 160 Ma should create no artificial plate edge.
