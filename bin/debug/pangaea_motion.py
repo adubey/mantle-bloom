@@ -169,13 +169,14 @@ def trajectory(arm, folder, world, markers, end, start, extra):
     points = fibonacci(100000)
     earth = real_plates.load_real_land_mask()
     target = earth[worldsketch.grid_rowcol(points, *earth.shape)]
-    rows = []
     output = dict(arm=arm, seed=world.seed, centers=len(world.mantle_centers),
                   slab_slices=len(world.slab_ribbons), target_share=float(target.mean()),
                   north_target_km=round(float(distance(*end[:2]))), south_target_km=round(float(distance(*end[2:4]))),
-                  rows=rows)
+                  rows=[])
     output.update(extra)
-    for step in range(201):
+    rows = output["rows"]
+    first = rows[-1]["myr"] + 1 if rows else 0
+    for step in range(first, 201):
         if step:
             markers = advance(world, markers)
         if step % 10 == 0:
@@ -187,7 +188,9 @@ def trajectory(arm, folder, world, markers, end, start, extra):
             if arm in ("reconstructed", "atlantic") or step % 50 == 0 or (arm == "stored" and step == 40):
                 save(world, folder)
             output["seconds"] = round(time.monotonic() - start, 1)
-            (folder / "scores.json").write_text(json.dumps(output, indent=2, allow_nan=False) + "\n")
+            temp = folder / "scores.json.tmp"
+            temp.write_text(json.dumps(output, indent=2, allow_nan=False) + "\n")
+            temp.replace(folder / "scores.json")
             print(arm, output["seconds"], row, flush=True)
 
 

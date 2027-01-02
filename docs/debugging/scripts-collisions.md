@@ -27,6 +27,15 @@ checks the sampled masks and plots land overlap with modern Earth. See
 [the reconstruction run](../../analysis/issue1191/pangaea200.md#reproduce)
 and [the earlier sketch runs](../../analysis/issue1191/pangaea.md#reproduce).
 
+For the [Atlantic calibration](../../analysis/issue1191/atlantic.md#reproduce),
+[`atlantic_extract.py`](../../bin/debug/atlantic_extract.py) projects the 145 Ma
+margin onto the older geography. [`atlantic_flow.py`](../../bin/debug/atlantic_flow.py)
+fits one static field and runs the weakened starting world.
+[`atlantic_figure.py`](../../bin/debug/atlantic_figure.py) checks both trajectories
+and plots the land maps and landmark separations.
+[`atlantic_sections.py`](../../bin/debug/atlantic_sections.py) reloads each
+checkpoint and measures the submerged oceanic crust between each pair.
+
 ## Contacts and collisions
 
 ### ETOPO Earth v3

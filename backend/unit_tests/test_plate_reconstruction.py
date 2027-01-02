@@ -145,3 +145,68 @@ def test_pangaea_tracers_follow_the_pre_step_plate_through_retirement(monkeypatc
     monkeypatch.setattr(pangaea_motion, "ownership", lambda *_: [7])
     monkeypatch.setattr(pangaea_motion, "step_world", advance_and_remove)
     np.testing.assert_allclose(pangaea_motion.advance(world, np.array([[1, 0, 0]])), [[0, 1, 0]])
+
+
+def test_atlantic_opening_rate_rejects_common_rotation():
+    from atlantic_flow import spacing_rates
+
+    x, y, z = np.eye(3)
+    points = np.array([x, y, x, z])
+    spin = np.cross([1., 2., 3.], points)
+    motion = np.array([-y, -2*x, z, x])
+    np.testing.assert_allclose(spacing_rates(points, spin + motion), [3., -2.])
+
+
+def test_south_atlantic_inheritance_preserves_stronger_damage_and_skips_ocean(monkeypatch):
+    from app.elevation_lines import CRUST_TYPE_CONTINENTAL, CRUST_TYPE_OCEANIC
+    from atlantic_flow import pangaea, seed_margin
+
+    x, y, _ = np.eye(3)
+    fields = dict(crust_type_code=np.array([CRUST_TYPE_CONTINENTAL] * 3 + [CRUST_TYPE_OCEANIC]),
+                  rift_strain=np.array([0., 1.5, 0., 0.]))
+    plate = SimpleNamespace(plate_id=7, crust_type="oceanic", collect=fields.__getitem__,
+                            set_fields_on_plate=fields.update,
+                            all_points_and_elevation=lambda: (np.array([x, x, y, x]), None))
+    monkeypatch.setattr(pangaea, "reconstruction_ids", lambda _: {7: 701, 8: 101})
+    world = SimpleNamespace(plates=[plate, SimpleNamespace(plate_id=8)])
+    assert seed_margin(world, [x]) == {"changed_nodes": 1, "saturated_nodes": 1}
+    np.testing.assert_array_equal(fields["rift_strain"], [1., 1.5, 0., 0.])
+
+
+def test_overshoot_can_reduce_agreement_despite_sustained_opening():
+    from atlantic_figure import outcome
+
+    rows = [{"myr": i * 10, "gap": km} for i, km in enumerate((2000, 5000, 4500, 6000, 8000, 11000))]
+    stats = outcome(rows, "gap", 6000)
+    assert stats == dict(deficit_closed=2.25, last_50_km=9000, reversals_myr=[20], closer=False)
+
+
+def test_transect_crosses_dateline_by_short_arc_and_counts_separate_oceans():
+    from app.geometry import latlon_to_xyz
+    from atlantic_sections import section, transect
+
+    a, b = latlon_to_xyz(np.zeros(2), np.radians([179., -179.]))
+    points, km = transect(a, b)
+    assert len(points) == 9 and km < 25
+    assert km * len(points) == pytest.approx(6371 * np.pi / 90)
+    np.testing.assert_allclose(points[4], [-1., 0., 0.], atol=1e-12)
+    assert section(np.array([True, False, True, True]), 25) == dict(ocean_km=75, longest_km=50)
+    assert section(np.zeros(4, bool), 25) == dict(ocean_km=0, longest_km=0)
+
+
+def test_atlantic_resume_continues_after_last_scored_step(tmp_path, monkeypatch):
+    import pangaea_motion as motion
+
+    world = SimpleNamespace(seed=6, mantle_centers=[], slab_ribbons=[], elapsed_years=190e6)
+    called = []
+    monkeypatch.setattr(motion, "fibonacci", lambda _: np.eye(3))
+    monkeypatch.setattr(motion.real_plates, "load_real_land_mask", lambda: np.ones((2, 4), dtype=bool))
+    monkeypatch.setattr(motion, "ownership", lambda *_: np.arange(4))
+    monkeypatch.setattr(motion, "save", lambda *_: called.append("save"))
+    monkeypatch.setattr(motion, "sample", lambda *_: {"myr": 200})
+    monkeypatch.setattr(motion, "advance", lambda _, points: called.append("step") or points)
+    rows = [{"myr": t} for t in range(0, 191, 10)]
+    sites = np.vstack((np.eye(3), -np.eye(3)))
+    motion.trajectory("atlantic", tmp_path, world, sites, sites, 0, {"rows": rows})
+    assert called == ["step"] * 10 + ["save"]
+    assert [row["myr"] for row in rows] == list(range(0, 201, 10))

@@ -84,7 +84,7 @@ def verify(folder, rows, earth):
             raise ValueError(f"Map and area samples disagree at {folder.name} {r['myr']} Myr")
 
 
-def plot(draw, x, title, series, step, ticks, suffix, target=None):
+def plot(draw, x, title, series, step, ticks, suffix, target=None, note="Modern pairs ~6,400 km"):
     text(draw, x, 608, title, 28)
     left = x + 84
     for tick in range(5):
@@ -97,9 +97,11 @@ def plot(draw, x, title, series, step, ticks, suffix, target=None):
         y = 944 - 59 * target / ticks
         for dx in range(0, 600, 18):
             draw.line((left+dx, y, left+dx+10, y), fill=INK, width=2)
-        text(draw, left + 600, y-8, "Modern pairs ~6,400 km", 18, INK, "rb")
+        if note:
+            text(draw, left + 600, y-8, note, 18, INK, "rb")
     for i, (label, values, color) in enumerate(series):
-        text(draw, x + 360*i, 657, f"{label}  {values[step]:,.1f}{suffix}", 22, color)
+        value = f"{values[step]:,.1f}{suffix}" if suffix else f"{values[step]:,.0f}"
+        text(draw, x + (720 // len(series))*i, 657, f"{label}  {value}", 22, color)
         points = [(left + 30*j, 944 - 59*v/ticks) for j, v in enumerate(values[:step + 1])]
         draw.line(points, fill=color, width=5)
         xp, yp = points[-1]

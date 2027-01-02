@@ -176,6 +176,34 @@ a coarse grid, one-million-year steps and no climate updates. We changed
 the map, plate boundaries, slabs and rifts together. A single run cannot
 tell us how much each change contributed.
 
+### Does a weaker South Atlantic margin keep the Atlantic opening?
+
+**Work in progress.** With a weaker margin and tuned mantle flow, the
+southern landmarks first appeared on separate plates after 20 million
+years. In the control that took 170 million years. Both pairs then
+spread too far and moved back together during the final 50 million years.
+
+| Run | Best land overlap | Overlap at 200 million years | Northern separation at end | Southern separation at end |
+|---|---:|---:|---:|---:|
+| Reconstructed control | 22.1% | 18.4% | 2,643 km | 1,346 km |
+| Weak margin and fitted flow | 32.7% | 18.1% | 11,095 km | 7,856 km |
+| Modern Earth | 100% | 100% | 6,412 km | 6,342 km |
+
+The fitted run looked closest to modern Earth after 120 million years.
+Even a close match in distance can hide a large error in position.
+At 100 million years the southern separation was within 64 km of today's,
+but the African landmark had travelled to 80° S.
+
+![Land overlap and landmark separation for the reconstructed control and the full-strength Atlantic experiment.](data/atlantic.png)
+
+We projected a younger boundary onto the 200 Ma map and used the
+control run to [tune one fixed mantle flow](data/atlantic-flow.png).
+The simulator chose where to split the plate. The same seed, one-million-year
+steps and coarse resolution apply to both runs. The
+[experiment and continuation instructions](../analysis/issue1191/atlantic.md)
+include a half-strength test that reached 80 million years. It has no
+endpoint score yet.
+
 ### Earlier runs with the sketch
 
 The [original sketch experiment](../analysis/issue1191/pangaea.md) used
