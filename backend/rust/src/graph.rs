@@ -183,7 +183,7 @@ impl MarchGraph {
                 let mut indices = Vec::with_capacity(total_edges);
                 let mut lengths = Vec::with_capacity(total_edges);
                 let mut unique_lengths = Vec::with_capacity(total_edges / 2);
-                let scale_m = (planet_radius_m / 1000.0) * 1000.0;
+                let radius_km = planet_radius_m / 1000.0;
                 indptr.push(0_u32);
                 for (i, list) in adj.iter().enumerate() {
                     let px = pts[3 * i];
@@ -193,7 +193,8 @@ impl MarchGraph {
                         let j = ju as usize;
                         let dot = (px * pts[3 * j] + py_c * pts[3 * j + 1] + pz * pts[3 * j + 2])
                             .clamp(-1.0, 1.0);
-                        let len = (dot.acos() * scale_m).max(1.0);
+                        // Match Python `symmetric_graph` multiplication order `(acos(dot) * radius_km) * 1000.0` bit-for-bit.
+                        let len = ((dot.acos() * radius_km) * 1000.0).max(1.0);
                         indices.push(ju);
                         lengths.push(len);
                         if i < j {

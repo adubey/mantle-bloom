@@ -2131,7 +2131,7 @@ def test_march_skips_the_final_sea_level_resolve(monkeypatch):
 
     def spy(world, elevations, areas, budget, **kwargs):
         if kwargs.get("seed_is_ocean") is not None:
-            calls.append(kwargs.get("seed_adjacency"))
+            calls.append(kwargs.get("seed_adjacency") or kwargs.get("rust_graph"))
         return real(world, elevations, areas, budget, **kwargs)
 
     monkeypatch.setattr(eustasy, "_solve_sea_level_connected", spy)
@@ -2141,7 +2141,7 @@ def test_march_skips_the_final_sea_level_resolve(monkeypatch):
     world.ocean_water_volume_m3 = 1.0e15
     hydrology.compute_hydrology(world, np.full(12, 800.0), np.full(12, -3.0), years=500)
     assert len(calls) == 1
-    # #147: the re-solve floods over the edge lists the march built once.
+    # #147: the re-solve floods over the prebuilt adjacency the march built once (now on `rust_graph`).
     assert calls[0] is not None
 
 

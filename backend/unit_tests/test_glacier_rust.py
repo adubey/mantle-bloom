@@ -170,6 +170,14 @@ def test_build_march_graph_from_points_matches_symmetric_graph_and_median():
 
     assert rg_new.step_m == step_py
 
+    # Also check exact rounding-order parity on small-angle great-circle arcs (0.002 rad).
+    theta = 0.002 * np.arange(16)
+    arc_pts = np.column_stack([np.cos(theta), np.sin(theta), np.zeros_like(theta)])
+    arc_nb = np.column_stack([np.clip(np.arange(16) - 1, 0, 15), np.clip(np.arange(16) + 1, 0, 15)]).astype(np.int64)
+    arc_sym = ice_sheet.symmetric_graph(arc_pts, arc_nb, radius_m)
+    arc_rg = _glacier_rust.build_march_graph_from_points(arc_pts, arc_nb, radius_m, include_flood=False)
+    assert arc_rg.step_m == ice_sheet.median_edge_m(arc_sym)
+
     # Check seeded flood levels and step_ice agree bit-for-bit.
     r = np.hypot(x, y)
     elev = np.where(r < 300e3, 600.0, -200.0)
