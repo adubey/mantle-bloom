@@ -55,3 +55,22 @@ would cut vector error by at least 10% against the empty control. To call it a
 recovery also require error no larger than the two reconstructions' gap and mean
 speed within 0.5 cm/yr of PB2002. This screens one initial condition, without
 testing long-term stability or independence of the two published reconstructions.
+
+## Applying this test to the released v3 file
+
+Before measuring the Earth solves, fix the seeded input to the actual
+[ETOPO v3 build](https://github.com/adubey/mantle-bloom/blob/d49a4613/analysis/issue1317/README.md)
+(`etopo-7566cadeea264789`). Read its stored contacts and slabs directly.
+That build used tessellated shared trench arcs, so reselecting fronts from the
+velocity sampler's uniform boundary points could test a different world.
+Measure midpoint coverage against the build's own oriented arcs. Use the
+matching v2 parent for the saved and empty controls. Keep all thresholds above.
+
+To distinguish speed and direction, also report mean absolute speed error,
+median angular error, and the share pointing more than 90° away on the same
+direction mask. Omit zero predictions from the angular median only. Give a
+regional breakdown using the 16 shipped present-day plate polygons, keeping
+the global spin correction. As an additional modern reference, use the
+corresponding NNR-MORVEL56 angular velocities on assigned points only,
+removing spin from both fields on that common subset. These descriptive
+measures do not change the primary test.
