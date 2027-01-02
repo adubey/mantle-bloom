@@ -65,7 +65,7 @@ leave sea level unchanged, and land ice (`D` = 0) keeps `0.917 H`.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import Any, Protocol
 
 import numpy as np
@@ -79,9 +79,7 @@ class EustasyHost(Protocol):
     """Minimum host surface used by eustasy."""
 
     hydrology_cache: Any
-    land_kdtree_cache: Any
     node_density: float
-    node_hillshade_cache: Any
     ocean_water_volume_m3: float
     partial_ocean_fill: Any
     plates: Sequence[Any]
@@ -725,8 +723,12 @@ def initialize_water_budget(world: EustasyHost) -> None:
         world.reference_water_volume_m3 = world.ocean_water_volume_m3
 
 
-def invalidate_water_budget_caches(world: EustasyHost) -> None:
-    """Drop view caches after the conserved water budget changes.
+def invalidate_water_budget_caches(
+    world: EustasyHost,
+    *,
+    invalidate_view_caches: Callable[[], None] | None = None,
+) -> None:
+    """Drop climate and (via callback) caller-owned view caches after a water budget change.
 
     The hydrology cache is updated in place with the solved shoreline's connected mask by
     the caller rather than discarded, so budget queries keep the same connectivity seed.
@@ -734,8 +736,8 @@ def invalidate_water_budget_caches(world: EustasyHost) -> None:
     from . import climate
 
     climate.discard_climate(world)
-    world.node_hillshade_cache = None
-    world.land_kdtree_cache = None
+    if invalidate_view_caches is not None:
+        invalidate_view_caches()
 
 
 def _update_hydrology_ocean_mask(world: EustasyHost, old_hydro, trapped: float) -> None:
@@ -882,6 +884,7 @@ def validate_water_budget_representable(world: EustasyHost, budget_m3: float, *,
 def set_water_inventory_multiplier(
     world: EustasyHost, multiplier: float, *, reject_below_trapped: bool = True,
     rebuild_climate: bool = True, strict_gap: bool = True,
+    invalidate_view_caches: Callable[[], None] | None = None,
 ) -> None:
     """Set `ocean_water_volume_m3 = multiplier × reference` and re-solve sea level.
 
@@ -921,14 +924,13 @@ def set_water_inventory_multiplier(
     update_sea_level(world)
     _update_hydrology_ocean_mask(world, old_hydro, trapped)
     if rebuild_climate:
-        invalidate_water_budget_caches(world)
+        invalidate_water_budget_caches(world, invalidate_view_caches=invalidate_view_caches)
         if had_cache:
             climate.publish_climate(world, climate.rebuild_climate_cache(world, old_cache))
-    else:
+    elif invalidate_view_caches is not None:
         # The controls caller recomputes climate immediately; keep its old history for the
         # same-time lagged-rain convention instead of dropping it here.
-        world.node_hillshade_cache = None
-        world.land_kdtree_cache = None
+        invalidate_view_caches()
 
 
 @trace.traced("Balancing sea level", trace.SURFACE, user=True)

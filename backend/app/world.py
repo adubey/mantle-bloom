@@ -742,6 +742,11 @@ class World:
         hm_ledger.reset(self)
         self.suture_transfer_stats = {}
 
+    def clear_view_caches(self) -> None:
+        """Drop derived view/distance caches after a shoreline or budget change."""
+        self.node_hillshade_cache = None
+        self.land_kdtree_cache = None
+
     def distance_from_land_approx(self, points: np.ndarray) -> np.ndarray:
         """Approximate distance from each given world-xyz point (shape (n, 3)) to the
         nearest land node (elevation > sea_level_m) anywhere in this world -- lazily builds
@@ -1378,6 +1383,7 @@ def finish_generation(world: World, log_message: str, initialize_rivers: bool = 
         # connected ocean.
         eustasy.set_water_inventory_multiplier(
             world, multiplier, reject_below_trapped=False, strict_gap=False,
+            invalidate_view_caches=world.clear_view_caches,
         )
         if not initialize_rivers:
             eustasy.snap_generation_water_budget(world)
@@ -1410,6 +1416,7 @@ def finish_generation(world: World, log_message: str, initialize_rivers: bool = 
             eustasy.set_water_inventory_multiplier(
                 world, float(world.water_inventory_multiplier),
                 reject_below_trapped=False, rebuild_climate=False, strict_gap=False,
+                invalidate_view_caches=world.clear_view_caches,
             )
             eustasy.snap_generation_water_budget(world)
             if old_cache is not None:

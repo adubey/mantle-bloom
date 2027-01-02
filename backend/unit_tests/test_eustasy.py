@@ -491,7 +491,7 @@ def test_live_water_multiplier_rejects_below_trapped_and_invalidates_caches():
     assert world.water_inventory_multiplier == 1.0
     assert world.climate_cache is not None
     before_readout = eustasy.water_inventory_readout(world)
-    eustasy.set_water_inventory_multiplier(world, 2.0)
+    eustasy.set_water_inventory_multiplier(world, 2.0, invalidate_view_caches=world.clear_view_caches)
     assert world.ocean_water_volume_m3 == pytest.approx(2.0 * world.reference_water_volume_m3)
     assert world.node_hillshade_cache is None
     assert world.climate_cache is not None
@@ -502,6 +502,18 @@ def test_live_water_multiplier_rejects_below_trapped_and_invalidates_caches():
     assert readout["liquid_ocean_water_volume_m3"] == pytest.approx(
         max(world.ocean_water_volume_m3 - trapped, 0.0), rel=1e-6
     )
+
+
+def test_invalidate_water_budget_caches_works_without_view_cache_attributes():
+    from types import SimpleNamespace
+
+    host = SimpleNamespace(climate_cache=object(), climate_cache_step=1)
+    cleared = []
+    eustasy.invalidate_water_budget_caches(host, invalidate_view_caches=lambda: cleared.append(True))
+    assert host.climate_cache is None
+    assert cleared == [True]
+    assert not hasattr(host, "node_hillshade_cache")
+    assert not hasattr(host, "land_kdtree_cache")
 
 
 def test_sea_level_slider_updates_multiplier_reference_ratio():
