@@ -282,3 +282,35 @@ def test_compute_hillshade_rs_validates_and_matches_unindexed():
     with pytest.raises(ValueError, match="index length mismatch"):
         bad_tree = node_sampling.SpatialIndex(all_points[:-1])._native
         rust.compute_hillshade_rs(all_points, all_elevation, glac, cdepth, cwidth, bad_tree)
+
+
+def test_biome_grid_node_indices_validates_and_matches_unindexed():
+    from dataclasses import replace
+
+    from app import node_sampling, plates
+
+    rust = _render_rust._rust
+    w = stepped_world(seed=7, steps=1)
+    climate.compute_climate_cached(w)
+    all_points, _, _ = plates.collect_all_points(w.plates)
+    all_points = np.ascontiguousarray(all_points, dtype=np.float64)
+    tree = node_sampling.cached_node_position_tree(w, all_points)._native
+    snap = _render_rust.build_render_snapshot(w, "behrmann", "combined", 120, 68, None)
+    assert snap is not None
+
+    with_idx = rust.compute_biome_grid_node_indices_rs(snap.grid_h, snap.grid_w, all_points, tree)
+    without_idx = rust.compute_biome_grid_node_indices_rs(snap.grid_h, snap.grid_w, all_points, None)
+    np.testing.assert_array_equal(with_idx, without_idx)
+
+    with pytest.raises(ValueError, match="grid_h and grid_w must be positive"):
+        rust.compute_biome_grid_node_indices_rs(0, snap.grid_w, all_points, tree)
+    with pytest.raises(ValueError, match="biome_grid_node_indices length"):
+        _render_rust.render_snapshot(
+            replace(snap, biome_grid_node_indices=with_idx[:-1]), want_png=False, want_rgb=True,
+        )
+    oob = np.array(with_idx, copy=True)
+    oob[0] = len(all_points)
+    with pytest.raises(ValueError, match="out-of-range node index"):
+        _render_rust.render_snapshot(
+            replace(snap, biome_grid_node_indices=oob), want_png=False, want_rgb=True,
+        )

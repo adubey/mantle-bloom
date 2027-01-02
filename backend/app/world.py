@@ -469,6 +469,8 @@ class World:
     # (sampling mode, radius in metres, brightness per node). Sea-level changes
     # and terrain steps clear this too because either can change ice grounding.
     node_hillshade_cache: node_sampling.HillshadeCache | None = None
+    # (grid_h, grid_w, node_count, nearest node index per unrotated biome-grid cell) (#1543).
+    node_biome_grid_idx_cache: node_sampling.BiomeGridIdxCache | None = None
     # Live-adjustable via POST /world/controls (see main.py) for the UI's "Controls" window
     # -- unlike axial_tilt_deg/node_density (fixed at generation), these are meant to be
     # tweaked mid-simulation. sea_level_m replaces the bare `elevation <= 0.0` convention

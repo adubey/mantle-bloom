@@ -288,3 +288,63 @@ def test_rust_hillshade_cached_across_renders_and_invalidates_cleanly(monkeypatc
     assert snap_ice is not None
     assert calls == 3
     assert not np.array_equal(snap_ice.hillshade, snap1.hillshade)
+
+
+def test_biome_grid_node_indices_cached_across_views_and_rotations(monkeypatch):
+    from dataclasses import replace
+
+    from app import geometry, node_sampling
+
+    w = stepped_world(seed=3, steps=1, mutate=True)
+    climate.compute_climate_cached(w)
+    w.node_biome_grid_idx_cache = None
+
+    # Elevation view does not populate the biome-grid lookup cache.
+    elev_snap = _render_rust.build_render_snapshot(w, "behrmann", "elevation", 120, 68, None)
+    assert elev_snap is not None
+    assert elev_snap.biome_grid_node_indices is None
+    assert w.node_biome_grid_idx_cache is None
+
+    calls = 0
+    orig_compute = _render_rust._rust.compute_biome_grid_node_indices_rs
+
+    def _counting_compute(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        return orig_compute(*args, **kwargs)
+
+    monkeypatch.setattr(_render_rust._rust, "compute_biome_grid_node_indices_rs", _counting_compute)
+
+    # First combined render computes and caches the unrotated lookup table read-only.
+    snap1 = _render_rust.build_render_snapshot(w, "eckert4", "combined", 160, 90, None)
+    assert snap1 is not None
+    assert snap1.biome_grid_node_indices is not None
+    assert not snap1.biome_grid_node_indices.flags.writeable
+    assert calls == 1
+    assert w.node_biome_grid_idx_cache is not None
+    assert w.node_biome_grid_idx_cache[:3] == (snap1.grid_h, snap1.grid_w, len(snap1.points))
+    assert w.node_biome_grid_idx_cache[3] is snap1.biome_grid_node_indices
+
+    # Switching view, projection, dimensions, and camera rotation reuses the exact same array.
+    rot = geometry.rotation_matrix(np.array([0.0, 0.0, 1.0]), 0.7)
+    snap_biome = _render_rust.build_render_snapshot(w, "behrmann", "biome", 200, 112, rot)
+    assert snap_biome is not None
+    assert calls == 1
+    assert snap_biome.biome_grid_node_indices is snap1.biome_grid_node_indices
+
+    # Bit-exact parity against uncached Rust lookup for both combined and biome (rotated).
+    for snap in (snap1, snap_biome):
+        png_c, rgb_c = _render_rust.render_snapshot(snap, want_png=True, want_rgb=True)
+        png_u, rgb_u = _render_rust.render_snapshot(
+            replace(snap, biome_grid_node_indices=None), want_png=True, want_rgb=True,
+        )
+        assert png_c == png_u
+        np.testing.assert_array_equal(rgb_c, rgb_u)
+
+    # Invalidating geometry clears the cache and forces recomputation.
+    node_sampling.invalidate_geometry(w)
+    assert w.node_biome_grid_idx_cache is None
+    snap2 = _render_rust.build_render_snapshot(w, "eckert4", "combined", 160, 90, None)
+    assert snap2 is not None
+    assert calls == 2
+    np.testing.assert_array_equal(snap2.biome_grid_node_indices, snap1.biome_grid_node_indices)

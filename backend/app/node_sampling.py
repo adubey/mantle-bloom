@@ -46,6 +46,7 @@ class NeighborhoodIndex(Protocol):
 
 GridCache = tuple[int, float, HealpixGrid]
 HillshadeCache = tuple[str, float, np.ndarray]
+BiomeGridIdxCache = tuple[int, int, int, np.ndarray]
 NodeFields = tuple[np.ndarray, np.ndarray, np.ndarray]
 RenderCloud = tuple[np.ndarray, np.ndarray, np.ndarray, SpatialIndex | NodePixelIndex]
 
@@ -64,6 +65,7 @@ class CurrentCache(PositionCache, PixelCache, Protocol):
     node_kdtree_cache: RenderCloud | None
     node_kdtree_relief_cache: SpatialIndex | None
     node_hillshade_cache: HillshadeCache | None
+    node_biome_grid_idx_cache: BiomeGridIdxCache | None
 
 
 class Snapshot(Protocol):
@@ -112,6 +114,10 @@ def retain_node_count(cache: PositionCache | PixelCache, count: int) -> None:
         shade = cache.node_hillshade_cache
         if shade is not None and len(shade[2]) != count:
             cache.node_hillshade_cache = None
+    if hasattr(cache, "node_biome_grid_idx_cache"):
+        grid_idx = cache.node_biome_grid_idx_cache
+        if grid_idx is not None and grid_idx[2] != count:
+            cache.node_biome_grid_idx_cache = None
 
 
 def cached_node_position_tree(cache: PositionCache | None, points: np.ndarray) -> SpatialIndex:
@@ -183,6 +189,8 @@ def invalidate_geometry(cache: CurrentCache) -> None:
     cache.node_healpix_index_cache = None
     cache.node_kdtree_relief_cache = None
     cache.node_hillshade_cache = None
+    if hasattr(cache, "node_biome_grid_idx_cache"):
+        cache.node_biome_grid_idx_cache = None
 
 
 def render_cloud(cache: CurrentCache, fields: NodeFields) -> RenderCloud:

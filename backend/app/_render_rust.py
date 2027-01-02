@@ -24,7 +24,8 @@ if TYPE_CHECKING:
     from .world import World
 
 _rust = require_rust(
-    "compute_hillshade_rs", "fill_rects_rs", "render_biome_or_combined", "render_elevation", "render_pool_threads",
+    "compute_biome_grid_node_indices_rs", "compute_hillshade_rs",
+    "fill_rects_rs", "render_biome_or_combined", "render_elevation", "render_pool_threads",
 )
 
 
@@ -181,6 +182,7 @@ class RenderSnapshot:
     river_canyon_fill: np.ndarray
     points_tree: object | None = None
     hydro_tree: object | None = None
+    biome_grid_node_indices: np.ndarray | None = None
 
 
 def _collect_tectonics_bbox(
@@ -434,6 +436,19 @@ def build_render_snapshot(
 
     river_from, river_to, river_wf, river_ca, river_cf = _extract_river_arrays(world)
     grid_h, grid_w = render_image.biome_grid_dimensions(world.climate_density)
+    biome_grid_node_indices = None
+    if view in ("combined", "biome"):
+        cached_grid = getattr(world, "node_biome_grid_idx_cache", None)
+        n_pts = len(all_points)
+        if cached_grid is not None and cached_grid[:3] == (int(grid_h), int(grid_w), n_pts):
+            biome_grid_node_indices = cached_grid[3]
+        else:
+            computed_grid = _rust.compute_biome_grid_node_indices_rs(
+                int(grid_h), int(grid_w), all_points, points_tree,
+            )
+            computed_grid.setflags(write=False)
+            world.node_biome_grid_idx_cache = (int(grid_h), int(grid_w), n_pts, computed_grid)
+            biome_grid_node_indices = computed_grid
     grid_spacing = min(render_image.GRID_SPACING_RAD, line_spacing_rad(world.node_density))
     forcing = climate.forcing_for_fields(world, fields)
 
@@ -492,6 +507,7 @@ def build_render_snapshot(
         river_canyon_fill=river_cf,
         points_tree=points_tree,
         hydro_tree=hydro_tree,
+        biome_grid_node_indices=biome_grid_node_indices,
     )
 
 
@@ -530,6 +546,7 @@ def render_snapshot(
             *middle, *tail,
             points_tree=snap.points_tree,
             hydro_tree=snap.hydro_tree,
+            biome_grid_node_indices=snap.biome_grid_node_indices,
         )
     if snap.view == "elevation":
         return _rust.render_elevation(
