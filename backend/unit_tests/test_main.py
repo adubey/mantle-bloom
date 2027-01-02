@@ -253,6 +253,26 @@ def test_client_fixture_discards_state_left_by_an_earlier_test(client):
     assert client.get("/world/stats").status_code == 404
 
 
+def test_premade_earth_prefers_v3_and_respects_explicit_path(monkeypatch, tmp_path):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.delenv("MANTLE_BLOOM_EARTH_SAVE", raising=False)
+    saves = tmp_path / "Documents" / "Mantle-Bloom Saves"
+    saves.mkdir(parents=True)
+    assert main._find_etopo_earth_save() is None
+    for version in (2, 3):
+        path = saves / f"earth-etopo-v{version}.bloom"
+        path.touch()
+        assert main._find_etopo_earth_save() == path
+        first = next(main._stream_etopo_earth(None, None, path))
+        assert json.loads(first)["phase"] == f"Loading ETOPO Earth v{version}"
+
+    monkeypatch.setenv("MANTLE_BLOOM_EARTH_SAVE", "~/other.bloom")
+    assert main._find_etopo_earth_save() is None
+    override = tmp_path / "other.bloom"
+    override.touch()
+    assert main._find_etopo_earth_save() == override
+
+
 def test_generate_forwards_cratons_first_choice(client, monkeypatch):
     captured = {}
 

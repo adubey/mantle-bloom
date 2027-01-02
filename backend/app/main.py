@@ -734,18 +734,23 @@ def _session_running(session: WorldSession) -> bool:
 
 
 def _find_etopo_earth_save() -> Path | None:
-    """Return the local ETOPO v2 Earth save if present (env override or standard Saves dir)."""
+    """Prefer ETOPO Earth v3 with slabs, keeping v2 installations working (#1317)."""
     override = os.environ.get("MANTLE_BLOOM_EARTH_SAVE")
     if override:
         candidate = Path(override).expanduser()
         return candidate if candidate.is_file() else None
-    candidate = Path.home() / "Documents" / "Mantle-Bloom Saves" / "earth-etopo-v2.bloom"
-    return candidate if candidate.is_file() else None
+    saves = Path.home() / "Documents" / "Mantle-Bloom Saves"
+    for version in (3, 2):
+        candidate = saves / f"earth-etopo-v{version}.bloom"
+        if candidate.is_file():
+            return candidate
+    return None
 
 
 def _stream_etopo_earth(session: WorldSession, req: GenerateRequest, path: Path):
-    """Load the ETOPO v2 Earth save for the Premade Earth world instead of regenerating."""
-    yield json.dumps({"type": "progress", "fraction": 0.1, "phase": "Loading ETOPO v2 Earth"}) + "\n"
+    """Load the chosen ETOPO Earth save for the Premade Earth world instead of regenerating."""
+    label = {"earth-etopo-v3.bloom": "ETOPO Earth v3", "earth-etopo-v2.bloom": "ETOPO Earth v2"}.get(path.name, "Earth")
+    yield json.dumps({"type": "progress", "fraction": 0.1, "phase": f"Loading {label}"}) + "\n"
     try:
         _, world = _load_uploaded_world(str(path))
         _apply_generate_march_flag(world, req)

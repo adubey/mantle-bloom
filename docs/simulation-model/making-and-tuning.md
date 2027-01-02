@@ -14,6 +14,18 @@ A new world also gets its drainage tidied once, at birth. Some low basins in the
 
 Point density is the other birth choice worth knowing. Denser worlds have more, smaller tiles. They show finer coasts and rivers, and they run slower. Climate density is separate and controls how finely wind and rain are worked out. Ocean solver resolution is a third choice: its standard setting is smooth on the map and fastest, while the high setting runs the ocean on a finer grid for sharper coastal currents and sea temperature at a higher solve cost.
 
+## ETOPO Earth
+
+In **Premade worlds**, choose **ETOPO Earth** to open a local Earth save.
+The simulator looks for **ETOPO Earth v3** first, then v2. If neither is
+available, it builds Earth from the built-in coastline and relief data.
+
+V3 starts with the same terrain and 66 plates as v2. It adds sinking slabs at
+29 plate contacts near reconstructed trenches. The trenches guide where the
+slabs start and which way they dip. The simulator estimates the buried rock
+and its pull. [How v3 was built](../../analysis/issue1317/README.md) explains
+which parts of the reconstruction carry over.
+
 ## Painting and sketching a world
 
 You do not have to accept a random geography. A painted world lets you place land, plates, and motions by hand, so you can ask what-if questions such as what happens when one continent rams another. An outline sketch lets you draw continent shapes in ink and have the model fill in plates beneath them.
