@@ -350,15 +350,19 @@ class BoundarySearchCache:
                 self._within[keys[i]] = (own_tree, trees[i], others[i].plate_id in found)
         return [other for other, key in zip(others, keys) if self._within[key][2]]
 
-    def nearest(self, plate, own_tree, neighbour, tree, own_points: np.ndarray, workers: int) -> tuple[np.ndarray, np.ndarray]:
+    def nearest(
+        self, plate, own_tree, neighbour, tree, own_points: np.ndarray, workers: int,
+        distance_upper_bound: float = np.inf,
+    ) -> tuple[np.ndarray, np.ndarray]:
+        bound = float(distance_upper_bound)
         key = (plate.plate_id, neighbour.plate_id)
         entry = self._nearest.get(key)
-        if entry is not None and entry[0] is own_tree and entry[1] is tree and own_tree is not None:
+        if entry is not None and entry[0] is own_tree and entry[1] is tree and own_tree is not None and entry[4] >= bound:
             self.reused += 1
             return entry[2], entry[3]
         self.searches += 1
-        dist, idx = tree.query(own_points, workers=workers)
-        self._nearest[key] = (own_tree, tree, dist, idx)
+        dist, idx = tree.query(own_points, distance_upper_bound=bound, workers=workers)
+        self._nearest[key] = (own_tree, tree, dist, idx, bound)
         return dist, idx
 
     def sphere(self, neighbour) -> tuple[np.ndarray, float] | None:
@@ -432,6 +436,10 @@ def gather_boundary_force_inputs(
     # the ~24 fresh builds this used to do. The argmin over neighbours reproduces the single
     # global-nearest the combined tree returned -- `neighbours` is in the same order the old
     # concatenation used, so distance ties break identically.
+    # Line 478 discards every node beyond reach_rad, so bounding the native KD-tree query lets
+    # it prune interior nodes (typically ~97% of pair query points) without changing any
+    # in-reach result. nextafter converts SpatialIndex's strict `<` bound to `<= reach_rad`.
+    query_bound = float(np.nextafter(reach_rad, np.inf)) if np.isfinite(reach_rad) else np.inf
     workers = query_workers(n)
     own_tree = plate.get_node_kdtree() if cache is not None else None
     trees, distances, indices = [], [], []
@@ -443,9 +451,11 @@ def gather_boundary_force_inputs(
             indices.append(np.full(n, -1, dtype=np.int64))
             continue
         if cache is None:
-            dist, idx = tree.query(own_points, workers=workers)
+            dist, idx = tree.query(own_points, distance_upper_bound=query_bound, workers=workers)
         else:
-            dist, idx = cache.nearest(plate, own_tree, neighbour, tree, own_points, workers)
+            dist, idx = cache.nearest(plate, own_tree, neighbour, tree, own_points, workers, query_bound)
+        if np.any(idx >= tree.n):
+            idx = np.where(idx < tree.n, idx, -1)
         distances.append(dist)
         indices.append(idx)
 
@@ -453,11 +463,11 @@ def gather_boundary_force_inputs(
 
     best_point = np.zeros((n, 3))
     for i, tree in enumerate(trees):
-        owned = best_owner == i
+        owned = (best_owner == i) & (best_index >= 0)
         if tree is not None and np.any(owned):
             best_point[owned] = tree.data[best_index[owned]]
 
-    if not np.any(best_owner >= 0):
+    if not np.any((best_owner >= 0) & (best_index >= 0)):
         return no_neighbour
 
     direction = geometry.normalize(best_point - own_points)
@@ -465,7 +475,7 @@ def gather_boundary_force_inputs(
     neighbor_omega = np.zeros((n, 3))
     neighbor_plate_id = np.full(n, -1, dtype=np.int64)
     for i, neighbour in enumerate(neighbours):
-        owned = best_owner == i
+        owned = (best_owner == i) & (best_index >= 0)
         if not np.any(owned):
             continue
         # The nearest neighbour node's own crust, not its plate's majority type: an ocean
