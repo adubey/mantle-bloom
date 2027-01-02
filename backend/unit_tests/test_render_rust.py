@@ -258,3 +258,27 @@ def test_cached_kdtree_length_mismatch_raises():
             )
             with pytest.raises(ValueError, match="hydro_tree length does not match points"):
                 _render_rust.render_snapshot(bad_hydro, want_png=False, want_rgb=True)
+
+
+def test_compute_hillshade_rs_validates_and_matches_unindexed():
+    from app import node_sampling, plates
+
+    rust = _render_rust._rust
+    w = stepped_world(seed=7, steps=1)
+    all_points, all_elevation, _ = plates.collect_all_points(w.plates)
+    all_points = np.ascontiguousarray(all_points, dtype=np.float64)
+    all_elevation = np.ascontiguousarray(all_elevation, dtype=np.float64)
+    glac = np.ascontiguousarray(plates.collect_all_glacier_depth(w.plates), dtype=np.float64)
+    cdepth = np.ascontiguousarray(plates.collect_all_channel_depth(w.plates), dtype=np.float64)
+    cwidth = np.ascontiguousarray(plates.collect_all_channel_width(w.plates), dtype=np.float64)
+    tree = node_sampling.cached_node_position_tree(w, all_points)._native
+
+    with_idx = rust.compute_hillshade_rs(all_points, all_elevation, glac, cdepth, cwidth, tree)
+    without_idx = rust.compute_hillshade_rs(all_points, all_elevation, glac, cdepth, cwidth, None)
+    np.testing.assert_array_equal(with_idx, without_idx)
+
+    with pytest.raises(ValueError, match="point array length mismatch"):
+        rust.compute_hillshade_rs(all_points, all_elevation[:-1], glac, cdepth, cwidth, tree)
+    with pytest.raises(ValueError, match="index length mismatch"):
+        bad_tree = node_sampling.SpatialIndex(all_points[:-1])._native
+        rust.compute_hillshade_rs(all_points, all_elevation, glac, cdepth, cwidth, bad_tree)

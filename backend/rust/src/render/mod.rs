@@ -621,6 +621,65 @@ fn compute_hillshade_from_tree(
         .collect()
 }
 
+#[pyfunction]
+#[pyo3(signature = (
+    points,
+    elevation,
+    glacier_depth,
+    channel_depth,
+    channel_width,
+    index = None,
+))]
+pub fn compute_hillshade_rs<'py>(
+    py: Python<'py>,
+    points: PyReadonlyArray2<'py, f64>,
+    elevation: PyReadonlyArray1<'py, f64>,
+    glacier_depth: PyReadonlyArray1<'py, f64>,
+    channel_depth: PyReadonlyArray1<'py, f64>,
+    channel_width: PyReadonlyArray1<'py, f64>,
+    index: Option<PyRef<'py, crate::spatial::KdIndex>>,
+) -> PyResult<Py<PyArray1<f64>>> {
+    let pts_v = to_pts3(&points)?;
+    let n = pts_v.len();
+    let elev_v = elevation.as_slice()?;
+    let glac_v = glacier_depth.as_slice()?;
+    let cdepth_v = channel_depth.as_slice()?;
+    let cwidth_v = channel_width.as_slice()?;
+    if n == 0
+        || elev_v.len() != n
+        || glac_v.len() != n
+        || cdepth_v.len() != n
+        || cwidth_v.len() != n
+    {
+        return Err(PyValueError::new_err(
+            "point array length mismatch in hillshade inputs",
+        ));
+    }
+    let borrowed_tree = match index.as_ref() {
+        Some(kd) => {
+            if kd.tree().len() != n {
+                return Err(PyValueError::new_err(
+                    "index length mismatch in hillshade inputs",
+                ));
+            }
+            Some(kd.tree())
+        }
+        None => None,
+    };
+    let shade = py.detach(|| {
+        render_task(|| match borrowed_tree {
+            Some(tree) => {
+                compute_hillshade_from_tree(&pts_v, elev_v, glac_v, cdepth_v, cwidth_v, tree)
+            }
+            None => {
+                let tree = KdTree::build(&pts_v);
+                compute_hillshade_from_tree(&pts_v, elev_v, glac_v, cdepth_v, cwidth_v, &tree)
+            }
+        })
+    });
+    Ok(PyArray1::from_vec(py, shade).unbind())
+}
+
 fn opt_vec<'py, T: numpy::Element + Copy>(
     opt: Option<PyReadonlyArray1<'py, T>>,
 ) -> PyResult<Option<Vec<T>>> {

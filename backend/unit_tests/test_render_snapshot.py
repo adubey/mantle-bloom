@@ -125,7 +125,13 @@ def test_rust_relief_uses_exact_neighbors_after_healpix_render():
     # Build the snapshot before a Python render has a chance to refresh the tuple.
     snap = _render_rust.build_render_snapshot(world, "behrmann", "elevation", 120, 68, None, show_mountains=True)
     assert snap is not None
-    assert snap.hillshade is None  # Rust recomputes at Earth radius after a mode change.
+    assert snap.hillshade is not None  # Recomputed at Earth radius and cached after a mode change (#1543).
+    assert snap.channel_depth is None
+    assert snap.channel_width is None
+    assert world.node_hillshade_cache is not None
+    assert world.node_hillshade_cache[0] == "kdtree"
+    assert world.node_hillshade_cache[1] == world.planet_radius_km * 1000.0
+    np.testing.assert_array_equal(snap.hillshade, world.node_hillshade_cache[2])
     expected = render_image._classify_terrain_relief(points, elevations, world.node_position_tree_cache[1], world.sea_level_m)
     np.testing.assert_array_equal(snap.terrain_relief, expected)
 
@@ -213,3 +219,72 @@ def test_snapshot_reuses_aligned_hydro_ocean_for_glaciers(monkeypatch):
     dry_snap = _render_rust.build_render_snapshot(w, "behrmann", "combined", 120, 68, None)
     assert dry_snap is not None
     np.testing.assert_array_equal(dry_snap.glacier_depth, plates.collect_all_glacier_depth(w.plates))
+
+
+def test_rust_hillshade_cached_across_renders_and_invalidates_cleanly(monkeypatch):
+    from app import node_sampling
+
+    w = stepped_world(seed=3, steps=1, mutate=True)
+    climate.compute_climate_cached(w)
+    w.node_hillshade_cache = None
+
+    # Biome view does not need or populate hillshade.
+    biome_snap = _render_rust.build_render_snapshot(w, "behrmann", "biome", 120, 68, None)
+    assert biome_snap is not None
+    assert biome_snap.hillshade is None
+    assert w.node_hillshade_cache is None
+
+    calls = 0
+    orig_compute = _render_rust._rust.compute_hillshade_rs
+
+    def _counting_compute(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        return orig_compute(*args, **kwargs)
+
+    monkeypatch.setattr(_render_rust._rust, "compute_hillshade_rs", _counting_compute)
+
+    # First combined render computes hillshade in Rust and caches it read-only on world.
+    snap1 = _render_rust.build_render_snapshot(w, "behrmann", "combined", 120, 68, None)
+    assert snap1 is not None
+    assert snap1.hillshade is not None
+    assert not snap1.hillshade.flags.writeable
+    assert snap1.channel_depth is None
+    assert snap1.channel_width is None
+    assert calls == 1
+    assert w.node_hillshade_cache is not None
+    assert w.node_hillshade_cache[2] is snap1.hillshade
+
+    # Repeat combined render and switch to elevation reuse the cached hillshade.
+    snap2 = _render_rust.build_render_snapshot(w, "behrmann", "combined", 120, 68, None)
+    snap_elev = _render_rust.build_render_snapshot(w, "behrmann", "elevation", 120, 68, None)
+    assert calls == 1
+    np.testing.assert_array_equal(snap2.hillshade, snap1.hillshade)
+    np.testing.assert_array_equal(snap_elev.hillshade, snap1.hillshade)
+
+    # Cached PNG/RGB matches uncached Rust hillshade bit-for-bit.
+    png_cached, rgb_cached = _render_rust.render_snapshot(snap1, want_png=True, want_rgb=True)
+    from dataclasses import replace
+
+    cdepth = np.ascontiguousarray(plates.collect_all_channel_depth(w.plates), dtype=np.float64)
+    cwidth = np.ascontiguousarray(plates.collect_all_channel_width(w.plates), dtype=np.float64)
+    snap_uncached = replace(snap1, hillshade=None, channel_depth=cdepth, channel_width=cwidth)
+    png_uncached, rgb_uncached = _render_rust.render_snapshot(snap_uncached, want_png=True, want_rgb=True)
+    assert png_cached == png_uncached
+    np.testing.assert_array_equal(rgb_cached, rgb_uncached)
+
+    # Invalidating geometry clears the cache and forces recomputation.
+    node_sampling.invalidate_geometry(w)
+    assert w.node_hillshade_cache is None
+    snap3 = _render_rust.build_render_snapshot(w, "behrmann", "combined", 120, 68, None)
+    assert snap3 is not None
+    assert calls == 2
+    np.testing.assert_array_equal(snap3.hillshade, snap1.hillshade)
+
+    # Changing glacier depth after invalidation produces updated hillshade.
+    node_sampling.invalidate_geometry(w)
+    w.plates[0].set_fields_on_plate(glacier_depth=np.full(w.plates[0].node_count(), 1500.0))
+    snap_ice = _render_rust.build_render_snapshot(w, "behrmann", "combined", 120, 68, None)
+    assert snap_ice is not None
+    assert calls == 3
+    assert not np.array_equal(snap_ice.hillshade, snap1.hillshade)
