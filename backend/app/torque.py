@@ -1991,6 +1991,28 @@ def shift_plates_quasistatic(world, years: float, *, diagnostics: dict | None = 
     return distances
 
 
+def _map_frame_masks(current_keys: np.ndarray, masks) -> tuple[np.ndarray, np.ndarray]:
+    """Remap frozen polarity-frame per-node masks onto `current_keys` by stable cell key."""
+    prev_keys = np.asarray(masks.node_keys)
+    current_keys = np.asarray(current_keys)
+    if len(current_keys) == 0 or len(prev_keys) == 0:
+        return np.full(len(current_keys), -1, dtype=np.int64), np.zeros(len(current_keys), dtype=bool)
+    if np.array_equal(prev_keys, current_keys):
+        return masks.front_id, masks.retreat_eligible
+    # Stable sort + right-side searchsorted matches the old dict comprehension's last-index-wins
+    # semantics while avoiding millions of Python dict lookups per step.
+    order = np.argsort(prev_keys, kind="stable")
+    sorted_prev = prev_keys[order]
+    pos = np.searchsorted(sorted_prev, current_keys, side="right") - 1
+    mapped = (pos >= 0) & (sorted_prev[np.clip(pos, 0, len(sorted_prev) - 1)] == current_keys)
+    frame_index = order[pos[mapped]]
+    mapped_front = np.full(len(current_keys), -1, dtype=np.int64)
+    mapped_retreat = np.zeros(len(current_keys), dtype=bool)
+    mapped_front[mapped] = masks.front_id[frame_index]
+    mapped_retreat[mapped] = masks.retreat_eligible[frame_index]
+    return mapped_front, mapped_retreat
+
+
 def _blocked_contact_response(world, plates, inputs_by_id, index_by_id, spacing_rad):
     """Return torque, closing-rate and capacity maps for frozen blocked collision edges."""
     from . import collision_polarity
@@ -2006,6 +2028,7 @@ def _blocked_contact_response(world, plates, inputs_by_id, index_by_id, spacing_
     closing_rows = []
     capacities = []
     contact_pairs = []
+    mapped_masks_cache: dict[int, tuple[np.ndarray, np.ndarray]] = {}
     # RFC 0011's G-R candidate values, exercised as hypotheses in G2 (#476).
     resistance_unblocked_n_per_m = 5e12
     resistance_full_craton_n_per_m = 1.5e13
@@ -2024,20 +2047,13 @@ def _blocked_contact_response(world, plates, inputs_by_id, index_by_id, spacing_
             if masks is None:
                 continue
             # The polarity frame is frozen before the previous deform pass. Remap its
-            # per-node decisions by stable cell key; cells created since then have no
-            # inherited blocked-front classification in this pilot.
-            previous_index = {int(key): i for i, key in enumerate(masks.node_keys)}
-            current_keys = plate.cell_keys
-            frame_index = np.fromiter(
-                (previous_index.get(int(key), -1) for key in current_keys),
-                dtype=np.int64,
-                count=len(current_keys),
-            )
-            mapped_front = np.full(len(current_keys), -1, dtype=np.int64)
-            mapped_retreat = np.zeros(len(current_keys), dtype=bool)
-            mapped = frame_index >= 0
-            mapped_front[mapped] = masks.front_id[frame_index[mapped]]
-            mapped_retreat[mapped] = masks.retreat_eligible[frame_index[mapped]]
+            # per-node decisions by stable cell key once per plate; cells created since
+            # then have no inherited blocked-front classification in this pilot.
+            cached_masks = mapped_masks_cache.get(plate_id)
+            if cached_masks is None:
+                cached_masks = _map_frame_masks(plate.cell_keys, masks)
+                mapped_masks_cache[plate_id] = cached_masks
+            mapped_front, mapped_retreat = cached_masks
             neighbour = by_id[neighbour_id]
             own_hc = inputs.own_hc
             neighbour_idx = np.clip(inputs.neighbor_node_index, 0, max(0, neighbour.node_count() - 1))

@@ -1485,6 +1485,36 @@ def test_blocked_contact_response_uses_front_length_and_normal():
     assert not np.allclose(c_raw, c_front)
 
 
+def test_map_frame_masks_matches_dict_remap():
+    from app import collision_polarity as cp
+
+    # Duplicate key 20 tests last-index-wins; keys 5 and 99 test out-of-range misses;
+    # key 25 tests in-range miss.
+    masks = cp.PlateCollisionMasks(
+        lower=np.zeros(4, dtype=bool),
+        upper=np.zeros(4, dtype=bool),
+        front_id=np.array([1, 2, 3, 4], dtype=np.int64),
+        node_keys=np.array([30, 20, 10, 20], dtype=np.int64),
+        continental=np.ones(4, dtype=bool),
+        retreat_eligible=np.array([False, True, False, True], dtype=bool),
+        run_eligible=np.zeros(4, dtype=bool),
+        retreatable=np.zeros(4, dtype=bool),
+        override=np.zeros(4, dtype=bool),
+    )
+    current = np.array([5, 20, 25, 30, 10, 99], dtype=np.int64)
+    mapped_front, mapped_retreat = torque._map_frame_masks(current, masks)
+    np.testing.assert_array_equal(mapped_front, np.array([-1, 4, -1, 1, 3, -1], dtype=np.int64))
+    np.testing.assert_array_equal(mapped_retreat, np.array([False, True, False, False, False, False]))
+
+    same_front, same_retreat = torque._map_frame_masks(masks.node_keys, masks)
+    np.testing.assert_array_equal(same_front, masks.front_id)
+    np.testing.assert_array_equal(same_retreat, masks.retreat_eligible)
+
+    empty_front, empty_retreat = torque._map_frame_masks(np.array([], dtype=np.int64), masks)
+    assert empty_front.shape == (0,) and empty_front.dtype == np.int64
+    assert empty_retreat.shape == (0,) and empty_retreat.dtype == bool
+
+
 def test_classify_boundary_nodes_reads_front_normal_per_node():
     spacing = line_spacing_rad(1.0)
     reach = torque.boundary_force_reach_rad(spacing)
