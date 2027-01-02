@@ -56,11 +56,19 @@ def snapshot(folder, row, grid, target, centers):
         np.testing.assert_array_equal(c.position, saved.position)
         if (c.strength, c.falloff) != (saved.strength, saved.falloff):
             raise ValueError("Background flow changed")
+    return inspect_markers(world, markers, (grid, target, row["iou"]))
+
+
+def inspect_markers(world, markers, land_check=None):
+    """Inspect the two moving transects for either a fixed or a refitted flow."""
+    time = round(world.elapsed_years / 1e6)
     nodes = [p.all_points_and_elevation() for p in world.plates]
     tree = cKDTree(np.vstack([p for p, _ in nodes]))
     dry = np.concatenate([e for _, e in nodes]) > world.sea_level_m
-    if score_land(dry[tree.query(grid)[1]], target)["iou"] != row["iou"]:
-        raise ValueError(f"Land mismatch at {time} Myr")
+    if land_check is not None:
+        grid, target, expected = land_check
+        if score_land(dry[tree.query(grid)[1]], target)["iou"] != expected:
+            raise ValueError(f"Land mismatch at {time} Myr")
     continental = np.concatenate([effective_is_continental_from_codes(
         p.collect("crust_type_code"), p.crust_type == "continental") for p in world.plates])
     ocean = ~dry & ~continental

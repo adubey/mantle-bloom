@@ -72,3 +72,66 @@ def test_deferral_keeps_collision_clock_and_restores_original_draw(monkeypatch, 
     assert len(calls) == 10 and beam.merge_split.update_collision_progress is draw
     assert world.merged == ([] if defer else [(2, 13)])
     assert withheld == ([[2, 2, 13]] if defer else [])
+
+
+def test_beam_only_extends_manifest_with_additional_ages(tmp_path):
+    manifest = tmp_path / "config.json"
+    old = dict(actions=beam.ACTIONS, sha256={"owners-150.npz": "old"})
+    new = dict(actions=beam.ACTIONS, sha256={"owners-150.npz": "old", "owners-0.npz": "new"})
+    beam.extend_manifest(manifest, old)
+    beam.extend_manifest(manifest, new)
+    saved = manifest.read_bytes()
+    for bad in (old, dict(new, actions={}), dict(new, sha256={**new["sha256"], "owners-150.npz": "changed"})):
+        with pytest.raises(ValueError, match="different inputs"):
+            beam.extend_manifest(manifest, bad)
+        assert manifest.read_bytes() == saved
+
+
+def test_complete_history_can_descend_from_second_survivor_at_150_ma(tmp_path):
+    from pangaea_beam_report import read_steps
+
+    parents = {"": 0}
+    for i in range(1, 21):
+        rows = []
+        for parent, total in parents.items():
+            for choice, loss in zip("ABC", [0, 1, 2], strict=True):
+                # Only after the original stopping point does the first survivor lose.
+                cost = loss + (10 if i == 6 and parent == "AAAAA" else 0)
+                rows.append(dict(path=parent + choice, age_ma=200 - 10*i, loss=cost, total=total + cost))
+        parents = {r["path"]: r["total"] for r in beam.select(rows)}
+        beam.write_json(tmp_path / f"step-{i}.json", dict(candidates=rows, kept=list(parents),
+                                                      free={"age_ma": 200 - 10*i}))
+    assert read_steps(tmp_path, 5)[1] == "AAAAA"
+    steps, winner = read_steps(tmp_path, 20)
+    assert steps[-1]["free"]["age_ma"] == 0
+    assert winner == "AAAAB" + "A" * 15
+
+
+def test_replay_rejects_short_reference_series_before_stepping(tmp_path):
+    path = tmp_path / "plan.json"
+    beam.write_json(path, dict(winner="C" * 20, steps=[{}] * 20))
+    with pytest.raises(ValueError, match="through"):
+        beam.replay(path, None, np.zeros((6, 1, 3)), tmp_path, tmp_path, 0.2, False)
+
+
+def test_failed_solve_is_logged_and_cannot_displace_scored_sibling(monkeypatch):
+    def failed(*args):
+        raise np.linalg.LinAlgError("SVD did not converge")
+
+    monkeypatch.setattr(beam, "branch", failed)
+    child = beam.try_child(None, None, {"path": "C" * 18}, "B", None, None, None, None, None)
+    assert child["age_ma"] == 10 and child["failure"] == "SVD did not converge"
+    assert "loss" not in child and "total" not in child
+    first, second = dict(path="A", total=1.0), dict(path="B", total=2.0)
+    assert beam.select([second, child, first]) == [first, second]
+    with pytest.raises(ValueError, match="Too few"):
+        beam.select([first, child])
+
+
+def test_unexpected_candidate_errors_stop_search(monkeypatch):
+    def invalid(*args):
+        raise ValueError("Slab ledger failed")
+
+    monkeypatch.setattr(beam, "branch", invalid)
+    with pytest.raises(ValueError, match="Slab ledger"):
+        beam.try_child(None, None, {"path": ""}, "A", None, None, None, None, None)

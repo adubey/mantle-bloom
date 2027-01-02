@@ -1,5 +1,8 @@
 # Can guided mantle flow follow the first 50 Myr of breakup?
 
+The [200 Myr continuation](beam200.md) resumes both surviving histories
+from this experiment and compares them with the same control through today.
+
 ## Test fixed before running
 
 Start at the same reconstructed seed 6 save as the [age comparison](ages.md).

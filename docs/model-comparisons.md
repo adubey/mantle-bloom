@@ -346,6 +346,48 @@ reloads, so its numbers differ slightly from the older control above.
 The [search record and replay instructions](../analysis/issue1191/beam.md)
 include all 27 candidates and the five fitted fields on the winning path.
 
+### Does guidance keep Pangaea on course through today?
+
+**The guided run finished with 42.9% land overlap and a mean position
+error of 990 km.** The matched control reached 22.5% and missed by
+5,986 km. The search used the next GPlates map every 10 million years
+throughout the full 200 million years. The simulator still chose plate
+velocities. These results measure how closely we could fit a known
+history on one seed.
+
+| Present-day measure | Matched control | Fixed Atlantic flow | Guided search |
+|---|---:|---:|---:|
+| Land overlap with GPlates | 22.5% | 17.9% | **42.9%** |
+| Land overlap with PaleoDEM | 21.4% | 17.0% | **42.0%** |
+| Mean error across 52 sites | 5,986 km | 5,025 km | **990 km** |
+| Last 10 million years’ velocity vector error | 5.69 cm/yr | 5.23 cm/yr | **2.88 cm/yr** |
+| Plate boundary F1 within 3° | 35.9% | 30.5% | **39.1%** |
+
+![The guided world recovers much more of the modern land map. The yellow South Atlantic markers finish close together on a large misplaced landmass.](data/pangaea-beam200.png)
+
+**The North Atlantic opened, but the southern landmarks moved together.**
+The North American and Iberian sites finished 7,242 km apart against 6,412 km in
+GPlates. The northern transect crossed 3,621 km of submerged oceanic
+crust. The South American and African sites finished just **531 km** apart against
+**6,342 km**. Their transect crossed no submerged oceanic crust. These
+measurements describe two pairs of inland sites. They cannot establish
+the history of a whole basin.
+
+The guided path stayed above 50% land overlap through 90 Ma and first
+fell below it at 80 Ma. Only Africa and India crossed the sustained
+1,000 km regional threshold, at 100 Ma and 60 Ma respectively. The
+other six regions stayed below it. Plate geometry remained a problem.
+The simulation finished with 95 plates versus 46 distinct plate IDs
+on the sampled GPlates map.
+
+![The guided search keeps site errors lower throughout the run. The southern separation diverges as the reference Atlantic opens. The heatmap marks sustained regional errors for Africa and India.](data/pangaea-beam200-history.png)
+
+We retained both paths from the 50 Myr experiment and continued with
+the same scoring rule. The eventual winner ranked second at three
+checkpoints. One of 117 candidates failed a numerical solve twice and
+received no score. The [full record and replay instructions](../analysis/issue1191/beam200.md)
+include the alternatives and all 20 scored ages.
+
 ### Earlier runs with the sketch
 
 The [original sketch experiment](../analysis/issue1191/pangaea.md) used
