@@ -107,6 +107,8 @@ fn mantle_bloom_rust(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(tectonics::boundary_nearest_lists_rs, m)?)?;
     m.add_function(wrap_pyfunction!(tectonics::collision_front_labels_rs, m)?)?;
     m.add_function(wrap_pyfunction!(tectonics::gap_contains_rs, m)?)?;
+    m.add_function(wrap_pyfunction!(tectonics::leaf_keys_at_rs, m)?)?;
+    m.add_function(wrap_pyfunction!(tectonics::contains_world_rs, m)?)?;
     m.add_function(wrap_pyfunction!(tectonics::magma_allocate_rs, m)?)?;
     m.add_function(wrap_pyfunction!(plate_partition::refine_boundaries_rs, m)?)?;
     m.add_function(wrap_pyfunction!(rift::rift_cut_sweep_rs, m)?)?;
