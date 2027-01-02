@@ -465,6 +465,14 @@ export interface WorldStats {
   // the per-mechanism split.
   craton_destroyed_km3?: number;
   craton_ledger_km3?: Record<string, number>;
+  craton_rift_cuts?: Record<string, number>;
+  // Persisted volume ledgers (backend app/continental_ledger.py, app/hydroclimate/mobile_cover.py,
+  // app/orogeny.py, app/crust_transfer.py). Volumes are in m^3 unless noted.
+  continental_material_ledger?: Record<string, number>;
+  mobile_cover_ledger?: Record<string, number>;
+  orogenic_relief_budget?: Record<string, number>;
+  suture_crust_transfer?: Record<string, number>;
+  crust_state_area_m2?: Record<string, number>;
   // Mantle plumes (backend app/plumes.py, RFC 0007). Absent before plumes existed.
   plume_active_heads?: number;
   plume_active_tails?: number;

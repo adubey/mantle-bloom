@@ -3,6 +3,7 @@ import type { PlanetDiagnostics, WorldStats } from "./api";
 import TimeSeriesChart from "./TimeSeriesChart";
 import type { ChartBand, ChartPoint, ChartSeries } from "./TimeSeriesChart";
 import ModalShell from "./ModalShell";
+import StatsLedgersTab from "./StatsLedgersTab";
 
 interface Props {
   stats: WorldStats | null;
@@ -109,7 +110,7 @@ function entryLabel(e: TabEntry): string {
   return e.kind === "metric" ? e.metric.label : e.group.label;
 }
 
-type TabKey = "physical" | "temperature" | "precipitation" | "biome" | "simulation" | "plates";
+type TabKey = "physical" | "temperature" | "precipitation" | "biome" | "simulation" | "plates" | "ledgers";
 
 const TABS: { key: TabKey; label: string }[] = [
   { key: "physical", label: "Physical" },
@@ -118,9 +119,10 @@ const TABS: { key: TabKey; label: string }[] = [
   { key: "biome", label: "Biome" },
   { key: "simulation", label: "Simulation" },
   { key: "plates", label: "Plates" },
+  { key: "ledgers", label: "Ledgers" },
 ];
 
-const TAB_METRICS: Record<Exclude<TabKey, "simulation" | "biome" | "plates">, TabEntry[]> = {
+const TAB_METRICS: Record<Exclude<TabKey, "simulation" | "biome" | "plates" | "ledgers">, TabEntry[]> = {
   physical: [
     metricEntry(pctMetric("land_fraction", "Land", (s) => s.land_fraction, (s) => s.land_fraction_stale ?? false)),
     metricEntry(pctMetric("ocean_fraction", "Water", (s) => s.ocean_fraction, (s) => s.land_fraction_stale ?? false)),
@@ -771,6 +773,8 @@ export default function StatsModal({ stats, history, planetDiagnostics, onClose 
               <SimulationTab history={history} current={stats} />
             ) : activeTab === "plates" ? (
               <PlatesTab history={history} current={stats} />
+            ) : activeTab === "ledgers" ? (
+              <StatsLedgersTab current={stats} />
             ) : activeTab === "biome" ? (
               <BiomeTab key={activeTab} history={history} current={stats} />
             ) : (

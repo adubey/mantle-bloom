@@ -47,15 +47,26 @@ and the relief processes that act on standing orogens:
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from collections.abc import Sequence
+from typing import Any, Protocol
 
 import numpy as np
 
 from . import cratons, lithosphere
 from .elevation_lines import effective_is_continental_from_codes
 
-if TYPE_CHECKING:
-    from .world import World
+
+class OrogenyBudgetHost(Protocol):
+    """Minimum host surface updated by orogenic relief accounting."""
+
+    orogenic_relief_budget: dict[str, float]
+
+
+class OrogenyWorldHost(OrogenyBudgetHost, Protocol):
+    """Host surface for world-wide crust-state area diagnostics."""
+
+    node_density: float
+    plates: Sequence[Any]
 
 # --- Thermal proxy ----------------------------------------------------------------------
 # Steady-state conduction through a crust with uniform heat production over a mantle lid
@@ -186,7 +197,7 @@ BUDGET_ACCOUNTS = (
 )
 
 
-def ensure_budget(world: "World") -> dict[str, float]:
+def ensure_budget(world: OrogenyBudgetHost) -> dict[str, float]:
     if not isinstance(getattr(world, "orogenic_relief_budget", None), dict):
         world.orogenic_relief_budget = {}
     budget = world.orogenic_relief_budget
@@ -198,7 +209,7 @@ def ensure_budget(world: "World") -> dict[str, float]:
     return budget
 
 
-def record(world: "World | None", account: str, volume_m3: float) -> None:
+def record(world: OrogenyBudgetHost | None, account: str, volume_m3: float) -> None:
     if world is None:
         return
     if account not in BUDGET_ACCOUNTS:
@@ -323,7 +334,7 @@ def crust_state(
     return state.astype(np.int8)
 
 
-def crust_state_areas_m2(world: "World") -> dict[str, float]:
+def crust_state_areas_m2(world: OrogenyWorldHost) -> dict[str, float]:
     """World-wide area in each crust state (by accounting area), for diagnostics."""
     from .elevation_lines import line_spacing_rad
 
@@ -408,7 +419,7 @@ def anatexis_yield_m(
     return melt, processed - melt
 
 
-def anatexis(plate, world: "World", years: float) -> None:
+def anatexis(plate, world: OrogenyBudgetHost, years: float) -> None:
     """Partial melting of this quad plate's hot continental lower crust -- see the module
     docstring. Adds the residue to `restite_m` and moves `ANATEXIS_RELAMINATION_FRACTION` of
     the melt, with its column's continental-material fraction, into thinner continental
@@ -497,7 +508,7 @@ def anatexis(plate, world: "World", years: float) -> None:
     plate.set_fields_on_plate(restite_m=restite)
 
 
-def evolve_standing_orogens(plate, world: "World", years: float) -> None:
+def evolve_standing_orogens(plate, world: OrogenyBudgetHost, years: float) -> None:
     """One step of this quad plate's standing orogens, after its tectonics: the Moho lag
     relaxes toward steady state, hot lower crust melts (`anatexis`), and thick crust
     collapses and flows (`relax_orogens`)."""
@@ -508,7 +519,7 @@ def evolve_standing_orogens(plate, world: "World", years: float) -> None:
     relax_orogens(plate, world, years)
 
 
-def relax_orogens(plate, world: "World", years: float) -> None:
+def relax_orogens(plate, world: OrogenyBudgetHost, years: float) -> None:
     """Collapse and ductile flow on this quad plate's standing orogens -- see the module
     docstring. Moves Hc, the non-cratonic part of `continental_material_m` and the mobile
     cover (mobile_cover.py) in proportion from thicker to thinner continental columns across

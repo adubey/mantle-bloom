@@ -159,3 +159,35 @@ def test_juvenile_sub_accounts_sum_under_the_parent():
     for account in continental_ledger.JUVENILE_SUB_ACCOUNTS:
         assert account in continental_ledger.LEDGER_KEYS
     continental_ledger.assert_closed(world)
+
+
+def test_ledger_protocol_accepts_minimal_host_without_world():
+    from types import SimpleNamespace
+
+    from app.elevation_lines import line_spacing_rad
+
+    keys = pack_cell_keys(np.array([0]), np.array([0]), np.array([0]))
+    plate = PlateWithSparseQuadPatch(
+        0,
+        np.eye(3),
+        "oceanic",
+        4,
+        keys,
+        fields={
+            "crustal_thickness_m": np.array([7_000.0]),
+            "mantle_lithosphere_thickness_m": np.array([80_000.0]),
+            "crust_type_code": np.array([CRUST_TYPE_OCEANIC], dtype=np.int8),
+            "continental_material_m": np.array([12.0]),
+        },
+    )
+    host = SimpleNamespace(node_density=0.5, plates=[plate], continental_material_ledger={})
+
+    continental_ledger.ensure_initialized(host)
+    inv = continental_ledger.inventories(host)
+
+    expected_surface = float(12.0 * plate.accounting_areas_m2(line_spacing_rad(0.5)).sum())
+    assert inv["initial_continental_m3"] == pytest.approx(expected_surface)
+    assert inv["surface_continental_derived_m3"] == pytest.approx(expected_surface)
+    assert inv["continental_sediment_on_oceanic_hosts_m3"] == pytest.approx(expected_surface)
+    assert inv["balance_error_m3"] == pytest.approx(0.0)
+    continental_ledger.assert_closed(host)
