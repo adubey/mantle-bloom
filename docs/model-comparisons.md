@@ -7,27 +7,37 @@ below check **where** the model gets the answer right as well as global totals.
 
 ## Climate on modern Earth
 
-The Biome view assigned the same Köppen–Geiger class as
-[Beck et al. (2023)](https://doi.org/10.6084/m9.figshare.21789074.v2) at
-**15,915 of 47,637** land locations on settled ETOPO Earth v2. A class distinguishes
-climates such as tundra and ice cap. A broad group counts both as polar.
+On [settled ETOPO Earth v2](simulation-model/biomes-resources-soil.md#how-closely-does-the-model-match-earths-climate),
+the Biome view matched the Köppen–Geiger class at **15,915 of 47,637 land
+locations** on [Beck and colleagues’ 1991–2020 map](https://doi.org/10.6084/m9.figshare.21789074.v2).
+An exact match distinguishes tundra from ice cap. A broad match counts both
+as polar. The last column awards partial credit for similar warmth, moisture
+and seasonality.
 
-| Map | Exact class | Broad group |
-|---|---:|---:|
-| [ETOPO Earth v2 after 3,200 water years](data/etopo-v2-koppen.json) | 33.41% | 63.01% |
-| [Original ETOPO 2022 Earth at year zero](../analysis/issue1191/README.md) | 24.4% | 47.7% |
-| [World Orogen, author's report](https://github.com/raguilar011095/planet_heightmap_generation/blob/main/plans/CLIMATE_REBUILD_REPORT.md) | 48.1% | — |
+| Map | Exact class | Broad group | Share of possible credit |
+|---|---:|---:|---:|
+| [ETOPO Earth v2 after 3,200 years of water and ice movement](data/etopo-v2-koppen.json) | 33.41% | 63.01% | 75.09% |
+| [Original ETOPO 2022 Earth at year zero](../analysis/issue1191/README.md) | 24.4% | 47.7% | 58.5% |
+| [World Orogen, author's report](https://github.com/raguilar011095/planet_heightmap_generation/blob/main/plans/CLIMATE_REBUILD_REPORT.md) | 48.1% | — | — |
 
-The two Mantle-Bloom runs used different builds and starting worlds. Their difference
-cannot tell us how much settling helped. Both sampled 160,000 equal-area locations,
-merged As into Aw and counted ocean predictions on reference land as misses. World
-Orogen used its own heightmap and tuned settings against the score. We have not
-rerun it, so the table gives context for the size of the errors.
+Both Mantle-Bloom runs sampled 160,000 points spread evenly over the globe,
+merged As into Aw and counted ocean predictions on reference land as misses.
+The v2 run showed ocean at 3,609 of those land locations. The two runs used different
+builds and starting worlds, so their scores cannot isolate the effect of
+settling. World Orogen used its own heightmap and tuned settings against
+the score. We have not rerun it.
 
-For example, the v2 run put ice caps on about 10% of reference land, close to
-the map's 9%. Yet it found only 70% of the reference ice-cap locations. The
-[Biome experiment](simulation-model/biomes-resources-soil.md#how-closely-does-the-model-match-earths-climate)
-shows the map, the effect of coastlines and the limits of the rainfall calculation.
+**Where the ice appears matters.** The v2 Biome view labelled 10.09% of
+reference land as ice cap (EF), close to Beck’s 9.37%. Yet it found only
+3,116 of the 4,462 reference ice-cap locations. A glacier or permanent lake
+ice can give a whole cell the EF label.
+
+The [glacier comparison](../analysis/exploration-etopo-v2-glacier-excess/README.md)
+measured the fraction of each cell covered by grounded ice. In matching
+inventory regions outside Greenland and Antarctica, the same run had
+**8.06 times** the glacier area in the Randolph Glacier Inventory. High
+Mountain Asia accounted for 52% of the excess. The climate score counts
+locations, while the glacier comparison measures square kilometres.
 
 ## Plate motion on modern Earth
 
