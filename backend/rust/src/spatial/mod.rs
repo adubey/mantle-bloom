@@ -83,6 +83,38 @@ fn query_impl<M: Metric>(tree: &KdTree, xs: &[f64], k: usize, ub2: f64) -> (Vec<
     (dist, idx)
 }
 
+fn query_bounded_impl<M: Metric>(tree: &KdTree, xs: &[f64], bounds: &[f64]) -> (Vec<f64>, Vec<i64>) {
+    let m = xs.len() / 3;
+    let missing = tree.len() as i64;
+    let mut dist = vec![f64::INFINITY; m];
+    let mut idx = vec![missing; m];
+    if m == 0 {
+        return (dist, idx);
+    }
+    let fill = |first: usize, d: &mut [f64], i: &mut [i64]| {
+        for (row, (dr, ir)) in d.iter_mut().zip(i.iter_mut()).enumerate() {
+            let ub = bounds[first + row];
+            if !(ub > 0.0) {
+                continue;
+            }
+            let ub2 = ub * ub;
+            if let Some((d2, id)) = tree.nearest::<M>(at(xs, first + row), ub2) {
+                *dr = d2.sqrt();
+                *ir = id as i64;
+            }
+        }
+    };
+    if m >= PARALLEL_MIN_QUERIES {
+        dist.par_chunks_mut(CHUNK)
+            .zip(idx.par_chunks_mut(CHUNK))
+            .enumerate()
+            .for_each(|(c, (d, i))| fill(c * CHUNK, d, i));
+    } else {
+        fill(0, &mut dist, &mut idx);
+    }
+    (dist, idx)
+}
+
 #[inline(always)]
 fn radius_sq(radii: &[f64], row: usize) -> f64 {
     let r = if radii.len() == 1 { radii[0] } else { radii[row] };
@@ -208,6 +240,31 @@ impl KdIndex {
                 query_impl::<Fused>(&self.tree, xs, k, ub2)
             } else {
                 query_impl::<Plain>(&self.tree, xs, k, ub2)
+            }
+        });
+        Ok((PyArray1::from_vec(py, d), PyArray1::from_vec(py, i)))
+    }
+
+    /// The nearest point to each row of `x` closer than its per-row `upper_bounds[row]`.
+    fn query_bounded<'py>(
+        &self,
+        py: Python<'py>,
+        x: PyReadonlyArray2<'py, f64>,
+        upper_bounds: PyReadonlyArray1<'py, f64>,
+    ) -> PyResult<(Bound<'py, PyArray1<f64>>, Bound<'py, PyArray1<i64>>)> {
+        let xs = rows(&x, "x")?;
+        let bounds = upper_bounds.as_slice()?;
+        let m = xs.len() / 3;
+        if bounds.len() != m {
+            return Err(PyValueError::new_err(
+                "upper_bounds must have one bound per query point",
+            ));
+        }
+        let (d, i) = Self::run(py, m, || {
+            if self.fused {
+                query_bounded_impl::<Fused>(&self.tree, xs, bounds)
+            } else {
+                query_bounded_impl::<Plain>(&self.tree, xs, bounds)
             }
         });
         Ok((PyArray1::from_vec(py, d), PyArray1::from_vec(py, i)))
