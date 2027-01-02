@@ -1,0 +1,25 @@
+{
+  "version": "etopo-7566cadeea264789",
+  "entry": {
+    "name": "ETOPO Earth v3",
+    "object": "earth-etopo-v3.bloom",
+    "sha256": "90cc9eef5db534e7f8b6a25892b5cb6df4a67c96b2d011932f226c82233fb3c3",
+    "parent_sha256": "c6d1eef6f54ae704292fc17e823aa1975eee9a51a870d3b21de8884463fb758a",
+    "reconstruction_sha256": "c08cd59f9fc26a99315a9a28c7a8da33ef7dc16e60c14eaec24e673cb6b78e6e",
+    "trenches_sha256": "b2dcbebe50ec4d316a1797abae272e3dbc4c530a6214dddeb967537a0e424d8b",
+    "seed": 1,
+    "node_density": 4.0,
+    "climate_density": 4.0
+  },
+  "checks": {
+    "oceanic_candidates": 236,
+    "seeded_fronts": 29,
+    "seeded_km": 32464.4,
+    "reference_km": 61326.4,
+    "ribbon_slices": 579,
+    "deep_parcels": 1056,
+    "opening_m3": 2.977207050002716e+18,
+    "relative_residual": -3.439465186000637e-16,
+    "plates_solved": 66
+  }
+}

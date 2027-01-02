@@ -3307,10 +3307,9 @@ export default function App() {
                   ))}
                 </div>
                 <div style={{ fontSize: 11, color: "#999", marginTop: 6 }}>
-                  Same coastline-driven generation as "Human-made" above, just starting from one
-                  of these built-in maps instead of a drawn or loaded one. "ETOPO v2 Earth"
-                  loads the local ETOPO v2 Earth save when available (falling back to the
-                  built-in real-data coastline and mountains).
+                  "ETOPO Earth" loads the local ETOPO Earth v3 save with slabs. If it is
+                  missing, the simulator looks for v2, then builds Earth from coastlines
+                  and mountain ranges.
                   "Pangaea" reassembles real continent outlines into the classic supercontinent
                   fit; "Dragons &amp; Zombie World" is an original interpretation of a
                   well-known fantasy world's geography, not a reproduction of any map.
