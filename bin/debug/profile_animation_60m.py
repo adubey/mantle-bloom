@@ -14,7 +14,7 @@ import av
 import numpy as np
 from PIL import Image
 
-from app import faults, merge_split, render_image, world as world_mod
+from app import faults, merge_split, mp4_encoder, render_image, world as world_mod
 from app.hydroclimate import erosion, eustasy, geology, volcanism
 from app.sparse_quad_patch import PlateWithSparseQuadPatch
 
@@ -68,9 +68,9 @@ def main() -> None:
 
     mp4_buf = io.BytesIO()
     container = av.open(mp4_buf, mode="w", format="mp4")
-    stream = container.add_stream("libx264", rate=render_image.ANIMATION_FPS)
+    stream = container.add_stream("libx264", rate=mp4_encoder.ANIMATION_FPS)
     stream.width, stream.height, stream.pix_fmt = 2200, 1222, "yuv420p"
-    stream.options = {"crf": render_image.ANIMATION_CRF, "movflags": "+faststart"}
+    stream.options = {"crf": mp4_encoder.ANIMATION_CRF, "movflags": "+faststart"}
 
     fields = ["frame", "start_myr", "end_myr", "nodes", "plates", "step_total", "plate_shift", "plate_deform", "faults", "topology_changes", "climate_erosion_hydrology", "volcanism", "resource_formation", "sea_level", "step_other", "render", "decode_encode", "frame_total"]
     rows = []

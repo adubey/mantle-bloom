@@ -7,7 +7,7 @@ import av
 import numpy as np
 import pytest
 from PIL import Image
-from app import cratons, flow_arrows, geometry, healpix_grid, lithosphere, planet, plates, projections, render_image
+from app import animation_render, cratons, flow_arrows, geometry, healpix_grid, lithosphere, planet, plates, projections, render_image
 from app.hydroclimate import biomes, climate, climate_wind, eustasy, hydrology, sea_ice
 from app.world import World, generate_world, step_world
 
@@ -447,7 +447,7 @@ def test_stream_animation_mp4_stop_event_ends_the_run_early_but_still_yields_a_v
         if len(steps_taken) == 2:
             stop_event.set()
 
-    messages = list(render_image.stream_animation_mp4(
+    messages = list(animation_render.stream_animation_mp4(
         world, "behrmann", "elevation", 64, 64, None, 1_000_000, 1, 10,
         step_fn=_counting_step, stop_event=stop_event,
     ))
@@ -481,7 +481,7 @@ def test_stream_animation_mp4_preserves_frames_when_step_fails(default_world):
             raise RuntimeError("Lake slice failed to settle")
         step_world(w, years)
 
-    messages = list(render_image.stream_animation_mp4(
+    messages = list(animation_render.stream_animation_mp4(
         world, "behrmann", "elevation", 64, 64, None, 1_000_000, 1, 4,
         step_fn=failing_step,
     ))
@@ -496,7 +496,7 @@ def test_stream_animation_mp4_preserves_frames_when_step_fails(default_world):
 
 def test_stream_animation_mp4_runs_to_completion_when_never_stopped(default_world):
     world = default_world
-    messages = list(render_image.stream_animation_mp4(
+    messages = list(animation_render.stream_animation_mp4(
         world, "behrmann", "elevation", 64, 64, None, 1_000_000, 1, 3,
     ))
     done = messages[-1]
@@ -515,7 +515,7 @@ def test_stream_animation_mp4_steps_per_frame_steps_every_time_but_renders_only_
         step_calls.append(years)
         step_world(w, years)
 
-    messages = list(render_image.stream_animation_mp4(
+    messages = list(animation_render.stream_animation_mp4(
         world, "behrmann", "elevation", 64, 64, None, 200_000, 3, 2,
         step_fn=_counting_step,
     ))
@@ -545,7 +545,7 @@ def test_stream_animation_mp4_stop_event_can_interrupt_mid_frame_batch(default_w
         if len(step_calls) == 3:
             stop_event.set()
 
-    messages = list(render_image.stream_animation_mp4(
+    messages = list(animation_render.stream_animation_mp4(
         world, "behrmann", "elevation", 64, 64, None, 100_000, 10, 5,
         step_fn=_counting_step, stop_event=stop_event,
     ))
@@ -580,7 +580,7 @@ def test_stream_animation_mp4_cancels_mid_step_and_rolls_back_world(default_worl
         trace.check_cancelled()
         pytest.fail("check_cancelled() should have aborted the in-progress step")
 
-    messages = list(render_image.stream_animation_mp4(
+    messages = list(animation_render.stream_animation_mp4(
         world, "behrmann", "elevation", 64, 64, None, 1_000_000, 1, 5,
         step_fn=_mid_step_cancelling_step, stop_event=stop_event,
     ))
@@ -627,11 +627,11 @@ def test_stream_animation_mp4_sends_a_heartbeat_while_a_frame_batch_runs_slowly(
     now = [0.0]
 
     def _fast_clock():
-        now[0] += render_image.ANIMATION_HEARTBEAT_INTERVAL_S + 1.0
+        now[0] += animation_render.ANIMATION_HEARTBEAT_INTERVAL_S + 1.0
         return now[0]
 
     monkeypatch.setattr("app.world._monotonic", _fast_clock)
-    messages = list(render_image.stream_animation_mp4(
+    messages = list(animation_render.stream_animation_mp4(
         world, "behrmann", "elevation", 64, 64, None, 100_000, 3, 2,
     ))
     assert [m[0] for m in messages] == ["progress", "heartbeat", "heartbeat", "heartbeat", "progress", "done"]
@@ -649,7 +649,7 @@ def test_stream_animation_mp4_stays_silent_between_frames_when_steps_are_fast(de
     def _fast_step(w, years):
         step_calls.append(years)
 
-    messages = list(render_image.stream_animation_mp4(
+    messages = list(animation_render.stream_animation_mp4(
         world, "behrmann", "elevation", 64, 64, None, 100_000, 3, 2,
         step_fn=_fast_step,
     ))
@@ -671,7 +671,7 @@ def test_stream_animation_mp4_reports_step_timing_and_renders_intermediate_previ
     def _on_preview(png_bytes, elapsed_years, _stats, rate):
         previews.append((png_bytes, elapsed_years, rate))
 
-    messages = list(render_image.stream_animation_mp4(
+    messages = list(animation_render.stream_animation_mp4(
         world, "behrmann", "elevation", 64, 64, None, 100_000, 4, 2,
         step_fn=_step,
         on_preview=_on_preview,

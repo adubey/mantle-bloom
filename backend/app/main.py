@@ -57,6 +57,7 @@ from . import (
     section_explorer,
     debug_worlds,
     faults,
+    animation_render,
     geodesic,
     geometry,
     globe_mesh,
@@ -2720,7 +2721,7 @@ def _make_animation_stream(session, world, req: AnimateRequest, view_rotation, j
             on_step_timing=job.set_seconds_per_step, on_frame_boundary=on_frame_boundary,
             halt_event=job.halt_event,
         )
-    return render_image.stream_animation_mp4(
+    return animation_render.stream_animation_mp4(
         world, req.projection, req.view, req.width, req.height, view_rotation,
         req.step_years, req.steps_per_frame, req.num_frames,
         step_fn=step_fn, stop_event=job.stop_event, on_preview=on_preview,

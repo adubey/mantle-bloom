@@ -19,7 +19,7 @@ from unittest.mock import patch
 
 import numpy as np
 
-from app import render_image, world
+from app import animation_render, render_image, world
 
 MAP = ("eckert4", "combined", 2200, 1222)
 YEARS = 10_000
@@ -137,7 +137,7 @@ def animation(steps_per_frame):
         durations.append(perf_counter() - before)
 
     start = perf_counter()
-    for event in render_image.stream_animation_mp4(
+    for event in animation_render.stream_animation_mp4(
         planet, *MAP, np.eye(3), YEARS, steps_per_frame, frames, step_fn=timed_step
     ):
         if event[0] == "progress":

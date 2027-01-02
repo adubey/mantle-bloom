@@ -96,12 +96,12 @@ def _run_anim_worker(
     num_frames: int,
     parallel: bool,
 ) -> dict:
-    from app import _render_rust, render_image
+    from app import _render_rust, animation_render
 
     world = _build_world(seed, density)
     t0 = time.perf_counter()
     msgs = list(
-        render_image.stream_animation_mp4(
+        animation_render.stream_animation_mp4(
             world,
             "behrmann",
             "combined",
