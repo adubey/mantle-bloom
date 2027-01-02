@@ -161,6 +161,11 @@ def run(arm, folder, site_file=None):
             raise ValueError("Missing tracer positions")
     else:
         configure(world, arm, markers, end)
+    extra = {"initial": check_start(world)} if reconstructed else {}
+    trajectory(arm, folder, world, markers, end, start, extra)
+
+
+def trajectory(arm, folder, world, markers, end, start, extra):
     points = fibonacci(100000)
     earth = real_plates.load_real_land_mask()
     target = earth[worldsketch.grid_rowcol(points, *earth.shape)]
@@ -169,16 +174,17 @@ def run(arm, folder, site_file=None):
                   slab_slices=len(world.slab_ribbons), target_share=float(target.mean()),
                   north_target_km=round(float(distance(*end[:2]))), south_target_km=round(float(distance(*end[2:4]))),
                   rows=rows)
-    if reconstructed:
-        output["initial"] = check_start(world)
+    output.update(extra)
     for step in range(201):
         if step:
             markers = advance(world, markers)
         if step % 10 == 0:
             row = sample(world, points, target, markers, end, folder)
+            if arm == "atlantic":
+                row["atlantic_plates"] = ownership(world, markers[:4]).tolist()
             rows.append(row)
             # Also retain the closest sampled map in the #1191 comparison.
-            if reconstructed or step % 50 == 0 or (arm == "stored" and step == 40):
+            if arm in ("reconstructed", "atlantic") or step % 50 == 0 or (arm == "stored" and step == 40):
                 save(world, folder)
             output["seconds"] = round(time.monotonic() - start, 1)
             (folder / "scores.json").write_text(json.dumps(output, indent=2, allow_nan=False) + "\n")
