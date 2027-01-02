@@ -762,6 +762,71 @@ fn validate_render_inputs(
     Ok(())
 }
 
+fn compute_biome_grid_node_indices_from_tree(
+    grid_h: usize,
+    grid_w: usize,
+    tree: &KdTree,
+    pts_v: &[[f64; 3]],
+) -> Vec<u32> {
+    let lat_deg_rows: Vec<f64> = (0..grid_h)
+        .map(|r| 90.0 - (r as f64 + 0.5) * (180.0 / grid_h as f64))
+        .collect();
+    let lon_cos_sin: Vec<(f64, f64)> = (0..grid_w)
+        .map(|c| {
+            let lon_r = (-180.0 + (c as f64 + 0.5) * (360.0 / grid_w as f64)).to_radians();
+            (lon_r.cos(), lon_r.sin())
+        })
+        .collect();
+    let mut out = vec![0_u32; grid_h * grid_w];
+    out.par_chunks_mut(grid_w)
+        .enumerate()
+        .for_each(|(r, row)| {
+            let lat_r = lat_deg_rows[r].to_radians();
+            let sin_lat = lat_r.sin();
+            let cos_lat = lat_r.cos();
+            let mut prev_idx: Option<usize> = None;
+            for (c, &(cos_lon, sin_lon)) in lon_cos_sin.iter().enumerate() {
+                let xyz = [cos_lat * cos_lon, cos_lat * sin_lon, sin_lat];
+                let idx = match prev_idx {
+                    Some(pi) => tree.query_nearest_with_hint(xyz, pts_v[pi], pi),
+                    None => tree.query_nearest(xyz),
+                };
+                prev_idx = Some(idx);
+                row[c] = idx as u32;
+            }
+        });
+    out
+}
+
+#[pyfunction]
+#[pyo3(signature = (grid_h, grid_w, points, index=None))]
+pub fn compute_biome_grid_node_indices_rs<'py>(
+    py: Python<'py>,
+    grid_h: usize,
+    grid_w: usize,
+    points: PyReadonlyArray2<'py, f64>,
+    index: Option<&Bound<'py, KdIndex>>,
+) -> PyResult<Py<PyArray1<u32>>> {
+    if grid_h == 0 || grid_w == 0 {
+        return Err(PyValueError::new_err("grid_h and grid_w must be positive"));
+    }
+    let pts_v = to_pts3(&points)?;
+    if pts_v.is_empty() {
+        return Err(PyValueError::new_err("points must be non-empty"));
+    }
+    let cached_tree = validate_cached_tree(index, Some(pts_v.len()), "index")?;
+    let out = py.detach(|| {
+        render_task(|| match cached_tree {
+            Some(tree) => compute_biome_grid_node_indices_from_tree(grid_h, grid_w, tree, &pts_v),
+            None => {
+                let tree = KdTree::build(&pts_v);
+                compute_biome_grid_node_indices_from_tree(grid_h, grid_w, &tree, &pts_v)
+            }
+        })
+    });
+    Ok(PyArray1::from_vec(py, out).unbind())
+}
+
 fn package_outputs(
     py: Python<'_>,
     rgb: &[u8],
@@ -852,6 +917,7 @@ fn package_outputs(
     ice_age_depression_c=0.0,
     points_tree=None,
     hydro_tree=None,
+    biome_grid_node_indices=None,
 ))]
 #[allow(clippy::too_many_arguments)]
 pub fn render_biome_or_combined(
@@ -907,6 +973,7 @@ pub fn render_biome_or_combined(
     ice_age_depression_c: f64,
     points_tree: Option<&Bound<'_, KdIndex>>,
     hydro_tree: Option<&Bound<'_, KdIndex>>,
+    biome_grid_node_indices: Option<PyReadonlyArray1<'_, u32>>,
 ) -> PyResult<(Option<Py<PyBytes>>, Option<Py<PyArray3<u8>>>)> {
     let radiative_factor = match radiative_factor {
         Some(value) => value,
@@ -996,6 +1063,26 @@ pub fn render_biome_or_combined(
 
     let cached_points_tree = validate_cached_tree(points_tree, Some(pts_v.len()), "points_tree")?;
     let cached_hydro_tree = validate_cached_tree(hydro_tree, hpts_v.as_ref().map(Vec::len), "hydro_tree")?;
+    let cached_grid_idx: Option<&[u32]> = match biome_grid_node_indices.as_ref() {
+        Some(arr) => {
+            let slice = arr.as_slice()?;
+            let expected = grid_h * grid_w;
+            if slice.len() != expected {
+                return Err(PyValueError::new_err(format!(
+                    "biome_grid_node_indices length ({}) does not match grid_h * grid_w ({expected})",
+                    slice.len()
+                )));
+            }
+            let n_pts = pts_v.len();
+            if slice.iter().any(|&i| (i as usize) >= n_pts) {
+                return Err(PyValueError::new_err(
+                    "biome_grid_node_indices contains out-of-range node index",
+                ));
+            }
+            Some(slice)
+        }
+        None => None,
+    };
 
     let (out_rgb, out_alpha) = py.detach(|| {
         render_task(|| {
@@ -1180,11 +1267,17 @@ pub fn render_biome_or_combined(
                         let lon_d = lon_deg_cols[c];
                         let (cos_lon, sin_lon) = lon_cos_sin[c];
                         let xyz = [cos_lat * cos_lon, cos_lat * sin_lon, sin_lat];
-                        let idx = match prev_idx {
-                            Some(pi) => tree.query_nearest_with_hint(xyz, pts_v[pi], pi),
-                            None => tree.query_nearest(xyz),
+                        let idx = match cached_grid_idx {
+                            Some(buf) => buf[r * grid_w + c] as usize,
+                            None => {
+                                let i = match prev_idx {
+                                    Some(pi) => tree.query_nearest_with_hint(xyz, pts_v[pi], pi),
+                                    None => tree.query_nearest(xyz),
+                                };
+                                prev_idx = Some(i);
+                                i
+                            }
                         };
-                        prev_idx = Some(idx);
                         let bed_m = elev_v[idx];
                         let l_depth = lake_v[idx];
                         let l_cap = lake_ice_v[idx];

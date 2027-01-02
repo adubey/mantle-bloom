@@ -93,6 +93,7 @@ _DERIVED_SCRATCH = frozenset(
         "node_healpix_index_cache",
         "node_kdtree_relief_cache",
         "node_hillshade_cache",
+        "node_biome_grid_idx_cache",
         "water_inventory_readout_cache",
         "boundary_search_cache",
         "rift_runtime",

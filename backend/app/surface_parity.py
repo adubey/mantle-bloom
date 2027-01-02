@@ -1049,7 +1049,10 @@ def checkpoint_metrics(world, sample: np.ndarray) -> tuple[dict, dict]:
 
 # --- Load checks ----------------------------------------------------------------------------
 
-_WORLD_DERIVED = ("node_kdtree_cache", "node_position_tree_cache", "node_healpix_index_cache", "node_kdtree_relief_cache", "node_hillshade_cache")
+_WORLD_DERIVED = (
+    "node_kdtree_cache", "node_position_tree_cache", "node_healpix_index_cache",
+    "node_kdtree_relief_cache", "node_hillshade_cache", "node_biome_grid_idx_cache",
+)
 
 
 def load_check(world) -> tuple[dict, object]:
