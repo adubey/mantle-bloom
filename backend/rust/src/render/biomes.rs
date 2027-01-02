@@ -1238,6 +1238,132 @@ fn seasonal_duration(winter: f64, remaining: f64, growth: f64, basal: f64, surfa
     }
 }
 
+/// Latitude-only terms of [`sea_ice_annual_balance_scalar`], hoisted out of inner
+/// column loops for bit-exact equivalence across a constant-latitude row.
+#[derive(Clone, Copy)]
+pub struct SeaIceRowParams {
+    ocean_baseline_c: f64,
+    sea_level_air_c: f64,
+    cold_days: f64,
+    warm_days_capped: f64,
+    total_loss_m: f64,
+    winter_fraction: f64,
+    surface_loss_m: f64,
+    bottom_loss_m: f64,
+}
+
+impl SeaIceRowParams {
+    #[inline]
+    pub fn new(
+        lat_deg: f64,
+        axial_tilt_deg: f64,
+        radiative_factor: f64,
+        pressure_factor: f64,
+        year_factor_ocean: f64,
+        ice_contrast: f64,
+        year_length_earth_years: f64,
+        ice_age_depression_c: f64,
+    ) -> Self {
+        let heating = compute_heating_index_scalar(lat_deg, axial_tilt_deg, 1.0);
+        let ocean_base = WATER_TEMP_MIN_C + WATER_TEMP_RANGE_C * heating;
+        let land_base = LAND_TEMP_MIN_C + LAND_TEMP_RANGE_C * heating;
+        let (ocean_baseline_c, sea_level_air_c) = if radiative_factor == 1.0 {
+            (ocean_base, land_base)
+        } else {
+            (
+                (ocean_base + 273.15) * radiative_factor - 273.15,
+                (land_base + 273.15) * radiative_factor - 273.15,
+            )
+        };
+        let amplitude_c = seasonal_temp_amplitude(
+            lat_deg,
+            0.0,
+            axial_tilt_deg,
+            None,
+            pressure_factor * year_factor_ocean,
+        );
+        let days_per_orbit = if year_length_earth_years == 1.0 {
+            EARTH_YEAR_DAYS
+        } else {
+            EARTH_YEAR_DAYS * year_length_earth_years
+        };
+        let air = sea_level_air_c - ice_age_depression_c;
+        let cold_days =
+            days_per_orbit * seasonal_positive_degrees_scalar(SEAWATER_FREEZING_C - air, amplitude_c, 0.0);
+        let response = 1.0 / (std::f64::consts::TAU * COOLING_DAYS / days_per_orbit).hypot(1.0);
+        let peak = std::f64::consts::FRAC_2_PI * response * (ocean_baseline_c - sea_level_air_c).max(0.0);
+        let offset = 0.5 * amplitude_c.min(peak);
+        let warm_days = days_per_orbit * seasonal_fraction_above_scalar(
+            air + offset, amplitude_c + offset, SEAWATER_FREEZING_C,
+        );
+        let warm_days_capped = COOLING_DAYS.min(warm_days);
+        let thawing_days =
+            days_per_orbit * seasonal_positive_degrees_scalar(air + offset, amplitude_c + offset, 0.0);
+        let surface_loss_m =
+            DDF_ICE_MM_WATER_PER_DAY_K * 1e-3 * thawing_days * RHO_WATER / RHO_ICE * ice_contrast;
+        let bottom_loss_m = if year_length_earth_years == 1.0 {
+            OCEAN_HEAT_FLUX_W_M2 * W_M2_TO_M_ICE_PER_YR
+        } else {
+            OCEAN_HEAT_FLUX_W_M2 * W_M2_TO_M_ICE_PER_YR * year_length_earth_years
+        };
+        let total_loss_m = surface_loss_m + bottom_loss_m;
+        let winter_fraction =
+            seasonal_fraction_above_scalar(-air, amplitude_c, -SEAWATER_FREEZING_C);
+        let thaw = seasonal_fraction_above_scalar(air + offset, amplitude_c + offset, 0.0);
+        let winter_fraction = winter_fraction.min(1.0 - thaw);
+        Self {
+            ocean_baseline_c,
+            sea_level_air_c,
+            cold_days,
+            warm_days_capped,
+            total_loss_m,
+            winter_fraction,
+            surface_loss_m,
+            bottom_loss_m,
+        }
+    }
+
+    #[inline]
+    pub fn evaluate_ocean(self, ocean_temperature_c: f64) -> SeaIceCell {
+        let temperature_c = ocean_temperature_c + (self.sea_level_air_c - self.ocean_baseline_c);
+        let charge = self.warm_days_capped * (ocean_temperature_c - SEAWATER_FREEZING_C).max(0.0);
+        let freezing_days = (self.cold_days - charge).max(0.0);
+        if freezing_days <= 0.0 {
+            return SeaIceCell {
+                temperature_c,
+                perennial: false,
+                fraction: 0.0,
+                perennial_cover: 0.0,
+            };
+        }
+        let growth_m = (2.0 * ICE_THERMAL_CONDUCTIVITY_W_M_K * freezing_days * SECONDS_PER_DAY
+            / (RHO_ICE * ICE_LATENT_HEAT_J_KG))
+            .sqrt();
+        let perennial = growth_m > self.total_loss_m;
+        let ratio = growth_m / self.total_loss_m;
+        let fraction = if perennial {
+            1.0
+        } else {
+            seasonal_duration(
+                self.winter_fraction,
+                freezing_days / self.cold_days,
+                growth_m,
+                self.bottom_loss_m,
+                self.surface_loss_m,
+            )
+        };
+        let ramp = ((ratio - PERENNIAL_COVER_LOW) / (PERENNIAL_COVER_HIGH - PERENNIAL_COVER_LOW))
+            .clamp(0.0, 1.0);
+        let perennial_cover = ramp * ramp * (3.0 - 2.0 * ramp);
+        SeaIceCell {
+            temperature_c,
+            perennial,
+            fraction,
+            perennial_cover,
+        }
+    }
+}
+
 #[inline]
 pub fn sea_ice_annual_balance_scalar(
     ocean_temperature_c: f64,
@@ -1251,84 +1377,25 @@ pub fn sea_ice_annual_balance_scalar(
     ice_age_depression_c: f64,
     is_ocean: bool,
 ) -> SeaIceCell {
-    let heating = compute_heating_index_scalar(lat_deg, axial_tilt_deg, 1.0);
-    let ocean_base = WATER_TEMP_MIN_C + WATER_TEMP_RANGE_C * heating;
-    let land_base = LAND_TEMP_MIN_C + LAND_TEMP_RANGE_C * heating;
-    let (ocean_baseline_c, sea_level_air_c) = if radiative_factor == 1.0 {
-        (ocean_base, land_base)
-    } else {
-        (
-            (ocean_base + 273.15) * radiative_factor - 273.15,
-            (land_base + 273.15) * radiative_factor - 273.15,
-        )
-    };
-    let temperature_c = ocean_temperature_c + (sea_level_air_c - ocean_baseline_c);
-    let amplitude_c = seasonal_temp_amplitude(
+    let row = SeaIceRowParams::new(
         lat_deg,
-        0.0,
         axial_tilt_deg,
-        None,
-        pressure_factor * year_factor_ocean,
+        radiative_factor,
+        pressure_factor,
+        year_factor_ocean,
+        ice_contrast,
+        year_length_earth_years,
+        ice_age_depression_c,
     );
-
-    let days_per_orbit = if year_length_earth_years == 1.0 {
-        EARTH_YEAR_DAYS
+    if is_ocean {
+        row.evaluate_ocean(ocean_temperature_c)
     } else {
-        EARTH_YEAR_DAYS * year_length_earth_years
-    };
-    let air = sea_level_air_c - ice_age_depression_c;
-    let cold_days =
-        days_per_orbit * seasonal_positive_degrees_scalar(SEAWATER_FREEZING_C - air, amplitude_c, 0.0);
-    // Match sea_ice.summer_offset. The equilibrium gap excludes transport.
-    let response = 1.0 / (std::f64::consts::TAU * COOLING_DAYS / days_per_orbit).hypot(1.0);
-    let peak = std::f64::consts::FRAC_2_PI * response * (ocean_baseline_c - sea_level_air_c).max(0.0);
-    let offset = 0.5 * amplitude_c.min(peak);
-    let warm_days = days_per_orbit * seasonal_fraction_above_scalar(
-        air + offset, amplitude_c + offset, SEAWATER_FREEZING_C,
-    );
-    let charge = COOLING_DAYS.min(warm_days) * (ocean_temperature_c - SEAWATER_FREEZING_C).max(0.0);
-    let freezing_days = (cold_days - charge).max(0.0);
-    let thawing_days =
-        days_per_orbit * seasonal_positive_degrees_scalar(air + offset, amplitude_c + offset, 0.0);
-    let growth_m = (2.0 * ICE_THERMAL_CONDUCTIVITY_W_M_K * freezing_days * SECONDS_PER_DAY
-        / (RHO_ICE * ICE_LATENT_HEAT_J_KG))
-        .sqrt();
-    let surface_loss_m =
-        DDF_ICE_MM_WATER_PER_DAY_K * 1e-3 * thawing_days * RHO_WATER / RHO_ICE * ice_contrast;
-    let bottom_loss_m = if year_length_earth_years == 1.0 {
-        OCEAN_HEAT_FLUX_W_M2 * W_M2_TO_M_ICE_PER_YR
-    } else {
-        OCEAN_HEAT_FLUX_W_M2 * W_M2_TO_M_ICE_PER_YR * year_length_earth_years
-    };
-    let total_loss_m = surface_loss_m + bottom_loss_m;
-
-    let freezes = is_ocean && freezing_days > 0.0;
-    let perennial = freezes && (growth_m > total_loss_m);
-    let seasonal = freezes && !perennial;
-    let winter_fraction =
-        seasonal_fraction_above_scalar(-air, amplitude_c, -SEAWATER_FREEZING_C);
-    let thaw = seasonal_fraction_above_scalar(air + offset, amplitude_c + offset, 0.0);
-    let winter_fraction = winter_fraction.min(1.0 - thaw);
-    let ratio = growth_m / total_loss_m;
-    let fraction = if perennial {
-        1.0
-    } else if seasonal {
-        seasonal_duration(winter_fraction, freezing_days / cold_days, growth_m, bottom_loss_m, surface_loss_m)
-    } else {
-        0.0
-    };
-    let ramp = ((ratio - PERENNIAL_COVER_LOW) / (PERENNIAL_COVER_HIGH - PERENNIAL_COVER_LOW))
-        .clamp(0.0, 1.0);
-    let perennial_cover = if freezes {
-        ramp * ramp * (3.0 - 2.0 * ramp)
-    } else {
-        0.0
-    };
-    SeaIceCell {
-        temperature_c,
-        perennial,
-        fraction,
-        perennial_cover,
+        SeaIceCell {
+            temperature_c: ocean_temperature_c + (row.sea_level_air_c - row.ocean_baseline_c),
+            perennial: false,
+            fraction: 0.0,
+            perennial_cover: 0.0,
+        }
     }
 }
 
