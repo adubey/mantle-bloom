@@ -480,10 +480,12 @@ def route_downstream(
         loss_fraction if loss_fraction is not None else np.zeros(n), erosion_only_source_amount,
     )
     through, deposited, retained, sink, export, cycle, evaporated, erosion = arrays
-    source_total = float(np.where(~is_ocean, source_amount, 0.0).sum())
+    source_arr = np.asarray(source_amount, dtype=float)
+    ocean_arr = np.asarray(is_ocean, dtype=bool)
+    source_total = float(np.sum(source_arr, where=~ocean_arr))
     residual = source_total - (
-        sum(retained.tolist()) + sum(sink.tolist()) + sum(export.tolist())
-        + sum(cycle.tolist()) + sum(evaporated.tolist())
+        float(retained.sum()) + float(sink.sum()) + float(export.sum())
+        + float(cycle.sum()) + float(evaporated.sum())
     )
     return DownstreamRoutingResult(
         through, deposited, retained, sink, export, cycle, evaporated,

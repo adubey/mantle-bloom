@@ -1077,6 +1077,19 @@ def test_neighbour_tables_reach_rust_without_a_copy_per_call():
     assert indptr.dtype == indices.dtype == np.int64
     assert indptr.flags.c_contiguous and indices.flags.c_contiguous
 
+    # Verify bit-exact parity with SciPy's canonical sorted, deduplicated undirected CSR.
+    from scipy.sparse import coo_matrix
+
+    n, k = neighbor_idx.shape
+    rows = np.repeat(np.arange(n), k)
+    cols = neighbor_idx.ravel()
+    ref = coo_matrix(
+        (np.ones(2 * n * k, dtype=np.int8), (np.concatenate([rows, cols]), np.concatenate([cols, rows]))),
+        shape=(n, n),
+    ).tocsr()
+    np.testing.assert_array_equal(indptr, ref.indptr.astype(np.int64))
+    np.testing.assert_array_equal(indices, ref.indices.astype(np.int64))
+
 
 def test_fixed_catchment_has_the_same_outlet_discharge_at_two_node_densities():
     # Split the same 10,000 km^2 rainy catchment into 4 or 64 accounting cells, the

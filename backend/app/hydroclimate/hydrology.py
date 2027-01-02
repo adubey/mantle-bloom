@@ -502,6 +502,7 @@ class HydrologyFields:
         # never carries paths from older drawing rules.
         state = self.__dict__.copy()
         state.pop("_spill_path_cache", None)
+        state.pop("_render_river_arrays_cache", None)
         state.pop("lake_solve_trace", None)
         state.pop("lake_trace_node_ids", None)
         for key in _RIVER_REACH_READOUTS + _MARCH_READOUTS:
@@ -3374,13 +3375,7 @@ def _undirected_neighbours(neighbor_idx: np.ndarray) -> tuple[np.ndarray, np.nda
     """`(indptr, indices)` of the k-NN graph with every edge in both directions. k-NN is
     directed, and a lake's rim edge is taken from either end (`lakes.build_lake_hierarchy`), so
     the way back over a rim, or from the sea up to its shore, may exist only as a reverse edge."""
-    n, k = neighbor_idx.shape
-    rows = np.repeat(np.arange(n), k)
-    cols = neighbor_idx.ravel()
-    graph = coo_matrix((np.ones(2 * n * k, dtype=np.int8), (np.concatenate([rows, cols]), np.concatenate([cols, rows]))), shape=(n, n)).tocsr()
-    # scipy stores int32 indices when they fit; widened once here, the cached adjacency
-    # passes to `spill_path_rs` without a copy per spill hop (#1043).
-    return graph.indptr.astype(np.int64), graph.indices.astype(np.int64)
+    return _spill_path_rust.undirected_neighbors(neighbor_idx)
 
 
 def _spill_path_ceiling(fields: HydrologyFields, source: int) -> float:

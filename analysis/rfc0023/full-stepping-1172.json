@@ -1,0 +1,91 @@
+{
+ "rfc": "0023",
+ "issue": 1172,
+ "run_date": "2027-01-01",
+ "backend_commit": "5c2e9cb5",
+ "myr": 50,
+ "step_myr": 1,
+ "arm": "candidate2",
+ "seeds": {
+  "106533960": {
+   "plates_only": {
+    "s2_area_share_plates_pulled_under_10pct": 0.46427780267677227,
+    "s1_pulling_share_once": 0.26161414751668705,
+    "mean_crust_speed_cm_per_yr": 4.259867532939703
+   },
+   "full": {
+    "s2_area_share_plates_pulled_under_10pct": 0.6321208539545012,
+    "s1_pulling_share_once": 0.3112267131676412,
+    "mean_crust_speed_cm_per_yr": 4.746916570989132
+   },
+   "full_lake_sea_caps_off": {
+    "s2_area_share_plates_pulled_under_10pct": 0.5127156128636576,
+    "s1_pulling_share_once": 0.27937376224589233,
+    "mean_crust_speed_cm_per_yr": 4.354637416498647
+   },
+   "full_ice_cap_20km": {
+    "s2_area_share_plates_pulled_under_10pct": 0.648123948906298,
+    "s1_pulling_share_once": 0.25163105348260056,
+    "mean_crust_speed_cm_per_yr": 3.9031425576191108
+   }
+  },
+  "1097624328": {
+   "plates_only": {
+    "s2_area_share_plates_pulled_under_10pct": 0.33064173021886767,
+    "s1_pulling_share_once": 0.24244080685948088,
+    "mean_crust_speed_cm_per_yr": 2.8025950143615694
+   },
+   "full": {
+    "s2_area_share_plates_pulled_under_10pct": 0.8223300008804041,
+    "s1_pulling_share_once": 0.1729637226316736,
+    "mean_crust_speed_cm_per_yr": 2.583402192397
+   },
+   "full_lake_sea_caps_off": {
+    "s2_area_share_plates_pulled_under_10pct": 0.8628113718287574,
+    "s1_pulling_share_once": 0.19669659632837488,
+    "mean_crust_speed_cm_per_yr": 2.527462539236488
+   },
+   "full_ice_cap_20km": {
+    "s2_area_share_plates_pulled_under_10pct": 0.758342784263499,
+    "s1_pulling_share_once": 0.17921475907899176,
+    "mean_crust_speed_cm_per_yr": 2.7313990804920336
+   }
+  },
+  "1397817354": {
+   "plates_only": {
+    "s2_area_share_plates_pulled_under_10pct": 0.9195831676194044,
+    "s1_pulling_share_once": 0.14731919845428806,
+    "mean_crust_speed_cm_per_yr": 1.5316419912624366
+   },
+   "full": {
+    "s2_area_share_plates_pulled_under_10pct": 0.9061066843443476,
+    "s1_pulling_share_once": 0.13152318218455666,
+    "mean_crust_speed_cm_per_yr": 1.7737971868705475
+   }
+  },
+  "1629738962": {
+   "plates_only": {
+    "s2_area_share_plates_pulled_under_10pct": 0.4824719729432051,
+    "s1_pulling_share_once": 0.22404531595061833,
+    "mean_crust_speed_cm_per_yr": 3.255049892869554
+   },
+   "full": {
+    "s2_area_share_plates_pulled_under_10pct": 0.4828691853325894,
+    "s1_pulling_share_once": 0.20152460277384018,
+    "mean_crust_speed_cm_per_yr": 2.9202882228519464
+   }
+  },
+  "591453549": {
+   "plates_only": {
+    "s2_area_share_plates_pulled_under_10pct": 0.47090468994373724,
+    "s1_pulling_share_once": 0.2609071308083233,
+    "mean_crust_speed_cm_per_yr": 3.2315961717459563
+   },
+   "full": {
+    "s2_area_share_plates_pulled_under_10pct": 0.5633952838201804,
+    "s1_pulling_share_once": 0.24767075352018222,
+    "mean_crust_speed_cm_per_yr": 3.9409682495590044
+   }
+  }
+ }
+}

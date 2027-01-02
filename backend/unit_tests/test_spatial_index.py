@@ -223,3 +223,26 @@ def test_data_is_read_only_and_copies_share(cloud):
     np.testing.assert_array_equal(restored.data, index.data)
     for got, want in zip(restored.query(cloud[1]), index.query(cloud[1]), strict=True):
         np.testing.assert_array_equal(got, want)
+
+
+def test_query_bounded_matches_per_row_upper_bounds(cloud):
+    points, queries = cloud
+    index = SpatialIndex(points)
+    full_dist, full_idx = index.query(queries)
+    bounds = np.where(np.arange(len(queries)) % 2 == 0, full_dist * 1.05 + 1e-9, full_dist * 0.5)
+    bounds[0] = 0.0
+    bounds[1] = np.inf
+    dist, idx = index.query_bounded(queries, bounds)
+
+    for row, bound in enumerate(bounds):
+        want_d, want_i = index.query(queries[row], distance_upper_bound=float(bound))
+        assert dist[row] == want_d and idx[row] == want_i
+
+    single_d, single_i = index.query_bounded(queries[1], np.array([np.inf]))
+    assert single_d == full_dist[1] and single_i == full_idx[1]
+
+    empty_d, empty_i = index.query_bounded(np.zeros((0, 3)), np.zeros(0))
+    assert empty_d.shape == (0,) and empty_i.shape == (0,)
+
+    with pytest.raises(ValueError, match="upper_bounds"):
+        index.query_bounded(queries, bounds[:-1])

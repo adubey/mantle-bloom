@@ -1,6 +1,6 @@
 # RFC 0023: Plates are pulled by slabs that exist: persistent boundaries, slab ribbons and slab-driven flow
 
-- **Status:** Accepted (revised 2027-01-01 to record the held-out established-slab result; revised 2026-12-31 to stop gating on step length; revised 2026-12-31 after the #1172 trench-age diagnosis; revised 2026-12-18 after #1180 G2 failure and #1261 unified boundaries; accepted 2026-12-06)
+- **Status:** Accepted (revised 2027-01-01 to judge full stepping on a median over worlds; revised 2027-01-01 to record the held-out established-slab result; revised 2026-12-31 to stop gating on step length; revised 2026-12-31 after the #1172 trench-age diagnosis; revised 2026-12-18 after #1180 G2 failure and #1261 unified boundaries; accepted 2026-12-06)
 - **Date:** 2026-12-06
 - **Tracking issue:** #1172
 - **Revisions:** dated entries, newest first, are in the [Revision note](#revision-note) near the end.
@@ -1043,8 +1043,11 @@ scorer's offline fronts.
        of the no-flip decision.
      - **Validity & conservation:** median plate count within `0.67–1.5× A0` and `≤ 80`; unfronted routed volume `≤ 5%`;
        `SlabLedger` and `hm_ledger` cross-check `≤ 1e-9`; density-4 step cost `≤ 5%`.
-     - **Development full-stepping check (before touching held-out seeds):** 1 development seed full-stepping for 50 Myr
-       with `S2` within `0.10` of plates-only.
+     - **Development full-stepping check:** 10 development seeds (`146046339`, `487506346`, `494568917`, `600370317`,
+       `604997962`, `704718994`, `763144949`, `870996356`, `954941394`, `969845080`), each run full-stepping and
+       plates-only for 50 Myr at `1 Myr` steps. The median over seeds of `S2` full minus plates-only is within `±0.10`.
+       Report every seed's difference and how many exceed `0.10`. No second step size: step length is not gated, and
+       both sides of each pair use the same one.
    - Failure after the 3-iteration budget follows the fallback ladder and triggers the 5-way Gate Failure Triage before
      any further tuning or criterion change.
 
@@ -1192,9 +1195,9 @@ scorer's offline fronts.
       `2e_f072_d140_thr`: `S1 = 0.22–0.25`, `S2 = 0.56–0.62`, `two_sided = 0.003–0.004`, `#998 = 4/7/7/8`,
       `plates = 16.5–20.0`, `land Δ = -0.06/-0.10/+0.15 pp`; clears causal attribution over `amp_random` and
       `scrambled-slab`, and premade Earth watch; established-slab age passes on the 20 development seeds
-      (`53.5 / 48.5 Myr` at 150 / 200 Myr against A0's `41.5 / 41.5`); the development full-stepping check fails
-      (`S2 = 0.632` against `0.464`); mean speed misses the floor at 150 Myr on the development seeds (`2.75 cm/yr`,
-      A0 `2.73`); established-slab age passes on the held-out set, while speed and full stepping fail there, below).
+      (`53.5 / 48.5 Myr` at 150 / 200 Myr against A0's `41.5 / 41.5`); the one-world development full-stepping check
+      then in force failed (`S2 = 0.632` against `0.464`), and the 10-seed median check has not been run; mean speed misses the floor at 150 Myr on the development seeds (`2.75 cm/yr`,
+      A0 `2.73`); established-slab age passes on the held-out set, while speed fails there, below).
 - [x] **Single final held-out scoring (strictly after Candidate 2 freeze `3beb7a4...`; zero design changes after):**
       `20`-seed frozen held-out cohort (`s3-candidate2-heldout-summary.json`, `100 / 150 / 200 Myr` medians vs.
       pre-registered thresholds):
@@ -1204,7 +1207,7 @@ scorer's offline fronts.
         held-out seeds with their paired A0 (development `53.5 / 48.5` against `41.5 / 41.5`; held-out, scored once on 2027-01-01,
         `51.0 / 50.5` against `43.0 / 39.0`; the earlier episode-age criterion failed: `4.5 / 5.5 / 6.0 / 7.0 Myr`);
   - [ ] mean crust speed `3.33 / 2.86 / 3.24 / 3.50 cm/yr` (`#998 = 10 / 7 / 8 / 9`, `plates = 16.0–17.0`, land Δ `-0.20/-0.00/+0.27 pp`; `2.86` at 100 Myr is below `3–5`);
-  - [ ] Full stepping (held-out world `1208867245`, `50 Myr`): `S1 = 0.212` (`0.218` plates-only), `S2 = 0.643` (`0.488`, `|Δ| = 0.155`), `speed = 3.16 cm/yr`, `ledger rel err = 2.19e-35` (`|Δ| = 0.155` is above the `0.10` limit).
+  - Reported, not gated: full stepping on held-out world `1208867245` at `50 Myr`: `S1 = 0.212` (`0.218` plates-only), `S2 = 0.643` (`0.488`, `|Δ| = 0.155`), `speed = 3.16 cm/yr`, `ledger rel err = 2.19e-35` (`|Δ| = 0.155` was above the earlier one-world `0.10` limit).
 - [ ] Ledgers: live `SlabLedger` identity and `hm_ledger` routed-subduction cross-check close to `1e-9` relative at
       every step; craton and continental-material ledgers stay closed.
 - [ ] Step time at density 4 rises by at most 2% (Stage 1a) and 5% (all stages) over post-#1261 `origin/main`.
@@ -1243,6 +1246,18 @@ scorer's offline fronts.
   the driver. Revise; do not accept on concentration alone.
 
 ## Revision note
+
+- **2027-01-01 — full stepping is judged over 10 worlds, not one (owner decision).**
+  - **What the earlier version required:** one development seed full-stepping for 50 Myr with `S2` within `0.10` of
+    plates-only, and the same reported against the limit on held-out world `1208867245`.
+  - **What the evidence showed** ([`full-stepping-1172.md`](../analysis/rfc0023/full-stepping-1172.md)): on five
+    development seeds the difference was `+0.49, +0.17, +0.09, 0.00, -0.01`. Single worlds move as much when only the
+    step length changes, so one world can pass or fail by chance.
+  - **What changed:** the check is the median difference over 10 development seeds not used in that evidence, within
+    `±0.10`. The held-out world is reported and not gated, because there is only one and held-out seeds are scored once.
+  - **Limits:** a median of 10 noisy worlds can still miss a small effect or fail by chance. The five-world median
+    (`+0.092`) was seen before the rule was chosen and does not count towards it.
+  - **Status:** not yet run. Gate S3 stays open.
 
 - **2027-01-01 — held-out established-slab result recorded.** No criterion changed. The frozen Candidate 2 and its
   paired A0 pass at 150 and 200 Myr ([results](../analysis/rfc0023/trench-age-diagnosis-1172.md#20-held-out-seeds)).
