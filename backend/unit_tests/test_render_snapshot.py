@@ -149,3 +149,67 @@ def test_a_snapshot_is_only_taken_of_a_world_with_a_current_climate_and_routing(
     assert not _render_rust.snapshot_eligible(_eligibility_world(steps=6, hydro_step=5, climate_step=6))
     assert not _render_rust.snapshot_eligible(_eligibility_world(steps=6, hydro_step=6, climate_step=5))
     assert _render_rust.snapshot_eligible(_eligibility_world(hydro=None))
+
+
+def test_extract_river_arrays_cached_per_hydrology_revision_and_not_pickled(monkeypatch):
+    w = stepped_world(seed=3, steps=1, mutate=True)
+    climate.compute_climate_cached(w)
+    hydro = w.hydrology_cache
+    assert hydro is not None
+
+    calls = 0
+    orig_drawn = render_image.drawn_river_segments
+
+    def _counting_drawn(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        return orig_drawn(*args, **kwargs)
+
+    monkeypatch.setattr(render_image, "drawn_river_segments", _counting_drawn)
+
+    first = _render_rust._extract_river_arrays(w)
+    second = _render_rust._extract_river_arrays(w)
+    assert calls == 1
+    assert first is second
+    assert all(not arr.flags.writeable for arr in first)
+
+    # Pickling must strip the transient render cache from HydrologyFields.
+    assert "_render_river_arrays_cache" in hydro.__dict__
+    assert "_render_river_arrays_cache" not in hydro.__getstate__()
+
+    # Changing planet radius or node density invalidates the cached entry.
+    w.planet_radius_km = 5000.0
+    third = _render_rust._extract_river_arrays(w)
+    assert calls == 2
+    assert third is not first
+
+
+def test_snapshot_reuses_aligned_hydro_ocean_for_glaciers(monkeypatch):
+    from app import node_sampling
+    from app.hydroclimate import hydrology
+
+    w = stepped_world(seed=3, steps=1, mutate=True)
+    climate.compute_climate_cached(w)
+    # Seed glacier depth on the first plate so the glacier-grounding branch executes.
+    w.plates[0].set_fields_on_plate(glacier_depth=np.full(w.plates[0].node_count(), 200.0))
+
+    # Baseline via hydrology.sample_is_ocean.
+    collected = plates.collect_all_points(w.plates)
+    assert collected is not None
+    all_points, all_elevation, _ = collected
+    expected_ocean = hydrology.sample_is_ocean(w, all_points, all_elevation <= w.sea_level_m)
+
+    def _forbid_snapshot_indices(*args, **kwargs):
+        raise AssertionError("aligned hydro_is_ocean should be reused without resampling")
+
+    monkeypatch.setattr(node_sampling, "snapshot_indices", _forbid_snapshot_indices)
+    snap = _render_rust.build_render_snapshot(w, "behrmann", "combined", 120, 68, None)
+    assert snap is not None
+    assert snap.hydro_points_same
+    np.testing.assert_array_equal(snap.hydro_is_ocean, expected_ocean)
+
+    # Dry-world ocean_water_volume_m3 == 0.0 must still treat all nodes as non-ocean.
+    w.ocean_water_volume_m3 = 0.0
+    dry_snap = _render_rust.build_render_snapshot(w, "behrmann", "combined", 120, 68, None)
+    assert dry_snap is not None
+    np.testing.assert_array_equal(dry_snap.glacier_depth, plates.collect_all_glacier_depth(w.plates))

@@ -157,6 +157,10 @@ pub struct KdIndex {
 }
 
 impl KdIndex {
+    pub(crate) fn tree(&self) -> &KdTree {
+        &self.tree
+    }
+
     /// Run `f` without the GIL when the batch is big enough to share across threads.
     fn run<T: Send>(py: Python<'_>, m: usize, f: impl FnOnce() -> T + Send) -> T {
         if m >= PARALLEL_MIN_QUERIES {

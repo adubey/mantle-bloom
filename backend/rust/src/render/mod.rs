@@ -41,6 +41,7 @@ use crate::render::raster::{
 };
 use crate::generated_constants::EARTH_RADIUS_KM;
 use crate::spatial::kdtree::KdTree;
+use crate::spatial::KdIndex;
 
 const GLACIER_VISIBLE_DEPTH_M: f64 = 10.0;
 const LAKE_MIN_VISIBLE_DEPTH_M: f64 = 1.0;
@@ -414,6 +415,92 @@ pub fn spill_path_rs(
     Ok(path)
 }
 
+#[pyfunction]
+pub fn undirected_neighbors_csr_rs<'py>(
+    py: Python<'py>,
+    neighbor_idx: PyReadonlyArray2<'py, i64>,
+) -> PyResult<(Bound<'py, PyArray1<i64>>, Bound<'py, PyArray1<i64>>)> {
+    let shape = neighbor_idx.shape();
+    let n = shape[0];
+    let k = shape[1];
+    let nb_slice = neighbor_idx.as_slice()?;
+    for &nb in nb_slice {
+        if nb < 0 || (nb as usize) >= n {
+            return Err(PyValueError::new_err(format!(
+                "neighbor index {nb} out of bounds for {n} nodes"
+            )));
+        }
+    }
+    let (indptr, indices) = py.detach(|| {
+        let mut degree = vec![0usize; n];
+        for i in 0..n {
+            let row = &nb_slice[i * k..(i + 1) * k];
+            for &nb in row {
+                let u = nb as usize;
+                degree[i] += 1;
+                degree[u] += 1;
+            }
+        }
+        let mut raw_ptr = Vec::with_capacity(n + 1);
+        raw_ptr.push(0usize);
+        let mut acc = 0usize;
+        for &d in &degree {
+            acc += d;
+            raw_ptr.push(acc);
+        }
+        let mut fill = raw_ptr[..n].to_vec();
+        let mut raw_idx = vec![0_i64; acc];
+        for i in 0..n {
+            let row = &nb_slice[i * k..(i + 1) * k];
+            for &nb in row {
+                let u = nb as usize;
+                raw_idx[fill[i]] = nb;
+                fill[i] += 1;
+                raw_idx[fill[u]] = i as i64;
+                fill[u] += 1;
+            }
+        }
+        // Sort and deduplicate each row in place so the CSR matches SciPy's
+        // `coo_matrix(...).tocsr()` canonical order bit for bit.
+        let mut indptr = Vec::with_capacity(n + 1);
+        let mut indices = Vec::with_capacity(acc);
+        indptr.push(0_i64);
+        for i in 0..n {
+            let slice = &mut raw_idx[raw_ptr[i]..raw_ptr[i + 1]];
+            slice.sort_unstable();
+            let mut prev: Option<i64> = None;
+            for &v in slice.iter() {
+                if prev != Some(v) {
+                    indices.push(v);
+                    prev = Some(v);
+                }
+            }
+            indptr.push(indices.len() as i64);
+        }
+        (indptr, indices)
+    });
+    Ok((PyArray1::from_vec(py, indptr), PyArray1::from_vec(py, indices)))
+}
+
+fn validate_cached_tree<'a>(
+    tree: Option<&'a Bound<'_, KdIndex>>,
+    expected_len: Option<usize>,
+    label: &str,
+) -> PyResult<Option<&'a KdTree>> {
+    let Some(bound) = tree else {
+        return Ok(None);
+    };
+    let kd = bound.get().tree();
+    if let Some(n) = expected_len {
+        if kd.len() != n {
+            return Err(PyValueError::new_err(format!(
+                "{label} length does not match points"
+            )));
+        }
+    }
+    Ok(Some(kd))
+}
+
 fn to_pts3(arr: &PyReadonlyArray2<'_, f64>) -> PyResult<Vec<[f64; 3]>> {
     let v = arr.as_array();
     if v.ncols() != 3 {
@@ -704,6 +791,8 @@ fn package_outputs(
     ice_contrast=1.0,
     year_length_earth_years=1.0,
     ice_age_depression_c=0.0,
+    points_tree=None,
+    hydro_tree=None,
 ))]
 #[allow(clippy::too_many_arguments)]
 pub fn render_biome_or_combined(
@@ -757,6 +846,8 @@ pub fn render_biome_or_combined(
     ice_contrast: f64,
     year_length_earth_years: f64,
     ice_age_depression_c: f64,
+    points_tree: Option<&Bound<'_, KdIndex>>,
+    hydro_tree: Option<&Bound<'_, KdIndex>>,
 ) -> PyResult<(Option<Py<PyBytes>>, Option<Py<PyArray3<u8>>>)> {
     let radiative_factor = match radiative_factor {
         Some(value) => value,
@@ -844,6 +935,9 @@ pub fn render_biome_or_combined(
         r_cf.len(),
     )?;
 
+    let cached_points_tree = validate_cached_tree(points_tree, Some(pts_v.len()), "points_tree")?;
+    let cached_hydro_tree = validate_cached_tree(hydro_tree, hpts_v.as_ref().map(Vec::len), "hydro_tree")?;
+
     let (out_rgb, out_alpha) = py.detach(|| {
         render_task(|| {
             let (render_proj, map_w, map_h, stroke_mult) = if req_proj == Projection::Globe {
@@ -860,9 +954,24 @@ pub fn render_biome_or_combined(
             };
 
             let n_cells = grid_h * grid_w;
-            let tree = KdTree::build(&pts_v);
-            let hydro_tree = if !hydro_points_same {
-                hpts_v.as_ref().map(|hp| KdTree::build(hp))
+            let owned_tree;
+            let tree: &KdTree = match cached_points_tree {
+                Some(t) => t,
+                None => {
+                    owned_tree = KdTree::build(&pts_v);
+                    &owned_tree
+                }
+            };
+            let owned_hydro_tree;
+            let hydro_tree_ref: Option<&KdTree> = if !hydro_points_same {
+                match (cached_hydro_tree, hpts_v.as_ref()) {
+                    (Some(t), Some(_)) => Some(t),
+                    (None, Some(hp)) => {
+                        owned_hydro_tree = KdTree::build(hp);
+                        Some(&owned_hydro_tree)
+                    }
+                    _ => None,
+                }
             } else {
                 None
             };
@@ -875,7 +984,7 @@ pub fn render_biome_or_combined(
                         &glac_v,
                         cdepth_v.as_deref().unwrap_or(&[]),
                         cwidth_v.as_deref().unwrap_or(&[]),
-                        &tree,
+                        tree,
                     ),
                 }
             } else {
@@ -926,6 +1035,7 @@ pub fn render_biome_or_combined(
                 .map(|r| 90.0 - (r as f64 + 0.5) * (180.0 / grid_h as f64))
                 .collect();
 
+            #[derive(Clone, Copy, Default)]
             struct SampledCell {
                 bed_m: f64,
                 is_ocean: bool,
@@ -933,17 +1043,12 @@ pub fn render_biome_or_combined(
                 lake_depth_m: f64,
                 glacier_depth_m: f64,
                 hillshade: f64,
-                display_temp_c: f64,
-                precip_mm: f64,
                 lake_frozen: bool,
                 sea_perennial: bool,
                 sea_fraction: f64,
                 sea_perennial_cover: f64,
                 glacier_on: bool,
                 floating_ice: bool,
-                climate_ocean: bool,
-                has_sea_ice: bool,
-                sea_ice_weight: f64,
             }
 
             let lon_deg_cols: Vec<f64> = (0..grid_w)
@@ -970,9 +1075,22 @@ pub fn render_biome_or_combined(
                 })
                 .collect();
 
-            let sampled_rows: Vec<Vec<SampledCell>> = (0..grid_h)
-                .into_par_iter()
-                .map(|r| {
+            let mut flat_cells = vec![SampledCell::default(); n_cells];
+            let mut disp_t = vec![0.0_f64; n_cells];
+            let mut precip_all = vec![0.0_f64; n_cells];
+            let mut clim_ocean_all = vec![false; n_cells];
+            let mut has_ice_all = vec![false; n_cells];
+            let mut ice_w_all = vec![0.0_f64; n_cells];
+
+            flat_cells
+                .par_chunks_mut(grid_w)
+                .zip(disp_t.par_chunks_mut(grid_w))
+                .zip(precip_all.par_chunks_mut(grid_w))
+                .zip(clim_ocean_all.par_chunks_mut(grid_w))
+                .zip(has_ice_all.par_chunks_mut(grid_w))
+                .zip(ice_w_all.par_chunks_mut(grid_w))
+                .enumerate()
+                .for_each(|(r, (((((row_cells, row_disp), row_precip), row_ocean), row_has_ice), row_ice_w))| {
                     let lat_d = lat_deg_rows[r];
                     let lat_r = lat_d.to_radians();
                     let sin_lat = lat_r.sin();
@@ -999,7 +1117,6 @@ pub fn render_biome_or_combined(
                     };
                     let mut prev_idx: Option<usize> = None;
                     let mut prev_hidx: Option<usize> = None;
-                    let mut row = Vec::with_capacity(grid_w);
                     for c in 0..grid_w {
                         let lon_d = lon_deg_cols[c];
                         let (cos_lon, sin_lon) = lon_cos_sin[c];
@@ -1017,7 +1134,7 @@ pub fn render_biome_or_combined(
 
                         let hidx = if hydro_points_same {
                             idx
-                        } else if let Some(ht) = hydro_tree.as_ref() {
+                        } else if let Some(ht) = hydro_tree_ref {
                             let hpts = hpts_v.as_ref().unwrap();
                             let hi = match prev_hidx {
                                 Some(phi) => ht.query_nearest_with_hint(xyz, hpts[phi], phi),
@@ -1115,44 +1232,27 @@ pub fn render_biome_or_combined(
                             0.0
                         };
 
-                        row.push(SampledCell {
+                        row_disp[c] = display_temp_c;
+                        row_precip[c] = precip_mm;
+                        row_ocean[c] = climate_ocean;
+                        row_has_ice[c] = has_sea_ice;
+                        row_ice_w[c] = sea_ice_weight;
+                        row_cells[c] = SampledCell {
                             bed_m,
                             is_ocean,
                             is_sea,
                             lake_depth_m: l_depth,
                             glacier_depth_m: g_depth,
                             hillshade: hs,
-                            display_temp_c,
-                            precip_mm,
                             lake_frozen,
                             sea_perennial: sea_cell.perennial,
                             sea_fraction: sea_cell.fraction,
                             sea_perennial_cover: sea_cell.perennial_cover,
                             glacier_on,
                             floating_ice,
-                            climate_ocean,
-                            has_sea_ice,
-                            sea_ice_weight,
-                        });
+                        };
                     }
-                    row
-                })
-                .collect();
-
-            let mut disp_t = Vec::with_capacity(n_cells);
-            let mut precip_all = Vec::with_capacity(n_cells);
-            let mut clim_ocean_all = Vec::with_capacity(n_cells);
-            let mut has_ice_all = Vec::with_capacity(n_cells);
-            let mut ice_w_all = Vec::with_capacity(n_cells);
-            for row in &sampled_rows {
-                for cell in row {
-                    disp_t.push(cell.display_temp_c);
-                    precip_all.push(cell.precip_mm);
-                    clim_ocean_all.push(cell.climate_ocean);
-                    has_ice_all.push(cell.has_sea_ice);
-                    ice_w_all.push(cell.sea_ice_weight);
-                }
-            }
+                });
 
             let (winner_ids, mut winner_share, runner_up_ids) = smooth_biome_field_blend_core(
                 &disp_t,
@@ -1173,11 +1273,6 @@ pub fn render_biome_or_combined(
             );
 
             let mut display_ids = vec![0u8; n_cells];
-            let mut flat_cells = Vec::with_capacity(n_cells);
-            for row in sampled_rows {
-                flat_cells.extend(row);
-            }
-
             for i in 0..n_cells {
                 let c = &flat_cells[i];
                 let mut id = if c.sea_fraction >= POLAR_SEA_ICE_FRACTION {
@@ -1192,7 +1287,7 @@ pub fn render_biome_or_combined(
                 let flat_ice = if soft_sea_ice_edge {
                     c.glacier_on || c.lake_frozen
                 } else {
-                    c.glacier_on || c.lake_frozen || c.has_sea_ice
+                    c.glacier_on || c.lake_frozen || has_ice_all[i]
                 };
                 if flat_ice {
                     winner_share[i] = 1.0;
@@ -1453,6 +1548,8 @@ pub fn render_biome_or_combined(
     ice_contrast=1.0,
     year_length_earth_years=1.0,
     ice_age_depression_c=0.0,
+    points_tree=None,
+    hydro_tree=None,
 ))]
 #[allow(clippy::too_many_arguments)]
 pub fn render_elevation(
@@ -1506,6 +1603,8 @@ pub fn render_elevation(
     ice_contrast: f64,
     year_length_earth_years: f64,
     ice_age_depression_c: f64,
+    points_tree: Option<&Bound<'_, KdIndex>>,
+    hydro_tree: Option<&Bound<'_, KdIndex>>,
 ) -> PyResult<(Option<Py<PyBytes>>, Option<Py<PyArray3<u8>>>)> {
     let radiative_factor = match radiative_factor {
         Some(value) => value,
@@ -1591,6 +1690,9 @@ pub fn render_elevation(
         r_cf.len(),
     )?;
 
+    let cached_points_tree = validate_cached_tree(points_tree, Some(pts_v.len()), "points_tree")?;
+    let cached_hydro_tree = validate_cached_tree(hydro_tree, hpts_v.as_ref().map(Vec::len), "hydro_tree")?;
+
     let out_rgb = py.detach(|| {
         render_task(|| {
             let (render_proj, map_w, map_h, stroke_mult) = if req_proj == Projection::Globe {
@@ -1606,9 +1708,24 @@ pub fn render_elevation(
                 (req_proj, width, height, stroke_scale_override)
             };
 
-            let tree = KdTree::build(&pts_v);
-            let hydro_tree = if !hydro_points_same {
-                hpts_v.as_ref().map(|hp| KdTree::build(hp))
+            let owned_tree;
+            let tree: &KdTree = match cached_points_tree {
+                Some(t) => t,
+                None => {
+                    owned_tree = KdTree::build(&pts_v);
+                    &owned_tree
+                }
+            };
+            let owned_hydro_tree;
+            let hydro_tree_ref: Option<&KdTree> = if !hydro_points_same {
+                match (cached_hydro_tree, hpts_v.as_ref()) {
+                    (Some(t), Some(_)) => Some(t),
+                    (None, Some(hp)) => {
+                        owned_hydro_tree = KdTree::build(hp);
+                        Some(&owned_hydro_tree)
+                    }
+                    _ => None,
+                }
             } else {
                 None
             };
@@ -1620,7 +1737,7 @@ pub fn render_elevation(
                     &glac_v,
                     cdepth_v.as_deref().unwrap_or(&[]),
                     cwidth_v.as_deref().unwrap_or(&[]),
-                    &tree,
+                    tree,
                 ),
             };
             let any_lake_cap = lake_ice_v.iter().any(|&v| v > 0.0);
@@ -1703,7 +1820,7 @@ pub fn render_elevation(
 
                     let hidx = if hydro_points_same {
                         idx
-                    } else if let Some(ht) = hydro_tree.as_ref() {
+                    } else if let Some(ht) = hydro_tree_ref {
                         ht.query_nearest(world_pt)
                     } else {
                         idx
