@@ -157,15 +157,95 @@ The timer includes rendering and H.264 encoding through the finished MP4.
 It excludes generation, [route and session work](../backend/app/main.py),
 intermediate previews and browser rendering.
 
+### Latest run (`7c7a7953`, Apple A18 Pro, 8 GB RAM, Python 3.14.6)
+
+Measured 2027-01-01 with `MANTLE_BLOOM_THREADS=1` (the default for direct
+Python scripts and offline tools in [`thread_options.py`](../backend/app/thread_options.py),
+which also forces `render_pool_threads=1` and disables pipelined frame
+rendering in `stream_animation_mp4`) and with `MANTLE_BLOOM_THREADS=auto` (the
+default in `bin/restart.sh`, [`desktop.py`](../backend/app/desktop.py), and
+[`hosted.py`](../backend/app/hosted.py), which gives `render_pool_threads=2`
+and enables parallel frame rendering on the 4-frame run).
+Both thread modes produced **identical MP4 byte sizes** because
+[`Mp4FrameEncoder`](../backend/app/render_image.py) pins `thread_count = 1`
+(#1409).
+
+| Thread mode | Steps per new frame | Frames | Steps | First frame (s) | All steps (s) | Whole MP4 (s) | Non-step (s) | Step share | MP4 bytes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Default (`1`) | 1 | 4 | 3 | 2.97 | 36.19 | 45.50 | 9.31 | 79.5% | 256,051 |
+| `auto` | 1 | 4 | 3 | 1.23 | 16.52 | 18.86 | 2.34 | 87.6% | 256,051 |
+| Default (`1`) | 10 ([UI default](../frontend/src/AnimationModal.tsx)) | 2 | 10 | 2.61 | 87.51 | 91.89 | 4.38 | 95.2% | 177,420 |
+| `auto` | 10 ([UI default](../frontend/src/AnimationModal.tsx)) | 2 | 10 | 1.25 | 55.50 | 57.98 | 2.47 | 95.7% | 177,420 |
+
+Switching from default (`1`) to `auto` cut the 4-frame run by **2.41×**
+(45.50 s → 18.86 s) and the 10-step-per-frame run by **1.58×** (91.89 s →
+57.98 s), cutting non-step time from 9.31 s to 2.34 s on the 4-frame run via
+2-thread Rust rendering plus overlapped frame rendering.
+
+### Per-frame breakdown (default `MANTLE_BLOOM_THREADS=1`, after 1 warmup step)
+
+| Stage | Time (ms) | Notes |
+| --- | ---: | --- |
+| [`build_render_snapshot`](../backend/app/_render_rust.py) (cold) | 76.6 | Top `cProfile` self times: `KdIndex.query` (30 ms), `csr_sort_indices` (9 ms), `spatial_index.__init__` (8 ms), `coo_tocsr` (5 ms), `spill_path_rs` (4 ms). `_rivers_to_draw` / `group_rivers` accounts for 35–36 ms inclusive. |
+| [`build_render_snapshot`](../backend/app/_render_rust.py) (warm) | 38.7 | Repeated snapshot on the same world state |
+| `render_snapshot` (`png=True, rgb=True`) | 1,287.8 mean | 1,757.7 ms cold, 1,051.0–1,054.8 ms warm |
+| `render_snapshot` (`png=False, rgb=True`) | 1,026.0 mean | Isolates raster + RGB copy (~24 ms less than PNG+RGB) |
+| `render_snapshot` (`png=True, rgb=False`) | 1,058.3 mean | Isolates raster + PNG encode |
+| `render_snapshot` (`png=False, rgb=False`) | 1,034.2 mean | Pure Rust [`render_biome_or_combined`](../backend/rust/src/render/mod.rs) (~97% of `render_snapshot`) |
+| [`Mp4FrameEncoder`](../backend/app/render_image.py) (4 frames, current `tc=1`, default preset) | 120.6 | `add=[6.2, 4.3, 4.0, 3.9]`, `flush=102.1 ms`, 159,260 B |
+| `Mp4FrameEncoder` (4 frames, `tc=1`, `preset=veryfast`) | 65.4 | 1.8× faster, still serial (`flush=46.9 ms`), 163,033 B (+2.4%) |
+| `Mp4FrameEncoder` (4 frames, `tc=0` auto, default preset) | 49.3 | 2.4× faster (`flush=39.5 ms`), 161,536 B (+1.4%), trades cross-mode determinism (#1409) |
+| `Mp4FrameEncoder` (4 frames, `tc=0` auto, `preset=veryfast`) | 25.4 | 4.7× faster (`flush=15.3 ms`), 166,095 B (+4.3%) |
+
+`rgb24` returned from Rust is already `C_CONTIGUOUS` (`(1222, 2200, 3)`,
+`uint8`), so `np.ascontiguousarray(rgb24)` in `_encode_rgb_to_mp4` is a
+no-op check.
+
+### Optimization opportunities
+
+1. **Offline/script thread mode (`MANTLE_BLOOM_THREADS=1`).** App launchers
+   (`bin/restart.sh`, `desktop.py`, `hosted.py`) already default to `auto`
+   (#1409), while direct scripts and `profile_functions.py` default to `1`.
+   Pass `MANTLE_BLOOM_THREADS=auto` when benchmarking user-facing video speed.
+2. **Rust `gaussian_blur_rgb` ([`raster.rs`](../backend/rust/src/render/raster.rs)).**
+   Previously used a naive O(radius) inner box sum across 3 horizontal +
+   vertical passes over two ~64 MB `f64` buffers (2200 × 1222). Switched to an
+   O(1) sliding-window pass with L1-friendly coarse vertical bands (bit-exact,
+   `max_diff = 0`, 0/8,065,200 channels changed vs baseline `rgb` SHA-256
+   `00aa8821…`). Direct single-thread `2200 × 1222` benchmark:
+   `l=0` **85.8 → 48.6 ms (1.76×)**, `l=1` **68.7 → 47.0 ms (1.46×)**.
+   (Full `render_snapshot` wall timing overlapped another agent's profiling
+   run at load 4–21, so re-measure idle before quoting a full-frame delta.)
+3. **Skip empty canyon blur in `draw_rivers_rgb` ([`raster.rs`](../backend/rust/src/render/raster.rs)).**
+   Lazily allocates `canyon_mask` and skips the full-frame `gaussian_blur_gray`
+   when no river segment has `canyon_fill > 0`.
+4. **Rust `render_biome_or_combined` per-frame work ([`mod.rs`](../backend/rust/src/render/mod.rs)).**
+   Rebuilds `KdTree::build(&pts_v)` on every frame and allocates/repacks
+   `sampled_rows: Vec<Vec<SampledCell>>` into five separate vectors plus a
+   flattened `flat_cells` copy. Reusing or flattening directly cuts allocation
+   and memory traffic inside the ~1,030 ms/frame single-threaded raster path.
+5. **`Mp4FrameEncoder` libx264 preset ([`render_image.py`](../backend/app/render_image.py)).**
+   Setting `preset="veryfast"` while keeping `thread_count = 1` preserves
+   serial determinism (#1409) and cuts 4-frame encode time from 120.6 ms to
+   65.4 ms (1.8× faster) for +2.4% file size.
+6. **Snapshot river grouping ([`_render_rust.py`](../backend/app/_render_rust.py)).**
+   `_rivers_to_draw` / `group_rivers` is nearly half of a cold
+   `build_render_snapshot` (35–36 ms of 76.6 ms). Caching river grouping across
+   unchanged hydrology states avoids redoing `KdIndex.query` (30 ms) when
+   re-rendering or adjusting view settings.
+
+### Previous run (`6b607435`, Apple M4, 16 GB RAM, Python 3.15.3)
+
 | Steps per new frame | Frames | Steps | First frame (s) | All steps (s) | Whole MP4 (s) | Step share |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | 1 | 4 | 3 | 1.00 | 26.16 | 27.86 | 93.9% |
 | 10 ([UI default](../frontend/src/AnimationModal.tsx)) | 2 | 10 | 0.92 | 78.39 | 79.95 | 98.0% |
 
-The runs cover different spans of simulated time. Compare the share spent
-stepping within each run. The four-frame stream can render intermediate
-frames while the next step runs, so subtracting step time from total time
-would miss overlapped rendering. Neither run measures a full-length movie.
+The runs cover different spans of simulated time and different hardware/thread
+defaults. Compare the share spent stepping within each run. The four-frame
+stream with `auto` can render intermediate frames while the next step runs, so
+subtracting step time from total time would miss overlapped rendering. Neither
+run measures a full-length movie.
 
 ## Reproduce the profile
 

@@ -211,6 +211,67 @@ fn gwosdek_box_params(sigma: f64) -> (isize, f64) {
     (li, (l - li as f64).clamp(0.0, 1.0))
 }
 
+fn box_blur_vertical_band(
+    src: &[f64],
+    dst: &mut [f64],
+    y_start: usize,
+    height: usize,
+    row_stride: usize,
+    l: isize,
+    alpha: f64,
+    norm: f64,
+) {
+    let band_h = dst.len() / row_stride;
+    if band_h == 0 {
+        return;
+    }
+    let max_y = height as isize - 1;
+    let mut sum = vec![0.0f64; row_stride];
+    let y0 = y_start as isize;
+    for dy in -l..=l {
+        let sy = (y0 + dy).clamp(0, max_y) as usize * row_stride;
+        for i in 0..row_stride {
+            sum[i] += src[sy + i];
+        }
+    }
+    for local_y in 0..band_h {
+        let yi = y0 + local_y as isize;
+        let out_row = &mut dst[local_y * row_stride..(local_y + 1) * row_stride];
+        let row_l = (yi - l - 1).clamp(0, max_y) as usize * row_stride;
+        let row_r = (yi + l + 1).clamp(0, max_y) as usize * row_stride;
+        for i in 0..row_stride {
+            out_row[i] = (sum[i] + alpha * (src[row_l + i] + src[row_r + i])) * norm;
+        }
+        if local_y + 1 < band_h {
+            let leave = (yi - l).clamp(0, max_y) as usize * row_stride;
+            let enter = (yi + l + 1).clamp(0, max_y) as usize * row_stride;
+            for i in 0..row_stride {
+                sum[i] += src[enter + i] - src[leave + i];
+            }
+        }
+    }
+}
+
+fn box_blur_vertical(
+    src: &[f64],
+    dst: &mut [f64],
+    height: usize,
+    row_stride: usize,
+    l: isize,
+    alpha: f64,
+    norm: f64,
+) {
+    // Split height into coarse row bands so each worker keeps its running sum
+    // vector hot in L1/L2 cache with O(1) work per pixel.
+    let n_bands = rayon::current_num_threads().max(1).min(height.max(1));
+    let band_rows = height.div_ceil(n_bands).max(1);
+    dst.par_chunks_mut(band_rows * row_stride)
+        .enumerate()
+        .for_each(|(band_idx, band_dst)| {
+            box_blur_vertical_band(src, band_dst, band_idx * band_rows, height, row_stride, l, alpha, norm);
+        });
+}
+
 pub fn gaussian_blur_rgb(rgb: &mut [u8], width: usize, height: usize, radius: f64) {
     if radius <= 0.0 || width == 0 || height == 0 {
         return;
@@ -225,59 +286,43 @@ pub fn gaussian_blur_rgb(rgb: &mut [u8], width: usize, height: usize, radius: f6
     let mut buf_b = vec![0.0f64; n];
 
     let max_x = width as isize - 1;
-    let max_y = height as isize - 1;
+    let row_stride = width * 3;
 
     for _ in 0..3 {
-        // Horizontal pass: buf_a -> buf_b
+        // Horizontal O(1) sliding-window pass: buf_a -> buf_b
         buf_b
-            .par_chunks_mut(width * 3)
-            .zip(buf_a.par_chunks(width * 3))
+            .par_chunks_mut(row_stride)
+            .zip(buf_a.par_chunks(row_stride))
             .for_each(|(out_row, in_row)| {
+                let mut s0 = 0.0;
+                let mut s1 = 0.0;
+                let mut s2 = 0.0;
+                for dx in -l..=l {
+                    let sx = dx.clamp(0, max_x) as usize * 3;
+                    s0 += in_row[sx];
+                    s1 += in_row[sx + 1];
+                    s2 += in_row[sx + 2];
+                }
                 for x in 0..width {
                     let xi = x as isize;
-                    let mut s0 = 0.0;
-                    let mut s1 = 0.0;
-                    let mut s2 = 0.0;
-                    for dx in -l..=l {
-                        let sx = (xi + dx).clamp(0, max_x) as usize * 3;
-                        s0 += in_row[sx];
-                        s1 += in_row[sx + 1];
-                        s2 += in_row[sx + 2];
-                    }
                     let sx_l = (xi - l - 1).clamp(0, max_x) as usize * 3;
                     let sx_r = (xi + l + 1).clamp(0, max_x) as usize * 3;
-                    s0 += alpha * (in_row[sx_l] + in_row[sx_r]);
-                    s1 += alpha * (in_row[sx_l + 1] + in_row[sx_r + 1]);
-                    s2 += alpha * (in_row[sx_l + 2] + in_row[sx_r + 2]);
                     let ox = x * 3;
-                    out_row[ox] = s0 * norm;
-                    out_row[ox + 1] = s1 * norm;
-                    out_row[ox + 2] = s2 * norm;
+                    out_row[ox] = (s0 + alpha * (in_row[sx_l] + in_row[sx_r])) * norm;
+                    out_row[ox + 1] = (s1 + alpha * (in_row[sx_l + 1] + in_row[sx_r + 1])) * norm;
+                    out_row[ox + 2] = (s2 + alpha * (in_row[sx_l + 2] + in_row[sx_r + 2])) * norm;
+                    if x + 1 < width {
+                        let leave = (xi - l).clamp(0, max_x) as usize * 3;
+                        let enter = (xi + l + 1).clamp(0, max_x) as usize * 3;
+                        s0 += in_row[enter] - in_row[leave];
+                        s1 += in_row[enter + 1] - in_row[leave + 1];
+                        s2 += in_row[enter + 2] - in_row[leave + 2];
+                    }
                 }
             });
 
-        // Vertical pass: buf_b -> buf_a (chunked by rows in parallel)
-        let row_stride = width * 3;
-        buf_a
-            .par_chunks_mut(row_stride)
-            .enumerate()
-            .for_each(|(y, out_row)| {
-                let yi = y as isize;
-                let yl = (yi - l - 1).clamp(0, max_y) as usize * row_stride;
-                let yr = (yi + l + 1).clamp(0, max_y) as usize * row_stride;
-                for i in 0..row_stride {
-                    out_row[i] = alpha * (buf_b[yl + i] + buf_b[yr + i]);
-                }
-                for dy in -l..=l {
-                    let sy = (yi + dy).clamp(0, max_y) as usize * row_stride;
-                    for i in 0..row_stride {
-                        out_row[i] += buf_b[sy + i];
-                    }
-                }
-                for val in out_row.iter_mut() {
-                    *val *= norm;
-                }
-            });
+        // Vertical O(1) sliding-window pass: buf_b -> buf_a
+        box_blur_vertical(&buf_b, &mut buf_a, height, row_stride, l, alpha, norm);
     }
 
     rgb.par_iter_mut()
@@ -304,46 +349,30 @@ pub fn gaussian_blur_gray(gray: &[u8], width: usize, height: usize, radius: f64)
     let mut buf_b = vec![0.0f64; n];
 
     let max_x = width as isize - 1;
-    let max_y = height as isize - 1;
 
     for _ in 0..3 {
         buf_b
             .par_chunks_mut(width)
             .zip(buf_a.par_chunks(width))
             .for_each(|(out_row, in_row)| {
+                let mut s = 0.0;
+                for dx in -l..=l {
+                    s += in_row[dx.clamp(0, max_x) as usize];
+                }
                 for x in 0..width {
                     let xi = x as isize;
-                    let mut s = 0.0;
-                    for dx in -l..=l {
-                        s += in_row[(xi + dx).clamp(0, max_x) as usize];
-                    }
                     let sl = (xi - l - 1).clamp(0, max_x) as usize;
                     let sr = (xi + l + 1).clamp(0, max_x) as usize;
-                    s += alpha * (in_row[sl] + in_row[sr]);
-                    out_row[x] = s * norm;
+                    out_row[x] = (s + alpha * (in_row[sl] + in_row[sr])) * norm;
+                    if x + 1 < width {
+                        let leave = (xi - l).clamp(0, max_x) as usize;
+                        let enter = (xi + l + 1).clamp(0, max_x) as usize;
+                        s += in_row[enter] - in_row[leave];
+                    }
                 }
             });
 
-        buf_a
-            .par_chunks_mut(width)
-            .enumerate()
-            .for_each(|(y, out_row)| {
-                let yi = y as isize;
-                let yl = (yi - l - 1).clamp(0, max_y) as usize * width;
-                let yr = (yi + l + 1).clamp(0, max_y) as usize * width;
-                for x in 0..width {
-                    out_row[x] = alpha * (buf_b[yl + x] + buf_b[yr + x]);
-                }
-                for dy in -l..=l {
-                    let sy = (yi + dy).clamp(0, max_y) as usize * width;
-                    for x in 0..width {
-                        out_row[x] += buf_b[sy + x];
-                    }
-                }
-                for val in out_row.iter_mut() {
-                    *val *= norm;
-                }
-            });
+        box_blur_vertical(&buf_b, &mut buf_a, height, width, l, alpha, norm);
     }
 
     buf_a
@@ -459,7 +488,7 @@ pub fn draw_rivers_rgb(
         return;
     }
     let mut mask = vec![0u8; width * height];
-    let mut canyon_mask = vec![0u8; width * height];
+    let mut canyon_mask: Option<Vec<u8>> = None;
 
     for i in 0..m {
         let from_p = rotate_point(rivers.from_xyz[i], rot);
@@ -472,8 +501,9 @@ pub fn draw_rivers_rgb(
 
         let canyon = rivers.canyon_fill[i];
         if canyon > 0 {
+            let cm = canyon_mask.get_or_insert_with(|| vec![0u8; width * height]);
             draw_gray_line(
-                &mut canyon_mask,
+                cm,
                 width,
                 height,
                 from_px[0],
@@ -539,36 +569,63 @@ pub fn draw_rivers_rgb(
     }
 
     let blur_r = RIVER_BLUR_RADIUS_PX * pixel_scale;
-    let blurred_canyon = gaussian_blur_gray(&canyon_mask, width, height, blur_r);
+    let blurred_canyon = canyon_mask.map(|cm| gaussian_blur_gray(&cm, width, height, blur_r));
     let blurred_alpha = gaussian_blur_gray(&mask, width, height, blur_r);
 
-    rgb.par_chunks_mut(width * 3)
-        .zip(blurred_canyon.par_chunks(width))
-        .zip(blurred_alpha.par_chunks(width))
-        .for_each(|((rgb_row, can_row), alp_row)| {
-            for x in 0..width {
-                let c = can_row[x] as f64 / 255.0;
-                let a = alp_row[x] as f64 / 255.0;
-                if c == 0.0 && a == 0.0 {
-                    continue;
-                }
-                let canyon_mult = 1.0 - RIVER_CANYON_SHADE * c;
-                let inv_a = 1.0 - a;
-                let ox = x * 3;
-                rgb_row[ox] = ((rgb_row[ox] as f64 * canyon_mult) * inv_a
-                    + RIVER_COLOR_RGB[0] * a)
-                    .round_ties_even()
-                    .clamp(0.0, 255.0) as u8;
-                rgb_row[ox + 1] = ((rgb_row[ox + 1] as f64 * canyon_mult) * inv_a
-                    + RIVER_COLOR_RGB[1] * a)
-                    .round_ties_even()
-                    .clamp(0.0, 255.0) as u8;
-                rgb_row[ox + 2] = ((rgb_row[ox + 2] as f64 * canyon_mult) * inv_a
-                    + RIVER_COLOR_RGB[2] * a)
-                    .round_ties_even()
-                    .clamp(0.0, 255.0) as u8;
-            }
-        });
+    match blurred_canyon {
+        Some(bc) => {
+            rgb.par_chunks_mut(width * 3)
+                .zip(bc.par_chunks(width))
+                .zip(blurred_alpha.par_chunks(width))
+                .for_each(|((rgb_row, can_row), alp_row)| {
+                    for x in 0..width {
+                        let c = can_row[x] as f64 / 255.0;
+                        let a = alp_row[x] as f64 / 255.0;
+                        if c == 0.0 && a == 0.0 {
+                            continue;
+                        }
+                        let canyon_mult = 1.0 - RIVER_CANYON_SHADE * c;
+                        let inv_a = 1.0 - a;
+                        let ox = x * 3;
+                        rgb_row[ox] = ((rgb_row[ox] as f64 * canyon_mult) * inv_a
+                            + RIVER_COLOR_RGB[0] * a)
+                            .round_ties_even()
+                            .clamp(0.0, 255.0) as u8;
+                        rgb_row[ox + 1] = ((rgb_row[ox + 1] as f64 * canyon_mult) * inv_a
+                            + RIVER_COLOR_RGB[1] * a)
+                            .round_ties_even()
+                            .clamp(0.0, 255.0) as u8;
+                        rgb_row[ox + 2] = ((rgb_row[ox + 2] as f64 * canyon_mult) * inv_a
+                            + RIVER_COLOR_RGB[2] * a)
+                            .round_ties_even()
+                            .clamp(0.0, 255.0) as u8;
+                    }
+                });
+        }
+        None => {
+            rgb.par_chunks_mut(width * 3)
+                .zip(blurred_alpha.par_chunks(width))
+                .for_each(|(rgb_row, alp_row)| {
+                    for x in 0..width {
+                        let a = alp_row[x] as f64 / 255.0;
+                        if a == 0.0 {
+                            continue;
+                        }
+                        let inv_a = 1.0 - a;
+                        let ox = x * 3;
+                        rgb_row[ox] = (rgb_row[ox] as f64 * inv_a + RIVER_COLOR_RGB[0] * a)
+                            .round_ties_even()
+                            .clamp(0.0, 255.0) as u8;
+                        rgb_row[ox + 1] = (rgb_row[ox + 1] as f64 * inv_a + RIVER_COLOR_RGB[1] * a)
+                            .round_ties_even()
+                            .clamp(0.0, 255.0) as u8;
+                        rgb_row[ox + 2] = (rgb_row[ox + 2] as f64 * inv_a + RIVER_COLOR_RGB[2] * a)
+                            .round_ties_even()
+                            .clamp(0.0, 255.0) as u8;
+                    }
+                });
+        }
+    }
 }
 
 pub fn globe_transform(width: usize, height: usize) -> (f64, f64, f64) {
@@ -825,6 +882,87 @@ mod tests {
         let mut rgb = vec![100u8; 16 * 16 * 3];
         gaussian_blur_rgb(&mut rgb, 16, 16, 1.0);
         assert!(rgb.iter().all(|&v| v == 100));
+    }
+
+    fn naive_box_pass(src: &[f64], width: usize, height: usize, channels: usize, l: isize, alpha: f64) -> Vec<f64> {
+        let norm = 1.0 / ((2 * l + 1) as f64 + 2.0 * alpha);
+        let max_x = width as isize - 1;
+        let max_y = height as isize - 1;
+        let stride = width * channels;
+        let mut tmp = vec![0.0f64; height * stride];
+        for y in 0..height {
+            let in_row = &src[y * stride..(y + 1) * stride];
+            let out_row = &mut tmp[y * stride..(y + 1) * stride];
+            for x in 0..width {
+                let xi = x as isize;
+                for c in 0..channels {
+                    let mut s = 0.0;
+                    for dx in -l..=l {
+                        s += in_row[(xi + dx).clamp(0, max_x) as usize * channels + c];
+                    }
+                    let sl = (xi - l - 1).clamp(0, max_x) as usize * channels + c;
+                    let sr = (xi + l + 1).clamp(0, max_x) as usize * channels + c;
+                    out_row[x * channels + c] = (s + alpha * (in_row[sl] + in_row[sr])) * norm;
+                }
+            }
+        }
+        let mut dst = vec![0.0f64; height * stride];
+        for y in 0..height {
+            let yi = y as isize;
+            let yl = (yi - l - 1).clamp(0, max_y) as usize * stride;
+            let yr = (yi + l + 1).clamp(0, max_y) as usize * stride;
+            for i in 0..stride {
+                let mut s = alpha * (tmp[yl + i] + tmp[yr + i]);
+                for dy in -l..=l {
+                    s += tmp[(yi + dy).clamp(0, max_y) as usize * stride + i];
+                }
+                dst[y * stride + i] = s * norm;
+            }
+        }
+        dst
+    }
+
+    #[test]
+    fn sliding_window_blur_matches_naive_reference() {
+        let (w, h) = (17, 13);
+        let rgb_src: Vec<u8> = (0..(w * h * 3)).map(|i| ((i * 53 + 19) % 256) as u8).collect();
+        let gray_src: Vec<u8> = (0..(w * h)).map(|i| ((i * 41 + 7) % 256) as u8).collect();
+        for radius in [0.7, 1.0, 2.5] {
+            let (l, alpha) = gwosdek_box_params(radius);
+            let mut got_rgb = rgb_src.clone();
+            gaussian_blur_rgb(&mut got_rgb, w, h, radius);
+            let mut ref_rgb: Vec<f64> = rgb_src.iter().map(|&v| v as f64).collect();
+            for _ in 0..3 {
+                ref_rgb = naive_box_pass(&ref_rgb, w, h, 3, l, alpha);
+            }
+            let exp_rgb: Vec<u8> = ref_rgb.iter().map(|&v| v.round_ties_even().clamp(0.0, 255.0) as u8).collect();
+            assert_eq!(got_rgb, exp_rgb, "rgb mismatch at radius={radius}");
+
+            let got_gray = gaussian_blur_gray(&gray_src, w, h, radius);
+            let mut ref_gray: Vec<f64> = gray_src.iter().map(|&v| v as f64).collect();
+            for _ in 0..3 {
+                ref_gray = naive_box_pass(&ref_gray, w, h, 1, l, alpha);
+            }
+            let exp_gray: Vec<u8> = ref_gray.iter().map(|&v| v.round_ties_even().clamp(0.0, 255.0) as u8).collect();
+            assert_eq!(got_gray, exp_gray, "gray mismatch at radius={radius}");
+        }
+    }
+
+    #[test]
+    fn draw_rivers_without_canyons_skips_canyon_blur() {
+        let (w, h) = (32, 24);
+        let mut rgb = vec![120u8; w * h * 3];
+        let rivers = RiverSegments {
+            from_xyz: &[[1.0, 0.0, 0.0]],
+            to_xyz: &[[0.99, 0.14, 0.0]],
+            width_frac: &[0.5],
+            color_alpha: &[0.8],
+            canyon_fill: &[0],
+        };
+        let rot = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0];
+        let (scale, ox, oy) = fit_view(sphere_extent(Projection::Behrmann), w, h, 1.0);
+        draw_rivers_rgb(&mut rgb, w, h, Projection::Behrmann, &rot, scale, ox, oy, 1.0, &rivers);
+        assert!(rgb.iter().any(|&v| v != 120));
     }
 
     #[test]
