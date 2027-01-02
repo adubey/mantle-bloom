@@ -1,0 +1,599 @@
+{
+  "before": {
+    "model": "bfce3cc6",
+    "seconds": 14210.716452624998,
+    "peak_rss": 2485600256,
+    "totals": {
+      "vent_deep": 43279249.217518605,
+      "apron_deep": 28156800.695498925,
+      "active_myr": 8839.360021580733,
+      "expected_events": 43113.15520389531,
+      "events": 43285.0,
+      "deep_events": 38873.0,
+      "magmatic_opening_events": 27446.0,
+      "mixed_events": 2324.0,
+      "vent_global": 49960421.43766709,
+      "vent_cells": 43285.0,
+      "vent_crust": 320706678.26589334,
+      "deep_crust": 467557820.77887994,
+      "deep_oceanic": 70457347.85700916,
+      "below_3km": 4427460.285961746,
+      "below_5km": 17732.42028171916,
+      "crossed": 2239640.1199029936,
+      "on_erupting_cell": 51417561.72279554,
+      "oceanic_deep_crust": 463527824.5189769,
+      "magmatic_opening_deep": 44406376.105338044,
+      "mixed_deep": 3407009.3524393546,
+      "apron_global": 30737893.04560151,
+      "apron_cells": 326683.0,
+      "apron_crust": 194964796.91749647,
+      "decompression_melting_events": 13472.0,
+      "decompression_melting_deep": 23594168.363680758,
+      "reference": 71436049.91301596,
+      "abs_error": 0.00015178801186266355,
+      "lag_1_eligible": 71391859.97705375,
+      "lag_1_matched": 71287622.85889651,
+      "lag_1_retained": 69814354.43221581,
+      "early_rift_events": 43.0,
+      "early_rift_deep": 28496.091559366894,
+      "lag_10_eligible": 71044990.27054381,
+      "lag_10_matched": 69869517.62099129,
+      "lag_10_retained": 60969857.99678823,
+      "lag_100_eligible": 67527543.06857127,
+      "lag_100_matched": 57006994.36261054,
+      "lag_100_retained": 33120192.82836713
+    },
+    "summary": {
+      "events": 43285.0,
+      "km3_per_event": 1650.3650205155589,
+      "deep_loss_km3": 71436049.91301596,
+      "vent_pct": 60.58460577008043,
+      "oceanic_pct": 98.62996056305111,
+      "depth_1_to_3_pct": 93.80220450129474,
+      "relief_km3": 80698314.48326859,
+      "supporting_crust_km3": 515671475.1833898
+    },
+    "follow": {
+      "1": {
+        "matched_pct": 99.85399299277154,
+        "retained_pct": 97.79035656817882,
+        "retained_among_matched_pct": 97.93334611592138
+      },
+      "10": {
+        "matched_pct": 98.34545314866502,
+        "retained_pct": 85.81865908435086,
+        "retained_among_matched_pct": 87.26245732440941
+      },
+      "100": {
+        "matched_pct": 84.42035911883012,
+        "retained_pct": 49.0469389575377,
+        "retained_among_matched_pct": 58.09847229919884
+      }
+    },
+    "halves": [
+      {
+        "events": 20674.0,
+        "km3_per_event": 1674.804329430906,
+        "deep_loss_km3": 34624904.70665455,
+        "vent_pct": 60.81957357551989,
+        "oceanic_pct": 98.64043804253306,
+        "depth_1_to_3_pct": 93.09496527812627,
+        "relief_km3": 38817884.15769068,
+        "supporting_crust_km3": 248078699.02147448
+      },
+      {
+        "events": 22611.0,
+        "km3_per_event": 1628.019336002893,
+        "deep_loss_km3": 36811145.20636141,
+        "vent_pct": 60.36359287230545,
+        "oceanic_pct": 98.62010534864271,
+        "depth_1_to_3_pct": 94.46744027621394,
+        "relief_km3": 41880430.32557793,
+        "supporting_crust_km3": 267592776.1619153
+      }
+    ],
+    "blocks": [
+      {
+        "events": 1970.0,
+        "km3_per_event": 1659.242599139722,
+        "deep_loss_km3": 3268707.920305252,
+        "vent_pct": 60.94035914220601,
+        "oceanic_pct": 98.49147091501845,
+        "depth_1_to_3_pct": 92.3718919122788,
+        "relief_km3": 3692069.6426763674,
+        "supporting_crust_km3": 23574644.990763728
+      },
+      {
+        "events": 1991.0,
+        "km3_per_event": 1661.7414661906341,
+        "deep_loss_km3": 3308527.2591855526,
+        "vent_pct": 60.486210386960245,
+        "oceanic_pct": 98.32388292489864,
+        "depth_1_to_3_pct": 92.45165917415599,
+        "relief_km3": 3752192.109191886,
+        "supporting_crust_km3": 23906801.74606125
+      },
+      {
+        "events": 2074.0,
+        "km3_per_event": 1663.4262619596782,
+        "deep_loss_km3": 3449946.067304373,
+        "vent_pct": 61.3468062379578,
+        "oceanic_pct": 98.19325909960821,
+        "depth_1_to_3_pct": 93.45369410373314,
+        "relief_km3": 3865855.557007456,
+        "supporting_crust_km3": 24660716.295728907
+      },
+      {
+        "events": 1934.0,
+        "km3_per_event": 1638.9479325180093,
+        "deep_loss_km3": 3169725.30148983,
+        "vent_pct": 60.562071756824146,
+        "oceanic_pct": 98.39086097507716,
+        "depth_1_to_3_pct": 93.19651101595544,
+        "relief_km3": 3624511.6847415594,
+        "supporting_crust_km3": 23157763.33400756
+      },
+      {
+        "events": 2025.0,
+        "km3_per_event": 1695.1212073696984,
+        "deep_loss_km3": 3432620.4449236393,
+        "vent_pct": 60.8928001511067,
+        "oceanic_pct": 98.58401411921058,
+        "depth_1_to_3_pct": 92.80613584748116,
+        "relief_km3": 3817022.415850619,
+        "supporting_crust_km3": 24386380.40560794
+      },
+      {
+        "events": 2111.0,
+        "km3_per_event": 1709.1099132682293,
+        "deep_loss_km3": 3607931.026909232,
+        "vent_pct": 61.31134339007582,
+        "oceanic_pct": 98.56073347164836,
+        "depth_1_to_3_pct": 93.42888774801659,
+        "relief_km3": 3976143.312566817,
+        "supporting_crust_km3": 25400204.538167275
+      },
+      {
+        "events": 2150.0,
+        "km3_per_event": 1674.3768897912669,
+        "deep_loss_km3": 3599910.3130512238,
+        "vent_pct": 60.60732186757396,
+        "oceanic_pct": 98.52203766945847,
+        "depth_1_to_3_pct": 93.4610221635515,
+        "relief_km3": 4044672.093969462,
+        "supporting_crust_km3": 25851248.159287363
+      },
+      {
+        "events": 2197.0,
+        "km3_per_event": 1706.9852770956527,
+        "deep_loss_km3": 3750246.653779149,
+        "vent_pct": 60.95663115662848,
+        "oceanic_pct": 98.98999827289482,
+        "depth_1_to_3_pct": 93.1432756242589,
+        "relief_km3": 4127750.300513857,
+        "supporting_crust_km3": 26441749.774699304
+      },
+      {
+        "events": 2120.0,
+        "km3_per_event": 1678.787918122703,
+        "deep_loss_km3": 3559030.3864201307,
+        "vent_pct": 60.581070031215255,
+        "oceanic_pct": 99.14428256943074,
+        "depth_1_to_3_pct": 93.39870234005977,
+        "relief_km3": 3973607.6301013352,
+        "supporting_crust_km3": 25440265.792788625
+      },
+      {
+        "events": 2102.0,
+        "km3_per_event": 1654.7380272531714,
+        "deep_loss_km3": 3478259.333286166,
+        "vent_pct": 60.468453225102635,
+        "oceanic_pct": 99.12097766070026,
+        "depth_1_to_3_pct": 93.1349737062408,
+        "relief_km3": 3944059.411071322,
+        "supporting_crust_km3": 25258923.98436255
+      },
+      {
+        "events": 2111.0,
+        "km3_per_event": 1681.1529747536824,
+        "deep_loss_km3": 3548913.9297050238,
+        "vent_pct": 60.538029642993365,
+        "oceanic_pct": 99.12179242740157,
+        "depth_1_to_3_pct": 93.47239943767795,
+        "relief_km3": 3997068.186094071,
+        "supporting_crust_km3": 25615485.447787203
+      },
+      {
+        "events": 2230.0,
+        "km3_per_event": 1660.7304936401513,
+        "deep_loss_km3": 3703429.0008175373,
+        "vent_pct": 60.56864211553038,
+        "oceanic_pct": 98.10443051659168,
+        "depth_1_to_3_pct": 94.16498547393962,
+        "relief_km3": 4155907.3640263937,
+        "supporting_crust_km3": 26532988.684107475
+      },
+      {
+        "events": 2264.0,
+        "km3_per_event": 1633.5918091579797,
+        "deep_loss_km3": 3698451.855933666,
+        "vent_pct": 60.1660788632992,
+        "oceanic_pct": 98.02349234541587,
+        "depth_1_to_3_pct": 93.87619579993712,
+        "relief_km3": 4215299.892733598,
+        "supporting_crust_km3": 26861966.364675496
+      },
+      {
+        "events": 2177.0,
+        "km3_per_event": 1628.148178398746,
+        "deep_loss_km3": 3544478.58437407,
+        "vent_pct": 60.49636366939417,
+        "oceanic_pct": 98.54340267475588,
+        "depth_1_to_3_pct": 94.77925560159233,
+        "relief_km3": 4025889.1236783285,
+        "supporting_crust_km3": 25704964.70473133
+      },
+      {
+        "events": 2195.0,
+        "km3_per_event": 1615.6815237341818,
+        "deep_loss_km3": 3546420.944596529,
+        "vent_pct": 60.42302542332845,
+        "oceanic_pct": 98.35160933079027,
+        "depth_1_to_3_pct": 94.3441218120314,
+        "relief_km3": 4060437.0596547574,
+        "supporting_crust_km3": 25932317.737763606
+      },
+      {
+        "events": 2166.0,
+        "km3_per_event": 1601.032182772294,
+        "deep_loss_km3": 3467835.7078847885,
+        "vent_pct": 60.95259896898901,
+        "oceanic_pct": 98.08313005421527,
+        "depth_1_to_3_pct": 94.47422258764885,
+        "relief_km3": 3971392.354200837,
+        "supporting_crust_km3": 25314889.36012862
+      },
+      {
+        "events": 2305.0,
+        "km3_per_event": 1609.918299176636,
+        "deep_loss_km3": 3710861.679602146,
+        "vent_pct": 60.406396895141995,
+        "oceanic_pct": 98.76454024630415,
+        "depth_1_to_3_pct": 95.26774759981265,
+        "relief_km3": 4258952.902229026,
+        "supporting_crust_km3": 27261567.15236402
+      },
+      {
+        "events": 2360.0,
+        "km3_per_event": 1604.9003886495102,
+        "deep_loss_km3": 3787564.917212844,
+        "vent_pct": 60.37099775764282,
+        "oceanic_pct": 98.79184493276388,
+        "depth_1_to_3_pct": 94.68636973673372,
+        "relief_km3": 4364086.333022527,
+        "supporting_crust_km3": 27892197.153526798
+      },
+      {
+        "events": 2342.0,
+        "km3_per_event": 1662.9725626768666,
+        "deep_loss_km3": 3894681.7417892218,
+        "vent_pct": 60.236788663764145,
+        "oceanic_pct": 99.07192976246507,
+        "depth_1_to_3_pct": 94.31219020595854,
+        "relief_km3": 4310950.072270687,
+        "supporting_crust_km3": 27560581.84107198
+      },
+      {
+        "events": 2461.0,
+        "km3_per_event": 1588.1783195634239,
+        "deep_loss_km3": 3908506.844445586,
+        "vent_pct": 59.57942459802563,
+        "oceanic_pct": 99.25357315982247,
+        "depth_1_to_3_pct": 95.22280039636534,
+        "relief_km3": 4520447.037667695,
+        "supporting_crust_km3": 28915817.71575883
+      }
+    ]
+  },
+  "after": {
+    "model": "f631d80a",
+    "seconds": 14561.94632870797,
+    "peak_rss": 2508374016,
+    "totals": {
+      "vent_deep": 46098763.47400298,
+      "apron_deep": 30744824.16026767,
+      "active_myr": 9667.563912264663,
+      "expected_events": 47152.67567744266,
+      "events": 47144.0,
+      "deep_events": 41559.0,
+      "magmatic_opening_events": 27319.0,
+      "mixed_events": 3124.0,
+      "vent_global": 54559867.903346404,
+      "vent_cells": 47144.0,
+      "vent_crust": 350242263.384454,
+      "deep_crust": 504991943.34810245,
+      "deep_oceanic": 75850731.89885767,
+      "below_3km": 4957347.991380549,
+      "below_5km": 22581.383037188058,
+      "crossed": 2571016.8323060726,
+      "on_erupting_cell": 54737297.33057584,
+      "oceanic_deep_crust": 500872848.52576715,
+      "magmatic_opening_deep": 43262471.66943522,
+      "mixed_deep": 4458140.239934444,
+      "apron_global": 34039100.34019327,
+      "apron_cells": 360738.0,
+      "apron_crust": 216130876.67292854,
+      "decompression_melting_events": 16634.0,
+      "decompression_melting_deep": 29071378.54013352,
+      "reference": 76843587.63427377,
+      "abs_error": 0.00015035436081234366,
+      "lag_1_eligible": 76794266.19567376,
+      "lag_1_matched": 76698336.73738231,
+      "lag_1_retained": 75138172.69403687,
+      "early_rift_events": 67.0,
+      "early_rift_deep": 51597.18476748129,
+      "lag_10_eligible": 76468198.0864741,
+      "lag_10_matched": 75348556.43828063,
+      "lag_10_retained": 66631209.98076288,
+      "lag_100_eligible": 73098131.97880998,
+      "lag_100_matched": 62756411.55493881,
+      "lag_100_retained": 39405791.93178392
+    },
+    "summary": {
+      "events": 47144.0,
+      "km3_per_event": 1629.9759807032447,
+      "deep_loss_km3": 76843587.63427377,
+      "vent_pct": 59.99038422490573,
+      "oceanic_pct": 98.70795239266879,
+      "depth_1_to_3_pct": 93.54878117485306,
+      "relief_km3": 88598968.24353968,
+      "supporting_crust_km3": 566373140.0573826
+    },
+    "follow": {
+      "1": {
+        "matched_pct": 99.87508252498041,
+        "retained_pct": 97.8434672486913,
+        "retained_among_matched_pct": 97.96584370703177
+      },
+      "10": {
+        "matched_pct": 98.53580746478774,
+        "retained_pct": 87.13584424392076,
+        "retained_among_matched_pct": 88.43063905987596
+      },
+      "100": {
+        "matched_pct": 85.85227810353749,
+        "retained_pct": 53.908069693500586,
+        "retained_among_matched_pct": 62.791658980193496
+      }
+    },
+    "halves": [
+      {
+        "events": 22597.0,
+        "km3_per_event": 1643.112516712693,
+        "deep_loss_km3": 37129413.54015672,
+        "vent_pct": 60.259246069722096,
+        "oceanic_pct": 98.64594652905808,
+        "depth_1_to_3_pct": 92.92710811190122,
+        "relief_km3": 42623049.383949354,
+        "supporting_crust_km3": 272367542.3793256
+      },
+      {
+        "events": 24547.0,
+        "km3_per_event": 1617.8830037934185,
+        "deep_loss_km3": 39714174.094117045,
+        "vent_pct": 59.73902100638083,
+        "oceanic_pct": 98.76592266158238,
+        "depth_1_to_3_pct": 94.12999321734485,
+        "relief_km3": 45975918.85959032,
+        "supporting_crust_km3": 294005597.6780569
+      }
+    ],
+    "blocks": [
+      {
+        "events": 2129.0,
+        "km3_per_event": 1665.1411672746592,
+        "deep_loss_km3": 3545085.5451277494,
+        "vent_pct": 60.49855296882415,
+        "oceanic_pct": 98.46144479471023,
+        "depth_1_to_3_pct": 91.99721093135777,
+        "relief_km3": 4008431.5310470443,
+        "supporting_crust_km3": 25592195.83052464
+      },
+      {
+        "events": 2234.0,
+        "km3_per_event": 1658.7423803224133,
+        "deep_loss_km3": 3705630.477640271,
+        "vent_pct": 60.023753031950775,
+        "oceanic_pct": 98.87261654240538,
+        "depth_1_to_3_pct": 92.06149515196232,
+        "relief_km3": 4245324.873949427,
+        "supporting_crust_km3": 27142095.84095508
+      },
+      {
+        "events": 2214.0,
+        "km3_per_event": 1646.9633518322805,
+        "deep_loss_km3": 3646376.860956669,
+        "vent_pct": 60.299269072902206,
+        "oceanic_pct": 98.29124153295432,
+        "depth_1_to_3_pct": 92.66287781476817,
+        "relief_km3": 4168559.888570423,
+        "supporting_crust_km3": 26609967.688179534
+      },
+      {
+        "events": 2236.0,
+        "km3_per_event": 1630.948896471471,
+        "deep_loss_km3": 3646801.732510209,
+        "vent_pct": 60.28018521410452,
+        "oceanic_pct": 98.60239828167782,
+        "depth_1_to_3_pct": 92.85242296227396,
+        "relief_km3": 4210935.474038257,
+        "supporting_crust_km3": 26932921.294931088
+      },
+      {
+        "events": 2298.0,
+        "km3_per_event": 1618.6263263639,
+        "deep_loss_km3": 3719603.2979842424,
+        "vent_pct": 60.240403544454196,
+        "oceanic_pct": 98.74857874206823,
+        "depth_1_to_3_pct": 92.71192488626106,
+        "relief_km3": 4325861.740823127,
+        "supporting_crust_km3": 27630714.082620993
+      },
+      {
+        "events": 2452.0,
+        "km3_per_event": 1673.2778824876027,
+        "deep_loss_km3": 4102877.367859602,
+        "vent_pct": 60.23940696939613,
+        "oceanic_pct": 98.6087918521736,
+        "depth_1_to_3_pct": 92.96464319858735,
+        "relief_km3": 4659407.480188128,
+        "supporting_crust_km3": 29798426.259427167
+      },
+      {
+        "events": 2506.0,
+        "km3_per_event": 1664.686019016473,
+        "deep_loss_km3": 4171703.163655281,
+        "vent_pct": 60.310330644394895,
+        "oceanic_pct": 98.40081126591312,
+        "depth_1_to_3_pct": 93.27915331180048,
+        "relief_km3": 4745260.210539639,
+        "supporting_crust_km3": 30272632.163394034
+      },
+      {
+        "events": 2316.0,
+        "km3_per_event": 1625.4927237577904,
+        "deep_loss_km3": 3764641.1482230425,
+        "vent_pct": 60.438596051992036,
+        "oceanic_pct": 98.35340051002227,
+        "depth_1_to_3_pct": 93.63529579845525,
+        "relief_km3": 4363521.563988683,
+        "supporting_crust_km3": 27853142.880663063
+      },
+      {
+        "events": 2147.0,
+        "km3_per_event": 1600.1601507962998,
+        "deep_loss_km3": 3435543.843759656,
+        "vent_pct": 59.86947945837799,
+        "oceanic_pct": 99.065151388401,
+        "depth_1_to_3_pct": 93.39066489237281,
+        "relief_km3": 4020758.0886091776,
+        "supporting_crust_km3": 25720658.059745476
+      },
+      {
+        "events": 2065.0,
+        "km3_per_event": 1642.2034394382565,
+        "deep_loss_km3": 3391150.1024399996,
+        "vent_pct": 60.378448484317715,
+        "oceanic_pct": 99.15337752115407,
+        "depth_1_to_3_pct": 93.71125982109216,
+        "relief_km3": 3874988.532195449,
+        "supporting_crust_km3": 24814788.278884605
+      },
+      {
+        "events": 2368.0,
+        "km3_per_event": 1655.0748655496013,
+        "deep_loss_km3": 3919217.281621456,
+        "vent_pct": 59.764542144995694,
+        "oceanic_pct": 98.90856250673134,
+        "depth_1_to_3_pct": 92.81673576481003,
+        "relief_km3": 4508101.141264808,
+        "supporting_crust_km3": 28839253.825836666
+      },
+      {
+        "events": 2466.0,
+        "km3_per_event": 1614.5529487390684,
+        "deep_loss_km3": 3981487.571590543,
+        "vent_pct": 59.70676853668159,
+        "oceanic_pct": 99.08385982115915,
+        "depth_1_to_3_pct": 93.94925840602575,
+        "relief_km3": 4662508.192141896,
+        "supporting_crust_km3": 29876041.84787265
+      },
+      {
+        "events": 2314.0,
+        "km3_per_event": 1630.4591456886603,
+        "deep_loss_km3": 3772882.46312356,
+        "vent_pct": 59.828561221276104,
+        "oceanic_pct": 99.34637148897501,
+        "depth_1_to_3_pct": 93.55436690943235,
+        "relief_km3": 4356896.262756771,
+        "supporting_crust_km3": 27938461.41175299
+      },
+      {
+        "events": 2700.0,
+        "km3_per_event": 1655.132511276978,
+        "deep_loss_km3": 4468857.780447841,
+        "vent_pct": 59.79258835268482,
+        "oceanic_pct": 97.87827562115062,
+        "depth_1_to_3_pct": 92.90101743493291,
+        "relief_km3": 5098386.19398563,
+        "supporting_crust_km3": 32473306.987134334
+      },
+      {
+        "events": 2511.0,
+        "km3_per_event": 1604.4868654282336,
+        "deep_loss_km3": 4028866.519090295,
+        "vent_pct": 59.203251588198974,
+        "oceanic_pct": 98.2170155292334,
+        "depth_1_to_3_pct": 94.10809636811737,
+        "relief_km3": 4702378.913438685,
+        "supporting_crust_km3": 30026956.633195706
+      },
+      {
+        "events": 2643.0,
+        "km3_per_event": 1614.8233850018978,
+        "deep_loss_km3": 4267978.206560016,
+        "vent_pct": 59.997451537389495,
+        "oceanic_pct": 98.68978520129572,
+        "depth_1_to_3_pct": 94.0336851432135,
+        "relief_km3": 4927769.128555957,
+        "supporting_crust_km3": 31504028.656690978
+      },
+      {
+        "events": 2474.0,
+        "km3_per_event": 1571.461169903762,
+        "deep_loss_km3": 3887794.9343419075,
+        "vent_pct": 59.43608435500713,
+        "oceanic_pct": 98.6080723333996,
+        "depth_1_to_3_pct": 95.13265570454652,
+        "relief_km3": 4584118.330647879,
+        "supporting_crust_km3": 29377290.054508552
+      },
+      {
+        "events": 2346.0,
+        "km3_per_event": 1622.4890344809592,
+        "deep_loss_km3": 3806359.27489233,
+        "vent_pct": 60.10916846316654,
+        "oceanic_pct": 98.87592354656935,
+        "depth_1_to_3_pct": 95.14651168146024,
+        "relief_km3": 4364504.625476154,
+        "supporting_crust_km3": 27903436.94858887
+      },
+      {
+        "events": 2391.0,
+        "km3_per_event": 1604.0461760719966,
+        "deep_loss_km3": 3835274.406988144,
+        "vent_pct": 60.011719654975046,
+        "oceanic_pct": 99.01240103963482,
+        "depth_1_to_3_pct": 95.08050672440177,
+        "relief_km3": 4430879.25881449,
+        "supporting_crust_km3": 28268843.30381423
+      },
+      {
+        "events": 2334.0,
+        "km3_per_event": 1604.736784687641,
+        "deep_loss_km3": 3745455.6554609537,
+        "vent_pct": 59.5333624997332,
+        "oceanic_pct": 99.22995297904095,
+        "depth_1_to_3_pct": 94.82865923641441,
+        "relief_km3": 4340376.8125080485,
+        "supporting_crust_km3": 27797978.00866195
+      }
+    ]
+  },
+  "difference_km3": {
+    "total": 5407537.721257806,
+    "event_count": 6329417.961851681,
+    "loss_per_event": -921880.2405938802
+  }
+}
