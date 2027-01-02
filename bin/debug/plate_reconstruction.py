@@ -42,14 +42,25 @@ def compare(points, predicted, reference):
     p = points[valid]
     a = remove_spin(p, predicted[valid])
     b = remove_spin(p, reference[valid])
+    return vector_errors(a, b)
+
+
+def vector_errors(a, b):
+    """Score velocities after a common-area spin correction, also for regional subsets."""
     speed = np.linalg.norm(a, axis=1)
     target = np.linalg.norm(b, axis=1)
     moving = target >= 1.0
-    aligned = (a * b).sum(axis=1) >= np.cos(np.pi / 6) * speed * target
-    return dict(points=len(p), mean_cm_yr=float(speed.mean()), rms_cm_yr=float(np.sqrt(np.mean(speed**2))),
+    valid = moving & (speed > 1e-10)
+    angles = np.degrees(np.arctan2(np.linalg.norm(np.cross(a[valid], b[valid]), axis=1),
+                                   (a[valid] * b[valid]).sum(axis=1)))
+    count = int(moving.sum())
+    return dict(points=len(a), mean_cm_yr=float(speed.mean()), rms_cm_yr=float(np.sqrt(np.mean(speed**2))),
+                reference_mean_cm_yr=float(target.mean()), speed_mae_cm_yr=float(np.abs(speed - target).mean()),
                 vector_rmse_cm_yr=float(np.sqrt(np.mean(np.sum((a - b)**2, axis=1)))),
-                direction_points=int(moving.sum()),
-                within_30_deg=float(np.mean((aligned & (speed > 1e-10))[moving])))
+                direction_points=count, stationary_misses=count - len(angles),
+                within_30_deg=float((angles <= 30 + 1e-10).sum() / count) if count else None,
+                median_deg=float(np.median(angles)) if len(angles) else None,
+                over_90_deg=float((angles > 90).sum() / count) if count else None)
 
 
 def boundary_stats(stats, pg):

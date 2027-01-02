@@ -14,8 +14,10 @@ feeds back into the run. Each holds a full world in memory, so follow the
 [`plate_source_inventory.py`](../../bin/debug/plate_source_inventory.py) reads the source
 archives without resolving the geometries. [`plate_reconstruction.py`](../../bin/debug/plate_reconstruction.py)
 uses a separate pyGPlates environment to export present-day trenches and velocity vectors.
-[`earth_trench_motion.py`](../../bin/debug/earth_trench_motion.py) loads the unstepped
-Earth save afresh for each force solve. It changes slab initialization in memory only.
+[`earth_trench_motion.py`](../../bin/debug/earth_trench_motion.py) compares both
+unstepped Earth versions with the same velocity samples. Its empty control
+changes slab settings in memory. [`fit_earth_flow.py`](../../bin/debug/fit_earth_flow.py)
+calibrates the stored convection centres and checks a separate save on reload.
 See [inputs, commands and limits](../../analysis/issue1191/plates.md#reproduce).
 
 ## Contacts and collisions

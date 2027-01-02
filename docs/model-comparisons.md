@@ -41,21 +41,37 @@ locations, while the glacier comparison measures square kilometres.
 
 ## Plate motion on modern Earth
 
-[Bird's PB2002 plate model](../analysis/issue958/earth-plate-speed.json) gives a
-mean speed of **3.76 cm/year** after removing the common rotation of the whole
-shell. Holding the Pacific still gives **6.06 cm/year** for the same plates.
-The new velocity test removes that common spin from each field.
+**The seeded slabs in ETOPO Earth v3 get much of the direction right but
+produce only 43% of the mean speed.** The Pacific is the clearest example.
+Its median direction error is just 7.7°, yet it moves at 1.20 cm/year
+where the reconstruction gives 6.45. Africa moves slowly and mostly the
+wrong way, with a median error of 138°.
 
-An [earlier run with slab forces](../analysis/rfc0023/stage3-calibration.md)
-reported a mean crust speed of **3.47 cm/year** after 50 million years on
-the original ETOPO Earth. This shows the model can reach a plausible speed.
-It leaves open whether it can send each plate in today's direction.
+We compared year-zero motion at 20,000 evenly spread locations with
+[Merdith and colleagues’ reconstruction](https://zenodo.org/records/13635864)
+over the last five million years. We removed the whole shell's rotation
+from each field. Direction scores cover the 19,113 locations where the
+reference moves at least 1 cm/year. A stationary prediction misses.
 
-The planned [initial motion test](../analysis/issue1191/plate-method.md) compares
-velocity arrows at the same 20,000 locations on the globe. It switches off
-the flow fitted to modern plate motions, then compares an Earth with empty
-slab stores to one with slabs at reconstructed trenches. It checks whether
-the remaining error is as small as the difference between two reconstructions.
+| Earth at year zero | Mean speed (cm/year) | Within 30° | Median angle error | Vector error (cm/year) |
+|---|---:|---:|---:|---:|
+| Merdith reference | 3.77 | 100% | 0° | 0 |
+| v2 with its fitted flow | 2.46 | 31.9% | 44.1° | 3.43 |
+| v3 settings with slabs removed | 0.00 | 0% | — | 4.45 |
+| **v3 with seeded slabs** | **1.62** | **59.9%** | **21.7°** | **3.53** |
+
+Vector error is the root mean square distance between the tips of the
+predicted and reference arrows. It captures errors in speed and direction
+together. Seeding slabs cuts it by **20.7%** compared with the empty
+control. Both runs have the fitted background flow switched off. The
+remaining error far exceeds the **0.09 cm/year** gap between the two
+reconstructions, which share source data.
+
+The [full comparison](../analysis/issue1191/plates.md#velocity-test) includes
+a second check against NNR-MORVEL56, regional scores and the
+[criteria fixed before scoring](../analysis/issue1191/plate-method.md).
+These results test initial motion. They cannot tell us how long the plates
+will keep moving this way.
 
 ## How different was Earth at breakup?
 

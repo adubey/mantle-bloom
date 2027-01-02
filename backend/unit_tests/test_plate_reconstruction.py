@@ -9,8 +9,8 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "bin/debug"))
 
-from earth_trench_motion import match_trenches
-from plate_reconstruction import boundary_stats, compare, remove_spin
+from earth_trench_motion import coverage
+from plate_reconstruction import boundary_stats, compare, remove_spin, vector_errors
 
 
 def test_spin_removal_preserves_opposite_plate_motions():
@@ -26,16 +26,21 @@ def test_spin_removal_preserves_opposite_plate_motions():
     assert compare(points, np.zeros_like(points), residual)["within_30_deg"] == 0
 
 
-def test_trench_matches_require_distance_and_correct_overriding_side():
-    east = np.array([0, 1, 0])
-    point = np.array([1, 0, 0])
-    trench = np.array([[*point, *east, 20], [0, 0, 1, *east, 60]])
-    keep = SimpleNamespace(midpoint=point, upper_normal=east)
-    reversed_side = SimpleNamespace(midpoint=point, upper_normal=-east)
-    distant = SimpleNamespace(midpoint=-point, upper_normal=east)
-    selected, covered = match_trenches([keep, reversed_side, distant], trench)
-    assert selected == [keep]
-    assert covered == 0.25
+def test_trench_coverage_weights_arc_length_and_counts_each_arc_once():
+    point = [1, 0, 0]
+    trench = np.array([[*point, 0, 1, 0, 20], [0, 0, 1, 0, 1, 0, 60]])
+    assert coverage([point, point], trench) == 0.25
+
+
+def test_direction_mask_skips_slow_targets_and_counts_stationary_predictions_as_misses():
+    reference = np.array([[1, 0, 0]] * 3 + [[0.5, 0, 0]])
+    predicted = np.array([[2, 0, 0], [-1, 0, 0], [0, 0, 0], [0.5, 0, 0]])
+    scores = vector_errors(predicted, reference)
+    assert scores["speed_mae_cm_yr"] == 0.5
+    assert scores["within_30_deg"] == scores["over_90_deg"] == 1 / 3
+    assert scores["stationary_misses"] == 1
+    assert scores["median_deg"] == 90
+    assert vector_errors(predicted, reference * 0.1)["within_30_deg"] is None
 
 
 def test_boundary_shares_use_length_and_right_polarity_reverses_left_normal():
@@ -84,3 +89,22 @@ def test_source_inventory_scopes_feature_age_and_polarity():
     rows = inventory(stream)
     assert rows[0] == dict(zones=1, left=1, right=0, zone_age_present=1, rifts=0)
     assert rows[200] == dict(zones=0, left=0, right=0, zone_age_present=0, rifts=1)
+
+
+def test_flow_fit_obeys_strength_cap_and_penalizes_cancellation():
+    from fit_earth_flow import fit_strengths
+
+    response = np.array([[1, 0], [0, 1], [0, 0]])
+    residual = np.array([[4.0, -0.75, 0.0]])
+    # One point, two centres. Each coefficient gets a squared penalty of 1/2.
+    np.testing.assert_allclose(fit_strengths(response, residual), [1, -0.5])
+
+
+def test_flow_save_requires_improving_speed_direction_and_vector_error():
+    from fit_earth_flow import improves
+
+    base = dict(vector_rmse_cm_yr=3, speed_mae_cm_yr=2, within_30_deg=0.6)
+    candidate = dict(vector_rmse_cm_yr=2, speed_mae_cm_yr=1, within_30_deg=0.7)
+    assert improves(base, candidate)
+    for key, value in base.items():
+        assert not improves(base, {**candidate, key: value})
