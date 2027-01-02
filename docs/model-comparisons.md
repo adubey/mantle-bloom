@@ -291,6 +291,61 @@ steps as above. Here we weighted half-degree cells by area. The starting
 terrain is coarser than the reference grid. The 0 Ma scores differ slightly
 from the earlier comparison with Natural Earth at 100,000 points.
 
+### Can a guided search follow GPlates for 50 million years?
+
+**At 150 Ma the guided run put 52 inland sites an average of 234 km
+from their reconstructed positions.** The matched control missed by
+2,684 km. Land overlap more than doubled, from 33.6% to **68.4%**.
+Keeping the 200 Ma GPlates outlines stationary would give 42.9% overlap
+and a 1,773 km site error.
+
+We started from the same seed 6 world and took one-million-year steps.
+Every 10 million years we used the next GPlates positions to fit a new
+mantle flow. We tried three combinations of flow, resistance to rifting
+and slab pull from each surviving world. One option also deferred random
+collision mergers. The two histories with the best combined scores for
+site positions, motion, land and plate boundaries continued. The table
+follows the eventual winner through all five intervals.
+
+| Age | Control error | Fixed Atlantic error | Guided error | Control overlap | Fixed Atlantic overlap | Guided overlap |
+|---|---:|---:|---:|---:|---:|---:|
+| 190 Ma | 360 km | 289 km | 39 km | 69.6% | 71.7% | 80.8% |
+| 180 Ma | 898 km | 759 km | 31 km | 56.7% | 56.7% | 77.3% |
+| 170 Ma | 1,468 km | 1,364 km | 91 km | 47.1% | 46.6% | 74.2% |
+| 160 Ma | 2,025 km | 1,960 km | 134 km | 40.6% | 38.5% | 72.5% |
+| 150 Ma | 2,684 km | 2,703 km | 234 km | 33.6% | 29.5% | 68.4% |
+
+![At 150 Ma the guided simulation keeps most of the continents near the reconstructed land. The control and fixed Atlantic flow have already moved them far apart.](data/pangaea-beam.png)
+
+The winner used four times the starting rift capacity and a
+quarter of the original slab pull fraction throughout. The solver chose
+plate velocities. The two South Atlantic sites stayed 1,437 km apart,
+as they did in GPlates. The northern pair ended 149 km too far apart.
+
+**Did steering random decisions matter?** The winning path deferred
+a merger of plates 2 and 4 twice. Replaying the same five fitted fields
+and physical settings with ordinary draws let them merge after 24 million
+years. Final overlap barely changed, to 68.1%, and mean site error was
+233 km. The bigger difference was in the boundaries.
+
+**Plate boundaries remain the largest visible mismatch.** The guided
+world had 12 plates at 150 Ma, compared with 23 on the sampled GPlates
+map. Boundary F1, which checks how much of each map's plate
+edges lie within 3° of the other map's edges, was 40.3% with the
+deferrals and 36.5% without them. All eight
+regional median site errors stayed below 1,000 km. The separate
+PaleoDEM dry-land map, which played no part in the search, gave 50.8%
+overlap for the guided run and 33.3% for the control.
+
+This is a calibration using future positions at every interval. The
+fitted mantle flow reached 38.6 cm/year locally. We haven't established
+whether these flows are realistic or how long the continents would stay
+close without guidance.
+We reran the control on the search build with the same checkpoint
+reloads, so its numbers differ slightly from the older control above.
+The [search record and replay instructions](../analysis/issue1191/beam.md)
+include all 27 candidates and the five fitted fields on the winning path.
+
 ### Earlier runs with the sketch
 
 The [original sketch experiment](../analysis/issue1191/pangaea.md) used
