@@ -59,13 +59,34 @@ reference moves at least 1 cm/year. A stationary prediction misses.
 | v2 with its fitted flow | 2.46 | 31.9% | 44.1° | 3.43 |
 | v3 settings with slabs removed | 0.00 | 0% | — | 4.45 |
 | **v3 with seeded slabs** | **1.62** | **59.9%** | **21.7°** | **3.53** |
+| v3 with v2 flow switched back on | 3.63 | 37.9% | 35.3° | 3.18 |
+| **v3 with recalibrated flow** | **3.26** | **77.9%** | **11.5°** | **1.70** |
 
 Vector error is the root mean square distance between the tips of the
 predicted and reference arrows. It captures errors in speed and direction
 together. Seeding slabs cuts it by **20.7%** compared with the empty
 control. Both runs have the fitted background flow switched off. The
-remaining error far exceeds the **0.09 cm/year** gap between the two
-reconstructions, which share source data.
+remaining error far exceeds the **0.09 cm/year** gap between Merdith and
+[Müller and colleagues](https://zenodo.org/records/17142287). Those two
+reconstructions share source data.
+
+### Can mantle convection improve the fit?
+
+Switching the old v2 flow back on gets the average speed close to Earth's,
+but directional agreement falls from 59.9% to 37.9%. Refitting the strengths
+of the same 91 convection centres with the slabs in place **cuts vector
+error by 51.9%** relative to v3. Mean absolute speed error falls from
+2.58 to 0.80 cm/year. No plate velocity is locked.
+
+The Pacific speeds up from 1.20 to 5.57 cm/year. Africa’s median direction
+error drops from 138° to 13°. Some regions lose ground. In North America
+the share within 30° falls from 23.4% to 7.9%.
+
+We used the same modern velocities to fit and score the flow. This measures
+how well we can calibrate the starting world. The original v3 remains the
+test of what the slabs can do without that help. The separate
+[calibrated save](../analysis/issue1191/plates.md#calibrated-mantle-flow)
+reproduced the fitted velocities on reload.
 
 The [full comparison](../analysis/issue1191/plates.md#velocity-test) includes
 a second check against NNR-MORVEL56, regional scores and the

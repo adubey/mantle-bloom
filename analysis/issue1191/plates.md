@@ -98,6 +98,37 @@ trench from its boundary statistics. The two samplings serve different
 purposes. Incomplete seeding, synthetic slab ages and geometry all limit
 what we can infer about the forces from this single experiment.
 
+## Calibrated mantle flow
+
+We tested two ways to add background convection to the unstepped v3 save.
+First we turned its stored v2 flow back on at a multiplier of one. Then
+we [refit the strengths](../../bin/debug/fit_earth_flow.py) at those same
+91 locations and widths, keeping slab-driven flow active. No rotation was
+pinned. The [criteria](plate-method.md#follow-up-calibration-with-mantle-flow)
+were fixed after the baseline measurement and before fitting.
+
+| Compared with Merdith | Mean speed | RMS speed | Mean absolute speed error | Vector RMSE | Within 30° | Median error | Over 90° |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| v3 with v2 flow | 3.63 | 4.28 | 1.87 | 3.18 | 37.9% | 35.3° | 4.9% |
+| v3 with refitted flow | 3.26 | 3.89 | 0.80 | 1.70 | 77.9% | 11.5° | 1.9% |
+
+The refit trades some mean speed for better local velocities. Vector RMSE
+falls 51.9% relative to the original v3. Against Müller it is 1.70 cm/yr
+with 77.6% within 30°. Against NNR-MORVEL56 it is 1.27 cm/yr with 82.3%
+within 30°. The fit uses Merdith’s present-day motion across the whole
+globe. These are calibration results. The other models overlap in data
+or plate geometry. None establishes the true pattern of mantle flow or
+how well the fit persists over time.
+
+The [version record and scores](earth-flow.json) include the 91 signed
+strengths in radians/year. Two reached the model's cap. Open
+`earth-etopo-v3-flow.bloom` directly to use **ETOPO Earth v3 (calibrated flow)**
+(`etopo-90a39eab78e0dc49`). The original v3 stays unchanged. Of the 2,224
+archive entries only the manifest changed, in the display name, mantle
+centres and flow multiplier. Reloading reproduced all sampled velocity
+components exactly. The file stays outside Git. Rebuilding can change the
+archive checksum and version ID.
+
 ## Regional results
 
 These rows group the same spin-corrected velocities by NNR-MORVEL56 polygon.
@@ -105,30 +136,31 @@ Each speed averages all sample points in that polygon, in cm/yr. Angles use
 the same reference cutoff as the global score. The comparison uses Merdith
 velocities, even where a polygon crosses several reconstruction plates.
 
-| Region | Merdith | v3 | Median angle error | Within 30° |
-|---|---:|---:|---:|---:|
-| Pacific | 6.45 | 1.20 | 7.7° | 98.8% |
-| North America | 1.80 | 0.66 | 64.4° | 23.4% |
-| South America | 1.34 | 3.23 | 68.7° | 0.0% |
-| Africa | 2.95 | 0.24 | 138.1° | 0.4% |
-| Somalia | 3.21 | 0.90 | 15.5° | 100.0% |
-| Eurasia | 2.37 | 2.46 | 10.8° | 98.0% |
-| India | 5.55 | 4.15 | 17.3° | 97.9% |
-| Australia | 6.42 | 2.42 | 23.9° | 80.0% |
-| Antarctica | 1.26 | 0.83 | 25.7° | 65.3% |
-| Nazca | 8.36 | 4.90 | 4.7° | 99.7% |
-| Cocos | 7.35 | 1.95 | 37.9° | 45.6% |
-| Caribbean | 1.56 | 3.72 | 163.8° | 0.0% |
-| Philippine Sea | 3.72 | 2.95 | 22.2° | 62.5% |
-| Arabia | 4.69 | 1.33 | 5.3° | 99.5% |
-| Juan de Fuca | 2.61 | 0.79 | 69.2° | 0.0% |
-| Scotia | 1.19 | 0.99 | 90.1° | 0.0% |
+| Region | Merdith | v3 | Fitted | Median error v3 → fitted | Within 30° v3 → fitted |
+|---|---:|---:|---:|---:|---:|
+| Pacific | 6.45 | 1.20 | 5.57 | 7.7° → 2.3° | 98.8% → 98.9% |
+| North America | 1.80 | 0.66 | 1.43 | 64.4° → 45.2° | 23.4% → 7.9% |
+| South America | 1.34 | 3.23 | 1.30 | 68.7° → 17.3° | 0.0% → 98.7% |
+| Africa | 2.95 | 0.24 | 1.82 | 138.1° → 12.7° | 0.4% → 99.7% |
+| Somalia | 3.21 | 0.90 | 2.72 | 15.5° → 11.7° | 100.0% → 100.0% |
+| Eurasia | 2.37 | 2.46 | 2.54 | 10.8° → 8.1° | 98.0% → 97.9% |
+| India | 5.55 | 4.15 | 4.77 | 17.3° → 8.0° | 97.9% → 99.6% |
+| Australia | 6.42 | 2.42 | 6.06 | 23.9° → 9.4° | 80.0% → 97.8% |
+| Antarctica | 1.26 | 0.83 | 1.18 | 25.7° → 31.8° | 65.3% → 46.2% |
+| Nazca | 8.36 | 4.90 | 7.49 | 4.7° → 6.9° | 99.7% → 99.7% |
+| Cocos | 7.35 | 1.95 | 9.28 | 37.9° → 15.8° | 45.6% → 97.4% |
+| Caribbean | 1.56 | 3.72 | 1.91 | 163.8° → 39.2° | 0.0% → 29.1% |
+| Philippine Sea | 3.72 | 2.95 | 3.56 | 22.2° → 21.5° | 62.5% → 65.0% |
+| Arabia | 4.69 | 1.33 | 3.49 | 5.3° → 4.5° | 99.5% → 98.4% |
+| Juan de Fuca | 2.61 | 0.79 | 3.63 | 69.2° → 61.5° | 0.0% → 0.0% |
+| Scotia | 1.19 | 0.99 | 2.07 | 90.1° → 28.4° | 0.0% → 52.2% |
 
 ## Reproduce
 
 The simulator code was at `7a46d219`. The two reconstructions took about
 three seconds each. The three Earth solves together took 7.1 seconds with
-491 MB peak resident memory. Other simulations were running, so these
+491 MB peak resident memory. The sequential fit and reload took 44.7 seconds
+at 541 MB peak resident memory. Other simulations were running, so these
 figures describe resource use only.
 
 Keep archives, expanded files and sampled fields outside Git. Set `DATA` to
@@ -180,10 +212,21 @@ PYTHONPATH=backend backend/.venv/bin/python bin/debug/earth_trench_motion.py \
   --fields "$DATA/velocity-fields.npz" --out "$OUT/earth-motion.json"
 ```
 
+For the separate calibration, set `SAVES` to the local save directory
+and choose an unused output name. The script checks the original v3
+solution against the exported velocities, then verifies the full combined
+solve on reload before publishing the file.
+
+```sh
+PYTHONPATH=backend backend/.venv/bin/python bin/debug/fit_earth_flow.py \
+  --v3 "$(bin/b2_saves.py resolve earth-etopo-v3.bloom)" --fields "$DATA/velocity-fields.npz" \
+  --save "$SAVES/earth-etopo-v3-flow.bloom" --out "$OUT/earth-flow.json"
+```
+
 ## Scope
 
 Repeat the vector comparison after changes to slab forcing or Earth initialization.
-Retain direction, speed, coverage and the no-slab control together. The three
+Retain direction, speed, coverage and the no-slab control together. These
 solves address only initial motion. Multi-seed histories, separation by crust
 type, continental clustering and assembly intervals remain separate work
 under [#1191](https://github.com/adubey/mantle-bloom/issues/1191).
