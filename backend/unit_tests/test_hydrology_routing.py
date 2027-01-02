@@ -323,6 +323,31 @@ def test_route_downstream_conserves_on_an_all_downhill_graph():
     assert np.isclose(deposited.sum(), source[~is_ocean].sum())
 
 
+def test_route_downstream_residual_balances_all_destinations_and_empty_input():
+    # Exercises every destination bucket (retained, sink, ocean export, cycle, evaporated)
+    # and confirms empty inputs return a zero residual without error.
+    elevation = np.array([100.0, 60.0, 0.0, 40.0, 20.0, 25.0])
+    is_ocean = np.array([False, False, True, False, False, False])
+    flow_target = np.array([1, 2, -1, -1, 5, 4])
+    source = np.array([10.0, 5.0, 99.0, 7.0, 3.0, 4.0])
+    retain = np.array([0.2, 0.1, 0.0, 0.25, 0.1, 0.0])
+    loss = np.array([0.1, 0.05, 0.0, 0.1, 0.05, 0.05])
+    routed = hydrology.route_downstream(
+        elevation, is_ocean, flow_target, source, retain_fraction=retain, loss_fraction=loss
+    )
+    assert routed.retained.sum() > 0.0
+    assert routed.sink_settlement.sum() > 0.0
+    assert routed.ocean_export.sum() > 0.0
+    assert routed.cycle_settlement.sum() > 0.0
+    assert routed.evaporated.sum() > 0.0
+    assert routed.residual == pytest.approx(0.0, abs=1e-12)
+
+    empty = hydrology.route_downstream(
+        np.zeros(0), np.zeros(0, dtype=bool), np.zeros(0, dtype=np.int64), np.zeros(0)
+    )
+    assert empty.residual == 0.0
+
+
 def test_route_downstream_applies_loss_and_retention_on_cycle_nodes():
     # Review on #278: a node on a flow cycle must still evaporate/retain like any other node
     # before keeping its remainder -- otherwise river water skips evaporation there.
