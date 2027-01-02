@@ -85,6 +85,9 @@ cratons sit (RFC 0009).
 
 | Script | Answers |
 |---|---|
+| [`plate_source_inventory.py`](debugging/scripts-collisions.md#earth-reconstructions) | trench polarity, zone ages, rifts and published boundary lengths |
+| [`plate_reconstruction.py`](debugging/scripts-collisions.md#earth-reconstructions) | GPlates plate motions and boundary classes by age |
+| [`earth_trench_motion.py`](debugging/scripts-collisions.md#earth-reconstructions) | compare initial Earth velocity with and without reconstructed trench seeds |
 | [`probe_craton_contacts.py`](debugging/scripts-collisions.md#probe_craton_contactspy) | craton jams, closing rates and craton loss at each plate contact (RFC 0008) |
 | [`probe_collision_budget.py`](debugging/scripts-collisions.md#probe_collision_budgetpy) | collision overlap, the force that would stall it, and the contact's volume budget |
 | [`report_collision_polarity.py`](debugging/scripts-collisions.md#report_collision_polaritypy) | which evidence decides collision polarity, fallback rates, churn and cost |

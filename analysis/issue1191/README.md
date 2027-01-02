@@ -1,5 +1,7 @@
 # Present-day Köppen map against observations (#1191, part 4)
 
+See also [plate reconstructions and Earth motion](plates.md) and the [model comparison page](../../docs/model-comparisons.md).
+
 Mantle-Bloom's Biome view puts **24.4 %** of reference land in the exact Köppen class. World Orogen
 reports 48.1 %. Two things stand out: the classifier reaches only 55.8 % even on observed annual
 climate, and the modelled rain leaves 41 % of land under 50 mm a year against 7 % observed.

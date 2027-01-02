@@ -9,6 +9,15 @@ Each probe replays a full world in one process and only taps the step, so nothin
 feeds back into the run. Each holds a full world in memory, so follow the
 [`compute-budget` skill](../../.agents/skills/compute-budget/SKILL.md) before starting one. See [Running the scripts](../debugging.md#running-the-scripts).
 
+## Earth reconstructions
+
+[`plate_source_inventory.py`](../../bin/debug/plate_source_inventory.py) reads the source
+archives without resolving the geometries. [`plate_reconstruction.py`](../../bin/debug/plate_reconstruction.py)
+uses a separate pyGPlates environment to export present-day trenches and velocity vectors.
+[`earth_trench_motion.py`](../../bin/debug/earth_trench_motion.py) loads the unstepped
+Earth save afresh for each force solve. It changes slab initialization in memory only.
+See [inputs, commands and limits](../../analysis/issue1191/plates.md#reproduce).
+
 ## Contacts and collisions
 
 ### `probe_craton_contacts.py`

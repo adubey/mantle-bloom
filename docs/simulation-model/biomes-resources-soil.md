@@ -44,6 +44,8 @@ Outside the regions used for Greenland and Antarctica, the model labelled **1,44
 
 [Run settings and measurements](../data/etopo-v2-koppen.json) · [Map source and reproduction steps](../img/user-guide/README.md#settled-etopo-earth-v2)
 
+Compare [other Earth runs and World Orogen](../model-comparisons.md#climate-on-modern-earth).
+
 ## Resources
 
 The resources view marks where useful materials sit. Volcanoes, old mountain belts, and craton edges are the kinds of places that concentrate them, because those are the places where rock was melted, squeezed, or cracked and fluids could move through it. Young flat plains usually have little to show.
