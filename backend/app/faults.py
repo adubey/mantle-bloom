@@ -860,16 +860,17 @@ def _plate_stress(world: "World", plate: Plate):
     # query cost ~8x (torque's own per-neighbour queries are the *same* cost shape, just
     # amortized over far more calls) -- a net loss, reverted.
     nb_pts = np.concatenate([p._get_world_points() for p in neighbours], axis=0)
-    nb_omega = np.concatenate(
-        [np.tile(np.asarray(p.omega, dtype=float), (p.node_count(), 1)) for p in neighbours], axis=0
-    )
     if len(nb_pts) == 0:
         return None
     # Rebuilt from scratch every call: a fresh combined-neighbour point set each time, so
     # nothing to cache across calls.
     tree = SpatialIndex(nb_pts)
     dist, idx = tree.query(own_points, workers=query_workers(len(own_points)))
-    return own_points, dist, nb_omega[idx], nb_pts[idx]
+    nb_counts = np.fromiter((p.node_count() for p in neighbours), dtype=np.int64, count=len(neighbours))
+    nb_offsets = np.cumsum(nb_counts)
+    nb_omegas = np.asarray([p.omega for p in neighbours], dtype=float)
+    owner = np.searchsorted(nb_offsets, idx, side="right")
+    return own_points, dist, nb_omegas[owner], nb_pts[idx]
 
 
 def _maybe_spawn_faults(world: "World", plate: Plate, total_nodes: int, years_myr: float) -> None:
@@ -1941,14 +1942,25 @@ def trigger_unloading_earthquakes(
     # (The tree measures chord length on the unit sphere, equal to the angle at this scale.)
     max_reach = line_spacing_rad(world.node_density)
 
-    candidates: list[tuple[Fault, Earthquake]] = []
+    fault_traces: list[tuple[Fault, np.ndarray]] = []
+    trace_offsets: list[int] = [0]
     for fault in all_faults:
         plate = by_id.get(fault.plate_id)
         if plate is None:
             continue
         trace = geometry.normalize(fault_world_points(fault, plate))
+        fault_traces.append((fault, trace))
+        trace_offsets.append(trace_offsets[-1] + len(trace))
+    if not fault_traces:
+        return []
+    # Batch all fault traces into one native query instead of one Python->Rust call per fault.
+    all_trace_points = np.concatenate([trace for _, trace in fault_traces], axis=0)
+    _, all_idx = tree.query(all_trace_points, distance_upper_bound=max_reach)
+
+    candidates: list[tuple[Fault, Earthquake]] = []
+    for (fault, trace), start, end in zip(fault_traces, trace_offsets[:-1], trace_offsets[1:]):
         # A miss past `max_reach` comes back as index len(points).
-        _, idx = tree.query(trace, distance_upper_bound=max_reach)
+        idx = all_idx[start:end]
         near = idx < len(points)
         # Unloading only -- see the module constants' comment on why growing ice isn't modelled.
         load_change = np.zeros(len(trace))

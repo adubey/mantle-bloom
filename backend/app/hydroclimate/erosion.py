@@ -1238,6 +1238,7 @@ def _spread_beach_sediment(
 def _spread_marine_sediment(
     points: np.ndarray, elevation: np.ndarray, is_ocean: np.ndarray, source_amount: np.ndarray,
     planet_radius_km: float = PLANET_RADIUS_KM,
+    ocean_index: tuple[np.ndarray, SpatialIndex] | None = None,
 ) -> np.ndarray:
     """Redistributes submarine + coastal erosion (see SUBMARINE_EROSION_* / COASTAL_EROSION_*)
     onto the sea floor around each source node -- underwater currents and slope failure carry it
@@ -1255,12 +1256,17 @@ def _spread_marine_sediment(
     if len(source_idx) == 0:
         return result
 
-    ocean_idx = np.nonzero(is_ocean)[0]
-    if len(ocean_idx) == 0:
-        result[source_idx] = source_amount[source_idx]
-        return result
-
-    tree = SpatialIndex(points[ocean_idx])
+    if ocean_index is None:
+        ocean_idx = np.nonzero(is_ocean)[0]
+        if len(ocean_idx) == 0:
+            result[source_idx] = source_amount[source_idx]
+            return result
+        tree = SpatialIndex(points[ocean_idx])
+    else:
+        ocean_idx, tree = ocean_index
+        if len(ocean_idx) == 0:
+            result[source_idx] = source_amount[source_idx]
+            return result
     k = min(MARINE_SPREAD_NEIGHBOR_COUNT, len(ocean_idx))
     dist, nearby = tree.query(points[source_idx], k=k, workers=query_workers(len(source_idx)))
     if k == 1:
@@ -2644,11 +2650,23 @@ def apply_erosion(
     landslide_land, landslide_land_tagged = _spread_lake_sediment_capped(
         hydro.lake_depth, hydro.neighbor_idx, landslide_land, landslide_land_tagged, capacity=landslide_room
     )
+    marine_ocean_idx = np.nonzero(is_ocean_node)[0]
+    marine_ocean_index = (
+        (marine_ocean_idx, SpatialIndex(points[marine_ocean_idx]))
+        if len(marine_ocean_idx) > 0 and (
+            np.any(landslide_arrival > 0)
+            or np.any(landslide_arrival_tagged > 0)
+            or np.any(sea_side_erosion > 0)
+        )
+        else (marine_ocean_idx, None)
+    )
     landslide_marine_unscaled = _spread_marine_sediment(
         points, elevation, is_ocean_node, landslide_arrival, planet_radius_km=radius_km,
+        ocean_index=marine_ocean_index,
     )
     landslide_marine_tagged = _spread_marine_sediment(
         points, elevation, is_ocean_node, landslide_arrival_tagged, planet_radius_km=radius_km,
+        ocean_index=marine_ocean_index,
     )
     discarded_tagged_m3 += float(landslide_marine_tagged.sum()) * (1.0 - ocean_tag_keep)
     landslide_marine = landslide_marine_unscaled * ocean_multiplier
@@ -2670,9 +2688,11 @@ def apply_erosion(
     marine_source = sea_side_erosion * (1.0 - COASTAL_INFILL_MARINE_FRACTION) * area
     marine_unscaled = _spread_marine_sediment(
         points, elevation, is_ocean_node, marine_source, planet_radius_km=radius_km,
+        ocean_index=marine_ocean_index,
     )
     marine_tagged = _spread_marine_sediment(
         points, elevation, is_ocean_node, marine_source * tag, planet_radius_km=radius_km,
+        ocean_index=marine_ocean_index,
     )
     discarded_tagged_m3 += float(marine_tagged.sum()) * (1.0 - ocean_tag_keep)
     marine_deposit = marine_unscaled * ocean_multiplier + landslide_marine
