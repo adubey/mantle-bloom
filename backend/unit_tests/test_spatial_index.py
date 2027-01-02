@@ -225,6 +225,30 @@ def test_data_is_read_only_and_copies_share(cloud):
         np.testing.assert_array_equal(got, want)
 
 
+def test_parallel_build_large_cloud_matches_ckdtree():
+    """Clouds at or above `PARALLEL_BUILD_MIN` (8192) take the parallel Rust build path and
+    must still match `cKDTree` bit-for-bit across k=1, k=7, bounded, and ball queries."""
+    rng = np.random.default_rng(1543)
+    pts = _sphere(rng, 9000)
+    queries = _sphere(rng, 2000)
+    tree, index = cKDTree(pts), SpatialIndex(pts)
+    for k in (1, 7):
+        for got, want in zip(index.query(queries, k=k), tree.query(queries, k=k), strict=True):
+            np.testing.assert_array_equal(got, want)
+    bounds = rng.uniform(0.01, 0.08, len(queries))
+    got_d, got_i = index.query_bounded(queries, bounds)
+    want_d, want_i = tree.query(queries, k=1)
+    miss = ~(want_d < bounds)
+    want_d = np.where(miss, np.inf, want_d)
+    want_i = np.where(miss, len(pts), want_i)
+    np.testing.assert_array_equal(got_d, want_d)
+    np.testing.assert_array_equal(got_i, want_i)
+    np.testing.assert_array_equal(
+        index.query_ball_point(queries[:500], 0.04, return_length=True),
+        tree.query_ball_point(queries[:500], 0.04, return_length=True),
+    )
+
+
 def test_query_bounded_matches_per_row_upper_bounds(cloud):
     points, queries = cloud
     index = SpatialIndex(points)
