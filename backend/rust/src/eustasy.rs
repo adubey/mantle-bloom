@@ -171,8 +171,102 @@ fn volume_at_bracketed(
     (v_blo_always + area_always * (h - blo)) + coastal_sum.finish()
 }
 
+/// Cached bounded flood levels reused across glacier-march sea-level re-solves
+/// whenever the seed and every elevation <= `bhi` are bit-identical.
+pub struct FloodLevelsMemo {
+    bhi: f64,
+    seed: Vec<bool>,
+    elevations: Vec<f64>,
+    levels: Vec<f64>,
+}
+
+const FLOOD_MEMO_HEADROOM_M: f64 = 25.0;
+
+fn flood_memo_valid(memo: &FloodLevelsMemo, elevations: &[f64], seed: &[bool], bhi: f64) -> bool {
+    if !(memo.bhi >= bhi) || memo.seed != seed || memo.elevations.len() != elevations.len() {
+        return false;
+    }
+    memo.elevations.iter().zip(elevations).all(|(&old_z, &new_z)| {
+        old_z.to_bits() == new_z.to_bits() || (old_z > bhi && new_z > bhi)
+    })
+}
+
+fn solve_bracketed_with_levels(
+    bounded: &[f64],
+    floor: &[f64],
+    areas: &[f64],
+    water_volume_m3: f64,
+    blo: f64,
+    bhi: f64,
+    tolerance_m3: f64,
+) -> Option<f64> {
+    let mut v_blo_acc = NeumaierSum::default();
+    let mut area_acc = NeumaierSum::default();
+    let mut coastal: Vec<(f64, f64, f64)> = Vec::new();
+    for i in 0..bounded.len() {
+        let lvl = bounded[i];
+        if lvl <= bhi {
+            let flr = floor[i];
+            let a = areas[i];
+            if lvl <= blo && flr <= blo {
+                v_blo_acc.add(a * (blo - flr));
+                area_acc.add(a);
+            } else {
+                coastal.push((lvl, flr, a));
+            }
+        }
+    }
+    let v_blo_always = v_blo_acc.finish();
+    let area_always = area_acc.finish();
+    let v_blo = volume_at_bracketed(v_blo_always, area_always, blo, &coastal, blo);
+    let v_bhi = volume_at_bracketed(v_blo_always, area_always, blo, &coastal, bhi);
+    if v_blo <= water_volume_m3 && water_volume_m3 <= v_bhi {
+        let mut lo = blo;
+        let mut hi = bhi;
+        for _ in 0..SOLVE_MAX_ITERS {
+            let mid = 0.5 * (lo + hi);
+            let v = volume_at_bracketed(v_blo_always, area_always, blo, &coastal, mid);
+            if (v - water_volume_m3).abs() < tolerance_m3 {
+                return Some(mid);
+            }
+            if v < water_volume_m3 {
+                lo = mid;
+            } else {
+                hi = mid;
+            }
+        }
+        return Some(0.5 * (lo + hi));
+    }
+    None
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn solve_sea_level_connected_core(
+    indptr: &[u32],
+    adjacency: &[u32],
+    elevations: &[f64],
+    areas: &[f64],
+    ice_water_m: Option<&[f64]>,
+    water_volume_m3: f64,
+    seed: &[bool],
+    bracket: Option<(f64, f64)>,
+) -> f64 {
+    solve_sea_level_connected_memo(
+        None,
+        indptr,
+        adjacency,
+        elevations,
+        areas,
+        ice_water_m,
+        water_volume_m3,
+        seed,
+        bracket,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn solve_sea_level_connected_memo(
+    mut flood_memo: Option<&mut Option<FloodLevelsMemo>>,
     indptr: &[u32],
     adjacency: &[u32],
     elevations: &[f64],
@@ -212,43 +306,34 @@ pub fn solve_sea_level_connected_core(
 
     if let Some((blo, bhi)) = bracket {
         if blo < bhi {
-            let bounded = seeded_flood_levels_bounded(indptr, adjacency, elevations, seed, Some(bhi));
-            let mut v_blo_acc = NeumaierSum::default();
-            let mut area_acc = NeumaierSum::default();
-            let mut coastal: Vec<(f64, f64, f64)> = Vec::new();
-            for i in 0..n {
-                let lvl = bounded[i];
-                if lvl <= bhi {
-                    let flr = floor[i];
-                    let a = areas[i];
-                    if lvl <= blo && flr <= blo {
-                        v_blo_acc.add(a * (blo - flr));
-                        area_acc.add(a);
-                    } else {
-                        coastal.push((lvl, flr, a));
-                    }
+            let solved = if let Some(memo_slot) = flood_memo.as_deref_mut() {
+                let hit = memo_slot
+                    .as_ref()
+                    .is_some_and(|m| flood_memo_valid(m, elevations, seed, bhi));
+                if !hit {
+                    let bhi_cache = bhi + FLOOD_MEMO_HEADROOM_M;
+                    let levels =
+                        seeded_flood_levels_bounded(indptr, adjacency, elevations, seed, Some(bhi_cache));
+                    *memo_slot = Some(FloodLevelsMemo {
+                        bhi: bhi_cache,
+                        seed: seed.to_vec(),
+                        elevations: elevations.to_vec(),
+                        levels,
+                    });
                 }
-            }
-            let v_blo_always = v_blo_acc.finish();
-            let area_always = area_acc.finish();
-            let v_blo = volume_at_bracketed(v_blo_always, area_always, blo, &coastal, blo);
-            let v_bhi = volume_at_bracketed(v_blo_always, area_always, blo, &coastal, bhi);
-            if v_blo <= water_volume_m3 && water_volume_m3 <= v_bhi {
-                let mut lo = blo;
-                let mut hi = bhi;
-                for _ in 0..SOLVE_MAX_ITERS {
-                    let mid = 0.5 * (lo + hi);
-                    let v = volume_at_bracketed(v_blo_always, area_always, blo, &coastal, mid);
-                    if (v - water_volume_m3).abs() < tolerance_m3 {
-                        return mid;
-                    }
-                    if v < water_volume_m3 {
-                        lo = mid;
-                    } else {
-                        hi = mid;
-                    }
-                }
-                return 0.5 * (lo + hi);
+                let bounded = &memo_slot.as_ref().unwrap().levels;
+                solve_bracketed_with_levels(
+                    bounded, &floor, areas, water_volume_m3, blo, bhi, tolerance_m3,
+                )
+            } else {
+                let bounded =
+                    seeded_flood_levels_bounded(indptr, adjacency, elevations, seed, Some(bhi));
+                solve_bracketed_with_levels(
+                    &bounded, &floor, areas, water_volume_m3, blo, bhi, tolerance_m3,
+                )
+            };
+            if let Some(level) = solved {
+                return level;
             }
         }
     }
@@ -746,15 +831,26 @@ pub fn connected_ocean_mask_memo(
         components = ocean_components(&below, neighbor_idx, k, areas_m2, planet_radius_km);
     }
     let result = classify(&below, components.as_ref());
-    *memo = Some(OceanMaskMemo {
-        below,
-        areas_m2: areas_m2.map(<[f64]>::to_vec),
-        planet_radius_km,
-        components,
-        prior_ocean: prior_ocean.map(<[bool]>::to_vec),
-        enclosed_km2: enclosed,
-        result: result.clone(),
-    });
+    if let Some(m) = memo.as_mut().filter(|m| {
+        m.planet_radius_km.to_bits() == planet_radius_km.to_bits()
+            && same_bits(m.areas_m2.as_deref(), areas_m2)
+    }) {
+        m.below = below;
+        m.components = components;
+        m.prior_ocean = prior_ocean.map(<[bool]>::to_vec);
+        m.enclosed_km2 = enclosed;
+        m.result = result.clone();
+    } else {
+        *memo = Some(OceanMaskMemo {
+            below,
+            areas_m2: areas_m2.map(<[f64]>::to_vec),
+            planet_radius_km,
+            components,
+            prior_ocean: prior_ocean.map(<[bool]>::to_vec),
+            enclosed_km2: enclosed,
+            result: result.clone(),
+        });
+    }
     (result, used)
 }
 
@@ -833,8 +929,24 @@ pub fn solve_sea_level_connected<'py>(
 
     if let Some(rg) = rust_graph {
         if let (Some(fi), Some(fe)) = (&rg.flood_indptr, &rg.flood_edges) {
+            let memo = &rg.flood_levels_memo;
             return Ok(py.detach(|| {
-                solve_sea_level_connected_core(fi, fe, elev, areas, iw_slice, water_volume_m3, seed_slice, bracket)
+                let mut guard = memo.lock().unwrap_or_else(|poisoned| {
+                    let mut guard = poisoned.into_inner();
+                    *guard = None;
+                    guard
+                });
+                solve_sea_level_connected_memo(
+                    Some(&mut guard),
+                    fi,
+                    fe,
+                    elev,
+                    areas,
+                    iw_slice,
+                    water_volume_m3,
+                    seed_slice,
+                    bracket,
+                )
             }));
         }
     }

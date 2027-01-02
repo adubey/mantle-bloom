@@ -158,3 +158,63 @@ def test_step_ice_deep_ocean_node_cannot_bridge_separate_bodies():
     )
     assert len(ice_shallow.bodies) == 1
     assert sorted(ice_shallow.bodies[0].domain_nodes.tolist()) == [0, 1, 2]
+
+
+def test_build_march_graph_from_points_matches_symmetric_graph_and_median():
+    pts, nb, x, y, area = _make_sphere_patch(spacing_km=160.0, half_km=640.0)
+    radius_m = 6_371_000.0
+    sym = ice_sheet.symmetric_graph(pts, nb, radius_m)
+    step_py = ice_sheet.median_edge_m(sym)
+    rg_old = _glacier_rust.build_march_graph(sym, step_py, nb)
+    rg_new = _glacier_rust.build_march_graph_from_points(pts, nb, radius_m, include_flood=True)
+
+    assert rg_new.step_m == step_py
+
+    # Check seeded flood levels and step_ice agree bit-for-bit.
+    r = np.hypot(x, y)
+    elev = np.where(r < 300e3, 600.0, -200.0)
+    seed = elev <= 0.0
+    fl_old = _glacier_rust.seeded_flood_levels(elev, nb, seed, rust_graph=rg_old)
+    fl_new = _glacier_rust.seeded_flood_levels(elev, nb, seed, rust_graph=rg_new)
+    np.testing.assert_array_equal(fl_new, fl_old)
+
+    climate = ice_sheet.SurfaceClimate(
+        np.full(len(pts), 500.0), np.where(r < 350e3, -6.0, 5.0), np.full(len(pts), 8.0), r < 350e3,
+    )
+    d_old, m_old, _ = ice_sheet.step_ice(
+        pts, nb, area, elev, np.zeros(len(pts)), 0.0, np.where(r < 200e3, 200.0, 0.0),
+        climate, np.zeros(len(pts)), seed, 250.0, rust_graph=rg_old,
+    )
+    d_new, m_new, _ = ice_sheet.step_ice(
+        pts, nb, area, elev, np.zeros(len(pts)), 0.0, np.where(r < 200e3, 200.0, 0.0),
+        climate, np.zeros(len(pts)), seed, 250.0, rust_graph=rg_new,
+    )
+    np.testing.assert_array_equal(d_new, d_old)
+    np.testing.assert_array_equal(m_new, m_old)
+
+
+def test_solve_sea_level_connected_memo_matches_unmemoized_across_march_substeps():
+    pts, nb, x, y, area = _make_sphere_patch(spacing_km=160.0, half_km=640.0)
+    r = np.hypot(x, y)
+    elev = (400.0 - r / 1000.0).astype(float)
+    seed = elev <= 0.0
+    rg = _glacier_rust.build_march_graph_from_points(pts, nb, 6_371_000.0, include_flood=True)
+    base_vol = float(np.dot(area[seed], np.clip(0.0 - elev[seed], 0.0, None)))
+
+    # Substep 1 (miss -> populates memo with headroom), substep 2 (hit with high-elevation
+    # abrasion + slightly higher bracket), substep 3 (miss due to coastal bed change),
+    # substep 4 (miss due to changed seed).
+    cases = [
+        (elev.copy(), seed.copy(), np.zeros(len(pts)), base_vol, (-25.0, 25.0)),
+        (np.where(elev > 100.0, elev - 5.0, elev), seed.copy(), np.where(elev > 100.0, 2.0, 0.0), base_vol * 0.99, (-24.0, 26.0)),
+        (np.where(np.abs(elev) < 20.0, elev - 10.0, elev), seed.copy(), np.zeros(len(pts)), base_vol * 1.02, (-24.0, 26.0)),
+        (elev.copy(), elev <= 15.0, np.zeros(len(pts)), base_vol * 1.05, (-10.0, 40.0)),
+    ]
+    for z, s, iw, vol, bracket in cases:
+        got = _glacier_rust.solve_sea_level_connected(
+            z, area, vol, s, nb, bracket=bracket, ice_water_m=iw, rust_graph=rg,
+        )
+        want = _glacier_rust.solve_sea_level_connected(
+            z, area, vol, s, nb, bracket=bracket, ice_water_m=iw, rust_graph=None,
+        )
+        assert got == want

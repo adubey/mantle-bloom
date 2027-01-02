@@ -749,11 +749,16 @@ def step_ice(
             raise ValueError("Only the opening inventory can skip plastic redistribution")
         return imported_profile(area_m2, elevation - prior_deflection_m, sea_level_m, prev_depth, is_ocean)
     if rust_graph is None:
-        graph_for_rust = (
-            symmetric_graph(points, neighbor_idx, planet_radius_m) if graph is None else graph
-        )
-        step_for_rust = median_edge_m(graph_for_rust) if graph_step_m is None else graph_step_m
-        rust_graph = _glacier_rust.build_march_graph(graph_for_rust, step_for_rust)
+        if graph is None and graph_step_m is None:
+            rust_graph = _glacier_rust.build_march_graph_from_points(
+                np.asarray(points), np.asarray(neighbor_idx), planet_radius_m,
+            )
+        else:
+            graph_for_rust = (
+                symmetric_graph(points, neighbor_idx, planet_radius_m) if graph is None else graph
+            )
+            step_for_rust = median_edge_m(graph_for_rust) if graph_step_m is None else graph_step_m
+            rust_graph = _glacier_rust.build_march_graph(graph_for_rust, step_for_rust)
     depth, melt_m, ice = _glacier_rust.step_ice(
         rust_graph,
         area_m2,
