@@ -210,3 +210,33 @@ def test_atlantic_resume_continues_after_last_scored_step(tmp_path, monkeypatch)
     motion.trajectory("atlantic", tmp_path, world, sites, sites, 0, {"rows": rows})
     assert called == ["step"] * 10 + ["save"]
     assert [row["myr"] for row in rows] == list(range(0, 201, 10))
+
+
+def test_age_overlap_counts_the_equator_twice_as_much_as_60_degrees():
+    from pangaea_history import overlap
+
+    # One shared equatorial cell, one false land cell in the north, one miss in the south.
+    target = np.array([[0, 0], [1, 0], [1, 0]], dtype=bool)
+    model = target[::-1]
+    assert overlap(model, target) == pytest.approx(0.5)
+
+
+def test_divergence_dates_the_first_of_two_consecutive_samples():
+    from pangaea_history import first_crossing
+
+    errors = [0, 1240, 999, 1000, 1450, 1800]
+    assert first_crossing(errors, 1000) == 30
+    assert first_crossing(errors, 1500) is None
+
+
+@pytest.mark.parametrize("duplicate_edges", [False, True])
+def test_paleodem_wraps_the_seam_and_samples_north_to_south(duplicate_edges):
+    from pangaea_history import dem_mask
+
+    lon, lat = np.meshgrid(np.arange(-180, 180 + duplicate_edges), np.arange(-89 - duplicate_edges, 91))
+    elevation = np.where((lon == -180) | (lat == 90), 1, 0)
+    land = dem_mask(np.stack((lon, lat, elevation), axis=-1).reshape(-1, 3))
+    assert land.shape == (360, 720)
+    assert land[0].all()
+    assert land[-1, 0] and land[-1, -1]
+    assert not land[1:, 1:-1].any()

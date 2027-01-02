@@ -36,6 +36,14 @@ and plots the land maps and landmark separations.
 [`atlantic_sections.py`](../../bin/debug/atlantic_sections.py) reloads each
 checkpoint and measures the submerged oceanic crust between each pair.
 
+For the [comparison at 21 ages](../../analysis/issue1191/ages.md#reproduce),
+[`pangaea_ages.py`](../../bin/debug/pangaea_ages.py) extracts coastline masks
+and reference positions with pyGPlates. [`pangaea_tracks.py`](../../bin/debug/pangaea_tracks.py)
+replays each start with extra sites and checks against the archived samples.
+[`pangaea_history.py`](../../bin/debug/pangaea_history.py) scores regional
+distances and land overlap against GPlates and PaleoDEM.
+[`pangaea_atlas.py`](../../bin/debug/pangaea_atlas.py) draws the maps and history.
+
 ## Contacts and collisions
 
 ### ETOPO Earth v3
