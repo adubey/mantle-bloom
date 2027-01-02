@@ -29,7 +29,8 @@ pair large enough to approach MERGE_SIZE_UNLIKELY_FRACTION).
 from __future__ import annotations
 
 import math
-from typing import TYPE_CHECKING
+from collections.abc import Sequence
+from typing import Any, Protocol
 
 import numpy as np
 from scipy.cluster.vq import kmeans2
@@ -57,8 +58,24 @@ from .elevation_lines import (
 from .plates import Plate, query_workers
 from .spatial_index import SpatialIndex
 
-if TYPE_CHECKING:
-    from .world import World
+
+class MergeSplitHost(Protocol):
+    """Minimum host surface used by merge_split."""
+
+    collision_polarity_frame: Any
+    collision_progress: Any
+    debug_diagnostics: bool
+    elapsed_years: float
+    next_plate_id: int
+    node_density: float
+    overlap_progress: Any
+    plates: Sequence[Any]
+    seed: int
+    split_method: str
+    steps_taken: int
+    def log_event(self, message: str) -> None: ...
+    def record_removed_points(self, points_xyz: Any, plate_id: int) -> None: ...
+
 
 # Reference (World.node_density == 1.0) values -- kept as bare module constants (still the
 # default any direct caller/test without a World gets), scaled at the point of use inside
@@ -262,7 +279,7 @@ DEFRAG_FRAGMENT_MIN_NODES = 50
 # topology doesn't fragment fast. cf. the removed reassign.py's REASSIGN_INTERVAL_STEPS = 5.
 DEFRAG_INTERVAL_STEPS = 4
 
-def remove_defunct_plates(world: "World") -> list[str]:
+def remove_defunct_plates(world: MergeSplitHost) -> list[str]:
     """A plate whose every elevation node was deleted (fully subducted), or that's been
     whittled down to negligible territory (`Plate.has_negligible_territory`) -- simply
     vanishes. No special-cased merge algorithm needed
@@ -352,7 +369,7 @@ class _ContactIndex:
 
 
 def _accrete_stranded_terrane(
-    world: "World", fragment: Plate, connect_radius_rad: float, contacts: _ContactIndex
+    world: MergeSplitHost, fragment: Plate, connect_radius_rad: float, contacts: _ContactIndex
 ) -> Plate | None:
     """Accrete a stranded piece of crust that carries continental material (a
     defragmentation fragment, or a plate with negligible territory left) as a terrane onto
@@ -474,7 +491,7 @@ def _pair_is_colliding(
     return int(np.sum(closing > threshold)) >= MERGE_MIN_CONTACT_NODES
 
 
-def find_continental_collision_pairs(world: "World") -> list[tuple[int, int]]:
+def find_continental_collision_pairs(world: MergeSplitHost) -> list[tuple[int, int]]:
     """Continental plate pairs that are both close *and* actively converging.
 
     Distance alone isn't enough: plates.py's tiling has no gaps, so every pair of
@@ -541,7 +558,7 @@ def find_continental_collision_pairs(world: "World") -> list[tuple[int, int]]:
     return pairs
 
 
-def find_jammed_pairs(world: "World") -> dict[tuple[int, int], float]:
+def find_jammed_pairs(world: MergeSplitHost) -> dict[tuple[int, int], float]:
     """Plate pairs a craton jams this step (RFC 0008, #401), with f, the jammed share of their
     contact nodes. A pair is jammed when at least MERGE_MIN_CONTACT_NODES of its contact nodes
     are (`collision_polarity._pair_contacts`), both plates reach the contact, and its edge
@@ -575,7 +592,7 @@ def _collision_threshold_years(seed: int, pair: tuple[int, int]) -> float:
     return float(rng.uniform(COLLISION_MERGE_MIN_YEARS, COLLISION_MERGE_MAX_YEARS))
 
 
-def _merge_probability(world: "World", pair: tuple[int, int]) -> float:
+def _merge_probability(world: MergeSplitHost, pair: tuple[int, int]) -> float:
     """How likely `pair` is to actually merge this step, given it's already eligible (see
     COLLISION_MERGE_MIN_YEARS) -- close to 1.0 for two small plates, relaxing linearly toward
     MERGE_PROBABILITY_FLOOR as their combined share of the world's total nodes approaches
@@ -601,7 +618,7 @@ def _merge_probability(world: "World", pair: tuple[int, int]) -> float:
     return (base + (1.0 - base) * SPEED_MERGE_BOOST * speed_frac) * MERGE_PROBABILITY_SCALE
 
 
-def update_collision_progress(world: "World", years: float) -> list[tuple[int, int]]:
+def update_collision_progress(world: MergeSplitHost, years: float) -> list[tuple[int, int]]:
     """Advance sustained-collision tracking by `years` for every pair currently close and
     converging (world.collision_progress: pair -> accumulated convergent years). Returns
     pairs that have now accumulated enough to merge *and* cleared this step's size-based
@@ -654,7 +671,7 @@ def update_collision_progress(world: "World", years: float) -> list[tuple[int, i
     return ready
 
 
-def _deep_continental_overlap_fractions(world: "World", overlap: dict[int, dict]) -> dict[tuple[int, int], float]:
+def _deep_continental_overlap_fractions(world: MergeSplitHost, overlap: dict[int, dict]) -> dict[tuple[int, int], float]:
     """For every pair of plates whose continental crust currently interpenetrates, the fraction
     of the *more-covered* plate's own continental nodes sitting on the other's continental
     crust -- keyed by sorted (id, id). `overlap` is a `plates.compute_node_overlap` result (the
@@ -674,7 +691,7 @@ def _deep_continental_overlap_fractions(world: "World", overlap: dict[int, dict]
     return fractions
 
 
-def update_overlap_progress(world: "World", years: float, overlap: dict[int, dict]) -> None:
+def update_overlap_progress(world: MergeSplitHost, years: float, overlap: dict[int, dict]) -> None:
     """Advance `world.overlap_progress` (pair -> accumulated years of sustained deep overlap):
     `+= years` for every continental pair currently overlapping by at least
     `FORCED_MERGE_OVERLAP_FRACTION`, and drop any pair that has fallen back below it (the
@@ -697,7 +714,7 @@ def update_overlap_progress(world: "World", years: float, overlap: dict[int, dic
             del world.overlap_progress[pair]
 
 
-def accumulate_plate_stress(world: "World", years: float, overlap: dict[int, dict]) -> None:
+def accumulate_plate_stress(world: MergeSplitHost, years: float, overlap: dict[int, dict]) -> None:
     """Advance every plate's `internal_stress` (see the constants' own comment above) by
     `years`: exponential decay, plus a background rate proportional to the plate's own
     current angular radius, plus (for whichever plates are currently overlapping anyone --
@@ -733,7 +750,7 @@ def accumulate_plate_stress(world: "World", years: float, overlap: dict[int, dic
         plate.set_internal_stress(plate.internal_stress * decay + rate * years_myr)
 
 
-def pop_ready_forced_merge(world: "World") -> tuple[int, int] | None:
+def pop_ready_forced_merge(world: MergeSplitHost) -> tuple[int, int] | None:
     """The continental pair that has sustained a deep overlap longest past
     `FORCED_MERGE_SUSTAINED_YEARS`, as `(id_keep, id_absorb)` with `id_keep` the larger plate
     (more territory, more stable frame -- `merge_plates`' own keep/absorb sense) -- removed
@@ -757,7 +774,7 @@ def pop_ready_forced_merge(world: "World") -> tuple[int, int] | None:
     return (a, b) if live[a].node_count() >= live[b].node_count() else (b, a)
 
 
-def merge_plates(world: "World", id_keep: int, id_absorb: int) -> None:
+def merge_plates(world: MergeSplitHost, id_keep: int, id_absorb: int) -> None:
     """Fuse `id_absorb` into `id_keep`: keep `id_keep`'s frame, absorb `id_absorb`'s territory
     (see Plate.merge_with for how each representation actually folds the two node sets
     together), and drop `id_absorb`.
@@ -776,7 +793,7 @@ def merge_plates(world: "World", id_keep: int, id_absorb: int) -> None:
     world.plates = [p for p in world.plates if p.plate_id != id_absorb]
 
 
-def _fuse_plates(world: "World", keep: Plate, absorb: Plate, phase: str) -> None:
+def _fuse_plates(world: MergeSplitHost, keep: Plate, absorb: Plate, phase: str) -> None:
     """Fold `absorb`'s territory and fields into `keep` (Plate.merge_with), excluding every
     other plate in `world.plates`. `absorb` needn't be live; removing it is the caller's job.
     `phase` labels the debug phase budget."""
@@ -842,7 +859,7 @@ def _refine_split_cut(points: np.ndarray, mask_a: np.ndarray) -> tuple[np.ndarra
     return mask_a, cut_normal
 
 
-def maybe_split_plate(world: "World", plate: Plate, step_years: float = 0.0) -> tuple[Plate, Plate] | None:
+def maybe_split_plate(world: MergeSplitHost, plate: Plate, step_years: float = 0.0) -> tuple[Plate, Plate] | None:
     """If a single rigid rotation poorly explains the mantle flow across this plate's
     footprint, cluster the flow into two regimes and, if they're genuinely different, cut
     the plate along the great circle separating them (see Plate.split for the actual
@@ -945,7 +962,7 @@ def maybe_split_plate(world: "World", plate: Plate, step_years: float = 0.0) -> 
     return plate_a, plate_b
 
 
-def defragment_plates(world: "World") -> list[str]:
+def defragment_plates(world: MergeSplitHost) -> list[str]:
     """Split any plate whose nodes form more than one disconnected landmass into that many
     plates, and cut off stranded sub-fragments -- the geometric cleanup ordinary deform()/
     maybe_split_plate structurally can't do (see Plate.defragment). A stranded fragment
@@ -1016,7 +1033,7 @@ def defragment_plates(world: "World") -> list[str]:
     return events
 
 
-def update_overlap_tracking(world: "World", years: float) -> None:
+def update_overlap_tracking(world: MergeSplitHost, years: float) -> None:
     """Per-step overlap bookkeeping, run once from `world.step_world` right after
     `apply_topology_changes` so it sees this step's final geometry:
 
@@ -1049,7 +1066,7 @@ def update_overlap_tracking(world: "World", years: float) -> None:
         plate.set_fields_on_plate(overlap_onset_years=onset)
 
 
-def _merge_plates_with_craton_audit(world: "World", id_keep: int, id_absorb: int) -> None:
+def _merge_plates_with_craton_audit(world: MergeSplitHost, id_keep: int, id_absorb: int) -> None:
     """`merge_plates`, booking craton clipped to the host column or unplaceable in the merge
     remap to `merge_capped_m3` (RFC 0001, #441, #443): these are merge-capacity losses, not
     root delamination."""
@@ -1058,7 +1075,7 @@ def _merge_plates_with_craton_audit(world: "World", id_keep: int, id_absorb: int
     audit.settle("merge_capped_m3", residual_account="merge_capped_m3")
 
 
-def check_split_settings(world: "World") -> None:
+def check_split_settings(world: MergeSplitHost) -> None:
     """Raise ValueError for an unknown `split_method` or, on rift lines, a bad `rift_line_params`. Called before a
     step changes anything, so a bad setting leaves the world as it was rather than half stepped (PR #950 review)."""
     if world.split_method not in rift_damage.SPLIT_METHODS:
@@ -1070,7 +1087,7 @@ def check_split_settings(world: "World") -> None:
 # The label sits here, not on `check_split_settings`: #846 inserted that validator under this decorator,
 # which left the label covering a no-op while the merge and split work ran unlabelled (#801).
 @trace.traced("Merging and splitting plates", trace.PLATES, user=True)
-def apply_topology_changes(world: "World", years: float) -> list[str]:
+def apply_topology_changes(world: MergeSplitHost, years: float) -> list[str]:
     """Consumption, then at most one collision merge, then splits. Returns human-readable
     event messages for anything that happened, for the UI's event console -- a plate
     disappearing (fully subducted, or eroded down to no real land), two plates merging, or

@@ -87,7 +87,8 @@ import os
 
 from collections import deque
 from dataclasses import dataclass, field, replace
-from typing import TYPE_CHECKING
+from collections.abc import Sequence
+from typing import TYPE_CHECKING, Any, Protocol
 
 if TYPE_CHECKING:
     from . import ice_sheet
@@ -177,8 +178,23 @@ from ..plates import (
 )
 
 if TYPE_CHECKING:
-    from ..world import World
     from .ice_sheet import GlacierWaterLedger, IceStep
+
+
+class HydrologyHost(Protocol):
+    """Minimum host surface used by hydrology."""
+
+    glacier_erosion_multiplier: float
+    glacier_water_account_m3: Any
+    hydrology_cache: Any
+    node_cloud_resample_mode: str
+    node_density: float
+    ocean_water_volume_m3: float
+    plates: Sequence[Any]
+    premade_world_id: str | None
+    sea_level_m: float
+    simulate_glacier_march: bool
+    steps_taken: int
 
 _logger = logging.getLogger(__name__)
 
@@ -560,7 +576,7 @@ def full_land_water_residual_m3(land: LandWaterLedger, glacier: "GlacierWaterLed
 
 
 def _gather_nodes(
-    world: "World",
+    world: HydrologyHost,
     node_cloud: tuple[np.ndarray, list[Plate]] | None = None,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, list[Plate]]:
     """Every node's world position, elevation, prior lake_depth, prior glacier_depth, prior
@@ -599,7 +615,7 @@ def _gather_nodes(
     )
 
 
-def _build_neighbor_graph(points: np.ndarray, world: "World | None" = None) -> np.ndarray:
+def _build_neighbor_graph(points: np.ndarray, world: HydrologyHost | None = None) -> np.ndarray:
     """Share the world's per-step node index while the leaf owns the graph query (#1193)."""
     tree = cached_node_position_tree(world, points) if world is not None else None
     return hydrology_ocean._build_neighbor_graph(points, tree=tree)
@@ -678,7 +694,7 @@ def _nearest_hydro_node_idx(hydro: "HydrologyFields", query_xyz: np.ndarray, res
     return node_sampling.snapshot_indices(hydro, query_xyz, resample_mode)
 
 
-def display_is_stale(world: "World") -> bool:
+def display_is_stale(world: HydrologyHost) -> bool:
     """Whether the routing last solved (`hydrology_cache_step`) describes an earlier plate
     geometry than the world has now. A world with no recorded step (hand-built, or from before
     steps were recorded) is taken as current."""
@@ -686,7 +702,7 @@ def display_is_stale(world: "World") -> bool:
     return step is not None and step != world.steps_taken
 
 
-def display_cache(world: "World") -> "HydrologyFields | None":
+def display_cache(world: HydrologyHost) -> "HydrologyFields | None":
     """`world.hydrology_cache` when it may be *shown*: it was routed for the current plate
     geometry (`hydrology_cache_step == steps_taken`, GitHub #1295). A world that stopped
     simulating climate keeps its last routing for physical bookkeeping, but its historical
@@ -697,7 +713,7 @@ def display_cache(world: "World") -> "HydrologyFields | None":
     return None if hydro is None or display_is_stale(world) else hydro
 
 
-def solver_cache(world: "World") -> "HydrologyFields | None":
+def solver_cache(world: HydrologyHost) -> "HydrologyFields | None":
     """`world.hydrology_cache` when a solve may *start from* it: current, or from the step just
     before (the one-step-stale tolerance the climate and hydrology solvers were built on)."""
     hydro = getattr(world, "hydrology_cache", None)
@@ -708,7 +724,7 @@ def solver_cache(world: "World") -> "HydrologyFields | None":
 
 
 def sample_is_ocean(
-    world: "World", query_xyz: np.ndarray, fallback_is_ocean: np.ndarray, *, solver: bool = False,
+    world: HydrologyHost, query_xyz: np.ndarray, fallback_is_ocean: np.ndarray, *, solver: bool = False,
     seed: bool = False,
 ) -> np.ndarray:
     """Connectivity-aware `is_ocean` (see `connected_ocean_mask`) resampled onto arbitrary
@@ -739,7 +755,7 @@ def sample_is_ocean(
 
 
 def sample_is_sea(
-    world: "World", query_xyz: np.ndarray, fallback_is_sea: np.ndarray, *, solver: bool = False,
+    world: HydrologyHost, query_xyz: np.ndarray, fallback_is_sea: np.ndarray, *, solver: bool = False,
 ) -> np.ndarray:
     """Same resample-from-cache contract as `sample_is_ocean` immediately above, for
     `HydrologyFields.is_sea` (lakes.py's sea-tier classification, see `lakes._classify_tier`):
@@ -759,7 +775,7 @@ def sample_is_sea(
     return hydro_is_sea[idx].reshape(fallback_is_sea.shape)
 
 
-def sample_perennial_lake_ice(world: "World", query_xyz: np.ndarray) -> np.ndarray | None:
+def sample_perennial_lake_ice(world: HydrologyHost, query_xyz: np.ndarray) -> np.ndarray | None:
     """Read the lake solve's D7 mask, when the cache records it (#1014)."""
     hydro = display_cache(world)
     mask = getattr(hydro, "perennial_lake_ice", None)
@@ -1389,7 +1405,7 @@ def glacier_rain_partition_mm(
 
 
 def _opening_frictional_heat(
-    world: "World",
+    world: HydrologyHost,
     points_xyz: np.ndarray,
     mobile_cover_m: np.ndarray,
 ) -> np.ndarray:
@@ -1450,7 +1466,7 @@ def _snow_can_start_ice(
 
 
 def _march_sea_level(
-    world: "World",
+    world: HydrologyHost,
     elevations: np.ndarray,
     hyps_areas: np.ndarray,
     total_water: float,
@@ -2017,7 +2033,7 @@ def _initialize_melt_diagnostics(ice, node_count: int) -> None:
 
 
 def _march_glacier(
-    world: "World",
+    world: HydrologyHost,
     points: np.ndarray,
     neighbor_idx: np.ndarray,
     areas_m2: np.ndarray,
@@ -2542,7 +2558,7 @@ class HydrologyForcing:
 
 
 def solve_with_forcing(
-    world: World, forcing: HydrologyForcing, years: float, node_cloud: tuple[np.ndarray, list[Plate]],
+    world: HydrologyHost, forcing: HydrologyForcing, years: float, node_cloud: tuple[np.ndarray, list[Plate]],
 ) -> HydrologyFields:
     """Bind live and offline climate samples alike. Initial drainage has its own history (#1371)."""
     return compute_hydrology(
@@ -2579,7 +2595,7 @@ def _glacier_air_at_opening(temperature, bed_air, depth, bed, level, ocean, neig
 
 @trace.traced("Resolving rivers and lakes", trace.HYDRO, user=True)
 def compute_hydrology(
-    world: "World",
+    world: HydrologyHost,
     precipitation_at_nodes: np.ndarray,
     temperature_at_nodes: np.ndarray,
     years: float,

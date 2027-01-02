@@ -76,7 +76,8 @@ from __future__ import annotations
 
 import time
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from collections.abc import Sequence
+from typing import TYPE_CHECKING, Any, Protocol
 
 import numpy as np
 from scipy.sparse.csgraph import connected_components
@@ -87,7 +88,19 @@ from .hydroclimate import mobile_cover
 
 if TYPE_CHECKING:
     from .sparse_quad_patch import PlateWithSparseQuadPatch
-    from .world import World
+
+
+class CrustTransferHost(Protocol):
+    """Minimum host surface used by crust_transfer."""
+
+    debug_diagnostics: bool
+    node_density: float
+    plates: Sequence[Any]
+    steps_taken: int
+    suture_lower_crust_loss_fraction: float
+    suture_scrape_fraction: float
+    suture_transfer_stats: Any
+    suture_underthrust_fraction: float
 
 # Indian lower crust is imaged under southern Tibet to roughly 200 km north of the suture
 # (Nabelek et al. 2009). Converted to graph hops with the world's line spacing.
@@ -105,7 +118,7 @@ class CrustPartition:
     loss: float
 
 
-def partition(world: "World") -> CrustPartition:
+def partition(world: CrustTransferHost) -> CrustPartition:
     """The world's configured partition, validated."""
     shares = CrustPartition(
         scrape=float(world.suture_scrape_fraction),
@@ -182,7 +195,7 @@ def column_of(
 
 
 def transfer_fronts(
-    world: "World",
+    world: CrustTransferHost,
     plate: "PlateWithSparseQuadPatch",
     donors: np.ndarray,
     upper_plate_ids: np.ndarray,
@@ -224,7 +237,7 @@ def transfer_fronts(
     return handled
 
 
-def root_capacity(world: "World", upper: "PlateWithSparseQuadPatch", years: float) -> np.ndarray:
+def root_capacity(world: CrustTransferHost, upper: "PlateWithSparseQuadPatch", years: float) -> np.ndarray:
     """The dense-root volume per cell `upper` may still shed this step, shared by every front
     that lands on it (drawn down in place by the placement). Kept in the deform pass's
     step-scoped `World.suture_root_capacity`, and recomputed if `upper`'s cells have changed
@@ -250,7 +263,7 @@ def _approach_from_seed(column: ConsumedColumn, upper: "PlateWithSparseQuadPatch
 
 
 def transfer_column(
-    world: "World",
+    world: CrustTransferHost,
     column: ConsumedColumn,
     upper: "PlateWithSparseQuadPatch",
     *,
@@ -333,7 +346,7 @@ def transfer_column(
 
 
 def _underthrust(
-    world: "World",
+    world: CrustTransferHost,
     upper: "PlateWithSparseQuadPatch",
     seed: np.ndarray,
     adjacency,
@@ -391,7 +404,7 @@ def _underthrust(
 
 
 def _book(
-    world: "World", column: ConsumedColumn, upper: "PlateWithSparseQuadPatch", result: TransferResult, thrust_up: float
+    world: CrustTransferHost, column: ConsumedColumn, upper: "PlateWithSparseQuadPatch", result: TransferResult, thrust_up: float
 ) -> None:
     """Every share in its own account. Material and restite on the receivers were moved by
     the placement; only what leaves the surface is booked here. The mobile cover rides at the
@@ -439,7 +452,7 @@ def _book(
     )
 
 
-def _record_stats(world: "World", result: TransferResult, hc: float, seconds: float) -> None:
+def _record_stats(world: CrustTransferHost, result: TransferResult, hc: float, seconds: float) -> None:
     """Cumulative counters plus per-step cost, kept in constant size: the current step's
     fronts and seconds roll into a count of steps with fronts and the slowest step."""
     stats = world.suture_transfer_stats
@@ -460,7 +473,7 @@ def _record_stats(world: "World", result: TransferResult, hc: float, seconds: fl
     stats["max_step_seconds"] = max(stats.get("max_step_seconds", 0.0), stats["current_step_seconds"])
 
 
-def summary(world: "World") -> dict:
+def summary(world: CrustTransferHost) -> dict:
     """The configured partition (or why it's invalid) and, with debug diagnostics, the
     transfer counters. Never raises, so a bad knob can't break the stats endpoint."""
     try:

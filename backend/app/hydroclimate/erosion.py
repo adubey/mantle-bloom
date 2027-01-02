@@ -70,7 +70,8 @@ import heapq
 import math
 from functools import partial
 from dataclasses import dataclass, replace, field
-from typing import TYPE_CHECKING
+from collections.abc import Sequence
+from typing import Any, Protocol
 
 import numpy as np
 
@@ -116,8 +117,31 @@ from ..plates import (
 from ..spatial_index import SpatialIndex
 from ..surface_fields import CHANNEL_REFERENCE_VALID_BELOW_M
 
-if TYPE_CHECKING:
-    from ..world import World
+
+class ErosionHost(Protocol):
+    """Minimum host surface used by erosion."""
+
+    climate_density: float
+    coastal_leveling_multiplier: float
+    elapsed_years: float
+    glacier_erosion_multiplier: float
+    glacier_water_account_m3: Any
+    hydrology_cache: Any
+    hydrology_cache_step: int
+    node_density: float
+    ocean_deposition_multiplier: float
+    ocean_erosion_multiplier: float
+    ocean_water_volume_m3: float
+    plates: Sequence[Any]
+    rain_erosion_multiplier: float
+    river_deposition_multiplier: float
+    river_erosion_multiplier: float
+    sea_level_m: float
+    seismic_erosion_multiplier: float
+    steps_taken: int
+    wind_erosion_multiplier: float
+    def distance_from_land_approx(self, points: Any) -> Any: ...
+
 
 SLOPE_NEIGHBOR_COUNT = 4
 
@@ -679,7 +703,7 @@ class ErosionResult:
 
 
 def _gather_nodes(
-    world: "World",
+    world: ErosionHost,
     node_cloud: tuple[np.ndarray, list[Plate]] | None = None,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, list[Plate]]:
     """Every node's world position, elevation, and prior channel_depth/channel_width/
@@ -704,7 +728,7 @@ def _gather_nodes(
     )
 
 
-def _gather_areas(world: "World", plates_in_order: list[Plate]) -> np.ndarray:
+def _gather_areas(world: ErosionHost, plates_in_order: list[Plate]) -> np.ndarray:
     """Every node's accounting area (m^2), in `_gather_nodes` order -- the same per-plate
     `accounting_areas_m2` continental_ledger.py integrates the tracer over, so erosion's volume
     transfers and the ledger agree exactly (exact cell areas on quad surfaces)."""
@@ -728,7 +752,7 @@ def _quake_exposure(birth_years: float, now_years: float, years: float, retain_y
     return (end - start) * (1.0 - mean_age / retain_years) / years
 
 
-def _earthquake_erosion_multiplier(world: "World", points: np.ndarray, years: float = 0.0) -> np.ndarray:
+def _earthquake_erosion_multiplier(world: ErosionHost, points: np.ndarray, years: float = 0.0) -> np.ndarray:
     """Per-node `(1 + burst)` factor for the seismic-erosion term: a recency-weighted,
     magnitude-scaled bump around every recent epicentre in `World.earthquakes`, tapering
     linearly to 1.0 (no boost) beyond a per-quake reach. The fade is averaged over the `years`
@@ -761,7 +785,7 @@ def _earthquake_erosion_multiplier(world: "World", points: np.ndarray, years: fl
     return 1.0 + boost
 
 
-def compute_slope(points: np.ndarray, elevation: np.ndarray, world: "World | None" = None) -> tuple[np.ndarray, np.ndarray]:
+def compute_slope(points: np.ndarray, elevation: np.ndarray, world: ErosionHost | None = None) -> tuple[np.ndarray, np.ndarray]:
     """Per-node dimensionless rise/run -- elevation drop to the *lowest* of each node's
     SLOPE_NEIGHBOR_COUNT nearest neighbors (0 if this node is already a local minimum -- the
     "slope to lowest neighbor" definition used throughout this module), divided by the real
@@ -796,7 +820,7 @@ def compute_slope(points: np.ndarray, elevation: np.ndarray, world: "World | Non
     return drop_m / run_m, drop_m
 
 
-def _slope_neighbors(points: np.ndarray, world: "World") -> tuple[np.ndarray, np.ndarray]:
+def _slope_neighbors(points: np.ndarray, world: ErosionHost) -> tuple[np.ndarray, np.ndarray]:
     """Each node's SLOPE_NEIGHBOR_COUNT nearest neighbours, (n, k), and their distances in m."""
     n = len(points)
     if n <= SLOPE_NEIGHBOR_COUNT:
@@ -903,7 +927,7 @@ def glacier_bed_temperature(fields, row, col, elevation):
 
 
 def sample_climate_at_nodes(
-    world: "World", fields: "climate.ClimateFields", points: np.ndarray, elevation: np.ndarray
+    world: ErosionHost, fields: "climate.ClimateFields", points: np.ndarray, elevation: np.ndarray
 ) -> ClimateAtNodes:
     """Read a climate solve onto the terrain nodes exactly as `apply_erosion` feeds erosion and
     `hydrology.compute_hydrology`. It lives here, shared, so an offline caller that must give
@@ -1143,7 +1167,7 @@ def _route_mass_wasting(
 
 
 def _route_wind_deposit(
-    points: np.ndarray, wind_u: np.ndarray, wind_v: np.ndarray, source_amount: np.ndarray, world: "World | None" = None
+    points: np.ndarray, wind_u: np.ndarray, wind_v: np.ndarray, source_amount: np.ndarray, world: ErosionHost | None = None
 ) -> np.ndarray:
     """Single-hop aeolian transport: every node with `source_amount > 0` moves that amount to
     whichever real node sits nearest a point WIND_TRANSPORT_DISTANCE_RAD further downwind on
@@ -1447,7 +1471,7 @@ def _carry_overflow(  # noqa: C901
     excess: np.ndarray,
     scour_limit_m: np.ndarray,
     scour_material_m: np.ndarray,
-    world: "World | None" = None,
+    world: ErosionHost | None = None,
     scour_cover_m: np.ndarray | None = None,
     scour_cover_material_m: np.ndarray | None = None,
 ) -> OverflowCarry:
@@ -2051,7 +2075,7 @@ _CLOSING_BUDGET_KEYS = frozenset({"mobile_cover_m3", "mobile_cover_continental_m
 
 
 def apply_erosion_substepped(
-    world: "World", years: float, node_cloud: tuple[np.ndarray, list[Plate]] | None = None,
+    world: ErosionHost, years: float, node_cloud: tuple[np.ndarray, list[Plate]] | None = None,
 ) -> ErosionResult | None:
     """`apply_erosion` over `years`, split into equal solves of at most
     MAX_EROSION_SUBSTEP_YEARS. Node positions stay put throughout, so each solve sees the
@@ -2111,7 +2135,7 @@ def _landslide_budget(
 
 @trace.traced("Eroding and depositing sediment", trace.SURFACE, user=True)
 def apply_erosion(
-    world: "World",
+    world: ErosionHost,
     years: float,
     node_cloud: tuple[np.ndarray, list[Plate]] | None = None,
     *,

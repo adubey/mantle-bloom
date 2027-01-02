@@ -66,7 +66,8 @@ its band crosses (CRATON_RIFT_CUT_COUNTERS) -- diagnostics outside the balance (
 from __future__ import annotations
 
 import math
-from typing import TYPE_CHECKING
+from collections.abc import Sequence
+from typing import TYPE_CHECKING, Any, Protocol
 
 import numpy as np
 from scipy.sparse.csgraph import connected_components
@@ -78,7 +79,21 @@ from .surface_fields import BELT_UNMARKED_YEARS, CRATON_UNFORMED_YEARS
 
 if TYPE_CHECKING:
     from .plates import Plate
-    from .world import World
+
+
+class CratonsHost(Protocol):
+    """Minimum host surface used by cratons."""
+
+    craton_decratonization_multiplier: float
+    craton_formation_credit_m2: float
+    craton_formation_multiplier: float
+    craton_ledger: dict[str, float]
+    elapsed_years: float
+    mantle_plumes: Any
+    node_density: float
+    plates: Sequence[Any]
+    seed: int
+    def log_event(self, message: str) -> None: ...
 
 # --- Formation ---------------------------------------------------------------------------
 
@@ -298,7 +313,7 @@ def _interior_hops(plate: "Plate", host: np.ndarray, max_hops: int) -> np.ndarra
 # --- Ledger bookkeeping ------------------------------------------------------------------
 
 
-def ensure_ledger(world: "World") -> None:
+def ensure_ledger(world: CratonsHost) -> None:
     """Backfill the ledger's accounts without touching any plate -- safe on load."""
     if not isinstance(getattr(world, "craton_ledger", None), dict):
         world.craton_ledger = {}
@@ -307,7 +322,7 @@ def ensure_ledger(world: "World") -> None:
             world.craton_ledger.setdefault(key, 0.0)
 
 
-def ensure_initialized(world: "World") -> None:
+def ensure_initialized(world: CratonsHost) -> None:
     """`ensure_ledger`, then -- the first time a world with plates is generated or stepped --
     seed its starting cratons. The `initial_m3` key's presence marks a seeded world, so a
     world with no eligible interior is never reseeded. Loading a save never seeds: an older
@@ -317,7 +332,7 @@ def ensure_initialized(world: "World") -> None:
         world.craton_ledger["initial_m3"] = seed_initial_cratons(world)
 
 
-def record(world: "World", account: str, volume_m3: float) -> None:
+def record(world: CratonsHost, account: str, volume_m3: float) -> None:
     """Book `volume_m3` of cratonic crust into one account. Only `unattributed_m3` may go
     negative (a remap that gained volume). A rift path account books rifted_m3 too."""
     if account not in CRATON_ACCOUNTS and account not in CRATON_RIFT_PATH_ACCOUNTS:
@@ -333,7 +348,7 @@ def record(world: "World", account: str, volume_m3: float) -> None:
         world.craton_ledger["rifted_m3"] += volume_m3
 
 
-def record_rift_cut(world: "World", plate: "Plate", points: np.ndarray, cut_normal: np.ndarray, band_sin: float, kind: str) -> None:
+def record_rift_cut(world: CratonsHost, plate: "Plate", points: np.ndarray, cut_normal: np.ndarray, band_sin: float, kind: str) -> None:
     """Count one split cut of `kind` (CRATON_RIFT_CUT_KINDS) through `plate` along the great
     circle with unit normal `cut_normal`, and the area and craton area of the nodes (world
     positions `points`, in collect order) within `band_sin` of it."""
@@ -341,14 +356,14 @@ def record_rift_cut(world: "World", plate: "Plate", points: np.ndarray, cut_norm
     record_cut_areas(world, kind, *band_cut_areas(world, plate, in_band))
 
 
-def band_cut_areas(world: "World", plate: "Plate", in_band: np.ndarray) -> tuple[float, float]:
+def band_cut_areas(world: CratonsHost, plate: "Plate", in_band: np.ndarray) -> tuple[float, float]:
     """(area, craton area), in m2, of the nodes of `plate` in the boolean mask `in_band` (collect order). Read it
     before the plate is cut."""
     areas = _areas(world, plate)[in_band]
     return float(areas.sum()), float(areas[plate.collect("craton_crust_m")[in_band] > 0.0].sum())
 
 
-def record_cut_areas(world: "World", kind: str, band_area: float, craton_area: float) -> None:
+def record_cut_areas(world: CratonsHost, kind: str, band_area: float, craton_area: float) -> None:
     """Count one cut of `kind` (CRATON_RIFT_CUT_KINDS) with its band's area and craton area. Both split methods book
     their cuts here, so the account names live in one place (the rift-line method's band follows its line, PR #950)."""
     if kind not in CRATON_RIFT_CUT_KINDS:
@@ -361,38 +376,38 @@ def record_cut_areas(world: "World", kind: str, band_area: float, craton_area: f
     ledger[f"{kind}_band_craton_area_m2"] += craton_area
 
 
-def _areas(world: "World", plate: "Plate") -> np.ndarray:
+def _areas(world: CratonsHost, plate: "Plate") -> np.ndarray:
     return plate.accounting_areas_m2(line_spacing_rad(world.node_density))
 
 
-def plate_volume_m3(world: "World", plate: "Plate") -> float:
+def plate_volume_m3(world: CratonsHost, plate: "Plate") -> float:
     if plate.node_count() == 0:
         return 0.0
     return float(np.dot(plate.collect("craton_crust_m"), _areas(world, plate)))
 
 
-def live_volume_m3(world: "World") -> float:
+def live_volume_m3(world: CratonsHost) -> float:
     return sum(plate_volume_m3(world, plate) for plate in world.plates)
 
 
-def genuine_continental_area_m2(world: "World") -> float:
+def genuine_continental_area_m2(world: CratonsHost) -> float:
     """Area of continental crust thick enough to host a craton (CRATON_HOST_MIN_HC_M)."""
     return sum(float(_areas(world, plate)[_genuine_continental(plate)].sum()) for plate in world.plates if plate.node_count())
 
 
-def booked_sinks_m3(world: "World") -> float:
+def booked_sinks_m3(world: CratonsHost) -> float:
     ledger = getattr(world, "craton_ledger", {})
     return sum(float(ledger.get(key, 0.0)) for key in CRATON_SINK_ACCOUNTS)
 
 
-def balance_error_m3(world: "World") -> float:
+def balance_error_m3(world: CratonsHost) -> float:
     """Live + destroyed - (seeded + formed); zero when every change was booked."""
     ledger = world.craton_ledger
     sources = sum(float(ledger.get(key, 0.0)) for key in CRATON_SOURCE_ACCOUNTS)
     return live_volume_m3(world) + booked_sinks_m3(world) - sources
 
 
-def clip_to_column(world: "World", plate: "Plate", account: str) -> float:
+def clip_to_column(world: CratonsHost, plate: "Plate", account: str) -> float:
     """Hold `craton_crust_m` to [0, Hc] and to continental hosts, booking what that removes
     to `account`. The clip semantics suit processes that strip crust from the top (erosion,
     fault relief): cover goes first, the craton only once Hc drops below it."""
@@ -411,7 +426,7 @@ def clip_to_column(world: "World", plate: "Plate", account: str) -> float:
     return lost
 
 
-def thin_with_column(world: "World", plate: "Plate", hc_before: np.ndarray, account: str) -> float:
+def thin_with_column(world: CratonsHost, plate: "Plate", hc_before: np.ndarray, account: str) -> float:
     """After a whole-column thinning that kept node order (stretching, failed rifts), scale
     each node's cratonic crust by its Hc ratio and book the loss to `account`."""
     craton = plate.collect("craton_crust_m")
@@ -447,7 +462,7 @@ class PhaseAudit:
     through an instrumented site -- removed nodes, remap drift -- to `residual_account`.
     A residual gain always goes to `unattributed_m3`."""
 
-    def __init__(self, world: "World") -> None:
+    def __init__(self, world: CratonsHost) -> None:
         self.world = world
         self.live = live_volume_m3(world)
         self.booked = booked_sinks_m3(world)
@@ -493,7 +508,7 @@ def seed_belts(plate: "Plate", belt: np.ndarray, elapsed_years: float = 0.0) -> 
     plate.set_fields_on_plate(belt_formed_years=formed)
 
 
-def seed_initial_cratons(world: "World") -> float:
+def seed_initial_cratons(world: CratonsHost) -> float:
     """The world's starting cratons; returns their volume (m^3). A cratons-first world's
     generation has already seeded its cores (`seed_cores`), so they are only booked. Every
     other world -- a sketch, a premade world, a plates-first random world or an old save's
@@ -524,7 +539,7 @@ def seed_initial_cratons(world: "World") -> float:
     return seeded
 
 
-def mark_belt(world: "World", plate: "Plate", mask: np.ndarray) -> None:
+def mark_belt(world: CratonsHost, plate: "Plate", mask: np.ndarray) -> None:
     """Date the cells in `mask` (node order) as belt at `world.elapsed_years`. Only continental
     cells holding no craton are marked: belts are continental crust between the shields, and
     crust welded onto a shield is ordinary crust over it."""
@@ -567,7 +582,7 @@ def clear_oceanic_belts(plate: "Plate") -> None:
         plate.set_fields_on_plate(belt_formed_years=formed)
 
 
-def update(world: "World", years: float) -> None:
+def update(world: CratonsHost, years: float) -> None:
     """End-of-step craton pass (#1001): strip the craton under every plume head that arrived this
     step (`_decratonize_under_plume_heads`), advance every quiet column's formation clock, spend
     the step's formation budget on the qualifying hosts (`_formation_picks`), and drop the
@@ -614,7 +629,7 @@ def update(world: "World", years: float) -> None:
 
 
 def _formation_picks(
-    world: "World", states: list, continental_area_m2: float, years: float, largest_host_cell_m2: float
+    world: CratonsHost, states: list, continental_area_m2: float, years: float, largest_host_cell_m2: float
 ) -> list[np.ndarray]:
     """Per plate in `states`, the qualifying hosts that cratonise this step (#1001).
 
@@ -644,7 +659,7 @@ def _formation_picks(
     return picks
 
 
-def _spend_formation_credit(world: "World", states: list, candidates: list, credit: float, picks: list[np.ndarray]) -> float:
+def _spend_formation_credit(world: CratonsHost, states: list, candidates: list, credit: float, picks: list[np.ndarray]) -> float:
     """Mark in `picks` the candidate cells `credit` buys (see `_formation_picks`); returns the
     area spent."""
     from .quad_tectonics import hop_distance
@@ -682,14 +697,14 @@ def _tie_break(seed: int, plate_id: int, nodes: np.ndarray) -> np.ndarray:
         return x ^ (x >> np.uint64(31))
 
 
-def _bank_formation_credit(world: "World", credit: float, cap: float) -> None:
+def _bank_formation_credit(world: CratonsHost, credit: float, cap: float) -> None:
     """Carry `credit` to the next step, held to [0, cap]; book what the cap drops."""
     kept = min(max(credit, 0.0), max(cap, 0.0))
     world.craton_ledger["formation_credit_discarded_m2"] += max(credit - kept, 0.0)
     world.craton_formation_credit_m2 = kept
 
 
-def _decratonize_under_plume_heads(world: "World", years: float) -> None:
+def _decratonize_under_plume_heads(world: CratonsHost, years: float) -> None:
     """Strip the craton within CRATON_PLUME_DECRATONIZATION_RADIUS_KM (area-scaled by
     `craton_decratonization_multiplier`) of every plume head that arrived this step (#1001).
 
@@ -759,7 +774,7 @@ def retreat_allowed(plate: "Plate") -> np.ndarray:
     return plate.collect("craton_crust_m") <= 0.0
 
 
-def attrite(world: "World", plate: "Plate", margin: np.ndarray, years: float, max_m3: float | None = None) -> float:
+def attrite(world: CratonsHost, plate: "Plate", margin: np.ndarray, years: float, max_m3: float | None = None) -> float:
     """Subduction erosion of the craton cells in `margin` (a trench's exposed edge) over
     `years`: each loses CRATON_ATTRITION_KM2_PER_MYR times its edge length (the square root
     of its area) of crust from its craton, which goes down the trench -- craton ledger
@@ -805,7 +820,7 @@ def attrite(world: "World", plate: "Plate", margin: np.ndarray, years: float, ma
     return lost
 
 
-def log_destruction(world: "World", before: dict[str, float], live_before: float) -> None:
+def log_destruction(world: CratonsHost, before: dict[str, float], live_before: float) -> None:
     """Log one event per mechanism whose destruction this step exceeded CRATON_EVENT_FRACTION
     of the step's starting craton volume."""
     if live_before <= 0.0:
@@ -827,7 +842,7 @@ def core_count(plate: "Plate") -> int:
     return int(connected_components(_adjacency_matrix(plate)[core][:, core], directed=False)[0])
 
 
-def diagnostics(world: "World") -> dict[str, float]:
+def diagnostics(world: CratonsHost) -> dict[str, float]:
     """Live craton inventory, the persisted ledger, and its balance -- for stats and the API."""
     ensure_ledger(world)
     area = 0.0

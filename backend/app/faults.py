@@ -56,7 +56,8 @@ scaffold; the strands carry the relief exactly as lone faults do.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING
+from collections.abc import Sequence
+from typing import Any, Protocol
 
 import numpy as np
 
@@ -75,8 +76,25 @@ from .surface_fields import CRATON_UNFORMED_YEARS, SURFACE_FIELDS, RemapClass
 from .plates import OVERLAP_TOLERANCE_MULT, Plate, cached_node_position_tree, collect_all_points, query_workers
 from .spatial_index import SpatialIndex
 
-if TYPE_CHECKING:
-    from .world import World
+
+class FaultsHost(Protocol):
+    """Minimum host surface used by faults."""
+
+    boundary_faults: Any
+    earthquakes: Any
+    elapsed_years: float
+    fault_deformation_mode: str
+    fault_relief_multiplier: float
+    fault_systems: Any
+    faults: Any
+    next_earthquake_id: int
+    next_fault_id: int
+    next_fault_system_id: int
+    node_density: float
+    plates: Sequence[Any]
+    seed: int
+    def log_event(self, message: str) -> None: ...
+
 
 # RNG stream tag, keyed alongside (world.seed, round(world.elapsed_years), plate_id) -- the
 # same "deterministic per (seed, elapsed_years, plate)" convention volcanism.py uses so a
@@ -480,7 +498,7 @@ def _polyline_length_km(
     return float(np.sum(seg) * float(planet_radius_km))
 
 
-def plate_by_id(world: "World") -> dict[int, Plate]:
+def plate_by_id(world: FaultsHost) -> dict[int, Plate]:
     return {p.plate_id: p for p in world.plates}
 
 
@@ -494,7 +512,7 @@ def system_world_points(system: FaultSystem, plate: Plate) -> np.ndarray:
     return geometry.to_world(plate.frame, geometry.local_xyz(system.master_local_phi, system.master_local_theta))
 
 
-def _all_faults(world: "World") -> list:
+def _all_faults(world: FaultsHost) -> list:
     """Every fault trace the relief / earthquake / rendering / `fault_influence` path should
     see: the persistent intraplate `world.faults` plus this step's regenerated
     `world.boundary_faults` (see `generate_boundary_faults`)."""
@@ -521,7 +539,7 @@ def _resample_polyline(pts: np.ndarray, n: int) -> np.ndarray:
 
 
 def _make_boundary_fault(
-    world: "World", plate: Plate, world_pts: np.ndarray, kind: str,
+    world: FaultsHost, plate: Plate, world_pts: np.ndarray, kind: str,
     slip_rate: float, dip_deg: float, strike_sense: int, dip_dir_world: np.ndarray,
 ) -> Fault:
     """One boundary-fault trace from an ordered world-space polyline. Geometry is stored in
@@ -552,7 +570,7 @@ def _make_boundary_fault(
 
 
 def _emit_boundary_fault_run(
-    world: "World", plate: Plate, run_pts: np.ndarray, regime: int,
+    world: FaultsHost, plate: Plate, run_pts: np.ndarray, regime: int,
     closing_rad_per_yr: float, centroid: np.ndarray,
 ) -> None:
     """Lay a fault family (a master trace on the boundary + a few sub-parallel strands
@@ -594,7 +612,7 @@ def _emit_boundary_fault_run(
             )
 
 
-def generate_boundary_faults(world: "World") -> None:
+def generate_boundary_faults(world: FaultsHost) -> None:
     """Rebuild `world.boundary_faults` from scratch: walk every plate's outline, classify
     each stretch by the local closing rate against the nearest other plate (convergent ->
     reverse, divergent -> normal, transform -> strike-slip), and lay a fault family along
@@ -673,7 +691,7 @@ def generate_boundary_faults(world: "World") -> None:
 
 
 @trace.traced("Updating faults", trace.PLATES, user=True)
-def update_faults(world: "World", years: float) -> None:
+def update_faults(world: FaultsHost, years: float) -> None:
     """Age / spawn / retire faults, apply their relief, and roll each active fault's
     earthquakes. Called once per step from world.step_world, inside the
     simulate_plate_movement block, right after the deform loop and before
@@ -738,7 +756,7 @@ def update_faults(world: "World", years: float) -> None:
             system.world_polyline = system_world_points(system, plate)
 
 
-def reconcile_faults(world: "World") -> None:
+def reconcile_faults(world: FaultsHost) -> None:
     """After a topology change: drop faults whose plate subducted, and re-home faults whose
     trace midpoint now lies in a different surviving plate's territory (covers both a merge
     -- the absorbed plate's id vanishes -- and a split -- a new id appears near the cut).
@@ -836,7 +854,7 @@ def _rehome_dip_dir(world_poly: np.ndarray, new_plate: Plate) -> np.ndarray:
 # --------------------------------------------------------------------------- spawning
 
 
-def _plate_stress(world: "World", plate: Plate):
+def _plate_stress(world: FaultsHost, plate: Plate):
     """Per own-node: world position, distance (rad) to the nearest cross-plate boundary
     node, that neighbour's omega, and that neighbour's position. None if this plate has no
     neighbours or no nodes."""
@@ -872,7 +890,7 @@ def _plate_stress(world: "World", plate: Plate):
     return own_points, dist, nb_omega[idx], nb_pts[idx]
 
 
-def _maybe_spawn_faults(world: "World", plate: Plate, total_nodes: int, years_myr: float) -> None:
+def _maybe_spawn_faults(world: FaultsHost, plate: Plate, total_nodes: int, years_myr: float) -> None:
     stress = _plate_stress(world, plate)
     if stress is None:
         return
@@ -938,7 +956,7 @@ def _regime_from_closing(closing_rate_rad_per_yr: float, planet_radius_km: float
 
 
 def _spawn_one_or_set(
-    world: "World", plate: Plate, rng: np.random.Generator,
+    world: FaultsHost, plate: Plate, rng: np.random.Generator,
     seed_world: np.ndarray, seed_dist_rad: float, seed_weight: float,
     nn_omega: np.ndarray, nn_point: np.ndarray,
 ) -> None:
@@ -1025,7 +1043,7 @@ def _seed_frame(plate: Plate, seed_world: np.ndarray, nn_omega: np.ndarray, nn_p
 
 
 def _spawn_fault_system(
-    world: "World", plate: Plate, rng: np.random.Generator,
+    world: FaultsHost, plate: Plate, rng: np.random.Generator,
     seed_world: np.ndarray, seed_dist_rad: float, seed_weight: float,
     nn_omega: np.ndarray, nn_point: np.ndarray,
 ) -> None:
@@ -1157,7 +1175,7 @@ def _spawn_fault_system(
 
 
 def _build_fault(
-    world: "World", plate: Plate, rng: np.random.Generator,
+    world: FaultsHost, plate: Plate, rng: np.random.Generator,
     centre: np.ndarray, strike: np.ndarray, t_perp: np.ndarray, kind: str,
     length_km: float, slip_rate: float, dip_deg: float, strike_sense: int,
     dip_dir_world: np.ndarray, lifespan_myr: float, seed_dist_km: float, set_id: int | None,
@@ -1198,7 +1216,7 @@ def _build_fault(
     )
 
 
-def _cull_scars(world: "World") -> None:
+def _cull_scars(world: FaultsHost) -> None:
     by_plate: dict[int, list[Fault]] = {}
     for fault in world.faults:
         if not fault.active:
@@ -1214,7 +1232,7 @@ def _cull_scars(world: "World") -> None:
         world.faults = [f for f in world.faults if id(f) not in drop]
 
 
-def _cull_inactive_systems(world: "World") -> None:
+def _cull_inactive_systems(world: FaultsHost) -> None:
     """Keep at most MAX_INACTIVE_SYSTEMS_PER_PLATE inert system scars per plate (oldest
     first); active systems are never culled. A dropped system's strands are untouched --
     they age out and get culled on their own by `_cull_scars`."""
@@ -1236,7 +1254,7 @@ def _cull_inactive_systems(world: "World") -> None:
 # --------------------------------------------------------------------------- relief
 
 
-def _relief_mode_scales(world: "World") -> tuple[float, float]:
+def _relief_mode_scales(world: FaultsHost) -> tuple[float, float]:
     """(rate_scale, reach_scale) for `_apply_plate_fault_relief`, keyed off
     `world.fault_deformation_mode`. Both 1.0 in "boundary" mode -- bit-identical to a
     pre-mode pickle, and this is also why `world.fault_relief_multiplier` (the Controls
@@ -1252,7 +1270,7 @@ def _relief_mode_scales(world: "World") -> tuple[float, float]:
 
 
 def fault_influence(
-    world: "World", plate: Plate, own_points: np.ndarray,
+    world: FaultsHost, plate: Plate, own_points: np.ndarray,
     reach_km: float = FAULT_DEFORM_REACH_KM, floor: float = FAULT_DEFORM_FLOOR,
 ) -> np.ndarray:
     """Per own-node, 1.0 within `reach_km` of one of this plate's active fault traces,
@@ -1526,7 +1544,7 @@ def _shear_zones(shifted: np.ndarray, source: np.ndarray, moves: list[np.ndarray
     return [members[group] for group in groups]
 
 
-def _apply_plate_fault_shear(world: "World", plate: Plate, years_myr: float, _cache: dict | None = None) -> None:
+def _apply_plate_fault_shear(world: FaultsHost, plate: Plate, years_myr: float, _cache: dict | None = None) -> None:
     """Physically displace crust across an active strike-slip trace -- a river valley or
     ridge crest straddling the fault should end up offset along-strike by
     `cumulative_offset_m`, the visually recognisable thing about a real transform like the
@@ -1621,7 +1639,7 @@ def _apply_plate_fault_shear(world: "World", plate: Plate, years_myr: float, _ca
         mobile_cover.record(world, "fault_advection_m3", change)
 
 
-def _book_buoyant_clip(world: "World", phase: str, volume_m3: float) -> None:
+def _book_buoyant_clip(world: FaultsHost, phase: str, volume_m3: float) -> None:
     """Book plateau crust a fault had no column room for. The writer has to: it has already
     removed the volume, so no later audit can see it (issue #838). Only plume heads lay
     down plateau crust (see `terranes.live_volumes_m3`)."""
@@ -1683,7 +1701,7 @@ class _BuoyantRelief:
             self.clipped_m3 += unplaced
 
 
-def _apply_plate_fault_relief(world: "World", plate: Plate, years_myr: float, _cache: dict | None = None) -> None:
+def _apply_plate_fault_relief(world: FaultsHost, plate: Plate, years_myr: float, _cache: dict | None = None) -> None:
     active = [f for f in _all_faults(world) if f.plate_id == plate.plate_id and f.active]
     if not active:
         return
@@ -1811,7 +1829,7 @@ def _earthquake_magnitude(length_km: float, slip_rate_m_per_myr: float, born_in_
     )
 
 
-def _generate_earthquakes(world: "World", years_myr: float) -> None:
+def _generate_earthquakes(world: FaultsHost, years_myr: float) -> None:
     """One characteristic `Earthquake` per active fault that accumulated at least
     `MIN_STEP_SLIP_FOR_QUAKE_M` of slip this step (a real active fault ruptures thousands of
     times per Myr -- one representative event per step is all we keep). Epicentre is a node
@@ -1912,7 +1930,7 @@ def _moment_magnitude(rupture_length_m: float, slip_m: float) -> float:
 
 
 def trigger_unloading_earthquakes(
-    world: "World", points: np.ndarray, ice_load_change_pa: np.ndarray | None, years: float
+    world: FaultsHost, points: np.ndarray, ice_load_change_pa: np.ndarray | None, years: float
 ) -> list[Earthquake]:
     """Ruptures set off this step by ice coming off the crust (issue #275 phase 5). Every
     fault, active or an inactive scar, reads the load change at the column under each trace

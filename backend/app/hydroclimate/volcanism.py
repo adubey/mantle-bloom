@@ -17,7 +17,17 @@ Deterministic per `(seed, elapsed_years, plate_id, node ID)` (`_node_uniforms`).
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from collections.abc import Sequence
+from typing import Any, Protocol
+
+
+class VolcanismHost(Protocol):
+    """Minimum host surface read by volcanic activity."""
+
+    elapsed_years: float
+    plates: Sequence[Any]
+    seed: int
+    volcanism_multiplier: float
 
 import numpy as np
 from scipy.spatial import cKDTree
@@ -35,8 +45,6 @@ from ..elevation_lines import (
 )
 from ..plates import Plate
 
-if TYPE_CHECKING:
-    from ..world import World
 
 # Expected number of eruption events over a volcano's full active life is
 # ERUPTION_RATE_PER_MYR * (active life in Myr) -- e.g. at the low end of VOLCANO_ACTIVE
@@ -59,7 +67,7 @@ MAX_MINERAL_DEPOSIT_M = 20.0
 
 
 @trace.traced("Raising volcanoes", trace.SURFACE, user=True)
-def apply_volcanic_activity(world: "World", years: float) -> None:
+def apply_volcanic_activity(world: VolcanismHost, years: float) -> None:
     """Every step: rolls each individual active volcano's own eruption chance, adding
     ERUPTION_ELEVATION_M wherever it erupts, then spreads a broader, weaker volcanic-plain
     apron around each vent that erupted this step. Erupted crust buries the mobile cover it
@@ -107,7 +115,7 @@ def _node_uniforms(stream: tuple[int, ...], node_ids: np.ndarray) -> np.ndarray:
     return (x >> np.uint64(11)).astype(float) * 2.0**-53
 
 
-def _apply_volcanic_activity_to_surface(plate: Plate, world: "World", years: float) -> list[np.ndarray]:
+def _apply_volcanic_activity_to_surface(plate: Plate, world: VolcanismHost, years: float) -> list[np.ndarray]:
     """Each active volcano's eruption roll, over the whole plate at once through the
     representation-neutral field API. Each node's draw is keyed by its stable node ID
     (`_node_uniforms`). Returns the world-space positions of every node that erupted this
@@ -150,7 +158,7 @@ def _apply_volcanic_activity_to_surface(plate: Plate, world: "World", years: flo
     return [world_points[erupts]] if np.any(erupts) else []
 
 
-def _spread_volcanic_plains(plate: Plate, world: "World", years: float, erupted_points: list[np.ndarray]) -> None:
+def _spread_volcanic_plains(plate: Plate, world: VolcanismHost, years: float, erupted_points: list[np.ndarray]) -> None:
     """Spread a broad, low-relief apron around every vent that erupted this step -- a
     flood-basalt/shield-flank plain, distinct from the sharp point bump `_apply_volcanic_
     activity_to_surface` already applied there. Tapers linearly from

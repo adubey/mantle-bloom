@@ -3,7 +3,15 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import Any, Protocol
+
+
+class SeaIceHost(Protocol):
+    """Host passed through sea-ice helpers to climate/hydrology."""
+
+    plates: Any
+    node_density: float
+    sea_level_m: float
 
 import numpy as np
 
@@ -11,8 +19,6 @@ from .. import planet
 from ..lithosphere import RHO_ICE, RHO_WATER
 from . import biomes, climate, hydrology, ice_sheet, ocean
 
-if TYPE_CHECKING:
-    from ..world import World
 
 from .._generated_constants import (
     OCEAN_HEAT_FLUX_W_M2 as OCEAN_HEAT_FLUX_W_M2,
@@ -124,7 +130,7 @@ def annual_balance(
 
 
 def climate_grid_balance(
-    world: World, latitude: np.ndarray, ocean_temperature_c: np.ndarray, is_ocean: np.ndarray,
+    world: SeaIceHost, latitude: np.ndarray, ocean_temperature_c: np.ndarray, is_ocean: np.ndarray,
     *, forcing: "climate.ClimateForcing | None" = None,
 ) -> SeaIce:
     """Diagnose D6 sea ice from the finished climate fields, for display and reporting."""
@@ -160,7 +166,7 @@ def _bilinear_sample_points(field: np.ndarray, lat_deg: np.ndarray, lon_deg: np.
 
 
 def balance_at(
-    world: World, lat_deg: np.ndarray, ocean_temperature_c: np.ndarray, is_ocean: np.ndarray,
+    world: SeaIceHost, lat_deg: np.ndarray, ocean_temperature_c: np.ndarray, is_ocean: np.ndarray,
     *, forcing: "climate.ClimateForcing | None" = None,
 ) -> SeaIce:
     """Evaluate D6 sea ice at arbitrary points matching `ocean_temperature_c`'s shape."""
@@ -193,7 +199,7 @@ def balance_at(
 
 
 def sample_smooth(
-    world: World, fields: climate.ClimateFields,
+    world: SeaIceHost, fields: climate.ClimateFields,
     lat_deg: np.ndarray, lon_deg: np.ndarray, is_ocean: np.ndarray,
 ) -> SeaIce:
     """Evaluate D6 sea ice at display resolution using bilinearly interpolated SST."""
@@ -202,7 +208,7 @@ def sample_smooth(
 
 
 def sample(
-    world: World, fields: climate.ClimateFields, row: np.ndarray, col: np.ndarray, is_ocean: np.ndarray,
+    world: SeaIceHost, fields: climate.ClimateFields, row: np.ndarray, col: np.ndarray, is_ocean: np.ndarray,
 ) -> SeaIce:
     """Read the proxy at the corresponding climate cells and gate it by the display ocean mask.
 

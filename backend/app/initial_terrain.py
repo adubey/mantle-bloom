@@ -8,7 +8,21 @@ one short climate/hydrology bootstrap so saved worlds already have a routed rive
 from __future__ import annotations
 
 import numpy as np
-from typing import TYPE_CHECKING
+from collections.abc import Sequence
+from typing import Any, Protocol
+
+
+class InitialTerrainHost(Protocol):
+    """Minimum host surface read/updated by initial terrain and drainage setup."""
+
+    climate_density: float
+    hydrology_cache: Any
+    hydrology_cache_step: int
+    node_density: float
+    plates: Sequence[Any]
+    sea_level_m: float
+    seed: int
+    steps_taken: int
 
 from . import geometry, lithosphere, noise, planet, torque, trace
 from .elevation_lines import effective_is_continental_from_codes, line_spacing_rad
@@ -16,8 +30,6 @@ from .hydroclimate import biomes, climate, hydrology
 from .plates import PLANET_RADIUS_KM, collect_all_elevation, gather_node_positions
 from .hydroclimate.erosion import MAX_CHANNEL_DEPTH_M, climate_grid_indices, glacier_bed_temperature
 
-if TYPE_CHECKING:
-    from .world import World
 
 INITIAL_GLACIER_DEPTH_M = 150.0
 INITIAL_GLACIER_MIN_ELEVATION_M = 2_500.0
@@ -46,7 +58,7 @@ LOWLAND_RELIEF_FULL_STRENGTH_TO_M = 1_400.0
 LOWLAND_RELIEF_FADE_TO_M = 5_000.0
 
 
-def apply_lowland_spherical_relief(world: "World") -> None:
+def apply_lowland_spherical_relief(world: InitialTerrainHost) -> None:
     """Add one deterministic, lowland-tapered spherical relief field to generated land.
 
     The field is shared across plates and keyed independently from every other world RNG
@@ -110,7 +122,7 @@ def _lowland_relief_gain(
     return np.where(eligible, np.maximum(gain, sea_level_m + 1e-6 - elevation), 0.0)
 
 
-def apply_predicted_orogens(world: "World") -> None:
+def apply_predicted_orogens(world: InitialTerrainHost) -> None:
     """Seed narrow, high ridges on weak land beside initially converging contacts."""
     spacing = line_spacing_rad(world.node_density)
     radius_km = planet.radius_km(world)
@@ -315,7 +327,7 @@ def _reject_long_straight_channel_nodes(
     return rejected
 
 
-def reset_bootstrap_channels(world: "World") -> None:
+def reset_bootstrap_channels(world: InitialTerrainHost) -> None:
     """Zero the channel depth, width and breach notch a previous bootstrap wrote, so a second
     bootstrap on changed terrain solves from a fresh state and does not read the first
     solve's cuts as persisted history (which would zero its own new cut and re-close a
@@ -329,7 +341,7 @@ def reset_bootstrap_channels(world: "World") -> None:
 
 
 @trace.traced("Seeding rivers and glaciers", trace.SEEDING, user=True)
-def initialize_river_channels(world: "World", *, supplied_ice: bool = False) -> None:
+def initialize_river_channels(world: InitialTerrainHost, *, supplied_ice: bool = False) -> None:
     """Run one zero-duration routing bootstrap, then seed only curved river channels."""
     node_cloud = gather_node_positions(world.plates)
     climate_fields = climate.compute_climate(
