@@ -1016,7 +1016,13 @@ def ridge_push_force_vectors_n(plate, inputs: BoundaryForceInputs, divergent_mas
         divergent_mask = divergent_mask & ~own_is_continental(plate, inputs)
         if not np.any(divergent_mask):
             return force
-    ds = front_boundary_node_length_m(inputs, spacing_rad)[divergent_mask]
+    # A node cannot represent more ridge arc length than its own boundary interval: a long
+    # ContactFront shared by a larger neighbor can otherwise assign 2-3x raw_ds to a tiny
+    # plate's few mapped nodes (#1512).
+    ds = np.minimum(
+        front_boundary_node_length_m(inputs, spacing_rad)[divergent_mask],
+        raw_boundary_node_length_m(inputs, spacing_rad)[divergent_mask],
+    )
     rho_c = lithosphere.node_crust_density(inputs.own_crust_type_codes[divergent_mask], plate.crust_type)
     hc, hm = inputs.own_hc[divergent_mask], inputs.column_hm[divergent_mask]
     if inputs.forms.ridge_push == "potential_energy":
