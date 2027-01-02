@@ -35,8 +35,8 @@ from typing import Callable, Iterator, Mapping, Sequence
 import numpy as np
 from scipy.spatial import cKDTree
 
-from . import volcano_sources
-from . import geometry
+from . import geometry, volcano_sources
+from ._native import require_rust
 from .elevation_lines import (
     CRUST_TYPE_CONTINENTAL,
     CRUST_TYPE_INHERIT,
@@ -50,6 +50,8 @@ from .elevation_lines import (
 from .plates import NEIGHBOUR_DISTANCE_RAD, Plate, SurfaceAdjacency, SurfaceNodes, _plates_within
 from .save_errors import UnsupportedSaveVersionError
 from .surface_fields import SURFACE_FIELDS, RemapClass, majority_history
+
+_rust = require_rust("leaf_keys_at_rs", "contains_world_rs")
 
 # Bumped whenever the pickled state of a `PlateWithSparseQuadPatch` changes shape. A save
 # carrying a newer version than this code understands is rejected on load rather than
@@ -380,6 +382,7 @@ class PlateWithSparseQuadPatch(Plate):
         "_row_intervals_cache",
         "_column_intervals_cache",
         "_probe_neighbours_cache",
+        "_max_level_cache",
     )
     _GEOMETRY_CACHES = (
         "_world_points_cache",
@@ -576,15 +579,32 @@ class PlateWithSparseQuadPatch(Plate):
             if np.any(np.abs(levels[neighbours] - levels[cell]) > 1):
                 raise ValueError("sparse-quad leaf topology must be 2:1 balanced across every edge")
 
-    def _leaf_key_at(self, points: np.ndarray) -> np.ndarray:
-        """Active leaf containing each local point, or -1 outside this patch."""
+    def _max_level(self) -> int:
+        cached = getattr(self, "_max_level_cache", None)
+        if cached is None:
+            cached = int(unpack_cell_keys(self._keys)[1].max(initial=0))
+            self._max_level_cache = cached
+        return cached
+
+    def _leaf_key_at_numpy(self, points: np.ndarray, max_level: int) -> np.ndarray:
+        """Reference NumPy cell lookup used for near-edge points deferred by Rust (#1042)."""
         result = np.full(len(points), -1, dtype=np.int64)
-        max_level = int(unpack_cell_keys(self._keys)[1].max(initial=0))
         for level in range(max_level + 1):
             face, i, j = locate_cells(points, self._n * (1 << level))
             keys = pack_cell_keys(face, i, j, level)
             found = self._index_of_keys(keys) >= 0
             result[found] = keys[found]
+        return result
+
+    def _leaf_key_at(self, points: np.ndarray) -> np.ndarray:
+        """Active leaf containing each local point, or -1 outside this patch."""
+        pts = np.ascontiguousarray(points, dtype=np.float64).reshape(-1, 3)
+        if len(pts) == 0 or len(self._keys) == 0:
+            return np.full(len(pts), -1, dtype=np.int64)
+        max_level = self._max_level()
+        result, uncertain = _rust.leaf_keys_at_rs(pts, self._keys, self._n, max_level)
+        if np.any(uncertain):
+            result[uncertain] = self._leaf_key_at_numpy(pts[uncertain], max_level)
         return result
 
     def _neighbour_indices(self) -> np.ndarray:
@@ -770,10 +790,17 @@ class PlateWithSparseQuadPatch(Plate):
     def contains_batch(self, points_xyz: np.ndarray) -> np.ndarray:
         """Exact: a point is inside iff the lattice cell containing it is active. No
         polygon test and no boundary band -- the cells are the territory."""
-        points_xyz = np.asarray(points_xyz, dtype=float).reshape(-1, 3)
+        points_xyz = np.ascontiguousarray(points_xyz, dtype=np.float64).reshape(-1, 3)
         if len(points_xyz) == 0 or len(self._keys) == 0:
             return np.zeros(len(points_xyz), dtype=bool)
-        return self._leaf_key_at(geometry.to_local(self._frame, points_xyz)) >= 0
+        max_level = self._max_level()
+        frame = np.ascontiguousarray(self._frame, dtype=np.float64)
+        inside, uncertain = _rust.contains_world_rs(points_xyz, frame, self._keys, self._n, max_level)
+        if np.any(uncertain):
+            inside[uncertain] = self._leaf_key_at_numpy(
+                geometry.to_local(self._frame, points_xyz[uncertain]), max_level
+            ) >= 0
+        return inside
 
     def contains(self, lat: float, lon: float) -> bool:
         return bool(self.contains_batch(geometry.latlon_to_xyz(np.asarray(lat), np.asarray(lon)))[0])

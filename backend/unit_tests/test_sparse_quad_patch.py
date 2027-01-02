@@ -797,3 +797,45 @@ def test_failed_rift_thins_plateau_and_moment_alike():
 
     assert np.any(plate.collect("plateau_crust_m") < 10_000.0)
     assert_dated(plate, 40e6)
+
+
+def test_rust_leaf_key_at_and_contains_batch_match_numpy_across_levels_and_edges():
+    """Rust `leaf_keys_at_rs` / `contains_world_rs` match NumPy across mixed refinement levels,
+    rotated frames, cube-face seams, cell boundaries, and old-pickle cache absence."""
+    # Level-0 cells plus one refined cell (four level-1 children) spanning a face seam.
+    base = [pack_cell_keys(0, i, j) for i in range(N - 2, N) for j in range(2, 5)]
+    base.extend(pack_cell_keys(1, i, j) for i in range(0, 2) for j in range(2, 5))
+    plate = _plate(np.array(base, dtype=np.int64))
+    plate.refine_cells(np.array([pack_cell_keys(0, N - 1, 3)], dtype=np.int64))
+    c, sn = np.cos(0.47), np.sin(0.47)
+    plate.rotate(np.array([[c, -sn, 0.0], [sn, c, 0.0], [0.0, 0.0, 1.0]]))
+
+    # Cache invalidation and legacy pickle compatibility (missing _max_level_cache).
+    assert plate._max_level() == 1
+    del plate.__dict__["_max_level_cache"]
+    assert plate._max_level() == 1
+
+    # Random sphere points + exact cell boundaries + cube-face seam + non-finite points.
+    rng = np.random.default_rng(123)
+    rand_world = rng.normal(size=(500, 3))
+    rand_world /= np.linalg.norm(rand_world, axis=1, keepdims=True)
+    seam_local = np.array([
+        [1.0, 1.0, 0.1],     # face 0 / face 1 seam
+        [1.0, 0.0, 0.0],     # exact cell edge when N is even
+        [np.nan, 0.0, 1.0],  # non-finite point
+    ])
+    seam_local[:2] /= np.linalg.norm(seam_local[:2], axis=1, keepdims=True)
+    local_pts = np.vstack((geometry.to_local(plate.frame, rand_world), seam_local))
+    world_pts = np.vstack((rand_world, geometry.to_world(plate.frame, seam_local)))
+
+    got_keys = plate._leaf_key_at(local_pts)
+    want_keys = plate._leaf_key_at_numpy(local_pts, plate._max_level())
+    np.testing.assert_array_equal(got_keys, want_keys)
+
+    got_inside = plate.contains_batch(world_pts)
+    want_inside = plate._leaf_key_at_numpy(geometry.to_local(plate.frame, world_pts), plate._max_level()) >= 0
+    np.testing.assert_array_equal(got_inside, want_inside)
+
+    # Empty input handling.
+    assert plate._leaf_key_at(np.zeros((0, 3))).shape == (0,)
+    assert plate.contains_batch(np.zeros((0, 3))).shape == (0,)

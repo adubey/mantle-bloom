@@ -210,6 +210,87 @@ pub fn collision_front_labels_rs<'py>(
     Ok(PyArray1::from_vec(py, labels))
 }
 
+fn validate_quad_lookup(
+    points_cols: usize,
+    cells_per_edge: usize,
+    max_level: usize,
+) -> PyResult<()> {
+    if points_cols != 3
+        || cells_per_edge == 0
+        || max_level >= 24
+        || cells_per_edge
+            .checked_shl(max_level as u32)
+            .is_none_or(|n| n >= (1 << 24))
+    {
+        return Err(PyValueError::new_err("invalid quad cell lookup inputs"));
+    }
+    Ok(())
+}
+
+#[inline(always)]
+fn locate_leaf_key(
+    p: [f64; 3],
+    keys: &[i64],
+    cells_per_edge: usize,
+    max_level: usize,
+) -> (i64, bool) {
+    if !p[0].is_finite() || !p[1].is_finite() || !p[2].is_finite() {
+        return (-1, true);
+    }
+    let ax = p[0].abs();
+    let ay = p[1].abs();
+    let az = p[2].abs();
+    let axis = if ax >= ay && ax >= az {
+        0
+    } else if ay >= az {
+        1
+    } else {
+        2
+    };
+    let face = match (axis, p[axis] > 0.0) {
+        (0, true) => 0,
+        (1, true) => 1,
+        (0, false) => 2,
+        (1, false) => 3,
+        (2, true) => 4,
+        _ => 5,
+    };
+    let (u, v) = match face {
+        0 => (p[1], p[2]),
+        1 => (-p[0], p[2]),
+        2 => (-p[1], p[2]),
+        3 => (p[0], p[2]),
+        4 => (p[1], -p[0]),
+        _ => (p[1], p[0]),
+    };
+    let depth = p[axis].abs();
+    if depth == 0.0 || !depth.is_finite() {
+        return (-1, true);
+    }
+    let (alpha, beta) = ((u / depth).atan(), (v / depth).atan());
+    let mut matched = -1_i64;
+    let mut uncertain = false;
+    for level in 0..=max_level {
+        let n = cells_per_edge << level;
+        let step = std::f64::consts::FRAC_PI_2 / n as f64;
+        let a = (alpha + std::f64::consts::FRAC_PI_4) / step;
+        let b = (beta + std::f64::consts::FRAC_PI_4) / step;
+        // At fine levels, scaling the angular calculation by n magnifies
+        // atan and division rounding; defer every near-edge point to NumPy (#1042).
+        let tolerance = 1e-10_f64.max(32.0 * n as f64 * f64::EPSILON);
+        if (a - a.round()).abs() < tolerance || (b - b.round()).abs() < tolerance {
+            uncertain = true;
+        }
+        let i = (a.floor() as i64).clamp(0, n as i64 - 1);
+        let j = (b.floor() as i64).clamp(0, n as i64 - 1);
+        let key = ((face as i64) << 56) | ((level as i64) << 48) | (j << 24) | i;
+        if keys.binary_search(&key).is_ok() {
+            matched = key;
+        }
+    }
+    (matched, uncertain)
+}
+
 /// Test adaptive cubed-sphere cells; boundary-adjacent rows are returned for Python to resolve.
 #[pyfunction]
 pub fn gap_contains_rs<'py>(
@@ -219,74 +300,96 @@ pub fn gap_contains_rs<'py>(
     cells_per_edge: usize,
     max_level: usize,
 ) -> PyResult<(Bound<'py, PyArray1<bool>>, Bound<'py, PyArray1<bool>>)> {
-    if points.shape()[1] != 3
-        || cells_per_edge == 0
-        || max_level >= 24
-        || cells_per_edge
-            .checked_shl(max_level as u32)
-            .is_none_or(|n| n >= (1 << 24))
-    {
-        return Err(PyValueError::new_err("invalid gap cell inputs"));
-    }
+    validate_quad_lookup(points.shape()[1], cells_per_edge, max_level)?;
     let (points, keys) = (points.as_slice()?, keys.as_slice()?);
-    let (covered, uncertain) = py.detach(|| {
-        let mut covered = vec![false; points.len() / 3];
-        let mut uncertain = vec![false; points.len() / 3];
+    let m = points.len() / 3;
+    let work = || {
+        let mut covered = vec![false; m];
+        let mut uncertain = vec![false; m];
         for (row, p) in points.chunks_exact(3).enumerate() {
-            if !p.iter().all(|v| v.is_finite()) {
-                uncertain[row] = true;
-                continue;
-            }
-            let axis = if p[0].abs() >= p[1].abs() && p[0].abs() >= p[2].abs() {
-                0
-            } else if p[1].abs() >= p[2].abs() {
-                1
-            } else {
-                2
-            };
-            let face = match (axis, p[axis] > 0.0) {
-                (0, true) => 0,
-                (1, true) => 1,
-                (0, false) => 2,
-                (1, false) => 3,
-                (2, true) => 4,
-                _ => 5,
-            };
-            let (u, v) = match face {
-                0 => (p[1], p[2]),
-                1 => (-p[0], p[2]),
-                2 => (-p[1], p[2]),
-                3 => (p[0], p[2]),
-                4 => (p[1], -p[0]),
-                _ => (p[1], p[0]),
-            };
-            let depth = p[axis].abs();
-            if depth == 0.0 || !depth.is_finite() {
-                uncertain[row] = true;
-                continue;
-            }
-            let (alpha, beta) = ((u / depth).atan(), (v / depth).atan());
-            for level in 0..=max_level {
-                let n = cells_per_edge << level;
-                let step = std::f64::consts::FRAC_PI_2 / n as f64;
-                let a = (alpha + std::f64::consts::FRAC_PI_4) / step;
-                let b = (beta + std::f64::consts::FRAC_PI_4) / step;
-                // At fine levels, scaling the angular calculation by n magnifies
-                // atan and division rounding; defer every near-edge point to NumPy (#1042).
-                let tolerance = 1e-10_f64.max(32.0 * n as f64 * f64::EPSILON);
-                if (a - a.round()).abs() < tolerance || (b - b.round()).abs() < tolerance {
-                    uncertain[row] = true;
-                }
-                let i = (a.floor() as i64).clamp(0, n as i64 - 1);
-                let j = (b.floor() as i64).clamp(0, n as i64 - 1);
-                let key = ((face as i64) << 56) | ((level as i64) << 48) | (j << 24) | i;
-                if keys.binary_search(&key).is_ok() {
-                    covered[row] = true;
-                }
-            }
+            let (key, unc) = locate_leaf_key([p[0], p[1], p[2]], keys, cells_per_edge, max_level);
+            covered[row] = key >= 0;
+            uncertain[row] = unc;
         }
         (covered, uncertain)
-    });
+    };
+    let (covered, uncertain) = if m >= 256 { py.detach(work) } else { work() };
+    Ok((
+        PyArray1::from_vec(py, covered),
+        PyArray1::from_vec(py, uncertain),
+    ))
+}
+
+/// Resolve the active leaf key for each plate-local point, flagging near-edge points for NumPy.
+#[pyfunction]
+pub fn leaf_keys_at_rs<'py>(
+    py: Python<'py>,
+    points: PyReadonlyArray2<'py, f64>,
+    keys: PyReadonlyArray1<'py, i64>,
+    cells_per_edge: usize,
+    max_level: usize,
+) -> PyResult<(Bound<'py, PyArray1<i64>>, Bound<'py, PyArray1<bool>>)> {
+    validate_quad_lookup(points.shape()[1], cells_per_edge, max_level)?;
+    let (points, keys) = (points.as_slice()?, keys.as_slice()?);
+    let m = points.len() / 3;
+    let work = || {
+        let mut result = vec![-1_i64; m];
+        let mut uncertain = vec![false; m];
+        for (row, p) in points.chunks_exact(3).enumerate() {
+            let (key, unc) = locate_leaf_key([p[0], p[1], p[2]], keys, cells_per_edge, max_level);
+            result[row] = key;
+            uncertain[row] = unc;
+        }
+        (result, uncertain)
+    };
+    let (result, uncertain) = if m >= 256 { py.detach(work) } else { work() };
+    Ok((
+        PyArray1::from_vec(py, result),
+        PyArray1::from_vec(py, uncertain),
+    ))
+}
+
+/// Test world-frame points against an adaptive cubed-sphere patch with fused `world @ frame` rotation.
+#[pyfunction]
+pub fn contains_world_rs<'py>(
+    py: Python<'py>,
+    world_points: PyReadonlyArray2<'py, f64>,
+    frame: PyReadonlyArray2<'py, f64>,
+    keys: PyReadonlyArray1<'py, i64>,
+    cells_per_edge: usize,
+    max_level: usize,
+) -> PyResult<(Bound<'py, PyArray1<bool>>, Bound<'py, PyArray1<bool>>)> {
+    validate_quad_lookup(world_points.shape()[1], cells_per_edge, max_level)?;
+    if frame.shape() != [3, 3] {
+        return Err(PyValueError::new_err("frame must have shape (3, 3)"));
+    }
+    let (points, frame_s, keys) = (
+        world_points.as_slice()?,
+        frame.as_slice()?,
+        keys.as_slice()?,
+    );
+    let f = [
+        frame_s[0], frame_s[1], frame_s[2],
+        frame_s[3], frame_s[4], frame_s[5],
+        frame_s[6], frame_s[7], frame_s[8],
+    ];
+    let m = points.len() / 3;
+    let work = || {
+        let mut covered = vec![false; m];
+        let mut uncertain = vec![false; m];
+        for (row, p) in points.chunks_exact(3).enumerate() {
+            let local = [
+                p[0] * f[0] + p[1] * f[3] + p[2] * f[6],
+                p[0] * f[1] + p[1] * f[4] + p[2] * f[7],
+                p[0] * f[2] + p[1] * f[5] + p[2] * f[8],
+            ];
+            let (key, unc) = locate_leaf_key(local, keys, cells_per_edge, max_level);
+            covered[row] = key >= 0;
+            uncertain[row] = unc;
+        }
+        (covered, uncertain)
+    };
+    let (covered, uncertain) = if m >= 256 { py.detach(work) } else { work() };
     Ok((
         PyArray1::from_vec(py, covered),
         PyArray1::from_vec(py, uncertain),
