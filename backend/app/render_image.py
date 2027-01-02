@@ -3714,6 +3714,8 @@ ANIMATION_FPS = Fraction(1000, ANIMATION_FRAME_DURATION_MS)
 # libx264 quality knob (0 lossless .. 51 worst). 20 is visually lossless for a flat-shaded
 # map at this scale while keeping the file a small fraction of the equivalent GIF's size.
 ANIMATION_CRF = "20"
+# Lower lookahead/motion-search cost while keeping serial encoding deterministic (#1409).
+ANIMATION_PRESET = "veryfast"
 # Same heartbeat interval world.py's generate/step streams use (#611) -- a slow frame
 # batch reads as alive, not stalled, to the frontend's 3-minute idle watchdog.
 ANIMATION_HEARTBEAT_INTERVAL_S = PROGRESS_HEARTBEAT_INTERVAL_S
@@ -3985,7 +3987,7 @@ class Mp4FrameEncoder:
         # Frame threading changes decoded pixels and can overlap a later step
         # after encode() returns. Keep the same serial codec in all modes (#1409).
         self.stream.codec_context.thread_count = 1
-        self.stream.options = {"crf": ANIMATION_CRF, "movflags": "+faststart"}
+        self.stream.options = {"crf": ANIMATION_CRF, "preset": ANIMATION_PRESET, "movflags": "+faststart"}
 
     def add_rgb(self, rgb24: np.ndarray) -> None:
         _encode_rgb_to_mp4(rgb24, self.width, self.height, self.stream, self.container)
