@@ -480,7 +480,7 @@ export default function Viewer({ learnMoreDwellMs }: { learnMoreDwellMs?: number
       <header style={{ display: "flex", alignItems: "flex-start", gap: 12, marginBottom: 12 }}>
         <div style={{ flex: 1, minWidth: 0 }}>
           <h1 style={{ fontSize: 22, margin: 0 }}>Mantle-Bloom</h1>
-          <p style={{ opacity: 0.7, margin: "2px 0 0" }}>Geophysics-aware random worldbuilder.</p>
+          <p style={{ opacity: 0.7, margin: "2px 0 0" }}>Geophysics Engine</p>
         </div>
         <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 2, flexShrink: 0 }}>
           <a href={REPO_URL}><GitHubIcon />Source (GitHub)</a>
