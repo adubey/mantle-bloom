@@ -421,3 +421,62 @@ def test_smoothed_divergence_preserves_constant_and_reduces_polar_seam_noise():
     a, b = src[ok], dst[ok]
     cross = face[a] != face[b]
     assert np.abs(s[a] - s[b])[cross].max() < 0.6 * np.abs(raw[a] - raw[b])[cross].max()
+
+
+def test_area_remap_matches_python_reference_and_caches_across_radii():
+    """Rust area_remap_rs matches the equal-area COO reference and caches by angular grid (#1546)."""
+    from scipy.sparse import coo_matrix
+    from app import healpix_grid
+    from app.hydroclimate import lfpm_remap
+
+    hp = healpix_grid.build(8, planet_radius_m=6371000.0)
+    hp_big = healpix_grid.build(8, planet_radius_m=9000000.0)
+    shape = (36, 72)
+    samples = 8
+
+    rows, cols = shape
+    sine_edges = np.sin(np.linspace(np.pi / 2, -np.pi / 2, rows + 1))
+    delta = sine_edges[:-1] - sine_edges[1:]
+    ref_frac = np.repeat(delta / (2 * cols), cols)
+    offsets = (np.arange(samples) + 0.5) / samples
+    lon_sub = -np.pi + (np.arange(cols)[:, None] + offsets) * (2 * np.pi / cols)
+    lat_sub = np.arcsin(sine_edges[:-1, None] - delta[:, None] * offsets)
+    lat = np.broadcast_to(lat_sub[:, None, :, None], (rows, cols, samples, samples))
+    lon = np.broadcast_to(lon_sub[None, :, None, :], lat.shape)
+    src = hp.ang2pix(lon.ravel(), lat.ravel())
+    weights = np.repeat(delta / (2 * cols * samples**2), cols * samples**2)
+    ref_mat = coo_matrix(
+        (weights, (np.repeat(np.arange(rows * cols), samples**2), src)),
+        shape=(rows * cols, hp.npix),
+    ).tocsr()
+    shares = np.asarray(ref_mat.sum(axis=0)).ravel()
+    ref_mat.data /= shares[ref_mat.indices] * hp.npix
+
+    lfpm_remap._area_remap_cached.cache_clear()
+    mat, frac = lfpm_remap.area_remap(hp, shape, samples=samples)
+    mat_big, frac_big = lfpm_remap.area_remap(hp_big, shape, samples=samples)
+
+    assert mat is mat_big
+    assert frac is frac_big
+    assert mat.has_sorted_indices
+    assert mat.nnz == ref_mat.nnz
+    assert abs(mat - ref_mat).max() < 1e-16
+    np.testing.assert_allclose(frac, ref_frac, rtol=0.0, atol=1e-16)
+    np.testing.assert_allclose(np.asarray(mat.sum(axis=0)).ravel(), 1.0 / hp.npix, rtol=1e-14)
+    assert not mat.data.flags.writeable
+    assert not frac.flags.writeable
+
+    with pytest.raises(ValueError, match="Increase overlap sampling"):
+        lfpm_remap.area_remap(hp, (2, 4), samples=1)
+
+
+def test_build_moisture_geometry_normalizes_cache_keys():
+    """Default, positional, and keyword radius calls share one cache entry (#1546)."""
+    build_moisture_geometry.cache_clear()
+    g_default = build_moisture_geometry(4, (12, 24))
+    g_pos = build_moisture_geometry(4, (12, 24), 6371000.0)
+    g_kw = build_moisture_geometry(4, (12, 24), planet_radius_m=6371000.0)
+    assert g_default is g_pos is g_kw
+    info = build_moisture_geometry.cache_info()
+    assert info.misses == 1
+    assert info.hits == 2

@@ -92,8 +92,7 @@ pub fn cfd_gradient_rs<'py>(
     Ok((PyArray1::from_vec(py, gx), PyArray1::from_vec(py, gy)))
 }
 
-fn ang2pix(nside: usize, order: usize, lon: f64, lat: f64) -> usize {
-    let z = lat.sin();
+fn ang2pix_z(nside: usize, order: usize, lon: f64, z: f64) -> usize {
     let za = z.abs();
     let tt = lon.rem_euclid(2.0 * PI) / (PI / 2.0);
     let (face, ix, iy);
@@ -132,6 +131,10 @@ fn ang2pix(nside: usize, order: usize, lon: f64, lat: f64) -> usize {
         ipf |= ((iy >> b) & 1) << (2 * b + 1);
     }
     ipf + face * nside * nside
+}
+
+fn ang2pix(nside: usize, order: usize, lon: f64, lat: f64) -> usize {
+    ang2pix_z(nside, order, lon, lat.sin())
 }
 
 struct Stencil {
@@ -593,6 +596,222 @@ pub fn healpix_ang2pix_rs<'py>(
             .collect()
     });
     Ok(PyArray1::from_vec(py, out))
+}
+
+#[inline]
+fn spread_bits(mut v: usize) -> usize {
+    v = (v | (v << 8)) & 0x00FF_00FF;
+    v = (v | (v << 4)) & 0x0F0F_0F0F;
+    v = (v | (v << 2)) & 0x3333_3333;
+    (v | (v << 1)) & 0x5555_5555
+}
+
+#[inline]
+fn ang2pix_precomputed(
+    nside: usize,
+    face_stride: usize,
+    nside_f: f64,
+    tt: f64,
+    ntt: usize,
+    tp: f64,
+    t_eq: f64,
+    z: f64,
+    is_eq: bool,
+    z_term: f64,
+) -> usize {
+    let (face, ix, iy);
+    if is_eq {
+        let jp = (t_eq - z_term).floor() as usize;
+        let jm = (t_eq + z_term).floor() as usize;
+        let (ifp, ifm) = (jp / nside, jm / nside);
+        face = if ifp == ifm {
+            ifp % 4 + 4
+        } else if ifp < ifm {
+            ifp % 4
+        } else {
+            ifm % 4 + 8
+        };
+        ix = jm % nside;
+        iy = nside - jp % nside - 1;
+    } else {
+        let jp = ((tp * z_term).floor() as usize).min(nside - 1);
+        let jm = (((1.0 - tp) * z_term).floor() as usize).min(nside - 1);
+        let _ = (tt, nside_f);
+        if z >= 0.0 {
+            face = ntt;
+            ix = nside - jm - 1;
+            iy = nside - jp - 1;
+        } else {
+            face = ntt + 8;
+            ix = jp;
+            iy = jm;
+        }
+    }
+    let ipf = spread_bits(ix) | (spread_bits(iy) << 1);
+    ipf + face * face_stride
+}
+
+#[pyfunction]
+#[allow(clippy::type_complexity)]
+pub fn area_remap_rs<'py>(
+    py: Python<'py>,
+    nside: usize,
+    order: usize,
+    rows: usize,
+    cols: usize,
+    samples: usize,
+) -> PyResult<(
+    Bound<'py, PyArray1<f64>>,
+    Bound<'py, PyArray1<i32>>,
+    Bound<'py, PyArray1<i32>>,
+    Bound<'py, PyArray1<f64>>,
+)> {
+    let npix = nside
+        .checked_mul(nside)
+        .and_then(|v| v.checked_mul(12))
+        .filter(|&v| i32::try_from(v).is_ok());
+    let n_targets = rows
+        .checked_mul(cols)
+        .filter(|&v| v > 0 && i32::try_from(v).is_ok());
+    let samples_sq = samples.checked_mul(samples).filter(|&v| v > 0);
+    if nside == 0
+        || order > 15
+        || u32::try_from(order)
+            .ok()
+            .and_then(|v| 1_usize.checked_shl(v))
+            != Some(nside)
+        || npix.is_none()
+        || n_targets.is_none()
+        || samples_sq.is_none()
+    {
+        return Err(PyValueError::new_err("invalid area_remap inputs"));
+    }
+    let npix = npix.unwrap();
+    let n_targets = n_targets.unwrap();
+    let samples_sq = samples_sq.unwrap();
+    let face_stride = nside * nside;
+    let nside_f = nside as f64;
+
+    let result: Result<(Vec<f64>, Vec<i32>, Vec<i32>, Vec<f64>), &'static str> = py.detach(move || {
+        let mut sine_edges = Vec::with_capacity(rows + 1);
+        for r in 0..=rows {
+            let lat = (PI / 2.0) - (r as f64) * (PI / rows as f64);
+            sine_edges.push(lat.sin());
+        }
+        let delta: Vec<f64> = (0..rows).map(|r| sine_edges[r] - sine_edges[r + 1]).collect();
+        let offsets: Vec<f64> = (0..samples)
+            .map(|s| (s as f64 + 0.5) / samples as f64)
+            .collect();
+        let dlon = 2.0 * PI / cols as f64;
+        // Precompute longitude-dependent HEALPix terms once per sub-column (cols * samples)
+        // instead of inside the 2D sample loop (#1546).
+        let lon_terms: Vec<(f64, usize, f64, f64)> = (0..cols)
+            .flat_map(|c| {
+                let cf = c as f64;
+                offsets.iter().map(move |&o| {
+                    let lon = -PI + (cf + o) * dlon;
+                    let tt = lon.rem_euclid(2.0 * PI) / (PI / 2.0);
+                    let ntt = (tt.floor() as usize).min(3);
+                    let tp = tt - ntt as f64;
+                    let t_eq = nside_f * (0.5 + tt);
+                    (tt, ntt, tp, t_eq)
+                })
+            })
+            .collect();
+
+        // Compute each latitude row's CSR rows in parallel, tallying unique pixels per target cell
+        // directly instead of sorting all samples^2 hits (#1546).
+        let row_chunks: Vec<(Vec<i32>, Vec<f64>, Vec<usize>)> = (0..rows)
+            .into_par_iter()
+            .map(|r| {
+                let sample_weight = delta[r] / (2.0 * cols as f64 * samples_sq as f64);
+                let z_terms: Vec<(f64, bool, f64)> = offsets
+                    .iter()
+                    .map(|&o| {
+                        let z = sine_edges[r] - delta[r] * o;
+                        let za = z.abs();
+                        if za <= 2.0 / 3.0 {
+                            (z, true, nside_f * z * 0.75)
+                        } else {
+                            (z, false, nside_f * (3.0 * (1.0 - za)).sqrt())
+                        }
+                    })
+                    .collect();
+                let mut counts: Vec<(usize, u32)> = Vec::with_capacity(16);
+                let mut r_indices = Vec::with_capacity(cols * 4);
+                let mut r_data = Vec::with_capacity(cols * 4);
+                let mut r_nnz = Vec::with_capacity(cols);
+                for c in 0..cols {
+                    let lon_slice = &lon_terms[c * samples..(c + 1) * samples];
+                    counts.clear();
+                    for &(z, is_eq, z_term) in &z_terms {
+                        for &(tt, ntt, tp, t_eq) in lon_slice {
+                            let pix = ang2pix_precomputed(
+                                nside, face_stride, nside_f, tt, ntt, tp, t_eq, z, is_eq, z_term,
+                            );
+                            if let Some(entry) = counts.iter_mut().find(|(p, _)| *p == pix) {
+                                entry.1 += 1;
+                            } else {
+                                counts.push((pix, 1));
+                            }
+                        }
+                    }
+                    counts.sort_unstable_by_key(|&(pix, _)| pix);
+                    for &(pix, cnt) in &counts {
+                        r_indices.push(pix as i32);
+                        r_data.push(cnt as f64 * sample_weight);
+                    }
+                    r_nnz.push(counts.len());
+                }
+                (r_indices, r_data, r_nnz)
+            })
+            .collect();
+
+        let total_nnz: usize = row_chunks.iter().map(|(idx, _, _)| idx.len()).sum();
+        if i32::try_from(total_nnz).is_err() {
+            return Err("area_remap CSR exceeds i32 index capacity");
+        }
+        let mut indptr = Vec::with_capacity(n_targets + 1);
+        let mut indices = Vec::with_capacity(total_nnz);
+        let mut data = Vec::with_capacity(total_nnz);
+        let mut shares = vec![0.0_f64; npix];
+        indptr.push(0_i32);
+        let mut cursor = 0_i32;
+        for (r_indices, r_data, r_nnz) in row_chunks {
+            for (&col, &val) in r_indices.iter().zip(r_data.iter()) {
+                shares[col as usize] += val;
+            }
+            indices.extend_from_slice(&r_indices);
+            data.extend_from_slice(&r_data);
+            for nnz in r_nnz {
+                cursor += nnz as i32;
+                indptr.push(cursor);
+            }
+        }
+        if shares.iter().any(|&s| s == 0.0) {
+            return Err("Increase overlap sampling so every HEALPix cell is covered");
+        }
+        let npix_f = npix as f64;
+        for (val, &col) in data.iter_mut().zip(indices.iter()) {
+            *val /= shares[col as usize] * npix_f;
+        }
+        let mut target_fraction = Vec::with_capacity(n_targets);
+        let denom = 2.0 * cols as f64;
+        for &d in &delta {
+            let frac = d / denom;
+            target_fraction.extend(std::iter::repeat_n(frac, cols));
+        }
+        Ok((data, indices, indptr, target_fraction))
+    });
+
+    let (data, indices, indptr, target_fraction) =
+        result.map_err(PyValueError::new_err)?;
+    Ok((
+        PyArray1::from_vec(py, data),
+        PyArray1::from_vec(py, indices),
+        PyArray1::from_vec(py, indptr),
+        PyArray1::from_vec(py, target_fraction),
+    ))
 }
 
 #[pyfunction]

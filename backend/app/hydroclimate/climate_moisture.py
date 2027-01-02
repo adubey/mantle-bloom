@@ -168,8 +168,8 @@ class SeasonalMoistureResult:
 
 
 @lru_cache(maxsize=16)
-def build_moisture_geometry(
-    wind_nside: int, target_shape: tuple[int, int], planet_radius_m: float = 6371000.0,
+def _build_moisture_geometry_cached(
+    wind_nside: int, target_shape: tuple[int, int], planet_radius_m: float,
 ) -> MoistureGridGeometry:
     """Build static geometry once per resolution, including 16×16 overlap samples."""
     # Keep the moisture solve at nside 32 for every wind resolution. At nside
@@ -188,6 +188,18 @@ def build_moisture_geometry(
     return MoistureGridGeometry(
         fine, coarse, target_shape, transport, ring, latitudes, groups, mass_map, target_areas,
     )
+
+
+def build_moisture_geometry(
+    wind_nside: int, target_shape: tuple[int, int], planet_radius_m: float = 6371000.0,
+) -> MoistureGridGeometry:
+    """Normalize default/keyword arguments so callers share one cache entry (#1546)."""
+    rows, cols = target_shape
+    return _build_moisture_geometry_cached(int(wind_nside), (int(rows), int(cols)), float(planet_radius_m))
+
+
+build_moisture_geometry.cache_info = _build_moisture_geometry_cached.cache_info
+build_moisture_geometry.cache_clear = _build_moisture_geometry_cached.cache_clear
 
 
 def _validate_surface(surface: MoistureSurface, geometry: MoistureGridGeometry) -> None:

@@ -1,42 +1,35 @@
 """Conservative flux transfers for the RFC 0022 HEALPix moisture solve."""
 
+from functools import lru_cache
+
 import numpy as np
-from scipy.sparse import coo_matrix, vstack
+from scipy.sparse import csr_matrix
+
+from .._native import require_rust
+
+_rust_remap = require_rust("area_remap_rs")
 
 
-def area_remap(hp, shape, samples=16):
-    """Approximate overlaps by equal-area sampling, then close source columns."""
-    rows, cols = shape
-    sine_edges = np.sin(np.linspace(np.pi / 2, -np.pi / 2, rows + 1))
-    delta = sine_edges[:-1] - sine_edges[1:]
-    target_fraction = np.repeat(delta / (2 * cols), cols)
-    offsets = (np.arange(samples) + 0.5) / samples
-    slabs = []
-    for start in range(0, rows, 16):
-        end = min(start + 16, rows)
-        slabs.append(overlap_slab(hp, cols, sine_edges[start:end], delta[start:end], offsets))
-    overlaps = vstack(slabs, format="csr")
-    shares = np.asarray(overlaps.sum(axis=0)).ravel()
-    if np.any(shares == 0.0):
-        raise ValueError("Increase overlap sampling so every HEALPix cell is covered")
-    overlaps.data /= shares[overlaps.indices] * hp.npix
+@lru_cache(maxsize=16)
+def _area_remap_cached(nside: int, order: int, rows: int, cols: int, samples: int):
+    data, indices, indptr, target_fraction = _rust_remap.area_remap_rs(
+        nside, order, rows, cols, samples,
+    )
+    overlaps = csr_matrix((data, indices, indptr), shape=(rows * cols, 12 * nside * nside))
+    overlaps.has_sorted_indices = True
+    overlaps.has_canonical_format = True
+    for array in (overlaps.data, overlaps.indices, overlaps.indptr, target_fraction):
+        array.flags.writeable = False
     return overlaps, target_fraction
 
 
-def overlap_slab(hp, width, sine_top, delta, offsets):
-    rows = len(delta)
-    targets = np.arange(rows * width)
-    longitude_subpoints = -np.pi + (np.arange(width)[:, None] + offsets) * (2 * np.pi / width)
-    latitude_subpoints = np.arcsin(sine_top[:, None] - delta[:, None] * offsets)
-    samples = len(offsets)
-    # Use a Cartesian product within each slab. Small slabs bound the temporary
-    # coordinate arrays while each output row keeps all of its samples.
-    lat = np.broadcast_to(latitude_subpoints[:, None, :, None], (rows, width, samples, samples))
-    lon = np.broadcast_to(longitude_subpoints[None, :, None, :], lat.shape)
-    source = hp.ang2pix(lon.ravel(), lat.ravel())
-    weights = np.repeat(delta / (2 * width * samples**2), width * samples**2)
-    return coo_matrix((weights, (np.repeat(targets, samples**2), source)),
-                      shape=(len(targets), hp.npix)).tocsr()
+def area_remap(hp, shape, samples=16):
+    """Approximate overlaps by equal-area sampling, then close source columns.
+
+    Pure spherical geometry depending only on `(nside, order, rows, cols, samples)`,
+    cached across callers and planet radii (#1546)."""
+    rows, cols = shape
+    return _area_remap_cached(int(hp.nside), int(hp.order), int(rows), int(cols), int(samples))
 
 
 def prolong(rain, beta):
