@@ -1,0 +1,746 @@
+{
+  "model": "bb74b352",
+  "years": 3200,
+  "matched": {
+    "model_km2": 3891392,
+    "rgi_km2": 482825,
+    "excess_km2": 3408567,
+    "model_km2_initially_ice_free": 3005032
+  },
+  "unassigned_model_km2": 92594,
+  "regions": {
+    "1": {
+      "model_km2": 289360,
+      "rgi_km2": 86707,
+      "excess_km2": 202653,
+      "model_km2_initially_ice_free": 250338
+    },
+    "2": {
+      "model_km2": 146047,
+      "rgi_km2": 14522,
+      "excess_km2": 131525,
+      "model_km2_initially_ice_free": 146047
+    },
+    "3": {
+      "model_km2": 454513,
+      "rgi_km2": 105370,
+      "excess_km2": 349143,
+      "model_km2_initially_ice_free": 130713
+    },
+    "4": {
+      "model_km2": 339770,
+      "rgi_km2": 40538,
+      "excess_km2": 299232,
+      "model_km2_initially_ice_free": 339770
+    },
+    "6": {
+      "model_km2": 33070,
+      "rgi_km2": 11060,
+      "excess_km2": 22010,
+      "model_km2_initially_ice_free": 33070
+    },
+    "7": {
+      "model_km2": 78960,
+      "rgi_km2": 33958,
+      "excess_km2": 45002,
+      "model_km2_initially_ice_free": 78960
+    },
+    "8": {
+      "model_km2": 123675,
+      "rgi_km2": 2948,
+      "excess_km2": 120727,
+      "model_km2_initially_ice_free": 123675
+    },
+    "9": {
+      "model_km2": 111163,
+      "rgi_km2": 51595,
+      "excess_km2": 59568,
+      "model_km2_initially_ice_free": 111163
+    },
+    "10": {
+      "model_km2": 366906,
+      "rgi_km2": 2642,
+      "excess_km2": 364264,
+      "model_km2_initially_ice_free": 366906
+    },
+    "11": {
+      "model_km2": 0,
+      "rgi_km2": 2124,
+      "excess_km2": -2124,
+      "model_km2_initially_ice_free": 0
+    },
+    "12": {
+      "model_km2": 0,
+      "rgi_km2": 1406,
+      "excess_km2": -1406,
+      "model_km2_initially_ice_free": 0
+    },
+    "13": {
+      "model_km2": 1363901,
+      "rgi_km2": 50343,
+      "excess_km2": 1313558,
+      "model_km2_initially_ice_free": 883572
+    },
+    "14": {
+      "model_km2": 194572,
+      "rgi_km2": 33074,
+      "excess_km2": 161498,
+      "model_km2_initially_ice_free": 194572
+    },
+    "15": {
+      "model_km2": 311891,
+      "rgi_km2": 16050,
+      "excess_km2": 295841,
+      "model_km2_initially_ice_free": 311891
+    },
+    "16": {
+      "model_km2": 2939,
+      "rgi_km2": 1928,
+      "excess_km2": 1011,
+      "model_km2_initially_ice_free": 357
+    },
+    "17": {
+      "model_km2": 74625,
+      "rgi_km2": 27674,
+      "excess_km2": 46951,
+      "model_km2_initially_ice_free": 33997
+    },
+    "18": {
+      "model_km2": 0,
+      "rgi_km2": 886,
+      "excess_km2": -886,
+      "model_km2_initially_ice_free": 0
+    }
+  },
+  "subregions": {
+    "01-01": {
+      "region": "North Alaska",
+      "model_km2": 196163,
+      "rgi_km2": 364,
+      "excess_km2": 195799,
+      "model_km2_initially_ice_free": 196163
+    },
+    "01-02": {
+      "region": "Alaska Range (Wrangell/Kilbuck)",
+      "model_km2": 22131,
+      "rgi_km2": 16284,
+      "excess_km2": 5847,
+      "model_km2_initially_ice_free": 20053
+    },
+    "01-03": {
+      "region": "Alaska Peninsula (Aleutians)",
+      "model_km2": 0,
+      "rgi_km2": 1912,
+      "excess_km2": -1912,
+      "model_km2_initially_ice_free": 0
+    },
+    "01-04": {
+      "region": "West Chugach Mountains (Talkeetna)",
+      "model_km2": 9003,
+      "rgi_km2": 12005,
+      "excess_km2": -3002,
+      "model_km2_initially_ice_free": 9003
+    },
+    "01-05": {
+      "region": "Saint Elias Mountains",
+      "model_km2": 47075,
+      "rgi_km2": 33178,
+      "excess_km2": 13897,
+      "model_km2_initially_ice_free": 10131
+    },
+    "01-06": {
+      "region": "North Coast Ranges",
+      "model_km2": 0,
+      "rgi_km2": 22964,
+      "excess_km2": -22964,
+      "model_km2_initially_ice_free": 0
+    },
+    "02-01": {
+      "region": "Mackenzie and Selwyn Mountains",
+      "model_km2": 0,
+      "rgi_km2": 657,
+      "excess_km2": -657,
+      "model_km2_initially_ice_free": 0
+    },
+    "02-02": {
+      "region": "South Coast Ranges",
+      "model_km2": 0,
+      "rgi_km2": 8806,
+      "excess_km2": -8806,
+      "model_km2_initially_ice_free": 0
+    },
+    "02-03": {
+      "region": "North Rocky Mountains",
+      "model_km2": 0,
+      "rgi_km2": 4386,
+      "excess_km2": -4386,
+      "model_km2_initially_ice_free": 0
+    },
+    "02-04": {
+      "region": "Cascade Range and Sierra Nevada",
+      "model_km2": 0,
+      "rgi_km2": 529,
+      "excess_km2": -529,
+      "model_km2_initially_ice_free": 0
+    },
+    "02-05": {
+      "region": "South Rocky Mountains",
+      "model_km2": 0,
+      "rgi_km2": 144,
+      "excess_km2": -144,
+      "model_km2_initially_ice_free": 0
+    },
+    "03-01": {
+      "region": "North Ellesmere Island",
+      "model_km2": 84739,
+      "rgi_km2": 27690,
+      "excess_km2": 57049,
+      "model_km2_initially_ice_free": 3479
+    },
+    "03-02": {
+      "region": "Axel Heiberg and Meighen Is",
+      "model_km2": 54073,
+      "rgi_km2": 11852,
+      "excess_km2": 42221,
+      "model_km2_initially_ice_free": 4097
+    },
+    "03-03": {
+      "region": "North Central Ellesmere Island",
+      "model_km2": 72584,
+      "rgi_km2": 21336,
+      "excess_km2": 51248,
+      "model_km2_initially_ice_free": 0
+    },
+    "03-04": {
+      "region": "South Central Ellesmere Island",
+      "model_km2": 43711,
+      "rgi_km2": 19322,
+      "excess_km2": 24389,
+      "model_km2_initially_ice_free": 0
+    },
+    "03-05": {
+      "region": "South Ellesmere Island (Northwest Devon)",
+      "model_km2": 70803,
+      "rgi_km2": 10042,
+      "excess_km2": 60761,
+      "model_km2_initially_ice_free": 27222
+    },
+    "03-06": {
+      "region": "Devon Island",
+      "model_km2": 46236,
+      "rgi_km2": 15000,
+      "excess_km2": 31236,
+      "model_km2_initially_ice_free": 13548
+    },
+    "03-07": {
+      "region": "Melville Island",
+      "model_km2": 9107,
+      "rgi_km2": 128,
+      "excess_km2": 8979,
+      "model_km2_initially_ice_free": 9107
+    },
+    "04-01": {
+      "region": "Bylot Island",
+      "model_km2": 14788,
+      "rgi_km2": 4883,
+      "excess_km2": 9905,
+      "model_km2_initially_ice_free": 14788
+    },
+    "04-02": {
+      "region": "West Baffin Island",
+      "model_km2": 115419,
+      "rgi_km2": 3767,
+      "excess_km2": 111652,
+      "model_km2_initially_ice_free": 115419
+    },
+    "04-03": {
+      "region": "North Baffin Island",
+      "model_km2": 89192,
+      "rgi_km2": 497,
+      "excess_km2": 88695,
+      "model_km2_initially_ice_free": 89192
+    },
+    "04-04": {
+      "region": "Northeast Baffin Island",
+      "model_km2": 47209,
+      "rgi_km2": 8195,
+      "excess_km2": 39014,
+      "model_km2_initially_ice_free": 47209
+    },
+    "04-05": {
+      "region": "East Central Baffin Island",
+      "model_km2": 25835,
+      "rgi_km2": 9431,
+      "excess_km2": 16404,
+      "model_km2_initially_ice_free": 25835
+    },
+    "04-06": {
+      "region": "South East Baffin Island",
+      "model_km2": 27365,
+      "rgi_km2": 7603,
+      "excess_km2": 19762,
+      "model_km2_initially_ice_free": 27365
+    },
+    "04-07": {
+      "region": "Cumberland Sound",
+      "model_km2": 13756,
+      "rgi_km2": 5907,
+      "excess_km2": 7849,
+      "model_km2_initially_ice_free": 13756
+    },
+    "04-08": {
+      "region": "Frobisher Bay",
+      "model_km2": 0,
+      "rgi_km2": 235,
+      "excess_km2": -235,
+      "model_km2_initially_ice_free": 0
+    },
+    "04-09": {
+      "region": "Labrador",
+      "model_km2": 0,
+      "rgi_km2": 20,
+      "excess_km2": -20,
+      "model_km2_initially_ice_free": 0
+    },
+    "06-01": {
+      "region": "Iceland",
+      "model_km2": 33070,
+      "rgi_km2": 11060,
+      "excess_km2": 22010,
+      "model_km2_initially_ice_free": 33070
+    },
+    "07-01": {
+      "region": "Svalbard",
+      "model_km2": 78960,
+      "rgi_km2": 33841,
+      "excess_km2": 45119,
+      "model_km2_initially_ice_free": 78960
+    },
+    "07-02": {
+      "region": "Jan Mayen",
+      "model_km2": 0,
+      "rgi_km2": 117,
+      "excess_km2": -117,
+      "model_km2_initially_ice_free": 0
+    },
+    "08-01": {
+      "region": "North Scandinavia",
+      "model_km2": 123675,
+      "rgi_km2": 1430,
+      "excess_km2": 122245,
+      "model_km2_initially_ice_free": 123675
+    },
+    "08-02": {
+      "region": "Southwest Scandinavia",
+      "model_km2": 0,
+      "rgi_km2": 1216,
+      "excess_km2": -1216,
+      "model_km2_initially_ice_free": 0
+    },
+    "08-03": {
+      "region": "Southeast Scandinavia",
+      "model_km2": 0,
+      "rgi_km2": 302,
+      "excess_km2": -302,
+      "model_km2_initially_ice_free": 0
+    },
+    "09-01": {
+      "region": "Franz Josef Land",
+      "model_km2": 8446,
+      "rgi_km2": 12762,
+      "excess_km2": -4316,
+      "model_km2_initially_ice_free": 8446
+    },
+    "09-02": {
+      "region": "Novaya Zemlya",
+      "model_km2": 70410,
+      "rgi_km2": 22132,
+      "excess_km2": 48278,
+      "model_km2_initially_ice_free": 70410
+    },
+    "09-03": {
+      "region": "Severnaya Zemlya",
+      "model_km2": 32306,
+      "rgi_km2": 16701,
+      "excess_km2": 15605,
+      "model_km2_initially_ice_free": 32306
+    },
+    "10-01": {
+      "region": "Ural Mountains",
+      "model_km2": 0,
+      "rgi_km2": 15,
+      "excess_km2": -15,
+      "model_km2_initially_ice_free": 0
+    },
+    "10-02": {
+      "region": "Central Siberia",
+      "model_km2": 160840,
+      "rgi_km2": 64,
+      "excess_km2": 160776,
+      "model_km2_initially_ice_free": 160840
+    },
+    "10-03": {
+      "region": "Cherskiy/Suntar Khayata Ranges",
+      "model_km2": 39064,
+      "rgi_km2": 271,
+      "excess_km2": 38793,
+      "model_km2_initially_ice_free": 39064
+    },
+    "10-04": {
+      "region": "Altay and Sayan",
+      "model_km2": 0,
+      "rgi_km2": 1247,
+      "excess_km2": -1247,
+      "model_km2_initially_ice_free": 0
+    },
+    "10-05": {
+      "region": "Northeast Russia",
+      "model_km2": 55684,
+      "rgi_km2": 1041,
+      "excess_km2": 54643,
+      "model_km2_initially_ice_free": 55684
+    },
+    "10-06": {
+      "region": "East Chukotka",
+      "model_km2": 13319,
+      "rgi_km2": 4,
+      "excess_km2": 13315,
+      "model_km2_initially_ice_free": 13319
+    },
+    "10-07": {
+      "region": "Japan",
+      "model_km2": 0,
+      "rgi_km2": 0,
+      "excess_km2": 0,
+      "model_km2_initially_ice_free": 0
+    },
+    "11-01": {
+      "region": "Alps",
+      "model_km2": 0,
+      "rgi_km2": 2120,
+      "excess_km2": -2120,
+      "model_km2_initially_ice_free": 0
+    },
+    "11-02": {
+      "region": "Southeast Europe",
+      "model_km2": 0,
+      "rgi_km2": 4,
+      "excess_km2": -4,
+      "model_km2_initially_ice_free": 0
+    },
+    "12-01": {
+      "region": "Caucasus and Middle East",
+      "model_km2": 0,
+      "rgi_km2": 1381,
+      "excess_km2": -1381,
+      "model_km2_initially_ice_free": 0
+    },
+    "12-02": {
+      "region": "Middle East",
+      "model_km2": 0,
+      "rgi_km2": 25,
+      "excess_km2": -25,
+      "model_km2_initially_ice_free": 0
+    },
+    "13-01": {
+      "region": "Hissar Alay",
+      "model_km2": 0,
+      "rgi_km2": 1954,
+      "excess_km2": -1954,
+      "model_km2_initially_ice_free": 0
+    },
+    "13-02": {
+      "region": "Pamir (Safed Khirs / West Tarim)",
+      "model_km2": 0,
+      "rgi_km2": 10465,
+      "excess_km2": -10465,
+      "model_km2_initially_ice_free": 0
+    },
+    "13-03": {
+      "region": "West Tien Shan",
+      "model_km2": 0,
+      "rgi_km2": 9299,
+      "excess_km2": -9299,
+      "model_km2_initially_ice_free": 0
+    },
+    "13-04": {
+      "region": "East Tien Shan (Dzhungaria)",
+      "model_km2": 0,
+      "rgi_km2": 3083,
+      "excess_km2": -3083,
+      "model_km2_initially_ice_free": 0
+    },
+    "13-05": {
+      "region": "West Kun Lun",
+      "model_km2": 111903,
+      "rgi_km2": 8086,
+      "excess_km2": 103817,
+      "model_km2_initially_ice_free": 111903
+    },
+    "13-06": {
+      "region": "East Kun Lun (Altyn Tagh)",
+      "model_km2": 161219,
+      "rgi_km2": 3212,
+      "excess_km2": 158007,
+      "model_km2_initially_ice_free": 161219
+    },
+    "13-07": {
+      "region": "Qilian Shan",
+      "model_km2": 0,
+      "rgi_km2": 1666,
+      "excess_km2": -1666,
+      "model_km2_initially_ice_free": 0
+    },
+    "13-08": {
+      "region": "Inner Tibet",
+      "model_km2": 909669,
+      "rgi_km2": 8221,
+      "excess_km2": 901448,
+      "model_km2_initially_ice_free": 445466
+    },
+    "13-09": {
+      "region": "Southeast Tibet",
+      "model_km2": 180800,
+      "rgi_km2": 4357,
+      "excess_km2": 176443,
+      "model_km2_initially_ice_free": 164674
+    },
+    "14-01": {
+      "region": "Hindu Kush",
+      "model_km2": 0,
+      "rgi_km2": 3049,
+      "excess_km2": -3049,
+      "model_km2_initially_ice_free": 0
+    },
+    "14-02": {
+      "region": "Karakoram",
+      "model_km2": 71365,
+      "rgi_km2": 21675,
+      "excess_km2": 49690,
+      "model_km2_initially_ice_free": 71365
+    },
+    "14-03": {
+      "region": "West Himalaya",
+      "model_km2": 123207,
+      "rgi_km2": 8350,
+      "excess_km2": 114857,
+      "model_km2_initially_ice_free": 123207
+    },
+    "15-01": {
+      "region": "Central Himalaya",
+      "model_km2": 52119,
+      "rgi_km2": 6494,
+      "excess_km2": 45625,
+      "model_km2_initially_ice_free": 52119
+    },
+    "15-02": {
+      "region": "East Himalaya",
+      "model_km2": 106309,
+      "rgi_km2": 5454,
+      "excess_km2": 100855,
+      "model_km2_initially_ice_free": 106309
+    },
+    "15-03": {
+      "region": "Hengduan Shan",
+      "model_km2": 153091,
+      "rgi_km2": 4102,
+      "excess_km2": 148989,
+      "model_km2_initially_ice_free": 153091
+    },
+    "16-01": {
+      "region": "Low-latitude Andes",
+      "model_km2": 2939,
+      "rgi_km2": 1920,
+      "excess_km2": 1019,
+      "model_km2_initially_ice_free": 357
+    },
+    "16-02": {
+      "region": "Mexico",
+      "model_km2": 0,
+      "rgi_km2": 2,
+      "excess_km2": -2,
+      "model_km2_initially_ice_free": 0
+    },
+    "16-03": {
+      "region": "East Africa",
+      "model_km2": 0,
+      "rgi_km2": 4,
+      "excess_km2": -4,
+      "model_km2_initially_ice_free": 0
+    },
+    "16-04": {
+      "region": "New Guinea",
+      "model_km2": 0,
+      "rgi_km2": 2,
+      "excess_km2": -2,
+      "model_km2_initially_ice_free": 0
+    },
+    "17-01": {
+      "region": "Patagonia",
+      "model_km2": 0,
+      "rgi_km2": 24040,
+      "excess_km2": -24040,
+      "model_km2_initially_ice_free": 0
+    },
+    "17-02": {
+      "region": "Central Andes",
+      "model_km2": 74625,
+      "rgi_km2": 3634,
+      "excess_km2": 70991,
+      "model_km2_initially_ice_free": 33997
+    },
+    "18-01": {
+      "region": "New Zealand",
+      "model_km2": 0,
+      "rgi_km2": 886,
+      "excess_km2": -886,
+      "model_km2_initially_ice_free": 0
+    }
+  },
+  "climate": {
+    "High Asia": {
+      "terrestrial_match_km2": 1870364,
+      "model_mm_yr": 2309.547,
+      "reference_mm_yr": 501.631,
+      "model_bed_mean_C": -11.271,
+      "reference_mean_C": -2.83,
+      "model_bed_peak_C": 9.872,
+      "reference_warmest_month_C": 7.917,
+      "model_ice_peak_C": 1.762,
+      "ice_thickness_m": 1413.531,
+      "pct_no_surface_melt": 47.456,
+      "initially_dry": {
+        "matched_km2": 1369653,
+        "snow_mm_we_yr": 1419.056,
+        "melt_capacity_mm_we_yr": 3969.691,
+        "pct_snow_above_capacity": 14.412
+      }
+    },
+    "Inner Tibet": {
+      "terrestrial_match_km2": 909669,
+      "model_mm_yr": 2320.798,
+      "reference_mm_yr": 377.686,
+      "model_bed_mean_C": -12.556,
+      "reference_mean_C": -3.693,
+      "model_bed_peak_C": 8.529,
+      "reference_warmest_month_C": 7.342,
+      "model_ice_peak_C": -3.52,
+      "ice_thickness_m": 2046.202,
+      "pct_no_surface_melt": 85.492,
+      "initially_dry": {
+        "matched_km2": 428800,
+        "snow_mm_we_yr": 1649.866,
+        "melt_capacity_mm_we_yr": 2875.996,
+        "pct_snow_above_capacity": 21.049
+      }
+    },
+    "SE Tibet": {
+      "terrestrial_match_km2": 180800,
+      "model_mm_yr": 2798.104,
+      "reference_mm_yr": 701.825,
+      "model_bed_mean_C": -9.942,
+      "reference_mean_C": -1.389,
+      "model_bed_peak_C": 8.413,
+      "reference_warmest_month_C": 8.624,
+      "model_ice_peak_C": 2.069,
+      "ice_thickness_m": 1164.083,
+      "pct_no_surface_melt": 40.092,
+      "initially_dry": {
+        "matched_km2": 164674,
+        "snow_mm_we_yr": 1630.441,
+        "melt_capacity_mm_we_yr": 3740.396,
+        "pct_snow_above_capacity": 17.083
+      }
+    },
+    "C Arctic": {
+      "terrestrial_match_km2": 563670,
+      "model_mm_yr": 628.768,
+      "reference_mm_yr": 232.002,
+      "model_bed_mean_C": -14.38,
+      "reference_mean_C": -16.359,
+      "model_bed_peak_C": -0.023,
+      "reference_warmest_month_C": 4.373,
+      "model_ice_peak_C": -5.607,
+      "ice_thickness_m": 934.376,
+      "pct_no_surface_melt": 92.347,
+      "initially_dry": {
+        "matched_km2": 369491,
+        "snow_mm_we_yr": 418.981,
+        "melt_capacity_mm_we_yr": 349.871,
+        "pct_snow_above_capacity": 61.433
+      }
+    },
+    "North Alaska": {
+      "terrestrial_match_km2": 193387,
+      "model_mm_yr": 665.323,
+      "reference_mm_yr": 294.125,
+      "model_bed_mean_C": -12.314,
+      "reference_mean_C": -9.095,
+      "model_bed_peak_C": 2.607,
+      "reference_warmest_month_C": 10.881,
+      "model_ice_peak_C": -2.46,
+      "ice_thickness_m": 910.675,
+      "pct_no_surface_melt": 84.015,
+      "initially_dry": {
+        "matched_km2": 193387,
+        "snow_mm_we_yr": 567.655,
+        "melt_capacity_mm_we_yr": 596.567,
+        "pct_snow_above_capacity": 39.047
+      }
+    },
+    "Central Siberia": {
+      "terrestrial_match_km2": 159529,
+      "model_mm_yr": 319.84,
+      "reference_mm_yr": 350.011,
+      "model_bed_mean_C": -14.588,
+      "reference_mean_C": -13.848,
+      "model_bed_peak_C": 0.518,
+      "reference_warmest_month_C": 7.585,
+      "model_ice_peak_C": -4.255,
+      "ice_thickness_m": 879.987,
+      "pct_no_surface_melt": 92.431,
+      "initially_dry": {
+        "matched_km2": 159413,
+        "snow_mm_we_yr": 313.91,
+        "melt_capacity_mm_we_yr": 135.254,
+        "pct_snow_above_capacity": 84.112
+      }
+    },
+    "N Scandinavia": {
+      "terrestrial_match_km2": 119198,
+      "model_mm_yr": 581.823,
+      "reference_mm_yr": 761.835,
+      "model_bed_mean_C": -11.297,
+      "reference_mean_C": -0.37,
+      "model_bed_peak_C": 2.813,
+      "reference_warmest_month_C": 11.885,
+      "model_ice_peak_C": -1.532,
+      "ice_thickness_m": 757.977,
+      "pct_no_surface_melt": 75.368,
+      "initially_dry": {
+        "matched_km2": 117226,
+        "snow_mm_we_yr": 501.918,
+        "melt_capacity_mm_we_yr": 601.69,
+        "pct_snow_above_capacity": 57.079
+      }
+    },
+    "Outside": {
+      "terrestrial_match_km2": 3684349,
+      "model_mm_yr": 1597.222,
+      "reference_mm_yr": 430.778,
+      "model_bed_mean_C": -12.126,
+      "reference_mean_C": -6.997,
+      "model_bed_peak_C": 5.683,
+      "reference_warmest_month_C": 7.436,
+      "model_ice_peak_C": -0.782,
+      "ice_thickness_m": 1129.102,
+      "pct_no_surface_melt": 63.775,
+      "initially_dry": {
+        "matched_km2": 2900832,
+        "snow_mm_we_yr": 965.229,
+        "melt_capacity_mm_we_yr": 2148.496,
+        "pct_snow_above_capacity": 40.698
+      }
+    }
+  }
+}
