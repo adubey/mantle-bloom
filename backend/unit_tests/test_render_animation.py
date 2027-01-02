@@ -15,7 +15,7 @@ import av
 import numpy as np
 import pytest
 
-from app import compute_threads, render_image
+from app import animation_render, compute_threads, mp4_encoder
 from app.world import step_world
 
 from .render_fixtures import stepped_world
@@ -32,13 +32,13 @@ def test_parallel_animation_matches_sequential_deterministically(view):
     w_par = copy.deepcopy(w_seq)
 
     seq_msgs = list(
-        render_image.stream_animation_mp4(
+        animation_render.stream_animation_mp4(
             w_seq, "behrmann", view, 180, 100, None, 500_000.0, 1, 4,
             parallel_render=False,
         )
     )
     par_msgs = list(
-        render_image.stream_animation_mp4(
+        animation_render.stream_animation_mp4(
             w_par, "behrmann", view, 180, 100, None, 500_000.0, 1, 4,
             parallel_render=True,
         )
@@ -80,7 +80,7 @@ def test_parallel_animation_stop_event_and_previews_leak_zero_threads():
         previews.append((png_bytes, elapsed_years))
 
     msgs = list(
-        render_image.stream_animation_mp4(
+        animation_render.stream_animation_mp4(
             w, "globe", "combined", 160, 90, None, 250_000.0, 3, 5,
             step_fn=_step,
             stop_event=stop_event,
@@ -107,7 +107,7 @@ def test_parallel_animation_stop_event_and_previews_leak_zero_threads():
 def test_mid_batch_failure_keeps_mp4_frame(monkeypatch, limit, reported):
     # Bounded rendering reports frames immediately. The pipeline can still
     # have the second frame pending when the third step fails.
-    monkeypatch.setattr(render_image.compute_threads, "LIMIT", limit)
+    monkeypatch.setattr(animation_render.compute_threads, "LIMIT", limit)
     w = stepped_world(seed=15, steps=1, mutate=True)
     step_calls = 0
 
@@ -119,7 +119,7 @@ def test_mid_batch_failure_keeps_mp4_frame(monkeypatch, limit, reported):
         step_world(world, years)
 
     msgs = list(
-        render_image.stream_animation_mp4(
+        animation_render.stream_animation_mp4(
             w, "behrmann", "combined", 160, 90, None, 250_000.0, 2, 4,
             step_fn=_step_then_fail,
             parallel_render=True,
@@ -143,7 +143,7 @@ def test_parallel_animation_keeps_stream_ages_monotonic_and_never_clobbers_previ
     now = [0.0]
 
     def _fast_clock():
-        now[0] += render_image.ANIMATION_HEARTBEAT_INTERVAL_S + 1.0
+        now[0] += animation_render.ANIMATION_HEARTBEAT_INTERVAL_S + 1.0
         return now[0]
 
     monkeypatch.setattr("app.world._monotonic", _fast_clock)
@@ -152,7 +152,7 @@ def test_parallel_animation_keeps_stream_ages_monotonic_and_never_clobbers_previ
     def _on_preview(_png, elapsed_years, _stats, _rate):
         events.append(("preview", float(elapsed_years)))
 
-    for msg in render_image.stream_animation_mp4(
+    for msg in animation_render.stream_animation_mp4(
         w, "behrmann", "combined", 120, 68, None, 250_000.0, 3, 5,
         on_preview=_on_preview,
         parallel_render=True,
@@ -171,7 +171,7 @@ def test_parallel_animation_keeps_stream_ages_monotonic_and_never_clobbers_previ
 @pytest.mark.usefixtures("concurrent_compute")
 def test_late_preview_cannot_follow_a_newer_heartbeat(monkeypatch):
     world = stepped_world(seed=21, steps=1, mutate=True)
-    monkeypatch.setattr(render_image.HeartbeatClock, "due", lambda self: True)
+    monkeypatch.setattr(animation_render.HeartbeatClock, "due", lambda self: True)
     # Queue the real snapshot and callback until the second heartbeat. A
     # simulation step on a shared CI runner can take seconds (#1409).
     pending = []
@@ -180,7 +180,7 @@ def test_late_preview_cannot_follow_a_newer_heartbeat(monkeypatch):
         pending.append(partial(fn, *args))
         return Future()
 
-    class DeferredPreview(render_image._ParallelRustPreviewRenderer):
+    class DeferredPreview(animation_render._ParallelRustPreviewRenderer):
         def __init__(self, *args):
             super().__init__(*args)
             self._pool.submit = defer
@@ -188,10 +188,10 @@ def test_late_preview_cannot_follow_a_newer_heartbeat(monkeypatch):
     def advance_age(world, years):
         world.elapsed_years += years
 
-    monkeypatch.setattr(render_image, "_ParallelRustPreviewRenderer", DeferredPreview)
+    monkeypatch.setattr(animation_render, "_ParallelRustPreviewRenderer", DeferredPreview)
     previews = []
     heartbeats = []
-    for msg in render_image.stream_animation_mp4(
+    for msg in animation_render.stream_animation_mp4(
         world, "behrmann", "combined", 120, 68, None, 250_000.0, 2, 2,
         step_fn=advance_age, parallel_render=True, on_preview=lambda *args: previews.append(args[1]),
     ):
@@ -210,7 +210,7 @@ def test_video_pixels_do_not_depend_on_compute_budget(monkeypatch):
     sequences = []
     for limit in (None, 1, 4):
         monkeypatch.setattr(compute_threads, "LIMIT", limit)
-        encoder = render_image.Mp4FrameEncoder(256, 144)
+        encoder = mp4_encoder.Mp4FrameEncoder(256, 144)
         try:
             for offset in range(5):
                 encoder.add_rgb(np.roll(pattern, offset, axis=1))

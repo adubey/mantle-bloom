@@ -2141,12 +2141,11 @@ def test_animate_forwards_heartbeats_while_a_frame_batch_runs_slowly(client, mon
     # GitHub issue #611: the client's idle watchdog aborts the stream after minutes
     # without bytes. A slow step batch must surface as imageless heartbeat lines --
     # no checkpoint, no render -- that reset that timer without disturbing the run.
-    from app import render_image
 
     now = [0.0]
 
     def _fast_clock():
-        now[0] += render_image.ANIMATION_HEARTBEAT_INTERVAL_S + 1.0
+        now[0] += main.animation_render.ANIMATION_HEARTBEAT_INTERVAL_S + 1.0
         return now[0]
 
     monkeypatch.setattr("app.world._monotonic", _fast_clock)
@@ -2492,7 +2491,7 @@ def test_animate_reconnect_mid_run_and_stop_delivers_video(client, monkeypatch):
         yield ("progress", 2, 10, b"png-frame-2", 200.0)
         yield ("done", b"\x00\x00\x00\x18ftypisom", False)
 
-    monkeypatch.setattr(main.render_image, "stream_animation_mp4", fake_stream)
+    monkeypatch.setattr(main.animation_render, "stream_animation_mp4", fake_stream)
     try:
         chunk_count = _post_streaming_then_disconnect(
             f"/worlds/{wid}/animate",
@@ -2571,7 +2570,7 @@ def test_controls_queued_during_animation_apply_after_current_frame(client, monk
         yield ("progress", 2, 2, b"png-2", 100_000.0)
         yield ("done", b"\x00\x00\x00\x18ftypisom", False)
 
-    monkeypatch.setattr(main.render_image, "stream_animation_mp4", fake_stream)
+    monkeypatch.setattr(main.animation_render, "stream_animation_mp4", fake_stream)
     try:
         chunk_count = _post_streaming_then_disconnect(
             f"/worlds/{wid}/animate",
@@ -3260,7 +3259,7 @@ def test_an_animation_that_fails_keeps_the_frames_it_finished(client, store, sav
         world.elapsed_years += 500.0  # a step that fails halfway
         raise RuntimeError("encoder died")
 
-    monkeypatch.setattr(main.render_image, "stream_animation_mp4", frames)
+    monkeypatch.setattr(main.animation_render, "stream_animation_mp4", frames)
     lines = client.post("/world/animate", json={"step_years": 1_000.0, "num_frames": 3}).text.splitlines()
 
     assert json.loads(lines[-1])["type"] == "error"

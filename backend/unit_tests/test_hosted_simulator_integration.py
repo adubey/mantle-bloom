@@ -144,7 +144,7 @@ def test_done_line_commits_partial_animation_batch_before_disconnect(tmp_path, m
         world.elapsed_years = 100
         yield ("done", b"video", True)
 
-    monkeypatch.setattr(main.render_image, "stream_animation_mp4", encode)
+    monkeypatch.setattr(main.animation_render, "stream_animation_mp4", encode)
     response = main.animate(session.world_id, main.AnimateRequest(
         projection="eckert4", view="plates", width=64, height=64, num_frames=2, step_years=100, steps_per_frame=2,
     ))
