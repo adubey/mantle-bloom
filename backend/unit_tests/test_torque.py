@@ -1986,6 +1986,8 @@ def test_jam_transmits_motion_only_across_its_own_plate_pair():
         diagnostics = {}
         rates = torque.solve_plates_quasistatic(world, diagnostics=diagnostics)
         assert diagnostics["solver_converged"]
+        assert diagnostics["basal_dissipation_w"] >= 0.0
+        assert abs(diagnostics["power_balance_residual_w"]) <= 1e-6 * max(1.0, abs(diagnostics["driving_power_w"]))
         return rates[a.plate_id]
 
     still = solve(rest, rest)
@@ -1993,3 +1995,56 @@ def test_jam_transmits_motion_only_across_its_own_plate_pair():
     assert driven[2] > still[2]
     np.testing.assert_allclose(solve(rest, spin), still, atol=1e-20)
     np.testing.assert_allclose(solve(spin, spin), driven, atol=1e-20)
+
+
+def test_basal_dissipation_stats_matches_analytical_drag_heating():
+    from unittest.mock import patch
+
+    pts = np.array([[1.0, 0.0, 0.0]])
+    plate = SimpleNamespace(
+        all_points_and_elevation=lambda: (pts, np.zeros(1)),
+        planet_radius_m=lithosphere.PLANET_RADIUS_M,
+    )
+    area = np.array([1.0e11])
+    speed_m_s = 0.05 / torque.SECONDS_PER_YEAR  # 5 cm/yr
+    omega = np.array([0.0, 0.0, speed_m_s * torque.SECONDS_PER_YEAR / lithosphere.PLANET_RADIUS_M])
+    with patch.object(torque.mantle, "world_flow_at", return_value=np.zeros((1, 3))):
+        stats = torque._basal_dissipation_stats(plate, SimpleNamespace(), omega, area)
+    expected_flux = (torque.ASTHENOSPHERE_VISCOSITY_PA_S / torque.SHEAR_ZONE_THICKNESS_M) * speed_m_s**2
+    np.testing.assert_allclose(stats["mean_basal_flux_w_m2"], expected_flux, rtol=1e-12)
+    np.testing.assert_allclose(stats["peak_basal_flux_w_m2"], expected_flux, rtol=1e-12)
+    np.testing.assert_allclose(stats["basal_dissipation_w"], expected_flux * area[0], rtol=1e-12)
+
+
+def test_solve_power_audit_closes_torque_work_identity():
+    plates = [SimpleNamespace(plate_id=1), SimpleNamespace(plate_id=2)]
+    omega_flat = np.array([1.0e-8, -2.0e-8, 0.5e-8, -1.0e-8, 1.5e-8, 0.2e-8])
+    driving_terms_by_id = {
+        1: {
+            "slab_pull_nm": np.array([1.0e24, 0.0, 0.0]),
+            "ridge_push_nm": np.array([2.0e24, -1.0e24, 0.0]),
+            "basal_flow_nm": np.array([0.5e24, 0.5e24, 0.2e24]),
+        },
+        2: {
+            "slab_pull_nm": np.array([0.0, 3.0e24, 0.0]),
+            "ridge_push_nm": np.array([-1.0e24, 0.0, 0.4e24]),
+            "basal_flow_nm": np.array([0.1e24, -0.2e24, 0.3e24]),
+        },
+    }
+    driving = np.concatenate([
+        sum(driving_terms_by_id[p.plate_id].values()) for p in plates
+    ])
+    drag = np.diag([1e32, 2e32, 3e32, 1.5e32, 2.5e32, 3.5e32])
+    contact_torque = np.array([[1e12], [0.0], [0.0], [-1e12], [0.0], [0.0]])
+    contact_force = np.array([1e12])
+    residual = drag @ omega_flat - driving - contact_torque @ contact_force
+
+    audit = torque._solve_power_audit(
+        plates, omega_flat, driving, driving_terms_by_id, drag, contact_torque, contact_force, residual
+    )
+    np.testing.assert_allclose(
+        audit["slab_pull_power_w"] + audit["ridge_push_power_w"] + audit["basal_flow_power_w"],
+        audit["driving_power_w"],
+        rtol=1e-12,
+    )
+    assert audit["power_balance_residual_w"] == pytest.approx(0.0, abs=1e-6 * max(1.0, abs(audit["driving_power_w"])))

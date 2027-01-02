@@ -1617,6 +1617,63 @@ def capture_solve_inputs(plate, inputs: BoundaryForceInputs, subducting: np.ndar
     }
 
 
+def _basal_dissipation_stats(plate, world, omega: np.ndarray, area: np.ndarray) -> dict[str, float]:
+    """Instantaneous basal viscous dissipation (W and W/m^2) for one plate using the
+    exact same mantle snapshot and drag coefficient as `basal_drag_coefficients` (#1515)."""
+    own_points, _ = plate.all_points_and_elevation()
+    total_area = float(area.sum())
+    if len(own_points) == 0 or total_area <= 0.0:
+        return {"basal_dissipation_w": 0.0, "mean_basal_flux_w_m2": 0.0, "peak_basal_flux_w_m2": 0.0}
+    radius_m = float(getattr(plate, "planet_radius_m", lithosphere.PLANET_RADIUS_M))
+    plate_v = np.cross(omega, own_points) * (radius_m / SECONDS_PER_YEAR)
+    mantle_v = mantle.world_flow_at(world, own_points) * (radius_m / SECONDS_PER_YEAR)
+    slip_sq = np.sum((plate_v - mantle_v) ** 2, axis=1)
+    flux_w_m2 = (ASTHENOSPHERE_VISCOSITY_PA_S / SHEAR_ZONE_THICKNESS_M) * slip_sq
+    total_w = float(flux_w_m2 @ area)
+    return {
+        "basal_dissipation_w": total_w,
+        "mean_basal_flux_w_m2": total_w / total_area,
+        "peak_basal_flux_w_m2": float(flux_w_m2.max()),
+    }
+
+
+def _solve_power_audit(
+    plates: list,
+    omega_flat: np.ndarray,
+    driving: np.ndarray,
+    driving_terms_by_id: dict[int, dict[str, np.ndarray]],
+    drag: np.ndarray,
+    contact_torque: np.ndarray,
+    contact_force: np.ndarray,
+    residual: np.ndarray,
+) -> dict[str, float]:
+    """Global mechanical work/power balance in W (`tau · omega / s`) for the solve (#1515)."""
+    omega_s = omega_flat / SECONDS_PER_YEAR
+    omegas = omega_s.reshape(len(plates), 3)
+    slab_w = 0.0
+    ridge_w = 0.0
+    basal_flow_w = 0.0
+    for plate, w_vec in zip(plates, omegas, strict=True):
+        terms = driving_terms_by_id[plate.plate_id]
+        slab_w += float(terms["slab_pull_nm"] @ w_vec)
+        ridge_w += float(terms["ridge_push_nm"] @ w_vec)
+        basal_flow_w += float(terms["basal_flow_nm"] @ w_vec)
+    driving_w = float(driving @ omega_s)
+    resistance_w = float((drag @ omega_flat) @ omega_s)
+    blocked_contact_w = float((contact_torque @ contact_force) @ omega_s)
+    residual_w = float(residual @ omega_s)
+    return {
+        "driving_power_w": driving_w,
+        "slab_pull_power_w": slab_w,
+        "ridge_push_power_w": ridge_w,
+        "basal_flow_power_w": basal_flow_w,
+        "resistance_power_w": resistance_w,
+        "blocked_contact_power_w": blocked_contact_w,
+        "residual_power_w": residual_w,
+        "power_balance_residual_w": resistance_w - driving_w - blocked_contact_w - residual_w,
+    }
+
+
 def _ensure_temporary_flow_snapshot(world) -> bool:
     """Cache `slab_flow_snapshot` for an un-stepped solve so multi-plate solves build the kernel once."""
     if not getattr(world, "slab_flow_enabled", False) or getattr(world, "slab_flow_snapshot", None) is not None:
@@ -1809,11 +1866,19 @@ def _solve_plates_quasistatic_impl(
         speeds_cm_per_yr = np.linalg.norm(omega_flat.reshape(count, 3), axis=1) * (planet.radius_km(world) * 1000.0) * 100.0
         yielded = contact_force_at_capacity(contact_force, contact_capacity) & (contact_rate > 1e-12)
         plate_rates = []
+        total_basal_dissipation_w = 0.0
+        peak_basal_flux_w_m2 = 0.0
         for plate, speed in zip(plates, speeds_cm_per_yr, strict=True):
             area = plate.accounting_areas_m2(spacing_rad)
             hc = plate.collect("crustal_thickness_m")
             hm = plate.collect("mantle_lithosphere_thickness_m")
             total_area = float(area.sum())
+            plate_idx = index_by_id[plate.plate_id]
+            basal_stats = _basal_dissipation_stats(
+                plate, world, omega_flat[3 * plate_idx : 3 * plate_idx + 3], area
+            )
+            total_basal_dissipation_w += basal_stats["basal_dissipation_w"]
+            peak_basal_flux_w_m2 = max(peak_basal_flux_w_m2, basal_stats["peak_basal_flux_w_m2"])
             plate_rates.append(
                 {
                     "plate_id": plate.plate_id,
@@ -1836,16 +1901,13 @@ def _solve_plates_quasistatic_impl(
                     "mean_hm_km": float(np.sum(hm * area) / total_area / 1_000.0),
                     "max_hm_km": float(hm.max(initial=0.0) / 1_000.0),
                     **boundary_inputs_by_id[plate.plate_id],
+                    **basal_stats,
                     "driving_torque_components_nm": {
                         name: float(np.linalg.norm(value))
                         for name, value in driving_terms_by_id[plate.plate_id].items()
                     },
                     "resistance_torque_nm": float(
-                        np.linalg.norm(
-                            (drag @ omega_flat)[
-                                3 * index_by_id[plate.plate_id] : 3 * index_by_id[plate.plate_id] + 3
-                            ]
-                        )
+                        np.linalg.norm((drag @ omega_flat)[3 * plate_idx : 3 * plate_idx + 3])
                     ),
                 }
             )
@@ -1862,6 +1924,16 @@ def _solve_plates_quasistatic_impl(
                 contact_pairs, contact_force, contact_capacity, contact_rate, yielded, strict=True
             )
         ]
+        power_audit = _solve_power_audit(
+            plates,
+            omega_flat,
+            driving,
+            driving_terms_by_id,
+            drag,
+            contact_torque,
+            contact_force,
+            residual,
+        )
         diagnostics.update(
             {
                 "plates": count,
@@ -1875,6 +1947,9 @@ def _solve_plates_quasistatic_impl(
                 "residual_torque_norm_nm": float(np.linalg.norm(residual)),
                 "max_plate_rate_cm_per_yr": float(speeds_cm_per_yr.max()) if len(speeds_cm_per_yr) else 0.0,
                 "median_plate_rate_cm_per_yr": float(np.median(speeds_cm_per_yr)) if len(speeds_cm_per_yr) else 0.0,
+                "basal_dissipation_w": total_basal_dissipation_w,
+                "peak_basal_flux_w_m2": peak_basal_flux_w_m2,
+                **power_audit,
                 "plate_rates_cm_per_yr": plate_rates,
                 "blocked_contact_responses": contact_rows,
             }
