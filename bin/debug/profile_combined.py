@@ -22,7 +22,7 @@ import time
 from pathlib import Path
 import uvicorn
 from fastapi.responses import HTMLResponse, FileResponse
-from app import main, persistence, render_image, trace, client_frames
+from app import main, mp4_encoder, persistence, render_image, trace, client_frames
 import profile_phases
 
 save, dest, frames, steps, sampled = sys.argv[1:]
@@ -81,7 +81,7 @@ log(
 del raw
 n = 0
 
-orig = render_image._run_cancellable_step
+orig = mp4_encoder._run_cancellable_step
 
 
 def measure_step(w, step_fn, years, stop):
@@ -137,7 +137,7 @@ def capture(r=None):
 
 
 trace.recording = capture
-render_image._run_cancellable_step = measure_step
+mp4_encoder._run_cancellable_step = measure_step
 
 
 def time_call(cls, name):
@@ -173,7 +173,7 @@ for obj, names in [
         ],
     ),
     (render_image, ["_classify_biome_grid"]),
-    (render_image.Mp4FrameEncoder, ["add_rgb", "flush", "close"]),
+    (mp4_encoder.Mp4FrameEncoder, ["add_rgb", "flush", "close"]),
     (client_frames.ClientFrameExchange, ["submit", "wait"]),
 ]:
     for name in names:

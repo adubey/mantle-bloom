@@ -152,8 +152,13 @@ For Rust-supported map views, `main.render` asks `render_image.MapRenderer` to p
 `RenderSnapshot` while holding the session lock, then renders that snapshot after releasing the
 lock. The Python fallback still renders under the lock because its current drawing functions
 read live `World` state. `render_image.render_png` uses the same interface for direct callers.
+Server-rendered MP4 animation lives in `animation_render.py`, sharing `mp4_encoder.py` (in-memory
+`Mp4FrameEncoder` and cancellable stepping) with `client_animation.py`, so `render_image.py` stays
+free of PyAV and stepping dependencies and `client_animation.py` stays off the renderer import graph.
 `main._step_progress` selects a live `world_stepper.WorldStepper` or a replay adapter; the route
-observes its progress messages and owns NDJSON serialization and session completion.
+observes its progress messages and owns NDJSON serialization and session completion. Live control
+schemas, validation, transactional rollback, and derived planetary diagnostics live in
+`world_controls.py`, keeping FastAPI routes in `main.py` focused on HTTP wiring and session locking.
 
 Time-stepping:
   POST /worlds/{world_id}/step  { years }

@@ -31,10 +31,10 @@ import list_affected_tests as selector  # noqa: E402
 # module -> the app modules that may import it directly
 APP_IMPORTERS = {
     "render_image": {
-        "_render_rust", "client_animation", "globe_mesh", "main", "map_layer_data", "map_overlays",
+        "_render_rust", "animation_render", "globe_mesh", "main", "map_layer_data", "map_overlays",
         "surface_parity_renders",
     },
-    "_render_rust": {"main", "render_image"},
+    "_render_rust": {"animation_render", "main", "render_image"},
 }
 # What may reach render_image only through other modules, on top of its direct importers.
 RENDER_REACHERS = {"render_image", "desktop"}

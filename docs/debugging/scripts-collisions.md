@@ -29,6 +29,14 @@ and [the earlier sketch runs](../../analysis/issue1191/pangaea.md#reproduce).
 
 ## Contacts and collisions
 
+### ETOPO Earth v3
+
+[`etopo_trenches.py`](../../bin/debug/etopo_trenches.py) extracts shared subduction
+segments from the Merdith reconstruction with pyGPlates. In the project environment,
+[`build_etopo_v3.py`](../../bin/debug/build_etopo_v3.py) checks both input hashes,
+seeds the v2 Earth, reloads it and checks the slab ledger and force solve before
+publishing a new file. See the [commands and version record](../../analysis/issue1317/README.md#reproduce).
+
 ### `probe_craton_contacts.py`
 
 The measurement gate of [RFC 0008](../../rfc/0008-craton-collision-jamming.md) (#395): craton

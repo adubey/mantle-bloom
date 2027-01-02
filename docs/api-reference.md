@@ -517,6 +517,14 @@ The Pangaea preset (`"premade_world_id": "pangaea"`) still requires a decodable
 [200 Ma reconstruction](simulation-model/making-and-tuning.md#pangaea-at-200-ma).
 Changing the preview image has no effect on this preset.
 
+For `premade_world_id: "earth"`, the server checks for
+[`earth-etopo-v3.bloom`](../analysis/issue1317/README.md) in the standard local
+saves directory, then `earth-etopo-v2.bloom`. A nonempty `MANTLE_BLOOM_EARTH_SAVE`
+replaces both lookup paths. If no file exists, Earth uses the built-in generation
+path. A file that exists but fails to load returns a stream error. Loading a
+prepared Earth keeps its seed and resolution and honours the requested glacier
+march setting.
+
 `paint` (the "Human-made" tab, #1161) is optional -- `{"image_base64": "<a PNG, JPEG or
 WebP>", "cratons": true}`, a painted map: blue water, any other color land, brown land
 mountains. When present every node is land exactly where the painting is, and plates are laid

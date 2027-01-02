@@ -21,16 +21,16 @@ import time
 from collections import deque
 from typing import Callable
 
-from . import render_image
+from . import mp4_encoder
 from .client_frames import ClientFrameExchange
 from .client_frames import FrameUploadError as FrameUploadError
-from .world import HeartbeatClock, World
+from .world import HeartbeatClock, World, step_world
 
 # Unrendered snapshots allowed at once. A tab that isn't attached stalls the run after this many.
 MAX_PENDING_CLIENT_FRAMES = 3
 
 
-def _drain_uploads(exchange: ClientFrameExchange, encoder: render_image.Mp4FrameEncoder, num_frames: int):
+def _drain_uploads(exchange: ClientFrameExchange, encoder: mp4_encoder.Mp4FrameEncoder, num_frames: int):
     """Encode every in-order uploaded frame, yielding a `progress` message for each."""
     while (ready := exchange.take_ready()) is not None:
         frame, rgb, elapsed = ready
@@ -45,7 +45,7 @@ def stream_client_rendered_animation(
     step_years: float,
     steps_per_frame: int,
     num_frames: int,
-    step_fn=render_image.step_world,
+    step_fn=step_world,
     stop_event: threading.Event | None = None,
     on_step_timing: Callable[[float], None] | None = None,
     on_frame_boundary: Callable[[int, float], None] | None = None,
@@ -62,7 +62,7 @@ def stream_client_rendered_animation(
     `("done", mp4_bytes, stopped_early, error)`. Stop ends the run with the frames encoded so
     far; snapshots whose uploads hadn't arrived are dropped, and `world` stays at a whole-step
     state."""
-    encoder = render_image.Mp4FrameEncoder(exchange.width, exchange.height)
+    encoder = mp4_encoder.Mp4FrameEncoder(exchange.width, exchange.height)
     clock = HeartbeatClock()
     step_durations: deque[float] = deque(maxlen=10)
     stopped_early = False
@@ -89,7 +89,7 @@ def stream_client_rendered_animation(
                         break
                     for _ in range(steps_per_frame):
                         t0 = time.monotonic()
-                        if not render_image._run_cancellable_step(world, step_fn, step_years, stop_event):
+                        if not mp4_encoder._run_cancellable_step(world, step_fn, step_years, stop_event):
                             stopped_early = True
                             break
                         step_durations.append(time.monotonic() - t0)

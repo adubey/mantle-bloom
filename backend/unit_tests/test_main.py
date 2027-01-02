@@ -253,6 +253,26 @@ def test_client_fixture_discards_state_left_by_an_earlier_test(client):
     assert client.get("/world/stats").status_code == 404
 
 
+def test_premade_earth_prefers_v3_and_respects_explicit_path(monkeypatch, tmp_path):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.delenv("MANTLE_BLOOM_EARTH_SAVE", raising=False)
+    saves = tmp_path / "Documents" / "Mantle-Bloom Saves"
+    saves.mkdir(parents=True)
+    assert main._find_etopo_earth_save() is None
+    for version in (2, 3):
+        path = saves / f"earth-etopo-v{version}.bloom"
+        path.touch()
+        assert main._find_etopo_earth_save() == path
+        first = next(main._stream_etopo_earth(None, None, path))
+        assert json.loads(first)["phase"] == f"Loading ETOPO Earth v{version}"
+
+    monkeypatch.setenv("MANTLE_BLOOM_EARTH_SAVE", "~/other.bloom")
+    assert main._find_etopo_earth_save() is None
+    override = tmp_path / "other.bloom"
+    override.touch()
+    assert main._find_etopo_earth_save() == override
+
+
 def test_generate_forwards_cratons_first_choice(client, monkeypatch):
     captured = {}
 
@@ -2141,12 +2161,11 @@ def test_animate_forwards_heartbeats_while_a_frame_batch_runs_slowly(client, mon
     # GitHub issue #611: the client's idle watchdog aborts the stream after minutes
     # without bytes. A slow step batch must surface as imageless heartbeat lines --
     # no checkpoint, no render -- that reset that timer without disturbing the run.
-    from app import render_image
 
     now = [0.0]
 
     def _fast_clock():
-        now[0] += render_image.ANIMATION_HEARTBEAT_INTERVAL_S + 1.0
+        now[0] += main.animation_render.ANIMATION_HEARTBEAT_INTERVAL_S + 1.0
         return now[0]
 
     monkeypatch.setattr("app.world._monotonic", _fast_clock)
@@ -2492,7 +2511,7 @@ def test_animate_reconnect_mid_run_and_stop_delivers_video(client, monkeypatch):
         yield ("progress", 2, 10, b"png-frame-2", 200.0)
         yield ("done", b"\x00\x00\x00\x18ftypisom", False)
 
-    monkeypatch.setattr(main.render_image, "stream_animation_mp4", fake_stream)
+    monkeypatch.setattr(main.animation_render, "stream_animation_mp4", fake_stream)
     try:
         chunk_count = _post_streaming_then_disconnect(
             f"/worlds/{wid}/animate",
@@ -2571,7 +2590,7 @@ def test_controls_queued_during_animation_apply_after_current_frame(client, monk
         yield ("progress", 2, 2, b"png-2", 100_000.0)
         yield ("done", b"\x00\x00\x00\x18ftypisom", False)
 
-    monkeypatch.setattr(main.render_image, "stream_animation_mp4", fake_stream)
+    monkeypatch.setattr(main.animation_render, "stream_animation_mp4", fake_stream)
     try:
         chunk_count = _post_streaming_then_disconnect(
             f"/worlds/{wid}/animate",
@@ -3260,7 +3279,7 @@ def test_an_animation_that_fails_keeps_the_frames_it_finished(client, store, sav
         world.elapsed_years += 500.0  # a step that fails halfway
         raise RuntimeError("encoder died")
 
-    monkeypatch.setattr(main.render_image, "stream_animation_mp4", frames)
+    monkeypatch.setattr(main.animation_render, "stream_animation_mp4", frames)
     lines = client.post("/world/animate", json={"step_years": 1_000.0, "num_frames": 3}).text.splitlines()
 
     assert json.loads(lines[-1])["type"] == "error"
@@ -4596,7 +4615,7 @@ def test_failed_solve_after_a_mixed_geometry_edit_restores_the_plates(monkeypatc
     # A gravity edit rewrites plates and caches before the climate solve (#1291, #1287).
     from types import SimpleNamespace
 
-    from app.hydroclimate import climate
+    from app.hydroclimate import climate, eustasy
     from app.world import generate_world
 
     world = generate_world(
@@ -4627,7 +4646,7 @@ def test_failed_solve_after_a_mixed_geometry_edit_restores_the_plates(monkeypatc
         raise ValueError("rejected after geometry")
 
     with monkeypatch.context() as patched:
-        patched.setattr(main.eustasy, "set_sea_level_via_water_budget", reject)
+        patched.setattr(eustasy, "set_sea_level_via_water_budget", reject)
         with pytest.raises(main.HTTPException, match="rejected after geometry"):
             main._apply_controls_locked(SimpleNamespace(), world, req, {})
     assert (world.surface_gravity_m_s2, world.atmosphere_pressure_bar) == (before[2], 1.01325)

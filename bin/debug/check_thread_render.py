@@ -19,7 +19,7 @@ import av
 import numpy as np
 from PIL import Image
 
-from app import persistence, render_image
+from app import mp4_encoder, persistence, render_image
 
 
 def main():
@@ -30,7 +30,7 @@ def main():
         world = persistence.load_world_file(f)
     source = hashlib.sha256()
     decoded = hashlib.sha256()
-    encoder = render_image.Mp4FrameEncoder(640, 360)
+    encoder = mp4_encoder.Mp4FrameEncoder(640, 360)
     angles = (0, 0.03, 0.06, 0.09, 0.12)
     try:
         for angle in angles:

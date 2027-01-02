@@ -3304,7 +3304,9 @@ export default function App() {
                   ))}
                 </div>
                 <div style={{ fontSize: 11, color: "#999", marginTop: 6 }}>
-                  "ETOPO v2 Earth" loads the local save when available, otherwise it uses the built-in Earth data.
+                  "ETOPO Earth" loads the local ETOPO Earth v3 save with slabs. If it is
+                  missing, the simulator looks for v2, then builds Earth from coastlines
+                  and mountain ranges.
                   {" "}Pangaea starts 200 million years ago with coastlines, plates, trenches and rifts from{" "}
                   <a href="https://zenodo.org/records/13635864" target="_blank" rel="noreferrer">Merdith et al.</a>{" "}
                   (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>).
