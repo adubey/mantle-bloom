@@ -541,13 +541,22 @@ def _resample_polyline(pts: np.ndarray, n: int) -> np.ndarray:
 def _make_boundary_fault(
     world: FaultsHost, plate: Plate, world_pts: np.ndarray, kind: str,
     slip_rate: float, dip_deg: float, strike_sense: int, dip_dir_world: np.ndarray,
+    *,
+    local_phi_theta: tuple[np.ndarray, np.ndarray] | None = None,
+    dip_dir_local: np.ndarray | None = None,
+    radius_km: float | None = None,
 ) -> Fault:
     """One boundary-fault trace from an ordered world-space polyline. Geometry is stored in
     the plate's local frame (same as every other `Fault`); `lifespan_myr` is +inf and the
     trace is thrown away and rebuilt next step, so it is never aged or retired."""
-    local = geometry.to_local(plate.frame, geometry.normalize(world_pts))
-    phi, theta = geometry.xyz_to_latlon(local)
-    dip_dir_local = geometry.to_local(plate.frame, geometry.normalize(dip_dir_world))
+    if local_phi_theta is None:
+        world_norm = geometry.normalize(world_pts)
+        phi, theta = geometry.xyz_to_latlon(geometry.to_local(plate.frame, world_norm))
+    else:
+        world_norm = world_pts
+        phi, theta = local_phi_theta
+    if dip_dir_local is None:
+        dip_dir_local = geometry.to_local(plate.frame, geometry.normalize(dip_dir_world))
     fault = Fault(
         fault_id=world.next_fault_id,
         plate_id=plate.plate_id,
@@ -562,9 +571,9 @@ def _make_boundary_fault(
         birth_years=world.elapsed_years,
         birth_distance_from_boundary_km=0.0,
         boundary=True,
-        planet_radius_km=planet.radius_km(world),
+        planet_radius_km=planet.radius_km(world) if radius_km is None else radius_km,
     )
-    fault.world_polyline = geometry.to_world(plate.frame, geometry.local_xyz(phi, theta))
+    fault.world_polyline = world_norm
     world.next_fault_id += 1
     return fault
 
@@ -576,7 +585,8 @@ def _emit_boundary_fault_run(
     """Lay a fault family (a master trace on the boundary + a few sub-parallel strands
     stepped into the plate interior) along one classified boundary run."""
     radius_km = planet.radius_km(world)
-    if _polyline_length_km_world(run_pts, radius_km) < BOUNDARY_FAULT_MIN_SEGMENT_KM:
+    run_km = _polyline_length_km_world(run_pts, radius_km)
+    if run_km < BOUNDARY_FAULT_MIN_SEGMENT_KM:
         return
     kind = _BOUNDARY_REGIME_KIND[regime]
     dip_deg = _BOUNDARY_DIP_DEG[kind]
@@ -585,7 +595,7 @@ def _emit_boundary_fault_run(
     slip_rate = SLIP_RATE_MIN_M_PER_MYR + (SLIP_RATE_MAX_M_PER_MYR - SLIP_RATE_MIN_M_PER_MYR) * frac
     strand_off_rad = BOUNDARY_FAULT_STRAND_SPACING_KM / radius_km
 
-    n_chunks = max(1, int(round(_polyline_length_km_world(run_pts, radius_km) / BOUNDARY_FAULT_SEGMENT_KM)))
+    n_chunks = max(1, int(round(run_km / BOUNDARY_FAULT_SEGMENT_KM)))
     bounds = np.linspace(0, len(run_pts), n_chunks + 1).astype(int)
     for c in range(n_chunks):
         a, b = int(bounds[c]), int(bounds[c + 1])
@@ -601,15 +611,32 @@ def _emit_boundary_fault_run(
         # -- strands step off the boundary into the plate interior along it.
         inward, strands = _faults_rust.boundary_strands(master, centroid, BOUNDARY_FAULT_STRAND_COUNT, strand_off_rad)
         mid = len(master) // 2
+        m_len = len(master)
+        # Batch world -> local -> (phi, theta) across the master + all strands in one pass.
+        stacked = np.vstack((master, *strands))
+        stacked_norm = geometry.normalize(stacked)
+        phi_all, theta_all = geometry.xyz_to_latlon(geometry.to_local(plate.frame, stacked_norm))
+        dip_local_base = geometry.to_local(plate.frame, geometry.normalize(inward[mid]))
         world.boundary_faults.append(
-            _make_boundary_fault(world, plate, master, kind, slip_rate, dip_deg, 1, inward[mid])
+            _make_boundary_fault(
+                world, plate, stacked_norm[:m_len], kind, slip_rate, dip_deg, 1, inward[mid],
+                local_phi_theta=(phi_all[:m_len], theta_all[:m_len]),
+                dip_dir_local=dip_local_base, radius_km=radius_km,
+            )
         )
+        offset = m_len
         for k in range(BOUNDARY_FAULT_STRAND_COUNT):
-            strand = strands[k]
+            end = offset + len(strands[k])
             sense = 1 if k % 2 == 0 else -1
             world.boundary_faults.append(
-                _make_boundary_fault(world, plate, strand, kind, slip_rate, dip_deg, sense, sense * inward[mid])
+                _make_boundary_fault(
+                    world, plate, stacked_norm[offset:end], kind, slip_rate, dip_deg, sense, sense * inward[mid],
+                    local_phi_theta=(phi_all[offset:end], theta_all[offset:end]),
+                    dip_dir_local=dip_local_base if sense == 1 else -dip_local_base,
+                    radius_km=radius_km,
+                )
             )
+            offset = end
 
 
 def generate_boundary_faults(world: FaultsHost) -> None:
@@ -738,8 +765,16 @@ def update_faults(world: FaultsHost, years: float) -> None:
     # both walk `_all_faults(world)`.
     generate_boundary_faults(world)
 
+    active_by_plate: dict[int, list[Fault]] = {}
+    for fault in _all_faults(world):
+        if fault.active:
+            active_by_plate.setdefault(fault.plate_id, []).append(fault)
+
     for plate in world.plates:
-        cache: dict = {}
+        plate_active = active_by_plate.get(plate.plate_id)
+        if not plate_active:
+            continue
+        cache: dict = {"active_faults": plate_active, "fresh_boundary_traces": True}
         _apply_plate_fault_shear(world, plate, years_myr, cache)
         _apply_plate_fault_relief(world, plate, years_myr, cache)
 
@@ -861,34 +896,33 @@ def _plate_stress(world: FaultsHost, plate: Plate):
     # Position only -- `all_points_and_elevation()` also gathers elevation, which nothing
     # here reads (own_points/nb_pts only ever feed the KD-tree and its query output).
     own_points = plate._get_world_points()
-    if len(own_points) == 0:
+    n = len(own_points)
+    if n == 0:
         return None
     neighbours = plate.get_neighbours(world.plates)
     if not neighbours:
         return None
-    # NOT torque.gather_boundary_force_inputs' per-neighbour-cached-tree-plus-argmin pattern
-    # (tried here first -- see docs/profiling.md): that pattern wins when a fresh combined
-    # tree would otherwise be rebuilt on *many* calls a step (torque queries every plate's
-    # neighbours twice a step, ~200+ calls, so eliminating each one's fresh build dominates),
-    # but this function is only called once per plate a step (~19 calls at this profile's
-    # world size) -- there, looping a full `own_points` query per neighbour costs more in
-    # extra query time (each neighbour's tree gets its own full-size query instead of sharing
-    # one) than the single combined-tree build it would save. Measured directly: swapping to
-    # the per-neighbour pattern here dropped this function's own build cost to ~0 but grew its
-    # query cost ~8x (torque's own per-neighbour queries are the *same* cost shape, just
-    # amortized over far more calls) -- a net loss, reverted.
-    nb_pts = np.concatenate([p._get_world_points() for p in neighbours], axis=0)
-    if len(nb_pts) == 0:
+    # Query each neighbour's cached node KD-tree (Plate.get_node_kdtree) using per-point
+    # upper bounds tightened after each neighbour so distant points prune at the root without
+    # rebuilding a fresh combined-neighbour tree per plate every step.
+    nb_trees = [(nb, nb.get_node_kdtree()) for nb in neighbours]
+    nb_trees = [(nb, tree) for nb, tree in nb_trees if tree is not None]
+    if not nb_trees:
         return None
-    # Rebuilt from scratch every call: a fresh combined-neighbour point set each time, so
-    # nothing to cache across calls.
-    tree = SpatialIndex(nb_pts)
-    dist, idx = tree.query(own_points, workers=query_workers(len(own_points)))
-    nb_counts = np.fromiter((p.node_count() for p in neighbours), dtype=np.int64, count=len(neighbours))
-    nb_offsets = np.cumsum(nb_counts)
-    nb_omegas = np.asarray([p.omega for p in neighbours], dtype=float)
-    owner = np.searchsorted(nb_offsets, idx, side="right")
-    return own_points, dist, nb_omegas[owner], nb_pts[idx]
+    nb_omegas = np.asarray([nb.omega for nb, _ in nb_trees], dtype=float)
+    first_tree = nb_trees[0][1]
+    best_dist, first_idx = first_tree.query(own_points, workers=query_workers(n))
+    best_owner = np.zeros(n, dtype=np.int64)
+    best_pts = first_tree.data[first_idx].copy()
+    for owner_i, (_, tree) in enumerate(nb_trees[1:], start=1):
+        bounds = np.nextafter(best_dist, np.inf)
+        dist, idx = tree.query_bounded(own_points, bounds)
+        improved = dist < best_dist
+        if np.any(improved):
+            best_dist[improved] = dist[improved]
+            best_owner[improved] = owner_i
+            best_pts[improved] = tree.data[idx[improved]]
+    return own_points, best_dist, nb_omegas[best_owner], best_pts
 
 
 def _maybe_spawn_faults(world: FaultsHost, plate: Plate, total_nodes: int, years_myr: float) -> None:
@@ -1297,17 +1331,58 @@ def fault_influence(
 
 
 def _own_points_and_tree(plate: Plate, cache: dict | None) -> tuple[np.ndarray, SpatialIndex | None]:
-    """`plate.all_points_and_elevation()`'s points plus a `SpatialIndex` over them, memoized in
-    `cache` so `_apply_plate_fault_shear` and `_apply_plate_fault_relief` -- called back to
-    back on the same plate every step -- share one tree instead of each rebuilding its own
-    over identical points."""
+    """`plate`'s node positions plus its cached `SpatialIndex`, memoized in `cache`."""
     if cache is not None and "tree" in cache:
         return cache["own_points"], cache["tree"]
-    own_points = plate.all_points_and_elevation()[0]
-    tree = SpatialIndex(own_points) if len(own_points) else None
+    tree = plate.get_node_kdtree()
+    own_points = tree.data if tree is not None else plate.all_points_and_elevation()[0]
     if cache is not None:
         cache["own_points"], cache["tree"] = own_points, tree
     return own_points, tree
+
+
+def _cached_fault_trace(fault: Fault, plate: Plate, cache: dict | None) -> np.ndarray:
+    """World polyline for `fault`, reusing freshly generated boundary traces inside `update_faults`."""
+    if cache is not None and cache.get("fresh_boundary_traces") and fault.boundary and fault.world_polyline is not None:
+        return fault.world_polyline
+    return fault_world_points(fault, plate)
+
+
+def _batched_affected_nodes(
+    tree: SpatialIndex, traces: list[np.ndarray], reach_rad: float
+) -> tuple[np.ndarray, np.ndarray, list[tuple[int, int]]]:
+    """Run one batched CSR radius query across all fault trace points on a plate."""
+    spans: list[tuple[int, int]] = []
+    offset = 0
+    for fault_trace in traces:
+        end = offset + len(fault_trace)
+        spans.append((offset, end))
+        offset = end
+    if offset == 0:
+        empty = np.zeros(0, dtype=np.int64)
+        return np.zeros(1, dtype=np.int64), empty, spans
+    indptr, indices = tree.query_ball_point_csr(np.vstack(traces), reach_rad)
+    return indptr, indices, spans
+
+
+def _iter_affected_faults(
+    plate: Plate,
+    tree: SpatialIndex,
+    own_points: np.ndarray,
+    active: list[Fault],
+    reach_rad: float,
+    cache: dict | None,
+):
+    """Yield `(fault, trace, dip_dir_world, affected_idx, affected_pts)` via one batched CSR query."""
+    traces = [_cached_fault_trace(f, plate, cache) for f in active]
+    dip_dirs_world = geometry.to_world(plate.frame, np.stack([f.dip_dir_local for f in active]))
+    indptr, indices, spans = _batched_affected_nodes(tree, traces, reach_rad)
+    for fault, fault_trace, dip_dir_world, (start, end) in zip(active, traces, dip_dirs_world, spans, strict=True):
+        raw = indices[indptr[start] : indptr[end]]
+        if not len(raw):
+            continue
+        affected = np.unique(raw)
+        yield fault, fault_trace, dip_dir_world, affected, own_points[affected]
 
 
 def _place_extensive_headroom(
@@ -1575,10 +1650,14 @@ def _apply_plate_fault_shear(world: FaultsHost, plate: Plate, years_myr: float, 
     carry less: correct once you read it as "this is different material now" (the
     alternative -- a hand-picked field subset -- is exactly what once silently dropped
     is_volcano/volcano_active_years_remaining)."""
-    active = [
-        f for f in _all_faults(world)
-        if f.plate_id == plate.plate_id and f.active and f.kind == _KIND_STRIKE_SLIP
-    ]
+    plate_active = _cache.get("active_faults") if _cache is not None else None
+    if plate_active is None:
+        active = [
+            f for f in _all_faults(world)
+            if f.plate_id == plate.plate_id and f.active and f.kind == _KIND_STRIKE_SLIP
+        ]
+    else:
+        active = [f for f in plate_active if f.kind == _KIND_STRIKE_SLIP]
     if not active:
         return
     own_points, tree = _own_points_and_tree(plate, _cache)
@@ -1595,17 +1674,12 @@ def _apply_plate_fault_shear(world: FaultsHost, plate: Plate, years_myr: float, 
     source = np.full(len(own_points), -1, dtype=np.int64)
     moves: list[np.ndarray] = []
 
-    for fault in active:
-        trace = fault_world_points(fault, plate)
-        affected = np.unique(tree.query_ball_point_csr(trace, reach_rad)[1])
-        if not len(affected):
-            continue
-        pts = own_points[affected]
-
-        dip_dir_world = geometry.to_world(plate.frame, fault.dip_dir_local)
+    for fault, fault_trace, dip_dir_world, affected, pts in _iter_affected_faults(
+        plate, tree, own_points, active, reach_rad, _cache
+    ):
         slip_rad = (fault.slip_rate_m_per_myr * years_myr / 1000.0
                     / radius_km)
-        moved, upstream = _faults_rust.shear_backtrace(pts, trace, dip_dir_world, reach_rad, slip_rad, fault.strike_sense)
+        moved, upstream = _faults_rust.shear_backtrace(pts, fault_trace, dip_dir_world, reach_rad, slip_rad, fault.strike_sense)
         if not len(moved):
             continue
         _, source_idx = tree.query(upstream, workers=query_workers(len(upstream)))
@@ -1703,7 +1777,15 @@ class _BuoyantRelief:
 
 
 def _apply_plate_fault_relief(world: FaultsHost, plate: Plate, years_myr: float, _cache: dict | None = None) -> None:
-    active = [f for f in _all_faults(world) if f.plate_id == plate.plate_id and f.active]
+    plate_active = _cache.get("active_faults") if _cache is not None else None
+    if plate_active is None:
+        active = [
+            f for f in _all_faults(world)
+            if f.plate_id == plate.plate_id and f.active and f.kind != _KIND_REVERSE
+        ]
+    else:
+        # Reverse shortening is already placed by deform(); skip before gathering arrays or trees.
+        active = [f for f in plate_active if f.kind != _KIND_REVERSE]
     if not active:
         return
     own_points, tree = _own_points_and_tree(plate, _cache)
@@ -1712,6 +1794,9 @@ def _apply_plate_fault_relief(world: FaultsHost, plate: Plate, years_myr: float,
     rate_scale, reach_scale = _relief_mode_scales(world)
     radius_km = planet.radius_km(world)
     reach_rad = reach_scale * MAX_FAULT_REACH_KM / radius_km
+    gravity = float(getattr(plate, "surface_gravity_m_s2", lithosphere.GRAVITY_M_S2))
+    max_hc = lithosphere.max_crustal_thickness_m(gravity)
+    max_z = lithosphere.max_elevation_m(gravity)
 
     # Work in crustal thickness, on the fixed post-deform node layout. A fault may
     # redistribute a column, but cannot add a second shortening increment.
@@ -1728,33 +1813,26 @@ def _apply_plate_fault_relief(world: FaultsHost, plate: Plate, years_myr: float,
     material = plate.collect("continental_material_m")
     buoyant = _BuoyantRelief.of(plate, crust_type, areas)
     reason = np.zeros(len(own_points), dtype=float)
-    for fault in active:
-        if fault.kind == _KIND_REVERSE:
-            # Reverse shortening is already placed by deform(); skip its expensive geometry
-            # queries before building a trace or searching affected nodes.
-            continue
-        trace = fault_world_points(fault, plate)
-        affected = np.unique(tree.query_ball_point_csr(trace, reach_rad)[1])
-        if not len(affected):
-            continue
-        pts = own_points[affected]
+
+    for fault, fault_trace, dip_dir_world, affected, pts in _iter_affected_faults(
+        plate, tree, own_points, active, reach_rad, _cache
+    ):
         # Brute-force nearest-trace-point distance, not a cKDTree: a fault's own trace is
         # hard-capped at FAULT_NODES_MIN..FAULT_NODES_MAX (4..14) points (see _build_fault),
         # and this runs once per active fault per plate per step (100+ faults/plate is
         # ordinary) -- building a tree over a handful of points every time was pure
         # overhead, never a real algorithmic win. Identical result to
         # `cKDTree(trace).query(pts)`'s single nearest-neighbour distance.
-        d, _ = _faults_rust.nearest_trace(pts, trace)
+        d, _ = _faults_rust.nearest_trace(pts, fault_trace)
         slip_norm = float(np.clip(fault.slip_rate_m_per_myr / SLIP_RATE_REF_M_PER_MYR, 0.2, 3.0))
         fault_scale = BOUNDARY_FAULT_RELIEF_SCALE if fault.boundary else 1.0
-        dip_dir_world = geometry.to_world(plate.frame, fault.dip_dir_local)
         if fault.kind == _KIND_NORMAL:
             positive, negative, bend = -NORMAL_THROW_M_PER_MYR, NORMAL_SHOULDER_UPLIFT_M_PER_MYR, 1.0
         else:
             sign = 1.0 if fault.strike_sense >= 0 else -1.0
             positive, negative, bend = sign, -sign, STRIKE_SLIP_BEND_M_PER_MYR
         contrib = _faults_rust.relief_contrib(
-            pts, d, trace[len(trace) // 2], dip_dir_world,
+            pts, d, fault_trace[len(fault_trace) // 2], dip_dir_world,
             reach=reach_rad, slip_norm=slip_norm, years_myr=years_myr, rate_scale=rate_scale,
             fault_scale=fault_scale, positive=positive, negative=negative, bend=bend,
         )
@@ -1762,9 +1840,6 @@ def _apply_plate_fault_relief(world: FaultsHost, plate: Plate, years_myr: float,
         # Solve the requested isostatic thickness change, then match actual donor
         # supply and recipient headroom by crust type. Sequential updates share the
         # same arrays, so overlapping faults cannot spend a column twice.
-        gravity = float(getattr(plate, "surface_gravity_m_s2", lithosphere.GRAVITY_M_S2))
-        max_hc = lithosphere.max_crustal_thickness_m(gravity)
-        max_z = lithosphere.max_elevation_m(gravity)
         equilibrium = lithosphere.isostatic_elevation(
             hc[affected], hm[affected], rho[affected], max_elevation_m=max_z,
         )
@@ -1777,14 +1852,7 @@ def _apply_plate_fault_relief(world: FaultsHost, plate: Plate, years_myr: float,
         )
         if buoyant is not None:
             buoyant.follow(affected, before, hc[affected])
-        # A boundary *reverse* fault sits exactly on a collision / subduction front, where
-        # deform() already stamps the richer ELEV_CHANGE_COLLISION / _SUBDUCTION_ARC / _TRENCH
-        # code (which also carries the oceanic-vs-continental distinction) -- relabelling it
-        # "Fault: reverse" would only lose information. Boundary normal / strike-slip faults
-        # *do* stamp, since that is the new, useful story along rifts and transforms (the
-        # divergent band would otherwise just read "Divergent rift / ridge" everywhere).
-        if not (fault.boundary and fault.kind == _KIND_REVERSE):
-            reason[affected] = _KIND_REASON[fault.kind]
+        reason[affected] = _KIND_REASON[fault.kind]
 
     if buoyant is not None:
         _book_buoyant_clip(world, "fault_relief", buoyant.clipped_m3)
@@ -1840,16 +1908,15 @@ def _generate_earthquakes(world: FaultsHost, years_myr: float) -> None:
     by_id = plate_by_id(world)
 
     def build_quake(fault: Fault, rng: np.random.Generator) -> Earthquake | None:
-        if not fault.active or fault.slip_rate_m_per_myr * years_myr < MIN_STEP_SLIP_FOR_QUAKE_M:
-            return None
         plate = by_id.get(fault.plate_id)
         if plate is None:
             return None
         trace = fault.world_polyline
         if trace is None or len(trace) == 0:
             trace = fault_world_points(fault, plate)
+        length_km = _polyline_length_km_world(trace, fault.planet_radius_km)
         magnitude = _earthquake_magnitude(
-            fault.length_km(), fault.slip_rate_m_per_myr, fault.born_in_overlap,
+            length_km, fault.slip_rate_m_per_myr, fault.born_in_overlap,
             float(rng.uniform(-QUAKE_MW_JITTER, QUAKE_MW_JITTER)),
         )
         epicenter = trace[int(rng.integers(len(trace)))]
@@ -1865,10 +1932,13 @@ def _generate_earthquakes(world: FaultsHost, years_myr: float) -> None:
             birth_years=world.elapsed_years,
         )
 
+    elapsed_round = round(world.elapsed_years)
     step_quakes: list[Earthquake] = []
     for fault in world.faults:
+        if not fault.active or fault.slip_rate_m_per_myr * years_myr < MIN_STEP_SLIP_FOR_QUAKE_M:
+            continue
         # `fault_id` is a stable monotonic counter for intraplate faults -> replay-identical.
-        q = build_quake(fault, np.random.default_rng((world.seed, round(world.elapsed_years), fault.fault_id, _QUAKE_SEED_TAG)))
+        q = build_quake(fault, np.random.default_rng((world.seed, elapsed_round, fault.fault_id, _QUAKE_SEED_TAG)))
         if q is not None:
             step_quakes.append(q)
 
@@ -1877,11 +1947,18 @@ def _generate_earthquakes(world: FaultsHost, years_myr: float) -> None:
     # deterministic. They are numerous, so keep only the largest per step.
     boundary_quakes: list[Earthquake] = []
     for fault in world.boundary_faults:
+        if not fault.active or fault.slip_rate_m_per_myr * years_myr < MIN_STEP_SLIP_FOR_QUAKE_M:
+            continue
         poly = fault.world_polyline
         if poly is None or len(poly) == 0:
             continue
-        key = int(np.abs(np.round(poly[len(poly) // 2] * 1000.0)).astype(np.int64).sum())
-        q = build_quake(fault, np.random.default_rng((world.seed, round(world.elapsed_years), _QUAKE_SEED_TAG, key)))
+        mid = poly[len(poly) // 2]
+        key = (
+            abs(int(round(float(mid[0]) * 1000.0)))
+            + abs(int(round(float(mid[1]) * 1000.0)))
+            + abs(int(round(float(mid[2]) * 1000.0)))
+        )
+        q = build_quake(fault, np.random.default_rng((world.seed, elapsed_round, _QUAKE_SEED_TAG, key)))
         if q is not None:
             boundary_quakes.append(q)
     boundary_quakes.sort(key=lambda q: q.magnitude, reverse=True)

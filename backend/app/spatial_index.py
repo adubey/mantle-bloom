@@ -142,6 +142,17 @@ class SpatialIndex:
             return dist.reshape(lead), idx.reshape(lead)
         return dist.reshape(lead + (kmax,)), idx.reshape(lead + (kmax,))
 
+    def query_bounded(self, x, upper_bounds) -> tuple[np.ndarray, np.ndarray]:
+        """Nearest point to each row of `x` strictly closer than `upper_bounds[row]`."""
+        rows, lead, single = _as_queries(x)
+        bounds = np.ascontiguousarray(upper_bounds, dtype=np.float64).reshape(-1)
+        if bounds.shape[0] != rows.shape[0]:
+            raise ValueError("upper_bounds must have one bound per query point")
+        dist, idx = self._native.query_bounded(rows, bounds)
+        if single:
+            return float(dist[0]), int(idx[0])
+        return dist.reshape(lead), idx.reshape(lead)
+
     def query_ball_point_csr(self, x, r) -> tuple[np.ndarray, np.ndarray]:
         """Every point within `r` (scalar, or one per query point) of each row of `x`, as int64
         CSR arrays: row `i`'s ascending indices are `indices[indptr[i]:indptr[i + 1]]`."""

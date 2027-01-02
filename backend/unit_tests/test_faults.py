@@ -1523,3 +1523,35 @@ def test_overlapping_shear_faults_keep_the_last_actual_copy(monkeypatch):
     dates = plate.collect("buoyant_crust_time_m_yr") / plate.collect("plateau_crust_m")
     # Nodes 0 and 1 both end on node 2 and share it, topped up with unsampled node 1 at 50.
     np.testing.assert_allclose(dates, [70e6, 70e6, 10e6], rtol=1e-4)
+
+
+def test_plate_stress_matches_combined_neighbour_tree_and_reuses_plate_trees():
+    p0 = quad_plate(0, "continental", rows=range(3), columns=range(3), n=12)
+    p1 = quad_plate(1, "oceanic", rows=range(3), columns=range(3, 6), n=12)
+    p2 = quad_plate(2, "oceanic", rows=range(3, 6), columns=range(3), n=12)
+    p0.set_omega(np.array([0.0, 0.0, 1e-8]))
+    p1.set_omega(np.array([1e-8, 0.0, 0.0]))
+    p2.set_omega(np.array([0.0, 1e-8, 0.0]))
+    world = World(seed=0, plates=[p0, p1, p2])
+
+    # Pre-populate each plate's cached tree; _own_points_and_tree should reuse it directly.
+    cached_p0 = p0.get_node_kdtree()
+    _, got_tree = faults._own_points_and_tree(p0, {})
+    assert got_tree is cached_p0
+
+    stress = faults._plate_stress(world, p0)
+    assert stress is not None
+    own_pts, dist, nn_omega, nn_pts = stress
+
+    # Compare against a single combined-neighbour SpatialIndex reference.
+    neighbours = p0.get_neighbours(world.plates)
+    nb_pts = np.concatenate([p._get_world_points() for p in neighbours], axis=0)
+    ref_tree = faults.SpatialIndex(nb_pts)
+    ref_dist, ref_idx = ref_tree.query(own_pts)
+    nb_offsets = np.cumsum([p.node_count() for p in neighbours])
+    ref_owner = np.searchsorted(nb_offsets, ref_idx, side="right")
+    ref_omegas = np.asarray([p.omega for p in neighbours], dtype=float)[ref_owner]
+
+    np.testing.assert_array_equal(dist, ref_dist)
+    np.testing.assert_array_equal(nn_omega, ref_omegas)
+    np.testing.assert_array_equal(nn_pts, nb_pts[ref_idx])
