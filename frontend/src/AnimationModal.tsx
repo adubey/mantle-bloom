@@ -12,8 +12,7 @@ const DEFAULT_STEPS_PER_FRAME = 10;
 // Defaults to the max (see MAX_NUM_FRAMES) -- a bounded recording is almost always "record a
 // good long run", so start the slider at the ceiling rather than a short clip.
 const DEFAULT_NUM_FRAMES = 480;
-// Matching backend app/main.py's MAX_ANIMATION_FRAMES -- also the safety ceiling underneath
-// "keep going until Stop is pressed" (see the `unbounded` checkbox below).
+// Matching backend app/main.py's MAX_ANIMATION_FRAMES.
 const MAX_NUM_FRAMES = 480;
 
 const NON_RENDERED_VIEWS: MapView[] = ["crossSection", "plateInspector", "riverInspector", "lakeInspector", "platesAndFaults"];
@@ -51,15 +50,12 @@ function fmtMyr(years: number): string {
   return `${(years / 1e6).toFixed(1)} Myr`;
 }
 
-export default function AnimationModal({ hasWorld, stepYears, mapView, overlaysActive, onClose, onStartAnimation }: Props) {
+export default function AnimationModal({ hasWorld, stepYears, mapView, onClose, onStartAnimation }: Props) {
   const [numFrames, setNumFrames] = useState(DEFAULT_NUM_FRAMES);
   const [stepsPerFrame, setStepsPerFrame] = useState(DEFAULT_STEPS_PER_FRAME);
-  // Defaults to off: a bounded run shows the determinate frame/total progress bar,
-  // while unbounded runs only get the spinner (#637). "Run until I've seen enough"
-  // stays one checkbox away.
-  const [unbounded, setUnbounded] = useState(false);
   const [previewIntermediateSteps, setPreviewIntermediateSteps] = useState(false);
-  const yearsPerFrame = stepsPerFrame * stepYears;
+  const totalSteps = (numFrames - 1) * stepsPerFrame;
+  const totalYears = totalSteps * stepYears;
 
   const isRenderedMapView = !NON_RENDERED_VIEWS.includes(mapView);
   const canStart = hasWorld && isRenderedMapView;
@@ -67,25 +63,20 @@ export default function AnimationModal({ hasWorld, stepYears, mapView, overlaysA
   const drawnByThisTab = isTessellatedView(mapView);
 
   return (
-    <ModalShell title="⏺ Record Animation" onClose={onClose}>
+    <ModalShell title="⏺ Record Animation" onClose={onClose} width={440} maxWidth="92vw">
         {!isRenderedMapView ? (
           <div style={{ fontSize: 11, opacity: 0.6, marginBottom: 12 }}>
             Switch to a rendered map view to make an animation.
           </div>
         ) : (
           <>
-            <label style={{ display: "block", marginBottom: 6 }}>
-              Frames (incl. current): {unbounded ? "—" : numFrames}
+            <label style={{ display: "block", marginBottom: 8 }}>
+              Maximum number of frames: {numFrames}
               <input
                 type="range" min={2} max={MAX_NUM_FRAMES} value={numFrames}
                 onChange={(e) => setNumFrames(Number(e.target.value))}
-                disabled={unbounded}
                 style={{ width: "100%" }}
               />
-            </label>
-            <label style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 10, cursor: "pointer" }}>
-              <input type="checkbox" checked={unbounded} onChange={(e) => setUnbounded(e.target.checked)} />
-              Keep going until Stop is pressed
             </label>
             <label style={{ display: "block", marginBottom: 6 }}>
               Steps per frame
@@ -122,28 +113,35 @@ export default function AnimationModal({ hasWorld, stepYears, mapView, overlaysA
               />
               Display frames that aren&apos;t part of the animation
             </label>}
-            <div style={{ fontSize: 11, opacity: 0.6, marginBottom: 10 }}>
-              {fmtMyr(yearsPerFrame)} per frame ({stepsPerFrame.toLocaleString()} × {stepYears.toLocaleString()} yr/step,
-              every one of them actually simulated -- only the last of each frame's steps is rendered).{" "}
-              {unbounded
-                ? `Permanently advances the world for as long as it runs (stops on its own after ${MAX_NUM_FRAMES.toLocaleString()} frames if Stop is never pressed).`
-                : `Permanently advances the world by ${fmtMyr((numFrames - 1) * yearsPerFrame)}, same as clicking Step ${((numFrames - 1) * stepsPerFrame).toLocaleString()} times -- not a preview.`}
+            <div style={{ fontSize: 11, opacity: 0.75, marginBottom: 4 }}>
+              Recording will advance the simulation this much:
             </div>
-            <div style={{ fontSize: 11, opacity: 0.75, marginBottom: 12 }}>
-              {drawnByThisTab
-                ? "Frames are drawn in this tab: keep it open. If the tab closes, recording pauses until you reopen the app. "
-                : "Recording renders in the background as the world steps forward, using the current map view and orientation. "}
-              The main map doubles as the live preview while
-              it runs; other controls are paused until you press Stop (⏹) or it finishes on
-              its own, then a dialog lets you save or discard the MP4.
-              {overlaysActive && " Map overlays aren't recorded and are hidden while it runs."}
-            </div>
+            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 11, marginBottom: 12, textAlign: "right" }}>
+              <thead>
+                <tr style={{ opacity: 0.65, borderBottom: "1px solid #333" }}>
+                  <th style={{ padding: "4px 6px", fontWeight: 500 }}>Frames</th>
+                  <th style={{ padding: "4px 6px", fontWeight: 500 }}>Steps/Frame</th>
+                  <th style={{ padding: "4px 6px", fontWeight: 500 }}>Steps</th>
+                  <th style={{ padding: "4px 6px", fontWeight: 500 }}>Years/Step</th>
+                  <th style={{ padding: "4px 6px", fontWeight: 500 }}>Years</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td style={{ padding: "4px 6px" }}>{numFrames.toLocaleString()}</td>
+                  <td style={{ padding: "4px 6px" }}>{stepsPerFrame.toLocaleString()}</td>
+                  <td style={{ padding: "4px 6px" }}>{totalSteps.toLocaleString()}</td>
+                  <td style={{ padding: "4px 6px" }}>{stepYears.toLocaleString()}</td>
+                  <td style={{ padding: "4px 6px" }}>{fmtMyr(totalYears)}</td>
+                </tr>
+              </tbody>
+            </table>
             <button
               onClick={() =>
                 onStartAnimation({
                   numFrames,
                   stepsPerFrame,
-                  unbounded,
+                  unbounded: false,
                   previewIntermediateSteps: previewIntermediateSteps && stepsPerFrame > 1,
                 })
               }
@@ -152,6 +150,9 @@ export default function AnimationModal({ hasWorld, stepYears, mapView, overlaysA
             >
               ⏺ Start Recording
             </button>
+            <div style={{ fontSize: 11, opacity: 0.75, marginTop: 8 }}>
+              Keep tab open until you press STOP or we&apos;ve reached {numFrames} frames
+            </div>
           </>
         )}
     </ModalShell>

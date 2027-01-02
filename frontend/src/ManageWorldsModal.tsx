@@ -105,94 +105,99 @@ export default function ManageWorldsModal({
   }, [busy, onClose]);
 
   return (
-    <ModalShell title="Manage Worlds" onClose={handleClose} width={460} maxWidth="90vw">
+    <ModalShell title="Manage Worlds" onClose={handleClose} width={720} maxWidth="92vw">
       {error && <div style={{ color: "#ff8080", fontSize: 11, marginBottom: 10 }}>{error}</div>}
       {worlds.length === 0 && <div style={{ opacity: 0.7 }}>No worlds have been created yet.</div>}
       {worlds.map((world) => {
         const running = world.run?.running ?? false;
         return (
-          <div key={world.world_id} style={{ marginBottom: 10 }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-              {world.world_id === editingId ? (
-                <RenameForm
-                  world={world}
-                  busy={busy !== null}
-                  onSave={(name) => handleRename(world, name)}
-                  onCancel={() => setEditingId(null)}
-                />
-              ) : (
-                <>
-                  <span
-                    title={world.name}
-                    style={{
-                      flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
-                      fontWeight: world.world_id === selectedWorldId ? 600 : undefined,
-                    }}
-                  >
-                    {worldLabel(world)}
-                  </span>
-                  <button
-                    onClick={() => setEditingId(world.world_id)}
-                    disabled={busy !== null || editing}
-                    style={{ fontSize: 12 }}
-                  >
-                    Rename
-                  </button>
-                  {/* The polled list can lag a run started elsewhere; the server refuses those too. */}
-                  <button
-                    onClick={() => handleDelete(world)}
-                    disabled={busy !== null || running}
-                    title={running ? "Stop this world's run first" : undefined}
-                    style={{ fontSize: 12 }}
-                  >
-                    {busy === `delete:${world.world_id}` ? "Deleting..." : "Delete"}
-                  </button>
-                </>
-              )}
-            </div>
+          <div
+            key={world.world_id}
+            style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 6, marginBottom: 10 }}
+          >
+            {world.world_id === editingId ? (
+              <RenameForm
+                world={world}
+                busy={busy !== null}
+                onSave={(name) => handleRename(world, name)}
+                onCancel={() => setEditingId(null)}
+              />
+            ) : (
+              <>
+                <span
+                  title={world.name}
+                  style={{
+                    flex: 1, minWidth: 120, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
+                    fontWeight: world.world_id === selectedWorldId ? 600 : undefined,
+                  }}
+                >
+                  {worldLabel(world)}
+                </span>
+                <button
+                  onClick={() => setEditingId(world.world_id)}
+                  disabled={busy !== null || editing}
+                  style={{ fontSize: 12, whiteSpace: "nowrap" }}
+                >
+                  Rename
+                </button>
+                {/* The polled list can lag a run started elsewhere; the server refuses those too. */}
+                <button
+                  onClick={() => handleDelete(world)}
+                  disabled={busy !== null || running}
+                  title={running ? "Stop this world's run first" : undefined}
+                  style={{ fontSize: 12, whiteSpace: "nowrap" }}
+                >
+                  {busy === `delete:${world.world_id}` ? "Deleting..." : "Delete"}
+                </button>
+              </>
+            )}
             {/* The /view default (#755): one global world, admin-only (#953). */}
             {isAdmin && (
-            <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 4, fontSize: 12 }}>
-              {world.is_default ? (
-                <>
-                  <span style={{ fontWeight: 600 }}>Default on /view</span>
-                  <button onClick={() => handleSetDefault(world)} disabled={busy !== null} style={{ fontSize: 12 }}>
-                    {busy === `default:${world.world_id}` ? "Clearing..." : "Clear default"}
-                  </button>
-                  <label>
-                    View{" "}
-                    <select
-                      value={world.viewer_view}
-                      onChange={(e) => handleViewerView(world, e.target.value as ViewerView)}
+              <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12 }}>
+                {world.is_default ? (
+                  <>
+                    <span style={{ fontWeight: 600, whiteSpace: "nowrap" }}>Default on /view</span>
+                    <button
+                      onClick={() => handleSetDefault(world)}
                       disabled={busy !== null}
-                      aria-label={`Map view viewers of ${world.name} see`}
-                      style={{ fontSize: 12 }}
+                      style={{ fontSize: 12, whiteSpace: "nowrap" }}
                     >
-                      {VIEWER_VIEWS.map((view) => (
-                        <option key={view.value} value={view.value}>{view.label}</option>
-                      ))}
-                    </select>
-                  </label>
+                      {busy === `default:${world.world_id}` ? "Clearing..." : "Clear default"}
+                    </button>
+                    <label style={{ whiteSpace: "nowrap" }}>
+                      View{" "}
+                      <select
+                        value={world.viewer_view}
+                        onChange={(e) => handleViewerView(world, e.target.value as ViewerView)}
+                        disabled={busy !== null}
+                        aria-label={`Map view viewers of ${world.name} see`}
+                        style={{ fontSize: 12 }}
+                      >
+                        {VIEWER_VIEWS.map((view) => (
+                          <option key={view.value} value={view.value}>{view.label}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <button
+                      onClick={() => handleShareOrientation(world)}
+                      disabled={busy !== null}
+                      title="Show viewers this tab's current map orientation"
+                      style={{ fontSize: 12, whiteSpace: "nowrap" }}
+                    >
+                      {busy === `share-orientation:${world.world_id}` ? "Sharing..." : "Use my orientation"}
+                    </button>
+                  </>
+                ) : (
                   <button
-                    onClick={() => handleShareOrientation(world)}
+                    onClick={() => handleSetDefault(world)}
                     disabled={busy !== null}
-                    title="Show viewers this tab's current map orientation"
-                    style={{ fontSize: 12 }}
+                    title="Open /view on this world and keep its image ready; this also makes it public"
+                    style={{ fontSize: 12, whiteSpace: "nowrap" }}
                   >
-                    {busy === `share-orientation:${world.world_id}` ? "Sharing..." : "Use my orientation"}
+                    {busy === `default:${world.world_id}` ? "Setting..." : "Set as /view default"}
                   </button>
-                </>
-              ) : (
-                <button
-                  onClick={() => handleSetDefault(world)}
-                  disabled={busy !== null}
-                  title="Open /view on this world and keep its image ready; this also makes it public"
-                  style={{ fontSize: 12 }}
-                >
-                  {busy === `default:${world.world_id}` ? "Setting..." : "Set as /view default"}
-                </button>
-              )}
-            </div>
+                )}
+              </div>
             )}
           </div>
         );
