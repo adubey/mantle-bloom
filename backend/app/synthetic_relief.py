@@ -41,7 +41,8 @@ from __future__ import annotations
 
 import heapq
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from collections.abc import Sequence
+from typing import TYPE_CHECKING, Any, Protocol
 
 from .compute_threads import QUERY_WORKERS
 
@@ -59,7 +60,15 @@ from .plates import PLANET_RADIUS_KM, collect_all_accounting_areas_m2
 
 if TYPE_CHECKING:
     from .continent_layout import ContinentLayout
-    from .world import World
+
+
+class SyntheticReliefHost(Protocol):
+    """Minimum host surface used by synthetic_relief."""
+
+    node_density: float
+    plates: Sequence[Any]
+    sea_level_m: float
+    seed: int
 
 # Off until an RFC settles its open questions (ocean relief, early evolution;
 # see #218's exploration summary). Cratons-first only.
@@ -198,7 +207,7 @@ def _distance_km(
     return 2.0 * np.arcsin(np.clip(chord / 2.0, 0.0, 1.0)) * float(planet_radius_km), index
 
 
-def _gather(world: "World", omegas: dict[int, np.ndarray]) -> _Cloud:
+def _gather(world: SyntheticReliefHost, omegas: dict[int, np.ndarray]) -> _Cloud:
     parts: dict[str, list[np.ndarray]] = {k: [] for k in ("points", "elevation", "continental", "craton", "plate_id", "omega")}
     for plate in world.plates:
         points, elevation = plate.all_points_and_elevation()
@@ -218,7 +227,7 @@ def _gather(world: "World", omegas: dict[int, np.ndarray]) -> _Cloud:
     )
 
 
-def _collision_contacts(world: "World", omegas: dict[int, np.ndarray]) -> np.ndarray:
+def _collision_contacts(world: SyntheticReliefHost, omegas: dict[int, np.ndarray]) -> np.ndarray:
     """Per node in plate order: continental crust within the regime reach of another plate's
     continental crust that the first predicted motion closes on."""
     spacing = line_spacing_rad(world.node_density)
@@ -705,7 +714,7 @@ def back_columns(
 
 
 @trace.traced("Building pseudo-history", trace.LAYOUT, user=True)
-def apply_synthetic_relief(world: "World", layout: "ContinentLayout") -> None:
+def apply_synthetic_relief(world: SyntheticReliefHost, layout: "ContinentLayout") -> None:
     """Replace continental relief on a freshly generated cratons-first world with relief from
     a synthetic tectonic history, backed by Hc (see the module docstring). Keeps the land
     node count; leaves oceanic crust, plates and elapsed time untouched."""

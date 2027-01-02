@@ -15,7 +15,8 @@ import math
 from collections import defaultdict
 from dataclasses import dataclass, field, replace
 from types import SimpleNamespace
-from typing import TYPE_CHECKING
+from collections.abc import Sequence
+from typing import Any, Protocol
 
 import numpy as np
 from scipy.sparse import coo_matrix, csr_matrix
@@ -26,8 +27,22 @@ from . import geometry, lithosphere, planet, slabs, terranes, torque
 from .elevation_lines import effective_is_continental_from_codes, line_spacing_rad
 from .surface_fields import SURFACE_FIELDS
 
-if TYPE_CHECKING:
-    from .world import World
+
+class ContactFrontsHost(Protocol):
+    """Minimum host surface used by contact_fronts."""
+
+    contact_fronts: Any
+    elapsed_years: float
+    next_contact_front_id: int
+    node_density: float
+    plates: Sequence[Any]
+    rift_line_params: Any
+    slab_inventory: Any
+    slab_ledger: Any
+    slab_ribbons: Any
+    slab_solve_cache: Any
+    slab_step: int
+
 
 LINK_SPACINGS = 2.5
 CHUNK_LENGTH_M = 1_250_000.0
@@ -419,7 +434,7 @@ def clone_polarity(pol: CollisionPolarity, *, parent_id: int | None = None) -> C
     )
 
 
-def _new_front(world: "World", chunk: _BuiltChunk, plate_a, plate_b) -> ContactFront:
+def _new_front(world: ContactFrontsHost, chunk: _BuiltChunk, plate_a, plate_b) -> ContactFront:
     fid = world.next_contact_front_id
     world.next_contact_front_id += 1
     return ContactFront(
@@ -497,7 +512,7 @@ def _front_world_midpoint(front: ContactFront, plate_a, plate_b) -> np.ndarray:
 
 
 def _merge_contributing_parts(
-    world: "World",
+    world: ContactFrontsHost,
     parts: list[tuple[ContactFront, slabs.SlabRibbon]],
     target: ContactFront,
     plate_a,
@@ -703,7 +718,7 @@ def _assign_non_conflicting_polarity(
 
 
 def _resolve_conflict_chunk(
-    world: "World",
+    world: ContactFrontsHost,
     chunk: _BuiltChunk,
     parents: list[ContactFront],
     parts: list[tuple[ContactFront, slabs.SlabRibbon]],
@@ -812,7 +827,7 @@ def _resolve_conflict_chunk(
 
 
 def _distribute_parent_ribbons(
-    world: "World",
+    world: ContactFrontsHost,
     matched_parents: set[int],
     parent_chunks: dict[int, list[int]],
     stored_snapshots: list[ContactFront],
@@ -861,7 +876,7 @@ def _distribute_parent_ribbons(
 
 
 def _match_pair(
-    world: "World",
+    world: ContactFrontsHost,
     pair: tuple[int, int],
     chunks: list[_BuiltChunk],
     stored: list[ContactFront],
@@ -1030,7 +1045,7 @@ def _assign_contested_nodes(
     return out
 
 
-def _expire_stale_polarities(world: "World", now_years: float, stats: dict | None) -> None:
+def _expire_stale_polarities(world: ContactFrontsHost, now_years: float, stats: dict | None) -> None:
     """Clear collision polarity on fronts silent past `FRONT_EXPIRY_YEARS` without dropping the `ContactFront`."""
     for f in world.contact_fronts:
         if f.polarity is not None and f.polarity.last_contact_years < now_years - FRONT_EXPIRY_YEARS:
@@ -1039,7 +1054,7 @@ def _expire_stale_polarities(world: "World", now_years: float, stats: dict | Non
 
 
 def make_continental_fallback_front(
-    world: "World",
+    world: ContactFrontsHost,
     pair: tuple[int, int],
     contact_a,
     idx_a: np.ndarray,
@@ -1088,7 +1103,7 @@ def make_continental_fallback_front(
 
 
 def update_fronts(
-    world: "World",
+    world: ContactFrontsHost,
     contacts: dict,
     spacing_rad: float,
     reach_rad: float,
@@ -1148,7 +1163,7 @@ def update_fronts(
     return step
 
 
-def initialize_fronts(world: "World") -> None:
+def initialize_fronts(world: ContactFrontsHost) -> None:
     """Build initial `world.contact_fronts` from current plate geometry without mutating polarity or slab state."""
     plates = sorted((p for p in world.plates if p.node_count() > 0), key=lambda p: p.plate_id)
     if len(plates) < 2:
@@ -1170,7 +1185,7 @@ def initialize_fronts(world: "World") -> None:
     world.slab_step = None
 
 
-def ensure_fronts(world: "World") -> None:
+def ensure_fronts(world: ContactFrontsHost) -> None:
     """Lazily populate `world.contact_fronts` when empty on a multi-plate world."""
     if getattr(world, "contact_fronts", None):
         return
@@ -1183,7 +1198,7 @@ def ensure_fronts(world: "World") -> None:
     initialize_fronts(world)
 
 
-def refresh_front_classes(world: "World") -> None:
+def refresh_front_classes(world: ContactFrontsHost) -> None:
     """Recompute `boundary_class` on active fronts from live plate omegas."""
     if not getattr(world, "contact_fronts", None):
         return
@@ -1203,7 +1218,7 @@ def refresh_front_classes(world: "World") -> None:
 
 
 def record_subduction(
-    world: "World",
+    world: ContactFrontsHost,
     plate,
     subducted_mask: np.ndarray,
     own_points: np.ndarray,
@@ -1331,7 +1346,7 @@ def _choose_onset_side(front: ContactFront, ta: _SideTally | None, tb: _SideTall
 
 
 def _book_inventory_tally(
-    world: "World",
+    world: ContactFrontsHost,
     tally: _SideTally,
     t1: float,
     origin: int,
@@ -1422,7 +1437,7 @@ def _build_plate_jam_lookup(plate, step: SlabStep) -> dict[int, bool] | None:
 
 
 def _advance_jam_and_detach(
-    world: "World",
+    world: ContactFrontsHost,
     front: ContactFront,
     is_jammed: bool,
     midpoint: np.ndarray,
@@ -1475,7 +1490,7 @@ def _advance_jam_and_detach(
 
 
 def _commit_front_slab_tallies(
-    world: "World",
+    world: ContactFrontsHost,
     front: ContactFront,
     step: SlabStep,
     plates_by_id: dict,
@@ -1585,7 +1600,7 @@ def _commit_front_slab_tallies(
         _advance_jam_and_detach(world, front, is_jammed, midpoint, upper_normal, t1, dt_years, ribbon_front_ids)
 
 
-def commit_deform_pass(world: "World", dt_years: float) -> None:
+def commit_deform_pass(world: ContactFrontsHost, dt_years: float) -> None:
     """Advance active front ages, book passive slab tallies unconditionally, and clear `slab_step`."""
     step: SlabStep | None = getattr(world, "slab_step", None)
     if step is None:
@@ -1643,7 +1658,7 @@ def commit_deform_pass(world: "World", dt_years: float) -> None:
 
 
 def topology_context(
-    world: "World", frames_before: dict[int, np.ndarray], lineage: list[tuple[int, int]]
+    world: ContactFrontsHost, frames_before: dict[int, np.ndarray], lineage: list[tuple[int, int]]
 ) -> tuple[dict[int, object], dict[int, list[int]], float]:
     """Shared pre-topology lookup `(live_by_id, children, rehome_tol_rad)`."""
     live = {p.plate_id: p for p in world.plates}
@@ -1737,7 +1752,7 @@ def _swap_side_fields(target: ContactFront, src: ContactFront) -> None:
 
 
 def _make_rehomed_piece(
-    world: "World",
+    world: ContactFrontsHost,
     front: ContactFront,
     live: dict,
     a: int,
@@ -1821,7 +1836,7 @@ def _rehome_empty_side(
 
 
 def rehome_topology(
-    world: "World",
+    world: ContactFrontsHost,
     frames_before: dict[int, np.ndarray],
     lineage: list[tuple[int, int]],
     stats: dict | None = None,
@@ -2040,7 +2055,7 @@ def _spatial_front_ids(
 
 
 def attach_fronts_to_inputs(
-    world: "World | None",
+    world: ContactFrontsHost | None,
     plate,
     inputs,
     *,

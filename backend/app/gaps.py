@@ -33,7 +33,8 @@ for all but that rare landlocked case.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from collections.abc import Sequence
+from typing import Any, Protocol
 
 import numpy as np
 
@@ -50,11 +51,22 @@ from .spatial_index import SpatialIndex
 
 from ._native import require_rust
 
+
+class GapsHost(Protocol):
+    """Minimum host surface used by gaps."""
+
+    elapsed_years: float
+    gap_tracks: Any
+    next_plate_id: int
+    node_density: float
+    planet_radius_km: float
+    plates: Sequence[Any]
+    seed: int
+    surface_gravity_m_s2: float
+
 _rust = require_rust("gap_contains_rs")
 
 
-if TYPE_CHECKING:
-    from .world import World
 
 # Cadence of `reconcile_gap_tracks`, the gap-age diagnostic: a whole-sphere lattice sweep
 # (O(nodes) at full density), cheap but not free, and nothing in the physics reads it -- same
@@ -133,7 +145,7 @@ class _ExistingNodeContext:
         self.elevation = elevation
 
 
-def _existing_node_tree(world: "World") -> _ExistingNodeContext | None:
+def _existing_node_tree(world: GapsHost) -> _ExistingNodeContext | None:
     point_chunks = []
     continental_chunks = []
     elevation_chunks = []
@@ -191,7 +203,7 @@ def _find_gap_points(existing_tree: _ExistingNodeContext, spacing_rad: float, pl
 
 
 def _spawn_plate_from_gap(
-    world: "World", cluster_points: np.ndarray, spacing_rad: float, existing_context: _ExistingNodeContext
+    world: GapsHost, cluster_points: np.ndarray, spacing_rad: float, existing_context: _ExistingNodeContext
 ) -> Plate:
     centroid = geometry.normalize(cluster_points.mean(axis=0))
     frame = geometry.plate_frame_from_seed(centroid)
@@ -236,7 +248,7 @@ def _spawn_plate_from_gap(
     return plate
 
 
-def _adjacent_plates_to_cluster(world: "World", cluster_points: np.ndarray, spacing_rad: float) -> list[Plate]:
+def _adjacent_plates_to_cluster(world: GapsHost, cluster_points: np.ndarray, spacing_rad: float) -> list[Plate]:
     """Live plates with at least one node within `ADJACENT_PLATE_REACH_MULT * spacing_rad` of
     `cluster_points` -- "detect adjacent plates" for `fill_gaps_by_growing_neighbours`. Can
     come back empty (a fully-vacated region with no live plate left nearby), which its caller
@@ -254,7 +266,7 @@ def _adjacent_plates_to_cluster(world: "World", cluster_points: np.ndarray, spac
 
 
 @trace.traced("Filling seafloor gaps", trace.PLATES, user=True)
-def fill_gaps_by_growing_neighbours(world: "World", years: float = 0.0) -> list[str]:
+def fill_gaps_by_growing_neighbours(world: GapsHost, years: float = 0.0) -> list[str]:
     """Find every sphere region no live plate currently covers (`_find_gap_points`) and grow
     the plates adjacent to it into it (`_adjacent_plates_to_cluster`,
     `_grow_adjacent_into_gap`), falling back to `_spawn_plate_from_gap` when a cluster has no
@@ -317,7 +329,7 @@ def fill_gaps_by_growing_neighbours(world: "World", years: float = 0.0) -> list[
 
 
 def _grow_adjacent_into_gap(
-    world: "World", cluster_points: np.ndarray, adjacent: list[Plate], spacing_rad: float, radius_rad: float | None = None,
+    world: GapsHost, cluster_points: np.ndarray, adjacent: list[Plate], spacing_rad: float, radius_rad: float | None = None,
     years: float = 0.0,
 ) -> dict[int, int]:
     """Grow `adjacent` plates into one gap cluster: each gap point goes to whichever adjacent
@@ -368,7 +380,7 @@ def _nearest_gap_track(
     return j if dist[j] <= GAP_MATCH_DISTANCE_RAD else None
 
 
-def reconcile_gap_tracks(world: "World") -> None:
+def reconcile_gap_tracks(world: GapsHost) -> None:
     """Recompute this step's uncovered-lattice clusters (the same whole-sphere sweep
     `fill_gaps_by_growing_neighbours` uses, but with no `MIN_GAP_NODES` floor -- see
     `GAP_AGE_MIN_CLUSTER_NODES`'s own comment on why age-tracking needs a much lower one) and

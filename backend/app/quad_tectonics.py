@@ -38,7 +38,7 @@ updates, melting, provenance) live in `lithosphere_plate.boundary_context` and
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, NamedTuple
+from typing import TYPE_CHECKING, NamedTuple, Any, Protocol
 
 import numpy as np
 from scipy.sparse import csr_matrix
@@ -101,7 +101,18 @@ from .surface_fields import CRATON_UNFORMED_YEARS, SURFACE_FIELDS
 
 if TYPE_CHECKING:
     from .sparse_quad_patch import PlateWithSparseQuadPatch
-    from .world import World
+
+
+class QuadTectonicsHost(Protocol):
+    """Minimum host surface used by quad_tectonics."""
+
+    collision_uplift_reach_multiplier: float
+    debug_diagnostics: bool
+    elapsed_years: float
+    node_density: float
+    seed: int
+    split_method: str
+    def record_removed_points(self, points_xyz: Any, plate_id: int) -> None: ...
 
 # How many layers of cells a boundary may advance in one step (see MAX_CLAIM_ROWS_PER_STEP).
 MAX_ADVANCE_LAYERS_PER_STEP = MAX_CLAIM_ROWS_PER_STEP
@@ -195,7 +206,7 @@ def components_of_at_least(plate: "PlateWithSparseQuadPatch", mask: np.ndarray, 
     return out
 
 
-def deform(plate: "PlateWithSparseQuadPatch", world: "World", other_plates: list, years: float, max_distance: float) -> None:
+def deform(plate: "PlateWithSparseQuadPatch", world: QuadTectonicsHost, other_plates: list, years: float, max_distance: float) -> None:
     """One step of this plate's boundary tectonics -- see this module's docstring."""
     if plate.node_count() == 0:
         return
@@ -289,7 +300,7 @@ def _shortening_front(
 
 
 def _shortening_accommodation(
-    plate: "PlateWithSparseQuadPatch", world: "World", ctx, areas: np.ndarray, spacing_rad: float
+    plate: "PlateWithSparseQuadPatch", world: QuadTectonicsHost, ctx, areas: np.ndarray, spacing_rad: float
 ):
     """`deform_columns`' `accommodate` hook: carry the convergent band's demanded strain into
     the plate's continental interior with `shortening.ring_cascade`, book it, and return the
@@ -357,7 +368,7 @@ def _column_thermal_state(
 
 def _place_ceiling_overflow(
     plate: "PlateWithSparseQuadPatch",
-    world: "World",
+    world: QuadTectonicsHost,
     overflow_hc: np.ndarray,
     convergence_xyz: np.ndarray | None,
 ) -> None:
@@ -435,7 +446,7 @@ def _place_ceiling_overflow(
 
 
 def _book_shed_roots(
-    world: "World | None",
+    world: QuadTectonicsHost | None,
     material: np.ndarray,
     craton: np.ndarray,
     restite: np.ndarray,
@@ -470,7 +481,7 @@ def _patch_emplacement_years(
 
 
 def _dock_consumable_patches(
-    world: "World",
+    world: QuadTectonicsHost,
     plate: "PlateWithSparseQuadPatch",
     consumable: np.ndarray,
     plateau: np.ndarray,
@@ -566,7 +577,7 @@ def _retreat_disposition(ctx, continental: np.ndarray) -> RetreatDisposition:
 
 def _retreat(
     plate: "PlateWithSparseQuadPatch",
-    world: "World",
+    world: QuadTectonicsHost,
     ctx,
     max_distance: float,
     max_cells: int,
@@ -729,7 +740,7 @@ def _carve_interior(plate: "PlateWithSparseQuadPatch", retreatable: np.ndarray, 
 
 
 def _relocate_consumed_front(
-    world: "World | None",
+    world: QuadTectonicsHost | None,
     plate: "PlateWithSparseQuadPatch",
     front: np.ndarray,
     front_ids: list[int],
@@ -834,7 +845,7 @@ def _accrete_onto_survivors(
     plate: "PlateWithSparseQuadPatch",
     donors: np.ndarray,
     survivors: np.ndarray,
-    world: "World | None" = None,
+    world: QuadTectonicsHost | None = None,
     convergence_xyz: np.ndarray | None = None,
     years: float = 0.0,
     overriders: list | None = None,
@@ -1181,7 +1192,7 @@ def _write_tracers(plate: "PlateWithSparseQuadPatch", plateau: np.ndarray, arc: 
 
 
 def _apply_buoyant_column_update(
-    world: "World | None",
+    world: QuadTectonicsHost | None,
     plate: "PlateWithSparseQuadPatch",
     hc_before: np.ndarray,
     strained_hc: np.ndarray,
@@ -1251,7 +1262,7 @@ def _carry_tracers(
 
 
 def _convert_buoyant_on_continental(
-    world: "World | None",
+    world: QuadTectonicsHost | None,
     mask: np.ndarray,
     hc: np.ndarray,
     material: np.ndarray,
@@ -1534,7 +1545,7 @@ def _overrider_approach(convergence_xyz: np.ndarray | None, front: np.ndarray) -
 
 
 def _hand_to_overrider(
-    world: "World | None",
+    world: QuadTectonicsHost | None,
     plate: "PlateWithSparseQuadPatch",
     front_world: np.ndarray,
     overriders: list,
@@ -1601,7 +1612,7 @@ def _overrider_seed(over: "PlateWithSparseQuadPatch", front_world: np.ndarray) -
 
 
 def _place_on_overrider(
-    world: "World | None",
+    world: QuadTectonicsHost | None,
     over: "PlateWithSparseQuadPatch",
     front_world: np.ndarray,
     volume: float,
@@ -1702,7 +1713,7 @@ def settle_received_crust(
     material: np.ndarray,
     restite: np.ndarray,
     craton: np.ndarray | None = None,
-    world: "World | None" = None,
+    world: QuadTectonicsHost | None = None,
 ) -> None:
     """Write crust a plate received (`hc`, from `hc_before`) back onto it: the donation's
     continental material and restite go with each cell's `gain` (thickness) in proportion,
@@ -1917,7 +1928,7 @@ def _fill_capped_volume(
 
 def _advance(
     plate: "PlateWithSparseQuadPatch",
-    world: "World",
+    world: QuadTectonicsHost,
     ctx,
     survivors: np.ndarray,
     neighbours: list,
@@ -1961,7 +1972,7 @@ def _nearest_node_over(trees: list[SpatialIndex], points: np.ndarray) -> tuple[n
 
 def grow_frontier(
     plate: "PlateWithSparseQuadPatch",
-    world: "World",
+    world: QuadTectonicsHost,
     eligible: np.ndarray,
     arc_source: np.ndarray,
     neighbours: list,
@@ -2082,7 +2093,7 @@ def _stretch_share(
 
 def _new_cell_fields(
     plate: "PlateWithSparseQuadPatch",
-    world: "World",
+    world: QuadTectonicsHost,
     world_pts: np.ndarray,
     arc: np.ndarray,
     hc0: float,
@@ -2255,7 +2266,7 @@ def _allocate_stretch(
 
 def _open_rift(
     plate: "PlateWithSparseQuadPatch",
-    world: "World",
+    world: QuadTectonicsHost,
     rng_index: int,
     inserted_indices: np.ndarray,
     rifted: np.ndarray,
@@ -2482,7 +2493,7 @@ def _gap_cells_mostly_uncovered(
 
 
 def fill_gap(
-    world: "World", plate: "PlateWithSparseQuadPatch", gap_points: np.ndarray, others: list, spacing_rad: float, max_layers: int,
+    world: QuadTectonicsHost, plate: "PlateWithSparseQuadPatch", gap_points: np.ndarray, others: list, spacing_rad: float, max_layers: int,
     years: float = 0.0,
 ) -> int:
     """Grow `plate` into the uncovered `gap_points` (world xyz) for `gaps.py`. The same

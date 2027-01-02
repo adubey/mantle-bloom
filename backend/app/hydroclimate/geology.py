@@ -52,7 +52,13 @@ order, using the current distance to land for the shelf boundary.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
+
+
+class GeologyHost(Protocol):
+    """Minimum host surface needed for resource formation."""
+
+    def distance_from_land_approx(self, points: np.ndarray) -> np.ndarray: ...
 
 import numpy as np
 
@@ -74,7 +80,6 @@ from ..plates import (
 if TYPE_CHECKING:
     from .erosion import ErosionResult
     from .hydrology import HydrologyFields
-    from ..world import World
 
 # Coal: Carboniferous Forest (warm tropical swamp) accumulates several times faster than plain
 # Wetland (a cooler bog/marsh) -- real Carboniferous/Permian coal is predominantly of that
@@ -174,7 +179,7 @@ class ResourceFormationInputs:
 
 
 @trace.traced("Forming natural resources", trace.SURFACE, user=True)
-def apply_resource_formation(world: World, years: float, inputs: ResourceFormationInputs | None) -> None:
+def apply_resource_formation(world: GeologyHost, years: float, inputs: ResourceFormationInputs | None) -> None:
     """Update soil, coal and oil/gas on the supplied plates. Skip steps without routing."""
     if inputs is None:
         return

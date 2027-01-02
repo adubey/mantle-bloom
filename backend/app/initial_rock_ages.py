@@ -2,7 +2,15 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from collections.abc import Sequence
+from typing import Any, Protocol
+
+
+class InitialRockAgesHost(Protocol):
+    """Minimum host surface read by initial rock-age seeding."""
+
+    node_density: float
+    plates: Sequence[Any]
 
 import numpy as np
 from scipy.spatial import cKDTree
@@ -11,8 +19,6 @@ from . import elevation_lines, torque, trace
 from .elevation_lines import line_spacing_rad
 from .surface_fields import SURFACE_FIELDS
 
-if TYPE_CHECKING:
-    from .world import World
 
 OCEANIC_MEAN_AGE_YEARS = 64.2e6
 OCEANIC_MAX_AGE_YEARS = 3.0 * OCEANIC_MEAN_AGE_YEARS
@@ -26,7 +32,7 @@ CONTINENTAL_AGES_YEARS = (0.0, 541e6, 2.5e9, 4.0e9)
 
 @trace.traced("Dating the initial rocks", trace.SEEDING, user=True)
 def assign_initial_rock_ages(
-    world: World, omegas: dict[int, np.ndarray], *, undated_only: bool = False
+    world: InitialRockAgesHost, omegas: dict[int, np.ndarray], *, undated_only: bool = False
 ) -> dict[int, dict[str, float | str]]:
     """Stamp starting cells with ages that vary across each plate (#747).
 
@@ -94,7 +100,7 @@ class _Cells:
                    plate.collect("craton_crust_m") > 0.0)
 
 
-def _ridges(world: World, omegas: dict[int, np.ndarray]) -> dict[int, tuple[np.ndarray, float]]:
+def _ridges(world: InitialRockAgesHost, omegas: dict[int, np.ndarray]) -> dict[int, tuple[np.ndarray, float]]:
     """Each plate's oceanic cells at opening boundaries, with its mean half-spreading rate."""
     spacing = line_spacing_rad(world.node_density)
     reach = torque.boundary_force_reach_rad(spacing)
@@ -114,7 +120,7 @@ def _ridges(world: World, omegas: dict[int, np.ndarray]) -> dict[int, tuple[np.n
     return ridges
 
 
-def _spreading_times(world: World, omegas: dict[int, np.ndarray], cells: list[_Cells]) -> list[np.ndarray]:
+def _spreading_times(world: InitialRockAgesHost, omegas: dict[int, np.ndarray], cells: list[_Cells]) -> list[np.ndarray]:
     """Each plate's cells' distance from its own ridges over its own spreading rate.
 
     Measured per plate because the age field must jump at a trench, where two plates with

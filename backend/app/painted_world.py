@@ -34,7 +34,15 @@ from __future__ import annotations
 
 import io
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from collections.abc import Sequence
+from typing import Any, Protocol
+
+
+class PaintedWorldHost(Protocol):
+    """Minimum host surface read/updated by painted coastline pinning."""
+
+    plates: Sequence[Any]
+    sea_level_m: float
 
 from . import compute_threads
 
@@ -50,8 +58,6 @@ from .continent_layout import ContinentGeography
 from .layout_lattice import Lattice
 from .plate_partition import MICROPLATE_MIN_CELLS, PlatePartition
 
-if TYPE_CHECKING:
-    from .world import World
 
 # The painted map's grid: the in-app canvas's own resolution, 0.25 degree cells (~28 km at
 # the equator), finer than the default node spacing (125 km) so every node reads its own
@@ -412,7 +418,7 @@ def fit_plate_motions(
     )
 
 
-def coastline_mismatch(world: "World", masks: worldsketch.SketchMasks) -> int:
+def coastline_mismatch(world: PaintedWorldHost, masks: worldsketch.SketchMasks) -> int:
     """How many surface nodes sit on the wrong side of sea level for the painting."""
     wrong = 0
     for plate in world.plates:
@@ -422,7 +428,7 @@ def coastline_mismatch(world: "World", masks: worldsketch.SketchMasks) -> int:
     return wrong
 
 
-def pin_painted_coastline(world: "World", masks: worldsketch.SketchMasks) -> int:
+def pin_painted_coastline(world: PaintedWorldHost, masks: worldsketch.SketchMasks) -> int:
     """Put every surface node back on its painted side of sea level, changing crustal
     thickness (via `lithosphere.back_elevation_gain_fields`) by just enough to stand
     `PINNED_LAND_ELEVATION_M` above it or `PINNED_WATER_DEPTH_M` below it. Returns how many
