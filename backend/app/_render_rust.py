@@ -24,7 +24,7 @@ if TYPE_CHECKING:
     from .world import World
 
 _rust = require_rust(
-    "fill_rects_rs", "render_biome_or_combined", "render_elevation", "render_pool_threads",
+    "compute_hillshade_rs", "fill_rects_rs", "render_biome_or_combined", "render_elevation", "render_pool_threads",
 )
 
 
@@ -383,17 +383,23 @@ def build_render_snapshot(
         cached_hs = render_image._cached_hillshade(world, len(all_points))
         if cached_hs is not None:
             hillshade = np.array(cached_hs, dtype=np.float64, copy=True)
+        elif abs(planet.radius_km(world) - planet.EARTH_RADIUS_KM) > 1e-9:
+            # Rust's hillshade kernel uses the Earth radius; compute the non-Earth
+            # gradient here so relief shading uses the world's true tangent-plane metres.
+            hillshade = np.ascontiguousarray(
+                render_image._hillshade_for_world(world, glacier_depth), dtype=np.float64,
+            )
         else:
             channel_depth = np.ascontiguousarray(plates.collect_all_channel_depth(world.plates), dtype=np.float64)
             channel_width = np.ascontiguousarray(plates.collect_all_channel_width(world.plates), dtype=np.float64)
-            if abs(planet.radius_km(world) - planet.EARTH_RADIUS_KM) > 1e-9:
-                # Rust's fallback hillshade uses the Earth radius; compute the non-Earth
-                # gradient here so relief shading uses the world's true tangent-plane metres.
-                hillshade = np.ascontiguousarray(
-                    render_image._hillshade_for_world(world, glacier_depth), dtype=np.float64,
-                )
-                channel_depth = None
-                channel_width = None
+            computed = _rust.compute_hillshade_rs(
+                all_points, all_elevation, glacier_depth, channel_depth, channel_width, points_tree,
+            )
+            computed.setflags(write=False)
+            world.node_hillshade_cache = (node_sampling.resample_mode(world), planet.radius_m(world), computed)
+            hillshade = computed
+            channel_depth = None
+            channel_width = None
 
     terrain_relief = None
     if view == "elevation" and (show_mountains or show_plains_plateaus):
