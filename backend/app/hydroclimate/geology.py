@@ -51,18 +51,13 @@ order, using the current distance to land for the shelf boundary.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Protocol
-
-
-class GeologyHost(Protocol):
-    """Minimum host surface needed for resource formation."""
-
-    def distance_from_land_approx(self, points: np.ndarray) -> np.ndarray: ...
+from typing import TYPE_CHECKING
 
 import numpy as np
 
-from .. import planet, trace
+from .. import trace
 from . import biomes
 from .hydrology_routing import flow_accum_mm_yr_to_discharge_m3_s
 from .bathymetry import SHELF_RANGE_KM
@@ -179,7 +174,14 @@ class ResourceFormationInputs:
 
 
 @trace.traced("Forming natural resources", trace.SURFACE, user=True)
-def apply_resource_formation(world: GeologyHost, years: float, inputs: ResourceFormationInputs | None) -> None:
+def apply_resource_formation(
+    years: float,
+    inputs: ResourceFormationInputs | None,
+    *,
+    distance_to_land: Callable[[np.ndarray], np.ndarray],
+    planet_radius_km: float,
+    vegetation_productivity_multiplier: float,
+) -> None:
     """Update soil, coal and oil/gas on the supplied plates. Skip steps without routing."""
     if inputs is None:
         return
@@ -207,8 +209,8 @@ def apply_resource_formation(world: GeologyHost, years: float, inputs: ResourceF
     new_coal_deposit_m = np.clip(prior_coal_deposit_m + coal_rate * dt_myr, 0.0, MAX_COAL_DEPOSIT_M)
 
     # --- Oil & gas (ocean, monotonic), gated to shelf water and boosted near a river mouth ---
-    dist_to_land = world.distance_from_land_approx(erosion_result.points)
-    shelf_range_rad = SHELF_RANGE_KM / planet.radius_km(world)
+    dist_to_land = distance_to_land(erosion_result.points)
+    shelf_range_rad = SHELF_RANGE_KM / planet_radius_km
     is_shelf = is_ocean & (dist_to_land <= shelf_range_rad)
     river_boost = np.clip(inputs.discharge_m3_s / OIL_GAS_RIVER_REFERENCE_M3_S, 0.0, 1.0)
     oil_gas_rate = np.where(is_shelf, OIL_GAS_BASE_RATE_M_PER_MYR + OIL_GAS_RIVER_BOOST_RATE_M_PER_MYR * river_boost, 0.0)
@@ -229,7 +231,7 @@ def apply_resource_formation(world: GeologyHost, years: float, inputs: ResourceF
     productivity = np.clip(productivity + RIPARIAN_PRODUCTIVITY_BOOST * np.where(is_land, riparian_strength, 0.0), 0.0, 1.0)
     # Apply the annual-mean PAR × CO2 productivity modifier strictly AFTER the existing clip
     # so unsaturated and saturated nodes both respond (#1286 plan v2 §2.4).
-    prod_mod = planet.vegetation_productivity_factor(world).multiplier
+    prod_mod = vegetation_productivity_multiplier
     if prod_mod != 1.0:
         productivity = np.clip(productivity * prod_mod, 0.0, 1.0)
     soil_gain = SOIL_WEATHERING_TO_REGOLITH * erosion_result.weathering + SOIL_ORGANIC_RATE_M_PER_MYR * productivity * dt_myr

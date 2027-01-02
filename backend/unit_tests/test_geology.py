@@ -57,13 +57,23 @@ def _erosion_result(
     )
 
 
+def _apply(world: World, years: float, inputs: ResourceFormationInputs | None) -> None:
+    geology.apply_resource_formation(
+        years,
+        inputs,
+        distance_to_land=world.distance_from_land_approx,
+        planet_radius_km=planet.radius_km(world),
+        vegetation_productivity_multiplier=planet.vegetation_productivity_factor(world).multiplier,
+    )
+
+
 def test_apply_resource_formation_noop_when_hydrology_cache_missing():
     plate = _plate([0.0], [200.0])
     world = World(seed=0, plates=[plate])  # hydrology_cache defaults to None
     result = _erosion_result(node_points(plate), [200.0], weathering=[5.0])
     inputs = ResourceFormationInputs.from_step(result, world.hydrology_cache)
     assert inputs is None
-    geology.apply_resource_formation(world, years=1_000_000, inputs=inputs)
+    _apply(world, years=1_000_000, inputs=inputs)
     assert plate.collect("soil_depth")[0] == 0.0
     assert world.plates[0].collect("coal_deposit_m")[0] == 0.0
 
@@ -82,7 +92,7 @@ def test_coal_accumulates_fastest_in_carboniferous_forest_conditions():
         precipitation_mm=[2500.0, 1500.0, 2500.0],
     )
 
-    geology.apply_resource_formation(world, years=10_000_000, inputs=ResourceFormationInputs.from_step(result, hydro))
+    _apply(world, years=10_000_000, inputs=ResourceFormationInputs.from_step(result, hydro))
 
     coal = world.plates[0].collect("coal_deposit_m")
     assert coal[0] > coal[1] > 0.0
@@ -97,7 +107,7 @@ def test_coal_deposit_is_monotonic_across_repeated_steps():
 
     prior = 0.0
     for _ in range(5):
-        geology.apply_resource_formation(world, years=5_000_000, inputs=ResourceFormationInputs.from_step(result, hydro))
+        _apply(world, years=5_000_000, inputs=ResourceFormationInputs.from_step(result, hydro))
         current = float(world.plates[0].collect("coal_deposit_m")[0])
         assert current >= prior
         prior = current
@@ -119,7 +129,7 @@ def test_oil_gas_forms_only_on_shelf_water_and_is_boosted_near_a_river_mouth():
     points = node_points(plate)
     result = _erosion_result(points, elevation=elevation)
 
-    geology.apply_resource_formation(world, years=10_000_000, inputs=ResourceFormationInputs.from_step(result, hydro))
+    _apply(world, years=10_000_000, inputs=ResourceFormationInputs.from_step(result, hydro))
 
     oil_gas = world.plates[0].collect("oil_gas_deposit_m")
     assert oil_gas[0] == 0.0  # land
@@ -138,7 +148,7 @@ def test_step_keeps_physical_discharge_when_the_routing_cache_is_replaced():
     hydro.discharge_m3_s = np.zeros(2)
     world.hydrology_cache = hydro
 
-    geology.apply_resource_formation(world, 1_000_000, inputs)
+    _apply(world, 1_000_000, inputs)
     np.testing.assert_allclose(plate.collect("oil_gas_deposit_m"), [
         0., geology.OIL_GAS_BASE_RATE_M_PER_MYR + geology.OIL_GAS_RIVER_BOOST_RATE_M_PER_MYR,
     ])
@@ -155,7 +165,7 @@ def test_explicit_routing_controls_river_mouth_and_soil_in_solve_order():
         result, [shelf, land], np.array([True, True, False]), np.empty((3, 0), dtype=int),
         np.array([geology.OIL_GAS_RIVER_REFERENCE_M3_S / 2, 0., 0.]),
     )
-    geology.apply_resource_formation(world, 1_000_000, inputs)
+    _apply(world, 1_000_000, inputs)
 
     np.testing.assert_allclose(shelf.collect("oil_gas_deposit_m"), [
         geology.OIL_GAS_BASE_RATE_M_PER_MYR + 0.5 * geology.OIL_GAS_RIVER_BOOST_RATE_M_PER_MYR, 0.,
@@ -176,7 +186,7 @@ def test_oil_gas_shelf_width_scales_with_planet_radius():
     points = node_points(plate)
     result = _erosion_result(points, elevation=elevation)
 
-    geology.apply_resource_formation(world, years=10_000_000, inputs=ResourceFormationInputs.from_step(result, hydro))
+    _apply(world, years=10_000_000, inputs=ResourceFormationInputs.from_step(result, hydro))
 
     oil_gas = world.plates[0].collect("oil_gas_deposit_m")
     assert oil_gas[3] == 0.0  # 200 km shelf is a smaller angle on 2 R, so this cell is open ocean
@@ -195,7 +205,7 @@ def test_soil_depth_rises_from_weathering_and_deposition_and_falls_from_erosion(
         temperature_c=[20.0, 20.0], precipitation_mm=[800.0, 800.0],
     )
 
-    geology.apply_resource_formation(world, years=1_000_000, inputs=ResourceFormationInputs.from_step(result, hydro))
+    _apply(world, years=1_000_000, inputs=ResourceFormationInputs.from_step(result, hydro))
 
     soil = world.plates[0].collect("soil_depth")
     assert soil[0] > 0.0
@@ -235,7 +245,7 @@ def test_riparian_boost_reaches_depositing_node_and_its_bank_neighbor_but_not_fu
         temperature_c=[9.0, 9.0, 9.0], precipitation_mm=[800.0, 800.0, 800.0],
         is_river_depositing=[True, False, False],
     )
-    geology.apply_resource_formation(world, years=2_000_000, inputs=ResourceFormationInputs.from_step(result, hydro))
+    _apply(world, years=2_000_000, inputs=ResourceFormationInputs.from_step(result, hydro))
 
     organic = world.plates[0].collect("soil_organic_content")
     # Same base climate everywhere, so any ordering here is purely the riparian boost: the
@@ -250,7 +260,7 @@ def test_soil_zeroed_over_ocean():
     points = node_points(plate)
     result = _erosion_result(points, elevation=[-500.0], weathering=[10.0], sediment_deposited=[10.0])
 
-    geology.apply_resource_formation(world, years=1_000_000, inputs=ResourceFormationInputs.from_step(result, hydro))
+    _apply(world, years=1_000_000, inputs=ResourceFormationInputs.from_step(result, hydro))
 
     plate = world.plates[0]
     assert plate.collect("soil_depth")[0] == 0.0
@@ -271,7 +281,7 @@ def test_soil_organic_content_relaxes_toward_productivity_and_mineral_toward_dep
 
     organic_prev, mineral_prev = 0.0, 0.0
     for _ in range(20):
-        geology.apply_resource_formation(world, years=2_000_000, inputs=ResourceFormationInputs.from_step(result, hydro))
+        _apply(world, years=2_000_000, inputs=ResourceFormationInputs.from_step(result, hydro))
         organic = float(world.plates[0].collect("soil_organic_content")[0])
         mineral = float(world.plates[0].collect("soil_mineral_content")[0])
         assert organic >= organic_prev
@@ -314,7 +324,7 @@ def test_apply_resource_formation_applies_productivity_modifier_after_clip():
         temperature_c=[0.90 * biomes.TROPICAL_TEMP_C, 0.90 * biomes.TROPICAL_TEMP_C],
         is_river_depositing=[True, False],
     )
-    geology.apply_resource_formation(w, 1_000_000.0, ResourceFormationInputs.from_step(result, hydro))
+    _apply(w, 1_000_000.0, ResourceFormationInputs.from_step(result, hydro))
     soil = w.plates[0].collect("soil_depth")
     organic = w.plates[0].collect("soil_organic_content")
     # Post-clip 1.0 * 0.80 = 0.80 (pre-clip multiplication would saturate at 1.0).
@@ -323,3 +333,32 @@ def test_apply_resource_formation_applies_productivity_modifier_after_clip():
     assert np.isclose(organic[0], expected_org)
     assert soil[1] == 0.0
     assert organic[1] == 0.0
+
+
+def test_apply_resource_formation_uses_explicit_distance_callback_without_world():
+    # Two ocean cells: node 0 is within shelf range on an 8,000 km planet, node 1 is outside.
+    plate = _plate([0.0, 0.01], elevation=[-50.0, -50.0])
+    points = node_points(plate)
+    result = _erosion_result(points, elevation=[-50.0, -50.0])
+    inputs = ResourceFormationInputs(
+        result, [plate], np.array([True, True]), np.empty((2, 0), dtype=int), np.zeros(2),
+    )
+    seen = []
+
+    def stub_distance(pts: np.ndarray) -> np.ndarray:
+        seen.append(pts.copy())
+        return np.array([geology.SHELF_RANGE_KM / 8000.0 * 0.9, geology.SHELF_RANGE_KM / 8000.0 * 1.1])
+
+    geology.apply_resource_formation(
+        1_000_000.0,
+        inputs,
+        distance_to_land=stub_distance,
+        planet_radius_km=8000.0,
+        vegetation_productivity_multiplier=1.0,
+    )
+
+    assert len(seen) == 1
+    np.testing.assert_array_equal(seen[0], points)
+    oil_gas = plate.collect("oil_gas_deposit_m")
+    assert np.isclose(oil_gas[0], geology.OIL_GAS_BASE_RATE_M_PER_MYR)
+    assert oil_gas[1] == 0.0
