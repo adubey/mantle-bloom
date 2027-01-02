@@ -153,7 +153,9 @@ For Rust-supported map views, `main.render` asks `render_image.MapRenderer` to p
 lock. The Python fallback still renders under the lock because its current drawing functions
 read live `World` state. `render_image.render_png` uses the same interface for direct callers.
 `main._step_progress` selects a live `world_stepper.WorldStepper` or a replay adapter; the route
-observes its progress messages and owns NDJSON serialization and session completion.
+observes its progress messages and owns NDJSON serialization and session completion. Live control
+schemas, validation, transactional rollback, and derived planetary diagnostics live in
+`world_controls.py`, keeping FastAPI routes in `main.py` focused on HTTP wiring and session locking.
 
 Time-stepping:
   POST /worlds/{world_id}/step  { years }
