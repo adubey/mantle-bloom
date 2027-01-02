@@ -199,3 +199,62 @@ def test_unequal_ocean_and_global_factor_render_snapshot(monkeypatch):
         png = render_image.render_png(w, "behrmann", view, 220, 122, None)
         assert png[:8] == b"\x89PNG\r\n\x1a\n"
     assert seen_ice_contrasts == [float(fields.forcing.resolved_ice_melt_gain)] * 3
+
+
+def test_cached_kdtree_matches_uncached_bit_for_bit():
+    from dataclasses import replace
+
+    from app import node_sampling
+
+    w = stepped_world(seed=7, steps=1)
+    climate.compute_climate_cached(w)
+    for view in ("combined", "biome", "elevation"):
+        snap = _render_rust.build_render_snapshot(w, "behrmann", view, 160, 90, None)
+        assert snap is not None
+        assert snap.points_tree is not None
+        png_cached, rgb_cached = _render_rust.render_snapshot(snap, want_png=True, want_rgb=True)
+        snap_uncached = replace(snap, points_tree=None, hydro_tree=None)
+        png_uncached, rgb_uncached = _render_rust.render_snapshot(snap_uncached, want_png=True, want_rgb=True)
+        assert png_cached == png_uncached
+        assert rgb_cached is not None and rgb_uncached is not None
+        np.testing.assert_array_equal(rgb_cached, rgb_uncached)
+
+    # Also verify mismatched hydro_points with cached hydro_tree matches uncached build.
+    snap = _render_rust.build_render_snapshot(w, "behrmann", "combined", 120, 68, None)
+    assert snap is not None and w.hydrology_cache is not None
+    hydro_tree = node_sampling.snapshot_tree(w.hydrology_cache)._native
+    snap_sep_cached = replace(
+        snap,
+        hydro_points_same=False,
+        hydro_points=np.array(w.hydrology_cache.points, dtype=np.float64, copy=True),
+        hydro_tree=hydro_tree,
+    )
+    snap_sep_uncached = replace(snap_sep_cached, hydro_tree=None)
+    png_a, rgb_a = _render_rust.render_snapshot(snap_sep_cached, want_png=True, want_rgb=True)
+    png_b, rgb_b = _render_rust.render_snapshot(snap_sep_uncached, want_png=True, want_rgb=True)
+    assert png_a == png_b
+    np.testing.assert_array_equal(rgb_a, rgb_b)
+
+
+def test_cached_kdtree_length_mismatch_raises():
+    from dataclasses import replace
+
+    from app.spatial_index import SpatialIndex
+
+    w = stepped_world(seed=7, steps=1)
+    climate.compute_climate_cached(w)
+    wrong_tree = SpatialIndex(np.array([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]], dtype=np.float64))._native
+    for view in ("combined", "elevation"):
+        snap = _render_rust.build_render_snapshot(w, "behrmann", view, 120, 68, None)
+        assert snap is not None
+        with pytest.raises(ValueError, match="points_tree length does not match points"):
+            _render_rust.render_snapshot(replace(snap, points_tree=wrong_tree), want_png=False, want_rgb=True)
+        if w.hydrology_cache is not None:
+            bad_hydro = replace(
+                snap,
+                hydro_points_same=False,
+                hydro_points=np.array(w.hydrology_cache.points, dtype=np.float64, copy=True),
+                hydro_tree=wrong_tree,
+            )
+            with pytest.raises(ValueError, match="hydro_tree length does not match points"):
+                _render_rust.render_snapshot(bad_hydro, want_png=False, want_rgb=True)

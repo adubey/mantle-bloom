@@ -179,6 +179,8 @@ class RenderSnapshot:
     river_width_frac: np.ndarray
     river_color_alpha: np.ndarray
     river_canyon_fill: np.ndarray
+    points_tree: object | None = None
+    hydro_tree: object | None = None
 
 
 def _collect_tectonics_bbox(
@@ -213,25 +215,118 @@ def _collect_tectonics_bbox(
     )
 
 
+def _empty_river_arrays() -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    empty_pts = np.empty((0, 3), dtype=np.float64)
+    empty_f = np.empty(0, dtype=np.float64)
+    empty_i = np.empty(0, dtype=np.int32)
+    return empty_pts, empty_pts, empty_f, empty_f, empty_i
+
+
 def _extract_river_arrays(world: "World") -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-    """Extract compact flat river segment arrays without running Pillow or Numba."""
+    """Extract compact flat river segment arrays without running Pillow or Numba.
+
+    Cached on `hydro.__dict__` per hydrology revision and rendering key so repeated
+    snapshots on the same step (panning, zooming, view switches) skip river grouping and
+    course meandering. Stripped by `HydrologyFields.__getstate__` so saves never carry it."""
     from . import render_image
+
+    hydro = hydrology.display_cache(world)
+    if hydro is None:
+        return _empty_river_arrays()
+
+    cache_key = (
+        float(planet.radius_m(world)),
+        float(world.node_density),
+        render_image.RIVER_STYLE,
+        render_image.drawn_river_segments,
+    )
+    cached = hydro.__dict__.get("_render_river_arrays_cache")
+    if cached is not None and cached[0] == cache_key:
+        return cached[1]
 
     course_from, course_to, water_alpha, canyon_alpha, width_frac = render_image.drawn_river_segments(
         world, hide_short_networks=True, style=render_image.RIVER_STYLE,
     )
     if len(course_from) == 0:
-        empty_pts = np.empty((0, 3), dtype=np.float64)
-        empty_f = np.empty(0, dtype=np.float64)
-        empty_i = np.empty(0, dtype=np.int32)
-        return empty_pts, empty_pts, empty_f, empty_f, empty_i
+        result = _empty_river_arrays()
+    else:
+        color_alpha_seg = np.ascontiguousarray(water_alpha, dtype=np.float64)
+        width_frac_seg = np.ascontiguousarray(width_frac, dtype=np.float64)
+        canyon_fill_seg = np.ascontiguousarray(np.round(255.0 * canyon_alpha), dtype=np.int32)
+        from_xyz = np.array(course_from, dtype=np.float64, copy=True)
+        to_xyz = np.array(course_to, dtype=np.float64, copy=True)
+        result = (from_xyz, to_xyz, width_frac_seg, color_alpha_seg, canyon_fill_seg)
+    for arr in result:
+        arr.flags.writeable = False
+    hydro.__dict__["_render_river_arrays_cache"] = (cache_key, result)
+    return result
 
-    color_alpha_seg = np.ascontiguousarray(water_alpha, dtype=np.float64)
-    width_frac_seg = np.ascontiguousarray(width_frac, dtype=np.float64)
-    canyon_fill_seg = np.ascontiguousarray(np.round(255.0 * canyon_alpha), dtype=np.int32)
-    from_xyz = np.array(course_from, dtype=np.float64, copy=True)
-    to_xyz = np.array(course_to, dtype=np.float64, copy=True)
-    return from_xyz, to_xyz, width_frac_seg, color_alpha_seg, canyon_fill_seg
+
+def _hydro_snapshot_arrays(
+    world: "World",
+    all_points: np.ndarray,
+) -> tuple[bool, np.ndarray | None, np.ndarray | None, np.ndarray | None, np.ndarray | None, object | None]:
+    """Copy hydrology overlay arrays aligned to `all_points` and resolve a cached `KdIndex` if needed."""
+    hydro = getattr(world, "hydrology_cache", None)
+    if hydro is None or len(hydro.points) == 0:
+        return False, None, None, None, None, None
+
+    if len(hydro.points) == len(all_points) and np.array_equal(hydro.points, all_points):
+        hydro_points_same = True
+        hydro_points = None
+        hydro_tree = None
+    else:
+        hydro_points_same = False
+        hydro_points = np.array(hydro.points, dtype=np.float64, copy=True)
+        hydro_tree = node_sampling.snapshot_tree(hydro)._native
+
+    hydro_is_ocean = (
+        np.array(hydro.is_ocean, dtype=np.bool_, copy=True)
+        if len(hydro.is_ocean) == len(hydro.points)
+        else None
+    )
+    h_sea = getattr(hydro, "is_sea", None)
+    hydro_is_sea = (
+        np.array(h_sea, dtype=np.bool_, copy=True)
+        if h_sea is not None and len(h_sea) == len(hydro.points)
+        else None
+    )
+    h_lake_ice = getattr(hydro, "perennial_lake_ice", None)
+    hydro_perennial_lake_ice = (
+        np.array(h_lake_ice, dtype=np.bool_, copy=True)
+        if h_lake_ice is not None and h_lake_ice.shape == (len(hydro.points),)
+        else None
+    )
+    return hydro_points_same, hydro_points, hydro_is_ocean, hydro_is_sea, hydro_perennial_lake_ice, hydro_tree
+
+
+def _snapshot_glacier_depth(
+    world: "World",
+    all_points: np.ndarray,
+    all_elevation: np.ndarray,
+    hydro_points_same: bool,
+    hydro_is_ocean: np.ndarray | None,
+) -> np.ndarray:
+    """Grounded glacier thickness for rendering, reusing aligned `hydro_is_ocean` when possible."""
+    raw_glacier = plates.collect_all_glacier_depth(world.plates)
+    if not np.any(raw_glacier > 0.0):
+        return np.ascontiguousarray(raw_glacier, dtype=np.float64)
+
+    ocean_vol = getattr(world, "ocean_water_volume_m3", None)
+    if ocean_vol is not None and ocean_vol <= 0.0:
+        ocean = np.zeros(len(all_points), dtype=np.bool_)
+    elif (
+        hydro_points_same
+        and hydro_is_ocean is not None
+        and hydrology.sample_is_ocean is _ORIG_SAMPLE_IS_OCEAN
+        and node_sampling.resample_mode(world) == "kdtree"
+    ):
+        ocean = hydro_is_ocean
+    else:
+        ocean = hydrology.sample_is_ocean(world, all_points, all_elevation <= world.sea_level_m)
+    unloaded_bed = all_elevation - plates.collect_all_ice_load_deflection(world.plates)
+    grounded = ice_sheet.is_grounded(raw_glacier, unloaded_bed, world.sea_level_m, ocean)
+    return np.ascontiguousarray(np.where(grounded, raw_glacier, 0.0), dtype=np.float64)
 
 
 @compute_threads.bounded
@@ -268,14 +363,18 @@ def build_render_snapshot(
     lake_depth = np.ascontiguousarray(plates.collect_all_lake_depth(world.plates), dtype=np.float64)
     lake_ice = np.ascontiguousarray(plates.collect_all_lake_ice(world.plates), dtype=np.float64)
 
-    raw_glacier = plates.collect_all_glacier_depth(world.plates)
-    if np.any(raw_glacier > 0.0):
-        ocean = hydrology.sample_is_ocean(world, all_points, all_elevation <= world.sea_level_m)
-        unloaded_bed = all_elevation - plates.collect_all_ice_load_deflection(world.plates)
-        grounded = ice_sheet.is_grounded(raw_glacier, unloaded_bed, world.sea_level_m, ocean)
-        glacier_depth = np.ascontiguousarray(np.where(grounded, raw_glacier, 0.0), dtype=np.float64)
-    else:
-        glacier_depth = np.ascontiguousarray(raw_glacier, dtype=np.float64)
+    (
+        hydro_points_same,
+        hydro_points,
+        hydro_is_ocean,
+        hydro_is_sea,
+        hydro_perennial_lake_ice,
+        hydro_tree,
+    ) = _hydro_snapshot_arrays(world, all_points)
+    points_tree = node_sampling.cached_node_position_tree(world, all_points)._native
+    glacier_depth = _snapshot_glacier_depth(
+        world, all_points, all_elevation, hydro_points_same, hydro_is_ocean,
+    )
 
     hillshade = None
     channel_depth = None
@@ -308,26 +407,6 @@ def build_render_snapshot(
         )
 
     tectonics_bbox = _collect_tectonics_bbox(world, projection, rot) if view == "elevation" else None
-
-    hydro = getattr(world, "hydrology_cache", None)
-    hydro_points_same = False
-    hydro_points = None
-    hydro_is_ocean = None
-    hydro_is_sea = None
-    hydro_perennial_lake_ice = None
-    if hydro is not None and len(hydro.points) > 0:
-        if len(hydro.points) == len(all_points) and np.array_equal(hydro.points, all_points):
-            hydro_points_same = True
-        else:
-            hydro_points = np.array(hydro.points, dtype=np.float64, copy=True)
-        if len(hydro.is_ocean) == len(hydro.points):
-            hydro_is_ocean = np.array(hydro.is_ocean, dtype=np.bool_, copy=True)
-        h_sea = getattr(hydro, "is_sea", None)
-        if h_sea is not None and len(h_sea) == len(hydro.points):
-            hydro_is_sea = np.array(h_sea, dtype=np.bool_, copy=True)
-        h_lake_ice = getattr(hydro, "perennial_lake_ice", None)
-        if h_lake_ice is not None and h_lake_ice.shape == (len(hydro.points),):
-            hydro_perennial_lake_ice = np.array(h_lake_ice, dtype=np.bool_, copy=True)
 
     fields = climate.compute_climate_cached(world)
     clim_h, clim_w = fields.ocean_temperature_c.shape
@@ -405,6 +484,8 @@ def build_render_snapshot(
         river_width_frac=river_wf,
         river_color_alpha=river_ca,
         river_canyon_fill=river_cf,
+        points_tree=points_tree,
+        hydro_tree=hydro_tree,
     )
 
 
@@ -441,6 +522,8 @@ def render_snapshot(
             snap.grid_h, snap.grid_w, snap.sea_level_m, snap.planet_radius_km, snap.axial_tilt_deg,
             snap.solar_multiplier, snap.smooth_sea_ice, snap.soft_sea_ice_edge,
             *middle, *tail,
+            points_tree=snap.points_tree,
+            hydro_tree=snap.hydro_tree,
         )
     if snap.view == "elevation":
         return _rust.render_elevation(
@@ -449,5 +532,7 @@ def render_snapshot(
             snap.solar_multiplier, snap.smooth_sea_ice, snap.soft_sea_ice_edge,
             snap.show_mountains, snap.show_plains_plateaus, snap.tectonics_bbox,
             *middle, *tail,
+            points_tree=snap.points_tree,
+            hydro_tree=snap.hydro_tree,
         )
     raise ValueError(f"Unsupported Rust render view {snap.view!r}")

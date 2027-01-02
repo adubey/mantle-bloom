@@ -4,7 +4,12 @@ import numpy as np
 
 from .._native import require_rust
 
-_rust = require_rust("spill_path_rs")
+_rust = require_rust("spill_path_rs", "undirected_neighbors_csr_rs")
+
+
+def undirected_neighbors(neighbor_idx: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Canonical sorted, deduplicated undirected CSR `(indptr, indices)` of the k-NN graph."""
+    return _rust.undirected_neighbors_csr_rs(np.ascontiguousarray(neighbor_idx, dtype=np.int64))
 
 
 def spill_path(
