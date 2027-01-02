@@ -74,3 +74,17 @@ the global spin correction. As an additional modern reference, use the
 corresponding NNR-MORVEL56 angular velocities on assigned points only,
 removing spin from both fields on that common subset. These descriptive
 measures do not change the primary test.
+
+## Follow-up calibration with mantle flow
+
+After seeing the original three solves, keep the v3 score fixed. First
+reactivate the v2 centres at their original strengths on v3. Then refit
+their signed strengths at fixed positions and widths. Measure the change
+in solved velocity from each centre acting separately on v3 and fit their
+linear combination to the Merdith vector residual. Limit strengths to
+the Earth builder's cap. Minimize mean squared vector error plus the mean
+squared fraction of that cap times (1 cm/yr)² to discourage large opposing
+flows. Run the full solver on the combined field because contact forces
+can change. Keep a separate save only if speed MAE and vector RMSE fall
+and the share within 30° rises relative to unmodified v3. Check again on
+reload. These are in-sample scores. No plate rotations are prescribed.
