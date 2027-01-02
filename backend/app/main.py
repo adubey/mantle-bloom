@@ -429,12 +429,8 @@ class GenerateRequest(_PlanetControlFields):
     # lithosphere_plate.generate_plates's own `sketch` param). `land_fraction` above is
     # ignored when this is set -- the drawing decides land extent directly.
     sketch: SketchRequest | None = None
-    # The "Premade worlds" tab's pick -- `"earth"`, `"pangaea"`, or `"got"` (see
-    # premadeWorlds.ts's `backendId`) -- `sketch` above still supplies that world's coastline,
-    # but its mountain belts/plateaus come from real-geography/lore regions instead of random
-    # coverage, and for `"earth"`/`"pangaea"` specifically plate sites/mantle convection
-    # additionally come from real plate geometry/motion (see world.generate_world's own
-    # `premade_world_id` param). `None` (every other tab) is unaffected.
+    # Premade worlds still send a sketch. For Pangaea the server supplies both
+    # coastlines and plate ownership from the same dated reconstruction (#1191).
     premade_world_id: str | None = None
     # The "Human-made" tab's painted map (#1161, painted_world.py): every node is land
     # exactly where the painting is, and plates are laid over the painted continents.

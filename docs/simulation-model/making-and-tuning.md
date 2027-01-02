@@ -20,6 +20,19 @@ You do not have to accept a random geography. A painted world lets you place lan
 
 Painted and sketched worlds are best for learning. Random worlds mix every cause at once. A painted collision isolates one cause, so when mountains rise in the painted spot and nowhere else, you know why.
 
+## Pangaea at 200 Ma
+
+Choose **Pangaea (200 Ma)** under **Premade worlds** to start 200 million
+years ago. The [Merdith reconstruction](https://zenodo.org/records/13635864)
+places the coastlines and the plates beneath both land and sea. At a trench,
+the map tells the model which plate dives under its neighbour. Along a
+continental rift the rock starts weaker, so it takes less stretching to
+break it. The model estimates how much slab has already sunk and how much
+the rock has stretched.
+
+Once you start the clock, the forces in the simulation move the plates.
+You can [compare a 200-million-year run with modern Earth](../model-comparisons.md#could-pangaea-split-into-todays-continents).
+
 ## Tuning while the world runs
 
 Tuning knobs are multipliers that make one process stronger or weaker while the world runs: more erosion, weaker volcanism, faster cooling, and so on. They do not rebuild the world. They change the rates from the next step onward.

@@ -696,17 +696,10 @@ async function readProgressStream(resp: Response, onProgress?: (progress: RunPro
 // oceanNside is the dialog's "ocean solver resolution" choice (16 or 32, see backend
 // app/hydroclimate/ocean.py's CLIMATE_OCEAN_NSIDE_CHOICES) -- stored on World for the rest of
 // that world's life (see world.py's World.ocean_nside).
-// sketchImageBase64 is a "Premade worlds" outline sketch (a PNG, base64-encoded without the
-// `data:image/png;base64,` prefix -- see backend app/worldsketch.py for the ink convention)
-// -- when non-null, land/sea (and mountains/rivers) come from that image instead of noise, and
-// plate boundaries are fit to it (landFraction is then ignored server-side). `null` is the
-// "Random" tab, unaffected. paintImageBase64 is the "Human-made" tab's painted map instead
-// (#1161, backend app/painted_world.py).
-// premadeWorldId is the "Premade worlds" tab's `"earth"`/`"pangaea"` pick (see
-// premadeWorlds.ts's `backendId`) -- additionally swaps plate sites/mantle convection for
-// real geometry/motion instead of the sketch alone (see world.generate_world's own
-// `premade_world_id` param). `null` (every other tab, "Dragons & Zombie World" included) is
-// unaffected.
+// sketchImageBase64 carries the premade preview PNG without the data URL prefix.
+// premadeWorldId selects the backing data. Pangaea uses the bundled 200 Ma
+// map and Earth uses local or built-in data. The fictional world uses its
+// outline. The Human-made tab sends paintImageBase64 instead.
 // `onProgress`, if given, is called with each of the backend's
 // generate_world_progress phase checkpoints (fraction plus phase label -- see backend
 // app/main.py's /worlds/{world_id}/generate for the NDJSON contract this reads, same

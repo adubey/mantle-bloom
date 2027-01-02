@@ -1,7 +1,9 @@
 """Advance the built-in Pangaea map and score land against modern Earth (#1191).
 
     PYTHONPATH=backend backend/.venv/bin/python bin/debug/pangaea_motion.py preset --out "$DATA"
-    # Repeat sequentially for stored and fitted. Use one new directory for all three.
+    PYTHONPATH=backend backend/.venv/bin/python bin/debug/pangaea_motion.py reconstructed \
+        --sites "$DATA/sites.npz" --out "$DATA"
+    # For the original sketch, repeat sequentially for stored and fitted. Use one new directory for all three.
     # The fitted arm uses the destination only for the initial mantle-flow calibration.
 """
 
@@ -9,6 +11,7 @@ import argparse
 import base64
 import json
 import re
+import subprocess
 import time
 from dataclasses import replace
 from pathlib import Path
@@ -21,19 +24,9 @@ from app.world import generate_world, step_world
 from earth_plate_speed import fibonacci
 from earth_trench_motion import ownership, predict
 from fit_earth_flow import fit_strengths
+from pangaea_sites import SITES
 
 ROOT = Path(__file__).resolve().parents[2]
-# Inland locations in modern longitude, latitude. The first two pairs span the Atlantic.
-SITES = [
-    ("North America", -80, 37), ("Eurasia", -4, 40),
-    ("South America", -43, -10), ("Africa", 15, -10),
-    ("North America", -104, 45), ("North America", -95, 55),
-    ("South America", -60, -11), ("South America", -66, -33),
-    ("Africa", 15, 18), ("Africa", 28, 0),
-    ("Eurasia", 45, 55), ("Eurasia", 103, 50),
-    ("Australia", 120, -24), ("Australia", 145, -25),
-    ("India", 78, 20),
-]
 
 
 def sites():
@@ -77,14 +70,17 @@ def configure(world, arm, start, end):
 
 
 def preset_sketch():
-    source = (ROOT / "frontend/src/premadeWorlds.ts").read_text()
+    # The historical experiment needs the pre-reconstruction outline, not today's preview.
+    source = subprocess.check_output(
+        ["git", "show", "42265fb2769d3503ce3529331b328cfc15893f9f:frontend/src/premadeWorlds.ts"], cwd=ROOT, text=True)
     image = re.search(r'const PANGAEA_PNG_B64\s*=\s*"([^"]+)"', source).group(1)
     return worldsketch.parse_sketch_image(base64.b64decode(image))
 
 
-def create():
-    sketch = preset_sketch()
-    world = generate_world(6, sketch=sketch, premade_world_id="pangaea", cratons_first=False,
+def create(reconstructed=False):
+    sketch = None if reconstructed else preset_sketch()
+    preset = "pangaea" if reconstructed else "pangaea_sketch"
+    world = generate_world(6, sketch=sketch, premade_world_id=preset, cratons_first=False,
                            land_fraction=0.29, continental_fraction=0.70, voronoi_points=2000,
                            node_density=1, climate_density=1, axial_tilt_deg=23.44)
     world.simulate_climate_biomes = False
@@ -132,12 +128,39 @@ def save(world, folder):
         stream.write(persistence.save_world_bytes(world, name=name))
 
 
-def run(arm, folder):
+def check_start(world):
+    from app import painted_world, pangaea, slabs
+
+    sides = pangaea.trench_sides(world.plates, world.contact_fronts)
+    attached = set(world.slab_ribbons.front_id)
+    stores = world.slab_ribbons, world.slab_inventory, world.slab_ledger
+    ids = pangaea.reconstruction_ids(world.plates)
+    strained = sum(np.count_nonzero(p.collect("rift_strain")) for p in world.plates)
+    mismatch = painted_world.coastline_mismatch(world, pangaea.masks()[0])
+    matched = {f.front_id for f in world.contact_fronts
+               if f.front_id in sides and f.attached_side == sides[f.front_id]}
+    if mismatch or not attached or not attached.issubset(matched) or not slabs.ledger_closes(*stores):
+        raise ValueError("Check coastlines or slab seeding")
+    if not strained or len(set(ids.values())) != 12 or world.pinned_omegas or world.mantle_centers:
+        raise ValueError("Check rifts, topology and free motion")
+    return dict(source_ids=sorted(ids.values()), mismatched_nodes=int(mismatch), strained_nodes=int(strained),
+                seeded_fronts=len(attached), deep_parcels=len(world.slab_inventory),
+                opening_m3=world.slab_ledger.opening_balance_m3, relative_residual=slabs.ledger_residual(*stores))
+
+
+def run(arm, folder, site_file=None):
     folder.mkdir(parents=True)
     start = time.monotonic()
-    world = create()
+    reconstructed = arm == "reconstructed"
+    world = create(reconstructed)
     markers, end = sites()
-    configure(world, arm, markers, end)
+    if reconstructed:
+        with np.load(site_file) as data:
+            markers = data["markers"]
+        if markers.shape != end.shape:
+            raise ValueError("Missing tracer positions")
+    else:
+        configure(world, arm, markers, end)
     points = fibonacci(100000)
     earth = real_plates.load_real_land_mask()
     target = earth[worldsketch.grid_rowcol(points, *earth.shape)]
@@ -146,6 +169,8 @@ def run(arm, folder):
                   slab_slices=len(world.slab_ribbons), target_share=float(target.mean()),
                   north_target_km=round(float(distance(*end[:2]))), south_target_km=round(float(distance(*end[2:4]))),
                   rows=rows)
+    if reconstructed:
+        output["initial"] = check_start(world)
     for step in range(201):
         if step:
             markers = advance(world, markers)
@@ -153,7 +178,7 @@ def run(arm, folder):
             row = sample(world, points, target, markers, end, folder)
             rows.append(row)
             # Also retain the closest sampled map in the #1191 comparison.
-            if step % 50 == 0 or (arm == "stored" and step == 40):
+            if reconstructed or step % 50 == 0 or (arm == "stored" and step == 40):
                 save(world, folder)
             output["seconds"] = round(time.monotonic() - start, 1)
             (folder / "scores.json").write_text(json.dumps(output, indent=2, allow_nan=False) + "\n")
@@ -162,7 +187,10 @@ def run(arm, folder):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("arm", choices=("preset", "stored", "fitted"))
+    parser.add_argument("arm", choices=("preset", "stored", "fitted", "reconstructed"))
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--sites", type=Path)
     args = parser.parse_args()
-    run(args.arm, args.out / args.arm)
+    if args.arm == "reconstructed" and not args.sites:
+        parser.error("Use --sites from pangaea_extract.py")
+    run(args.arm, args.out / args.arm, args.sites)

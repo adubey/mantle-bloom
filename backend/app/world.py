@@ -945,6 +945,11 @@ def _apply_generation_slab_setup(
     world.slab_flow_enabled = False
     world.slab_phase = 1
     if slab_f_seed > 0.0:
+        trench_sides = None
+        if world.premade_world_id == "pangaea":
+            from . import pangaea
+
+            trench_sides = pangaea.trench_sides(world.plates, world.contact_fronts)
         slab_seeding.seed_initial_slabs(
             world,
             omegas=initial_omegas,
@@ -952,6 +957,7 @@ def _apply_generation_slab_setup(
             f_seed=slab_f_seed,
             use_warmup=False,
             is_premade_or_painted=is_premade_or_painted,
+            trench_sides=trench_sides,
         )
     world.slab_pull_enabled = bool(knobs["slab_pull_enabled"]) if "slab_pull_enabled" in knobs else slab_pull_on
     world.slab_couplings_enabled = (
@@ -979,6 +985,38 @@ def _validate_generation_planet_options(**values) -> dict[str, object]:
     if "moon_count" in overrides:
         overrides["moon_count"] = int(overrides["moon_count"])
     return overrides
+
+
+def _generation_centers(seed, premade_world_id, sketch, num_mantle_centers, planet_radius_m, painted_setup, plates):
+    rng = np.random.default_rng(seed)
+    if premade_world_id == "pangaea":
+        # No fitted modern motion or random background field in the free run.
+        mantle_centers = []
+    elif premade_world_id in ("earth", "pangaea_sketch"):
+        # Local import, same reasoning as generate_plates' own (avoid paying for
+        # real_plates.py's data-file parsing on every other generation path). "got" has no
+        # real-world motion to fit to, so it keeps the ordinary random centers below.
+        from . import real_plates
+
+        if premade_world_id == "earth":
+            real_plate_list = real_plates.load_major_plates()
+            candidates = real_plates.load_ridge_trench_candidates()
+        else:
+            real_plate_list = real_plates.pangaea_real_plates()
+            candidates = real_plates.pangaea_ridge_trench_candidates(sketch, rng)
+        mantle_centers = real_plates.fit_mantle_centers(
+            real_plate_list, candidates, rng, planet_radius_km=planet_radius_m / 1000.0,
+        )
+    else:
+        mantle_centers = mantle.generate_convection_centers(
+            rng, n_centers=num_mantle_centers, planet_radius_km=planet_radius_m / 1000.0,
+        )
+    if painted_setup is not None and painted_setup.plate_motions:
+        mantle_centers = painted_world.fit_plate_motions(
+            plates, painted_setup.plate_motions, mantle_centers,
+            planet_radius_km=planet_radius_m / 1000.0,
+        )
+    return mantle_centers
 
 
 @compute_threads.bounded_progress
@@ -1099,14 +1137,10 @@ def generate_world_progress(
     outline sketch, the "Premade worlds" tab's maps, see worldsketch.py) replaces noise-driven land/sea and
     random plate-site placement with a drawn/loaded coastline -- see
     lithosphere_plate.generate_plates's own `sketch` param for what it changes; `None` (every
-    caller before this parameter existed) is unaffected. `premade_world_id` (`"earth"`,
-    `"pangaea"`, or `"got"` -- the "Premade worlds" tab; see lithosphere_plate.generate_plates's
-    own param of the same name for what it changes there, real-geography relief regions for
-    every one of the three) additionally swaps the random mantle convection centers below for
-    ones fit to reproduce known (or, for Pangaea, directionally-approximated) real plate
-    motion, for `"earth"`/`"pangaea"` specifically -- see real_plates.py's
-    `fit_mantle_centers`. `"got"` has no real-world motion to fit to and keeps the ordinary
-    random centers. `cratons_first` lays a random world out cratons first (RFC 0009; see
+    caller before this parameter existed) is unaffected. For `"pangaea"`, the 200 Ma
+    reconstruction supplies a filled land mask, plate labels, rifts and trench sides.
+    `"earth"` fits real motion and `"got"` keeps random centres. The offline comparison
+    uses `"pangaea_sketch"` to replay the former sketch. `cratons_first` lays a random world out cratons first (RFC 0009; see
     lithosphere_plate.generate_plates), defaulting to continent_layout.CRATONS_FIRST_DEFAULT.
     `synthetic_relief` (default `synthetic_relief.SYNTHETIC_RELIEF_DEFAULT`) replaces that
     layout's continental relief with relief from a synthetic tectonic history (#218, see
@@ -1182,9 +1216,14 @@ def generate_world_progress(
     )
     # The pass reads the layout, so build it here once and hand it to plate generation.
     painted_setup = None
+    if premade_world_id == "pangaea" and painted is None:
+        from . import pangaea
+
+        painted, painted_plates = pangaea.masks()
+    elif painted is not None:
+        premade_world_id = None
     if painted is not None:
         sketch = None
-        premade_world_id = None
         painted_setup = lithosphere_plate.painted_layout(
             seed, painted, num_plates, node_density, painted_plates,
             planet_radius_km=planet_radius_m / 1000.0,
@@ -1216,31 +1255,9 @@ def generate_world_progress(
     else:
         yield ("progress", 1 / 3, "Creating continents")
 
-    rng = np.random.default_rng(seed)
-    if premade_world_id in ("earth", "pangaea"):
-        # Local import, same reasoning as generate_plates' own (avoid paying for
-        # real_plates.py's data-file parsing on every other generation path). "got" has no
-        # real-world motion to fit to, so it keeps the ordinary random centers below.
-        from . import real_plates
-
-        if premade_world_id == "earth":
-            real_plate_list = real_plates.load_major_plates()
-            candidates = real_plates.load_ridge_trench_candidates()
-        else:
-            real_plate_list = real_plates.pangaea_real_plates()
-            candidates = real_plates.pangaea_ridge_trench_candidates(sketch, rng)
-        mantle_centers = real_plates.fit_mantle_centers(
-            real_plate_list, candidates, rng, planet_radius_km=planet_radius_m / 1000.0,
-        )
-    else:
-        mantle_centers = mantle.generate_convection_centers(
-            rng, n_centers=num_mantle_centers, planet_radius_km=planet_radius_m / 1000.0,
-        )
-    if painted_setup is not None and painted_setup.plate_motions:
-        mantle_centers = painted_world.fit_plate_motions(
-            plates, painted_setup.plate_motions, mantle_centers,
-            planet_radius_km=planet_radius_m / 1000.0,
-        )
+    mantle_centers = _generation_centers(
+        seed, premade_world_id, sketch, num_mantle_centers, planet_radius_m, painted_setup, plates,
+    )
     yield ("progress", 2 / 3, "Starting mantle convection")
 
     world = World(
@@ -1300,6 +1317,9 @@ def generate_world_progress(
         geology.seed_initial_soil(world.plates, seed, initial_soil_maturity)
     if keep_land_off_poles and sketch is None and premade_world_id is None and painted is None:
         _rotate_world_to_clear_poles(world)
+    if premade_world_id == "pangaea":
+        world.split_method = "rift_lines"
+        pangaea.seed_rifts(world.plates)
     contact_fronts.ensure_fronts(world)
     # 3/4: relief and soil behind us, into the finish bootstrap. Arbitrary equal
     # subdivision of the final third, same fiction as the thirds themselves (#611).

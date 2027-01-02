@@ -512,6 +512,11 @@ of noise (`land_fraction` above is then ignored), and plate sites/boundaries are
 landmasses and open ocean rather than scattered at random. `400` if the bytes aren't a
 decodable image.
 
+The Pangaea preset (`"premade_world_id": "pangaea"`) still requires a decodable
+`sketch`. The server takes the coastline and plate boundaries from its bundled
+[200 Ma reconstruction](simulation-model/making-and-tuning.md#pangaea-at-200-ma).
+Changing the preview image has no effect on this preset.
+
 `paint` (the "Human-made" tab, #1161) is optional -- `{"image_base64": "<a PNG, JPEG or
 WebP>", "cratons": true}`, a painted map: blue water, any other color land, brown land
 mountains. When present every node is land exactly where the painting is, and plates are laid

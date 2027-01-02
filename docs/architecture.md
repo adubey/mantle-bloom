@@ -1009,6 +1009,9 @@ painted_world.py     reads a painted map (Generate World's "Human-made" tab, #11
                      centers to requested motions -- see simulation-model/making-and-tuning.md#painted-worlds.
                      Consumed by lithosphere_plate.py's painted_layout and world.py's
                      generate_world_progress (their `painted`/`painted_plates` params)
+pangaea.py          reads the Merdith 200 Ma coastline and plate grids for painted_layout,
+                     seeds continental rift strain and matches trench polarity to slab fronts.
+                     bin/debug/pangaea_extract.py builds the asset offline with pyGPlates.
 worldsketch.py       parses an outline sketch (Generate World's "Premade worlds" tab) into
                      land/mountain/river masks + plate seed sites -- see
                      simulation-model/making-and-tuning.md#outline-sketches. Consumed by lithosphere_plate.py's

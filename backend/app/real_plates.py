@@ -1,8 +1,7 @@
 """Real-world plate geometry and motion, for the Premade-worlds "predetermined plates" and
 "mantle centers worked backwards from known plate motion" features (see App.tsx's Generate
-World dialog) -- Earth uses this data directly; Pangaea reuses the same plates rigidly
-rotated by the identical per-continent transform the coastline reconstruction already applies
-(see the frontend's premadeWorlds.ts generation script and PANGAEA_PLATE_TRANSFORMS below).
+World dialog). Only the old Pangaea sketch experiment uses the rigid transforms
+below. The 200 Ma preset uses pangaea.py.
 
 Data source: NNR-MORVEL56 (Argus, D. F., R. G. Gordon, and C. DeMets, 2011, "Geologically
 current motion of 56 plates relative to the no-net-rotation reference frame", Geochemistry,
@@ -121,7 +120,7 @@ def load_major_plates() -> list[RealPlate]:
 # the Mediterranean still ends up counted as ocean despite that.
 #
 # Plate *membership* similarly no longer comes from Voronoi tiling over a handful of sites
-# (`real_plate_sites` below, still used for Pangaea/GoT) -- `plate_owner_grid.npz` (baked the
+# (`real_plate_sites` below, used for the old Pangaea sketch) -- `plate_owner_grid.npz` (baked the
 # same way, from the unrotated `major_plates.json` boundaries) directly assigns every 0.25-
 # degree cell to whichever of the 16 real plates' polygon contains it (covering ~93% of the
 # globe; the rest is real microplates this app's simplified 16-plate set omits entirely).
@@ -516,9 +515,8 @@ def _cluster_positions(positions: np.ndarray, min_spacing_rad: float) -> np.ndar
 
 
 def pangaea_ridge_trench_candidates(sketch, rng: np.random.Generator) -> list[RidgeTrenchCandidate]:
-    """Candidate mantle-center positions for Pangaea: there's no real 200 Mya ridge/trench
-    map to draw on (unlike Earth's own PB2002-derived `load_ridge_trench_candidates`), so this
-    is a directional stand-in, not real data. Upwelling candidates sit where two of the
+    """Directional stand-ins for the historical sketch experiment (#1191).
+    Upwelling candidates sit where two of the
     repositioned continental plates' own boundaries now run close together, clustered down to
     a handful of representative points per suture (`_cluster_positions`) -- the Americas/
     Africa-Eurasia suture is exactly the Central Atlantic rift that historically opened first,

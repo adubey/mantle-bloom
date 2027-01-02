@@ -211,7 +211,7 @@ const MIN_VORONOI_POINTS = 8;
 const MAX_VORONOI_POINTS = 2000;
 // Default for "random" (procedural, no sketch) worlds.
 const DEFAULT_VORONOI_POINTS_RANDOM = 500;
-// Default for sketch-driven worlds ("Human-made" and "Premade worlds", including Pangaea) --
+// Default for sketch-driven worlds (Pangaea uses reconstructed plate labels) --
 // the new max. A sketch's land/sea comes from the drawing itself, but only for nodes whose
 // plate is already continental/oceanic to begin with (see lithosphere_plate.generate_plates);
 // that continental/oceanic boundary is a Voronoi cell boundary between the sketch-placed sites,
@@ -347,10 +347,7 @@ export default function App() {
   const [sketchImageDataUrl, setSketchImageDataUrl] = useState<string | null>(null);
   const [paintedPlanet, setPaintedPlanet] = useState<PaintedPlanet | null>(null);
   const [paintCratons, setPaintCratons] = useState(true);
-  // The selected Premade world's backendId (see premadeWorlds.ts) -- rides alongside
-  // sketchImageDataUrl/seed to generateWorld's own premadeWorldId param so the backend can
-  // ground plate placement/mantle convection in real data for Earth/Pangaea; null for Z&D
-  // (and for every other tab, where it's simply unused).
+  // The backend uses this ID to distinguish reconstructed maps from outline sketches.
   const [premadeWorldId, setPremadeWorldId] = useState<"earth" | "pangaea" | "got" | null>(null);
   const session = useSession();
   // ?deb / &deb is admin-only (#953): paid users get no debug UI even if they add it to the URL.
@@ -3307,13 +3304,11 @@ export default function App() {
                   ))}
                 </div>
                 <div style={{ fontSize: 11, color: "#999", marginTop: 6 }}>
-                  Same coastline-driven generation as "Human-made" above, just starting from one
-                  of these built-in maps instead of a drawn or loaded one. "ETOPO v2 Earth"
-                  loads the local ETOPO v2 Earth save when available (falling back to the
-                  built-in real-data coastline and mountains).
-                  "Pangaea" reassembles real continent outlines into the classic supercontinent
-                  fit; "Dragons &amp; Zombie World" is an original interpretation of a
-                  well-known fantasy world's geography, not a reproduction of any map.
+                  "ETOPO v2 Earth" loads the local save when available, otherwise it uses the built-in Earth data.
+                  {" "}Pangaea starts 200 million years ago with coastlines, plates, trenches and rifts from{" "}
+                  <a href="https://zenodo.org/records/13635864" target="_blank" rel="noreferrer">Merdith et al.</a>{" "}
+                  (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>).
+                  The simulator determines where the plates go next. Dragons &amp; Zombie World uses a fictional map.
                 </div>
                 <DataCredit />
               </div>
