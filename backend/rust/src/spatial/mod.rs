@@ -55,10 +55,12 @@ fn query_impl<M: Metric>(tree: &KdTree, xs: &[f64], k: usize, ub2: f64) -> (Vec<
     }
     let fill = |first: usize, d: &mut [f64], i: &mut [i64]| {
         if k == 1 {
+            let mut hint: Option<([f64; 3], u32)> = None;
             for (row, (dr, ir)) in d.iter_mut().zip(i.iter_mut()).enumerate() {
-                if let Some((d2, id)) = tree.nearest::<M>(at(xs, first + row), ub2) {
+                if let Some((d2, id, pt)) = tree.nearest_with_hint::<M>(at(xs, first + row), ub2, hint) {
                     *dr = d2.sqrt();
                     *ir = id as i64;
+                    hint = Some((pt, id));
                 }
             }
             return;
@@ -92,15 +94,17 @@ fn query_bounded_impl<M: Metric>(tree: &KdTree, xs: &[f64], bounds: &[f64]) -> (
         return (dist, idx);
     }
     let fill = |first: usize, d: &mut [f64], i: &mut [i64]| {
+        let mut hint: Option<([f64; 3], u32)> = None;
         for (row, (dr, ir)) in d.iter_mut().zip(i.iter_mut()).enumerate() {
             let ub = bounds[first + row];
             if !(ub > 0.0) {
                 continue;
             }
             let ub2 = ub * ub;
-            if let Some((d2, id)) = tree.nearest::<M>(at(xs, first + row), ub2) {
+            if let Some((d2, id, pt)) = tree.nearest_with_hint::<M>(at(xs, first + row), ub2, hint) {
                 *dr = d2.sqrt();
                 *ir = id as i64;
+                hint = Some((pt, id));
             }
         }
     };
@@ -212,10 +216,7 @@ impl KdIndex {
         if n >= u32::MAX as usize {
             return Err(PyValueError::new_err("point cloud exceeds u32 index range"));
         }
-        let tree = Self::run(py, n, || {
-            let pts: Vec<[f64; 3]> = (0..n).map(|i| at(xs, i)).collect();
-            KdTree::build(&pts)
-        });
+        let tree = Self::run(py, n, || KdTree::build_flat(xs));
         Ok(Self { tree, fused })
     }
 
