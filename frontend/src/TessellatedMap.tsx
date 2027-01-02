@@ -167,7 +167,8 @@ export default function TessellatedMap({
     let globe: GlobeScene;
     try {
       globe = createGlobeScene(canvas, { pixelRatio: window.devicePixelRatio });
-    } catch {
+    } catch (error) {
+      console.error("Failed to initialize WebGL2 map renderer", error);
       setUnsupported(true);
       return;
     }
@@ -197,7 +198,7 @@ export default function TessellatedMap({
       canvas.removeEventListener("webglcontextrestored", onRestored);
       if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
       frameRef.current = null;
-      disposeGlobeScene(globe);
+      disposeGlobeScene(globe, { releaseContext: false });
       globeRef.current = null;
     };
   }, [applyData, requestRender, syncVisibleLines]);

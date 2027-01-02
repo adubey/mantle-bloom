@@ -532,14 +532,19 @@ export function syncDataLines(globe: GlobeScene, uploaded: UploadedLineRefs, lin
   }
 }
 
-export function disposeGlobeScene(globe: GlobeScene) {
+export function disposeGlobeScene(
+  globe: GlobeScene,
+  { releaseContext = true }: { releaseContext?: boolean } = {},
+) {
   disposeMesh(globe);
   disposeFlatPass(globe);
   disposeBlurPass(globe);
   disposeLinePass(globe.linePass);
   disposeShadingPass(globe.shading);
   globe.renderer.dispose();
-  // Release the WebGL context now rather than on GC: a long-lived Firefox can exploit the
-  // browser's context limit across repeated recordings without this.
-  globe.renderer.forceContextLoss();
+  // Release the WebGL context now rather than on GC for disposable offscreen canvases: a
+  // long-lived Firefox can hit the browser's context limit across repeated recordings without
+  // this. React-managed canvases pass releaseContext: false so StrictMode remounts can reuse
+  // the same <canvas> element (#1520).
+  if (releaseContext) globe.renderer.forceContextLoss();
 }
