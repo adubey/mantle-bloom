@@ -204,6 +204,93 @@ steps and coarse resolution apply to both runs. The
 include a half-strength test that reached 80 million years. It has no
 endpoint score yet.
 
+### When did the continents diverge?
+
+**Land overlap with GPlates fell below 50% after 30 million years in
+both runs.** At the [170 Ma checkpoint](data/pangaea-ages/170.png),
+overlap had dropped from 91.3% to 47.1% in the control and 46.6% in the
+tuned Atlantic experiment. The tuned run's
+best match to modern Earth came 120 million years into the run. At that
+point Earth was [80 million years from the present](data/pangaea-ages/080.png).
+Overlap with the reconstructed coastlines for that age was **18.0%**,
+compared with 32.7% against today's map.
+
+We followed seven inland sites per continent and three in India, which
+we tracked separately from the rest of Asia. We flagged divergence when
+the median distance to the corresponding GPlates positions reached
+**1,000 km at two consecutive checkpoints**. The table gives the first
+of those two ages in millions of years before today (Ma). Smaller errors
+were already visible after 10 million years. At that point the mean error
+across all 52 sites was 360 km in the control and 289 km in the tuned run.
+
+| Region | First divergence, control | First divergence, tuned | Control error today | Tuned error today |
+|---|---:|---:|---:|---:|
+| North America | 170 Ma | 180 Ma | 5,670 km | 3,840 km |
+| South America | 170 Ma | 170 Ma | 9,065 km | 1,929 km |
+| Africa | 150 Ma | 160 Ma | 10,860 km | 7,596 km |
+| Europe | 170 Ma | 170 Ma | 6,795 km | 7,148 km |
+| Asia | 170 Ma | 170 Ma | 5,148 km | 5,927 km |
+| India | 180 Ma | 170 Ma | 5,546 km | 5,860 km |
+| Australia | 180 Ma | 170 Ma | 2,504 km | 3,349 km |
+| Antarctica | 180 Ma | 170 Ma | 7,906 km | 5,784 km |
+
+Tuning delayed the flag by 10 million years in Australia, Antarctica and
+India. It brought it forward by the same amount in North America and
+Africa. South America crossed at the same age in both runs despite the
+earlier opening of the South Atlantic. Its sites still finished much closer
+to their targets, with a median error of **1,929 km instead of 9,065 km**.
+
+Every region stayed above 1,000 km once it crossed. The differences in
+timing span at most one sampling interval. In Europe the tuned median
+was only 1,002 km at 170 Ma.
+The [site distances and alternative thresholds](../analysis/issue1191/ages.md)
+show how the dates depend on the size of the error we count.
+
+![Land overlap drops sharply in the first 40 million years. The regional heatmaps mark the first sustained 1,000 km errors in both runs.](data/pangaea-ages/history.png)
+
+![At 80 Ma, both simulations put much of their land outside the reconstructed outlines. Orange marks extra land and blue marks missing land.](data/pangaea-ages/080.png)
+
+#### Compare the maps at each age
+
+Select an age to see both reconstructions and both simulations. The
+[GPlates model from Merdith and colleagues](https://zenodo.org/records/13635864)
+moves modern coastline shapes back in time. [Scotese and Wright’s
+PaleoDEMs](https://www.earthbyte.org/paleodem-resource-scotese-and-wright-2018/)
+estimate which land stood above sea level. The last column compares
+the two reference maps with each other. At 200 Ma they overlap by just
+54.7%, so the choice of reference matters.
+
+| Earth age (map) | Elapsed Myr | GPlates control | GPlates tuned | PaleoDEM control | PaleoDEM tuned | Two references |
+|---|---:|---:|---:|---:|---:|---:|
+| [200 Ma](data/pangaea-ages/200.png) | 0 | 91.3% | 91.3% | 54.7% | 54.7% | 54.7% |
+| [190 Ma](data/pangaea-ages/190.png) | 10 | 69.7% | 71.7% | 57.0% | 57.5% | 55.6% |
+| [180 Ma](data/pangaea-ages/180.png) | 20 | 56.5% | 56.7% | 51.4% | 51.7% | 54.8% |
+| [170 Ma](data/pangaea-ages/170.png) | 30 | 47.1% | 46.6% | 41.0% | 39.5% | 48.5% |
+| [160 Ma](data/pangaea-ages/160.png) | 40 | 39.6% | 38.5% | 33.9% | 30.9% | 44.7% |
+| [150 Ma](data/pangaea-ages/150.png) | 50 | 32.1% | 29.5% | 32.9% | 30.2% | 49.2% |
+| [140 Ma](data/pangaea-ages/140.png) | 60 | 28.4% | 26.6% | 28.5% | 25.0% | 50.7% |
+| [130 Ma](data/pangaea-ages/130.png) | 70 | 24.7% | 22.6% | 25.1% | 21.4% | 52.4% |
+| [120 Ma](data/pangaea-ages/120.png) | 80 | 22.3% | 19.2% | 20.6% | 16.9% | 50.6% |
+| [110 Ma](data/pangaea-ages/110.png) | 90 | 20.5% | 18.5% | 19.8% | 16.5% | 50.2% |
+| [100 Ma](data/pangaea-ages/100.png) | 100 | 19.5% | 19.3% | 17.4% | 16.7% | 47.6% |
+| [90 Ma](data/pangaea-ages/090.png) | 110 | 17.2% | 19.4% | 16.0% | 16.2% | 47.9% |
+| [80 Ma](data/pangaea-ages/080.png) | 120 | 15.2% | 18.0% | 12.8% | 15.2% | 46.9% |
+| [70 Ma](data/pangaea-ages/070.png) | 130 | 13.9% | 17.5% | 13.1% | 17.5% | 54.7% |
+| [60 Ma](data/pangaea-ages/060.png) | 140 | 13.4% | 17.2% | 12.3% | 16.6% | 51.6% |
+| [50 Ma](data/pangaea-ages/050.png) | 150 | 12.7% | 17.8% | 9.5% | 15.8% | 48.9% |
+| [40 Ma](data/pangaea-ages/040.png) | 160 | 13.3% | 17.5% | 13.0% | 18.6% | 53.1% |
+| [30 Ma](data/pangaea-ages/030.png) | 170 | 14.2% | 17.6% | 14.1% | 18.3% | 57.9% |
+| [20 Ma](data/pangaea-ages/020.png) | 180 | 15.7% | 17.2% | 16.1% | 18.9% | 62.2% |
+| [10 Ma](data/pangaea-ages/010.png) | 190 | 17.4% | 16.7% | 17.8% | 18.0% | 67.1% |
+| [0 Ma](data/pangaea-ages/000.png) | 200 | 18.2% | 17.9% | 17.1% | 17.0% | 90.3% |
+
+Both references favour the control from 170 to 100 Ma and the tuned run
+from 90 to 20 Ma. The tuned run finishes slightly behind the control
+against both references. We used the same seed 6 runs and one-million-year
+steps as above. Here we weighted half-degree cells by area. The starting
+terrain is coarser than the reference grid. The 0 Ma scores differ slightly
+from the earlier comparison with Natural Earth at 100,000 points.
+
 ### Earlier runs with the sketch
 
 The [original sketch experiment](../analysis/issue1191/pangaea.md) used
