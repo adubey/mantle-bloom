@@ -31,9 +31,11 @@ def extract(archive, out):
         for age in range(200, 149, -10):
             snapshot = pg.TopologicalSnapshot(features, rotations, age)
             locations = snapshot.get_point_locations(points, resolve_topology_types=pg.ResolveTopologyType.boundary)
-            ids = [loc.located_in_resolved_boundary().get_feature().get_reconstruction_plate_id() for loc in locations]
+            # A small gap at 160 Ma should create no artificial plate edge.
+            polygons = (loc.located_in_resolved_boundary() for loc in locations)
+            ids = [-1 if plate is None else plate.get_feature().get_reconstruction_plate_id() for plate in polygons]
             np.savez_compressed(out / f"owners-{age}.npz", ids=np.array(ids).reshape(180, 360))
-            print(age, len(set(ids)), flush=True)
+            print(age, len(set(ids)), ids.count(-1), flush=True)
 
 
 if __name__ == "__main__":

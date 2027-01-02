@@ -44,6 +44,14 @@ replays each start with extra sites and checks against the archived samples.
 distances and land overlap against GPlates and PaleoDEM.
 [`pangaea_atlas.py`](../../bin/debug/pangaea_atlas.py) draws the maps and history.
 
+The [guided breakup experiment](../../analysis/issue1191/beam.md#reproduce)
+uses [`pangaea_boundaries.py`](../../bin/debug/pangaea_boundaries.py) to
+sample reconstructed plate IDs. [`pangaea_beam.py`](../../bin/debug/pangaea_beam.py)
+runs or resumes the search and can replay the winner from saved weights.
+[`pangaea_score.py`](../../bin/debug/pangaea_score.py) measures motion, land
+and boundaries. [`pangaea_beam_report.py`](../../bin/debug/pangaea_beam_report.py)
+checks the winning checkpoints against the recorded scores and draws the maps.
+
 ## Contacts and collisions
 
 ### ETOPO Earth v3
