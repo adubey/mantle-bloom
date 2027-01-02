@@ -1,8 +1,11 @@
 # How close can the Pangaea preset get to Earth?
 
+This report covers the original sketch. For the current preset see
+[the free run from 200 Ma](pangaea200.md).
+
 ## Test fixed before running
 
-Use the [built-in sketch and seed 6](../../frontend/src/premadeWorlds.ts)
+Use the built-in sketch at commit `6be73c50` and seed 6
 with 2,000 sites, automatic plate count, density 1, rift-line splitting
 and generated slab seeds. Advance the plates for 200 one-million-year
 steps with climate updates disabled. Compare the same starting world

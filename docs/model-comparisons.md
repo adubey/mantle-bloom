@@ -132,19 +132,61 @@ a separate active source.
 
 ## Could Pangaea split into today's continents?
 
-**The closest sampled map came after 40 million years.** With the preset’s
-built-in mantle flow switched on, land overlap with today’s Earth rose from
-17.9% to 26.0%. By 200 million years all three runs were farther from
-modern geography than the starting map.
+**The Atlantic landmarks ended closer together than they started.**
+After 200 million years, land overlap with modern Earth was **18.4%**.
+That beats the old sketch's 14.7% endpoint but falls below the
+reconstructed starting map's 19.7%.
 
-We ran the same seed 6 world with its generated slabs and three choices
-of background flow. Every 10 million years we checked 100,000 locations.
-Overlap measures the area where both maps show land divided by the area
-where either map shows land. Matching ocean earns no credit.
+| Time elapsed | Land overlap | North America to Iberia | South America to Africa |
+|---|---:|---:|---:|
+| Reconstructed start | 19.7% | 3,244 km | 1,437 km |
+| 60 million years | 21.2% | 5,693 km | 1,437 km |
+| 110 million years | **22.1%** | 5,285 km | 1,437 km |
+| 200 million years | 18.4% | 2,643 km | 1,346 km |
+| Modern Earth | 100% | 6,412 km | 6,342 km |
+
+The distances are between inland landmarks. The northern pair spread apart
+for 60 million years, then moved back together. The southern pair started
+on the same plate. Even after they ended up on separate plates late in
+the run, they never got more than 1,573 km apart at a checkpoint.
+Across all 15 landmarks the mean distance from their modern locations
+rose from 4,071 km to 7,399 km.
+
+![The reconstructed start and the final map against modern Earth, with land overlap and Atlantic landmark distances over time.](data/pangaea200.png)
+
+### What changed in the starting map?
+
+The **Pangaea (200 Ma)** preset starts with the [Merdith et al. reconstruction](https://zenodo.org/records/13635864).
+Filling the coastline polygons restored the missing continental interiors.
+All 15 landmarks start on land, up from 11 in the old sketch. The new map
+also places the ocean plates and tells the model where one plate dives
+under another. The amount of slab already underground and the weakness of
+the mapped rifts are estimates.
+
+![The 12 reconstructed plates, trenches, rifts and the centres of the 46 contacts that received slabs.](data/pangaea200-start.png)
+
+We let the plates move freely for 200 million years. The simulation used
+no later plate positions or fitted mantle flow. Every 10 million years
+we compared 100,000 locations with modern Earth. Overlap is the area where
+both maps show land divided by the area where either map shows land.
+Matching ocean earns no credit.
+
+The [run and measurements](../analysis/issue1191/pangaea200.md) use seed 6,
+a coarse grid, one-million-year steps and no climate updates. We changed
+the map, plate boundaries, slabs and rifts together. A single run cannot
+tell us how much each change contributed.
+
+### Earlier runs with the sketch
+
+The [original sketch experiment](../analysis/issue1191/pangaea.md) used
+the same generated slabs for three choices of background mantle flow.
+The sketch rearranged modern continental outlines on a flat map, left
+India at its modern coordinates and omitted ancient ocean plates. All
+three runs ended below their starting overlap of 17.9%.
 
 | Background mantle flow | Best overlap | Time to best sample | Overlap at 200 million years |
 |---|---:|---:|---:|
-| Off, as in the preset | 22.9% | 40 million years | 14.7% |
+| Off, as in the old preset | 22.9% | 40 million years | 14.7% |
 | Built-in flow switched on | **26.0%** | 40 million years | 11.6% |
 | Fitted once to 15 modern destinations | 19.6% | 60 million years | 11.6% |
 
@@ -154,29 +196,6 @@ just 861 km apart against a modern 6,342 km. The northern match alone
 would give a misleading picture of breakup.
 
 ![Starting land and three outcomes after 200 million years. Teal shows shared land. Most of Eurasia and Africa is missing from all three outcomes.](data/pangaea.png)
-
-The [experiment and measurements](../analysis/issue1191/pangaea.md) use
-coarse plates, one-million-year steps and no climate updates. The
-[Pangaea preset](../backend/app/real_plates.py) rearranges modern outlines
-on a flat map. It leaves India at its modern coordinates and omits ancient
-ocean plates. Even before stepping, most of the Eurasian interior is
-underwater. These results describe this preset and its generated slabs.
-They leave open what a dated starting map with reconstructed slabs and
-rifts could do.
-
-### What would a dated reconstruction add?
-
-* **Show Earth's history.** Use the rotations and changing plate boundaries
-  from a dated reconstruction at each time. The reconstruction supplies the
-  route to the present.
-* **Test breakup driven by forces.** Start from a dated slice near 200 million
-  years ago, including the ocean plates, trench polarity, ocean-floor ages
-  and weak continental margins. Release the plates and hold back the later
-  rotations for scoring. First measure separation across the central Atlantic
-  after 10 and 20 million years. Then check the order of South Atlantic
-  opening and India's northward travel, and the distances between matching
-  continental landmarks. Repeat with different plausible slab histories.
-  Continually correcting the positions would turn this into a guided replay.
 
 ## Which comparisons are still open?
 
