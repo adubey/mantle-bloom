@@ -1727,7 +1727,13 @@ def step_world_progress(world: World, years: float, *, motion_diagnostics: list[
             volcanism.apply_volcanic_activity(world, years)
         if erosion_result is not None:
             yield ("progress", done_units / total_units, "Forming natural resources")
-            geology.apply_resource_formation(world, years, resource_inputs)
+            geology.apply_resource_formation(
+                years,
+                resource_inputs,
+                distance_to_land=world.distance_from_land_approx,
+                planet_radius_km=planet.radius_km(world),
+                vegetation_productivity_multiplier=planet.vegetation_productivity_factor(world).multiplier,
+            )
             # Reconcile the stranded-basin tracker against this step's freshly-rebuilt depression
             # hierarchy (world.hydrology_cache, just set by erosion) -- only on a step that
             # actually recomputed hydrology, so persistence timers count simulated hydrology steps.
