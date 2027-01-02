@@ -4596,7 +4596,7 @@ def test_failed_solve_after_a_mixed_geometry_edit_restores_the_plates(monkeypatc
     # A gravity edit rewrites plates and caches before the climate solve (#1291, #1287).
     from types import SimpleNamespace
 
-    from app.hydroclimate import climate
+    from app.hydroclimate import climate, eustasy
     from app.world import generate_world
 
     world = generate_world(
@@ -4627,7 +4627,7 @@ def test_failed_solve_after_a_mixed_geometry_edit_restores_the_plates(monkeypatc
         raise ValueError("rejected after geometry")
 
     with monkeypatch.context() as patched:
-        patched.setattr(main.eustasy, "set_sea_level_via_water_budget", reject)
+        patched.setattr(eustasy, "set_sea_level_via_water_budget", reject)
         with pytest.raises(main.HTTPException, match="rejected after geometry"):
             main._apply_controls_locked(SimpleNamespace(), world, req, {})
     assert (world.surface_gravity_m_s2, world.atmosphere_pressure_bar) == (before[2], 1.01325)
