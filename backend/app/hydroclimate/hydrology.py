@@ -2098,15 +2098,13 @@ def _march_glacier(
     def _phase(label: str):
         return trace.span(label, trace.HYDRO) if profile_march else contextlib.nullcontext()
 
-    # The node cloud never moves mid-march, so one graph serves every substep's
-    # step_ice (which otherwise rebuilds it twice per call, ~19% of a long march).
+    # The node cloud never moves mid-march, so one native graph serves every substep's
+    # step_ice and sea-level re-solve (avoiding Python symmetric_graph + flood_adjacency).
     with _phase("Building the glacier-march graph"):
-        march_graph = ice_sheet.symmetric_graph(
-            np.asarray(points), np.asarray(neighbor_idx), planet.radius_m(world),
-        )
-        march_step_m = ice_sheet.median_edge_m(march_graph)
         neighbor_idx = np.asarray(neighbor_idx)
-        rust_graph = _glacier_rust.build_march_graph(march_graph, march_step_m, neighbor_idx)
+        rust_graph = _glacier_rust.build_march_graph_from_points(
+            np.asarray(points), neighbor_idx, planet.radius_m(world), include_flood=True,
+        )
     depth = np.clip(np.asarray(prev_glacier_depth, dtype=float), 0.0, None).copy()
     heat = np.asarray(opening_heat_w_m2, dtype=float)
     if heat.shape != (n,):
@@ -2117,9 +2115,8 @@ def _march_glacier(
     # synthetic world); freezing sea level there keeps the march from drowning the land it
     # is relaxing. Eustasy still resolves the budget after the step.
     has_ocean = bool(ocean_mask.any())
-    # Like the graph above, the flood's edge lists are fixed for the march: built once
-    # here instead of inside every re-solve (#147).
-    flood_adjacency = eustasy.flood_adjacency(neighbor_idx) if has_ocean else None
+    # `rust_graph` already holds the symmetric flood adjacency used by `_march_sea_level`.
+    flood_adjacency = None
     crust_h_m = np.ascontiguousarray(collect_all_crustal_thickness(plates_in_order), dtype=np.float64)
     mantle_h_m = np.ascontiguousarray(collect_all_mantle_lithosphere_thickness(plates_in_order), dtype=np.float64)
     rho_crust = np.ascontiguousarray(
@@ -2187,7 +2184,7 @@ def _march_glacier(
         return ice_sheet.step_ice(
             points, neighbor_idx, areas, working_elevation, deflection_f64, sea_level, depth,
             climate, mobile_f64, ocean_mask, sub_years,
-            warn=False, graph=march_graph, graph_step_m=march_step_m, margin_hint_m=margin_hint_m,
+            warn=False, margin_hint_m=margin_hint_m,
             # The march's own cost options, so its distance-search reach applies: until
             # #1100 no march solve was given them, and every substep searched the whole
             # eligible graph.

@@ -49,6 +49,22 @@ def build_march_graph(graph: "csr_matrix", step_m: float, neighbor_idx: np.ndarr
     )
 
 
+def build_march_graph_from_points(
+    points: np.ndarray,
+    neighbor_idx: np.ndarray,
+    planet_radius_m: float,
+    *,
+    include_flood: bool = False,
+):
+    """Build a persistent Rust `MarchGraph` directly from `(points, neighbor_idx)`."""
+    return _rust.MarchGraph.from_points(
+        _f64(points),
+        _i64(neighbor_idx),
+        float(planet_radius_m),
+        bool(include_flood),
+    )
+
+
 def step_ice(
     rust_graph,
     area_m2: np.ndarray,
