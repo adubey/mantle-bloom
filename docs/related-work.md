@@ -8,13 +8,13 @@ Mantle-Bloom evolves an invented or Earth-like planet's surface, with plates, cl
 water, ice and erosion acting on one another over geological time. It trades physical
 detail in each part for coupling and interactive speed. Projects closer to it in purpose are
 listed under [Similar tools](#similar-tools), with a closer look at
-[World Orogen](#world-orogen).
+[World Orogen](#world-orogen). See [model comparisons](model-comparisons.md) for measured results.
 
 | | [CESM](https://www.cesm.ucar.edu/) | [GPlates](https://www.gplates.org/) | [ASPECT](https://aspect.geodynamics.org/) | Mantle-Bloom |
 |---|---|---|---|---|
 | Question | How does climate respond to forcing? | Where were the plates in the past? | How do the mantle and lithosphere flow and deform? | How might a planet's surface evolve? |
 | Method | Coupled fluid dynamics and thermodynamics | Kinematic reconstruction from supplied data | Finite-element solution of flow and heat | Plate force balance plus reduced climate and surface models |
-| Plate motion | None; geography is an input | Input | Solved from the flow, or imposed at the surface | Solved from forces over a prescribed mantle flow |
+| Plate motion | None; geography is an input | Input | Solved from the flow, or imposed at the surface | Solved from forces including slab pull and mantle drag |
 | Main users | Climate researchers | Geoscientists, teachers, some world builders | Computational geodynamicists | Educators, students, world builders, enthusiasts |
 | Typical hardware | Computing cluster | Desktop | Workstation or cluster | Browser, laptop or desktop |
 
@@ -56,11 +56,10 @@ with temperature, composition and complex rock behaviour on an adaptive mesh. Us
 parameter files and can add physics as plugins. It can couple to the FastScape landscape
 model, and can take GPlates velocities as a surface boundary condition.
 
-Mantle-Bloom does not solve mantle flow. Its
-[mantle](simulation-model/lithosphere.md) is a set of fixed upwelling
-and downwelling centres that sinking slabs do not change, so it cannot show how convection
-reorganises or how a supercontinent's own insulation helps break it up.
-[RFC 0023](../rfc/0023-slabs-and-persistent-boundaries.md) proposes slab-driven flow.
+Mantle-Bloom estimates flow from the positions, depths and loads of sinking slabs
+in [new worlds](../backend/app/world.py). The [flow calculation](../backend/app/mantle.py)
+can also use prescribed centres. It does not solve heat transport in a convecting
+mantle, so it cannot test whether a supercontinent insulates the rock below it.
 
 ## Similar tools
 
@@ -89,8 +88,8 @@ source files (commit `ed466f9`); neither was run against the other.
 | | World Orogen | Mantle-Bloom |
 |---|---|---|
 | Plate motion | Force balance with relative coefficients | Force balance, largely in physical units |
-| Slabs | Trenches persist and pull harder as crust goes down | Pull is recomputed each step; [slab memory](../rfc/0023-slabs-and-persistent-boundaries.md) is off by default |
-| Supercontinent cycle | Steered, with forced rifts and speed limits | No imposed cycle; plates that stay heavily overlapped are force-merged, and new UI worlds scale up mantle flow |
+| Slabs | Trenches persist and pull harder as crust goes down | [Slab memory](../rfc/0023-slabs-and-persistent-boundaries.md) and slab-driven flow are on by default for new worlds |
+| Supercontinent cycle | Steered, with forced rifts and speed limits | Rifting and merging change plate layout without an imposed cycle |
 | Height | Mountain belts drawn from history profiles, with fixed wear times | Set by each cell's crust and mantle-lithosphere thickness |
 | Temperature | Seasonal energy balance | Set baselines adjusted for sunlight, elevation and ice age |
 | Ocean | Wind-driven gyres, upwelling and overturning that feed temperature | Diagnostic currents that carry sea temperature |

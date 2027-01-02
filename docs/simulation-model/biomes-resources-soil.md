@@ -38,11 +38,15 @@ The scorer then recalculated climate on that geography. It sampled 160,000 point
 
 **Where the maps disagree.** The model labelled 10.09% of reference land as ice cap (EF), close to the reference map's 9.37%. Yet it found only 3,116 of the 4,462 reference ice-cap locations (69.83%). It showed 1,328 of the missing locations as ocean.
 
-Outside the regions used for Greenland and Antarctica, the model labelled **1,445** points as ice cap. The reference map labelled just **42**. One reason to read this result carefully is that the Biome view assigns the EF label to glaciers and permanent lake ice as well as to places with an ice-cap climate.
+Outside the scorer's Greenland and Antarctica boxes, the Biome view labelled **1,445** points as ice cap. Beck's map labelled **42**, and the maps agreed at 38 of them. Of the 1,407 places where only the model showed ice cap, 948 were tundra on Beck's map.
+
+The Biome view also assigns EF to glaciers and permanent lake ice. Of those 1,407 extra ice-cap labels, 1,399 fell on visible grounded ice. The [regional glacier study](../../analysis/exploration-etopo-v2-glacier-excess/README.md) measures how much of each cell ice covered and shows where the model grew too much ice.
 
 **Limits.** The global water totals can settle while individual glaciers still move. The separate [rainfall recycling](wind-and-rain.md#where-rain-comes-from) calculation still fluctuated after eight passes. The average absolute change in rainfall across land was 2.44% of the previous pass's mean, above the 0.5% stopping threshold. The table reports that eighth pass on one Earth.
 
 [Run settings and measurements](../data/etopo-v2-koppen.json) · [Map source and reproduction steps](../img/user-guide/README.md#settled-etopo-earth-v2)
+
+Compare [these scores with the original ETOPO Earth run and World Orogen](../model-comparisons.md#climate-on-modern-earth).
 
 ## Resources
 

@@ -1375,8 +1375,9 @@ def generate_plates(  # noqa: C901
     convex plate outlines; `voronoi_points <= num_plates` recovers the one-cell-per-plate
     tiling. `None` keeps `extra_sites_per_plate` as passed.
 
-    `premade_world_id` (the Generate World dialog's "Premade worlds" tab -- `"earth"`,
-    `"pangaea"`, or `"got"`; `None` for every other tab) always swaps `ContinentalRelief`'s
+    The 200 Ma `"pangaea"` preset uses a painted layout from reconstructed coasts and
+    plate boundaries. For `"earth"`, `"got"` and the offline `"pangaea_sketch"`
+    control, `premade_world_id` swaps `ContinentalRelief`'s
     belt/plateau masks for real-geography/lore ones (see relief_regions.py) instead of the
     usual calibrated-random coverage -- see that module and `terrain_noise.ContinentalRelief`
     for what a belt/plateau mask actually changes (where one is allowed to appear, not the
@@ -1386,14 +1387,14 @@ def generate_plates(  # noqa: C901
     `voronoi_points` entirely for plate/coastline construction: `real_plates.
     build_exact_earth_plates` partitions the globe directly from the real 16-plate boundaries
     and a real coastline raster (see that function's own module comment for why -- the old
-    Voronoi-approximated site placement below, kept for Pangaea/GoT, measurably merged real
+    Voronoi-approximated site placement below, kept for the legacy sketch and GoT, measurably merged real
     straits/erased real islands no site-count tuning could fix), so both plate count and land
     extent are simply whatever that partition contains, not a knob here. `sketch` is still
     parsed from whatever the frontend sent (every premade world still supplies one, even
     "earth") but only for mountain/river painting now -- see `real_plates.exact_earth_masks`,
     which is what actually reaches each continental plate's `hc_at` below.
 
-    `"pangaea"` still replaces `sketch`'s own `sketch_plate_sites` for *site placement* with
+    `"pangaea_sketch"` still replaces `sketch`'s own `sketch_plate_sites` for *site placement* with
     real (rigidly transformed) plate geometry (`real_plates.real_plate_sites`) the old way --
     `sketch` is still required alongside it and still decides land/sea/mountain/river in each
     continental plate's `hc_at` exactly as it does for any outline sketch. `"got"` has no
@@ -1409,10 +1410,15 @@ def generate_plates(  # noqa: C901
     `painted` (the "Human-made" tab's painted map, #1161, see painted_world.py) takes
     precedence over every other mode: plates are laid over the painted continents
     (`painted_layout`) and every node is land exactly where the painting is."""
-    if painted is not None:
+    if painted is not None or premade_world_id == "pangaea":
         if cratons_first_setup is None:
+            regions = None
+            if painted is None:
+                from . import pangaea
+
+                painted, regions = pangaea.masks()
             cratons_first_setup = painted_layout(
-                seed, painted, num_plates, node_density,
+                seed, painted, num_plates, node_density, regions,
                 planet_radius_km=(planet_radius_m or 6371000.0) / 1000.0,
             )
         return _generate_cratons_first(cratons_first_setup, node_density, planet_radius_m, surface_gravity_m_s2)
@@ -1449,7 +1455,7 @@ def generate_plates(  # noqa: C901
 
         if premade_world_id == "earth":
             belts, plateaus = relief_regions.EARTH_BELTS, relief_regions.EARTH_PLATEAUS
-        elif premade_world_id == "pangaea":
+        elif premade_world_id == "pangaea_sketch":
             belts, plateaus = relief_regions.pangaea_belts(), relief_regions.pangaea_plateaus()
         elif premade_world_id == "got":
             belts, plateaus = relief_regions.GOT_BELTS, {}
@@ -1474,7 +1480,7 @@ def generate_plates(  # noqa: C901
         # mountain/river painting now -- land/sea itself comes from the exact partition's own
         # much finer raster instead (see exact_earth_masks' own docstring).
         sketch = real_plates.exact_earth_masks(sketch)
-    elif premade_world_id == "pangaea":
+    elif premade_world_id == "pangaea_sketch":
         # "Predetermined plates": site placement from real plate geometry instead of the
         # sketch's own landmasses (see real_plates.py). Not (yet) rebuilt on the same exact
         # partition "earth" uses above -- Pangaea's plates/coastline are already an

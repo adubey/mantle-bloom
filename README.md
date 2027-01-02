@@ -58,6 +58,8 @@ real model. They live at [mantle-bloom.com/lessons](https://mantle-bloom.com/les
   projections, climate, hydrology and glaciation, and why each
   simplification was an acceptable line to draw. Topic pages live under
   `docs/simulation-model/`.
+- **[docs/model-comparisons.md](docs/model-comparisons.md)** — how well Earth climate and
+  plate motion match maps and published reconstructions.
 - **[docs/related-work.md](docs/related-work.md)** — how Mantle-Bloom compares
   with CESM, GPlates and ASPECT, their licences, and the Earth data it uses.
 - **[docs/design-principles.md](docs/design-principles.md)** — the principles

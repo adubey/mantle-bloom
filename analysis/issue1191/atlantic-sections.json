@@ -1,0 +1,1272 @@
+{
+  "reconstructed": [
+    {
+      "myr": 0,
+      "submerged_sites": [],
+      "pair_lat_lon": [
+        [
+          11.27,
+          -14.47
+        ],
+        [
+          23.46,
+          13.39
+        ],
+        [
+          -15.6,
+          0.86
+        ],
+        [
+          -26.6,
+          8.15
+        ]
+      ],
+      "north": {
+        "ocean_km": 0,
+        "longest_km": 0
+      },
+      "south": {
+        "ocean_km": 0,
+        "longest_km": 0
+      }
+    },
+    {
+      "myr": 10,
+      "submerged_sites": [],
+      "pair_lat_lon": [
+        [
+          12.72,
+          -17.1
+        ],
+        [
+          27.28,
+          14.36
+        ],
+        [
+          -17.46,
+          1.29
+        ],
+        [
+          -28.65,
+          8.34
+        ]
+      ],
+      "north": {
+        "ocean_km": 450,
+        "longest_km": 200
+      },
+      "south": {
+        "ocean_km": 0,
+        "longest_km": 0
+      }
+    },
+    {
+      "myr": 20,
+      "submerged_sites": [],
+      "pair_lat_lon": [
+        [
+          13.99,
+          -19.84
+        ],
+        [
+          32.26,
+          15.41
+        ],
+        [
+          -19.09,
+          -0.1
+        ],
+        [
+          -30.31,
+          6.97
+        ]
+      ],
+      "north": {
+        "ocean_km": 1420,
+        "longest_km": 648
+      },
+      "south": {
+        "ocean_km": 0,
+        "longest_km": 0
+      }
+    },
+    {
+      "myr": 30,
+      "submerged_sites": [],
+      "pair_lat_lon": [
+        [
+          15.61,
+          -23.05
+        ],
+        [
+          37.95,
+          16.45
+        ],
+        [
+          -22.23,
+          -2.13
+        ],
+        [
+          -33.48,
+          5.08
+        ]
+      ],
+      "north": {
+        "ocean_km": 1871,
+        "longest_km": 1247
+      },
+      "south": {
+        "ocean_km": 0,
+        "longest_km": 0
+      }
+    },
+    {
+      "myr": 40,
+      "submerged_sites": [],
+      "pair_lat_lon": [
+        [
+          18.79,
+          -28.25
+        ],
+        [
+          44.65,
+          16.95
+        ],
+        [
+          -25.8,
+          -4.59
+        ],
+        [
+          -37.18,
+          2.63
+        ]
+      ],
+      "north": {
+        "ocean_km": 1769,
+        "longest_km": 1495
+      },
+      "south": {
+        "ocean_km": 0,
+        "longest_km": 0
+      }
+    },
+    {
+      "myr": 50,
+      "submerged_sites": [],
+      "pair_lat_lon": [
+        [
+          22.03,
+          -33.99
+        ],
+        [
+          51.41,
+          17.25
+        ],
+        [
+          -29.83,
+          -7.93
+        ],
+        [
+          -41.53,
+          -1.13
+        ]
+      ],
+      "north": {
+        "ocean_km": 1918,
+        "longest_km": 1869
+      },
+      "south": {
+        "ocean_km": 0,
+        "longest_km": 0
+      }
+    },
+    {
+      "myr": 60,
+      "submerged_sites": [],
+      "pair_lat_lon": [
+        [
+          25.21,
+          -38.87
+        ],
+        [
+          58.66,
+          17.18
+        ],
+        [
+          -34.94,
+          -11.64
+        ],
+        [
+          -46.91,
+          -5.13
+        ]
+      ],
+      "north": {
+        "ocean_km": 2372,
+        "longest_km": 2372
+      },
+      "south": {
+        "ocean_km": 0,
+        "longest_km": 0
+      }
+    },
+    {
+      "myr": 70,
+      "submerged_sites": [],
+      "pair_lat_lon": [
+        [
+          29.55,
+          -42.57
+        ],
+        [
+          66.18,
+          16.92
+        ],
+        [
+          -41.19,
+          -15.46
+        ],
+        [
+          -53.56,
+          -9.86
+        ]
+      ],
+      "north": {
+        "ocean_km": 2247,
+        "longest_km": 2247
+      },
+      "south": {
+        "ocean_km": 0,
+        "longest_km": 0
+      }
+    },
+    {
+      "myr": 80,
+      "submerged_sites": [],
+      "pair_lat_lon": [
+        [
+          35.26,
+          -46.67
+        ],
+        [
+          73.93,
+          19.87
+        ],
+        [
+          -47.03,
+          -18.98
+        ],
+        [
+          -59.73,
+          -14.84
+        ]
+      ],
+      "north": {
+        "ocean_km": 2222,
+        "longest_km": 2197
+      },
+      "south": {
+        "ocean_km": 0,
+        "longest_km": 0
+      }
+    },
+    {
+      "myr": 90,
+      "submerged_sites": [],
+      "pair_lat_lon": [
+        [
+          41.17,
+          -53.18
+        ],
+        [
+          80.88,
+          34.13
+        ],
+        [
+          -52.16,
+          -22.08
+        ],
+        [
+          -65.07,
+          -21.05
+        ]
+      ],
+      "north": {
+        "ocean_km": 1643,
+        "longest_km": 1195
+      },
+      "south": {
+        "ocean_km": 0,
+        "longest_km": 0
+      }
+    },
+    {
+      "myr": 100,
+      "submerged_sites": [],
+      "pair_lat_lon": [
+        [
+          46.37,
+          -59.45
+        ],
+        [
+          84.04,
+          90.8
+        ],
+        [
+          -57.63,
+          -26.18
+        ],
+        [
+          -70.49,
+          -29.17
+        ]
+      ],
+      "north": {
+        "ocean_km": 1646,
+        "longest_km": 1646
+      },
+      "south": {
+        "ocean_km": 0,
+        "longest_km": 0
+      }
+    },
+    {
+      "myr": 110,
+      "submerged_sites": [],
+      "pair_lat_lon": [
+        [
+          51.62,
+          -65.06
+        ],
+        [
+          80.71,
+          125.78
+        ],
+        [
+          -61.79,
+          -30.54
+        ],
+        [
+          -74.2,
+          -40.61
+        ]
+      ],
+      "north": {
+        "ocean_km": 1496,
+        "longest_km": 1172
+      },
+      "south": {
+        "ocean_km": 0,
+        "longest_km": 0
+      }
+    },
+    {
+      "myr": 120,
+      "submerged_sites": [],
+      "pair_lat_lon": [
+        [
+          57.16,
+          -71.25
+        ],
+        [
+          76.48,
+          141.87
+        ],
+        [
+          -65.95,
+          -33.6
+        ],
+        [
+          -77.73,
+          -51.71
+        ]
+      ],
+      "north": {
+        "ocean_km": 1199,
+        "longest_km": 1149
+      },
+      "south": {
+        "ocean_km": 0,
+        "longest_km": 0
+      }
+    },
+    {
+      "myr": 130,
+      "submerged_sites": [],
+      "pair_lat_lon": [
+        [
+          62.07,
+          -79.8
+        ],
+        [
+          73.67,
+          148.73
+        ],
+        [
+          -70.54,
+          -39.92
+        ],
+        [
+          -80.86,
+          -74.16
+        ]
+      ],
+      "north": {
+        "ocean_km": 796,
+        "longest_km": 796
+      },
+      "south": {
+        "ocean_km": 0,
+        "longest_km": 0
+      }
+    },
+    {
+      "myr": 140,
+      "submerged_sites": [],
+      "pair_lat_lon": [
+        [
+          66.15,
+          -89.88
+        ],
+        [
+          71.78,
+          155.31
+        ],
+        [
+          -75.51,
+          -50.05
+        ],
+        [
+          -82.11,
+          -112.98
+        ]
+      ],
+      "north": {
+        "ocean_km": 423,
+        "longest_km": 348
+      },
+      "south": {
+        "ocean_km": 0,
+        "longest_km": 0
+      }
+    },
+    {
+      "myr": 150,
+      "submerged_sites": [],
+      "pair_lat_lon": [
+        [
+          69.06,
+          -100.04
+        ],
+        [
+          70.55,
+          158.81
+        ],
+        [
+          -79.91,
+          -72.16
+        ],
+        [
+          -79.36,
+          -149.58
+        ]
+      ],
+      "north": {
+        "ocean_km": 199,
+        "longest_km": 125
+      },
+      "south": {
+        "ocean_km": 0,
+        "longest_km": 0
+      }
+    },
+    {
+      "myr": 160,
+      "submerged_sites": [],
+      "pair_lat_lon": [
+        [
+          71.87,
+          -111.65
+        ],
+        [
+          69.0,
+          158.46
+        ],
+        [
+          -82.16,
+          -115.91
+        ],
+        [
+          -74.37,
+          -171.72
+        ]
+      ],
+      "north": {
+        "ocean_km": 149,
+        "longest_km": 149
+      },
+      "south": {
+        "ocean_km": 0,
+        "longest_km": 0
+      }
+    },
+    {
+      "myr": 170,
+      "submerged_sites": [],
+      "pair_lat_lon": [
+        [
+          72.5,
+          -125.9
+        ],
+        [
+          66.99,
+          154.82
+        ],
+        [
+          -79.46,
+          -158.43
+        ],
+        [
+          -67.79,
+          171.77
+        ]
+      ],
+      "north": {
+        "ocean_km": 0,
+        "longest_km": 0
+      },
+      "south": {
+        "ocean_km": 0,
+        "longest_km": 0
+      }
+    },
+    {
+      "myr": 180,
+      "submerged_sites": [],
+      "pair_lat_lon": [
+        [
+          72.81,
+          -138.55
+        ],
+        [
+          64.63,
+          150.57
+        ],
+        [
+          -74.97,
+          179.06
+        ],
+        [
+          -62.26,
+          161.2
+        ]
+      ],
+      "north": {
+        "ocean_km": 0,
+        "longest_km": 0
+      },
+      "south": {
+        "ocean_km": 0,
+        "longest_km": 0
+      }
+    },
+    {
+      "myr": 190,
+      "submerged_sites": [],
+      "pair_lat_lon": [
+        [
+          72.85,
+          -149.35
+        ],
+        [
+          62.99,
+          146.92
+        ],
+        [
+          -70.38,
+          163.3
+        ],
+        [
+          -57.54,
+          152.3
+        ]
+      ],
+      "north": {
+        "ocean_km": 0,
+        "longest_km": 0
+      },
+      "south": {
+        "ocean_km": 0,
+        "longest_km": 0
+      }
+    },
+    {
+      "myr": 200,
+      "submerged_sites": [],
+      "pair_lat_lon": [
+        [
+          73.5,
+          -157.8
+        ],
+        [
+          61.56,
+          144.39
+        ],
+        [
+          -65.73,
+          151.99
+        ],
+        [
+          -54.02,
+          145.8
+        ]
+      ],
+      "north": {
+        "ocean_km": 0,
+        "longest_km": 0
+      },
+      "south": {
+        "ocean_km": 0,
+        "longest_km": 0
+      }
+    }
+  ],
+  "atlantic": [
+    {
+      "myr": 0,
+      "submerged_sites": [],
+      "pair_lat_lon": [
+        [
+          11.27,
+          -14.47
+        ],
+        [
+          23.46,
+          13.39
+        ],
+        [
+          -15.6,
+          0.86
+        ],
+        [
+          -26.6,
+          8.15
+        ]
+      ],
+      "north": {
+        "ocean_km": 0,
+        "longest_km": 0
+      },
+      "south": {
+        "ocean_km": 0,
+        "longest_km": 0
+      }
+    },
+    {
+      "myr": 10,
+      "submerged_sites": [
+        11
+      ],
+      "pair_lat_lon": [
+        [
+          11.34,
+          -18.93
+        ],
+        [
+          26.13,
+          16.06
+        ],
+        [
+          -16.78,
+          1.7
+        ],
+        [
+          -27.92,
+          8.81
+        ]
+      ],
+      "north": {
+        "ocean_km": 998,
+        "longest_km": 848
+      },
+      "south": {
+        "ocean_km": 0,
+        "longest_km": 0
+      }
+    },
+    {
+      "myr": 20,
+      "submerged_sites": [],
+      "pair_lat_lon": [
+        [
+          9.07,
+          -23.64
+        ],
+        [
+          29.27,
+          19.33
+        ],
+        [
+          -18.03,
+          -0.87
+        ],
+        [
+          -29.28,
+          9.2
+        ]
+      ],
+      "north": {
+        "ocean_km": 2936,
+        "longest_km": 2613
+      },
+      "south": {
+        "ocean_km": 0,
+        "longest_km": 0
+      }
+    },
+    {
+      "myr": 30,
+      "submerged_sites": [],
+      "pair_lat_lon": [
+        [
+          6.58,
+          -28.74
+        ],
+        [
+          31.32,
+          25.81
+        ],
+        [
+          -20.16,
+          -6.79
+        ],
+        [
+          -32.98,
+          9.05
+        ]
+      ],
+      "north": {
+        "ocean_km": 3466,
+        "longest_km": 2020
+      },
+      "south": {
+        "ocean_km": 499,
+        "longest_km": 299
+      }
+    },
+    {
+      "myr": 40,
+      "submerged_sites": [],
+      "pair_lat_lon": [
+        [
+          3.86,
+          -32.78
+        ],
+        [
+          31.17,
+          35.17
+        ],
+        [
+          -22.28,
+          -12.94
+        ],
+        [
+          -37.5,
+          8.71
+        ]
+      ],
+      "north": {
+        "ocean_km": 4621,
+        "longest_km": 2598
+      },
+      "south": {
+        "ocean_km": 1200,
+        "longest_km": 1050
+      }
+    },
+    {
+      "myr": 50,
+      "submerged_sites": [],
+      "pair_lat_lon": [
+        [
+          0.85,
+          -36.45
+        ],
+        [
+          30.72,
+          43.78
+        ],
+        [
+          -24.53,
+          -18.92
+        ],
+        [
+          -44.99,
+          7.53
+        ]
+      ],
+      "north": {
+        "ocean_km": 4288,
+        "longest_km": 2942
+      },
+      "south": {
+        "ocean_km": 1695,
+        "longest_km": 1521
+      }
+    },
+    {
+      "myr": 60,
+      "submerged_sites": [
+        13
+      ],
+      "pair_lat_lon": [
+        [
+          -2.08,
+          -40.43
+        ],
+        [
+          31.62,
+          50.15
+        ],
+        [
+          -26.57,
+          -24.77
+        ],
+        [
+          -53.98,
+          6.68
+        ]
+      ],
+      "north": {
+        "ocean_km": 5067,
+        "longest_km": 3220
+      },
+      "south": {
+        "ocean_km": 2093,
+        "longest_km": 1844
+      }
+    },
+    {
+      "myr": 70,
+      "submerged_sites": [],
+      "pair_lat_lon": [
+        [
+          -3.43,
+          -43.25
+        ],
+        [
+          32.84,
+          54.95
+        ],
+        [
+          -27.65,
+          -30.52
+        ],
+        [
+          -62.93,
+          4.16
+        ]
+      ],
+      "north": {
+        "ocean_km": 6564,
+        "longest_km": 6164
+      },
+      "south": {
+        "ocean_km": 2514,
+        "longest_km": 2440
+      }
+    },
+    {
+      "myr": 80,
+      "submerged_sites": [
+        3
+      ],
+      "pair_lat_lon": [
+        [
+          -2.87,
+          -45.66
+        ],
+        [
+          35.08,
+          58.78
+        ],
+        [
+          -27.51,
+          -35.12
+        ],
+        [
+          -70.79,
+          -0.99
+        ]
+      ],
+      "north": {
+        "ocean_km": 7635,
+        "longest_km": 6787
+      },
+      "south": {
+        "ocean_km": 2220,
+        "longest_km": 1372
+      }
+    },
+    {
+      "myr": 90,
+      "submerged_sites": [],
+      "pair_lat_lon": [
+        [
+          -1.81,
+          -47.1
+        ],
+        [
+          38.8,
+          61.77
+        ],
+        [
+          -26.99,
+          -39.02
+        ],
+        [
+          -76.24,
+          -2.74
+        ]
+      ],
+      "north": {
+        "ocean_km": 8564,
+        "longest_km": 8015
+      },
+      "south": {
+        "ocean_km": 1772,
+        "longest_km": 1198
+      }
+    },
+    {
+      "myr": 100,
+      "submerged_sites": [],
+      "pair_lat_lon": [
+        [
+          0.41,
+          -47.41
+        ],
+        [
+          43.51,
+          65.54
+        ],
+        [
+          -24.85,
+          -41.41
+        ],
+        [
+          -80.24,
+          -3.65
+        ]
+      ],
+      "north": {
+        "ocean_km": 8159,
+        "longest_km": 8159
+      },
+      "south": {
+        "ocean_km": 2767,
+        "longest_km": 2692
+      }
+    },
+    {
+      "myr": 110,
+      "submerged_sites": [],
+      "pair_lat_lon": [
+        [
+          2.62,
+          -47.55
+        ],
+        [
+          47.29,
+          70.12
+        ],
+        [
+          -21.67,
+          -42.46
+        ],
+        [
+          -83.94,
+          7.15
+        ]
+      ],
+      "north": {
+        "ocean_km": 9074,
+        "longest_km": 8449
+      },
+      "south": {
+        "ocean_km": 3498,
+        "longest_km": 3373
+      }
+    },
+    {
+      "myr": 120,
+      "submerged_sites": [],
+      "pair_lat_lon": [
+        [
+          3.43,
+          -50.42
+        ],
+        [
+          50.37,
+          76.37
+        ],
+        [
+          -18.5,
+          -44.62
+        ],
+        [
+          -86.13,
+          18.68
+        ]
+      ],
+      "north": {
+        "ocean_km": 8465,
+        "longest_km": 7990
+      },
+      "south": {
+        "ocean_km": 4217,
+        "longest_km": 3993
+      }
+    },
+    {
+      "myr": 130,
+      "submerged_sites": [],
+      "pair_lat_lon": [
+        [
+          4.59,
+          -52.08
+        ],
+        [
+          53.44,
+          83.22
+        ],
+        [
+          -15.56,
+          -46.62
+        ],
+        [
+          -87.89,
+          67.34
+        ]
+      ],
+      "north": {
+        "ocean_km": 9641,
+        "longest_km": 8967
+      },
+      "south": {
+        "ocean_km": 4774,
+        "longest_km": 4499
+      }
+    },
+    {
+      "myr": 140,
+      "submerged_sites": [],
+      "pair_lat_lon": [
+        [
+          5.22,
+          -50.94
+        ],
+        [
+          57.24,
+          89.28
+        ],
+        [
+          -14.38,
+          -46.1
+        ],
+        [
+          -86.62,
+          105.4
+        ]
+      ],
+      "north": {
+        "ocean_km": 10181,
+        "longest_km": 9432
+      },
+      "south": {
+        "ocean_km": 5144,
+        "longest_km": 4470
+      }
+    },
+    {
+      "myr": 150,
+      "submerged_sites": [],
+      "pair_lat_lon": [
+        [
+          5.65,
+          -50.87
+        ],
+        [
+          60.17,
+          98.55
+        ],
+        [
+          -13.07,
+          -44.73
+        ],
+        [
+          -86.06,
+          105.06
+        ]
+      ],
+      "north": {
+        "ocean_km": 9999,
+        "longest_km": 9899
+      },
+      "south": {
+        "ocean_km": 5440,
+        "longest_km": 5140
+      }
+    },
+    {
+      "myr": 160,
+      "submerged_sites": [],
+      "pair_lat_lon": [
+        [
+          5.87,
+          -49.45
+        ],
+        [
+          64.68,
+          111.24
+        ],
+        [
+          -12.53,
+          -44.13
+        ],
+        [
+          -88.12,
+          64.46
+        ]
+      ],
+      "north": {
+        "ocean_km": 9862,
+        "longest_km": 9862
+      },
+      "south": {
+        "ocean_km": 5663,
+        "longest_km": 5414
+      }
+    },
+    {
+      "myr": 170,
+      "submerged_sites": [],
+      "pair_lat_lon": [
+        [
+          6.87,
+          -47.41
+        ],
+        [
+          66.79,
+          125.49
+        ],
+        [
+          -10.36,
+          -42.52
+        ],
+        [
+          -86.14,
+          19.87
+        ]
+      ],
+      "north": {
+        "ocean_km": 9733,
+        "longest_km": 9508
+      },
+      "south": {
+        "ocean_km": 5739,
+        "longest_km": 5065
+      }
+    },
+    {
+      "myr": 180,
+      "submerged_sites": [],
+      "pair_lat_lon": [
+        [
+          8.3,
+          -46.16
+        ],
+        [
+          66.96,
+          134.26
+        ],
+        [
+          -8.74,
+          -40.66
+        ],
+        [
+          -82.79,
+          12.27
+        ]
+      ],
+      "north": {
+        "ocean_km": 9322,
+        "longest_km": 9022
+      },
+      "south": {
+        "ocean_km": 6187,
+        "longest_km": 5614
+      }
+    },
+    {
+      "myr": 190,
+      "submerged_sites": [],
+      "pair_lat_lon": [
+        [
+          8.65,
+          -46.15
+        ],
+        [
+          68.53,
+          143.06
+        ],
+        [
+          -8.08,
+          -39.83
+        ],
+        [
+          -79.5,
+          -2.34
+        ]
+      ],
+      "north": {
+        "ocean_km": 8683,
+        "longest_km": 8084
+      },
+      "south": {
+        "ocean_km": 5968,
+        "longest_km": 5244
+      }
+    },
+    {
+      "myr": 200,
+      "submerged_sites": [],
+      "pair_lat_lon": [
+        [
+          8.58,
+          -45.83
+        ],
+        [
+          70.58,
+          153.4
+        ],
+        [
+          -7.05,
+          -37.96
+        ],
+        [
+          -75.22,
+          -5.09
+        ]
+      ],
+      "north": {
+        "ocean_km": 8346,
+        "longest_km": 7721
+      },
+      "south": {
+        "ocean_km": 4788,
+        "longest_km": 4639
+      }
+    }
+  ]
+}

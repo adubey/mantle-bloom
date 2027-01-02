@@ -167,6 +167,7 @@ def _evaluate_candidate(
     plate_fields: dict[int, dict],
     node_front_id: dict[int, np.ndarray],
     omegas: dict[int, np.ndarray],
+    lower_id: int | None = None,
 ) -> _Candidate | None:
     """Evaluate one `ContactFront` as an initial-slab candidate (`None` if purely continental or diverging)."""
     a, b = front.plate_ids
@@ -185,7 +186,11 @@ def _evaluate_candidate(
     if not stats_a.has_oceanic and not stats_b.has_oceanic:
         return None
 
-    if stats_a.has_oceanic and not stats_b.has_oceanic:
+    if lower_id is not None:
+        if lower_id not in (a, b) or not (stats_a if lower_id == a else stats_b).has_oceanic:
+            return None
+        pick_a = lower_id == a
+    elif stats_a.has_oceanic and not stats_b.has_oceanic:
         pick_a = True
     elif stats_b.has_oceanic and not stats_a.has_oceanic:
         pick_a = False
@@ -536,9 +541,13 @@ def seed_initial_slabs(
     use_warmup: bool = False,
     is_premade_or_painted: bool = False,
     seed_all_candidates: bool = False,
+    trench_sides: dict[int, int] | None = None,
 ) -> None:
-    """Seed mature initial slabs onto `world.contact_fronts` read-only without mutating
-    `world.boundary_search_cache` or re-running `update_fronts`."""
+    """Seed mature slabs without rebuilding contacts or changing the boundary search cache.
+
+    With `trench_sides`, seed eligible listed fronts only. The mapping supplies the
+    downgoing plate ID and replaces random trench selection for the 200 Ma preset.
+    """
     if age_force_column:
         world.age_force_column = True
 
@@ -570,15 +579,22 @@ def seed_initial_slabs(
 
     candidates: list[_Candidate] = []
     for front in world.contact_fronts:
-        cand = _evaluate_candidate(front, plates_by_id, plate_fields, node_front_id, omegas)
+        if trench_sides is not None and front.front_id not in trench_sides:
+            continue
+        lower = trench_sides[front.front_id] if trench_sides is not None else None
+        cand = _evaluate_candidate(front, plates_by_id, plate_fields, node_front_id, omegas, lower)
         if cand is not None:
             candidates.append(cand)
 
-    total_length = sum(f.length_m for f in world.contact_fronts)
-    systems = _group_trench_systems(candidates, plates_by_id, spacing_rad)
-    rng = np.random.default_rng([int(world.seed), INITIAL_SLAB_STREAM])
-    target = math.inf if seed_all_candidates else float(f_seed) * total_length
-    selected = _select_systems(systems, target, rng, is_premade_or_painted)
+    if trench_sides is not None:
+        # Reconstruction supplies placement and polarity but no slab history (#1191).
+        selected = [(cand, A0_MEDIAN_MYR * 1e6) for cand in candidates]
+    else:
+        total_length = sum(f.length_m for f in world.contact_fronts)
+        systems = _group_trench_systems(candidates, plates_by_id, spacing_rad)
+        rng = np.random.default_rng([int(world.seed), INITIAL_SLAB_STREAM])
+        target = math.inf if seed_all_candidates else float(f_seed) * total_length
+        selected = _select_systems(systems, target, rng, is_premade_or_painted)
 
     l_sink_m = float(getattr(world, "slab_l_sink_m", torque.SUBDUCTION_LSINK_M))
     radius_m = float(getattr(world, "planet_radius_km", lithosphere.PLANET_RADIUS_KM)) * 1000.0

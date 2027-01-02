@@ -512,6 +512,11 @@ of noise (`land_fraction` above is then ignored), and plate sites/boundaries are
 landmasses and open ocean rather than scattered at random. `400` if the bytes aren't a
 decodable image.
 
+The Pangaea preset (`"premade_world_id": "pangaea"`) still requires a decodable
+`sketch`. The server takes the coastline and plate boundaries from its bundled
+[200 Ma reconstruction](simulation-model/making-and-tuning.md#pangaea-at-200-ma).
+Changing the preview image has no effect on this preset.
+
 For `premade_world_id: "earth"`, the server checks for
 [`earth-etopo-v3.bloom`](../analysis/issue1317/README.md) in the standard local
 saves directory, then `earth-etopo-v2.bloom`. A nonempty `MANTLE_BLOOM_EARTH_SAVE`

@@ -1,0 +1,55 @@
+{
+  "Merdith.zip": {
+    "sha256": "c08cd59f9fc26a99315a9a28c7a8da33ef7dc16e60c14eaec24e673cb6b78e6e",
+    "file": "Topologies/250-0_plate_bounds_Merdith_etal.gpml",
+    "records_ma": {
+      "0": {
+        "zones": 41,
+        "left": 21,
+        "right": 20,
+        "zone_age_present": 14,
+        "rifts": 1
+      },
+      "200": {
+        "zones": 21,
+        "left": 13,
+        "right": 8,
+        "zone_age_present": 6,
+        "rifts": 4
+      }
+    }
+  },
+  "Muller.zip": {
+    "sha256": "248603d18dea10212b91034eb37800e1872babcac7d1c4b53e346a38c10338ef",
+    "file": "Cao_etal_2024_1.8_Ga_mantle_ref_frame/250-0_plate_boundaries.gpml",
+    "records_ma": {
+      "0": {
+        "zones": 42,
+        "left": 22,
+        "right": 20,
+        "zone_age_present": 14,
+        "rifts": 1
+      },
+      "200": {
+        "zones": 21,
+        "left": 13,
+        "right": 8,
+        "zone_age_present": 6,
+        "rifts": 4
+      }
+    }
+  },
+  "Stats_SM3.zip": {
+    "sha256": "fa696d996c5a0054231b3d360156a33ba5e83d4075f5ecb35a31f7dfcfaf2feb",
+    "published_ma": {
+      "0": {
+        "sub_length (km)": 61298,
+        "MOR_length (km)": 68125
+      },
+      "200": {
+        "sub_length (km)": 60815,
+        "MOR_length (km)": 43617
+      }
+    }
+  }
+}

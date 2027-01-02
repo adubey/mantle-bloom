@@ -30,6 +30,8 @@ When two plates **slide past** each other, the ground mostly shakes and cracks a
 
 Over millions of years, plates can also join, split, or slide so far that one sits on top of another, as the next two sections describe.
 
+See [how the simulated motion compares with Earth](../model-comparisons.md#plate-motion-on-modern-earth).
+
 ## Joining, splitting, and rifts
 
 Two plates that keep pushing and overlapping can join into one plate, and their tiles simply continue under the new shared motion. A plate under tension can do the opposite. It tears along its weakest line, a **rift**, and the two halves drift apart with new ocean floor growing between them. Rifts prefer thin, weak crust, which is why the thickness maps in [Lithosphere](lithosphere.md) predict where a future split is likely.

@@ -1,0 +1,170 @@
+{
+  "status": "incomplete",
+  "amplitude": 0.5,
+  "arm": "atlantic",
+  "seed": 6,
+  "rows": [
+    {
+      "myr": 0,
+      "plates": 12,
+      "sea_m": 0.0,
+      "north_km": 3244,
+      "south_km": 1437,
+      "marker_error_km": 4071,
+      "markers_on_land": 15,
+      "iou": 0.1973672981737498,
+      "recall": 0.3174782936957342,
+      "land_share": 0.26984,
+      "atlantic_plates": [
+        0,
+        2,
+        6,
+        6
+      ]
+    },
+    {
+      "myr": 10,
+      "plates": 16,
+      "sea_m": -376.0,
+      "north_km": 3851,
+      "south_km": 1437,
+      "marker_error_km": 4018,
+      "markers_on_land": 15,
+      "iou": 0.20201734920314707,
+      "recall": 0.34366313188510245,
+      "land_share": 0.30445,
+      "atlantic_plates": [
+        12,
+        2,
+        6,
+        6
+      ]
+    },
+    {
+      "myr": 20,
+      "plates": 19,
+      "sea_m": -590.0,
+      "north_km": 4538,
+      "south_km": 1437,
+      "marker_error_km": 3931,
+      "markers_on_land": 15,
+      "iou": 0.20041252652664565,
+      "recall": 0.34678609423796286,
+      "land_share": 0.31387,
+      "atlantic_plates": [
+        17,
+        2,
+        18,
+        18
+      ]
+    },
+    {
+      "myr": 30,
+      "plates": 21,
+      "sea_m": -775.4,
+      "north_km": 5338,
+      "south_km": 1541,
+      "marker_error_km": 3834,
+      "markers_on_land": 15,
+      "iou": 0.20250721321261567,
+      "recall": 0.3492570095061601,
+      "land_share": 0.31293,
+      "atlantic_plates": [
+        17,
+        21,
+        22,
+        18
+      ]
+    },
+    {
+      "myr": 40,
+      "plates": 25,
+      "sea_m": -908.3,
+      "north_km": 6298,
+      "south_km": 1938,
+      "marker_error_km": 3766,
+      "markers_on_land": 14,
+      "iou": 0.21296389928203055,
+      "recall": 0.3613713579738495,
+      "land_share": 0.30836,
+      "atlantic_plates": [
+        17,
+        21,
+        24,
+        18
+      ]
+    },
+    {
+      "myr": 50,
+      "plates": 31,
+      "sea_m": -1008.6,
+      "north_km": 7363,
+      "south_km": 2516,
+      "marker_error_km": 3770,
+      "markers_on_land": 14,
+      "iou": 0.22416320799520947,
+      "recall": 0.37255911321596485,
+      "land_share": 0.30146,
+      "atlantic_plates": [
+        17,
+        21,
+        24,
+        18
+      ]
+    },
+    {
+      "myr": 60,
+      "plates": 37,
+      "sea_m": -1069.8,
+      "north_km": 8371,
+      "south_km": 3330,
+      "marker_error_km": 3808,
+      "markers_on_land": 14,
+      "iou": 0.23866745233385245,
+      "recall": 0.3892034730086825,
+      "land_share": 0.2972,
+      "atlantic_plates": [
+        17,
+        21,
+        24,
+        18
+      ]
+    },
+    {
+      "myr": 70,
+      "plates": 43,
+      "sea_m": -1069.6,
+      "north_km": 9554,
+      "south_km": 4109,
+      "marker_error_km": 3892,
+      "markers_on_land": 15,
+      "iou": 0.2671283272019043,
+      "recall": 0.42362469542537495,
+      "land_share": 0.29415,
+      "atlantic_plates": [
+        17,
+        44,
+        24,
+        18
+      ]
+    },
+    {
+      "myr": 80,
+      "plates": 49,
+      "sea_m": -1054.5,
+      "north_km": 10646,
+      "south_km": 4414,
+      "marker_error_km": 4059,
+      "markers_on_land": 14,
+      "iou": 0.2826020116835771,
+      "recall": 0.4416074676550328,
+      "land_share": 0.29263,
+      "atlantic_plates": [
+        17,
+        44,
+        24,
+        18
+      ]
+    }
+  ]
+}
