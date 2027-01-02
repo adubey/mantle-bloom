@@ -402,6 +402,7 @@ def _grid_stats(world: World) -> dict:
 
 def compute_stats(world: World) -> dict:
     from . import continental_ledger
+    from .hydroclimate import mobile_cover
 
     hc = np.concatenate([p.collect("crustal_thickness_m") for p in world.plates]) if world.plates else np.empty(0)
     hm = np.concatenate([p.collect("mantle_lithosphere_thickness_m") for p in world.plates]) if world.plates else np.empty(0)
@@ -419,6 +420,7 @@ def compute_stats(world: World) -> dict:
 
     return {
         "continental_material_ledger": continental_ledger.inventories(world),
+        "mobile_cover_ledger": mobile_cover.inventories(world),
         "orogenic_relief_budget": dict(orogeny.ensure_budget(world)),
         "suture_crust_transfer": crust_transfer.summary(world),
         "crust_state_area_m2": orogeny.crust_state_areas_m2(world),

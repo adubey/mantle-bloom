@@ -9,14 +9,20 @@ recomputed from the node tracer, avoiding a second mutable copy of the same quan
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Literal, TypedDict
+from collections.abc import Sequence
+from typing import Any, Literal, Protocol, TypedDict
 
 import numpy as np
 
 from .elevation_lines import effective_is_continental_from_codes, line_spacing_rad
 
-if TYPE_CHECKING:
-    from .world import World
+
+class ContinentalLedgerHost(Protocol):
+    """Minimum host surface read/updated by continental-material provenance accounting."""
+
+    node_density: float
+    plates: Sequence[Any]
+    continental_material_ledger: dict[str, float]
 
 
 LedgerAccount = Literal[
@@ -110,7 +116,7 @@ def empty_ledger() -> ContinentalMaterialLedger:
     return ContinentalMaterialLedger(**{key: 0.0 for key in LEDGER_KEYS})
 
 
-def ensure_initialized(world: "World") -> None:
+def ensure_initialized(world: ContinentalLedgerHost) -> None:
     """Backfill old saves and seed untracked surfaces."""
     ledger_is_new = not hasattr(world, "continental_material_ledger") or not world.continental_material_ledger
     if not hasattr(world, "continental_material_ledger"):
@@ -137,7 +143,7 @@ def ensure_initialized(world: "World") -> None:
         world.continental_material_ledger["initial_continental_m3"] = surface_volume_m3(world)
 
 
-def surface_volume_m3(world: "World") -> float:
+def surface_volume_m3(world: ContinentalLedgerHost) -> float:
     spacing = line_spacing_rad(world.node_density)
     return sum(
         float(np.sum(plate.collect("continental_material_m") * plate.accounting_areas_m2(spacing)))
@@ -145,7 +151,7 @@ def surface_volume_m3(world: "World") -> float:
     )
 
 
-def record(world: "World", account: LedgerAccount, volume_m3: float) -> None:
+def record(world: ContinentalLedgerHost, account: LedgerAccount, volume_m3: float) -> None:
     """Add a non-negative volume to one persisted account.
 
     Terrain processes should call this at the exact cap or transfer site.  Keeping the API in
@@ -164,7 +170,7 @@ def record(world: "World", account: LedgerAccount, volume_m3: float) -> None:
 
 
 def add_material_thickness(
-    world: "World",
+    world: ContinentalLedgerHost,
     plate,
     delta_m: np.ndarray,
     account: LedgerAccount,
@@ -195,7 +201,7 @@ def add_material_thickness(
     return volume
 
 
-def thin_with_column(world: "World", plate, hc_before: np.ndarray, account: LedgerAccount) -> float:
+def thin_with_column(world: ContinentalLedgerHost, plate, hc_before: np.ndarray, account: LedgerAccount) -> float:
     """After a whole-column thinning that kept node order (a failed rift), thin each node's
     continental material by its Hc ratio, as `cratons.thin_with_column` does the craton, and
     book the loss to `account`. Thickening leaves it unchanged. Returns the volume booked."""
@@ -216,7 +222,7 @@ def thin_with_column(world: "World", plate, hc_before: np.ndarray, account: Ledg
     return volume
 
 
-def inventories(world: "World") -> dict[str, float]:
+def inventories(world: ContinentalLedgerHost) -> dict[str, float]:
     """Return current live inventories plus the persisted source/sink accounts."""
     ensure_initialized(world)
     spacing = line_spacing_rad(world.node_density)
@@ -237,7 +243,7 @@ def inventories(world: "World") -> dict[str, float]:
     return result
 
 
-def balance_error_m3(world: "World", *, surface: float | None = None) -> float:
+def balance_error_m3(world: ContinentalLedgerHost, *, surface: float | None = None) -> float:
     ledger = world.continental_material_ledger
     if surface is None:
         surface = surface_volume_m3(world)
@@ -262,7 +268,7 @@ def balance_error_m3(world: "World", *, surface: float | None = None) -> float:
     return sinks_and_live - sources
 
 
-def assert_closed(world: "World", *, relative_tolerance: float = 1e-10) -> None:
+def assert_closed(world: ContinentalLedgerHost, *, relative_tolerance: float = 1e-10) -> None:
     """Fail a diagnostic check when instrumented sources, live material and sinks differ."""
     ensure_initialized(world)
     for plate in world.plates:
